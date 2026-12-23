@@ -2873,15 +2873,22 @@ fn key_entries<Message, Renderer>(entries: &[Entry<'_, Message, Renderer>]) -> V
 /// the character it types with Alt and Shift held or not (Space types a
 /// space: K600); `None` with Ctrl or the logo key held, which were not
 /// measured as mnemonic keys (`native_theme::fonts::MnemonicKey`), and for
-/// every other key.
-fn mnemonic_key(key: &keyboard::Key, modifiers: keyboard::Modifiers) -> Option<MnemonicKey> {
+/// every other key. The character is the one `modified` types, the key
+/// with Shift and AltGr applied: iced_winit 0.14.1 hands `key` without
+/// them and no AltGr flag, so AltGr+o, `ó` on a Polish layout, is no `o`
+/// (review 38, S1); Alt does not change it.
+fn mnemonic_key(
+    key: &keyboard::Key,
+    modified: &keyboard::Key,
+    modifiers: keyboard::Modifiers,
+) -> Option<MnemonicKey> {
     if modifiers.control() || modifiers.logo() {
         return None;
     }
-    let ch = match key {
-        keyboard::Key::Named(keyboard::key::Named::Alt) => return Some(MnemonicKey::Alt),
-        keyboard::Key::Named(keyboard::key::Named::Space) => ' ',
-        keyboard::Key::Character(text) => text.chars().next()?,
+    let ch = match (key, modified) {
+        (keyboard::Key::Named(keyboard::key::Named::Alt), _) => return Some(MnemonicKey::Alt),
+        (keyboard::Key::Named(keyboard::key::Named::Space), _) => ' ',
+        (keyboard::Key::Character(_), keyboard::Key::Character(text)) => text.chars().next()?,
         _ => return None,
     };
     Some(MnemonicKey::Char {
@@ -3103,7 +3110,13 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) -> bool {
-        let Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) = event else {
+        let Event::Keyboard(keyboard::Event::KeyPressed {
+            key,
+            modified_key,
+            modifiers,
+            ..
+        }) = event
+        else {
             return false;
         };
         let Some(look) = self.look.as_ref().map(Rc::clone) else {
@@ -3114,7 +3127,8 @@ where
         if !self.enabled || menu_open || !native_theme::fonts::mnemonic_keys_active(look.mnemonic) {
             return false;
         }
-        let Some(key @ MnemonicKey::Char { ch, alt: true, .. }) = mnemonic_key(key, *modifiers)
+        let Some(key @ MnemonicKey::Char { ch, alt: true, .. }) =
+            mnemonic_key(key, modified_key, *modifiers)
         else {
             return false;
         };
@@ -3736,13 +3750,19 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
     ) -> bool {
         use keyboard::key::Named;
         use native_theme::fonts::{self, BarKey, MenuBarAction};
-        let Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) = event else {
+        let Event::Keyboard(keyboard::Event::KeyPressed {
+            key,
+            modified_key,
+            modifiers,
+            ..
+        }) = event
+        else {
             return false;
         };
         let Some(title) = self.title else {
             return false;
         };
-        let letter = mnemonic_key(key, *modifiers)
+        let letter = mnemonic_key(key, modified_key, *modifiers)
             .filter(|key| matches!(key, MnemonicKey::Char { .. }))
             .filter(|_| fonts::mnemonic_keys_active(self.look.mnemonic));
         if !modifiers.is_empty() && letter.is_none() {

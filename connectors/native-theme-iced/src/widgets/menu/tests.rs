@@ -3035,6 +3035,96 @@ fn letter(letter: &str, modifiers: iced_core::keyboard::Modifiers) -> Event {
     )
 }
 
+/// Review 38, S1: a key's character is the one it types with Shift and
+/// AltGr applied (`modified_key`), so AltGr+o on a Polish layout, `ó`, is
+/// no `o` and opens no `&Open` in an open menu; Alt and Shift with the
+/// letter keep it (K603, K607).
+#[test]
+fn altgr_types_its_own_character() -> TestResult {
+    use iced_core::keyboard::{Key, Modifiers};
+    let o = Key::Character("o".into());
+    assert_eq!(
+        mnemonic_key(&o, &Key::Character("ó".into()), Modifiers::empty()),
+        Some(MnemonicKey::Char {
+            ch: 'ó',
+            alt: false,
+            shift: false,
+        })
+    );
+    assert_eq!(
+        mnemonic_key(
+            &o,
+            &Key::Character("O".into()),
+            Modifiers::SHIFT | Modifiers::ALT
+        ),
+        Some(MnemonicKey::Char {
+            ch: 'O',
+            alt: true,
+            shift: true,
+        })
+    );
+    let r = in_mode(kde(), Some(native_theme::MnemonicUnderline::Always));
+    let row = |label: &'static str| Entry::mnemonic(&r, label).on_press_maybe(Some(()));
+    let element = mnemonic_bar(&r, vec![("&File", vec![row("&New"), row("&Open")])])
+        .map_err(|e| format!("{e:?}"))?;
+    let mut window = Window::new(framed(element, None), SIZE)?;
+    let file = *titles(&window).first().ok_or("no File")?;
+    let _ = click(&mut window, file.center());
+    let altgr = Event::Keyboard(iced_core::keyboard::Event::KeyPressed {
+        key: o.clone(),
+        modified_key: Key::Character("ó".into()),
+        physical_key: iced_core::keyboard::key::Physical::Unidentified(
+            iced_core::keyboard::key::NativeCode::Unidentified,
+        ),
+        location: iced_core::keyboard::Location::Standard,
+        modifiers: Modifiers::empty(),
+        text: Some("ó".into()),
+        repeat: false,
+    });
+    let (_, told) = send_told(&mut window, altgr, mouse::Cursor::Unavailable);
+    assert_eq!(told, 0, "AltGr+o triggers nothing");
+    let (_, told) = send_told(
+        &mut window,
+        letter("o", Modifiers::empty()),
+        mouse::Cursor::Unavailable,
+    );
+    assert_eq!(told, 1, "o triggers &Open");
+    Ok(())
+}
+
+/// K608 (review 38, S3): a disabled entry's letter is no sharer: in an
+/// open menu `d` triggers `&Duplicate` at once beside a disabled `&Delete`
+/// above it, as the only enabled entry marking the letter, and the menu
+/// closes.
+#[test]
+fn a_disabled_sharer_leaves_the_letter_to_the_enabled_entry() -> TestResult {
+    use iced_core::keyboard::Modifiers;
+    let r = in_mode(kde(), Some(native_theme::MnemonicUnderline::Always));
+    let element = mnemonic_bar(
+        &r,
+        vec![(
+            "&Edit",
+            vec![
+                Entry::mnemonic(&r, "&Delete"),
+                Entry::mnemonic(&r, "&Duplicate").on_press_maybe(Some(())),
+            ],
+        )],
+    )
+    .map_err(|e| format!("{e:?}"))?;
+    let mut window = Window::new(framed(element, None), SIZE)?;
+    let edit = *titles(&window).first().ok_or("no Edit")?;
+    let _ = click(&mut window, edit.center());
+    assert_eq!(open(&mut window).len(), 1, "Edit's menu is open");
+    let (_, told) = send_told(
+        &mut window,
+        letter("d", Modifiers::empty()),
+        mouse::Cursor::Unavailable,
+    );
+    assert_eq!(told, 1, "d triggers &Duplicate");
+    assert!(open(&mut window).is_empty(), "the menu closes");
+    Ok(())
+}
+
 /// `theme` with the mnemonic mode `mode`.
 fn in_mode(
     mut theme: ResolvedTheme,
