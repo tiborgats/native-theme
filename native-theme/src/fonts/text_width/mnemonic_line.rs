@@ -256,7 +256,8 @@ pub fn qt_line_ascent(face: &[u8], index: u32, size_px: f32) -> Option<f32> {
 /// first column). `Some(true)` where `pieces` exceeds `unsplit` by more than half a unit,
 /// `Some(false)` where the two lie within half a unit. `None` where `pieces` is less by more than
 /// half a unit (a mark whose pieces sum to less was not measured, K674), where a width is not
-/// finite, and where the face or the size is refused as [`qt_line_ascent`] refuses them.
+/// finite or is negative, and where the face or the size is refused as [`qt_line_ascent`]
+/// refuses them.
 #[must_use]
 pub fn qt_mark_kerns(
     face: &[u8],
@@ -265,7 +266,7 @@ pub fn qt_mark_kerns(
     pieces: f32,
     unsplit: f32,
 ) -> Option<bool> {
-    if !(pieces.is_finite() && unsplit.is_finite()) {
+    if !(pieces.is_finite() && unsplit.is_finite() && pieces >= 0.0 && unsplit >= 0.0) {
         return None;
     }
     let face = Face::parse(face, index).ok()?;
@@ -899,10 +900,10 @@ mod tests {
     /// A mark kerns where its pieces' widths sum to more than the unsplit text's by more than
     /// half a font unit at the size: Fira Mono, 1000 units per em, at 13 px half a unit is
     /// 0.0065 px. A title whose mark does not kern, at a fractional x, its widths summed in two
-    /// orders one ulp apart, is not cut; a kern of one unit is. A sum one unit less, not
-    /// measured, and inputs that are not finite are refused.
+    /// orders a few ulps apart, is not cut; a kern of one unit is. A sum one unit less, not
+    /// measured, and inputs that are not finite or are negative are refused.
     #[test]
-    fn a_mark_kerns_by_half_a_font_unit_or_more() {
+    fn a_mark_kerns_by_more_than_half_a_font_unit() {
         let face = fira_mono();
         let unsplit = 30.0_f32;
         let ulp_above = f32::from_bits(unsplit.to_bits() + 1);
@@ -916,6 +917,20 @@ mod tests {
         assert_eq!(kerns(f32::NAN), None);
         assert_eq!(qt_mark_kerns(&face, 0, 13.0, 30.0, f32::INFINITY), None);
         assert_eq!(qt_mark_kerns(&face, 0, 0.0, 30.0, 30.0), None);
+        assert_eq!(qt_mark_kerns(&face, 0, 13.0, -5.0, -5.0), None);
+        assert_eq!(qt_mark_kerns(&face, 0, 13.0, 30.0, -0.001), None);
+        assert_eq!(kerns(-0.001), None);
+        // "&File" titled at x 137.4: the pieces "F" and "ile", Fira Mono's advance of 600 units
+        // at 13 px, 7.8 px, each piece's width its pens' difference; their sum exceeds the
+        // unsplit width by a rounding, and the mark does not kern
+        let advance = 7.8_f32;
+        let start = 137.4_f32;
+        let mark_end = start + advance;
+        let end = mark_end + 3.0 * advance;
+        let summed = (mark_end - start) + (end - mark_end);
+        let whole = 4.0 * advance;
+        assert!(summed > whole, "{summed} {whole}");
+        assert_eq!(qt_mark_kerns(&face, 0, 13.0, summed, whole), Some(false));
         // the title at 137.4 at a scale of 1.25 keeps its line's first column, where a cut at
         // its content edge, 1.25 x 137.4 = 171.75, would move it to 172
         let title = qt_mnemonic_line(

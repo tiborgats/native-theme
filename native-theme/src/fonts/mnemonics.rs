@@ -1,6 +1,6 @@
 //! What a key does to a window's controls, its menu bar and its menus whose labels carry
 //! mnemonics, and whether a mnemonic's line shows, as KDE's Qt Widgets under Breeze do it
-//! (kde-more.md K171, K580, K588 to K666, K675 to K687). Pure functions over each label's
+//! (kde-more.md K171, K580, K588 to K666, K675 to K692). Pure functions over each label's
 //! marked character ([`qt_mnemonic`](crate::fonts::qt_mnemonic) reads it with Qt's rule), for
 //! every connector alike: a connector asks these functions what a key does, and does it with its
 //! toolkit.
@@ -95,6 +95,9 @@ pub enum MnemonicControlKind {
         /// Whether its tab is the current one.
         current: bool,
     },
+    /// A window's own shortcut on Alt and a letter (Qt's `QShortcut` of the window), its letter
+    /// the control's mark: it shares the letter as a control does (K691).
+    Shortcut,
 }
 
 /// One control of a window, as the keys see it.
@@ -177,6 +180,12 @@ pub enum MnemonicEffect {
     /// The control takes the key and nothing changes: the current tab's title, alone (K624) or
     /// on its turn in a tie (K649, K678).
     Nothing,
+    /// A window's shortcut, alone owning its letter, is activated (Qt's `activated`); the focus
+    /// stays where it was (K688, K690).
+    Activate,
+    /// A window's shortcut, on its turn where it shares its letter, is told the key is ambiguous
+    /// (Qt's `activatedAmbiguously`), not activated (K691).
+    ActivateAmbiguously,
 }
 
 /// What a key does.
@@ -292,17 +301,20 @@ fn effect(kind: MnemonicControlKind) -> MnemonicEffect {
         MnemonicControlKind::Label => MnemonicEffect::FocusBuddy,
         MnemonicControlKind::Tab { current: false } => MnemonicEffect::ShowTab,
         MnemonicControlKind::Tab { current: true } => MnemonicEffect::Nothing,
+        MnemonicControlKind::Shortcut => MnemonicEffect::Activate,
     }
 }
 
 /// The effect a control of `kind` has on its turn where it shares its letter (K621, K647 to
-/// K652, K660, K662, K664, K677): a push button, a check box, checked or not, and a radio button,
-/// checked or not, take the focus alone, the others what they do alone.
+/// K652, K660, K662, K664, K677, K691): a push button, a check box, checked or not, and a radio
+/// button, checked or not, take the focus alone, a window's shortcut is told the key is
+/// ambiguous, the others do what they do alone.
 fn turn_effect(kind: MnemonicControlKind) -> MnemonicEffect {
     match kind {
         MnemonicControlKind::Button
         | MnemonicControlKind::CheckBox
         | MnemonicControlKind::Radio { .. } => MnemonicEffect::Focus,
+        MnemonicControlKind::Shortcut => MnemonicEffect::ActivateAmbiguously,
         other => effect(other),
     }
 }
@@ -327,6 +339,17 @@ fn title_action(titles: &[MnemonicItem], index: usize) -> MnemonicAction {
 /// there: the caller drops it and asks again with `None`, the first press. The same in a dialog as in a main window (K625, K644: a button box's `&OK`
 /// and `&Cancel` take Alt+O and Alt+C; K677, K678), and right to left (K641).
 ///
+/// A menu bar that is hidden or disabled is passed with no titles (`titles` empty): its titles
+/// take no letter and leave every tie, the letter going to a control sharing it as though it
+/// were alone, or on as typed (K688, K689, K690). A disabled bar is not passed as titles each
+/// disabled: a disabled title takes the press ([`MnemonicAction::DisabledTitle`]), a disabled
+/// bar's does not. Shown or enabled again, the bar takes its letters at once (K692); the caller
+/// drops a `last` kept from presses made while the bar was hidden (K692: after Alt+F clicked a
+/// button alone twice with the bar hidden, the bar shown, the first press goes to the button
+/// again, the tie's first turn). Whether a turn moved before the bar was hidden is kept through
+/// it was not measured. A window's own shortcut on Alt and a letter is a control of the kind
+/// [`MnemonicControlKind::Shortcut`] in the order made (K691).
+///
 /// - Alt alone: nothing (K171; K593: only the line shows while held).
 /// - A letter without Alt, or Alt and Shift with a letter: no mnemonic, the key goes on
 ///   (K625: a plain letter does nothing on a radio button; K644: nor on a focused push button;
@@ -337,7 +360,8 @@ fn title_action(titles: &[MnemonicItem], index: usize) -> MnemonicAction {
 ///   checked and focused, or focused where already checked (K618); a group box's first child
 ///   focused, or a checkable one toggled and focused (K619); a label's buddy focused (K620); a tab
 ///   that is not current made current, the focus kept (K624); the current tab's title: nothing
-///   ([`MnemonicEffect::Nothing`], K624).
+///   ([`MnemonicEffect::Nothing`], K624); a window's shortcut activated, the focus kept
+///   ([`MnemonicEffect::Activate`], K688, K690).
 /// - Alt and a letter one enabled title marks and no control: its menu opens (K590, K171), or,
 ///   where it holds no entries, the title is lit with no menu, the focus kept (K653).
 /// - Alt and a letter one disabled title marks and no control: the title takes the press, no menu
@@ -357,7 +381,9 @@ fn title_action(titles: &[MnemonicItem], index: usize) -> MnemonicAction {
 /// - Alt and a letter one or more controls and one or more titles mark: the controls take their
 ///   turns first, in the order they were made, then the titles theirs in the bar's order, each
 ///   title's turn as above, whether the bar was made before the controls or after (K622, K651,
-///   K654, K661, K663, K666, K675, K676, K679, K681); while a menu is open a press of the letter
+///   K654, K661, K663, K666, K675, K676, K679, K681); a window's shortcut, the one control
+///   marking the letter, on its turn is told the key is ambiguous, the focus kept
+///   ([`MnemonicEffect::ActivateAmbiguously`], K691); while a menu is open a press of the letter
 ///   goes on past it, no title or control taking it, and moves no turn
 ///   ([`mnemonic_in_open_menu`]); after the last title's turn, its
 ///   menu closed by Escape or the title lit, the first control's turn comes again (K654, K661,
@@ -368,7 +394,8 @@ fn title_action(titles: &[MnemonicItem], index: usize) -> MnemonicAction {
 ///   controls follows the order they were made or their layout's (the two were the same in every
 ///   probe's window); a tristate check box (answered as a check box).
 /// - `None`, not measured: a disabled title whose menu holds no entries marking the letter; a tie
-///   whose `last` is not among the sharers.
+///   whose `last` is not among the sharers; a window's shortcut marking the letter beside another
+///   control marking it, or disabled or not shown.
 #[must_use]
 pub fn mnemonic_in_window(
     controls: &[MnemonicControl],
@@ -399,6 +426,15 @@ pub fn mnemonic_in_window(
     if unmeasured {
         return None;
     }
+    let shortcut = |control: &MnemonicControl| {
+        control.kind == MnemonicControlKind::Shortcut && marks(control.mark, ch)
+    };
+    if controls
+        .iter()
+        .any(|control| shortcut(control) && !(control.enabled && control.shown))
+    {
+        return None;
+    }
     let owners: Vec<MnemonicTarget> = controls
         .iter()
         .enumerate()
@@ -406,6 +442,13 @@ pub fn mnemonic_in_window(
         .map(|(index, _)| MnemonicTarget::Control(index))
         .chain(marked_titles.into_iter().map(MnemonicTarget::Title))
         .collect();
+    let marking_controls = controls
+        .iter()
+        .filter(|control| control.enabled && control.shown && marks(control.mark, ch))
+        .count();
+    if controls.iter().any(shortcut) && marking_controls > 1 {
+        return None;
+    }
     let (target, alone) = match owners.as_slice() {
         [] => return Some(MnemonicAction::PassOn),
         [only] => (*only, true),
@@ -434,7 +477,8 @@ pub fn mnemonic_in_window(
 /// enabled title marks opens its menu (K590), or lights it where its menu holds no entries (K653),
 /// several the next after `last`, wrapping (K605, K654, K683); a disabled title takes the press
 /// with nothing shown, alone or on its turn (K609, K680, K681); a letter without Alt, Alt and
-/// Shift with a letter, or one no title marks goes on (K625, K603, K645, K588).
+/// Shift with a letter, or one no title marks goes on (K625, K603, K645, K588). A hidden or
+/// disabled bar is passed with no titles, as to [`mnemonic_in_window`] (K688 to K690).
 #[must_use]
 pub fn mnemonic_on_closed_bar(
     titles: &[MnemonicItem],
@@ -503,10 +547,12 @@ pub fn mnemonic_in_open_menu(
 /// no further ([`MnemonicAction::Nothing`]), where a bar's menu passes it on (K643, probe Q19's
 /// key log: x and Alt+F reach the context menu alone, not the window). Measured there: letters,
 /// Alt and a letter, Shift and a letter trigger its entries, entries sharing a letter become
-/// active in turn, a letter no entry marks, Alt alone and the Alt+letter of a bar title whose
-/// menu holds entries, alone marking the letter, do nothing (K643). `None` besides
-/// [`mnemonic_in_open_menu`]'s cases: Alt and a letter several titles mark, or one title whose
-/// menu holds no entries.
+/// active in turn from no active entry, a letter no entry marks, Alt alone and the Alt+letter of
+/// a bar title whose menu holds entries, alone marking the letter, do nothing (K643). Answered
+/// as a bar's menu, not measured in a context menu: a disabled entry's letter, an entry that
+/// opens a submenu, and a letter entries share with an entry active (K684 to K687). `None`
+/// besides [`mnemonic_in_open_menu`]'s cases: Alt and a letter several titles mark, or one title
+/// whose menu holds no entries.
 #[must_use]
 pub fn mnemonic_in_context_menu(
     entries: &[MnemonicItem],
@@ -711,7 +757,9 @@ pub fn mnemonic_keys_active(mode: Option<MnemonicUnderline>) -> bool {
 /// even in a menu Alt+letter, Right or Left opened (K593, K611, K628); always under
 /// [`MnemonicUnderline::Always`], drawn as it is with Alt held (K594, K614); never under
 /// [`MnemonicUnderline::Never`] (K595, K646); never where the theme states no mode (the
-/// toolkits' own, which have no mnemonics).
+/// toolkits' own, which have no mnemonics). A disabled title shows it as an enabled one does, in
+/// its disabled colours, and so do the titles of a disabled bar, whose letters take no key
+/// (K609, K690).
 #[must_use]
 pub fn mnemonic_line_shown(mode: Option<MnemonicUnderline>, alt_held: bool) -> bool {
     match mode {
@@ -2234,6 +2282,99 @@ mod tests {
             session(&[], titles, menus, 'e', &base),
             [lit(1), lit(2), lit(1), lit(2), lit(1), lit(2)]
         );
+    }
+
+    /// K688 to K692, probe Q24: a `&Find` push button and a window's shortcut on Alt+E beside the
+    /// bar `&File` [New, Open], `&Edit`, `&Help`, Edit and Help with entries (`ent`) or without
+    /// (`lit`); each letter pressed twice with Escape between (Help's once). Shown, File's and
+    /// Edit's letters tie, the control first; hidden or disabled, the bar passed with no titles,
+    /// Find is clicked, the shortcut activated and Help's letter goes on; the bar shown again
+    /// after presses made while hidden, with `last` dropped, the tie starts at the button.
+    #[test]
+    fn a_hidden_or_disabled_bar_leaves_its_letters_to_the_window() {
+        use MnemonicAction::{Control, DisabledTitle, LightTitle, OpenTitle, PassOn};
+        use MnemonicEffect::{Activate, ActivateAmbiguously, Click, Focus};
+        let window = [
+            control('F', MnemonicControlKind::Button),
+            control('E', MnemonicControlKind::Shortcut),
+        ];
+        let twice = [Step::Press, Step::Escape, Step::Press, Step::Escape];
+        let once = [Step::Press, Step::Escape];
+        let ent = [title('F'), title('E'), title('H')];
+        let ent_menus = vec![
+            vec![entry('N'), entry('O')],
+            vec![entry('U')],
+            vec![entry('A')],
+        ];
+        let lit = [
+            title('F'),
+            MnemonicItem::marking(Some('E')),
+            MnemonicItem::marking(Some('H')),
+        ];
+        let lit_menus = vec![vec![entry('N'), entry('O')], Vec::new(), Vec::new()];
+        // shown (K691)
+        for (bar, menus, edit, help) in [
+            (&ent, &ent_menus, OpenTitle(1), OpenTitle(2)),
+            (&lit, &lit_menus, LightTitle(1), LightTitle(2)),
+        ] {
+            assert_eq!(
+                session(&window, bar, menus, 'f', &twice),
+                [Some(Control(0, Focus)), Some(OpenTitle(0))]
+            );
+            assert_eq!(
+                session(&window, bar, menus, 'e', &twice),
+                [Some(Control(1, ActivateAmbiguously)), Some(edit)]
+            );
+            assert_eq!(session(&window, bar, menus, 'h', &once), [Some(help)]);
+        }
+        // hidden or disabled: no titles (K688 to K690)
+        assert_eq!(
+            session(&window, &[], &[], 'f', &twice),
+            [Some(Control(0, Click)), Some(Control(0, Click))]
+        );
+        assert_eq!(
+            session(&window, &[], &[], 'e', &twice),
+            [Some(Control(1, Activate)), Some(Control(1, Activate))]
+        );
+        assert_eq!(session(&window, &[], &[], 'h', &once), [Some(PassOn)]);
+        assert_eq!(mnemonic_on_closed_bar(&[], alt('h'), None), Some(PassOn));
+        // a disabled bar passed as titles each disabled would take Help's letter, as a disabled
+        // title does (K609), where the disabled bar lets it go on (K690)
+        let greyed = ent.map(MnemonicItem::disabled);
+        assert_eq!(
+            mnemonic_in_window(&window, &greyed, alt('h'), None),
+            Some(DisabledTitle(2))
+        );
+        // shown again after Alt+F clicked Find twice while hidden (K692): the caller drops the
+        // kept `last`; kept, the bar's turn would come first
+        let hidden = mnemonic_in_window(&window, &[], alt('f'), None);
+        assert_eq!(hidden, Some(Control(0, Click)));
+        assert_eq!(
+            session(&window, &ent, &ent_menus, 'f', &twice),
+            [Some(Control(0, Focus)), Some(OpenTitle(0))]
+        );
+        assert_eq!(
+            mnemonic_in_window(
+                &window,
+                &ent,
+                alt('f'),
+                hidden.and_then(MnemonicAction::target)
+            ),
+            Some(OpenTitle(0))
+        );
+        // not measured: a shortcut sharing its letter with another control, a disabled one
+        let beside = [
+            control('F', MnemonicControlKind::Button),
+            control('F', MnemonicControlKind::Shortcut),
+        ];
+        assert_eq!(mnemonic_in_window(&beside, &[], alt('f'), None), None);
+        let off = [MnemonicControl::new(
+            Some('E'),
+            false,
+            true,
+            MnemonicControlKind::Shortcut,
+        )];
+        assert_eq!(mnemonic_in_window(&off, &ent, alt('e'), None), None);
     }
 
     /// K656: Shift with an accented or a plain capital triggers the entry marking its letter in
