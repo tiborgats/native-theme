@@ -1085,6 +1085,18 @@ and many have since drifted, as the archive's [README](README.md) warns.
       Breeze's (the model's row is the label + 61 and + 41, Breeze's + 52 and + 30); and
       egui pads both sides by the left padding, so its row's right inset is 14.
 
+- [x] [error 0.8.3] (backlog 2095) **Qt Quick's menu fill, for the facts.** `docs/platform-facts.md`
+      §2.6's KDE `background_color` cell states a Qt Widgets menu's panel, `mix(Window, Base, 0.3)`, which kde-breeze and
+      the KDE reader follow since 0.7.1, and marks Qt Quick's as not read. Read and
+      cite qqc2-desktop-style's `Menu` fill, which M4 T36 read as
+      `Kirigami.Theme.backgroundColor` (from *kde-breeze: the Qt Widgets menu fill*,
+      closed into item (3) of "KDE values that wait for a connector design"), and
+      state it in the row.
+  *Closed 2026-12-23, fixed (dd974bbc2):* `docs/platform-facts.md` §2.6's KDE `background_color` cell states
+      Qt Quick's menu, read in qqc2-desktop-style's `Menu.qml` at v6.31.0: it fills `Kirigami.Theme.backgroundColor`,
+      the Window set's #eff0f1 / #202326, with radius 5, a 1 px line and a shadow y 2, size 8, black 0.3, in place
+      of "not read" (kde.md §6's finding)
+
 ### Model: the menu bar has no fill of its own
 
 - [x] [1.0] From the M8 T16 review (2026-10-17, finding 10): Breeze fills a

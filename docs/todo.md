@@ -2045,13 +2045,6 @@ offscreen, `docs/evidence/breeze-offscreen/2026-11-13/`.
       pressed and disabled shortcut unmapped; the gpui showcase draws the shortcut at rest, on the highlighted row
       and pressed, and the iced showcase at rest, a pressed row's shortcut keeping that colour (ea4b8a992). The
       other platforms' shortcut colours (MAC-MN04, W1-048, MAT-M4) stay open.
-- [ ] [error 0.8.3] (backlog 2095) **Qt Quick's menu fill, for the facts.** `docs/platform-facts.md`
-      §2.6's KDE `background_color` cell states a Qt Widgets menu's panel, `mix(Window, Base, 0.3)`, which kde-breeze and
-      the KDE reader follow since 0.7.1, and marks Qt Quick's as not read. Read and
-      cite qqc2-desktop-style's `Menu` fill, which M4 T36 read as
-      `Kirigami.Theme.backgroundColor` (from *kde-breeze: the Qt Widgets menu fill*,
-      closed into item (3) of "KDE values that wait for a connector design"), and
-      state it in the row.
 - [ ] [error 0.8.3] (backlog 2102) **KDE: a menu's frame is Qt Quick's, its fill Qt Widgets'.**
       `docs/platform-facts.md` §2.6's KDE `background_color` cell records a Qt
       Widgets menu's panel outlined 1 px in
