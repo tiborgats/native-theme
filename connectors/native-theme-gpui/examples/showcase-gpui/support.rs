@@ -1895,7 +1895,13 @@ pub(crate) fn start_list_wait(
                     return;
                 };
                 let current = list.delegate().current.get();
-                if list.scroll_handle().offset() != at {
+                // A move under half a device pixel is no scroll: a press on
+                // the scroll bar's handle sets the offset again from the
+                // handle's place, a few bits off (KP-17).
+                let now = list.scroll_handle().offset();
+                let scale = window.scale_factor();
+                let off = |a: gpui::Pixels, b: gpui::Pixels| f32::from(a - b).abs() * scale >= 0.5;
+                if off(now.x, at.x) || off(now.y, at.y) {
                     return;
                 }
                 if let Some((row, _)) = current {

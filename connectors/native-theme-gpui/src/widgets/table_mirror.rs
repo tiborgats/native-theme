@@ -621,7 +621,9 @@ impl<S: TableSource> TableMirror<S> {
 
     /// A key the table received with the focus, one that changes nothing
     /// too: it ends the wait a press started, with nothing scrolled at its
-    /// end (kde-more.md KP-16, KP-17).
+    /// end (kde-more.md KP-16, KP-17). A Tab or Shift+Tab that takes the
+    /// focus out of the table is the window's, not the table's, and ends
+    /// nothing; one the table keeps, Ctrl+Tab too, is the table's.
     pub(super) fn key_received(table: &mut TableState<Self>) {
         table.delegate_mut().wait = None;
     }
@@ -636,17 +638,26 @@ impl<S: TableSource> TableMirror<S> {
         }
     }
 
-    /// The table drawn, its [`super::TablePlace`] painted: a scroll since
-    /// the wait last saw it drawn, by the wheel, a scroll bar or the
-    /// application, ends the wait with no scroll at its end (kde-more.md
-    /// KP-16; a scroll put back before the next frame is not seen).
-    pub(super) fn drawn_scrolled(table: &mut TableState<Self>) {
+    /// The table drawn at `scale`, its [`super::TablePlace`] painted: a
+    /// scroll since the wait last saw it drawn, by the wheel, a scroll bar
+    /// or the application, ends the wait with no scroll at its end
+    /// (kde-more.md KP-16; a scroll put back before the next frame is not
+    /// seen). A scroll is a move of half a device pixel or more: a press on
+    /// a scroll bar's handle that does not move it sets the offset again
+    /// from the handle's place, a few bits off, and ends nothing (KP-17).
+    pub(super) fn drawn_scrolled(table: &mut TableState<Self>, scale: f32) {
         let now = Self::offsets(table);
         let Some(wait) = table.delegate_mut().wait.as_mut() else {
             return;
         };
+        let moved = |seen: gpui::Point<Pixels>| {
+            now.is_none_or(|now| {
+                let off = |a: Pixels, b: Pixels| f32::from(a - b).abs() * scale >= 0.5;
+                off(now.x, seen.x) || off(now.y, seen.y)
+            })
+        };
         match wait.seen {
-            Some(seen) if Some(seen) != now => table.delegate_mut().wait = None,
+            Some(seen) if moved(seen) => table.delegate_mut().wait = None,
             Some(_) => {}
             None => wait.seen = now,
         }
@@ -818,7 +829,10 @@ impl<S: TableSource> TableMirror<S> {
     /// as one of the left, with Control too (Control with another button
     /// not measured), and goes on to the table, which in a table that
     /// selects rows opens its context menu for the row at a right press
-    /// (kde-more.md KA1-15, KA1-22). A press on a
+    /// (kde-more.md KA1-15, KA1-22). The press reaches the mirror as it
+    /// bubbles, after what lies above the cell: component's scroll bar,
+    /// which it lays over the rows' far end where Qt's stands beside the
+    /// viewport, keeps its own press. A press on a
     /// disabled row gives the table the focus and changes neither the
     /// current cell nor the selection (kde-more.md K274 (6), K276 (3)). In a
     /// table that selects rows a press makes its cell current with the
@@ -842,8 +856,10 @@ impl<S: TableSource> TableMirror<S> {
     /// Any key the table receives with the focus, one that changes nothing
     /// or a lone modifier too, or a scroll by the wheel, a scroll bar or the
     /// application, during the wait ends it with nothing scrolled at its
-    /// end (KP-16, KP-17); the focus leaving the table, a press on a scroll
-    /// bar's handle that does not move it, and rows inserted, removed or
+    /// end (KP-16, KP-17); the focus leaving the table, a key that reaches
+    /// another widget, a Tab that takes the focus out included, a press on
+    /// a scroll bar's handle that does not move it (by half a device pixel
+    /// or more), and rows inserted, removed or
     /// reordered during it do not end it, the cell current at its end then
     /// shown whole wherever it went. Every button's press on an enabled row
     /// starts it, with Control or Shift too (KP-17); a press on a disabled
@@ -1056,7 +1072,9 @@ impl<S: TableSource> TableMirror<S> {
         let act = mirror.with_current(|current| {
             current.key_skipping(key, view, |row| source.row_disabled(row, cx))
         });
-        Self::key_received(table);
+        if !matches!(act, CurrentAct::Leave { .. }) {
+            Self::key_received(table);
+        }
         match act {
             CurrentAct::Select(row, col) => Self::select(table, row, col, cx),
             CurrentAct::MovedUnselect(row, col) => {
@@ -1690,7 +1708,7 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
         // A press anywhere on a disabled row, its header and the room past
         // its last cell too, is the mirror's.
         let table = cx.entity().downgrade();
-        row.capture_any_mouse_down(move |event, window, cx| {
+        row.on_any_mouse_down(move |event, window, cx| {
             let taken = table.update(cx, |table, cx| {
                 Self::cell_pressed(table, (row_ix, 0), event, window, cx)
             });

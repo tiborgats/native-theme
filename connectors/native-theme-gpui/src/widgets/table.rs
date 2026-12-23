@@ -302,8 +302,9 @@ pub struct TablePlace {
 struct OnCurrent {
     key: OnKey,
     pressed: Rc<dyn Fn(&mut App)>,
-    /// The table drawn, its place painted ([`TableMirror::drawn_scrolled`]).
-    drawn: Rc<dyn Fn(&mut App)>,
+    /// The table drawn at a scale, its place painted
+    /// ([`TableMirror::drawn_scrolled`]).
+    drawn: Rc<dyn Fn(f32, &mut App)>,
     /// A key the table received ([`TableMirror::key_received`]).
     typed: Rc<dyn Fn(&mut App)>,
     focus: FocusHandle,
@@ -361,8 +362,8 @@ impl TablePlace {
                         }
                     });
                 }),
-                drawn: Rc::new(move |cx: &mut App| {
-                    let _ = drawn.update(cx, |table, _| TableMirror::drawn_scrolled(table));
+                drawn: Rc::new(move |scale, cx: &mut App| {
+                    let _ = drawn.update(cx, |table, _| TableMirror::drawn_scrolled(table, scale));
                 }),
                 typed: Rc::new(move |cx: &mut App| {
                     let _ = typed.update(cx, |table, _| TableMirror::key_received(table));
@@ -503,8 +504,11 @@ fn current_keys(room: gpui::Div, current: OnCurrent) -> gpui::Div {
         .capture_action(move |_: &SelectLast, window, cx| end(window, cx))
         .capture_action(move |_: &SelectPageUp, window, cx| page_up(window, cx))
         .capture_action(move |_: &SelectPageDown, window, cx| page_down(window, cx))
-        .capture_key_down(move |_: &KeyDownEvent, window, cx| {
-            if typed_focus.is_focused(window) {
+        .capture_key_down(move |event: &KeyDownEvent, window, cx| {
+            // A Tab ends the wait where the table keeps the focus
+            // (`TableMirror::key`).
+            let tab = event.keystroke.key == "tab" && !event.keystroke.modifiers.alt;
+            if !tab && typed_focus.is_focused(window) {
                 typed(cx);
             }
         })
@@ -666,9 +670,12 @@ impl RenderOnce for TablePlace {
                 // Painted after the table, whose layout has then clamped
                 // its scroll.
                 let drawn = current.drawn.clone();
-                canvas(|_, _, _| {}, move |_, (), _, cx| drawn(cx))
-                    .absolute()
-                    .size_0()
+                canvas(
+                    |_, _, _| {},
+                    move |_, (), window, cx| drawn(window.scale_factor(), cx),
+                )
+                .absolute()
+                .size_0()
             }));
         h_flex()
             .debug_selector(|| "native-table-place".into())

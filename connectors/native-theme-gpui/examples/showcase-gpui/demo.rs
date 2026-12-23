@@ -7606,8 +7606,12 @@ fn list_with_bars(
     div()
         .size_full()
         .child(bars)
-        .capture_key_down(move |_, window, cx| {
-            if focus.contains_focused(window, cx) {
+        .capture_key_down(move |event: &gpui::KeyDownEvent, window, cx| {
+            // Tab and Shift+Tab take the focus out of the List, the
+            // window's keys, not the List's; Ctrl+Tab is the List's.
+            let m = event.keystroke.modifiers;
+            let leaves = event.keystroke.key == "tab" && !m.control && !m.alt && !m.platform;
+            if !leaves && focus.contains_focused(window, cx) {
                 let _ = typed.update(cx, |list, _| crate::support::end_list_wait(list));
             }
         })

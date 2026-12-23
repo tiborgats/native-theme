@@ -3161,6 +3161,242 @@ fn the_wait_after_a_press_ends_at_a_key_or_a_scroll(base: &mut TestAppContext) {
     assert_eq!(body_of(cx, &state).2, 0.0, "no interval, no wait");
 }
 
+/// A wheel's scroll of `down` pixels over row 2's middle cell.
+fn wheel_down(cx: &mut VisualTestContext, down: f32) {
+    let over = centre(bounds(cx, parted_cell(2, 1)));
+    cx.simulate_event(gpui::ScrollEvent {
+        position: over,
+        delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.), px(-down))),
+        modifiers: Modifiers::default(),
+        touch_phase: gpui::TouchPhase::Moved,
+        source: gpui::ScrollSource::Pointer,
+    });
+    redraw(cx);
+}
+
+/// KP-17 (3) with the view scrolled first, by a wheel's 3 or 3.3 px: a
+/// left press on the scroll bar's handle, released where it was pressed,
+/// sets the body's offset again from the handle's place (gpui-base
+/// `scrollbar.rs`, the bar's mouse-down and mouse-up handlers) and moves
+/// it less than half a device pixel, and the wait goes on: at its end row 5
+/// is shown whole, one row down. At scales 1, 1.25 and 2.
+#[gpui::test]
+fn a_press_on_the_scroll_bars_handle_ends_no_wait(base: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    for (scale, wheel) in [1.0_f32, 1.25, 2.0]
+        .into_iter()
+        .flat_map(|scale| [(scale, 3.0_f32), (scale, 3.3)])
+    {
+        let at = format!("{wheel} px at {scale}");
+        let mut app = base.clone();
+        let (cx, state, high) = waiting_window(base, &mut app, &r);
+        cx.simulate_scale_factor_change(scale);
+        redraw(cx);
+        wheel_down(cx, wheel);
+        let wheeled = body_of(cx, &state).2;
+        assert!(wheeled > 0.0, "{at}: the wheel scrolled {wheeled}");
+        press_row_five(cx, high, MouseButton::Left, Modifiers::none());
+        assert_eq!(body_of(cx, &state).2, wheeled, "{at}: the press");
+        let handle = scroll_handle_at(cx, &state, high);
+        cx.simulate_mouse_down(handle, MouseButton::Left, Modifiers::none());
+        redraw(cx);
+        cx.simulate_mouse_up(handle, MouseButton::Left, Modifiers::none());
+        redraw(cx);
+        let pressed = body_of(cx, &state).2;
+        if pressed != wheeled {
+            println!("{at}: the press on the handle set {wheeled} to {pressed}");
+        }
+        assert!(
+            (pressed - wheeled).abs() * scale < 0.5,
+            "{at}: the press on the handle at {handle:?} moved it, {wheeled} to {pressed}"
+        );
+        assert_eq!(
+            shown_rows(cx, &state).0,
+            Some((5, 1)),
+            "{at}: the press was the bar's"
+        );
+        wait_ms(cx, 400);
+        let down = body_of(cx, &state).2;
+        assert!(
+            (down - high).abs() < 0.5,
+            "{at}: the wait went on: {down}, rows {high} high"
+        );
+    }
+}
+
+/// KP-17 (3): a drag of the scroll bar's handle, the view scrolled first
+/// by a wheel's 3 px, ends the wait: nothing scrolls at its end.
+#[gpui::test]
+fn a_drag_of_the_scroll_bars_handle_ends_the_wait(base: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let mut app = base.clone();
+    let (cx, state, high) = waiting_window(base, &mut app, &r);
+    wheel_down(cx, 3.0);
+    press_row_five(cx, high, MouseButton::Left, Modifiers::none());
+    let before = body_of(cx, &state).2;
+    let handle = scroll_handle_at(cx, &state, high);
+    let dragged = gpui::point(handle.x, handle.y + px(10.));
+    cx.simulate_mouse_down(handle, MouseButton::Left, Modifiers::none());
+    redraw(cx);
+    cx.simulate_mouse_move(dragged, Some(MouseButton::Left), Modifiers::none());
+    redraw(cx);
+    cx.simulate_mouse_up(dragged, MouseButton::Left, Modifiers::none());
+    redraw(cx);
+    let after = body_of(cx, &state).2;
+    assert!(
+        after - before >= 0.5,
+        "the handle dragged down: {before} to {after}"
+    );
+    wait_ms(cx, 400);
+    assert_eq!(body_of(cx, &state).2, after, "the drag ended the wait");
+}
+
+/// component lays a table's vertical scroll bar over the rows' far end
+/// (`TableState::render_vertical_scrollbar`); Qt's stands beside the
+/// viewport. A press on the bar's groove over row 4, in a table that
+/// selects rows and in one that selects cells, is the bar's: the body
+/// scrolls as the bar's click asks, and the row is neither made current
+/// nor selected; a press on the last cell 30 px inside the body's right,
+/// off the bar, is the row's.
+#[gpui::test]
+fn a_press_on_the_scroll_bar_over_a_row_is_the_bars(base: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    for cells in [false, true] {
+        let mut app = base.clone();
+        let (cx, state, high) = waiting_window(base, &mut app, &r);
+        state.update(cx, |table, _| table.cell_selectable = cells);
+        redraw(cx);
+        let right = cx.update(|_, cx| {
+            let scroll = state.read(cx).vertical_scroll_handle.0.borrow();
+            scroll.base_handle.bounds().right()
+        });
+        let first = bounds(cx, parted_cell(0, 1));
+        let y = first.bottom() + px(3.5 * high);
+        let bar = gpui::point(right - gpui_base::Scrollbar::width() / 2., y);
+        cx.simulate_mouse_down(bar, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_up(bar, MouseButton::Left, Modifiers::none());
+        redraw(cx);
+        let (at, selection, _) = shown_rows(cx, &state);
+        assert_eq!(
+            (at, selection),
+            (None, gpui_component::table::TableSelection::None),
+            "cells {cells}: the bar's press chose no row"
+        );
+        assert!(
+            body_of(cx, &state).2 > 0.0,
+            "cells {cells}: the bar's press scrolled"
+        );
+        let mut app = base.clone();
+        let (cx, state, _) = waiting_window(base, &mut app, &r);
+        state.update(cx, |table, _| table.cell_selectable = cells);
+        redraw(cx);
+        let before = gpui::point(right - px(30.), y);
+        cx.simulate_mouse_down(before, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_up(before, MouseButton::Left, Modifiers::none());
+        redraw(cx);
+        assert_eq!(
+            shown_rows(cx, &state).0,
+            Some((4, 2)),
+            "cells {cells}: before the bar"
+        );
+        assert_eq!(body_of(cx, &state).2, 0.0, "cells {cells}: before the bar");
+    }
+}
+
+/// A point on the vertical scroll bar's handle of a [`waiting_window`]
+/// scrolled a few pixels: in the middle of the bar, laid
+/// `Scrollbar::width()` across at the body's right, one row below row 0's
+/// bottom, where the handle, half the track long, lies.
+fn scroll_handle_at(
+    cx: &mut VisualTestContext,
+    state: &PartedState,
+    high: f32,
+) -> gpui::Point<Pixels> {
+    let right = cx.update(|_, cx| {
+        let scroll = state.read(cx).vertical_scroll_handle.0.borrow();
+        scroll.base_handle.bounds().right()
+    });
+    let first = bounds(cx, parted_cell(0, 1));
+    gpui::point(
+        right - gpui_base::Scrollbar::width() / 2.,
+        first.bottom() + px(high),
+    )
+}
+
+/// KP-17 (1): with the focus on another widget, a key there ends no wait,
+/// F5 alike; a Tab or Shift+Tab that takes the focus out of the table, onto
+/// the next widget from before a disabled row (K275 (2)), is the window's
+/// and ends none; a Tab the table keeps, Ctrl+Tab too, ends it.
+#[gpui::test]
+fn the_wait_goes_on_past_a_key_the_table_does_not_keep(base: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let mut app = base.clone();
+    let (cx, state, high) = waiting_window(base, &mut app, &r);
+    press_row_five(cx, high, MouseButton::Left, Modifiers::none());
+    focus_next(cx);
+    cx.simulate_keystrokes("f5");
+    wait_ms(cx, 400);
+    let down = body_of(cx, &state).2;
+    assert!(
+        (down - high).abs() < 0.5,
+        "F5 with the focus elsewhere: {down}"
+    );
+
+    let mut app = base.clone();
+    let (cx, state, _) = waiting_window(base, &mut app, &r);
+    wheel_down(cx, 3.0);
+    let at = centre(bounds(cx, parted_cell(0, 0)));
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+    redraw(cx);
+    assert_eq!(shown_rows(cx, &state).0, Some((0, 0)), "precondition");
+    state.update(cx, |table, _| {
+        table.delegate_mut().source_mut().disabled = Some(11)
+    });
+    cx.simulate_keystrokes("shift-tab");
+    redraw(cx);
+    assert!(
+        !cx.update(|window, cx| {
+            use gpui::Focusable as _;
+            state.read(cx).focus_handle(cx).is_focused(window)
+        }),
+        "the Shift+Tab took the focus out"
+    );
+    assert_eq!(
+        shown_rows(cx, &state).0,
+        Some((0, 0)),
+        "the Shift+Tab moved no cell"
+    );
+    assert!(
+        (body_of(cx, &state).2 - 3.0).abs() < 0.01,
+        "nothing scrolled yet"
+    );
+    wait_ms(cx, 400);
+    let down = body_of(cx, &state).2;
+    assert_eq!(down, 0.0, "a Shift+Tab out: row 0 shown whole");
+
+    for key in ["tab", "ctrl-tab"] {
+        let mut app = base.clone();
+        let (cx, state, high) = waiting_window(base, &mut app, &r);
+        press_row_five(cx, high, MouseButton::Left, Modifiers::none());
+        cx.simulate_keystrokes(key);
+        redraw(cx);
+        assert_eq!(
+            shown_rows(cx, &state).0,
+            Some((5, 2)),
+            "{key} kept in the table"
+        );
+        let moved = body_of(cx, &state).2;
+        state.update(cx, |table, cx| {
+            table.delegate_mut().source_mut().rows = Some(15);
+            TableMirror::rows_inserted(table, 0, 3, cx);
+        });
+        wait_ms(cx, 400);
+        assert_eq!(shown_rows(cx, &state).0, Some((8, 2)), "{key}: moved down");
+        assert_eq!(body_of(cx, &state).2, moved, "{key} ended the wait");
+    }
+}
+
 /// K274 (1): 12 rows in a viewport of 5.72 rows' height, row 5 partly in
 /// view: Page Down from (0, 0) goes to (5, 0), the rows wholly in view,
 /// and scrolls by one row, the least that shows it whole; Down onto the

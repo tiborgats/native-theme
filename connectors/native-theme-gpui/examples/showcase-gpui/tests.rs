@@ -10489,11 +10489,22 @@ fn a_right_or_middle_press_chooses_a_list_row(cx: &mut TestAppContext) {
 /// row cut at the top, a press on that row scrolls nothing; one
 /// double-click interval of kde-breeze's (400 ms) after it the row is shown
 /// whole, nothing just before; a key during the wait, one the List does
-/// nothing with too, ends it with nothing scrolled.
+/// nothing with too, and Ctrl+Tab, ends it with nothing scrolled; Tab,
+/// which takes the focus out of the List, and F5 after it, the focus then
+/// elsewhere, end nothing (KP-17 (1)); nor does a press on the List's
+/// scroll bar's handle released where it was pressed (KP-17 (3)).
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn a_pressed_list_row_is_shown_whole_one_double_click_interval_later(base: &mut TestAppContext) {
-    for key in [None, Some("f5")] {
+    let handle = "the handle";
+    for keys in [
+        &[][..],
+        &["f5"],
+        &["ctrl-tab"],
+        &["tab"],
+        &["tab", "f5"],
+        &[handle],
+    ] {
         let mut app = base.clone();
         let (showcase, _root, mut cx) = open(&mut app, WINDOW_SIZE);
         use_preset(&mut cx, &showcase, "kde-breeze");
@@ -10518,8 +10529,21 @@ fn a_pressed_list_row_is_shown_whole_one_double_click_interval_later(base: &mut 
         cx.run_until_parked();
         draw(&mut cx);
         assert_eq!(offset(&mut cx), -5.0, "the press scrolls nothing");
-        if let Some(key) = key {
-            cx.simulate_keystrokes(key);
+        for &key in keys {
+            if key == handle {
+                let frame = bounds_of(&mut cx, "basic-list");
+                let thumb = bounds_of(&mut cx, "native-scroll-bar-vertical-thumb");
+                assert!(
+                    frame.contains(&thumb.center()),
+                    "the List's handle {thumb:?} in {frame:?}"
+                );
+                cx.simulate_mouse_down(thumb.center(), MouseButton::Left, Modifiers::default());
+                cx.simulate_mouse_up(thumb.center(), MouseButton::Left, Modifiers::default());
+            } else {
+                cx.simulate_keystrokes(key);
+            }
+            cx.run_until_parked();
+            draw(&mut cx);
         }
         let wait = |cx: &mut VisualTestContext, ms: u64| {
             cx.executor()
@@ -10527,11 +10551,21 @@ fn a_pressed_list_row_is_shown_whole_one_double_click_interval_later(base: &mut 
             cx.run_until_parked();
             draw(cx);
         };
+        let pressed = offset(&mut cx);
+        assert!(
+            (pressed + 5.0).abs() < 0.5,
+            "{keys:?}: nothing moved before the interval, {pressed}"
+        );
         wait(&mut cx, 399);
-        assert_eq!(offset(&mut cx), -5.0, "{key:?}: just before the interval");
+        assert_eq!(
+            offset(&mut cx),
+            pressed,
+            "{keys:?}: just before the interval"
+        );
         wait(&mut cx, 1);
-        let want = if key.is_some() { -5.0 } else { 0.0 };
-        assert_eq!(offset(&mut cx), want, "{key:?}: at the interval");
+        let ends = matches!(keys, ["f5"] | ["ctrl-tab"]);
+        let want = if ends { pressed } else { 0.0 };
+        assert_eq!(offset(&mut cx), want, "{keys:?}: at the interval");
     }
 }
 

@@ -944,7 +944,7 @@ impl RenderOnce for TableCell {
             .bottom(back(pad.bottom))
             .left(back(pad.left))
             .when_some(self.press, |whole, press| {
-                whole.capture_any_mouse_down(move |event, window, cx| press(event, window, cx))
+                whole.on_any_mouse_down(move |event, window, cx| press(event, window, cx))
             });
         let cell = div().relative().size_full();
         let Some(look) = &self.look else {
