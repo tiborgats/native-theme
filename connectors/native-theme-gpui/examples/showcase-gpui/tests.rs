@@ -11294,19 +11294,32 @@ fn the_typography_page_shows_a_diff(cx: &mut TestAppContext) {
     );
 }
 
-/// The bounds of the quads [`quads_inside`] finds filled exactly in
-/// `colour`: [`painted_fill`]'s reading, filtered by colour instead of by
-/// area.
+/// The painted parts of the quads filled exactly in `colour` whose painted
+/// part lies inside the element tagged `selector`: each quad's bounds cut to
+/// its content mask, so a row an element's own clip cuts at its edge counts
+/// by what it shows.
 fn quads_filled_in(
     cx: &mut VisualTestContext,
     selector: &'static str,
     colour: gpui::Hsla,
 ) -> Vec<Bounds<gpui::ScaledPixels>> {
-    quads_inside(cx, selector)
-        .into_iter()
-        .filter(|q| q.background.as_solid() == Some(colour))
-        .map(|q| q.bounds)
-        .collect()
+    let bounds = bounds_of(cx, selector);
+    cx.update(|window, _| {
+        let bounds = bounds.scale(window.scale_factor());
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| q.background.as_solid() == Some(colour))
+            .map(|q| q.bounds.intersect(&q.content_mask.bounds))
+            .filter(|b| {
+                b.size.width > gpui::ScaledPixels(0.)
+                    && b.size.height > gpui::ScaledPixels(0.)
+                    && b.left() >= bounds.left()
+                    && b.top() >= bounds.top()
+                    && b.right() <= bounds.right()
+                    && b.bottom() <= bounds.bottom()
+            })
+            .collect()
+    })
 }
 
 /// The colour of the claim `role` of the info the inspector shows once the
@@ -11321,12 +11334,6 @@ fn settled_claim(
     info.and_then(|info| info.colors.iter().find(|c| c.role == role).map(|c| c.value))
 }
 
-/// The preset the Diff's paint tests install, whatever the platform's: the
-/// sample is 240 px high, and under adwaita, CI's runner's platform preset,
-/// whose rows are taller, no quad inside it is painted in the decorated
-/// line's colour (seen 2026-12-23; why is not settled).
-const DIFF_PRESET: &str = "kde-breeze";
-
 /// The Diff's decorated line is painted in the colour its Widget Info
 /// claims, upstream's default decoration background, warning at 20%
 /// (gpui-component diff/mod.rs, code_line).
@@ -11334,7 +11341,6 @@ const DIFF_PRESET: &str = "kde-breeze";
 fn the_diffs_decorated_line_is_painted_in_its_claim(cx: &mut TestAppContext) {
     const ROLE: &str = "decorated line, warning at 20%";
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
-    use_preset(&mut cx, &showcase, DIFF_PRESET);
     show(&mut cx, &showcase, Page::Typography);
     let claimed = settled_claim(&mut cx, &showcase, "typography-diff", ROLE);
     assert!(claimed.is_some(), "the Diff's info has no `{ROLE}` claim");
@@ -11357,7 +11363,6 @@ fn the_diffs_highlighted_span_is_painted_in_its_claim(cx: &mut TestAppContext) {
     const ROLE: &str = "span highlight, warning at 50%";
     const DECORATION: &str = "decorated line, warning at 20%";
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
-    use_preset(&mut cx, &showcase, DIFF_PRESET);
     show(&mut cx, &showcase, Page::Typography);
     let claimed = settled_claim(&mut cx, &showcase, "typography-diff", ROLE);
     let decoration = settled_claim(&mut cx, &showcase, "typography-diff", DECORATION);
@@ -13610,11 +13615,6 @@ fn quads_below(
 #[gpui::test]
 fn the_list_input_opens_its_popup_below_the_field(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
-    // Whatever the platform's preset: under adwaita, CI's runner's, the
-    // quad edged in `ring` has a 2 px edge and the popup is as wide as its
-    // outer edge, not as its box inside the edge (seen 2026-12-23; why is
-    // not settled).
-    use_preset(&mut cx, &showcase, "kde-breeze");
     // The popup slides in, and the test platform's clock stands still.
     without_motion(&mut cx);
     show(&mut cx, &showcase, Page::Inputs);
@@ -13636,24 +13636,37 @@ fn the_list_input_opens_its_popup_below_the_field(cx: &mut TestAppContext) {
     );
     click(&mut cx, crate::INPUTS_LIST_INPUT);
     press(&mut cx, "down");
-    // The Input's root, focused: the quad inside the field's frame edged in
-    // `ring`, the colour a focused Input gives its own border, the ring band
-    // or not (gpui-component styled.rs, `focus_style`).
+    // Focused, a quad inside the field's frame is edged in `ring`: the
+    // Input's own border where it has one, which a focused Input colours
+    // `ring` (gpui-component styled.rs, `focus_style`), or the theme's focus
+    // line inside a root with none (adwaita's entry: width 0).
     let ring = read(&mut cx, &showcase, |_, cx| Theme::global(cx).ring);
-    let root = cx.update(|window, _| {
+    let (ringed, root) = cx.update(|window, _| {
         let across = field.scale(window.scale_factor());
-        scene_quads(window).into_iter().find(|q| {
+        let quads = scene_quads(window);
+        let ringed = quads.iter().any(|q| {
             q.border_color == ring
                 && q.border_widths.left > gpui::ScaledPixels(0.)
                 && q.bounds.left() >= across.left()
                 && q.bounds.top() >= across.top()
                 && q.bounds.right() <= across.right()
                 && q.bounds.bottom() <= across.bottom()
-        })
+        });
+        // The Input's root: the first quad painted at the field's bounds,
+        // its children's after it.
+        let root = quads
+            .into_iter()
+            .filter(|q| q.bounds == across)
+            .min_by_key(|q| q.order);
+        (ringed, root)
     });
     assert!(
+        ringed,
+        "the focused list Input drew nothing edged in ring {ring:?} inside its field"
+    );
+    assert!(
         root.is_some(),
-        "the focused list Input drew no root edged in ring {ring:?} inside its field"
+        "the list Input drew no quad at its field's bounds {field:?}"
     );
     let Some(root) = root else { return };
     // Upstream sets the popup to the bounds the Input's root reports in
