@@ -5373,13 +5373,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       scales. Six of 48 of KDE's title rows lie one row lower at 0.8, from the glyphs' placement, not the
       geometry (the second amendment, item 6). Crate: iced; size S; checked: K269 (4); P21f; release in the
       sorting: -. Closed by probe G3 (the heading font's metrics at 0.8).
-- [ ] [measure 0.8.3] (limits, 2026-12-23: Below scale 1 a header's separator from right to left lies on the
-      column it is drawn on) native-theme-iced src/widgets/table.rs, the header's lines: Below scale 1 a
-      header's separator from right to left lies on the column it is drawn on. Left to right `QHeaderView`
-      puts a separator between two sections on floor(s x), x the section's last column, and the last
-      section's line on floor(s (x + 1)) (probe F5, KF-5.1: 28 of 28; the connector does so); from right to
-      left KDE's is not read. Crate: iced; size S; checked: KF-5.1; the third amendment on scales below 1,
-      item 5; release in the sorting: -. Closed by probe G10.
 ### Limits: connectors/native-theme-iced/README.md and the connector's contract
 
 - [ ] [error 0.8.3] (limits L117) iced README, Limits: iced has no popover and no status bar. The connector

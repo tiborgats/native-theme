@@ -4233,3 +4233,37 @@ fn a_control_in_a_row_disabled_later_loses_the_focus() -> TestResult {
     assert_eq!(shown(&mut window), InputMethodShown::Disabled, "again");
     Ok(())
 }
+
+/// From right to left a header's separators lie where `QHeaderView` draws
+/// them (probe G10, KG-10.1): sections 102 and 97 wide in a header 260
+/// wide at window x 10 and 13, mirrored to 158 and 61 in it; the line
+/// between them on 159 (169 at 10 at scale 1), below 1 on floor(s × 169)
+/// and floor(s × 172) except where that column lies left of the rect's
+/// device span (0.5 and 0.75 at 10, 0.8 and 0.9 at 13), the last
+/// section's on 61 (71 at 10) at every scale.
+#[test]
+fn a_headers_separators_from_right_to_left_lie_where_qheaderview_draws_them() {
+    let device = |x: f32, scale: f32| (f64::from(scale) * f64::from(x)).floor() as i32;
+    for (at, gone) in [(10.0_f32, [0.75_f32, 0.5]), (13.0, [0.9, 0.8])] {
+        let first = Rectangle::new(Point::new(at + 158.0, 0.0), Size::new(102.0, 30.0));
+        let second = Rectangle::new(Point::new(at + 61.0, 0.0), Size::new(97.0, 30.0));
+        for scale in [1.0_f32, 0.9, 0.8, 0.75, 0.7, 0.6, 0.5] {
+            crate::scale::with_scale(Some(scale), || {
+                let inner = section_line_at(first, 1.0, true, true);
+                if gone.contains(&scale) {
+                    assert_eq!(inner, None, "at {at}, {scale}");
+                } else {
+                    let (x, pen) = inner.unwrap_or((f32::NAN, PenAt::Middle));
+                    assert_eq!(pen, PenAt::Drawn, "at {at}, {scale}");
+                    assert_eq!(
+                        device(x, scale),
+                        device(at + 159.0, scale),
+                        "at {at}, {scale}"
+                    );
+                }
+                let outer = section_line_at(second, 1.0, true, false);
+                assert_eq!(outer, Some((at + 61.0, PenAt::Drawn)), "at {at}, {scale}");
+            });
+        }
+    }
+}

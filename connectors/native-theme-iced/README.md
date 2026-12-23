@@ -1344,13 +1344,17 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   mark across the slider from the pixel that holds its first pixel at
   scale 1 to the one that holds its last, under the groove, and a frame's
   line as Qt's antialiased pen, a band one physical pixel wide half a
-  logical pixel inside the edge; a focus line and a mark are cut by the
-  widget's physical span, taken from the window's origin. Not measured, so
-  drawn by the rule read elsewhere: the frames whose place KDE moves with
-  the scale (a focus rect's top, a list row's hover box, Qt Quick's combo
-  box), what a tab bar draws on its last row under the tab's line, a combo
-  box's frame in an inactive window and at 0.4 to 0.2, a dialog's title at
-  0.8, and a header's separator from right to left.
+  logical pixel inside the edge, over the fill up to the pen's centre in
+  one colour, a shadow without blur (the combo box's, a button's) a ring
+  of that pen under it; a focus line, a mark, a frame and its fill are cut
+  by the widget's physical span, taken from the window's origin. Not
+  measured, so drawn by the rule read elsewhere: the frames whose place KDE
+  moves with the scale (a focus rect's top, a list row's hover box, Qt
+  Quick's combo box), what a tab bar draws on its last row under the tab's
+  line, and a dialog's title at 0.8. From right to left a header's line
+  between two sections lies one column right of its mirrored place, as
+  `QHeaderView` draws it, and below 1 shows only where that column lies in
+  the section's physical span.
 - **Focus & interaction:** iced's own `Button` and sliders do not take keyboard
   focus, and iced's sliders have no disabled state and draw no tick marks, so
   the theme's focused line and ring reach only `widgets::Button`, and the

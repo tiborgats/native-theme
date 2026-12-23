@@ -39,7 +39,8 @@ use super::text_line::TextLine;
 use crate::fade::{FadedPart, Fades, frame_parts};
 use crate::focus_ring::{Focus, RingLook, key_or_pointer};
 use crate::opacity::ink;
-use crate::paint::{Look, PenAt, paint_part, pen_drawn};
+use crate::paint::{Look, PenAt, paint_part, pen_drawn, thin_pen};
+use crate::scale::span;
 use crate::{Mapped, RingHomes, Unmapped, fill_of, part_ring_look, text_color_of};
 
 /// iced's own table's grid line, each way: its `Table::new` sets
@@ -79,6 +80,39 @@ const HEADER_FLAGS: [WidgetState; 3] = [
     WidgetState::HOVER,
     WidgetState::PRESSED,
 ];
+
+/// How far right of its mirrored place `QHeaderView` draws a section from
+/// right to left, its rect at W − position − size + 1 (probe G10, KG-10.1:
+/// 14 of 14 readings).
+const MIRRORED_ONE_RIGHT: f32 = 1.0;
+
+/// Where the line `width` wide of the header's section `section` stands
+/// and which coordinate of it the pen places ([`PenAt`]), `inner` where a
+/// section follows it. Left to right on the section's last column, past
+/// the last section's (probe F5, KF-5.1). Right to left as `QHeaderView`
+/// draws it (probe G10, KG-10.1): a section with one after it on the left
+/// column of its rect, one column right of its mirrored place, and, cut to
+/// that rect, below scale 1 only where the column the pen takes lies in
+/// the rect's device span (`span`: the fraction of s × place below one
+/// half); the last section's on the column left of its rect, the header's
+/// empty rest's last, uncut. `None` where the line is cut away.
+fn section_line_at(section: Rectangle, width: f32, rtl: bool, inner: bool) -> Option<(f32, PenAt)> {
+    match (rtl, inner) {
+        (false, true) => Some((section.x + section.width - width, PenAt::Drawn)),
+        (false, false) => Some((section.x + section.width - width, PenAt::Past)),
+        (true, false) => Some((section.x, PenAt::Drawn)),
+        (true, true) => {
+            let x = section.x + MIRRORED_ONE_RIGHT;
+            let scale = crate::scale::current();
+            let pen = thin_pen(width, x, scale);
+            let (first, _) = span(x, section.width, scale);
+            match pen {
+                Some((pixel, _)) if scale < 1.0 && pixel < first => None,
+                _ => Some((x, PenAt::Drawn)),
+            }
+        }
+    }
+}
 
 /// The state of a header over a selected cell or not, in the pointer's
 /// state `pointer`.
@@ -2210,21 +2244,17 @@ where
                         part.paint(renderer, section, clip, frame, look.inner_radius);
                         if let Some((color, width)) = look.section_line
                             && (i.saturating_add(1) < count || rest.is_some())
+                            && let Some((x, at)) = section_line_at(
+                                section,
+                                width,
+                                look.rtl,
+                                i.saturating_add(1) < count,
+                            )
                         {
-                            let x = if look.rtl {
-                                section.x
-                            } else {
-                                section.x + section.width - width
-                            };
                             let line = Rectangle::new(
                                 Point::new(x, section.y),
                                 Size::new(width, section.height),
                             );
-                            let at = if look.rtl || i.saturating_add(1) < count {
-                                PenAt::Drawn
-                            } else {
-                                PenAt::Past
-                            };
                             let (line, color) = pen_drawn(line, true, at, color);
                             fill_inside(renderer, line, clip, frame, look.inner_radius, color);
                         }
