@@ -268,7 +268,7 @@ pub fn qt_text_items(text: &str) -> Option<Vec<Range<usize>>> {
                     return None;
                 }
                 items.push(start..at);
-                items.push(at..at + c.len_utf8());
+                items.push(at..at.checked_add(c.len_utf8())?);
                 after_rtl_mark = Some(script);
             }
         }
