@@ -139,9 +139,9 @@ line in this file at `04b7a6339`, the commit that added `todo_v0.8.3_kde-spec.md
 | L138 | iced README, Limits | `reduced_transparency` and `contrast` have no receiver | M | `contrast` is applied by `resolve`. `reduced_transparency` is read by no preset: whether a platform's controls change with it was not measured | iced | S | NEW | Run: `tools/os-probe` on macOS and Windows with the setting on (class corrected 2026-12-14) | 0.8.4 |
 | L139 | iced README, iced_aw support | `Card::on_close` ignores the style | E | - | iced | S | backlog.md 3635 | the entry | 0.8.3 |
 | L140 | iced README, Fonts | A weight the family has no face of is drawn in another family: on macOS bold text in Menlo | E | Bold titles of an application appear in a monospace font on a Mac unless it copies two functions from the showcase | iced | M | NEW | README *Fonts*; showcase `drawable_font`, `register_weight`. They belong in the connector, as the splitter's renderer does in gpui. backlog.md 5511 is their removal | 0.8.3 |
-| L141 | iced README, Quick start; ROADMAP, What remains | A text given no size or font is drawn in iced's default, whatever the theme | E | Every text the application does not set itself is in iced's font at 16 px | iced | S | NEW | README: "iced draws a text given no size at its own default"; `iced::Settings` takes both at start, the connector offers no call that fills them | 0.8.3 |
+| L141 | iced README, Quick start; ROADMAP, What remains | A text given no size or font is drawn in iced's default, whatever the theme | D | No longer true: `native_theme_iced::settings` gives iced's `Settings` the theme's body text as the default font and size, and the README's *Quick start* starts with it (1ace056f8; docs/archive/todo_closed.md, *Closed items from Limits*, closed 2026-12-23) | iced | - | NEW | README: "iced draws a text given no size at its own default"; `iced::Settings` takes both at start, the connector offers no call that fills them | - |
 | L142 | iced contract, `UNREAD_HOMES` | No disabled look of a radio button, slider and drop-down | E | Disabled, the three look enabled | iced | M | NEW | iced_widget 0.14.2 `Status` of each. Our `radio` is a widget of our own and can have it; the slider and the drop-down need one | 0.8.3 |
-| L143 | iced contract, `UNREAD_HOMES` | No style function for a flat button | E | An application's flat button has iced's look; the showcase draws the right one in code of its own | iced | S | NEW | contract/homes.rs `FLAT_BUTTON`; showcase `ghost_button` | 0.8.3 |
+| L143 | iced contract, `UNREAD_HOMES` | No style function for a flat button | D | No longer true: `styles::button_flat` draws the platform's flat button and the contract reads its homes through it (6951934e1, 3c46513fc; docs/archive/todo_closed.md, *Closed items from Limits*, closed 2026-12-23) | iced | - | NEW | contract/homes.rs `FLAT_BUTTON`; showcase `ghost_button` | - |
 | L144 | iced contract | Link: no visited colour; table: no header, stripes, grid; menu bar titles; splitter at rest | E | - | iced | L | backlog.md 3606; the link: application's state | contract/homes.rs | 0.8.3 |
 
 ## README.md, native-theme/README.md, native-theme-build and the crates' first pages
@@ -180,7 +180,7 @@ line in this file at `04b7a6339`, the commit that added `todo_v0.8.3_kde-spec.md
 | L179 | In the 0.8.x releases | `ios-26`; reads the readers do not make; accessibility flags; focus rings round box and label; the generation without the `macos` feature | E | - | native-theme | L | backlog.md 944, 5892, 5923, 5784, 5947 | the entries | 0.8.4+0.8.5 |
 | L180 | In the 0.8.x releases | Extended-sRGB colours on macOS | E | A colour outside sRGB (a wide-gamut accent) is clipped | native-theme | M | backlog.md 5892 | entry text: "0.7.2 clamps to sRGB" | 0.8.4 |
 | L181 | In the 0.8.x releases | The double-click time and the drag distance on Windows need new `unsafe` | E | Untrue, and the drag distance is the toolkit's: the reader's own safe wrapper gives it without new `unsafe`. The double-click half is backlog.md 5892 | native-theme | S | NEW | windows.rs `logical_system_metric`; `SM_CXDRAG` through it, not run (class corrected 2026-12-14) | 0.8.4 |
-| L182 | In the 0.8.x releases | The text says errors are work of later releases | E | Untrue with 0.8.3 | docs | S | NEW | ROADMAP *In the 0.8.x releases*, *Model completeness*; to be rewritten at the release | 0.8.4 |
+| L182 | In the 0.8.x releases | The text says errors are work of later releases | D | No longer true: ROADMAP's section now says v0.8.3 to v0.8.5 fix every known error (04b7a6339, a0ce085d4; docs/archive/todo_closed.md, *Closed items from Limits: ROADMAP.md*, closed 2026-12-23) | docs | - | NEW | ROADMAP *In the 0.8.x releases*, *Model completeness*; to be rewritten at the release | - |
 | L183 | Beyond v0.8 | Other toolkits, more icon sets | F | - | - | - | - | ROADMAP | - |
 
 ## Comments of the presets
@@ -426,13 +426,13 @@ edge is not sized.
 
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
-| E | 134 | 83 | 32 | 32 | 13 |
+| E | 131 | 80 | 29 | 32 | 13 |
 | M | 35 | 28 | 23 | 4 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 22 | 19 | 0 | 0 | 0 |
-| D | 21 | 9 | 0 | 0 | 0 |
+| D | 24 | 12 | 0 | 0 | 0 |
 | F | 34 | 12 | 0 | 1 | 0 |
-| all | 251 | 151 | 55 | 37 | 14 |
+| all | 251 | 151 | 52 | 37 | 14 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector
