@@ -319,8 +319,38 @@ pub(crate) fn paint_row<Renderer: iced_core::Renderer>(
     inner_radius: f32,
     look: &RowLook,
 ) {
+    paint_row_in(renderer, (row, row), view, frame, inner_radius, look);
+}
+
+/// [`paint_row`] of a list's or a side bar's item, whose painting KDE's
+/// `QListView` clips below scale 1 to the item's rect less 1 on each side,
+/// snapped to device pixels (probe G9, KG-9.1: K267's focus rectangle;
+/// KG-9.2: K310's hover box); a table clips a cell's to the cell's rect
+/// (KG-8.1).
+pub(crate) fn paint_list_row<Renderer: iced_core::Renderer>(
+    renderer: &mut Renderer,
+    row: Rectangle,
+    view: Rectangle,
+    frame: Rectangle,
+    inner_radius: f32,
+    look: &RowLook,
+) {
+    let clip = row.shrink(1.0);
+    paint_row_in(renderer, (row, clip), view, frame, inner_radius, look);
+}
+
+/// [`paint_row`] of `row`, its painting cut below scale 1 to the device
+/// span of `clip` (rule CHILD).
+fn paint_row_in<Renderer: iced_core::Renderer>(
+    renderer: &mut Renderer,
+    (row, clip): (Rectangle, Rectangle),
+    view: Rectangle,
+    frame: Rectangle,
+    inner_radius: f32,
+    look: &RowLook,
+) {
     let highlight = look.highlight_box(row);
-    crate::scale::with_widget(row, || {
+    crate::scale::with_widget(clip, || {
         if look.corners {
             if highlight.intersection(&view).is_some() {
                 paint_part(renderer, highlight, &look.look);

@@ -22,7 +22,7 @@ use native_theme::{ResolvedTheme, WidgetState};
 use super::button::Icon;
 use super::drop_down::{Reveal, moved};
 use super::mark::MarkPaint;
-use super::row::{Fitted, RowLook, inside, paint_row};
+use super::row::{Fitted, RowLook, inside, paint_list_row};
 use super::scroll::{
     Scroll, ScrollLook, offset_of, operate_disabled, reaches_disabled, scroll_with, take_operated,
     unfocus_disabled,
@@ -2385,7 +2385,7 @@ where
             if let Some(under) = &paint.under {
                 under.paint(renderer, bounds, clip, frame, look.inner_radius);
             }
-            paint_row(
+            paint_list_row(
                 renderer,
                 bounds,
                 clip,
@@ -2423,7 +2423,7 @@ where
                         look.rtl,
                     )
                 });
-                paint_row(renderer, item, clip, frame, look.inner_radius, focus);
+                paint_list_row(renderer, item, clip, frame, look.inner_radius, focus);
             }
         }
         let header_style = renderer::Style {
