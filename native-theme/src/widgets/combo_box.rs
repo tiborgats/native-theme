@@ -244,9 +244,10 @@ impl ComboBoxWidget {
     /// is the application's, KDE's default the small icon size, 16). It is
     /// [`edit_height`](Self::edit_height) where the content is the label's
     /// line alone. `None` where the preset does not derive the height from
-    /// the line (its own [`edit_height`](Self::edit_height), stated or not,
-    /// then stands for any content). Under kde-breeze the larger of 32 and
-    /// the content plus 14: 36 with a 22 px icon at 9 to 12 pt.
+    /// the line: the caller then uses [`edit_height`](Self::edit_height).
+    /// Under kde-breeze the larger of 32 and the content plus 14: 36 with a
+    /// 22 px icon at 9 to 12 pt. A `content` that is not a number gives the
+    /// least height, 32 under kde-breeze.
     #[must_use]
     pub fn edit_height_for(&self, content: f32) -> Option<f32> {
         self.edit_height_from_line
@@ -261,7 +262,9 @@ impl ComboBoxWidget {
     /// below and the content, or its least height where that is more, and
     /// its margin stands round it. Under kde-breeze 32 at 10 pt and below,
     /// 36 with a 22 px icon at 9 to 12 pt; a 16 px icon, KDE's default,
-    /// changes nothing.
+    /// changes nothing. A `content` that is not a number gives the field's
+    /// least height with its margin, or not a number where the field states
+    /// no least height.
     #[must_use]
     pub fn height_for(&self, query: impl Into<StyleQuery>, content: f32) -> f32 {
         let field = self.field(query);

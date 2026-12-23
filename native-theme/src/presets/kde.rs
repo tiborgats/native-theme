@@ -151,7 +151,7 @@
 //!   (breezestyle.cpp:4876 at breeze f0b1d75), through the clean-room
 //!   `qt_lighter`, on Breeze's colours and on the system's; in a view without
 //!   the focus, of the inactive selection (derived; measured since, kde-more.md
-//!   K307: #1e485e / #d8efff, the Inactive Highlight `lighter(110)`).
+//!   K307: #d8efff / #1e485e, the Inactive Highlight `lighter(110)`).
 //! - `L4`, a row's own box: its highlight margins in the highlight's base,
 //!   and the highlight's corners, 5 (kde.md B11), on the rules that draw a highlight (the
 //!   hovered rows and the selection), so a row at rest, an alternate row's
@@ -7050,23 +7050,7 @@ fn corners(layout: &LayoutMetrics) -> PartProp {
 /// measured 2026-12-23: 0 of 6768 px differ at scale 1, light and dark, 0 of 27072 at 2). A Qt
 /// Quick `Text` takes no leading (kde-more.md K324): its line gap is 0.
 fn helper_text(body: &TextStyle) -> TextStyle {
-    TextStyle {
-        family: body.family.clone(),
-        size_px: body.size_px,
-        defined_size: body.defined_size,
-        weight: body.weight,
-        style: body.style,
-        line_height: body.line_height,
-        centre_baseline: body.centre_baseline,
-        line_gap: Some(0.0),
-        stated: body.stated
-            & (TextStated::FAMILY
-                | TextStated::SIZE_PX
-                | TextStated::WEIGHT
-                | TextStated::STYLE
-                | TextStated::LINE_HEIGHT),
-        ..TextStyle::default()
-    }
+    item_text(body.clone())
 }
 
 /// A widget's label: the UI font (0.7.2: a widget's font is `defaults.font`

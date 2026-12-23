@@ -1566,6 +1566,8 @@ fn a_combo_box_grows_with_the_font_as_k254() -> TestResult {
         assert_eq!(combo_box.height_for(none, line), high, "{points} pt");
         assert_eq!(combo_box.edit_height_for(line), Some(high), "{points} pt");
         if let Some(with_22) = with_22 {
+            // K314 measured the 16 px icon from 9 pt, where the line is already taller than 16:
+            // this row is the plain row, as K314 found it
             let (plain_16, edit_16) = (
                 combo_box.height_for(none, line.max(16.0)),
                 combo_box.edit_height_for(line.max(16.0)),
@@ -10179,7 +10181,8 @@ fn an_indicator_in_a_background_window_and_disabled_is_as_measured() {
 /// kde-more.md K318 (KA2-15, measured 2026-12-23, light and dark, scales 1 and 2): unchecking, the
 /// mark is gone in the first frame while the box's fill fades out, settled at 103 to 118 ms. The
 /// box's transition, 100 ms in ten steps, runs both ways, checked and not; the mark states no fade
-/// of its own, so a connector draws it by the check state, gone at once.
+/// of its own (unstated: the theme says nothing of how it comes and goes, so this does not show
+/// it gone at once).
 #[test]
 fn unchecking_drops_the_mark_at_once_and_fades_the_fill() {
     for theme in both_schemes() {
