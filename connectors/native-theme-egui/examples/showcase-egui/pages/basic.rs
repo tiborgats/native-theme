@@ -2469,10 +2469,13 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                         .filter(|row| view.contains_rect(row.rect))
                         .count();
                     state.basic_list_page = whole.saturating_sub(1);
+                    // a move a pixel can show: egui works a pressed handle's offset out again
+                    // from the pointer, which seldom keeps its last bits where nothing moves
+                    // (egui-0.38.0 `src/containers/scroll_area.rs`, `Prepared::end`)
                     let offset = area.state.clamped_offset().y;
                     let before = state.basic_list_offset.replace(offset);
-                    if running && before.is_some_and(|before| before.to_bits() != offset.to_bits())
-                    {
+                    let pixel = 0.5 / ui.pixels_per_point();
+                    if running && before.is_some_and(|before| (before - offset).abs() >= pixel) {
                         state.basic_list_wait = None;
                     }
                     bar = scroll_bar(ui, r, &area, room, track.y_range());

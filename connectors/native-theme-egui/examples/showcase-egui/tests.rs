@@ -9773,6 +9773,66 @@ fn a_wheel_or_a_key_during_the_basic_lists_wait_ends_it() -> Result<(), String> 
         harness.state().demo_state.basic_list_wait.is_some(),
         "the focus leaving keeps the wait"
     );
+    // KP-17 (1): a key pressed while another widget holds the focus is not the list's
+    harness.key_press(egui::Key::F5);
+    harness.step();
+    assert!(
+        harness.state().demo_state.basic_list_wait.is_some(),
+        "F5 to another widget keeps the wait"
+    );
+    harness.input_mut().time = None;
+    Ok(())
+}
+
+/// KP-17 (3) on the Basic list under kde-breeze: a press on the scroll bar's handle that moves
+/// nothing ends no wait, in a list the wheel scrolled first to a place egui's reckoning of a
+/// pressed handle does not keep to the bit (0.37 of a row).
+#[test]
+fn a_press_on_the_basic_lists_handle_that_moves_nothing_keeps_the_wait() -> Result<(), String> {
+    let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
+    let places = |harness: &Harness<'static, App>, id: &str| harness.state().registry.places()[id];
+    let start = places(&harness, "basic.list.row_1");
+    let row = start.height();
+    harness.hover_at(start.center());
+    harness.step();
+    wheel(&mut harness, egui::vec2(0.0, -0.37 * row));
+    harness.run_steps(30);
+    let at = egui::pos2(start.center().x, start.top() + 2.75 * row);
+    // a hover, a press and its release 20 ms apart from `time` on
+    let click = |harness: &mut Harness<'static, App>, at: egui::Pos2, time: f64| {
+        harness.hover_at(at);
+        harness.input_mut().time = Some(time);
+        harness.step();
+        for (pressed, time) in [(true, time + 0.02), (false, time + 0.04)] {
+            harness.event(egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            });
+            harness.input_mut().time = Some(time);
+            harness.step();
+        }
+    };
+    let time = harness.ctx.input(|i| i.time) + 0.05;
+    click(&mut harness, at, time);
+    assert!(
+        harness.state().demo_state.basic_list_wait.is_some(),
+        "the press on a row waits"
+    );
+    let offset = harness.state().demo_state.basic_list_offset;
+    let handle = places(&harness, "basic.list.scrollbar.thumb").center();
+    click(&mut harness, handle, time + 0.1);
+    let now = harness.state().demo_state.basic_list_offset;
+    let moved = offset.zip(now).map(|(was, now)| (now - was).abs());
+    assert!(
+        moved.is_some_and(|moved| moved < 0.01),
+        "the press moved {offset:?} to {now:?}"
+    );
+    assert!(
+        harness.state().demo_state.basic_list_wait.is_some(),
+        "the press on the handle keeps the wait"
+    );
     harness.input_mut().time = None;
     Ok(())
 }

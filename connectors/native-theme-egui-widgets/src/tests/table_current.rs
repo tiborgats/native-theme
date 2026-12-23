@@ -2175,6 +2175,87 @@ fn any_key_ends_the_wait_and_the_focus_leaving_does_not() -> TestResult {
     Ok(())
 }
 
+/// KP-17 (1): a key pressed while another widget holds the focus ("after", F5) is not the view's
+/// and ends no wait: rows inserted above then are followed by the scroll at the wait's end.
+#[test]
+fn a_key_to_another_widget_leaves_the_wait() -> TestResult {
+    for lazy in [false, true] {
+        let mut window = Window::of(16, lazy);
+        window.height.set(166.0);
+        window.settle(idle());
+        window.click_cell(2, 0, false)?;
+        window.focus_button(1)?;
+        window.key(egui::Key::F5);
+        window.change(true, 0, 8);
+        window.rest();
+        assert!(
+            window.in_view(10)?,
+            "lazy {lazy}: the wait's end shows row 10"
+        );
+    }
+    Ok(())
+}
+
+/// The handle of the body's scroll bar in the last pass: the narrow filled rectangle at the
+/// table's right edge, in the body's view and shorter than it.
+fn bar_handle(window: &Window) -> Result<egui::Rect, String> {
+    let view = *window.view.borrow();
+    let right = window.table.borrow().right();
+    rects(&window.out)
+        .into_iter()
+        .filter(|s| s.fill.a() > 0)
+        .map(|s| s.rect)
+        .find(|rect| {
+            rect.width() < 20.0
+                && rect.right() > right - 20.0
+                && rect.right() <= right + 1.0
+                && rect.height() > 10.0
+                && rect.height() < view.height() - 1.0
+                && view.y_range().contains(rect.center().y)
+        })
+        .ok_or_else(|| format!("no handle in {view:?}"))
+}
+
+/// KP-17 (3): a press on the scroll bar's handle that moves nothing ends no wait, in a body the
+/// wheel scrolled first to a place a press's own reckoning of it does not keep to the bit (17.3
+/// points): rows inserted above are followed by the scroll at the wait's end.
+#[test]
+fn a_press_on_the_handle_that_moves_nothing_leaves_the_wait() -> TestResult {
+    for lazy in [false, true] {
+        let mut window = Window::of(24, lazy);
+        window.height.set(166.0);
+        window.settle(idle());
+        window.wheel(17.3);
+        let row = (0..24)
+            .find(|&row| window.in_view(row).unwrap_or(false))
+            .ok_or("no row in view")?;
+        window.click_cell(row, 0, false)?;
+        window.change(true, 0, 8);
+        let moved = row + 8;
+        assert!(
+            !window.in_view(moved).unwrap_or(false),
+            "lazy {lazy}: row {moved} out of view"
+        );
+        let handle = bar_handle(&window)?.center();
+        let top = window.cell(row.saturating_sub(1), 0).ok();
+        let chosen = window.selected();
+        window.pass(pointer(handle, true));
+        window.pass(pointer(handle, false));
+        assert_eq!(
+            window.cell(row.saturating_sub(1), 0).ok(),
+            top,
+            "lazy {lazy}: the press moved nothing"
+        );
+        assert_eq!(window.selected(), chosen, "lazy {lazy}: no row pressed");
+        window.rest();
+        assert!(
+            window.in_view(moved)?,
+            "lazy {lazy}: the wait's end shows row {moved}"
+        );
+    }
+    Ok(())
+}
+
 /// KP-17: a right press on a row shown in part starts the wait as a left one does: one
 /// double-click interval later the row is shown whole.
 #[test]
