@@ -1132,8 +1132,9 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   gpui-component draws, and in `widgets` a selected tab that curves out at its
   feet (`tab.active_outward_corner_radius`) or whose line `PartFrame` cannot
   draw (kde-breeze's, open at its bottom beside its round upper corners,
-  K249), a quad with its border, whose fill is kde-breeze's ground colour,
-  so no pixel shows it (K215). A slider's handle whose theme states its
+  K249), a quad with its border, where KDE's current tab is one path filled
+  to its pen's centre line (probe G1, KG-1.1): a known error, the limits
+  row of the selected tab's fill. A slider's handle whose theme states its
   line is a `PartFrame` in every state. Under an opaque line that shows on
   the pixels the line covers partly, the rim of a round corner, where Breeze shows what
   lies behind the part (kde-more.md K215): a button up to 20 steps of 255 on 56
