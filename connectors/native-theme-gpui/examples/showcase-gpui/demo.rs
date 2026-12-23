@@ -7598,6 +7598,7 @@ fn list_with_bars(
         }
     };
     let (up, down, keyed) = (on(CurrentKey::Up), on(CurrentKey::Down), state.downgrade());
+    let (escaped, escape_focus) = (state.downgrade(), state.focus_handle(cx));
     let pressed = state.downgrade();
     // Any key the List receives with the focus, a lone modifier too, ends
     // the wait a press started (`support::end_list_wait`, kde-more.md KP-17).
@@ -7622,6 +7623,18 @@ fn list_with_bars(
         })
         .capture_action(move |_: &SelectUp, window, cx| up(window, cx))
         .capture_action(move |_: &SelectDown, window, cx| down(window, cx))
+        // Escape changes neither the current row nor the selection, and
+        // the List keeps the focus, as KDE's views do (kde-more.md
+        // KP-P20.7), where the List clears its selection
+        // (`ListState::on_action_cancel`); with nothing selected it goes on.
+        .capture_action(move |_: &gpui_base::actions::Cancel, window, cx| {
+            let chosen = escaped
+                .upgrade()
+                .is_some_and(|list| list.read(cx).selected_index().is_some());
+            if escape_focus.contains_focused(window, cx) && chosen {
+                cx.stop_propagation();
+            }
+        })
         .on_key_down(move |event: &gpui::KeyDownEvent, window, cx| {
             let stroke = &event.keystroke;
             let m = stroke.modifiers;

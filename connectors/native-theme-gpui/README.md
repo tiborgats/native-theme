@@ -977,6 +977,10 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   press on a disabled row or below the rows starts none, and a theme that
   states no interval none. A press on component's scroll bar, which it
   lays over the rows' far end, is the bar's, not the row's under it.
+  Escape on a focused `TablePlace` table changes neither the current cell
+  nor the selection, and the table keeps the focus, as KDE's views do
+  (kde-more.md KP-P20.7), where gpui-component's table clears its
+  selection; with nothing selected the key goes on as component lets it.
   Not measured: an interval other than 400 ms, and whether a key ends the
   wait at its press or its release (a modifier's release ends it here); a
   scroll put back before the next frame is not seen. Two of KDE's

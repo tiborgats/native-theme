@@ -10569,6 +10569,44 @@ fn a_pressed_list_row_is_shown_whole_one_double_click_interval_later(base: &mut 
     }
 }
 
+/// KP-P20.7: Escape on the focused Basic List, once and twice, changes
+/// neither its current row nor its selection, and the List keeps the focus,
+/// where gpui-component's List clears its selection
+/// (`ListState::on_action_cancel`).
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn escape_changes_nothing_in_the_focused_list(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Basic);
+    activate(&mut cx);
+    let row = bounds_of(&mut cx, "basic-list-row-1");
+    cx.simulate_mouse_down(row.center(), MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(row.center(), MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    draw(&mut cx);
+    let seen = |cx: &mut VisualTestContext| {
+        let list = read(cx, &showcase, |this, _| this.basic_list.clone());
+        cx.update(|window, cx| {
+            let state = list.read(cx);
+            (
+                state.selected_index().map(|ix| ix.row),
+                state.delegate().current.get(),
+                list.focus_handle(cx).contains_focused(window, cx),
+            )
+        })
+    };
+    let before = seen(&mut cx);
+    assert_eq!(before.0, Some(1), "the press selected row 1");
+    assert!(before.2, "the press gave the List the focus");
+    for time in [1, 2] {
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        draw(&mut cx);
+        assert_eq!(seen(&mut cx), before, "Escape {time}");
+    }
+}
+
 /// A Tree row reports itself though `Tree::new` gives nothing room to wrap
 /// it, and its info follows a click that selects it.
 #[gpui::test]

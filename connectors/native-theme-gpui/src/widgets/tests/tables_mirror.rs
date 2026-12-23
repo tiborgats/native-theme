@@ -3161,6 +3161,42 @@ fn the_wait_after_a_press_ends_at_a_key_or_a_scroll(base: &mut TestAppContext) {
     assert_eq!(body_of(cx, &state).2, 0.0, "no interval, no wait");
 }
 
+/// KP-P20.7: Escape on a focused table, once and twice, changes neither
+/// the current cell nor the selection, and the table keeps the focus, in a
+/// table that selects rows and in one that selects cells, where component's
+/// table clears its selection (`TableState::action_cancel`).
+#[gpui::test]
+fn escape_changes_nothing_in_a_focused_table(base: &mut TestAppContext) {
+    use gpui::Focusable as _;
+    use gpui_component::table::TableSelection::{Cell, Row};
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    for (cells, selected) in [(false, Row(2)), (true, Cell(2, 1))] {
+        let mut app = base.clone();
+        let (cx, state, _) = waiting_window(base, &mut app, &r);
+        state.update(cx, |table, _| table.cell_selectable = cells);
+        redraw(cx);
+        let at = centre(bounds(cx, parted_cell(2, 1)));
+        cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+        redraw(cx);
+        let before = shown_rows(cx, &state);
+        assert_eq!(
+            (before.0, before.1),
+            (Some((2, 1)), selected),
+            "cells {cells}"
+        );
+        for time in [1, 2] {
+            cx.simulate_keystrokes("escape");
+            redraw(cx);
+            let after = shown_rows(cx, &state);
+            assert_eq!(after, before, "cells {cells}: Escape {time}");
+            let focused =
+                cx.update(|window, cx| state.read(cx).focus_handle(cx).is_focused(window));
+            assert!(focused, "cells {cells}: Escape {time} kept the focus");
+        }
+    }
+}
+
 /// A wheel's scroll of `down` pixels over row 2's middle cell.
 fn wheel_down(cx: &mut VisualTestContext, down: f32) {
     let over = centre(bounds(cx, parted_cell(2, 1)));

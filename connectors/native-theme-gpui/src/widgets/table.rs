@@ -307,6 +307,8 @@ struct OnCurrent {
     drawn: Rc<dyn Fn(f32, &mut App)>,
     /// A key the table received ([`TableMirror::key_received`]).
     typed: Rc<dyn Fn(&mut App)>,
+    /// Whether the table selects anything.
+    chosen: Rc<dyn Fn(&App) -> bool>,
     focus: FocusHandle,
 }
 
@@ -343,7 +345,7 @@ impl TablePlace {
         let moves = table_state.cell_selectable || table_state.row_selectable;
         let current = moves.then(|| {
             let (keyed, pressed) = (state.downgrade(), state.downgrade());
-            let (drawn, typed) = (state.downgrade(), state.downgrade());
+            let (drawn, typed, chosen) = (state.downgrade(), state.downgrade(), state.downgrade());
             OnCurrent {
                 key: Rc::new(move |key, cx: &mut App| {
                     // A table that is gone takes no key.
@@ -367,6 +369,11 @@ impl TablePlace {
                 }),
                 typed: Rc::new(move |cx: &mut App| {
                     let _ = typed.update(cx, |table, _| TableMirror::key_received(table));
+                }),
+                chosen: Rc::new(move |cx: &App| {
+                    chosen
+                        .upgrade()
+                        .is_some_and(|table| table.read(cx).selection() != TableSelection::None)
                 }),
                 focus: table_state.focus_handle(cx),
             }
@@ -450,20 +457,26 @@ impl TablePlace {
 /// Space, Tab and the keys with Control in its own context, the focus
 /// passed on along the window's order where the table does not take Tab
 /// ([`CurrentAct::Leave`]); and noting a press in it before the press gives
-/// the table the focus.
+/// the table the focus. Escape changes neither the current cell nor the
+/// selection, and the table keeps the focus, as KDE's views do
+/// (kde-more.md KP-P20.7), where component's table clears its selection
+/// (`TableState::action_cancel`); with nothing selected it goes on as
+/// component lets it.
 fn current_keys(room: gpui::Div, current: OnCurrent) -> gpui::Div {
     use gpui_base::actions::{
-        SelectDown, SelectFirst, SelectLast, SelectNextColumn, SelectPageDown, SelectPageUp,
-        SelectPrevColumn, SelectUp,
+        Cancel, SelectDown, SelectFirst, SelectLast, SelectNextColumn, SelectPageDown,
+        SelectPageUp, SelectPrevColumn, SelectUp,
     };
     let OnCurrent {
         key: keyed,
         pressed,
         focus,
         typed,
+        chosen,
         ..
     } = current;
     let pressed_focus = focus.clone();
+    let cancel_focus = focus.clone();
     // Any key the table receives with the focus, a lone modifier too, ends
     // the wait a press started (kde-more.md KP-17).
     let (typed_focus, typed_alone) = (focus.clone(), typed.clone());
@@ -504,6 +517,11 @@ fn current_keys(room: gpui::Div, current: OnCurrent) -> gpui::Div {
         .capture_action(move |_: &SelectLast, window, cx| end(window, cx))
         .capture_action(move |_: &SelectPageUp, window, cx| page_up(window, cx))
         .capture_action(move |_: &SelectPageDown, window, cx| page_down(window, cx))
+        .capture_action(move |_: &Cancel, window, cx| {
+            if cancel_focus.is_focused(window) && chosen(cx) {
+                cx.stop_propagation();
+            }
+        })
         .capture_key_down(move |event: &KeyDownEvent, window, cx| {
             // A Tab ends the wait where the table keeps the focus
             // (`TableMirror::key`).
