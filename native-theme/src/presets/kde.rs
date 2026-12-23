@@ -2598,7 +2598,8 @@ const LIST_ICON_TEXT_GAP: f32 = 7.0;
 // high as the row there, so the 2 always apply), then Breeze's margins and padding: 26 with a 16
 // px icon at the default font, a text-only row 24 (qcommonstyle.cpp
 // `QCommonStyle::sizeFromContents`, `CT_ItemViewItem`, at qtbase v6.12.1; breezestyle.cpp
-// `itemViewItemSizeFromContents` at breeze v6.8.4; computed, not measured)
+// `itemViewItemSizeFromContents` at breeze v6.8.4; computed, and measured since, kde-more.md K309:
+// framed 25 / 26 / 29 at 9 / 10 / 11 pt against 23 / 24 / 27 text only)
 const LIST_ICON_ROOM: f32 = 2.0;
 
 /// The room between a framed view's line and its viewport: the frame's
