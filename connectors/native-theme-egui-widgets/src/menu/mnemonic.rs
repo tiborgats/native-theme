@@ -15,6 +15,7 @@ use native_theme_egui::egui::{self, Id};
 use native_theme_egui::native_theme::ResolvedTheme;
 use native_theme_egui::native_theme::fonts::{self, MnemonicAction, MnemonicItem, MnemonicKey};
 
+use super::current::Bar;
 use crate::text;
 
 /// Where the line under a marked character lies below the text's baseline, its middle, in
@@ -76,7 +77,9 @@ impl Marked {
     /// across the mark is lost (`fonts::qt_mnemonic_pieces`, K637), the galley as wide as the
     /// text laid whole, Qt's laid-out width, and its glyphs moved by `keep`'s share of what the
     /// split adds (K638): none for a label laid from its left end, all of it from its right end,
-    /// half for a centred one, in whole device pixels as egui lays text.
+    /// half for a centred one (K638: `&Tools` from 10.2031 to 9.75 in a title 52 wide). The
+    /// glyphs keep their fraction of a device pixel: the move's whole device pixels move the row,
+    /// what is left is laid as the row's leading space, which egui places the glyphs by.
     pub(super) fn galley(
         &self,
         ui: &egui::Ui,
@@ -84,30 +87,46 @@ impl Marked {
         split: bool,
         keep: Keep,
     ) -> Arc<egui::Galley> {
-        let lay = |pieces: Option<&[std::ops::Range<usize>]>| {
-            let job = self.job(ui, fallback.clone(), pieces);
+        let lay = |pieces: Option<&[std::ops::Range<usize>]>, lead: f32| {
+            let mut job = self.job(ui, fallback.clone(), pieces);
+            if let Some(section) = job.sections.first_mut() {
+                section.leading_space = lead;
+            }
             ui.ctx().fonts_mut(|f| f.layout_job(job))
         };
-        let whole = lay(None);
+        let whole = lay(None, 0.0);
         let pieces = fonts::qt_mnemonic_pieces(self.0.text()).filter(|p| p.len() > 1);
         let Some(pieces) = pieces.filter(|_| split) else {
             return whole;
         };
-        let mut drawn = lay(Some(&pieces));
-        let extra = drawn.rect.width() - whole.rect.width();
-        let ppp = ui.ctx().pixels_per_point();
-        let shift = match keep {
+        let drawn = lay(Some(&pieces), 0.0);
+        // the pen's advance over the text, which egui's rectangle gives only to whole pixels
+        let advance = |galley: &egui::Galley| -> f32 {
+            galley
+                .rows
+                .iter()
+                .flat_map(|row| row.row.glyphs.iter().map(|glyph| glyph.advance_width))
+                .sum()
+        };
+        let extra = advance(&drawn) - advance(&whole);
+        let by = -match keep {
             Keep::Left => 0.0,
             Keep::Right => extra,
             Keep::Centre => 0.5 * extra,
         };
-        let shift = (shift * ppp).round() / ppp;
+        let ppp = ui.ctx().pixels_per_point();
+        let row_by = (by * ppp).floor() / ppp;
+        let mut drawn = if by == 0.0 {
+            drawn
+        } else {
+            lay(Some(&pieces), (by - row_by).max(0.0))
+        };
         let laid = Arc::make_mut(&mut drawn);
         laid.rect.max.x = laid.rect.min.x + whole.rect.width();
         for row in &mut laid.rows {
-            row.pos.x -= shift;
+            row.pos.x += row_by;
         }
-        laid.mesh_bounds = laid.mesh_bounds.translate(egui::vec2(-shift, 0.0));
+        laid.mesh_bounds = laid.mesh_bounds.translate(egui::vec2(row_by, 0.0));
         drawn
     }
 
@@ -356,47 +375,59 @@ fn take(ui: &egui::Ui, ch: char) {
     });
 }
 
-/// The last title each letter of a bar opened, kept for its next press (K605).
-fn last_key(bar: Id) -> Id {
-    bar.with("native_theme_egui_widgets::menu::mnemonic::last")
+/// The title each letter last opened or lit, by its place in its bar, kept for the letter's next
+/// press: one for the context, as Qt keeps the cycle's place for the process, across windows
+/// (K605), another letter between leaving it.
+fn last_key() -> Id {
+    Id::unique("native_theme_egui_widgets::menu::mnemonic::last")
 }
 
 /// The key of this pass on the bar `bar` whose menus are all closed, under the theme `r`: Alt and
-/// a title's letter opens its menu, its first entry active (K590, K599), several sharing it in
-/// turn (K605); a disabled title's letter does nothing (K609); the menu `open` opens (the bar's
-/// own way, [`super::current::Bar`]). Nothing where no title opted in or the theme gives no keys.
-pub(super) fn bar_keys(ui: &egui::Ui, r: &ResolvedTheme, bar: Id, open: impl FnOnce(Id)) {
+/// a title's letter opens its menu, its first enabled entry active (K590, K599, K655), or lights
+/// a title whose menu holds no entries (K653), several sharing it in turn, the turn kept after
+/// the menu closes (K605, K654); a disabled title's letter does nothing (K609); a lit title with
+/// no entries leaves the bar closed, so the keys act so then too (K610). The menu opens the bar
+/// `on`'s own way ([`Bar::open`]). Nothing where no title opted in or the theme gives no keys.
+pub(super) fn bar_keys(ui: &egui::Ui, r: &ResolvedTheme, on: Bar) {
     if !keys(r) {
         return;
     }
+    let bar = on.id();
     let Some(titles) = laid_before(ui.ctx(), bar) else {
         return;
     };
-    if titles
-        .iter()
-        .any(|title| egui::Popup::is_id_open(ui.ctx(), title.id))
-    {
-        // a menu of the bar is open: its own keys (K605: Alt and the letter does nothing)
+    if egui::Popup::is_any_open(ui.ctx()) {
+        // a menu is open, the bar's or a context menu: its own keys (K605: Alt and a title's
+        // letter does nothing there; K643)
         return;
     }
     let Some((key, ch)) = typed(ui) else {
         return;
     };
     let letter: String = ch.to_lowercase().collect();
-    let kept = ui.data(|d| d.get_temp::<(String, usize)>(last_key(bar)));
-    let last = kept.filter(|(l, _)| *l == letter).map(|(_, at)| at);
+    let kept = ui.data(|d| d.get_temp::<HashMap<String, usize>>(last_key()));
+    let last = kept.and_then(|kept| kept.get(&letter).copied());
     let items: Vec<MnemonicItem> = titles.iter().map(|kept| kept.item).collect();
-    match fonts::mnemonic_on_closed_bar(&items, key, last) {
-        Some(MnemonicAction::OpenTitle(at)) => {
-            let Some(title) = titles.get(at) else {
-                return;
-            };
-            take(ui, ch);
-            ui.data_mut(|d| d.insert_temp(last_key(bar), (letter, at)));
-            open(title.id);
-        }
-        Some(MnemonicAction::Nothing) => take(ui, ch),
-        _ => {}
+    let (at, opens) = match fonts::mnemonic_on_closed_bar(&items, key, last) {
+        Some(MnemonicAction::OpenTitle(at)) => (at, true),
+        Some(MnemonicAction::LightTitle(at)) => (at, false),
+        Some(MnemonicAction::Nothing) => return take(ui, ch),
+        _ => return,
+    };
+    let Some(title) = titles.get(at) else {
+        return;
+    };
+    take(ui, ch);
+    ui.data_mut(|d| {
+        d.get_temp_mut_or_default::<HashMap<String, usize>>(last_key())
+            .insert(letter, at);
+    });
+    if opens {
+        on.open(ui, title.id);
+    } else {
+        // lit as a click lights it, the focus where it was, the bar taking no key (K653)
+        on.set_lit(ui, Some((title.id, false)));
+        ui.ctx().request_repaint();
     }
 }
 

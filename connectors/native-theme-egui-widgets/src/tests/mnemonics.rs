@@ -7,6 +7,7 @@ use super::*;
 use std::cell::{Cell, RefCell};
 
 use native_theme_egui::egui::containers::menu::MenuConfig;
+use native_theme_egui::native_theme::WidgetState;
 
 use crate::menu::{BarTitle, Item, SubMenu};
 
@@ -124,6 +125,7 @@ impl Window {
                             ("&Print", false),
                             ("&Delete", false),
                             ("&Duplicate", true),
+                            ("&Bold", true),
                         ] {
                             row(ui, "File", label, on);
                         }
@@ -592,17 +594,489 @@ fn a_shown_line_splits_the_label_and_keeps_its_width() -> TestResult {
     let held = text_shape(&out, "File").ok_or("no text")?;
     assert_eq!(held.galley.job.sections.len(), 2, "F | ile");
     assert_eq!(held.galley.rect.width(), rest.galley.rect.width());
-    let (row, at_rest) = (
-        held.galley.rows.first().ok_or("no row")?,
-        rest.galley.rows.first().ok_or("no row")?,
+    let (held_span, rest_span) = (glyph_span(&held)?, glyph_span(&rest)?);
+    assert!(
+        (held_span.0 + held_span.1 - rest_span.0 - rest_span.1).abs() < 1e-3,
+        "centred on the drawn width: {held_span:?} at rest {rest_span:?}"
     );
+    Ok(())
+}
+
+/// Where a text's glyphs start and end in its galley, the row's place included.
+fn glyph_span(text: &egui::epaint::TextShape) -> Result<(f32, f32), String> {
+    let row = text.galley.rows.first().ok_or("no row")?;
+    let first = row.row.glyphs.first().ok_or("no glyph")?;
     let last = row.row.glyphs.last().ok_or("no glyph")?;
-    let drawn = last.pos.x + last.advance_width;
-    let shift = (0.5 * (drawn - rest.galley.rect.width())).round();
-    assert_eq!(
-        row.pos.x,
-        at_rest.pos.x - shift,
-        "centred on the drawn width"
+    Ok((
+        row.pos.x + first.pos.x,
+        row.pos.x + last.pos.x + last.advance_width,
+    ))
+}
+
+/// K638: a label whose split adds width, as `T&o` and `&AV` (a kerning pair across the mark):
+/// a bar's title is centred on the width it is drawn in, its glyphs left by half what the split
+/// adds, at their fraction of a pixel; a menu entry keeps its start; both as wide as at rest.
+#[test]
+fn a_split_title_is_centred_on_its_drawn_width_and_an_entry_keeps_its_start() -> TestResult {
+    for ppp in [1.0, 2.0] {
+        for label in ["T&o", "&AV", "A&V"] {
+            let shown: String = label.chars().filter(|c| *c != '&').collect();
+            let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+            ctx.set_pixels_per_point(ppp);
+            let window = TitleBar::new(ctx, vec![(label, vec![label])]);
+            let _ = window.pass(Vec::new());
+            let rest = window.pass(Vec::new());
+            let _ = window.step(typed('x', false, false));
+            window.click_title(0)?;
+            let rest_open = window.pass(Vec::new());
+            window.modifiers.set(egui::Modifiers::ALT);
+            let _ = window.pass(Vec::new());
+            let held = window.pass(Vec::new());
+            let texts_of = |out: &egui::FullOutput| -> Vec<egui::epaint::TextShape> {
+                flat(&out.shapes)
+                    .into_iter()
+                    .filter_map(|s| match s {
+                        egui::Shape::Text(t) if t.galley.text() == shown => Some(t),
+                        _ => None,
+                    })
+                    .collect()
+            };
+            let what = format!("{label} at {ppp}");
+            let [title_rest] = <[_; 1]>::try_from(texts_of(&rest)).map_err(|_| what.clone())?;
+            let [_, entry_rest] =
+                <[_; 2]>::try_from(texts_of(&rest_open)).map_err(|_| what.clone())?;
+            let [title, entry] = <[_; 2]>::try_from(texts_of(&held)).map_err(|_| what.clone())?;
+            // egui lays a glyph on a whole device pixel and draws its fraction in its picture,
+            // so the move is read from the row's place and its leading space
+            let advance = |t: &egui::epaint::TextShape| -> f32 {
+                t.galley
+                    .rows
+                    .iter()
+                    .flat_map(|row| row.row.glyphs.iter().map(|g| g.advance_width))
+                    .sum()
+            };
+            let row = title.galley.rows.first().ok_or("no row")?;
+            let rest_row = title_rest.galley.rows.first().ok_or("no row")?;
+            let lead = title
+                .galley
+                .job
+                .sections
+                .first()
+                .map_or(0.0, |s| s.leading_space);
+            let want = -0.5 * (advance(&title) - advance(&title_rest));
+            let moved = row.pos.x - rest_row.pos.x + lead;
+            assert!(
+                (moved - want).abs() < 1e-3,
+                "{what}: the title moved {moved}, want {want}"
+            );
+            assert!((0.0..1.0 / ppp).contains(&lead), "{what}: lead {lead}");
+            assert_eq!(title.galley.rect.width(), title_rest.galley.rect.width());
+            let (e0, _) = glyph_span(&entry_rest)?;
+            let (f0, _) = glyph_span(&entry)?;
+            assert!((f0 - e0).abs() < 1e-4, "{what}: the entry's start");
+            assert_eq!(entry.galley.rect.width(), entry_rest.galley.rect.width());
+        }
+    }
+    Ok(())
+}
+
+/// A window whose bar holds the titles `titles`, each with its entries (none: a title with no
+/// entries, [`BarTitle::empty`]), every label opted in, inside a scope of its own salt, so that a
+/// new salt is a new bar, as in a new window of the same application.
+struct TitleBar {
+    ctx: egui::Context,
+    clock: Cell<f64>,
+    titles: Vec<(&'static str, Vec<&'static str>)>,
+    salt: Cell<u32>,
+    seen: RefCell<Seen>,
+    modifiers: Cell<egui::Modifiers>,
+    sent: Cell<egui::Modifiers>,
+}
+
+impl TitleBar {
+    fn new(ctx: egui::Context, titles: Vec<(&'static str, Vec<&'static str>)>) -> Self {
+        Self {
+            ctx,
+            clock: Cell::new(0.0),
+            titles,
+            salt: Cell::new(0),
+            seen: RefCell::new(Seen::default()),
+            modifiers: Cell::new(egui::Modifiers::NONE),
+            sent: Cell::new(egui::Modifiers::NONE),
+        }
+    }
+
+    fn pass(&self, events: Vec<egui::Event>) -> egui::FullOutput {
+        self.clock.set(self.clock.get() + 0.25);
+        let mut events = events;
+        if self.modifiers.get() != self.sent.get() {
+            self.sent.set(self.modifiers.get());
+            events.insert(0, egui::Event::ModifiersChanged(self.modifiers.get()));
+        }
+        let input = egui::RawInput {
+            time: Some(self.clock.get()),
+            events,
+            focused: true,
+            ..Default::default()
+        };
+        let seen = &self.seen;
+        pass(&self.ctx, input, |ui| {
+            {
+                let mut seen = seen.borrow_mut();
+                seen.shown.clear();
+                seen.clicked.clear();
+                seen.titles.clear();
+            }
+            let style = native_theme_egui::role_modifier(ui, Role::Menu, RoleVariant::Normal)
+                .unwrap_or_default();
+            ui.push_id(self.salt.get(), |ui| {
+                egui::MenuBar::new()
+                    .config(MenuConfig::new().style(style))
+                    .ui(ui, |ui| {
+                        for (title, entries) in &self.titles {
+                            let rect = if entries.is_empty() {
+                                BarTitle::mnemonic(*title).empty(ui).rect
+                            } else {
+                                BarTitle::mnemonic(*title)
+                                    .show(ui, |ui| {
+                                        for label in entries {
+                                            let response = ui.add(Item::mnemonic(*label));
+                                            let mut seen = seen.borrow_mut();
+                                            seen.shown.push((title, label, response.id));
+                                            if response.clicked() {
+                                                seen.clicked.push(label);
+                                            }
+                                        }
+                                    })
+                                    .0
+                                    .rect
+                            };
+                            seen.borrow_mut().titles.push(rect);
+                        }
+                    });
+            });
+            ui.add_space(200.0);
+        })
+    }
+
+    fn step(&self, (modifiers, events): (egui::Modifiers, Vec<egui::Event>)) -> egui::FullOutput {
+        self.modifiers.set(modifiers);
+        let _ = self.pass(events);
+        self.modifiers.set(egui::Modifiers::NONE);
+        let _ = self.pass(Vec::new());
+        self.pass(Vec::new())
+    }
+
+    fn click_title(&self, at: usize) -> Result<(), String> {
+        let rect = *self.seen.borrow().titles.get(at).ok_or("no such title")?;
+        let _ = self.pass(button_events(rect.center(), true));
+        let _ = self.pass(button_events(rect.center(), false));
+        let _ = self.pass(vec![egui::Event::PointerGone]);
+        let _ = self.pass(Vec::new());
+        Ok(())
+    }
+
+    /// The titles whose menus showed in the last pass.
+    fn menus(&self) -> Vec<&'static str> {
+        let mut menus = Vec::new();
+        for (title, _, _) in &self.seen.borrow().shown {
+            if !menus.contains(title) {
+                menus.push(*title);
+            }
+        }
+        menus
+    }
+
+    fn focused(&self) -> Option<&'static str> {
+        let focus = self.ctx.memory(|m| m.focused())?;
+        let seen = self.seen.borrow();
+        seen.shown
+            .iter()
+            .find(|(_, _, id)| *id == focus)
+            .map(|(_, label, _)| *label)
+    }
+
+    /// Whether the title `at` is drawn in the open look in `out`, its menu shown or not.
+    fn lit(&self, out: &egui::FullOutput, at: usize) -> Result<bool, String> {
+        let r = light(&NtTheme::preset(Preset::KdeBreeze));
+        let open = native_theme_egui::fill_of(&r.menu_bar.item(WidgetState::OPEN), "open")
+            .map_err(|e| format!("{e:?}"))?
+            .ok_or("no open fill")?;
+        let rect = *self.seen.borrow().titles.get(at).ok_or("no such title")?;
+        Ok(rects(out).iter().any(|s| s.rect == rect && s.fill == open))
+    }
+}
+
+/// K605, K654: titles sharing a letter take it in turn, the turn kept after the menu closes,
+/// another letter pressed between, and in a new bar of the same application (a new window, K605:
+/// the place survives it); Alt and the letter again with a sharing title's menu open does
+/// nothing; an empty title sharing it takes its turn, lit with no menu (K653, K654).
+#[test]
+fn titles_sharing_a_letter_take_it_in_turn_across_closes_and_windows() -> TestResult {
+    let window = TitleBar::new(
+        installed(&NtTheme::preset(Preset::KdeBreeze)),
+        vec![
+            ("&File", vec!["&New"]),
+            ("F&ormat", vec!["&Bold"]),
+            ("&Favorites", vec!["&Add"]),
+            ("&Help", vec!["&About"]),
+            ("&Format", vec!["&Plain"]),
+        ],
+    );
+    let _ = window.pass(Vec::new());
+    let _ = window.pass(Vec::new());
+    for (at, want) in [
+        (0, "&File"),
+        (1, "&Favorites"),
+        (2, "&Format"),
+        (3, "&File"),
+        (4, "&Favorites"),
+    ] {
+        let what = format!("press {at}");
+        if at == 2 {
+            // another letter between leaves F's place
+            let _ = window.step(typed('h', true, false));
+            assert_eq!(window.menus(), ["&Help"], "{what}: Alt+H");
+            let _ = window.step(key(egui::Key::Escape));
+        }
+        if at == 3 {
+            // a new window of the same application keeps the place
+            window.salt.set(1);
+            let _ = window.pass(Vec::new());
+            let _ = window.pass(Vec::new());
+        }
+        let _ = window.step(typed('f', true, false));
+        assert_eq!(window.menus(), [want], "{what}");
+        let _ = window.step(typed('f', true, false));
+        assert_eq!(window.menus(), [want], "{what}: Alt+F again, the menu open");
+        let _ = window.step(key(egui::Key::Escape));
+        assert!(window.menus().is_empty(), "{what}: Escape");
+    }
+    let window = TitleBar::new(
+        installed(&NtTheme::preset(Preset::KdeBreeze)),
+        vec![
+            ("&Edit", vec!["&Undo"]),
+            ("&Empty", vec![]),
+            ("&Help", vec!["&About"]),
+        ],
+    );
+    let _ = window.pass(Vec::new());
+    let _ = window.pass(Vec::new());
+    for (want, lit) in [(Some("&Edit"), false), (None, true), (Some("&Edit"), false)] {
+        let out = window.step(typed('e', true, false));
+        assert_eq!(window.menus(), Vec::from_iter(want), "Alt+E");
+        assert_eq!(window.lit(&out, 1)?, lit, "Alt+E: Empty lit");
+        if want.is_some() {
+            let _ = window.step(key(egui::Key::Escape));
+        }
+    }
+    Ok(())
+}
+
+/// K653, K610 (6): Alt and an empty title's letter lights it as a click does, no menu, the focus
+/// where it was; Alt and it again leaves it lit; from a title lit so, or lit by a click, Alt and
+/// another title's letter opens that one's menu, its first entry active, as on a closed bar.
+#[test]
+fn an_empty_titles_letter_lights_it_and_a_lit_bar_takes_letters_as_a_closed_one() -> TestResult {
+    for by_click in [false, true] {
+        let window = TitleBar::new(
+            installed(&NtTheme::preset(Preset::KdeBreeze)),
+            vec![
+                ("&File", vec!["&New", "&Open"]),
+                ("E&mpty", vec![]),
+                ("&Help", vec!["&About"]),
+            ],
+        );
+        let _ = window.pass(Vec::new());
+        let _ = window.pass(Vec::new());
+        let out = if by_click {
+            window.click_title(1)?;
+            window.pass(Vec::new())
+        } else {
+            window.step(typed('m', true, false))
+        };
+        assert!(window.lit(&out, 1)?, "by click {by_click}: lit");
+        assert!(window.menus().is_empty());
+        assert_eq!(window.ctx.memory(|m| m.focused()), None, "the focus stays");
+        if !by_click {
+            let out = window.step(typed('m', true, false));
+            assert!(window.lit(&out, 1)?, "Alt+M again: still lit");
+        }
+        let _ = window.step(typed('h', true, false));
+        assert_eq!(window.menus(), ["&Help"], "by click {by_click}: Alt+H");
+        assert_eq!(window.focused(), Some("&About"));
+    }
+    Ok(())
+}
+
+/// K593: the line shows as long as Alt is held, in every pass, and goes with Alt's release.
+#[test]
+fn the_line_shows_while_alt_is_held_across_passes() -> TestResult {
+    let window = breeze();
+    let bar = *window.seen.borrow().titles.first().ok_or("no title")?;
+    let bar = bar.expand2(egui::vec2(0.0, 8.0));
+    window.modifiers.set(egui::Modifiers::ALT);
+    for at in 0..5 {
+        let out = window.pass(Vec::new());
+        assert!(!lines_in(&out, bar).is_empty(), "pass {at} with Alt held");
+    }
+    window.modifiers.set(egui::Modifiers::NONE);
+    let _ = window.pass(Vec::new());
+    let out = window.pass(Vec::new());
+    assert!(lines_in(&out, bar).is_empty(), "Alt released");
+    Ok(())
+}
+
+/// AltGr reaches no mnemonic as the letter it sits on: egui-winit gives it as Ctrl and Alt on
+/// Windows, which no mnemonic takes (core's rules name no such key), and as the character it
+/// types elsewhere, which marks no entry here.
+#[test]
+fn altgr_is_not_the_plain_letter() -> TestResult {
+    let window = breeze();
+    window.click_title(0)?;
+    let ctrl_alt = egui::Modifiers {
+        alt: true,
+        ctrl: true,
+        command: true,
+        ..egui::Modifiers::NONE
+    };
+    window.modifiers.set(ctrl_alt);
+    let (_, events) = typed('o', true, false);
+    let _ = window.pass(events);
+    window.modifiers.set(egui::Modifiers::NONE);
+    assert!(window.clicked().is_empty(), "Ctrl+Alt+O");
+    let _ = window.pass(vec![
+        egui::Event::Key {
+            key: egui::Key::O,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        },
+        egui::Event::Text("ø".to_owned()),
+    ]);
+    assert!(window.clicked().is_empty(), "AltGr+O typing ø");
+    let _ = window.pass(Vec::new());
+    assert_eq!(window.menus(), ["File"]);
+    Ok(())
+}
+
+/// K642: a key a submenu leaves unanswered does not reach the menu it opened from: in `&Recent`
+/// with `&Alpha` active, b (`&Beta` and `&Bravo` share it, the active entry not one of them,
+/// which core leaves unanswered) does nothing, though `&Bold` in the parent menu marks it; both
+/// menus stay open.
+#[test]
+fn a_key_a_submenu_leaves_unanswered_does_not_reach_its_parent() -> TestResult {
+    let window = breeze();
+    window.click_title(0)?;
+    let _ = window.step(typed('r', false, false));
+    let _ = window.pass(Vec::new());
+    assert_eq!(window.focused(), Some("&Alpha"));
+    let _ = window.pass(typed('b', false, false).1);
+    assert!(window.clicked().is_empty(), "b");
+    let _ = window.pass(Vec::new());
+    let _ = window.pass(Vec::new());
+    assert_eq!(window.menus(), ["File", "Recent"]);
+    assert_eq!(window.focused(), Some("&Alpha"));
+    Ok(())
+}
+
+/// K643: a context menu takes letters as a bar's menu does: p triggers `&Paste` and closes it,
+/// with Alt too; d steps `&Delete`, `&Duplicate`; Alt and the window's bar title's letter does
+/// nothing, the menu staying.
+#[test]
+fn a_context_menu_takes_letters() -> TestResult {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let clicked = RefCell::new(Vec::new());
+    let shown = RefCell::new(Vec::new());
+    let place = Cell::new(egui::Rect::NOTHING);
+    let clock = Cell::new(0.0);
+    let step = |modifiers: egui::Modifiers, events: Vec<egui::Event>| {
+        clock.set(clock.get() + 0.25);
+        let mut events = events;
+        events.insert(0, egui::Event::ModifiersChanged(modifiers));
+        let input = egui::RawInput {
+            time: Some(clock.get()),
+            events,
+            focused: true,
+            ..Default::default()
+        };
+        pass(&ctx, input, |ui| {
+            shown.borrow_mut().clear();
+            let style = native_theme_egui::role_modifier(ui, Role::Menu, RoleVariant::Normal)
+                .unwrap_or_default();
+            egui::MenuBar::new()
+                .config(MenuConfig::new().style(style))
+                .ui(ui, |ui| {
+                    BarTitle::mnemonic("&File").show(ui, |ui| {
+                        let _ = ui.add(Item::mnemonic("&New"));
+                    });
+                });
+            let area = ui.add(egui::Label::new("context").sense(egui::Sense::click()));
+            place.set(area.rect);
+            area.context_menu(|ui| {
+                for label in ["Cu&t", "&Copy", "&Paste", "&Delete", "&Duplicate"] {
+                    let row = ui.add(Item::mnemonic(label));
+                    shown.borrow_mut().push((label, row.id));
+                    if row.clicked() {
+                        clicked.borrow_mut().push(label);
+                    }
+                }
+            });
+        })
+    };
+    let open = |step: &dyn Fn(egui::Modifiers, Vec<egui::Event>) -> egui::FullOutput| {
+        let at = place.get().center();
+        let press = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Secondary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let _ = step(
+            egui::Modifiers::NONE,
+            vec![egui::Event::PointerMoved(at), press(true)],
+        );
+        let _ = step(egui::Modifiers::NONE, vec![press(false)]);
+        let _ = step(egui::Modifiers::NONE, vec![egui::Event::PointerGone]);
+        let _ = step(egui::Modifiers::NONE, Vec::new());
+    };
+    let _ = step(egui::Modifiers::NONE, Vec::new());
+    let _ = step(egui::Modifiers::NONE, Vec::new());
+    for alt in [false, true] {
+        open(&step);
+        assert!(!shown.borrow().is_empty(), "alt {alt}: the menu open");
+        let (modifiers, events) = typed('p', alt, false);
+        let _ = step(modifiers, events);
+        assert_eq!(*clicked.borrow(), ["&Paste"], "alt {alt}");
+        clicked.borrow_mut().clear();
+        let _ = step(egui::Modifiers::NONE, Vec::new());
+        let _ = step(egui::Modifiers::NONE, Vec::new());
+        assert!(shown.borrow().is_empty(), "alt {alt}: closed");
+    }
+    open(&step);
+    let focused = || {
+        let focus = ctx.memory(|m| m.focused());
+        shown
+            .borrow()
+            .iter()
+            .find(|(_, id)| Some(*id) == focus)
+            .map(|(label, _)| *label)
+    };
+    for want in ["&Delete", "&Duplicate", "&Delete"] {
+        let (modifiers, events) = typed('d', false, false);
+        let _ = step(modifiers, events);
+        let _ = step(egui::Modifiers::NONE, Vec::new());
+        assert_eq!(focused(), Some(want));
+    }
+    let (modifiers, events) = typed('f', true, false);
+    let _ = step(modifiers, events);
+    let _ = step(egui::Modifiers::NONE, Vec::new());
+    let _ = step(egui::Modifiers::NONE, Vec::new());
+    assert!(!shown.borrow().is_empty(), "Alt+F: the context menu stays");
+    assert!(
+        !shown.borrow().iter().any(|(label, _)| *label == "&New"),
+        "Alt+F opens no bar menu"
     );
     Ok(())
 }

@@ -284,6 +284,36 @@ fn the_pages_follow_the_counterpart_table() {
     );
 }
 
+/// The menu bar's marks (`Action::marked_title`, `Action::marked_label`), written by hand as a
+/// KDE application's are: each label marks one letter, stripped it is the label shown elsewhere,
+/// and no two titles of the bar, nor two rows of one menu, share a letter.
+#[test]
+fn the_menu_bars_marks_are_one_distinct_letter_a_row() {
+    use native_theme::fonts::{qt_mnemonic, qt_mnemonic_underlines, qt_strip_mnemonics};
+    let letter = |label: &str| {
+        assert_eq!(qt_mnemonic_underlines(label).len(), 1, "{label}: one mark");
+        qt_mnemonic(label).map(|(mark, _)| mark.to_lowercase().collect::<String>())
+    };
+    let mut titles = BTreeSet::new();
+    for (menu, items) in Action::MENUS {
+        let title = Action::marked_title(menu);
+        assert_eq!(qt_strip_mnemonics(title), *menu);
+        assert!(
+            titles.insert(letter(title)),
+            "{title}: a title's letter shared"
+        );
+        let mut rows = BTreeSet::new();
+        for action in items.iter().flatten() {
+            let label = action.marked_label();
+            assert_eq!(qt_strip_mnemonics(label), action.label());
+            assert!(
+                rows.insert(letter(label)),
+                "{menu}: {label}'s letter shared"
+            );
+        }
+    }
+}
+
 /// T11 (c), second rule of §10.4: the icon choice follows the theme until the
 /// user picks one, and again after a pick of `default` (the iced showcase's
 /// `an_icon_choice_that_followed_the_preset_keeps_following_it`,

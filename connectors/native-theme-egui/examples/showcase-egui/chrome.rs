@@ -117,6 +117,19 @@ impl Action {
         }
     }
 
+    /// The title `menu` of [`Action::MENUS`] with its mnemonic marked by hand, as a KDE
+    /// application's titles are (`&File`, `&View`, `&Help`), one letter the bar's titles do not
+    /// share; a title not in the list as it is, unmarked.
+    pub(crate) fn marked_title(menu: &str) -> &str {
+        match menu {
+            "File" => "&File",
+            "View" => "&View",
+            "Theme" => "&Theme",
+            "Help" => "&Help",
+            other => other,
+        }
+    }
+
     /// `Modifiers::COMMAND` is Ctrl, and Cmd on macOS (`egui/src/data/input/modifiers.rs:115`).
     pub(crate) fn shortcut(self) -> Option<egui::KeyboardShortcut> {
         let key = match self {
@@ -374,8 +387,8 @@ fn menu_bar(app: &mut App, ui: &mut egui::Ui) -> egui::Response {
             bar.ui(ui, |ui| {
                 for (menu, items) in Action::MENUS {
                     let key = menu.to_lowercase();
-                    // Marked on its first letter, as a KDE application's titles are (`&File`).
-                    let title = demo::lined(ui, format!("&{menu}"), egui::TextStyle::Button);
+                    let title =
+                        demo::lined(ui, Action::marked_title(menu), egui::TextStyle::Button);
                     // The title of the open menu is the bar's current item, drawn in the bar's
                     // open look, `menu_bar.item(OPEN)` and `menu_bar.item_label(OPEN)`, whether
                     // or not the pointer is over it, as a desktop menu bar marks the item whose
