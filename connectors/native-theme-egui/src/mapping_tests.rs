@@ -43,6 +43,76 @@ fn a_focus_line_is_on_whole_pixels_and_cut_to_its_widget() {
     assert_eq!(pixels(60.0, 17.2), None);
 }
 
+/// The ruling on scales below 1, part 2, section 4, and the measured amendments 2, item 3, with
+/// KDE's geometry: the line 1 px wide, 2 below the label's box. K201's header 22 high at y 0,
+/// its title's box x 24 to 109 and rows 2 to 19: closed, rows 19, 17, 16, 8 and 6 at 0.9, 0.8,
+/// 0.75, 0.4 and 0.3, none at 0.7, 0.6, 0.5 and 0.2, columns 9 to 43 at 0.4 (kde-more.md K398,
+/// K416); open, row `floor(22 s)` at every scale. K205's check box 22 high at y 50: row 64 at
+/// 0.9, 57 at 0.8, none at 1, 0.75, 0.7, 0.6 and 0.5 (K417); a radio button at y 78 none. The
+/// colour at alpha s.
+#[test]
+fn below_one_a_focus_line_is_one_device_row_inside_its_widgets_span() {
+    let line = crate::FocusUnderline {
+        color: egui::Color32::RED,
+        width: 1.0,
+        offset: 2.0,
+        keyboard_only: true,
+    };
+    let rect = |x0: f32, y0: f32, x1: f32, y1: f32| {
+        egui::Rect::from_min_max(egui::pos2(x0, y0), egui::pos2(x1, y1))
+    };
+    // the line's device row, first column and the column past its last
+    let drawn = |text: egui::Rect, widget: egui::Rect, ppp: f32| {
+        crate::focus_underline_rect(text, &line, widget, ppp).map(|r| {
+            assert_eq!(
+                ((r.bottom() - r.top()) * ppp).round(),
+                1.0,
+                "{r:?} at {ppp}"
+            );
+            [r.top(), r.left(), r.right()].map(|v| (v * ppp).round())
+        })
+    };
+    let title = rect(24.0, 2.0, 109.0, 20.0);
+    let (header, open) = (rect(0.0, 0.0, 300.0, 22.0), rect(0.0, 0.0, 300.0, 200.0));
+    for (ppp, row) in [
+        (0.9, Some(19.0)),
+        (0.8, Some(17.0)),
+        (0.75, Some(16.0)),
+        (0.7, None),
+        (0.6, None),
+        (0.5, None),
+        (0.4, Some(8.0)),
+        (0.3, Some(6.0)),
+        (0.2, None),
+    ] {
+        let rows = |widget| drawn(title, widget, ppp).map(|[row, ..]| row);
+        assert_eq!(rows(header), row, "closed at {ppp}");
+        let s = crate::pixels::device_scale(ppp);
+        assert_eq!(rows(open), Some((22.0 * s).floor() as f32), "open at {ppp}");
+        assert_eq!(
+            line.drawn_color(line.color, ppp),
+            egui::Color32::RED.gamma_multiply(ppp)
+        );
+    }
+    assert_eq!(drawn(title, header, 0.4), Some([8.0, 9.0, 44.0]));
+    let check_box = (rect(24.0, 52.0, 57.0, 70.0), rect(0.0, 50.0, 60.0, 72.0));
+    let radio = (rect(24.0, 80.0, 57.0, 98.0), rect(0.0, 78.0, 60.0, 100.0));
+    for (ppp, row) in [
+        (1.0, None),
+        (0.9, Some(64.0)),
+        (0.8, Some(57.0)),
+        (0.75, None),
+        (0.7, None),
+        (0.6, None),
+        (0.5, None),
+    ] {
+        let rows = |(text, widget)| drawn(text, widget, ppp).map(|[row, ..]| row);
+        assert_eq!(rows(check_box), row, "check box at {ppp}");
+        assert_eq!(rows(radio), None, "radio button at {ppp}");
+    }
+    assert_eq!(line.drawn_color(line.color, 1.0), egui::Color32::RED);
+}
+
 /// `tested_by` names a clause §13's table defines: a test `T1` to `T18`, T1b, T10's T10b and
 /// T10c, or one of the lettered clauses a test states — T4 (a)–(c), T6 (a)–(e), T8 (a)–(c),
 /// T11 (a)–(d), T13 (a)–(d), T14 (a)–(d), T15 (a)–(c) and T18 (a)–(h); T6 (f), the
