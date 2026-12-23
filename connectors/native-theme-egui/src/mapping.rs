@@ -204,8 +204,8 @@ pub fn state_fill_of(part: &PartStyle, home: &'static str) -> Mapped<Option<Colo
 /// colour, in any alignment; `None` where it is not stated, or stated in a
 /// form egui cannot draw (a per-side stroke [`Stroke::prevailing`] does not
 /// reduce; one it reduces gives its prevailing colour). This is the theme's colour;
-/// where a translucent stroke lies inside or across the box's edge, the
-/// connector hands egui it composited over the fill under it.
+/// where the box's fill runs under a translucent stroke, whole or to its
+/// centre line, the connector hands egui it composited over that fill.
 #[must_use]
 pub fn stroke_color_of(part: &PartStyle) -> Option<Color32> {
     reads::stroke(part).map(to_color32)
@@ -222,10 +222,10 @@ pub fn state_stroke_color_of(part: &PartStyle) -> Option<Color32> {
 /// `color`, a part's stroke colour as [`stroke_color_of`] or
 /// [`state_stroke_color_of`] reads it, as the connector hands it to egui on
 /// a box egui paints `fill` under: egui ends the fill at the stroke's inner
-/// edge, so a translucent stroke the theme lays inside the box is
-/// composited over the fill, and one centred on its edge over the fill at
-/// half its alpha; one that is opaque, lies outside the box, or lies over
-/// no fill (`None`) is as stated.
+/// edge, so a translucent stroke the theme lays inside the fill is
+/// composited over the fill, and one centred on the fill's edge over the
+/// fill at half its alpha; one that is opaque, lies outside the fill, or
+/// lies over no fill (`None`) is as stated.
 #[must_use]
 pub fn stroke_color_over(part: &PartStyle, color: Color32, fill: Option<Color32>) -> Color32 {
     let (_, align) = build::edge(part);
@@ -246,6 +246,138 @@ pub fn stroke_width_of(part: &PartStyle) -> Option<f32> {
         Stroke::Uniform { width, .. } => Some(*width),
         _ => None,
     }
+}
+
+/// A part's stroke side by side, top, right, bottom and left: each side's width and colour
+/// where the theme states a line there, `None` on a side it states none on (width 0, or no
+/// paint). One stroke on every side gives it on all four. A side painted as layers gives its
+/// fallback colour (0.8.0 spec §10, rule 2), and `None` where those are all gradients. All four
+/// are `None` where the stroke is not stated, or lies in an alignment the connector does not
+/// know. These are the sides [`paint_edges`] draws, which egui's one `egui::Stroke` per box
+/// cannot hold where they differ ([`stroke_width_of`] gives `None` then).
+#[must_use]
+pub fn edge_strokes_of(part: &PartStyle) -> [Option<egui::Stroke>; 4] {
+    if !part.stated.contains(PartStated::STROKE) {
+        return [None; 4];
+    }
+    let side = |width: f32, color: Option<native_theme::Color>| {
+        color
+            .filter(|_| width.is_finite() && width > 0.0)
+            .map(|c| egui::Stroke::new(crate::convert::clamp_length(width), to_color32(c)))
+    };
+    match &part.stroke {
+        Stroke::Uniform {
+            width,
+            color,
+            align,
+        } if crate::style::line::LineAlign::of(*align).is_some() => [side(*width, Some(*color)); 4],
+        Stroke::Complex(sides) if crate::style::line::LineAlign::of(sides.align).is_some() => {
+            [&sides.top, &sides.right, &sides.bottom, &sides.left]
+                .map(|s| side(s.width, s.paint.fallback_color()))
+        }
+        _ => [None; 4],
+    }
+}
+
+/// Paints `part`'s stroke on `rect` side by side ([`edge_strokes_of`]): one filled rectangle
+/// per side the theme states a line on, as wide as that side's stroke, along the inside of the
+/// box's edge whatever the stroke's alignment, which says how far the box's fill runs under it
+/// ([`fill_insets_of`]); the sides the theme states none on get nothing. The top and bottom
+/// lines run the whole length of the box, the left and right ones between them, so no two
+/// overlap. Each rectangle's edges are rounded to the painter's physical pixels
+/// (`GuiRounding::round_to_pixels`), so a line ends on a pixel's edge, not a fraction of one
+/// into its neighbour's, and two that meet share their edge; a line narrower than a pixel is
+/// one physical pixel wide at that share of its alpha. The sides are straight: a box's
+/// corner radius is not followed. For a box whose stroke egui cannot draw as one, so that
+/// egui's frame or widget is given none: a line on one side of a field, a panel or a frame the
+/// application paints itself.
+pub fn paint_edges(painter: &egui::Painter, rect: egui::Rect, part: &PartStyle) {
+    painter.extend(edge_shapes(rect, part, painter.pixels_per_point()));
+}
+
+/// How far in from the edge of `part`'s box its fill ends under its stroke, top, right, bottom,
+/// left: nothing on a side with no line and under a line `Inside` the fill, half the line's
+/// width where it is centred on the fill's edge, its whole width where it lies `Outside` the
+/// fill (`StrokeAlign`). The line itself lies inside the box at every alignment
+/// ([`paint_edges`]); a fill is painted first, its corners' radii less by as much.
+#[must_use]
+pub fn fill_insets_of(part: &PartStyle) -> [f32; 4] {
+    use crate::style::line::LineAlign;
+    let align = match &part.stroke {
+        Stroke::Uniform { align, .. } => LineAlign::of(*align),
+        Stroke::Complex(sides) => LineAlign::of(sides.align),
+        _ => None,
+    };
+    edge_strokes_of(part).map(|stroke| {
+        align
+            .zip(stroke)
+            .map(|(align, line)| align.share_beside() * line.width)
+            .unwrap_or_default()
+    })
+}
+
+/// The rectangles [`paint_edges`] paints, rounded to the physical pixels of `pixels_per_point`:
+/// for a place with no `Painter`, the install plugin's output hook (the 0.8.3 spec, E10).
+pub(crate) fn edge_shapes(
+    rect: egui::Rect,
+    part: &PartStyle,
+    pixels_per_point: f32,
+) -> Vec<egui::Shape> {
+    use egui::emath::GuiRounding as _;
+    let pixel = 1.0 / pixels_per_point;
+    let strokes = edge_strokes_of(part).map(|stroke| {
+        stroke.map(|line| {
+            let share = line.width * pixels_per_point;
+            if share < 1.0 {
+                egui::Stroke::new(pixel, line.color.gamma_multiply(share))
+            } else {
+                line
+            }
+        })
+    });
+    // a side with no line has no band
+    let [in_t, in_r, in_b, in_l] =
+        strokes.map(|stroke| stroke.map(|line| line.width).unwrap_or_default());
+    let [top, right, bottom, left] = strokes;
+    let (x, y0, y1) = (rect.x_range(), rect.min.y + in_t, rect.max.y - in_b);
+    let sides = [
+        (top, egui::Rect::from_x_y_ranges(x, rect.min.y..=y0)),
+        (bottom, egui::Rect::from_x_y_ranges(x, y1..=rect.max.y)),
+        (
+            left,
+            egui::Rect::from_x_y_ranges(rect.min.x..=rect.min.x + in_l, y0..=y1),
+        ),
+        (
+            right,
+            egui::Rect::from_x_y_ranges(rect.max.x - in_r..=rect.max.x, y0..=y1),
+        ),
+    ];
+    let mut shapes = Vec::new();
+    for (across_x, (stroke, band)) in [false, false, true, true].into_iter().zip(sides) {
+        let mut drawn = band.round_to_pixels(pixels_per_point);
+        // a line of one pixel that the rounding of its two edges has emptied keeps it, on
+        // the side of the pixel edge where most of it lay
+        if band.is_positive() {
+            let (lo, hi, centre) = if across_x {
+                (&mut drawn.min.x, &mut drawn.max.x, band.center().x)
+            } else {
+                (&mut drawn.min.y, &mut drawn.max.y, band.center().y)
+            };
+            if *hi <= *lo {
+                if centre >= *lo {
+                    *hi = *lo + pixel;
+                } else {
+                    *lo = *hi - pixel;
+                }
+            }
+        }
+        if let Some(stroke) = stroke
+            && drawn.is_positive()
+        {
+            shapes.push(egui::Shape::rect_filled(drawn, 0.0, stroke.color));
+        }
+    }
+    shapes
 }
 
 /// A part's corner radius as one radius: one radius stated for every
@@ -354,7 +486,9 @@ fn text_size(text: &TextStyle, home: &'static str) -> Mapped<f32> {
 /// [`crate::ThemeAtlas::resolved_for`] returns each scheme's theme. With
 /// feature `system-fonts` the atlas installs the OS's faces for `light`'s
 /// body and monospace text ([`font_definitions`] of
-/// `font_plan_from_system`'s plan); without it, it leaves the
+/// `font_plan_from_system_for`'s plan of all four themes), and draws each
+/// other text style of the four in its own face where it asks for another
+/// family, weight or slant ([`crate::ThemeAtlas::font_family`]); without it, it leaves the
 /// `Context`'s fonts alone, egui's default faces until the application sets
 /// others. It is [`crate::ThemeAtlas::builder`] with that plan: the
 /// builder takes the application's own plan, an OS colour mode and a style
@@ -371,7 +505,12 @@ pub fn to_theme(
 ) -> Mapped<crate::ThemeAtlas> {
     let builder = crate::ThemeAtlas::builder(light, light_inactive, dark, dark_inactive);
     #[cfg(feature = "system-fonts")]
-    let builder = builder.fonts(font_plan_from_system(light));
+    let builder = builder.fonts(font_plan_from_system_for(&[
+        light,
+        light_inactive,
+        dark,
+        dark_inactive,
+    ]));
     builder.build()
 }
 
@@ -642,6 +781,83 @@ pub fn focus_ring_offset(r: &ResolvedTheme) -> f32 {
     r.focus_ring.offset
 }
 
+/// A part's focus line under its label (`FocusKind::Underline`), as [`focus_underline_of`]
+/// reads it: the line's colour, its thickness and how far its centre line lies below the
+/// label's box, in logical pixels, and whether it is shown only for a focus that followed a key.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FocusUnderline {
+    /// The line's colour, `focus.stroke`'s.
+    pub color: Color32,
+    /// The line's thickness, `focus.stroke`'s width.
+    pub width: f32,
+    /// How far the line's centre lies below the label's box, `focus.offset`.
+    pub offset: f32,
+    /// `focus.trigger == Some(KeyboardOnly)`: shown only for a focus that followed a key
+    /// ([`crate::focus_by_key`]); else, `Always`, for any focus.
+    pub keyboard_only: bool,
+}
+
+/// The focus line `part` states (`part.focus`), where it is a `FocusKind::Underline` with one
+/// stroke and a stated trigger; `None` otherwise: no indicator, another kind, a stroke per side or
+/// none, or no trigger (egui's own rule then, and egui draws no line under a label). Query
+/// `part` in the focused state the widget is in.
+#[must_use]
+pub fn focus_underline_of(part: &PartStyle) -> Option<FocusUnderline> {
+    let focus = part.focus.as_deref()?;
+    if focus.kind != native_theme::FocusKind::Underline {
+        return None;
+    }
+    let Stroke::Uniform { color, width, .. } = focus.stroke else {
+        return None;
+    };
+    let keyboard_only = match focus.trigger? {
+        native_theme::FocusTrigger::KeyboardOnly => true,
+        native_theme::FocusTrigger::Always => false,
+        _ => return None,
+    };
+    Some(FocusUnderline {
+        color: to_color32(color),
+        width,
+        offset: focus.offset,
+        keyboard_only,
+    })
+}
+
+/// The rectangle a focus line fills, in logical pixels, under the label's box `text_box`
+/// (`FocusKind::Underline`; the 0.8.3 design run 9, ruling 5, from Breeze's `renderFocusLine`):
+/// `line.width` thick, its centre line `line.offset` below the box's lower edge, reaching
+/// `line.width / 2` beyond the box's left and right edges; each of its four edges at
+/// `pixels_per_point` rounded to a whole physical pixel, halves up, then clipped to `widget`'s
+/// box rounded the same way. `None` where nothing of it is left, or a value is not finite or the
+/// scale not positive.
+#[must_use]
+pub fn focus_underline_rect(
+    text_box: egui::Rect,
+    line: &FocusUnderline,
+    widget: egui::Rect,
+    pixels_per_point: f32,
+) -> Option<egui::Rect> {
+    let ppp = pixels_per_point;
+    if !(ppp.is_finite() && ppp > 0.0 && line.width.is_finite() && line.offset.is_finite()) {
+        return None;
+    }
+    let device = |v: f32| (v * ppp + 0.5).floor() / ppp;
+    let snapped = |r: egui::Rect| {
+        egui::Rect::from_min_max(
+            egui::pos2(device(r.min.x), device(r.min.y)),
+            egui::pos2(device(r.max.x), device(r.max.y)),
+        )
+    };
+    let half = 0.5 * line.width;
+    let centre = text_box.bottom() + line.offset;
+    let fill = egui::Rect::from_min_max(
+        egui::pos2(text_box.left() - half, centre - half),
+        egui::pos2(text_box.right() + half, centre + half),
+    );
+    let cut = snapped(fill).intersect(snapped(widget));
+    (cut.is_finite() && cut.is_positive()).then_some(cut)
+}
+
 // ---------------------------------------------------------------------------
 // Typography
 // ---------------------------------------------------------------------------
@@ -649,7 +865,7 @@ pub fn focus_ring_offset(r: &ResolvedTheme) -> f32 {
 /// The typography's style of `role` laid over the body
 /// (`Typography::over_body`), or the body's where the theme defines no such
 /// style (the table of homes, rows `text_scale.*`, `home_fallback`).
-fn text_role_style(r: &ResolvedTheme, role: TextRole) -> TextStyle {
+pub(crate) fn text_role_style(r: &ResolvedTheme, role: TextRole) -> TextStyle {
     let t = &r.typography;
     let style = match role {
         TextRole::Caption => &t.caption,
@@ -672,7 +888,8 @@ fn text_role_slot(role: TextRole) -> egui::TextStyle {
 }
 
 /// The `egui::FontId` for a text-scale role: the proportional font of `role`
-/// at its size (`typography.caption`, `.headline`, `.title1`, `.display`,
+/// ([`crate::ThemeAtlas::text_role_font`] gives the face the atlas draws the
+/// role in) at its size (`typography.caption`, `.headline`, `.title1`, `.display`,
 /// each the body's where the theme defines no such style) — the size the
 /// atlas installs — or, where that is not a positive normal number, egui's
 /// own size for `TextStyle::Small` (`Caption`) or `TextStyle::Heading` (the
@@ -692,8 +909,9 @@ fn text_role_slot(role: TextRole) -> egui::TextStyle {
 ///
 /// Not bounded above: clamp the size to
 /// [`ThemeAtlas::text_size_cap`](crate::ThemeAtlas::text_size_cap) before
-/// handing it to egui, which panics on a glyph wider than its font atlas
-/// (`epaint/src/texture_atlas.rs:226-231`).
+/// handing it to egui, which draws no glyph larger than 1024 px
+/// (`egui::epaint::text::MAX_GLYPH_SIZE`) and panics on one wider than its
+/// font atlas (`epaint-0.38.0/src/texture_atlas.rs:226-231`).
 #[must_use]
 pub fn text_role_font(r: &ResolvedTheme, role: TextRole) -> FontId {
     FontId::proportional(text_size_or_stock(
@@ -747,12 +965,13 @@ pub fn mono_font_weight(r: &ResolvedTheme) -> Mapped<u16> {
 /// The text style `role`'s widget draws its text in, and its home: the
 /// label, text or body at rest, the body text for a role with no text of
 /// its own.
-fn role_text(r: &ResolvedTheme, role: Role) -> (TextStyle, &'static str) {
+pub(crate) fn role_text(r: &ResolvedTheme, role: Role) -> (TextStyle, &'static str) {
     let none = WidgetState::NONE;
     match role {
         Role::Button => (r.button.label(none), "button.label(NONE)"),
         Role::Input => (r.input.text(none), "input.text(NONE)"),
         Role::Checkbox => (r.checkbox.label(none), "checkbox.label(NONE)"),
+        Role::Radio => (r.radio.label(none), "radio.label(NONE)"),
         Role::Menu => (r.menu.item_label(none), "menu.item_label(NONE)"),
         Role::Tooltip => (r.tooltip.text.clone(), "tooltip.text"),
         Role::Tab => (r.tab.label(none), "tab.label(NONE)"),
@@ -760,7 +979,7 @@ fn role_text(r: &ResolvedTheme, role: Role) -> (TextStyle, &'static str) {
         Role::Toolbar => (r.toolbar.button_label(none), "toolbar.button_label(NONE)"),
         Role::StatusBar => (r.status_bar.label.clone(), "status_bar.label"),
         Role::Popover => (r.popover.text.clone(), "popover.text"),
-        Role::ComboBox => (r.combo_box.label(none), "combo_box.label(NONE)"),
+        Role::ComboBox | Role::ComboBoxList => (r.combo_box.label(none), "combo_box.label(NONE)"),
         Role::SegmentedControl => (
             r.segmented_control.label(none),
             "segmented_control.label(NONE)",
@@ -787,8 +1006,10 @@ fn role_text(r: &ResolvedTheme, role: Role) -> (TextStyle, &'static str) {
 /// The CSS weight of the text `role`'s widget draws — for
 /// `RichText::variation(egui::epaint::text::Tag::new(b"wght"), w as f32)`
 /// (`egui/src/widget_text.rs:202`) at a call site, because a `FontId`
-/// carries no weight (`epaint/src/text/fonts.rs:21-28`) and this crate
-/// installs one face per family (spec §4.9). The text is the widget's own
+/// carries no weight (`epaint/src/text/fonts.rs:21-28`). Where the atlas
+/// draws the role's text in a face of its own (the 0.8.3 spec, E2,
+/// [`crate::ThemeAtlas::font_family`]), that face was chosen for this weight,
+/// and the `wght` variation changes nothing on it. The text is the widget's own
 /// label, text or body at rest, and the body text (`typography.body`) for
 /// the eight roles whose widget has none (`Scrollbar`, `Slider`,
 /// `ProgressBar`, `Splitter`, `Separator`, `Switch`, `Spinner`, `Card`).
@@ -813,16 +1034,23 @@ pub fn role_font_weight(r: &ResolvedTheme, role: Role) -> Mapped<u16> {
 /// already is, and a second, synthetic slant would double it, so this
 /// returns `false`; egui's own upright text where the theme states no slant
 /// for either. egui's skew cannot tell `Italic` from `Oblique`, so both map
-/// to the same call (spec §8.4).
+/// to the same call (spec §8.4). This answers for the body's face: where an
+/// atlas draws the role's text in a face of its own (the 0.8.3 spec, E2), ask
+/// [`crate::ThemeAtlas::role_font_is_italic`], which knows that face's slant.
 #[must_use]
 pub fn role_font_is_italic(r: &ResolvedTheme, role: Role) -> bool {
-    let slanted =
-        |t: &TextStyle| t.stated.contains(TextStated::STYLE) && t.style != FontStyle::Normal;
-    slanted(&role_text(r, role).0) && !slanted(&r.typography.body)
+    is_slanted(&role_text(r, role).0) && !is_slanted(&r.typography.body)
+}
+
+/// Whether `text` is stated slanted, italic or oblique.
+pub(crate) fn is_slanted(text: &TextStyle) -> bool {
+    text.stated.contains(TextStated::STYLE) && text.style != FontStyle::Normal
 }
 
 /// The font of a window's title as an `egui::FontId`:
-/// `FontFamily::Proportional` (the never-`Name` invariant, spec §4.9) at
+/// `FontFamily::Proportional` (this function sees no atlas, so it names no
+/// family; [`crate::ThemeAtlas::window_title_bar_font`] gives the face the
+/// atlas draws the title in) at
 /// `window.title(normal).size_px`, or egui's own `TextStyle::Heading` size
 /// where that is not a positive normal number — the style a `Window` title
 /// falls back to (`egui/src/containers/window.rs:1350`, spec §8.5). For the
@@ -832,8 +1060,9 @@ pub fn role_font_is_italic(r: &ResolvedTheme, role: Role) -> bool {
 ///
 /// Not bounded above: clamp the size to
 /// [`ThemeAtlas::text_size_cap`](crate::ThemeAtlas::text_size_cap) before
-/// handing it to egui, which panics on a glyph wider than its font atlas
-/// (`epaint/src/texture_atlas.rs:226-231`).
+/// handing it to egui, which draws no glyph larger than 1024 px
+/// (`egui::epaint::text::MAX_GLYPH_SIZE`) and panics on one wider than its
+/// font atlas (`epaint-0.38.0/src/texture_atlas.rs:226-231`).
 ///
 /// # Errors
 ///
@@ -867,15 +1096,18 @@ pub fn window_title_bar_text_color(r: &ResolvedTheme) -> Mapped<Color32> {
 }
 
 /// The font of a column header as an `egui::FontId`:
-/// `FontFamily::Proportional` (the never-`Name` invariant, spec §4.9) at
+/// `FontFamily::Proportional` (this function sees no atlas, so it names no
+/// family; [`crate::ThemeAtlas::list_header_font`] gives the face the atlas
+/// draws the header in) at
 /// `list.header_label(NONE).size_px`, or egui's own `TextStyle::Body` size
 /// where that is not a positive normal number (spec §8.5). Feed to
 /// `RichText::font(..)` (`egui/src/widget_text.rs:190-198`).
 ///
 /// Not bounded above: clamp the size to
 /// [`ThemeAtlas::text_size_cap`](crate::ThemeAtlas::text_size_cap) before
-/// handing it to egui, which panics on a glyph wider than its font atlas
-/// (`epaint/src/texture_atlas.rs:226-231`).
+/// handing it to egui, which draws no glyph larger than 1024 px
+/// (`egui::epaint::text::MAX_GLYPH_SIZE`) and panics on one wider than its
+/// font atlas (`epaint-0.38.0/src/texture_atlas.rs:226-231`).
 ///
 /// # Errors
 ///
@@ -926,7 +1158,7 @@ pub fn mono_font_size(r: &ResolvedTheme) -> f32 {
 /// The face `text` asks its chain for, where it states its family, weight
 /// and style; `None` where it leaves one of them unstated, so the chain
 /// keeps egui's own face (0.8.0 spec §10, rule 0).
-fn face_request(text: &TextStyle) -> Option<crate::fonts::FaceRequest<'_>> {
+pub(crate) fn face_request(text: &TextStyle) -> Option<crate::fonts::FaceRequest<'_>> {
     let asked = TextStated::FAMILY | TextStated::WEIGHT | TextStated::STYLE;
     if !text.stated.contains(asked) {
         return None;
@@ -946,6 +1178,21 @@ fn face_requests(r: &ResolvedTheme) -> crate::fonts::FaceRequests<'_> {
         face_request(&r.typography.body),
         face_request(&r.typography.monospace),
     ]
+}
+
+/// The texts of `r` a family may be named for ([`crate::mapping::build::font_texts`]), each
+/// with its face request, `None` where it leaves its family, weight or style unstated.
+pub(crate) fn font_keys(
+    r: &ResolvedTheme,
+) -> Vec<(
+    &'static str,
+    Option<crate::fonts::FaceKey>,
+    crate::fonts::Chain,
+)> {
+    crate::mapping::build::font_texts(r)
+        .into_iter()
+        .map(|(home, text, chain)| (home, face_request(&text).map(|f| f.key()), chain))
+        .collect()
 }
 
 /// Build a `FontDefinitions` that puts the theme's faces at the head of
@@ -1023,7 +1270,26 @@ pub fn font_definitions(
 /// runners (spec §8.2, §13).
 #[cfg(feature = "system-fonts")]
 pub fn font_plan_from_system(r: &ResolvedTheme) -> crate::fonts::FontPlan {
-    crate::fonts::FontPlan::from_system_for(&face_requests(r))
+    let requests: Vec<_> = face_requests(r).into_iter().flatten().collect();
+    crate::fonts::FontPlan::from_system_for(&requests)
+}
+
+/// [`font_plan_from_system`] for every text style of `themes` this crate and the widgets crate
+/// draw text in (the 0.8.3 spec, E2): the body's and the monospace text's faces, and the face
+/// of each widget's own text, a menu's heading, a window's title and the switch's label among
+/// them, each family, weight and style asked for once. A text that leaves its family, weight
+/// or style unstated asks for nothing. Give it all four themes of an atlas
+/// ([`crate::ThemeAtlas::builder`]'s), so that the theme of a window in the background has its
+/// faces too; [`to_theme`] does. Feature `system-fonts`.
+#[cfg(feature = "system-fonts")]
+pub fn font_plan_from_system_for(themes: &[&ResolvedTheme]) -> crate::fonts::FontPlan {
+    let texts: Vec<TextStyle> = themes
+        .iter()
+        .flat_map(|r| crate::mapping::build::font_texts(r))
+        .map(|(_, text, _)| text)
+        .collect();
+    let requests: Vec<_> = texts.iter().filter_map(face_request).collect();
+    crate::fonts::FontPlan::from_system_for(&requests)
 }
 
 // ---------------------------------------------------------------------------
@@ -1193,7 +1459,35 @@ fn padded(part: &PartStyle, width_home: &'static str) -> Mapped<crate::accessors
     Ok(crate::accessors::Padded {
         sides: padding_of(part),
         line_width: line_width(part, width_home)?,
+        edges: None,
     })
+}
+
+/// [`padded`], or for a stroke on some sides only, which no one `egui::Stroke` holds, the
+/// padding with that stroke's lines side by side ([`edge_lines`]).
+fn padded_by_side(part: &PartStyle, width_home: &'static str) -> Mapped<crate::accessors::Padded> {
+    match edge_lines(part) {
+        Some(edges) => Ok(crate::accessors::Padded {
+            sides: padding_of(part),
+            line_width: None,
+            edges: Some(edges),
+        }),
+        None => padded(part, width_home),
+    }
+}
+
+/// A part's stroke side by side, top, right, bottom, left, each side's width where it has a
+/// line, where the theme states a line on some sides that egui's one stroke cannot hold
+/// ([`stroke_width_of`] gives none) and [`edge_strokes_of`] reads one; `None` otherwise.
+fn edge_lines(part: &PartStyle) -> Option<[Option<f32>; 4]> {
+    if stroke_width_of(part).is_some() {
+        return None;
+    }
+    let sides = edge_strokes_of(part);
+    sides
+        .iter()
+        .any(Option::is_some)
+        .then(|| sides.map(|side| side.map(|s| s.width)))
 }
 
 /// A dialog's default button where the theme gives it a look of its own:
@@ -1316,7 +1610,10 @@ pub(crate) fn egui_scheme(r: &ResolvedTheme) -> egui::Theme {
 /// platform's padding lies inside the border (spec §7.2): a margin handed to
 /// `TextEdit::margin` becomes the frame's inner margin less the stroke's
 /// width (`egui-0.37.0/src/widgets/text_edit/builder.rs:693-704`), and
-/// [`input_frame`] takes the stroke out of it the same way. A side the theme
+/// [`input_frame`] takes the stroke out of it the same way; where the field's
+/// line lies on some sides only ([`edge_strokes_of`]), each stated side plus
+/// that side's own line, which [`paint_edges`] paints inside the margin of
+/// [`input_frame`]'s strokeless frame. A side the theme
 /// leaves unstated is the «input» cell's `spacing.button_padding`
 /// component, the padding egui's own `TextEdit` frame takes in that scope
 /// (`egui-0.37.0/src/theme/default_style.rs`,
@@ -1331,15 +1628,14 @@ pub(crate) fn egui_scheme(r: &ResolvedTheme) -> egui::Theme {
 ///
 /// # Errors
 ///
-/// [`Unmapped`] where the button's or the field's stroke is per side and
-/// not reduced.
+/// [`Unmapped`] where the button's stroke is per side and not reduced.
 pub fn input_margin(r: &ResolvedTheme) -> Mapped<egui::Margin> {
     Ok(crate::accessors::input_margin_from(
         &padded(
             &r.button.body(WidgetState::NONE),
             "button.body(NONE).stroke.width",
         )?,
-        &padded(
+        &padded_by_side(
             &r.input.field(WidgetState::NONE),
             "input.field(NONE).stroke.width",
         )?,
@@ -1352,16 +1648,18 @@ pub fn input_margin(r: &ResolvedTheme) -> Mapped<egui::Margin> {
 /// width, exactly per side, and [`input_margin`]'s side on a side it leaves
 /// unstated. A platform pads its multi-line field apart from its single-line
 /// one (`docs/platform-facts.md` §2.29: Breeze's QTextEdit 5 where its line
-/// edit is 7 / 6, GTK's text view 0 where its entry is 9 / 0).
+/// edit is 7 / 6, GTK's text view 0 where its entry is 9 / 0). Where the
+/// field's line lies on some sides only ([`edge_strokes_of`]), each stated
+/// side plus that side's own line, which [`paint_edges`] paints inside the
+/// margin of [`text_area_frame`]'s strokeless frame, as [`input_margin`]'s.
 ///
 /// # Errors
 ///
-/// [`Unmapped`] where the button's or either field's stroke is per side and
-/// not reduced.
+/// [`Unmapped`] where [`input_margin`] is.
 pub fn text_area_margin(r: &ResolvedTheme) -> Mapped<egui::Margin> {
     Ok(crate::accessors::text_area_margin_from(
         input_margin(r)?,
-        &padded(
+        &padded_by_side(
             &r.text_area.field(WidgetState::NONE),
             "text_area.field(NONE).stroke.width",
         )?,
@@ -1431,21 +1729,47 @@ pub fn text_area_margin(r: &ResolvedTheme) -> Mapped<egui::Margin> {
 /// with a half-point stroke (spec §5.4) it is half a point less on every
 /// side, in egui's own frame and this one alike.
 ///
+/// The stroke changes from state to state, from the colours above, in one of
+/// three ways ([`PartStyle::stated_fades`]): by the fades `input.field(NONE)`
+/// states ([`crate::FlagFades`], kept under `id`); where it says nothing of
+/// fades, by the `transition` `input.field` states in the state it goes to,
+/// at once where that states none; and at once where its fades are `"none"`
+/// or `[]`, its transition not read. The next frame is asked for while a
+/// change runs.
+///
+/// Where `input.field(NONE)` states a line on some sides only, which no one
+/// `egui::Stroke` holds ([`edge_strokes_of`]), the frame strokes no side, as
+/// egui's would draw its one stroke on all four: its margin is
+/// [`input_margin`], each stated side's padding plus that side's own line,
+/// and the caller paints the lines of the field's state inside it with
+/// [`paint_edges`] on the field's rect.
+///
 /// # Errors
 ///
-/// [`Unmapped`] where [`input_margin`] is, or the focused stroke is per side
-/// and not reduced.
+/// [`Unmapped`] where [`input_margin`] is, or, where the resting stroke is
+/// one egui draws, the focused stroke is per side and not reduced.
 pub fn input_frame(ui: &egui::Ui, id: egui::Id, r: &ResolvedTheme) -> Mapped<egui::Frame> {
+    let field = r.input.field(WidgetState::NONE);
+    let strokeless = edge_lines(&field).is_some();
+    let focus = if strokeless {
+        None
+    } else {
+        state_line_color(
+            &r.input.field(WidgetState::FOCUSED),
+            "input.field(FOCUSED).stroke.color",
+        )?
+    };
     Ok(crate::accessors::field_frame(
         ui,
         id,
         &crate::accessors::FieldFrameSource {
             margin: input_margin(r)?,
-            focus: state_line_color(
-                &r.input.field(WidgetState::FOCUSED),
-                "input.field(FOCUSED).stroke.color",
-            )?,
+            focus,
             own: None,
+            strokeless,
+            theme: r,
+            fades: field.stated_fades(),
+            transition: &|state| r.input.field(state).transition,
         },
     ))
 }
@@ -1455,28 +1779,55 @@ pub fn input_frame(ui: &egui::Ui, id: egui::Id, r: &ResolvedTheme) -> Mapped<egu
 /// `TextEdit::multiline(&mut s).id(id).frame(text_area_frame(ui, id, &r)?.0)`.
 /// The frame is the single-line field's, state for state, but for `text_area.field`'s
 /// margin ([`text_area_margin`]), its stroke width in every state, its
-/// resting stroke colour, its corner radius and its focused stroke colour
-/// (`text_area.field(FOCUSED)`), each the scope's where the theme states
-/// none. Returns with the frame the notes on values it draws otherwise
+/// resting stroke colour, its corner radius, its focused stroke colour
+/// (`text_area.field(FOCUSED)`), each the scope's where the theme states none,
+/// and the way its stroke changes, as [`input_frame`]'s three, from
+/// `text_area.field`: its fades (`NONE`'s), else the transition of the state
+/// it goes to, and at once where its fades are `"none"` or `[]` or neither is
+/// stated. Returns with the frame the notes on values it draws otherwise
 /// than stated, as the atlas's: a [`crate::Note::Unmapped`] at
 /// `text_area.field(NONE).corners` where the field's radii differ corner
 /// by corner or are concentric, which keep the scope's radius
 /// ([`radius_of`]).
 ///
+/// The `Role::Input` scope lays text at the single-line field's line
+/// (`input.text(NONE).line_height`, where the theme states one); call
+/// [`text_area_line`] in the text area's scope so that its lines are the text
+/// area's own.
+///
+/// Where `text_area.field(NONE)` states a line on some sides only, which no
+/// one `egui::Stroke` holds ([`edge_strokes_of`]), the frame strokes no side,
+/// as [`input_frame`]'s: its margin is [`text_area_margin`], each stated
+/// side's padding plus that side's own line, and the caller paints the lines
+/// of the field's state inside it with [`paint_edges`] on the field's rect.
+///
 /// # Errors
 ///
-/// [`Unmapped`] where [`text_area_margin`] is, or the field's stroke is per
-/// side and not reduced.
+/// [`Unmapped`] where [`text_area_margin`] is, or, where the resting stroke
+/// is one egui draws, the focused stroke is per side and not reduced.
 pub fn text_area_frame(
     ui: &egui::Ui,
     id: egui::Id,
     r: &ResolvedTheme,
 ) -> Mapped<(egui::Frame, Vec<crate::Note>)> {
     let field = r.text_area.field(WidgetState::NONE);
-    let color = if field.stated.contains(PartStated::STROKE) {
+    let strokeless = edge_lines(&field).is_some();
+    let lined = field.stated.contains(PartStated::STROKE) && !strokeless;
+    let color = if lined {
         Some(line_color(&field, "text_area.field(NONE).stroke.color")?)
     } else {
         None
+    };
+    let (width, focus) = if strokeless {
+        (None, None)
+    } else {
+        (
+            line_width(&field, "text_area.field(NONE).stroke.width")?,
+            state_line_color(
+                &r.text_area.field(WidgetState::FOCUSED),
+                "text_area.field(FOCUSED).stroke.color",
+            )?,
+        )
     };
     let mut notes = Vec::new();
     build::meet_corners(&field, "text_area.field(NONE).corners", &mut notes);
@@ -1485,18 +1836,48 @@ pub fn text_area_frame(
         id,
         &crate::accessors::FieldFrameSource {
             margin: text_area_margin(r)?,
-            focus: state_line_color(
-                &r.text_area.field(WidgetState::FOCUSED),
-                "text_area.field(FOCUSED).stroke.color",
-            )?,
+            focus,
             own: Some(crate::accessors::OwnBorder {
-                width: line_width(&field, "text_area.field(NONE).stroke.width")?,
+                width,
                 color,
                 radius: radius_of(&field),
             }),
+            strokeless,
+            theme: r,
+            fades: field.stated_fades(),
+            transition: &|state| r.text_area.field(state).transition,
         },
     );
     Ok((frame, notes))
+}
+
+/// Lay the rest of `ui` at the text area's line, `text_area.text(NONE).line_height`
+/// of `r` where the theme states one (kde-breeze's text line: Qt lays a
+/// `QPlainTextEdit`'s blocks at it, kde-more.md K174), in place of the
+/// single-line field's that a `Role::Input` scope lays text at
+/// ([`text_area_frame`]): `Spacing::extra_text_line_spacing` is that line less
+/// epaint's row of the font a `TextEdit` in `ui` is drawn in, floored at `0.0`
+/// (spec §6.15). Call it in the text area's scope, before the
+/// `TextEdit::multiline`. Where the theme states no such line, `ui` keeps the
+/// line its scope lays text at.
+///
+/// # Errors
+///
+/// [`Unmapped`] at `text_area.text(NONE).line_height` where the stated line
+/// is not finite; `ui` then keeps its scope's line.
+pub fn text_area_line(ui: &mut egui::Ui, r: &ResolvedTheme) -> Mapped<()> {
+    let text = r.text_area.text(WidgetState::NONE);
+    if !text.stated.contains(TextStated::LINE_HEIGHT) {
+        return Ok(());
+    }
+    if !text.line_height.is_finite() {
+        return Err(Unmapped("text_area.text(NONE).line_height"));
+    }
+    let font = egui::FontSelection::default().resolve(ui.style());
+    let row = ui.ctx().fonts_mut(|f| f.row_height(&font));
+    ui.spacing_mut().extra_text_line_spacing =
+        crate::style::base::line_spacing(text.line_height, 1.0, Some(row));
+    Ok(())
 }
 
 /// The arrow's colour [`expander_icon`] paints in,

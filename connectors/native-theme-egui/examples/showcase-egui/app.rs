@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use native_theme::icons::{IconSetChoice, default_icon_choice};
 use native_theme::{AccessibilityPreferences, icons::IconSet};
 use native_theme::{Contrast, Direction, MotionPreference, Palette, Preset, Scheme, ThemeContext};
-use native_theme_egui::ThemeAtlas;
+use native_theme_egui::{NativeThemeUiExt as _, ThemeAtlas};
 use native_theme_showcase_support::capture::{Content, FrameCapture};
 use native_theme_showcase_support::cli::{self, Output, Outputs};
 use native_theme_showcase_support::{CAPTURE_WAIT, Kind, dump, rows};
@@ -115,6 +115,10 @@ pub(crate) struct Settings {
     /// Preferences' overrides, the user's requests; `None` is the OS's own. An install builds
     /// with their [`effective_preferences`] over the OS's.
     pub prefs: Option<AccessibilityPreferences>,
+    /// The scale of the window's display, physical pixels per egui point
+    /// (`Context::pixels_per_point`), which the themes are resolved at; `None` until the window
+    /// tells it.
+    pub display_scale: Option<f32>,
     pub page: Page,
     pub screenshot: Option<String>,
     /// `native_theme::icons::list_freedesktop_themes()`, read once.
@@ -131,6 +135,7 @@ impl Settings {
             icon: IconSetChoice::System,
             icon_follows_theme: true,
             prefs: None,
+            display_scale: None,
             page: Page::Basic,
             screenshot: None,
             installed_themes: native_theme::icons::list_freedesktop_themes(),
@@ -168,7 +173,7 @@ impl Settings {
 /// What the watcher's `rebuild` reads: the settings the UI thread last installed or tried to
 /// install, so a hand-off it builds is a rebuild of the choice the Theme row names, and their
 /// generation, which each publish bumps. A mode switch publishes nothing, since the rebuild
-/// reads only `theme` and `prefs` (`App::rebuild_atlas`), so `settings.mode` here can be stale.
+/// does not read it (`App::rebuild_atlas`), so `settings.mode` here can be stale.
 #[cfg(feature = "watch")]
 #[derive(Debug)]
 pub(crate) struct Selection {
@@ -443,15 +448,20 @@ pub(crate) fn palette_rows() -> Vec<(Option<&'static str>, String)> {
 /// in (`Theme::preset`) -- in `scheme`, for an active window, left to right as the
 /// showcase lays itself out, with `prefs` as its text scale, motion, contrast and reduced
 /// transparency: the accessibility preferences the theme is installed with, the OS's with the
-/// user's over them ([`App::rebuild_atlas`]). A preference set keeps
+/// user's over them ([`App::rebuild_atlas`]), and at `display_scale`, the window's
+/// (`Settings::display_scale`). A preference set keeps
 /// the desktop's own level where that is one of its kind (a contrast `Increased`, a motion
 /// `None`), as the gpui and iced showcases' (`Showcase::context`, `context`).
 pub(crate) fn context(
     base: Option<&ThemeContext>,
     scheme: Scheme,
     prefs: &AccessibilityPreferences,
+    display_scale: Option<f32>,
 ) -> ThemeContext {
     let mut ctx = base.cloned().unwrap_or_default();
+    if let Some(scale) = display_scale {
+        ctx = ctx.with_display_scale(scale);
+    }
     ctx.scheme = scheme;
     ctx.text_scale = prefs.text_scaling_factor;
     ctx.motion = match (prefs.reduce_motion, ctx.motion) {
@@ -472,8 +482,8 @@ pub(crate) fn context(
 
 /// The atlas the showcase installs of four 0.8.0 themes, `[light, light_inactive, dark,
 /// dark_inactive]`, built by `ThemeAtlas::builder` with the OS colour mode `os_mode` and,
-/// where `system-fonts` is on, the OS's faces for the light theme's text
-/// (`native_theme_egui::font_plan_from_system`).
+/// where `system-fonts` is on, the OS's faces for the four themes' text
+/// (`native_theme_egui::font_plan_from_system_for`).
 fn atlas(
     [light, light_inactive, dark, dark_inactive]: [&native_theme::ResolvedTheme; 4],
     os_mode: Scheme,
@@ -483,13 +493,20 @@ fn atlas(
         BuildError(format!("Theme '{}' cannot be installed: {e}", light.name))
     };
     #[cfg(feature = "system-fonts")]
-    let builder = builder.fonts(native_theme_egui::font_plan_from_system(light));
+    let builder = builder.fonts(native_theme_egui::font_plan_from_system_for(&[
+        light,
+        light_inactive,
+        dark,
+        dark_inactive,
+    ]));
     builder.build().map_err(unmapped)
 }
 
 /// The 0.8.0 themes an install built beside its atlas, per scheme slot (light, then dark):
-/// each for an inactive window, and why its contrast is lower than asked, where it is.
+/// each for an inactive window, which the tests rebuild an atlas from (the pages read the
+/// atlas's own, `ThemeAtlas::resolved`), and why its contrast is lower than asked, where it is.
 struct Slots {
+    #[cfg(test)]
     inactive: [native_theme::ResolvedTheme; 2],
     contrast_held: [Option<ContrastHeld>; 2],
 }
@@ -530,6 +547,7 @@ impl OldAtlas {
     }
 
     /// The installed 0.8.0 theme of `theme`'s slot for an inactive window.
+    #[cfg(test)]
     pub(crate) fn inactive(&self, theme: egui::Theme) -> &native_theme::ResolvedTheme {
         let [light, dark] = &self.next.inactive;
         match theme {
@@ -538,22 +556,21 @@ impl OldAtlas {
         }
     }
 
-    /// The installed 0.8.0 theme a page on the 0.8.0 model reads: the scheme egui draws,
-    /// resolved for an inactive window while the viewport reports itself unfocused, else for
-    /// an active one.
+    /// The installed 0.8.0 theme a page on the 0.8.0 model reads: the theme the connector
+    /// draws the window whose pass runs in (`ThemeAtlas::resolved`), of the scheme egui draws
+    /// and for an inactive window while the window has no keyboard focus.
     pub(crate) fn shown(&self, ctx: &egui::Context) -> Option<&native_theme::ResolvedTheme> {
-        let theme = ctx.theme();
-        if Self::shows_inactive(ctx) {
-            Some(self.inactive(theme))
-        } else {
-            self.resolved(theme)
-        }
+        self.atlas.resolved(ctx)
     }
 
-    /// Whether [`OldAtlas::shown`] gives the inactive window's theme: while the viewport
-    /// reports itself unfocused.
+    /// Whether [`OldAtlas::shown`] gives the inactive window's theme: the installed atlas's
+    /// answer for the window whose pass runs.
     pub(crate) fn shows_inactive(ctx: &egui::Context) -> bool {
-        ctx.input(|i| i.viewport().focused) == Some(false)
+        ThemeAtlas::from_ctx(ctx).is_some_and(|atlas| {
+            atlas
+                .resolved(ctx)
+                .is_some_and(|r| !r.context.window_active)
+        })
     }
 
     /// Why the 0.8.0 theme of `theme`'s slot is at a lower contrast than asked, where it is.
@@ -578,6 +595,39 @@ impl OldAtlas {
     #[cfg(test)]
     pub(crate) fn patched(&self, patch: &native_theme::ThemePatch) -> Result<Self, String> {
         self.edited(|r| r.apply_patch(patch))
+    }
+
+    /// This atlas built again from its four 0.8.0 themes with the font plan `plan` in place of
+    /// the OS's, so a test's faces are the same on every host.
+    #[cfg(test)]
+    pub(crate) fn with_plan(
+        &self,
+        plan: native_theme_egui::fonts::FontPlan,
+    ) -> Result<Self, String> {
+        let next = &*self.next;
+        let os_mode = self
+            .atlas
+            .os_mode()
+            .ok_or("the atlas holds no OS colour mode")?;
+        let active = |theme| {
+            self.resolved(theme)
+                .ok_or_else(|| format!("no 0.8.0 theme of the {theme:?} slot"))
+        };
+        let (light, dark) = (active(egui::Theme::Light)?, active(egui::Theme::Dark)?);
+        let [light_inactive, dark_inactive] = &next.inactive;
+        let atlas = ThemeAtlas::builder(light, light_inactive, dark, dark_inactive)
+            .os_mode(os_mode)
+            .fonts(plan)
+            .build()
+            .map_err(|error| error.to_string())?;
+        Ok(Self {
+            atlas,
+            asked: self.asked.clone(),
+            next: std::sync::Arc::new(Slots {
+                inactive: next.inactive.clone(),
+                contrast_held: next.contrast_held.clone(),
+            }),
+        })
     }
 
     /// [`OldAtlas::patched`] for any change `edit` makes of each of the four 0.8.0 themes, a
@@ -649,6 +699,8 @@ pub(crate) struct App {
     pub(crate) side_panel_visible: bool,
     /// The command palette, while it is open.
     pub(crate) palette: Option<PaletteState>,
+    /// What the command palette showed last, until it is gone.
+    pub(crate) palette_shown: Option<PaletteState>,
     pub(crate) preferences_open: bool,
     pub(crate) about_open: bool,
     pub(crate) inspector_tab: InspectorTab,
@@ -739,6 +791,8 @@ impl App {
     ) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
         egui_extras::install_image_loaders(&cc.egui_ctx);
         let mut settings = Settings::initial();
+        // eframe tells egui the window's scale before it makes the application.
+        settings.display_scale = Some(cc.egui_ctx.pixels_per_point());
         apply_cli_args(&mut settings, cli);
         let mut default_preset = Preset::detect().as_str().to_owned();
         let system = read_system();
@@ -783,6 +837,7 @@ impl App {
             icon_cache: demo::IconCache::default(),
             side_panel_visible: true,
             palette: None,
+            palette_shown: None,
             preferences_open: false,
             about_open: false,
             inspector_tab: InspectorTab::Widget,
@@ -878,7 +933,7 @@ impl App {
     /// light theme's text where `system-fonts` is on (`native_theme_egui::font_plan_from_system`), and the
     /// OS colour mode: the desktop's scheme where the 0.8.0 model read it, else
     /// `detect::system_is_dark`. With the atlas comes, for `default`, the platform preset it
-    /// builds on (`Theme::preset_id`). It reads `theme`, `palette` and `prefs` alone, not
+    /// builds on (`Theme::preset_id`). It reads `theme`, `palette`, `prefs` and `display_scale` alone, not
     /// `mode`, which the watcher's selection relies on: a mode switch publishes nothing to it,
     /// as the atlas holds a theme for each scheme.
     pub(crate) fn rebuild_atlas(
@@ -918,11 +973,11 @@ impl App {
         );
         let asked = effective_preferences(&os, settings.prefs.as_ref());
         let slot = |scheme| {
-            let ctx = context(base.as_ref(), scheme, &asked);
-            let resolved = theme.resolve(&ctx);
+            let ctx = context(base.as_ref(), scheme, &asked, settings.display_scale);
+            let resolved = Box::new(theme.resolve(&ctx));
             let mut inactive_ctx = ctx.clone();
             inactive_ctx.window_active = false;
-            let inactive = theme.resolve(&inactive_ctx);
+            let inactive = Box::new(theme.resolve(&inactive_ctx));
             let held = ContrastHeld::of(&ctx, &resolved, under.as_ref());
             (resolved, inactive, held)
         };
@@ -938,7 +993,8 @@ impl App {
             atlas,
             asked,
             next: std::sync::Arc::new(Slots {
-                inactive: [light_inactive, dark_inactive],
+                #[cfg(test)]
+                inactive: [*light_inactive, *dark_inactive],
                 contrast_held: [light_held, dark_held],
             }),
         };
@@ -1396,10 +1452,6 @@ impl eframe::App for App {
         // hits no widget, and egui then highlights none while the button is down.
         let (down, time) = ctx.input(|i| (i.pointer.primary_down(), i.time));
         if held.press && (!held.pressed || !down) && time > HeldPointer::PRESS_AFTER {
-            // egui stops treating a press held longer than `max_click_duration` as a click, and
-            // stops drawing the control pressed (`InputState::could_any_button_be_click`,
-            // `egui/src/interaction.rs`), so a held press stays one until the capture.
-            ctx.options_mut(|o| o.input_options.max_click_duration = f64::INFINITY);
             raw_input.events.push(egui::Event::PointerButton {
                 pos: held.at,
                 button: egui::PointerButton::Primary,
@@ -1448,6 +1500,13 @@ impl eframe::App for App {
             .is_some()
         {
             self.take_rebuilt(ctx);
+        }
+        // The window moved to a display of another scale, or was zoomed: the theme chosen is
+        // resolved anew at the scale it is drawn at.
+        let scale = Some(ctx.pixels_per_point());
+        if self.settings.display_scale != scale {
+            self.settings.display_scale = scale;
+            self.install(ctx);
         }
         // A new theme or a scheme switch re-derives a following icon choice (§10.4:
         // `breeze` to `breeze-dark` on `kde-breeze`); a pass on the same scheme does nothing.
@@ -1516,14 +1575,14 @@ impl eframe::App for App {
             }
             // The page scrolls vertically in the panel, padded by the panel's margin inside the
             // scroll area, which spans the panel: its bar at the panel's edge, as the gpui and
-            // iced content panels draw theirs. At rest it is at the top.
-            let _page = egui::ScrollArea::vertical()
-                .auto_shrink([false, true])
-                .show(ui, |ui| {
-                    egui::Frame::NONE
-                        .inner_margin(margin)
-                        .show(ui, |ui| pages::show(app, ui));
-                });
+            // iced content panels draw theirs. At rest it is at the top. Its bar is that of a view
+            // without the focus, which is a widget's on the page and never the page's own.
+            let area = egui::ScrollArea::vertical().auto_shrink([false, true]);
+            let _page = ui.native_scroll(area, false, |ui| {
+                egui::Frame::NONE
+                    .inner_margin(margin)
+                    .show(ui, |ui| pages::show(app, ui));
+            });
             #[cfg(test)]
             {
                 app.page_scrolls = _page.content_size.y > _page.inner_rect.height();

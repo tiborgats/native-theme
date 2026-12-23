@@ -260,7 +260,7 @@ where
                     bounds: strip,
                     ..Quad::default()
                 },
-                self.look.fill,
+                crate::opacity::ink(self.look.fill),
             );
         }
         for flare in self.look.flares(tab) {
@@ -269,7 +269,7 @@ where
             };
             renderer.with_layer(clip, |renderer| {
                 for ring in std::iter::once(flare.fill).chain(flare.outline) {
-                    let (quad, background) = ring.quad();
+                    let (quad, background) = crate::opacity::faded(ring.quad());
                     renderer.fill_quad(quad, background);
                 }
             });
@@ -374,7 +374,7 @@ mod tests {
 
     /// The flares `r` states, an error where it states none.
     fn flares_of(r: &ResolvedTheme) -> Result<FlareLook, Box<dyn std::error::Error>> {
-        Ok(tab_flares_look(r)?.ok_or("a radius")?)
+        Ok(tab_flares_look(r, true)?.ok_or("a radius")?)
     }
 
     /// The fill of the test's indicator line.
@@ -549,7 +549,7 @@ mod tests {
         ] {
             let mut t = r.clone();
             t.tab.active_outward_corner_radius = radius;
-            assert_eq!(tab_flares_look(&t)?, None, "{radius:?}");
+            assert_eq!(tab_flares_look(&t, true)?, None, "{radius:?}");
         }
         for (width, want) in [(0.0, 0.0), (f32::NAN, 0.0), (-1.0, 0.0), (2.0, 2.0)] {
             let look = flares_look_from(Some(4.0), width, look.fill, look.outline, false)

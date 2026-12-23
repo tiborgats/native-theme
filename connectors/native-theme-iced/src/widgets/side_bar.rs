@@ -1,0 +1,355 @@
+//! [`SideBar`]: the platform's side bar, a panel of rows of which one is
+//! chosen.
+
+use std::sync::Arc;
+
+use iced_core::widget;
+use iced_core::{Element, Length, Padding, Theme, image, svg, text};
+use iced_widget::button::DEFAULT_PADDING;
+use native_theme::{Direction, IconStated, PartStated, ResolvedTheme, WidgetState};
+
+use super::list::{focus_states, frame_room};
+use super::mark::MarkPaint;
+use super::row::RowLook;
+use super::rows::{
+    Keys, ListRow, POINTER, RowPaint, RowsLook, RowsView, STATES, VIEW, focus_frame, focus_homes,
+};
+use super::scroll::{DISABLED_VIEW, ScrollLook, asked, scroll_look, scroll_looks};
+use crate::{Mapped, RingHomes, part_ring_look, text_color_of};
+
+#[cfg(test)]
+use super::rows::content;
+
+/// The states a row is read in, in the order of [`RowsLook::rows`], each
+/// with its flags and a name for the contract's rows.
+pub(crate) fn row_states() -> Vec<(WidgetState, String)> {
+    let mut states = Vec::with_capacity(STATES);
+    for (selected, chosen) in [
+        (WidgetState::NONE, "unselected"),
+        (WidgetState::SELECTED, "selected"),
+    ] {
+        for (pointer, at) in POINTER.iter().zip(["rest", "hovered", "pressed"]) {
+            for (view, held) in VIEW.iter().zip(["", ", unfocused view"]) {
+                states.push((selected | *pointer | *view, format!("{chosen}, {at}{held}")));
+            }
+        }
+    }
+    states
+}
+
+/// The homes of `sidebar.container` in the states of
+/// [`FRAME`](super::rows::FRAME).
+const FRAME_HOMES: [&str; 4] = [
+    "sidebar.container(NONE)",
+    "sidebar.container(HOVER)",
+    "sidebar.container(FOCUSED)",
+    "sidebar.container(FOCUSED|HOVER)",
+];
+
+/// [`FRAME_HOMES`] of a disabled side bar, which never holds the focus.
+const DISABLED_FRAME_HOMES: [&str; 4] = [
+    "sidebar.container(DISABLED)",
+    "sidebar.container(HOVER|DISABLED)",
+    "sidebar.container(FOCUSED|DISABLED)",
+    "sidebar.container(FOCUSED|HOVER|DISABLED)",
+];
+
+/// What a [`SideBar`] reads of the theme, once ([`side_bar_look`]).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct SideBarLook {
+    /// The view: `sidebar.container` by the pointer and the focus, the
+    /// rows' room inside it, each row state of [`row_states`], a row's
+    /// content inside `sidebar.item`'s margin and padding (iced's button
+    /// padding on a side it leaves unstated), its icon, the rows' gap,
+    /// the section headers' colour and the ring.
+    pub(crate) view: RowsLook,
+    /// `sidebar.item`'s margin, on each side it states one.
+    pub(crate) margin: Padding,
+    /// `sidebar.item`'s padding, iced's button padding on a side it
+    /// leaves unstated.
+    pub(crate) padding: Padding,
+    /// `sidebar.width`, where stated.
+    pub(crate) width: Option<f32>,
+}
+
+/// The [`SideBarLook`] of `r`, every part drawn asked with `DISABLED` too
+/// where not `enabled`, the current row's frame too, which a disabled row
+/// of an enabled side bar draws; the room it lays its rows in is the
+/// enabled side bar's.
+///
+/// # Errors
+///
+/// [`crate::Unmapped`] where the theme states the panel, a row, the
+/// current row's frame or the panel's focus in a form iced cannot draw.
+pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarLook> {
+    let s = &r.sidebar;
+    let always = asked(enabled);
+    let (frame_homes, item_homes) = if enabled {
+        (FRAME_HOMES, super::rows::row_homes!("sidebar.item", ""))
+    } else {
+        (
+            DISABLED_FRAME_HOMES,
+            super::rows::row_homes!("sidebar.item", "|DISABLED"),
+        )
+    };
+    let frame =
+        super::rows::FrameLook::of(r, frame_homes, "sidebar.container(NONE).fades", |flags| {
+            s.container(flags | always)
+        })?;
+    let (inset, inner_radius) =
+        frame_room(&s.container(WidgetState::NONE), "sidebar.container(NONE)")?;
+    let [radius, _, _, _] = frame.rest().radii();
+    let rows = row_states()
+        .into_iter()
+        .zip(item_homes)
+        .map(|((flags, _), home)| {
+            let flags = flags | always;
+            Ok(RowPaint {
+                under: None,
+                look: RowLook::of(&s.item(flags), home, Some(&s.item_label(flags)))?,
+                icon: MarkPaint::of(&s.item_icon(flags)),
+            })
+        })
+        .collect::<Mapped<Vec<_>>>()?;
+    let focus_homes = if enabled {
+        focus_homes!("sidebar.item_focus", "")
+    } else {
+        focus_homes!("sidebar.item_focus", "|DISABLED")
+    };
+    let focus = focus_states()
+        .into_iter()
+        .zip(focus_homes)
+        .map(|(flags, home)| focus_frame(&s.item_focus(flags | always), home))
+        .collect::<Mapped<Vec<_>>>()?;
+    let item = s.item(WidgetState::NONE);
+    let side = |bit: PartStated, v: f32| if item.stated.contains(bit) { v } else { 0.0 };
+    let m = &item.margin;
+    let margin = Padding {
+        top: side(PartStated::MARGIN_TOP, m.top),
+        right: side(PartStated::MARGIN_RIGHT, m.right),
+        bottom: side(PartStated::MARGIN_BOTTOM, m.bottom),
+        left: side(PartStated::MARGIN_LEFT, m.left),
+    };
+    let padding = crate::padding_with(&item, 0.0, DEFAULT_PADDING);
+    let icon = s.item_icon(WidgetState::NONE);
+    let header = s.section_header(always);
+    let ring =
+        |flags: WidgetState| part_ring_look(r, &s.container(flags), RingHomes::SIDEBAR, radius);
+    Ok(SideBarLook {
+        view: RowsLook {
+            frame,
+            inset,
+            inner_radius,
+            rows,
+            focus,
+            content: Padding {
+                top: margin.top + padding.top,
+                right: margin.right + padding.right,
+                bottom: margin.bottom + padding.bottom,
+                left: margin.left + padding.left,
+            },
+            min_height: None,
+            icon_x: s.icon_inset.map(|inset| margin.left + inset),
+            icon_size: icon.stated.contains(IconStated::SIZE).then_some(icon.size),
+            icon_gap: s.icon_text_gap.unwrap_or_default(),
+            icon_room: s.icon_room.unwrap_or_default(),
+            gap: s.item_gap.unwrap_or_default(),
+            header: text_color_of(&header).or_else(|| text_color_of(&s.item_label(always))),
+            ring: (
+                ring(WidgetState::FOCUSED)?,
+                ring(WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE)?,
+            ),
+            rtl: r.context.direction == Direction::Rtl,
+            keys: Keys::SideBar,
+        },
+        margin,
+        padding,
+        width: s.width,
+    })
+}
+
+/// The platform's side bar: a panel of rows, the one at `selected` chosen
+/// (none where it is past the last), with section headers between them.
+///
+/// The panel is `sidebar.container`, read `FOCUSED` while it holds the
+/// focus (a KDE side bar's single line on the edge towards the content,
+/// mirrored from right to left by the preset) and `HOVER` while the pointer
+/// is over it. Each row is `sidebar.item` in its state, selected, hovered
+/// and pressed together, so the theme's rules decide, read `UNFOCUSED_VIEW`
+/// while the side bar lacks the focus, as a list's rows are; its highlight
+/// inset by the item's margin and drawn by the crate's row painter; its
+/// label in `sidebar.item_label`'s colour. A row's content lies inside the
+/// item's margin and padding (iced's button padding on a side it leaves
+/// unstated); an icon at `sidebar.icon_inset` from the margin where stated
+/// (else at the padding), `sidebar.item_icon`'s size where stated (else
+/// the svg's own), the label `sidebar.icon_text_gap` after it; the row as
+/// high as the higher of its label and icon, plus `sidebar.icon_room` for
+/// a row with an icon, its padding and margin; rows `sidebar.item_gap`
+/// apart; all mirrored from right to left. The rows start at the panel's
+/// inside, its line and its padding where stated; rows past its end
+/// scroll in the crate's scroll area ([`super::scroll()`]) inside the
+/// panel's line and padding, as an item view's rows scroll in its frame,
+/// whose bars are drawn as a view's without the focus while the side bar
+/// lacks it.
+///
+/// The width is `width()` where set, else `sidebar.width` where the theme
+/// states one, else the widest row's; the height fills its room, as
+/// `iced_aw`'s side bar does.
+///
+/// A press on a row chooses it and gives the side bar the focus, as an
+/// item view takes it (a press on the scroll bar gives none); while it
+/// holds the focus Up, Down, Home and End choose the row above, below, the
+/// first and the last, on every press, repeats too, and scroll it into
+/// view. The focus shows as the panel's focused look and as
+/// `sidebar.container(FOCUSED)`'s ring round the panel where the theme
+/// states one, else the theme's `focus_ring` (none on KDE, whose item views
+/// draw none).
+///
+/// The current row, the one the keys act on, is the chosen one. While the
+/// side bar holds the focus it is asked `sidebar.item_focus` with its row's
+/// flags and `FOCUSED`, `FOCUS_VISIBLE` too where a key gave the focus,
+/// `DISABLED` too where the row is disabled, and the fill and line it
+/// states are drawn over the row's highlight, label and icon, in the
+/// item's box inset by the part's margin and rounded by its corners where
+/// stated: the row, its margin included, which with an icon begins the
+/// item's leading margin and padding before the label, the icon outside
+/// it, as a [`super::List`] frames its current row. KDE's page list draws
+/// that frame round an unselected current item alone (kde-more.md K278),
+/// and kde-breeze states none on a chosen one, so here it shows on a
+/// disabled chosen row alone, which is drawn unselected: #222528 in dark,
+/// the list's (K275 (5); a side bar's disabled item not measured).
+///
+/// A section header is the caller's element, laid like a row without an
+/// icon, in `sidebar.section_header(NONE)`'s colour where the theme states
+/// one, else `sidebar.item_label(NONE)`'s; it takes no pointer and no
+/// selection.
+pub struct SideBar<'a, Message, Renderer> {
+    rows: Vec<ListRow<'a, Message, Renderer>>,
+    headers: Vec<(usize, Element<'a, Message, Theme, Renderer>)>,
+    selected: usize,
+    on_select: Box<dyn Fn(usize) -> Message + 'a>,
+    width: Length,
+    id: Option<widget::Id>,
+    look: Arc<RowsLook>,
+    /// The bars' look while the bar holds the focus and while it lacks it.
+    scroll: [ScrollLook; 2],
+    /// The look and the bars' look while not `enabled`.
+    disabled: (Arc<RowsLook>, ScrollLook),
+    enabled: bool,
+}
+
+impl<'a, Message, Renderer> SideBar<'a, Message, Renderer>
+where
+    Message: 'a,
+    Renderer: svg::Renderer + image::Renderer<Handle = image::Handle> + text::Renderer + 'a,
+{
+    /// The side bar of the theme `r` showing `rows`, the one at `selected`
+    /// chosen; `on_select` makes the message that chooses a row.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Unmapped`] where the theme states the panel, a row, the
+    /// panel's focus or the scroll bar in a form iced cannot draw.
+    pub fn new<R>(
+        r: &ResolvedTheme,
+        rows: impl IntoIterator<Item = R>,
+        selected: usize,
+        on_select: impl Fn(usize) -> Message + 'a,
+    ) -> Mapped<Self>
+    where
+        R: Into<ListRow<'a, Message, Renderer>>,
+    {
+        let look = side_bar_look(r, true)?;
+        Ok(Self {
+            rows: rows.into_iter().map(Into::into).collect(),
+            headers: Vec::new(),
+            selected,
+            on_select: Box::new(on_select),
+            width: look.width.map_or(Length::Shrink, Length::Fixed),
+            id: None,
+            look: Arc::new(look.view),
+            scroll: scroll_looks(r)?,
+            disabled: (
+                Arc::new(side_bar_look(r, false)?.view),
+                scroll_look(r, DISABLED_VIEW)?,
+            ),
+            enabled: true,
+        })
+    }
+
+    /// Whether the side bar takes the pointer and the keys. A disabled one
+    /// asks each part it draws, the panel, the rows, their labels and icons,
+    /// the section headers and the scroll bars, with `DISABLED` too, its
+    /// chosen row with `SELECTED` and the row under the pointer with `HOVER`
+    /// as ever; it chooses nothing, does not scroll and is no Tab stop, nor
+    /// is a control in it.
+    #[must_use]
+    pub fn enabled(mut self, enabled: bool) -> Self {
+        self.enabled = enabled;
+        self
+    }
+
+    /// A section header `header` before the row at `before_row`; after the
+    /// last row where it is past the last.
+    #[must_use]
+    pub fn section(
+        mut self,
+        before_row: usize,
+        header: impl Into<Element<'a, Message, Theme, Renderer>>,
+    ) -> Self {
+        self.headers.push((before_row, header.into()));
+        self.headers.sort_by_key(|(before, _)| *before);
+        self
+    }
+
+    /// The side bar's width, in place of the theme's.
+    #[must_use]
+    pub fn width(mut self, width: impl Into<Length>) -> Self {
+        self.width = width.into();
+        self
+    }
+
+    /// The side bar's id, by which iced's focus operations find it.
+    #[must_use]
+    pub fn id(mut self, id: impl Into<widget::Id>) -> Self {
+        self.id = Some(id.into());
+        self
+    }
+}
+
+impl<'a, Message, Renderer> From<SideBar<'a, Message, Renderer>>
+    for Element<'a, Message, Theme, Renderer>
+where
+    Message: 'a,
+    Renderer: svg::Renderer + image::Renderer<Handle = image::Handle> + text::Renderer + 'a,
+{
+    fn from(bar: SideBar<'a, Message, Renderer>) -> Self {
+        let off = Arc::clone(&bar.disabled.0);
+        let (look, scroll, unfocused) = if bar.enabled {
+            let [focused, unfocused] = bar.scroll;
+            (bar.look, focused, Some(unfocused))
+        } else {
+            let (look, scroll) = bar.disabled;
+            (look, scroll, None)
+        };
+        RowsView {
+            look,
+            off,
+            rows: bar.rows,
+            headers: bar.headers,
+            selected: Some(bar.selected),
+            on_select: bar.on_select,
+            on_deselect: None,
+            width: bar.width,
+            height: Length::Fill,
+            id: bar.id,
+            scroll,
+            unfocused,
+            enabled: bar.enabled,
+        }
+        .into()
+    }
+}
+
+#[cfg(test)]
+mod tests;

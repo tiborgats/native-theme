@@ -43,22 +43,22 @@ const SCHEMES: [Theme; 2] = [Theme::Light, Theme::Dark];
 /// The rows T2 cannot splice: window chrome homes every bundled preset states alike, which only
 /// a probe could move, and no public route states a window part (`WindowChrome`'s parts are
 /// private, and a patch has no window section, 0.8.0 spec §7). Each must stay unspliced.
-const NO_ROUTE: [&str; 6] = [
+const NO_ROUTE: [&str; 5] = [
     "window.frame(normal).padding.bottom",
     "window.frame(normal).padding.left",
     "window.frame(normal).padding.right",
     "window.frame(normal).padding.top",
-    "window.frame(normal).shadows",
     "window.title(normal).style",
 ];
 
 /// The globals no patch section states (`native_theme::ThemePatch`), set in place.
-const GLOBALS: [&str; 6] = [
+const GLOBALS: [&str; 7] = [
     "layout",
     "typography",
     "icons",
     "caret",
     "timings",
+    "motion_tokens",
     "focus_ring",
 ];
 
@@ -188,6 +188,14 @@ fn set_global(r: &mut ResolvedTheme, field: &str, v: &serde_json::Value) -> Resu
     match field {
         "caret.blink_on_ms" => put!(r.caret.blink_on_ms, v),
         "caret.blink_off_ms" => put!(r.caret.blink_off_ms, v),
+        "caret.width" => put!(r.caret.width, v),
+        "typography.composition_underline" => put!(r.typography.composition_underline, v),
+        "typography.rendering.hinting" => {
+            r.typography.rendering.hinting = match v.as_str() {
+                Some("none") => Some(native_theme::FontHinting::None),
+                _ => return Err(format!("`{field}`: T2 states no {v}")),
+            };
+        }
         "focus_ring.offset" => put!(r.focus_ring.offset, v),
         "focus_ring.trigger" => put!(r.focus_ring.trigger, v),
         "focus_ring.stroke" => put!(r.focus_ring.stroke, v),
@@ -204,7 +212,16 @@ fn set_global(r: &mut ResolvedTheme, field: &str, v: &serde_json::Value) -> Resu
         "layout.corner_radius_lg" => put!(r.layout.corner_radius_lg, v),
         "layout.border_width" => put!(r.layout.border_width, v),
         "layout.shadow_enabled" => put!(r.layout.shadow_enabled, v),
+        "layout.overscroll" => put!(r.layout.overscroll, v),
+        "layout.scroll_chaining" => put!(r.layout.scroll_chaining, v),
+        "layout.scroll_edge_fade" => put!(r.layout.scroll_edge_fade, v),
         "timings.tooltip_show_ms" => put!(r.timings.tooltip_show_ms, v),
+        "timings.tooltip_reshow_ms" => put!(r.timings.tooltip_reshow_ms, v),
+        "motion_tokens.fast.duration_ms" => {
+            let fast = r.motion_tokens.fast.as_mut();
+            let fast = fast.ok_or_else(|| format!("`{field}`: the theme states no fast"))?;
+            put!(fast.duration_ms, v)
+        }
         "typography.line_height_multiplier" => put!(r.typography.line_height_multiplier, v),
         _ => {
             let Some(("typography", rest)) = field.split_once('.') else {
@@ -270,12 +287,16 @@ fn set_global(r: &mut ResolvedTheme, field: &str, v: &serde_json::Value) -> Resu
 /// Where a home is stated: `route` says what writes it, `key` the entry it states whole (a
 /// part's `stroke`, a widget's metric, a colour role, a global field), `entry` that entry's
 /// serialised value on the theme (`None` where it states none), and `rest` the home's
-/// component inside the entry (`.top`, `.color`, `[1]`, or empty).
+/// component inside the entry (`.top`, `.color`, `[1]`, or empty). `variants` are a list part's
+/// entries in the list variants whose entry is not the home's own (kde-breeze's table rows state
+/// their padding), by the variant's name in a rule: a splice of one component states it in each,
+/// so the other components stay each variant's own.
 struct Located {
     route: Route,
     entry: Option<serde_json::Value>,
     key: String,
     rest: String,
+    variants: Vec<(&'static str, serde_json::Value)>,
 }
 
 impl Located {
@@ -341,18 +362,47 @@ fn locate(c: &Combination, home: &str) -> Result<Located, String> {
             };
             (styled, route)
         };
-        let whole = match styled {
-            Styled::Part(p) => serde_json::to_value(&p),
-            Styled::Text(t) => serde_json::to_value(&t),
-            Styled::Icon(i) => serde_json::to_value(&i),
-        }
-        .map_err(|e| e.to_string())?;
+        let serialised = |styled: Styled| {
+            match styled {
+                Styled::Part(p) => serde_json::to_value(&p),
+                Styled::Text(t) => serde_json::to_value(&t),
+                Styled::Icon(i) => serde_json::to_value(&i),
+            }
+            .map_err(|e| e.to_string())
+        };
+        let whole = serialised(styled)?;
         let (key, rest) = split_prop(prop);
+        let entry = whole.get(&key).cloned();
+        let mut variants = Vec::new();
+        if widget == "list" && !query.contains(';') && !rest.is_empty() {
+            for (name, matcher) in [
+                ("InsetGrouped", "inset_grouped"),
+                ("Sidebar", "sidebar"),
+                ("Table", "table"),
+            ] {
+                let at = format!("{query}; variant={name}");
+                let Some((styled, _)) = native_theme_showcase_support::values::ruled_style(
+                    &c.resolved,
+                    widget,
+                    part,
+                    &at,
+                )?
+                else {
+                    continue;
+                };
+                if let Some(own) = serialised(styled)?.get(&key)
+                    && Some(own) != entry.as_ref()
+                {
+                    variants.push((matcher, own.clone()));
+                }
+            }
+        }
         return Ok(Located {
             route,
-            entry: whole.get(&key).cloned(),
+            entry,
             key,
             rest,
+            variants,
         });
     }
     let segments: Vec<&str> = home.split('.').collect();
@@ -370,12 +420,28 @@ fn locate(c: &Combination, home: &str) -> Result<Located, String> {
             entry: (!entry.is_null()).then(|| entry.clone()),
             key: field.to_owned(),
             rest: home[field.len()..].to_owned(),
+            variants: Vec::new(),
         });
     }
     // a colour role (`colors.caret`, `colors.window.background`), a static widget's part
-    // (`tooltip.panel.padding.top`) or a widget's direct metric (`button.disabled_opacity`)
+    // (`tooltip.panel.padding.top`) or a widget's direct metric (`button.disabled_opacity`,
+    // `combo_box.row_padding.top`, a side of four the patch states whole)
+    let sides = |v: &serde_json::Value| {
+        v.is_null()
+            || v.as_object().is_some_and(|o| {
+                o.len() == 4
+                    && ["top", "right", "bottom", "left"]
+                        .iter()
+                        .all(|s| o.contains_key(*s))
+            })
+    };
     let depth = if first == "colors" {
         segments.len() - 1
+    } else if segments.len() == 3
+        && ["top", "right", "bottom", "left"].contains(&segments[2])
+        && sides(json_at(&c.json, &segments[..2]))
+    {
+        1
     } else if segments.len() >= 3 {
         2
     } else {
@@ -392,6 +458,7 @@ fn locate(c: &Combination, home: &str) -> Result<Located, String> {
         entry: json_at(&c.json, table).get(&key).cloned(),
         key,
         rest,
+        variants: Vec::new(),
     })
 }
 
@@ -588,12 +655,27 @@ fn edit_for(from: Option<&Base>, at: &Located, value: &serde_json::Value) -> Res
             part,
             query,
         } => {
-            let rule = rule(widget, query, part, &at.key, to_toml(&entry?)?)?;
+            let mut all = vec![toml::Value::Table(rule(
+                widget,
+                query,
+                part,
+                &at.key,
+                to_toml(&entry?)?,
+            )?)];
+            for (variant, own) in &at.variants {
+                let entry = merged(Some(own), &at.key, &at.rest, value)?;
+                let mut r = rule(
+                    widget,
+                    &format!("{query}; variant={variant}"),
+                    part,
+                    &at.key,
+                    to_toml(&entry)?,
+                )?;
+                r.insert("alternate".to_owned(), toml::Value::Boolean(false));
+                all.push(toml::Value::Table(r));
+            }
             let mut rules = toml::Table::new();
-            rules.insert(
-                "rules".to_owned(),
-                toml::Value::Array(vec![toml::Value::Table(rule)]),
-            );
+            rules.insert("rules".to_owned(), toml::Value::Array(all));
             patch(nest(
                 &["widgets".to_owned(), widget.clone()],
                 toml::Value::Table(rules),
@@ -649,12 +731,13 @@ fn reading(c: &Combination, home: &str) -> Reading {
 }
 
 /// The entry a home is a component of (`menu.item(NONE).stroke` of its `.color`, a part's
-/// `padding` of a side, a size pair of an item), which a patch states whole; the home itself
-/// for any other.
+/// `padding` of a side, `combo_box.row_padding` of a side, a size pair of an item), which a
+/// patch states whole; the home itself for any other.
 fn entry_of(home: &str) -> &str {
     [
         ".stroke.",
         ".padding.",
+        ".row_padding.",
         ".margin.",
         ".min_size[",
         ".max_size[",
@@ -1063,7 +1146,8 @@ fn t2_every_row_s_declared_sinks_are_exactly_what_its_leaf_moves()
         for scheme in 0..SCHEMES.len() {
             for (a_name, b_name) in PAIRS {
                 let (a, b) = (get(a_name, scheme)?, get(b_name, scheme)?);
-                if at_home(&a.combo, home) == at_home(&b.combo, home) {
+                // the serialised form too: T10 reads a ruled text's family or slant as one
+                if reading(&a.combo, home) == reading(&b.combo, home) {
                     continue;
                 }
                 if no_route {

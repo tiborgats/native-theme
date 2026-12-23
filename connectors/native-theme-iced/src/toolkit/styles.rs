@@ -137,7 +137,10 @@ impl Line {
     /// over the fill, is the stroke composited over the fill, and a `Center`
     /// one is composited over the fill at half its alpha, the band's mean.
     /// An opaque or `Outside` stroke is as stated, and so is any stroke over
-    /// no fill (a transparent `fill`).
+    /// no fill (a transparent `fill`). The specification's own rule:
+    /// `docs/archive/v0.8.0-spec.md` §2, "Contract for connectors" ("on a
+    /// toolkit of the second kind, the stroke over the fill for `Inside`, and
+    /// the stroke over the fill at half its alpha for `Center`").
     pub(crate) fn over(self, fill: Color) -> Color {
         if self.color.a >= 1.0 {
             return self.color;
@@ -486,6 +489,12 @@ pub(crate) struct ButtonSource {
     pub checked_borders: CheckedBorders,
     pub primary_background: Option<Color>,
     pub primary_label: Option<Color>,
+    /// The primary button's own hovered and pressed fills and labels,
+    /// where the theme states them for those states.
+    pub primary_hover_background: Option<Layer>,
+    pub primary_active_background: Option<Layer>,
+    pub primary_hover_label: Option<Color>,
+    pub primary_active_label: Option<Color>,
     pub default_background: Option<Color>,
     pub default_label: Option<Color>,
     pub default_border_color: Option<Line>,
@@ -781,7 +790,9 @@ pub(crate) fn toolbar_button_from(
     // the toolbar's source gives no layer for a state, the fill and the
     // label are as [`in_state`] gives them against iced's own neutral class
     // (spec §10, rule 0), the toolbar button's fill at rest being the one
-    // the theme states, else none.
+    // the theme states, else none: transparent is iced's own neutral style,
+    // which this starts from (iced_widget 0.14.2 `button.rs`, `impl Default
+    // for Style`: `background: None`).
     let hovered = t.hover_background.map(Layer::as_given);
     let pressed = t.active_background.map(Layer::as_given);
     let rest = t.rest_background.unwrap_or(Color::TRANSPARENT);
@@ -1025,30 +1036,43 @@ pub(crate) fn button_primary_from(
         iced_widget::button::primary,
     );
 
-    // Where the theme states no primary fill, the class's own hovered and
-    // pressed fills, as [`class_button`] gives them from iced's own fill at
-    // rest.
+    // Hovered and pressed, the fill and label the theme states for the
+    // primary button in that state, painted as given; where it states no
+    // fill, iced's own: iced_widget 0.14.2 `button.rs` `primary` paints
+    // `palette.primary.strong` hovered and the base pressed, and iced_core
+    // 0.14.0 `theme/palette.rs` `Primary::generate` derives them from the
+    // fill at rest (`strong = deviate(base, 0.1)`), so they are generated
+    // from the stated fill at rest; the class's own where none is stated.
     let generated = b.primary_background.map(|fill| {
         let primary =
             iced_core::theme::palette::Primary::generate(fill, b.window_background, b.window_text);
         (primary.strong.color, primary.base.color)
     });
+    let stated = (
+        b.primary_hover_background.map(Layer::as_given),
+        b.primary_active_background.map(Layer::as_given),
+    );
+    let labels = (b.primary_hover_label, b.primary_active_label);
     let label = b.primary_label;
     let source = *b;
 
     move |theme, status| {
         let style = class(theme, status);
-        let Some((hovered, pressed)) = generated else {
-            return style;
-        };
-        let background = match status {
-            Status::Hovered => hovered,
-            Status::Pressed => pressed,
+        let (own, own_label, iced) = match status {
+            Status::Hovered => (stated.0, labels.0, generated.map(|(hovered, _)| hovered)),
+            Status::Pressed => (stated.1, labels.1, generated.map(|(_, pressed)| pressed)),
             Status::Active | Status::Disabled => return style,
+        };
+        let text_color = own_label.or(label).unwrap_or(style.text_color);
+        let Some(background) = own.or(iced) else {
+            return Style {
+                text_color,
+                ..style
+            };
         };
         Style {
             background: Some(Background::Color(background)),
-            text_color: label.unwrap_or(style.text_color),
+            text_color,
             border: source.border_at(theme, status, background, iced_widget::button::primary),
             ..style
         }
@@ -1181,6 +1205,8 @@ pub(crate) fn button_link_from(
 struct InputColors {
     active: (Color, Border, Color),
     border: Outline,
+    hover_fill: Option<Color>,
+    focus_fill: Option<Color>,
     hover_line: Option<Line>,
     focus_line: Option<Line>,
     disabled: (Color, Border, Color),
@@ -1207,11 +1233,13 @@ impl InputColors {
         // disabled field is: not at all (iced_widget 0.14.2
         // `src/text_input.rs`, `default`, `Status::Disabled`).
         let fade = |color: Color| opacity.map_or(color, |opacity| faded(color, opacity));
-        let disabled_border = border.over(disabled);
+        let disabled_border = border.with(i.disabled_border_color).over(disabled);
 
         Self {
             active: (idle, border.over(idle), text),
             border,
+            hover_fill: i.hover_background,
+            focus_fill: i.focus_background,
             hover_line: i.hover_border_color,
             focus_line: i.focus_border_color,
             disabled: (
@@ -1231,37 +1259,37 @@ impl InputColors {
         }
     }
 
-    /// The hovered field: its fill and value at rest, and its stroke where
-    /// the theme states one for the state, else the border as
+    /// The hovered field: its fill where the theme states one for the
+    /// state, else at rest, its value at rest, and its stroke where the
+    /// theme states one for the state, else the border as
     /// [`Outline::in_state`] gives it against `iced`, iced's own field's
     /// border at rest and hovered.
     fn hovered(&self, iced: (Border, Border)) -> (Color, Border, Color) {
-        let (idle, _, text) = self.active;
-        (
-            idle,
-            self.border.in_state(self.hover_line, idle, iced),
-            text,
-        )
+        self.in_state(self.hover_fill, self.hover_line, iced)
     }
 
-    /// The focused field: its fill and value at rest, and its stroke where
-    /// the theme states one for the state, else the border as
-    /// [`Outline::in_state`] gives it against `iced`, iced's own field's
+    /// The focused field, as the hovered one, against iced's own field's
     /// border at rest and focused. The field draws no focus ring:
     /// [`crate::focus_ring()`] paints every ring over the field, an inset
     /// one as the band over its outermost width (spec §2, `FocusIndicator`).
     fn focused(&self, iced: (Border, Border)) -> (Color, Border, Color) {
+        self.in_state(self.focus_fill, self.focus_line, iced)
+    }
+
+    fn in_state(
+        &self,
+        fill: Option<Color>,
+        line: Option<Line>,
+        iced: (Border, Border),
+    ) -> (Color, Border, Color) {
         let (idle, _, text) = self.active;
-        (
-            idle,
-            self.border.in_state(self.focus_line, idle, iced),
-            text,
-        )
+        let fill = fill.unwrap_or(idle);
+        (fill, self.border.in_state(line, fill, iced), text)
     }
 }
 
 /// What the field styles read: the field's colours and its border.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct InputSource {
     /// The fill, the value, the placeholder and the border at rest: each
     /// `None` (a border property) where the theme leaves it unstated,
@@ -1271,6 +1299,10 @@ pub(crate) struct InputSource {
     /// `None` where it does not, iced's own disabled value where iced's own
     /// field changes it, else the value at rest ([`in_state`]).
     pub background: Option<Color>,
+    /// The hovered and the focused fill where a rule states one for the
+    /// state, else the fill at rest.
+    pub hover_background: Option<Color>,
+    pub focus_background: Option<Color>,
     pub disabled_background: Option<Color>,
     pub text: Option<Color>,
     pub disabled_text: Option<Color>,
@@ -1278,6 +1310,9 @@ pub(crate) struct InputSource {
     pub border: PartOutline,
     pub hover_border_color: Option<Line>,
     pub focus_border_color: Option<Line>,
+    /// The disabled field's stroke where a rule for `DISABLED` states one,
+    /// else the stroke at rest.
+    pub disabled_border_color: Option<Line>,
     pub placeholder: Option<Color>,
     pub selection: Color,
 }
@@ -1649,6 +1684,28 @@ pub(crate) fn radio_from(
     }
 }
 
+/// The outlines of a switch's part, off and on in each status, as stated
+/// (width, stroke), where the theme states both.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct SwitchEdges {
+    pub rest: [Option<(f32, Line)>; 2],
+    pub hovered: [Option<(f32, Line)>; 2],
+    pub disabled: [Option<(f32, Line)>; 2],
+}
+
+impl SwitchEdges {
+    /// The outline in `status`.
+    fn at(&self, status: iced_widget::toggler::Status) -> Option<(f32, Line)> {
+        use iced_widget::toggler::Status;
+        let ([off, on], is_toggled) = match status {
+            Status::Active { is_toggled } => (self.rest, is_toggled),
+            Status::Hovered { is_toggled } => (self.hovered, is_toggled),
+            Status::Disabled { is_toggled } => (self.disabled, is_toggled),
+        };
+        if is_toggled { on } else { off }
+    }
+}
+
 /// What the switch style reads from the theme, `None` where unstated.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct SwitchSource {
@@ -1676,18 +1733,8 @@ pub(crate) struct SwitchSource {
     /// The thumb of a disabled switch, on and off.
     pub disabled_thumb_color: Option<Color>,
     pub disabled_unchecked_thumb_color: Option<Color>,
-    /// The track's outline on and off, as stated (width, stroke), where the
-    /// theme states both.
-    pub checked_track_border: Option<(f32, Line)>,
-    pub unchecked_track_border: Option<(f32, Line)>,
-    /// The disabled track's outline, where stated; `None` keeps the one at
-    /// rest.
-    pub disabled_checked_track_border: Option<(f32, Line)>,
-    pub disabled_unchecked_track_border: Option<(f32, Line)>,
-    /// The thumb's outline on and off, as stated (width, stroke), where the
-    /// theme states both.
-    pub thumb_border: Option<(f32, Line)>,
-    pub unchecked_thumb_border: Option<(f32, Line)>,
+    pub track_borders: SwitchEdges,
+    pub thumb_borders: SwitchEdges,
     pub track_radius: Option<f32>,
     pub track_height: Option<f32>,
     pub thumb_diameter: Option<f32>,
@@ -1745,16 +1792,10 @@ pub(crate) fn toggler_from(
     let over = |edge: Option<(f32, Line)>, fill: Color| {
         edge.map(|(width, line)| (line.width(width), line.drawn.then(|| line.over(fill))))
     };
-    let rest_edge_on = s.checked_track_border;
-    let rest_edge_off = s.unchecked_track_border;
-    let disabled_edge_on = s.disabled_checked_track_border;
-    let disabled_edge_off = s.disabled_unchecked_track_border;
-    let disabled_edge =
-        move |edge: Option<(f32, Line)>, rest: Option<(f32, Line)>, track: Color| {
-            over(edge.or(rest), track).map(|(width, edge)| (width, edge.map(|e| fade(ground, e))))
-        };
-    let thumb_edge_on = s.thumb_border;
-    let thumb_edge_off = s.unchecked_thumb_border;
+    let (track_edges, thumb_edges) = (s.track_borders, s.thumb_borders);
+    let disabled_edge = move |edge: Option<(f32, Line)>, track: Color| {
+        over(edge, track).map(|(width, edge)| (width, edge.map(|e| fade(ground, e))))
+    };
     let disabled_thumb_edge = move |edge: Option<(f32, Line)>, track: Color, thumb: Color| {
         over(edge, thumb)
             .map(|(width, edge)| (width, edge.map(|e| fade(composite_over(track, ground), e))))
@@ -1789,14 +1830,15 @@ pub(crate) fn toggler_from(
         // iced's own at rest (spec §10, rule 0).
         let own = iced_widget::toggler::default(theme, Status::Active { is_toggled });
         let (own_track, own_thumb) = (painted(Some(own.background)), painted(Some(own.foreground)));
-        let (track, knob, rest_edge, thumb_edge) = if is_toggled {
-            (checked, thumb, rest_edge_on, thumb_edge_on)
+        let (track, knob) = if is_toggled {
+            (checked, thumb)
         } else {
-            (unchecked, unchecked_thumb, rest_edge_off, thumb_edge_off)
+            (unchecked, unchecked_thumb)
         };
+        let (track_edge, thumb_edge) = (track_edges.at(status), thumb_edges.at(status));
         let (track, knob) = (track.unwrap_or(own_track), knob.unwrap_or(own_thumb));
         let (background, foreground, track_edge, thumb_edge) = match status {
-            Status::Active { .. } => (track, knob, over(rest_edge, track), over(thumb_edge, knob)),
+            Status::Active { .. } => (track, knob, over(track_edge, track), over(thumb_edge, knob)),
             // The track and the thumb the theme states nothing for under the
             // pointer are as [`in_state`] gives them against iced's own.
             Status::Hovered { .. } => {
@@ -1815,26 +1857,22 @@ pub(crate) fn toggler_from(
                 (
                     background,
                     foreground,
-                    over(rest_edge, background),
+                    over(track_edge, background),
                     over(thumb_edge, foreground),
                 )
             }
             Status::Disabled { .. } => {
-                let (fill, thumb_fill, edge) = if is_toggled {
-                    (disabled_checked, disabled_thumb, disabled_edge_on)
+                let (fill, thumb_fill) = if is_toggled {
+                    (disabled_checked, disabled_thumb)
                 } else {
-                    (
-                        disabled_unchecked,
-                        disabled_unchecked_thumb,
-                        disabled_edge_off,
-                    )
+                    (disabled_unchecked, disabled_unchecked_thumb)
                 };
                 let (fill, thumb_fill) = (fill.unwrap_or(track), thumb_fill.unwrap_or(knob));
                 let (background, foreground) = disabled_as_one(fill, thumb_fill);
                 (
                     background,
                     foreground,
-                    disabled_edge(edge, rest_edge, fill),
+                    disabled_edge(track_edge, fill),
                     disabled_thumb_edge(thumb_edge, fill, thumb_fill),
                 )
             }
@@ -2825,6 +2863,37 @@ pub(crate) fn expander_frame_from(
             shadow: shadow.unwrap_or(iced.shadow),
             snap: iced.snap,
         }
+    }
+}
+
+/// The fill of a pane of a pane grid, for [`crate::styles::pane`]: the
+/// window's `background`, else the theme's base style's, as
+/// [`application_from`] paints the window.
+pub(crate) fn pane_from(
+    background: Option<Color>,
+) -> impl Fn(&Theme) -> iced_widget::container::Style + Clone + use<> {
+    use iced_core::theme::Base;
+    use iced_widget::container::Style;
+
+    move |theme| Style {
+        background: Some(Background::Color(
+            background.unwrap_or(theme.base().background_color),
+        )),
+        ..Style::default()
+    }
+}
+
+/// The fill under a pane grid, for [`crate::widgets::pane_grid_lines`]:
+/// `line` where the gaps between its panes are drawn as lines; nothing,
+/// as iced draws no split at rest, where `None`.
+pub(crate) fn pane_grid_lines_from(
+    line: Option<Color>,
+) -> impl Fn(&Theme) -> iced_widget::container::Style + Clone + use<> {
+    use iced_widget::container::Style;
+
+    move |_theme| Style {
+        background: line.map(Background::Color),
+        ..Style::default()
     }
 }
 

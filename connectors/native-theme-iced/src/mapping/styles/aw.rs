@@ -2,9 +2,10 @@
 //!
 //! Requires the `iced_aw` feature.
 //!
-//! native-theme models a card, a menu, a tab bar, a sidebar, a spinner and a
-//! list. iced itself has no card widget, menu bar, tab bar, sidebar, spinner
-//! or selection list; its drop-down menu is styled by
+//! native-theme models a card, a menu, a tab bar, a sidebar, a spinner, a
+//! list, a badge and a group box, and the panels and rows a picker is made
+//! of. iced itself has no card widget, menu bar, tab bar, sidebar, spinner,
+//! selection list, badge, frame or picker; its drop-down menu is styled by
 //! [`crate::styles::menu`] and a container drawn as a card by
 //! [`crate::styles::container_card`]. `iced_aw` 0.14 supplies the
 //! missing widgets, and its styling is iced's own shape: a `Style` struct of
@@ -35,13 +36,15 @@
 
 use iced_aw::style::Status;
 use iced_core::theme::Theme;
-use native_theme::{PartStated, PartStyle, ResolvedTheme, WidgetState};
+use native_theme::{PartStated, PartStyle, ResolvedTheme, StatusKind, WidgetState};
 
-use super::super::borders::{line_or_none, state_line, stroke_width};
+use super::super::borders::{line_or_none, part_radii, state_line, stroke_width};
 use super::super::{Mapped, fill_of, state_fill_of, state_text_color, text_color_of, to_color};
 use super::{radius_or_iced, shadow};
 use crate::toolkit::styles::Line;
-use crate::toolkit::styles::aw::{self as old, CardSource, ListSource, MenuSource, TabBarSource};
+use crate::toolkit::styles::aw::{
+    self as old, BoxSource, CardSource, DatePickerSource, ListSource, MenuSource, TabBarSource,
+};
 
 /// A part's stroke and its width where the theme states the stroke, a
 /// stated `Stroke::None` being no stroke ([`Line::none`]) 0 wide; `None`
@@ -186,7 +189,7 @@ pub fn menu(
 }
 
 /// [`MenuSource`] of the 0.8.0 model.
-pub(super) fn menu_source(r: &ResolvedTheme) -> Mapped<MenuSource> {
+pub(crate) fn menu_source(r: &ResolvedTheme) -> Mapped<MenuSource> {
     let m = &r.menu;
     let panel = m.panel(WidgetState::NONE);
     let popover = &r.popover.panel;
@@ -255,9 +258,11 @@ pub(super) fn menu_source(r: &ResolvedTheme) -> Mapped<MenuSource> {
 /// layering happens by itself.
 ///
 /// The strip is `tab.bar(NONE)`'s fill, and `tab.tab(SELECTED)`'s stroke
-/// outlines the `Active` label, its corner radius rounding that label's top
-/// corners, the bottom ones square (spec §5, `tab.border`: the selected
-/// tab's stroke and corners). That is the platforms' own
+/// outlines the `Active` label, the radius of its top left corner rounding
+/// that label's top corners, the bottom ones square (spec §5, `tab.border`:
+/// the selected tab's stroke and corners). `iced_aw` draws one border all
+/// round, so a stroke on three sides (kde-breeze's, open to the page) is
+/// drawn as none, which [`crate::widgets::TabBar`] draws. That is the platforms' own
 /// (`docs/platform-facts.md` §2.11): Breeze strokes the selected tab only,
 /// rounding its top corners, and draws an unselected one with no pen; WinUI's
 /// selected tab has a top-only radius and an unselected one a transparent
@@ -297,8 +302,8 @@ pub(super) fn menu_source(r: &ResolvedTheme) -> Mapped<MenuSource> {
 /// # Errors
 ///
 /// [`super::super::Unmapped`] where the theme states a value in a form iced
-/// cannot draw (a layered fill with no fallback colour, a per-side stroke
-/// not reduced, a concentric radius).
+/// cannot draw (a layered fill with no fallback colour, a concentric
+/// radius).
 pub fn tab_bar(
     r: &ResolvedTheme,
 ) -> Mapped<impl Fn(&Theme, Status) -> iced_aw::style::tab_bar::Style + Clone + use<>> {
@@ -332,7 +337,11 @@ pub(super) fn tab_bar_source(r: &ResolvedTheme) -> Mapped<TabBarSource> {
         hover_label: state_text_color(&t.label(WidgetState::HOVER), "tab.label(HOVER).color")?,
         line,
         width,
-        radius: radius_or_iced(&selected, "tab.tab(SELECTED).corners")?,
+        radius: if selected.stated.contains(PartStated::CORNERS) {
+            Some(part_radii(&selected, "tab.tab(SELECTED).corners")?.top_left)
+        } else {
+            None
+        },
     })
 }
 
@@ -378,8 +387,7 @@ pub(super) fn tab_bar_source(r: &ResolvedTheme) -> Mapped<TabBarSource> {
 /// # Errors
 ///
 /// [`super::super::Unmapped`] where the theme states a value in a form iced
-/// cannot draw (a layered fill with no fallback colour, a per-side stroke
-/// not reduced).
+/// cannot draw (a layered fill with no fallback colour).
 pub fn sidebar(
     r: &ResolvedTheme,
 ) -> Mapped<impl Fn(&Theme, Status) -> iced_aw::style::sidebar::Style + Clone + use<>> {
@@ -481,8 +489,7 @@ pub(super) fn sidebar_source(r: &ResolvedTheme) -> Mapped<ListSource> {
 /// # Errors
 ///
 /// [`super::super::Unmapped`] where the theme states a value in a form iced
-/// cannot draw (a layered fill with no fallback colour, a per-side stroke
-/// not reduced).
+/// cannot draw (a layered fill with no fallback colour).
 pub fn selection_list(
     r: &ResolvedTheme,
 ) -> Mapped<impl Fn(&Theme, Status) -> iced_aw::style::selection_list::Style + Clone + use<>> {
@@ -519,6 +526,227 @@ pub(super) fn list_source(r: &ResolvedTheme) -> Mapped<ListSource> {
         line,
         width,
     })
+}
+
+/// `part`'s fill, stroke and corners, each where the theme states it; the
+/// homes are of its fill, its stroke's colour and width, and its corners.
+pub(crate) fn box_source(part: &PartStyle, homes: [&'static str; 4]) -> Mapped<BoxSource> {
+    let [fill, color, width, corners] = homes;
+    let (line, width) = edge_or_own(part, color, width)?;
+    Ok(BoxSource {
+        background: fill_of(part, fill)?,
+        line,
+        width,
+        radius: radius_or_iced(part, corners)?,
+    })
+}
+
+/// [`box_source`] of `popover.panel`.
+fn popover_source(r: &ResolvedTheme) -> Mapped<BoxSource> {
+    box_source(
+        &r.popover.panel,
+        [
+            "popover.panel.fill",
+            "popover.panel.stroke.color",
+            "popover.panel.stroke.width",
+            "popover.panel.corners",
+        ],
+    )
+}
+
+/// The platform's own badge of `kind`, for `Badge::style(..)`:
+/// `badge.container`'s fill, line and corners and `badge.label`'s colour,
+/// the same in every status, as Kirigami's badge shows none (K123). A pill is
+/// a radius the renderers clamp to half the shorter side: the badge of one
+/// line, as `iced_aw`'s `Style` is told no height. Its padding
+/// (`badge.container`'s, inside the line, where `Badge::padding` counts from
+/// the badge's edge) and its label's font (`badge.label`'s) are the
+/// application's calls.
+///
+/// A value the theme leaves unstated is `iced_aw`'s own in the status
+/// (`badge::primary`; spec §10, rule 0).
+///
+/// # Errors
+///
+/// [`super::super::Unmapped`] where the theme states a fill, a line or
+/// corners iced cannot draw.
+pub fn badge(
+    r: &ResolvedTheme,
+    kind: StatusKind,
+) -> Mapped<impl Fn(&Theme, Status) -> iced_aw::style::badge::Style + Clone + use<>> {
+    let container = box_source(
+        &r.badge.container(kind),
+        [
+            "badge.container.fill",
+            "badge.container.stroke.color",
+            "badge.container.stroke.width",
+            "badge.container.corners",
+        ],
+    )?;
+    Ok(old::badge_from(
+        &container,
+        text_color_of(&r.badge.label(kind)),
+    ))
+}
+
+/// The platform's own group box line, for `LabeledFrame::style(..)`:
+/// `group_box.container(NONE)`'s line colour. `LabeledFrame` draws no fill,
+/// stands its title in the line, which KDE does not do, and takes the line's
+/// width from its builder: [`crate::widgets::labeled_frame`] sets both. The
+/// style holds the theme's corners, which the widget does not show: it draws
+/// the line as five quads as thin as the line, and iced rounds a quad by no
+/// more than half its thickness. [`crate::widgets::group_box`] is the
+/// platform's own box.
+///
+/// A value the theme leaves unstated is `iced_aw`'s own (spec §10, rule 0).
+///
+/// # Errors
+///
+/// [`super::super::Unmapped`] where the theme states a line or corners iced
+/// cannot draw.
+pub fn labeled_frame(
+    r: &ResolvedTheme,
+) -> Mapped<impl Fn(&Theme) -> iced_aw::widget::labeled_frame::Style + Clone + use<>> {
+    let part = r.group_box.container(WidgetState::NONE);
+    let (line, _) = edge_or_own(
+        &part,
+        "group_box.container(NONE).stroke.color",
+        "group_box.container(NONE).stroke.width",
+    )?;
+    let radius = if part.stated.contains(PartStated::CORNERS) {
+        Some(part_radii(&part, "group_box.container(NONE).corners")?)
+    } else {
+        None
+    };
+    Ok(old::labeled_frame_from(line, radius))
+}
+
+/// The platform's own calendar, as far as a `DatePicker`'s seven fields
+/// reach, for `DatePicker::style(..)`: the panel in `menu.panel(NONE)`'s
+/// fill, line and corners, as KDE's date field opens its calendar in a menu
+/// (`popover.panel`'s where the theme leaves one unstated, as
+/// [`menu`] takes them); the days in `list.item_label(NONE)`'s colour, those
+/// of other months in `list.item_label(DISABLED)`'s (K187); the chosen day
+/// on `list.highlight(SELECTED)`'s fill in `list.item_label(SELECTED)`'s
+/// colour, the one under the pointer on `(HOVER)`'s in its label's colour.
+///
+/// What the picker focuses by its own keys is drawn in `iced_aw`'s own line
+/// (`Status::Focused`), and its arrows, its two buttons and its layout are
+/// its own: the README's *Limits* name what no style reaches. The arrows and
+/// the buttons' marks need `iced_aw`'s font, which the application loads
+/// (`.font(iced_aw::ICED_AW_FONT_BYTES)`).
+///
+/// A value the theme leaves unstated is `iced_aw`'s own in the status
+/// (`date_picker::primary`; spec §10, rule 0), a hovered one no `HOVER` rule
+/// states as `in_state` gives it (spec §2, `from_state`).
+///
+/// # Errors
+///
+/// [`super::super::Unmapped`] where the theme states a fill, a line or
+/// corners iced cannot draw.
+pub fn date_picker(
+    r: &ResolvedTheme,
+) -> Mapped<impl Fn(&Theme, Status) -> iced_aw::style::date_picker::Style + Clone + use<>> {
+    let own = box_source(
+        &r.menu.panel(WidgetState::NONE),
+        [
+            "menu.panel(NONE).fill",
+            "menu.panel(NONE).stroke.color",
+            "menu.panel(NONE).stroke.width",
+            "menu.panel(NONE).corners",
+        ],
+    )?;
+    let popover = popover_source(r)?;
+    let (line, width) = match own.width {
+        Some(_) => (own.line, own.width),
+        None => (popover.line, popover.width),
+    };
+    let l = &r.list;
+    Ok(old::date_picker_from(&DatePickerSource {
+        panel: BoxSource {
+            background: own.background.or(popover.background),
+            line,
+            width,
+            radius: own.radius.or(popover.radius),
+        },
+        label: text_color_of(&l.item_label(WidgetState::NONE)),
+        attenuated: text_color_of(&l.item_label(WidgetState::DISABLED)),
+        selected: (
+            fill_of(
+                &l.highlight(WidgetState::SELECTED),
+                "list.highlight(SELECTED).fill",
+            )?,
+            text_color_of(&l.item_label(WidgetState::SELECTED)),
+        ),
+        hovered: (
+            state_fill_of(
+                &l.highlight(WidgetState::HOVER),
+                "list.highlight(HOVER).fill",
+            )?,
+            state_text_color(
+                &l.item_label(WidgetState::HOVER),
+                "list.item_label(HOVER).color",
+            )?,
+        ),
+    }))
+}
+
+/// The platform's own panel for `ColorPicker::style(..)`: `popover.panel`'s
+/// fill, line and corners, its bars in `input.field(NONE)`'s line and
+/// corners. Its saturation and its hue area take that line's colour alone:
+/// `iced_aw` draws their outline square and 2 px wide. What the picker
+/// focuses by its own keys is drawn in `iced_aw`'s own line
+/// (`Status::Focused`), and the marks of its two buttons need `iced_aw`'s
+/// font, which the application loads (`.font(iced_aw::ICED_AW_FONT_BYTES)`).
+///
+/// A value the theme leaves unstated is `iced_aw`'s own in the status
+/// (`color_picker::primary`; spec §10, rule 0).
+///
+/// # Errors
+///
+/// [`super::super::Unmapped`] where the theme states a fill, a line or
+/// corners iced cannot draw.
+pub fn color_picker(
+    r: &ResolvedTheme,
+) -> Mapped<impl Fn(&Theme, Status) -> iced_aw::style::color_picker::Style + Clone + use<>> {
+    let field = box_source(
+        &r.input.field(WidgetState::NONE),
+        [
+            "input.field(NONE).fill",
+            "input.field(NONE).stroke.color",
+            "input.field(NONE).stroke.width",
+            "input.field(NONE).corners",
+        ],
+    )?;
+    Ok(old::color_picker_from(&popover_source(r)?, &field))
+}
+
+/// The platform's own panel for `TimePicker::style(..)`: `popover.panel`'s
+/// fill, line and corners, `popover.text`'s colour for its text and the
+/// clock's numbers, and `colors.selection.background` for the clock's hand.
+/// The hand's width, the dots, and the number chosen with the fill under it
+/// are `iced_aw`'s own, and so is the line of what the picker focuses by its
+/// own keys (`Status::Focused`). Its arrows and the marks of its two buttons
+/// need `iced_aw`'s font, which the application loads
+/// (`.font(iced_aw::ICED_AW_FONT_BYTES)`). KDE has no clock face: its time
+/// picker is two number fields (K133), which an application builds from two
+/// `widgets::NumberField`s.
+///
+/// A value the theme leaves unstated is `iced_aw`'s own in the status
+/// (`time_picker::primary`; spec §10, rule 0).
+///
+/// # Errors
+///
+/// [`super::super::Unmapped`] where the theme states a fill, a line or
+/// corners iced cannot draw.
+pub fn time_picker(
+    r: &ResolvedTheme,
+) -> Mapped<impl Fn(&Theme, Status) -> iced_aw::style::time_picker::Style + Clone + use<>> {
+    Ok(old::time_picker_from(
+        &popover_source(r)?,
+        text_color_of(&r.popover.text),
+        to_color(r.colors.selection.background),
+    ))
 }
 
 /// The platform's own spinner, for the container a `Spinner` is wrapped in:

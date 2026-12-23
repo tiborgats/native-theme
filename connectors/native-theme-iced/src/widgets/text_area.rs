@@ -1,0 +1,831 @@
+//! [`TextArea`]: iced's multi-line `TextEditor`, its text coloured by a
+//! highlighter of ours and its caret by our clock.
+
+use std::cell::Cell;
+use std::ops::Range;
+use std::rc::Rc;
+
+use iced_core::layout::{self, Layout};
+use iced_core::renderer::{self, Quad};
+use iced_core::text::{self, highlighter};
+use iced_core::time::{Duration, Instant};
+use iced_core::widget::{self, Operation, Tree, tree};
+use iced_core::{
+    Clipboard, Color, Element, Event, InputMethod, Length, Padding, Pixels, Rectangle, Shell, Size,
+    Theme, Widget, mouse, window,
+};
+use iced_widget::text_editor::{self, Content, Position, Status, TextEditor};
+use iced_widget::text_input;
+use native_theme::{ResolvedTheme, WidgetState};
+
+use super::text_field::{
+    FieldFades, TextLook, field_rings, field_state, field_status, state_mut, state_of, text_look,
+};
+use crate::fade::Fades;
+use crate::focus_ring::{FocusRing, RingLook};
+use crate::opacity::ink;
+use crate::toolkit::styles::{InputSource, text_editor_from};
+use crate::{Mapped, RingHomes};
+
+/// iced's own text editor padding, 5 on every side (iced_widget 0.14.2
+/// `src/text_editor.rs`, `TextEditor::new`).
+const ICED_EDITOR_PADDING: f32 = 5.0;
+
+/// A moment in iced's own blink at which it hides its caret: 750 ms after
+/// the clock's start, the middle of the hidden half of its 500 ms on, 500
+/// ms off (iced_widget 0.14.2 `src/text_editor.rs`, `Focus`,
+/// `is_cursor_visible`).
+const ICED_HIDDEN: Duration = Duration::from_millis(750);
+
+/// The status iced's area is drawn in at `state`.
+fn editor_status(state: WidgetState) -> Status {
+    match field_status(state) {
+        text_input::Status::Active => Status::Active,
+        text_input::Status::Hovered => Status::Hovered,
+        text_input::Status::Focused { is_hovered } => Status::Focused { is_hovered },
+        text_input::Status::Disabled => Status::Disabled,
+    }
+}
+
+/// What a run of the area's text is painted in: the area's text colour,
+/// the style's value as [`crate::styles::text_editor`] gives it for the
+/// theme the area is drawn under (`disabled` the area's), or the selected
+/// text's colour.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Ink {
+    Text {
+        source: Rc<InputSource>,
+        disabled: bool,
+    },
+    Selected(Color),
+}
+
+/// The colour of `ink` under `theme`, as the run's format.
+fn ink_format<Font>(ink: &Ink, theme: &Theme) -> highlighter::Format<Font> {
+    let color = match ink {
+        Ink::Text { source, disabled } => {
+            let status = if *disabled {
+                Status::Disabled
+            } else {
+                Status::Active
+            };
+            text_editor_from(source)(theme, status).value
+        }
+        Ink::Selected(color) => *color,
+    };
+    highlighter::Format {
+        color: Some(color),
+        font: None,
+    }
+}
+
+/// No format: iced's plain text's.
+fn plain_format<Font>(_: &(), _: &Theme) -> highlighter::Format<Font> {
+    highlighter::Format::default()
+}
+
+/// What [`Paint`] colours by: the text's ink, the selected text's colour,
+/// and the selected range, from its start to its end, while the area holds
+/// the focus (none while it does not, as iced then paints no selection).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Settings {
+    text: Ink,
+    selected: Color,
+    range: Option<(Position, Position)>,
+}
+
+/// The highlighter that colours every byte of the area's text: the text's
+/// ink, and the selected range in the selected colour. The positions'
+/// columns are bytes, as the editor's are (iced_graphics 0.14.0
+/// `src/text/editor.rs`, `cursor`: cosmic-text's `Cursor::index`), and so
+/// are the ranges a highlighter yields.
+pub(crate) struct Paint {
+    settings: Settings,
+    line: usize,
+}
+
+impl text::Highlighter for Paint {
+    type Settings = Settings;
+    type Highlight = Ink;
+    type Iterator<'a> = std::vec::IntoIter<(Range<usize>, Ink)>;
+
+    fn new(settings: &Settings) -> Self {
+        Self {
+            settings: settings.clone(),
+            line: 0,
+        }
+    }
+
+    fn update(&mut self, settings: &Settings) {
+        self.settings = settings.clone();
+        self.line = 0;
+    }
+
+    fn change_line(&mut self, line: usize) {
+        self.line = self.line.min(line);
+    }
+
+    fn highlight_line(&mut self, text: &str) -> Self::Iterator<'_> {
+        let index = self.line;
+        self.line = self.line.saturating_add(1);
+        let len = text.len();
+        let (from, to) = match self.settings.range {
+            Some((start, end)) if start.line <= index && index <= end.line => (
+                if index == start.line {
+                    start.column.min(len)
+                } else {
+                    0
+                },
+                if index == end.line {
+                    end.column.min(len)
+                } else {
+                    len
+                },
+            ),
+            _ => (len, len),
+        };
+        let to = to.max(from);
+        let ink = &self.settings.text;
+        [
+            (0..from, ink.clone()),
+            (from..to, Ink::Selected(self.settings.selected)),
+            (to..len, ink.clone()),
+        ]
+        .into_iter()
+        .filter(|(range, _)| !range.is_empty())
+        .collect::<Vec<_>>()
+        .into_iter()
+    }
+
+    fn current_line(&self) -> usize {
+        self.line
+    }
+}
+
+/// The selected range of `content`, from its start to its end, in bytes of
+/// its lines, as cosmic-text 0.15 bounds it (`src/edit/mod.rs`,
+/// `Edit::selection_bounds`): a plain selection from its anchor to the
+/// caret; a word selection (iced's `Action::SelectWord`) widened at its
+/// start to the last word start before it and at its end to the first word
+/// end after it, by `unicode_word_indices`; a line selection (iced's
+/// `Action::SelectLine`) the whole lines from the anchor's to the caret's.
+/// iced reports the anchor but not the kind (iced_graphics 0.14.0
+/// `src/text/editor.rs`, `cursor`), so the kind is the one whose text is
+/// the selected text (`Content::selection`); the three ranges nest, so
+/// equal texts are the same range.
+fn selection_of<R: text::Renderer>(content: &Content<R>) -> Option<(Position, Position)> {
+    use unicode_segmentation::UnicodeSegmentation;
+    let cursor = content.cursor();
+    let anchor = cursor.selection?;
+    let caret = cursor.position;
+    let key = |p: Position| (p.line, p.column);
+    let (start, end) = if key(anchor) < key(caret) {
+        (anchor, caret)
+    } else {
+        (caret, anchor)
+    };
+    let selected = content.selection()?;
+    let first = content.line(start.line)?.text.into_owned();
+    let last = content.line(end.line)?.text.into_owned();
+    let word = (
+        Position {
+            line: start.line,
+            column: first
+                .unicode_word_indices()
+                .rev()
+                .map(|(at, _)| at)
+                .find(|&at| at < start.column)
+                .unwrap_or_default(),
+        },
+        Position {
+            line: end.line,
+            column: last
+                .unicode_word_indices()
+                .map(|(at, word)| at.saturating_add(word.len()))
+                .find(|&at| at > end.column)
+                .unwrap_or(last.len()),
+        },
+    );
+    let line = (
+        Position {
+            line: start.line,
+            column: 0,
+        },
+        Position {
+            line: end.line,
+            column: last.len(),
+        },
+    );
+    [(start, end), word, line]
+        .into_iter()
+        .find(|&(from, to)| text_between(content, from, to).as_deref() == Some(selected.as_str()))
+}
+
+/// The text of `content` from `from` to `to`, its lines joined by `\n`, as
+/// cosmic-text 0.15 copies a selection (`src/edit/editor.rs`,
+/// `copy_selection`); `None` where a position is outside its line or not
+/// at a character's start.
+fn text_between<R: text::Renderer>(
+    content: &Content<R>,
+    from: Position,
+    to: Position,
+) -> Option<String> {
+    if from.line == to.line {
+        return content
+            .line(from.line)?
+            .text
+            .get(from.column..to.column)
+            .map(str::to_owned);
+    }
+    let mut text = content.line(from.line)?.text.get(from.column..)?.to_owned();
+    for index in from.line.saturating_add(1)..to.line {
+        text.push('\n');
+        text.push_str(&content.line(index)?.text);
+    }
+    text.push('\n');
+    text.push_str(content.line(to.line)?.text.get(..to.column)?);
+    Some(text)
+}
+
+/// The area's own state: the window's focus, the caret's clock, and where
+/// iced reported the caret.
+struct State {
+    /// Whether the window holds the OS's focus, from
+    /// `window::Event::Focused` and `Unfocused`, and held anew each time
+    /// the area gains the focus, as iced's area takes it.
+    window: bool,
+    /// Whether the area held the focus when last seen.
+    focused: bool,
+    /// The focus and the window's focus the highlighter was last given.
+    laid: (bool, bool),
+    /// The last change of text, cursor or focus, where the blink starts.
+    changed: Instant,
+    /// The frame's time, from the last `window::Event::RedrawRequested`.
+    now: Instant,
+    /// The caret iced reported to the input method at the last redraw
+    /// request (`Shell::input_method`).
+    caret_at: Option<Rectangle>,
+    /// The area's state at the last redraw request, as iced keeps its own
+    /// status, and its line's fades.
+    shown: Option<WidgetState>,
+    fades: Fades,
+}
+
+impl State {
+    fn new() -> Self {
+        let now = Instant::now();
+        Self {
+            window: true,
+            focused: false,
+            laid: (false, false),
+            changed: now,
+            now,
+            caret_at: None,
+            shown: None,
+            fades: Fades::default(),
+        }
+    }
+
+    /// What the highlighter depends on: the focus, and while the area holds
+    /// it, the window's.
+    fn key(&self) -> (bool, bool) {
+        (self.focused, self.focused && self.window)
+    }
+}
+
+/// Whether iced's area in `tree`, the first child of ours, holds the focus.
+fn focused(tree: &Tree) -> bool {
+    tree.children
+        .first()
+        .and_then(state_of::<text_editor::State<Paint>>)
+        .is_some_and(text_editor::State::is_focused)
+}
+
+/// A multi-line text field in the theme's look: iced's `TextEditor`, which
+/// keeps the editing, the pointer, the clipboard, the scrolling and the
+/// input method, its text coloured by a highlighter of ours.
+///
+/// iced paints an area's text and caret in one colour, the selected text in
+/// it too, and blinks the caret 500 ms on and off. This area colours its
+/// text with a highlighter: the text in the area style's value colour
+/// ([`crate::styles::text_editor`]) and, while it holds the focus, the
+/// selected run in `colors.text_selection.foreground` over iced's
+/// selection in `colors.text_selection.background` (iced paints a selection
+/// only while the area holds the focus, so a run left white without it
+/// would be white on white). The caret is painted in `colors.caret`,
+/// `caret.width` wide (iced's 1 where unstated), blinking by
+/// `caret.blink_on_ms` and `blink_off_ms` (iced's 500 ms each where
+/// unstated) from the last change of text, cursor or focus, steady where
+/// `blink_off_ms` is 0, and shown for good once `blink_timeout_ms` has
+/// passed. While the window is in the background a selection is painted in
+/// `colors.text_selection.unfocused_background` and `unfocused_foreground`
+/// (`colors.selection`'s, each, where the theme leaves them unstated), and no
+/// caret shows. The theme's focus ring is drawn round the area while it
+/// holds the focus, so it needs no ring round it.
+///
+/// Escape is left to the area's parent, as Qt's text edits leave it: the
+/// area keeps the focus, its text, cursor and selection, and a
+/// [`super::Dialog`] round it closes at the first press.
+///
+/// An application's own highlighter and these colours exclude each other:
+/// with its own, the area is iced's `TextEditor` in
+/// [`crate::styles::text_editor`].
+///
+/// Requires the `widgets` feature (on by default).
+pub struct TextArea<'a, Message, Renderer>
+where
+    Renderer: text::Renderer,
+{
+    editor: Option<TextEditor<'a, Paint, Message, Theme, Renderer>>,
+    content: &'a Content<Renderer>,
+    source: Rc<InputSource>,
+    look: TextLook,
+    enabled: bool,
+    padding: Padding,
+    /// The selection's fill while the window is in the background; iced's
+    /// style's own while it is not.
+    selection: Rc<Cell<Option<Color>>>,
+    /// The line's fades.
+    fades: FieldFades,
+    ring: Option<RingLook>,
+    key_ring: Option<RingLook>,
+}
+
+impl<'a, Message, Renderer> TextArea<'a, Message, Renderer>
+where
+    Message: 'a,
+    Renderer: text::Renderer + 'a,
+{
+    /// An area editing `content`, in the theme `r`'s text area
+    /// ([`crate::styles::text_editor`]), text, caret, selection and focus
+    /// ring (`text_area.field`'s own where the theme states one, else
+    /// `focus_ring`). Disabled until [`Self::on_action`].
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Unmapped`] where the theme states the area, its caret
+    /// width or its focus ring in a form iced cannot draw.
+    pub fn new(r: &ResolvedTheme, content: &'a Content<Renderer>) -> Mapped<Self> {
+        let source = Rc::new(crate::styles::text_area_source(r)?);
+        let look = text_look(r)?;
+        let (ring, key_ring) =
+            field_rings(r, |state| r.text_area.field(state), RingHomes::TEXT_AREA)?;
+        let selection = Rc::new(Cell::new(None));
+        let fades = FieldFades::text_area(r);
+        let faded = fades.faded();
+        let style = text_editor_from(&source);
+        let fill = Rc::clone(&selection);
+        // The value colours iced's caret alone, since every byte of the
+        // text has the highlighter's colour, and iced's caret is kept hidden
+        // ([`Self::update`]); it is opaque, as iced_tiny_skia fades each
+        // glyph by the value's alpha (iced_tiny_skia 0.14.1 `src/text.rs`,
+        // `draw`).
+        let value = Color {
+            a: Color::BLACK.a,
+            ..look.caret
+        };
+        // iced's area gives up the focus at Escape; Qt's text edits leave
+        // the key to their parent, a dialog that it closes, and keep the
+        // focus, the text, the cursor and the selection (K264, measured on
+        // Breeze 6.8.4, Qt 6.12.1). No binding takes the key, so iced
+        // passes it on.
+        let editor = TextEditor::new(content)
+            .key_binding(|press| {
+                text_editor::Binding::from_key_press(press)
+                    .filter(|binding| !matches!(binding, text_editor::Binding::Unfocus))
+            })
+            .style(move |theme, status| {
+                let own = style(theme, status);
+                let (background, border) = faded((own.background, own.border));
+                text_editor::Style {
+                    background,
+                    border,
+                    value,
+                    placeholder: ink(own.placeholder),
+                    selection: ink(fill.get().unwrap_or(own.selection)),
+                }
+            })
+            .highlight_with::<Paint>(
+                Settings {
+                    text: Ink::Text {
+                        source: Rc::clone(&source),
+                        disabled: true,
+                    },
+                    selected: look.selected,
+                    range: None,
+                },
+                ink_format::<Renderer::Font>,
+            );
+        Ok(Self {
+            editor: Some(editor),
+            content,
+            source,
+            look,
+            enabled: false,
+            padding: Padding::new(ICED_EDITOR_PADDING),
+            selection,
+            fades,
+            ring,
+            key_ring,
+        })
+    }
+
+    /// `self` with its editor changed by `change`.
+    fn with(
+        mut self,
+        change: impl FnOnce(
+            TextEditor<'a, Paint, Message, Theme, Renderer>,
+        ) -> TextEditor<'a, Paint, Message, Theme, Renderer>,
+    ) -> Self {
+        self.editor = self.editor.take().map(change);
+        self
+    }
+
+    /// What the highlighter is given while the area holds the focus or
+    /// not (`focused`), in a window that holds the OS's or not (`window`).
+    fn settings(&self, focused: bool, window: bool) -> Settings {
+        Settings {
+            text: Ink::Text {
+                source: Rc::clone(&self.source),
+                disabled: !self.enabled,
+            },
+            selected: if window {
+                self.look.selected
+            } else {
+                self.look.unfocused_foreground
+            },
+            range: if focused {
+                selection_of(self.content)
+            } else {
+                None
+            },
+        }
+    }
+
+    /// The message each edit, move or scroll sends; an area without one is
+    /// disabled (iced's `TextEditor::on_action`).
+    #[must_use]
+    pub fn on_action(mut self, on_action: impl Fn(text_editor::Action) -> Message + 'a) -> Self {
+        self.enabled = true;
+        self.with(|editor| editor.on_action(on_action))
+    }
+
+    /// The area's height.
+    #[must_use]
+    pub fn height(self, height: impl Into<Length>) -> Self {
+        self.with(|editor| editor.height(height))
+    }
+
+    /// The area's width.
+    #[must_use]
+    pub fn width(self, width: impl Into<Pixels>) -> Self {
+        self.with(|editor| editor.width(width))
+    }
+
+    /// The area's id, by which iced's focus operations find it.
+    #[must_use]
+    pub fn id(self, id: impl Into<widget::Id>) -> Self {
+        let settings = self.settings(false, true);
+        self.with(|editor| {
+            editor
+                .highlight_with::<highlighter::PlainText>((), plain_format::<Renderer::Font>)
+                .id(id)
+                .highlight_with::<Paint>(settings, ink_format::<Renderer::Font>)
+        })
+    }
+
+    /// The room between the area's edge and its text.
+    #[must_use]
+    pub fn padding(mut self, padding: impl Into<Padding>) -> Self {
+        let padding = padding.into();
+        self.padding = padding;
+        self.with(|editor| editor.padding(padding))
+    }
+
+    /// The text's font; the renderer's default where unset.
+    #[must_use]
+    pub fn font(self, font: impl Into<Renderer::Font>) -> Self {
+        self.with(|editor| editor.font(font))
+    }
+
+    /// The text's size; the renderer's default where unset.
+    #[must_use]
+    pub fn size(self, size: impl Into<Pixels>) -> Self {
+        self.with(|editor| editor.size(size))
+    }
+
+    /// The text's line height.
+    #[must_use]
+    pub fn line_height(self, line_height: impl Into<text::LineHeight>) -> Self {
+        self.with(|editor| editor.line_height(line_height))
+    }
+
+    /// The text shown while the area is empty.
+    #[must_use]
+    pub fn placeholder(self, placeholder: impl text::IntoFragment<'a>) -> Self {
+        self.with(|editor| editor.placeholder(placeholder))
+    }
+}
+
+impl<'a, Message, Renderer> Widget<Message, Theme, Renderer> for TextArea<'a, Message, Renderer>
+where
+    Message: 'a,
+    Renderer: text::Renderer + 'a,
+{
+    fn tag(&self) -> tree::Tag {
+        tree::Tag::of::<State>()
+    }
+
+    fn state(&self) -> tree::State {
+        tree::State::new(State::new())
+    }
+
+    fn children(&self) -> Vec<Tree> {
+        self.editor
+            .iter()
+            .map(|editor| Tree::new(editor as &dyn Widget<Message, Theme, Renderer>))
+            .collect()
+    }
+
+    fn diff(&self, tree: &mut Tree) {
+        if let Some(editor) = &self.editor {
+            let editor: &dyn Widget<Message, Theme, Renderer> = editor;
+            tree.diff_children(&[editor]);
+        }
+    }
+
+    fn size(&self) -> Size<Length> {
+        self.editor
+            .as_ref()
+            .map_or(Size::new(Length::Shrink, Length::Shrink), Widget::size)
+    }
+
+    /// iced's area, with the highlighter given the focus, the window's
+    /// focus and the selection as they stand: iced compares a highlighter's
+    /// settings only as it lays the area out (iced_widget 0.14.2
+    /// `src/text_editor.rs`, `layout`), and a change of focus lays nothing
+    /// out by itself, so [`Self::update`] asks for a layout on one.
+    fn layout(
+        &mut self,
+        tree: &mut Tree,
+        renderer: &Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        let focused = focused(tree);
+        if let Some(state) = state_mut::<State>(tree) {
+            observe(state, focused, false);
+            let settings = self.settings(focused, state.window);
+            state.laid = state.key();
+            self.editor = self
+                .editor
+                .take()
+                .map(|editor| editor.highlight_with(settings, ink_format::<Renderer::Font>));
+        }
+        match (self.editor.as_mut(), tree.children.first_mut()) {
+            (Some(editor), Some(child)) => Widget::layout(editor, child, renderer, limits),
+            _ => layout::Node::new(Size::ZERO),
+        }
+    }
+
+    fn operate(
+        &mut self,
+        tree: &mut Tree,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        operation: &mut dyn Operation,
+    ) {
+        if let (Some(editor), Some(child)) = (self.editor.as_mut(), tree.children.first_mut()) {
+            Widget::operate(editor, child, layout, renderer, operation);
+        }
+        let focused = focused(tree);
+        if let Some(state) = state_mut::<State>(tree) {
+            observe(state, focused, false);
+        }
+    }
+
+    /// iced's area. Each redraw request, while the area holds the focus and
+    /// the window the OS's, reaches it with its caret hidden: iced's own
+    /// caret clock restarted (a `window::Event::Focused` handed to it
+    /// alone), then the request `ICED_HIDDEN` later, in a shell of its own
+    /// whose redraw request is dropped and whose input method is passed on;
+    /// the area paints the caret itself where iced reports it. A
+    /// layout is asked for where the focus or the window's focus changed
+    /// what the highlighter colours. Only while the window holds the focus:
+    /// the `Focused` also marks the window active in iced's state, and a
+    /// window in the background would ask for the input method again.
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        viewport: &Rectangle,
+    ) {
+        let was_focused = focused(tree);
+        let Some(state) = state_mut::<State>(tree) else {
+            return;
+        };
+        let redraw = match event {
+            Event::Window(window::Event::Focused) => {
+                state.window = true;
+                None
+            }
+            Event::Window(window::Event::Unfocused) => {
+                state.window = false;
+                None
+            }
+            Event::Window(window::Event::RedrawRequested(now)) => {
+                state.now = *now;
+                Some(*now)
+            }
+            _ => None,
+        };
+        // iced's own clock, set to hide its caret: the area paints its own
+        // ([`Self::draw`]).
+        let clock = redraw.is_some() && state.window && was_focused;
+        let (Some(editor), Some(child)) = (self.editor.as_mut(), tree.children.first_mut()) else {
+            return;
+        };
+        let mut messages = Vec::new();
+        let mut inner = Shell::new(&mut messages);
+        if clock {
+            let mut dropped = Vec::new();
+            let mut own = Shell::new(&mut dropped);
+            Widget::update(
+                editor,
+                child,
+                &Event::Window(window::Event::Focused),
+                layout,
+                cursor,
+                renderer,
+                clipboard,
+                &mut own,
+                viewport,
+            );
+            let restarted = Instant::now();
+            let at = restarted.checked_add(ICED_HIDDEN).unwrap_or(restarted);
+            let mut own = Shell::new(&mut dropped);
+            Widget::update(
+                editor,
+                child,
+                &Event::Window(window::Event::RedrawRequested(at)),
+                layout,
+                cursor,
+                renderer,
+                clipboard,
+                &mut own,
+                viewport,
+            );
+            inner.request_input_method(own.input_method());
+        } else {
+            Widget::update(
+                editor, child, event, layout, cursor, renderer, clipboard, &mut inner, viewport,
+            );
+        }
+        let caret_at = match inner.input_method() {
+            InputMethod::Enabled { cursor, .. } => Some(*cursor),
+            InputMethod::Disabled => None,
+        };
+        let published =
+            !inner.is_empty() && !matches!(event, Event::Mouse(mouse::Event::WheelScrolled { .. }));
+        shell.merge(inner, |message| message);
+
+        let focused = focused(tree);
+        let Some(state) = state_mut::<State>(tree) else {
+            return;
+        };
+        observe(state, focused, published);
+        if state.key() != state.laid {
+            shell.invalidate_layout();
+            shell.request_redraw();
+        }
+        let Some(now) = redraw else {
+            return;
+        };
+        state.caret_at = caret_at;
+        let shown = field_state(self.enabled, focused, cursor.is_over(layout.bounds()));
+        state.shown = Some(shown);
+        self.fades.frame(&mut state.fades, shown, now, shell);
+        if focused
+            && state.window
+            && self.enabled
+            && let Some(next) = self
+                .look
+                .blink
+                .next_change(now.saturating_duration_since(state.changed))
+            && let Some(at) = now.checked_add(next)
+        {
+            shell.request_redraw_at(at);
+        }
+    }
+
+    /// iced's area, its selection the background window's while the window
+    /// is in the background; then, while the blink shows it, the caret,
+    /// `caret.width` wide in `colors.caret`, where iced reported it.
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        let (Some(editor), Some(child), Some(state)) = (
+            self.editor.as_ref(),
+            tree.children.first(),
+            state_of::<State>(tree),
+        ) else {
+            return;
+        };
+        let shown = focused(tree)
+            && state.window
+            && self.enabled
+            && self
+                .look
+                .blink
+                .shown(state.now.saturating_duration_since(state.changed));
+        self.selection
+            .set((!state.window).then_some(self.look.unfocused_background));
+        self.fades.draw(
+            &state.fades,
+            state.shown.unwrap_or(WidgetState::DISABLED),
+            |x| {
+                let own = text_editor_from(&self.source)(theme, editor_status(x));
+                (own.background, own.border)
+            },
+        );
+        Widget::draw(
+            editor, child, renderer, theme, style, layout, cursor, viewport,
+        );
+        if shown
+            && let Some(at) = state.caret_at
+            && self.content.selection().is_none()
+            && let Some(bar) = layout
+                .bounds()
+                .shrink(self.padding)
+                .intersection(&Rectangle {
+                    width: self.look.caret_width,
+                    ..at
+                })
+        {
+            renderer.fill_quad(
+                Quad {
+                    bounds: bar,
+                    ..Quad::default()
+                },
+                ink(self.look.caret),
+            );
+        }
+    }
+
+    fn mouse_interaction(
+        &self,
+        tree: &Tree,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+        renderer: &Renderer,
+    ) -> mouse::Interaction {
+        match (self.editor.as_ref(), tree.children.first()) {
+            (Some(editor), Some(child)) => {
+                Widget::mouse_interaction(editor, child, layout, cursor, viewport, renderer)
+            }
+            _ => mouse::Interaction::None,
+        }
+    }
+}
+
+/// Takes in whether the area holds the focus now (`focused`): a change of
+/// it, or `changed`, a change iced published, restarts the blink, and an
+/// area gaining the focus holds the window's, as iced's does.
+fn observe(state: &mut State, focused: bool, changed: bool) {
+    if focused && !state.focused {
+        state.window = true;
+    }
+    if changed || focused != state.focused {
+        state.changed = Instant::now();
+    }
+    state.focused = focused;
+}
+
+impl<'a, Message, Renderer> From<TextArea<'a, Message, Renderer>>
+    for Element<'a, Message, Theme, Renderer>
+where
+    Message: 'a,
+    Renderer: text::Renderer + 'a,
+{
+    /// The area, and round it while it holds the focus, the theme's ring
+    /// ([`crate::focus_rings_with`]).
+    fn from(area: TextArea<'a, Message, Renderer>) -> Self {
+        let (ring, key_ring) = (area.ring, area.key_ring);
+        FocusRing::keyed(Element::new(area), ring, key_ring).into()
+    }
+}
+
+#[cfg(test)]
+mod tests;

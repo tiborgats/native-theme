@@ -1,0 +1,3201 @@
+use std::cell::RefCell;
+
+use iced_core::keyboard::key;
+use iced_core::text::LineHeight;
+use iced_core::widget::operation::focusable;
+use iced_core::{Pixels, keyboard};
+use native_theme::{ListRule, MotionPreference, Preset, ThemeContext};
+
+use super::*;
+use crate::widgets::drop_down::tests::{key_event, near, over, send, send_told};
+use crate::widgets::list::tests::assert_kept_in_the_corners;
+use crate::widgets::text_field::tests::{
+    El, Swatch, TestResult, Timed, Window, assert_between,
+    assert_focus_fades_from_the_hovered_line, kde, lined,
+};
+
+const SIZE: Size = Size::new(300.0, 200.0);
+const ID: &str = "table";
+
+/// What the table sent: a row chosen or a column sorted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Sent {
+    Row(usize),
+    Sort(usize),
+}
+
+type Log = Rc<RefCell<Vec<Sent>>>;
+
+/// A label of 14 px on a line of 18, as a 10 pt Noto Sans line is (K173).
+fn label(text: &str) -> El<'_> {
+    iced_widget::text(text)
+        .size(Pixels(14.0))
+        .line_height(LineHeight::Absolute(Pixels(18.0)))
+        .into()
+}
+
+/// How a test table is built.
+struct Spec {
+    widths: Vec<Length>,
+    sorts: Vec<Option<Sort>>,
+    rows: usize,
+    cell: &'static str,
+    selected: Option<usize>,
+    grid: Option<bool>,
+    stripes: Option<bool>,
+    height: Length,
+    enabled: bool,
+    stretch_last: bool,
+    /// Whether the table has `on_deselect`, whose message the log does not
+    /// hold: only the count of messages tells it.
+    deselect: bool,
+    /// The rows disabled.
+    disabled_rows: Vec<usize>,
+    /// The rows' keys, where given.
+    keys: Option<Vec<u32>>,
+}
+
+impl Default for Spec {
+    fn default() -> Self {
+        Self {
+            widths: vec![Length::Shrink, Length::Shrink],
+            sorts: vec![None, None],
+            rows: 3,
+            cell: "Cell",
+            selected: None,
+            grid: None,
+            stripes: None,
+            height: Length::Shrink,
+            enabled: true,
+            stretch_last: false,
+            deselect: false,
+            disabled_rows: Vec::new(),
+            keys: None,
+        }
+    }
+}
+
+/// The table of `r` built by `spec` at the window's top-left corner, each
+/// message pushed to the log returned.
+fn table_of(
+    r: &ResolvedTheme,
+    spec: Spec,
+) -> Result<(Window<'static>, Log), Box<dyn std::error::Error>> {
+    let log: Log = Rc::default();
+    let (select, sort) = (Rc::clone(&log), Rc::clone(&log));
+    let columns = spec
+        .widths
+        .iter()
+        .zip(&spec.sorts)
+        .enumerate()
+        .map(|(i, (width, sorted))| {
+            Column::new(label(if i == 0 { "Name" } else { "Size" }))
+                .width(*width)
+                .sort(*sorted)
+        })
+        .collect();
+    let rows = (0..spec.rows)
+        .map(|_| spec.widths.iter().map(|_| label(spec.cell)).collect())
+        .collect();
+    let mut table = Table::new(r, columns, rows, spec.selected, move |i| {
+        select.borrow_mut().push(Sent::Row(i));
+    })?
+    .on_sort(move |i| sort.borrow_mut().push(Sent::Sort(i)))
+    .height(spec.height)
+    .enabled(spec.enabled)
+    .stretch_last(spec.stretch_last)
+    .disabled_rows(spec.disabled_rows)
+    .row_keys(spec.keys.iter().flatten().copied())
+    .id(widget::Id::new(ID));
+    if let Some(grid) = spec.grid {
+        table = table.grid(grid);
+    }
+    if let Some(stripes) = spec.stripes {
+        table = table.stripes(stripes);
+    }
+    if spec.deselect {
+        table = table.on_deselect(());
+    }
+    let element: Element<'static, (), Theme, iced::Renderer> = table.into();
+    Ok((Window::new(element, SIZE)?, log))
+}
+
+/// The table's box, its header sections and its rows, each row's cells.
+fn nodes(window: &Window<'_>) -> (Rectangle, Vec<Rectangle>, Vec<Vec<Rectangle>>) {
+    let table = Layout::new(&window.node);
+    let count = table.children().count().saturating_sub(1);
+    let headers = table.children().take(count).map(|n| n.bounds()).collect();
+    let rows = body(table)
+        .map(|rows| {
+            rows.children()
+                .map(|row| row.children().map(|cell| cell.bounds()).collect())
+                .collect()
+        })
+        .unwrap_or_default();
+    (table.bounds(), headers, rows)
+}
+
+/// The pixel at logical `(x, y)` of a scale 1 shot.
+fn px(window: &Window<'_>, shot: &[u8], x: f32, y: f32) -> Option<[u8; 3]> {
+    window.pixel(shot, 1.0, x as u32, y as u32)
+}
+
+fn at(point: Point) -> mouse::Cursor {
+    mouse::Cursor::Available(point)
+}
+
+fn press() -> Event {
+    Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
+}
+
+fn release() -> Event {
+    Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
+}
+
+/// The window drawn at scale 1 over white with the pointer at `cursor`.
+fn shot_at(window: &mut Window<'_>, cursor: mouse::Cursor) -> Vec<u8> {
+    let viewport = Rectangle::with_size(window.size);
+    shot_in(window, cursor, viewport)
+}
+
+/// [`shot_at`], the widgets told that `viewport` is what is shown of them.
+fn shot_in(window: &mut Window<'_>, cursor: mouse::Cursor, viewport: Rectangle) -> Vec<u8> {
+    use iced::advanced::renderer::Headless as _;
+    use iced_core::Renderer as _;
+    window.renderer.reset(Rectangle::with_size(window.size));
+    window.element.as_widget().draw(
+        &window.tree,
+        &mut window.renderer,
+        &Theme::Light,
+        &renderer::Style {
+            text_color: Color::BLACK,
+        },
+        Layout::new(&window.node),
+        cursor,
+        &viewport,
+    );
+    let physical = Size::new(window.size.width as u32, window.size.height as u32);
+    window.renderer.screenshot(physical, 1.0, Color::WHITE)
+}
+
+/// A part's fill, where stated as one colour.
+fn fill(part: &native_theme::PartStyle) -> Result<Color, Box<dyn std::error::Error>> {
+    Ok(crate::fill_of(part, "fill")?.ok_or("no fill")?)
+}
+
+/// A table part's query in `flags`.
+fn q(flags: WidgetState) -> ListQuery {
+    table_query(flags, false)
+}
+
+/// kde-breeze's table (K152, K75, D42): the header and the cells start 2
+/// inside the frame's edge; each row 30 high, its last pixel row and each
+/// cell's last column the grid in `list.grid_color`; the columns end
+/// before the view does, as a `QTableView`'s, whose header stretches no
+/// section.
+#[test]
+fn kde_rows_are_30_with_the_grid_in_their_last_pixel_row() -> TestResult {
+    let r = kde();
+    let (mut window, _) = table_of(&r, Spec::default())?;
+    let (table, headers, rows) = nodes(&window);
+    let header = headers.first().ok_or("no header")?;
+    assert_eq!((header.x - table.x, header.y - table.y), (2.0, 2.0));
+    let (Some(first), Some(last)) = (rows.first(), rows.get(2)) else {
+        return Err("no rows".into());
+    };
+    let (Some(cell), Some(end)) = (first.first(), last.get(1)) else {
+        return Err("no cells".into());
+    };
+    assert_eq!(cell.height, 30.0);
+    assert_eq!(cell.y, header.y + header.height, "below the header");
+    assert!(
+        end.x + end.width < table.x + table.width - 2.0,
+        "the last column takes no rest"
+    );
+    let grid = crate::to_color(r.list.grid_color);
+    let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+    let bottom = cell.y + cell.height - 1.0;
+    let right = cell.x + cell.width - 1.0;
+    assert!(near(px(&window, &shot, cell.center_x(), bottom), grid, 2.0));
+    assert!(near(px(&window, &shot, right, cell.center_y()), grid, 2.0));
+    let inside = fill(&r.list.container(q(WidgetState::NONE)))?;
+    assert!(near(
+        px(&window, &shot, right - 1.0, bottom - 1.0),
+        inside,
+        2.0
+    ));
+    Ok(())
+}
+
+/// `grid(false)` draws no line: the cell's last pixel row is the frame's
+/// fill.
+#[test]
+fn grid_off_draws_no_line() -> TestResult {
+    let r = kde();
+    let spec = Spec {
+        grid: Some(false),
+        ..Spec::default()
+    };
+    let (mut window, _) = table_of(&r, spec)?;
+    let (_, _, rows) = nodes(&window);
+    let cell = rows.first().and_then(|row| row.first()).ok_or("no cell")?;
+    let inside = fill(&r.list.container(q(WidgetState::NONE)))?;
+    let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+    assert!(near(
+        px(&window, &shot, cell.center_x(), cell.y + cell.height - 1.0),
+        inside,
+        2.0
+    ));
+    Ok(())
+}
+
+/// kde-breeze stripes no rows (K76); `stripes(true)` fills the second row
+/// in `list.row`'s alternate fill, the first not.
+#[test]
+fn stripes_follow_the_theme_and_the_setter() -> TestResult {
+    let r = kde();
+    let inside = fill(&r.list.container(q(WidgetState::NONE)))?;
+    let stripe = fill(&r.list.row(table_query(WidgetState::NONE, true)))?;
+    assert_ne!(inside, stripe);
+    for (stripes, want) in [(None, inside), (Some(true), stripe)] {
+        let spec = Spec {
+            stripes,
+            ..Spec::default()
+        };
+        let (mut window, _) = table_of(&r, spec)?;
+        let (_, _, rows) = nodes(&window);
+        let (Some(first), Some(second)) = (
+            rows.first().and_then(|row| row.first()),
+            rows.get(1).and_then(|row| row.first()),
+        ) else {
+            return Err("no rows".into());
+        };
+        let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+        assert!(near(
+            px(&window, &shot, first.x + 2.0, first.y + 2.0),
+            inside,
+            2.0
+        ));
+        assert!(
+            near(
+                px(&window, &shot, second.x + 2.0, second.y + 2.0),
+                want,
+                2.0
+            ),
+            "{stripes:?}"
+        );
+    }
+    Ok(())
+}
+
+/// The header (B22): 30 high, its bottom line 1 px in its stroke's colour;
+/// hovered and pressed in their fills; over a selected row in its
+/// `SELECTED` fill (the measurement of 2026-12-15).
+#[test]
+fn the_header_by_state() -> TestResult {
+    let r = kde();
+    let l = &r.list;
+    let (mut window, log) = table_of(&r, Spec::default())?;
+    let (_, headers, _) = nodes(&window);
+    let header = *headers.first().ok_or("no header")?;
+    assert_eq!(header.height, 30.0);
+    let rest = fill(&l.header(q(WidgetState::NONE)))?;
+    let hover = fill(&l.header(q(WidgetState::HOVER)))?;
+    let pressed = fill(&l.header(q(WidgetState::PRESSED | WidgetState::HOVER)))?;
+    assert_ne!(rest, hover);
+    let corner = (header.x + 3.0, header.y + 3.0);
+    let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+    assert!(near(px(&window, &shot, corner.0, corner.1), rest, 2.0));
+    let below = px(
+        &window,
+        &shot,
+        header.center_x(),
+        header.y + header.height - 1.0,
+    );
+    assert!(!near(below, rest, 2.0), "the bottom line");
+    let shot = shot_at(&mut window, at(header.center()));
+    assert!(near(px(&window, &shot, corner.0, corner.1), hover, 2.0));
+    let _ = send(&mut window, press(), at(header.center()));
+    assert_eq!(*log.borrow(), vec![], "no sort at the press");
+    let shot = shot_at(&mut window, at(header.center()));
+    assert!(near(px(&window, &shot, corner.0, corner.1), pressed, 2.0));
+    let _ = send(&mut window, release(), at(header.center()));
+    assert_eq!(*log.borrow(), vec![Sent::Sort(0)], "sorted at the release");
+    // Pressed on one section and released on another: no sort
+    // (`QHeaderView::mouseReleaseEvent`).
+    let other = *headers.get(1).ok_or("no second header")?;
+    let _ = send(&mut window, press(), at(header.center()));
+    let _ = send(&mut window, release(), at(other.center()));
+    assert_eq!(*log.borrow(), vec![Sent::Sort(0)], "released elsewhere");
+    let selected = fill(&l.header(q(WidgetState::SELECTED)))?;
+    let spec = Spec {
+        selected: Some(1),
+        ..Spec::default()
+    };
+    let (mut window, _) = table_of(&r, spec)?;
+    let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+    assert!(near(px(&window, &shot, corner.0, corner.1), selected, 2.0));
+    Ok(())
+}
+
+/// Each part of a disabled table is the theme's answer with `DISABLED`
+/// (kde-breeze, K222): the headers, their lines and titles, the cells, their
+/// labels and the grid, hovered and selected ones too; it answers no press
+/// and no key and is no Tab stop.
+#[test]
+fn a_disabled_table_asks_every_part_so() -> TestResult {
+    let r = kde();
+    let l = &r.list;
+    let disabled = WidgetState::DISABLED;
+    let layer = |under: Color, part: &native_theme::PartStyle| -> Mapped<Color> {
+        Ok(over(
+            under,
+            crate::fill_of(part, "fill")?.unwrap_or(Color::TRANSPARENT),
+        ))
+    };
+    let log: Log = Rc::default();
+    let (select, sort) = (Rc::clone(&log), Rc::clone(&log));
+    let swatch = || Element::new(Swatch(16.0));
+    let table = Table::new(
+        &r,
+        vec![
+            Column::new(swatch())
+                .width(Length::Fixed(80.0))
+                .sort(Some(Sort::Ascending)),
+            Column::new(swatch()),
+        ],
+        (0..3).map(|_| vec![swatch(), swatch()]).collect(),
+        Some(1),
+        move |i| select.borrow_mut().push(Sent::Row(i)),
+    )?
+    .on_sort(move |i| sort.borrow_mut().push(Sent::Sort(i)))
+    .id(widget::Id::new(ID))
+    .enabled(false);
+    let mut window = Window::new(table.into(), SIZE)?;
+    let (_, headers, rows) = nodes(&window);
+    let first = *headers.first().ok_or("no header")?;
+    let cell = *rows.first().and_then(|row| row.first()).ok_or("no cell")?;
+    let chosen = *rows.get(1).and_then(|row| row.first()).ok_or("no cell")?;
+    let frame = over(Color::WHITE, fill(&l.container(q(disabled)))?);
+    for cursor in [
+        mouse::Cursor::Unavailable,
+        at(first.center()),
+        at(cell.center()),
+        at(chosen.center()),
+    ] {
+        let hovered = |area: Rectangle| {
+            if cursor.is_over(area) {
+                WidgetState::HOVER
+            } else {
+                WidgetState::NONE
+            }
+        };
+        let shot = shot_at(&mut window, cursor);
+        let flags = disabled | WidgetState::SELECTED | hovered(first);
+        let inside = layer(frame, &l.header(q(flags)))?;
+        let got = px(&window, &shot, first.x + 3.0, first.y + 3.0);
+        assert!(near(got, inside, 1.0), "header {flags:?}: {got:?}");
+        let line = layer(inside, &l.header_separator(q(disabled)))?;
+        let got = px(&window, &shot, first.x + first.width - 1.0, first.y + 10.0);
+        assert!(near(got, line, 1.0), "section line: {got:?} not {line:?}");
+        let title = text_color_of(&l.header_label(q(flags))).ok_or("no title colour")?;
+        let at_title = Layout::new(&window.node)
+            .children()
+            .next()
+            .and_then(|header| header.children().next())
+            .ok_or("no title")?
+            .bounds()
+            .center();
+        let got = px(&window, &shot, at_title.x, at_title.y);
+        assert!(near(got, over(inside, title), 1.0), "title: {got:?}");
+        for (cell, selected) in [(cell, WidgetState::NONE), (chosen, WidgetState::SELECTED)] {
+            let view = disabled | WidgetState::UNFOCUSED_VIEW;
+            let flags = view | selected | hovered(cell);
+            let inside = layer(layer(frame, &l.row(q(flags)))?, &l.highlight(q(flags)))?;
+            let got = px(&window, &shot, cell.x + 3.0, cell.y + 3.0);
+            assert!(near(got, inside, 1.0), "cell {flags:?}: {got:?}");
+            let label = text_color_of(&l.item_label(q(flags))).ok_or("no label colour")?;
+            let (x, y) = (cell.x + 14.0, cell.center_y());
+            let got = px(&window, &shot, x, y);
+            assert!(near(got, over(inside, label), 1.0), "label: {got:?}");
+            let grid = crate::to_color(l.grid_color_disabled.ok_or("no grid colour")?);
+            let got = px(&window, &shot, cell.x + cell.width - 1.0, y);
+            assert!(near(got, over(frame, grid), 1.0), "grid: {got:?}");
+        }
+    }
+    let look = table_look(&r, false)?;
+    assert_eq!(
+        look.headers.first().map(|header| header.arrow),
+        Some(MarkPaint::of(&l.sort_arrow(q(disabled)))),
+        "the sort arrow"
+    );
+    for at in [at(first.center()), at(cell.center())] {
+        for event in [press(), release()] {
+            assert!(!window.event(event, at).captured);
+        }
+    }
+    window.focus(ID);
+    assert_eq!(window.focused(), None);
+    let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
+    assert!(!window.event(down, at(cell.center())).captured);
+    assert_eq!(*log.borrow(), vec![]);
+    Ok(())
+}
+
+/// A selected row's cells are each filled to their corners, square, the
+/// grid between them (K152).
+#[test]
+fn a_selected_row_is_square_and_covers_its_cells() -> TestResult {
+    let r = kde();
+    let spec = Spec {
+        selected: Some(1),
+        ..Spec::default()
+    };
+    let (mut window, _) = table_of(&r, spec)?;
+    window.focus(ID);
+    let (_, _, rows) = nodes(&window);
+    let row = rows.get(1).ok_or("no row")?;
+    let selected = fill(&r.list.highlight(q(WidgetState::SELECTED)))?;
+    let grid = crate::to_color(r.list.grid_color);
+    let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+    for cell in row {
+        let last = (cell.x + cell.width - 2.0, cell.y + cell.height - 2.0);
+        for (x, y) in [(cell.x, cell.y), last] {
+            assert!(near(px(&window, &shot, x, y), selected, 2.0), "({x}, {y})");
+        }
+        let line = (cell.x + cell.width - 1.0, cell.center_y());
+        assert!(near(px(&window, &shot, line.0, line.1), grid, 2.0));
+    }
+    Ok(())
+}
+
+/// The sort arrow is `marks.arrow` at the chevron's size and stroke, up
+/// for an ascending sort under kde-breeze (K47), down for a descending one,
+/// none where the theme does not state its way.
+#[test]
+fn the_sort_arrow_points_up_for_ascending() -> TestResult {
+    let r = kde();
+    let shape = r.marks.arrow.as_ref().ok_or("no arrow")?;
+    let chevron = r.combo_box.chevron(WidgetState::NONE);
+    let look = table_look(&r, true)?;
+    let arrows = look.arrows.ok_or("no arrows")?;
+    let written = |turn| Written::of(shape, &chevron, turn).map_err(|_| "unwritten");
+    assert_eq!(arrows.ascending, written(Turn::Up)?);
+    assert_eq!(arrows.descending, written(Turn::Down)?);
+    let mut r = kde();
+    r.list.ascending_arrow_up = None;
+    assert!(table_look(&r, true)?.arrows.is_none());
+    let mut r = kde();
+    r.marks.arrow = None;
+    assert_eq!(table_look(&r, true).err(), Some(Unmapped("marks.arrow")));
+    Ok(())
+}
+
+/// A centred title moves half the arrow and its gap towards the leading
+/// side in a sorted column (K163, K170); the arrow stands flush with the
+/// header's trailing padding.
+#[test]
+fn a_sorted_title_makes_room_for_the_arrow() -> TestResult {
+    let r = kde();
+    let look = table_look(&r, true)?;
+    let arrows = look.arrows.as_ref().ok_or("no arrows")?;
+    let title = |sorts: Vec<Option<Sort>>| -> Result<Rectangle, Box<dyn std::error::Error>> {
+        let spec = Spec {
+            widths: vec![Length::Fixed(100.0), Length::Fixed(100.0)],
+            sorts,
+            ..Spec::default()
+        };
+        let (window, _) = table_of(&r, spec)?;
+        let table = Layout::new(&window.node);
+        Ok(table
+            .children()
+            .next()
+            .and_then(|header| header.children().next())
+            .ok_or("no title")?
+            .bounds())
+    };
+    let plain = title(vec![None, None])?;
+    let sorted = title(vec![Some(Sort::Ascending), None])?;
+    assert_eq!(
+        plain.x - sorted.x,
+        (arrows.ascending.size + look.arrow_gap) / 2.0
+    );
+    Ok(())
+}
+
+/// The headers follow the cells' horizontal scroll: after the wheel moves
+/// the cells left, a press where the first header stood sorts by a later
+/// column.
+#[test]
+fn the_header_follows_the_horizontal_scroll() -> TestResult {
+    let r = kde();
+    let spec = Spec {
+        widths: vec![Length::Fixed(200.0), Length::Fixed(200.0)],
+        sorts: vec![None, None],
+        ..Spec::default()
+    };
+    let (mut window, log) = table_of(&r, spec)?;
+    let (table, headers, _) = nodes(&window);
+    let first = *headers.first().ok_or("no header")?;
+    let _ = send(
+        &mut window,
+        Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Pixels { x: -150.0, y: 0.0 },
+        }),
+        at(table.center()),
+    );
+    // The cells scroll to their end: 400 wide in a view of 296.
+    let scrolled = state_of::<State>(&window.tree).map(|state| state.scrolled);
+    assert_eq!(scrolled, Some(400.0 - (table.width - 4.0)));
+    // Before the scroll, the first header's; after it, the second's.
+    let point = Point::new(first.x + 150.0, first.center_y());
+    let _ = send(&mut window, press(), at(point));
+    let _ = send(&mut window, release(), at(point));
+    assert_eq!(*log.borrow(), vec![Sent::Sort(1)]);
+    Ok(())
+}
+
+/// The keys as `QTableView::moveCursor` moves a table's current cell, rows
+/// selected: Home and End alone move the column and leave the row (taken,
+/// nothing sent); Control with Home or End the first or the last row; Page
+/// Up and Page Down by the view; with no row chosen each key chooses the
+/// first.
+#[test]
+fn the_tables_keys_follow_qtableview() -> TestResult {
+    let r = kde();
+    let control = |named| {
+        crate::widgets::drop_down::tests::held_key(
+            keyboard::Key::Named(named),
+            None,
+            false,
+            keyboard::Modifiers::CTRL,
+        )
+    };
+    let key = |named| key_event(keyboard::Key::Named(named), None, false);
+    let spec = || Spec {
+        rows: 12,
+        selected: Some(5),
+        height: Length::Fill,
+        ..Spec::default()
+    };
+    let (mut window, log) = table_of(&r, spec())?;
+    window.focus(ID);
+    for named in [key::Named::Home, key::Named::End] {
+        assert!(send(&mut window, key(named), mouse::Cursor::Unavailable));
+    }
+    assert_eq!(*log.borrow(), vec![], "Home and End leave the row");
+    let (mut window, log) = table_of(&r, spec())?;
+    window.focus(ID);
+    let _ = send(
+        &mut window,
+        control(key::Named::End),
+        mouse::Cursor::Unavailable,
+    );
+    let (mut window2, log2) = table_of(&r, spec())?;
+    window2.focus(ID);
+    let _ = send(
+        &mut window2,
+        control(key::Named::Home),
+        mouse::Cursor::Unavailable,
+    );
+    assert_eq!(*log.borrow(), vec![Sent::Row(11)], "Ctrl+End");
+    assert_eq!(*log2.borrow(), vec![Sent::Row(0)], "Ctrl+Home");
+    // K271: given the focus with none chosen, the first cell is current,
+    // unselected; Home and Up stay on it and change nothing.
+    for (named, want) in [
+        (key::Named::Home, None),
+        (key::Named::ArrowUp, None),
+        (key::Named::ArrowDown, Some(Sent::Row(1))),
+    ] {
+        let (mut window, log) = table_of(
+            &r,
+            Spec {
+                selected: None,
+                ..spec()
+            },
+        )?;
+        window.focus(ID);
+        assert!(send(&mut window, key(named), mouse::Cursor::Unavailable));
+        assert_eq!(
+            log.borrow().first().copied(),
+            want,
+            "{named:?}, none chosen"
+        );
+    }
+    let (mut window, log) = table_of(&r, spec())?;
+    window.focus(ID);
+    let _ = send(
+        &mut window,
+        key(key::Named::PageDown),
+        mouse::Cursor::Unavailable,
+    );
+    let _ = send(
+        &mut window,
+        key(key::Named::PageUp),
+        mouse::Cursor::Unavailable,
+    );
+    let sent = log.borrow().clone();
+    assert_eq!(sent.len(), 2, "{sent:?}");
+    assert!(
+        matches!(sent.first(), Some(Sent::Row(down)) if *down > 5),
+        "{sent:?}"
+    );
+    Ok(())
+}
+
+/// K274 (1): in a table of 12 rows whose view is 166 high (five rows of
+/// 30 whole and part of row 5), Page Down from (0, 0), which Tab made
+/// current, makes (5, 0) current and chooses row 5, which is scrolled just
+/// so far that it is wholly in view.
+#[test]
+fn page_down_reaches_the_row_partly_in_view() -> TestResult {
+    let r = kde();
+    let spec = |height| Spec {
+        rows: 12,
+        height: Length::Fixed(height),
+        ..Spec::default()
+    };
+    let (window, _) = table_of(&r, spec(200.0))?;
+    let view = view_of(Layout::new(&window.node)).ok_or("no view")?;
+    let (mut window, log) = table_of(&r, spec(200.0 + 166.0 - view.height))?;
+    let view = view_of(Layout::new(&window.node)).ok_or("no view")?;
+    assert!((view.height - 166.0).abs() < 0.01, "{view:?}");
+    tab_in(&mut window);
+    let away = mouse::Cursor::Unavailable;
+    assert!(send(&mut window, plain_key(key::Named::PageDown), away));
+    assert_eq!(*log.borrow(), vec![Sent::Row(5)]);
+    let (_, _, rows) = nodes(&window);
+    let row = *rows.get(5).and_then(|row| row.first()).ok_or("no row")?;
+    let needed = row.y + row.height - (view.y + view.height);
+    assert!(needed > 0.0, "row 5 partly out of view: {needed}");
+    let area = window.tree.children.get(2).ok_or("no area")?;
+    let offset = offset_of(area).ok_or("no scroll")?;
+    assert!((offset.y - needed).abs() < 0.01, "{offset:?} for {needed}");
+    Ok(())
+}
+
+/// Page Up as `QTableView::moveCursor` takes it with the grid shown: the
+/// selected row's visual rectangle is a row less its grid line, so from
+/// row 20 of rows 30 high in a view 299 high it lands on row 10, where a
+/// row with no line under it would land on row 11 (the I11 review's case).
+#[test]
+fn page_up_measures_from_the_row_above_its_grid_line() {
+    use super::super::rows::{Keys, key_target};
+    let rows: Vec<Rectangle> = (0..30)
+        .map(|i| Rectangle::new(Point::new(0.0, 30.0 * i as f32), Size::new(100.0, 30.0)))
+        .collect();
+    let page_up = |grid| {
+        key_target(
+            (key::Named::PageUp, false),
+            Keys::Table,
+            Some(20),
+            &rows,
+            Some(299.0),
+            grid,
+        )
+    };
+    assert_eq!(page_up(1.0), Some(10));
+    assert_eq!(page_up(0.0), Some(11));
+}
+
+/// The table of [`table_of`]'s columns under `r` in a window whose frames
+/// are taken at set times.
+fn followed(r: &ResolvedTheme) -> Result<Timed<'static>, Box<dyn std::error::Error>> {
+    let columns = vec![Column::new(label("Name")), Column::new(label("Size"))];
+    let rows = vec![vec![label("Cell"), label("Cell")]];
+    let table = Table::new(r, columns, rows, None, |_| ())?
+        .height(Length::Fixed(120.0))
+        .id(widget::Id::new(ID));
+    Ok(Timed::new(table.into(), SIZE)?)
+}
+
+/// K194 on the frame round a table: its line fades as a field's.
+#[test]
+fn the_frames_focus_fade_starts_from_the_hovered_line() -> TestResult {
+    let r = lined(|patch, state, part| patch.list(ListRule::new().states(state).container(part)));
+    let columns = vec![Column::new(label("Name"))];
+    let table = Table::new(&r, columns, vec![vec![label("Cell")]], None, |_| ())?
+        .height(Length::Fixed(120.0))
+        .id(widget::Id::new(ID));
+    assert_focus_fades_from_the_hovered_line(
+        table.into(),
+        SIZE,
+        (0, 60),
+        Point::new(20.0, 90.0),
+        ID,
+    )
+}
+
+/// K200: a header's hovered fill fades over 100 ms each way and starts
+/// again where it turns; of the headers going off the last alone is drawn
+/// so; at once under less motion.
+#[test]
+fn a_hovered_headers_fill_fades_and_starts_again() -> TestResult {
+    let none = mouse::Cursor::Unavailable;
+    let mut t = followed(&kde())?;
+    let (_, headers, _) = nodes(&t.window);
+    let [a, b] = headers.as_slice() else {
+        return Err("two headers".into());
+    };
+    let (first, second) = (
+        at(Point::new(a.x + 3.0, a.y + 3.0)),
+        at(Point::new(b.x + 3.0, b.y + 3.0)),
+    );
+    let [a, b] = [a, b].map(|h| ((h.x + 3.0) as u32, (h.y + 3.0) as u32));
+    let rest = t.at(0, none).px(a);
+    assert_eq!(t.at(100, first).px(a), rest, "the fade's start");
+    assert!(t.redraw);
+    let half = t.at(150, first).px(a);
+    let hovered = t.at(200, first).px(a);
+    assert_ne!(hovered, rest);
+    assert_between(half, rest, hovered, 0.5, "coming on");
+
+    let _ = t.at(300, second);
+    let frame = t.at(350, second);
+    assert_between(frame.px(a), hovered, rest, 0.5, "the first going off");
+    assert_between(frame.px(b), rest, hovered, 0.5, "the second coming on");
+    let frame = t.at(360, none);
+    assert_eq!(frame.px(b), hovered, "off from whole");
+    assert_eq!(frame.px(a), rest, "the earlier one gone");
+    assert_between(t.at(410, none).px(b), hovered, rest, 0.5, "going off");
+    assert_eq!(t.at(420, second).px(b), rest, "on from none");
+
+    for motion in [MotionPreference::None, MotionPreference::Reduced] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::light().with_motion(motion));
+        let mut t = followed(&r)?;
+        assert_eq!(t.at(0, none).px(a), rest);
+        assert_eq!(t.at(100, first).px(a), hovered, "{motion:?}");
+        assert_eq!(t.at(200, none).px(a), rest, "{motion:?}");
+    }
+    Ok(())
+}
+
+/// The first and the last row keep inside the frame's rounded corners: no
+/// pixel whose centre lies outside the frame's inside, its line's inner
+/// edge rounded by `inner_radius`, takes the selection's fill, the last
+/// row selected (its foot at the frame's foot) or the first (under the
+/// header, which keeps inside the top corners the same way).
+#[test]
+fn the_first_and_last_rows_keep_inside_the_frames_corners() -> TestResult {
+    let r = kde();
+    let look = table_look(&r, true)?;
+    let radius = look.inner_radius;
+    assert!(radius > 0.0, "kde-breeze's frame is rounded");
+    let [top, right, bottom, left] = look.frame.rest().line_sides();
+    let selected = fill(&r.list.highlight(q(WidgetState::SELECTED)))?;
+    for row in [0, 2] {
+        let spec = Spec {
+            selected: Some(row),
+            ..Spec::default()
+        };
+        let (mut window, _) = table_of(&r, spec)?;
+        window.focus(ID);
+        let (table, _, _) = nodes(&window);
+        let inside = Rectangle {
+            x: table.x + left,
+            y: table.y + top,
+            width: table.width - left - right,
+            height: table.height - top - bottom,
+        };
+        let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+        let corners = [
+            (inside.x + radius, inside.y + radius),
+            (inside.x + inside.width - radius, inside.y + radius),
+            (inside.x + radius, inside.y + inside.height - radius),
+            (
+                inside.x + inside.width - radius,
+                inside.y + inside.height - radius,
+            ),
+        ];
+        for (cx, cy) in corners {
+            let (x0, y0) = ((cx - radius).floor(), (cy - radius).floor());
+            for dy in 0..(2.0 * radius).ceil() as u32 {
+                for dx in 0..(2.0 * radius).ceil() as u32 {
+                    let (x, y) = (x0 + dx as f32, y0 + dy as f32);
+                    let (ox, oy) = (x + 0.5 - cx, y + 0.5 - cy);
+                    let outward = ox * (inside.center_x() - cx) <= 0.0
+                        && oy * (inside.center_y() - cy) <= 0.0;
+                    if !outward || (ox * ox + oy * oy).sqrt() <= radius + 0.5 {
+                        continue;
+                    }
+                    let got = px(&window, &shot, x, y);
+                    assert!(!near(got, selected, 2.0), "row {row}: ({x}, {y}) {got:?}");
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Every preset's table keeps its headers, its rows and its bars inside its
+/// frame's rounded corners, the first row selected and the last, the bars
+/// beside the rows and over them, its rows all shown and cut; a disabled one
+/// too.
+#[test]
+fn every_table_keeps_inside_its_frames_corners() -> TestResult {
+    for preset in Preset::ALL {
+        for overlay in [false, true] {
+            let mut r = native_theme::Theme::preset(*preset).resolve(&ThemeContext::light());
+            r.scrollbar.overlay_mode = overlay;
+            for (enabled, rows, selected, height, width) in [
+                (true, 20, 0, Length::Fixed(120.0), Length::Shrink),
+                (true, 20, 0, Length::Fixed(120.0), Length::Fixed(250.0)),
+                (true, 2, 1, Length::Shrink, Length::Shrink),
+                (false, 20, 0, Length::Fixed(120.0), Length::Fixed(250.0)),
+                (false, 2, 1, Length::Shrink, Length::Shrink),
+            ] {
+                let look = table_look(&r, enabled)?;
+                let spec = Spec {
+                    widths: vec![width; 2],
+                    rows,
+                    // iced clips a text to a rectangle alone: no text.
+                    cell: " ",
+                    height,
+                    selected: Some(selected),
+                    stripes: Some(true),
+                    enabled,
+                    ..Spec::default()
+                };
+                let (mut window, _) = table_of(&r, spec)?;
+                let what = format!(
+                    "{preset:?}, overlay {overlay}, enabled {enabled}, {rows} rows, {width:?}"
+                );
+                assert_kept_in_the_corners(&mut window, &look.frame.looks, &what)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Where the frame's rounded inside touches the headers and the cells,
+/// adwaita with no padding in its frame, its corners 12 round and its
+/// headers red, their fills are rounded with it: the headers' at its top,
+/// the last row's at its foot. The first row is square under the headers,
+/// where no corner of the frame lies.
+#[test]
+fn headers_and_cells_are_rounded_only_at_the_frames_corners() -> TestResult {
+    let frame = native_theme::PartPatch::new()
+        .corners(native_theme::Corners::uniform(12.0))
+        .padding(native_theme::Edges::all(0.0));
+    let red = native_theme::Paint::solid(native_theme::Color::rgb(1.0, 0.0, 0.0));
+    let header = native_theme::PartPatch::new().fill(red);
+    let rule = ListRule::new().container(frame).header(header);
+    let r = native_theme::Theme::preset(Preset::Adwaita)
+        .with_patch(native_theme::ThemePatch::new().list(rule))
+        .resolve(&ThemeContext::light());
+    let highlight = r
+        .list
+        .highlight(q(WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW));
+    assert_eq!(
+        crate::mapping::radius_of(&highlight),
+        None,
+        "its own corners"
+    );
+    let selected = fill(&highlight)?;
+    let header = fill(&r.list.header(q(WidgetState::SELECTED)))?;
+    for row in [0, 2] {
+        let spec = Spec {
+            selected: Some(row),
+            ..Spec::default()
+        };
+        let (mut window, _) = table_of(&r, spec)?;
+        let (table, headers, rows) = nodes(&window);
+        let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+        let at = |x: f32, y: f32| px(&window, &shot, x, y);
+        let (right, foot) = (table.width - 2.0, table.height - 2.0);
+        for (x, y) in [(1.0, 1.0), (right, 1.0)] {
+            assert!(!near(at(x, y), header, 2.0), "row {row}: header ({x}, {y})");
+        }
+        let top = headers.first().ok_or("no header")?;
+        let (x, y) = (top.x + 12.0, top.y);
+        let got = at(x, y);
+        assert!(
+            near(got, header, 2.0),
+            "row {row}: header ({x}, {y}) {got:?}"
+        );
+        let cell = *rows
+            .get(row)
+            .and_then(|cells| cells.first())
+            .ok_or("no cell")?;
+        if row == 0 {
+            assert!(near(at(cell.x, cell.y), selected, 2.0), "under the header");
+        } else {
+            assert!(near(at(cell.x, cell.y), selected, 2.0), "under a row");
+            assert!(!near(at(cell.x, foot), selected, 2.0), "the foot's corner");
+        }
+    }
+    Ok(())
+}
+
+/// Columns that fill a view of a fractional width end at its edge: no
+/// column rounds past it and no horizontal bar shows (the I11 review).
+/// Columns that do not take the free width keep their whole widths, but
+/// where rounded past the view.
+#[test]
+fn columns_end_at_a_fractional_views_edge() {
+    let view = 296.6;
+    for (lengths, stretch_last) in [
+        (vec![Length::Shrink, Length::Shrink], true),
+        (vec![Length::Fill, Length::FillPortion(2)], false),
+        (vec![Length::Fill, Length::FillPortion(2)], true),
+    ] {
+        let widths = widths(&lengths, &[40.2, 61.7], view, stretch_last);
+        let total: f32 = widths.iter().sum();
+        assert!((total - view).abs() < 1e-3, "{widths:?} in {view}");
+    }
+    assert_eq!(
+        widths(
+            &[Length::Shrink, Length::Shrink],
+            &[40.2, 61.7],
+            view,
+            false
+        ),
+        vec![41.0, 62.0],
+        "the free width left"
+    );
+    assert_eq!(
+        widths(
+            &[Length::Fixed(100.0), Length::Fixed(196.55)],
+            &[0.0, 0.0],
+            view,
+            false
+        ),
+        vec![100.0, 196.6],
+        "an edge rounded past the view ends at it"
+    );
+    for stretch_last in [false, true] {
+        let wide = widths(
+            &[Length::Fixed(200.0), Length::Fixed(200.0)],
+            &[0.0, 0.0],
+            view,
+            stretch_last,
+        );
+        assert_eq!(
+            wide,
+            vec![200.0, 200.0],
+            "columns past the view keep theirs"
+        );
+    }
+}
+
+/// A table in a frame of a fractional width shows no horizontal bar: its
+/// columns fill the view and stop at its edge.
+#[test]
+fn a_fractional_table_shows_no_horizontal_bar() -> TestResult {
+    let r = kde();
+    let log: Log = Rc::default();
+    let select = Rc::clone(&log);
+    let columns = vec![Column::new(label("Name")), Column::new(label("Size"))];
+    let rows = (0..3).map(|_| vec![label("Cell"), label("Cell")]).collect();
+    let table = Table::new(&r, columns, rows, None, move |i| {
+        select.borrow_mut().push(Sent::Row(i));
+    })?
+    .height(Length::Fill);
+    let element: El<'static> = iced_widget::container(Element::from(table))
+        .width(300.6)
+        .into();
+    let mut window = Window::new(element, SIZE)?;
+    let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+    let table = Layout::new(&window.node)
+        .children()
+        .next()
+        .ok_or("no table")?;
+    let last = body(table)
+        .and_then(|rows| rows.children().last())
+        .and_then(|row| row.children().last())
+        .map(|cell| cell.bounds())
+        .ok_or("no cell")?;
+    let view = view_of(table).ok_or("no view")?;
+    assert!(
+        last.x + last.width <= view.x + view.width + 1e-3,
+        "{last:?} past {view:?}"
+    );
+    // Below the last row, where a horizontal bar would stand, the frame's
+    // own fill.
+    let inside = fill(&r.list.container(q(WidgetState::NONE)))?;
+    let under = last.y + last.height + 4.0;
+    assert!(under < view.y + view.height, "room under the rows");
+    assert!(near(
+        px(&window, &shot, view.center_x(), view.y + view.height - 2.0),
+        inside,
+        2.0
+    ));
+    Ok(())
+}
+
+/// A table of kde-breeze from right to left, 400 wide in a narrower view.
+fn wide_rtl() -> Result<Window<'static>, Box<dyn std::error::Error>> {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
+    let spec = Spec {
+        widths: vec![Length::Fixed(200.0), Length::Fixed(200.0)],
+        ..Spec::default()
+    };
+    let (mut window, _) = table_of(&r, spec)?;
+    let _ = window.redraw_at(iced_core::time::Instant::now());
+    Ok(window)
+}
+
+/// The cells' horizontal scroll in a table's `window`, from the left.
+fn scrolled(window: &Window<'_>) -> Option<f32> {
+    state_of::<State>(&window.tree).map(|state| state.scrolled)
+}
+
+/// From right to left a wide table's horizontal bar answers as it is
+/// drawn: a press on its handle leaves the scroll, the handle dragged to
+/// the left end shows the last column, to the right end the first again,
+/// and the wheel over the bar moves the cells as over them.
+#[test]
+fn a_wide_tables_bar_from_right_to_left_moves_as_drawn() -> TestResult {
+    let mut window = wide_rtl()?;
+    let (table, _, _) = nodes(&window);
+    let view = view_of(Layout::new(&window.node)).ok_or("no view")?;
+    let end = 400.0 - view.width;
+    assert_eq!(scrolled(&window), Some(end), "opens at the right end");
+    // The groove lies between the view and the frame; the handle at its
+    // right end.
+    let y = (view.y + view.height + table.y + table.height) / 2.0;
+    let handle = Point::new(view.x + view.width - 10.0, y);
+    let _ = send(&mut window, press(), at(handle));
+    assert_eq!(scrolled(&window), Some(end), "pressed");
+    let left = Point::new(view.x - 100.0, y);
+    let moved = |position| Event::Mouse(mouse::Event::CursorMoved { position });
+    let _ = send(&mut window, moved(left), at(left));
+    assert_eq!(scrolled(&window), Some(0.0), "dragged to the left end");
+    let right = Point::new(view.x + view.width + 100.0, y);
+    let _ = send(&mut window, moved(right), at(right));
+    assert_eq!(scrolled(&window), Some(end), "and to the right end");
+
+    let wheel = |x| {
+        Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Pixels { x, y: 0.0 },
+        })
+    };
+    let over = |point| -> Result<Vec<Option<f32>>, Box<dyn std::error::Error>> {
+        let mut window = wide_rtl()?;
+        Ok([40.0, -15.0]
+            .into_iter()
+            .map(|x| {
+                let _ = send(&mut window, wheel(x), at(point));
+                scrolled(&window)
+            })
+            .collect())
+    };
+    let cells = over(view.center())?;
+    assert_eq!(cells, vec![Some(end - 40.0), Some(end - 25.0)]);
+    assert_eq!(over(Point::new(view.center_x(), y))?, cells);
+    Ok(())
+}
+
+/// From right to left a table wider than its view opens on its first
+/// column, at the right end, its header over it.
+#[test]
+fn a_wide_table_from_right_to_left_opens_on_its_first_column() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
+    let spec = Spec {
+        widths: vec![Length::Fixed(200.0), Length::Fixed(200.0)],
+        sorts: vec![Some(Sort::Ascending), None],
+        ..Spec::default()
+    };
+    let (mut window, log) = table_of(&r, spec)?;
+    let _ = window.redraw_at(iced_core::time::Instant::now());
+    let (table, headers, rows) = nodes(&window);
+    let view = view_of(Layout::new(&window.node)).ok_or("no view")?;
+    let scrolled = state_of::<State>(&window.tree)
+        .map(|state| state.scrolled)
+        .ok_or("no state")?;
+    let first = rows.first().and_then(|row| row.first()).ok_or("no cell")?;
+    let shown_first = first.x - scrolled;
+    assert!(
+        (shown_first + first.width - (view.x + view.width)).abs() < 1e-3,
+        "the first column's right edge {} at the view's {}",
+        shown_first + first.width,
+        view.x + view.width
+    );
+    let header = headers.first().ok_or("no header")?;
+    assert_eq!(header.x, first.x, "the header over its column");
+    // A click on the right end sorts by the first column.
+    let point = Point::new(view.x + view.width - 20.0, header.center_y());
+    let _ = send(&mut window, press(), at(point));
+    let _ = send(&mut window, release(), at(point));
+    assert_eq!(*log.borrow(), vec![Sent::Sort(0)]);
+    // The sort arrow stands at the header's leading padding from right to
+    // left: inside the shown part of the first header.
+    let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+    let text = crate::to_color(r.list.header_label(q(WidgetState::NONE)).color);
+    let shown = Rectangle {
+        x: header.x - scrolled,
+        ..*header
+    };
+    let found = (shown.x as u32..(shown.x + shown.width) as u32)
+        .any(|x| near(px(&window, &shot, x as f32, shown.center_y()), text, 40.0));
+    assert!(found, "the header's title and arrow shown at {shown:?}");
+    assert!(table.width < 400.0, "wider than its view");
+    Ok(())
+}
+
+/// A press on a table's header with any mouse button gives the table the
+/// focus, at the press, on a section that sorts and on one that does not
+/// (measured on Breeze, Qt 6.12.1: the view's own `StrongFocus` through its
+/// header's `NoFocus`); it sends nothing and chooses nothing, and, as in
+/// KDE's table choosing rows, makes no cell current, the left button's too
+/// (K274 (3)): Down then makes (0, 0) current and chooses row 0, or moves
+/// from the chosen row 1 to (2, 0).
+#[test]
+fn a_press_on_the_header_gives_the_table_the_focus() -> TestResult {
+    let r = kde();
+    let buttons = [
+        mouse::Button::Left,
+        mouse::Button::Right,
+        mouse::Button::Middle,
+    ];
+    for button in buttons {
+        for (selected, next) in [(None, 0), (Some(1), 2)] {
+            let next = vec![Sent::Row(next)];
+            for section in [0, 1] {
+                let spec = Spec {
+                    sorts: vec![Some(Sort::Ascending), None],
+                    rows: 4,
+                    selected,
+                    ..Spec::default()
+                };
+                let (mut window, log) = table_of(&r, spec)?;
+                let (_, headers, _) = nodes(&window);
+                let header = headers.get(section).ok_or("no header")?.center();
+                let pressed = Event::Mouse(mouse::Event::ButtonPressed(button));
+                let _ = send(&mut window, pressed, at(header));
+                let what = format!("{button:?}, section {section}, {selected:?}");
+                assert_eq!(window.focused(), Some(widget::Id::new(ID)), "{what}");
+                assert!(log.borrow().is_empty(), "{what}");
+                let down = keyboard::Key::Named(key::Named::ArrowDown);
+                let _ = send(&mut window, key_event(down, None, false), at(header));
+                assert_eq!(*log.borrow(), next, "{what}");
+                assert_eq!(column_of(&window), Some(0), "{what}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The header's press with any button takes the focus from a field of
+/// iced's, which only a left press elsewhere takes it from, in a window that
+/// [`crate::window_scale`] wraps: one widget holds it, and a right press
+/// that gives it to none leaves it where it is.
+#[test]
+fn a_press_on_the_header_leaves_one_widget_focused() -> TestResult {
+    const FIELD: &str = "field";
+    let r = kde();
+    for button in [
+        mouse::Button::Left,
+        mouse::Button::Right,
+        mouse::Button::Middle,
+    ] {
+        let table = Table::new(
+            &r,
+            vec![Column::new(label("Name"))],
+            vec![vec![label("Cell")]],
+            None,
+            |_| (),
+        )?
+        .id(widget::Id::new(ID));
+        let field = iced_widget::text_input("", "").id(FIELD).on_input(|_| ());
+        let page = iced_widget::column![field, table];
+        let mut window = Window::new(crate::window_scale(Some(1.0), page), SIZE)?;
+        let header = Layout::new(&window.node)
+            .children()
+            .last()
+            .and_then(|table| table.children().next())
+            .ok_or("no header")?
+            .bounds()
+            .center();
+        let pressed = Event::Mouse(mouse::Event::ButtonPressed(button));
+        window.focus(FIELD);
+        if button != mouse::Button::Left {
+            let below = Point::new(header.x, SIZE.height - 1.0);
+            let _ = send(&mut window, pressed.clone(), at(below));
+            assert_eq!(window.focused(), Some(widget::Id::new(FIELD)), "{button:?}");
+        }
+        let _ = send(&mut window, pressed, at(header));
+        assert_eq!(window.focused(), Some(widget::Id::new(ID)), "{button:?}");
+        let mut held = focusable::is_focused(widget::Id::new(FIELD));
+        window.operate(&mut widget::operation::black_box(&mut held));
+        let widget::operation::Outcome::Some(held) = held.finish() else {
+            return Err("no field".into());
+        };
+        assert!(!held, "{button:?}: the field kept it");
+    }
+    Ok(())
+}
+
+/// A press on the table's scroll bar gives the table the focus, as a press
+/// on a cell does (K212): after the press and a release with the pointer
+/// off the bar, the table holds the focus and the handle is drawn as in a
+/// table that held it before; nothing is chosen.
+#[test]
+fn a_press_on_the_bar_gives_the_table_the_focus() -> TestResult {
+    let r = kde();
+    let mut shots = Vec::new();
+    for focused_before in [false, true] {
+        let spec = Spec {
+            rows: 20,
+            height: Length::Fill,
+            ..Spec::default()
+        };
+        let (mut window, log) = table_of(&r, spec)?;
+        if focused_before {
+            window.focus(ID);
+        }
+        // The scroll area, its bars beside the cells' view.
+        let view = Layout::new(&window.node)
+            .children()
+            .last()
+            .ok_or("no area")?
+            .bounds();
+        let bar = Point::new(view.x + view.width - 4.0, view.center_y());
+        let off = Point::new(view.x + 20.0, view.center_y());
+        let moved = |position| Event::Mouse(mouse::Event::CursorMoved { position });
+        let _ = send(&mut window, moved(bar), at(bar));
+        assert!(
+            send(&mut window, press(), at(bar)),
+            "the bar takes the press"
+        );
+        let _ = send(&mut window, moved(off), at(off));
+        let _ = send(&mut window, release(), at(off));
+        assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+        assert!(log.borrow().is_empty(), "nothing chosen");
+        let shot = shot_at(&mut window, at(off));
+        shots.push(px(&window, &shot, bar.x, bar.y));
+    }
+    assert_eq!(shots.first(), shots.get(1), "the focused view's handle");
+    Ok(())
+}
+
+/// A press on a cell chooses its row and gives the table the focus; then
+/// the keys move the selection as a list's.
+#[test]
+fn a_press_selects_and_keys_move() -> TestResult {
+    let r = kde();
+    let (mut window, log) = table_of(&r, Spec::default())?;
+    let (_, _, rows) = nodes(&window);
+    let cell = *rows.get(1).and_then(|row| row.get(1)).ok_or("no cell")?;
+    let (captured, published) = send_told(&mut window, press(), at(cell.center()));
+    assert!(captured);
+    assert_eq!(published, 1);
+    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    assert_eq!(*log.borrow(), vec![Sent::Row(1)]);
+    let key = |named| key_event(keyboard::Key::Named(named), None, true);
+    let spec = Spec {
+        selected: Some(1),
+        ..Spec::default()
+    };
+    let (mut window, log) = table_of(&r, spec)?;
+    window.focus(ID);
+    for named in [
+        key::Named::ArrowDown,
+        key::Named::ArrowUp,
+        key::Named::ArrowUp,
+    ] {
+        assert!(send(&mut window, key(named), mouse::Cursor::Unavailable));
+    }
+    assert_eq!(
+        *log.borrow(),
+        vec![Sent::Row(2), Sent::Row(0), Sent::Row(0)]
+    );
+    Ok(())
+}
+
+/// K248: a title of the crate's own stands in `SELECTED`'s font while its
+/// column holds a selected cell, and no column is wider then: the width is
+/// the larger font's in both.
+#[test]
+fn a_title_takes_the_selected_font_and_its_column_keeps_its_width() -> TestResult {
+    let large = ListRule::new()
+        .states(WidgetState::SELECTED)
+        .header_label(native_theme::TextPatch::new().size_px(20.0));
+    let plain = kde();
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(native_theme::ThemePatch::new().list(large))
+        .resolve(&ThemeContext::light());
+    let table = |r: &ResolvedTheme, selected| {
+        let columns = vec![Column::titled(r, "ooooooo"), Column::titled(r, "oo")];
+        let rows = vec![vec![label("o"), label("o")]];
+        Table::new(r, columns, rows, selected, |_| ())
+            .map(|table| Window::new(table.into(), SIZE))?
+            .map_err(Into::<Box<dyn std::error::Error>>::into)
+    };
+    let shown = |window: &Window<'_>| -> Option<(f32, Rectangle)> {
+        let header = Layout::new(&window.node).children().next()?;
+        let line = header.children().next()?.children().next()?;
+        Some((header.bounds().width, line.bounds()))
+    };
+    let of = |r, selected| -> Result<(f32, Rectangle), Box<dyn std::error::Error>> {
+        Ok(shown(&table(r, selected)?).ok_or("no title")?)
+    };
+    let (small, rest, chosen) = (of(&plain, None)?, of(&r, None)?, of(&r, Some(0))?);
+    assert_eq!(rest.0, chosen.0, "the column moves");
+    assert!(rest.0 > small.0, "{} is not over {}", rest.0, small.0);
+    assert_eq!(rest.1.width, small.1.width, "unselected");
+    assert!(chosen.1.width > rest.1.width, "selected");
+    assert!((rest.1.center_x() - chosen.1.center_x()).abs() < 0.01);
+    Ok(())
+}
+
+/// From right to left the columns are mirrored: the first column on the
+/// right, its grid line on its left.
+#[test]
+fn the_columns_from_right_to_left_are_mirrored() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
+    let (mut window, _) = table_of(&r, Spec::default())?;
+    let (table, headers, rows) = nodes(&window);
+    let (Some(first), Some(second)) = (headers.first(), headers.get(1)) else {
+        return Err("no headers".into());
+    };
+    assert!(first.x > second.x);
+    assert_eq!(first.x + first.width, table.x + table.width - 2.0);
+    let cell = rows.first().and_then(|row| row.first()).ok_or("no cell")?;
+    let grid = crate::to_color(r.list.grid_color);
+    let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+    assert!(near(px(&window, &shot, cell.x, cell.center_y()), grid, 2.0));
+    Ok(())
+}
+
+/// K256, both ways, in a view taller than the rows, striped, a row
+/// selected: each row's fill, stripe and highlight end in its cells, inside
+/// the grid; the grid's vertical line stands on each column's right edge
+/// left to right and on its left edge right to left, none on the other;
+/// the horizontal lines span the columns; below the last row the view is
+/// the frame's fill, no stripe and no line. The first column stands at the
+/// view's near edge, at its right right to left. As a `QTableView`'s, the
+/// columns end before the view does: beside the last one each row is the
+/// frame's fill, and the headers' row is `list.header_rest`, the resting
+/// header's fill over K227's paler line (#e6e6e6), however the sections
+/// over the selected row are drawn, the last section keeping its
+/// trailing separator. Where the last column takes the rest, its far edge
+/// is the view's and no separator follows it.
+#[test]
+fn rows_and_grid_end_at_the_columns_both_ways() -> TestResult {
+    const REST_LINE: Color = Color::from_rgb8(0xe6, 0xe6, 0xe6);
+    for (direction, stretch_last) in [
+        (Direction::Ltr, false),
+        (Direction::Rtl, false),
+        (Direction::Ltr, true),
+        (Direction::Rtl, true),
+    ] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::light().with_direction(direction));
+        let spec = Spec {
+            widths: vec![Length::Shrink; 3],
+            sorts: vec![None; 3],
+            selected: Some(1),
+            stripes: Some(true),
+            height: Length::Fixed(190.0),
+            stretch_last,
+            ..Spec::default()
+        };
+        let (mut window, _) = table_of(&r, spec)?;
+        window.focus(ID);
+        let (table, headers, rows) = nodes(&window);
+        let view = view_of(Layout::new(&window.node)).ok_or("no view")?;
+        let grid = crate::to_color(r.list.grid_color);
+        let inside = fill(&r.list.container(q(WidgetState::NONE)))?;
+        let stripe = fill(&r.list.row(table_query(WidgetState::NONE, true)))?;
+        let selected = fill(&r.list.highlight(q(WidgetState::SELECTED)))?;
+        let rest_fill = fill(&r.list.header_rest(q(WidgetState::NONE)))?;
+        assert_eq!(rest_fill, fill(&r.list.header(q(WidgetState::NONE)))?);
+        let section_line = over(
+            fill(&r.list.header(q(WidgetState::SELECTED)))?,
+            fill(&r.list.header_separator(q(WidgetState::NONE)))?,
+        );
+        let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+        let rtl = direction == Direction::Rtl;
+        let what = |at: &str| format!("{direction:?}, stretched {stretch_last}: {at}");
+        let last = headers.last().ok_or("no headers")?;
+        let (trailing, rest) = if rtl {
+            (last.x, Some((view.x, last.x)))
+        } else {
+            (
+                last.x + last.width - 1.0,
+                Some((last.x + last.width, view.x + view.width)),
+            )
+        };
+        let rest = rest.filter(|_| !stretch_last);
+        let middle = last.center_y();
+        let foot = last.y + last.height - 1.0;
+        assert_eq!(
+            near(px(&window, &shot, trailing, middle), section_line, 2.0),
+            !stretch_last,
+            "{}",
+            what("the last section's trailing separator")
+        );
+        match rest {
+            Some((from, to)) => {
+                assert!(to - from > 20.0, "{}", what("a rest"));
+                let x = (from + to) / 2.0;
+                assert!(
+                    near(px(&window, &shot, x, middle), rest_fill, 2.0),
+                    "{}",
+                    what("the rest's fill")
+                );
+                assert!(
+                    near(px(&window, &shot, x, foot), REST_LINE, 2.0),
+                    "{}",
+                    what("the rest's line")
+                );
+            }
+            None => assert_eq!(
+                if rtl { last.x } else { last.x + last.width },
+                if rtl { view.x } else { view.x + view.width },
+                "{}",
+                what("the last section ends at the view")
+            ),
+        }
+        for (i, row) in rows.iter().enumerate() {
+            let own = match i {
+                1 => selected,
+                _ if i % 2 == 1 => stripe,
+                _ => inside,
+            };
+            for (c, cell) in row.iter().enumerate() {
+                let (line, open) = if rtl {
+                    (cell.x, cell.x + cell.width - 1.0)
+                } else {
+                    (cell.x + cell.width - 1.0, cell.x)
+                };
+                let y = cell.center_y();
+                let at = what(&format!("row {i}, column {c}"));
+                assert!(near(px(&window, &shot, line, y), grid, 2.0), "{at}: line");
+                assert!(near(px(&window, &shot, open, y), own, 2.0), "{at}: no line");
+                let foot = cell.y + cell.height - 1.0;
+                for x in [cell.x, cell.center_x(), cell.x + cell.width - 1.0] {
+                    assert!(
+                        near(px(&window, &shot, x, foot), grid, 2.0),
+                        "{at}: foot {x}"
+                    );
+                }
+            }
+            let (Some(first), Some(last)) = (row.first(), row.last()) else {
+                return Err("no cells".into());
+            };
+            let (near_end, far_end) = if rtl {
+                (first.x + first.width, last.x)
+            } else {
+                (first.x, last.x + last.width)
+            };
+            let (from, to) = (near_end.min(far_end), near_end.max(far_end));
+            let near_edge = if rtl { view.x + view.width } else { view.x };
+            assert_eq!(near_end, near_edge, "{}", what("the first column"));
+            match rest {
+                None => assert_eq!(
+                    (from, to),
+                    (view.x, view.x + view.width),
+                    "{}",
+                    what("the row")
+                ),
+                Some((rest_from, rest_to)) => {
+                    assert_eq!(
+                        if rtl { from } else { to },
+                        if rtl { rest_to } else { rest_from },
+                        "{}",
+                        what("the row ends where the header's rest starts")
+                    );
+                    let x = (rest_from + rest_to) / 2.0;
+                    let y = first.center_y();
+                    assert!(
+                        near(px(&window, &shot, x, y), inside, 2.0),
+                        "{}",
+                        what(&format!("row {i} beside the last column"))
+                    );
+                }
+            }
+        }
+        let last = rows.last().and_then(|row| row.first()).ok_or("no rows")?;
+        let below = last.y + last.height + 4.0;
+        assert!(below < view.y + view.height, "{}", what("no room below"));
+        for x in [view.x + 2.0, view.center_x(), view.x + view.width - 3.0] {
+            assert!(
+                near(px(&window, &shot, x, below), inside, 2.0),
+                "{}",
+                what(&format!("below the rows at {x}"))
+            );
+        }
+        assert!(table.contains(Point::new(view.x, below)));
+    }
+    Ok(())
+}
+
+/// `list.grid_line_after_last_column`: kde-breeze states it (K256), and the
+/// last column's cells have the grid's line at their far edge, as every
+/// other column's; where a theme leaves it unstated (adwaita), the lines
+/// stand between two columns alone, as iced's own table's, the last
+/// column's far edge the row's fill, a striped row's the stripe; both ways.
+#[test]
+fn the_last_columns_far_line_is_the_themes() -> TestResult {
+    for preset in [Preset::KdeBreeze, Preset::Adwaita] {
+        let r = native_theme::Theme::preset(preset).resolve(&ThemeContext::light());
+        let stated = (preset == Preset::KdeBreeze).then_some(true);
+        assert_eq!(r.list.grid_line_after_last_column, stated, "{preset:?}");
+        assert_eq!(r.list.rows_end_at_last_column, stated, "{preset:?}");
+    }
+    for (direction, after_last) in [
+        (Direction::Ltr, Some(true)),
+        (Direction::Rtl, Some(true)),
+        (Direction::Ltr, None),
+        (Direction::Rtl, None),
+    ] {
+        let mut r = native_theme::Theme::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::light().with_direction(direction));
+        r.list.grid_line_after_last_column = after_last;
+        let spec = Spec {
+            widths: vec![Length::Shrink; 3],
+            sorts: vec![None; 3],
+            stripes: Some(true),
+            ..Spec::default()
+        };
+        let (mut window, _) = table_of(&r, spec)?;
+        let (_, _, rows) = nodes(&window);
+        let grid = crate::to_color(r.list.grid_color);
+        let inside = fill(&r.list.container(q(WidgetState::NONE)))?;
+        let stripe = fill(&r.list.row(table_query(WidgetState::NONE, true)))?;
+        assert_ne!(stripe, inside, "the stripe tells nothing");
+        let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+        let rtl = direction == Direction::Rtl;
+        for (i, own) in [(0, inside), (1, stripe)] {
+            let row = rows.get(i).ok_or("too few rows")?;
+            for (c, cell) in row.iter().enumerate() {
+                let far = if rtl {
+                    cell.x
+                } else {
+                    cell.x + cell.width - 1.0
+                };
+                let lined = c + 1 < row.len() || after_last == Some(true);
+                let want = if lined { grid } else { own };
+                assert!(
+                    near(px(&window, &shot, far, cell.center_y()), want, 2.0),
+                    "{direction:?}, {after_last:?}: row {i}, column {c}'s far edge, lined {lined}"
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A theme stating rows that run across the view
+/// (`list.rows_end_at_last_column` `false`): beside the last column each
+/// row is drawn on to the view's far edge, a stripe, a selected row's
+/// highlight and the grid's line at its foot, the last column's far line
+/// still `list.grid_line_after_last_column`'s, where it is unstated the
+/// row's own fill with no gap; nothing below the last row; both ways.
+#[test]
+fn rows_run_across_the_view_where_the_theme_says_so() -> TestResult {
+    for (direction, after_last) in [
+        (Direction::Ltr, Some(true)),
+        (Direction::Rtl, Some(true)),
+        (Direction::Ltr, None),
+        (Direction::Rtl, None),
+    ] {
+        let mut r = native_theme::Theme::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::light().with_direction(direction));
+        r.list.rows_end_at_last_column = Some(false);
+        r.list.grid_line_after_last_column = after_last;
+        let spec = Spec {
+            widths: vec![Length::Shrink; 3],
+            sorts: vec![None; 3],
+            selected: Some(1),
+            stripes: Some(true),
+            height: Length::Fixed(190.0),
+            ..Spec::default()
+        };
+        let (mut window, _) = table_of(&r, spec)?;
+        window.focus(ID);
+        let (_, _, rows) = nodes(&window);
+        let view = view_of(Layout::new(&window.node)).ok_or("no view")?;
+        let grid = crate::to_color(r.list.grid_color);
+        let inside = fill(&r.list.container(q(WidgetState::NONE)))?;
+        let stripe = fill(&r.list.row(table_query(WidgetState::NONE, true)))?;
+        let selected = fill(&r.list.highlight(q(WidgetState::SELECTED)))?;
+        let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+        let rtl = direction == Direction::Rtl;
+        for (i, row) in rows.iter().enumerate() {
+            let own = match i {
+                1 => selected,
+                _ if i % 2 == 1 => stripe,
+                _ => inside,
+            };
+            let last = row.last().ok_or("no cells")?;
+            let (from, to) = if rtl {
+                (view.x, last.x)
+            } else {
+                (last.x + last.width, view.x + view.width)
+            };
+            assert!(
+                to - from > 20.0,
+                "{direction:?}, {after_last:?}: no room beside the columns"
+            );
+            let foot = last.y + last.height - 1.0;
+            for x in [from + 2.0, (from + to) / 2.0, to - 3.0] {
+                assert!(
+                    near(px(&window, &shot, x, last.center_y()), own, 2.0),
+                    "{direction:?}, {after_last:?}: row {i} beside the last column at {x}"
+                );
+                assert!(
+                    near(px(&window, &shot, x, foot), grid, 2.0),
+                    "{direction:?}, {after_last:?}: row {i}'s foot beside the last column at {x}"
+                );
+            }
+            let far = if rtl { last.x } else { from - 1.0 };
+            let want = if after_last == Some(true) { grid } else { own };
+            assert!(
+                near(px(&window, &shot, far, last.center_y()), want, 2.0),
+                "{direction:?}, {after_last:?}: row {i}'s last cell's far edge"
+            );
+        }
+        let last = rows.last().and_then(|row| row.first()).ok_or("no rows")?;
+        let below = last.y + last.height + 4.0;
+        assert!(
+            below < view.y + view.height,
+            "{direction:?}, {after_last:?}: no room below"
+        );
+        for x in [view.x + 2.0, view.center_x(), view.x + view.width - 3.0] {
+            assert!(
+                near(px(&window, &shot, x, below), inside, 2.0),
+                "{direction:?}, {after_last:?}: below the rows at {x}"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// The headers' rest does not hang on how much of the table is shown: a
+/// kde-breeze table whose shown part ends on its last section's trailing
+/// pixel, as where an outer scrollable's edge falls there, still draws that
+/// section's trailing separator, left to right and right to left.
+#[test]
+fn the_last_sections_separator_is_drawn_at_the_shown_parts_edge() -> TestResult {
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::light().with_direction(direction));
+        let spec = Spec {
+            widths: vec![Length::Shrink; 3],
+            sorts: vec![None; 3],
+            ..Spec::default()
+        };
+        let (mut window, _) = table_of(&r, spec)?;
+        let (_, headers, _) = nodes(&window);
+        let last = *headers.last().ok_or("no headers")?;
+        let section_line = over(
+            fill(&r.list.header(q(WidgetState::NONE)))?,
+            fill(&r.list.header_separator(q(WidgetState::NONE)))?,
+        );
+        let (trailing, shown) = if direction == Direction::Rtl {
+            let x = last.x;
+            (
+                x,
+                Rectangle::new(Point::new(x, 0.0), Size::new(SIZE.width - x, SIZE.height)),
+            )
+        } else {
+            let x = last.x + last.width;
+            (
+                x - 1.0,
+                Rectangle::new(Point::ORIGIN, Size::new(x, SIZE.height)),
+            )
+        };
+        let shot = shot_in(&mut window, mouse::Cursor::Unavailable, shown);
+        assert!(
+            near(
+                px(&window, &shot, trailing, last.center_y()),
+                section_line,
+                2.0
+            ),
+            "{direction:?}: the separator at {trailing}"
+        );
+    }
+    Ok(())
+}
+
+/// The focus rectangle's line in kde-breeze dark, and the view's Base it
+/// stands on (K267: #23262a on #141618).
+const FOCUS_LINE: Color = Color::from_rgb8(0x23, 0x26, 0x2a);
+const DARK_BASE: Color = Color::from_rgb8(0x14, 0x16, 0x18);
+
+/// A table of two columns over three rows of `r`, the row at `selected`
+/// chosen.
+fn two_by_three(r: &ResolvedTheme, selected: Option<usize>) -> Mapped<El<'static>> {
+    let columns = vec![Column::new(label("Name")), Column::new(label("Size"))];
+    let rows = (0..3).map(|_| vec![label("Cell"), label("Cell")]).collect();
+    Ok(Table::new(r, columns, rows, selected, |_| ())?
+        .id(widget::Id::new(ID))
+        .into())
+}
+
+/// A Tab press reaching the window, then the focus moved on as iced's
+/// runtime moves it for Tab: the table's focus is one a key gave.
+fn tab_in(window: &mut Window<'_>) {
+    let tab = key_event(keyboard::Key::Named(key::Named::Tab), None, false);
+    let _ = send(window, tab, mouse::Cursor::Unavailable);
+    window.operate_chained(focusable::focus_next());
+}
+
+/// K273 (3), K274 (4) and the ruling on them (no offset): from right to
+/// left the table is the mirror of the left to right one, each column's
+/// grid line at its section's left edge and the cell's box the rest of the
+/// section, and the ring of the current cell lies in that box as left to
+/// right: in kde-breeze dark after Tab, (0, 0), at the right, ringed 2
+/// inside its box's left and right and 1 inside its top and bottom, the
+/// Base inside the line, nothing on the grid line or 1 inside it.
+#[test]
+fn right_to_left_the_ring_lies_in_the_mirrored_cell() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::dark().with_direction(Direction::Rtl));
+    let away = mouse::Cursor::Unavailable;
+    let mut window = Window::new(two_by_three(&r, None)?, SIZE)?;
+    tab_in(&mut window);
+    let (_, _, rows) = nodes(&window);
+    let first = rows.first().ok_or("no row")?;
+    let (Some(&cell), Some(&beside)) = (first.first(), first.get(1)) else {
+        return Err("no cells".into());
+    };
+    assert!(beside.x < cell.x, "column 0 at the right");
+    let grid = r.separator.thickness;
+    let shot = shot_at(&mut window, away);
+    let line = |x: f32, y: f32| near(px(&window, &shot, x, y), FOCUS_LINE, 1.0);
+    let (left, right, middle) = (cell.x + grid, cell.x + cell.width, cell.center_y());
+    assert!(line(left + 2.0, middle), "left");
+    assert!(!line(left + 1.0, middle), "1 inside the box");
+    assert!(!line(cell.x, middle), "the grid line");
+    assert!(line(right - 3.0, middle), "right");
+    assert!(!line(right - 2.0, middle), "right, 1 inside the box");
+    assert!(line(cell.center_x(), cell.y + 1.0), "top");
+    assert!(
+        line(cell.center_x(), cell.y + cell.height - grid - 2.0),
+        "bottom"
+    );
+    assert!(near(px(&window, &shot, left + 3.0, middle), DARK_BASE, 1.0));
+    Ok(())
+}
+
+/// Whether the shot holds `color` at the left of `cell`'s rectangle, 2
+/// inside the cell, down its middle.
+fn ringed(window: &Window<'_>, shot: &[u8], cell: Rectangle, color: Color) -> bool {
+    near(px(window, shot, cell.x + 2.0, cell.center_y()), color, 1.0)
+}
+
+/// K267: Tab into a table with no row chosen makes its first cell current,
+/// unselected, and kde-breeze dark rings it in #23262a, 2 inside the
+/// cell's box without its grid lines at the sides, 1 inside it at the top
+/// and the bottom; the cell beside it is not ringed. The focus the
+/// application gives makes it current and rings it too (K271); a selected
+/// current cell and a table without the focus show none.
+#[test]
+fn tab_into_a_table_rings_its_first_cell() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+    let away = mouse::Cursor::Unavailable;
+    let mut window = Window::new(two_by_three(&r, None)?, SIZE)?;
+    tab_in(&mut window);
+    let (_, _, rows) = nodes(&window);
+    let first = rows.first().ok_or("no row")?;
+    let (Some(&cell), Some(&beside)) = (first.first(), first.get(1)) else {
+        return Err("no cells".into());
+    };
+    let grid = r.separator.thickness;
+    let shot = shot_at(&mut window, away);
+    let line = |x: f32, y: f32| near(px(&window, &shot, x, y), FOCUS_LINE, 1.0);
+    let (middle, right) = (cell.center_y(), cell.x + cell.width - grid);
+    assert!(line(cell.x + 2.0, middle), "left");
+    assert!(line(right - 3.0, middle), "right");
+    assert!(line(cell.center_x(), cell.y + 1.0), "top");
+    assert!(
+        line(cell.center_x(), cell.y + cell.height - grid - 2.0),
+        "bottom"
+    );
+    assert!(near(
+        px(&window, &shot, cell.x + 3.0, middle),
+        DARK_BASE,
+        1.0
+    ));
+    assert!(ringed(&window, &shot, beside, DARK_BASE), "the cell beside");
+    let mut window = Window::new(two_by_three(&r, Some(0))?, SIZE)?;
+    tab_in(&mut window);
+    let shot = shot_at(&mut window, away);
+    assert!(!ringed(&window, &shot, cell, FOCUS_LINE), "selected");
+    let mut window = Window::new(two_by_three(&r, None)?, SIZE)?;
+    window.focus(ID);
+    let shot = shot_at(&mut window, away);
+    assert!(
+        ringed(&window, &shot, cell, FOCUS_LINE),
+        "a focus the application gave (K271)"
+    );
+    let mut window = Window::new(two_by_three(&r, None)?, SIZE)?;
+    let shot = shot_at(&mut window, away);
+    assert!(ringed(&window, &shot, cell, DARK_BASE), "unfocused");
+    Ok(())
+}
+
+/// The current cell's column is the one last pressed, or moved to by Home
+/// or End: with a theme that rings a selected current cell too, a press on
+/// the second column's cell rings it, End keeps it there, Home moves the
+/// ring to the first column.
+#[test]
+fn the_current_cell_follows_presses_home_and_end() -> TestResult {
+    let red = native_theme::Color::rgb(1.0, 0.0, 0.0);
+    let stroke = native_theme::Stroke::uniform_aligned(1.0, red, native_theme::StrokeAlign::Center);
+    let rule = ListRule::new()
+        .states(WidgetState::FOCUSED)
+        .item_focus(native_theme::PartPatch::new().stroke(stroke));
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(native_theme::ThemePatch::new().list(rule))
+        .resolve(&ThemeContext::dark());
+    let red = Color::from_rgb(1.0, 0.0, 0.0);
+    let away = mouse::Cursor::Unavailable;
+    let mut window = Window::new(three_by_three(&r, None)?, SIZE)?;
+    let (_, _, rows) = nodes(&window);
+    let row = rows.get(1).ok_or("no row")?;
+    let (Some(&first), Some(&second), Some(&third)) = (row.first(), row.get(1), row.get(2)) else {
+        return Err("no cells".into());
+    };
+    let _ = send(&mut window, press(), at(second.center()));
+    let _ = send(&mut window, release(), at(second.center()));
+    window.rebuild(three_by_three(&r, Some(1))?);
+    let shot = shot_at(&mut window, away);
+    assert!(ringed(&window, &shot, second, red), "the pressed cell");
+    assert!(!ringed(&window, &shot, first, red), "not the first");
+    assert!(!ringed(&window, &shot, third, red), "not the third");
+    let key = |named| key_event(keyboard::Key::Named(named), None, false);
+    let _ = send(&mut window, key(key::Named::End), away);
+    let shot = shot_at(&mut window, away);
+    assert!(ringed(&window, &shot, third, red), "End: the last");
+    assert!(!ringed(&window, &shot, second, red), "End: not the second");
+    let _ = send(&mut window, key(key::Named::Home), away);
+    let shot = shot_at(&mut window, away);
+    assert!(ringed(&window, &shot, first, red), "Home: the first");
+    assert!(!ringed(&window, &shot, third, red), "Home: not the last");
+    Ok(())
+}
+
+/// A table of three columns and three rows, `selected` chosen.
+fn three_by_three(r: &ResolvedTheme, selected: Option<usize>) -> Mapped<El<'static>> {
+    let columns = ["Name", "Size", "Date"].map(|title| Column::new(label(title)));
+    let rows = (0..3)
+        .map(|_| vec![label("Cell"), label("Cell"), label("Cell")])
+        .collect();
+    Ok(Table::new(r, columns.into(), rows, selected, |_| ())?
+        .id(widget::Id::new(ID))
+        .into())
+}
+
+/// The spec of a table of three columns and three rows filling the
+/// window, room under its rows.
+fn three_columns() -> Spec {
+    Spec {
+        widths: vec![Length::Shrink; 3],
+        sorts: vec![None; 3],
+        height: Length::Fill,
+        ..Spec::default()
+    }
+}
+
+/// The current cell's column in the table of `window`.
+fn column_of(window: &Window<'_>) -> Option<usize> {
+    state_of::<State>(&window.tree).map(|state| state.column)
+}
+
+/// The table of [`three_columns`] in `r`, given the focus by a press and a
+/// release under its rows, where no cell is.
+fn pressed_under_the_rows(
+    r: &ResolvedTheme,
+) -> Result<(Window<'static>, Log), Box<dyn std::error::Error>> {
+    let (mut window, log) = table_of(r, three_columns())?;
+    let (table, _, rows) = nodes(&window);
+    let last = rows.last().and_then(|row| row.first()).ok_or("no row")?;
+    let point = Point::new(last.center_x(), last.y + last.height + 10.0);
+    if !table.contains(point) {
+        return Err("no room under the rows".into());
+    }
+    let _ = send(&mut window, press(), at(point));
+    let _ = send(&mut window, release(), at(point));
+    if window.focused() != Some(widget::Id::new(ID)) {
+        return Err("the press gave no focus".into());
+    }
+    Ok((window, log))
+}
+
+/// K271: Tab, then Down, moves from the first cell Tab made current and
+/// chooses the second row.
+#[test]
+fn down_after_tab_chooses_the_second_row() -> TestResult {
+    let r = kde();
+    let (mut window, log) = table_of(&r, Spec::default())?;
+    tab_in(&mut window);
+    let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
+    assert!(send(&mut window, down, mouse::Cursor::Unavailable));
+    assert_eq!(*log.borrow(), vec![Sent::Row(1)]);
+    Ok(())
+}
+
+/// K271: after Tab made cell (0, 0) current, unselected, Up and Home
+/// change nothing, Left changes nothing, Right makes (0, 1) current and
+/// chooses row 0, End makes (0, 2) current and chooses row 0, Page Down
+/// moves a page down (every row in view: the last), and Space chooses row
+/// 0, its column kept. From right to left the table stands mirrored, and
+/// Left moves to the next column.
+#[test]
+fn keys_after_tab_move_from_the_first_cell() -> TestResult {
+    let r = kde();
+    let away = mouse::Cursor::Unavailable;
+    let key = |named| key_event(keyboard::Key::Named(named), None, false);
+    for (named, sent, column) in [
+        (key::Named::ArrowUp, vec![], 0),
+        (key::Named::Home, vec![], 0),
+        (key::Named::ArrowLeft, vec![], 0),
+        (key::Named::ArrowRight, vec![Sent::Row(0)], 1),
+        (key::Named::End, vec![Sent::Row(0)], 2),
+        (key::Named::PageDown, vec![Sent::Row(2)], 0),
+    ] {
+        let (mut window, log) = table_of(&r, three_columns())?;
+        tab_in(&mut window);
+        assert!(send(&mut window, key(named), away), "{named:?}: taken");
+        assert_eq!(*log.borrow(), sent, "{named:?}");
+        assert_eq!(column_of(&window), Some(column), "{named:?}");
+    }
+    let (mut window, log) = table_of(&r, three_columns())?;
+    tab_in(&mut window);
+    let _ = send(&mut window, key(key::Named::ArrowRight), away);
+    log.borrow_mut().clear();
+    let space = key_event(keyboard::Key::Named(key::Named::Space), Some(" "), false);
+    assert!(send(&mut window, space, away), "Space taken");
+    assert_eq!(*log.borrow(), vec![Sent::Row(0)], "Space");
+    assert_eq!(column_of(&window), Some(1), "Space");
+    let rtl = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
+    for (named, column) in [(key::Named::ArrowLeft, 1), (key::Named::ArrowRight, 0)] {
+        let (mut window, _) = table_of(&rtl, three_columns())?;
+        tab_in(&mut window);
+        let _ = send(&mut window, key(named), away);
+        assert_eq!(column_of(&window), Some(column), "right to left: {named:?}");
+    }
+    Ok(())
+}
+
+/// K271 (6): given the focus by a press under its rows, the table has no
+/// current cell; then Down, Up, Home, End, Page Down, Right and Left each
+/// make cell (0, 0) current and choose row 0, End too in the first
+/// column, and Space does nothing and is left to what is round it.
+#[test]
+fn from_no_current_cell_a_key_chooses_the_first() -> TestResult {
+    let r = kde();
+    let away = mouse::Cursor::Unavailable;
+    for named in [
+        key::Named::ArrowDown,
+        key::Named::ArrowUp,
+        key::Named::Home,
+        key::Named::End,
+        key::Named::PageDown,
+        key::Named::ArrowRight,
+        key::Named::ArrowLeft,
+    ] {
+        let (mut window, log) = pressed_under_the_rows(&r)?;
+        let key = key_event(keyboard::Key::Named(named), None, false);
+        assert!(send(&mut window, key, away), "{named:?}: taken");
+        assert_eq!(*log.borrow(), vec![Sent::Row(0)], "{named:?}");
+        assert_eq!(column_of(&window), Some(0), "{named:?}");
+    }
+    let (mut window, log) = pressed_under_the_rows(&r)?;
+    let space = key_event(keyboard::Key::Named(key::Named::Space), Some(" "), false);
+    assert!(!send(&mut window, space, away), "Space left");
+    assert!(log.borrow().is_empty(), "Space");
+    Ok(())
+}
+
+/// K271: the cell current when the application clears the choice stays
+/// current, ringed while the table holds the focus, across the focus going
+/// away and the application giving it back, and Down moves on from it.
+#[test]
+fn a_cleared_choice_leaves_its_cell_current() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+    let away = mouse::Cursor::Unavailable;
+    let (mut window, _) = table_of(
+        &r,
+        Spec {
+            selected: Some(1),
+            ..Spec::default()
+        },
+    )?;
+    tab_in(&mut window);
+    let (mut cleared, log) = table_of(&r, Spec::default())?;
+    std::mem::swap(&mut window.element, &mut cleared.element);
+    window.tree.diff(window.element.as_widget());
+    window.relayout();
+    let (_, _, rows) = nodes(&window);
+    let (Some(first), Some(second)) = (
+        rows.first().and_then(|row| row.first()),
+        rows.get(1).and_then(|row| row.first()),
+    ) else {
+        return Err("no cells".into());
+    };
+    let shot = shot_at(&mut window, away);
+    assert!(
+        ringed(&window, &shot, *second, FOCUS_LINE),
+        "the second ringed"
+    );
+    assert!(ringed(&window, &shot, *first, DARK_BASE), "the first not");
+    window.operate_chained(focusable::unfocus());
+    window.focus(ID);
+    let shot = shot_at(&mut window, away);
+    assert!(
+        ringed(&window, &shot, *second, FOCUS_LINE),
+        "after the focus came back"
+    );
+    log.borrow_mut().clear();
+    let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
+    assert!(send(&mut window, down, away));
+    assert_eq!(*log.borrow(), vec![Sent::Row(2)]);
+    Ok(())
+}
+
+/// The table of `window` built again from `spec` in `r`, its state kept, as
+/// the application's next view builds it: the log of the new table.
+fn rebuilt(
+    window: &mut Window<'static>,
+    r: &ResolvedTheme,
+    spec: Spec,
+) -> Result<Log, Box<dyn std::error::Error>> {
+    let (mut next, log) = table_of(r, spec)?;
+    std::mem::swap(&mut window.element, &mut next.element);
+    window.tree.diff(window.element.as_widget());
+    window.relayout();
+    Ok(log)
+}
+
+/// The press of Tab with `modifiers`.
+fn tab_with(modifiers: keyboard::Modifiers) -> Event {
+    crate::widgets::drop_down::tests::held_key(
+        keyboard::Key::Named(key::Named::Tab),
+        None,
+        false,
+        modifiers,
+    )
+}
+
+/// K271 (5): a table keeps Tab: after Tab made (0, 0) current, Tab moves
+/// the current cell along the row and on to the next row's first, from the
+/// last cell to (0, 0), choosing its row; Shift+Tab moves it back, from
+/// (0, 0) to the last cell; the table takes each key, so the focus stays.
+#[test]
+fn tab_moves_the_current_cell_along_the_rows() -> TestResult {
+    let r = kde();
+    let away = mouse::Cursor::Unavailable;
+    let (mut window, log) = table_of(&r, three_columns())?;
+    tab_in(&mut window);
+    let mut cells = Vec::new();
+    for _ in 0..9 {
+        assert!(send(
+            &mut window,
+            tab_with(keyboard::Modifiers::default()),
+            away
+        ));
+        let row = log.borrow_mut().pop();
+        cells.push((row, column_of(&window)));
+    }
+    let r_ = |row| Some(Sent::Row(row));
+    let want = [
+        (r_(0), Some(1)),
+        (r_(0), Some(2)),
+        (r_(1), Some(0)),
+        (r_(1), Some(1)),
+        (r_(1), Some(2)),
+        (r_(2), Some(0)),
+        (r_(2), Some(1)),
+        (r_(2), Some(2)),
+        (r_(0), Some(0)),
+    ];
+    assert_eq!(cells, want, "Tab");
+    let mut cells = Vec::new();
+    for _ in 0..4 {
+        assert!(send(
+            &mut window,
+            tab_with(keyboard::Modifiers::SHIFT),
+            away
+        ));
+        let row = log.borrow_mut().pop();
+        cells.push((row, column_of(&window)));
+    }
+    let want = [
+        (r_(2), Some(2)),
+        (r_(2), Some(1)),
+        (r_(2), Some(0)),
+        (r_(1), Some(2)),
+    ];
+    assert_eq!(cells, want, "Shift+Tab");
+    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    Ok(())
+}
+
+/// K274 (1): in a table choosing rows Ctrl+Tab and Ctrl+Shift+Tab move the
+/// current cell as Tab and Shift+Tab do and choose its row: after Tab made
+/// (0, 0) current, Ctrl+Tab makes (0, 1), (0, 2) and (1, 0) current,
+/// choosing rows 0, 0 and 1, and Ctrl+Shift+Tab (0, 2) again, choosing
+/// row 0; the table takes each key. Given the focus with no cell current,
+/// Ctrl+Tab makes (0, 0) current and chooses row 0.
+#[test]
+fn control_tab_moves_the_current_cell_as_tab_does() -> TestResult {
+    let r = kde();
+    let away = mouse::Cursor::Unavailable;
+    let control = keyboard::Modifiers::CTRL;
+    let (mut window, log) = table_of(&r, three_columns())?;
+    tab_in(&mut window);
+    let mut cells = Vec::new();
+    for _ in 0..3 {
+        assert!(send(&mut window, tab_with(control), away), "Ctrl+Tab");
+        cells.push((log.borrow_mut().pop(), column_of(&window)));
+    }
+    let back = control.union(keyboard::Modifiers::SHIFT);
+    assert!(send(&mut window, tab_with(back), away), "Ctrl+Shift+Tab");
+    cells.push((log.borrow_mut().pop(), column_of(&window)));
+    let r_ = |row| Some(Sent::Row(row));
+    let want = [
+        (r_(0), Some(1)),
+        (r_(0), Some(2)),
+        (r_(1), Some(0)),
+        (r_(0), Some(2)),
+    ];
+    assert_eq!(cells, want);
+    let (mut window, log) = pressed_under_the_rows(&r)?;
+    assert!(send(&mut window, tab_with(control), away), "from none");
+    assert_eq!(*log.borrow(), vec![Sent::Row(0)], "from none");
+    assert_eq!(column_of(&window), Some(0), "from none");
+    Ok(())
+}
+
+/// K274 (1), (5): with no cell current, after a press under the rows gave
+/// the table the focus, Space and Ctrl+Space choose nothing and are not
+/// the table's; after Tab made (0, 0) current, Space chooses row 0.
+#[test]
+fn space_with_no_current_cell_chooses_nothing() -> TestResult {
+    let r = kde();
+    let away = mouse::Cursor::Unavailable;
+    let space = || key_event(keyboard::Key::Named(key::Named::Space), Some(" "), false);
+    let (mut window, log) = pressed_under_the_rows(&r)?;
+    for _ in 0..2 {
+        assert_eq!(send_told(&mut window, control_space(), away), (false, 0));
+    }
+    assert_eq!(send_told(&mut window, space(), away), (false, 0));
+    assert!(log.borrow().is_empty());
+    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    let (mut window, log) = table_of(&r, three_columns())?;
+    tab_in(&mut window);
+    assert!(send(&mut window, space(), away));
+    assert_eq!(*log.borrow(), vec![Sent::Row(0)]);
+    Ok(())
+}
+
+/// K274 (2), (3): a table choosing rows rings its current cell alone, and
+/// only while its row is unselected, in kde-breeze dark: a press on (2, 1)
+/// chooses row 2 and rings no cell, nor does Right, which makes (2, 2)
+/// current; Ctrl+click on the current cell clears the choice and, the
+/// application clearing it, rings (2, 2) and not (2, 0) or (2, 1);
+/// Ctrl+click on another cell of the chosen row, (2, 1) after Right,
+/// rings (2, 1) alone. A press on the header rings no cell.
+#[test]
+fn the_ring_goes_round_the_current_cell_of_an_unselected_row() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+    let away = mouse::Cursor::Unavailable;
+    let spec = |selected| Spec {
+        selected,
+        deselect: true,
+        ..three_columns()
+    };
+    let control = |modifiers| Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers));
+    let right = || key_event(keyboard::Key::Named(key::Named::ArrowRight), None, false);
+    for pressed_column in [2, 1] {
+        let what = format!("Ctrl+click on (2, {pressed_column})");
+        let (mut window, log) = table_of(&r, spec(None))?;
+        let (_, _, rows) = nodes(&window);
+        let row = rows.get(2).ok_or("no row")?.clone();
+        let cell = |column: usize| row.get(column).copied().ok_or("no cell");
+        let rung = |window: &mut Window<'static>| -> Result<Vec<bool>, Box<dyn std::error::Error>> {
+            let shot = shot_at(window, away);
+            (0..3)
+                .map(|column| Ok(ringed(window, &shot, cell(column)?, FOCUS_LINE)))
+                .collect()
+        };
+        let _ = send(&mut window, press(), at(cell(1)?.center()));
+        let _ = send(&mut window, release(), at(cell(1)?.center()));
+        assert_eq!(*log.borrow(), vec![Sent::Row(2)], "{what}");
+        let _ = rebuilt(&mut window, &r, spec(Some(2)))?;
+        assert_eq!(rung(&mut window)?, [false; 3], "{what}: chosen");
+        assert!(send(&mut window, right(), away), "{what}: Right");
+        assert_eq!(column_of(&window), Some(2), "{what}: Right");
+        assert_eq!(rung(&mut window)?, [false; 3], "{what}: Right");
+        let _ = send(&mut window, control(keyboard::Modifiers::CTRL), away);
+        let point = cell(pressed_column)?.center();
+        assert_eq!(
+            send_told(&mut window, press(), at(point)),
+            (true, 1),
+            "{what}"
+        );
+        let _ = send(&mut window, release(), at(point));
+        let _ = send(&mut window, control(keyboard::Modifiers::default()), away);
+        let _ = rebuilt(&mut window, &r, spec(None))?;
+        let want: Vec<bool> = (0..3).map(|column| column == pressed_column).collect();
+        assert_eq!(rung(&mut window)?, want, "{what}");
+    }
+    let (mut window, _) = table_of(&r, spec(None))?;
+    let (_, headers, rows) = nodes(&window);
+    let header = headers.get(1).ok_or("no header")?.center();
+    let _ = send(&mut window, press(), at(header));
+    let _ = send(&mut window, release(), at(header));
+    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    let shot = shot_at(&mut window, away);
+    for (i, row) in rows.iter().enumerate() {
+        for (j, cell) in row.iter().enumerate() {
+            assert!(
+                !ringed(&window, &shot, *cell, FOCUS_LINE),
+                "after the header: ({i}, {j})"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// The press of Space with Control.
+fn control_space() -> Event {
+    crate::widgets::drop_down::tests::held_key(
+        keyboard::Key::Named(key::Named::Space),
+        Some(" "),
+        false,
+        keyboard::Modifiers::CTRL,
+    )
+}
+
+/// K271 (2), K273 (4): in a table Ctrl+Space chooses the current cell's
+/// row, and on a cell of the chosen row sends the cleared choice, the cell
+/// staying current and ringed once the application clears it; without
+/// `on_deselect` it sends nothing there, though the table takes it.
+#[test]
+fn control_space_toggles_the_current_rows_choice() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+    let away = mouse::Cursor::Unavailable;
+    let spec = |selected, deselect| Spec {
+        selected,
+        deselect,
+        ..three_columns()
+    };
+    let (mut window, log) = table_of(&r, spec(None, true))?;
+    tab_in(&mut window);
+    assert_eq!(send_told(&mut window, control_space(), away), (true, 1));
+    assert_eq!(*log.borrow(), vec![Sent::Row(0)]);
+    let log = rebuilt(&mut window, &r, spec(Some(0), true))?;
+    assert_eq!(send_told(&mut window, control_space(), away), (true, 1));
+    assert!(
+        log.borrow().is_empty(),
+        "the choice cleared, nothing chosen"
+    );
+    let _ = rebuilt(&mut window, &r, spec(None, true))?;
+    let (_, _, rows) = nodes(&window);
+    let first = *rows.first().and_then(|row| row.first()).ok_or("no cell")?;
+    let shot = shot_at(&mut window, away);
+    assert!(ringed(&window, &shot, first, FOCUS_LINE), "current, ringed");
+    let (mut window, _) = table_of(&r, spec(Some(0), false))?;
+    tab_in(&mut window);
+    assert_eq!(send_told(&mut window, control_space(), away), (true, 0));
+    Ok(())
+}
+
+/// K271 (3), K274: Ctrl+click on a cell of the chosen row sends the
+/// cleared choice and makes the cell current, also where the application
+/// builds its view again between the press of Ctrl and the click;
+/// Ctrl+click on another row's cell chooses its row; without
+/// `on_deselect` Ctrl+click on the chosen row sends nothing.
+#[test]
+fn control_click_on_the_chosen_row_clears_the_choice() -> TestResult {
+    let r = kde();
+    let control = Event::Keyboard(keyboard::Event::ModifiersChanged(keyboard::Modifiers::CTRL));
+    for (deselect, again) in [(true, false), (true, true), (false, false), (false, true)] {
+        let spec = || Spec {
+            selected: Some(1),
+            deselect,
+            ..three_columns()
+        };
+        let (mut window, log) = table_of(&r, spec())?;
+        let (_, _, rows) = nodes(&window);
+        let cell = |row: usize| -> Result<Point, Box<dyn std::error::Error>> {
+            let cell = rows.get(row).and_then(|cells| cells.get(2));
+            Ok(cell.ok_or("no cell")?.center())
+        };
+        let _ = send(&mut window, control.clone(), mouse::Cursor::Unavailable);
+        let log = if again {
+            rebuilt(&mut window, &r, spec())?
+        } else {
+            log
+        };
+        let what = format!("on_deselect {deselect}, rebuilt {again}");
+        let (taken, published) = send_told(&mut window, press(), at(cell(1)?));
+        let _ = send(&mut window, release(), at(cell(1)?));
+        assert!(taken, "{what}");
+        assert_eq!(published, usize::from(deselect), "{what}");
+        assert!(log.borrow().is_empty(), "{what}");
+        assert_eq!(column_of(&window), Some(2), "{what}");
+        let _ = send(&mut window, press(), at(cell(2)?));
+        assert_eq!(*log.borrow(), vec![Sent::Row(2)], "{what}");
+    }
+    Ok(())
+}
+
+/// K273 (2): a press on the scroll bar of a table with no current cell
+/// gives it the focus with none current: Down then chooses the first row.
+#[test]
+fn a_press_on_the_bar_makes_no_cell_current() -> TestResult {
+    let r = kde();
+    let spec = Spec {
+        rows: 20,
+        height: Length::Fill,
+        ..Spec::default()
+    };
+    let (mut window, log) = table_of(&r, spec)?;
+    let view = Layout::new(&window.node)
+        .children()
+        .last()
+        .ok_or("no area")?
+        .bounds();
+    let bar = Point::new(view.x + view.width - 4.0, view.center_y());
+    assert!(
+        send(&mut window, press(), at(bar)),
+        "the bar takes the press"
+    );
+    let _ = send(&mut window, release(), at(bar));
+    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
+    assert!(send(&mut window, down, mouse::Cursor::Unavailable));
+    assert_eq!(*log.borrow(), vec![Sent::Row(0)]);
+    Ok(())
+}
+
+/// The spec of a table of [`three_columns`] with a row for each of `keys`,
+/// keyed by them, the rows at `off` disabled, the row at `selected` chosen,
+/// with `on_deselect`.
+fn keyed(keys: &[u32], off: &[usize], selected: Option<usize>) -> Spec {
+    Spec {
+        rows: keys.len(),
+        keys: Some(keys.to_vec()),
+        disabled_rows: off.to_vec(),
+        selected,
+        deselect: true,
+        ..three_columns()
+    }
+}
+
+/// The table of [`keyed`] in `r`, given the focus by Tab with row
+/// `current` chosen, the current cell moved to column `column` by End where
+/// it is 2, then the row's choice cleared by Ctrl+Space where `cleared`.
+fn current_at(
+    r: &ResolvedTheme,
+    (keys, off): (&[u32], &[usize]),
+    (current, column): (usize, usize),
+    cleared: bool,
+) -> Result<(Window<'static>, Log), Box<dyn std::error::Error>> {
+    let away = mouse::Cursor::Unavailable;
+    let (mut window, log) = table_of(r, keyed(keys, off, Some(current)))?;
+    tab_in(&mut window);
+    if column == 2 {
+        let _ = send(
+            &mut window,
+            key_event(keyboard::Key::Named(key::Named::End), None, false),
+            away,
+        );
+    }
+    let log = if cleared {
+        let _ = send(&mut window, control_space(), away);
+        rebuilt(&mut window, r, keyed(keys, off, None))?
+    } else {
+        log
+    };
+    Ok((window, log))
+}
+
+/// K273 (5): where the application replaces the rows, none of their keys
+/// kept, no cell is current, none ringed, whether a row was chosen or Tab
+/// made (0, 0) current, and none comes back while the table keeps the
+/// focus; Down then makes (0, 0) current and chooses row 0.
+#[test]
+fn replaced_rows_have_no_current_cell() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+    let away = mouse::Cursor::Unavailable;
+    for selected in [None, Some(2)] {
+        let (mut window, _) = table_of(&r, keyed(&[0, 1, 2], &[], selected))?;
+        tab_in(&mut window);
+        let _ = send(
+            &mut window,
+            key_event(keyboard::Key::Named(key::Named::End), None, false),
+            away,
+        );
+        let log = rebuilt(&mut window, &r, keyed(&[10, 11, 12, 13], &[], None))?;
+        assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+        let (_, _, rows) = nodes(&window);
+        let shot = shot_at(&mut window, away);
+        for (i, row) in rows.iter().enumerate() {
+            for (j, cell) in row.iter().enumerate() {
+                assert!(
+                    !ringed(&window, &shot, *cell, FOCUS_LINE),
+                    "{selected:?}: ({i}, {j})"
+                );
+            }
+        }
+        let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
+        assert!(send(&mut window, down, away), "{selected:?}");
+        assert_eq!(*log.borrow(), vec![Sent::Row(0)], "{selected:?}");
+        assert_eq!(column_of(&window), Some(0), "{selected:?}");
+    }
+    Ok(())
+}
+
+/// The press of `named` with Control.
+fn control_key(named: key::Named) -> Event {
+    crate::widgets::drop_down::tests::held_key(
+        keyboard::Key::Named(named),
+        None,
+        false,
+        keyboard::Modifiers::CTRL,
+    )
+}
+
+/// The press of `named`.
+fn plain_key(named: key::Named) -> Event {
+    key_event(keyboard::Key::Named(named), None, false)
+}
+
+/// Whether the shot of `window` rings cell `(row, column)` in `color`.
+fn ringed_cell(
+    window: &mut Window<'_>,
+    (row, column): (usize, usize),
+    color: Color,
+) -> Result<bool, Box<dyn std::error::Error>> {
+    let (_, _, rows) = nodes(window);
+    let cell = *rows
+        .get(row)
+        .and_then(|cells| cells.get(column))
+        .ok_or("no cell")?;
+    let shot = shot_at(window, mouse::Cursor::Unavailable);
+    Ok(ringed(window, &shot, cell, color))
+}
+
+/// Without keys the current cell keeps its row's number where the rows
+/// change: Tab made (0, 0) current, and with a row added it stays ringed,
+/// Down then choosing row 1.
+#[test]
+fn without_keys_the_current_cell_keeps_its_number() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+    let (mut window, _) = table_of(&r, three_columns())?;
+    tab_in(&mut window);
+    let log = rebuilt(
+        &mut window,
+        &r,
+        Spec {
+            rows: 4,
+            ..three_columns()
+        },
+    )?;
+    assert!(ringed_cell(&mut window, (0, 0), FOCUS_LINE)?, "kept");
+    let away = mouse::Cursor::Unavailable;
+    assert!(send(&mut window, plain_key(key::Named::ArrowDown), away));
+    assert_eq!(*log.borrow(), vec![Sent::Row(1)]);
+    Ok(())
+}
+
+/// K275 (7): with keys, the current cell (2, 2), its row's choice cleared,
+/// moves with its row where a row is added or removed before it and stays
+/// where one is added after it, in its column, ringed; nothing is chosen;
+/// Down then chooses the row after it.
+#[test]
+fn with_keys_the_current_cell_moves_with_its_row() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+    let (mut window, _) = current_at(&r, (&[0, 1, 2, 3], &[]), (2, 2), true)?;
+    let mut last = None;
+    for (keys, at) in [
+        (&[0, 9, 1, 2, 3][..], 3),
+        (&[1, 2, 3][..], 1),
+        (&[1, 2, 8, 3][..], 1),
+    ] {
+        let log = rebuilt(&mut window, &r, keyed(keys, &[], None))?;
+        let _ = window.redraw_at(iced_core::time::Instant::now());
+        for row in 0..keys.len() {
+            let ring = ringed_cell(&mut window, (row, 2), FOCUS_LINE)?;
+            assert_eq!(ring, row == at, "{keys:?}: row {row}");
+        }
+        assert!(log.borrow().is_empty(), "{keys:?}");
+        last = Some(log);
+    }
+    let log = last.ok_or("no rows")?;
+    let away = mouse::Cursor::Unavailable;
+    assert!(send(&mut window, plain_key(key::Named::ArrowDown), away));
+    assert_eq!(*log.borrow(), vec![Sent::Row(2)]);
+    assert_eq!(column_of(&window), Some(2));
+    Ok(())
+}
+
+/// K275 (7), K277: with keys, removing the current row makes the first row
+/// not disabled after it current, in the same column, and chooses it;
+/// where no row follows, the new last row; where every row after it is
+/// disabled, the nearest before it (not measured).
+#[test]
+fn removing_the_current_row_chooses_the_next() -> TestResult {
+    let r = kde();
+    let now = iced_core::time::Instant::now;
+    for cleared in [false, true] {
+        let (mut window, _) = current_at(&r, (&[0, 1, 2, 3, 4], &[]), (2, 2), cleared)?;
+        let log = rebuilt(&mut window, &r, keyed(&[0, 1, 3, 4], &[2], None))?;
+        let _ = window.redraw_at(now());
+        assert_eq!(*log.borrow(), vec![Sent::Row(3)], "cleared {cleared}");
+        assert_eq!(column_of(&window), Some(2), "cleared {cleared}");
+    }
+    let (mut window, _) = current_at(&r, (&[0, 1, 2], &[]), (2, 0), true)?;
+    let log = rebuilt(&mut window, &r, keyed(&[0, 1], &[], None))?;
+    let _ = window.redraw_at(now());
+    assert_eq!(*log.borrow(), vec![Sent::Row(1)], "the new last row");
+    let (mut window, _) = current_at(&r, (&[0, 1, 2, 3, 4], &[]), (2, 2), true)?;
+    let log = rebuilt(&mut window, &r, keyed(&[0, 1, 3, 4], &[2, 3], None))?;
+    let _ = window.redraw_at(now());
+    assert_eq!(*log.borrow(), vec![Sent::Row(1)], "every row after it off");
+    assert_eq!(column_of(&window), Some(2), "every row after it off");
+    Ok(())
+}
+
+/// The vertical scroll of the cells of the table in `window`.
+fn scrolled_y(window: &Window<'_>) -> Result<f32, Box<dyn std::error::Error>> {
+    let area = window.tree.children.last().ok_or("no area")?;
+    Ok(offset_of(area).ok_or("no scroll")?.y)
+}
+
+/// K277 (M5): in a table of 12 rows filling the window, removing the
+/// chosen row 5 where row 6 is disabled chooses the old row 7, now row 6,
+/// and scrolls just so far that it is wholly in view; removing row 1
+/// chooses the old row 2, already in view, and nothing scrolls. Where the
+/// application names its own chosen row, nothing is chosen and nothing
+/// scrolls; nor in a disabled table (not measured), where the row after
+/// the removed one is made current alone.
+#[test]
+fn removing_the_current_row_scrolls_its_successor_into_view() -> TestResult {
+    let r = kde();
+    let now = iced_core::time::Instant::now;
+    let keys: Vec<u32> = (0..12).collect();
+    let without = |gone: u32| -> Vec<u32> { keys.iter().copied().filter(|k| *k != gone).collect() };
+    for (gone, renamed, enabled, want) in [
+        (5, None, true, Some(6)),
+        (1, None, true, Some(1)),
+        (5, Some(0), true, None),
+        (5, None, false, None),
+    ] {
+        let what = format!("row {gone}, named {renamed:?}, enabled {enabled}");
+        let current = usize::try_from(gone)?;
+        // The row of key 6 disabled: row 6 before, row 5 after.
+        let spec = |keys: &[u32], off, selected| Spec {
+            enabled,
+            ..keyed(keys, &[off], selected)
+        };
+        let (mut window, _) = table_of(&r, spec(&keys, 6, Some(current)))?;
+        tab_in(&mut window);
+        let _ = window.redraw_at(now());
+        let log = rebuilt(&mut window, &r, spec(&without(gone), 5, renamed))?;
+        let _ = window.redraw_at(now());
+        assert_eq!(log.borrow().first().copied(), want.map(Sent::Row), "{what}");
+        let needed = match want {
+            Some(row) => {
+                let view = view_of(Layout::new(&window.node)).ok_or("no view")?;
+                let (_, _, rows) = nodes(&window);
+                let cell = *rows.get(row).and_then(|row| row.first()).ok_or("no row")?;
+                (cell.y + cell.height - (view.y + view.height)).max(0.0)
+            }
+            None => 0.0,
+        };
+        let offset = scrolled_y(&window)?;
+        assert!(
+            (offset - needed).abs() < 0.01,
+            "{what}: {offset} for {needed}"
+        );
+        if gone == 5 && want.is_some() {
+            assert!(needed > 0.0, "{what}: row 6 partly out of view");
+        }
+    }
+    Ok(())
+}
+
+/// The review's S2 (T1, K274 (1)): where the current cell (3, 2) is lost
+/// with its rows, replaced with keys or cut short without them, the
+/// window's activation makes (0, 0) current, ringed, and Down then makes
+/// (1, 0) current and chooses row 1.
+#[test]
+fn a_lost_current_cell_leaves_the_first_column_next() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+    let away = mouse::Cursor::Unavailable;
+    for with_keys in [true, false] {
+        let what = format!("keys {with_keys}");
+        let spec = |rows: &[u32]| {
+            let spec = keyed(rows, &[], None);
+            if with_keys {
+                spec
+            } else {
+                Spec { keys: None, ..spec }
+            }
+        };
+        let (mut window, _) = table_of(&r, spec(&[0, 1, 2, 3, 4, 5]))?;
+        let (_, _, rows) = nodes(&window);
+        let cell = *rows.get(3).and_then(|row| row.get(2)).ok_or("no cell")?;
+        let _ = send(&mut window, press(), at(cell.center()));
+        let _ = send(&mut window, release(), at(cell.center()));
+        assert_eq!(column_of(&window), Some(2), "{what}");
+        let next: &[u32] = if with_keys { &[10, 11, 12] } else { &[0, 1] };
+        let log = rebuilt(&mut window, &r, spec(next))?;
+        let _ = window.redraw_at(iced_core::time::Instant::now());
+        for event in [window::Event::Unfocused, window::Event::Focused] {
+            let _ = send(&mut window, Event::Window(event), away);
+        }
+        assert!(ringed_cell(&mut window, (0, 0), FOCUS_LINE)?, "{what}");
+        assert!(send(&mut window, plain_key(key::Named::ArrowDown), away));
+        assert_eq!(*log.borrow(), vec![Sent::Row(1)], "{what}");
+        assert_eq!(column_of(&window), Some(0), "{what}");
+    }
+    Ok(())
+}
+
+/// Where two rows have one key, or the keys are fewer than the rows, the
+/// current cell keeps its row's number as without keys: (2, 2), its row's
+/// choice cleared, stays ringed where rows come in before it.
+#[test]
+fn keys_not_one_a_row_keep_the_current_rows_number() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+    for (keys, rows) in [(&[9, 9, 0, 1, 2, 3][..], 6), (&[0, 1, 2, 3][..], 6)] {
+        let what = format!("{keys:?}, {rows} rows");
+        let (mut window, _) = current_at(&r, (&[0, 1, 2, 3], &[]), (2, 2), true)?;
+        let spec = Spec {
+            rows,
+            ..keyed(keys, &[], None)
+        };
+        let log = rebuilt(&mut window, &r, spec)?;
+        let _ = window.redraw_at(iced_core::time::Instant::now());
+        for row in 0..rows {
+            let ring = ringed_cell(&mut window, (row, 2), FOCUS_LINE)?;
+            assert_eq!(ring, row == 2, "{what}: row {row}");
+        }
+        assert!(log.borrow().is_empty(), "{what}");
+    }
+    Ok(())
+}
+
+/// With keys a reorder (not measured) keeps the current cell on its row:
+/// (2, 2), its row's choice cleared, is ringed at (1, 2) where the keys
+/// turn round, and Down then chooses row 2.
+#[test]
+fn with_keys_the_current_cell_follows_a_reorder() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+    let (mut window, _) = current_at(&r, (&[0, 1, 2, 3], &[]), (2, 2), true)?;
+    let log = rebuilt(&mut window, &r, keyed(&[3, 2, 1, 0], &[], None))?;
+    let _ = window.redraw_at(iced_core::time::Instant::now());
+    for row in 0..4 {
+        let ring = ringed_cell(&mut window, (row, 2), FOCUS_LINE)?;
+        assert_eq!(ring, row == 1, "row {row}");
+    }
+    let away = mouse::Cursor::Unavailable;
+    assert!(send(&mut window, plain_key(key::Named::ArrowDown), away));
+    assert_eq!(*log.borrow(), vec![Sent::Row(2)]);
+    Ok(())
+}
+
+/// The review's minor 1: a press that comes before any redraw after rows
+/// were added before the cell pressed makes that cell current, its row's
+/// number the new rows': with keys 0 to 2 turned into 9, 0, 1, 2, a press
+/// on (2, 1) chooses row 2, and Down then chooses row 3.
+#[test]
+fn a_press_after_a_change_takes_the_new_rows_number() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+    let (mut window, _) = table_of(&r, keyed(&[0, 1, 2], &[], None))?;
+    tab_in(&mut window);
+    let log = rebuilt(&mut window, &r, keyed(&[9, 0, 1, 2], &[], None))?;
+    let (_, _, rows) = nodes(&window);
+    let cell = *rows.get(2).and_then(|row| row.get(1)).ok_or("no cell")?;
+    let _ = send(&mut window, press(), at(cell.center()));
+    let _ = send(&mut window, release(), at(cell.center()));
+    let away = mouse::Cursor::Unavailable;
+    assert!(send(&mut window, plain_key(key::Named::ArrowDown), away));
+    assert_eq!(*log.borrow(), vec![Sent::Row(2), Sent::Row(3)]);
+    assert_eq!(column_of(&window), Some(1));
+    Ok(())
+}
+
+/// K275 (6), K277 (the ruling's T6): Control turns the row of the cell it
+/// reaches over: from (5, 2) of the chosen row Ctrl+Left makes (5, 1)
+/// current and clears the choice, a second Ctrl+Left makes (5, 0) current
+/// and chooses row 5, a third at the row's end does nothing; Ctrl+Tab
+/// within the chosen row clears the choice; Ctrl+Down chooses the row
+/// below; Ctrl+Home from (0, 2) of the chosen row 0 clears it, and Ctrl+End
+/// chooses the last row.
+#[test]
+fn control_turns_the_rows_choice_over() -> TestResult {
+    let r = kde();
+    let away = mouse::Cursor::Unavailable;
+    let keys: Vec<u32> = (0..12).collect();
+    let (mut window, log) = current_at(&r, (&keys, &[]), (5, 2), false)?;
+    let left = || control_key(key::Named::ArrowLeft);
+    assert_eq!(send_told(&mut window, left(), away), (true, 1), "cleared");
+    assert!(log.borrow().is_empty());
+    assert_eq!(column_of(&window), Some(1));
+    let log = rebuilt(&mut window, &r, keyed(&keys, &[], None))?;
+    assert_eq!(send_told(&mut window, left(), away), (true, 1));
+    assert_eq!(*log.borrow(), vec![Sent::Row(5)], "chosen again");
+    assert_eq!(column_of(&window), Some(0));
+    let _ = rebuilt(&mut window, &r, keyed(&keys, &[], Some(5)))?;
+    assert_eq!(send_told(&mut window, left(), away), (true, 0), "the end");
+    let control_tab = tab_with(keyboard::Modifiers::CTRL);
+    assert_eq!(send_told(&mut window, control_tab, away), (true, 1));
+    assert_eq!(column_of(&window), Some(1), "Ctrl+Tab");
+    let log = rebuilt(&mut window, &r, keyed(&keys, &[], Some(5)))?;
+    let down = control_key(key::Named::ArrowDown);
+    assert_eq!(send_told(&mut window, down, away), (true, 1));
+    assert_eq!(*log.borrow(), vec![Sent::Row(6)], "Ctrl+Down");
+    let (mut window, log) = current_at(&r, (&keys, &[]), (0, 2), false)?;
+    let home = control_key(key::Named::Home);
+    assert_eq!(send_told(&mut window, home, away), (true, 1), "Ctrl+Home");
+    assert!(log.borrow().is_empty(), "Ctrl+Home");
+    assert_eq!(column_of(&window), Some(0), "Ctrl+Home");
+    let end = control_key(key::Named::End);
+    assert_eq!(send_told(&mut window, end, away), (true, 1), "Ctrl+End");
+    assert_eq!(*log.borrow(), vec![Sent::Row(11)], "Ctrl+End");
+    Ok(())
+}
+
+/// K277: Tab and Shift+Tab pass over a disabled row between others: with
+/// row 5 disabled, Tab from (4, 2) makes (6, 0) current and Shift+Tab from
+/// there (4, 2), each choosing its row; with row 11 alone disabled, Tab
+/// from (10, 2) wraps to (0, 0); with row 0 alone disabled, Shift+Tab from
+/// (1, 0) wraps to (11, 2); with rows 0 to 3 and 11 disabled (K275
+/// (2)), Tab from (10, 2) and Shift+Tab from (4, 0) are not the table's,
+/// the current cell kept.
+#[test]
+fn tab_passes_over_a_disabled_row() -> TestResult {
+    let r = kde();
+    let away = mouse::Cursor::Unavailable;
+    let keys: Vec<u32> = (0..12).collect();
+    let plain = keyboard::Modifiers::default();
+    let (mut window, log) = current_at(&r, (&keys, &[5]), (4, 2), false)?;
+    assert!(send(&mut window, tab_with(plain), away), "Tab");
+    assert_eq!(*log.borrow(), vec![Sent::Row(6)], "Tab");
+    assert_eq!(column_of(&window), Some(0), "Tab");
+    let log = rebuilt(&mut window, &r, keyed(&keys, &[5], Some(6)))?;
+    assert!(send(
+        &mut window,
+        tab_with(keyboard::Modifiers::SHIFT),
+        away
+    ));
+    assert_eq!(*log.borrow(), vec![Sent::Row(4)], "Shift+Tab");
+    assert_eq!(column_of(&window), Some(2), "Shift+Tab");
+    let (mut window, log) = current_at(&r, (&keys, &[11]), (10, 2), false)?;
+    assert!(send(&mut window, tab_with(plain), away), "the wrap");
+    assert_eq!(*log.borrow(), vec![Sent::Row(0)], "the wrap");
+    let (mut window, log) = current_at(&r, (&keys, &[0]), (1, 0), false)?;
+    let back = tab_with(keyboard::Modifiers::SHIFT);
+    assert!(send(&mut window, back, away), "the wrap back");
+    assert_eq!(*log.borrow(), vec![Sent::Row(11)], "the wrap back");
+    assert_eq!(column_of(&window), Some(2), "the wrap back");
+    let off = [0, 1, 2, 3, 11];
+    for (row, column, back) in [(10, 2, false), (4, 0, true)] {
+        let (mut window, log) = current_at(&r, (&keys, &off), (row, column), false)?;
+        let tab = tab_with(if back {
+            keyboard::Modifiers::SHIFT
+        } else {
+            plain
+        });
+        assert_eq!(send_told(&mut window, tab, away), (false, 0), "{row}");
+        assert!(log.borrow().is_empty(), "{row}");
+        assert_eq!(column_of(&window), Some(column), "{row}");
+    }
+    Ok(())
+}
+
+/// K275 (2): with rows 0 to 3 and 11 disabled, from (8, 0) of the chosen
+/// row 8, Page Up and Ctrl+Home make (4, 0) current, Page Down (10, 0),
+/// Ctrl+End (10, 2), each choosing its row; Home and End stay in row 8.
+#[test]
+fn page_and_control_keys_stop_short_of_disabled_rows() -> TestResult {
+    let r = kde();
+    let away = mouse::Cursor::Unavailable;
+    let keys: Vec<u32> = (0..12).collect();
+    let off = [0, 1, 2, 3, 11];
+    for (key, want, column) in [
+        (plain_key(key::Named::PageUp), vec![Sent::Row(4)], 0),
+        (control_key(key::Named::Home), vec![Sent::Row(4)], 0),
+        (plain_key(key::Named::PageDown), vec![Sent::Row(10)], 0),
+        (control_key(key::Named::End), vec![Sent::Row(10)], 2),
+        (plain_key(key::Named::End), vec![], 2),
+    ] {
+        let what = format!("{key:?}");
+        let (mut window, log) = current_at(&r, (&keys, &off), (8, 0), false)?;
+        assert!(send(&mut window, key, away), "{what}");
+        assert_eq!(*log.borrow(), want, "{what}");
+        assert_eq!(column_of(&window), Some(column), "{what}");
+    }
+    Ok(())
+}
+
+/// The colour of kde-breeze's ring round a disabled current item:
+/// `list.item_focus` asked with `FOCUSED` and `DISABLED` (kde-more.md K275
+/// (1), (5)).
+const DISABLED_FOCUS_DARK: Color = Color::from_rgb8(0x22, 0x25, 0x28);
+const DISABLED_FOCUS_LIGHT: Color = Color::from_rgb8(0xfa, 0xfc, 0xfe);
+
+/// K275 (5), K277: a current row disabled later stays current, its cell
+/// ringed in `list.item_focus` asked with `DISABLED` (kde-breeze #222528
+/// dark, #fafcfe light), chosen before or not; Space, Ctrl+Space, Left,
+/// Right, Home and End send nothing and leave the cell, the table taking
+/// them; Down chooses the row below, and Tab passes over the rest of the
+/// row to the next row's first cell.
+#[test]
+fn a_current_row_disabled_later_stays_current() -> TestResult {
+    let light = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let dark = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+    let away = mouse::Cursor::Unavailable;
+    let keys = [0, 1, 2, 3, 4];
+    for (r, ring) in [(dark, DISABLED_FOCUS_DARK), (light, DISABLED_FOCUS_LIGHT)] {
+        for cleared in [false, true] {
+            let what = format!("{ring:?}, cleared {cleared}");
+            let (mut window, _) = current_at(&r, (&keys, &[]), (2, 2), cleared)?;
+            let selected = (!cleared).then_some(2);
+            let log = rebuilt(&mut window, &r, keyed(&keys, &[2], selected))?;
+            assert!(ringed_cell(&mut window, (2, 2), ring)?, "{what}");
+            let space = key_event(keyboard::Key::Named(key::Named::Space), Some(" "), false);
+            for key in [
+                space,
+                control_space(),
+                plain_key(key::Named::ArrowLeft),
+                plain_key(key::Named::ArrowRight),
+                plain_key(key::Named::Home),
+                plain_key(key::Named::End),
+            ] {
+                let told = send_told(&mut window, key.clone(), away);
+                assert_eq!(told, (true, 0), "{what}: {key:?}");
+                assert_eq!(column_of(&window), Some(2), "{what}: {key:?}");
+            }
+            assert!(log.borrow().is_empty(), "{what}");
+            assert!(send(&mut window, plain_key(key::Named::ArrowDown), away));
+            assert_eq!(*log.borrow(), vec![Sent::Row(3)], "{what}");
+            let (mut window, _) = current_at(&r, (&keys, &[]), (2, 2), cleared)?;
+            let log = rebuilt(&mut window, &r, keyed(&keys, &[2], selected))?;
+            let plain = keyboard::Modifiers::default();
+            assert!(send(&mut window, tab_with(plain), away), "{what}");
+            assert_eq!(*log.borrow(), vec![Sent::Row(3)], "{what}: Tab");
+            assert_eq!(column_of(&window), Some(0), "{what}: Tab");
+        }
+    }
+    Ok(())
+}
+
+/// The ruling's T1 and D2 (K275 (2): KDE's table makes no cell current
+/// here, a defect not copied): with row 0 disabled, Tab makes (1, 0)
+/// current, unselected, ringed, and Down then chooses row 2; after a press
+/// on row 0 with none current, Down makes (1, 0) current and chooses row 1
+/// (K277: as KDE's list does).
+#[test]
+fn a_disabled_first_row_gives_the_focus_to_the_next() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+    let away = mouse::Cursor::Unavailable;
+    let (mut window, log) = table_of(&r, keyed(&[0, 1, 2], &[0], None))?;
+    tab_in(&mut window);
+    assert!(ringed_cell(&mut window, (1, 0), FOCUS_LINE)?, "Tab");
+    assert!(send(&mut window, plain_key(key::Named::ArrowDown), away));
+    assert_eq!(*log.borrow(), vec![Sent::Row(2)], "Down after Tab");
+    let (mut window, log) = table_of(&r, keyed(&[0, 1, 2], &[0], None))?;
+    let (_, _, rows) = nodes(&window);
+    let cell = rows.first().and_then(|row| row.first()).ok_or("no cell")?;
+    let _ = send(&mut window, press(), at(cell.center()));
+    let _ = send(&mut window, release(), at(cell.center()));
+    assert!(send(&mut window, plain_key(key::Named::ArrowDown), away));
+    assert_eq!(*log.borrow(), vec![Sent::Row(1)], "Down after the press");
+    Ok(())
+}
+
+/// K276 (3): with (1, 2) current, chosen or not, a press on a disabled row
+/// sends nothing and keeps the cell, ringed where unchosen; Down then
+/// chooses row 2 in column 2.
+#[test]
+fn a_press_on_a_disabled_row_keeps_the_current_cell() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+    let away = mouse::Cursor::Unavailable;
+    for cleared in [false, true] {
+        let (mut window, log) = current_at(&r, (&[0, 1, 2, 3], &[3]), (1, 2), cleared)?;
+        let (_, _, rows) = nodes(&window);
+        let cell = rows.get(3).and_then(|row| row.get(1)).ok_or("no cell")?;
+        let point = cell.center();
+        assert_eq!(send_told(&mut window, press(), at(point)).1, 0, "{cleared}");
+        let _ = send(&mut window, release(), at(point));
+        if cleared {
+            assert!(ringed_cell(&mut window, (1, 2), FOCUS_LINE)?, "ringed");
+        }
+        assert!(send(&mut window, plain_key(key::Named::ArrowDown), away));
+        assert_eq!(*log.borrow(), vec![Sent::Row(2)], "{cleared}");
+        assert_eq!(column_of(&window), Some(2), "{cleared}");
+    }
+    Ok(())
+}
+
+/// K275 (1): a disabled row named as chosen is not drawn chosen: its cells
+/// are drawn as with nothing chosen.
+#[test]
+fn a_disabled_row_named_chosen_is_not_drawn_so() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+    let away = mouse::Cursor::Unavailable;
+    let mut seen = Vec::new();
+    for selected in [Some(1), None] {
+        let (mut window, _) = table_of(&r, keyed(&[0, 1, 2], &[1], selected))?;
+        let (_, _, rows) = nodes(&window);
+        let row = rows.get(1).ok_or("no row")?;
+        let shot = shot_at(&mut window, away);
+        seen.push(inside_cells(&window, &shot, row));
+    }
+    assert_eq!(seen.first(), seen.get(1));
+    Ok(())
+}
+
+/// K273 (3): from right to left the keys follow the screen: after Tab made
+/// (0, 0) current, Left makes (0, 1) current, then Right (0, 0); Right first
+/// changes nothing, then Left makes (0, 1) current; Home then (0, 0) and
+/// End (0, 2).
+#[test]
+fn right_to_left_the_side_keys_follow_the_screen() -> TestResult {
+    let rtl = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::dark().with_direction(Direction::Rtl));
+    let away = mouse::Cursor::Unavailable;
+    let key = |named| key_event(keyboard::Key::Named(named), None, false);
+    let (left, right) = (key::Named::ArrowLeft, key::Named::ArrowRight);
+    for (keys, want) in [
+        (vec![left, right], vec![1, 0]),
+        (
+            vec![right, left, key::Named::Home, key::Named::End],
+            vec![0, 1, 0, 2],
+        ),
+    ] {
+        let (mut window, _) = table_of(&rtl, three_columns())?;
+        tab_in(&mut window);
+        let columns: Vec<Option<usize>> = keys
+            .iter()
+            .map(|named| {
+                let _ = send(&mut window, key(*named), away);
+                column_of(&window)
+            })
+            .collect();
+        let want: Vec<Option<usize>> = want.into_iter().map(Some).collect();
+        assert_eq!(columns, want, "{keys:?}");
+    }
+    Ok(())
+}
+
+/// A table of five rows and three columns, row 1 disabled, the row at
+/// `selected` chosen.
+fn row_1_disabled(selected: Option<usize>) -> Spec {
+    Spec {
+        rows: 5,
+        selected,
+        disabled_rows: vec![1],
+        ..three_columns()
+    }
+}
+
+/// K274 (6): in a table whose row 1 is disabled, after Tab made (0, 0)
+/// current, Down makes (2, 0) current and chooses row 2, past row 1, and Up
+/// from there chooses row 0; after a press on row 2, Up chooses row 0 and
+/// a second Up does nothing, the table taking it. Tab and Shift+Tab pass
+/// over the row's cells too (K277): from (0, 2) Tab makes (2, 0) current,
+/// choosing row 2, and Shift+Tab (0, 2) again, choosing row 0.
+#[test]
+fn the_keys_pass_over_a_disabled_row() -> TestResult {
+    let r = kde();
+    let away = mouse::Cursor::Unavailable;
+    let key = |named| key_event(keyboard::Key::Named(named), None, false);
+    let (up, down) = (key::Named::ArrowUp, key::Named::ArrowDown);
+    let (mut window, log) = table_of(&r, row_1_disabled(None))?;
+    tab_in(&mut window);
+    assert!(send(&mut window, key(down), away), "Down");
+    assert_eq!(*log.borrow(), vec![Sent::Row(2)], "Down");
+    let log = rebuilt(&mut window, &r, row_1_disabled(Some(2)))?;
+    assert!(send(&mut window, key(up), away), "Up");
+    assert_eq!(*log.borrow(), vec![Sent::Row(0)], "Up");
+    let (mut window, log) = table_of(&r, row_1_disabled(None))?;
+    let (_, _, rows) = nodes(&window);
+    let pressed = rows.get(2).and_then(|row| row.first()).ok_or("no cell")?;
+    let _ = send(&mut window, press(), at(pressed.center()));
+    let _ = send(&mut window, release(), at(pressed.center()));
+    assert_eq!(*log.borrow(), vec![Sent::Row(2)], "the press");
+    let log = rebuilt(&mut window, &r, row_1_disabled(Some(2)))?;
+    assert!(send(&mut window, key(up), away), "Up after the press");
+    assert_eq!(*log.borrow(), vec![Sent::Row(0)], "Up after the press");
+    let log = rebuilt(&mut window, &r, row_1_disabled(Some(0)))?;
+    assert!(send(&mut window, key(up), away), "a second Up");
+    assert!(log.borrow().is_empty(), "a second Up");
+    let (mut window, log) = table_of(&r, row_1_disabled(None))?;
+    tab_in(&mut window);
+    let plain = keyboard::Modifiers::default();
+    for _ in 0..2 {
+        let _ = send(&mut window, tab_with(plain), away);
+    }
+    assert_eq!(column_of(&window), Some(2), "(0, 2)");
+    log.borrow_mut().clear();
+    assert!(send(&mut window, tab_with(plain), away), "Tab");
+    assert_eq!(*log.borrow(), vec![Sent::Row(2)], "Tab");
+    assert_eq!(column_of(&window), Some(0), "Tab");
+    assert!(send(
+        &mut window,
+        tab_with(keyboard::Modifiers::SHIFT),
+        away
+    ));
+    assert_eq!(*log.borrow(), vec![Sent::Row(2), Sent::Row(0)], "Shift+Tab");
+    assert_eq!(column_of(&window), Some(2), "Shift+Tab");
+    Ok(())
+}
+
+/// K274 (6): a press on a disabled row gives the table the focus with no
+/// cell current and chooses nothing: kde-breeze dark rings no cell.
+#[test]
+fn a_press_on_a_disabled_row_chooses_nothing() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+    let away = mouse::Cursor::Unavailable;
+    let (mut window, log) = table_of(&r, row_1_disabled(None))?;
+    let (_, _, rows) = nodes(&window);
+    let pressed = rows.get(1).and_then(|row| row.get(1)).ok_or("no cell")?;
+    let _ = send(&mut window, press(), at(pressed.center()));
+    let _ = send(&mut window, release(), at(pressed.center()));
+    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    assert!(log.borrow().is_empty(), "{:?}", log.borrow());
+    let shot = shot_at(&mut window, away);
+    for (i, row) in rows.iter().enumerate() {
+        for (j, cell) in row.iter().enumerate() {
+            assert!(!ringed(&window, &shot, *cell, FOCUS_LINE), "({i}, {j})");
+        }
+    }
+    Ok(())
+}
+
+/// The pixels of a shot inside the cells of `row`, 1 in from each side.
+fn inside_cells(window: &Window<'_>, shot: &[u8], row: &[Rectangle]) -> Vec<Option<[u8; 3]>> {
+    let mut pixels = Vec::new();
+    for cell in row {
+        let (x0, y0) = (cell.x.ceil() as u32 + 1, cell.y.ceil() as u32 + 1);
+        let (x1, y1) = (
+            (cell.x + cell.width).floor() as u32,
+            (cell.y + cell.height).floor() as u32,
+        );
+        for y in y0..y1.saturating_sub(1) {
+            for x in x0..x1.saturating_sub(1) {
+                pixels.push(px(window, shot, x as f32, y as f32));
+            }
+        }
+    }
+    pixels
+}
+
+/// A disabled row's cells are drawn as a disabled table's, their part,
+/// highlight and label asked with `DISABLED`: in kde-breeze dark, inside
+/// their grid lines, the pixels of row 1 are those of row 1 of the same
+/// table made `enabled(false)`, and not those of a table whose rows are
+/// all enabled.
+#[test]
+fn a_disabled_rows_cells_are_drawn_as_a_disabled_tables() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+    let away = mouse::Cursor::Unavailable;
+    let mut seen = Vec::new();
+    for spec in [
+        row_1_disabled(None),
+        Spec {
+            enabled: false,
+            ..row_1_disabled(None)
+        },
+        Spec {
+            disabled_rows: Vec::new(),
+            ..row_1_disabled(None)
+        },
+    ] {
+        let (mut window, _) = table_of(&r, spec)?;
+        let (_, _, rows) = nodes(&window);
+        let row = rows.get(1).ok_or("no row")?;
+        let shot = shot_at(&mut window, away);
+        seen.push(inside_cells(&window, &shot, row));
+    }
+    let [off, disabled, enabled] = seen.as_slice() else {
+        return Err("three tables".into());
+    };
+    crate::widgets::list::tests::assert_same_ink(off, disabled, enabled)
+}
+
+/// K276 (1): with (2, 1) current a press on a column header changes
+/// nothing: from the chosen row nothing is sent and Down then chooses row
+/// 3 in column 1; from the cleared choice (2, 1) stays current and ringed,
+/// and Down chooses row 3 likewise.
+#[test]
+fn a_press_on_the_header_keeps_the_current_cell() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+    let away = mouse::Cursor::Unavailable;
+    let spec = |selected| Spec {
+        rows: 5,
+        selected,
+        deselect: true,
+        ..three_columns()
+    };
+    let down = || key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
+    for cleared in [false, true] {
+        let what = format!("cleared {cleared}");
+        let (mut window, _) = table_of(&r, spec(None))?;
+        let (_, headers, rows) = nodes(&window);
+        let cell = *rows.get(2).and_then(|row| row.get(1)).ok_or("no cell")?;
+        let header = headers.first().ok_or("no header")?.center();
+        let _ = send(&mut window, press(), at(cell.center()));
+        let _ = send(&mut window, release(), at(cell.center()));
+        let mut log = rebuilt(&mut window, &r, spec(Some(2)))?;
+        if cleared {
+            let _ = send(&mut window, control_space(), away);
+            log = rebuilt(&mut window, &r, spec(None))?;
+        }
+        log.borrow_mut().clear();
+        let _ = send(&mut window, press(), at(header));
+        let _ = send(&mut window, release(), at(header));
+        assert_eq!(*log.borrow(), vec![Sent::Sort(0)], "{what}");
+        log.borrow_mut().clear();
+        assert_eq!(column_of(&window), Some(1), "{what}");
+        let shot = shot_at(&mut window, away);
+        assert_eq!(ringed(&window, &shot, cell, FOCUS_LINE), cleared, "{what}");
+        assert!(send(&mut window, down(), away), "{what}");
+        assert_eq!(*log.borrow(), vec![Sent::Row(3)], "{what}");
+        assert_eq!(column_of(&window), Some(1), "{what}");
+    }
+    Ok(())
+}
+
+/// A control in a row the application disables later loses the focus at
+/// the next frame, as a control in a disabled table does: a field focused
+/// in a cell of row 0 asks for the input method no more once its row is
+/// disabled, nor once the row is enabled again.
+#[test]
+fn a_control_in_a_row_disabled_later_loses_the_focus() -> TestResult {
+    use crate::widgets::text_field::tests::InputMethodShown;
+    const FIELD: &str = "field";
+    let r = kde();
+    let view = |disabled: Vec<usize>| -> Mapped<El<'static>> {
+        let field = iced_widget::text_input("", "").id(FIELD).on_input(|_| ());
+        let rows = vec![vec![field.into()], vec![label("Cell")]];
+        Ok(
+            Table::new(&r, vec![Column::new(label("Name"))], rows, None, |_| ())?
+                .disabled_rows(disabled)
+                .id(widget::Id::new(ID))
+                .into(),
+        )
+    };
+    let shown = |window: &mut Window<'_>| {
+        window
+            .redraw_at(iced_core::time::Instant::now())
+            .input_method
+    };
+    let mut window = Window::new(view(Vec::new())?, SIZE)?;
+    window.focus(FIELD);
+    assert_eq!(shown(&mut window), InputMethodShown::Enabled, "focused");
+    window.rebuild(view(vec![0])?);
+    assert_eq!(shown(&mut window), InputMethodShown::Disabled, "disabled");
+    window.rebuild(view(Vec::new())?);
+    assert_eq!(shown(&mut window), InputMethodShown::Disabled, "again");
+    Ok(())
+}

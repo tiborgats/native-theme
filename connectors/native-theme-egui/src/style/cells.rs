@@ -3,6 +3,7 @@
 //! `mapping::build::cell_source` fills it from the 0.8.0 model's homes.
 
 use super::base::{ButtonStates, Read, Sides};
+use super::frames::SurfaceSource;
 use super::line::LineAlign;
 use super::states::{Edge, StateLine};
 use crate::convert::{Rgba, padding_with_line};
@@ -59,9 +60,39 @@ pub(crate) struct MenuCell {
     pub padding: Sides,
     pub row_height: Read<f32>,
     pub min_row_height: Read<f32>,
-    pub panel_padding: Sides,
+    /// The popup's frame: `menu.panel(NONE)`'s line, corners and padding, each property and
+    /// side `popover.panel`'s where the menu states none.
+    pub frame: SurfaceSource,
     pub icon_gap: Read<f32>,
     pub size: Read<f32>,
+}
+
+/// One state of a list's row: its fill, its line and its corners, each where stated.
+#[derive(Clone, Copy)]
+pub(crate) struct RowLook {
+    pub fill: Read<Rgba>,
+    pub line: Option<StateLine>,
+    pub radius: Read<f32>,
+}
+
+/// The open list of a drop-down (`Role::ComboBoxList`).
+pub(crate) struct ComboBoxListCell {
+    /// `combo_box.list(NONE)` alone, whose fill and shadow the list takes where it states them.
+    pub own: SurfaceSource,
+    /// Its line, corners and padding: `combo_box.list(NONE)`'s, each property and side
+    /// `menu.panel(NONE)`'s, then `popover.panel`'s, where the list states none.
+    pub frame: SurfaceSource,
+    /// The current row: `combo_box.item(HOVER)`.
+    pub hovered: RowLook,
+    /// The current row pressed: `combo_box.item(HOVER|PRESSED)`.
+    pub pressed: RowLook,
+    /// The chosen row's text: `combo_box.item_label(SELECTED)`'s colour where a rule states it.
+    pub selection_text: Option<Rgba>,
+    /// From a row's outer edge to its text: `combo_box.row_padding`, else `list.row(NONE)`'s
+    /// padding, each side.
+    pub padding: Sides,
+    /// `combo_box.max_rows`.
+    pub max_rows: Option<u32>,
 }
 
 pub(crate) struct InputCell {
@@ -75,13 +106,17 @@ pub(crate) struct InputCell {
     pub selection_text: Option<Rgba>,
     pub padding: Sides,
     pub size: Read<f32>,
+    /// The field's own line box, in logical pixels, where the theme states one.
+    pub line: Read<f32>,
     pub disabled_opacity: Read<f32>,
 }
 
+/// The check box's reads, and the radio button's, its circle the box and its dot the mark.
 pub(crate) struct CheckboxCell {
     /// The unchecked box at rest, hovered and pressed.
     pub fill: [Read<Rgba>; 3],
-    /// The check mark at rest, hovered and pressed.
+    /// The check mark at rest, hovered and pressed; the radio's dot is in its checked cells
+    /// alone ([`CheckedBox::mark`](super::variants::CheckedBox::mark)).
     pub mark: [Option<Rgba>; 3],
     pub outline: Outline,
     /// The hovered and the pressed box's outline.
@@ -92,8 +127,16 @@ pub(crate) struct CheckboxCell {
     pub indicator: Read<f32>,
     pub label_gap: Read<f32>,
     pub disabled_opacity: Read<f32>,
-    /// The box's padding, the mark's inset.
-    pub padding: Sides,
+    /// The room between the mark and the box.
+    pub mark_room: MarkRoom,
+}
+
+/// What a box's mark is sized by.
+pub(crate) enum MarkRoom {
+    /// The check box's padding, the mark's inset.
+    Padding(Sides),
+    /// The radio's dot, across.
+    Dot(Read<f32>),
 }
 
 pub(crate) struct DialogCell {
@@ -109,6 +152,16 @@ pub(crate) struct ScrollbarCell {
     pub min_thumb: Read<f32>,
     /// The handle's and the trough's radius (§6.8).
     pub radius: Read<f32>,
+    pub transition: Option<HoverFade>,
+}
+
+/// How egui fades a hovered highlight in, in its seconds.
+#[derive(Clone, Copy)]
+pub(crate) struct HoverFade {
+    pub duration: f32,
+    pub delay: f32,
+    /// `None` for a curve egui's enum lacks, and for a change at once.
+    pub easing: Option<egui::emath::easing::Easing>,
 }
 
 pub(crate) struct SliderCell {
@@ -135,6 +188,10 @@ pub(crate) struct TabCell {
     /// The label at rest, hovered and pressed.
     pub text: [Option<Rgba>; 3],
     pub outline: Outline,
+    /// The selected tab's line width on each side, top, right, bottom, left, which every tab's
+    /// padding counts from (S §2, `TabWidget`); 0 on a side it states none on, and on every side
+    /// where the theme states no stroke for it.
+    pub selected_line: [f32; 4],
     /// The hovered and pressed tab's outline where stated.
     pub state_border: [Option<StateLine>; 2],
     pub selected_fill: Option<Rgba>,
@@ -144,6 +201,9 @@ pub(crate) struct TabCell {
     pub item_gap: Read<f32>,
     pub padding: Sides,
     pub size: Read<f32>,
+    /// The label's line box (`tab.label(NONE).line_height`) where stated, which with the padding
+    /// above and below it gives the tab's height.
+    pub line: Read<f32>,
 }
 
 pub(crate) struct PanelCell {
@@ -183,6 +243,9 @@ pub(crate) struct ToolbarCell {
     /// A tool button's hovered and pressed label.
     pub button_text: [Option<Rgba>; 2],
     pub padding: Sides,
+    /// A tool button's padding at rest, inside its resting line (`button_outline`).
+    pub button_padding: Sides,
+    pub button_outline: Outline,
 }
 
 pub(crate) struct ListCell {
@@ -205,6 +268,10 @@ pub(crate) struct ListCell {
     pub table_stripe: Option<Rgba>,
     /// The padding of the table's body rows.
     pub table_padding: Sides,
+    /// `list.grid_shown`: whether a table draws its row and column lines.
+    pub grid_shown: Option<bool>,
+    /// `list.alternate_rows`: whether a table stripes its rows.
+    pub alternate_rows: Option<bool>,
 }
 
 pub(crate) struct SeparatorCell {
@@ -302,6 +369,7 @@ pub(crate) struct CellSource {
     pub menu: MenuCell,
     pub input: InputCell,
     pub checkbox: CheckboxCell,
+    pub radio: CheckboxCell,
     pub tooltip: Text,
     pub popover: Text,
     pub dialog: DialogCell,
@@ -317,6 +385,7 @@ pub(crate) struct CellSource {
     pub switch: SwitchCell,
     pub spinner: SpinnerCell,
     pub combo_box: ComboBoxCell,
+    pub combo_box_list: ComboBoxListCell,
     pub segmented_control: SegmentedControlCell,
     pub expander: ExpanderCell,
     pub link: Text,

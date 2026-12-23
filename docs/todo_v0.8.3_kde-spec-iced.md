@@ -27,11 +27,16 @@ core lane's units in the [plan](todo_v0.8.3_kde-plan.md).
   iced's own downcasts panic.
 - **Focus.** Each focusable widget of ours reports itself through `iced_core::widget::operation::Focusable` in `operate`, so
   `focus_next` and `focus_previous` reach it. It draws the ring of `part_ring_look`, with the trigger rule of
-  `focus_ring.rs`. Space and Enter press it, as in egui.
+  `focus_ring.rs`. Space and Enter press it, as in egui, once for each press of the key (a repeated `KeyPressed` is passed
+  over); a check box, a radio button and a switch take Space and Select alone, at the key's release, as Qt's
+  `ButtonPressKeys` and `QAbstractButton` (`keyReleaseEvent` → `click`), and leave Enter uncaptured for the dialog's default
+  button. A left press on it gives it the focus and a press elsewhere takes it away, as Qt's `StrongFocus` and iced's text
+  input do. A disabled widget is no Tab stop and holds no focus.
 - **Less motion.** Where the theme was resolved with another `MotionPreference` than `Full`, our widgets animate nothing (shared
   part, §2.5). Waiting times of tooltips and submenus are no motion and stay (K110), and so does the caret's blink.
 - Each unit updates `contract/homes.rs` (its `UNREAD_*` entries go), the README's *Limits*, the showcase sample and its Widget
-  Info. Its report names its point in ROADMAP and its `[parity]` exceptions in
+  Info; what a widget of ours draws outside a style function comes from a look function of the crate, which the walk reads
+  too. Its report names its point in ROADMAP and its `[parity]` exceptions in
   `docs/showcase-exceptions.toml`; the plan's D1 removes them.
 
 ## Order
@@ -83,16 +88,22 @@ pub fn part_box<'a>(part: &PartStyle, home: &'static str, text: Option<&TextStyl
     content: impl Into<El<'a>>) -> Mapped<El<'a>>;
 ```
 
-and in the crate one `paint_part(renderer, bounds, &look)`, which all our widgets call.
+and in the crate one `paint_part(renderer, bounds, &look)`, which all our widgets call. `look` is built from a part at a
+query, or from a style function's `Background` and `Border` with a part's shadow layers.
 
 - **The shadow's strength.** For each pixel round the box the Gaussian's formula gives every layer's strength: along one axis in
   closed form, across rounded corners summed. The layers are laid over each other into one colour and one alpha, and the part's
-  box, with its rounded corners, is cut out. Inner layers are the same, cut to the inside and painted after the fill. No layer is
+  box, with its rounded corners, is cut out. A pixel the box's edge crosses, which the box covers by a share `c`, holds the
+  outer layers' alpha `a` times `(1 − c) / (1 − c·O)`, `O` the alpha of everything drawn over the covered share,
+  composited: the fill's `f` (0 without a fill), and where the stroke covers the pixel `O = 1 − (1 − f)(1 − σ)`, `σ` the
+  stroke's alpha (on the translucent-outline path, where the fill ends at the band, the stroke's alone). Once they are laid
+  over it the pixel holds `O·c + a·(1 − c)`, the two mixed by their areas (shared part §4: no shadow under the box); with
+  nothing over it `a·(1 − c)`, under an opaque fill or stroke `a`. Inner layers are the same, cut to the inside and painted after the fill. No layer is
   drawn where the theme states that there is none (the bit `SHADOWS` set and no list). Where it states nothing, a box of ours
   has no shadow, as iced's container.
 - **How it is drawn is decided by the plan's T3,** the first step of this unit, between two ways:
   - *(a) plain quads:* alphas are rounded to steps of 1/255, and neighbours with the same one are joined into rectangles, each one
-    `Renderer::fill_quad` with `snap: true`, no border and no shadow. Counted by a script with K1's two layers on a menu of
+    `Renderer::fill_quad` without a border or a shadow, snapped only where no scale is stated (below). Counted by a script with K1's two layers on a menu of
     200 x 250: 1,564 rectangles; one layer of blur 24 on 300 x 200: 2,296.
   - *(b) four corner pictures* (`image::Renderer::draw_image`) with one picture pixel for each pixel of the screen, and the straight
     edges as strips of quads 1 px wide. Most of (a)'s cells lie in the corners.
@@ -105,8 +116,10 @@ and in the crate one `paint_part(renderer, bounds, &look)`, which all our widget
     size. It is exact within the reference's reach, since a pixel of an edge away from the corners depends only on its
     distance from that edge.
   - **Where it is kept.** One thread-local cache in the crate (`RefCell`, taken with `try_borrow_mut`; where that fails the
-    patch is computed uncached), keyed by corner radii, layers and the scale's bits, bounded at 8 MiB, least recently used
-    dropped, the entry in use kept. I1's test prints the real size of KDE's set at scales 1, 1.25 and 2; the bound stands
+    patch is computed uncached), keyed by corner radii, layers, the fill's alpha and the box's edges on a grid of 1/1024 px (the
+    scale's noise rounded away), bounded at 8 MiB, least recently used dropped, the entry in use kept. A shadow whose cells
+    alone would exceed the 8 MiB is not drawn: `Unmapped` where it does at scale 1, left out where a larger scale brings it
+    there. I1's test prints the real size of KDE's set at scales 1, 1.25 and 2; the bound stands
     while that is under half of it. A fading shadow (I15) fades over cached geometry, not a new key each frame.
   - **How the painter learns the scale.** iced 0.14 gives a widget none (no accessor on `Renderer`; `Limits`, `Layout` and
     `Shell` are logical; X11 sends no `Rescaled` at the start), so the application supplies it:
@@ -127,7 +140,11 @@ and in the crate one `paint_part(renderer, bounds, &look)`, which all our widget
     run with the application's `scale_factor` 1.5. **Not tried yet, so tried here:** a box off the physical grid (one at
     logical x = 13 at scale 1.25, and one inside a scrolled `scrollable`); if it misses §4, that is a `[toolkit]` trial
     (C13) with its numbers.
-- **What T3 has to look at.** `snap` acts in iced_wgpu only; iced_tiny_skia never reads it. So at a fractional scale or place each cell
+- **Snapping.** `snap` acts in iced_wgpu only; iced_tiny_skia never reads it. Where the window's scale is stated the cells lie on
+  its physical pixels already and are drawn with `snap: false`: in a page scrolled to half a pixel a snapped cell goes whole onto
+  the row beside it (K6 at 1.25: 46.9 steps off, 27.9 unsnapped). Where none is stated they are drawn with `snap: true` (24.8
+  steps, 47.8 unsnapped).
+- **What T3 has to look at.** At a fractional scale or place each cell
   of (a) is smoothed at its edges there, and two neighbours can leave a seam: the test is made at scale 1.25 too and looks
   at it. For (b): a picture is drawn above all quads of its layer, so the test puts a neighbour within the shadow's reach; and a
   *stretched* picture is misplaced by iced_tiny_skia (`raster::Pipeline::draw` cuts the position to whole pixels before
@@ -135,11 +152,16 @@ and in the crate one `paint_part(renderer, bounds, &look)`, which all our widget
   turns on already; `widgets` then turns it on as well.
 - **If neither way meets §4** the numbers of both go to the session, which decides what is drawn. Until then `styles::shadow`
   stays, our boxes draw no shadow, and the rest of this unit and of the lane goes on.
-- **A line on one side** (`Stroke` per side): one quad per stated side. A uniform stroke stays one quad with a border.
-- **The fill under the outline** (L125; design run 13): the fill is drawn first, on the box inset by 0, half or the whole
-  line's width (`align` `Inside`, `Center`, `Outside`) with its corners' radii less by the same, then the line over it, inside
-  the box; where a toolkit's own widget draws the part, the contract's border colour, and the limit is recorded (shared §2.5).
-- `styles::*` keep one quad, since iced draws it.
+- **A line on one side** (`Stroke` per side): one quad per stated side. A uniform stroke is one quad with a border and no fill. A
+  per-side stroke that `Stroke::prevailing` does not reduce and that meets a rounded corner draws no line; the fill, the
+  corners and the shadows stay, nothing is `Unmapped`, and the README's *Limits* names it.
+- **Where a part's fill ends under its line** (L125; design run 13). A line lies inside its part's box whatever its `align`;
+  `align` says where the fill ends (`StrokeAlign`): the painter draws the fill first, a shape of its own on the box inset by 0,
+  half or the whole line's width with its corners' radii less by the same, then the line over it in its own colour, one
+  path for opaque and translucent lines. A line narrower than a device pixel is one device pixel at its share of the alpha.
+- `styles::*` keep one quad, since iced draws it, in the colour the module `mapping` computes; a `widgets::Button` draws its
+  style function's answer, which holds the fill in a translucent line's colour already, so that fill ends at the line's inner edge.
+  Where one of iced's own widgets draws the part, the contract's border colour, and the limit is recorded (shared §2.5).
 
 *Not used:* gradients, which differ between the renderers: iced_wgpu eases between two stops, iced_tiny_skia does not.
 
@@ -177,22 +199,24 @@ pub fn checkbox_status(r, status: StatusRole) -> ..;      // and progress_bar_st
 pub enum StatusRole { Accent, Secondary, Success, Warning, Danger }   // non-exhaustive
 // widgets
 pub fn popover(r, content) -> Mapped<El>;   // and status_bar, tool_bar, card, dialog
-pub fn close_button(r, on_press: M) -> Mapped<El>;
+pub fn close_button(r, on_press: M) -> Mapped<Option<El>>;
 ```
 
 - `button_flat` is the showcase's `ghost_button`. `link` reads `link.label(VISITED)`; whether a link was visited the
   application says. `button_link` stays, as `link(r, false)`.
 - The boxes are `part_box` of the part (`popover.panel`, `status_bar.bar`, `toolbar.bar`, `card.container`, `dialog.panel`)
   with its padding and text colour. The status bar's line is so drawn at the top alone (B19). The tooltip's box is I15's.
-- The status classes take the widget's own geometry and `colors.accent`, `.success`, `.warning`, `.error`: fill, and the text on it.
+- The status classes take the widget's own geometry (for `container_status` iced's `rounded(2)`, no line) and `colors.accent`, `.success`, `.warning`, `.error`: fill, and the text on it.
   `Secondary` is `colors.window.foreground_muted` with `colors.window.background` on it. `container::rounded_box` becomes `card`.
   For a message or a badge the README names `styles::aw::badge` and the parts `message` and `badge`, which put no text on a solid
   status colour.
 - **1005:** where `states(RequiredValue::StatusForeground(kind))` is `false`, `override_colors` leaves the text iced itself pairs with that
   status colour (`palette::Pair::new`, which picks a readable one), and the status buttons and classes read that. Where a theme
   states it, it is the text on the fill, as today.
-- `close_button` is I4's `Flat` button with the icon of `IconRole::WindowClose`. The README tells an application to put it in the
+- `close_button` is I4's `Flat` button with the icon of `IconRole::WindowClose`; `Ok(None)` where the theme's icon set has no
+  such icon (I15's dialog then shows no close button). The README tells an application to put it in the
   card's head instead of `Card::on_close`, whose closure reads the default class.
+- `button_background` is the flat button's look with each status's fill laid over the opaque window background.
 - `container::dark` stays iced's: a fixed black box no platform states.
 
 *Decided:* boxes are widgets and not container styles, because a `container::Style` has one shadow and one border.
@@ -246,6 +270,9 @@ pub fn text_icon<'a>(handle: svg::Handle, size: f32) -> El<'a>;
   its opacity (`iced_core::svg::Svg::color`, `opacity`). `Svg::color` recolours every visible pixel, and a handle does not
   say how many colours it has, so the application says it with `Icon`'s two constructors.
 - The gap is `button.icon_text_gap`, the least size and padding those of `button_content_min_size` and `button_padding`.
+  The icon is as large as `button.icon` (`toolbar.button_icon`) states, else as its handle (`measure_svg`).
+- `checked` has a look of its own on `Plain`, `Flat` and `Toolbar`, whose style functions take it. Another kind keeps its
+  fill, line and label, and its part is asked with `CHECKED` for the shadow, the focused line and the icon.
 - `Toolbar` is no Tab stop where `toolbar.button_takes_focus` is `Some(false)`.
 - **In the crate, a kind for a menu's titles and rows** (I9): it reports no `Focusable`, as iced's buttons there report none today,
   and takes "enabled" apart from the message, so that a title or a submenu's row without a message does not look disabled.
@@ -263,21 +290,28 @@ dragged off does nothing; a tool button is passed over; a title without a messag
 
 ```rust
 pub struct Slider<'a, T, M>;   // new(r, range, value, on_change), vertical(), step(), shift_step(), on_release(), enabled(bool),
-                               // ticks(impl IntoIterator<Item = T>), id()
+                               // backdrop(Color), ticks(impl IntoIterator<Item = T>, TickSide), id()
+#[non_exhaustive] pub enum TickSide { Above, Below, Both }   // for a vertical slider left, right and both
+// T: Copy + Into<f64> + num_traits::FromPrimitive, as iced's slider (`widgets` turns on `dep:num-traits`)
 ```
 
-- Own widget: groove, filled part, handle and marks as `slider.*` states them for rest, hover, pressed, focused and disabled. The
+- Own widget: groove, filled part, handle and marks as `slider.*` states them for rest, hover, pressed, focused and disabled. The handle is hovered while the pointer is over the handle, the
+  other parts while it is over the slider. Where `slider.disabled_opacity` is below 1 the slider is faded as one over
+  `colors.window.background`, or over `backdrop`'s colour. The
   disabled fills are D2 to D4. The handle's shadow is K8 and stays while disabled; its ring is `slider.thumb`'s focus where stated,
   else the ring goes round the whole slider.
-- A mark is `slider.tick_length` long and as wide as `slider.tick`'s least width, 1 px where none is stated (U51: a 1 px line), in
+- A mark is `slider.tick_length` long and as thick as `slider.tick`'s least size across the line (its width for a horizontal slider, its height for a vertical one,
+  asked with the orientation), 1 px where none is stated (U51: a 1 px line), in
   `slider.tick`'s fill. The marks up to and with the value are asked with `CHECKED` (K129: Highlight, the others the separator's
   colour, disabled all alike). Without a stated fill no mark is drawn. They stand beside the groove, away from it by
   `slider.tick`'s margin (K130: 1 on the side facing the groove, 0 on the far side; written for marks below or right of it and mirrored for the other side), the first and the last under the handle's centre at the ends.
+  A value outside the range or not finite is left out. Each side that has marks makes the slider larger by what they reach
+  beyond the handle (K130: 3).
 - Without `ticks` there are none, as in KDE.
 - Keys: arrows by `step`, Page Up and Down by `shift_step` (both named as iced's slider names them), Home and End.
 
 *Tests:* quads per state in both directions; a mark under each value at the handle's centre, passed ones in their colour; keys; a
-disabled slider answers nothing. *Waits for:* I1. **M**
+disabled slider answers nothing and is no Tab stop. *Waits for:* I1. **M**
 
 ## I6 — Text field and text area
 
@@ -339,12 +373,16 @@ pub enum Scroll { Vertical, Horizontal, Both }
 - iced scrolls, clips and answers the wheel as today. Bounds, content and offset come from iced's own report
   (`Operation::scrollable`); a drag and a click in the groove move it through `operation::Scrollable::scroll_to`.
 - Groove with the line on its inner edge (I1), handle at least `scrollbar.min_thumb_length` long, in `scrollbar.thumb` for
-  `HOVER_WITHIN` (pointer on the bar), `HOVER`, `PRESSED` and `UNFOCUSED_VIEW`. The connector sets that last one by itself where
-  no widget inside has the focus.
+  `HOVER_WITHIN` (pointer on the bar), `HOVER`, `PRESSED` and `UNFOCUSED_VIEW`. `view` is read for `UNFOCUSED_VIEW` alone, as
+  `styles::scrollable` reads it: the caller passes `NONE` where the area is itself the view that holds the focus,
+  `UNFOCUSED_VIEW` otherwise (Breeze asks the scroll area's own focus). A press on the groove moves the handle's middle to the
+  press and holds the handle. Where both bars stand, the square between their ends is the groove's fill. Floating bars are
+  shown while the pointer is over the area or a handle is dragged.
 - **The wheel at the end of an inner area** (`layout.scroll_chaining`, K127). iced's `Scrollable` passes on a wheel event that did not
   move it, but not for up to 1.5 s after its last movement (`last_scrolled`). Where the theme states `Some(true)` the wrapper
   hands it the wheel in a `Shell` of its own and drops what comes back if there is no message and no request for a frame: nothing
-  moved, so the event goes on to the outer area at once. `Some(false)`: the wrapper takes the event. Unstated: iced's way.
+  moved, so the event goes on to the outer area at once (the inner shell's layout and widget invalidation are passed on, its
+  capture is not). `Some(false)`: the wrapper takes the event. Unstated: iced's way.
 - `styles::scrollable` and `styles::scrollbar` stay for iced's own.
 
 *Not needed:* `layout.overscroll`: iced's `State::scroll` clamps the offset, so nothing overshoots (K80). `layout.scroll_edge_fade`:
@@ -371,6 +409,12 @@ pub struct ComboBox<'a, T, M, R>;   // the same, with a text field to filter by:
   elsewhere, where it covers no frame. With `combo_box.max_rows` it scrolls after that many rows. Where `combo_box.list` is
   stated it is as wide as the field, a long label cut with an ellipsis; else it is as wide as its widest row asks, at least as the field, at most the window.
   It opens directly below the field or above it.
+- **A colour combo box** (`DropDown::swatches`, K133, K213, K214): where `combo_box.swatch` is stated and an option has a colour,
+  the box in the field and in the row as it states, every row `list.highlight(q)` with `swatch.highlight_margin` for its margin, under
+  the box, q the current row, the row under the pointer or both, a held button adding PRESSED; at most `swatch.max_rows` rows; a row's
+  text in `list.item_label(q)` at `row_inset + text_inset` from the row's left and top in both directions, over its box in
+  `swatch.text_on(colour)` (`swatch_texts`); `swatch_shown` is the field's colour while no option is selected. Unstated: the box in the
+  text's room, the rows as below.
 - **Rows** have the list's look: `list.highlight(HOVER)` and `list.item_label` (K132), the text at `combo_box.row_padding` from the row's
   outer edge (6 above and below, 3 at the sides, so 30 high), without a margin; where that is unstated, `list.row`'s own. The pointer moves the current row, so there is one
   highlight. Where the theme states no `combo_box.list` they stay `menu.item` and `menu.item_label`.
@@ -444,15 +488,22 @@ a hovered one; Tab stops at no title; a separator's room; each state of a row an
 its side bar ask the pointer before the selection, and take lengths, not least sizes.
 
 ```rust
-pub struct TabBar<'a, M, R>;   // new(r, labels: Vec<El<'a>>, selected: usize, on_select), on_close(), id()
-pub struct SideBar<'a, M, R>;  // the same, with icons and sections; width()
+pub struct TabBar<'a, M, R>;   // new(r, labels: Vec<El<'a>>, selected: usize, on_select), trailing(El), width(), id()
+pub struct SideBar<'a, M, R>;  // new(r, rows: impl IntoIterator<Item = impl Into<ListRow<'a, M, R>>>, selected, on_select), section(before_row, El), width(), id()
 ```
 
 - `TabBar` is the showcase's `tab_row` with `tab_indicator` and `tab_flares` inside: padding, least size, gap and corners from
-  `tab.*`, selected and hovered together. A focused bar rings its selected tab, inside the tab; the
-  arrow keys move the selection.
+  `tab.*`, selected and hovered together. The bar
+  is one Tab stop; the arrow keys move the selection, swapped from right to left. A focused bar shows `tab.tab`'s focus
+  indicator on its selected tab: an `Underline` as a line under the label (kde-breeze: 1 px, 2 below the label's line box),
+  a `Ring` inside the tab. More tabs than fit scroll sideways without a bar, whole tabs alone, the selected one kept in
+  view; `trailing` stays at the far end. The wheel over the strip chooses the tab before or after the selected one, a
+  whole line at a time, and a touchpad's sideways stroke scrolls the strip, as `QTabBar::wheelEvent` under Breeze. Tabs
+  do not close in 0.8.3: no row gives Breeze's close button.
 - `SideBar`: rows by I8's row painter, with `sidebar.item`, `.item_label` and `.item_icon` (U21: outline and translucent fill), the panel
-  by I1, so its line is one edge (S2). It is `sidebar.width` wide (K116: 300) where the theme states one and the application sets none.
+  by I1, so its line is one edge (S2). It is `sidebar.width` wide (K116: 300) where the theme states one and the application sets none. A row is a `ListRow`
+  (I11); its icon is laid by the side bar's `icon_inset`, `icon_text_gap` and `icon_room`. The panel draws no focus ring
+  (`Focus(None)`). Rows past the panel's end scroll in I7's area (K167).
 - Choosing a tab moves nothing (K57).
 
 *Tests:* a selected tab under the pointer keeps its look; a bar as tall as Breeze states; corners; the side bar's one line and width.
@@ -463,16 +514,34 @@ pub struct SideBar<'a, M, R>;  // the same, with icons and sections; width()
 *Ends:* backlog 2530 (iced's part), 3606 (rows, corners, separators, stripes); limits L132 (list), L144 (table).
 
 ```rust
-pub struct List<'a, M, R>;    // new(r, rows: Vec<El<'a>>, selected: Option<usize>, on_select), height(), id()
-pub struct Table<'a, M, R>;   // new(r, columns: Vec<Column<'a>>, rows, selected, on_select), on_sort(), grid(bool), stripes(bool), id()
+pub struct ListRow<'a, M, R>; // new(label), icon(Icon); From<El<'a>>
+pub struct List<'a, M, R>;    // new(r, rows: impl IntoIterator<Item = impl Into<ListRow<'a, M, R>>>, selected: Option<usize>, on_select), height(), id()
+pub struct Column<'a, M, R>;  // new(header), width(Length), sort(Option<Sort>)
+pub enum Sort { Ascending, Descending }
+pub struct Table<'a, M, R>;   // new(r, columns: Vec<Column<'a, M, R>>, rows: Vec<Vec<El<'a>>>, selected, on_select), on_sort(), grid(bool), stripes(bool), height(), id()
 ```
 
 - Rows by I8's row painter: `list.highlight` with its margin, corners and outline, cut by the view.
-  `UNFOCUSED_VIEW` where the list has no focus. Arrows, Home and End move the selection.
+  `UNFOCUSED_VIEW` where the list has no focus; with the focus the frame is `list.container(FOCUSED)` and no ring is drawn
+  where the theme states none (kde-breeze: the line turns Highlight). The rows lie inside `list.container`'s padding. A
+  row's icon stands by `list.icon_inset`, `icon_size`, `icon_text_gap` and `icon_room` (K153, K154). Arrows, Home, End,
+  PageUp and PageDown move the selection and bring the row into view; without a selection each of them selects the first
+  row.
 - The frame is `list.container` by I1, with I7's area inside, in both directions for a table.
 - `Table` adds `list.header` by state with its lines, the grid in `list.grid_color` where `list.grid_shown` (K75) and stripes where
-  `list.alternate_rows` (K76); both can be set by the application. The sort arrow is `marks.arrow` (K47) by I13's `mark`, in the combo
-  box chevron's size and stroke and the header text's colour, turned by `list.ascending_arrow_up`.
+  `list.alternate_rows` (K76); both can be set by the application. A table's highlight is drawn cell by cell, the grid
+  between (K152); the grid lines are each cell's last column and row, `separator.thickness` wide, and the line between two
+  titles stands on the left title's last column in `list.header_separator`, none after the last; the last column takes the
+  width the others leave. A section over a selected cell is `list.header(SELECTED)`. The sort arrow is `marks.arrow` (K47)
+  by I13's `mark`, in the combo box chevron's size and stroke, in `list.sort_arrow`'s colour where stated, else the header
+  text's, at the header's trailing padding; the title is aligned by `list.header_align` in the room `list.sort_arrow_gap`
+  before it. Up for an ascending sort where `list.ascending_arrow_up` is `Some(true)`, down where `Some(false)`; unstated,
+  no arrow.
+  A click on a section sends `on_sort`: pressed and released on the same section (`QHeaderView::mouseReleaseEvent`).
+  The keys follow `QTableView::moveCursor`, rows selected: Home and End alone move the column and leave the row,
+  Control+Home and Control+End choose the first and the last row; Page Up and Page Down measure from the row less its grid
+  line. Columns that fit end at the view's edge, and from right to left a table wider than its view opens on its first
+  column, at the right.
 - `styles::aw::selection_list` stays for iced_aw's.
 
 *Decided:* a table of ours, since iced's `Table` has no `style` setter and no row state.
@@ -496,29 +565,44 @@ edge. *Waits for:* nothing. **S**
 972.
 
 ```rust
-pub fn mark<'a>(shape: &MarkShape, style: &IconStyle, turn: Turn) -> El<'a>;   // Turn: Down, Up, Left, Right
-pub struct Checkbox<'a, M, R>;   // new(r, label, Checked), on_toggle_maybe(), id();  enum Checked { Off, On, Mixed }
-pub struct Radio<'a, M, R>;      // new(r, label, selected: bool), on_press_maybe(), id()
-pub fn expander_arrow<'a>(r, expanded: bool) -> Mapped<El<'a>>;
+pub fn mark<'a>(shape: &MarkShape, style: &IconStyle, home: &'static str, turn: Turn) -> Mapped<El<'a>>;   // Turn: Down, Up, Left, Right
+pub struct Checkbox<'a, M, R>;   // new(r, label: impl Into<El>, Checked), on_toggle_maybe(Option<impl Fn(bool) -> M>), backdrop(Color), id();  enum Checked { Off, On, Mixed }
+pub struct Radio<'a, M, R>;      // new(r, label: impl Into<El>, selected: bool), on_press_maybe(), backdrop(Color), id()
+pub fn expander_arrow<'a>(r, expanded: bool, hovered: bool) -> Mapped<El<'a>>;
+pub struct NumberField<'a, T, M, R>;   // new(r, value: T, range: RangeInclusive<T>, on_change: impl Fn(T) -> M), step(T), decimals(u8), enabled(bool), width(), placeholder(), id(), font()
 pub fn number_arrows<'a, T>(r, input: iced_aw::NumberInput<'a, T, M, Theme, R>) -> Mapped<El<'a>>;   // feature `iced_aw`
 ```
 
 - A mark is a small SVG written from `marks`' points, in the part's `IconStyle`: its size (K36: 16 for the check mark; K42: 10 for an
   arrow), stroke (2 and 1) and colour, drawn by `svg::Renderer::draw_svg`. It is sharp at every scale and on both renderers.
   `round_ends` is the SVG's line cap `round`, else `square`, which reaches half the stroke beyond the last point; corners are
-  mitred. `Boxes` are rectangles (K37). Without a shape the toolkit's own mark stays. `widgets` turns on `iced_widget/svg`; the default
+  mitred. `Boxes` are rectangles (K37). Without a shape, or with one `mark` cannot draw (no
+  size, no stroke width for lines, a shape this version does not know: `Unmapped`), the toolkit's own mark stays: iced's
+  check glyph, the renderer's chevrons for an arrow, iced_aw's letters in a number input. iced has no mark for a mixed
+  box; none is drawn there, and the README says so. A mark is drawn in its style's colour where stated, else in the
+  text colour handed down. `widgets` turns on `iced_widget/svg`; the default
   features have it already, through `spinner`.
 - Check box: 16 px box, its stroke, fill and mark by state, also hovered while checked and mixed (K111); the ring where `checkbox.indicator`
-  states a focus, else round the row (§2.3). Radio button: the same with `radio.dot`, disabled included. `switch` and
+  states a focus, else round the row (§2.3). Indicator and label stand in `checkbox.container`'s padding, at least its least size
+  (K183), and its focus line lies under the label by `UnderlineLook`, clipped to the control, fading by its own fades (K205). The
+  indicator's fill and line are the passes of `native_theme::indicator_passes`, the line inside the box whatever its
+  alignment, which says where each fill ends: under kde-breeze at the line's centre line (K211); its hover line fades in and leaves at once (K186, K196). A click on a mixed box asks `true`. Space and Select toggle, at the key's release; Enter is not captured. Radio button: the same with `radio.dot`, disabled included. `switch` and
   `switch_over` get the focus and the ring without a new signature.
-- The expander's arrow is in the connector for the first time (D9, and its side). The showcase's own triangle is 0.8.4's by the
-  row's release; it goes here if it costs nothing.
-- **A number input's arrows** (K46). iced_aw's `NumberInput` draws two letters of its icon font and has no setter for them. `number_arrows`
-  gives it a style with a transparent `icon_color` and paints `marks.arrow`, up and down, at its two buttons' places, read from its
-  layout, in the field's text colour by state, as the showcase's `number_steps` colours them today, which moves here.
+- The expander's arrow is in the connector for the first time (D9, and its side). The showcase's own triangle goes: where `marks.arrow` is
+  unstated the arrow is the renderer's own chevron for the turn. `hovered` asks `expander.arrow(HOVER)`; the application
+  says it, since iced's button tells its content no status.
+- **A number field** (K161, K174, K243, K246). `NumberField` is `TextField`'s field of a number with our own two step buttons in
+  `input.step_column`; iced_aw's input cannot take Breeze's behaviour. It steps at the press and by `timings.spin_repeat_delay_ms`
+  and `spin_repeat_interval_ms`, by the keys and, where `input.wheel_steps` says so, by the wheel's summed parts; a step selects the
+  number, an arrow and the wheel give the focus. The arrows and their column are the code `number_arrows` draws with.
+- **iced_aw's number input's arrows** (K46), for an application that has one. iced_aw's `NumberInput` draws two letters of its icon font and has no setter for them. `number_arrows`
+  gives it a style with a transparent `icon_color` and paints `marks.arrow`, up and down, at `input.step_arrow`'s size and stroke (`combo_box.chevron`'s where unstated), at its two buttons' places, read
+  from its layout, each in `input.step_arrow`'s colour for its own button's state by that arrow's fades (K203), in the field's text colour by state where the theme leaves it unstated. It sets the field's
+  style itself (`styles::text_input`, replacing an application's), so that the field's line fades as a text field's (K194).
 
 *Decided:* a check box of ours: iced's draws a glyph of a font, has no mixed state and no focus. SVG and not a canvas, see the rules.
-*Tests:* the mark's pixels against its points at scale 1 and 2; the 18 states of a check box; ring round the box alone; Space; a number
+*Tests:* the mark's pixels against its points at scale 1 and 2; the 18 states of a check box (off, on and mixed, each at rest,
+hovered, pressed, disabled, focused by the pointer and focused by a key); ring round the box alone; Space; a number
 input's two arrows, and neither letter. *Waits for:* `marks` (§2.4), the focus on the parts (§2.3), I1. **L**
 
 ## I14 — Segmented control
@@ -575,10 +659,10 @@ pub struct Popover<'a, M, R>;  // new(r, content), open(bool); widgets::popover(
   can ask for a frame to fade by; and it has one fixed `delay`. Ours is the same wrapper with an overlay whose `update` runs the clock:
   - It shows after `timings.tooltip_show_ms`. Where less than `timings.tooltip_reshow_ms` has passed since a tooltip was last shown
     (K82, K98: 2000 ms), it shows after `timings.tooltip_reshow_delay_ms` (20 ms). That moment is one cell for the process, as two
-    tooltips share no tree; a click, a key or the wheel empties it.
+    tooltips share no tree; a click, a key, the wheel or the window's loss of the focus empties it.
   - It goes `timings.tooltip_linger_ms` after the pointer has left (K98: 300 ms; at once where unstated), at once at a press,
-    and after `timings.tooltip_hide_ms` where stated, plus `tooltip_hide_per_char`'s `ms` for every UTF-16 unit of the tip
-    beyond `after_chars` (K82).
+    a key, the wheel or when the window loses the focus (K98), and after `timings.tooltip_hide_ms` where
+    stated, plus `tooltip_hide_per_char`'s `ms` for every UTF-16 unit of the tip beyond `after_chars` (K82).
   - The tip is text, not an element, so its length is known. Its box is `tooltip.panel` by I1; the text is laid in
     `tooltip.text`'s font, size, colour and stated line, wrapped at `tooltip.panel`'s greatest width. No field states a
     gap: `gap()` has iced's default 0. `styles::tooltip` stays for iced's.
@@ -590,7 +674,7 @@ pub struct Popover<'a, M, R>;  // new(r, content), open(bool); widgets::popover(
 - **Vanishing** (shared §2.5; K59, K60): `Appear`, the wrapper that runs the fade above, gets a second direction,
   `leave(now)`, a fade from the opacity shown to 0 over the widget's exit transition, and `is_gone(now)`; `Curve::of` and `Curve::at` gain `Timing::QuartOut`
   (`1 - (1 - t)^4`). Unstated, 0 ms or less motion: gone at once.
-  - *Tooltip:* hidden by leaving, by its time, or by a press, a key or the wheel, its overlay stays for
+  - *Tooltip:* hidden by leaving, by its time, by a press, a key or the wheel, or with the window's focus, its overlay stays for
     `tooltip.exit_transition` at the falling opacity, taking no input. A tip shown for another control inside the
     reshow window does not fade: the old one is dropped in that frame (K97).
   - *I8's list:* on closing, `overlay()` still returns it until it is gone, at the falling opacity over
@@ -661,12 +745,9 @@ run as shared §2.5's "A change of state" says, as `Fade::go` already does.
 - **The check box and the radio button** draw a stated indicator transition as shared §2.5's "How a stated indicator transition
   is drawn" says. From unchecked the mark is drawn along over the fraction `min(1, c * w)` of its length at opacity `c`, `c`
   the check's progress and `w` the mark's stroke width in logical pixels (2.002 under KDE: qpen.cpp counts a dash in pen
-  widths; K178), as `stroke-dasharray` `L * min(1, c * w), L`; the rest of that paragraph (partial and checked at once, the
-  mark gone at once on unchecking, the dot radius `3 * c` at opacity `c`; K178, K179) as written there. The hover line
-  (K186) is a `Fade<f32>` `h` on the indicator's transition that goes to 1 when the pointer enters and is set to 0 when
-  it leaves: while the check does not move, the line is `blend(state's line without HOVER, with HOVER, h)`; while it
-  moves with the pointer on the control, `blend(unchecked line, hovered line, if h < 1 { h } else { c })`, off the
-  control the unchecked line.
+  widths; K178), as `stroke-dasharray` `L * min(1, c * w), L`; the rest of that paragraph (partial and checked at once from
+  rest, a change still running going on with the new mark; the mark gone at once on unchecking, the dot radius `3 * c` at opacity `c`; K178, K179) as written there. The hover line
+  (K186) is the indicator's `fades`, by `indicator_passes` (I13), which then takes the check's flag and `c`.
 - **The switch** (K190): the thumb slides by `switch.thumb`'s transition and nothing else fades. The track is drawn in the
   unchecked look, and over it the checked look's fill from the track's leading end to the thumb's far edge, so the on colour
   grows with the thumb by itself; the track's and the thumb's lines are the target state's in the first frame, and the
@@ -684,7 +765,7 @@ target's in the first frame; under `None` and `Reduced` one frame (K109). *Waits
 *Ends:* backlog 829, 4148 (iced's parts); limits L177 (iced's part); exceptions 101, 103, 104, 106, 108, 109.
 
 ```rust
-pub fn group_box<'a>(r, title: Option<&'a str>, content: impl Into<El<'a>>) -> Mapped<El<'a>>;
+pub fn group_box<'a>(r, state: WidgetState, title: Option<&'a str>, content: impl Into<El<'a>>) -> Mapped<El<'a>>;
 ```
 
 iced has none of §2.7's five; iced_aw has a badge and a frame with a title. So those two are drawn (shared §2.7). For a message, a tag and
@@ -694,7 +775,7 @@ a breadcrumb the README names the parts, which an application hands to `part_box
   the line's inner edge, then the content in the container's padding, its top `title_padding.bottom` below the title in place of
   `padding.top`; without a title the padding on all four sides (shared §2.7). iced_aw's
   `LabeledFrame` puts the title into the line, which KDE does not do; it gets `styles::aw::labeled_frame` with the container's line
-  and corners, and `widgets::labeled_frame(r, frame: LabeledFrame) -> Mapped<LabeledFrame>` sets its `.stroke_width` from
+  (its corners stay square: the widget draws the line as five thin quads), and `widgets::labeled_frame(r, frame: LabeledFrame) -> Mapped<LabeledFrame>` sets its `.stroke_width` from
   `group_box.container(NONE)`'s stroke where stated and that style, as `slide_bar` does (with nothing stated it changes
   nothing). The README names ours.
 - **Badge** (K123): iced_aw's `Badge` gets `styles::aw::badge` from `badge.container` and `.label` asked with the kind: its `Style`
@@ -714,7 +795,7 @@ a breadcrumb the README names the parts, which an application hands to `part_box
   `styles::aw::color_picker` has `popover.panel`'s fill, line and corners, its bars in `input.field`'s line.
   `styles::aw::time_picker` has the panel, and its
   hand and numbers in `colors.selection` and the text's colour. KDE has no clock face: its time picker is two fields for
-  numbers, and the README says that an application builds that from `NumberInput`. iced_aw draws the buttons inside the pickers itself,
+  numbers, and the README says that an application builds that from two `NumberField`s. iced_aw draws the buttons inside the pickers itself,
   in iced's palette (O8).
 - `SlideBar` has no style, only public fields, so `widgets::slide_bar(r, bar)` sets them from `slider.*`.
 - A label for a key has no KDE counterpart (K124), and iced has none.
@@ -743,6 +824,24 @@ settles is the plan's D1 (shared part, §6).
   moved by whole pixels onto that row, button and tab labels first, each with a test; for a text iced's own widgets place the
   report gives the difference per size, `[toolkit]`. Unstated `centre_baseline`: nothing moves. Scales 1.25 and 2 are
   recorded, not asserted (K188 was measured at scale 1).
+- **Results** (`examples/trial-text.rs`, 2026-12-16, kde-breeze with Noto Sans; the texts alike on wgpu and tiny-skia):
+  - *O9, the line:* iced keeps an absolute line. At 10 pt the "H"s of three lines stand 18 px apart at scale 1, 36 at 2, and 22 and
+    23 at 1.25 for the stated 22.5. Nothing to round.
+  - *O9, the baseline* (the row under "H"'s last ink row, as K188 was read), scale 1, boxes 30, 32 and 34: on Qt's row at 7 pt
+    (18, 19, 20) and at 10 pt (20, 21, 22), one px above it at 9 pt (19, 20, 21) and at 13.5 pt (21, 22, 23). cosmic-text cuts a
+    glyph's device y to a whole pixel where Qt rounds it (`LayoutGlyph::physical`, cosmic-text 0.15.0 `src/layout.rs`). So a
+    text a widget of ours draws would take Qt's row by half a device pixel more in y, which needs `window_scale`. Built 2026-12-16
+    (`line_top`, `FieldText`) for the texts our widgets lay: a field's and an editable combo box's text and placeholder by K240, the
+    drop-down's label, both lists' rows, a menu's rows and headings, a group box's and a dialog's title by K188. Built 2026-12-16
+    too: `widgets::TextLine`, the label an application gives a button, a tab, a segment, a row or a header, and a tooltip's lines,
+    each by K188 (at 12, 13 and 18 px and scales 1, 1.25, 1.5 and 2 on Qt's row, wgpu and tiny-skia). What iced's own widgets lay
+    (`text`, `text_editor`, iced_aw's `NumberInput`) stays `[toolkit]`.
+  - *O11, hinting:* cosmic-text's `CacheKeyFlags::DISABLE_HINTING` reaches the glyphs through `fill_raw` (at scale 1, 564 pixels differ
+    of a text of 685), so for a text a widget of ours draws itself only; iced's own build their attributes without it.
+  - *698, a ring of 1 px:* its sides are one whole pixel line at scales 1 and 2 on both; its corners of radius 5 differ between the
+    two by up to 98 of 255 at scale 1 and 48 at 2; at 1.25 the sides differ too. Each renderer's own.
+  - *O12:* not run on a desktop. L119 stays `[toolkit]` by KWin's source: the bar is drawn from a colour scheme file named per
+    window, through a window property (X11) or a protocol object made from the surface's raw pointer (Wayland, `unsafe`).
 
 *Waits for:* I13; the core's `TextStyle::centre_baseline` for the baseline alone. **M**
 
@@ -780,6 +879,8 @@ A spring is libadwaita's `oscillate` (`adw-spring-animation.c`) from 0 to 1 at t
 | `dialog.button_icons` | read by whoever builds the buttons; `Button::icon` | I4, I15 |
 | `toolbar.button_takes_focus` | the button reports no `Focusable` | I4 |
 | `list.grid_shown`, `alternate_rows`, `ascending_arrow_up` | defaults of our `Table` | I11 |
+| `list.icon_inset`, `icon_text_gap`, `icon_size`, `icon_room` | the place of a row's icon | I11 |
+| `list.sort_arrow`, `header_align`, `sort_arrow_gap` | the arrow's colour, the title's place | I11 |
 | `combo_box.list`, `row_padding`, `max_rows` | the panel of our list, its rows, its height | I8 |
 | `segmented_control.segment_gap` | spacing of the row; the highlighted segment drawn last | I14 |
 | `progress_bar.indeterminate_stripes` | quads in our bar | I16 |
@@ -866,8 +967,8 @@ L118 and L144 are in no other row.
 
 | | not settled by reading | the smallest trial |
 |---|---|---|
-| O1 | which of I1's two ways costs less, and whether it costs no visible time, with a page of 20 cards and a resizing dialog | T3: I1's painter alone in a window, frame times on this machine on both renderers |
-| O2 | the shadow at a fractional scale: cells are logical pixels, so a 1 px line is drawn at 1.25 px, rounded by iced_wgpu and smoothed by iced_tiny_skia, with a seam between neighbours; a widget learns the scale, which the pictures need, only from `window::Event::Rescaled`, and whether that comes at the start was not found | T3: §4's test at scale 1.25 and 2 on both renderers; print the event |
+| O1 | which of I1's two ways costs less, and whether it costs no visible time, with a page of 20 cards and a resizing dialog | T3: I1's painter alone in a window, frame times on this machine on both renderers. **Settled 2026-12-15:** way (a), plain quads, with cells of physical pixels (O2); its trial code is `connectors/native-theme-iced/examples/trial-shadow.rs`, (b)'s was deleted. Both met §4 with physical cells (worst 0.69 steps of 255 for (a), 0.76 for (b)). (b) failed the neighbour check: its pictures are drawn above every quad of their layer, so an opaque quad drawn after the shadow within its reach was covered (K1 276 to 984 pixels, K6 960 to 3,408, K13 with K14 4 to 17, on both renderers); it would need a layer per shadow. Measured headless, release, median of 40 frames: a page of 20 cards (K13, K14) and a dialog (K12) growing by 2 x 2 px a frame. The 21 shadows added to a frame at scale 1, 1.25 and 2: wgpu 0.40, 0.78, 1.06 ms for (a), 0.35, 0.56, 2.55 for (b); tiny-skia 8.1, 9.4, 14.5 for (a), 7.4, 11.7, 26.7 for (b). Without shadows a frame took 2.2, 2.5, 8.8 ms (wgpu) and 2.1, 3.4, 13.9 (tiny-skia). So (a) costs no more at 1 and 1.25, less at 2, and needs no layer. Quads at scale 1 and 2: K1 on 200 x 250 1,300 and 2,994 (the script above counted 1,564 at 1); K6 on 400 x 250 10,364 and 24,320. **Not settled, for the session:** computing the cells with `tools/test-fixtures`' formula is visible time. It took 34, 66, 235 ms for the 400 x 250 dialog at 1, 1.25, 2, the same for both ways, and 118 to 877 ms for a card. Keeping what is drawn "by size", as I1 states, recomputes every frame while a dialog resizes. A faster evaluation, or cells kept by something other than size, was not tried |
+| O2 | the shadow at a fractional scale: cells are logical pixels, so a 1 px line is drawn at 1.25 px, rounded by iced_wgpu and smoothed by iced_tiny_skia, with a seam between neighbours; a widget learns the scale, which the pictures need, only from `window::Event::Rescaled`, and whether that comes at the start was not found | T3: §4's test at scale 1.25 and 2 on both renderers; print the event. **Settled 2026-12-15:** cells must be physical pixels, so (a) needs the scale as (b) does. Logical cells met §4 only at scale 1 (worst 0.50). At 1.25 they missed by up to 74.33 steps (wgpu) and 23.47 (tiny-skia), and at 2 by 75.55 on both: neighbouring physical pixels of a shadow differ by more than one step, and a logical cell on the box's edge also covers physical pixels outside the box. Physical cells gave worst 0.50, 0.50, 0.69 at 1, 1.25, 2 on both renderers, with no pixel over one step (so no seam) and the box's inside untouched. Each box stood on whole physical pixels (at multiples of 4 logical px); a box off them, whose cells would be computed for its offset, was not tried. The event was printed by `trial-shadow rescaled`. Under X11 (Xvfb, `WINIT_X11_SCALE_FACTOR` 1, 1.25, 2) no `Rescaled` comes at the start, only `Opened` and `Unfocused`; `window::scale_factor(id)`, asked on `Opened`, gave 1, 1.25, 2 within 20 ms. Under Wayland (a hidden `kwin_wayland --virtual`, its output set to 1.25 by `kscreen-doctor`, since KWin ignored `--scale`) `Rescaled(1.25)` came with `Opened`, before the first `Resized`. **Not settled, for the session:** on X11 a widget never learns the scale by itself. The application asks `window::scale_factor` and has to hand the result to the painter; how is not settled |
 | O3 | whether our painted text lies on iced's to the pixel, with kerning, an input method's text and from right to left | draw both over each other for ten strings, compare pictures |
 | O4 | whether the area's highlighter keeps up while a selection is dragged in a long text, since each change shapes the visible lines again, and whether the handed-in `Focused` disturbs the input method | a text of 5,000 lines, drag, look at frame times; type with an input method |
 | O5 | whether `scroll_to` from inside `operate` sends `on_scroll`, and whether a drag outside the window goes on | one area with a counter |

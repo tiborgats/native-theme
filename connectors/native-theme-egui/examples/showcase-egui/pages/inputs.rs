@@ -1,10 +1,15 @@
 //! Inputs (spec §10.4's palette table): `Role::Input` for every `TextEdit` and `DragValue`,
-//! each `TextEdit` the page builds given `input_frame`; the completion popup and the date picker
-//! in the base style.
+//! each `TextEdit` the page builds given `input_frame`; the completion popup and egui_extras' date
+//! picker in the base style, and the widgets crate's date picker beside it.
 
 use native_theme_egui::{Role, RoleVariant};
+use native_theme_egui_widgets::date_picker::DatePickerButton;
+use native_theme_egui_widgets::spin_box::SpinBox;
 
-use super::{DemoState, Framed, caption, field_frame, input_min_size, text_area_frame};
+use super::{
+    DemoState, Field, Framed, caption, field_frame, input_min_size, paint_field_edges,
+    text_area_frame,
+};
 use crate::app::OldAtlas;
 use crate::demo::{self, Registry};
 
@@ -26,54 +31,69 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
         "TextEdit (single line)",
         |ui| {
             let frame = field_frame(ui, id, r, native_theme_egui::input_frame);
-            ui.add(
-                egui::TextEdit::singleline(&mut state.text)
-                    .min_size(min)
-                    .align(egui::Align2::LEFT_CENTER)
-                    .id(id)
-                    .framed(frame),
-            )
-            .accessible_name("TextEdit (single line)")
+            let field = ui
+                .add(
+                    egui::TextEdit::singleline(&mut state.text)
+                        .min_size(min)
+                        .align(egui::Align2::LEFT_CENTER)
+                        .id(id)
+                        .framed(frame),
+                )
+                .accessible_name("TextEdit (single line)");
+            paint_field_edges(ui, &field, r, (Field::Input, frame.is_some()));
+            field
         },
     );
     let id = ui.make_persistent_id("inputs/multiline");
     let mut notes = Vec::new();
     demo::scoped(reg, ui, Role::Input, normal, "TextEdit (multiline)", |ui| {
+        // the scope lays a single-line field's text at the field's line; a text area's lines
+        // are its own, the line Qt lays a `QPlainTextEdit`'s blocks at (K174)
+        let line = r.and_then(|r| native_theme_egui::text_area_line(ui, r).err());
         let frame;
         (frame, notes) = text_area_frame(ui, id, r);
-        ui.add(
-            egui::TextEdit::multiline(&mut state.multiline)
-                .min_size(min)
-                .id(id)
-                .framed(frame),
-        )
-        .accessible_name("TextEdit (multiline)")
+        notes.extend(line.map(|e| native_theme_egui::Note::unmapped(e.home())));
+        let field = ui
+            .add(
+                egui::TextEdit::multiline(&mut state.multiline)
+                    .min_size(min)
+                    .id(id)
+                    .framed(frame),
+            )
+            .accessible_name("TextEdit (multiline)");
+        paint_field_edges(ui, &field, r, (Field::TextArea, frame.is_some()));
+        field
     });
     reg.notes_last("frame", &notes);
     let id = ui.make_persistent_id("inputs/password");
     demo::scoped(reg, ui, Role::Input, normal, "TextEdit (password)", |ui| {
         let frame = field_frame(ui, id, r, native_theme_egui::input_frame);
-        ui.add(
-            egui::TextEdit::singleline(&mut state.password)
-                .password(true)
-                .min_size(min)
-                .align(egui::Align2::LEFT_CENTER)
-                .id(id)
-                .framed(frame),
-        )
-        .accessible_name("TextEdit (password)")
+        let field = ui
+            .add(
+                egui::TextEdit::singleline(&mut state.password)
+                    .password(true)
+                    .min_size(min)
+                    .align(egui::Align2::LEFT_CENTER)
+                    .id(id)
+                    .framed(frame),
+            )
+            .accessible_name("TextEdit (password)");
+        paint_field_edges(ui, &field, r, (Field::Input, frame.is_some()));
+        field
     });
     let id = ui.make_persistent_id("inputs/hint");
     demo::scoped(reg, ui, Role::Input, normal, "TextEdit (hint)", |ui| {
         let frame = field_frame(ui, id, r, native_theme_egui::input_frame);
-        ui.add(
+        let field = ui.add(
             egui::TextEdit::singleline(&mut state.hint)
                 .hint_text("A hint")
                 .min_size(min)
                 .align(egui::Align2::LEFT_CENTER)
                 .id(id)
                 .framed(frame),
-        )
+        );
+        paint_field_edges(ui, &field, r, (Field::Input, frame.is_some()));
+        field
     });
     let id = ui.make_persistent_id("inputs/disabled");
     let mut disabled = "Disabled".to_string();
@@ -85,15 +105,18 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
         "TextEdit (disabled)",
         |ui| {
             let frame = field_frame(ui, id, r, native_theme_egui::input_frame);
-            ui.add_enabled(
-                false,
-                egui::TextEdit::singleline(&mut disabled)
-                    .min_size(min)
-                    .align(egui::Align2::LEFT_CENTER)
-                    .id(id)
-                    .framed(frame),
-            )
-            .accessible_name("TextEdit (disabled)")
+            let field = ui
+                .add_enabled(
+                    false,
+                    egui::TextEdit::singleline(&mut disabled)
+                        .min_size(min)
+                        .align(egui::Align2::LEFT_CENTER)
+                        .id(id)
+                        .framed(frame),
+                )
+                .accessible_name("TextEdit (disabled)");
+            paint_field_edges(ui, &field, r, (Field::Input, frame.is_some()));
+            field
         },
     );
 
@@ -108,7 +131,7 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
     let id = ui.make_persistent_id("inputs/completion");
     demo::scoped(reg, ui, Role::Input, normal, "CompletionPopup", |ui| {
         let frame = field_frame(ui, id, r, native_theme_egui::input_frame);
-        egui::CompletionPopup::new(id)
+        let field = egui::CompletionPopup::new(id)
             .show(
                 ui,
                 egui::TextEdit::singleline(&mut state.completion)
@@ -121,7 +144,9 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
             .text_edit
             .response
             .response
-            .accessible_name("CompletionPopup")
+            .accessible_name("CompletionPopup");
+        paint_field_edges(ui, &field, r, (Field::Input, frame.is_some()));
+        field
     });
     reg.note_last(
         "the popup",
@@ -206,6 +231,45 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
         });
     });
 
+    caption(
+        reg,
+        ui,
+        "SpinBox of native-theme-egui-widgets (Role::Input), egui having no number field with arrows",
+    );
+    ui.horizontal_wrapped(|ui| {
+        demo::widget(reg, ui, Role::Input, normal, "spin box", |ui| {
+            ui.add(SpinBox::new(&mut state.copies, 1.0..=99.0))
+                .accessible_name("spin box")
+        });
+        demo::widget(
+            reg,
+            ui,
+            Role::Input,
+            normal,
+            "spin box (two decimals)",
+            |ui| {
+                ui.add(
+                    SpinBox::new(&mut state.ratio, 0.0..=1.0)
+                        .step(0.05)
+                        .decimals(2),
+                )
+                .accessible_name("spin box (two decimals)")
+            },
+        );
+        let disabled = RoleVariant::Disabled;
+        demo::widget(
+            reg,
+            ui,
+            Role::Input,
+            disabled,
+            "spin box (disabled)",
+            |ui| {
+                ui.add(SpinBox::new(&mut state.copies, 1.0..=99.0).enabled(false))
+                    .accessible_name("spin box (disabled)")
+            },
+        );
+    });
+
     caption(reg, ui, "DatePickerButton (the base style)");
     demo::base(reg, ui, "DatePickerButton", |ui| {
         ui.add(egui_extras::DatePickerButton::new(&mut state.date))
@@ -215,6 +279,22 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
         "an egui_extras table in the base style (egui_extras-0.38.0 \
          src/datepicker/popup.rs:286-290), so egui's own table style, with the cell margins of \
          egui 0.38; the list scope's table style does not reach it",
+    );
+
+    caption(
+        reg,
+        ui,
+        "DatePickerButton of native-theme-egui-widgets (Role::Button, its calendar Role::Menu)",
+    );
+    demo::widget(reg, ui, Role::Button, normal, "themed date picker", |ui| {
+        ui.add(DatePickerButton::new(&mut state.date))
+    });
+    reg.note_last(
+        "the calendar",
+        "drawn by native_theme_egui_widgets::date_picker from calendar, list.highlight, \
+         list.item_label, link.label(VISITED) and the window's and the view's colours, in the \
+         menu's panel; the year's field in calendar.year_popup and year_bevel where the theme \
+         states them",
     );
 }
 

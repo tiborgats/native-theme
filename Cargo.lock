@@ -35,6 +35,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e883d1d28c5fd5568c79ed2d2bd48d9f2fd3945c8974ed0f53690ceddb051be"
 dependencies = [
  "enumn",
+ "serde",
  "uuid",
 ]
 
@@ -1243,6 +1244,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "chrono"
+version = "0.4.45"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1aa79e62e7697b8e29b513a68abacf485adcd1fe8284a4316c5ae868e6633327"
+dependencies = [
+ "iana-time-zone",
+ "js-sys",
+ "num-traits",
+ "wasm-bindgen",
+ "windows-link 0.2.1",
+]
+
+[[package]]
 name = "ciborium"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2087,6 +2101,7 @@ checksum = "aa37fe156f296ffe69bb2a132b513cbe06075b3f8f8157179c06f9ea7b274c05"
 dependencies = [
  "bytemuck",
  "emath",
+ "serde",
 ]
 
 [[package]]
@@ -2141,6 +2156,7 @@ dependencies = [
  "log",
  "nohash-hasher",
  "profiling",
+ "serde",
  "smallvec",
  "unicode-segmentation",
  "web-sys",
@@ -2205,6 +2221,7 @@ dependencies = [
  "log",
  "profiling",
  "resvg 0.50.0",
+ "serde",
 ]
 
 [[package]]
@@ -2263,6 +2280,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "38818ee44b05cd130535c99758d0c991286c052ffaccf4104d2a096698c7c906"
 dependencies = [
  "bytemuck",
+ "serde",
 ]
 
 [[package]]
@@ -2335,6 +2353,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d4532960034c15ba2f55e9eee631040ecc473c32e6c4b200828c759840f13a06"
 dependencies = [
  "enum-map-derive",
+ "serde",
 ]
 
 [[package]]
@@ -2421,6 +2440,7 @@ dependencies = [
  "parking_lot",
  "profiling",
  "self_cell",
+ "serde",
  "skrifa 0.49.0",
  "smallvec",
  "unicode-general-category",
@@ -2694,6 +2714,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "835ae9d781464a79026cde387f9cbc650c9a4909d7cf7e658b127e3c35d2f35d"
 dependencies = [
  "bytemuck",
+ "serde",
 ]
 
 [[package]]
@@ -4616,6 +4637,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "iana-time-zone"
+version = "0.1.65"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e31bc9ad994ba00e440a8aa5c9ef0ec67d5cb5e5cb0cc7f8b744a35b389cc470"
+dependencies = [
+ "android_system_properties",
+ "core-foundation-sys",
+ "iana-time-zone-haiku",
+ "js-sys",
+ "log",
+ "wasm-bindgen",
+ "windows-core 0.57.0",
+]
+
+[[package]]
+name = "iana-time-zone-haiku"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f31827a206f56af32e590ba56d5d2d085f558508192593743f16b2306495269f"
+dependencies = [
+ "cc",
+]
+
+[[package]]
 name = "iced"
 version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4639,6 +4684,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "59b7f923642b024c415150b70ef84ee5c11626e3b0af73b954d817d573bcd0a4"
 dependencies = [
  "cfg-if",
+ "chrono",
  "iced_core",
  "iced_fonts",
  "iced_widget",
@@ -6240,7 +6286,9 @@ dependencies = [
  "egui_extras",
  "egui_kittest",
  "epaint_default_fonts",
+ "harfrust 0.15.0",
  "jiff 1.1.1",
+ "libm",
  "muda",
  "native-theme",
  "native-theme-egui-widgets",
@@ -6249,6 +6297,7 @@ dependencies = [
  "serde_json",
  "skrifa 0.49.0",
  "toml 1.2.3+spec-1.1.0",
+ "unicode-bidi",
  "winit",
 ]
 
@@ -6257,8 +6306,11 @@ name = "native-theme-egui-widgets"
 version = "0.8.2"
 dependencies = [
  "egui",
+ "egui_extras",
+ "jiff 1.1.1",
  "native-theme-egui",
  "native-theme-test-fixtures",
+ "serde",
  "serde_json",
 ]
 
@@ -6294,12 +6346,15 @@ dependencies = [
  "iced_test",
  "iced_widget",
  "image",
+ "libm",
  "muda",
  "native-theme",
  "native-theme-showcase-support",
  "native-theme-test-fixtures",
+ "num-traits",
  "serde_json",
  "toml 1.2.3+spec-1.1.0",
+ "unicode-segmentation",
 ]
 
 [[package]]
@@ -9135,6 +9190,9 @@ name = "smallvec"
 version = "1.16.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "smithay-client-toolkit"

@@ -1,0 +1,634 @@
+//! The 0.8.3 spec's E16 tests of a popup's two fades and of a layer drawn at an opacity and an
+//! offset, on a clock set by hand.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    reason = "a test fails by panicking"
+)]
+
+use egui::layers::ShapeIdx;
+use egui::{Color32, Context, Id, Popup, PopupKind, Pos2, Rect, Vec2, pos2, vec2};
+use native_theme::{MotionPreference, Preset, Theme, ThemeContext};
+
+use crate::{NativeThemeUiExt as _, Role, RoleVariant};
+
+type TestResult = Result<(), crate::Unmapped>;
+
+/// The colour of what a test's popup shows; no theme's.
+const MARK: Color32 = Color32::from_rgb(255, 0, 255);
+
+/// The colour of a second popup's.
+const OTHER: Color32 = Color32::from_rgb(0, 255, 255);
+
+/// The least a pass is after the one before it.
+const STEP_MS: f64 = 10.0;
+
+/// kde-breeze light, installed, resolved for `motion`.
+fn kde(motion: MotionPreference) -> Result<Context, crate::Unmapped> {
+    let ctx = Context::default();
+    let light =
+        Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light().with_motion(motion));
+    crate::to_theme(&light, &light, &light, &light)?.install(&ctx);
+    ctx.set_theme(egui::Theme::Light);
+    Ok(ctx)
+}
+
+/// One pass's rectangles of a colour, each with its opacity and place, and whether it asked for
+/// the next frame at once.
+struct Pass {
+    shapes: Vec<egui::epaint::ClippedShape>,
+    repaint: bool,
+}
+
+impl Pass {
+    /// The opacity (`0.0..=1.0`) and the place of each rectangle of `color`'s hue.
+    fn rects(&self, color: Color32) -> Vec<(f32, Rect)> {
+        fn walk(shape: &egui::Shape, of: Color32, out: &mut Vec<(f32, Rect)>) {
+            let hue = |c: Color32| [c.r() > 0, c.g() > 0, c.b() > 0];
+            match shape {
+                egui::Shape::Vec(inner) => inner.iter().for_each(|s| walk(s, of, out)),
+                egui::Shape::Rect(rect)
+                    if rect.rect.size() == Vec2::splat(20.0)
+                        && (rect.fill.a() == 0 || hue(rect.fill) == hue(of)) =>
+                {
+                    out.push((f32::from(rect.fill.a()) / 255.0, rect.rect));
+                }
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        for clipped in &self.shapes {
+            let before = out.len();
+            walk(&clipped.shape, color, &mut out);
+            for (_, rect) in &mut out[before..] {
+                *rect = clipped.transform_after_tessellation * *rect;
+            }
+        }
+        out
+    }
+
+    /// The opacity of the one rectangle of `color`.
+    fn opacity(&self, color: Color32) -> f32 {
+        let rects = self.rects(color);
+        assert_eq!(rects.len(), 1, "one mark is painted: {rects:?}");
+        rects[0].0
+    }
+}
+
+/// One pass at `ms`, `add` filling the window.
+fn pass(ctx: &Context, ms: f64, add: impl FnMut(&mut egui::Ui)) -> Pass {
+    let input = egui::RawInput {
+        time: Some(ms / 1000.0),
+        predicted_dt: (STEP_MS / 1000.0) as f32,
+        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(400.0, 300.0))),
+        ..Default::default()
+    };
+    let mut out = ctx.run_ui(input, add);
+    out.textures_delta.clear();
+    Pass {
+        shapes: out.shapes,
+        repaint: out
+            .viewport_output
+            .values()
+            .any(|viewport| viewport.repaint_delay.is_zero()),
+    }
+}
+
+/// A 20-point square of `color`.
+fn mark(ui: &mut egui::Ui, color: Color32) {
+    let (rect, _) = ui.allocate_exact_size(Vec2::splat(20.0), egui::Sense::hover());
+    ui.painter().rect_filled(rect, 0.0, color);
+}
+
+/// A popup of `role` (a tooltip where `None`) holding a square of `color`.
+fn popup(ui: &egui::Ui, id: &str, role: Option<Role>, color: Color32) {
+    let kind = match role {
+        Some(Role::Menu) => PopupKind::Menu,
+        Some(_) => PopupKind::Popup,
+        None => PopupKind::Tooltip,
+    };
+    Popup::new(
+        Id::unique(id),
+        ui.ctx().clone(),
+        pos2(50.0, 50.0),
+        ui.layer_id(),
+    )
+    .kind(kind)
+    .show(|ui| {
+        if let Some(role) = role {
+            ui.native_set_style(role, RoleVariant::Normal);
+        }
+        mark(ui, color);
+    });
+}
+
+/// A context past its first passes, in which egui asks for the next one itself.
+fn settled(motion: MotionPreference) -> Result<Context, crate::Unmapped> {
+    let ctx = kde(motion)?;
+    for n in 0..4 {
+        pass(&ctx, f64::from(n) * STEP_MS, |_| {});
+    }
+    Ok(ctx)
+}
+
+/// kde-breeze's popups: a menu, a drop-down's list and a tooltip come in over 150 ms, linear, a
+/// popover over 200 ms, `QuadInOut` (kde-more.md K59, K60), counted from egui's own moment, half
+/// a frame into the pass.
+#[test]
+fn a_popup_fades_in_over_its_parts_transition() -> TestResult {
+    let linear = |ms: f32| ms / 150.0;
+    let quad = |ms: f32| {
+        let t = ms / 200.0;
+        if t < 0.5 {
+            2.0 * t * t
+        } else {
+            1.0 - 2.0 * (1.0 - t) * (1.0 - t)
+        }
+    };
+    for (role, length) in [
+        (Some(Role::Menu), 150.0),
+        (Some(Role::ComboBoxList), 150.0),
+        (None, 150.0),
+        (Some(Role::Popover), 200.0),
+    ] {
+        let want = |ms| {
+            if role == Some(Role::Popover) {
+                quad(ms)
+            } else {
+                linear(ms)
+            }
+        };
+        let ctx = settled(MotionPreference::Full)?;
+        // the first pass measures the popup and paints nothing
+        pass(&ctx, 1000.0, |ui| popup(ui, "p", role, MARK));
+        let mut ms = 10.0;
+        while ms < length + 40.0 {
+            let drawn = pass(&ctx, 1000.0 + f64::from(ms), |ui| {
+                popup(ui, "p", role, MARK)
+            });
+            let age = ms + 5.0;
+            let expected = if age >= length { 1.0 } else { want(age) };
+            let got = drawn.opacity(MARK);
+            assert!(
+                (got - expected).abs() <= 3.0 / 255.0,
+                "{role:?} at {ms} ms: {got}, not {expected}"
+            );
+            if age < length {
+                assert!(drawn.repaint, "{role:?} at {ms} ms asks for the next frame");
+            }
+            ms += 10.0;
+        }
+        let rest = pass(&ctx, 2000.0, |ui| popup(ui, "p", role, MARK));
+        let rest = (
+            rest.opacity(MARK),
+            pass(&ctx, 2010.0, |ui| popup(ui, "p", role, MARK)).repaint,
+        );
+        assert_eq!(rest, (1.0, false), "{role:?} at rest");
+    }
+    Ok(())
+}
+
+/// K97: a closed menu leaves over 600 ms, `QuartOut`, as a picture of what it last showed, above
+/// the window's content: 0.0625 of it is left at 300 ms. A popover leaves over 200 ms (K60).
+#[test]
+fn a_closed_popup_fades_out_as_a_picture() -> TestResult {
+    let quart = |t: f32| (1.0 - t).powi(4);
+    for (role, length) in [
+        (Some(Role::Menu), 600.0_f32),
+        (Some(Role::ComboBoxList), 600.0),
+        (None, 600.0),
+    ] {
+        let ctx = settled(MotionPreference::Full)?;
+        for ms in [1000.0, 1300.0] {
+            pass(&ctx, ms, |ui| popup(ui, "p", role, MARK));
+        }
+        let place = pass(&ctx, 1310.0, |ui| popup(ui, "p", role, MARK)).rects(MARK);
+        for ms in [0.0_f32, 100.0, 300.0, 590.0] {
+            let drawn = pass(&ctx, 1320.0 + f64::from(ms), |ui| {
+                ui.painter().rect_filled(
+                    Rect::from_min_size(Pos2::ZERO, vec2(30.0, 30.0)),
+                    0.0,
+                    OTHER,
+                );
+            });
+            let got = drawn.opacity(MARK);
+            let want = quart(ms / length);
+            assert!(
+                (got - want).abs() <= 2.0 / 255.0,
+                "{role:?} {ms} ms after: {got}, not {want}"
+            );
+            assert_eq!(drawn.rects(MARK)[0].1, place[0].1, "where it stood");
+            assert!(drawn.repaint, "{role:?} at {ms} ms asks for the next frame");
+        }
+        assert_eq!(
+            pass(&ctx, 1920.0, |_| {}).rects(MARK),
+            [],
+            "{role:?} is gone"
+        );
+        assert!(!pass(&ctx, 1930.0, |_| {}).repaint, "{role:?} asks no more");
+    }
+    let ctx = settled(MotionPreference::Full)?;
+    let popover = |ui: &mut egui::Ui| popup(ui, "p", Some(Role::Popover), MARK);
+    for ms in [1000.0, 1300.0] {
+        pass(&ctx, ms, popover);
+    }
+    for (ms, want) in [(0.0, 1.0), (50.0, 0.875), (100.0, 0.5)] {
+        let got = pass(&ctx, 1310.0 + ms, |_| {}).opacity(MARK);
+        assert!((got - want).abs() < 0.01, "{ms} ms after: {got}");
+    }
+    assert_eq!(pass(&ctx, 1510.0, |_| {}).rects(MARK), []);
+    Ok(())
+}
+
+/// Curves that go below their start or past their end keep a popup's opacity within 0 to 1 and
+/// its colours within their alpha, coming and leaving.
+#[test]
+fn an_overshooting_curve_keeps_a_popup_s_opacity() -> Result<(), Box<dyn std::error::Error>> {
+    for (y1, y2) in [(2.0, 1.0), (-1.0, 1.0)] {
+        let ctx = kde(MotionPreference::Full)?;
+        let way = format!(
+            "{{ duration_ms = 100, delay_ms = 0, timing = {{ cubic_bezier = [0.5, {y1:.1}, 0.5, {y2:.1}] }} }}"
+        );
+        let patch = native_theme::ThemePatch::from_toml(&format!(
+            "[[widgets.menu.rules]]\nstates = []\npanel.transition = {way}\n"
+        ))?;
+        let theme = Theme::preset(Preset::KdeBreeze).with_patch(patch);
+        let mut light = theme.resolve(&ThemeContext::light());
+        light.menu.exit_transition = light.menu.panel(native_theme::WidgetState::NONE).transition;
+        assert!(light.menu.exit_transition.is_some());
+        crate::to_theme(&light, &light, &light, &light)?.install(&ctx);
+        for n in 0..4 {
+            pass(&ctx, f64::from(n) * STEP_MS, |_| {});
+        }
+        for n in 0..40 {
+            let shown = pass(&ctx, 1000.0 + f64::from(n) * STEP_MS, |ui| {
+                if n < 20 {
+                    popup(ui, "p", Some(Role::Menu), MARK);
+                }
+            });
+            for clipped in &shown.shapes {
+                let egui::Shape::Rect(rect) = &clipped.shape else {
+                    continue;
+                };
+                for [r, g, b, a] in [rect.fill, rect.stroke.color].map(|c| c.to_array()) {
+                    assert!(r.max(g).max(b) <= a, "{y1} {n}: {rect:?}");
+                }
+            }
+            if n == 19 {
+                assert_eq!(shown.opacity(MARK), 1.0, "{y1}");
+            }
+            // where the curve of the exit is below its start the menu stands whole
+            if y1 < 0.0 && n == 22 {
+                assert_eq!(shown.opacity(MARK), 1.0, "{y1}");
+            }
+        }
+        assert_eq!(pass(&ctx, 1500.0, |_| {}).rects(MARK), []);
+    }
+    Ok(())
+}
+
+/// A popup opened again while its picture fades is drawn once, by itself.
+#[test]
+fn a_popup_opened_again_drops_its_picture() -> TestResult {
+    let ctx = settled(MotionPreference::Full)?;
+    let menu = |ui: &mut egui::Ui| popup(ui, "p", Some(Role::Menu), MARK);
+    for ms in [1000.0, 1300.0] {
+        pass(&ctx, ms, menu);
+    }
+    assert!(pass(&ctx, 1310.0, |_| {}).opacity(MARK) > 0.9);
+    let measured = pass(&ctx, 1350.0, menu).opacity(MARK);
+    assert!((0.5..0.9).contains(&measured), "its picture: {measured}");
+    let again = pass(&ctx, 1360.0, menu);
+    assert!(again.opacity(MARK) < 0.15, "it comes in afresh");
+    Ok(())
+}
+
+/// A picture whose glyphs and icons are gone is not drawn: another atlas installed in the pass
+/// that closes the popup or while it fades, other fonts, another scale, a font atlas cleared.
+/// The installed atlas put in again leaves it.
+#[test]
+fn a_picture_goes_with_what_it_was_painted_with() -> TestResult {
+    type Change = fn(&Context);
+    let kde_again: Change = |ctx| {
+        if let Some(atlas) = crate::ThemeAtlas::from_ctx(ctx) {
+            atlas.install(ctx);
+        }
+    };
+    let other: Change = |ctx| {
+        let light = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+        crate::to_theme(&light, &light, &light, &light)
+            .unwrap()
+            .install(ctx);
+    };
+    // not egui's own, which a context with no faces of the system's draws already
+    let fonts: Change = |ctx| {
+        let mut other = egui::FontDefinitions::default();
+        let family = egui::FontFamily::Name("other".into());
+        other.families.insert(family, vec!["Hack".to_owned()]);
+        ctx.set_fonts(other);
+    };
+    let scale: Change = |ctx| ctx.set_pixels_per_point(1.5);
+    // more large glyphs than the font atlas has room for
+    let full: Change = |ctx| {
+        for size in (0..12).map(|n| 200.0 + n as f32) {
+            let text = ('A'..='Z').collect();
+            let font = egui::FontId::proportional(size);
+            ctx.fonts_mut(|f| f.layout_no_wrap(text, font, OTHER));
+        }
+        assert!(ctx.fonts(|f| f.font_atlas_fill_ratio()) > 0.8);
+    };
+    for (name, change, stays) in [
+        ("the same atlas", kde_again, true),
+        ("another atlas", other, false),
+        ("fonts", fonts, false),
+        ("scale", scale, false),
+        ("a full font atlas", full, false),
+    ] {
+        for closing in [true, false] {
+            let ctx = settled(MotionPreference::Full)?;
+            for ms in [1000.0, 1300.0] {
+                pass(&ctx, ms, |ui| popup(ui, "p", Some(Role::Menu), MARK));
+            }
+            if !closing {
+                assert_eq!(pass(&ctx, 1310.0, |_| {}).rects(MARK).len(), 1);
+            }
+            // a change made in a pass may reach the fonts with the next one
+            pass(&ctx, 1320.0, |ui| change(ui.ctx()));
+            let after = pass(&ctx, 1330.0, |_| {}).rects(MARK).len();
+            assert_eq!(after == 1, stays, "{name}, in the closing pass {closing}");
+        }
+    }
+    Ok(())
+}
+
+/// A popup that fades out takes no input: a click where it stood reaches what is under it.
+#[test]
+fn a_closing_popup_takes_no_input() -> TestResult {
+    let ctx = settled(MotionPreference::Full)?;
+    let (inside, under) = (std::cell::Cell::new(0), std::cell::Cell::new(0));
+    let window = |ui: &mut egui::Ui, open: bool| {
+        let place = Rect::from_min_size(Pos2::ZERO, vec2(400.0, 300.0));
+        let all = ui.interact(place, Id::unique("under"), egui::Sense::click());
+        under.set(under.get() + u32::from(all.clicked()));
+        if open {
+            let at = pos2(50.0, 50.0);
+            Popup::new(Id::unique("p"), ui.ctx().clone(), at, ui.layer_id())
+                .kind(PopupKind::Menu)
+                .show(|ui| {
+                    ui.native_set_style(Role::Menu, RoleVariant::Normal);
+                    mark(ui, MARK);
+                    let button = ui.button("Inside");
+                    inside.set(inside.get() + u32::from(button.clicked()));
+                });
+        }
+    };
+    let mut place = Rect::NOTHING;
+    for ms in [1000.0, 1300.0, 1310.0] {
+        let drawn = pass(&ctx, ms, |ui| window(ui, true));
+        place = drawn.rects(MARK).first().map_or(place, |(_, rect)| *rect);
+    }
+    // the button's, below the square
+    let at = place.center_bottom() + vec2(0.0, 12.0);
+    let click = |from: f64, open: bool| {
+        let button = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        for (n, event) in [egui::Event::PointerMoved(at), button(true), button(false)]
+            .into_iter()
+            .enumerate()
+        {
+            let input = egui::RawInput {
+                time: Some((from + n as f64) / 1000.0),
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(400.0, 300.0))),
+                events: vec![event],
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| window(ui, open));
+            out.textures_delta.clear();
+        }
+    };
+    click(1320.0, true);
+    assert_eq!((inside.get(), under.get()), (1, 0), "the open popup's");
+    let fading = pass(&ctx, 1330.0, |ui| window(ui, false));
+    assert_eq!(fading.rects(MARK).len(), 1, "still there");
+    click(1340.0, false);
+    assert_eq!((inside.get(), under.get()), (1, 1), "the window's");
+    assert_eq!(
+        pass(&ctx, 1350.0, |ui| window(ui, false)).rects(MARK).len(),
+        1
+    );
+    Ok(())
+}
+
+/// Less motion asked for while a popup fades out, or while a part's fades run, ends them.
+#[test]
+fn less_motion_ends_what_runs() -> TestResult {
+    let ctx = settled(MotionPreference::Full)?;
+    for ms in [1000.0, 1300.0] {
+        pass(&ctx, ms, |ui| popup(ui, "p", Some(Role::Menu), MARK));
+    }
+    assert_eq!(pass(&ctx, 1310.0, |_| {}).rects(MARK).len(), 1);
+    let theme = Theme::preset(Preset::KdeBreeze);
+    let still = theme.resolve(&ThemeContext::light().with_motion(MotionPreference::Reduced));
+    crate::to_theme(&still, &still, &still, &still)?.install(&ctx);
+    assert_eq!(pass(&ctx, 1320.0, |_| {}).rects(MARK), []);
+
+    let full = theme.resolve(&ThemeContext::light());
+    let body = |r: &native_theme::ResolvedTheme| r.button.body(native_theme::WidgetState::NONE);
+    let fades = body(&full).stated_fades().unwrap_or_default().to_vec();
+    assert!(!fades.is_empty());
+    let hover = native_theme::WidgetState::HOVER;
+    let mut runs = Vec::new();
+    for (ms, r, state) in [
+        (2000.0, &full, hover),
+        (2010.0, &full, native_theme::WidgetState::NONE),
+        (2040.0, &full, native_theme::WidgetState::NONE),
+        (2050.0, &still, native_theme::WidgetState::NONE),
+        (2060.0, &full, native_theme::WidgetState::NONE),
+    ] {
+        pass(&ctx, ms, |ui| {
+            let id = Id::unique("part");
+            let part = crate::FlagFades::of(ui.ctx(), (id, None), r, &fades, state);
+            let motion = crate::Motion::of(r, Some(fades[0].transition), "")
+                .ok()
+                .flatten();
+            let look = if state == hover { 1.0 } else { 0.0 };
+            let one = crate::fade(ui.ctx(), id, look, motion);
+            runs.push((part.is_drawn(), one > 0.0));
+        });
+    }
+    let expected = [
+        (false, true),
+        (true, true),
+        (true, true),
+        (false, false),
+        (false, false),
+    ];
+    assert_eq!(runs, expected);
+    Ok(())
+}
+
+/// K97: from one widget's tooltip to the next the first is gone at once.
+#[test]
+fn a_tooltip_that_moves_does_not_fade() -> TestResult {
+    let ctx = settled(MotionPreference::Full)?;
+    for ms in [1000.0, 1300.0] {
+        pass(&ctx, ms, |ui| popup(ui, "a", None, MARK));
+    }
+    // the pass that measures the second shows the first as it was
+    let measured = pass(&ctx, 1310.0, |ui| popup(ui, "b", None, OTHER));
+    assert_eq!(measured.opacity(MARK), 1.0);
+    let moved = pass(&ctx, 1320.0, |ui| popup(ui, "b", None, OTHER));
+    assert_eq!(moved.rects(MARK), [], "the first is gone");
+    assert_eq!(moved.rects(OTHER).len(), 1);
+    Ok(())
+}
+
+/// For a user who asked for less motion a popup is there whole in the first pass egui paints it
+/// in and gone in the pass it closes in.
+#[test]
+fn less_motion_shows_and_hides_a_popup_at_once() -> TestResult {
+    for motion in [MotionPreference::Reduced, MotionPreference::None] {
+        let ctx = settled(motion)?;
+        for role in [Some(Role::Menu), Some(Role::Popover), None] {
+            pass(&ctx, 1000.0, |ui| popup(ui, "p", role, MARK));
+            let first = pass(&ctx, 1010.0, |ui| popup(ui, "p", role, MARK));
+            assert_eq!(first.opacity(MARK), 1.0, "{motion:?} {role:?}");
+            let after = pass(&ctx, 1020.0, |_| {});
+            assert_eq!(after.rects(MARK), [], "{motion:?} {role:?}");
+        }
+    }
+    Ok(())
+}
+
+/// A popup with no role, an application's own, is left as egui draws it: cubic to its own 100 ms,
+/// and gone at once.
+#[test]
+fn a_popup_of_no_role_is_eguis() -> TestResult {
+    let ctx = settled(MotionPreference::Full)?;
+    let plain = |ui: &mut egui::Ui| {
+        let at = pos2(50.0, 50.0);
+        Popup::new(Id::unique("p"), ui.ctx().clone(), at, ui.layer_id()).show(|ui| mark(ui, MARK));
+    };
+    pass(&ctx, 1000.0, plain);
+    let half = pass(&ctx, 1045.0, plain).opacity(MARK);
+    assert!((half - 0.75).abs() < 0.02, "{half}, egui's quadratic_out");
+    assert_eq!(pass(&ctx, 1300.0, |_| {}).rects(MARK), []);
+    Ok(())
+}
+
+/// A window that calls `native_entrance` comes in as kde-breeze's dialog does, over 200 ms,
+/// `QuadInOut`, from 36 px below its place (kde-more.md K62), its input at its place; one that
+/// does not keeps egui's own fade, and so does each under less motion.
+#[test]
+fn a_window_enters_as_the_dialog_does() -> TestResult {
+    let window = |ui: &mut egui::Ui, themed: bool| {
+        egui::Window::new("w").show(ui.ctx(), |ui| {
+            if themed {
+                ui.native_entrance();
+            }
+            mark(ui, MARK);
+        });
+    };
+    let ctx = settled(MotionPreference::Full)?;
+    let mut place = None;
+    for (ms, want) in [(45.0, 0.125), (95.0, 0.5), (145.0, 0.875), (195.0, 1.0)] {
+        if place.is_none() {
+            // the pass egui measures the window in, then those it stands in
+            pass(&ctx, 1000.0, |ui| window(ui, true));
+        }
+        let drawn = pass(&ctx, 1000.0 + ms, |ui| window(ui, true));
+        let (opacity, rect) = drawn.rects(MARK)[0];
+        assert!((opacity - want).abs() <= 2.0 / 255.0, "{ms}: {opacity}");
+        let at = rect.top() - 36.0 * (1.0 - want);
+        let stood = *place.get_or_insert(at);
+        assert!((at - stood).abs() < 0.01, "{ms}: {at}, not {stood}");
+        if ms < 195.0 {
+            assert!(drawn.repaint, "{ms} asks for the next frame");
+        }
+    }
+    let rest = pass(&ctx, 1500.0, |ui| window(ui, true)).rects(MARK)[0];
+    assert_eq!(Some(rest.1.top()), place);
+    for (motion, themed, want) in [
+        (MotionPreference::Full, false, 0.75),
+        (MotionPreference::Reduced, true, 1.0),
+    ] {
+        let ctx = settled(motion)?;
+        pass(&ctx, 1000.0, |ui| window(ui, themed));
+        let got = pass(&ctx, 1045.0, |ui| window(ui, themed)).rects(MARK)[0];
+        assert!((got.0 - want).abs() < 0.02, "{motion:?}: {}", got.0);
+        assert_eq!(Some(got.1.top()), place, "{motion:?}");
+    }
+    Ok(())
+}
+
+/// A layer drawn at no opacity paints nothing from the shape it names on, a custom paint
+/// callback neither, which keeps its own opacity at any other.
+#[test]
+fn a_layer_at_no_opacity_paints_nothing() -> TestResult {
+    let ctx = settled(MotionPreference::Full)?;
+    let callback = |ui: &egui::Ui| {
+        let rect = Rect::from_min_size(pos2(10.0, 10.0), Vec2::splat(20.0));
+        let callback = egui::epaint::PaintCallback {
+            rect,
+            callback: std::sync::Arc::new(()),
+        };
+        ui.painter().add(callback);
+    };
+    let callbacks = |drawn: &Pass| {
+        drawn
+            .shapes
+            .iter()
+            .filter(|s| matches!(s.shape, egui::Shape::Callback(_)))
+            .count()
+    };
+    for (opacity, painted) in [(0.0, false), (0.5, true)] {
+        let drawn = pass(&ctx, 1000.0, |ui| {
+            mark(ui, OTHER);
+            let layer = ui.layer_id();
+            let from = ui.ctx().graphics_mut(|g| g.entry(layer).next_idx());
+            super::draw_layer_at(ui.ctx(), layer, from, opacity, Vec2::ZERO);
+            mark(ui, MARK);
+            callback(ui);
+        });
+        assert_eq!(
+            callbacks(&drawn),
+            usize::from(painted),
+            "{opacity}: the callback"
+        );
+        // (a rectangle painted clear counts as any colour's)
+        assert_eq!(drawn.rects(MARK).len(), usize::from(painted), "{opacity}");
+        assert_eq!(drawn.rects(OTHER).len(), 1, "{opacity}: the shape before");
+    }
+    Ok(())
+}
+
+/// What a caller asks of a layer is done to its shapes from the one it names on, and to no
+/// other.
+#[test]
+fn a_layer_is_drawn_at_its_opacity_and_offset() -> TestResult {
+    let ctx = settled(MotionPreference::Full)?;
+    let drawn = pass(&ctx, 1000.0, |ui| {
+        mark(ui, OTHER);
+        let layer = ui.layer_id();
+        let from = ui.ctx().graphics_mut(|g| g.entry(layer).next_idx());
+        super::draw_layer_at(ui.ctx(), layer, from, 0.5, vec2(0.0, 18.0));
+        mark(ui, MARK);
+        assert!(from != ShapeIdx(0));
+    });
+    let (stays, moves) = (drawn.rects(OTHER), drawn.rects(MARK));
+    assert_eq!(stays[0].0, 1.0);
+    assert!((moves[0].0 - 0.5).abs() < 0.01, "{}", moves[0].0);
+    let spacing = ctx.global_style().spacing.item_spacing.y;
+    assert_eq!(
+        moves[0].1.top(),
+        stays[0].1.bottom() + spacing + 18.0,
+        "18 below where it was laid"
+    );
+    Ok(())
+}

@@ -1,0 +1,593 @@
+use iced_core::keyboard::key;
+use iced_core::time::{Duration, Instant};
+use iced_core::{Color, Point};
+use native_theme::{ComboBoxRule, Direction, IconPatch, Preset, ThemeContext, ThemePatch};
+
+use super::*;
+use crate::widgets::drop_down::tests::{
+    Picked, SIZE, drawn, field, frame, framed, k185_keys, key_event, letter, list, named, near,
+    press, px, send, shot,
+};
+use crate::widgets::text_field::tests::{
+    TestResult, Timed, Window, assert_between, assert_focus_fades_from_the_hovered_line, kde, lined,
+};
+
+const ID: &str = "combo-box";
+
+/// An editable combo box of `r` over `options` with the text `value`, each
+/// text typed kept in `typed` and each option taken in `picked`.
+fn combo_box<'a>(
+    r: &ResolvedTheme,
+    options: &'a [String],
+    value: &str,
+    typed: &Picked,
+    picked: &Picked,
+) -> Mapped<ComboBox<'a, String, (), iced::Renderer>> {
+    let typed = Rc::clone(typed);
+    let picked = Rc::clone(picked);
+    Ok(ComboBox::new(r, options, value, move |option| {
+        picked.borrow_mut().push(option);
+    })?
+    .on_input(move |text| typed.borrow_mut().push(text))
+    .placeholder("Type a fruit")
+    .width(200.0)
+    .id(ID))
+}
+
+use std::rc::Rc;
+
+fn fruit() -> Vec<String> {
+    ["Apple", "Banana", "Cherry"].map(str::to_owned).to_vec()
+}
+
+/// The combo box's state: the window's root, as iced's container keeps its
+/// content's state in its own tree.
+fn state<'t>(
+    window: &'t Window<'_>,
+) -> Option<&'t State<<iced::Renderer as text::Renderer>::Paragraph>> {
+    state_of(&window.tree)
+}
+
+fn is_open(window: &Window<'_>) -> bool {
+    state(window).is_some_and(|s| s.list.open)
+}
+
+/// Typing sends `on_input` and opens the list; Home, End and letters stay
+/// the field's; Down moves the current row; Escape closes the list and
+/// leaves the field focused; F4 opens it, and Enter takes its row, sends
+/// `on_select` once and passes on.
+/// A field's height stated as its text's line and its padding holds the
+/// line though the sums, in another order, miss it by a float step; a
+/// height a pixel short does not, nor one that leaves no line.
+#[test]
+fn an_edit_height_of_the_line_and_the_padding_holds_it() -> TestResult {
+    let padding = Padding {
+        top: 6.1,
+        bottom: 5.7,
+        ..Padding::ZERO
+    };
+    let missed = (1..2000)
+        .map(|i| 10.0 + i as f32 * 0.013)
+        .find(|own| (own + padding.top + padding.bottom) - padding.top - padding.bottom < *own)
+        .ok_or("no line the sums miss")?;
+    let own = missed;
+    let height = own + padding.top + padding.bottom;
+    assert!(edit_line(height, padding, Some(own)).is_some(), "{own}");
+    assert_eq!(edit_line(height - 1.0, padding, Some(own)), None);
+    assert_eq!(
+        edit_line(height, padding, None),
+        Some(height - padding.top - padding.bottom)
+    );
+    assert_eq!(edit_line(11.0, padding, None), None);
+    Ok(())
+}
+
+/// `combo_box.field`'s margin is a drop-down's alone: an editable combo
+/// box, whose frame is its whole widget (K254), reads none of it and is
+/// built under a margin a drop-down reports.
+#[test]
+fn an_editable_combo_box_reads_no_field_margin() -> TestResult {
+    use native_theme::{Edges, PartPatch};
+    let patch = ThemePatch::new()
+        .combo_box(ComboBoxRule::new().field(PartPatch::new().margin(Edges::all(-1.0))));
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    let options = fruit();
+    let (typed, picked) = (Picked::default(), Picked::default());
+    assert!(combo_box(&r, &options, "", &typed, &picked).is_ok());
+    assert_eq!(drop_down_look(&r)?.margin, Padding::ZERO);
+    let drop_down = super::super::DropDown::<'_, String, (), iced::Renderer>::new(
+        &r,
+        &options[..],
+        None,
+        |_| (),
+    );
+    assert_eq!(
+        drop_down.err(),
+        Some(crate::Unmapped("combo_box.field(NONE).margin.top"))
+    );
+    Ok(())
+}
+
+#[test]
+fn typing_opens_the_list_and_enter_takes_its_row() -> TestResult {
+    let r = kde();
+    let all = fruit();
+    let (typed, picked) = (Picked::default(), Picked::default());
+    let ours = combo_box(&r, &all, "", &typed, &picked)?;
+    let mut window = Window::new(framed(ours, None), SIZE)?;
+    window.focus(ID);
+    assert!(!is_open(&window));
+    let _ = letter(&mut window, "b");
+    assert_eq!(*typed.borrow(), ["b"], "typing sends on_input");
+    assert!(is_open(&window), "typing opens the list");
+    let current = |window: &Window<'_>| state(window).and_then(|s| s.list.current.get());
+    let _ = named(&mut window, key::Named::End);
+    assert_eq!(current(&window), None, "End is the field's");
+    assert!(
+        named(&mut window, key::Named::Enter),
+        "an Enter that chooses no row is the list's"
+    );
+    assert!(is_open(&window) && picked.borrow().is_empty());
+    let _ = named(&mut window, key::Named::ArrowDown);
+    let _ = named(&mut window, key::Named::ArrowDown);
+    assert_eq!(current(&window), Some(1));
+    assert!(named(&mut window, key::Named::Escape), "Escape captured");
+    assert!(!is_open(&window), "Escape closes");
+    assert_eq!(
+        window.focused(),
+        Some(widget::Id::new(ID)),
+        "Escape unfocused the field"
+    );
+    assert!(picked.borrow().is_empty());
+    let _ = named(&mut window, key::Named::F4);
+    assert!(is_open(&window), "F4 opens");
+    let _ = named(&mut window, key::Named::ArrowDown);
+    let _ = named(&mut window, key::Named::ArrowDown);
+    assert!(
+        !named(&mut window, key::Named::Enter),
+        "Enter passes on to the window"
+    );
+    assert!(!is_open(&window), "Enter closes");
+    assert_eq!(*picked.borrow(), ["Banana"]);
+    Ok(())
+}
+
+/// The combo box's list leaves as the drop-down's: closed by Enter it is
+/// still there at 100 ms, gone at 600; a Space, an arrow or an Enter pressed
+/// meanwhile is the field's, not the list's, and takes no row.
+#[test]
+fn a_leaving_list_takes_no_key() -> TestResult {
+    let r = kde();
+    let all = fruit();
+    let (typed, picked) = (Picked::default(), Picked::default());
+    let ours = combo_box(&r, &all, "", &typed, &picked)?;
+    let mut window = Window::new(framed(ours, None), SIZE)?;
+    window.focus(ID);
+    let start = Instant::now();
+    let ms = |ms| start + Duration::from_millis(ms);
+    assert!(named(&mut window, key::Named::F4));
+    let _ = frame(&mut window, ms(0));
+    let _ = frame(&mut window, ms(1000));
+    let _ = named(&mut window, key::Named::ArrowDown);
+    let _ = named(&mut window, key::Named::Enter);
+    assert_eq!(*picked.borrow(), ["Apple"]);
+    let _ = frame(&mut window, ms(2000));
+    let _ = frame(&mut window, ms(2100));
+    assert!(list(&mut window).is_some(), "gone at once");
+    assert!(!named(&mut window, key::Named::Enter), "Enter is captured");
+    assert_eq!(*picked.borrow(), ["Apple"], "taken twice");
+    let _ = frame(&mut window, ms(2600));
+    assert!(list(&mut window).is_none(), "still there at 600 ms");
+    Ok(())
+}
+
+/// Closed and focused, the keys of K185 act as on Qt's editable combo box,
+/// each pressed from the same state (the text Charlie, of Alpha to Echo):
+/// Down and Page Down choose Delta, Up, Alt+Up and Page Up Bravo, captured
+/// and the list left closed; Alt+Down and F4 open it, captured, choosing
+/// nothing; Space and D are typed; Home and End choose nothing and leave it
+/// closed; Enter chooses nothing and passes on.
+#[test]
+fn closed_keys_choose_open_type_or_pass_on() -> TestResult {
+    let r = kde();
+    let all: Vec<String> = ["Alpha", "Bravo", "Charlie", "Delta", "Echo"]
+        .map(str::to_owned)
+        .to_vec();
+    for (name, event) in k185_keys() {
+        let (typed, picked) = (Picked::default(), Picked::default());
+        let ours = combo_box(&r, &all, "Charlie", &typed, &picked)?;
+        let mut window = Window::new(framed(ours, None), SIZE)?;
+        window.focus(ID);
+        let captured = send(&mut window, event, mouse::Cursor::Unavailable);
+        let chosen = match name {
+            "Down" | "Page Down" => Some("Delta"),
+            "Up" | "Alt+Up" | "Page Up" => Some("Bravo"),
+            _ => None,
+        };
+        let want: Vec<String> = chosen.map(str::to_owned).into_iter().collect();
+        assert_eq!(*picked.borrow(), want, "{name}: what it chose");
+        match name {
+            "Space" | "D" => assert!(!typed.borrow().is_empty(), "{name}: not typed"),
+            "Alt+Down" | "F4" => {
+                assert!(is_open(&window), "{name}: the list closed");
+                assert!(captured, "{name}: passed on");
+            }
+            "Enter" => {
+                assert!(!is_open(&window), "{name}: the list open");
+                assert!(!captured, "{name}: captured");
+            }
+            _ => {
+                assert!(!is_open(&window), "{name}: the list open");
+                assert!(typed.borrow().is_empty(), "{name}: typed");
+            }
+        }
+        if chosen.is_some() {
+            assert!(captured, "{name}: passed on");
+        }
+    }
+    // A held Down chooses again on its repeat, as Qt's does.
+    let (typed, picked) = (Picked::default(), Picked::default());
+    let ours = combo_box(&r, &all, "Charlie", &typed, &picked)?;
+    let mut window = Window::new(framed(ours, None), SIZE)?;
+    window.focus(ID);
+    let repeat = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, true);
+    assert!(
+        send(&mut window, repeat, mouse::Cursor::Unavailable),
+        "captured"
+    );
+    assert_eq!(*picked.borrow(), ["Delta"], "a repeat chooses");
+    Ok(())
+}
+
+/// The list opens on the option whose text is the field's.
+#[test]
+fn the_list_opens_on_the_options_text() -> TestResult {
+    let r = kde();
+    let all = fruit();
+    let (typed, picked) = (Picked::default(), Picked::default());
+    let ours = combo_box(&r, &all, "Cherry", &typed, &picked)?;
+    let mut window = Window::new(framed(ours, None), SIZE)?;
+    window.focus(ID);
+    let _ = named(&mut window, key::Named::F4);
+    assert_eq!(state(&window).and_then(|s| s.list.current.get()), Some(2));
+    Ok(())
+}
+
+/// kde-breeze with the editable box's arrow `rest` at rest and `hover`
+/// with the pointer on its column.
+fn arrow_theme(rest: native_theme::Color, hover: native_theme::Color) -> ResolvedTheme {
+    let patch = ThemePatch::new()
+        .combo_box(ComboBoxRule::new().edit_chevron(IconPatch::new().color(rest)))
+        .combo_box(
+            ComboBoxRule::new()
+                .states(WidgetState::HOVER)
+                .edit_chevron(IconPatch::new().color(hover)),
+        );
+    native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light())
+}
+
+/// The pixel of `shot` in `column` nearest `color`, by the sum of the
+/// channels' distances.
+fn nearest(shot: &[u8], column: Rectangle, color: Color) -> Option<[u8; 3]> {
+    let want = [color.r, color.g, color.b].map(|c| (c * 255.0).round());
+    let distance = |p: [u8; 3]| -> f32 {
+        p.iter()
+            .zip(want)
+            .map(|(&got, want)| (f32::from(got) - want).abs())
+            .sum()
+    };
+    let mut best: Option<[u8; 3]> = None;
+    let mut y = column.y + 1.0;
+    while y < column.y + column.height - 1.0 {
+        let mut x = column.x;
+        while x < column.x + column.width {
+            if let Some(p) = px(shot, x, y)
+                && best.is_none_or(|b| distance(p) < distance(b))
+            {
+                best = Some(p);
+            }
+            x += 1.0;
+        }
+        y += 1.0;
+    }
+    best
+}
+
+/// The arrow lies centred in the arrow's column at the field's end, where
+/// the drop-down's does, in `combo_box.edit_chevron(NONE)`'s colour, and
+/// in `(HOVER)`'s with the pointer on the column; a press on the column
+/// opens the list and focuses the field, another closes it. The field's
+/// text runs to the column: its trailing padding is the column and its
+/// inset from the edge.
+#[test]
+fn the_arrow_column_opens_and_takes_its_colours() -> TestResult {
+    let red = native_theme::Color::rgb(1.0, 0.0, 0.0);
+    let green = native_theme::Color::rgb(0.0, 0.6, 0.0);
+    let r = arrow_theme(red, green);
+    let all = fruit();
+    let (typed, picked) = (Picked::default(), Picked::default());
+    let ours = combo_box(&r, &all, "", &typed, &picked)?;
+    let look = drop_down_look(&r)?;
+    let column_width = look.column.ok_or("no arrow column")?;
+    let mut window = Window::new(framed(ours, None), SIZE)?;
+    let at = field(&window).ok_or("no field")?;
+    let column = Rectangle {
+        x: at.x + at.width - look.padding.right - column_width,
+        y: at.y,
+        width: column_width,
+        height: at.height,
+    };
+    let pixels = shot(&mut window);
+    let rest = nearest(&pixels, column, crate::to_color(red));
+    assert!(near(rest, crate::to_color(red), 40.0), "at rest {rest:?}");
+    let on = Point::new(column.center_x(), column.center_y());
+    let _ = send(
+        &mut window,
+        Event::Mouse(mouse::Event::CursorMoved { position: on }),
+        mouse::Cursor::Available(on),
+    );
+    // The frames that settle the list would take the pointer away.
+    let pixels = drawn(&mut window, mouse::Cursor::Unavailable);
+    let hover = nearest(&pixels, column, crate::to_color(green));
+    assert!(
+        near(hover, crate::to_color(green), 40.0),
+        "hovered {hover:?}"
+    );
+    let _ = press(&mut window, on);
+    assert!(is_open(&window), "a press on the column opens");
+    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    assert!(list(&mut window).is_some());
+    let _ = press(&mut window, on);
+    assert!(!is_open(&window), "a press on the column closes");
+    // K250: the text runs to the column, 20 wide and 2 from the edge.
+    let padding = combo_box(&r, &all, "", &typed, &picked)?.padding;
+    assert_eq!(padding.right, 2.0 + 20.0);
+    assert_eq!(
+        Some(padding.right),
+        look.edit_inset.map(|inset| inset + column_width)
+    );
+    Ok(())
+}
+
+/// On kde-breeze the editable box's arrow takes K160's measured colours
+/// from `combo_box.edit_chevron`: #424447 / #dbdbdc at rest, #3daee9 with
+/// the pointer on its column, #aaabac / #606263 disabled; and is drawn at
+/// rest in the rest colour, the field focused too.
+#[test]
+fn the_arrow_takes_kde_breezes_measured_colours() -> TestResult {
+    let hex = |rgb: u32| {
+        let [_, r, g, b] = rgb.to_be_bytes();
+        crate::to_color(native_theme::Color::from_srgb8(r, g, b, 255))
+    };
+    for (ctx, rest, hover, disabled) in [
+        (ThemeContext::light(), 0x424447, 0x3daee9, 0xaaabac),
+        (ThemeContext::dark(), 0xdbdbdc, 0x3daee9, 0x606263),
+    ] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ctx);
+        let look = drop_down_look(&r)?;
+        let [at_rest, on_column, off] = look.edit_arrow;
+        assert_eq!(at_rest.color, Some(hex(rest)), "at rest");
+        assert_eq!(on_column.color, Some(hex(hover)), "on the column");
+        assert_eq!(off.color, Some(hex(disabled)), "disabled");
+    }
+    let r = kde();
+    let all = fruit();
+    let (typed, picked) = (Picked::default(), Picked::default());
+    let ours = combo_box(&r, &all, "", &typed, &picked)?;
+    let look = drop_down_look(&r)?;
+    let column_width = look.column.ok_or("no arrow column")?;
+    let mut window = Window::new(framed(ours, None), SIZE)?;
+    window.focus(ID);
+    let at = field(&window).ok_or("no field")?;
+    let column = Rectangle {
+        x: at.x + at.width - look.padding.right - column_width,
+        y: at.y,
+        width: column_width,
+        height: at.height,
+    };
+    let pixels = shot(&mut window);
+    let drawn = nearest(&pixels, column, hex(0x424447));
+    assert!(
+        near(drawn, hex(0x424447), 6.0),
+        "focused, at rest {drawn:?}"
+    );
+    Ok(())
+}
+
+/// The editable box's line is the text field's, its focus mixing the line
+/// of that moment without it (K194).
+#[test]
+fn the_focus_fade_starts_from_the_hovered_line() -> TestResult {
+    let r = lined(|patch, state, part| {
+        patch.input(native_theme::InputRule::new().states(state).field(part))
+    });
+    let all = fruit();
+    let (typed, picked) = (Picked::default(), Picked::default());
+    let ours = combo_box(&r, &all, "", &typed, &picked)?;
+    assert_focus_fades_from_the_hovered_line(ours.into(), SIZE, (0, 10), Point::new(80.0, 10.0), ID)
+}
+
+/// K203: the editable box's arrow fades both ways in 100 ms with the
+/// pointer on its column, and turns round from where it stands.
+#[test]
+fn the_arrow_fades_with_the_pointer_on_its_column() -> TestResult {
+    let r = arrow_theme(
+        native_theme::Color::rgb(1.0, 0.0, 0.0),
+        native_theme::Color::rgb(0.0, 0.0, 1.0),
+    );
+    let all = fruit();
+    let (typed, picked) = (Picked::default(), Picked::default());
+    let ours = combo_box(&r, &all, "", &typed, &picked)?;
+    let look = drop_down_look(&r)?;
+    let column_width = look.column.ok_or("no arrow column")?;
+    let none = mouse::Cursor::Unavailable;
+    let mut t = Timed::new(ours.into(), SIZE)?;
+    let at = t.window.node.bounds();
+    let on = Point::new(
+        at.x + at.width - look.padding.right - column_width / 2.0,
+        at.center_y(),
+    );
+    let over = mouse::Cursor::Available(on);
+    // The darkest pixel of the arrow's column but for the line's, as the
+    // green of both colours is 0: its red and blue are the arrow's.
+    let arrow = |t: &Timed<'_>| {
+        let mut darkest = [u8::MAX; 3];
+        for x in (on.x - 5.0) as u32..(on.x + 5.0) as u32 {
+            for y in (on.y - 5.0) as u32..(on.y + 5.0) as u32 {
+                let p = t.px((x, y));
+                if p[1] < darkest[1] {
+                    darkest = p;
+                }
+            }
+        }
+        darkest
+    };
+    let red = arrow(t.at(0, none));
+    let _ = t.at(100, over);
+    let blue = arrow(t.at(200, over));
+    assert!(red[0] > 200 && blue[2] > 200, "{red:?} {blue:?}");
+    let _ = t.at(300, none);
+    assert_between(arrow(t.at(350, none)), blue, red, 0.5, "left");
+    let _ = t.at(370, over);
+    assert_between(arrow(t.at(390, over)), blue, red, 0.5, "turned round");
+    assert_eq!(arrow(t.at(440, over)), blue);
+    assert!(!t.redraw);
+    Ok(())
+}
+
+/// Without `on_input` the combo box is disabled: nothing opens it.
+#[test]
+fn disabled() -> TestResult {
+    let r = kde();
+    let all = fruit();
+    let picked = Picked::default();
+    let ours = ComboBox::new(&r, &all, "", {
+        let picked = Rc::clone(&picked);
+        move |option: String| picked.borrow_mut().push(option)
+    })?
+    .id(ID);
+    let mut window = Window::new(framed(ours, None), SIZE)?;
+    let at = field(&window).ok_or("no field")?;
+    let _ = press(
+        &mut window,
+        Point::new(at.x + at.width - 5.0, at.center_y()),
+    );
+    assert!(!is_open(&window));
+    let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
+    let _ = send(&mut window, down, mouse::Cursor::Unavailable);
+    assert!(!is_open(&window));
+    Ok(())
+}
+
+/// K250: kde-breeze's editable arrow is centred `combo_box.edit_arrow_inset`
+/// and half `arrow_area_width` from the field's trailing edge, 12 where a
+/// plain one's is 11, in both directions: its column lies there and its
+/// inked pixels are centred within half a pixel of it.
+#[test]
+fn the_editable_arrow_is_its_inset_from_the_trailing_edge() -> TestResult {
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::light().with_direction(direction));
+        let inset = r.combo_box.edit_arrow_inset.ok_or("no inset")?;
+        let width = r.combo_box.arrow_area_width.ok_or("no column")?;
+        let want = inset + width / 2.0;
+        assert_eq!(want, 12.0, "K250");
+        let (typed, picked) = (Picked::default(), Picked::default());
+        let options = fruit();
+        let combo = combo_box(&r, &options, "", &typed, &picked)?;
+        let mut window = Window::new(framed(combo, None), SIZE)?;
+        let area = field(&window).ok_or("no field")?;
+        let rtl = direction == Direction::Rtl;
+        let look = drop_down_look(&r)?;
+        let size = look.text_size.ok_or("no text size")?;
+        let column = look.edit_column_in(area, size);
+        let centre = if rtl {
+            column.center_x() - area.x
+        } else {
+            area.x + area.width - column.center_x()
+        };
+        assert_eq!(
+            centre, want,
+            "{direction:?}: the column {column:?} in {area:?}"
+        );
+        let pixels = shot(&mut window);
+        let ground = px(&pixels, area.center_x(), area.center_y());
+        let inked = |x: u32| {
+            (6..area.height as u32 - 6)
+                .any(|y| px(&pixels, area.x + x as f32, area.y + y as f32) != ground)
+        };
+        // The arrow alone lies in its column, 2 to 22 from the trailing
+        // edge: the text runs to it, not into it.
+        let from_edge = |x: u32| if rtl { x } else { area.width as u32 - 1 - x };
+        let ink: Vec<u32> = (0..area.width as u32)
+            .filter(|&x| (2..22).contains(&from_edge(x)) && inked(x))
+            .map(from_edge)
+            .collect();
+        let (Some(near_edge), Some(far)) = (ink.iter().min(), ink.iter().max()) else {
+            return Err(format!("{direction:?}: no arrow").into());
+        };
+        let drawn = (*near_edge + *far + 1) as f32 / 2.0;
+        assert!(
+            (drawn - want).abs() <= 0.5,
+            "{direction:?}: the arrow's pixels {near_edge} to {far} from the edge"
+        );
+    }
+    Ok(())
+}
+
+/// K254: a kde-breeze editable combo box is `combo_box.edit_height` high,
+/// as Qt's at 7 to 14 pt, where its text field is max(font height, 14) + 14
+/// (K253: 28 at 7 pt, 33 at 10.5).
+#[test]
+fn an_editable_combo_box_is_as_high_as_k254_from_7_to_14_pt() -> TestResult {
+    use crate::widgets::drop_down::tests::{K254, kde_at_points};
+    let mut wrong = Vec::new();
+    for (points, height) in K254 {
+        let r = kde_at_points(points);
+        let (typed, picked) = (Picked::default(), Picked::default());
+        let options = fruit();
+        let combo = combo_box(&r, &options, "Apple", &typed, &picked)?;
+        let window = Window::new(framed(combo, None), SIZE)?;
+        let found = field(&window).ok_or("no field")?.height;
+        if found != height {
+            wrong.push(format!("{points} pt: {found}, not {height}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
+/// A stated `combo_box.edit_height` that leaves inside the field's padding
+/// no room, or less than the text's own line, is reported, not drawn; one
+/// that leaves the line exactly is drawn.
+#[test]
+fn an_edit_height_inside_the_padding_is_unmapped() -> TestResult {
+    let r = kde();
+    let line = crate::widgets::text_field::theme_text_line(&r).ok_or("no text line")?;
+    let padding = crate::input_padding(&r)?;
+    let around = padding.top + padding.bottom;
+    let options = fruit();
+    for (height, drawn) in [
+        (4.0, false),
+        (around + line - 1.0, false),
+        (around + line, true),
+    ] {
+        let mut r = r.clone();
+        r.combo_box.edit_height = Some(height);
+        let made = ComboBox::<String, (), iced::Renderer>::new(&r, &options, "", |_| ());
+        if drawn {
+            assert!(made.is_ok(), "{height}: {:?}", made.err());
+        } else {
+            assert!(
+                matches!(made, Err(crate::Unmapped("combo_box.edit_height"))),
+                "{height}: {:?}",
+                made.err()
+            );
+        }
+    }
+    Ok(())
+}

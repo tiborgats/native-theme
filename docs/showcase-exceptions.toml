@@ -82,13 +82,14 @@ VirtualList = "a layout wrapper with no visual surface: it lays out the items it
 # one widget that needs a GPU pipeline the application supplies (spec §6a.3).
 # "Paints nothing" was read as the absence of any `fill_quad` call.
 [iced_widget]
-float = "a positioning wrapper: it lifts its child and its only `Style` is a drop shadow the default class leaves fully transparent, so it paints nothing unless the application asks (float.rs:413-432, :163)"
+combo_box = "the connector's own `widgets::ComboBox` is the editable combo box, drawn in the theme's look on the Selection page, and the Theme row is a choice among fixed rows, the connector's `widgets::DropDown`, as Breeze's own theme switch is a QComboBox that is not editable; iced's searchable `combo_box` is a text input over a menu (combo_box.rs) that the connector's widget takes the place of"
+float ="a positioning wrapper: it lifts its child and its only `Style` is a drop shadow the default class leaves fully transparent, so it paints nothing unless the application asks (float.rs:413-432, :163)"
 keyed = "`Column` with continuity hints for reconciliation; it paints nothing of its own (keyed.rs:1-40, keyed/column.rs)"
 lazy = "caches a view between updates; it paints nothing of its own (lazy.rs)"
 pin = "positions a child at fixed coordinates inside its bounds; it paints nothing of its own (pin.rs:1-3)"
+responsive = "builds its child from the size its parent gives it and draws that child alone; it paints nothing of its own (responsive.rs:13-16, `Responsive::draw`)"
 sensor = "emits messages when content pops in and out of view; it paints nothing of its own (sensor.rs:1)"
 shader = "a custom shader widget for wgpu applications: it needs a rendering pipeline the application supplies (shader.rs:1)"
-themer = "replaces the theme of a subtree; it paints nothing of its own (themer.rs)"
 
 # `iced_aw` widgets the showcase does not render. The connector's `iced_aw`
 # dependency enables none of these features, so they are not compiled either,
@@ -99,25 +100,21 @@ themer = "replaces the theme of a subtree; it paints nothing of its own (themer.
 # are wrappers §3a's table does not mention, each with the reason its own
 # source gives.
 [iced_aw]
-badge = "native-theme models no badge (spec §3a); the feature is not enabled"
 custom_layout = "a wrapper with no visual surface: it places its children with a caller-supplied closure and draws only them, never a quad of its own (widget/custom_layout.rs:22-27, :75-94); the feature is not enabled"
-color_picker = "native-theme models no colour picker (spec §3a); the feature is not enabled"
-date_picker = "native-theme models no date picker (spec §3a); the feature is not enabled"
 drop_down = "native-theme models no drop-down surface (spec §3a); the feature is not enabled"
-labeled_frame = "native-theme models no labelled frame (spec §3a); the feature is not enabled"
 quad = "native-theme models no bare quad primitive (spec §3a); the feature is not enabled"
-slide_bar = "native-theme models no slide bar (spec §3a); the feature is not enabled"
-time_picker = "native-theme models no time picker (spec §3a); the feature is not enabled"
 typed_input = "a wrapper with no visual surface: it is a `TextInput` that parses its value into a type and delegates its whole `draw` to that input, which `styles::text_input` already covers (widget/typed_input.rs:39-47, :341-361). The connector does not enable the feature itself; `number_input` does (Cargo.toml.orig:29), and the showcase's `NumberInput` draws its field through one (widget/number_input.rs:80, :134)"
 wrap = "native-theme models no wrapping layout (spec §3a); the feature is not enabled"
 
 # The containers and `Ui` layout methods of egui 0.38.0 no page of the egui
 # showcase calls (the connector spec §10.4: "each places other widgets and
-# paints nothing of its own"): the container `Aligned`. Every other name the
+# paints nothing of its own"): the container `Aligned`, and `Modal`, which the
+# showcase shows inside the widgets crate's `Dialog`. Every other name the
 # three universes discover is shown. An egui-family line cited without a
 # version, written from 0.7.2 to 0.8.1, is egui 0.37.0's.
 [egui]
 Aligned = "a layout wrapper with no visual surface: it places its contents within the parent's available space and draws nothing of its own (egui 0.37.0 src/containers/aligned.rs:40)"
+Modal = "shown through the widgets crate's `Dialog`, which shows its panel and its scrim in an `egui::Modal` (connectors/native-theme-egui-widgets/src/dialog.rs, `Dialog::show`): the Overlays page's dialog, the command palette and About"
 
 [egui_ui]
 

@@ -20,6 +20,9 @@ use iced_core::{
     Background, Border, Clipboard, Color, Element, Event, Length, Padding, Rectangle, Shell, Size,
     Theme, Vector, keyboard, mouse, overlay, renderer, window,
 };
+use native_theme::WidgetState;
+
+use crate::opacity::ink;
 
 /// The focus ring a focused field is drawn with, as the theme states it:
 /// what [`crate::focus_ring_with`] draws, read from the 0.8.0 model's
@@ -144,8 +147,8 @@ impl RingLook {
 }
 
 /// A ring of `bounds`, `width` wide in `color` with corners `radius`, as
-/// iced draws a quad's border inside its bounds over a transparent fill;
-/// `None` where the bounds are empty.
+/// iced draws a quad's border inside its bounds over a transparent fill, at
+/// the opacity drawn at now; `None` where the bounds are empty.
 fn ring_quad(
     bounds: Rectangle,
     color: Color,
@@ -157,7 +160,7 @@ fn ring_quad(
             Quad {
                 bounds,
                 border: Border {
-                    color,
+                    color: ink(color),
                     width,
                     radius,
                 },
@@ -168,22 +171,137 @@ fn ring_quad(
     })
 }
 
+/// A focus indicator of kind `Underline`, as the theme states it: a line
+/// under a text's box (spec §2.6, the tab's, the expander's, the check
+/// box's and the radio button's focus; design run 9, ruling 5).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct UnderlineLook {
+    /// The stroke's colour.
+    pub(crate) color: Color,
+    /// The stroke's width: positive and finite.
+    pub(crate) width: f32,
+    /// From the box's lower edge to the line's centre line: finite.
+    pub(crate) offset: f32,
+    /// The trigger is `KeyboardOnly`: the line shows only for a focus that
+    /// followed a key.
+    pub(crate) keyboard_only: bool,
+}
+
+impl UnderlineLook {
+    /// The rectangle the line fills under `text`, a text's box in the
+    /// window's logical coordinates, at the window's `scale`, clipped to
+    /// `clip`, the widget's rectangle in the window: the line `width` thick,
+    /// its centre line `offset` below the box's lower edge, reaching
+    /// `width / 2` beyond the box's left and right edges; each of its four
+    /// edges, and each of the clip's, multiplied by the scale and rounded to
+    /// a whole device pixel, halves up, and divided by it again (spec §2.6,
+    /// `TabWidget::tab` focus; design run 9, ruling 5). `None` where nothing
+    /// of it falls inside the clip, or the scale is not finite and above 0.
+    pub(crate) fn rect(&self, text: Rectangle, clip: Rectangle, scale: f32) -> Option<Rectangle> {
+        if !(scale.is_finite() && scale > 0.0) {
+            return None;
+        }
+        let device = |logical: f32| (logical * scale + 0.5).floor();
+        let half = self.width / 2.0;
+        let centre = text.y + text.height + self.offset;
+        let left = device(text.x - half).max(device(clip.x));
+        let right = device(text.x + text.width + half).min(device(clip.x + clip.width));
+        let top = device(centre - half).max(device(clip.y));
+        let bottom = device(centre + half).min(device(clip.y + clip.height));
+        (right > left && bottom > top).then(|| Rectangle {
+            x: left / scale,
+            y: top / scale,
+            width: (right - left) / scale,
+            height: (bottom - top) / scale,
+        })
+    }
+
+    /// The quad that fills [`rect`](Self::rect), in the line's colour at
+    /// the opacity drawn at now.
+    pub(crate) fn quad(
+        &self,
+        text: Rectangle,
+        clip: Rectangle,
+        scale: f32,
+    ) -> Option<(Quad, Background)> {
+        self.rect(text, clip, scale).map(|bounds| {
+            (
+                Quad {
+                    bounds,
+                    ..Quad::default()
+                },
+                Background::Color(ink(self.color)),
+            )
+        })
+    }
+}
+
+/// An indicator's quad with each colour's alpha times `weight`, as a fade
+/// draws an indicator that one of its ends does not show (R13).
+pub(crate) fn weighted(
+    (mut quad, background): (Quad, Background),
+    weight: f32,
+) -> (Quad, Background) {
+    quad.border.color = quad.border.color.scale_alpha(weight);
+    (quad, background.scale_alpha(weight))
+}
+
+/// A text's box in the window: `bounds` with each edge moved outward to a
+/// whole logical pixel (spec §2.6: the label's box, each edge moved outward
+/// to a whole pixel).
+pub(crate) fn text_box(bounds: Rectangle) -> Rectangle {
+    let left = bounds.x.floor();
+    let top = bounds.y.floor();
+    let right = (bounds.x + bounds.width).ceil();
+    let bottom = (bounds.y + bounds.height).ceil();
+    Rectangle {
+        x: left,
+        y: top,
+        width: right - left,
+        height: bottom - top,
+    }
+}
+
 /// What the wrapper keeps between frames: whether a widget [`Probe`] went
 /// through holds the keyboard focus, and whether the window holds the OS's
 /// keyboard focus, which an iced field keeps its own focus through
 /// (iced_widget 0.14.2 `src/text_input.rs:1313-1317`, `:1501-1503`), where
 /// the platforms show no ring in a window that has lost it, as the egui
 /// connector's ring shows none (its `plugin.rs`, `paint_focus_ring`).
+///
+/// A widget of the crate that takes the focus itself keeps one in its tree
+/// state and hands it to iced's focus operations as its [`Focusable`]:
+/// `field` is then its own focus.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Focus {
-    field: bool,
-    window: bool,
+pub(crate) struct Focus {
+    pub(crate) field: bool,
+    pub(crate) window: bool,
     /// Whether the last key-or-pointer event the wrapper saw was a key
     /// press ([`key_or_pointer`]).
-    key_last: bool,
+    pub(crate) key_last: bool,
     /// `key_last` at the moment the field gained the focus, kept until it
     /// loses it.
-    by_key: bool,
+    pub(crate) by_key: bool,
+}
+
+impl Focusable for Focus {
+    fn is_focused(&self) -> bool {
+        self.field
+    }
+
+    /// Takes the focus, by a key where the last key-or-pointer event was
+    /// one, as [`FocusRing`] learns it of its field.
+    fn focus(&mut self) {
+        if !self.field {
+            self.by_key = self.key_last;
+        }
+        self.field = true;
+    }
+
+    fn unfocus(&mut self) {
+        self.field = false;
+        self.by_key = false;
+    }
 }
 
 impl Default for Focus {
@@ -209,10 +327,21 @@ impl Default for Focus {
 }
 
 impl Focus {
+    /// The focus a part at `state` shows: `FOCUSED` in the window that
+    /// holds the OS's, `FOCUS_VISIBLE` where it followed a key.
+    pub(crate) fn of(state: WidgetState) -> Self {
+        Self {
+            field: state.intersects(WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE),
+            window: true,
+            by_key: state.contains(WidgetState::FOCUS_VISIBLE),
+            ..Self::default()
+        }
+    }
+
     /// The ring drawn: none where the field lacks the focus or the window
     /// the OS's; `key` for a focus that followed a key; else `look`, none
     /// where it shows for keyboard focus only.
-    fn shown(self, look: Option<RingLook>, key: Option<RingLook>) -> Option<RingLook> {
+    pub(crate) fn shown(self, look: Option<RingLook>, key: Option<RingLook>) -> Option<RingLook> {
         if !(self.field && self.window) {
             None
         } else if self.by_key {
@@ -220,6 +349,12 @@ impl Focus {
         } else {
             look.filter(|look| !look.keyboard_only)
         }
+    }
+
+    /// Whether an underline shows: the field and the window hold the focus,
+    /// and it followed a key where the line shows for keyboard focus alone.
+    pub(crate) fn underlines(self, line: &UnderlineLook) -> bool {
+        self.field && self.window && (self.by_key || !line.keyboard_only)
     }
 }
 
@@ -232,7 +367,7 @@ impl Focus {
 /// name. A pointer move, a pointer button press and a touch are the pointer;
 /// every other event (a key release, a modifier change, a scroll, a button
 /// release, a window event) is neither.
-fn key_or_pointer(event: &Event) -> Option<bool> {
+pub(crate) fn key_or_pointer(event: &Event) -> Option<bool> {
     use keyboard::key::{Key, Named};
     match event {
         Event::Keyboard(keyboard::Event::KeyPressed {
@@ -265,7 +400,8 @@ fn key_or_pointer(event: &Event) -> Option<bool> {
 /// Whether `event` can move the keyboard focus, so [`FocusRing`] asks the
 /// field again after it: a mouse button, a key, a touch, or the window
 /// gaining or losing the OS's focus (`window::Event::Focused`, `Unfocused`).
-/// A pointer move, a scroll or any other window event cannot, and asking on
+/// A scroll can where a widget takes it, which [`FocusRing`] sees by itself.
+/// A pointer move or any other window event cannot, and asking on
 /// every one would have iced_aw's `NumberInput` rebuild its step elements on
 /// each (iced_aw 0.14.1 `src/widget/number_input.rs:604-640`): iced hands
 /// `update` a `RedrawRequested` on every frame (iced_winit 0.14.0
@@ -506,10 +642,17 @@ where
         self.content.as_widget_mut().update(
             child, event, layout, cursor, renderer, clipboard, shell, viewport,
         );
-        if !may_move_focus(event) {
+        // The wheel moves the focus only onto a widget that takes it
+        // ([`crate::widgets::NumberField`]), and as the pointer does.
+        let wheel = matches!(event, Event::Mouse(mouse::Event::WheelScrolled { .. }))
+            && shell.is_event_captured();
+        if !may_move_focus(event) && !wheel {
             return;
         }
         let was = self.shown(tree);
+        if wheel && let Some(focus) = focus_mut(tree) {
+            focus.key_last = false;
+        }
         if let Event::Window(window_event) = event
             && let Some(focus) = focus_mut(tree)
         {

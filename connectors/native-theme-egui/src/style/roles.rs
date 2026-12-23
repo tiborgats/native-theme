@@ -1,19 +1,24 @@
-//! The 25 `Normal` role cells (§3.4, §4.4): a copy of the base style plus the role's writes.
+//! The 27 `Normal` role cells (§3.4, §4.4): a copy of the base style plus the role's writes.
 
 use egui::style::Widgets;
 use egui::{FontFamily, FontId, TextStyle};
 
 use super::base::{
-    Read, Sides, button_padding_of, length, margin_of, opacity, radius, sanitised_size, stroke,
+    Read, Sides, button_padding_of, button_padding_of_lines, length, line_spacing, margin_of,
+    opacity, radius, sanitised_size, stroke,
 };
-use super::cells::{CellSource, Outline, PanelEdge, Text};
+use super::cells::{CellSource, CheckboxCell, ComboBoxListCell, Outline, PanelEdge, RowLook, Text};
+use super::frames::SurfaceSource;
 use super::push_note;
 use super::states::{
     BorderEntries, BorderSource, FillField, FillSource, Layer, OpenFrom, StateLine, StateSource,
     TextSource, Unstated, state_borders, write_states_with,
 };
 use super::variants::mark_widths;
-use crate::convert::{Rgba, button_padding_outside, clamp_length, padding_with_line, to_color32};
+use crate::convert::{
+    Rgba, button_padding_outside, clamp_length, padding_with_line, padding_with_lines, to_color32,
+};
+use crate::fonts::FontFamilies;
 use crate::{Note, Role};
 
 /// What a role cell is built with besides its source: the scheme, epaint's Body row (§6.15),
@@ -23,6 +28,8 @@ pub(crate) struct CellInput<'a> {
     pub scheme: egui::Theme,
     pub row_height: Option<f32>,
     pub defs: Option<&'a egui::FontDefinitions>,
+    /// The families the atlas named for the scheme's texts (the 0.8.3 spec, E2).
+    pub families: Option<&'a FontFamilies>,
 }
 
 /// A [`CellInput`] with the treatment of an unstated state resolved.
@@ -30,6 +37,7 @@ struct Cx<'a> {
     scheme: egui::Theme,
     row_height: Option<f32>,
     defs: Option<&'a egui::FontDefinitions>,
+    families: Option<&'a FontFamilies>,
     scaled_up: bool,
     unstated: Unstated<'a>,
     /// How a control's hovered, pressed and open fills reach their entries.
@@ -49,6 +57,7 @@ pub(crate) fn role_cell_from(
         scheme: input.scheme,
         row_height: input.row_height,
         defs: input.defs,
+        families: input.families,
         scaled_up: src.scaled_up,
         unstated: Unstated::Egui(&own.visuals.widgets),
         layer: Layer::AsGiven,
@@ -59,9 +68,10 @@ pub(crate) fn role_cell_from(
         Role::Splitter => {}            // its three strokes are D7 (§6.9), in `derived::apply_role`
         Role::Button => button(&mut s, base, src, &cx, notes),
         Role::Input => input_role(&mut s, base, src, &cx, notes),
-        Role::Checkbox => checkbox(&mut s, base, src, &cx, notes),
+        Role::Checkbox => checkbox(&mut s, base, &src.checkbox, &cx, notes),
+        Role::Radio => checkbox(&mut s, base, &src.radio, &cx, notes),
         Role::Menu => menu(&mut s, base, src, &cx, notes),
-        Role::Tooltip => surface_text(&mut s, base, &src.tooltip, notes),
+        Role::Tooltip => surface_text(&mut s, base, &src.tooltip, &cx, notes),
         Role::Scrollbar => scrollbar(&mut s, base, src, &cx, notes),
         Role::Slider => slider(&mut s, base, src, &cx, notes),
         Role::ProgressBar => progress_bar(&mut s, base, src, notes),
@@ -70,15 +80,16 @@ pub(crate) fn role_cell_from(
         Role::Toolbar => toolbar(&mut s, base, src, &cx, notes),
         Role::StatusBar => status_bar(&mut s, base, src, &cx, notes),
         Role::List => list(&mut s, base, src, &cx, notes),
-        Role::Popover => surface_text(&mut s, base, &src.popover, notes),
+        Role::Popover => surface_text(&mut s, base, &src.popover, &cx, notes),
         Role::Separator => separator(&mut s, base, src, notes),
         Role::Switch => switch(&mut s, base, src, &cx, notes),
-        Role::Dialog => dialog(&mut s, base, src, notes),
+        Role::Dialog => dialog(&mut s, base, src, &cx, notes),
         Role::Spinner => spinner(&mut s, src),
         Role::ComboBox => combo_box(&mut s, base, src, &cx, notes),
         Role::SegmentedControl => segmented_control(&mut s, base, src, &cx, notes),
         Role::Expander => expander(&mut s, base, src, &cx, notes),
-        Role::Link => link(&mut s, src, notes),
+        Role::Link => link(&mut s, src, &cx, notes),
+        Role::ComboBoxList => combo_box_list(&mut s, base, src, &cx, notes),
     }
     if keeps_resting_stroke(role, src) {
         let w = &mut s.visuals.widgets;
@@ -108,27 +119,31 @@ fn keeps_resting_stroke(role: Role, src: &CellSource) -> bool {
     }
 }
 
-/// B3 (§8.5): the role's font size on `override_font_id`, `Proportional` always; a size
-/// that is not a positive normal `f32` writes no override and is reported.
+/// B3 (§8.5): the role's font size on `override_font_id`, in `Proportional` or the family
+/// the atlas named for the text whose size it is (the 0.8.3 spec, E2); a size that is not a
+/// positive normal `f32` writes no override and is reported.
 /// The size is already scaled by the text scale; an unstated one writes nothing.
-fn override_font(s: &mut egui::Style, size: Read<f32>, notes: &mut Vec<Note>) {
+fn override_font(s: &mut egui::Style, size: Read<f32>, cx: &Cx<'_>, notes: &mut Vec<Note>) {
     let Some((scaled, path)) = size else {
         return;
     };
     if scaled.is_normal() && scaled > 0.0 {
-        s.override_font_id = Some(FontId::new(scaled, FontFamily::Proportional));
+        let family = FontFamilies::of(cx.families, path, &FontFamily::Proportional);
+        s.override_font_id = Some(FontId::new(scaled, family));
     } else {
         push_note(notes, Note::ValueSanitised { path });
     }
 }
 
 /// A role's font size, already scaled, into one `text_styles` slot (§8.5's rule over the
-/// base's value there); an unstated one writes nothing.
+/// base's value there), with the family the atlas named for the text whose size it is (the
+/// 0.8.3 spec, E2), the slot's own where it named none; an unstated one writes nothing.
 fn slot_size(
     s: &mut egui::Style,
     slot: TextStyle,
     size: Read<f32>,
     own: &egui::Style,
+    cx: &Cx<'_>,
     notes: &mut Vec<Note>,
 ) {
     if let (Some(font), Some(own_font), Some((size, path))) = (
@@ -137,6 +152,7 @@ fn slot_size(
         size,
     ) {
         font.size = sanitised_size(path, size, own_font.size, notes);
+        font.family = FontFamilies::of(cx.families, path, &font.family);
     }
 }
 
@@ -239,10 +255,10 @@ fn fit_row_padding(s: &mut egui::Style, stated: Read<f32>, slot: TextStyle, cx: 
     if cx.scaled_up {
         return;
     }
-    let Some(size) = s.text_styles.get(&slot).map(|font| font.size) else {
+    let Some(font) = s.text_styles.get(&slot) else {
         return;
     };
-    let Some(row) = crate::fonts::body_row_height(defs, size) else {
+    let Some(row) = FontFamilies::row_height(cx.families, defs, font) else {
         return;
     };
     // `interact_size.y` holds the stated height as `row_height` wrote it, sanitised
@@ -345,7 +361,7 @@ fn button(
         notes,
     );
     set_opacity(s, b.disabled_opacity, own, notes);
-    override_font(s, b.size, notes);
+    override_font(s, b.size, cx, notes);
 }
 
 fn menu(
@@ -477,20 +493,50 @@ fn menu(
     // `Popup::show` frames it with `Frame::popup`, whose inner margin is `spacing.menu_margin`
     // (src/containers/popup.rs:650-651, src/containers/frame.rs:214-220). Physical sides, as
     // every egui frame pads, in a right-to-left layout too.
-    s.spacing.menu_margin = margin_of(
-        m.panel_padding.paths,
-        own.spacing.menu_margin,
-        m.panel_padding.values,
-        notes,
-    );
+    popup_frame(s, own, &m.frame, notes);
     set_length(
         &mut s.spacing.icon_spacing,
         m.icon_gap,
         own.spacing.icon_spacing,
         notes,
     );
-    slot_size(s, TextStyle::Body, m.size, own, notes); // items read Body (B3)
+    slot_size(s, TextStyle::Body, m.size, own, cx, notes); // items read Body (B3)
     fit_row_padding(s, m.row_height, TextStyle::Body, cx);
+}
+
+/// The 0.8.3 spec's E3: the frame `Popup::show` draws round a popup shown in this cell's style,
+/// `Frame::popup` (egui-0.38.0/src/containers/popup.rs, `Popup::show`;
+/// src/containers/frame.rs, `Frame::popup`), from `frame`: the line's colour and width into
+/// `window_stroke`, the corners into `menu_corner_radius`, the padding into `menu_margin`;
+/// each where stated, the base style's otherwise. The fill and the shadow stay the base style's
+/// `window_fill` and `popup_shadow`, which `menu.panel(NONE)` already writes.
+fn popup_frame(
+    s: &mut egui::Style,
+    own: &egui::Style,
+    frame: &SurfaceSource,
+    notes: &mut Vec<Note>,
+) {
+    // a popup's frame draws no sided lines: the install plugin draws them on the surfaces'
+    // frames alone (the 0.8.3 spec, E10), so egui's outline stays, noted
+    if let Some((_, path)) = frame.lines {
+        crate::style::push_note(notes, Note::Unmapped { path });
+    }
+    let v = &mut s.visuals;
+    if let Some((w, path)) = frame.width {
+        v.window_stroke.width = length(path, w, own.visuals.window_stroke.width, notes);
+    }
+    if let Some(c) = frame.stroke {
+        v.window_stroke.color = to_color32(c); // as the base style writes it (§5.1)
+    }
+    if let Some((r, path)) = frame.radius {
+        v.menu_corner_radius = radius(path, own.visuals.menu_corner_radius, r, notes);
+    }
+    s.spacing.menu_margin = margin_of(
+        frame.padding.paths,
+        own.spacing.menu_margin,
+        frame.padding.values,
+        notes,
+    );
 }
 
 /// E3: a menu bar's titles over the `Role::Menu` cell ([`ThemeAtlas::menu_bar_modifier`]).
@@ -587,18 +633,44 @@ fn input_role(
     }
     set_selection(s, i.selection, i.selection_text);
     s.spacing.button_padding = padding_of(&i.padding, &i.outline, own, notes);
-    slot_size(s, TextStyle::Body, i.size, own, notes);
+    slot_size(s, TextStyle::Body, i.size, own, cx, notes);
+    field_line(s, i.line, cx, notes);
     set_opacity(s, i.disabled_opacity, own, notes);
 }
 
+/// The field's own line box where the theme states one (`input.text(NONE).line_height`), in
+/// place of the body's: Qt lays a `QLineEdit`'s and a `QSpinBox`'s text at the font height, not
+/// the text line (kde-more.md K174, K253), so its height follows the field's line. Written as the
+/// base writes the body's (§6.15), the line less epaint's row of the cell's Body font, floored at
+/// `0.0`; a stated line that is not finite writes `0.0`, as the base style does for the body's,
+/// and is noted (`Note::ValueSanitised`). The body's spacing stays where the theme states no
+/// field line or no row is measured.
+fn field_line(s: &mut egui::Style, line: Read<f32>, cx: &Cx<'_>, notes: &mut Vec<Note>) {
+    let (Some((line, path)), Some(defs)) = (line, cx.defs) else {
+        return;
+    };
+    let Some(row) = s
+        .text_styles
+        .get(&TextStyle::Body)
+        .and_then(|font| FontFamilies::row_height(cx.families, defs, font))
+    else {
+        return;
+    };
+    if !line.is_finite() {
+        push_note(notes, Note::ValueSanitised { path });
+    }
+    s.spacing.extra_text_line_spacing = line_spacing(line, 1.0, Some(row));
+}
+
+/// The check box's cell, and the radio button's: egui draws the circle from the fields it draws
+/// the box from.
 fn checkbox(
     s: &mut egui::Style,
     own: &egui::Style,
-    src: &CellSource,
+    k: &CheckboxCell,
     cx: &Cx<'_>,
     notes: &mut Vec<Note>,
 ) {
-    let k = &src.checkbox;
     write_states_with(
         &mut s.visuals.widgets,
         &StateSource {
@@ -645,7 +717,7 @@ fn checkbox(
     if let Some(c) = k.label.color {
         s.visuals.override_text_color = Some(to_color32(c)); // the label (B4)
     }
-    override_font(s, k.label.size, notes);
+    override_font(s, k.label.size, cx, notes);
     if let Some((v, path)) = k.indicator {
         s.spacing.icon_width = length(path, v, own.spacing.icon_width, notes);
         // The row: `Checkbox` and `RadioButton` take their minimum size from
@@ -665,18 +737,30 @@ fn checkbox(
 }
 
 /// A surface role's text (§6.1): `noninteractive`'s colour and the Body size.
-fn surface_text(s: &mut egui::Style, own: &egui::Style, text: &Text, notes: &mut Vec<Note>) {
+fn surface_text(
+    s: &mut egui::Style,
+    own: &egui::Style,
+    text: &Text,
+    cx: &Cx<'_>,
+    notes: &mut Vec<Note>,
+) {
     set_color(
         &mut s.visuals.widgets.noninteractive.fg_stroke.color,
         text.color,
     );
-    slot_size(s, TextStyle::Body, text.size, own, notes);
+    slot_size(s, TextStyle::Body, text.size, own, cx, notes);
 }
 
-fn dialog(s: &mut egui::Style, own: &egui::Style, src: &CellSource, notes: &mut Vec<Note>) {
+fn dialog(
+    s: &mut egui::Style,
+    own: &egui::Style,
+    src: &CellSource,
+    cx: &Cx<'_>,
+    notes: &mut Vec<Note>,
+) {
     let d = &src.dialog;
-    surface_text(s, own, &d.body, notes);
-    slot_size(s, TextStyle::Heading, d.title_size, own, notes);
+    surface_text(s, own, &d.body, cx, notes);
+    slot_size(s, TextStyle::Heading, d.title_size, own, cx, notes);
     set_length(
         &mut s.spacing.item_spacing.x,
         d.button_gap,
@@ -719,6 +803,13 @@ fn scrollbar(
         own.spacing.scroll.handle_min_length,
         notes,
     );
+    if let Some(fade) = sb.transition {
+        s.animation_time = fade.duration;
+        s.hover_highlight.delay = fade.delay;
+        if let Some(easing) = fade.easing {
+            s.hover_highlight.easing = easing;
+        }
+    }
 }
 
 fn slider(
@@ -858,8 +949,46 @@ fn tab(
         own.spacing.item_spacing.x,
         notes,
     );
-    s.spacing.button_padding = padding_of(&tb.padding, &tb.outline, own, notes);
-    slot_size(s, TextStyle::Body, tb.size, own, notes);
+    // every tab keeps the room of the selected tab's line: its padding counts from that line's
+    // inner edge, side by side, so a label does not move when its tab is chosen (S §2,
+    // `TabWidget`; kde-more.md K252: 8 from the sides under kde-breeze)
+    s.spacing.button_padding = button_padding_of_lines(
+        tb.padding.paths,
+        tb.padding.values,
+        tb.selected_line,
+        own.spacing.button_padding,
+        notes,
+    );
+    tab_height(s, tb, notes);
+    slot_size(s, TextStyle::Body, tb.size, own, cx, notes);
+}
+
+/// The tab's height where the theme states its label's line (`tab.label(NONE).line_height`) and
+/// the padding above and below it (`tab.tab(NONE).padding.top`, `.bottom`, each counted from the
+/// inner edge of the selected tab's line on its side, S §2): the line and that room, at least the
+/// least height
+/// `interact_size.y` already holds (kde-breeze: max(30, F + 8), F the font height, the label's
+/// line centred in it, kde-more.md K252). egui pads a button by whole points (`Margin::from`,
+/// epaint 0.38.0 `margin.rs`) and lays a text row on whole device pixels, up to a device pixel
+/// taller than its line, so the stated padding as it is would make the tab taller: the height is
+/// written as the tab's least one, which egui centres the label in (`AtomLayout`), and the
+/// vertical padding half a point less than the stated one, floored, which leaves that room. A
+/// stated line that is not finite is noted and leaves the padding as the pair rule wrote it.
+fn tab_height(s: &mut egui::Style, tb: &super::cells::TabCell, notes: &mut Vec<Note>) {
+    let Some((line, path)) = tb.line else {
+        return;
+    };
+    if !line.is_finite() {
+        push_note(notes, Note::ValueSanitised { path });
+        return;
+    }
+    let [Some(top), _, Some(bottom), _] = padding_with_lines(tb.padding.values, tb.selected_line)
+    else {
+        return;
+    };
+    let height = clamp_length(line + top + bottom);
+    s.spacing.interact_size.y = s.spacing.interact_size.y.max(height);
+    s.spacing.button_padding.y = (s.spacing.button_padding.y - 0.5).floor().max(0.0);
 }
 
 /// A panel role's fill, text and separator line (§6.1), after `fill` writes its entries' fills.
@@ -885,7 +1014,7 @@ fn panel(
         notes,
     );
     panel_edge(s, own, &p.edge, notes);
-    slot_size(s, TextStyle::Body, p.text.size, own, notes);
+    slot_size(s, TextStyle::Body, p.text.size, own, cx, notes);
 }
 
 fn sidebar(
@@ -927,6 +1056,8 @@ fn toolbar(
         notes,
     );
     panel(s, own, &tb.panel, None, tb.button_text, cx, notes);
+    // a tool button's padding where stated, inside its line (§5 intro), the scope's own where not
+    s.spacing.button_padding = padding_of(&tb.button_padding, &tb.button_outline, own, notes);
     // D7: a flat tool button's hovered and pressed states, each field where stated and as
     // stated, not composited; the rest is the button's own
     let w = &mut s.visuals.widgets;
@@ -1028,7 +1159,7 @@ fn list(
         l.item.color,
     ); // the cells are `Label`s
     set_color(&mut s.visuals.widgets.active.fg_stroke.color, l.header_text); // `strong_text_color` (§5.4)
-    slot_size(s, TextStyle::Body, l.item.size, own, notes);
+    slot_size(s, TextStyle::Body, l.item.size, own, cx, notes);
     fit_row_padding(s, l.row_height, TextStyle::Body, cx);
     // egui_extras' table (egui-0.38.0/src/style/table_style.rs, `TableStyle`)
     let own_table = &own.visuals.table;
@@ -1044,6 +1175,19 @@ fn list(
     ] {
         set_color(&mut line.color, color);
         set_length(&mut line.width, src.separator.width, own_line.width, notes);
+    }
+    // the grid (0.8.3, E7): shown, the row lines are the column lines; hidden, neither is drawn;
+    // unstated, egui's own row line and the column line as written above
+    match l.grid_shown {
+        Some(true) => table.row_stroke = table.column_stroke,
+        Some(false) => {
+            table.row_stroke = egui::Stroke::NONE;
+            table.column_stroke = egui::Stroke::NONE;
+        }
+        None => {}
+    }
+    if let Some(striped) = l.alternate_rows {
+        table.striped = striped;
     }
     table.resize_stroke = Some(table.column_stroke);
     // a row's fill is written as given (§6.1)
@@ -1190,7 +1334,128 @@ fn combo_box(
     // `StyleProvider<ButtonStyle>`; `AtomLayoutStyle::apply`,
     // `egui-0.37.0/src/widget_style/mod.rs`, replaces the `TextStyle::Button` fallback
     // `combo_box_dyn` sets)
-    override_font(s, cb.text.size, notes);
+    override_font(s, cb.text.size, cx, notes);
+    // the 0.8.3 spec's E3: the open list as tall as `combo_box.max_rows` rows; `combo_box_dyn`
+    // reads the height from the `Ui` the drop-down is shown in
+    // (egui-0.38.0/src/containers/combo_box.rs, `combo_box_dyn`), which is this cell's
+    let list = &src.combo_box_list;
+    if let Some(n) = list.max_rows
+        && let Some(row) = list_row(own, list, cx)
+    {
+        s.spacing.combo_height = n as f32 * row;
+    }
+}
+
+/// The height of one row of a drop-down's open list ([`combo_box_list`]): its top and bottom
+/// padding, the row of its Body text on the font definitions (epaint's, §6.15) and the
+/// spacing egui adds to a line (`extra_text_line_spacing`); where the list states neither its
+/// top nor its bottom padding, at least `interact_size.y`, which egui's `Button` floors a row
+/// at. `None` without font definitions or where a value is not finite.
+fn list_row(base: &egui::Style, list: &ComboBoxListCell, cx: &Cx<'_>) -> Option<f32> {
+    let size = base.text_styles.get(&TextStyle::Body)?.size;
+    let text = crate::fonts::body_row_height(cx.defs?, size)?;
+    let padding = button_padding_of(
+        list.padding.paths,
+        list.padding.values,
+        None,
+        base.spacing.button_padding,
+        &mut Vec::new(), // reported where the list's cell writes it
+    );
+    let row = 2.0 * padding.y + text + base.spacing.extra_text_line_spacing;
+    let row = if stated_height(list) {
+        row
+    } else {
+        row.max(base.spacing.interact_size.y)
+    };
+    row.is_finite().then_some(row)
+}
+
+/// Whether a list states its rows' top or bottom padding, which sets the row's height.
+fn stated_height(list: &ComboBoxListCell) -> bool {
+    let [top, _, bottom, _] = list.padding.values;
+    top.is_some() || bottom.is_some()
+}
+
+/// The 0.8.3 spec's E3: the open list of a drop-down, the style `ComboBox::popup_style` lays
+/// over the popup. Its frame: the line, corners and padding as [`popup_frame`] writes them, the
+/// fill into `window_fill` and the shadow into `popup_shadow` where `combo_box.list(NONE)`
+/// states them (a stated shadow under the base style's gate; the menu's own otherwise, which the
+/// base style holds). Its rows: no gap between them (`item_spacing.y` 0), the padding into
+/// `button_padding` and, where its top or bottom is stated, the row's height ([`list_row`])
+/// into `interact_size.y`, which egui's `Button` floors a row at
+/// (egui-0.38.0/src/theme/default_style.rs, `StyleProvider<ButtonStyle>`); the current row's
+/// fill, line and corners into `hovered`, pressed into `active`, and the fill into
+/// `selection.bg_fill`, which a chosen row takes at rest; each where stated. The resting entry
+/// keeps its line: a check box or a button put in the list would be lined with the current
+/// row's. `combo_box::row` in the widgets crate draws the rest of a row's look.
+fn combo_box_list(
+    s: &mut egui::Style,
+    own: &egui::Style,
+    src: &CellSource,
+    cx: &Cx<'_>,
+    notes: &mut Vec<Note>,
+) {
+    let c = &src.combo_box_list;
+    if let Some(fill) = c.own.fill {
+        s.visuals.window_fill = to_color32(fill);
+    }
+    popup_frame(s, own, &c.frame, notes);
+    if !crate::shadow::carrier::casts_none(s.visuals.popup_shadow) {
+        match &c.own.drop {
+            Some(d) if c.own.shadow => {
+                s.visuals.popup_shadow = d.shadow(own.visuals.popup_shadow, notes);
+            }
+            None if !c.own.shadow => s.visuals.popup_shadow = egui::Shadow::NONE,
+            _ => {}
+        }
+    }
+    s.spacing.item_spacing.y = 0.0;
+    // B3: the rows in the drop-down's label font, as its field
+    override_font(s, src.combo_box.text.size, cx, notes);
+    s.spacing.button_padding = button_padding_of(
+        c.padding.paths,
+        c.padding.values,
+        None,
+        own.spacing.button_padding,
+        notes,
+    );
+    if stated_height(c)
+        && let Some(row) = list_row(own, c, cx)
+    {
+        s.spacing.interact_size.y = row;
+    }
+    let w = &mut s.visuals.widgets;
+    for (entry, look) in [(&mut w.hovered, &c.hovered), (&mut w.active, &c.pressed)] {
+        row_look(entry, look, notes);
+    }
+    if let Some((fill, _)) = c.hovered.fill {
+        s.visuals.selection.bg_fill = to_color32(fill);
+    }
+    // egui letters a chosen row in the selection's stroke (`Style::interact_selectable`)
+    set_color(&mut s.visuals.selection.stroke.color, c.selection_text);
+}
+
+/// One state of a list's row ([`RowLook`]) into its entry: the fill into both fills, the line
+/// over the entry's own (a stated width as stated, else the entry's), the corners; each where
+/// stated.
+fn row_look(entry: &mut egui::style::WidgetVisuals, look: &RowLook, notes: &mut Vec<Note>) {
+    if let Some((fill, _)) = look.fill {
+        entry.weak_bg_fill = to_color32(fill);
+        entry.bg_fill = to_color32(fill);
+    }
+    if let Some(StateLine {
+        color: Some(c),
+        width,
+    }) = look.line
+    {
+        entry.bg_stroke = match width {
+            Some((w, path)) => stroke(path, entry.bg_stroke, to_color32(c), w, notes),
+            None => egui::Stroke::new(entry.bg_stroke.width, to_color32(c)),
+        };
+    }
+    if let Some((r, path)) = look.radius {
+        entry.corner_radius = radius(path, entry.corner_radius, r, notes);
+    }
 }
 
 fn segmented_control(
@@ -1239,7 +1504,7 @@ fn segmented_control(
         own.spacing.item_spacing.x,
         notes,
     );
-    override_font(s, sc.text.size, notes);
+    override_font(s, sc.text.size, cx, notes);
     s.spacing.button_padding = padding_of(&sc.padding, &sc.outline, own, notes);
     set_opacity(s, sc.disabled_opacity, own, notes);
 }
@@ -1287,7 +1552,7 @@ fn expander(
         own.spacing.interact_size.y,
         notes,
     );
-    slot_size(s, TextStyle::Button, x.text.size, own, notes);
+    slot_size(s, TextStyle::Button, x.text.size, own, cx, notes);
     // `.y` by the pair rule; `.x` is read on the trailing side only (§5.6, §7.4), so the
     // right side alone; `.left` is `spacing.indent`, in `derived::apply_role`
     let [top, right, bottom, _] = x.padding.values;
@@ -1310,9 +1575,9 @@ fn expander(
     fit_row_padding(s, x.header_height, TextStyle::Button, cx);
 }
 
-fn link(s: &mut egui::Style, src: &CellSource, notes: &mut Vec<Note>) {
+fn link(s: &mut egui::Style, src: &CellSource, cx: &Cx<'_>, notes: &mut Vec<Note>) {
     set_color(&mut s.visuals.hyperlink_color, src.link.color);
-    override_font(s, src.link.size, notes);
+    override_font(s, src.link.size, cx, notes);
 }
 
 #[cfg(test)]
@@ -1334,6 +1599,7 @@ mod tests {
     use super::*;
     use crate::Note;
     use crate::convert::{i8_from_f32_saturating, to_corner_radius, unit_interval};
+    use crate::known_notes::unknown;
     use crate::mapping::build::{base_source, cell_source};
     use crate::style::base::base_style_from;
     use crate::{
@@ -1377,6 +1643,7 @@ mod tests {
             scheme,
             row_height: None,
             defs,
+            families: None,
         };
         role_cell_from(role, base, src, &input, notes)
     }
@@ -1728,7 +1995,8 @@ mod tests {
             let r = resolved(preset, scheme);
             let mut notes = Vec::new();
             let src = cell_source(&r, &mut notes);
-            assert!(notes.is_empty(), "{preset:?} {scheme:?}: {notes:?}");
+            let unknown = crate::known_notes::unknown(preset, &notes);
+            assert!(unknown.is_empty(), "{preset:?} {scheme:?}: {unknown:?}");
             cases.push((format!("{preset:?} {scheme:?}"), preset, scheme, r, src));
         }
         let r = resolved(Preset::Adwaita, egui::Theme::Light);
@@ -1747,7 +2015,7 @@ mod tests {
             let mut notes = Vec::new();
             let base = base_of(scheme, r, &mut notes);
             let c = cell_from(scheme, Role::Button, &base, src, None, &mut notes);
-            assert!(notes.is_empty(), "{at}: {notes:?}");
+            assert!(unknown(preset, &notes).is_empty(), "{at}: {notes:?}");
             let b = &r.button;
             let [rest, hover, press] = [S::NONE, S::HOVER, S::PRESSED].map(|s| b.body(s));
             let focus = b.body(S::FOCUS_VISIBLE);
@@ -1945,7 +2213,7 @@ mod tests {
         let (c, base, notes) = cell(&r, egui::Theme::Light, Role::Menu);
         let m = &r.menu;
         let w = &c.visuals.widgets;
-        assert!(notes.is_empty(), "{notes:?}");
+        assert!(unknown(Preset::KdeBreeze, &notes).is_empty(), "{notes:?}");
         // menu_style's resting item stands: transparent, no outline unless the theme states one
         assert_eq!(w.inactive.weak_bg_fill, egui::Color32::TRANSPARENT);
         // the row highlight, as given (C17), in the three entries; open copies hovered
@@ -2019,7 +2287,8 @@ mod tests {
         );
         assert_eq!(c.visuals.popup_shadow, base.visuals.popup_shadow);
         assert_eq!(c.spacing.menu_margin, egui::Margin::same(3));
-        assert_eq!(c.spacing.button_padding, egui::vec2(14.0, 4.0));
+        // 4 above and 5 below (kde-more.md K181), egui's one vertical padding their mean (§5's pair rule)
+        assert_eq!(c.spacing.button_padding, egui::vec2(14.0, 4.5));
         assert_eq!(c.spacing.interact_size.y, 29.0);
 
         // a theme that states no outline: the item's border, in the four interactive entries only
@@ -2055,7 +2324,24 @@ mod tests {
                 corners_or(&item, sw.inactive.corner_radius)
             );
         }
-        assert_eq!(c.spacing.menu_margin, base.spacing.menu_margin);
+        // adwaita states no menu panel padding: the popover's (the 0.8.3 spec's E3)
+        assert!(
+            !r.menu
+                .panel(S::NONE)
+                .stated
+                .intersects(PartStated::PADDING_TOP | PartStated::PADDING_LEFT)
+        );
+        let p = r.popover.panel.padding;
+        assert_eq!(
+            c.spacing.menu_margin,
+            egui::Margin {
+                left: i8_from_f32_saturating(p.left),
+                right: i8_from_f32_saturating(p.right),
+                top: i8_from_f32_saturating(p.top),
+                bottom: i8_from_f32_saturating(p.bottom),
+            }
+        );
+        assert_ne!(c.spacing.menu_margin, base.spacing.menu_margin);
 
         // over both: the item padding over menu_style's vec2(2.0, 0.0)
         // (`egui/src/containers/menu.rs:23`), its `x` the stated left side on both sides (E4),
@@ -2128,7 +2414,7 @@ mod tests {
         assert_eq!((item.max_size[1], item.min_size[1]), (None, Some(29.0)));
         let s = compiled(&r, Role::Menu, &src);
         assert_eq!(s.spacing.interact_size.y, 29.0);
-        assert_eq!(s.spacing.button_padding.y, 4.0);
+        assert_eq!(s.spacing.button_padding.y, 4.5);
 
         src.cells.menu.row_height = Some((24.0, "menu.item(NONE).max_size[1]"));
         let s = compiled(&r, Role::Menu, &src);
@@ -2148,7 +2434,7 @@ mod tests {
             s.spacing.interact_size.y,
             egui::Theme::Light.default_style().spacing.interact_size.y
         );
-        assert_eq!(s.spacing.button_padding.y, 4.0);
+        assert_eq!(s.spacing.button_padding.y, 4.5);
         Ok(())
     }
 
@@ -2188,8 +2474,9 @@ mod tests {
         let input = crate::style::SchemeInput {
             scheme,
             prefs: &prefs,
-            row_height: crate::atlas::row_height(scheme, src, &defs),
+            row_height: crate::atlas::row_height(scheme, src, &defs, None),
             defs: Some(&defs),
+            families: None,
             patch: None,
         };
         let styles = crate::style::compile_from(&input, src, &mut Vec::new());
@@ -2240,7 +2527,7 @@ mod tests {
             let r = resolved(preset, scheme);
             let (c, base, notes) = cell(&r, scheme, Role::Input);
             let i = &r.input;
-            assert!(notes.is_empty(), "{at}: {notes:?}");
+            assert!(unknown(preset, &notes).is_empty(), "{at}: {notes:?}");
             assert_texts(
                 &at,
                 scheme,
@@ -2316,7 +2603,7 @@ mod tests {
             // (material-3, docs/platform-facts.md §2.5), a transparent fill written as given.
             let transparent_box = rest_fill.is_some_and(|c| c.a() == 0);
             assert!(
-                notes.iter().all(|n| transparent_box
+                unknown(preset, &notes).into_iter().all(|n| transparent_box
                     && *n
                         == Note::TransparentFill {
                             path: "checkbox.indicator(NONE).fill"
@@ -2439,7 +2726,7 @@ mod tests {
                 } else {
                     &r.popover.text
                 };
-                assert!(notes.is_empty(), "{at}: {notes:?}");
+                assert!(unknown(preset, &notes).is_empty(), "{at}: {notes:?}");
                 let w = &c.visuals.widgets;
                 let bw = &base.visuals.widgets;
                 assert_eq!(
@@ -2471,7 +2758,7 @@ mod tests {
             let r = resolved(preset, scheme);
             let (c, base, notes) = cell(&r, scheme, Role::Dialog);
             let d = &r.dialog;
-            assert!(notes.is_empty(), "{at}: {notes:?}");
+            assert!(unknown(preset, &notes).is_empty(), "{at}: {notes:?}");
             assert_eq!(
                 c.visuals.widgets.noninteractive.fg_stroke.color,
                 text_color_of(&d.body)
@@ -2513,7 +2800,7 @@ mod tests {
             let w = &c.visuals.widgets;
             let bw = &base.visuals.widgets;
             let own = scheme.default_style().visuals.widgets;
-            assert!(notes.is_empty(), "{at}: {notes:?}");
+            assert!(unknown(preset, &notes).is_empty(), "{at}: {notes:?}");
             assert_eq!(
                 Some(c.visuals.extreme_bg_color),
                 fill_of(&sb.track(S::NONE), "scrollbar.track(NONE).fill")?
@@ -2561,7 +2848,7 @@ mod tests {
             let sl = &r.slider;
             let w = &c.visuals.widgets;
             let bw = &base.visuals.widgets;
-            assert!(notes.is_empty(), "{at}: {notes:?}");
+            assert!(unknown(preset, &notes).is_empty(), "{at}: {notes:?}");
             assert_eq!(
                 c.visuals.selection.bg_fill,
                 fill_of(&sl.active_track(S::NONE), "slider.active_track(NONE).fill")?
@@ -2601,7 +2888,7 @@ mod tests {
             let (c, base, notes) = cell(&r, scheme, Role::ProgressBar);
             let p = &r.progress_bar;
             let track = p.track(S::NONE);
-            assert!(notes.is_empty(), "{at}: {notes:?}");
+            assert!(unknown(preset, &notes).is_empty(), "{at}: {notes:?}");
             assert_eq!(
                 c.visuals.selection.bg_fill,
                 fill_of(&p.fill(S::NONE), "progress_bar.fill(NONE).fill")?
@@ -2629,11 +2916,40 @@ mod tests {
         Ok(())
     }
 
+    /// kde-breeze with another font family: the core takes away the tab's padding above and below
+    /// that it derived from Breeze's face (core round 8), and the tab's cell keeps egui's own there,
+    /// the padding at its sides as unpatched, with no note of a missing row.
+    #[test]
+    fn after_a_face_patch_a_tab_keeps_egui_s_padding_above_and_below() -> TestResult {
+        let patch = native_theme::ThemePatch::new().font_family("Some Other Sans");
+        for scheme in [egui::Theme::Light, egui::Theme::Dark] {
+            let r = resolved(Preset::KdeBreeze, scheme);
+            let patched = Theme::preset(Preset::KdeBreeze)
+                .with_patch(patch.clone())
+                .resolve(&match scheme {
+                    egui::Theme::Light => ThemeContext::light(),
+                    egui::Theme::Dark => ThemeContext::dark(),
+                });
+            let [top, _, bottom, _] = sides_of(&patched.tab.tab(S::NONE));
+            assert_eq!((top, bottom), (None, None), "{scheme:?}: the case");
+            let (c, base, notes) = cell(&patched, scheme, Role::Tab);
+            assert!(unknown(Preset::KdeBreeze, &notes).is_empty(), "{notes:?}");
+            let (rest, _, _) = cell(&r, scheme, Role::Tab);
+            assert_eq!(
+                c.spacing.button_padding,
+                egui::vec2(rest.spacing.button_padding.x, base.spacing.button_padding.y),
+                "{scheme:?}"
+            );
+        }
+        Ok(())
+    }
+
     /// §5.6's Tab rows: the resting fill, the hover as given in its place (C17's row highlight), the
     /// hover text colour into {hovered,active}, the border in all five, the selected tab on
     /// `selection.*` (§6.2), the bar on `panel_fill`.
     #[test]
     fn tab_cell_writes_its_rows() -> TestResult {
+        let mut lined = 0;
         for (preset, scheme) in every() {
             let at = format!("{preset:?} {scheme:?}");
             let r = resolved(preset, scheme);
@@ -2642,7 +2958,7 @@ mod tests {
             let w = &c.visuals.widgets;
             let bw = &base.visuals.widgets;
             let own = scheme.default_style().visuals.widgets;
-            assert!(notes.is_empty(), "{at}: {notes:?}");
+            assert!(unknown(preset, &notes).is_empty(), "{at}: {notes:?}");
             let [rest, hover, press] = [S::NONE, S::HOVER, S::PRESSED].map(|s| tb.tab(s));
             let rest_fill = fill_of(&rest, "tab.tab(NONE).fill")?;
             let fills = states(
@@ -2677,13 +2993,14 @@ mod tests {
                 rest_text.map_or(bw.noninteractive.fg_stroke.color, |_| texts[0]),
                 "{at}"
             );
-            // the selected tab's outline is the tab's (the table of homes' `tab.border` rows)
+            // the selected tab's outline is the tab's (the table of homes' `tab.border` rows), as
+            // a tab bar draws it (K249)
             let selected = tb.tab(S::SELECTED);
             assert_borders(
                 &at,
                 scheme,
                 (&c, &base),
-                &selected,
+                &crate::mapping::build::drawn_tab(&selected),
                 [&hover, &press],
                 Some(FillField::Weak),
                 true,
@@ -2705,16 +3022,31 @@ mod tests {
                 fill_of(&tb.bar(S::NONE), "tab.bar(NONE).fill")?.unwrap_or(base.visuals.panel_fill),
                 "{at}"
             );
-            assert_eq!(
-                c.spacing.interact_size.y,
-                length_or(rest.min_size[1], base.spacing.interact_size.y),
-                "{at}"
+            // where the label's line and the padding above and below it are stated, the tab is
+            // the line and that padding high, at least its least height, and its vertical
+            // padding half a point less, floored (K252, `tab_height`)
+            let least = length_or(rest.min_size[1], base.spacing.interact_size.y);
+            // every tab's padding counts from the inner edge of the selected tab's line, each
+            // side with that line's own width (S §2, `TabWidget`)
+            let line = crate::convert::part_line_widths(&tb.tab(S::SELECTED));
+            let padding = button_padding_outside(
+                base.spacing.button_padding,
+                padding_with_lines(sides_of(&rest), line),
             );
-            assert_eq!(
-                c.spacing.button_padding,
-                padding_inside(&rest, &selected, base.spacing.button_padding),
-                "{at}"
-            );
+            let label = tb.label(S::NONE);
+            let sides = PartStated::PADDING_TOP | PartStated::PADDING_BOTTOM;
+            let (height, padding) =
+                if label.stated.contains(TextStated::LINE_HEIGHT) && rest.stated.contains(sides) {
+                    lined += 1;
+                    (
+                        least.max(label.line_height + 2.0 * padding.y),
+                        egui::vec2(padding.x, (padding.y - 0.5).floor().max(0.0)),
+                    )
+                } else {
+                    (least, padding)
+                };
+            assert_eq!(c.spacing.interact_size.y, height, "{at}");
+            assert_eq!(c.spacing.button_padding, padding, "{at}");
             assert_eq!(
                 c.spacing.item_spacing.x,
                 length_or(tb.item_gap, base.spacing.item_spacing.x),
@@ -2726,6 +3058,10 @@ mod tests {
                 "{at}"
             );
         }
+        assert!(
+            lined > 0,
+            "no preset states a tab's line: the K252 arm proves nothing"
+        );
         Ok(())
     }
 
@@ -2760,7 +3096,7 @@ mod tests {
                 let w = &c.visuals.widgets;
                 let bw = &base.visuals.widgets;
                 let own = scheme.default_style().visuals.widgets;
-                assert!(notes.is_empty(), "{at}: {notes:?}");
+                assert!(unknown(preset, &notes).is_empty(), "{at}: {notes:?}");
                 assert_eq!(
                     Ok(Some(c.visuals.panel_fill)),
                     fill_of(&panel, "the panel's fill")
@@ -2782,14 +3118,27 @@ mod tests {
                     rest.unwrap_or(bw.noninteractive.fg_stroke.color),
                     "{at}"
                 );
+                // a line on the one side egui paints the separator on is that line (E8)
+                let key = match role {
+                    Role::Sidebar => "sidebar",
+                    Role::Toolbar => "toolbar",
+                    _ => "status_bar",
+                };
+                let facing = crate::mapping::build::panel_facing_line(&panel, key);
                 assert_eq!(
                     w.noninteractive.bg_stroke.color,
-                    stroke_color_of(&panel).unwrap_or(bw.noninteractive.bg_stroke.color),
+                    facing
+                        .map(|(_, c)| crate::convert::to_color32(c))
+                        .or_else(|| stroke_color_of(&panel))
+                        .unwrap_or(bw.noninteractive.bg_stroke.color),
                     "{at}"
                 );
                 assert_eq!(
                     w.noninteractive.bg_stroke.width,
-                    length_or(stroke_width_of(&panel), bw.noninteractive.bg_stroke.width),
+                    length_or(
+                        facing.map(|(w, _)| w).or_else(|| stroke_width_of(&panel)),
+                        bw.noninteractive.bg_stroke.width
+                    ),
                     "{at}"
                 );
                 assert_eq!(
@@ -2889,6 +3238,11 @@ mod tests {
             let w = &c.visuals.widgets;
             let bw = &base.visuals.widgets;
             let [rest, hover, press] = [S::NONE, S::HOVER, S::PRESSED].map(|s| tb.button(s));
+            assert_eq!(
+                c.spacing.button_padding,
+                padding_inside(&rest, &rest, base.spacing.button_padding),
+                "{at}: a tool button's padding inside its line, the base's where unstated"
+            );
             assert_eq!(
                 w.inactive.weak_bg_fill,
                 fill_of(&rest, "toolbar.button(NONE).fill")?.unwrap_or(bw.inactive.weak_bg_fill),
@@ -3008,7 +3362,11 @@ mod tests {
                 .filter(|(fill, _)| fill.is_some_and(|f| f.a() == 0))
                 .map(|(_, path)| Note::TransparentFill { path })
                 .collect();
-            assert_eq!(notes, clear, "{at}");
+            assert_eq!(
+                unknown(preset, &notes),
+                clear.iter().collect::<Vec<_>>(),
+                "{at}"
+            );
             assert_eq!(
                 c.visuals.selection.bg_fill,
                 state_fill_of(&l.highlight(S::SELECTED), "list.highlight(SELECTED).fill")?
@@ -3075,6 +3433,39 @@ mod tests {
             );
         }
         Ok(())
+    }
+
+    /// A tool button's padding stated by a rule is the toolbar cell's `button_padding`, its
+    /// resting line's width inside each side (§5 intro), not the push button's: kde-breeze with
+    /// a padding and a line laid over its tool button. Test data, no platform's value.
+    #[test]
+    fn a_tool_buttons_stated_padding_is_the_toolbar_cells() {
+        use native_theme::{ToolbarPatch, ToolbarRule, WidgetPatchMap};
+        let line = Stroke::uniform(2.0, native_theme::Color::rgb(0.1, 0.2, 0.3));
+        let padding = Edges::new(3.0, 7.0, 5.0, 9.0);
+        let patch =
+            ThemePatch::new().widget_rules(WidgetPatchMap::new().toolbar(
+                ToolbarPatch::new().rule(
+                    ToolbarRule::new().button(PartPatch::new().padding(padding).stroke(line)),
+                ),
+            ));
+        for scheme in [egui::Theme::Light, egui::Theme::Dark] {
+            let mut r = resolved(Preset::KdeBreeze, scheme);
+            r.apply_patch(&patch);
+            let (c, base, _) = cell(&r, scheme, Role::Toolbar);
+            // the mean of each pair (§5's pair rule), with the 2 px line inside each side
+            assert_eq!(
+                c.spacing.button_padding,
+                egui::vec2(f32::midpoint(7.0, 9.0) + 2.0, f32::midpoint(3.0, 5.0) + 2.0),
+                "{scheme:?}"
+            );
+            let (push, _, _) = cell(&r, scheme, Role::Button);
+            assert_ne!(
+                c.spacing.button_padding, push.spacing.button_padding,
+                "{scheme:?}: the test proves nothing"
+            );
+            assert_ne!(c.spacing.button_padding, base.spacing.button_padding);
+        }
     }
 
     /// The table's cell margin under every bundled preset, kde-breeze among them, whose padding
@@ -3217,7 +3608,7 @@ mod tests {
             let at = format!("{preset:?} {scheme:?}");
             let r = resolved(preset, scheme);
             let (c, base, notes) = cell(&r, scheme, Role::Separator);
-            assert!(notes.is_empty(), "{at}: {notes:?}");
+            assert!(unknown(preset, &notes).is_empty(), "{at}: {notes:?}");
             let e = &c.visuals.widgets.noninteractive;
             assert_eq!(
                 e.bg_stroke,
@@ -3246,7 +3637,7 @@ mod tests {
             let w = &c.visuals.widgets;
             let bw = &base.visuals.widgets;
             let own = scheme.default_style().visuals.widgets;
-            assert!(notes.is_empty(), "{at}: {notes:?}");
+            assert!(unknown(preset, &notes).is_empty(), "{at}: {notes:?}");
             assert_eq!(
                 c.visuals.selection.bg_fill,
                 state_fill_of(&sw.track(S::CHECKED), "switch.track(CHECKED).fill")?
@@ -3310,7 +3701,7 @@ mod tests {
             let at = format!("{preset:?} {scheme:?}");
             let r = resolved(preset, scheme);
             let (c, base, notes) = cell(&r, scheme, Role::Spinner);
-            assert!(notes.is_empty(), "{at}: {notes:?}");
+            assert!(unknown(preset, &notes).is_empty(), "{at}: {notes:?}");
             assert_eq!(
                 c.visuals.widgets.active.fg_stroke.color,
                 color32(r.spinner.color),
@@ -3350,7 +3741,7 @@ mod tests {
             let w = &c.visuals.widgets;
             let bw = &base.visuals.widgets;
             let own = scheme.default_style().visuals.widgets;
-            assert!(notes.is_empty(), "{at}: {notes:?}");
+            assert!(unknown(preset, &notes).is_empty(), "{at}: {notes:?}");
             let [rest, hover, press, opened] =
                 [S::NONE, S::HOVER, S::PRESSED, S::OPEN].map(|s| cb.field(s));
             let rest_fill = fill_of(&rest, "combo_box.field(NONE).fill")?;
@@ -3431,7 +3822,7 @@ mod tests {
             let sc = &r.segmented_control;
             let w = &c.visuals.widgets;
             let bw = &base.visuals.widgets;
-            assert!(notes.is_empty(), "{at}: {notes:?}");
+            assert!(unknown(preset, &notes).is_empty(), "{at}: {notes:?}");
             let track = sc.track(S::NONE);
             let [segment, hover, press] = [S::NONE, S::HOVER, S::PRESSED].map(|s| sc.segment(s));
             let rest_fill = fill_of(&track, "segmented_control.track(NONE).fill")?;
@@ -3556,7 +3947,7 @@ mod tests {
             let w = &c.visuals.widgets;
             let bw = &base.visuals.widgets;
             let own = scheme.default_style().visuals.widgets;
-            assert!(notes.is_empty(), "{at}: {notes:?}");
+            assert!(unknown(preset, &notes).is_empty(), "{at}: {notes:?}");
             assert!(c.visuals.collapsing_header_frame, "{at}");
             let clear = egui::Color32::TRANSPARENT;
             assert_eq!(w.inactive.weak_bg_fill, clear, "{at}");
@@ -3664,7 +4055,7 @@ mod tests {
             let r = resolved(preset, scheme);
             let (c, base, notes) = cell(&r, scheme, Role::Link);
             let label = r.link.label(S::NONE);
-            assert!(notes.is_empty(), "{at}: {notes:?}");
+            assert!(unknown(preset, &notes).is_empty(), "{at}: {notes:?}");
             assert_eq!(
                 c.visuals.hyperlink_color,
                 text_color_of(&label).unwrap_or(base.visuals.hyperlink_color),
@@ -3673,5 +4064,54 @@ mod tests {
             assert_eq!(c.override_font_id, font_or(&label, &base), "{at}");
             assert_eq!(c.visuals.widgets, base.visuals.widgets, "{at}");
         }
+    }
+
+    /// 0.8.3 (E7): the list cell's table takes `list.grid_shown` and `list.alternate_rows`:
+    /// a shown grid draws its row lines as its column lines, `grid_color` one width; a hidden
+    /// one neither; unstated, the row line egui's own and the column line as before; the stripes
+    /// as stated, egui's own where unstated.
+    #[test]
+    fn stripes_and_grid_for_some_true_some_false_none() {
+        let r = resolved(Preset::KdeBreeze, egui::Theme::Light);
+        let scheme = egui::Theme::Light;
+        let mut notes = Vec::new();
+        let base = base_of(scheme, &r, &mut notes);
+        let own = scheme.default_style().visuals.table;
+        let mut table = |grid: Option<bool>, stripes: Option<bool>| {
+            let mut src = cell_source(&r, &mut notes);
+            src.list.grid_shown = grid;
+            src.list.alternate_rows = stripes;
+            cell_from(scheme, Role::List, &base, &src, None, &mut notes)
+                .visuals
+                .table
+        };
+        let unstated = table(None, None);
+        assert_eq!(unstated.row_stroke, own.row_stroke, "no grid stated");
+        assert_eq!(unstated.striped, own.striped, "no stripes stated");
+        let grid = r.list.grid_color;
+        assert_eq!(
+            unstated.column_stroke.color,
+            crate::mapping::to_color32(grid)
+        );
+        let shown = table(Some(true), Some(true));
+        assert_eq!(shown.row_stroke, unstated.column_stroke, "a shown grid");
+        assert_eq!(shown.column_stroke, unstated.column_stroke);
+        assert_eq!(shown.resize_stroke, Some(shown.column_stroke));
+        assert!(shown.striped);
+        let hidden = table(Some(false), Some(false));
+        assert_eq!(hidden.row_stroke, egui::Stroke::NONE, "a hidden grid");
+        assert_eq!(hidden.column_stroke, egui::Stroke::NONE);
+        assert!(!hidden.striped);
+        // kde-breeze states a shown grid and no stripes (K75, K76)
+        let kde = cell_from(
+            scheme,
+            Role::List,
+            &base,
+            &cell_source(&r, &mut notes),
+            None,
+            &mut notes,
+        );
+        assert_eq!(kde.visuals.table.row_stroke, shown.row_stroke);
+        assert!(!kde.visuals.table.striped);
     }
 }

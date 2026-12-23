@@ -1,0 +1,602 @@
+//! [`ComboBox`]: the platform's editable combo box, a [`TextField`] with
+//! the arrow's column at its end and [`super::DropDown`]'s list under it
+//! (spec I8).
+
+use iced_core::layout::{self, Layout};
+use iced_core::renderer;
+use iced_core::text;
+use iced_core::widget::{self, Operation, Tree, tree};
+use iced_core::{
+    Clipboard, Element, Event, Length, Padding, Rectangle, Shell, Size, Theme, Vector, Widget,
+    keyboard, mouse, overlay, svg, touch, window,
+};
+use iced_widget::text_input;
+use native_theme::{ResolvedTheme, WidgetState};
+
+use super::drop_down::{
+    DropDownLook, ListKeys, ListOverlay, ListState, Swatches, draw_arrow, drop_down_look, moved,
+    row_for_key, text_size,
+};
+use super::mark::faded_paint;
+use super::text_field::{TextField, input_of, state_mut, state_of, theme_text_line};
+use crate::Mapped;
+use crate::fade::Fades;
+use crate::opacity::ink;
+
+#[cfg(test)]
+mod tests;
+
+/// An editable combo box in the theme's look: a [`TextField`] whose text
+/// is laid short of the arrow's column (`combo_box.arrow_area_width`, the
+/// field's trailing padding grown by it; where `combo_box.edit_arrow_inset`
+/// is stated, the text runs to the column, which stands that far from the
+/// trailing edge), the arrow drawn centred in it
+/// (`marks.arrow` at `combo_box.chevron(NONE)`'s size and stroke, in
+/// `combo_box.edit_chevron`'s colour at rest, with the pointer on the
+/// column and disabled; the field's text colour where it states none), and
+/// the list of [`super::DropDown`] under it. From right to left the arrow
+/// stands at the field's left; the text it edits stays left-aligned, as
+/// Qt's does.
+///
+/// It shows the rows the application passes and filters nothing: an
+/// application that filters passes the matching rows. Typing, Alt+Down,
+/// F4 and a press on the arrow's column open the list, a press on the
+/// column closes it; closed, Up, Down, Page Up and Page Down choose another
+/// option without opening it, as Qt's editable combo box does; while it is
+/// open Up and Down move its current row, Enter and Return take it (and
+/// still pass on to the window where `combo_box.list_enter_reaches_parent`
+/// is true) and Escape closes the list; Space, Home,
+/// End and letters stay the field's, and Enter and Return pass on to the
+/// window while it is closed.
+///
+/// Requires the `widgets` feature (on by default) and a renderer that draws
+/// text and svgs.
+pub struct ComboBox<'a, T, Message, Renderer>
+where
+    Renderer: text::Renderer,
+{
+    field: TextField<'a, Message, Renderer>,
+    options: &'a [T],
+    texts: Vec<String>,
+    selected: Option<usize>,
+    on_select: Box<dyn Fn(T) -> Message + 'a>,
+    on_input: Option<Box<dyn Fn(String) -> Message + 'a>>,
+    placeholder: Option<String>,
+    width: Option<Length>,
+    id: Option<widget::Id>,
+    font: Option<Renderer::Font>,
+    look: Box<DropDownLook>,
+    padding: Padding,
+}
+
+impl<'a, T, Message, Renderer> ComboBox<'a, T, Message, Renderer>
+where
+    T: ToString + PartialEq + Clone,
+    Message: Clone + 'a,
+    Renderer: text::Renderer + svg::Renderer + 'a,
+{
+    /// An editable combo box of the theme `r` over `options`, its text
+    /// `value`, sending `on_select` of the option taken from the list. The
+    /// list opens on the option whose text is `value`, where one is.
+    /// Disabled until [`Self::on_input`]. The field is
+    /// `combo_box.edit_height` high where the theme states it (kde-breeze:
+    /// max(text line + 2, 20) + 12, kde-more.md K254), its text centred in
+    /// it; the text field's height where it does not.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Unmapped`] where the theme states the field, its caret, its
+    /// ring, the list's panel, its rows or its scroll bars in a form iced
+    /// cannot draw, or a `combo_box.edit_height` that leaves inside the
+    /// field's padding less than the text's own line, which would clip it.
+    pub fn new(
+        r: &ResolvedTheme,
+        options: &'a [T],
+        value: &str,
+        on_select: impl Fn(T) -> Message + 'a,
+    ) -> Mapped<Self> {
+        let look = Box::new(drop_down_look(r)?);
+        let texts: Vec<String> = options.iter().map(ToString::to_string).collect();
+        let base = crate::input_padding(r)?;
+        let label = r.input.text(WidgetState::NONE);
+        let padding = match look.column_of(look.text_size.or_else(|| text_size(&label))) {
+            Some(column) if look.rtl => base.left(look.edit_inset.unwrap_or(base.left) + column),
+            Some(column) => base.right(look.edit_inset.unwrap_or(base.right) + column),
+            None => base,
+        };
+        let field = TextField::new(r, "", value)?.in_theme_text(r, padding);
+        // `combo_box.edit_height`, where stated, the whole field: the text's
+        // line what the padding leaves of it.
+        let field = match r.combo_box.edit_height {
+            None => field,
+            Some(height) => {
+                let line = edit_line(height, padding, theme_text_line(r))
+                    .ok_or(crate::Unmapped("combo_box.edit_height"))?;
+                field.line_height(text::LineHeight::Absolute(line.into()))
+            }
+        };
+        Ok(Self {
+            selected: texts.iter().position(|text| text == value),
+            texts,
+            field,
+            options,
+            on_select: Box::new(on_select),
+            on_input: None,
+            placeholder: None,
+            width: None,
+            id: None,
+            font: None,
+            look,
+            padding,
+        })
+    }
+
+    /// The message a change of the text sends; a combo box without one is
+    /// disabled.
+    #[must_use]
+    pub fn on_input(mut self, on_input: impl Fn(String) -> Message + 'a) -> Self {
+        self.on_input = Some(Box::new(on_input));
+        self
+    }
+
+    /// The text shown while the field is empty.
+    #[must_use]
+    pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
+        self.placeholder = Some(placeholder.into());
+        self
+    }
+
+    /// The field's width.
+    #[must_use]
+    pub fn width(mut self, width: impl Into<Length>) -> Self {
+        self.width = Some(width.into());
+        self
+    }
+
+    /// The field's id, by which iced's focus and text operations find it.
+    #[must_use]
+    pub fn id(mut self, id: impl Into<widget::Id>) -> Self {
+        self.id = Some(id.into());
+        self
+    }
+
+    /// The text's font, in the field and in the list; the renderer's
+    /// default where unset.
+    #[must_use]
+    pub fn font(mut self, font: Renderer::Font) -> Self {
+        self.font = Some(font);
+        self
+    }
+
+    /// The combo box as a widget: the field with its settings.
+    fn built(self) -> Combo<'a, T, Message, Renderer> {
+        let mut field = self.field;
+        if let Some(font) = self.font {
+            field = field.font(font);
+        }
+        if let Some(placeholder) = &self.placeholder {
+            field = field.with_placeholder(placeholder);
+        }
+        field = field.padding(self.padding);
+        let enabled = self.on_input.is_some();
+        if let Some(on_input) = self.on_input {
+            field = field.on_input(on_input);
+        }
+        if let Some(width) = self.width {
+            field = field.width(width);
+        }
+        if let Some(id) = self.id {
+            field = field.id(id);
+        }
+        Combo {
+            field,
+            options: self.options,
+            texts: self.texts,
+            selected: self.selected,
+            on_select: self.on_select,
+            enabled,
+            font: self.font,
+            look: self.look,
+        }
+    }
+}
+
+/// A [`ComboBox`] with its settings in its field.
+struct Combo<'a, T, Message, Renderer>
+where
+    Renderer: text::Renderer,
+{
+    field: TextField<'a, Message, Renderer>,
+    options: &'a [T],
+    texts: Vec<String>,
+    selected: Option<usize>,
+    on_select: Box<dyn Fn(T) -> Message + 'a>,
+    enabled: bool,
+    font: Option<Renderer::Font>,
+    look: Box<DropDownLook>,
+}
+
+/// The combo box's own state; the field's is its child's.
+struct State<P: text::Paragraph> {
+    list: ListState<P>,
+    /// Whether the pointer is on the arrow's column.
+    on_column: bool,
+    /// The arrow's fades.
+    arrow: Fades,
+}
+
+impl<T, Message, Renderer> Combo<'_, T, Message, Renderer>
+where
+    Renderer: text::Renderer,
+{
+    fn row_size(&self, renderer: &Renderer) -> f32 {
+        match self.look.list.text_size {
+            Some(size) => size,
+            None => renderer.default_size().0,
+        }
+    }
+
+    fn font_of(&self, renderer: &Renderer) -> Renderer::Font {
+        self.font.unwrap_or_else(|| renderer.default_font())
+    }
+
+    /// The arrow's state, the pointer on its column or not.
+    fn arrow_state(&self, on_column: bool) -> WidgetState {
+        if !self.enabled {
+            WidgetState::DISABLED
+        } else if on_column {
+            WidgetState::HOVER
+        } else {
+            WidgetState::NONE
+        }
+    }
+
+    fn open(&self, list: &mut ListState<Renderer::Paragraph>, renderer: &Renderer) {
+        let size = self.row_size(renderer);
+        let line = self.look.row_line(size);
+        list.open_on(
+            self.selected,
+            &self.texts,
+            self.font_of(renderer),
+            size,
+            line,
+        );
+    }
+}
+
+/// The text's line in a field `height` high inside `padding`, where it is
+/// finite, more than none and holds the text's own line `own`, where
+/// stated. A height stated as the line and the padding, summed in another
+/// order, may miss it by the sums' rounding, a few float steps of the
+/// height, which it is let.
+fn edit_line(height: f32, padding: Padding, own: Option<f32>) -> Option<f32> {
+    let line = height - padding.top - padding.bottom;
+    let slack = height.abs() * 4.0 * f32::EPSILON;
+    let holds = own.is_none_or(|own| line + slack >= own);
+    (line.is_finite() && line > 0.0 && holds).then_some(line)
+}
+
+/// Whether the field in `tree`, the combo box's, holds the focus.
+fn field_focused<P: text::Paragraph + 'static>(tree: &Tree) -> bool {
+    tree.children
+        .first()
+        .and_then(input_of::<P>)
+        .is_some_and(|(focused, _)| focused)
+}
+
+impl<'a, T, Message, Renderer> Widget<Message, Theme, Renderer> for Combo<'a, T, Message, Renderer>
+where
+    T: Clone,
+    Message: Clone + 'a,
+    Renderer: text::Renderer + svg::Renderer + 'a,
+{
+    fn tag(&self) -> tree::Tag {
+        tree::Tag::of::<State<Renderer::Paragraph>>()
+    }
+
+    fn state(&self) -> tree::State {
+        tree::State::new(State::<Renderer::Paragraph> {
+            list: ListState::new(),
+            on_column: false,
+            arrow: Fades::default(),
+        })
+    }
+
+    fn children(&self) -> Vec<Tree> {
+        vec![Tree::new(
+            &self.field as &dyn Widget<Message, Theme, Renderer>,
+        )]
+    }
+
+    fn diff(&self, tree: &mut Tree) {
+        let field: &dyn Widget<Message, Theme, Renderer> = &self.field;
+        tree.diff_children(&[field]);
+    }
+
+    fn size(&self) -> Size<Length> {
+        Widget::size(&self.field)
+    }
+
+    fn layout(
+        &mut self,
+        tree: &mut Tree,
+        renderer: &Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        let Some(child) = tree.children.first_mut() else {
+            return layout::Node::new(Size::ZERO);
+        };
+        let node = Widget::layout(&mut self.field, child, renderer, limits);
+        layout::Node::with_children(node.size(), vec![node])
+    }
+
+    fn operate(
+        &mut self,
+        tree: &mut Tree,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        operation: &mut dyn Operation,
+    ) {
+        if let (Some(child), Some(field)) = (tree.children.first_mut(), layout.children().next()) {
+            Widget::operate(&mut self.field, child, field, renderer, operation);
+        }
+    }
+
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        viewport: &Rectangle,
+    ) {
+        let bounds = layout.bounds();
+        let size = match self.look.text_size {
+            Some(size) => size,
+            None => renderer.default_size().0,
+        };
+        let column = self.look.edit_column_in(bounds, size);
+        let on_column = self.enabled && cursor.is_over(column);
+        if let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree) {
+            if state.on_column != on_column {
+                state.on_column = on_column;
+                shell.request_redraw();
+            }
+            if let Event::Window(window::Event::RedrawRequested(now)) = event
+                && let Some(runs) = &self.look.edit_fades
+                && state.arrow.frame(runs, self.arrow_state(on_column), *now).1
+            {
+                shell.request_redraw();
+            }
+            if !self.enabled && state.list.open {
+                state.list.close();
+                shell.invalidate_layout();
+                shell.request_redraw();
+            }
+        }
+        let pressed = matches!(
+            event,
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
+                | Event::Touch(touch::Event::FingerPressed { .. })
+        );
+        if pressed && on_column && !shell.is_event_captured() {
+            let focused = field_focused::<Renderer::Paragraph>(tree);
+            if !focused
+                && let Some(input) = tree
+                    .children
+                    .first_mut()
+                    .and_then(|field| field.children.first_mut())
+                    .and_then(state_mut::<text_input::State<Renderer::Paragraph>>)
+            {
+                input.focus();
+                input.move_cursor_to_end();
+            }
+            if let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree) {
+                if state.list.open {
+                    state.list.close();
+                } else {
+                    self.open(&mut state.list, renderer);
+                }
+            }
+            shell.invalidate_layout();
+            shell.request_redraw();
+            shell.capture_event();
+            return;
+        }
+        let (Some(child), Some(field)) = (tree.children.first_mut(), layout.children().next())
+        else {
+            return;
+        };
+        let mut messages = Vec::new();
+        let mut inner = Shell::new(&mut messages);
+        Widget::update(
+            &mut self.field,
+            child,
+            event,
+            field,
+            cursor,
+            renderer,
+            clipboard,
+            &mut inner,
+            viewport,
+        );
+        let published = !inner.is_empty();
+        shell.merge(inner, |message| message);
+        let focused = field_focused::<Renderer::Paragraph>(tree);
+        let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree) else {
+            return;
+        };
+        let typed = published && matches!(event, Event::Keyboard(_));
+        if self.enabled && focused && !state.list.open {
+            // Closed, as Qt's editable combo box (K185): Alt+Down and F4
+            // open the list; Up, Down, Page Up and Page Down choose another
+            // option without opening it; Space, Home, End, Enter and Return
+            // stay the field's.
+            let mut opens = typed;
+            if let Event::Keyboard(keyboard::Event::KeyPressed {
+                key,
+                modifiers,
+                repeat,
+                ..
+            }) = event
+                && !shell.is_event_captured()
+            {
+                use keyboard::key::Named;
+                if matches!(key, keyboard::Key::Named(Named::F4))
+                    || (modifiers.alt() && *key == keyboard::Key::Named(Named::ArrowDown))
+                {
+                    opens = !repeat;
+                    shell.capture_event();
+                } else if let Some(row) = row_for_key(
+                    &self.texts,
+                    self.selected,
+                    key,
+                    None,
+                    ListKeys::Arrows,
+                    true,
+                ) {
+                    // A held key moves on every repeat, as Qt's does.
+                    if self.selected != Some(row)
+                        && let Some(option) = self.options.get(row)
+                    {
+                        shell.publish((self.on_select)(option.clone()));
+                    }
+                    shell.capture_event();
+                }
+            }
+            if opens {
+                self.open(&mut state.list, renderer);
+                shell.invalidate_layout();
+            }
+        }
+        let lost = !focused || matches!(event, Event::Window(window::Event::Unfocused));
+        if state.list.open && lost {
+            state.list.close();
+            shell.invalidate_layout();
+            shell.request_redraw();
+        }
+        state.list.appear(&self.look.list.comings, event, shell);
+    }
+
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        if let (Some(child), Some(field)) = (tree.children.first(), layout.children().next()) {
+            Widget::draw(
+                &self.field,
+                child,
+                renderer,
+                theme,
+                style,
+                field,
+                cursor,
+                viewport,
+            );
+        }
+        let Some(state) = state_of::<State<Renderer::Paragraph>>(tree) else {
+            return;
+        };
+        let [rest, hover, disabled] = self.look.edit_arrow;
+        let color = self.field.text_color(theme);
+        let paint = faded_paint(
+            self.look.edit_fades.as_ref(),
+            &state.arrow,
+            self.arrow_state(state.on_column),
+            color,
+            |x| {
+                if x.contains(WidgetState::DISABLED) {
+                    disabled
+                } else if x.contains(WidgetState::HOVER) {
+                    hover
+                } else {
+                    rest
+                }
+            },
+        );
+        let size = match self.look.text_size {
+            Some(size) => size,
+            None => renderer.default_size().0,
+        };
+        let column = self.look.edit_column_in(layout.bounds(), size);
+        draw_arrow(renderer, &self.look, column, paint, ink(color), size);
+    }
+
+    fn mouse_interaction(
+        &self,
+        tree: &Tree,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+        renderer: &Renderer,
+    ) -> mouse::Interaction {
+        let size = match self.look.text_size {
+            Some(size) => size,
+            None => renderer.default_size().0,
+        };
+        if self.enabled && cursor.is_over(self.look.edit_column_in(layout.bounds(), size)) {
+            return mouse::Interaction::Pointer;
+        }
+        match (tree.children.first(), layout.children().next()) {
+            (Some(child), Some(field)) => {
+                Widget::mouse_interaction(&self.field, child, field, cursor, viewport, renderer)
+            }
+            _ => mouse::Interaction::default(),
+        }
+    }
+
+    fn overlay<'b>(
+        &'b mut self,
+        tree: &'b mut Tree,
+        layout: Layout<'b>,
+        renderer: &Renderer,
+        _viewport: &Rectangle,
+        translation: Vector,
+    ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
+        let size = self.row_size(renderer);
+        let font = self.font_of(renderer);
+        let state = state_mut::<State<Renderer::Paragraph>>(tree)?;
+        if !self.enabled && state.list.open {
+            state.list.close();
+        }
+        if !state.list.is_shown(&self.look.list.comings) {
+            return None;
+        }
+        let list = ListOverlay::new(
+            &mut state.list,
+            &self.look,
+            moved(layout.bounds(), translation),
+            self.options,
+            &self.texts,
+            Swatches::default(),
+            &*self.on_select,
+            None,
+            size,
+            font,
+            ListKeys::Arrows,
+            &[],
+        );
+        Some(overlay::Element::new(Box::new(list)))
+    }
+}
+
+impl<'a, T, Message, Renderer> From<ComboBox<'a, T, Message, Renderer>>
+    for Element<'a, Message, Theme, Renderer>
+where
+    T: ToString + PartialEq + Clone + 'a,
+    Message: Clone + 'a,
+    Renderer: text::Renderer + svg::Renderer + 'a,
+{
+    fn from(combo_box: ComboBox<'a, T, Message, Renderer>) -> Self {
+        Element::new(combo_box.built())
+    }
+}

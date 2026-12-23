@@ -1,0 +1,614 @@
+//! [`ProgressBar`]: a progress bar in the theme's look: the groove, the
+//! filled part and the value's text as `progress_bar.*` states them.
+
+use iced_core::layout::{self, Layout};
+use iced_core::renderer;
+use iced_core::text;
+use iced_core::time::{Duration, Instant};
+use iced_core::widget::{Operation, Tree, tree};
+use iced_core::{
+    Clipboard, Element, Event, Length, Point, Rectangle, Shell, Size, Theme, Widget, mouse, window,
+};
+use native_theme::{Direction, MotionPreference, ResolvedTheme, WidgetState};
+
+use super::text_line::TextLine;
+use super::{state_mut, state_of};
+use crate::fade::{Fade, Motion};
+use crate::paint::{Look, paint_part};
+use crate::{Mapped, Unmapped, padding_of, text_color_of, to_color};
+
+/// The text Breeze measures the room of the value's text by
+/// (`progress_bar.label`): the box is as wide as the wider of the two.
+const WHOLE: &str = "100%";
+
+/// What a [`ProgressBar`] draws, read once from the theme
+/// ([`progress_bar_look`]).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ProgressBarLook {
+    /// The groove.
+    pub(crate) track: Look,
+    /// The filled part of a known value.
+    pub(crate) fill: Look,
+    /// The whole bar while the value is unknown.
+    pub(crate) busy: Look,
+    /// The busy bar's stripes, where the theme states them in two colours.
+    pub(crate) stripes: Option<Stripes>,
+    /// The value's text, with no content.
+    pub(crate) label: TextLine<'static>,
+    /// From the groove to the text's box and from the box to the bar's own
+    /// edge; none where unstated, as iced's own `row` sets its children.
+    label_room: [f32; 2],
+    /// How the filled part goes to a new value; `None` at once.
+    motion: Option<Motion>,
+    /// The bar's least width, where stated.
+    min_width: Option<f32>,
+    height: f32,
+    /// The groove's padding, round the filled part: top, right, bottom, left.
+    padding: [f32; 4],
+    /// The bar fills from right to left.
+    rtl: bool,
+}
+
+/// The [`ProgressBarLook`] of a theme `r`'s bar, `enabled` or not.
+///
+/// # Errors
+///
+/// [`crate::Unmapped`] where the theme states a value the painter cannot
+/// draw.
+pub(crate) fn progress_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<ProgressBarLook> {
+    let bar = &r.progress_bar;
+    let state = if enabled {
+        WidgetState::NONE
+    } else {
+        WidgetState::DISABLED
+    };
+    let track = bar.track(state);
+    let fill = bar.fill(state);
+    let busy = bar.fill(state | WidgetState::INDETERMINATE);
+    let label = bar.label(state);
+    let [min_width, height] = track.min_size;
+    let stated = |length: Option<f32>| length.filter(|length| length.is_finite());
+    let busy = Look::of(&busy, "progress_bar.fill", None)?;
+    let stripes = match &bar.indeterminate_stripes {
+        Some(stripes) => {
+            if !(stripes.width.is_finite() && stripes.width > 0.0) {
+                return Err(Unmapped("progress_bar.indeterminate_stripes"));
+            }
+            let color = match stripes.disabled_color {
+                Some(color) if !enabled => color,
+                _ => stripes.color,
+            };
+            let second = busy.clone().with_fill(to_color(color));
+            let period = bar
+                .indeterminate_period_ms
+                .filter(|ms| *ms > 0 && r.context.motion == MotionPreference::Full)
+                .map(|ms| Duration::from_millis(u64::from(ms)));
+            (second.fill() != busy.fill()).then_some(Stripes {
+                width: stripes.width,
+                second,
+                period,
+            })
+        }
+        None => None,
+    };
+    Ok(ProgressBarLook {
+        motion: Motion::of_part(r, &fill, "progress_bar.fill(NONE).transition"),
+        fill: Look::of(&fill, "progress_bar.fill", None)?,
+        busy,
+        stripes,
+        label: TextLine::new(r, &label, "").color_maybe(text_color_of(&label)),
+        label_room: [bar.label_gap, bar.label_end_inset]
+            .map(|length| stated(length).unwrap_or_default()),
+        min_width,
+        height: height.unwrap_or(iced_widget::ProgressBar::<Theme>::DEFAULT_GIRTH),
+        padding: padding_of(&track).map(Option::unwrap_or_default),
+        rtl: r.context.direction == Direction::Rtl,
+        track: Look::of(&track, "progress_bar.track", None)?,
+    })
+}
+
+/// A progress bar of the theme's look, `progress_bar.track`'s least height
+/// high, iced's own where unstated, the part of it `value` gives filled from
+/// the side reading starts at. A new value is shown at once, or moved to
+/// where the filled part states a `transition` and no `fades`. A part
+/// shorter than it is high is the end of one as long as it is high, cut at
+/// the value, so that its corners stay the groove's (Breeze's
+/// `drawProgressBarContentsControl`).
+/// [`Self::label`] shows the value's text beside it.
+///
+/// A bar whose value is unknown (`None`) is filled whole, in the look of
+/// `WidgetState::INDETERMINATE`; where the theme states
+/// `progress_bar.indeterminate_stripes`, as Breeze draws it (K56): bands of
+/// the stripes' width, in turn in that look and in the stripes' colour
+/// (their `disabled_color` in a disabled bar, where stated), moving one
+/// pair in `progress_bar.indeterminate_period_ms` in reading direction, a
+/// whole physical pixel at a time. They stand still where the period is
+/// unstated or 0, under reduced motion and while the bar is out of view;
+/// where both colours are the same (Breeze's disabled bar, K223) the bar is
+/// that fill alone.
+///
+/// ```rust,no_run
+/// use native_theme_iced::native_theme::ResolvedTheme;
+/// use native_theme_iced::widgets::ProgressBar;
+///
+/// # fn f(resolved: &ResolvedTheme, loaded: f32) -> native_theme_iced::Mapped<iced::Element<'static, ()>> {
+/// // `loaded` a share of 1.
+/// Ok(ProgressBar::new(resolved, Some(loaded))?
+///     .label(format!("{:.0}%", loaded * 100.0))
+///     .width(200.0)
+///     .into())
+/// # }
+/// ```
+#[derive(Clone, Debug)]
+pub struct ProgressBar {
+    look: Box<ProgressBarLook>,
+    /// [`Self::look`] disabled.
+    disabled: Box<ProgressBarLook>,
+    enabled: bool,
+    /// The share filled, from 0 to 1; `None` while unknown.
+    value: Option<f32>,
+    /// The value's text, where the application shows one.
+    label: Option<String>,
+    width: Length,
+}
+
+impl ProgressBar {
+    /// A progress bar of `r` at `value`, a share of the whole held to 0 to 1
+    /// (none of it filled for one that is not a number), or `None` while the
+    /// end is unknown; as wide as it can be.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Unmapped`] where the theme states a value the bar cannot
+    /// draw.
+    pub fn new(r: &ResolvedTheme, value: Option<f32>) -> Mapped<Self> {
+        Ok(Self {
+            look: Box::new(progress_bar_look(r, true)?),
+            disabled: Box::new(progress_bar_look(r, false)?),
+            enabled: true,
+            value: value.map(|value| {
+                if value.is_nan() {
+                    0.0
+                } else {
+                    value.clamp(0.0, 1.0)
+                }
+            }),
+            label: None,
+            width: Length::Fill,
+        })
+    }
+
+    /// The value's text, "40%" (KDE's bars show it), in
+    /// `progress_bar.label`: at the bar's end, at its start under a theme
+    /// read from right to left, centred in a box as wide as the wider of it
+    /// and "100%", the groove `progress_bar.label_gap` from the box and the
+    /// box `progress_bar.label_end_inset` from the bar's edge (none where
+    /// the theme leaves them unstated). The bar is then as high as the text
+    /// where that is higher than the groove, which lies in the middle. An
+    /// empty text keeps its room; a bar whose value is unknown shows none
+    /// and keeps none. The text's font is the theme's with the
+    /// `system-fonts` feature, the renderer's own without it.
+    #[must_use]
+    pub fn label(self, label: impl Into<String>) -> Self {
+        Self {
+            label: Some(label.into()),
+            ..self
+        }
+    }
+
+    /// Whether the bar is drawn enabled; a disabled one asks its groove, its
+    /// filled part and its text with `DISABLED`.
+    #[must_use]
+    pub fn enabled(self, enabled: bool) -> Self {
+        Self { enabled, ..self }
+    }
+
+    /// The bar's width.
+    #[must_use]
+    pub fn width(self, width: impl Into<Length>) -> Self {
+        Self {
+            width: width.into(),
+            ..self
+        }
+    }
+
+    /// The look drawn.
+    fn look(&self) -> &ProgressBarLook {
+        if self.enabled {
+            &self.look
+        } else {
+            &self.disabled
+        }
+    }
+
+    /// The text drawn: none while the value is unknown.
+    fn line(&self) -> Option<TextLine<'_>> {
+        self.value?;
+        let label = self.label.as_deref()?;
+        Some(self.look().label.with_content(label))
+    }
+}
+
+/// A busy bar's stripes as Breeze draws them (K56): bands `width` wide in
+/// turn in the busy look and in `second`, one pair passing in `period`.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Stripes {
+    /// One band's width, in logical pixels.
+    width: f32,
+    /// Every second band: the busy look in the stripes' colour.
+    second: Look,
+    /// The time one pair takes to pass; `None` where they stand still.
+    period: Option<Duration>,
+}
+
+/// What a bar keeps between frames.
+#[derive(Default)]
+struct State {
+    /// A known value, on its way where the theme moves it, and the time of
+    /// the last frame.
+    known: Option<(Fade<f32>, Instant)>,
+    /// While moving stripes are shown: when they set off, and the time of
+    /// the last frame.
+    busy: Option<(Instant, Instant)>,
+}
+
+/// One pair of bands `width` wide at `scale`, in whole physical pixels, at
+/// least 2.
+fn pair_of(width: f32, scale: f32) -> u32 {
+    ((width + width) * scale).round().max(2.0) as u32
+}
+
+/// How many physical pixels stripes whose pair of `pair` pixels passes in
+/// `period` have moved `elapsed` after they set off: `elapsed · pair /
+/// period`, down to a whole one.
+fn steps_in(elapsed: Duration, period: Duration, pair: u32) -> u128 {
+    elapsed
+        .as_nanos()
+        .saturating_mul(u128::from(pair))
+        .checked_div(period.as_nanos().max(1))
+        .unwrap_or_default()
+}
+
+/// When stripes that set off at `start` move their `steps + 1`-th pixel:
+/// `(steps + 1) · period / pair` after it, up to a whole nanosecond.
+fn step_at(start: Instant, steps: u128, period: Duration, pair: u32) -> Option<Instant> {
+    let after = steps
+        .saturating_add(1)
+        .saturating_mul(period.as_nanos())
+        .div_ceil(u128::from(pair.max(1)));
+    start.checked_add(Duration::from_nanos(u64::try_from(after).ok()?))
+}
+
+/// `stripes` over `room` in turn in `first` and in the stripes' second
+/// look, moved `offset` physical pixels in reading direction (towards the
+/// left where `rtl`): the band edges at `offset + i · pair / 2` from the
+/// side reading starts at, on whole physical pixels. A band clear of the
+/// rounded ends, where neither look draws a line, is a square quad of its
+/// own; any other is the whole room's part clipped to the band, so that the
+/// ends keep the room's corners and line. No two bands overlap, so a
+/// translucent colour is laid once.
+fn paint_stripes<Renderer: iced_core::Renderer>(
+    renderer: &mut Renderer,
+    room: Rectangle,
+    (first, stripes): (&Look, &Stripes),
+    (offset, rtl): (u32, bool),
+    viewport: &Rectangle,
+) {
+    let scale = crate::scale::current();
+    let start = (room.x * scale).round();
+    let end = ((room.x + room.width) * scale).round();
+    let long = end - start;
+    if !(long.is_finite() && long > 0.0) {
+        paint_part(renderer, room, first);
+        return;
+    }
+    // The whole physical pixels the room touches: a band's clip, which iced
+    // rounds to whole pixels, must not cut off the room's partly covered
+    // edge rows, nor the end bands its partly covered end columns.
+    let placed = crate::scale::on_pixels(room);
+    let hull = [
+        (placed.x * scale).floor(),
+        (placed.y * scale).floor(),
+        ((placed.x + placed.width) * scale).ceil(),
+        ((placed.y + placed.height) * scale).ceil(),
+    ];
+    let pair = pair_of(stripes.width, scale) as f32;
+    let radius = first.radii().into_iter().fold(0.0, f32::max) * scale;
+    let square = !(first.draws_line() || stripes.second.draws_line());
+    let offset = offset as f32;
+    let edge = |i: i64| (offset + i as f32 * pair / 2.0).round();
+    let mut i: i64 = -2;
+    while edge(i) < long {
+        let (from, to) = (edge(i).max(0.0), edge(i.saturating_add(1)).min(long));
+        if to > from {
+            let look = if i.rem_euclid(2) == 0 {
+                first
+            } else {
+                &stripes.second
+            };
+            let (left, right) = if rtl {
+                (end - to, end - from)
+            } else {
+                (start + from, start + to)
+            };
+            let band = Rectangle {
+                x: left / scale,
+                width: (right - left) / scale,
+                ..room
+            };
+            let [hull_left, hull_top, hull_right, hull_bottom] = hull;
+            let clip_left = if left <= start { hull_left } else { left };
+            let clip_right = if right >= end { hull_right } else { right };
+            let clip = Rectangle {
+                x: clip_left / scale,
+                y: hull_top / scale,
+                width: (clip_right - clip_left) / scale,
+                height: (hull_bottom - hull_top) / scale,
+            };
+            if square && from >= radius && to <= long - radius {
+                paint_part(renderer, band, &look.clone().with_radii([0.0; 4]));
+            } else if let Some(clip) = clip.intersection(viewport) {
+                renderer.with_layer(clip, |renderer| paint_part(renderer, room, look));
+            }
+        }
+        i = i.saturating_add(1);
+    }
+}
+
+/// The groove, then the text where the bar shows one.
+impl<Message, Renderer> Widget<Message, Theme, Renderer> for ProgressBar
+where
+    Renderer: text::Renderer<Font = iced_core::Font>,
+{
+    fn tag(&self) -> tree::Tag {
+        tree::Tag::of::<State>()
+    }
+
+    fn state(&self) -> tree::State {
+        tree::State::new(State::default())
+    }
+
+    fn children(&self) -> Vec<Tree> {
+        self.line()
+            .iter()
+            .map(|line| Tree::new(line as &dyn Widget<Message, Theme, Renderer>))
+            .collect()
+    }
+
+    fn diff(&self, tree: &mut Tree) {
+        let line = self.line();
+        let lines: Vec<&dyn Widget<Message, Theme, Renderer>> =
+            line.iter().map(|line| line as _).collect();
+        tree.diff_children(&lines);
+    }
+
+    fn size(&self) -> Size<Length> {
+        Size::new(self.width, Length::Shrink)
+    }
+
+    fn layout(
+        &mut self,
+        tree: &mut Tree,
+        renderer: &Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        let look = self.look();
+        let limits = match look.min_width {
+            Some(width) => limits.min_width(width),
+            None => *limits,
+        };
+        let line = self.line().zip(tree.children.first_mut());
+        let Some((mut line, tree)) = line else {
+            let size = limits.resolve(self.width, look.height, Size::new(0.0, look.height));
+            let groove = layout::Node::new(size);
+            return layout::Node::with_children(size, vec![groove]);
+        };
+        // The whole text's box on whole pixels, as Qt's font metrics give it.
+        let whole = line.size_of(WHOLE, renderer);
+        let own = self
+            .label
+            .as_deref()
+            .map_or(Size::ZERO, |own| line.size_of(own, renderer));
+        let room = whole.width.max(own.width).ceil();
+        let height = look.height.max(whole.height);
+        let size = limits.resolve(self.width, height, Size::new(0.0, height));
+        let [gap, inset] = look.label_room;
+        let width = (size.width - room - gap - inset).max(0.0);
+        let text = Widget::<Message, Theme, Renderer>::layout(
+            &mut line,
+            tree,
+            renderer,
+            &layout::Limits::new(Size::ZERO, Size::new(room, size.height)),
+        );
+        let start = if look.rtl {
+            inset
+        } else {
+            size.width - inset - room
+        };
+        let at = Point::new(
+            start + (room - text.size().width) / 2.0,
+            (size.height - text.size().height) / 2.0,
+        );
+        let groove = layout::Node::new(Size::new(width, look.height)).move_to(Point::new(
+            if look.rtl { size.width - width } else { 0.0 },
+            ((size.height - look.height) / 2.0).floor(),
+        ));
+        layout::Node::with_children(size, vec![groove, text.move_to(at)])
+    }
+
+    fn operate(
+        &mut self,
+        tree: &mut Tree,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        operation: &mut dyn Operation,
+    ) {
+        if let Some(((mut line, tree), layout)) = self
+            .line()
+            .zip(tree.children.first_mut())
+            .zip(layout.children().nth(1))
+        {
+            Widget::<Message, Theme, Renderer>::operate(
+                &mut line, tree, layout, renderer, operation,
+            );
+        }
+    }
+
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        _cursor: mouse::Cursor,
+        _renderer: &Renderer,
+        _clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        viewport: &Rectangle,
+    ) {
+        let Event::Window(window::Event::RedrawRequested(now)) = event else {
+            return;
+        };
+        let moving = self
+            .look()
+            .stripes
+            .as_ref()
+            .and_then(|stripes| Some((stripes.width, stripes.period?)));
+        let Some(state) = state_mut::<State>(tree) else {
+            return;
+        };
+        let Some(value) = self.value else {
+            state.known = None;
+            let Some((width, period)) = moving else {
+                state.busy = None;
+                return;
+            };
+            let (start, last) = state.busy.get_or_insert((*now, *now));
+            *last = *now;
+            let shown = layout
+                .children()
+                .next()
+                .is_some_and(|groove| groove.bounds().intersects(viewport));
+            if shown {
+                let pair = pair_of(width, crate::scale::current());
+                let steps = steps_in(now.saturating_duration_since(*start), period, pair);
+                if let Some(next) = step_at(*start, steps, period, pair) {
+                    shell.request_redraw_at(next);
+                }
+            }
+            return;
+        };
+        state.busy = None;
+        let (shown, last) = state
+            .known
+            .get_or_insert_with(|| (Fade::new(value, *now), *now));
+        shown.go(value, self.look().motion, *now);
+        *last = *now;
+        shown.request_frames(*now, shell);
+    }
+
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        let look = self.look();
+        let mut parts = layout.children();
+        let Some(bounds) = parts.next().map(|groove| groove.bounds()) else {
+            return;
+        };
+        if let Some(((line, tree), layout)) =
+            self.line().zip(tree.children.first()).zip(parts.next())
+        {
+            Widget::<Message, Theme, Renderer>::draw(
+                &line, tree, renderer, theme, style, layout, cursor, viewport,
+            );
+        }
+        paint_part(renderer, bounds, &look.track);
+        let [top, right, bottom, left] = look.padding;
+        let room = Rectangle {
+            x: bounds.x + left,
+            y: bounds.y + top,
+            width: bounds.width - left - right,
+            height: bounds.height - top - bottom,
+        };
+        if !(room.width > 0.0 && room.height > 0.0) {
+            return;
+        }
+        let Some(value) = self.value else {
+            let Some(stripes) = &look.stripes else {
+                paint_part(renderer, room, &look.busy);
+                return;
+            };
+            let offset = match (state_of::<State>(tree), stripes.period) {
+                (
+                    Some(State {
+                        busy: Some((start, now)),
+                        ..
+                    }),
+                    Some(period),
+                ) => {
+                    let pair = pair_of(stripes.width, crate::scale::current());
+                    let steps = steps_in(now.saturating_duration_since(*start), period, pair);
+                    steps
+                        .checked_rem(u128::from(pair))
+                        .and_then(|step| u32::try_from(step).ok())
+                        .unwrap_or_default()
+                }
+                _ => 0,
+            };
+            paint_stripes(
+                renderer,
+                room,
+                (&look.busy, stripes),
+                (offset, look.rtl),
+                viewport,
+            );
+            return;
+        };
+        let value = match state_of::<State>(tree) {
+            Some(State {
+                known: Some((shown, now)),
+                ..
+            }) if look.motion.is_some() => shown.look(*now).clamp(0.0, 1.0),
+            _ => value,
+        };
+        let width = value * room.width;
+        if width > 0.0 {
+            let filled = |width: f32| Rectangle {
+                x: if look.rtl {
+                    room.x + room.width - width
+                } else {
+                    room.x
+                },
+                width,
+                ..room
+            };
+            let least = room.height.min(room.width);
+            if width >= least {
+                paint_part(renderer, filled(width), &look.fill);
+            } else if let Some(clip) = filled(width).intersection(viewport) {
+                renderer.with_layer(clip, |renderer| {
+                    paint_part(renderer, filled(least), &look.fill);
+                });
+            }
+        }
+    }
+}
+
+impl<'a, Message, Renderer> From<ProgressBar> for Element<'a, Message, Theme, Renderer>
+where
+    Message: 'a,
+    Renderer: text::Renderer<Font = iced_core::Font> + 'a,
+{
+    fn from(bar: ProgressBar) -> Self {
+        Element::new(bar)
+    }
+}
+
+#[cfg(test)]
+mod tests;

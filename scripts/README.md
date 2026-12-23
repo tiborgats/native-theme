@@ -788,7 +788,8 @@ and the rest of the list the script holds, each category explained in its
 header. The arguments are clippy's, before the `--`. `scripts/check_release.sh`
 runs it on every crate's library and on the three showcase examples
 (`-p native-theme-gpui --example showcase-gpui`,
-`-p native-theme-iced --example showcase-iced`,
+`-p native-theme-iced --example showcase-iced --features iced_aw`, as the
+showcase requires,
 `-p native-theme-egui --example showcase-egui`), and `ci.yml`'s clippy job
 runs the same calls, so the lint list lives in this one file.
 
@@ -1034,6 +1035,26 @@ Requires Python 3.11+ (for `tomllib`).
 ```sh
 python3 scripts/check_todo_citations.py
 python3 scripts/check_todo_citations.py --self-test
+```
+
+## check_window_scale_iced.sh
+
+Runs the iced connector's part painter on real windows: builds and runs
+`connectors/native-theme-iced/examples/window-scale.rs`, whose window shows a
+part with KDE's popover shadow (K11) and checks each `iced::window::screenshot`
+against the shadow formula (the scale handed in through `window_scale`, every
+pixel outside the box within one colour step, the inside untouched), under
+Xvfb at `WINIT_X11_SCALE_FACTOR` 1, 1.25 and 2, at 1 with the application's
+own `scale_factor` 1.5, and under a hidden `kwin_wayland --virtual` at 1.25,
+rescaled to 2 by `kscreen-doctor` while the window is open (skipped with a
+message where `kwin_wayland` or `kscreen-doctor` is missing). Every run has a
+display of its own; none opens a window on the desktop. Prints each
+screenshot's line and exits 1 when any run misses.
+
+Requires `xvfb-run` and `jq`.
+
+```sh
+scripts/check_window_scale_iced.sh
 ```
 
 ## check_preset_citations.py

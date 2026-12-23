@@ -1,0 +1,2376 @@
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use iced::advanced::renderer::Headless as _;
+use iced_core::keyboard::key;
+use iced_core::text::{Paragraph as _, Renderer as _};
+use iced_core::time::{Duration, Instant};
+use iced_core::{Renderer as _, clipboard};
+use iced_test::runtime::user_interface::{Cache, UserInterface};
+use native_theme::{ComboBoxRule, Direction, Edges, PartPatch, Preset, ThemeContext, ThemePatch};
+
+use super::*;
+use crate::widgets::text_field::tests::{El, TestResult, Timed, Window, kde, renderer};
+use crate::widgets::{Button, ButtonKind, Dialog};
+
+const ID: &str = "drop-down";
+/// A window that holds the drop-down 20 in from its top left corner.
+pub(crate) const SIZE: Size = Size::new(400.0, 400.0);
+
+pub(crate) type Picked = Rc<RefCell<Vec<String>>>;
+type Paragraph = <iced::Renderer as text::Renderer>::Paragraph;
+
+/// `count` options, "Option 1" and on.
+fn options(count: usize) -> Vec<String> {
+    (1..=count).map(|n| format!("Option {n}")).collect()
+}
+
+/// A drop-down of `r` over `options` showing `selected`, each option taken
+/// kept in `picked`.
+fn drop_down<'a>(
+    r: &ResolvedTheme,
+    options: &'a [String],
+    selected: Option<&String>,
+    picked: &Picked,
+) -> Mapped<DropDown<'a, String, (), iced::Renderer>> {
+    let picked = Rc::clone(picked);
+    Ok(DropDown::new(r, options, selected, move |option| {
+        picked.borrow_mut().push(option);
+    })?
+    .id(ID))
+}
+
+/// kde-breeze light in a general font of `points`.
+pub(crate) fn kde_at_points(points: f32) -> ResolvedTheme {
+    kde_at_points_with(points, native_theme::ThemePatch::new())
+}
+
+/// [`kde_at_points`] with `patch` laid over it.
+fn kde_at_points_with(points: f32, patch: native_theme::ThemePatch) -> ResolvedTheme {
+    use native_theme::{FontSize, OsFont, SystemOverrides};
+    let mut system = SystemOverrides::default();
+    system.ui_font = Some(OsFont::new(
+        None,
+        Some(FontSize::Pt(points)),
+        None,
+        None,
+        None,
+    ));
+    native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_system_overrides(system)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light())
+}
+
+/// K254's heights of a `QComboBox`, editable or not, at 7, 8, 9, 10, 10.5,
+/// 11, 12, 13.5 and 14 pt: max(ceil(float font height) + 2, 20) + 12.
+pub(crate) const K254: [(f32, f32); 9] = [
+    (7.0, 32.0),
+    (8.0, 32.0),
+    (9.0, 32.0),
+    (10.0, 32.0),
+    (10.5, 34.0),
+    (11.0, 35.0),
+    (12.0, 36.0),
+    (13.5, 39.0),
+    (14.0, 40.0),
+];
+
+/// K254, K250: a plain `QComboBox` is h high at 7 to 14 pt (32 up to 10
+/// pt, 40 at 14), its frame h - 2 drawn 1 inside the widget at every side.
+/// kde-breeze states `combo_box.field`'s margin of 1 a side: the
+/// drop-down's box is h high and 2 wider than its field, which is h - 2
+/// high and stands 1 inside it.
+#[test]
+fn a_drop_down_is_as_high_as_k254_from_7_to_14_pt() -> TestResult {
+    let mut wrong = Vec::new();
+    for (points, widget) in K254 {
+        let r = kde_at_points(points);
+        let rows = options(3);
+        let picked = Picked::default();
+        let window = Window::new(framed(drop_down(&r, &rows, None, &picked)?, None), SIZE)?;
+        let at = field(&window).ok_or("no field")?;
+        let drawn = drawn_field(&window, &r).ok_or("no field")?;
+        let inside = Rectangle {
+            x: at.x + 1.0,
+            y: at.y + 1.0,
+            width: at.width - 2.0,
+            height: widget - 2.0,
+        };
+        if at.height != widget || drawn != inside {
+            wrong.push(format!(
+                "{points} pt: the box {at:?}, the field {drawn:?}; not {widget} high, \
+                 the field {inside:?}"
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
+/// K254, K250 at 10 pt, drawn: the box's row 0 and column 0 are the
+/// window's ground, as beside the box; its row 1 and column 1 the field's
+/// line; the whole box takes the pointer, a press in the margin opening the
+/// list; the list hangs from the field (kde-breeze's `combo_box.list`
+/// margin, -1 at the sides and 0 on top, counts from the field): from the
+/// box's left edge to its right one, from the field's foot, the box's last
+/// row.
+#[test]
+fn a_drop_downs_box_is_k254s_widget_its_field_1_inside() -> TestResult {
+    let r = kde_at_points(10.0);
+    let line = match &r.combo_box.field(WidgetState::NONE).stroke {
+        native_theme::Stroke::Uniform { color, .. } => crate::to_color(*color),
+        _ => return Err("no uniform line".into()),
+    };
+    let rows = options(3);
+    let picked = Picked::default();
+    let mut window = Window::new(framed(drop_down(&r, &rows, None, &picked)?, None), SIZE)?;
+    let at = field(&window).ok_or("no field")?;
+    let pixels = shot(&mut window);
+    let ground = px(&pixels, at.x - 2.0, at.center_y());
+    assert!(ground.is_some(), "the ground beside the box");
+    let (middle_x, middle_y) = (at.center_x(), at.center_y());
+    assert_eq!(px(&pixels, middle_x, at.y), ground, "row 0 is the ground");
+    assert_eq!(
+        px(&pixels, at.x, middle_y),
+        ground,
+        "column 0 is the ground"
+    );
+    assert!(
+        near(px(&pixels, middle_x, at.y + 1.0), line, 2.0),
+        "row 1 is the field's line: {:?}",
+        px(&pixels, middle_x, at.y + 1.0)
+    );
+    assert!(
+        near(px(&pixels, at.x + 1.0, middle_y), line, 2.0),
+        "column 1 is the field's line: {:?}",
+        px(&pixels, at.x + 1.0, middle_y)
+    );
+    assert!(
+        press(&mut window, Point::new(at.x + 0.5, middle_y)),
+        "the margin takes the pointer"
+    );
+    let (panel, _) = list(&mut window).ok_or("a press in the margin opens no list")?;
+    assert_eq!(
+        (panel.x, panel.width, panel.y),
+        (at.x, at.width, at.y + at.height - 1.0),
+        "the list from the field"
+    );
+    Ok(())
+}
+
+/// `element` 20 in from the window's top left corner, or `foot` from its
+/// foot where given.
+pub(crate) fn framed<'a>(element: impl Into<El<'a>>, foot: Option<f32>) -> El<'a> {
+    let base = iced_widget::container(element.into()).padding(20.0);
+    match foot {
+        Some(foot) => base
+            .padding(Padding {
+                bottom: foot,
+                ..Padding::new(20.0)
+            })
+            .height(Length::Fill)
+            .align_y(alignment::Vertical::Bottom)
+            .into(),
+        None => base.into(),
+    }
+}
+
+/// The drop-down's field in the window: the container's child.
+pub(crate) fn field(window: &Window<'_>) -> Option<Rectangle> {
+    Layout::new(&window.node)
+        .children()
+        .next()
+        .map(|child| child.bounds())
+}
+
+/// The field a drop-down of `r` draws in the window: its box
+/// ([`field`]) less `combo_box.field(NONE).margin`.
+pub(crate) fn drawn_field(window: &Window<'_>, r: &ResolvedTheme) -> Option<Rectangle> {
+    let margin = field_margin(r).ok()?;
+    field(window).map(|at| at.shrink(margin))
+}
+
+/// A box narrower or lower than its margins leave no field: none wide or
+/// high, never a negative size.
+#[test]
+fn a_field_in_too_small_a_box_is_empty() {
+    let margin = Padding::new(1.0);
+    let small = Rectangle::new(Point::new(5.0, 5.0), Size::new(1.0, 3.0));
+    assert_eq!(
+        field_in(small, margin),
+        Rectangle::new(Point::new(6.0, 6.0), Size::new(0.0, 1.0))
+    );
+    let room = Rectangle::new(Point::new(5.0, 5.0), Size::new(10.0, 4.0));
+    assert_eq!(field_in(room, margin), room.shrink(margin));
+}
+
+/// The open list's panel and its scroll area, laid out over the window;
+/// `None` while the list is closed.
+pub(crate) fn list(window: &mut Window<'_>) -> Option<(Rectangle, Rectangle)> {
+    let viewport = Rectangle::with_size(window.size);
+    let mut overlay = window.element.as_widget_mut().overlay(
+        &mut window.tree,
+        Layout::new(&window.node),
+        &window.renderer,
+        &viewport,
+        Vector::ZERO,
+    )?;
+    let node = overlay
+        .as_overlay_mut()
+        .layout(&window.renderer, window.size);
+    let layout = Layout::new(&node);
+    let area = layout.children().next()?.bounds();
+    Some((layout.bounds(), area))
+}
+
+/// `event` as iced's runtime hands it: to the open list first, and to the
+/// window's widgets where the list does not capture it, the pointer
+/// unavailable to them while it is over the list. Lays the window out again
+/// where the event asked. Whether it was captured.
+pub(crate) fn send(window: &mut Window<'_>, event: Event, cursor: mouse::Cursor) -> bool {
+    send_told(window, event, cursor).0
+}
+
+/// [`send`], and how many messages the list and the window's widgets
+/// published.
+pub(crate) fn send_told(
+    window: &mut Window<'_>,
+    event: Event,
+    cursor: mouse::Cursor,
+) -> (bool, usize) {
+    let viewport = Rectangle::with_size(window.size);
+    let mut messages: Vec<()> = Vec::new();
+    let mut shell = Shell::new(&mut messages);
+    let mut over_list = false;
+    if let Some(mut overlay) = window.element.as_widget_mut().overlay(
+        &mut window.tree,
+        Layout::new(&window.node),
+        &window.renderer,
+        &viewport,
+        Vector::ZERO,
+    ) {
+        let node = overlay
+            .as_overlay_mut()
+            .layout(&window.renderer, window.size);
+        over_list =
+            overlay
+                .as_overlay()
+                .mouse_interaction(Layout::new(&node), cursor, &window.renderer)
+                != mouse::Interaction::None;
+        overlay.as_overlay_mut().update(
+            &event,
+            Layout::new(&node),
+            cursor,
+            &window.renderer,
+            &mut clipboard::Null,
+            &mut shell,
+        );
+    }
+    let captured = shell.is_event_captured();
+    let invalid = shell.is_layout_invalid();
+    let told = messages.len();
+    if captured {
+        if invalid {
+            window.relayout();
+        }
+        return (true, told);
+    }
+    let base = if over_list {
+        mouse::Cursor::Unavailable
+    } else {
+        cursor
+    };
+    let handled = window.event(event, base);
+    if invalid || handled.layout_invalid {
+        window.relayout();
+    }
+    (handled.captured, told.saturating_add(handled.published))
+}
+
+pub(crate) fn press(window: &mut Window<'_>, at: Point) -> bool {
+    let cursor = mouse::Cursor::Available(at);
+    let _ = send(
+        window,
+        Event::Mouse(mouse::Event::CursorMoved { position: at }),
+        cursor,
+    );
+    let captured = send(
+        window,
+        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+        cursor,
+    );
+    let _ = send(
+        window,
+        Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+        cursor,
+    );
+    captured
+}
+
+pub(crate) fn key_event(key: keyboard::Key, text: Option<&str>, repeat: bool) -> Event {
+    held_key(key, text, repeat, keyboard::Modifiers::default())
+}
+
+/// The press of `key` (its text `text`) with `modifiers` held.
+pub(crate) fn held_key(
+    key: keyboard::Key,
+    text: Option<&str>,
+    repeat: bool,
+    modifiers: keyboard::Modifiers,
+) -> Event {
+    Event::Keyboard(keyboard::Event::KeyPressed {
+        key: key.clone(),
+        modified_key: key,
+        physical_key: key::Physical::Unidentified(key::NativeCode::Unidentified),
+        location: keyboard::Location::Standard,
+        modifiers,
+        text: text.map(Into::into),
+        repeat,
+    })
+}
+
+/// K197: a closed combo box's line changes in one frame each way, as
+/// Breeze's (`combo_box.field` states no fades and a transition of 0 ms).
+#[test]
+fn the_combo_box_line_changes_at_once() -> TestResult {
+    let r = kde();
+    let choices = options(3);
+    let element = framed(drop_down(&r, &choices, None, &Rc::default())?, None);
+    let mut t = Timed::new(element, SIZE)?;
+    let field = drawn_field(&t.window, &r).ok_or("no field")?;
+    let line = (field.x as u32, field.center_y() as u32);
+    let none = mouse::Cursor::Unavailable;
+    let over = mouse::Cursor::Available(field.center());
+    let rest = t.at(0, none).px(line);
+    let hovered = t.at(100, over).px(line);
+    assert_ne!(hovered, rest);
+    assert!(!t.redraw);
+    assert_eq!(t.at(300, over).px(line), hovered);
+    assert_eq!(t.at(400, none).px(line), rest);
+    assert!(!t.redraw);
+    Ok(())
+}
+
+/// The frame at `at` with the pointer away, sent as iced's runtime sends
+/// it, and the window drawn as it leaves it.
+pub(crate) fn frame(window: &mut Window<'_>, at: Instant) -> Vec<u8> {
+    let redraw = Event::Window(window::Event::RedrawRequested(at));
+    let _ = send(window, redraw, mouse::Cursor::Unavailable);
+    drawn(window, mouse::Cursor::Unavailable)
+}
+
+/// What `shot`, of a window `SIZE` large, draws off white in `area`, summed
+/// over the pixels and the channels.
+fn ink_in(shot: &[u8], area: Rectangle) -> f32 {
+    let width = SIZE.width as usize;
+    shot.as_chunks::<4>()
+        .0
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| area.contains(Point::new((i % width) as f32, (i / width) as f32)))
+        .flat_map(|(_, pixel)| pixel.iter().take(3))
+        .map(|c| 255.0 - f32::from(*c))
+        .sum()
+}
+
+/// kde-breeze's list comes in over 150 ms, evenly, from its first frame on
+/// (K59): half the alpha at 75 ms of its panel, its current row, its rows'
+/// text and its scroll bar. In dark, where the panel itself is seen.
+#[test]
+fn the_list_fades_in() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+    let all = options(12);
+    let element = framed(drop_down(&r, &all, all.first(), &Rc::default())?, None);
+    let mut window = Window::new(element, SIZE)?;
+    let at = field(&window).ok_or("no field")?;
+    assert!(press(&mut window, at.center()));
+    let (panel, _) = list(&mut window).ok_or("the list is closed")?;
+    // The list below the field's own line.
+    let below = Rectangle {
+        y: panel.y + 1.0,
+        height: panel.height - 1.0,
+        ..panel
+    };
+    let start = Instant::now();
+    let ms = |ms| start + Duration::from_millis(ms);
+    let first = frame(&mut window, ms(0));
+    assert_eq!(ink_in(&first, below), 0.0, "drawn in its first frame");
+    let half = frame(&mut window, ms(75));
+    let whole = frame(&mut window, ms(150));
+    let row = |n: f32| panel.y + 30.0 * n + 15.0;
+    let letter = (0..60)
+        .map(|x| (panel.x + 8.0 + x as f32, row(1.0)))
+        .filter_map(|at| px(&whole, at.0, at.1).map(|[red, ..]| (red, at)))
+        .max_by_key(|(red, _)| *red)
+        .map(|(_, at)| at)
+        .ok_or("no letter")?;
+    let under = px(&whole, panel.center_x(), row(1.0)).ok_or("no panel")?;
+    for (what, (x, y)) in [
+        ("a row", (panel.center_x(), row(1.0))),
+        ("the current row", (panel.center_x(), row(0.0))),
+        ("a letter", letter),
+        ("the scroll bar", (panel.x + panel.width - 6.0, row(0.0))),
+    ] {
+        let got = px(&half, x, y).ok_or("no pixel")?;
+        let end = px(&whole, x, y).ok_or("no pixel")?;
+        for ((got, end), under) in got.into_iter().zip(end).zip(under) {
+            // Half the panel over the window's white, and half of what
+            // lies on the panel over that: an opaque ink gives the lower
+            // value, one as good as clear the upper.
+            let (got, end, under) = (f32::from(got), f32::from(end), f32::from(under));
+            let panel = (255.0 + under) / 2.0;
+            let opaque = (panel + end) / 2.0;
+            let clear = panel + (end - under) / 2.0;
+            let want = match what {
+                "a row" => panel..=panel,
+                "a letter" => opaque..=opaque,
+                _ => opaque..=clear,
+            };
+            assert!(
+                (want.start() - 4.0..=want.end() + 4.0).contains(&got),
+                "{what}: {got}, not {want:?}"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// kde-breeze's list leaves over 600 ms by `QuartOut` (K59): at 300 ms it
+/// is drawn at 0.0625 of itself, at 600 ms there is none; on its way out it
+/// shows no pointer and takes no press, which reaches the window.
+#[test]
+fn the_list_fades_out_in_600_ms_quart() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+    let all = options(3);
+    let picked = Picked::default();
+    let mut window = Window::new(framed(drop_down(&r, &all, None, &picked)?, None), SIZE)?;
+    let at = field(&window).ok_or("no field")?;
+    assert!(press(&mut window, at.center()));
+    let start = Instant::now();
+    let ms = |ms| start + Duration::from_millis(ms);
+    let _ = frame(&mut window, ms(0));
+    let whole = frame(&mut window, ms(1000));
+    let (panel, _) = list(&mut window).ok_or("the list is closed")?;
+    let inside = panel.shrink(5.0);
+    assert!(named(&mut window, key::Named::Escape));
+    let closed = frame(&mut window, ms(2000));
+    assert_eq!(ink_in(&closed, inside), ink_in(&whole, inside), "closed");
+
+    let _ = frame(&mut window, ms(2100));
+    let cursor = mouse::Cursor::Available(panel.center());
+    let viewport = Rectangle::with_size(SIZE);
+    let interaction = window
+        .element
+        .as_widget_mut()
+        .overlay(
+            &mut window.tree,
+            Layout::new(&window.node),
+            &window.renderer,
+            &viewport,
+            Vector::ZERO,
+        )
+        .map(|mut overlay| {
+            let node = overlay.as_overlay_mut().layout(&window.renderer, SIZE);
+            overlay
+                .as_overlay()
+                .mouse_interaction(Layout::new(&node), cursor, &window.renderer)
+        });
+    assert_eq!(interaction, Some(mouse::Interaction::None));
+    assert!(
+        !press(&mut window, panel.center()),
+        "a leaving row took a press"
+    );
+    assert!(picked.borrow().is_empty());
+
+    let late = frame(&mut window, ms(2300));
+    let share = ink_in(&late, inside) / ink_in(&whole, inside);
+    assert!((share - 0.0625).abs() < 0.01, "{share}");
+    let _ = frame(&mut window, ms(2600));
+    assert!(list(&mut window).is_none(), "still there at 600 ms");
+    Ok(())
+}
+
+/// The field of the `n`th of the drop-downs in a column.
+fn field_of(window: &Window<'_>, n: usize) -> Option<Rectangle> {
+    let column = Layout::new(&window.node).children().next()?;
+    column.children().nth(n).map(|field| field.bounds())
+}
+
+/// Two drop-downs whose lists overlap: the one opened last lies over the
+/// other's on its way out, its panel and its texts, whichever stands first.
+#[test]
+fn a_leaving_list_lies_under_a_new_one() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+    let all = options(6);
+    let picked = Picked::default();
+    for (first, then) in [(1, 0), (0, 1)] {
+        let mut column = iced_widget::Column::new().spacing(10.0);
+        for _ in 0..2 {
+            column = column.push(drop_down(&r, &all, None, &picked)?);
+        }
+        let mut window = Window::new(framed(column, None), SIZE)?;
+        let start = Instant::now();
+        let ms = |ms| start + Duration::from_millis(ms);
+        let at = field_of(&window, first).ok_or("no field")?;
+        assert!(press(&mut window, at.center()));
+        let _ = frame(&mut window, ms(0));
+        let _ = frame(&mut window, ms(1000));
+        if first == 0 {
+            // The upper list covers the lower field, which a press reaches
+            // once Escape has closed the list.
+            assert!(named(&mut window, key::Named::Escape));
+        }
+        let at = field_of(&window, then).ok_or("no field")?;
+        assert!(press(&mut window, at.center()), "{then} after {first}");
+        let _ = frame(&mut window, ms(2000));
+        let both = frame(&mut window, ms(2150));
+        let alone = frame(&mut window, ms(4000));
+        // Where the new list stands, inside its line.
+        let (mut rows, mut other) = (0, 0);
+        for y in 0..60_u8 {
+            for x in 2..60_u8 {
+                let x = at.x + f32::from(x);
+                let y = at.y + at.height + 2.0 + f32::from(y);
+                assert_eq!(
+                    px(&both, x, y),
+                    px(&alone, x, y),
+                    "{then} over {first}: {x}, {y}"
+                );
+                rows += 1;
+                other += usize::from(px(&alone, x, y) != Some(WHITE));
+            }
+        }
+        assert_eq!(rows, other, "the new list is open over it all");
+        // The other's was still there, beside or below the new one.
+        assert!(both != alone, "no list was leaving");
+    }
+    Ok(())
+}
+
+/// With fades of 0 ms and under less motion the list is whole in its first
+/// frame and gone with the one that closes it.
+#[test]
+fn fades_of_zero_show_the_list_at_once() -> TestResult {
+    let preset = native_theme::Theme::preset(Preset::KdeBreeze);
+    let mut themes: Vec<ResolvedTheme> = [
+        native_theme::MotionPreference::None,
+        native_theme::MotionPreference::Reduced,
+    ]
+    .into_iter()
+    .map(|motion| preset.resolve(&ThemeContext::dark().with_motion(motion)))
+    .collect();
+    let kde = preset.resolve(&ThemeContext::dark());
+    let mut none = kde.combo_box.list_exit_transition.ok_or("no exit")?;
+    none.duration_ms = 0;
+    let list_patch = ComboBoxRule::new().list(PartPatch::new().transition(Some(none)));
+    let mut still = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(ThemePatch::new().combo_box(list_patch))
+        .resolve(&ThemeContext::dark());
+    still.combo_box.list_exit_transition = Some(none);
+    themes.push(still);
+    let all = options(3);
+    for (i, r) in themes.iter().enumerate() {
+        let picked = Picked::default();
+        let mut window = Window::new(framed(drop_down(r, &all, None, &picked)?, None), SIZE)?;
+        let at = field(&window).ok_or("no field")?;
+        assert!(press(&mut window, at.center()));
+        let start = Instant::now();
+        let first = frame(&mut window, start);
+        let settled = frame(&mut window, start + Duration::from_secs(1));
+        assert!(first == settled, "theme {i}: not whole at once");
+        assert!(named(&mut window, key::Named::Escape));
+        assert!(list(&mut window).is_none(), "theme {i}: still there");
+    }
+    Ok(())
+}
+
+/// A drop-down disabled while its list is open takes no row any more: the
+/// list leaves as by Escape, at once where no exit is stated, and the
+/// window is told.
+#[test]
+fn a_list_disabled_while_open_takes_no_event() -> TestResult {
+    for exit in [true, false] {
+        let mut r = kde();
+        if !exit {
+            r.combo_box.list_exit_transition = None;
+        }
+        let all = options(3);
+        let picked = Picked::default();
+        let ours = |enabled| {
+            let ours = drop_down(&r, &all, None, &picked)?.on_open(()).on_close(());
+            Mapped::Ok(framed(ours.enabled(enabled), None))
+        };
+        let mut window = Window::new(ours(true)?, SIZE)?;
+        let at = field(&window).ok_or("no field")?;
+        assert!(press(&mut window, at.center()));
+        let start = Instant::now();
+        let _ = frame(&mut window, start);
+        let _ = frame(&mut window, start + Duration::from_secs(1));
+        let (panel, _) = list(&mut window).ok_or("no list")?;
+        window.rebuild(ours(false)?);
+        assert_eq!(list(&mut window).is_some(), exit);
+        let first_row = Point::new(panel.center_x(), panel.y + 15.0);
+        let moved = Event::Mouse(mouse::Event::CursorMoved {
+            position: first_row,
+        });
+        let (_, told) = send_told(&mut window, moved, mouse::Cursor::Available(first_row));
+        assert_eq!(told, 1, "on_close");
+        let _ = press(&mut window, first_row);
+        let _ = named(&mut window, key::Named::Enter);
+        assert!(picked.borrow().is_empty(), "exit: {exit}");
+        let _ = frame(&mut window, start + Duration::from_secs(2));
+        let _ = frame(&mut window, start + Duration::from_secs(4));
+        assert!(list(&mut window).is_none());
+    }
+    Ok(())
+}
+
+/// A list on its way out that opens again takes the keys again.
+#[test]
+fn a_leaving_list_opens_again() -> TestResult {
+    let r = kde();
+    let all = options(3);
+    let picked = Picked::default();
+    let mut window = Window::new(framed(drop_down(&r, &all, None, &picked)?, None), SIZE)?;
+    let at = field(&window).ok_or("no field")?;
+    assert!(press(&mut window, at.center()));
+    let start = Instant::now();
+    let ms = |ms| start + Duration::from_millis(ms);
+    let _ = frame(&mut window, ms(0));
+    let _ = frame(&mut window, ms(1000));
+    assert!(press(&mut window, at.center()), "closed by a press");
+    let _ = frame(&mut window, ms(1100));
+    assert!(list(&mut window).is_some(), "gone at once");
+    assert!(press(&mut window, at.center()), "opened by a press");
+    let _ = frame(&mut window, ms(1110));
+    assert!(named(&mut window, key::Named::ArrowDown));
+    let _ = named(&mut window, key::Named::Enter);
+    assert_eq!(*picked.borrow(), ["Option 1"]);
+    Ok(())
+}
+
+/// The keys K185 presses on a closed combo box, each with its name: the
+/// arrows, paging, Home, End, the letter D, Space, Alt+Down, Alt+Up, F4
+/// and Enter (iced's Enter is Return too).
+pub(crate) fn k185_keys() -> Vec<(&'static str, Event)> {
+    let plain = |named| key_event(keyboard::Key::Named(named), None, false);
+    let alt = |named| {
+        held_key(
+            keyboard::Key::Named(named),
+            None,
+            false,
+            keyboard::Modifiers::ALT,
+        )
+    };
+    vec![
+        ("Down", plain(key::Named::ArrowDown)),
+        ("Page Down", plain(key::Named::PageDown)),
+        ("Up", plain(key::Named::ArrowUp)),
+        ("Alt+Up", alt(key::Named::ArrowUp)),
+        ("Page Up", plain(key::Named::PageUp)),
+        ("Home", plain(key::Named::Home)),
+        ("End", plain(key::Named::End)),
+        (
+            "D",
+            key_event(keyboard::Key::Character("d".into()), Some("d"), false),
+        ),
+        (
+            "Space",
+            key_event(keyboard::Key::Named(key::Named::Space), Some(" "), false),
+        ),
+        ("Alt+Down", alt(key::Named::ArrowDown)),
+        ("F4", plain(key::Named::F4)),
+        ("Enter", plain(key::Named::Enter)),
+    ]
+}
+
+pub(crate) fn named(window: &mut Window<'_>, named: key::Named) -> bool {
+    send(
+        window,
+        key_event(keyboard::Key::Named(named), None, false),
+        mouse::Cursor::Unavailable,
+    )
+}
+
+fn repeated(window: &mut Window<'_>, named: key::Named) -> bool {
+    send(
+        window,
+        key_event(keyboard::Key::Named(named), None, true),
+        mouse::Cursor::Unavailable,
+    )
+}
+
+pub(crate) fn letter(window: &mut Window<'_>, letter: &str) -> bool {
+    send(
+        window,
+        key_event(keyboard::Key::Character(letter.into()), Some(letter), false),
+        mouse::Cursor::Unavailable,
+    )
+}
+
+/// Whether `pixel` is `color` within `steps` a channel.
+pub(crate) fn near(pixel: Option<[u8; 3]>, color: Color, steps: f32) -> bool {
+    let want = [color.r, color.g, color.b].map(|c| (c * 255.0).round());
+    pixel.is_some_and(|got| {
+        got.iter()
+            .zip(want)
+            .all(|(&got, want)| (f32::from(got) - want).abs() <= steps)
+    })
+}
+
+/// `color` laid over the opaque `under`.
+pub(crate) fn over(under: Color, color: Color) -> Color {
+    let a = color.a;
+    Color {
+        r: color.r * a + under.r * (1.0 - a),
+        g: color.g * a + under.g * (1.0 - a),
+        b: color.b * a + under.b * (1.0 - a),
+        a: 1.0,
+    }
+}
+
+const WHITE: [u8; 3] = [255, 255, 255];
+
+/// The drop-down's state: the window's root, as iced's container keeps its
+/// content's state in its own tree.
+fn state<'t>(
+    window: &'t Window<'_>,
+) -> Option<&'t State<<iced::Renderer as text::Renderer>::Paragraph>> {
+    state_of(&window.tree)
+}
+
+/// The window drawn with its open list over it, at scale 1 over white, what
+/// comes or goes settled.
+pub(crate) fn shot(window: &mut Window<'_>) -> Vec<u8> {
+    shot_at(window, mouse::Cursor::Unavailable)
+}
+
+/// [`shot`], the list under `cursor`.
+fn shot_at(window: &mut Window<'_>, cursor: mouse::Cursor) -> Vec<u8> {
+    let now = Instant::now();
+    for at in [now, now + Duration::from_secs(1)] {
+        if window.redraw_at(at).layout_invalid {
+            window.relayout();
+        }
+    }
+    drawn(window, cursor)
+}
+
+/// The window drawn as its last frame left it, its overlay under `cursor`,
+/// at scale 1 over white.
+pub(crate) fn drawn(window: &mut Window<'_>, cursor: mouse::Cursor) -> Vec<u8> {
+    drawn_at(window, cursor, 1.0)
+}
+
+/// [`drawn`] at `scale`.
+pub(crate) fn drawn_at(window: &mut Window<'_>, cursor: mouse::Cursor, scale: f32) -> Vec<u8> {
+    let viewport = Rectangle::with_size(window.size);
+    window.renderer.reset(viewport);
+    let style = renderer::Style {
+        text_color: Color::BLACK,
+    };
+    window.element.as_widget().draw(
+        &window.tree,
+        &mut window.renderer,
+        &Theme::Light,
+        &style,
+        Layout::new(&window.node),
+        mouse::Cursor::Unavailable,
+        &viewport,
+    );
+    if let Some(mut overlay) = window.element.as_widget_mut().overlay(
+        &mut window.tree,
+        Layout::new(&window.node),
+        &window.renderer,
+        &viewport,
+        Vector::ZERO,
+    ) {
+        let node = overlay
+            .as_overlay_mut()
+            .layout(&window.renderer, window.size);
+        window.renderer.with_layer(viewport, |renderer| {
+            overlay
+                .as_overlay()
+                .draw(renderer, &Theme::Light, &style, Layout::new(&node), cursor);
+        });
+    }
+    let physical = Size::new(
+        (window.size.width * scale).round() as u32,
+        (window.size.height * scale).round() as u32,
+    );
+    window.renderer.screenshot(physical, scale, Color::WHITE)
+}
+
+/// kde-breeze's list: 30 px rows (an 18 px line box, Qt's whole pixels,
+/// and 6 above and below, K132), the panel's padding −1 and its 1 px line
+/// (K131) putting the first row's top at the panel's outer top and the
+/// rows from its outer left to its outer right; ten rows shown of twelve
+/// (`combo_box.max_rows`), the panel 300 px tall, right below the field
+/// and 1 px past it at each side (the list's margin −1 at the sides, 0 on
+/// top: Qt's popup is the widget's width, its frame 1 in, measured
+/// 2026-12-15); the rest scrolls.
+#[test]
+fn rows_are_30_and_reach_the_outer_edge() -> TestResult {
+    let r = kde();
+    let all = options(12);
+    let picked = Picked::default();
+    let mut window = Window::new(framed(drop_down(&r, &all, None, &picked)?, None), SIZE)?;
+    let at = drawn_field(&window, &r).ok_or("no field")?;
+    assert_eq!(at.height, 30.0, "the field's height (U80)");
+    assert_eq!(
+        field(&window).map(|widget| widget.height),
+        Some(32.0),
+        "the widget's (K254)"
+    );
+    assert!(list(&mut window).is_none(), "open before a press");
+    let _ = press(&mut window, at.center());
+    let (panel, area) = list(&mut window).ok_or("no list after a press")?;
+    assert_eq!(
+        panel,
+        Rectangle::new(
+            Point::new(at.x - 1.0, at.y + at.height),
+            Size::new(at.width + 2.0, 300.0)
+        )
+    );
+    assert_eq!(area, panel, "the rows from the panel's outer edge");
+    let look = drop_down_look(&r)?;
+    let size = look.list.text_size.ok_or("no row text size")?;
+    assert_eq!(look.row_height(size), 30.0);
+    Ok(())
+}
+
+/// kde-breeze's colour swatch (K133, measured on a `KColorCombo`): a
+/// field whose label room is (7, 7, 121, 18) draws the box (7, 7, 122,
+/// 18), the room and 1 px of the arrow's column; a row (0, 0, 129, 24)
+/// draws (3, 3, 123, 18); corners 2.
+#[test]
+fn the_swatch_takes_k133s_rectangles() -> TestResult {
+    let look = drop_down_look(&kde())?;
+    let swatch = look.swatch.ok_or("kde-breeze states no swatch")?.swatch;
+    assert_eq!(swatch.radius, 2.0);
+    assert_eq!(
+        swatch_box(
+            Rectangle::new(Point::new(7.0, 7.0), Size::new(121.0, 18.0)),
+            swatch.field_inset
+        ),
+        Rectangle::new(Point::new(7.0, 7.0), Size::new(122.0, 18.0))
+    );
+    assert_eq!(
+        swatch_box(
+            Rectangle::new(Point::ORIGIN, Size::new(129.0, 24.0)),
+            Edges::all(swatch.row_inset)
+        ),
+        Rectangle::new(Point::new(3.0, 3.0), Size::new(123.0, 18.0))
+    );
+    Ok(())
+}
+
+/// A colour combo box on kde-breeze: the field shows the chosen colour's
+/// box in the label's room and 1 px of the arrow's column, and no text;
+/// its open list's rows are the row text's line and twice the row inset
+/// high (24, K133), each its colour's box 3 in from the row's edge.
+#[test]
+fn a_colour_combo_box_shows_its_colours() -> TestResult {
+    let r = kde();
+    let all: Vec<String> = ["red", "green"].map(str::to_owned).to_vec();
+    let colour = |name: &String| match name.as_str() {
+        "red" => Some(Color::from_rgb8(255, 0, 0)),
+        "green" => Some(Color::from_rgb8(0, 160, 0)),
+        _ => None,
+    };
+    let picked = Picked::default();
+    let ours = drop_down(&r, &all, all.first(), &picked)?.swatches(colour);
+    let mut window = Window::new(framed(ours, None), SIZE)?;
+    let at = drawn_field(&window, &r).ok_or("no field")?;
+    let look = drop_down_look(&r)?;
+    let size = look.text_size.ok_or("no text size")?;
+    let pad = look.padding;
+    let room = Rectangle {
+        x: at.x + pad.left,
+        y: at.y + pad.top,
+        width: at.width - pad.left - pad.right - look.column(size),
+        height: at.height - pad.top - pad.bottom,
+    };
+    let pixels = shot(&mut window);
+    let red = Color::from_rgb8(255, 0, 0);
+    for (x, y) in [
+        (room.x + 3.0, room.center_y()),
+        (room.center_x(), room.y + 0.5),
+        (room.x + room.width + 0.5, room.center_y()),
+    ] {
+        assert!(near(px(&pixels, x, y), red, 1.0), "({x}, {y}) in the box");
+    }
+    assert!(
+        !near(
+            px(&pixels, room.x + room.width + 1.5, room.center_y()),
+            red,
+            60.0
+        ),
+        "the box reaches 1 px into the arrow's column, no further"
+    );
+    let _ = press(&mut window, at.center());
+    let (_, area) = list(&mut window).ok_or("no list after a press")?;
+    let line = look.row_line(look.list.text_size.ok_or("no row text size")?);
+    let row = line + 2.0 * 3.0;
+    assert_eq!(row, 24.0, "a colour's row (K133)");
+    assert_eq!(area.height, 2.0 * row, "two rows");
+    let pixels = shot(&mut window);
+    let green = Color::from_rgb8(0, 160, 0);
+    let second = area.y + row;
+    assert!(near(px(&pixels, area.x + 4.0, second + 4.0), green, 1.0));
+    assert!(!near(px(&pixels, area.x + 1.5, second + 12.0), green, 60.0));
+    Ok(())
+}
+
+/// A colour list's options, "Custom" first: `custom`'s colour, then 26
+/// listed ones.
+fn colour_options() -> Vec<String> {
+    std::iter::once("Custom".to_owned())
+        .chain((1..27).map(|n| format!("#{n}")))
+        .collect()
+}
+
+/// A colour combo box of [`colour_options`] with the second row selected,
+/// the custom row showing `custom`, opened by a press.
+fn open_colours<'a>(
+    r: &'a ResolvedTheme,
+    all: &'a [String],
+    picked: &'a Picked,
+    custom: Option<Color>,
+) -> Result<Window<'a>, Box<dyn std::error::Error>> {
+    let ours = drop_down(r, all, all.get(1), picked)?
+        .swatches(move |name| match name.as_str() {
+            "Custom" => custom,
+            _ => Some(Color::from_rgb8(0, 160, 0)),
+        })
+        .swatch_texts(|name| name == "Custom")
+        .width(Length::Fixed(200.0));
+    let mut window = Window::new(framed(ours, None), SIZE)?;
+    let at = field(&window).ok_or("no field")?;
+    let _ = press(&mut window, at.center());
+    Ok(window)
+}
+
+/// The look of the pixel 2 px below the top of row `row`'s highlight in the
+/// open list `area`, between the line and the colour's box.
+fn ring(pixels: &[u8], area: Rectangle, row: f32) -> Option<[u8; 3]> {
+    px(pixels, area.center_x(), area.y + 24.0 * row + 2.0)
+}
+
+/// A colour combo box's rows are a list's (K213): no highlight at rest, the
+/// current row, the row the pointer is on after a key moved the current one
+/// away, and both, a held button adding nothing, each drawn 1 and 2 inside
+/// the row under the colour's box.
+#[test]
+fn colour_rows_take_the_list_s_four_looks() -> TestResult {
+    for (context, hovered) in [
+        (ThemeContext::light(), [0xbc, 0xdf, 0xf1]),
+        (ThemeContext::dark(), [0x26, 0x4a, 0x5e]),
+    ] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&context);
+        let all = colour_options();
+        let picked = Picked::default();
+        let mut window = open_colours(&r, &all, &picked, None)?;
+        let (_, area) = list(&mut window).ok_or("no list")?;
+        let selected = Color::from_rgb8(0x3d, 0xae, 0xe9);
+        let both = Color::from_rgb8(0x44, 0xbf, 0xff);
+        let [red, green, blue] = hovered;
+        let hovered = Color::from_rgb8(red, green, blue);
+
+        let pixels = shot(&mut window);
+        let rest = ring(&pixels, area, 3.0);
+        assert!(near(ring(&pixels, area, 1.0), selected, 1.0), "current");
+        for x in [area.x + 1.0, area.x + area.width - 2.0] {
+            let edge = px(&pixels, x, area.y + 24.0 + 12.0);
+            assert_eq!(edge, rest, "the highlight is 2 inside at the sides");
+        }
+        assert!(
+            near(
+                px(&pixels, area.x + 2.0, area.y + 24.0 + 12.0),
+                selected,
+                1.0
+            ),
+            "its line 2 in from the row's left"
+        );
+
+        let third = Point::new(area.center_x(), area.y + 24.0 * 3.0 + 12.0);
+        let cursor = mouse::Cursor::Available(third);
+        let moved = Event::Mouse(mouse::Event::CursorMoved { position: third });
+        let _ = send(&mut window, moved, cursor);
+        let pixels = shot_at(&mut window, cursor);
+        assert!(
+            near(ring(&pixels, area, 3.0), both, 1.0),
+            "current and pointed"
+        );
+        assert_eq!(
+            ring(&pixels, area, 1.0),
+            rest,
+            "the first is no longer current"
+        );
+
+        let down = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
+        let _ = send(&mut window, down, cursor);
+        let pixels = shot_at(&mut window, cursor);
+        assert!(near(ring(&pixels, area, 3.0), both, 1.0), "held");
+
+        let mut window = open_colours(&r, &all, &picked, None)?;
+        let moved = Event::Mouse(mouse::Event::CursorMoved { position: third });
+        let _ = send(&mut window, moved, cursor);
+        assert!(named(&mut window, key::Named::ArrowDown));
+        let pixels = shot_at(&mut window, cursor);
+        assert!(
+            near(ring(&pixels, area, 4.0), selected, 1.0),
+            "current by key"
+        );
+        assert!(
+            near(ring(&pixels, area, 3.0), hovered, 1.0),
+            "pointed alone: {:?}",
+            ring(&pixels, area, 3.0)
+        );
+    }
+    Ok(())
+}
+
+/// A colour combo box's list shows 13 rows of 24 before it scrolls (K213),
+/// where a text's shows 10.
+#[test]
+fn a_colour_list_shows_thirteen_rows() -> TestResult {
+    let r = kde();
+    let all = colour_options();
+    assert_eq!(all.len(), 27);
+    let picked = Picked::default();
+    let mut window = open_colours(&r, &all, &picked, None)?;
+    let (_, area) = list(&mut window).ok_or("no list")?;
+    assert_eq!(area.height, 312.0);
+    Ok(())
+}
+
+/// The custom row's text stands 4 in from the row's left and top in both
+/// reading directions (K214), in the list's label colour while it has no
+/// colour, over its box in black above the value 128 and in white at it.
+#[test]
+fn the_custom_row_s_text_is_the_list_s_or_over_its_box() -> TestResult {
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let context = ThemeContext::light().with_direction(direction);
+        let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&context);
+        let all = colour_options();
+        let picked = Picked::default();
+        let text = text_color_of(&r.list.item_label(WidgetState::NONE)).ok_or("no label")?;
+        let (white, black) = (Color::WHITE, Color::BLACK);
+        for (custom, ink) in [
+            (None, text),
+            (Some(Color::from_rgb8(128, 10, 10)), white),
+            (Some(Color::from_rgb8(129, 10, 10)), black),
+        ] {
+            let mut window = open_colours(&r, &all, &picked, custom)?;
+            let (_, area) = list(&mut window).ok_or("no list")?;
+            let pixels = shot(&mut window);
+            let under = px(&pixels, area.x + 160.0, area.y + 12.0);
+            if let Some(colour) = custom {
+                assert!(near(under, colour, 1.0), "the box");
+            }
+            let [red, green, blue] = under.ok_or("no row")?;
+            let ground = Color::from_rgb8(red, green, blue);
+            // The box, its corners apart, left of the scroll bar.
+            let inked: Vec<(u32, u32)> = (4..20)
+                .flat_map(|y| (4..170).map(move |x| (x, y)))
+                .filter(|&(x, y)| {
+                    let got = px(&pixels, area.x + x as f32, area.y + y as f32);
+                    !near(got, ground, 2.0)
+                })
+                .collect();
+            let left = inked.iter().map(|&(x, _)| x).min().ok_or("no ink")?;
+            let right = inked.iter().map(|&(x, _)| x).max().ok_or("no ink")?;
+            assert!((4..8).contains(&left), "{direction:?}: ink from {left}");
+            assert!(
+                (right as f32) < area.width / 2.0,
+                "{direction:?} {custom:?}: ink to {right} of {}",
+                area.width
+            );
+            assert!(
+                inked.iter().any(|&(x, y)| near(
+                    px(&pixels, area.x + x as f32, area.y + y as f32),
+                    ink,
+                    40.0
+                )),
+                "{direction:?} {custom:?}: no ink of {ink:?}"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// The field shows a colour that is in no row while no option is selected.
+#[test]
+fn the_field_shows_a_colour_of_no_row() -> TestResult {
+    let r = kde();
+    let all = colour_options();
+    let picked = Picked::default();
+    let blue = Color::from_rgb8(0, 0, 200);
+    let ours = drop_down(&r, &all, None, &picked)?
+        .swatches(|_| Some(Color::BLACK))
+        .swatch_shown(Some(blue));
+    let mut window = Window::new(framed(ours, None), SIZE)?;
+    let at = field(&window).ok_or("no field")?;
+    let pixels = shot(&mut window);
+    assert!(near(px(&pixels, at.x + 20.0, at.center_y()), blue, 1.0));
+    Ok(())
+}
+
+/// Where the theme states no swatch, a colour combo box's rows are another
+/// drop-down's, as many and as high.
+#[test]
+fn colour_rows_of_a_theme_without_a_swatch_are_its_own() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::Windows11).resolve(&ThemeContext::light());
+    let all = colour_options();
+    let picked = Picked::default();
+    let mut coloured = open_colours(&r, &all, &picked, None)?;
+    let mut plain = Window::new(
+        framed(
+            drop_down(&r, &all, all.get(1), &picked)?.width(Length::Fixed(200.0)),
+            None,
+        ),
+        SIZE,
+    )?;
+    let at = field(&plain).ok_or("no field")?;
+    let _ = press(&mut plain, at.center());
+    assert_eq!(list(&mut coloured), list(&mut plain));
+    let (_, area) = list(&mut plain).ok_or("no list")?;
+    let (ours, theirs) = (shot(&mut coloured), shot(&mut plain));
+    // The custom row, a text in both.
+    for x in 0..area.width as u32 {
+        let at = (area.x + x as f32, area.y + 12.0);
+        assert_eq!(px(&ours, at.0, at.1), px(&theirs, at.0, at.1), "{x}");
+    }
+    Ok(())
+}
+
+/// A stated line is laid as stated, never multiplied (S §3.1, the text
+/// line): kde-breeze with `combo_box.label`'s line patched to 40 and
+/// `combo_box.item_label`'s to 26, lines no size by the multiplier gives:
+/// the field is the label's line and its padding tall, and each row of the
+/// open list the rows' line and the row padding.
+#[test]
+fn a_stated_line_is_laid_as_stated() -> TestResult {
+    let patch = ThemePatch::new().combo_box(
+        ComboBoxRule::new()
+            .label(native_theme::TextPatch::new().line_height(40.0))
+            .item_label(native_theme::TextPatch::new().line_height(26.0)),
+    );
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    let look = drop_down_look(&r)?;
+    let size = look.text_size.ok_or("no label size")?;
+    let row_size = look.list.text_size.ok_or("no row text size")?;
+    let multiplier = r.typography.line_height_multiplier;
+    assert!((size * multiplier - 40.0).abs() > 1.0 && (row_size * multiplier - 26.0).abs() > 1.0);
+    let pad = look.padding;
+    let row_pad = look.list.row_padding;
+    assert_eq!(look.line_box(size), 40.0);
+    assert_eq!(
+        look.row_height(row_size),
+        26.0 + row_pad.top + row_pad.bottom
+    );
+
+    let all = options(3);
+    let picked = Picked::default();
+    let mut window = Window::new(framed(drop_down(&r, &all, None, &picked)?, None), SIZE)?;
+    let at = drawn_field(&window, &r).ok_or("no field")?;
+    assert_eq!(at.height, 40.0 + pad.top + pad.bottom, "the field's height");
+    let _ = press(&mut window, at.center());
+    let (panel, _) = list(&mut window).ok_or("no list after a press")?;
+    let list_pad = look.list.padding;
+    assert_eq!(
+        panel.height,
+        3.0 * (26.0 + row_pad.top + row_pad.bottom) + list_pad.top + list_pad.bottom,
+        "three rows of the stated line"
+    );
+    Ok(())
+}
+
+/// kde-breeze with the list's padding patched to `padding`.
+fn list_padded(padding: f32) -> ResolvedTheme {
+    let patch = ThemePatch::new()
+        .combo_box(ComboBoxRule::new().list(PartPatch::new().padding(Edges::all(padding))));
+    native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light())
+}
+
+/// The window's pixels with the list open on `selected` of twelve options,
+/// and the open panel.
+fn open_on(
+    r: &ResolvedTheme,
+    all: &[String],
+    selected: Option<usize>,
+) -> Result<(Vec<u8>, Rectangle), Box<dyn std::error::Error>> {
+    let picked = Picked::default();
+    let chosen = selected.and_then(|i| all.get(i));
+    let mut window = Window::new(framed(drop_down(r, all, chosen, &picked)?, None), SIZE)?;
+    let at = field(&window).ok_or("no field")?;
+    let _ = press(&mut window, at.center());
+    let (panel, _) = list(&mut window).ok_or("no list")?;
+    let pixels = shot(&mut window);
+    Ok((pixels, panel))
+}
+
+/// The pixel at whole `(x, y)` of a 400 × 400 shot.
+pub(crate) fn px(shot: &[u8], x: f32, y: f32) -> Option<[u8; 3]> {
+    let i = (y as usize * SIZE.width as usize + x as usize) * 4;
+    let rgb = shot.get(i..i + 3)?;
+    Some([rgb[0], rgb[1], rgb[2]])
+}
+
+/// With the list's padding 0 or 2 inside its 1 px line, the first row
+/// current and the last row current (scrolled into view) are highlighted
+/// inside the line: the line's rows are as with no row current, the first
+/// row inside it is not (5661). kde-breeze's −1 puts the rows over the
+/// line, its first and last rows of pixels the highlight's (K131).
+#[test]
+fn first_and_last_row_highlighted_leave_the_frame_whole() -> TestResult {
+    let all = options(12);
+    for padding in [0.0, 2.0, -1.0] {
+        let r = list_padded(padding);
+        let (none, panel) = open_on(&r, &all, None)?;
+        let x = panel.center_x();
+        let top = panel.y;
+        let bottom = panel.y + panel.height - 1.0;
+        let inside = (1.0 + padding).max(0.0);
+        for (row, line, first) in [(0, top, top + inside), (11, bottom, bottom - inside)] {
+            let (current, _) = open_on(&r, &all, Some(row))?;
+            if padding >= 0.0 {
+                assert_eq!(
+                    px(&current, x, line),
+                    px(&none, x, line),
+                    "padding {padding}, row {row}: the line"
+                );
+            }
+            assert_ne!(
+                px(&current, x, first),
+                px(&none, x, first),
+                "padding {padding}, row {row}: the highlight's first row of pixels"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// With the rows' corners unstated, a row rounds where it meets a corner
+/// of the panel's inside, the list scrolled or not: the last row, current
+/// and scrolled into view, leaves the inside's bottom left corner pixel
+/// nearer the panel than its own foot, which it draws along further in.
+/// (Its right end stops at the scroll bar, short of the inside's corner.)
+/// The rows draw in the scroll area's own coordinates, the inside in the
+/// window's.
+#[test]
+fn a_scrolled_row_with_unstated_corners_rounds_at_the_frame() -> TestResult {
+    let r = list_padded(0.0);
+    let all = options(12);
+    let picked = Picked::default();
+    let mut dropdown = drop_down(&r, &all, all.get(11), &picked)?;
+    assert!(dropdown.look.list.inner_radius >= 1.0, "a rounded inside");
+    for row in &mut dropdown.look.list.rows {
+        row.corners = false;
+    }
+    let mut window = Window::new(framed(dropdown, None), SIZE)?;
+    let at = field(&window).ok_or("no field")?;
+    let _ = press(&mut window, at.center());
+    let _ = send(
+        &mut window,
+        Event::Window(window::Event::RedrawRequested(
+            iced_core::time::Instant::now(),
+        )),
+        mouse::Cursor::Unavailable,
+    );
+    let (panel, area) = list(&mut window).ok_or("no list")?;
+    let shot = shot(&mut window);
+    let foot = area.y + area.height - 1.0;
+    let distance = |a: Option<[u8; 3]>, b: Option<[u8; 3]>| match (a, b) {
+        (Some(a), Some(b)) => a
+            .iter()
+            .zip(b)
+            .map(|(x, y)| u32::from(x.abs_diff(y)))
+            .sum::<u32>(),
+        _ => u32::MAX,
+    };
+    // The highlight's foot: its line where it states one, else its fill.
+    let highlight = px(&shot, area.center_x(), foot);
+    let rest = px(&shot, area.center_x(), panel.y + 4.0);
+    assert_ne!(highlight, rest, "the last row is current");
+    assert_eq!(px(&shot, area.x + 4.0, foot), highlight, "along the foot");
+    let corner = px(&shot, area.x, foot);
+    assert!(
+        distance(corner, rest) < distance(corner, highlight),
+        "the corner {corner:?}: the panel's {rest:?}, not the row's {highlight:?}"
+    );
+    Ok(())
+}
+
+/// A label longer than its room is cut at a character and ends in "…",
+/// which fits; one more character would not. In the field (the room ends
+/// at the arrow's column) and in the list (as wide as the field).
+#[test]
+fn a_long_label_ends_in_an_ellipsis() -> TestResult {
+    let r = kde();
+    let long: String = "abcdefghij".repeat(34).chars().take(335).collect();
+    let all = vec![long.clone(), "Short".to_owned()];
+    let picked = Picked::default();
+    let mut window = Window::new(
+        framed(drop_down(&r, &all, all.first(), &picked)?, None),
+        SIZE,
+    )?;
+    let look = drop_down_look(&r)?;
+    let size = look.text_size.ok_or("no label size")?;
+    let line = look.line_box(size);
+    let at = field(&window).ok_or("no field")?;
+    let pad = look.padding;
+    let room = at.width - pad.left - pad.right - look.column(size);
+    let width = |content: &str| {
+        Paragraph::with_text(line_text(content, size, line, iced::Font::DEFAULT)).min_width()
+    };
+    let check = |shown: &str, room: f32, what: &str| {
+        let kept = shown.strip_suffix('\u{2026}');
+        assert!(kept.is_some(), "{what}: {shown:?} does not end in …");
+        let kept = kept.unwrap_or_default();
+        assert!(long.starts_with(kept), "{what}: {kept:?}");
+        assert!(width(shown) <= room, "{what}: {} > {room}", width(shown));
+        let more: String = long.chars().take(kept.chars().count() + 1).collect();
+        assert!(
+            width(&format!("{more}\u{2026}")) > room,
+            "{what}: one more fits"
+        );
+    };
+    let shown = state(&window).ok_or("no state")?.label.shown().to_owned();
+    check(&shown, room, "the field");
+    let _ = press(&mut window, at.center());
+    let (_, area) = list(&mut window).ok_or("no list")?;
+    let rows = look.list.row_padding;
+    let room = area.width - rows.left - rows.right;
+    let labels = &state(&window).ok_or("no state")?.list.labels;
+    let first = labels.first().ok_or("no row")?.shown().to_owned();
+    check(&first, room, "the list");
+    assert_eq!(labels.get(1).map(Label::shown), Some("Short"));
+    Ok(())
+}
+
+/// Near the window's foot, where the list does not fit below the field, it
+/// opens above it, its foot at the field's top (K131).
+#[test]
+fn the_list_opens_upwards_near_the_foot() -> TestResult {
+    let r = kde();
+    let all = options(12);
+    let picked = Picked::default();
+    let mut window = Window::new(
+        framed(drop_down(&r, &all, None, &picked)?, Some(40.0)),
+        SIZE,
+    )?;
+    let widget = field(&window).ok_or("no field")?;
+    assert_eq!(widget.y + widget.height, SIZE.height - 40.0);
+    let at = drawn_field(&window, &r).ok_or("no field")?;
+    let _ = press(&mut window, at.center());
+    let (panel, _) = list(&mut window).ok_or("no list")?;
+    assert_eq!(panel.y + panel.height, at.y);
+    assert_eq!(panel.height, 300.0);
+    Ok(())
+}
+
+/// Where neither side holds the list, it takes the side with more room,
+/// below on a tie, cut to it; it stays in the window across.
+#[test]
+fn neither_side_fits_takes_the_larger_cut() {
+    let window = Size::new(300.0, 200.0);
+    let size = Size::new(100.0, 300.0);
+    let low = Rectangle::new(Point::new(10.0, 150.0), Size::new(80.0, 30.0));
+    assert_eq!(
+        place(low, size, window),
+        Rectangle::new(Point::new(10.0, 0.0), Size::new(100.0, 150.0))
+    );
+    let high = Rectangle::new(Point::new(250.0, 20.0), Size::new(80.0, 30.0));
+    assert_eq!(
+        place(high, size, window),
+        Rectangle::new(Point::new(200.0, 50.0), Size::new(100.0, 150.0))
+    );
+    let middle = Rectangle::new(Point::new(0.0, 85.0), Size::new(80.0, 30.0));
+    assert_eq!(place(middle, size, window).y, 115.0, "below on a tie");
+}
+
+/// A row's text is `combo_box.item_label` in the row's state (K132: the
+/// view's text, the current row's too); a rule for `HOVER` in another
+/// colour gives the current row that colour and leaves the others'.
+#[test]
+fn row_text_is_the_items_label() -> TestResult {
+    let r = kde();
+    let look = drop_down_look(&r)?;
+    let text = to_color(r.combo_box.item_label(WidgetState::NONE).color);
+    for row in &look.list.rows {
+        assert_eq!(row.text(), Some(text));
+    }
+    let red = native_theme::Color::rgb(1.0, 0.0, 0.0);
+    let patch = ThemePatch::new().combo_box(
+        ComboBoxRule::new()
+            .states(WidgetState::HOVER)
+            .item_label(native_theme::TextPatch::new().color(red)),
+    );
+    let patched = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    let rows = drop_down_look(&patched)?.list.rows;
+    let [rest, current, pressed] = rows.each_ref().map(RowLook::text);
+    assert_eq!(rest, Some(text), "the row at rest");
+    assert_eq!(current, Some(to_color(red)), "the current row");
+    assert_eq!(pressed, Some(to_color(red)), "the current row pressed");
+    Ok(())
+}
+
+/// kde-breeze states the combo box's list: the panel is
+/// `combo_box.list(NONE)`, as wide as the field, ten rows at most. adwaita
+/// states none: the menu's panel and items, all rows, as wide as the widest
+/// row and no narrower than the field.
+#[test]
+fn list_stated_and_unstated() -> TestResult {
+    let kde = drop_down_look(&kde())?.list;
+    assert!(kde.field_wide);
+    assert_eq!(kde.max_rows, Some(10));
+    let gnome = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let look = drop_down_look(&gnome)?;
+    let list_look = &look.list;
+    assert!(!list_look.field_wide);
+    assert_eq!(list_look.max_rows, None);
+    let menu_item = gnome.menu.item(WidgetState::HOVER);
+    let row = RowLook::of(
+        &menu_item,
+        "menu.item(HOVER)",
+        Some(&gnome.menu.item_label(WidgetState::HOVER)),
+    )?;
+    assert_eq!(list_look.rows.get(1), Some(&row));
+    let mut all = options(12);
+    all.push("A row much wider than the field it opens from".to_owned());
+    let picked = Picked::default();
+    let mut window = Window::new(
+        framed(drop_down(&gnome, &all, None, &picked)?.width(120.0), None),
+        SIZE,
+    )?;
+    let at = field(&window).ok_or("no field")?;
+    let _ = press(&mut window, at.center());
+    let (panel, _) = list(&mut window).ok_or("no list")?;
+    let size = match list_look.text_size {
+        Some(size) => size,
+        None => window.renderer.default_size().0,
+    };
+    let rows = 13.0 * look.row_height(size) + list_look.padding.top + list_look.padding.bottom;
+    assert_eq!(panel.height, rows.min(SIZE.height - (at.y + at.height)));
+    assert!(panel.width > at.width, "{} <= {}", panel.width, at.width);
+    let widest = state(&window).ok_or("no state")?.list.widest;
+    let want = widest
+        + list_look.row_padding.left
+        + list_look.row_padding.right
+        + list_look.padding.left
+        + list_look.padding.right;
+    assert_eq!(panel.width, want);
+    Ok(())
+}
+
+/// Closed and focused, the keys of K185 act as on Qt's combo box that is
+/// not editable, each pressed from the same state (Charlie of Alpha to
+/// Echo chosen): Down and Page Down choose Delta, Up, Alt+Up and Page Up
+/// Bravo, Home Alpha, End Echo, D Delta, all captured and the list left
+/// closed; Space, Alt+Down and F4 open it, captured, choosing nothing;
+/// Enter does nothing and passes on.
+#[test]
+fn closed_keys_choose_open_or_pass_on() -> TestResult {
+    let r = kde();
+    let all: Vec<String> = ["Alpha", "Bravo", "Charlie", "Delta", "Echo"]
+        .map(str::to_owned)
+        .to_vec();
+    for (name, event) in k185_keys() {
+        let picked = Picked::default();
+        let mut window = Window::new(
+            framed(drop_down(&r, &all, all.get(2), &picked)?, None),
+            SIZE,
+        )?;
+        window.focus(ID);
+        let captured = send(&mut window, event, mouse::Cursor::Unavailable);
+        let open = state(&window).is_some_and(|s| s.list.open);
+        let (chosen, opens, captures) = match name {
+            "Down" | "Page Down" | "D" => (Some("Delta"), false, true),
+            "Up" | "Alt+Up" | "Page Up" => (Some("Bravo"), false, true),
+            "Home" => (Some("Alpha"), false, true),
+            "End" => (Some("Echo"), false, true),
+            "Space" | "Alt+Down" | "F4" => (None, true, true),
+            _ => (None, false, false),
+        };
+        let want: Vec<String> = chosen.map(str::to_owned).into_iter().collect();
+        assert_eq!(*picked.borrow(), want, "{name}: what it chose");
+        assert_eq!(open, opens, "{name}: the list open");
+        assert_eq!(captured, captures, "{name}: captured");
+    }
+    // A held Down chooses again on its repeat, as Qt's does.
+    let picked = Picked::default();
+    let mut window = Window::new(
+        framed(drop_down(&r, &all, all.get(2), &picked)?, None),
+        SIZE,
+    )?;
+    window.focus(ID);
+    assert!(repeated(&mut window, key::Named::ArrowDown), "captured");
+    assert_eq!(*picked.borrow(), ["Delta"], "a repeat chooses");
+    Ok(())
+}
+
+/// The open list's keys, as Qt's: Down, Up, End, Home and a letter move
+/// its current row, a held key's repeats not; Space does nothing; Enter
+/// takes the row, sends it once, closes and still passes on; Escape closes
+/// and sends nothing.
+#[test]
+fn keys() -> TestResult {
+    let r = kde();
+    let all: Vec<String> = ["Apple", "Banana", "Cherry", "Blueberry"]
+        .map(str::to_owned)
+        .to_vec();
+    let picked = Picked::default();
+    let mut window = Window::new(framed(drop_down(&r, &all, None, &picked)?, None), SIZE)?;
+    window.focus(ID);
+    let open = |window: &Window<'_>| state(window).is_some_and(|s| s.list.open);
+    let current = |window: &Window<'_>| state(window).and_then(|s| s.list.current.get());
+    assert!(named(&mut window, key::Named::Space), "Space captured");
+    assert!(open(&window), "Space opens");
+    assert!(named(&mut window, key::Named::Escape));
+    assert!(!open(&window), "Escape closes");
+    assert!(
+        picked.borrow().is_empty(),
+        "Escape sent {:?}",
+        picked.borrow()
+    );
+    let _ = named(&mut window, key::Named::Space);
+    let _ = named(&mut window, key::Named::ArrowDown);
+    assert_eq!(current(&window), Some(0));
+    let _ = named(&mut window, key::Named::Space);
+    assert!(open(&window), "Space leaves the list open");
+    assert_eq!(current(&window), Some(0), "Space moves nothing");
+    let _ = repeated(&mut window, key::Named::ArrowDown);
+    assert_eq!(current(&window), Some(0), "a repeat moves nothing");
+    let _ = named(&mut window, key::Named::End);
+    assert_eq!(current(&window), Some(3));
+    let _ = named(&mut window, key::Named::Home);
+    assert_eq!(current(&window), Some(0));
+    let _ = named(&mut window, key::Named::ArrowUp);
+    assert_eq!(current(&window), Some(0), "Up stops at the first row");
+    let _ = letter(&mut window, "b");
+    assert_eq!(current(&window), Some(1));
+    let _ = letter(&mut window, "B");
+    assert_eq!(current(&window), Some(3));
+    assert!(
+        !named(&mut window, key::Named::Enter),
+        "Enter passes on to the window"
+    );
+    assert!(!open(&window), "Enter closes");
+    assert_eq!(*picked.borrow(), ["Blueberry"]);
+    Ok(())
+}
+
+/// What a drop-down in an open dialog of `r` and the dialog's default button
+/// send for a row chosen by `to` and Enter in the open list: of "one" and
+/// of "Custom…", which asks the application for something.
+fn enter_in_a_dialog(
+    r: &ResolvedTheme,
+    to: key::Named,
+) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    const ROWS: [&str; 2] = ["one", "Custom…"];
+    let own = DropDown::new(r, &ROWS[..], ROWS.first(), |row: &str| row.to_owned())?
+        .asks(|row| *row == "Custom…")
+        .id(ID);
+    let accept = Button::new(r, ButtonKind::Default, iced_widget::text("OK"))?
+        .on_press_maybe(Some("OK".to_owned()));
+    let behind = iced_widget::Space::new()
+        .width(Length::Fill)
+        .height(Length::Fill);
+    let dialog: Element<'_, String, Theme, iced::Renderer> = Dialog::new(r, behind, own)?
+        .footer([accept])
+        .open(true)
+        .id("dialog")
+        .into();
+    let mut renderer = renderer()?;
+    let mut ui = UserInterface::build(dialog, SIZE, Cache::new(), &mut renderer);
+    let mut messages = Vec::new();
+    let mut send = |ui: &mut UserInterface<'_, _, _, _>, renderer: &mut _, event| {
+        let _ = ui.update(
+            &[event],
+            mouse::Cursor::Unavailable,
+            renderer,
+            &mut clipboard::Null,
+            &mut messages,
+        );
+    };
+    let start = Instant::now();
+    for at in [start, start + Duration::from_secs(1)] {
+        let frame = Event::Window(window::Event::RedrawRequested(at));
+        send(&mut ui, &mut renderer, frame);
+    }
+    ui.operate(
+        &renderer,
+        &mut widget::operation::focusable::focus::<()>(widget::Id::new(ID)),
+    );
+    for key in [key::Named::Space, to, key::Named::Enter] {
+        let event = key_event(keyboard::Key::Named(key), None, false);
+        send(&mut ui, &mut renderer, event);
+    }
+    // The button the dialog accepted by sends its message in the next frame.
+    let frame = window::Event::RedrawRequested(start + Duration::from_secs(2));
+    send(&mut ui, &mut renderer, Event::Window(frame));
+    Ok(messages)
+}
+
+/// The Enter that takes a row of the open list accepts the dialog behind it
+/// where the theme says it reaches the parent, as kde-breeze does (K185),
+/// not where the theme says nothing, and never on a row that asks the
+/// application for something.
+#[test]
+fn enter_on_a_row_reaches_the_dialog_where_the_theme_says_so() -> TestResult {
+    let kde = kde();
+    let unstated = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert_eq!(unstated.combo_box.list_enter_reaches_parent, None);
+    let home = key::Named::Home;
+    let end = key::Named::End;
+    assert_eq!(enter_in_a_dialog(&kde, home)?, ["one", "OK"]);
+    assert_eq!(enter_in_a_dialog(&kde, end)?, ["Custom…"]);
+    assert_eq!(enter_in_a_dialog(&unstated, home)?, ["one"]);
+    assert_eq!(enter_in_a_dialog(&unstated, end)?, ["Custom…"]);
+    Ok(())
+}
+
+/// A press on a row takes it; a press on the field while the list is open
+/// closes it and opens nothing; a press elsewhere closes it.
+#[test]
+fn the_pointer_takes_a_row_and_closes() -> TestResult {
+    let r = kde();
+    let all = options(4);
+    let picked = Picked::default();
+    let mut window = Window::new(framed(drop_down(&r, &all, None, &picked)?, None), SIZE)?;
+    let at = field(&window).ok_or("no field")?;
+    let open = |window: &Window<'_>| state(window).is_some_and(|s| s.list.open);
+    let _ = press(&mut window, at.center());
+    assert!(open(&window));
+    let _ = press(&mut window, at.center());
+    assert!(!open(&window), "a press on the field closes");
+    let _ = press(&mut window, at.center());
+    let _ = press(&mut window, Point::new(390.0, 390.0));
+    assert!(!open(&window), "a press elsewhere closes");
+    let _ = press(&mut window, at.center());
+    let (_, area) = list(&mut window).ok_or("no list")?;
+    let height = area.height / 4.0;
+    let _ = press(
+        &mut window,
+        Point::new(area.center_x(), area.y + 2.5 * height),
+    );
+    assert!(!open(&window), "a row taken closes");
+    assert_eq!(*picked.borrow(), ["Option 3"]);
+    Ok(())
+}
+
+/// A disabled drop-down is no Tab stop, opens on nothing, and is drawn
+/// `combo_box.field(DISABLED)`, without the shadow (D31).
+#[test]
+fn disabled() -> TestResult {
+    let r = kde();
+    let all = options(4);
+    let picked = Picked::default();
+    let ours = drop_down(&r, &all, None, &picked)?.enabled(false);
+    let mut window = Window::new(framed(ours, None), SIZE)?;
+    window.operate_chained(widget::operation::focusable::focus_next());
+    assert_eq!(window.focused(), None, "a Tab stop");
+    let at = field(&window).ok_or("no field")?;
+    let _ = press(&mut window, at.center());
+    assert!(list(&mut window).is_none(), "opened");
+    let look = drop_down_look(&r)?;
+    let fill = look
+        .field(false, false, 0, 0, None)
+        .and_then(|field| field.field.fill())
+        .ok_or("no disabled fill")?;
+    let pixels = shot(&mut window);
+    assert!(near(
+        px(&pixels, at.x + 3.0, at.center_y()),
+        over(Color::WHITE, fill),
+        1.0
+    ));
+    assert_eq!(
+        px(&pixels, at.center_x(), at.y + at.height + 0.5),
+        Some(WHITE),
+        "a shadow"
+    );
+    Ok(())
+}
+
+/// The field's shadow shows at rest and hovered and not while the list is
+/// open, under the pointer, pressed or focused alike (D31). A focus taken
+/// by a key is `FOCUS_VISIBLE`, by the pointer not.
+#[test]
+fn field_states() -> TestResult {
+    let r = kde();
+    let look = drop_down_look(&r)?;
+    for p in 0..POINTER.len() {
+        for f in 0..FOCUS.len() {
+            let open = look.field(true, true, p, f, None).ok_or("no open look")?;
+            assert!(!open.field.draws_shadow(), "open, pointer {p}, focus {f}");
+        }
+    }
+    let [rest, hovered] = [0, 1].map(|p| look.field(true, false, p, 0, None));
+    let [rest, hovered] = [
+        rest.ok_or("no look at rest")?,
+        hovered.ok_or("no hovered look")?,
+    ];
+    assert!(rest.field.draws_shadow(), "at rest");
+    assert!(hovered.field.draws_shadow(), "hovered");
+    let all = options(4);
+    let picked = Picked::default();
+    let mut window = Window::new(framed(drop_down(&r, &all, None, &picked)?, None), SIZE)?;
+    let at = drawn_field(&window, &r).ok_or("no field")?;
+    let below = |window: &mut Window<'_>| {
+        let pixels = shot(window);
+        px(&pixels, at.center_x(), at.y + at.height + 0.5)
+    };
+    assert_ne!(below(&mut window), Some(WHITE), "no shadow at rest");
+    let _ = press(&mut window, at.center());
+    let s = state(&window).ok_or("no state")?;
+    assert!(s.list.open && s.focus.field && !s.focus.by_key);
+    assert_eq!(s.focus_index(), 1);
+    let mut window = Window::new(framed(drop_down(&r, &all, None, &picked)?, None), SIZE)?;
+    let tab = key_event(keyboard::Key::Named(key::Named::Tab), None, false);
+    let _ = send(&mut window, tab, mouse::Cursor::Unavailable);
+    window.operate_chained(widget::operation::focusable::focus_next());
+    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    let s = state(&window).ok_or("no state")?;
+    assert_eq!(s.focus_index(), 2, "a focus by Tab is FOCUS_VISIBLE");
+    Ok(())
+}
+
+/// `on_open` is sent when the list opens, `on_close` when it closes, here
+/// by Escape in the list, with the Escape itself, and only once.
+#[test]
+fn opening_and_closing_are_told() -> TestResult {
+    let r = kde();
+    let all = options(4);
+    let picked = Picked::default();
+    let ours = drop_down(&r, &all, None, &picked)?.on_open(()).on_close(());
+    let mut window = Window::new(framed(ours, None), SIZE)?;
+    let at = field(&window).ok_or("no field")?;
+    let cursor = mouse::Cursor::Available(at.center());
+    let opened = window.event(
+        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+        cursor,
+    );
+    assert_eq!(opened.published, 1, "on_open");
+    let (_, closed) = send_told(
+        &mut window,
+        key_event(keyboard::Key::Named(key::Named::Escape), None, false),
+        cursor,
+    );
+    assert_eq!(closed, 1, "on_close with the Escape");
+    let again = window.redraw_at(iced_core::time::Instant::now());
+    assert_eq!(again.published, 0, "told twice");
+    Ok(())
+}
+
+/// A list whose texts the application changes while it is open keeps its
+/// current row among them and is as wide as the new widest text.
+#[test]
+fn a_list_filtered_while_open_keeps_its_current_row() -> TestResult {
+    let r = kde();
+    let look = drop_down_look(&r)?;
+    let size = look.list.text_size.ok_or("no row text size")?;
+    let line = look.row_line(size);
+    let long = vec![
+        "Option 1".to_owned(),
+        "A much longer option text".to_owned(),
+    ];
+    let short = vec!["A".to_owned()];
+    let font = iced::Font::DEFAULT;
+    let mut state = ListState::<Paragraph>::new();
+    state.open_on(Some(1), &long, font, size, line);
+    let wide = state.widest;
+    state.measure(&short, font, size, line);
+    assert_eq!(
+        state.current.get(),
+        Some(0),
+        "the current row kept among the rows"
+    );
+    assert!(
+        state.widest < wide,
+        "measured again: {} against {wide}",
+        state.widest
+    );
+    state.measure(&[], font, size, line);
+    assert_eq!(state.current.get(), None, "no row left");
+    Ok(())
+}
+
+/// The arrow is `marks.arrow` written at `combo_box.chevron`'s size,
+/// centred in the arrow's column at the field's end, in the chevron's
+/// colour: its darkest pixel in the column is that colour, and the label's
+/// room before the column holds none of it where nothing is chosen.
+#[test]
+fn the_arrow_is_drawn_in_its_column() -> TestResult {
+    let r = kde();
+    let look = drop_down_look(&r)?;
+    assert!(look.arrow.is_some(), "kde-breeze's arrow is not written");
+    let all = options(4);
+    let picked = Picked::default();
+    let mut window = Window::new(framed(drop_down(&r, &all, None, &picked)?, None), SIZE)?;
+    let at = field(&window).ok_or("no field")?;
+    let size = look.text_size.ok_or("no size")?;
+    let width = look.column(size);
+    let column_x = at.x + at.width - look.padding.right - width;
+    let pixels = shot(&mut window);
+    let darkest = |x0: f32, x1: f32| {
+        let mut darkest: Option<[u8; 3]> = None;
+        let mut x = x0;
+        while x < x1 {
+            for y in (at.y as usize + 3)..(at.y + at.height) as usize - 3 {
+                if let Some(p) = px(&pixels, x, y as f32) {
+                    let sum = |p: [u8; 3]| p.iter().map(|&c| u32::from(c)).sum::<u32>();
+                    if darkest.is_none_or(|d| sum(p) < sum(d)) {
+                        darkest = Some(p);
+                    }
+                }
+            }
+            x += 1.0;
+        }
+        darkest
+    };
+    let rest = look.field(true, false, 0, 0, None).ok_or("no field look")?;
+    let color = rest.arrow.color.ok_or("no arrow colour")?;
+    assert!(
+        near(darkest(column_x, column_x + width), color, 24.0),
+        "{:?}",
+        darkest(column_x, column_x + width)
+    );
+    Ok(())
+}
+
+/// K250: a drop-down that sizes itself to its rows is its leading line and
+/// padding, its widest text and `combo_box.text_end_room` wide: under
+/// kde-breeze, in both directions, the widest text and 36 (6 before it, the
+/// line 1 and the padding 5, and 30 after it); where the theme states no
+/// room (Adwaita), its widest text, its padding and the arrow's column, as
+/// iced's `PickList`.
+#[test]
+fn a_drop_down_sized_to_its_rows_ends_its_room_after_the_text() -> TestResult {
+    let mut all = options(3);
+    all.push("A wider option".to_owned());
+    let mut stated = 0;
+    for preset in [Preset::KdeBreeze, Preset::Adwaita] {
+        for direction in [Direction::Ltr, Direction::Rtl] {
+            let r = native_theme::Theme::preset(preset)
+                .resolve(&ThemeContext::light().with_direction(direction));
+            let look = drop_down_look(&r)?;
+            let picked = Picked::default();
+            let window = Window::new(framed(drop_down(&r, &all, None, &picked)?, None), SIZE)?;
+            let at = drawn_field(&window, &r).ok_or("no field")?;
+            let widest = state(&window)
+                .ok_or("no state")?
+                .measured
+                .iter()
+                .map(paragraph::Plain::min_width)
+                .fold(0.0, f32::max);
+            let pad = look.padding;
+            let leading = if look.rtl { pad.right } else { pad.left };
+            let size = match look.text_size {
+                Some(size) => size,
+                None => window.renderer.default_size().0,
+            };
+            if preset == Preset::KdeBreeze {
+                stated += 1;
+                // Each row's text as Qt measures it (K251); the empty
+                // placeholder has no glyph to measure.
+                let widest = state(&window)
+                    .ok_or("no state")?
+                    .measured
+                    .iter()
+                    .take(all.len())
+                    .map(|plain| bounding::text_width(plain.raw(), 1.0).ok_or("not measured"))
+                    .try_fold(0.0, |widest: f32, width| {
+                        width.map(|width| widest.max(width))
+                    })?;
+                assert_eq!(
+                    leading, 6.0,
+                    "{direction:?}: K250's leading line and padding"
+                );
+                assert_eq!(
+                    at.width,
+                    widest + 36.0,
+                    "{direction:?}: K250, widest {widest}"
+                );
+                continue;
+            }
+            assert_eq!(r.combo_box.text_end_room, None, "{preset:?}");
+            let want = widest + pad.left + pad.right + look.column(size);
+            let want = look
+                .min
+                .first()
+                .copied()
+                .flatten()
+                .map_or(want, |min| want.max(min));
+            assert_eq!(at.width, want, "{preset:?}, {direction:?}, widest {widest}");
+        }
+    }
+    assert_eq!(stated, 2, "kde-breeze states the room");
+    Ok(())
+}
+
+/// K250 at 10 pt (kde-measure/combo-width, `out_light_x1.txt`): a
+/// kde-breeze drop-down with no rows sizes itself by 7 times the advance of
+/// "x", 49, so its visible box is 49 and 36; a placeholder counts as one
+/// more row: under a wider placeholder it is as wide as with that text for
+/// its one row. With no rows and a placeholder, the wider of the two: the
+/// placeholder where it is wider than the 49 ("Wide item"), else the 49
+/// ("H").
+#[test]
+fn a_kde_drop_down_counts_no_rows_and_its_placeholder_as_k250_says() -> TestResult {
+    let r = kde();
+    let width = |rows: &[&str], placeholder: &str| -> Result<f32, Box<dyn std::error::Error>> {
+        let all: Vec<String> = rows.iter().map(|row| (*row).to_owned()).collect();
+        let picked = Picked::default();
+        let ours = drop_down(&r, &all, None, &picked)?.placeholder(placeholder);
+        let window = Window::new(framed(ours, None), SIZE)?;
+        Ok(drawn_field(&window, &r).ok_or("no field")?.width)
+    };
+    assert_eq!(width(&[], "")?, 49.0 + 36.0, "no rows");
+    assert_eq!(
+        width(&["H"], "Wide item")?,
+        width(&["Wide item"], "")?,
+        "the placeholder as a row"
+    );
+    let wide = width(&["Wide item"], "")?;
+    assert!(wide > 49.0 + 36.0, "\"Wide item\" {wide}");
+    assert_eq!(
+        width(&[], "Wide item")?,
+        wide,
+        "no rows, a wider placeholder"
+    );
+    assert_eq!(
+        width(&[], "H")?,
+        49.0 + 36.0,
+        "no rows, a narrower placeholder"
+    );
+    Ok(())
+}
+
+/// A paragraph of `text` in Noto Sans at kde-breeze's combo box label
+/// size, 10 pt, laid out as the drop-down lays its texts, and the families
+/// of the faces its glyphs come from.
+pub(crate) fn noto_sans(
+    text: &str,
+) -> Result<(Paragraph, Vec<String>), Box<dyn std::error::Error>> {
+    shaped_in(text, "Noto Sans")
+}
+
+/// [`noto_sans`] in the family `family`.
+fn shaped_in(
+    text: &str,
+    family: &'static str,
+) -> Result<(Paragraph, Vec<String>), Box<dyn std::error::Error>> {
+    let look = drop_down_look(&kde())?;
+    let size = look.text_size.ok_or("no label size")?;
+    shaped_at(text, family, size)
+}
+
+/// [`shaped_in`] at the size `size`, in pixels.
+fn shaped_at(
+    text: &str,
+    family: &'static str,
+    size: f32,
+) -> Result<(Paragraph, Vec<String>), Box<dyn std::error::Error>> {
+    use iced_widget::graphics::text as graphics;
+    let look = drop_down_look(&kde())?;
+    let paragraph = Paragraph::with_text(line_text(
+        text,
+        size,
+        look.line_box(size),
+        iced_core::Font::with_name(family),
+    ));
+    let mut system = graphics::font_system()
+        .write()
+        .map_err(|_| "no font system")?;
+    let db = system.raw().db();
+    let mut families = Vec::new();
+    for run in paragraph.buffer().layout_runs() {
+        for glyph in run.glyphs {
+            let face = db.face(glyph.font_id).ok_or("no face")?;
+            families.extend(face.families.iter().map(|(name, _)| name.clone()));
+        }
+    }
+    Ok((paragraph, families))
+}
+
+/// Why K251's figures in Noto Sans cannot be checked on this machine, as
+/// the core's worked example skips: the face iced's font system draws
+/// "Echo" in under Noto Sans is not static Noto Sans Regular; `None` where
+/// it is.
+pub(crate) fn not_static_noto_sans() -> Result<Option<String>, Box<dyn std::error::Error>> {
+    use iced_widget::graphics::text as graphics;
+    use iced_widget::graphics::text::cosmic_text::skrifa::string::StringId;
+    use iced_widget::graphics::text::cosmic_text::skrifa::{FontRef, MetadataProvider as _};
+    let (paragraph, _) = noto_sans("Echo")?;
+    let id = paragraph
+        .buffer()
+        .layout_runs()
+        .find_map(|run| run.glyphs.first().map(|glyph| glyph.font_id))
+        .ok_or("no glyph")?;
+    let mut system = graphics::font_system()
+        .write()
+        .map_err(|_| "no font system")?;
+    let system = system.raw();
+    let (index, weight) = {
+        let info = system.db().face(id).ok_or("no face")?;
+        (info.index, info.weight)
+    };
+    let font = system.get_font(id, weight).ok_or("no font")?;
+    let face = FontRef::from_index(font.data(), index).map_err(|error| format!("{error}"))?;
+    let named = |id| {
+        face.localized_strings(id)
+            .english_or_first()
+            .map(|name| name.to_string())
+    };
+    let family = named(StringId::FAMILY_NAME);
+    let style = named(StringId::SUBFAMILY_NAME);
+    let axes = face.axes().len();
+    let fits = family.as_deref() == Some("Noto Sans") && style.as_deref() == Some("Regular");
+    Ok((!fits || axes > 0).then(|| {
+        format!("the face is {family:?} {style:?} with {axes} axes, not static Noto Sans Regular")
+    }))
+}
+
+/// K251's worked example: "Echo" in Noto Sans at 10 pt (13 px) is 29 wide
+/// as Qt measures it, at scales 1 and 1.25 (kde-measure/combo-width,
+/// `out_light_x1.25.txt`: box 29), shaped by cosmic-text on iced's font
+/// system; skipped where the face is not static Noto Sans Regular.
+#[test]
+fn echo_is_29_wide_as_k251_works_it_out() -> TestResult {
+    if let Some(reason) = not_static_noto_sans()? {
+        println!("skipped: {reason}");
+        return Ok(());
+    }
+    let (paragraph, families) = noto_sans("Echo")?;
+    assert!(
+        !families.is_empty() && families.iter().all(|family| family == "Noto Sans"),
+        "{families:?}"
+    );
+    for scale in [1.0, 1.25] {
+        assert_eq!(
+            bounding::text_width(&paragraph, scale),
+            Some(29.0),
+            "at {scale}"
+        );
+    }
+    Ok(())
+}
+
+/// A text drawn wholly in a face of another family than the one asked
+/// for, a fallback face, is not measured by K251's rule, which was measured
+/// in the asked face alone: `None`, and the drop-down keeps its advance. A
+/// family no face of the font system has falls back for every glyph; so
+/// does a CJK word in Noto Sans, which has no CJK glyphs, where the
+/// machine's fonts give them.
+#[test]
+fn a_text_wholly_in_a_fallback_face_is_not_measured_by_k251s_rule() -> TestResult {
+    let absent = "No Such Family";
+    let (paragraph, families) = shaped_in("Echo", absent)?;
+    assert!(
+        !families.is_empty() && families.iter().all(|family| family != absent),
+        "{families:?}"
+    );
+    assert_eq!(
+        bounding::text_width(&paragraph, 1.0),
+        None,
+        "in {families:?}"
+    );
+    let (paragraph, families) = noto_sans("日本語")?;
+    println!("the CJK word's glyphs come from {families:?}");
+    assert_eq!(
+        bounding::text_width(&paragraph, 1.0),
+        None,
+        "in {families:?}"
+    );
+    Ok(())
+}
+
+/// Qt's widths of texts with a pair Noto Sans kerns across a break
+/// cosmic-text shapes the words of apart ("-T", -40 units in 1000), and of
+/// two without one, at 9 and 10 pt and scales 1 and 1.25.
+const KERNED_ACROSS: &str = include_str!("../../../tests/fixtures/qt-bounding-width-kerned.txt");
+
+/// cosmic-text breaks a word after a hyphen-minus and shapes each word
+/// apart, so the pairs Noto Sans kerns across one lose their kerning there;
+/// the width is read from the whole line shaped again, as Qt shapes it, and
+/// is Qt's for each text of [`KERNED_ACROSS`] at its size and scale.
+/// Skipped where the face is not static Noto Sans Regular.
+#[test]
+fn a_pair_kerned_across_a_word_break_is_measured_as_qt_kerns_it() -> TestResult {
+    if let Some(reason) = not_static_noto_sans()? {
+        println!("skipped: {reason}");
+        return Ok(());
+    }
+    let mut wrong = Vec::new();
+    let mut read = 0;
+    for row in KERNED_ACROSS
+        .lines()
+        .filter(|row| !row.starts_with('#') && !row.is_empty())
+    {
+        let [points, px, scale, qt, text] = row.split('\t').collect::<Vec<_>>()[..] else {
+            return Err(format!("not a row: {row:?}").into());
+        };
+        let (px, scale, qt): (f32, f32, f32) = (px.parse()?, scale.parse()?, qt.parse()?);
+        let (paragraph, families) = shaped_at(text, "Noto Sans", px)?;
+        assert!(
+            !families.is_empty() && families.iter().all(|family| family == "Noto Sans"),
+            "{text}: {families:?}"
+        );
+        let measured = bounding::text_width(&paragraph, scale);
+        if measured != Some(qt) {
+            wrong.push(format!(
+                "{text:?} at {points} pt, {scale}: {measured:?}, Qt {qt}"
+            ));
+        }
+        read += 1;
+    }
+    assert_eq!(read, 28, "the fixture's rows");
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
+/// A line whose characters belong to more than one script is not measured
+/// by K251's rule, which Qt shapes in runs of one script each: Latin and
+/// Greek, both in Noto Sans; Latin with Common characters (digits, a space,
+/// punctuation) is.
+#[test]
+fn a_line_of_two_scripts_is_not_measured_by_k251s_rule() -> TestResult {
+    if let Some(reason) = not_static_noto_sans()? {
+        println!("skipped: {reason}");
+        return Ok(());
+    }
+    let (paragraph, families) = noto_sans("Echo \u{3b1}\u{3b2}\u{3b3}")?;
+    assert!(
+        families.iter().all(|family| family == "Noto Sans"),
+        "{families:?}"
+    );
+    assert_eq!(bounding::text_width(&paragraph, 1.25), None);
+    let (paragraph, _) = noto_sans("Echo 12, (3).")?;
+    assert!(bounding::text_width(&paragraph, 1.25).is_some());
+    Ok(())
+}
+
+/// Each text is measured as Qt measures it (K251) once while its paragraph
+/// stays: a later layout keeps what was found, a refused text's `None`
+/// included, and takes the advance for that; a text that changed is
+/// measured again. Where the theme states no `combo_box.text_end_room`
+/// (Adwaita) no text is measured.
+#[test]
+fn a_drop_down_measures_each_text_once_while_its_paragraph_stays() -> TestResult {
+    type Widths = Vec<Option<Option<f32>>>;
+    let widths = |window: &Window<'_>| -> Result<Widths, &str> {
+        Ok(state(window).ok_or("no state")?.widths.clone())
+    };
+    let advance = |window: &Window<'_>| -> Result<f32, &str> {
+        let state = state(window).ok_or("no state")?;
+        Ok(state.measured.first().ok_or("no row")?.min_width())
+    };
+    let (first, second) = (vec!["Echo".to_owned()], vec!["Wolf".to_owned()]);
+    let r = kde();
+    let picked = Picked::default();
+    let mut window = Window::new(framed(drop_down(&r, &first, None, &picked)?, None), SIZE)?;
+    let found = widths(&window)?;
+    assert!(
+        matches!(found.as_slice(), [Some(_), Some(None)]),
+        "the row and the empty placeholder, each measured once: {found:?}"
+    );
+    // What a refused text keeps, in place of the row's own width: kept on
+    // the next layout, which takes the advance.
+    state_mut::<State<Paragraph>>(&mut window.tree)
+        .ok_or("no state")?
+        .widths = vec![Some(None), Some(None)];
+    window.relayout();
+    assert_eq!(widths(&window)?, vec![Some(None), Some(None)]);
+    let want = advance(&window)? + 36.0;
+    assert_eq!(drawn_field(&window, &r).ok_or("no field")?.width, want);
+    window.rebuild(framed(drop_down(&r, &second, None, &picked)?, None));
+    let row = state(&window)
+        .ok_or("no state")?
+        .measured
+        .first()
+        .map(|plain| bounding::text_width(plain.raw(), 1.0));
+    assert!(matches!(row, Some(Some(_))), "Wolf: {row:?}");
+    assert_eq!(widths(&window)?.first().copied(), Some(row), "Wolf");
+
+    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert_eq!(r.combo_box.text_end_room, None);
+    let window = Window::new(framed(drop_down(&r, &first, None, &picked)?, None), SIZE)?;
+    assert_eq!(widths(&window)?, vec![None, None]);
+    Ok(())
+}
+
+/// K250's texts at 10 pt as Qt measures them (K251): "H" 8, "Echo" 29,
+/// "Wide item" 62, "A longer item, number 12" 156, "Wolf" 30, "jiffy" 24;
+/// a kde-breeze drop-down in Noto Sans with one of them for its one row is
+/// that and 36 wide, and one with no rows under the placeholder "Wide item"
+/// 62 and 36; each at scales 1 and 1.25 (`out_light_x1.25.txt`: the same
+/// boxes), the drop-down laid out at the scale stated; skipped where the
+/// face is not static Noto Sans Regular.
+#[test]
+fn k250s_texts_are_as_wide_as_qt_measures_them() -> TestResult {
+    if let Some(reason) = not_static_noto_sans()? {
+        println!("skipped: {reason}");
+        return Ok(());
+    }
+    let readings = [
+        ("H", 8.0),
+        ("Echo", 29.0),
+        ("Wide item", 62.0),
+        ("A longer item, number 12", 156.0),
+        ("Wolf", 30.0),
+        ("jiffy", 24.0),
+    ];
+    let r = kde();
+    let width =
+        |rows: &[&str], placeholder: &str, scale: f32| -> Result<f32, Box<dyn std::error::Error>> {
+            let all: Vec<String> = rows.iter().map(|row| (*row).to_owned()).collect();
+            let picked = Picked::default();
+            let ours = drop_down(&r, &all, None, &picked)?
+                .placeholder(placeholder)
+                .font(iced_core::Font::with_name("Noto Sans"));
+            let window =
+                crate::scale::with_scale(Some(scale), || Window::new(framed(ours, None), SIZE))?;
+            Ok(drawn_field(&window, &r).ok_or("no field")?.width)
+        };
+    let mut wrong = Vec::new();
+    for scale in [1.0, 1.25] {
+        for (text, qt) in readings {
+            let (paragraph, families) = noto_sans(text)?;
+            assert!(
+                families.iter().all(|family| family == "Noto Sans"),
+                "{families:?}"
+            );
+            let measured = bounding::text_width(&paragraph, scale);
+            let field = width(&[text], "", scale)?;
+            if measured != Some(qt) || field != qt + 36.0 {
+                wrong.push(format!(
+                    "{text:?} at {scale}: {measured:?}, the field {field}; K251 {qt}"
+                ));
+            }
+        }
+        assert_eq!(width(&[], "Wide item", scale)?, 62.0 + 36.0, "at {scale}");
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
+/// A drop-down laid out without a [`crate::widgets::window_scale`]
+/// measures its texts at 1; laid out under one that states 1.25, again at
+/// 1.25, and under one at 1 again at 1; while the scale stays, nothing is
+/// measured again.
+#[test]
+fn a_drop_down_measures_its_texts_again_at_the_scale_its_layout_states() -> TestResult {
+    let r = kde();
+    let picked = Picked::default();
+    let rows = vec!["Echo".to_owned()];
+    let mut window = Window::new(framed(drop_down(&r, &rows, None, &picked)?, None), SIZE)?;
+    let measured_at = |window: &Window<'_>| state(window).map(|state| state.measured_at);
+    assert_eq!(measured_at(&window), Some(Some(1.0)));
+    for scale in [1.25, 1.0] {
+        crate::scale::with_scale(Some(scale), || window.relayout());
+        assert_eq!(measured_at(&window), Some(Some(scale)));
+        let widths = state(&window).map(|state| state.widths.clone());
+        assert!(
+            widths.is_some_and(|widths| widths.iter().all(Option::is_some)),
+            "measured at {scale}"
+        );
+        // A refused width planted: kept while the scale stays.
+        if let Some(state) = state_mut::<State<Paragraph>>(&mut window.tree) {
+            state.widths = vec![Some(None), Some(None)];
+        }
+        crate::scale::with_scale(Some(scale), || window.relayout());
+        assert_eq!(
+            state(&window).map(|state| state.widths.clone()),
+            Some(vec![Some(None), Some(None)]),
+            "at {scale}, kept"
+        );
+    }
+    Ok(())
+}
+
+/// A stated `combo_box.text_end_room` that leaves less than the trailing
+/// padding and the arrow's column after the widest text would lay that
+/// text under the arrow: the drop-down reports it, in both directions; so
+/// it does a room that is negative or not finite, which is no width at all,
+/// rather than size itself as iced's `PickList` does. The resolver keeps a
+/// patched 10 and -1 and drops a patched NaN, so the resolved theme is
+/// given the ones not finite itself.
+#[test]
+fn a_room_after_the_text_narrower_than_the_arrow_is_reported() -> TestResult {
+    let all = options(3);
+    let rooms = [10.0, -1.0, f32::NAN, f32::INFINITY, f32::NEG_INFINITY];
+    for (direction, stated) in [Direction::Ltr, Direction::Rtl]
+        .into_iter()
+        .flat_map(|direction| rooms.map(|room| (direction, room)))
+    {
+        let context = ThemeContext::light().with_direction(direction);
+        let r = if stated.is_finite() {
+            let room = native_theme::ComboBoxPatch::new().text_end_room(stated);
+            let patch =
+                ThemePatch::new().widget_rules(native_theme::WidgetPatchMap::new().combo_box(room));
+            let r = native_theme::Theme::preset(Preset::KdeBreeze)
+                .with_patch(patch)
+                .resolve(&context);
+            assert_eq!(r.combo_box.text_end_room, Some(stated));
+            r
+        } else {
+            let mut r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&context);
+            r.combo_box.text_end_room = Some(stated);
+            r
+        };
+        let picked = Picked::default();
+        match drop_down(&r, &all, None, &picked) {
+            Err(error) => assert_eq!(error, crate::Unmapped("combo_box.text_end_room")),
+            Ok(_) => return Err(format!("{direction:?}: a room of {stated} taken").into()),
+        }
+    }
+    Ok(())
+}
+
+/// Where the theme states neither the arrow's column, a written arrow, the
+/// chevron's size nor the label's, the arrow's column waits for the
+/// renderer's text size: a stated `combo_box.text_end_room` narrower than
+/// the field's trailing padding alone is reported, in both directions, and
+/// one as wide as that padding is taken. Every preset states the chevron's
+/// size, so the look is adwaita's (no column, no written arrow) with the
+/// chevron's and the label's sizes taken out.
+#[test]
+fn a_room_narrower_than_the_padding_is_reported_where_no_column_is_known() -> TestResult {
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let context = ThemeContext::light().with_direction(direction);
+        let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&context);
+        let mut look = drop_down_look(&r)?;
+        look.column = None;
+        look.arrow = None;
+        look.arrow_size = None;
+        look.text_size = None;
+        assert_eq!(look.column_of(look.text_size), None, "{direction:?}");
+        let trailing = if direction == Direction::Rtl {
+            look.padding.left
+        } else {
+            look.padding.right
+        };
+        assert!(
+            trailing > 1.0,
+            "{direction:?}: a trailing padding of {trailing}"
+        );
+        look.text_end_room = Some(trailing - 1.0);
+        assert_eq!(
+            room_after_text(&look),
+            Err(crate::Unmapped("combo_box.text_end_room")),
+            "{direction:?}"
+        );
+        look.text_end_room = Some(trailing);
+        assert_eq!(room_after_text(&look), Ok(()), "{direction:?}");
+    }
+    Ok(())
+}

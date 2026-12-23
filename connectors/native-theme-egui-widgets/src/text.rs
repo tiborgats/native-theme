@@ -1,0 +1,325 @@
+//! A text style of the theme as egui lays it: its face, its size and its line box.
+
+use std::sync::Arc;
+
+use native_theme_egui::egui;
+use native_theme_egui::egui::layers::ShapeIdx;
+use native_theme_egui::native_theme::{TextStated, TextStyle};
+use native_theme_egui::{ThemeAtlas, text_color_of};
+
+use crate::scope;
+
+/// `text`'s font in `ui`: its size where stated, lowered to the atlas's `text_size_cap`, else the
+/// `Body` slot's of the `Ui`'s style, in the family the atlas draws it in
+/// (`ThemeAtlas::font_family`).
+pub(crate) fn font(ui: &egui::Ui, atlas: &ThemeAtlas, text: &TextStyle) -> egui::FontId {
+    let size = text
+        .stated
+        .contains(TextStated::SIZE_PX)
+        .then_some(text.size_px)
+        .and_then(scope::length)
+        .filter(|size| *size > 0.0)
+        .map(|size| atlas.text_size_cap().map_or(size, |cap| size.min(cap)));
+    let size = size.unwrap_or_else(|| egui::TextStyle::Body.resolve(ui.style()).size);
+    egui::FontId::new(size, atlas.font_family(text))
+}
+
+/// The font egui letters a button in: `ButtonStyle`'s
+/// (`egui-0.38.0/src/theme/default_style.rs`, `StyleProvider<ButtonStyle>`), the style's
+/// `override_font_id`, else its Body.
+pub(crate) fn button_font(style: &egui::Style) -> egui::FontId {
+    let own = style.override_font_id.clone();
+    own.unwrap_or_else(|| egui::TextStyle::Body.resolve(style))
+}
+
+/// `words` in `text`'s font, its line box where stated, and its colour where stated (else the
+/// text colour it is painted in).
+pub(crate) fn rich(
+    ui: &egui::Ui,
+    atlas: &ThemeAtlas,
+    text: &TextStyle,
+    words: impl Into<String>,
+) -> egui::RichText {
+    let rich = egui::RichText::new(words)
+        .font(font(ui, atlas, text))
+        .line_height(line_height(text));
+    match text_color_of(text) {
+        Some(color) => rich.color(color),
+        None => rich,
+    }
+}
+
+/// `text`'s line box where stated.
+pub(crate) fn line_height(text: &TextStyle) -> Option<f32> {
+    text.stated
+        .contains(TextStated::LINE_HEIGHT)
+        .then_some(text.line_height)
+        .and_then(scope::length)
+}
+
+/// `words` for egui's `Label` or `Link` in `ui`, which lays a plain text in its face's row: in
+/// `text`'s line box where it states one; as they are where the application has formatted them, and
+/// in a row that wraps, beside the labels of which a link stands.
+pub(crate) fn lined(
+    ui: &egui::Ui,
+    words: egui::WidgetText,
+    text: Option<&TextStyle>,
+) -> egui::WidgetText {
+    match (words, text.and_then(line_height)) {
+        (egui::WidgetText::Text(words), Some(line)) if !wraps(ui) => {
+            egui::RichText::new(words).line_height(Some(line)).into()
+        }
+        (words, _) => words,
+    }
+}
+
+/// Whether `ui` is a row that wraps.
+fn wraps(ui: &egui::Ui) -> bool {
+    ui.layout().main_wrap() && ui.layout().is_horizontal()
+}
+
+/// What `text` states between two lines of a paragraph, where that is not nothing.
+pub(crate) fn line_gap(text: Option<&TextStyle>) -> Option<f32> {
+    let gap = text.and_then(|text| text.line_gap);
+    gap.filter(|gap| gap.is_finite() && *gap != 0.0)
+}
+
+/// `galley` with `text`'s [`line_gap`] between each two of its lines, in whole pixels from the
+/// first line's top, the first line where it was and the last one's room its own.
+pub(crate) fn gapped(mut galley: Arc<egui::Galley>, text: Option<&TextStyle>) -> Arc<egui::Galley> {
+    let Some(gap) = line_gap(text).filter(|_| galley.rows.len() > 1) else {
+        return galley;
+    };
+    let ppp = galley.pixels_per_point;
+    let laid = Arc::make_mut(&mut galley);
+    let (mut down, mut moved) = (0.0, 0.0);
+    let mut painted = egui::Rect::NOTHING;
+    for (at, row) in laid.rows.iter_mut().enumerate() {
+        if at > 0 {
+            down += gap;
+            moved = (down * ppp).round() / ppp;
+        }
+        row.pos.y += moved;
+        painted |= row.visuals.mesh_bounds.translate(row.pos.to_vec2());
+    }
+    laid.rect.max.y += moved;
+    laid.mesh_bounds = painted;
+    galley
+}
+
+/// `words` for a widget of egui's that lays its text in `ui` by itself: laid here with `text`'s
+/// [`line_gap`] where they take several lines, in `mode` (`None`, the `Ui`'s own) and, where they
+/// name no font, in `font`; as they are otherwise, and in a row that wraps, whose texts egui
+/// begins beside the widget before them.
+pub(crate) fn several(
+    ui: &egui::Ui,
+    words: egui::WidgetText,
+    text: Option<&TextStyle>,
+    mode: Option<egui::TextWrapMode>,
+    font: impl Into<egui::FontSelection>,
+) -> egui::WidgetText {
+    if line_gap(text).is_none() || wraps(ui) {
+        return words;
+    }
+    let galley = words
+        .clone()
+        .into_galley(ui, mode, ui.available_width(), font);
+    if galley.rows.len() <= 1 {
+        return words;
+    }
+    gapped(galley, text).into()
+}
+
+/// The top `galley` is painted at in a box whose middle is at `middle`: its own middle on it, and,
+/// where `text`, the style it is drawn in, states `centre_baseline`, moved by whole pixels from
+/// there onto the row Qt lays the text's baseline on (kde-more.md K188).
+pub(crate) fn centred(
+    ctx: &egui::Context,
+    galley: &egui::Galley,
+    middle: f32,
+    text: Option<&TextStyle>,
+) -> f32 {
+    let top = middle - 0.5 * galley.size().y;
+    let on_row = text.and_then(|text| on_row(ctx.pixels_per_point(), galley, top, middle, text));
+    on_row.unwrap_or(top)
+}
+
+/// What `add` adds to `ui`, each line of text it paints there in `text`'s size moved by whole
+/// pixels onto the row of `text`'s `centre_baseline`, counted from the line's own middle, where
+/// egui has put the middle of the box it is in ([`centred`]); as egui paints it where `text`
+/// states none.
+pub(crate) fn settled<R>(
+    ui: &mut egui::Ui,
+    text: Option<&TextStyle>,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    settled_round(ui, text, |middle| middle, add).0
+}
+
+/// [`settled`], counted from what `middle` makes of a line's own middle; and how far down the
+/// last line went.
+pub(crate) fn settled_round<R>(
+    ui: &mut egui::Ui,
+    text: Option<&TextStyle>,
+    middle: impl Fn(f32) -> f32,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> (R, f32) {
+    let first = next_shape(ui);
+    let out = add(ui);
+    let mut down = 0.0;
+    if let Some(text) = text.filter(|text| text.centre_baseline.is_some()) {
+        let ppp = ui.ctx().pixels_per_point();
+        each_shape(ui, first, |shape| {
+            if let egui::Shape::Text(line) = shape {
+                let top = line.pos.y;
+                let middle = middle(top + 0.5 * line.galley.size().y);
+                if let Some(to) = on_row(ppp, &line.galley, top, middle, text) {
+                    line.pos.y = to;
+                    down = to - top;
+                }
+            }
+        });
+    }
+    (out, down)
+}
+
+/// Which of Qt's widths of a text [`qt_width`] gives.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum QtWidth {
+    /// `QFontMetrics::boundingRect(text).width()` (K251), what a drop-down sizes its rows by
+    /// (`native_theme_egui::fonts::bounding_width`).
+    Bounding,
+    /// `QFontMetrics::size(Qt::TextShowMnemonic, text).width()` (K257), what a tab and a text
+    /// tool button size their label by (`native_theme_egui::fonts::natural_width`).
+    Natural,
+    /// `QFontMetrics::horizontalAdvance(u' ')` (K258), the space a text tool button keeps two of
+    /// beside its label (`native_theme_egui::fonts::space_advance`), whatever the text.
+    Space,
+}
+
+/// The widths [`qt_width`] measured in the last pass and in this one, by rule, face (its name and
+/// its data), size, scale and text: a text measured in neither is shaped again, so the store
+/// holds the texts of two passes at most, as egui's own cache of laid texts.
+#[derive(Clone, Default)]
+struct Measured {
+    pass: u64,
+    now: std::collections::HashMap<egui::Id, Option<f32>>,
+    last: std::collections::HashMap<egui::Id, Option<f32>>,
+}
+
+/// `text` in `font` as Qt measures it by `rule` at the scale it is drawn at, `ctx`'s pixels per
+/// point, kept from pass to pass while it is asked for; `None` where the rule does not reach the
+/// text or its face (the connector's `fonts` module says where).
+pub(crate) fn qt_width(
+    ctx: &egui::Context,
+    font: &egui::FontId,
+    text: &str,
+    rule: QtWidth,
+) -> Option<f32> {
+    // the face by its name and its data, which an application may replace under the same name
+    let (face, data) = ctx.fonts(|f| {
+        let defs = f.definitions();
+        let face = defs.families.get(&font.family)?.first()?;
+        let data = Arc::as_ptr(defs.font_data.get(face)?);
+        Some((face.clone(), data))
+    })?;
+    let scale = ctx.pixels_per_point();
+    let key = egui::Id::unique((rule, face, data, font, scale.to_bits(), text));
+    let store = egui::Id::unique("native_theme_egui_widgets::text::Measured");
+    let pass = ctx.cumulative_pass_nr();
+    let known = ctx.data_mut(|d| {
+        let measured = d.get_temp_mut_or_default::<Measured>(store);
+        if measured.pass != pass {
+            measured.last = std::mem::take(&mut measured.now);
+            measured.pass = pass;
+        }
+        let known = measured.now.get(&key).copied();
+        known.or_else(|| {
+            let last = measured.last.remove(&key)?;
+            measured.now.insert(key, last);
+            Some(last)
+        })
+    });
+    if let Some(known) = known {
+        return known;
+    }
+    let width = ctx.fonts(|f| {
+        let defs = f.definitions();
+        match rule {
+            QtWidth::Bounding => native_theme_egui::fonts::bounding_width(defs, font, text, scale),
+            QtWidth::Natural => native_theme_egui::fonts::natural_width(defs, font, text, scale),
+            QtWidth::Space => native_theme_egui::fonts::space_advance(defs, font),
+        }
+    });
+    ctx.data_mut(|d| {
+        let measured = d.get_temp_mut_or_default::<Measured>(store);
+        measured.now.insert(key, width);
+    });
+    width
+}
+
+/// The natural width of `galley`'s text as Qt sizes a label ([`QtWidth::Natural`]), in the font
+/// of its first section, each `&` counted as egui draws it ([`as_qt_label`]); `None` where the
+/// rule does not reach that face or the text, or `galley` has no section.
+pub(crate) fn natural_width(ctx: &egui::Context, galley: &egui::Galley) -> Option<f32> {
+    let font = &galley.job.sections.first()?.format.font_id;
+    qt_width(ctx, font, &as_qt_label(galley.text()), QtWidth::Natural)
+}
+
+/// `text` as egui draws it, written as a Qt label: each `&` doubled, which Qt shows as one, as
+/// egui shows every `&` it is given ([`QtWidth::Natural`] drops a single one, a mnemonic).
+pub(crate) fn as_qt_label(text: &str) -> String {
+    text.replace('&', "&&")
+}
+
+/// The index of the next shape painted in `ui`'s layer.
+pub(crate) fn next_shape(ui: &egui::Ui) -> ShapeIdx {
+    ui.ctx()
+        .graphics_mut(|graphics| graphics.entry(ui.layer_id()).next_idx())
+}
+
+/// Hands `change` each shape painted in `ui`'s layer since `first` was the next.
+pub(crate) fn each_shape(ui: &egui::Ui, first: ShapeIdx, mut change: impl FnMut(&mut egui::Shape)) {
+    ui.ctx().graphics_mut(|graphics| {
+        let list = graphics.entry(ui.layer_id());
+        for at in first.0..list.next_idx().0 {
+            list.mutate_shape(ShapeIdx(at), |clipped| change(&mut clipped.shape));
+        }
+    });
+}
+
+/// `top`, where `galley` would be painted, moved by whole pixels so that its baseline is on the
+/// pixel row `text`'s `centre_baseline` below `middle` falls on, the nearest, a half the lower
+/// one. `None` where `text` states none, or `galley` is not one line in `text`'s size, which the
+/// figure belongs to.
+pub(crate) fn on_row(
+    ppp: f32,
+    galley: &egui::Galley,
+    top: f32,
+    middle: f32,
+    text: &TextStyle,
+) -> Option<f32> {
+    let below = text.centre_baseline.filter(|below| below.is_finite())?;
+    let [row] = galley.rows.as_slice() else {
+        return None;
+    };
+    let glyph = row.glyphs.first()?;
+    if galley.job.sections.first()?.format.font_id.size != text.size_px {
+        return None;
+    }
+    // epaint paints a galley from the whole pixel its top is nearest to
+    let from = (top * ppp).round();
+    let own = from + (row.pos.y + glyph.pos.y) * ppp;
+    let wanted = ((middle + below) * ppp + 0.5).floor();
+    Some((from + (wanted - own).round()) / ppp)
+}
+
+/// `rich` laid as one line, cut with an ellipsis at `width`.
+pub(crate) fn line(ui: &egui::Ui, rich: egui::RichText, width: f32) -> Arc<egui::Galley> {
+    egui::WidgetText::from(rich).into_galley(
+        ui,
+        Some(egui::TextWrapMode::Truncate),
+        width,
+        egui::FontSelection::Default,
+    )
+}

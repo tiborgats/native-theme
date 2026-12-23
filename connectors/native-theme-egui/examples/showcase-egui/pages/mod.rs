@@ -36,6 +36,8 @@ pub(crate) struct DemoState {
     pub selectable: usize,
     pub radio: usize,
     pub combo: usize,
+    pub fruit: String,
+    pub listed_colour: usize,
     pub text: String,
     pub hint: String,
     pub completion: String,
@@ -43,6 +45,8 @@ pub(crate) struct DemoState {
     pub password: String,
     pub code: String,
     pub number: f32,
+    pub copies: f64,
+    pub ratio: f64,
     pub angle: f32,
     pub date: jiff::civil::Date,
     pub slider: f64,
@@ -83,7 +87,18 @@ pub(crate) struct DemoState {
     pub basic_slider: f64,
     pub basic_tab: usize,
     pub basic_segment: usize,
-    pub basic_list: usize,
+    /// The Basic page's list row selected, none where a Ctrl+click took the selection away.
+    pub basic_list: Option<usize>,
+    /// The Basic list's current item, the row the keys act on (kde-more.md K271).
+    pub basic_list_current: Option<usize>,
+    /// Whether a row of the Basic page's list had the keyboard focus in an active window in the
+    /// last pass.
+    pub basic_list_focused: bool,
+    /// Whether the pointer went down on the Basic list in the last pass.
+    pub basic_list_pressed: bool,
+    /// One page of the Basic list as the last pass laid it: its rows wholly in view less one
+    /// (kde-more.md K275 (3)).
+    pub basic_list_page: usize,
     /// The Basic page's number input, its focused field, and whether that field was given the
     /// keyboard focus yet (once, at the start).
     pub basic_number: f64,
@@ -94,6 +109,14 @@ pub(crate) struct DemoState {
     /// The Basic Segmented control's width as egui last laid it out, which the page's column
     /// count holds (M9-166); 0 until it is first drawn.
     pub segmented_width: f32,
+    /// The Overlays page menu's checkable item, on at start, and which of its two choices is
+    /// chosen.
+    pub menu_checked: bool,
+    pub menu_choice: usize,
+    /// The Containers page side bar's page, the first at start.
+    pub sidebar_page: usize,
+    /// Whether the Containers page side bar had the keyboard focus in the last pass.
+    pub sidebar_focused: bool,
 }
 
 impl Default for DemoState {
@@ -111,6 +134,8 @@ impl Default for DemoState {
             selectable: 0,
             radio: 0,
             combo: 0,
+            fruit: "Apple".to_owned(),
+            listed_colour: 14,
             text: "Single line".to_string(),
             hint: String::new(),
             completion: String::new(),
@@ -118,6 +143,8 @@ impl Default for DemoState {
             password: "secret".to_string(),
             code: "fn main() {\n    println!(\"hello\");\n}".to_string(),
             number: 42.0,
+            copies: 1.0,
+            ratio: 0.5,
             angle: std::f32::consts::FRAC_PI_4,
             date: DEMO_DATE,
             slider: 40.0,
@@ -149,12 +176,20 @@ impl Default for DemoState {
             basic_slider: 40.0,
             basic_tab: 0,
             basic_segment: 1,
-            basic_list: 1,
+            basic_list: Some(1),
+            basic_list_current: None,
+            basic_list_focused: false,
+            basic_list_pressed: false,
+            basic_list_page: 0,
             basic_number: basic::NUMBER,
             basic_focused: "Focused".to_string(),
             basic_focus_given: false,
             content_width: 0.0,
             segmented_width: 0.0,
+            menu_checked: true,
+            menu_choice: 0,
+            sidebar_page: 0,
+            sidebar_focused: false,
         }
     }
 }
@@ -244,6 +279,58 @@ pub(crate) fn text_area_frame(
     }
 }
 
+/// The field whose part [`paint_field_edges`] reads: the single-line one (`input.field`) or the
+/// multi-line one (`text_area.field`).
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Field {
+    Input,
+    TextArea,
+}
+
+/// The line of a field the installed 0.8.0 theme `r` lines on some sides only, which no one
+/// `egui::Stroke` holds: `native_theme_egui::input_frame` and `text_area_frame` then stroke no
+/// side, and the line of the state `field` is in (`DISABLED` disabled, `FOCUSED` with the focus,
+/// `HOVER` under the pointer, else at rest; the theme's answer for that state) is painted here
+/// side by side over its rect (`native_theme_egui::paint_edges`; 0.8.3 spec, the egui part,
+/// E8). Nothing where `framed` is false, the field in egui's own frame, or where the theme does
+/// not line the field at rest on some sides only, by the frames' own test: a line alike on every
+/// side, which the frame strokes, or none.
+pub(crate) fn paint_field_edges(
+    ui: &egui::Ui,
+    field: &egui::Response,
+    r: Option<&native_theme::ResolvedTheme>,
+    (which, framed): (Field, bool),
+) {
+    use native_theme::WidgetState as S;
+    let Some(r) = r.filter(|_| framed) else {
+        return;
+    };
+    let part = |state| match which {
+        Field::Input => r.input.field(state),
+        Field::TextArea => r.text_area.field(state),
+    };
+    // the frames' own test (`input_frame`, `text_area_frame`): a line on some sides only, which
+    // no one `egui::Stroke` holds, so that the frame strokes no side
+    let rest = part(S::NONE);
+    let by_side = native_theme_egui::stroke_width_of(&rest).is_none()
+        && native_theme_egui::edge_strokes_of(&rest)
+            .iter()
+            .any(Option::is_some);
+    if !by_side {
+        return;
+    }
+    let state = if !field.enabled() {
+        S::DISABLED
+    } else if field.has_focus() {
+        S::FOCUSED
+    } else if field.hovered() {
+        S::HOVER
+    } else {
+        S::NONE
+    };
+    native_theme_egui::paint_edges(ui.painter(), field.rect, &part(state));
+}
+
 /// A `TextEdit` in the frame [`field_frame`] gives, or in egui's own where it gives none.
 pub(crate) trait Framed {
     fn framed(self, frame: Option<egui::Frame>) -> Self;
@@ -258,36 +345,6 @@ impl Framed for egui::TextEdit<'_> {
     }
 }
 
-/// A dialog extent the theme states, less the frame's own margins and stroke,
-/// floored at `0.0` and passed only when finite: `Ui::set_min_*` debug-assert a
-/// size of at least `0.0` (`egui/src/ui.rs:739-743`, `:749-753`), and
-/// `set_max_*` reach the same assert through `Placer` and `Layout`
-/// (`egui/src/placer.rs:233-234`, `egui/src/layout.rs:584-587`).
-pub(crate) fn inner_extent(stated: f32, frame: &egui::Frame, horizontal: bool) -> Option<f32> {
-    let (a, b, c, d) = if horizontal {
-        (
-            frame.inner_margin.left,
-            frame.inner_margin.right,
-            frame.outer_margin.left,
-            frame.outer_margin.right,
-        )
-    } else {
-        (
-            frame.inner_margin.top,
-            frame.inner_margin.bottom,
-            frame.outer_margin.top,
-            frame.outer_margin.bottom,
-        )
-    };
-    let margins = f32::from(a) + f32::from(b) + f32::from(c) + f32::from(d);
-    let inner = stated - margins - 2.0 * frame.stroke.width;
-    if inner.is_finite() {
-        Some(inner.max(0.0))
-    } else {
-        None
-    }
-}
-
 /// What the page draws above its `ScrollArea`, which never scrolls: the Containers page's
 /// nested panels, which egui does not clip to a scrolled page (`containers::nested_panels`).
 /// Whether the page shown draws something fixed above its scrolling part ([`show_fixed`]).
@@ -297,7 +354,8 @@ pub(crate) fn has_fixed(app: &App) -> bool {
 
 pub(crate) fn show_fixed(app: &mut App, ui: &mut egui::Ui) {
     if app.settings.page == Page::Containers {
-        containers::nested_panels(&mut app.registry, ui);
+        let chosen = app.chosen_icons();
+        containers::nested_panels(&mut app.registry, &mut app.demo_state, &chosen, ui);
     }
 }
 

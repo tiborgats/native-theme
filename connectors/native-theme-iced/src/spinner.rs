@@ -1,19 +1,32 @@
-//! [`Spinner`]: the icon set's loading indicator, or an arc at the theme's stroke.
+//! [`Spinner`]: the busy icon of the theme, the icon set's loading indicator,
+//! or an arc at the theme's stroke.
 
+use std::cell::Cell;
 use std::f32::consts::TAU;
 use std::num::NonZeroU32;
+use std::sync::Arc;
 use std::time::Duration;
 
-use iced_core::{Color, Element, Length, Radians, Rectangle, Rotation, Theme, mouse};
+use iced_core::layout::{self, Layout};
+use iced_core::renderer;
+use iced_core::time::Instant;
+use iced_core::widget::{Tree, Widget, tree};
+use iced_core::{
+    Clipboard, Color, Element, Event, Length, Point, Radians, Rectangle, Shell, Size, Theme, mouse,
+    window,
+};
 use iced_widget::canvas::{self, Path, Stroke};
 use iced_widget::graphics::geometry;
 use native_theme::icons::{
     AnimatedIcon, IconData, IconSet, TransformAnimation, load_icon_indicator,
 };
+use native_theme::rasterize::rasterize_svg;
 
+use crate::fade::{Fade, Motion};
 use crate::icons::{
     animated_frames_to_svg_handles_for, set_svg_handle, spin_rotation_radians, to_image_handle,
 };
+use crate::widgets::{own_colors_at, state_mut, state_of};
 
 /// The painted arc's sweep, in degrees: the widest egui's `Spinner` draws
 /// (egui 0.36.2 `src/widgets/spinner.rs:48-49`, `240°` times the sine of the
@@ -22,28 +35,40 @@ use crate::icons::{
 /// model states the arc's diameter, stroke width and colour, not its sweep.
 const SWEEP_DEGREES: f32 = 240.0;
 
-/// The arc's period where the theme states none, in milliseconds: a turn a
-/// second, egui's `Spinner`'s speed (egui 0.36.2
+/// The period of the arc and of the busy icon where the theme states none, in
+/// milliseconds: a turn a second, egui's `Spinner`'s speed (egui 0.36.2
 /// `src/widgets/spinner.rs:47-48`, the start angle `time * TAU`).
-const ARC_PERIOD_MS: u32 = 1000;
+const PERIOD_MS: NonZeroU32 = NonZeroU32::MIN.saturating_add(999);
 
-/// A loading indicator `spinner.diameter` across.
+/// A loading indicator `spinner.diameter` across, centred in a square of
+/// `spinner.room` where the theme states one. `spinner.kind` says which of
+/// three it is.
 ///
-/// **The icon set's indicator first.** Where the icon set has an animated
+/// **The busy icon** (`SpinnerKind::Icon`): the icon of the role
+/// `IconRole::StatusBusy` of the icon set, and for a freedesktop set of the
+/// icon theme, given, in the theme's colours
+/// ([`role_icon_to_svg_handle`](crate::icons::role_icon_to_svg_handle)),
+/// turned once per `spinner.period_ms`, once a second where unstated. A set
+/// without the icon gets the arc.
+///
+/// **The icon set's indicator**, where the theme states no kind. Where the
+/// icon set has an animated
 /// indicator — `native_theme::icons::load_icon_indicator`, for a freedesktop
 /// set of the icon theme given (the system's where `None`) — that indicator
-/// is drawn at `spinner.diameter`, recoloured `spinner.color` for the
+/// is drawn, recoloured `spinner.color` for the
 /// monochrome bundled sets (Material, Lucide). A freedesktop indicator keeps
 /// its own colours, except that its `currentColor` is filled in with
 /// `colors.window.foreground` where the document sets no `color` of its own
 /// (`native_theme::icons::fill_current_color`): a symbolic
 /// `process-working-symbolic` (GNOME's spinner) is drawn in the text colour,
 /// while Breeze's (whose stylesheet states its colour) keeps Breeze's colours.
-/// It plays one frame per `frame_duration_ms` or rotates once per
+/// It plays one frame per `frame_duration_ms`, or rotates once per
+/// `spinner.period_ms`, where that is unstated once per its
 /// `TransformAnimation::Spin` period, and holds on its first frame under
 /// reduced motion.
 ///
-/// **An arc otherwise.** Where the set has none (`SfSymbols`, `SegoeFluent`,
+/// **An arc otherwise** (`SpinnerKind::Arc`), and where the set has none
+/// (`SfSymbols`, `SegoeFluent`,
 /// or its icon feature is off), where no frame of a frame sequence is SVG (its
 /// frames go through `icons::animated_frames_to_svg_handles_for`, which
 /// leaves RGBA frames out), or where a turned image is neither SVG nor RGBA,
@@ -51,11 +76,29 @@ const ARC_PERIOD_MS: u32 = 1000;
 /// in `spinner.color` at `spinner.stroke_width`, rotating once per
 /// `spinner.period_ms` where the theme states it, else once a second (the
 /// widest sweep of egui's `Spinner` and its speed). Under reduced motion it
-/// stands still at angle 0. The period turns the arc alone: an icon set's
-/// indicator keeps its own frame duration or turn.
+/// stands still at angle 0. A period never changes the frame duration of an
+/// indicator made of frames.
+///
+/// It **fades** in as `spinner.fade` states it from its first frame on, and
+/// out where [`Spinner::running`] stops it; at once where the theme states no
+/// fade, one of 0 ms, or less motion.
 ///
 /// `spinner.min_diameter` is not read: the spinner offers no size of its own
 /// for it to bound.
+///
+/// An SVG that turns is rasterised once, at the scale
+/// [`window_scale`](crate::widgets::window_scale) states, raised to a whole
+/// one, and its pixels turned; where none states one, at twice the diameter,
+/// sharp in a window at scale 2, a little harder-edged below it and softer
+/// above.
+///
+/// **iced's software renderer** (tiny-skia) places a picture at a whole
+/// number of its own pixels and turns it about the place asked for. The
+/// spinner asks for such a place, which a scrolled page keeps where a whole
+/// number of the picture's pixels make one of the window's logical ones: an
+/// SVG at a `diameter` that is a whole number. Any other picture turns up to
+/// one of its own pixels off its middle in a scrolled page, each way, and so
+/// circles by as much.
 ///
 /// **Build it once** per theme and icon set -- [`crate::spinner()`] reads the
 /// icon theme from the file system and recolours every frame -- and call
@@ -83,10 +126,15 @@ const ARC_PERIOD_MS: u32 = 1000;
 pub struct Spinner {
     drawn: Drawn,
     diameter: f32,
+    /// The side of the square it stands in.
+    room: f32,
     stroke_width: f32,
     color: Color,
     /// The arc's period, in milliseconds.
-    period_ms: u32,
+    period_ms: NonZeroU32,
+    /// How it appears and vanishes; `None` at once.
+    fade: Option<Motion>,
+    running: bool,
 }
 
 /// What a [`Spinner`] draws.
@@ -94,12 +142,23 @@ pub struct Spinner {
 enum Drawn {
     /// The indicator's frames, each `frame_ms` long.
     Frames {
-        frames: Vec<Frame>,
+        frames: Arc<[Frame]>,
         frame_ms: NonZeroU32,
     },
     /// One image turned once every `period_ms`.
     Spin { frame: Frame, period_ms: NonZeroU32 },
-    /// No indicator: the arc.
+    /// Neither an icon nor an indicator: the arc.
+    Arc,
+}
+
+/// The kind of spinner the theme asks for (`spinner.kind`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Wanted {
+    /// None stated: the icon set's animated indicator.
+    Indicator,
+    /// `SpinnerKind::Icon`: the role icon `StatusBusy`.
+    Icon,
+    /// `SpinnerKind::Arc`.
     Arc,
 }
 
@@ -125,49 +184,84 @@ impl Frame {
 /// style's.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Look {
+    /// `spinner.kind`.
+    pub(crate) wanted: Wanted,
     /// `spinner.diameter`: the spinner's size.
     pub(crate) diameter: f32,
+    /// `spinner.room`: the side of the square it is centred in, the diameter
+    /// where `None`.
+    pub(crate) room: Option<f32>,
     /// `spinner.stroke_width`: the arc's stroke.
     pub(crate) stroke_width: f32,
     /// `spinner.color`: the arc, and a Material or Lucide indicator's tint.
     pub(crate) color: Color,
     /// `colors.window.foreground`: a freedesktop indicator's `currentColor`.
     pub(crate) current_color: Color,
-    /// `spinner.period_ms`: the arc's period, a turn a second
-    /// ([`ARC_PERIOD_MS`]) where `None`.
+    /// `spinner.period_ms`: the period of what turns; where `None` an
+    /// indicator's own, a turn a second ([`PERIOD_MS`]) for the rest.
     pub(crate) period_ms: Option<NonZeroU32>,
+    /// `spinner.fade`.
+    pub(crate) fade: Option<Motion>,
 }
 
 impl Spinner {
-    /// [`crate::spinner()`] of `look`.
-    pub(crate) fn of_look(look: Look, icon_set: IconSet, icon_theme: Option<&str>) -> Self {
+    /// [`crate::spinner()`] of `look`, `busy_icon` loading the role icon
+    /// `StatusBusy` at a size.
+    pub(crate) fn of_look(
+        look: Look,
+        icon_set: IconSet,
+        icon_theme: Option<&str>,
+        busy_icon: impl FnOnce(Option<u32>) -> Option<IconData>,
+    ) -> Self {
         let color = match icon_set {
             IconSet::Material | IconSet::Lucide => Some(look.color),
             IconSet::Freedesktop => Some(look.current_color),
             _ => None,
         };
+        let period_ms = look.period_ms.unwrap_or(PERIOD_MS);
+        let drawn = match look.wanted {
+            Wanted::Indicator => load_icon_indicator(icon_set, icon_theme)
+                .and_then(|anim| drawn(&anim, icon_set, color, look.period_ms)),
+            Wanted::Icon => busy_icon(loaded_size(look.diameter))
+                .and_then(|icon| Frame::of(&icon, icon_set, None))
+                .map(|frame| Drawn::Spin { frame, period_ms }),
+            Wanted::Arc => None,
+        };
         Self {
-            drawn: load_icon_indicator(icon_set, icon_theme)
-                .and_then(|anim| drawn(&anim, icon_set, color))
-                .unwrap_or(Drawn::Arc),
+            drawn: drawn.unwrap_or(Drawn::Arc),
             diameter: look.diameter,
+            room: look.room.unwrap_or(look.diameter),
             stroke_width: look.stroke_width,
             color: look.color,
-            period_ms: match look.period_ms {
-                Some(period) => period.get(),
-                None => ARC_PERIOD_MS,
-            },
+            period_ms,
+            fade: look.fade,
+            running: true,
         }
     }
 
-    /// Whether it draws the icon set's indicator; `false` where it draws the
-    /// arc.
+    /// Whether it draws the busy icon or the icon set's indicator; `false`
+    /// where it draws the arc.
     #[must_use]
     pub fn is_indicator(&self) -> bool {
         !matches!(self.drawn, Drawn::Arc)
     }
 
-    /// Render the spinner `elapsed` into its animation, or hold it still when
+    /// Whether it shows that something runs, as it does unless told: `false`
+    /// fades it out over `spinner.fade` and keeps its room empty, `true` again
+    /// fades it in. An application that leaves the element out of its view
+    /// takes it away at once, its room with it.
+    ///
+    /// ```rust,ignore
+    /// // In view():
+    /// self.spinner.clone().running(self.loading).view(start.elapsed(), reduce_motion)
+    /// ```
+    #[must_use]
+    pub fn running(self, running: bool) -> Self {
+        Self { running, ..self }
+    }
+
+    /// Render the spinner `elapsed` into its animation, or hold it still,
+    /// without its fade, when
     /// `reduce_motion` is `true` (pass `resolved.context.motion != MotionPreference::Full`).
     #[must_use]
     pub fn view<'a, Message, Renderer>(
@@ -182,58 +276,333 @@ impl Spinner {
             + geometry::Renderer
             + 'a,
     {
-        let size = Length::Fixed(self.diameter);
-        let (frame, angle) = match &self.drawn {
+        Element::new(self.shown(elapsed, reduce_motion))
+    }
+
+    /// The element of [`Spinner::view`].
+    fn shown(&self, elapsed: Duration, reduce_motion: bool) -> Shown {
+        let picture = match &self.drawn {
             Drawn::Frames { frames, frame_ms } => {
                 let index = if reduce_motion {
                     0
                 } else {
                     frame_index(elapsed, *frame_ms, frames.len())
                 };
-                (frames.get(index), Radians(0.0))
+                frames.get(index).cloned().map(Picture::Still)
             }
-            Drawn::Spin { frame, period_ms } => {
-                let angle = if reduce_motion {
-                    Radians(0.0)
-                } else {
-                    spin_rotation_radians(elapsed, *period_ms)
-                };
-                (Some(frame), angle)
-            }
-            Drawn::Arc => (None, Radians(0.0)),
+            Drawn::Spin { frame, .. } if reduce_motion => Some(Picture::Still(frame.clone())),
+            Drawn::Spin { frame, period_ms } => Some(Picture::Turned(
+                frame.clone(),
+                spin_rotation_radians(elapsed, *period_ms),
+            )),
+            Drawn::Arc => None,
         };
-        let rotation = Rotation::Floating(angle);
-        match frame {
-            Some(Frame::Svg(handle)) => iced_widget::svg(handle.clone())
-                .width(size)
-                .height(size)
-                .rotation(rotation)
-                .into(),
-            Some(Frame::Image(handle)) => iced_widget::image(handle.clone())
-                .width(size)
-                .height(size)
-                .rotation(rotation)
-                .into(),
-            None => iced_widget::canvas(Arc {
-                color: self.color,
-                stroke_width: self.stroke_width,
-                start: if reduce_motion {
-                    0.0
-                } else {
-                    arc_start(elapsed, self.period_ms)
-                },
+        Shown {
+            picture: picture.unwrap_or_else(|| {
+                Picture::Arc(Sweep {
+                    color: self.color,
+                    stroke_width: self.stroke_width,
+                    start: if reduce_motion {
+                        0.0
+                    } else {
+                        arc_start(elapsed, self.period_ms)
+                    },
+                })
+            }),
+            diameter: self.diameter,
+            room: self.room,
+            fade: self.fade.filter(|_| !reduce_motion),
+            opacity: if self.running { 1.0 } else { 0.0 },
+        }
+    }
+}
+
+/// The size a system set's loader takes an icon drawn `diameter` across at;
+/// `None`, the loader's own, where that is no size.
+fn loaded_size(diameter: f32) -> Option<u32> {
+    Some(diameter.round())
+        .filter(|size| size.is_finite() && *size >= 1.0 && *size <= f32::from(u16::MAX))
+        .map(|size| size as u32)
+}
+
+/// What a [`Spinner`] shows at one time of its animation.
+enum Picture {
+    /// An image as it is.
+    Still(Frame),
+    /// An image turned by an angle.
+    Turned(Frame, Radians),
+    /// The arc.
+    Arc(Sweep),
+}
+
+/// The element [`Spinner::view`] returns: `picture`, `diameter` across,
+/// centred in a square of `room`, on its way to `opacity` by `fade`.
+struct Shown {
+    picture: Picture,
+    diameter: f32,
+    room: f32,
+    fade: Option<Motion>,
+    opacity: f32,
+}
+
+/// What a [`Shown`] keeps from frame to frame.
+#[derive(Default)]
+struct Kept {
+    /// The opacity and the time of the last frame; `None` before the first.
+    opacity: Option<(Fade<f32>, Instant)>,
+    /// The pixels of the SVG it turns.
+    pixels: Cell<Option<Pixels>>,
+}
+
+/// An SVG's pixels, a square of them.
+struct Pixels {
+    /// The SVG's id and the side asked for.
+    of: (u64, u32),
+    /// `None` where it cannot be rasterised.
+    handle: Option<iced_core::image::Handle>,
+}
+
+/// The scale an SVG that turns is rasterised at where no
+/// [`window_scale`](crate::widgets::window_scale) states the window's. A
+/// window at scale 2 draws it sharp; one at scale 1 halves it, its edges a
+/// little harder on a diagonal than a picture of its own size gives, where a
+/// picture for scale 1 would be blurred at 2.
+const UNSTATED_SCALE: u32 = 2;
+
+impl Pixels {
+    /// `svg`'s pixels, `diameter` across at the scale stated, raised to a
+    /// whole one so that a scroll by whole logical pixels ([`on_pixel`]) is
+    /// one by whole pixels of these; those `kept` where they are the same.
+    /// `None` where `diameter` is no size.
+    fn of(svg: &iced_core::svg::Handle, diameter: f32, kept: Option<Self>) -> Option<Self> {
+        let scale = match crate::scale::stated() {
+            Some(scale) => scale.ceil(),
+            None => UNSTATED_SCALE as f32,
+        };
+        let of = (svg.id(), loaded_size((diameter * scale).ceil())?);
+        if let Some(kept) = kept.filter(|kept| kept.of == of) {
+            return Some(kept);
+        }
+        let handle = match svg.data() {
+            iced_core::svg::Data::Bytes(bytes) => rasterize_svg(bytes, of.1)
+                .ok()
+                .and_then(|image| to_image_handle(&image)),
+            iced_core::svg::Data::Path(_) => None,
+        };
+        Some(Self { of, handle })
+    }
+}
+
+/// `at` moved to a whole number of an image's pixels, each `pixel` across, and
+/// a 64th of one past it: iced_tiny_skia 0.14.1 cuts an image's place down to
+/// a whole number of them (`src/raster.rs`, `Pipeline::draw`) while it turns
+/// the image about the middle of the place given, so one between two pixels
+/// would circle instead of turn. The place it cuts has the page's scroll in
+/// it, a whole number of logical pixels (iced_widget 0.14.2
+/// `src/scrollable.rs`, `State::translation`), which no widget is told.
+fn on_pixel(at: f32, pixel: f32) -> f32 {
+    ((at / pixel).round() + 1.0 / 64.0) * pixel
+}
+
+impl Shown {
+    /// The picture not turned, `diameter` across, at `own`, its opacity
+    /// before the one drawn at now.
+    fn picture<'a, Renderer>(&self, own: f32) -> Element<'a, (), Theme, Renderer>
+    where
+        Renderer: iced_core::svg::Renderer
+            + iced_core::image::Renderer<Handle = iced_core::image::Handle>
+            + geometry::Renderer
+            + 'a,
+    {
+        let size = Length::Fixed(self.diameter);
+        let opacity = own * crate::opacity::current();
+        match &self.picture {
+            Picture::Still(Frame::Svg(handle)) | Picture::Turned(Frame::Svg(handle), _) => {
+                own_colors_at(handle.clone(), Some(self.diameter), Some(own))
+            }
+            Picture::Still(Frame::Image(handle)) | Picture::Turned(Frame::Image(handle), _) => {
+                iced_widget::image(handle.clone())
+                    .width(size)
+                    .height(size)
+                    .opacity(opacity)
+                    .into()
+            }
+            Picture::Arc(sweep) => iced_widget::canvas(Sweep {
+                color: sweep.color.scale_alpha(opacity),
+                ..*sweep
             })
             .width(size)
             .height(size)
             .into(),
         }
     }
+
+    /// Draws `frame` turned by `angle` about the middle of the square of
+    /// `diameter` at `at`, whole also where a corner of it leaves the square;
+    /// `false` where its pixels cannot be had. An SVG is turned as its pixels:
+    /// iced_tiny_skia 0.14.1 turns none but shrinks it (`src/vector.rs`,
+    /// `Pipeline::draw` takes the transform's cosine for the picture's
+    /// scale).
+    fn draw_turned<Renderer>(
+        &self,
+        renderer: &mut Renderer,
+        (frame, rotation): (&Frame, Radians),
+        kept: &Cell<Option<Pixels>>,
+        (at, opacity): (Point, f32),
+        viewport: &Rectangle,
+    ) -> bool
+    where
+        Renderer: iced_core::image::Renderer<Handle = iced_core::image::Handle>,
+    {
+        let handle = match frame {
+            Frame::Image(handle) => Some(handle.clone()),
+            Frame::Svg(svg) => {
+                let pixels = Pixels::of(svg, self.diameter, kept.take());
+                let handle = pixels.as_ref().and_then(|pixels| pixels.handle.clone());
+                kept.set(pixels);
+                handle
+            }
+        };
+        let Some((handle, size)) =
+            handle.and_then(|handle| renderer.measure_image(&handle).map(|size| (handle, size)))
+        else {
+            return false;
+        };
+        let (width, height) = (size.width as f32, size.height as f32);
+        let pixel = self.diameter / width.max(height);
+        let size = Size::new(width * pixel, height * pixel);
+        let at = Point::new(
+            on_pixel(at.x + (self.diameter - size.width) / 2.0, pixel),
+            on_pixel(at.y + (self.diameter - size.height) / 2.0, pixel),
+        );
+        renderer.draw_image(
+            iced_core::Image {
+                handle,
+                filter_method: iced_core::image::FilterMethod::Linear,
+                rotation,
+                border_radius: iced_core::border::Radius::default(),
+                opacity,
+                snap: false,
+            },
+            Rectangle::new(at, size),
+            *viewport,
+        );
+        true
+    }
+}
+
+impl<Message, Renderer> Widget<Message, Theme, Renderer> for Shown
+where
+    Renderer: iced_core::svg::Renderer
+        + iced_core::image::Renderer<Handle = iced_core::image::Handle>
+        + geometry::Renderer,
+{
+    fn tag(&self) -> tree::Tag {
+        tree::Tag::of::<Kept>()
+    }
+
+    fn state(&self) -> tree::State {
+        tree::State::new(Kept::default())
+    }
+
+    fn size(&self) -> Size<Length> {
+        Size::new(Length::Fixed(self.room), Length::Fixed(self.room))
+    }
+
+    fn layout(
+        &mut self,
+        _tree: &mut Tree,
+        _renderer: &Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        layout::atomic(limits, self.room, self.room)
+    }
+
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        _layout: Layout<'_>,
+        _cursor: mouse::Cursor,
+        _renderer: &Renderer,
+        _clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        _viewport: &Rectangle,
+    ) {
+        let Event::Window(window::Event::RedrawRequested(now)) = event else {
+            return;
+        };
+        let Some(kept) = state_mut::<Kept>(tree) else {
+            return;
+        };
+        let (fade, last) = kept
+            .opacity
+            .get_or_insert_with(|| (Fade::new(0.0, *now), *now));
+        fade.go(self.opacity, self.fade, *now);
+        *last = *now;
+        fade.request_frames(*now, shell);
+    }
+
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        let Some(kept) = state_of::<Kept>(tree) else {
+            return;
+        };
+        let own = match &kept.opacity {
+            Some((fade, now)) if self.fade.is_some() => fade.look(*now),
+            _ => self.opacity,
+        }
+        .clamp(0.0, 1.0);
+        let opacity = own * crate::opacity::current();
+        if opacity <= 0.0 {
+            return;
+        }
+        let bounds = layout.bounds();
+        let inset = (self.room - self.diameter) / 2.0;
+        let at = Point::new(bounds.x + inset, bounds.y + inset);
+        if let Picture::Turned(frame, angle) = &self.picture
+            && self.draw_turned(
+                renderer,
+                (frame, *angle),
+                &kept.pixels,
+                (at, opacity),
+                viewport,
+            )
+        {
+            return;
+        }
+        let picture = self.picture::<Renderer>(own);
+        let node = layout::Node::new(Size::new(self.diameter, self.diameter)).move_to(at);
+        picture.as_widget().draw(
+            &Tree::new(&picture),
+            renderer,
+            theme,
+            style,
+            Layout::new(&node),
+            cursor,
+            viewport,
+        );
+    }
 }
 
 /// What draws `anim`, an indicator of `set`, its SVG frames coloured in
-/// `color` as `set` colours them; `None` where no frame can be drawn or the
+/// `color` as `set` colours them, one that turns doing so once per `period`,
+/// its own where `None`; `None` where no frame can be drawn or the
 /// animation is of a kind this crate does not know.
-fn drawn(anim: &AnimatedIcon, set: IconSet, color: Option<Color>) -> Option<Drawn> {
+fn drawn(
+    anim: &AnimatedIcon,
+    set: IconSet,
+    color: Option<Color>,
+    period: Option<NonZeroU32>,
+) -> Option<Drawn> {
     if anim.frame_list().is_some() {
         let frames = animated_frames_to_svg_handles_for(set, anim, color)?;
         return Some(Drawn::Frames {
@@ -244,7 +613,7 @@ fn drawn(anim: &AnimatedIcon, set: IconSet, color: Option<Color>) -> Option<Draw
     match (anim.icon(), anim.animation()) {
         (Some(icon), Some(&TransformAnimation::Spin { duration_ms })) => Some(Drawn::Spin {
             frame: Frame::of(icon, set, color)?,
-            period_ms: duration_ms,
+            period_ms: period.unwrap_or(duration_ms),
         }),
         _ => None,
     }
@@ -269,25 +638,23 @@ fn frame_index(elapsed: Duration, frame_ms: NonZeroU32, count: usize) -> usize {
 /// The arc's start angle `elapsed` into its animation, in radians clockwise
 /// from the right: a turn every `period_ms` (see [`Spinner`]), the turns
 /// counted in f64, whose fraction keeps nanoseconds for years, where an f32
-/// of the whole time loses them as it grows. `period_ms` is not 0: the
-/// theme's is a `NonZeroU32` ([`Look::period_ms`]), and [`ARC_PERIOD_MS`]
-/// is 1000.
-fn arc_start(elapsed: Duration, period_ms: u32) -> f32 {
-    let turns = elapsed.as_secs_f64() * 1000.0 / f64::from(period_ms);
+/// of the whole time loses them as it grows.
+fn arc_start(elapsed: Duration, period_ms: NonZeroU32) -> f32 {
+    let turns = elapsed.as_secs_f64() * 1000.0 / f64::from(period_ms.get());
     turns.fract() as f32 * TAU
 }
 
-/// The arc a [`Spinner`] draws where the icon set has no indicator: `color`
+/// The arc a [`Spinner`] draws where it has no icon and no indicator: `color`
 /// at `stroke_width`, centred on the circle half a stroke inside the canvas,
 /// from `start` (radians clockwise from the right) through
 /// [`SWEEP_DEGREES`].
-struct Arc {
+struct Sweep {
     color: Color,
     stroke_width: f32,
     start: f32,
 }
 
-impl<Message, Renderer> canvas::Program<Message, Theme, Renderer> for Arc
+impl<Message, Renderer> canvas::Program<Message, Theme, Renderer> for Sweep
 where
     Renderer: geometry::Renderer,
 {
@@ -333,6 +700,7 @@ mod tests {
     use crate::icon_fixture::Child;
     #[cfg(feature = "material-icons")]
     use crate::icons::to_svg_handle;
+    use crate::widgets::{Timed, Window};
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -363,7 +731,7 @@ mod tests {
     /// seconds, whose step at 1.2e6 s is 0.125 s.
     #[test]
     fn the_arc_turns_exactly_two_weeks_in() {
-        let start = arc_start(Duration::from_millis(1_209_600_050), ARC_PERIOD_MS);
+        let start = arc_start(Duration::from_millis(1_209_600_050), PERIOD_MS);
         assert!(
             (start - 0.05 * TAU).abs() < 1e-4,
             "expected 0.05·TAU, got {start}"
@@ -377,24 +745,344 @@ mod tests {
     #[test]
     fn the_arc_turns_once_per_stated_period() -> TestResult {
         let at = Duration::from_millis(1_200 * 1_000 + 300);
-        let quarter = arc_start(at, 1_200);
+        let stated = NonZeroU32::new(1_200).unwrap();
+        let quarter = arc_start(at, stated);
         assert!((quarter - 0.25 * TAU).abs() < 1e-4, "got {quarter}");
-        let unstated = arc_start(at, ARC_PERIOD_MS);
+        let unstated = arc_start(at, PERIOD_MS);
         assert!((unstated - 0.3 * TAU).abs() < 1e-4, "got {unstated}");
-        let r = resolved(native_theme::Preset::KdeBreeze, false);
-        let look = crate::spinner_look(&r)?;
-        assert_eq!(look.period_ms, None);
-        let spinner = Spinner::of_look(look, IconSet::SfSymbols, None);
-        assert_eq!(spinner.period_ms, ARC_PERIOD_MS);
-        let stated = Spinner::of_look(
-            Look {
-                period_ms: NonZeroU32::new(1_200),
-                ..look
-            },
-            IconSet::SfSymbols,
-            None,
+        let mut r = resolved(native_theme::Preset::KdeBreeze, false);
+        r.spinner.period_ms = None;
+        assert_eq!(crate::spinner_look(&r)?.period_ms, None);
+        let spinner = crate::spinner(&r, IconSet::SfSymbols, None)?;
+        assert_eq!(spinner.period_ms, PERIOD_MS);
+        r.spinner.period_ms = Some(1_200);
+        let spinner = crate::spinner(&r, IconSet::SfSymbols, None)?;
+        assert_eq!(spinner.period_ms, stated);
+        Ok(())
+    }
+
+    /// A stated period turns an indicator that turns; one unstated leaves it
+    /// its own.
+    #[test]
+    fn a_stated_period_turns_a_turning_indicator() {
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"/>"#;
+        let own = NonZeroU32::new(1_000).unwrap();
+        let anim = AnimatedIcon::transform(
+            IconData::Svg(svg.as_bytes().to_vec().into()),
+            TransformAnimation::Spin { duration_ms: own },
         );
-        assert_eq!(stated.period_ms, 1_200);
+        let stated = NonZeroU32::new(2_000);
+        for (period, want) in [(None, own), (stated, stated.unwrap())] {
+            match drawn(&anim, IconSet::Freedesktop, None, period) {
+                Some(Drawn::Spin { period_ms, .. }) => assert_eq!(period_ms, want),
+                other => panic!("a turned image, drawn as {other:?}"),
+            }
+        }
+    }
+
+    const SIDE: f32 = 36.0;
+
+    /// The element of `spinner` in a window of its own, `SIDE` wide.
+    fn shown(spinner: &Spinner, elapsed: u64, still: bool) -> Result<Timed<'static>, String> {
+        Timed::new(
+            spinner.view(Duration::from_millis(elapsed), still),
+            Size::new(SIDE, SIDE),
+        )
+    }
+
+    /// The darkest channel of the frame `ms` ms in.
+    fn darkest(window: &mut Timed<'_>, ms: u64) -> u8 {
+        let frame = window.at(ms, mouse::Cursor::Unavailable);
+        let side = SIDE as u32;
+        (0..side)
+            .flat_map(|y| (0..side).map(move |x| (x, y)))
+            .flat_map(|at| frame.px(at))
+            .min()
+            .unwrap_or(u8::MAX)
+    }
+
+    /// Under kde-breeze the spinner fades in over `spinner.fade`, 100 ms
+    /// ease-out cubic (kde-more.md K68): half the time in, at 0.875 of its
+    /// opacity; whole at the end, when it asks for no further frame. Stopped,
+    /// it fades out the same way and keeps its room.
+    #[test]
+    fn the_spinner_fades_in_over_its_fade_and_out_again() -> TestResult {
+        let r = resolved(native_theme::Preset::KdeBreeze, false);
+        let spinner = crate::spinner(&r, IconSet::SfSymbols, None)?;
+        // Its first frame is 1 s before the times counted.
+        let mut window = shown(&spinner, 0, false)?;
+        let whole = darkest(&mut window, 0);
+        assert!(whole < 60, "the spinner is drawn: {whole}");
+        assert!(!window.redraw);
+        let part = |shown: u8| f32::from(u8::MAX - shown) / f32::from(u8::MAX - whole);
+
+        let stopped = spinner.clone().running(false);
+        window.window.rebuild(stopped.view(Duration::ZERO, false));
+        assert_eq!(darkest(&mut window, 100), whole, "stopping starts whole");
+        assert!(window.redraw);
+        let half = part(darkest(&mut window, 150));
+        assert!((half - 0.125).abs() < 0.02, "fading out: {half}");
+        assert_eq!(darkest(&mut window, 200), u8::MAX, "faded out");
+        assert!(!window.redraw);
+        assert_eq!(window.window.node.size(), Size::new(SIDE, SIDE));
+
+        window.window.rebuild(spinner.view(Duration::ZERO, false));
+        assert_eq!(darkest(&mut window, 300), u8::MAX, "starting begins empty");
+        let half = part(darkest(&mut window, 350));
+        assert!((half - 0.875).abs() < 0.02, "fading in: {half}");
+        assert_eq!(darkest(&mut window, 400), whole);
+        Ok(())
+    }
+
+    /// A spinner's first frame is its fade's start; one held still is whole
+    /// at once.
+    #[test]
+    fn a_still_spinner_does_not_fade() -> TestResult {
+        let r = resolved(native_theme::Preset::KdeBreeze, false);
+        let spinner = crate::spinner(&r, IconSet::SfSymbols, None)?;
+        for (still, drawn) in [(false, false), (true, true)] {
+            let mut window =
+                Window::new(spinner.view(Duration::ZERO, still), Size::new(SIDE, SIDE))?;
+            let handled = window.redraw_at(Instant::now());
+            let ink = window
+                .shot(1.0)
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .any(|[red, ..]| *red < 200);
+            assert_eq!(ink, drawn, "still {still}");
+            assert_eq!(handled.redraw, !still);
+        }
+        Ok(())
+    }
+
+    /// The busy icon of the theme's kind, `process-working-symbolic`
+    /// (kde-more.md K68, K69): drawn `spinner.diameter` across in the middle
+    /// of `spinner.room`, turned once in `spinner.period_ms`, so a quarter
+    /// round 500 ms in, and not turned where it is held still. The theme is a
+    /// fixture in a child process ([`crate::icon_fixture`]), its icon a bar
+    /// along the top edge.
+    #[cfg(all(target_os = "linux", feature = "system-icons"))]
+    #[test]
+    fn the_busy_icon_turns_in_the_middle_of_its_room() -> TestResult {
+        const NAME: &str = "spinner::tests::the_busy_icon_turns_in_the_middle_of_its_room";
+        if crate::icon_fixture::in_child() {
+            let r = resolved(native_theme::Preset::KdeBreeze, false);
+            let spinner = crate::spinner(&r, IconSet::Freedesktop, Some("busy"))?;
+            assert!(spinner.is_indicator());
+            let ink = |elapsed, still| -> Result<Vec<(u32, u32)>, String> {
+                let mut window = shown(&spinner, elapsed, still)?;
+                let frame = window.at(0, mouse::Cursor::Unavailable);
+                let side = SIDE as u32;
+                Ok((0..side)
+                    .flat_map(|y| (0..side).map(move |x| (x, y)))
+                    .filter(|at| frame.px(*at)[0] < 128)
+                    .collect())
+            };
+            let bar = |from: (u32, u32), to: (u32, u32)| -> Vec<(u32, u32)> {
+                (from.1..to.1)
+                    .flat_map(|y| (from.0..to.0).map(move |x| (x, y)))
+                    .collect()
+            };
+            // 32 across from (2, 2), the bar the top 8 of it; a quarter turn
+            // clockwise brings the top to the right.
+            assert_eq!(ink(0, false)?, bar((2, 2), (34, 10)));
+            assert_eq!(ink(500, false)?, bar((26, 2), (34, 34)));
+            assert_eq!(ink(500, true)?, bar((2, 2), (34, 10)));
+            let none = crate::spinner(&r, IconSet::Freedesktop, Some("no-such-icon-theme"))?;
+            assert!(!none.is_indicator(), "a theme without the icon: the arc");
+            return Ok(());
+        }
+        crate::icon_fixture::run(NAME, Child::kde("no-such-icon-theme"), |icons| {
+            crate::icon_fixture::write_scalable_theme(
+                icons,
+                "busy",
+                &[(
+                    "process-working-symbolic",
+                    r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="currentColor" d="M0 0h16v4H0z"/></svg>"##,
+                )],
+            )
+        })?;
+        Ok(())
+    }
+
+    /// The share of the physical pixel `(x, y)` of a window at `scale` that a
+    /// bar covers, 16 by 4 from (4, 4) of a picture 24 across, turned by
+    /// `turns` about the picture's middle at `(middle, middle)`.
+    fn covered((x, y): (u32, u32), scale: f32, middle: f32, turns: f32) -> f32 {
+        const PARTS: u32 = 16;
+        let (sin, cos) = (turns * TAU).sin_cos();
+        let part =
+            |at: u32, part: u32| (at as f32 + (part as f32 + 0.5) / PARTS as f32) / scale - middle;
+        let inside = (0..PARTS * PARTS)
+            .filter(|n| {
+                let (x, y) = (part(x, n % PARTS), part(y, n / PARTS));
+                let (x, y) = (x * cos + y * sin + 12.0, y * cos - x * sin + 12.0);
+                (4.0..20.0).contains(&x) && (4.0..8.0).contains(&y)
+            })
+            .count();
+        inside as f32 / (PARTS * PARTS) as f32
+    }
+
+    /// An SVG that turns is drawn turned about its middle and as large at
+    /// every angle, whether the window's scale is stated or not: at an eighth
+    /// and a quarter of a turn each pixel is the bar's share of it, and over a
+    /// whole turn the ink's amount stays and its middle goes round the
+    /// picture's; in a scrolled page too, the scroll no whole number of
+    /// pixels at scale 1.25. The limits are over what both renderers give: at
+    /// a whole scale stated 0.087 of a pixel's share, 3.2 % of the ink and
+    /// 0.054 of a pixel off the middle, else 0.355, 6.0 % and 0.123.
+    #[test]
+    fn an_svg_turns_about_its_middle_at_its_size() -> TestResult {
+        let bar = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 4h16v4H4z"/></svg>"#;
+        let shown = |turns: f32| Shown {
+            picture: Picture::Turned(
+                Frame::Svg(iced_core::svg::Handle::from_memory(bar.as_bytes())),
+                Radians(turns * TAU),
+            ),
+            diameter: 24.0,
+            room: 36.0,
+            fade: None,
+            opacity: 1.0,
+        };
+        // The picture's middle is 18 in, the room's.
+        let centre = 18.0;
+        for (scale, stated, scrolled) in [
+            (1.0_f32, true, None),
+            (1.25, true, None),
+            (1.25, true, Some(33.0)),
+            (2.0, true, None),
+            (1.0, false, None),
+            (1.25, false, Some(33.0)),
+            (2.0, false, None),
+        ] {
+            let side = (SIDE * scale).round() as u32;
+            let element = |turns| {
+                let picture = Element::<(), Theme, iced::Renderer>::new(shown(turns));
+                let content = match scrolled {
+                    Some(by) => iced_widget::scrollable(iced_widget::column![
+                        iced_widget::space().height(by),
+                        picture,
+                        iced_widget::space().height(SIDE),
+                    ])
+                    .direction(iced_widget::scrollable::Direction::Vertical(
+                        iced_widget::scrollable::Scrollbar::hidden(),
+                    ))
+                    .id("page")
+                    .into(),
+                    None => picture,
+                };
+                crate::widgets::window_scale(stated.then_some(scale), content)
+            };
+            let mut window = Window::new(element(0.0), Size::new(SIDE, SIDE))?;
+            if let Some(by) = scrolled {
+                window.operate(&mut iced_core::widget::operation::scrollable::scroll_to(
+                    iced_core::widget::Id::new("page"),
+                    iced_core::widget::operation::scrollable::AbsoluteOffset {
+                        x: None,
+                        y: Some(by),
+                    },
+                ));
+            }
+            let (most_sum, most_off, most_ink) = if stated && scale.fract() == 0.0 {
+                (0.05, 0.1, 0.1)
+            } else {
+                (0.1, 0.2, 0.4)
+            };
+            let whole = 16.0 * 4.0 * scale * scale;
+            let steps = 48_u32;
+            for step in 0..steps {
+                let turns = step as f32 / steps as f32;
+                let what =
+                    format!("scale {scale}, stated {stated}, {scrolled:?}, {step} of {steps}");
+                window.rebuild(element(turns));
+                let shot = window.shot(scale);
+                let ink: Vec<f32> = shot
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|[red, ..]| 1.0 - f32::from(*red) / f32::from(u8::MAX))
+                    .collect();
+                assert_eq!(ink.len(), (side * side) as usize);
+                let at = |n: usize| (n as u32 % side, n as u32 / side);
+                let sum: f32 = ink.iter().sum();
+                let part = sum / whole;
+                assert!((part - 1.0).abs() < most_sum, "{what}: {sum} of {whole}");
+                let middle = |axis: fn((u32, u32)) -> u32| {
+                    let moment: f32 = ink
+                        .iter()
+                        .enumerate()
+                        .map(|(n, ink)| ink * (axis(at(n)) as f32 + 0.5))
+                        .sum();
+                    moment / sum / scale
+                };
+                // The bar's middle is 6 above the picture's.
+                let (sin, cos) = (turns * TAU).sin_cos();
+                let off = (middle(|(x, _)| x) - (centre + 6.0 * sin))
+                    .hypot(middle(|(_, y)| y) - (centre - 6.0 * cos));
+                assert!(off * scale < most_off, "{what}: {off} off");
+                if step == 6 || step == 12 {
+                    let worst = ink
+                        .iter()
+                        .enumerate()
+                        .map(|(n, ink)| (ink - covered(at(n), scale, centre, turns)).abs())
+                        .fold(0.0_f32, f32::max);
+                    assert!(worst < most_ink, "{what}: {worst}");
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The pixels of an SVG that turns are made once for a size.
+    #[test]
+    fn an_svg_is_rasterised_once_for_its_size() {
+        let svg = iced_core::svg::Handle::from_memory(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path d="M0 0h8v8H0z"/></svg>"#
+                .as_bytes(),
+        );
+        let id = |pixels: &Pixels| pixels.handle.as_ref().map(iced_core::image::Handle::id);
+        let first = Pixels::of(&svg, 24.0, None).unwrap();
+        let made = id(&first);
+        assert!(made.is_some());
+        let again = Pixels::of(&svg, 24.0, Some(first)).unwrap();
+        assert_eq!(id(&again), made);
+        let larger = Pixels::of(&svg, 25.0, Some(again)).unwrap();
+        assert_ne!(id(&larger), made);
+    }
+
+    /// An SVG that cannot be rasterised is tried once for a size.
+    #[test]
+    fn a_broken_svg_is_tried_once_for_its_size() {
+        let broken = iced_core::svg::Handle::from_memory(b"<svg".as_slice());
+        let failed = Pixels::of(&broken, 24.0, None).unwrap();
+        assert!(failed.handle.is_none());
+        let whole = iced_core::image::Handle::from_rgba(1, 1, vec![0; 4]);
+        let kept = Pixels {
+            handle: Some(whole.clone()),
+            ..failed
+        };
+        let again = Pixels::of(&broken, 24.0, Some(kept)).unwrap();
+        assert_eq!(again.handle.map(|handle| handle.id()), Some(whole.id()));
+    }
+
+    /// Each kind draws its own: none the set's indicator, an icon the role's,
+    /// an arc the arc.
+    #[cfg(feature = "material-icons")]
+    #[test]
+    fn each_kind_draws_its_own() -> TestResult {
+        use native_theme::SpinnerKind;
+        let mut r = resolved(native_theme::Preset::KdeBreeze, false);
+        let mut drawn = |kind| -> crate::Mapped<Drawn> {
+            r.spinner.kind = kind;
+            Ok(crate::spinner(&r, IconSet::Material, None)?.drawn)
+        };
+        assert!(matches!(drawn(None)?, Drawn::Frames { .. }));
+        assert!(matches!(
+            drawn(Some(SpinnerKind::Icon))?,
+            Drawn::Spin { period_ms, .. } if period_ms.get() == 2_000
+        ));
+        assert!(matches!(drawn(Some(SpinnerKind::Arc))?, Drawn::Arc));
         Ok(())
     }
 

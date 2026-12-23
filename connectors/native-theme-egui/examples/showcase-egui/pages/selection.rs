@@ -1,7 +1,9 @@
-//! Selection (spec §10.4's palette table): `Role::Checkbox` for check boxes and radio
-//! buttons, `Role::ComboBox` with its popup through `ComboBox::popup_style`.
+//! Selection (spec §10.4's palette table): `Role::Checkbox` for check boxes, `Role::Radio` for
+//! radio buttons, `Role::ComboBox` with its popup through `ComboBox::popup_style`.
 
 use native_theme_egui::{Role, RoleVariant, ThemeAtlas};
+use native_theme_egui_widgets::check_box::CheckBox;
+use native_theme_egui_widgets::combo_box::ComboBox;
 
 use super::{DemoState, caption};
 use crate::demo::{self, Registry};
@@ -57,6 +59,17 @@ pub(crate) fn show(
         );
         reg.note_last("mixed state", MIXED_NOTE);
         reg.notes_last("mixed state", &notes);
+        // The companion crate's mixed box (the 0.8.3 spec's E12): the same box with the theme's
+        // `marks.mixed` over it where stated, egui's dash where not.
+        let mut mixed = false;
+        demo::widget(
+            reg,
+            ui,
+            Role::Checkbox,
+            normal,
+            "CheckBox (indeterminate)",
+            |ui| ui.add(CheckBox::new(&mut mixed, "CheckBox").indeterminate(true)),
+        );
         // Unchecked and disabled, the `Disabled` cell; the Basic page draws a checked one in
         // `SelectedDisabled`.
         let mut disabled = false;
@@ -87,13 +100,13 @@ pub(crate) fn show(
             normal
         }
     };
-    caption(reg, ui, "Radio button (Role::Checkbox)");
+    caption(reg, ui, "Radio button (Role::Radio)");
     ui.horizontal_wrapped(|ui| {
         let selected = state.radio == 0;
         let r = demo::scoped(
             reg,
             ui,
-            Role::Checkbox,
+            Role::Radio,
             variant(selected),
             "RadioButton",
             |ui| ui.add(egui::RadioButton::new(selected, "RadioButton")),
@@ -102,25 +115,28 @@ pub(crate) fn show(
             state.radio = 0;
         }
         let selected = state.radio == 1;
-        let r = demo::scoped(
-            reg,
-            ui,
-            Role::Checkbox,
-            variant(selected),
-            "ui.radio",
-            |ui| ui.radio(selected, "ui.radio"),
-        );
+        let r = demo::scoped(reg, ui, Role::Radio, variant(selected), "ui.radio", |ui| {
+            ui.radio(selected, "ui.radio")
+        });
         if r.clicked() {
             state.radio = 1;
         }
         demo::scoped(
             reg,
             ui,
-            Role::Checkbox,
+            Role::Radio,
             variant(state.radio == 2),
             "ui.radio_value",
             |ui| ui.radio_value(&mut state.radio, 2, "ui.radio_value"),
         );
+        for (on, variant, label) in [
+            (false, RoleVariant::Disabled, "Disabled, off"),
+            (true, RoleVariant::SelectedDisabled, "Disabled, on"),
+        ] {
+            demo::scoped(reg, ui, Role::Radio, variant, "ui.radio (disabled)", |ui| {
+                ui.add_enabled(false, egui::RadioButton::new(on, label))
+            });
+        }
     });
 
     caption(reg, ui, "ComboBox (Role::ComboBox)");
@@ -129,7 +145,7 @@ pub(crate) fn show(
         demo::scoped_popup(
             reg,
             ui,
-            Role::ComboBox,
+            (Role::ComboBox, Role::ComboBoxList),
             normal,
             "ComboBox",
             |ui, modifier, row, reg| {
@@ -153,7 +169,7 @@ pub(crate) fn show(
         demo::scoped_popup(
             reg,
             ui,
-            Role::ComboBox,
+            (Role::ComboBox, Role::ComboBoxList),
             RoleVariant::Disabled,
             "ComboBox (disabled)",
             |ui, modifier, _, _| {
@@ -168,6 +184,38 @@ pub(crate) fn show(
             },
         );
     });
+
+    caption(
+        reg,
+        ui,
+        "ComboBox of native-theme-egui-widgets, with the platform's keys (Role::ComboBox), and \
+         its editable form (Role::Input), which egui does not have",
+    );
+    ui.horizontal_wrapped(|ui| {
+        demo::widget(reg, ui, Role::ComboBox, normal, "themed ComboBox", |ui| {
+            ComboBox::from_id_salt("selection/themed-combo")
+                .show_index(ui, &mut state.combo, FRUITS.len(), fruit)
+                .accessible_name("themed ComboBox")
+        });
+        demo::widget(
+            reg,
+            ui,
+            Role::Input,
+            normal,
+            "themed ComboBox (editable)",
+            |ui| {
+                ComboBox::from_id_salt("selection/editable-combo")
+                    .show_editable(ui, &mut state.fruit, FRUITS.len(), fruit)
+                    .response
+                    .accessible_name("themed ComboBox (editable)")
+            },
+        );
+    });
+}
+
+/// The fruit of the row `row`; every row has one.
+fn fruit(row: usize) -> &'static str {
+    FRUITS.get(row).copied().unwrap_or_default()
 }
 
 /// The *Not themeable* line of the mixed box: what it draws where the theme states nothing for

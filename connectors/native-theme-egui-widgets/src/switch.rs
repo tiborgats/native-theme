@@ -3,12 +3,14 @@
 use native_theme_egui::convert::to_corner_radius;
 use native_theme_egui::egui::{self, AtomExt as _, accesskit};
 use native_theme_egui::native_theme::{
-    LabelSide, PartStyle, ResolvedTheme as NtResolvedTheme, StyleQuery, TextStated, WidgetState,
+    Direction, LabelSide, PartStyle, ResolvedTheme as NtResolvedTheme, StyleQuery, TextStated,
+    WidgetState,
 };
-use native_theme_egui::{Note, Role, ThemeAtlas, register_focus_shape};
+use native_theme_egui::{Motion, Note, Role, ThemeAtlas, fade, focus_by_key, register_focus_shape};
 
+use crate::indicator::{Outline, under_line};
 use crate::parts::Parts;
-use crate::{reads, scope};
+use crate::{keys, layers, motion, reads, scope, text};
 
 /// A two-state switch: `switch`'s track and thumb, the label after it, or before it where the
 /// theme states `switch.label_side` `Leading`.
@@ -34,17 +36,22 @@ use crate::{reads, scope};
 ///   qqc2-desktop-style's handle does (`docs/platform-facts.md` §2.21). While off it is
 ///   `switch.thumb(NONE)`'s width across in its fill where the theme states them, else the
 ///   checked thumb's (Material's 16 in `outline`, against 24 in `on-primary`). It moves, and
-///   grows or shrinks, over the scope's `Style::animation_time`, which the connector sets to
-///   `0.0` under reduced motion.
-/// * The track is outlined inside its edge in `switch.track`'s stroke at the switch's state,
-///   and the thumb inside its edge in `switch.thumb(NONE)`'s or `switch.thumb(CHECKED)`'s
-///   stroke, where the theme states the colour and the width; a stroke stated as none is no
-///   outline (`docs/platform-facts.md` §2.21).
+///   grows or shrinks, over `switch.thumb`'s `transition` at the switch's new state, at once
+///   where none is stated or under reduced motion; meanwhile the track is in its unchecked fill,
+///   the checked one over it from its leading end to the thumb's far edge, and the two outlines
+///   are the new state's at once
+///   (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K190). Where the theme's
+///   `context.direction` is `Rtl`, the switch is mirrored: the label at the track's other side, off
+///   at the right, on at the left.
+/// * The track and the thumb are outlined inside their edges in `switch.track`'s and
+///   `switch.thumb`'s stroke colours, on or off, at rest, under the pointer, with a focus a key
+///   gave and disabled, each at once and as wide as at rest, where the theme states the colour
+///   and the width; a stroke stated as none is no outline (`docs/platform-facts.md` §2.21).
 /// * The label is in `switch.label`'s colour at the switch's state where the theme states it,
 ///   else in the body text's (`typography.body.color`); hovered and pressed, where no rule
 ///   for the state states one, in egui's own hovered and pressed label colours. Its size is
-///   `switch.label(NONE)`'s where stated, in egui's `Proportional` family (the crate's README,
-///   *Rendering notes*); it lies `switch.label_gap` from the track (egui's
+///   `switch.label(NONE)`'s where stated, in the family the atlas draws that text style in
+///   (`ThemeAtlas::font_family`; the crate's README, *Rendering notes*); it lies `switch.label_gap` from the track (egui's
 ///   `Spacing::icon_spacing` where unstated), and where `switch.label_gap_stretches` states
 ///   `true`, a switch laid out wider than its content puts the label and the track at its ends.
 /// * `.enabled(false)` paints `switch.track` and `switch.thumb` at `DISABLED` (and
@@ -206,6 +213,38 @@ impl Geometry {
     }
 }
 
+/// The outline colours of the track and the thumb of an off and of an on switch at one state,
+/// each the resting one where no rule states it for the state; `None` where that is no line.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Lines {
+    track: Option<egui::Color32>,
+    on_track: Option<egui::Color32>,
+    thumb: Option<egui::Color32>,
+    on_thumb: Option<egui::Color32>,
+}
+
+impl Lines {
+    fn of(r: &NtResolvedTheme, state: WidgetState) -> Self {
+        let sw = &r.switch;
+        let on = state | WidgetState::CHECKED;
+        Self {
+            track: reads::stroke_color_of(&sw.track(state)),
+            on_track: reads::stroke_color_of(&sw.track(on)),
+            thumb: reads::stroke_color_of(&sw.thumb(state)),
+            on_thumb: reads::stroke_color_of(&sw.thumb(on)),
+        }
+    }
+
+    /// The track's and the thumb's, of a switch that is on (`checked`) or off.
+    pub(crate) fn at(self, checked: bool) -> (Option<egui::Color32>, Option<egui::Color32>) {
+        if checked {
+            (self.on_track, self.on_thumb)
+        } else {
+            (self.track, self.thumb)
+        }
+    }
+}
+
 /// The colours a switch reads of a theme, every colour read in one place, so the crate's
 /// colour-leaf coverage test sees the widget's reads.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -225,13 +264,17 @@ pub(crate) struct Look {
     pub(crate) disabled_thumb_color: Option<egui::Color32>,
     /// A disabled checked switch's thumb: `switch.thumb(DISABLED|CHECKED)`'s fill.
     pub(crate) disabled_checked_thumb_color: Option<egui::Color32>,
-    pub(crate) unchecked_track_border_color: Option<egui::Color32>,
-    pub(crate) checked_track_border_color: Option<egui::Color32>,
-    pub(crate) disabled_unchecked_track_border_color: Option<egui::Color32>,
-    pub(crate) disabled_checked_track_border_color: Option<egui::Color32>,
-    pub(crate) thumb_border_color: Option<egui::Color32>,
-    /// A checked switch's thumb outline: `switch.thumb(CHECKED)`'s stroke colour.
-    pub(crate) checked_thumb_border_color: Option<egui::Color32>,
+    /// The outlines at rest.
+    pub(crate) lines: Lines,
+    /// Under the pointer.
+    pub(crate) hover_lines: Lines,
+    /// With a focus a key gave (`FOCUS_VISIBLE`).
+    pub(crate) focus_lines: Lines,
+    /// With both.
+    pub(crate) hover_focus_lines: Lines,
+    pub(crate) disabled_lines: Lines,
+    /// Disabled, under the pointer.
+    pub(crate) disabled_hover_lines: Lines,
     /// The label: `switch.label(NONE)`'s colour, else `typography.body.color`; `None`, egui's
     /// own.
     pub(crate) text: Option<egui::Color32>,
@@ -355,12 +398,12 @@ impl Look {
             unchecked_thumb_background,
             disabled_thumb_color,
             disabled_checked_thumb_color,
-            unchecked_track_border_color: reads::stroke_color_of(&track(WidgetState::NONE)),
-            checked_track_border_color: reads::stroke_color_of(&track(on)),
-            disabled_unchecked_track_border_color: reads::stroke_color_of(&track(off)),
-            disabled_checked_track_border_color: reads::stroke_color_of(&track(off_on)),
-            thumb_border_color: reads::stroke_color_of(&thumb(WidgetState::NONE)),
-            checked_thumb_border_color: reads::stroke_color_of(&thumb(on)),
+            lines: Lines::of(r, WidgetState::NONE),
+            hover_lines: Lines::of(r, WidgetState::HOVER),
+            focus_lines: Lines::of(r, WidgetState::FOCUS_VISIBLE),
+            hover_focus_lines: Lines::of(r, WidgetState::HOVER | WidgetState::FOCUS_VISIBLE),
+            disabled_lines: Lines::of(r, off),
+            disabled_hover_lines: Lines::of(r, off | WidgetState::HOVER),
             text,
             hover_text: reads::state_text_color_of(&sw.label(WidgetState::HOVER)),
             pressed_text: reads::state_text_color_of(&sw.label(WidgetState::PRESSED)),
@@ -396,9 +439,10 @@ struct Paint {
     /// or under a disabled calling `Ui`; `None` where it is enabled, or nothing is to be faded
     /// as one (`crate::fade::outer_fade`).
     ground: Option<egui::Color32>,
-    /// The label's font: [`Geometry::label_size`] in egui's `Proportional` family, which holds
-    /// the face the atlas's font plan installed for the body text, as the connector's role fonts
-    /// are (`native_theme_egui::text_role_font`), lowered to the atlas's `text_size_cap`; `None`, egui's own.
+    /// The label's font: [`Geometry::label_size`] in the family the atlas draws
+    /// `switch.label(NONE)` in (`ThemeAtlas::font_family`: its own face where it states another
+    /// family, weight or slant than the body's, egui's `Proportional` otherwise), lowered to the
+    /// atlas's `text_size_cap`; `None`, egui's own.
     font: Option<egui::FontId>,
 }
 
@@ -414,17 +458,17 @@ impl egui::Widget for Switch<'_> {
         // takes back.
         let as_one = (!enabled && ui.is_enabled()) || crate::fade::outer_fade(ui).is_some();
         let paint = ThemeAtlas::from_ctx(ui.ctx()).and_then(|atlas| {
-            let theme = ui.ctx().theme();
-            let r = atlas.resolved_for(theme)?;
+            let r = atlas.resolved(ui.ctx())?;
             let (sw, geometry) = (Look::of(r)?, Geometry::of(r)?);
             let cap = atlas.text_size_cap();
+            let family = atlas.font_family(&r.switch.label(WidgetState::NONE));
             Some(Paint {
                 geometry,
                 sw,
                 ground: as_one.then(|| backdrop.or(sw.background)).flatten(),
                 font: geometry
                     .label_size
-                    .map(|size| egui::FontId::proportional(cap.map_or(size, |cap| size.min(cap)))),
+                    .map(|size| egui::FontId::new(cap.map_or(size, |cap| size.min(cap)), family)),
             })
         });
         match paint {
@@ -459,6 +503,13 @@ fn switch_ui(
     if let Some(font) = font {
         ui.style_mut().override_font_id = Some(font.clone());
     }
+    let atlas = ThemeAtlas::from_ctx(ui.ctx());
+    let resolved = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
+    let rtl = resolved.is_some_and(|r| r.context.direction == Direction::Rtl);
+    let label_at_left = g.leading != rtl;
+    let words = resolved.map(|r| r.switch.label(WidgetState::NONE));
+    let (extend, font) = (egui::TextWrapMode::Extend, egui::FontSelection::Default);
+    let label = label.map(|label| text::several(ui, label, words.as_ref(), Some(extend), font));
     // Faded as one over `ground` (the painter's opacity kept), or not at all here: where the
     // platform dims by colour alone (`disabled_alpha` 1) the colours are as stated.
     let alpha = ui.visuals().disabled_alpha();
@@ -504,7 +555,7 @@ fn switch_ui(
             .atom_align(align)
     };
     let track_atom = egui::Atom::custom(rect_id, atom);
-    if g.leading {
+    if label_at_left {
         if stretched {
             atoms.push_right(gap_atom(egui::Align2::LEFT_CENTER));
         }
@@ -516,11 +567,15 @@ fn switch_ui(
         atoms.push_left(track_atom);
     }
 
-    let mut prepared = egui::WidgetAtom::new(atoms)
-        .gap(if stretched { 0.0 } else { gap })
-        .sense(egui::Sense::click())
-        .min_size(min_size)
-        .allocate(ui);
+    let id = ui.next_auto_id();
+    let (mut prepared, press) = keys::add(ui, id, keys::Enter::Passes, |ui, press| {
+        let prepared = egui::WidgetAtom::new(atoms)
+            .gap(if stretched { 0.0 } else { gap })
+            .sense(egui::Sense::click())
+            .min_size(min_size)
+            .allocate(ui);
+        (prepared, press)
+    });
     if prepared.response.clicked() {
         *on = !*on;
         prepared.response.mark_changed();
@@ -546,11 +601,51 @@ fn switch_ui(
         });
 
     let hovered = enabled && prepared.response.hovered();
-    let pressed = enabled && prepared.response.is_pointer_button_down_on();
-    let time = ui.style().animation_time;
-    let position = ui
-        .ctx()
-        .animate_bool_with_time(prepared.response.id, checked, time);
+    let pressed = enabled && (prepared.response.is_pointer_button_down_on() || press.held);
+    let focused = enabled && prepared.response.has_focus();
+    let by_key = focused && focus_by_key(ui.ctx(), prepared.response.id);
+    let lines = match (enabled, hovered, by_key) {
+        (true, false, false) => sw.lines,
+        (true, true, false) => sw.hover_lines,
+        (true, false, true) => sw.focus_lines,
+        (true, true, true) => sw.hover_focus_lines,
+        // egui hovers no disabled widget, and the theme may state its line (K223)
+        (false, ..) if prepared.response.contains_pointer() => sw.disabled_hover_lines,
+        (false, ..) => sw.disabled_lines,
+    };
+    let mut state = if enabled {
+        let mut state = WidgetState::NONE;
+        if hovered {
+            state |= WidgetState::HOVER;
+        }
+        if pressed {
+            state |= WidgetState::PRESSED;
+        }
+        if focused {
+            state |= if by_key {
+                WidgetState::FOCUS_VISIBLE
+            } else {
+                WidgetState::FOCUSED
+            };
+        }
+        state
+    } else {
+        WidgetState::DISABLED
+    };
+    if checked {
+        state |= WidgetState::CHECKED;
+    }
+    let part = resolved.map(|r| r.switch.thumb(state));
+    let slide = resolved
+        .zip(part.as_ref())
+        .and_then(|(r, part)| {
+            let rest = r.switch.thumb(WidgetState::NONE);
+            Motion::of(r, motion::way(&rest, part), "").ok()
+        })
+        .flatten();
+    let target = if checked { 1.0 } else { 0.0 };
+    // a curve that overshoots takes the thumb no further than its ends
+    let position = fade(ui.ctx(), prepared.response.id, target, slide).clamp(0.0, 1.0);
     let (rest_text, hover_text, pressed_text, disabled_text) = if checked {
         (
             sw.checked_text,
@@ -572,7 +667,8 @@ fn switch_ui(
     };
     let text = text.unwrap_or(prepared.container.fallback_text_color);
     prepared.container.fallback_text_color = ground.map_or(text, |ground| as_one(ground, text));
-    let laid = prepared.paint(ui);
+    let words = resolved.map(|r| r.switch.label(state));
+    let (laid, down) = text::settled_round(ui, words.as_ref(), |own| own, |ui| prepared.paint(ui));
     let Some(atom_rect) = laid.rect(rect_id) else {
         return laid.response;
     };
@@ -602,22 +698,13 @@ fn switch_ui(
         Some(hover) if hovered => hover,
         _ => fill,
     };
-    let rest_edge = if checked {
-        sw.checked_track_border_color
-    } else {
-        sw.unchecked_track_border_color
-    };
-    let edge = match (checked, enabled) {
-        (true, false) => sw.disabled_checked_track_border_color.or(rest_edge),
-        (false, false) => sw.disabled_unchecked_track_border_color.or(rest_edge),
-        _ => rest_edge,
-    };
+    let (edge, thumb_edge) = lines.at(checked);
     let edge = edge.zip(g.track_border);
-    let thumb_edge = if checked {
-        sw.checked_thumb_border_color.zip(g.checked_thumb_border)
+    let thumb_edge = thumb_edge.zip(if checked {
+        g.checked_thumb_border
     } else {
-        sw.thumb_border_color.zip(g.thumb_border)
-    };
+        g.thumb_border
+    });
     let (rest_thumb, disabled_thumb) = if checked {
         (sw.thumb_background, sw.disabled_checked_thumb_color)
     } else {
@@ -637,37 +724,87 @@ fn switch_ui(
     // track's height in from its end: the thumb inset `0.5 · (track_height − thumb_diameter)`;
     // a thumb taller than the track half its own diameter in, flush with the end.
     let half = 0.5 * g.track.y.max(diameter);
-    let ends = (track.left() + half)..=(track.right() - half);
-    let centre = egui::pos2(egui::lerp(ends, position), track.center().y);
-    // Faded as one: the track over the ground; its outline, drawn inside it, and the thumb and
-    // its outline over the track.
+    let (off_end, on_end) = match rtl {
+        true => (track.right() - half, track.left() + half),
+        false => (track.left() + half, track.right() - half),
+    };
+    let centre = egui::pos2(egui::lerp(off_end..=on_end, position), track.center().y);
+    // Where the track's and the thumb's fills end under their outlines, which lie inside them.
+    let track_end = resolved
+        .map(|r| under_line(&r.switch.track(state)))
+        .unwrap_or_default();
+    let thumb_end = part.as_ref().map(under_line).unwrap_or_default();
+    // Faded as one: the track over the ground, the thumb over the track, each outline over as
+    // much of its own fill as lies under it.
     let on_ground = ground.map(|ground| ground.blend(fill));
     let faded = |under: Option<egui::Color32>, colour: egui::Color32| match under {
         Some(under) => as_one(under, colour),
         None => colour,
     };
-    let edge = edge.map(|(colour, width)| egui::Stroke::new(width, faded(on_ground, colour)));
-    let thumb_edge =
-        thumb_edge.map(|(colour, width)| egui::Stroke::new(width, faded(on_ground, colour)));
+    let under = |ground: Option<egui::Color32>, fill: egui::Color32, end: f32| {
+        ground.map(|ground| ground.blend(fill.gamma_multiply(1.0 - end)))
+    };
+    let edge = edge.map(|(colour, width)| {
+        egui::Stroke::new(width, faded(under(*ground, fill, track_end), colour))
+    });
+    let thumb_edge = thumb_edge.map(|(colour, width)| {
+        egui::Stroke::new(width, faded(under(on_ground, thumb, thumb_end), colour))
+    });
     let (fill, thumb) = (faded(*ground, fill), faded(on_ground, thumb));
     let painter = ui.painter();
-    painter.rect(
-        track,
-        radius,
-        fill,
-        edge.unwrap_or(egui::Stroke::NONE),
-        egui::StrokeKind::Inside,
-    );
-    // epaint strokes a circle outside its radius (`epaint/src/tessellator.rs:1531`), so the
-    // thumb's outline is drawn inside its diameter. An outline as wide as the thumb's radius
-    // fills it, and epaint draws no circle whose radius is not above 0
-    // (`tessellator.rs:1494-1496`), so that thumb is a disc in the outline's colour.
-    let stroke = thumb_edge.unwrap_or(egui::Stroke::NONE);
-    let inner = 0.5 * diameter - stroke.width;
-    if inner > 0.0 {
-        painter.circle(centre, inner, thumb, stroke);
+    // While the thumb travels, from the frame it sets off in, the unchecked fill and over it the
+    // checked one from the track's leading end to the thumb's far edge (kde-more.md K190); the
+    // track's line, as the thumb's, is the switch's own at once.
+    let [off, on] = match enabled {
+        true => [
+            sw.hover_unchecked_background
+                .filter(|_| hovered)
+                .unwrap_or(sw.unchecked_background),
+            sw.hover_checked_background
+                .filter(|_| hovered)
+                .unwrap_or(sw.checked_background),
+        ],
+        false => [
+            sw.disabled_unchecked_background
+                .unwrap_or(sw.unchecked_background),
+            sw.disabled_checked_background
+                .unwrap_or(sw.checked_background),
+        ],
+    };
+    let edge = edge.unwrap_or(egui::Stroke::NONE);
+    let hidden = egui::Stroke::new(edge.width, egui::Color32::TRANSPARENT);
+    let fill = if position != target {
+        let under = ground.map(|ground| ground.blend(off));
+        let off = Some(faded(*ground, off));
+        Outline::Box(track, radius).paint(painter, off, hidden, track_end);
+        let mut reached = track;
+        // the checked fill ends at the thumb's far edge, not as far within it as under a line
+        let far = 0.5 * diameter + track_end * edge.width;
+        if rtl {
+            reached.set_left((centre.x - far).max(track.left()));
+        } else {
+            reached.set_right((centre.x + far).min(track.right()));
+        }
+        let on = Some(faded(under, on));
+        Outline::Box(reached, radius).paint(painter, on, hidden, track_end);
+        None
     } else {
-        painter.circle_filled(centre, 0.5 * diameter, stroke.color);
+        Some(fill)
+    };
+    Outline::Box(track, radius).paint(painter, fill, edge, track_end);
+    let stroke = thumb_edge.unwrap_or(egui::Stroke::NONE);
+    // the thumb's own layers in the switch's state (the 0.8.3 spec, E10): the outer ones under
+    // it, the inner ones over it, nothing lying over a thumb; faded as the thumb is
+    let knob = egui::Rect::from_center_size(centre, egui::Vec2::splat(diameter));
+    let drawn = layers::Drawn::round(knob, thumb, stroke)
+        .filled_to(thumb_end)
+        .faded(ground.map(|_| alpha));
+    if let Some(part) = &part {
+        layers::paint_outer(ui, part, drawn);
+    }
+    Outline::Circle(centre, 0.5 * diameter).paint(ui.painter(), Some(thumb), stroke, thumb_end);
+    if let Some(part) = &part {
+        layers::paint_inner(ui, part, drawn);
     }
     let mut parts = Parts::default();
     parts.push("track", track);
@@ -678,13 +815,13 @@ fn switch_ui(
     if let Some(size) = label_size {
         // Against the stretching gap's atom where it lies between them, else the gap from the
         // track.
-        let label = match (laid.rect(gap_id).filter(|_| stretched), g.leading) {
+        let label = match (laid.rect(gap_id).filter(|_| stretched), label_at_left) {
             (Some(gap_rect), true) => crate::parts::text_before(gap_rect, 0.0, size),
             (Some(gap_rect), false) => crate::parts::text_after(gap_rect, 0.0, size),
             (None, true) => crate::parts::text_before(atom_rect, gap, size),
             (None, false) => crate::parts::text_after(atom_rect, gap, size),
         };
-        parts.push("label", label);
+        parts.push("label", label.translate(egui::vec2(0.0, down)));
     }
     parts.store(ui.ctx(), laid.response.id);
     laid.response
