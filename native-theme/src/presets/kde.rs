@@ -150,7 +150,8 @@
 //! - `L3`, a selected row under the pointer: `Highlight.lighter(110)`
 //!   (breezestyle.cpp:4876 at breeze f0b1d75), through the clean-room
 //!   `qt_lighter`, on Breeze's colours and on the system's; in a view without
-//!   the focus, of the inactive selection (derived, not measured).
+//!   the focus, of the inactive selection (derived; measured since, kde-more.md
+//!   K307: #1e485e / #d8efff, the Inactive Highlight `lighter(110)`).
 //! - `L4`, a row's own box: its highlight margins in the highlight's base,
 //!   and the highlight's corners, 5 (kde.md B11), on the rules that draw a highlight (the
 //!   hovered rows and the selection), so a row at rest, an alternate row's
@@ -3505,7 +3506,8 @@ const COMBO_SWATCH_ROW_INSET: f32 = 3.0;
 /// The corner radius of a colour combo box's swatch.
 // `combo_box.swatch` radius: kde-more.md K133 (measured 2026-12-15, the field's corner pixels fit
 // it): `drawRoundedRect(…, 2, 2)` (kcolorcombo.cpp `KColorCombo::paintEvent`,
-// `KColorComboDelegate::paint` at kwidgetsaddons v6.32.0; the rows' radius not measured)
+// `KColorComboDelegate::paint` at kwidgetsaddons v6.32.0); in the open list's rows the same,
+// kde-more.md K315 (measured 2026-12-23: 10 of 12 rows equal an antialiased radius 2 exactly)
 const COMBO_SWATCH_RADIUS: f32 = 2.0;
 
 /// The distance of a colour combo box's highlighted row from the row's edges.
@@ -8057,7 +8059,11 @@ fn list(
         ))])
         // A table's highlight covers the whole cell with square corners: Breeze insets a
         // `QListView`'s and a `QTreeView`'s by `itemViewItemMargins` and a `QTableView`'s by none
-        // (spec §5, the list's `row` and `highlight`; breezestyle.cpp at breeze f0b1d75).
+        // (spec §5, the list's `row` and `highlight`; breezestyle.cpp at breeze f0b1d75); measured,
+        // kde-more.md K308: a row-selecting table fills each cell of the selected row whole and
+        // square, the grid line unchanged, no line of its own, a list 1 inside the cell, rounded.
+        // At scale 2 the list's hover box 1 logical px inside the cell, the table's line on the
+        // cell's edge, 1 device px (K310: the model's 1 px line and K217's 0.5).
         .rule(
             table,
             [
@@ -10736,8 +10742,9 @@ fn combo_box(
     // focus, hoverColor(), `[Colors:View]` DecorationHover, with the pointer on the arrow (design
     // run 9 M3 and core C8b `kde-measure/c8b/out_q2_sets_x1.txt`: #00ff00, the View set's, where
     // View, Button and Window differ, and Highlight #0000ff), the Disabled group's Text unmixed
-    // where the box is disabled; pressed not measured (breezestyle.cpp
-    // `drawComboBoxComplexControl`: `_helper->hoverColor` at breeze v6.8.4)
+    // where the box is disabled; pressed on the arrow as hovered, no pixel apart (K313, measured
+    // 2026-12-23, the test scheme's #00ff00 too) (breezestyle.cpp `drawComboBoxComplexControl`:
+    // `_helper->hoverColor` at breeze v6.8.4)
     let edit_chevron = RuleBuilder::new(IconStyle::default())
         .base([
             IconProp::Size(COMBO_BOX_ARROW_SIZE),

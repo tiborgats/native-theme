@@ -497,6 +497,14 @@ pub enum IndicatorFill {
 /// be left out as a repetition. The check mark or the dot is drawn over the
 /// last pass.
 ///
+/// Where it was measured against KDE (kde-more.md K208, K319): at scales 1
+/// and 2 within 1 8-bit step on the check box's line and 3 on the radio
+/// button's, at 1.5 within 1, and on a disabled box within 2, its fade the
+/// enabled box's. At scale 1.25 KDE's
+/// line during the fade is tinted 9 to 17 steps more than these passes paint
+/// it, on both device pixels, for a reason not known; the settled looks at
+/// 1.25 and other fractional scales were not measured.
+///
 /// `check` is `Some((flag, c))` exactly while the indicator's check
 /// transition runs between the state without `flag` (`CHECKED` or
 /// `INDETERMINATE`) and the state with it, `c` the transition's curve of its

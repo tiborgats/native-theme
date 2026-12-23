@@ -528,7 +528,9 @@ fn a_face_with_embedded_bitmaps_has_freetype_s_metrics() {
 /// Design run 15, Q2: the lines are laid by whole metrics where the hint style is medium or full
 /// and the context tells a display's scale of 1; unhinted at every other scale, at one that is
 /// not told, and at any other hint style (measured: Noto Sans 18 px and Hack 13 px in
-/// `out_fcfull_x1.txt`, `out_fcmedium_x1.txt` and `out_fcfull_x2.txt`).
+/// `out_fcfull_x1.txt`, `out_fcmedium_x1.txt` and `out_fcfull_x2.txt`; and kde-more.md K322: medium
+/// and full give the same figures, Hack hinted at 9 to 14 pt, 10 pt 15 high, at scale 2 medium
+/// unhinted).
 #[test]
 fn medium_and_full_hinting_lay_whole_lines_at_scale_1() -> TestResult {
     let resolved = |hinting: FontHinting, scale: Option<f32>| {
@@ -6139,7 +6141,8 @@ fn every_arrow_has_breeze_s_one_pixel_pen() {
 
 /// kde-more.md K160 (measured): an editable combo box's arrow is #424447 / #dbdbdc at rest and
 /// with the focus, Highlight with the pointer on it, the Disabled group's Text unmixed where the
-/// box is disabled, the pointer on it or not; 10 in size like the other box's.
+/// box is disabled, the pointer on it or not; 10 in size like the other box's. Pressed with the
+/// pointer on it, as hovered (K313, measured: no pixel apart).
 #[test]
 fn an_editable_combo_box_s_arrow_is_breeze_s() {
     for (theme, rest, disabled) in both_schemes()
@@ -6156,6 +6159,11 @@ fn an_editable_combo_box_s_arrow_is_breeze_s() {
         assert_eq!(
             arrow(hover.union(WidgetState::FOCUSED)).color,
             hex(0x3daee9)
+        );
+        assert_eq!(
+            arrow(hover.union(WidgetState::PRESSED)),
+            arrow(hover),
+            "K313"
         );
         for state in [WidgetState::DISABLED, WidgetState::DISABLED.union(hover)] {
             assert_eq!(arrow(state).color, hex(disabled));
