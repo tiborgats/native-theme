@@ -760,7 +760,9 @@ fn draw_qt_line<Renderer: iced_core::Renderer>(
 fn certain_columns(line: &QtMnemonicLine) -> Option<std::ops::Range<i64>> {
     let column = |edge: f32| {
         let floor = (f64::from(edge) - 0.5).floor();
-        (floor.is_finite() && floor.abs() < f64::from(i32::MAX)).then(|| floor as i64 + 1)
+        (floor.is_finite() && floor.abs() < f64::from(i32::MAX))
+            .then(|| (floor as i64).checked_add(1))
+            .flatten()
     };
     let (first, end) = (column(line.left)?, column(line.right)?);
     (!line.antialiased && first < end).then_some(first..end)
