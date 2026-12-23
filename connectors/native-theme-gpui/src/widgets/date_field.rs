@@ -142,7 +142,7 @@ fn short_by_a_device_pixel(b: Bounds<Pixels>, scale: f32) -> Bounds<Pixels> {
 /// miss is K269's at 3, a floating tie). Below 1 the last one painted is the
 /// right edge of the right cell's rectangle, `cell − 1` wide at its offset
 /// scale × the right cell's x, rounded once: floor(scale × (cell − 1) +
-/// scale × x) by a fused multiply-add (probe P21a, KP-21a: KDE draws each
+/// scale × x) by a fused multiply-add (probe P21a, K382, K383: KDE draws each
 /// cell as an aliased rectangle under a transform of that offset, recorded;
 /// the single rounding is a fit, 572 of 572 readings of P18 at 0.9, 0.8,
 /// 0.75, 0.7, 0.6 and 0.5, 258 of 258 of P21a, every one on an exact tie,
@@ -150,7 +150,7 @@ fn short_by_a_device_pixel(b: Bounds<Pixels>, scale: f32) -> Bounds<Pixels> {
 /// 55; K356), never past the table's own last device column, the one before
 /// its far edge scale × width + scale × x0 fused and rounded, halves up, as
 /// Qt places a child widget (ruling part 2, CHILD: 768 of 768 far edges;
-/// the cut decides 36 of P21d's 156 readings at 0.4, 0.3 and 0.2, KP-21d.9).
+/// the cut decides 36 of P21d's 156 readings at 0.4, 0.3 and 0.2, K400).
 /// The table's last column or one before it.
 pub(super) fn names_end_column(width: f64, x0: f64, rtl: bool, scale: f64) -> f64 {
     let cell = width / 7.0;
@@ -215,7 +215,7 @@ fn on_device_rows(b: Bounds<Pixels>, scale: f32) -> Bounds<Pixels> {
 }
 
 /// Below scale 1, the device rows KDE's date table lays the names' ground
-/// and their line on (kde-more.md K356; probe P18, KP-18c and KP-18d, 440 of
+/// and their line on (kde-more.md K356; probe P18, K367 and K368, 440 of
 /// 440 readings at 0.9 to 0.5): the line one device row at `scale` of its
 /// alpha on floor(scale × its middle) ([`thin_pen`]), the ground whole from
 /// floor(scale × the row's top + 0.5) to the row before the line's, and in
@@ -223,7 +223,7 @@ fn on_device_rows(b: Bounds<Pixels>, scale: f32) -> Bounds<Pixels> {
 /// reaches it, else at `scale` of its alpha, both counted from `origin`, the
 /// panel's top, as KDE's popup is a window of its own. Below 0.5 the line
 /// lies on ceil(scale × its middle) − 1 ([`names_line_pen`]) and the ground
-/// under it is whole (probe P21d, KP-21d.9: 156 of 156 readings at 0.4, 0.3
+/// under it is whole (probe P21d, K400: 156 of 156 readings at 0.4, 0.3
 /// and 0.2, the table's top 37 from its window's, where scale × the line's
 /// middle is a whole row; probe F2, 72 of 72 with other tops).
 pub(super) struct NamesRows {

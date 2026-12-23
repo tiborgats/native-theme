@@ -8,8 +8,8 @@
 /// item is unselected (kde-more.md K267). It behaves as a Qt item view's
 /// current index in a view that selects one item (kde-more.md K271, K273 to
 /// K276, measured on `QListWidget` and `QTableWidget` under Breeze, the same
-/// on `QListView` and `QTableView` over a model (KA1-1), and at scale 2, in
-/// light and right to left (KA1-24)):
+/// on `QListView` and `QTableView` over a model (K279), and at scale 2, in
+/// light and right to left (K302)):
 ///
 /// - the view taking the focus with no current item, by Tab, Shift+Tab, a
 ///   program or the window's activation, makes the first enabled row's
@@ -31,7 +31,7 @@
 ///   current item every key that moves, a table's Tab and Shift+Tab with
 ///   or without Control, and a list's Left and Right with or without
 ///   Control, make the first enabled row's first item current and
-///   selected (KA1-15, KP-2), and
+///   selected (K293, K349), and
 ///   Space does nothing; Up and Down step
 ///   over disabled rows, and Home, End and the page keys go to the nearest
 ///   enabled row short of their target; a table's Tab and Shift+Tab step
@@ -64,7 +64,7 @@
 /// K275 (2), (6), K277); in a table that selects one cell Control with a
 /// key selects the cell it reaches alone, as the key without Control does,
 /// Control and Home the first enabled row's first cell, Control and End
-/// the last enabled row's last cell (KA1-16, from a selected and an
+/// the last enabled row's last cell (K294, from a selected and an
 /// unselected cell).
 ///
 /// Measured too, and following the rules above: Control with Page Up and
@@ -72,8 +72,8 @@
 /// Tab past two or more disabled rows side by side, and Shift+Tab with the
 /// last row disabled (K291); the row taken where every row after a removed
 /// current row is disabled (K287); several rows removed at once (K285,
-/// KP-7); with no current item a list's plain Left and Right and its
-/// Control with Page Up and Page Down (KP-2).
+/// K354); with no current item a list's plain Left and Right and its
+/// Control with Page Up and Page Down (K349).
 ///
 /// Its place is a row and a column, the column the application's own; a
 /// list's is always column 0.
@@ -182,7 +182,7 @@ pub enum CurrentAct {
     /// The view does not take the key, Tab onto a disabled row or in a
     /// table of no rows: the focus goes on to the next widget, or the one
     /// before where `back`, the current item and the selection as they were
-    /// (kde-more.md K275 (2), KA1-17).
+    /// (kde-more.md K275 (2), K295).
     Leave {
         /// Shift+Tab.
         back: bool,
@@ -278,7 +278,7 @@ impl CurrentItem {
     }
 
     /// A press of the pointer on the view, of any button (a right press as a
-    /// left one, KA1-15, KA1-22), called before the press gives it the
+    /// left one, K293, K300), called before the press gives it the
     /// focus, on no enabled item or before the item it chooses is told
     /// ([`CurrentItem::chosen`]): the current item stays, and with none
     /// current none is made current until the focus leaves (kde-more.md
@@ -339,9 +339,9 @@ impl CurrentItem {
     /// follows the new last row, as KDE's view does (kde-more.md K275 (7),
     /// K277), and the place that row itself held before the removal is
     /// shown whole by the least whole rows, which KDE's views scroll to
-    /// (K277 (M5), K297, K298, KP-7; [`super::TableMirror::rows_removed`]
+    /// (K277 (M5), K297, K298, K354; [`super::TableMirror::rows_removed`]
     /// does it for its table). Several rows removed at once follow the same
-    /// rules (K285, KP-7). Where every row after them is disabled, the
+    /// rules (K285, K354). Where every row after them is disabled, the
     /// nearest enabled row before them is taken (K287); with none enabled
     /// the row before them is current, unselected, and nothing scrolls
     /// (K287), with none before them the row after them (not measured, the
@@ -403,7 +403,7 @@ impl CurrentItem {
     /// disabled rows; past the last enabled one they wrap to the far end's
     /// own cell, (0, 0) or the last, and leave the view where that cell's
     /// row is disabled (K275 (2), K277), and a table of no rows does not
-    /// take them (KA1-17). Space selects the current item,
+    /// take them (K295). Space selects the current item,
     /// Control and Space toggles it, each nothing on a disabled one (K275
     /// (5)).
     pub fn key_skipping(
@@ -439,7 +439,7 @@ impl CurrentItem {
         let Some((row, col)) = at else {
             // A list's Left and Right, with Control or without, move
             // nothing, but with no current item start at the first, as the
-            // moving keys (KA1-15, KP-2).
+            // moving keys (K293, K349).
             let starts = motion.is_some()
                 || matches!(
                     key,
@@ -454,7 +454,7 @@ impl CurrentItem {
             let Some(first) = (0..view.rows).find(|&row| !disabled(row)) else {
                 // Every row disabled: a table's Tab leaves, as onto a
                 // disabled row (K275 (2)) and from a table of no rows
-                // (KA1-17); not measured, the crate's own.
+                // (K295); not measured, the crate's own.
                 return match key {
                     CurrentKey::Tab { back, .. } if view.table => CurrentAct::Leave { back },
                     _ => CurrentAct::Nothing,
@@ -594,7 +594,7 @@ mod tests {
     /// focus: Control with Tab and with Right select the row reached as the
     /// keys without Control do, Shift and Tab wraps to the last cell; in a
     /// table that selects one cell Control with Right selects the cell it
-    /// reaches alone (KA1-16).
+    /// reaches alone (K294).
     #[test]
     fn a_row_tables_keys_from_the_first_cell() {
         let tab = |back, select| CurrentKey::Tab { back, select };
@@ -639,7 +639,7 @@ mod tests {
     /// to another row selects it. In a table that selects one cell Control
     /// with Up, Down and End selects the cell it reaches alone, from a
     /// selected and an unselected cell, and Control with Left inside the
-    /// row never unselects (KA1-16).
+    /// row never unselects (K294).
     #[test]
     fn control_turns_the_reached_row_over() {
         let selected = CurrentView {
@@ -1011,7 +1011,7 @@ mod tests {
         );
     }
 
-    /// KA1-11 (K289): a reorder moves the current item with its item, the
+    /// K289: a reorder moves the current item with its item, the
     /// column kept: `moveRow` 2 to 8 lands at 7, 0 to 5 gives 1, 7 to 1
     /// gives 3, row 2 current each time; a row past the map keeps its
     /// place, and with none current none is made current.
@@ -1145,7 +1145,7 @@ mod tests {
 
     /// K271 (5): Tab and Shift+Tab move along the row and wrap, selecting;
     /// with Control too in a table that selects one cell, as its other
-    /// Control keys do (KA1-16; Control and Tab not measured there).
+    /// Control keys do (K294; Control and Tab not measured there).
     #[test]
     fn tab_moves_along_the_row_and_wraps() {
         let tab = |back, select| CurrentKey::Tab { back, select };
@@ -1191,7 +1191,7 @@ mod tests {
         assert_eq!(item.key(CurrentKey::Down, LIST), CurrentAct::Select(0, 0));
     }
 
-    /// KA1-15, KP-2: with no current item a list's Left and Right, with
+    /// K293, K349: with no current item a list's Left and Right, with
     /// Control or without, make its first enabled row current and select
     /// it, and a table's Tab, Shift+Tab and Control with either selects the
     /// first enabled row's cell in column 0; a list's Left and Right from a
@@ -1233,7 +1233,7 @@ mod tests {
         }
     }
 
-    /// KA1-17: a table of no rows does not take Tab or Shift+Tab, with or
+    /// K295: a table of no rows does not take Tab or Shift+Tab, with or
     /// without Control: the focus goes on to the next widget or the one
     /// before, and so where every row is disabled (not measured, the
     /// crate's own); its other keys do nothing.

@@ -462,7 +462,7 @@ impl TablePlace {
 /// ([`CurrentAct::Leave`]); and noting a press in it before the press gives
 /// the table the focus. Escape changes neither the current cell nor the
 /// selection, and the table keeps the focus, as KDE's views do
-/// (kde-more.md KP-P20.7), where component's table clears its selection
+/// (kde-more.md K381), where component's table clears its selection
 /// (`TableState::action_cancel`); with nothing selected it goes on as
 /// component lets it.
 fn current_keys(room: gpui::Div, current: OnCurrent) -> gpui::Div {
@@ -481,7 +481,7 @@ fn current_keys(room: gpui::Div, current: OnCurrent) -> gpui::Div {
     let pressed_focus = focus.clone();
     let cancel_focus = focus.clone();
     // Any key the table receives with the focus, a lone modifier pressed
-    // too, ends the wait a press started (kde-more.md KP-17); a modifier let
+    // too, ends the wait a press started (kde-more.md K363); a modifier let
     // go of, as after a Control+click, does not: a release is not measured.
     let (typed_focus, typed_alone) = (focus.clone(), typed.clone());
     let changed_focus = focus.clone();
@@ -550,7 +550,7 @@ fn current_keys(room: gpui::Div, current: OnCurrent) -> gpui::Div {
         .capture_any_mouse_down(move |event: &MouseDownEvent, window, cx| {
             pressed_held.set(event.modifiers);
             pressed(cx);
-            // A right press gives the focus as a left one (KA1-15):
+            // A right press gives the focus as a left one (K293):
             // component's context menu stops it before gpui passes the
             // focus (`menu/context_menu.rs`, its `MouseDownEvent` listener).
             if event.button == MouseButton::Right {

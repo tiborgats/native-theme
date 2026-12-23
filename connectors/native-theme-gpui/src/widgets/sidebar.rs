@@ -129,13 +129,13 @@ struct Section {
 /// item chooses nothing. Enter and Return on the current item tell its
 /// handler, told as Enter, and go on to what holds the sidebar, as KDE's
 /// page list lets them go on to its dialog's default button (kde-more.md
-/// KP-17); Space on it does nothing where it is drawn selected. Control with Space, or with a press on the current item, leaves a
+/// K363); Space on it does nothing where it is drawn selected. Control with Space, or with a press on the current item, leaves a
 /// chosen current item current and drawn unselected, the application's
 /// choice unchanged, as KDE's does (K278); the next key that moves, click
 /// or Control with Space or a press on it, or the application choosing
 /// another item, draws it selected again, and a key that cannot move
-/// leaves it unselected (KA1-23). On a current item drawn unselected, as
-/// KDE's (kde-more.md KP-14): Enter and Return activate it alone, telling
+/// leaves it unselected (K301). On a current item drawn unselected, as
+/// KDE's (kde-more.md K360): Enter and Return activate it alone, telling
 /// its handler and leaving it unselected; Space selects it again, through
 /// its handler, told as Space. Control
 /// with Space on a current item that is not chosen chooses it. After a key the current item has the theme's
@@ -631,14 +631,14 @@ impl RenderOnce for Sidebar {
                     "end" => count.saturating_sub(1),
                     "enter" | "space" => {
                         // Enter goes on to what holds the side bar, a
-                        // dialog's default button (kde-more.md KP-17).
+                        // dialog's default button (kde-more.md K363).
                         if key == "space" {
                             cx.stop_propagation();
                         }
                         // Enter and Return activate the current item alone,
                         // its handler told, drawn unselected or not; Space
                         // selects an unselected one again and does nothing
-                        // on a selected one (kde-more.md KP-14).
+                        // on a selected one (kde-more.md K360).
                         let unselected = chosen != Some(current) || walk.read(cx).unselected;
                         let tells = key != "space" || unselected;
                         if key == "space" && unselected {
@@ -659,7 +659,7 @@ impl RenderOnce for Sidebar {
                 };
                 cx.stop_propagation();
                 // A key that cannot move leaves the item as it was, unselected
-                // too (kde-more.md KA1-23).
+                // too (kde-more.md K301).
                 walk.update(cx, |walk, _| {
                     walk.current = Some(target);
                     walk.shown = Some(true);

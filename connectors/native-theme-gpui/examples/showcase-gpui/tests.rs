@@ -10345,7 +10345,7 @@ fn a_press_below_the_data_lists_rows_makes_none_current(cx: &mut TestAppContext)
     assert_eq!(state(&mut cx), (Some(5), Some(5)), "Page Down");
 }
 
-/// KA1-15 (K293): a right or a middle press below the Data page's List's
+/// K293: a right or a middle press below the Data page's List's
 /// rows gives it the focus with no row current, as a left one; Down then
 /// selects the first.
 #[cfg(feature = "widgets")]
@@ -10378,7 +10378,7 @@ fn a_right_or_middle_press_below_the_lists_rows_makes_none_current(base: &mut Te
     }
 }
 
-/// KA1-15, KP-2: with no current row, after a press below the Data page's
+/// K293, K349: with no current row, after a press below the Data page's
 /// List's rows, Left and Right with Control or without, Page Up and Page
 /// Down with Control or without, Down and Control and Down each make the
 /// first row current and select it.
@@ -10425,7 +10425,7 @@ fn with_no_current_row_control_and_left_select_the_lists_first(base: &mut TestAp
     }
 }
 
-/// KA1-15, KA1-22: a right or a middle press on an enabled row of the
+/// K293, K300: a right or a middle press on an enabled row of the
 /// Basic List makes it current and selects it, as a left one, the right
 /// press still marking the row for the List's context menu; a middle press
 /// on the disabled third row changes nothing.
@@ -10485,14 +10485,14 @@ fn a_right_or_middle_press_chooses_a_list_row(cx: &mut TestAppContext) {
     );
 }
 
-/// KP-1, K303, KP-16, KP-17: with the Basic List scrolled 5 px, its first
+/// K348, K303, K362, K363: with the Basic List scrolled 5 px, its first
 /// row cut at the top, a press on that row scrolls nothing; one
 /// double-click interval of kde-breeze's (400 ms) after it the row is shown
 /// whole, nothing just before; a key during the wait, one the List does
 /// nothing with too, and Ctrl+Tab, ends it with nothing scrolled; Tab,
 /// which takes the focus out of the List, and F5 after it, the focus then
-/// elsewhere, end nothing (KP-17 (1)); nor does a press on the List's
-/// scroll bar's handle released where it was pressed (KP-17 (3)).
+/// elsewhere, end nothing (K363 (1)); nor does a press on the List's
+/// scroll bar's handle released where it was pressed (K363 (3)).
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn a_pressed_list_row_is_shown_whole_one_double_click_interval_later(base: &mut TestAppContext) {
@@ -10606,7 +10606,7 @@ fn basic_list_offset(cx: &mut VisualTestContext, showcase: &Entity<Showcase>) ->
     })
 }
 
-/// KP-16, KP-17: a right, a middle and a Control press on the Basic List's
+/// K362, K363: a right, a middle and a Control press on the Basic List's
 /// cut first row start the wait as a left one does, and Control let go of
 /// after its press ends nothing (a key's release is not measured, and ends
 /// nothing until it is): one double-click interval later the row is shown
@@ -10688,7 +10688,7 @@ fn the_lists_wait_starts_at_any_press_and_ends_at_a_modifier_pressed_or_a_scroll
 /// bar's: it leaves the current and the selected row (the sample's row 1)
 /// as they were and starts no wait, the List one double-click
 /// interval later where the press left it (within half a device pixel: a
-/// press on the handle sets the offset again from its place, KP-17 (3)).
+/// press on the handle sets the offset again from its place, K363 (3)).
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn a_press_on_the_lists_floating_bar_chooses_no_row_and_starts_no_wait(base: &mut TestAppContext) {
@@ -10750,7 +10750,7 @@ fn a_press_on_the_lists_floating_bar_chooses_no_row_and_starts_no_wait(base: &mu
     }
 }
 
-/// KP-P20.7: Escape on the focused Basic List, once and twice, changes
+/// K381: Escape on the focused Basic List, once and twice, changes
 /// neither its current row nor its selection, and the List keeps the focus, where gpui-component's
 /// List clears its selection (`ListState::on_action_cancel`); and Escape
 /// goes on past the List, as the List lets it, to the application's own

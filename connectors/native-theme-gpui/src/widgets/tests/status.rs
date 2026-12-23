@@ -909,7 +909,7 @@ fn the_sidebars_line_ignores_hover_and_focus(cx: &mut TestAppContext) {
 /// Up, Down, Home and End walk the items of every section and choose the
 /// item they reach, as KDE's page list turns the page (kde-more.md K278),
 /// a key that reaches no other item choosing nothing; Enter tells the
-/// current one's handler, Space on it, selected, nothing (KP-14), and Tab leaves the whole; a click moves the
+/// current one's handler, Space on it, selected, nothing (K360), and Tab leaves the whole; a click moves the
 /// place too. The chosen item of the focused sidebar is drawn at
 /// `SELECTED` alone, no hover, as K278's Tab changes the selected row's
 /// fill and nothing else.
@@ -972,7 +972,7 @@ fn the_sidebar_is_walked_by_arrows_and_is_one_tab_stop(cx: &mut TestAppContext) 
 /// choice as it was, and the second selects it again; the frame goes with
 /// the focus and comes back with it, the item still unselected; on the
 /// last item Down and End, which cannot move, leave it current and
-/// unselected, choosing nothing (KA1-23); the next key that moves chooses
+/// unselected, choosing nothing (K301); the next key that moves chooses
 /// again, and Control and a press on another item choose that one,
 /// selected (kde-more.md K278).
 #[gpui::test]
@@ -1062,7 +1062,7 @@ fn a_focused_sidebars_current_item_is_framed(cx: &mut TestAppContext) {
     assert_eq!(*chosen.borrow(), [2, 1, 0]);
 }
 
-/// KP-14: on the current item Control left unselected, Enter activates it
+/// K360: on the current item Control left unselected, Enter activates it
 /// alone, its handler told and the item left unselected, the choice the
 /// same; Space selects it again, its handler told; a second Space tells
 /// nothing.
@@ -1101,7 +1101,7 @@ fn enter_activates_and_space_reselects_an_unselected_current_item(cx: &mut TestA
     assert_eq!(*chosen.borrow(), [1, 1], "a second Space told nothing");
 }
 
-/// KP-17: Enter on the current item tells its handler and goes on to what
+/// K363: Enter on the current item tells its handler and goes on to what
 /// holds the sidebar, a dialog's default button, also on an item Control
 /// left unselected; Space stays the sidebar's.
 #[gpui::test]

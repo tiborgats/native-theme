@@ -1172,7 +1172,7 @@ fn selection_of(cx: &mut VisualTestContext, held: &Held) -> gpui_component::tabl
 /// current and unselected; the keys move the current cell and select it,
 /// or do nothing where it would not move; Tab and Shift+Tab move along the
 /// row and wrap, with Control selecting too, as the table selects one cell
-/// (KA1-16; K271 (5)'s Control and Tab, which leaves the selection, was
+/// (K294; K271 (5)'s Control and Tab, which leaves the selection, was
 /// measured in a table that selects several); Control and Space toggle
 /// the current cell's selection, which stays current; Space selects it.
 /// Right to left Left goes to the next column and Right to the one before.
@@ -1307,7 +1307,7 @@ fn a_press_on_no_cell_and_replaced_rows(base: &mut TestAppContext) {
     assert_eq!(selection_of(cx, &held), Row(0), "Down after");
 }
 
-/// KA1-15: with no current cell, after a press below the rows, Tab,
+/// K293: with no current cell, after a press below the rows, Tab,
 /// Shift+Tab, Control with Tab and with Shift and Tab, and Control with
 /// Left, Right, Up, Down, Home and End make (0, 0) current and select it,
 /// or its row, in a table that selects cells and in one that selects rows.
@@ -1357,7 +1357,7 @@ fn with_no_current_cell_tab_and_control_keys_select_the_first(base: &mut TestApp
     }
 }
 
-/// KA1-15, KA1-22: a right or a middle press on an enabled row acts as a
+/// K293, K300: a right or a middle press on an enabled row acts as a
 /// left one: in a table that selects rows it makes the cell pressed
 /// current and selects its row, a right press still telling component's
 /// table its row for the context menu; on a disabled row it changes
@@ -1410,7 +1410,7 @@ fn a_right_or_middle_press_chooses_as_a_left_one(base: &mut TestAppContext) {
             "{button:?} in a table that selects cells"
         );
 
-        // KA1-15 (K293): a right or a middle press below the rows gives the
+        // K293: a right or a middle press below the rows gives the
         // focus and makes nothing current; Down then selects the first.
         for cells in [true, false] {
             let mut app = base.clone();
@@ -2735,7 +2735,7 @@ fn a_row_tables_current_cell_moves_as_qts(cx: &mut TestAppContext) {
     );
 }
 
-/// KA1-4: in a table that selects rows a press with Shift acts as one
+/// K282: in a table that selects rows a press with Shift acts as one
 /// without: it makes the cell pressed current and selects its row, with no
 /// current cell too, and with Control it turns the row over.
 #[gpui::test]
@@ -3016,7 +3016,7 @@ fn wait_ms(cx: &mut VisualTestContext, ms: u64) {
     redraw(cx);
 }
 
-/// KP-1, K303, KP-16, KP-17: a press on the partly shown row 5 makes it
+/// K348, K303, K362, K363: a press on the partly shown row 5 makes it
 /// current and selected and scrolls nothing; one double-click interval of
 /// kde-breeze's (400 ms, K83) after the press the least whole rows show it,
 /// one row; nothing just before. A right press and one with Shift or
@@ -3075,7 +3075,7 @@ fn a_pressed_row_is_shown_whole_one_double_click_interval_later(base: &mut TestA
     );
 }
 
-/// KP-16, KP-17: during the wait any key the table receives with the focus
+/// K362, K363: during the wait any key the table receives with the focus
 /// ends it, Control and Space, which scrolls nothing, and F5, which the
 /// table does nothing with, alike; a wheel's scroll ends it too; the focus
 /// leaving the table does not; neither do rows inserted above the current
@@ -3161,7 +3161,7 @@ fn the_wait_after_a_press_ends_at_a_key_or_a_scroll(base: &mut TestAppContext) {
     assert_eq!(body_of(cx, &state).2, 0.0, "no interval, no wait");
 }
 
-/// KP-16, KP-17: a Control press starts the wait as a plain one, and
+/// K362, K363: a Control press starts the wait as a plain one, and
 /// Control let go of after it ends nothing (a key's release is not
 /// measured, and ends nothing until it is); Shift pressed alone during the
 /// wait ends it as a key does. Row 0 removed during the wait, with the view
@@ -3230,7 +3230,7 @@ fn a_modifier_pressed_ends_the_wait_and_one_let_go_of_or_a_removal_does_not(
     );
 }
 
-/// KP-P20.7: Escape on a focused table, once and twice, changes neither
+/// K381: Escape on a focused table, once and twice, changes neither
 /// the current cell nor the selection, and the table keeps the focus, in a
 /// table that selects rows and in one that selects cells, where component's
 /// table clears its selection (`TableState::action_cancel`).
@@ -3279,7 +3279,7 @@ fn wheel_down(cx: &mut VisualTestContext, down: f32) {
     redraw(cx);
 }
 
-/// KP-17 (3) with the view scrolled first, by a wheel's 3 or 3.3 px: a
+/// K363 (3) with the view scrolled first, by a wheel's 3 or 3.3 px: a
 /// left press on the scroll bar's handle, released where it was pressed,
 /// sets the body's offset again from the handle's place (gpui-base
 /// `scrollbar.rs`, the bar's mouse-down and mouse-up handlers) and moves
@@ -3329,7 +3329,7 @@ fn a_press_on_the_scroll_bars_handle_ends_no_wait(base: &mut TestAppContext) {
     }
 }
 
-/// KP-17 (3): a drag of the scroll bar's handle, the view scrolled first
+/// K363 (3): a drag of the scroll bar's handle, the view scrolled first
 /// by a wheel's 3 px, ends the wait: nothing scrolls at its end.
 #[gpui::test]
 fn a_drag_of_the_scroll_bars_handle_ends_the_wait(base: &mut TestAppContext) {
@@ -3503,7 +3503,7 @@ fn scroll_handle_at(
     )
 }
 
-/// KP-17 (1): with the focus on another widget, a key there ends no wait,
+/// K363 (1): with the focus on another widget, a key there ends no wait,
 /// F5 alike; a Tab or Shift+Tab that takes the focus out of the table, onto
 /// the next widget from before a disabled row (K275 (2)), is the window's
 /// and ends none; a Tab the table keeps, Ctrl+Tab too, ends it.
@@ -3746,7 +3746,7 @@ fn rows_inserted_or_removed_move_a_selected_cell(base: &mut TestAppContext) {
     );
 }
 
-/// K286 (M11), KP-8: replaced rows leave no current cell and no selection,
+/// K286 (M11), K355: replaced rows leave no current cell and no selection,
 /// and keep the body's scroll: 12 rows in a viewport of 5.72 rows' height,
 /// Page Down to (5, 0) scrolled one row, the rows replaced: nothing
 /// current or selected, the body still one row down; the focus gone and
@@ -3788,7 +3788,7 @@ fn replaced_rows_clear_the_selection_and_keep_the_scroll(base: &mut TestAppConte
     assert_eq!(scrolled(cx), 1.0, "Down");
 }
 
-/// KA1-11 (K289): a sort or a move the application tells the mirror of
+/// K289: a sort or a move the application tells the mirror of
 /// moves the current cell and its selection state with their item, and
 /// scrolls nothing: 12 rows reversed with (1, 1) current and selected, the
 /// current cell at (10, 1), row 10 selected, the body where it was; Control
@@ -3906,7 +3906,7 @@ fn a_removed_current_rows_successor_is_shown_where_it_was(base: &mut TestAppCont
     );
 }
 
-/// KA1-20, KA1-19: where the removed current row lay outside the view, the
+/// K298, K297: where the removed current row lay outside the view, the
 /// scroll goes to the place its successor held before the removal, clamped
 /// to the rows left: 12 rows in a viewport of 5.72 rows' height, row 2
 /// current and selected with row 6 on top, row 2 removed: the old row 3 at
@@ -3916,10 +3916,10 @@ fn a_removed_current_rows_successor_is_shown_where_it_was(base: &mut TestAppCont
 /// be a scroll to 7, clamped to the 11 rows left, the new current row 10 in
 /// view. That clamp stands the last row at the view's bottom, 11 − 5.72
 /// rows down, where KDE's view stops at 6, the rows left less the whole
-/// rows it shows (KA1-20; limits.md, gpui's tables, the end of the rows).
+/// rows it shows (K298; limits.md, gpui's tables, the end of the rows).
 /// A view scrolled part of a row, 1.5 rows with row 1 current and removed:
 /// its successor's old place in view whole, so no scroll, the new current
-/// row 1 half above the view, as KP-7's per-pixel view keeps 202 with row
+/// row 1 half above the view, as K354's per-pixel view keeps 202 with row
 /// 8 cut 10 px at the top.
 #[gpui::test]
 fn a_removed_current_rows_successor_out_of_view_is_scrolled_to_its_old_place(
@@ -3980,7 +3980,7 @@ fn a_removed_current_rows_successor_out_of_view_is_scrolled_to_its_old_place(
     }
 }
 
-/// KP-7's blocks: 40 rows in a viewport of 5.53 rows' height (KP-7's table),
+/// K354's blocks: 40 rows in a viewport of 5.53 rows' height (K354's table),
 /// a block of rows removed with the current row in it: the body scrolls the
 /// least whole rows that show the new current row's own old row (the first
 /// after the block) whole, kept where it is, then as far as the rows left
@@ -3993,7 +3993,7 @@ fn a_removed_current_rows_successor_out_of_view_is_scrolled_to_its_old_place(
 /// 26, then the end, the new current row 20 above the view. At the end
 /// gpui's list stands the last row at the view's bottom, 16.47 and 24.47
 /// rows down, where KDE's view stops at the rows left less the whole rows
-/// it shows, 17 and 25 (KP-7; limits.md, gpui's tables, the end of the
+/// it shows, 17 and 25 (K354; limits.md, gpui's tables, the end of the
 /// rows).
 #[gpui::test]
 fn a_removed_block_scrolls_to_the_new_current_rows_old_place(base: &mut TestAppContext) {

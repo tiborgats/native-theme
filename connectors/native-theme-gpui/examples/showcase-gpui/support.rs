@@ -1812,7 +1812,7 @@ pub(crate) struct SampleListDelegate {
     /// Escape on the focused List with a row selected: the List clears its
     /// selection as it goes on (`ListState::on_action_cancel`), which the
     /// delegate keeps and puts back (`cancel`), the current row as it was,
-    /// as KDE's views change nothing on Escape (kde-more.md KP-P20.7).
+    /// as KDE's views change nothing on Escape (kde-more.md K381).
     #[cfg(feature = "widgets")]
     pub(crate) escaping: bool,
     /// The row drawn disabled, where one is: never selected nor made
@@ -1876,7 +1876,7 @@ pub(crate) fn list_key(
 /// double-click interval of the theme's (`timings.double_click_ms`), at
 /// whose end the row then current is scrolled into view as the keys scroll
 /// it, unless a key (`end_list_wait`) or a scroll came in between, as
-/// KDE's views do (kde-more.md KP-1, K303, KP-16, KP-17); none where the
+/// KDE's views do (kde-more.md K348, K303, K362, K363); none where the
 /// theme states no interval. The scroll is read at the end, so one put
 /// back before it is not seen.
 #[cfg(feature = "widgets")]
@@ -1903,7 +1903,7 @@ pub(crate) fn start_list_wait(
                 let current = list.delegate().current.get();
                 // A move under half a device pixel is no scroll: a press on
                 // the scroll bar's handle sets the offset again from the
-                // handle's place, a few bits off (KP-17).
+                // handle's place, a few bits off (K363).
                 let now = list.scroll_handle().offset();
                 let scale = window.scale_factor();
                 let off = |a: gpui::Pixels, b: gpui::Pixels| {
@@ -1924,7 +1924,7 @@ pub(crate) fn start_list_wait(
 }
 
 /// A key the List received with the focus: it ends the wait a press
-/// started (`start_list_wait`; kde-more.md KP-17).
+/// started (`start_list_wait`; kde-more.md K363).
 #[cfg(feature = "widgets")]
 pub(crate) fn end_list_wait(list: &mut ListState<SampleListDelegate>) {
     list.delegate_mut().wait = None;
@@ -1985,7 +1985,7 @@ impl ListDelegate for SampleListDelegate {
         // (K271 (3)); a press on the disabled row gives the List the focus
         // and changes nothing else (K274 (6), K276 (3)). A right or a middle
         // press on an enabled row chooses it as a left one, the List keeping
-        // its own right press for its context menu (KA1-15, KA1-22), with
+        // its own right press for its context menu (K293, K300), with
         // Control too as Control and a left press (K300's rule; Control with
         // another button not measured). A press of any button on an
         // enabled row scrolls nothing at once: it starts the wait after

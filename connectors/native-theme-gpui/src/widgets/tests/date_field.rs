@@ -458,7 +458,7 @@ fn the_names_end_at_scale_one_follows_k265_and_k269() {
 }
 
 /// Below scale 1, every reading of KDE's date table that could be set (kde-more.md
-/// K356; probes P18, P21a and P21d, KP-18a, KP-18c, KP-21a and KP-21d.9;
+/// K356; probes P18, P21a and P21d, K365, K367, K382, K383 and K400;
 /// `names_row_below_one.txt`): 832 cases at 0.9, 0.8, 0.75, 0.7, 0.6 and 0.5, among
 /// them tops at a fraction of a device pixel and P21a's, chosen where two orders of
 /// the end's sum part, and 156 at 0.4, 0.3 and 0.2, light and dark, both ways. The last
@@ -582,7 +582,7 @@ fn below_half_scale_the_names_line_lies_where_kdes_does() {
 
 /// At 0.75 the line under the names is one device row at three quarters of its
 /// colour, on the row its middle falls in counted from the panel's top, as KDE's
-/// (K356; KP-18c, KP-18d), where gpui's rule above 1 laid no row or a whole one.
+/// (K356, K367, K368), where gpui's rule above 1 laid no row or a whole one.
 /// gpui lays the panel and the row on whole device pixels, so the line's middle
 /// lies a quarter of a row in and the names' ground lies under the line at the same
 /// share: in rows of four heights the row is drawn #57595c in light, as KDE draws

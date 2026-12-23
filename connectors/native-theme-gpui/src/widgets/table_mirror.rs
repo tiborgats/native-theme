@@ -543,7 +543,7 @@ impl<S: TableSource> TableMirror<S> {
     /// key or the focus coming back, which makes the first enabled row's
     /// first cell current, unselected, and scrolls nothing; the body keeps
     /// its scroll, as far as the rows left allow (kde-more.md K273 (5), K286,
-    /// KP-8).
+    /// K355).
     pub fn rows_replaced(table: &mut TableState<Self>, cx: &mut TableCx<'_, S>) {
         Self::rows_changed(table);
         let mirror = table.delegate();
@@ -621,7 +621,7 @@ impl<S: TableSource> TableMirror<S> {
 
     /// The end of the wait a press started: the least whole rows that show
     /// the cell then current, its column too, nothing where it is in view
-    /// or none is current (kde-more.md KP-1, K303, KP-16).
+    /// or none is current (kde-more.md K348, K303, K362).
     fn wait_ended(table: &mut TableState<Self>, cx: &mut TableCx<'_, S>) {
         if table.delegate_mut().wait.take().is_none() {
             return;
@@ -637,7 +637,7 @@ impl<S: TableSource> TableMirror<S> {
 
     /// A key the table received with the focus, one that changes nothing
     /// too: it ends the wait a press started, with nothing scrolled at its
-    /// end (kde-more.md KP-16, KP-17). A Tab or Shift+Tab that takes the
+    /// end (kde-more.md K362, K363). A Tab or Shift+Tab that takes the
     /// focus out of the table is the window's, not the table's, and ends
     /// nothing; one the table keeps, Ctrl+Tab too, is the table's.
     pub(super) fn key_received(table: &mut TableState<Self>) {
@@ -646,7 +646,7 @@ impl<S: TableSource> TableMirror<S> {
 
     /// A change of the rows: the wait a press started goes on, and the
     /// scroll the change makes (the removal's own, the rows' new end) is
-    /// taken as where the next frame stands (kde-more.md KP-16: rows
+    /// taken as where the next frame stands (kde-more.md K362: rows
     /// inserted or removed during the wait do not end it).
     fn rows_changed(table: &mut TableState<Self>) {
         if let Some(wait) = table.delegate_mut().wait.as_mut() {
@@ -657,10 +657,10 @@ impl<S: TableSource> TableMirror<S> {
     /// The table drawn at `scale`, its [`super::TablePlace`] painted: a
     /// scroll since the wait last saw it drawn, by the wheel, a scroll bar
     /// or the application, ends the wait with no scroll at its end
-    /// (kde-more.md KP-16; a scroll put back before the next frame is not
+    /// (kde-more.md K362; a scroll put back before the next frame is not
     /// seen). A scroll is a move of half a device pixel or more: a press on
     /// a scroll bar's handle that does not move it sets the offset again
-    /// from the handle's place, a few bits off, and ends nothing (KP-17).
+    /// from the handle's place, a few bits off, and ends nothing (K363).
     pub(super) fn drawn_scrolled(table: &mut TableState<Self>, scale: f32) {
         let now = Self::offsets(table);
         let Some(wait) = table.delegate_mut().wait.as_mut() else {
@@ -736,7 +736,7 @@ impl<S: TableSource> TableMirror<S> {
     /// after the removed rows, or the row before them where none follows),
     /// none where that place is wholly in view, then as far as the rows
     /// left allow, as KDE's views do (kde-more.md K275 (7), K285, K297,
-    /// K298, KP-7). The new current row then stands as many rows above that
+    /// K298, K354). The new current row then stands as many rows above that
     /// place as were removed before it: it can lie out of view above, by
     /// one row for one removed above the view, by n for n, and also where
     /// the current row lay below the view and at least as many rows were
@@ -745,7 +745,7 @@ impl<S: TableSource> TableMirror<S> {
     /// bottom, where KDE's view stops at the rows left less the whole rows
     /// it shows; and in a view the wheel left at part of a row, a place
     /// below the view is brought to a whole row's top, where KDE's
-    /// per-pixel view scrolls the least pixels (KP-7's table at rows 30
+    /// per-pixel view scrolls the least pixels (K354's table at rows 30
     /// high, from 124: 150 for KDE's 134).
     pub fn rows_removed(
         table: &mut TableState<Self>,
@@ -845,7 +845,7 @@ impl<S: TableSource> TableMirror<S> {
     /// as one of the left, with Control too (Control with another button
     /// not measured), and goes on to the table, which in a table that
     /// selects rows opens its context menu for the row at a right press
-    /// (kde-more.md KA1-15, KA1-22). The press reaches the mirror as it
+    /// (kde-more.md K293, K300). The press reaches the mirror as it
     /// bubbles, after what lies above the cell: component's scroll bar,
     /// which it lays over the rows' far end where Qt's stands beside the
     /// viewport, keeps its own press. A press on a
@@ -853,7 +853,7 @@ impl<S: TableSource> TableMirror<S> {
     /// current cell nor the selection (kde-more.md K274 (6), K276 (3)). In a
     /// table that selects rows a press makes its cell current with the
     /// focus, as Qt's view does on the press, with Shift as without
-    /// (KA1-4): with Control it turns the cell's row over, unselected where
+    /// (K282): with Control it turns the cell's row over, unselected where
     /// it was selected (K274 (2)), else selected; without, it selects the
     /// row, and a second press tells `TableEvent::DoubleClickedRow`. In a
     /// table that selects cells, Control and a press on the selected cell
@@ -868,17 +868,17 @@ impl<S: TableSource> TableMirror<S> {
     /// The press scrolls nothing: it starts the wait of one double-click
     /// interval ([`TableMirror::start_wait`]), a press during it starting it
     /// anew, at whose end the least whole rows show the cell then current,
-    /// as KDE's views scroll after a click (kde-more.md KP-1, K303, KP-16).
+    /// as KDE's views scroll after a click (kde-more.md K348, K303, K362).
     /// Any key the table receives with the focus, one that changes nothing
     /// or a lone modifier too, or a scroll by the wheel, a scroll bar or the
     /// application, during the wait ends it with nothing scrolled at its
-    /// end (KP-16, KP-17); the focus leaving the table, a key that reaches
+    /// end (K362, K363); the focus leaving the table, a key that reaches
     /// another widget, a Tab that takes the focus out included, a press on
     /// a scroll bar's handle that does not move it (by half a device pixel
     /// or more), and rows inserted, removed or
     /// reordered during it do not end it, the cell current at its end then
     /// shown whole wherever it went. Every button's press on an enabled row
-    /// starts it, with Control or Shift too (KP-17); a press on a disabled
+    /// starts it, with Control or Shift too (K363); a press on a disabled
     /// row or below the rows starts none; a key's release, Control's after
     /// Control and a press too, ends nothing, a modifier pressed alone ends
     /// it (probe G4, KG-4.1: 5 of 5). Not measured: an interval other than

@@ -1,5 +1,5 @@
 # KDE's date table (KDatePicker), the weekdays' names' row below scale 1: every reading of probes P18, P21a and
-# P21d and of KP-10 (kde-more.md K356; KP-21a, KP-21d.9) that could be set, read from their outputs
+# P21d and of K356 (kde-more.md K356, K382, K383, K400) that could be set, read from their outputs
 # out_p18_ends_*.txt, out_p10_ends_*_x0.*.txt, out_p21a_ends_*.txt and out_p21d_ends_*.txt (kde-measure/k266-k267/;
 # batch_p18_ends.py, batch_p10_ends.py and their copies; Base #ff00ff and Window #00ff00 so each pixel splits into
 # the line's alpha and the ground's share). One case a line: the scheme, the device scale, the direction, the

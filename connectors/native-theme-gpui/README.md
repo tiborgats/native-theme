@@ -917,10 +917,10 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   first enabled row current, unselected; a press on no enabled item keeps
   the current item, and with none current makes none current; rows
   replaced leave none, and `TableMirror::rows_replaced` clears the table's
-  selection and keeps its scroll (K286, KP-8); its `key` moves it and says what to select, and
+  selection and keeps its scroll (K286, K355); its `key` moves it and says what to select, and
   with none current a moving key, a table's Tab and a list's Control with
-  Left or Right select the first enabled row (KA1-15). A press of the
-  right or the middle button acts as one of the left (KA1-15, KA1-22). A `List`'s application
+  Left or Right select the first enabled row (K293). A press of the
+  right or the middle button acts as one of the left (K293, K300). A `List`'s application
   holds one in its delegate, marks the row with it, and calls its `key`
   from the List's keys; in a `TablePlace` the mirror holds the table's
   (`TableMirror::current`), its keys move it, and `TableParts` frames the
@@ -931,7 +931,7 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   selected, else selected (K274, K277), and the frame stands only while
   its row is unselected; in a table that selects cells Control with a key
   selects the cell it reaches alone, as the key without Control
-  (KA1-16). Page Up and Page
+  (K294). Page Up and Page
   Down move by the rows wholly in view, a list's by one fewer (K274 (1),
   K275 (3)). The keys step over the rows `TableSource::row_disabled` names,
   or stop short of them, Tab leaving the table where its wrap would land on
@@ -945,7 +945,7 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   before the removal (the first row after the removed rows, or the row
   before them where none follows), none where that place is wholly in
   view, then as far as the rows left allow, as KDE's views do (K275 (7),
-  K285, K297, K298, KP-7). The new current row then stands as many rows
+  K285, K297, K298, K354). The new current row then stands as many rows
   above that place as were removed before it: it can lie out of view
   above, by one row for one removed above the view, by n for n, and also
   where the current row lay below the view and at least as many rows were
@@ -954,11 +954,11 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   differences are gpui's list's, below the widget: where a scroll reaches
   the end, gpui stands the last row at the view's bottom, where KDE's view
   stops at the rows left less the whole rows it shows and leaves the
-  fraction blank below (KA1-20: 5.28 rows for 6; End and Page Down alike);
+  fraction blank below (K298: 5.28 rows for 6; End and Page Down alike);
   and the mirror scrolls a row into view by whole rows, as KDE's default
   views do (K274 (1), K296), so in a view the wheel left at part of a row a
   row below the view is brought to a whole row's top, where KDE's
-  per-pixel view scrolls the least pixels (KP-7: 84 where whole rows give
+  per-pixel view scrolls the least pixels (K354: 84 where whole rows give
   96 in a list, 134 where they give 150 in a table).
   `CurrentItem::reordered` and `TableMirror::rows_reordered`, told
   of a sort or a move, keep the current item and its selection on their
@@ -967,8 +967,8 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   double-click interval later (`timings.double_click_ms`, counted from the
   press, a second press starting it anew) the view scrolls the least whole
   rows that show the item then current, wherever a sort, a move, an insert
-  or a removal took it, as KDE's views do (kde-more.md KP-1, K303, KP-16,
-  KP-17); any key the table receives with the focus, one that changes
+  or a removal took it, as KDE's views do (kde-more.md K348, K303, K362,
+  K363); any key the table receives with the focus, one that changes
   nothing too, Ctrl+Tab and a Tab the table keeps, and any scroll in
   between end the wait with nothing scrolled, while the focus leaving does
   not, nor a key that reaches another widget, a Tab or Shift+Tab that takes
@@ -979,7 +979,7 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   lays over the rows' far end, is the bar's, not the row's under it.
   Escape on a focused `TablePlace` table changes neither the current cell
   nor the selection, and the table keeps the focus, as KDE's views do
-  (kde-more.md KP-P20.7), where gpui-component's table clears its
+  (kde-more.md K381), where gpui-component's table clears its
   selection; with nothing selected the key goes on as component lets it.
   A modifier pressed alone ends the wait as a key does; a key's release,
   Control's after Control and a press too, ends nothing (probe G4,

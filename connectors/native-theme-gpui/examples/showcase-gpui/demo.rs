@@ -7568,7 +7568,7 @@ pub(crate) fn editor_scroll_bar(
 /// row moved by the keys as a Qt view's (`support::list_key`, kde-more.md
 /// K271, K275, K277): the List's Up and Down, Home, End, Page Up, Page
 /// Down and Space, each with Control too, and Left and Right with Control
-/// or without, which with no current row choose the first (KA1-15, KP-2)
+/// or without, which with no current row choose the first (K293, K349)
 /// and with one do nothing; a press in it of
 /// any button on no enabled row, on the empty part, a scroll bar or a
 /// disabled row, keeps the current row and makes none current where none
@@ -7602,7 +7602,7 @@ fn list_with_bars(
     let pressed = state.downgrade();
     // Any key the List receives with the focus, a lone modifier pressed too,
     // ends the wait a press started (`support::end_list_wait`, kde-more.md
-    // KP-17); a modifier let go of, as after a Control+click, does not: a
+    // K363); a modifier let go of, as after a Control+click, does not: a
     // release is not measured.
     let (typed, typed_alone) = (state.downgrade(), state.downgrade());
     let (focus, alone_focus) = (state.focus_handle(cx), state.focus_handle(cx));
@@ -7631,7 +7631,7 @@ fn list_with_bars(
         .capture_action(move |_: &SelectDown, window, cx| down(window, cx))
         // Escape changes neither the current row nor the selection, and
         // the List keeps the focus, as KDE's views do (kde-more.md
-        // KP-P20.7), where the List clears its selection
+        // K381), where the List clears its selection
         // (`ListState::on_action_cancel`); the delegate keeps it
         // (`SampleListDelegate::escaping`), and Escape goes on to what holds
         // the List, as the List lets it: a dialog round it closes. Escape on
