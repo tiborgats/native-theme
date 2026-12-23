@@ -5567,14 +5567,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `below_one_a_scrolled_body_moves_its_rows_by_whole_device_pixels`. Sources to read: a probe of K152's table
       scrolled by 1 to 5 logical pixels at 0.9 to 0.5, the grid rows' device places against floor(s × (Y − v +
       0.5)) from the window's origin and against the rigid form; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: A right or a middle double click's second press after a key moved
-      the current item leaves it where the key put it, not measured) egui-widgets `sidebar::Sidebar`: a
-      double click's second press of any button chooses nothing, as KDE's view tells no press at a right or a
-      middle one (probe Q11), so it leaves the current item where a key moved it since the first press, as
-      K504 measured for a left one; KDE's page list with a key between and a right or a middle double click
-      was not read. Crate: egui-widgets; size S; checked: probe Q11, K504; the test
-      `a_double_click_of_any_button_chooses_nothing_on_the_side_bar`. Sources to read: K504's case with the
-      right and the middle button, on the page list; release in the sorting: 0.8.3.
 ### Limits: connectors/native-theme-iced/README.md and the connector's contract
 
 - [ ] [error 0.8.3] (limits L117) iced README, Limits: iced has no popover and no status bar. The connector

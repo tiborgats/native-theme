@@ -2455,20 +2455,21 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                                     if went_down {
                                         state.basic_list_presses.on(i);
                                         let button = state.basic_list_presses.double_on(i);
-                                        let second = button == Some(egui::PointerButton::Primary);
-                                        state.basic_list_second = second;
+                                        let left = button == Some(egui::PointerButton::Primary);
+                                        state.basic_list_second = button.is_some();
                                         // the wait ends interval + 100 ms after the press
                                         // (K503); a left double click's second press ends it
                                         // with no scroll (K465, K501), a right or a middle
-                                        // one's leaves the first's running (probe Q11, t3)
-                                        if button.is_none() || second {
+                                        // one's leaves the first's running (probe Q11)
+                                        if button.is_none() || left {
                                             state.basic_list_wait = reveal
-                                                .filter(|_| !second)
+                                                .filter(|_| !left)
                                                 .map(|wait| press_time + wait);
                                         }
                                     }
-                                    // the second press leaves the current row where it is,
-                                    // where a key moved it since the first too (K504)
+                                    // the second press, of any button, leaves the current row
+                                    // where it is, where a key moved it since the first too
+                                    // (K504; probe Q13)
                                     if !state.basic_list_second {
                                         state.basic_list_current = Some(i);
                                     }
@@ -2479,8 +2480,14 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                                 // asked only where the row has it not: egui's `request_focus`
                                 // puts back the default event filter, which would drop the one
                                 // that keeps the focus at Escape (K381)
-                                if (row.is_pointer_button_down_on() || clicked) && !row.has_focus()
-                                {
+                                // the pointer's press and click of a double click's second
+                                // leave the focus on the current row
+                                let by_pointer = row.clicked_by(egui::PointerButton::Primary)
+                                    || row.secondary_clicked()
+                                    || row.middle_clicked();
+                                let pressed = row.is_pointer_button_down_on();
+                                let second = state.basic_list_second && (pressed || by_pointer);
+                                if (pressed || clicked) && !row.has_focus() && !second {
                                     row.request_focus();
                                 }
                                 // a key's choice is given the focus and brought into view
@@ -2491,10 +2498,9 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                                 // a click chooses the row; a Ctrl+click on the selected row
                                 // takes the selection away, the row kept current, as a
                                 // `QListWidget`'s (kde-more.md K271); a double click's second
-                                // changes nothing more, a Ctrl double click deselecting once
-                                // (K447), the second press timed as above
-                                let second = row.clicked_by(egui::PointerButton::Primary)
-                                    && state.basic_list_second;
+                                // of any button changes nothing more, a Ctrl double click
+                                // deselecting once (K447; probe Q13), the second press timed as
+                                // above
                                 if clicked && !second && chosen != Some(i) {
                                     state.basic_list = if ctrl && state.basic_list == Some(i) {
                                         None

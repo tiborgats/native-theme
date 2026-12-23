@@ -453,7 +453,8 @@ struct Cursor {
     /// next press.
     second: bool,
     /// Whether the last press on a row was a right or a middle double click's second, which
-    /// leaves the wait the first started running (probe Q11, case t3).
+    /// leaves the wait the first started running (probe Q11) and the current item where it is,
+    /// a key's place since the first press too (KQ-13.6).
     kept: bool,
     /// The row a left press without Ctrl or Shift on a row the application showed selected leaves to
     /// its release ([`Look::chosen_by_release`]).
@@ -2725,9 +2726,10 @@ impl Look {
     /// the middle button not measured, as the right). A left press without Ctrl or Shift on a
     /// row the application shows selected, one of several too, chooses nothing here and keeps
     /// the selection; its release on the row chooses it ([`Look::chosen_by_release`]); the
-    /// second press of a double click, a left press on the same row less than the double-click
-    /// interval after the last, chooses nothing, so a Ctrl double click turns the row over once
-    /// (K446, K460). A left press with Shift on a selected row chooses it here, as KDE's view
+    /// second press of a double click, a press of the same button on the same row less than the
+    /// double-click interval after the last, chooses nothing, so a Ctrl double click turns the
+    /// row over once (K446, K460), and leaves the current row where a key put it since the
+    /// first press (probe Q13). A left press with Shift on a selected row chooses it here, as KDE's view
     /// selects the range at the press and its release changes nothing (K473); a press held
     /// long acts as a short one (K474). In a view that selects one row
     /// (SingleSelection) KDE takes a Ctrl press on the selected row away at its release, not
@@ -3715,9 +3717,11 @@ impl Rows<'_> {
         // chooses it as a left one, the press having made its cell current, as a table's in KDE
         // (kde-more.md K300, K293's rule); on a selected row, one of several too, it chooses
         // nothing, the selection kept and the row current (K380; the middle button not
-        // measured, as the right); its own click stays, for the application's context menu
+        // measured, as the right); its own click stays, for the application's context menu; not
+        // the release of a double click's second press, which chooses nothing (KQ-13.6)
         let other = response.secondary_clicked() || response.middle_clicked();
-        if !disabled && !selected && other && !response.clicked() {
+        let double = self.look.cursor.get().kept;
+        if !disabled && !selected && other && !response.clicked() && !double {
             response.flags.set(Flags::FAKE_PRIMARY_CLICKED, true);
         }
         // a press on a row gives its view the focus; egui takes it from a row's first cell again
@@ -3897,13 +3901,14 @@ impl Rows<'_> {
     /// `selected` or not, chooses it at the press, as a row-selecting `QTableWidget` in
     /// `ExtendedSelection` answers (kde-more.md K300, K380, K446, K447): a right or a middle press on a
     /// row not selected; a left press, but one without Ctrl or Shift on a selected row, which
-    /// keeps the selection and leaves the row to its release ([`Look::chosen_by_release`]), and
-    /// a left double click's second press on the row, which changes nothing more (K460, K502,
-    /// K504; [`views::Presses::double_on`]: the same button, on the same row, less than the
+    /// keeps the selection and leaves the row to its release ([`Look::chosen_by_release`]); not
+    /// a double click's second press of any button on the row, which changes nothing more, a
+    /// key's move since the first press kept (K460, K502, K504, KQ-13.6;
+    /// [`views::Presses::double_on`]: the same button, on the same row, less than the
     /// double-click interval after the first and within 5 points of it on each axis, the theme's
     /// `timings.double_click_ms`, egui's own where it states none). A double click's second of
     /// any button is told ([`Look::double_clicked`]); a right or a middle one leaves the wait the
-    /// first press started running (probe Q11, case t3).
+    /// first press started running (probe Q11).
     fn pressed(&self, index: usize, button: egui::PointerButton, selected: bool) -> bool {
         use egui::PointerButton::{Middle, Primary, Secondary};
         let mut cursor = self.look.cursor.get();
@@ -3916,7 +3921,7 @@ impl Rows<'_> {
             cursor.second = false;
             cursor.kept = double;
             self.look.cursor.set(cursor);
-            return !selected && matches!(button, Secondary | Middle);
+            return !double && !selected && matches!(button, Secondary | Middle);
         }
         let modifiers = self.painter.ctx().input(|i| i.modifiers);
         let second = double;
@@ -3992,9 +3997,9 @@ impl Rows<'_> {
                 .enumerate()
                 .min_by(|(_, (_, a)), (_, (_, b))| off(a).total_cmp(&off(b)))
                 .map(|(place, _)| place);
-            // a double click's second press leaves the current item where it is, where a key
-            // moved it off the row since the first too (K504)
-            if let Some(place) = place.filter(|_| !cursor.second) {
+            // a double click's second press of any button leaves the current item where it is,
+            // where a key moved it off the row since the first too (K504; KQ-13.6)
+            if let Some(place) = place.filter(|_| !cursor.second && !cursor.kept) {
                 cursor.current = Some((index, column(place)));
                 cursor.chosen = None;
                 cursor.follow = false;

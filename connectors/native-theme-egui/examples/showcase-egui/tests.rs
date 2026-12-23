@@ -9729,6 +9729,54 @@ fn a_double_click_on_the_basic_list_ends_the_wait_with_no_scroll() -> Result<(),
     Ok(())
 }
 
+/// Probe Q13: under kde-breeze a press on the Basic list's second row, Down, and a press of the
+/// same button on the second row again within the interval: the second press is a double
+/// click's and changes nothing, the fourth row staying current and selected where the key put
+/// it, of the left button and of the right (a middle press as a right one, not measured).
+#[test]
+fn a_key_between_two_presses_keeps_the_basic_lists_row() -> Result<(), String> {
+    use egui::PointerButton::{Middle, Primary, Secondary};
+    for button in [Primary, Secondary, Middle] {
+        let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
+        let at = harness.state().registry.places()["basic.list.row_2"].center();
+        harness.hover_at(at);
+        harness.step();
+        let start = harness.ctx.input(|i| i.time) + 0.05;
+        let tap = |harness: &mut Harness<'static, App>, time: f64| {
+            for (pressed, time) in [(true, time), (false, time + 0.02)] {
+                harness.event(egui::Event::PointerButton {
+                    pos: at,
+                    button,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                });
+                harness.input_mut().time = Some(time);
+                harness.step();
+            }
+        };
+        tap(&mut harness, start);
+        let state = &harness.state().demo_state;
+        assert_eq!(state.basic_list, Some(1), "{button:?}: the first press");
+        harness.key_press(egui::Key::ArrowDown);
+        harness.input_mut().time = Some(start + 0.1);
+        harness.step();
+        // Down passes over the disabled third row (`pages::basic::LIST_DISABLED`)
+        let state = &harness.state().demo_state;
+        assert_eq!(state.basic_list, Some(3), "{button:?}: the key");
+        tap(&mut harness, start + 0.15);
+        harness.input_mut().time = None;
+        harness.run_steps(5);
+        let state = &harness.state().demo_state;
+        assert_eq!(state.basic_list, Some(3), "{button:?}: kept selected");
+        assert_eq!(
+            state.basic_list_current,
+            Some(3),
+            "{button:?}: kept current"
+        );
+    }
+    Ok(())
+}
+
 /// The design ruling on probes P1 to P8, R1 (kde-more.md K303, K348): a press on a
 /// row of the Basic list the view shows in part scrolls nothing; the double-click interval
 /// (kde-breeze's `timings.double_click_ms`, 400, K83) and 100 ms after the press (K503) the

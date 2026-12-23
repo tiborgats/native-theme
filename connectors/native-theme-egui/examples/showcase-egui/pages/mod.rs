@@ -106,8 +106,9 @@ pub(crate) struct DemoState {
     /// and within 5 points of it on each axis, the last no double-click press itself, is one
     /// (K447, K460, K500, K505, K537, K541, K542), as the widgets crate's table and side bar.
     pub basic_list_presses: native_theme_egui_widgets::views::Presses,
-    /// Whether the last press on the Basic list was a left double click's second, whose click
-    /// chooses nothing and which leaves the current row where it is (K504).
+    /// Whether the last press on the Basic list was a double click's second, of any button,
+    /// whose click chooses nothing and which leaves the current row where it is, a key's place
+    /// since the first press too (K504; probe Q13).
     pub basic_list_second: bool,
     /// The Basic list's scroll offset as the last pass left it: a change while the wait runs is
     /// a scroll, which ends it (K362).

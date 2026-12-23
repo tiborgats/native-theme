@@ -2764,6 +2764,40 @@ fn a_right_press_before_a_double_click_leaves_it_a_double_click() -> TestResult 
     Ok(())
 }
 
+/// Probe Q13 (KQ-13.6): a press on row 3, Down, and a press of the same button on row 3 again
+/// within the interval: the second is a double click's, told for row 3, and changes nothing,
+/// row 4 staying current and selected where the key put it, of the left button and of the
+/// right (a middle press as a right one, not measured).
+#[test]
+fn a_key_between_two_presses_keeps_its_row_at_the_double_click() -> TestResult {
+    let none = egui::Modifiers::NONE;
+    for button in [
+        egui::PointerButton::Primary,
+        egui::PointerButton::Secondary,
+        egui::PointerButton::Middle,
+    ] {
+        let mut window = Window::new();
+        window.at_press.set(true);
+        window.settle(idle());
+        let at = window.cell(3, 0)?.center();
+        tap(&mut window, button, at, none);
+        assert_eq!(window.selected(), Some(3), "{button:?}: the first press");
+        window.key(egui::Key::ArrowDown);
+        assert_eq!(window.selected(), Some(4), "{button:?}: the key");
+        tap(&mut window, button, at, none);
+        assert_eq!(
+            doubled(&window),
+            [(3, button)],
+            "{button:?}: told for row 3"
+        );
+        window.settle(idle());
+        assert_eq!(window.selected(), Some(4), "{button:?}: row 4 kept");
+        let current = window.current()?.first().map(|c| c.0);
+        assert_eq!(current, Some(4), "{button:?}: row 4 current");
+    }
+    Ok(())
+}
+
 /// Amendment 7, probe Q11, case t5 (an `ExtendedSelection` view): a Ctrl double click on the
 /// selected current row leaves it deselected and current: the first press turns it over, the
 /// second toggles nothing.

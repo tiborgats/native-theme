@@ -1319,6 +1319,34 @@ fn a_double_click_of_any_button_chooses_nothing_on_the_side_bar() -> TestResult 
     Ok(())
 }
 
+/// Probe Q13 (KQ-13.6): a press on item 1, Down, and a press of the same button on item 1
+/// again within the interval: the second is a double click's, told for item 1, and chooses
+/// nothing, item 2 staying current where the key put it, so the next Down reaches item 3; of
+/// the left button and of the right (a middle press as a right one, not measured).
+#[test]
+fn a_key_between_two_presses_keeps_its_item_at_the_double_click() -> TestResult {
+    use egui::PointerButton::{Middle, Primary, Secondary};
+    for button in [Primary, Secondary, Middle] {
+        let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+        let _ = bar(&ctx, idle(), Some(0), true);
+        let (_, _, rows, _) = bar(&ctx, idle(), Some(0), true);
+        let at = rows[1].center();
+        let (_, shown, _, _) = bar(&ctx, press_of(button, at, true), Some(0), true);
+        assert_eq!(shown.chosen, Some(1), "{button:?}: the first press");
+        let _ = bar(&ctx, press_of(button, at, false), Some(1), true);
+        let (_, shown, _, _) = bar(&ctx, pressed(egui::Key::ArrowDown), Some(1), true);
+        assert_eq!(shown.chosen, Some(2), "{button:?}: the key");
+        let (_, shown, _, _) = bar(&ctx, press_of(button, at, true), Some(2), true);
+        assert_eq!(shown.chosen, None, "{button:?}: the second press");
+        assert_eq!(shown.double_clicked, Some((1, button)), "{button:?}: told");
+        let (_, shown, _, _) = bar(&ctx, press_of(button, at, false), Some(2), true);
+        assert_eq!(shown.chosen, None, "{button:?}: its release");
+        let (_, shown, _, _) = bar(&ctx, pressed(egui::Key::ArrowDown), Some(2), true);
+        assert_eq!(shown.chosen, Some(3), "{button:?}: Down from item 2");
+    }
+    Ok(())
+}
+
 /// A press in a pass egui discards and runs again (`Context::request_discard`, as a page that
 /// lays a new `Grid` asks) stays taken: egui runs the pass again with no events, and the next
 /// press on the same item is the double click's second.

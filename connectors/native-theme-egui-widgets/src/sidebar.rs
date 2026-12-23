@@ -167,8 +167,8 @@ pub struct SidebarResponse {
 /// - *Presses:* a press of the left, the right or the middle button on an item answers it as
 ///   chosen and gives the side bar the focus in the pass the button goes down in, as KDE's page
 ///   list changes its page at the press (K466, K467); the release adds nothing; a double click's
-///   second press, of any of the three buttons, chooses nothing (K504, K447; probe Q11) and is
-///   told in
+///   second press, of any of the three buttons, chooses nothing, the current item kept where a
+///   key moved it since the first press too (K504, K447; probes Q11, Q13), and is told in
 ///   [`SidebarResponse::double_clicked`]. A press and its release in one pass (a tap) are a
 ///   press; an assistive technology's click chooses as a press does. A press on the side bar
 ///   where no item lies, a section's heading or the room between and under the items, gives it
