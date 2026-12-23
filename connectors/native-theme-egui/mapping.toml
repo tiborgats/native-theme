@@ -1200,7 +1200,7 @@ leaf    = "menu.active_background"
 verdict  = "unmappable"
 sub_tag  = "egui-limited"
 upstream = "egui: a pressed state apart from the focused one (Widgets::style gives a focused widget active)"
-note     = "egui draws a keyboard-focused item in widgets.active (egui-0.37.0/src/widget_style/mod.rs:212-222) and moves the focus along a menu's items with the arrow keys (src/containers/menu.rs:233-288): the pressed look would stay on every keyboard-selected item, so a pressed item keeps the hover look"
+note     = "egui draws a keyboard-focused item in widgets.active (egui-0.37.0/src/widget_style/mod.rs:212-222) and moves the focus along a menu's items with the arrow keys (src/containers/menu.rs:233-288): the pressed look would stay on every keyboard-selected item, so a pressed item keeps the hover look; native-theme-egui-widgets' menu::Item draws it from the pointer, not the focus"
 
 ["menu.item_label(DISABLED).color"]
 leaf    = "menu.disabled_text_color"
@@ -1555,7 +1555,7 @@ probe   = 5.0
 leaf    = "menu.bar_open_background"
 verdict   = "derived"
 tested_by = "T18(a)"
-note      = "per call: menu_bar_modifier, a menu-bar title's open weak_bg_fill, else menu.bar_hover_background; egui's MenuButton has no open state (egui-0.37.0/src/containers/menu.rs:430), so it shows where the application swaps widgets.open in while the title's menu is open"
+note      = "per call: menu_bar_modifier, a menu-bar title's open weak_bg_fill, else menu.bar_hover_background; egui's MenuButton has no open state (egui-0.37.0/src/containers/menu.rs:430), so it shows where the application swaps widgets.open in while the title's menu is open; native-theme-egui-widgets' menu::BarTitle draws it open while its menu shows"
 
 ["menu_bar.item_label(HOVER).color"]
 leaf    = "menu.bar_hover_text_color"
@@ -6695,7 +6695,7 @@ probe   = "#ff000080"
 leaf    = "toolbar.button_hover_border_color"
 verdict  = "unmappable"
 sub_tag  = "egui-limited"
-upstream = "egui: one hovered entry in the toolbar cell for a checked and an unchecked button; the 0.8.0 build reads no checked tool button's hovered outline (mapping::build)"
+upstream = "egui: one hovered entry in the toolbar cell for a checked and an unchecked button; the 0.8.0 build reads no checked tool button's hovered outline (mapping::build); native-theme-egui-widgets' Button draws it"
 
 ["toolbar.button(NONE).corners"]
 verdict = "scoped"

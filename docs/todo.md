@@ -5217,53 +5217,10 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       global one makes `to_theme` fail). Windows' focused field is marked by a 2 px line at its lower edge;
       egui cannot take that mark from the theme. Crate: egui; size M; checked: windows.md D22 is the value.
       The plugin paints the ring itself, so it can paint a line; release in the sorting: 0.8.4.
-- [ ] [error 0.8.3] (limits L68) egui README, Limits: An open menu-bar title is filled only where the
-      application swaps the colour. A title does not look open while its menu shows. Crate: egui; size S;
-      checked: the showcase does it (`menu_bar_modifier`, its own swap); a menu-bar button of our own; release
-      in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (limits L69) egui README, Limits: A pressed menu item keeps the hover look. Breeze's
-      opaque pressed item does not show. Crate: egui; size M; checked: mapping.toml `menu.item(PRESSED).fill`.
-      Way round: an item of our own that paints from the pointer, not from the focus; release in the sorting:
-      0.8.3.
-- [ ] [error 0.8.3] (limits L70) egui README, Limits: A menu item has one padding for both sides. Shortcuts
-      and submenu arrows end at the left side's distance from the right edge. Crate: egui; size S; checked:
-      README *Menus*; goes with the item above; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (limits L72) egui README, Key base-style mappings: Every `Window`, `Modal`, tooltip and
-      `ComboBox` list is filled in the menu's colour unless the application frames it. A plain `on_hover_text`
-      tooltip has the menu's colour, outline and shadow, not the tooltip's. Crate: egui; size M; checked:
-      README table, row `menu.panel(NONE).fill`; style/roles.rs has `Surface::Tooltip`, which an application
-      must hand over itself. Way round: a tooltip call of our own in the extension trait; release in the
-      sorting: 0.8.3.
-- [ ] [error 0.8.3] (limits L73) egui README, Limits: `Window` and `Modal` only fade in. The stated entrance
-      (`scale_fade` on GNOME, Windows and Material, `fade_rise` on KDE) is not played. Crate: egui; size M;
-      checked: snapshots dialog.entrance; mapping.toml. The speeds are backlog.md 3815. Way round, not tried:
-      the area moved or scaled by a transform of its layer; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (limits L74) egui README, Limits; egui-widgets README, Limits: A slider draws no tick
       marks. Every preset but none states the marks' length, and no connector draws a mark. Crate:
       egui-widgets, gpui, iced; size M; checked: snapshots slider.tick_length in all seven; no reader of it in
       the three connectors. A setting of our own sliders; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (limits L77) egui README, Limits, Tables: Titles' colour and font, a hovered or pressed
-      header's fill, the line between two titles, a narrower side padding. A table header is lettered and
-      filled in the body's look unless the application draws each title. Crate: egui; size L; checked: README
-      *Not drawn from the theme*. A header and a row of our own (the showcase draws both), shared with the row
-      below; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (limits L78) egui README, Limits, Tables: A pressed row, a hovered row's outline, a
-      hovered selected row, the highlight's margin and corners, an unfocused view's selection. Breeze's
-      outline and the paler selection of a background view do not show, and highlights run square to the edge.
-      Crate: egui; size M; checked: the same; kde.md D38, macos.md 110 and gnome.md 1.7 give values that will
-      not be seen; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (limits L79) egui README, Limits, Tables: The line under the header shows what is behind
-      the table; a resize line takes the widgets' stroke. A dragged or hovered column line has a button's
-      colour. Crate: egui; size S; checked: README *Drawn differently*; goes with the header above; release in
-      the sorting: 0.8.3.
-- [ ] [error 0.8.3] (limits L81) egui README, Limits: The date picker's calendar keeps egui's look. The
-      showcase shows it unthemed. Crate: egui; size M; checked: showcase pages/inputs.rs, `DatePickerButton
-      (the base style)`. Way round: the list's style set inside its popup, or a calendar of our own; release
-      in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (limits L83) egui README, Limits: A selected `Button` has one fill and label in every
-      state. A push button that is on does not answer the pointer; for a tool button the application has to
-      ask per frame. Crate: egui; size M; checked: README *Buttons*; as gpui's selected Button. Way round: a
-      button of our own in the widgets crate; release in the sorting: 0.8.3.
 - [ ] [error 0.8.4] (limits L84) egui README, Limits: A button's image has the label's colour; the application
       loads the icon per state. Icons do not follow the stated colour by themselves. Crate: egui; size S;
       checked: README *Buttons*; goes with the button above; release in the sorting: 0.8.4.
@@ -5280,9 +5237,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       stops after 10 s, Windows' after about 4 (windows.md D37); egui's blinks on. Crate: egui; size S;
       checked: snapshot adwaita caret.blink_timeout_ms 10000; mapping.toml. Way round, not tried: the plugin
       switches the blink off after the time; release in the sorting: 0.8.4.
-- [ ] [error 0.8.3] (limits L93) egui mapping document: A checked tool button's hovered outline. Breeze's blue
-      outline does not show on a tool button that is on. Crate: egui; size S; checked: snapshot kde-breeze
-      toolbar.button HOVER, CHECKED: #3daee9; goes with the button above; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (limits L96) egui mapping document, `[unwritten]`: The fade at a scrolled area's edges.
       egui draws it on every platform; no platform fact records one. Crate: egui, docs; size S; checked:
       mapping.toml: "no platform fact records a scroll-edge fade". Sources to read: libadwaita
