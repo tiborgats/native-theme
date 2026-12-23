@@ -2741,6 +2741,100 @@ fn empty_title_stage(
     })
 }
 
+/// Probe QW (KQ-W-1 to KQ-W-4), nothing focused before: on the idle bar
+/// (after Left from File's click-opened menu to Help's, and Escape) a
+/// further Escape does nothing, the bar keeping the focus with nothing lit;
+/// Left, Right, Down and Return go on to the window round the bar, opening
+/// and lighting nothing; Alt pressed and released alone lights nothing.
+/// The bar still holds the focus after them: View lit by a click takes
+/// Right.
+#[gpui::test]
+fn the_idle_bar_passes_its_keys_on(cx: &mut TestAppContext) {
+    let r = kde();
+    let open_fill = fill(&r.menu_bar.item(WidgetState::OPEN), "menu_bar.item(OPEN)");
+    let heard: Rc<RefCell<Vec<String>>> = Rc::default();
+    let log = heard.clone();
+    let held: Rc<RefCell<Option<Entity<MenuBar>>>> = Rc::default();
+    let shown = held.clone();
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |_, _| {
+            let log = log.clone();
+            div()
+                .size_full()
+                .on_key_down(move |event: &gpui::KeyDownEvent, _, _| {
+                    log.borrow_mut().push(event.keystroke.key.clone());
+                })
+                .child(div().children(shown.borrow().clone()))
+                .into_any_element()
+        }),
+    );
+    let bar = cx.update(|_, cx| {
+        cx.new(|cx| {
+            MenuBar::of(Vec::new(), cx)
+                .menu("File", |b| b.item(MenuItem::new("Quit")))
+                .menu("View", |b| b)
+                .menu("Help", |b| b.item(MenuItem::new("About")))
+        })
+    });
+    *held.borrow_mut() = Some(bar.clone());
+    renew(cx);
+    cx.update(|window, cx| window.blur(cx));
+    redraw(cx);
+    let (file, view) = (
+        bounds(cx, "native-menu-title-0"),
+        bounds(cx, "native-menu-title-1"),
+    );
+    let open =
+        |cx: &mut VisualTestContext| bar.read_with(cx, |b, _| b.open_menu().map(|(ix, _)| ix));
+    let click = |cx: &mut VisualTestContext, at: Bounds<Pixels>| {
+        cx.simulate_mouse_move(centre(at), None, Modifiers::default());
+        cx.simulate_click(centre(at), Modifiers::default());
+        cx.simulate_mouse_move(off_the_bar(), None, Modifiers::default());
+        redraw(cx);
+    };
+    let idle = |cx: &mut VisualTestContext, what: &str| {
+        assert_eq!(open(cx), None, "{what}: a menu opened");
+        assert!(!filled(cx, view, open_fill), "{what}: View lit");
+        let focused = cx.update(|window, cx| window.focused(cx).is_some());
+        assert!(focused, "{what}: the bar let the focus go");
+    };
+    click(cx, file);
+    key(cx, "left");
+    assert_eq!(open(cx), Some(2), "Left to Help's menu");
+    key(cx, "escape");
+    idle(cx, "Escape");
+    heard.borrow_mut().clear();
+    key(cx, "escape");
+    idle(cx, "KQ-W-1: a further Escape");
+    for k in ["left", "right", "down", "enter"] {
+        heard.borrow_mut().clear();
+        key(cx, k);
+        idle(cx, k);
+        assert_eq!(
+            *heard.borrow(),
+            vec![k.to_string()],
+            "KQ-W-2, KQ-W-3: {k} did not go on"
+        );
+    }
+    cx.simulate_modifiers_change(Modifiers {
+        alt: true,
+        ..Modifiers::default()
+    });
+    redraw(cx);
+    cx.simulate_modifiers_change(Modifiers::default());
+    redraw(cx);
+    idle(cx, "KQ-W-4: Alt alone");
+    click(cx, view);
+    key(cx, "right");
+    assert_eq!(
+        open(cx),
+        Some(2),
+        "Right from the clicked View: the bar lost the focus"
+    );
+}
+
 /// Where the pointer rests off the bar, and a press there falls on the
 /// window's body.
 fn off_the_bar() -> gpui::Point<Pixels> {
