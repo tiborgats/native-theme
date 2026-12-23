@@ -20925,8 +20925,8 @@ preset = "kde-breeze"
 scheme = "light"
 at = "checkbox.indicator(CHECKED).fill"
 context = { window_active = false }
-value = "#eaf3fa"
-source = "kde-more.md K317 (measured 2026-12-23, scale 1): in a background window the checked and partly checked box and the checked radio button take the Inactive group's Highlight, #c2e0f5 / #1b4155, in the line and at Blend_Value over Button in the fill, #eaf3f9 / #25333c; kde-measure/k266-k267/ out_a2a6_a5_{light,dark}_x1_m39_m41.txt; the preset lays the 8-bit Inactive Highlight, so the light fill is #eaf3fa, one step above the measured #eaf3f9 in blue (Qt holds the Inactive Highlight in 16 bits, as the module doc says of L2)"
+value = "#eaf3f9"
+source = "kde-more.md K317 (measured 2026-12-23, scale 1): in a background window the checked and partly checked box and the checked radio button take the Inactive group's Highlight, #c2e0f5 / #1b4155, in the line and at Blend_Value over Button in the fill, #eaf3f9 / #25333c; kde-measure/k266-k267/ out_a2a6_a5_{light,dark}_x1_m39_m41.txt; the fill from the Inactive Highlight as Qt holds it, in 16 bits"
 
 [[entry]]
 row = "KDE K317"
@@ -20965,8 +20965,8 @@ preset = "kde-breeze"
 scheme = "light"
 at = "checkbox.indicator(INDETERMINATE).fill"
 context = { window_active = false }
-value = "#eaf3fa"
-source = "kde-more.md K317 (measured 2026-12-23, scale 1): in a background window the checked and partly checked box and the checked radio button take the Inactive group's Highlight, #c2e0f5 / #1b4155, in the line and at Blend_Value over Button in the fill, #eaf3f9 / #25333c; kde-measure/k266-k267/ out_a2a6_a5_{light,dark}_x1_m39_m41.txt; the preset lays the 8-bit Inactive Highlight, so the light fill is #eaf3fa, one step above the measured #eaf3f9 in blue (Qt holds the Inactive Highlight in 16 bits, as the module doc says of L2)"
+value = "#eaf3f9"
+source = "kde-more.md K317 (measured 2026-12-23, scale 1): in a background window the checked and partly checked box and the checked radio button take the Inactive group's Highlight, #c2e0f5 / #1b4155, in the line and at Blend_Value over Button in the fill, #eaf3f9 / #25333c; kde-measure/k266-k267/ out_a2a6_a5_{light,dark}_x1_m39_m41.txt; the fill from the Inactive Highlight as Qt holds it, in 16 bits"
 
 [[entry]]
 row = "KDE K317"
@@ -21005,8 +21005,8 @@ preset = "kde-breeze"
 scheme = "light"
 at = "radio.indicator(CHECKED).fill"
 context = { window_active = false }
-value = "#eaf3fa"
-source = "kde-more.md K317 (measured 2026-12-23, scale 1): in a background window the checked and partly checked box and the checked radio button take the Inactive group's Highlight, #c2e0f5 / #1b4155, in the line and at Blend_Value over Button in the fill, #eaf3f9 / #25333c; kde-measure/k266-k267/ out_a2a6_a5_{light,dark}_x1_m39_m41.txt; the preset lays the 8-bit Inactive Highlight, so the light fill is #eaf3fa, one step above the measured #eaf3f9 in blue (Qt holds the Inactive Highlight in 16 bits, as the module doc says of L2)"
+value = "#eaf3f9"
+source = "kde-more.md K317 (measured 2026-12-23, scale 1): in a background window the checked and partly checked box and the checked radio button take the Inactive group's Highlight, #c2e0f5 / #1b4155, in the line and at Blend_Value over Button in the fill, #eaf3f9 / #25333c; kde-measure/k266-k267/ out_a2a6_a5_{light,dark}_x1_m39_m41.txt; the fill from the Inactive Highlight as Qt holds it, in 16 bits"
 
 [[entry]]
 row = "KDE K317"
@@ -21037,3 +21037,39 @@ at = "toolbar.button(HOVER).stroke.color"
 context = { window_active = false }
 value = "#3daee9"
 source = "kde-more.md K343 (measured 2026-12-23, scales 1 and 2): an auto-raised tool button's hovered line in a background window stays #3daee9, with the Inactive colour effects off (Breeze's default) and on, which do not reach it; with them on read by the reader's test an_inactive_window_s_tool_bar_follows_the_effected_inactive_group (no reader fixture holds the effects); kde-measure/k266-k267/ out_a7a12_a10_inactive_{light,dark,lightie,darkie}_x{1,2}.txt"
+
+[[entry]]
+row = "KDE K307"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "list.highlight(SELECTED|HOVER|UNFOCUSED_VIEW).fill"
+value = "#d8efff"
+source = "kde-more.md K307 (measured, batch_a2a6_a2.py case m30, out_a2a6_a2_{dark,light}_x{1,2}.txt): a selected row under the pointer in a view without the focus, fill and line #d8efff / #1e485e, the Inactive Highlight #c2e0f5 / #1b4155 `lighter(110)` in Qt's 16 bits (the 8-bit #1b4155 gives #1e475d)"
+
+[[entry]]
+row = "KDE K307"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "list.highlight(SELECTED|HOVER|UNFOCUSED_VIEW).stroke.color"
+value = "#d8efff"
+source = "kde-more.md K307 (measured, batch_a2a6_a2.py case m30, out_a2a6_a2_{dark,light}_x{1,2}.txt): a selected row under the pointer in a view without the focus, fill and line #d8efff / #1e485e, the Inactive Highlight #c2e0f5 / #1b4155 `lighter(110)` in Qt's 16 bits (the 8-bit #1b4155 gives #1e475d)"
+
+[[entry]]
+row = "KDE K307"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.highlight(SELECTED|HOVER|UNFOCUSED_VIEW).fill"
+value = "#1e485e"
+source = "kde-more.md K307 (measured, batch_a2a6_a2.py case m30, out_a2a6_a2_{dark,light}_x{1,2}.txt): a selected row under the pointer in a view without the focus, fill and line #d8efff / #1e485e, the Inactive Highlight #c2e0f5 / #1b4155 `lighter(110)` in Qt's 16 bits (the 8-bit #1b4155 gives #1e475d)"
+
+[[entry]]
+row = "KDE K307"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "list.highlight(SELECTED|HOVER|UNFOCUSED_VIEW).stroke.color"
+value = "#1e485e"
+source = "kde-more.md K307 (measured, batch_a2a6_a2.py case m30, out_a2a6_a2_{dark,light}_x{1,2}.txt): a selected row under the pointer in a view without the focus, fill and line #d8efff / #1e485e, the Inactive Highlight #c2e0f5 / #1b4155 `lighter(110)` in Qt's 16 bits (the 8-bit #1b4155 gives #1e475d)"

@@ -143,10 +143,14 @@
 //!   outline's edge pixel exactly (#cce5f7 / #1a3a4b, under E5's
 //!   half-covered pixel) and the row's fill within one 8-bit step: over the
 //!   view through `kcu_overlay` the stored fill gives #edf6fc against the
-//!   measured #ecf5fb in light, and #16232b, exact, in dark. Qt composites
-//!   the Inactive Highlight, which it holds in 16 bits (not the 8-bit
-//!   #c2e0f5 / #1b4155), at 0.3 in 16 bits; the builder holds both in 8 bits
-//!   (`docs/evidence/breeze-offscreen/2026-12-01/`).
+//!   measured #ecf5fb in light, and #16232b, exact, in dark. The step is
+//!   Qt's raster's, not the colour's: Qt's 8-bit premultiplied raster lays the
+//!   Inactive Highlight as it holds it (16 bits) at 0.3 over Base #ffffff to
+//!   #ecf5fb, where the stored fill's alpha, 77 / 255, laid as a translucent
+//!   paint is, gives #edf6fc from the 16-bit colour too (236.51, 245.55,
+//!   251.90; computed); a translucent fill, laid over the row's own
+//!   background (Base, or an alternate row's), cannot hold that raster's
+//!   rounding (`docs/evidence/breeze-offscreen/2026-12-01/`).
 //! - `L3`, a selected row under the pointer: `Highlight.lighter(110)`
 //!   (breezestyle.cpp:4876 at breeze f0b1d75), through the clean-room
 //!   `qt_lighter`, on Breeze's colours and on the system's; in a view without
@@ -346,6 +350,8 @@ struct SchemeColors {
     checkbox_checked: Color,
     checkbox_pressed: Color,
     checkbox_checked_pressed: Color,
+    checkbox_checked_inactive: Color,
+    checkbox_checked_pressed_inactive: Color,
     checkbox_disabled_checked: Color,
     checkbox_frame: Color,
     view_foreground: Color,
@@ -492,6 +498,7 @@ struct SchemeColors {
     /// group's Highlight, `lighter(110)`; also the focus rectangle on a
     /// disabled current item.
     list_selected_disabled_hover: Color,
+    list_selected_unfocused_hover: Color,
     /// The grid of a disabled table: `list_grid` from the Disabled group.
     list_grid_disabled: Color,
     /// A day a calendar refuses, under the pointer: the Disabled group's
@@ -790,6 +797,14 @@ const LIGHT: SchemeColors = SchemeColors {
     // premultiplied raster (breezehelper.cpp `renderCheckBoxBackground`,
     // `renderRadioButtonBackground` at breeze v6.8.4)
     checkbox_checked_pressed: srgb8(0xb2d4_e6ff),
+    // the checked or partial box and the checked radio in a background window: kde-more.md K317
+    // (measured #eaf3f9): the Inactive Highlight, which Qt holds in 16 bits, at Blend_Value over
+    // Button #fcfcfc through Qt's 8-bit premultiplied raster (breezehelper.cpp `renderCheckBox`,
+    // `renderRadioButton` at breeze v6.8.4)
+    checkbox_checked_inactive: srgb8(0xeaf3_f9ff),
+    // pressed there: kde-more.md K317, not measured: the same rule over Button `darker(110)`
+    // #e5e5e5, computed
+    checkbox_checked_pressed_inactive: srgb8(0xdae3_e9ff),
     // the disabled checked or partial box and the disabled checked radio: platform-facts.md
     // (§2.5) `disabled_background`, checked or partial: Disabled [Colors:Button] BackgroundNormal
     // #f0f0f0 under the Disabled Highlight #e3e5e7 at highlightBackgroundAlpha, Blend_Value 0.3
@@ -1177,6 +1192,10 @@ const LIGHT: SchemeColors = SchemeColors {
     // `drawPanelItemViewItemPrimitive` at breeze v6.8.4); `list.item_focus` DISABLED: kde-more.md
     // K275 (1), (5) (measured)
     list_selected_disabled_hover: srgb8(0xfafc_feff),
+    // `list.highlight` and `sidebar.item` selected and hovered in a view without the focus:
+    // kde-more.md K307 (measured): the Inactive Highlight `lighter(110)`, in Qt's 16 bits
+    // (breezestyle.cpp `drawPanelItemViewItemPrimitive` at breeze v6.8.4)
+    list_selected_unfocused_hover: srgb8(0xd8ef_ffff),
     // `list.grid_color_disabled`: kde-more.md K222, K226 (measured): the Disabled group's
     // QPalette::Mid, `list.grid_color`'s MidShade of the Disabled Window (qtableview.cpp
     // `QTableView::paintEvent` at qtbase v6.12.1; kcolorscheme.cpp `KColorScheme::shade` at
@@ -1462,6 +1481,14 @@ const DARK: SchemeColors = SchemeColors {
     // premultiplied raster (breezehelper.cpp `renderCheckBoxBackground`,
     // `renderRadioButtonBackground` at breeze v6.8.4)
     checkbox_checked_pressed: srgb8(0x2c50_65ff),
+    // the checked or partial box and the checked radio in a background window: kde-more.md K317
+    // (measured #25333c): the Inactive Highlight, which Qt holds in 16 bits, at Blend_Value over
+    // Button #292c30 through Qt's 8-bit premultiplied raster (breezehelper.cpp `renderCheckBox`,
+    // `renderRadioButton` at breeze v6.8.4)
+    checkbox_checked_inactive: srgb8(0x2533_3cff),
+    // pressed there: kde-more.md K317, not measured: the same rule over Button `darker(110)`
+    // #25282c, computed
+    checkbox_checked_pressed_inactive: srgb8(0x2230_39ff),
     // the disabled checked or partial box and the disabled checked radio: platform-facts.md
     // (§2.5) `disabled_background`, checked or partial: Disabled [Colors:Button] BackgroundNormal
     // #272a2e under the Disabled Highlight #1f2124 at highlightBackgroundAlpha, Blend_Value 0.3
@@ -1813,6 +1840,10 @@ const DARK: SchemeColors = SchemeColors {
     // (measured), in Qt's 16 bits as in the light scheme: 8-bit arithmetic gives #222428;
     // `list.item_focus` DISABLED: kde-more.md K275 (1), (5) (measured)
     list_selected_disabled_hover: srgb8(0x2225_28ff),
+    // `list.highlight` and `sidebar.item` selected and hovered in a view without the focus:
+    // kde-more.md K307 (measured), in Qt's 16 bits as in the light scheme: 8-bit arithmetic gives
+    // #1e475d
+    list_selected_unfocused_hover: srgb8(0x1e48_5eff),
     // `list.grid_color_disabled`: kde-more.md K222, K226 (measured), as in the light scheme
     list_grid_disabled: srgb8(0x1b1d_20ff),
     // `calendar.refused_day_hover_fill`: kde-more.md K236 (measured), as in the light scheme
@@ -4778,13 +4809,22 @@ fn lay_inactive_effects_over(
             background,
             true,
         );
-        c.selection_unfocused_background = eight_bit(kde_effects(
-            tinted,
-            tinted,
+        let highlight = kde_effects(tinted, tinted, KdeGroup::Inactive, background, effects);
+        c.selection_unfocused_background = eight_bit(highlight);
+        c.list_selected_unfocused_hover = unfocused_selected_hover_q(highlight);
+        // kde-more.md K317: the checked box's fills from both colours as Qt holds them (16
+        // bits); the pressed Button `darker(110)` of the Button so held, in 8 bits
+        let button = kde_effects(
+            rgba(raw.button_background),
+            rgba(raw.button_background),
             KdeGroup::Inactive,
             background,
             effects,
-        ));
+        );
+        let [r, g, b, a] = qt_darker_stored(held(button), CHECK_PRESSED_DARKER);
+        c.checkbox_checked_inactive = checked_fill_q(button, highlight);
+        c.checkbox_checked_pressed_inactive =
+            checked_fill_q(rgba(Color::from_srgb8(r, g, b, a)), highlight);
         c.selection_unfocused_foreground = eight_bit(kde_effects(
             rgba(raw.window_foreground),
             tinted,
@@ -4965,6 +5005,27 @@ fn derive_enabled(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
     );
     replace(&mut c.selection_unfocused_background, unfocused_background);
     replace(&mut c.selection_unfocused_foreground, unfocused_foreground);
+    // kde-more.md K307, K317: from the Inactive Highlight as Qt holds it (16 bits), not from the
+    // 8-bit `selection_unfocused_background`.
+    let inactive_highlight = if c.change_selection_color {
+        rule.given([s.window_bg, s.highlight])
+            .map(|[w, hl]| inactive_selection_q(w, w, hl, background, true))
+    } else {
+        rule.given([s.highlight])
+            .map(|[hl]| inactive_selection_q(hl, hl, hl, background, false))
+    };
+    replace(
+        &mut c.list_selected_unfocused_hover,
+        inactive_highlight.map(unfocused_selected_hover_q),
+    );
+    if let Some((bg, highlight)) = rule
+        .given([s.button_bg])
+        .and_then(|[bg]| inactive_highlight.map(|highlight| (bg, highlight)))
+    {
+        c.checkbox_checked_inactive = checked_fill_q(rgba(bg), highlight);
+        c.checkbox_checked_pressed_inactive =
+            checked_fill_q(rgba(darker(bg, CHECK_PRESSED_DARKER)), highlight);
+    }
     replace(
         &mut c.button_checked,
         rule.given([s.button_bg, s.button_fg])
@@ -5734,13 +5795,47 @@ fn inactive_selection(
     kind: KdeRoleKind,
     change: bool,
 ) -> Color {
-    eight_bit(kde_selection_inactive(
+    eight_bit(inactive_selection_q(
+        own,
+        window,
+        selection_background,
+        kind,
+        change,
+    ))
+}
+
+/// [`inactive_selection`] as Qt stores it (16 bits), unrounded.
+fn inactive_selection_q(
+    own: Color,
+    window: Color,
+    selection_background: Color,
+    kind: KdeRoleKind,
+    change: bool,
+) -> [f32; 4] {
+    kde_selection_inactive(
         rgba(own),
         rgba(window),
         rgba(selection_background),
         kind,
         change,
-    ))
+    )
+}
+
+/// A checked box's fill in a background window (kde-more.md K317): the
+/// Inactive Highlight `highlight`, as Qt holds it (16 bits, unrounded), at
+/// [`BLEND_VALUE`] over the Button `button` (as Qt holds it too), as
+/// `checkbox_disabled_checked` lays the Disabled Highlight: through Qt's
+/// 8-bit premultiplied raster ([`kcu_overlay`]), held in 8 bits.
+fn checked_fill_q(button: [f32; 4], [r, g, b, _]: [f32; 4]) -> Color {
+    eight_bit(kcu_overlay(button, [r, g, b, BLEND_VALUE]))
+}
+
+/// A selected row's highlight under the pointer in a view without the focus
+/// (kde-more.md K307): the Inactive Highlight `highlight`, as Qt holds it (16
+/// bits), `lighter(110)` in Qt's 16 bits, held in 8 bits.
+fn unfocused_selected_hover_q(highlight: [f32; 4]) -> Color {
+    let [r, g, b, a] = qt_lighter_stored(held(highlight), LIST_SELECTED_HOVER_LIGHTER);
+    Color::from_srgb8(r, g, b, a)
 }
 
 // ---------------------------------------------------------------------------
@@ -7467,8 +7562,9 @@ fn indicator(
     // the checked radio button take the palette's Highlight of the Inactive group, #c2e0f5 /
     // #1b4155 in the line and at Blend_Value over Button in the fill, under the pointer too, as
     // the active window's look takes the Active group's (`palette.highlight()`, breezehelper.cpp
-    // `renderCheckBox`, `renderRadioButton` at breeze v6.8.4); pressed there, not measured, by the
-    // same rule over the pressed Button
+    // `renderCheckBox`, `renderRadioButton` at breeze v6.8.4), the fill from the Inactive
+    // Highlight as Qt holds it, in 16 bits; pressed there, not measured, by the same rule over the
+    // pressed Button
     let (checked_line, checked_fill, checked_pressed_fill) = if window_active {
         (
             c.selection_background,
@@ -7476,15 +7572,10 @@ fn indicator(
             c.checkbox_checked_pressed,
         )
     } else {
-        let highlight = c.selection_unfocused_background;
         (
-            highlight,
-            overlay(c.button_background, highlight, BLEND_VALUE),
-            overlay(
-                darker(c.button_background, CHECK_PRESSED_DARKER),
-                highlight,
-                BLEND_VALUE,
-            ),
+            c.selection_unfocused_background,
+            c.checkbox_checked_inactive,
+            c.checkbox_checked_pressed_inactive,
         )
     };
     RuleBuilder::with_exclusive(PartStyle::default(), DISABLED_HOVER)
@@ -7814,9 +7905,9 @@ fn row_highlight<M: Default>(
     // `L2`: a view without the focus draws its rows from the Inactive group
     // (docs/issues/0004_kde-leftovers-rationale.md, L2), so its hovered row takes the inactive
     // selection colour at the alphas of a focused view's (E5): derived, the outline's measured
-    // pixel exact and the fill's within one 8-bit step, as Qt composites the 16-bit Inactive
-    // Highlight at 0.3 in 16 bits where the builder holds both in 8 bits
-    // (docs/evidence/breeze-offscreen/2026-12-01/).
+    // pixel exact and the fill's within one 8-bit step, Qt's 8-bit premultiplied raster's rounding,
+    // which a translucent fill cannot hold (the module doc, L2;
+    // docs/evidence/breeze-offscreen/2026-12-01/).
     let inactive_highlight = c.selection_unfocused_background;
     let disabled_highlight = c.disabled_highlight;
     let unfocused_selected = WidgetState::SELECTED.union(WidgetState::UNFOCUSED_VIEW);
@@ -7905,7 +7996,7 @@ fn row_highlight<M: Default>(
         // `list.highlight` hovered: issue #4's L2, L3: the inactive selection lighter under the
         // pointer (breezestyle.cpp `drawPanelItemViewItemPrimitive` at breeze v6.8.4)
         .rules(pointer(unfocused_selected), {
-            let hovered = lighter(inactive_highlight, LIST_SELECTED_HOVER_LIGHTER);
+            let hovered = c.list_selected_unfocused_hover;
             [fill(hovered), outline(layout, hovered)]
         })
         .rule(

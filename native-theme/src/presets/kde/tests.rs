@@ -4555,13 +4555,15 @@ fn a_hovered_selected_row_is_the_selection_lighter_110() {
 /// L2), so its selected row has the inactive selection's fill, #c2e0f5 /
 /// #1b4155 (`selection_inactive_background`: platform-facts.md (§2.1.3)), and
 /// text, `colors.selection`'s unfocused pair, no hover outline, and under the
-/// pointer that fill `lighter(110)` (`L3`; derived, not measured).
+/// pointer the Inactive Highlight `lighter(110)` in Qt's 16 bits, #d8efff /
+/// #1e485e (`L3`; kde-more.md K307, measured; the 8-bit #1b4155 gives
+/// #1e475d).
 #[test]
 fn a_selected_row_in_a_view_without_the_focus_takes_the_inactive_selection() -> TestResult {
     let [light, dark] = both_schemes();
-    for (theme, inactive) in [
-        (light, [0xc2, 0xe0, 0xf5, 0xff]),
-        (dark, [0x1b, 0x41, 0x55, 0xff]),
+    for (theme, inactive, hovered) in [
+        (light, [0xc2, 0xe0, 0xf5, 0xff], 0xd8efff),
+        (dark, [0x1b, 0x41, 0x55, 0xff], 0x1e485e),
     ] {
         let scheme = theme.context.scheme;
         let selection = theme.colors.selection;
@@ -4583,7 +4585,7 @@ fn a_selected_row_in_a_view_without_the_focus_takes_the_inactive_selection() -> 
                     .list
                     .highlight(query(UNFOCUSED_SELECTED.union(WidgetState::HOVER)))
                     .fill,
-                Paint::Solid(lighter(background, LIST_SELECTED_HOVER_LIGHTER)),
+                Paint::Solid(hex(hovered)),
                 "{scheme:?}"
             );
             assert_eq!(
@@ -5955,6 +5957,13 @@ fn derivations_on_breeze_s_own_settings() {
         ("card_shade", |c| c.card_shade),
         ("checkbox_pressed", |c| c.checkbox_pressed),
         ("checkbox_checked_pressed", |c| c.checkbox_checked_pressed),
+        ("checkbox_checked_inactive", |c| c.checkbox_checked_inactive),
+        ("checkbox_checked_pressed_inactive", |c| {
+            c.checkbox_checked_pressed_inactive
+        }),
+        ("list_selected_unfocused_hover", |c| {
+            c.list_selected_unfocused_hover
+        }),
         ("focus_ring", |c| c.focus_ring),
         ("selection_unfocused_background", |c| {
             c.selection_unfocused_background
@@ -9779,6 +9788,13 @@ fn a_scheme_unlike_breeze_moves_every_derived_colour() {
         ("card_shade", |c| c.card_shade),
         ("checkbox_pressed", |c| c.checkbox_pressed),
         ("checkbox_checked_pressed", |c| c.checkbox_checked_pressed),
+        ("checkbox_checked_inactive", |c| c.checkbox_checked_inactive),
+        ("checkbox_checked_pressed_inactive", |c| {
+            c.checkbox_checked_pressed_inactive
+        }),
+        ("list_selected_unfocused_hover", |c| {
+            c.list_selected_unfocused_hover
+        }),
         ("window_alternate", |c| c.window_alternate),
         ("button_decoration_hover", |c| c.button_decoration_hover),
         ("window_decoration_focus", |c| c.window_decoration_focus),
@@ -10176,6 +10192,26 @@ fn an_indicator_in_a_background_window_and_disabled_is_as_measured() {
         }
     }
     assert!(misses.is_empty(), "{misses:#?}");
+    // The fill in a background window exactly, from the Inactive Highlight as Qt holds it (16
+    // bits): measured at rest, pressed computed by the same rule (not measured).
+    for (theme, rest, pressed) in [
+        (&inactive[0], 0xeaf3f9, 0xdae3e9),
+        (&inactive[1], 0x25333c, 0x223039),
+    ] {
+        for (name, checked) in checks {
+            for (state, want) in [
+                (checked, rest),
+                (checked | WidgetState::HOVER, rest),
+                (checked | WidgetState::PRESSED | WidgetState::HOVER, pressed),
+            ] {
+                assert_eq!(
+                    indicator(theme, name, state).fill,
+                    Paint::Solid(hex(want)),
+                    "{name} {state:?}"
+                );
+            }
+        }
+    }
 }
 
 /// kde-more.md K318 (KA2-15, measured 2026-12-23, light and dark, scales 1 and 2): unchecking, the
