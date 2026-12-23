@@ -621,9 +621,13 @@ const DOUBLE_CLICK_DISTANCE: f32 = 5.0;
 /// for an application's own view that does as KDE's. The rule has two
 /// levels, as Qt's (probe Q6, probe Q10 and probe Q11 together): a press
 /// pairs with the press just before it, anywhere in the view, on an item
-/// or not, an enabled one or not ([`PressSeen::paired`]), and a press that
-/// pairs makes a double click where both lie on one item
-/// ([`PressSeen::doubled`]).
+/// or not, an enabled one or not, and a press that pairs makes a double
+/// click where both lie on one item ([`PressSeen::doubled`]).
+///
+/// Where the theme states no double-click interval, no press pairs: a view
+/// then tells a double click by gpui's own count instead
+/// (`MouseDownEvent::click_count` 2), as the crate's table, side bar and the
+/// showcase's List do.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PressSeen {
     at: std::time::Instant,
@@ -631,22 +635,25 @@ pub struct PressSeen {
     button: gpui::MouseButton,
     item: Option<(usize, usize)>,
     paired: bool,
+    /// The item of the press before it, where it pairs with that one.
+    paired_item: Option<(usize, usize)>,
 }
 
 impl PressSeen {
     /// A press of `button` at `position` at `at`, the time of the executor
     /// that times the view's other waits (`BackgroundExecutor::now`),
     /// after `before`, the press just before it in the view (none for the
-    /// first): it pairs with `before` where it is the same button, pressed
-    /// less than the double-click interval `interval_ms` after it, the
-    /// releases playing no part, within [`DOUBLE_CLICK_DISTANCE`] of it on
-    /// each axis, and `before` did not pair itself, so the press after a
-    /// pair is a first press again, on its item or on the next, an enabled
-    /// one or not (probe Q11, KQ-11.1, KQ-11.2); a press of another button
-    /// between breaks a pair (probe Q10, K537: left, right, left and
-    /// left, middle, left within the interval no double click in 120 of
-    /// 120). None pairs where the theme states no interval. It lies on no
-    /// item until [`PressSeen::on`] puts it on one.
+    /// first), put on its item by then ([`PressSeen::on`]): it pairs with
+    /// `before` where it is the same button, pressed less than the
+    /// double-click interval `interval_ms` after it, the releases playing
+    /// no part, within 5 logical pixels of it on each axis, and `before`
+    /// did not pair itself, so the press after a pair is a first press
+    /// again, on its item or on the next, an enabled one or not (probe Q11,
+    /// KQ-11.1, KQ-11.2); a press of another button between breaks a pair
+    /// (probe Q10, K537: left, right, left and left, middle, left within
+    /// the interval no double click in 120 of 120). None pairs where the
+    /// theme states no interval. It lies on no item until
+    /// [`PressSeen::on`] puts it on one.
     #[must_use]
     pub fn new(
         at: std::time::Instant,
@@ -675,6 +682,7 @@ impl PressSeen {
             button,
             item: None,
             paired,
+            paired_item: before.and_then(|before| before.item).filter(|_| paired),
         }
     }
 
@@ -690,13 +698,13 @@ impl PressSeen {
     /// Whether it pairs with the press before it ([`PressSeen::new`]): Qt's
     /// double-click press, which is a double click on the first press's
     /// item ([`PressSeen::doubled`]) and a first press on another.
-    #[must_use]
-    pub fn paired(self) -> bool {
+    #[cfg(test)]
+    fn paired(self) -> bool {
         self.paired
     }
 
-    /// Whether `self`, the press after `before`, makes a double click: it
-    /// pairs with `before` and lies on `before`'s item, as KDE's views
+    /// Whether it makes a double click: it pairs with the press before it
+    /// ([`PressSeen::new`]) and lies on that press's item, as KDE's views
     /// tell one under real input (probe Q6: K500, every second press under
     /// the interval a double click and none at it or above, at 250, 400 and
     /// 900 ms; K505; K502 and probe Q11, KQ-11.1, a second press on the
@@ -706,8 +714,8 @@ impl PressSeen {
     /// press, then two left presses on another row, the second a double
     /// click).
     #[must_use]
-    pub fn doubled(self, before: Option<Self>) -> bool {
-        self.paired && self.item.is_some() && before.is_some_and(|before| before.item == self.item)
+    pub fn doubled(self) -> bool {
+        self.paired && self.item.is_some() && self.paired_item == self.item
     }
 }
 
@@ -1465,7 +1473,7 @@ mod tests {
             if let Some(item) = item {
                 seen = seen.on(item);
             }
-            out.push((seen.paired(), seen.doubled(before)));
+            out.push((seen.paired(), seen.doubled()));
             before = Some(seen);
         }
         out
@@ -1479,7 +1487,9 @@ mod tests {
     /// right press, then two left presses on another row, the second a
     /// double click; KQ-11.6, a Control double click, two left presses on
     /// one row 200 ms apart; probe Q10, K537, left, right, left none;
-    /// K541, (4, 4) apart a double click, (0, 6) none; K500, at the
+    /// K541, (4, 4), (5, 0) and (0, 5) apart a double click, (0, 6) none;
+    /// K542, 5.5 on either axis none (11 device pixels at scale 2), the
+    /// limit per axis; K500, at the
     /// interval none; and a press on no item (a header, under the rows)
     /// pairs and spends the pair as one on an item.
     #[test]
@@ -1547,6 +1557,21 @@ mod tests {
             [(false, false), (true, true)],
             "K541, (4, 4)"
         );
+        for (dx, dy, double) in [
+            (5., 0., true),
+            (0., 5., true),
+            (5.5, 0., false),
+            (0., 5.5, false),
+        ] {
+            assert_eq!(
+                presses(&[
+                    (0, 10., 84., Left, three),
+                    (200, 10. + dx, 84. + dy, Left, three)
+                ]),
+                [(false, false), (double, double)],
+                "K541, K542: ({dx}, {dy})"
+            );
+        }
         assert_eq!(
             presses(&[(0, 10., 84., Left, three), (200, 10., 90., Left, three)]),
             [(false, false), (false, false)],

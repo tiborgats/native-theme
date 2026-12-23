@@ -2067,7 +2067,7 @@ impl Showcase {
                 #[cfg(feature = "widgets")]
                 escaping: false,
                 #[cfg(feature = "widgets")]
-                last_press: (None, None),
+                last_press: None,
                 #[cfg(feature = "widgets")]
                 unselect: None,
                 disabled: None,
@@ -2094,7 +2094,7 @@ impl Showcase {
                 #[cfg(feature = "widgets")]
                 escaping: false,
                 #[cfg(feature = "widgets")]
-                last_press: (None, None),
+                last_press: None,
                 #[cfg(feature = "widgets")]
                 unselect: None,
                 disabled: Some(BASIC_LIST_DISABLED),

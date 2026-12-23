@@ -1814,13 +1814,10 @@ pub(crate) struct SampleListDelegate {
     /// KQ-11.6).
     #[cfg(feature = "widgets")]
     pub(crate) unselect: Option<(usize, gpui::MouseButton)>,
-    /// The last press in the List, on the row that took it, and the press
-    /// before it (`list_pressed`, `widgets::PressSeen::doubled`).
+    /// The last press in the List, on the row that took it (`list_pressed`,
+    /// `widgets::PressSeen::doubled`).
     #[cfg(feature = "widgets")]
-    pub(crate) last_press: (
-        Option<native_theme_gpui::widgets::PressSeen>,
-        Option<native_theme_gpui::widgets::PressSeen>,
-    ),
+    pub(crate) last_press: Option<native_theme_gpui::widgets::PressSeen>,
     /// Escape on the focused List with a row selected: the List clears its
     /// selection as it goes on (`ListState::on_action_cancel`), which the
     /// delegate keeps and puts back (`cancel`), the current row as it was,
@@ -1895,15 +1892,13 @@ pub(crate) fn list_pressed(
 ) {
     let delegate = list.delegate_mut();
     delegate.unselect = None;
-    let before = delegate.last_press.0;
-    let seen = native_theme_gpui::widgets::PressSeen::new(
+    delegate.last_press = Some(native_theme_gpui::widgets::PressSeen::new(
         cx.background_executor().now(),
         event.position,
         event.button,
-        before,
+        delegate.last_press,
         list_interval(cx),
-    );
-    delegate.last_press = (Some(seen), before);
+    ));
 }
 
 /// The theme's double-click interval, `timings.double_click_ms`.
@@ -2100,11 +2095,10 @@ impl ListDelegate for SampleListDelegate {
                             // KQ-11.4). A press on the disabled row pairs
                             // and spends a pair as any other (KQ-11.2).
                             let delegate = list.delegate_mut();
-                            let (last, before) = delegate.last_press;
-                            let last = last.map(|seen| seen.on((at, 0)));
-                            delegate.last_press.0 = last;
+                            let last = delegate.last_press.map(|seen| seen.on((at, 0)));
+                            delegate.last_press = last;
                             let double = match interval {
-                                Some(_) => last.is_some_and(|seen| seen.doubled(before)),
+                                Some(_) => last.is_some_and(|seen| seen.doubled()),
                                 None => event.click_count == 2,
                             };
                             if double && !disabled {

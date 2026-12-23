@@ -4344,9 +4344,9 @@ and many have since drifted, as the archive's [README](README.md) warns.
       lists, pages and hovers beyond K217, K275 (1) and K296: A page from a view scrolled part of a row is the
       rows the view fits whole; a selected row of a `TablePlace` table hovers by the cell, as an unselected
       one; in a disabled view a row under the pointer is filled and outlined whole. KDE's default views scroll
-      by whole items, so a view scrolled part of a row does not arise there (K296); KP-7 measured removals in
+      by whole items, so a view scrolled part of a row does not arise there (K296); K354 measured removals in
       a per-pixel view, not pages; K217 and K275 (1) measured the hover of unselected cells in an enabled
-      view. The row's other cases are measured since (K285, K287, K290, K291, KP-7) and follow the crate's
+      view. The row's other cases are measured since (K285, K287, K290, K291, K354) and follow the crate's
       rules. Crate: gpui; size S; checked: `widgets/current_item.rs` `CurrentItem` docs; `table_mirror.rs`
       `TableMirror::key`; `table_parts.rs` `TableParts::row`; release in the sorting: 0.8.3.
   *Closed 2026-12-23, measured:* the hovers by probe Q2 (K478, K479): the hovered cell alone, on a

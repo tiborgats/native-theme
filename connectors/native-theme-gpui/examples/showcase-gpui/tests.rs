@@ -10802,7 +10802,7 @@ fn a_row_taller_than_the_view_is_shown_from_its_top(cx: &mut TestAppContext) {
             current: Default::default(),
             wait: None,
             escaping: false,
-            last_press: (None, None),
+            last_press: None,
             unselect: None,
             disabled: None,
         };

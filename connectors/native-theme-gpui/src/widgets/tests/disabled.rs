@@ -544,15 +544,15 @@ impl TableDelegate for LongTable {
     }
 }
 
-/// Today's behaviour, limits L238 (class U): a wheel over a `DataTable` in a
-/// disabled `ViewFrame` scrolls the table and leaves the area round it still,
-/// as over an enabled one, where a disabled Qt view keeps its place and its
-/// parent scrolls (K470). gpui-component's `ScrollableMask` takes the wheel in
-/// the capture phase and stops it; the connector's frame could only stop it
-/// too, the parent's step with it. The wheel beside the table scrolls the
-/// area.
+/// A wheel over a `DataTable` in a disabled `ViewFrame` leaves the table where
+/// it is, as a disabled Qt view keeps its place (K470), where it scrolls an
+/// enabled one; the area round it stays still under both, where Qt's
+/// scrolls round a disabled view: gpui-component's `ScrollableMask` takes the
+/// wheel over an enabled table in the capture phase and stops it, and the
+/// frame of a disabled one stops it before, the area's step with it (limits
+/// L238, class U). The wheel beside the table scrolls the area.
 #[gpui::test]
-fn a_wheel_over_a_disabled_table_scrolls_the_table_and_not_its_parent(base: &mut TestAppContext) {
+fn a_wheel_over_a_disabled_table_scrolls_nothing(base: &mut TestAppContext) {
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
     for disabled in [false, true] {
         let handle = gpui::ScrollHandle::new();
@@ -593,7 +593,11 @@ fn a_wheel_over_a_disabled_table_scrolls_the_table_and_not_its_parent(base: &mut
         let top = bounds(cx, "long-row-0").origin.y;
         wheel(cx, centre(frame));
         let moved = top - bounds(cx, "long-row-0").origin.y;
-        assert!(moved > px(0.), "disabled {disabled}: the table by {moved}");
+        assert_eq!(
+            moved == px(0.),
+            disabled,
+            "disabled {disabled}: the table by {moved}"
+        );
         assert_eq!(parent.offset().y, px(0.), "disabled {disabled}: the area");
         wheel(cx, frame.bottom_left() + point(px(10.), px(40.)));
         assert!(parent.offset().y < px(0.), "disabled {disabled}: beside it");

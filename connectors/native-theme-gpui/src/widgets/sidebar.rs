@@ -457,8 +457,6 @@ struct Wait {
     seen: super::ScrollSeen,
     /// The last press in the sidebar, on the item that took it.
     last: Option<super::current_item::PressSeen>,
-    /// The press before the last.
-    before: Option<super::current_item::PressSeen>,
     /// Whether the last press made a double click, whose click then
     /// chooses nothing and tells the application nothing again.
     doubled: bool,
@@ -477,12 +475,11 @@ impl Wait {
             .native_theme()
             .and_then(|theme| theme.resolved(cx))
             .and_then(|r| r.timings.double_click_ms);
-        self.before = self.last;
         self.last = Some(super::current_item::PressSeen::new(
             cx.background_executor().now(),
             event.position,
             event.button,
-            self.before,
+            self.last,
             interval,
         ));
         self.doubled = false;
@@ -525,7 +522,7 @@ fn press_on_item(
     let left = event.button == gpui::MouseButton::Left;
     let double = wait.update(cx, |wait, _| {
         wait.last = wait.last.map(|seen| seen.on((ix, 0)));
-        wait.doubled = wait.last.is_some_and(|seen| seen.doubled(wait.before));
+        wait.doubled = wait.last.is_some_and(|seen| seen.doubled());
         if wait.doubled && left {
             wait.end = None;
         }

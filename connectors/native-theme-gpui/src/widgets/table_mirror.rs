@@ -476,13 +476,11 @@ pub struct TableMirror<S: TableSource> {
     presses: Cell<Presses>,
 }
 
-/// The last two presses in a [`super::TablePlace`]'s room, on a cell or
-/// anywhere else in it, which tell a double click
+/// The last press in a [`super::TablePlace`]'s room, on a cell or anywhere
+/// else in it, which tells a double click
 /// ([`super::current_item::PressSeen`]).
 #[derive(Clone, Copy, Default)]
 struct Presses {
-    /// The press before the last.
-    before: Option<super::current_item::PressSeen>,
     /// The last press, on the cell that took it.
     last: Option<super::current_item::PressSeen>,
     /// Whether no cell took the last press yet.
@@ -591,7 +589,6 @@ impl<S: TableSource> TableMirror<S> {
         self.with_current(super::CurrentItem::pressed);
         let last = self.presses.get().last;
         self.presses.set(Presses {
-            before: last,
             last: Some(super::current_item::PressSeen::new(
                 cx.background_executor().now(),
                 event.position,
@@ -1017,9 +1014,7 @@ impl<S: TableSource> TableMirror<S> {
         }
         let laid = mirror.column_at(col, cx);
         let double = match Self::interval(cx) {
-            Some(_) => presses
-                .last
-                .is_some_and(|seen| seen.doubled(presses.before)),
+            Some(_) => presses.last.is_some_and(|seen| seen.doubled()),
             None => press.click_count == 2,
         };
         table.focus_handle(cx).focus(window, cx);

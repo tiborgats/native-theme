@@ -4584,17 +4584,17 @@ Checklist of likely needed PRs (discover exact gaps during connector work):
       > text, say) has no name a screen reader can announce. Could `Dialog` take the
       > name on its own, used where the title gives none?
 - [ ] [toolkit] (limits L238) **A view whose scrolling can be made inert.** gpui README, Widgets, Disabled
-      views: a disabled `List`, `Tree` or `DataTable` still scrolls by the wheel, and the area round it stays
-      still, where a disabled Qt view keeps its place and its parent scroll area scrolls (K470). gpui-base
-      1.0.0's `ScrollableMask`, which gpui-component 1.0.0's table lays over its rows whenever they overflow,
-      takes the wheel in the capture phase and stops it (`src/scrollable_mask.rs`, `ScrollableMask::paint`),
-      and its `VirtualList`, under the `List`, claims it through the crate-private `claim_scroll`
-      (`src/scroll_bounce.rs`). Tried in the connector: no overflow scrolling while disabled (nothing to act
-      on), a stop in the capture phase from `ViewFrame` (it stops the parent's step too), a blocking layer
+      views: the scroll area round a disabled `List`, `Tree` or `DataTable` does not scroll by the wheel
+      turned over the view, where a disabled Qt view keeps its place and its parent scroll area scrolls
+      (K470). gpui-base 1.0.0's `ScrollableMask`, which gpui-component 1.0.0's table lays over its rows
+      whenever they overflow, takes the wheel in the capture phase and stops it (`src/scrollable_mask.rs`,
+      `ScrollableMask::paint`), and its `VirtualList`, under the `List`, claims it through the crate-private
+      `claim_scroll` (`src/scroll_bounce.rs`). A disabled `ViewFrame` stops the wheel in the capture phase
+      before them, so the view keeps its place as KDE's (review 18 S2); the parent's step is stopped with
+      it. Tried in the connector: no overflow scrolling while disabled (nothing to act on), a blocking layer
       over the view (it hides the parent's hit region too). The request, not sent without the maintainer's
       approval: an API that makes a view's scrolling inert, so the wheel goes on to its parent. Crate: gpui;
-      size -; checked: the test `a_wheel_over_a_disabled_table_scrolls_the_table_and_not_its_parent`
-      (today's behaviour); release in the sorting: -. `[toolkit]`: class U with no release, what was tried
+      size -; checked: the test `a_wheel_over_a_disabled_table_scrolls_nothing`; release in the sorting: -. `[toolkit]`: class U with no release, what was tried
       and what stopped it being the row's own (the rationale's C13).
 
 ### native-theme-iced connector
