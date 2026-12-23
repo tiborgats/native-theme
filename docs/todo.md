@@ -5791,46 +5791,57 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       the toolkit does" (gpui's and egui's rounded edges). Crate: gpui, egui, iced; size with those rows;
       checked: K461 (`out_h4_list_{dark,light}_x1.txt`, `out_h4_fit.txt`), the description's section 4
       and Appendix A; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: Qt's artificial bold above weight 700) reader/kde.rs,
-      `with_named_face`: K480 and K518 to K520 read weight 700 over faces of 300, 400 and 500,
-      weights 500 to 699 (no bold), and the italic field over an upright and an Italic face; the reader
-      reports a weight above 700 over a lighter face, and oblique over an upright one, by the design
-      ruling's rule, marked not measured. Whether Qt emboldens weight 800 or 900 over a lighter face, and
-      slants an upright face for oblique, was not read. Crate: native-theme; size S; checked: K480
-      (`kde-measure/batch/q2-rows.md`), K518 to K520 (`kde-measure/batch/q7-rows.md`), the test
-      `an_unmeasured_artificial_bold_or_slant_is_marked`; Run: K480's probe at weights 800 and 900 and
-      with the oblique field; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: breezerc's `AnimationSteps` on a push button's leaving fade and
-      at 0 or below) reader/kde.rs, `animation_steps`; presets/kde.rs, `breeze_steps`: K516 measured the
-      key at 5, 10 and 20 on a check box's and a field's fades, and the preset lays it on every digitized
-      fade (K49). A push button's leaving fade, which the model steps too, was not measured with the key; a
-      value of 0 or below is reported and not read, the model keeping 10 steps, and what Breeze shows then
-      was not read. Crate: native-theme; size S; checked: K516, the tests
-      `breezerc_s_animation_steps_are_read` and `breeze_s_digitized_animations_take_breezerc_s_steps`; Run:
-      K516's probe on a push button's leaving fade at 5 and 20, and on a check box's fade at
-      `AnimationSteps` 0 and -5; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: An odd `AnimationDurationFactor`'s reach beyond Breeze's tab
-      fade) reader/kde.rs, `breeze_style`, `animation_duration_factor`: K511 measured a factor written
-      empty or `abc` as no key and -1, -0.5 and 0.0 as 0, on a tab's hover fade with no breezerc. The reader
-      reads `AnimationsDuration` beside a factor written empty or not a number, which was not run, and reads
-      a negative factor as 0, `MotionPreference::None`, which collapses Kirigami's animations too, not
-      measured for a negative factor. Crate: native-theme; size S; checked: K511, the tests
-      `breezerc_s_animations_and_busy_bar_are_read`, `a_negative_animation_factor_is_read_as_zero`; Run:
-      K511's probe with `AnimationsDuration=400` beside `AnimationDurationFactor=` and `=abc`, and K512's
-      Kirigami transition at the factor -1; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: Which breezerc wins where the user's and a system folder both
-      hold a key) kde/mod.rs, `read_breezerc`: K513 read a breezerc in `XDG_CONFIG_DIRS` alone; the reader
-      cascades breezerc as KConfig cascades kwinrc, the user's file over the system's, and
-      `kdedefaults/breezerc` beneath it, neither of which was read. Crate: native-theme; size S; checked:
-      K489, K513; Run: K513's probe with `AnimationsDuration=400` in the system folder and 50 in the
-      user's, and with the key in `kdedefaults/breezerc` alone; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: Qt Quick's busy bar under breezerc) presets/kde.rs, the busy
-      bar's period: the model has one busy bar, whose period follows breezerc's
-      `ProgressBarBusyStepDuration` and `ProgressBarAnimated`; Q5 and Q7 read Qt Widgets' busy bar alone,
-      and whether Qt Quick's (qqc2-desktop-style) reads the two keys was not read (K512 read Qt Quick's
-      check box, button, delegate and switch). Crate: native-theme; size S; checked: K490, K492,
-      K512; Run: K512's set-up with a `ProgressBar` with `indeterminate: true` at
-      `ProgressBarBusyStepDuration=400` and `ProgressBarAnimated=false`; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: breezerc's `AnimationSteps` on the digitized fades no probe read)
+      presets/kde.rs, `breeze_steps`: K516 and K524 to K527 read the key on a check box's, a field's
+      and a slider handle's fades and a push button's leaving hover and focus line; the preset lays it on
+      every digitized fade (K49), also a scroll bar's handle, a list's header, a tool button and a spin box's
+      arrows, which no probe read with the key. Crate: native-theme; size S; checked: K516, K524 to
+      K527, the test `breeze_s_digitized_animations_take_breezerc_s_steps`; Run: K524's probe on a scroll
+      bar's handle, a header section, a tool button and a spin box's arrow at `AnimationSteps=5`; release in
+      the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: A busy bar's short step durations at a real display's frame rate)
+      presets/kde.rs, `seen_busy_motion`: K532 read Qt Widgets' busy bar at 2 to 30 ms a pair on the
+      offscreen platform, its paints every 15 to 17 ms, the stripes moving 28 × 16 / d px a frame, seen as
+      the nearer pair's move; the preset states the period and direction so seen at 16 ms frames. A real
+      display's frame rate, which the fold depends on, and Qt Quick's bar at such durations were not read.
+      Crate: native-theme; size S; checked: K532, the test
+      `a_short_busy_step_is_seen_folded_by_breeze_s_frames`; Run: K532's probe on a Plasma session's
+      display (and one of another refresh rate) at 5, 17 and 30 ms, and K531's Qt Quick bar at 5 and 17
+      ms; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: Qt's artificial bold over a face of 601 to 699, of 701 to 899 or
+      below 300) reader/kde.rs, `with_named_face`: K480, K518, K519 and K533 to K535 read the bold over
+      faces of 300, 400, 500 and 600 and the Bold face plain at 800 and 900; no installed face lies between
+      601 and 699, and none below 300 or of 701 to 899 was run. The reader reports the bold over such a face
+      by the same rule, marked not measured, and a weight asked above a face of 701 to 899 as perhaps
+      emboldened, marked not measured. Crate: native-theme; size S; checked: K533 to K535, the test
+      `an_unmeasured_artificial_bold_or_slant_is_marked`; Run: K535's probe with a face of 601 to 699 (a
+      variable font's named instance, or one installed for it), a Thin or ExtraLight face, and an ExtraBold
+      face at 900; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: The double-click distance at its corner and the drag distance off
+      the horizontal) motion.rs, `UiTimings::double_click_distance_px`, `drag_threshold_px`: K541 read a
+      double click at (4, 4), (3, 4), (0, 5) and (5, 0) and none at (0, 6) and (6, 0); (5, 5), (5, 6) and
+      (6, 1) were not run, so a limit per axis is the fit, not proved at the corner. K544 read the drag's
+      start for horizontal moves only; K542 read scale 2 for horizontal moves only. Crate: native-theme;
+      size S; checked: K541, K542, K544, the docs of both fields; Run: K541's case `dist diag` at (5, 5),
+      (5, 6), (6, 1) and (1, 6); K544's case `drag` with moves (7, 7), (8, 8), (0, 11) and (11, 0) at the
+      default 10; K542's at scale 2 vertically; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: `QT_DBL_CLICK_DIST` below 0 or above 12 is stated as read, its
+      effect on input unmeasured) reader/kde.rs, `qt_double_click_distance`: K545 read Qt's distance as -3
+      for "-3" and 1000 for "1000", and the reader states them so; real presses were tried at 0, 1, 2, 5
+      and 12 alone (K541, K543, K546), so what a negative distance or one of 1000 does to a double click was
+      not run; a leading zero (`07`) and the ends -2147483648 and 2147483647 are taken as written, as Qt's
+      whole-number parse is believed to, not verified. Crate: native-theme; size S; checked: K545, K546, the
+      test `qt_s_double_click_distance_variable_is_read`; Run: K546's case `dist m5` at `QT_DBL_CLICK_DIST`
+      -3 and 1000 with moves 0, 1, 5, 6 and 999, and K545's read-back at `07`, -2147483648 and 2147483647;
+      release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: An empty `[Icons] Theme` gives the scheme's own icon theme)
+      kde/mod.rs, `icon_theme`: K548: an empty `[Icons] Theme` hides a name below it and Qt reports
+      `hicolor` (its fallback `breeze`); the reader states no theme and `kde-breeze` lays `breeze` or
+      `breeze-dark`; which glyphs Qt draws then was not shown. Crate: native-theme; size S; checked: K548,
+      the tests `an_empty_icon_theme_hides_the_files_below` and
+      `kde_takes_an_empty_theme_as_a_value_that_hides_the_files_below`; Run: K548's case `icons` with the
+      user's `Theme=` empty in the dark scheme, comparing the drawn pixmaps of icons breeze and breeze-dark
+      draw apart; release in the sorting: 0.8.3.
 ### Limits: Comments of the readers, watchers and icon code
 
 - [ ] [measure 0.8.4] (limits L230) macos.rs, colours: A pattern colour cannot be converted. Whether any
@@ -5955,11 +5966,12 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       reader/kde.rs, `with_named_face`: where a font string asks a weight of 700 or more of a lighter named
       face, or italic or oblique of an upright one, Qt draws the named face emboldened or slanted
       artificially (K480; K518 to K520: over Medium too, nothing at 500 to 699, no second slant
-      over an Italic face). The model has no word for it and no connector could draw it: cosmic-text
+      over an Italic face; K533 to K535: one step whatever weight from 700 up, over SemiBold too, the
+      Bold face plain at 800 and 900, oblique as italic). The model has no word for it and no connector could draw it: cosmic-text
       0.15.0 and 0.19.0 hold an artificial slant (`CacheKeyFlags::FAKE_ITALIC`) and no artificial bold, and
       none of the three connectors asks a toolkit for either. The font states the named face's weight and
       style; the reader reports the case in the snapshot's diagnostics (source "font face"), a case no
-      probe read (a weight above 700, oblique) marked not measured. Crate:
+      probe read (a face of 601 to 699 or below 300) marked not measured. Crate:
       native-theme; size -; checked: the tests `an_artificial_bold_is_reported`,
       `an_artificial_slant_is_reported`, `an_unmeasured_artificial_bold_or_slant_is_marked`; the design
       ruling on the class (d) items, item 2; release in the sorting: -.

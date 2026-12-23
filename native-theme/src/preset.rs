@@ -1148,6 +1148,7 @@ pub(crate) fn nothing_stated(preset: Preset, context: ThemeContext) -> ResolvedT
             tooltip_linger_ms: None,
             double_click_ms: None,
             drag_threshold_px: None,
+            double_click_distance_px: None,
             scrollbar_auto_hide_ms: None,
             menu_hover_open_ms: None,
             menu_hover_close_ms: None,
@@ -2504,8 +2505,9 @@ mod tests {
     }
 
     /// The design ruling on the class (d) items, items 19 and 18: kde-breeze states that its busy
-    /// bar's stripes move whatever the motion preference is (kde-more.md K56, K110) and that a
-    /// full-screen window has no title bar (K107); no other bundled preset states either.
+    /// bar's stripes move whatever the motion preference is (kde-more.md K56, K110), in the
+    /// reading direction (K56; K532) and that a full-screen window has no title bar (K107); no
+    /// other bundled preset states any of them.
     #[test]
     fn only_kde_breeze_states_the_busy_bar_s_motion_and_the_full_screen_title_bar() {
         for preset in Preset::ALL {
@@ -2518,6 +2520,11 @@ mod tests {
                     "{preset:?}"
                 );
                 assert_eq!(
+                    t.progress_bar.indeterminate_reversed,
+                    kde.then_some(false),
+                    "{preset:?}"
+                );
+                assert_eq!(
                     t.window.fullscreen_title_bar,
                     kde.then_some(false),
                     "{preset:?}"
@@ -2526,11 +2533,12 @@ mod tests {
         }
     }
 
-    /// The row reveal wait is KDE's measured rule (KQ-6.4), stated wherever the double-click
+    /// The row reveal wait is KDE's measured rule (K503), stated wherever the double-click
     /// interval is: of the bundled presets only kde-breeze states the interval, 400 ms (K83),
-    /// and so the wait, 500 ms.
+    /// and so the wait, 500 ms. Another preset does not take the interval a reader's overrides
+    /// carry, so KDE's rule reaches no other platform's theme.
     #[test]
-    fn only_kde_breeze_states_the_row_reveal_wait() {
+    fn only_kde_breeze_states_the_row_reveal_wait() -> Result<(), Box<dyn std::error::Error>> {
         for preset in Preset::ALL {
             for ctx in [ThemeContext::light(), ThemeContext::dark()] {
                 let t = Theme::preset(*preset).resolve(&ctx);
@@ -2542,6 +2550,35 @@ mod tests {
                     } else {
                         (None, None)
                     },
+                    "{preset:?}"
+                );
+            }
+        }
+        let overrides = SystemOverrides {
+            double_click_ms: Some(250),
+            ..SystemOverrides::default()
+        };
+        let snapshot = SystemSnapshot::new(Preset::Adwaita, ThemeContext::light(), overrides);
+        let t =
+            Theme::from_read(Ok(SystemRead::from(snapshot)), None)?.resolve(&ThemeContext::light());
+        assert_eq!(
+            (t.timings.double_click_ms, t.timings.row_reveal_wait_ms()),
+            (None, None)
+        );
+        Ok(())
+    }
+
+    /// Probes Q8 and Q10 (K522, K523, K541 to K543): the double-click distance is Qt's 5 px on
+    /// KDE where `QT_DBL_CLICK_DIST` states none, which none of the kdeglobals and `kcminputrc`
+    /// keys tried changes; no other bundled preset states one.
+    #[test]
+    fn only_kde_breeze_states_the_double_click_distance() {
+        for preset in Preset::ALL {
+            for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+                let t = Theme::preset(*preset).resolve(&ctx);
+                assert_eq!(
+                    t.timings.double_click_distance_px,
+                    (*preset == Preset::KdeBreeze).then_some(5.0),
                     "{preset:?}"
                 );
             }

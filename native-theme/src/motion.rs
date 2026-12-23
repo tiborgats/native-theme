@@ -47,8 +47,11 @@ pub enum Timing {
     },
     /// A step function of this many steps: `Steps(n)` is `floor(n * t) / n`
     /// for t below 1, and 1 at t = 1; applied to the progress in either
-    /// direction. At least 1: `Steps(0)` draws no curve, and a theme file
-    /// stating it is refused.
+    /// direction, so a falling progress is rounded down too and shows 0 once
+    /// it falls below 1 / n, before its duration ends (KDE's Breeze, fitted to
+    /// the recorded frames: a leaving fade's last change at about 97 of 100
+    /// ms). At least 1: `Steps(0)` draws no curve, and a theme file stating
+    /// it is refused.
     Steps(u16),
     /// Sine ease-in-out.
     SineInOut,
@@ -129,8 +132,22 @@ pub struct UiTimings {
     pub tooltip_linger_ms: Option<u32>,
     /// The double-click interval, in milliseconds.
     pub double_click_ms: Option<u32>,
-    /// The distance a press must move to start a drag, in logical pixels.
+    /// The distance a press must move to start a drag, in logical pixels: a
+    /// move greater than this distance starts one, a move of this distance
+    /// does not (measured on KDE: a move of 1 px starts a drag at 0).
     pub drag_threshold_px: Option<f32>,
+    /// How far the pointer may move between the two presses of a double
+    /// click, on each axis, in logical pixels: a second press at most this
+    /// far from the first horizontally and at most this far vertically,
+    /// within [`double_click_ms`](Self::double_click_ms), is a double click,
+    /// one farther on either axis a click of its own. `None` where no source
+    /// states it: the toolkit's own. Of the bundled presets only `kde-breeze`
+    /// states it: Qt's 5 px, measured on KDE, which none of the kdeglobals
+    /// and `kcminputrc` keys tried changes; the KDE reader reads Qt's
+    /// `QT_DBL_CLICK_DIST`, which does, as Qt reads it: at 0 only a second
+    /// press on the same pixel is a double click, and a negative value is
+    /// stated as Qt reads it, its effect on input not measured.
+    pub double_click_distance_px: Option<f32>,
     /// The delay before an overlay scroll bar hides, in milliseconds.
     pub scrollbar_auto_hide_ms: Option<u32>,
     /// The delay before a hovered submenu opens, in milliseconds.
@@ -163,7 +180,7 @@ pub struct UiTimings {
 
 /// What KDE's list and table views wait beyond the double-click interval
 /// before they scroll a pressed, partly shown row whole, in milliseconds.
-// KQ-6.4 (probe Q6, real input, measured): the scroll comes on a coarse Qt timer of the interval +
+// K503 (probe Q6, real input, measured): the scroll comes on a coarse Qt timer of the interval +
 // 100 ms started at the press, at the intervals 250, 400 and 900 (333 to 371, 475 to 527 and 950 to
 // 1052 ms after the press)
 const KDE_ROW_REVEAL_EXTRA_MS: u32 = 100;
@@ -172,15 +189,16 @@ impl UiTimings {
     /// The wait after a press on a partly shown row of a list or a table
     /// before the view scrolls that row whole, counted from the press, in
     /// milliseconds: KDE's measured rule, the double-click interval plus 100
-    /// ms (probe Q6, KQ-6.4: about 350, 500 and 1000 ms at the intervals 250,
+    /// ms (probe Q6, K503: about 350, 500 and 1000 ms at the intervals 250,
     /// 400 and 900, on Qt's coarse timer, ± 5 %). A further press that is no
     /// double click starts the wait anew; a double click on the row ends it
     /// with nothing scrolled.
     ///
     /// `None` where [`double_click_ms`](Self::double_click_ms) is not stated:
     /// the toolkit's own rule. Of the bundled presets only `kde-breeze` states
-    /// the interval; no other platform's wait was measured, so a theme file
-    /// that states the interval for another platform takes KDE's rule.
+    /// the interval, and no theme file can state it; no other platform's wait
+    /// was measured, so an application that writes the interval into another
+    /// platform's timings itself takes KDE's rule.
     #[must_use]
     pub fn row_reveal_wait_ms(&self) -> Option<u32> {
         self.double_click_ms
@@ -291,7 +309,7 @@ mod tests {
         assert_eq!(c.shape, None);
     }
 
-    /// Probe Q6 (KQ-6.4): the row reveal wait is the double-click interval plus 100 ms, about
+    /// Probe Q6 (K503): the row reveal wait is the double-click interval plus 100 ms, about
     /// 350, 500 and 1000 ms at 250, 400 and 900; unstated without an interval.
     #[test]
     fn the_row_reveal_wait_is_the_interval_and_100_ms() {
@@ -320,6 +338,7 @@ mod tests {
             tooltip_linger_ms,
             double_click_ms,
             drag_threshold_px,
+            double_click_distance_px,
             scrollbar_auto_hide_ms,
             menu_hover_open_ms,
             menu_hover_close_ms,
@@ -347,6 +366,7 @@ mod tests {
             assert_eq!(ms, None);
         }
         assert_eq!(drag_threshold_px, None);
+        assert_eq!(double_click_distance_px, None);
     }
 
     #[test]

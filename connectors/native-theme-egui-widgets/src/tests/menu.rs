@@ -437,13 +437,18 @@ fn a_title_is_open_in_the_pass_its_menu_shows() {
 }
 
 /// The menu's frame is `menu.panel`'s fill; a submenu stands `submenu_offset` from it: its
-/// rectangle 4 px inside its menu, its first row level with the item that opened it.
+/// rectangle 4 px inside its menu, its top edge level with the item that opened it and its
+/// first row 4 px lower (KWin Wayland's place).
 #[test]
 fn the_submenu_lies_4_inside_its_menu_level_with_its_item() {
     let theme = NtTheme::preset(Preset::KdeBreeze);
     let r = light(&theme);
     let [gap, down] = r.menu.submenu_offset.unwrap();
-    assert_eq!([gap, down], [-4.0, -4.0], "kde-breeze's");
+    assert_eq!(
+        [gap, down],
+        [-4.0, 0.0],
+        "kde-breeze's with no session read"
+    );
     let ctx = installed(&theme);
     let sub = RefCell::new(None);
     let first = RefCell::new(None);
@@ -473,9 +478,14 @@ fn the_submenu_lies_4_inside_its_menu_level_with_its_item() {
         (sub_rect.left() - (menu_rect.right() + gap)).abs() < 0.5,
         "{menu_rect:?} {sub_rect:?}"
     );
+    assert!(
+        (sub_rect.top() - (row.rect.top() + down)).abs() < 0.5,
+        "{sub_rect:?} {:?}",
+        row.rect
+    );
     let first = first.borrow().unwrap();
     assert!(
-        (first.top() - row.rect.top()).abs() < 0.5,
+        (first.top() - (row.rect.top() + 4.0)).abs() < 0.5,
         "{first:?} {:?}",
         row.rect
     );
