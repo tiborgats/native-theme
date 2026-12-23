@@ -6124,9 +6124,13 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       K559 on KWin Wayland); W + r(s × (g − w)) misses wherever the two differ. Official GPUI draws the
       connector's popups inside the window, GPUI Fast on X11 on a window of their own at the window's device
       origin plus r(s × the place in the window): both that form; GPUI Fast on Wayland hands the compositor a
-      whole logical offset, KDE's form. Crate: gpui; size -; checked: gpui 0.3.0 `deferred`, gpui-fast-linux
-      0.1.24 `fast/popup_host/x11.rs`, `fast/popup_host/wayland.rs`; release in the sorting: -. `[toolkit]`:
-      class U with no release: the popup's screen place is the engine's.
+      whole logical offset, KDE's form. The connector places its menu bar's menus and submenus itself and can
+      read the window's origin (official GPUI: the X11 `ConfigureNotify` origin over s; GPUI Fast: root-
+      translated), but whether official GPUI's origin is the root's or KWin's frame's was not read or measured,
+      so the correction is not built. Crate: gpui; size -; checked: gpui 0.3.0 `deferred`, gpui_platform_linux
+      0.3.0 `x11/client.rs`, gpui-fast-linux 0.1.23 `fast/popup_host/x11.rs`, `fast/popup_host/wayland.rs`;
+      release in the sorting: -. `[toolkit]`: class U with no release: the popup's screen place is the
+      engine's for the popups the connector does not place.
 - [ ] [toolkit] (limits, 2026-12-23: Shift with Enter ends the paragraph, where KDE's breaks the line inside it)
       gpui, Shift with Enter in a text area: in a `QPlainTextEdit` and a `QTextEdit` Shift with Return breaks the
       line inside the paragraph, the block count staying 1, where Enter starts a new one (probe Q16, K584);

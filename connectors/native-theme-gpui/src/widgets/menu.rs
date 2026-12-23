@@ -1073,7 +1073,8 @@ pub struct Menu {
     parts: Option<(usize, MenuPartBounds)>,
     /// The bar a menu bar's menu opened from and its titles, as last laid:
     /// a press of another button than the left one on the bar's empty part
-    /// leaves the menu open (probe Q15, K572).
+    /// leaves the menu open (probe Q15, K572, which pressed the right
+    /// button; the middle one not tried).
     spared: Option<BarPlace>,
     inline: bool,
     /// Held by the first menu of a chain while it, or the submenu of one
@@ -3206,7 +3207,8 @@ impl Render for MenuBar {
             .child(recorder(move |bounds| bar_at.set(Some(bounds))))
             // A left press on the bar's empty part lets a lit title go, the
             // focus where it is; another button's changes nothing (probe
-            // Q15, K570, K571). A title takes its own press.
+            // Q15, K570, K571, the right button; the middle one not
+            // tried). A title takes its own press.
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {
