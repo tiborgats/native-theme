@@ -652,6 +652,79 @@ fn at_three_quarters_the_names_line_is_one_device_row_at_the_scale(base: &mut Te
     }
 }
 
+/// At 0.5 and 0.3 the line under the names is painted on the row the names'
+/// ground leaves for it (`NamesRows`), the ground's whole rows ending above
+/// it, in rows of four heights (review 15, M2: the line's own box, half a
+/// pixel above the row's bottom, was laid with no height there, a row too
+/// low at 0.5).
+#[gpui::test]
+fn at_half_and_below_the_names_line_lies_on_the_grounds_row(base: &mut TestAppContext) {
+    use crate::widgets::date_field::NamesRows;
+    let r = kde();
+    let colour = |c: Option<native_theme::Color>| c.map(crate::hsla).expect("kde-breeze's");
+    let (line, ground) = (
+        colour(r.colors.view.foreground),
+        colour(r.colors.window.background),
+    );
+    for scale in [0.5_f32, 0.3] {
+        for height in [24.0_f32, 25.0, 26.0, 27.0] {
+            let mut r = r.clone();
+            r.calendar.cell_min_height = Some(height);
+            let mut app = base.clone();
+            let (cx, _) = opened(&mut app, Some(&r), DateLocale::default());
+            cx.simulate_scale_factor_change(scale);
+            redraw(cx);
+            let names = bounds(cx, "native-calendar-names");
+            let panel = f32::from(bounds(cx, "date-calendar").top());
+            let rows = NamesRows::of(names, panel, scale).expect("below 1");
+            let device = |y: f32| (y * scale).round();
+            let quads = cx.update(|window, _| scene_read::scene_quads(window));
+            let area = names.scale(scale);
+            let of = |c: gpui::Hsla| {
+                quads
+                    .iter()
+                    .filter(|q| area.contains(&q.bounds.center()) || q.bounds.top() >= area.top())
+                    .filter(|q| q.bounds.left() < area.right() && q.bounds.right() > area.left())
+                    .filter(|q| {
+                        q.background
+                            .as_solid()
+                            .is_some_and(|b| b.h == c.h && b.s == c.s && b.l == c.l)
+                    })
+                    .map(|q| {
+                        (
+                            q.bounds.top().0,
+                            q.bounds.bottom().0,
+                            q.background.as_solid(),
+                        )
+                    })
+                    .collect::<Vec<_>>()
+            };
+            let lines = of(line);
+            let row = device(rows.line.start);
+            assert!(
+                lines
+                    .iter()
+                    .any(|(top, bottom, _)| *top == row && *bottom == row + 1.0),
+                "{scale}, height {height}: the line on row {row}, drawn {lines:?}"
+            );
+            let whole: Vec<_> = of(ground)
+                .into_iter()
+                .filter(|(_, _, c)| c.is_some_and(|c| c.a >= ground.a))
+                .collect();
+            assert!(
+                whole
+                    .iter()
+                    .any(|(_, bottom, _)| *bottom == device(rows.ground.1))
+                    && whole
+                        .iter()
+                        .all(|(_, bottom, _)| *bottom <= row + f32::from(u8::from(rows.covered))),
+                "{scale}, height {height}: the ground's whole rows end at {}, drawn {whole:?}",
+                device(rows.ground.1)
+            );
+        }
+    }
+}
+
 /// At scale 1, in both directions and calendars of several widths, the
 /// names' ground and line end where KDE's do ([`names_end_at_one`]), among
 /// them one that ends short and one that does not.
@@ -706,7 +779,10 @@ fn the_names_row_is_the_windows_over_a_line(cx: &mut TestAppContext) {
         cx.simulate_scale_factor_change(1.0);
         redraw(cx);
         let names = bounds(cx, "native-calendar-names");
-        let line = bounds(cx, "native-calendar-line");
+        let line = Bounds::new(
+            gpui::point(names.left(), names.bottom() - px(1.)),
+            gpui::size(names.size.width, px(1.)),
+        );
         let days = bounds(cx, "native-calendar-days");
         let colour = |c: Option<native_theme::Color>| c.map(crate::hsla);
         let end = names_end_at_one(cx);
@@ -718,9 +794,6 @@ fn the_names_row_is_the_windows_over_a_line(cx: &mut TestAppContext) {
         );
         assert_eq!(fill_on(cx, short(line)), colour(r.colors.view.foreground));
         assert_eq!(fill_on(cx, days), colour(r.colors.view.background));
-        assert_eq!(line.size.height, px(1.));
-        assert_eq!(line.bottom(), names.bottom());
-        assert_eq!(line.size.width, names.size.width);
         assert_eq!(days.top(), names.bottom());
     }
 }

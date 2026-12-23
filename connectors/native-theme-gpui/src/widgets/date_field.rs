@@ -1831,19 +1831,21 @@ fn grid(
                 ))
         }))
         .child(
+            // Over the whole row, so the line is placed from the row as the
+            // ground's rows are ([`NamesRows`]): a box of its own, half a
+            // pixel above the row's bottom, gpui lays at 0.5 and below with
+            // no height on the bottom.
             div()
                 .debug_selector(|| "native-calendar-line".into())
                 .absolute()
-                .left_0()
-                .bottom(px(NAMES_LINE / 2.0))
-                .w_full()
-                .h(px(NAMES_LINE))
+                .inset_0()
                 .child(
                     gpui::canvas(
                         |_, _, _| {},
-                        move |bounds, (), window, _| {
+                        move |row, (), window, _| {
                             let scale = window.scale_factor();
                             let origin = panel.get();
+                            let bounds = names_line(row);
                             let thin = origin.and_then(|origin| {
                                 let origin = f32::from(origin.y);
                                 let middle = f32::from(bounds.center().y) - origin;
