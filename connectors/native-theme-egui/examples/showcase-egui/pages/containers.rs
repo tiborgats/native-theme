@@ -423,7 +423,10 @@ const SIDE_BAR_NOTE: (&str, &str) = (
      in each state (selected, hovered, pressed, a key's focus, without the focus), its margin, \
      padding and least height at rest, sidebar.item_label, sidebar.item_icon's size and colour, \
      sidebar.icon_inset, icon_text_gap, icon_room and item_gap, sidebar.section_header else the \
-     item's text; the side bar is one Tab stop walked by Up, Down, Home and End, and has no \
+     item's text; sidebar.item_focus of the item's state with FOCUSED (FOCUS_VISIBLE too where a \
+     key gave the focus), its line, fill, corners and margin, round the current item left \
+     unselected by Ctrl+Space or a Ctrl+click while the side bar holds the focus (kde-breeze \
+     dark: a 1 px #23262a line, K278); the side bar is one Tab stop walked by Up, Down, Home and End, and has no \
      ring where sidebar.container states none. The panel draws the side bar's fill and line; \
      it is not resizable, so the line keeps its colour under the pointer",
 );

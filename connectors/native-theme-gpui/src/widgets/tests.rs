@@ -2448,6 +2448,57 @@ fn below_one_gpui_lays_each_length_on_a_device_pixel(cx: &mut TestAppContext) {
     assert_eq!((top, bottom - top), (0., 11.), "23 high at 0.5");
 }
 
+/// The trial of the limits row 'gpui places a glyph on a whole device row'
+/// (probe G3, KG-3.1): KDE places K269's title ink continuously, at s × its
+/// logical place, where gpui lays the text's box on a device pixel and
+/// rounds each glyph's device origin to a whole row (`Window::paint_glyph`,
+/// `SUBPIXEL_VARIANTS_Y` 1): text laid at 10, 10.25 and 10.5 at 0.8, 8, 8.2
+/// and 8.4 device rows, has its glyphs on one row each time. GPUI Fast only,
+/// whose test text system paints glyphs ([`scene_read::PaintedGlyphs`]).
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn below_one_gpui_places_a_glyph_on_a_whole_device_row(base: &mut TestAppContext) {
+    let mut tops = Vec::new();
+    for top in [10.0_f32, 10.25, 10.5] {
+        let mut app = TestAppContext::build_with_text_system(
+            base.dispatcher.clone(),
+            None,
+            std::sync::Arc::new(scene_read::PaintedGlyphs),
+        );
+        let cx = window_with_next(
+            &mut app,
+            Preset::KdeBreeze,
+            &ThemeContext::light(),
+            Box::new(move |_, _| {
+                div()
+                    .relative()
+                    .size(px(200.))
+                    .child(div().absolute().top(px(top)).left_0().child("Title"))
+                    .into_any_element()
+            }),
+        );
+        cx.simulate_scale_factor_change(0.8);
+        redraw(cx);
+        let rows: Vec<f32> = cx.update(|window, _| {
+            scene_read::scene_glyphs(window)
+                .into_iter()
+                .map(|(g, _)| g.top().0)
+                .collect()
+        });
+        assert!(!rows.is_empty(), "the text at {top} painted glyphs");
+        assert!(
+            rows.iter().all(|row| row.fract() == 0.0 && *row == rows[0]),
+            "at {top}: {rows:?}"
+        );
+        tops.push(rows[0]);
+    }
+    assert_eq!(
+        (tops[0], tops[1], tops[2]),
+        (tops[0], tops[0], tops[0]),
+        "one row for 8, 8.2 and 8.4 device rows"
+    );
+}
+
 /// Below scale 1 kde-breeze's separator, 1 wide, is one device pixel at the
 /// scale's share of its colour, as KDE's Qt draws a pen narrower than a
 /// device pixel (kde-more.md K239; the ruling on scales below 1, rule A), at

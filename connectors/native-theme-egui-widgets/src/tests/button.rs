@@ -456,7 +456,9 @@ fn a_tool_box_keeps_a_part_of_a_point_below_its_button() -> TestResult {
 /// its bottom, before the icon button and after it, at 9 pt 2 and 3, at 10.5 pt 1 and 1, at
 /// 11 pt 0 and 1, and the icon button at 13.5 pt 1 and 2; the same at scales 1 and 2, the top
 /// the row's and floor(spare / 2) in whole points, as Qt's integer centring (the half point at
-/// scale 2 below, never above). Hack's 28 is not tested: the tests have no Hack.
+/// scale 2 below, never above). Hack 10 pt's 28, its bar 40, 3 below the row's top and 3 above
+/// its bottom beside the icon button, from Hack 3.003's line metrics as the KDE reader reads
+/// them (K175, K266).
 #[test]
 fn a_text_only_tool_button_is_its_own_height_centred_in_its_row() -> TestResult {
     use native_theme_egui::{PanelSide, Surface};
@@ -464,8 +466,25 @@ fn a_text_only_tool_button_is_its_own_height_centred_in_its_row() -> TestResult 
     let icon = || egui::Image::from_texture(sized);
     let text = |words: &'static str| Button::new(words).kind(ButtonKind::Tool);
     let pictured_high = 34.0;
+    use native_theme_egui::native_theme::{FaceLineMetrics, FontSize, OsFont, SystemOverrides};
     let mut wrong = Vec::new();
-    for (points, high, ppp) in [
+    // Hack 10 pt as the KDE reader reads Hack 3.003's line metrics (kde-more.md K175: OS/2's
+    // win values 1901 and 483 of 2048), the face egui draws in left as it is: the heights follow
+    // the theme's text line, not the face drawn
+    let hack = || {
+        let mut system = SystemOverrides::default();
+        let font = OsFont::new(
+            Some("Hack".into()),
+            Some(FontSize::Pt(10.0)),
+            None,
+            None,
+            None,
+        )
+        .with_line_metrics(FaceLineMetrics::new(2048, 1901, 483));
+        system.ui_font = Some(font);
+        NtTheme::preset(Preset::KdeBreeze).with_system_overrides(system)
+    };
+    let fonts = [
         (9.0, 29.0),
         (10.0, 30.0),
         (10.5, 32.0),
@@ -474,10 +493,14 @@ fn a_text_only_tool_button_is_its_own_height_centred_in_its_row() -> TestResult 
         (13.5, 37.0),
         (14.0, 38.0),
     ]
-    .into_iter()
-    .flat_map(|(points, high)| [1.0, 2.0].map(|ppp| (points, high, ppp)))
+    .map(|(points, high)| (format!("{points} pt"), rows::breeze(points), high));
+    for (font, theme, high, ppp) in fonts
+        .into_iter()
+        .chain([("Hack 10 pt".to_owned(), hack(), 28.0)])
+        .flat_map(|(font, theme, high)| {
+            [1.0, 2.0].map(|ppp| (font.clone(), theme.clone(), high, ppp))
+        })
     {
-        let theme = rows::breeze(points);
         let ctx = installed(&theme);
         ctx.set_pixels_per_point(ppp);
         let lay = |with_icon: bool| {
@@ -504,7 +527,7 @@ fn a_text_only_tool_button_is_its_own_height_centred_in_its_row() -> TestResult 
             }
             got
         };
-        let case = format!("{points} pt at {ppp}");
+        let case = format!("{font} at {ppp}");
         // each button's frame 1 inside its box (K149, K266), its top whole points below the
         // row's, so at scale 2 not on the half egui's `Align::Center` takes
         // (design-device-pixel-rules §2)

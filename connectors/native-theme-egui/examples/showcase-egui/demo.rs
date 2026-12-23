@@ -2764,11 +2764,10 @@ fn tab_focus_line(
         egui::vec2(size.x, line_box),
         ui.pixels_per_point(),
     );
-    if let Some(rect) =
-        native_theme_egui::focus_underline_rect(text, &line, tab.rect, ui.pixels_per_point())
-    {
+    let ppp = ui.pixels_per_point();
+    if let Some(rect) = native_theme_egui::focus_underline_rect(text, &line, tab.rect, ppp) {
         ui.painter()
-            .rect_filled(rect, egui::CornerRadius::ZERO, color);
+            .rect_filled(rect, egui::CornerRadius::ZERO, line.drawn_color(color, ppp));
     }
 }
 

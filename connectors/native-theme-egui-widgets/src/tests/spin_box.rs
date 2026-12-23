@@ -879,6 +879,8 @@ struct Typing {
     field: egui::Rect,
     /// Whether an Escape was still in the input after the field.
     escape_after: bool,
+    /// How many passes the field reported changed in.
+    changes: usize,
     out: egui::FullOutput,
 }
 
@@ -902,6 +904,7 @@ impl Typing {
             id: egui::Id::NULL,
             field: egui::Rect::NOTHING,
             escape_after: false,
+            changes: 0,
             out: egui::FullOutput::default(),
         };
         typing.frame(idle());
@@ -936,6 +939,7 @@ impl Typing {
         self.id = response.id;
         self.field = response.rect;
         self.escape_after = escape_after;
+        self.changes += usize::from(response.changed());
     }
 
     /// The caret at `at` characters, nothing selected.
@@ -1173,6 +1177,34 @@ fn escape_is_passed_on_and_the_field_keeps_the_focus() {
     field.frame(idle());
     assert!(field.focused());
     assert_eq!((field.text(), field.value), ("5".into(), 30.0));
+}
+
+/// kde-more.md K336 (M58): 4 and x typed over the text show "4", the x refused; an emptied field
+/// keeps its empty text at Escape, which it passes on, and the focus leaving gives back the
+/// number, with no change reported, as `QSpinBox` (not Qt Quick's, which turns it 0).
+#[test]
+fn an_emptied_field_keeps_escape_and_gives_the_number_back_as_the_focus_leaves() {
+    let mut field = Typing::of(0.0..=100.0, 0, 5.0);
+    field.type_over("4");
+    field.type_in("x");
+    assert_eq!((field.text(), field.value), ("4".into(), 4.0), "4x");
+
+    let mut field = Typing::of(0.0..=100.0, 0, 5.0);
+    crate::field::select_all(&field.ctx, field.id, "1000");
+    field.frame(pressed(egui::Key::Backspace));
+    field.frame(idle());
+    assert_eq!((field.text(), field.value), (String::new(), 5.0), "emptied");
+    field.changes = 0;
+    field.frame(pressed(egui::Key::Escape));
+    assert!(field.escape_after, "passed on");
+    field.frame(idle());
+    assert!(field.focused());
+    assert_eq!((field.text(), field.value), (String::new(), 5.0), "Escape");
+    field.ctx.memory_mut(|m| m.surrender_focus(field.id));
+    field.frame(idle());
+    field.frame(idle());
+    assert_eq!((field.text(), field.value), ("5".into(), 5.0), "left");
+    assert_eq!(field.changes, 0, "no change reported");
 }
 
 /// A part of a notch of the wheel selects the number and takes what was typed, stepping by none

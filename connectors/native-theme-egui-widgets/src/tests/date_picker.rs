@@ -7,7 +7,9 @@ use jiff::civil::{Date, date};
 use native_theme_egui::native_theme::{Direction, WidgetState};
 use native_theme_egui::to_color32;
 
-use crate::date_picker::{DatePickerButton, short_at_one};
+use crate::date_picker::{
+    DatePickerButton, Ink, Layer, names_below_one, names_last_from_one, row_height,
+};
 use crate::reads;
 
 /// A week's days, the calendar's columns.
@@ -399,6 +401,75 @@ fn sundays_and_free_day_names_take_the_holiday_colour() -> TestResult {
     Ok(())
 }
 
+/// The design triage's M48 (kde-more.md K326): a Sunday that is today keeps the holiday colour
+/// (#800000 under kde-breeze), chosen or not; today on a Wednesday is in the visited link's
+/// colour. Its bold face is today's whatever its colour (`grid.rs` lays today in `Look::today`),
+/// which this test cannot tell where no bold face is loaded.
+#[test]
+fn a_sunday_that_is_today_keeps_the_holiday_colour() -> TestResult {
+    const SUNDAY: Date = date(2026, 12, 27);
+    for scheme in SCHEMES {
+        let theme = breeze();
+        let r = resolved(&theme, scheme);
+        let holiday = r.calendar.holiday.map(to_color32).ok_or("no holiday")?;
+        assert_eq!(
+            holiday,
+            egui::Color32::from_rgb(0x80, 0, 0),
+            "{scheme:?}: K326"
+        );
+        for shown in [date(2026, 12, 23), SUNDAY] {
+            let ctx = installed_still(&theme);
+            ctx.set_theme(scheme);
+            let picker = Picker::of(ctx, shown, |picker| picker.today(SUNDAY));
+            let text = |day: Date| picker.text_in(picker.day(day)?.0);
+            let (today, plain) = (text(SUNDAY)?, text(date(2026, 12, 20))?);
+            assert_eq!(
+                colour(&today),
+                holiday,
+                "{scheme:?}, {shown}: today's colour"
+            );
+            assert_eq!(colour(&plain), holiday, "{scheme:?}, {shown}: a Sunday");
+        }
+        // the control: today on a Wednesday in the visited link's colour
+        let ctx = installed_still(&theme);
+        ctx.set_theme(scheme);
+        let wednesday = date(2026, 12, 23);
+        let picker = Picker::of(ctx, SUNDAY, move |picker| picker.today(date(2026, 12, 23)));
+        let today = picker.text_in(picker.day(wednesday)?.0)?;
+        assert_eq!(
+            Some(colour(&today)),
+            native_theme_egui::text_color_of(&r.link.label(WidgetState::VISITED)),
+            "{scheme:?}: today on a Wednesday"
+        );
+    }
+    Ok(())
+}
+
+/// The design triage's M52 (kde-more.md K330): a click on an arrow leaves the keyboard in the
+/// days: Right then steps the shown day, from right to left too as the screen shows it.
+#[test]
+fn a_click_on_an_arrow_leaves_the_focus_in_the_days() -> TestResult {
+    let theme = breeze();
+    for name in ["Next month", "Previous month", "Next year", "Previous year"] {
+        let mut picker = Picker::open(&theme, egui::Theme::Light, TODAY);
+        picker.click_named(name)?;
+        let shown = match name {
+            "Next month" => date(2027, 1, 15),
+            "Previous month" => date(2026, 11, 15),
+            "Next year" => date(2027, 12, 15),
+            _ => date(2025, 12, 15),
+        };
+        assert!(picker.day(shown)?.1, "{name}: {shown} shown");
+        picker.press(egui::Key::ArrowRight);
+        let next = shown.tomorrow()?;
+        assert!(
+            picker.day(next)?.1,
+            "{name}: Right steps the days to {next}"
+        );
+    }
+    Ok(())
+}
+
 /// The names, the days and the two titles on the row of pixels Qt lays them on (K188), at
 /// 9, 10 and 13.5 pt: a name's or a day's in its cell less 1 in height and width (K242).
 #[test]
@@ -538,21 +609,24 @@ impl Names {
         })
     }
 
-    /// Where the line and the names' ground end at scale 1 by KDE's rule ([`short_at_one`]).
-    fn end_at_one(&self, rtl: bool) -> f32 {
+    /// Where the line and the names' ground end at `ppp`, 1 or more, by KDE's rule
+    /// ([`names_last_from_one`]), in logical pixels.
+    fn end_from_one(&self, rtl: bool, ppp: f32) -> f32 {
         let (left, right) = (self.table.left().round(), self.table.right().round());
-        let short = short_at_one(
+        let panel = self.panel.left().round();
+        let last = names_last_from_one(
+            f64::from(ppp),
             f64::from(right - left),
-            f64::from(left - self.panel.left().round()),
+            f64::from(left - panel),
             rtl,
         );
-        right - if short { 1.0 } else { 0.0 }
+        ((f64::from(self.panel.left() * ppp).round() + last + 1.0) / f64::from(ppp)) as f32
     }
 }
 
-/// K265 and K269's scale-1 rows against the rule KDE's ends follow at scale 1
-/// (design-device-pixel-rules §1): the table's width, its left edge inside the popup, its
-/// direction and whether the ends stop one device pixel short.
+/// K265 and K269's scale-1 rows against K334's rule at 1 ([`names_last_from_one`]): the
+/// table's width, its left edge inside the popup, its direction and whether the ends stop one
+/// device pixel short of the table's right edge.
 #[test]
 fn kdes_scale_one_ends_follow_the_rule() {
     let rows = [
@@ -582,9 +656,579 @@ fn kdes_scale_one_ends_follow_the_rule() {
     ];
     let wrong: Vec<_> = rows
         .iter()
-        .filter(|&&(width, left, rtl, short)| short_at_one(width, left, rtl) != short)
+        .filter(|&&(width, left, rtl, short)| {
+            (names_last_from_one(1.0, width, left, rtl) < left + width - 1.0) != short
+        })
         .collect();
     assert!(wrong.is_empty(), "{wrong:?}");
+}
+
+/// KDE's names' row as the probes read it (`date_picker/names.txt`, whose head says how).
+const READINGS: &str = include_str!("date_picker/names.txt");
+
+/// The kinds of reading in [`READINGS`].
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    /// A names' row below 1.
+    Below,
+    /// The line's row below 0.5 alone.
+    Line,
+    /// The end at 1 and above.
+    Above,
+}
+
+/// The readings of [`READINGS`] of `kind`, each split into its words.
+fn readings(kind: Kind) -> impl Iterator<Item = (&'static str, Vec<&'static str>)> {
+    READINGS
+        .lines()
+        .filter(|line| !line.starts_with('#') && !line.trim().is_empty())
+        .map(|line| (line, line.split_whitespace().collect::<Vec<_>>()))
+        .filter(move |(_, words)| {
+            let is = if words.get(4).is_some_and(|w| w.starts_with('e')) {
+                Kind::Above
+            } else if words.last().is_some_and(|w| w.starts_with('n')) {
+                Kind::Line
+            } else {
+                Kind::Below
+            };
+            is == kind
+        })
+}
+
+/// The draft rows KF-2.1 and KF-2.2 (F2): below 0.5 the line under the names lies on the row
+/// ceil(s × c) − 1, c = top + 23, in every reading at 0.4, 0.3 and 0.2 with the table at tops
+/// 37 to 40, both ways, in the table 167 high the probes read, its line at the cell's 22.857.
+#[test]
+fn below_half_the_line_lies_on_kdes_row() {
+    let mut wrong = Vec::new();
+    let mut read = 0;
+    for (line, words) in readings(Kind::Line) {
+        let [s, dir, width, left, top, height, row] = words[..] else {
+            panic!("{line}");
+        };
+        let want = number(&row[1..]);
+        let height = number(height) / COLUMNS as f64;
+        let layers = names_below_one(
+            number(s),
+            number(width),
+            number(left),
+            number(top),
+            height,
+            dir == "r",
+        );
+        let rows: Vec<f64> = layers
+            .iter()
+            .filter(|layer| layer.ink == Ink::Line)
+            .map(|layer| layer.top)
+            .collect();
+        if rows.is_empty() || rows.iter().any(|&at| at != want) {
+            wrong.push(format!("{line}, cells {height} high: the line on {rows:?}"));
+        }
+        read += 1;
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert_eq!(read, 72);
+}
+
+/// The number `word` holds.
+fn number(word: &str) -> f64 {
+    word.parse()
+        .unwrap_or_else(|_| panic!("not a number: {word:?}"))
+}
+
+/// K334: the last device column the names' ground holds at 1, 1.25, 1.5 and 2, both ways, in
+/// every reading of K269's cases and P10's controls, 160 tables.
+#[test]
+fn from_one_up_the_names_end_on_kdes_last_column() {
+    let mut wrong = Vec::new();
+    let mut read = 0;
+    for (line, words) in readings(Kind::Above) {
+        let [s, dir, width, left, end] = words[..] else {
+            panic!("{line}");
+        };
+        let rtl = dir == "r";
+        let last = names_last_from_one(number(s), number(width), number(left), rtl);
+        if last != number(&end[1..]) {
+            wrong.push(format!("{line}: {last}"));
+        }
+        read += 1;
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert_eq!(read, 160);
+}
+
+/// The shares of the view's ground, the names' ground and the line at device pixel `x`, `y`
+/// after `layers`, each laid over what is under it.
+fn laid(layers: &[Layer], x: f64, y: f64) -> [f64; 3] {
+    let mut shares = [1.0, 0.0, 0.0];
+    for layer in layers {
+        if layer.left <= x && x <= layer.right && layer.top <= y && y <= layer.bottom {
+            for share in &mut shares {
+                *share *= 1.0 - layer.alpha;
+            }
+            let ink = match layer.ink {
+                Ink::Ground => 1,
+                Ink::Line => 2,
+            };
+            shares[ink] += layer.alpha;
+        }
+    }
+    shares
+}
+
+/// `from-to`, both numbers.
+fn from_to(word: &str) -> (f64, f64) {
+    let (from, to) = word
+        .split_once('-')
+        .unwrap_or_else(|| panic!("no range: {word:?}"));
+    (number(from), number(to))
+}
+
+/// Numbers parted by `/`.
+fn numbers(word: &str) -> Vec<f64> {
+    word.split('/').map(number).collect()
+}
+
+/// A row of a reading below 1: the row, its first and last column holding what it reads, the
+/// value of the columns not listed, and the columns listed, `None` where the reading is not
+/// the layers' (`?`).
+struct Read {
+    row: f64,
+    first: f64,
+    last: f64,
+    value: Vec<f64>,
+    listed: Vec<(f64, Option<Vec<f64>>)>,
+}
+
+impl Read {
+    /// The value the reading gives column `x`, `None` where it gives none the layers can give;
+    /// `outside` round the first and last column.
+    fn at(&self, x: f64, outside: &[f64]) -> Option<Vec<f64>> {
+        match self.listed.iter().find(|(column, _)| *column == x) {
+            Some((_, value)) => value.clone(),
+            None if self.first <= x && x <= self.last => Some(self.value.clone()),
+            None => Some(outside.to_vec()),
+        }
+    }
+}
+
+/// A reading below 1 (the head of `date_picker/names.txt`).
+struct Reading {
+    scale: f64,
+    rtl: bool,
+    width: f64,
+    left: f64,
+    top: f64,
+    height: f64,
+    ground: Read,
+    line: Option<Read>,
+    /// The column the rows were read at, the first and last row wholly ground there, and the
+    /// ground's share under the line.
+    rows: Option<(f64, f64, f64, f64)>,
+}
+
+impl Reading {
+    fn of(line: &str) -> Self {
+        let words: Vec<&str> = line.split_whitespace().collect();
+        let [s, dir, width, left, top, height, rest @ ..] = &words[..] else {
+            panic!("{line}");
+        };
+        let mut reads: Vec<(char, Read)> = Vec::new();
+        let mut rows = None;
+        for word in rest {
+            if let Some((column, value)) = word.split_once('=') {
+                let value = (value != "?").then(|| numbers(value));
+                let (_, read) = reads.last_mut().unwrap_or_else(|| panic!("{line}"));
+                read.listed.push((number(column), value));
+                continue;
+            }
+            let (kind, head) = word.split_at(1);
+            let parts: Vec<&str> = head.split(':').collect();
+            if kind == "r" {
+                let (column, range) = parts[0].split_once('@').unwrap();
+                let (top, bottom) = from_to(range);
+                rows = Some((number(column), top, bottom, number(parts[1])));
+                continue;
+            }
+            let (first, last) = from_to(parts[1]);
+            let value = parts
+                .get(2)
+                .map_or_else(|| vec![1.0], |value| numbers(value));
+            let read = Read {
+                row: number(parts[0]),
+                first,
+                last,
+                value,
+                listed: Vec::new(),
+            };
+            reads.push((kind.chars().next().unwrap(), read));
+        }
+        let mut take = |kind: char| {
+            let at = reads.iter().position(|(k, _)| *k == kind)?;
+            Some(reads.remove(at).1)
+        };
+        Self {
+            scale: number(s),
+            rtl: *dir == "r",
+            width: number(width),
+            left: number(left),
+            top: number(top),
+            height: number(height) / COLUMNS as f64,
+            ground: take('g').unwrap_or_else(|| panic!("no ground row: {line}")),
+            line: take('l'),
+            rows,
+        }
+    }
+}
+
+/// Below scale 1 the names' row is laid as Qt lays KDE's cells ([`names_below_one`]): every
+/// column of the ground row each probe read (P10, P18, P21a, P21b's check, P21d: 0.9, 0.8,
+/// 0.75, 0.7, 0.6, 0.5, 0.4, 0.3 and 0.2, both ways, light and dark, tables 283 to 330 wide at
+/// 0 to 11 and 240 from the panel's left, at tops 37 to 40), the ground's share over the view's
+/// to 0.02, the ground and the line ending on KDE's column, the line's row, its alpha and the
+/// ground under it in every column, and the rows wholly ground; the columns on a tie of Qt's
+/// doubles too (K386, KF-1.4, K387, P21d), where the fill is Qt's (`native_theme::qt_aliased_rect`); but the
+/// line's columns at 0.2 the head of `date_picker/names.txt` names `?`, the names' ink. The
+/// rows are as high as the calendar lays them under kde-breeze ([`row_height`]), which is KDE's
+/// table's seventh in every reading.
+#[test]
+fn below_one_the_names_row_lays_kdes_cells() -> TestResult {
+    let row = breeze_row()?;
+    let mut wrong = Vec::new();
+    let (mut read, mut columns) = (0, 0);
+    for (line, _) in readings(Kind::Below) {
+        let r = Reading::of(line);
+        let height = row_height(r.scale, row);
+        if height != r.height {
+            wrong.push(format!("{line}: rows {height} high, not {}", r.height));
+        }
+        let layers = names_below_one(r.scale, r.width, r.left, r.top, height, r.rtl);
+        let g = &r.ground;
+        for x in (g.first as i64 - 2)..=(g.last as i64 + 2) {
+            let x = x as f64;
+            let Some(want) = g.at(x, &[0.0]) else {
+                continue;
+            };
+            let got = laid(&layers, x, g.row)[1];
+            columns += 1;
+            if (got - want[0]).abs() > 0.02 {
+                wrong.push(format!(
+                    "{line}: ground column {x} {got:.3}, not {}",
+                    want[0]
+                ));
+            }
+        }
+        if let Some(l) = &r.line {
+            for x in (l.first as i64 - 2)..=(l.last as i64 + 2) {
+                let x = x as f64;
+                let Some(want) = l.at(x, &[0.0, 0.0]) else {
+                    continue;
+                };
+                let [view, ground, ink] = laid(&layers, x, l.row);
+                let under = ground / (view + ground).max(f64::EPSILON);
+                columns += 1;
+                if (ink - want[0]).abs() > 0.02
+                    || (1.0 - ink > 0.05 && want[0] > 0.0 && (under - want[1]).abs() > 0.03)
+                {
+                    wrong.push(format!(
+                        "{line}: line column {x} {ink:.3} over {under:.3}, not {want:?}"
+                    ));
+                }
+            }
+        }
+        if let Some((x, top, bottom, share)) = r.rows {
+            let row = |y: f64| laid(&layers, x, y);
+            let whole = |y: f64| {
+                let [_, ground, ink] = row(y);
+                ground > 0.98 && ink == 0.0
+            };
+            let line_row = r.line.as_ref().map_or(bottom + 1.0, |l| l.row);
+            let [view, ground, _] = row(line_row);
+            let under = ground / (view + ground).max(f64::EPSILON);
+            if !(whole(top) && whole(bottom) && !whole(top - 1.0))
+                || line_row != bottom + 1.0
+                || (under - share).abs() > 0.03
+            {
+                wrong.push(format!(
+                    "{line}: rows at column {x}, under the line {under:.3}"
+                ));
+            }
+        }
+        read += 1;
+    }
+    assert!(wrong.is_empty(), "{} wrong: {wrong:#?}", wrong.len());
+    assert_eq!(read, 692, "the readings below 1");
+    assert_eq!(columns, 260_326, "the columns compared");
+    Ok(())
+}
+
+/// The height of the rows the calendar lays its days in at scale 1 under kde-breeze.
+fn breeze_row() -> Result<f32, String> {
+    let picker = Picker::of(installed_still(&breeze()), TODAY, |picker| picker);
+    let (monday, _) = picker.day(date(2026, 11, 30))?;
+    Ok(monday.height())
+}
+
+/// The sixteen columns of the review of round 2 (`reviews/egui-cal-2-review.md`, item 1) that
+/// Qt's fill decides by the rows' height: at the height the calendar lays below 1 under
+/// kde-breeze ([`row_height`]) each holds what KDE's holds in every reading of it, and at the
+/// calendar's own rows of 1 none does: 0.5 W 294 at x0 0, 2, 4, 6 and 8, columns 20 to 24,
+/// both ways; 0.3 W 296 at 0, column 88, the ground and the line, both ways; 0.5 right to left
+/// W 286 at 0, column 142, and W 292 at 0, column 145.
+#[test]
+fn the_rows_height_decides_kdes_tie_columns() -> TestResult {
+    let row = breeze_row()?;
+    // the scale, right to left, the table's width and left edge, the line, the column
+    let mut cases = Vec::new();
+    for rtl in [false, true] {
+        for (left, column) in [
+            (0.0, 20.0),
+            (2.0, 21.0),
+            (4.0, 22.0),
+            (6.0, 23.0),
+            (8.0, 24.0),
+        ] {
+            cases.push((0.5, rtl, 294.0, left, false, column));
+        }
+        for line in [false, true] {
+            cases.push((0.3, rtl, 296.0, 0.0, line, 88.0));
+        }
+    }
+    cases.push((0.5, true, 286.0, 0.0, false, 142.0));
+    cases.push((0.5, true, 292.0, 0.0, false, 145.0));
+    assert_eq!(cases.len(), 16);
+    let mut wrong = Vec::new();
+    for (scale, rtl, width, left, line, column) in cases {
+        let case = format!("{scale} {rtl} {width}@{left}, the line {line}, column {column}");
+        let found: Vec<Reading> = readings(Kind::Below)
+            .map(|(text, _)| Reading::of(text))
+            .filter(|r| r.scale == scale && r.rtl == rtl && r.width == width && r.left == left)
+            .collect();
+        if found.is_empty() {
+            wrong.push(format!("{case}: no reading"));
+        }
+        for r in found {
+            let (read, outside) = if line {
+                (
+                    r.line.as_ref().ok_or(format!("{case}: no line"))?,
+                    &[0.0, 0.0][..],
+                )
+            } else {
+                (&r.ground, &[0.0][..])
+            };
+            let want = read.at(column, outside).ok_or(format!("{case}: `?`"))?;
+            let share = |height: f64| {
+                let layers = names_below_one(scale, width, left, r.top, height, rtl);
+                laid(&layers, column, read.row)[if line { 2 } else { 1 }]
+            };
+            let (kdes, own) = (share(row_height(scale, row)), share(f64::from(row)));
+            if (kdes - want[0]).abs() > 0.02 || (own - want[0]).abs() <= 0.02 {
+                wrong.push(format!(
+                    "{case}: {kdes:.3} at KDE's height, {own:.3} at {row}, KDE {want:?}"
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
+/// Below scale 1 the calendar paints its names' row as the layers of [`names_below_one`] say,
+/// in their order, each on its whole device pixels from the popup panel's corner, in the names'
+/// ground or the line at the layer's alpha, for the table it lays out, its rows as high as
+/// [`row_height`] says, both ways, at scales from 0.9 to 0.3; and what the layers leave of the
+/// row is the view's ground.
+#[test]
+fn below_one_the_calendar_paints_the_names_layers() -> TestResult {
+    use native_theme_egui::native_theme::MotionPreference;
+    let at_one = breeze_row()?;
+    let r = light(&breeze());
+    let ink = |color: Option<native_theme_egui::native_theme::Color>| {
+        color.map(to_color32).ok_or("no colour")
+    };
+    let (ground, line, view) = (
+        ink(r.colors.window.background)?,
+        ink(r.colors.view.foreground)?,
+        ink(r.colors.view.background)?,
+    );
+    let mut wrong = Vec::new();
+    for rtl in [false, true] {
+        for ppp in [0.9_f32, 0.8, 0.75, 0.7, 0.6, 0.5, 0.4, 0.3] {
+            let direction = if rtl { Direction::Rtl } else { Direction::Ltr };
+            let atlas = atlas_of(&breeze(), |c| {
+                c.with_direction(direction)
+                    .with_motion(MotionPreference::Reduced)
+            });
+            let ctx = installed_atlas(&atlas);
+            ctx.set_pixels_per_point(ppp);
+            let picker = Picker::of(ctx, TODAY, |picker| picker);
+            let (monday, _) = picker.day(date(2026, 11, 30))?;
+            let (sunday, _) = picker.day(date(2026, 12, 6))?;
+            let table = monday.union(sunday);
+            let row = egui::Rect::from_min_max(
+                egui::pos2(table.left(), monday.top() - monday.height()),
+                egui::pos2(table.right(), monday.top()),
+            );
+            let shapes = rects(&picker.out);
+            let panel = shapes
+                .iter()
+                .map(|shape| shape.rect)
+                .filter(|rect| rect.contains_rect(row.union(table)) && *rect != row.union(table))
+                .min_by(|a, b| a.area().total_cmp(&b.area()))
+                .ok_or(format!("no panel at {ppp}, {rtl}"))?;
+            let scale: f64 = ppp.to_string().parse()?;
+            let height = row_height(scale, at_one);
+            if (f64::from(monday.height()) - height).abs() > 1e-4 {
+                wrong.push(format!(
+                    "{rtl} at {ppp}: rows {monday:?}, not {height} high"
+                ));
+            }
+            let layers = names_below_one(
+                scale,
+                f64::from(row.right().round() - row.left().round()),
+                f64::from(row.left().round() - panel.left().round()),
+                f64::from(row.top().round() - panel.top().round()),
+                height,
+                rtl,
+            );
+            let origin = (
+                (f64::from(panel.left()) * scale).round(),
+                (f64::from(panel.top()) * scale).round(),
+            );
+            let want: Vec<(egui::Rect, egui::Color32)> = layers
+                .iter()
+                .map(|layer| {
+                    let at = |x: f64, y: f64| egui::pos2((x / scale) as f32, (y / scale) as f32);
+                    let place = egui::Rect::from_min_max(
+                        at(origin.0 + layer.left, origin.1 + layer.top),
+                        at(origin.0 + layer.right + 1.0, origin.1 + layer.bottom + 1.0),
+                    );
+                    let color = match layer.ink {
+                        Ink::Ground => ground,
+                        Ink::Line => line,
+                    };
+                    (place, color.gamma_multiply(layer.alpha as f32))
+                })
+                .collect();
+            let near = row.expand(2.0 / ppp);
+            let painted: Vec<(egui::Rect, egui::Color32)> = shapes
+                .iter()
+                .filter(|shape| {
+                    near.contains_rect(shape.rect)
+                        && want.iter().any(|(_, color)| *color == shape.fill)
+                })
+                .map(|shape| (shape.rect, shape.fill))
+                .collect();
+            let case = format!("{rtl} at {ppp}");
+            let same = painted.len() == want.len()
+                && painted.iter().zip(&want).all(|((a, c), (b, d))| {
+                    c == d && (a.min - b.min).length() < 1e-3 && (a.max - b.max).length() < 1e-3
+                });
+            if !same {
+                wrong.push(format!("{case}: painted {painted:?}, not {want:?}"));
+            }
+            let at_row = |rect: egui::Rect| {
+                (rect.min - row.min).length() < 1e-3 && (rect.max - row.max).length() < 1e-3
+            };
+            if !shapes
+                .iter()
+                .any(|shape| shape.fill == view && at_row(shape.rect))
+            {
+                wrong.push(format!("{case}: no view's ground under the row {row:?}"));
+            }
+            let last = want
+                .iter()
+                .map(|(place, _)| place.right())
+                .fold(f32::MIN, f32::max);
+            if !(last <= row.right() + 1.0 / ppp && last > row.right() - 2.0 / ppp) {
+                wrong.push(format!(
+                    "{case}: the row ends at {last}, the table at {}",
+                    row.right()
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
+/// Qt's raster engine's blend of a channel `p` of the pen over `d` at the coverage `c` of 255:
+/// m(p, c) + m(d, 255 − m(255, c)), m(a, b) = (t + t div 256 + 128) div 256 with t = a × b (the
+/// clean room's description of Qt's aliased rectangle, §5).
+fn qt_blend(p: u8, d: u8, c: u8) -> u8 {
+    let m = |a: u8, b: u8| {
+        let t = u32::from(a) * u32::from(b);
+        u8::try_from((t + t / 256 + 128) / 256).unwrap_or(u8::MAX)
+    };
+    m(p, c) + m(d, u8::MAX - m(u8::MAX, c))
+}
+
+/// egui's blend of `color` at `alpha` (`Color32::gamma_multiply`, premultiplied) over the opaque
+/// `under`, source over, each channel rounded.
+fn egui_blend(color: egui::Color32, alpha: f64, under: [u8; 3]) -> [u8; 3] {
+    let source = color.gamma_multiply(alpha as f32).to_array();
+    let keep = f64::from(u8::MAX - source[3]) / f64::from(u8::MAX);
+    [0, 1, 2].map(|i| (f64::from(source[i]) + f64::from(under[i]) * keep).round() as u8)
+}
+
+/// Below scale 1 the pen round each names' cell and the line under them are laid at the
+/// coverage Qt blends them at, c / 255 with c = trunc(255 × trunc(256 s) / 256) (the pen's
+/// `QtPen::coverage`), so that egui's blend gives Qt's channels: the pen over the view's and
+/// over the names' ground, and the line over each, at 0.9 to 0.2, light and dark. Breeze
+/// light's pen over the view at 0.5 is (247, 248, 248); at alpha s it was (247, 247, 248).
+#[test]
+fn below_one_the_pen_and_line_blend_as_qts() -> TestResult {
+    let rgb = |color: egui::Color32| {
+        let [r, g, b, _] = color.to_array();
+        [r, g, b]
+    };
+    let mut wrong = Vec::new();
+    for scheme in SCHEMES {
+        let r = resolved(&breeze(), scheme);
+        let ink = |color: Option<native_theme_egui::native_theme::Color>| {
+            color.map(to_color32).ok_or("no colour")
+        };
+        let (ground, line, view) = (
+            ink(r.colors.window.background)?,
+            ink(r.colors.view.foreground)?,
+            ink(r.colors.view.background)?,
+        );
+        for scale in [0.9, 0.8, 0.75, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2] {
+            let layers = names_below_one(scale, 294.0, 0.0, 37.0, 24.0, false);
+            let alpha = |ink: Ink| {
+                layers
+                    .iter()
+                    .find(|layer| layer.ink == ink && layer.alpha < 1.0)
+                    .map(|layer| layer.alpha)
+                    .ok_or(format!("no {} layer at {scale}", ink == Ink::Line))
+            };
+            let (pen, under_line) = (alpha(Ink::Ground)?, alpha(Ink::Line)?);
+            let c = u8::try_from((256.0 * scale).trunc() as u32 * 255 / 256)?;
+            if pen != f64::from(c) / 255.0 || under_line != pen {
+                wrong.push(format!(
+                    "{scheme:?} {scale}: pen {pen}, line {under_line}, c {c}"
+                ));
+            }
+            let qt = |p: [u8; 3], d: [u8; 3]| [0, 1, 2].map(|i| qt_blend(p[i], d[i], c));
+            for under in [view, ground] {
+                let qt_pen = qt(rgb(ground), rgb(under));
+                let egui_pen = egui_blend(ground, pen, rgb(under));
+                let qt_line = qt(rgb(line), qt_pen);
+                let egui_line = egui_blend(line, under_line, egui_pen);
+                if (qt_pen, qt_line) != (egui_pen, egui_line) {
+                    wrong.push(format!(
+                        "{scheme:?} {scale} over {under:?}: Qt {qt_pen:?} {qt_line:?}, \
+                         egui {egui_pen:?} {egui_line:?}"
+                    ));
+                }
+                if scheme == egui::Theme::Light && scale == 0.5 && under == view {
+                    assert_eq!(egui_pen, [247, 248, 248], "light at 0.5 over the view");
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
 }
 
 /// At scale 1 the names' ground and line end where KDE's rule says for the width the calendar
@@ -606,7 +1250,7 @@ fn at_scale_one_the_names_end_by_kdes_rule() -> TestResult {
                 wrong.push(format!("{case}: not {width} wide"));
                 continue;
             }
-            let end = names.end_at_one(rtl);
+            let end = names.end_from_one(rtl, 1.0);
             if end < names.table.right() {
                 seen.0 = true;
             } else {
@@ -634,24 +1278,18 @@ fn calendar_extra(extra: f32) -> NtTheme {
     )
 }
 
-/// K242, K265, K269: the names' ground and the line under them end half a pen inside the
-/// table's physical right edge, on the device pixel nearest, both ways at every scale but 1,
-/// below it too, which no measurement covers (one device pixel before the edge where it is
-/// whole), at exactly 1 where KDE's rule says ([`short_at_one`]), and never short of its left
-/// edge; the names' ground ends at the line's lower edge, and what the two leave of the names'
-/// row is the view's ground (at scale 2 the device row under the line and the table's last
-/// device column); both ways, at scales 0.75, 1, 1.25, 1.5 and 2.
+/// K242, K265, K334: at scales of 1 and more the names' ground and the line under them end on
+/// KDE's last column ([`names_last_from_one`]), never short of the table's left edge; the
+/// names' ground ends at the line's lower edge, and what the two leave of the names' row is the
+/// view's ground (at scale 2 the device row under the line and the table's last device column);
+/// both ways, at scales 1, 1.25, 1.5 and 2.
 #[test]
 fn the_names_ground_and_line_end_where_kdes_do() -> TestResult {
     let mut wrong = Vec::new();
     for rtl in [false, true] {
-        for ppp in [0.75, 1.0, 1.25, 1.5, 2.0] {
+        for ppp in [1.0, 1.25, 1.5, 2.0] {
             let all = Names::of(&breeze(), rtl, ppp)?;
-            let end = if ppp != 1.0 {
-                ((all.table.right() - 0.5) * ppp + 0.5).floor() / ppp
-            } else {
-                all.end_at_one(rtl)
-            };
+            let end = all.end_from_one(rtl, ppp);
             let Names {
                 row,
                 table,
@@ -916,12 +1554,117 @@ impl egui::load::ImageLoader for Blank {
     }
 }
 
+/// An icon of one colour as Breeze writes one: its stylesheet's `ColorScheme-Text` class, which
+/// a theme that follows the colour scheme is loaded in the scheme's text colour by.
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
+const ONE_COLOUR: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><style id="current-color-scheme">.ColorScheme-Text { color:#010203; }</style><path class="ColorScheme-Text" style="fill:currentColor" d="M10 3 5 8l5 5z"/></svg>"#;
+
+/// An icon of two colours as Breeze's `go-jump-today` is: one part `ColorScheme-Text`, one
+/// `ColorScheme-PositiveText`.
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
+const TWO_COLOURS: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><style id="current-color-scheme">.ColorScheme-Text { color:#010203; } .ColorScheme-PositiveText { color:#040506; }</style><path class="ColorScheme-Text" style="fill:currentColor" d="M2 2h12v3H2z"/><path class="ColorScheme-PositiveText" style="fill:currentColor" d="M2 7h12v7H2z"/></svg>"#;
+
+/// kde-breeze's icon themes, `breeze` (light) and `breeze-dark` (dark), as fixtures that follow
+/// the colour scheme: the navigation's arrows in one colour and `go-jump-today` in two, each in
+/// Breeze's stylesheet form, so no test reads the host's icons.
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
+fn breeze_icons(icons: &std::path::Path) -> std::io::Result<()> {
+    use native_theme_test_fixtures::{follow_color_scheme, write_scalable_theme};
+    let named = [
+        ("arrow-left", ONE_COLOUR),
+        ("arrow-left-double", ONE_COLOUR),
+        ("arrow-right", ONE_COLOUR),
+        ("arrow-right-double", ONE_COLOUR),
+        ("go-jump-today", TWO_COLOURS),
+    ];
+    for name in ["breeze", "breeze-dark"] {
+        write_scalable_theme(icons, name, &named)?;
+        follow_color_scheme(icons, name)?;
+    }
+    Ok(())
+}
+
 /// K272: the six navigation buttons are auto-raised tool buttons, under kde-breeze light: at
 /// rest no line and no fill, the arrows' icons #232629; under the pointer a 1 px line in the
 /// selection colour, #3daee9, and the arrows' icons lightened, #595d61; pressed a fill too, the
-/// icons still lightened; the month's and the year's text #232629 throughout.
+/// icons still lightened; the month's and the year's text #232629 throughout. The icon themes
+/// are fixtures in a child process ([`breeze_icons`]).
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
 #[test]
 fn the_navigation_buttons_are_tool_buttons() -> TestResult {
+    use native_theme_test_fixtures::{Child, in_child, run};
+    const NAME: &str = "tests::date_picker::the_navigation_buttons_are_tool_buttons";
+    if !in_child() {
+        run(NAME, Child::kde("breeze"), breeze_icons)?;
+        return Ok(());
+    }
+    navigation_buttons(true)
+}
+
+/// [`the_navigation_buttons_are_tool_buttons`]'s lines, fills and text where no icon is loaded
+/// and so no host's icon read: on Windows and macOS, and on Linux without `system-icons`; the
+/// month's arrows, its name and the year, the year's steps not drawn without an icon.
+#[cfg(not(all(target_os = "linux", feature = "system-icons")))]
+#[test]
+fn the_navigation_buttons_are_tool_buttons_without_icons() -> TestResult {
+    navigation_buttons(false)
+}
+
+/// kde-more.md K328 (M50): a navigation button's hover line, #3daee9 under kde-breeze light,
+/// comes at once as the pointer enters, and fades out in about 100 to 110 ms after it leaves:
+/// drawn whole in the first pass under the pointer, part of the way 50 ms after the leave, and
+/// gone 115 ms after it.
+#[test]
+fn a_navigation_buttons_hover_line_comes_at_once_and_fades_out() -> TestResult {
+    let theme = breeze();
+    let full = egui::Color32::from_rgb(0x3d, 0xae, 0xe9);
+    let ctx = installed(&theme);
+    ctx.set_theme(egui::Theme::Light);
+    let mut picker = Picker::of(ctx, TODAY, |picker| picker);
+    let place = picker.named("Previous month")?;
+    let lines = |picker: &Picker| -> Vec<egui::Color32> {
+        flat(&picker.out.shapes)
+            .into_iter()
+            .filter_map(|shape| match shape {
+                egui::Shape::Rect(shape)
+                    if place.expand(1.0).contains_rect(shape.rect)
+                        && shape.brush.is_none()
+                        && !shape.stroke.is_empty() =>
+                {
+                    Some(shape.stroke.color)
+                }
+                _ => None,
+            })
+            .collect()
+    };
+    let at = |input: egui::RawInput, time: f64| egui::RawInput {
+        time: Some(time),
+        ..input
+    };
+    let start = 100.0;
+    picker.frame(at(idle(), start), |p| p);
+    picker.frame(at(moved(place.center()), start + 0.02), |p| p);
+    assert_eq!(lines(&picker), [full], "at once");
+    picker.frame(at(idle(), start + 0.5), |p| p);
+    assert_eq!(lines(&picker), [full], "held");
+    let away = place.right_bottom() + egui::vec2(0.0, 200.0);
+    let left = start + 1.0;
+    picker.frame(at(moved(away), left), |p| p);
+    picker.frame(at(idle(), left + 0.05), |p| p);
+    let fading = lines(&picker);
+    assert!(
+        fading.len() == 1 && fading.iter().all(|c| *c != full && c.a() > 0),
+        "part of the way at 50 ms: {fading:?}"
+    );
+    picker.frame(at(idle(), left + 0.115), |p| p);
+    let gone = lines(&picker);
+    assert!(gone.iter().all(|c| c.a() == 0), "gone at 115 ms: {gone:?}");
+    Ok(())
+}
+
+/// The six navigation buttons under kde-breeze light at rest, hovered and pressed, their arrows'
+/// pictures and tints checked where `icons` are loaded ([`the_navigation_buttons_are_tool_buttons`]).
+fn navigation_buttons(icons: bool) -> TestResult {
     let theme = breeze();
     let r = light(&theme);
     let hovered = r.toolbar.button(WidgetState::HOVER);
@@ -986,7 +1729,13 @@ fn the_navigation_buttons_are_tool_buttons() -> TestResult {
     };
     let names = ["Previous year", "Previous month", "December", "2026"];
     let names = names.into_iter().chain(["Next month", "Next year"]);
-    for name in names {
+    // without icons the year's steps are not drawn (`Parts::step`)
+    let year = |name: &str| name.ends_with(" year");
+    for name in names.clone().filter(|name| !icons && year(name)) {
+        let picker = Picker::of(installed_still(&theme), TODAY, |picker| picker);
+        assert!(picker.named(name).is_err(), "{name} without icons");
+    }
+    for name in names.filter(|name| icons || !year(name)) {
         let arrow = !name.starts_with(|c: char| c.is_ascii_digit()) && name != "December";
         let ctx = installed_still(&theme);
         ctx.set_theme(egui::Theme::Light);
@@ -995,7 +1744,7 @@ fn the_navigation_buttons_are_tool_buttons() -> TestResult {
         let place = picker.named(name)?;
         // the arrow's picture white, for the button to tint: Breeze's own stylesheet colour, a
         // `currentColor`, would be multiplied by the tint
-        if arrow {
+        if icons && arrow {
             let documents = documents(&picker, place)?;
             assert_eq!(documents.len(), 1, "{name}: one picture");
             for svg in documents {
@@ -1013,7 +1762,7 @@ fn the_navigation_buttons_are_tool_buttons() -> TestResult {
             lines.is_empty() && fills.is_empty(),
             "{name} at rest: {lines:?} {fills:?}"
         );
-        if arrow {
+        if icons && arrow {
             assert_eq!(tints, [rest], "{name} at rest");
         }
         let resting = text(&picker)?;
@@ -1023,7 +1772,7 @@ fn the_navigation_buttons_are_tool_buttons() -> TestResult {
         let (tints, lines, fills) = drawn(&picker, place);
         assert_eq!(lines, [line], "{name} hovered");
         assert!(fills.is_empty(), "{name} hovered: {fills:?}");
-        if arrow {
+        if icons && arrow {
             assert_eq!(tints, [lit], "{name} hovered");
         }
         assert_eq!(text(&picker)?, resting, "{name} hovered");
@@ -1032,7 +1781,7 @@ fn the_navigation_buttons_are_tool_buttons() -> TestResult {
         let (tints, lines, fills) = drawn(&picker, place);
         assert_eq!(lines, [line], "{name} pressed");
         assert_eq!(fills.len(), 1, "{name} pressed: a fill");
-        if arrow {
+        if icons && arrow {
             assert_eq!(tints, [lit], "{name} pressed");
         }
         assert_eq!(text(&picker)?, resting, "{name} pressed");
@@ -1040,15 +1789,40 @@ fn the_navigation_buttons_are_tool_buttons() -> TestResult {
     Ok(())
 }
 
-/// Review O, must 1: no white picture is drawn untinted on the Today button, where it would not
-/// show on kde-breeze light's button. Breeze's `go-jump-today` is drawn in two colours (its
-/// `ColorScheme-Text` and its `ColorScheme-PositiveText` parts), so it keeps its own colours,
-/// the scheme's, and the button does not tint it.
+/// Review O, must 1, review P, should 3: no white picture is drawn untinted on the Today button,
+/// where it would not show on kde-breeze light's button. Breeze's `go-jump-today` is drawn in
+/// two colours (its `ColorScheme-Text` and its `ColorScheme-PositiveText` parts), so it keeps
+/// its own colours, the scheme's (its text part #232629 in light, #fcfcfc in dark), and the
+/// button does not tint it; in both schemes. The icon themes are fixtures in a child process
+/// ([`breeze_icons`]).
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
 #[test]
 fn the_today_button_draws_no_white_picture_untinted() -> TestResult {
+    use native_theme_test_fixtures::{Child, in_child, run};
+    const NAME: &str = "tests::date_picker::the_today_button_draws_no_white_picture_untinted";
+    if !in_child() {
+        run(NAME, Child::kde("breeze"), breeze_icons)?;
+        return Ok(());
+    }
+    for scheme in SCHEMES {
+        today_in(scheme)?;
+    }
+    Ok(())
+}
+
+/// [`the_today_button_draws_no_white_picture_untinted`] under kde-breeze in `scheme`.
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
+fn today_in(scheme: egui::Theme) -> TestResult {
     let theme = breeze();
+    let text = resolved(&theme, scheme)
+        .colors
+        .window
+        .foreground
+        .ok_or("the text")?;
+    let [r, g, b, _] = text.to_srgb8();
+    let rule = format!(".ColorScheme-Text {{ color:#{r:02x}{g:02x}{b:02x}; }}");
     let ctx = installed_still(&theme);
-    ctx.set_theme(egui::Theme::Light);
+    ctx.set_theme(scheme);
     ctx.add_image_loader(std::sync::Arc::new(Blank));
     let picker = Picker::of(ctx, TODAY, |picker| picker);
     let place = picker.named("Select the current day")?;
@@ -1075,11 +1849,18 @@ fn the_today_button_draws_no_white_picture_untinted() -> TestResult {
             return Err(format!("{uri}: no bytes").into());
         };
         let svg = String::from_utf8_lossy(&bytes);
-        assert!(!svg.contains("fill:#ffffff"), "{svg}");
-        assert!(svg.contains("ColorScheme-PositiveText"), "{svg}");
-        assert!(svg.contains("color:#232629"), "light's text: {svg}");
+        assert!(!svg.contains("fill:#ffffff"), "{scheme:?}: {svg}");
+        assert!(
+            svg.contains("fill:currentColor"),
+            "{scheme:?}: its own colours, {svg}"
+        );
+        assert!(
+            svg.contains("ColorScheme-PositiveText"),
+            "{scheme:?}: {svg}"
+        );
+        assert!(svg.contains(&rule), "{scheme:?}: {rule} in {svg}");
     }
-    assert_eq!(tints, [egui::Color32::WHITE], "untinted");
+    assert_eq!(tints, [egui::Color32::WHITE], "{scheme:?}: untinted");
     Ok(())
 }
 

@@ -396,7 +396,7 @@ fn a_salt_names_a_spinner_among_others() {
                     let spinner = if salted {
                         spinner.id_salt(*item)
                     } else {
-                        spinner
+                        crate::spinner::Configured::from(spinner)
                     };
                     *rect = ui.add(spinner).rect;
                 });
@@ -503,6 +503,24 @@ fn a_context_keeps_one_freedesktop_spinner_picture() -> TestResult {
         assert_eq!(dark.upgrade().is_some(), serves_both, "{name}: back");
     }
     Ok(())
+}
+
+/// 0.8.2's ways of building a spinner, `Spinner {}` among them, build the one `Spinner::new()`
+/// and a `Configured` spinner running with no salt build: the same picture.
+#[test]
+fn a_spinner_is_built_as_in_0_8_2() {
+    let theme = arc_theme(Preset::KdeBreeze);
+    let drawn = |add: &dyn Fn(&mut egui::Ui) -> egui::Response| {
+        let ctx = installed(&theme);
+        let _ = response(&ctx, at(0.0), add);
+        let (out, r) = response(&ctx, at(1.0), add);
+        (flat(&out.shapes), r.rect)
+    };
+    let new = drawn(&|ui| ui.add(Spinner::new()));
+    assert!(!new.0.is_empty());
+    assert_eq!(drawn(&|ui| ui.add(Spinner {})), new);
+    assert_eq!(drawn(&|ui| ui.add(Spinner::default())), new);
+    assert_eq!(drawn(&|ui| ui.add(Spinner::new().running(true))), new);
 }
 
 /// A stopped spinner with no atlas keeps the room of egui's and draws nothing, and a stopped one

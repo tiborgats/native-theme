@@ -1200,7 +1200,7 @@ leaf    = "menu.active_background"
 verdict  = "unmappable"
 sub_tag  = "egui-limited"
 upstream = "egui: a pressed state apart from the focused one (Widgets::style gives a focused widget active)"
-note     = "egui draws a keyboard-focused item in widgets.active (egui-0.37.0/src/widget_style/mod.rs:212-222) and moves the focus along a menu's items with the arrow keys (src/containers/menu.rs:233-288): the pressed look would stay on every keyboard-selected item, so a pressed item keeps the hover look"
+note     = "egui draws a keyboard-focused item in widgets.active (egui-0.37.0/src/widget_style/mod.rs:212-222) and moves the focus along a menu's items with the arrow keys (src/containers/menu.rs:233-288): the pressed look would stay on every keyboard-selected item, so a pressed item keeps the hover look; native-theme-egui-widgets' menu::Item draws it from the pointer, not the focus"
 
 ["menu.item_label(DISABLED).color"]
 leaf    = "menu.disabled_text_color"
@@ -1555,7 +1555,7 @@ probe   = 5.0
 leaf    = "menu.bar_open_background"
 verdict   = "derived"
 tested_by = "T18(a)"
-note      = "per call: menu_bar_modifier, a menu-bar title's open weak_bg_fill, else menu.bar_hover_background; egui's MenuButton has no open state (egui-0.37.0/src/containers/menu.rs:430), so it shows where the application swaps widgets.open in while the title's menu is open"
+note      = "per call: menu_bar_modifier, a menu-bar title's open weak_bg_fill, else menu.bar_hover_background; egui's MenuButton has no open state (egui-0.37.0/src/containers/menu.rs:430), so it shows where the application swaps widgets.open in while the title's menu is open; native-theme-egui-widgets' menu::BarTitle draws it open while its menu shows"
 
 ["menu_bar.item_label(HOVER).color"]
 leaf    = "menu.bar_hover_text_color"
@@ -4714,6 +4714,42 @@ note     = "a home of the 0.8.0 model alone: 0.7.2's [list] has no icon part; th
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: combo_box::row; egui draws an image as opaque as its Ui"
 
+["list.item_focus(FOCUSED).corners"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [list] has no frame round the current item; the corners of its line and fill (kde-more.md K267)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell; the showcase's Basic list round its current row (pages::basic::paint_item_focus); egui has no current item apart from its focus"
+
+["list.item_focus(FOCUSED).fill"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [list] has no frame round the current item; the fill round the current item of a view holding the focus, over the row's highlight, in the item's box less the part's margin, unstated none (kde-more.md K267)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell; the showcase's Basic list round its current row (pages::basic::paint_item_focus); egui has no current item apart from its focus"
+
+["list.item_focus(FOCUSED).margin.bottom"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [list] has no frame round the current item; how far inside the item's box its line and fill lie, unstated none (kde-more.md K267)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell; the showcase's Basic list round its current row (pages::basic::paint_item_focus); egui has no current item apart from its focus"
+
+["list.item_focus(FOCUSED).margin.left"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [list] has no frame round the current item; how far inside the item's box its line and fill lie, unstated none (kde-more.md K267)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell; the showcase's Basic list round its current row (pages::basic::paint_item_focus); egui has no current item apart from its focus"
+
+["list.item_focus(FOCUSED).margin.right"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [list] has no frame round the current item; how far inside the item's box its line and fill lie, unstated none (kde-more.md K267)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell; the showcase's Basic list round its current row (pages::basic::paint_item_focus); egui has no current item apart from its focus"
+
+["list.item_focus(FOCUSED).margin.top"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [list] has no frame round the current item; how far inside the item's box its line and fill lie, unstated none (kde-more.md K267)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell; the showcase's Basic list round its current row (pages::basic::paint_item_focus); egui has no current item apart from its focus"
+
 ["list.item_focus(FOCUSED).stroke.color"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [list] has no frame round the current item; the line, and the fill, round the current item of a view holding the focus, over the row's highlight, in the item's box less the part's margin (kde-more.md K267, K271)"
@@ -4726,33 +4762,51 @@ note     = "a home of the 0.8.0 model alone: 0.7.2's [list] has no frame round t
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell; the showcase's Basic list round its current row (pages::basic::paint_item_focus); egui has no current item apart from its focus"
 
-["list.item_focus(NONE).corners"]
+["list.item_focus(FOCUSED|DISABLED).corners"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: 0.7.2's [list] has no frame round the current item; the corners of its line and fill (kde-more.md K267)"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [list] has no frame round the current item; the corners of its line and fill, a disabled current item's, of a view holding the focus (kde-more.md K275 (1), (5))"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell; the showcase's Basic list round its current row (pages::basic::paint_item_focus); egui has no current item apart from its focus"
 
-["list.item_focus(NONE).margin.bottom"]
+["list.item_focus(FOCUSED|DISABLED).fill"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: 0.7.2's [list] has no frame round the current item; how far inside the item's box its line and fill lie, unstated none (kde-more.md K267)"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [list] has no frame round the current item; its fill, a disabled current item's, of a view holding the focus (kde-more.md K275 (1), (5))"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell; the showcase's Basic list round its current row (pages::basic::paint_item_focus); egui has no current item apart from its focus"
 
-["list.item_focus(NONE).margin.left"]
+["list.item_focus(FOCUSED|DISABLED).margin.bottom"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: 0.7.2's [list] has no frame round the current item; how far inside the item's box its line and fill lie, unstated none (kde-more.md K267)"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [list] has no frame round the current item; how far inside the item's box its line and fill lie, a disabled current item's, of a view holding the focus (kde-more.md K275 (1), (5))"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell; the showcase's Basic list round its current row (pages::basic::paint_item_focus); egui has no current item apart from its focus"
 
-["list.item_focus(NONE).margin.right"]
+["list.item_focus(FOCUSED|DISABLED).margin.left"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: 0.7.2's [list] has no frame round the current item; how far inside the item's box its line and fill lie, unstated none (kde-more.md K267)"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [list] has no frame round the current item; how far inside the item's box its line and fill lie, a disabled current item's, of a view holding the focus (kde-more.md K275 (1), (5))"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell; the showcase's Basic list round its current row (pages::basic::paint_item_focus); egui has no current item apart from its focus"
 
-["list.item_focus(NONE).margin.top"]
+["list.item_focus(FOCUSED|DISABLED).margin.right"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: 0.7.2's [list] has no frame round the current item; how far inside the item's box its line and fill lie, unstated none (kde-more.md K267)"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [list] has no frame round the current item; how far inside the item's box its line and fill lie, a disabled current item's, of a view holding the focus (kde-more.md K275 (1), (5))"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell; the showcase's Basic list round its current row (pages::basic::paint_item_focus); egui has no current item apart from its focus"
+
+["list.item_focus(FOCUSED|DISABLED).margin.top"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [list] has no frame round the current item; how far inside the item's box its line and fill lie, a disabled current item's, of a view holding the focus (kde-more.md K275 (1), (5))"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell; the showcase's Basic list round its current row (pages::basic::paint_item_focus); egui has no current item apart from its focus"
+
+["list.item_focus(FOCUSED|DISABLED).stroke.color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [list] has no frame round the current item; its line, a disabled current item's, of a view holding the focus (kde-more.md K275 (1), (5))"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell; the showcase's Basic list round its current row (pages::basic::paint_item_focus); egui has no current item apart from its focus"
+
+["list.item_focus(FOCUSED|DISABLED).stroke.width"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [list] has no frame round the current item; its line's width, a disabled current item's, of a view holding the focus (kde-more.md K275 (1), (5))"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: table::Rows::row draws it round a table's current cell; the showcase's Basic list round its current row (pages::basic::paint_item_focus); egui has no current item apart from its focus"
 
@@ -6641,7 +6695,7 @@ probe   = "#ff000080"
 leaf    = "toolbar.button_hover_border_color"
 verdict  = "unmappable"
 sub_tag  = "egui-limited"
-upstream = "egui: one hovered entry in the toolbar cell for a checked and an unchecked button; the 0.8.0 build reads no checked tool button's hovered outline (mapping::build)"
+upstream = "egui: one hovered entry in the toolbar cell for a checked and an unchecked button; the 0.8.0 build reads no checked tool button's hovered outline (mapping::build); native-theme-egui-widgets' Button draws it"
 
 ["toolbar.button(NONE).corners"]
 verdict = "scoped"

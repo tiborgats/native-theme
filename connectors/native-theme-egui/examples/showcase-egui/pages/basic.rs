@@ -2075,7 +2075,8 @@ impl RowLook {
     /// `from_state`; the state `SELECTED` while `selected`, `HOVER` too while `response` is
     /// hovered, `UNFOCUSED_VIEW` too while the window is not active, egui's
     /// `InputState::focused`, as every view of an inactive window lacks the keyboard focus, and
-    /// on the selected row while the list lacks it, `focused` false, as the table's (D38),
+    /// on every row while the list lacks it, `focused` false, a selected one and a hovered one,
+    /// as the table's (D38, kde-more.md K310),
     /// `DISABLED` too in a disabled `ui`),
     /// each one left unstated egui's own selectable row's ([`own_row`]) where egui changes it
     /// from its row at rest, else the row's at rest ([`in_state`]); the margin and corners of
@@ -2108,6 +2109,13 @@ impl RowLook {
             NtState::UNFOCUSED_VIEW
         };
         let view = view.union(view_state(ui));
+        // a list without the focus draws its rows from the Inactive group, a hovered one too
+        // (kde-more.md K310)
+        let view = if focused {
+            view
+        } else {
+            view.union(NtState::UNFOCUSED_VIEW)
+        };
         let label = native_theme_egui::text_color_of(&l.item_label(list_query(variant, view)));
         let hovered = response.is_some_and(|response| {
             response.hovered() || !response.enabled() && response.contains_pointer()
@@ -2115,9 +2123,6 @@ impl RowLook {
         let mut state = view;
         if selected {
             state = state.union(NtState::SELECTED);
-            if !focused {
-                state = state.union(NtState::UNFOCUSED_VIEW);
-            }
         }
         if hovered {
             state = state.union(NtState::HOVER);
@@ -2232,8 +2237,41 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
     // the keys act on the current item while a row holds the focus (kde-more.md K271), the row
     // a key chose selected and given egui's focus, egui's own move of the focus by an arrow
     // called off
+    // any key the list receives while a row holds the focus, one that changes nothing too, but
+    // the Tab or Shift+Tab that takes the focus out of it (Ctrl+Tab, which egui moves no focus
+    // for, ends it, as K363 measured), ends the wait a press started, with no scroll at its end
+    // (kde-more.md K362, K363), Escape too; egui tells a modifier as the set held changing,
+    // so one that goes down is a set holding one the last did not, and a release, a modifier let
+    // go while another stays held too, ends nothing (KG-4: a key's release ends no wait)
+    let modifiers_id = egui::Id::unique("basic/list/modifiers");
+    let before = ui.data(|d| d.get_temp::<egui::Modifiers>(modifiers_id));
+    let now = ui.input(|i| i.modifiers);
+    ui.data_mut(|d| d.insert_temp(modifiers_id, now));
+    let mut held = before.unwrap_or_default();
+    let key_down = state.basic_list_focused
+        && ui.input(|i| {
+            i.events.iter().any(|event| match event {
+                egui::Event::Key {
+                    key,
+                    pressed,
+                    modifiers,
+                    ..
+                } => {
+                    let out = *key == egui::Key::Tab
+                        && (modifiers.is_none() || *modifiers == egui::Modifiers::SHIFT);
+                    *pressed && !out
+                }
+                egui::Event::ModifiersChanged(now) => {
+                    let added = !held.contains(*now);
+                    held = *now;
+                    added
+                }
+                _ => false,
+            })
+        });
     let keyed = if state.basic_list_focused {
-        list_keys(ui, &mut state.basic_list_current, state.basic_list_page)
+        let page = state.basic_list_page;
+        list_keys(ui, &mut state.basic_list_current, page, LIST_DISABLED)
     } else {
         None
     };
@@ -2242,6 +2280,68 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
         state.basic_list = (!deselected).then_some(row);
     }
     let chosen = keyed.map(|(row, _)| row);
+    // the list is one stop of the Tab key, as KDE's (review S, question (b)): a Tab or a
+    // Shift+Tab from a row goes on from the list's last enabled row or its first, as the last
+    // pass laid them, past the other rows, each of which egui counts as a stop
+    let stops_id = egui::Id::unique("basic/list/stops");
+    if state.basic_list_focused {
+        let tab = ui.input(|i| {
+            i.events.iter().find_map(|event| match event {
+                egui::Event::Key {
+                    key: egui::Key::Tab,
+                    pressed: true,
+                    modifiers,
+                    ..
+                } if modifiers.is_none() => Some(false),
+                egui::Event::Key {
+                    key: egui::Key::Tab,
+                    pressed: true,
+                    modifiers,
+                    ..
+                } if *modifiers == egui::Modifiers::SHIFT => Some(true),
+                _ => None,
+            })
+        });
+        let stops = ui.data(|d| d.get_temp::<(egui::Id, egui::Id)>(stops_id));
+        if let (Some(back), Some((first, last))) = (tab, stops) {
+            let (edge, way) = if back {
+                (first, egui::FocusDirection::Previous)
+            } else {
+                (last, egui::FocusDirection::Next)
+            };
+            ui.memory_mut(|m| {
+                m.request_focus(edge);
+                m.move_focus(way);
+            });
+        }
+    }
+    // a press on a row scrolls nothing; one double-click interval after it
+    // (`timings.double_click_ms`, counted from the press, each press on a row starting it anew)
+    // the list scrolls the least that shows the row current then whole, as KDE's views do
+    // (kde-more.md K303, K348); none where the theme states no interval
+    let interval = r
+        .and_then(|r| r.timings.double_click_ms)
+        .map(|ms| std::time::Duration::from_millis(ms.into()).as_secs_f64());
+    let (now, went_down, press_time) = ui.input(|i| {
+        let pointer = &i.pointer;
+        (
+            i.time,
+            pointer.any_pressed(),
+            pointer.press_start_time().unwrap_or(i.time),
+        )
+    });
+    // so does a scroll of the list that moves it (K362, K363: a wheel, the scroll bar's
+    // handle dragged or its groove pressed, the application's scroll; not a press on the
+    // handle that moves nothing), below; the focus leaving the list does not
+    if key_down {
+        state.basic_list_wait = None;
+    }
+    let waited = state.basic_list_wait.is_some_and(|end| now >= end);
+    if waited {
+        state.basic_list_wait = None;
+    }
+    let running = state.basic_list_wait.is_some();
+    let wait_before = state.basic_list_wait;
     let window = ui.input(|i| i.focused);
     let ctrl = ui.input(|i| i.modifiers.ctrl);
     let frame_response = demo::scoped_container(
@@ -2334,22 +2434,42 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                                     reg.note_last(OWN_ROW, &note);
                                 }
                                 // a press on a row gives the list the focus, as the table's does,
-                                // and makes it current
+                                // and makes it current; a right or a middle one as a left one
+                                // (kde-more.md K293: a right press in a list; K300: both in a
+                                // table, the list's middle press not measured); a Ctrl+right or
+                                // a Ctrl+middle click on the selected row deselects it as a
+                                // Ctrl+click (not measured)
+                                let clicked = row.clicked()
+                                    || row.secondary_clicked()
+                                    || row.middle_clicked();
                                 if row.is_pointer_button_down_on() {
                                     state.basic_list_current = Some(i);
+                                    if went_down {
+                                        state.basic_list_wait =
+                                            interval.map(|interval| press_time + interval);
+                                    }
                                 }
-                                if row.is_pointer_button_down_on() || row.clicked() {
+                                if waited && state.basic_list_current == Some(i) {
+                                    show_whole(ui, row.rect);
+                                }
+                                // asked only where the row has it not: egui's `request_focus`
+                                // puts back the default event filter, which would drop the one
+                                // that keeps the focus at Escape (K381)
+                                if (row.is_pointer_button_down_on() || clicked) && !row.has_focus()
+                                {
                                     row.request_focus();
                                 }
                                 // a key's choice is given the focus and brought into view
                                 if chosen == Some(i) && !row.has_focus() {
                                     row.request_focus();
-                                    row.scroll_to_me(None);
+                                    show_whole(ui, row.rect);
                                 }
                                 // a click chooses the row; a Ctrl+click on the selected row
                                 // takes the selection away, the row kept current, as a
-                                // `QListWidget`'s (kde-more.md K271)
-                                if row.clicked() && chosen != Some(i) {
+                                // `QListWidget`'s (kde-more.md K271); a double click's second
+                                // changes nothing more, a Ctrl double click deselecting once
+                                // (KG-6.2)
+                                if clicked && !row.double_clicked() && chosen != Some(i) {
                                     state.basic_list = if ctrl && state.basic_list == Some(i) {
                                         None
                                     } else {
@@ -2382,6 +2502,21 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                     }
                     let held = rows_drawn.iter().find(|row| row.has_focus());
                     let focused = held.is_some() && window;
+                    let mut enabled = rows_drawn.iter().filter(|row| row.enabled());
+                    if let (Some(first), Some(last)) = (enabled.next(), enabled.next_back()) {
+                        let stops = (first.id, last.id);
+                        ui.data_mut(|d| d.insert_temp(stops_id, stops));
+                    }
+                    // Escape leaves the list the focus, the current item and the selection, as
+                    // KDE's list in a window (K381), where egui would take the focus away; the
+                    // key is not consumed, so a dialog around the list would close (KG-5.1)
+                    if let Some(row) = held {
+                        let escape = egui::EventFilter {
+                            escape: true,
+                            ..Default::default()
+                        };
+                        ui.memory_mut(|m| m.set_focus_lock_filter(row.id, escape));
+                    }
                     // the list taking the focus otherwise than by a press (a Tab or Shift+Tab
                     // into it, the window activated) with no current item makes the first row
                     // that is not disabled current, unselected (kde-more.md K271, K275 (2)); a
@@ -2411,17 +2546,55 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                         ui.ctx().request_repaint();
                     }
                     // one page: the rows wholly in view less one (kde-more.md K275 (3))
-                    let view = area.inner_rect;
+                    let view = area.inner_rect.expand(laid_off(ui));
                     let whole = rows_drawn
                         .iter()
-                        .filter(|row| view.expand(0.5).contains_rect(row.rect))
+                        .filter(|row| view.contains_rect(row.rect))
                         .count();
                     state.basic_list_page = whole.saturating_sub(1);
+                    // a move a pixel can show: egui works a pressed handle's offset out again
+                    // from the pointer, which seldom keeps its last bits where nothing moves
+                    // (egui-0.38.0 `src/containers/scroll_area.rs`, `Prepared::end`); moves
+                    // under that a pass add up from the place the last one it showed left, or
+                    // from the press
+                    let offset = area.state.clamped_offset().y;
+                    let before = state.basic_list_offset.replace(offset);
+                    let from = state.basic_list_moved_from.or(before);
+                    let pixel = 0.5 / ui.pixels_per_point();
+                    let moved = from.is_some_and(|from| (from - offset).abs() >= pixel);
+                    // not a scroll still moving at the press, egui's smoothing of a wheel's
+                    // notch or an animated scroll, until the list stands still or the user
+                    // scrolls it again (review S, question (a))
+                    let started =
+                        state.basic_list_wait.is_some() && state.basic_list_wait != wait_before;
+                    let (user, smoothing) = ui.input(|i| {
+                        let wheel = i
+                            .events
+                            .iter()
+                            .any(|event| matches!(event, egui::Event::MouseWheel { .. }));
+                        let dragged = i.pointer.any_down() && i.pointer.delta() != egui::Vec2::ZERO;
+                        (
+                            wheel || dragged || i.pointer.any_pressed(),
+                            i.is_scrolling(),
+                        )
+                    });
+                    state.basic_list_coasting =
+                        (moved || smoothing) && (started || state.basic_list_coasting && !user);
+                    if running && moved && !started && !state.basic_list_coasting {
+                        state.basic_list_wait = None;
+                    }
+                    if moved || started || from.is_none() {
+                        state.basic_list_moved_from = Some(offset);
+                    }
                     bar = scroll_bar(ui, r, &area, room, track.y_range());
                 })
                 .response
         },
     );
+    if let Some(end) = state.basic_list_wait {
+        ui.ctx()
+            .request_repaint_after_secs((end - now).max(0.0) as f32);
+    }
     if let Some((groove, thumb)) = bar {
         reg.place(ui, "basic.list.scrollbar", groove);
         reg.place(ui, "basic.list.scrollbar.thumb", thumb);
@@ -2439,10 +2612,31 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
     }
 }
 
-/// The nearest row to `target` that is not the list's disabled row, from `target` back toward
+/// Scrolls the scroll area whose content `ui` is the least that shows `rect` whole, its edge at
+/// the view's, as KDE's view stands (kde-more.md K298), and nothing where it is whole in view or
+/// taller than the view: `Response::scroll_to_me` would keep the area's own `item_spacing`
+/// between them (`egui-0.38.0/src/containers/scroll_area.rs`, `Prepared::end`), the scroll bar
+/// role's, which the rows' own spacing does not change.
+fn show_whole(ui: &egui::Ui, rect: egui::Rect) {
+    let view = ui.clip_rect();
+    let delta = if rect.top() < view.top() && rect.bottom() < view.bottom() {
+        view.top() - rect.top()
+    } else if rect.bottom() > view.bottom() && rect.top() > view.top() {
+        view.bottom() - rect.bottom()
+    } else {
+        return;
+    };
+    let down = egui::Vec2 {
+        y: delta,
+        ..egui::Vec2::ZERO
+    };
+    ui.scroll_with_delta_animation(down, ui.style().scroll_animation);
+}
+
+/// The nearest row to `target` that is not the disabled row `dead`, from `target` back toward
 /// `from`, `from` left out; none where there is none.
-fn short_of(target: usize, from: usize) -> Option<usize> {
-    let enabled = |row: &usize| *row != LIST_DISABLED;
+fn short_of(target: usize, from: usize, dead: usize) -> Option<usize> {
+    let enabled = |row: &usize| *row != dead;
     if target > from {
         (from.saturating_add(1)..=target).rev().find(enabled)
     } else {
@@ -2457,24 +2651,44 @@ fn short_of(target: usize, from: usize) -> Option<usize> {
 /// (3)), Home and End to the first and the last row, each where that row is disabled to the
 /// nearest one short of it that is not (KDE's list does nothing there, a defect not copied: the
 /// connector README's Limits); Space keeps it, on a disabled row choosing nothing (K275 (5)),
-/// each choosing the row it leaves current, and Ctrl+Space turns the current row's selection
-/// over (kde-more.md K273 (4)); Ctrl+Down and Ctrl+Up move as Down and Up and choose the row
-/// (K277); at an edge a key changes nothing. With no current item every moving key makes the
-/// first row that is not disabled current and chooses it (K277), and Space and Ctrl+Space do
-/// nothing. The keys act in the order they were pressed; one with Alt or the Mac's Command held
-/// is left to the application, as Ctrl with PageDown, PageUp, Home or End, not measured; Shift,
-/// not measured, is ignored. The row the last key chose, and whether Ctrl+Space chose it.
-fn list_keys(ui: &egui::Ui, current: &mut Option<usize>, page: usize) -> Option<(usize, bool)> {
+/// each choosing the row it leaves current; with Ctrl each key reaches the row it reaches
+/// without and turns that row's selection over, as a row-selecting table does (the design
+/// ruling's T6): Ctrl+Space on the current row (kde-more.md K273 (4)), Ctrl+Down and Ctrl+Up
+/// onto another row, which they select (K277), and Ctrl with PageDown, PageUp, Home or End onto
+/// another row, as without Ctrl (K290); at an edge a key changes nothing, and
+/// Left and Right with a current item change nothing, egui's focus staying (kde-more.md K282). With
+/// no current item every moving key makes the first row that is not disabled current and chooses
+/// it (K277), Left and Right too, with Ctrl (K293) and without, and Ctrl+PageUp and Ctrl+PageDown
+/// as the plain ones (kde-more.md K349: the second row where the first is disabled), and Space
+/// and Ctrl+Space do nothing. The keys act in the order they were pressed; one with Alt or the
+/// Mac's Command held is left to the application; Shift is ignored, a key with it acting as the
+/// key alone (K282). `dead` is the
+/// list's disabled row ([`LIST_DISABLED`]). The row the last key chose, and whether Ctrl was held
+/// for it.
+pub(crate) fn list_keys(
+    ui: &egui::Ui,
+    current: &mut Option<usize>,
+    page: usize,
+    dead: usize,
+) -> Option<(usize, bool)> {
     use egui::Key;
     let last = LIST_ROWS.saturating_sub(1);
+    // Left and Right make the first row current where none is, and do nothing where one is,
+    // egui's move of the focus to the widget beside the list called off (kde-more.md K282)
     let taken = |key: Key, modifiers: egui::Modifiers| {
         let moving = matches!(
             key,
-            Key::ArrowDown | Key::ArrowUp | Key::PageDown | Key::PageUp | Key::Home | Key::End
+            Key::ArrowDown
+                | Key::ArrowUp
+                | Key::PageDown
+                | Key::PageUp
+                | Key::Home
+                | Key::End
+                | Key::ArrowLeft
+                | Key::ArrowRight
         );
         let free = !modifiers.alt && !modifiers.mac_cmd;
-        let with_ctrl = matches!(key, Key::Space | Key::ArrowDown | Key::ArrowUp);
-        free && (key == Key::Space || moving) && (!modifiers.ctrl || with_ctrl)
+        free && (key == Key::Space || moving)
     };
     let keys = ui.input_mut(|i| {
         let mut keys = Vec::new();
@@ -2497,7 +2711,7 @@ fn list_keys(ui: &egui::Ui, current: &mut Option<usize>, page: usize) -> Option<
         ui.memory_mut(|memory| memory.move_focus(egui::FocusDirection::None));
     }
     let mut chosen = None;
-    let enabled = |row: &usize| *row != LIST_DISABLED;
+    let enabled = |row: &usize| *row != dead;
     let page = page.max(1);
     for (key, ctrl) in keys {
         let to = match (*current, key) {
@@ -2505,10 +2719,10 @@ fn list_keys(ui: &egui::Ui, current: &mut Option<usize>, page: usize) -> Option<
             (None, _) => (0..=last).find(enabled),
             (Some(row), Key::ArrowDown) => (row.saturating_add(1)..=last).find(enabled),
             (Some(row), Key::ArrowUp) => (0..row).rev().find(enabled),
-            (Some(row), Key::PageDown) => short_of(row.saturating_add(page).min(last), row),
-            (Some(row), Key::PageUp) => short_of(row.saturating_sub(page), row),
-            (Some(row), Key::Home) => short_of(0, row),
-            (Some(row), Key::End) => short_of(last, row),
+            (Some(row), Key::PageDown) => short_of(row.saturating_add(page).min(last), row, dead),
+            (Some(row), Key::PageUp) => short_of(row.saturating_sub(page), row, dead),
+            (Some(row), Key::Home) => short_of(0, row, dead),
+            (Some(row), Key::End) => short_of(last, row, dead),
             (Some(row), _) => Some(row).filter(enabled),
         };
         let Some(to) = to else {
@@ -2516,7 +2730,7 @@ fn list_keys(ui: &egui::Ui, current: &mut Option<usize>, page: usize) -> Option<
         };
         if key == Key::Space || Some(to) != *current {
             *current = Some(to);
-            chosen = Some((to, ctrl && key == Key::Space));
+            chosen = Some((to, ctrl));
         }
     }
     chosen
@@ -2584,6 +2798,16 @@ fn scroll_bar(
     Some((groove, thumb))
 }
 
+/// How far an edge the list's scroll area lays may stand from where it is meant to: the area lays
+/// the rows out on whole pixels and then on egui's layout grid
+/// (`egui/src/containers/scroll_area.rs:797-803`; `emath/src/gui_rounding.rs:58-70`), which moves
+/// each edge by at most half a pixel and half a grid step from the frame's inside: half a point
+/// under a 0.5 pt line at one pixel per point. A row is far taller, and a solid bar's groove far
+/// wider, than that.
+fn laid_off(ui: &egui::Ui) -> f32 {
+    0.5 / ui.pixels_per_point() + 0.5 * egui::emath::GUI_ROUNDING
+}
+
 /// What the list's view, `ui`'s clip, shows of `b`, a box across a row, rounded by `inner`, the
 /// frame's inner radius, at each corner where it meets a corner of `edges`, the frame's inside,
 /// square elsewhere; `None` where the view shows none of it.
@@ -2600,12 +2824,7 @@ fn in_view(
     if !shown.is_positive() {
         return None;
     }
-    // The scroll area lays the rows out on whole pixels and then on egui's layout grid
-    // (`egui/src/containers/scroll_area.rs:797-803`; `emath/src/gui_rounding.rs:58-70`), which
-    // moves each edge by at most half a pixel and half a grid step from the frame's inside: half
-    // a point under a 0.5 pt line at one pixel per point. A row is far taller, and a solid bar's
-    // groove far wider, than that.
-    let off = 0.5 / ui.pixels_per_point() + 0.5 * egui::emath::GUI_ROUNDING;
+    let off = laid_off(ui);
     let meets = |a: f32, b: f32| (a - b).abs() <= off;
     let top = meets(shown.top(), edges.top());
     let bottom = meets(shown.bottom(), edges.bottom());

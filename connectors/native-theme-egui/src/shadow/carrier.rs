@@ -20,7 +20,7 @@ use native_theme::{
 use super::Under;
 use crate::{PanelSide, Surface};
 
-/// A part whose shadows and sides the plugin draws for a frame that carries its [`carrier`], by
+/// A part whose shadows and sides the plugin draws for a frame that carries its carrier, by
 /// its number from 1: ours, no platform's value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Part {
