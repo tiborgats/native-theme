@@ -2564,6 +2564,65 @@ fn a_row_taller_than_the_view_is_shown_from_its_top() -> TestResult {
     Ok(())
 }
 
+/// Review X, minor 5: a row taller than the view that Ctrl+End or Ctrl+Home reaches beyond the
+/// rows the body laid (a body that lays the rows in view alone) is painted from its top in every
+/// frame after the key's, at the place it keeps, where egui_extras' scroll alone, laid again in
+/// the next pass, showed for two frames the row 12 points below the view's top (Ctrl+End) or
+/// the row after it (Ctrl+Home): the pass that asks for the row's top once more is laid again
+/// at the offset that shows it ([`Cursor::offset`]).
+#[test]
+fn a_tall_row_beyond_the_laid_rows_is_painted_from_its_top_at_once() -> TestResult {
+    let mut window = Window::of(16, true);
+    window.height.set(20.0);
+    window.settle(idle());
+    window.click_cell(0, 0, false)?;
+    window.rest();
+    for (key, row) in [(egui::Key::End, 15), (egui::Key::Home, 0)] {
+        let mut frames = Vec::new();
+        for frame in 0..7 {
+            let mut input = idle();
+            if frame == 0 {
+                input = pressed(key);
+                if let Some(egui::Event::Key { modifiers, .. }) = input.events.first_mut() {
+                    *modifiers = egui::Modifiers::CTRL;
+                }
+                let held = egui::Event::ModifiersChanged(egui::Modifiers::CTRL);
+                input.events.insert(0, held);
+            } else if frame == 1 {
+                let none = egui::Event::ModifiersChanged(egui::Modifiers::NONE);
+                input.events.push(none);
+            }
+            window.pass(input);
+            let view = *window.view.borrow();
+            let mut labels = Vec::new();
+            for clipped in &window.out.shapes {
+                if let egui::Shape::Text(text) = &clipped.shape {
+                    let rect = text.visual_bounding_rect().intersect(clipped.clip_rect);
+                    if rect.is_positive() && rect.intersects(view) {
+                        labels.push((text.galley.text().to_owned(), rect.top()));
+                    }
+                }
+            }
+            frames.push(labels);
+        }
+        assert_eq!(window.selected(), Some(row), "{key:?}");
+        let view = *window.view.borrow();
+        let cell = window.cell(row, 0)?;
+        assert!(cell.height() > view.height(), "{key:?}: the row taller");
+        assert!((cell.top() - view.top()).abs() < 0.5, "{key:?}: its top");
+        let kept = frames.last().ok_or("no frame")?;
+        let own = format!("{row}, 0");
+        assert!(
+            kept.iter().any(|(text, _)| *text == own),
+            "{key:?}: {kept:?}"
+        );
+        for (frame, labels) in frames.iter().enumerate().skip(1) {
+            assert_eq!(labels, kept, "{key:?}, frame {frame}");
+        }
+    }
+    Ok(())
+}
+
 /// One press of `button` at `at` and its release, each in a pass of its own, `modifiers` held.
 fn tap(
     window: &mut Window,

@@ -431,6 +431,10 @@ struct Cursor {
     /// asks for it once more where it lays it, which shows a row taller than the view with its
     /// top at the view's top (K540), where egui_extras shows its bottom coming from below.
     beyond: Option<usize>,
+    /// The body's scroll offset down that shows that row from its top, where the pass that
+    /// asked for it once more laid it elsewhere: the next pass, that one laid again, is laid at
+    /// it, so that no frame shows the row where egui_extras alone left it (review X, minor 5).
+    offset: Option<f32>,
     /// When the wait a press on a row started ends, in egui's time (`InputState::time`): the
     /// first pass at or after it scrolls to the item current then.
     wait: Option<f64>,
@@ -1308,6 +1312,9 @@ fn show_themed<R>(
                 Some(Reveal::Beyond { .. }) => None,
                 None => again,
             }),
+            reveal_again: reveal.is_none() && again.is_some(),
+            reveal_offset: Cell::new(None),
+            content_top: Cell::new(None),
             // where the body does not scroll, its scroll area takes the target and no delta
             reveal_edge: Cell::new(match reveal {
                 Some(Reveal::Beyond { edge, .. }) if given.vscroll != Some(false) => edge,
@@ -1337,6 +1344,9 @@ fn show_themed<R>(
                 // an infinite range by 0); which row the body lays is known only once it is
                 // laid, so every such scroll is made at once
                 builder = builder.scroll_to_row(row, None).animate_scrolling(false);
+            }
+            if let Some(offset) = kept.offset.filter(|_| given.vscroll != Some(false)) {
+                builder = builder.vertical_scroll_offset(offset);
             }
             add(builder, &look)
         });
@@ -1445,6 +1455,7 @@ fn show_themed<R>(
             Some(Reveal::Beyond { row, .. }) => Some(row),
             _ => None,
         };
+        left.offset = look.reveal_offset.get();
         // a scroll of the body while the wait runs ends it, whatever scrolled it and even where
         // it is put back in a later pass (K362); not one still moving at the press, egui's
         // smoothing of a wheel's notch or an animated scroll, until the body stands still or
@@ -2386,6 +2397,15 @@ pub struct Look {
     /// The row the body scrolls to this pass, as it lays it, until it is laid
     /// ([`Reveal::Laid`]).
     reveal: Cell<Option<usize>>,
+    /// Whether that row is the one egui_extras scrolled to in the pass before
+    /// ([`Cursor::beyond`]).
+    reveal_again: bool,
+    /// The body's scroll offset down that shows that row from its top, where this pass laid it
+    /// elsewhere ([`Cursor::offset`]).
+    reveal_offset: Cell<Option<f32>>,
+    /// The top of the content of the scroll area the body is laid in, as egui laid it this pass:
+    /// a place in the body less it is that place's offset down from the content's top.
+    content_top: Cell<Option<f32>>,
     /// The edge of the view egui_extras scrolls a row to this pass, where the table takes back
     /// the spacing egui keeps there ([`Reveal::Beyond`]).
     reveal_edge: Cell<Option<egui::Align>>,
@@ -2558,6 +2578,9 @@ impl Look {
             by_press: Cell::new(None),
             by_release: Cell::new(None),
             reveal: Cell::new(None),
+            reveal_again: false,
+            reveal_offset: Cell::new(None),
+            content_top: Cell::new(None),
             reveal_edge: Cell::new(None),
         }
     }
@@ -3194,6 +3217,9 @@ impl Look {
         let (shift, table, rise) = body_shift(ui, header);
         self.shift.set(shift);
         self.rise.set(rise);
+        let mut stack = ui.stack().iter();
+        let area = stack.find(|frame| frame.kind() == Some(egui::UiKind::ScrollArea));
+        self.content_top.set(area.map(|area| area.max_rect.top()));
         // with `TableBuilder::edge_margin` off the edge cells' margins stick out of the room
         let sticks_out = table.left() < self.inside.left() - 0.5;
         // the vertical bar's room: what egui's scroll area cuts from the body's clip at the
@@ -3758,7 +3784,20 @@ impl Rows<'_> {
         let (current, cells) = self.track(index, &response, (before, laid), (pressed, dead));
         if self.look.reveal.get() == Some(index) {
             self.look.reveal.set(None);
-            views::scroll_to_row(&response, laid, self.painter.clip_rect(), self.scroll);
+            let view = self.painter.clip_rect();
+            // egui's area lays its content at a scroll asked in a pass two passes on
+            // ([`UNMADE_PASSES`]); a row taller than the view that egui_extras laid off the
+            // view's top is shown from its top in the pass laid again at once, at the offset
+            // down that puts its top at the view's top: its place below the content's top
+            let half = 0.5 / self.painter.pixels_per_point();
+            let off_top = laid.height() > view.height() && (laid.top() - view.top()).abs() >= half;
+            let content = self.look.content_top.get().filter(|_| off_top);
+            if let Some(content) = content.filter(|_| self.look.reveal_again) {
+                self.look.reveal_offset.set(Some(laid.top() - content));
+                let ctx = self.painter.ctx();
+                ctx.request_discard("a table's row taller than its view, shown from its top");
+            }
+            views::scroll_to_row(&response, laid, view, self.scroll);
         }
         // a press on a disabled row of an enabled view gives the view the focus and leaves the
         // current item and the selection as they were, none current where none was (kde-more.md
