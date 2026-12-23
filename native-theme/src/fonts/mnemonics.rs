@@ -454,11 +454,14 @@ pub fn mnemonic_on_closed_bar(
 ///   its submenu opens with its first entry active, nothing triggered (K580, K642); a disabled
 ///   entry sharing the letter does not count (K608: d triggers `&Duplicate` beside a disabled
 ///   `&Delete`).
-/// - A letter, without Alt, several enabled entries mark: the next of them after the active entry
-///   becomes active, nothing triggered, wrapping over them, the first where none is active
-///   (K606, K643) or where the active entry is none of them and lies above them all (K642: b, b
-///   with `&Alpha` active steps `&Beta`, `&Bravo`); where that entry opens a submenu, the
-///   submenu opens too, its first entry active (K642: `&Recent` beside `Re&load`).
+/// - A letter, without Alt, several enabled entries mark: where the active entry is one of them,
+///   the next of them after it becomes active, wrapping over them (K606, K643, K687: `&Apple`
+///   active, a steps `&Avocado`, `&Alpha`, `&Apple`); where none is active or the active entry
+///   is none of them, wherever it lies, the first of them from the top (K606, K642; K684:
+///   `&Apple` active, b makes `&Beta` active, above it, not `&Bravo` below; K685, K686), and
+///   then each in turn; nothing triggered. Where that entry opens a submenu, the submenu opens
+///   too, its first entry active (K642: `&Recent` beside `Re&load`). The same in a submenu as in
+///   a bar's menu (K684 to K687), measured with the active entry set by the arrow keys.
 /// - A letter, without Alt, no enabled entry marks: nothing, the menu stays open: a letter no
 ///   entry marks, another title's (K580: o, marked only in the submenu, and h, the Help title's;
 ///   K642: a parent menu's letter in a submenu), a disabled entry's (K608).
@@ -473,7 +476,7 @@ pub fn mnemonic_on_closed_bar(
 /// - A letter, with Shift or not, works alike for capital and lower-case marks, accented ones too
 ///   (K645, K656).
 /// - `None`, not measured: several enabled entries sharing the letter where the active entry is
-///   none of them and lies below one of them; Alt and Shift with a letter; Alt with a letter several entries, a disabled
+///   a disabled entry marking it, or is outside `entries`; Alt and Shift with a letter; Alt with a letter several entries, a disabled
 ///   entry, both an entry and a title, or neither mark; Alt with a letter one title alone marks
 ///   whose menu holds no entries.
 #[must_use]
@@ -519,10 +522,16 @@ pub fn mnemonic_in_open_menu(
         [] => Some(MnemonicAction::Nothing),
         [index] => open_or_trigger(entries, *index),
         sharers => {
-            // an active entry above every sharer: the first of them (K642: b with `&Alpha`
-            // active makes `&Beta` active); one between or below them was not measured
-            let above = active.filter(|active| sharers.iter().all(|sharer| active < sharer));
-            let next = next_after(sharers, active.filter(|_| above.is_none()))?;
+            // the active entry one of them: the next after it; any other, wherever it lies:
+            // the first of them (K642, K684 to K687)
+            let from = match active {
+                Some(index) if sharers.contains(&index) => Some(index),
+                Some(index) if entries.get(index).is_none() || marked.contains(&index) => {
+                    return None;
+                }
+                _ => None,
+            };
+            let next = next_after(sharers, from)?;
             let opens = entries.get(next).is_some_and(|entry| entry.has_submenu);
             Some(if opens {
                 MnemonicAction::OpenSubmenu(next)
@@ -961,6 +970,41 @@ mod tests {
         }
     }
 
+    /// K684 to K687 (probe Q23): `&Alpha`, `&Beta`, `&Apple`, `&Bravo`, `&Avocado`, File's own
+    /// entries or `&Recent`'s submenu's (the same answers), the bar `&File`, `&Edit`; entry k
+    /// active, the letter four times. The active entry a sharer: the next after it, wrapping
+    /// (K687); not a sharer, wherever it lies: the first sharer (K684 between sharers, K685
+    /// below them all, K686 above them all), then in turn. Nothing triggered.
+    #[test]
+    fn a_shared_letter_starts_at_the_first_sharer_unless_the_active_entry_shares_it() {
+        let entries = [entry('A'), entry('B'), entry('A'), entry('B'), entry('A')];
+        let bar = [title('F'), title('E')];
+        let measured: [(usize, char, [usize; 4]); 10] = [
+            (0, 'a', [2, 4, 0, 2]),
+            (0, 'b', [1, 3, 1, 3]),
+            (1, 'a', [0, 2, 4, 0]),
+            (1, 'b', [3, 1, 3, 1]),
+            (2, 'a', [4, 0, 2, 4]),
+            (2, 'b', [1, 3, 1, 3]),
+            (3, 'a', [0, 2, 4, 0]),
+            (3, 'b', [1, 3, 1, 3]),
+            (4, 'a', [0, 2, 4, 0]),
+            (4, 'b', [1, 3, 1, 3]),
+        ];
+        for (start, letter, steps) in measured {
+            let mut active = Some(start);
+            for want in steps {
+                let pressed = mnemonic_in_open_menu(&entries, &bar, active, plain(letter));
+                assert_eq!(
+                    pressed,
+                    Some(MnemonicAction::Activate(want)),
+                    "{start} {letter} {active:?}"
+                );
+                active = Some(want);
+            }
+        }
+    }
+
     /// K643: a context menu, the window's bar holding File: p and Alt+p trigger Paste, Shift+p
     /// too, d steps Delete and Duplicate, x does nothing, Alt alone nothing, Alt+F nothing.
     #[test]
@@ -1144,13 +1188,15 @@ mod tests {
         use MnemonicControlKind as Kind;
         let shared = [entry('O'), entry('O'), entry('X')];
         let disabled = [entry('O').disabled()];
+        // a disabled entry marking the letter active among enabled sharers; an active entry
+        // outside the menu
+        let beside = [entry('O').disabled(), entry('O'), entry('O')];
         assert_eq!(
-            mnemonic_in_open_menu(&shared, &[], Some(2), plain('o')),
+            mnemonic_in_open_menu(&beside, &[], Some(0), plain('o')),
             None
         );
-        let around = [entry('O'), entry('X'), entry('O')];
         assert_eq!(
-            mnemonic_in_open_menu(&around, &[], Some(1), plain('o')),
+            mnemonic_in_open_menu(&shared, &[], Some(3), plain('o')),
             None
         );
         assert_eq!(mnemonic_in_open_menu(&shared, &[], None, alt('o')), None);
