@@ -1566,6 +1566,88 @@ fn removing_the_current_row_scrolls_its_successor_into_view() -> TestResult {
     Ok(())
 }
 
+/// X1, KA1-20: where the current row is removed outside the view, the view
+/// scrolls to the place its successor held before the removal, clamped. In
+/// a list of 12 rows whose view holds 6, as KA1-20's: row 2 current, the
+/// view scrolled to row 6, row 2 removed: the view at row 3, the new
+/// current row 2 one row above it; row 11 current, the view at row 0, row
+/// 11 removed: the view at row 5, its successor row 10 at its foot; row 9
+/// current with row 10 disabled, the view at row 0, row 9 removed: the
+/// view at row 5 (6, clamped), its successor row 10 (old 11) at its foot.
+#[test]
+fn a_current_row_removed_outside_the_view_scrolls_to_its_successors_old_place() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let now = iced_core::time::Instant::now;
+    let keys: Vec<u32> = (0..12).collect();
+    let without = |gone: u32| -> Vec<u32> { keys.iter().copied().filter(|k| *k != gone).collect() };
+    // The list's height that leaves a view of 6 rows: the rows' pitch, and
+    // what the frame takes round the view.
+    let probe: Chosen = Rc::default();
+    let window = Window::new(keyed(&r, (&keys, &[], true), None, &probe)?, SIZE)?;
+    let (list, rows) = nodes(&window);
+    let row_at = |i: usize| rows.get(i).map(Layout::bounds).ok_or("no row");
+    let (first, second) = (row_at(0)?, row_at(1)?);
+    let pitch = second.y - first.y;
+    assert_eq!(first.height, pitch, "rows that meet");
+    let view = (Layout::new(&window.node).children().next())
+        .and_then(|area| area.children().next())
+        .ok_or("no view")?
+        .bounds();
+    assert_eq!(view.y, first.y, "the rows start at the view's top");
+    let high = Length::Fixed(6.0 * pitch + list.height - view.height);
+    for (gone, off, top, want, made) in [
+        (2_u32, &[][..], 6.0_f32, 3.0_f32, 2_usize),
+        (11, &[][..], 0.0, 5.0, 10),
+        (9, &[10][..], 0.0, 5.0, 10),
+    ] {
+        let what = format!("row {gone} removed, the view at row {top}");
+        let chosen: Chosen = Rc::default();
+        let list = |keys: &[u32], off: &[u32], selected| -> Mapped<El<'static>> {
+            let list = keyed_list(&r, (keys, off, true), selected, &chosen)?;
+            Ok(list.height(high).into())
+        };
+        let current = usize::try_from(gone)?;
+        let mut window = Window::new(list(&keys, off, Some(current))?, SIZE)?;
+        tab_in(&mut window);
+        let (bounds, _) = nodes(&window);
+        let wheel = Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Pixels {
+                x: 0.0,
+                y: -top * pitch,
+            },
+        });
+        let _ = send(&mut window, wheel, at(bounds.center()));
+        let _ = window.redraw_at(now());
+        assert_eq!(scrolled_y(&window)?, top * pitch, "{what}: before");
+        let below = needed_for(&window, current)? - top * pitch;
+        let above = (current as f32 + 1.0) * pitch <= top * pitch;
+        assert!(below > 0.0 || above, "{what}: out of view");
+        window.rebuild(list(&without(gone), off, None)?);
+        let _ = window.redraw_at(now());
+        assert_eq!(*chosen.borrow(), vec![made], "{what}: chosen");
+        assert_eq!(scrolled_y(&window)?, want * pitch, "{what}: the view");
+        if top > 0.0 {
+            let (_, rows) = nodes(&window);
+            let (row, first) = (
+                rows.get(made).ok_or("no row")?.bounds(),
+                rows.first().ok_or("no row")?.bounds(),
+            );
+            assert_eq!(
+                row.y + row.height - first.y,
+                want * pitch,
+                "{what}: one row above"
+            );
+        } else {
+            assert_eq!(
+                needed_for(&window, made)?,
+                want * pitch,
+                "{what}: at the foot"
+            );
+        }
+    }
+    Ok(())
+}
+
 /// K277 (M3): from a current row disabled later (row 5, its choice cleared
 /// by Ctrl+Space) in a list 160 high (6.5 rows in view), Home chooses row
 /// 0, End row 11, Page Down row 10 and Page Up row 0, as from an enabled

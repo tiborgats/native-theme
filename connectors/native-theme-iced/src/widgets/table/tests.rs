@@ -2675,6 +2675,89 @@ fn removing_the_current_row_scrolls_its_successor_into_view() -> TestResult {
     Ok(())
 }
 
+/// X1, KA1-20: where the current row is removed outside the view, the view
+/// scrolls to the place its successor held before the removal, clamped. In
+/// a table of 12 rows whose view holds 5, as KA1-20's: row 2 current, the
+/// view scrolled to row 6, row 2 removed: the view at row 3, the new
+/// current row 2 one row above it; row 11 current, the view at row 0, row
+/// 11 removed: the view at row 6, its successor row 10 at its foot; row 9
+/// current with row 10 disabled, the view at row 0, row 9 removed: the
+/// view at row 6 (7, clamped), its successor row 10 (old 11) at its foot.
+#[test]
+fn a_current_row_removed_outside_the_view_scrolls_to_its_successors_old_place() -> TestResult {
+    let r = kde();
+    let now = iced_core::time::Instant::now;
+    let keys: Vec<u32> = (0..12).collect();
+    let without = |gone: u32| -> Vec<u32> { keys.iter().copied().filter(|k| *k != gone).collect() };
+    // The table's height that leaves a view of 5 rows: the rows' pitch,
+    // and what the header and the frame take round the view.
+    let (window, _) = table_of(&r, keyed(&keys, &[], None))?;
+    let (table, _, rows) = nodes(&window);
+    let cell_at = |i: usize| {
+        rows.get(i)
+            .and_then(|row| row.first())
+            .copied()
+            .ok_or("no row")
+    };
+    let (first, second) = (cell_at(0)?, cell_at(1)?);
+    let pitch = second.y - first.y;
+    assert_eq!(first.height, pitch, "rows that meet");
+    let view = view_of(Layout::new(&window.node)).ok_or("no view")?;
+    assert_eq!(view.y, first.y, "the rows start at the view's top");
+    let high = Length::Fixed(5.0 * pitch + table.height - view.height);
+    for (gone, off, top, want, made) in [
+        (2_u32, &[][..], 6.0_f32, 3.0_f32, 2_usize),
+        (11, &[][..], 0.0, 6.0, 10),
+        (9, &[10_usize][..], 0.0, 6.0, 10),
+    ] {
+        let what = format!("row {gone} removed, the view at row {top}");
+        let current = usize::try_from(gone)?;
+        let spec = |keys: &[u32], off: &[usize], selected| Spec {
+            height: high,
+            ..keyed(keys, off, selected)
+        };
+        let (mut window, _) = table_of(&r, spec(&keys, off, Some(current)))?;
+        tab_in(&mut window);
+        let (bounds, _, _) = nodes(&window);
+        let wheel = Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Pixels {
+                x: 0.0,
+                y: -top * pitch,
+            },
+        });
+        let _ = send(&mut window, wheel, at(bounds.center()));
+        let _ = window.redraw_at(now());
+        assert_eq!(scrolled_y(&window)?, top * pitch, "{what}: before");
+        // A disabled row after the removed one moves up by one.
+        let off_after: Vec<usize> = off
+            .iter()
+            .map(|&i| if i > current { i.saturating_sub(1) } else { i })
+            .collect();
+        let log = rebuilt(&mut window, &r, spec(&without(gone), &off_after, None))?;
+        let _ = window.redraw_at(now());
+        assert_eq!(*log.borrow(), vec![Sent::Row(made)], "{what}: chosen");
+        let offset = scrolled_y(&window)?;
+        assert!(
+            (offset - want * pitch).abs() < 0.01,
+            "{what}: the view at {offset}, not {}",
+            want * pitch
+        );
+        let (_, _, rows) = nodes(&window);
+        let row = rows.get(made).and_then(|row| row.first()).copied();
+        let row = row.ok_or("no row")?;
+        let edge = if top > 0.0 {
+            row.y + row.height - first.y
+        } else {
+            row.y + row.height - first.y - 5.0 * pitch
+        };
+        assert!(
+            (edge - offset).abs() < 0.01,
+            "{what}: the successor at {edge}"
+        );
+    }
+    Ok(())
+}
+
 /// The review's S2 (T1, K274 (1)): where the current cell (3, 2) is lost
 /// with its rows, replaced with keys or cut short without them, the
 /// window's activation makes (0, 0) current, ringed, and Down then makes
