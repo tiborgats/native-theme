@@ -1,6 +1,6 @@
 //! [`TextLine`]: one line of text in a text style of the theme, on the pixel
-//! row the platform puts it on; [`TextLines`], a tooltip's text, which may
-//! take several.
+//! row the platform puts it on, or the lines its own line breaks make;
+//! [`TextLines`], a tooltip's text, which its room breaks too.
 
 use iced_core::layout::{self, Layout};
 use iced_core::text::paragraph;
@@ -36,7 +36,11 @@ use crate::scale;
 /// `centre_baseline`: `floor(scale x (middle + centre_baseline) + 0.5)`,
 /// `middle` the middle of its box. iced's own `text` cuts where the platform
 /// rounds, so under KDE it stands one pixel higher at some sizes. Elsewhere
-/// the line is centred as iced centres its own.
+/// the line is centred as iced centres its own. A text its own line breaks
+/// part into several lines lays them the style's `line_gap` apart where
+/// stated (`n` lines are `n * line_height + (n - 1) * line_gap` high, the
+/// first where it stands alone), each on the row the platform puts it on,
+/// all of them centred together.
 ///
 /// It is drawn in the text colour round it, so a button's, a tab's or a
 /// row's label takes the colour of each state, unless [`Self::color`] sets
@@ -113,25 +117,51 @@ impl<'a> TextLine<'a> {
         self.size_of(&self.content, renderer)
     }
 
-    /// `content` as this line is laid.
+    /// What lies between two lines of a text of `size`, negative where they
+    /// overlap; nothing where that left them no height.
+    fn gap(&self, size: Pixels) -> f32 {
+        let line = self.line.to_absolute(size).0;
+        (self.gap.filter(|gap| line + gap > 0.0)).unwrap_or_default()
+    }
+
+    /// `content` as this line is laid: each of its lines as high as the
+    /// line and the gap after it, the glyphs centred in that.
     fn line_of<'b, Renderer: text::Renderer<Font = Font>>(
         &self,
         content: &'b str,
         renderer: &Renderer,
     ) -> text::Text<&'b str, Font> {
+        let size = match self.size {
+            Some(size) => Pixels(size),
+            None => renderer.default_size(),
+        };
+        let gap = self.gap(size);
         text::Text {
             content,
             bounds: Size::INFINITE,
-            size: match self.size {
-                Some(size) => Pixels(size),
-                None => renderer.default_size(),
+            size,
+            line_height: if gap == 0.0 {
+                self.line
+            } else {
+                text::LineHeight::Absolute(Pixels(self.line.to_absolute(size).0 + gap))
             },
-            line_height: self.line,
             font: self.font.unwrap_or_else(|| renderer.default_font()),
             align_x: text::Alignment::Default,
             align_y: alignment::Vertical::Top,
             shaping: text::Shaping::Advanced,
             wrapping: text::Wrapping::None,
+        }
+    }
+
+    /// How high the lines of `paragraph`, laid as [`Self::line_of`] lays
+    /// them, stand: without the gap after the last.
+    fn height_of<P: text::Paragraph>(&self, paragraph: &P) -> f32 {
+        let height = paragraph.min_bounds().height;
+        let pitch = paragraph.line_height().to_absolute(paragraph.size()).0;
+        if height < pitch / 2.0 {
+            height
+        } else {
+            height - self.gap(paragraph.size())
         }
     }
 
@@ -142,13 +172,67 @@ impl<'a> TextLine<'a> {
         renderer: &Renderer,
     ) -> Size {
         let line = self.line_of(content, renderer);
-        text::Paragraph::min_bounds(&<Renderer::Paragraph as text::Paragraph>::with_text(line))
+        let paragraph = <Renderer::Paragraph as text::Paragraph>::with_text(line);
+        Size::new(
+            text::Paragraph::min_bounds(&paragraph).width,
+            self.height_of(&paragraph),
+        )
     }
 
     /// The colour it is drawn in where the text round it is drawn in
     /// `around`.
     fn ink(&self, around: Color) -> Color {
         self.color.map_or(around, ink)
+    }
+
+    /// Draws `paragraph`, laid as [`Self::line_of`] lays it, its first line
+    /// at `at`, each line on the row the platform puts it on, in `view`: the
+    /// whole text once where that puts each line on its row, as at every
+    /// scale that makes the line whole device pixels; else once for each
+    /// line, the others cut off.
+    fn draw_lines<Renderer: text::Renderer<Font = Font>>(
+        &self,
+        renderer: &mut Renderer,
+        paragraph: &Renderer::Paragraph,
+        at: Point,
+        color: Color,
+        view: Rectangle,
+    ) {
+        use text::Paragraph as _;
+
+        // From one line to the next, the gap with it.
+        let pitch = paragraph.line_height().to_absolute(paragraph.size()).0;
+        let line = pitch - self.gap(paragraph.size());
+        let count = (paragraph.min_bounds().height / pitch).round() as usize;
+        let above = |i: usize| pitch * i as f32;
+        let middle = |i: usize| at.y + above(i) + line / 2.0;
+        let tops: Vec<f32> = (0..count)
+            .map(|i| paragraph_top(self.baseline, middle(i), pitch, above(i)))
+            .collect();
+        let Some(first) = tops.first() else {
+            return;
+        };
+        if tops.iter().all(|top| top == first) {
+            renderer.fill_paragraph(paragraph, Point::new(at.x, *first), color, view);
+            return;
+        }
+        // Between two lines, on the edge of a device pixel: `line_top` is
+        // half of one below it.
+        let cut = |i: usize| line_top(self.baseline, middle(i), pitch) - 0.5 / scale::current();
+        let foot = view.y + view.height;
+        for (i, top) in tops.iter().enumerate() {
+            let next = i.saturating_add(1);
+            let from = if i == 0 { view.y } else { cut(i) };
+            let to = if next == count { foot } else { cut(next) };
+            let own = Rectangle {
+                y: from,
+                height: to - from,
+                ..view
+            };
+            if let Some(shown) = own.intersection(&view) {
+                renderer.fill_paragraph(paragraph, Point::new(at.x, *top), color, shown);
+            }
+        }
     }
 }
 
@@ -179,7 +263,11 @@ where
         };
         let room = limits.max().width + NOISE;
         let _ = label.update(self.line_of(&self.content, renderer), room);
-        let text = text::Paragraph::min_bounds(label.paragraph());
+        let paragraph = label.paragraph();
+        let text = Size::new(
+            text::Paragraph::min_bounds(paragraph).width,
+            self.height_of(paragraph),
+        );
         layout::Node::new(limits.resolve(Length::Shrink, Length::Shrink, text))
     }
 
@@ -215,10 +303,9 @@ where
             Some(*viewport)
         };
         if let Some(view) = view {
-            let line = text::Paragraph::min_bounds(paragraph).height;
-            let top = line_top(self.baseline, bounds.center_y(), line);
+            let top = bounds.center_y() - self.height_of(paragraph) / 2.0;
             let color = self.ink(style.text_color);
-            renderer.fill_paragraph(paragraph, Point::new(bounds.x, top), color, view);
+            self.draw_lines(renderer, paragraph, Point::new(bounds.x, top), color, view);
         }
     }
 }
@@ -234,20 +321,10 @@ where
 }
 
 /// A text in the style of the [`TextLine`] it holds on as many lines as its
-/// own line breaks and its room make, as iced's `text` breaks it, each line
-/// on the row the platform puts it on, the style's `line_gap` between two:
-/// `n` lines are `n * line_height + (n - 1) * line_gap` high.
+/// own line breaks and its room make, as iced's `text` breaks it, laid as
+/// the [`TextLine`] lays its lines, from the top of its bounds.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TextLines<'a>(pub(crate) TextLine<'a>);
-
-impl TextLines<'_> {
-    /// What lies between two lines of a text of `size`, negative where they
-    /// overlap; nothing where that left them no height.
-    fn gap(&self, size: Pixels) -> f32 {
-        let line = self.0.line.to_absolute(size).0;
-        (self.0.gap.filter(|gap| line + gap > 0.0)).unwrap_or_default()
-    }
-}
 
 impl<Message, Renderer> Widget<Message, Theme, Renderer> for TextLines<'_>
 where
@@ -275,18 +352,12 @@ where
             return layout::Node::new(Size::ZERO);
         };
         let line = self.0.line_of(&self.0.content, renderer);
-        let gap = self.gap(line.size);
-        // The gap is laid in each line's own height and is none after the
-        // last.
-        let pitch = line.line_height.to_absolute(line.size).0 + gap;
         let _ = shaped.update(text::Text {
             bounds: limits.max(),
-            line_height: text::LineHeight::Absolute(Pixels(pitch)),
             wrapping: text::Wrapping::default(),
             ..line
         });
-        let Size { width, height } = shaped.min_bounds();
-        let text = Size::new(width, height - gap);
+        let text = Size::new(shaped.min_bounds().width, self.0.height_of(shaped.raw()));
         layout::Node::new(limits.resolve(Length::Shrink, Length::Shrink, text))
     }
 
@@ -300,9 +371,6 @@ where
         operation.text(None, layout.bounds(), &self.0.content);
     }
 
-    /// The whole text once where that puts each line on its row, as at every
-    /// scale that makes the line whole device pixels; else once for each
-    /// line, the others cut off.
     fn draw(
         &self,
         tree: &Tree,
@@ -313,48 +381,13 @@ where
         _cursor: mouse::Cursor,
         viewport: &Rectangle,
     ) {
-        use text::Paragraph as _;
-
         let Some(shaped) = state_of::<paragraph::Plain<Renderer::Paragraph>>(tree) else {
             return;
         };
         let bounds = layout.bounds();
-        let paragraph = shaped.raw();
         let color = self.0.ink(style.text_color);
-        // From one line to the next, the gap with it.
-        let pitch = paragraph.line_height().to_absolute(paragraph.size()).0;
-        let line = pitch - self.gap(paragraph.size());
-        let count = (paragraph.min_bounds().height / pitch).round() as usize;
-        let above = |i: usize| pitch * i as f32;
-        let middle = |i: usize| bounds.y + above(i) + line / 2.0;
-        let tops: Vec<f32> = (0..count)
-            .map(|i| paragraph_top(self.0.baseline, middle(i), pitch, above(i)))
-            .collect();
-        let Some(first) = tops.first() else {
-            return;
-        };
-        if tops.iter().all(|top| top == first) {
-            let at = Point::new(bounds.x, *first);
-            renderer.fill_paragraph(paragraph, at, color, *viewport);
-            return;
-        }
-        // Between two lines, on the edge of a device pixel: `line_top` is
-        // half of one below it.
-        let cut = |i: usize| line_top(self.0.baseline, middle(i), pitch) - 0.5 / scale::current();
-        let foot = viewport.y + viewport.height;
-        for (i, top) in tops.iter().enumerate() {
-            let next = i.saturating_add(1);
-            let from = if i == 0 { viewport.y } else { cut(i) };
-            let to = if next == count { foot } else { cut(next) };
-            let own = Rectangle {
-                y: from,
-                height: to - from,
-                ..*viewport
-            };
-            if let Some(view) = own.intersection(viewport) {
-                renderer.fill_paragraph(paragraph, Point::new(bounds.x, *top), color, view);
-            }
-        }
+        self.0
+            .draw_lines(renderer, shaped.raw(), bounds.position(), color, *viewport);
     }
 }
 

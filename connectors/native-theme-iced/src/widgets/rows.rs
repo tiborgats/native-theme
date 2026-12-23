@@ -24,7 +24,7 @@ use super::drop_down::{Reveal, moved};
 use super::mark::MarkPaint;
 use super::row::{Fitted, RowLook, inside, paint_row};
 use super::scroll::{
-    Scroll, ScrollLook, offset_of, operate_disabled, reaches_disabled, scroll_with,
+    Scroll, ScrollLook, offset_of, operate_disabled, reaches_disabled, scroll_with, take_operated,
     unfocus_disabled,
 };
 use super::text_field::{state_mut, state_of};
@@ -228,6 +228,21 @@ pub(crate) struct Current {
     /// The wait a press on a row started ([`Self::press`]): when it ends,
     /// none until the first frame after the press.
     wait: Option<Option<Instant>>,
+    /// Whether a Tab the view left to what is round it came while the wait
+    /// ran: the wait ends at the next frame where the view still holds the
+    /// focus then ([`Ending::AtTheFrame`]).
+    tabbed: bool,
+}
+
+/// How a key ends the wait a press started ([`ends_a_wait`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Ending {
+    /// At once.
+    Now,
+    /// At the next frame, where the view still holds the focus then: a Tab
+    /// the view left to what is round it, which may or may not move the
+    /// focus away before it.
+    AtTheFrame,
 }
 
 /// Where the wait a press on a row started stands at a frame
@@ -310,16 +325,45 @@ impl Current {
     /// where `timed`: the press scrolls nothing and starts a wait, anew
     /// where one runs, at whose end the row current then is shown whole, as
     /// KDE's list and table views do (kde-more.md K303, KP-1; the ruling on
-    /// the probes, R1). Counted from the first frame after the press.
+    /// the probes, R1, as KP-16 amends it). Counted from the first frame
+    /// after the press.
     pub(crate) fn press(&mut self, timed: bool) {
         self.wait = timed.then_some(None);
+        self.tabbed = false;
+    }
+
+    /// Ends the wait [`Self::press`] started, where one runs, with no row
+    /// shown: at a key ([`ends_a_wait`]) and at any change of its scroll
+    /// (KP-16, KP-17), and where the theme states no interval.
+    pub(crate) fn unwait(&mut self) {
+        self.wait = None;
+        self.tabbed = false;
+    }
+
+    /// Ends the wait a key ends ([`ends_a_wait`]) as `ending` says.
+    pub(crate) fn end_by(&mut self, ending: Ending) {
+        match ending {
+            Ending::Now => self.unwait(),
+            Ending::AtTheFrame => self.tabbed = self.wait.is_some(),
+        }
     }
 
     /// The wait [`Self::press`] started, at a frame drawn at `now`, the
-    /// theme's double-click interval `interval`: when it ends where it
-    /// runs on, [`Waited::Ended`] once at the frame where it has ended;
-    /// none where none runs.
-    pub(crate) fn waited(&mut self, now: Instant, interval: Duration) -> Option<Waited> {
+    /// theme's double-click interval `interval`, the view holding the
+    /// focus where `focused`: when it ends where it runs on,
+    /// [`Waited::Ended`] once at the frame where it has ended; none where
+    /// none runs, or where a Tab the view left to what is round it came
+    /// since the last frame and the view still holds the focus, which ends
+    /// it with no row shown (KP-17: any key the focused view receives).
+    pub(crate) fn waited(
+        &mut self,
+        now: Instant,
+        interval: Duration,
+        focused: bool,
+    ) -> Option<Waited> {
+        if std::mem::take(&mut self.tabbed) && focused {
+            self.wait = None;
+        }
         let end = match self.wait? {
             Some(end) => end,
             None => now.checked_add(interval)?,
@@ -485,12 +529,42 @@ pub(crate) fn is_press(event: &Event) -> bool {
     )
 }
 
+/// How `event` ends the wait a press started ([`Current::press`]), where it
+/// does: any key pressed while the view holds the focus (`focused`), also
+/// one that changes nothing, as KDE's list and table (kde-more.md KP-17),
+/// at once; a Tab the view does not take (`taken`) at the next frame, where
+/// the view still holds the focus then, as the focus leaving ends none.
+pub(crate) fn ends_a_wait(event: &Event, focused: bool, taken: bool) -> Option<Ending> {
+    match event {
+        Event::Keyboard(keyboard::Event::KeyPressed { key, .. }) if focused => {
+            let tab = *key == keyboard::Key::Named(keyboard::key::Named::Tab);
+            Some(if tab && !taken {
+                Ending::AtTheFrame
+            } else {
+                Ending::Now
+            })
+        }
+        _ => None,
+    }
+}
+
+/// Whether `event` is one through which the user may scroll a view: the
+/// pointer's, a finger's or a key's, not a frame's or the window's, where
+/// a view's scroll changes only as its rows change.
+pub(crate) fn scrolls(event: &Event) -> bool {
+    matches!(
+        event,
+        Event::Mouse(_) | Event::Touch(_) | Event::Keyboard(_)
+    )
+}
+
 /// Whether `event` is a press [`is_press`] takes that the view also keeps
 /// from what is round it: the left button's or a finger's. A press of the
 /// right or the middle button goes on after the view acted on it, as KDE's
-/// view sends its context menu event after the right one (K300), so that a
-/// `mouse_area` round the view still has it; and outside the view it takes
-/// no focus away (another button's not measured).
+/// view sends its context menu event after the right one (K300; the middle
+/// one's going on: not measured), so that a `mouse_area` round the view
+/// still has it; and outside the view it takes no focus away (another
+/// button's not measured).
 pub(crate) fn keeps_press(event: &Event) -> bool {
     matches!(
         event,
@@ -1343,6 +1417,9 @@ where
             (state.current).follow(self.selected, rows, &state.focus, (false, false));
         }
         operation.container(self.id.as_ref(), layout.bounds());
+        if let Some(child) = tree.children.first_mut() {
+            let _ = take_operated(child);
+        }
         operation.traverse(&mut |operation| {
             let mut operate = |operation: &mut dyn Operation| {
                 if let (Some(child), Some(area)) =
@@ -1359,6 +1436,13 @@ where
                 operate_disabled(operation, operate);
             }
         });
+        // The application's scroll ends a wait (KP-16); a change of the
+        // rows, which holds the view to them, does not.
+        if tree.children.first_mut().is_some_and(take_operated)
+            && let Some(state) = state_mut::<State>(tree)
+        {
+            state.current.unwait();
+        }
     }
 
     fn update(
@@ -1405,16 +1489,23 @@ where
         self.view.hit.set(false);
         self.view.pressed_row.set(None);
         self.view.modifiers.set(state.modifiers);
+        let was_captured = shell.is_event_captured();
+        let scrolled = tree.children.first().and_then(offset_of);
         if let (Some(child), Some(area)) = (tree.children.first_mut(), layout.children().next()) {
             self.area.as_widget_mut().update(
                 child, event, area, cursor, renderer, clipboard, shell, viewport,
             );
         }
+        let moved_by_user = scrolls(event) && tree.children.first().and_then(offset_of) != scrolled;
         let Some(state) = state_mut::<State>(tree) else {
             return;
         };
+        if moved_by_user {
+            state.current.unwait();
+        }
         let over = cursor.is_over(layout.bounds());
         let mut reveal = None;
+        let mut ended = None;
         let mut empty_press = false;
         if is_press(event) {
             let kept = keeps_press(event);
@@ -1444,7 +1535,7 @@ where
                 // and shown at the place it held before the removal (K275
                 // (7), K277 (M5), the ruling's Addendum 2), where the
                 // application names no chosen row and no row is pressed, in
-                // a disabled list too (KA1-10).
+                // a disabled list too (K288).
                 if pressed.is_none() && !self.selected.is_some_and(|chosen| rows.enabled(chosen)) {
                     shell.publish((self.on_select)(row));
                     reveal = Some((row, was));
@@ -1470,12 +1561,16 @@ where
         let disabled = &self.view.disabled;
         if held && side_bar && (is_space(event) || is_control_space(event)) {
             // Ctrl+Space turns the chosen row's selection over, leaving it
-            // chosen and the page unchanged (K278), Space selects it (not
-            // measured in a side bar: a list's, K271), and on a disabled
-            // row neither does anything (K275 (5)).
+            // chosen and the page unchanged (K278); Space selects an
+            // unselected one again and sends its choice, the same page, and
+            // on a selected one does nothing (KP-14); on a disabled row
+            // neither does anything (K275 (5)).
             if let Some(row) = self.current(state) {
                 if !is_disabled(disabled, row) {
                     let control = is_control_space(event);
+                    if !control && state.deselected == Some(row) {
+                        shell.publish((self.on_select)(row));
+                    }
                     state.deselected = (control && state.deselected.is_none()).then_some(row);
                 }
                 shell.capture_event();
@@ -1549,7 +1644,7 @@ where
                 if Some(next) != from {
                     // A side bar's key chooses and selects the row it
                     // reaches (K278); one that cannot move leaves the row
-                    // as it is (KA1-23).
+                    // as it is (K301).
                     state.deselected = None;
                 }
                 state.current.set(next);
@@ -1565,26 +1660,35 @@ where
             shell.request_redraw();
         }
         state.over = over;
+        let taken = !was_captured && shell.is_event_captured();
+        if let Some(ending) = ends_a_wait(event, state.focus.field && state.focus.window, taken) {
+            state.current.end_by(ending);
+        }
         if let Event::Window(window::Event::RedrawRequested(now)) = event {
             let shown = (focus.field && focus.window, over);
             self.look.frame.frame(&mut state.fades, shown, *now, shell);
-            if let Some(interval) = self.look.double_click {
-                match state.current.waited(*now, interval) {
+            match self.look.double_click {
+                Some(interval) => match state.current.waited(*now, interval, shown.0) {
                     Some(Waited::Until(end)) => shell.request_redraw_at(end),
-                    Some(Waited::Ended) => {
-                        reveal = reveal.or(self.current(state).map(|row| (row, None)));
-                    }
+                    Some(Waited::Ended) => ended = self.current(state).map(|row| (row, None)),
                     None => {}
-                }
+                },
+                // A theme that states no interval ends a wait another started.
+                None => state.current.unwait(),
             }
         }
         // Where a row's place before a change of the rows is not known, its
-        // place now.
-        let span = reveal.and_then(|(next, was)| {
-            let rows = content(layout)?;
-            let row = rows.children().nth(next)?.bounds();
-            Some(was.unwrap_or_else(|| span_of(rows.bounds(), row)))
-        });
+        // place now; the row current at the end of a wait after what this
+        // event shows.
+        let spans: Vec<(f32, f32)> = [reveal, ended]
+            .into_iter()
+            .flatten()
+            .filter_map(|(next, was)| {
+                let rows = content(layout)?;
+                let row = rows.children().nth(next)?.bounds();
+                Some(was.unwrap_or_else(|| span_of(rows.bounds(), row)))
+            })
+            .collect();
         // The spans of the frame drawn last, laid out anew before a redraw.
         if let Event::Window(window::Event::RedrawRequested(_)) = event
             && let Some(rows) = content(layout)
@@ -1592,17 +1696,21 @@ where
             let spans = rows.children().take(self.count);
             (state.current).lay(spans.map(|row| span_of(rows.bounds(), row.bounds())));
         }
-        if let (Some((top, bottom)), Some(child), Some(area)) =
-            (span, tree.children.first_mut(), layout.children().next())
-        {
-            let mut reveal = Reveal {
-                top,
-                bottom,
-                done: false,
-            };
-            self.area
-                .as_widget_mut()
-                .operate(child, area, renderer, &mut reveal);
+        if let (false, Some(child), Some(area)) = (
+            spans.is_empty(),
+            tree.children.first_mut(),
+            layout.children().next(),
+        ) {
+            for (top, bottom) in spans {
+                let mut reveal = Reveal {
+                    top,
+                    bottom,
+                    done: false,
+                };
+                self.area
+                    .as_widget_mut()
+                    .operate(child, area, renderer, &mut reveal);
+            }
             shell.request_redraw();
         }
     }

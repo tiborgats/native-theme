@@ -95,6 +95,76 @@ fn count(window: &Window<'_>, shot: &[u8], color: Color) -> usize {
         .count()
 }
 
+/// The ruling on the fill's end in iced's own widgets (2026-12-23, its
+/// item 2; kde-more.md K215): under kde-breeze's opaque line, which it lays
+/// at the centre line, a plain Button's body is the box [`crate::part_box`]
+/// draws for `button.body` at the same state on the same bounds, at rest,
+/// hovered, pressed, disabled and with the key's focus, in both schemes:
+/// at rest the fill 0.5 in with corners 4.5, the line 1 wide on the box
+/// with corners 5, in #d1d1d2 light and #535659 dark.
+#[test]
+fn a_buttons_fill_ends_where_its_parts_line_lies() -> TestResult {
+    use crate::paint::tests::Recorder;
+    let bounds = Rectangle::new(Point::new(10.0, 10.0), Size::new(100.0, 30.0));
+    let painted = |look: &Look| {
+        let mut recorder = Recorder::default();
+        paint_part(&mut recorder, bounds, look);
+        recorder.0
+    };
+    let rgb8 = |c: Color| [c.r, c.g, c.b].map(|v| (v * 255.0).round() as u8);
+    let key = WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE;
+    for (context, line) in [
+        (ThemeContext::light(), [0xd1, 0xd1, 0xd2]),
+        (ThemeContext::dark(), [0x53, 0x56, 0x59]),
+    ] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&context);
+        let button = labelled(&r, ButtonKind::Plain, true)?;
+        let source = ButtonKind::Plain.source();
+        for state in [
+            WidgetState::NONE,
+            WidgetState::HOVER,
+            WidgetState::PRESSED,
+            WidgetState::DISABLED,
+            key,
+        ] {
+            let at = format!("{:?} {state:?}", context.scheme);
+            let ours = body_look(&button.style, &button.look, false, &Theme::Light, state);
+            let part = if state == key {
+                source.body(&r, WidgetState::FOCUS_VISIBLE, WidgetState::FOCUSED)
+            } else {
+                source.body(&r, state, WidgetState::NONE)
+            };
+            let theirs = Look::of(&part, "button.body(..)", None)?;
+            assert_eq!(painted(&ours), painted(&theirs), "{at}");
+        }
+        let rest = painted(&body_look(
+            &button.style,
+            &button.look,
+            false,
+            &Theme::Light,
+            WidgetState::NONE,
+        ));
+        let inner = Rectangle::new(Point::new(10.5, 10.5), Size::new(99.0, 29.0));
+        assert!(
+            rest.iter().any(|(quad, fill)| quad.bounds == inner
+                && quad.border.radius == 4.5.into()
+                && matches!(fill, iced_core::Background::Color(c) if c.a == 1.0)),
+            "{:?}: the fill 0.5 in: {rest:?}",
+            context.scheme
+        );
+        assert!(
+            rest.iter().any(|(quad, _)| quad.bounds == bounds
+                && quad.border.width == 1.0
+                && quad.border.radius == 5.0.into()
+                && rgb8(quad.border.color) == line
+                && quad.border.color.a == 1.0),
+            "{:?}: the line on the box: {rest:?}",
+            context.scheme
+        );
+    }
+    Ok(())
+}
+
 /// For each kind, checked and not, in each status, the body is the kind's
 /// style function's: its fill beside the label and its border at the left
 /// edge, over white; under the body the state's shadow where the look has
@@ -1477,6 +1547,30 @@ fn k266_bar(points: f32, icon: bool) -> Result<(f32, Vec<Rectangle>), Box<dyn st
     k266_boxes(&window, if icon { 5 } else { 4 })
 }
 
+/// K266's mixed row as its run lays it: text-only tool buttons "Hxg" and
+/// "Save", a 22 px icon button, and "W", in a tool bar of `r` at `scale`.
+fn k266_mixed_window(
+    r: &ResolvedTheme,
+    scale: f32,
+) -> Result<Window<'static>, Box<dyn std::error::Error>> {
+    let style = r.toolbar.button_label(WidgetState::NONE);
+    let text = |label| -> Mapped<El<'static>> {
+        let button = Button::new(r, ButtonKind::Toolbar, TextLine::new(r, &style, label))?;
+        Ok(crate::widgets::tool_item(button.on_press_maybe(Some(()))))
+    };
+    let handle = svg::Handle::from_memory(SQUARE.as_bytes());
+    let icon = Button::icon_only(r, ButtonKind::Toolbar, Icon::in_text_color(handle))?;
+    let items = vec![
+        text("Hxg")?,
+        text("Save")?,
+        crate::widgets::tool_item(icon.on_press_maybe(Some(()))),
+        text("W")?,
+    ];
+    let row = iced_widget::Row::with_children(items);
+    let bar = crate::widgets::window_scale(Some(scale), tool_bar(r, row)?);
+    Ok(Window::new(bar, Size::new(400.0, 120.0))?)
+}
+
 /// The bar's height and the boxes of the `count` buttons in the tool items
 /// of `window`'s row, in their order.
 fn k266_boxes(
@@ -1572,9 +1666,11 @@ fn k266s_text_tool_buttons_at_other_fonts() -> TestResult {
 /// K266's Hack row: with Hack at 10 pt as the system font, its line metrics
 /// the face's as Qt takes them (kde-more.md K175: 1901 and 483 of 2048), a
 /// text-only tool button is 28 high and its bar 40; beside a 22 px icon
-/// button, 34 high, the bar is 46, the text buttons in the row's middle; at
-/// scales 1 and 2. Skipped where the face iced's font system draws Hack in
-/// is not static Hack Regular.
+/// button, 34 high, the bar is 46, the text buttons in the row's middle; in
+/// its run's mixed row "Hxg", "Save" and "W" are 52, 60 and 36 wide beside
+/// the icon button's 34 (`out_k266_light_x1.txt` and `_x2`); at scales 1
+/// and 2. Skipped where the face iced's font system draws Hack in is not
+/// static Hack Regular.
 #[test]
 fn k266s_text_tool_button_in_hack() -> TestResult {
     if let Some(reason) = crate::widgets::drop_down::tests::not_static_regular("Save", "Hack")? {
@@ -1612,6 +1708,12 @@ fn k266s_text_tool_button_in_hack() -> TestResult {
             if (button.height, button.center_y()) != (28.0, icon.center_y()) {
                 wrong.push(format!("beside, {scale}: {button:?}, icon {icon:?}"));
             }
+        }
+        let window = k266_mixed_window(&r, scale)?;
+        let (_, buttons) = k266_boxes(&window, 4)?;
+        let widths: Vec<f32> = buttons.iter().map(|b| b.width).collect();
+        if widths != [52.0, 60.0, 34.0, 36.0] {
+            wrong.push(format!("widths, {scale}: {widths:?}"));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));

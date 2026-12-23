@@ -26,13 +26,13 @@ use super::mark::{MarkPaint, Turn, Unwritten, Written};
 use super::row::{Fitted, RowLook, fill_inside, inside, paint_row};
 use super::rows::{
     Current, FOCUS_STATES, FrameLook, Keys, Move, RowPaint, RowSet, STATES, Waited, distinct,
-    double_click, focus_frame, focus_homes, focus_index, index_of, is_control_space, is_disabled,
-    is_press, is_release, is_space, keeps_press, keeps_release, key_move, key_of, moved_to,
-    paint_ring, span_of, toggled, view_key,
+    double_click, ends_a_wait, focus_frame, focus_homes, focus_index, index_of, is_control_space,
+    is_disabled, is_press, is_release, is_space, keeps_press, keeps_release, key_move, key_of,
+    moved_to, paint_ring, scrolls, span_of, toggled, view_key,
 };
 use super::scroll::{
     DISABLED_VIEW, Scroll, ScrollLook, asked, offset_of, operate_disabled, reaches_disabled,
-    scroll_look, scroll_looks, scroll_with, unfocus_disabled,
+    scroll_look, scroll_looks, scroll_with, take_operated, unfocus_disabled,
 };
 use super::text_field::{state_mut, state_of};
 use super::text_line::TextLine;
@@ -724,12 +724,18 @@ where
 /// press on a cell chooses its row, makes the cell current and gives the
 /// table the focus, at the press, before its release (kde-more.md K300).
 /// The press scrolls nothing; one double-click interval later
-/// (`timings.double_click_ms`), counted from the first frame after it, the
-/// table scrolls the least that shows the current cell's row whole, as
-/// KDE's views do (kde-more.md K303, KP-1), so a change of the rows made
-/// before that moment is followed to its new place; a press while the
-/// wait runs starts it anew, and where the theme states no interval a
-/// press scrolls nothing (what is not measured: the README's *Limits*).
+/// (`timings.double_click_ms`), counted from the first frame iced draws
+/// after it, the table scrolls the least that shows the current cell's row
+/// whole, as KDE's views do (kde-more.md K303, KP-1), so a change of the
+/// rows made before that moment is followed to its new place, also one
+/// wholly out of view; a press while the wait runs starts it anew, and any
+/// key the focused table receives, Tab, which it keeps, and one that
+/// changes nothing too, or any change of its scroll ends it with nothing
+/// shown (kde-more.md KP-16, KP-17); the focus leaving the table (the
+/// application's, the window's) and a press on a bar's handle that moves
+/// nothing do not, and where the theme states no
+/// interval a press scrolls nothing and a wait ends (what is not measured:
+/// the README's *Limits*).
 /// With Control, on a cell of the chosen row, the current
 /// one or another, it sends [`Table::on_deselect`]'s message, the cell
 /// pressed made current (K271, K274 (2)). A press of any mouse button on
@@ -767,8 +773,9 @@ where
 /// left to what is round the table (K274 (5)). A press of the right or
 /// the middle button on a cell or under the rows acts as one of the left
 /// (kde-more.md K293, K300), and then goes on to what is round the table,
-/// as KDE's view sends its context menu event after the right one (a press
-/// of another button outside the table leaves its focus: not measured).
+/// as KDE's view sends its context menu event after the right one (the
+/// middle one's going on: not measured; a press of another button outside
+/// the table takes no focus away from it: not measured).
 /// While the table
 /// holds the focus it is asked `list.item_focus` as a
 /// table, with its highlight's flags and `FOCUSED`, `FOCUS_VISIBLE` too
@@ -1772,6 +1779,9 @@ where
         }
         operation.container(self.id.as_ref(), layout.bounds());
         let count = self.headers.len();
+        if let Some(child) = tree.children.get_mut(count) {
+            let _ = take_operated(child);
+        }
         operation.traverse(&mut |operation| {
             let mut operate = |operation: &mut dyn Operation| {
                 let split = count.min(tree.children.len());
@@ -1800,6 +1810,13 @@ where
                 operate_disabled(operation, operate);
             }
         });
+        // The application's scroll ends a wait (KP-16); a change of the
+        // rows, which holds the view to them, does not.
+        if tree.children.get_mut(count).is_some_and(take_operated)
+            && let Some(state) = state_mut::<State>(tree)
+        {
+            state.current.unwait();
+        }
         self.read_scroll(tree, layout, renderer);
     }
 
@@ -1876,6 +1893,8 @@ where
                 );
             }
         }
+        let was_captured = shell.is_event_captured();
+        let offset = tree.children.get(count).and_then(offset_of);
         if !header_press
             && let (Some(child), Some(area)) =
                 (tree.children.get_mut(count), layout.children().last())
@@ -1884,11 +1903,18 @@ where
                 child, event, area, cursor, renderer, clipboard, shell, viewport,
             );
         }
+        let moved_by_user =
+            scrolls(event) && tree.children.get(count).and_then(offset_of) != offset;
         let Some(state) = state_mut::<State>(tree) else {
             return;
         };
+        // The user's scroll ends a wait (KP-16).
+        if moved_by_user {
+            state.current.unwait();
+        }
         let over = cursor.is_over(layout.bounds());
         let mut reveal = None;
+        let mut ended = None;
         let pressed_cell = self.shared.pressed_cell.take();
         // A press that gives the focus on no cell: on the header, which in a
         // table choosing rows makes no cell current (K274 (3)), under the
@@ -1960,7 +1986,7 @@ where
             // shown at the place it held before the removal (K275 (7), K277
             // (M5), the ruling's Addendum 2), where the application names
             // no chosen row and no cell is pressed, in a disabled table too
-            // (KA1-10).
+            // (K288).
             if pressed_cell.is_none() && !self.selected.is_some_and(|chosen| rows.enabled(chosen)) {
                 shell.publish((self.on_select)(row));
                 reveal = Some((row, was));
@@ -2016,14 +2042,16 @@ where
             state.shown = Some(shown);
             let held = (focus.field && focus.window, over);
             self.look.frame.frame(&mut state.frame, held, *now, shell);
-            if let Some(interval) = self.look.double_click {
-                match state.current.waited(*now, interval) {
+            match self.look.double_click {
+                Some(interval) => match state.current.waited(*now, interval, held.0) {
                     Some(Waited::Until(end)) => shell.request_redraw_at(end),
                     Some(Waited::Ended) => {
-                        reveal = reveal.or(self.current(state).map(|(row, _)| (row, None)));
+                        ended = self.current(state).map(|(row, _)| (row, None));
                     }
                     None => {}
-                }
+                },
+                // A theme that states no interval ends a wait another started.
+                None => state.current.unwait(),
             }
             if let Some(part) = &self.look.header_fades {
                 let selected = self.has_selection();
@@ -2039,13 +2067,22 @@ where
             shell.request_redraw();
         }
         state.over = over;
+        let taken = !was_captured && shell.is_event_captured();
+        if let Some(ending) = ends_a_wait(event, state.focus.field && state.focus.window, taken) {
+            state.current.end_by(ending);
+        }
         // Where a row's place before a change of the rows is not known, its
-        // place now.
-        let span = reveal.and_then(|(next, was)| {
-            let rows = body(layout)?;
-            let row = rows.children().nth(next)?.bounds();
-            Some(was.unwrap_or_else(|| span_of(rows.bounds(), row)))
-        });
+        // place now; the row current at the end of a wait after what this
+        // event shows.
+        let spans: Vec<(f32, f32)> = [reveal, ended]
+            .into_iter()
+            .flatten()
+            .filter_map(|(next, was)| {
+                let rows = body(layout)?;
+                let row = rows.children().nth(next)?.bounds();
+                Some(was.unwrap_or_else(|| span_of(rows.bounds(), row)))
+            })
+            .collect();
         // The spans of the frame drawn last, laid out anew before a redraw.
         if let Event::Window(window::Event::RedrawRequested(_)) = event
             && let Some(rows) = body(layout)
@@ -2053,17 +2090,21 @@ where
             let spans = rows.children().take(self.count);
             (state.current).lay(spans.map(|row| span_of(rows.bounds(), row.bounds())));
         }
-        if let (Some((top, bottom)), Some(child), Some(area)) =
-            (span, tree.children.get_mut(count), layout.children().last())
-        {
-            let mut reveal = Reveal {
-                top,
-                bottom,
-                done: false,
-            };
-            self.area
-                .as_widget_mut()
-                .operate(child, area, renderer, &mut reveal);
+        if let (false, Some(child), Some(area)) = (
+            spans.is_empty(),
+            tree.children.get_mut(count),
+            layout.children().last(),
+        ) {
+            for (top, bottom) in spans {
+                let mut reveal = Reveal {
+                    top,
+                    bottom,
+                    done: false,
+                };
+                self.area
+                    .as_widget_mut()
+                    .operate(child, area, renderer, &mut reveal);
+            }
             shell.request_redraw();
         }
         let was = state_of::<State>(tree).map(|state| state.scrolled);
