@@ -237,8 +237,9 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
 /// it, as a [`super::List`] frames its current row. KDE's page list draws
 /// that frame round an unselected current item alone (kde-more.md K278),
 /// and kde-breeze states none on a chosen one. Ctrl+Space, and a press with
-/// Control on the chosen row, leave it chosen and unselected, the page
-/// unchanged and nothing sent, as KDE's page list does (K278): the side
+/// Control on the chosen row at its release on that row, leave it chosen
+/// and unselected, the page unchanged and nothing sent, as KDE's page list
+/// does (K278; at the release, as its single choice has it, probe Q11): the side
 /// bar keeps that itself, and draws the row without `SELECTED`, framed in
 /// #23262a under kde-breeze dark while it holds the focus (in light
 /// nothing shows, K267); a second Ctrl+Space or press with Control, Space

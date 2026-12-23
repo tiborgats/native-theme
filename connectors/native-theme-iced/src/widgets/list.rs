@@ -276,7 +276,9 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
 /// (what is not measured: the README's *Limits*).
 /// With Control, on the
 /// chosen row, it sends
-/// [`List::on_deselect`]'s message, the row staying current (K271). While
+/// [`List::on_deselect`]'s message at its release on that row, the row
+/// staying current (K271; at the release, as KDE's list of one chosen row
+/// has it, K447). While
 /// the list holds the focus, Up, Down, Home,
 /// End, Page Up and Page Down choose the row above, below, the first, the
 /// last, or the row a page up or down from the current row, a page being

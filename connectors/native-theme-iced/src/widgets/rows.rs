@@ -1293,7 +1293,8 @@ where
 /// scroll translation, and the current row while the view holds the focus,
 /// with whether a key gave it, and whether a side bar's chosen row is drawn
 /// unselected ([`State::deselected`]); the row the last press fell on; the
-/// keyboard's modifiers, as the panel's [`State`] keeps them; which rows
+/// row whose selection the last release turned off; the keyboard's
+/// modifiers, as the panel's [`State`] keeps them; which rows
 /// are disabled, a flag a row; the rows' keys, where every row has one and
 /// no two are equal; the press a second one makes a double click with now
 /// ([`Current::double_candidate`]), and whether the last press made one.
@@ -1302,6 +1303,7 @@ struct View {
     focused: Rc<Cell<bool>>,
     hit: Rc<Cell<bool>>,
     pressed_row: Cell<Option<usize>>,
+    toggled: Cell<Option<usize>>,
     double: Cell<Option<Candidate>>,
     doubled: Cell<bool>,
     frame: Rc<Cell<Rectangle>>,
@@ -1684,7 +1686,11 @@ where
             .set(state.focus.field && state.focus.window);
         self.view.hit.set(false);
         self.view.pressed_row.set(None);
+        self.view.toggled.set(None);
         self.view.doubled.set(false);
+        self.view
+            .deselected
+            .set(state.deselected.is_some() && state.deselected == self.selected);
         let candidate = state.current.double_candidate(self.look.double_click);
         (self.view.double).set(candidate.filter(|first| first.pairs(event, cursor.position())));
         self.view.modifiers.set(state.modifiers);
@@ -1769,12 +1775,17 @@ where
             }
         }
         let side_bar = self.look.keys == Keys::SideBar;
-        if side_bar && let Some(row) = pressed {
-            // A Ctrl+click on the chosen row turns its selection over,
-            // leaving it chosen and the page unchanged; any other click
-            // selects (kde-more.md K278).
-            let control = state.modifiers.control() && self.selected == Some(row);
-            state.deselected = (control && state.deselected.is_none()).then_some(row);
+        if side_bar && pressed.is_some() {
+            // A press selects its row at once, an unselected chosen one with
+            // Control too (K447) ...
+            state.deselected = None;
+        }
+        if side_bar && let Some(row) = self.view.toggled.get() {
+            // ... and a Ctrl+click on the selected chosen row turns its
+            // selection off at its release on the row, leaving it chosen
+            // and the page unchanged (kde-more.md K278; probe Q11, KQ-11.6:
+            // the page list's SingleSelection).
+            state.deselected = Some(row);
         }
         let held = state.focus.field && state.focus.window && !shell.is_event_captured();
         let disabled = &self.view.disabled;
@@ -2029,6 +2040,9 @@ struct Rows<'a, Message, Renderer> {
 /// shown at the last redraw.
 struct RowsState {
     pressed: Option<usize>,
+    /// The chosen row a Control press fell on while it was selected, whose
+    /// selection its release on that row turns off.
+    toggles: Option<usize>,
     shown: Option<Shown>,
 }
 
@@ -2143,6 +2157,7 @@ where
     fn state(&self) -> tree::State {
         tree::State::new(RowsState {
             pressed: None,
+            toggles: None,
             shown: None,
         })
     }
@@ -2370,10 +2385,12 @@ where
         };
         if !self.enabled {
             state.pressed = None;
+            state.toggles = None;
         } else if !shell.is_event_captured() {
             if is_press(event) {
                 let double =
                     (hit.zip(self.view.double.get())).is_some_and(|(i, first)| first.takes((i, 0)));
+                state.toggles = None;
                 if let Some(i) = hit.filter(|_| double) {
                     // A double click: the current row and the choice stay
                     // where they are (probe Q6, K501, K504).
@@ -2386,15 +2403,16 @@ where
                 } else if let Some(i) = hit {
                     state.pressed = Some(i);
                     let control = self.view.modifiers.get().control();
+                    let selected = self.selected == Some(i) && !self.view.deselected.get();
                     if Some(i) != self.selected {
                         shell.publish((self.on_select)(i));
-                    } else if control && let Some(deselect) = &self.on_deselect {
-                        // Ctrl+click clears the chosen row's choice and
-                        // leaves it current (K271 (3)), at the press, as
-                        // KDE's view does where it does not drag (probe
-                        // Q1, K474; probe G6, K447), as iced's do not.
-                        shell.publish(deselect());
                     }
+                    // Ctrl+click turns the chosen row's selection off and
+                    // leaves it current (K271 (3)), at the release on the
+                    // row, as KDE's views of one chosen row do
+                    // (SingleSelection: probe G6, K447; probe Q11, KQ-11.6),
+                    // as iced's do not.
+                    state.toggles = (control && selected).then_some(i);
                     self.view.hit.set(true);
                     self.view.pressed_row.set(Some(i));
                     if keeps_press(event) {
@@ -2403,6 +2421,12 @@ where
                 }
             } else if is_release(event) && state.pressed.is_some() {
                 state.pressed = None;
+                if let Some(i) = state.toggles.take().filter(|i| hit == Some(*i)) {
+                    self.view.toggled.set(Some(i));
+                    if let Some(deselect) = &self.on_deselect {
+                        shell.publish(deselect());
+                    }
+                }
                 if keeps_release(event) {
                     shell.capture_event();
                 }

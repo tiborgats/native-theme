@@ -2622,10 +2622,14 @@ fn the_ring_goes_round_the_current_cell_of_an_unselected_row() -> TestResult {
         let point = cell(pressed_column)?.center();
         assert_eq!(
             send_told(&mut window, press(), at(point)),
-            (true, 1),
+            (true, 0),
             "{what}"
         );
-        let _ = send(&mut window, release(), at(point));
+        assert_eq!(
+            send_told(&mut window, release(), at(point)).1,
+            1,
+            "{what}: the release"
+        );
         let _ = send(&mut window, control(keyboard::Modifiers::default()), away);
         let _ = rebuilt(&mut window, &r, spec(None))?;
         let want: Vec<bool> = (0..3).map(|column| column == pressed_column).collect();
@@ -2694,9 +2698,11 @@ fn control_space_toggles_the_current_rows_choice() -> TestResult {
 }
 
 /// K271 (3), K274: Ctrl+click on a cell of the chosen row sends the
-/// cleared choice and makes the cell current, also where the application
-/// builds its view again between the press of Ctrl and the click;
-/// Ctrl+click on another row's cell chooses its row; without
+/// cleared choice at its release, nothing at its press (K447: the table
+/// chooses one row, SingleSelection), and makes the cell current at the
+/// press, also where the application builds its view again between the
+/// press of Ctrl and the click; released on another row it clears
+/// nothing; Ctrl+click on another row's cell chooses its row; without
 /// `on_deselect` Ctrl+click on the chosen row sends nothing.
 #[test]
 fn control_click_on_the_chosen_row_clears_the_choice() -> TestResult {
@@ -2722,13 +2728,22 @@ fn control_click_on_the_chosen_row_clears_the_choice() -> TestResult {
         };
         let what = format!("on_deselect {deselect}, rebuilt {again}");
         let (taken, published) = send_told(&mut window, press(), at(cell(1)?));
-        let _ = send(&mut window, release(), at(cell(1)?));
         assert!(taken, "{what}");
-        assert_eq!(published, usize::from(deselect), "{what}");
-        assert!(log.borrow().is_empty(), "{what}");
+        assert_eq!(published, 0, "{what}: at the press");
         assert_eq!(column_of(&window), Some(2), "{what}");
+        let (_, published) = send_told(&mut window, release(), at(cell(1)?));
+        assert_eq!(published, usize::from(deselect), "{what}: at the release");
+        assert!(log.borrow().is_empty(), "{what}");
         let _ = send(&mut window, press(), at(cell(2)?));
         assert_eq!(*log.borrow(), vec![Sent::Row(2)], "{what}");
+        let _ = send(&mut window, release(), at(cell(2)?));
+        let log = rebuilt(&mut window, &r, spec())?;
+        window.a_while_later();
+        let (_, published) = send_told(&mut window, press(), at(cell(1)?));
+        assert_eq!(published, 0, "{what}: pressed again");
+        let (_, published) = send_told(&mut window, release(), at(cell(0)?));
+        assert_eq!(published, 0, "{what}: released on row 0");
+        assert!(log.borrow().is_empty(), "{what}: released on row 0");
     }
     Ok(())
 }
@@ -3363,6 +3378,107 @@ fn a_press_shows_the_current_row_one_double_click_later() -> TestResult {
         let _ = window.redraw_at(when);
     }
     assert_eq!(scrolled_y(&window)?, 0.0, "a double click: nothing shown");
+    Ok(())
+}
+
+/// Probe Q11 (amendment 7) on the table, as on the list: in a view of 5.5
+/// rows, row 5 shown in part, presses 100 ms apart within 3 px of each
+/// other, the application not told of choices, so each plain press on a
+/// row chooses it anew: KQ-11.1: left on row 4, left on row 5 (a
+/// double-click press on another row: a plain press there), left on row 5
+/// again: a plain press, row 5 shown a wait after it and not before;
+/// KQ-11.4: right twice (middle twice) on row 5: the second chooses
+/// nothing and leaves the first press's wait running; KQ-11.6: Control and
+/// two left presses on the chosen row 2: nothing at the first press, its
+/// choice cleared at the first release, nothing at the double click's
+/// press and release.
+#[test]
+fn presses_pair_as_qts_in_the_table() -> TestResult {
+    use crate::widgets::list::tests::clicked_in_turn;
+    let r = kde();
+    let ms = r.timings.double_click_ms.ok_or("no interval")?;
+    let wait = wait_of(iced_core::time::Duration::from_millis(u64::from(ms)));
+    let tick = iced_core::time::Duration::from_millis(1);
+    let gap = iced_core::time::Duration::from_millis(100);
+    let start = iced_core::time::Instant::now();
+    let keys: Vec<u32> = (0..12).collect();
+    let (window, _) = table_of(&r, keyed(&keys, &[], None))?;
+    let (table, _, rows) = nodes(&window);
+    let cell_at = |rows: &[Vec<Rectangle>], i: usize| {
+        rows.get(i)
+            .and_then(|row| row.first())
+            .copied()
+            .ok_or("no row")
+    };
+    let pitch = cell_at(&rows, 1)?.y - cell_at(&rows, 0)?.y;
+    let view = view_of(Layout::new(&window.node)).ok_or("no view")?;
+    let high = Length::Fixed(5.5 * pitch + table.height - view.height);
+    let spec = |selected| Spec {
+        height: high,
+        ..keyed(&keys, &[], selected)
+    };
+    let made = |selected| -> Result<(Window<'static>, Log), Box<dyn std::error::Error>> {
+        let (mut window, log) = table_of(&r, spec(selected))?;
+        let _ = window.redraw_at(start);
+        Ok((window, log))
+    };
+    let (window, _) = made(None)?;
+    let (_, _, rows) = nodes(&window);
+    let five = cell_at(&rows, 5)?;
+    let view = view_of(Layout::new(&window.node)).ok_or("no view")?;
+    let needed = five.y + five.height - (view.y + view.height);
+    assert!(needed > 0.0, "row 5 shown in part");
+    let (four, on) = (
+        Point::new(five.center_x(), five.y - 2.0),
+        Point::new(five.center_x(), five.y + 1.0),
+    );
+    let two = cell_at(&rows, 2)?.center();
+    let (left, right, middle) = (
+        mouse::Button::Left,
+        mouse::Button::Right,
+        mouse::Button::Middle,
+    );
+
+    let (mut window, log) = made(None)?;
+    let clicks = [(four, left), (on, left), (on, left)];
+    let (last, _) = clicked_in_turn(&mut window, (start, gap), &clicks);
+    let want = vec![Sent::Row(4), Sent::Row(5), Sent::Row(5)];
+    assert_eq!(*log.borrow(), want, "KQ-11.1: the third plain");
+    let _ = window.redraw_at(last + wait - tick);
+    assert_eq!(
+        scrolled_y(&window)?,
+        0.0,
+        "KQ-11.1: before the third's wait"
+    );
+    let _ = window.redraw_at(last + wait);
+    assert_eq!(scrolled_y(&window)?, needed, "KQ-11.1: the third's wait");
+
+    for button in [right, middle] {
+        let (mut window, log) = made(None)?;
+        let first = start + gap;
+        let clicks = [(on, button), (on, button)];
+        let _ = clicked_in_turn(&mut window, (start, gap), &clicks);
+        assert_eq!(*log.borrow(), vec![Sent::Row(5)], "KQ-11.4, {button:?}");
+        let _ = window.redraw_at(first + wait - tick);
+        assert_eq!(scrolled_y(&window)?, 0.0, "KQ-11.4, {button:?}: before");
+        let _ = window.redraw_at(first + wait);
+        assert_eq!(
+            scrolled_y(&window)?,
+            needed,
+            "KQ-11.4, {button:?}: the first press's wait runs on"
+        );
+    }
+
+    let (mut window, log) = made(Some(2))?;
+    let control = Event::Keyboard(keyboard::Event::ModifiersChanged(keyboard::Modifiers::CTRL));
+    let _ = send(&mut window, control, at(two));
+    let (_, sent) = clicked_in_turn(&mut window, (start, gap), &[(two, left), (two, left)]);
+    assert_eq!(
+        sent,
+        vec![[0, 1], [0, 0]],
+        "KQ-11.6: cleared at the first release alone"
+    );
+    assert!(log.borrow().is_empty(), "KQ-11.6: nothing chosen");
     Ok(())
 }
 

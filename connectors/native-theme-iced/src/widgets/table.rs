@@ -875,8 +875,9 @@ where
 /// interval a press scrolls nothing and a wait ends (what is not measured:
 /// the README's *Limits*).
 /// With Control, on a cell of the chosen row, the current
-/// one or another, it sends [`Table::on_deselect`]'s message, the cell
-/// pressed made current (K271, K274 (2)). A press of any mouse button on
+/// one or another, it sends [`Table::on_deselect`]'s message at its release
+/// on that row, the cell pressed made current (K271, K274 (2); at the
+/// release, as KDE's views of one chosen row have it, K447). A press of any mouse button on
 /// the headers gives it the focus and nothing else: the current cell and
 /// the choice stay as they were, and with none current none is made
 /// current (K274 (3), K276 (1)). While the table holds the focus the keys
@@ -2552,10 +2553,12 @@ struct Body<'a, Message, Renderer> {
 /// A cell's row and column.
 type CellAt = (usize, usize);
 
-/// The body's own state: the cell the pointer holds pressed, and what was
-/// shown at the last redraw.
+/// The body's own state: the cell the pointer holds pressed, the chosen row
+/// a Control press fell on, whose choice its release on that row clears,
+/// and what was shown at the last redraw.
 struct BodyState {
     pressed: Option<(usize, usize)>,
+    toggles: Option<usize>,
     shown: Option<(Option<CellAt>, Option<CellAt>)>,
 }
 
@@ -2658,6 +2661,7 @@ where
     fn state(&self) -> tree::State {
         tree::State::new(BodyState {
             pressed: None,
+            toggles: None,
             shown: None,
         })
     }
@@ -2852,10 +2856,12 @@ where
         };
         if !self.shared.enabled {
             state.pressed = None;
+            state.toggles = None;
         } else if !shell.is_event_captured() {
             if is_press(event) {
                 let double = (hit.zip(self.shared.double.get()))
                     .is_some_and(|(cell, first)| first.takes(cell));
+                state.toggles = None;
                 if let Some(cell) = hit.filter(|_| double) {
                     // A double click: the current cell and the choice stay
                     // where they are (probe Q6, K501, K504).
@@ -2871,13 +2877,13 @@ where
                     let control = self.shared.modifiers.get().control();
                     if Some(r) != self.selected {
                         shell.publish((self.on_select)(r));
-                    } else if control && let Some(deselect) = &self.on_deselect {
-                        // Ctrl+click clears the chosen row's choice and
-                        // leaves the cell current (K271 (3)), at the press,
-                        // as KDE's view does where it does not drag (probe
-                        // Q1, K474; probe G6, K447), as iced's do not.
-                        shell.publish(deselect());
                     }
+                    // Ctrl+click clears the chosen row's choice and leaves
+                    // the cell current (K271 (3)), at the release on the
+                    // row, as KDE's views of one chosen row do
+                    // (SingleSelection: probe G6, K447; probe Q11, KQ-11.6),
+                    // as iced's do not.
+                    state.toggles = (control && Some(r) == self.selected).then_some(r);
                     self.shared.hit.set(true);
                     if keeps_press(event) {
                         shell.capture_event();
@@ -2885,6 +2891,12 @@ where
                 }
             } else if is_release(event) && state.pressed.is_some() {
                 state.pressed = None;
+                let released = hit.map(|(r, _)| r);
+                if state.toggles.take().is_some_and(|r| released == Some(r))
+                    && let Some(deselect) = &self.on_deselect
+                {
+                    shell.publish(deselect());
+                }
                 if keeps_release(event) {
                     shell.capture_event();
                 }

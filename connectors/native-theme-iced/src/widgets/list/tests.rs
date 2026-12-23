@@ -1626,12 +1626,13 @@ fn control_space_toggles_the_current_rows_choice() -> TestResult {
     Ok(())
 }
 
-/// K271 (3): Ctrl+click on the chosen row sends the cleared choice and
-/// leaves it current, ringed once the application clears it, also where
-/// the application builds its view again between the press of Ctrl and the
-/// click; with Ctrl released a click on another row chooses it, and a
-/// plain click on the chosen row sends nothing. Without `on_deselect`
-/// Ctrl+click on the chosen row sends nothing.
+/// K271 (3): Ctrl+click on the chosen row sends the cleared choice at its
+/// release (K447: the list chooses one row, SingleSelection), not at its
+/// press, and leaves it current, ringed once the application clears it,
+/// also where the application builds its view again between the press of
+/// Ctrl and the click; with Ctrl released a click on another row chooses
+/// it, at the press, and a plain click on the chosen row sends nothing.
+/// Without `on_deselect` Ctrl+click on the chosen row sends nothing.
 #[test]
 fn control_click_on_the_chosen_row_clears_the_choice() -> TestResult {
     let r = kde_dark(Direction::Ltr);
@@ -1644,35 +1645,36 @@ fn control_click_on_the_chosen_row_clears_the_choice() -> TestResult {
         };
         Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers))
     };
-    let release = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
-    let click = |window: &mut Window<'_>, i: usize| -> Result<usize, Box<dyn std::error::Error>> {
-        let row = nodes(window).1.get(i).ok_or("no row")?.bounds();
-        window.a_while_later();
-        let (_, published) = send_told(window, press(), at(row.center()));
-        let _ = send(window, release.clone(), at(row.center()));
-        Ok(published)
-    };
+    let left = mouse::Button::Left;
+    let click =
+        |window: &mut Window<'_>, i: usize| -> Result<[usize; 2], Box<dyn std::error::Error>> {
+            let row = nodes(window).1.get(i).ok_or("no row")?.bounds();
+            window.a_while_later();
+            let pressed = press_at(window, row.center(), left);
+            Ok([pressed, release_at(window, row.center(), left)])
+        };
     for rebuilt in [false, true] {
         chosen.borrow_mut().clear();
         let mut window = Window::new(deselecting(&r, 3, Some(2), &chosen, true)?, SIZE)?;
-        assert_eq!(click(&mut window, 2)?, 0, "a plain click on the chosen row");
+        let plain = click(&mut window, 2)?;
+        assert_eq!(plain, [0, 0], "a plain click on the chosen row");
         let _ = send(&mut window, control(true), mouse::Cursor::Unavailable);
         if rebuilt {
             window.rebuild(deselecting(&r, 3, Some(2), &chosen, true)?);
         }
         let what = format!("Ctrl+click on the chosen row, rebuilt {rebuilt}");
-        assert_eq!(click(&mut window, 2)?, 1, "{what}");
+        assert_eq!(click(&mut window, 2)?, [0, 1], "{what}");
         assert!(chosen.borrow().is_empty(), "{what}: nothing chosen");
         window.rebuild(deselecting(&r, 3, None, &chosen, true)?);
         assert_eq!(window.focused(), Some(widget::Id::new(ID)));
         assert!(ringed_row(&mut window, 2)?, "{what}: current, ringed");
         let _ = send(&mut window, control(false), mouse::Cursor::Unavailable);
-        assert_eq!(click(&mut window, 1)?, 1, "a click on another row");
+        assert_eq!(click(&mut window, 1)?, [1, 0], "a click on another row");
         assert_eq!(*chosen.borrow(), vec![1], "chosen");
     }
     let mut window = Window::new(deselecting(&r, 3, Some(2), &chosen, false)?, SIZE)?;
     let _ = send(&mut window, control(true), mouse::Cursor::Unavailable);
-    assert_eq!(click(&mut window, 2)?, 0, "without on_deselect");
+    assert_eq!(click(&mut window, 2)?, [0, 0], "without on_deselect");
     Ok(())
 }
 
@@ -3189,13 +3191,37 @@ fn a_row_taller_than_the_view_is_shown_from_its_top() -> TestResult {
     Ok(())
 }
 
-/// A press by `button` and its release at `point`: the messages sent.
-fn click_at(window: &mut Window<'_>, point: Point, button: mouse::Button) -> usize {
+/// A press by `button` at `point`: the messages sent.
+pub(crate) fn press_at(window: &mut Window<'_>, point: Point, button: mouse::Button) -> usize {
     let press = Event::Mouse(mouse::Event::ButtonPressed(button));
-    let (_, pressed) = send_told(window, press, at(point));
+    send_told(window, press, at(point)).1
+}
+
+/// A release of `button` at `point`: the messages sent.
+pub(crate) fn release_at(window: &mut Window<'_>, point: Point, button: mouse::Button) -> usize {
     let release = Event::Mouse(mouse::Event::ButtonReleased(button));
-    let (_, released) = send_told(window, release, at(point));
-    pressed + released
+    send_told(window, release, at(point)).1
+}
+
+/// Clicks at the given points by the given buttons, the first `gap` after
+/// `start` and each `gap` after the last, the window drawn at each: the
+/// time of the last and the messages each press and each release sent.
+pub(crate) fn clicked_in_turn(
+    window: &mut Window<'_>,
+    (start, gap): (Instant, Duration),
+    clicks: &[(Point, mouse::Button)],
+) -> (Instant, Vec<[usize; 2]>) {
+    let mut when = start;
+    let mut sent = Vec::new();
+    for (point, button) in clicks {
+        when += gap;
+        let _ = window.redraw_at(when);
+        let pressed = press_at(window, *point, *button);
+        let released = release_at(window, *point, *button);
+        sent.push([pressed, released]);
+        let _ = window.redraw_at(when);
+    }
+    (when, sent)
 }
 
 /// Probe Q11 (amendment 7): presses pair as Qt pairs them, whatever row
@@ -3212,8 +3238,12 @@ fn click_at(window: &mut Window<'_>, point: Point, button: mouse::Button) -> usi
 /// nothing and leaves the first press's wait running; KQ-11.5: right on
 /// row 3, left twice on row 6: the second left a double click, ending the
 /// wait the first left started; KQ-11.6: Control and two left presses on
-/// the chosen row 5: its choice cleared at the first, nothing at the
-/// second.
+/// the chosen row 5: nothing at the first press, its choice cleared at the
+/// first release (the list chooses one row: SingleSelection), nothing at
+/// the second press, the double click's, nor at its release; and a Control
+/// press on row 5 released on row 3 clears nothing. The cases KQ-11.2 and
+/// KQ-11.5 pass on amendment 6's pairing too (`pressed_elsewhere`, review
+/// 33): they pin what it did.
 #[test]
 fn presses_pair_as_qts_and_the_view_acts_by_button_and_row() -> TestResult {
     let r = kde_dark(Direction::Ltr);
@@ -3237,20 +3267,9 @@ fn presses_pair_as_qts_and_the_view_acts_by_button_and_row() -> TestResult {
         mouse::Button::Right,
         mouse::Button::Middle,
     );
-    // Presses at the given rows' points, 100 ms apart from `start`; the
-    // time of the last and the messages each sent.
-    let run =
-        |window: &mut Window<'_>, presses: &[(Point, mouse::Button)]| -> (Instant, Vec<usize>) {
-            let mut when = start;
-            let mut sent = Vec::new();
-            for (point, button) in presses {
-                when += gap;
-                let _ = window.redraw_at(when);
-                sent.push(click_at(window, *point, *button));
-                let _ = window.redraw_at(when);
-            }
-            (when, sent)
-        };
+    let run = |window: &mut Window<'_>, clicks: &[(Point, mouse::Button)]| {
+        clicked_in_turn(window, (start, gap), clicks)
+    };
     let window = list(&[], None)?;
     let row_top = |i: usize| -> Result<f32, Box<dyn std::error::Error>> {
         Ok(nodes(&window).1.get(i).ok_or("no row")?.bounds().y)
@@ -3285,7 +3304,11 @@ fn presses_pair_as_qts_and_the_view_acts_by_button_and_row() -> TestResult {
     let mut window = list(&[6], None)?;
     let (_, sent) = run(&mut window, &[(five, left), (six, left), (five, left)]);
     assert_eq!(*chosen.borrow(), vec![5, 5], "KQ-11.2: the third plain");
-    assert_eq!(sent.get(1), Some(&0), "KQ-11.2: the disabled row: nothing");
+    assert_eq!(
+        sent.get(1),
+        Some(&[0, 0]),
+        "KQ-11.2: the disabled row: nothing"
+    );
 
     for button in [right, middle] {
         let mut window = list(&[], None)?;
@@ -3314,16 +3337,23 @@ fn presses_pair_as_qts_and_the_view_acts_by_button_and_row() -> TestResult {
         assert_eq!(scrolled_y(&window)?, 0.0, "KQ-11.5: no wait at {when:?}");
     }
 
-    let mut window = list(&[], Some(5))?;
     let control = keyboard::Event::ModifiersChanged(keyboard::Modifiers::CTRL);
-    let _ = send(&mut window, Event::Keyboard(control), at(five));
+    let mut window = list(&[], Some(5))?;
+    let _ = send(&mut window, Event::Keyboard(control.clone()), at(five));
     let (_, sent) = run(&mut window, &[(five, left), (five, left)]);
     assert_eq!(
         sent,
-        vec![1, 0],
-        "KQ-11.6: cleared at the first press alone"
+        vec![[0, 1], [0, 0]],
+        "KQ-11.6: cleared at the first release alone"
     );
     assert!(chosen.borrow().is_empty(), "KQ-11.6: nothing chosen");
+
+    let mut window = list(&[], Some(5))?;
+    let _ = send(&mut window, Event::Keyboard(control), at(five));
+    let _ = window.redraw_at(start + gap);
+    assert_eq!(press_at(&mut window, five, left), 0, "Control, row 5");
+    assert_eq!(release_at(&mut window, three, left), 0, "released on row 3");
+    assert!(chosen.borrow().is_empty(), "nothing chosen");
     Ok(())
 }
 

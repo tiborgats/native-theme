@@ -417,7 +417,9 @@ let controls: Column<'_, Message> = column![
   `sidebar.item_focus` as a list's current row is by `list.item_focus`, in
   the row's state, `DISABLED` too on a disabled row; kde-breeze frames an
   unselected current row alone (K278). Ctrl+Space or a Ctrl+click on the
-  chosen row leaves it chosen and unselected, the page unchanged and no
+  chosen row, at its release on the row (a list's and a table's
+  `on_deselect` too, as KDE's views of one chosen row, K447), leaves it
+  chosen and unselected, the page unchanged and no
   message sent, as KDE's page list does (K278): the bar keeps that state
   itself and frames the row, in dark a #23262a line, its leading side 24
   from the row's edge past a 16 px icon; a second Ctrl+Space or Ctrl+click,

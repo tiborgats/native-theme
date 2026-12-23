@@ -5997,7 +5997,8 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       between is no double click, each press a press on the row (K537); the 5 px count along each axis
       (K541, K542). Probe Q11, built: presses pair whatever they fall on, the pair spent by its
       double-click press (KQ-11.1, KQ-11.2); a right or middle double click leaves the first press's wait
-      running (KQ-11.4). A key's release ends none (probe G4, K444). Not measured: a second press on
+      running (KQ-11.4); Control and a double click on the chosen row clear its choice at the first release,
+      as KDE's views of one chosen row do, the double click changing nothing (KQ-11.6, K447). A key's release ends none (probe G4, K444). Not measured: a second press on
       another cell of a table's row and one with Control or Shift held; a fourth press, left then right
       orders, a right or middle double press on two rows; two taps of a finger. Crate: iced (built: the list's, the table's and the side bar's wait
       and double click, tests
@@ -6005,6 +6006,9 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `a_second_press_is_a_double_click_within_the_interval_and_five_pixels`,
       `a_press_between_makes_no_double_click`,
       `presses_pair_as_qts_and_the_view_acts_by_button_and_row`,
+      `presses_pair_as_qts_in_the_table`, `presses_pair_as_qts_in_the_side_bar`,
+      `control_click_on_the_chosen_row_clears_the_choice`,
+      `control_space_and_control_click_deselect_the_chosen_row`,
       `a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not`,
       `a_press_on_a_row_shown_in_part_shows_it_one_double_click_later`); size S; checked: K348, K362, K363,
       the ruling on the probes P1 to P8 (§2.1, §5), probes Q1, Q6, Q10 and Q11. Run: a second press on

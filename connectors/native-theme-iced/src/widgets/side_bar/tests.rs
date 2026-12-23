@@ -10,7 +10,7 @@ use native_theme::{Preset, Stroke, ThemeContext};
 use super::*;
 use crate::widgets::Icon;
 use crate::widgets::drop_down::tests::{key_event, near, over, send, send_told};
-use crate::widgets::list::tests::wait_of;
+use crate::widgets::list::tests::{clicked_in_turn, press_at, release_at, wait_of};
 use crate::widgets::scroll::scroll_look;
 use crate::widgets::text_field::tests::{El, Swatch, TestResult, Window, kde};
 
@@ -478,6 +478,104 @@ fn a_press_on_a_row_shown_in_part_shows_it_one_double_click_later() -> TestResul
         assert_eq!(offset(&window), Some(want), "{double}: at the end");
         let _ = window.redraw_at(start + wait + wait);
         assert_eq!(offset(&window), Some(want), "{double}: later");
+    }
+    Ok(())
+}
+
+/// Probe Q11 (amendment 7) on the side bar, KDE's page list, its row i
+/// shown in part, presses 100 ms apart within 3 px of each other, the
+/// application told of each choice before the next press, as a side bar's
+/// current row is its chosen one: KQ-11.1: left on row i - 1, left on row
+/// i (a double-click press on another row: a plain press there), left on
+/// row i again: a plain press, the row shown a wait after it and not
+/// before; KQ-11.4: right twice (middle twice) on row i: the second
+/// chooses nothing and leaves the first press's wait running.
+#[test]
+fn presses_pair_as_qts_in_the_side_bar() -> TestResult {
+    let r = kde();
+    let ms = r.timings.double_click_ms.ok_or("no interval")?;
+    let wait = wait_of(iced_core::time::Duration::from_millis(u64::from(ms)));
+    let tick = iced_core::time::Duration::from_millis(1);
+    let gap = iced_core::time::Duration::from_millis(100);
+    let start = iced_core::time::Instant::now();
+    let offset = |window: &Window<'_>| {
+        (window.tree.children.first())
+            .and_then(crate::widgets::scroll::offset_of)
+            .map(|offset| offset.y)
+    };
+    let made = || -> Result<_, Box<dyn std::error::Error>> {
+        let (mut window, chosen) = twenty(&r)?;
+        let _ = window.redraw_at(start);
+        Ok((window, chosen))
+    };
+    // The clicks, the side bar built again after each with the last row
+    // chosen: the time of the last.
+    let told = |window: &mut Window<'static>,
+                chosen: &Chosen,
+                clicks: &[(Point, mouse::Button)]|
+     -> Result<iced_core::time::Instant, Box<dyn std::error::Error>> {
+        let mut last = start;
+        for click in clicks {
+            let (when, _) = clicked_in_turn(window, (last, gap), &[*click]);
+            last = when;
+            // Row 0, [`twenty`]'s chosen row, while none was sent.
+            let selected = chosen.borrow().last().copied().unwrap_or_default();
+            let push = Rc::clone(chosen);
+            let rows = (0..20).map(|_| ListRow::new(label("Row")));
+            window.rebuild(
+                SideBar::new(&r, rows, selected, move |i| push.borrow_mut().push(i))?
+                    .id(widget::Id::new(ID))
+                    .into(),
+            );
+            let _ = window.redraw_at(last);
+        }
+        Ok(last)
+    };
+    let (window, _) = made()?;
+    let (bar, rows) = nodes(&window);
+    let [_, _, bottom, _] = side_bar_look(&r, true)?.view.inset;
+    let foot = bar.y + bar.height - bottom;
+    let (i, row) = (rows.iter().map(Layout::bounds).enumerate())
+        .find(|(_, row)| row.y < foot && row.y + row.height > foot)
+        .ok_or("no row shown in part")?;
+    let needed = row.y + row.height - foot;
+    let (above, on) = (
+        Point::new(row.center_x(), row.y - 2.0),
+        Point::new(row.center_x(), row.y + 1.0),
+    );
+    let (left, right, middle) = (
+        mouse::Button::Left,
+        mouse::Button::Right,
+        mouse::Button::Middle,
+    );
+
+    let (mut window, chosen) = made()?;
+    let clicks = [(above, left), (on, left), (on, left)];
+    let last = told(&mut window, &chosen, &clicks)?;
+    assert_eq!(*chosen.borrow(), vec![i - 1, i], "KQ-11.1");
+    let _ = window.redraw_at(last + wait - tick);
+    assert_eq!(
+        offset(&window),
+        Some(0.0),
+        "KQ-11.1: before the third's wait"
+    );
+    let _ = window.redraw_at(last + wait);
+    assert_eq!(offset(&window), Some(needed), "KQ-11.1: the third's wait");
+
+    for button in [right, middle] {
+        let (mut window, chosen) = made()?;
+        let first = start + gap;
+        let clicks = [(on, button), (on, button)];
+        let _ = told(&mut window, &chosen, &clicks)?;
+        assert_eq!(*chosen.borrow(), vec![i], "KQ-11.4, {button:?}");
+        let _ = window.redraw_at(first + wait - tick);
+        assert_eq!(offset(&window), Some(0.0), "KQ-11.4, {button:?}: before");
+        let _ = window.redraw_at(first + wait);
+        assert_eq!(
+            offset(&window),
+            Some(needed),
+            "KQ-11.4, {button:?}: the first press's wait runs on"
+        );
     }
     Ok(())
 }
@@ -1073,8 +1171,13 @@ fn click(window: &mut Window<'_>, i: usize) -> Result<usize, Box<dyn std::error:
 /// Ctrl+Space leaves the chosen row current and unselected and sends
 /// nothing, the page unchanged: the row is drawn unselected and framed by
 /// `sidebar.item_focus` in #23262a at K278's place; a second Ctrl+Space
-/// selects it again. A Ctrl+click on the chosen row does the same, and a
-/// plain click on it selects it again, sending nothing either.
+/// selects it again. A Ctrl+click on the chosen row does the same at its
+/// release, the row selected while the press is held (KDE's page list
+/// chooses one row: SingleSelection, probe Q11, KQ-11.6), and a plain
+/// click on it selects it again, sending nothing either. A Ctrl+click
+/// released on another row leaves the row selected. A Control double
+/// click on the chosen row leaves it unselected, the first release
+/// turning it off, the double click's press and release nothing (KQ-11.6).
 #[test]
 fn control_space_and_control_click_deselect_the_chosen_row() -> TestResult {
     let away = mouse::Cursor::Unavailable;
@@ -1090,15 +1193,42 @@ fn control_space_and_control_click_deselect_the_chosen_row() -> TestResult {
     assert!(!framed(&mut window, 0)?, "a second Ctrl+Space");
     assert_eq!(inside(&mut window, 0)?, selected, "selected again");
 
+    let left = mouse::Button::Left;
+    let centre = |window: &Window<'_>, i: usize| -> Result<Point, Box<dyn std::error::Error>> {
+        Ok(nodes(window).1.get(i).ok_or("no row")?.bounds().center())
+    };
     let mut window = Window::new(icons(1, &chosen)?, SIZE)?;
     let _ = send(&mut window, control(true), away);
-    assert_eq!(click(&mut window, 1)?, 0, "Ctrl+click on the chosen row");
+    window.a_while_later();
+    let one = centre(&window, 1)?;
+    assert_eq!(press_at(&mut window, one, left), 0, "Ctrl+press");
     assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    assert!(!framed(&mut window, 1)?, "Ctrl+press: selected");
+    assert_eq!(release_at(&mut window, one, left), 0, "its release");
     assert!(framed(&mut window, 1)?, "Ctrl+click: framed");
     let _ = send(&mut window, control(false), away);
     assert_eq!(click(&mut window, 1)?, 0, "a plain click on it");
     assert!(!framed(&mut window, 1)?, "a plain click: selected again");
     assert!(chosen.borrow().is_empty(), "nothing sent");
+
+    let mut window = Window::new(icons(1, &chosen)?, SIZE)?;
+    window.focus(ID);
+    let _ = send(&mut window, control(true), away);
+    window.a_while_later();
+    let two = centre(&window, 2)?;
+    let _ = press_at(&mut window, one, left);
+    let _ = release_at(&mut window, two, left);
+    assert!(!framed(&mut window, 1)?, "released on row 2: selected");
+
+    let mut window = Window::new(icons(1, &chosen)?, SIZE)?;
+    window.focus(ID);
+    let _ = send(&mut window, control(true), away);
+    let start = iced_core::time::Instant::now();
+    let gap = iced_core::time::Duration::from_millis(200);
+    let (_, sent) = clicked_in_turn(&mut window, (start, gap), &[(one, left), (one, left)]);
+    assert_eq!(sent, vec![[0, 0], [0, 0]], "KQ-11.6: nothing sent");
+    assert!(framed(&mut window, 1)?, "KQ-11.6: unselected");
+    assert!(chosen.borrow().is_empty(), "KQ-11.6: nothing chosen");
     Ok(())
 }
 
