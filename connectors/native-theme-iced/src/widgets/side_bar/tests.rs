@@ -901,8 +901,9 @@ fn control_space_and_control_click_deselect_the_chosen_row() -> TestResult {
 /// unselected chooses the row it reaches and selects the row it left, which
 /// the application has not yet changed, the reached row drawn selected,
 /// as is the deselected row once chosen again; a change of the chosen row
-/// by the application selects too, and so does plain Space, sending
-/// nothing. A key that cannot move leaves the row unselected and sends
+/// by the application selects too, and so does plain Space, sending the
+/// same row's choice (KP-14). A key that cannot move leaves the row
+/// unselected and sends
 /// nothing: Up, Home or Page Up on the first row, Down or End on the
 /// last, each twice (K301).
 #[test]
@@ -931,7 +932,9 @@ fn a_deselected_row_is_selected_again_by_a_key_or_a_new_choice() -> TestResult {
     let _ = send(&mut window, control_space(), away);
     assert!(framed(&mut window, 1)?, "deselected once more");
     let space = key_event(keyboard::Key::Named(key::Named::Space), Some(" "), false);
-    assert_eq!(send_told(&mut window, space, away), (true, 0), "Space");
+    chosen.borrow_mut().clear();
+    assert_eq!(send_told(&mut window, space, away), (true, 1), "Space");
+    assert_eq!(*chosen.borrow(), vec![1], "Space sends the same page");
     assert!(!framed(&mut window, 1)?, "Space selects");
 
     chosen.borrow_mut().clear();
@@ -956,6 +959,59 @@ fn a_deselected_row_is_selected_again_by_a_key_or_a_new_choice() -> TestResult {
         }
     }
     assert!(chosen.borrow().is_empty(), "{:?}", chosen.borrow());
+    Ok(())
+}
+
+/// KP-14: on the current row Ctrl+Space left unselected, Enter, the
+/// keypad's Enter and Return leave it unselected and send nothing, the
+/// page unchanged; they go on to what is round the side bar, which sends
+/// no activation of its own; Space selects it again and sends its choice,
+/// the same page, and a second Space does nothing.
+#[test]
+fn on_an_unselected_row_enter_changes_nothing_and_space_selects() -> TestResult {
+    let away = mouse::Cursor::Unavailable;
+    let chosen: Chosen = Rc::default();
+    let mut window = Window::new(icons(1, &chosen)?, SIZE)?;
+    window.focus(ID);
+    let _ = send(&mut window, control_space(), away);
+    assert!(framed(&mut window, 1)?, "unselected");
+    let enter = key_event(keyboard::Key::Named(key::Named::Enter), None, false);
+    let keypad = Event::Keyboard(keyboard::Event::KeyPressed {
+        key: keyboard::Key::Named(key::Named::Enter),
+        modified_key: keyboard::Key::Named(key::Named::Enter),
+        physical_key: key::Physical::Code(key::Code::NumpadEnter),
+        location: keyboard::Location::Numpad,
+        modifiers: keyboard::Modifiers::default(),
+        text: None,
+        repeat: false,
+    });
+    let ret = Event::Keyboard(keyboard::Event::KeyPressed {
+        key: keyboard::Key::Named(key::Named::Enter),
+        modified_key: keyboard::Key::Named(key::Named::Enter),
+        physical_key: key::Physical::Code(key::Code::Enter),
+        location: keyboard::Location::Standard,
+        modifiers: keyboard::Modifiers::default(),
+        text: Some("\r".into()),
+        repeat: false,
+    });
+    for (what, event) in [("Enter", enter), ("keypad Enter", keypad), ("Return", ret)] {
+        assert_eq!(send_told(&mut window, event, away), (false, 0), "{what}");
+        assert!(framed(&mut window, 1)?, "{what}: still unselected");
+    }
+    let space = key_event(keyboard::Key::Named(key::Named::Space), Some(" "), false);
+    assert_eq!(
+        send_told(&mut window, space.clone(), away),
+        (true, 1),
+        "Space"
+    );
+    assert_eq!(*chosen.borrow(), vec![1], "the same page");
+    assert!(!framed(&mut window, 1)?, "Space selects");
+    assert_eq!(
+        send_told(&mut window, space, away),
+        (true, 0),
+        "a second Space"
+    );
+    assert_eq!(*chosen.borrow(), vec![1], "nothing more sent");
     Ok(())
 }
 

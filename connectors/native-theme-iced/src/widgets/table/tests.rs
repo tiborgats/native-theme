@@ -3067,6 +3067,89 @@ fn a_press_shows_the_current_row_one_double_click_later() -> TestResult {
     Ok(())
 }
 
+/// KP-16: a key the table takes or a change of its scroll during the wait
+/// a press started ends the wait, and nothing is shown at its end; a
+/// change of the rows does not, and the row current at the end is shown
+/// whole, though wholly out of view. Row 1 pressed, in a view of 5.5 rows;
+/// then Down (row 2), or a wheel scroll of 10 px, before eight rows are
+/// put above the others, which move the current row out of view below.
+#[test]
+fn a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not() -> TestResult {
+    let r = kde();
+    let ms = r.timings.double_click_ms.ok_or("no interval")?;
+    let interval = iced_core::time::Duration::from_millis(u64::from(ms));
+    let tick = iced_core::time::Duration::from_millis(1);
+    let keys: Vec<u32> = (0..12).collect();
+    let inserted: Vec<u32> = (100..108).chain(keys.iter().copied()).collect();
+    let (window, _) = table_of(&r, keyed(&keys, &[], None))?;
+    let (table, _, rows) = nodes(&window);
+    let cell_at = |rows: &[Vec<Rectangle>], i: usize| {
+        rows.get(i)
+            .and_then(|row| row.first())
+            .copied()
+            .ok_or("no row")
+    };
+    let pitch = cell_at(&rows, 1)?.y - cell_at(&rows, 0)?.y;
+    let view = view_of(Layout::new(&window.node)).ok_or("no view")?;
+    let high = Length::Fixed(5.5 * pitch + table.height - view.height);
+    let spec = |keys: &[u32], selected| Spec {
+        height: high,
+        ..keyed(keys, &[], selected)
+    };
+    let start = iced_core::time::Instant::now();
+    for between in ["nothing", "Down", "wheel"] {
+        let (mut window, _) = table_of(&r, spec(&keys, None))?;
+        let _ = window.redraw_at(start);
+        let (_, _, rows) = nodes(&window);
+        let cell = cell_at(&rows, 1)?;
+        let point = Point::new(cell.center_x(), cell.center_y());
+        let _ = send(&mut window, press(), at(point));
+        let _ = send(&mut window, release(), at(point));
+        let _ = rebuilt(&mut window, &r, spec(&keys, Some(1)))?;
+        let _ = window.redraw_at(start);
+        let current = match between {
+            "Down" => {
+                let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
+                assert!(
+                    send(&mut window, down, mouse::Cursor::Unavailable),
+                    "Down taken"
+                );
+                let _ = rebuilt(&mut window, &r, spec(&keys, Some(2)))?;
+                2
+            }
+            "wheel" => {
+                let wheel = Event::Mouse(mouse::Event::WheelScrolled {
+                    delta: mouse::ScrollDelta::Pixels { x: 0.0, y: -10.0 },
+                });
+                let _ = send(&mut window, wheel, at(point));
+                1
+            }
+            _ => 1,
+        };
+        let _ = window.redraw_at(start + tick);
+        let before = scrolled_y(&window)?;
+        assert_eq!(
+            before,
+            if between == "wheel" { 10.0 } else { 0.0 },
+            "{between}"
+        );
+        let _ = rebuilt(&mut window, &r, spec(&inserted, Some(current + 8)))?;
+        let _ = window.redraw_at(start + tick + tick);
+        assert_eq!(scrolled_y(&window)?, before, "{between}: at the insert");
+        let _ = window.redraw_at(start + interval);
+        let after = scrolled_y(&window)?;
+        if between == "nothing" {
+            assert!(
+                after > before,
+                "the row out of view shown at the end: {after}"
+            );
+        } else {
+            assert_eq!(after, before, "{between}: at the end");
+        }
+    }
+    Ok(())
+}
+
 /// M14, kde-more.md K289: a reorder moves the current row with its item,
 /// its choice as it was, and scrolls nothing. In a table of 12 rows whose
 /// view holds 5, the keys turned round: row 2 current and chosen, the view

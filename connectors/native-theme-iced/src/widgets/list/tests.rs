@@ -2787,11 +2787,81 @@ fn a_press_shows_the_current_row_one_double_click_later() -> TestResult {
     Ok(())
 }
 
+/// KP-16: a key the list takes or a change of its scroll during the wait a
+/// press started ends the wait, and nothing is shown at its end; a change
+/// of the rows does not, and the row current at the end is shown whole,
+/// though wholly out of view. Row 2 pressed, in view; then Down (row 3,
+/// in view), or a wheel scroll of 10 px, before eight rows are put above
+/// the others, which move the current row out of view below.
+#[test]
+fn a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let ms = r.timings.double_click_ms.ok_or("no interval")?;
+    let interval = Duration::from_millis(u64::from(ms));
+    let tick = Duration::from_millis(1);
+    let high = six_and_a_half(&r)?;
+    let keys: Vec<u32> = (0..12).collect();
+    let inserted: Vec<u32> = (100..108).chain(keys.iter().copied()).collect();
+    let chosen: Chosen = Rc::default();
+    let list = |keys: &[u32], selected| -> Mapped<El<'static>> {
+        let list = keyed_list(&r, (keys, &[], true), selected, &chosen)?;
+        Ok(list.height(high).into())
+    };
+    let start = Instant::now();
+    for between in ["nothing", "Down", "wheel"] {
+        let mut window = Window::new(list(&keys, None)?, SIZE)?;
+        let _ = window.redraw_at(start);
+        click_row(&mut window, 2)?;
+        window.rebuild(list(&keys, Some(2))?);
+        let _ = window.redraw_at(start);
+        let current = match between {
+            "Down" => {
+                let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
+                assert!(
+                    send(&mut window, down, mouse::Cursor::Unavailable),
+                    "Down taken"
+                );
+                window.rebuild(list(&keys, Some(3))?);
+                3
+            }
+            "wheel" => {
+                let (bounds, _) = nodes(&window);
+                let wheel = Event::Mouse(mouse::Event::WheelScrolled {
+                    delta: mouse::ScrollDelta::Pixels { x: 0.0, y: -10.0 },
+                });
+                let _ = send(&mut window, wheel, at(bounds.center()));
+                2
+            }
+            _ => 2,
+        };
+        let _ = window.redraw_at(start + tick);
+        let before = scrolled_y(&window)?;
+        assert_eq!(
+            before,
+            if between == "wheel" { 10.0 } else { 0.0 },
+            "{between}"
+        );
+        window.rebuild(list(&inserted, Some(current + 8))?);
+        let _ = window.redraw_at(start + tick + tick);
+        assert_eq!(scrolled_y(&window)?, before, "{between}: at the insert");
+        let _ = window.redraw_at(start + interval);
+        let want = if between == "nothing" {
+            let needed = needed_for(&window, current + 8)?;
+            assert!(needed > before, "the current row out of view below");
+            needed
+        } else {
+            before
+        };
+        assert_eq!(scrolled_y(&window)?, want, "{between}: at the end");
+    }
+    Ok(())
+}
+
 /// R1, the end of the wait a press started: where the frame it ends at
 /// also shows the row made current in place of the removed current row
 /// at the place that held (K277 (M5)), the view shows that place, and then
-/// the row current at the end where it stands now (the limits row of R1:
-/// whatever is current at the end). Row 2 pressed in view; on the end's
+/// the row current at the end where it stands now (KP-16: a change of the
+/// rows ends no wait). Row 2 pressed in view; on the end's
 /// frame row 2 is removed and ten rows are put above the others, so its
 /// successor stands at row 12, below the view. A switch to a theme that
 /// states no interval ends a wait, and back to one that does, no row is

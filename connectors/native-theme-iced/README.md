@@ -411,8 +411,12 @@ let controls: Column<'_, Message> = column![
   message sent, as KDE's page list does (K278): the bar keeps that state
   itself and frames the row, in dark a #23262a line, its leading side 24
   from the row's edge past a 16 px icon; a second Ctrl+Space or Ctrl+click,
-  Space (not measured in a side bar: a list's, K271), a press on a row, a
-  key that moves to another row, or another `selected` select it again; a
+  Space (sending the row's choice, the same page; on a selected row Space
+  does nothing; kde-more.md KP-14), a press on a row, a key that moves to
+  another row, or another `selected` select it again; Enter and Return
+  change neither the selection nor the page, and go on to the application
+  (KDE's page list sends its activation, which the side bar has no
+  message of; KP-14); a
   key that cannot move, Up, Home or Page Up on the first row, Down or End
   on the last, leaves it unselected, the page unchanged (K301). A
   disabled chosen row is drawn unselected and framed too, in dark a
@@ -1353,19 +1357,21 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   the least that shows the current row whole, as KDE's views do
   (kde-more.md KP-1, K303): so a pressed row shown in part is shown whole
   then, and a sort, a move or an insert made before that moment is
-  followed by the scroll to the row's new place. Not measured: whether KDE
-  counts the interval from the press or from the release (the connector
-  counts from the first frame iced draws after the press, as iced's mouse
-  events carry no time; the two differ by the length of the click);
-  whether a second press starts it anew (the connector does); what a key,
-  a wheel scroll or a removal in between changes (the connector scrolls to
-  whatever row is current at the end, after what that frame shows
-  itself); whether the window losing the focus in between ends it (the
-  connector's goes on); the 10 to 130 ms the scroll came after the
-  interval in the offscreen run. A press on a disabled row or on no row,
-  and a side bar's rows, start no wait (not measured). A theme that
-  states no interval: no wait, and a press scrolls nothing; a change to
-  such a theme ends a wait.
+  followed by the scroll to the row's new place, also one wholly out of
+  view. A second press starts the wait anew, a press on the current row
+  starts it, a press on a disabled row or on no row starts none; a key the
+  view takes, or any change of its scroll (the wheel, the scroll bar, the
+  application's), ends it, and nothing is shown at its end (kde-more.md
+  KP-16); a change of the rows does not end it. KDE counts the interval
+  from the press; the connector counts from the first frame iced draws
+  after the press, as iced's mouse events carry no time. Not measured,
+  taken as the measured key (Down) and scroll: other keys, a drag of the
+  scroll bar, a press with Control or Shift. Not measured: whether the
+  window losing the focus in between ends it (the connector's goes on); a
+  side bar's rows (no wait); the 57 to 147 ms the scroll came after the
+  interval in the offscreen run. A theme that states no interval: no
+  wait, and a press scrolls nothing; a change to such a theme ends a
+  wait.
 - **Keys onto a disabled row:** a list's Home, End, Page Up and Page Down
   where the row they would reach is disabled: KDE's list does nothing,
   even with enabled rows on the way (kde-more.md K275 (2), (3)), while

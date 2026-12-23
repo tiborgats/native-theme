@@ -236,12 +236,16 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
 /// unchanged and nothing sent, as KDE's page list does (K278): the side
 /// bar keeps that itself, and draws the row without `SELECTED`, framed in
 /// #23262a under kde-breeze dark while it holds the focus (in light
-/// nothing shows, K267); a second Ctrl+Space or press with Control, Space,
-/// a press on the row, a key that moves to another row, or another
-/// `selected` select again (a key that cannot move, Up, Home or Page Up on
-/// the first row, Down or End on the last, leaves it unselected and the
-/// page unchanged, K301; Space not measured in a side bar: a list's,
-/// K271). A disabled chosen row is drawn unselected too,
+/// nothing shows, K267); a second Ctrl+Space or press with Control, Space
+/// (which sends the row's choice, the same page, and on a selected row
+/// does nothing, kde-more.md KP-14), a press on the row, a key that moves
+/// to another row, or another `selected` select again (a key that cannot
+/// move, Up, Home or Page Up on the first row, Down or End on the last,
+/// leaves it unselected and the page unchanged, K301). Enter and Return
+/// change neither the selection nor the page and go on to what is round
+/// the side bar (KDE's page list sends its activation then, KP-14; the
+/// side bar has no message of it). A disabled chosen row is drawn
+/// unselected too,
 /// framed in #222528 in dark, the list's (K275 (5), K311: KDE's page list
 /// frames its disabled current item so), whether disabled later or from
 /// the start (from the start the frame not measured: KDE's page list makes

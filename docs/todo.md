@@ -5690,12 +5690,16 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: A press on a row of a list or a table scrolls nothing) the
       connectors' lists and tables, the scroll after a press: A press on a row scrolls nothing; one
       double-click interval (`timings.double_click_ms`) after it the view shows the current item whole, as
-      KDE's views do (KP-1, K303). Not measured: whether KDE counts the interval from the press or from the
-      release, whether a second press starts it anew, what a key, a wheel scroll or a removal in between
-      changes, the 10 to 130 ms the scroll came after the interval offscreen, and a press on a disabled row,
-      on no row or on a side bar's row (no wait). Crate: iced (built: the list's and the table's wait, tests
-      `a_press_shows_the_current_row_one_double_click_later`); size S; checked: KP-1, the ruling on the probes
-      P1 to P8 (§2.1, §5). Run: probe P1b (the ruling's §6); release in the sorting: 0.8.3.
+      KDE's views do (KP-1, K303). Measured since by probe P1b (KP-16): counted from the press, anew at a
+      second press, started by a press on the current row and by none on a disabled row or on no row; a key
+      the view takes (Down) or any change of its scroll ends the wait with nothing shown; a change of the
+      rows does not. Not measured, taken as the measured key and scroll: keys other than Down, a drag of the
+      scroll bar, presses with Control or Shift; not measured: the window losing the focus in between, a side
+      bar's rows (no wait). Crate: iced (built: the list's and the table's wait, tests
+      `a_press_shows_the_current_row_one_double_click_later`,
+      `a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not`); size S; checked: KP-1, KP-16, the
+      ruling on the probes P1 to P8 (§2.1, §5). Run: KP-16's set-up with the keys, the drag and the presses
+      not measured; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: A side bar's right or middle press acts as a list's) iced's
       `SideBar`: A side bar's right or middle press acts as a list's: it chooses the row and gives the focus,
       not kept from what is round the bar (K293, K300, measured on a list); KDE's page list's right and middle

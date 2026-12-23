@@ -27,8 +27,8 @@ use super::row::{Fitted, RowLook, fill_inside, inside, paint_row};
 use super::rows::{
     Current, FOCUS_STATES, FrameLook, Keys, Move, RowPaint, RowSet, STATES, Waited, distinct,
     double_click, focus_frame, focus_homes, focus_index, index_of, is_control_space, is_disabled,
-    is_press, is_release, is_space, keeps_press, keeps_release, key_move, key_of, moved_to,
-    paint_ring, span_of, toggled, view_key,
+    is_key_press, is_press, is_release, is_space, keeps_press, keeps_release, key_move, key_of,
+    moved_to, paint_ring, scrolls, span_of, toggled, view_key,
 };
 use super::scroll::{
     DISABLED_VIEW, Scroll, ScrollLook, asked, offset_of, operate_disabled, reaches_disabled,
@@ -727,9 +727,13 @@ where
 /// (`timings.double_click_ms`), counted from the first frame iced draws
 /// after it, the table scrolls the least that shows the current cell's row
 /// whole, as KDE's views do (kde-more.md K303, KP-1), so a change of the
-/// rows made before that moment is followed to its new place; a press
-/// while the wait runs starts it anew, the window losing the focus
-/// meanwhile does not end it (not measured), and where the theme states no
+/// rows made before that moment is followed to its new place, also one
+/// wholly out of view; a press while the wait runs starts it anew, and a
+/// key the table takes or any change of its scroll ends it with nothing
+/// shown (kde-more.md KP-16; keys other than Down, a drag of a bar and
+/// presses with Control or Shift not measured, taken so), the window
+/// losing the focus meanwhile does not end it (not measured), and where
+/// the theme states no
 /// interval a press scrolls nothing and a wait ends (what is not measured:
 /// the README's *Limits*).
 /// With Control, on a cell of the chosen row, the current
@@ -1775,6 +1779,7 @@ where
         }
         operation.container(self.id.as_ref(), layout.bounds());
         let count = self.headers.len();
+        let offset = tree.children.get(count).and_then(offset_of);
         operation.traverse(&mut |operation| {
             let mut operate = |operation: &mut dyn Operation| {
                 let split = count.min(tree.children.len());
@@ -1803,6 +1808,12 @@ where
                 operate_disabled(operation, operate);
             }
         });
+        // The application's scroll ends a wait (KP-16).
+        if tree.children.get(count).and_then(offset_of) != offset
+            && let Some(state) = state_mut::<State>(tree)
+        {
+            state.current.unwait();
+        }
         self.read_scroll(tree, layout, renderer);
     }
 
@@ -1879,6 +1890,8 @@ where
                 );
             }
         }
+        let was_captured = shell.is_event_captured();
+        let offset = tree.children.get(count).and_then(offset_of);
         if !header_press
             && let (Some(child), Some(area)) =
                 (tree.children.get_mut(count), layout.children().last())
@@ -1887,9 +1900,15 @@ where
                 child, event, area, cursor, renderer, clipboard, shell, viewport,
             );
         }
+        let moved_by_user =
+            scrolls(event) && tree.children.get(count).and_then(offset_of) != offset;
         let Some(state) = state_mut::<State>(tree) else {
             return;
         };
+        // The user's scroll ends a wait (KP-16).
+        if moved_by_user {
+            state.current.unwait();
+        }
         let over = cursor.is_over(layout.bounds());
         let mut reveal = None;
         let mut ended = None;
@@ -2045,6 +2064,10 @@ where
             shell.request_redraw();
         }
         state.over = over;
+        // A key the view takes ends a wait (KP-16).
+        if is_key_press(event) && !was_captured && shell.is_event_captured() {
+            state.current.unwait();
+        }
         // Where a row's place before a change of the rows is not known, its
         // place now; the row current at the end of a wait after what this
         // event shows.
