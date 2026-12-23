@@ -870,13 +870,13 @@ where
     /// current cell's own row is gone and other rows are kept, the first row
     /// not disabled after it, else, where no row follows, the new last row,
     /// is made current, in the same column, and, where the application
-    /// names no chosen row, chosen and scrolled just so far that it is
-    /// wholly in view at the place it held before the removal (K275 (7),
-    /// K277 (M5); where
-    /// every row after it is disabled, the nearest before it, not measured;
-    /// several rows removed at once not measured); in a disabled table it
-    /// is made current alone, neither chosen nor scrolled into view (not
-    /// measured: K275 and K277 measured a focused, enabled view); where none
+    /// names no chosen row, chosen and scrolled to the place it held before
+    /// the removal, just so far that that place is wholly in view, clamped:
+    /// from below the view that shows it, from above it leaves it one row
+    /// above the view, as KDE's table does (K275 (7), K277 (M5), KA1-20;
+    /// where every row after it is disabled, the nearest before it, not
+    /// measured; several rows removed at once not measured); in a disabled
+    /// table too (KA1-10); where none
     /// of the rows is kept, none is current until a key (K273 (5)), and the
     /// column of the cell next made current is the first. Without a key for
     /// every row, or where two rows have one key, the current row keeps its
@@ -1920,12 +1920,9 @@ where
             // The row made current in place of a removed one is chosen and
             // shown at the place it held before the removal (K275 (7), K277
             // (M5), the ruling's Addendum 2), where the application names
-            // no chosen row, no cell is pressed and the table is enabled (a
-            // disabled one not measured).
-            if self.shared.enabled
-                && pressed_cell.is_none()
-                && !self.selected.is_some_and(|chosen| rows.enabled(chosen))
-            {
+            // no chosen row and no cell is pressed, in a disabled table too
+            // (KA1-10).
+            if pressed_cell.is_none() && !self.selected.is_some_and(|chosen| rows.enabled(chosen)) {
                 shell.publish((self.on_select)(row));
                 reveal = Some((row, was));
             }

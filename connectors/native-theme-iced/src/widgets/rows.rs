@@ -617,12 +617,12 @@ impl<'a, Message, Renderer> ListRow<'a, Message, Renderer> {
     /// row is gone and other rows are kept, the first row not disabled
     /// after it, else, where no row follows, the new last row, is made
     /// current and, where the application names no chosen row, chosen and
-    /// scrolled just so far that it is wholly in view at the place it held
-    /// before the removal (K275 (7), K277 (M5); where every row after it is
+    /// scrolled to the place it held before the removal, just so far that
+    /// that place is wholly in view, clamped: from below the view that shows
+    /// it, from above it leaves it one row above the view, as KDE's list
+    /// does (K275 (7), K277 (M5), KA1-20; where every row after it is
     /// disabled, the nearest before it, not measured; several rows removed
-    /// at once not measured); in a disabled list it is made current alone,
-    /// neither chosen nor scrolled into view (not measured: K275 and K277
-    /// measured a focused, enabled view);
+    /// at once not measured); in a disabled list too (KA1-10);
     /// where none of the rows is kept, none is current until a key (K273
     /// (5)). Where a row has no key or two rows have one, the current row
     /// keeps its number. A side bar's
@@ -1311,12 +1311,9 @@ where
                 // The row made current in place of a removed one is chosen
                 // and shown at the place it held before the removal (K275
                 // (7), K277 (M5), the ruling's Addendum 2), where the
-                // application names no chosen row, no row is pressed and
-                // the list is enabled (a disabled one not measured).
-                if self.enabled
-                    && pressed.is_none()
-                    && !self.selected.is_some_and(|chosen| rows.enabled(chosen))
-                {
+                // application names no chosen row and no row is pressed, in
+                // a disabled list too (KA1-10).
+                if pressed.is_none() && !self.selected.is_some_and(|chosen| rows.enabled(chosen)) {
                     shell.publish((self.on_select)(row));
                     reveal = Some((row, was));
                 }

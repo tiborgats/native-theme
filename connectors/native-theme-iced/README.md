@@ -428,10 +428,11 @@ let controls: Column<'_, Message> = column![
   its row where rows are added or removed before it, stays where they are
   added or removed after it, and where its own row is removed the first
   row not disabled after it, else the new last row, is made current,
-  chosen and scrolled just so far that it is wholly in view at the place it
-  held before the removal (in a disabled view made current alone, neither
-  chosen nor scrolled; that and several rows removed at once not
-  measured); where
+  chosen and scrolled to the place it held before the removal, just so far
+  that that place is wholly in view, clamped: from below the view that
+  shows it, from above it leaves it one row above the view, as KDE does
+  (KA1-20); in a disabled view too (KA1-10; several rows removed at once
+  not measured); where
   none of the rows is kept none is current until a key (K273, K275,
   K277); without a key for every row, or with two rows of one key, it
   keeps its number (see Limits);

@@ -2619,24 +2619,20 @@ fn scrolled_y(window: &Window<'_>) -> Result<f32, Box<dyn std::error::Error>> {
 /// its new place needs (KDE: 3 rows, where its new place needs 2);
 /// removing row 1 chooses the old row 2, in view at both places, and
 /// nothing scrolls. Where the application names its own chosen row,
-/// nothing is chosen and nothing scrolls; nor in a disabled table (not
-/// measured), where the row after the removed one is made current alone:
-/// enabled again and given the focus, the table rings that row's first
-/// cell in kde-breeze dark where it is wholly in view, and Space chooses
-/// it.
+/// nothing is chosen and nothing scrolls. A disabled table does the same
+/// as an enabled one (KA1-10).
 #[test]
 fn removing_the_current_row_scrolls_its_successor_into_view() -> TestResult {
     let r = kde();
-    let dark = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
     let now = iced_core::time::Instant::now;
     let keys: Vec<u32> = (0..12).collect();
     let without = |gone: u32| -> Vec<u32> { keys.iter().copied().filter(|k| *k != gone).collect() };
-    for (gone, renamed, enabled, want, made) in [
-        (5, None, true, Some(6_usize), 6),
-        (1, None, true, Some(1), 1),
-        (5, Some(0), true, None, 0),
-        (5, None, false, None, 6),
-        (1, None, false, None, 1),
+    for (gone, renamed, enabled, want) in [
+        (5, None, true, Some(6_usize)),
+        (1, None, true, Some(1)),
+        (5, Some(0), true, None),
+        (5, None, false, Some(6)),
+        (1, None, false, Some(1)),
     ] {
         let what = format!("row {gone}, named {renamed:?}, enabled {enabled}");
         let current = usize::try_from(gone)?;
@@ -2674,20 +2670,6 @@ fn removing_the_current_row_scrolls_its_successor_into_view() -> TestResult {
             let new = needed_for(&window, row)?;
             assert!(new > 0.0, "{what}: row 6 partly out of view");
             assert!(needed > new, "{what}: {needed} past {new}");
-        }
-        if !enabled {
-            let log = rebuilt(&mut window, &dark, keyed(&without(gone), &[5], None))?;
-            tab_in(&mut window);
-            if needed_for(&window, made)? <= 0.0 {
-                assert!(
-                    ringed_cell(&mut window, (made, 0), FOCUS_LINE)?,
-                    "{what}: row {made} current"
-                );
-            }
-            assert!(log.borrow().is_empty(), "{what}: nothing chosen");
-            let space = key_event(keyboard::Key::Named(key::Named::Space), Some(" "), false);
-            let _ = send(&mut window, space, mouse::Cursor::Unavailable);
-            assert_eq!(*log.borrow(), vec![Sent::Row(made)], "{what}: Space");
         }
     }
     Ok(())
