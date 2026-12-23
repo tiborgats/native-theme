@@ -958,7 +958,13 @@ fn a_short_progress_fill_is_clipped_to_its_value() -> TestResult {
                     .map(|rect| (s.clip_rect, rect))
             })
             .ok_or("no fill")?;
-        assert_eq!(rect.width(), drawn - 2.0 * inset, "{progress}");
+        // the line's 1.001 puts the ends in f32's rounding
+        let narrowed = drawn - 2.0 * inset;
+        assert!(
+            (rect.width() - narrowed).abs() < 1e-4,
+            "{progress}: {} != {narrowed}",
+            rect.width()
+        );
         let seen = clip.intersect(rect).width().max(0.0);
         let want = (f32::min(shown, drawn - inset) - inset).max(0.0);
         assert!((seen - want).abs() < 0.01, "{progress}: {seen}");

@@ -530,7 +530,7 @@ Not read from a comment: probe Q13 (`kde-measure/batch/q13-rows.md`, K558, K559)
 
 ## gpui, probe Q16's keys in a dialog's text (2026-12-23)
 
-Not read from a comment: probe Q16 (`kde-measure/batch/q16-rows.md`, KQ-16.4) against gpui-base's text area.
+Not read from a comment: probe Q16 (K584) against gpui-base's text area.
 
 | file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
 |---|---|---|---|---|---|---|---|---|

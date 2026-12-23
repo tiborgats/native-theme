@@ -785,7 +785,7 @@ fn enter_in_a_dialogs_text_area_breaks_the_line(base: &mut TestAppContext) {
     }
 }
 
-/// Probe Q16 (KQ-16.4 to KQ-16.6): in a dialog, Control with Enter or with
+/// Probe Q16 (K584 to K586): in a dialog, Control with Enter or with
 /// keypad Enter (K585) in a text area or a text field accepts the dialog
 /// through its accepting button and leaves the text as it was; Shift with
 /// Enter breaks a text area's line and leaves a text field's dialog open,

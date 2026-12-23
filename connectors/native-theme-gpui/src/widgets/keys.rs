@@ -51,7 +51,7 @@ pub(super) const ACCEPT: &str = "NativeDialogAccept";
 pub(super) const CLOSE: &str = "NativeDialogClose";
 /// A dialog of ours, which Control with Enter accepts from wherever its
 /// focus is, a text area's too, as the shortcut KDE's dialog gives its
-/// accepting button (probe Q16, KQ-16.5, KQ-16.6).
+/// accepting button (probe Q16, K585, K586).
 pub(super) const DIALOG: &str = "NativeDialog";
 
 /// A number field, KDE's spin box, which steps by Page Up and Page Down

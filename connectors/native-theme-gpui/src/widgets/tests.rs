@@ -428,7 +428,7 @@ fn the_checkbox_look_is_the_presets_values() -> crate::Mapped<()> {
     assert_eq!(kbl.indicator, px(16.));
     assert_eq!(
         kbl.mark_stroke,
-        Some(px(2.)),
+        Some(px(2.002)),
         "Breeze's check pen (docs/platform-facts.md §2.5)"
     );
     let md = CheckboxLook::of(
@@ -931,8 +931,8 @@ fn a_tab_bar_paints_tab_theme() -> crate::Mapped<()> {
     }
     let look = TabLook::of(&preset_resolved(Preset::KdeBreeze, &ThemeContext::dark()))?;
     assert_ne!(look.idle, look.bar);
-    assert_eq!(look.padding_left_stated, Some(px(7.)));
-    assert_eq!(look.padding_left, px(7.), "0.8.2's field, as stated");
+    assert_eq!(look.padding_left_stated, Some(px(6.999)));
+    assert_eq!(look.padding_left, px(6.999), "0.8.2's field, as stated");
     Ok(())
 }
 
@@ -4936,7 +4936,7 @@ fn a_disabled_slider_is_inert(cx: &mut TestAppContext) {
 }
 
 /// E8: `ThumbOutline::of` follows the theme (S7): kde-breeze light
-/// states the thumb's stroke at rest, 1 wide, and its colour for `HOVER` and
+/// states the thumb's stroke at rest, 1.001 wide, and its colour for `HOVER` and
 /// for `FOCUSED`, each a band colour, the disabled thumb keeping its rest
 /// one alone; a hover or focus colour unset (a rule for no state restating
 /// the stroke at rest clears the preset's state rules) is the rest one; a
@@ -4950,9 +4950,12 @@ fn a_thumb_outline_follows_the_theme() -> crate::Mapped<()> {
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
     let s = &r.slider;
     let rest = s.thumb(WidgetState::NONE);
-    assert_eq!(stroke_width(&rest, "slider.thumb(NONE).stroke.width")?, 1.);
+    assert_eq!(
+        stroke_width(&rest, "slider.thumb(NONE).stroke.width")?,
+        1.001
+    );
     let o = ThumbOutline::of(&r, false)?;
-    assert_eq!(o.map(|o| o.width), Some(px(1.)));
+    assert_eq!(o.map(|o| o.width), Some(px(1.001)));
     assert_eq!(
         o.and_then(|o| o.rest),
         Some(stroke_color(&rest, "slider.thumb(NONE).stroke.color")?)
@@ -5095,7 +5098,7 @@ fn the_thumb_outline_is_the_themes(cx: &mut TestAppContext) {
         (
             Some("#d1d1d2ff".to_owned()),
             Some("#3daee9ff".to_owned()),
-            Some(px(1.))
+            Some(px(1.001))
         ),
         "kde-breeze light's thumb outline"
     );
@@ -5174,7 +5177,7 @@ fn a_band_without_a_colour_takes_the_thumbs_hover(cx: &mut TestAppContext) {
             .ok()
             .flatten()
             .map(|o| o.width),
-        Some(px(1.)),
+        Some(px(1.001)),
         "kde-breeze light states the outline's width"
     );
     assert!(
