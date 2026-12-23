@@ -3211,6 +3211,52 @@ fn below_one_a_fading_part_with_an_inner_shadow_lies_on_its_span() -> Mapped<()>
     Ok(())
 }
 
+/// Below scale 1 a part with an inner shadow ends its fill where the plain
+/// path does, at its pen's centre (K448): at 0.75 and 0.6, with an inner
+/// shadow that darkens only its top (2 down, no blur), its lower half and
+/// what lies round it are the part's pixels with no shadow, within 1 step
+/// (its pen laid over the shadow in a pass of its own, a float blend where
+/// the plain path lays it with the fill in Qt's 8-bit arithmetic).
+#[test]
+fn below_one_an_inner_shadow_keeps_the_fill_to_the_pens_centre() -> Mapped<()> {
+    let mut part = PartStyle::default();
+    part.fill = Paint::Solid(rgb(0xeff0f1));
+    part.stroke = Stroke::uniform_aligned(1.0, rgb(0x3daee9), StrokeAlign::Inside);
+    part.corners = Corners::uniform(3.0);
+    part.stated = PartStated::FILL | PartStated::STROKE | PartStated::CORNERS;
+    let plain = Look::of(&part, "test", None)?;
+    part.shadows = Some(Arc::from([ShadowLayer {
+        offset_x: 0.0,
+        offset_y: 2.0,
+        blur: 0.0,
+        spread: 0.0,
+        color: ModelColor::new(0.0, 0.0, 0.0, 0.3),
+        inset: true,
+    }]));
+    part.stated |= PartStated::SHADOWS;
+    let shaded = Look::of(&part, "test", None)?;
+    let bounds = Rectangle::new(Point::new(10.0, 10.0), Size::new(40.0, 24.0));
+    for scale in [0.75_f32, 0.6] {
+        let shot = |look: &Look| part_shot(look, bounds, Some(bounds), scale, 0xffffff);
+        let ((plain, wide), (shaded, _)) = (shot(&plain), shot(&shaded));
+        let (top, bottom) = crate::scale::span(bounds.y, bounds.height, scale);
+        let middle = ((top + bottom) / 2.0) as usize;
+        let rows = middle..bottom as usize + 2;
+        let differ: Vec<_> = rows
+            .flat_map(|y| (0..wide).map(move |x| (x, y)))
+            .filter_map(|(x, y)| {
+                let i = (y * wide + x) * 4;
+                let (a, b) = (plain.get(i..i + 3)?, shaded.get(i..i + 3)?);
+                let off = a.iter().zip(b).map(|(a, b)| a.abs_diff(*b)).max()?;
+                (off > 1).then_some((x, y, off))
+            })
+            .take(6)
+            .collect();
+        assert!(differ.is_empty(), "{scale}: {differ:?}");
+    }
+    Ok(())
+}
+
 /// [`a_line_round_its_corners_fades_with_no_line_under_the_fill`] at
 /// `scale`, stated.
 fn fades_with_no_line_under_the_fill(scale: f32) -> Mapped<()> {

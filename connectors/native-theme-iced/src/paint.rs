@@ -953,6 +953,7 @@ fn paint_part_in<Renderer: iced_core::Renderer>(
                 radii,
                 fill.map(|fill| (fill, insets)),
                 line,
+                true,
                 scale,
             )
         {
@@ -960,6 +961,7 @@ fn paint_part_in<Renderer: iced_core::Renderer>(
         }
     }
     // An inner shadow lies between the fill and the line: the fill as cells,
+    // ending where the plain path's does (below 1 at its pen's centre, K448),
     // the shadow, then the line as cells over it, each cut to the device span
     // of the widget its painter states; a fade lays each at its opacity.
     let line = match &look.line {
@@ -980,7 +982,8 @@ fn paint_part_in<Renderer: iced_core::Renderer>(
             bounds,
             radii,
             fill.map(|fill| (fill, insets)),
-            None,
+            line,
+            false,
             scale,
         )
     {
@@ -992,6 +995,7 @@ fn paint_part_in<Renderer: iced_core::Renderer>(
                 radii,
                 None,
                 Some((width, color, align)),
+                true,
                 scale,
             )
             && let Some(line) = &look.line
@@ -1854,14 +1858,17 @@ fn lay<Renderer: iced_core::Renderer>(
 /// below scale 1 where it ends at or inside it (probe G7, K448), and the
 /// pen over it ([`qt_line`]), as cells
 /// ([`lay`]): each pixel once, the pen over an opaque brush that covers the
-/// whole pixel in Qt's 8-bit arithmetic. `false`, drawing nothing, where
-/// it cannot be laid so.
+/// whole pixel in Qt's 8-bit arithmetic; the pen not laid where `pen` is
+/// false, its line then only where the fill ends (a part with an inner
+/// shadow, whose line is laid over the shadow). `false`, drawing nothing,
+/// where it cannot be laid so.
 fn qt_part<Renderer: iced_core::Renderer>(
     renderer: &mut Renderer,
     bounds: Rectangle,
     radii: [f32; 4],
     fill: Option<(Color, [f32; 4])>,
     line: Option<(f32, Color, LineAlign)>,
+    pen: bool,
     scale: f32,
 ) -> bool {
     let mut passes = Vec::with_capacity(2);
@@ -1908,7 +1915,7 @@ fn qt_part<Renderer: iced_core::Renderer>(
         };
         passes.push(qt_fill(path, color, scale));
     }
-    if let Some(line) = line {
+    if let Some(line) = line.filter(|_| pen) {
         passes.push(line.pen);
     }
     lay(renderer, &passes, scale)
@@ -2145,6 +2152,7 @@ pub(crate) fn paint_indicator<Renderer: iced_core::Renderer>(
                 radii,
                 fill.map(|fill| (fill, drawn.fill_insets())),
                 line,
+                true,
                 crate::scale::current(),
             )
         {
