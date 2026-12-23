@@ -190,6 +190,10 @@ pub(crate) fn overrides_from_kdeglobals(
     let icon_theme = icon_theme(ini).map(Arc::from);
     // The sizes are the named theme's: without a theme they are dropped with it.
     let icon_sizes = icon_sizes.filter(|_| icon_theme.is_some());
+    let (double_click_ms, diagnostics) = match double_click_interval(ini) {
+        Ok(interval) => (interval, Vec::new()),
+        Err(diagnostic) => (None, vec![diagnostic]),
+    };
     SystemOverrides {
         color_schemes: stated(colors)
             .map(|colors| ((scheme, Contrast::Normal), colors))
@@ -214,6 +218,8 @@ pub(crate) fn overrides_from_kdeglobals(
         icon_sizes,
         // A non-finite factor refused.
         animation_scale: animation_duration_factor(ini).filter(|value| value.is_finite()),
+        double_click_ms,
+        diagnostics,
         ..caret_blink(ini)
     }
 }
@@ -540,6 +546,30 @@ fn animation_duration_factor(ini: &Ini) -> Option<f32> {
     ini.get("KDE", "AnimationDurationFactor")
         .and_then(|value| value.trim().parse::<f32>().ok())
 }
+
+/// The double-click interval `ini` states, `[KDE] DoubleClickInterval` in
+/// milliseconds, which Plasma's platform theme hands to Qt (kde-more.md K83;
+/// measured, the key absent 400, `250` 250, `900` 900 in
+/// `QStyleHints.mouseDoubleClickInterval()`: `kde-measure/batch/` KP-15). No
+/// key states nothing (the preset's 400 applies); a value that is not a
+/// whole number of milliseconds states nothing either and is reported.
+fn double_click_interval(ini: &Ini) -> Result<Option<u32>, DiagnosticEntry> {
+    let Some(value) = ini.get("KDE", "DoubleClickInterval") else {
+        return Ok(None);
+    };
+    value.trim().parse::<u32>().map(Some).map_err(|_| {
+        DiagnosticEntry::new(
+            KDEGLOBALS_SOURCE,
+            format!(
+                "[KDE] DoubleClickInterval {value:?} is not a whole number of milliseconds; the double-click interval is not read"
+            ),
+        )
+    })
+}
+
+/// The source of the diagnostics of a kdeglobals setting the reader cannot
+/// read ([`double_click_interval`]).
+const KDEGLOBALS_SOURCE: &str = "kdeglobals";
 
 /// The font rendering `ini` states in `[General]`, where Plasma's font
 /// settings write the user's choice before handing it to fontconfig

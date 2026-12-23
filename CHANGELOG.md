@@ -176,6 +176,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **native-theme**: a watcher's burst of changes that never pauses for 300 ms fires at the latest 2000 ms after its first message, on Linux, macOS and Windows; on Windows a burst past its longest wait fires at its next event, where a stream of posted messages could put it off for ever.
 - **native-theme**: one icon search order, the freedesktop lookup's (`freedesktop-icons` 0.4.0: the data dirs, the data home, `~/.icons`), for the theme's index, its inheritance chain, `FollowsColorScheme` and the KDE icon sizes alike, so all come from the copy the icons come from; the user's KDE icon theme and its sizes hold in both schemes, KDE having one icon theme setting; Lucide's window maximize and restore icons are its square and copy glyphs, not the full-screen ones.
 - **native-theme**: the KDE reader reads a KConfig boolean as `KConfigGroup::readEntry` does: false only for `false`, `no`, `off` and `0` in any case, every other value true, an empty one included.
+- **native-theme**: the KDE reader reads kdeglobals' `[KDE] DoubleClickInterval` into `timings.double_click_ms`, as Plasma hands it to Qt (K83, measured: 250 gives 250, 900 gives 900); without the key kde-breeze's 400 stays, and a value that is not a whole number of milliseconds is reported in the read's diagnostics, not read.
+- **native-theme**: kde-breeze's checked box and radio button in a background window are filled from the Inactive Highlight as Qt holds it, in 16 bits: #eaf3f9 in light, where the 8-bit colour gave #eaf3fa (K317); a selected row under the pointer in a view without the focus is #1e485e in dark, where it was #1e475d (K307).
 
 ## [0.8.2] - 2026-12-13
 

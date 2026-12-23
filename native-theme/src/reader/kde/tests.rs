@@ -439,6 +439,43 @@ fn scalars_as_the_0_7_2_reader_parses_them() {
     assert_eq!(blink("[KDE]\nCursorBlinkRate=0\n"), (None, Some(0)));
     assert_eq!(blink("[KDE]\nCursorBlinkRate=fast\n"), (None, None));
 
+    // DoubleClickInterval (kde-more.md K83, KP-15): read as written; no key states nothing; a
+    // value that is not a whole number of milliseconds states nothing and is reported.
+    for (content, want) in [
+        ("[KDE]\nDoubleClickInterval=250\n", Some(250)),
+        ("[KDE]\nDoubleClickInterval=900\n", Some(900)),
+        ("[KDE]\nDoubleClickInterval= 400 \n", Some(400)),
+        ("[KDE]\nCursorBlinkRate=1000\n", None),
+    ] {
+        let o = read(content);
+        assert_eq!(o.double_click_ms, want, "{content:?}");
+        assert!(o.diagnostics.is_empty(), "{content:?}");
+    }
+    for value in ["slow", "-250", "250.5", ""] {
+        let o = read(&format!("[KDE]\nDoubleClickInterval={value}\n"));
+        assert_eq!(o.double_click_ms, None, "{value:?}");
+        assert_eq!(
+            o.diagnostics,
+            [DiagnosticEntry::new(
+                "kdeglobals",
+                format!(
+                    "[KDE] DoubleClickInterval {value:?} is not a whole number of milliseconds; the double-click interval is not read"
+                )
+            )],
+            "{value:?}"
+        );
+    }
+    let interval = |content: &str| {
+        crate::preset::Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(read(content))
+            .resolve(&ThemeContext::light())
+            .timings
+            .double_click_ms
+    };
+    assert_eq!(interval("[KDE]\nDoubleClickInterval=250\n"), Some(250));
+    assert_eq!(interval(BREEZE_LIGHT), Some(400));
+    assert_eq!(interval("[KDE]\nDoubleClickInterval=slow\n"), Some(400));
+
     // AnimationDurationFactor: the value, a non-finite one refused.
     assert_eq!(
         read("[KDE]\nAnimationDurationFactor=0\n").animation_scale,
