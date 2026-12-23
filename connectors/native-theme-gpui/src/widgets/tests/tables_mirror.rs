@@ -2838,6 +2838,16 @@ fn ringed_in(cx: &mut TestAppContext, rtl: bool) {
 /// [`PartedThree`] in a [`TablePlace`] 400 wide and 200 high, a table that
 /// selects cells, after its first frames, its window active.
 fn cells_window(cx: &mut TestAppContext, rtl: bool) -> (&mut VisualTestContext, PartedState) {
+    cells_window_under(cx, rtl, |_| {})
+}
+
+/// [`cells_window`] with `edit` applied to kde-breeze dark's resolved theme
+/// before it is installed.
+fn cells_window_under(
+    cx: &mut TestAppContext,
+    rtl: bool,
+    edit: impl FnOnce(&mut native_theme::ResolvedTheme),
+) -> (&mut VisualTestContext, PartedState) {
     let direction = if rtl {
         gpui_base::LayoutDirection::Rtl
     } else {
@@ -2846,9 +2856,11 @@ fn cells_window(cx: &mut TestAppContext, rtl: bool) -> (&mut VisualTestContext, 
     cx.update(|cx| direction.set_global(cx));
     let held: Rc<RefCell<Option<PartedState>>> = Rc::default();
     let kept = held.clone();
-    let cx = window_with(
+    let cx = window_with_resolved(
         cx,
-        Some((Preset::KdeBreeze, ThemeContext::dark())),
+        Preset::KdeBreeze,
+        ThemeContext::dark(),
+        edit,
         Box::new(move |window, cx| {
             let parts = TableParts::of(cx, gpui_component::Size::default());
             let source_parts = parts.clone();
@@ -5467,9 +5479,12 @@ fn a_selected_rows_section_and_a_press_then_down(cx: &mut TestAppContext) {
 }
 
 /// Review 20 of the gpui lane, M3: under kde-breeze dark with row 1
-/// selected, its section of the strip draws its lines as
-/// `list.header_separator(SELECTED)` over the section's own selected fill
-/// (one quad, its border over its fill): KDE's #566a76 (kde-more.md K152).
+/// selected, its section of the strip shows its lines over the section's
+/// own selected fill as KDE's #566a76 (kde-more.md K152). A pin of K152's
+/// composite: kde-breeze's `list.header_separator` is one see-through
+/// colour at every state but DISABLED, which the strip already laid over
+/// its own fill before the section took its line by its state; that it
+/// takes it so is `a_selected_rows_section_takes_its_states_separator`'s.
 /// The column headers' line over a selected section is
 /// `tables::a_sections_line_lies_over_its_own_fill`'s.
 #[gpui::test]
@@ -5508,6 +5523,119 @@ fn a_selected_rows_section_lays_its_line_over_its_own_fill(cx: &mut TestAppConte
         format!("#{:06x}", super::laid_over(line, under)),
         "#566a76",
         "the line over the fill"
+    );
+}
+
+/// The colour and the widths of the line row `row`'s section of the strip
+/// draws, the quad laid at the section's bounds with a border seen, in the
+/// window's device pixels; `None` where none is laid.
+fn strip_line(
+    cx: &mut VisualTestContext,
+    row: usize,
+) -> Option<(gpui::Hsla, gpui::Edges<gpui::ScaledPixels>)> {
+    let selector = match row {
+        0 => "native-row-header-0",
+        1 => "native-row-header-1",
+        _ => "native-row-header-2",
+    };
+    let section = bounds(cx, selector);
+    cx.update(|window, _| {
+        let section = section.scale(window.scale_factor());
+        let near = |a: gpui::ScaledPixels, b: gpui::ScaledPixels| (a.0 - b.0).abs() < 0.01;
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| {
+                q.border_color.a > 0.0
+                    && near(q.bounds.left(), section.left())
+                    && near(q.bounds.top(), section.top())
+                    && near(q.bounds.right(), section.right())
+                    && near(q.bounds.bottom(), section.bottom())
+            })
+            .map(|q| (q.border_color, q.border_widths))
+            .next_back()
+    })
+}
+
+/// Review 21 of the gpui lane, M1 (review 20's S3): below scale 1 a
+/// section of the strip draws its inner and its bottom line one device
+/// pixel wide in `list.header_separator`'s colour at `separator.thickness` ×
+/// s of its alpha, as KDE's header draws its lines there (kde-more.md K152,
+/// one device pixel at about alpha s; the ruling on scales below 1, rule A),
+/// at 0.5 and 0.3 under kde-breeze dark, not at the colour's whole alpha.
+#[gpui::test]
+fn below_scale_one_the_strips_lines_are_one_device_pixel_at_the_scales_share(
+    cx: &mut TestAppContext,
+) {
+    use native_theme::WidgetState;
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::dark());
+    let line = fill_stated(
+        &r.list.header_separator(table_at(WidgetState::NONE)),
+        "list.header_separator",
+    );
+    let thickness = r.separator.thickness;
+    let (cx, _) = cells_window(cx, false);
+    for scale in [0.5_f32, 0.3] {
+        cx.simulate_scale_factor_change(scale);
+        redraw(cx);
+        redraw(cx);
+        let drawn = strip_line(cx, 1);
+        let Some((colour, widths)) = drawn else {
+            panic!("{scale}: row 1's section lays no line");
+        };
+        assert_eq!(
+            colour,
+            gpui::Hsla {
+                a: line.a * (thickness * scale),
+                ..line
+            },
+            "{scale}: the line's colour at the scale's share"
+        );
+        assert_eq!(
+            [widths.right, widths.bottom],
+            [gpui::ScaledPixels(1.0); 2],
+            "{scale}: the inner and the bottom line one device pixel"
+        );
+        assert_eq!(
+            [widths.left, widths.top],
+            [gpui::ScaledPixels(0.0); 2],
+            "{scale}: no line at the outer side or the top"
+        );
+    }
+}
+
+/// Review 21 of the gpui lane, M1: a section of the strip takes
+/// `list.header_separator` at its own state, `SELECTED` in a selected row's
+/// section, at rest elsewhere. kde-breeze states one colour at both, so the
+/// theme is patched to state an opaque blue at `SELECTED`.
+#[gpui::test]
+fn a_selected_rows_section_takes_its_states_separator(cx: &mut TestAppContext) {
+    use native_theme::{Color, ListRule, Paint, PartPatch, ThemePatch, WidgetState};
+    let blue = Color::rgb(0.0, 0.0, 1.0);
+    let (cx, state) = cells_window_under(cx, false, |r| {
+        r.apply_patch(
+            &ThemePatch::new().list(
+                ListRule::new()
+                    .states(WidgetState::SELECTED)
+                    .header_separator(PartPatch::new().fill(Paint::Solid(blue))),
+            ),
+        );
+    });
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::dark());
+    let rest = fill_stated(
+        &r.list.header_separator(table_at(WidgetState::NONE)),
+        "list.header_separator",
+    );
+    cx.update(|_, cx| state.update(cx, |table, cx| table.set_selected_row(1, cx)));
+    redraw(cx);
+    assert_eq!(
+        strip_line(cx, 1).map(|(colour, _)| colour),
+        Some(crate::hsla(blue)),
+        "the selected row's section"
+    );
+    assert_eq!(
+        strip_line(cx, 0).map(|(colour, _)| colour),
+        Some(rest),
+        "a section at rest"
     );
 }
 
