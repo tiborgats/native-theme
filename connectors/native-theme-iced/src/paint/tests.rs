@@ -1729,14 +1729,24 @@ fn an_edge_pixel_under_a_line_mixes_by_area() {
 /// with the fill, the box in the line over the fill, so the shadow's cell
 /// on the bottom edge's row of K1's shadow at 1.25 is the shadow's own
 /// alpha `a`: times `1 − c` it is the bare box's cell `a·(1 − c)` within
-/// one step off the corners, and on the whole row, the corner columns
-/// included, it is the cell under the same opaque fill with no line, whose
-/// open share `1 − c` gives `a` at every cover.
+/// one step on the whole row, the corner columns included, `c` each pixel's
+/// own cover by the box (review 27, minor 1); and it is the cell under the
+/// same opaque fill with no line, whose open share `1 − c` gives `a` at
+/// every cover.
 #[test]
-fn an_opaque_fill_under_an_inside_line_takes_the_whole_shadow() {
+fn an_opaque_fill_under_an_inside_line_takes_the_whole_shadow() -> Result<(), String> {
     let case = &kde_cases()[0];
     let scale = 1.25;
-    let (row, c) = (62, 0.5_f32);
+    let row = 62;
+    let s = f64::from(scale);
+    let r = case.radius * s;
+    let boxed = Shape {
+        left: 10.0 * s,
+        top: 10.0 * s,
+        right: 110.0 * s,
+        bottom: 50.0 * s,
+        radii: [r; 4],
+    };
     let base = part_of(case);
     let bare = quads_of(&base, Some(scale));
     let mut filled = base.clone();
@@ -1747,8 +1757,8 @@ fn an_opaque_fill_under_an_inside_line_takes_the_whole_shadow() {
     lined.stroke = Stroke::uniform(1.0, ModelColor::new(0.2, 0.3, 0.4, 1.0));
     lined.stated |= PartStated::STROKE;
     let quads = quads_of(&lined, Some(scale));
-    let corner = (case.radius * f64::from(scale)).ceil() as i32 + 2;
     let mut seen = 0;
+    let mut corners = 0;
     for x in 0..150 {
         let (Some(drawn), Some(fill_alone)) = (
             cell_alpha(&quads, scale, (x, row)),
@@ -1759,15 +1769,21 @@ fn an_opaque_fill_under_an_inside_line_takes_the_whole_shadow() {
         seen += 1;
         let off = (drawn - fill_alone).abs() * 255.0;
         assert!(off <= 1.0, "at ({x}, {row}): {drawn} against {fill_alone}");
-        if (13 + corner..137 - corner).contains(&x) {
-            let Some(shadow) = cell_alpha(&bare, scale, (x, row)) else {
-                panic!("no shadow at ({x}, {row})")
-            };
-            let off = (drawn * (1.0 - c) - shadow).abs() * 255.0;
-            assert!(off <= 1.0, "at ({x}, {row}): {drawn} against {shadow}");
+        let shadow =
+            cell_alpha(&bare, scale, (x, row)).ok_or_else(|| format!("no shadow at {x}"))?;
+        let c = boxed.covered(f64::from(x), f64::from(row)) as f32;
+        if c > 0.0 && (c - 0.5).abs() > 1e-6 {
+            corners += 1;
         }
+        let off = (drawn * (1.0 - c) - shadow).abs() * 255.0;
+        assert!(
+            off <= 1.0,
+            "at ({x}, {row}), cover {c}: {drawn} against {shadow}"
+        );
     }
     assert!(seen > 100, "the row's cells: {seen}");
+    assert!(corners > 0, "no corner pixel on the row");
+    Ok(())
 }
 
 /// Under a translucent line too, and an opaque one, an outer shadow darkens

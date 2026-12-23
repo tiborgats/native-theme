@@ -1015,7 +1015,7 @@ impl Shape {
     /// shape covers: its share of the square's column times its share of
     /// the square's row, less what the rounded corners cut off, each summed
     /// with no blur.
-    fn covered(&self, x: f64, y: f64) -> f64 {
+    pub(crate) fn covered(&self, x: f64, y: f64) -> f64 {
         let (cx, cy) = (x + 0.5, y + 0.5);
         let along = pixel_share(0.0, cx, self.left, self.right)
             * pixel_share(0.0, cy, self.top, self.bottom);

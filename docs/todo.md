@@ -5465,8 +5465,10 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       the line over the pixel the edge crosses one after the other, each by its own cover (iced_tiny_skia
       0.14.1 `engine.rs` `draw_quad`), and a widget cannot hand it two translucent shapes as one, so the
       shadow's cell there is held at opaque where `a(1 - c) > (1 - f c)(1 - l c)`: with kde-breeze's dark card
-      shadow under an opaque inside line over a fill of 0.5, 1 step at a cover of 0.5 (drawn), under 2 at a
-      round corner (computed, not measured). No shipped preset draws such a part. Over an opaque fill it is
+      shadow under an opaque inside line over a fill of 0.5, 1 step at a cover of 0.5 (drawn); at a round
+      corner at most `(f + a - 1)² / (4 f)` of the shadow's contrast, `f` the fill's alpha: about 1.5 steps
+      at 0.5, 13 at 0.8, 18 at 0.9, 23 as `f` nears 1 (`a` about 0.61; computed, not drawn or measured). No
+      shipped preset draws such a part. Over an opaque fill it is
       fixed (closed in docs/archive/todo_closed.md). Crate: iced; size -; checked: tests
       `a_shadow_ends_with_the_box_under_a_translucent_line` (A and B) and
       `an_opaque_fill_under_an_inside_line_takes_the_whole_shadow`; tried: the fill ended inside the line (a

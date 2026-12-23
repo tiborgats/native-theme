@@ -97,11 +97,12 @@ fn count(window: &Window<'_>, shot: &[u8], color: Color) -> usize {
 
 /// The ruling on the fill's end in iced's own widgets (2026-12-23, its
 /// item 2; kde-more.md K215): under kde-breeze's opaque line, which it lays
-/// at the centre line, a plain Button's body is the box [`crate::part_box`]
-/// draws for `button.body` at the same state on the same bounds, at rest,
-/// hovered, pressed, disabled and with the key's focus, in both schemes:
-/// at rest the fill 0.5 in with corners 4.5, the line 1 wide on the box
-/// with corners 5, in #d1d1d2 light and #535659 dark.
+/// at the centre line, a Button's body of every kind, its fill and line, is
+/// the box [`crate::part_box`] draws for its part at the same state on the
+/// same bounds, at rest, hovered, pressed, disabled and with the key's
+/// focus, in both schemes: a plain one's at rest the fill 0.5 in with corners 4.5,
+/// the line 1 wide on the box with corners 5, in #d1d1d2 light and #535659
+/// dark.
 #[test]
 fn a_buttons_fill_ends_where_its_parts_line_lies() -> TestResult {
     use crate::paint::tests::Recorder;
@@ -113,6 +114,7 @@ fn a_buttons_fill_ends_where_its_parts_line_lies() -> TestResult {
     };
     let rgb8 = |c: Color| [c.r, c.g, c.b].map(|v| (v * 255.0).round() as u8);
     let key = WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE;
+    let mut checked = Vec::new();
     for (context, line) in [
         (ThemeContext::light(), [0xd1, 0xd1, 0xd2]),
         (ThemeContext::dark(), [0x53, 0x56, 0x59]),
@@ -136,6 +138,52 @@ fn a_buttons_fill_ends_where_its_parts_line_lies() -> TestResult {
             };
             let theirs = Look::of(&part, "button.body(..)", None)?;
             assert_eq!(painted(&ours), painted(&theirs), "{at}");
+        }
+        // Every kind (review 27, minor 5): under an opaque line on the box
+        // the fill ends where the kind's part lays its line.
+        for kind in KINDS {
+            let button = labelled(&r, kind, true)?;
+            for state in [
+                WidgetState::NONE,
+                WidgetState::HOVER,
+                WidgetState::PRESSED,
+                WidgetState::DISABLED,
+                key,
+            ] {
+                let at = format!("{kind:?} {:?} {state:?}", context.scheme);
+                let part = if state == key {
+                    kind.source()
+                        .body(&r, WidgetState::FOCUS_VISIBLE, WidgetState::FOCUSED)
+                } else {
+                    kind.source().body(&r, state, WidgetState::NONE)
+                };
+                let ours = body_look(&button.style, &button.look, false, &Theme::Light, state);
+                let quads = painted(&ours.without_shadows());
+                let line = quads.iter().find(|(quad, _)| {
+                    quad.bounds == bounds && quad.border.width > 0.0 && quad.border.color.a == 1.0
+                });
+                let fill = quads.iter().find(|(quad, fill)| {
+                    quad.border.width == 0.0
+                        && matches!(fill, iced_core::Background::Color(c) if c.a > 0.0)
+                });
+                let (Some((line, _)), Some((fill, _))) = (line, fill) else {
+                    continue;
+                };
+                let width = line.border.width;
+                let inset = match line_align_of(&part, "button.body(..)")? {
+                    LineAlign::Inside => 0.0,
+                    LineAlign::Center => width / 2.0,
+                    LineAlign::Outside => width,
+                };
+                let want = Rectangle::new(
+                    Point::new(bounds.x + inset, bounds.y + inset),
+                    Size::new(bounds.width - 2.0 * inset, bounds.height - 2.0 * inset),
+                );
+                assert_eq!(fill.bounds, want, "{at}: the fill {inset} in");
+                if !checked.contains(&kind) {
+                    checked.push(kind);
+                }
+            }
         }
         let rest = painted(&body_look(
             &button.style,
@@ -162,6 +210,8 @@ fn a_buttons_fill_ends_where_its_parts_line_lies() -> TestResult {
             context.scheme
         );
     }
+    // kde-breeze's Link alone draws no line.
+    assert_eq!(checked.len(), KINDS.len() - 1, "{checked:?}");
     Ok(())
 }
 

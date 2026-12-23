@@ -289,6 +289,15 @@ impl Look {
         Self { fill, line, ..self }
     }
 
+    /// This look with no shadow: its fill and line alone.
+    #[cfg(test)]
+    pub(crate) fn without_shadows(self) -> Self {
+        Self {
+            shadows: Arc::from([]),
+            ..self
+        }
+    }
+
     /// Whether a shadow is drawn.
     #[cfg(test)]
     pub(crate) fn draws_shadow(&self) -> bool {

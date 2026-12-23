@@ -1302,8 +1302,11 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   shadow, as iced lays the fill and the line over it each by its own cover:
   it holds an opaque one, with kde-breeze's dark card shadow under an
   opaque inside line over a fill of 0.5 1 step of 255 too light at a cover
-  of 0.5 and under 2 at a round corner (computed, not measured; no shipped
-  preset draws such a part).
+  of 0.5 (drawn). At a round corner, where the cover takes every value, it
+  misses by at most `(f + a - 1)² / (4 f)` of the shadow's contrast, `f`
+  the fill's alpha and `a` the shadow's: with that shadow (`a` about 0.61)
+  about 1.5 steps at `f` 0.5, 13 at 0.8, 18 at 0.9 and 23 as `f` nears 1
+  (computed, not drawn or measured; no shipped preset draws such a part).
   It needs the window's scale (`window_scale`): a tree not wrapped, or a scale
   of `None`, draws as at scale 1, which at 1.25 and 2 misses by up to 25
   steps (KDE's shadows, measured). In a scrolled `scrollable` its shadow
@@ -1402,7 +1405,11 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   the focus. A table keeps Tab, which so ends it; a Tab a list leaves to
   what is round it ends it at the next frame where the list still holds
   the focus then (iced moves the focus on Tab only where the application
-  does). KDE counts the interval from the press; the connector counts
+  does). An application that moves it through a subscription gets that
+  message in a later turn of iced's loop (iced_winit 0.14.0 `src/lib.rs`),
+  so a frame drawn before it (with iced's `unconditional-rendering`, or for
+  another widget's animation) ends the wait though the focus then leaves
+  the list. KDE counts the interval from the press; the connector counts
   from the first frame iced draws after the press, as iced's mouse events
   carry no time. Not measured: a side bar's rows (no wait); what ends the
   wait at other intervals than 400 ms; whether KDE ends it at a key's
