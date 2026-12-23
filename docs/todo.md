@@ -5108,12 +5108,15 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       release in the sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it
       being the row's own (the rationale's C13).
 - [ ] [error 0.8.3] (limits, design run 15: Ctrl+Home and Ctrl+End change nothing) gpui's tables, the keys
-      that move the current cell alone: Ctrl+Home and Ctrl+End change nothing. Round 10 (K271, K273, K274)
-      gave a `TablePlace` table that selects cells or rows a current cell of its own (`TableMirror::current`),
-      which Home, End, Tab, Backtab and Control with the arrows, Home and End move, Control's keys in a table
-      that selects single cells selecting the cell they reach as without Control (KA1-16), in one that selects
-      rows turning the row they reach over (K274 (2), `a_row_tables_current_cell_moves_as_qts`); a `DataTable`
-      outside a `TablePlace`, or one that selects neither, still has the limit as written below. K256: Qt
+      that move the current cell alone: Ctrl+Home and Ctrl+End change nothing in a `TablePlace` table that
+      selects neither cells nor rows. Round 10 (K271, K273, K274) gave a `TablePlace` table that selects cells
+      or rows a current cell of its own (`TableMirror::current`), which Home, End, Tab, Backtab and Control
+      with the arrows, Home and End move, Control's keys in a table that selects single cells selecting the
+      cell they reach as without Control (KA1-16), in one that selects rows turning the row they reach over
+      (K274 (2), `a_row_tables_current_cell_moves_as_qts`); one that selects neither (columns, or nothing)
+      gets no current cell (`TablePlace::new`, its `moves`) and still has the limit as written below; a
+      `DataTable` outside a `TablePlace` is the entry *A `DataTable` outside a `TablePlace` has no current
+      cell*. K256: Qt
       moves the current cell with them and leaves the selection where it was (Ctrl+Home to row 0 column 0,
       Ctrl+End to the last row's last column, Ctrl+Left and Ctrl+Right as Left and Right; with `SelectRows`
       Home and End to column 0 and the last column, the row kept), and Tab and Backtab go to column + 1 and −
@@ -5233,6 +5236,22 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       gpui-component 1.0.0 table/state.rs `on_row_left_click`, `on_cell_click`; release in the sorting: -.
       `[toolkit]`: class U with no release, what was tried and what stopped it being the row's own (the
       rationale's C13).
+- [ ] [toolkit] (limits, design run 15: A `DataTable` outside a `TablePlace` has no current cell) gpui's tables
+      outside a `TablePlace`, the keys that move the current cell alone: A `DataTable` outside a `TablePlace`
+      has no current cell: Ctrl+Home, Ctrl+End and Control with the arrows change nothing, and Tab moves the
+      focus out. K256: Qt moves the current cell with Control's keys and leaves the selection where it was,
+      and Tab and Backtab go to the next and the previous cell (qtbase v6.12.1 `qtableview.cpp`,
+      `QTableView::moveCursor`). gpui-component's table has no current cell apart from its selection. Tried:
+      the crate's current cell (`TableMirror::current`) is moved by the keys `TablePlace` takes on its own
+      element round the table (`current_keys`); gpui hands a key to the focused element and to the elements
+      round it alone (`Window::dispatch_key_event` along `DispatchTree::dispatch_path`), the table's focus
+      lies on gpui-component's own element, and the delegate's elements (`TableDelegate::render_tr`,
+      `render_th`, `render_td`) lie inside it, so none of them hears a key; a binding of the crate's in
+      component's `Table` context reaches only component's element, which has no listener for an action of
+      the crate's. A bare `DataTable` has no element of the crate's round it to take the keys. Crate: gpui;
+      size -; checked: gpui 0.3.0 `window.rs` `dispatch_key_event`, `key_dispatch.rs` `dispatch_path`;
+      gpui-component 1.0.0 `table/data_table.rs`, `table/state.rs`; release in the sorting: -. `[toolkit]`:
+      class U with no release, what was tried and what stopped it being the row's own (the rationale's C13).
 - [ ] [error 0.8.3] (limits, design run 15: A disabled box's check comes and goes at once) gpui's check box
       and radio, disabled, a check that changes: A disabled box's check comes and goes at once, where KDE
       fades it as an enabled box's. K319 measured KDE's disabled `QCheckBox` and `QRadioButton` checked and
