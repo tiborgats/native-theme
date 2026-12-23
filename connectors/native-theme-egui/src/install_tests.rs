@@ -7115,12 +7115,12 @@ fn a_drag_starts_past_the_themes_distance() -> TestResult {
     Ok(())
 }
 
-/// A drag distance that is not finite is none: the application's own governs the pass, and
-/// the atlas reports it (`Note::ValueSanitised`).
+/// A drag distance that is negative or not finite is none: the application's own governs the
+/// pass, and the atlas reports it (`Note::ValueSanitised`).
 #[test]
-fn a_drag_distance_that_is_not_finite_is_reported() -> TestResult {
+fn a_drag_distance_that_is_negative_or_not_finite_is_reported() -> TestResult {
     let own = egui::InputOptions::default().max_click_dist;
-    for hostile in [f32::NAN, f32::INFINITY] {
+    for hostile in [f32::NAN, f32::INFINITY, -3.0] {
         let mut hostile_schemes = schemes(&NtTheme::preset(Preset::KdeBreeze));
         for t in &mut hostile_schemes {
             t.timings.drag_threshold_px = Some(hostile);

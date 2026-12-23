@@ -54,7 +54,7 @@ or the API reference on docs.rs):
 | `layout.{overscroll,scroll_edge_fade}` | `spacing.scroll.kinetic.rubber_band`, `spacing.scroll.fade.strength` (0 where the theme fades no edge) |
 | `layout.widget_gap`, slider/checkbox/combo metrics | `spacing.{item_spacing,slider_rail_height,icon_width,icon_spacing,combo_width}` |
 | `timings.tooltip_show_ms`, `.tooltip_reshow_ms`, `tooltip.panel` | `interaction.{tooltip_delay,tooltip_grace_time}`, `spacing.tooltip_width` |
-| `timings.drag_threshold_px` | `InputOptions::max_click_dist`, set by the install plugin inside each pass and the application's put back at its end: a press that moves farther is a drag and no click, for every egui widget, as KDE's `StartDragDist` for Qt's views (K544); egui also counts a double click within it, as a straight line |
+| `timings.drag_threshold_px` | `InputOptions::max_click_dist`, set by the install plugin inside each pass and the application's put back at its end: a press that moves farther is a drag and no click, for every egui widget, as KDE's `StartDragDist` for Qt's views (K544), egui's farther as a straight line where KDE's is the move across plus the move down (KQ-14.4); egui also counts a double click within it, as a straight line; a negative or not finite distance is reported and the application's stays |
 | `typography` (body, monospace, caption, headline) | `text_styles` (`Body`, `Monospace`, `Small`, `Heading`) |
 | `context.motion` (reduced motion) | `animation_time`, `scroll_animation`, `spacing.scroll.kinetic` (no coasting, no springing back) |
 

@@ -963,13 +963,12 @@ impl NativeThemePlugin {
 
 /// The distance a press moves, in points, before it is a drag and no click, as egui's
 /// `InputOptions::max_click_dist` takes it: `r`'s `timings.drag_threshold_px` (K83: KDE's
-/// `[KDE] StartDragDist`, 10 by default; K544), where it is finite, floored at 0; a value that
-/// is not finite is none, reported where the atlas is built (`Note::ValueSanitised`).
+/// `[KDE] StartDragDist`, 10 by default; K544), where it is finite and not negative; one that
+/// is negative or not finite is none, reported where the atlas is built (`Note::ValueSanitised`).
 pub(crate) fn drag_distance(r: &native_theme::ResolvedTheme) -> Option<f32> {
     r.timings
         .drag_threshold_px
-        .filter(|distance| distance.is_finite())
-        .map(crate::convert::clamp_length)
+        .filter(|distance| distance.is_finite() && *distance >= 0.0)
 }
 
 /// The viewports the install plugin holds a last-sent window theme for, for the tests.

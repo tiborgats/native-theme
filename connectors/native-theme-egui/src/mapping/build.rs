@@ -694,10 +694,14 @@ fn note_unchained(r: &ResolvedTheme, notes: &mut Vec<Note>) {
     }
 }
 
-/// A drag distance (`timings.drag_threshold_px`) that is not finite, which the install plugin
-/// does not set as egui's click distance (`plugin::drag_distance`): the application's own stays.
+/// A drag distance (`timings.drag_threshold_px`) that is negative or not finite, which the
+/// install plugin does not set as egui's click distance (`plugin::drag_distance`): the
+/// application's own stays.
 fn note_drag_distance(r: &ResolvedTheme, notes: &mut Vec<Note>) {
-    if r.timings.drag_threshold_px.is_some_and(|d| !d.is_finite()) {
+    if r.timings
+        .drag_threshold_px
+        .is_some_and(|d| !(d.is_finite() && d >= 0.0))
+    {
         let path = "timings.drag_threshold_px";
         push_note(notes, Note::ValueSanitised { path });
     }

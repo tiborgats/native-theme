@@ -5425,6 +5425,15 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `PointerState::begin_pass`), read; the test `a_drag_starts_past_the_themes_distance`; release in the
       sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it being the row's own
       (the rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-23: egui starts a drag past the drag distance as a straight line, KDE past the
+      move's sum across and down) egui README, the mapping table; `ThemeAtlas::install`: KDE starts a drag where
+      the move's size across plus its size down is greater than `StartDragDist` (KQ-14.4, KQ-14.5: at 10, (6, 6)
+      a drag, (5, 5) and (10, 0) none); egui compares the straight distance from the press with
+      `InputOptions::max_click_dist` inside its pointer state, which no hook reaches, and no distance gives
+      KDE's rule ((6, 6) is 8.49 straight, (8, 0) 8). The crate's own widgets start no drag of their own past a
+      distance. Crate: egui; size -; checked: egui 0.38.0 `src/input_state/mod.rs` (`PointerState::begin_pass`),
+      read; release in the sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped
+      it being the row's own (the rationale's C13).
 ### Limits: connectors/native-theme-egui-widgets/README.md
 
 - [ ] [toolkit] (limits, 2026-12-23: Below scale 1 what an application lays in a table's body cell, and where
