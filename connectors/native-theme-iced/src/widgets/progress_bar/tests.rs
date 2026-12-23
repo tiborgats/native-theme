@@ -404,6 +404,32 @@ fn right_to_left_the_stripes_move_to_the_left() -> TestResult {
     Ok(())
 }
 
+/// Where the theme states `progress_bar.indeterminate_reversed` the bands
+/// move against the reading direction (K532): 200 ms on (a quarter of the
+/// period, 7 pixels) a left-to-right bar's bands stand 7 further left.
+#[test]
+fn reversed_stripes_move_against_the_reading_direction() -> TestResult {
+    let mut backwards = kde();
+    backwards.progress_bar.indeterminate_reversed = Some(true);
+    let (mut back, second) = busy_of(&backwards)?;
+    let last = WIDTH as u32 - 1;
+    let inner = |columns: Vec<u32>| -> Vec<u32> {
+        columns
+            .into_iter()
+            .filter(|x| (30..last - 30).contains(x))
+            .collect()
+    };
+    let before = filled(&mut back, 0, second);
+    let after = filled(&mut back, 200, second);
+    let moved: Vec<u32> = before
+        .iter()
+        .filter_map(|x| x.checked_sub(7))
+        .filter(|x| (30..last - 30).contains(x))
+        .collect();
+    assert_eq!(moved, inner(after), "a quarter of a pair to the left");
+    Ok(())
+}
+
 /// kde-breeze's busy bar moves whatever the motion preference is
 /// (`progress_bar.indeterminate_ignores_motion`, K56, K110: the stripes
 /// still move at `AnimationDurationFactor` 0): under reduced and no motion
