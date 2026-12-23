@@ -37,7 +37,14 @@ another crate's by the path that table gives (`iced::Size` and
 reference's last segment only where the table has no entry for its id, and,
 where one document alone names a reference so, every reference of that last
 segment in both documents by it alone, so like is compared with like. The
-last segments compared alone are printed. Ids and spans count not at all. What it does not compare (semver-checks does):
+last segments compared alone are printed, and on a line of its own, as a
+warning, those one document alone names a reference by: every type of such a
+segment counts as one, so a move between two of them is not seen. A `GONE`
+and a `CHANGED` line whose old and new forms differ only in a type named by
+its last segment in one and by its path in the other can be no change at all:
+a type gaining (or losing) its `paths` entry while another type of that
+segment has none in both documents; read the two forms. Ids and spans count
+not at all. What it does not compare (semver-checks does):
 a struct's private fields and `#[non_exhaustive]`, a function's `const`,
 `unsafe` and ABI, an auto trait. An addition is never reported.
 
@@ -287,10 +294,12 @@ def collect(doc, public, names):
 
 def compare(baseline, current):
     """The lines naming each item of `baseline` gone or changed in `current`,
-    and the last segments some reference was compared by alone. A reference
-    with no `paths` entry is named by its last segment; a last segment one
-    document alone names a reference by so names every reference of that
-    segment in both, as the other document's form of it has an entry."""
+    the last segments some reference was compared by alone, and those of them
+    that weaken the run (`weakened`). A reference with no `paths` entry is
+    named by its last segment; a last segment one document alone names a
+    reference by so names every reference of that segment in both, as the
+    other document's form of it has an entry: two types of that segment are
+    then one, and a move between them is not seen."""
     old_public, new_public = public_paths(baseline), public_paths(current)
     old_names = canonical_names(baseline, old_public, set().union(*new_public.values()))
     new_names = canonical_names(current, new_public, set().union(*old_public.values()))
@@ -308,7 +317,7 @@ def compare(baseline, current):
             lines.append(f"CHANGED {name} ({old[name][0]})")
             lines.append("    was: " + json.dumps(old[name][1], sort_keys=True)[:1500])
             lines.append("    now: " + json.dumps(new[name][1], sort_keys=True)[:1500])
-    return lines, by_name
+    return lines, by_name, sorted(short)
 
 
 # ── Finding semver-checks' files ───────────────────────────────────────────
@@ -416,13 +425,18 @@ def check(crate, version, semver_dir):
         )
         return 2
     try:
-        lines, by_name = compare(baseline, current)
+        lines, by_name, weakened = compare(baseline, current)
     except (KeyError, TypeError, StopIteration) as error:
         print(f"check_api_compat: a rustdoc JSON item of an unread form: {error!r}", file=sys.stderr)
         return 2
     print(f"{crate} {baseline.get('crate_version')} ({baseline_path.name}) -> {version} ({current_path.parents[2].name})")
     if by_name:
         print(f"compared by the last segment alone, for want of a `paths` entry: {', '.join(by_name)}")
+    if weakened:
+        print(
+            "warning: one document alone has a reference with no `paths` entry of these last segments, so every "
+            f"type of each is compared as one and a move between two of them is not seen: {', '.join(weakened)}"
+        )
     if lines:
         print("\n".join(lines))
         print(f"{sum(1 for line in lines if not line.startswith(' '))} public item(s) gone or changed")
@@ -659,11 +673,17 @@ def self_test():
             "a changed parameter type",
             release(size_type="SizeAxes"),
             ["CHANGED demo::at_least (fn)"],
+            base,
+            ["Pixels", "Size", "SizeAxes"],
+            ["Size", "SizeAxes"],
         ),
         (
             "a changed field type",
             release(padding={"resolved_path": {"path": "Option", "id": 7, "args": {"angle_bracketed": {"args": [{"type": path_type("Pixels")}], "constraints": []}}}}),
             ["CHANGED demo::TabLook.padding_left (field)"],
+            base,
+            ["Option", "Pixels", "Size"],
+            ["Option"],
         ),
         (
             "a removed variant",
@@ -707,6 +727,7 @@ def self_test():
             [],
             base,
             ["Color", "Pixels", "Size"],
+            ["Color"],
         ),
         (
             "another crate's type of the same name, beside a third crate's `Color` with no `paths` entry in both",
@@ -718,16 +739,36 @@ def self_test():
             release(unlisted=True),
             ["Color", "Pixels", "Size"],
         ),
+        (
+            "another crate's type of the same name, beside a third crate's `Color` with no `paths` entry in the working tree alone: not seen, and warned of",
+            release(color=("Color", COLOR_ID, ["iced_core", "color", "Color"]), unlisted=True),
+            [],
+            base,
+            ["Color", "Pixels", "Size"],
+            ["Color"],
+        ),
+        (
+            "another crate's type gaining its `paths` entry, beside a third crate's `Color` with none in both: the false pair",
+            release(unlisted=True),
+            [
+                f"GONE    demo::TabLook impl core::convert::From {FROM_COLOR.replace('native_theme::color::Color', 'Color')} (impl)",
+                "CHANGED demo::mix (fn)",
+            ],
+            release(color=("Color", COLOR_ID, None), unlisted=True),
+            ["Color", "Pixels", "Size"],
+        ),
     ]
     failures = []
     for title, current, expected, *rest in cases:
         baseline = rest[0] if rest else base
-        lines, by_name = compare(baseline, current)
+        lines, by_name, weakened = compare(baseline, current)
         got = [line for line in lines if not line.startswith(" ")]
         if got != expected:
             failures.append(f"{title}: expected {expected}, got {got}")
         if len(rest) > 1 and by_name != rest[1]:
             failures.append(f"{title}: compared by name alone expected {rest[1]}, got {by_name}")
+        if weakened != (rest[2] if len(rest) > 2 else []):
+            failures.append(f"{title}: weakened expected {rest[2] if len(rest) > 2 else []}, got {weakened}")
     for failure in failures:
         print(f"FAIL {failure}")
     if failures:
