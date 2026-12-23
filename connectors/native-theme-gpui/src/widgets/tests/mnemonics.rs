@@ -558,6 +558,17 @@ fn the_mnemonic_line_shows_while_alt_is_held(base: &mut TestAppContext) {
             "{scale}: K639: the entry's line from the label's left edge"
         );
         assert!(r > l, "{scale}: the entry's line has no width");
+
+        key(cx, "escape");
+        super::menu::faded_in(cx);
+        bar.update_in(cx, |bar, window, cx| bar.set_disabled(true, window, cx));
+        redraw(cx);
+        let title = bounds(cx, "native-menu-title-label");
+        let (rows, after) = line_rows(cx, title);
+        assert!(
+            !rows.is_empty() && after.is_empty(),
+            "{scale}: K690: a disabled bar's title line while Alt is held: {rows:?}, after: {after:?}"
+        );
     }
 }
 

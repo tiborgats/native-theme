@@ -3050,6 +3050,9 @@ impl MenuBar {
         if disabled && self.held().is_some() {
             self.close(window, cx);
         }
+        if self.disabled && !disabled && self.mnemonics {
+            super::mnemonic::bar_back(cx);
+        }
         self.disabled = disabled;
         cx.notify();
     }

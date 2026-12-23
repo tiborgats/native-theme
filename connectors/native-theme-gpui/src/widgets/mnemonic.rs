@@ -13,7 +13,9 @@
 //! draw, neither reacts nor counts in a tie, as Qt's hidden control (K624).
 //! The controls take their turns in the order they were last drawn in, the
 //! layout's order, which was Qt's creation order in every probe (K660); a
-//! control drawn again after it was gone takes its place in it again.
+//! control drawn again after it was gone takes its place in it again. A
+//! binding of the application's keymap that takes the Alt+letter is the
+//! window's own shortcut, which shares its letter as a control does (K691).
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -34,8 +36,9 @@ use gpui::{
     Subscription, WeakEntity, Window,
 };
 use native_theme::fonts::{
-    MnemonicAction, MnemonicControl, MnemonicEffect, MnemonicItem, MnemonicKey, MnemonicTarget,
-    mnemonic_in_window, mnemonic_keys_active, qt_mnemonic, qt_strip_mnemonics,
+    MnemonicAction, MnemonicControl, MnemonicControlKind, MnemonicEffect, MnemonicItem,
+    MnemonicKey, MnemonicTarget, mnemonic_in_window, mnemonic_keys_active, qt_mnemonic,
+    qt_strip_mnemonics,
 };
 #[cfg(all(
     feature = "system-fonts",
@@ -86,6 +89,8 @@ enum Last {
     Control(gpui::EntityId),
     /// The bar's title at this index.
     Title(usize),
+    /// The window's own shortcut on the letter ([`shortcut_on`]).
+    Shortcut,
 }
 
 /// The application's mnemonics: every window's offers and bars, and each
@@ -758,24 +763,45 @@ pub(super) fn offer(
 /// while it is drawn: its offer lives as long as gpui keeps the element
 /// state it is drawn with, as a control's does, so a bar the application
 /// keeps but no longer draws takes no key, as a hidden `QMenuBar`'s
-/// shortcuts do not fire; of several, the one drawn last takes them.
+/// shortcuts do not fire (K688, K689); of several, the one drawn last takes
+/// them. A bar drawn again after it was not takes its letters at once, every
+/// letter's turns starting again ([`bar_back`]).
 pub(super) fn offer_bar(bar: WeakEntity<MenuBar>, window: &mut Window, cx: &mut App) {
     let at = window.window_handle();
-    let drawn: Entity<BarDrawn> =
-        window.use_keyed_state("native-mnemonic-bar", cx, |_, _| BarDrawn);
+    let drawn = window
+        .use_keyed_state("native-mnemonic-bar", cx, |_, _| BarDrawn)
+        .downgrade();
     let all = cx.default_global::<Mnemonics>();
     all.made = all.made.saturating_add(1);
     let made = all.made;
-    all.bars
-        .retain(|held| held.bar.upgrade().is_some() && held.drawn.upgrade().is_some());
-    all.bars.retain(|held| held.bar != bar);
-    all.bars.push(DrawnBar {
-        window: at,
-        bar,
-        drawn: drawn.downgrade(),
-        made,
-    });
+    all.bars.retain(|held| held.bar.upgrade().is_some());
+    match all.bars.iter_mut().find(|held| held.bar == bar) {
+        Some(held) => {
+            if held.drawn != drawn {
+                all.last.clear();
+            }
+            held.window = at;
+            held.drawn = drawn;
+            held.made = made;
+        }
+        None => all.bars.push(DrawnBar {
+            window: at,
+            bar,
+            drawn,
+            made,
+        }),
+    }
     hear(cx);
+}
+
+/// A bar shown or enabled again: every letter's turns start again, as
+/// KDE's Qt's do after presses made while the bar was hidden (K692: Alt+F
+/// had clicked a button alone twice; shown, the bar's next press went to
+/// the button again, the tie's first turn). Whether a turn kept from before
+/// the bar was hidden lasts through it was not measured: it starts again
+/// too.
+pub(super) fn bar_back(cx: &mut App) {
+    cx.default_global::<Mnemonics>().last.clear();
 }
 
 /// Takes `menu`, open and read with mnemonics, for the keys: the one with
@@ -806,8 +832,9 @@ fn pressed_in_menu(keystroke: &Keystroke, window: &mut Window, cx: &mut App) -> 
 
 /// The window's bar read with mnemonics that is drawn, the one drawn last
 /// where several are, where it has one and it is enabled: a disabled
-/// `QMenuBar`'s titles take no key, the letter going on (probe Q24, until
-/// core states it).
+/// `QMenuBar`'s titles take no key and leave every tie, the letter going on
+/// (K690), so its titles are passed to `mnemonic_in_window` as none, not
+/// each disabled.
 fn bar_of(window: &Window, cx: &App) -> Option<Entity<MenuBar>> {
     let at = window.window_handle();
     cx.try_global::<Mnemonics>()?
@@ -823,6 +850,24 @@ fn bar_of(window: &Window, cx: &App) -> Option<Entity<MenuBar>> {
 /// takes them as a bar's menu does (K643); none without such a bar.
 pub(super) fn bar_titles(window: &Window, cx: &App) -> Rc<[MnemonicItem]> {
     bar_of(window, cx).map_or_else(|| Rc::from([]), |bar| bar.read(cx).mnemonic_titles())
+}
+
+/// Whether a binding of the application's keymap takes `keystroke` now,
+/// its action handled along the focus's path or globally, as gpui would run
+/// it (`Keymap::bindings_for_input` at the window's context stack,
+/// `Window::is_action_available`): the window's own shortcut on Alt and the
+/// letter, as a `QShortcut` of the window is (K691). `false` where the keymap
+/// cannot be read, being changed.
+fn shortcut_on(keystroke: &Keystroke, window: &Window, cx: &App) -> bool {
+    let keymap = cx.key_bindings();
+    let Ok(keymap) = keymap.try_borrow() else {
+        return false;
+    };
+    let (bindings, _) =
+        keymap.bindings_for_input(std::slice::from_ref(keystroke), &window.context_stack());
+    bindings
+        .iter()
+        .any(|binding| window.is_action_available(binding.action(), cx))
 }
 
 /// Installs the interceptor once.
@@ -887,7 +932,7 @@ fn pressed(keystroke: &Keystroke, window: &mut Window, cx: &mut App) -> bool {
             })
     });
     offers.sort_by_key(|offer| offer.read(cx).made);
-    let controls: Vec<MnemonicControl> = offers.iter().map(|o| o.read(cx).control).collect();
+    let mut controls: Vec<MnemonicControl> = offers.iter().map(|o| o.read(cx).control).collect();
     let titles = match (&bar, modal) {
         (Some(bar), false) => bar.read(cx).mnemonic_titles(),
         _ => Rc::from([]),
@@ -896,6 +941,18 @@ fn pressed(keystroke: &Keystroke, window: &mut Window, cx: &mut App) -> bool {
         MnemonicKey::Char { ch, .. } => ch.to_lowercase().next(),
         _ => None,
     };
+    // The window's own shortcut on the letter, after the controls: core
+    // answers it beside no other control (K691).
+    let shortcut =
+        (!modal && letter.is_some() && shortcut_on(keystroke, window, cx)).then_some(offers.len());
+    if shortcut.is_some() {
+        controls.push(MnemonicControl::new(
+            letter,
+            true,
+            true,
+            MnemonicControlKind::Shortcut,
+        ));
+    }
     let held = letter.and_then(|letter| cx.try_global::<Mnemonics>()?.last.get(&letter).copied());
     let last = held.and_then(|held| match held {
         Last::Title(ix) => (ix < titles.len()).then_some(MnemonicTarget::Title(ix)),
@@ -903,6 +960,7 @@ fn pressed(keystroke: &Keystroke, window: &mut Window, cx: &mut App) -> bool {
             .iter()
             .position(|offer| offer.entity_id() == id)
             .map(MnemonicTarget::Control),
+        Last::Shortcut => shortcut.map(MnemonicTarget::Control),
     });
     let mut action = mnemonic_in_window(&controls, &titles, key, last);
     // A turn kept from sharers no longer here (another bar's, a control
@@ -915,7 +973,18 @@ fn pressed(keystroke: &Keystroke, window: &mut Window, cx: &mut App) -> bool {
         cx.default_global::<Mnemonics>().last.remove(&letter);
         action = mnemonic_in_window(&controls, &titles, key, None);
     }
+    let remember = |went: Last, cx: &mut App| {
+        if let Some(letter) = letter {
+            cx.default_global::<Mnemonics>().last.insert(letter, went);
+        }
+    };
     let went = match action {
+        // Activated, the key goes on to the binding, which runs it (K688,
+        // K690); told it is ambiguous, the binding does not run (K691).
+        Some(MnemonicAction::Control(ix, effect)) if shortcut == Some(ix) => {
+            remember(Last::Shortcut, cx);
+            return effect == MnemonicEffect::ActivateAmbiguously;
+        }
         Some(MnemonicAction::OpenTitle(ix)) => match bar {
             Some(bar) => {
                 bar.update(cx, |bar, cx| bar.open(ix, true, window, cx));
@@ -944,9 +1013,7 @@ fn pressed(keystroke: &Keystroke, window: &mut Window, cx: &mut App) -> bool {
         Some(MnemonicAction::Nothing) => return true,
         _ => return false,
     };
-    if let Some(letter) = letter {
-        cx.default_global::<Mnemonics>().last.insert(letter, went);
-    }
+    remember(went, cx);
     true
 }
 

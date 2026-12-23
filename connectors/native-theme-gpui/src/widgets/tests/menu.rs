@@ -3957,9 +3957,12 @@ fn an_open_menu_keeps_a_titles_letter_from_the_bindings(cx: &mut TestAppContext)
 
 /// A bar the application keeps but no longer draws takes no Alt and
 /// letter, which goes on to the window's binding, as a hidden `QMenuBar`'s
-/// shortcuts do not fire (probe Q24); drawn again, it takes it at once. Of
-/// two bars kept, the one drawn takes the keys, whichever was drawn first.
-/// A disabled bar takes none either, the letter going on (probe Q24).
+/// shortcuts do not fire (K688); drawn again, it takes it at once, the
+/// letter's turns starting again: the binding, the window's own shortcut,
+/// first, told the key is ambiguous, then File (K691, K692). Of two bars
+/// kept, the one drawn takes the keys, whichever was drawn first. A
+/// disabled bar takes none either, the letter going on (K690); enabled
+/// again, the turns start again.
 #[gpui::test]
 fn a_bar_not_drawn_takes_no_letter(cx: &mut TestAppContext) {
     cx.update(|cx| {
@@ -3998,38 +4001,49 @@ fn a_bar_not_drawn_takes_no_letter(cx: &mut TestAppContext) {
     redraw(cx);
     key(cx, "alt-f");
     assert_eq!(opened(cx, &first), None, "the bar not drawn opened File");
-    assert_eq!(pinged.get(), 1, "Alt+F did not go on to the window");
+    assert_eq!(pinged.get(), 1, "K688: Alt+F did not go on to the window");
+    // Drawn again, the turns start again: the shortcut's first, told the
+    // key is ambiguous, then File's (K691, K692).
+    let tie = |bar: &Entity<MenuBar>, pings: usize, what: &str, cx: &mut VisualTestContext| {
+        key(cx, "alt-f");
+        assert_eq!(
+            opened(cx, bar),
+            None,
+            "K691: {what}: File before the shortcut"
+        );
+        assert_eq!(
+            pinged.get(),
+            pings,
+            "K691: {what}: an ambiguous shortcut ran"
+        );
+        key(cx, "alt-f");
+        assert_eq!(
+            opened(cx, bar),
+            Some((0, Some(0), None)),
+            "{what}: File's turn"
+        );
+        key(cx, "escape");
+        faded_in(cx);
+    };
     *held.borrow_mut() = Some(first.clone());
     redraw(cx);
-    key(cx, "alt-f");
-    assert_eq!(opened(cx, &first), Some((0, Some(0), None)), "drawn again");
-    key(cx, "escape");
-    faded_in(cx);
+    tie(&first, 1, "K692: drawn again", cx);
     *held.borrow_mut() = Some(second.clone());
     redraw(cx);
-    key(cx, "alt-f");
+    tie(&second, 1, "the second bar drawn", cx);
     assert_eq!(opened(cx, &first), None, "the first bar, no longer drawn");
-    assert_eq!(
-        opened(cx, &second),
-        Some((0, Some(0), None)),
-        "the bar drawn"
-    );
-    assert_eq!(pinged.get(), 1, "a bar's Alt+F reached the window");
-    key(cx, "escape");
-    faded_in(cx);
     second.update_in(cx, |bar, window, cx| bar.set_disabled(true, window, cx));
     redraw(cx);
     key(cx, "alt-f");
     assert_eq!(
         opened(cx, &second),
         None,
-        "probe Q24: the disabled bar opened File"
+        "K690: the disabled bar opened File"
     );
-    assert_eq!(
-        pinged.get(),
-        2,
-        "probe Q24: Alt+F did not go on past the disabled bar"
-    );
+    assert_eq!(pinged.get(), 2, "K690: Alt+F did not go on past it");
+    second.update_in(cx, |bar, window, cx| bar.set_disabled(false, window, cx));
+    redraw(cx);
+    tie(&second, 2, "K692: enabled again", cx);
 }
 
 /// K580, K682: with a text field focused and a bar's menu opened from it by
