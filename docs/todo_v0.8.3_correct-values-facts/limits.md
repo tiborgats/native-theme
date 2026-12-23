@@ -259,7 +259,7 @@ Not read from a comment: the limit that the decision on widget heights of 2026-1
 
 | file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
 |---|---|---|---|---|---|---|---|---|
-| the connectors' push button | Its label's box is not rounded up to an even height and width | E | Qt rounds the box of the whole label, all its lines together, up to an even number of pixels each way (K180). The core's part is built (core C15: the label states the body's own line, `ButtonWidget::even_label_box` that its box is made even); open until each connector reads it (egui: built): until then a button is 1 px low where its text's height is odd, at one line of Noto Sans 9, 11 and 13.5 pt | connectors | M | NEW | K180: two-line `QPushButton` 50, 52, 56, 58, 60, 66, 68 at 9 to 14 pt, Hack 10 pt 48; `fm.size` of two and three lines (measured, `kde-measure/design-run-5/`) | 0.8.3 |
+| the connectors' push button | Its label's box is not rounded up to an even height and width | D | No longer true: Qt rounds the box of the whole label, all its lines together, up to an even number of pixels each way (K180), and the core states it (core C15: the label states the body's own line, `ButtonWidget::even_label_box` that its box is made even); every connector reads it for every push button but a tool bar's: iced `e0e0e18e4` (`widgets/button/even.rs`), gpui `7e2c0d7a0` (`widgets/paragraph.rs`, `even_paragraph`), egui `291dcf696` (`button.rs`; its `small` button, as high as its text, stays outside) | connectors | - | K180 | K180: two-line `QPushButton` 50, 52, 56, 58, 60, 66, 68 at 9 to 14 pt, Hack 10 pt 48; `fm.size` of two and three lines (measured, `kde-measure/design-run-5/`); the tests `a_label_s_box_is_even_however_many_lines_it_has` (iced), `a_push_buttons_label_stands_in_an_even_box` (gpui), `a_push_buttons_label_box_is_even` (egui) at 9, 10, 11 and 13.5 pt | - |
 
 ## The KDE specification's motion, calendar and centred text (design run 6, 2026-12-15)
 
@@ -414,13 +414,13 @@ edge is not sized.
 
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
-| E | 143 | 92 | 37 | 35 | 14 |
+| E | 142 | 91 | 37 | 34 | 14 |
 | M | 36 | 29 | 24 | 4 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 22 | 19 | 0 | 0 | 0 |
-| D | 11 | 0 | 0 | 0 | 0 |
+| D | 12 | 0 | 0 | 0 | 0 |
 | F | 30 | 8 | 0 | 1 | 0 |
-| all | 247 | 148 | 61 | 40 | 15 |
+| all | 247 | 147 | 61 | 39 | 15 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector
