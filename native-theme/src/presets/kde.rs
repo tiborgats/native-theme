@@ -2336,10 +2336,12 @@ const DOUBLE_CLICK_MS: u32 = 400;
 // v6.8.4)
 const DRAG_THRESHOLD_PX: f32 = 10.0;
 
-/// The steps Breeze shows its control animations in.
+/// The steps Breeze shows its control animations in, where `breezerc` states
+/// none ([`breeze_steps`]).
 // kde-more.md K49: breeze.kcfg `AnimationSteps` 10, `AnimationData::digitize` (`floor(value *
 // steps) / steps`) (breezeanimationdata.h at breeze v6.8.4; measured, design run 8 and 9: 0.1,
-// 0.3, 0.5, 0.6, 0.8, 1 at Qt's 16.7 ms tick, and back the same)
+// 0.3, 0.5, 0.6, 0.8, 1 at Qt's 16.7 ms tick, and back the same); KQ-7.8 (measured): the key
+// sets them, 5, 10 and 20 on a check box's and a field's fades
 const ANIMATION_STEPS: u16 = 10;
 
 /// Breeze's animation of its Qt Widgets controls: 100 ms, linear, shown in
@@ -3029,10 +3031,12 @@ const PROGRESS_BUSY_PERIOD_MS: u32 = 800;
 
 /// The time a busy bar's stripes take to move one period: `breezerc`'s
 /// `[Style] ProgressBarBusyStepDuration` where the reader read it (KQ-5.2:
-/// 400, 800 and 1600 ms measured), else [`PROGRESS_BUSY_PERIOD_MS`]; 0, the
-/// stripes standing still, where its `ProgressBarAnimated` is false
-/// (KQ-5.4). Neither `AnimationDurationFactor` nor `AnimationsEnabled` changes
-/// it (KQ-5.6, KQ-5.7).
+/// 400, 800 and 1600 ms measured; 0 or 1 the stripes standing still, below 0
+/// 250 ms, as the reader reads them, KQ-7.7), else
+/// [`PROGRESS_BUSY_PERIOD_MS`]; 0, the stripes standing still, where its
+/// `ProgressBarAnimated` is false (KQ-5.4), with a factor too (KQ-7.9).
+/// Neither `AnimationDurationFactor` nor `AnimationsEnabled` changes it
+/// (KQ-5.6, KQ-5.7).
 fn busy_period_ms(system: Option<&SystemOverrides>) -> u32 {
     if system.and_then(|s| s.kde_progress_bar_animated) == Some(false) {
         return 0;
@@ -6244,6 +6248,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
     let motion = KdeMotion {
         motion: motion(ctx.motion, system.and_then(|s| s.animation_scale)),
         breeze_ms: breeze_ms(system),
+        breeze_steps: breeze_steps(system),
     };
     let menu_font = widget_font(system.and_then(|s| s.menu_font.as_ref()));
     let menu_bold_face = bold_laid_face(
@@ -6349,6 +6354,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             MotionTokens {
                 fast: Some(Transition {
                     duration_ms: motion.breeze_ms,
+                    timing: Timing::Steps(motion.breeze_steps),
                     ..CONTROL_TRANSITION
                 }),
                 standard: Some(KIRIGAMI_TRANSITION),
@@ -7335,28 +7341,46 @@ fn selected_tab_line(color: Color) -> PartProp {
 /// How the motion of a kde-breeze resolve runs: every transition under
 /// `motion` (spec §6, resolution step 2), and Breeze's own animations of its
 /// Qt Widgets controls and tab bars ([`CONTROL_TRANSITION`],
-/// [`TAB_BAR_TRANSITION`]) in `breeze_ms` before it ([`breeze_ms`]).
+/// [`TAB_BAR_TRANSITION`]) in `breeze_ms` before it ([`breeze_ms`]), the
+/// controls' digitized ones in `breeze_steps` ([`breeze_steps`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct KdeMotion {
     motion: Motion,
     breeze_ms: u32,
+    breeze_steps: u16,
 }
 
 /// The duration of Breeze's animations of its Qt Widgets controls and tab
 /// bars before the user's `AnimationDurationFactor`: 0 where `breezerc`'s
 /// `[Style] AnimationsEnabled` is false, which ends them at once (KQ-5.6's
-/// control, a tab's hover fade); else its `AnimationsDuration`, which the
-/// reader reads only where kdeglobals states no factor (KQ-5.9: 50, 100, 200
-/// and 400 ms measured; KQ-5.11); else 100 ms, which the factor multiplies
-/// (KQ-5.11, [`CONTROL_TRANSITION`]). A busy bar's stripes take none of these
-/// (KQ-5.6, KQ-5.7).
+/// control, a tab's hover fade); else its `AnimationsDuration` where no factor
+/// is stated (KQ-5.9: 50, 100, 200 and 400 ms measured), which the reader
+/// reads only where kdeglobals states none and which is ignored here where
+/// `animation_scale` holds one (KQ-5.11); else 100 ms, which the factor
+/// multiplies (KQ-5.11, [`CONTROL_TRANSITION`]). A busy bar's stripes take
+/// none of these (KQ-5.6, KQ-5.7). Qt Quick's controls Breeze draws (the
+/// qqc2-desktop-style check box's check fade) follow both keys, and
+/// Kirigami's durations and its switch neither (KQ-7.4), as the model lays
+/// them.
 fn breeze_ms(system: Option<&SystemOverrides>) -> u32 {
     if system.and_then(|s| s.kde_style_animations_enabled) == Some(false) {
         return 0;
     }
     system
+        .filter(|s| s.animation_scale.is_none())
         .and_then(|s| s.kde_style_animations_duration_ms)
         .unwrap_or(CONTROL_TRANSITION.duration_ms)
+}
+
+/// The steps Breeze shows its digitized control animations in: `breezerc`'s
+/// `[Style] AnimationSteps` where the reader read it, whatever the factor
+/// (KQ-7.8: a check box's and a field's fades in multiples of 1 / steps at 5,
+/// 10 and 20 steps, at the factor 1 and 0.5, their duration unchanged); else
+/// [`ANIMATION_STEPS`]. A tab bar's two animations are not digitized (K49).
+fn breeze_steps(system: Option<&SystemOverrides>) -> u16 {
+    system
+        .and_then(|s| s.kde_style_animation_steps)
+        .unwrap_or(ANIMATION_STEPS)
 }
 
 /// A part's transition, `t` under `motion` (spec §6, resolution step 2):
@@ -7366,12 +7390,17 @@ fn fade(t: Transition, motion: KdeMotion) -> PartProp {
 }
 
 /// Breeze's own animation `t` ([`CONTROL_TRANSITION`],
-/// [`TAB_BAR_TRANSITION`]) in the duration `breezerc` gives, then under the
-/// motion ([`KdeMotion`]).
+/// [`TAB_BAR_TRANSITION`]) in the duration `breezerc` gives, a stepped one in
+/// its steps, then under the motion ([`KdeMotion`]).
 fn breeze_transition(t: Transition, motion: KdeMotion) -> Transition {
+    let timing = match t.timing {
+        Timing::Steps(_) => Timing::Steps(motion.breeze_steps),
+        timing => timing,
+    };
     transition(
         Transition {
             duration_ms: motion.breeze_ms,
+            timing,
             ..t
         },
         motion.motion,

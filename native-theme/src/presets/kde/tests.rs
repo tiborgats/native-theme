@@ -5207,6 +5207,7 @@ fn no_motion_or_an_animation_scale_of_0_removes_the_dialog_s_entrance() {
 const FULL_MOTION: KdeMotion = KdeMotion {
     motion: Motion::Scaled(1.0),
     breeze_ms: 100,
+    breeze_steps: ANIMATION_STEPS,
 };
 
 /// The durations of a kde-breeze theme's animations under `overrides`: Breeze's own (`motion_tokens.fast`,
@@ -5239,11 +5240,60 @@ fn durations(overrides: SystemOverrides) -> ([u32; 4], u32, Option<u32>) {
     )
 }
 
+/// The timings of the animations [`durations`] reads, in its order, and their durations.
+fn timings(overrides: SystemOverrides) -> [(Option<Timing>, u32); 4] {
+    let theme = Theme::preset(Preset::KdeBreeze)
+        .with_system_overrides(overrides)
+        .resolve(&ThemeContext::light());
+    let of = |t: Option<Transition>| (t.map(|t| t.timing), t.map_or(u32::MAX, |t| t.duration_ms));
+    [
+        of(theme.motion_tokens.fast),
+        of(theme
+            .button
+            .body(ButtonQuery::new(WidgetState::NONE))
+            .transition),
+        of(theme.tab.tab(WidgetState::NONE).transition),
+        of(theme
+            .checkbox
+            .indicator(WidgetState::NONE)
+            .fades
+            .as_deref()
+            .and_then(|fades| fades.first())
+            .map(|fade| fade.transition)),
+    ]
+}
+
+/// Probe Q7 (KQ-7.8, measured on a check box's and a field's fades): Breeze's digitized
+/// animations take `breezerc`'s `AnimationSteps` (5, 10, 20), their duration unchanged, at the
+/// factor 0.5 too; a tab bar's two stay linear (K49).
+#[test]
+fn breeze_s_digitized_animations_take_breezerc_s_steps() {
+    for (steps, scale, shown, ms) in [
+        (None, None, 10, 100),
+        (Some(5), None, 5, 100),
+        (Some(20), None, 20, 100),
+        (Some(5), Some(0.5), 5, 50),
+    ] {
+        let overrides = SystemOverrides {
+            kde_style_animation_steps: steps,
+            animation_scale: scale,
+            ..SystemOverrides::default()
+        };
+        let stepped = (Some(Timing::Steps(shown)), ms);
+        assert_eq!(
+            timings(overrides),
+            [stepped, stepped, (Some(Timing::Linear), ms), stepped],
+            "{steps:?} {scale:?}"
+        );
+    }
+}
+
 /// Probe Q5 (KQ-5.9 to KQ-5.11, measured on a tab's hover fade): Breeze's animations last
 /// `breezerc`'s `AnimationsDuration` where kdeglobals states no factor (the reader then gives it),
 /// and 100 ms times the factor where it does (the reader then does not); `AnimationsEnabled`
 /// false ends them at once. Kirigami's animations follow the factor alone, and the busy bar's
-/// period none of these (KQ-5.6, KQ-5.7).
+/// period none of these (KQ-5.6, KQ-5.7). Overrides holding both a factor and a duration, as the
+/// reader never gives them, take the factor (KQ-5.11: 100 ms times 0.5, not 400 ms times it).
 #[test]
 fn breeze_s_animations_follow_breezerc_and_the_factor() {
     let with = |enabled, duration, scale| SystemOverrides {
@@ -5261,6 +5311,8 @@ fn breeze_s_animations_follow_breezerc_and_the_factor() {
         (with(Some(false), None, None), 0, 200),
         (with(Some(false), Some(400), None), 0, 200),
         (with(Some(false), None, Some(0.5)), 0, 100),
+        (with(None, Some(400), Some(0.5)), 50, 100),
+        (with(None, Some(400), Some(1.0)), 100, 200),
     ] {
         let label = format!("{overrides:?}");
         assert_eq!(
@@ -12951,6 +13003,18 @@ fn passes_pixel8(
     window: u32,
     fill_coverage: u32,
 ) -> Result<u32, &'static str> {
+    passes_pixel8_at(part, passes, window, [fill_coverage, 255])
+}
+
+/// [`passes_pixel8`] on a pixel each pass's fill covers `fill` of 255 of and
+/// its line `line` (`[fill, line]`): a radio button's ring on G2's column
+/// (probe Q7, KQ-7.1: 115 and 243 at scale 1).
+fn passes_pixel8_at(
+    part: PartAt<'_>,
+    passes: &[IndicatorPass],
+    window: u32,
+    [fill_coverage, line_coverage]: [u32; 2],
+) -> Result<u32, &'static str> {
     let mut pixel = window;
     for pass in passes {
         let fill = match &pass.fill {
@@ -12974,7 +13038,8 @@ fn passes_pixel8(
             pixel = lay(pixel, color, alpha, fill_coverage)
                 .ok_or("a see-through fill under an opacity")?;
         }
-        pixel = lay(pixel, line, 1.0, 255).ok_or("a see-through line under an opacity")?;
+        pixel =
+            lay(pixel, line, 1.0, line_coverage).ok_or("a see-through line under an opacity")?;
     }
     Ok(pixel)
 }
@@ -13037,9 +13102,11 @@ fn an_indicator_s_line_while_checked_under_the_pointer_is_breeze_s() -> TestResu
 /// [`at_opacity8`]; probe H4 (c), KH-4.3, whose recorded frame replays to the dark 1 px line's
 /// #4c5257) give every measured pixel exactly, light and dark; in real arithmetic the mean of the
 /// halves gave the dark line's red 75, and [`lay8`] for the line at 0.5 gave 75 too. The radio
-/// button is asserted against the check box's pixels, an equality of the model, whose radio has
-/// the check box's lines and passes: G2's own readings of the radio at that column, #c3c9cb /
-/// #4a5155 at `c` 0.5, are not laid (limits.md's row of the radio's fading line).
+/// button has the check box's lines and passes (probe Q7, KQ-7.1, KQ-7.2: the same four layers);
+/// its ring covers G2's column otherwise, the fill 115 and the pen 243 of 255 at scale 1, and at
+/// scale 2 0 and 243 at x0, 243 and 255 at x0 + 1 (white masks), and the passes at those
+/// coverages give G2's radio readings exactly: #c3c9cb / #4a5155 at scale 1, #c7c9ca / #4b4d50
+/// and #bdc7cb / #4b555c at scale 2.
 #[test]
 fn an_indicator_s_whole_line_pixels_while_the_check_fades_are_breeze_s() -> TestResult {
     let (checked, partial) = (WidgetState::CHECKED, WidgetState::INDETERMINATE);
@@ -13048,7 +13115,14 @@ fn an_indicator_s_whole_line_pixels_while_the_check_fades_are_breeze_s() -> Test
         [0xc6c8c9, 0xbcc6cb, 0xc1c7ca],
         [0x4c4e51, 0x4b555c, 0x4c5257],
     ];
-    for (theme, measured) in both_schemes().into_iter().zip(measured) {
+    // the radio at `c` 0.5, KQ-7.1: [fill, pen] coverages and the light and dark pixels
+    let radio_measured: [([u32; 2], [u32; 2]); 3] = [
+        ([115, 243], [0xc3c9cb, 0x4a5155]),
+        ([0, 243], [0xc7c9ca, 0x4b4d50]),
+        ([243, 255], [0xbdc7cb, 0x4b555c]),
+    ];
+    for (scheme, theme) in both_schemes().into_iter().enumerate() {
+        let measured = measured.get(scheme).ok_or("no readings")?;
         let check: PartAt<'_> = &|state| theme.checkbox.indicator(state);
         let radio: PartAt<'_> = &|state| theme.radio.indicator(state);
         let window = theme.colors.window.background.ok_or("no window")?;
@@ -13057,10 +13131,10 @@ fn an_indicator_s_whole_line_pixels_while_the_check_fades_are_breeze_s() -> Test
             theme.checkbox.hover_line_over,
         );
         let radio_facts = (theme.radio.checked_fill_alpha, theme.radio.hover_line_over);
-        for (part, (alpha, over), flag) in [
-            (check, check_facts, checked),
-            (check, check_facts, partial),
-            (radio, radio_facts, checked),
+        for (part, (alpha, over), flag, is_radio) in [
+            (check, check_facts, checked, false),
+            (check, check_facts, partial, false),
+            (radio, radio_facts, checked, true),
         ] {
             let rest = part(WidgetState::NONE);
             let fades = rest.stated_fades().ok_or("no fades")?;
@@ -13070,9 +13144,19 @@ fn an_indicator_s_whole_line_pixels_while_the_check_fades_are_breeze_s() -> Test
                 for tenth in 0..=10_u8 {
                     let c = f32::from(tenth) / 10.0;
                     let passes = indicator_passes(fades, state, Some((flag, c)), &[], alpha, over);
+                    if is_radio && tenth == 5 {
+                        for (coverages, pixels) in radio_measured {
+                            let laid = passes_pixel8_at(part, &passes, rgb8(window), coverages)?;
+                            let want = *pixels.get(scheme).ok_or("no reading")?;
+                            assert_eq!(
+                                laid, want,
+                                "radio {state:?} {coverages:?}: {laid:06x} against {want:06x}"
+                            );
+                        }
+                    }
                     for ((share, coverage), measured) in [(0.0, 0), (1.0, 255), (0.5, HALF)]
                         .into_iter()
-                        .zip(measured)
+                        .zip(*measured)
                     {
                         let pixel = passes_pixel(part, &passes, window, [share, 1.0])?;
                         let want = line.mix_srgb(on, (1.0 - c) * c * 0.3 * share);

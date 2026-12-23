@@ -46,13 +46,19 @@ fn opacity256(opacity: f32) -> Option<u64> {
     Some(k as u64)
 }
 
+/// The 16-bit alpha Qt's raster lays for the 16-bit alpha `a` at the integer opacity `k`
+/// ([`opacity256`]): ⌊a · k / 256⌋.
+fn alpha16(a: u64, k: u64) -> u64 {
+    a.saturating_mul(k) >> 8
+}
+
 /// The 8-bit premultiplied source `[r, g, b, a]` Qt's raster lays for the straight 16-bit colour
-/// `over` at the integer opacity `k` ([`opacity256`]): the alpha ⌊a · k / 256⌋, the colour
+/// `over` at the integer opacity `k` ([`opacity256`]): the alpha [`alpha16`], the colour
 /// premultiplied by it in 16 bits, each channel rounded to 8 bits once; all zeros where nothing
 /// is drawn (`k` or the alpha 0), which a pass lays as no change.
 fn source8(over: [u16; 4], k: u64) -> [u64; 4] {
     let [r, g, b, a] = over.map(u64::from);
-    let alpha = a.saturating_mul(k) >> 8;
+    let alpha = alpha16(a, k);
     if alpha == 0 {
         return [0; 4];
     }
@@ -220,12 +226,13 @@ mod tests {
 
     /// The clean room's vector table of Qt 6.12.1's raster compositing (D10): each row's colour
     /// at its opacity laid in its passes over its ground gives the row's pixel, and its integer
-    /// opacity, alpha and 8-bit source are the description's. The table's rows of a thin pen's
-    /// pixel reached by two pieces of its path (probe H4 (a), passes the description's Appendix A
-    /// derives from Qt's rasteriser) are left out: the core lays no such pixel.
+    /// opacity, alpha and 8-bit source are the description's. All 432 rows, the rows of a thin
+    /// pen's pixel reached by two pieces of its path among them (probe H4 (a), passes the
+    /// description's Appendix A derives from Qt's rasteriser): they alone pin the passes' order
+    /// and that each pass lands in 8 bits before the next.
     #[test]
     fn the_clean_room_s_compositing_vectors() -> TestResult {
-        let (mut laid, mut left_out) = (0, 0);
+        let mut laid = 0;
         for line in include_str!("../../tests/vectors/qt_composite.txt").lines() {
             if line.starts_with('#') || line.is_empty() {
                 continue;
@@ -250,10 +257,6 @@ mod tests {
                 .into_iter()
                 .map(u8::try_from)
                 .collect::<Result<Vec<u8>, _>>()?;
-            if id.starts_with("A-") && coverages.len() > 1 {
-                left_out += 1;
-                continue;
-            }
             let colour = numbers(colour)?;
             let held: [u16; 4] = colour
                 .into_iter()
@@ -265,7 +268,7 @@ mod tests {
             let integer = opacity256(opacity).ok_or("no opacity")?;
             assert_eq!(vec![integer], numbers(k)?, "{id}: the integer opacity");
             assert_eq!(
-                vec![u64::from(held[3]).saturating_mul(integer) >> 8],
+                vec![alpha16(u64::from(held[3]), integer)],
                 numbers(alpha)?,
                 "{id}: the alpha"
             );
@@ -283,7 +286,7 @@ mod tests {
             );
             laid += 1;
         }
-        assert_eq!((laid, left_out), (304, 128), "rows laid and left out");
+        assert_eq!(laid, 432, "rows laid");
         Ok(())
     }
 

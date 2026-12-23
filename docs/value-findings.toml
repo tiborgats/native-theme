@@ -4611,6 +4611,24 @@ value = 800
 source = "kde-more.md K56: moving 28 px in 800 ms (ProgressBarBusyStepDuration), linear, endless"
 
 [[entry]]
+row = "KDE K56"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "progress_bar.indeterminate_ignores_motion"
+value = true
+source = "kde-more.md K56 and K110: only ProgressBarAnimated stops the stripes, and they still move at AnimationDurationFactor 0; the ruling on the class (d) items, item 19"
+
+[[entry]]
+row = "KDE K56"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "progress_bar.indeterminate_ignores_motion"
+value = true
+source = "kde-more.md K56 and K110: only ProgressBarAnimated stops the stripes, and they still move at AnimationDurationFactor 0; the ruling on the class (d) items, item 19"
+
+[[entry]]
 row = "KDE K58"
 release = "0.8.3"
 preset = "kde-breeze"
@@ -4840,7 +4858,7 @@ source = "kde-more.md K109 and S §2.5: as above, Kirigami's switch too"
 
 [[not_taken]]
 row = "KDE K110"
-reason = "no value of the preset: what still moves under MotionPreference::None is the connectors' rule; S §2.5 decides that the spinner and the striped bar stand still and the caret blinks by its own key"
+reason = "no value of its own: the striped bar's motion under MotionPreference::None is K56's entry `progress_bar.indeterminate_ignores_motion` (true; the ruling on the class (d) items, item 19, S §2.5); the rest of what still moves is the connectors' rule: S §2.5 decides that the spinner stands still and the caret blinks by its own key"
 
 # kde-more.md §5: dialogs, spinner, search match, caret, views, scrolling
 
@@ -5841,6 +5859,24 @@ scheme = "dark"
 at = "window.frame(fullscreen).shadows"
 value = "none"
 source = "kde-more.md K107: no shadow (window.cpp wantsShadowToBeRendered)"
+
+[[entry]]
+row = "KDE K107"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "window.fullscreen_title_bar"
+value = false
+source = "kde-more.md K107: no decoration at all, no title bar either (kwin xdgshellwindow.cpp preferredDecorationMode); the ruling on the class (d) items, item 18"
+
+[[entry]]
+row = "KDE K107"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "window.fullscreen_title_bar"
+value = false
+source = "kde-more.md K107: no decoration at all, no title bar either (kwin xdgshellwindow.cpp preferredDecorationMode); the ruling on the class (d) items, item 18"
 
 [[not_taken]]
 row = "KDE K108"
