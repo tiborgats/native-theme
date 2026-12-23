@@ -1343,10 +1343,11 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   physical pixel wide half a logical pixel inside the edge; a focus line is
   cut by the widget's physical span. Not measured, so drawn by the rule read
   elsewhere: the frames whose place KDE moves with the scale (a focus rect's
-  top, a list row's hover box, Qt Quick's combo box), a grid line from
-  right to left at 0.9, 0.8 and 0.4, the tab's line below 0.5, a header's
-  separator's place, a slider's marks' length, a widget inside another or
-  in a scrolled view, and the grid and two marks at 0.3 and 0.2.
+  top, a list row's hover box, Qt Quick's combo box), what a tab bar
+  draws on its last row under the tab's line, a combo box's frame in an
+  inactive window and at 0.4 to 0.2, a dialog's title at 0.8, a header's
+  separator's place, a slider's marks' length, and a widget inside another
+  or in a scrolled view.
 - **Focus & interaction:** iced's own `Button` and sliders do not take keyboard
   focus, and iced's sliders have no disabled state and draw no tick marks, so
   the theme's focused line and ring reach only `widgets::Button`, and the

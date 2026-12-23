@@ -1655,7 +1655,8 @@ mod tests {
     /// 22 high, the line on floor(scale × (top + 22)) shows only where that
     /// row lies in the widget's device span (the ruling on scales below 1,
     /// part 2, section 4: K201 and K205): at the top, rows 19, 17, 16 at
-    /// 0.9, 0.8, 0.75, 8 at 0.4 and 6 at 0.3, none at 0.7, 0.6, 0.5, 0.2; a
+    /// 0.9, 0.8, 0.75, 8 at 0.4 (columns 9 to 43, #a8d6ee over #eff0f1; the
+    /// second amendment, F10) and 6 at 0.3, none at 0.7, 0.6, 0.5, 0.2; a
     /// check box's 22 high at 50, rows 64 at 0.9 and 57 at 0.8, none at
     /// 0.75, 0.7, 0.6, 0.5.
     #[test]
@@ -1687,6 +1688,17 @@ mod tests {
             None,
         ];
         let at_fifty = [Some(64), Some(57), None, None, None, None];
+        let drawn = line.line(title, header, 0.4).unwrap_or_default();
+        assert_eq!(device(drawn, 0.4), (8, 9, 43, 0.4), "collapsed at 0.4");
+        let ground = [0xef_u8, 0xf0, 0xf1].map(f32::from);
+        let mixed = [0x3d_u8, 0xae, 0xe9]
+            .map(f32::from)
+            .iter()
+            .zip(ground)
+            .map(|(line, ground)| line * 0.4 + ground * 0.6)
+            .zip([0xa8_u8, 0xd6, 0xee])
+            .all(|(got, want)| (got - f32::from(want)).abs() <= 1.0);
+        assert!(mixed, "#a8d6ee at 0.4");
         for (i, scale) in scales.into_iter().enumerate() {
             let row = |text, clip| {
                 line.line(text, clip, scale)

@@ -1129,10 +1129,13 @@ fn no_quad_reaches_outside_the_box() {
 /// on 16 and 11), K130's marks (10, 46, 82 on 9, 41, 73 at 0.9; 8, 36, 65
 /// at 0.8; 7, 34, 61 at 0.75; 7, 32, 57 at 0.7; 6, 27, 49 at 0.6; 5, 23, 41
 /// at 0.5; 4, 18, 32 at 0.4), K164's line (26 on 23, 20, 19, 18, 15, 13,
-/// 10, 7, 5 from 0.9 to 0.2), c 60 on 54 at 0.9. At 1 and 2 nothing
-/// changes. A table's grid line, 1 wide on its cell's last column, is that
-/// pixel at its share, placed by its middle, also in a scroll area moved by
-/// a pixel; a line placed where it is drawn is not, and Mid #c4c8cc over
+/// 10, 7, 5 from 0.9 to 0.2), c 60 on 54 at 0.9; at 0.3 and 0.2 K152's
+/// grid (30, 20 and 36, 24) and K130's marks at 82 and 118 (24, 16 and 35,
+/// 23; the second amendment, probes F6 to F10). At 1 and 2 nothing changes.
+/// A table's grid line, 1 wide on its cell's last column, is that pixel at
+/// its share, placed by its middle floor(s × (X + 0.5)), X its column in the
+/// window, from right to left too (K256), also in a scroll area moved by a
+/// pixel; a line placed where it is drawn is not, and Mid #c4c8cc over
 /// white shows P18's #d3d6d9 at 0.75 and #e2e4e6 at 0.5 (K152, K239).
 #[test]
 fn a_pen_line_below_a_pixel_lies_on_the_pixel_that_holds_it() {
@@ -1159,6 +1162,18 @@ fn a_pen_line_below_a_pixel_lies_on_the_pixel_that_holds_it() {
         assert_eq!(share, scale, "at {scale}");
     }
     assert_eq!(rows(60.0, 0.9), Some(54.0));
+    for (c, scale, row) in [
+        (101.5, 0.3, 30.0),
+        (101.5, 0.2, 20.0),
+        (122.5, 0.3, 36.0),
+        (122.5, 0.2, 24.0),
+        (82.0, 0.3, 24.0),
+        (82.0, 0.2, 16.0),
+        (118.0, 0.3, 35.0),
+        (118.0, 0.2, 23.0),
+    ] {
+        assert_eq!(rows(c, scale), Some(row), "{c} at {scale}");
+    }
     for (c, at_three_quarters, at_half) in [
         (24.0, 18.0, 12.0),
         (25.0, 18.0, 12.0),

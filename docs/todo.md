@@ -5361,19 +5361,24 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `out_p21c_frames.txt` (KP-21c.4); release in the sorting: -. Closed by probe F3 of the ruling on scales
       below 1, part 2, section 7 (a child of a child, a child in a scrolled view; K310 and K167 refitted with
       the widget's span).
-- [ ] [measure 0.8.3] (limits, 2026-12-23: Below scale 1 a table's grid line from right to left)
-      native-theme-iced src/widgets/table.rs, `mirrored_pen`: Below scale 1 a table's grid line from right to
-      left lies on the view's device width less its left-to-right column. KDE's lies there at 0.75, 0.7, 0.6,
-      0.5 and 0.2 and one column off at 0.9, 0.8 and 0.4, where the probe's crop is suspected. Crate: iced;
-      size S; checked: K256; P18, P21c; the test
-      `a_grid_line_right_to_left_below_a_pixel_mirrors_its_device_column` at 0.75; release in the sorting: -.
-      Closed by probe F7 (the ruling's part 2, section 7: the whole window's grab, no crop).
-- [ ] [measure 0.8.3] (limits, 2026-12-23: Below 0.5 the tab's focus line is drawn at alpha scale)
-      native-theme-iced src/focus_ring.rs, `UnderlineLook::line`: Below 0.5 the tab's focus line is drawn at
-      alpha scale. KDE's is within 3 steps of it at 0.9 to 0.5 and in 28 of 32 readings at 0.4 and 0.3, 24 of
-      28 at 0.2; the others are 4 to 8 steps darker, cause not analysed (KP-21d.2). Crate: iced; size S;
-      checked: K252; P21d `out_p21d_check.txt`; release in the sorting: -. Closed by probe F6 (the ruling's
-      part 2, section 7).
+- [ ] [measure 0.8.3] (limits, 2026-12-23: Below scale 1 the tab bar's last device row)
+      native-theme-iced src/widgets/tab_bar.rs, the bar's last row: Below scale 1 the tab bar's last device
+      row holds what iced's bar draws there. KDE's focus line is Highlight at alpha scale over the pixel under
+      it, and on the bar's last device row that pixel is not the window's colour (light #e8eaea, #e4e5e6,
+      #e9ebec; dark #272a2d, #2b2e31, #26292c, unfocused; 110 of 110 within 1 step, probes F6 to F10); what the
+      bar itself draws on that row below 1 is not identified. Crate: iced; size S; checked: K252; the second
+      amendment on scales below 1, item 4; release in the sorting: -. Closed by probe G1.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: In an inactive window and at 0.4 to 0.2 a combo box's frame)
+      native-theme-iced src/widgets/drop_down.rs, the field's frame: In an inactive window and at 0.4 to 0.2 a
+      combo box's frame is drawn by Qt's pen as at 0.9 to 0.5. Model T at 0.5 and W − 0.5 (editable), 1.5 and
+      W − 1.5 (plain), cut to the widget's span, fits 432 of 432 readings within 2 steps in an active window
+      at 0.9 to 0.5; the inactive window and 0.4 to 0.2 are not read. Crate: iced; size S; checked: K250,
+      K254; the second amendment, item 5; release in the sorting: -. Closed by probe G2.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: At 0.8 a dialog's title stands as at the other scales)
+      native-theme-iced src/widgets/dialog.rs, the title: At 0.8 a dialog's title stands as at the other
+      scales. Six of 48 of KDE's title rows lie one row lower at 0.8, from the glyphs' placement, not the
+      geometry (the second amendment, item 6). Crate: iced; size S; checked: K269 (4); P21f; release in the
+      sorting: -. Closed by probe G3 (the heading font's metrics at 0.8).
 - [ ] [measure 0.8.3] (limits, 2026-12-23: Below scale 1 a header's separator is placed by its middle)
       native-theme-iced src/widgets/table.rs, the header's lines: Below scale 1 a header's separator is placed
       by its middle. K338's and K163's readings fit both c = x and c = x + 0.5 at every scale read; the
@@ -5389,12 +5394,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       window's origin. CHILD is measured for children of the window alone (768 of 768); a child of a child and
       a child in a scrolled view are not read. Crate: iced; size S; checked: P21f; the ruling's part 2,
       sections 2 and 7; release in the sorting: -. Closed by probe F3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: At 0.3 and 0.2 the grid and two of the slider's marks)
-      native-theme-iced src/paint.rs, `thin_pen`: At 0.3 and 0.2 the grid and two of the slider's marks are
-      drawn by the rule read at the other scales. PEN is read at 0.9 to 0.2 for the tab's line and at 0.9 to
-      0.4 for one mark; K152's grid and K130's two other marks are not read at 0.3 and 0.2, and K201 collapsed
-      not at 0.4 (the rule says row 8). Crate: iced; size S; checked: P21d; the ruling's part 2, section 7;
-      release in the sorting: -. Closed by probe F10.
 ### Limits: connectors/native-theme-iced/README.md and the connector's contract
 
 - [ ] [error 0.8.3] (limits L117) iced README, Limits: iced has no popover and no status bar. The connector
