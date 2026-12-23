@@ -1309,6 +1309,14 @@ fn a_context_menu_takes_letters() -> TestResult {
         let _ = step(egui::Modifiers::NONE, Vec::new());
         assert_eq!(focused(), Some(want));
     }
+    // a letter no entry marks: used up by the context menu (K643)
+    let (modifiers, events) = typed('x', false, false);
+    let _ = step(modifiers, events);
+    assert!(
+        left.borrow().is_empty(),
+        "x is used up, not handed on: {:?}",
+        left.borrow()
+    );
     let (modifiers, events) = typed('f', true, false);
     let _ = step(modifiers, events);
     assert!(
@@ -1323,5 +1331,103 @@ fn a_context_menu_takes_letters() -> TestResult {
         !shown.borrow().iter().any(|(label, _)| *label == "&New"),
         "Alt+F opens no bar menu"
     );
+    Ok(())
+}
+
+/// K580, K605, K682, K683: a key a bar's menu passes on goes past it to the window, whose
+/// shortcuts see its press, and is typed into no widget: with `&File`'s menu open and a field
+/// holding the focus, x (no entry marks it) and Alt+E (`&Edit`'s letter, its menu holding an
+/// entry) leave `&File`'s menu open and open no other, the field empty, each press left for the
+/// window.
+#[test]
+fn a_key_a_bars_menu_passes_on_reaches_the_window_and_no_field() -> TestResult {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let field = RefCell::new(String::new());
+    let shown: RefCell<Vec<&str>> = RefCell::new(Vec::new());
+    let title = Cell::new(egui::Rect::NOTHING);
+    let focus_field = Cell::new(false);
+    let left: RefCell<Vec<egui::Key>> = RefCell::new(Vec::new());
+    let clock = Cell::new(0.0);
+    let step = |modifiers: egui::Modifiers, events: Vec<egui::Event>| {
+        clock.set(clock.get() + 0.25);
+        let mut events = events;
+        events.insert(0, egui::Event::ModifiersChanged(modifiers));
+        let input = egui::RawInput {
+            time: Some(clock.get()),
+            events,
+            focused: true,
+            ..Default::default()
+        };
+        pass(&ctx, input, |ui| {
+            shown.borrow_mut().clear();
+            let style = native_theme_egui::role_modifier(ui, Role::Menu, RoleVariant::Normal)
+                .unwrap_or_default();
+            egui::MenuBar::new()
+                .config(MenuConfig::new().style(style))
+                .ui(ui, |ui| {
+                    let file = BarTitle::mnemonic("&File").show(ui, |ui| {
+                        for label in ["&New", "&Open"] {
+                            let _ = ui.add(Item::mnemonic(label));
+                            shown.borrow_mut().push(label);
+                        }
+                    });
+                    title.set(file.0.rect);
+                    BarTitle::mnemonic("&Edit").show(ui, |ui| {
+                        let _ = ui.add(Item::mnemonic("&Undo"));
+                        shown.borrow_mut().push("&Undo");
+                    });
+                });
+            let edit = ui.add(egui::TextEdit::singleline(&mut *field.borrow_mut()));
+            if focus_field.replace(false) {
+                edit.request_focus();
+            }
+            // the presses the pass left for the window's shortcuts
+            let keys = ui.input(|i| {
+                i.events
+                    .iter()
+                    .filter_map(|e| match e {
+                        egui::Event::Key {
+                            key, pressed: true, ..
+                        } => Some(*key),
+                        _ => None,
+                    })
+                    .collect()
+            });
+            left.replace(keys);
+        })
+    };
+    let quiet = || {
+        let _ = step(egui::Modifiers::NONE, Vec::new());
+    };
+    quiet();
+    quiet();
+    for pressed in [true, false] {
+        let _ = step(
+            egui::Modifiers::NONE,
+            button_events(title.get().center(), pressed),
+        );
+    }
+    quiet();
+    focus_field.set(true);
+    quiet();
+    quiet();
+    assert_eq!(*shown.borrow(), ["&New", "&Open"], "File's menu open");
+    for (ch, alt, key) in [('x', false, egui::Key::X), ('e', true, egui::Key::E)] {
+        let (modifiers, events) = typed(ch, alt, false);
+        let _ = step(modifiers, events);
+        assert_eq!(
+            *left.borrow(),
+            [key],
+            "{ch}: its press goes on to the window"
+        );
+        quiet();
+        quiet();
+        assert_eq!(field.borrow().as_str(), "", "{ch}: typed into no field");
+        assert_eq!(
+            *shown.borrow(),
+            ["&New", "&Open"],
+            "{ch}: File's menu stays"
+        );
+    }
     Ok(())
 }

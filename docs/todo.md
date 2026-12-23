@@ -5589,6 +5589,13 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       Crate: egui-widgets; size -; checked: egui 0.38.0 `memory/mod.rs`, read; review U, minor 4; release in
       the sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it being the row's
       own (the rationale's C13).
+- [ ] [measure 0.8.3] (limits, 2026-12-23: A mnemonic's line under a label whose pieces sum narrower than its
+      text is not cut; KDE's is not measured) egui-widgets `menu::mnemonic`, `Marked::underline`: core's
+      `fonts::qt_mark_kerns` answers `None` where the pieces sum to less than the unsplit text by more than half a
+      font unit (K674), and the crate cuts the line at the label's rect only on `Some(true)` (K670). Crate:
+      egui-widgets; size S; checked: core round 41's `qt_mark_kerns`; K670, K674. Sources to read: a probe of a
+      label whose mark's pieces sum narrower, its line's columns at scales 1, 1.25 and 2; release in the
+      sorting: 0.8.3.
 - [ ] [toolkit] (limits, 2026-12-23: AltGr and a key reaches the menus' mnemonics as the character it types,
       on X11 and Wayland) egui-widgets `menu::mnemonic`, `typed`: core's `MnemonicKey` keeps keys with AltGr
       held out of the mnemonics (not measured); egui's `Modifiers` has no AltGr and egui-winit hands on the

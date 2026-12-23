@@ -76,7 +76,7 @@ impl Drawn {
 }
 
 /// The menus opened one from another from `menu` on, `menu` first; each once.
-fn chain(ctx: &egui::Context, menu: Id) -> Vec<Id> {
+pub(super) fn chain(ctx: &egui::Context, menu: Id) -> Vec<Id> {
     let mut menus = Vec::new();
     let mut open = Some(menu);
     while let Some(at) = open.filter(|at| !menus.contains(at)) {

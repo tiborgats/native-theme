@@ -23,7 +23,9 @@ use crate::style::push_note;
 mod bounding;
 
 pub(crate) use bounding::release_dropped_faces;
-pub use bounding::{bounding_width, line_ascent, mnemonic_line, natural_width, space_advance};
+pub use bounding::{
+    bounding_width, line_ascent, mark_kerns, mnemonic_line, natural_width, space_advance,
+};
 
 /// A byte buffer for one font face.
 #[derive(Clone)]

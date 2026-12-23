@@ -217,26 +217,27 @@ impl Marked {
             left + row.pos.x + lead + before
         };
         // the pen's advance over the pieces drawn and over the unsplit text the label is laid
-        // out by, each to 1/1024 px (frame-pen design §5); egui's rectangle holds the latter
-        // only on its 1/32 grid
-        let to_grid = |v: f32| (v * GRID).round() / GRID;
-        let drawn = to_grid(row.row.glyphs.iter().map(|g| g.advance_width).sum());
-        let whole = {
+        // out by; egui's rectangle holds the latter only on its 1/32 grid
+        let drawn: f32 = row.row.glyphs.iter().map(|g| g.advance_width).sum();
+        let whole: f32 = {
             let job = self.job(ui, egui::FontSelection::FontId(font.clone()), None);
             let laid = ui.ctx().fonts_mut(|f| f.layout_job(job));
-            to_grid(
-                laid.rows
-                    .iter()
-                    .flat_map(|row| row.row.glyphs.iter().map(|g| g.advance_width))
-                    .sum(),
-            )
+            laid.rows
+                .iter()
+                .flat_map(|row| row.row.glyphs.iter().map(|g| g.advance_width))
+                .sum()
         };
-        // drawn wider than laid out: the mark kerns with a neighbour (K637, K670)
-        let wider = drawn > whole;
-        // the label's rect: from its start, its laid-out width rounded up to a whole logical
-        // pixel (K670: `T&o` 14.1719 wide from 24 ends at 39)
+        // the mark kerns with a neighbour, so the pieces are drawn wider than the text is laid
+        // out (K637, K670); a case no rule covers is not cut
+        let wider = ui
+            .ctx()
+            .fonts(|f| native_theme_egui::fonts::mark_kerns(f.definitions(), font, drawn, whole))
+            == Some(true);
+        // the label's rect: from its start, its laid-out width to 1/1024 px (frame-pen design
+        // §5) rounded up to a whole logical pixel (K670: `T&o` 14.1719 wide from 24 ends at 39)
+        let to_grid = |v: f32| (v * GRID).round() / GRID;
         let start = left + galley.rect.left();
-        let end = start + whole.ceil();
+        let end = start + to_grid(whole).ceil();
         // Qt's baseline, unrounded: the line box's top, where the galley's row is laid (before
         // the tessellator moves it to a whole device pixel, as Qt's glyphs move and its line
         // does not), and the label's face's ascent below it (K672, K673)
@@ -491,6 +492,20 @@ fn take(ui: &egui::Ui, ch: char) {
     });
 }
 
+/// Takes the text `ch` the pass's first key typed, its key press left for the window.
+fn take_text(ui: &egui::Ui, ch: char) {
+    ui.input_mut(|i| {
+        let mut text_taken = false;
+        i.events.retain(|event| match event {
+            egui::Event::Text(text) if !text_taken && text.starts_with(ch) => {
+                text_taken = true;
+                false
+            }
+            _ => true,
+        });
+    });
+}
+
 /// The title each letter last opened or lit, by its place in its bar, kept for the letter's next
 /// press: one for the context, as Qt keeps the cycle's place for the process, across windows
 /// (K605), another letter between leaving it.
@@ -557,10 +572,24 @@ pub(super) fn bar_keys(ui: &egui::Ui, r: &ResolvedTheme, on: Bar) {
     }
 }
 
+/// Whether `menu` is a bar's menu or one opened from it: the menu of a title a bar laid in the
+/// pass before, or a submenu opened from one; else a context menu or one opened from it.
+fn from_bar(ctx: &egui::Context, menu: Id) -> bool {
+    let laid = before(ctx);
+    laid.bars
+        .iter()
+        .filter_map(|bar| laid.items.get(bar))
+        .flatten()
+        .any(|title| super::current::chain(ctx, title.id).contains(&menu))
+}
+
 /// What a key of this pass does in the open menu `menu`, its active row `active` (the focused
-/// one), under the theme `r` (`fonts::mnemonic_in_open_menu`; K580, K591, K606 to K608, K642,
-/// K643): the row it triggers, opens or makes active, and that it is taken; `None` where no row
-/// opted in, the theme gives no keys or the key goes on.
+/// one), under the theme `r` (`fonts::mnemonic_in_open_menu` in a bar's menu and the menus
+/// opened from it, `fonts::mnemonic_in_context_menu` in a context menu and its submenus; K580,
+/// K591, K605 to K608, K642, K643): the row it triggers, opens or makes active, and that it is
+/// taken; `None` where no row opted in, the theme gives no keys or the key goes on. A key a
+/// bar's menu passes on (`PassOn`) goes past the menu to the window, whose shortcuts may take
+/// its press, and is typed into no widget: its text is taken (K682: the field stays empty).
 pub(super) fn menu_key(
     ui: &egui::Ui,
     r: &ResolvedTheme,
@@ -576,11 +605,20 @@ pub(super) fn menu_key(
     let titles = titles_of(ui.ctx(), menu);
     let active = active.and_then(|id| rows.iter().position(|kept| kept.id == id));
     let row = |at: usize| rows.get(at).map(|kept| kept.id);
-    let moved = match fonts::mnemonic_in_open_menu(&items, &titles, active, key)? {
+    let answer = if from_bar(ui.ctx(), menu) {
+        fonts::mnemonic_in_open_menu(&items, &titles, active, key)
+    } else {
+        fonts::mnemonic_in_context_menu(&items, &titles, active, key)
+    };
+    let moved = match answer? {
         MnemonicAction::Nothing => MenuMove::Nothing,
         MnemonicAction::Trigger(at) => MenuMove::Trigger(row(at)?),
         MnemonicAction::OpenSubmenu(at) => MenuMove::OpenSubmenu(row(at)?),
         MnemonicAction::Activate(at) => MenuMove::Activate(row(at)?),
+        MnemonicAction::PassOn => {
+            take_text(ui, ch);
+            return None;
+        }
         _ => return None,
     };
     take(ui, ch);
