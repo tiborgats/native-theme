@@ -497,11 +497,11 @@ impl Wait {
 /// third). A press that makes a double click with the press before it
 /// ([`super::current_item::PressSeen::doubled`]: the press before it
 /// anywhere in the sidebar, the press after a pair a first press, probe
-/// Q11, KQ-11.1) starts no wait, and its click chooses nothing again:
+/// Q11, K549) starts no wait, and its click chooses nothing again:
 /// Control and a double click on the current item turn it over once, as
-/// KDE's views do (K446; KQ-11.6); of the left button it ends the wait
+/// KDE's views do (K446; K554); of the left button it ends the wait
 /// with nothing scrolled (K465, K501, measured in a list), of the right or
-/// the middle it leaves the wait the first press started (KQ-11.4). The
+/// the middle it leaves the wait the first press started (K552). The
 /// sidebar has no double-click handler to tell. None where the theme
 /// states no interval.
 fn press_on_item(

@@ -649,7 +649,7 @@ impl PressSeen {
     /// no part, within 5 logical pixels of it on each axis, and `before`
     /// did not pair itself, so the press after a pair is a first press
     /// again, on its item or on the next, an enabled one or not (probe Q11,
-    /// KQ-11.1, KQ-11.2); a press of another button between breaks a pair
+    /// K549, K550); a press of another button between breaks a pair
     /// (probe Q10, K537: left, right, left and left, middle, left within
     /// the interval no double click in 120 of 120). None pairs where the
     /// theme states no interval. It lies on no item until
@@ -707,10 +707,10 @@ impl PressSeen {
     /// ([`PressSeen::new`]) and lies on that press's item, as KDE's views
     /// tell one under real input (probe Q6: K500, every second press under
     /// the interval a double click and none at it or above, at 250, 400 and
-    /// 900 ms; K505; K502 and probe Q11, KQ-11.1, a second press on the
+    /// 900 ms; K505; K502 and probe Q11, K549, a second press on the
     /// neighbouring row 3 px away a press on that row; K504, the same row
     /// after a key moved the current item a double click; probe Q11,
-    /// KQ-11.4, of the right and of the middle button too; KQ-11.5, a right
+    /// K552, of the right and of the middle button too; K553, a right
     /// press, then two left presses on another row, the second a double
     /// click).
     #[must_use]
@@ -1479,13 +1479,13 @@ mod tests {
         out
     }
 
-    /// Probe Q11's sequences, the interval 400 ms: KQ-11.1, a near pair
+    /// Probe Q11's sequences, the interval 400 ms: K549, a near pair
     /// across two rows, then a third press on the second row, a first
-    /// press; KQ-11.2, a press on a disabled row between two on a row pairs
-    /// with the first and leaves the third a first press; KQ-11.4, two
-    /// right and two middle presses on a row a double click; KQ-11.5, a
+    /// press; K550, a press on a disabled row between two on a row pairs
+    /// with the first and leaves the third a first press; K552, two
+    /// right and two middle presses on a row a double click; K553, a
     /// right press, then two left presses on another row, the second a
-    /// double click; KQ-11.6, a Control double click, two left presses on
+    /// double click; K554, a Control double click, two left presses on
     /// one row 200 ms apart; probe Q10, K537, left, right, left none;
     /// K541, (4, 4), (5, 0) and (0, 5) apart a double click, (0, 6) none;
     /// K542, 5.5 on either axis none (11 device pixels at scale 2), the
@@ -1504,7 +1504,7 @@ mod tests {
                     (2 * gap, 10., 97., Left, four),
                 ]),
                 [(false, false), (true, false), (false, false)],
-                "KQ-11.1 at {gap}"
+                "K549 at {gap}"
             );
         }
         for gap in [100, 180] {
@@ -1515,7 +1515,7 @@ mod tests {
                     (2 * gap, 10., 94., Left, three),
                 ]),
                 [(false, false), (true, false), (false, false)],
-                "KQ-11.2 at {gap}"
+                "K550 at {gap}"
             );
         }
         for button in [Right, Middle] {
@@ -1523,7 +1523,7 @@ mod tests {
                 assert_eq!(
                     presses(&[(0, 10., 102., button, four), (gap, 10., 102., button, four)]),
                     [(false, false), (true, true)],
-                    "KQ-11.4, {button:?} at {gap}"
+                    "K552, {button:?} at {gap}"
                 );
             }
         }
@@ -1535,13 +1535,13 @@ mod tests {
                     (2 * gap, 10., 127., Left, five),
                 ]),
                 [(false, false), (false, false), (true, true)],
-                "KQ-11.5 at {gap}"
+                "K553 at {gap}"
             );
         }
         assert_eq!(
             presses(&[(0, 10., 84., Left, three), (200, 10., 84., Left, three)]),
             [(false, false), (true, true)],
-            "KQ-11.6"
+            "K554"
         );
         assert_eq!(
             presses(&[

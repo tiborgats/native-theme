@@ -1812,7 +1812,7 @@ pub(crate) struct SampleListDelegate {
     pub(crate) wait: Option<(gpui::Task<()>, native_theme_gpui::widgets::ScrollSeen)>,
     /// The row a Control press on the chosen row left to unselect at the
     /// release of its button over that row, and the button (probe Q11,
-    /// KQ-11.6).
+    /// K554).
     #[cfg(feature = "widgets")]
     pub(crate) unselect: Option<(usize, gpui::MouseButton)>,
     /// The last press in the List, on the row that took it (`list_pressed`,
@@ -1883,8 +1883,8 @@ pub(crate) fn list_key(
 
 /// A press `event` of any button anywhere in the List, before a row takes
 /// it: it pairs with the press before it, on a row or not, or not
-/// (`widgets::PressSeen::new`; probe Q10, K537; probe Q11, KQ-11.1,
-/// KQ-11.2).
+/// (`widgets::PressSeen::new`; probe Q10, K537; probe Q11, K549,
+/// K550).
 #[cfg(feature = "widgets")]
 pub(crate) fn list_pressed(
     list: &mut ListState<SampleListDelegate>,
@@ -2054,7 +2054,7 @@ impl ListDelegate for SampleListDelegate {
         // the focus makes the first enabled one current, unselected, as a
         // Qt view does (kde-more.md K267, K271, K275 (2)). Control and a
         // press on the selected row unselect it at the release over it,
-        // as a view that selects one row (probe Q11, KQ-11.6), and it stays
+        // as a view that selects one row (probe Q11, K554), and it stays
         // current (K271 (3)); a press on the disabled row gives the List the focus
         // and changes nothing else (K274 (6), K276 (3)). A right or a middle
         // press on an enabled row chooses it as a left one, the List keeping
@@ -2093,8 +2093,8 @@ impl ListDelegate for SampleListDelegate {
                             // or the middle it leaves the wait the first
                             // press started, the right press going on to
                             // the List's context menu (probe Q11,
-                            // KQ-11.4). A press on the disabled row pairs
-                            // and spends a pair as any other (KQ-11.2).
+                            // K552). A press on the disabled row pairs
+                            // and spends a pair as any other (K550).
                             let delegate = list.delegate_mut();
                             let last = delegate.last_press.map(|seen| seen.on((at, 0)));
                             delegate.last_press = last;
@@ -2116,7 +2116,7 @@ impl ListDelegate for SampleListDelegate {
                             let chosen = list.selected_index().map(|ix| ix.row) == Some(at);
                             // Control on the chosen row unselects it at the
                             // release over it, as KDE's views that select
-                            // one row (probe Q11, KQ-11.6).
+                            // one row (probe Q11, K554).
                             if control && chosen && !disabled {
                                 list.delegate_mut().unselect = Some((at, event.button));
                                 list.focus(window, cx);

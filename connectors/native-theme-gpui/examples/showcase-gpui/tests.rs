@@ -10635,9 +10635,9 @@ fn a_double_click_on_a_list_row_shows_nothing(base: &mut TestAppContext) {
 /// (K537); a second press 4 px right and 4 px down of the first is a
 /// double click, the row still cut 2 s later (K541); a press on the
 /// disabled row between two left presses makes the third a first press
-/// (KQ-11.2), and so does a pair before it (KQ-11.1); two right presses
+/// (K550), and so does a pair before it (K549); two right presses
 /// make a double click that leaves the wait the first press started, the
-/// row shown whole 500 ms after the first (KQ-11.4).
+/// row shown whole 500 ms after the first (K552).
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn list_presses_pair_only_with_the_press_just_before(base: &mut TestAppContext) {
@@ -10777,7 +10777,7 @@ fn a_key_between_two_presses_keeps_the_lists_current_row(base: &mut TestAppConte
     }
 }
 
-/// Probe Q11 (KQ-11.6): the Basic List, which selects one row, unselects
+/// Probe Q11 (K554): the Basic List, which selects one row, unselects
 /// its chosen row at the release of a Control press on it, left or right,
 /// not at the press; a release over another row unselects nothing (the
 /// release elsewhere not measured).

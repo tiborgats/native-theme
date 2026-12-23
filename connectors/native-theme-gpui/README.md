@@ -420,7 +420,7 @@ switches, RTL `LayoutDirection`, and theme focus rings, and falling back to
 | `Tag` | `tag.container` and `tag.label` at rest, hovered, pressed and chosen (`Tag::selected`), a Tab stop with `Tag::on_click`, and a button that takes it away with `Tag::on_remove`; a tag that answers nothing is gpui-component's with `geometry::tag`, one of a status `geometry::status_tag` |
 | `Badge` | `badge.container` and `badge.label` of a status kind, by itself or counting at the corner of its children; one line high |
 | `Breadcrumb`, `BreadcrumbItem` | `breadcrumb.container` as one bar that answers the pointer, its items `breadcrumb.item` and `item_label` at each state, the last at `SELECTED`, with `marks.arrow` in `arrow_room` between two; each item with a handler is a link that Enter activates |
-| `Sidebar`, `SidebarItem` | `sidebar.container` with its line on the edge towards the content, `sidebar.item`, `item_label` and `item_icon` at each state (`SELECTED`, and `UNFOCUSED_VIEW` without the focus), sections under `section_header`; one Tab stop whose Up, Down, Home and End choose the item they reach, Page Up and Page Down, with Control too, the item the whole rows it shows less one away, as KDE's page list (probe Q1, K469; probe Q6, K506, K507: none with one whole row and a part, one with less than one whole row, an item taller than the view then shown from its top), whose Left and Right, with Control too, do nothing and go nowhere else (K468), and whose Enter and Space choose the current one, Control with Space or with a press on the current item leaving it current and drawn unselected; while it has the focus `item_focus` round the current item, as a list's current row, which `kde-breeze` states on an unselected item alone (K278); a press on an item scrolls nothing, and the double-click interval and 100 ms later the item then current is scrolled whole, a key, a scroll or a double click in between ending the wait, as KDE's page list waits (probe Q1, K465, K466); a right or a middle press chooses the item at the press as a list's, the handler told a click of that button (K467), each press of any button starting the wait anew and pairing into a double click only with the press just before it, the press after a pair a first press (probe Q10, K537; probe Q11, KQ-11.1); a double click chooses nothing again, so Control and a double click on the current item turn it over once (K446, KQ-11.6), and of the right or the middle button leaves the wait the first press started (KQ-11.4); a press on no item gives the side bar the focus and changes nothing else (K538, K539); `disabled` as a whole |
+| `Sidebar`, `SidebarItem` | `sidebar.container` with its line on the edge towards the content, `sidebar.item`, `item_label` and `item_icon` at each state (`SELECTED`, and `UNFOCUSED_VIEW` without the focus), sections under `section_header`; one Tab stop whose Up, Down, Home and End choose the item they reach, Page Up and Page Down, with Control too, the item the whole rows it shows less one away, as KDE's page list (probe Q1, K469; probe Q6, K506, K507: none with one whole row and a part, one with less than one whole row, an item taller than the view then shown from its top), whose Left and Right, with Control too, do nothing and go nowhere else (K468), and whose Enter and Space choose the current one, Control with Space or with a press on the current item leaving it current and drawn unselected; while it has the focus `item_focus` round the current item, as a list's current row, which `kde-breeze` states on an unselected item alone (K278); a press on an item scrolls nothing, and the double-click interval and 100 ms later the item then current is scrolled whole, a key, a scroll or a double click in between ending the wait, as KDE's page list waits (probe Q1, K465, K466); a right or a middle press chooses the item at the press as a list's, the handler told a click of that button (K467), each press of any button starting the wait anew and pairing into a double click only with the press just before it, the press after a pair a first press (probe Q10, K537; probe Q11, K549); a double click chooses nothing again, so Control and a double click on the current item turn it over once (K446, K554), and of the right or the middle button leaves the wait the first press started (K552); a press on no item gives the side bar the focus and changes nothing else (K538, K539); `disabled` as a whole |
 | `Separator` | Theme `separator.thickness` (≥ 1 device px) and `separator.color`; a vertical one as tall as its row |
 | `PartFrame`, `FrameParts` | A part's box as stated: its shadow layers (cut out of the box, CSS's exact blur), fill, line inside the box or per side, the fill ending where its alignment says, inner shadows, opacity; rest, hovered and pressed looks mixed over the stated `transition`; a panel fading in |
 | `Mark` | A theme's check mark, half-checked mark or arrow (`Marks`), turned to each side and mirrored right to left |
@@ -930,7 +930,7 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   or a press turns the row it reaches over, unselected where it was
   selected, else selected (K274, K277), a press unselecting it at its
   release over the row, as KDE's views that select one row (probe Q11,
-  KQ-11.6), and the frame stands only while
+  K554), and the frame stands only while
   its row is unselected; in a table that selects cells Control with a key
   selects the cell it reaches alone, as the key without Control
   (K294). Page Up and Page
@@ -990,12 +990,12 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   within the interval are three presses, each starting the wait anew, and
   (4, 4) px apart is a double click); of the left button it ends the wait
   with nothing scrolled, of the right or the middle it leaves the wait the
-  first press started (probe Q11, KQ-11.4). The press after a pair is a
+  first press started (probe Q11, K552). The press after a pair is a
   first press, where the pair lay on two rows or its second on a disabled
-  row too (KQ-11.1, KQ-11.2). `widgets::PressSeen` tells a double click by
+  row too (K549, K550). `widgets::PressSeen` tells a double click by
   that rule for an application's own view. A click on a disabled row tells
   the application nothing (KDE's views tell `clicked` at its release,
-  KQ-11.3; `TableEvent` has no click). A
+  K551; `TableEvent` has no click). A
   press on component's scroll bars, which it
   lays over the rows' far end and over the table's bottom, is the bar's,
   not the row's under it.

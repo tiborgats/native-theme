@@ -1259,10 +1259,10 @@ fn a_focused_sidebars_current_item_is_framed(cx: &mut TestAppContext) {
 /// left presses on an item makes them no double click; a press on no item
 /// gives the sidebar the focus and chooses nothing (K538, K539); a
 /// press near the end of one item, then two on the next item 2 px from it,
-/// are three presses, the third a first press (probe Q11, KQ-11.1); two
-/// right presses are a double click, the second telling nothing (KQ-11.4);
+/// are three presses, the third a first press (probe Q11, K549); two
+/// right presses are a double click, the second telling nothing (K552);
 /// and Control with a double click on the chosen current item turns it
-/// over once, left current and unselected (S2; K446; KQ-11.6).
+/// over once, left current and unselected (S2; K446; K554).
 #[gpui::test]
 fn a_sidebars_presses_pair_as_kdes_page_list(cx: &mut TestAppContext) {
     use gpui::MouseButton::{Left, Right};
@@ -1345,7 +1345,7 @@ fn a_sidebars_presses_pair_as_kdes_page_list(cx: &mut TestAppContext) {
     assert_eq!(
         chosen.borrow()[7..],
         [0, 1, 1],
-        "a near pair across two items, then a third: no double click (KQ-11.1)"
+        "a near pair across two items, then a third: no double click (K549)"
     );
     settle(cx);
     press(cx, two, Right, none);
@@ -1354,7 +1354,7 @@ fn a_sidebars_presses_pair_as_kdes_page_list(cx: &mut TestAppContext) {
     assert_eq!(
         chosen.borrow()[10..],
         [2],
-        "two right presses: a double click (KQ-11.4)"
+        "two right presses: a double click (K552)"
     );
     settle(cx);
     press(cx, one, Left, none);
@@ -1384,14 +1384,10 @@ fn a_sidebars_presses_pair_as_kdes_page_list(cx: &mut TestAppContext) {
     let want = cx.update(|window, _| want.scale(window.scale_factor()));
     cx.simulate_mouse_down(one, Left, Modifiers::control());
     redraw(cx);
-    assert_eq!(
-        frames(cx),
-        [],
-        "at the Control press: still chosen (KQ-11.6)"
-    );
+    assert_eq!(frames(cx), [], "at the Control press: still chosen (K554)");
     cx.simulate_mouse_up(one, Left, Modifiers::control());
     redraw(cx);
-    assert_eq!(frames(cx), [want], "at its release: unselected (KQ-11.6)");
+    assert_eq!(frames(cx), [want], "at its release: unselected (K554)");
     tick(cx, 200);
     press(cx, one, Left, Modifiers::control());
     settle(cx);

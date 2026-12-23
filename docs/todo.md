@@ -6045,7 +6045,7 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: A fourth quick press near the third pairs with it; a right press
       after a left press on another row starts its own wait) gpui's `widgets::PressSeen`,
       `widgets::TableMirror`, `widgets::Sidebar` and the showcase's List: a press pairs with the press just
-      before it where that one did not pair itself (probe Q11, KQ-11.1, KQ-11.2), so after a pair and a
+      before it where that one did not pair itself (probe Q11, K549, K550), so after a pair and a
       first press a fourth quick near press makes a double click with the third; a right press after a left
       press pairs with nothing and starts the wait anew; probe Q11 ran neither (its open list). Crate: gpui;
       size S; checked: amendment 7; `current_item.rs` `PressSeen::new`, `PressSeen::doubled`; the test

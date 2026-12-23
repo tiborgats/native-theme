@@ -973,7 +973,7 @@ impl<S: TableSource> TableMirror<S> {
     /// focus, as Qt's view does on the press, with Shift as without
     /// (K282): with Control it turns the cell's row over, unselected where
     /// it was selected (K274 (2)), at the release over that row as KDE's
-    /// views that select one row (probe Q11, KQ-11.6), else selected;
+    /// views that select one row (probe Q11, K554), else selected;
     /// without, it selects the
     /// row. In a
     /// table that selects cells, Control and a press on the selected cell
@@ -991,7 +991,7 @@ impl<S: TableSource> TableMirror<S> {
     /// anywhere in the table, so left, right, left is no double click but
     /// three presses, each starting the wait anew (probe Q10, K537), and
     /// the press after a pair a first press, where the pair lay on two rows
-    /// or its second on a disabled row too (probe Q11, KQ-11.1, KQ-11.2);
+    /// or its second on a disabled row too (probe Q11, K549, K550);
     /// gpui's own count where the theme states no interval) changes neither
     /// the current cell nor the selection and starts no wait, and tells
     /// `TableEvent::DoubleClickedRow`, or `TableEvent::DoubleClickedCell` in
@@ -999,10 +999,10 @@ impl<S: TableSource> TableMirror<S> {
     /// part-shown row stays so; K504: after a key moved the current row,
     /// the row the key left current); of the left button it ends the wait
     /// with nothing scrolled, of the right or the middle it leaves the wait
-    /// the first press started (probe Q11, KQ-11.4). A second press on
+    /// the first press started (probe Q11, K552). A second press on
     /// another cell is a press on it (K502). A press on a disabled row
     /// tells the application nothing: KDE's views tell a click on it at its
-    /// release (KQ-11.3), and `TableEvent` has no click.
+    /// release (K551), and `TableEvent` has no click.
     ///
     /// The press scrolls nothing: it starts the wait of one double-click
     /// interval and 100 ms ([`TableMirror::start_wait`]), a press during it
@@ -1075,7 +1075,7 @@ impl<S: TableSource> TableMirror<S> {
             // selection and tells the application, of every button; of the
             // left it ends the wait (probe Q6, K501, K504), of the right
             // and the middle it leaves the wait the first press started
-            // (probe Q11, KQ-11.4).
+            // (probe Q11, K552).
             if left {
                 table.delegate_mut().wait = None;
             }
@@ -1102,7 +1102,7 @@ impl<S: TableSource> TableMirror<S> {
         let plain = !(control || modifiers.shift);
         if control && chosen {
             // Unselected at the release over the row, as KDE's views that
-            // select one row or cell (probe Q11, KQ-11.6: SingleSelection
+            // select one row or cell (probe Q11, K554: SingleSelection
             // at the first release, a double click's release toggling
             // nothing).
             let mut presses = mirror.presses.get();

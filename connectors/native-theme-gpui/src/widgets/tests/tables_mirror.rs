@@ -3077,7 +3077,7 @@ fn a_row_tables_press_with_shift_is_a_plain_press(base: &mut TestAppContext) {
     );
 }
 
-/// Probe Q11 (KQ-11.6): a table that selects one row, as KDE's views in
+/// Probe Q11 (K554): a table that selects one row, as KDE's views in
 /// SingleSelection, unselects the chosen row at the release of a Control
 /// press on it, not at the press, the pressed cell current at the press;
 /// a release over another row unselects nothing (the release elsewhere not
@@ -3668,13 +3668,13 @@ fn presses_pair_only_with_the_press_just_before(base: &mut TestAppContext) {
 /// Probe Q11 at kde-breeze's 400 ms, in [`waiting_window`]'s table, presses
 /// 100 ms apart: a left press on row 4 2 px above row 5, one on row 5 1 px
 /// below its top and one more there are no double click, the third a first
-/// press whose wait shows row 5 whole 500 ms after it (KQ-11.1); with row
+/// press whose wait shows row 5 whole 500 ms after it (K549); with row
 /// 5 disabled, a press on row 4, one on row 5 and one on row 4 again are
-/// none either (KQ-11.2); two right presses and two middle presses on row
+/// none either (K550); two right presses and two middle presses on row
 /// 5 are a double click, told, that leaves the wait the first press
-/// started, row 5 shown whole 500 ms after the first (KQ-11.4); a right
+/// started, row 5 shown whole 500 ms after the first (K552); a right
 /// press on row 3, then two left presses on row 5, the second a double
-/// click, told, which ends the wait (KQ-11.5).
+/// click, told, which ends the wait (K553).
 #[gpui::test]
 fn presses_pair_by_qts_two_levels_in_a_table(base: &mut TestAppContext) {
     use gpui::MouseButton::{Left, Middle, Right};
@@ -3733,31 +3733,31 @@ fn presses_pair_by_qts_two_levels_in_a_table(base: &mut TestAppContext) {
         gpui::point(c.x, top + px(1.)),
     );
     presses(cx, &[(four, Left), (five, Left), (five, Left)]);
-    assert!(doubles.borrow().is_empty(), "KQ-11.1: none told");
+    assert!(doubles.borrow().is_empty(), "K549: none told");
     let (at, _, _) = shown_rows(cx, &state);
-    assert_eq!(at, Some((5, 1)), "KQ-11.1: row 5 current");
-    shown_at(cx, &state, 500, "KQ-11.1");
+    assert_eq!(at, Some((5, 1)), "K549: row 5 current");
+    shown_at(cx, &state, 500, "K549");
     let mut app = base.clone();
     let (cx, state, doubles, _) = open(&mut app, Some(5), height);
     presses(cx, &[(four, Left), (five, Left), (four, Left)]);
-    assert!(doubles.borrow().is_empty(), "KQ-11.2: none told");
+    assert!(doubles.borrow().is_empty(), "K550: none told");
     let (at, _, _) = shown_rows(cx, &state);
-    assert_eq!(at, Some((4, 1)), "KQ-11.2: row 4 current");
+    assert_eq!(at, Some((4, 1)), "K550: row 4 current");
     let mid = gpui::point(c.x, c.y + px(5.0 * high));
     for button in [Right, Middle] {
         let mut app = base.clone();
         let (cx, state, doubles, _) = open(&mut app, None, height);
         presses(cx, &[(mid, button), (mid, button)]);
-        assert_eq!(*doubles.borrow(), [5], "KQ-11.4, {button:?}: told");
-        shown_at(cx, &state, 400, &format!("KQ-11.4, {button:?}"));
+        assert_eq!(*doubles.borrow(), [5], "K552, {button:?}: told");
+        shown_at(cx, &state, 400, &format!("K552, {button:?}"));
     }
     let mut app = base.clone();
     let (cx, state, doubles, _) = open(&mut app, None, height);
     let three = gpui::point(c.x, c.y + px(3.0 * high));
     presses(cx, &[(three, Right), (mid, Left), (mid, Left)]);
-    assert_eq!(*doubles.borrow(), [5], "KQ-11.5: the third told");
+    assert_eq!(*doubles.borrow(), [5], "K553: the third told");
     wait_ms(cx, 2000);
-    assert_eq!(body_of(cx, &state).2, 0.0, "KQ-11.5: the wait ended");
+    assert_eq!(body_of(cx, &state).2, 0.0, "K553: the wait ended");
 }
 
 /// K362, K363: during the wait any key the table receives with the focus
