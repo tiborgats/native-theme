@@ -10495,8 +10495,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "checkbox.indicator(NONE).focus.stroke.color"
-value = "#3daee94d"
-source = "kde-more.md K139: the QFocusFrame band filled with Highlight (#3daee9, K165) at Blend_Value 0.3, alpha floor(0.3 * 255 + 0.5) = 77 (breezestyle.cpp Style::drawFocusFrame, breeze v6.8.4); measured c7-open q8_focus.py (out_q8_{light,dark}_x1: the Tab-focused ring #b9dcee / #284c61 over Window, within one colour step of #3daee94d composited over #eff0f1 / #202326, #b9dcef / #294d61)"
+value = "#3cace84d"
+source = "kde-more.md K139: the QFocusFrame band filled with Highlight (#3daee9, K165) at Blend_Value 0.3, alpha floor(0.3 * 255 + 0.5) = 77 (breezestyle.cpp Style::drawFocusFrame, breeze v6.8.4); measured c7-open q8_focus.py (out_q8_{light,dark}_x1: the Tab-focused ring #b9dcee / #284c61 over Window, within one colour step of #3daee94d composited over #eff0f1 / #202326, #b9dcef / #294d61); core round 26: Highlight #3daee9 at 0.3 as Qt's raster lays it, the 8-bit premultiplied source (18, 52, 70) at 77 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #3cace84d in 8 bits; over the ground the measured pixels exactly"
 
 [[entry]]
 row = "KDE K139"
@@ -10504,8 +10504,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "radio.indicator(NONE).focus.stroke.color"
-value = "#3daee94d"
-source = "kde-more.md K139: the QFocusFrame band filled with Highlight (#3daee9, K165) at Blend_Value 0.3, alpha floor(0.3 * 255 + 0.5) = 77 (breezestyle.cpp Style::drawFocusFrame, breeze v6.8.4); measured c7-open q8_focus.py (out_q8_{light,dark}_x1: the Tab-focused ring #b9dcee / #284c61 over Window, within one colour step of #3daee94d composited over #eff0f1 / #202326, #b9dcef / #294d61)"
+value = "#3cace84d"
+source = "kde-more.md K139: the QFocusFrame band filled with Highlight (#3daee9, K165) at Blend_Value 0.3, alpha floor(0.3 * 255 + 0.5) = 77 (breezestyle.cpp Style::drawFocusFrame, breeze v6.8.4); measured c7-open q8_focus.py (out_q8_{light,dark}_x1: the Tab-focused ring #b9dcee / #284c61 over Window, within one colour step of #3daee94d composited over #eff0f1 / #202326, #b9dcef / #294d61); core round 26: Highlight #3daee9 at 0.3 as Qt's raster lays it, the 8-bit premultiplied source (18, 52, 70) at 77 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #3cace84d in 8 bits; over the ground the measured pixels exactly"
 
 [[entry]]
 row = "KDE K139"
@@ -10513,8 +10513,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "checkbox.indicator(NONE).focus.stroke.color"
-value = "#3daee94d"
-source = "kde-more.md K139: the QFocusFrame band filled with Highlight (#3daee9, K165) at Blend_Value 0.3, alpha floor(0.3 * 255 + 0.5) = 77 (breezestyle.cpp Style::drawFocusFrame, breeze v6.8.4); measured c7-open q8_focus.py (out_q8_{light,dark}_x1: the Tab-focused ring #b9dcee / #284c61 over Window, within one colour step of #3daee94d composited over #eff0f1 / #202326, #b9dcef / #294d61)"
+value = "#3cace84d"
+source = "kde-more.md K139: the QFocusFrame band filled with Highlight (#3daee9, K165) at Blend_Value 0.3, alpha floor(0.3 * 255 + 0.5) = 77 (breezestyle.cpp Style::drawFocusFrame, breeze v6.8.4); measured c7-open q8_focus.py (out_q8_{light,dark}_x1: the Tab-focused ring #b9dcee / #284c61 over Window, within one colour step of #3daee94d composited over #eff0f1 / #202326, #b9dcef / #294d61); core round 26: Highlight #3daee9 at 0.3 as Qt's raster lays it, the 8-bit premultiplied source (18, 52, 70) at 77 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #3cace84d in 8 bits; over the ground the measured pixels exactly"
 
 [[entry]]
 row = "KDE K139"
@@ -10522,8 +10522,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "radio.indicator(NONE).focus.stroke.color"
-value = "#3daee94d"
-source = "kde-more.md K139: the QFocusFrame band filled with Highlight (#3daee9, K165) at Blend_Value 0.3, alpha floor(0.3 * 255 + 0.5) = 77 (breezestyle.cpp Style::drawFocusFrame, breeze v6.8.4); measured c7-open q8_focus.py (out_q8_{light,dark}_x1: the Tab-focused ring #b9dcee / #284c61 over Window, within one colour step of #3daee94d composited over #eff0f1 / #202326, #b9dcef / #294d61)"
+value = "#3cace84d"
+source = "kde-more.md K139: the QFocusFrame band filled with Highlight (#3daee9, K165) at Blend_Value 0.3, alpha floor(0.3 * 255 + 0.5) = 77 (breezestyle.cpp Style::drawFocusFrame, breeze v6.8.4); measured c7-open q8_focus.py (out_q8_{light,dark}_x1: the Tab-focused ring #b9dcee / #284c61 over Window, within one colour step of #3daee94d composited over #eff0f1 / #202326, #b9dcef / #294d61); core round 26: Highlight #3daee9 at 0.3 as Qt's raster lays it, the 8-bit premultiplied source (18, 52, 70) at 77 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #3cace84d in 8 bits; over the ground the measured pixels exactly"
 
 
 [[entry]]
@@ -10933,8 +10933,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "list.highlight(HOVER|UNFOCUSED_VIEW; variant=Table).stroke"
-value = { width = 0.5, color = "#1b4155cc" }
-source = "kde-more.md K217: a table's cell is a drawRect with the pen centred on the cell's edge (breezehelper.cpp renderViewItemPosition, Invalid, breeze v6.8.4) and clipped to the cell (qcommonstyle.cpp CE_ItemViewItem setClipRegion, qtbase v6.12.1), so half of the 1 px pen shows, 0.5, over a fill that covers the whole cell (Inside, the default, not written); the colour the Inactive Highlight at 0.8 = 204 (breezestyle.cpp drawPanelItemViewItemPrimitive: colorGroup, focusColor): #c2e0f5 / #1b4155, drawn so under a list's row in an unfocused view with 0 steps from Breeze (kde-measure/fill-extent/ out_fill_{light,dark}_x{1,2}, 'list row hover unfocused'); an unfocused table's cell itself not measured"
+value = { width = 0.5, color = "#1c4155cc" }
+source = "kde-more.md K217: a table's cell is a drawRect with the pen centred on the cell's edge (breezehelper.cpp renderViewItemPosition, Invalid, breeze v6.8.4) and clipped to the cell (qcommonstyle.cpp CE_ItemViewItem setClipRegion, qtbase v6.12.1), so half of the 1 px pen shows, 0.5, over a fill that covers the whole cell (Inside, the default, not written); the colour the Inactive Highlight at 0.8 = 204 (breezestyle.cpp drawPanelItemViewItemPrimitive: colorGroup, focusColor): #c2e0f5 / #1b4155, drawn so under a list's row in an unfocused view with 0 steps from Breeze (kde-measure/fill-extent/ out_fill_{light,dark}_x{1,2}, 'list row hover unfocused'); an unfocused table's cell itself not measured; core round 26: the Inactive Highlight (6925, 16757, 21966) in Qt's 16 bits at 0.8 as Qt's raster lays it, the 8-bit premultiplied source (22, 52, 68) at 204 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #1c4155cc in 8 bits"
 
 [[entry]]
 row = "KDE K219"
@@ -11086,8 +11086,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "list.highlight(DISABLED|HOVER).stroke"
-value = { width = 1.0, color = "#e3e5e7cc", align = "center" }
-source = "kde-more.md K219: breezestyle.cpp drawPanelItemViewItemPrimitive takes the Disabled group where the row is not enabled, before it asks for the view's focus (breeze v6.8.4): the Disabled Highlight #e3e5e7 / #1f2124 at 0.8 = 204; measured kde-measure/kcolorcombo2/ m4.py, out_m4_{light,dark}_x{1,2}.txt: its line #e6e8ea / #1e2124 at scale 1, recomputed #e6e8e9 / #1e2124; align center as the row's (kde-more.md K215, renderFocusRect)"
+value = { width = 1.0, color = "#e4e5e7cc", align = "center" }
+source = "kde-more.md K219: breezestyle.cpp drawPanelItemViewItemPrimitive takes the Disabled group where the row is not enabled, before it asks for the view's focus (breeze v6.8.4): the Disabled Highlight #e3e5e7 / #1f2124 at 0.8 = 204; measured kde-measure/kcolorcombo2/ m4.py, out_m4_{light,dark}_x{1,2}.txt: its line #e6e8ea / #1e2124 at scale 1, recomputed #e6e8e9 / #1e2124; align center as the row's (kde-more.md K215, renderFocusRect); core round 26: the Disabled Highlight (58364, 58826, 59286) in Qt's 16 bits at 0.8 as Qt's raster lays it, the 8-bit premultiplied source (182, 183, 185) at 204 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #e4e5e7cc in 8 bits"
 
 [[entry]]
 row = "KDE K219"
@@ -11095,8 +11095,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "list.highlight(DISABLED|HOVER).stroke"
-value = { width = 1.0, color = "#1f2124cc", align = "center" }
-source = "kde-more.md K219: breezestyle.cpp drawPanelItemViewItemPrimitive takes the Disabled group where the row is not enabled, before it asks for the view's focus (breeze v6.8.4): the Disabled Highlight #e3e5e7 / #1f2124 at 0.8 = 204; measured kde-measure/kcolorcombo2/ m4.py, out_m4_{light,dark}_x{1,2}.txt: its line #e6e8ea / #1e2124 at scale 1, recomputed #e6e8e9 / #1e2124; align center as the row's (kde-more.md K215, renderFocusRect)"
+value = { width = 1.0, color = "#1e2224cc", align = "center" }
+source = "kde-more.md K219: breezestyle.cpp drawPanelItemViewItemPrimitive takes the Disabled group where the row is not enabled, before it asks for the view's focus (breeze v6.8.4): the Disabled Highlight #e3e5e7 / #1f2124 at 0.8 = 204; measured kde-measure/kcolorcombo2/ m4.py, out_m4_{light,dark}_x{1,2}.txt: its line #e6e8ea / #1e2124 at scale 1, recomputed #e6e8e9 / #1e2124; align center as the row's (kde-more.md K215, renderFocusRect); core round 26: the Disabled Highlight (7839, 8574, 9309) in Qt's 16 bits at 0.8 as Qt's raster lays it, the 8-bit premultiplied source (24, 27, 29) at 204 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #1e2224cc in 8 bits"
 
 [[entry]]
 row = "KDE K219"
@@ -11140,8 +11140,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "list.highlight(DISABLED|HOVER|UNFOCUSED_VIEW).stroke"
-value = { width = 1.0, color = "#e3e5e7cc", align = "center" }
-source = "kde-more.md K219: breezestyle.cpp drawPanelItemViewItemPrimitive takes the Disabled group where the row is not enabled, before it asks for the view's focus (breeze v6.8.4): the Disabled Highlight #e3e5e7 / #1f2124 at 0.8 = 204; the same in an unfocused view, by that order of the source; not measured there; align center as the row's (kde-more.md K215)"
+value = { width = 1.0, color = "#e4e5e7cc", align = "center" }
+source = "kde-more.md K219: breezestyle.cpp drawPanelItemViewItemPrimitive takes the Disabled group where the row is not enabled, before it asks for the view's focus (breeze v6.8.4): the Disabled Highlight #e3e5e7 / #1f2124 at 0.8 = 204; the same in an unfocused view, by that order of the source; not measured there; align center as the row's (kde-more.md K215); core round 26: the Disabled Highlight (58364, 58826, 59286) in Qt's 16 bits at 0.8 as Qt's raster lays it, the 8-bit premultiplied source (182, 183, 185) at 204 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #e4e5e7cc in 8 bits"
 
 [[entry]]
 row = "KDE K219"
@@ -11149,8 +11149,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "list.highlight(DISABLED|HOVER|UNFOCUSED_VIEW).stroke"
-value = { width = 1.0, color = "#1f2124cc", align = "center" }
-source = "kde-more.md K219: breezestyle.cpp drawPanelItemViewItemPrimitive takes the Disabled group where the row is not enabled, before it asks for the view's focus (breeze v6.8.4): the Disabled Highlight #e3e5e7 / #1f2124 at 0.8 = 204; the same in an unfocused view, by that order of the source; not measured there; align center as the row's (kde-more.md K215)"
+value = { width = 1.0, color = "#1e2224cc", align = "center" }
+source = "kde-more.md K219: breezestyle.cpp drawPanelItemViewItemPrimitive takes the Disabled group where the row is not enabled, before it asks for the view's focus (breeze v6.8.4): the Disabled Highlight #e3e5e7 / #1f2124 at 0.8 = 204; the same in an unfocused view, by that order of the source; not measured there; align center as the row's (kde-more.md K215); core round 26: the Disabled Highlight (7839, 8574, 9309) in Qt's 16 bits at 0.8 as Qt's raster lays it, the 8-bit premultiplied source (24, 27, 29) at 204 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #1e2224cc in 8 bits"
 
 [[entry]]
 row = "KDE K219"
@@ -11158,8 +11158,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "list.highlight(DISABLED|HOVER; variant=Table).stroke"
-value = { width = 0.5, color = "#e3e5e7cc" }
-source = "kde-more.md K219: breezestyle.cpp drawPanelItemViewItemPrimitive takes the Disabled group where the row is not enabled, before it asks for the view's focus (breeze v6.8.4): the Disabled Highlight #e3e5e7 / #1f2124 at 0.8 = 204; half the pen, Inside, as K217's cell (the same primitive and clip; QTableViewPrivate::drawCell clears State_Enabled of a disabled item and keeps State_MouseOver, qtableview.cpp, qtbase v6.12.1); by source, not measured"
+value = { width = 0.5, color = "#e4e5e7cc" }
+source = "kde-more.md K219: breezestyle.cpp drawPanelItemViewItemPrimitive takes the Disabled group where the row is not enabled, before it asks for the view's focus (breeze v6.8.4): the Disabled Highlight #e3e5e7 / #1f2124 at 0.8 = 204; half the pen, Inside, as K217's cell (the same primitive and clip; QTableViewPrivate::drawCell clears State_Enabled of a disabled item and keeps State_MouseOver, qtableview.cpp, qtbase v6.12.1); by source, not measured; core round 26: the Disabled Highlight (58364, 58826, 59286) in Qt's 16 bits at 0.8 as Qt's raster lays it, the 8-bit premultiplied source (182, 183, 185) at 204 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #e4e5e7cc in 8 bits"
 
 [[entry]]
 row = "KDE K219"
@@ -11167,8 +11167,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "list.highlight(DISABLED|HOVER; variant=Table).stroke"
-value = { width = 0.5, color = "#1f2124cc" }
-source = "kde-more.md K219: breezestyle.cpp drawPanelItemViewItemPrimitive takes the Disabled group where the row is not enabled, before it asks for the view's focus (breeze v6.8.4): the Disabled Highlight #e3e5e7 / #1f2124 at 0.8 = 204; half the pen, Inside, as K217's cell (the same primitive and clip; QTableViewPrivate::drawCell clears State_Enabled of a disabled item and keeps State_MouseOver, qtableview.cpp, qtbase v6.12.1); by source, not measured"
+value = { width = 0.5, color = "#1e2224cc" }
+source = "kde-more.md K219: breezestyle.cpp drawPanelItemViewItemPrimitive takes the Disabled group where the row is not enabled, before it asks for the view's focus (breeze v6.8.4): the Disabled Highlight #e3e5e7 / #1f2124 at 0.8 = 204; half the pen, Inside, as K217's cell (the same primitive and clip; QTableViewPrivate::drawCell clears State_Enabled of a disabled item and keeps State_MouseOver, qtableview.cpp, qtbase v6.12.1); by source, not measured; core round 26: the Disabled Highlight (7839, 8574, 9309) in Qt's 16 bits at 0.8 as Qt's raster lays it, the 8-bit premultiplied source (24, 27, 29) at 204 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #1e2224cc in 8 bits"
 
 [[entry]]
 row = "KDE K219"
@@ -11194,8 +11194,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "sidebar.item(DISABLED|HOVER).stroke"
-value = { width = 1.0, color = "#e3e5e7cc", align = "center" }
-source = "kde-more.md K219: breezestyle.cpp drawPanelItemViewItemPrimitive takes the Disabled group where the row is not enabled, before it asks for the view's focus (breeze v6.8.4): the Disabled Highlight #e3e5e7 / #1f2124 at 0.8 = 204; the sidebar's row is an item view's (kde.md U21, kde-more.md K167), drawn by the same primitive; by source, not measured on a sidebar; align center as the row's (kde-more.md K215)"
+value = { width = 1.0, color = "#e4e5e7cc", align = "center" }
+source = "kde-more.md K219: breezestyle.cpp drawPanelItemViewItemPrimitive takes the Disabled group where the row is not enabled, before it asks for the view's focus (breeze v6.8.4): the Disabled Highlight #e3e5e7 / #1f2124 at 0.8 = 204; the sidebar's row is an item view's (kde.md U21, kde-more.md K167), drawn by the same primitive; by source, not measured on a sidebar; align center as the row's (kde-more.md K215); core round 26: the Disabled Highlight (58364, 58826, 59286) in Qt's 16 bits at 0.8 as Qt's raster lays it, the 8-bit premultiplied source (182, 183, 185) at 204 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #e4e5e7cc in 8 bits"
 
 [[entry]]
 row = "KDE K219"
@@ -11203,8 +11203,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "sidebar.item(DISABLED|HOVER).stroke"
-value = { width = 1.0, color = "#1f2124cc", align = "center" }
-source = "kde-more.md K219: breezestyle.cpp drawPanelItemViewItemPrimitive takes the Disabled group where the row is not enabled, before it asks for the view's focus (breeze v6.8.4): the Disabled Highlight #e3e5e7 / #1f2124 at 0.8 = 204; the sidebar's row is an item view's (kde.md U21, kde-more.md K167), drawn by the same primitive; by source, not measured on a sidebar; align center as the row's (kde-more.md K215)"
+value = { width = 1.0, color = "#1e2224cc", align = "center" }
+source = "kde-more.md K219: breezestyle.cpp drawPanelItemViewItemPrimitive takes the Disabled group where the row is not enabled, before it asks for the view's focus (breeze v6.8.4): the Disabled Highlight #e3e5e7 / #1f2124 at 0.8 = 204; the sidebar's row is an item view's (kde.md U21, kde-more.md K167), drawn by the same primitive; by source, not measured on a sidebar; align center as the row's (kde-more.md K215); core round 26: the Disabled Highlight (7839, 8574, 9309) in Qt's 16 bits at 0.8 as Qt's raster lays it, the 8-bit premultiplied source (24, 27, 29) at 204 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #1e2224cc in 8 bits"
 
 [[entry]]
 row = "KDE K210"
@@ -11756,8 +11756,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "list.header(DISABLED).stroke"
-value = { top = { width = 0.0, paint = "none" }, right = { width = 0.0, paint = "none" }, bottom = { width = 1.0, paint = "#a0a1a333" }, left = { width = 0.0, paint = "none" } }
-source = "kde-more.md K222: the Disabled WindowText at 0.2 (51), over the fill #e0e0e1 / #34373b; measured kde-measure/disabled-view/ m1_views.py, out_m1_{light,dark}_x{1,2}"
+value = { top = { width = 0.0, paint = "none" }, right = { width = 0.0, paint = "none" }, bottom = { width = 1.0, paint = "#a0a0a533" }, left = { width = 0.0, paint = "none" } }
+source = "kde-more.md K222: the Disabled WindowText at 0.2 (51), over the fill #e0e0e1 / #34373b; measured kde-measure/disabled-view/ m1_views.py, out_m1_{light,dark}_x{1,2}; core round 26: #a0a1a3 at 0.2 as Qt's raster lays it, the 8-bit premultiplied source (32, 32, 33) at 51 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #a0a0a533 in 8 bits"
 
 [[entry]]
 row = "KDE K222"
@@ -11765,8 +11765,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "list.header(DISABLED).stroke"
-value = { top = { width = 0.0, paint = "none" }, right = { width = 0.0, paint = "none" }, bottom = { width = 1.0, paint = "#686a6c33" }, left = { width = 0.0, paint = "none" } }
-source = "kde-more.md K222: the Disabled WindowText at 0.2 (51), over the fill #e0e0e1 / #34373b; measured kde-measure/disabled-view/ m1_views.py, out_m1_{light,dark}_x{1,2}"
+value = { top = { width = 0.0, paint = "none" }, right = { width = 0.0, paint = "none" }, bottom = { width = 1.0, paint = "#69696e33" }, left = { width = 0.0, paint = "none" } }
+source = "kde-more.md K222: the Disabled WindowText at 0.2 (51), over the fill #e0e0e1 / #34373b; measured kde-measure/disabled-view/ m1_views.py, out_m1_{light,dark}_x{1,2}; core round 26: #686a6c at 0.2 as Qt's raster lays it, the 8-bit premultiplied source (21, 21, 22) at 51 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #69696e33 in 8 bits"
 
 [[entry]]
 row = "KDE K222"
@@ -11774,8 +11774,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "list.header_separator(DISABLED).fill"
-value = "#a0a1a333"
-source = "kde-more.md K222: the Disabled WindowText at 0.2 (51), the line between sections, over the fill #e0e0e1 / #34373b; measured kde-measure/disabled-view/ m1_views.py, out_m1_{light,dark}_x{1,2}"
+value = "#a0a0a533"
+source = "kde-more.md K222: the Disabled WindowText at 0.2 (51), the line between sections, over the fill #e0e0e1 / #34373b; measured kde-measure/disabled-view/ m1_views.py, out_m1_{light,dark}_x{1,2}; core round 26: #a0a1a3 at 0.2 as Qt's raster lays it, the 8-bit premultiplied source (32, 32, 33) at 51 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #a0a0a533 in 8 bits"
 
 [[entry]]
 row = "KDE K222"
@@ -11783,8 +11783,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "list.header_separator(DISABLED).fill"
-value = "#686a6c33"
-source = "kde-more.md K222: the Disabled WindowText at 0.2 (51), the line between sections, over the fill #e0e0e1 / #34373b; measured kde-measure/disabled-view/ m1_views.py, out_m1_{light,dark}_x{1,2}"
+value = "#69696e33"
+source = "kde-more.md K222: the Disabled WindowText at 0.2 (51), the line between sections, over the fill #e0e0e1 / #34373b; measured kde-measure/disabled-view/ m1_views.py, out_m1_{light,dark}_x{1,2}; core round 26: #686a6c at 0.2 as Qt's raster lays it, the 8-bit premultiplied source (21, 21, 22) at 51 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #69696e33 in 8 bits"
 
 [[entry]]
 row = "KDE K222"
@@ -11828,8 +11828,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "scrollbar.track(DISABLED; orientation=Vertical).stroke.left.paint"
-value = "#aaabac33"
-source = "kde-more.md K222: the groove's line, the Disabled Text at 0.2 (51), over the Disabled Base #e4e4e4 / #222526; measured kde-measure/disabled-view/ m1_views.py, out_m1_{light,dark}_x{1,2}"
+value = "#aaaaaa33"
+source = "kde-more.md K222: the groove's line, the Disabled Text at 0.2 (51), over the Disabled Base #e4e4e4 / #222526; measured kde-measure/disabled-view/ m1_views.py, out_m1_{light,dark}_x{1,2}; core round 26: #aaabac at 0.2 as Qt's raster lays it, the 8-bit premultiplied source (34, 34, 34) at 51 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #aaaaaa33 in 8 bits"
 
 [[entry]]
 row = "KDE K222"
@@ -11837,8 +11837,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "scrollbar.track(DISABLED; orientation=Vertical).stroke.left.paint"
-value = "#60626333"
-source = "kde-more.md K222: the groove's line, the Disabled Text at 0.2 (51), over the Disabled Base #e4e4e4 / #222526; measured kde-measure/disabled-view/ m1_views.py, out_m1_{light,dark}_x{1,2}"
+value = "#5f646433"
+source = "kde-more.md K222: the groove's line, the Disabled Text at 0.2 (51), over the Disabled Base #e4e4e4 / #222526; measured kde-measure/disabled-view/ m1_views.py, out_m1_{light,dark}_x{1,2}; core round 26: #606263 at 0.2 as Qt's raster lays it, the 8-bit premultiplied source (19, 20, 20) at 51 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #5f646433 in 8 bits"
 
 [[entry]]
 row = "KDE K222"
@@ -11846,8 +11846,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "scrollbar.track(DISABLED; orientation=Horizontal).stroke.top.paint"
-value = "#aaabac33"
-source = "kde-more.md K222: the groove's line, the Disabled Text at 0.2 (51), over the Disabled Base #e4e4e4 / #222526; measured kde-measure/disabled-view/ m1_views.py, out_m1_{light,dark}_x{1,2}; the horizontal bar by source"
+value = "#aaaaaa33"
+source = "kde-more.md K222: the groove's line, the Disabled Text at 0.2 (51), over the Disabled Base #e4e4e4 / #222526; measured kde-measure/disabled-view/ m1_views.py, out_m1_{light,dark}_x{1,2}; the horizontal bar by source; core round 26: #aaabac at 0.2 as Qt's raster lays it, the 8-bit premultiplied source (34, 34, 34) at 51 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #aaaaaa33 in 8 bits"
 
 [[entry]]
 row = "KDE K222"
@@ -11855,8 +11855,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "scrollbar.track(DISABLED; orientation=Horizontal).stroke.top.paint"
-value = "#60626333"
-source = "kde-more.md K222: the groove's line, the Disabled Text at 0.2 (51), over the Disabled Base #e4e4e4 / #222526; measured kde-measure/disabled-view/ m1_views.py, out_m1_{light,dark}_x{1,2}; the horizontal bar by source"
+value = "#5f646433"
+source = "kde-more.md K222: the groove's line, the Disabled Text at 0.2 (51), over the Disabled Base #e4e4e4 / #222526; measured kde-measure/disabled-view/ m1_views.py, out_m1_{light,dark}_x{1,2}; the horizontal bar by source; core round 26: #606263 at 0.2 as Qt's raster lays it, the 8-bit premultiplied source (19, 20, 20) at 51 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #5f646433 in 8 bits"
 
 [[entry]]
 row = "KDE K222"
@@ -11900,8 +11900,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "scrollbar.thumb(DISABLED|HOVER_WITHIN).stroke.color"
-value = "#a0a1a333"
-source = "kde-more.md K222: the handle's pen, the Disabled WindowText at 0.2 (51), with the pointer too; measured kde-measure/disabled-view/ m1_views.py, out_m1_{light,dark}_x{1,2}"
+value = "#a0a0a533"
+source = "kde-more.md K222: the handle's pen, the Disabled WindowText at 0.2 (51), with the pointer too; measured kde-measure/disabled-view/ m1_views.py, out_m1_{light,dark}_x{1,2}; core round 26: #a0a1a3 at 0.2 as Qt's raster lays it, the 8-bit premultiplied source (32, 32, 33) at 51 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #a0a0a533 in 8 bits"
 
 [[entry]]
 row = "KDE K222"
@@ -11909,8 +11909,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "scrollbar.thumb(DISABLED|HOVER_WITHIN).stroke.color"
-value = "#686a6c33"
-source = "kde-more.md K222: the handle's pen, the Disabled WindowText at 0.2 (51), with the pointer too; measured kde-measure/disabled-view/ m1_views.py, out_m1_{light,dark}_x{1,2}"
+value = "#69696e33"
+source = "kde-more.md K222: the handle's pen, the Disabled WindowText at 0.2 (51), with the pointer too; measured kde-measure/disabled-view/ m1_views.py, out_m1_{light,dark}_x{1,2}; core round 26: #686a6c at 0.2 as Qt's raster lays it, the 8-bit premultiplied source (21, 21, 22) at 51 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #69696e33 in 8 bits"
 
 [[entry]]
 row = "KDE K222"
@@ -11936,8 +11936,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "scrollbar.thumb(DISABLED|HOVER|HOVER_WITHIN).stroke.color"
-value = "#a0a1a333"
-source = "kde-more.md K222: the handle's pen, the Disabled WindowText at 0.2 (51), with the pointer too; measured kde-measure/disabled-view/ m1_views.py, out_m1_{light,dark}_x{1,2}"
+value = "#a0a0a533"
+source = "kde-more.md K222: the handle's pen, the Disabled WindowText at 0.2 (51), with the pointer too; measured kde-measure/disabled-view/ m1_views.py, out_m1_{light,dark}_x{1,2}; core round 26: #a0a1a3 at 0.2 as Qt's raster lays it, the 8-bit premultiplied source (32, 32, 33) at 51 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #a0a0a533 in 8 bits"
 
 [[entry]]
 row = "KDE K222"
@@ -11945,8 +11945,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "scrollbar.thumb(DISABLED|HOVER|HOVER_WITHIN).stroke.color"
-value = "#686a6c33"
-source = "kde-more.md K222: the handle's pen, the Disabled WindowText at 0.2 (51), with the pointer too; measured kde-measure/disabled-view/ m1_views.py, out_m1_{light,dark}_x{1,2}"
+value = "#69696e33"
+source = "kde-more.md K222: the handle's pen, the Disabled WindowText at 0.2 (51), with the pointer too; measured kde-measure/disabled-view/ m1_views.py, out_m1_{light,dark}_x{1,2}; core round 26: #686a6c at 0.2 as Qt's raster lays it, the 8-bit premultiplied source (21, 21, 22) at 51 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #69696e33 in 8 bits"
 
 [[entry]]
 row = "KDE K222"
@@ -11954,8 +11954,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "scrollbar.thumb(DISABLED).stroke.color"
-value = "#a0a1a333"
-source = "kde-more.md K222: the handle's pen, the Disabled WindowText at 0.2 (51); measured kde-measure/disabled-view/ m1_views.py, out_m1_{light,dark}_x{1,2}"
+value = "#a0a0a533"
+source = "kde-more.md K222: the handle's pen, the Disabled WindowText at 0.2 (51); measured kde-measure/disabled-view/ m1_views.py, out_m1_{light,dark}_x{1,2}; core round 26: #a0a1a3 at 0.2 as Qt's raster lays it, the 8-bit premultiplied source (32, 32, 33) at 51 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #a0a0a533 in 8 bits"
 
 [[entry]]
 row = "KDE K222"
@@ -11963,8 +11963,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "scrollbar.thumb(DISABLED).stroke.color"
-value = "#686a6c33"
-source = "kde-more.md K222: the handle's pen, the Disabled WindowText at 0.2 (51); measured kde-measure/disabled-view/ m1_views.py, out_m1_{light,dark}_x{1,2}"
+value = "#69696e33"
+source = "kde-more.md K222: the handle's pen, the Disabled WindowText at 0.2 (51); measured kde-measure/disabled-view/ m1_views.py, out_m1_{light,dark}_x{1,2}; core round 26: #686a6c at 0.2 as Qt's raster lays it, the 8-bit premultiplied source (21, 21, 22) at 51 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #69696e33 in 8 bits"
 
 [[entry]]
 row = "KDE K222"
@@ -12664,8 +12664,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "progress_bar.track(DISABLED).stroke.color"
-value = "#a0a1a333"
-source = "kde-more.md K223: the groove's line, the Disabled WindowText at 0.2 (51); measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*"
+value = "#a0a0a533"
+source = "kde-more.md K223: the groove's line, the Disabled WindowText at 0.2 (51); measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*; core round 26: #a0a1a3 at 0.2 as Qt's raster lays it, the 8-bit premultiplied source (32, 32, 33) at 51 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #a0a0a533 in 8 bits"
 
 [[entry]]
 row = "KDE K223"
@@ -12673,8 +12673,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "progress_bar.track(DISABLED).stroke.color"
-value = "#686a6c33"
-source = "kde-more.md K223: the groove's line, the Disabled WindowText at 0.2 (51); measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*"
+value = "#69696e33"
+source = "kde-more.md K223: the groove's line, the Disabled WindowText at 0.2 (51); measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*; core round 26: #686a6c at 0.2 as Qt's raster lays it, the 8-bit premultiplied source (21, 21, 22) at 51 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #69696e33 in 8 bits"
 
 [[entry]]
 row = "KDE K223"
@@ -12700,8 +12700,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "progress_bar.fill(DISABLED).stroke.color"
-value = "#e3e5e733"
-source = "kde-more.md K223: the Disabled Highlight at 0.2 (51); measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*"
+value = "#e1e6e633"
+source = "kde-more.md K223: the Disabled Highlight at 0.2 (51); measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*; core round 26: the Disabled Highlight (58364, 58826, 59286) in Qt's 16 bits at 0.2 as Qt's raster lays it, the 8-bit premultiplied source (45, 46, 46) at 51 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #e1e6e633 in 8 bits"
 
 [[entry]]
 row = "KDE K223"
@@ -12709,8 +12709,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "progress_bar.fill(DISABLED).stroke.color"
-value = "#1f212433"
-source = "kde-more.md K223: the Disabled Highlight at 0.2 (51); measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*"
+value = "#1e232333"
+source = "kde-more.md K223: the Disabled Highlight at 0.2 (51); measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*; core round 26: the Disabled Highlight (7839, 8574, 9309) in Qt's 16 bits at 0.2 as Qt's raster lays it, the 8-bit premultiplied source (6, 7, 7) at 51 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #1e232333 in 8 bits"
 
 [[entry]]
 row = "KDE K223"
@@ -12952,8 +12952,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "tag.container(DISABLED|CHECKED).fill"
-value = "#e3e5e733"
-source = "kde-more.md K223: the Disabled Highlight at 0.2 (51), #eceeef / #202325 on the window; measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*"
+value = "#e1e6e633"
+source = "kde-more.md K223: the Disabled Highlight at 0.2 (51), #eceeef / #202325 on the window; measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*; core round 26: the Disabled Highlight (58364, 58826, 59286) in Qt's 16 bits at 0.2 as Qt's raster lays it, the 8-bit premultiplied source (45, 46, 46) at 51 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #e1e6e633 in 8 bits"
 
 [[entry]]
 row = "KDE K223"
@@ -12961,8 +12961,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "tag.container(DISABLED|CHECKED).fill"
-value = "#1f212433"
-source = "kde-more.md K223: the Disabled Highlight at 0.2 (51), #eceeef / #202325 on the window; measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*"
+value = "#1e232333"
+source = "kde-more.md K223: the Disabled Highlight at 0.2 (51), #eceeef / #202325 on the window; measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*; core round 26: the Disabled Highlight (7839, 8574, 9309) in Qt's 16 bits at 0.2 as Qt's raster lays it, the 8-bit premultiplied source (6, 7, 7) at 51 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #1e232333 in 8 bits"
 
 [[entry]]
 row = "KDE K223"
@@ -12970,8 +12970,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "tag.container(DISABLED|CHECKED).stroke"
-value = { width = 1.0, color = "#e3e5e7e6", align = "outside" }
-source = "kde-more.md K223: the Disabled Highlight at 0.9 (230), #e3e6e8 / #1e2125 on the window; measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*; align outside, kde-more.md K216"
+value = { width = 1.0, color = "#e2e4e7e6", align = "outside" }
+source = "kde-more.md K223: the Disabled Highlight at 0.9 (230), #e3e6e8 / #1e2125 on the window; measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*; align outside, kde-more.md K216; core round 26: the Disabled Highlight (58364, 58826, 59286) in Qt's 16 bits at 0.9 as Qt's raster lays it, the 8-bit premultiplied source (204, 206, 208) at 230 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #e2e4e7e6 in 8 bits"
 
 [[entry]]
 row = "KDE K223"
@@ -12979,8 +12979,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "tag.container(DISABLED|CHECKED).stroke"
-value = { width = 1.0, color = "#1f2124e6", align = "outside" }
-source = "kde-more.md K223: the Disabled Highlight at 0.9 (230), #e3e6e8 / #1e2125 on the window; measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*; align outside, kde-more.md K216"
+value = { width = 1.0, color = "#1e2125e6", align = "outside" }
+source = "kde-more.md K223: the Disabled Highlight at 0.9 (230), #e3e6e8 / #1e2125 on the window; measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*; align outside, kde-more.md K216; core round 26: the Disabled Highlight (7839, 8574, 9309) in Qt's 16 bits at 0.9 as Qt's raster lays it, the 8-bit premultiplied source (27, 30, 33) at 230 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #1e2125e6 in 8 bits"
 
 [[entry]]
 row = "KDE K223"
@@ -13069,8 +13069,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "message.container(DISABLED; kind=Information).fill"
-value = "#202b31"
-source = "kde-more.md K223: the Disabled ForegroundActive at 0.2 over the Disabled Window; the row: the model has the badge's 16-bit blend for both; the message's own pixels, a translucent layer, #d5e1e8 / #212a31; measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*"
+value = "#212a31"
+source = "kde-more.md K223: the Disabled ForegroundActive at 0.2 over the Disabled Window; the row: the model has the badge's 16-bit blend for both; the message's own pixels, a translucent layer, #d5e1e8 / #212a31; measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*; core round 26: the message a layer of its own over the Disabled Window through Qt's raster (native-theme/src/platform/kcu_overlay.rs `raster_source`), its measured fill #212a31"
 
 [[entry]]
 row = "KDE K223"
@@ -13177,8 +13177,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "message.container(DISABLED; kind=Success).fill"
-value = "#1f2b28"
-source = "kde-more.md K223: the Disabled ForegroundPositive at 0.2 over the Disabled Window; the row: the model has the badge's 16-bit blend for both; the message's own pixels, a translucent layer, #d6e0dd / #202a28; measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*"
+value = "#202a28"
+source = "kde-more.md K223: the Disabled ForegroundPositive at 0.2 over the Disabled Window; the row: the model has the badge's 16-bit blend for both; the message's own pixels, a translucent layer, #d6e0dd / #202a28; measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*; core round 26: the message a layer of its own over the Disabled Window through Qt's raster (native-theme/src/platform/kcu_overlay.rs `raster_source`), its measured fill #202a28"
 
 [[entry]]
 row = "KDE K223"
@@ -13285,8 +13285,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "message.container(DISABLED; kind=Warning).fill"
-value = "#2d2722"
-source = "kde-more.md K223: the Disabled ForegroundNeutral at 0.2 over the Disabled Window; the row: the model has the badge's 16-bit blend for both; the message's own pixels, a translucent layer, #e6dcd3 / #2d2622; measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*"
+value = "#2d2622"
+source = "kde-more.md K223: the Disabled ForegroundNeutral at 0.2 over the Disabled Window; the row: the model has the badge's 16-bit blend for both; the message's own pixels, a translucent layer, #e6dcd3 / #2d2622; measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*; core round 26: the message a layer of its own over the Disabled Window through Qt's raster (native-theme/src/platform/kcu_overlay.rs `raster_source`), its measured fill #2d2622"
 
 [[entry]]
 row = "KDE K223"
@@ -13384,8 +13384,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "message.container(DISABLED; kind=Error).fill"
-value = "#e3d9dc"
-source = "kde-more.md K223: the Disabled ForegroundNegative at 0.2 over the Disabled Window; the row: the model has the badge's 16-bit blend for both; the message's own pixels, a translucent layer, #e4d9dc / #2b2327; measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*"
+value = "#e4d9dc"
+source = "kde-more.md K223: the Disabled ForegroundNegative at 0.2 over the Disabled Window; the row: the model has the badge's 16-bit blend for both; the message's own pixels, a translucent layer, #e4d9dc / #2b2327; measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*; core round 26: the message a layer of its own over the Disabled Window through Qt's raster (native-theme/src/platform/kcu_overlay.rs `raster_source`), its measured fill #e4d9dc"
 
 [[entry]]
 row = "KDE K223"
@@ -13393,8 +13393,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "message.container(DISABLED; kind=Error).fill"
-value = "#2b2427"
-source = "kde-more.md K223: the Disabled ForegroundNegative at 0.2 over the Disabled Window; the row: the model has the badge's 16-bit blend for both; the message's own pixels, a translucent layer, #e4d9dc / #2b2327; measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*"
+value = "#2c2327"
+source = "kde-more.md K223: the Disabled ForegroundNegative at 0.2 over the Disabled Window; the row: the model has the badge's 16-bit blend for both; the message's own pixels, a translucent layer, #e4d9dc / #2b2327; measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*; core round 26: the message a layer of its own over the Disabled Window through Qt's raster (native-theme/src/platform/kcu_overlay.rs `raster_source`), #2c2327, a step from the measured #2b2327: the line's red 93 at 0.2 the source 19, 19 + bytemul(31, 204) = 44 (limits.md, the KDE preset's pixels a step apart)"
 
 [[entry]]
 row = "KDE K223"
@@ -13474,8 +13474,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "card.container(DISABLED).shadows[1]"
-value = { offset_x = 0.0, offset_y = 1.0, blur = 0.0, spread = 0.0, color = "#dddddd99", inset = false }
-source = "kde-more.md K223: K14's second shadow of the Disabled Base: darker by 1.1, #dddddd / #111315 (computed, recomputed here alike), at 0.6 (153); the measured row under the card #e5e5e5 / #17191b within a step; index as K14's entry; measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*"
+value = { offset_x = 0.0, offset_y = 1.0, blur = 0.0, spread = 0.0, color = "#dedede99", inset = false }
+source = "kde-more.md K223: K14's second shadow of the Disabled Base: darker by 1.1, #dddddd / #111315 (computed, recomputed here alike), at 0.6 (153); the measured row under the card #e5e5e5 / #17191b within a step; index as K14's entry; measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*; core round 26: Qt.darker(110) of the Disabled Base in Qt's 16 bits, (56790, 56790, 56790), at 0.6 as Qt's raster lays it, the 8-bit premultiplied source (133, 133, 133) at 153 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #dedede99 in 8 bits"
 
 [[entry]]
 row = "KDE K223"
@@ -13483,8 +13483,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "card.container(DISABLED).shadows[1]"
-value = { offset_x = 0.0, offset_y = 1.0, blur = 0.0, spread = 0.0, color = "#11131599", inset = false }
-source = "kde-more.md K223: K14's second shadow of the Disabled Base: darker by 1.1, #dddddd / #111315 (computed, recomputed here alike), at 0.6 (153); the measured row under the card #e5e5e5 / #17191b within a step; index as K14's entry; measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*"
+value = { offset_x = 0.0, offset_y = 1.0, blur = 0.0, spread = 0.0, color = "#11121499", inset = false }
+source = "kde-more.md K223: K14's second shadow of the Disabled Base: darker by 1.1, #dddddd / #111315 (computed, recomputed here alike), at 0.6 (153); the measured row under the card #e5e5e5 / #17191b within a step; index as K14's entry; measured kde-measure/disabled-sweep/ m1_widgets.py to m6_arrows.py, out_m*; core round 26: Qt.darker(110) of the Disabled Base in Qt's 16 bits, (4454, 4900, 5345), at 0.6 as Qt's raster lays it, the 8-bit premultiplied source (10, 11, 12) at 153 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #11121499 in 8 bits"
 
 [[entry]]
 row = "KDE K223"
@@ -14320,8 +14320,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "list.header_rest(NONE).stroke"
-value = { top = { width = 0.0, paint = "none" }, right = { width = 0.0, paint = "none" }, bottom = { width = 1.0, paint = "#2326291a" }, left = { width = 0.0, paint = "none" } }
-source = "kde-more.md K227: 1 px under it in ButtonText at 0.1 (26: 25.5 rounded up), #e6e6e6 / #3e4144 over the fill (recomputed #e6e7e7 / #3e4144); measured kde-measure/disabled-view/ m1_views.py, out_m1_{light,dark}_x{1,2}"
+value = { top = { width = 0.0, paint = "none" }, right = { width = 0.0, paint = "none" }, bottom = { width = 1.0, paint = "#2727271a" }, left = { width = 0.0, paint = "none" } }
+source = "kde-more.md K227: 1 px under it in ButtonText at 0.1 (26: 25.5 rounded up), #e6e6e6 / #3e4144 over the fill (recomputed #e6e7e7 / #3e4144); measured kde-measure/disabled-view/ m1_views.py, out_m1_{light,dark}_x{1,2}; core round 26: #232629 at 0.1 as Qt's raster lays it, the 8-bit premultiplied source (4, 4, 4) at 26 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #2727271a in 8 bits"
 
 [[entry]]
 row = "KDE K227"
@@ -14329,8 +14329,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "list.header_rest(NONE).stroke"
-value = { top = { width = 0.0, paint = "none" }, right = { width = 0.0, paint = "none" }, bottom = { width = 1.0, paint = "#fcfcfc1a" }, left = { width = 0.0, paint = "none" } }
-source = "kde-more.md K227: 1 px under it in ButtonText at 0.1 (26: 25.5 rounded up), #e6e6e6 / #3e4144 over the fill (recomputed #e6e7e7 / #3e4144); measured kde-measure/disabled-view/ m1_views.py, out_m1_{light,dark}_x{1,2}"
+value = { top = { width = 0.0, paint = "none" }, right = { width = 0.0, paint = "none" }, bottom = { width = 1.0, paint = "#f5f5f51a" }, left = { width = 0.0, paint = "none" } }
+source = "kde-more.md K227: 1 px under it in ButtonText at 0.1 (26: 25.5 rounded up), #e6e6e6 / #3e4144 over the fill (recomputed #e6e7e7 / #3e4144); measured kde-measure/disabled-view/ m1_views.py, out_m1_{light,dark}_x{1,2}; core round 26: #fcfcfc at 0.1 as Qt's raster lays it, the 8-bit premultiplied source (25, 25, 25) at 26 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #f5f5f51a in 8 bits"
 
 [[entry]]
 row = "KDE K227"
@@ -14356,8 +14356,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "list.header_rest(DISABLED).stroke"
-value = { top = { width = 0.0, paint = "none" }, right = { width = 0.0, paint = "none" }, bottom = { width = 1.0, paint = "#a8a9aa1a" }, left = { width = 0.0, paint = "none" } }
-source = "kde-more.md K227: 1 px under it in the Disabled ButtonText at 0.1 (26), #e9e9e9 / #2e3134 over the fill; measured kde-measure/disabled-view/ m1_views.py, out_m1_{light,dark}_x{1,2}"
+value = { top = { width = 0.0, paint = "none" }, right = { width = 0.0, paint = "none" }, bottom = { width = 1.0, paint = "#a7a7a71a" }, left = { width = 0.0, paint = "none" } }
+source = "kde-more.md K227: 1 px under it in the Disabled ButtonText at 0.1 (26), #e9e9e9 / #2e3134 over the fill; measured kde-measure/disabled-view/ m1_views.py, out_m1_{light,dark}_x{1,2}; core round 26: #a8a9aa at 0.1 as Qt's raster lays it, the 8-bit premultiplied source (17, 17, 17) at 26 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #a7a7a71a in 8 bits"
 
 [[entry]]
 row = "KDE K227"
@@ -14365,8 +14365,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "list.header_rest(DISABLED).stroke"
-value = { top = { width = 0.0, paint = "none" }, right = { width = 0.0, paint = "none" }, bottom = { width = 1.0, paint = "#6d6f721a" }, left = { width = 0.0, paint = "none" } }
-source = "kde-more.md K227: 1 px under it in the Disabled ButtonText at 0.1 (26), #e9e9e9 / #2e3134 over the fill; measured kde-measure/disabled-view/ m1_views.py, out_m1_{light,dark}_x{1,2}"
+value = { top = { width = 0.0, paint = "none" }, right = { width = 0.0, paint = "none" }, bottom = { width = 1.0, paint = "#6c6c6c1a" }, left = { width = 0.0, paint = "none" } }
+source = "kde-more.md K227: 1 px under it in the Disabled ButtonText at 0.1 (26), #e9e9e9 / #2e3134 over the fill; measured kde-measure/disabled-view/ m1_views.py, out_m1_{light,dark}_x{1,2}; core round 26: #6d6f72 at 0.1 as Qt's raster lays it, the 8-bit premultiplied source (11, 11, 11) at 26 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #6c6c6c1a in 8 bits"
 
 [[entry]]
 row = "KDE K227"
@@ -18767,8 +18767,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "scrollbar.track(NONE; orientation=Vertical).stroke"
-value = { top = { width = 0.0, paint = "none" }, right = { width = 0.0, paint = "none" }, bottom = { width = 0.0, paint = "none" }, left = { width = 1.0, paint = "#23262933" } }
-source = "kde-more.md K218: the line lies over the part's own fill, which covers the whole box, StrokeAlign::Inside, which the serialised form writes without `align` (breezehelper.cpp, breezestyle.cpp at breeze v6.8.4); measured apart_probe.py: the track's line #c6c8c9, the line over Window: WindowText #232629 at 0.2 over #eff0f1 (computed 198.2, 199.6, 201.0); the line WindowText at 0.2, #23262933 / #fcfcfc33, on the edge towards the view"
+value = { top = { width = 0.0, paint = "none" }, right = { width = 0.0, paint = "none" }, bottom = { width = 0.0, paint = "none" }, left = { width = 1.0, paint = "#23282833" } }
+source = "kde-more.md K218: the line lies over the part's own fill, which covers the whole box, StrokeAlign::Inside, which the serialised form writes without `align` (breezehelper.cpp, breezestyle.cpp at breeze v6.8.4); measured apart_probe.py: the track's line #c6c8c9, the line over Window: WindowText #232629 at 0.2 over #eff0f1 (computed 198.2, 199.6, 201.0); the line WindowText at 0.2, #23262933 / #fcfcfc33, on the edge towards the view; core round 26: #232629 at 0.2 as Qt's raster lays it, the 8-bit premultiplied source (7, 8, 8) at 51 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #23282833 in 8 bits"
 
 [[entry]]
 row = "KDE K218"
@@ -18776,8 +18776,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "scrollbar.track(NONE; orientation=Vertical).stroke"
-value = { top = { width = 0.0, paint = "none" }, right = { width = 0.0, paint = "none" }, bottom = { width = 0.0, paint = "none" }, left = { width = 1.0, paint = "#fcfcfc33" } }
-source = "kde-more.md K218: the line lies over the part's own fill, which covers the whole box, StrokeAlign::Inside, which the serialised form writes without `align` (breezehelper.cpp, breezestyle.cpp at breeze v6.8.4); measured apart_probe.py: the track's line #c6c8c9, the line over Window: WindowText #232629 at 0.2 over #eff0f1 (computed 198.2, 199.6, 201.0); the line WindowText at 0.2, #23262933 / #fcfcfc33, on the edge towards the view"
+value = { top = { width = 0.0, paint = "none" }, right = { width = 0.0, paint = "none" }, bottom = { width = 0.0, paint = "none" }, left = { width = 1.0, paint = "#fafafa33" } }
+source = "kde-more.md K218: the line lies over the part's own fill, which covers the whole box, StrokeAlign::Inside, which the serialised form writes without `align` (breezehelper.cpp, breezestyle.cpp at breeze v6.8.4); measured apart_probe.py: the track's line #c6c8c9, the line over Window: WindowText #232629 at 0.2 over #eff0f1 (computed 198.2, 199.6, 201.0); the line WindowText at 0.2, #23262933 / #fcfcfc33, on the edge towards the view; core round 26: #fcfcfc at 0.2 as Qt's raster lays it, the 8-bit premultiplied source (50, 50, 50) at 51 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #fafafa33 in 8 bits"
 
 [[not_taken]]
 row = "KDE K99"
@@ -20089,8 +20089,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "list.highlight(DISABLED|HOVER).stroke"
-value = { width = 1.0, color = "#e3e5e7cc", align = "center" }
-source = "kde-more.md K275 (1): the pointer on a disabled row draws a grey hover box, the same focused or not: in the list 1 inside the cell with a line on its edge, fill #f6f7f7 / #17191c, line #e8e9eb / #1c2022 (#1d2022); in the table on the cell, line #eff0f1 (#efeff0) / #1a1c1f (#1a1d20); the preset's Disabled Highlight #e3e5e7 / #1f2124 at 0.3 over Base #ffffff / #141618 gives (246.55, 247.15, 247.75) / (23.32, 25.32, 27.62), its 1 px line at 0.8, centred, over half the fill (231.75, 233.41, 235.08) / (29.13, 31.13, 33.96), the table's 0.5 px line over the whole fill (238.73, 239.89, 241.05) / (26.39, 28.39, 30.97): each within one 8-bit step (computed, the core tests' formulas; a_hovered_disabled_row_shows_k275_s_pixels)"
+value = { width = 1.0, color = "#e4e5e7cc", align = "center" }
+source = "kde-more.md K275 (1): the pointer on a disabled row draws a grey hover box, the same focused or not: in the list 1 inside the cell with a line on its edge, fill #f6f7f7 / #17191c, line #e8e9eb / #1c2022 (#1d2022); in the table on the cell, line #eff0f1 (#efeff0) / #1a1c1f (#1a1d20); the preset's Disabled Highlight #e3e5e7 / #1f2124 at 0.3 over Base #ffffff / #141618 gives (246.55, 247.15, 247.75) / (23.32, 25.32, 27.62), its 1 px line at 0.8, centred, over half the fill (231.75, 233.41, 235.08) / (29.13, 31.13, 33.96), the table's 0.5 px line over the whole fill (238.73, 239.89, 241.05) / (26.39, 28.39, 30.97): each within one 8-bit step (computed, the core tests' formulas; a_hovered_disabled_row_shows_k275_s_pixels); core round 26: the Disabled Highlight (58364, 58826, 59286) in Qt's 16 bits at 0.8 as Qt's raster lays it, the 8-bit premultiplied source (182, 183, 185) at 204 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #e4e5e7cc in 8 bits"
 
 [[entry]]
 row = "KDE K275"
@@ -20098,8 +20098,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "list.highlight(DISABLED|HOVER).stroke"
-value = { width = 1.0, color = "#1f2124cc", align = "center" }
-source = "kde-more.md K275 (1): the pointer on a disabled row draws a grey hover box, the same focused or not: in the list 1 inside the cell with a line on its edge, fill #f6f7f7 / #17191c, line #e8e9eb / #1c2022 (#1d2022); in the table on the cell, line #eff0f1 (#efeff0) / #1a1c1f (#1a1d20); the preset's Disabled Highlight #e3e5e7 / #1f2124 at 0.3 over Base #ffffff / #141618 gives (246.55, 247.15, 247.75) / (23.32, 25.32, 27.62), its 1 px line at 0.8, centred, over half the fill (231.75, 233.41, 235.08) / (29.13, 31.13, 33.96), the table's 0.5 px line over the whole fill (238.73, 239.89, 241.05) / (26.39, 28.39, 30.97): each within one 8-bit step (computed, the core tests' formulas; a_hovered_disabled_row_shows_k275_s_pixels)"
+value = { width = 1.0, color = "#1e2224cc", align = "center" }
+source = "kde-more.md K275 (1): the pointer on a disabled row draws a grey hover box, the same focused or not: in the list 1 inside the cell with a line on its edge, fill #f6f7f7 / #17191c, line #e8e9eb / #1c2022 (#1d2022); in the table on the cell, line #eff0f1 (#efeff0) / #1a1c1f (#1a1d20); the preset's Disabled Highlight #e3e5e7 / #1f2124 at 0.3 over Base #ffffff / #141618 gives (246.55, 247.15, 247.75) / (23.32, 25.32, 27.62), its 1 px line at 0.8, centred, over half the fill (231.75, 233.41, 235.08) / (29.13, 31.13, 33.96), the table's 0.5 px line over the whole fill (238.73, 239.89, 241.05) / (26.39, 28.39, 30.97): each within one 8-bit step (computed, the core tests' formulas; a_hovered_disabled_row_shows_k275_s_pixels); core round 26: the Disabled Highlight (7839, 8574, 9309) in Qt's 16 bits at 0.8 as Qt's raster lays it, the 8-bit premultiplied source (24, 27, 29) at 204 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #1e2224cc in 8 bits"
 
 [[entry]]
 row = "KDE K275"
@@ -20107,8 +20107,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "list.highlight(DISABLED|HOVER; variant=Table).stroke"
-value = { width = 0.5, color = "#e3e5e7cc" }
-source = "kde-more.md K275 (1): the pointer on a disabled row draws a grey hover box, the same focused or not: in the list 1 inside the cell with a line on its edge, fill #f6f7f7 / #17191c, line #e8e9eb / #1c2022 (#1d2022); in the table on the cell, line #eff0f1 (#efeff0) / #1a1c1f (#1a1d20); the preset's Disabled Highlight #e3e5e7 / #1f2124 at 0.3 over Base #ffffff / #141618 gives (246.55, 247.15, 247.75) / (23.32, 25.32, 27.62), its 1 px line at 0.8, centred, over half the fill (231.75, 233.41, 235.08) / (29.13, 31.13, 33.96), the table's 0.5 px line over the whole fill (238.73, 239.89, 241.05) / (26.39, 28.39, 30.97): each within one 8-bit step (computed, the core tests' formulas; a_hovered_disabled_row_shows_k275_s_pixels)"
+value = { width = 0.5, color = "#e4e5e7cc" }
+source = "kde-more.md K275 (1): the pointer on a disabled row draws a grey hover box, the same focused or not: in the list 1 inside the cell with a line on its edge, fill #f6f7f7 / #17191c, line #e8e9eb / #1c2022 (#1d2022); in the table on the cell, line #eff0f1 (#efeff0) / #1a1c1f (#1a1d20); the preset's Disabled Highlight #e3e5e7 / #1f2124 at 0.3 over Base #ffffff / #141618 gives (246.55, 247.15, 247.75) / (23.32, 25.32, 27.62), its 1 px line at 0.8, centred, over half the fill (231.75, 233.41, 235.08) / (29.13, 31.13, 33.96), the table's 0.5 px line over the whole fill (238.73, 239.89, 241.05) / (26.39, 28.39, 30.97): each within one 8-bit step (computed, the core tests' formulas; a_hovered_disabled_row_shows_k275_s_pixels); core round 26: the Disabled Highlight (58364, 58826, 59286) in Qt's 16 bits at 0.8 as Qt's raster lays it, the 8-bit premultiplied source (182, 183, 185) at 204 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #e4e5e7cc in 8 bits"
 
 [[entry]]
 row = "KDE K275"
@@ -20116,8 +20116,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "list.highlight(DISABLED|HOVER; variant=Table).stroke"
-value = { width = 0.5, color = "#1f2124cc" }
-source = "kde-more.md K275 (1): the pointer on a disabled row draws a grey hover box, the same focused or not: in the list 1 inside the cell with a line on its edge, fill #f6f7f7 / #17191c, line #e8e9eb / #1c2022 (#1d2022); in the table on the cell, line #eff0f1 (#efeff0) / #1a1c1f (#1a1d20); the preset's Disabled Highlight #e3e5e7 / #1f2124 at 0.3 over Base #ffffff / #141618 gives (246.55, 247.15, 247.75) / (23.32, 25.32, 27.62), its 1 px line at 0.8, centred, over half the fill (231.75, 233.41, 235.08) / (29.13, 31.13, 33.96), the table's 0.5 px line over the whole fill (238.73, 239.89, 241.05) / (26.39, 28.39, 30.97): each within one 8-bit step (computed, the core tests' formulas; a_hovered_disabled_row_shows_k275_s_pixels)"
+value = { width = 0.5, color = "#1e2224cc" }
+source = "kde-more.md K275 (1): the pointer on a disabled row draws a grey hover box, the same focused or not: in the list 1 inside the cell with a line on its edge, fill #f6f7f7 / #17191c, line #e8e9eb / #1c2022 (#1d2022); in the table on the cell, line #eff0f1 (#efeff0) / #1a1c1f (#1a1d20); the preset's Disabled Highlight #e3e5e7 / #1f2124 at 0.3 over Base #ffffff / #141618 gives (246.55, 247.15, 247.75) / (23.32, 25.32, 27.62), its 1 px line at 0.8, centred, over half the fill (231.75, 233.41, 235.08) / (29.13, 31.13, 33.96), the table's 0.5 px line over the whole fill (238.73, 239.89, 241.05) / (26.39, 28.39, 30.97): each within one 8-bit step (computed, the core tests' formulas; a_hovered_disabled_row_shows_k275_s_pixels); core round 26: the Disabled Highlight (7839, 8574, 9309) in Qt's 16 bits at 0.8 as Qt's raster lays it, the 8-bit premultiplied source (24, 27, 29) at 204 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #1e2224cc in 8 bits"
 
 [[entry]]
 row = "KDE K275"
@@ -20143,8 +20143,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "list.highlight(DISABLED|HOVER|UNFOCUSED_VIEW).stroke"
-value = { width = 1.0, color = "#e3e5e7cc", align = "center" }
-source = "kde-more.md K275 (1): the pointer on a disabled row draws a grey hover box, the same focused or not: in the list 1 inside the cell with a line on its edge, fill #f6f7f7 / #17191c, line #e8e9eb / #1c2022 (#1d2022); in the table on the cell, line #eff0f1 (#efeff0) / #1a1c1f (#1a1d20); the preset's Disabled Highlight #e3e5e7 / #1f2124 at 0.3 over Base #ffffff / #141618 gives (246.55, 247.15, 247.75) / (23.32, 25.32, 27.62), its 1 px line at 0.8, centred, over half the fill (231.75, 233.41, 235.08) / (29.13, 31.13, 33.96), the table's 0.5 px line over the whole fill (238.73, 239.89, 241.05) / (26.39, 28.39, 30.97): each within one 8-bit step (computed, the core tests' formulas; a_hovered_disabled_row_shows_k275_s_pixels)"
+value = { width = 1.0, color = "#e4e5e7cc", align = "center" }
+source = "kde-more.md K275 (1): the pointer on a disabled row draws a grey hover box, the same focused or not: in the list 1 inside the cell with a line on its edge, fill #f6f7f7 / #17191c, line #e8e9eb / #1c2022 (#1d2022); in the table on the cell, line #eff0f1 (#efeff0) / #1a1c1f (#1a1d20); the preset's Disabled Highlight #e3e5e7 / #1f2124 at 0.3 over Base #ffffff / #141618 gives (246.55, 247.15, 247.75) / (23.32, 25.32, 27.62), its 1 px line at 0.8, centred, over half the fill (231.75, 233.41, 235.08) / (29.13, 31.13, 33.96), the table's 0.5 px line over the whole fill (238.73, 239.89, 241.05) / (26.39, 28.39, 30.97): each within one 8-bit step (computed, the core tests' formulas; a_hovered_disabled_row_shows_k275_s_pixels); core round 26: the Disabled Highlight (58364, 58826, 59286) in Qt's 16 bits at 0.8 as Qt's raster lays it, the 8-bit premultiplied source (182, 183, 185) at 204 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #e4e5e7cc in 8 bits"
 
 [[entry]]
 row = "KDE K275"
@@ -20152,8 +20152,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "list.highlight(DISABLED|HOVER|UNFOCUSED_VIEW).stroke"
-value = { width = 1.0, color = "#1f2124cc", align = "center" }
-source = "kde-more.md K275 (1): the pointer on a disabled row draws a grey hover box, the same focused or not: in the list 1 inside the cell with a line on its edge, fill #f6f7f7 / #17191c, line #e8e9eb / #1c2022 (#1d2022); in the table on the cell, line #eff0f1 (#efeff0) / #1a1c1f (#1a1d20); the preset's Disabled Highlight #e3e5e7 / #1f2124 at 0.3 over Base #ffffff / #141618 gives (246.55, 247.15, 247.75) / (23.32, 25.32, 27.62), its 1 px line at 0.8, centred, over half the fill (231.75, 233.41, 235.08) / (29.13, 31.13, 33.96), the table's 0.5 px line over the whole fill (238.73, 239.89, 241.05) / (26.39, 28.39, 30.97): each within one 8-bit step (computed, the core tests' formulas; a_hovered_disabled_row_shows_k275_s_pixels)"
+value = { width = 1.0, color = "#1e2224cc", align = "center" }
+source = "kde-more.md K275 (1): the pointer on a disabled row draws a grey hover box, the same focused or not: in the list 1 inside the cell with a line on its edge, fill #f6f7f7 / #17191c, line #e8e9eb / #1c2022 (#1d2022); in the table on the cell, line #eff0f1 (#efeff0) / #1a1c1f (#1a1d20); the preset's Disabled Highlight #e3e5e7 / #1f2124 at 0.3 over Base #ffffff / #141618 gives (246.55, 247.15, 247.75) / (23.32, 25.32, 27.62), its 1 px line at 0.8, centred, over half the fill (231.75, 233.41, 235.08) / (29.13, 31.13, 33.96), the table's 0.5 px line over the whole fill (238.73, 239.89, 241.05) / (26.39, 28.39, 30.97): each within one 8-bit step (computed, the core tests' formulas; a_hovered_disabled_row_shows_k275_s_pixels); core round 26: the Disabled Highlight (7839, 8574, 9309) in Qt's 16 bits at 0.8 as Qt's raster lays it, the 8-bit premultiplied source (24, 27, 29) at 204 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #1e2224cc in 8 bits"
 
 [[entry]]
 row = "KDE K275"
@@ -20161,8 +20161,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "list.highlight(DISABLED|HOVER|UNFOCUSED_VIEW; variant=Table).stroke"
-value = { width = 0.5, color = "#e3e5e7cc" }
-source = "kde-more.md K275 (1): the pointer on a disabled row draws a grey hover box, the same focused or not: in the list 1 inside the cell with a line on its edge, fill #f6f7f7 / #17191c, line #e8e9eb / #1c2022 (#1d2022); in the table on the cell, line #eff0f1 (#efeff0) / #1a1c1f (#1a1d20); the preset's Disabled Highlight #e3e5e7 / #1f2124 at 0.3 over Base #ffffff / #141618 gives (246.55, 247.15, 247.75) / (23.32, 25.32, 27.62), its 1 px line at 0.8, centred, over half the fill (231.75, 233.41, 235.08) / (29.13, 31.13, 33.96), the table's 0.5 px line over the whole fill (238.73, 239.89, 241.05) / (26.39, 28.39, 30.97): each within one 8-bit step (computed, the core tests' formulas; a_hovered_disabled_row_shows_k275_s_pixels)"
+value = { width = 0.5, color = "#e4e5e7cc" }
+source = "kde-more.md K275 (1): the pointer on a disabled row draws a grey hover box, the same focused or not: in the list 1 inside the cell with a line on its edge, fill #f6f7f7 / #17191c, line #e8e9eb / #1c2022 (#1d2022); in the table on the cell, line #eff0f1 (#efeff0) / #1a1c1f (#1a1d20); the preset's Disabled Highlight #e3e5e7 / #1f2124 at 0.3 over Base #ffffff / #141618 gives (246.55, 247.15, 247.75) / (23.32, 25.32, 27.62), its 1 px line at 0.8, centred, over half the fill (231.75, 233.41, 235.08) / (29.13, 31.13, 33.96), the table's 0.5 px line over the whole fill (238.73, 239.89, 241.05) / (26.39, 28.39, 30.97): each within one 8-bit step (computed, the core tests' formulas; a_hovered_disabled_row_shows_k275_s_pixels); core round 26: the Disabled Highlight (58364, 58826, 59286) in Qt's 16 bits at 0.8 as Qt's raster lays it, the 8-bit premultiplied source (182, 183, 185) at 204 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #e4e5e7cc in 8 bits"
 
 [[entry]]
 row = "KDE K275"
@@ -20170,8 +20170,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "list.highlight(DISABLED|HOVER|UNFOCUSED_VIEW; variant=Table).stroke"
-value = { width = 0.5, color = "#1f2124cc" }
-source = "kde-more.md K275 (1): the pointer on a disabled row draws a grey hover box, the same focused or not: in the list 1 inside the cell with a line on its edge, fill #f6f7f7 / #17191c, line #e8e9eb / #1c2022 (#1d2022); in the table on the cell, line #eff0f1 (#efeff0) / #1a1c1f (#1a1d20); the preset's Disabled Highlight #e3e5e7 / #1f2124 at 0.3 over Base #ffffff / #141618 gives (246.55, 247.15, 247.75) / (23.32, 25.32, 27.62), its 1 px line at 0.8, centred, over half the fill (231.75, 233.41, 235.08) / (29.13, 31.13, 33.96), the table's 0.5 px line over the whole fill (238.73, 239.89, 241.05) / (26.39, 28.39, 30.97): each within one 8-bit step (computed, the core tests' formulas; a_hovered_disabled_row_shows_k275_s_pixels)"
+value = { width = 0.5, color = "#1e2224cc" }
+source = "kde-more.md K275 (1): the pointer on a disabled row draws a grey hover box, the same focused or not: in the list 1 inside the cell with a line on its edge, fill #f6f7f7 / #17191c, line #e8e9eb / #1c2022 (#1d2022); in the table on the cell, line #eff0f1 (#efeff0) / #1a1c1f (#1a1d20); the preset's Disabled Highlight #e3e5e7 / #1f2124 at 0.3 over Base #ffffff / #141618 gives (246.55, 247.15, 247.75) / (23.32, 25.32, 27.62), its 1 px line at 0.8, centred, over half the fill (231.75, 233.41, 235.08) / (29.13, 31.13, 33.96), the table's 0.5 px line over the whole fill (238.73, 239.89, 241.05) / (26.39, 28.39, 30.97): each within one 8-bit step (computed, the core tests' formulas; a_hovered_disabled_row_shows_k275_s_pixels); core round 26: the Disabled Highlight (7839, 8574, 9309) in Qt's 16 bits at 0.8 as Qt's raster lays it, the 8-bit premultiplied source (24, 27, 29) at 204 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #1e2224cc in 8 bits"
 
 [[entry]]
 row = "KDE K275"
@@ -20206,8 +20206,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "list.highlight(HOVER|UNFOCUSED_VIEW).stroke"
-value = { width = 1.0, color = "#1b4155cc", align = "center" }
-source = "kde-more.md K275 (1), an enabled row for comparison: the view unfocused, fill #ecf5fb / #16232b, line #cce5f7 / #1a394a (#1a3a4b) in the list, #dcedf9 / #182f3c in the table; the preset's Inactive Highlight #c2e0f5 / #1b4155 at 0.3 over Base gives (236.58, 245.64, 251.98) / (22.11, 34.98, 42.42), its 1 px line at 0.8 over half the fill (204.36, 229.26, 246.7) / (25.81, 57.7, 74.64), the table's 0.5 px line (219.55, 236.98, 249.19) / (24.07, 46.99, 59.45); focused, light, fill #c4e6f8, line #5ebbec (list), #8fd0f2 (table): Highlight #3daee9 the same way (196.42, 230.54, 248.36), (93.94, 187.75, 236.74), (142.25, 207.92, 242.21): each within one 8-bit step (computed, the core tests' formulas)"
+value = { width = 1.0, color = "#1c4155cc", align = "center" }
+source = "kde-more.md K275 (1), an enabled row for comparison: the view unfocused, fill #ecf5fb / #16232b, line #cce5f7 / #1a394a (#1a3a4b) in the list, #dcedf9 / #182f3c in the table; the preset's Inactive Highlight #c2e0f5 / #1b4155 at 0.3 over Base gives (236.58, 245.64, 251.98) / (22.11, 34.98, 42.42), its 1 px line at 0.8 over half the fill (204.36, 229.26, 246.7) / (25.81, 57.7, 74.64), the table's 0.5 px line (219.55, 236.98, 249.19) / (24.07, 46.99, 59.45); focused, light, fill #c4e6f8, line #5ebbec (list), #8fd0f2 (table): Highlight #3daee9 the same way (196.42, 230.54, 248.36), (93.94, 187.75, 236.74), (142.25, 207.92, 242.21): each within one 8-bit step (computed, the core tests' formulas); core round 26: the Inactive Highlight (6925, 16757, 21966) in Qt's 16 bits at 0.8 as Qt's raster lays it, the 8-bit premultiplied source (22, 52, 68) at 204 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #1c4155cc in 8 bits"
 
 [[entry]]
 row = "KDE K275"
@@ -20224,8 +20224,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "list.highlight(HOVER|UNFOCUSED_VIEW; variant=Table).stroke"
-value = { width = 0.5, color = "#1b4155cc" }
-source = "kde-more.md K275 (1), an enabled row for comparison: the view unfocused, fill #ecf5fb / #16232b, line #cce5f7 / #1a394a (#1a3a4b) in the list, #dcedf9 / #182f3c in the table; the preset's Inactive Highlight #c2e0f5 / #1b4155 at 0.3 over Base gives (236.58, 245.64, 251.98) / (22.11, 34.98, 42.42), its 1 px line at 0.8 over half the fill (204.36, 229.26, 246.7) / (25.81, 57.7, 74.64), the table's 0.5 px line (219.55, 236.98, 249.19) / (24.07, 46.99, 59.45); focused, light, fill #c4e6f8, line #5ebbec (list), #8fd0f2 (table): Highlight #3daee9 the same way (196.42, 230.54, 248.36), (93.94, 187.75, 236.74), (142.25, 207.92, 242.21): each within one 8-bit step (computed, the core tests' formulas)"
+value = { width = 0.5, color = "#1c4155cc" }
+source = "kde-more.md K275 (1), an enabled row for comparison: the view unfocused, fill #ecf5fb / #16232b, line #cce5f7 / #1a394a (#1a3a4b) in the list, #dcedf9 / #182f3c in the table; the preset's Inactive Highlight #c2e0f5 / #1b4155 at 0.3 over Base gives (236.58, 245.64, 251.98) / (22.11, 34.98, 42.42), its 1 px line at 0.8 over half the fill (204.36, 229.26, 246.7) / (25.81, 57.7, 74.64), the table's 0.5 px line (219.55, 236.98, 249.19) / (24.07, 46.99, 59.45); focused, light, fill #c4e6f8, line #5ebbec (list), #8fd0f2 (table): Highlight #3daee9 the same way (196.42, 230.54, 248.36), (93.94, 187.75, 236.74), (142.25, 207.92, 242.21): each within one 8-bit step (computed, the core tests' formulas); core round 26: the Inactive Highlight (6925, 16757, 21966) in Qt's 16 bits at 0.8 as Qt's raster lays it, the 8-bit premultiplied source (22, 52, 68) at 204 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #1c4155cc in 8 bits"
 
 [[entry]]
 row = "KDE K275"
@@ -20629,8 +20629,8 @@ preset = "kde-breeze"
 scheme = "light"
 at = "toolbar.button(PRESSED).fill"
 context = { window_active = false }
-value = "#3daee94d"
-source = "kde-more.md K278 (2): in an inactive window the tool button's icon is the Normal pixmap at rest and the Active one (K268's f, document-new #595d61 / #fdfdfd) under the pointer and pressed, as in the active window; the line under the pointer and pressed #3daee9, 1 inside the button; pressed the fill #b9dcee / #284c61 over the inactive bar's ground, the Inactive Header BackgroundNormal #eff0f1 / #202326; the preset's #3daee9 at 0.3 (0x4d) over it gives (185.25, 220.07, 238.58) / (40.76, 76.97, 96.88), within one 8-bit step (computed); measured 2026-12-23, k278_open.py, out_k278_*_q2"
+value = "#3cace84d"
+source = "kde-more.md K278 (2): in an inactive window the tool button's icon is the Normal pixmap at rest and the Active one (K268's f, document-new #595d61 / #fdfdfd) under the pointer and pressed, as in the active window; the line under the pointer and pressed #3daee9, 1 inside the button; pressed the fill #b9dcee / #284c61 over the inactive bar's ground, the Inactive Header BackgroundNormal #eff0f1 / #202326; the preset's #3daee9 at 0.3 (0x4d) over it gives (185.25, 220.07, 238.58) / (40.76, 76.97, 96.88), within one 8-bit step (computed); measured 2026-12-23, k278_open.py, out_k278_*_q2; core round 26: Highlight #3daee9 at 0.3 as Qt's raster lays it, the 8-bit premultiplied source (18, 52, 70) at 77 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #3cace84d in 8 bits; over the ground the measured pixels exactly"
 
 [[entry]]
 row = "KDE K278"
@@ -20639,8 +20639,8 @@ preset = "kde-breeze"
 scheme = "dark"
 at = "toolbar.button(PRESSED).fill"
 context = { window_active = false }
-value = "#3daee94d"
-source = "kde-more.md K278 (2): in an inactive window the tool button's icon is the Normal pixmap at rest and the Active one (K268's f, document-new #595d61 / #fdfdfd) under the pointer and pressed, as in the active window; the line under the pointer and pressed #3daee9, 1 inside the button; pressed the fill #b9dcee / #284c61 over the inactive bar's ground, the Inactive Header BackgroundNormal #eff0f1 / #202326; the preset's #3daee9 at 0.3 (0x4d) over it gives (185.25, 220.07, 238.58) / (40.76, 76.97, 96.88), within one 8-bit step (computed); measured 2026-12-23, k278_open.py, out_k278_*_q2"
+value = "#3cace84d"
+source = "kde-more.md K278 (2): in an inactive window the tool button's icon is the Normal pixmap at rest and the Active one (K268's f, document-new #595d61 / #fdfdfd) under the pointer and pressed, as in the active window; the line under the pointer and pressed #3daee9, 1 inside the button; pressed the fill #b9dcee / #284c61 over the inactive bar's ground, the Inactive Header BackgroundNormal #eff0f1 / #202326; the preset's #3daee9 at 0.3 (0x4d) over it gives (185.25, 220.07, 238.58) / (40.76, 76.97, 96.88), within one 8-bit step (computed); measured 2026-12-23, k278_open.py, out_k278_*_q2; core round 26: Highlight #3daee9 at 0.3 as Qt's raster lays it, the 8-bit premultiplied source (18, 52, 70) at 77 (native-theme/src/platform/kcu_overlay.rs `raster_source`), held unrounded, #3cace84d in 8 bits; over the ground the measured pixels exactly"
 
 [[entry]]
 row = "KDE K278"

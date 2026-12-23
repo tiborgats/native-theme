@@ -256,7 +256,9 @@ use crate::platform::kde_effects::{KdeGroup, kde_disabled_mix, kde_effects};
 use crate::platform::kde_selection_inactive::kde_selection_inactive;
 use crate::platform::kde_shade::{KdeShadeRole, kde_shade};
 use crate::platform::kirigami_lerp::kirigami_lerp;
-use crate::platform::qt_lighter::{qt_darker, qt_darker_stored, qt_lighter, qt_lighter_stored};
+use crate::platform::qt_lighter::{
+    qt_darker, qt_darker_held, qt_darker_stored, qt_lighter, qt_lighter_stored,
+};
 use crate::platform::qt_tint::{qt_tint, tint_stored, tint_stored_wide, to_8bit};
 use crate::preset::{Preset, ResolveInputs};
 use crate::presets::helpers::{
@@ -366,9 +368,22 @@ struct SchemeColors {
     /// A hovered row's fill in a view without the focus: the Inactive
     /// Highlight at 0.3 as Qt's raster lays it ([`raster_fill`]).
     list_row_unfocused_hover: Color,
+    /// A hovered row's line in a view without the focus: the Inactive
+    /// Highlight at 0.8 as Qt's raster lays it ([`raster_fill`]).
+    list_row_unfocused_hover_frame: Color,
     /// A disabled row's hover box: the Disabled Highlight at 0.3 as Qt's
     /// raster lays it.
     list_row_disabled_hover: Color,
+    /// A disabled row's hover box's line: the Disabled Highlight at 0.8 as
+    /// Qt's raster lays it.
+    list_row_disabled_hover_frame: Color,
+    /// A disabled checked tag's fill and line: the Disabled Highlight at the
+    /// checked tag's alphas as Qt's raster lays it.
+    tag_disabled_checked: Color,
+    tag_disabled_checked_frame: Color,
+    /// A disabled progress bar's line: the Disabled Highlight at
+    /// frameContrast as Qt's raster lays it.
+    progress_disabled_frame: Color,
     view_disabled_foreground: Color,
     list_grid: Color,
     /// The light line of a raised frame, as `list_grid` its middle.
@@ -670,8 +685,10 @@ const LIGHT: SchemeColors = SchemeColors {
     accent: srgb8(0x3dae_e9ff),
     // `defaults.focus_ring_color`: platform-facts.md (§2.1.5): focus_ring_color: Breeze's
     // keyboard focus band, [Colors:Selection] BackgroundNormal 61,174,233
-    // (BreezeLight.colors:87, breeze v6.7.5) at alpha Blend_Value 0.3 (breezemetrics.h:176)
-    focus_ring: srgb8(0x3dae_e94d),
+    // (BreezeLight.colors:87, breeze v6.7.5) at alpha Blend_Value 0.3 (breezemetrics.h:176), as
+    // Qt's raster lays it: the premultiplied source (18, 52, 70) at 77 ([`raster_fill`]), over
+    // Window #eff0f1 the measured #b9dcee (kde-more.md K139)
+    focus_ring: premultiplied8(0x1234_464d),
     // `defaults.link_color`: platform-facts.md (§2.1.3): [Colors:View] ForegroundLink
     // 41,128,185 (BreezeLight.colors:120, breeze v6.7.5)
     link: srgb8(0x2980_b9ff),
@@ -879,10 +896,27 @@ const LIGHT: SchemeColors = SchemeColors {
     // 77 ([`raster_fill`]), over Base #ffffff the measured #ecf5fb
     // (docs/evidence/breeze-offscreen/2026-12-01/)
     list_row_unfocused_hover: premultiplied8(0x3a43_494d),
+    // its line: the Inactive Highlight (16 bits) at 0.8 as Qt's raster lays it, the premultiplied
+    // source (155, 179, 196) at 204 ([`raster_fill`])
+    list_row_unfocused_hover_frame: premultiplied8(0x9bb3_c4cc),
     // `list.highlight` on a disabled row, hovered: kde-more.md K219, K275: the Disabled
     // Highlight at 0.3 as Qt's raster lays it, the premultiplied source (68, 69, 69) at 77
     // ([`raster_fill`]), over Base #ffffff the measured #f6f7f7
     list_row_disabled_hover: premultiplied8(0x4445_454d),
+    // `list.highlight` on a disabled row, hovered, its line: kde-more.md K219: the Disabled
+    // Highlight (16 bits) at 0.8 as Qt's raster lays it, the premultiplied source (182, 183, 185)
+    // at 204 ([`raster_fill`]), over a combo box's panel #f4f5f5 the measured #e7e8ea
+    list_row_disabled_hover_frame: premultiplied8(0xb6b7_b9cc),
+    // `tag.container` DISABLED | CHECKED: kde-more.md K223 (measured): the Disabled Highlight (16
+    // bits) at the checked tag's 0.2 and 0.9 as Qt's raster lays it, the premultiplied sources
+    // (45, 46, 46) at 51 and (204, 206, 208) at 230 ([`raster_fill`]), over Window #eff0f1 the
+    // measured #eceeef and #e3e6e8
+    tag_disabled_checked: premultiplied8(0x2d2e_2e33),
+    tag_disabled_checked_frame: premultiplied8(0xccce_d0e6),
+    // `progress_bar.fill` DISABLED line: kde-more.md K223 (measured): the Disabled Highlight (16
+    // bits) at frameContrast 0.2 as Qt's raster lays it, the premultiplied source (45, 46, 46) at
+    // 51 ([`raster_fill`])
+    progress_disabled_frame: premultiplied8(0x2d2e_2e33),
     // `list.disabled_text_color`: platform-facts.md (§2.1.6): Disabled [Colors:View]
     // ForegroundNormal, KColorScheme 6.31.0
     // `input.disabled_text_color`: kde.md U13: Disabled Text (qlineedit.cpp:1985 at qtbase
@@ -1057,8 +1091,9 @@ const LIGHT: SchemeColors = SchemeColors {
     menu_background: srgb8(0xf4f5_f5ff),
     // `menu.hover_background`: platform-facts.md (§2.6): [Colors:View] DecorationFocus 61,174,233
     // (BreezeLight.colors:116, breeze v6.7.5) at alpha Blend_Value 0.3, a layer over the menu
-    // (breezestyle.cpp:6021-6029, breezemetrics.h:176 at breeze f0b1d75; measured)
-    menu_hover: srgb8(0x3dae_e94d),
+    // (breezestyle.cpp:6021-6029, breezemetrics.h:176 at breeze f0b1d75; measured), as Qt's
+    // raster lays it: the premultiplied source (18, 52, 70) at 77 ([`raster_fill`])
+    menu_hover: premultiplied8(0x1234_464d),
     // `menu.hover_border_color`: platform-facts.md (§2.6): hover_border_color,
     // focusOutlineColor(), KColorUtils::mix([Colors:View] DecorationFocus 61,174,233,
     // [Colors:Window] ForegroundNormal 35,38,41, 0.15) (breezestyle.cpp:6021-6049,
@@ -1111,8 +1146,10 @@ const LIGHT: SchemeColors = SchemeColors {
     // frameContrast 0.2), #b9bbbd
     toolbar_border: srgb8(0xb9bb_bdff),
     // `toolbar.button_active_background`: platform-facts.md (§2.13): Highlight at Blend_Value
-    // 0.3, a layer (breezehelper.cpp:679-680, :40; breezemetrics.h:176 at breeze f0b1d75)
-    toolbar_button_pressed: srgb8(0x3dae_e94d),
+    // 0.3, a layer (breezehelper.cpp:679-680, :40; breezemetrics.h:176 at breeze f0b1d75), as
+    // Qt's raster lays it: the premultiplied source (18, 52, 70) at 77 ([`raster_fill`]), over
+    // an inactive window's Header #eff0f1 the measured #b9dcee (kde-more.md K278)
+    toolbar_button_pressed: premultiplied8(0x1234_464d),
     // `toolbar.button_checked_background`: platform-facts.md (§2.13): [Colors:Button]
     // ForegroundNormal 35,38,41 (BreezeLight.colors:39, breeze v6.7.5) at 0.125
     // (breezehelper.cpp:681-684 at breeze f0b1d75)
@@ -1182,9 +1219,10 @@ const LIGHT: SchemeColors = SchemeColors {
     // colorutils.cpp:61-80), #ced1d4
     card_border: srgb8(0xced1_d4ff),
     // `card.container` second shadow: kde-more.md K14: `Qt.darker(Qt.rgba(…backgroundColor…, 0.6),
-    // 1.1)` of the View set's #ffffff, computed #e8e8e8 at 0.6 (DefaultCardBackground.qml, the
-    // inner rectangle, at kirigami v6.33.0)
-    card_shade: srgb8(0xe8e8_e899),
+    // 1.1)` of the View set's #ffffff, computed (59577, 59577, 59577) in Qt's 16 bits at 0.6
+    // (DefaultCardBackground.qml, the inner rectangle, at kirigami v6.33.0), as Qt's raster lays
+    // it: the premultiplied source (139, 139, 139) at 153 ([`card_shade_of`])
+    card_shade: premultiplied8(0x8b8b_8b99),
     // `expander.arrow_color`: kde.md D9, U23: arrowColor() of WindowText, mix(WindowText, Window,
     // arrowShade 0.15); the primitive is the group box's (breezestyle.cpp:4466; breezehelper.cpp:38,
     // :212 at breeze v6.8.2; kcollapsiblegroupbox.cpp:175 at kwidgetsaddons v6.31.0)
@@ -1263,9 +1301,11 @@ const LIGHT: SchemeColors = SchemeColors {
     progress_fill_disabled: srgb8(0xe3e4_e6ff),
     // `card.container` DISABLED: kde-more.md K223: the line (measured) Kirigami's interpolation of
     // the Disabled Base and Text at 0.2, the second shadow K14's `Qt.darker` of the Disabled Base
-    // at 0.6, computed (DefaultCardBackground.qml at kirigami v6.33.0)
+    // at 0.6 in Qt's 16 bits, (56790, 56790, 56790), as Qt's raster lays it: the premultiplied
+    // source (133, 133, 133) at 153 ([`card_shade_of`]), over Window #eff0f1 the measured #e5e5e5
+    // (DefaultCardBackground.qml at kirigami v6.33.0)
     card_border_disabled: srgb8(0xe4e5_e5ff),
-    card_shade_disabled: srgb8(0xdddd_dd99),
+    card_shade_disabled: premultiplied8(0x8585_8599),
     frame_contrast: FRAME_CONTRAST_DEFAULT,
     contrast: BREEZE_CONTRAST,
     change_selection_color: CHANGE_SELECTION_COLOR_DEFAULT,
@@ -1369,8 +1409,10 @@ const DARK: SchemeColors = SchemeColors {
     accent: srgb8(0x3dae_e9ff),
     // `defaults.focus_ring_color`: platform-facts.md (§2.1.5): focus_ring_color: Breeze's
     // keyboard focus band, [Colors:Selection] BackgroundNormal 61,174,233
-    // (BreezeDark.colors:88, breeze v6.7.5) at alpha Blend_Value 0.3 (breezemetrics.h:176)
-    focus_ring: srgb8(0x3dae_e94d),
+    // (BreezeDark.colors:88, breeze v6.7.5) at alpha Blend_Value 0.3 (breezemetrics.h:176), as
+    // Qt's raster lays it: the premultiplied source (18, 52, 70) at 77 ([`raster_fill`]), over
+    // Window #202326 the measured #284c61 (kde-more.md K139)
+    focus_ring: premultiplied8(0x1234_464d),
     // `defaults.link_color`: platform-facts.md (§2.1.3): [Colors:View] ForegroundLink
     // 29,153,243 (BreezeDark.colors:121, breeze v6.7.5)
     link: srgb8(0x1d99_f3ff),
@@ -1579,10 +1621,25 @@ const DARK: SchemeColors = SchemeColors {
     // 77 ([`raster_fill`]), over Base #141618 the measured #16232b
     // (docs/evidence/breeze-offscreen/2026-12-01/)
     list_row_unfocused_hover: premultiplied8(0x0814_1a4d),
+    // its line: the Inactive Highlight (16 bits) at 0.8 as Qt's raster lays it, the premultiplied
+    // source (22, 52, 68) at 204 ([`raster_fill`])
+    list_row_unfocused_hover_frame: premultiplied8(0x1634_44cc),
     // `list.highlight` on a disabled row, hovered: kde-more.md K219, K275: the Disabled
     // Highlight at 0.3 as Qt's raster lays it, the premultiplied source (9, 10, 11) at 77
     // ([`raster_fill`]), over Base #141618 the measured #17191c
     list_row_disabled_hover: premultiplied8(0x090a_0b4d),
+    // `list.highlight` on a disabled row, hovered, its line: kde-more.md K219: the Disabled
+    // Highlight (16 bits) at 0.8 as Qt's raster lays it, the premultiplied source (24, 27, 29) at
+    // 204 ([`raster_fill`]), over a combo box's panel #1c1f22 the measured #1e2124
+    list_row_disabled_hover_frame: premultiplied8(0x181b_1dcc),
+    // `tag.container` DISABLED | CHECKED: kde-more.md K223 (measured): as in the light scheme, the
+    // premultiplied sources (6, 7, 7) at 51 and (27, 30, 33) at 230, over Window #202326 the
+    // measured #202325 and #1e2125
+    tag_disabled_checked: premultiplied8(0x0607_0733),
+    tag_disabled_checked_frame: premultiplied8(0x1b1e_21e6),
+    // `progress_bar.fill` DISABLED line: kde-more.md K223 (measured): as in the light scheme, the
+    // premultiplied source (6, 7, 7) at 51
+    progress_disabled_frame: premultiplied8(0x0607_0733),
     // `list.disabled_text_color`: platform-facts.md (§2.1.6): Disabled [Colors:View]
     // ForegroundNormal, KColorScheme 6.31.0
     // `input.disabled_text_color`: kde.md U13: Disabled Text (qlineedit.cpp:1985 at qtbase
@@ -1742,8 +1799,9 @@ const DARK: SchemeColors = SchemeColors {
     menu_background: srgb8(0x1c1f_22ff),
     // `menu.hover_background`: platform-facts.md (§2.6): [Colors:View] DecorationFocus 61,174,233
     // (BreezeDark.colors:117, breeze v6.7.5) at alpha Blend_Value 0.3, a layer over the menu
-    // (breezestyle.cpp:6021-6029, breezemetrics.h:176 at breeze f0b1d75; measured)
-    menu_hover: srgb8(0x3dae_e94d),
+    // (breezestyle.cpp:6021-6029, breezemetrics.h:176 at breeze f0b1d75; measured), as Qt's
+    // raster lays it: the premultiplied source (18, 52, 70) at 77 ([`raster_fill`])
+    menu_hover: premultiplied8(0x1234_464d),
     // `menu.hover_border_color`: platform-facts.md (§2.6): hover_border_color,
     // focusOutlineColor(), KColorUtils::mix([Colors:View] DecorationFocus 61,174,233
     // (BreezeDark.colors:117), [Colors:Window] ForegroundNormal 252,252,252
@@ -1794,8 +1852,10 @@ const DARK: SchemeColors = SchemeColors {
     // frameContrast 0.2), #535659
     toolbar_border: srgb8(0x5356_59ff),
     // `toolbar.button_active_background`: platform-facts.md (§2.13): Highlight at Blend_Value
-    // 0.3, a layer (breezehelper.cpp:679-680, :40; breezemetrics.h:176 at breeze f0b1d75)
-    toolbar_button_pressed: srgb8(0x3dae_e94d),
+    // 0.3, a layer (breezehelper.cpp:679-680, :40; breezemetrics.h:176 at breeze f0b1d75), as
+    // Qt's raster lays it: the premultiplied source (18, 52, 70) at 77 ([`raster_fill`]), over
+    // an inactive window's Header #202326 the measured #284c61 (kde-more.md K278)
+    toolbar_button_pressed: premultiplied8(0x1234_464d),
     // `toolbar.button_checked_background`: platform-facts.md (§2.13): [Colors:Button]
     // ForegroundNormal 252,252,252 (BreezeDark.colors:40, breeze v6.7.5) at 0.125
     // (breezehelper.cpp:681-684 at breeze f0b1d75)
@@ -1855,8 +1915,9 @@ const DARK: SchemeColors = SchemeColors {
     // colorutils.cpp:61-80), #3c4146
     card_border: srgb8(0x3c41_46ff),
     // `card.container` second shadow: kde-more.md K14: as in the light scheme, of the View set's
-    // #141618, computed #121416 at 0.6
-    card_shade: srgb8(0x1214_1699),
+    // #141618, computed (4672, 5140, 5607) in Qt's 16 bits at 0.6, as Qt's raster lays it: the
+    // premultiplied source (11, 12, 13) at 153 ([`card_shade_of`])
+    card_shade: premultiplied8(0x0b0c_0d99),
     // `expander.arrow_color`, `menu.submenu_arrow`: kde.md D9, U23; kde-more.md K43: as in the
     // light scheme, mix(WindowText, Window, 0.15)
     arrow: srgb8(0xdbdb_dcff),
@@ -1910,9 +1971,10 @@ const DARK: SchemeColors = SchemeColors {
     // `progress_bar.fill` DISABLED: kde-more.md K223 (measured), as in the light scheme
     progress_fill_disabled: srgb8(0x1e21_24ff),
     // `card.container` DISABLED: kde-more.md K223: as in the light scheme, the line measured, the
-    // second shadow computed
+    // second shadow computed, (4454, 4900, 5345) in Qt's 16 bits, the premultiplied source (10,
+    // 11, 12) at 153, over Window #202326 the measured #17191b
     card_border_disabled: srgb8(0x2123_26ff),
-    card_shade_disabled: srgb8(0x1113_1599),
+    card_shade_disabled: premultiplied8(0x0a0b_0c99),
     frame_contrast: FRAME_CONTRAST_DEFAULT,
     contrast: BREEZE_CONTRAST,
     change_selection_color: CHANGE_SELECTION_COLOR_DEFAULT,
@@ -4248,10 +4310,16 @@ const fn srgb8(rgba: u32) -> Color {
 
 /// The colour whose 8-bit premultiplied pixel is `rgba`, `0xRRGGBBAA`, its
 /// alpha not 0: each colour channel over the alpha, the alpha over 255,
-/// unrounded, as [`raster_fill`] states Qt's raster source.
+/// unrounded, as [`raster_fill`] states Qt's raster source. Called only in
+/// the constants [`LIGHT`] and [`DARK`], so the check that the alpha is not 0
+/// and no channel exceeds it holds at compile time.
 const fn premultiplied8(rgba: u32) -> Color {
     const SCALE: f32 = u8::MAX as f32;
     let [r, g, b, a] = rgba.to_be_bytes();
+    assert!(
+        a != 0 && r <= a && g <= a && b <= a,
+        "a premultiplied pixel: its alpha not 0, no channel above it"
+    );
     let alpha = a as f32;
     Color::new(
         r as f32 / alpha,
@@ -4908,10 +4976,8 @@ fn lay_inactive_effects_over(
     // holds them (16 bits); the pressed Button `darker(110)` of the Button so held, in 8 bits.
     // Where the selection does not change colour, the same path, not measured.
     c.list_selected_unfocused_hover = unfocused_selected_hover_q(highlight);
-    replace(
-        &mut c.list_row_unfocused_hover,
-        raster_fill(highlight, BLEND_VALUE),
-    );
+    c.list_row_unfocused_hover = raster_fill(highlight, BLEND_VALUE);
+    c.list_row_unfocused_hover_frame = raster_fill(highlight, LIST_HOVER_OUTLINE_ALPHA);
     let button = kde_effects(
         rgba(raw.button_background),
         rgba(raw.button_background),
@@ -5122,7 +5188,11 @@ fn derive_enabled(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
     );
     replace(
         &mut c.list_row_unfocused_hover,
-        inactive_highlight.and_then(|hl| raster_fill(hl, BLEND_VALUE)),
+        inactive_highlight.map(|hl| raster_fill(hl, BLEND_VALUE)),
+    );
+    replace(
+        &mut c.list_row_unfocused_hover_frame,
+        inactive_highlight.map(|hl| raster_fill(hl, LIST_HOVER_OUTLINE_ALPHA)),
     );
     // the fills read the Button too: they run where it or an input of the Highlight is laid
     let checked = if change {
@@ -5196,12 +5266,12 @@ fn derive_enabled(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
     replace(
         &mut c.list_row_hover,
         rule.given([s.highlight])
-            .and_then(|[hl]| raster_fill(rgba(hl), BLEND_VALUE)),
+            .map(|[hl]| raster_fill(rgba(hl), BLEND_VALUE)),
     );
     replace(
         &mut c.list_row_hover_frame,
         rule.given([s.highlight])
-            .and_then(|[hl]| raster_fill(rgba(hl), LIST_HOVER_OUTLINE_ALPHA)),
+            .map(|[hl]| raster_fill(rgba(hl), LIST_HOVER_OUTLINE_ALPHA)),
     );
     replace(
         &mut c.list_header_hover,
@@ -5267,7 +5337,7 @@ fn derive_enabled(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
     replace(
         &mut c.toolbar_button_pressed,
         rule.given([s.highlight])
-            .map(|[hl]| translucent(hl, BLEND_VALUE)),
+            .map(|[hl]| raster_fill(rgba(hl), BLEND_VALUE)),
     );
     replace(
         &mut c.toolbar_button_checked,
@@ -5282,7 +5352,7 @@ fn derive_enabled(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
     replace(
         &mut c.menu_hover,
         rule.given([s.focus])
-            .map(|[fc]| translucent(fc, BLEND_VALUE)),
+            .map(|[fc]| raster_fill(rgba(fc), BLEND_VALUE)),
     );
     replace(
         &mut c.menu_hover_frame,
@@ -5398,18 +5468,18 @@ fn derive_s_3_2(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
     replace(
         &mut c.sidebar_hover,
         rule.given([s.highlight])
-            .and_then(|[hl]| raster_fill(rgba(hl), BLEND_VALUE)),
+            .map(|[hl]| raster_fill(rgba(hl), BLEND_VALUE)),
     );
     replace(
         &mut c.sidebar_hover_frame,
         rule.given([s.highlight])
-            .and_then(|[hl]| raster_fill(rgba(hl), LIST_HOVER_OUTLINE_ALPHA)),
+            .map(|[hl]| raster_fill(rgba(hl), LIST_HOVER_OUTLINE_ALPHA)),
     );
-    // kde-more.md K14: Qt.darker(the View background at 0.6, 1.1).
+    // kde-more.md K14: Qt.darker(the View background at 0.6, 1.1), as Qt's raster lays it.
     replace(
         &mut c.card_shade,
         rule.given([s.view_bg])
-            .map(|[bg]| darker(bg.with_alpha(CARD_SHADE_ALPHA), CARD_SHADE_DARKER)),
+            .map(|[bg]| card_shade_of(held(rgba(bg)))),
     );
     // S §3.2: Button.darker(110), radioCheckSunkenDarkeningFactor.
     replace(
@@ -5520,7 +5590,30 @@ fn derive_disabled_group(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
     replace(
         &mut c.list_row_disabled_hover,
         rule.given([s.window_bg])
-            .and_then(|[window]| raster_fill(highlight_q(window), BLEND_VALUE)),
+            .map(|[window]| raster_fill(highlight_q(window), BLEND_VALUE)),
+    );
+    replace(
+        &mut c.list_row_disabled_hover_frame,
+        rule.given([s.window_bg])
+            .map(|[window]| raster_fill(highlight_q(window), LIST_HOVER_OUTLINE_ALPHA)),
+    );
+    // kde-more.md K223: a disabled checked tag and a disabled progress bar's line, the Disabled
+    // Highlight at their alphas as Qt's raster lays it.
+    let [tag_fill_alpha, tag_line_alpha] = TAG_CHECKED_ALPHA;
+    replace(
+        &mut c.tag_disabled_checked,
+        rule.given([s.window_bg])
+            .map(|[window]| raster_fill(highlight_q(window), tag_fill_alpha)),
+    );
+    replace(
+        &mut c.tag_disabled_checked_frame,
+        rule.given([s.window_bg])
+            .map(|[window]| raster_fill(highlight_q(window), tag_line_alpha)),
+    );
+    replace(
+        &mut c.progress_disabled_frame,
+        rule.given([s.window_bg])
+            .map(|[window]| raster_fill(highlight_q(window), frame_contrast as f32)),
     );
     // kde.md R5: `checked_background` on the Disabled Button under the Disabled Highlight;
     // kde-more.md K37 (measured #eceded / #24272b): both in Qt's 16 bits, painted through its 8-bit
@@ -5751,12 +5844,8 @@ fn derive_disabled_group(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
     );
     replace(
         &mut c.card_shade_disabled,
-        rule.given([s.view_bg]).map(|[bg]| {
-            let [r, g, b, _] = disabled_q(bg, bg, background, &fx);
-            let shade = held([r, g, b, CARD_SHADE_ALPHA]);
-            let [r, g, b, a] = qt_darker_stored(shade, CARD_SHADE_DARKER);
-            Color::from_srgb8(r, g, b, a)
-        }),
+        rule.given([s.view_bg])
+            .map(|[bg]| card_shade_of(held(disabled_q(bg, bg, background, &fx)))),
     );
     // kde-more.md K32: a disabled segment, every colour the Window set's from the Disabled group.
     replace(
@@ -5861,11 +5950,22 @@ fn translucent(c: Color, alpha: f32) -> Color {
 
 /// The colour `c` (as Qt holds it, 16 bits) at `alpha` as Qt's raster lays
 /// it source-over: its 8-bit premultiplied source as a straight colour,
-/// unrounded ([`raster_source`]), which a source-over composite over any
-/// opaque ground, rounded once, lays as Qt's pixel; `None` only where
-/// [`raster_source`]'s arithmetic overflows, which no colour does.
-fn raster_fill([r, g, b, _]: [f32; 4], alpha: f32) -> Option<Color> {
-    raster_source([r, g, b, alpha]).map(|[r, g, b, a]| Color::new(r, g, b, a))
+/// unrounded ([`raster_source`]), which a source-over composite over an
+/// opaque ground, rounded once, lays as Qt's pixel (at every ground for the
+/// alphas the preset states; [`raster_source`] names the 24 pairs of an alpha
+/// and a ground where it is one step above).
+fn raster_fill([r, g, b, _]: [f32; 4], alpha: f32) -> Color {
+    let [r, g, b, a] = raster_source([r, g, b, alpha]);
+    Color::new(r, g, b, a)
+}
+
+/// Kirigami's card's second shadow over the background Qt holds as `held`:
+/// `Qt.darker(…, 1.1)` of it in Qt's 16 bits at [`CARD_SHADE_ALPHA`], as Qt's
+/// raster lays it ([`raster_fill`]; kde-more.md K14, K223).
+fn card_shade_of(held: [u16; 4]) -> Color {
+    let [r, g, b, _] = qt_darker_held(held, CARD_SHADE_DARKER)
+        .map(|channel| f32::from(channel) / f32::from(u16::MAX));
+    raster_fill([r, g, b, 1.0], CARD_SHADE_ALPHA)
 }
 
 /// `QColor::lighter(factor)` of `c` held in 8 bits ([`qt_lighter`]).
@@ -5894,9 +5994,10 @@ fn disabled(own: Color, set_bg: Color, kind: KdeRoleKind, effects: &KdeStateEffe
 
 /// Breeze's keyboard focus band in the selection colour `highlight`: that
 /// colour at [`BLEND_VALUE`] (breezestyle.cpp:6776-6779, breezemetrics.h:176
-/// at breeze f0b1d75; docs/platform-facts.md §2.1.5).
+/// at breeze f0b1d75; docs/platform-facts.md §2.1.5), as Qt's raster lays it
+/// ([`raster_fill`]; kde-more.md K139).
 fn focus_ring_of(highlight: Color) -> Color {
-    translucent(highlight, BLEND_VALUE)
+    raster_fill(rgba(highlight), BLEND_VALUE)
 }
 
 /// `top` painted source-over on the opaque `bottom`, in 8 bits.
@@ -8068,10 +8169,7 @@ fn row_highlight<M: Default>(
         // `drawPanelItemViewItemPrimitive` at breeze v6.8.4)
         .rules(
             pointer(WidgetState::UNFOCUSED_VIEW).map(|s| s.except(WidgetState::SELECTED)),
-            [outline(
-                layout,
-                translucent(inactive_highlight, LIST_HOVER_OUTLINE_ALPHA),
-            )],
+            [outline(layout, c.list_row_unfocused_hover_frame)],
         )
         // `list.highlight` on a disabled row, hovered and not selected: kde-more.md K219 (measured
         // on a `KColorCombo`'s list): the Disabled group's Highlight at the hovered row's alphas,
@@ -8081,10 +8179,7 @@ fn row_highlight<M: Default>(
             pointer(WidgetState::DISABLED).map(|s| s.except(WidgetState::SELECTED)),
             [
                 fill(c.list_row_disabled_hover),
-                outline(
-                    layout,
-                    translucent(disabled_highlight, LIST_HOVER_OUTLINE_ALPHA),
-                ),
+                outline(layout, c.list_row_disabled_hover_frame),
             ],
         )
         .rule(
@@ -8369,17 +8464,11 @@ fn list(
         )
         .rules(
             hovered_cell(WidgetState::UNFOCUSED_VIEW),
-            [cell_line(translucent(
-                c.selection_unfocused_background,
-                LIST_HOVER_OUTLINE_ALPHA,
-            ))],
+            [cell_line(c.list_row_unfocused_hover_frame)],
         )
         .rules(
             hovered_cell(WidgetState::DISABLED),
-            [cell_line(translucent(
-                c.disabled_highlight,
-                LIST_HOVER_OUTLINE_ALPHA,
-            ))],
+            [cell_line(c.list_row_disabled_hover_frame)],
         )
         .build();
     // `list.item_font.color`: platform-facts.md (§2.15), `[Colors:View]` ForegroundNormal.
@@ -8416,7 +8505,7 @@ fn list(
         )
         .build();
     // The header's line in the Disabled group's WindowText at the enabled line's alpha.
-    let disabled_header_line = translucent(c.disabled_text, c.frame_contrast as f32);
+    let disabled_header_line = raster_fill(rgba(c.disabled_text), c.frame_contrast as f32);
     let header = RuleBuilder::with_exclusive(PartStyle::default(), PRESSED_HOVER)
         .base([
             fill(c.button_background),
@@ -8524,7 +8613,7 @@ fn list(
             fill(c.button_background),
             bottom_line(
                 LIST_HEADER_LINE_WIDTH,
-                translucent(c.button_foreground, LIST_HEADER_REST_LINE_ALPHA),
+                raster_fill(rgba(c.button_foreground), LIST_HEADER_REST_LINE_ALPHA),
             ),
         ])
         .rule(
@@ -8533,7 +8622,10 @@ fn list(
                 fill(c.button_disabled_background),
                 bottom_line(
                     LIST_HEADER_LINE_WIDTH,
-                    translucent(c.button_disabled_foreground, LIST_HEADER_REST_LINE_ALPHA),
+                    raster_fill(
+                        rgba(c.button_disabled_foreground),
+                        LIST_HEADER_REST_LINE_ALPHA,
+                    ),
                 ),
             ],
         )
@@ -8631,7 +8723,7 @@ fn scrollbar(c: &SchemeColors, direction: Direction, motion: Motion) -> Scrollba
     let frame_contrast = c.frame_contrast as f32;
     let line = |color: Color| StrokeSide {
         width: SCROLLBAR_LINE_WIDTH,
-        paint: Paint::Solid(translucent(color, frame_contrast)),
+        paint: Paint::Solid(raster_fill(rgba(color), frame_contrast)),
     };
     let vertical_line = |color: Color| {
         let (left, right) = match direction {
@@ -8681,7 +8773,7 @@ fn scrollbar(c: &SchemeColors, direction: Direction, motion: Motion) -> Scrollba
     let pen = |color: Color| {
         PartProp::Stroke(Stroke::uniform_aligned(
             SCROLLBAR_HANDLE_PEN_WIDTH,
-            translucent(color, frame_contrast),
+            raster_fill(rgba(color), frame_contrast),
             StrokeAlign::Center,
         ))
     };
@@ -9264,7 +9356,7 @@ fn slider(c: &SchemeColors, roles: &ColorRoles, motion: Motion) -> SliderWidget 
     let frame_contrast = c.frame_contrast as f32;
     let disabled_groove = [
         fill(c.groove_disabled),
-        groove_line(translucent(c.disabled_text, frame_contrast)),
+        groove_line(raster_fill(rgba(c.disabled_text), frame_contrast)),
     ];
     let track = across(
         RuleBuilder::new(PartStyle::default())
@@ -9453,13 +9545,13 @@ fn progress_bar(c: &SchemeColors, typography: &Typography) -> ProgressBarWidget 
             PartProp::MaxSize([None, Some(PROGRESS_BAR_TRACK_HEIGHT)]),
         ])
         // `progress_bar.track` DISABLED: kde-more.md K223 (measured): the slider's groove and its
-        // line from the Disabled group (breezehelper.cpp `Helper::renderProgressBarGroove` at
-        // breeze v6.8.4)
+        // line from the Disabled group, the line as Qt's raster lays it ([`raster_fill`])
+        // (breezehelper.cpp `Helper::renderProgressBarGroove` at breeze v6.8.4)
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
             [
                 fill(c.groove_disabled),
-                groove_line(translucent(c.disabled_text, c.frame_contrast as f32)),
+                groove_line(raster_fill(rgba(c.disabled_text), c.frame_contrast as f32)),
             ],
         )
         .build();
@@ -9487,7 +9579,7 @@ fn progress_bar(c: &SchemeColors, typography: &Typography) -> ProgressBarWidget 
             RuleSelector::on(WidgetState::DISABLED),
             [
                 fill(c.progress_fill_disabled),
-                groove_line(translucent(c.disabled_highlight, c.frame_contrast as f32)),
+                groove_line(c.progress_disabled_frame),
             ],
         )
         .rule(
@@ -11647,24 +11739,39 @@ fn status_disabled(as_read: &SchemeColors, kind: StatusKind) -> [[u16; 4]; 2] {
     ]
 }
 
-/// The fill and the line of a disabled message or badge of `kind` ([`status_disabled`]).
+/// The fill and the line of a disabled message or badge of `kind` ([`status_disabled`]); a
+/// message's fill, `layered`, the line's colour at [`STATUS_FILL_ALPHA`] laid over the Disabled
+/// Window through Qt's raster ([`kcu_overlay`]).
 fn status_disabled_look(
     as_read: &SchemeColors,
     layout: &LayoutMetrics,
     kind: StatusKind,
+    layered: bool,
 ) -> [PartProp; 2] {
-    let drawn = |stored: [u16; 4]| {
-        eight_bit(stored.map(|channel| f32::from(channel) / f32::from(u16::MAX)))
-    };
-    let [line, ground] = status_disabled(as_read, kind).map(drawn);
+    let read = |stored: [u16; 4]| stored.map(|channel| f32::from(channel) / f32::from(u16::MAX));
+    let [line, ground] = status_disabled(as_read, kind).map(read);
     // `message.container` and `badge.container` DISABLED: kde-more.md K223 (measured): the 1 px
     // line of the enabled part in the status role of [Colors:Window] under
     // `[ColorEffects:Disabled]`, round that colour at 0.2 over the Disabled Window, in Qt's 16 bits:
-    // 8-bit arithmetic gives #d6e1dd for success's fill in light; the badge's measured pixels, and
-    // within a step the message's, which lays the fifth over the window as a layer of its own
+    // 8-bit arithmetic gives #d6e1dd for success's fill in light; the badge's measured pixels. The
+    // message lays the fifth over the window as a layer of its own, Qt's raster's pixel of the
+    // line's colour at 0.2 over the Disabled Window, the message's measured pixels
     // (controls/InlineMessage.qml, controls/Badge.qml at kirigami v6.33.0; BreezeLight.colors at
     // breeze v6.8.4)
-    [fill(ground), quick_line(layout.border_width, line)]
+    let fill_colour = if layered {
+        let (window, fx) = (as_read.window_background, &as_read.disabled_effects);
+        let [r, g, b, _] = line;
+        eight_bit(kcu_overlay(
+            disabled_q(window, window, KdeRoleKind::Background, fx),
+            [r, g, b, STATUS_FILL_ALPHA],
+        ))
+    } else {
+        eight_bit(ground)
+    };
+    [
+        fill(fill_colour),
+        quick_line(layout.border_width, eight_bit(line)),
+    ]
 }
 
 /// The four status kinds, in the order the rules state them.
@@ -11709,7 +11816,7 @@ fn message(
                     )
                     .rule(
                         RuleSelector::on(WidgetState::DISABLED).matcher(Some(kind)),
-                        status_disabled_look(as_read, layout, kind),
+                        status_disabled_look(as_read, layout, kind, true),
                     )
             },
         )
@@ -11762,10 +11869,11 @@ fn tag(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) -> Tag
     let line = |color| quick_line(layout.border_width, color);
     let highlight = |color: Color, [fill_alpha, line_alpha]: [f32; 2]| {
         // `tag.container` in a checked or pressed tag: kde-more.md K122: Highlight at the state's
-        // fill and line alphas (controls/private/DefaultChipBackground.qml at kirigami v6.33.0)
+        // fill and line alphas, held as the QML states them, not in 8 bits: Qt Quick blends them
+        // itself (controls/private/DefaultChipBackground.qml at kirigami v6.33.0)
         [
-            fill(translucent(color, fill_alpha)),
-            line(translucent(color, line_alpha)),
+            fill(color.with_alpha(fill_alpha)),
+            line(color.with_alpha(line_alpha)),
         ]
     };
     let container = RuleBuilder::new(PartStyle::default())
@@ -11802,9 +11910,14 @@ fn tag(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) -> Tag
             RuleSelector::on(WidgetState::DISABLED | WidgetState::HOVER),
             [line(c.window_decoration_hover_disabled)],
         )
+        // `tag.container` DISABLED | CHECKED: kde-more.md K223 (measured): the Disabled Highlight
+        // at the checked tag's alphas, as Qt's raster lays it ([`raster_fill`])
         .rule(
             RuleSelector::on(WidgetState::DISABLED | WidgetState::CHECKED),
-            highlight(c.disabled_highlight, TAG_CHECKED_ALPHA),
+            [
+                fill(c.tag_disabled_checked),
+                line(c.tag_disabled_checked_frame),
+            ],
         )
         .build();
     let text = label(&typography.body, Some(c.window_foreground));
@@ -11861,7 +11974,7 @@ fn badge(
                     )
                     .rule(
                         RuleSelector::on(WidgetState::DISABLED).matcher(Some(kind)),
-                        status_disabled_look(as_read, layout, kind),
+                        status_disabled_look(as_read, layout, kind, false),
                     )
             },
         )

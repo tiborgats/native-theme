@@ -462,6 +462,19 @@ Not read from a comment: the limit the design triage of the batch measurement le
 |---|---|---|---|---|---|---|---|---|
 | the connectors' tabs, the focus line under an elided label | A tab's focus line under an elided label spans the text that is drawn | F | KDE draws it as wide as the whole label, under the close button and into the next tab (K341, 160 of 160). That is a KDE defect by the test of K265: where the label fits, the same line lies under the drawn text inside its tab. Not copied (D3); iced's tabs neither close nor elide | gpui, egui | - | NEW | K341; the design triage §2.18, §5 (L-6) | - |
 
+## The KDE preset's pixels a step apart (core round 26, 2026-12-23)
+
+Not read from a comment: the measured pixels the KDE preset's tests held within one 8-bit step until core round 26
+(`near_pixel`, 40 pixels of 9 tests), each now asserted exactly as Qt's raster lays the paints in 8-bit steps
+(native-theme src/platform/kcu_overlay.rs, `raster_source`; src/presets/kde/tests.rs, `lay8`, `edge8`), but these.
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| native-theme src/presets/kde/tests.rs, `a_hovered_disabled_row_shows_k275_s_pixels` | A hovered disabled row's line in a plain list, read a second time, is a step from the model's | M | The probe read the line's pixel twice in places (K275 (1), K306). The model lays the line, centred on the fill's edge, over the half of the pixel the fill covers at a coverage of 128 of 255 and of 127, which gives every other pair exactly (the tables' over plain and alternate rows, both schemes); the plain list's second readings, dark #1d2022 over the row, light #e5e7e9 and dark #1d2124 over the alternate row, are a step from it (#1c2022, #e5e6e8, #1e2123). #1d2022 needs the fill over 185 to 190, 213 to 220, 231 to 233 or 241 to 243 of 255 of the pixel under the whole line, which no edge of a 1 px line gives; where on the line, a straight side or a corner, the probe read them is not recorded | native-theme | S | NEW | the test, its `Readings`; Run: K275's and K306's plain list, the pointer on disabled row 3, each pixel of the line with its x and y | 0.8.3 |
+| native-theme src/presets/kde/tests.rs, `a_disabled_part_is_drawn_in_the_measured_colours` | A disabled dark error message's red is laid 44 where 43 is measured | M | The message lays its status line at 0.2 over the Disabled Window as a layer of its own, through Qt's raster: 7 of the 8 measured fills (K223) exactly, the dark Error's red 19 + bytemul(31, 204) = 44 (#2c2327 against #2b2327), the line's red 93 at 0.2 the source 19. Real arithmetic over the Disabled Window as Qt holds it (30.5) gives 43.0, but over the light one (227.1) the light Error's red 227.48, 227, where 228 is measured and the raster lays 228: no one arithmetic gives the eight. Kirigami's message is drawn by Qt Quick; how its renderer lays a translucent rectangle was not read | native-theme | S | NEW | the test; Run: K223's disabled messages, dark, with the message's colour read from the item (its `color` and `opacity`) beside the pixel | 0.8.3 |
+| native-theme src/presets/kde/tests.rs, `an_indicator_s_whole_line_pixels_while_the_check_fades_are_breeze_s` | A check box's 1 px line while its check fades, dark, is laid 75 where 76 is measured | M | At the fade's middle (c 0.5) the model's passes give the unchecked line mixed towards the checked one (K208, K211, design run 11b): every measured pixel exactly but the dark 1 px line's red at scale 1, the mean of the halves' 76 and 74.875, 75.4375, laid 75 (#4b5257 against #4c5257). Laid in Qt's 8-bit steps, each pass landing in 8 bits and a half at 128, it is 75 too and three other pixels move a step off (#4b555d, #c1c7cb, #bbc6cc against #4b555c, #c1c7ca, #bcc6cb), so the passes do not carry the arithmetic Breeze lays that frame with, which was not read | native-theme | S | NEW | the test; Source to read (clean room): breezestyle.cpp `drawIndicatorCheckBoxPrimitive`, breezehelper.cpp `renderCheckBox` at breeze v6.8.4, how the two lines of a fading frame are laid | 0.8.3 |
+| native-theme src/presets/kde/tests.rs, `a_tag_s_states_are_kirigami_s_chip` | A tag's checked and pressed fill and line, composited in 32-bit floats and rounded half up, miss two of Kirigami's pixels | U | The theme holds the QML's alphas (0.2, 0.9, 0.3, 0.7) over Highlight, as Qt Quick blends them itself (K122): in real arithmetic, a tie to the even step, they give the 8 measured pixels exactly. A renderer that blends in `f32` and rounds half up gives 6: the dark pressed fill's and line's blue are ties, 96.5 and 174.5, drawn 96 and 174, laid 97 and 175, since no `f32` holds 3/10 or 7/10 and the tie goes up. The blend is the toolkit's renderer's, which no theme value steers; each toolkit's rounding was not read | gpui, egui, iced | - | NEW | the test's `f32` composite (the trial); the way round, the 8 pixels stated opaque, fails over any other ground | closed when a connector draws the dark pressed tag on its renderer and the blue is measured 96 and 174 |
+
 ## Counts
 
 The second row of design run 13 is sized by part, so it stands in no size column; the row of iced's shadow at a box's
@@ -470,12 +483,12 @@ edge is not sized.
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
 | E | 130 | 79 | 29 | 31 | 14 |
-| M | 38 | 30 | 25 | 4 | 1 |
+| M | 41 | 33 | 28 | 4 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
-| U | 26 | 23 | 0 | 0 | 0 |
+| U | 27 | 24 | 0 | 0 | 0 |
 | D | 28 | 16 | 0 | 0 | 0 |
 | F | 35 | 13 | 0 | 1 | 0 |
-| all | 262 | 161 | 54 | 36 | 15 |
+| all | 266 | 165 | 57 | 36 | 15 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

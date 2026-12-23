@@ -5870,6 +5870,39 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       platform does with "reduce" was not read. Crate: native-theme, connectors; size S; checked: Sources to
       read: libadwaita, WinUI, Apple's guideline. Goes with the motion tokens, backlog.md 3815; release in the
       sorting: 0.8.3+0.8.4+0.8.5.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: A hovered disabled row's line in a plain list) presets/kde/tests.rs,
+      `a_hovered_disabled_row_shows_k275_s_pixels`: the plain list's second readings of the line, dark
+      #1d2022 over the row (K275 (1)), light #e5e7e9 and dark #1d2124 over the alternate row (K306), are a
+      step from the model's #1c2022, #e5e6e8, #1e2123, which lays the line over half the pixel at a coverage
+      of 128 and of 127 and gives every other pair exactly; #1d2022 needs the fill over 185 to 190, 213 to
+      220, 231 to 233 or 241 to 243 of 255 of the pixel, which no edge of a 1 px line gives. Where on the
+      line the probe read them is not recorded. Crate: native-theme; size S; checked: the test; Run: K275's
+      and K306's plain list, the pointer on disabled row 3, each pixel of the line with its x and y; release
+      in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: A disabled dark error message's red) presets/kde/tests.rs,
+      `a_disabled_part_is_drawn_in_the_measured_colours`: the disabled dark Error message is laid #2c2327
+      where #2b2327 is measured (K223): through Qt's raster the line's red 93 at 0.2 is the source 19, 19 +
+      bytemul(31, 204) = 44, where the other 7 fills are exact; real arithmetic gives the dark 43 but the
+      light Error's red 227 where 228 is measured. Kirigami's message is drawn by Qt Quick, whose way of
+      laying a translucent rectangle was not read. Crate: native-theme; size S; checked: the test; Run:
+      K223's disabled dark messages, the item's `color` and `opacity` read beside the pixel; release in the
+      sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: A check box's 1 px line while its check fades)
+      presets/kde/tests.rs, `an_indicator_s_whole_line_pixels_while_the_check_fades_are_breeze_s`: at the
+      fade's middle the dark 1 px line's red is laid 75 (the halves' 76 and 74.875 meaned, 75.4375) where 76
+      is measured (K208, K211); laid in Qt's 8-bit steps it is 75 too and three more pixels move a step off,
+      so the model's passes do not carry Breeze's arithmetic of that frame. Crate: native-theme; size S;
+      checked: the test; Source to read (clean room): breezestyle.cpp `drawIndicatorCheckBoxPrimitive`,
+      breezehelper.cpp `renderCheckBox` at breeze v6.8.4; release in the sorting: 0.8.3.
+- [ ] [toolkit] (limits, 2026-12-23: A tag's checked and pressed fill and line) presets/kde/tests.rs,
+      `a_tag_s_states_are_kirigami_s_chip`: the theme holds the QML's alphas over Highlight, which in real
+      arithmetic, a tie to the even step, give Kirigami's 8 pixels exactly (K122); a renderer that blends in
+      `f32` and rounds half up lays the dark pressed fill's and line's blue 97 and 175 where 96 and 174 are
+      measured (ties, 96.5 and 174.5). The blend is the toolkit's renderer's, which no theme value steers.
+      Tried: the test's `f32` composite, 6 of 8; the way round, the 8 pixels stated opaque, fails over any
+      other ground. Crate: gpui, egui, iced; size -; checked: the test; each toolkit's rounding not read;
+      release in the sorting: closed when a connector draws the dark pressed tag and the blue is measured 96
+      and 174. `[toolkit]`: class U with no release (the rationale's C13).
 ### Limits: Comments of the readers, watchers and icon code
 
 - [ ] [measure 0.8.4] (limits L230) macos.rs, colours: A pattern colour cannot be converted. Whether any
