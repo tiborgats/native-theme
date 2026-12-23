@@ -5466,6 +5466,51 @@ fn a_selected_rows_section_and_a_press_then_down(cx: &mut TestAppContext) {
     assert_eq!(fill_of(cx, 2), Some(chosen), "row 2's section after Down");
 }
 
+/// Review 20 of the gpui lane, M3: under kde-breeze dark with row 1
+/// selected, its section of the strip draws its lines as
+/// `list.header_separator(SELECTED)` over the section's own selected fill
+/// (one quad, its border over its fill): KDE's #566a76 (kde-more.md K152).
+/// The column headers' line over a selected section is
+/// `tables::a_sections_line_lies_over_its_own_fill`'s.
+#[gpui::test]
+fn a_selected_rows_section_lays_its_line_over_its_own_fill(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::dark());
+    let chosen = fill_stated(
+        &r.list.header(table_at(native_theme::WidgetState::SELECTED)),
+        "list.header",
+    );
+    let (cx, state) = cells_window(cx, false);
+    cx.update(|_, cx| state.update(cx, |table, cx| table.set_selected_row(1, cx)));
+    redraw(cx);
+    let section = bounds(cx, "native-row-header-1");
+    let drawn = cx.update(|window, _| {
+        let section = section.scale(window.scale_factor());
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| q.bounds == section)
+            .map(|q| (q.border_color, q.background.as_solid(), q.order))
+            .collect::<Vec<_>>()
+    });
+    // gpui draws the cell's fill, then its border as a quad of its own.
+    let lined = drawn.iter().position(|(line, ..)| line.a > 0.0);
+    let filled = lined.and_then(|at| {
+        drawn[..at]
+            .iter()
+            .rev()
+            .find_map(|(_, fill, _)| fill.filter(|fill| fill.a > 0.0))
+    });
+    let (Some(at), Some(under)) = (lined, filled) else {
+        panic!("row 1's section: no line over a fill: {drawn:?}");
+    };
+    let line = drawn[at].0;
+    assert_eq!(under, chosen, "the section's fill");
+    assert_eq!(
+        format!("#{:06x}", super::laid_over(line, under)),
+        "#566a76",
+        "the line over the fill"
+    );
+}
+
 /// A source that shows no strip ([`TableSource::row_headers`] `false`) has
 /// none, the box narrower by it; component's strip, which the application
 /// turns on (`TableState::row_header`), is off again at the next frame,

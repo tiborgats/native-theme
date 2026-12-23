@@ -1376,7 +1376,6 @@ impl<S: TableSource> TableMirror<S> {
         let width = strip_width(strip.pad, window);
         let mut row = if rtl { row.pr(width) } else { row.pl(width) };
         let theme = cx.theme();
-        let line = strip.look.line.unwrap_or(theme.table_row_border);
         let head = theme.tokens.table_head;
         let selected = match (at, strip.selection) {
             (StripRow::Row(row_ix), TableSelection::Row(r) | TableSelection::Cell(r, _)) => {
@@ -1386,6 +1385,22 @@ impl<S: TableSource> TableMirror<S> {
             _ => false,
         };
         let fill = strip.look.fill.get(usize::from(selected)).copied();
+        // The section's line over its own fill (K152), below 1 one device
+        // pixel at the scale's share of the theme's colour, as the column
+        // headers' (`thin_share`).
+        let line_width = strip.look.width.unwrap_or(px(1.));
+        let line = match strip
+            .look
+            .line
+            .get(usize::from(selected))
+            .copied()
+            .flatten()
+        {
+            Some(line) => {
+                super::table_parts::thin_share(line, f32::from(line_width), window.scale_factor())
+            }
+            None => theme.table_row_border,
+        };
         let cell = div()
             .absolute()
             .top_0()
@@ -1424,12 +1439,12 @@ impl<S: TableSource> TableMirror<S> {
                     .h(height)
                     .debug_selector(move || format!("native-row-header-{row_ix}"))
                     .border_color(line)
-                    .border_b_1()
+                    .border_b(line_width)
                     .map(|cell| {
                         if rtl {
-                            cell.border_l_1()
+                            cell.border_l(line_width)
                         } else {
-                            cell.border_r_1()
+                            cell.border_r(line_width)
                         }
                     })
                     .on_mouse_down(MouseButton::Left, move |_, window, cx| {

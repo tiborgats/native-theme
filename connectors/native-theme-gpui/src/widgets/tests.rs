@@ -6673,6 +6673,16 @@ fn rgba8(colour: gpui::Hsla) -> [u8; 4] {
     ]
 }
 
+/// `line` laid over the opaque `fill` in 8 bits a channel, each channel
+/// (line × a + fill × (255 − a) + 127) / 255, a the line's alpha in 8 bits:
+/// the colour as `0xRRGGBB`.
+fn laid_over(line: gpui::Hsla, fill: gpui::Hsla) -> u32 {
+    let [lr, lg, lb, a] = rgba8(line).map(u32::from);
+    let [fr, fg, fb] = rgb8(fill).map(u32::from);
+    let channel = |l: u32, f: u32| (l * a + f * (255 - a) + 127) / 255;
+    (channel(lr, fr) << 16) | (channel(lg, fg) << 8) | channel(lb, fb)
+}
+
 fn hex(c: [u8; 4]) -> String {
     format!("#{:02x}{:02x}{:02x}{:02x}", c[0], c[1], c[2], c[3])
 }

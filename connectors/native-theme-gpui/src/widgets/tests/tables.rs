@@ -1142,6 +1142,64 @@ fn a_pressed_header_cell_takes_the_pressed_fill(cx: &mut TestAppContext) {
     );
 }
 
+/// Review 20 of the gpui lane, M3: a hovered section and a selected
+/// column's draw `list.header_separator` at that state over the section's
+/// own fill, after it, so the line shows as KDE draws it there, light
+/// #b2c5ce (kde-more.md K152), not over the fill at rest.
+#[gpui::test]
+fn a_sections_line_lies_over_its_own_fill(cx: &mut TestAppContext) {
+    use native_theme::WidgetState;
+    let hovering = sorting(None, true);
+    let selecting = PartedOptions {
+        selected_head: true,
+        ..PartedOptions::default()
+    };
+    for (what, options, state) in [
+        ("hovered", hovering, WidgetState::HOVER),
+        ("selected", selecting, WidgetState::SELECTED),
+    ] {
+        let hover = state == WidgetState::HOVER;
+        let (r, cx) = parted_window(cx, |_| {}, options);
+        let fill = stated_fill(&r.list.header(table_query(state)), "list.header");
+        let head = whole_cell(bounds(cx, PARTED_HEADS[0]));
+        if hover {
+            cx.simulate_mouse_move(head.center(), None, Modifiers::default());
+            redraw(cx);
+            // Past `list.header`'s transition.
+            cx.executor()
+                .advance_clock(std::time::Duration::from_millis(400));
+            cx.update(|window, cx| window.simulate_next_frame(cx));
+            redraw(cx);
+        }
+        let drawn = cx.update(|window, _| {
+            let scale = window.scale_factor();
+            let quads = scene_quads(window);
+            let (edge, middle) = (head.right().scale(scale), head.center().y.scale(scale));
+            let (at, line) = quads.iter().enumerate().rev().find(|(_, q)| {
+                q.bounds.right() == edge
+                    && q.bounds.size.height > q.bounds.size.width
+                    && q.bounds.top() <= middle
+                    && q.bounds.bottom() >= middle
+            })?;
+            let centre = line.bounds.center();
+            let under = quads[..at]
+                .iter()
+                .rev()
+                .find(|q| q.bounds.contains(&centre) && q.background.as_solid().is_some())?;
+            Some((line.background.as_solid()?, under.background.as_solid()?))
+        });
+        let Some((line, under)) = drawn else {
+            panic!("{what}: no section line over a fill: {drawn:?}");
+        };
+        assert_eq!(under, fill, "{what}: the fill under the line");
+        assert_eq!(
+            format!("#{:06x}", super::laid_over(line, under)),
+            "#b2c5ce",
+            "{what}: the line over the fill"
+        );
+    }
+}
+
 /// G7 review, should 5's trial: inside a [`TableLayer`] a header cell's
 /// separator is drawn after component's 1 px line at a resizable column's
 /// edge (`TableState::render_resize_handle`), which it then hides; outside

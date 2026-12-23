@@ -20,9 +20,9 @@ use native_theme::{
     ResolvedTheme, TextStated, TextStyle, TitleAlign, WidgetState,
 };
 
-use super::frame::{Fading, Group, Within, device_scale, pixel_share, thin_pen};
+use super::frame::{Fading, FramePointer, Group, Within, device_scale, pixel_share, thin_pen};
 use super::table::Layered;
-use super::{FrameParts, Mark, PartFrame, ThemeSource};
+use super::{FrameLook, FrameParts, Mark, PartFrame, ThemeSource};
 use crate::Mapped;
 
 thread_local! {
@@ -236,8 +236,12 @@ pub(super) struct StripLook {
     /// `list.header`'s fill at rest and in a section whose row holds a
     /// selected cell (`SELECTED`).
     pub(super) fill: [Option<Hsla>; 2],
-    /// `list.header_separator`'s fill.
-    pub(super) line: Option<Hsla>,
+    /// `list.header_separator`'s fill at rest and in such a section, each
+    /// laid over that section's own fill (K152: KDE's #b2c5ce and #566a76
+    /// over the selected fill).
+    pub(super) line: [Option<Hsla>; 2],
+    /// `separator.thickness`, where `list.header_separator` states a fill.
+    pub(super) width: Option<Pixels>,
 }
 
 /// What a table's parts paint under a 0.8.0 theme, in an enabled view or a
@@ -263,6 +267,12 @@ pub(super) struct TableLook {
     header_align: Option<TitleAlign>,
     /// `list.header_separator`'s fill and `separator.thickness`.
     separator: Option<(Hsla, Pixels)>,
+    /// A section's `list.header_separator`, at rest and in a section of a
+    /// selected column (`SELECTED`), each at rest, hovered and pressed as
+    /// the section's `list.header`: drawn over that section's own fill, as
+    /// KDE lays the header's line (K152: #b2c5ce and #566a76 over the
+    /// hovered and the selected fill).
+    section_lines: [SectionLines; 2],
     arrow: Option<SortArrow>,
     arrow_gap: Option<Pixels>,
     /// An unselected cell under the pointer, in a view with and without
@@ -303,8 +313,29 @@ impl TableLook {
         };
         let header = sections(view)?;
         let header_selected = sections(view | WidgetState::SELECTED)?;
-        let separator = crate::fill_of(&l.header_separator(table(view)), "list.header_separator")?
-            .zip(super::length(r.separator.thickness));
+        let separator_at = |state: WidgetState| {
+            Ok::<_, crate::Unmapped>(
+                crate::fill_of(&l.header_separator(table(state)), "list.header_separator")?
+                    .zip(super::length(r.separator.thickness)),
+            )
+        };
+        let separator = separator_at(view)?;
+        let section_lines = |state: WidgetState| {
+            let pressed = if disabled {
+                WidgetState::HOVER
+            } else {
+                WidgetState::PRESSED
+            };
+            Ok::<_, crate::Unmapped>([
+                separator_at(state)?,
+                separator_at(state | WidgetState::HOVER)?,
+                separator_at(state | pressed)?,
+            ])
+        };
+        let section_lines = [
+            section_lines(view)?,
+            section_lines(view | WidgetState::SELECTED)?,
+        ];
         let edge = |state: WidgetState| {
             let part = l.highlight(table(state));
             let width = crate::stroke_width_of(&part).filter(|w| w.is_finite() && *w > 0.0)?;
@@ -386,6 +417,7 @@ impl TableLook {
             ],
             header_align: l.header_align,
             separator,
+            section_lines,
             arrow: sort_arrow(r, view),
             arrow_gap: l.sort_arrow_gap.and_then(super::length),
             hover: [cell_hover(view)?, cell_hover(view | unfocused)?],
@@ -403,11 +435,17 @@ impl TableLook {
                         "list.header",
                     )?,
                 ],
-                line: separator.map(|(fill, _)| fill),
+                line: section_lines.map(|[rest, ..]| rest.map(|(fill, _)| fill)),
+                width: separator.map(|(_, width)| width),
             },
         })
     }
 }
+
+/// A section's line ([`TableParts::head_cell`]), `list.header_separator`'s
+/// fill and `separator.thickness` at rest, hovered and pressed, the order
+/// of [`FrameLook`].
+type SectionLines = [Option<(Hsla, Pixels)>; 3];
 
 /// What a table's header draws beyond its last section
 /// ([`TableParts::empty_area`]).
@@ -1533,16 +1571,19 @@ impl RenderOnce for HeadCell {
             })
             .filter(|_| !disabled)
             .map(|fading| fading.among(&sections));
+        // The section's line follows the look its frame shows.
+        let pointer = self.on_sort.as_ref().map(|_| FramePointer::default());
         let frame = look.as_ref().and_then(|look| {
             let parts = if self.selected {
                 &look.header_selected
             } else {
                 &look.header
             };
-            let frame = match &self.on_sort {
-                Some(_) => {
+            let frame = match &pointer {
+                Some(pointer) => {
                     PartFrame::answering(("native-head-cell-frame", col_ix), parts, "list.header")
                         .ok()?
+                        .sharing(pointer)
                         .fading(fading)
                 }
                 None => PartFrame::new(&parts.rest, "list.header").ok()?,
@@ -1554,18 +1595,37 @@ impl RenderOnce for HeadCell {
         // The last section draws none: the part of the header beyond it
         // draws its own at its edge against the sections (probe H, K458;
         // [`TableParts::header`], [`super::TablePlace`]).
-        let separator = look
+        let lines = look
             .as_ref()
-            .and_then(|look| look.separator)
-            .filter(|_| !self.last)
-            .map(|(fill, width)| {
-                let fill = thin_share(fill, f32::from(width), scale);
-                if rtl {
-                    let thin = thin_pen(0.0, 0.0, f32::from(width), scale).is_some();
-                    return canvas(
+            .and_then(|look| look.section_lines.get(usize::from(self.selected)).copied())
+            .filter(|_| !self.last);
+        let separator = lines.and_then(|lines| {
+            let width = lines.iter().flatten().map(|&(_, width)| width).next()?;
+            let line = move |window: &Window| {
+                let look = pointer
+                    .as_ref()
+                    .map_or(FrameLook::Rest, |pointer| pointer.look(window));
+                let at = match look {
+                    FrameLook::Rest => 0,
+                    FrameLook::Hovered => 1,
+                    FrameLook::Pressed => 2,
+                };
+                let (fill, width) = lines.get(at).copied().flatten()?;
+                Some((
+                    thin_share(fill, f32::from(width), window.scale_factor()),
+                    width,
+                ))
+            };
+            if rtl {
+                return Some(
+                    canvas(
                         |_, _, _| {},
                         move |bounds, (), window, _| {
+                            let Some((fill, width)) = line(window) else {
+                                return;
+                            };
                             let scale = window.scale_factor();
+                            let thin = thin_pen(0.0, 0.0, f32::from(width), scale).is_some();
                             let line = if thin {
                                 rtl_section_line(bounds, scale)
                             } else {
@@ -1575,18 +1635,25 @@ impl RenderOnce for HeadCell {
                         },
                     )
                     .absolute()
-                    .inset_0();
-                }
+                    .inset_0(),
+                );
+            }
+            Some(
                 canvas(
                     |_, _, _| {},
-                    move |bounds, (), window, _| window.paint_quad(gpui::fill(bounds, fill)),
+                    move |bounds, (), window, _| {
+                        if let Some((fill, _)) = line(window) {
+                            window.paint_quad(gpui::fill(bounds, fill));
+                        }
+                    },
                 )
                 .absolute()
                 .top_0()
                 .bottom_0()
                 .right_0()
-                .w(width.max(device_pixel))
-            });
+                .w(width.max(device_pixel)),
+            )
+        });
         let (title, align) = look.as_ref().map_or((HeadTitle::default(), None), |look| {
             let [rest, selected] = look.header_titles;
             (
