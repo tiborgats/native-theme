@@ -1509,8 +1509,8 @@ pub(crate) fn breeze_style(breezerc: &Ini, kdeglobals: &Ini, overrides: &mut Sys
 /// When a mnemonic's line shows, as `breezerc` states it at `[Style]
 /// MnemonicsMode`, trimmed, and the report of a value Breeze does not know:
 /// `MN_ALWAYS` always (K594), `MN_NEVER` never (K595), `MN_AUTO` while Alt
-/// is held (K593); another value Breeze shows as `MN_AUTO` (K593: `XYZ`
-/// measured), and it is reported; `None` where the key is absent. Other
+/// is held (K593); another value is read as `MN_AUTO`, as Breeze shows the
+/// one measured (K593: `XYZ`), and it is reported; `None` where the key is absent. Other
 /// spellings of the three names (another case, a number) were not measured
 /// and are read as another value.
 fn mnemonics_mode(breezerc: &Ini) -> (Option<MnemonicUnderline>, Option<DiagnosticEntry>) {
@@ -1528,7 +1528,7 @@ fn mnemonics_mode(breezerc: &Ini) -> (Option<MnemonicUnderline>, Option<Diagnost
                 KEY,
                 &value,
                 "is none of MN_AUTO, MN_ALWAYS and MN_NEVER, which Breeze shows as MN_AUTO \
-                 (measured); it is read as MN_AUTO",
+                 (measured for XYZ); it is read as MN_AUTO",
             )),
         ),
     }

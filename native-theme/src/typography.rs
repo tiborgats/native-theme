@@ -63,7 +63,8 @@ pub struct Typography {
     /// with no line and no key. `kde-breeze` states it from the user's
     /// Breeze setting ([`SystemOverrides::mnemonic_underline`](crate::SystemOverrides::mnemonic_underline)),
     /// [`MnemonicUnderline::WhileAltHeld`] where none is read (kde-more.md
-    /// K593).
+    /// K593). A theme file or a patch states it as `[typography]
+    /// mnemonic_underline` (`"while_alt_held"`, `"always"`, `"never"`).
     pub mnemonic_underline: Option<MnemonicUnderline>,
     /// The logical font DPI: 72.0 in the Apple presets (`macos-monterey`,
     /// `macos-tahoe`, `ios-13`) and 96.0 in the others, unless the system's
@@ -189,7 +190,7 @@ impl TextRendering {
 #[non_exhaustive]
 #[cfg_attr(
     feature = "serde",
-    derive(serde::Serialize),
+    derive(serde::Serialize, serde::Deserialize),
     serde(rename_all = "snake_case")
 )]
 pub enum MnemonicUnderline {

@@ -2804,7 +2804,8 @@ fn breezerc_s_mnemonics_mode_is_read() {
                 Some(MnemonicUnderline::WhileAltHeld),
                 vec![format!(
                     "[Style] MnemonicsMode \"{value}\" is none of MN_AUTO, MN_ALWAYS and \
-                     MN_NEVER, which Breeze shows as MN_AUTO (measured); it is read as MN_AUTO"
+                     MN_NEVER, which Breeze shows as MN_AUTO (measured for XYZ); it is read as \
+                     MN_AUTO"
                 )]
             ),
             "{value}"

@@ -40,7 +40,7 @@ use super::style::{
     FlagFade, FocusIndicator, FontStyle, FontWidth, IconRenderingMode, IconStated, IconStyle,
     PartStyle, RippleSpec, TextDecoration, TextStated, TextStyle,
 };
-use super::typography::Typography;
+use super::typography::{MnemonicUnderline, Typography};
 use super::widgets::{
     BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget,
     TagWidget,
@@ -2627,6 +2627,9 @@ impl ResolvedTheme {
         if let Some(decoration) = patch.composition_underline.filter(Finite::all_finite) {
             self.typography.composition_underline = Some(decoration);
         }
+        if let Some(mode) = patch.mnemonic_underline {
+            self.typography.mnemonic_underline = Some(mode);
+        }
         patch.layout.apply_to(&mut self.layout);
         patch.timings.apply_to(&mut self.timings);
         patch.marks.apply_to(&mut self.marks);
@@ -2744,6 +2747,9 @@ pub struct ThemePatch {
     /// The underline of text being composed by an input method, replacing
     /// the resolved one.
     pub composition_underline: Option<TextDecoration>,
+    /// When the line under a label's mnemonic shows, replacing the resolved
+    /// mode.
+    pub mnemonic_underline: Option<MnemonicUnderline>,
     /// The colour roles it replaces.
     pub color_overrides: ColorPatch,
     /// The layout's scrolling behaviour it states.
@@ -2813,6 +2819,8 @@ pub(crate) struct TypographySection {
     monospace_family: Option<Arc<str>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     composition_underline: Option<TextDecoration>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mnemonic_underline: Option<MnemonicUnderline>,
 }
 
 #[cfg(feature = "serde")]
@@ -2824,6 +2832,7 @@ impl From<PatchFile> for ThemePatch {
             font_family: file.typography.font_family,
             monospace_family: file.typography.monospace_family,
             composition_underline: file.typography.composition_underline,
+            mnemonic_underline: file.typography.mnemonic_underline,
             color_overrides: file.colors,
             layout: file.layout,
             timings: file.timings,
@@ -2847,6 +2856,7 @@ impl From<ThemePatch> for PatchFile {
                 font_family: patch.font_family,
                 monospace_family: patch.monospace_family,
                 composition_underline: patch.composition_underline,
+                mnemonic_underline: patch.mnemonic_underline,
             },
             colors: patch.color_overrides,
             layout: patch.layout,
@@ -2963,6 +2973,13 @@ impl ThemePatch {
     #[must_use]
     pub fn composition_underline(mut self, decoration: TextDecoration) -> Self {
         self.composition_underline = Some(decoration);
+        self
+    }
+
+    /// This patch with the mnemonics' line shown in the mode `mode`.
+    #[must_use]
+    pub fn mnemonic_underline(mut self, mode: MnemonicUnderline) -> Self {
+        self.mnemonic_underline = Some(mode);
         self
     }
 
