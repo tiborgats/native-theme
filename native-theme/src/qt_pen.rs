@@ -20,12 +20,14 @@
 //! of G9's and G7's grabs:
 //!
 //! 1. the clip: the system's rectangles met with a painter clip path, which is whole pixels where
-//!    it is a rectangle ([`crate::qt_clip_rect`]); the rasterisers take the clip's bounding box;
+//!    it is a rectangle ([`crate::qt_clip_rect`]) or where the clip before it leaves one run
+//!    over the same columns on every row ([`crate::QtClip`]); the rasterisers take the clip's
+//!    bounding box;
 //! 2. the brush, one pass of [`crate::qt_fill_path`]'s coverage (a rectangle's by
 //!    [`crate::qt_fill_rect`]);
 //! 3. the pen, its passes in the path's order ([`qt_pen_path`], either drawer by the scale);
-//! 4. each pass under a clip path that is not a rectangle scaled by its coverage
-//!    ([`crate::qt_clip_coverage`]); a colour of alpha 0 ([`qt_raster_source8`] all zeros) lays
+//! 4. each pass under a clip that is not a rectangle scaled by its coverage
+//!    ([`crate::QtClip::at`], [`crate::qt_clip_coverage`]); a colour of alpha 0 ([`qt_raster_source8`] all zeros) lays
 //!    nothing;
 //! 5. over an opaque ground, each pass in turn in its own colour ([`qt_raster_composite`]).
 //!

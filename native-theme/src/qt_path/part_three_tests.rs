@@ -1,6 +1,7 @@
 //! The path fill description's third part, checked on its vectors
-//! (`tests/vectors/qt_path_fill_4.txt`): aliased rectangles (V), the elements `QPainterPath`
-//! drops (X).
+//! (`tests/vectors/qt_path_fill_4.txt`): single roundings (F), a brush of alpha 0 (Y3),
+//! lines-only paths (U), aliased rectangles (V), clips that become rectangles (W), the elements
+//! `QPainterPath` drops (X) and thin pieces at one 26.6 position (Z).
 
 use super::*;
 use crate::{QtRectCall, qt_fill_rect, qt_wide_line};
@@ -580,5 +581,127 @@ fn single_roundings_are_qt_s() -> TestResult {
         counts.into_iter().collect::<Vec<_>>(),
         [("F1", 40), ("F2", 53), ("F3", 25), ("F4", 25)]
     );
+    Ok(())
+}
+
+/// Section W (the third part's section 6): 11 clips on a 26 by 16 device, each a clip path
+/// (nonzero) alone, after a rectangle clip, or after a clip path, then a black `fillRect` of the
+/// whole image: whether the clip became a rectangle, and every pixel's coverage, Qt's.
+#[test]
+fn a_clip_path_seen_through_a_narrower_clip_is_qt_s() -> TestResult {
+    let device = DevicePixels::new(0, 0, 25, 15);
+    let (mut cases, mut wrong) = (0, Vec::new());
+    for f in rows("W") {
+        let [case, _, _, transform, calls] = f[..] else {
+            continue;
+        };
+        let [s, dx, dy] = numbers(transform)[..] else {
+            return Err(format!("no transform: {transform}").into());
+        };
+        let calls = calls
+            .strip_suffix(", then fillRect of the whole image, black")
+            .ok_or("the calls")?;
+        let mut clip = crate::QtClip::rect(device);
+        for call in calls.split(" ; ") {
+            let rect_of = |text: &str| -> Result<[f64; 4], Box<dyn std::error::Error>> {
+                Ok(<[f64; 4]>::try_from(numbers(text)).map_err(|_| "a rectangle")?)
+            };
+            clip = if let Some(r) = call.strip_prefix("setClipRect(") {
+                let [x, y, w, h] = rect_of(r)?;
+                let pixels =
+                    DevicePixels::new(x as i64, y as i64, (x + w) as i64 - 1, (y + h) as i64 - 1);
+                clip.with_rect(pixels)
+            } else if let Some(r) = call.strip_prefix("setClipPath(addRect(") {
+                let mut path = QtPath::new();
+                path.add_rect(rect_of(r)?);
+                clip.with_path(&path, QtFillRule::Winding, s, [dx, dy], device)
+            } else if let Some(elements) = call
+                .strip_prefix("setClipPath(nonzero: ")
+                .and_then(|e| e.strip_suffix(')'))
+            {
+                let path = listed_path(elements)?;
+                clip.with_path(&path, QtFillRule::Winding, s, [dx, dy], device)
+            } else {
+                return Err(format!("no call: {call}").into());
+            }
+            .ok_or(format!("None: {case} {call}"))?;
+        }
+        let result = VECTORS
+            .lines()
+            .find_map(|l| l.strip_prefix(&format!("{case} result | clip became a rectangle: ")))
+            .ok_or("no result")?;
+        let rectangle = clip.rectangle().map(|r| {
+            format!(
+                "yes, ({}, {}, {}, {})",
+                r.left,
+                r.top,
+                r.right - r.left + 1,
+                r.bottom - r.top + 1
+            )
+        });
+        let said = result.split(" | ").next().ok_or("a verdict")?;
+        if rectangle.as_deref().unwrap_or("no") != said {
+            wrong.push(format!("{case}: {rectangle:?}, Qt {said}"));
+        }
+        let listed = listed_image(case)?;
+        for y in device.top..=device.bottom {
+            for x in device.left..=device.right {
+                let want = listed.get(&(x, y)).copied().unwrap_or_default();
+                if clip.at(x, y) != want {
+                    wrong.push(format!("{case} ({x}, {y}): {}, Qt {want}", clip.at(x, y)));
+                }
+            }
+        }
+        cases += 1;
+    }
+    assert!(wrong.is_empty(), "{} wrong: {:#?}", wrong.len(), wrong);
+    assert_eq!(cases, 11);
+    Ok(())
+}
+
+/// Section Y3 (the third part's 2.2): a brush whose alpha after the painter opacity is 0, or
+/// whose 8-bit alpha is 0 (16-bit alphas 1 and 128), changes no pixel; from 129 up it does. The
+/// 8-bit source is all zeros exactly where Qt changed nothing, and laid fully over the opaque
+/// grounds it leaves them.
+#[test]
+fn a_brush_of_alpha_0_draws_nothing() -> TestResult {
+    let mut cases = 0;
+    for line in VECTORS
+        .lines()
+        .filter_map(|l| l.strip_prefix("Y3 | alpha16 "))
+    {
+        let [
+            alpha,
+            "opacity",
+            opacity,
+            "ground",
+            ground,
+            "changed",
+            "pixels",
+            changed,
+        ] = line.split_whitespace().collect::<Vec<_>>()[..]
+        else {
+            return Err(format!("not a Y3 row: {line}").into());
+        };
+        let (alpha, opacity): (f64, f32) = (alpha.parse()?, opacity.parse()?);
+        let changed: u32 = changed.parse()?;
+        let color = crate::Color::new(
+            1.0,
+            30_000.0 / 65_535.0,
+            1_000.0 / 65_535.0,
+            (alpha / 65_535.0) as f32,
+        );
+        let source = crate::qt_raster_source8(color, opacity).ok_or("no source")?;
+        assert_eq!(source == [0; 4], changed == 0, "{line}");
+        if let Some(hex) = ground.strip_prefix("#ff").and_then(|g| g.strip_suffix(':'))
+            && changed == 0
+        {
+            let value = u32::from_str_radix(hex, 16)?;
+            let rgb = [(value >> 16) as u8, (value >> 8) as u8, value as u8];
+            assert_eq!(crate::qt_raster_composite(rgb, source, &[255]), Some(rgb));
+        }
+        cases += 1;
+    }
+    assert_eq!(cases, 24);
     Ok(())
 }

@@ -660,7 +660,9 @@ impl QtPathCoverage {
     }
 
     /// The box of the pixels laid above 0, `pixels` cut to them: the bounding box Qt takes for
-    /// a clip of this coverage (the second part's 4.3); empty where none is.
+    /// a clip of this coverage (the second part's 4.3) where it stays spans; empty where none
+    /// is. A clip path the narrower clip before it leaves a rectangle is that rectangle
+    /// ([`crate::QtClip`]).
     #[must_use]
     pub fn covered(&self) -> DevicePixels {
         let p = self.pixels;
@@ -908,8 +910,9 @@ fn wide_lines(
 /// keeps its passes there and drops those outside. Empty where the rounded corners share a
 /// column or a row. Qt takes it so where it replaces the clip, or intersects one of rectangles
 /// (the caller's: it meets the system's clip rectangles); any other clip path is antialiased,
-/// its coverage [`qt_fill_path`]'s by the path's own rule, a drawing's coverage under it
-/// [`qt_clip_coverage`].
+/// its coverage [`qt_fill_path`]'s by the path's own rule met with the clip before it, and a
+/// rectangle where that leaves one run over the same columns on every row ([`crate::QtClip`]
+/// holds the clip a chain of calls makes), a drawing's coverage under it [`qt_clip_coverage`].
 ///
 /// `None` where `path` is not such a rectangle, a value is not finite, or a rounded corner
 /// leaves Qt's 32-bit int (Qt's clips then differ from the rounding).
@@ -920,19 +923,7 @@ pub fn qt_clip_rect(
     offset: [f64; 2],
     device: DevicePixels,
 ) -> Option<DevicePixels> {
-    use QtPathElement::{LineTo, MoveTo};
-    let corners = match *path.elements() {
-        [MoveTo(p0), LineTo(p1), LineTo(p2), LineTo(p3)] => [p0, p1, p2, p3],
-        [MoveTo(p0), LineTo(p1), LineTo(p2), LineTo(p3), LineTo(p4)] if p4 == p0 => {
-            [p0, p1, p2, p3]
-        }
-        _ => return None,
-    };
-    let [p0, p1, p2, p3] = corners;
-    let square = p0[0] == p3[0] && p1[0] == p2[0] && p0[1] == p1[1] && p2[1] == p3[1];
-    if !square || !(p0[0] < p2[0] && p0[1] < p2[1]) {
-        return None;
-    }
+    let [p0, p2] = rectangle_path(path)?;
     if !finite(&[scale, offset[0], offset[1]]) {
         return None;
     }
@@ -962,11 +953,30 @@ pub fn qt_clip_rect(
     ))
 }
 
+/// The top-left and bottom-right corners of `path` where it is the rectangle [`qt_clip_rect`]
+/// takes: a move and three lines (a fourth back to the start allowed) round a rectangle
+/// clockwise on the screen from its top left corner.
+pub(crate) fn rectangle_path(path: &QtPath) -> Option<[Point; 2]> {
+    use QtPathElement::{LineTo, MoveTo};
+    let corners = match *path.elements() {
+        [MoveTo(p0), LineTo(p1), LineTo(p2), LineTo(p3)] => [p0, p1, p2, p3],
+        [MoveTo(p0), LineTo(p1), LineTo(p2), LineTo(p3), LineTo(p4)] if p4 == p0 => {
+            [p0, p1, p2, p3]
+        }
+        _ => return None,
+    };
+    let [p0, p1, p2, p3] = corners;
+    let square = p0[0] == p3[0] && p1[0] == p2[0] && p0[1] == p1[1] && p2[1] == p3[1];
+    (square && p0[0] < p2[0] && p0[1] < p2[1]).then_some([p0, p2])
+}
+
 /// A coverage `coverage` under a clip's coverage `clip`, both of 255, as Qt's raster takes it
 /// (the path fill description's second part, 4.2 and 4.3): ⌊(x + ⌊x / 256⌋ + 128) / 256⌋ of
 /// x = `coverage` × `clip`. Under a clip of 255 (inside a rectangle) a coverage is itself. A
 /// drawing's coverage is a fill's, a rectangle's ([`crate::qt_fill_rect`]) or a thin pen's
-/// pass, its width already applied; two clips meet the same way.
+/// pass, its width already applied; two clips meet the same way. The clip's coverage at a
+/// pixel is [`crate::QtClip::at`]'s: 255 inside a clip that is a rectangle, a clip path's
+/// own coverage only where it stays spans.
 #[must_use]
 pub fn qt_clip_coverage(coverage: u8, clip: u8) -> u8 {
     let x = u32::from(coverage).saturating_mul(u32::from(clip));
