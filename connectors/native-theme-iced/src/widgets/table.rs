@@ -40,7 +40,7 @@ use crate::fade::{FadedPart, Fades, frame_parts};
 use crate::focus_ring::{Focus, RingLook, key_or_pointer};
 use crate::opacity::ink;
 use crate::paint::{Look, PenAt, paint_part, pen_drawn, thin_pen};
-use crate::scale::span;
+use crate::scale::{device_scale, span};
 use crate::{Mapped, RingHomes, Unmapped, fill_of, part_ring_look, text_color_of};
 
 /// iced's own table's grid line, each way: its `Table::new` sets
@@ -86,30 +86,54 @@ const HEADER_FLAGS: [WidgetState; 3] = [
 /// 14 of 14 readings).
 const MIRRORED_ONE_RIGHT: f32 = 1.0;
 
-/// Where the line `width` wide of the header's section `section` stands
-/// and which coordinate of it the pen places ([`PenAt`]), `inner` where a
-/// section follows it. Left to right on the section's last column, and
-/// after the last section the header's empty rest's line on the rest's
-/// first column (probe F5, KF-5.1; probe H2, KH-2.1). Right to left as `QHeaderView`
-/// draws it (probe G10, KG-10.1): a section with one after it on the left
-/// column of its rect, one column right of its mirrored place, and, cut to
-/// that rect, below scale 1 only where the column the pen takes lies in
-/// the rect's device span (`span`: the fraction of s × place below one
-/// half); the last section's on the column left of its rect, the header's
-/// empty rest's last, uncut. `None` where the line is cut away.
-fn section_line_at(section: Rectangle, width: f32, rtl: bool, inner: bool) -> Option<(f32, PenAt)> {
+/// Where the line `width` wide of the header's section `section` stands,
+/// how wide it is drawn, and which coordinate of it the pen places
+/// ([`PenAt`]), `inner` where a section follows it. Left to right on the
+/// section's last column, cut to the section's rect, so below scale 1 only
+/// where the column the pen takes lies in the section's device span
+/// (`span`: none where the fraction of s × place and s add up to less than
+/// one half, which happens only below 0.5), and after the last section the
+/// header's empty rest's own line on the rest's first column, uncut (probe
+/// F5, KF-5.1; probe H2, KH-2.1: section 0's line cut to its rect, the
+/// rest's at x 199, 209 and 212 at scale 1). Right to left as
+/// `QHeaderView` draws it (probe G10, KG-10.1): a section with one after it
+/// on the left column of its rect, one column right of its mirrored place,
+/// cut to that rect, below scale 1 only where the column the pen takes lies
+/// in the rect's device span (the fraction of s × place below one half);
+/// the last section's on the column left of its rect, the header's empty
+/// rest's last, uncut. Right to left where half a logical pixel is a whole
+/// number of device pixels (at 2: KG-10.1, the outer line on device 141 to
+/// 142, the inner cut to 338), Qt's aliased line lies half a logical pixel
+/// left of its column, cut to the rect as above. `None` where the line is
+/// cut away.
+fn section_line_at(
+    section: Rectangle,
+    width: f32,
+    rtl: bool,
+    inner: bool,
+) -> Option<(f32, f32, PenAt)> {
+    let scale = crate::scale::current();
+    let half = device_scale(scale) * f64::from(width) / 2.0;
+    let left_by_half = rtl && scale > 1.0 && half.fract() == 0.0;
+    let shown = |x: f32, from: f32, to: f32| match thin_pen(width, x, scale) {
+        Some((pixel, _)) if scale < 1.0 => {
+            let (first, end) = span(from, to - from, scale);
+            (pixel >= first && pixel < end).then_some((x, width, PenAt::Drawn))
+        }
+        _ => Some((x, width, PenAt::Drawn)),
+    };
+    let right = section.x + section.width;
     match (rtl, inner) {
-        (false, true) => Some((section.x + section.width - width, PenAt::Drawn)),
-        (false, false) => Some((section.x + section.width - width, PenAt::Past)),
-        (true, false) => Some((section.x, PenAt::Drawn)),
+        (false, true) => shown(right - width, section.x, right),
+        (false, false) => Some((right, width, PenAt::Drawn)),
+        (true, false) if left_by_half => Some((section.x - width / 2.0, width, PenAt::Drawn)),
+        (true, false) => Some((section.x, width, PenAt::Drawn)),
         (true, true) => {
             let x = section.x + MIRRORED_ONE_RIGHT;
-            let scale = crate::scale::current();
-            let pen = thin_pen(width, x, scale);
-            let (first, _) = span(x, section.width, scale);
-            match pen {
-                Some((pixel, _)) if scale < 1.0 && pixel < first => None,
-                _ => Some((x, PenAt::Drawn)),
+            if left_by_half {
+                Some((x, width / 2.0, PenAt::Drawn))
+            } else {
+                shown(x, x, right + MIRRORED_ONE_RIGHT)
             }
         }
     }
@@ -2209,8 +2233,14 @@ where
             let moved = cursor.position().map_or(cursor, |p| {
                 mouse::Cursor::Available(Point::new(p.x + scrolled, p.y))
             });
-            // The rest of the whole strip, not of the part shown.
-            let rest = self.rest(layout, whole);
+            // The rest of the whole strip, not of the part shown; right to
+            // left one column wider, to where the sections are drawn
+            // (KG-10.1: the empty area (0, 0, 62, 30) before a section
+            // mirrored to 61).
+            let rest = self.rest(layout, whole).map(|rest| Rectangle {
+                width: rest.width + if look.rtl { MIRRORED_ONE_RIGHT } else { 0.0 },
+                ..rest
+            });
             renderer.with_layer(strip, |renderer| {
                 renderer.with_translation(Vector::new(-scrolled, 0.0), |renderer| {
                     if let Some(rest) = rest {
@@ -2242,10 +2272,17 @@ where
                             },
                             _ => &paint.part,
                         };
-                        part.paint(renderer, section, clip, frame, look.inner_radius);
+                        // `QHeaderView` draws a section right to left one
+                        // column right of its mirrored place (KG-10.1).
+                        let shift = if look.rtl { MIRRORED_ONE_RIGHT } else { 0.0 };
+                        let drawn = Rectangle {
+                            x: section.x + shift,
+                            ..section
+                        };
+                        part.paint(renderer, drawn, clip, frame, look.inner_radius);
                         if let Some((color, width)) = look.section_line
                             && (i.saturating_add(1) < count || rest.is_some())
-                            && let Some((x, at)) = section_line_at(
+                            && let Some((x, wide, at)) = section_line_at(
                                 section,
                                 width,
                                 look.rtl,
@@ -2254,22 +2291,24 @@ where
                         {
                             let line = Rectangle::new(
                                 Point::new(x, section.y),
-                                Size::new(width, section.height),
+                                Size::new(wide, section.height),
                             );
                             let (line, color) = pen_drawn(line, true, at, color);
                             fill_inside(renderer, line, clip, frame, look.inner_radius, color);
                         }
                         let text = paint.text.map_or(style.text_color, ink);
                         if let Some(title) = node.children().next() {
-                            header.as_widget().draw(
-                                child,
-                                renderer,
-                                theme,
-                                &renderer::Style { text_color: text },
-                                title,
-                                moved,
-                                &clip,
-                            );
+                            renderer.with_translation(Vector::new(shift, 0.0), |renderer| {
+                                header.as_widget().draw(
+                                    child,
+                                    renderer,
+                                    theme,
+                                    &renderer::Style { text_color: text },
+                                    title,
+                                    moved,
+                                    &clip,
+                                );
+                            });
                         }
                         let arrow = match (self.sorts.get(i).copied().flatten(), &look.arrows) {
                             (Some(Sort::Ascending), Some(arrows)) => Some(&arrows.ascending),
@@ -2280,7 +2319,7 @@ where
                             let hp = look.header_padding;
                             let half = arrow.size / 2.0;
                             let x = if look.rtl {
-                                section.x + hp.left + half
+                                drawn.x + hp.left + half
                             } else {
                                 section.x + section.width - hp.right - half
                             };

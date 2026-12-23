@@ -1227,11 +1227,12 @@ fn a_pen_line_below_a_pixel_lies_on_the_pixel_that_holds_it() {
 }
 
 /// Below scale 1 a header's separator between two sections lies on
-/// floor(s × x), x the section's last column, and the last section's line
-/// on floor(s × (x + 1)), its right edge (`QHeaderView`, probe F5, KF-5.1;
-/// the third amendment on scales below 1, item 5): sections 102 and 97 wide
-/// from 10 (x 111 and 208) and from 13 (114 and 211), KDE's columns at
-/// 0.9, 0.8, 0.75, 0.7, 0.6 and 0.5.
+/// floor(s × x), x the section's last column, and the line after the last
+/// section on floor(s × (x + 1)), the header's empty rest's first column
+/// (`QHeaderView`, probe F5, KF-5.1; probe H2, KH-2.1; the third amendment
+/// on scales below 1, item 5): sections 102 and 97 wide from 10 (x 111,
+/// and the rest's 209) and from 13 (114 and 212), KDE's columns at 0.9,
+/// 0.8, 0.75, 0.7, 0.6 and 0.5.
 #[test]
 fn a_header_separator_below_a_pixel_lies_where_qheaderview_draws_it() {
     let read = [
@@ -1243,19 +1244,13 @@ fn a_header_separator_below_a_pixel_lies_where_qheaderview_draws_it() {
         (0.5, [55.0, 104.0, 57.0, 106.0]),
     ];
     for (scale, columns) in read {
-        let lines = [
-            (111.0, PenAt::Drawn),
-            (208.0, PenAt::Past),
-            (114.0, PenAt::Drawn),
-            (211.0, PenAt::Past),
-        ];
-        for ((x, at), column) in lines.into_iter().zip(columns) {
+        for (x, column) in [111.0, 209.0, 114.0, 212.0].into_iter().zip(columns) {
             let line = Rectangle::new(Point::new(x, 0.0), Size::new(1.0, 30.0));
-            let (thin, share) = pen_line(line, true, at, scale).unwrap_or_default();
+            let (thin, share) = pen_line(line, true, PenAt::Drawn, scale).unwrap_or_default();
             assert_eq!(
                 ((thin.x * scale).round(), share),
                 (column, scale),
-                "{x} {at:?} at {scale}"
+                "{x} at {scale}"
             );
         }
     }
@@ -2110,9 +2105,81 @@ fn the_side_bars_line_below_a_pixel_is_qts_pen_in_its_column() -> Mapped<()> {
     ] {
         let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&context);
         let part = r.sidebar.container(WidgetState::NONE);
-        misses.extend(frame_misses(edges, |_| part.clone())?);
+        let frame = crate::scale::with_frame_column(|| frame_misses(edges, |_| part.clone()));
+        misses.extend(frame?);
     }
     assert!(misses.is_empty(), "{misses:#?}");
+    Ok(())
+}
+
+/// A header's bottom line below scale 1 is a pen line on its middle, not
+/// cut to its own pixel (K404: a `QTreeView` header's bottom line on
+/// floor(s × 189.5), 94 at 0.5, alpha about s): a black line 1 wide on the
+/// last row of a white section from 160 to 190, square and with its top
+/// corners rounded as the first section's are, holds the line at alpha s
+/// on that row alone at 0.9 to 0.5, and K167's cut only where the painter
+/// states the frame its own column.
+#[test]
+fn a_headers_bottom_line_below_a_pixel_lies_on_its_middle() -> Mapped<()> {
+    let mut part = PartStyle::default();
+    part.fill = Paint::Solid(rgb(0xffffff));
+    part.stroke = Stroke::sides(
+        StrokeSide::default(),
+        StrokeSide::default(),
+        StrokeSide {
+            width: 1.0,
+            paint: Paint::Solid(rgb(0x000000)),
+        },
+        StrokeSide::default(),
+        StrokeAlign::Inside,
+    );
+    part.stated = PartStated::FILL | PartStated::STROKE;
+    let section = Rectangle::new(Point::new(20.0, 160.0), Size::new(140.0, 30.0));
+    let mut misses = Vec::new();
+    let top = Corners {
+        radius: native_theme::CornerRadius::PerCorner {
+            top_left: 3.0,
+            top_right: 3.0,
+            bottom_right: 0.0,
+            bottom_left: 0.0,
+        },
+        ..Corners::NONE
+    };
+    for corners in [Corners::NONE, top] {
+        part.corners = corners;
+        part.stated |= PartStated::CORNERS;
+        let look = Look::of(&part, "test", None)?;
+        for scale in [0.9_f32, 0.8, 0.75, 0.7, 0.6, 0.5] {
+            let (rgba, wide) = part_shot(&look, section, Some(section), scale, 0xeff0f1);
+            let line = (189.5 * f64::from(scale)).floor() as usize;
+            let column = (90.0 * scale) as usize;
+            let red = |row: usize| rgba.get((row * wide + column) * 4).copied();
+            let want = 255.0 * (1.0 - scale);
+            if red(line).is_none_or(|red| (f32::from(red) - want).abs() > 2.0) {
+                misses.push(format!(
+                    "{corners:?} at {scale}: row {line} {:?}",
+                    red(line)
+                ));
+            }
+            if red(line - 1) != Some(255) {
+                misses.push(format!(
+                    "{corners:?} at {scale}: row above {:?}",
+                    red(line - 1)
+                ));
+            }
+        }
+    }
+    assert!(misses.is_empty(), "{misses:#?}");
+    part.corners = Corners::NONE;
+    let look = Look::of(&part, "test", None)?;
+    let (rgba, wide) =
+        crate::scale::with_frame_column(|| part_shot(&look, section, Some(section), 0.5, 0xeff0f1));
+    let column = 45;
+    assert_eq!(
+        rgba.get((94 * wide + column) * 4).copied(),
+        Some(0xff),
+        "K167's cut: row 189 has no physical pixel at 0.5, the fill alone on 94"
+    );
     Ok(())
 }
 

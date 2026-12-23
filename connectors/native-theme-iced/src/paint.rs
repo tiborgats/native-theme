@@ -1323,8 +1323,12 @@ fn stroke<Renderer: iced_core::Renderer>(
             renderer.fill_quad(quad(bounds, border), Color::TRANSPARENT);
         }
         Lines::Sides { widths, colors, .. }
-            if radii == [0.0; 4]
+            if crate::scale::frame_column()
+                && radii == [0.0; 4]
                 && pen_sides(renderer, bounds, *widths, *colors, opacity, scale) => {}
+        Lines::Sides { widths, colors, .. }
+            if !crate::scale::frame_column()
+                && pen_line_sides(renderer, bounds, radii, *widths, *colors, opacity, scale) => {}
         Lines::Sides { widths, colors, .. } => sides(
             renderer,
             bounds,
@@ -1699,14 +1703,11 @@ pub(crate) fn thin_pen(width: f32, at: f32, scale: f32) -> Option<(f64, f32)> {
 pub(crate) enum PenAt {
     /// Where the line is drawn, its row at scale 1: the tab's line (K164,
     /// K252), a separator (K239), a focus line, a slider's mark (K130), a
-    /// header's separator between two sections (`QHeaderView`, probe F5,
-    /// KF-5.1: 28 of 28 readings with the last section's line).
+    /// header's separator between two sections and the line after the last
+    /// section, the header's empty rest's own on its first column
+    /// (`QHeaderView`, probe F5, KF-5.1: 28 of 28 readings; probe H2,
+    /// KH-2.1).
     Drawn,
-    /// Its width on, the column after it: the line after a header's last
-    /// section, which is the header's empty rest's own, on its left edge,
-    /// one column past the section's last, `QHeaderView` drawing none for
-    /// the last section (KF-5.1; probe H2, KH-2.1).
-    Past,
     /// Half its width on: a table's grid (K152).
     Middle,
 }
@@ -1734,7 +1735,6 @@ pub(crate) fn pen_line(
     };
     let place = match at {
         PenAt::Drawn => start,
-        PenAt::Past => start + width,
         PenAt::Middle => start + width / 2.0,
     };
     let (pixel, share) = thin_pen(width, place, scale)?;
@@ -1844,16 +1844,17 @@ fn laid_over(look: &Look, fill: Option<Color>, one_shape: bool, scale: f32) -> O
 
 /// Draws each side of a per-side line 1 wide, `widths` and `colors` top,
 /// right, bottom, left, at `opacity`, along the inside of the edge of
-/// `bounds`, below scale 1 as Qt's antialiased 1 px pen draws a frame's
-/// line there (probe G9, KG-9.3: K167's side line at x 116.5 of a view 117
-/// wide): a band one physical pixel wide centred half a logical pixel
-/// inside the edge, each physical pixel at the share `scale` of the alpha
-/// times the part of it the band covers, cut to the device span ([`span`])
-/// of the side's own logical pixel, the frame's, which leaves no line where
-/// that pixel has no physical one (0.6), and along the side to the span of
-/// the widget its painter states ([`crate::scale::with_widget`]), else of
-/// `bounds`. `false`, drawing nothing, at scale 1 and above, or where a
-/// side is drawn at another width.
+/// `bounds`, below scale 1 as Qt's antialiased 1 px pen draws the line of a
+/// frame whose painter states it a column of its own
+/// ([`crate::scale::with_frame_column`]; probe G9, KG-9.3: K167's side line
+/// at x 116.5 of a view 117 wide): a band one physical pixel wide centred
+/// half a logical pixel inside the edge, each physical pixel at the share
+/// `scale` of the alpha times the part of it the band covers, cut to the
+/// device span ([`span`]) of the side's own logical pixel, the frame's,
+/// which leaves no line where that pixel has no physical one (0.6), and
+/// along the side to the span of `bounds`, within the widget's its painter
+/// states ([`crate::scale::with_widget`]). `false`, drawing nothing, at
+/// scale 1 and above, or where a side is drawn at another width.
 fn pen_sides<Renderer: iced_core::Renderer>(
     renderer: &mut Renderer,
     bounds: Rectangle,
@@ -1878,8 +1879,15 @@ fn pen_sides<Renderer: iced_core::Renderer>(
     let widget = crate::scale::widget().unwrap_or(bounds);
     let (x, y) = (bounds.x, bounds.y - moved);
     let (right, bottom) = (x + bounds.width, y + bounds.height);
-    let columns = span(widget.x, widget.width, scale);
-    let rows = span(widget.y - moved, widget.height, scale);
+    let within = |(from, to): (f64, f64), (low, high): (f64, f64)| (from.max(low), to.min(high));
+    let columns = within(
+        span(bounds.x, bounds.width, scale),
+        span(widget.x, widget.width, scale),
+    );
+    let rows = within(
+        span(y, bounds.height, scale),
+        span(widget.y - moved, widget.height, scale),
+    );
     let [top_color, right_color, bottom_color, left_color] = colors;
     let [top_width, right_width, bottom_width, left_width] = widths;
     // Each side: its colour, its pixel (logical), whether it runs across
@@ -1930,6 +1938,91 @@ fn pen_sides<Renderer: iced_core::Renderer>(
             }
             pixel += 1.0;
         }
+    }
+    true
+}
+
+/// Draws each side of a per-side line, `widths` and `colors` top, right,
+/// bottom, left, at `opacity`, along the inside of the edge of `bounds`,
+/// below scale 1 as KDE draws a frame's one-sided line narrower than a
+/// physical pixel there: a pen line on its middle ([`pen_line`],
+/// [`PenAt::Middle`]; K404: a header's bottom line on floor(s × 189.5), 94
+/// at 0.5, at alpha about s), the top and bottom across the whole width,
+/// the left and right between them, as [`sides`] lays them. `false`,
+/// drawing nothing, at scale 1 and above, where a side is a physical pixel
+/// wide or wider, or where one ends at a rounded corner of `radii`.
+fn pen_line_sides<Renderer: iced_core::Renderer>(
+    renderer: &mut Renderer,
+    bounds: Rectangle,
+    radii: [f32; 4],
+    widths: [f32; 4],
+    colors: [Option<Color>; 4],
+    opacity: f32,
+    scale: f32,
+) -> bool {
+    if !(scale.is_finite() && scale > 0.0 && scale < 1.0) {
+        return false;
+    }
+    let [top_left, top_right, bottom_right, bottom_left] = radii.map(|radius| radius > 0.0);
+    // Each side's two corners.
+    let ends = [
+        top_left || top_right,
+        top_right || bottom_right,
+        bottom_right || bottom_left,
+        bottom_left || top_left,
+    ];
+    let [top, right, bottom, left] = widths.map(|width| if width > 0.0 { width } else { 0.0 });
+    let inner = grown(bounds, [-top, -right, -bottom, -left]);
+    let rects = [
+        (
+            Rectangle {
+                height: top,
+                ..bounds
+            },
+            false,
+        ),
+        (
+            Rectangle {
+                x: inner.x + inner.width,
+                y: inner.y,
+                width: right,
+                height: inner.height,
+            },
+            true,
+        ),
+        (
+            Rectangle {
+                y: inner.y + inner.height,
+                height: bottom,
+                ..bounds
+            },
+            false,
+        ),
+        (
+            Rectangle {
+                x: bounds.x,
+                y: inner.y,
+                width: left,
+                height: inner.height,
+            },
+            true,
+        ),
+    ];
+    let mut lines = Vec::with_capacity(4);
+    for (((rect, upright), color), cornered) in rects.into_iter().zip(colors).zip(ends) {
+        let Some(color) = color.filter(|_| rect.width > 0.0 && rect.height > 0.0) else {
+            continue;
+        };
+        if cornered {
+            return false;
+        }
+        let Some((thin, share)) = pen_line(rect, upright, PenAt::Middle, scale) else {
+            return false;
+        };
+        lines.push((thin, color.scale_alpha(opacity * share)));
+    }
+    for (thin, color) in lines {
+        renderer.fill_quad(quad(thin, Border::default()), ink(color));
     }
     true
 }

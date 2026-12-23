@@ -1514,8 +1514,10 @@ fn rows_and_grid_end_at_the_columns_both_ways() -> TestResult {
         let selected = fill(&r.list.highlight(q(WidgetState::SELECTED)))?;
         let rest_fill = fill(&r.list.header_rest(q(WidgetState::NONE)))?;
         assert_eq!(rest_fill, fill(&r.list.header(q(WidgetState::NONE)))?);
+        // The line after the last section is the rest's own, over its fill
+        // (KH-2.1; KG-10.1).
         let section_line = over(
-            fill(&r.list.header(q(WidgetState::SELECTED)))?,
+            rest_fill,
             fill(&r.list.header_separator(q(WidgetState::NONE)))?,
         );
         let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
@@ -1525,8 +1527,9 @@ fn rows_and_grid_end_at_the_columns_both_ways() -> TestResult {
         let (trailing, rest) = if rtl {
             (last.x, Some((view.x, last.x)))
         } else {
+            // The rest's own line on its first column (KH-2.1).
             (
-                last.x + last.width - 1.0,
+                last.x + last.width,
                 Some((last.x + last.width, view.x + view.width)),
             )
         };
@@ -1778,9 +1781,10 @@ fn rows_run_across_the_view_where_the_theme_says_so() -> TestResult {
 }
 
 /// The headers' rest does not hang on how much of the table is shown: a
-/// kde-breeze table whose shown part ends on its last section's trailing
-/// pixel, as where an outer scrollable's edge falls there, still draws that
-/// section's trailing separator, left to right and right to left.
+/// kde-breeze table whose shown part ends on the line after its last
+/// section, the rest's first column (KH-2.1), as where an outer
+/// scrollable's edge falls there, still draws that line, left to right and
+/// right to left.
 #[test]
 fn the_last_sections_separator_is_drawn_at_the_shown_parts_edge() -> TestResult {
     for direction in [Direction::Ltr, Direction::Rtl] {
@@ -1807,8 +1811,8 @@ fn the_last_sections_separator_is_drawn_at_the_shown_parts_edge() -> TestResult 
         } else {
             let x = last.x + last.width;
             (
-                x - 1.0,
-                Rectangle::new(Point::ORIGIN, Size::new(x, SIZE.height)),
+                x,
+                Rectangle::new(Point::ORIGIN, Size::new(x + 1.0, SIZE.height)),
             )
         };
         let shot = shot_in(&mut window, mouse::Cursor::Unavailable, shown);
@@ -4300,7 +4304,9 @@ fn a_control_in_a_row_disabled_later_loses_the_focus() -> TestResult {
 /// between them on 159 (169 at 10 at scale 1), below 1 on floor(s × 169)
 /// and floor(s × 172) except where that column lies left of the rect's
 /// device span (0.5 and 0.75 at 10, 0.8 and 0.9 at 13), the last
-/// section's on 61 (71 at 10) at every scale.
+/// section's on 61 (71 at 10) at every scale to 1; at 2 each half a
+/// logical pixel left, cut to the rect: the outer on device 141 to 142,
+/// the inner on 338 alone (at 10).
 #[test]
 fn a_headers_separators_from_right_to_left_lie_where_qheaderview_draws_them() {
     let device = |x: f32, scale: f32| (f64::from(scale) * f64::from(x)).floor() as i32;
@@ -4313,8 +4319,8 @@ fn a_headers_separators_from_right_to_left_lie_where_qheaderview_draws_them() {
                 if gone.contains(&scale) {
                     assert_eq!(inner, None, "at {at}, {scale}");
                 } else {
-                    let (x, pen) = inner.unwrap_or((f32::NAN, PenAt::Middle));
-                    assert_eq!(pen, PenAt::Drawn, "at {at}, {scale}");
+                    let (x, width, pen) = inner.unwrap_or((f32::NAN, 0.0, PenAt::Middle));
+                    assert_eq!((width, pen), (1.0, PenAt::Drawn), "at {at}, {scale}");
                     assert_eq!(
                         device(x, scale),
                         device(at + 159.0, scale),
@@ -4322,8 +4328,113 @@ fn a_headers_separators_from_right_to_left_lie_where_qheaderview_draws_them() {
                     );
                 }
                 let outer = section_line_at(second, 1.0, true, false);
-                assert_eq!(outer, Some((at + 61.0, PenAt::Drawn)), "at {at}, {scale}");
+                assert_eq!(
+                    outer,
+                    Some((at + 61.0, 1.0, PenAt::Drawn)),
+                    "at {at}, {scale}"
+                );
             });
         }
+    }
+    let first = Rectangle::new(Point::new(168.0, 0.0), Size::new(102.0, 30.0));
+    let second = Rectangle::new(Point::new(71.0, 0.0), Size::new(97.0, 30.0));
+    crate::scale::with_scale(Some(2.0), || {
+        let device = |(x, width, _): (f32, f32, PenAt)| (2.0 * x, 2.0 * (x + width));
+        assert_eq!(
+            section_line_at(second, 1.0, true, false).map(device),
+            Some((141.0, 143.0)),
+            "the outer line at 2"
+        );
+        assert_eq!(
+            section_line_at(first, 1.0, true, true).map(device),
+            Some((338.0, 339.0)),
+            "the inner line at 2"
+        );
+    });
+}
+
+/// From right to left `QHeaderView` draws each section's rect one column
+/// right of its mirrored place, at W − position − size + 1, and the empty
+/// rest up to it (probe G10, KG-10.1: sections 102 and 97 in a header 260
+/// wide, the first drawn from 159, the rest (0, 0, 62, 30)): the hovered
+/// first section's fill starts one column right of its laid-out left edge,
+/// the column there keeps the second section's.
+#[test]
+fn right_to_left_a_section_is_drawn_one_column_right() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
+    let spec = Spec {
+        widths: vec![Length::Fixed(102.0), Length::Fixed(97.0)],
+        ..Spec::default()
+    };
+    let (mut window, _) = table_of(&r, spec)?;
+    let (_, headers, _) = nodes(&window);
+    let (first, second) = (
+        *headers.first().ok_or("no header")?,
+        *headers.get(1).ok_or("no second header")?,
+    );
+    assert!(second.x < first.x, "mirrored");
+    let hovered = fill(&r.list.header(q(WidgetState::HOVER)))?;
+    let rest = fill(&r.list.header(q(WidgetState::NONE)))?;
+    assert_ne!(hovered, rest);
+    let shot = shot_at(&mut window, at(first.center()));
+    let y = first.center_y();
+    assert!(
+        near(px(&window, &shot, first.x + 2.0, y), hovered, 2.0),
+        "the hovered fill inside"
+    );
+    assert!(
+        near(px(&window, &shot, first.x - 1.0, y), rest, 2.0),
+        "the second section's fill on the column left of the first's line"
+    );
+    let shot = shot_at(&mut window, at(second.center()));
+    assert!(
+        near(px(&window, &shot, second.x + second.width, y), hovered, 2.0),
+        "the second section, hovered, reaches one column into the first's place"
+    );
+    assert!(
+        near(px(&window, &shot, second.x + 1.0, y), hovered, 2.0),
+        "and starts one column right"
+    );
+    Ok(())
+}
+
+/// Left to right the line between two sections lies on the first's last
+/// column, cut to its rect, and the line after the last section on the
+/// header's empty rest's first column, at scale 1 and above as below it
+/// (probe F5, KF-5.1; probe H2, KH-2.1: sections 102 and 97 from 10 give
+/// 111 and 209, from 13 114 and 212). The cut removes the inner line only
+/// where the fraction of s × its column and s add up to less than one half
+/// (arithmetic from KH-2.1's clip: at 0.2 the line of the section from 10
+/// on floor(22.2) lies right of the section's span, which ends on 22).
+#[test]
+fn a_headers_separators_from_left_to_right_lie_where_qheaderview_draws_them() {
+    for (at, inner, outer) in [(10.0_f32, 111.0, 209.0), (13.0, 114.0, 212.0)] {
+        let first = Rectangle::new(Point::new(at, 0.0), Size::new(102.0, 30.0));
+        let second = Rectangle::new(Point::new(at + 102.0, 0.0), Size::new(97.0, 30.0));
+        for scale in [1.0_f32, 1.25, 2.0] {
+            crate::scale::with_scale(Some(scale), || {
+                assert_eq!(
+                    section_line_at(first, 1.0, false, true),
+                    Some((inner, 1.0, PenAt::Drawn)),
+                    "at {at}, {scale}"
+                );
+                assert_eq!(
+                    section_line_at(second, 1.0, false, false),
+                    Some((outer, 1.0, PenAt::Drawn)),
+                    "at {at}, {scale}"
+                );
+            });
+        }
+    }
+    let first = Rectangle::new(Point::new(10.0, 0.0), Size::new(102.0, 30.0));
+    for (scale, shown) in [(0.3_f32, true), (0.2, false)] {
+        crate::scale::with_scale(Some(scale), || {
+            assert_eq!(
+                section_line_at(first, 1.0, false, true).is_some(),
+                shown,
+                "at {scale}"
+            );
+        });
     }
 }

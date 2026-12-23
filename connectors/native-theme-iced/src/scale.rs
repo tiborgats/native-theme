@@ -38,6 +38,24 @@ thread_local! {
     static WIDGET: Cell<Option<Rectangle>> = const { Cell::new(None) };
     /// The last scale [`device_scale`] was asked for and its decimal.
     static DECIMAL: Cell<(f32, f64)> = const { Cell::new((1.0, 1.0)) };
+    /// Whether the frame being painted is a view's whose line lies in a
+    /// column of its own beside the view's child ([`with_frame_column`]).
+    static FRAME_COLUMN: Cell<bool> = const { Cell::new(false) };
+}
+
+/// `draw` of a frame whose per-side line lies in a column of its own,
+/// outside the view's child, restored after it as [`with_scale`] does:
+/// K167's page list, whose frame is its last logical column beside its
+/// viewport (probe G9, KG-9.3), so below scale 1 the line is cut to that
+/// column's device span. Every other per-side line is a pen line on its
+/// middle (K404: a header's bottom line on floor(s × 189.5)).
+pub(crate) fn with_frame_column<R>(draw: impl FnOnce() -> R) -> R {
+    with(&FRAME_COLUMN, true, draw)
+}
+
+/// Whether a [`with_frame_column`] holds now.
+pub(crate) fn frame_column() -> bool {
+    FRAME_COLUMN.with(Cell::get)
 }
 
 /// Whether a [`window_scale`] round the widget taking an event now takes

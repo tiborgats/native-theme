@@ -1741,13 +1741,21 @@ where
         self.view
             .deselected
             .set(state.deselected.is_some() && state.deselected == self.selected);
-        crate::scale::with_widget(bounds, || {
-            paint_part(
-                renderer,
-                bounds,
-                &look.frame.look(&state.fades, focused, state.over),
-            );
-        });
+        let frame = |renderer: &mut Renderer| {
+            crate::scale::with_widget(bounds, || {
+                paint_part(
+                    renderer,
+                    bounds,
+                    &look.frame.look(&state.fades, focused, state.over),
+                );
+            });
+        };
+        // A side bar is K167's page list: its frame a column of its own.
+        if look.keys == Keys::SideBar {
+            crate::scale::with_frame_column(|| frame(renderer));
+        } else {
+            frame(renderer);
+        }
         if let (Some(child), Some(area)) = (tree.children.first(), layout.children().next()) {
             self.view
                 .frame
