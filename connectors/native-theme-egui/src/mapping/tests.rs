@@ -2054,6 +2054,7 @@ fn a_stated_drop_shadow_is_drawn_as_stated() -> Result<(), Box<dyn std::error::E
 /// neither; concentric corners are unmapped.
 #[test]
 fn the_focus_rings_inner_stroke_and_corners_are_drawn() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::plugin::RingCorners;
     use native_theme::{CornerRadius, Corners};
 
     let theme = Theme::preset(Preset::Windows11);
@@ -2084,10 +2085,22 @@ fn the_focus_rings_inner_stroke_and_corners_are_drawn() -> Result<(), Box<dyn st
         drawn.inner,
         Some(egui::Stroke::new(1.0, egui::Color32::WHITE))
     );
-    assert_eq!(drawn.corners, Some(egui::CornerRadius::same(4)));
+    assert_eq!(drawn.corners, Some(RingCorners::Radii([4.0; 4])));
     light.focus_ring.corners = Some(Corners::continuous(4.0));
     let drawn = ring(&light)?.ok_or("the ring")?;
-    assert_eq!(drawn.corners, Some(egui::CornerRadius::same(4)));
+    assert_eq!(drawn.corners, Some(RingCorners::Radii([4.0; 4])));
+    let on = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(20.0, 10.0));
+    assert_eq!(
+        crate::plugin::ring_corners(RingCorners::Radii([4.0; 4]), on),
+        egui::CornerRadius::same(4)
+    );
+    // half the shorter side, to 1/1024 px, and a pill: epaint's pill (K139)
+    for c in [RingCorners::Radii([5.0004; 4]), RingCorners::Pill] {
+        assert_eq!(
+            crate::plugin::ring_corners(c, on),
+            egui::CornerRadius::same(u8::MAX)
+        );
+    }
     light.focus_ring.corners = Some(Corners {
         radius: CornerRadius::Concentric {
             inset: 2.0,

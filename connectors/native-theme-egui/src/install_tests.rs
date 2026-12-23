@@ -977,8 +977,10 @@ fn the_ring_marks_keyboard_focus_only_while_the_window_has_it() -> TestResult {
     assert_eq!(painted.rect, button.rect.expand(ring.offset));
     assert_eq!(
         painted.corner_radius,
-        ring.corners
-            .unwrap_or_else(|| grown(base_radius, ring.offset))
+        ring.corners.map_or_else(
+            || grown(base_radius, ring.offset),
+            |c| crate::plugin::ring_corners(c, painted.rect)
+        )
     );
 
     // The window loses the OS keyboard focus: egui keeps the focused widget, the ring goes.

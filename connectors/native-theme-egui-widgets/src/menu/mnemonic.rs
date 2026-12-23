@@ -163,9 +163,11 @@ impl Marked {
     /// `host`, in the text's colour: the band `native_theme_egui::fonts::mnemonic_line` gives
     /// for the face and size of the marked character's section (K667 to K673), under Qt's
     /// baseline, which lies [`QT_BASELINE_PAST_ROW`] past the device row the glyphs stand on
-    /// (K673), across the marked character's pen and advance; a split label drawn wider than its
-    /// rect cuts the band as Qt cuts it (`QtMnemonicLine::cut_to_label`, K670), and keeps it
-    /// whole where that cut was not measured. Spread over the device rows it covers where Qt
+    /// (K673), across the marked character's pen and advance; a split label drawn wider than the
+    /// unsplit text it is laid out by (its mark kerns) cuts the band as Qt cuts it at the
+    /// label's rect, its start plus that text's advance rounded up to a whole logical pixel
+    /// (`QtMnemonicLine::cut_to_label`, K670), and keeps it whole where that cut was not
+    /// measured. Spread over the device rows it covers where Qt
     /// antialiases it (a title of a bar: two rows at scale 1, K612, K671), else painted solid on
     /// the device rows and columns whose centre it holds (a menu's entry: one row, K613). No line
     /// where the rule does not reach the face or the band (the core's `qt_mnemonic_line` and its
@@ -216,8 +218,27 @@ impl Marked {
                 .sum();
             left + row.pos.x + lead + before
         };
-        let drawn: f32 = row.row.glyphs.iter().map(|g| g.advance_width).sum();
-        let wider = lead + drawn > galley.rect.width();
+        // the pen's advance over the pieces drawn and over the unsplit text the label is laid
+        // out by, each to 1/1024 px (frame-pen design §5); egui's rectangle holds the latter
+        // only on its 1/32 grid
+        let to_grid = |v: f32| (v * 1024.0).round() / 1024.0;
+        let drawn = to_grid(row.row.glyphs.iter().map(|g| g.advance_width).sum());
+        let whole = {
+            let job = self.job(ui, egui::FontSelection::FontId(font.clone()), None);
+            let laid = ui.ctx().fonts_mut(|f| f.layout_job(job));
+            to_grid(
+                laid.rows
+                    .iter()
+                    .flat_map(|row| row.row.glyphs.iter().map(|g| g.advance_width))
+                    .sum(),
+            )
+        };
+        // drawn wider than laid out: the mark kerns with a neighbour (K637, K670)
+        let wider = drawn > whole;
+        // the label's rect: from its start, its laid-out width rounded up to a whole logical
+        // pixel (K670: `T&o` 14.1719 wide from 24 ends at 39)
+        let start = left + galley.rect.left();
+        let end = start + whole.ceil();
         for range in fonts::qt_mnemonic_underlines(self.0.text()) {
             let (Some(from), Some(count)) = (
                 shown.get(..range.start).map(|s| s.chars().count()),
@@ -243,11 +264,8 @@ impl Marked {
             let Some(mut line) = line else {
                 continue;
             };
-            if wider {
-                let rect = galley.rect.translate(egui::vec2(left, 0.0));
-                if let Some(cut) = line.cut_to_label(rect.left() * ppp, rect.right() * ppp) {
-                    line = cut;
-                }
+            if wider && let Some(cut) = line.cut_to_label(start * ppp, end * ppp) {
+                line = cut;
             }
             let band = if line.antialiased {
                 egui::Rect::from_min_max(

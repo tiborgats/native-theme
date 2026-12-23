@@ -166,17 +166,9 @@ pub(crate) fn build_focus_ring_from(
         (w.is_finite() && w > 0.0).then(|| egui::Stroke::new(clamp_length(w), to_color32(color)))
     });
     // the stated corners are the ring's rect's, the line the offset places (0.8.0 spec §2,
-    // `FocusIndicator`): epaint grows an `Outside` stroke's outer corners by its width
-    // (`epaint-0.37.0` `src/tessellator.rs`, `tessellate_rect`), the outer edge concentric;
-    // a pill's radius epaint clamps to half the rect's shorter side (the same function:
-    // "already clamped to half the rect size by `RoundedRect`")
+    // `FocusIndicator`), laid at whole points on that rect ([`ring_corners`])
     let corners = match src.corners {
-        Some(RingCorners::Pill) => Some(CornerRadius::same(u8::MAX)),
-        Some(RingCorners::Radii(radii)) if radii.iter().all(|r| r.is_finite()) => {
-            let [nw, ne, se, sw] = radii.map(u8_from_f32_saturating);
-            Some(CornerRadius { nw, ne, sw, se })
-        }
-        Some(RingCorners::Radii(_)) => {
+        Some(RingCorners::Radii(radii)) if radii.iter().any(|r| !r.is_finite()) => {
             push_note(
                 notes,
                 Note::ValueSanitised {
@@ -185,7 +177,7 @@ pub(crate) fn build_focus_ring_from(
             );
             None
         }
-        None => None,
+        stated => stated,
     };
     Some(FocusRing {
         stroke: egui::Stroke::new(width, to_color32(color)),
@@ -1394,15 +1386,50 @@ impl egui::plugin::Plugin for NativeThemePlugin {
 
 /// The widget's radius grown by the ring's offset: the concentric curve at the ring's inner
 /// edge (epaint grows the outer corner by the stroke width itself,
-/// `epaint/src/tessellator.rs:1894-1897`), floored at `0` and saturated at `255`.
-fn grow(radius: CornerRadius, by: f32) -> CornerRadius {
-    let g = |c: u8| u8_from_f32_saturating(f32::from(c) + by);
+/// `epaint/src/tessellator.rs:1894-1897`), floored at `0` and saturated at `255`. A corner
+/// that covers half of `edge`'s shorter side, which epaint draws as a pill's end, stays one
+/// (`u8::MAX`, which epaint cuts to half the ring's side): the concentric curve of a circle is
+/// a circle, where the grown radius in whole points would leave the ring a straight run
+/// (kde-more.md K139, the slider's ring round).
+fn grow(radius: CornerRadius, by: f32, edge: Rect) -> CornerRadius {
+    let half = 0.5 * edge.size().min_elem();
+    let g = |c: u8| {
+        if f32::from(c) >= half {
+            u8::MAX
+        } else {
+            u8_from_f32_saturating(f32::from(c) + by)
+        }
+    };
     CornerRadius {
         nw: g(radius.nw),
         ne: g(radius.ne),
         sw: g(radius.sw),
         se: g(radius.se),
     }
+}
+
+/// The corners a theme states for a ring's inner edge, laid on the ring's `rect` at epaint's
+/// whole points, floored at `0` and saturated at `255`: epaint grows an `Outside` stroke's outer
+/// corners by its width (`epaint-0.37.0` `src/tessellator.rs`, `tessellate_rect`), the outer
+/// edge concentric. A radius that covers half the rect's shorter side (to 1/1024 px), and a
+/// pill, is `u8::MAX`, which epaint cuts to that half ("already clamped to half the rect size by
+/// `RoundedRect`"): the slider's ring, 8.4995 on a 16.999 circle, stays round (kde-more.md
+/// K139), where whole points would leave it a straight run.
+pub(crate) fn ring_corners(corners: RingCorners, rect: Rect) -> CornerRadius {
+    let to_grid = |v: f32| (v * 1024.0).round() / 1024.0;
+    let half = to_grid(0.5 * rect.size().min_elem());
+    let radii = match corners {
+        RingCorners::Pill => return CornerRadius::same(u8::MAX),
+        RingCorners::Radii(radii) => radii,
+    };
+    let [nw, ne, se, sw] = radii.map(|r| {
+        if to_grid(r) >= half {
+            u8::MAX
+        } else {
+            u8_from_f32_saturating(r)
+        }
+    });
+    CornerRadius { nw, ne, sw, se }
 }
 
 /// What the ring reads of the innermost recorded scope on the
@@ -1552,7 +1579,10 @@ fn paint_focus_ring(ui: &egui::Ui, by_key: bool) {
     if !rect.is_positive() {
         return; // no ring (`Rect::NOTHING`), or an inset larger than the widget
     }
-    let corners = ring.corners.unwrap_or_else(|| grow(radius, ring.offset));
+    let corners = ring.corners.map_or_else(
+        || grow(radius, ring.offset, edge),
+        |c| ring_corners(c, rect),
+    );
     let clip = shown.expand((ring.offset + ring.stroke.width).max(0.0));
     let painter = ctx.layer_painter(widget.layer_id).with_clip_rect(clip);
     painter.rect_stroke(rect, corners, ring.stroke, StrokeKind::Outside);

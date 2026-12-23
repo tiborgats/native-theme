@@ -63,9 +63,12 @@ fn row(
 
 /// egui's and our check box, and egui's and our radio button, each ringed round its indicator:
 /// 16 px across at the start of the widget, which egui puts at the left both ways; 2 px, the box's
-/// corners 5 and the circle's 8 (kde-more.md K139, kde.md U35), by the keyboard alone.
+/// corners 5 and the circle's 8, half its side, drawn as epaint's pill (kde-more.md K139, kde.md
+/// U35), by the keyboard alone.
 #[test]
 fn the_indicator_is_ringed_and_not_its_label() -> TestResult {
+    // the circle's 8 covers half its 16: epaint's pill, which it cuts to that half
+    const CIRCLE: u8 = u8::MAX;
     let kde = NtTheme::preset(Preset::KdeBreeze);
     let r = light(&kde);
     let (box_ring, circle_ring) = (
@@ -90,19 +93,19 @@ fn the_indicator_is_ringed_and_not_its_label() -> TestResult {
         ("our check box", box_ring, 5, |ui| {
             ui.add(CheckBox::new(&mut true, "Label"))
         }),
-        ("egui's radio button", circle_ring, 8, |ui| {
+        ("egui's radio button", circle_ring, CIRCLE, |ui| {
             ui.native_scope(Role::Radio, RoleVariant::Normal, |ui| {
                 ui.radio(false, "Label")
             })
             .inner
         }),
-        ("egui's chosen radio button", circle_ring, 8, |ui| {
+        ("egui's chosen radio button", circle_ring, CIRCLE, |ui| {
             ui.native_scope(Role::Radio, RoleVariant::Selected, |ui| {
                 ui.radio(true, "Label")
             })
             .inner
         }),
-        ("our radio button", circle_ring, 8, |ui| {
+        ("our radio button", circle_ring, CIRCLE, |ui| {
             ui.add(RadioButton::new(true, "Label"))
         }),
     ];
@@ -281,8 +284,8 @@ fn a_widget_without_a_ringed_indicator_is_ringed_whole() -> TestResult {
 }
 
 /// A slider's ring goes round its knob, half a pixel in from its edge, and a range slider's round
-/// the knob that has the focus, where the key just moved it too: 2 px, 18 px across, corners 8.5 at
-/// epaint's whole ones (kde.md U50).
+/// the knob that has the focus, where the key just moved it too: 2 px, 16.999 px across, round
+/// (kde.md U50, kde-more.md K139).
 #[test]
 fn a_slider_s_knob_is_ringed() -> TestResult {
     let kde = NtTheme::preset(Preset::KdeBreeze);
@@ -323,13 +326,18 @@ fn a_slider_s_knob_is_ringed() -> TestResult {
             let before = knob(&widget)?;
             assert_eq!(before.size(), egui::Vec2::splat(18.0));
             let ringed = rings(&out, ring);
-            // the knob's 9 less the ring's 0.5005, 8.4995, at epaint's whole points
-            let corners = native_theme_egui::convert::u8_from_f32_saturating(9.0 - 0.5005);
-            assert_eq!(
-                ringed,
-                [(before.expand(-0.5005), egui::CornerRadius::same(corners))],
-                "{part}, rtl {rtl}"
-            );
+            // K139: round, an inner circle of 16.999: every corner at least half the ring's
+            // side, which epaint cuts to that half
+            let [(at, corners)] = <[_; 1]>::try_from(ringed.clone())
+                .map_err(|r| format!("{part}, rtl {rtl}: {r:?}"))?;
+            assert_eq!(at, before.expand(-0.5005), "{part}, rtl {rtl}");
+            let half = 0.5 * at.size().min_elem();
+            for c in [corners.nw, corners.ne, corners.sw, corners.se] {
+                assert!(
+                    f32::from(c) >= half,
+                    "{part}, rtl {rtl}: {corners:?} under {half}"
+                );
+            }
             if part == "thumb_high" {
                 continue;
             }

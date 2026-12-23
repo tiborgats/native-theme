@@ -124,9 +124,10 @@ pub(crate) struct FocusRing {
     pub(crate) keyboard_only: bool,
     /// The second ring inside the first, where the theme states one.
     pub(crate) inner: Option<egui::Stroke>,
-    /// The corners of the ring's inner edge where the theme states the ring's own; `None`
-    /// keeps the widget's grown by the offset.
-    pub(crate) corners: Option<egui::CornerRadius>,
+    /// The corners of the ring's inner edge where the theme states the ring's own, finite,
+    /// laid on the ring at its draw (`plugin::ring_corners`); `None` keeps the widget's grown
+    /// by the offset.
+    pub(crate) corners: Option<crate::plugin::RingCorners>,
 }
 
 /// One colour scheme's compiled styles (spec §3.4).

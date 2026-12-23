@@ -1677,7 +1677,7 @@ fn vertical_margin(part: &PartStyle) -> Option<f32> {
 }
 
 /// A row as egui's own: a `Button`, a `Checkbox` or a `RadioButton`, with the submenu's arrow
-/// and its open look where asked.
+/// and its open look where asked; a marked label egui's own text, its marks stripped.
 fn stock(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Response {
     let Row {
         mut atoms,
@@ -1685,8 +1685,12 @@ fn stock(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Resp
         shortcut,
         check,
         enabled,
+        marked,
         ..
     } = row;
+    if let Some(marked) = &marked {
+        atoms = egui::Atoms::new(marked.stripped(ui, egui::FontSelection::Default));
+    }
     if let Some(icon) = icon {
         atoms.push_left(icon);
     }

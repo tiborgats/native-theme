@@ -493,14 +493,24 @@ fn with_no_mode_stated_a_label_is_stripped_and_takes_no_key() -> TestResult {
     Ok(())
 }
 
-/// With no atlas installed a marked label is egui's own, its marks stripped.
+/// With no atlas installed a marked label is egui's own, its marks stripped: the bar's titles
+/// and, File's menu open, its entries.
 #[test]
-fn with_no_atlas_a_marked_label_is_stripped() {
+fn with_no_atlas_a_marked_label_is_stripped() -> TestResult {
     let window = Window::with_ctx(bare());
     let out = window.pass(Vec::new());
     let shown = texts(&out);
     assert!(shown.iter().any(|t| t == "File"), "{shown:?}");
     assert!(shown.iter().any(|t| t == "Edit"), "{shown:?}");
+    // the open menu's entries and its submenu's title too
+    window.click_title(0)?;
+    assert_eq!(window.menus(), ["File"]);
+    let out = window.pass(Vec::new());
+    let shown = texts(&out);
+    for entry in ["New", "Open", "Recent"] {
+        assert!(shown.iter().any(|t| t == entry), "{entry}: {shown:?}");
+    }
+    Ok(())
 }
 
 /// K612, K669, K671: a title's line with Alt held, at scale 1 and 2: the band the core's
@@ -735,6 +745,88 @@ fn a_split_title_is_centred_on_its_drawn_width_and_an_entry_keeps_its_start() ->
             assert!((f0 - e0).abs() < 1e-4, "{what}: the entry's start");
             assert_eq!(entry.galley.rect.width(), entry_rest.galley.rect.width());
         }
+    }
+    Ok(())
+}
+
+/// K670: a menu entry `T&o`, whose mark ends the label: its line is the core's band under the o,
+/// cut at the entry label's rect where the pieces are drawn wider than the unsplit text (the
+/// mark kerns), the rect ending at the label's start plus the unsplit text's advance rounded up
+/// to a whole logical pixel, not at egui's 1/32 rounding of it; whole where it is not wider.
+/// It proves the wiring: the core's tests check Noto Sans' figures (24 + ⌈14.1719⌉ = 39).
+#[test]
+fn an_entry_whose_mark_ends_it_is_cut_at_its_whole_pixel_rect() -> TestResult {
+    for ppp in [1.0, 1.25, 2.0] {
+        let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+        ctx.set_pixels_per_point(ppp);
+        let window = TitleBar::new(ctx, vec![("&Go", vec!["T&o"])]);
+        let _ = window.pass(Vec::new());
+        let _ = window.pass(Vec::new());
+        window.click_title(0)?;
+        window.modifiers.set(egui::Modifiers::ALT);
+        let _ = window.pass(Vec::new());
+        let out = window.pass(Vec::new());
+        let (_, _, id) = *window.seen.borrow().shown.first().ok_or("no entry")?;
+        let entry = window.ctx.read_response(id).ok_or("no response")?.rect;
+        let text = text_shape(&out, "To").ok_or("no text")?;
+        let row = text.galley.rows.first().ok_or("no row")?;
+        let [t, o] = <[_; 2]>::try_from(row.row.glyphs.clone()).map_err(|_| "two glyphs")?;
+        let section = text.galley.job.sections.first().ok_or("no section")?;
+        let font = &section.format.font_id;
+        let grid = |v: f32| (v * 1024.0).round() / 1024.0;
+        let whole = window.ctx.fonts_mut(|f| {
+            let job = egui::text::LayoutJob::simple_singleline(
+                "To".to_owned(),
+                font.clone(),
+                egui::Color32::WHITE,
+            );
+            let laid = f.layout_job(job);
+            laid.rows
+                .iter()
+                .flat_map(|r| r.row.glyphs.iter().map(|g| g.advance_width))
+                .sum::<f32>()
+        });
+        let (drawn, whole) = (grid(t.advance_width + o.advance_width), grid(whole));
+        let left = (text.pos.x * ppp).round() / ppp;
+        let start = left + text.galley.rect.left();
+        let pen = left + row.pos.x + section.leading_space + t.advance_width;
+        let base = ((text.pos.y * ppp).round() + (row.pos.y + o.pos.y) * ppp).round() / ppp;
+        let band = window
+            .ctx
+            .fonts(|f| {
+                native_theme_egui::fonts::mnemonic_line(
+                    f.definitions(),
+                    font,
+                    ppp,
+                    MnemonicLineHost::MenuEntry,
+                    base + 0.0469,
+                    pen..pen + o.advance_width,
+                )
+            })
+            .ok_or("the core's rule reaches egui's face")?;
+        let what = format!("{ppp}: drawn {drawn}, laid out {whole}");
+        let band = if drawn > whole {
+            band.cut_to_label(start * ppp, (start + whole.ceil()) * ppp)
+                .unwrap_or(band)
+        } else {
+            band
+        };
+        let (rows, columns) = band
+            .aliased_rows()
+            .zip(band.aliased_columns())
+            .ok_or(format!("{what}: the rows and columns"))?;
+        let at = |v: i64| f32::from(i16::try_from(v).unwrap_or(i16::MAX)) / ppp;
+        let want = egui::Rect::from_min_max(
+            egui::pos2(at(columns.start), at(rows.start)),
+            egui::pos2(at(columns.end), at(rows.end)),
+        );
+        let lines = lines_in(&out, entry);
+        let [line] = <[_; 1]>::try_from(lines).map_err(|l| format!("{what}: {l:?}"))?;
+        assert_eq!(line.rect, want, "{what}");
+        assert!(
+            line.rect.right() <= start + whole.ceil(),
+            "{what}: {line:?} past the label's rect"
+        );
     }
     Ok(())
 }
