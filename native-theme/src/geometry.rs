@@ -112,6 +112,14 @@ impl Corners {
 }
 
 /// The radii of a part's corners, in logical pixels.
+///
+/// A radius longer than half a side of the box it rounds is cut to half that
+/// side on that axis alone, the corner then a quarter ellipse, as Qt's
+/// `drawRoundedRect` cuts it ([`QtPath::rounded_rect`](crate::QtPath::rounded_rect)),
+/// not scaled on both axes as CSS scales it. The box is the outline, or a
+/// path inside it ([`StrokeAlign`]), rounded at the radius less its
+/// distance from the outline and cut to half its own sides. A connector's
+/// path builder cuts it the same way.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 #[non_exhaustive]
 pub enum CornerRadius {
