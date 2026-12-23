@@ -814,7 +814,8 @@ fn paint_part_in<Renderer: iced_core::Renderer>(
     // An inner shadow lies between the fill and the line.
     let one_shape = inner.is_empty() && look.line_is_fill();
     let scale = crate::scale::current();
-    // Below scale 1 a line Qt's 1 px pen draws ([`pen_ring`]) and a fill
+    // Below scale 1 a line Qt's 1 px pen draws ([`pen_ring`]), not one of
+    // Qt Quick's scene graph ([`crate::scale::with_scene_graph`]), and a fill
     // that ends at or inside the pen's centre are the path Qt fills and
     // strokes: fill and pen as one colour on each pixel the pen's band
     // crosses (probe G7, KG-7.1; P21c's emulation, K388: K162's right edge
@@ -832,6 +833,7 @@ fn paint_part_in<Renderer: iced_core::Renderer>(
         && scale < 1.0
         && !one_shape
         && inner.is_empty()
+        && !crate::scale::scene_graph()
         && let Some(inset) = pen_inset(*width, *align)
         && look.fill_insets().iter().all(|under| *under <= inset)
         && outer.iter().all(|layer| {
@@ -863,14 +865,19 @@ fn paint_part_in<Renderer: iced_core::Renderer>(
     // shadow and no inner one: the box in the line over the fill and the
     // fill inside the line, as a per-side line round its corners is drawn,
     // so one opaque shape lies on the pixels the box's edge crosses and the
-    // shadow's cells there are never asked to be more than opaque.
+    // shadow's cells there are never asked to be more than opaque. An opaque
+    // line of a part Qt Quick's scene graph draws is laid so too, wherever
+    // its fill ends under it: the line's area over a pixel is the line's,
+    // over the shadow (K269 (3): #e7e8ea where the border covers half of the
+    // pixel and the fill the rest, at 0.75).
     let laid_as_one = match &look.line {
         Some(Lines::Uniform { width, color, .. })
             if !one_shape
                 && inner.is_empty()
                 && !outer.is_empty()
                 && *width > 0.0
-                && look.fill_insets() == [0.0; 4] =>
+                && (look.fill_insets() == [0.0; 4]
+                    || (crate::scale::scene_graph() && color.a >= 1.0)) =>
         {
             fill.filter(|fill| fill.a >= 1.0)
                 .map(|fill| ([*width; 4], [Some(*color); 4], *color, fill))
@@ -1415,11 +1422,12 @@ fn stroke<Renderer: iced_core::Renderer>(
 
 /// How wide a line of `width` is drawn at `scale` physical pixels per
 /// logical one, and the share of its alpha it is drawn at: one narrower
-/// than a physical pixel as one pixel at its share of it, every other as
-/// it is.
+/// than a physical pixel as one pixel at its share of it, every other, and
+/// every line of a part Qt Quick's scene graph draws
+/// ([`crate::scale::with_scene_graph`]), as it is.
 fn band(width: f32, scale: f32) -> (f32, f32) {
     let share = width * scale;
-    if share > 0.0 && share < 1.0 {
+    if share > 0.0 && share < 1.0 && !crate::scale::scene_graph() {
         (1.0 / scale, share)
     } else {
         (width, 1.0)

@@ -518,9 +518,16 @@ where
         tree.diff(&*slot);
     }
 
-    /// The panel in the middle of `room`: as large as its parts need within
-    /// its sizes and the room, then each part in it.
+    /// The panel in the middle of `room`, the window's, which below scale 1
+    /// is taken as KDE lays a window ([`crate::scale::window_length`]), the
+    /// overlay Kirigami places a dialog in: as large as its parts need
+    /// within its sizes and the room, then each part in it.
     fn panel(&mut self, trees: &mut [Tree], renderer: &Renderer, room: Size) -> layout::Node {
+        let scale = crate::scale::current();
+        let room = Size::new(
+            crate::scale::window_length(room.width, scale),
+            crate::scale::window_length(room.height, scale),
+        );
         let look = &self.look;
         let [_, body, title, footer, close] = &mut self.parts;
         let [body_tree, title_tree, footer_tree, close_tree] = trees else {
@@ -1039,7 +1046,8 @@ where
                     fill(renderer, covered, scrim);
                 }
                 renderer.with_translation(Vector::new(0.0, shift), |renderer| {
-                    crate::scale::with_widget(bounds, || {
+                    // Kirigami's panel, an item of Qt Quick's scene graph.
+                    crate::scale::with_scene_graph(|| {
                         paint_part(renderer, bounds, &self.look.panel);
                     });
                     let style = renderer::Style {

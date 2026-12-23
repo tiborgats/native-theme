@@ -43,6 +43,25 @@ thread_local! {
     /// Whether the frame being painted is a view's whose line lies in a
     /// column of its own beside the view's child ([`with_frame_column`]).
     static FRAME_COLUMN: Cell<bool> = const { Cell::new(false) };
+    /// Whether the part being painted is one Qt Quick's scene graph draws
+    /// ([`with_scene_graph`]).
+    static SCENE_GRAPH: Cell<bool> = const { Cell::new(false) };
+}
+
+/// `draw` of a part Qt Quick's scene graph draws in KDE (a Kirigami item's
+/// background), restored after it as [`with_scale`] does: below scale 1 its
+/// line is a box's edge at s × its logical place, each physical pixel at the
+/// part of it the line covers, not Qt's 1 px pen, and nothing clips it to a
+/// widget's span (kde-more.md K269 (3), K412: the dialog's 1 px border one
+/// partial physical pixel at 0.75, #e7e8ea where it covers half of it, the
+/// fill from ceil(s (x + 1)) in 48 of 48 cases).
+pub(crate) fn with_scene_graph<R>(draw: impl FnOnce() -> R) -> R {
+    with(&WIDGET, None, || with(&SCENE_GRAPH, true, draw))
+}
+
+/// Whether a [`with_scene_graph`] holds now.
+pub(crate) fn scene_graph() -> bool {
+    SCENE_GRAPH.with(Cell::get)
 }
 
 /// `draw` of a frame whose per-side line lies in a column of its own,
@@ -173,6 +192,21 @@ pub(crate) fn on_window(bounds: Rectangle, scale: f32) -> Rectangle {
         width: logical(device(bounds.width)),
         height: logical(device(bounds.height)),
     }
+}
+
+/// The logical length of a window `length` long at `scale` below 1 as KDE
+/// lays it (rule WIN): r(r(s × `length`) / s), r(v) = floor(v + 0.5), s
+/// the stated decimal ([`device_scale`]), the size of a Kirigami window's
+/// overlay a dialog is placed in (kde-more.md K412: 801 is 802 at 0.6 and
+/// 0.5, 799 is 798 at 0.6 and 800 at 0.5); `length` itself at 1 and above,
+/// or where the scale is not finite and above 0.
+pub(crate) fn window_length(length: f32, scale: f32) -> f32 {
+    if !(scale.is_finite() && scale > 0.0 && scale < 1.0) {
+        return length;
+    }
+    let s = device_scale(scale);
+    let device = (s * f64::from(length) + 0.5).floor();
+    (device / s + 0.5).floor() as f32
 }
 
 /// A widget's device span along one axis at `scale` below 1, as KDE lays a

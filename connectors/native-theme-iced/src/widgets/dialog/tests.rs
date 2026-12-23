@@ -976,7 +976,7 @@ fn at_four_fifths_the_titles_ink_lies_within_a_row_of_kdes() -> TestResult {
         assert!((last - 1..=last).contains(&ink_last), "{what}");
         off += usize::from(ink_top != top || ink_last != last);
     }
-    assert_eq!(off, 6, "places off by a row of 10");
+    assert_eq!(off, 5, "places off by a row of 10");
     Ok(())
 }
 
@@ -1007,6 +1007,102 @@ fn the_panel_and_its_title_stand_as_kirigamis() -> TestResult {
         }
     }
     assert_eq!(odd, [true; 2], "an odd room each way");
+    Ok(())
+}
+
+/// Below scale 1 Kirigami's dialog stands in the window's overlay, which is
+/// the window's logical size as KDE lays a window (rule WIN): r(r(s × v) /
+/// s), r(v) = floor(v + 0.5), 801 is 802 at 0.6 and 0.5, 799 is 798 at 0.6
+/// and 800 at 0.5; the panel at `Math.round((overlay − panel) / 2)` in it,
+/// and drawn at s × that place, its fill from the device column ceil(s (x +
+/// 1)) and the device row ceil(s (y + 1)) (kde-more.md K412, K269 (3);
+/// `out_p21f_k269_place.txt`, 48 of 48: at 0.75 x 304 and 305 fill from 229
+/// and 230, at 0.5 x 305 from 153), the pixel before it the 1 px border
+/// (#ced1d4 at 1) over the part of it the border covers and the fill over
+/// the rest, as Qt Quick draws a rectangle's border (K269 (3) at 0.75:
+/// #dadddf, #e7e8ea and #f3f4f4 where it covers three quarters, half and a
+/// quarter of it, over the fill #ffffff).
+#[test]
+fn below_one_the_panel_stands_in_the_overlay_as_kirigamis() -> TestResult {
+    for (scale, window, overlay) in [
+        (0.6_f32, (801.0_f32, 601.0_f32), (802.0_f32, 602.0_f32)),
+        (0.6, (799.0, 599.0), (798.0, 598.0)),
+        (0.5, (801.0, 601.0), (802.0, 602.0)),
+        (0.5, (799.0, 599.0), (800.0, 600.0)),
+        (0.75, (800.0, 600.0), (800.0, 600.0)),
+        (0.75, (801.0, 601.0), (801.0, 601.0)),
+        (0.75, (799.0, 599.0), (799.0, 599.0)),
+    ] {
+        let (mut window, panel, _) = placed_in(101.0, Size::new(window.0, window.1), scale)?;
+        let what = format!("{overlay:?} at {scale}: {panel:?}");
+        for (at, room, size) in [
+            (panel.x, overlay.0, panel.width),
+            (panel.y, overlay.1, panel.height),
+        ] {
+            assert_eq!(at, ((room - size) / 2.0 + 0.5).floor(), "{what}");
+        }
+        let now = Instant::now();
+        let _ = window.redraw_at(now);
+        let _ = window.redraw_at(now + Duration::from_secs(2));
+        let shot = window.shot(scale);
+        let s = crate::scale::device_scale(scale);
+        let device = |v: f32| (s * f64::from(v)).floor() as u32;
+        let (middle_x, middle_y) = (
+            device(panel.x + panel.width / 2.0),
+            device(panel.y + panel.height / 2.0),
+        );
+        let fill = window
+            .pixel(&shot, scale, middle_x, middle_y)
+            .ok_or("no pixel")?;
+        for (v, along_x) in [(panel.x, true), (panel.y, false)] {
+            let end = s * f64::from(v + 1.0);
+            let first = (end - 1e-9).ceil();
+            // The pixel before the fill's first: the border over its part
+            // `share` of it, the fill over the rest, where the panel holds
+            // it whole.
+            let (before, share) = (first - 1.0, end - (first - 1.0));
+            let at = |i: f64| {
+                let i = i as u32;
+                if along_x {
+                    window.pixel(&shot, scale, i, middle_y)
+                } else {
+                    window.pixel(&shot, scale, middle_x, i)
+                }
+            };
+            let off = |p: Option<[u8; 3]>, want: [f64; 3]| {
+                p.map_or(f64::MAX, |p| {
+                    (p.iter().zip(want))
+                        .map(|(got, want)| (f64::from(*got) - want).abs())
+                        .fold(0.0, f64::max)
+                })
+            };
+            let whole = fill.map(f64::from);
+            let way = if along_x { "column" } else { "row" };
+            assert!(
+                off(at(first), whole) <= 1.0,
+                "{what}: the fill on {way} {first}: {:?}",
+                at(first)
+            );
+            if share < 1.0 - 1e-9 && s * f64::from(v) <= before + 1e-9 {
+                let line = [0xce_u8, 0xd1, 0xd4].map(f64::from);
+                let mut mixed = whole;
+                for (mixed, line) in mixed.iter_mut().zip(line) {
+                    *mixed = line * share + *mixed * (1.0 - share);
+                }
+                // tiny-skia covers the pixel in quarters (the class E row
+                // on tiny-skia's quarters): a share off them an eighth of
+                // the step from the line to the fill off at most.
+                let quarters = (share * 4.0 - (share * 4.0).round()).abs() < 1e-6;
+                let step = (whole[0] - line[0]).abs();
+                let held = if quarters { 2.0 } else { step / 8.0 + 1.0 };
+                assert!(
+                    off(at(before), mixed) <= held,
+                    "{what}: {way} {before} at the border's share {share}: {:?} for {mixed:?}",
+                    at(before)
+                );
+            }
+        }
+    }
     Ok(())
 }
 
