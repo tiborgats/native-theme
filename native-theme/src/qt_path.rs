@@ -252,11 +252,9 @@ impl QtPath {
         if !(fits_top && fits_bottom && fits_left && fits_right) {
             return None;
         }
-        Some(corner_path(
-            rect,
-            [top_left, top_right, bottom_right, bottom_left],
-            order,
-        ))
+        // A radius the fitting cut to 0 on one axis makes its corner square on both.
+        let corners = [top_left, top_right, bottom_right, bottom_left].map(square);
+        Some(corner_path(rect, corners, order))
     }
 
     /// The path `QPainterPath::addRoundedRect(QRectF(x, y, w, h), rx, ry)` adds with the radii
@@ -488,8 +486,9 @@ fn usable(points: &[Point]) -> bool {
     points.iter().flatten().all(|v| v.abs() < IGNORED_FROM)
 }
 
-/// The coverage of a fill or a wide pen ([`qt_fill_path`], [`qt_wide_pen_path`]), of 255, per
-/// device pixel.
+/// The coverage of a fill, a wide pen, a rectangle's brush or a wide line ([`qt_fill_path`],
+/// [`qt_wide_pen_path`], [`crate::qt_fill_rect`], [`crate::qt_wide_line`]), of 255, per device
+/// pixel.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct QtPathCoverage {

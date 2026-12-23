@@ -1087,6 +1087,22 @@ fn a_box_with_a_radius_per_corner() -> TestResult {
         "the right side's pen, 80 to 82 at scale 2"
     );
     assert!(covers(&pen, 79, 30, 0), "inside the pen");
+    let thin = QtPath::rounded_box(
+        [0.0, 0.0, 0.0, 10.0],
+        [[1e-10, 2.0], [0.0; 2], [0.0; 2], [0.0; 2]],
+        QtBoxPath::TopClockwise,
+    )
+    .ok_or("a box of no width")?;
+    let point = |e: Option<&QtPathElement>| match e {
+        Some(&(QtPathElement::MoveTo(p) | QtPathElement::LineTo(p))) => Some(p),
+        Some(&QtPathElement::CubicTo(_, _, p)) => Some(p),
+        None => None,
+    };
+    assert_eq!(
+        point(thin.elements().first()),
+        point(thin.elements().last()),
+        "a radius the fitting cuts to 0 across squares its corner: the box stays closed"
+    );
     Ok(())
 }
 

@@ -278,6 +278,17 @@ fn the_rectangle_route_s_edge_cases() -> TestResult {
         cases += 1;
     }
     assert_eq!(cases, 8);
+    let clip = DevicePixels::new(0, 0, 9, 9);
+    let past = qt_fill_rect(
+        [-5.0, -5.0, 100.0, 100.0],
+        QtRectCall::DrawRect,
+        1.0,
+        [0.0; 2],
+        true,
+        clip,
+    )
+    .ok_or("None")?;
+    assert_eq!(past.pixels, clip, "held inside the clip, no column past it");
     Ok(())
 }
 

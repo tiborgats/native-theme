@@ -591,7 +591,8 @@ fn antialiased(edges: QtFillEdges, bounds: DevicePixels) -> Option<QtPathCoverag
         top.checked_div(UNIT)?,
         bottom.checked_div(UNIT)?.min(bounds.bottom),
     );
-    let mut coverage = QtPathCoverage::zeroed(DevicePixels::new(il, first, ir, last))?;
+    let right = ir.min(bounds.right);
+    let mut coverage = QtPathCoverage::zeroed(DevicePixels::new(il, first, right, last))?;
     for row in first..=last {
         let from = row.checked_mul(UNIT)?;
         let tall = from
