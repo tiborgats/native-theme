@@ -796,7 +796,10 @@ pub struct FaceLineMetrics {
     /// and no leading (kde-more.md K321 and KP-5, measured on six faces at 9
     /// to 24 px, strikes with gaps between their sizes among them). Taken only
     /// where the strikes' sizes rise strictly, each ascent and descent summing
-    /// above 0; two strikes of one size were not measured. A real colour face
+    /// above 0; two strikes of one size were not measured, nor a table listing
+    /// its strikes out of order, a strike of two sizes or one whose ascender
+    /// is not above 0 or whose descender is above 0, which the reader refuses
+    /// with the cause. A real colour face
     /// of several strikes, and strikes held as PNG in one, were not measured
     /// either and are read by the same rule (Noto Color Emoji, one PNG strike,
     /// follows it). `None` for every other face.

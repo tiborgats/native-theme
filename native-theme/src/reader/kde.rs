@@ -1206,7 +1206,7 @@ enum EmbeddedBitmaps {
     /// strikes.
     Strikes(Vec<StrikeLineMetrics>),
     /// A `CBLC` table's, with these strikes, in order of size
-    /// ([`super::usable_color_strikes`]).
+    /// ([`cblc_strikes`]).
     ColorStrikes(Vec<StrikeLineMetrics>),
     /// Of a kind for which what FreeType does was not measured: the cause.
     Unmeasured(&'static str),
@@ -1216,29 +1216,26 @@ enum EmbeddedBitmaps {
 /// as Qt tells them: an `EBLC`, `CBLC` or `bdat` table that is not empty
 /// (`QFontEngine::initializeHeightMetrics` at qtbase v6.12.1 tests
 /// `!getSfntTable(…).isEmpty()`), so a table of no bytes counts as absent.
-/// A `CBLC` table's strikes, beside an `EBLC` table or not, in order of
-/// size, where their sizes rise strictly; a `bdat` table's from its `bloc`
-/// table, read as an `EBLC` table, where the face has no `EBLC` table
-/// (kde-more.md K321 and KP-5, measured: each as the face's line, the
-/// `bdat` face's as the same face's with `EBLC` and `EBDT`, `CBLC` strikes
-/// with gaps between their sizes too). Not measured, so of none: a `CBLC`
-/// table with no usable strike or with two of one size, a `bdat` table
-/// without `bloc` or beside `EBLC`. A real colour face of several strikes,
+/// A `CBLC` table's strikes, beside an `EBLC` table or not, where the table
+/// lists them in rising order of size and each is of the kind measured
+/// ([`cblc_strikes`]); a `bdat` table's from its `bloc` table, read as an
+/// `EBLC` table, where the face has no `EBLC` table (kde-more.md K321 and
+/// KP-5, measured: each as the face's line, the `bdat` face's as the same
+/// face's with `EBLC` and `EBDT`, `CBLC` strikes with gaps between their
+/// sizes too). Not measured, so of none: a `CBLC` table with no strike, with
+/// a strike of two sizes, of an ascender not above 0 or a descender above 0,
+/// with two strikes of one size, its strikes out of order, or fewer whole
+/// records than it counts; a `bdat` table without `bloc` or beside `EBLC`.
+/// A real colour face of several strikes,
 /// and PNG strikes in one, were not measured and are read by the same rule
 /// (FaceLineMetrics::color_strikes).
 #[cfg(any(test, feature = "system-fonts"))]
 fn embedded_bitmaps<'a>(table: impl Fn(&[u8; 4]) -> Option<&'a [u8]>) -> EmbeddedBitmaps {
     let stated = |tag| table(tag).filter(|bytes| !bytes.is_empty());
     if let Some(cblc) = stated(b"CBLC") {
-        let mut strikes = eblc_strikes(cblc);
-        strikes.sort_by_key(|strike| strike.ppem);
-        return if super::usable_color_strikes(&strikes) {
+        return cblc_strikes(cblc).map_or_else(EmbeddedBitmaps::Unmeasured, |strikes| {
             EmbeddedBitmaps::ColorStrikes(strikes)
-        } else {
-            EmbeddedBitmaps::Unmeasured(
-                "the face has colour bitmaps with no usable strike, or with two of one size",
-            )
-        };
+        });
     }
     match (stated(b"bdat"), stated(b"EBLC")) {
         (Some(_), Some(_)) => EmbeddedBitmaps::Unmeasured(
@@ -1264,29 +1261,87 @@ fn embedded_bitmaps<'a>(table: impl Fn(&[u8; 4]) -> Option<&'a [u8]>) -> Embedde
 /// A record the table does not hold whole ends the list.
 #[cfg(any(test, feature = "system-fonts"))]
 fn eblc_strikes(eblc: &[u8]) -> Vec<StrikeLineMetrics> {
-    const HEADER: usize = 8;
-    const RECORD: usize = 48;
-    let count = eblc
-        .get(4..8)
-        .and_then(|bytes| bytes.try_into().ok())
-        .map(u32::from_be_bytes)
-        .and_then(|count| usize::try_from(count).ok());
-    let records = eblc
-        .get(HEADER..)
-        .into_iter()
-        .flat_map(|records| records.as_chunks::<RECORD>().0);
-    count
-        .map(|count| records.take(count))
+    bitmap_size_records(eblc)
         .into_iter()
         .flatten()
-        .filter_map(|record| {
-            let signed = |at: usize| record.get(at).map(|byte| i32::from(byte.cast_signed()));
-            let (ascender, descender) = (signed(16)?, signed(17)?);
-            let (ppem_x, ppem_y) = (*record.get(44)?, *record.get(45)?);
-            (ppem_x == ppem_y && ascender > descender)
-                .then(|| StrikeLineMetrics::new(ppem_x, ascender, descender.saturating_neg()))
+        .map_while(|record| record)
+        .filter(|&(ascender, descender, ppem_x, ppem_y)| ppem_x == ppem_y && ascender > descender)
+        .map(|(ascender, descender, ppem, _)| {
+            StrikeLineMetrics::new(ppem, ascender, descender.saturating_neg())
         })
         .collect()
+}
+
+/// The strikes of a `CBLC` table (laid out as an `EBLC` table's, [`eblc_strikes`]), each
+/// record as it stands: the ones kde-more.md K321 and KP-5 measured, every strike of one size
+/// in both directions, its ascender above 0 and its descender 0 or below, their sizes rising
+/// strictly in the table's own order, and every record the table counts held whole. Else the
+/// cause: a table that counts no strike, or holds fewer whole records than it counts; a strike
+/// of two sizes, or with an ascender or a descender of the other sign; two strikes of one size,
+/// or strikes out of order. A strike that is dropped changes which strike FreeType takes at the
+/// sizes below it, so none is.
+#[cfg(any(test, feature = "system-fonts"))]
+fn cblc_strikes(cblc: &[u8]) -> Result<Vec<StrikeLineMetrics>, &'static str> {
+    const NONE: &str = "the face has colour bitmaps with no strike";
+    let records = bitmap_size_records(cblc).ok_or(NONE)?;
+    let mut strikes: Vec<StrikeLineMetrics> = Vec::new();
+    for record in records {
+        let (ascender, descender, ppem_x, ppem_y) = record
+            .ok_or("the face has colour bitmaps whose table holds fewer strikes than it counts")?;
+        if ppem_x != ppem_y {
+            return Err("the face has colour bitmaps with a strike of two sizes");
+        }
+        if ascender <= 0 || descender > 0 {
+            return Err(
+                "the face has colour bitmaps with a strike whose ascender is not above 0 or \
+                 whose descender is above 0",
+            );
+        }
+        match strikes.last() {
+            Some(last) if last.ppem == ppem_x => {
+                return Err("the face has colour bitmaps with two strikes of one size");
+            }
+            Some(last) if last.ppem > ppem_x => {
+                return Err("the face has colour bitmaps whose strikes are not in order of size");
+            }
+            _ => {}
+        }
+        strikes.push(StrikeLineMetrics::new(
+            ppem_x,
+            ascender,
+            descender.saturating_neg(),
+        ));
+    }
+    if strikes.is_empty() {
+        return Err(NONE);
+    }
+    Ok(strikes)
+}
+
+/// The `BitmapSize` records an `EBLC` (or `CBLC`, `bloc`) table counts, each its horizontal
+/// `ascender` and `descender` (at 16 and 17) and its `ppemX` and `ppemY` (at 44 and 45), or
+/// `None` for each the table does not hold whole, so the list is as long as the count; `None`
+/// where the table holds no count (OpenType, "EBLC": the number of strikes at 4, then from 8
+/// one record of 48 bytes each).
+#[cfg(any(test, feature = "system-fonts"))]
+fn bitmap_size_records(table: &[u8]) -> Option<impl Iterator<Item = Option<(i32, i32, u8, u8)>>> {
+    const HEADER: usize = 8;
+    const RECORD: usize = 48;
+    let count = table
+        .get(4..8)
+        .and_then(|bytes| bytes.try_into().ok())
+        .map(u32::from_be_bytes)?;
+    let mut whole = table
+        .get(HEADER..)
+        .unwrap_or_default()
+        .as_chunks::<RECORD>()
+        .0
+        .iter();
+    Some((0..count).map(move |_| {
+        let record = whole.next()?;
+        let signed = |at: usize| record.get(at).map(|byte| i32::from(byte.cast_signed()));
+        Some((signed(16)?, signed(17)?, *record.get(44)?, *record.get(45)?))
+    }))
 }
 
 /// A face's line metrics from its `head`, `hhea` and OS/2 tables, as Qt

@@ -1045,12 +1045,14 @@ fn bitmap_faces_of_the_kinds_k321_measured_give_their_line_metrics() -> TestResu
         Ok(FaceLineMetrics::new(2048, 1900, 500).with_color_strikes([emoji_strike])),
         "Noto Color Emoji"
     );
-    // A `CBLC` table's strikes are taken in order of size.
+    // A `CBLC` table whose strikes are out of order was not measured.
     let reversed: Vec<_> = NEW_SUNG_STRIKES.into_iter().rev().collect();
     let reversed = eblc_table(&reversed)?;
     assert_eq!(
         embedded_bitmaps(|tag| (tag == b"CBLC").then_some(reversed.as_slice())),
-        EmbeddedBitmaps::ColorStrikes(strikes.to_vec())
+        EmbeddedBitmaps::Unmeasured(
+            "the face has colour bitmaps whose strikes are not in order of size"
+        )
     );
     Ok(())
 }
@@ -1058,13 +1060,22 @@ fn bitmap_faces_of_the_kinds_k321_measured_give_their_line_metrics() -> TestResu
 /// What FreeType gives the bitmap faces kde-more.md K321 did not measure, so such a face gives
 /// none, with the cause (limits.md, the fonts' line metrics): a `bdat` table without `bloc` or
 /// beside `EBLC`; an `EBLC` table whose face has `hhea` and the typo pair both 0 and 0, or
-/// `USE_TYPO_METRICS` with a typo pair of 0 and 0; a `CBLC` table with two strikes of one size,
-/// with no strike whose ascent and descent sum above 0, or with none (KP-5).
+/// `USE_TYPO_METRICS` with a typo pair of 0 and 0; a `CBLC` table with no strike, with a strike
+/// of two sizes or one whose ascender is not above 0 or whose descender is above 0 (a flat one
+/// among others too), with two strikes of one size (where one of them would be dropped from an
+/// `EBLC` table too), with its strikes out of order, or holding fewer whole records than it
+/// counts (KP-5): a strike left out would change the strike taken at the sizes below it.
 #[test]
 fn an_unmeasured_bitmap_face_gives_no_line_metrics() -> TestResult {
     const NO_TYPO: &str = "the face has embedded bitmaps and no typo pair FreeType can take";
-    const NO_STRIKE: &str =
-        "the face has colour bitmaps with no usable strike, or with two of one size";
+    const NO_STRIKE: &str = "the face has colour bitmaps with no strike";
+    const TWO_SIZES: &str = "the face has colour bitmaps with a strike of two sizes";
+    const OF_THE_OTHER_SIGN: &str = "the face has colour bitmaps with a strike whose ascender is \
+                                     not above 0 or whose descender is above 0";
+    const ONE_SIZE: &str = "the face has colour bitmaps with two strikes of one size";
+    const OUT_OF_ORDER: &str = "the face has colour bitmaps whose strikes are not in order of size";
+    const SHORT: &str =
+        "the face has colour bitmaps whose table holds fewer strikes than it counts";
     let head = head_table(1024);
     let hhea = hhea_table(900, -159, 6);
     let zero_typo = os2_table(0, [0, 0, 0], [900, 124]);
@@ -1097,22 +1108,47 @@ fn an_unmeasured_bitmap_face_gives_no_line_metrics() -> TestResult {
         assert_eq!(found, EmbeddedBitmaps::Unmeasured(cause), "{tags:?}");
         assert_eq!(read(&hhea, &zero_typo, &found), Err(cause), "{tags:?}");
     }
-    let twice = eblc_table(&[(9, -2, 11, 11), (10, -2, 11, 11)])?;
-    let flat = eblc_table(&[(0, 0, 11, 11)])?;
-    for cblc in [twice, flat, eblc_table(&[])?] {
+    let mut short = eblc_table(&[(9, -2, 11, 11), (10, -2, 12, 12)])?;
+    short.splice(4..8, 6_u32.to_be_bytes());
+    let mut cut = eblc_table(&[(9, -2, 11, 11), (10, -2, 12, 12)])?;
+    cut.truncate(8 + 48 + 47);
+    for (strikes, cause) in [
+        (eblc_table(&[(9, -2, 11, 11), (10, -2, 11, 11)])?, ONE_SIZE),
+        (
+            eblc_table(&[(9, -2, 11, 11), (0, 0, 11, 11)])?,
+            OF_THE_OTHER_SIGN,
+        ),
+        (eblc_table(&[(9, -2, 11, 11), (10, -2, 11, 12)])?, TWO_SIZES),
+        (
+            eblc_table(&[(9, -2, 11, 11), (0, 0, 12, 12), (10, -3, 13, 13)])?,
+            OF_THE_OTHER_SIGN,
+        ),
+        (eblc_table(&[(0, 0, 11, 11)])?, OF_THE_OTHER_SIGN),
+        (eblc_table(&[(9, 2, 11, 11)])?, OF_THE_OTHER_SIGN),
+        (eblc_table(&[(-1, -9, 11, 11)])?, OF_THE_OTHER_SIGN),
+        (
+            eblc_table(&[(10, -3, 13, 13), (9, -2, 11, 11)])?,
+            OUT_OF_ORDER,
+        ),
+        (short, SHORT),
+        (cut, SHORT),
+        (eblc_table(&[])?, NO_STRIKE),
+    ] {
         assert_eq!(
-            embedded_bitmaps(|tag| (tag == b"CBLC").then_some(cblc.as_slice())),
-            EmbeddedBitmaps::Unmeasured(NO_STRIKE)
+            embedded_bitmaps(|tag| (tag == b"CBLC").then_some(strikes.as_slice())),
+            EmbeddedBitmaps::Unmeasured(cause),
+            "{strikes:?}"
         );
     }
     Ok(())
 }
 
 /// KP-5 (measured, `kde-measure/k266-k267/out_p5_m43cblc_x1.txt`): `CBLC` tables whose strikes
-/// leave gaps between their sizes give their strikes in order of size, as a table of consecutive
-/// strikes does: AR PL New Sung's strikes kept at 11 and 16 (9, -2; 13, -3), at 11, 13 and 16, and
-/// all six with 11's ascender and descender 8 and -1 and 16's 15 and -5. The preset's test
-/// `colour_strikes_with_gaps_lay_kp5_s_lines` lays KP-5's figures from them.
+/// leave gaps between their sizes give their strikes, as a table of consecutive strikes does:
+/// AR PL New Sung's strikes kept at 11 and 16 (9, -2; 13, -3), at 11, 13 and 16, and all six
+/// with 11's ascender and descender 8 and -1 and 16's 15 and -5. The preset's test
+/// `colour_strikes_with_gaps_lay_kp5_s_lines` lays KP-5's figures from them. The same strikes
+/// out of order were not measured, and are refused.
 #[test]
 fn colour_strikes_with_gaps_between_their_sizes_are_read() -> TestResult {
     let strike = |(ascender, descender, ppem, _): (i8, i8, u8, u8)| {
@@ -1120,15 +1156,21 @@ fn colour_strikes_with_gaps_between_their_sizes_are_read() -> TestResult {
     };
     let [s11, s12, s13, s14, s15, s16] = NEW_SUNG_STRIKES;
     let changed = [(8, -1, 11, 11), s12, s13, s14, s15, (15, -5, 16, 16)];
-    for records in [vec![s11, s16], vec![s16, s13, s11], changed.to_vec()] {
+    for records in [vec![s11, s16], vec![s11, s13, s16], changed.to_vec()] {
         let cblc = eblc_table(&records)?;
-        let mut strikes: Vec<_> = records.into_iter().map(strike).collect();
-        strikes.sort_by_key(|strike| strike.ppem);
+        let strikes: Vec<_> = records.into_iter().map(strike).collect();
         assert_eq!(
             embedded_bitmaps(|tag| (tag == b"CBLC").then_some(cblc.as_slice())),
             EmbeddedBitmaps::ColorStrikes(strikes)
         );
     }
+    let out_of_order = eblc_table(&[s16, s13, s11])?;
+    assert_eq!(
+        embedded_bitmaps(|tag| (tag == b"CBLC").then_some(out_of_order.as_slice())),
+        EmbeddedBitmaps::Unmeasured(
+            "the face has colour bitmaps whose strikes are not in order of size"
+        )
+    );
     Ok(())
 }
 
@@ -1137,8 +1179,7 @@ fn colour_strikes_with_gaps_between_their_sizes_are_read() -> TestResult {
 /// (`QFontEngine::initializeHeightMetrics` at qtbase v6.12.1).
 #[test]
 fn an_empty_bitmap_table_is_no_embedded_bitmap() {
-    const NO_STRIKE: &str =
-        "the face has colour bitmaps with no usable strike, or with two of one size";
+    const NO_STRIKE: &str = "the face has colour bitmaps with no strike";
     let bytes: &[u8] = &[0, 2, 0, 0];
     let empty: &[u8] = &[];
     for (tag, found) in [
