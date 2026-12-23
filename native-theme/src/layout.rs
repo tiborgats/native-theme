@@ -104,7 +104,9 @@ pub enum DialogDefaultButton {
     /// No default button: none is drawn apart, and Return and Enter press
     /// no button.
     None,
-    /// The first of the application's buttons of this role, in its order.
+    /// The first of the application's buttons of this role, in the order
+    /// the application adds them (Save in Save, Ok, Cancel); no default
+    /// button where the application has none of that role (K374).
     Role(DialogButtonRole),
 }
 

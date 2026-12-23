@@ -2618,54 +2618,53 @@ kde-more.md `(KDE Kn)`; the decision is in the work folder's reviews/design-batc
 reviews/design-probes-p1p8.md, the figures in the row. Read at the egui lane's head dbdcee5bf.
 
 - [ ] [error 0.8.3] (KDE K282) egui, marks: Shift with a key is measured, MATCH, where `Rows::row`'s doc says
-      "Shift with another key than Tab, not measured, acts as the key alone" (KA1-4). Decided:
+      "Shift with another key than Tab, not measured, acts as the key alone" (K282). Decided:
       reviews/design-batch-triage.md §3.3 item 10. Lane: egui.
-- [ ] [error 0.8.3] (KDE K286) egui, verify (KP-8): replaced rows keep the body's scroll offset (clamped to
+- [ ] [error 0.8.3] (KDE K286) egui, verify (K355): replaced rows keep the body's scroll offset (clamped to
       the rows left); the focus coming back by Tab with no current cell makes the first enabled row's first
       cell current, unselected, and scrolls nothing; Down then selects the next row. Decided:
-      reviews/design-probes-p1p8.md §3.3 item 6. Lane: egui; no file of the crate cites KP-8 at dbdcee5bf.
+      reviews/design-probes-p1p8.md §3.3 item 6. Lane: egui; no file of the crate cites K355 at dbdcee5bf.
 - [ ] [error 0.8.3] (KDE K287) egui, marks: the row made current where every row after a removed current row
-      is disabled is measured, MATCH (KA1-9), where `Table::rows_removed`'s doc says "where every row after
+      is disabled is measured, MATCH (K287), where `Table::rows_removed`'s doc says "where every row after
       them is disabled, not measured, the nearest before them that is not". Decided:
       reviews/design-batch-triage.md §3.3 item 10. Lane: egui.
-- [ ] [error 0.8.3] (KDE K289) egui, a sort or a move (M14, KA1-11): `Table::rows_reordered`, told in the pass
+- [ ] [error 0.8.3] (KDE K289) egui, a sort or a move (M14, K289): `Table::rows_reordered`, told in the pass
       after the change with `rows_key` kept: the current item and a pending choice move with the item; nothing
       is chosen anew and nothing scrolls; shown in the showcase if its table sorts. Decided:
       reviews/design-batch-triage.md §2.3, §3.3 item 4. Lane: egui; no `rows_reordered` in the crate at
       dbdcee5bf (gpui's part is built, a04a93673, iced's 801977a41).
-- [ ] [error 0.8.3] (KDE K290) egui, marks: Ctrl with PageDown and PageUp is measured, MATCH (KA1-12), where
+- [ ] [error 0.8.3] (KDE K290) egui, marks: Ctrl with PageDown and PageUp is measured, MATCH (K290), where
       `Rows::row`'s doc says "Ctrl with PageDown or PageUp is not measured, the same rule applied"; the
       showcase list's Ctrl keys already match. Decided: reviews/design-batch-triage.md §3.3 item 10. Lane:
       egui.
 - [ ] [error 0.8.3] (KDE K291) egui, marks: Tab and Shift+Tab past two or more disabled rows side by side, and
-      Shift+Tab wrapping onto a disabled last row, are measured, MATCH (KA1-13), where `Rows::row`'s doc says
+      Shift+Tab wrapping onto a disabled last row, are measured, MATCH (K291), where `Rows::row`'s doc says
       "not measured, the same rule applied". Decided: reviews/design-batch-triage.md §3.3 item 10. Lane: egui.
-- [ ] [error 0.8.3] (KDE K293) egui, verify (KP-2): the showcase's `list_keys` with no current item: Left,
+- [ ] [error 0.8.3] (KDE K293) egui, verify (K349): the showcase's `list_keys` with no current item: Left,
       Right, Ctrl+PageUp, Ctrl+PageDown, PageUp, PageDown, Down and Ctrl+Down each select the first enabled
       row; its "plain ones not measured" mark goes. Decided: reviews/design-probes-p1p8.md §3.3 item 7. Lane:
-      egui; the triage's part (§3.3 item 3) is built (c2ce5bae1), and no file of the crate cites KP-2 at
+      egui; the triage's part (§3.3 item 3) is built (c2ce5bae1), and no file of the crate cites K349 at
       dbdcee5bf.
-- [ ] [error 0.8.3] (KDE K298) egui, verify (KP-7): tests of `Table::rows_removed` with blocks: the place
+- [ ] [error 0.8.3] (KDE K298) egui, verify (K354): tests of `Table::rows_removed` with blocks: the place
       above the view (the new current row n rows above it); the block starting before the current row; and the
-      place past the new last row (K298: row 9 current with row 10 disabled of 12, the view at the top; KP-7:
+      place past the new last row (K298: row 9 current with row 10 disabled of 12, the view at the top; K354:
       rows 20 to 29 and rows 5 to 22 of 40), which must end at the new end and leave no reveal pending; per
       pixel, in the test's own row heights: the place cut at the top is brought to the top, wholly shown
       nothing, below its bottom to the view's bottom; a fix only if one fails. Decided:
       reviews/design-probes-p1p8.md §3.3 item 3. Lane: egui; the triage's verify of X1 is built (eca82470b)
-      and the probe ruling's X1 sentence (§3.3 item 4, dbdcee5bf); at dbdcee5bf KP-7 is cited in the doc and
-      the README alone, by no test.
-- [ ] [error 0.8.3] (KDE K304) egui, verify: a disabled row's icon against the row's colours (M27, KA2-1; the
+      and the probe ruling's X1 sentence (§3.3 item 4, dbdcee5bf); at dbdcee5bf K354 is cited, by its draft name, in the
+      doc and the README alone, by no test.
+- [ ] [error 0.8.3] (KDE K304) egui, verify: a disabled row's icon against the row's colours (M27, K304; the
       model gives the disabled icon, K224). Decided: reviews/design-batch-triage.md §2.16, §3.3 item 9. Lane:
-      egui; no file of the crate cites K304 or KA2-1 at dbdcee5bf.
-- [ ] [error 0.8.3] (KDE K308) egui, verify: a selected cell leaves the grid line as it is (M31, KA2-5).
-      Decided: reviews/design-batch-triage.md §2.8, §3.3 item 9. Lane: egui; no file of the crate cites K308
-      or KA2-5 at dbdcee5bf.
-- [ ] [error 0.8.3] (KDE K310) egui, verify: one check at scale 2 (M33, KA2-7), where the harness can draw at
+      egui; no file of the crate cites K304 at dbdcee5bf.
+- [ ] [error 0.8.3] (KDE K308) egui, verify: a selected cell leaves the grid line as it is (M31, K308).
+      Decided: reviews/design-batch-triage.md §2.8, §3.3 item 9. Lane: egui; no file of the crate cites K308 at dbdcee5bf.
+- [ ] [error 0.8.3] (KDE K310) egui, verify: one check at scale 2 (M33, K310), where the harness can draw at
       2. Decided: reviews/design-batch-triage.md §2.8, §3.3 item 9. Lane: egui; no file of the crate cites
-      K310 or KA2-7 at dbdcee5bf.
-- [ ] [error 0.8.3] (KDE K319) egui, verify: a disabled box fades as an enabled one (M41, KA2-16), where the
+      K310 at dbdcee5bf.
+- [ ] [error 0.8.3] (KDE K319) egui, verify: a disabled box fades as an enabled one (M41, K319), where the
       crate draws the check fade. Decided: reviews/design-batch-triage.md §3.3 item 9. Lane: egui; no file of
-      the crate cites K319 or KA2-16 at dbdcee5bf.
+      the crate cites K319 at dbdcee5bf.
 - [ ] [error 0.8.3] (KDE K323) egui, after the core's `TextWidthFace` for a variable face at its default
       instance (the core's entry of K323): `fonts/bounding.rs` as gpui's `widgets/bounding.rs`: no fallback
       for a variable face whose asked weight and slant are the face's own; a text with a bidi control takes
@@ -2680,17 +2679,19 @@ reviews/design-probes-p1p8.md, the figures in the row. Read at the egui lane's h
       role (`DialogButtonRole`), text and, where the application names one, icon, beside `dialog::buttons`
       (native-theme-egui-widgets' `dialog.rs`), which stays the two-button form; the buttons in the order `DialogWidget::button_places` gives (the application's own where it gives `None`), at
       the end `dialog.button_align` names (`DialogButtonAlign`; kde-breeze `End`; `None` keeping today's trailing
-      end), `button_gap` apart, mirrored right to left (KP-P20.2); the pressed button told by the application's
-      index. The default button: draw what `dialog.default_button` states (`DialogDefaultButton`, core round 26); kde-breeze states `None` (KP-P20.3): none drawn apart,
-      Return and Enter press nothing, Escape rejects and closes; a theme's `Role`, the first of the application's
-      buttons of that role drawn as the default and pressed by Return and Enter. Shown: the showcase's dialog demo with a row of more
+      end), `button_gap` apart, mirrored right to left (K376); the pressed button told by the application's
+      index. The default button: draw what `dialog.default_button` states (`DialogDefaultButton`, core round 26); kde-breeze states `Some(DialogDefaultButton::None)`
+      (K377): none drawn apart, Return and Enter press nothing, Escape rejects and closes; a theme's `Role`: the
+      first of the application's buttons of that role, in the order the application adds them (Save in Save, Ok,
+      Cancel), drawn as the default and pressed by Return and Enter, and no default button where the application
+      has none of that role (K374); unstated (`None`): today's behaviour. Shown: the showcase's dialog demo with a row of more
       than two roles (Help, OK, Apply, Cancel), its Widget Info line, compared side by side. Tests in a footer of
       inner width W and padding p (`footer_padding`, 8 for kde-breeze), boxes 84 x 34, gap 6: the i-th button from
-      the trailing end at x = W - p - 84 - 90 i, right to left x' = W - x - w with the same widths (KP-P20.1,
-      KP-P20.2). Decided: reviews/design-dialog-buttons-l2.md §1.4, amended after P20 (one block, Action last, no
+      the trailing end at x = W - p - 84 - 90 i, right to left x' = W - x - w with the same widths (K375,
+      K376). Decided: reviews/design-dialog-buttons-l2.md §1.4, amended after P20 (one block, Action last, no
       default button). Lane: egui; no file of the crate reads `button_roles`, `button_places`, `button_align` or `default_button` (the core's
       part built in core round 25).
-- [ ] [error 0.8.3] (KDE K325) egui, where a centred text starts across (KP-3): the labels the widgets place
+- [ ] [error 0.8.3] (KDE K325) egui, where a centred text starts across (K350): the labels the widgets place
       themselves start at the core's pen (`fonts::qt_centred_pen_x`, built in the core, cfb16ab59), a button
       with an icon and a tool button with text beside its icon at the core's places; egui rounds a text's
       position to the pixel grid in places: there the limits row L-5 (class U) in the probe ruling's wording.
@@ -2699,32 +2700,31 @@ reviews/design-probes-p1p8.md, the figures in the row. Read at the egui lane's h
 - [ ] [error 0.8.3] (KDE K326) egui's date picker (`date_picker.rs`, `date_picker/grid.rs`): a Sunday that is
       today keeps the holiday colour #800000, bold, where KDE's paint order puts it over today's #9b59b6;
       verify, fix if today's colour wins. Decided: reviews/design-batch-triage.md §2.17, §3.3 item 8. Lane:
-      egui; no file of the crate cites K326 or KA7-1 at dbdcee5bf.
+      egui; no file of the crate cites K326 at dbdcee5bf.
 - [ ] [error 0.8.3] (KDE K327) egui's date picker: the line under the names ends by K334's device-pixel rule,
       in place of K242's "one device pixel short at every scale"; right to left the arrows' icons are swapped.
       Decided: reviews/design-batch-triage.md §2.17, §3.3 item 8 (as gpui's item 12). Lane: egui; no file of
-      the crate cites K327 or KA7-2 at dbdcee5bf.
+      the crate cites K327 at dbdcee5bf.
 - [ ] [error 0.8.3] (KDE K328) egui's date picker compared with the row and built where it differs: the
       arrows' hover line at once on enter and about 100 to 110 ms out; the year button checked while its popup
       is open; the today button's three looks. Decided: reviews/design-batch-triage.md §2.17, §3.3 item 8.
-      Lane: egui; no file of the crate cites K328 or KA7-3 at dbdcee5bf.
+      Lane: egui; no file of the crate cites K328 at dbdcee5bf.
 - [ ] [error 0.8.3] (KDE K330) egui's date picker, verify: after a click on the month's or the year's arrow
-      the focus goes to the day grid (M52, KA7-5: KDE's press gives no widget the focus). Decided:
-      reviews/design-batch-triage.md §2.17, §3.3 item 8. Lane: egui; no file of the crate cites K330 or KA7-5
+      the focus goes to the day grid (M52, K330: KDE's press gives no widget the focus). Decided:
+      reviews/design-batch-triage.md §2.17, §3.3 item 8. Lane: egui; no file of the crate cites K330
       at dbdcee5bf.
 - [ ] [error 0.8.3] (KDE K334) egui: (1) the date picker's names' ground and the line under them by the
-      device-pixel rule (M56, KA7-9), in place of K242's "one device pixel short at every scale"; (4) verify
+      device-pixel rule (M56, K334), in place of K242's "one device pixel short at every scale"; (4) verify
       the dialog's title beside the close button at y = 8 + ceil((34 - h) / 2), h the title's height
       (`dialog.rs`). Decided: reviews/design-batch-triage.md §2.17, §3.3 items 8 and 9. Lane: egui; no file of
-      the crate cites K334 or KA7-9 at dbdcee5bf.
+      the crate cites K334 at dbdcee5bf.
 - [ ] [error 0.8.3] (KDE K336) egui, verify: the widgets' number field (`spin_box.rs`) against K270 and the
-      row (M58, KA7-11; Qt Quick's `SpinBox` differs, and the crate follows Qt Widgets). Decided:
-      reviews/design-batch-triage.md §2.14, §2.17, §3.3 item 9. Lane: egui; no file of the crate cites K336 or
-      KA7-11 at dbdcee5bf.
+      row (M58, K336; Qt Quick's `SpinBox` differs, and the crate follows Qt Widgets). Decided:
+      reviews/design-batch-triage.md §2.14, §2.17, §3.3 item 9. Lane: egui; no file of the crate cites K336 at dbdcee5bf.
 - [ ] [error 0.8.3] (KDE K341) egui, the tab's focus line, where its tabs can close or elide: as gpui's
       (centred in the text rect, the label's bounding width with 0.5 each side; under an elided label the
       drawn text, D3 not copied, limits row L-6, class F). Decided: reviews/design-batch-triage.md §2.18, §3.3
-      item 7. Lane: egui; no file of the crate cites K341 or KA7-16 at dbdcee5bf.
+      item 7. Lane: egui; no file of the crate cites K341 at dbdcee5bf.
 
 ### native-theme-gpui connector
 
@@ -2996,25 +2996,25 @@ K330 that design run 15's limits row holds is in that row's entry under *Limits:
 connectors/native-theme-gpui/README.md*.
 
 - [ ] [error 0.8.3] (KDE K279) gpui's "not measured" for M4, whether a model view acts as the item widget,
-      becomes measured: the item widgets' rules hold for model views (KA1-1, 53 of 53 pairs), cited where the
+      becomes measured: the item widgets' rules hold for model views (K279, 53 of 53 pairs), cited where the
       crate's docs and limits rows say it. Decided: reviews/design-batch-triage.md §3.2 item 14 (marks). Lane:
-      gpui; no file of the crate cites K279 or KA1-1 at 5c65addd4.
+      gpui; no file of the crate cites K279 at 5c65addd4.
 - [ ] [error 0.8.3] (KDE K288) gpui, verify: a removal in a disabled view makes the successor current and
-      selected and scrolls it into view as in an enabled one (M13, KA1-10); one test with the row's figures, a
+      selected and scrolls it into view as in an enabled one (M13, K288); one test with the row's figures, a
       fix only if it fails (K288's verdict: gpui has no gate on it). Decided: reviews/design-batch-triage.md
-      §3.2 item 13. Lane: gpui; no test of the crate cites K288 or KA1-10 at 5c65addd4.
-- [ ] [error 0.8.3] (KDE K299) gpui, marks: a press on an unfocused view (M25, KA1-21) is measured, MATCH
+      §3.2 item 13. Lane: gpui; no test of the crate cites K288 at 5c65addd4.
+- [ ] [error 0.8.3] (KDE K299) gpui, marks: a press on an unfocused view (M25, K299) is measured, MATCH
       (K276's rules), where the crate says not measured. Decided: reviews/design-batch-triage.md §3.2 item 14.
-      Lane: gpui; no file of the crate cites K299 or KA1-21 at 5c65addd4.
-- [ ] [error 0.8.3] (KDE K300) gpui, marks: the other presses (M26, KA1-22) are measured, MATCH for K276's
+      Lane: gpui; no file of the crate cites K299 at 5c65addd4.
+- [ ] [error 0.8.3] (KDE K300) gpui, marks: the other presses (M26, K300) are measured, MATCH for K276's
       rules, where the crate says not measured. Decided: reviews/design-batch-triage.md §3.2 item 14. Lane:
       gpui; its right and middle press as a left one is built (5a91313d1, a91d9fd6a), the one place the crate
-      cites K300 or KA1-22 at 5c65addd4.
-- [ ] [error 0.8.3] (KDE K302) gpui, marks: scale 2, light and right to left (M1, M2, M3, KA1-24) are
+      cites K300 at 5c65addd4.
+- [ ] [error 0.8.3] (KDE K302) gpui, marks: scale 2, light and right to left (M1, M2, M3, K302) are
       measured, MATCH, where the crate says not measured; not measured stays scale 1.25, and light and right
       to left for M4 to M26 but M8 and X1. Decided: reviews/design-batch-triage.md §3.2 item 14. Lane: gpui;
-      no file of the crate cites K302 or KA1-24 at 5c65addd4.
-- [ ] [error 0.8.3] (KDE K303) gpui, the scroll after a press on a row (KP-1, rule R1): a press on a row
+      no file of the crate cites K302 at 5c65addd4.
+- [ ] [error 0.8.3] (KDE K303) gpui, the scroll after a press on a row (K348, rule R1): a press on a row
       scrolls nothing; one double-click interval (`timings.double_click_ms`) after it the view scrolls the
       least that shows the then current item whole. `TableMirror` (`cell_pressed` chooses the row without
       `reveal`; the press, in a row table and in a cell table, starts the wait; at its end `reveal` of the
@@ -3024,20 +3024,20 @@ connectors/native-theme-gpui/README.md*.
       ruling's L-1 (class M, all three connectors; D once probe P1b is in). Decided:
       reviews/design-probes-p1p8.md §2.1, §3.2 items 1 and 2, §5. Lane: gpui; no file of the crate reads
       `double_click_ms` at 5c65addd4 (iced's part is built, b495ee64a).
-- [ ] [error 0.8.3] (KDE K304) gpui, verify: a disabled row's icon against the row's colours (M27, KA2-1; the
+- [ ] [error 0.8.3] (KDE K304) gpui, verify: a disabled row's icon against the row's colours (M27, K304; the
       model gives the disabled icon, K224). Decided: reviews/design-batch-triage.md §2.16, §3.2 item 13. Lane:
-      gpui; no file of the crate cites K304 or KA2-1 at 5c65addd4.
-- [ ] [error 0.8.3] (KDE K308) gpui, verify: a selected cell leaves the grid line as it is (M31, KA2-5); the
+      gpui; no file of the crate cites K304 at 5c65addd4.
+- [ ] [error 0.8.3] (KDE K308) gpui, verify: a selected cell leaves the grid line as it is (M31, K308); the
       core's citation is built (7d3a45cdb). Decided: reviews/design-batch-triage.md §2.8, §3.2 item 13. Lane:
-      gpui; no file of the crate cites K308 or KA2-5 at 5c65addd4.
-- [ ] [error 0.8.3] (KDE K310) gpui, verify: one check at scale 2 (M33, KA2-7: the model's 1 logical px line
+      gpui; no file of the crate cites K308 at 5c65addd4.
+- [ ] [error 0.8.3] (KDE K310) gpui, verify: one check at scale 2 (M33, K310: the model's 1 logical px line
       and the table's 0.5 logical inside stroke), where the harness can draw at 2; the core's citation is
       built (7d3a45cdb). Decided: reviews/design-batch-triage.md §2.8, §3.2 item 13. Lane: gpui; no file of
-      the crate cites K310 or KA2-7 at 5c65addd4.
-- [ ] [error 0.8.3] (KDE K319) gpui, verify: a disabled box fades as an enabled one (M41, KA2-16), where the
+      the crate cites K310 at 5c65addd4.
+- [ ] [error 0.8.3] (KDE K319) gpui, verify: a disabled box fades as an enabled one (M41, K319), where the
       crate draws the check fade; the core's doc of `indicator_passes` is built (7d3a45cdb, 8486e1d47), L-2
       withdrawn (5e91b7965). Decided: reviews/design-batch-triage.md §3.2 item 13. Lane: gpui; no file of the
-      crate cites K319 or KA2-16 at 5c65addd4.
+      crate cites K319 at 5c65addd4.
 - [ ] [error 0.8.3] (KDE K323) gpui, after the core's `TextWidthFace` for a variable face at its default
       instance (the core's entry of K323): `widgets/bounding.rs` no longer falls back for a variable face
       whose asked weight and slant are the face's own; a text with a bidi control takes the right-to-left
@@ -3063,18 +3063,20 @@ connectors/native-theme-gpui/README.md*.
       role (`DialogButtonRole`), text and, where the application names one, icon, beside `Dialog::buttons`
       (`widgets/overlay.rs`), which stays the two-button form; the buttons in the order `DialogWidget::button_places` gives (the application's own where it gives `None`), at
       the end `dialog.button_align` names (`DialogButtonAlign`; kde-breeze `End`; `None` keeping today's trailing
-      end), `button_gap` apart, mirrored right to left (KP-P20.2); the pressed button told by the application's
-      index. The default button: draw what `dialog.default_button` states (`DialogDefaultButton`, core round 26); kde-breeze states `None` (KP-P20.3): none drawn apart,
-      Return and Enter press nothing, Escape rejects and closes; a theme's `Role`, the first of the application's
-      buttons of that role drawn as the default and pressed by Return and Enter. Shown: the showcase's dialog demo with a row of more
+      end), `button_gap` apart, mirrored right to left (K376); the pressed button told by the application's
+      index. The default button: draw what `dialog.default_button` states (`DialogDefaultButton`, core round 26); kde-breeze states `Some(DialogDefaultButton::None)`
+      (K377): none drawn apart, Return and Enter press nothing, Escape rejects and closes; a theme's `Role`: the
+      first of the application's buttons of that role, in the order the application adds them (Save in Save, Ok,
+      Cancel), drawn as the default and pressed by Return and Enter, and no default button where the application
+      has none of that role (K374); unstated (`None`): today's behaviour. Shown: the showcase's dialog demo with a row of more
       than two roles (Help, OK, Apply, Cancel), its Widget Info line, compared side by side. Tests in a footer of
       inner width W and padding p (`footer_padding`, 8 for kde-breeze), boxes 84 x 34, gap 6: the i-th button from
-      the trailing end at x = W - p - 84 - 90 i, right to left x' = W - x - w with the same widths (KP-P20.1,
-      KP-P20.2). Decided: reviews/design-dialog-buttons-l2.md §1.4, amended after P20 (one block, Action last, no
+      the trailing end at x = W - p - 84 - 90 i, right to left x' = W - x - w with the same widths (K375,
+      K376). Decided: reviews/design-dialog-buttons-l2.md §1.4, amended after P20 (one block, Action last, no
       default button). To check, not asserted: where gpui-component's own dialog opens in place of ours, who lays its footer; if
       upstream does, a limits row of class U naming it. Lane: gpui; no file of the crate reads `button_roles`,
       `button_places`, `button_align` or `default_button` (the core's part built in core round 25).
-- [ ] [error 0.8.3] (KDE K325) gpui, where a centred text starts across (KP-3): the labels the widgets centre
+- [ ] [error 0.8.3] (KDE K325) gpui, where a centred text starts across (K350): the labels the widgets centre
       themselves start at the core's pen, a logical value (`fonts::qt_centred_pen_x`, built in the core,
       cfb16ab59); a push button with an icon and a tool button with text beside its icon, where gpui lays them
       itself, take the core's places (`qt_push_button_with_icon_x`, `qt_tool_button_with_icon_x`); compare
@@ -3085,27 +3087,26 @@ connectors/native-theme-gpui/README.md*.
 - [ ] [error 0.8.3] (KDE K326) gpui's date field (`date_field.rs`): a Sunday that is today keeps the holiday
       colour #800000, bold, where KDE's paint order puts it over today's #9b59b6; verify, fix if today's
       colour wins. Decided: reviews/design-batch-triage.md §2.17, §3.2 item 12. Lane: gpui; no file of the
-      crate cites K326 or KA7-1 at 5c65addd4.
+      crate cites K326 at 5c65addd4.
 - [ ] [error 0.8.3] (KDE K327) gpui's date field: the line under the names ends by K334's device-pixel rule,
       in place of K242's "one device pixel short at every scale"; right to left the arrows' icons are swapped.
       The limits part is built (3be0e7923). Decided: reviews/design-batch-triage.md §2.17, §3.2 item 12. Lane:
-      gpui; no file of the crate cites K327 or KA7-2 at 5c65addd4.
+      gpui; no file of the crate cites K327 at 5c65addd4.
 - [ ] [error 0.8.3] (KDE K328) gpui's date field compared with the row and built where it differs: the arrows'
       hover line at once on enter and about 100 to 110 ms out; the year button checked while its popup is
       open; the today button's three looks. Decided: reviews/design-batch-triage.md §2.17, §3.2 item 12
-      ("compare first, build what differs"). Lane: gpui; no file of the crate cites K328 or KA7-3 at
+      ("compare first, build what differs"). Lane: gpui; no file of the crate cites K328 at
       5c65addd4.
 - [ ] [error 0.8.3] (KDE K334) gpui: (1) the date field's names' ground and the line under them by the
-      device-pixel rule (M56, KA7-9), in place of K242's "one device pixel short at every scale"; (4) verify
+      device-pixel rule (M56, K334), in place of K242's "one device pixel short at every scale"; (4) verify
       the dialog's title beside the close button at y = 8 + ceil((34 - h) / 2), h the title's height, at
-      KA7-9's sizes (`overlay/centred.rs`). Decided: reviews/design-batch-triage.md §2.17, §3.2 items 12 and
-      13. Lane: gpui; no file of the crate cites K334 or KA7-9 at 5c65addd4.
+      K334's sizes (`overlay/centred.rs`). Decided: reviews/design-batch-triage.md §2.17, §3.2 items 12 and
+      13. Lane: gpui; no file of the crate cites K334 at 5c65addd4.
 - [ ] [error 0.8.3] (KDE K341) gpui's `tab_bar.rs`, the tab's focus line: with a close button it is centred in
       the text rect (x 8, width W - 36), not in the tab; its width is the label's bounding width with 0.5 each
       side; under an elided label it spans the text that is drawn (KDE's line past the label into the next tab
       is a KDE defect, D3, not copied: limits row L-6, class F, which limits.md does not hold yet). Decided:
-      reviews/design-batch-triage.md §2.18, §3.2 item 11. Lane: gpui; no file of the crate cites K341 or
-      KA7-16 at 5c65addd4.
+      reviews/design-batch-triage.md §2.18, §3.2 item 11. Lane: gpui; no file of the crate cites K341 at 5c65addd4.
 
 #### Upstream PR candidates from v0.5.8 (Tier U)
 
@@ -4776,17 +4777,19 @@ iced's parts of those rows is built.
       role (`DialogButtonRole`), text and, where the application names one, icon, beside `Dialog::footer`
       (`widgets/dialog.rs`), which stays, as `dialog_button_order()` does; the buttons in the order `DialogWidget::button_places` gives (the application's own where it gives `None`), at
       the end `dialog.button_align` names (`DialogButtonAlign`; kde-breeze `End`; `None` keeping today's trailing
-      end), `button_gap` apart, mirrored right to left (KP-P20.2); the pressed button told by the application's
-      index. The default button: draw what `dialog.default_button` states (`DialogDefaultButton`, core round 26); kde-breeze states `None` (KP-P20.3): none drawn apart,
-      Return and Enter press nothing, Escape rejects and closes; a theme's `Role`, the first of the application's
-      buttons of that role drawn as the default and pressed by Return and Enter. Shown: the showcase's dialog demo with a row of more
+      end), `button_gap` apart, mirrored right to left (K376); the pressed button told by the application's
+      index. The default button: draw what `dialog.default_button` states (`DialogDefaultButton`, core round 26); kde-breeze states `Some(DialogDefaultButton::None)`
+      (K377): none drawn apart, Return and Enter press nothing, Escape rejects and closes; a theme's `Role`: the
+      first of the application's buttons of that role, in the order the application adds them (Save in Save, Ok,
+      Cancel), drawn as the default and pressed by Return and Enter, and no default button where the application
+      has none of that role (K374); unstated (`None`): today's behaviour. Shown: the showcase's dialog demo with a row of more
       than two roles (Help, OK, Apply, Cancel), its Widget Info line, compared side by side. Tests in a footer of
       inner width W and padding p (`footer_padding`, 8 for kde-breeze), boxes 84 x 34, gap 6: the i-th button from
-      the trailing end at x = W - p - 84 - 90 i, right to left x' = W - x - w with the same widths (KP-P20.1,
-      KP-P20.2). Decided: reviews/design-dialog-buttons-l2.md §1.4, amended after P20 (one block, Action last, no
+      the trailing end at x = W - p - 84 - 90 i, right to left x' = W - x - w with the same widths (K375,
+      K376). Decided: reviews/design-dialog-buttons-l2.md §1.4, amended after P20 (one block, Action last, no
       default button). Lane: iced; no file of the crate reads `button_roles`, `button_places`, `button_align` or `default_button` (the core's part
       built in core round 25).
-- [ ] [error 0.8.3] (KDE K325) iced, where a centred text starts across (KP-3): the labels the widgets place
+- [ ] [error 0.8.3] (KDE K325) iced, where a centred text starts across (K350): the labels the widgets place
       themselves start at the core's pen (`fonts::qt_centred_pen_x`, built in the core, cfb16ab59), a button
       with an icon and a tool button with text beside its icon at the core's places, where iced lays them
       itself; compare first, build what differs; where iced rounds a text's position below the widget, the
@@ -5456,7 +5459,7 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       kde-more.md K330 (51a324c7c), the press gives no widget the focus, which confirms gpui's code; the row's
       "not known" closes by the design triage (§3.2 item 12), decided, not built yet. The triage: the work
       folder's reviews/design-batch-triage.md §2.17, §3.2 item 12; not built at the gpui lane's head 5c65addd4
-      (no file of the crate cites K330 or KA7-5).
+      (no file of the crate cites K330).
 ### Limits: connectors/native-theme-egui/README.md and the crate's mapping document
 
 - [ ] [error 0.8.3] (limits L59) egui README, Limits: A menu's shortcut keeps one colour hovered, pressed and
