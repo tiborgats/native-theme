@@ -254,7 +254,9 @@ pub fn qt_fill_rect(
 /// `width × scale` device pixels wide, lengthened by half that at each end for
 /// [`QtPenCap::Square`] (the path fill description's second part, 1.6). Two equal mapped ends
 /// lay a square as wide as the pen for [`QtPenCap::Square`] and nothing for
-/// [`QtPenCap::Flat`].
+/// [`QtPenCap::Flat`]. Checked on 40 of Qt's drawings (section L of
+/// `tests/vectors/qt_lines_rects.txt`: both ends, lines of no length, past the image and under a
+/// clip rectangle), every pixel exact.
 ///
 /// `None` where `width × scale` is 1 or less (Qt's thin drawer lays the pen,
 /// [`crate::qt_thin_pen_path`]); for a line neither flat nor upright to 1/64 of a device pixel,

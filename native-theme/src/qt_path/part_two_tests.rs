@@ -780,6 +780,45 @@ fn a_wide_pen_on_single_lines_is_qt_s_draw_line() -> TestResult {
     Ok(())
 }
 
+/// Qt's drawings of 40 wide `drawLine`s, flat and upright, square and flat ends, some of no
+/// length, some past the image or under a clip rectangle, pens of 1.001 to 4.5 at scales 1 to 3:
+/// every non-zero pixel is [`qt_wide_line`]'s (the second part's 1.6).
+#[test]
+fn wide_lines_are_qt_s() -> TestResult {
+    let device = DevicePixels::new(0, 0, 31, 31);
+    let (mut cases, mut pixels, mut wrong) = (0, 0, Vec::new());
+    for (case, f, want) in wide_line_drawings("L")? {
+        let [s, offset, width, cap, ends, clip] = f[..] else {
+            return Err(format!("not an L row: {f:?}").into());
+        };
+        let cap = match cap {
+            "square" => QtPenCap::Square,
+            "flat" => QtPenCap::Flat,
+            _ => return Err(format!("no cap: {cap}").into()),
+        };
+        let [dx, dy] = numbers(offset)[..] else {
+            return Err(format!("no offset: {offset}").into());
+        };
+        let [x1, y1, x2, y2] = numbers(ends)[..] else {
+            return Err(format!("no ends: {ends}").into());
+        };
+        let clip = match &numbers(clip)[..] {
+            [] => device,
+            &[l, t, r, b] => DevicePixels::new(l as i64, t as i64, r as i64, b as i64),
+            _ => return Err(format!("no clip: {clip}").into()),
+        };
+        let (s, width): (f64, f64) = (s.parse()?, width.parse()?);
+        let got = qt_wide_line([x1, y1], [x2, y2], s, [dx, dy], width, cap, clip)
+            .ok_or(format!("None: L {case}"))?;
+        same_pixels(&case, &got, &want, &mut wrong);
+        pixels += want.len();
+        cases += 1;
+    }
+    assert!(wrong.is_empty(), "{} wrong: {:#?}", wrong.len(), wrong);
+    assert_eq!((cases, pixels), (40, 1_497));
+    Ok(())
+}
+
 /// Aliased rectangles (the third part's section 5), on this crate's own Qt drawings: `fillRect`
 /// of a `QRectF` with a brush or a colour and of a `QRect` round their edges half away from zero,
 /// the far ones left out; `drawRect` of a `QRectF` is the rectangle route's aliased branch. Most
