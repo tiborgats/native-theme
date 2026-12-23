@@ -17,8 +17,8 @@ Thank you for your interest in contributing.
 ## Pre-commit gate — `./scripts/check_release.sh`
 
 The script has three modes. At a task's end, run the per-task gate, which
-runs the per-commit subset's steps but leaves to it each test, documentation
-and workspace-MSRV step whose crates, what they build against and include,
+runs the per-commit subset's steps but leaves to it the release check and each
+test, documentation and workspace-MSRV step whose crates, what they build against and include,
 the other files outside the crates that a crate may read, the tools, the
 environment and the step's command are unchanged since that step last passed:
 
@@ -92,7 +92,11 @@ one `skrifa`),
 on Linux the three showcases' tests in CI's runner environment
 (`scripts/run_in_runner_env.sh`, in the feature sets CI tests them with; a
 server outage skips them with a warning),
-`cargo build --examples` for the crates that have examples, the widget-coverage
+`cargo build --examples` for the crates that have examples, the release check
+(`cargo check --release` of every workspace crate and the showcases with the
+default features, of `native-theme-gpui` and its showcase on GPUI Fast, and of
+the iced showcase with `iced_aw`; in `--commit` and the full run only, and in
+CI's feature-combination job), the widget-coverage
 check (`scripts/check_widget_coverage.py`, Python 3.11+), the connector-parity
 check (`scripts/check_connector_parity.py` and its `--self-test`: every
 connector function in each sibling under one signature, and the connectors'
@@ -143,7 +147,8 @@ audits against the cached database with a warning naming its date, or warns
 that the audit did not run where no cached database loads. `--commit` needs
 `cargo-audit` installed too.
 
-`--quick` runs every step `--commit` runs, skipping the same checks (each
+`--quick` runs every step `--commit` runs but the release check, skipping it
+and the same checks (each
 printing `skipped (--quick mode)`), but it leaves to `--commit` each test step
 (the showcases' tests in CI's runner environment among them), each
 `cargo doc` step and the two MSRV checks at the workspace's `rust-version`

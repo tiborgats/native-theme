@@ -2007,10 +2007,19 @@ fn shaped_at(
 /// "Echo" in under Noto Sans is not static Noto Sans Regular; `None` where
 /// it is.
 pub(crate) fn not_static_noto_sans() -> Result<Option<String>, Box<dyn std::error::Error>> {
+    not_static_regular("Echo", "Noto Sans")
+}
+
+/// [`not_static_noto_sans`] for `text` in `asked`: the face iced's font
+/// system draws it in is not static `asked` Regular; `None` where it is.
+pub(crate) fn not_static_regular(
+    text: &str,
+    asked: &'static str,
+) -> Result<Option<String>, Box<dyn std::error::Error>> {
     use iced_widget::graphics::text as graphics;
     use iced_widget::graphics::text::cosmic_text::skrifa::string::StringId;
     use iced_widget::graphics::text::cosmic_text::skrifa::{FontRef, MetadataProvider as _};
-    let (paragraph, _) = noto_sans("Echo")?;
+    let (paragraph, _) = shaped_in(text, asked)?;
     let id = paragraph
         .buffer()
         .layout_runs()
@@ -2034,9 +2043,9 @@ pub(crate) fn not_static_noto_sans() -> Result<Option<String>, Box<dyn std::erro
     let family = named(StringId::FAMILY_NAME);
     let style = named(StringId::SUBFAMILY_NAME);
     let axes = face.axes().len();
-    let fits = family.as_deref() == Some("Noto Sans") && style.as_deref() == Some("Regular");
+    let fits = family.as_deref() == Some(asked) && style.as_deref() == Some("Regular");
     Ok((!fits || axes > 0).then(|| {
-        format!("the face is {family:?} {style:?} with {axes} axes, not static Noto Sans Regular")
+        format!("the face is {family:?} {style:?} with {axes} axes, not static {asked} Regular")
     }))
 }
 

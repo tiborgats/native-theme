@@ -51,7 +51,8 @@
 #                  third code task (unit), counted from the last --commit, on
 #                  a release's last code task, after a lock or toolchain
 #                  change and where a plan names a task structural.
-#   --quick        the per-task gate: --commit's steps, but a test, docs or
+#   --quick        the per-task gate: --commit's steps but the release check
+#                  (cargo check --release), and a test, docs or
 #                  rust-version MSRV step is skipped where its key is
 #                  unchanged since it last passed in --commit or --quick: its
 #                  crates' reach and the files they include, the files
@@ -110,7 +111,8 @@ Usage: scripts/check_release.sh [--commit | --quick] [--no-cache]
                  task (unit), counted from the last --commit, on a release's
                  last code task, after a lock or toolchain change and where
                  a plan names a task structural
-  --quick        the per-task gate: --commit's steps, but a test, docs or
+  --quick        the per-task gate: --commit's steps but the release check
+                 (cargo check --release), and a test, docs or
                  rust-version MSRV step is skipped where its crates, what
                  they build against and include, the other files outside
                  the crates but those QUICK_UNREAD lists (step_cache.sh),
@@ -156,8 +158,9 @@ if [[ $NO_CACHE && ! $COMMIT_MODE && ! $QUICK_MODE ]]; then
     usage >&2
     exit 2
 fi
-# --quick runs --commit's steps: every per-commit skip below holds for it, at
-# its condition (COMMIT_MODE). MODE_FLAG names the mode in the texts.
+# --quick runs --commit's steps but the release check: every per-commit skip
+# below holds for it, at its condition (COMMIT_MODE). MODE_FLAG names the mode
+# in the texts.
 MODE_FLAG=""
 if [[ $QUICK_MODE ]]; then
     COMMIT_MODE=1
@@ -836,6 +839,11 @@ for crate in $WORKSPACE_CRATES; do
     CACHE_INPUTS["strict-panic ($crate)"]="@rust:$crate $STRICT_PANIC_INPUTS"
     CACHE_INPUTS["docs, private items ($crate)"]="@rust:$crate"
 done
+# The release check reads every workspace crate; on GPUI Fast the gpui
+# connector, with iced_aw the iced connector.
+CACHE_INPUTS["release check (workspace, examples)"]="@rust:$(paste -sd, <<<"$WORKSPACE_CRATES")"
+CACHE_INPUTS["release check (native-theme-gpui, gpui-fast, examples)"]="@rust:native-theme-gpui"
+CACHE_INPUTS["release check (native-theme-iced, iced_aw, examples)"]="@rust:native-theme-iced"
 
 # The tool versions every key's base holds. Returns 1 where a tool's version
 # cannot be read: no key may hold its error in place of its version.
@@ -1332,11 +1340,13 @@ run_check "K251 replay ran (native-theme, Linux features)" \
     k251_replay_ran -p native-theme --features "$NT_FEATURES"
 # The iced connector's figures in Noto Sans (K251's widths, K257's and
 # K258's natural widths and spaces, K259's rows, K260's forms, K263's ends
-# of a label, K266's text tool buttons' heights) are checked
-# only where the face iced's font system draws Noto Sans in is static Noto
-# Sans Regular (drop_down::tests::not_static_noto_sans), and otherwise pass
-# with a line "skipped: ... not static Noto Sans Regular" in their captured
-# output. A release is checked with them run: this step runs those tests
+# of a label, K266's text tool buttons' heights, its Hack row in Hack, the
+# width of K252's focus line) are
+# checked only where the face iced's font system draws Noto Sans in is
+# static Noto Sans Regular (drop_down::tests::not_static_noto_sans), Hack
+# in static Hack Regular for the Hack row (not_static_regular), and
+# otherwise pass with a line "skipped: ... not static Noto Sans Regular"
+# (or "Hack Regular") in their captured output. A release is checked with them run: this step runs those tests
 # with their output shown and fails on that line.
 iced_noto_figures_ran() {
     local output
@@ -1351,15 +1361,17 @@ iced_noto_figures_ran() {
         widgets::button::tests::a_text_tool_button_is_k258s_width_from_7_to_14_pt \
         widgets::button::tests::a_text_tool_buttons_space_is_k258s_whatever_its_text \
         widgets::button::tests::k266s_text_tool_buttons_at_other_fonts \
+        widgets::button::tests::k266s_text_tool_button_in_hack \
         widgets::tab_bar::tests::a_tabs_label_is_qts_natural_width_from_7_to_14_pt \
-        widgets::tab_bar::tests::a_tabs_label_stands_on_k259s_row 2>&1); then
+        widgets::tab_bar::tests::a_tabs_label_stands_on_k259s_row \
+        widgets::tab_bar::tests::the_focus_line_follows_k252_from_7_to_14_pt 2>&1); then
         printf "%s\n" "$output"
         return 1
     fi
-    if printf "%s\n" "$output" | grep "not static Noto Sans Regular"; then
+    if printf "%s\n" "$output" | grep -E "not static (Noto Sans|Hack) Regular"; then
         return 1
     fi
-    if ! printf "%s\n" "$output" | grep -q "test result: ok. 12 passed"; then
+    if ! printf "%s\n" "$output" | grep -q "test result: ok. 14 passed"; then
         printf "%s\n" "$output"
         return 1
     fi
@@ -1639,6 +1651,32 @@ for crate in $WORKSPACE_CRATES; do
     fi
     run_check "examples ($crate)" cargo build -p "$crate" --examples
 done
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Section: release check
+#
+# The checks, lints, tests and docs above build with debug assertions on, so
+# code that compiles only with them passes them all and fails in a user's
+# release build (native-theme-iced used iced's renderer for `()`, which iced
+# has in debug builds alone, for a day, 2026-12-16). Every workspace crate and
+# the showcases with the default features, the gpui connector and its showcase
+# again on GPUI Fast, the core the default features leave out, and the iced
+# showcase with iced_aw, which they leave out too: cargo skips, unasked, an
+# example whose required features are off. Only a check: nothing is optimised
+# or linked. Its artifacts are the release profile's own, shared with no step
+# above, so --quick leaves it to --commit.
+# ─────────────────────────────────────────────────────────────────────────────
+print_section "Release check"
+if [[ $QUICK_MODE ]]; then
+    print_skipped "Release check"
+else
+    run_check "release check (workspace, examples)" \
+        cargo check --release --workspace --lib --bins --examples
+    run_check "release check (native-theme-gpui, gpui-fast, examples)" \
+        cargo check --release -p native-theme-gpui --lib --examples --features gpui-fast
+    run_check "release check (native-theme-iced, iced_aw, examples)" \
+        cargo check --release -p native-theme-iced --examples --features iced_aw
+fi
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Section: widget coverage

@@ -794,7 +794,9 @@ fn the_focus_line_lies_under_the_label() -> TestResult {
 /// in a tab whose centre stands on a whole pixel, x1 - x0 is W rounded up
 /// to an even number, as Qt's rule gives with the fractional natural width
 /// (K252's spans 21, 23, 27, 27 at 7 to 10 pt are a tab 255 wide, its
-/// centre on a half pixel).
+/// centre on a half pixel). That width is skipped, with a line "skipped:
+/// ... not static Noto Sans Regular", where the face is not static Noto
+/// Sans Regular; the rest is asserted in any face.
 #[test]
 fn the_focus_line_follows_k252_from_7_to_14_pt() -> TestResult {
     use native_theme::{FontSize, OsFont, SystemOverrides};
@@ -821,7 +823,11 @@ fn the_focus_line_follows_k252_from_7_to_14_pt() -> TestResult {
         (13.5, 32.0, 31.0),
         (14.0, 34.0, 32.0),
     ];
-    let noto = crate::widgets::drop_down::tests::not_static_noto_sans()?.is_none();
+    let not_noto = crate::widgets::drop_down::tests::not_static_noto_sans()?;
+    if let Some(reason) = &not_noto {
+        println!("skipped: the line's width against Qt's rule: {reason}");
+    }
+    let noto = not_noto.is_none();
     let mut wrong = Vec::new();
     for (points, high, row) in readings {
         let r = at_points(points);

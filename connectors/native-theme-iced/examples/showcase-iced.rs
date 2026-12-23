@@ -10817,6 +10817,57 @@ fn unfocused_pair_route(
     })
 }
 
+/// The route of a home of `list.item_focus` asked with `FOCUSED`, or with
+/// `FOCUSED|DISABLED`, of the Basic list, or of its table where `table`, as
+/// `r` states it: the frame `widgets::List` draws round its current row,
+/// and `widgets::Table` round its current cell in the cell's box without
+/// its grid lines, while the view holds the focus, asked with the row's
+/// flags and `FOCUSED` (kde-more.md K267, K275 (5)), or that the part is
+/// unstated there. `None` for a home of another part.
+fn list_focus_route(r: &native_theme::ResolvedTheme, home: &str, table: bool) -> Option<String> {
+    let (flags, field) = [
+        (
+            "FOCUSED|DISABLED",
+            WidgetState::FOCUSED | WidgetState::DISABLED,
+        ),
+        ("FOCUSED", WidgetState::FOCUSED),
+    ]
+    .into_iter()
+    .find_map(|(name, flags)| {
+        let field = home.strip_prefix(&format!("list.item_focus({name})."))?;
+        Some((flags, field.to_owned()))
+    })?;
+    let part = r
+        .list
+        .item_focus(native_theme::ListQuery::new(flags).variant(list_kind(table)));
+    let (widget, what) = if table {
+        (
+            "widgets::Table",
+            "the current cell, in its box without its grid lines",
+        )
+    } else {
+        ("widgets::List", "the current row")
+    };
+    let stated = match field.as_str() {
+        "fill" => part.stated.contains(PartStated::FILL),
+        "stroke.color" | "stroke.width" => part.stated.contains(PartStated::STROKE),
+        "corners" => part.stated.contains(PartStated::CORNERS),
+        "margin.top" => part.stated.contains(PartStated::MARGIN_TOP),
+        "margin.right" => part.stated.contains(PartStated::MARGIN_RIGHT),
+        "margin.bottom" => part.stated.contains(PartStated::MARGIN_BOTTOM),
+        "margin.left" => part.stated.contains(PartStated::MARGIN_LEFT),
+        _ => return None,
+    };
+    Some(if stated {
+        format!(
+            "{widget}: the frame round {what} while the view holds the focus, {home}, over the \
+             highlight and the content"
+        )
+    } else {
+        format!("not drawn: {home} is unstated; {widget} frames {what} with none there")
+    })
+}
+
 /// The route of a font or length home `home` of the Basic list, or of its
 /// table where `table`, on the element of id `id` as `shown`: what
 /// `widgets::List` or `widgets::Table` lays out or draws of it, naming what
@@ -13043,7 +13094,8 @@ fn iced_route(state: &State, element: &ShowcaseElement, home: &str) -> String {
     let route = if under("basic.list.scrollbar") {
         list_bar_route(r, home)
     } else if list {
-        unfocused_pair_route(r, home, table)
+        list_focus_route(r, home, table)
+            .or_else(|| unfocused_pair_route(r, home, table))
             .or_else(|| list_layout_route(Shown::of(state), id, home, table))
     } else if tab_element(id) {
         tab_home_route(r, id, home)
@@ -16466,8 +16518,10 @@ fn basic_list(state: &State) -> Element<'_, Message> {
 /// columns, Name and Size, that share the width inside its frame, over
 /// [`BASIC_TABLE_ROWS`]; its titles in `list.header_label(NONE)`'s size,
 /// line box and font, its cells in `list.item_label(NONE)`'s. A click on a
-/// header sorts by its column ([`Message::BasicTableSorted`]). A line
-/// naming the home where the connector maps no table of the theme.
+/// header sorts by its column ([`Message::BasicTableSorted`]); each row's
+/// key is its place in [`BASIC_TABLE_ROWS`], so the current row follows its
+/// item through a sort, as KDE's does (kde-more.md K289). A line naming the
+/// home where the connector maps no table of the theme.
 fn basic_table(state: &State) -> Element<'_, Message> {
     use native_theme_iced::widgets::{Column, Sort, Table};
     let r = state.shown();
@@ -16510,6 +16564,7 @@ fn basic_table(state: &State) -> Element<'_, Message> {
         Ok(table) => table
             .on_sort(Message::BasicTableSorted)
             .on_deselect(Message::BasicTableDeselected)
+            .row_keys((0..BASIC_TABLE_ROWS.len()).map(at))
             .id("basic-table"),
         Err(unmapped) => {
             return text(format!("The table is not drawn: {unmapped}"))
@@ -34715,6 +34770,40 @@ mod tests {
         );
         if !info.lines().any(|line| line.trim() == want) || !want.contains("button_floor") {
             return Err(format!("the Buttons info does not say {want:?}:\n{info}"));
+        }
+        Ok(())
+    }
+
+    /// The Basic list's and table's Widget Info say what `widgets::List` and
+    /// `widgets::Table` draw of `list.item_focus` ([`list_focus_route`]; its
+    /// colours are routed from the contract's export):
+    /// under kde-breeze its line, width, margins and corners round the
+    /// current row and cell, `FOCUSED` and on the disabled row
+    /// `FOCUSED|DISABLED` (K267, K275 (5)); under adwaita, which states no
+    /// line, that it is not drawn.
+    #[test]
+    fn the_focus_frame_routes_follow_the_theme() -> Result<(), String> {
+        for (preset, drawn) in [("kde-breeze", true), ("adwaita", false)] {
+            let state = loaded(preset, false);
+            for (id, home) in [
+                ("basic.list.row_1", "list.item_focus(FOCUSED).stroke.width"),
+                ("basic.list.row_1", "list.item_focus(FOCUSED).margin.left"),
+                ("basic.table.row_1", "list.item_focus(FOCUSED).stroke.width"),
+                (
+                    "basic.list.row_3",
+                    "list.item_focus(FOCUSED|DISABLED).stroke.width",
+                ),
+            ] {
+                let element = elements::element(id).ok_or(id)?;
+                if !element.homes.iter().any(|listed| listed == home) {
+                    return Err(format!("{id} lists no {home}"));
+                }
+                let line = iced_route(&state, element, home);
+                let framed = line.contains("the frame round");
+                if framed != drawn || (!drawn && !line.starts_with("not drawn")) {
+                    return Err(format!("{preset}, {id}, {home}: {line}"));
+                }
+            }
         }
         Ok(())
     }

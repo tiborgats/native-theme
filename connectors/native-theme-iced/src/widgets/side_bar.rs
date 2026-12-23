@@ -161,6 +161,7 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
             ),
             rtl: r.context.direction == Direction::Rtl,
             keys: Keys::SideBar,
+            double_click: None,
         },
         margin,
         padding,
@@ -194,13 +195,26 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
 ///
 /// The width is `width()` where set, else `sidebar.width` where the theme
 /// states one, else the widest row's; the height fills its room, as
-/// `iced_aw`'s side bar does.
+/// `iced_aw`'s side bar does. A side bar as wide as its widest row (no
+/// `width()`, no `sidebar.width` stated), in a row of shrinking height
+/// (inside a scrollable) beside an item that fills the row's width, is laid
+/// at no height, and draws and takes nothing: iced lays it against the
+/// height the row has reached before it lays the item that sets that
+/// height (iced_core 0.14.0 `layout/flex.rs`, `resolve`). Give the row a
+/// height there.
 ///
 /// A press on a row chooses it and gives the side bar the focus, as an
-/// item view takes it (a press on the scroll bar gives none); while it
+/// item view takes it (a press on the scroll bar gives none); a right or
+/// middle press as a list's ([`super::List`]; kde-more.md K300, measured on
+/// a list, not on the page list), going on to what is round the side bar
+/// after it, and outside the side bar leaving its focus; a press scrolls
+/// nothing, then or later: the wait after which a list or a table shows
+/// its current row whole (kde-more.md K303, KP-1) was measured on a list
+/// and a table, not on the page list, and a side bar starts none; while it
 /// holds the focus Up, Down, Home and End choose the row above, below, the
 /// first and the last, on every press, repeats too, and scroll it into
-/// view. The focus shows as the panel's focused look and as
+/// view; Page Up and Page Down go on to what is round it (KDE's page list's
+/// page keys not measured, K278). The focus shows as the panel's focused look and as
 /// `sidebar.container(FOCUSED)`'s ring round the panel where the theme
 /// states one, else the theme's `focus_ring` (none on KDE, whose item views
 /// draw none).
@@ -226,9 +240,10 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
 /// the first row, Down or End on the last, leaves it unselected and the
 /// page unchanged, KA1-23; Space not measured in a side bar: a list's,
 /// K271). A disabled chosen row is drawn unselected too,
-/// framed in #222528 in dark, the list's (K275 (5); a side bar's disabled
-/// item not measured), whether disabled later or from the start (from the
-/// start not measured: Qt makes no disabled row current, K275 (1)).
+/// framed in #222528 in dark, the list's (K275 (5), K311: KDE's page list
+/// frames its disabled current item so), whether disabled later or from
+/// the start (from the start the frame not measured: KDE's page list makes
+/// a disabled item named by code current and unselected, K311).
 ///
 /// A section header is the caller's element, laid like a row without an
 /// icon, in `sidebar.section_header(NONE)`'s colour where the theme states
