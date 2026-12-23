@@ -2117,9 +2117,10 @@ fn the_side_bars_line_below_a_pixel_is_qts_pen_in_its_column() -> Mapped<()> {
 }
 
 /// A scroll bar's thumb below scale 1 (K172, P21c): K344's pen #212828 at
-/// alpha 0.2 (dark #faf8fa) 1 wide on the thumb's edge, the fill to the
-/// line's centre (`Center`), the thumb from 7 to 15: each pixel within 3
-/// steps of KDE's at 0.9 to 0.5, light and dark, left and right.
+/// alpha 0.2 (dark #faf8fa) on the thumb's edge, the fill to the line's
+/// centre (`Center`), the thumb from 7 to 15: each pixel within 3 steps of
+/// KDE's at 0.9 to 0.5, light and dark, left and right, the pen 1 wide and
+/// as kde-breeze states it, 1.001 (Breeze's frame pen, probe G7, KG-7.1).
 #[test]
 fn a_scroll_bar_thumb_below_a_pixel_is_qts_antialiased_pen() -> Mapped<()> {
     let thumb = Rectangle::new(Point::new(7.0, 0.0), Size::new(8.0, 40.0));
@@ -2232,8 +2233,10 @@ fn a_scroll_bar_thumb_below_a_pixel_is_qts_antialiased_pen() -> Mapped<()> {
             ],
         ),
     ];
-    let misses = frame_misses(&edges, |edge| edge_part(edge, 1.0))?;
-    assert!(misses.is_empty(), "{misses:#?}");
+    for width in [1.0, 1.001] {
+        let misses = frame_misses(&edges, |edge| edge_part(edge, width))?;
+        assert!(misses.is_empty(), "{width}: {misses:#?}");
+    }
     Ok(())
 }
 

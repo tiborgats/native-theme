@@ -1394,15 +1394,24 @@ impl Round {
 /// [`pen_ring`]'s line is sampled at.
 const CORNER_SAMPLES: i32 = 16;
 
+/// The widest pen Qt draws as its 1 px pen that a preset states: Breeze's
+/// frame pen, 1.001 (kde-breeze's `scrollbar.thumb` stroke, Breeze's
+/// `PenWidth::Frame`), which model T fits as the 1 px one (probe G7,
+/// KG-7.1: K172's thumb, 22 of 22 rows within 2 steps; probe G2, KG-2.1:
+/// the combo box's frame and shadow).
+const FRAME_PEN: f32 = 1.001;
+
 /// How far inside a part's edge the centre of Qt's 1 px pen lies that draws
 /// its line `width` wide aligned `align`, where model T is measured for it:
-/// half a pixel for a line 1 wide (probe P21c, K388: a frame), on the edge
-/// for a line 0.5 wide inside it, half the pen, the other half clipped away
-/// (K217: a hovered cell, #9bd5f3 at 0.75 and #a9dbf5 at 0.5 on a whole
-/// edge, s / 2 of the pen). `None` for any other line.
+/// half the line for a line 1 wide up to Breeze's frame pen ([`FRAME_PEN`])
+/// (probe P21c, K388: a frame; probe G7, KG-7.1: the thumb's path at 7.5005
+/// on a thumb from 7), on the edge for a line 0.5 wide inside it, half the
+/// pen, the other half clipped away (K217: a hovered cell, #9bd5f3 at 0.75
+/// and #a9dbf5 at 0.5 on a whole edge, s / 2 of the pen). `None` for any
+/// other line.
 fn pen_inset(width: f32, align: LineAlign) -> Option<f32> {
-    if (width - 1.0).abs() < f32::EPSILON {
-        Some(0.5)
+    if width >= 1.0 - f32::EPSILON && width <= FRAME_PEN + f32::EPSILON {
+        Some(width / 2.0)
     } else if (width - 0.5).abs() < f32::EPSILON && align == LineAlign::Inside {
         Some(0.0)
     } else {
