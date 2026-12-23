@@ -68,7 +68,8 @@ const UNNAMED_SCHEME: &str = "KDE";
 /// ([`measure_faces`], [`system_line_metrics`]). An icon theme whose `index.theme` is
 /// not found states no sizes. No read fails: what cannot be read is not
 /// stated, and a font without its face's line metrics is reported, as is a
-/// kdeglobals value the reader cannot read ([`double_click_interval`]).
+/// kdeglobals value the reader does not read as written
+/// ([`double_click_interval`], [`unread_values`]).
 #[cfg_attr(not(feature = "portal"), allow(unused_variables))]
 pub(crate) fn read(with_portal_accent: bool) -> Result<SystemSnapshot, Error> {
     let ini = read_kdeglobals().unwrap_or_else(create_kde_parser);
@@ -172,7 +173,9 @@ pub(crate) fn context_from_kdeglobals(ini: &Ini) -> ThemeContext {
 /// effects form the entry of `color_schemes` for `(scheme, Contrast::Normal)`,
 /// which is left out where the file states none of them. The motion
 /// preference that `[KDE] AnimationDurationFactor = 0` means is the
-/// snapshot's context ([`context_from_kdeglobals`]).
+/// snapshot's context ([`context_from_kdeglobals`]). A stated value the
+/// reader does not read as written is reported in `diagnostics`
+/// ([`double_click_interval`], [`unread_values`]).
 // `allow`, not `expect`, for the reason given on `context_from_kdeglobals`.
 #[cfg_attr(
     not(test),
@@ -191,10 +194,11 @@ pub(crate) fn overrides_from_kdeglobals(
     let icon_theme = icon_theme(ini).map(Arc::from);
     // The sizes are the named theme's: without a theme they are dropped with it.
     let icon_sizes = icon_sizes.filter(|_| icon_theme.is_some());
-    let (double_click_ms, diagnostics) = match double_click_interval(ini) {
+    let (double_click_ms, mut diagnostics) = match double_click_interval(ini) {
         Ok(interval) => (interval, Vec::new()),
         Err(diagnostic) => (None, vec![diagnostic]),
     };
+    diagnostics.extend(unread_values(ini));
     SystemOverrides {
         color_schemes: stated(colors)
             .map(|colors| ((scheme, Contrast::Normal), colors))
@@ -582,8 +586,194 @@ fn double_click_interval(ini: &Ini) -> Result<Option<u32>, DiagnosticEntry> {
 }
 
 /// The source of the diagnostics of a kdeglobals setting the reader cannot
-/// read ([`double_click_interval`]).
+/// read ([`double_click_interval`], [`unread_values`]).
 const KDEGLOBALS_SOURCE: &str = "kdeglobals";
+
+/// How the reader reads a kdeglobals value, each kind as the read that takes
+/// it parses it.
+#[derive(Clone, Copy)]
+enum ValueKind {
+    /// A whole number in an `i32`, trimmed (`CursorBlinkRate`,
+    /// `kde::caret_blink`; `contrast`, [`os_colors`]).
+    Whole32,
+    /// A whole number in an `i64`, trimmed (an effect, [`state_effects`]).
+    Whole64,
+    /// A finite `f32`, trimmed ([`animation_duration_factor`], an effect's
+    /// amount, [`state_effects`]).
+    Finite32,
+    /// A finite `f64`, trimmed (`frameContrast`, [`os_colors`]).
+    Finite64,
+    /// Red, green and blue, each 0 to 255, comma-separated
+    /// (`kde::parse_rgb`, [`color`]).
+    Colour,
+    /// A KConfig boolean ([`kconfig_bool`]).
+    Bool,
+    /// A `QFont` string that states a font ([`font`]).
+    Font,
+    /// One of the words, trimmed, or empty, which states nothing
+    /// ([`text_rendering`]).
+    OneOf(&'static [&'static str]),
+}
+
+/// KConfig's words for a boolean: [`kconfig_bool`] reads every value but the
+/// last four as true.
+const KCONFIG_BOOL_WORDS: [&str; 8] = ["true", "yes", "on", "1", "false", "no", "off", "0"];
+
+impl ValueKind {
+    /// Why the reader cannot read `value` as this kind, with what it does
+    /// then; `None` where it reads it.
+    fn refusal(self, value: &str) -> Option<String> {
+        let trimmed = value.trim();
+        let reads = match self {
+            Self::Whole32 => trimmed.parse::<i32>().is_ok(),
+            Self::Whole64 => trimmed.parse::<i64>().is_ok(),
+            Self::Finite32 => trimmed.parse::<f32>().is_ok_and(f32::is_finite),
+            Self::Finite64 => trimmed.parse::<f64>().is_ok_and(f64::is_finite),
+            Self::Colour => crate::kde::parse_rgb(value).is_some(),
+            Self::Bool => KCONFIG_BOOL_WORDS
+                .iter()
+                .any(|word| trimmed.eq_ignore_ascii_case(word)),
+            Self::Font => qfont_from_string(value)
+                .as_ref()
+                .and_then(font_of)
+                .is_some(),
+            Self::OneOf(words) => trimmed.is_empty() || words.contains(&trimmed),
+        };
+        if reads {
+            return None;
+        }
+        Some(match self {
+            Self::Whole32 => {
+                "is not a whole number from -2147483648 to 2147483647; it is not read".to_owned()
+            }
+            Self::Whole64 => "is not a whole number; it is not read".to_owned(),
+            Self::Finite32 | Self::Finite64 => "is not a finite number; it is not read".to_owned(),
+            Self::Colour => "is not a colour the reader reads (red, green and blue, each 0 to \
+                             255, comma-separated); it is not read"
+                .to_owned(),
+            Self::Bool => "is not one of KConfig's words for a boolean (true, yes, on, 1, false, \
+                           no, off, 0); it is read as true, as KConfig reads it"
+                .to_owned(),
+            Self::Font => "is not a QFont string that states a font; it is not read".to_owned(),
+            Self::OneOf(words) => format!("is not one of {}; it is not read", words.join(", ")),
+        })
+    }
+}
+
+/// The diagnostics of the values `ini` states that the reader does not read
+/// as written: each key [`overrides_from_kdeglobals`] reads, but
+/// `DoubleClickInterval` ([`double_click_interval`]), whose value is not of
+/// its kind ([`ValueKind`]), one entry each, in the order of the list; `[WM]`'s
+/// title bar colours where KWin takes the title bars from it
+/// ([`title_bar_source`]), and `[General] AccentColor` where the automatic
+/// switch is on ([`other_look_and_feel`]), as the reader reads them only then.
+/// A key the file does not state, and a string the reader takes as written
+/// (a theme's or a scheme's name), is not checked.
+fn unread_values(ini: &Ini) -> Vec<DiagnosticEntry> {
+    const HINT_STYLES: &[&str] = &["hintnone", "hintslight", "hintmedium", "hintfull"];
+    const SUBPIXEL_ORDERS: &[&str] = &["none", "rgb", "bgr", "vrgb", "vbgr"];
+    const EFFECT_KEYS: [(&str, ValueKind); 8] = [
+        ("Enable", ValueKind::Bool),
+        ("IntensityEffect", ValueKind::Whole64),
+        ("IntensityAmount", ValueKind::Finite32),
+        ("ColorEffect", ValueKind::Whole64),
+        ("ColorAmount", ValueKind::Finite32),
+        ("Color", ValueKind::Colour),
+        ("ContrastEffect", ValueKind::Whole64),
+        ("ContrastAmount", ValueKind::Finite32),
+    ];
+    let mut keys: Vec<(&str, &str, ValueKind)> = vec![
+        ("KDE", "CursorBlinkRate", ValueKind::Whole32),
+        ("KDE", "AnimationDurationFactor", ValueKind::Finite32),
+        ("KDE", "contrast", ValueKind::Whole32),
+        ("KDE", "frameContrast", ValueKind::Finite64),
+        ("KDE", "AutomaticLookAndFeel", ValueKind::Bool),
+        ("General", "XftAntialias", ValueKind::Bool),
+        ("General", "XftHintStyle", ValueKind::OneOf(HINT_STYLES)),
+        ("General", "XftSubPixel", ValueKind::OneOf(SUBPIXEL_ORDERS)),
+        ("General", "font", ValueKind::Font),
+        ("General", "fixed", ValueKind::Font),
+        ("General", "smallestReadableFont", ValueKind::Font),
+        ("General", "menuFont", ValueKind::Font),
+        ("General", "toolBarFont", ValueKind::Font),
+        ("WM", "activeFont", ValueKind::Font),
+        ("WM", "frame", ValueKind::Colour),
+        ("WM", "inactiveFrame", ValueKind::Colour),
+        (
+            "ColorEffects:Inactive",
+            "ChangeSelectionColor",
+            ValueKind::Bool,
+        ),
+    ];
+    const PAIR: &[&str] = &["BackgroundNormal", "ForegroundNormal"];
+    const DECORATIONS: &[&str] = &[
+        "BackgroundNormal",
+        "ForegroundNormal",
+        "ForegroundInactive",
+        "BackgroundAlternate",
+        "DecorationFocus",
+        "DecorationHover",
+    ];
+    for (section, set_keys) in [
+        (WINDOW, DECORATIONS),
+        (
+            WINDOW,
+            &[
+                "ForegroundNegative",
+                "ForegroundNeutral",
+                "ForegroundPositive",
+                "ForegroundActive",
+            ][..],
+        ),
+        ("Colors:View", DECORATIONS),
+        ("Colors:View", &["ForegroundLink", "ForegroundVisited"][..]),
+        (HEADER, PAIR),
+        (HEADER_INACTIVE, PAIR),
+        ("Colors:Tooltip", PAIR),
+        ("Colors:Button", PAIR),
+        ("Colors:Button", &["DecorationHover"][..]),
+        ("Colors:Selection", PAIR),
+    ] {
+        keys.extend(
+            set_keys
+                .iter()
+                .map(|key| (section, *key, ValueKind::Colour)),
+        );
+    }
+    if title_bar_source(ini) == TitleBarSource::Window {
+        keys.extend(
+            PAIR.iter()
+                .map(|key| (WINDOW_INACTIVE, *key, ValueKind::Colour)),
+        );
+    }
+    for section in ["ColorEffects:Inactive", "ColorEffects:Disabled"] {
+        keys.extend(EFFECT_KEYS.map(|(key, kind)| (section, key, kind)));
+    }
+    if title_bar_source(ini) == TitleBarSource::Wm {
+        keys.extend(
+            [
+                "activeBackground",
+                "activeForeground",
+                "inactiveBackground",
+                "inactiveForeground",
+            ]
+            .map(|key| ("WM", key, ValueKind::Colour)),
+        );
+    }
+    if other_look_and_feel(ini).is_some() {
+        keys.push(("General", "AccentColor", ValueKind::Colour));
+    }
+    keys.into_iter()
+        .filter_map(|(section, key, kind)| {
+            let value = ini.get(section, key)?;
+            let why = kind.refusal(&value)?;
+            Some(DiagnosticEntry::new(
+                KDEGLOBALS_SOURCE,
+                format!("[{section}] {key} {value:?} {why}"),
+            ))
+        })
+        .collect()
+}
 
 /// The font rendering `ini` states in `[General]`, where Plasma's font
 /// settings write the user's choice before handing it to fontconfig

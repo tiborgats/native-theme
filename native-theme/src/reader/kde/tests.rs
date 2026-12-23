@@ -235,7 +235,16 @@ fn malformed() {
     let got = overrides_from_kdeglobals(&parsed(MALFORMED), None, None);
     // `abc,def,ghi`, `252,252`, an empty value and `256,0,0` are no colours; `forceFontDPI`
     // is no kdeglobals setting the reader reads. The title bars are the Window set's, its text
-    // KColorScheme's default where the file's is no colour.
+    // KColorScheme's default where the file's is no colour. Each colour not read is reported.
+    let not_read = |key: &str, value: &str| {
+        DiagnosticEntry::new(
+            "kdeglobals",
+            format!(
+                "[{key} {value:?} is not a colour the reader reads (red, green and blue, each 0 \
+                 to 255, comma-separated); it is not read"
+            ),
+        )
+    };
     let colors = OsColors {
         surfaces: Some(OsSurfaceOverrides {
             window: Some(SurfaceColors::new(rgb(49, 54, 59), None, None, None, None)),
@@ -247,6 +256,12 @@ fn malformed() {
     };
     let want = SystemOverrides {
         theme_name: Some(Arc::from("Malformed")),
+        diagnostics: vec![
+            not_read("Colors:Window] ForegroundNormal", "abc,def,ghi"),
+            not_read("Colors:View] ForegroundNormal", "252,252"),
+            not_read("Colors:Button] BackgroundNormal", ""),
+            not_read("Colors:Button] ForegroundNormal", "256,0,0"),
+        ],
         ..expected(Scheme::Dark, Some(colors))
     };
     assert_eq!(got, want);
@@ -340,6 +355,14 @@ fn every_fixture_gives_its_context_and_snapshot() -> TestResult {
             "{name}"
         );
         assert_eq!(snapshot.overrides.scheme, Some(scheme), "{name}");
+        // Every value of the fixtures reads as written, Breeze's own scheme files' among them;
+        // only the malformed one's do not.
+        assert_eq!(
+            snapshot.overrides.diagnostics.is_empty(),
+            name != "malformed-values.ini",
+            "{name}: {:?}",
+            snapshot.overrides.diagnostics
+        );
         files = files.saturating_add(1);
     }
     assert_eq!(
@@ -522,6 +545,110 @@ fn scalars_as_the_0_7_2_reader_parses_them() {
     );
     // An empty icon theme names none.
     assert_eq!(read("[Icons]\nTheme=\n").icon_theme, None);
+}
+
+/// A value the reader does not read as written is reported, one entry each in `kdeglobals`'s
+/// diagnostics, and dropped as before, of each kind of key: an integer (`CursorBlinkRate`), a
+/// number (`AnimationDurationFactor`, an effect's amount), a colour, a KConfig boolean (read as
+/// KConfig reads it, true), a font and a word of `XftHintStyle`; a value of its kind, an empty
+/// hint style (the vendor default) and a key the reader reads only elsewhere are not reported.
+#[test]
+fn a_value_that_does_not_read_is_reported() {
+    let read = |content: &str| overrides_from_kdeglobals(&parsed(content), None, None);
+    let reported = |content: &str| {
+        read(content)
+            .diagnostics
+            .into_iter()
+            .map(|entry| {
+                assert_eq!(entry.source, "kdeglobals", "{content:?}");
+                entry.message
+            })
+            .collect::<Vec<_>>()
+    };
+    let o = read("[KDE]\nCursorBlinkRate=fast\n");
+    assert_eq!((o.caret_blink_on_ms, o.caret_blink_off_ms), (None, None));
+    assert_eq!(
+        reported("[KDE]\nCursorBlinkRate=fast\n"),
+        [
+            "[KDE] CursorBlinkRate \"fast\" is not a whole number from -2147483648 to \
+             2147483647; it is not read"
+        ]
+    );
+    assert_eq!(
+        reported("[KDE]\nCursorBlinkRate=2147483648\n"),
+        [
+            "[KDE] CursorBlinkRate \"2147483648\" is not a whole number from -2147483648 to \
+             2147483647; it is not read"
+        ]
+    );
+    let o = read("[Colors:View]\nBackgroundNormal=white\nForegroundNormal=35,38,41\n");
+    assert_eq!(
+        o.color_schemes.first().map(|(_, c)| surfaces(c).view),
+        Some(Some(SurfaceColors::new(
+            None,
+            rgb(35, 38, 41),
+            None,
+            None,
+            None
+        )))
+    );
+    assert_eq!(
+        reported("[Colors:View]\nBackgroundNormal=white\nForegroundNormal=35,38,41\n"),
+        [
+            "[Colors:View] BackgroundNormal \"white\" is not a colour the reader reads (red, \
+             green and blue, each 0 to 255, comma-separated); it is not read"
+        ]
+    );
+    let antialiased = |content: &str| read(content).text_rendering.and_then(|r| r.antialiasing);
+    assert_eq!(
+        antialiased("[General]\nXftAntialias=maybe\nXftSubPixel=rgb\n"),
+        Some(Antialiasing::Subpixel)
+    );
+    assert_eq!(
+        reported("[General]\nXftAntialias=maybe\nXftSubPixel=rgb\n"),
+        [
+            "[General] XftAntialias \"maybe\" is not one of KConfig's words for a boolean \
+             (true, yes, on, 1, false, no, off, 0); it is read as true, as KConfig reads it"
+        ]
+    );
+    // Three fields: `QFont::fromString` refuses three to nine.
+    assert_eq!(read("[General]\nfont=Noto Sans,10,-1\n").ui_font, None);
+    assert_eq!(
+        reported("[General]\nfont=Noto Sans,10,-1\n"),
+        [
+            "[General] font \"Noto Sans,10,-1\" is not a QFont string that states a font; it is \
+             not read"
+        ]
+    );
+    assert_eq!(
+        reported(
+            "[KDE]\nAnimationDurationFactor=inf\n[ColorEffects:Disabled]\nIntensityAmount=a \
+             lot\n[General]\nXftHintStyle=hintsome\n"
+        ),
+        [
+            "[KDE] AnimationDurationFactor \"inf\" is not a finite number; it is not read",
+            "[General] XftHintStyle \"hintsome\" is not one of hintnone, hintslight, \
+             hintmedium, hintfull; it is not read",
+            "[ColorEffects:Disabled] IntensityAmount \"a lot\" is not a finite number; it is \
+             not read",
+        ]
+    );
+    for content in [
+        "[KDE]\nCursorBlinkRate= 1000 \nAnimationDurationFactor=0.5\n",
+        "[General]\nXftAntialias=TRUE\nXftHintStyle=\nfont=Noto Sans,10,-1,5,400,0,0,0,0,0\n",
+        "[Colors:Window]\nBackgroundNormal=239, 240, 241\n",
+        "[WM]\nactiveBackground=no colour\n[Colors:Header]\nBackgroundNormal=222,224,226\n",
+        "[General]\nAccentColor=blue\n",
+    ] {
+        assert_eq!(reported(content), Vec::<String>::new(), "{content:?}");
+    }
+    assert_eq!(
+        reported("[WM]\nactiveBackground=no colour\n"),
+        [
+            "[WM] activeBackground \"no colour\" is not a colour the reader reads (red, green \
+             and blue, each 0 to 255, comma-separated); it is not read"
+        ]
+    );
 }
 
 /// Every colour setting of the inventory (`[Colors:*]` and `[WM]`) and its
