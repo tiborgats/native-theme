@@ -282,7 +282,12 @@ The table keeps a current item, a cell, as a row-selecting `QTableWidget`
 does (K271, K273 to K277): a press on a cell makes it current; the focus with
 none current makes the first enabled row's first cell current, unselected; a
 press on a disabled row, a header section or the handle between two, the room
-under the rows or the scroll bar keeps the current item and the selection.
+under the rows or the scroll bar keeps the current item and the selection. A
+right or a middle click reports a click on a row the application does not show
+selected, which it then selects alone, and none on a selected row, one of
+several too, the selection kept and the row current (K300, KP-P20.6; the middle
+button not measured, as the right). Escape leaves the view the focus, the
+current item and the selection (KP-P20.7), where egui would take the focus.
 While the view holds the focus the table takes the keys: Down and Up to the
 next enabled row, PageDown and PageUp a page of the rows wholly in view,
 Ctrl+Home and Ctrl+End to the first and the last row, each stopping short of a
@@ -393,7 +398,10 @@ egui_extras' own `TableBuilder::striped`.
   press, and its click is reported when the button is released, where KDE's
   table selects the row at the press itself (kde-more.md K300). egui reads a
   click and a double click from one flag it sets at the release, so a click
-  reported at the press would come twice or take the double click away.
+  reported at the press would come twice or take the double click away. So
+  with a right press: KDE's view sends its context menu event at the press
+  (KP-P20.6), and egui's `Response::context_menu` opens at the right click,
+  which egui reports at the release (`Popup::context_menu`).
 - A press on a row of a list or a table scrolls nothing; one double-click
   interval (`timings.double_click_ms`) after the press the view scrolls the
   least that shows the current item whole, as KDE's views do (KP-1, K303): so a
@@ -417,10 +425,6 @@ egui_extras' own `TableBuilder::striped`.
   changing: one let go while another stays held (Ctrl released with Shift
   held) counts as a key going down. A theme that states no interval: no wait, and a
   press scrolls nothing.
-- Escape in a list or a table: egui takes the focus from the view at Escape
-  (`Focus::begin_pass`), so the view no longer holds it and its keys go to no
-  widget until it is given the focus again; the Escape ends the wait after a
-  press as any key. KDE's view at Escape is not measured.
 - A list's Home, End, Page Up and Page Down where the row they would reach is
   disabled: KDE's list does nothing, even with enabled rows on the way
   (kde-more.md K275 (2), (3)), while KDE's table goes to the nearest enabled row

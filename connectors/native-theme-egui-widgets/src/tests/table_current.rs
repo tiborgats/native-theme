@@ -1701,6 +1701,70 @@ fn several_selected_a_ctrl_move_keeps_them() -> TestResult {
     Ok(())
 }
 
+/// KP-P20.6: where the application selects several rows (2 to 5), a right press on a row inside
+/// the selection makes it current and keeps the selection, the row reporting no click but its
+/// own secondary click; one on a row outside it makes that row current and selected alone; the
+/// view keeps the focus. The middle button, not measured, as the right.
+#[test]
+fn a_right_press_inside_a_selection_keeps_it() -> TestResult {
+    for button in [egui::PointerButton::Secondary, egui::PointerButton::Middle] {
+        let mut window = Window::of(10, false);
+        window.height.set(400.0);
+        window.multi.set(true);
+        window.settle(idle());
+        window.click_cell(2, 0, false)?;
+        for row in 3..=5 {
+            window.click_cell(row, 0, true)?;
+        }
+        let all: std::collections::BTreeSet<usize> = (2..=5).collect();
+        assert_eq!(*window.several.borrow(), all, "rows 2 to 5 selected");
+        let press = |window: &mut Window, row: usize| -> TestResult {
+            let at = window.cell(row, 1)?.center();
+            for pressed in [true, false] {
+                window.pass(egui::RawInput {
+                    events: vec![
+                        egui::Event::PointerMoved(at),
+                        egui::Event::PointerButton {
+                            pos: at,
+                            button,
+                            pressed,
+                            modifiers: egui::Modifiers::NONE,
+                        },
+                    ],
+                    focused: true,
+                    ..Default::default()
+                });
+            }
+            window.settle(idle());
+            Ok(())
+        };
+        window.secondary.set(None);
+        press(&mut window, 3)?;
+        assert_eq!(*window.several.borrow(), all, "{button:?}: inside, kept");
+        assert!(window.table_focused(), "{button:?}: the focus kept");
+        let secondary = (button == egui::PointerButton::Secondary).then_some(3);
+        assert_eq!(
+            window.secondary.get(),
+            secondary,
+            "{button:?}: its own click"
+        );
+        let several = window.several.replace(Default::default());
+        assert_eq!(window.current()?, [(3, 1)], "{button:?}: row 3 current");
+        *window.several.borrow_mut() = several;
+        press(&mut window, 8)?;
+        assert_eq!(
+            *window.several.borrow(),
+            [8].into(),
+            "{button:?}: outside, row 8 alone"
+        );
+        assert!(window.table_focused(), "{button:?}: the focus kept");
+        let several = window.several.replace(Default::default());
+        assert_eq!(window.current()?, [(8, 1)], "{button:?}: row 8 current");
+        *window.several.borrow_mut() = several;
+    }
+    Ok(())
+}
+
 /// Review P, must 1, the ruling's E4: the current last row removed and two rows inserted in its
 /// place, told in one pass, make the row before it current and chosen, and the insert after it
 /// leaves it there.
@@ -2215,22 +2279,35 @@ fn a_key_past_the_rows_a_body_lays_scrolls_to_its_end() -> TestResult {
     Ok(())
 }
 
-/// KP-17 with Escape (review S, should 3): Escape the view receives ends the wait as any key,
-/// though egui takes the focus from the view before the table reads the pass (KDE's view at
-/// Escape not measured): rows inserted above then are followed by no scroll.
+/// KP-P20.7: Escape on the focused view leaves it the focus, the current item and the
+/// selection, a second Escape the same, where egui would take the focus away; and it ends the
+/// wait a press started as any key the view receives (KP-17): rows inserted above then are
+/// followed by no scroll.
 #[test]
-fn escape_ends_the_wait_and_egui_drops_the_focus() -> TestResult {
+fn escape_keeps_the_focus_and_ends_the_wait() -> TestResult {
     for lazy in [false, true] {
         let mut window = Window::of(16, lazy);
         window.height.set(166.0);
         window.settle(idle());
-        window.click_cell(2, 0, false)?;
+        window.click_cell(2, 1, false)?;
         assert!(window.table_focused(), "lazy {lazy}: the press focused it");
-        window.key(egui::Key::Escape);
-        assert!(
-            !window.table_focused(),
-            "lazy {lazy}: egui dropped the focus"
-        );
+        for second in [false, true] {
+            window.key(egui::Key::Escape);
+            assert!(
+                window.table_focused(),
+                "lazy {lazy}, second {second}: the focus kept"
+            );
+            assert_eq!(
+                window.selected(),
+                Some(2),
+                "lazy {lazy}: the selection kept"
+            );
+            assert_eq!(
+                window.current()?,
+                [(2, 1)],
+                "lazy {lazy}: the current cell kept"
+            );
+        }
         window.change(true, 0, 8);
         window.rest();
         assert!(

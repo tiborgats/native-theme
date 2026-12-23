@@ -398,11 +398,6 @@ struct Cursor {
     current: Option<(usize, usize)>,
     /// Whether the view held the focus.
     focused: bool,
-    /// Whether egui's focus was on the view's own stop or a cell of its body as the pass began,
-    /// in an enabled view and an active window: a key of a later pass that finds no widget with
-    /// the focus is the view's, Escape, whose focus egui drops before the table runs
-    /// (egui-0.38.0 `src/memory/mod.rs`, `Focus::begin_pass`).
-    holding: bool,
     /// Whether the pointer went down on the view: a press gives it the focus, and chooses the
     /// cell it lands on where it lands on one.
     pressed: bool,
@@ -918,6 +913,15 @@ fn show_themed<R>(
     let holder = held
         .filter(|&held| held == stop || kept.body.is_some_and(|body| parent(held) == Some(body)));
     let keyed = ui.is_enabled() && holder.is_some();
+    // Escape leaves the view the focus, the current item and the selection, as KDE's view in a
+    // window (KP-P20.7), where egui would take the focus away (`Focus::begin_pass`)
+    if let Some(holder) = holder.filter(|_| keyed) {
+        let escape = egui::EventFilter {
+            escape: true,
+            ..Default::default()
+        };
+        ctx.memory_mut(|memory| memory.set_focus_lock_filter(holder, escape));
+    }
     // a view of no rows has no cell to take the focus a Tab gave a cell of its header, a title:
     // its own stop takes it, so that the next Tab or Shift+Tab goes on past the view (kde-more.md
     // K295); not where the application lays the view's focus ([`Table::focused`]), which lays no
@@ -934,10 +938,8 @@ fn show_themed<R>(
     let row_count = given.row_count;
     // any key the view receives while it holds the focus, one that changes nothing too (F5, a
     // lone Shift, a letter no row starts with), Tab among them, ends the wait a press started,
-    // with no scroll at its end (the probe rows KP-16, KP-17); Escape too, which egui takes the
-    // focus away for before this pass reads it (KDE's view at Escape not measured)
-    let dropped = kept.holding && ctx.memory(egui::Memory::focused).is_none();
-    let keyed_on = (keyed || dropped) && ctx.input(key_went_down);
+    // with no scroll at its end (the probe rows KP-16, KP-17), Escape too
+    let keyed_on = keyed && ctx.input(key_went_down);
     let (mut stepped, chosen, left) = if keyed {
         take_keys(ui, &mut cursor, (rows, rtl), &disabled_rows)
     } else {
@@ -1233,7 +1235,6 @@ fn show_themed<R>(
             cursor: Cell::new(Cursor {
                 current: cursor.current,
                 focused,
-                holding: keyed,
                 body: kept.body,
                 rows_key: given.rows_key,
                 chosen: cursor.chosen,
@@ -3136,8 +3137,10 @@ impl Rows<'_> {
     /// whatever the selection, under every preset (the other platforms' rules are 0.8.4's): a
     /// press on a cell makes it current, the one the press began on, or the nearest across where
     /// it began between two, with any button, and a right or a middle click on an enabled row
-    /// reports a click as a left one, the application selecting the row, its own right click
-    /// kept for a context menu (K300; with Ctrl, not measured, as a Ctrl+click); the view taking
+    /// the application does not show selected reports a click as a left one, the application
+    /// selecting the row alone, on a selected row, one of several too, none, the selection kept
+    /// (K300, KP-P20.6; the middle button not measured, as the right; with Ctrl, not measured,
+    /// as a Ctrl+click), its own right click kept for a context menu; the view taking
     /// the focus otherwise (a Tab or Shift+Tab into it, a widget of it focused by the program,
     /// the window activated) with none current makes the
     /// first row that is not disabled current, its first cell, unselected (kde-more.md K274 (1),
@@ -3157,8 +3160,9 @@ impl Rows<'_> {
     /// and a press of any button on a row starts it, with Ctrl or Shift too, on the current row
     /// too, a second press anew (the probe rows KP-16, KP-17). Any key the view receives while it
     /// holds the focus ends it with no scroll at its end, one that changes nothing too (F5, a
-    /// lone Shift, a letter), Tab among them, and Escape, at which egui takes the focus from the
-    /// view (KDE's view at Escape not measured); a modifier let go while another stays held
+    /// lone Shift, a letter), Tab among them, and Escape, which leaves the view the focus, the
+    /// current item and the selection, as KDE's view in a window (KP-P20.7), where egui would
+    /// take the focus away; a modifier let go while another stays held
     /// counts as one, egui telling only the set held; so does a scroll of the body in between
     /// that moves it, by a wheel, the scroll bar's handle or groove, the application or a removal's own
     /// scroll, even one put back. The focus leaving the view, a press on the handle that moves
@@ -3302,17 +3306,19 @@ impl Rows<'_> {
         if self.look.themed.as_ref().and_then(Themed::theme).is_none() {
             return response;
         }
-        // a right or a middle click on an enabled row chooses it as a left one, the press having
-        // made its cell current, as a table's in KDE (kde-more.md K300, K293's rule); its own
-        // click stays, for the application's context menu
+        // a right or a middle click on an enabled row the application does not show selected
+        // chooses it as a left one, the press having made its cell current, as a table's in KDE
+        // (kde-more.md K300, K293's rule); on a selected row, one of several too, it chooses
+        // nothing, the selection kept and the row current (KP-P20.6; the middle button not
+        // measured, as the right); its own click stays, for the application's context menu
         let other = response.secondary_clicked() || response.middle_clicked();
-        if !disabled && other && !response.clicked() {
+        if !disabled && !selected && other && !response.clicked() {
             response.flags.set(Flags::FAKE_PRIMARY_CLICKED, true);
         }
         // a press on a row gives its view the focus; egui takes it from a row's first cell again
-        // on a click of another
+        // on a click of another, a right or a middle one too
         let pressed = !disabled && response.is_pointer_button_down_on();
-        if pressed || !disabled && response.clicked() {
+        if pressed || !disabled && (response.clicked() || other) {
             response.request_focus();
         }
         // a disabled cell senses nothing, so egui finds none between two of them

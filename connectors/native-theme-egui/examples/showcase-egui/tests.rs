@@ -9784,9 +9784,9 @@ fn a_wheel_or_a_key_during_the_basic_lists_wait_ends_it() -> Result<(), String> 
     Ok(())
 }
 
-/// KP-17 on the Basic list under kde-breeze: Ctrl+Tab, which keeps the focus in the list, and
-/// Escape, at which egui takes it away (KDE's list at Escape not measured), each end the wait a
-/// press on a row started, as any key the list receives.
+/// KP-17 on the Basic list under kde-breeze: Ctrl+Tab and Escape, which both leave the list the
+/// focus, each end the wait a press on a row started, as any key the list receives; Escape
+/// leaves the current item and the selection too, a second Escape the same (KP-P20.7).
 #[test]
 fn ctrl_tab_and_escape_end_the_basic_lists_wait() -> Result<(), String> {
     for (modifiers, key) in [
@@ -9823,6 +9823,16 @@ fn ctrl_tab_and_escape_end_the_basic_lists_wait() -> Result<(), String> {
             "{modifiers:?} {key:?} ends the wait"
         );
         harness.input_mut().time = None;
+        for _ in 0..2 {
+            harness.key_press_modifiers(modifiers, key);
+            harness.run_steps(SETTLE);
+            let shown = &harness.state().demo_state;
+            assert!(shown.basic_list_focused, "{modifiers:?} {key:?}: focused");
+            if key == egui::Key::Escape {
+                assert_eq!(shown.basic_list_current, Some(1), "Escape: current kept");
+                assert_eq!(shown.basic_list, Some(1), "Escape: selection kept");
+            }
+        }
     }
     Ok(())
 }

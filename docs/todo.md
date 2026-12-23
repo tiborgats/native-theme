@@ -5369,9 +5369,11 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       not at the press. KDE's table makes the row current and selected at the press itself (K300); the table
       makes its cell current at the press and reports the click at the release, as egui does: egui reads a
       click and a double click from one flag it sets at the release (`Flags::CLICKED`), so a click reported
-      at the press would be reported twice or take the double click away. Crate: egui-widgets; size -;
-      checked: K300; egui 0.38.0 `src/response.rs` (read: `Response::clicked_by`,
-      `Response::double_clicked_by`); release in the sorting: -. `[toolkit]`: class U with no release, what
+      at the press would be reported twice or take the double click away; so with a right press: KDE's view
+      sends its context menu event at the press (KP-P20.6), egui's `Response::context_menu` opens at the right
+      click, which egui reports at the release. Crate: egui-widgets; size -; checked: K300, KP-P20.6; egui
+      0.38.0 `src/response.rs` (read: `Response::clicked_by`, `Response::double_clicked_by`),
+      `src/containers/popup.rs` (read: `Popup::context_menu`); release in the sorting: -. `[toolkit]`: class U with no release, what
       was tried and what stopped it being the row's own (the rationale's C13).
 - [ ] [measure 0.8.3] (limits, 2026-12-23: A press on a row scrolls the current item whole one double-click
       interval later) egui-widgets README, Limits; showcase-egui, the Basic list: A press on a row scrolls
@@ -5390,14 +5392,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `a_press_on_the_basic_list_shows_its_row_whole_one_double_click_interval_later`,
       `a_wheel_or_a_key_during_the_basic_lists_wait_ends_it`. Sources to read: a probe of the three not
       measured; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: Escape in a list or a table takes egui's focus from the view)
-      egui-widgets README, Limits; showcase-egui, the Basic list: egui takes the focus from the focused
-      widget at Escape before the pass runs (egui-0.38.0 `Focus::begin_pass`), so the view no longer
-      holds it and its keys go to no widget until it is given the focus again; the Escape ends the wait
-      after a press as any key the view receives (KP-17). KDE's view at Escape is not measured. Crate:
-      egui-widgets, egui; size S; checked: KP-17; the test
-      `escape_ends_the_wait_and_egui_drops_the_focus`. Run: K348's list and table focused, Escape, then
-      Down; release in the sorting: 0.8.3.
 ### Limits: connectors/native-theme-iced/README.md and the connector's contract
 
 - [ ] [error 0.8.3] (limits L117) iced README, Limits: iced has no popover and no status bar. The connector

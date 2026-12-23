@@ -2235,8 +2235,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
     // any key the list receives while a row holds the focus, one that changes nothing too, but
     // the Tab or Shift+Tab that takes the focus out of it (Ctrl+Tab, which egui moves no focus
     // for, ends it, as KP-17 measured), ends the wait a press started, with no scroll at its end
-    // (the probe rows KP-16, KP-17; egui tells a modifier as the set held changing); Escape too,
-    // at which egui takes the focus from the row (KDE's list at Escape not measured)
+    // (the probe rows KP-16, KP-17; egui tells a modifier as the set held changing), Escape too
     let key_down = state.basic_list_focused
         && ui.input(|i| {
             i.events.iter().any(|event| match event {
@@ -2445,6 +2444,15 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                     }
                     let held = rows_drawn.iter().find(|row| row.has_focus());
                     let focused = held.is_some() && window;
+                    // Escape leaves the list the focus, the current item and the selection, as
+                    // KDE's list in a window (KP-P20.7), where egui would take the focus away
+                    if let Some(row) = held {
+                        let escape = egui::EventFilter {
+                            escape: true,
+                            ..Default::default()
+                        };
+                        ui.memory_mut(|m| m.set_focus_lock_filter(row.id, escape));
+                    }
                     // the list taking the focus otherwise than by a press (a Tab or Shift+Tab
                     // into it, the window activated) with no current item makes the first row
                     // that is not disabled current, unselected (kde-more.md K271, K275 (2)); a
