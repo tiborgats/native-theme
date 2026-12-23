@@ -444,7 +444,69 @@ fn the_submenu_lies_4_inside_its_menu_level_with_its_item() {
     let r = light(&theme);
     let [gap, down] = r.menu.submenu_offset.unwrap();
     assert_eq!([gap, down], [-4.0, -4.0], "kde-breeze's");
-    let ctx = installed(&theme);
+    let (out, menu_rect, sub_rect, row, first) = submenu_shown(&theme);
+    assert!(
+        (sub_rect.left() - (menu_rect.right() + gap)).abs() < 0.5,
+        "{menu_rect:?} {sub_rect:?}"
+    );
+    assert!((first.top() - row.top()).abs() < 0.5, "{first:?} {row:?}");
+    let panel = native_theme_egui::fill_of(&r.menu.panel(WidgetState::NONE), "menu.panel")
+        .unwrap()
+        .unwrap();
+    assert!(
+        rects(&out)
+            .iter()
+            .any(|s| s.rect == menu_rect && s.fill == panel)
+    );
+}
+
+/// A submenu at the places probe Q3 measured for a `QMenu` under Breeze at scale 1 (KQ-3.1 to
+/// KQ-3.3; kde-more.md K84, K85), each session's as a theme states it in `submenu_offset`:
+/// under KWin Wayland it overlaps its menu by 4 px, its top edge level with the item that
+/// opened it and its first item 4 px lower (the menu's outline on columns 640 and 710, the
+/// submenu's left one on 707, its top row the item's 470); on X11 it overlaps by 5 px, its
+/// first item level with the item (the menu's outline on column 110, the submenu's on 106).
+#[test]
+fn a_submenu_lies_where_each_session_places_kdes() {
+    for (session, offset, overlap, lower) in [
+        ("Wayland", "[-4.0, 0.0]", 4.0, 4.0),
+        ("X11", "[-5.0, -4.0]", 5.0, 0.0),
+    ] {
+        let theme = patched_theme(
+            Preset::KdeBreeze,
+            &format!("[widgets.menu]\nsubmenu_offset = {offset}"),
+        );
+        let (_, menu_rect, sub_rect, row, first) = submenu_shown(&theme);
+        assert!(
+            (menu_rect.right() - sub_rect.left() - overlap).abs() < 0.5,
+            "{session}: {menu_rect:?} {sub_rect:?}"
+        );
+        assert!(
+            (first.top() - row.top() - lower).abs() < 0.5,
+            "{session}: {first:?} {row:?}"
+        );
+        if session == "Wayland" {
+            assert!(
+                (sub_rect.top() - row.top()).abs() < 0.5,
+                "{session}: {sub_rect:?} {row:?}"
+            );
+        }
+    }
+}
+
+/// A menu of `theme` opened from a bar title, its submenu `"Recent"` opened by the pointer
+/// resting on its row: the last pass's output, the menu's and the submenu's rectangles, the
+/// submenu's row and the submenu's first row.
+fn submenu_shown(
+    theme: &NtTheme,
+) -> (
+    egui::FullOutput,
+    egui::Rect,
+    egui::Rect,
+    egui::Rect,
+    egui::Rect,
+) {
+    let ctx = installed(theme);
     let sub = RefCell::new(None);
     let first = RefCell::new(None);
     let mut content = |ui: &mut egui::Ui| {
@@ -469,24 +531,8 @@ fn the_submenu_lies_4_inside_its_menu_level_with_its_item() {
     let sub_id = EguiSubMenu::id_from_widget_id(row.id);
     let (menu_rect, sub_rect) =
         ctx.memory(|m| (m.area_rect(menu_id).unwrap(), m.area_rect(sub_id).unwrap()));
-    assert!(
-        (sub_rect.left() - (menu_rect.right() + gap)).abs() < 0.5,
-        "{menu_rect:?} {sub_rect:?}"
-    );
     let first = first.borrow().unwrap();
-    assert!(
-        (first.top() - row.rect.top()).abs() < 0.5,
-        "{first:?} {:?}",
-        row.rect
-    );
-    let panel = native_theme_egui::fill_of(&r.menu.panel(WidgetState::NONE), "menu.panel")
-        .unwrap()
-        .unwrap();
-    assert!(
-        rects(&out)
-            .iter()
-            .any(|s| s.rect == menu_rect && s.fill == panel)
-    );
+    (out, menu_rect, sub_rect, row.rect, first)
 }
 
 /// A submenu opens after `timings.menu_hover_open_ms` of the pointer on its row, not before.
