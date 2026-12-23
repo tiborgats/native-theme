@@ -5368,12 +5368,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       #e9ebec; dark #272a2d, #2b2e31, #26292c, unfocused; 110 of 110 within 1 step, probes F6 to F10); what the
       bar itself draws on that row below 1 is not identified. Crate: iced; size S; checked: K252; the second
       amendment on scales below 1, item 4; release in the sorting: -. Closed by probe G1.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: In an inactive window and at 0.4 to 0.2 a combo box's frame)
-      native-theme-iced src/widgets/drop_down.rs, the field's frame: In an inactive window and at 0.4 to 0.2 a
-      combo box's frame is drawn by Qt's pen as at 0.9 to 0.5. Model T at 0.5 and W − 0.5 (editable), 1.5 and
-      W − 1.5 (plain), cut to the widget's span, fits 432 of 432 readings within 2 steps in an active window
-      at 0.9 to 0.5; the inactive window and 0.4 to 0.2 are not read. Crate: iced; size S; checked: K250,
-      K254; the second amendment, item 5; release in the sorting: -. Closed by probe G2.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: At 0.8 a dialog's title stands as at the other scales)
       native-theme-iced src/widgets/dialog.rs, the title: At 0.8 a dialog's title stands as at the other
       scales. Six of 48 of KDE's title rows lie one row lower at 0.8, from the glyphs' placement, not the
