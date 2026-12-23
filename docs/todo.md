@@ -4889,10 +4889,12 @@ Checklist of likely needed PRs (discover exact gaps during connector work):
 
 ## Limits and showcase exceptions (sorted 2026-12-13)
 
-Each entry here stands for a row of `docs/todo_v0.8.3_correct-values-facts/limits.md` marked NEW (and its one
-row of class U) or of `exceptions.md` of class E or U, and names that row after its class; the row holds the
+Each entry here stands for a row of `docs/todo_v0.8.3_correct-values-facts/limits.md` marked NEW (and its rows
+of class U) or of `exceptions.md` of class E or U, and names that row after its class; the row holds the
 evidence, read at the commits its file names. A row of class U is an `[error]` until a trial is written down
-(the rationale's C13).
+(the rationale's C13). A row of limits.md without an id is named as `scripts/check_known_errors.py` reads it,
+`(limits, design run N: …)` or `(limits, YYYY-MM-DD: …)`, by the start of its `limit` cell; those of class U
+and release `-` write down in the row what was tried and are `[toolkit]`.
 
 ### Limits: connectors/native-theme-gpui/README.md
 
@@ -4960,6 +4962,198 @@ evidence, read at the commits its file names. A row of class U is an `[error]` u
       scroll it was not read. Crate: gpui; size S; checked: Read: qtbase `QWidget::event` and
       `QAbstractScrollArea::wheelEvent` for a disabled widget; then, if Qt ignores it, the `ViewFrame` takes
       the wheel too; release in the sorting: 0.8.3.
+- [ ] [toolkit] (limits, 2026-12-16: `[toolkit]`: official GPUI clips to a rectangle only) native-theme-gpui
+      README.md, *Lists and tables*: `[toolkit]`: official GPUI clips to a rectangle only. A list or a table
+      fills its whole box, so `ViewFrame` moves the view in until its square corners touch the line's inner
+      edge: 2.3 px on each side under Adwaita (radius 9, line 1). GPUI Fast cuts the view by the round edge.
+      Crate: gpui; size L; checked: gpui 0.3.0 `window.rs` `ContentMask` (a `Bounds`); the connector's test
+      `a_view_stays_inside_its_frames_round_corners`; release in the sorting: closed when official GPUI clips
+      by corner radii. Entered as the row's own `[toolkit]`.
+- [ ] [measure 0.8.4] (limits, design run 15: A notch of the wheel is taken as 3 of gpui's lines) gpui's
+      number field on macOS and Windows, the wheel: A notch of the wheel is taken as 3 of gpui's lines, so it
+      is one step only where the platform sends 3 lines a notch. The constant is gpui's Linux one
+      (gpui_platform_linux `SCROLL_LINES`: Wayland's `value120` over 120 times 3, X11's 3), a notch of Qt's
+      120 parts on KDE (K243). Windows sends the lines its wheel setting gives (gpui_platform_windows
+      `events.rs`, `wheel_scroll_amount`), 3 unless the user changed it, so another setting steps more or less
+      than once a notch; macOS was not read. Other desktops are 0.8.4's (the release split of 2026-12-14).
+      Crate: gpui; size S; checked: Read gpui_platform_windows' and gpui_platform_macos' wheel events; measure
+      a notch on each; release in the sorting: 0.8.4.
+- [ ] [error 0.8.3] (limits, design run 15: A column's index is told from the left) gpui's tables right to
+      left, a screen reader: A column's index is told from the left. Right to left `widgets::TableMirror` lays
+      the application's first column at the right (K246), and gpui-component tells assistive technology the
+      index it lays, counted from the left: the rightmost column is told as the last. The mirror cannot reach
+      it: the index is component's own (`TableState::a11y_cell`, and `render_th`'s
+      `aria_column_index(col_ix)`). Crate: gpui; size -; checked: gpui-component 1.0.0 table/state.rs
+      `a11y_cell`, `render_th`; reviews/design-gpui-table-rtl.md, What stays; release in the sorting: -.
+      Entered for 0.8.3, the KDE release: an error is fixed in its release, or shown the toolkit's by a trial
+      that is written down (the rationale's C13).
+- [ ] [error 0.8.3] (limits, design run 15: The rows end at the last column's far edge) gpui's tables right to
+      left, under a theme whose rows run across the view (`list.rows_end_at_last_column` not `true`): The rows
+      end at the last column's far edge, the header's empty area beside them, as under kde-breeze. K256's two
+      fields: left to right `widgets::TablePlace` follows `list.rows_end_at_last_column`, the table taking the
+      room where it is not `true`. Right to left the rows would run on to the room's left edge, but
+      gpui-component lays its box after the last column (`TableDelegate::render_last_empty_col`) at its own
+      end, the right, which is beside the application's first column there; the mirror lays it zero-wide and
+      the place stands the table at the room's right. Crate: gpui; size -; checked: gpui-component 1.0.0
+      table/state.rs `render_table_row`, table/delegate.rs `render_last_empty_col`; `table.rs` `TablePlace`;
+      release in the sorting: -. Entered for 0.8.3, the KDE release: an error is fixed in its release, or
+      shown the toolkit's by a trial that is written down (the rationale's C13).
+- [ ] [toolkit] (limits, design run 15: The table's parts are gpui-component's (`Unmapped`)) gpui's tables
+      under a shown grid with no line after the last column (`list.grid_line_after_last_column` `false`): The
+      table's parts are gpui-component's (`Unmapped`). Each `widgets::TableCell` draws the grid's line on its
+      own far edge and does not know whether its column is the last; no preset states `false` (kde-breeze
+      states `true`, the others nothing). Crate: gpui; size -; checked: `table_parts.rs` `TableLook::of`,
+      `TableCell`; release in the sorting: -. `[toolkit]`: class U with no release, what was tried and what
+      stopped it being the row's own (the rationale's C13).
+- [ ] [error 0.8.3] (limits, design run 15: A cell-selecting table's strip of row headers stays at the left)
+      gpui's tables right to left, the row headers: A cell-selecting table's strip of row headers stays at the
+      left. K246 has a table's row titles at the right right to left; gpui-component lays its strip of row
+      headers first in the header and in every row (`render_table_header`, `render_table_row`,
+      `render_row_header_cell`). Reversing the rows by style would step the keys out of order with pinned
+      columns. The crate neither themes nor shows the strip today. Crate: gpui; size -; checked:
+      gpui-component 1.0.0 table/state.rs `render_table_header`, `render_table_row`;
+      reviews/design-gpui-table-rtl.md, What stays; release in the sorting: -. Entered for 0.8.3, the KDE
+      release: an error is fixed in its release, or shown the toolkit's by a trial that is written down (the
+      rationale's C13).
+- [ ] [toolkit] (limits, design run 15: The box stands up to 1 device pixel from Breeze's fractional height)
+      gpui's combo box through `geometry::select` and `geometry::combobox`, at 1.25 and 1.5: The box stands up
+      to 1 device pixel from Breeze's fractional height at 1.25 and up to 1.5 at 1.5. The refinement lays
+      `combo_box.field(NONE).margin` (K250, K254) round the frame as the trigger's margin, and gpui lays each
+      side of a margin, and the least height, on a device pixel before layout, halves toward zero (gpui 0.3.0
+      `src/taffy.rs`, `margin.to_taffy` and the lengths' `to_taffy`, `src/util.rs` `round_to_device_pixel`;
+      GPUI Fast 0.1.23 the same in `src/taffy.rs` and `fast/taffy.rs`), so 1 logical pixel at 1.5 is 1 device
+      pixel. A box's height in device pixels is whole, so the 1.5 is measured against Breeze's fractional
+      logical height (35 × 1.5 = 52.5). Measured (`the_fields_are_as_high_as_breezes`, Noto Sans 7 to 14 pt):
+      kit's Select 31.2 for 32 at 1.25 (1 device pixel; 0.75 at 11 and 13.5 pt), at 1.5 1 device pixel, and
+      1.5 at 11 and 13.5 pt (34 for 35, 38 for 39); exact at 1 and 2. `widgets::DropDown` lays the margin as
+      an inset of its own and keeps Breeze's height within half a device pixel. Crate: gpui; size -; checked:
+      the test named; gpui 0.3.0 and gpui-fast 0.1.23 `taffy.rs` read; release in the sorting: -. `[toolkit]`:
+      class U with no release, what was tried and what stopped it being the row's own (the rationale's C13).
+- [ ] [toolkit] (limits, design run 15: A press in the margin round the frame does not reach the Button)
+      gpui's push and tool buttons through `geometry::button` and `geometry::toolbar_button_rest`: A press in
+      the margin round the frame does not reach the Button. Qt's `QPushButton::hitButton` tests
+      `SE_PushButtonBevel`, the whole box (qtbase `qpushbutton.cpp`, read by the iced review 11), margin
+      included (K180, K262); a `QToolButton` is tested by `QAbstractButton::hitButton`, which is taken to test
+      the widget's rectangle (`rect().contains`), its margin included (K149): unverified, no Qt source being
+      under `kde-measure/` or the cargo registry to read it in. A refinement of gpui-component's Button lays
+      the margin as gpui's margin, outside the Button's own box, and gpui tests a press against that box (gpui
+      0.3.0 `src/elements/div.rs`, `Interactivity::prepaint`, `insert_hitbox(bounds, ..)`); room inside the
+      box would put the fill and border the Button paints on its own box at its edge, not 1 inside. A
+      refinement cannot add an element round the Button either, and a wrapper of the application's own, the
+      margin as its padding with an `on_click`, would take the press but not the look: gpui-component's Button
+      draws its pressed and hovered looks from its own hitbox (gpui-component 1.0.0 `button/button.rs`,
+      `Button::render`: `.active`, `.hover`, no `group_active`), so a press in the margin would act with the
+      Button drawn at rest. `widgets::Button` is that wrapper with the look: it lays the margin as room of its
+      own, which takes the press and shows it. Measured: `a_press_in_a_buttons_margin_presses_it` (push and
+      tool buttons: `widgets::Button`'s margin takes the press, gpui-component's refined one does not). Crate:
+      gpui; size -; checked: the test named; gpui 0.3.0 `div.rs` and gpui-component 1.0.0 `button.rs` read;
+      release in the sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it
+      being the row's own (the rationale's C13).
+- [ ] [error 0.8.3] (limits, design run 15: Ctrl+Home and Ctrl+End change nothing) gpui's tables, the keys
+      that move the current cell alone: Ctrl+Home and Ctrl+End change nothing. Round 10 (K271, K273, K274)
+      gave a `TablePlace` table that selects cells or rows a current cell of its own (`TableMirror::current`),
+      which Home, End, Tab, Backtab, Ctrl+Left and Ctrl+Right move; a `DataTable` outside a `TablePlace`, or
+      one that selects neither, still has the limit as written below. K256: Qt moves the current cell with
+      them and leaves the selection where it was (Ctrl+Home to row 0 column 0, Ctrl+End to the last row's last
+      column, Ctrl+Left and Ctrl+Right as Left and Right; with `SelectRows` Home and End to column 0 and the
+      last column, the row kept), and Tab and Backtab go to column + 1 and − 1, wrapping to the next or the
+      previous row at a row's end (qtbase v6.12.1 `qtableview.cpp`, `QTableView::moveCursor`, `MoveNext`).
+      gpui-component's table has no current cell apart from its selection: the crate leaves Ctrl's keys
+      unbound and binds Home and End with a row selected to nothing (`keys.rs`, `TABLE_ROW_TABLE`), so the
+      selection stays as in Qt and only the unseen current cell does not move. Outside a `TablePlace` Tab is
+      gpui's move of the focus; bound to the next column it would hold the focus in the table, with no wrap to
+      the next row (a `TablePlace` table wraps as Qt's, K277). Crate: gpui; size -; checked: gpui-component
+      1.0.0 `table/data_table.rs` `init`, `table/state.rs` `action_select_first_column`; the tests
+      `left_to_right_a_selected_row_stays_under_the_keys`,
+      `right_to_left_a_selected_row_stays_under_the_keys`; release in the sorting: -. Entered for 0.8.3, the
+      KDE release: an error is fixed in its release, or shown the toolkit's by a trial that is written down
+      (the rationale's C13).
+- [ ] [toolkit] (limits, design run 15: Noto Sans' `locl` forms) gpui's text under a Serbian or Macedonian
+      locale (K260): Noto Sans' `locl` forms, б (U+0431) among them, are drawn in their general form. K260: Qt
+      gives HarfBuzz the language of `QLocale().bcp47Name()`, so under sr and mk the face's `locl` lookups
+      apply. gpui's `Font` (family, features, fallbacks, weight, style) and `TextRun` carry no language (gpui
+      0.3.0 and GPUI Fast 0.1.23 `text_system.rs`), and a feature alone does not choose a language system. The
+      widths the crate measures for K251 and K257 shape in the core's language (`fonts::qt_shaping_language`),
+      so a label's box is Qt's while the glyphs in it are gpui's general ones. Crate: gpui; size -; checked:
+      gpui 0.3.0 and gpui-fast 0.1.23 `text_system.rs` read; `the_shaping_language_chooses_k260s_form`;
+      release in the sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it
+      being the row's own (the rationale's C13).
+- [ ] [toolkit] (limits, design run 15: In 18 of K259's 180 measured rows the label stands one device row from
+      Qt's) gpui's tab label at scales 1.25 and 1.5 (K259): In 18 of K259's 180 measured rows the label stands
+      one device row from Qt's. K259 puts the baseline at floor(D x (y + (H + A - Ds) / 2) + 1/2), y the tab's
+      top in the window. gpui rounds each element's outer box to device pixels after layout (gpui 0.3.0
+      `src/taffy.rs`: "We apply absolute edge rounding for each element's outer box in post-layout rounding",
+      before `layout_bounds`), so where D x y is not whole the tab's own top is gone and the crate applies the
+      rule to the top gpui lays. Of the 45 rows where D x y is not whole that gives Qt's row in 27; the 18
+      others: 1.25 at 7, 8, 10, 11 pt and top 38, 9, 10.5, 12, 13.5 pt and top 39, 14 pt and tops 37 and 38;
+      1.5 at 9, 10, 11, 13.5 pt and tops 37 and 39. Crate: gpui; size -; checked:
+      `a_tabs_label_stands_on_k259s_row`; kde-measure/tab-label-rows `out_light_x1.25.txt`,
+      `out_light_x1.5.txt`; release in the sorting: -. `[toolkit]`: class U with no release, what was tried
+      and what stopped it being the row's own (the rationale's C13).
+- [ ] [toolkit] (limits, design run 15: The placeholder and the caret stand at one side) gpui's empty
+      single-line field with a placeholder that reads right to left, where the field cannot draw the
+      placeholder apart: The placeholder and the caret stand at one side: in the crate's `TextField` over an
+      `Input` that takes no `geometry::input` refinement both at the right; in gpui-component's `Input`
+      without the crate's `TextField` both at the field's own side, the left of a left-to-right field. K246:
+      Qt draws a placeholder by its own direction and the caret by the empty line's. gpui-base lays a single
+      line's placeholder and its caret with one alignment (`input/base/element.rs`, `TextElement::prepaint`,
+      each line's `align` the state's `text_align`). The crate's `TextField` draws such a placeholder itself
+      at the right end of the text's box (`text_field.rs`, `placeholder_apart`), which needs the font
+      gpui-base lays the text in, stated only by `geometry::input`'s refinement (`states_font`); without it
+      the field puts the empty line at its placeholder's side (`own_side`), and a bare `Input` draws nothing
+      of the crate's. Crate: gpui; size -; checked: gpui-base 1.0.0 `input/base/element.rs` read;
+      `text_field.rs` `placeholder_apart`, `states_font`, `own_side`; release in the sorting: -. `[toolkit]`:
+      class U with no release, what was tried and what stopped it being the row's own (the rationale's C13).
+- [ ] [toolkit] (limits, design run 15: A label is as wide as gpui lays its text) gpui's tabs and drop-downs
+      where the system's face of their font is not measured (K251, K257): A label is as wide as gpui lays its
+      text, not Qt's width of it in whole pixels. K251 and K257: Qt measures a drop-down's items and a tab's
+      label from the face's hinted advances, rounded up to a whole pixel. gpui gives no face's bytes, so the
+      crate reads the system's face of the family (`native_theme::fonts::system_face`) and the core measures
+      in it (`TextWidthFace`). Where that fails the crate falls back to gpui's own layout of the text, which
+      sums unhinted advances and keeps the fraction: no system face of the family, one of another weight or
+      slant, a face with variation axes or without `glyf` outlines, a character the face lacks, text of more
+      than one script or with a right-to-left character (`widgets/bounding.rs`, `bounding_width` and
+      `natural_width`), and builds without the `system-fonts` feature or off Linux and FreeBSD. How far a box
+      then lies from Qt's was not measured. Crate: gpui; size -; checked: `widgets/bounding.rs` read; release
+      in the sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it being the
+      row's own (the rationale's C13).
+- [ ] [measure 0.8.3] (limits, design run 15: The current cell keeps its row index) gpui's tables, the current
+      cell after a sort: The current cell keeps its row index, so after a sort it stands on another item. Not
+      measured: whether Qt's current index follows its item through a sort. Crate: gpui; size S; checked:
+      `table_mirror.rs`: `TableMirror` keeps the current cell as a row and a column; release in the sorting:
+      0.8.3. Measured since: kde-more.md K289 (51a324c7c), Qt's current index and its selection follow the
+      item through a sort; WRONG in gpui, decided, not built yet (K289's verdict: gpui's limits row then
+      closes, class D).
+- [ ] [measure 0.8.3] (limits, design run 15: Control with Page Up and Page Down) gpui's tables and lists,
+      disabled rows and Control keys beyond K274 to K277: Control with Page Up and Page Down, and a list's
+      Control with Home and End, select the row they reach alone, as the measured Control keys that reach
+      another row do (K277); Tab past two or more disabled rows side by side steps over them all, and
+      Shift+Tab with the last row disabled leaves the table; where every row after a removed current row is
+      disabled the nearest enabled row before it is made current. K274 to K277 measured the rest of the
+      disabled rows and the Control keys (the design ruling on disabled rows, its N rules); these cases follow
+      the measured rules and are said "not measured" in the crate's docs. Crate: gpui; size S; checked:
+      `widgets/current_item.rs`, `CurrentItem`, `CurrentItem::key_skipping` and
+      `CurrentItem::removed_skipping` docs; release in the sorting: 0.8.3. Measured since (51a324c7c):
+      kde-more.md K290 (Control with the page keys, the list's Control with Home and End) and K291 (Tab and
+      Shift+Tab beside several disabled rows) MATCH, the crate's docs to say so (decided, not built yet); the
+      case of a removed current row with only disabled rows after it was not looked up here.
+- [ ] [measure 0.8.3] (limits, design run 15: With no current item Tab) gpui's tables and lists, keys with no
+      current item, and a right press: With no current item Tab, Control and Tab, and Control with Left or
+      Right make the first cell current (Control and Tab in a table that selects cells, and Control with Left
+      or Right, without selecting it); a press of the right button on no item does not keep the view from
+      making its first item current. Not measured: K271 (6) measured the other moving keys with no current
+      item, not these, nor a right press. Crate: gpui; size S; checked: `current_item.rs`
+      `CurrentItem::first`; the presses in `table.rs` (`current_keys`) and the showcase's `demo.rs`
+      (`list_with_bars`) hold off for the left button alone; release in the sorting: 0.8.3. Measured since:
+      kde-more.md K293 (51a324c7c), WRONG where its crate column says; gpui's part decided, not built yet
+      (this row to be rewritten from K293).
+- [ ] [measure 0.8.3] (limits, design run 15: Whether a press on them takes the focus as on KDatePicker's
+      arrow buttons is not known) gpui's date field, the month's and the year's arrows: Whether a press on
+      them takes the focus as on KDatePicker's arrow buttons is not known. K268 and K272 measured the arrows'
+      look; whether KDatePicker's auto-raised tool buttons take the focus on a press was not read. Crate:
+      gpui; size S; checked: `date_field.rs` `turn`; release in the sorting: 0.8.3. Measured since:
+      kde-more.md K330 (51a324c7c), the press gives no widget the focus, which confirms gpui's code; the row's
+      "not known" closes by the design triage (§3.2 item 12), decided, not built yet.
 ### Limits: connectors/native-theme-egui/README.md and the crate's mapping document
 
 - [ ] [error 0.8.3] (limits L59) egui README, Limits: A menu's shortcut keeps one colour hovered, pressed and
@@ -5060,6 +5254,29 @@ evidence, read at the commits its file names. A row of class U is an `[error]` u
       size S; checked: mapping.toml; matters for Chinese, Japanese and Korean input. Sources to read: Qt, GTK,
       WinUI; AppKit needs a Mac with an input method in use, which CI cannot give; release in the sorting:
       0.8.3+0.8.4.
+- [ ] [toolkit] (limits, 2026-12-16: The row of a text egui's own `Button` or `Label` places) egui README,
+      Limits: The row of a text egui's own `Button` or `Label` places. At scale 1 it stands 1 px low at 7 pt
+      (Hack, Ubuntu Light) and at 13.5 pt (Hack), and on KDE's row (K188) at 9 and 10 pt; at 1.25, 1.5 and 2
+      it is 1 px off in some boxes. No setting of egui's moves a row inside its line, `[toolkit]`; the widgets
+      crate's own texts stand on KDE's row. Crate: egui; size -; checked: the trial in boxes 30, 32 and 34
+      high, the figures in the README's entry; release in the sorting: -. `[toolkit]`: class U with no
+      release, what was tried and what stopped it being the row's own (the rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-16: Under a Serbian or a Macedonian locale б is drawn in its general form)
+      egui, every text epaint shapes: Under a Serbian or a Macedonian locale б is drawn in its general form.
+      Qt shapes every text in its locale's language, which turns on a face's `locl`: Noto Sans' б is glyph
+      2092 under sr and mk, 457 under en, bg and ru, 0.09375 px wider at 10 pt (K260). epaint gives its shaper
+      no language and egui has no setting for one; the widths and the advance the connector measures as Qt
+      does (`fonts::bounding_width`, `fonts::natural_width`, `fonts::space_advance`) shape in Qt's language
+      (`native_theme::fonts::qt_shaping_language`), so a measured box fits Qt's text, not the one drawn.
+      Crate: egui; size -; checked: K260; epaint 0.38.0 `text/text_layout.rs` (read:
+      `guess_segment_properties`, no language set); the test `kde_s_text_takes_the_locale_s_local_forms`;
+      release in the sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it
+      being the row's own (the rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-16: A vertical scroll bar stays at the right from right to left) egui README,
+      Limits, Scroll bars: A vertical scroll bar stays at the right from right to left. Breeze's is at the
+      left (K246); egui's `ScrollArea` has no option for the side. Crate: egui; size -; checked: K246; the
+      README's entry; release in the sorting: -. `[toolkit]`: class U with no release, what was tried and what
+      stopped it being the row's own (the rationale's C13).
 ### Limits: connectors/native-theme-egui-widgets/README.md
 
 - [ ] [measure 0.8.4] (limits L105) egui-widgets README, Rendering notes: `switch.show_state_glyphs` is not
@@ -5071,6 +5288,44 @@ evidence, read at the commits its file names. A row of class U is an `[error]` u
       whatever the theme states. A platform whose links have no line shows one under the pointer. Crate:
       egui-widgets; size S; checked: egui 0.38.0 widgets/hyperlink.rs:49; links.rs module text. The text can
       be painted by our own widget; release in the sorting: 0.8.5.
+- [ ] [toolkit] (limits, 2026-12-16: Hebrew or Arabic text stands at the left of its field) egui-widgets, the
+      text fields: Hebrew or Arabic text stands at the left of its field. Qt puts a field's text by the text's
+      own direction (K246); egui's `TextEdit` has one alignment for the field and nothing that tells its
+      text's direction. The left is right for Latin text, the placeholder and an empty field's caret. Crate:
+      egui; size -; checked: K246; egui 0.38.0 `widgets/text_edit/builder.rs` (read); release in the sorting:
+      -. `[toolkit]`: class U with no release, what was tried and what stopped it being the row's own (the
+      rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-16: From right to left a table wider than the view) egui-widgets,
+      `table::Table` in a horizontal `ScrollArea`: From right to left a table wider than the view of a scroll
+      area that scrolls across reaches all its columns only where the application says it stands in one. Qt's
+      view scrolls from its right edge (K246). egui gives a widget no way to ask whether an area around it
+      scrolls across: `UiStackInfo` of a scroll area carries no direction, and the area's directions are
+      private. With `Table::in_horizontal_scroll_area(true)` the table overflows at the right, inside the
+      area's content, and the area starts at the table's right edge and keeps as far from it as the table
+      grows, as far as the area can scroll (at its start the table's right edge moves in its place); without
+      it the table overflows at the left, where no offset reaches. The table scrolls the area by a scroll
+      delta, of which egui keeps one a pass: another area that scrolls across and ends first takes it (one
+      laid after the table inside the same area; where the area round the table scrolls only down, the next
+      one that scrolls across), and an animated area keeps it as its target for the next pass, which a wheel
+      scroll in the same pass drops and a running scroll animation takes on at its own pace, the right edge
+      moving meanwhile. Crate: egui; size -; checked: K246; egui 0.38.0 `ui_stack.rs`,
+      `containers/scroll_area.rs`, `Ui::scroll_with_delta_animation` (read); the tests
+      `from_right_to_left_a_table_in_a_horizontal_scroll_area_is_reached_whole`,
+      `from_right_to_left_a_scrolled_table_keeps_its_right_edge_in_every_pass`,
+      `from_right_to_left_a_table_scrolled_to_its_start_keeps_its_last_column_in_view`,
+      `from_right_to_left_columns_sized_after_the_first_pass_keep_the_right_edge`,
+      `a_table_told_of_a_scroll_area_it_is_not_in_scrolls_none`; release in the sorting: -. `[toolkit]`: class
+      U with no release, what was tried and what stopped it being the row's own (the rationale's C13).
+- [ ] [measure 0.8.3] (limits, 2026-12-22: Below scale 1 the names' ground and the line under them end)
+      egui-widgets, `date_picker`, the names' ground and line: Below scale 1 the names' ground and the line
+      under them end where the rule for the stroker puts them, which no measurement backs. KDE's ends were
+      measured at scales 1, 1.25, 2 and 3 (K242, K265, K269), never below 1. At exactly 1 the calendar follows
+      KDE's sum of the cells (`short_at_one`); at every other scale, below 1 too, it ends them half a pen
+      inside the table's right edge on the device pixel nearest (design-device-pixel-rules §1), which may be
+      one device pixel off KDE's there. Crate: egui; size S; checked: K265, K269 (scales measured); the test
+      `the_names_ground_and_line_end_where_kdes_do` at 0.75; release in the sorting: -. Entered for 0.8.3, the
+      KDE release: what a measurement must settle is settled before its release (the rationale's C14).
+      kde-more.md K334 (51a324c7c) measured the names' ground and line at 1, 1.25, 1.5 and 2, not below 1.
 ### Limits: connectors/native-theme-iced/README.md and the connector's contract
 
 - [ ] [error 0.8.3] (limits L117) iced README, Limits: iced has no popover and no status bar. The connector
@@ -5149,6 +5404,33 @@ evidence, read at the commits its file names. A row of class U is an `[error]` u
       application's flat button has iced's look; the showcase draws the right one in code of its own. Crate:
       iced; size S; checked: contract/homes.rs `FLAT_BUTTON`; showcase `ghost_button`; release in the sorting:
       0.8.3.
+- [ ] [toolkit] (limits, 2026-12-22: `[toolkit]`: `iced_aw`'s calendar has no year field) native-theme-iced
+      README.md, *Limits*, Date, colour and time pickers: `[toolkit]`: `iced_aw`'s calendar has no year field.
+      KDE's date picker types the year in a square raised box of three lines a side, 131 x 28 at 10 pt (K241;
+      design run 15, Q7); `iced_aw` 0.14.1's `DatePicker` steps the year with two arrows round a label and
+      takes no style for it, so `calendar.year_popup`, `year_bevel` and `year_field_chars` are not drawn.
+      Crate: iced; size L; checked: iced_aw 0.14.1 `src/widget/overlay/date_picker.rs`, `on_event_month_year`
+      (the year's arrows); release in the sorting: closed when the connector draws its own calendar, or
+      upstream gives the year a field. Entered as the row's own `[toolkit]`.
+- [ ] [toolkit] (limits, 2026-12-22: `[toolkit]`: `iced_aw`'s calendar lays its days itself) native-theme-iced
+      README.md, *Limits*, Date, colour and time pickers: `[toolkit]`: `iced_aw`'s calendar lays its days
+      itself. KDE's chosen and hovered day is a fill 1 inside the cell's top and 2 inside its bottom, the line
+      under the weekday names a pen of 1 from 22.5 to 23.5, the numbers centred in the cell less one, 23 high,
+      and 0.5 left of its middle, at every scale (K242); `iced_aw` 0.14.1 fills each day's whole cell as a
+      pill (radius half its height), draws no line under the names and centres a number in its whole cell.
+      Crate: iced; size L; checked: iced_aw 0.14.1 `src/widget/overlay/date_picker.rs`, `day_table`; release
+      in the sorting: closed when the connector draws its own calendar, or upstream takes these from a style.
+      Entered as the row's own `[toolkit]`.
+- [ ] [error 0.8.3] (limits, 2026-12-22: An outer shadow under a line of alpha 0.8 or more) native-theme-iced
+      README.md, *Limits*, Strokes, corners, fills, shadows: An outer shadow under a line of alpha 0.8 or more
+      laid inside the box (`StrokeAlign::Inside`), on an edge off the pixel grid. The pixel the edge crosses
+      would need more than an opaque shadow for the fill and the line, laid over it by their own
+      anti-aliasing, to leave the share of the shadow that lies outside the box; it holds an opaque one, up to
+      15 steps of 255 too light with kde-breeze's dark card shadow. No shipped preset draws such a part.
+      Crate: iced; size -; checked: `shadow.rs` `Grid::of` (the edge cover: "no cell is more than opaque");
+      the edge cover kept by measurement (reviews/iced-44-looks-truth.md); the figures are gate 1's list's,
+      not measured again; release in the sorting: -. Entered for 0.8.3, the KDE release: an error is fixed in
+      its release, or shown the toolkit's by a trial that is written down (the rationale's C13).
 ### Limits: README.md, native-theme/README.md, native-theme-build and the crates' first pages
 
 - [ ] [error 0.8.4] (limits L150) native-theme README, Platform readers: `macos-monterey` "verified on 12 to
@@ -5292,6 +5574,118 @@ evidence, read at the commits its file names. A row of class U is an `[error]` u
       theme in use has such icons was not counted. Crate: native-theme; size S; checked: Run: count them in
       the icon themes installed here (Breeze, Adwaita, Papirus and others); outside this task's reading
       permission; release in the sorting: 0.8.3.
+- [ ] [unknown] (limits, design run 4: A system font whose face the reader cannot read gets the line of the
+      preset's own face) reader/kde.rs, the fonts' line metrics: A system font whose face the reader cannot
+      read gets the line of the preset's own face (Noto Sans 1069 and 293 of 1000; Hack 1901 and 483 of 2048),
+      the default the specification names (§3.1). `[unknown]`: no source, fontconfig holds no line metrics and
+      the face is not read. Left are: the feature `system-fonts` off (no face is read at all), no face found,
+      a `CBLC` or `bdat` table, an `EBLC` table with `USE_TYPO_METRICS`, no units per em, no ascent and
+      descent. Each such font is reported (`Theme::diagnostics`, source "font metrics"). A face with an `EBLC`
+      table alone is read since core C15, by the rule measured on three faces; a bold face that is not read
+      takes the regular one's metrics (K184). Crate: native-theme; size -; checked: design run 4 (K175);
+      design run 15, Q1 (measured: FreeType's rule, 70 of 70 face and size pairs); release in the sorting: -.
+      `[unknown]`: class U with no release, and the row says no source gives it.
+
+### Limits: several crates (rows of limits.md without an id)
+
+- [ ] [toolkit] (limits, design run 4: A line that holds glyphs of a fallback face is as high as the style's
+      own line) the connectors' text: A line that holds glyphs of a fallback face is as high as the style's
+      own line. Qt lays the larger metrics of the faces in the line: "Hxg" in Noto Traditional Nushu, whose
+      Latin letters come from Noto Sans, 18 high at 13 px. Which face a toolkit falls back to for which glyph
+      is the toolkit's, so the theme cannot state the line. Crate: gpui, egui, iced; size -; checked: design
+      run 15 (measured); release in the sorting: -. `[toolkit]`: class U with no release, what was tried and
+      what stopped it being the row's own (the rationale's C13).
+- [ ] [toolkit] (limits, design run 4: Glyph shapes and text widths under hint style medium and full are the
+      toolkit's own) the connectors' text: Glyph shapes and text widths under hint style medium and full are
+      the toolkit's own. At scale 1 Qt draws fitted glyphs with whole-pixel advances ("Hamburgefonstiv" 106 at
+      13 px in Noto Sans); gpui obeys no hinting, iced reads none, egui has one fitting, on or off. Crate:
+      gpui, egui, iced; size -; checked: design run 15, Q2; release in the sorting: -. `[toolkit]`: class U
+      with no release, what was tried and what stopped it being the row's own (the rationale's C13).
+- [ ] [toolkit] (limits, design run 4: The scale that decides on whole-pixel lines is the window's) the
+      connectors' contexts: The scale that decides on whole-pixel lines is the window's, not the highest of
+      all screens. Qt hints nothing once any of the application's screens has another ratio than 1
+      (`isDprScaling()`); a connector knows its window's scale. Shows only with hint style medium or full and
+      screens of different scales. Crate: gpui, egui, iced; size -; checked: design run 15, Q2;
+      qfontconfigdatabase.cpp; release in the sorting: -. `[toolkit]`: class U with no release, what was tried
+      and what stopped it being the row's own (the rationale's C13).
+- [ ] [error 0.8.3] (limits, design run 4: Lines of a paragraph follow at the line height alone) the
+      connectors' labels and text areas: Lines of a paragraph follow at the line height alone. In a face with
+      a gap Qt takes (five installed families, K175) Qt adds the leading between a paragraph's lines: 3 px a
+      line in DejaVu Math TeX Gyre at 13 px. The core's part is built (core C15: `TextStyle::line_gap`); open
+      until each connector lays the labels of its own widgets and its text area by it (egui: its widgets'
+      labels are built; its text area is egui's own `TextEdit`, the next row). Crate: connectors; size M;
+      checked: K175; design run 15, Q3 (measured); release in the sorting: 0.8.3. Open in iced: built in gpui
+      (7e2c0d7a0, b4b220cf0) and in egui's widgets (578bfb454); iced lays the gap in a `Tooltip` alone
+      (435ad45fe), and its README's *Limits* (Lines of a paragraph) say a button's or a check box's label of
+      several lines stands at `line_height`.
+- [ ] [error 0.8.3] (limits, design run 6: The year selector is drawn in `menu.panel`'s frame) the connectors'
+      month view: The year selector is drawn in `menu.panel`'s frame. KDE's is a square raised box of three
+      lines a side, 131 x 28 at 10 pt (K241, measured). The core's part is built (core C15:
+      `CalendarWidget::year_popup`, `year_bevel`, `year_field_chars`); open until each connector draws it
+      (egui: built). Crate: connectors; size S; checked: K241; design run 15, Q7; release in the sorting:
+      0.8.3. Open in iced: built in gpui (a1bd8e00a, test `the_year_field_is_breezes_raised_box`) and egui
+      (cdf43b203, `the_year_opens_in_a_raised_box`); iced draws `iced_aw`'s calendar, which has no year field
+      (limits.md's `[toolkit]` row of 2026-12-22).
+- [ ] [error 0.8.4] (limits, design run 6: `ScaleFade`'s start scale is not stated) widgets/dialog.rs,
+      `entrance`; the connectors' dialogs: `ScaleFade`'s start scale is not stated. A dialog whose entrance is
+      `ScaleFade` with a stated transition is drawn as `Fade`, nothing scaled (no 0.8.3 preset states it); the
+      field (`entrance_scale`) belongs to 0.8.4's specification, with a value. Crate: native-theme,
+      connectors; size M; checked: design run 6, R7: the model states no scale to start from; release in the
+      sorting: 0.8.4. `entrance_scale` is in no code yet.
+- [ ] [measure 0.8.3] (limits, design run 6: The calendar is measured at scale 1 only) style.rs,
+      `TextStyle::centre_baseline`; widgets/calendar.rs: The calendar is measured at scale 1 only, the
+      baseline rule at other scales on one control. K187's sizes and places are not measured at other scales
+      (all sizes logical); from right to left its places and keys are (K235). K188's formula is measured at
+      scales 1, 1.25 and 2 on a plain combo box (K240). Crate: native-theme, connectors; size S; checked:
+      K187, K188: `kde-measure/design-run-6/` holds scale 1 only, left to right; release in the sorting:
+      0.8.3. Since: kde-more.md K327 (51a324c7c) confirms K242's sizes and baselines at 1.25, 1.5 and 2 and
+      right to left at 1 and 2; right to left at 1.25 and 1.5 is not measured (K327's verdict).
+- [ ] [toolkit] (limits, design run 11: Its hover line lies on the line's own path) the connectors' check box:
+      Its hover line lies on the line's own path. Breeze's lies 0.0005 px outside it; Qt's rasteriser shows
+      that at scale 2 on 3 to 16 corner pixels by 3 to 4 steps, also during the fade (K211); below any
+      toolkit's rasteriser. Crate: connectors; size -; checked: design run 11 M2: the `hover` way against
+      `control`; design run 11b M4: the fade; the mechanism in Qt is not established; release in the sorting:
+      -. `[toolkit]`: class U with no release, what was tried and what stopped it being the row's own (the
+      rationale's C13).
+- [ ] [error 0.8.3] (limits, design run 13: A part a toolkit's own widget draws ends its fill where the
+      toolkit does) the connectors' toolkit-drawn parts: A part a toolkit's own widget draws ends its fill
+      where the toolkit does. Under an opaque line the corner pixels it covers partly differ from Breeze. Fill
+      under the whole line (gpui's quad, iced on tiny-skia): a button up to 20 steps on 56 px, a slider's
+      handle 37 on 96, a selected row 83 on 64, a pressed menu item 71 on 64, a field 7 on 40, a panel on its
+      window 9 on 40, on a contrasting ground 112 on 60. Fill to the line's inner edge (egui's rect, iced on
+      wgpu): 19 on 44, 35 on 73, 64 on 52, 56 on 52, 5 on 28, 7 on 18, 69 on 52 (the worst step and the most
+      pixels over 2 steps in any of the four runs). Under a translucent line the contract's one colour is
+      exact at scale 1 and one tone for Breeze's two at scale 2, about half the first way's figure (a hovered
+      scroll bar handle about 40 of 79; computed, not measured). Each connector lists the parts its own
+      painters do not reach. Crate: connectors; size by part; checked: design run 13
+      (`kde-measure/fill-extent/` `out_summary.txt`, the ways `inside` and `outside`); release in the sorting:
+      0.8.3. The connectors' own painters end the fill where `align` says (the row above, closed); the parts a
+      toolkit's own widget draws keep the toolkit's end: gpui's and iced's READMEs (*Limits*) list them with
+      K215's figures, egui's says egui ends a fill at the stroke's inner edge.
+- [ ] [measure 0.8.4] (limits, design run 15: Ctrl with an arrow key and Page Up or Down step 10) the
+      connectors' number field, its keys and focus: Ctrl with an arrow key and Page Up or Down step 10, a step
+      selects the whole number, and a press on an arrow gives the field the focus, under every theme. These
+      are Qt Widgets' (K243); measure Windows, macOS and GNOME. Until then they are kept under every theme, as
+      the combo box's keys (L237). Crate: connectors; size M; checked: K243; design run 15, Q8. Run: the same
+      steps on each platform; release in the sorting: 0.8.4.
+- [ ] [toolkit] (limits, design run 15: A number is shown and read with `.` unless the application gives its
+      separator) the connectors' number field, its decimal separator: A number is shown and read with `.`
+      unless the application gives its separator. The model has no number locale: KDE's Qt writes and reads a
+      spin box's number in the widget's `QLocale` (hu_HU shows 0,30) and, for a range of 1000 or more, takes
+      group separators in typed text. The separator is the application's to give (iced:
+      `NumberField::decimal_separator`; gpui: `NumberFieldState::decimal_separator`; egui:
+      `SpinBox::decimal_separator`). Crate: connectors; size -; checked: qspinbox.cpp `validateAndInterpret`
+      (qtbase v6.12.1); review of iced's number field, item 4; release in the sorting: -. `[toolkit]`: class U
+      with no release, what was tried and what stopped it being the row's own (the rationale's C13).
+- [ ] [toolkit] (limits, design run 15: Typed text is read with `,` between groups of digits) the connectors'
+      number field, its group separator: Typed text is read with `,` between groups of digits, where the range
+      reaches 1000 from zero, unless the application gives its separator. The model has no number locale:
+      KDE's Qt reads a spin box's group separators in the widget's `QLocale`. The separator is the
+      application's to give (iced: `NumberField::group_separator`; gpui: `NumberFieldState::group_separator`;
+      egui: `SpinBox::group_separator`). Crate: connectors; size -; checked: qspinbox.cpp
+      `validateAndInterpret` (qtbase v6.12.1), as `prep/number-field-qt-validator.md` describes it; release in
+      the sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it being the row's
+      own (the rationale's C13).
 
 ### Showcase exceptions: the parity groups
 
