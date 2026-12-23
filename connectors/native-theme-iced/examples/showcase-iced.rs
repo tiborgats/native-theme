@@ -34775,7 +34775,8 @@ mod tests {
     }
 
     /// The Basic list's and table's Widget Info say what `widgets::List` and
-    /// `widgets::Table` draw of `list.item_focus` ([`list_focus_route`]):
+    /// `widgets::Table` draw of `list.item_focus` ([`list_focus_route`]; its
+    /// colours are routed from the contract's export):
     /// under kde-breeze its line, width, margins and corners round the
     /// current row and cell, `FOCUSED` and on the disabled row
     /// `FOCUSED|DISABLED` (K267, K275 (5)); under adwaita, which states no
@@ -34790,7 +34791,7 @@ mod tests {
                 ("basic.table.row_1", "list.item_focus(FOCUSED).stroke.width"),
                 (
                     "basic.list.row_3",
-                    "list.item_focus(FOCUSED|DISABLED).stroke.color",
+                    "list.item_focus(FOCUSED|DISABLED).stroke.width",
                 ),
             ] {
                 let element = elements::element(id).ok_or(id)?;

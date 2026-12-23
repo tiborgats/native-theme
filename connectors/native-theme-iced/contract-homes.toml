@@ -2170,6 +2170,18 @@ moves = [
   { row = "crate::widgets::Table (disabled)" },
 ]
 
+[homes."list.item_focus(FOCUSED|DISABLED).fill"]
+moves = [
+  { row = "crate::widgets::List (disabled)" },
+  { row = "crate::widgets::Table (disabled)" },
+]
+
+[homes."list.item_focus(FOCUSED|DISABLED).stroke.color"]
+moves = [
+  { row = "crate::widgets::List (disabled)" },
+  { row = "crate::widgets::Table (disabled)" },
+]
+
 [homes."list.item_label(DISABLED).color"]
 leaves = ["list.disabled_text_color"]
 moves = [
@@ -4359,7 +4371,7 @@ homes = ["combo_box.item(NONE).fill", "combo_box.item(NONE).stroke.color", "comb
 homes = ["list.item_focus(FOCUSED).fill", "list.item_focus(FOCUSED).stroke.color"]
 
 [rows."crate::widgets::List (disabled)"]
-homes = ["focus_ring.stroke.color", "list.highlight(HOVER).fill", "list.highlight(HOVER).stroke.color", "list.highlight(HOVER|DISABLED).fill", "list.highlight(HOVER|DISABLED).stroke.color", "list.highlight(SELECTED).fill", "list.item_focus(FOCUSED).fill", "list.item_focus(FOCUSED).stroke.color", "list.item_label(DISABLED).color", "list.item_label(HOVER).color", "list.item_label(HOVER|DISABLED).color", "list.item_label(SELECTED).color"]
+homes = ["focus_ring.stroke.color", "list.highlight(HOVER).fill", "list.highlight(HOVER).stroke.color", "list.highlight(HOVER|DISABLED).fill", "list.highlight(HOVER|DISABLED).stroke.color", "list.highlight(SELECTED).fill", "list.item_focus(FOCUSED).fill", "list.item_focus(FOCUSED).stroke.color", "list.item_focus(FOCUSED|DISABLED).fill", "list.item_focus(FOCUSED|DISABLED).stroke.color", "list.item_label(DISABLED).color", "list.item_label(HOVER).color", "list.item_label(HOVER|DISABLED).color", "list.item_label(SELECTED).color"]
 
 [rows."crate::widgets::List (frame)"]
 homes = ["list.container(NONE).fill", "list.container(NONE).stroke.color"]
@@ -4977,7 +4989,7 @@ homes = ["list.item_label(NONE).color", "list.row(NONE; alternate=true).fill"]
 homes = ["list.item_focus(FOCUSED).fill", "list.item_focus(FOCUSED).stroke.color"]
 
 [rows."crate::widgets::Table (disabled)"]
-homes = ["focus_ring.stroke.color", "list.grid_color", "list.header(HOVER).fill", "list.header(PRESSED).fill", "list.highlight(HOVER).fill", "list.highlight(HOVER).stroke.color", "list.highlight(HOVER|DISABLED).fill", "list.highlight(HOVER|DISABLED).stroke.color", "list.highlight(SELECTED).fill", "list.item_focus(FOCUSED).fill", "list.item_focus(FOCUSED).stroke.color", "list.item_label(DISABLED).color", "list.item_label(HOVER).color", "list.item_label(HOVER|DISABLED).color", "list.item_label(SELECTED).color"]
+homes = ["focus_ring.stroke.color", "list.grid_color", "list.header(HOVER).fill", "list.header(PRESSED).fill", "list.highlight(HOVER).fill", "list.highlight(HOVER).stroke.color", "list.highlight(HOVER|DISABLED).fill", "list.highlight(HOVER|DISABLED).stroke.color", "list.highlight(SELECTED).fill", "list.item_focus(FOCUSED).fill", "list.item_focus(FOCUSED).stroke.color", "list.item_focus(FOCUSED|DISABLED).fill", "list.item_focus(FOCUSED|DISABLED).stroke.color", "list.item_label(DISABLED).color", "list.item_label(HOVER).color", "list.item_label(HOVER|DISABLED).color", "list.item_label(SELECTED).color"]
 
 [rows."crate::widgets::Table (frame)"]
 homes = ["list.container(NONE).fill", "list.container(NONE).stroke.color"]
