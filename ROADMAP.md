@@ -389,17 +389,23 @@ default for that widget, and the theme values iced 0.14 and
 emitted field, `styles::aw::card.close_color`), are listed, with the
 upstream lines that show it, in the connector's mapping contract.
 
+The iced classes the plan lists as painting from the palette are replaced:
+`styles::checkbox_status`, `progress_bar_status` and `container_status`
+take a `StatusRole` and draw iced's `primary`, `secondary`, `success`,
+`warning` and `danger` classes in the role's colours, the check box and the
+progress bar in their own geometry, the container's box in the corners and
+line of the theme's `message.container` of its kind (success, warning,
+danger) or of `card.container(NONE)` (accent, secondary); `container_card`
+stands for `container::rounded_box` and `button_background` for
+`button::background`. `container::dark` stays iced's: a fixed #111111 that
+no platform states (iced_widget 0.14.2 `container.rs`, `dark`).
+`container::bordered_box` and `button::subtle` stay iced's on purpose: they
+paint `background.weakest`, a colour iced derives and no platform states.
+`styles::pane_grid` leaves its `hovered_region`, the highlight under a pane
+dragged over another, iced's too: the model states no drop target.
+
 **What remains** of the plan:
 
-- replacements for the iced classes it lists that still paint from the
-  palette: `button::background`, `checkbox::{secondary, success, danger}`,
-  `progress_bar::{secondary, success, warning, danger}`,
-  `container::{rounded_box, dark, primary, secondary, success, warning,
-  danger}`. `container::bordered_box` and `button::subtle` stay iced's on
-  purpose: they paint `background.weakest`, a colour iced derives and no
-  platform states. `styles::pane_grid` leaves its `hovered_region`, the
-  highlight under a pane dragged over another, iced's too: the model states
-  no drop target;
 - helpers for the sizes iced takes through widget builders
   (`Checkbox::size`, `ProgressBar::girth`, a rule's thickness; a switch's
   and a radio's sizes already come through `switch` and `radio`), which an application reads from the `ResolvedTheme` itself
