@@ -2361,6 +2361,41 @@ fn a_double_click_ends_the_wait_with_no_scroll() -> TestResult {
     Ok(())
 }
 
+/// Probe Q6 (KQ-6.5, KQ-6.3): after a press on row 2 and Up, a second press on row 2 within the
+/// interval is a double click: it chooses nothing and leaves the current item on row 1, where
+/// the key put it, so Down goes to row 2; a press 4 points from the first but on the row below
+/// is a press on that row, which it chooses; in an application that selects at the press as
+/// KDE's (`Look::chosen_by_press`).
+#[test]
+fn a_double_click_leaves_the_current_item_where_a_key_put_it() -> TestResult {
+    let mut window = Window::new();
+    window.at_press.set(true);
+    window.click_cell(2, 0, false)?;
+    assert_eq!(window.selected(), Some(2), "the first click");
+    window.key(egui::Key::ArrowUp);
+    assert_eq!(window.selected(), Some(1), "Up");
+    window.click_cell(2, 0, false)?;
+    assert_eq!(
+        window.selected(),
+        Some(1),
+        "the double click chooses nothing"
+    );
+    window.key(egui::Key::ArrowDown);
+    assert_eq!(window.selected(), Some(2), "Down from the current row 1");
+    // past the interval, then two presses 4 points apart across the edge of rows 2 and 3
+    window.rest();
+    let (two, three) = (window.cell(2, 0)?, window.cell(3, 0)?);
+    window.click_at(egui::pos2(two.center().x, two.bottom() - 1.5), false);
+    assert_eq!(window.selected(), Some(2), "the press on row 2");
+    window.click_at(egui::pos2(two.center().x, three.top() + 1.5), false);
+    assert_eq!(
+        window.selected(),
+        Some(3),
+        "the press on row 3, 4 points off"
+    );
+    Ok(())
+}
+
 /// Probe Q1 (KQ-1.9): from a view scrolled 7 points into its first row a page is as many rows as
 /// the view's height holds whole, floor(viewport / row), not the fewer it shows whole then (the
 /// table 5 of 166 / 30 from the cut row 0 and from row 1); the view then scrolls the least that
