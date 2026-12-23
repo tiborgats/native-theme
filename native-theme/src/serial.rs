@@ -772,7 +772,7 @@ impl<'de> Deserialize<'de> for WidgetState {
 
 /// Each property bit of a part and its name, in bit order: a part patch's key
 /// (a side of a padding or a margin as `padding_top`, …).
-const PART_PROPERTY_NAMES: [(PartStated, &str); 21] = [
+const PART_PROPERTY_NAMES: [(PartStated, &str); 22] = [
     (PartStated::FILL, "fill"),
     (PartStated::STROKE, "stroke"),
     (PartStated::CORNERS, "corners"),
@@ -794,6 +794,7 @@ const PART_PROPERTY_NAMES: [(PartStated, &str); 21] = [
     (PartStated::MIN_SIZE, "min_size"),
     (PartStated::MAX_SIZE, "max_size"),
     (PartStated::FADES, "fades"),
+    (PartStated::STROKE_INSET, "stroke_inset"),
 ];
 
 /// The names of the properties set, in bit order (`["fill", "stroke"]`).
@@ -1096,6 +1097,9 @@ impl Serialize for PartStyle {
         }
         if has(PartStated::STROKE) {
             map.serialize_entry("stroke", &self.stroke)?;
+        }
+        if has(PartStated::STROKE_INSET) {
+            map.serialize_entry("stroke_inset", &self.stroke_inset)?;
         }
         if has(PartStated::CORNERS) {
             map.serialize_entry("corners", &self.corners)?;
@@ -1406,7 +1410,8 @@ ruled_widget! {
         bar, button, button_label, button_icon, separator
     }
     ComboBoxWidget {
-        origin, arrow_area_width, text_end_room, edit_arrow_inset, edit_height, disabled_opacity,
+        origin, arrow_area_width, text_end_room, edit_arrow_inset, arrow_inset, edit_height,
+        disabled_opacity,
         row_padding, max_rows, swatch, list_exit_transition, list_enter_reaches_parent;
         field, label, list, item, item_label, chevron, edit_chevron
     }

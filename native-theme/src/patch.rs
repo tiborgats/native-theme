@@ -484,6 +484,9 @@ sparse! {
         fill: opt Paint,
         /// `stroke`.
         stroke: opt Stroke,
+        /// `stroke_inset`: the stroke's centre line this far inside the
+        /// outline, finite and `>= 0.0`.
+        stroke_inset: opt f32,
         /// `corners`.
         corners: opt Corners,
         /// `shadows`.
@@ -527,6 +530,7 @@ impl PartPatch {
         [
             self.fill.clone().map(PartProp::Fill),
             self.stroke.clone().map(PartProp::Stroke),
+            self.stroke_inset.map(PartProp::StrokeInset),
             self.corners.map(PartProp::Corners),
             self.shadows.clone().map(PartProp::Shadows),
             self.opacity.map(PartProp::Opacity),
@@ -581,6 +585,9 @@ impl PartCheck for PartPatch {
         }
         if let Some(stroke) = &self.stroke {
             check::stroke(&at("stroke"), stroke)?;
+        }
+        if let Some(inset) = &self.stroke_inset {
+            check::size(&at("stroke_inset"), inset)?;
         }
         if let Some(corners) = &self.corners {
             check::corners(&at("corners"), corners)?;
@@ -1377,6 +1384,7 @@ widget_patch! {
             arrow_area_width: f32 => size,
             text_end_room: f32 => size,
             edit_arrow_inset: f32 => size,
+            arrow_inset: f32 => size,
             edit_height: f32 => size,
             disabled_opacity: f32 => unit,
             row_padding: Edges => padding,
@@ -2026,6 +2034,7 @@ impl Finite for PartProp {
                 .flat_map(|fades| fades.iter())
                 .all(|fade| fade.transition.all_finite()),
             Self::Cursor(_) => true,
+            Self::StrokeInset(inset) => inset.is_finite(),
         }
     }
 }

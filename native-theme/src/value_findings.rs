@@ -568,6 +568,7 @@ impl Within {
             Self::Part => &[
                 "fill",
                 "stroke",
+                "stroke_inset",
                 "corners",
                 "shadows",
                 "opacity",

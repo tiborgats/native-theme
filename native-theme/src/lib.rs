@@ -554,7 +554,8 @@ mod model_tests {
         assert_eq!(size_of::<Edges>(), 16);
         assert!(size_of::<Paint>() <= 24);
         assert!(size_of::<Stroke>() <= 32);
-        assert!(size_of::<PartStyle>() <= 256);
+        // 264, not 256, since `stroke_inset` (design-pen-inset.md); Clone stays allocation-free.
+        assert!(size_of::<PartStyle>() <= 264);
         assert_eq!(size_of::<StyleQuery<()>>(), 12);
         assert_eq!(size_of::<StyleQuery<ButtonKind>>(), 16);
     }

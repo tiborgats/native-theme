@@ -56,6 +56,8 @@ pub enum PartProp {
     Fades(Option<Arc<[FlagFade]>>),
     /// `cursor`.
     Cursor(Cursor),
+    /// `stroke_inset`: the stroke's centre line this far inside the outline.
+    StrokeInset(f32),
 }
 
 /// One property of a [`TextStyle`], as a rule states it.
@@ -992,6 +994,10 @@ fn apply_part(style: &mut PartStyle, prop: &PartProp, mark: StateMark) {
         PartProp::Cursor(v) => {
             style.cursor = *v;
             PartStated::CURSOR
+        }
+        PartProp::StrokeInset(v) => {
+            style.stroke_inset = Some(*v);
+            PartStated::STROKE_INSET
         }
     };
     style.stated |= bits.difference(SIZE_BITS);
