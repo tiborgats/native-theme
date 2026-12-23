@@ -1240,7 +1240,7 @@ fn show_themed<R>(
             std::time::Duration::from_millis(ms.into()).as_secs_f64()
         });
         let mut presses = cursor.presses;
-        ctx.input(|i| presses.take(i, interval));
+        presses.take(&ctx, interval);
         let look = Look {
             measure: ui.painter().clone(),
             own_font: egui::FontSelection::Default.resolve(ui.style()),

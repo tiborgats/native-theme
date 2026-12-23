@@ -543,10 +543,8 @@ impl Wait {
         }
         let delay = ui.ctx().options(|o| o.input_options.max_double_click_delay);
         let double = interval.unwrap_or(delay);
-        let (now, press) = ui.input(|i| {
-            self.presses.take(i, double);
-            (i.time, i.pointer.press_start_time().unwrap_or(i.time))
-        });
+        self.presses.take(ui.ctx(), double);
+        let (now, press) = ui.input(|i| (i.time, i.pointer.press_start_time().unwrap_or(i.time)));
         self.doubled = None;
         if let Some(index) = laid.pressed {
             self.presses.on(index);

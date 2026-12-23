@@ -88,7 +88,7 @@ impl Press {
 }
 
 /// The presses a view has seen, each paired with the one before as Qt pairs them at its event
-/// level (amendment 7, probe Q11, A), every press of the pointer counted, on the view or not.
+/// level (probe Q11), every press of the pointer counted, on the view or not.
 ///
 /// The rule has two levels, as Qt's: a press pairs with the press just before it, anywhere, on
 /// an item or not, an enabled one or not ([`Presses::take`]), and a press that pairs makes a
@@ -106,7 +106,7 @@ impl Press {
 ///     presses: &mut Presses,
 ///     interval: f64,
 /// ) -> Option<(usize, egui::PointerButton)> {
-///     ui.input(|i| presses.take(i, interval));
+///     presses.take(ui.ctx(), interval);
 ///     let went_down = ui.input(|i| i.pointer.any_pressed());
 ///     let mut doubled = None;
 ///     for index in 0..3 {
@@ -123,29 +123,38 @@ impl Press {
 pub struct Presses {
     last: Option<Press>,
     before: Option<Press>,
-    /// The pass the presses were last taken in, by egui's time, and the two presses as they
-    /// stood before it: a pass laid again takes its presses again from there.
-    taken: Option<(f64, Option<Press>, Option<Press>)>,
+    /// The pass the presses were last taken in, by egui's number of it
+    /// (`Context::cumulative_pass_nr`), and the two presses as they stood before it: a second
+    /// call in the same pass takes its presses again from there.
+    taken: Option<(u64, Option<Press>, Option<Press>)>,
 }
 
 impl Presses {
-    /// Takes the presses of this pass's `input`, each paired with the one before: the same
+    /// Takes the presses of the pass `ctx` runs, each paired with the one before: the same
     /// button (K537: another button's press between breaks the pair), less than `interval`
     /// seconds after it (K500: exactly the interval none, the release playing no part), within 5
     /// points of it on each axis (K505, K541, K542), and that one no double-click press itself
-    /// (probe Q11, cases t1 and t2: the press after one is always plain); rows and their state
-    /// play no part. `interval` is the theme's `timings.double_click_ms`, egui's
-    /// `InputOptions::max_double_click_delay` where it states none. A pass laid again (egui's
-    /// discarded pass) takes them again, not twice; a pass takes them once, before its rows are
-    /// told ([`Presses::on`]).
-    pub fn take(&mut self, input: &egui::InputState, interval: f64) {
+    /// (probe Q11: the press after one is always plain); rows and their state play no part.
+    /// `interval` is the theme's `timings.double_click_ms`, egui's
+    /// `InputOptions::max_double_click_delay` where it states none. A pass takes them once,
+    /// before its rows are told ([`Presses::on`]); a second call in the same pass takes them
+    /// again, not twice. A pass egui runs again after a discarded one (`Context::request_discard`)
+    /// is another pass, whose input holds no events (`RawInput::take`), so the presses of the
+    /// discarded pass stay taken.
+    pub fn take(&mut self, ctx: &egui::Context, interval: f64) {
+        let pass = ctx.cumulative_pass_nr();
         match self.taken {
-            Some((time, last, before)) if time == input.time => {
+            Some((taken, last, before)) if taken == pass => {
                 self.last = last;
                 self.before = before;
             }
-            _ => self.taken = Some((input.time, self.last, self.before)),
+            _ => self.taken = Some((pass, self.last, self.before)),
         }
+        ctx.input(|input| self.take_from(input, interval));
+    }
+
+    /// Takes the presses of `input` ([`Presses::take`]).
+    fn take_from(&mut self, input: &egui::InputState, interval: f64) {
         for event in &input.events {
             if let egui::Event::PointerButton {
                 pos,
@@ -178,9 +187,8 @@ impl Presses {
     }
 
     /// The button of the last press where it is a double-click press on `row` whose first went
-    /// down on `row` too: a double click on it (probe Q11, B; a double-click press on another
-    /// item is a plain press there, K502, case t1), of the left, the right or the middle button
-    /// (case t3).
+    /// down on `row` too: a double click on it (a double-click press on another item is a plain
+    /// press there, K502, probe Q11), of the left, the right or the middle button (probe Q11).
     #[must_use]
     pub fn double_on(&self, row: usize) -> Option<egui::PointerButton> {
         let last = self

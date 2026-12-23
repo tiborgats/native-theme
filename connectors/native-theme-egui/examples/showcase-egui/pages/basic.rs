@@ -2334,7 +2334,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
     // own where it states none), as the table's (`views::Presses`)
     let double_click =
         interval.unwrap_or_else(|| ui.ctx().options(|o| o.input_options.max_double_click_delay));
-    ui.input(|i| state.basic_list_presses.take(i, double_click));
+    state.basic_list_presses.take(ui.ctx(), double_click);
     // so does a scroll of the list that moves it (K362, K363: a wheel, the scroll bar's
     // handle dragged or its groove pressed, the application's scroll; not a press on the
     // handle that moves nothing), below; the focus leaving the list does not

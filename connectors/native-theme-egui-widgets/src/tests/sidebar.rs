@@ -1260,6 +1260,49 @@ fn a_double_click_of_any_button_is_told() -> TestResult {
     Ok(())
 }
 
+/// A press in a pass egui discards and runs again (`Context::request_discard`, as a page that
+/// lays a new `Grid` asks) stays taken: egui runs the pass again with no events, and the next
+/// press on the same item is the double click's second.
+#[test]
+fn a_press_in_a_discarded_pass_makes_a_double_click_with_the_next() -> TestResult {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let _ = bar(&ctx, idle(), Some(0), true);
+    let (_, _, rows, _) = bar(&ctx, idle(), Some(0), true);
+    let at = rows[2].center();
+    let mut told = Vec::new();
+    for (step, pressed) in [true, false, true, false].into_iter().enumerate() {
+        let (mut runs, mut last) = (0, None);
+        // a time on every input, as eframe gives one, which a pass run again keeps
+        let input = egui::RawInput {
+            time: Some(1.0 + 0.05 * step as f64),
+            ..pointer(at, pressed)
+        };
+        let _ = pass(&ctx, input, |ui| {
+            ui.set_max_width(200.0);
+            let mut side = Sidebar::new("pages");
+            for page in PAGES {
+                side = side.item(SidebarItem::new(page));
+            }
+            last = Some(side.show(ui).double_clicked);
+            if step == 0 && runs == 0 {
+                ui.ctx().request_discard("a page laid for the first time");
+            }
+            runs += 1;
+        });
+        if step == 0 {
+            assert_eq!(runs, 2, "the first press's pass discarded and run again");
+        }
+        told.push(last.flatten());
+    }
+    let left = egui::PointerButton::Primary;
+    assert_eq!(
+        told,
+        [None, None, Some((2, left)), None],
+        "the second press told"
+    );
+    Ok(())
+}
+
 /// Amendment 6, item 4 (K538, K539): a press on the side bar where no item lies, its section's
 /// heading, gives it the focus and changes nothing else.
 #[test]
