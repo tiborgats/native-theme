@@ -911,7 +911,8 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   as a Qt view does (kde-more.md K271, K273): the focus with none makes the
   first enabled row current, unselected; a press on no enabled item keeps
   the current item, and with none current makes none current; rows
-  replaced leave none; its `key` moves it and says what to select, and
+  replaced leave none, and `TableMirror::rows_replaced` clears the table's
+  selection and keeps its scroll (K286, KP-8); its `key` moves it and says what to select, and
   with none current a moving key, a table's Tab and a list's Control with
   Left or Right select the first enabled row (KA1-15). A press of the
   right or the middle button acts as one of the left (KA1-15, KA1-22). A `List`'s application

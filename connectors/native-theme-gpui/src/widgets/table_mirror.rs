@@ -524,11 +524,19 @@ impl<S: TableSource> TableMirror<S> {
         self.current.get()
     }
 
-    /// Tells the mirror the application replaced the rows: no cell is
-    /// current, and none is made current until a key or the focus coming
-    /// back (kde-more.md K273).
-    pub fn rows_replaced(&self) {
-        self.with_current(super::CurrentItem::replaced);
+    /// Tells `table`'s mirror the application replaced the rows: no cell is
+    /// current and nothing is selected, and no cell is made current until a
+    /// key or the focus coming back, which makes the first enabled row's
+    /// first cell current, unselected, and scrolls nothing; the body keeps
+    /// its scroll, as far as the rows left allow (kde-more.md K273 (5), K286,
+    /// KP-8).
+    pub fn rows_replaced(table: &mut TableState<Self>, cx: &mut TableCx<'_, S>) {
+        let mirror = table.delegate();
+        mirror.with_current(super::CurrentItem::replaced);
+        mirror.followed.set(TableSelection::None);
+        if table.selection() != TableSelection::None {
+            table.clear_selection(cx);
+        }
     }
 
     /// The current cell changed by `change`.

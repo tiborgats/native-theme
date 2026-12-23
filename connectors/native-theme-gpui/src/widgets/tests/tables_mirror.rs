@@ -1239,9 +1239,10 @@ fn a_press_on_no_cell_and_replaced_rows(base: &mut TestAppContext) {
     cx.simulate_keystrokes("down");
     redraw(cx);
     assert_eq!(mirrors_current(cx, &held), Some((1, 0)));
-    cx.update(|_, cx| state.read(cx).delegate().rows_replaced());
+    state.update(cx, |table, cx| TableMirror::rows_replaced(table, cx));
     redraw(cx);
     assert_eq!(mirrors_current(cx, &held), None, "replaced rows");
+    assert_eq!(selection_of(cx, &held), Nothing, "replaced rows");
     cx.simulate_keystrokes("down");
     redraw(cx);
     assert_eq!(mirrors_current(cx, &held), Some((0, 0)), "Down after");
@@ -3026,6 +3027,48 @@ fn rows_inserted_or_removed_move_a_selected_cell(base: &mut TestAppContext) {
         (Some((1, 1)), Nothing),
         "a selected row removed apart from the current row"
     );
+}
+
+/// K286 (M11), KP-8: replaced rows leave no current cell and no selection,
+/// and keep the body's scroll: 12 rows in a viewport of 5.72 rows' height,
+/// Page Down to (5, 0) scrolled one row, the rows replaced: nothing
+/// current or selected, the body still one row down; the focus gone and
+/// back makes (0, 0) current, unselected, and scrolls nothing; Down then
+/// selects row 1, which is in view, with no scroll.
+#[gpui::test]
+fn replaced_rows_clear_the_selection_and_keep_the_scroll(base: &mut TestAppContext) {
+    use gpui_component::table::TableSelection::{None as Nothing, Row};
+    let mut app = base.clone();
+    let (cx, state) = rows_window_in(&mut app, None, ThemeContext::light(), (Some(12), px(200.)));
+    let (high, view, _) = body_of(cx, &state);
+    let height = px(200.0 - view + 5.72 * high);
+    let mut app = base.clone();
+    let (cx, state) = rows_window_in(&mut app, None, ThemeContext::light(), (Some(12), height));
+    let focus = |cx: &mut VisualTestContext| {
+        cx.update(|window, cx| gpui::Focusable::focus_handle(state.read(cx), cx).focus(window, cx));
+    };
+    focus(cx);
+    cx.simulate_keystrokes("pagedown");
+    assert_eq!(shown_rows(cx, &state).1, Row(5), "Page Down");
+    let scrolled = |cx: &mut VisualTestContext| {
+        let (_, _, down) = body_of(cx, &state);
+        (down / high).round()
+    };
+    assert_eq!(scrolled(cx), 1.0, "Page Down");
+    state.update(cx, |table, cx| TableMirror::rows_replaced(table, cx));
+    let (at, selection, _) = shown_rows(cx, &state);
+    assert_eq!((at, selection), (None, Nothing), "replaced");
+    assert_eq!(scrolled(cx), 1.0, "replaced");
+    cx.update(|window, cx| window.blur(cx));
+    redraw(cx);
+    focus(cx);
+    let (at, selection, _) = shown_rows(cx, &state);
+    assert_eq!((at, selection), (Some((0, 0)), Nothing), "the focus back");
+    assert_eq!(scrolled(cx), 1.0, "the focus back");
+    cx.simulate_keystrokes("down");
+    let (at, selection, _) = shown_rows(cx, &state);
+    assert_eq!((at, selection), (Some((1, 0)), Row(1)), "Down");
+    assert_eq!(scrolled(cx), 1.0, "Down");
 }
 
 /// KA1-11 (K289): a sort or a move the application tells the mirror of
