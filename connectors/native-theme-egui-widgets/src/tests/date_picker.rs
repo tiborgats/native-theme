@@ -399,6 +399,75 @@ fn sundays_and_free_day_names_take_the_holiday_colour() -> TestResult {
     Ok(())
 }
 
+/// The design triage's M48 (kde-more.md K326): a Sunday that is today keeps the holiday colour
+/// (#800000 under kde-breeze), chosen or not; today on a Wednesday is in the visited link's
+/// colour. Its bold face is today's whatever its colour (`grid.rs` lays today in `Look::today`),
+/// which this test cannot tell where no bold face is loaded.
+#[test]
+fn a_sunday_that_is_today_keeps_the_holiday_colour() -> TestResult {
+    const SUNDAY: Date = date(2026, 12, 27);
+    for scheme in SCHEMES {
+        let theme = breeze();
+        let r = resolved(&theme, scheme);
+        let holiday = r.calendar.holiday.map(to_color32).ok_or("no holiday")?;
+        assert_eq!(
+            holiday,
+            egui::Color32::from_rgb(0x80, 0, 0),
+            "{scheme:?}: K326"
+        );
+        for shown in [date(2026, 12, 23), SUNDAY] {
+            let ctx = installed_still(&theme);
+            ctx.set_theme(scheme);
+            let picker = Picker::of(ctx, shown, |picker| picker.today(SUNDAY));
+            let text = |day: Date| picker.text_in(picker.day(day)?.0);
+            let (today, plain) = (text(SUNDAY)?, text(date(2026, 12, 20))?);
+            assert_eq!(
+                colour(&today),
+                holiday,
+                "{scheme:?}, {shown}: today's colour"
+            );
+            assert_eq!(colour(&plain), holiday, "{scheme:?}, {shown}: a Sunday");
+        }
+        // the control: today on a Wednesday in the visited link's colour
+        let ctx = installed_still(&theme);
+        ctx.set_theme(scheme);
+        let wednesday = date(2026, 12, 23);
+        let picker = Picker::of(ctx, SUNDAY, move |picker| picker.today(date(2026, 12, 23)));
+        let today = picker.text_in(picker.day(wednesday)?.0)?;
+        assert_eq!(
+            Some(colour(&today)),
+            native_theme_egui::text_color_of(&r.link.label(WidgetState::VISITED)),
+            "{scheme:?}: today on a Wednesday"
+        );
+    }
+    Ok(())
+}
+
+/// The design triage's M52 (kde-more.md K330): a click on an arrow leaves the keyboard in the
+/// days: Right then steps the shown day, from right to left too as the screen shows it.
+#[test]
+fn a_click_on_an_arrow_leaves_the_focus_in_the_days() -> TestResult {
+    let theme = breeze();
+    for name in ["Next month", "Previous month", "Next year", "Previous year"] {
+        let mut picker = Picker::open(&theme, egui::Theme::Light, TODAY);
+        picker.click_named(name)?;
+        let shown = match name {
+            "Next month" => date(2027, 1, 15),
+            "Previous month" => date(2026, 11, 15),
+            "Next year" => date(2027, 12, 15),
+            _ => date(2025, 12, 15),
+        };
+        assert!(picker.day(shown)?.1, "{name}: {shown} shown");
+        picker.press(egui::Key::ArrowRight);
+        let next = shown.tomorrow()?;
+        assert!(
+            picker.day(next)?.1,
+            "{name}: Right steps the days to {next}"
+        );
+    }
+    Ok(())
+}
+
 /// The names, the days and the two titles on the row of pixels Qt lays them on (K188), at
 /// 9, 10 and 13.5 pt: a name's or a day's in its cell less 1 in height and width (K242).
 #[test]
@@ -916,12 +985,117 @@ impl egui::load::ImageLoader for Blank {
     }
 }
 
+/// An icon of one colour as Breeze writes one: its stylesheet's `ColorScheme-Text` class, which
+/// a theme that follows the colour scheme is loaded in the scheme's text colour by.
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
+const ONE_COLOUR: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><style id="current-color-scheme">.ColorScheme-Text { color:#010203; }</style><path class="ColorScheme-Text" style="fill:currentColor" d="M10 3 5 8l5 5z"/></svg>"#;
+
+/// An icon of two colours as Breeze's `go-jump-today` is: one part `ColorScheme-Text`, one
+/// `ColorScheme-PositiveText`.
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
+const TWO_COLOURS: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><style id="current-color-scheme">.ColorScheme-Text { color:#010203; } .ColorScheme-PositiveText { color:#040506; }</style><path class="ColorScheme-Text" style="fill:currentColor" d="M2 2h12v3H2z"/><path class="ColorScheme-PositiveText" style="fill:currentColor" d="M2 7h12v7H2z"/></svg>"#;
+
+/// kde-breeze's icon themes, `breeze` (light) and `breeze-dark` (dark), as fixtures that follow
+/// the colour scheme: the navigation's arrows in one colour and `go-jump-today` in two, each in
+/// Breeze's stylesheet form, so no test reads the host's icons.
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
+fn breeze_icons(icons: &std::path::Path) -> std::io::Result<()> {
+    use native_theme_test_fixtures::{follow_color_scheme, write_scalable_theme};
+    let named = [
+        ("arrow-left", ONE_COLOUR),
+        ("arrow-left-double", ONE_COLOUR),
+        ("arrow-right", ONE_COLOUR),
+        ("arrow-right-double", ONE_COLOUR),
+        ("go-jump-today", TWO_COLOURS),
+    ];
+    for name in ["breeze", "breeze-dark"] {
+        write_scalable_theme(icons, name, &named)?;
+        follow_color_scheme(icons, name)?;
+    }
+    Ok(())
+}
+
 /// K272: the six navigation buttons are auto-raised tool buttons, under kde-breeze light: at
 /// rest no line and no fill, the arrows' icons #232629; under the pointer a 1 px line in the
 /// selection colour, #3daee9, and the arrows' icons lightened, #595d61; pressed a fill too, the
-/// icons still lightened; the month's and the year's text #232629 throughout.
+/// icons still lightened; the month's and the year's text #232629 throughout. The icon themes
+/// are fixtures in a child process ([`breeze_icons`]).
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
 #[test]
 fn the_navigation_buttons_are_tool_buttons() -> TestResult {
+    use native_theme_test_fixtures::{Child, in_child, run};
+    const NAME: &str = "tests::date_picker::the_navigation_buttons_are_tool_buttons";
+    if !in_child() {
+        run(NAME, Child::kde("breeze"), breeze_icons)?;
+        return Ok(());
+    }
+    navigation_buttons(true)
+}
+
+/// [`the_navigation_buttons_are_tool_buttons`]'s lines, fills and text where no icon is loaded
+/// and so no host's icon read: on Windows and macOS, and on Linux without `system-icons`; the
+/// month's arrows, its name and the year, the year's steps not drawn without an icon.
+#[cfg(not(all(target_os = "linux", feature = "system-icons")))]
+#[test]
+fn the_navigation_buttons_are_tool_buttons_without_icons() -> TestResult {
+    navigation_buttons(false)
+}
+
+/// kde-more.md K328 (M50): a navigation button's hover line, #3daee9 under kde-breeze light,
+/// comes at once as the pointer enters, and fades out in about 100 to 110 ms after it leaves:
+/// drawn whole in the first pass under the pointer, part of the way 50 ms after the leave, and
+/// gone 115 ms after it.
+#[test]
+fn a_navigation_buttons_hover_line_comes_at_once_and_fades_out() -> TestResult {
+    let theme = breeze();
+    let full = egui::Color32::from_rgb(0x3d, 0xae, 0xe9);
+    let ctx = installed(&theme);
+    ctx.set_theme(egui::Theme::Light);
+    let mut picker = Picker::of(ctx, TODAY, |picker| picker);
+    let place = picker.named("Previous month")?;
+    let lines = |picker: &Picker| -> Vec<egui::Color32> {
+        flat(&picker.out.shapes)
+            .into_iter()
+            .filter_map(|shape| match shape {
+                egui::Shape::Rect(shape)
+                    if place.expand(1.0).contains_rect(shape.rect)
+                        && shape.brush.is_none()
+                        && !shape.stroke.is_empty() =>
+                {
+                    Some(shape.stroke.color)
+                }
+                _ => None,
+            })
+            .collect()
+    };
+    let at = |input: egui::RawInput, time: f64| egui::RawInput {
+        time: Some(time),
+        ..input
+    };
+    let start = 100.0;
+    picker.frame(at(idle(), start), |p| p);
+    picker.frame(at(moved(place.center()), start + 0.02), |p| p);
+    assert_eq!(lines(&picker), [full], "at once");
+    picker.frame(at(idle(), start + 0.5), |p| p);
+    assert_eq!(lines(&picker), [full], "held");
+    let away = place.right_bottom() + egui::vec2(0.0, 200.0);
+    let left = start + 1.0;
+    picker.frame(at(moved(away), left), |p| p);
+    picker.frame(at(idle(), left + 0.05), |p| p);
+    let fading = lines(&picker);
+    assert!(
+        fading.len() == 1 && fading.iter().all(|c| *c != full && c.a() > 0),
+        "part of the way at 50 ms: {fading:?}"
+    );
+    picker.frame(at(idle(), left + 0.115), |p| p);
+    let gone = lines(&picker);
+    assert!(gone.iter().all(|c| c.a() == 0), "gone at 115 ms: {gone:?}");
+    Ok(())
+}
+
+/// The six navigation buttons under kde-breeze light at rest, hovered and pressed, their arrows'
+/// pictures and tints checked where `icons` are loaded ([`the_navigation_buttons_are_tool_buttons`]).
+fn navigation_buttons(icons: bool) -> TestResult {
     let theme = breeze();
     let r = light(&theme);
     let hovered = r.toolbar.button(WidgetState::HOVER);
@@ -986,7 +1160,13 @@ fn the_navigation_buttons_are_tool_buttons() -> TestResult {
     };
     let names = ["Previous year", "Previous month", "December", "2026"];
     let names = names.into_iter().chain(["Next month", "Next year"]);
-    for name in names {
+    // without icons the year's steps are not drawn (`Parts::step`)
+    let year = |name: &str| name.ends_with(" year");
+    for name in names.clone().filter(|name| !icons && year(name)) {
+        let picker = Picker::of(installed_still(&theme), TODAY, |picker| picker);
+        assert!(picker.named(name).is_err(), "{name} without icons");
+    }
+    for name in names.filter(|name| icons || !year(name)) {
         let arrow = !name.starts_with(|c: char| c.is_ascii_digit()) && name != "December";
         let ctx = installed_still(&theme);
         ctx.set_theme(egui::Theme::Light);
@@ -995,7 +1175,7 @@ fn the_navigation_buttons_are_tool_buttons() -> TestResult {
         let place = picker.named(name)?;
         // the arrow's picture white, for the button to tint: Breeze's own stylesheet colour, a
         // `currentColor`, would be multiplied by the tint
-        if arrow {
+        if icons && arrow {
             let documents = documents(&picker, place)?;
             assert_eq!(documents.len(), 1, "{name}: one picture");
             for svg in documents {
@@ -1013,7 +1193,7 @@ fn the_navigation_buttons_are_tool_buttons() -> TestResult {
             lines.is_empty() && fills.is_empty(),
             "{name} at rest: {lines:?} {fills:?}"
         );
-        if arrow {
+        if icons && arrow {
             assert_eq!(tints, [rest], "{name} at rest");
         }
         let resting = text(&picker)?;
@@ -1023,7 +1203,7 @@ fn the_navigation_buttons_are_tool_buttons() -> TestResult {
         let (tints, lines, fills) = drawn(&picker, place);
         assert_eq!(lines, [line], "{name} hovered");
         assert!(fills.is_empty(), "{name} hovered: {fills:?}");
-        if arrow {
+        if icons && arrow {
             assert_eq!(tints, [lit], "{name} hovered");
         }
         assert_eq!(text(&picker)?, resting, "{name} hovered");
@@ -1032,7 +1212,7 @@ fn the_navigation_buttons_are_tool_buttons() -> TestResult {
         let (tints, lines, fills) = drawn(&picker, place);
         assert_eq!(lines, [line], "{name} pressed");
         assert_eq!(fills.len(), 1, "{name} pressed: a fill");
-        if arrow {
+        if icons && arrow {
             assert_eq!(tints, [lit], "{name} pressed");
         }
         assert_eq!(text(&picker)?, resting, "{name} pressed");
@@ -1040,15 +1220,40 @@ fn the_navigation_buttons_are_tool_buttons() -> TestResult {
     Ok(())
 }
 
-/// Review O, must 1: no white picture is drawn untinted on the Today button, where it would not
-/// show on kde-breeze light's button. Breeze's `go-jump-today` is drawn in two colours (its
-/// `ColorScheme-Text` and its `ColorScheme-PositiveText` parts), so it keeps its own colours,
-/// the scheme's, and the button does not tint it.
+/// Review O, must 1, review P, should 3: no white picture is drawn untinted on the Today button,
+/// where it would not show on kde-breeze light's button. Breeze's `go-jump-today` is drawn in
+/// two colours (its `ColorScheme-Text` and its `ColorScheme-PositiveText` parts), so it keeps
+/// its own colours, the scheme's (its text part #232629 in light, #fcfcfc in dark), and the
+/// button does not tint it; in both schemes. The icon themes are fixtures in a child process
+/// ([`breeze_icons`]).
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
 #[test]
 fn the_today_button_draws_no_white_picture_untinted() -> TestResult {
+    use native_theme_test_fixtures::{Child, in_child, run};
+    const NAME: &str = "tests::date_picker::the_today_button_draws_no_white_picture_untinted";
+    if !in_child() {
+        run(NAME, Child::kde("breeze"), breeze_icons)?;
+        return Ok(());
+    }
+    for scheme in SCHEMES {
+        today_in(scheme)?;
+    }
+    Ok(())
+}
+
+/// [`the_today_button_draws_no_white_picture_untinted`] under kde-breeze in `scheme`.
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
+fn today_in(scheme: egui::Theme) -> TestResult {
     let theme = breeze();
+    let text = resolved(&theme, scheme)
+        .colors
+        .window
+        .foreground
+        .ok_or("the text")?;
+    let [r, g, b, _] = text.to_srgb8();
+    let rule = format!(".ColorScheme-Text {{ color:#{r:02x}{g:02x}{b:02x}; }}");
     let ctx = installed_still(&theme);
-    ctx.set_theme(egui::Theme::Light);
+    ctx.set_theme(scheme);
     ctx.add_image_loader(std::sync::Arc::new(Blank));
     let picker = Picker::of(ctx, TODAY, |picker| picker);
     let place = picker.named("Select the current day")?;
@@ -1075,11 +1280,18 @@ fn the_today_button_draws_no_white_picture_untinted() -> TestResult {
             return Err(format!("{uri}: no bytes").into());
         };
         let svg = String::from_utf8_lossy(&bytes);
-        assert!(!svg.contains("fill:#ffffff"), "{svg}");
-        assert!(svg.contains("ColorScheme-PositiveText"), "{svg}");
-        assert!(svg.contains("color:#232629"), "light's text: {svg}");
+        assert!(!svg.contains("fill:#ffffff"), "{scheme:?}: {svg}");
+        assert!(
+            svg.contains("fill:currentColor"),
+            "{scheme:?}: its own colours, {svg}"
+        );
+        assert!(
+            svg.contains("ColorScheme-PositiveText"),
+            "{scheme:?}: {svg}"
+        );
+        assert!(svg.contains(&rule), "{scheme:?}: {rule} in {svg}");
     }
-    assert_eq!(tints, [egui::Color32::WHITE], "untinted");
+    assert_eq!(tints, [egui::Color32::WHITE], "{scheme:?}: untinted");
     Ok(())
 }
 

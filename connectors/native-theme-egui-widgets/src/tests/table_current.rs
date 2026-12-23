@@ -32,6 +32,8 @@ struct Window {
     lazy: bool,
     /// Whether a label stands before the table.
     label: Cell<bool>,
+    /// Whether the table is laid in a disabled `Ui`.
+    off: Cell<bool>,
     /// The rows laid disabled ([`Rows::disabled_row`]).
     disabled: RefCell<Vec<usize>>,
     /// Whether the application selects several rows, as an `ExtendedSelection` view: a click
@@ -42,14 +44,37 @@ struct Window {
     /// The rows inserted (`true`) or removed since the last pass, told the table once
     /// ([`Table::rows_inserted`], [`Table::rows_removed`]).
     changes: RefCell<Vec<(bool, usize, usize)>>,
+    /// The rows reordered since the last pass, each row's new number at its old one, told the
+    /// table once after the `changes` ([`Table::rows_reordered`]).
+    reorder: RefCell<Option<Vec<usize>>>,
     /// The body's view's height.
     height: Cell<f32>,
-    /// Whether the columns are resizable, each 80 points wide at first.
+    /// Whether the columns are resizable, each [`Window::width`] wide at first.
     resizable: Cell<bool>,
+    /// Each column's width, 80 points unless a test widens them.
+    width: Cell<f32>,
     /// The body's view, as the last pass clipped it.
     view: RefCell<egui::Rect>,
+    /// The row whose response last reported a secondary click.
+    secondary: Cell<Option<usize>>,
+    /// How many rows a body that lays every row lays where fewer than the data holds, as an
+    /// application telling its data's length and laying a filtered part of it.
+    shown: Cell<Option<usize>>,
+    /// `Look::chosen_by_press` and `Look::pressed_row` in the last pass.
+    by_press: Cell<ByPress>,
+    /// Whether the application selects at the press, as `Look::chosen_by_press` says: a row
+    /// that press chose selected alone, and a row's click taken only where it is not the
+    /// pointer's.
+    at_press: Cell<bool>,
+    /// The id of each row's response in the last pass.
+    row_ids: RefCell<BTreeMap<usize, egui::Id>>,
+    /// Every row `Look::chosen_by_removal` gave, in the order of the passes.
+    by_removal: RefCell<Vec<usize>>,
     out: egui::FullOutput,
 }
+
+/// `Look::chosen_by_press` and `Look::pressed_row` of one pass.
+type ByPress = (Option<usize>, Option<(usize, egui::PointerButton)>);
 
 impl Window {
     fn new() -> Self {
@@ -72,8 +97,18 @@ impl Window {
     }
 
     fn made(adjust: impl Fn(ThemeContext) -> ThemeContext, rows: usize, lazy: bool) -> Self {
+        Self::made_in(Preset::KdeBreeze, adjust, rows, lazy)
+    }
+
+    /// [`Window::made`] under `preset`.
+    fn made_in(
+        preset: Preset,
+        adjust: impl Fn(ThemeContext) -> ThemeContext,
+        rows: usize,
+        lazy: bool,
+    ) -> Self {
         use native_theme_egui::native_theme::MotionPreference;
-        let theme = NtTheme::preset(Preset::KdeBreeze);
+        let theme = NtTheme::preset(preset);
         let ctx = installed_atlas(&atlas_of(&theme, |ctx| {
             adjust(ctx.with_motion(MotionPreference::Reduced))
         }));
@@ -88,13 +123,22 @@ impl Window {
             data: Cell::new((rows, 0)),
             lazy,
             label: Cell::new(false),
+            off: Cell::new(false),
             disabled: RefCell::new(Vec::new()),
             multi: Cell::new(false),
             several: RefCell::new(std::collections::BTreeSet::new()),
             changes: RefCell::new(Vec::new()),
+            reorder: RefCell::new(None),
             height: Cell::new(220.0),
             resizable: Cell::new(false),
+            width: Cell::new(80.0),
             view: RefCell::new(egui::Rect::NOTHING),
+            secondary: Cell::new(None),
+            shown: Cell::new(None),
+            by_press: Cell::new((None, None)),
+            at_press: Cell::new(false),
+            row_ids: RefCell::new(BTreeMap::new()),
+            by_removal: RefCell::new(Vec::new()),
             out: egui::FullOutput::default(),
         };
         window.settle(idle());
@@ -111,10 +155,18 @@ impl Window {
     /// `count` rows inserted at `at` (`inserted`) or removed from `at` on, told the table in the
     /// next pass, the data's key kept.
     fn change(&mut self, inserted: bool, at: usize, count: usize) {
-        let (rows, key) = self.data.get();
-        let rows = if inserted { rows + count } else { rows - count };
+        self.changes_at_once(&[(inserted, at, count)]);
+    }
+
+    /// The `changes` of [`Window::change`] made one after another and told the table in one
+    /// pass, in their order.
+    fn changes_at_once(&mut self, changes: &[(bool, usize, usize)]) {
+        let (mut rows, key) = self.data.get();
+        for &(inserted, at, count) in changes {
+            rows = if inserted { rows + count } else { rows - count };
+            self.changes.borrow_mut().push((inserted, at, count));
+        }
         self.data.set((rows, key));
-        self.changes.borrow_mut().push((inserted, at, count));
         self.settle(idle());
     }
 
@@ -137,11 +189,13 @@ impl Window {
         self.buttons.borrow_mut().clear();
         let (count, key) = self.data.get();
         let changes = self.changes.take();
+        let reorder = self.reorder.take();
         let height = self.height.get();
+        let width = self.width.get();
         let column = if self.resizable.get() {
-            tables::Column::initial(80.0).resizable(true)
+            tables::Column::initial(width).resizable(true)
         } else {
-            tables::Column::exact(80.0)
+            tables::Column::exact(width)
         };
         self.out = pass(&self.ctx, input, |ui| {
             self.buttons.borrow_mut().push(ui.button("before"));
@@ -149,6 +203,9 @@ impl Window {
                 ui.label("a label before the table");
             }
             let shown = ui.scope(|ui| {
+                if self.off.get() {
+                    ui.disable();
+                }
                 let mut table = Table::new(ui).row_count(count).rows_key(key);
                 for &(inserted, at, n) in &changes {
                     table = if inserted {
@@ -156,6 +213,9 @@ impl Window {
                     } else {
                         table.rows_removed(at, n)
                     };
+                }
+                if let Some(to) = &reorder {
+                    table = table.rows_reordered(to);
                 }
                 table.show(|builder, look| {
                     let builder = builder
@@ -180,11 +240,45 @@ impl Window {
                             if self.lazy {
                                 body.rows(height, count, |row| self.row(&rows, look, row));
                             } else {
-                                for _ in 0..count {
+                                for _ in 0..self.shown.get().unwrap_or(count) {
                                     body.row(height, |row| self.row(&rows, look, row));
                                 }
                             }
                         });
+                    self.by_press
+                        .set((look.chosen_by_press(), look.pressed_row()));
+                    if self.at_press.get() {
+                        let ctrl = self.ctx.input(|i| i.modifiers.ctrl);
+                        let alone = look.chosen_by_release();
+                        let pressed = look.chosen_by_press().filter(|_| alone.is_none());
+                        if let Some(row) = alone.or(pressed) {
+                            let turn = ctrl && pressed.is_some();
+                            if self.multi.get() {
+                                let mut several = self.several.borrow_mut();
+                                if !turn {
+                                    *several = [row].into();
+                                } else if !several.remove(&row) {
+                                    several.insert(row);
+                                }
+                            } else {
+                                let mut selected = self.selected.borrow_mut();
+                                *selected = if turn && *selected == Some(row) {
+                                    None
+                                } else {
+                                    Some(row)
+                                };
+                            }
+                        }
+                    }
+                    // the row a removal made current, selected alone
+                    if let Some(row) = look.chosen_by_removal() {
+                        self.by_removal.borrow_mut().push(row);
+                        if self.multi.get() {
+                            *self.several.borrow_mut() = [row].into();
+                        } else {
+                            *self.selected.borrow_mut() = Some(row);
+                        }
+                    }
                 });
             });
             *self.table.borrow_mut() = shown.response.rect;
@@ -225,7 +319,13 @@ impl Window {
         cells.sort_by_key(|(j, _)| *j);
         let cells = cells.into_iter().map(|(_, cell)| cell).collect();
         self.cells.borrow_mut().insert(i, cells);
-        if !response.clicked() {
+        self.row_ids.borrow_mut().insert(i, response.id);
+        if response.secondary_clicked() {
+            self.secondary.set(Some(i));
+        }
+        if !response.clicked()
+            || self.at_press.get() && response.clicked_by(egui::PointerButton::Primary)
+        {
             return;
         }
         let ctrl = rows.clicked_with_ctrl(&response);
@@ -995,6 +1095,8 @@ fn up_from_a_row_scrolled_away_chooses_the_row_above() -> TestResult {
     let mut window = Window::of(40, true);
     window.click_cell(2, 1, false)?;
     assert_eq!(window.selected(), Some(2));
+    // the press's wait over, which would scroll back to row 2 (kde-more.md K303, K348)
+    window.rest();
     window.wheel(400.0);
     let first = *window.cells.borrow().keys().next().ok_or("rows laid")?;
     assert!(first > 2, "row 2 scrolled away: rows from {first}");
@@ -1204,6 +1306,117 @@ fn every_row_disabled_leaves_none_current() -> TestResult {
     Ok(())
 }
 
+/// kde-more.md K295: a table of no rows takes the focus from a Tab and lets the next Tab go on to the
+/// widget after it, and a Shift+Tab to the one before, as a `QTableWidget` of no rows does.
+#[test]
+fn a_table_of_no_rows_lets_tab_go_on() -> TestResult {
+    use egui::{Key, Modifiers};
+    for (modifiers, to) in [(Modifiers::NONE, 1), (Modifiers::SHIFT, 0)] {
+        let mut window = Window::of(0, false);
+        window.focus_button(0)?;
+        window.key(Key::Tab);
+        assert!(window.table_focused(), "the Tab in");
+        window.key_with(modifiers, Key::Tab);
+        let button = window.buttons.borrow().get(to).map(|b| b.id);
+        assert_eq!(
+            window.ctx.memory(|m| m.focused()),
+            button,
+            "{modifiers:?} Tab leaves to button {to}"
+        );
+    }
+    Ok(())
+}
+
+/// A pass of a button, then a table of no rows under kde-breeze dark whose header holds a title
+/// and a `TextEdit` the application put in a cell, `filter` its text, the table's focus laid by
+/// the application where `focused` ([`Table::focused`]); the button's and the edit's ids.
+fn empty_table_pass(
+    ctx: &egui::Context,
+    input: egui::RawInput,
+    filter: &mut String,
+    focused: Option<bool>,
+) -> (egui::Id, egui::Id) {
+    let mut ids = (egui::Id::NULL, egui::Id::NULL);
+    let _ = pass(ctx, input, |ui| {
+        ids.0 = ui.button("before").id;
+        let mut table = Table::new(ui).row_count(0);
+        if let Some(focused) = focused {
+            table = table.focused(focused);
+        }
+        table.show(|builder, look| {
+            let builder = builder
+                .sense(egui::Sense::click())
+                .auto_shrink(false)
+                .min_scrolled_height(120.0)
+                .max_scroll_height(120.0);
+            look.columns(builder, [tables::Column::exact(120.0); 2])
+                .header(look.header_height(), |mut row| {
+                    let _ = look.title(&mut row, "0", None);
+                    let _ = row.col(|ui| {
+                        ids.1 = ui.text_edit_singleline(filter).id;
+                    });
+                })
+                .body(|mut body| {
+                    let _: Rows<'_> = look.body(&mut body);
+                });
+        });
+        let _ = ui.button("after");
+    });
+    ids
+}
+
+/// Review R, must 1: a table of no rows leaves the focus of a widget the application put in a
+/// header cell, a filter's `TextEdit`, where only a title's goes to the view's own stop: the
+/// edit keeps the focus from pass to pass and takes every letter typed.
+#[test]
+fn a_header_cells_edit_keeps_the_focus_in_a_table_of_no_rows() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let ctx = installed_atlas(&atlas_of(&theme, |ctx| ctx));
+    ctx.set_theme(egui::Theme::Dark);
+    let mut filter = String::new();
+    let (_, edit) = empty_table_pass(&ctx, idle(), &mut filter, None);
+    ctx.memory_mut(|m| m.request_focus(edit));
+    for letter in ["a", "b", "c"] {
+        let input = egui::RawInput {
+            events: vec![egui::Event::Text(letter.to_owned())],
+            focused: true,
+            ..Default::default()
+        };
+        let _ = empty_table_pass(&ctx, input, &mut filter, None);
+        for _ in 0..3 {
+            let _ = empty_table_pass(&ctx, idle(), &mut filter, None);
+        }
+        assert_eq!(ctx.memory(|m| m.focused()), Some(edit), "after {letter:?}");
+    }
+    assert_eq!(filter, "abc");
+    Ok(())
+}
+
+/// Review R, must 1: a Tab into a table of no rows whose focus the application lays
+/// ([`Table::focused`]), which lays no stop of its own, leaves the focus on the title it reached,
+/// not lost.
+#[test]
+fn a_tab_into_an_empty_table_the_application_focuses_keeps_the_focus() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let ctx = installed_atlas(&atlas_of(&theme, |ctx| ctx));
+    ctx.set_theme(egui::Theme::Dark);
+    let mut filter = String::new();
+    let (before, edit) = empty_table_pass(&ctx, idle(), &mut filter, Some(false));
+    ctx.memory_mut(|m| m.request_focus(before));
+    let _ = empty_table_pass(&ctx, idle(), &mut filter, Some(false));
+    let _ = empty_table_pass(&ctx, tab(), &mut filter, Some(false));
+    let title = ctx.memory(|m| m.focused());
+    assert!(
+        title.is_some() && title != Some(before) && title != Some(edit),
+        "the Tab reached the title: {title:?}"
+    );
+    for _ in 0..4 {
+        let _ = empty_table_pass(&ctx, idle(), &mut filter, Some(true));
+    }
+    assert_eq!(ctx.memory(|m| m.focused()), title, "the focus kept");
+    Ok(())
+}
+
 /// The ruling's T2, T3 (K275 (2)) and L2's rule: PageDown, PageUp, Ctrl+Home and Ctrl+End go
 /// to the nearest enabled row short of a disabled target, the row selected.
 #[test]
@@ -1317,6 +1530,69 @@ fn tab_passes_a_disabled_row_and_leaves_at_a_disabled_end() -> TestResult {
     Ok(())
 }
 
+/// kde-more.md K291 (M17, M18): Tab and Shift+Tab past two and three disabled rows side by
+/// side, the wrap past two disabled rows at either end, and the wrap onto a disabled last row
+/// or first row, which lets the key go on, the current cell kept.
+#[test]
+fn tab_passes_several_disabled_rows_as_kde_measured() -> TestResult {
+    use egui::{Key, Modifiers};
+    let made = |disabled: Vec<usize>| -> Result<Window, String> {
+        let mut window = Window::of(12, false);
+        window.height.set(400.0);
+        window.disabled.replace(disabled);
+        window.settle(idle());
+        Ok(window)
+    };
+    for (disabled, beyond) in [(vec![5, 6], 7), (vec![5, 6, 7], 8)] {
+        let mut window = made(disabled.clone())?;
+        window.click_cell(4, 2, false)?;
+        window.key(Key::Tab);
+        assert_eq!(window.current()?, [(beyond, 0)], "{disabled:?}: Tab");
+        assert_eq!(window.selected(), Some(beyond));
+        window.shift_tab();
+        assert_eq!(window.current()?, [(4, 2)], "{disabled:?}: Shift+Tab");
+        assert_eq!(window.selected(), Some(4));
+    }
+
+    let mut window = made(vec![10, 11])?;
+    window.click_cell(9, 2, false)?;
+    window.key(Key::Tab);
+    assert_eq!(
+        window.current()?,
+        [(0, 0)],
+        "rows 10, 11 disabled: Tab wraps"
+    );
+    window.key_with(Modifiers::SHIFT, Key::Tab);
+    let before = window.buttons.borrow().first().map(|b| b.id);
+    assert_eq!(
+        window.ctx.memory(|m| m.focused()),
+        before,
+        "rows 10, 11 disabled: Shift+Tab from the first cell leaves"
+    );
+    window.key(Key::Tab);
+    assert_eq!(window.current()?, [(0, 0)], "the current cell kept");
+
+    let mut window = made(vec![0, 1])?;
+    window.click_cell(2, 0, false)?;
+    window.key_with(Modifiers::SHIFT, Key::Tab);
+    assert_eq!(
+        window.current()?,
+        [(11, 2)],
+        "rows 0, 1 disabled: Shift+Tab wraps"
+    );
+    window.key(Key::Tab);
+    let after = window.buttons.borrow().get(1).map(|b| b.id);
+    assert_eq!(
+        window.ctx.memory(|m| m.focused()),
+        after,
+        "rows 0, 1 disabled: Tab from the last cell leaves"
+    );
+    window.focus_button(0)?;
+    window.key(Key::Tab);
+    assert_eq!(window.current()?, [(11, 2)], "the current cell kept");
+    Ok(())
+}
+
 /// K275 (5), K277, the ruling's B6, B7, B8, B9 and F4: a current row disabled later stays
 /// current, ringed in `list.item_focus` asked with `DISABLED` (#222528 dark, #fafcfe light),
 /// never drawn selected though the application holds it so; Space and Ctrl+Space choose
@@ -1424,7 +1700,7 @@ fn the_hover_lights_the_cell_under_the_pointer() -> TestResult {
 /// it move it by their count, removed before it move it back, inserted or removed after it
 /// change nothing; the current row removed, the next enabled row is current in its column and
 /// selected, the last row's removal makes the row before current, and the view keeps the focus
-/// and scrolls no further than it must.
+/// and does not scroll where the new current row's place before the removal is in view.
 #[test]
 fn rows_inserted_and_removed_move_the_current_item() -> TestResult {
     let mut window = Window::of(8, false);
@@ -1531,5 +1807,1555 @@ fn several_selected_a_ctrl_move_keeps_them() -> TestResult {
     assert_eq!(window.ringed()?, [(2, 0)], "the ring on row 2");
     window.key(Key::ArrowDown);
     assert_eq!(*window.several.borrow(), [3].into(), "Down: row 3 alone");
+    Ok(())
+}
+
+/// kde-more.md K380: where the application selects several rows (2 to 5), a right press on a row inside
+/// the selection makes it current and keeps the selection, the row reporting no click but its
+/// own secondary click; one on a row outside it makes that row current and selected alone; the
+/// view keeps the focus. The middle button, not measured, as the right.
+#[test]
+fn a_right_press_inside_a_selection_keeps_it() -> TestResult {
+    for button in [egui::PointerButton::Secondary, egui::PointerButton::Middle] {
+        let mut window = Window::of(10, false);
+        window.height.set(400.0);
+        window.multi.set(true);
+        window.settle(idle());
+        window.click_cell(2, 0, false)?;
+        for row in 3..=5 {
+            window.click_cell(row, 0, true)?;
+        }
+        let all: std::collections::BTreeSet<usize> = (2..=5).collect();
+        assert_eq!(*window.several.borrow(), all, "rows 2 to 5 selected");
+        let press = |window: &mut Window, row: usize| -> TestResult {
+            let at = window.cell(row, 1)?.center();
+            for pressed in [true, false] {
+                window.pass(egui::RawInput {
+                    events: vec![
+                        egui::Event::PointerMoved(at),
+                        egui::Event::PointerButton {
+                            pos: at,
+                            button,
+                            pressed,
+                            modifiers: egui::Modifiers::NONE,
+                        },
+                    ],
+                    focused: true,
+                    ..Default::default()
+                });
+            }
+            window.settle(idle());
+            Ok(())
+        };
+        window.secondary.set(None);
+        press(&mut window, 3)?;
+        assert_eq!(*window.several.borrow(), all, "{button:?}: inside, kept");
+        assert!(window.table_focused(), "{button:?}: the focus kept");
+        let secondary = (button == egui::PointerButton::Secondary).then_some(3);
+        assert_eq!(
+            window.secondary.get(),
+            secondary,
+            "{button:?}: its own click"
+        );
+        let several = window.several.replace(Default::default());
+        assert_eq!(window.current()?, [(3, 1)], "{button:?}: row 3 current");
+        *window.several.borrow_mut() = several;
+        press(&mut window, 8)?;
+        assert_eq!(
+            *window.several.borrow(),
+            [8].into(),
+            "{button:?}: outside, row 8 alone"
+        );
+        assert!(window.table_focused(), "{button:?}: the focus kept");
+        let several = window.several.replace(Default::default());
+        assert_eq!(window.current()?, [(8, 1)], "{button:?}: row 8 current");
+        *window.several.borrow_mut() = several;
+    }
+    Ok(())
+}
+
+/// Review S, should 5, kde-more.md K300, K380: `Look::chosen_by_press` tells the row a
+/// press chose in the pass it went down in, for an application that selects there, as KDE's
+/// table: a left press on an enabled row not shown selected (on a selected one its release
+/// chooses, KG-6), a right or a middle one on a row not shown selected;
+/// `Look::pressed_row` the row and the button, for a context menu at the press; neither in the
+/// release's pass nor on a disabled row.
+#[test]
+fn a_press_tells_its_row_at_the_press() -> TestResult {
+    use egui::PointerButton::{Middle, Primary, Secondary};
+    let mut window = Window::of(8, false);
+    window.height.set(400.0);
+    window.disabled.borrow_mut().push(5);
+    window.settle(idle());
+    window.click_cell(3, 0, false)?;
+    assert_eq!(window.selected(), Some(3));
+    let press = |window: &mut Window, row: usize, button, pressed| -> TestResult {
+        let at = window.cell(row, 1)?.center();
+        window.pass(egui::RawInput {
+            events: vec![
+                egui::Event::PointerMoved(at),
+                egui::Event::PointerButton {
+                    pos: at,
+                    button,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ],
+            focused: true,
+            ..Default::default()
+        });
+        Ok(())
+    };
+    let cases = [
+        (1, Primary, Some(1)),
+        (3, Primary, None),
+        (1, Secondary, Some(1)),
+        (3, Secondary, None),
+        (1, Middle, Some(1)),
+        (3, Middle, None),
+    ];
+    for (row, button, chosen) in cases {
+        press(&mut window, row, button, true)?;
+        assert_eq!(
+            window.by_press.get(),
+            (chosen, Some((row, button))),
+            "row {row}, {button:?}: at the press"
+        );
+        press(&mut window, row, button, false)?;
+        assert_eq!(
+            window.by_press.get(),
+            (None, None),
+            "row {row}: the release"
+        );
+        window.settle(idle());
+        *window.selected.borrow_mut() = Some(3);
+        window.settle(idle());
+    }
+    press(&mut window, 5, Primary, true)?;
+    assert_eq!(window.by_press.get(), (None, None), "a disabled row");
+    press(&mut window, 5, Primary, false)?;
+    Ok(())
+}
+
+/// Review P, must 1, the ruling's E4: the current last row removed and two rows inserted in its
+/// place, told in one pass, make the row before it current and chosen, and the insert after it
+/// leaves it there.
+#[test]
+fn a_removal_then_an_insert_in_one_pass_keep_the_row_before() -> TestResult {
+    let mut window = Window::of(10, false);
+    window.height.set(400.0);
+    window.settle(idle());
+    window.click_cell(9, 0, false)?;
+    window.changes_at_once(&[(false, 9, 1), (true, 9, 2)]);
+    assert!(window.table_focused(), "the focus kept");
+    assert_eq!(window.selected(), Some(8), "the row before chosen");
+    assert_eq!(window.current()?, [(8, 0)]);
+    Ok(())
+}
+
+/// Review Q, must 1: the rows before one pass's changes are found by undoing them from the last
+/// to the first: of two rows, the current row 1, three rows inserted before it and then the four
+/// from row 1 on removed, the current one among them, told in one pass, leave row 0 alone,
+/// current and chosen.
+#[test]
+fn an_insert_then_a_removal_in_one_pass_keep_the_row_before() -> TestResult {
+    let mut window = Window::of(2, false);
+    window.height.set(400.0);
+    window.settle(idle());
+    window.click_cell(1, 0, false)?;
+    window.changes_at_once(&[(true, 0, 3), (false, 1, 4)]);
+    assert!(window.table_focused(), "the focus kept");
+    assert_eq!(window.selected(), Some(0), "the row before chosen");
+    assert_eq!(window.current()?, [(0, 0)]);
+    Ok(())
+}
+
+/// The ruling's Addendum 2, E4's scroll (K275 (7), K277): the current row removed, the view
+/// scrolls as far as shows the new current row wholly at the place it held before the removal:
+/// row 5 current at the view's bottom, row 6 disabled, row 5 removed: the old row 7 is current
+/// and the view scrolls two rows, where one would show it at its new place.
+#[test]
+fn a_removal_scrolls_to_the_new_rows_place_before_it() -> TestResult {
+    use egui::Key;
+    let mut window = Window::of(12, false);
+    window.height.set(166.0);
+    window.disabled.replace(vec![6]);
+    window.settle(idle());
+    window.click_cell(4, 0, false)?;
+    window.key(Key::ArrowDown);
+    window.rest();
+    assert_eq!(window.selected(), Some(5), "Down");
+    let view = *window.view.borrow();
+    let stride = window.cell(1, 0)?.top() - window.cell(0, 0)?.top();
+    let bottom = window.cell(5, 0)?.bottom();
+    assert!(window.in_view(5)?, "row 5 in view");
+    assert!(bottom + stride > view.bottom(), "row 5 at the bottom");
+    let top = window.cell(0, 0)?.top();
+    window.disabled.replace(vec![5]);
+    window.change(false, 5, 1);
+    window.rest();
+    assert_eq!(window.selected(), Some(6), "the next enabled row chosen");
+    assert_eq!(window.current()?, [(6, 0)]);
+    let moved = top - window.cell(0, 0)?.top();
+    // half a point: the rows are laid on the pixel grid, a point at scale 1, far finer than a
+    // row's stride
+    assert!(
+        (moved - 2.0 * stride).abs() < 0.5,
+        "scrolled {moved}, two rows of {stride}"
+    );
+    Ok(())
+}
+
+/// kde-more.md K287 (M12): the current row 5 removed with every row after it disabled: the
+/// nearest row before it that is not disabled is current and chosen (rows 6 to 11 disabled:
+/// row 4; rows 4 and 6 to 11: row 3); where no row is left that is not disabled (rows 0 to 4 and
+/// 6 to 11), the disabled row 4 before it is current and chosen by none; no scroll in any case.
+#[test]
+fn a_removal_with_every_row_after_it_disabled_goes_back() -> TestResult {
+    for (before, after, want, chosen) in [
+        (
+            (6..12).collect::<Vec<usize>>(),
+            (5..11).collect::<Vec<usize>>(),
+            4,
+            Some(4),
+        ),
+        (
+            [4].into_iter().chain(6..12).collect(),
+            [4].into_iter().chain(5..11).collect(),
+            3,
+            Some(3),
+        ),
+        ((0..5).chain(6..12).collect(), (0..11).collect(), 4, None),
+    ] {
+        let mut window = Window::of(12, false);
+        window.height.set(400.0);
+        window.disabled.replace(before.clone());
+        window.settle(idle());
+        window.click_cell(5, 1, false)?;
+        window.rest();
+        assert_eq!(window.selected(), Some(5), "{before:?}");
+        let top = window.cell(0, 0)?.top();
+        let ring = if after.contains(&want) {
+            // the ring of a disabled current row (K287: #222528)
+            egui::Color32::from_rgb(0x22, 0x25, 0x28)
+        } else {
+            egui::Color32::from_rgb(0x23, 0x26, 0x2a)
+        };
+        window.disabled.replace(after);
+        window.by_removal.replace(Vec::new());
+        window.change(false, 5, 1);
+        window.rest();
+        assert_eq!(
+            *window.by_removal.borrow(),
+            Vec::from_iter(chosen),
+            "{before:?}: chosen_by_removal"
+        );
+        // where none is chosen the application's selection stays as it was
+        assert_eq!(window.selected(), chosen.or(Some(5)), "{before:?}: chosen");
+        window.selected.replace(None);
+        window.settle(idle());
+        assert_eq!(window.ringed_in(ring)?, [(want, 1)], "{before:?}: current");
+        assert_eq!(window.cell(0, 0)?.top(), top, "{before:?}: no scroll");
+    }
+    Ok(())
+}
+
+/// kde-more.md K285 (a block holding the current row, `removeRows(5, 2)`: the list's view from
+/// row 0 to row 2), the place the new current row held before the removal: six whole rows in
+/// view from row 0, row 5 current at the bottom, rows 5 and 6 removed: the old row 7, now 5, is
+/// current and chosen, and the view scrolls two rows, to show the place it held, the row 7's;
+/// in a body that lays every row and in one that lays the rows in view alone.
+#[test]
+fn a_block_removed_scrolls_to_the_new_rows_place_before_it() -> TestResult {
+    use egui::Key;
+    for lazy in [false, true] {
+        let mut window = Window::of(12, lazy);
+        window.height.set(166.0);
+        window.settle(idle());
+        window.click_cell(4, 0, false)?;
+        window.key(Key::ArrowDown);
+        window.rest();
+        let view = *window.view.borrow();
+        let stride = window.cell(1, 0)?.top() - window.cell(0, 0)?.top();
+        assert!(window.in_view(5)?, "lazy {lazy}: row 5 in view");
+        let bottom = window.cell(5, 0)?.bottom();
+        assert!(
+            bottom + stride > view.bottom(),
+            "lazy {lazy}: row 5 at the bottom"
+        );
+        let top = window.cell(3, 0)?.top();
+        window.change(false, 5, 2);
+        window.rest();
+        assert_eq!(
+            window.selected(),
+            Some(5),
+            "lazy {lazy}: the old row 7 chosen"
+        );
+        assert_eq!(window.current()?, [(5, 0)], "lazy {lazy}");
+        let moved = top - window.cell(3, 0)?.top();
+        // half a point, as in [`a_removal_scrolls_to_the_new_rows_place_before_it`]
+        assert!(
+            (moved - 2.0 * stride).abs() < 0.5,
+            "lazy {lazy}: scrolled {moved}, two rows of {stride}"
+        );
+    }
+    Ok(())
+}
+
+/// kde-more.md K298 (the current row removed above the view: row 2 current, the view scrolled to
+/// row 6, row 2 removed: the view at row 3 and the new current row 2, the old 3, selected one row
+/// above it): the view scrolls up as far as shows the place the new current row held before the
+/// removal, the row 3's, and no further, so the new current row stays one row above the view,
+/// chosen at once; in a body that lays every row and in one that lays the rows in view alone.
+#[test]
+fn a_removal_above_the_view_leaves_the_new_row_one_above_it() -> TestResult {
+    for lazy in [false, true] {
+        let mut window = Window::of(16, lazy);
+        window.height.set(166.0);
+        window.settle(idle());
+        window.click_cell(2, 0, false)?;
+        // the press's wait over (kde-more.md K303, K348)
+        window.rest();
+        let stride = window.cell(1, 0)?.top() - window.cell(0, 0)?.top();
+        window.wheel(6.0 * stride);
+        let view = *window.view.borrow();
+        let top = window.cell(6, 0)?.top();
+        assert!(
+            (top - view.top()).abs() < 0.5,
+            "lazy {lazy}: the view from row 6, at {top} in {view:?}"
+        );
+        window.change(false, 2, 1);
+        window.rest();
+        assert_eq!(
+            window.selected(),
+            Some(2),
+            "lazy {lazy}: the old row 3 chosen"
+        );
+        let view = *window.view.borrow();
+        let top = window.cell(3, 0)?.top();
+        // the view stands at row 3's own edge, as KDE's, though egui keeps the cells'
+        // `item_spacing.y` between a row it scrolls to and the view's edge
+        let margin = window.ctx.global_style().spacing.item_spacing.y;
+        assert!(margin > 0.5, "a spacing to keep out: {margin}");
+        assert!(
+            (top - view.top()).abs() < 0.5,
+            "lazy {lazy}: the view from row 3, at {top} in {view:?}"
+        );
+        let row_2 = window.cell(2, 0).map(|cell| cell.bottom());
+        assert!(
+            row_2.is_err() || row_2.is_ok_and(|bottom| bottom <= view.top() + 0.5),
+            "lazy {lazy}: no part of row 2 in view"
+        );
+    }
+    Ok(())
+}
+
+/// Review R, must 2, kde-more.md K285, K298: a block removed with the current row, in a body
+/// that lays the rows in view alone, its new current row left outside the view and never laid,
+/// is chosen in the pass the removal is told in ([`tables::Look::chosen_by_removal`]): above the
+/// view, row 2 current, the view from row 6, rows 2 and 3 removed: the old row 4, now 2, chosen,
+/// the view from row 4; below it, the last row wholly in view current, a block of it and more
+/// than a page of rows after it removed: the view scrolls down to the place the new current row
+/// held, which leaves that row above it, chosen. In a body that lays every row alike.
+#[test]
+fn a_block_removed_chooses_its_successor_laid_or_not() -> TestResult {
+    for lazy in [false, true] {
+        let mut window = Window::of(24, lazy);
+        window.height.set(166.0);
+        window.settle(idle());
+        let stride = window.cell(1, 0)?.top() - window.cell(0, 0)?.top();
+        // above the view, each press's wait over first (kde-more.md K303, K348)
+        window.click_cell(2, 0, false)?;
+        window.rest();
+        window.wheel(6.0 * stride);
+        let (rows, key) = window.data.get();
+        window.data.set((rows - 2, key));
+        window.changes.borrow_mut().push((false, 2, 2));
+        window.pass(idle());
+        assert_eq!(
+            window.selected(),
+            Some(2),
+            "lazy {lazy}: the old row 4 chosen at once"
+        );
+        window.rest();
+        let view = *window.view.borrow();
+        let top = window.cell(4, 0)?.top();
+        assert!(
+            (top - view.top()).abs() < 0.5,
+            "lazy {lazy}: the view from row 4, at {top} in {view:?}"
+        );
+        // below the view: the last row wholly in view current
+        window.wheel(-24.0 * stride);
+        let last = (0..22).take_while(|&row| window.in_view(row).unwrap_or(false));
+        let Some(last) = last.last() else {
+            return Err(format!("lazy {lazy}: no row in view").into());
+        };
+        window.click_cell(last, 0, false)?;
+        window.rest();
+        // the rows in view, a part of one too, and one more
+        let count = last + 2;
+        let (rows, key) = window.data.get();
+        window.data.set((rows - count, key));
+        window.changes.borrow_mut().push((false, last, count));
+        window.pass(idle());
+        assert_eq!(
+            window.selected(),
+            Some(last),
+            "lazy {lazy}: the old row {} chosen at once",
+            last + count
+        );
+        window.rest();
+        let view = *window.view.borrow();
+        let bottom = window.cell(last + count, 0)?.bottom();
+        assert!(
+            (bottom - view.bottom()).abs() < 0.5,
+            "lazy {lazy}: row {} ends at {bottom} in {view:?}",
+            last + count
+        );
+        let current = window.cell(last, 0).map(|cell| cell.bottom());
+        assert!(
+            current.is_err() || current.is_ok_and(|bottom| bottom <= view.top() + 0.5),
+            "lazy {lazy}: the new current row above the view"
+        );
+    }
+    Ok(())
+}
+
+/// Review R, should 4, kde-more.md K300: a right and a middle press on an enabled row make its
+/// cell current and choose it, as a left one, the row reporting a click; the right one is still
+/// the row's own secondary click, for a context menu.
+#[test]
+fn a_right_or_middle_click_chooses_a_row() -> TestResult {
+    for button in [egui::PointerButton::Secondary, egui::PointerButton::Middle] {
+        let mut window = Window::of(8, false);
+        window.settle(idle());
+        let at = window.cell(3, 1)?.center();
+        for pressed in [true, false] {
+            let input = egui::RawInput {
+                events: vec![
+                    egui::Event::PointerMoved(at),
+                    egui::Event::PointerButton {
+                        pos: at,
+                        button,
+                        pressed,
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                ],
+                focused: true,
+                ..Default::default()
+            };
+            window.pass(input);
+        }
+        window.settle(idle());
+        assert_eq!(window.selected(), Some(3), "{button:?}: row 3 chosen");
+        let held = window.ctx.memory(|m| m.focused());
+        assert!(
+            window.table_focused(),
+            "{button:?}: the view focused: {held:?}"
+        );
+        assert_eq!(window.current()?, [(3, 1)], "{button:?}: its cell current");
+        let secondary = (button == egui::PointerButton::Secondary).then_some(3);
+        assert_eq!(
+            window.secondary.get(),
+            secondary,
+            "{button:?}: the row's own secondary click"
+        );
+    }
+    Ok(())
+}
+
+/// The first row the view does not show wholly, part of it in view, and a point of its second
+/// cell's part in view.
+fn part_shown(window: &Window) -> Result<(usize, egui::Pos2), String> {
+    let view = *window.view.borrow();
+    let row = (0..16)
+        .find(|&row| {
+            window
+                .cell(row, 0)
+                .is_ok_and(|cell| cell.top() < view.bottom() - 0.5 && cell.bottom() > view.bottom())
+        })
+        .ok_or("no row part shown")?;
+    let cell = window.cell(row, 1)?;
+    let at = egui::pos2(cell.center().x, 0.5 * (cell.top() + view.bottom()));
+    Ok((row, at))
+}
+
+/// The design ruling on probes P1 to P8, R1 (kde-more.md K303, K348): a press on a row shown in
+/// part scrolls nothing; one double-click interval (kde-breeze's `timings.double_click_ms`, 400,
+/// K83) after the press the view scrolls the least that shows it whole; nothing before; in a body
+/// that lays every row and in one that lays the rows in view alone.
+#[test]
+fn a_press_shows_its_row_whole_one_double_click_interval_later() -> TestResult {
+    for lazy in [false, true] {
+        let mut window = Window::of(16, lazy);
+        window.height.set(166.0);
+        window.settle(idle());
+        let (row, at) = part_shown(&window)?;
+        window.pass(pointer(at, true));
+        let pressed = window.ctx.input(|i| i.time);
+        window.pass(pointer(at, false));
+        assert_eq!(
+            window.selected(),
+            Some(row),
+            "lazy {lazy}: the click chooses"
+        );
+        // every pass short of the interval
+        while window.ctx.input(|i| i.time) + 1.0 / 30.0 < pressed + 0.4 {
+            window.pass(idle());
+            assert!(
+                window.in_view(0)?,
+                "lazy {lazy}: no scroll before the interval"
+            );
+            assert!(
+                !window.in_view(row)?,
+                "lazy {lazy}: row {row} still in part"
+            );
+        }
+        window.rest();
+        assert!(
+            window.in_view(row)?,
+            "lazy {lazy}: row {row} whole after the interval"
+        );
+        let view = *window.view.borrow();
+        let bottom = window.cell(row, 0)?.bottom();
+        assert!(
+            (bottom - view.bottom()).abs() < 0.5,
+            "lazy {lazy}: the least scroll: row {row} ends at {bottom} in {view:?}"
+        );
+    }
+    Ok(())
+}
+
+/// R1 (kde-more.md K303, K348): rows inserted above the current row before the wait ends, told
+/// so that it leaves the view, scroll nothing when told and are followed by the scroll at the
+/// wait's end, to the row's new place; the same told after the wait scroll nothing.
+#[test]
+fn rows_inserted_before_the_waits_end_are_followed_by_its_scroll() -> TestResult {
+    for lazy in [false, true] {
+        let mut window = Window::of(16, lazy);
+        window.height.set(166.0);
+        window.settle(idle());
+        window.click_cell(2, 0, false)?;
+        window.change(true, 0, 8);
+        assert!(
+            window.in_view(0)?,
+            "lazy {lazy}: the insert scrolls nothing"
+        );
+        assert!(
+            !window.in_view(10).unwrap_or(false),
+            "lazy {lazy}: row 10 out of view"
+        );
+        window.rest();
+        assert!(
+            window.in_view(10)?,
+            "lazy {lazy}: the wait's end shows row 10"
+        );
+        // the same after the wait: no scroll
+        window.wheel(-30.0 * 24.0);
+        assert!(window.in_view(0)?, "lazy {lazy}: scrolled back");
+        window.change(true, 0, 8);
+        window.rest();
+        assert!(
+            window.in_view(0)?,
+            "lazy {lazy}: an insert after the wait scrolls nothing"
+        );
+    }
+    Ok(())
+}
+
+/// R1 as kde-more.md K362 amends it: a key that moves the current item during the wait
+/// (Down, from row 2 to row 3, both in view) ends it, so rows inserted above after it, which
+/// take the current row out of view, are followed by no scroll at the wait's end; where no key
+/// came they are
+/// ([`rows_inserted_before_the_waits_end_are_followed_by_its_scroll`]).
+#[test]
+fn a_key_during_the_wait_ends_it_with_no_scroll() -> TestResult {
+    for lazy in [false, true] {
+        let mut window = Window::of(16, lazy);
+        window.height.set(166.0);
+        window.settle(idle());
+        window.click_cell(2, 0, false)?;
+        window.key(egui::Key::ArrowDown);
+        assert_eq!(
+            window.selected(),
+            Some(3),
+            "lazy {lazy}: Down chooses row 3"
+        );
+        assert!(window.in_view(0)?, "lazy {lazy}: Down scrolls nothing");
+        window.change(true, 0, 8);
+        window.rest();
+        assert!(
+            window.in_view(0)?,
+            "lazy {lazy}: no scroll at the wait's end"
+        );
+        assert!(
+            !window.in_view(11).unwrap_or(false),
+            "lazy {lazy}: row 11 left out of view"
+        );
+    }
+    Ok(())
+}
+
+/// R1 as K362 amends it: a scroll of the body during the wait (a wheel, one row down) ends it,
+/// so the current row that rows inserted above took out of view before it is not scrolled to
+/// at the wait's end; the insert alone would be followed by that scroll.
+#[test]
+fn a_scroll_during_the_wait_ends_it_with_no_scroll() -> TestResult {
+    for lazy in [false, true] {
+        let mut window = Window::of(16, lazy);
+        window.height.set(166.0);
+        window.settle(idle());
+        window.click_cell(2, 0, false)?;
+        window.change(true, 0, 8);
+        assert!(
+            !window.in_view(10).unwrap_or(false),
+            "lazy {lazy}: row 10 out of view"
+        );
+        window.wheel(24.0);
+        assert!(
+            !window.in_view(0).unwrap_or(false),
+            "lazy {lazy}: the wheel scrolled"
+        );
+        assert!(
+            !window.in_view(10).unwrap_or(false),
+            "lazy {lazy}: no scroll at the wait's end"
+        );
+    }
+    Ok(())
+}
+
+/// kde-more.md K363: a key the view receives during the wait that changes nothing (F5, a
+/// lone Shift) ends it too, so rows inserted above after it are followed by no scroll; the
+/// focus leaving the view (the application moving it) does not end it, the insert then
+/// followed by the scroll at the wait's end. Caps Lock, the menu key, Print and Super are keys
+/// of egui's too (`Key::CapsLock`, `Menu`, `PrintScreen`, `SuperLeft`), which egui-winit 0.38.0
+/// sends as any other (`key_from_named_key`, the physical key where the logical one has none),
+/// so they end it as well (review T, should 7).
+#[test]
+fn any_key_ends_the_wait_and_the_focus_leaving_does_not() -> TestResult {
+    use egui::Key;
+    let shift = egui::Event::ModifiersChanged(egui::Modifiers::SHIFT);
+    let keys = [
+        Key::F5,
+        Key::CapsLock,
+        Key::Menu,
+        Key::PrintScreen,
+        Key::SuperLeft,
+    ];
+    for lazy in [false, true] {
+        for key in keys.into_iter().map(Some).chain([None]) {
+            let mut window = Window::of(16, lazy);
+            window.height.set(166.0);
+            window.settle(idle());
+            window.click_cell(2, 0, false)?;
+            match key {
+                Some(key) => window.key(key),
+                None => {
+                    let mut input = idle();
+                    input.events.push(shift.clone());
+                    window.pass(input);
+                    let mut input = idle();
+                    input
+                        .events
+                        .push(egui::Event::ModifiersChanged(egui::Modifiers::NONE));
+                    window.pass(input);
+                }
+            }
+            assert_eq!(
+                window.selected(),
+                Some(2),
+                "lazy {lazy}, {key:?}: nothing chosen"
+            );
+            window.change(true, 0, 8);
+            window.rest();
+            assert!(
+                window.in_view(0)?,
+                "lazy {lazy}, {key:?}: no scroll at the wait's end"
+            );
+        }
+        let mut window = Window::of(16, lazy);
+        window.height.set(166.0);
+        window.settle(idle());
+        window.click_cell(2, 0, false)?;
+        window
+            .ctx
+            .memory_mut(|m| m.request_focus(egui::Id::unique("elsewhere")));
+        window.pass(idle());
+        assert!(!window.table_focused(), "lazy {lazy}: the focus left");
+        window.change(true, 0, 8);
+        window.rest();
+        assert!(
+            window.in_view(10)?,
+            "lazy {lazy}: the focus gone, the wait's end shows row 10"
+        );
+    }
+    Ok(())
+}
+
+/// Review S, should 7: a body that lays fewer rows than `Table::row_count` tells (an application
+/// laying a filtered part of its data), and a key past its last row: egui_extras does not lay
+/// that row and reaches it at an infinite place, which an edge's alignment would make a NaN
+/// offset; the body scrolls to its end and the rows stay laid where they are.
+#[test]
+fn a_key_past_the_rows_a_body_lays_scrolls_to_its_end() -> TestResult {
+    let mut window = Window::of(30, false);
+    window.shown.set(Some(20));
+    window.settle(idle());
+    window.click_cell(5, 0, false)?;
+    window.rest();
+    window.key_with(egui::Modifiers::CTRL, egui::Key::End);
+    let laid = window.cell(19, 0)?;
+    assert!(laid.is_finite(), "the last row laid at a place: {laid:?}");
+    assert!(
+        window.in_view(19)?,
+        "the body at its end: {laid:?} in {:?}",
+        window.view.borrow()
+    );
+    window.key_with(egui::Modifiers::CTRL, egui::Key::Home);
+    assert!(window.in_view(0)?, "the body back at its start");
+    Ok(())
+}
+
+/// Review T, question (c): the key of [`a_key_past_the_rows_a_body_lays_scrolls_to_its_end`]
+/// with egui's scroll animation on, the passes after it at one time, as two passes of one frame:
+/// egui's first step towards an infinite target, at no time gone, would make the offset NaN.
+#[test]
+fn an_animated_scroll_past_the_rows_a_body_lays_stays_finite() -> TestResult {
+    use native_theme_egui::native_theme::MotionPreference;
+    let mut window = Window::made(|ctx| ctx.with_motion(MotionPreference::Full), 30, false);
+    window.shown.set(Some(20));
+    window.settle(at(1.0));
+    window.click_cell(5, 0, false)?;
+    window.rest();
+    let mut input = pressed(egui::Key::End);
+    if let Some(egui::Event::Key { modifiers, .. }) = input.events.first_mut() {
+        *modifiers = egui::Modifiers::CTRL;
+    }
+    input.time = Some(10.0);
+    window.pass(input);
+    for _ in 0..3 {
+        window.pass(at(10.0));
+    }
+    for step in 1..=60 {
+        window.pass(at(10.0 + f64::from(step) / 60.0));
+    }
+    let laid = window.cell(19, 0)?;
+    assert!(laid.is_finite(), "the last row laid at a place: {laid:?}");
+    assert!(
+        window.in_view(19)?,
+        "the body at its end: {laid:?} in {:?}",
+        window.view.borrow()
+    );
+    Ok(())
+}
+
+/// Review S, question (a): a scroll still moving at the press, egui smoothing one notch of a
+/// mouse wheel over a tenth of a second, ends no wait: rows inserted above are followed by the
+/// scroll at the wait's end; a notch of the user's after the press, while it still moves, ends
+/// it.
+#[test]
+fn a_scroll_moving_at_the_press_ends_no_wait() -> TestResult {
+    let notch = |at: egui::Pos2| {
+        let mut input = idle();
+        input.events.push(egui::Event::PointerMoved(at));
+        input.events.push(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Line,
+            delta: egui::vec2(0.0, -1.0),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
+            modifiers: egui::Modifiers::NONE,
+        });
+        input
+    };
+    for (lazy, again) in [(false, false), (true, false), (false, true), (true, true)] {
+        let mut window = Window::of(24, lazy);
+        window.height.set(166.0);
+        window.settle(idle());
+        let centre = window.table.borrow().center();
+        window.pass(notch(centre));
+        let before = window.cell(4, 0)?.top();
+        window.pass(idle());
+        window.pass(idle());
+        let moving = window.cell(4, 0)?.top();
+        assert!(
+            moving < before,
+            "lazy {lazy}: still moving: {before} {moving}"
+        );
+        let row = 4;
+        let at = window.cell(row, 1)?.center();
+        for pressed in [true, false] {
+            window.pass(pointer(at, pressed));
+        }
+        assert!(
+            window.cell(row, 0)?.top() < moving,
+            "lazy {lazy}: moving after the press"
+        );
+        if again {
+            window.pass(notch(centre));
+        }
+        window.change(true, 0, 8);
+        window.rest();
+        assert_eq!(
+            window.in_view(row + 8).unwrap_or(false),
+            !again,
+            "lazy {lazy}, again {again}: the wait kept, its end scrolling to the row's new \
+             place, unless the user scrolled again"
+        );
+    }
+    Ok(())
+}
+
+/// The R1 rule as measured: a key's release ends no wait (KG-4.1): letting go of Ctrl after a
+/// Ctrl+click, and of Ctrl with Shift still held, which egui tells as
+/// the modifiers held changing; rows inserted above are followed by the scroll at the wait's end.
+#[test]
+fn letting_go_of_a_modifier_ends_no_wait() -> TestResult {
+    use egui::Modifiers;
+    for (held, left) in [
+        (Modifiers::CTRL, Modifiers::NONE),
+        (Modifiers::CTRL | Modifiers::SHIFT, Modifiers::SHIFT),
+    ] {
+        let mut window = Window::of(16, false);
+        window.height.set(166.0);
+        window.multi.set(true);
+        window.settle(idle());
+        let at = window.cell(2, 1)?.center();
+        for pressed in [true, false] {
+            let mut input = pointer(at, pressed);
+            for event in &mut input.events {
+                if let egui::Event::PointerButton { modifiers, .. } = event {
+                    *modifiers = held;
+                }
+            }
+            if pressed {
+                input.events.insert(0, egui::Event::ModifiersChanged(held));
+            }
+            window.pass(input);
+        }
+        let mut input = idle();
+        input.events.push(egui::Event::ModifiersChanged(left));
+        window.pass(input);
+        window.change(true, 0, 8);
+        window.rest();
+        assert!(
+            window.in_view(10)?,
+            "{held:?} to {left:?}: the wait kept, its end scrolling to the row's new place"
+        );
+    }
+    Ok(())
+}
+
+/// kde-more.md K381: Escape on the focused view leaves it the focus, the current item and the
+/// selection, a second Escape the same, where egui would take the focus away; and it ends the
+/// wait a press started as any key the view receives (K363): rows inserted above then are
+/// followed by no scroll.
+#[test]
+fn escape_keeps_the_focus_and_ends_the_wait() -> TestResult {
+    for lazy in [false, true] {
+        let mut window = Window::of(16, lazy);
+        window.height.set(166.0);
+        window.settle(idle());
+        window.click_cell(2, 1, false)?;
+        assert!(window.table_focused(), "lazy {lazy}: the press focused it");
+        for second in [false, true] {
+            window.key(egui::Key::Escape);
+            assert!(
+                window.table_focused(),
+                "lazy {lazy}, second {second}: the focus kept"
+            );
+            assert_eq!(
+                window.selected(),
+                Some(2),
+                "lazy {lazy}: the selection kept"
+            );
+            assert_eq!(
+                window.current()?,
+                [(2, 1)],
+                "lazy {lazy}: the current cell kept"
+            );
+        }
+        window.change(true, 0, 8);
+        window.rest();
+        assert!(
+            window.in_view(0)?,
+            "lazy {lazy}: no scroll at the wait's end"
+        );
+    }
+    Ok(())
+}
+
+/// Review T, should 3: Escape while a press on a row is held keeps the view's focus as well
+/// (K381), though the row asks egui for the focus in every pass the button is down, which egui
+/// would answer with its default filter; and it still ends the wait the press started (K363).
+#[test]
+fn escape_during_a_held_press_keeps_the_focus_and_ends_the_wait() -> TestResult {
+    for lazy in [false, true] {
+        let mut window = Window::of(16, lazy);
+        window.height.set(166.0);
+        window.settle(idle());
+        window.click_cell(5, 1, false)?;
+        let at = window.cell(2, 1)?.center();
+        window.pass(pointer(at, true));
+        window.settle(idle());
+        assert!(window.table_focused(), "lazy {lazy}: the press focused it");
+        window.key(egui::Key::Escape);
+        assert!(window.table_focused(), "lazy {lazy}: the focus kept");
+        window.pass(pointer(at, false));
+        window.settle(idle());
+        assert!(
+            window.table_focused(),
+            "lazy {lazy}: the focus kept after the release"
+        );
+        assert_eq!(window.current()?, [(2, 1)], "lazy {lazy}");
+        window.change(true, 0, 8);
+        window.rest();
+        assert!(
+            window.in_view(0)?,
+            "lazy {lazy}: no scroll at the wait's end"
+        );
+    }
+    Ok(())
+}
+
+/// KG-6, a row-selecting `QTableWidget` in `ExtendedSelection` with rows selected and an
+/// application that selects at the press and the release (`Look::chosen_by_press`,
+/// `Look::chosen_by_release`): a left press on a selected row keeps the selection and its
+/// release selects the row alone; the second press of a double click changes nothing more; a
+/// Ctrl press on a selected row deselects it at the press, and a Ctrl double click turns a row
+/// over once.
+#[test]
+fn a_press_on_a_selected_row_among_several_selects_it_alone_at_the_release() -> TestResult {
+    let mut window = Window::new();
+    window.multi.set(true);
+    window.at_press.set(true);
+    window.settle(idle());
+    let at = window.cell(2, 1)?.center();
+    let button = |window: &mut Window, pressed: bool, ctrl: bool| {
+        let mut input = pointer(at, pressed);
+        if ctrl {
+            let held = egui::Event::ModifiersChanged(egui::Modifiers::CTRL);
+            input.events.insert(0, held);
+            for event in &mut input.events {
+                if let egui::Event::PointerButton { modifiers, .. } = event {
+                    *modifiers = egui::Modifiers::CTRL;
+                }
+            }
+        }
+        window.pass(input);
+        window.several.borrow().iter().copied().collect::<Vec<_>>()
+    };
+    let three = || std::collections::BTreeSet::from([1, 2, 3]);
+    window.several.replace(three());
+    assert_eq!(
+        button(&mut window, true, false),
+        [1, 2, 3],
+        "the press keeps them"
+    );
+    assert_eq!(
+        button(&mut window, false, false),
+        [2],
+        "the release, row 2 alone"
+    );
+    window.rest();
+    window.several.replace(three());
+    for (pressed, want, what) in [
+        (true, vec![1, 2, 3], "first press"),
+        (false, vec![2], "first release"),
+        (true, vec![2], "second press"),
+        (false, vec![2], "second release"),
+    ] {
+        assert_eq!(
+            button(&mut window, pressed, false),
+            want,
+            "double click, {what}"
+        );
+    }
+    window.rest();
+    window.several.replace(three());
+    assert_eq!(
+        button(&mut window, true, true),
+        [1, 3],
+        "Ctrl press deselects"
+    );
+    assert_eq!(button(&mut window, false, true), [1, 3], "its release");
+    window.rest();
+    window.several.replace(three());
+    for (pressed, what) in [
+        (true, "first press"),
+        (false, "first release"),
+        (true, "second press"),
+        (false, "second release"),
+    ] {
+        assert_eq!(
+            button(&mut window, pressed, true),
+            [1, 3],
+            "Ctrl double click, {what}"
+        );
+    }
+    Ok(())
+}
+
+/// Review T, should 4: an application that selects at the press as `Look::chosen_by_press`
+/// says, taking a row's click only where it is not the pointer's
+/// (`Response::clicked_by(PointerButton::Primary)`), selects a row a press chose once, and still
+/// selects one an assistive technology clicks (AccessKit's `Click`), which egui reports as a
+/// click by no button.
+#[test]
+fn selecting_at_the_press_keeps_an_assistive_click() -> TestResult {
+    use egui::accesskit::{Action, ActionRequest, TreeId};
+    let mut window = Window::new();
+    window.at_press.set(true);
+    window.settle(idle());
+    window.click_cell(1, 1, false)?;
+    assert_eq!(window.selected(), Some(1), "the press chose it");
+    let row = window.row_ids.borrow().get(&3).copied().ok_or("row 3")?;
+    window.settle(egui::RawInput {
+        events: vec![egui::Event::AccessKitActionRequest(ActionRequest {
+            action: Action::Click,
+            target_tree: TreeId::ROOT,
+            target_node: row.accesskit_id(),
+            data: None,
+        })],
+        ..idle()
+    });
+    assert_eq!(window.selected(), Some(3), "the assistive click chose it");
+    Ok(())
+}
+
+/// kde-more.md K363 (1): a key pressed while another widget holds the focus ("after", F5) is not the view's
+/// and ends no wait: rows inserted above then are followed by the scroll at the wait's end.
+#[test]
+fn a_key_to_another_widget_leaves_the_wait() -> TestResult {
+    for lazy in [false, true] {
+        let mut window = Window::of(16, lazy);
+        window.height.set(166.0);
+        window.settle(idle());
+        window.click_cell(2, 0, false)?;
+        window.focus_button(1)?;
+        window.key(egui::Key::F5);
+        window.change(true, 0, 8);
+        window.rest();
+        assert!(
+            window.in_view(10)?,
+            "lazy {lazy}: the wait's end shows row 10"
+        );
+    }
+    Ok(())
+}
+
+/// The handle of the body's scroll bar in the last pass: the narrow filled rectangle at the
+/// table's right edge, in the body's view and shorter than it.
+fn bar_handle(window: &Window) -> Result<egui::Rect, String> {
+    let view = *window.view.borrow();
+    let right = window.table.borrow().right();
+    rects(&window.out)
+        .into_iter()
+        .filter(|s| s.fill.a() > 0)
+        .map(|s| s.rect)
+        .find(|rect| {
+            rect.width() < 20.0
+                && rect.right() > right - 20.0
+                && rect.right() <= right + 1.0
+                && rect.height() > 10.0
+                && rect.height() < view.height() - 1.0
+                && view.y_range().contains(rect.center().y)
+        })
+        .ok_or_else(|| format!("no handle in {view:?}"))
+}
+
+/// kde-more.md K363 (3): a press on the scroll bar's handle that moves nothing ends no wait, in a body the
+/// wheel scrolled first to a place a press's own reckoning of it does not keep to the bit (17.3
+/// points): rows inserted above are followed by the scroll at the wait's end.
+#[test]
+fn a_press_on_the_handle_that_moves_nothing_leaves_the_wait() -> TestResult {
+    for lazy in [false, true] {
+        let mut window = Window::of(24, lazy);
+        window.height.set(166.0);
+        window.settle(idle());
+        window.wheel(17.3);
+        let row = (0..24)
+            .find(|&row| window.in_view(row).unwrap_or(false))
+            .ok_or("no row in view")?;
+        window.click_cell(row, 0, false)?;
+        window.change(true, 0, 8);
+        let moved = row + 8;
+        assert!(
+            !window.in_view(moved).unwrap_or(false),
+            "lazy {lazy}: row {moved} out of view"
+        );
+        let handle = bar_handle(&window)?.center();
+        let top = window.cell(row.saturating_sub(1), 0).ok();
+        let chosen = window.selected();
+        window.pass(pointer(handle, true));
+        window.pass(pointer(handle, false));
+        assert_eq!(
+            window.cell(row.saturating_sub(1), 0).ok(),
+            top,
+            "lazy {lazy}: the press moved nothing"
+        );
+        assert_eq!(window.selected(), chosen, "lazy {lazy}: no row pressed");
+        window.rest();
+        assert!(
+            window.in_view(moved)?,
+            "lazy {lazy}: the wait's end shows row {moved}"
+        );
+    }
+    Ok(())
+}
+
+/// kde-more.md K363: a right press on a row shown in part starts the wait as a left one does: one
+/// double-click interval later the row is shown whole.
+#[test]
+fn a_right_press_starts_the_wait() -> TestResult {
+    for lazy in [false, true] {
+        let mut window = Window::of(16, lazy);
+        window.height.set(166.0);
+        window.settle(idle());
+        let (row, at) = part_shown(&window)?;
+        for pressed in [true, false] {
+            window.pass(egui::RawInput {
+                events: vec![
+                    egui::Event::PointerMoved(at),
+                    egui::Event::PointerButton {
+                        pos: at,
+                        button: egui::PointerButton::Secondary,
+                        pressed,
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                ],
+                focused: true,
+                ..Default::default()
+            });
+        }
+        assert!(window.in_view(0)?, "lazy {lazy}: the press scrolls nothing");
+        window.rest();
+        assert!(
+            window.in_view(row)?,
+            "lazy {lazy}: row {row} whole after the interval"
+        );
+    }
+    Ok(())
+}
+
+/// R1: under a theme that states no double-click interval (windows-11) a press starts no wait,
+/// and a row pressed in part stays in part.
+#[test]
+fn a_press_scrolls_nothing_where_no_interval_is_stated() -> TestResult {
+    let r = NtTheme::preset(Preset::Windows11).resolve(&ThemeContext::dark());
+    assert_eq!(r.timings.double_click_ms, None, "windows-11 states none");
+    let mut window = Window::made_in(Preset::Windows11, |ctx| ctx, 16, false);
+    window.height.set(166.0);
+    window.settle(idle());
+    let (row, at) = part_shown(&window)?;
+    window.click_at(at, false);
+    window.rest();
+    window.rest();
+    assert_eq!(window.selected(), Some(row), "the click chooses");
+    assert!(window.in_view(0)?, "no scroll");
+    assert!(!window.in_view(row)?, "row {row} still in part");
+    Ok(())
+}
+
+/// The row `row` made current by a click with the view at `offset` points from the table's top
+/// first, the press's wait over, and the view then at `back` points from the top (by the wheel),
+/// in a table of `rows` rows, `disabled` laid disabled, its body's view 166 high.
+fn current_at(
+    (rows, disabled, lazy): (usize, &[usize], bool),
+    row: usize,
+    (offset, back): (f32, f32),
+) -> Result<Window, Box<dyn std::error::Error>> {
+    let mut window = Window::of(rows, lazy);
+    window.height.set(166.0);
+    *window.disabled.borrow_mut() = disabled.to_vec();
+    window.settle(idle());
+    window.wheel(offset);
+    window.click_cell(row, 1, false)?;
+    window.rest();
+    window.wheel(back - offset);
+    assert_eq!(window.selected(), Some(row), "row {row} chosen");
+    Ok(window)
+}
+
+/// The design ruling on probes P1 to P8, P7 (kde-more.md K298, K354): where the
+/// place the new current row held before the removal lies past the new last row, the view ends
+/// at the rows' new end, the last row's bottom at the view's, and no scroll is left pending: a
+/// wheel scroll after it stays. K298's third case (row 9 current of 12, row 10 disabled, the view
+/// at the top, row 9 removed: the old row 11, now the last, chosen), and K354's blocks of 40 rows:
+/// rows 20 to 29 removed with row 25 current (the old row 30 chosen, four rows above the view)
+/// and rows 5 to 22 with row 10 current (the old row 23 chosen, above the view); in both bodies.
+#[test]
+fn a_removal_whose_place_lies_past_the_new_last_row_ends_at_the_new_end() -> TestResult {
+    for lazy in [false, true] {
+        let probe = current_at((12, &[], lazy), 0, (0.0, 0.0))?;
+        let stride = probe.cell(1, 0)?.top() - probe.cell(0, 0)?.top();
+        // the view's top, in rows, at the click and at the removal
+        for (rows, disabled, current, (at, count), (offset, back), chosen, shown) in [
+            (12, &[10][..], 9, (9, 1), (6.0, 0.0), 10, true),
+            (40, &[][..], 25, (20, 10), (24.0, 24.0), 20, false),
+            (40, &[][..], 10, (5, 18), (8.0, 8.0), 5, false),
+        ] {
+            let case = format!("lazy {lazy}, {rows} rows, row {current}, {count} from {at}");
+            let (offset, back) = (offset * stride, back * stride);
+            let mut window = current_at((rows, disabled, lazy), current, (offset, back))?;
+            *window.disabled.borrow_mut() = disabled
+                .iter()
+                .filter(|&&row| row < at || row >= at + count)
+                .map(|&row| if row >= at + count { row - count } else { row })
+                .collect();
+            window.change(false, at, count);
+            window.rest();
+            assert_eq!(window.selected(), Some(chosen), "{case}: chosen");
+            let last = rows - count - 1;
+            let view = *window.view.borrow();
+            let bottom = window.cell(last, 0)?.bottom();
+            assert!(
+                (bottom - view.bottom()).abs() < 0.5,
+                "{case}: the last row {last} ends at {bottom}, not at the view's {view:?}"
+            );
+            assert_eq!(
+                window.in_view(chosen).unwrap_or(false),
+                shown,
+                "{case}: row {chosen} in view"
+            );
+            // nothing pending: a scroll up stays
+            window.wheel(-3.0 * stride);
+            window.rest();
+            assert!(
+                !window.in_view(last).unwrap_or(false),
+                "{case}: the wheel's scroll kept"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// P7 per pixel (kde-more.md K298, K354), the view 2.5 rows down: the current row
+/// removed whose successor's place is cut at the view's top brings that place to the top; one
+/// whose place is whole in view scrolls nothing; one whose place is cut at the bottom brings its
+/// bottom to the view's; in both bodies.
+#[test]
+fn a_removal_in_a_view_at_part_of_a_row_scrolls_by_pixels() -> TestResult {
+    #[derive(Debug)]
+    enum Place {
+        Top,
+        Whole,
+        Bottom,
+    }
+    for lazy in [false, true] {
+        let probe = current_at((40, &[], lazy), 0, (0.0, 0.0))?;
+        let stride = probe.cell(1, 0)?.top() - probe.cell(0, 0)?.top();
+        let offset = 2.5 * stride;
+        let probe = current_at((40, &[], lazy), 3, (offset, offset))?;
+        let view = *probe.view.borrow();
+        let cut = (3..40)
+            .find(|&row| {
+                probe
+                    .cell(row, 0)
+                    .is_ok_and(|cell| cell.bottom() > view.bottom() + 0.5)
+            })
+            .ok_or("a row cut at the bottom")?;
+        for (current, clicked_at, kind) in [
+            (1, 0.0, Place::Top),
+            (3, offset, Place::Whole),
+            (cut - 1, offset, Place::Bottom),
+        ] {
+            let case = format!("lazy {lazy}, the place {kind:?}, row {current} removed");
+            let mut window = current_at((40, &[], lazy), current, (clicked_at, offset))?;
+            let before = *window.view.borrow();
+            let place = window.cell(current + 1, 0)?;
+            let cut_at_top = place.top() < before.top() - 0.5;
+            let cut_at_bottom = place.bottom() > before.bottom() + 0.5;
+            let found = match (cut_at_top, cut_at_bottom) {
+                (true, false) => matches!(kind, Place::Top),
+                (false, false) => matches!(kind, Place::Whole),
+                (false, true) => matches!(kind, Place::Bottom),
+                (true, true) => false,
+            };
+            assert!(found, "{case}: the place {place:?} in {before:?}");
+            window.change(false, current, 1);
+            window.rest();
+            assert_eq!(window.selected(), Some(current), "{case}: chosen");
+            let view = *window.view.borrow();
+            let at = window.cell(current + 1, 0)?;
+            let (got, want) = match kind {
+                Place::Top => (at.top(), view.top()),
+                Place::Whole => (at.top(), place.top()),
+                Place::Bottom => (at.bottom(), view.bottom()),
+            };
+            assert!(
+                (got - want).abs() < 0.5,
+                "{case}: the place {at:?} in {view:?}, at {got}, not {want}"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// The design ruling on probes P1 to P8, P8 (kde-more.md K355): rows replaced keep the body's
+/// scroll offset, the view one row down; the focus coming back by Tab with none current makes
+/// the first row current, unselected, and scrolls nothing, row 0 left above the view; Down then
+/// chooses row 1, wholly in view, with no scroll; rows replaced by fewer leave the view at their
+/// end; in both bodies.
+#[test]
+fn rows_replaced_keep_the_offset_and_the_focus_back_scrolls_nothing() -> TestResult {
+    for lazy in [false, true] {
+        let mut window = Window::of(12, lazy);
+        window.height.set(166.0);
+        window.settle(idle());
+        let stride = window.cell(1, 0)?.top() - window.cell(0, 0)?.top();
+        window.focus_button(0)?;
+        window.key(egui::Key::Tab);
+        window.key(egui::Key::ArrowDown);
+        assert_eq!(window.selected(), Some(1), "lazy {lazy}: Down");
+        window.wheel(stride);
+        let top = |window: &Window| -> Result<f32, String> {
+            Ok(window.cell(1, 0)?.top() - window.view.borrow().top())
+        };
+        assert!(
+            top(&window)?.abs() < 0.5,
+            "lazy {lazy}: the view from row 1"
+        );
+        window.selected.replace(None);
+        window.replace(12);
+        assert!(top(&window)?.abs() < 0.5, "lazy {lazy}: the offset kept");
+        window.focus_button(0)?;
+        window.key(egui::Key::Tab);
+        window.rest();
+        assert!(window.table_focused(), "lazy {lazy}: the focus back");
+        assert_eq!(window.selected(), None, "lazy {lazy}: nothing chosen");
+        assert!(
+            top(&window)?.abs() < 0.5,
+            "lazy {lazy}: the focus back scrolls nothing"
+        );
+        assert!(
+            !window.in_view(0).unwrap_or(false),
+            "lazy {lazy}: row 0 above"
+        );
+        window.key(egui::Key::ArrowDown);
+        window.rest();
+        assert_eq!(window.selected(), Some(1), "lazy {lazy}: Down after");
+        assert!(
+            top(&window)?.abs() < 0.5,
+            "lazy {lazy}: Down scrolls nothing"
+        );
+        // fewer rows: the view at their end
+        let mut window = Window::of(40, lazy);
+        window.height.set(166.0);
+        window.settle(idle());
+        window.wheel(30.0 * stride);
+        window.replace(20);
+        window.rest();
+        let view = *window.view.borrow();
+        let bottom = window.cell(19, 0)?.bottom();
+        assert!(
+            (bottom - view.bottom()).abs() < 0.5,
+            "lazy {lazy}: 20 rows left, the last ending at {bottom} in {view:?}"
+        );
+    }
+    Ok(())
+}
+
+/// The design triage's M14 (kde-more.md K289): rows reordered move the current item with its row,
+/// choose nothing and scroll nothing, the view keeping the focus, and Down then goes on from the
+/// item's new row; a reorder told before a press's wait ends is followed by the wait's scroll to
+/// the item's new place (K303, K348); in both bodies. The rows are reversed.
+#[test]
+fn rows_reordered_move_the_current_item_and_scroll_nothing() -> TestResult {
+    let reversed: Vec<usize> = (0..16).rev().collect();
+    for lazy in [false, true] {
+        let mut window = Window::of(16, lazy);
+        window.height.set(166.0);
+        window.settle(idle());
+        window.click_cell(2, 1, false)?;
+        window.rest();
+        window.selected.replace(None);
+        window.reorder.replace(Some(reversed.clone()));
+        window.settle(idle());
+        window.rest();
+        assert_eq!(window.selected(), None, "lazy {lazy}: nothing chosen");
+        assert!(window.in_view(0)?, "lazy {lazy}: no scroll");
+        assert!(window.table_focused(), "lazy {lazy}: the focus kept");
+        window.key(egui::Key::ArrowDown);
+        window.rest();
+        assert_eq!(window.selected(), Some(14), "lazy {lazy}: Down from row 13");
+        // before the wait's end
+        let mut window = Window::of(16, lazy);
+        window.height.set(166.0);
+        window.settle(idle());
+        window.click_cell(2, 1, false)?;
+        window.reorder.replace(Some(reversed.clone()));
+        window.pass(idle());
+        assert!(
+            window.in_view(0)?,
+            "lazy {lazy}: the reorder scrolls nothing"
+        );
+        window.rest();
+        assert!(
+            window.in_view(13)?,
+            "lazy {lazy}: the wait's end shows row 13"
+        );
+    }
+    Ok(())
+}
+
+/// kde-more.md K288 (the design triage's M13): in a disabled view the current row removed makes
+/// the next row current and chosen at once, and the view scrolls to the place it held before the
+/// removal, as in an enabled one: row 5 current at the view's bottom, the view disabled, row 5
+/// removed: the old row 6 chosen, the view scrolled one row, to the place it held.
+#[test]
+fn a_removal_in_a_disabled_view_chooses_and_scrolls() -> TestResult {
+    for lazy in [false, true] {
+        let mut window = Window::of(12, lazy);
+        window.height.set(166.0);
+        window.settle(idle());
+        let stride = window.cell(1, 0)?.top() - window.cell(0, 0)?.top();
+        window.click_cell(4, 0, false)?;
+        window.key(egui::Key::ArrowDown);
+        window.rest();
+        assert_eq!(window.selected(), Some(5), "lazy {lazy}: Down");
+        let top = window.cell(3, 0)?.top();
+        window.off.set(true);
+        window.settle(idle());
+        window.change(false, 5, 1);
+        assert_eq!(
+            window.selected(),
+            Some(5),
+            "lazy {lazy}: the old row 6 chosen"
+        );
+        window.rest();
+        let moved = top - window.cell(3, 0)?.top();
+        // half a point, as in [`a_removal_scrolls_to_the_new_rows_place_before_it`]
+        assert!(
+            (moved - stride).abs() < 0.5,
+            "lazy {lazy}: scrolled {moved}, one row of {stride}"
+        );
+    }
+    Ok(())
+}
+
+/// kde-more.md K298 (the current row below the view removed: the view scrolled down until the
+/// place the new current row held stands at its bottom, no part of a row past it in view): a
+/// key's move below the view, Down onto the row under the last in view, scrolls until that row's
+/// bottom stands at the view's own bottom edge, though egui keeps the cells' `item_spacing.y`
+/// between a row it scrolls to and the view's edge; then, the view scrolled back to its top, that
+/// row removed, the view scrolls down until the place the new current row held before the
+/// removal, the next row's, ends at its bottom alike; in a body that lays every row and in one
+/// that lays the rows in view alone.
+#[test]
+fn a_scroll_to_a_row_ends_at_the_views_edge() -> TestResult {
+    use egui::Key;
+    for lazy in [false, true] {
+        let mut window = Window::of(16, lazy);
+        window.height.set(166.0);
+        window.settle(idle());
+        let margin = window.ctx.global_style().spacing.item_spacing.y;
+        assert!(margin > 0.5, "a spacing to keep out: {margin}");
+        let below = (0..16).find(|&row| !window.in_view(row).unwrap_or(false));
+        let Some(below) = below.filter(|&row| row > 1) else {
+            return Err(format!("lazy {lazy}: no row below the view").into());
+        };
+        // the last row wholly in view current, Down onto the one under it
+        window.click_cell(below - 1, 0, false)?;
+        window.key(Key::ArrowDown);
+        window.rest();
+        assert_eq!(window.selected(), Some(below), "lazy {lazy}: Down");
+        let view = *window.view.borrow();
+        let bottom = window.cell(below, 0)?.bottom();
+        assert!(
+            (bottom - view.bottom()).abs() < 0.5,
+            "lazy {lazy}: Down: row {below} ends at {bottom} in {view:?}"
+        );
+        let next = window.cell(below + 1, 0).map(|cell| cell.top());
+        assert!(
+            next.is_err() || next.is_ok_and(|top| top >= view.bottom() - 0.5),
+            "lazy {lazy}: Down: no part of row {} in view",
+            below + 1
+        );
+        // the view scrolled back to its top, the current row below it, removed, the next one
+        // current: the view scrolls down as far as shows its place, the next row's, at its
+        // bottom
+        let stride = window.cell(1, 0)?.top() - window.cell(0, 0)?.top();
+        window.wheel(-16.0 * stride);
+        assert!(window.in_view(0)?, "lazy {lazy}: scrolled back to row 0");
+        assert!(
+            !window.in_view(below).unwrap_or(false),
+            "lazy {lazy}: row {below} below the view"
+        );
+        window.change(false, below, 1);
+        window.rest();
+        assert_eq!(
+            window.selected(),
+            Some(below),
+            "lazy {lazy}: the old row {} chosen",
+            below + 1
+        );
+        let view = *window.view.borrow();
+        let bottom = window.cell(below + 1, 0)?.bottom();
+        assert!(
+            (bottom - view.bottom()).abs() < 0.5,
+            "lazy {lazy}: removed: row {} ends at {bottom} in {view:?}",
+            below + 1
+        );
+        let next = window.cell(below + 2, 0).map(|cell| cell.top());
+        assert!(
+            next.is_err() || next.is_ok_and(|top| top >= view.bottom() - 0.5),
+            "lazy {lazy}: removed: no part of row {} in view",
+            below + 2
+        );
+    }
+    Ok(())
+}
+
+/// Review P, must 2, K274 (1): a page is the rows wholly in view up and down also where the
+/// columns are wider than the view: PageDown from the first cell chooses (5, 0).
+#[test]
+fn a_table_wider_than_its_view_pages_by_its_rows() -> TestResult {
+    use egui::Key;
+    let mut window = Window::of(12, false);
+    window.height.set(166.0);
+    window.width.set(5000.0);
+    window.settle(idle());
+    let view = *window.view.borrow();
+    let row = window.cell(0, COLUMNS - 1)?;
+    assert!(row.right() > view.right(), "wider: {row:?} {view:?}");
+    window.focus_button(0)?;
+    window.key(Key::Tab);
+    window.key(Key::PageDown);
+    window.rest();
+    assert_eq!(window.selected(), Some(5), "PageDown");
+    Ok(())
+}
+
+/// Review P, should 1 and minor 3, K275 (2), K277: where the wrap would reach a disabled row, Tab
+/// and Shift+Tab leave the table for the widget after and before it, with Ctrl held too, the
+/// current cell and the selection kept.
+#[test]
+fn tab_and_ctrl_tab_leave_both_ways_at_a_disabled_end() -> TestResult {
+    use egui::{Key, Modifiers};
+    let ctrl_shift = Modifiers::CTRL | Modifiers::SHIFT;
+    for (disabled, from, modifiers, button) in [
+        (0, (11, 2), Modifiers::NONE, 1),
+        (0, (11, 2), Modifiers::CTRL, 1),
+        (11, (0, 0), Modifiers::SHIFT, 0),
+        (11, (0, 0), ctrl_shift, 0),
+    ] {
+        let mut window = Window::of(12, false);
+        window.height.set(400.0);
+        window.disabled.replace(vec![disabled]);
+        window.settle(idle());
+        window.click_cell(from.0, from.1, false)?;
+        window.key_with(modifiers, Key::Tab);
+        let case = format!("row {disabled} disabled, {modifiers:?}");
+        let want = window.buttons.borrow().get(button).map(|b| b.id);
+        assert_eq!(window.ctx.memory(|m| m.focused()), want, "{case}: left");
+        assert_eq!(
+            window.selected(),
+            Some(from.0),
+            "{case}: the selection kept"
+        );
+        window.focus_button(0)?;
+        window.key(Key::Tab);
+        assert_eq!(window.current()?, [from], "{case}: the current cell kept");
+    }
     Ok(())
 }

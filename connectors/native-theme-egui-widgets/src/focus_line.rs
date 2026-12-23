@@ -49,10 +49,11 @@ pub(crate) fn shape(
     }
     let focused = state | WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE;
     let line = focus_underline_of(&part(focused))?;
-    let rect = focus_underline_rect(text, &line, rect, ui.pixels_per_point())?;
+    let ppp = ui.pixels_per_point();
+    let rect = focus_underline_rect(text, &line, rect, ppp)?;
     Some(egui::Shape::rect_filled(
         rect,
         egui::CornerRadius::ZERO,
-        color,
+        line.drawn_color(color, ppp),
     ))
 }

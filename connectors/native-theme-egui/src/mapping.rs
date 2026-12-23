@@ -823,13 +823,32 @@ pub fn focus_underline_of(part: &PartStyle) -> Option<FocusUnderline> {
     })
 }
 
+impl FocusUnderline {
+    /// `color`, the line's colour as it stands (a fade's), as drawn at `pixels_per_point`: at the
+    /// line's width times the scale of its alpha where that is less than one device pixel (rule
+    /// PEN, [`crate::pixels::ThinPen`]; kde-more.md K164, K201, K205: one device row at alpha
+    /// s), else as it is.
+    #[must_use]
+    pub fn drawn_color(&self, color: Color32, pixels_per_point: f32) -> Color32 {
+        match crate::pixels::ThinPen::at(0.0, self.width, pixels_per_point) {
+            Some(pen) => pen.color(color),
+            None => color,
+        }
+    }
+}
+
 /// The rectangle a focus line fills, in logical pixels, under the label's box `text_box`
 /// (`FocusKind::Underline`; the 0.8.3 design run 9, ruling 5, from Breeze's `renderFocusLine`):
 /// `line.width` thick, its centre line `line.offset` below the box's lower edge, reaching
 /// `line.width / 2` beyond the box's left and right edges; each of its four edges at
-/// `pixels_per_point` rounded to a whole physical pixel, halves up, then clipped to `widget`'s
-/// box rounded the same way. `None` where nothing of it is left, or a value is not finite or the
-/// scale not positive.
+/// `pixels_per_point` rounded to a whole physical pixel, halves up. Where the line is narrower
+/// than a device pixel it is one device row, `floor(s × c)` with `c` the row it is drawn on at
+/// scale 1 (its upper edge rounded, halves up), from the column that holds the box's left edge to the one that holds its
+/// right (rule PEN and the underline's ends, kde-more.md K394, K396, K416, K417; its colour by
+/// [`FocusUnderline::drawn_color`]). Then it is cut to the device pixels `widget`'s box spans as
+/// KDE's widget of that place and size does ([`crate::pixels::DeviceBox::of_widget`]), so below
+/// 1 a line drawn on the row under the widget shows where that row is the widget's last. `None`
+/// where nothing of it is left, or a value is not finite or the scale not positive.
 #[must_use]
 pub fn focus_underline_rect(
     text_box: egui::Rect,
@@ -837,25 +856,37 @@ pub fn focus_underline_rect(
     widget: egui::Rect,
     pixels_per_point: f32,
 ) -> Option<egui::Rect> {
+    use crate::pixels::{DeviceBox, ThinPen, device_scale};
     let ppp = pixels_per_point;
     if !(ppp.is_finite() && ppp > 0.0 && line.width.is_finite() && line.offset.is_finite()) {
         return None;
     }
-    let device = |v: f32| (v * ppp + 0.5).floor() / ppp;
-    let snapped = |r: egui::Rect| {
-        egui::Rect::from_min_max(
-            egui::pos2(device(r.min.x), device(r.min.y)),
-            egui::pos2(device(r.max.x), device(r.max.y)),
-        )
-    };
     let half = 0.5 * line.width;
     let centre = text_box.bottom() + line.offset;
-    let fill = egui::Rect::from_min_max(
-        egui::pos2(text_box.left() - half, centre - half),
-        egui::pos2(text_box.right() + half, centre + half),
-    );
-    let cut = snapped(fill).intersect(snapped(widget));
-    (cut.is_finite() && cut.is_positive()).then_some(cut)
+    // the row the line's upper edge rounds to at scale 1, halves up, as it is drawn there
+    let row = (centre - half + 0.5).floor();
+    let drawn = match ThinPen::at(row, line.width, ppp) {
+        Some(pen) => DeviceBox::new(
+            pen.along(text_box.left(), text_box.right()),
+            pen.across(),
+            ppp,
+        ),
+        None => {
+            let s = device_scale(ppp);
+            let device = |v: f32| s.mul_add(f64::from(v), 0.5).floor();
+            DeviceBox::new(
+                (
+                    device(text_box.left() - half),
+                    device(text_box.right() + half),
+                ),
+                (device(centre - half), device(centre + half)),
+                ppp,
+            )
+        }
+    };
+    drawn
+        .intersect(DeviceBox::of_widget(widget, ppp)?)
+        .to_rect()
 }
 
 // ---------------------------------------------------------------------------

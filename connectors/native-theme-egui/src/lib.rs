@@ -99,6 +99,7 @@ mod known_notes;
 mod mapping_doc;
 #[cfg(test)]
 mod mapping_tests;
+pub mod pixels;
 mod plugin;
 mod popups;
 mod roles;

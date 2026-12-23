@@ -274,3 +274,136 @@ fn a_press_leaves_the_line_as_the_focus_is() -> TestResult {
     }
     Ok(())
 }
+
+/// `add`'s widget with its box's upper left corner at `at`.
+fn placed(
+    at: egui::Pos2,
+    mut add: impl FnMut(&mut egui::Ui) -> egui::Response,
+) -> impl FnMut(&mut egui::Ui) -> egui::Response {
+    move |ui| {
+        let room = egui::Rect::from_min_size(at, egui::vec2(300.0, 200.0));
+        ui.scope_builder(egui::UiBuilder::new().max_rect(room), &mut add)
+            .inner
+    }
+}
+
+/// The lines of `out` one device row high at `ppp` in `colour` at `ppp` of its alpha (rule PEN),
+/// or whole where `ppp` is 1 or more: each as its device row, first column and the column past
+/// its last.
+fn device_rows(out: &egui::FullOutput, colour: egui::Color32, ppp: f32) -> Vec<[f32; 3]> {
+    let shown = colour.gamma_multiply(ppp.min(1.0));
+    let one_row = |s: &egui::epaint::RectShape| (s.rect.height() * ppp - 1.0).abs() < 1e-3;
+    rects(out)
+        .into_iter()
+        .filter(|s| s.fill.a() > 0 && one_row(s) && near(s.fill, shown))
+        .map(|s| [s.rect.top(), s.rect.left(), s.rect.right()].map(|v| (v * ppp).round()))
+        .collect()
+}
+
+/// A scale, the widget drawn at it and the device rows of its focus line ([`device_rows`]).
+type Drawn = (f32, egui::Response, Vec<[f32; 3]>);
+
+/// The focus line's device rows of `add`'s widget, reached by Tab, at each of `scales`, with the
+/// widget.
+fn rows_at(
+    theme: &NtTheme,
+    colour: egui::Color32,
+    scales: &[f32],
+    mut add: impl FnMut(&mut egui::Ui) -> egui::Response,
+) -> Result<Vec<Drawn>, String> {
+    let mut got = Vec::new();
+    for &ppp in scales {
+        let mut scene = Scene::new(theme, &mut add);
+        scene.ctx.set_pixels_per_point(ppp);
+        let _ = scene.at(0.0, key(egui::Key::Tab));
+        let (out, widget) = scene.at(500.0, vec![]);
+        if !widget.has_focus() {
+            return Err(format!("{ppp}: no focus"));
+        }
+        let rows = device_rows(&out, colour, ppp);
+        got.push((ppp, widget, rows));
+    }
+    Ok(got)
+}
+
+/// The device pixels of `rect`'s span (CHILD) at `ppp`: its first and past-the-last rows.
+fn span_rows(rect: egui::Rect, ppp: f32) -> Result<(f32, f32), &'static str> {
+    let (first, end) =
+        native_theme_egui::pixels::device_span(rect.top(), rect.height(), ppp).ok_or("a span")?;
+    Ok((first as f32, end as f32))
+}
+
+/// The ruling on scales below 1, part 2, section 4 (kde-more.md K205, K417): below 1 the check
+/// box's line is one device row, `floor(s × c)` with `c` the box's top + 22, at alpha s, shown
+/// only where that row is inside the box's device span (CHILD): a check box 22 high at y 50 has
+/// it on row 64 at 0.9 and 57 at 0.8, none at 1; a radio button at y 78 none. At the scales where egui lays the label's row
+/// taller than at 1 (its text rows on whole device pixels), so the control more than 22 high,
+/// the line is drawn only on the control's last device row.
+#[test]
+fn below_one_a_labels_focus_line_shows_where_its_row_is_the_controls_last() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let scales = [1.0, 0.9, 0.8, 0.75, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2];
+    let measured = [(1.0, None), (0.9, Some(64.0)), (0.8, Some(57.0))];
+    for (radio, top) in [(false, 50.0), (true, 78.0)] {
+        let part = if radio {
+            r.radio.container(S::FOCUSED)
+        } else {
+            r.checkbox.container(S::FOCUSED)
+        };
+        let colour = colour_of(&part)?;
+        let at = egui::pos2(10.0, top);
+        for (ppp, widget, drawn) in rows_at(&theme, colour, &scales, placed(at, labelled(radio)))? {
+            let rect = widget.rect;
+            let case = format!("radio {radio} at {ppp}: {drawn:?} in {rect:?}");
+            assert_eq!(rect.top(), top, "{case}");
+            let drawn_rows: Vec<f32> = drawn.iter().map(|[row, ..]| *row).collect();
+            let (_, end) = span_rows(rect, ppp)?;
+            assert!(drawn_rows.iter().all(|row| *row == end - 1.0), "{case}");
+            if let Some((_, row)) = measured.iter().find(|(s, _)| *s == ppp) {
+                assert_eq!(rect.height(), 22.0, "{case}");
+                let row = row.filter(|_| !radio);
+                assert_eq!(drawn_rows, Vec::from_iter(row), "{case}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// kde-more.md K201, K398, K416 and the measured amendments 2, item 3, on the expander as egui
+/// lays it: below 1 its line is one device row, `floor(s × c)` with `c` its row at scale 1, from
+/// the column that holds the title box's left edge to the one that holds its right, at alpha s;
+/// an open expander shows it at every scale, a closed one, whose box is the header, only where
+/// that row is inside the header's device span (CHILD). The figures of KDE's header 22 high are
+/// `mapping_tests.rs`'s, on `focus_underline_rect` itself.
+#[test]
+fn below_one_an_expanders_line_shows_where_its_row_is_in_the_box() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let focused = r.expander.header(S::FOCUS_VISIBLE);
+    let colour = colour_of(&focused)?;
+    let offset = native_theme_egui::focus_underline_of(&focused)
+        .ok_or("a focus line")?
+        .offset;
+    let line = r.expander.header_label(S::NONE).line_height;
+    let scales = [1.0, 0.9, 0.8, 0.75, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2];
+    for (open, top) in [(false, 0.0), (false, 50.0), (true, 0.0)] {
+        let add = placed(egui::pos2(10.0, top), expander(open));
+        for (ppp, header, drawn) in rows_at(&theme, colour, &scales, add)? {
+            let case = format!(
+                "open {open} at {top}, {ppp}: {drawn:?} in {:?}",
+                header.rect
+            );
+            assert_eq!(header.rect.top(), top, "{case}");
+            let title = title_box(&header, line)?;
+            let s = native_theme_egui::pixels::device_scale(ppp);
+            let device = |v: f32| (s * f64::from(v)).floor() as f32;
+            let row = device((title.bottom() + offset).floor());
+            let (_, end) = span_rows(header.rect, ppp)?;
+            let shown = (open || row < end)
+                .then(|| [row, device(title.left()), device(title.right()) + 1.0]);
+            assert_eq!(drawn, Vec::from_iter(shown), "{case}");
+        }
+    }
+    Ok(())
+}

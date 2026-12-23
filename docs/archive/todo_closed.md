@@ -3433,6 +3433,27 @@ and many have since drifted, as the archive's [README](README.md) warns.
       `every_line_lies_inside_its_part_over_the_fill_its_align_says`), iced (811114ea7,
       `a_parts_fill_ends_where_its_line_is_aligned`).
 
+- [x] [error 0.8.3] (limits, design run 13: A part a toolkit's own widget draws ends its fill where the
+      toolkit does) the connectors' toolkit-drawn parts: A part a toolkit's own widget draws ends its fill
+      where the toolkit does. Under an opaque line the corner pixels it covers partly differ from Breeze. Fill
+      under the whole line (gpui's quad, iced on tiny-skia): a button up to 20 steps on 56 px, a slider's
+      handle 37 on 96, a selected row 83 on 64, a pressed menu item 71 on 64, a field 7 on 40, a panel on its
+      window 9 on 40, on a contrasting ground 112 on 60. Fill to the line's inner edge (egui's rect, iced on
+      wgpu): 19 on 44, 35 on 73, 64 on 52, 56 on 52, 5 on 28, 7 on 18, 69 on 52 (the worst step and the most
+      pixels over 2 steps in any of the four runs). Under a translucent line the contract's one colour is
+      exact at scale 1 and one tone for Breeze's two at scale 2, about half the first way's figure (a hovered
+      scroll bar handle about 40 of 79; computed, not measured). Each connector lists the parts its own
+      painters do not reach. Crate: connectors; size by part; checked: design run 13
+      (`kde-measure/fill-extent/` `out_summary.txt`, the ways `inside` and `outside`); release in the sorting:
+      0.8.3. The connectors' own painters end the fill where `align` says (the row above, closed); the parts a
+      toolkit's own widget draws keep the toolkit's end: gpui's and iced's READMEs (*Limits*) list them with
+      K215's figures, egui's says egui ends a fill at the stroke's inner edge.
+  *Closed 2026-12-23, listed:* each connector's README lists the parts its toolkit's own widgets draw, with
+      K215's figures: gpui's and iced's (*Limits*), egui's (*Limits*, *Strokes & borders*: a button, a
+      slider's handle, a selected row, a pressed menu item, a text field, a panel). egui's are the toolkit's:
+      no egui setting moves where its own widgets end a fill, the `[toolkit]` entry (limits, design run 13:
+      Round the parts egui's own widgets draw the fill ends at the line's inner edge).
+
 - [x] [error 0.8.3] (limits, design run 15: The selected tab has a line under it) the connectors' tab bars:
       The selected tab has a line under it, or the toolkit's own outline, and an accent line with square ends.
       Breeze's selected tab is open at its bottom: a line on three sides, the upper corners 5, the lower
@@ -3484,6 +3505,102 @@ and many have since drifted, as the archive's [README](README.md) warns.
       `DatePicker`, whose year has no field to draw, and that stays as limits.md's `[toolkit]` row of
       2026-12-22 (`iced_aw`'s calendar has no year field) with its own open `[toolkit]` entry.
 
+- [x] [toolkit] (limits L239) egui-widgets README, Limits: A table's row pressed is chosen at the release,
+      not at the press. KDE's table makes the row current and selected at the press itself (K300); the table
+      makes its cell current at the press and reports the click at the release, as egui does: egui reads a
+      click and a double click from one flag it sets at the release (`Flags::CLICKED`), so a click reported
+      at the press would be reported twice or take the double click away; so with a right press: KDE's view
+      sends its context menu event at the press (KP-P20.6), egui's `Response::context_menu` opens at the right
+      click, which egui reports at the release. Crate: egui-widgets; size -; checked: K300, KP-P20.6; egui
+      0.38.0 `src/response.rs` (read: `Response::clicked_by`, `Response::double_clicked_by`),
+      `src/containers/popup.rs` (read: `Popup::context_menu`); release in the sorting: -. `[toolkit]`: class U with no release, what
+      was tried and what stopped it being the row's own (the rationale's C13).
+  *Closed 2026-12-23, fixed (2e191c057):* `table::Look::chosen_by_press` tells the row a press chose in the
+      pass it went down in, for an application that selects at the press as KDE's table (K300), and
+      `Look::pressed_row` the row and the button, for a context menu opened at the press as KDE's view sends
+      its event (KP-P20.6); the row's click stays at the release, as egui's; test
+      `a_press_tells_its_row_at_the_press`; limits.md L239 class D.
+
+- [x] [error 0.8.3] (limits L68) egui README, Limits: An open menu-bar title is filled only where the
+      application swaps the colour. A title does not look open while its menu shows. Crate: egui; size S;
+      checked: the showcase does it (`menu_bar_modifier`, its own swap); a menu-bar button of our own; release
+      in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (a50bb3536):* `native-theme-egui-widgets`' `menu::BarTitle` draws a menu-bar title
+      open while its menu shows (test `a_title_is_open_in_the_pass_its_menu_shows`); egui's own `MenuButton`, which
+      has no open state, stays as mapping.toml says; limits.md L68 class D, as gpui's L17.
+- [x] [error 0.8.3] (limits L69) egui README, Limits: A pressed menu item keeps the hover look. Breeze's
+      opaque pressed item does not show. Crate: egui; size M; checked: mapping.toml `menu.item(PRESSED).fill`.
+      Way round: an item of our own that paints from the pointer, not from the focus; release in the sorting:
+      0.8.3.
+  *Closed 2026-12-23, fixed (a50bb3536):* `native-theme-egui-widgets`' `menu::Item` draws the pressed item from
+      the pointer, not the focus (tests `menu_item_states_take_each_look`,
+      `arrow_keys_never_show_the_pressed_fill`); egui's own entry keeps the hover look, as mapping.toml says;
+      limits.md L69 class D, as gpui's L17.
+- [x] [error 0.8.3] (limits L70) egui README, Limits: A menu item has one padding for both sides. Shortcuts
+      and submenu arrows end at the left side's distance from the right edge. Crate: egui; size S; checked:
+      README *Menus*; goes with the item above; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (a50bb3536):* `native-theme-egui-widgets`' `menu::Item` takes the theme's two paddings
+      (test `a_row_with_8_and_20_padding_ends_20_from_the_edge`); egui's own entry has one `button_padding.x`, as
+      mapping.toml says; limits.md L70 class D, as gpui's L17.
+- [x] [error 0.8.3] (limits L72) egui README, Key base-style mappings: Every `Window`, `Modal`, tooltip and
+      `ComboBox` list is filled in the menu's colour unless the application frames it. A plain `on_hover_text`
+      tooltip has the menu's colour, outline and shadow, not the tooltip's. Crate: egui; size M; checked:
+      README table, row `menu.panel(NONE).fill`; style/roles.rs has `Surface::Tooltip`, which an application
+      must hand over itself. Way round: a tooltip call of our own in the extension trait; release in the
+      sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (e814c03f2):* `native_tooltip` and `on_native_hover_text` frame a tooltip as the theme
+      states (test `the_tooltip_is_framed_as_stated`); egui's plain `on_hover_text` fills from `window_fill`, as the
+      README's table says; limits.md L72 class D, as gpui's L17.
+- [x] [error 0.8.3] (limits L73) egui README, Limits: `Window` and `Modal` only fade in. The stated entrance
+      (`scale_fade` on GNOME, Windows and Material, `fade_rise` on KDE) is not played. Crate: egui; size M;
+      checked: snapshots dialog.entrance; mapping.toml. The speeds are backlog.md 3815. Way round, not tried:
+      the area moved or scaled by a transform of its layer; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (e3a8774c6):* `native-theme-egui-widgets`' `dialog::Dialog` and, for a `Window`,
+      `ui.native_entrance()` play the stated entrance (test `the_dialog_rises_and_fades_in`); egui's `Area` alone
+      only fades in, as the README's *Limits* says; limits.md L73 class D, as gpui's L17.
+- [x] [error 0.8.3] (limits L77) egui README, Limits, Tables: Titles' colour and font, a hovered or pressed
+      header's fill, the line between two titles, a narrower side padding. A table header is lettered and
+      filled in the body's look unless the application draws each title. Crate: egui; size L; checked: README
+      *Not drawn from the theme*. A header and a row of our own (the showcase draws both), shared with the row
+      below; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (7b4c8ccc2):* `native-theme-egui-widgets`' `table::Table` draws the titles, their
+      sections, lines and padding from the theme; a bare `TableBuilder`'s stay as the README's *Tables* lists;
+      limits.md L77 class D, as gpui's L17.
+- [x] [error 0.8.3] (limits L78) egui README, Limits, Tables: A pressed row, a hovered row's outline, a
+      hovered selected row, the highlight's margin and corners, an unfocused view's selection. Breeze's
+      outline and the paler selection of a background view do not show, and highlights run square to the edge.
+      Crate: egui; size M; checked: the same; kde.md D38, macos.md 110 and gnome.md 1.7 give values that will
+      not be seen; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (7b4c8ccc2):* `native-theme-egui-widgets`' `table::Table` draws every row state, the
+      highlight's margin and corners and an unfocused view's selection; a bare `TableBuilder`'s stay as the README's
+      *Tables* lists; limits.md L78 class D, as gpui's L17.
+- [x] [error 0.8.3] (limits L79) egui README, Limits, Tables: The line under the header shows what is behind
+      the table; a resize line takes the widgets' stroke. A dragged or hovered column line has a button's
+      colour. Crate: egui; size S; checked: README *Drawn differently*; goes with the header above; release in
+      the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (7b4c8ccc2):* `native-theme-egui-widgets`' `table::Table` draws the line under the
+      header and the column lines from the theme; a bare `TableBuilder`'s stay as the README's *Drawn differently*
+      says; limits.md L79 class D, as gpui's L17.
+- [x] [error 0.8.3] (limits L81) egui README, Limits: The date picker's calendar keeps egui's look. The
+      showcase shows it unthemed. Crate: egui; size M; checked: showcase pages/inputs.rs, `DatePickerButton
+      (the base style)`. Way round: the list's style set inside its popup, or a calendar of our own; release
+      in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (381b60b75):* `native-theme-egui-widgets`' `date_picker::DatePickerButton` (feature
+      `datepicker`) draws the theme's calendar; egui_extras' keeps egui's look, as the README says; limits.md L81
+      class D, as gpui's L17.
+- [x] [error 0.8.3] (limits L83) egui README, Limits: A selected `Button` has one fill and label in every
+      state. A push button that is on does not answer the pointer; for a tool button the application has to
+      ask per frame. Crate: egui; size M; checked: README *Buttons*; as gpui's selected Button. Way round: a
+      button of our own in the widgets crate; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (151b4f58d):* `native-theme-egui-widgets`' `Button` draws a button that is on, and a
+      tool button, in each state's look (test `a_button_that_is_on_takes_each_states_look`); egui's own selected
+      `Button` keeps one, as the README's *Buttons* says; limits.md L83 class D, as gpui's L17.
+- [x] [error 0.8.3] (limits L93) egui mapping document: A checked tool button's hovered outline. Breeze's blue
+      outline does not show on a tool button that is on. Crate: egui; size S; checked: snapshot kde-breeze
+      toolbar.button HOVER, CHECKED: #3daee9; goes with the button above; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (151b4f58d):* `native-theme-egui-widgets`' `Button` draws a checked tool button's
+      hovered outline (test `a_button_that_is_on_takes_each_states_look`); egui's own does not, as mapping.toml
+      says; limits.md L93 class D, as gpui's L17.
 - [x] [error 0.8.3] (limits, design run 4: Lines of a paragraph follow at the line height alone) the
       connectors' labels and text areas: Lines of a paragraph follow at the line height alone. In a face with
       a gap Qt takes (five installed families, K175) Qt adds the leading between a paragraph's lines: 3 px a

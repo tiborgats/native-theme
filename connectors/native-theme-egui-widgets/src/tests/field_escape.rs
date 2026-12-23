@@ -80,14 +80,24 @@ fn escaped(multiline: bool) -> Result<(Seen, u32), Box<dyn std::error::Error>> {
     Ok((seen, closed.get()))
 }
 
-/// A `DragValue` of 5, 0 to 100 in steps of 5, its value set as it is typed where `tracking`
-/// (egui's own, `update_while_editing(true)`, a `QSpinBox` with keyboard tracking), else only as
-/// the focus leaves, in the `Role::Input` scope of an open kde-breeze dialog of `ctx`, focused and
-/// 42 typed over its text, then one Escape and passes for two seconds: the value after them, how
-/// often the dialog was closed, and whether it is still shown.
+/// The number field of [`number_in_a_dialog`].
+#[derive(Clone, Copy, Debug)]
+enum Number {
+    /// A `DragValue`, its value set as it is typed where `tracking` (egui's own,
+    /// `update_while_editing(true)`, a `QSpinBox` with keyboard tracking), else only as the
+    /// focus leaves.
+    Drag { tracking: bool },
+    /// The crate's [`crate::spin_box::SpinBox`], which sets a number of its range as it is typed.
+    Spin,
+}
+
+/// A number field of 5, 0 to 100 in steps of 5, in the `Role::Input` scope of an open
+/// kde-breeze dialog of `ctx`, focused and 42 typed over its text, then one Escape and passes
+/// for two seconds: the value after them, how often the dialog was closed, and whether it is
+/// still shown.
 fn number_in_a_dialog(
     ctx: &egui::Context,
-    tracking: bool,
+    kind: Number,
 ) -> Result<(f64, u32, bool), Box<dyn std::error::Error>> {
     let mut value = 5.0_f64;
     let closed = Cell::new(0);
@@ -109,14 +119,18 @@ fn number_in_a_dialog(
                 .show(
                     ui.ctx(),
                     |ui| {
-                        let number = ui.native_scope(Role::Input, RoleVariant::Normal, |ui| {
-                            ui.add(
-                                egui::DragValue::new(value)
-                                    .range(0.0..=100.0)
-                                    .speed(5.0)
-                                    .update_while_editing(tracking),
-                            )
-                        });
+                        let number =
+                            ui.native_scope(Role::Input, RoleVariant::Normal, |ui| match kind {
+                                Number::Drag { tracking } => ui.add(
+                                    egui::DragValue::new(value)
+                                        .range(0.0..=100.0)
+                                        .speed(5.0)
+                                        .update_while_editing(tracking),
+                                ),
+                                Number::Spin => ui.add(
+                                    crate::spin_box::SpinBox::new(value, 0.0..=100.0).step(5.0),
+                                ),
+                            });
                         id.set(Some(number.inner.id));
                     },
                     |_| {},
@@ -136,6 +150,9 @@ fn number_in_a_dialog(
     let field = id.get().ok_or("the number's id")?;
     ctx.memory_mut(|m| m.request_focus(field));
     let _ = step(Vec::new(), &mut value);
+    if let Number::Spin = kind {
+        crate::field::select_all(ctx, field, "1000");
+    }
     let backspace = egui::Event::Key {
         key: egui::Key::Backspace,
         physical_key: None,
@@ -149,7 +166,10 @@ fn number_in_a_dialog(
     );
     let _ = step(Vec::new(), &mut value);
     let typed = (value, ctx.memory(|m| m.has_focus(field)));
-    let set = if tracking { 42.0 } else { 5.0 };
+    let set = match kind {
+        Number::Drag { tracking: false } => 5.0,
+        Number::Drag { tracking: true } | Number::Spin => 42.0,
+    };
     assert_eq!(typed, (set, true), "typed, set where tracking, and focused");
     let _ = step(pressed(egui::Key::Escape).events, &mut value);
     let mut shown = true;
@@ -161,16 +181,20 @@ fn number_in_a_dialog(
 
 /// K270: in KDE's dialog one Escape with the focus in a spin box closes it, and the typed value
 /// is set as the focus leaves (with keyboard tracking off, 42 where 5 was). A `DragValue` being
-/// typed in, in a `Role::Input` scope of the dialog, so: one Escape closes the dialog, and the
-/// typed 42 is the value once it is gone, set as typed or as the focus leaves, with the dialog's
-/// motion and without.
+/// typed in, in a `Role::Input` scope of the dialog, and the crate's `SpinBox` (K336: a dialog
+/// with buttons as one without), so: one Escape closes the dialog, and the typed 42 is the value
+/// once it is gone, set as typed or as the focus leaves, with the dialog's motion and without.
 #[test]
 fn escape_in_a_dialogs_number_closes_it_and_sets_the_typed_value() -> TestResult {
     let theme = NtTheme::preset(Preset::KdeBreeze);
-    for tracking in [true, false] {
+    for kind in [
+        Number::Drag { tracking: true },
+        Number::Drag { tracking: false },
+        Number::Spin,
+    ] {
         for (ctx, motion) in [(installed(&theme), true), (installed_still(&theme), false)] {
-            let seen = number_in_a_dialog(&ctx, tracking)?;
-            let case = format!("with motion {motion}, tracking {tracking}");
+            let seen = number_in_a_dialog(&ctx, kind)?;
+            let case = format!("with motion {motion}, {kind:?}");
             assert_eq!(seen, (42.0, 1, false), "{case}");
         }
     }

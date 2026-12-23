@@ -800,7 +800,7 @@ pub(crate) fn largest_glyph(defs: &egui::FontDefinitions) -> Option<LargestGlyph
     largest_glyph_of(defs, &FontNames::default())
 }
 
-/// [`largest_glyph`] over the faces of `defs` and those `names` hands the provider (the 0.8.3
+/// `largest_glyph` over the faces of `defs` and those `names` hands the provider (the 0.8.3
 /// spec, E2: the cap covers every face a text can be drawn in).
 pub(crate) fn largest_glyph_of(
     defs: &egui::FontDefinitions,
