@@ -111,12 +111,21 @@ pub enum QtBoxPath {
 /// ([`QtPath::added_rounded_rect`]) and `drawEllipse` ([`QtPath::ellipse`]), a box with a
 /// radius per corner ([`QtPath::rounded_box`]), or elements of the caller's.
 ///
-/// As `QPainterPath` does (part 2, 9.2), a point with a coordinate that is not finite or of
-/// 10^128 or more in magnitude is ignored, the element not added, and a line or cubic added
-/// to an empty path starts at (0, 0).
+/// The caller's elements are taken as `QPainterPath` takes them (part 2, 9.2; the path fill
+/// description's third part, section 7): a call with a coordinate that is not finite or of
+/// 10^128 or more in magnitude does nothing; the first call that adds anything to an empty
+/// path starts it with a move to (0, 0); and each call drops or rewrites elements as its Qt
+/// namesake does (two points fuzzily equal when each coordinate is within 10^-12 of the other
+/// relative, or absolute where one of the two is 0). Nothing after the path drops elements: the
+/// fill, the wide pen and the thin pen draw what it holds. The shapes built for
+/// `drawRoundedRect`, `addRoundedRect` and `drawEllipse` hold every side and corner, one of no
+/// length included.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct QtPath {
     elements: Vec<QtPathElement>,
+    /// Whether the last subpath was closed ([`QtPath::close_subpath`], [`QtPath::add_rect`]):
+    /// the next line or kept cubic then starts a subpath at the current point.
+    closed: bool,
 }
 
 impl QtPath {
@@ -125,31 +134,156 @@ impl QtPath {
     pub const fn new() -> Self {
         Self {
             elements: Vec::new(),
+            closed: false,
         }
     }
 
-    /// Starts a subpath at `point`; ignored where `point` is ([`QtPath`]).
+    /// Starts a subpath at `point`, as `QPainterPath::moveTo`: where the last element is a
+    /// move, its point becomes `point` and nothing is added.
     pub fn move_to(&mut self, point: [f64; 2]) {
-        if usable(&[point]) {
-            self.elements.push(QtPathElement::MoveTo(point));
+        if !usable(&[point]) {
+            return;
+        }
+        self.closed = false;
+        match self.elements.last_mut() {
+            Some(QtPathElement::MoveTo(at)) => *at = point,
+            _ => self.elements.push(QtPathElement::MoveTo(point)),
         }
     }
 
-    /// A straight line from the current point to `point`; ignored where `point` is
-    /// ([`QtPath`]).
+    /// A straight line from the current point to `point`, as `QPainterPath::lineTo`: after a
+    /// closed subpath a move to the current point comes first; then nothing more where `point`
+    /// is fuzzily the current point.
     pub fn line_to(&mut self, point: [f64; 2]) {
+        if !usable(&[point]) {
+            return;
+        }
+        self.reopen();
+        if self.current().is_some_and(|at| point_eq(at, point)) {
+            return;
+        }
+        self.elements.push(QtPathElement::LineTo(point));
+    }
+
+    /// A cubic from the current point with the control points `c1` and `c2`, to `end`, as
+    /// `QPainterPath::cubicTo`: nothing at all where the current point, `c1`, `c2` and `end` are
+    /// each fuzzily the one before (a chain, so `end` may lie further from the start than one
+    /// tolerance); else after a closed subpath a move to the current point comes first.
+    pub fn cubic_to(&mut self, c1: [f64; 2], c2: [f64; 2], end: [f64; 2]) {
+        if !usable(&[c1, c2, end]) {
+            return;
+        }
+        self.start_if_empty();
+        let chain = |at: Point| point_eq(at, c1) && point_eq(c1, c2) && point_eq(c2, end);
+        if self.current().is_some_and(chain) {
+            return;
+        }
+        self.reopen();
+        self.elements.push(QtPathElement::CubicTo(c1, c2, end));
+    }
+
+    /// A quadratic from the current point `P` with the control point `control`, to `end`, as
+    /// `QPainterPath::quadTo`: nothing where `P`, `control` and `end` are each fuzzily the one
+    /// before; else [`QtPath::cubic_to`] with the controls ((P + 2·control) / 3,
+    /// (end + 2·control) / 3), per coordinate.
+    pub fn quad_to(&mut self, control: [f64; 2], end: [f64; 2]) {
+        if !usable(&[control, end]) {
+            return;
+        }
+        self.start_if_empty();
+        let Some(at) = self.current() else {
+            return;
+        };
+        if point_eq(at, control) && point_eq(control, end) {
+            return;
+        }
+        let third = |a: Point| {
+            [
+                2.0f64.mul_add(control[0], a[0]) / 3.0,
+                2.0f64.mul_add(control[1], a[1]) / 3.0,
+            ]
+        };
+        self.cubic_to(third(at), third(end), end);
+    }
+
+    /// Closes the current subpath, as `QPainterPath::closeSubpath`: nothing on a path with no
+    /// element or only a move; else the subpath is marked closed and its end, where it is not
+    /// its start, becomes its start where the two are fuzzily equal, or gets a line back to it.
+    pub fn close_subpath(&mut self) {
+        let Some(start) = self
+            .elements
+            .iter()
+            .rev()
+            .find_map(|element| match *element {
+                QtPathElement::MoveTo(p) => Some(p),
+                _ => None,
+            })
+        else {
+            return;
+        };
+        if self.elements.len() < 2 {
+            return;
+        }
+        self.closed = true;
+        let Some(end) = self.current() else {
+            return;
+        };
+        if end == start {
+            return;
+        }
+        if !point_eq(end, start) {
+            self.elements.push(QtPathElement::LineTo(start));
+        } else if let Some(
+            QtPathElement::MoveTo(p) | QtPathElement::LineTo(p) | QtPathElement::CubicTo(_, _, p),
+        ) = self.elements.last_mut()
+        {
+            *p = start;
+        }
+    }
+
+    /// The rectangle `rect` (`[x, y, w, h]`) as `QPainterPath::addRect` adds it: nothing where
+    /// the width and the height are both 0, or a value is one `QPainterPath` ignores; else a
+    /// move to (x, y) ([`QtPath::move_to`]'s rule) and four lines, to (x + w, y),
+    /// (x + w, y + h), (x, y + h) and (x, y), kept whatever their length, the subpath closed.
+    pub fn add_rect(&mut self, rect: [f64; 4]) {
+        let [x, y, w, h] = rect;
+        if !usable(&[[x, y], [w, h]]) || (w == 0.0 && h == 0.0) {
+            return;
+        }
+        self.move_to([x, y]);
+        for point in [[x + w, y], [x + w, y + h], [x, y + h], [x, y]] {
+            self.push_line(point);
+        }
+        self.closed = true;
+    }
+
+    /// A line to `point` kept whatever its length, as `addRect`, `addPolygon`, `drawLine` and
+    /// `drawRoundedRect`'s path hold their sides; ignored where `point` is ([`QtPath`]).
+    pub(crate) fn push_line(&mut self, point: Point) {
         if usable(&[point]) {
             self.start_if_empty();
             self.elements.push(QtPathElement::LineTo(point));
         }
     }
 
-    /// A cubic from the current point with the control points `c1` and `c2`, to `end`;
-    /// ignored where one of the three points is ([`QtPath`]).
-    pub fn cubic_to(&mut self, c1: [f64; 2], c2: [f64; 2], end: [f64; 2]) {
+    /// A cubic kept whatever its size, as `drawRoundedRect`'s and `drawEllipse`'s paths hold
+    /// their corners; ignored where one of its points is ([`QtPath`]).
+    fn push_cubic(&mut self, c1: Point, c2: Point, end: Point) {
         if usable(&[c1, c2, end]) {
             self.start_if_empty();
             self.elements.push(QtPathElement::CubicTo(c1, c2, end));
+        }
+    }
+
+    /// A move to (0, 0) where the path is empty, and a move to the current point after a
+    /// closed subpath.
+    fn reopen(&mut self) {
+        self.start_if_empty();
+        if self.closed {
+            self.closed = false;
+            if let Some(at) = self.current() {
+                self.elements.push(QtPathElement::MoveTo(at));
+            }
         }
     }
 
@@ -159,7 +293,6 @@ impl QtPath {
             self.elements.push(QtPathElement::MoveTo([0.0, 0.0]));
         }
     }
-
     /// The elements, in order.
     #[must_use]
     pub fn elements(&self) -> &[QtPathElement] {
@@ -310,21 +443,21 @@ impl QtPath {
         let (far_x, far_y) = (x + w - rw, y + h - rh);
         let start = [x, y + h2];
         path.move_to(start);
-        path.cubic_to([x, y + h2 - h2k], [x + w2 - w2k, y], [x + w2, y]);
+        path.push_cubic([x, y + h2 - h2k], [x + w2 - w2k, y], [x + w2, y]);
         path.line_unless_there([far_x + w2, y]);
-        path.cubic_to(
+        path.push_cubic(
             [far_x + w2 + w2k, y],
             [far_x + rw, y + h2 - h2k],
             [far_x + rw, y + h2],
         );
         path.line_unless_there([far_x + rw, far_y + h2]);
-        path.cubic_to(
+        path.push_cubic(
             [far_x + rw, far_y + h2 + h2k],
             [far_x + w2 + w2k, far_y + rh],
             [far_x + w2, far_y + rh],
         );
         path.line_unless_there([x + w2, far_y + rh]);
-        path.cubic_to(
+        path.push_cubic(
             [x + w2 - w2k, far_y + rh],
             [x, far_y + h2 + h2k],
             [x, far_y + h2],
@@ -349,21 +482,21 @@ impl QtPath {
         let (w2k, h2k) = (w2 * QUARTER, h2 * QUARTER);
         let mut path = Self::new();
         path.move_to([x + w, y + h2]);
-        path.cubic_to(
+        path.push_cubic(
             [x + w, y + h2 + h2k],
             [x + w2 + w2k, y + h],
             [x + w2, y + h],
         );
-        path.cubic_to([x + w2 - w2k, y + h], [x, y + h2 + h2k], [x, y + h2]);
-        path.cubic_to([x, y + h2 - h2k], [x + w2 - w2k, y], [x + w2, y]);
-        path.cubic_to([x + w2 + w2k, y], [x + w, y + h2 - h2k], [x + w, y + h2]);
+        path.push_cubic([x + w2 - w2k, y + h], [x, y + h2 + h2k], [x, y + h2]);
+        path.push_cubic([x, y + h2 - h2k], [x + w2 - w2k, y], [x + w2, y]);
+        path.push_cubic([x + w2 + w2k, y], [x + w, y + h2 - h2k], [x + w, y + h2]);
         Some(path)
     }
 
     /// A line to `point`, left out where it is the current point.
     fn line_unless_there(&mut self, point: Point) {
         if self.current().is_some_and(|at| !point_eq(at, point)) {
-            self.line_to(point);
+            self.push_line(point);
         }
     }
 
@@ -403,7 +536,7 @@ impl Corner {
     /// Its cubic added to `path`, where it is round.
     fn add_to(self, path: &mut QtPath) {
         if self.round {
-            path.cubic_to(self.c1, self.c2, self.end);
+            path.push_cubic(self.c1, self.c2, self.end);
         }
     }
 }
@@ -454,7 +587,7 @@ fn corner_path(rect: [f64; 4], corners: [[f64; 2]; 4], order: QtBoxPath) -> QtPa
         QtBoxPath::TopClockwise => {
             path.move_to(tl.end);
             for corner in [tr, br, bl, tl] {
-                path.line_to(corner.start);
+                path.push_line(corner.start);
                 corner.add_to(&mut path);
             }
         }
@@ -471,10 +604,10 @@ fn corner_path(rect: [f64; 4], corners: [[f64; 2]; 4], order: QtBoxPath) -> QtPa
             tl.reversed().add_to(&mut path);
             for corner in [bl, br, tr] {
                 let corner = corner.reversed();
-                path.line_to(corner.start);
+                path.push_line(corner.start);
                 corner.add_to(&mut path);
             }
-            path.line_to(tl.end);
+            path.push_line(tl.end);
         }
     }
     path
@@ -646,14 +779,17 @@ pub enum QtPenJoin {
 /// "implicitly closed" hints, which `drawPath`, `drawRoundedRect` and `drawEllipse` do not set,
 /// are not taken.
 ///
-/// A path whose every subpath is one line (a subpath of a move alone, such as a trailing move,
-/// left out) Qt draws as `drawLine` and `drawLines` draw them, not by the outline: each line is
-/// [`crate::qt_wide_line`]'s with square ends, so a line neither flat nor upright is `None`.
-/// Lines that lay coverage on a common pixel are `None` too: Qt lays each line's pass apart, one
-/// coverage per pixel does not hold two. Qt's drawings of 60 such paths (one or two lines and a
-/// trailing move, pens of 1 to 3 at scales 1 to 3) are each pixel exact, and each the same as
-/// `drawLines` of its lines. Qt's `drawPolyline` of two points is the outline's, which this
-/// function does not give for that path.
+/// A path Qt marks lines only (the description's third part, 4.1: its elements a move and a
+/// line in turn, at most one move after the last line) Qt draws as `drawLine` and `drawLines`
+/// draw them, not by the outline: each line is [`crate::qt_wide_line`]'s with square ends (a
+/// line of mapped ends fuzzily one point a square as wide as the pen), so a line neither flat
+/// nor upright is `None`. Lines that lay coverage on a common pixel are `None` too: Qt lays each
+/// line's pass apart, one coverage per pixel does not hold two. Two lines in one subpath, a
+/// closed subpath, a curve or `addRect`'s rectangle fail the test and take the outline. Qt's
+/// drawings of 60 such paths (one or two lines and a trailing move, pens of 1 to 3 at scales 1
+/// to 3) and of section U of the third part's vectors are each pixel exact. Qt's `drawPolyline`
+/// of two points is the outline's (it is never marked), which this function does not give for
+/// that path.
 ///
 /// The offsetting of a curve, its splitting where an offset piece strays (the description's
 /// 6.5) and its tolerance below 0.25 (pens wider than 4) are checked on Qt's drawings of
@@ -666,10 +802,9 @@ pub enum QtPenJoin {
 /// `None` where `width × scale` is 1 or less (Qt's thin line drawer lays such a pen,
 /// [`crate::qt_thin_pen_path`]; [`crate::qt_pen_path`] takes either), a width not above 0, a
 /// mitre limit that is not finite, a piece of a cubic too small to offset as the description
-/// covers (its points within a tenth of the half width on both axes), a path of single lines one
-/// of whose lines has ends fuzzily one point (`QPainterPath` may drop such a line, not
-/// described) or that [`crate::qt_wide_line`] does not cover, and every case where
-/// [`qt_fill_path`] is `None`.
+/// covers (its points within a tenth of the half width on both axes), a lines-only path one of
+/// whose lines [`crate::qt_wide_line`] does not cover, and every case where [`qt_fill_path`] is
+/// `None`.
 #[must_use]
 pub fn qt_wide_pen_path(
     path: &QtPath,
@@ -687,46 +822,26 @@ pub fn qt_wide_pen_path(
     {
         return None;
     }
-    if let Some(lines) = single_lines(path.elements())? {
+    if let Some(lines) = lines_only(path.elements()) {
         return wide_lines(&lines, scale, offset, width, clip);
     }
     let outline = outline(path.elements(), width, join)?;
     fill(&outline, QtFillRule::Winding, scale, offset, clip)
 }
 
-/// The lines of a path whose every subpath is one line, a subpath of a move alone left out:
-/// `Some(None)` where a subpath has more (or none of them has a line, or the first element is
-/// not a move); `None` where a line's ends are fuzzily one point, which `QPainterPath` may drop
-/// (not described).
-fn single_lines(elements: &[QtPathElement]) -> Option<Option<Vec<(Point, Point)>>> {
+/// The lines of a path Qt marks lines only (the path fill description's third part, 4.1): every
+/// element at an even place a move and every one at an odd place a line, so subpaths of one
+/// line each and at most one move after them; `None` for any other path.
+fn lines_only(elements: &[QtPathElement]) -> Option<Vec<(Point, Point)>> {
     let mut lines = Vec::new();
-    let mut start: Option<Point> = None;
-    let mut taken = false;
-    let mut point = false;
-    for element in elements {
-        match *element {
-            QtPathElement::MoveTo(p) => {
-                start = Some(p);
-                taken = false;
-            }
-            QtPathElement::LineTo(p) => {
-                let Some(from) = start else {
-                    return Some(None);
-                };
-                if taken {
-                    return Some(None);
-                }
-                point |= point_eq(from, p);
-                lines.push((from, p));
-                taken = true;
-            }
-            QtPathElement::CubicTo(..) => return Some(None),
+    for pair in elements.chunks(2) {
+        match *pair {
+            [QtPathElement::MoveTo(from), QtPathElement::LineTo(to)] => lines.push((from, to)),
+            [QtPathElement::MoveTo(_)] => {}
+            _ => return None,
         }
     }
-    if point {
-        return None;
-    }
-    Some((!lines.is_empty()).then_some(lines))
+    Some(lines)
 }
 
 /// The wide pen along lines each a subpath of its own: [`crate::qt_wide_line`] of each, with
@@ -869,7 +984,7 @@ fn feq(a: f64, b: f64) -> bool {
 }
 
 /// Fuzzy equality of points, a coordinate that is exactly 0 compared within 1e-12.
-fn point_eq(p: Point, q: Point) -> bool {
+pub(crate) fn point_eq(p: Point, q: Point) -> bool {
     let coordinate = |a: f64, b: f64| {
         if a == 0.0 || b == 0.0 {
             (a - b).abs() <= 1e-12

@@ -254,9 +254,10 @@ pub fn qt_fill_rect(
 /// `QTransform(scale, 0, 0, scale, offset[0], offset[1])`, antialiased, cut to the clip's box
 /// `clip`, where `width × scale` is above 1: the line rasteriser of [`qt_fill_rect`], the line
 /// `width × scale` device pixels wide, lengthened by half that at each end for
-/// [`QtPenCap::Square`] (the path fill description's second part, 1.6). Two equal mapped ends
-/// lay a square as wide as the pen for [`QtPenCap::Square`] and nothing for
-/// [`QtPenCap::Flat`]. Checked on 40 of Qt's drawings (section L of
+/// [`QtPenCap::Square`] (the path fill description's second part, 1.6). Mapped ends fuzzily
+/// one point (each coordinate within 10^-12 of the other relative, or absolute where one of the
+/// two is 0: the third part's 4.2) lay a square as wide as the pen, centred on the first, for
+/// [`QtPenCap::Square`] and nothing for [`QtPenCap::Flat`]. Checked on 40 of Qt's drawings (section L of
 /// `tests/vectors/qt_lines_rects.txt`: both ends, lines of no length, past the image and under a
 /// clip rectangle), every pixel exact.
 ///
@@ -290,7 +291,7 @@ pub fn qt_wide_line(
     ];
     let b = [map(scale, to[0], offset[0]), map(scale, to[1], offset[1])];
     let square = cap == QtPenCap::Square;
-    let (a, b, rho, square) = if a != b {
+    let (a, b, rho, square) = if !crate::qt_path::point_eq(a, b) {
         let length = (b[0] - a[0]).hypot(b[1] - a[1]);
         (a, b, wide / length, square)
     } else if square {

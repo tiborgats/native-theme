@@ -237,10 +237,10 @@ pub fn qt_pen_path(
 ///
 /// `None` where the drawer does not draw the pen or where the descriptions stop:
 /// `width × scale` above 1 (Qt then fills the pen's outline, [`crate::qt_wide_pen_path`]); a
-/// width, scale or offset that is not finite; a scale not above 0; a negative width; a piece
-/// given a square end whose ends share their 1/64 position (a point, whose ends are not
-/// described); and a device so large that a 1/64 position leaves 32 bits (about 33.5 million
-/// pixels), or arithmetic past 64 bits.
+/// width, scale or offset that is not finite; a scale not above 0; a negative width; and a
+/// device so large that a 1/64 position leaves 32 bits (about 33.5 million pixels), or
+/// arithmetic past 64 bits. A piece whose ends truncate to one 1/64 position draws nothing,
+/// whatever its ends (the third part's section 8: 72 of Qt's drawings).
 #[must_use]
 pub fn qt_thin_pen_path(
     path: &QtPath,
@@ -360,9 +360,11 @@ pub fn qt_thin_pen_box(
 }
 
 /// The thin pen's passes for `drawLine` from `from` to `to` (logical pixels): the open path of
-/// that one line ([`qt_thin_pen_path`], its ends `cap`'s), but where the two ends map to one
-/// device point, one pass of 255 (the width then applied) at the pixel holding that point,
-/// without ends (the path fill description's second part, 2.3).
+/// that one line ([`qt_thin_pen_path`], its ends `cap`'s, kept whatever its length), but where
+/// the two ends map to points fuzzily one (each coordinate within 10^-12 of the other relative,
+/// or absolute where one of the two is 0), one pass of 255 (the width then applied) at the
+/// pixel holding the first, without ends (the path fill description's second part, 2.3; its
+/// third part, section 8).
 ///
 /// `None` where [`qt_thin_pen_path`] is.
 #[must_use]
@@ -379,14 +381,14 @@ pub fn qt_thin_pen_line(
 ) -> Option<QtThinPen> {
     let mut path = QtPath::new();
     path.move_to(from);
-    path.line_to(to);
+    path.push_line(to);
     let pen = qt_thin_pen_path(&path, scale, offset, width, cap, device, clip)?;
     let map = |v: f64, d: f64| scale.mul_add(v, d);
     let (a, b) = (
         [map(from[0], offset[0]), map(from[1], offset[1])],
         [map(to[0], offset[0]), map(to[1], offset[1])],
     );
-    if a != b {
+    if !crate::qt_path::point_eq(a, b) {
         return Some(pen);
     }
     let factor = if width == 0.0 {
@@ -500,8 +502,8 @@ fn fixed(v: f64) -> Option<i64> {
 /// The thin drawer's passes for the line from `from` to `to` (device pixels), its `ends`
 /// lengthened by half a pixel along the major axis, each coverage scaled by `factor` / 256,
 /// those inside `clip` appended to `passes` in the drawer's order: along the major axis, two
-/// pixels a step across it. `None` where the arithmetic leaves 64 bits or a position leaves
-/// 32, or where a lengthened line's ends share their 1/64 position.
+/// pixels a step across it; nothing where its ends share their 1/64 position. `None` where the
+/// arithmetic leaves 64 bits or a position leaves 32.
 fn line(
     from: Point,
     to: Point,
@@ -530,8 +532,10 @@ fn line(
         (begin, end) = (end, begin);
     }
     let da = a2.checked_sub(a1)?;
+    // Both ends at one 1/64 position (the major axis's distance at least the minor's): nothing,
+    // whatever the ends (the third part's section 8).
     if da == 0 {
-        return (!begin && !end).then_some(());
+        return Some(());
     }
     let step = b2.checked_sub(b1)?.checked_mul(65536)?.checked_div(da)?;
     let lead = a1.rem_euclid(64).checked_sub(32)?.checked_mul(step)?;

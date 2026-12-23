@@ -725,9 +725,9 @@ fn wide_line_drawings(tag: &str) -> Result<Drawings, Box<dyn std::error::Error>>
 
 /// A wide pen on a path whose every subpath is one flat or upright line (a trailing move left
 /// out) is Qt's `drawLine` of each line, not the outline's fill: Qt's drawings of 60 such paths
-/// by `drawPath`, through [`qt_wide_pen_path`] and [`qt_pen_path`]. A slanted line, two lines on
-/// one pixel and a line of no length are `None`; a longer subpath beside a line keeps the
-/// outline.
+/// by `drawPath`, through [`qt_wide_pen_path`] and [`qt_pen_path`]. A slanted line and two lines
+/// on one pixel are `None`; a line of no length the path holds is the pen's square; a longer
+/// subpath beside a line keeps the outline.
 #[test]
 fn a_wide_pen_on_single_lines_is_qt_s_draw_line() -> TestResult {
     let clip = DevicePixels::new(0, 0, 31, 31);
@@ -768,7 +768,27 @@ fn a_wide_pen_on_single_lines_is_qt_s_draw_line() -> TestResult {
         None,
         "two lines on one pixel"
     );
-    assert_eq!(wide("M(2,5) L(2,5)")?, None, "a line of no length");
+    assert_eq!(
+        wide("M(2,5) L(2,5)")?,
+        Some(QtPathCoverage::empty()),
+        "lineTo drops a line of no length, a lone move draws nothing"
+    );
+    let mut polygon = QtPath::new();
+    polygon.move_to([2.0, 5.0]);
+    polygon.push_line([2.0, 5.0]);
+    assert_eq!(
+        qt_wide_pen_path(&polygon, 1.25, [0.0; 2], 2.0, QtPenJoin::Bevel, clip),
+        qt_wide_line(
+            [2.0, 5.0],
+            [2.0, 5.0],
+            1.25,
+            [0.0; 2],
+            2.0,
+            QtPenCap::Square,
+            clip
+        ),
+        "addPolygon's line of no length is the pen's square"
+    );
     let mixed = path_of("M(2,5) L(20,5) M(2,10) L(20,10) L(20,20)")?;
     let outline = outline(mixed.elements(), 2.0, QtPenJoin::Bevel).ok_or("no outline")?;
     let filled = fill(&outline, QtFillRule::Winding, 1.25, [0.0; 2], clip);
