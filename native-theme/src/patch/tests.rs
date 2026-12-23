@@ -1154,6 +1154,25 @@ fn the_spacing_scale_scales_the_new_lengths_but_not_a_negative_padding() {
     );
 }
 
+/// A patch states the mnemonics' line mode over the preset's, and a
+/// patch that states none keeps it.
+#[test]
+fn a_patch_states_the_mnemonics_line() {
+    use crate::typography::MnemonicUnderline;
+    assert_eq!(
+        breeze().typography.mnemonic_underline,
+        Some(MnemonicUnderline::WhileAltHeld)
+    );
+    for mode in [MnemonicUnderline::Always, MnemonicUnderline::Never] {
+        let theme = patched([ThemePatch::new().mnemonic_underline(mode)]);
+        assert_eq!(theme.typography.mnemonic_underline, Some(mode), "{mode:?}");
+    }
+    assert_eq!(
+        patched([ThemePatch::new()]).typography.mnemonic_underline,
+        Some(MnemonicUnderline::WhileAltHeld)
+    );
+}
+
 #[test]
 fn the_new_patches_apply_and_leave_out_what_is_not_finite() {
     let theme = patched([ThemePatch::new()
