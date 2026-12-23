@@ -355,6 +355,49 @@ fn the_panel_and_the_title_stand_on_whole_points_the_half_up() -> TestResult {
     Ok(())
 }
 
+/// K334 (the design triage's M56 (3)): the title beside the close button stands
+/// ceil((34 - h) / 2) lower than with no button, never higher, h the title's height, the odd
+/// point above, at the seven fonts measured (7, 8, 9, 11, 12, 13.5 and 14 pt) at scale 1, and at
+/// 9, 11 and 13.5 pt at scale 2 the same; the text's own place on its line cancels out, the two
+/// titles one height. The height is the theme's `dialog.title` line, which this test does not
+/// check: on 2026-12-23 20 for K334's 21 at 8 pt and 30 for its 29 at 12 pt, the others K334's.
+#[test]
+fn the_title_beside_the_close_button_stands_by_kdes_rule() -> TestResult {
+    let mut wrong = Vec::new();
+    for (points, scales) in [
+        (7.0, &[1.0][..]),
+        (8.0, &[1.0]),
+        (9.0, &[1.0, 2.0]),
+        (11.0, &[1.0, 2.0]),
+        (12.0, &[1.0]),
+        (13.5, &[1.0, 2.0]),
+        (14.0, &[1.0]),
+    ] {
+        for &ppp in scales {
+            let mut tops = [(0.0, 0.0); 2];
+            for (closes, top) in [true, false].into_iter().zip(&mut tops) {
+                let mut stage = Stage::of(&super::rows::breeze(points));
+                stage.ctx.set_pixels_per_point(ppp);
+                stage.closes = closes;
+                let shown = stage.settled();
+                let panel = shown.place()?;
+                let title = shown.text("Title").ok_or("no title")?;
+                *top = (title.top() - panel.top(), title.height());
+            }
+            let [(with, high), (without, _)] = tops;
+            let lower = (0.5 * (34.0 - high)).ceil().max(0.0);
+            if !close_to(with - without, lower) {
+                wrong.push(format!(
+                    "{points} pt at {ppp}: the title, {high} high, {with} below the panel's top \
+                     with the close button, {without} without it, want {lower} more"
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
 /// K255: Kirigami's footer counts its padding from the panel's outer edge too, the panel's 1 px
 /// line inside it, and reaches the buttons' boxes, each frame 1 inside its box (`button.body`'s
 /// margin, K261): kde-breeze's buttons' frames stand 9 above the outer bottom and 9 in from the
