@@ -1322,6 +1322,9 @@ fn stroke<Renderer: iced_core::Renderer>(
             };
             renderer.fill_quad(quad(bounds, border), Color::TRANSPARENT);
         }
+        Lines::Sides { widths, colors, .. }
+            if radii == [0.0; 4]
+                && pen_sides(renderer, bounds, *widths, *colors, opacity, scale) => {}
         Lines::Sides { widths, colors, .. } => sides(
             renderer,
             bounds,
@@ -1827,6 +1830,98 @@ fn laid_over(look: &Look, fill: Option<Color>, one_shape: bool, scale: f32) -> O
         (f64::from(fill.a), f64::from(inset))
     });
     Over { fill, line }
+}
+
+/// Draws each side of a per-side line 1 wide, `widths` and `colors` top,
+/// right, bottom, left, at `opacity`, along the inside of the edge of
+/// `bounds`, below scale 1 as Qt's antialiased 1 px pen draws a frame's
+/// line there (probe G9, KG-9.3: K167's side line at x 116.5 of a view 117
+/// wide): a band one physical pixel wide centred half a logical pixel
+/// inside the edge, each physical pixel at the share `scale` of the alpha
+/// times the part of it the band covers, cut to the device span ([`span`])
+/// of the side's own logical pixel, the frame's, which leaves no line where
+/// that pixel has no physical one (0.6), and along the side to the span of
+/// the widget its painter states ([`crate::scale::with_widget`]), else of
+/// `bounds`. `false`, drawing nothing, at scale 1 and above, or where a
+/// side is drawn at another width.
+fn pen_sides<Renderer: iced_core::Renderer>(
+    renderer: &mut Renderer,
+    bounds: Rectangle,
+    widths: [f32; 4],
+    colors: [Option<Color>; 4],
+    opacity: f32,
+    scale: f32,
+) -> bool {
+    let drawn = widths
+        .iter()
+        .zip(colors)
+        .filter(|(width, color)| **width > 0.0 && color.is_some());
+    if !(scale.is_finite() && scale > 0.0 && scale < 1.0)
+        || drawn
+            .clone()
+            .any(|(width, _)| pen_inset(*width, LineAlign::Inside) != Some(0.5))
+    {
+        return false;
+    }
+    let s = device_scale(scale);
+    let moved = crate::scale::scrolled();
+    let widget = crate::scale::widget().unwrap_or(bounds);
+    let (x, y) = (bounds.x, bounds.y - moved);
+    let (right, bottom) = (x + bounds.width, y + bounds.height);
+    let columns = span(widget.x, widget.width, scale);
+    let rows = span(widget.y - moved, widget.height, scale);
+    let [top_color, right_color, bottom_color, left_color] = colors;
+    let [top_width, right_width, bottom_width, left_width] = widths;
+    // Each side: its colour, its pixel (logical), whether it runs across
+    // (along x) and the span along it.
+    let lines = [
+        (top_color.filter(|_| top_width > 0.0), y, false, columns),
+        (
+            right_color.filter(|_| right_width > 0.0),
+            right - 1.0,
+            true,
+            rows,
+        ),
+        (
+            bottom_color.filter(|_| bottom_width > 0.0),
+            bottom - 1.0,
+            false,
+            columns,
+        ),
+        (left_color.filter(|_| left_width > 0.0), x, true, rows),
+    ];
+    for (color, at, upright, (from, to)) in lines {
+        let Some(color) = color else { continue };
+        let centre = s * (f64::from(at) + 0.5);
+        let (first, end) = span(at, 1.0, scale);
+        let mut pixel = first;
+        while pixel < end {
+            let cover = ((pixel + 1.0).min(centre + 0.5) - pixel.max(centre - 0.5)).max(0.0);
+            if cover > 0.0 && to > from {
+                let alpha = (f64::from(scale) * cover) as f32;
+                let logical = |v: f64| (v / s) as f32;
+                let cell = if upright {
+                    Rectangle {
+                        x: logical(pixel),
+                        y: logical(from) + moved,
+                        width: logical(pixel + 1.0) - logical(pixel),
+                        height: logical(to) - logical(from),
+                    }
+                } else {
+                    Rectangle {
+                        x: logical(from),
+                        y: logical(pixel) + moved,
+                        width: logical(to) - logical(from),
+                        height: logical(pixel + 1.0) - logical(pixel),
+                    }
+                };
+                let ink_color = color.scale_alpha(opacity * alpha);
+                renderer.fill_quad(quad(cell, Border::default()), ink(ink_color));
+            }
+            pixel += 1.0;
+        }
+    }
+    true
 }
 
 /// One quad for each side of `bands`, its width and the share of its alpha

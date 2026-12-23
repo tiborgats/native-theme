@@ -2018,6 +2018,104 @@ fn the_combo_boxs_shadow_below_a_pixel_is_a_ring_of_qts_pen() -> Mapped<()> {
     Ok(())
 }
 
+/// A table's grid below scale 1 both ways (K152; probe F7,
+/// `out_f7_fit.txt`): the vertical lines on the columns 112, 192, 272 left
+/// to right and 147, 227, 307 right to left at scale 1, the table drawing
+/// each on the cell's far column or, right to left, on its first, lie on
+/// floor(s × (x + 0.5)), F7's readings at 0.9 to 0.2.
+#[test]
+fn a_grid_below_a_pixel_lies_on_its_middle_both_ways() {
+    let read: [(f32, [f32; 3], [f32; 3]); 9] = [
+        (0.9, [101.0, 173.0, 245.0], [132.0, 204.0, 276.0]),
+        (0.8, [90.0, 154.0, 218.0], [118.0, 182.0, 246.0]),
+        (0.75, [84.0, 144.0, 204.0], [110.0, 170.0, 230.0]),
+        (0.7, [78.0, 134.0, 190.0], [103.0, 159.0, 215.0]),
+        (0.6, [67.0, 115.0, 163.0], [88.0, 136.0, 184.0]),
+        (0.5, [56.0, 96.0, 136.0], [73.0, 113.0, 153.0]),
+        (0.4, [45.0, 77.0, 109.0], [59.0, 91.0, 123.0]),
+        (0.3, [33.0, 57.0, 81.0], [44.0, 68.0, 92.0]),
+        (0.2, [22.0, 38.0, 54.0], [29.0, 45.0, 61.0]),
+    ];
+    for (scale, ltr, rtl) in read {
+        for (columns, want, order) in [
+            ([112.0_f32, 192.0, 272.0], ltr, "ltr"),
+            ([147.0, 227.0, 307.0], rtl, "rtl"),
+        ] {
+            for (x, want) in columns.into_iter().zip(want) {
+                let line = Rectangle::new(Point::new(x, 0.0), Size::new(1.0, 30.0));
+                let (line, _) = pen_line(line, true, PenAt::Middle, scale).unwrap_or_default();
+                assert_eq!((line.x * scale).round(), want, "{order} {x} at {scale}");
+            }
+        }
+    }
+}
+
+/// kde-breeze's side bar's line below scale 1 (probe G9, KG-9.3: K167's
+/// `KPageListView` 117 wide, the line at 116.5, cut to the frame's column
+/// 116): the preset's own `sidebar.container` over the window's colour,
+/// light and dark, within 3 steps at 0.9 to 0.5, and none at 0.6, where
+/// the frame's column has no physical pixel.
+#[test]
+fn the_side_bars_line_below_a_pixel_is_qts_pen_in_its_column() -> Mapped<()> {
+    use native_theme::{Preset, ThemeContext};
+    let view = Rectangle::new(Point::ORIGIN, Size::new(117.0, 261.0));
+    let edge = |name, ground, read: Read| FrameEdge {
+        name,
+        line: 0,
+        ground,
+        fill: None,
+        bounds: view,
+        across: 100.0,
+        upright: true,
+        whole: true,
+        alpha: 1.0,
+        align: StrokeAlign::Inside,
+        read,
+    };
+    const WINDOW: u32 = 0xeff0f1;
+    const BASE: u32 = 0xffffff;
+    const DARK_WINDOW: u32 = 0x202326;
+    const DARK_BASE: u32 = 0x141618;
+    let light = [edge(
+        "K167",
+        WINDOW,
+        &[
+            (0.9, &[(103, BASE), (104, 0xdddfdf), (105, WINDOW)]),
+            (0.8, &[(92, BASE), (93, 0xdddede), (94, WINDOW)]),
+            (0.75, &[(86, BASE), (87, 0xd8dada)]),
+            (0.7, &[(80, BASE), (81, 0xd8dadb)]),
+            (0.6, &[(68, BASE), (69, BASE)]),
+            (0.5, &[(57, BASE), (58, 0xe5e5e7)]),
+        ],
+    )];
+    let dark = [edge(
+        "K167 dark",
+        DARK_WINDOW,
+        &[
+            (
+                0.9,
+                &[(103, DARK_BASE), (104, 0x35373a), (105, DARK_WINDOW)],
+            ),
+            (0.8, &[(92, DARK_BASE), (93, 0x353739)]),
+            (0.75, &[(86, DARK_BASE), (87, 0x3a3c3f)]),
+            (0.7, &[(80, DARK_BASE), (81, 0x393c3f)]),
+            (0.6, &[(68, DARK_BASE), (69, DARK_BASE)]),
+            (0.5, &[(57, DARK_BASE), (58, 0x2d2f31)]),
+        ],
+    )];
+    let mut misses = Vec::new();
+    for (context, edges) in [
+        (ThemeContext::light(), &light),
+        (ThemeContext::dark(), &dark),
+    ] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&context);
+        let part = r.sidebar.container(WidgetState::NONE);
+        misses.extend(frame_misses(edges, |_| part.clone())?);
+    }
+    assert!(misses.is_empty(), "{misses:#?}");
+    Ok(())
+}
+
 /// A scroll bar's thumb below scale 1 (K172, P21c): K344's pen #212828 at
 /// alpha 0.2 (dark #faf8fa) 1 wide on the thumb's edge, the fill to the
 /// line's centre (`Center`), the thumb from 7 to 15: each pixel within 3

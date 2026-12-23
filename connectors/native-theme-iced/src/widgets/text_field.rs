@@ -16,7 +16,7 @@ use iced_core::{
     Rectangle, Shell, Size, Theme, Vector, Widget, input_method, keyboard, mouse, window,
 };
 use iced_widget::text_input::{self, Status, TextInput, Value, cursor};
-use native_theme::{ResolvedTheme, TextStated, WidgetState};
+use native_theme::{ResolvedTheme, ShadowLayer, TextStated, WidgetState};
 
 use super::baseline::FieldText;
 use super::blink::Blink;
@@ -309,10 +309,11 @@ pub(crate) fn box_look(
     progress: &Fades,
     state: WidgetState,
 ) -> Look {
+    let none: Arc<[ShadowLayer]> = Arc::from([]);
     fades.look(progress, state, |x| {
         let own = style(theme, field_status(x));
         let align = box_align(aligns, x);
-        Look::of_style(Some(own.background), own.border, Arc::from([]), align)
+        Look::of_style(Some(own.background), own.border, Arc::clone(&none), align)
     })
 }
 
