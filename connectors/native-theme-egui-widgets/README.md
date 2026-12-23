@@ -430,7 +430,7 @@ egui_extras' own `TableBuilder::striped`.
   second, and may animate a scroll) until the view stands still or the user
   scrolls it again by the wheel, a press or a drag; an application's scroll in
   that time is not told apart from it. Not measured:
-  a side bar's rows (they start no wait), other intervals than 400 ms, whether
+  a side bar's rows (they start no wait), other intervals than 400 ms,
   the 57 to 147 ms the scroll came after the interval in the offscreen run; a
   scroll put back within one egui pass is not seen. A key ends it as it goes
   down; its release ends nothing (KG-4: Ctrl, Shift or a letter let go 120 to

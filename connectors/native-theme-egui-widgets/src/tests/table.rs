@@ -654,6 +654,36 @@ fn below_one_the_line_between_two_titles_is_one_device_column() -> TestResult {
     Ok(())
 }
 
+/// Amendments 4, G10 (KG-10.1; review U, should 2): from right to left Qt draws the line
+/// between two titles at the left edge c of the title before, clipped to that title's device
+/// columns (CHILD, K409), so below scale 1 on floor(s × c) only where the fraction of s × c is
+/// under a half: with c 169 (the table at window x 10) absent at 0.5 and 0.75, with c 172 (at
+/// 13) absent at 0.8 and 0.9, and present at the other scales 0.5 to 0.9 of the two.
+#[test]
+fn from_right_to_left_below_one_a_titles_line_is_cut_to_its_title() -> TestResult {
+    for (c, absent) in [(169.0_f32, [0.5_f32, 0.75]), (172.0, [0.8, 0.9])] {
+        for s in [0.9_f32, 0.8, 0.75, 0.6, 0.5] {
+            let pen = native_theme_egui::pixels::ThinPen::at(c, 1.0, s).ok_or("a thin pen")?;
+            let within = egui::Rangef::new(c, f32::INFINITY);
+            let drawn = crate::table::in_title(pen.across(), within, s);
+            assert_eq!(drawn, !absent.contains(&s), "c {c}, {s}");
+        }
+    }
+    // from left to right the line ends at the title's right edge c, on floor(s × (c − 1)),
+    // which never passes r(s × c) at these scales
+    for c in [95.0_f32, 169.0, 172.0] {
+        for s in [0.9_f32, 0.8, 0.75, 0.6, 0.5] {
+            let pen = native_theme_egui::pixels::ThinPen::at(c - 1.0, 1.0, s).ok_or("a pen")?;
+            let within = egui::Rangef::new(f32::NEG_INFINITY, c);
+            assert!(
+                crate::table::in_title(pen.across(), within, s),
+                "c {c}, {s}"
+            );
+        }
+    }
+    Ok(())
+}
+
 /// kde-more.md K308 (M31): a selected row leaves the grid as it is: every pixel the grid's line
 /// paints round row 2 and between its cells, #c4c8cc light and #1c1f21 dark, is that colour
 /// with the row selected too, in a focused view and in one without the focus, while the

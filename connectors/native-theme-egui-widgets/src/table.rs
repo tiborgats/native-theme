@@ -1537,17 +1537,33 @@ fn show_themed<R>(
         // the lines between titles over the column lines egui_extras draws after the body; one
         // thinner than a device pixel one device column at the floor of the scale times the
         // column it stands on at scale 1, at its share of the colour, as a `QHeaderView`'s
-        // inner separator (the ruling on scales below 1, PEN; the measured amendments 3, F5)
+        // inner separator (the ruling on scales below 1, PEN; the measured amendments 3, F5),
+        // and only where that column lies in the device columns of the title it is drawn in
+        // (CHILD, K409), as Qt clips it to its section: from right to left, at the left edge c of
+        // the title before, where floor(s × c) is not short of r(s × c), so where the fraction of
+        // s × c is under a half (amendments 4, G10)
         let ppp = ui.pixels_per_point();
-        for (rect, colour) in look.lines.take() {
-            let thin = ThinPen::at(rect.left(), rect.width(), ppp).and_then(|pen| {
-                let along = DeviceBox::of_widget(rect, ppp)?.y;
-                DeviceBox::new(pen.across(), along, ppp)
+        for (rect, colour, within) in look.lines.take() {
+            let pen = ThinPen::at(rect.left(), rect.width(), ppp);
+            let Some(pen) = pen else {
+                painter.rect_filled(rect, egui::CornerRadius::ZERO, colour);
+                continue;
+            };
+            let inside = in_title(pen.across(), within, ppp);
+            let line = DeviceBox::of_widget(rect, ppp).and_then(|along| {
+                DeviceBox::new(pen.across(), along.y, ppp)
                     .to_rect()
                     .map(|line| (line, pen.color(colour)))
             });
-            let (rect, colour) = thin.unwrap_or((rect, colour));
-            painter.rect_filled(rect, egui::CornerRadius::ZERO, colour);
+            match line {
+                Some((line, colour)) if inside => {
+                    painter.rect_filled(line, egui::CornerRadius::ZERO, colour);
+                }
+                Some(_) => {}
+                None => {
+                    painter.rect_filled(rect, egui::CornerRadius::ZERO, colour);
+                }
+            }
         }
         // where the theme says a table's rows run across the view
         // (`list.rows_end_at_last_column` `Some(false)`), their fills and the lines between them
@@ -1658,6 +1674,18 @@ fn show_themed<R>(
         ctx.request_discard("a table's header ends otherwise at its top right corner");
     }
     out
+}
+
+/// Whether the device columns `columns` of a line between titles, the first and the one past
+/// the last, lie in the device columns of the title it is drawn in, whose logical edges are
+/// `within`'s finite ends, at `pixels_per_point`: a title's columns run from r(s × a) to
+/// r(s × b), r(v) being floor(v + 0.5) (CHILD, kde-more.md K409), as Qt clips the separator to
+/// its section (amendments 4, KG-10.1).
+pub(crate) fn in_title(columns: (f64, f64), within: egui::Rangef, pixels_per_point: f32) -> bool {
+    let scale = native_theme_egui::pixels::device_scale(pixels_per_point);
+    let device = |x: f32| (scale * f64::from(x) + 0.5).floor();
+    (!within.min.is_finite() || columns.0 >= device(within.min))
+        && (!within.max.is_finite() || columns.1 <= device(within.max))
 }
 
 /// Whether the header `header` a pass drew ended short of the right edge of its table `table`,
@@ -2120,7 +2148,9 @@ pub struct Look {
     selected_before: bool,
     selected: Cell<bool>,
     header: Cell<Option<egui::Rect>>,
-    lines: RefCell<Vec<(egui::Rect, egui::Color32)>>,
+    /// The lines between titles, each with the side of the title it lies in that it stays on:
+    /// from left to right before the title's right edge, from right to left after its left one.
+    lines: RefCell<Vec<(egui::Rect, egui::Color32, egui::Rangef)>>,
     /// The room the vertical bar takes beside the body.
     bar: Cell<f32>,
     /// The scope's line between two columns, which `body` gives the rows back where the
@@ -2775,13 +2805,19 @@ impl Look {
             .flatten()
         {
             // the title before stands at its left, from right to left at its right
-            let x = if self.rtl {
-                outer.right()..=outer.right() + width
+            let (x, within) = if self.rtl {
+                (
+                    outer.right()..=outer.right() + width,
+                    egui::Rangef::new(outer.right(), f32::INFINITY),
+                )
             } else {
-                outer.left() - width..=outer.left()
+                (
+                    outer.left() - width..=outer.left(),
+                    egui::Rangef::new(f32::NEG_INFINITY, outer.left()),
+                )
             };
             let line = egui::Rect::from_x_y_ranges(x, outer.y_range());
-            self.lines.borrow_mut().push((line, fill));
+            self.lines.borrow_mut().push((line, fill, within));
         }
     }
 

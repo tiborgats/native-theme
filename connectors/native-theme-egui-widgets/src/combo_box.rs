@@ -105,7 +105,7 @@ impl ComboBox {
     /// The text shown in the drop-down, the selected row's. The field shows text alone: egui's
     /// own `ComboBox::selected_text` takes atoms, an image among them, but this drop-down lays
     /// its frame, arrow and height by the text's galley, and the height KDE gives a field with
-    /// an item's icon (kde-more.md K254: the taller of the label's line and the icon) is not
+    /// an item's icon (kde-more.md K314: the taller of the label's line and the icon) is not
     /// built here.
     pub fn selected_text(mut self, text: impl Into<egui::WidgetText>) -> Self {
         self.selected_text = text.into();
