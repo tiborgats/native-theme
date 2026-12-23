@@ -700,6 +700,15 @@ states, lightened already, and one in its own colours is the picture
 `button::Button::image_lightened`, rasterised as the grey picture is where the
 SVG cannot be lightened as an SVG.
 
+For a picture a draw-time tint colours, as the widgets crate's
+`button::Button::image_tint_follows_icon_color` does in each state,
+`icons::custom_icon_to_image_in(ctx, provider, &key, Color32::WHITE)` loads the
+icon white: a key's tint alone does not reach an icon whose own stylesheet
+colours it, as Breeze's do. It gives `None` for an icon drawn in several
+colours (two of Breeze's colour-scheme classes, a second colour, a gradient, a
+fill the colouring does not reach), which is then drawn in its own colours,
+untinted.
+
 ### Animated spinners
 
 `native_theme_egui_widgets::spinner::Spinner` draws the theme's spinner: KDE's

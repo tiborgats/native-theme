@@ -407,6 +407,16 @@ Not read from a comment: gate 1's item on the edge cover of `e366f77c3`.
 |---|---|---|---|---|---|---|---|---|
 | native-theme-iced README.md, *Limits*, Strokes, corners, fills, shadows | An outer shadow under a line of alpha 0.8 or more laid inside the box (`StrokeAlign::Inside`), on an edge off the pixel grid | E | The pixel the edge crosses would need more than an opaque shadow for the fill and the line, laid over it by their own anti-aliasing, to leave the share of the shadow that lies outside the box; it holds an opaque one, up to 15 steps of 255 too light with kde-breeze's dark card shadow. No shipped preset draws such a part | iced | - | NEW | `shadow.rs` `Grid::of` (the edge cover: "no cell is more than opaque"); the edge cover kept by measurement (reviews/iced-44-looks-truth.md); the figures are gate 1's list's, not measured again | - |
 
+## The egui list and table with disabled rows (2026-12-23)
+
+Not read from a comment: the two KDE behaviours the disabled-rows ruling (D1, D2) does not copy, in the ruling's words,
+for the showcase's Basic list and `table::Table`.
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| egui-widgets README, Limits; showcase-egui, the Basic list | A list's Home, End, Page Up and Page Down where the row they would reach is disabled | F | KDE's list does nothing, even with enabled rows on the way (kde-more.md K275 (2), (3)), while KDE's table goes to the nearest enabled row short of it. The list's is taken for a KDE defect and not copied: both views go to the nearest enabled row short of the key's target | egui | - | NEW | K275 (2), (3); the tests `page_and_corner_keys_stop_short_of_a_disabled_row` (table) and `the_lists_disabled_row_is_passed_over_and_kept_out` (showcase) | - |
+| egui-widgets README, Limits | A table taking the focus while its first row is disabled | F | KDE's table makes no cell current, and Down, Up and Space then do nothing, so the keyboard reaches no row (kde-more.md K275 (2)); KDE's list makes its first enabled row current. The table's is taken for a KDE defect and not copied: the table makes the first enabled row's first cell current, unselected, and with none current a moving key makes it current and selected | egui | - | NEW | K275 (2), K277; the test `the_focus_passes_a_disabled_first_row` | - |
+
 ## Counts
 
 The second row of design run 13 is sized by part, so it stands in no size column; the row of iced's shadow at a box's
@@ -419,8 +429,8 @@ edge is not sized.
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 22 | 19 | 0 | 0 | 0 |
 | D | 12 | 0 | 0 | 0 | 0 |
-| F | 30 | 8 | 0 | 1 | 0 |
-| all | 247 | 147 | 61 | 39 | 15 |
+| F | 32 | 10 | 0 | 1 | 0 |
+| all | 249 | 149 | 61 | 39 | 15 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

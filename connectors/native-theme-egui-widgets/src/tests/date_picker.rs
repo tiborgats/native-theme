@@ -1040,6 +1040,49 @@ fn the_navigation_buttons_are_tool_buttons() -> TestResult {
     Ok(())
 }
 
+/// Review O, must 1: no white picture is drawn untinted on the Today button, where it would not
+/// show on kde-breeze light's button. Breeze's `go-jump-today` is drawn in two colours (its
+/// `ColorScheme-Text` and its `ColorScheme-PositiveText` parts), so it keeps its own colours,
+/// the scheme's, and the button does not tint it.
+#[test]
+fn the_today_button_draws_no_white_picture_untinted() -> TestResult {
+    let theme = breeze();
+    let ctx = installed_still(&theme);
+    ctx.set_theme(egui::Theme::Light);
+    ctx.add_image_loader(std::sync::Arc::new(Blank));
+    let picker = Picker::of(ctx, TODAY, |picker| picker);
+    let place = picker.named("Select the current day")?;
+    let mut tints = Vec::new();
+    for shape in flat(&picker.out.shapes) {
+        let egui::Shape::Rect(shape) = shape else {
+            continue;
+        };
+        let Some(brush) = shape.brush.as_ref() else {
+            continue;
+        };
+        if !place.expand(1.0).contains_rect(shape.rect) {
+            continue;
+        }
+        tints.push(shape.fill);
+        let manager = picker.ctx.tex_manager();
+        let uri = manager
+            .read()
+            .meta(brush.fill_texture_id)
+            .map(|m| m.name.clone());
+        let uri = uri.ok_or("the image's texture")?;
+        let bytes = picker.ctx.try_load_bytes(&uri).map_err(|e| e.to_string())?;
+        let egui::load::BytesPoll::Ready { bytes, .. } = bytes else {
+            return Err(format!("{uri}: no bytes").into());
+        };
+        let svg = String::from_utf8_lossy(&bytes);
+        assert!(!svg.contains("fill:#ffffff"), "{svg}");
+        assert!(svg.contains("ColorScheme-PositiveText"), "{svg}");
+        assert!(svg.contains("color:#232629"), "light's text: {svg}");
+    }
+    assert_eq!(tints, [egui::Color32::WHITE], "untinted");
+    Ok(())
+}
+
 #[test]
 fn the_month_and_year_take_calendar_title() -> TestResult {
     let theme = breeze();

@@ -182,8 +182,11 @@ impl<'a> Button<'a> {
     /// `Button::image_tint_follows_text_color`), that one
     /// `native_theme::icons::lightened` where the theme draws the icon lightened
     /// (`IconRenderingMode::Lightened`). Off by default, as egui's: egui's tint
-    /// multiplies, so switch it on only for an image of one colour loaded white
-    /// (`icons::IconKey::tint(Color32::WHITE)` in the connector). An image with a tint of its
+    /// multiplies, so switch it on only for an image of one colour loaded white: the connector's
+    /// `icons::custom_icon_to_image_in(ctx, provider, key, Color32::WHITE)`, which gives none for
+    /// an icon in several colours, and makes white a Breeze icon too, whose own stylesheet a
+    /// key's tint (`icons::IconKey::tint`) does not reach; an image in other colours, drawn
+    /// untinted, keeps them only with this off. An image with a tint of its
     /// own, not `Color32::WHITE`, keeps it. Either way the image is drawn at the opacity the
     /// theme states for the icon at the state.
     pub fn image_tint_follows_icon_color(mut self, follows: bool) -> Self {

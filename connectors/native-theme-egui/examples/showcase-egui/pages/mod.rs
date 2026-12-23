@@ -94,6 +94,11 @@ pub(crate) struct DemoState {
     /// Whether a row of the Basic page's list had the keyboard focus in an active window in the
     /// last pass.
     pub basic_list_focused: bool,
+    /// Whether the pointer went down on the Basic list in the last pass.
+    pub basic_list_pressed: bool,
+    /// One page of the Basic list as the last pass laid it: its rows wholly in view less one
+    /// (kde-more.md K275 (3)).
+    pub basic_list_page: usize,
     /// The Basic page's number input, its focused field, and whether that field was given the
     /// keyboard focus yet (once, at the start).
     pub basic_number: f64,
@@ -174,6 +179,8 @@ impl Default for DemoState {
             basic_list: Some(1),
             basic_list_current: None,
             basic_list_focused: false,
+            basic_list_pressed: false,
+            basic_list_page: 0,
             basic_number: basic::NUMBER,
             basic_focused: "Focused".to_string(),
             basic_focus_given: false,

@@ -771,6 +771,38 @@ fn the_close_button_does_not_grow() -> TestResult {
     Ok(())
 }
 
+/// An image loader for the tests: every image a white square, so that a button's tint is what is
+/// drawn.
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
+struct Square;
+
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
+impl egui::load::ImageLoader for Square {
+    fn id(&self) -> &'static str {
+        "native_theme_egui_widgets::tests::dialog::Square"
+    }
+
+    fn load(
+        &self,
+        _ctx: &egui::Context,
+        _uri: &str,
+        _size_hint: egui::SizeHint,
+    ) -> egui::load::ImageLoadResult {
+        let image = egui::ColorImage::filled([16, 16], egui::Color32::WHITE);
+        Ok(egui::load::ImagePoll::Ready {
+            image: std::sync::Arc::new(image),
+        })
+    }
+
+    fn forget(&self, _uri: &str) {}
+
+    fn forget_all(&self) {}
+
+    fn byte_size(&self) -> usize {
+        0
+    }
+}
+
 /// K67, K136: the icons by name. The close button has `window-close-symbolic` at rest and
 /// `window-close` under the pointer, which is also the icon of its role where the theme has no
 /// symbolic one; OK and Cancel have `dialog-ok` and `dialog-cancel`, or none. The icon theme is
@@ -808,6 +840,41 @@ fn the_icons_are_found_by_name() -> TestResult {
             let row = ["dialog-ok", "dialog-cancel"];
             assert_eq!(rest, ["window-close-symbolic", row[0], row[1]]);
             assert_eq!(hot, ["window-close", row[0], row[1]]);
+            // round O's report: the icon of one colour is white, for its button to tint
+            stage.ctx.add_image_loader(std::sync::Arc::new(Square));
+            let shown = stage.pass(1000.0, vec![]);
+            for name in ["Yes", "No"] {
+                let button = shown.button(name)?;
+                let mut tints = Vec::new();
+                for shape in flat(&shown.out.shapes) {
+                    let egui::Shape::Rect(shape) = shape else {
+                        continue;
+                    };
+                    let Some(brush) = shape.brush.as_ref() else {
+                        continue;
+                    };
+                    if !button.contains_rect(shape.rect) {
+                        continue;
+                    }
+                    tints.push(shape.fill);
+                    let manager = stage.ctx.tex_manager();
+                    let meta = manager.read().meta(brush.fill_texture_id).cloned();
+                    let uri = meta.ok_or("the image's texture")?.name;
+                    let bytes = stage.ctx.try_load_bytes(&uri).map_err(|e| e.to_string())?;
+                    let egui::load::BytesPoll::Ready { bytes, .. } = bytes else {
+                        return Err(format!("{uri}: no bytes").into());
+                    };
+                    let svg = String::from_utf8_lossy(&bytes);
+                    assert!(svg.contains("fill=\"#ffffff\""), "{name}: {svg}");
+                }
+                assert_eq!(tints.len(), 1, "{name}: one picture");
+                assert!(
+                    tints
+                        .iter()
+                        .all(|t| *t != egui::Color32::WHITE && t.a() > 0),
+                    "{name}: tinted, {tints:?}"
+                );
+            }
         } else {
             let role = native_theme_egui::native_theme::icons::IconRole::WindowClose;
             assert_eq!(rest, [role.name()]);

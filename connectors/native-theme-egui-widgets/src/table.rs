@@ -29,7 +29,7 @@ use native_theme_egui::{
     register_focus_shape,
 };
 
-use crate::indicator::{Outline, under_line, under_side_line};
+use crate::indicator::{Outline, inset, item_focus_shapes, under_line, under_side_line};
 use crate::{layers, marks, motion, reads, scope, text};
 
 /// A column's sort, which a sorted title shows ([`Look::title`]).
@@ -69,6 +69,7 @@ pub struct Table<'a> {
     across: bool,
     row_count: Option<usize>,
     rows_key: Option<u64>,
+    changes: Vec<Change>,
 }
 
 impl<'a> Table<'a> {
@@ -85,7 +86,35 @@ impl<'a> Table<'a> {
             across: false,
             row_count: None,
             rows_key: None,
+            changes: Vec::new(),
         }
+    }
+
+    /// `count` rows inserted before the row numbered `at` (at the end where `at` is the number
+    /// of rows), told in the pass after the application inserted them, once, in the order of its
+    /// changes, its [`Table::rows_key`] kept: the current item moves with its row where they are
+    /// inserted at its row's number or before it, and stays where they are inserted after it, as
+    /// a `QTableWidget`'s (kde-more.md K275 (7)); nothing is selected or deselected, the
+    /// selection being the application's, and the view keeps the focus. Untold, the current item
+    /// keeps its row's number.
+    pub fn rows_inserted(mut self, at: usize, count: usize) -> Self {
+        self.changes.push(Change::Inserted { at, count });
+        self
+    }
+
+    /// The `count` rows numbered from `at` on removed, told in the pass after the application
+    /// removed them, once, in the order of its changes, its [`Table::rows_key`] kept: the
+    /// current item moves with its row where they lay before it and stays where they lay after
+    /// it; where its row is among them, the first row after them that is not disabled is
+    /// current, in the same column, and where none follows the new last row, as a
+    /// `QTableWidget`'s (kde-more.md K275 (7), K277), and that row reports a click
+    /// ([`Rows::row`]), which the application selects it on; where every row after them is
+    /// disabled, not measured, the nearest before them that is not. The view keeps the focus and
+    /// scrolls to the new current row only as far as it must. Untold, the current item keeps its
+    /// row's number, and none is current where the rows end before it ([`Table::row_count`]).
+    pub fn rows_removed(mut self, at: usize, count: usize) -> Self {
+        self.changes.push(Change::Removed { at, count });
+        self
     }
 
     /// How many rows the body holds, which the keys reach the last of ([`Rows::row`]): for a
@@ -204,6 +233,7 @@ impl<'a> Table<'a> {
             across,
             row_count,
             rows_key,
+            changes,
         } = self;
         let given = Given {
             striped,
@@ -229,7 +259,8 @@ impl<'a> Table<'a> {
         ui.ctx().check_for_id_clash(keep, at, "Table");
         let enabled = ui.is_enabled();
         scope::open_where_it_stands(ui, Role::List, enabled, |ui| {
-            show_themed(ui, &atlas, (id, keep), (focused, given, backdrop), add)
+            let at = (id, keep, changes.as_slice());
+            show_themed(ui, &atlas, at, (focused, given, backdrop), add)
         })
     }
 }
@@ -348,136 +379,268 @@ struct Cursor {
     body: Option<egui::Id>,
     /// [`Table::rows_key`] as given, hashed.
     rows_key: Option<u64>,
-    /// The row a key chose and how, which its response reports once a pass lays it, while it
-    /// stays the current row.
-    chosen: Option<(usize, Choice)>,
+    /// The row a key chose, and whether Ctrl was held for it, which its response reports once a
+    /// pass lays it, while it stays the current row.
+    chosen: Option<(usize, bool)>,
     /// Whether egui's focus goes to the current cell once a pass lays it, the view's own stop
     /// holding it until then.
     follow: bool,
 }
 
-/// How a key chose a row ([`Cursor::chosen`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Choice {
-    /// Space, a moving key: the row selected.
-    Select,
-    /// Ctrl+Space: the row's selection turned over.
-    Toggle,
-}
-
-/// What a key does to a view's current item (kde-more.md K271, K273, K274).
+/// What a key does to a view's current item (kde-more.md K271, K273, K274, K275, K277).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Step {
     /// An arrow, PageDown, PageUp, Home, End or Space.
     Key(egui::Key),
+    /// Ctrl+Home or Ctrl+End (`last`): to the first or the last row that is not disabled.
+    Corner { last: bool },
     /// Tab or Shift+Tab (`back`), with Ctrl too: to the next or the last cell along the rows.
     Along { back: bool },
-    /// Ctrl+Space: the current item's selection turned over.
-    Toggle,
+}
+
+/// What a step does ([`moved`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Moved {
+    /// The current item is the cell, chosen.
+    To((usize, usize)),
+    /// Nothing.
+    Stays,
+    /// The key is not the view's: the focus goes on to the next or the last widget, the current
+    /// item and the selection kept (a Tab past the table's end onto a disabled row).
+    Leaves,
+}
+
+/// Rows the application inserted or removed ([`Table::rows_inserted`], [`Table::rows_removed`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Change {
+    /// `count` rows inserted at the row number `at`.
+    Inserted { at: usize, count: usize },
+    /// The `count` rows from the row number `at` on removed.
+    Removed { at: usize, count: usize },
+}
+
+/// `cursor`'s current item, its row a key chose, the rows it counts and the `disabled` rows
+/// moved by `changes`, in their order (kde-more.md K275 (7), K277): rows inserted at the current
+/// row's number or before it move it by their count, rows removed wholly before it move it back,
+/// rows inserted or removed after it change nothing; the current row removed, the first row after
+/// the removed ones that is not disabled is current, in the same column, else the nearest one
+/// before them that is not (where no row follows, the new last row, K277; where every row after
+/// them is disabled, not measured), none where there is none. `rows`: how many the application
+/// says the body holds now, [`Table::row_count`]. Whether the current row was removed and
+/// another made current, which its row reports as clicked so that the application selects it.
+fn changed(
+    cursor: &mut Cursor,
+    disabled: &mut Vec<usize>,
+    changes: &[Change],
+    rows: Option<usize>,
+) -> bool {
+    let mut chose = false;
+    for &change in changes {
+        let (current, chosen) = (cursor.current, cursor.chosen);
+        match change {
+            Change::Inserted { at, count } => {
+                let moved = |row: usize| {
+                    if row >= at {
+                        row.saturating_add(count)
+                    } else {
+                        row
+                    }
+                };
+                cursor.current = current.map(|(row, column)| (moved(row), column));
+                cursor.chosen = chosen.map(|(row, ctrl)| (moved(row), ctrl));
+                disabled.iter_mut().for_each(|row| *row = moved(*row));
+                cursor.rows = cursor.rows.saturating_add(count);
+            }
+            Change::Removed { at, count } => {
+                let end = at.saturating_add(count);
+                let moved = |row: usize| match row {
+                    row if row < at => Some(row),
+                    row if row >= end => Some(row.saturating_sub(count)),
+                    _ => None,
+                };
+                disabled.retain(|row| moved(*row).is_some());
+                disabled
+                    .iter_mut()
+                    .for_each(|row| *row = moved(*row).unwrap_or(*row));
+                cursor.rows = cursor.rows.saturating_sub(count);
+                cursor.chosen = chosen.and_then(|(row, ctrl)| Some((moved(row)?, ctrl)));
+                cursor.current = match current {
+                    Some((row, column)) => match moved(row) {
+                        Some(row) => Some((row, column)),
+                        None => {
+                            let total = rows.unwrap_or(cursor.rows);
+                            let enabled = |row: &usize| !disabled.contains(row);
+                            let after = (at..total).find(enabled);
+                            let before = (0..at.min(total)).rev().find(enabled);
+                            let row = after.or(before);
+                            chose = row.is_some();
+                            row.map(|row| (row, column))
+                        }
+                    },
+                    None => None,
+                };
+            }
+        }
+    }
+    chose
+}
+
+/// The nearest row to `target` that is not `disabled`, from `target` back toward `from`, `from`
+/// left out; none where every row between is disabled.
+fn short_of(target: usize, from: usize, disabled: &[usize]) -> Option<usize> {
+    let enabled = |row: &usize| !disabled.contains(row);
+    if target > from {
+        (from.saturating_add(1)..=target).rev().find(enabled)
+    } else {
+        (target..from).find(enabled)
+    }
 }
 
 /// `step` on a view with the current item `current` and `rows` rows of `columns` cells, `page`
-/// in view, the rows `disabled` disabled, `rtl` from right to left: the item it leaves current,
-/// whose row it chooses (reported as clicked, which selects it, or with Ctrl+Space turns its
-/// selection over); `None` where it changes nothing. Down and Up move to the next row below and
-/// above that is not disabled, PageDown and PageUp a page of rows, all in the column, Home and
-/// End to the row's first and last cell, Right and Left to the cell beside it as the view shows
-/// them (from right to left Left to the next column), at an edge nothing; Space and Ctrl+Space
-/// keep the current item; Tab and Shift+Tab move to the next and the last cell along the row,
-/// from a row's end to the next row's start and from the last cell to the first, and back. With
-/// no current item every moving key makes the first row's first cell current, and Space and
-/// Ctrl+Space do nothing.
+/// in view, the rows `disabled` disabled, `rtl` from right to left ([`Moved`]). Down and Up move
+/// to the next row below and above that is not disabled; PageDown and PageUp a page of rows,
+/// all in the column, and Ctrl+Home and Ctrl+End to the first row's first cell and the last
+/// row's last cell, each where that row is disabled to the nearest one short of it that is not
+/// (kde-more.md K275 (2)); Home and End to the row's first and last cell, Right and Left to the
+/// cell beside it as the view shows them (from right to left Left to the next column), none of
+/// these four from a disabled row (K277); at an edge nothing; Space and Ctrl+Space keep the
+/// current item; Tab and Shift+Tab move to the next and the last cell along the rows, from a
+/// row's end to the next row's start, passing over disabled rows, and from the last cell to the
+/// first and back, where the view leaves the key where that cell's row is disabled (K271 (5),
+/// K275 (2), K277). With no current item every moving key makes the first row that is not
+/// disabled current, its first cell, and Space and Ctrl+Space do nothing; with every row
+/// disabled no key makes one current, and Tab leaves.
 fn moved(
     step: Step,
     current: Option<(usize, usize)>,
     (rows, columns, page, rtl): (usize, usize, usize, bool),
     disabled: &[usize],
-) -> Option<(usize, usize)> {
+) -> Moved {
     use egui::Key;
-    let last_row = rows.checked_sub(1)?;
-    let last_column = columns.saturating_sub(1);
-    let Some((row, column)) = current else {
-        let still = matches!(step, Step::Key(Key::Space) | Step::Toggle);
-        return (!still).then_some((0, 0));
+    let Some(last_row) = rows.checked_sub(1) else {
+        return Moved::Stays;
     };
-    let next = |column: usize| column.saturating_add(1).min(last_column);
+    let last_column = columns.saturating_sub(1);
     let enabled = |row: &usize| !disabled.contains(row);
+    let first_enabled = (0..=last_row).find(enabled);
+    let along = matches!(step, Step::Along { .. });
+    let Some((row, column)) = current else {
+        return match (step, first_enabled) {
+            (Step::Key(Key::Space), _) => Moved::Stays,
+            (_, Some(first)) => Moved::To((first, 0)),
+            (_, None) if along => Moved::Leaves,
+            (_, None) => Moved::Stays,
+        };
+    };
+    let dead = !enabled(&row);
+    let next = |column: usize| column.saturating_add(1).min(last_column);
+    let page = page.max(1);
     let to = match (step, rtl) {
-        (Step::Key(Key::ArrowDown), _) => {
-            let below = (row.saturating_add(1)..=last_row).find(enabled);
-            (below.unwrap_or(row), column)
+        (Step::Key(Key::ArrowDown), _) => (row.saturating_add(1)..=last_row)
+            .find(enabled)
+            .map(|row| (row, column)),
+        (Step::Key(Key::ArrowUp), _) => (0..row).rev().find(enabled).map(|row| (row, column)),
+        (Step::Key(Key::PageDown), _) => {
+            short_of(row.saturating_add(page).min(last_row), row, disabled).map(|r| (r, column))
         }
-        (Step::Key(Key::ArrowUp), _) => ((0..row).rev().find(enabled).unwrap_or(row), column),
-        (Step::Key(Key::PageDown), _) => (row.saturating_add(page.max(1)).min(last_row), column),
-        (Step::Key(Key::PageUp), _) => (row.saturating_sub(page.max(1)), column),
-        (Step::Key(Key::Home), _) => (row, 0),
-        (Step::Key(Key::End), _) => (row, last_column),
+        (Step::Key(Key::PageUp), _) => {
+            short_of(row.saturating_sub(page), row, disabled).map(|r| (r, column))
+        }
+        (Step::Corner { last: false }, _) => first_enabled.map(|row| (row, 0)),
+        (Step::Corner { last: true }, _) => (0..=last_row)
+            .rev()
+            .find(enabled)
+            .map(|row| (row, last_column)),
+        (Step::Key(Key::Home | Key::End | Key::ArrowRight | Key::ArrowLeft), _) if dead => None,
+        (Step::Key(Key::Home), _) => Some((row, 0)),
+        (Step::Key(Key::End), _) => Some((row, last_column)),
         (Step::Key(Key::ArrowRight), false) | (Step::Key(Key::ArrowLeft), true) => {
-            (row, next(column))
+            Some((row, next(column)))
         }
         (Step::Key(Key::ArrowLeft), false) | (Step::Key(Key::ArrowRight), true) => {
-            (row, column.saturating_sub(1))
+            Some((row, column.saturating_sub(1)))
         }
-        (Step::Key(Key::Space) | Step::Toggle, _) => return Some((row, column)),
+        (Step::Key(Key::Space), _) => return Moved::To((row, column)),
         (Step::Along { back: false }, _) => {
-            if column < last_column {
-                (row, column.saturating_add(1))
-            } else if row < last_row {
-                (row.saturating_add(1), 0)
+            if column < last_column && !dead {
+                Some((row, column.saturating_add(1)))
             } else {
-                (0, 0)
+                let below = (row.saturating_add(1)..=last_row).find(enabled);
+                match below {
+                    Some(row) => Some((row, 0)),
+                    None if enabled(&0) => Some((0, 0)),
+                    None => return Moved::Leaves,
+                }
             }
         }
-        (Step::Along { back: true }, _) => match (row.checked_sub(1), column.checked_sub(1)) {
-            (_, Some(column)) => (row, column),
-            (Some(row), None) => (row, last_column),
-            (None, None) => (last_row, last_column),
-        },
-        (Step::Key(_), _) => return None,
+        (Step::Along { back: true }, _) => {
+            if column > 0 && !dead {
+                Some((row, column.saturating_sub(1)))
+            } else {
+                match (0..row).rev().find(enabled) {
+                    Some(row) => Some((row, last_column)),
+                    None if enabled(&last_row) => Some((last_row, last_column)),
+                    None => return Moved::Leaves,
+                }
+            }
+        }
+        (Step::Key(_), _) => None,
     };
-    (to != (row, column)).then_some(to)
+    match to {
+        Some(to) if to != (row, column) => Moved::To(to),
+        _ => Moved::Stays,
+    }
 }
 
-/// The step `key` pressed with `modifiers` makes ([`moved`]); none for a key the table leaves to
-/// the application: every key with Alt or the Mac's Command held, and Down, Up, PageDown,
-/// PageUp, Home or End with Ctrl. Ctrl+Tab acts as Tab and Ctrl+Right as Right, as a
-/// row-selecting `QTableWidget`'s (kde-more.md K274 (1)), Ctrl+Shift+Tab and Ctrl+Left alike, not
-/// measured. Shift is read on Tab alone: Shift with another key, not measured, acts as the key
-/// without it.
-fn step_of(key: egui::Key, modifiers: egui::Modifiers) -> Option<Step> {
+/// The step `key` pressed with `modifiers` makes ([`moved`]), and whether Ctrl is held for it;
+/// none for a key the table leaves to the application: every key with Alt or the Mac's Command
+/// held. Ctrl with a key moves as the key without it (Ctrl+Space keeps the current item, as
+/// Space), and the row it chooses reports its click with Ctrl held, which the application turns
+/// the selection of over, as for a Ctrl+click (kde-more.md K274 (1), K275 (6), K277); Ctrl+Home
+/// and Ctrl+End go to the first and the last row (K275 (2)). Shift is read on Tab alone: Shift
+/// with another key, not measured, acts as the key without it.
+fn step_of(key: egui::Key, modifiers: egui::Modifiers) -> Option<(Step, bool)> {
     use egui::Key;
     if modifiers.alt || modifiers.mac_cmd {
         return None;
     }
     let ctrl = modifiers.ctrl;
-    Some(match key {
+    let step = match key {
         Key::Tab => Step::Along {
             back: modifiers.shift,
         },
-        Key::Space if ctrl => Step::Toggle,
-        Key::Space | Key::ArrowRight | Key::ArrowLeft => Step::Key(key),
-        Key::ArrowDown | Key::ArrowUp | Key::PageDown | Key::PageUp | Key::Home | Key::End
-            if !ctrl =>
-        {
-            Step::Key(key)
-        }
+        Key::Home if ctrl => Step::Corner { last: false },
+        Key::End if ctrl => Step::Corner { last: true },
+        Key::Space
+        | Key::ArrowRight
+        | Key::ArrowLeft
+        | Key::ArrowDown
+        | Key::ArrowUp
+        | Key::PageDown
+        | Key::PageUp
+        | Key::Home
+        | Key::End => Step::Key(key),
         _ => return None,
-    })
+    };
+    Some((step, ctrl))
 }
 
 /// The keys of this pass on a view whose current item `cursor` holds ([`moved`]), in the order
 /// they were pressed, each taken from egui's input so no widget of the table acts on it too,
-/// egui's move of its focus by Tab or an arrow called off, the rows `disabled` passed over:
-/// `cursor` with the item they leave current; whether one moved or chose it, and the row the
-/// last one chose and how.
+/// egui's move of its focus by Tab or an arrow called off, the rows `disabled` passed over; a Tab
+/// the view leaves ([`Moved::Leaves`]) is left in the input with the keys after it, and egui
+/// moves the focus on: `cursor` with the item they leave current; whether one moved or chose it,
+/// the row the last one chose and whether Ctrl was held for it, and where a Tab leaves, whether
+/// it is a Shift+Tab.
 fn take_keys(
     ui: &egui::Ui,
     cursor: &mut Cursor,
     (rows, rtl): (usize, bool),
     disabled: &[usize],
-) -> (bool, Option<(usize, Choice)>) {
-    let steps = ui.input_mut(|i| {
-        let mut steps = Vec::new();
+) -> (bool, Option<(usize, bool)>, Option<bool>) {
+    let shape = (rows, cursor.columns, cursor.page, rtl);
+    let (mut moved_any, mut chosen, mut moving, mut left) = (false, None, false, None);
+    ui.input_mut(|i| {
         i.events.retain(|event| {
             let egui::Event::Key {
                 key,
@@ -488,33 +651,58 @@ fn take_keys(
             else {
                 return true;
             };
-            let Some(step) = step_of(*key, *modifiers) else {
+            if left.is_some() {
+                return true;
+            }
+            let Some((step, ctrl)) = step_of(*key, *modifiers) else {
                 return true;
             };
-            steps.push(step);
+            moving |= step != Step::Key(egui::Key::Space);
+            match moved(step, cursor.current, shape, disabled) {
+                Moved::To(to) => {
+                    cursor.current = Some(to);
+                    moved_any = true;
+                    chosen = Some((to.0, ctrl));
+                }
+                Moved::Stays => {}
+                Moved::Leaves => {
+                    left = Some(modifiers.shift);
+                    return true;
+                }
+            }
             false
         });
-        steps
     });
-    let moves = |step: &Step| !matches!(step, Step::Key(egui::Key::Space) | Step::Toggle);
-    if steps.iter().any(moves) {
+    if moving && left.is_none() {
         ui.memory_mut(|memory| memory.move_focus(egui::FocusDirection::None));
     }
-    let (mut moved_any, mut chosen) = (false, None);
-    let shape = (rows, cursor.columns, cursor.page, rtl);
-    for step in steps {
-        if let Some(to) = moved(step, cursor.current, shape, disabled) {
-            cursor.current = Some(to);
-            moved_any = true;
-            let choice = if step == Step::Toggle {
-                Choice::Toggle
-            } else {
-                Choice::Select
-            };
-            chosen = Some((to.0, choice));
-        }
+    (moved_any, chosen, left)
+}
+
+/// Where a Tab leaves the table `table` (a Shift+Tab where `back`), the focus put on its last
+/// widget that takes the focus (its first), as the last pass laid them on `layer`, the cells of
+/// its `body` and the widgets inside its rectangle, so that egui's move of the focus goes on
+/// from there past the table's other widgets to the next widget after it (before it).
+fn leave(
+    ctx: &egui::Context,
+    layer: egui::LayerId,
+    (table, body): (Option<egui::Rect>, Option<egui::Id>),
+    back: bool,
+) {
+    let Some(table) = table else {
+        return;
+    };
+    let edge = ctx.viewport(|v| {
+        let laid = widgets_on(&v.prev_pass.widgets, layer);
+        let mut own = laid.iter().filter(|w| {
+            let inside = table.expand(1.0).contains_rect(w.rect);
+            w.enabled && w.sense.is_focusable() && (inside || Some(w.parent_id) == body)
+        });
+        if back { own.next() } else { own.next_back() }.map(|w| w.id)
+    });
+    if let Some(edge) = edge {
+        ctx.memory_mut(|memory| memory.request_focus(edge));
     }
-    (moved_any, chosen)
 }
 
 /// The resize lines egui_extras drew over the table's whole height in the shapes of `ui`'s layer
@@ -539,11 +727,11 @@ fn below_header(ui: &egui::Ui, first: egui::layers::ShapeIdx, header: egui::Rect
 /// [`Table::show`] in the `Role::List` scope `ui` of the installed `atlas`; `id` keys what one
 /// pass leaves the next: the frame's rectangle and whether a row was selected; `keep` what the
 /// table keeps of its columns and its current item, which last where widgets come and go before
-/// the table.
+/// the table; `changes` the rows inserted and removed since the last pass.
 fn show_themed<R>(
     ui: &mut egui::Ui,
     atlas: &ThemeAtlas,
-    (id, keep): (egui::Id, egui::Id),
+    (id, keep, changes): (egui::Id, egui::Id, &[Change]),
     (focused, given, backdrop): (Option<bool>, Given, egui::Color32),
     add: impl FnOnce(TableBuilder<'_>, &Look) -> R,
 ) -> R {
@@ -579,7 +767,14 @@ fn show_themed<R>(
         .data(|d| d.get_temp::<Cursor>(cursor_id))
         .unwrap_or_default();
     let mut cursor = kept;
-    let rows = given.row_count.unwrap_or(kept.rows);
+    // the disabled rows the body laid, which the keys pass over (kde-more.md K274 (6))
+    let disabled_id = keep.with("disabled");
+    let mut disabled_rows = ctx
+        .data(|d| d.get_temp::<Vec<usize>>(disabled_id))
+        .unwrap_or_default();
+    // rows inserted or removed move the current item with its row (kde-more.md K275 (7), K277)
+    let after_removal = changed(&mut cursor, &mut disabled_rows, changes, given.row_count);
+    let rows = given.row_count.unwrap_or(cursor.rows);
     // rows replaced, or the current one's gone, leave none current (kde-more.md K273 (5))
     let gone = cursor
         .current
@@ -596,23 +791,27 @@ fn show_themed<R>(
         .filter(|&held| held == stop || kept.body.is_some_and(|body| parent(held) == Some(body)));
     let keyed = ui.is_enabled() && holder.is_some();
     let rtl = r.context.direction == Direction::Rtl;
-    // the disabled rows the body laid, which the keys pass over (kde-more.md K274 (6))
-    let disabled_id = keep.with("disabled");
-    let disabled_rows = ctx
-        .data(|d| d.get_temp::<Vec<usize>>(disabled_id))
-        .unwrap_or_default();
     let row_count = given.row_count;
-    let (stepped, chosen) = if keyed {
+    let (mut stepped, mut chosen, left) = if keyed {
         take_keys(ui, &mut cursor, (rows, rtl), &disabled_rows)
     } else {
-        (false, None)
+        (false, None, None)
     };
+    if let Some(back) = left {
+        leave(&ctx, ui.layer_id(), (before, kept.body), back);
+    }
+    if after_removal && !replaced && !gone && chosen.is_none() {
+        stepped = true;
+        chosen = cursor.current.map(|(row, _)| (row, false));
+    }
     // the view taking the focus otherwise than by a press, with no current item, makes the first
-    // row's first cell current, unselected; a press on a row chooses it, one elsewhere leaves
-    // none
+    // row that is not disabled current, its first cell, unselected (kde-more.md K271 (1), K275
+    // (2): KDE's list; KDE's table makes none current where its first row is disabled, a defect
+    // not copied); a press on a row chooses it, one elsewhere leaves none
     let gained = focused && !kept.focused && !kept.pressed;
-    if gained && cursor.current.is_none() && rows > 0 {
-        cursor.current = Some((0, 0));
+    if gained && cursor.current.is_none() {
+        let first = (0..rows).find(|row| !disabled_rows.contains(row));
+        cursor.current = first.map(|row| (row, 0));
     }
     let by_key = held.is_some_and(|held| native_theme_egui::focus_by_key(&ctx, held));
     // a key's choice waits for its row, the current row the body scrolls to, to be laid (a body
@@ -848,6 +1047,8 @@ fn show_themed<R>(
             row_pressed: Cell::new(false),
             laid_rows: RefCell::new(Vec::new()),
             disabled_pressed: Cell::new(false),
+            key_clicks: RefCell::new(Vec::new()),
+            current_dead: Cell::new(false),
         };
         let bars = ScrollBars::begin(ui);
         let first = ctx.graphics_mut(|graphics| graphics.entry(ui.layer_id()).next_idx());
@@ -945,16 +1146,17 @@ fn show_themed<R>(
         }
         let mut pressed = bars.paint(ui, focused) || look.disabled_pressed.get();
         let any_pressed = ui.input(|i| i.pointer.any_pressed());
-        // a press on a header section gives the view the focus and leaves no item current, as a
-        // row-selecting `QTableWidget`'s (kde-more.md K274 (3)); a press on the scroll bar leaves
-        // the current item as it was
+        // a press on a header section, or on the handle between two, gives the view the focus and
+        // leaves the current item and the selection as they were, none current where none was, as
+        // a row-selecting `QTableWidget`'s (kde-more.md K274 (3), K276 (1), (2)); a press on the
+        // scroll bar the same (K273 (2), K276 (4))
         let header_pressed = look
             .header
             .get()
             .is_some_and(|header| any_pressed && ui.rect_contains_pointer(header));
         pressed |= header_pressed;
-        // the view's empty room under its last row takes the focus as its header does
-        // (kde-more.md K271), and leaves no item current
+        // the view's empty room under its last row takes the focus as its header does, the
+        // current item kept (kde-more.md K271 (1), K276 (5))
         let rows_end = look
             .pending
             .borrow()
@@ -969,11 +1171,6 @@ fn show_themed<R>(
         pressed |= any_pressed && empty.height() > 0.0 && ui.rect_contains_pointer(empty);
         let mut left = look.cursor.get();
         left.pressed = pressed || look.row_pressed.get();
-        if header_pressed {
-            left.current = None;
-            left.chosen = None;
-            left.follow = false;
-        }
         ctx.data_mut(|d| d.insert_temp(cursor_id, left));
         // the disabled rows: those this pass laid as it laid them, the others as earlier passes
         // left them, none once the rows are replaced
@@ -1079,15 +1276,17 @@ fn show_themed<R>(
         let table = ui.min_rect();
         // egui drops the focus of a widget a pass does not lay: while the current cell waits to
         // be laid, or where the cell that held the focus is gone (scrolled out of the rows a body
-        // lays, its rows replaced), the view's own stop takes it, so that the view keeps the
-        // focus and the keys
+        // lays, its rows replaced), or where the current cell lies in a disabled row, which takes
+        // no focus (kde-more.md K275 (5)), the view's own stop takes it, so that the view keeps
+        // the focus and the keys
         if own_focus
             && let Some(holder) = holder
             && ctx.memory(egui::Memory::focused) == Some(holder)
         {
             let laid =
                 holder == stop || ctx.viewport(|v| v.this_pass.widgets.get(holder).is_some());
-            if left.follow || !laid {
+            let dead_cell = holder != stop && look.current_dead.get();
+            if left.follow || !laid || dead_cell {
                 ctx.memory_mut(|memory| memory.request_focus(stop));
             }
         }
@@ -1678,6 +1877,12 @@ pub struct Look {
     laid_rows: RefCell<Vec<(usize, bool)>>,
     /// Whether the pointer went down on a disabled row of an enabled view this pass.
     disabled_pressed: Cell<bool>,
+    /// The rows a key's choice reported as clicked this pass, each its response's id and
+    /// whether Ctrl was held for the key ([`Rows::clicked_with_ctrl`]).
+    key_clicks: RefCell<Vec<(egui::Id, bool)>>,
+    /// Whether the current item lies in a disabled row of an enabled view this pass, whose cell
+    /// takes no focus.
+    current_dead: Cell<bool>,
 }
 
 /// The indices `0..count` in the order a row's cells are laid: from right to left (`rtl`) the
@@ -1718,28 +1923,6 @@ fn laid_cells(
             .map(|widget| widget.rect)
             .reduce(egui::Rect::union)
     })
-}
-
-/// `list.item_focus`'s fill and line, `part` asked for the current item, in the item's box
-/// `rect` inset by its margin and rounded by its corners; none where it states neither.
-fn item_focus_shapes(
-    painter: &egui::Painter,
-    part: &PartStyle,
-    rect: egui::Rect,
-) -> Vec<egui::Shape> {
-    let fill = reads::fill_of(part, "list.item_focus(FOCUSED).fill")
-        .ok()
-        .flatten();
-    let line = match (reads::stroke_width_of(part), reads::stroke_color_of(part)) {
-        (Some(width), Some(colour)) if width > 0.0 => egui::Stroke::new(width, colour),
-        _ => egui::Stroke::NONE,
-    };
-    if fill.is_none() && line.is_empty() {
-        return Vec::new();
-    }
-    let square = egui::CornerRadius::ZERO;
-    let corners = reads::radius_of(part).map_or(square, |radius| to_corner_radius(square, radius));
-    Outline::Box(inset(rect, part), corners).shapes(painter, fill, line, under_line(part))
 }
 
 /// `layout` mirrored: from right to left where it runs from left to right and the other way, its
@@ -1805,6 +1988,9 @@ struct Pending {
     /// Where the row holds the current item of a focused view, the query of `list.item_focus`
     /// and the current cell's rectangle.
     current: Option<(ListQuery, egui::Rect)>,
+    /// Where the hover is one cell's, the row not selected, the query of the cell's highlight
+    /// and its rectangle.
+    hovered_cell: Option<(ListQuery, egui::Rect)>,
     striped: bool,
     selected: bool,
     hovered: bool,
@@ -1853,6 +2039,8 @@ impl Look {
             row_pressed: Cell::new(false),
             laid_rows: RefCell::new(Vec::new()),
             disabled_pressed: Cell::new(false),
+            key_clicks: RefCell::new(Vec::new()),
+            current_dead: Cell::new(false),
         }
     }
 
@@ -2515,15 +2703,41 @@ impl Look {
             }
             None => {}
         }
-        let highlight = r.list.highlight(row.query);
         let (hover, select) = self.own_fills;
         let own = if row.selected {
             Some(select)
-        } else if row.hovered {
+        } else if row.hovered && row.hovered_cell.is_none() {
             Some(hover)
         } else {
             None
         };
+        shapes.extend(self.highlight_shapes(r, row.query, rect, own));
+        if let Some((q, cell)) = row.hovered_cell {
+            let own = row.hovered.then_some(hover);
+            shapes.extend(self.highlight_shapes(r, q, cell.intersect(rect), own));
+        }
+        if let Some((q, cell)) = row.current {
+            shapes.extend(item_focus_shapes(
+                &self.measure,
+                &r.list.item_focus(q),
+                cell.intersect(rect),
+                "list.item_focus(FOCUSED).fill",
+            ));
+        }
+        shapes
+    }
+
+    /// `list.highlight`'s fill and line asked with `q` in `rect` with its margin and corners,
+    /// where it states no fill `own`.
+    fn highlight_shapes(
+        &self,
+        r: &ResolvedTheme,
+        q: ListQuery,
+        rect: egui::Rect,
+        own: Option<egui::Color32>,
+    ) -> Vec<egui::Shape> {
+        let square = egui::CornerRadius::ZERO;
+        let highlight = r.list.highlight(q);
         let fill = reads::fill_of(&highlight, "list.highlight(HOVER).fill")
             .ok()
             .flatten()
@@ -2539,15 +2753,7 @@ impl Look {
             _ => egui::Stroke::NONE,
         };
         let lit = Outline::Box(lit, corners);
-        shapes.extend(lit.shapes(&self.measure, fill, line, under_line(&highlight)));
-        if let Some((q, cell)) = row.current {
-            shapes.extend(item_focus_shapes(
-                &self.measure,
-                &r.list.item_focus(q),
-                cell.intersect(rect),
-            ));
-        }
-        shapes
+        lit.shapes(&self.measure, fill, line, under_line(&highlight))
     }
 }
 
@@ -2616,56 +2822,66 @@ impl Rows<'_> {
     /// `list.row(NONE; alternate)`), else in a striped table the scope's stripe
     /// (`table_stripe_fill`) on the body's second, fourth and following rows (an odd
     /// `TableRow::index`, as Qt's views alternate, with a header or without); then
-    /// `list.highlight` of its state, `HOVER` under the pointer in a table that senses clicks,
-    /// `PRESSED`, `SELECTED` where `selected`, `UNFOCUSED_VIEW` in a view without the focus and
-    /// `DISABLED` in a disabled one,
-    /// with its margin, corners and line; where the theme states no highlight fill, egui's own
-    /// hovered or selected row fill; over them, where the row holds the view's current item and
-    /// the view holds the focus in an active window, `list.item_focus` asked with the
-    /// highlight's flags and `FOCUSED`, `FOCUS_VISIBLE` too where a key gave the focus, its fill
-    /// and line round the current cell less its margin, rounded by its corners (kde-more.md K267:
-    /// under kde-breeze dark a 1 px #23262a line 2 inside the cell's sides and 1 inside its top
-    /// and bottom, on an unselected row alone); no row or cell of the table carries a leading
-    /// icon of its own (a cell's contents are the application's), so the box is the whole cell;
-    /// the fills cut to the table's rectangle, as egui_extras cuts its own. A press on the row
-    /// focuses it.
+    /// `list.highlight` of its state, `PRESSED`, `SELECTED` where `selected`, `UNFOCUSED_VIEW` in
+    /// a view without the focus and `DISABLED` in a disabled one, with its margin, corners and
+    /// line; `HOVER` under the pointer in a table that senses clicks, on the cell under it alone
+    /// where the row is not selected, the rest of the row as at rest, as a table's in Breeze
+    /// (kde-more.md K275 (1)), and on a selected row, not measured, on the whole row; where the
+    /// theme states no highlight fill, egui's own hovered or selected row fill; over them, where
+    /// the row holds the view's current item and the view holds the focus in an active window,
+    /// `list.item_focus` asked with the highlight's flags and `FOCUSED`, `FOCUS_VISIBLE` too where
+    /// a key gave the focus, its fill and line round the current cell less its margin, rounded by
+    /// its corners (kde-more.md K267: under kde-breeze dark a 1 px #23262a line 2 inside the
+    /// cell's sides and 1 inside its top and bottom, on an unselected row alone); no row or cell
+    /// of the table carries a leading icon of its own (a cell's contents are the application's),
+    /// so the box is the whole cell; the fills cut to the table's rectangle, as egui_extras cuts
+    /// its own. A press on the row focuses it.
     ///
     /// The current item (kde-more.md K271, K273), a cell, is the table's, kept from pass to pass
     /// whatever the selection, under every preset (the other platforms' rules are 0.8.4's): a
     /// press on a cell makes it current, the one the press began on, or the nearest across where
-    /// it began between two; the view taking the focus
-    /// otherwise (a Tab or Shift+Tab into it, a widget of it focused by the program, the window
-    /// activated) with none current makes the first row's first cell current, unselected; a
-    /// press on the view's empty room under its rows or on its scroll bar gives the view the
-    /// focus and leaves none current where none was; a press on a header section or on a
-    /// disabled row ([`Rows::disabled_row`]) gives the view the focus and leaves none current,
-    /// as a row-selecting `QTableWidget`'s (kde-more.md K274). Rows replaced
-    /// ([`Table::rows_key`]) leave none.
+    /// it began between two; the view taking the focus otherwise (a Tab or Shift+Tab into it, a
+    /// widget of it focused by the program, the window activated) with none current makes the
+    /// first row that is not disabled current, its first cell, unselected (kde-more.md K274 (1),
+    /// K275 (2); where the first row is disabled KDE's table makes none current, a defect not
+    /// copied: the README's Limits); a press on the view's empty room under its rows, on its
+    /// scroll bar, on a header section or the handle between two, or on a disabled row
+    /// ([`Rows::disabled_row`]) gives the view the focus and leaves the current item and the
+    /// selection as they were, none current where none was, as a row-selecting `QTableWidget`'s
+    /// (kde-more.md K271 (1), K273 (2), K274 (3), (6), K276); the keys then act from the current
+    /// item, scrolling it into view. Rows replaced ([`Table::rows_key`]) leave none; rows
+    /// inserted or removed move it with its row ([`Table::rows_inserted`],
+    /// [`Table::rows_removed`]).
     /// While a cell of the body or the view itself holds egui's focus, the table takes these keys
     /// from it, in the order they were pressed, none with Alt held: Down and Up move to the
-    /// next row below and above that is not disabled, PageDown and PageUp a view's rows
-    /// further, Home and End to the row's first and last cell, Right and Left to the cell beside
-    /// it as the view shows it (from right to left Left to the next column), Tab and Shift+Tab
-    /// to the next and the last cell along the rows, from a row's last cell to the next row's
-    /// first and from the last cell to the first (so Tab does not leave the table, as it does
-    /// not a `QTableWidget`; a table of no rows that holds the focus keeps Tab too, which a
-    /// `QTableWidget` of no rows was not measured for), and Space keeps it where it is, each
-    /// choosing its row; Ctrl+Tab and Ctrl+Right act as Tab and Right (kde-more.md K274),
-    /// Ctrl+Shift+Tab and Ctrl+Left alike, not measured; Shift with another key than Tab, not
-    /// measured, acts as the key alone, and Ctrl with Down, Up, PageDown, PageUp, Home or End is
-    /// left to the application; Ctrl+Space chooses the current row with Ctrl held, which a
-    /// `QTableWidget` turns over the selection of; at an edge a key changes nothing; with none
-    /// current every moving key makes the first row's first cell current, choosing its row, and
-    /// Space and Ctrl+Space do nothing. A row so chosen reports a click (`Response::clicked`),
-    /// as egui's own widgets report Space, a disabled one none, and one selected already none
-    /// but for Ctrl+Space, and the application selects it as it selects a clicked row, and turns
-    /// its selection over where Ctrl is held (`Modifiers::ctrl`), as for a Ctrl+click; the
-    /// body scrolls to the current row (`TableBuilder::scroll_to_row`), and
-    /// egui's focus goes to the current cell. In a body that lays the rows in view alone, the row
-    /// reports the click and its cell takes the focus in the first pass that lays it, the view
-    /// holding the focus until then, as it does where the cell that held it is scrolled out of
-    /// the rows laid or its rows are replaced. The last row is [`Table::row_count`]'s, else the
-    /// last the last pass laid.
+    /// next row below and above that is not disabled; PageDown and PageUp the rows wholly in view
+    /// further, Ctrl+Home to the first row's first cell and Ctrl+End to the last row's last, each
+    /// where that row is disabled to the nearest one short of it that is not (kde-more.md K274
+    /// (1), K275 (2)); Home and End to the row's first and last cell, Right and Left to the cell
+    /// beside it as the view shows it (from right to left Left to the next column), none of these
+    /// four from a disabled current row (K277); Tab and Shift+Tab to the next and the last cell
+    /// along the rows, from a row's last cell to the next row's first that is not disabled, and
+    /// from the last cell to the first and back, where the view lets the key go on to the next
+    /// widget, the current item and the selection kept, if that cell's row is disabled (K271
+    /// (5), K275 (2), K277; a table of no rows that holds the focus keeps Tab, which a
+    /// `QTableWidget` of no rows was not measured for); and Space keeps it where it is, each
+    /// choosing its row. Ctrl with a key moves as the key alone and chooses the row with Ctrl
+    /// held, which the application turns the selection of over, as for a Ctrl+click: Ctrl+Right
+    /// or Ctrl+Tab in the selected row deselects it, Ctrl+Down onto another row selects it
+    /// (kde-more.md K274 (1), K275 (6), K277); with Ctrl the other keys are not measured. Shift
+    /// with another key than Tab, not measured, acts as the key alone. At an edge a key changes
+    /// nothing; with none current every moving key makes the first row that is not disabled
+    /// current, its first cell, choosing its row (K271 (6), K277), and Space and Ctrl+Space do
+    /// nothing; with every row disabled no row is made current (K275 (4)). A row so chosen
+    /// reports a click (`Response::clicked`), as egui's own widgets report Space, a disabled one
+    /// none, and the application selects it alone as it selects a clicked row (a row selected
+    /// already too, K276 (6)), and turns its selection over where Ctrl is held
+    /// ([`Rows::clicked_with_ctrl`]); the body scrolls to the current row only as far as shows it
+    /// (`TableBuilder::scroll_to_row`), and egui's focus goes to the current cell. In a body that
+    /// lays the rows in view alone, the row reports the click and its cell takes the focus in the
+    /// first pass that lays it, the view holding the focus until then, as it does where the cell
+    /// that held it is scrolled out of the rows laid or its rows are replaced. The last row is
+    /// [`Table::row_count`]'s, else the last the last pass laid.
     ///
     /// A row given no cell gets one empty cell, as egui_extras answers for a row only
     /// through its cells; in a table without columns it is no row, and answers with an empty
@@ -2681,14 +2897,21 @@ impl Rows<'_> {
     }
 
     /// A row that cannot be chosen in a view whose others can: [`Rows::row`] with its `list.row`
-    /// and `list.highlight` `DISABLED`, `HOVER` too under the pointer, never selected; what `add`
-    /// lays in its cells ([`DisabledRow::col`]) is disabled. Its response is not enabled and
-    /// reports no click; a press on it gives an enabled view the focus and leaves no item
-    /// current, and Down and Up pass over it (kde-more.md K274 (6)), once a pass has laid it: a
-    /// body that lays the rows in view alone tells the table of no row it has not laid. Another
-    /// key that moves the current item onto it (Home, End, PageDown, PageUp, Tab, a first row
-    /// made current as the view takes the focus, not measured) chooses nothing, and the item is
-    /// not ringed there.
+    /// and `list.highlight` `DISABLED`, `HOVER` too on the cell under the pointer (a press
+    /// counting as the hover), never selected, whatever the application holds selected
+    /// (kde-more.md K275 (1)); what `add` lays in its cells ([`DisabledRow::col`]) is disabled.
+    /// Its response is not enabled and reports no click; a press on it gives an enabled view the
+    /// focus and leaves the current item and the selection as they were (K274 (6), K276 (3)).
+    /// No key and no taking of the focus makes it current: Down, Up, Tab and Shift+Tab pass over
+    /// it, PageDown, PageUp, Ctrl+Home and Ctrl+End stop short of it ([`Rows::row`]), and the
+    /// view taking the focus makes the first row that is not disabled current, once a pass has
+    /// laid it: a
+    /// body that lays the rows in view alone tells the table of no row it has not laid. A
+    /// current row disabled later stays current, its cell ringed while the view has the focus
+    /// by `list.item_focus` asked with `DISABLED` too (under kde-breeze #222528 dark, #fafcfe
+    /// light), and its cell gives the focus to the view's own stop; Space and Ctrl+Space on it
+    /// choose nothing, Home, End, Left and Right change nothing, and Down, Up, Tab and the page
+    /// keys go on from its place (K275 (5), K277).
     pub fn disabled_row(
         &self,
         row: TableRow<'_, '_>,
@@ -2786,44 +3009,54 @@ impl Rows<'_> {
                 state = state.union(WidgetState::UNFOCUSED_VIEW);
             }
         }
-        let current = self.track(index, &response, (before, laid), pressed);
-        // a press on a disabled row of an enabled view gives the view the focus and leaves no
-        // item current (kde-more.md K274 (6))
         let dead = disabled && !self.disabled;
+        let (current, cells) = self.track(index, &response, (before, laid), (pressed, dead));
+        // a press on a disabled row of an enabled view gives the view the focus and leaves the
+        // current item and the selection as they were, none current where none was (kde-more.md
+        // K274 (6), K276 (3))
         self.look.laid_rows.borrow_mut().push((index, dead));
         if dead && within && ctx.input(|i| i.pointer.any_pressed()) {
             self.look.disabled_pressed.set(true);
-            let mut cursor = self.look.cursor.get();
-            cursor.current = None;
-            cursor.chosen = None;
-            cursor.follow = false;
-            self.look.cursor.set(cursor);
         }
         // a row a key chose reports a click, as egui's own widgets report Space (kde-more.md
-        // K271), a disabled one none; a moving key or Space reports none on a row selected
-        // already, so that the click, which the application turns the selection of over where
-        // Ctrl is held, keeps it selected after Ctrl+Tab or Ctrl+Right (kde-more.md K274 (1))
+        // K271), a disabled one none, and with Ctrl held where Ctrl was held for the key
+        // ([`Rows::clicked_with_ctrl`]): the application selects the row alone, a row selected
+        // already too (K276 (6)), and with Ctrl turns its selection over (K274 (1), K275 (6),
+        // K277)
         let mut cursor = self.look.cursor.get();
-        if let Some((_, choice)) = cursor.chosen.filter(|&(row, _)| row == index) {
+        if let Some((_, ctrl)) = cursor.chosen.filter(|&(row, _)| row == index) {
             cursor.chosen = None;
             self.look.cursor.set(cursor);
-            if !disabled && (choice == Choice::Toggle || !selected) {
+            if !disabled {
                 response.flags.set(Flags::FAKE_PRIMARY_CLICKED, true);
+                self.look.key_clicks.borrow_mut().push((response.id, ctrl));
             }
         }
+        // the hover on a row that is not selected is its cell's under the pointer, the rest of
+        // the row as at rest, as a table's in Breeze, in a disabled row too (kde-more.md K275
+        // (1)); a selected row's, not measured, the whole row's
+        let pointer = ctx.input(|i| i.pointer.hover_pos());
+        let hovered_cell = pointer
+            .filter(|_| hovered && !selected)
+            .and_then(|at| nearest_cell(&cells, at.x));
+        let row_state = if hovered_cell.is_some() {
+            state.difference(WidgetState::HOVER)
+        } else {
+            state
+        };
         // the current item of a focused view in an active window, its cell ringed by
         // `list.item_focus` asked with the highlight's flags and `FOCUSED`, and `FOCUS_VISIBLE`
-        // where a key gave the focus (kde-more.md K267)
-        let current = current
-            .filter(|_| !disabled)
-            .zip(self.look.ring)
-            .map(|(cell, by_key)| {
-                let mut flags = WidgetState::FOCUSED;
-                if by_key {
-                    flags = flags.union(WidgetState::FOCUS_VISIBLE);
-                }
-                (query(state.union(flags), striped), cell)
-            });
+        // where a key gave the focus (kde-more.md K267); with `DISABLED` on a disabled row, never
+        // drawn selected (K275 (1), (5))
+        let current = current.zip(self.look.ring).map(|(cell, by_key)| {
+            let mut flags = WidgetState::FOCUSED;
+            if by_key {
+                flags = flags.union(WidgetState::FOCUS_VISIBLE);
+            }
+            let under = hovered_cell == Some(cell);
+            let cell_state = if under { state } else { row_state };
+            (query(cell_state.union(flags), striped), cell)
+        });
         let below = self
             .row_lines
             .then(|| ctx.graphics_mut(|graphics| graphics.entry(layer).next_idx()));
@@ -2831,8 +3064,9 @@ impl Rows<'_> {
             slot,
             around: (above, below),
             rect: laid,
-            query: query(state, striped),
+            query: query(row_state, striped),
             current,
+            hovered_cell: hovered_cell.map(|cell| (query(state, striped), cell)),
             striped,
             selected,
             // egui's own fill under the pointer is an enabled row's
@@ -2841,21 +3075,48 @@ impl Rows<'_> {
         response
     }
 
+    /// Whether `response`'s click this pass was made with Ctrl held, which the application turns
+    /// the row's selection over by: a key's choice as the key was pressed, which a body that lays
+    /// the rows in view alone reports in a later pass, where it lays the row; a press's as the
+    /// pass holds it (`Modifiers::ctrl`).
+    pub fn clicked_with_ctrl(&self, response: &egui::Response) -> bool {
+        let key = self
+            .look
+            .key_clicks
+            .borrow()
+            .iter()
+            .find(|(id, _)| *id == response.id)
+            .map(|&(_, ctrl)| ctrl);
+        key.unwrap_or_else(|| response.ctx.input(|i| i.modifiers.ctrl))
+    }
+
+    /// Whether `response`'s click this pass is a key's choice ([`Rows::row`]), not a press: an
+    /// application that selects several rows, as a `QTableWidget` in `ExtendedSelection`, selects
+    /// the row alone on a key's click without Ctrl and leaves the selection as it is on one with
+    /// Ctrl (kde-more.md K276 (6)), where a Ctrl+click turns the row's selection over.
+    pub fn clicked_by_key(&self, response: &egui::Response) -> bool {
+        let key_clicks = self.look.key_clicks.borrow();
+        key_clicks.iter().any(|(id, _)| *id == response.id)
+    }
+
     /// The current item's part of the row `index`, laid with `response` from the `before`th
     /// widget of the body's layer on, its cells' rectangle `laid`: counts the row in what the
     /// body laid ([`Cursor`]); where the pointer went down on it (`pressed`), the cell it went
     /// down on becomes current; where the current item lies in the row, egui's focus goes to its
-    /// cell where [`Look::follow`] asks for it, and its cell's rectangle is answered.
+    /// cell where [`Cursor::follow`] asks for it, but in a `dead` row, a disabled row of an
+    /// enabled view, and its cell's rectangle is answered; and the rectangles of the row's cells
+    /// in their order.
     fn track(
         &self,
         index: usize,
         response: &egui::Response,
         (before, laid): (usize, egui::Rect),
-        pressed: bool,
-    ) -> Option<egui::Rect> {
+        (pressed, dead): (bool, bool),
+    ) -> (Option<egui::Rect>, Vec<egui::Rect>) {
         let ctx = self.painter.ctx();
         let layer = self.painter.layer_id();
         let (cells, parent) = row_cells(ctx, layer, before, response.id);
+        let rects = cells.iter().map(|&(_, rect)| rect).collect();
         let mut cursor = self.look.cursor.get();
         cursor.rows = cursor.rows.max(index.saturating_add(1));
         cursor.columns = cursor.columns.max(cells.len());
@@ -2900,12 +3161,27 @@ impl Rows<'_> {
             cursor.follow = false;
         }
         self.look.cursor.set(cursor);
-        let (cell, rect) = found?;
-        if follow && !ctx.memory(|m| m.has_focus(cell)) {
+        let Some((cell, rect)) = found else {
+            return (None, rects);
+        };
+        // a disabled row's cell takes no focus: the view's own stop holds it
+        // ([`show_themed`]), the keys acting from the row
+        if dead {
+            self.look.current_dead.set(true);
+        } else if follow && !ctx.memory(|m| m.has_focus(cell)) {
             ctx.memory_mut(|m| m.request_focus(cell));
         }
-        Some(rect)
+        (Some(rect), rects)
     }
+}
+
+/// The cell of `cells` across from `x`, or the nearest one across where `x` lies between two.
+fn nearest_cell(cells: &[egui::Rect], x: f32) -> Option<egui::Rect> {
+    let off = |rect: &egui::Rect| (rect.x_range().clamp(x) - x).abs();
+    cells
+        .iter()
+        .copied()
+        .min_by(|a, b| off(a).total_cmp(&off(b)))
 }
 
 /// The cells of a row as this pass laid them, in their order: the widgets added on `layer` from
@@ -2969,31 +3245,6 @@ impl DisabledRow<'_, '_, '_> {
             add(ui);
         })
     }
-}
-
-/// `rect` inset by `part`'s margin where stated, a side that is not a length not inset.
-fn inset(rect: egui::Rect, part: &PartStyle) -> egui::Rect {
-    let m = part.margin;
-    let side = |bit: PartStated, v: f32| {
-        part.stated
-            .contains(bit)
-            .then_some(v)
-            .and_then(scope::length)
-    };
-    let mut lit = rect;
-    if let Some(v) = side(PartStated::MARGIN_LEFT, m.left) {
-        lit.min.x += v;
-    }
-    if let Some(v) = side(PartStated::MARGIN_TOP, m.top) {
-        lit.min.y += v;
-    }
-    if let Some(v) = side(PartStated::MARGIN_RIGHT, m.right) {
-        lit.max.x -= v;
-    }
-    if let Some(v) = side(PartStated::MARGIN_BOTTOM, m.bottom) {
-        lit.max.y -= v;
-    }
-    lit
 }
 
 /// A row's AccessKit node, on the first cell's: a row, selected or not, disabled where the

@@ -32,8 +32,22 @@ struct Window {
     lazy: bool,
     /// Whether a label stands before the table.
     label: Cell<bool>,
-    /// The row laid disabled ([`Rows::disabled_row`]).
-    disabled: Cell<Option<usize>>,
+    /// The rows laid disabled ([`Rows::disabled_row`]).
+    disabled: RefCell<Vec<usize>>,
+    /// Whether the application selects several rows, as an `ExtendedSelection` view: a click
+    /// selects its row alone, a Ctrl+click turns it over, a key's choice with Ctrl leaves the
+    /// selection (kde-more.md K276 (6)); the rows in `several`.
+    multi: Cell<bool>,
+    several: RefCell<std::collections::BTreeSet<usize>>,
+    /// The rows inserted (`true`) or removed since the last pass, told the table once
+    /// ([`Table::rows_inserted`], [`Table::rows_removed`]).
+    changes: RefCell<Vec<(bool, usize, usize)>>,
+    /// The body's view's height.
+    height: Cell<f32>,
+    /// Whether the columns are resizable, each 80 points wide at first.
+    resizable: Cell<bool>,
+    /// The body's view, as the last pass clipped it.
+    view: RefCell<egui::Rect>,
     out: egui::FullOutput,
 }
 
@@ -74,7 +88,13 @@ impl Window {
             data: Cell::new((rows, 0)),
             lazy,
             label: Cell::new(false),
-            disabled: Cell::new(None),
+            disabled: RefCell::new(Vec::new()),
+            multi: Cell::new(false),
+            several: RefCell::new(std::collections::BTreeSet::new()),
+            changes: RefCell::new(Vec::new()),
+            height: Cell::new(220.0),
+            resizable: Cell::new(false),
+            view: RefCell::new(egui::Rect::NOTHING),
             out: egui::FullOutput::default(),
         };
         window.settle(idle());
@@ -88,6 +108,23 @@ impl Window {
         self.settle(idle());
     }
 
+    /// `count` rows inserted at `at` (`inserted`) or removed from `at` on, told the table in the
+    /// next pass, the data's key kept.
+    fn change(&mut self, inserted: bool, at: usize, count: usize) {
+        let (rows, key) = self.data.get();
+        let rows = if inserted { rows + count } else { rows - count };
+        self.data.set((rows, key));
+        self.changes.borrow_mut().push((inserted, at, count));
+        self.settle(idle());
+    }
+
+    /// Whether the row's cells lie wholly in the body's view.
+    fn in_view(&self, row: usize) -> Result<bool, String> {
+        let cell = self.cell(row, 0)?;
+        let view = *self.view.borrow();
+        Ok(cell.top() >= view.top() - 0.5 && cell.bottom() <= view.bottom() + 0.5)
+    }
+
     /// The highest row laid in the last pass.
     fn last_laid(&self) -> Option<usize> {
         self.cells.borrow().keys().next_back().copied()
@@ -99,21 +136,34 @@ impl Window {
         self.titles.borrow_mut().clear();
         self.buttons.borrow_mut().clear();
         let (count, key) = self.data.get();
+        let changes = self.changes.take();
+        let height = self.height.get();
+        let column = if self.resizable.get() {
+            tables::Column::initial(80.0).resizable(true)
+        } else {
+            tables::Column::exact(80.0)
+        };
         self.out = pass(&self.ctx, input, |ui| {
-            let ctrl = ui.input(|i| i.modifiers.ctrl);
             self.buttons.borrow_mut().push(ui.button("before"));
             if self.label.get() {
                 ui.label("a label before the table");
             }
             let shown = ui.scope(|ui| {
-                let table = Table::new(ui).row_count(count).rows_key(key);
+                let mut table = Table::new(ui).row_count(count).rows_key(key);
+                for &(inserted, at, n) in &changes {
+                    table = if inserted {
+                        table.rows_inserted(at, n)
+                    } else {
+                        table.rows_removed(at, n)
+                    };
+                }
                 table.show(|builder, look| {
                     let builder = builder
                         .sense(egui::Sense::click())
                         .auto_shrink(false)
-                        .min_scrolled_height(220.0)
-                        .max_scroll_height(220.0);
-                    look.columns(builder, [tables::Column::exact(80.0); COLUMNS])
+                        .min_scrolled_height(height)
+                        .max_scroll_height(height);
+                    look.columns(builder, [column; COLUMNS])
                         .header(look.header_height(), |mut row| {
                             let mut titles = Vec::new();
                             look.each_col(&mut row, COLUMNS, |row, j| {
@@ -124,13 +174,14 @@ impl Window {
                             self.titles.borrow_mut().extend(titles);
                         })
                         .body(|mut body| {
+                            *self.view.borrow_mut() = body.ui_mut().clip_rect();
                             let rows: Rows<'_> = look.body(&mut body);
                             let height = look.row_height();
                             if self.lazy {
-                                body.rows(height, count, |row| self.row(&rows, look, row, ctrl));
+                                body.rows(height, count, |row| self.row(&rows, look, row));
                             } else {
                                 for _ in 0..count {
-                                    body.row(height, |row| self.row(&rows, look, row, ctrl));
+                                    body.row(height, |row| self.row(&rows, look, row));
                                 }
                             }
                         });
@@ -141,13 +192,18 @@ impl Window {
         });
     }
 
-    /// A body row, its cells kept; a click selects it, a Ctrl+click on the selected row clears
-    /// the selection.
-    fn row(&self, rows: &Rows<'_>, look: &tables::Look, row: TableRow<'_, '_>, ctrl: bool) {
+    /// A body row, its cells kept; a click selects it, a Ctrl+click turns its selection over;
+    /// where the application selects several rows, a key's choice with Ctrl leaves them.
+    fn row(&self, rows: &Rows<'_>, look: &tables::Look, row: TableRow<'_, '_>) {
         let i = row.index();
-        let chosen = *self.selected.borrow() == Some(i);
+        let multi = self.multi.get();
+        let chosen = if multi {
+            self.several.borrow().contains(&i)
+        } else {
+            *self.selected.borrow() == Some(i)
+        };
         let mut cells = Vec::new();
-        let response = if self.disabled.get() == Some(i) {
+        let response = if self.disabled.borrow().contains(&i) {
             rows.disabled_row(row, |row| {
                 row.each_col(COLUMNS, |row, j| {
                     let (_, cell) = row.col(|ui| {
@@ -169,7 +225,22 @@ impl Window {
         cells.sort_by_key(|(j, _)| *j);
         let cells = cells.into_iter().map(|(_, cell)| cell).collect();
         self.cells.borrow_mut().insert(i, cells);
-        if response.clicked() {
+        if !response.clicked() {
+            return;
+        }
+        let ctrl = rows.clicked_with_ctrl(&response);
+        if multi {
+            let mut several = self.several.borrow_mut();
+            match (ctrl, rows.clicked_by_key(&response)) {
+                (false, _) => *several = [i].into(),
+                (true, true) => {}
+                (true, false) => {
+                    if !several.remove(&i) {
+                        several.insert(i);
+                    }
+                }
+            }
+        } else {
             let mut selected = self.selected.borrow_mut();
             *selected = if ctrl && *selected == Some(i) {
                 None
@@ -375,7 +446,11 @@ impl Window {
     /// The cells ringed in K267's line, #23262a 2 inside the cell's left side and its right,
     /// at its middle, the column inside it not.
     fn ringed(&self) -> Result<Vec<(usize, usize)>, String> {
-        let ring = egui::Color32::from_rgb(0x23, 0x26, 0x2a);
+        self.ringed_in(egui::Color32::from_rgb(0x23, 0x26, 0x2a))
+    }
+
+    /// The cells ringed in `ring`, as [`Window::ringed`].
+    fn ringed_in(&self, ring: egui::Color32) -> Result<Vec<(usize, usize)>, String> {
         let picture = Picture::of(&self.ctx, self.out.shapes.clone());
         let ground = egui::Color32::BLACK;
         let mut ringed = Vec::new();
@@ -586,13 +661,13 @@ fn a_ctrl_click_in_the_selected_row_clears_it() -> TestResult {
     Ok(())
 }
 
-/// K274 (6): Up and Down pass over a disabled row; a click on it gives the view the focus and
-/// leaves no item current, nothing selected.
+/// K274 (6): Up and Down pass over a disabled row; a click on it with none current gives the
+/// view the focus and leaves none current, nothing selected.
 #[test]
 fn the_keys_pass_over_a_disabled_row() -> TestResult {
     use egui::Key;
     let mut window = Window::new();
-    window.disabled.set(Some(1));
+    window.disabled.replace(vec![1]);
     window.focus_button(0)?;
     window.key(Key::Tab);
     assert_eq!(window.ringed()?, [(0, 0)], "the Tab");
@@ -604,7 +679,7 @@ fn the_keys_pass_over_a_disabled_row() -> TestResult {
     assert_eq!(window.current()?, [(0, 0)]);
 
     let mut window = Window::new();
-    window.disabled.set(Some(1));
+    window.disabled.replace(vec![1]);
     window.click_cell(2, 0, false)?;
     window.key(Key::ArrowUp);
     assert_eq!(window.selected(), Some(0), "Up from a click");
@@ -613,7 +688,7 @@ fn the_keys_pass_over_a_disabled_row() -> TestResult {
     assert_eq!(window.current()?, [(0, 0)]);
 
     let mut window = Window::new();
-    window.disabled.set(Some(1));
+    window.disabled.replace(vec![1]);
     window.focus_button(0)?;
     window.click_cell(1, 1, false)?;
     assert!(window.table_focused(), "the click focuses the view");
@@ -696,10 +771,11 @@ fn with_none_current_a_key_chooses_the_first_cell() -> TestResult {
     Ok(())
 }
 
-/// K271 (5), K274 (1): the table keeps Tab: Tab and Shift+Tab move the current cell along the
-/// rows, from a row's last cell to the next row's first and from the last cell to the first,
-/// each choosing its row, the focus kept in the table; Ctrl+Tab and Ctrl+Shift+Tab move it
-/// alike and choose too, the row that was selected left so.
+/// K271 (5), K274 (1), K277: the table keeps Tab: Tab and Shift+Tab move the current cell along
+/// the rows, from a row's last cell to the next row's first and from the last cell to the first,
+/// each choosing its row, the focus kept in the table; Ctrl+Tab and Ctrl+Shift+Tab move it alike
+/// and turn the row's selection over: in the selected row they deselect it, onto another row
+/// they select that.
 #[test]
 fn tab_moves_the_current_cell_along_the_rows() -> TestResult {
     use egui::{Key, Modifiers};
@@ -741,8 +817,8 @@ fn tab_moves_the_current_cell_along_the_rows() -> TestResult {
     let mut window = Window::new();
     window.click_cell(1, 1, false)?;
     window.key_with(Modifiers::CTRL, Key::Tab);
-    assert_eq!(window.selected(), Some(1), "Ctrl+Tab in the selected row");
-    assert_eq!(window.current()?, [(1, 2)], "Ctrl+Tab");
+    assert_eq!(window.selected(), None, "Ctrl+Tab in the selected row");
+    assert_eq!(window.ringed()?, [(1, 2)], "Ctrl+Tab");
     window.key_with(Modifiers::CTRL, Key::Tab);
     assert_eq!(window.selected(), Some(2), "Ctrl+Tab chooses the next row");
     assert_eq!(window.current()?, [(2, 0)], "Ctrl+Tab");
@@ -992,5 +1068,468 @@ fn the_keys_of_one_pass_act_in_their_order() -> TestResult {
     assert_eq!(window.current()?, [(0, 0)], "Right, Home");
     window.keys(&[(none, Key::Home), (none, Key::ArrowRight)]);
     assert_eq!(window.current()?, [(0, 1)], "Home, Right");
+    Ok(())
+}
+
+/// Where a press lands in [`a_press_elsewhere_keeps_the_current_item`].
+#[derive(Clone, Copy, Debug)]
+enum Press {
+    DisabledRow,
+    Header,
+    Handle,
+    HandleDrag,
+    Under,
+    Groove,
+}
+
+/// K276 (1)-(5), the ruling's B1, B1a and T10: with a cell current, its row selected or not, a
+/// press on a disabled row, a header section, the handle between two (pressed alone or dragged),
+/// the room under the rows or the scroll bar's groove keeps the view's focus, the current item,
+/// its selection and its ring; Down then goes on from it, scrolling back to it.
+#[test]
+fn a_press_elsewhere_keeps_the_current_item() -> TestResult {
+    use Press::*;
+    for press in [DisabledRow, Header, Handle, HandleDrag, Under, Groove] {
+        for selected in [true, false] {
+            let mut window = if matches!(press, Groove) {
+                Window::of(12, false)
+            } else {
+                Window::new()
+            };
+            window.resizable.set(matches!(press, Handle | HandleDrag));
+            if matches!(press, DisabledRow) {
+                window.disabled.replace(vec![4]);
+            }
+            window.settle(idle());
+            window.click_cell(2, 1, false)?;
+            if !selected {
+                window.click_cell(2, 1, true)?;
+            }
+            let case = format!("{press:?}, selected {selected}");
+            let titles = window.titles.borrow().clone();
+            let [first, second, ..] = titles.as_slice() else {
+                return Err("titles".into());
+            };
+            let handle = egui::pos2(0.5 * (first.right() + second.left()), first.center().y);
+            let top = window.cell(0, 0)?.top();
+            match press {
+                DisabledRow => window.click_cell(4, 1, false)?,
+                Header => window.click_title(2)?,
+                Handle => window.click_at(handle, false),
+                HandleDrag => {
+                    window.drag(handle, handle + egui::vec2(20.0, 0.0))?;
+                    let width = window.cell(2, 0)?.width();
+                    assert!(width > first.width() + 10.0, "{case}: resized, {width}");
+                }
+                Under => window.click_empty()?,
+                Groove => {
+                    let (view, table) = (*window.view.borrow(), *window.table.borrow());
+                    window.click_at(egui::pos2(table.right() - 4.0, view.bottom() - 5.0), false);
+                    window.rest();
+                    let now = window.cell(0, 0)?.top();
+                    assert!(now < top, "{case}: the groove scrolls, {view:?} {table:?}");
+                }
+            }
+            assert!(window.table_focused(), "{case}: the focus");
+            let kept = selected.then_some(2);
+            assert_eq!(window.selected(), kept, "{case}: the selection kept");
+            if !matches!(press, Groove) {
+                let ring: &[(usize, usize)] = if selected { &[] } else { &[(2, 1)] };
+                assert_eq!(window.ringed()?, ring, "{case}: the ring kept");
+            }
+            window.key(egui::Key::ArrowDown);
+            window.rest();
+            assert_eq!(window.selected(), Some(3), "{case}: Down from row 2");
+            assert_eq!(window.current()?, [(3, 1)], "{case}: Down");
+        }
+    }
+    Ok(())
+}
+
+/// The ruling's T1 and B10 (D2: KDE's table makes none current, a defect not copied), K275 (2),
+/// K277: with the first row disabled the focus makes the first enabled row's first cell current,
+/// unselected; with none current, after a press on the disabled row, a moving key makes it
+/// current and selects it.
+#[test]
+fn the_focus_passes_a_disabled_first_row() -> TestResult {
+    use egui::Key;
+    let mut window = Window::new();
+    window.disabled.replace(vec![0]);
+    window.focus_button(0)?;
+    window.key(Key::Tab);
+    assert_eq!(window.ringed()?, [(1, 0)], "the Tab");
+    assert_eq!(window.selected(), None);
+    for key in [
+        Key::ArrowDown,
+        Key::ArrowUp,
+        Key::Home,
+        Key::End,
+        Key::PageUp,
+    ] {
+        let mut window = Window::new();
+        window.disabled.replace(vec![0]);
+        window.settle(idle());
+        window.click_cell(0, 1, false)?;
+        assert!(window.table_focused(), "{key:?}: the press focuses");
+        assert!(window.ringed()?.is_empty(), "{key:?}: none current");
+        window.key(key);
+        assert_eq!(window.selected(), Some(1), "{key:?}");
+        assert_eq!(window.current()?, [(1, 0)], "{key:?}");
+    }
+    Ok(())
+}
+
+/// The ruling's B2, K275 (4): every row disabled, the focus makes none current, the keys do
+/// nothing, and Tab goes on to the next widget.
+#[test]
+fn every_row_disabled_leaves_none_current() -> TestResult {
+    use egui::{Key, Modifiers};
+    let mut window = Window::new();
+    window.disabled.replace((0..ROWS).collect());
+    window.focus_button(0)?;
+    window.key(Key::Tab);
+    assert!(window.table_focused(), "the Tab");
+    let disabled_ring = egui::Color32::from_rgb(0x22, 0x25, 0x28);
+    for key in [Key::ArrowDown, Key::End, Key::Space] {
+        window.key(key);
+        assert_eq!(window.selected(), None, "{key:?}");
+        assert!(window.ringed()?.is_empty(), "{key:?}");
+        assert!(window.ringed_in(disabled_ring)?.is_empty(), "{key:?}");
+    }
+    window.key_with(Modifiers::CTRL, Key::Space);
+    assert_eq!(window.selected(), None, "Ctrl+Space");
+    window.key(Key::Tab);
+    let after = window.buttons.borrow().get(1).map(|b| b.id);
+    assert_eq!(window.ctx.memory(|m| m.focused()), after, "Tab leaves");
+    Ok(())
+}
+
+/// The ruling's T2, T3 (K275 (2)) and L2's rule: PageDown, PageUp, Ctrl+Home and Ctrl+End go
+/// to the nearest enabled row short of a disabled target, the row selected.
+#[test]
+fn page_and_corner_keys_stop_short_of_a_disabled_row() -> TestResult {
+    use egui::{Key, Modifiers};
+    let mut window = Window::of(12, false);
+    window.height.set(166.0);
+    window.disabled.replace(vec![0, 6, 11]);
+    window.settle(idle());
+    window.click_cell(1, 1, false)?;
+    // a page is five rows: from row 1 PageDown aims at row 6, from row 10 at row 11, from row 5
+    // PageUp at row 0
+    for (modifiers, key, row, column) in [
+        (Modifiers::NONE, Key::PageDown, 5, 1),
+        (Modifiers::NONE, Key::PageDown, 10, 1),
+        (Modifiers::NONE, Key::PageDown, 10, 1),
+        (Modifiers::NONE, Key::PageUp, 5, 1),
+        (Modifiers::NONE, Key::PageUp, 1, 1),
+        (Modifiers::CTRL, Key::End, 10, 2),
+        (Modifiers::CTRL, Key::Home, 1, 0),
+    ] {
+        window.key_with(modifiers, key);
+        window.rest();
+        let case = format!("{modifiers:?} {key:?}");
+        assert!(window.in_view(row)?, "{case}: row {row} in view");
+        assert_eq!(window.selected(), Some(row), "{case}");
+        assert_eq!(window.current()?, [(row, column)], "{case}");
+    }
+    Ok(())
+}
+
+/// Item 3 of round P, K274 (1), K275 (2): in a 166 px view of 12 rows, five wholly in view, one
+/// page is those five rows: PageDown from the first cell chooses (5, 0), scrolled wholly into
+/// view, and PageUp goes back to (0, 0).
+#[test]
+fn a_page_is_the_rows_wholly_in_view() -> TestResult {
+    use egui::Key;
+    let mut window = Window::of(12, false);
+    window.height.set(166.0);
+    window.settle(idle());
+    let view = *window.view.borrow();
+    let whole = (0..12)
+        .filter(|&row| window.in_view(row).unwrap_or(false))
+        .count();
+    assert_eq!(whole, 5, "five rows wholly in the {view:?}");
+    window.focus_button(0)?;
+    window.key(Key::Tab);
+    window.key(Key::PageDown);
+    window.rest();
+    assert_eq!(window.selected(), Some(5), "PageDown");
+    assert!(window.in_view(5)?, "row 5 wholly in view");
+    assert!(!window.in_view(0)?, "scrolled");
+    assert_eq!(window.current()?, [(5, 0)]);
+    window.key(Key::PageUp);
+    window.rest();
+    assert_eq!(window.selected(), Some(0), "PageUp");
+    assert!(window.in_view(0)?, "row 0 wholly in view");
+    Ok(())
+}
+
+/// K277, the ruling's T8: Tab and Shift+Tab pass over a disabled row between enabled ones; the
+/// wrap lands on the far end's own cell, and where its row is disabled the key goes on to the
+/// next widget, the current cell and the selection kept.
+#[test]
+fn tab_passes_a_disabled_row_and_leaves_at_a_disabled_end() -> TestResult {
+    use egui::{Key, Modifiers};
+    let made = |disabled: usize| -> Result<Window, String> {
+        let mut window = Window::of(12, false);
+        window.height.set(400.0);
+        window.disabled.replace(vec![disabled]);
+        window.settle(idle());
+        Ok(window)
+    };
+    let mut window = made(5)?;
+    window.click_cell(4, 2, false)?;
+    window.key(Key::Tab);
+    assert_eq!(window.selected(), Some(6), "Tab past row 5");
+    assert_eq!(window.current()?, [(6, 0)]);
+    window.shift_tab();
+    assert_eq!(window.selected(), Some(4), "Shift+Tab past row 5");
+    assert_eq!(window.current()?, [(4, 2)]);
+
+    let mut window = made(11)?;
+    window.click_cell(10, 2, false)?;
+    window.key(Key::Tab);
+    assert_eq!(window.selected(), Some(0), "row 11 disabled: the wrap");
+    assert_eq!(window.current()?, [(0, 0)]);
+
+    let mut window = made(0)?;
+    window.click_cell(11, 2, false)?;
+    window.key(Key::Tab);
+    let after = window.buttons.borrow().get(1).map(|b| b.id);
+    assert_eq!(
+        window.ctx.memory(|m| m.focused()),
+        after,
+        "row 0 disabled: Tab leaves"
+    );
+    assert_eq!(window.selected(), Some(11), "the selection kept");
+    window.focus_button(0)?;
+    window.key(Key::Tab);
+    assert_eq!(window.selected(), Some(11));
+    assert_eq!(window.current()?, [(11, 2)], "the current cell kept");
+    window.click_cell(1, 0, false)?;
+    window.key_with(Modifiers::SHIFT, Key::Tab);
+    assert_eq!(
+        window.selected(),
+        Some(11),
+        "Shift+Tab wraps to the last cell"
+    );
+    assert_eq!(window.current()?, [(11, 2)]);
+    Ok(())
+}
+
+/// K275 (5), K277, the ruling's B6, B7, B8, B9 and F4: a current row disabled later stays
+/// current, ringed in `list.item_focus` asked with `DISABLED` (#222528 dark, #fafcfe light),
+/// never drawn selected though the application holds it so; Space and Ctrl+Space choose
+/// nothing, Left, Right, Home and End change nothing, and Down, Up and Tab go on from it.
+#[test]
+fn a_current_row_disabled_later_keeps_its_place() -> TestResult {
+    use egui::{Key, Modifiers};
+    let dark = egui::Color32::from_rgb(0x22, 0x25, 0x28);
+    let light = egui::Color32::from_rgb(0xfa, 0xfc, 0xfe);
+    for selected in [false, true] {
+        let mut window = Window::new();
+        window.click_cell(2, 1, false)?;
+        if !selected {
+            window.click_cell(2, 1, true)?;
+        }
+        window.disabled.replace(vec![2]);
+        window.settle(idle());
+        let case = format!("selected {selected}");
+        assert!(window.table_focused(), "{case}: the focus kept");
+        assert!(window.ringed()?.is_empty(), "{case}: not the enabled ring");
+        assert_eq!(
+            window.ringed_in(dark)?,
+            [(2, 1)],
+            "{case}: the disabled ring"
+        );
+        let held = selected.then_some(2);
+        for key in [
+            Key::Space,
+            Key::ArrowLeft,
+            Key::ArrowRight,
+            Key::Home,
+            Key::End,
+        ] {
+            window.key(key);
+            assert_eq!(window.selected(), held, "{case}: {key:?}");
+            assert_eq!(window.ringed_in(dark)?, [(2, 1)], "{case}: {key:?}");
+        }
+        window.key_with(Modifiers::CTRL, Key::Space);
+        assert_eq!(window.selected(), held, "{case}: Ctrl+Space");
+        window.ctx.set_theme(egui::Theme::Light);
+        window.settle(idle());
+        assert_eq!(window.ringed_in(light)?, [(2, 1)], "{case}: light");
+        window.ctx.set_theme(egui::Theme::Dark);
+        window.settle(idle());
+        window.key(Key::ArrowDown);
+        assert_eq!(window.selected(), Some(3), "{case}: Down");
+        assert_eq!(window.current()?, [(3, 1)], "{case}: Down");
+    }
+    for (key, row, column) in [(Key::ArrowUp, 1, 1), (Key::Tab, 3, 0)] {
+        let mut window = Window::new();
+        window.click_cell(2, 1, false)?;
+        window.disabled.replace(vec![2]);
+        window.settle(idle());
+        window.key(key);
+        assert_eq!(window.selected(), Some(row), "{key:?}");
+        assert_eq!(window.current()?, [(row, column)], "{key:?}");
+    }
+    Ok(())
+}
+
+/// K275 (1), the ruling's F1 and F2: the hover is the cell's under the pointer, on an enabled
+/// and on a disabled row, the row's other cells as at rest; on a disabled cell
+/// `list.highlight(DISABLED | HOVER)`'s fill, #17191c within one 8-bit step.
+#[test]
+fn the_hover_lights_the_cell_under_the_pointer() -> TestResult {
+    let at_rest = |window: &Window, at: egui::Pos2| {
+        let picture = Picture::of(&window.ctx, window.out.shapes.clone());
+        picture.at(egui::Color32::BLACK, at)
+    };
+    for disabled in [false, true] {
+        let mut window = Window::new();
+        if disabled {
+            window.disabled.replace(vec![2]);
+        }
+        window.settle(idle());
+        let spot = |cell: egui::Rect| egui::pos2(cell.right() - 6.0, cell.bottom() - 4.0);
+        let spots = [0, 1, 2].map(|column| window.cell(2, column).map(spot));
+        let [a, b, c] = spots;
+        let (a, b, c) = (a?, b?, c?);
+        let before = [a, b, c].map(|at| at_rest(&window, at));
+        let mut input = idle();
+        input
+            .events
+            .push(egui::Event::PointerMoved(window.cell(2, 1)?.center()));
+        window.settle(input);
+        let after = [a, b, c].map(|at| at_rest(&window, at));
+        let case = format!("disabled {disabled}");
+        assert_eq!(after[0], before[0], "{case}: the cell before");
+        assert_eq!(after[2], before[2], "{case}: the cell after");
+        assert_ne!(after[1], before[1], "{case}: the hovered cell");
+        if disabled {
+            let near = |a: u8, b: u8| a.abs_diff(b) <= 1;
+            let [r, g, bl, _] = after[1].to_array();
+            assert!(
+                near(r, 0x17) && near(g, 0x19) && near(bl, 0x1c),
+                "{case}: {:?}",
+                after[1]
+            );
+        }
+    }
+    Ok(())
+}
+
+/// K275 (7), K277, the ruling's E1 to E6: rows inserted at the current row's number or before
+/// it move it by their count, removed before it move it back, inserted or removed after it
+/// change nothing; the current row removed, the next enabled row is current in its column and
+/// selected, the last row's removal makes the row before current, and the view keeps the focus
+/// and scrolls no further than it must.
+#[test]
+fn rows_inserted_and_removed_move_the_current_item() -> TestResult {
+    let mut window = Window::of(8, false);
+    window.click_cell(2, 1, false)?;
+    window.click_cell(2, 1, true)?;
+    for (inserted, at, count, row) in [
+        (true, 0, 1, 3),
+        (true, 3, 2, 5),
+        (true, 6, 1, 5),
+        (false, 0, 2, 3),
+        (false, 4, 1, 3),
+    ] {
+        window.change(inserted, at, count);
+        let case = format!("inserted {inserted}, at {at}, {count}");
+        assert!(window.table_focused(), "{case}: the focus kept");
+        assert_eq!(window.selected(), None, "{case}");
+        assert_eq!(window.ringed()?, [(row, 1)], "{case}");
+    }
+
+    let mut window = Window::of(12, false);
+    window.height.set(166.0);
+    window.disabled.replace(vec![3]);
+    window.settle(idle());
+    window.click_cell(2, 1, false)?;
+    let top = window.cell(0, 0)?.top();
+    // row 2 removed, the disabled row after it is row 2 now
+    window.disabled.replace(vec![2]);
+    window.change(false, 2, 1);
+    assert!(window.table_focused(), "the focus kept");
+    assert_eq!(window.selected(), Some(3), "the next enabled row selected");
+    assert_eq!(window.current()?, [(3, 1)]);
+    assert_eq!(window.cell(0, 0)?.top(), top, "in view: no scroll");
+
+    let mut window = Window::new();
+    window.click_cell(ROWS - 1, 2, false)?;
+    window.change(false, ROWS - 1, 1);
+    assert_eq!(
+        window.selected(),
+        Some(ROWS - 2),
+        "the last removed: the row before"
+    );
+    assert_eq!(window.current()?, [(ROWS - 2, 2)]);
+    Ok(())
+}
+
+/// K277, the ruling's T6: Control with a key moves as the key and turns the target row's
+/// selection over: Ctrl+Right in the selected row deselects it, Ctrl+Left at column 0 changes
+/// nothing, Ctrl+Down onto another row selects it alone, Ctrl+Home from the selected first row
+/// deselects it, Ctrl+End selects the last row.
+#[test]
+fn control_keys_turn_the_target_rows_selection_over() -> TestResult {
+    use egui::{Key, Modifiers};
+    let ctrl = Modifiers::CTRL;
+    let mut window = Window::of(12, false);
+    window.height.set(400.0);
+    window.settle(idle());
+    window.click_cell(5, 1, false)?;
+    window.key_with(ctrl, Key::ArrowRight);
+    assert_eq!(window.selected(), None, "Ctrl+Right in the selected row");
+    assert_eq!(window.ringed()?, [(5, 2)]);
+    window.click_cell(5, 0, false)?;
+    window.key_with(ctrl, Key::ArrowLeft);
+    assert_eq!(window.selected(), Some(5), "Ctrl+Left at column 0");
+    window.key_with(ctrl, Key::ArrowDown);
+    assert_eq!(window.selected(), Some(6), "Ctrl+Down");
+    assert_eq!(window.current()?, [(6, 0)]);
+    window.key_with(ctrl, Key::ArrowUp);
+    assert_eq!(window.selected(), Some(5), "Ctrl+Up");
+    window.click_cell(0, 2, false)?;
+    window.key_with(ctrl, Key::Home);
+    assert_eq!(
+        window.selected(),
+        None,
+        "Ctrl+Home in the selected first row"
+    );
+    assert_eq!(window.ringed()?, [(0, 0)]);
+    window.key_with(ctrl, Key::End);
+    assert_eq!(window.selected(), Some(11), "Ctrl+End");
+    assert_eq!(window.current()?, [(11, 2)]);
+    Ok(())
+}
+
+/// K276 (6): where the application selects several rows, a plain Down selects the row reached
+/// alone, and Ctrl+Up and Ctrl+Down move the current cell and keep the selection, the ring on
+/// an unselected row reached.
+#[test]
+fn several_selected_a_ctrl_move_keeps_them() -> TestResult {
+    use egui::{Key, Modifiers};
+    let mut window = Window::new();
+    window.multi.set(true);
+    window.click_cell(1, 0, false)?;
+    window.click_cell(3, 0, true)?;
+    assert_eq!(
+        *window.several.borrow(),
+        [1, 3].into(),
+        "the Ctrl+click adds"
+    );
+    window.key_with(Modifiers::CTRL, Key::ArrowUp);
+    assert_eq!(
+        *window.several.borrow(),
+        [1, 3].into(),
+        "Ctrl+Up keeps them"
+    );
+    assert_eq!(window.ringed()?, [(2, 0)], "the ring on row 2");
+    window.key(Key::ArrowDown);
+    assert_eq!(*window.several.borrow(), [3].into(), "Down: row 3 alone");
     Ok(())
 }

@@ -741,6 +741,172 @@ pub fn custom_icon_to_lightened_image(
     filtered_image(ctx, provider, key, Filter::Lightened)
 }
 
+/// [`custom_icon_to_image`] of an icon drawn in one colour, in `color` alone: for a picture a
+/// draw-time tint colours, loaded white (`Color32::WHITE`), as the widgets crate's
+/// `Button::image_tint_follows_icon_color` wants it, which a key's tint alone does not give an
+/// icon whose own stylesheet sets its colour (Breeze's `current-color-scheme`). An SVG's
+/// `currentColor`, its black fills and strokes, or its implicit fill are made `color`
+/// (`native_theme::icons::colorize_monochrome_svg`); a system set's glyph is drawn by the OS in
+/// the colour as the key's tint asks. `None` where the icon is not so drawn in one colour, so
+/// that the caller draws it in its own colours with no tint ([`custom_icon_to_image`]): an SVG
+/// that after the colouring still paints a fill, a stroke or a gradient stop in another colour
+/// (a fill in a `style` attribute, `style="fill:#000000"`, which the colouring does not reach; a
+/// grey or a colour written in it; a gradient), one whose elements take two of Breeze's
+/// colour-scheme classes (`ColorScheme-Text` and `ColorScheme-Highlight`, say), and a raster of
+/// a freedesktop theme; and where [`custom_icon_to_image`] gives `None`. Not told apart: an
+/// element with no fill of its own in an SVG that colours others, which stays black.
+///
+/// Loaded as [`custom_icon_to_image`] loads the icon in the tint `color`; the colouring is done
+/// once per icon and colour and kept until [`forget_icons`].
+#[must_use]
+pub fn custom_icon_to_image_in(
+    ctx: &egui::Context,
+    provider: &dyn IconProvider,
+    key: &IconKey,
+    color: egui::Color32,
+) -> Option<egui::Image<'static>> {
+    let key = key.clone().tint(color);
+    let source = match custom_icon_source(ctx, provider, &key, None)? {
+        egui::ImageSource::Bytes { uri, bytes } if uri.ends_with(".svg") => {
+            let made = in_one_color_kept(ctx, &uri, &bytes, color)?;
+            svg_source(ctx, made.to_vec())
+        }
+        source => {
+            let drawn_by_os = matches!(key.set, IconSet::SfSymbols | IconSet::SegoeFluent);
+            drawn_by_os.then_some(source)?
+        }
+    };
+    Some(egui::Image::new(source).alt_text(key.alt_text()))
+}
+
+/// The SVGs [`custom_icon_to_image_in`] coloured, by the URI of the bytes it was given and the
+/// colour, each `None` where it is not drawn in one colour; stored under `one_color_key()`,
+/// dropped by [`forget_icons`].
+#[derive(Clone, Default)]
+struct InOneColor {
+    by_source: HashMap<SourceInColor, Option<Arc<[u8]>>>,
+}
+
+/// The URI of the bytes [`custom_icon_to_image_in`] was given, and the colour's sRGBA.
+type SourceInColor = (String, [u8; 4]);
+
+/// The `Context` data key of [`InOneColor`], `Id::unique("native-theme-egui/in-one-color")`.
+fn one_color_key() -> egui::Id {
+    egui::Id::unique("native-theme-egui/in-one-color")
+}
+
+/// [`in_one_color`] of the SVG `bytes` under `uri`, kept in `ctx`'s data.
+fn in_one_color_kept(
+    ctx: &egui::Context,
+    uri: &str,
+    bytes: &egui::load::Bytes,
+    color: egui::Color32,
+) -> Option<Arc<[u8]>> {
+    let key = (uri.to_owned(), color.to_array());
+    let kept = ctx.data_mut(|d| {
+        d.get_temp_mut_or_default::<InOneColor>(one_color_key())
+            .by_source
+            .get(&key)
+            .cloned()
+    });
+    if let Some(kept) = kept {
+        return kept;
+    }
+    let [r, g, b, a] = color.to_srgba_unmultiplied();
+    let made = in_one_color(bytes, native_theme::Color::from_srgb8(r, g, b, a)).map(Arc::from);
+    ctx.data_mut(|d| {
+        d.get_temp_mut_or_default::<InOneColor>(one_color_key())
+            .by_source
+            .insert(key, made.clone());
+    });
+    made
+}
+
+/// `svg` coloured in `color` (`native_theme::icons::colorize_monochrome_svg`), where it then
+/// paints in that colour alone ([`custom_icon_to_image_in`]); `None` otherwise, and for bytes
+/// that are not UTF-8.
+fn in_one_color(svg: &[u8], color: native_theme::Color) -> Option<Vec<u8>> {
+    let text = std::str::from_utf8(svg).ok()?;
+    let mut classes = BTreeSet::new();
+    for value in values_of(text, "class") {
+        classes.extend(
+            value
+                .split_whitespace()
+                .filter(|class| class.starts_with("ColorScheme-")),
+        );
+    }
+    if classes.len() > 1 {
+        return None;
+    }
+    let made = native_theme::icons::colorize_monochrome_svg(svg, color);
+    let made_text = std::str::from_utf8(&made).ok()?;
+    let [r, g, b, _] = color.to_srgb8();
+    let painted = [
+        "fill",
+        "stroke",
+        "stop-color",
+        "flood-color",
+        "lighting-color",
+    ];
+    let all_in_color = painted.iter().all(|name| {
+        values_of(made_text, name).all(|value| {
+            let value = value.trim();
+            ["none", "transparent", "inherit"]
+                .iter()
+                .any(|word| value.eq_ignore_ascii_case(word))
+                || rgb_of(value) == Some([r, g, b])
+        })
+    });
+    all_in_color.then_some(made)
+}
+
+/// The values `name` takes in `text`, as an attribute (`name="v"`, `name='v'`) or a declaration
+/// (`name: v`, ending at `;`, `}` or a quote): the name not preceded by a letter, digit, `-` or
+/// `_`, nor followed by one.
+fn values_of<'t>(text: &'t str, name: &'t str) -> impl Iterator<Item = &'t str> + 't {
+    let part = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
+    text.match_indices(name).filter_map(move |(at, _)| {
+        let before = text.get(..at)?.chars().next_back();
+        if before.is_some_and(part) {
+            return None;
+        }
+        let rest = text.get(at.saturating_add(name.len())..)?;
+        if rest.chars().next().is_some_and(part) {
+            return None;
+        }
+        let rest = rest.trim_start();
+        if let Some(after) = rest.strip_prefix('=') {
+            let after = after.trim_start();
+            let quote = after.chars().next().filter(|c| *c == '"' || *c == '\'')?;
+            let value = after.get(1..)?;
+            return value.split(quote).next();
+        }
+        let after = rest.strip_prefix(':')?;
+        after.split([';', '}', '"', '\'']).next()
+    })
+}
+
+/// The red, green and blue of a colour written as `#rgb`, `#rrggbb`, `black` or `white`.
+fn rgb_of(value: &str) -> Option<[u8; 3]> {
+    if value.eq_ignore_ascii_case("black") {
+        return Some([0, 0, 0]);
+    }
+    if value.eq_ignore_ascii_case("white") {
+        return Some([255, 255, 255]);
+    }
+    let digits = value.strip_prefix('#')?;
+    let channel = |at: usize, len: usize| {
+        let text = digits.get(at..at.saturating_add(len))?;
+        let v = u8::from_str_radix(text, 16).ok()?;
+        Some(if len == 1 { v.saturating_mul(17) } else { v })
+    };
+    match digits.len() {
+        3 => Some([channel(0, 1)?, channel(1, 1)?, channel(2, 1)?]),
+        6 => Some([channel(0, 2)?, channel(2, 2)?, channel(4, 2)?]),
+        _ => None,
+    }
+}
+
 /// [`custom_icon_to_image`] through `filter`, an SVG the filter has no SVG form for rasterised at
 /// the key's size in this window's pixels.
 fn filtered_image(
@@ -808,6 +974,7 @@ pub fn forget_icons(ctx: &egui::Context) {
     let registry = ctx.data_mut(|d| {
         d.remove::<LoadedIcons>(loaded_key());
         d.remove::<Kept>(kept_key());
+        d.remove::<InOneColor>(one_color_key());
         d.remove_temp::<IconRegistry>(handles_key())
     });
     let Some(registry) = registry else { return };
@@ -1954,5 +2121,50 @@ mod tests {
             Some(u32::MAX)
         );
         assert_eq!(IconKey::name("x", IconSet::Material).size, None);
+    }
+
+    /// Review O, minor 2: an icon is made white for a tint only where it then paints in white
+    /// alone: Breeze's one-class icon, an implicit fill and a black stroke are; a fill in a
+    /// `style` attribute the colouring does not reach, a grey, a second colour, a gradient and
+    /// two colour-scheme classes are not.
+    #[test]
+    fn an_icon_of_one_colour_alone_is_made_white() {
+        let white = native_theme::Color::from_srgb8(255, 255, 255, 255);
+        let one = |svg: &[u8]| in_one_color(svg, white).is_some();
+        let breeze = br#"<svg viewBox="0 0 16 16"><style id="current-color-scheme">.ColorScheme-Text { color:#232629; }</style><path class="ColorScheme-Text" style="fill:currentColor;fill-opacity:1;stroke:none" d="M2 2h12v12H2z"/></svg>"#;
+        assert!(one(breeze), "Breeze's one class");
+        let made = in_one_color(breeze, white).unwrap_or_default();
+        assert!(String::from_utf8_lossy(&made).contains("fill:#ffffff"));
+        assert!(one(PLAIN), "currentColor");
+        assert!(one(
+            br#"<svg viewBox="0 0 16 16"><path d="M2 2h12"/></svg>"#
+        ));
+        assert!(one(
+            br##"<svg viewBox="0 0 16 16"><path fill="none" stroke="#000" d="M2 2h12"/></svg>"##
+        ));
+        for (svg, what) in [
+            (
+                &br##"<svg viewBox="0 0 16 16"><path style="fill:#000000" d="M2 2h12"/></svg>"##[..],
+                "a fill in a style attribute",
+            ),
+            (
+                br##"<svg viewBox="0 0 16 16"><path fill="#444444" d="M2 2h12"/></svg>"##,
+                "a grey",
+            ),
+            (
+                br##"<svg viewBox="0 0 16 16"><path fill="currentColor" d="M2 2h12"/><path fill="#e01b24" d="M2 8h12"/></svg>"##,
+                "a second colour",
+            ),
+            (
+                br##"<svg viewBox="0 0 16 16"><linearGradient id="g"><stop stop-color="#3daee9"/></linearGradient><path fill="url(#g)" d="M2 2h12"/></svg>"##,
+                "a gradient",
+            ),
+            (
+                br#"<svg viewBox="0 0 16 16"><style id="current-color-scheme">.ColorScheme-Text { color:#232629; } .ColorScheme-Highlight { color:#3daee9; }</style><path class="ColorScheme-Text" fill="currentColor" d="M2 2h12"/><path class="ColorScheme-Highlight" fill="currentColor" d="M2 8h12"/></svg>"#,
+                "two colour-scheme classes",
+            ),
+        ] {
+            assert!(!one(svg), "{what}");
+        }
     }
 }

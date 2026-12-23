@@ -829,3 +829,55 @@ fn the_item_gap_stands_between_rows() -> TestResult {
     }
     Ok(())
 }
+
+/// K278, `sidebar.item_focus`: kde-breeze dark rings a focused side bar's current item where the
+/// application took its selection away, in a 1 px #23262a line 24 inside the row's leading edge,
+/// past the 16 px icon, 2 inside its trailing edge and 1 inside its top and bottom; the selected
+/// row, and the current one of a side bar without the focus, have none; Down then moves from it.
+#[test]
+fn the_current_unselected_item_is_ringed() -> TestResult {
+    use super::pixels::Picture;
+    let ring = egui::Color32::from_rgb(0x23, 0x26, 0x2a);
+    let dark = resolved(egui::Theme::Dark);
+    let part = dark.sidebar.item_focus(WidgetState::FOCUSED);
+    assert_eq!(crate::reads::stroke_color_of(&part), Some(ring), "K278");
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    ctx.set_theme(egui::Theme::Dark);
+    let ringed = |out: &egui::FullOutput, row: egui::Rect| {
+        let picture = Picture::of(&ctx, out.shapes.clone());
+        let at = |x: f32, y: f32| picture.at(egui::Color32::BLACK, egui::pos2(x, y));
+        let y = row.center().y;
+        [
+            at(row.left() + 24.5, y) == ring,
+            at(row.left() + 23.5, y) != ring,
+            at(row.right() - 2.5, y) == ring,
+            at(row.right() - 1.5, y) != ring,
+            at(row.center().x, row.top() + 1.5) == ring,
+            at(row.center().x, row.bottom() - 1.5) == ring,
+        ]
+    };
+    let _ = bar(&ctx, idle(), Some(1), true);
+    let _ = bar(&ctx, tab(), Some(1), true);
+    let (out, shown, rows, _) = bar(&ctx, idle(), Some(1), true);
+    assert!(shown.response.has_focus(), "the Tab");
+    let row = rows[1];
+    assert_eq!(
+        ringed(&out, row),
+        [false, true, false, true, false, false],
+        "selected"
+    );
+    let _ = bar(&ctx, idle(), None, true);
+    let (out, _, _, _) = bar(&ctx, idle(), None, true);
+    assert_eq!(
+        ringed(&out, row),
+        [true; 6],
+        "deselected by the application"
+    );
+    let (_, shown, _, _) = bar(&ctx, pressed(egui::Key::ArrowDown), None, true);
+    assert_eq!(shown.chosen, Some(2), "Down from the current item");
+    let _ = bar(&ctx, tab(), None, true);
+    let (out, shown, _, _) = bar(&ctx, idle(), None, true);
+    assert!(!shown.response.has_focus(), "the focus gone");
+    assert!(!ringed(&out, rows[2])[0], "no ring without the focus");
+    Ok(())
+}

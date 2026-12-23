@@ -261,6 +261,55 @@ fn rounded(rect: egui::Rect, radius: f32, inset: f32) -> Vec<egui::Pos2> {
     path
 }
 
+/// `rect` inset by `part`'s margin where stated, a side that is not a length not inset.
+pub(crate) fn inset(rect: egui::Rect, part: &PartStyle) -> egui::Rect {
+    let m = part.margin;
+    let side = |bit: PartStated, v: f32| {
+        part.stated
+            .contains(bit)
+            .then_some(v)
+            .and_then(crate::scope::length)
+    };
+    let mut lit = rect;
+    if let Some(v) = side(PartStated::MARGIN_LEFT, m.left) {
+        lit.min.x += v;
+    }
+    if let Some(v) = side(PartStated::MARGIN_TOP, m.top) {
+        lit.min.y += v;
+    }
+    if let Some(v) = side(PartStated::MARGIN_RIGHT, m.right) {
+        lit.max.x -= v;
+    }
+    if let Some(v) = side(PartStated::MARGIN_BOTTOM, m.bottom) {
+        lit.max.y -= v;
+    }
+    lit
+}
+
+/// An `item_focus` part's fill and line, `part` asked for a view's current item, in the item's
+/// box `rect` inset by its margin and rounded by its corners; none where it states neither.
+/// `home`: where a fill egui cannot paint is noted.
+pub(crate) fn item_focus_shapes(
+    painter: &egui::Painter,
+    part: &PartStyle,
+    rect: egui::Rect,
+    home: &'static str,
+) -> Vec<egui::Shape> {
+    let fill = reads::fill_of(part, home).ok().flatten();
+    let line = match (reads::stroke_width_of(part), reads::stroke_color_of(part)) {
+        (Some(width), Some(colour)) if width > 0.0 => egui::Stroke::new(width, colour),
+        _ => egui::Stroke::NONE,
+    };
+    if fill.is_none() && line.is_empty() {
+        return Vec::new();
+    }
+    let square = egui::CornerRadius::ZERO;
+    let corners = reads::radius_of(part).map_or(square, |radius| {
+        native_theme_egui::convert::to_corner_radius(square, radius)
+    });
+    Outline::Box(inset(rect, part), corners).shapes(painter, fill, line, under_line(part))
+}
+
 /// `rect` and its `corners` `inset` from the edge, egui's radii whole points.
 pub(crate) fn inset_box(
     rect: egui::Rect,

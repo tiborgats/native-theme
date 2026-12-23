@@ -1079,7 +1079,9 @@ pub(crate) fn role_image(
 /// [`role_image`] in `colour` alone, as gpui draws an `Icon` in its one colour: loaded in
 /// `colour` (`IconKey::tint`), and then, as a freedesktop icon whose own stylesheet sets its
 /// colour takes no tint there (Breeze's `current-color-scheme`), its `currentColor`, black and
-/// implicit fills coloured in it too (`native_theme::icons::colorize_monochrome_svg`). An image
+/// implicit fills coloured in it too (`native_theme::icons::colorize_monochrome_svg`), in an
+/// icon that holds other colours too, which stay; not `icons::custom_icon_to_image_in`, which
+/// leaves such an icon wholly its own colours. An image
 /// is as [`role_image`] gives it, taking no colour.
 pub(crate) fn role_image_in(
     ui: &egui::Ui,

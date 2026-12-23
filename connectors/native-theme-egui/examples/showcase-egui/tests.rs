@@ -2841,7 +2841,7 @@ const UNSTATED_PRESET: &str = "ios-13";
 /// where Space does nothing and Down chooses the first row.
 #[test]
 fn the_lists_current_unselected_row_is_ringed() -> Result<(), String> {
-    use crate::pages::basic::{LIST_ROWS, LIST_VISIBLE};
+    use crate::pages::basic::{LIST_DISABLED, LIST_ROWS, LIST_VISIBLE};
     use native_theme::WidgetState;
     let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
     let r = harness
@@ -2952,11 +2952,18 @@ fn the_lists_current_unselected_row_is_ringed() -> Result<(), String> {
     assert_eq!(selected(&harness), Some(0), "Up");
     key(&mut harness, egui::Key::ArrowUp);
     assert_eq!(selected(&harness), Some(0), "Up at the first row");
+    // a page is the rows wholly in view less one (kde-more.md K275 (3)); the row it aims at is
+    // the disabled third, so it stops short of it
+    assert_eq!(
+        LIST_VISIBLE - 1,
+        LIST_DISABLED,
+        "PageDown aims at the disabled row"
+    );
     key(&mut harness, egui::Key::PageDown);
     assert_eq!(
         selected(&harness),
-        Some(LIST_VISIBLE),
-        "PageDown, a view of rows"
+        Some(LIST_DISABLED - 1),
+        "PageDown short of the disabled row"
     );
     key(&mut harness, egui::Key::End);
     assert_eq!(selected(&harness), Some(LIST_ROWS - 1), "End");
@@ -3086,6 +3093,153 @@ fn the_lists_keys_skip_alt_and_keep_their_order() -> Result<(), String> {
     harness.step();
     harness.run_steps(SETTLE);
     assert_eq!(selected(&harness), Some(0), "End, then Home");
+    Ok(())
+}
+
+/// The Basic list's disabled third row (the ruling on disabled rows, B1, B3, B9, F1, L4;
+/// kde-more.md K275, K276, K277): drawn in `list.highlight(DISABLED | HOVER)` under the pointer
+/// and never selected, though the application names it; Down and Up pass over it, Ctrl+Down and
+/// Ctrl+Up too, choosing the row reached; a press on it or on the scroll bar keeps the current
+/// item and the selection, and with none current a press on it makes none current.
+#[test]
+fn the_lists_disabled_row_is_passed_over_and_kept_out() -> Result<(), String> {
+    use crate::pages::basic::{LIST_DISABLED, list_query};
+    use native_theme::{ListVariant, WidgetState};
+    let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
+    let r = harness
+        .state()
+        .atlas
+        .resolved(egui::Theme::Dark)
+        .cloned()
+        .ok_or("kde-breeze's 0.8.0 theme is installed")?;
+    let place = |harness: &Harness<'static, App>, n: usize| {
+        harness.state().registry.places()[format!("basic.list.row_{n}").as_str()]
+    };
+    let dead = place(&harness, LIST_DISABLED + 1);
+    let click = |harness: &mut Harness<'static, App>, at: egui::Pos2, held: egui::Modifiers| {
+        harness.hover_at(at);
+        harness.step();
+        harness.event(egui::Event::ModifiersChanged(held));
+        for pressed in [true, false] {
+            harness.event(egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: held,
+            });
+            harness.step();
+        }
+        harness.event(egui::Event::ModifiersChanged(egui::Modifiers::NONE));
+        harness.run_steps(SETTLE);
+    };
+    let fills_in = |harness: &Harness<'static, App>, row: egui::Rect| -> Vec<egui::Color32> {
+        harness
+            .output()
+            .shapes
+            .iter()
+            .filter_map(|s| match &s.shape {
+                egui::Shape::Rect(r) if row.expand(0.5).contains_rect(r.rect) => Some(r.fill),
+                _ => None,
+            })
+            .collect()
+    };
+    let fill_of = |state: WidgetState| {
+        crate::demo::drawn_state_fill(&r.list.highlight(list_query(ListVariant::Plain, state)))
+    };
+    // named selected by the application: not drawn so
+    harness.state_mut().demo_state.basic_list = Some(LIST_DISABLED);
+    harness.run_steps(SETTLE);
+    let selected_fills = [
+        WidgetState::SELECTED,
+        WidgetState::SELECTED.union(WidgetState::UNFOCUSED_VIEW),
+    ]
+    .map(fill_of);
+    for fill in selected_fills.into_iter().flatten() {
+        assert!(
+            !fills_in(&harness, dead).contains(&fill),
+            "not selected: {fill:?}"
+        );
+    }
+    // under the pointer: the disabled hover
+    let hover = fill_of(WidgetState::DISABLED.union(WidgetState::HOVER)).ok_or("a hover fill")?;
+    harness.hover_at(dead.center());
+    harness.run_steps(SETTLE);
+    assert!(
+        fills_in(&harness, dead).contains(&hover),
+        "the disabled hover {hover:?}"
+    );
+    let selected = |harness: &Harness<'static, App>| harness.state().demo_state.basic_list;
+    let current = |harness: &Harness<'static, App>| harness.state().demo_state.basic_list_current;
+    let key = |harness: &mut Harness<'static, App>, held: egui::Modifiers, key: egui::Key| {
+        harness.key_press_modifiers(held, key);
+        harness.run_steps(SETTLE);
+    };
+    let none = egui::Modifiers::NONE;
+    let at = place(&harness, LIST_DISABLED).center();
+    click(&mut harness, at, none);
+    assert_eq!(selected(&harness), Some(LIST_DISABLED - 1), "the click");
+    key(&mut harness, none, egui::Key::ArrowDown);
+    assert_eq!(
+        selected(&harness),
+        Some(LIST_DISABLED + 1),
+        "Down passes it"
+    );
+    key(&mut harness, none, egui::Key::ArrowUp);
+    assert_eq!(selected(&harness), Some(LIST_DISABLED - 1), "Up passes it");
+    key(&mut harness, egui::Modifiers::CTRL, egui::Key::ArrowDown);
+    assert_eq!(selected(&harness), Some(LIST_DISABLED + 1), "Ctrl+Down");
+    key(&mut harness, egui::Modifiers::CTRL, egui::Key::ArrowUp);
+    assert_eq!(selected(&harness), Some(LIST_DISABLED - 1), "Ctrl+Up");
+    // a press on the disabled row, then on the bar, the row before it current: kept
+    let row_before = LIST_DISABLED - 1;
+    for selected_before in [true, false] {
+        let at = place(&harness, LIST_DISABLED).center();
+        click(&mut harness, at, none);
+        if !selected_before {
+            click(&mut harness, at, egui::Modifiers::CTRL);
+        }
+        let held = selected_before.then_some(row_before);
+        assert_eq!(
+            selected(&harness),
+            held,
+            "set up, selected {selected_before}"
+        );
+        let dead = place(&harness, LIST_DISABLED + 1);
+        click(&mut harness, dead.center(), none);
+        assert!(
+            harness.state().demo_state.basic_list_focused,
+            "the press focuses"
+        );
+        assert_eq!(
+            selected(&harness),
+            held,
+            "the press on it, {selected_before}"
+        );
+        assert_eq!(current(&harness), Some(row_before), "the press on it");
+        let bar = harness.state().registry.places()["basic.list.scrollbar"];
+        click(
+            &mut harness,
+            egui::pos2(bar.center().x, bar.top() + 2.0),
+            none,
+        );
+        assert_eq!(selected(&harness), held, "the bar, {selected_before}");
+        assert_eq!(current(&harness), Some(row_before), "the bar");
+    }
+    // none current: a press on it gives the focus alone; Down then chooses the first row
+    let focused = harness.ctx.memory(egui::Memory::focused);
+    if let Some(focused) = focused {
+        harness.ctx.memory_mut(|m| m.surrender_focus(focused));
+    }
+    harness.run_steps(SETTLE);
+    harness.state_mut().demo_state.basic_list = None;
+    harness.state_mut().demo_state.basic_list_current = None;
+    harness.run_steps(SETTLE);
+    let dead = place(&harness, LIST_DISABLED + 1);
+    click(&mut harness, dead.center(), none);
+    assert!(harness.state().demo_state.basic_list_focused, "focused");
+    assert_eq!(current(&harness), None, "none current");
+    key(&mut harness, none, egui::Key::ArrowDown);
+    assert_eq!(selected(&harness), Some(0), "Down chooses the first row");
     Ok(())
 }
 
@@ -8838,7 +8992,8 @@ fn the_basic_selected_tab_is_open_to_its_page() -> Result<(), String> {
 /// directly, whose list frames are rounded: the table's header fill is rounded by the inner
 /// radius at the top and square at the bottom, the selected last row at the bottom and square
 /// at the top; the list's selected row at the corners where it meets the frame, the first row
-/// at the top, the last row shown at the bottom, and square in between. On the right only where
+/// at the top, the last row shown at the bottom (the disabled row, never selected: its hover's
+/// highlight), and square in between. On the right only where
 /// the bar floats over the rows (adwaita, macos-tahoe), so a row is the list's width:
 /// kde-breeze's bar takes its groove beside them. macos-tahoe's 0.5 pt line puts the frame's
 /// inside on a half point, and the list's scroll area lays its rows out on whole pixels
@@ -8850,7 +9005,7 @@ fn the_basic_selected_tab_is_open_to_its_page() -> Result<(), String> {
 #[test]
 fn the_basic_list_and_table_fills_keep_inside_the_frames_corners() -> Result<(), String> {
     use crate::demo::{drawn_fill, drawn_state_fill};
-    use crate::pages::basic::{LIST_VISIBLE, TABLE_ROWS, TABLE_SELECTED};
+    use crate::pages::basic::{LIST_DISABLED, LIST_VISIBLE, TABLE_ROWS, TABLE_SELECTED};
     use native_theme::{ListKind, ListQuery, ListVariant, PartStated, WidgetState};
     use native_theme_egui::{radius_of, stroke_width_of};
 
@@ -9073,14 +9228,36 @@ fn the_basic_list_and_table_fills_keep_inside_the_frames_corners() -> Result<(),
                 corners(left(top), right(top), left(bottom), right(bottom)),
                 radius,
             );
-            harness.state_mut().demo_state.basic_list = Some(row);
-            harness.run_steps(4);
             let id = format!("basic.list.row_{}", row + 1);
+            // the last row shown is the disabled one, never selected: its hover's highlight,
+            // laid as the selected one's
+            let dead = row == LIST_DISABLED;
             let place = harness.state().registry.places()[id.as_str()];
+            let (part, want) = if dead {
+                let hovered = WidgetState::DISABLED.union(WidgetState::HOVER);
+                let part = l.highlight(query(ListVariant::Plain, hovered));
+                let want = radius_of(&part).map_or(
+                    corners(left(top), right(top), left(bottom), right(bottom)),
+                    radius,
+                );
+                harness.state_mut().demo_state.basic_list = None;
+                harness.hover_at(place.center());
+                (part, want)
+            } else {
+                harness.state_mut().demo_state.basic_list = Some(row);
+                (list_lit.clone(), want)
+            };
+            harness.run_steps(4);
+            // a theme stating it transparent (macos-tahoe) draws none: no corners
+            if dead && drawn_state_fill(&part).is_none_or(|fill| fill.a() == 0) {
+                continue;
+            }
+            let place = harness.state().registry.places()[id.as_str()];
+            let what = if dead { "hovered" } else { "selected" };
             assert_eq!(
-                corners_of(&harness, lit(&list_lit, place), None),
+                corners_of(&harness, lit(&part, place), None),
                 want,
-                "{preset}: the list's selected {id}"
+                "{preset}: the list's {what} {id}"
             );
         }
 
@@ -9560,8 +9737,8 @@ fn reads_separator(r: &native_theme::ResolvedTheme) -> bool {
 /// padding, the Theme Map's vertical bar inside it where it takes room; the header's fill,
 /// egui_extras' in each cell, is rounded by the frame's inner radius at the corners its cells
 /// touch, the top right one not where the bar lies between them; a row's fill is one square
-/// rectangle across the table, the Data table's last row's too, under the pointer and selected,
-/// which has no fill at rest. The three presets together state each of these, a bar of each
+/// rectangle across the table, the Data table's last row's too when selected, which has no fill
+/// at rest; under the pointer the hovered cell's alone is filled (kde-more.md K275 (1)). The three presets together state each of these, a bar of each
 /// kind and rounded corners.
 #[test]
 fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<(), String> {
@@ -9666,6 +9843,12 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
             if lines_x.len() + 1 != columns {
                 return Err(format!("{at}: {} column lines", lines_x.len()));
             }
+            // the last column, as its title spans it
+            let last_title = records
+                .iter()
+                .filter(|r| r.info.kind == header_kind)
+                .map(|r| r.whole)
+                .next_back();
 
             let rects = |harness: &Harness<'_, App>| -> Vec<egui::epaint::RectShape> {
                 flat_shapes(harness)
@@ -9917,13 +10100,27 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
                 .ok_or("the Data table has no cell")?;
             harness.hover_at(over);
             harness.run_steps(3);
-            wrong.extend(row_fill(
-                &harness,
-                "the hovered row",
-                row(last),
-                visuals.table_hovered_row_fill(),
-                ([square, square], false),
-            ));
+            // the hover is the hovered cell's alone, the last one's here, as a table's in
+            // Breeze (kde-more.md K275 (1)), square
+            let colour = visuals.table_hovered_row_fill();
+            let cell = last_title.ok_or("the Data table has no title")?;
+            let span = row(last);
+            let lit: Vec<egui::Rect> = rects(&harness)
+                .iter()
+                .filter(|r| {
+                    r.fill == colour
+                        && close(r.rect.top(), span.min)
+                        && close(r.rect.bottom(), span.max)
+                        && r.corner_radius == square
+                })
+                .map(|r| r.rect)
+                .collect();
+            let the_cell = |r: &egui::Rect| close(r.left(), cell.left()) && close(r.right(), right);
+            if colour.a() > 0 && !(lit.len() == 1 && lit.iter().all(the_cell)) {
+                wrong.push(format!(
+                    "{at}: the hovered cell {cell:?} to {right} in {colour:?}: {lit:?}"
+                ));
+            }
             // selected with the pointer gone, which would add `HOVER` to its state
             harness.remove_cursor();
             harness.state_mut().demo_state.table_selected = Some(last);
@@ -11739,33 +11936,63 @@ fn unscoped_ring(r: &native_theme::ResolvedTheme) -> Result<native_theme::FocusI
         .ok_or_else(|| "button.body(FOCUS_VISIBLE) states no ring".to_owned())
 }
 
+/// Whether the widget `id` lies in the Basic table (its frame, as the last pass placed it), the
+/// one view of the showcase that keeps Tab (kde-more.md K271 (5), K274).
+fn in_basic_table(harness: &Harness<'static, App>, id: Option<egui::Id>) -> bool {
+    let Some(frame) = harness
+        .state()
+        .registry
+        .places()
+        .get("basic.table.frame")
+        .copied()
+    else {
+        return false;
+    };
+    let rect = id.and_then(|id| {
+        harness
+            .ctx
+            .viewport(|v| v.prev_pass.widgets.get(id).map(|w| w.rect))
+    });
+    rect.is_some_and(|rect| frame.expand(1.0).contains_rect(rect))
+}
+
 /// The focus after a Tab of a walk that has `seen` the focus on those widgets: where it came
-/// back to one of them, a view that keeps Tab holds it (the Basic table, kde-more.md K271 (5),
-/// K274), and egui's own move to the next widget, which no key makes there, asked at the start
-/// of a pass (egui forgets one asked between passes), passes over the view's other widgets, each
-/// move settled in `steps` passes; the walk's error where that finds no widget it has not seen.
+/// back to one of them in the Basic table, which keeps Tab ([`in_basic_table`]), egui's own move
+/// to the next widget, which no key makes there, asked at the start of a pass (egui forgets one
+/// asked between passes, the callback registered once per context), passes over the table's
+/// other widgets, each move settled in `steps` passes; elsewhere the focus as it is, the walk's
+/// error.
 fn past_kept_tab(
     harness: &mut Harness<'static, App>,
     seen: &[Option<egui::Id>],
     steps: usize,
 ) -> Option<egui::Id> {
+    use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
     let mut focused = harness.ctx.memory(|m| m.focused());
-    if !seen.contains(&focused) {
+    if !seen.contains(&focused) || !in_basic_table(harness, focused) {
         return focused;
     }
-    let ask = std::sync::Arc::new(AtomicBool::new(false));
-    let asked = std::sync::Arc::clone(&ask);
-    harness.ctx.on_begin_pass(
-        "past a view that keeps Tab",
-        std::sync::Arc::new(move |ui: &mut egui::Ui| {
-            if asked.swap(false, Ordering::Relaxed) {
-                ui.memory_mut(|m| m.move_focus(egui::FocusDirection::Next));
-            }
-        }),
-    );
+    let key = egui::Id::unique("past a view that keeps Tab");
+    let ask = harness.ctx.data(|d| d.get_temp::<Arc<AtomicBool>>(key));
+    let ask = ask.unwrap_or_else(|| {
+        let ask = Arc::new(AtomicBool::new(false));
+        let asked = Arc::clone(&ask);
+        harness.ctx.on_begin_pass(
+            "past a view that keeps Tab",
+            Arc::new(move |ui: &mut egui::Ui| {
+                if asked.swap(false, Ordering::Relaxed) {
+                    ui.memory_mut(|m| m.move_focus(egui::FocusDirection::Next));
+                }
+            }),
+        );
+        harness
+            .ctx
+            .data_mut(|d| d.insert_temp(key, Arc::clone(&ask)));
+        ask
+    });
     for _ in 0..seen.len() {
-        if !seen.contains(&focused) {
+        if !in_basic_table(harness, focused) {
             break;
         }
         ask.store(true, Ordering::Relaxed);
@@ -11787,6 +12014,9 @@ fn tab_to_label(harness: &mut Harness<'static, App>, label: &str) -> Result<(), 
             return Ok(());
         }
         let focused = past_kept_tab(harness, &seen, 3);
+        if harness.query_all_by_label(label).any(|n| n.is_focused()) {
+            return Ok(());
+        }
         if seen.contains(&focused) {
             return Err(format!(
                 "{label}: {} Tab presses, then {focused:?} has the focus again",
