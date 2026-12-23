@@ -2565,6 +2565,62 @@ fn replaced_rows_have_no_current_cell() -> TestResult {
     Ok(())
 }
 
+/// KP-8: replaced rows keep the scroll, and the cell made current when the
+/// focus comes back is not scrolled into view. In a table of 12 rows whose
+/// view holds 5, the view at row 1, row 2 current: the rows replaced, the
+/// view stays at row 1 and nothing is sent; the focus taken away and given
+/// back by Tab makes (0, 0) current, unselected, at y −1 row, with no
+/// scroll; Down then chooses row 1, in view, with no scroll.
+#[test]
+fn replaced_rows_keep_the_scroll_and_the_focus_back_scrolls_nothing() -> TestResult {
+    let r = kde();
+    let now = iced_core::time::Instant::now;
+    let away = mouse::Cursor::Unavailable;
+    let keys: Vec<u32> = (0..12).collect();
+    let (window, _) = table_of(&r, keyed(&keys, &[], None))?;
+    let (table, _, rows) = nodes(&window);
+    let cell_at = |i: usize| {
+        rows.get(i)
+            .and_then(|row| row.first())
+            .copied()
+            .ok_or("no row")
+    };
+    let pitch = cell_at(1)?.y - cell_at(0)?.y;
+    let view = view_of(Layout::new(&window.node)).ok_or("no view")?;
+    let high = Length::Fixed(5.0 * pitch + table.height - view.height);
+    let spec = |keys: &[u32], selected| Spec {
+        height: high,
+        ..keyed(keys, &[], selected)
+    };
+    let (mut window, _) = table_of(&r, spec(&keys, Some(2)))?;
+    tab_in(&mut window);
+    let (bounds, _, _) = nodes(&window);
+    let wheel = Event::Mouse(mouse::Event::WheelScrolled {
+        delta: mouse::ScrollDelta::Pixels { x: 0.0, y: -pitch },
+    });
+    let _ = send(&mut window, wheel, at(bounds.center()));
+    let _ = window.redraw_at(now());
+    assert_eq!(scrolled_y(&window)?, pitch, "before");
+    let replaced: Vec<u32> = (100..112).collect();
+    let log = rebuilt(&mut window, &r, spec(&replaced, None))?;
+    let _ = window.redraw_at(now());
+    assert_eq!(scrolled_y(&window)?, pitch, "the rows replaced");
+    assert!(log.borrow().is_empty(), "{:?}", log.borrow());
+    window.operate_chained(focusable::unfocus());
+    let _ = window.redraw_at(now());
+    tab_in(&mut window);
+    let _ = window.redraw_at(now());
+    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    assert_eq!(scrolled_y(&window)?, pitch, "the focus back");
+    assert!(log.borrow().is_empty(), "{:?}", log.borrow());
+    let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
+    assert!(send(&mut window, down, away));
+    let _ = window.redraw_at(now());
+    assert_eq!(*log.borrow(), vec![Sent::Row(1)]);
+    assert_eq!(scrolled_y(&window)?, pitch, "Down");
+    Ok(())
+}
+
 /// The press of `named` with Control.
 fn control_key(named: key::Named) -> Event {
     crate::widgets::drop_down::tests::held_key(
