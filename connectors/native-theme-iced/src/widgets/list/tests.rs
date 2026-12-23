@@ -2535,6 +2535,81 @@ fn a_control_in_a_row_disabled_later_loses_the_focus() -> TestResult {
     Ok(())
 }
 
+/// KP-7: where a block of rows holding the current row is removed, the view
+/// scrolls the least that shows wholly the place the new current row
+/// itself held before the removal, none where it was wholly shown, then as
+/// far as the rows left allow. In a list of 40 rows whose view holds 6, the
+/// view at row 20, row 5 current: rows 5 to 14 removed, the view at row 15,
+/// the new current row 5 ten rows above it; rows 3 to 12, at row 13; rows
+/// 5 to 22, at the new end, row 16. Row 25 current with the view at row 0,
+/// rows 20 to 29 removed: the place 30 shown at the foot, row 25, then the
+/// end, row 24, the new current row 20 above the view. In the view left at
+/// half a row, row 20.5: row 19 current and removed, the place of row 20,
+/// cut at the top, brought to the top; rows 22 and 23 with row 22 current,
+/// the place of row 24 wholly shown, nothing; rows 30 and 31 with row 30
+/// current, the place of row 32, below, its foot at the view's.
+#[test]
+fn a_removed_block_scrolls_to_the_new_current_rows_old_place() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let now = iced_core::time::Instant::now;
+    let keys: Vec<u32> = (0..40).collect();
+    let probe: Chosen = Rc::default();
+    let window = Window::new(keyed(&r, (&keys, &[], true), None, &probe)?, SIZE)?;
+    let (list, rows) = nodes(&window);
+    let row_at = |i: usize| rows.get(i).map(Layout::bounds).ok_or("no row");
+    let pitch = row_at(1)?.y - row_at(0)?.y;
+    let view = (Layout::new(&window.node).children().next())
+        .and_then(|area| area.children().next())
+        .ok_or("no view")?
+        .bounds();
+    let high = Length::Fixed(6.0 * pitch + list.height - view.height);
+    let half = 20.5_f32;
+    for (current, top, block, want, made) in [
+        (5_usize, 20.0_f32, 5..=14_u32, 15.0_f32, 5_usize),
+        (5, 20.0, 3..=12, 13.0, 3),
+        (5, 20.0, 5..=22, 16.0, 5),
+        (25, 0.0, 20..=29, 24.0, 20),
+        (19, half, 19..=19, 20.0, 19),
+        (22, half, 22..=23, half, 22),
+        (30, half, 30..=31, 27.0, 30),
+    ] {
+        let what = format!("row {current} current, rows {block:?} removed, the view at {top}");
+        let chosen: Chosen = Rc::default();
+        let list = |keys: &[u32], selected| -> Mapped<El<'static>> {
+            Ok(keyed_list(&r, (keys, &[], true), selected, &chosen)?
+                .height(high)
+                .into())
+        };
+        let mut window = Window::new(list(&keys, Some(current))?, SIZE)?;
+        tab_in(&mut window);
+        let (bounds, _) = nodes(&window);
+        let wheel = Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Pixels {
+                x: 0.0,
+                y: -top * pitch,
+            },
+        });
+        let _ = send(&mut window, wheel, at(bounds.center()));
+        let _ = window.redraw_at(now());
+        assert_eq!(scrolled_y(&window)?, top * pitch, "{what}: before");
+        let left: Vec<u32> = keys
+            .iter()
+            .copied()
+            .filter(|k| !block.contains(k))
+            .collect();
+        window.rebuild(list(&left, None)?);
+        let _ = window.redraw_at(now());
+        assert_eq!(*chosen.borrow(), vec![made], "{what}: chosen");
+        let offset = scrolled_y(&window)?;
+        assert!(
+            (offset - want * pitch).abs() < 0.01,
+            "{what}: the view at {offset}, not {}",
+            want * pitch
+        );
+    }
+    Ok(())
+}
+
 /// A list of 12 keyed rows of `r` whose view holds 6.5 of them, as
 /// [`keyed_list`], each choice pushed to `chosen`: the list's height.
 fn six_and_a_half(r: &ResolvedTheme) -> Result<Length, Box<dyn std::error::Error>> {

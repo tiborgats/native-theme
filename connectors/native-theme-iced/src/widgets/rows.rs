@@ -714,14 +714,18 @@ impl<'a, Message, Renderer> ListRow<'a, Message, Renderer> {
     /// a sort or a move, its choice kept and nothing scrolled (K289). Where the current row's own
     /// row is gone and other rows are kept, the first row not disabled
     /// after it, else, where no row follows, the new last row, is made
-    /// current and, where the application names no chosen row, chosen and
-    /// scrolled to the place it held before the removal, just so far that
-    /// that place is wholly in view, clamped: from below the view that shows
-    /// it, from above it leaves it one row above the view, as KDE's list
-    /// does (K275 (7), K277 (M5), K298; a view scrolled by part of a row
-    /// not measured; where every row after it is disabled, the nearest
-    /// before it, not measured; several rows removed at once as one, K285);
-    /// in a disabled list too (K288);
+    /// current and, where the application names no chosen row, chosen, and
+    /// the view scrolls the least that shows wholly the place that row
+    /// itself held before the removal (the first row after the removed
+    /// rows, or the row before them where none follows), none where that
+    /// place is wholly in view, then as far as the rows left allow, as KDE's
+    /// views do (K275 (7), K285, K297, K298, KP-7). The new current row then
+    /// stands as many rows above that place as were removed before it: it
+    /// can lie out of view above, by one row for one removed above the view,
+    /// by n for n, and also where the current row lay below the view and at
+    /// least as many rows were removed before it as the view shows whole
+    /// (where every row after it is disabled, the nearest before it, not
+    /// measured); in a disabled list too (K288);
     /// where none of the rows is kept, none is current until a key (K273
     /// (5)). Where a row has no key or two rows have one, the current row
     /// keeps its number. A side bar's

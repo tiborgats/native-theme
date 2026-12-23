@@ -445,13 +445,17 @@ let controls: Column<'_, Message> = column![
   `ListRow::key` (a table's `Table::row_keys`) the current row moves with
   its row where rows are added or removed before it, stays where they are
   added or removed after it, and where its own row is removed the first
-  row not disabled after it, else the new last row, is made current,
-  chosen and scrolled to the place it held before the removal, just so far
-  that that place is wholly in view, clamped: from below the view that
-  shows it, from above it leaves it one row above the view, as KDE does
-  (K298; a view scrolled by part of a row not measured); in a disabled
-  view too (K288; several rows removed or inserted at once as one,
-  K285); where
+  row not disabled after it, else the new last row, is made current and
+  chosen, and the view scrolls the least that shows wholly the place that
+  row itself held before the removal (the first row after the removed
+  rows, or the row before them where none follows), none where that place
+  is wholly in view, then as far as the rows left allow, as KDE's views do
+  (K275 (7), K285, K297, K298, KP-7). The new current row then stands as
+  many rows above that place as were removed before it: it can lie out of
+  view above, by one row for one removed above the view, by n for n, and
+  also where the current row lay below the view and at least as many rows
+  were removed before it as the view shows whole; in a disabled view too
+  (K288; several rows removed or inserted at once as one, K285); where
   none of the rows is kept none is current until a key (K273, K275,
   K277); without a key for every row, or with two rows of one key, it
   keeps its number (see Limits);

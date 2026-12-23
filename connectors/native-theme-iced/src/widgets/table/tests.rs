@@ -2828,6 +2828,79 @@ fn a_current_row_removed_outside_the_view_scrolls_to_its_successors_old_place() 
     Ok(())
 }
 
+/// KP-7: where a block of rows holding the current row is removed, the view
+/// scrolls the least that shows wholly the place the new current row
+/// itself held before the removal, none where it was wholly shown, then as
+/// far as the rows left allow. In a table of 40 rows whose view holds 5,
+/// the view at row 20, row 5 current: rows 5 to 14 removed, the view at row
+/// 15; rows 3 to 12, at row 13; rows 5 to 22, at the new end, row 17. Row
+/// 25 current with the view at row 0, rows 20 to 29 removed: the place 30
+/// at the foot, row 26, then the end, row 25. In the view left at half a
+/// row, row 20.5: row 19 removed, the place of row 20, cut at the top,
+/// brought to the top; rows 22 and 23 with row 22 current, the place of row
+/// 24 wholly shown, nothing; rows 30 and 31 with row 30 current, the place
+/// of row 32, below, its foot at the view's.
+#[test]
+fn a_removed_block_scrolls_to_the_new_current_rows_old_place() -> TestResult {
+    let r = kde();
+    let now = iced_core::time::Instant::now;
+    let keys: Vec<u32> = (0..40).collect();
+    let (window, _) = table_of(&r, keyed(&keys, &[], None))?;
+    let (table, _, rows) = nodes(&window);
+    let cell_at = |i: usize| {
+        rows.get(i)
+            .and_then(|row| row.first())
+            .copied()
+            .ok_or("no row")
+    };
+    let pitch = cell_at(1)?.y - cell_at(0)?.y;
+    let view = view_of(Layout::new(&window.node)).ok_or("no view")?;
+    let high = Length::Fixed(5.0 * pitch + table.height - view.height);
+    let spec = |keys: &[u32], selected| Spec {
+        height: high,
+        ..keyed(keys, &[], selected)
+    };
+    let half = 20.5_f32;
+    for (current, top, block, want, made) in [
+        (5_usize, 20.0_f32, 5..=14_u32, 15.0_f32, 5_usize),
+        (5, 20.0, 3..=12, 13.0, 3),
+        (5, 20.0, 5..=22, 17.0, 5),
+        (25, 0.0, 20..=29, 25.0, 20),
+        (19, half, 19..=19, 20.0, 19),
+        (22, half, 22..=23, half, 22),
+        (30, half, 30..=31, 28.0, 30),
+    ] {
+        let what = format!("row {current} current, rows {block:?} removed, the view at {top}");
+        let (mut window, _) = table_of(&r, spec(&keys, Some(current)))?;
+        tab_in(&mut window);
+        let (bounds, _, _) = nodes(&window);
+        let wheel = Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Pixels {
+                x: 0.0,
+                y: -top * pitch,
+            },
+        });
+        let _ = send(&mut window, wheel, at(bounds.center()));
+        let _ = window.redraw_at(now());
+        assert_eq!(scrolled_y(&window)?, top * pitch, "{what}: before");
+        let left: Vec<u32> = keys
+            .iter()
+            .copied()
+            .filter(|k| !block.contains(k))
+            .collect();
+        let log = rebuilt(&mut window, &r, spec(&left, None))?;
+        let _ = window.redraw_at(now());
+        assert_eq!(*log.borrow(), vec![Sent::Row(made)], "{what}: chosen");
+        let offset = scrolled_y(&window)?;
+        assert!(
+            (offset - want * pitch).abs() < 0.01,
+            "{what}: the view at {offset}, not {}",
+            want * pitch
+        );
+    }
+    Ok(())
+}
+
 /// KP-1, R1 (the ruling on the probes P1 to P8, section 2.1): in a table
 /// of 12 rows whose view holds 5.5, a press on the cell of row 5 shown in
 /// part chooses its row and scrolls nothing; one double-click interval
