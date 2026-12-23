@@ -84,7 +84,8 @@ enum Entry<'a> {
 #[derive(Clone, Debug)]
 pub struct SidebarResponse {
     /// The item chosen in this pass, by its place among the items (the sections not counted): one
-    /// clicked, or one Up, Down, Home or End moved to, or the current one at Enter or Space, and
+    /// clicked, or one Up, Down, Home or End moved to (none where it cannot move), or the current
+    /// one at Enter or Space, and
     /// at Ctrl+Space where it does not deselect it; none at the Ctrl+Space or Ctrl+click that
     /// deselects the selected item ([`Sidebar`]).
     pub chosen: Option<usize>,
@@ -137,7 +138,8 @@ pub struct SidebarResponse {
 ///   resting item's text style; it takes no pointer and is never chosen.
 /// - *Keys:* the side bar is one Tab stop. Up, Down, Home and End move from the current item and
 ///   answer the item they reach as chosen, Enter and Space the current one; with none current,
-///   Up and Down reach the first; Ctrl+Space as below. The current item is the selected one,
+///   Up and Down reach the first; a key that cannot move, Up or Home on the first item, Down or
+///   End on the last, changes nothing, as in KDE's page list (KA1-23); Ctrl+Space as below. The current item is the selected one,
 ///   else, where the application took the selection away, the one current before, or the one
 ///   last clicked or chosen. A focus ring surrounds the side bar unless `sidebar.container`
 ///   states none.
@@ -152,7 +154,8 @@ pub struct SidebarResponse {
 ///   without `SELECTED`, so ringed as above, and nothing is chosen, the application's page kept;
 ///   the side bar keeps that itself, the item still selected in the application's terms. The
 ///   next key that chooses (a second Ctrl+Space too), the next click on an item (a Ctrl+click
-///   too), or the application choosing another item selects again.
+///   too), or the application choosing another item selects again; a key that cannot move
+///   leaves it deselected (KA1-23).
 ///
 /// AccessKit sees a list of list items, each selected or not. Where the theme states neither
 /// `sidebar.item` nor `sidebar.container`, or no atlas is installed, each row is egui's own
@@ -405,7 +408,9 @@ fn drawn(r: &ResolvedTheme) -> bool {
 }
 
 /// The item the keys of this pass choose in the side bar `id`, `selected` telling which are,
-/// moving from the `current` one: `None` where it has no focus or no such key was pressed; and
+/// moving from the `current` one: `None` where it has no focus or no such key was pressed, and
+/// for a key that cannot move, Up or Home on the first item, Down or End on the last, which
+/// changes nothing (KA1-23: KDE's page list keeps such an item unselected after Ctrl+Space); and
 /// whether Ctrl+Space was pressed. The keys are used.
 fn walk(
     ui: &egui::Ui,
@@ -434,7 +439,7 @@ fn walk(
             (egui::Key::Home, first),
             (egui::Key::End, last),
         ] {
-            if pressed(key) {
+            if pressed(key) && at != Some(to) {
                 at = Some(to);
                 chosen = at;
             }

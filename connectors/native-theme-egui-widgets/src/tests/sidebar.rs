@@ -284,7 +284,8 @@ fn a_sidebar_row_takes_its_state_looks() -> TestResult {
 
 /// The side bar is one Tab stop: a second Tab leaves it for the button after it. Up, Down, Home
 /// and End move from the selected item and answer the one they reach, Enter and Space the selected
-/// one; with none selected, Down reaches the first.
+/// one; with none selected, Down reaches the first; Down on the last item and Up on the first
+/// cannot move and answer none (KA1-23).
 #[test]
 fn the_sidebar_is_walked_by_arrows_and_is_one_tab_stop() -> TestResult {
     for theme in [Some(Preset::KdeBreeze), None] {
@@ -302,23 +303,23 @@ fn the_sidebar_is_walked_by_arrows_and_is_one_tab_stop() -> TestResult {
         assert_eq!(shown.chosen, Some(0), "{name}: Down with none selected");
         let mut selected = 0;
         for (key, want) in [
-            (egui::Key::ArrowDown, 1),
-            (egui::Key::ArrowDown, 2),
-            (egui::Key::ArrowUp, 1),
-            (egui::Key::End, 3),
-            (egui::Key::ArrowDown, 3),
-            (egui::Key::Home, 0),
-            (egui::Key::ArrowUp, 0),
-            (egui::Key::Enter, 0),
-            (egui::Key::Space, 0),
+            (egui::Key::ArrowDown, Some(1)),
+            (egui::Key::ArrowDown, Some(2)),
+            (egui::Key::ArrowUp, Some(1)),
+            (egui::Key::End, Some(3)),
+            (egui::Key::ArrowDown, None),
+            (egui::Key::Home, Some(0)),
+            (egui::Key::ArrowUp, None),
+            (egui::Key::Enter, Some(0)),
+            (egui::Key::Space, Some(0)),
         ] {
             let (_, shown, _, _) = bar(&ctx, pressed(key), Some(selected), false);
-            assert_eq!(shown.chosen, Some(want), "{name}: {key:?} from {selected}");
+            assert_eq!(shown.chosen, want, "{name}: {key:?} from {selected}");
             assert!(
                 shown.response.has_focus(),
                 "{name}: {key:?} keeps the focus"
             );
-            selected = want;
+            selected = want.unwrap_or(selected);
         }
         let _ = bar(&ctx, tab(), Some(selected), false);
         let (_, shown, _, button) = bar(&ctx, idle(), Some(selected), false);
@@ -882,6 +883,60 @@ fn the_current_unselected_item_is_ringed() -> TestResult {
     Ok(())
 }
 
+/// Whether `out` draws kde-breeze dark's `sidebar.item_focus` line (K278: #23262a) round `row`,
+/// read on the line's trailing column: K278's line stands 2 inside the row's trailing edge, and
+/// its pixel's centre half a pixel further in.
+fn ringed(ctx: &egui::Context, out: &egui::FullOutput, row: egui::Rect) -> bool {
+    use super::pixels::Picture;
+    let ring = egui::Color32::from_rgb(0x23, 0x26, 0x2a);
+    let picture = Picture::of(ctx, out.shapes.clone());
+    picture.at(
+        egui::Color32::BLACK,
+        egui::pos2(row.right() - 2.5, row.center().y),
+    ) == ring
+}
+
+/// `input` with Ctrl held from the pass's start, let go in the next ([`plain`]).
+fn with_ctrl(mut input: egui::RawInput) -> egui::RawInput {
+    let held = egui::Event::ModifiersChanged(egui::Modifiers::CTRL);
+    input.events.insert(0, held);
+    for event in &mut input.events {
+        match event {
+            egui::Event::Key { modifiers, .. } | egui::Event::PointerButton { modifiers, .. } => {
+                *modifiers = egui::Modifiers::CTRL
+            }
+            _ => {}
+        }
+    }
+    input
+}
+
+/// An idle pass in which Ctrl is let go.
+fn plain() -> egui::RawInput {
+    let mut input = idle();
+    let free = egui::Event::ModifiersChanged(egui::Modifiers::NONE);
+    input.events.push(free);
+    input
+}
+
+/// A kde-breeze dark side bar of [`PAGES`] with `selected` selected, given the focus by Tab and
+/// that item then deselected by Ctrl+Space: the context, the rows.
+fn deselected_by_ctrl_space(selected: usize) -> (egui::Context, Vec<egui::Rect>) {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    ctx.set_theme(egui::Theme::Dark);
+    let _ = bar(&ctx, idle(), Some(selected), true);
+    let _ = bar(&ctx, tab(), Some(selected), true);
+    let _ = bar(&ctx, idle(), Some(selected), true);
+    let _ = bar(
+        &ctx,
+        with_ctrl(pressed(egui::Key::Space)),
+        Some(selected),
+        true,
+    );
+    let (_, _, rows, _) = bar(&ctx, plain(), Some(selected), true);
+    (ctx, rows)
+}
+
 /// The ruling's Addendum 2, K278: Ctrl+Space, or a Ctrl+click on the selected current item,
 /// deselects it in the side bar alone: nothing chosen, the application's selection kept, the
 /// item drawn unselected and ringed in `sidebar.item_focus` (#23262a under kde-breeze dark);
@@ -889,38 +944,9 @@ fn the_current_unselected_item_is_ringed() -> TestResult {
 /// item.
 #[test]
 fn ctrl_space_and_ctrl_click_deselect_the_current_item() -> TestResult {
-    use super::pixels::Picture;
-    let ring = egui::Color32::from_rgb(0x23, 0x26, 0x2a);
     let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
     ctx.set_theme(egui::Theme::Dark);
-    let ringed = |out: &egui::FullOutput, row: egui::Rect| {
-        let picture = Picture::of(&ctx, out.shapes.clone());
-        picture.at(
-            egui::Color32::BLACK,
-            egui::pos2(row.right() - 2.5, row.center().y),
-        ) == ring
-    };
-    // Ctrl held from the pass's start, let go in the next ([`plain`])
-    let with_ctrl = |mut input: egui::RawInput| {
-        let held = egui::Event::ModifiersChanged(egui::Modifiers::CTRL);
-        input.events.insert(0, held);
-        for event in &mut input.events {
-            match event {
-                egui::Event::Key { modifiers, .. }
-                | egui::Event::PointerButton { modifiers, .. } => {
-                    *modifiers = egui::Modifiers::CTRL
-                }
-                _ => {}
-            }
-        }
-        input
-    };
-    let plain = || {
-        let mut input = idle();
-        let free = egui::Event::ModifiersChanged(egui::Modifiers::NONE);
-        input.events.push(free);
-        input
-    };
+    let ringed = |out: &egui::FullOutput, row: egui::Rect| ringed(&ctx, out, row);
     let _ = bar(&ctx, idle(), Some(1), true);
     let _ = bar(&ctx, tab(), Some(1), true);
     let (out, _, rows, _) = bar(&ctx, idle(), Some(1), true);
@@ -954,5 +980,35 @@ fn ctrl_space_and_ctrl_click_deselect_the_current_item() -> TestResult {
         !ringed(&out, rows[2]),
         "the application's change selects again"
     );
+    Ok(())
+}
+
+/// KA1-23: in KDE's page list an item Ctrl+Space deselected stays current and unselected after a
+/// key that cannot move, Up, Home or PageUp on the first item, Down or End on the last, each
+/// pressed twice: nothing chosen, the item still ringed, the focus kept.
+#[test]
+fn a_key_that_cannot_move_leaves_the_deselected_item_deselected() -> TestResult {
+    use egui::Key;
+    for (at, keys) in [
+        (0, &[Key::ArrowUp, Key::Home, Key::PageUp][..]),
+        (PAGES.len() - 1, &[Key::ArrowDown, Key::End][..]),
+    ] {
+        let (ctx, rows) = deselected_by_ctrl_space(at);
+        for &key in keys {
+            for _ in 0..2 {
+                let (_, shown, _, _) = bar(&ctx, pressed(key), Some(at), true);
+                assert_eq!(shown.chosen, None, "{key:?} on item {at}");
+                let (out, shown, _, _) = bar(&ctx, plain(), Some(at), true);
+                assert!(
+                    shown.response.has_focus(),
+                    "{key:?} on item {at}: the focus"
+                );
+                assert!(
+                    ringed(&ctx, &out, rows[at]),
+                    "{key:?} on item {at}: still deselected"
+                );
+            }
+        }
+    }
     Ok(())
 }
