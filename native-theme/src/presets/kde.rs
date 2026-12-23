@@ -237,7 +237,8 @@ use crate::geometry::{CornerRadius, Corners, Edges, ShadowLayer, Stroke, StrokeA
 use crate::icons::{IconSizes, IconThemeSpec, gray, lightened};
 use crate::layout::{
     ArrowSide, DialogButtonAlign, DialogButtonOrder, DialogButtonRole, DialogDefaultButton,
-    DialogPlacement, LabelSide, LayoutMetrics, MenuCheckStyle, TabIndicatorSide, TitleAlign,
+    DialogPlacement, LabelSide, LayoutMetrics, MenuCheckStyle, PopupPlacement, TabIndicatorSide,
+    TitleAlign,
 };
 use crate::marks::{MarkShape, Marks};
 use crate::motion::{
@@ -6529,6 +6530,9 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         overscroll: Some(false),
         cursor_size_px: system.and_then(|s| s.cursor_size_px),
         cursor_theme: system.and_then(|s| s.cursor_theme.clone()),
+        // kde-more.md K558, K559: Qt lays a popup at its global logical position times the scale,
+        // rounded halves up, on X11 and on Wayland under KWin (probe Q13, scales 0.75 and 1.25)
+        popup_placement: Some(PopupPlacement::GlobalRounded),
     };
     // The system's icon theme with its sizes, in both schemes: KDE has one icon theme setting
     // (backlog 1671; S §3.3, which replaced the 0.8.0 spec §6 step 2's scheme-matched theme); in

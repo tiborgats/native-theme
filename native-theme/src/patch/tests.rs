@@ -1173,6 +1173,37 @@ fn a_patch_states_the_mnemonics_line() {
     );
 }
 
+/// `layout.popup_placement`: kde-breeze states it (K558, K559), a preset that states none takes
+/// it from a patch, and a patch that states nothing leaves it.
+#[test]
+fn a_patch_states_the_popup_placement() {
+    assert_eq!(
+        patched([]).layout.popup_placement,
+        Some(PopupPlacement::GlobalRounded)
+    );
+    let adwaita = |patch: ThemePatch| {
+        Theme::preset(Preset::Adwaita)
+            .with_patch(patch)
+            .resolve_current()
+            .layout
+            .popup_placement
+    };
+    for &preset in Preset::ALL {
+        if preset != Preset::KdeBreeze {
+            let theme = Theme::preset(preset).resolve_current();
+            assert_eq!(theme.layout.popup_placement, None, "{preset:?}");
+        }
+    }
+    assert_eq!(adwaita(ThemePatch::new()), None);
+    assert_eq!(
+        adwaita(
+            ThemePatch::new()
+                .layout(LayoutPatch::new().popup_placement(PopupPlacement::GlobalRounded))
+        ),
+        Some(PopupPlacement::GlobalRounded)
+    );
+}
+
 #[test]
 fn the_new_patches_apply_and_leave_out_what_is_not_finite() {
     let theme = patched([ThemePatch::new()

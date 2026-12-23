@@ -1739,6 +1739,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         overscroll: None,
         cursor_size_px: None,
         cursor_theme: None,
+        popup_placement: None,
     };
     let fonts = SystemFonts::of(system);
     let direction = ctx.direction;

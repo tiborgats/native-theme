@@ -35,6 +35,12 @@
 //! controls at scales 1, 1.25, 1.5 and 2, from Qt's advances and natural widths, which need no
 //! font.
 //!
+//! The replay of probe QU's measurement (`tests/fixtures/qt-mnemonic-line.txt`, kde-more.md K667
+//! to K673): `fonts::qt_mnemonic_line` and `fonts::qt_line_ascent` against the lines and the
+//! ascents Qt drew in its seven faces, in the system's faces where each is the file QU measured,
+//! skipped as K251's otherwise; and the two functions on the repository's Fira Mono with its
+//! tables changed (`hhea`'s pair, table tags that do not rise).
+//!
 //! The glyphs and their advances are Qt's shaper's, kept in the fixtures, so no shaper runs
 //! here; K350's "Ok", which no fixture shapes, is laid from the face's own advances.
 
@@ -48,9 +54,10 @@
 
 use native_theme::FontStyle;
 use native_theme::fonts::{
-    ShapedGlyph, SystemFace, TextWidthFace, qt_advance, qt_bounding_width, qt_centred_pen_x,
-    qt_natural_width, qt_push_button_with_icon_x, qt_space_advance, qt_strip_mnemonics,
-    qt_text_end, qt_text_items, qt_tool_button_with_icon_x, system_face,
+    MnemonicLineHost, QtMnemonicLine, ShapedGlyph, SystemFace, TextWidthFace, qt_advance,
+    qt_bounding_width, qt_centred_pen_x, qt_line_ascent, qt_mnemonic_line, qt_natural_width,
+    qt_push_button_with_icon_x, qt_space_advance, qt_strip_mnemonics, qt_text_end, qt_text_items,
+    qt_tool_button_with_icon_x, system_face,
 };
 
 /// The start of the line a Noto Sans replay prints where it skips, which
@@ -1135,4 +1142,200 @@ fn k350_s_pens_and_icons_are_qt_s() {
         cases.len(),
         cases.len()
     );
+}
+
+/// The check of a line of probe QU's fixture, shared with `fonts::text_width::mnemonic_line`'s
+/// tests.
+mod qt_mnemonic_line_replay {
+    include!("support/qt_mnemonic_line_replay.rs");
+}
+
+/// Probe QU's records (kde-more.md K667 to K673).
+const QU: &str = include_str!("fixtures/qt-mnemonic-line.txt");
+
+/// Probe QU's seven faces as the files Qt drew them from (kde-more.md section 41, "Faces
+/// measured", probe Q23): the fixture's name, the family, the file's length in bytes, and its
+/// `head` table's `fontRevision` and `checkSumAdjustment`.
+const QU_FACES: [(&str, &str, usize, u32, u32); 7] = [
+    ("noto-sans", "Noto Sans", 621_572, 0x0002_03d7, 0x54de_c665),
+    (
+        "dejavu-sans",
+        "DejaVu Sans",
+        759_720,
+        0x0002_5eb8,
+        0x8133_ec23,
+    ),
+    (
+        "liberation-sans",
+        "Liberation Sans",
+        410_820,
+        0x0002_1999,
+        0x20a5_55de,
+    ),
+    ("hack", "Hack", 309_408, 0x0003_00c5, 0xcd77_e18a),
+    ("cantarell", "Cantarell", 167_244, 0x0000_4f9e, 0xd863_0d92),
+    (
+        "adwaita-sans",
+        "Adwaita Sans",
+        879_796,
+        0x0004_0042,
+        0x4cfd_0caf,
+    ),
+    (
+        "liberation-serif",
+        "Liberation Serif",
+        393_692,
+        0x0002_1999,
+        0xaa22_7e73,
+    ),
+];
+
+/// The system's Regular face of `family`, where it is the file QU measured: of the length, the
+/// `head` revision and the checksum adjustment `QU_FACES` gives (the adjustment makes the whole
+/// file's checksum a constant, so it changes with any byte), at index 0.
+fn qu_face(family: &str, bytes: usize, revision: u32, checksum: u32) -> Option<SystemFace> {
+    let Some(system) = system_face(family, 400, FontStyle::Normal) else {
+        println!("{SKIPPED} no {family} for probe QU's lines");
+        return None;
+    };
+    let face = ttf_parser::Face::parse(&system.data, system.index).expect("the system face");
+    let head = face
+        .raw_face()
+        .table(ttf_parser::Tag::from_bytes(b"head"))
+        .expect("a head table");
+    let number = |at: usize| u32::from_be_bytes(head[at..at + 4].try_into().expect("4 bytes"));
+    let found = (system.data.len(), number(4), number(8), system.index);
+    if found == (bytes, revision, checksum, 0) {
+        Some(system)
+    } else {
+        println!(
+            "{SKIPPED} the system's {family} for probe QU's lines is {} bytes, index {}, \
+             fontRevision {:#010x} and checkSumAdjustment {:#010x}, not the measured {bytes} \
+             bytes, index 0, {revision:#010x} and {checksum:#010x}",
+            found.0, found.3, found.1, found.2
+        );
+        None
+    }
+}
+
+/// Probe QU's lines (kde-more.md K667 to K671) through `fonts::qt_mnemonic_line` and its faces'
+/// ascents (K672) through `fonts::qt_line_ascent`, from the system's faces where each is the file
+/// QU measured, skipped as K251's otherwise: every one of a face's 35 sizes has Qt's ascent, and
+/// every line of the face (1408 sweep images, and its widget and kern lines) is drawn as QU read
+/// it, so the tables the two functions read from the real files give QU's figures.
+#[test]
+fn qu_s_lines_are_drawn_from_the_system_s_faces() {
+    use qt_mnemonic_line_replay::{Drawing, check, kind};
+    let records: Vec<Vec<&str>> = QU
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .map(|line| line.split('\t').collect())
+        .collect();
+    let mut replayed = 0;
+    let mut faces = 0;
+    for (name, family, bytes, revision, checksum) in QU_FACES {
+        let Some(face) = qu_face(family, bytes, revision, checksum) else {
+            continue;
+        };
+        faces += 1;
+        let figures: Vec<&Vec<&str>> = records
+            .iter()
+            .filter(|fields| fields[0] == "figures" && fields[1] == name)
+            .collect();
+        assert_eq!(figures.len(), 35, "{name}");
+        for fields in figures {
+            let px: f32 = fields[2].parse().unwrap();
+            let ascent: f32 = fields[6].parse().unwrap();
+            assert_eq!(
+                qt_line_ascent(&face.data, face.index, px),
+                Some(ascent / 64.0),
+                "{name} at {px} px"
+            );
+        }
+        let mut sweep = 0;
+        for fields in records
+            .iter()
+            .filter(|fields| fields[0] == "line" && fields[3] == name)
+        {
+            let at = Drawing::of(fields);
+            assert_eq!(at.face, name);
+            let drawn = qt_mnemonic_line(
+                &face.data,
+                face.index,
+                at.px as f32,
+                at.scale,
+                at.host,
+                at.baseline,
+                at.piece,
+            )
+            .unwrap_or_else(|| panic!("{} at {}: no line", fields[1], at.scale));
+            check(fields, drawn);
+            sweep += usize::from(kind(fields) == "sweep");
+            replayed += 1;
+        }
+        assert_eq!(sweep, 1408, "{name}");
+    }
+    if faces == QU_FACES.len() {
+        assert_eq!(replayed, 10_160);
+    }
+    println!(
+        "QU replay: {replayed} lines of {faces} of {} faces drawn as Qt",
+        QU_FACES.len()
+    );
+}
+
+/// The offset of the table directory's record of `tag` in `face`.
+fn table_record(face: &[u8], tag: &[u8; 4]) -> usize {
+    let count = usize::from(u16::from_be_bytes([face[4], face[5]]));
+    (0..count)
+        .map(|i| 12 + 16 * i)
+        .find(|&at| &face[at..at + 4] == tag)
+        .expect("the table's record")
+}
+
+/// The offset of table `tag` in `face`.
+fn table_offset(face: &[u8], tag: &[u8; 4]) -> usize {
+    let at = table_record(face, tag) + 8;
+    usize::try_from(u32::from_be_bytes(face[at..at + 4].try_into().unwrap())).unwrap()
+}
+
+/// Through the public functions, the repository's Fira Mono (OS/2 of 96 bytes, `USE_TYPO_METRICS`
+/// set, the typo pair 935 and -265): OS/2's pair is taken over `hhea`'s; with OS/2 cut to 77
+/// bytes `hhea`'s is (K175), its ascender 900 and descender -90 here: at 13 px the ascent is 900
+/// units cut to 748/64 px, and the descent, 74/64 px, bounds the line's place to 10/64 px below
+/// the baseline, 1 pixel otherwise (`ceil(underlinePos)`, 62/64 px; K667). A face whose table
+/// records' tags no longer rise, though it parses, is refused by both.
+#[test]
+fn fira_mono_s_tables_are_read_as_qt_reads_them_through_the_public_functions() {
+    let face = fira_mono();
+    let line = |face: &[u8]| {
+        qt_mnemonic_line(
+            face,
+            0,
+            13.0,
+            1.25,
+            MnemonicLineHost::Control,
+            20.0,
+            2.0..9.5,
+        )
+    };
+    let top = |face: &[u8]| line(face).map(|line| line.top);
+    assert_eq!(qt_line_ascent(&face, 0, 13.0), Some(777.0 / 64.0));
+    assert_eq!(top(&face), Some(1.25 * 21.0));
+    let hhea = table_offset(&face, b"hhea");
+    let mut changed = face.clone();
+    changed[hhea + 4..hhea + 6].copy_from_slice(&900_i16.to_be_bytes());
+    changed[hhea + 6..hhea + 8].copy_from_slice(&(-90_i16).to_be_bytes());
+    assert_eq!(qt_line_ascent(&changed, 0, 13.0), Some(777.0 / 64.0));
+    assert_eq!(line(&changed), line(&face));
+    let mut hhea_only = changed.clone();
+    let length = table_record(&face, b"OS/2") + 12;
+    hhea_only[length..length + 4].copy_from_slice(&77_u32.to_be_bytes());
+    assert_eq!(qt_line_ascent(&hhea_only, 0, 13.0), Some(748.0 / 64.0));
+    assert_eq!(top(&hhea_only), Some(1.25 * (20.0 + 10.0 / 64.0)));
+    let mut unsorted = face.clone();
+    unsorted[12..16].copy_from_slice(b"zzzz");
+    assert!(ttf_parser::Face::parse(&unsorted, 0).is_ok());
+    assert_eq!(qt_line_ascent(&unsorted, 0, 13.0), None);
+    assert_eq!(line(&unsorted), None);
 }

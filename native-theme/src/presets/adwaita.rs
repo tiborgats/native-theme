@@ -1589,6 +1589,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         overscroll: None,
         cursor_size_px: None,
         cursor_theme: None,
+        popup_placement: None,
     };
     ResolvedTheme {
         name: Arc::from(Preset::Adwaita.display_name()),
