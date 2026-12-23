@@ -596,6 +596,32 @@ fn below_scale_one_the_grids_line_is_one_device_column_at_the_scale() {
     );
 }
 
+/// Above scale 1 the grid's line down a cell is as wide as gpui lays a
+/// length of 1: 1 device pixel at 1.5 and 2 at 2.5, ending at the cell's
+/// right edge, where the quad's edges snapped each made it 2 and 3 (review
+/// 15, M4; the ruling on scales below 1 leaves every site at w × s ≥ 1 as
+/// it was).
+#[gpui::test]
+fn above_scale_one_the_grids_line_keeps_its_laid_width(cx: &mut TestAppContext) {
+    let kde = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let grid = crate::hsla(kde.list.grid_color);
+    let (_, cx) = parted_window(cx, |_| {}, sorting(None, false));
+    for (scale, wide) in [(1.5_f32, 1.0_f32), (2.5, 2.0)] {
+        cx.simulate_scale_factor_change(scale);
+        redraw(cx);
+        let cell = whole_cell(bounds(cx, PARTED_CELLS[0][0]));
+        let right = (f32::from(cell.right()) * scale).round();
+        let middle = cell.center().y.scale(scale);
+        let lines: Vec<_> = quads_within(cx, cell)
+            .into_iter()
+            .filter(|q| q.background.as_solid() == Some(grid))
+            .filter(|q| q.bounds.top() <= middle && q.bounds.bottom() >= middle)
+            .map(|q| [q.bounds.left().0, q.bounds.right().0].map(f32::round))
+            .collect();
+        assert_eq!(lines, [[right - wide, right]], "at {scale}");
+    }
+}
+
 /// K308: a selected row leaves the grid as it is, focused and not: its cells
 /// keep their lines in `list.grid_color` down their right edges and along
 /// the row, and no border of another colour lies on them.

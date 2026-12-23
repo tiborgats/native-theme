@@ -1119,13 +1119,25 @@ pub(super) fn grid_line(whole: Bounds<Pixels>, rtl: bool, scale: f32) -> (Bounds
                 pen.share,
             )
         }
-        None => (
-            Bounds::new(
-                gpui::point(px(column), whole.top()),
-                gpui::size(px(GRID_LINE), whole.size.height),
-            ),
-            1.0,
-        ),
+        None => {
+            // As gpui lays a length (its `round_stroke_to_device_pixel`): a
+            // quad's edges snapped each, a half toward zero, would make the
+            // line 2 device pixels at 1.5 (review 15, M4).
+            let device = ((GRID_LINE * scale).abs() - 0.5).ceil().max(1.0);
+            let wide = device / scale;
+            let left = if rtl {
+                f32::from(whole.left())
+            } else {
+                f32::from(whole.right()) - wide
+            };
+            (
+                Bounds::new(
+                    gpui::point(px(left), whole.top()),
+                    gpui::size(px(wide), whole.size.height),
+                ),
+                1.0,
+            )
+        }
     }
 }
 
