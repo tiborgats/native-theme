@@ -5542,10 +5542,18 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
 - [ ] [error 0.8.3] (limits, 2026-12-23: Below scale 1 a line thinner than a device pixel round a rounded frame,
       a circle or a path is egui's antialiased line at Qt's whole pass) native-theme-egui `pixels::thin_strokes`:
       Qt's thin drawer lays such a line over two pixels across it, 255 − f and f of its whole pass; the plugin
-      hands epaint a curved line one device pixel wide at the whole pass, which epaint feathers by its own rule.
+      hands epaint a curved line one device pixel wide at the whole pass, which epaint feathers by its own rule;
+      the straight sides of an antialiased frame too (K162), only an aliased straight line (rule PEN) is exact.
       Run: core's passes (`qt_thin_pen_path`) on the logical path per device pixel, Qt's 8-bit composite where
       the ground is known and opaque (round AB item 2, its rest). Crate: egui; size M; checked: K416, K440, the
       ruling on G1's pen; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (limits, 2026-12-23: A tab bar's base line under its tabs is not drawn) native-theme
+      `presets/kde.rs` `tab`, the egui showcase's `tab_bar`: Breeze lays the bar's line (#c6c8c9 / #4c4e51) on
+      the tabs' last row, open under the selected tab, first and aliased (K249, probe G1); `kde-breeze`'s
+      `tab.bar` states no line, so the showcase draws none and composites the current tab below 1 over the
+      bar's fill. Run: core states the line, then each connector draws it by its aliased pen rule under the
+      tabs (review AB question 1). Crate: native-theme, egui; size M; checked: K249, K440; release in the
+      sorting: 0.8.3.
 - [ ] [error 0.8.3] (limits, 2026-12-23: A hovered or selected header section's line under it and its separator
       are egui's blend) egui-widgets `table::Look::paint_title`, `Look::finish_titles`: Breeze lays the stated
       translucent line over the section's own fill in its state, #b2c5ce / #566a76 over #d6ecf8 / #2d4655 (K152);
@@ -5940,6 +5948,12 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       whether the platforms have keyboard mnemonics, and so whether stating none is right, was not
       gathered. Crate: native-theme; size S; checked: the mnemonics ruling §4 Core ("Other presets"), the
       test `a_mnemonic_s_line_follows_breeze_s_mode`; release in the sorting: 0.8.5.
+- [ ] [error 0.8.4] (limits, 2026-12-23: Under a preset other than kde-breeze a line thinner than a device
+      pixel is laid by Qt's thin-pen arithmetic) native-theme-egui `pixels::thin_strokes`: the plugin lays
+      every stroke thinner than a device pixel at Qt's whole pass (K416) under every installed atlas, the
+      non-KDE presets too, whose toolkits' rules for such a line were not gathered; the model states no datum
+      naming a theme's raster rules to keep it to Breeze's. Crate: egui; size S; checked: review AB question
+      2, the test `a_thin_pens_line_is_k416s_colour`; release in the sorting: 0.8.4.
 ### Limits: Comments of the readers, watchers and icon code
 
 - [ ] [measure 0.8.4] (limits L230) macos.rs, colours: A pattern colour cannot be converted. Whether any

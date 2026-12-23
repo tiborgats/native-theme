@@ -829,9 +829,10 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   from an `f32` product, which at 0.7 rounds some ties the other way, and not
   on Breeze's row. The parts this crate and `native-theme-egui-widgets` paint
   themselves follow Breeze's rule (`pixels::ThinPen`, `pixels::DeviceBox`).
-  Only a straight line is so exact: the antialiased line round a rounded
-  frame, a circle or a path is egui's at that share, where Qt's thin drawer
-  lays two pixels across the line. Below scale 1 the showcase's selected tab is
+  Only an aliased straight line (Breeze's rule PEN, K416) is so exact: an
+  antialiased line, round a rounded frame, a circle or a path, and the
+  straight sides of an antialiased frame too, is egui's at that share, where
+  Qt's thin drawer lays two pixels across the line. Below scale 1 the showcase's selected tab is
   laid as Breeze's Qt paints its current tab (`pixels::qt_current_tab`), its
   foot's line on the bar's last device row.
 - **The run-out after a touch drag is egui's:** egui coasts only after a drag
