@@ -9792,6 +9792,49 @@ fn the_tables_sort_button_sorts_its_rows(cx: &mut TestAppContext) {
     );
 }
 
+/// A sort keeps the table's current cell and its selected row on their
+/// row's data, as a Qt view's current index follows its item through a
+/// sort (kde-more.md K289): with the given rows' row 1 (Bob) selected and
+/// current, a click on the Role column's header cell sorts the rows, and
+/// the selected row and the current cell are the row of the same name at
+/// its new place; a second click, the other way, the same.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn a_sort_keeps_the_current_cell_on_its_row(cx: &mut TestAppContext) {
+    const ROLE: usize = 1;
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Data);
+    let given = table_rows(&mut cx, &showcase);
+    let name = given.get(1).map(|row| row[0].clone());
+    showcase.update_in(&mut cx, |this, _, cx| {
+        this.table_state
+            .update(cx, |table, cx| table.set_selected_row(1, cx));
+    });
+    cx.run_until_parked();
+    draw(&mut cx);
+    let state = |cx: &mut VisualTestContext| {
+        read(cx, &showcase, |this, cx| {
+            let table = this.table_state.read(cx);
+            (
+                table.selected_row(),
+                table.delegate().current().get().map(|(row, _)| row),
+            )
+        })
+    };
+    assert_eq!(state(&mut cx), (Some(1), Some(1)), "row 1 chosen");
+    for label in ["ascending", "descending"] {
+        click_sort(&mut cx, ROLE);
+        let rows = table_rows(&mut cx, &showcase);
+        let at = rows.iter().position(|row| Some(&row[0]) == name.as_ref());
+        assert!(at.is_some(), "sorted {label}: {name:?} is gone");
+        assert_eq!(
+            state(&mut cx),
+            (at, at),
+            "sorted {label}: the selected row and the current cell are not {name:?}'s"
+        );
+    }
+}
+
 /// A selected column's own title is drawn as a selected section, the others
 /// not, as a `QTableView` marks a section that holds a selected cell
 /// (kde-more.md K248): `SampleTableDelegate::follow` keeps the selected

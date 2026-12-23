@@ -3028,6 +3028,51 @@ fn rows_inserted_or_removed_move_a_selected_cell(base: &mut TestAppContext) {
     );
 }
 
+/// KA1-11 (K289): a sort or a move the application tells the mirror of
+/// moves the current cell and its selection state with their item, and
+/// scrolls nothing: 12 rows reversed with (1, 1) current and selected, the
+/// current cell at (10, 1), row 10 selected, the body where it was; Control
+/// and Space then unselect it, and the rows reversed back leave (1, 1)
+/// current and unselected. In a table that selects cells the selected cell
+/// moves with its row.
+#[gpui::test]
+fn a_reorder_moves_the_current_cell_and_its_selection(base: &mut TestAppContext) {
+    use gpui_component::table::TableSelection::{Cell, None as Nothing, Row};
+    let mut app = base.clone();
+    let (cx, state) = rows_window_in(&mut app, None, ThemeContext::light(), (Some(12), px(200.)));
+    let at = centre(bounds(cx, parted_cell(1, 1)));
+    cx.simulate_click(at, Modifiers::none());
+    let (_, _, before) = body_of(cx, &state);
+    let reversed: Vec<usize> = (0..12).rev().collect();
+    let reorder = |cx: &mut VisualTestContext, to: &[usize]| {
+        state.update(cx, |table, cx| TableMirror::rows_reordered(table, to, cx));
+        let (at, selection, _) = shown_rows(cx, &state);
+        (at, selection)
+    };
+    assert_eq!(reorder(cx, &reversed), (Some((10, 1)), Row(10)), "reversed");
+    let (_, _, after) = body_of(cx, &state);
+    assert!(
+        (after - before).abs() < 0.5,
+        "scrolled from {before} to {after}"
+    );
+    cx.simulate_keystrokes("ctrl-space");
+    assert_eq!(
+        reorder(cx, &reversed),
+        (Some((1, 1)), Nothing),
+        "unselected, reversed back"
+    );
+
+    let mut app = base.clone();
+    let (cx, state) = cells_window(&mut app, false);
+    let at = centre(bounds(cx, parted_cell(1, 1)));
+    cx.simulate_click(at, Modifiers::none());
+    state.update(cx, |table, cx| {
+        TableMirror::rows_reordered(table, &[2, 0, 1], cx)
+    });
+    let (at, selection, _) = shown_rows(cx, &state);
+    assert_eq!((at, selection), (Some((0, 1)), Cell(0, 1)), "a cell table");
+}
+
 /// K277 (M5), K275 (7), the ruling's E4 with its second addendum: 12 rows
 /// in a viewport of 5.72 rows' height; the current row removed, the row
 /// made current is shown whole at the place it held before, by the least

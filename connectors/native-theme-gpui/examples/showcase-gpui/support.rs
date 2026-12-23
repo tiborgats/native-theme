@@ -1280,6 +1280,8 @@ pub(crate) struct SampleTableDelegate {
     /// The rows in the order they were given, which an unsorted column
     /// restores.
     pub(crate) unsorted: Vec<[SharedString; 3]>,
+    /// The place in `unsorted` of each row in `rows`.
+    pub(crate) order: Vec<usize>,
     /// The table's selected row (`TableState::selected_row`).
     pub(crate) selected_row: Option<usize>,
     /// Whether the table selects rows rather than a column, so paints its
@@ -1335,8 +1337,10 @@ pub(crate) fn data_table_stripes(cx: &App) -> bool {
 
 impl SampleTableDelegate {
     /// Sort the rows by `keys`, first key first; no key restores the rows as
-    /// given, and a key no column holds is skipped.
-    fn sort_rows(&mut self, keys: &[(SharedString, ColumnSort)]) {
+    /// given, and a key no column holds is skipped. Returns each row's new
+    /// place at its old one, as `widgets::TableMirror::rows_reordered`
+    /// takes it.
+    fn sort_rows(&mut self, keys: &[(SharedString, ColumnSort)]) -> Vec<usize> {
         let keys: Vec<(usize, ColumnSort)> = keys
             .iter()
             .filter_map(|(key, sort)| {
@@ -1346,17 +1350,36 @@ impl SampleTableDelegate {
                     .map(|ix| (ix, *sort))
             })
             .collect();
-        self.rows.clone_from(&self.unsorted);
-        self.rows.sort_by(|a, b| {
+        let mut order: Vec<usize> = (0..self.unsorted.len()).collect();
+        let unsorted = &self.unsorted;
+        order.sort_by(|&a, &b| {
+            let (a, b) = (unsorted.get(a), unsorted.get(b));
             keys.iter()
-                .map(|&(ix, sort)| match sort {
-                    ColumnSort::Ascending => a.get(ix).cmp(&b.get(ix)),
-                    ColumnSort::Descending => b.get(ix).cmp(&a.get(ix)),
-                    ColumnSort::Default => std::cmp::Ordering::Equal,
+                .map(|&(ix, sort)| {
+                    let (a, b) = (a.and_then(|a| a.get(ix)), b.and_then(|b| b.get(ix)));
+                    match sort {
+                        ColumnSort::Ascending => a.cmp(&b),
+                        ColumnSort::Descending => b.cmp(&a),
+                        ColumnSort::Default => std::cmp::Ordering::Equal,
+                    }
                 })
                 .find(|order| order.is_ne())
                 .unwrap_or(std::cmp::Ordering::Equal)
         });
+        let mut to = vec![0; order.len()];
+        for (new, &given) in order.iter().enumerate() {
+            if let Some(old) = self.order.iter().position(|&shown| shown == given)
+                && let Some(slot) = to.get_mut(old)
+            {
+                *slot = new;
+            }
+        }
+        self.rows = order
+            .iter()
+            .filter_map(|&given| unsorted.get(given).cloned())
+            .collect();
+        self.order = order;
+        to
     }
 
     /// The next step of column `col_ix`'s sort, as a click on a Qt header
@@ -1365,19 +1388,21 @@ impl SampleTableDelegate {
     /// (`qheaderview.cpp`, `QHeaderViewPrivate::flipSortIndicator`, with
     /// `sortIndicatorClearable` off, its default, and no
     /// `Qt::InitialSortOrderRole`, so `AscendingOrder` first), the rows
-    /// sorted to match.
+    /// sorted to match. Returns each row's new place at its old one, which
+    /// the table's mirror is told (`widgets::TableMirror::rows_reordered`),
+    /// so that its current cell and selection follow their row, as a Qt
+    /// view's do through a sort (kde-more.md K289); none where `col_ix` is
+    /// no column.
     #[cfg(feature = "widgets")]
-    pub(crate) fn step_sort(&mut self, col_ix: usize) {
-        let Some(key) = self.columns.get(col_ix).map(|column| column.key.clone()) else {
-            return;
-        };
+    pub(crate) fn step_sort(&mut self, col_ix: usize) -> Option<Vec<usize>> {
+        let key = self.columns.get(col_ix).map(|column| column.key.clone())?;
         let next = match &self.sort {
             Some((sorted, ColumnSort::Ascending)) if *sorted == key => ColumnSort::Descending,
             _ => ColumnSort::Ascending,
         };
         self.sort = Some((key, next));
         let keys: Vec<_> = self.sort.iter().cloned().collect();
-        self.sort_rows(&keys);
+        Some(self.sort_rows(&keys))
     }
 
     /// Whether the table's view had not the focus when its header was last
@@ -1555,7 +1580,9 @@ sample_table_delegate! {
                     || self.selected_column == Some(col_ix),
             )
             .on_sort(cx.listener(move |table, _: &gpui::ClickEvent, _, cx| {
-                sample_table_mut(table).step_sort(col_ix);
+                if let Some(to) = sample_table_mut(table).step_sort(col_ix) {
+                    native_theme_gpui::widgets::TableMirror::rows_reordered(table, &to, cx);
+                }
                 cx.notify();
             }))
     }

@@ -937,7 +937,9 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   successor's old place scrolled into view whole by the least whole rows,
   clamped to the rows left, so a successor that was above the view stands
   one row above it, as in KDE's views (K275 (7), K277 (M5), KA1-19,
-  KA1-20). Two of KDE's
+  KA1-20); `CurrentItem::reordered` and `TableMirror::rows_reordered`, told
+  of a sort or a move, keep the current item and its selection on their
+  item, and scroll nothing (K289). Two of KDE's
   measured results are taken for defects and not copied (the design
   ruling's D1 and D2). A list's Home, End, Page Up and Page Down where the
   row they would reach is disabled: KDE's list does nothing, even with
@@ -965,7 +967,8 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   (`HeadCell::paddings`, `TableCell::paddings`), so its parts fill the cells
   gpui-component lays. The application sorts in `HeadCell::on_sort`, which a
   click anywhere on the cell runs and which selects no column, one column at
-  a time, and leaves its columns unsortable for gpui-component, whose own
+  a time, telling the mirror of the new order (`TableMirror::rows_reordered`),
+  and leaves its columns unsortable for gpui-component, whose own
   sort buttons, and its sort by several keys, an application that needs
   them keeps instead. Where a column is resizable gpui-component paints its
   own 1 px line in `table_row_border` (`list.grid_color`), `border` under

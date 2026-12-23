@@ -1999,6 +1999,7 @@ impl Showcase {
                 ui: info_ui.clone(),
                 columns: sample_table_columns(),
                 unsorted: rows.clone(),
+                order: (0..rows.len()).collect(),
                 rows,
                 selected_row: None,
                 selection_shown: true,

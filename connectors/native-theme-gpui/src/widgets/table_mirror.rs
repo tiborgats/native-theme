@@ -427,9 +427,9 @@ enum HandleEdge {
 /// or in a table that selects rows its row, is unselected. A press on a row
 /// [`TableSource::row_disabled`] names gives the view the focus and changes
 /// neither the current cell nor the selection. Where the application
-/// replaces, inserts or removes rows, it tells the mirror
+/// replaces, inserts, removes or reorders rows, it tells the mirror
 /// ([`TableMirror::rows_replaced`], [`TableMirror::rows_inserted`],
-/// [`TableMirror::rows_removed`]).
+/// [`TableMirror::rows_removed`], [`TableMirror::rows_reordered`]).
 pub struct TableMirror<S: TableSource> {
     source: S,
     rtl: bool,
@@ -571,6 +571,21 @@ impl<S: TableSource> TableMirror<S> {
             },
             cx,
         );
+    }
+
+    /// Tells `table`'s mirror the application reordered its rows, by a sort
+    /// or a move, in the same update as it changed them: `to` holds each
+    /// row's new place at its old one, a row past its end keeping its
+    /// place. The current cell moves with its item, the column kept, and
+    /// the selected row or cell with its item too, selected or unselected
+    /// as before; the body does not scroll (kde-more.md K289;
+    /// [`super::CurrentItem::reordered`]). The moved selection is set as
+    /// [`TableMirror::rows_inserted`] sets it.
+    pub fn rows_reordered(table: &mut TableState<Self>, to: &[usize], cx: &mut TableCx<'_, S>) {
+        table
+            .delegate()
+            .with_current(|current| current.reordered(to));
+        Self::move_selection(table, |at| Some(to.get(at).copied().unwrap_or(at)), cx);
     }
 
     /// Tells `table`'s mirror the application removed `count` rows from

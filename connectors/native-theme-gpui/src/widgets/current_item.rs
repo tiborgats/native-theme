@@ -40,7 +40,10 @@
 /// - rows inserted or removed before it move it with its item
 ///   ([`CurrentItem::inserted`], [`CurrentItem::removed_skipping`]); its
 ///   own row removed, the first enabled row after it is current and
-///   selected, where none follows the new last row.
+///   selected, where none follows the new last row;
+/// - a sort or a move of the rows moves it with its item, its selection
+///   state kept, and scrolls nothing ([`CurrentItem::reordered`],
+///   kde-more.md K289).
 ///
 /// Two of KDE's measured results are taken for defects and not copied
 /// (README Limits): a list's Home, End and page keys do nothing where the
@@ -302,6 +305,18 @@ impl CurrentItem {
             && row <= at
         {
             self.at = Some((at.saturating_add(count), col));
+        }
+    }
+
+    /// The view's rows were reordered, by a sort or a move: `to` holds each
+    /// row's new place at its old one, a row past its end keeping its
+    /// place. The current item moves with its item, the column kept, and
+    /// its selection with it, which the application moves with its data
+    /// ([`super::TableMirror::rows_reordered`] moves its table's); the view
+    /// does not scroll (kde-more.md K289).
+    pub fn reordered(&mut self, to: &[usize]) {
+        if let Some((at, col)) = self.at {
+            self.at = Some((to.get(at).copied().unwrap_or(at), col));
         }
     }
 
@@ -949,6 +964,39 @@ mod tests {
         assert_eq!(item.get(), Some((5, 1)), "no row after it");
         assert_eq!(item.removed(0, 6, 0), CurrentAct::Nothing);
         assert_eq!(item.get(), None, "no row left");
+    }
+
+    /// KA1-11 (K289): a reorder moves the current item with its item, the
+    /// column kept: `moveRow` 2 to 8 lands at 7, 0 to 5 gives 1, 7 to 1
+    /// gives 3, row 2 current each time; a row past the map keeps its
+    /// place, and with none current none is made current.
+    #[test]
+    fn a_reorder_moves_the_current_item_with_its_item() {
+        // Row `from` moved to land at `to` (`moveRow` 2 to 8 lands at 7,
+        // 0 to 5 at 4), the rows between closing up.
+        let moved = |from: usize, to: usize, rows: usize| -> Vec<usize> {
+            (0..rows)
+                .map(|row| match row {
+                    row if row == from => to,
+                    row if from < to && row > from && row <= to => row - 1,
+                    row if to < from && row >= to && row < from => row + 1,
+                    row => row,
+                })
+                .collect()
+        };
+        for (from, to, now) in [(2, 7, 7), (0, 4, 1), (7, 1, 3)] {
+            let mut item = CurrentItem::default();
+            item.chosen(2, 1);
+            item.reordered(&moved(from, to, 12));
+            assert_eq!(item.get(), Some((now, 1)), "row {from} to {to}");
+        }
+        let mut item = CurrentItem::default();
+        item.chosen(5, 0);
+        item.reordered(&[1, 0]);
+        assert_eq!(item.get(), Some((5, 0)), "past the map");
+        let mut item = CurrentItem::default();
+        item.reordered(&[1, 0]);
+        assert_eq!(item.get(), None, "none current");
     }
 
     /// A view focused by Tab with no current item.
