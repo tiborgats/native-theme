@@ -84,7 +84,15 @@ const CLAIMED: [(&str, &[&str]); 14] = [
     ("NativeSearchPanel", &["escape"]),
     (
         "NativeSidebar",
-        &["enter", "space", "up", "down", "home", "end"],
+        &[
+            "enter",
+            "space",
+            "secondary-space",
+            "up",
+            "down",
+            "home",
+            "end",
+        ],
     ),
     (
         "NativeTableKeys",

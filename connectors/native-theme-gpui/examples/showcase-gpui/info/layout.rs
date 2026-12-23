@@ -14,7 +14,8 @@ use native_theme_gpui::{fill_of, padding_of, state_fill_of, state_text_color_of,
 use super::{
     ColorClaim, WidgetInfo,
     chrome::{GhostContent, chrome_icon_note, ghost_colours},
-    claim, edge_claim, px_text, stated_claim, stroke_color_of, stroke_width_of,
+    claim, edge_claim, px_text, state_stroke_color_of, stated_claim, stroke_color_of,
+    stroke_width_of,
 };
 #[cfg(feature = "widgets")]
 use super::{icon_color_of, state_icon_color_of};
@@ -2815,7 +2816,15 @@ pub fn native_sidebar(t: &Theme, native: Option<&NtTheme>, labels: &str) -> Widg
                 state_text_color_of(&r.sidebar.item_label(WidgetState::SELECTED)),
                 "showcase",
             ))
+            .colors(edge_claim(
+                "current item's frame, unselected by Control",
+                "sidebar.item_focus(FOCUSED).stroke.color",
+                state_stroke_color_of(&r.sidebar.item_focus(WidgetState::FOCUSED)),
+                stroke_width_of(&r.sidebar.item_focus(WidgetState::FOCUSED)),
+                "showcase",
+            ))
             .config("drawn by", "native_theme_gpui::widgets::Sidebar: sidebar.container in a part frame, its line on the edge towards the content, each item sidebar.item at its state, with UNFOCUSED_VIEW while the sidebar does not have the focus (native-theme-gpui/widgets/sidebar.rs, Sidebar)")
+            .config("current item", "the chosen item, as KDE's page list always has its current item selected: Up, Down, Home and End choose the item they reach, Enter and Space the current one; Control with Space, or with a press on the current item, leaves it current and drawn unselected, the chosen page unchanged, and the next key or press selects it again; while the sidebar has the focus, sidebar.item_focus at the item's state with FOCUSED frames the current item, which kde-breeze states on an unselected item alone: #23262a in dark, nothing that shows in light (kde-more.md K278; native-theme-gpui/widgets/sidebar.rs, Sidebar)")
             .config("font", format!("sidebar.item_label(NONE): {}", super::drawn_font(&label, &super::typography::line_box_text(&r.typography, &label))))
         }
         None => info

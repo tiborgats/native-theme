@@ -780,15 +780,20 @@ fn a_badge_counts_at_the_corner(cx: &mut TestAppContext) {
 type Chosen = Rc<RefCell<Vec<usize>>>;
 
 /// A sidebar of three items in two sections, the one `selected` names
-/// chosen, beside a Tab stop.
+/// chosen at first, then the one its handlers last heard, beside a Tab
+/// stop.
 fn sidebar(selected: Option<usize>, chosen: &Chosen) -> Build {
     let chosen = chosen.clone();
+    let selected = Rc::new(std::cell::Cell::new(selected));
     Box::new(move |_, _| {
         let item = |ix: usize, label: &'static str| {
-            let chosen = chosen.clone();
+            let (chosen, selected) = (chosen.clone(), selected.clone());
             SidebarItem::new(label)
-                .selected(selected == Some(ix))
-                .on_click(move |_, _, _| chosen.borrow_mut().push(ix))
+                .selected(selected.get() == Some(ix))
+                .on_click(move |_, _, _| {
+                    chosen.borrow_mut().push(ix);
+                    selected.set(Some(ix));
+                })
         };
         div()
             .size(px(380.))
@@ -901,8 +906,13 @@ fn the_sidebars_line_ignores_hover_and_focus(cx: &mut TestAppContext) {
     }
 }
 
-/// Up, Down, Home and End walk the items of every section, Enter and Space
-/// choose, and Tab leaves the whole; a click moves the place too.
+/// Up, Down, Home and End walk the items of every section and choose the
+/// item they reach, as KDE's page list turns the page (kde-more.md K278),
+/// a key that reaches no other item choosing nothing; Enter and Space
+/// choose the current one, and Tab leaves the whole; a click moves the
+/// place too. The chosen item of the focused sidebar is drawn at
+/// `SELECTED` alone, no hover, as K278's Tab changes the selected row's
+/// fill and nothing else.
 #[gpui::test]
 fn the_sidebar_is_walked_by_arrows_and_is_one_tab_stop(cx: &mut TestAppContext) {
     let chosen = Chosen::default();
@@ -912,49 +922,61 @@ fn the_sidebar_is_walked_by_arrows_and_is_one_tab_stop(cx: &mut TestAppContext) 
     focus_next(cx);
     settle(cx);
     let first = cx.update(|window, cx| window.focused(cx));
-    let marked = |cx: &mut VisualTestContext, ix: usize, selected: bool| {
-        let state = if selected {
-            WidgetState::SELECTED | WidgetState::HOVER
-        } else {
-            WidgetState::HOVER
-        };
+    let drawn = |cx: &mut VisualTestContext, ix: usize| {
         let b = bounds(cx, ITEMS[ix]).inset(px(1.));
-        check_body(cx, b, &r.sidebar.item(state), 1.0, ITEMS[ix]);
+        check_body(
+            cx,
+            b,
+            &r.sidebar.item(WidgetState::SELECTED),
+            1.0,
+            ITEMS[ix],
+        );
     };
-    marked(cx, 1, true);
-    for (key, at) in [("down", 2), ("down", 2), ("home", 0), ("up", 0), ("end", 2)] {
+    drawn(cx, 1);
+    for (key, at, heard) in [
+        ("down", 2, Some(2)),
+        ("down", 2, None),
+        ("home", 0, Some(0)),
+        ("up", 0, None),
+        ("end", 2, Some(2)),
+    ] {
         activate_key(cx, key);
         settle(cx);
-        marked(cx, at, false);
-        activate_key(cx, "enter");
-        assert_eq!(chosen.borrow_mut().pop(), Some(at), "{key}");
+        drawn(cx, at);
+        assert_eq!(chosen.borrow_mut().pop(), heard, "{key}");
     }
+    activate_key(cx, "enter");
+    assert_eq!(chosen.borrow_mut().pop(), Some(2), "Enter");
     activate_key(cx, "up");
     activate_key(cx, "space");
-    assert_eq!(*chosen.borrow(), [1]);
+    assert_eq!(*chosen.borrow(), [1, 1], "Up, then Space");
     click_on(cx, ITEMS[0]);
-    assert_eq!(*chosen.borrow(), [1, 0]);
+    assert_eq!(*chosen.borrow(), [1, 1, 0]);
     assert_eq!(cx.update(|window, cx| window.focused(cx)), first);
     settle(cx);
     activate_key(cx, "down");
-    activate_key(cx, "enter");
-    assert_eq!(*chosen.borrow(), [1, 0, 1], "from the one clicked");
+    assert_eq!(*chosen.borrow(), [1, 1, 0, 1], "from the one clicked");
     focus_next(cx);
     assert_ne!(cx.update(|window, cx| window.focused(cx)), first);
     activate_key(cx, "enter");
-    assert_eq!(chosen.borrow().len(), 3, "the focus is past the sidebar");
+    activate_key(cx, "down");
+    assert_eq!(chosen.borrow().len(), 4, "the focus is past the sidebar");
 }
 
 /// While the sidebar has the focus its current, unselected item is framed
 /// by `sidebar.item_focus`, in dark #23262a 1 px, 1 inside the item's top
 /// and bottom and 2 inside its trailing side, its leading line 24 past the
-/// item's edge in an item with the 16 px icon and 2 inside it without one;
-/// the chosen item, current, is not, nor any item once the focus has gone
-/// (kde-more.md K278).
+/// item's edge in an item with the 16 px icon and 2 inside it without one.
+/// The current item is the chosen one, so it is unselected only after
+/// Control with Space or with a press on it, which leaves the application's
+/// choice as it was, and the second selects it again; the frame goes with
+/// the focus and comes back with it, the item still unselected; the next
+/// key that moves chooses again (kde-more.md K278).
 #[gpui::test]
 fn a_focused_sidebars_current_item_is_framed(cx: &mut TestAppContext) {
     let r = kde(&ThemeContext::dark());
-    let cx = window_with_preset_resolved(cx, &r, sidebar(Some(1), &Chosen::default()));
+    let chosen = Chosen::default();
+    let cx = window_with_preset_resolved(cx, &r, sidebar(Some(1), &chosen));
     let colour: gpui::Hsla = gpui::rgba(0x23262aff).into();
     let frames = |cx: &mut VisualTestContext| {
         let side = bounds(cx, "side");
@@ -972,24 +994,49 @@ fn a_focused_sidebars_current_item_is_framed(cx: &mut TestAppContext) {
         frames.dedup();
         frames
     };
-    cx.simulate_keystrokes("tab");
-    focus_next(cx);
-    settle(cx);
-    assert_eq!(frames(cx), [], "the chosen item, current");
-    for (key, ix, lead) in [("down", 2, 2.), ("home", 0, 24.)] {
-        activate_key(cx, key);
-        settle(cx);
+    let framed = |cx: &mut VisualTestContext, ix: usize, lead: f32| {
         let row = bounds(cx, ITEMS[ix]);
         let want = Bounds::from_corners(
             point(row.left() + px(lead), row.top() + px(1.)),
             point(row.right() - px(2.), row.bottom() - px(1.)),
         );
         let want = cx.update(|window, _| want.scale(window.scale_factor()));
-        assert_eq!(frames(cx), [want], "{key}: {}", ITEMS[ix]);
-    }
+        assert_eq!(frames(cx), [want], "{}", ITEMS[ix]);
+    };
+    let key = |cx: &mut VisualTestContext, key: &str| {
+        activate_key(cx, key);
+        settle(cx);
+    };
+    cx.simulate_keystrokes("tab");
+    focus_next(cx);
+    settle(cx);
+    assert_eq!(frames(cx), [], "the chosen item, current");
+    key(cx, "ctrl-space");
+    framed(cx, 1, 24.);
+    key(cx, "ctrl-space");
+    assert_eq!(frames(cx), [], "selected again");
+    key(cx, "down");
+    assert_eq!(frames(cx), [], "Down chose the next");
+    key(cx, "ctrl-space");
+    framed(cx, 2, 2.);
+    assert_eq!(*chosen.borrow(), [2], "Control and Space choose nothing");
     focus_next(cx);
     settle(cx);
     assert_eq!(frames(cx), [], "the focus gone");
+    cx.update(|window, cx| window.focus_prev(cx));
+    settle(cx);
+    framed(cx, 2, 2.);
+    let at = bounds(cx, ITEMS[2]).center();
+    cx.simulate_click(at, Modifiers::control());
+    settle(cx);
+    assert_eq!(frames(cx), [], "Control and a press selected it again");
+    cx.simulate_click(at, Modifiers::control());
+    settle(cx);
+    framed(cx, 2, 2.);
+    assert_eq!(*chosen.borrow(), [2], "Control and a press choose nothing");
+    key(cx, "up");
+    assert_eq!(frames(cx), [], "Up chose the one before");
+    assert_eq!(*chosen.borrow(), [2, 1]);
 }
 
 /// No state moves a row or what is in it.
