@@ -435,7 +435,7 @@ fn marks_below_a_pixel_lie_on_the_pixel_that_holds_them() -> TestResult {
 /// Below scale 1 a 1 px mark runs across the slider over the device pixels
 /// from floor(s × u0) to floor(s × u1), u0 and u1 its first and last pixel
 /// at scale 1 in the window, cut to the slider's device span, the groove
-/// laid over it: probe F4's readings (KF-4.1; the third amendment on scales
+/// laid over it: probe F4's readings (K428; the third amendment on scales
 /// below 1, item 4) of a slider 200 long at (13, 13) and at (10, 10) from
 /// 0 to 100 with a mark every 20, at 0.9, 0.8, 0.75, 0.7, 0.6 and 0.5,
 /// horizontal and vertical, the rows of the mark at 82 counted from the

@@ -299,7 +299,7 @@ fn the_hover_at_scale_2_is_breezes() -> TestResult {
     Ok(())
 }
 
-/// Probe G9 (KG-9.2): below scale 1 KDE's list clips a row's hover box to
+/// Probe G9 (K451): below scale 1 KDE's list clips a row's hover box to
 /// the item's rect less 1 on each side, snapped to device pixels: at 0.5 a
 /// hovered row whose top device row holds the logical pixel above the
 /// clip's top draws nothing there, the view's ground #141618 showing (in
@@ -692,7 +692,7 @@ fn a_page_is_the_rows_in_view_less_one() -> TestResult {
     Ok(())
 }
 
-/// Probe Q1, KQ-1.9: a page from a list of 12 rows of 24 in a view 156
+/// Probe Q1, K472: a page from a list of 12 rows of 24 in a view 156
 /// high (6.5 rows) scrolled 7 px, part of row 0: Page Down reaches the row
 /// a whole-row scroll gives, the whole rows less one (from row 0 row 5,
 /// from 1 row 6, from 3 row 8), and the list then scrolls the least that
@@ -1134,7 +1134,7 @@ fn from_no_current_row_a_key_chooses_the_first() -> TestResult {
 /// the other keys: each makes the first row current and
 /// chooses it; with a row current the list keeps them, with Control and
 /// without, and nothing changes: the row, its choice, the focus and the
-/// scroll (probe Q1, KQ-1.5: 64 of 64 steps).
+/// scroll (probe Q1, K468: 64 of 64 steps).
 #[test]
 fn from_no_current_row_left_and_right_choose_the_first() -> TestResult {
     let r = kde_dark(Direction::Ltr);
@@ -1159,7 +1159,7 @@ fn from_no_current_row_left_and_right_choose_the_first() -> TestResult {
 }
 
 /// The wheel over a disabled list goes on to what is round it and the list
-/// does not scroll, as over a disabled Qt view (probe Q1, KQ-1.7); an
+/// does not scroll, as over a disabled Qt view (probe Q1, K470); an
 /// enabled list scrolls and keeps it.
 #[test]
 fn a_disabled_lists_wheel_goes_on_to_what_is_round_it() -> TestResult {
@@ -1320,7 +1320,7 @@ fn a_right_press_on_the_chosen_row_keeps_the_choice() -> TestResult {
 
 /// K381: Escape on a focused list, twice, leaves it the focus, its
 /// current row and its choice, and the list never keeps it, so a dialog
-/// round it closes (probe G5, KG-5.1: 27 of 27).
+/// round it closes (probe G5, K445: 27 of 27).
 #[test]
 fn escape_leaves_a_list_as_it_is() -> TestResult {
     let r = kde_dark(Direction::Ltr);
@@ -2908,7 +2908,7 @@ fn click_row_with(
 }
 
 /// The wait a press on a row starts: the double-click interval `interval`
-/// and 100 ms (probe Q6, KQ-6.4: 475 to 527 ms at 400).
+/// and 100 ms (probe Q6, K503: 475 to 527 ms at 400).
 pub(crate) fn wait_of(interval: Duration) -> Duration {
     interval + Duration::from_millis(100)
 }
@@ -2916,12 +2916,12 @@ pub(crate) fn wait_of(interval: Duration) -> Duration {
 /// K348, R1 (the ruling on the probes P1 to P8, section 2.1): a press on
 /// row 6, shown in part, chooses it and scrolls nothing; the double-click
 /// interval and 100 ms later (`timings.double_click_ms`, kde-breeze's
-/// 400 ms, K83; probe Q6, KQ-6.4), counted from the first frame after the
+/// 400 ms, K83; probe Q6, K503), counted from the first frame after the
 /// press, the view scrolls the least that shows it whole, and not a frame
 /// before. A press on another row while the wait runs starts it anew; a
 /// second press on the same row less than the interval after the first,
-/// a double click, ends it with nothing shown (probe Q1, KQ-1.2; KQ-6.1,
-/// KQ-6.2). Rows inserted above the current row before the end, which
+/// a double click, ends it with nothing shown (probe Q1, K465; K500,
+/// K501). Rows inserted above the current row before the end, which
 /// move it out of view, scroll nothing then, and at the end the view
 /// follows it to its new place (K303); rows inserted after the end scroll
 /// nothing. A theme that states no interval never scrolls at a press. Once
@@ -2993,7 +2993,7 @@ fn a_press_shows_the_current_row_one_double_click_later() -> TestResult {
         "a frame asked for after the end"
     );
 
-    // KQ-1.2 "firstup": the first press on row 5, wholly shown, the
+    // K465 "firstup": the first press on row 5, wholly shown, the
     // second on row 6 while the wait runs.
     let mut window = Window::new(list(&r, &keys, Some(5))?, SIZE)?;
     let _ = window.redraw_at(start);
@@ -3009,7 +3009,7 @@ fn a_press_shows_the_current_row_one_double_click_later() -> TestResult {
     assert_eq!(scrolled_y(&window)?, needed, "at the second end");
 
     // A double click on row 6 ends the wait: nothing is shown, then or
-    // later (KQ-1.2: up to 2.4 s after the second press).
+    // later (K465: up to 2.4 s after the second press).
     let mut window = Window::new(list(&r, &keys, Some(6))?, SIZE)?;
     let _ = window.redraw_at(start);
     click_row(&mut window, 6)?;
@@ -3059,15 +3059,15 @@ fn a_press_shows_the_current_row_one_double_click_later() -> TestResult {
 
 /// Probe Q6: a second press on row 6, shown in part, makes a double click
 /// with the first where it comes less than the double-click interval after
-/// it (KQ-6.1: at the interval none) and within 5 logical pixels of it
-/// along each axis (KQ-6.6: 5 px a double click, 6 none; probe Q10,
-/// KQ-10.5: 4 right and 4 down one, 6 down none); one that makes none chooses
+/// it (K500: at the interval none) and within 5 logical pixels of it
+/// along each axis (K505: 5 px a double click, 6 none; probe Q10,
+/// K541: 4 right and 4 down one, 6 down none); one that makes none chooses
 /// nothing new and starts the wait anew from itself, at whose end the row
-/// is shown (KQ-6.2), and a double click sends nothing and shows nothing.
+/// is shown (K501), and a double click sends nothing and shows nothing.
 /// A key that moves the current row during the wait ends it, and a second
 /// press on the first press's row within the interval is a double click
 /// still: the current row stays where the key put it, nothing is sent and
-/// no wait starts (KQ-6.5).
+/// no wait starts (K504).
 #[test]
 fn a_second_press_is_a_double_click_within_the_interval_and_five_pixels() -> TestResult {
     let r = kde_dark(Direction::Ltr);
@@ -3141,7 +3141,7 @@ fn a_second_press_is_a_double_click_within_the_interval_and_five_pixels() -> Tes
     Ok(())
 }
 
-/// Probe Q10, KQ-10.4: a row taller than the view is shown with its top
+/// Probe Q10, K540: a row taller than the view is shown with its top
 /// at the view's top, by a key from above (Down from row 3 to row 4, 300
 /// high in a view 6.5 rows high), from below (Up from row 5) and where it
 /// covers the view (Down from row 3 again, the view scrolled into row 4).
@@ -3327,7 +3327,7 @@ fn presses_pair_as_qts_and_the_view_acts_by_button_and_row() -> TestResult {
     Ok(())
 }
 
-/// Probe Q10, KQ-10.1: left, right, left (and left, middle, left) at one
+/// Probe Q10, K537: left, right, left (and left, middle, left) at one
 /// point on row 6, shown in part, each 100 ms after the last, well within
 /// the interval, make no double click: each press is a press on the row
 /// and starts the wait anew, and the row is shown a wait after the third.
@@ -3440,7 +3440,7 @@ pub(crate) fn wheel_by(y: f32) -> Event {
 /// view; nor does the focus leaving (Tab, which the list leaves to what is
 /// round it, then the focus taken away before the next frame), a key sent
 /// while another widget holds the focus, a key's release alone (probe G4,
-/// KG-4: Control, Shift and 'z' released during the wait, the scroll still
+/// K444: Control, Shift and 'z' released during the wait, the scroll still
 /// at its end, 5 of 5), a press and release on the scroll
 /// bar's handle that moves nothing (the view scrolled by the wheel before
 /// the row's press), nor `scroll_to` the place the view is at. A right

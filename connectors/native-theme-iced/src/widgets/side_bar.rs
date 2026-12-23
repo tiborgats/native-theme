@@ -208,19 +208,19 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
 /// item view takes it, as a press on its scroll bar does, of the left
 /// button or another, as a [`super::List`]'s; a right or
 /// middle press as a list's ([`super::List`]; kde-more.md K300; on KDE's
-/// page list probe Q1, KQ-1.4), going on to what is round the side bar
+/// page list probe Q1, K467), going on to what is round the side bar
 /// after it (the middle one's going on: not measured), and outside the
 /// side bar taking no focus away from it; a press under the rows takes the
-/// focus and chooses nothing (KQ-1.4). A press scrolls nothing; one
+/// focus and chooses nothing (K467). A press scrolls nothing; one
 /// double-click interval (`timings.double_click_ms`) later, counted from
 /// the first frame iced draws after it, the side bar scrolls the least
 /// that shows the chosen row then whole, as a list does and KDE's page
-/// list (kde-more.md K303, K348; KQ-1.3), a key, a change of its scroll or
-/// a double click ending that wait as a list's do (KQ-1.1, KQ-1.2). While
+/// list (kde-more.md K303, K348; K466), a key, a change of its scroll or
+/// a double click ending that wait as a list's do (K464, K465). While
 /// it holds the focus Up, Down, Home and End choose the row above, below,
 /// the first and the last, and Page Up and Page Down the row a page up or
 /// down, a page being the whole rows the panel shows less one, as a
-/// list's, with Control as without (KQ-1.6: 5 rows of 26 in a view 161
+/// list's, with Control as without (K469: 5 rows of 26 in a view 161
 /// high), on every press, repeats too, and scroll it into view. The focus shows as the panel's focused look and as
 /// `sidebar.container(FOCUSED)`'s ring round the panel where the theme
 /// states one, else the theme's `focus_ring` (none on KDE, whose item views

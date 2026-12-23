@@ -84,14 +84,14 @@ const HEADER_FLAGS: [WidgetState; 3] = [
 ];
 
 /// How far right of its mirrored place `QHeaderView` draws a section from
-/// right to left, its rect at W − position − size + 1 (probe G10, KG-10.1:
+/// right to left, its rect at W − position − size + 1 (probe G10, K454:
 /// 14 of 14 readings).
 const MIRRORED_ONE_RIGHT: f32 = 1.0;
 
 /// Whether a header's line `width` wide lies half its width left of and
 /// above its place at the scale drawn at now: above 1, where half of it is
 /// a whole number of device pixels, as Qt's aliased line of a logical
-/// pixel covers device [2x − 1, 2x + 1) at 2 (K163 left to right, KG-10.1
+/// pixel covers device [2x − 1, 2x + 1) at 2 (K163 left to right, K454
 /// right to left: the separators, the line after the last section and the
 /// bottom line). Not read at any other scale above 1.
 fn left_by_half(width: f32) -> bool {
@@ -108,9 +108,9 @@ fn left_by_half(width: f32) -> bool {
 /// (`span`: none where the fraction of s × place and s add up to less than
 /// one half, which happens only below 0.5), and after the last section the
 /// header's empty rest's own line on the rest's first column, uncut (probe
-/// F5, KF-5.1; probe H2, KH-2.1: section 0's line cut to its rect, the
+/// F5, K429; probe H2, K458: section 0's line cut to its rect, the
 /// rest's at x 199, 209 and 212 at scale 1). Right to left as
-/// `QHeaderView` draws it (probe G10, KG-10.1): a section with one after it
+/// `QHeaderView` draws it (probe G10, K454): a section with one after it
 /// on the left column of its rect, one column right of its mirrored place,
 /// cut to that rect, below scale 1 only where the column the pen takes lies
 /// in the rect's device span (the fraction of s × place below one half);
@@ -119,7 +119,7 @@ fn left_by_half(width: f32) -> bool {
 /// number of device pixels ([`left_by_half`]), Qt's aliased line lies half
 /// its width left of its column, cut to the rect as above (at 2: K163, left
 /// to right, sections from 0 of 100, the lines on device 197 to 198 and 397
-/// to 398, the rest's on 599 to 600; KG-10.1, right to left, the outer line
+/// to 398, the rest's on 599 to 600; K454, right to left, the outer line
 /// on 141 to 142, the inner cut to 338). `None` where the line is cut away.
 fn section_line_at(
     section: Rectangle,
@@ -160,9 +160,9 @@ fn section_line_at(
 /// without that line, and the line half its width up and left of its place,
 /// [w / 2 left of `drawn`'s left, its right less w / 2) by [its bottom less
 /// 3w / 2, its bottom less w / 2), uncut (K163 at 2: device rows 57 and 58
-/// of a header 30 high, row 59 bare; KG-10.1 right to left: rows 97 and 98
+/// of a header 30 high, row 59 bare; K454 right to left: rows 97 and 98
 /// of one at 70). A section cuts it to its rect, which leaves its last
-/// device column bare (K163: 199 and 399; KG-10.1: 143 and 337); the rest
+/// device column bare (K163: 199 and 399; K454: 143 and 337); the rest
 /// does not (K163: from 599). Else `part` itself and no line.
 fn halved_bottom(part: &Fitted, drawn: Rectangle) -> (Cow<'_, Fitted>, Option<(Rectangle, Color)>) {
     if !part.look.bottom_line_width().is_some_and(left_by_half) {
@@ -195,9 +195,9 @@ fn halved_bottom(part: &Fitted, drawn: Rectangle) -> (Cow<'_, Fitted>, Option<(R
 /// rest's line the rest's own paler bottom line alone (K163 left to right:
 /// at 1 column 99 rows 0 to 29 #d1d2d2, column 300 row 29 #e6e6e6; at 2
 /// column 198 rows 0 to 58 #d1d2d2, row 59 bare, column 599 rows 57 and 58
-/// #e6e6e6; KG-10.1 the same right to left at 1 and 2). 0 without a bottom
+/// #e6e6e6; K454 the same right to left at 1 and 2). 0 without a bottom
 /// line, and below 1, where KDE's antialiased lines add where they cross
-/// (KG-10.1 at 0.75: column 53 on row 36 #cecfcf, the rest's line #ececec
+/// (K454 at 0.75: column 53 on row 36 #cecfcf, the rest's line #ececec
 /// beside it and the separator #dbdcdc above it).
 fn above_bottom_line(part: &Fitted) -> f32 {
     match part.look.bottom_line_width() {
@@ -866,7 +866,7 @@ where
 /// rows made before that moment is followed to its new place, also one
 /// wholly out of view; a press while the wait runs starts it anew, but a
 /// second press of the same button on the same cell, a double click, ends
-/// it with nothing shown (probe Q1, KQ-1.2), and any
+/// it with nothing shown (probe Q1, K465), and any
 /// key the focused table receives, Tab, which it keeps, and one that
 /// changes nothing too, or any change of its scroll ends it with nothing
 /// shown (kde-more.md K362, K363); the focus leaving the table (the
@@ -2344,7 +2344,7 @@ where
             });
             // The rest of the whole strip, not of the part shown; right to
             // left one column wider, to where the sections are drawn
-            // (KG-10.1: the empty area (0, 0, 62, 30) before a section
+            // (K454: the empty area (0, 0, 62, 30) before a section
             // mirrored to 61).
             let rest = self.rest(layout, whole).map(|rest| Rectangle {
                 width: rest.width + if look.rtl { MIRRORED_ONE_RIGHT } else { 0.0 },
@@ -2355,7 +2355,7 @@ where
                     // Right to left with no rest, the column left of the
                     // sections drawn one column right in the fill alone:
                     // `QHeaderView` fills the whole strip before its
-                    // sections, no line (KG-10.1: `fillRect (0, 0, W, 30)`).
+                    // sections, no line (K454: `fillRect (0, 0, W, 30)`).
                     let rest_line = match rest {
                         Some(rest) => {
                             let (part, line) = halved_bottom(&look.rest, rest);
@@ -2403,7 +2403,7 @@ where
                             _ => &paint.part,
                         };
                         // `QHeaderView` draws a section right to left one
-                        // column right of its mirrored place (KG-10.1).
+                        // column right of its mirrored place (K454).
                         let shift = if look.rtl { MIRRORED_ONE_RIGHT } else { 0.0 };
                         let drawn = Rectangle {
                             x: section.x + shift,
@@ -2858,7 +2858,7 @@ where
                     .is_some_and(|(cell, first)| first.takes(cell));
                 if let Some(cell) = hit.filter(|_| double) {
                     // A double click: the current cell and the choice stay
-                    // where they are (probe Q6, KQ-6.2, KQ-6.5).
+                    // where they are (probe Q6, K501, K504).
                     state.pressed = Some(cell);
                     self.shared.hit.set(true);
                     self.shared.doubled.set(true);
@@ -2875,7 +2875,7 @@ where
                         // Ctrl+click clears the chosen row's choice and
                         // leaves the cell current (K271 (3)), at the press,
                         // as KDE's view does where it does not drag (probe
-                        // Q1, KQ-1.11; probe G6, KG-6.2), as iced's do not.
+                        // Q1, K474; probe G6, K447), as iced's do not.
                         shell.publish(deselect());
                     }
                     self.shared.hit.set(true);

@@ -356,13 +356,13 @@ fn a_press_chooses_and_keys_move_the_selection() -> TestResult {
 }
 
 /// A press of the right or the middle button on a row acts as a list's
-/// and as KDE's page list's (kde-more.md K300; probe Q1, KQ-1.4): it
+/// and as KDE's page list's (kde-more.md K300; probe Q1, K467): it
 /// chooses the row and gives the side bar the focus at the press, its
 /// release changing nothing, and goes on to what is round the side bar;
 /// under the rows and on the frame's column beside them, which are no item
-/// (probe Q10, KQ-10.2), a press of any of the three gives the focus and
+/// (probe Q10, K538), a press of any of the three gives the focus and
 /// changes nothing else: the chosen row stays chosen and current, so Down
-/// chooses the next (KQ-10.3).
+/// chooses the next (K539).
 #[test]
 fn the_right_and_middle_buttons_press_as_a_lists() -> TestResult {
     let r = kde();
@@ -422,10 +422,10 @@ fn the_right_and_middle_buttons_press_as_a_lists() -> TestResult {
 /// A press on a row the panel shows in part chooses it and scrolls
 /// nothing; the double-click interval and 100 ms later the side bar
 /// scrolls the least that shows it whole, as KDE's page list does (probe
-/// Q1, KQ-1.3: 477 to 529 ms after the press at 400, as a list's; probe
-/// Q6, KQ-6.4), and not a frame before; a second press on the same row, a
+/// Q1, K466: 477 to 529 ms after the press at 400, as a list's; probe
+/// Q6, K503), and not a frame before; a second press on the same row, a
 /// double click, ends that wait with nothing shown and sends nothing
-/// (KQ-1.2, KQ-6.2).
+/// (K465, K501).
 #[test]
 fn a_press_on_a_row_shown_in_part_shows_it_one_double_click_later() -> TestResult {
     let r = kde();
@@ -485,7 +485,7 @@ fn a_press_on_a_row_shown_in_part_shows_it_one_double_click_later() -> TestResul
 /// Page Down and Page Up choose the row a page down or up, a page being
 /// the whole rows the panel shows less one, as a list's, and the side bar
 /// scrolls the least that shows it whole; Control changes nothing (probe
-/// Q1, KQ-1.6: FlatList 0, 5, 10, 11 and back 6, 1, 0 in a view of 6.2
+/// Q1, K469: FlatList 0, 5, 10, 11 and back 6, 1, 0 in a view of 6.2
 /// rows, the scroll the least that shows each).
 #[test]
 fn page_keys_move_by_the_whole_rows_shown_less_one() -> TestResult {
@@ -557,7 +557,7 @@ fn page_keys_move_by_the_whole_rows_shown_less_one() -> TestResult {
     Ok(())
 }
 
-/// Probe Q6, KQ-6.7, KQ-6.8: a side bar showing less than one whole row,
+/// Probe Q6, K506, K507: a side bar showing less than one whole row,
 /// or exactly one, moves one row at Page Down and Page Up, the row's top
 /// scrolled to the view's top; one whole row and a part, nothing; two whole
 /// rows and a part, one row. Control changes nothing.

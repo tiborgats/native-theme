@@ -936,7 +936,7 @@ fn placed_in(
     Ok((window, panel, title))
 }
 
-/// Probe G3 (KG-3.1): at 0.8 KDE places the title's ink continuously, its
+/// Probe G3 (K443): at 0.8 KDE places the title's ink continuously, its
 /// first row (threshold 60) ceil(s Y + a) and its last floor(s Y + b), a in
 /// (3.8, 4] and b in [15.4, 15.6) (3.9 and 15.5 taken), 11 or 12 rows;
 /// iced's renderer draws each glyph's origin on a whole device row, so the

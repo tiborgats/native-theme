@@ -325,7 +325,7 @@ pub(crate) fn paint_row<Renderer: iced_core::Renderer>(
 /// [`paint_row`] of a table's cell or the rest of its row, `row` its rect:
 /// below scale 1 a fill that reaches the cell's side fills the device rows
 /// and columns of its span whole, as each device row of a row's fill is
-/// wholly one row's (probe Q6, KQ-6.9; [`crate::scale::with_item`]).
+/// wholly one row's (probe Q6, K508; [`crate::scale::with_item`]).
 pub(crate) fn paint_cell<Renderer: iced_core::Renderer>(
     renderer: &mut Renderer,
     row: Rectangle,
@@ -342,11 +342,11 @@ pub(crate) fn paint_cell<Renderer: iced_core::Renderer>(
 /// the item inset by the margins of `look`, the row's own highlight
 /// ([`RowLook::highlight_box`]), on the sides it states them:
 /// KDE's `QListView` clips there to the item's rect less 1 on each side,
-/// snapped to device pixels (probe G9, KG-9.1: K267's focus rectangle;
-/// KG-9.2: K310's hover box), which is kde-breeze's highlight box, its
+/// snapped to device pixels (probe G9, K450: K267's focus rectangle;
+/// K451: K310's hover box), which is kde-breeze's highlight box, its
 /// margin 1 on every side (kde-more.md K150, kde.md U37); a theme whose
 /// highlight states no margin is cut to the item's rect. A table clips a
-/// cell's to the cell's rect (KG-8.1).
+/// cell's to the cell's rect (K449).
 pub(crate) fn paint_list_row<Renderer: iced_core::Renderer>(
     renderer: &mut Renderer,
     row: Rectangle,
@@ -420,9 +420,9 @@ impl Fitted {
     /// Paints the part on `bounds` by its own corners where it states them,
     /// else as [`paint_fitted`] does, below scale 1 cut to the device span of
     /// `bounds`, as an item view clips each item's painting to its rect and
-    /// `QHeaderView` each section's (rule CHILD; K217; KG-10.1): two rows'
+    /// `QHeaderView` each section's (rule CHILD; K217; K454): two rows'
     /// stripes then never share a pixel, each device row wholly one row's
-    /// (probe Q6, KQ-6.9).
+    /// (probe Q6, K508).
     pub(crate) fn paint<Renderer: iced_core::Renderer>(
         &self,
         renderer: &mut Renderer,

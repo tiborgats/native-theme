@@ -266,7 +266,7 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
 /// change of the rows made before that moment is followed to the current
 /// row's new place, also one wholly out of view; a press while the wait
 /// runs starts it anew, but a second press of the same button on the same
-/// row, a double click, ends it with nothing shown (probe Q1, KQ-1.2), and
+/// row, a double click, ends it with nothing shown (probe Q1, K465), and
 /// any key the focused list receives, also one
 /// that changes nothing, or any change of its scroll ends it with nothing
 /// shown (kde-more.md K362, K363); the focus leaving the list (Tab, which
@@ -286,7 +286,7 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
 /// on the current row chooses nothing (Up on the first row Tab made
 /// current); with no row current each of them chooses the first, and so do
 /// Left and Right, with Control and without, which a list with a row
-/// current keeps and does nothing with (K293, K349; probe Q1, KQ-1.5). Space
+/// current keeps and does nothing with (K293, K349; probe Q1, K468). Space
 /// chooses the current row; with none current it is left to what is round
 /// the list (K271). Control with Space chooses the current row, and on the
 /// chosen row sends [`List::on_deselect`]'s message, the row staying

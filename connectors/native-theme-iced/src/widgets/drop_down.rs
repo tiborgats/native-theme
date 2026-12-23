@@ -1151,8 +1151,8 @@ where
 /// Scrolls the first scroll area it meets so that the span from `top` to
 /// `bottom` of its content is in view, by the least, a span taller than the
 /// view at its top, from above, from below and where it covers the view
-/// (probe Q10, KQ-10.4: KDE's list, table and combo box's popup, per item
-/// and per pixel; probe Q6, KQ-6.7, KQ-6.8: its page list).
+/// (probe Q10, K540: KDE's list, table and combo box's popup, per item
+/// and per pixel; probe Q6, K506, K507: its page list).
 pub(crate) struct Reveal {
     pub(crate) top: f32,
     pub(crate) bottom: f32,

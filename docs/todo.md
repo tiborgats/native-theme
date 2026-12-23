@@ -5476,23 +5476,23 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       the sorting: 0.8.3.
 - [ ] [error 0.8.3] (limits, 2026-12-23: Below scale 1 the tab bar's last device row holds what iced's bar
       draws there) native-theme-iced src/widgets/tab_bar.rs, the bar's last row: Below scale 1 the tab bar's
-      last device row holds what iced's bar draws there, not the current tab's outline. Probe G1 (KG-1.1)
+      last device row holds what iced's bar draws there, not the current tab's outline. Probe G1 (K440)
       recorded it: the current tab is one antialiased rounded path down to y h + s² + 0.4995, below the bar, so
       below 1 its pen's band falls on the bar's last device row (0.4, 13.5 pt, row 32 under tab 0: #e8eaea
       light, #272a2d dark), and the base line is an aliased line at y = h cut by the bar's clip; the focus line
-      there is U + s (Highlight − U) over that pixel (KG-1.2, 71 of 72). The connector draws neither the tab's
+      there is U + s (Highlight − U) over that pixel (K441, 71 of 72). The connector draws neither the tab's
       outline below the bar nor the base line so. Crate: iced; size M; checked: probe G1, `out_g1_tabbase_*`,
-      `out_g1_tab1.txt` (KG-1.1, KG-1.2); K252; release in the sorting: 0.8.3.
+      `out_g1_tab1.txt` (K440, K441); K252; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: Above scale 1 a header's lines lie half a logical pixel up and left
       at 2 alone) native-theme-iced src/widgets/table.rs, `section_line_at`, `halved_bottom`: K163 (left to
-      right) and probe G10 (KG-10.1, right to left) read `QHeaderView` at 2: Qt's aliased 1 px line covers
+      right) and probe G10 (K454, right to left) read `QHeaderView` at 2: Qt's aliased 1 px line covers
       device [2x − 1, 2x + 1), so each separator lies half a logical pixel left of its column (K163: 197 to 198
-      and 397 to 398, the rest's line 599 to 600; KG-10.1: 141 to 142 for 71, the inner one cut to 338) and
+      and 397 to 398, the rest's line 599 to 600; K454: 141 to 142 for 71, the inner one cut to 338) and
       the bottom line half a logical pixel up, cut to each section (K163: rows 57 and 58, columns 199 and 399
-      bare; KG-10.1: rows 97 and 98, columns 143 and 337 bare); the connector draws so in both directions
+      bare; K454: rows 97 and 98, columns 143 and 337 bare); the connector draws so in both directions
       where half the line is a whole number of physical pixels, at 4 too, unread. At 1.25, 1.5, 1.75 and 3 no
       reading places the lines. Run: F5's and G10's set-up at 1.25, 1.5, 1.75, 3 and 4, both directions.
-      Crate: iced; size S; checked: K163; probe G10 (KG-10.1); the tests
+      Crate: iced; size S; checked: K163; probe G10 (K454); the tests
       `a_headers_separators_from_left_to_right_lie_where_qheaderview_draws_them`,
       `a_headers_separators_from_right_to_left_lie_where_qheaderview_draws_them`,
       `at_two_the_headers_bottom_line_lies_half_a_pixel_up_cut_to_each_section`; release in the sorting:
@@ -5505,12 +5505,12 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `a_dark_frame_below_a_pixel_is_qts_antialiased_pen`; release in the sorting: 0.8.3.
 - [ ] [toolkit] (limits, 2026-12-23: At 0.8 a dialog's title's ink lies on whole device rows)
       native-theme-iced src/widgets/dialog.rs, the title: `[toolkit]`: At 0.8 a dialog's title's ink lies on
-      whole device rows. Probe G3 (KG-3.1): KDE places the heading's ink continuously, its first row
+      whole device rows. Probe G3 (K443): KDE places the heading's ink continuously, its first row
       ceil(s Y + a) and its last floor(s Y + b), at 0.8 a in (3.8, 4] and b in [15.4, 15.6), 11 or 12 rows
       high. iced's renderer draws each glyph's origin on a whole device row (cosmic-text 0.15.0
       `LayoutGlyph::physical`, iced_tiny_skia 0.14.1 `draw`), so the ink is 11 rows wherever it stands; the
       trial at 0.8 puts it within a row of KDE's, 5 of 10 places one row off. Crate: iced; size -; checked:
-      probe G3 (KG-3.1); K269 (4); the test `at_four_fifths_the_titles_ink_lies_within_a_row_of_kdes`;
+      probe G3 (K443); K269 (4); the test `at_four_fifths_the_titles_ink_lies_within_a_row_of_kdes`;
       not tried: the title laid unsnapped, which by those sources the renderer rounds as the connector's
       baseline does; release in the sorting: closed when iced's renderer places glyphs off the device
       rows. Entered as the row's own `[toolkit]`.
@@ -5983,21 +5983,21 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: A press on a row of a list, a table or a side bar scrolls nothing)
       the connectors' lists and tables, the scroll after a press: A press on a row scrolls nothing; the
       double-click interval (`timings.double_click_ms`) and 100 ms after it the view shows the current item
-      whole, as KDE's views do (K348, K303, KQ-6.4). Measured by probes P1b and P17 (K362, K363): counted
+      whole, as KDE's views do (K348, K303, K503). Measured by probes P1b and P17 (K362, K363): counted
       from the press, started by any press on a row (left with or without Control or Shift, right, middle;
       the current row's too) and by none on a disabled row or under the rows; any key the focused view
       receives, one that changes nothing too, or any change of its scroll ends the wait with nothing shown;
       a change of the rows, the focus leaving the view and a press on the handle that moves nothing do not.
-      Probe Q1: the same at 250 and 900 ms (KQ-1.1), KDE's page list waits as a list (KQ-1.3). Probe Q6
-      (real input), built: the wait is interval + 100 ms from the press (KQ-6.4); a second press of the same
+      Probe Q1: the same at 250 and 900 ms (K464), KDE's page list waits as a list (K466). Probe Q6
+      (real input), built: the wait is interval + 100 ms from the press (K503); a second press of the same
       button on the same row less than the interval after the first and within 5 px of it is a double click
-      (KQ-6.1, KQ-6.6), which ends the wait with nothing shown, starts none and leaves the current row and
-      the choice as they are, also after a key moved the current row (KQ-6.2, KQ-6.5); a second press on
-      another row starts the wait anew (KQ-6.3). Probe Q10, built (537d2bf5e): a press of another button
-      between is no double click, each press a press on the row (KQ-10.1); the 5 px count along each axis
-      (KQ-10.5, KQ-10.6). Probe Q11, built: presses pair whatever they fall on, the pair spent by its
+      (K500, K505), which ends the wait with nothing shown, starts none and leaves the current row and
+      the choice as they are, also after a key moved the current row (K501, K504); a second press on
+      another row starts the wait anew (K502). Probe Q10, built (537d2bf5e): a press of another button
+      between is no double click, each press a press on the row (K537); the 5 px count along each axis
+      (K541, K542). Probe Q11, built: presses pair whatever they fall on, the pair spent by its
       double-click press (KQ-11.1, KQ-11.2); a right or middle double click leaves the first press's wait
-      running (KQ-11.4). A key's release ends none (probe G4, KG-4.1). Not measured: a second press on
+      running (KQ-11.4). A key's release ends none (probe G4, K444). Not measured: a second press on
       another cell of a table's row and one with Control or Shift held; a fourth press, left then right
       orders, a right or middle double press on two rows; two taps of a finger. Crate: iced (built: the list's, the table's and the side bar's wait
       and double click, tests
@@ -6011,22 +6011,22 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       another cell of a table's row, with Control or Shift, a fourth press, left then right orders, a right or
       middle double press on two rows, and two taps of a finger; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: Every theme that states the double-click interval gets Qt's 5 px
-      double-click distance and its 100 ms past the interval) iced `rows.rs`: the 5 px (KQ-6.6) and the
-      100 ms (KQ-6.4) are Qt's, stated by no theme; the wait comes from core's
+      double-click distance and its 100 ms past the interval) iced `rows.rs`: the 5 px (K505) and the
+      100 ms (K503) are Qt's, stated by no theme; the wait comes from core's
       `UiTimings::row_reveal_wait_ms` (core round 29), the distance from the connector's constant until core
       round 30's accessor; both apply wherever `timings.double_click_ms` is stated, of the presets kde-breeze
-      alone. The 5 px count along each axis, in logical pixels (probe Q10, KQ-10.5, KQ-10.6; built
-      537d2bf5e). None of the five kdeglobals keys probe Q8 tried changes the 5 px (KQ-8.2), nor the four
-      `kcminputrc` keys probe Q10 tried; `QT_DBL_CLICK_DIST` does (KQ-10.7). Not measured: other platforms'
+      alone. The 5 px count along each axis, in logical pixels (probe Q10, K541, K542; built
+      537d2bf5e). None of the five kdeglobals keys probe Q8 tried changes the 5 px (K522), nor the four
+      `kcminputrc` keys probe Q10 tried; `QT_DBL_CLICK_DIST` does (K543). Not measured: other platforms'
       distance and wait. Crate: iced; size S; checked: probe Q6, probe Q8, probe Q10, review 31 S3, review 32
       S2. Run: the double-click distance and the wait on the other platforms; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: Below scale 1 a selected row's edge device row is the selected
       fill) iced README, Limits, Below scale 1: KDE's table at 0.75 and 0.6 fills the device row holding the
-      edge between two rows wholly with the row holding its centre (KQ-6.9), as the connector now does, but
+      edge between two rows wholly with the row holding its centre (K508), as the connector now does, but
       a selected row's edge device row reads a lighter tint than its fill (#c5e2f5 at 0.75, #c7e2f5 at 0.6,
       against #c2e0f5), no coverage blend, which the connector does not draw: no formula fits two readings.
       Not measured: other scales, dark, the focus on the table. Crate: iced; size S; checked: probe Q6
-      (KQ-6.9), the test `two_rows_parts_below_a_pixel_share_no_pixel`. Run: the selected row's edge rows at
+      (K508), the test `two_rows_parts_below_a_pixel_share_no_pixel`. Run: the selected row's edge rows at
       0.9, 0.8, 0.7 and 0.5, light and dark; release in the sorting: 0.8.3.
 
 ### Showcase exceptions: the parity groups

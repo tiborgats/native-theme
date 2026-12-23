@@ -1229,7 +1229,7 @@ fn a_pen_line_below_a_pixel_lies_on_the_pixel_that_holds_it() {
 /// Below scale 1 a header's separator between two sections lies on
 /// floor(s × x), x the section's last column, and the line after the last
 /// section on floor(s × (x + 1)), the header's empty rest's first column
-/// (`QHeaderView`, probe F5, KF-5.1; probe H2, KH-2.1; the third amendment
+/// (`QHeaderView`, probe F5, K429; probe H2, K458; the third amendment
 /// on scales below 1, item 5): sections 102 and 97 wide from 10 (x 111,
 /// and the rest's 209) and from 13 (114 and 212), KDE's columns at 0.9,
 /// 0.8, 0.75, 0.7, 0.6 and 0.5.
@@ -1326,7 +1326,7 @@ fn rgb(rgb: u32) -> ModelColor {
 /// T, kde-more.md K388 and K390): a band one device pixel wide at alpha
 /// scale, centred half a logical pixel inside the frame's edge, each device pixel
 /// taking scale × the part of it the band covers, drawn with the fill, which
-/// ends at the pen's centre, as one colour (probe G7, KG-7.1): the list's
+/// ends at the pen's centre, as one colour (probe G7, K448): the list's
 /// frame (kde.md D42) and its focus frame (kde-more.md K162) at their left
 /// and right edges, a tool button's hovered frame (K266) at its top and
 /// bottom, the calendar's button (K328) at its left and right, each pixel
@@ -1796,7 +1796,7 @@ fn the_presets_list_frame_below_a_pixel_is_qts_antialiased_pen() -> Mapped<()> {
 
 /// The plain combo box's field below scale 1 as kde-breeze's own
 /// `combo_box.field` part draws it 1 inside a widget at (10, 50), 200 by
-/// 32 (probe G2, KG-2.1): in an active window its shadow, a ring of Qt's
+/// 32 (probe G2, K442): in an active window its shadow, a ring of Qt's
 /// pen in #20000000 round the box grown down by 1, under the frame; in an
 /// inactive one none; each cut to the widget's span. The column at 130,
 /// light at 0.9, 0.5, 0.4, 0.3 and 0.2, dark at 0.5 and 0.3, within 3
@@ -2043,7 +2043,7 @@ fn a_grid_below_a_pixel_lies_on_its_middle_both_ways() {
     }
 }
 
-/// kde-breeze's side bar's line below scale 1 (probe G9, KG-9.3: K167's
+/// kde-breeze's side bar's line below scale 1 (probe G9, K452: K167's
 /// `KPageListView` 117 wide, the line at 116.5, cut to the frame's column
 /// 116): the preset's own `sidebar.container` over the window's colour,
 /// light and dark, within 3 steps at 0.9 to 0.5, and none at 0.6, where
@@ -2222,7 +2222,7 @@ fn a_headers_bottom_line_below_a_pixel_lies_on_its_middle() -> Mapped<()> {
 /// alpha 0.2 (dark #faf8fa) on the thumb's edge, the fill to the line's
 /// centre (`Center`), the thumb from 7 to 15: each pixel within 3 steps of
 /// KDE's at 0.9 to 0.5, light and dark, left and right, the pen 1 wide and
-/// as kde-breeze states it, 1.001 (Breeze's frame pen, probe G7, KG-7.1).
+/// as kde-breeze states it, 1.001 (Breeze's frame pen, probe G7, K448).
 #[test]
 fn a_scroll_bar_thumb_below_a_pixel_is_qts_antialiased_pen() -> Mapped<()> {
     let thumb = Rectangle::new(Point::new(7.0, 0.0), Size::new(8.0, 40.0));
@@ -2558,7 +2558,7 @@ fn part_shot(
     (rgba, wide)
 }
 
-/// K217's hovered cell's pen below scale 1 (probe G8, KG-8.1): Qt's 1 px
+/// K217's hovered cell's pen below scale 1 (probe G8, K449): Qt's 1 px
 /// pen at alpha 0.8 on the cell's edge, T cut to the cell's device span
 /// r(a)..r(b) − 1. Over white, without the fill, the inner pixel of an
 /// edge on a whole device pixel holds the pen at alpha 0.36, 0.32, 0.30,

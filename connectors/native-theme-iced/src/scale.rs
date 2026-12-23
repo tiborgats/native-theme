@@ -67,7 +67,7 @@ pub(crate) fn scene_graph() -> bool {
 /// `draw` of a frame whose per-side line lies in a column of its own,
 /// outside the view's child, restored after it as [`with_scale`] does:
 /// K167's page list, whose frame is its last logical column beside its
-/// viewport (probe G9, KG-9.3), so below scale 1 the line is cut to that
+/// viewport (probe G9, K452), so below scale 1 the line is cut to that
 /// column's device span. Every other per-side line is a pen line on its
 /// middle (K404: a header's bottom line on floor(s × 189.5)).
 pub(crate) fn with_frame_column<R>(draw: impl FnOnce() -> R) -> R {
@@ -134,7 +134,7 @@ pub(crate) fn with_widget<R>(bounds: Rectangle, draw: impl FnOnce() -> R) -> R {
 
 /// [`with_widget`] of an item view's row or cell, `bounds` its rect: a fill
 /// that reaches its side fills the device rows and columns of its span
-/// whole (probe Q6, KQ-6.9).
+/// whole (probe Q6, K508).
 pub(crate) fn with_item<R>(bounds: Rectangle, draw: impl FnOnce() -> R) -> R {
     with(&ITEM, true, || with(&WIDGET, Some(bounds), draw))
 }

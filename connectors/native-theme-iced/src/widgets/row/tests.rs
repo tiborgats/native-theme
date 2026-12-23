@@ -52,7 +52,7 @@ fn a_cut_side_moves_out_by_the_cut_up_to_the_line() {
 /// cut to its own device span, as an item view clips each item's painting
 /// to its rect (rule CHILD; review 29, S2), and each device row is wholly
 /// the row's that holds its centre, a centre on the edge the upper row's
-/// (probe Q6, KQ-6.9). Rows 15 high at 0.75 meet on device 11.25: pixel 11
+/// (probe Q6, K508). Rows 15 high at 0.75 meet on device 11.25: pixel 11
 /// is wholly the second's fill; rows 30 high at 0.75 meet on 22.5: pixel
 /// 22 is wholly the first's; rows 32 high at 0.6 meet on 19.2: pixel 19 is
 /// wholly the second's. The same where the second row is a table's

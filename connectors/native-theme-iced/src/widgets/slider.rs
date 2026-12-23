@@ -913,7 +913,7 @@ where
         // device pixels from floor(s × u0) to floor(s × u1), u0 and u1 the
         // first and the last pixel it covers at scale 1 in the window, cut
         // to the slider's device span ([`span`]), as Qt's aliased line of
-        // pen 1 between its recorded ends (probe F4, KF-4.1: 852 of 852
+        // pen 1 between its recorded ends (probe F4, K428: 852 of 852
         // readings at the end away from the groove; the third amendment on
         // scales below 1, item 4).
         let moved = crate::scale::scrolled();
@@ -1020,7 +1020,7 @@ where
             }
         }
         // The groove over the marks, as Breeze draws it: below scale 1 a
-        // mark's end at the groove may fall in the groove's rows (KF-4.1).
+        // mark's end at the groove may fall in the groove's rows (K428).
         let groove = (geometry.centre - look.groove / 2.0, look.groove);
         paint_part(
             renderer,

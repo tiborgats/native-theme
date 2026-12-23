@@ -383,7 +383,7 @@ fn an_enabled_rows_hover_covers_its_cell_alone() -> TestResult {
     Ok(())
 }
 
-/// Probe Q2 (KQ-2.4, KQ-2.5) in kde-breeze's row-selecting table, inside
+/// Probe Q2 (K478, K479) in kde-breeze's row-selecting table, inside
 /// the hovered cell: on an unselected row K217's fill over the cell
 /// (#c4e6f8 / #204357), on the selected row its fill turned #44bfff in both
 /// schemes, the row's other cells kept #3daee9; disabled, a hover drawn
@@ -629,7 +629,7 @@ fn a_sorted_title_makes_room_for_the_arrow() -> TestResult {
 /// place, not snapped (K163 below 1, K401: in a section 100 wide its ink
 /// lies in the device columns of s × [83, 95) of the section, at 0.9 to
 /// 0.5), and the separator after the section lies on floor(s × its column)
-/// (K401: floor(s × 99) of the section; KF-5.1).
+/// (K401: floor(s × 99) of the section; K429).
 #[test]
 fn the_sort_arrow_below_a_pixel_keeps_its_logical_box() -> TestResult {
     let r = kde();
@@ -875,7 +875,7 @@ fn page_down_reaches_the_row_partly_in_view() -> TestResult {
     Ok(())
 }
 
-/// Probe Q1, KQ-1.9: a page from a table of 12 rows of 30 in a view 166
+/// Probe Q1, K472: a page from a table of 12 rows of 30 in a view 166
 /// high scrolled 7 px, part of row 0: Page Down reaches the row a whole-row
 /// scroll gives, `floor(166 / 30)` = 5 rows on (from row 0 row 5, from 1
 /// row 6, from 3 row 8), and the table then scrolls the least that shows
@@ -1653,7 +1653,7 @@ fn rows_and_grid_end_at_the_columns_both_ways() -> TestResult {
         let rest_fill = fill(&r.list.header_rest(q(WidgetState::NONE)))?;
         assert_eq!(rest_fill, fill(&r.list.header(q(WidgetState::NONE)))?);
         // The line after the last section is the rest's own, over its fill
-        // (KH-2.1; KG-10.1).
+        // (K458; K454).
         let section_line = over(
             rest_fill,
             fill(&r.list.header_separator(q(WidgetState::NONE)))?,
@@ -1665,7 +1665,7 @@ fn rows_and_grid_end_at_the_columns_both_ways() -> TestResult {
         let (trailing, rest) = if rtl {
             (last.x, Some((view.x, last.x)))
         } else {
-            // The rest's own line on its first column (KH-2.1).
+            // The rest's own line on its first column (K458).
             (
                 last.x + last.width,
                 Some((last.x + last.width, view.x + view.width)),
@@ -1920,7 +1920,7 @@ fn rows_run_across_the_view_where_the_theme_says_so() -> TestResult {
 
 /// The headers' rest does not hang on how much of the table is shown: a
 /// kde-breeze table whose shown part ends on the line after its last
-/// section, the rest's first column (KH-2.1), as where an outer
+/// section, the rest's first column (K458), as where an outer
 /// scrollable's edge falls there, still draws that line, left to right and
 /// right to left.
 #[test]
@@ -2299,7 +2299,7 @@ fn a_right_press_on_the_chosen_row_keeps_the_choice() -> TestResult {
 
 /// K381: Escape on a focused table, twice, leaves it the focus, its
 /// current cell and its choice, and the table never keeps it, so a dialog
-/// round it closes (probe G5, KG-5.1: 27 of 27).
+/// round it closes (probe G5, K445: 27 of 27).
 #[test]
 fn escape_leaves_a_table_as_it_is() -> TestResult {
     let r = kde();
@@ -3236,7 +3236,7 @@ fn a_removed_block_scrolls_to_the_new_current_rows_old_place() -> TestResult {
 /// of 12 rows whose view holds 5.5, a press on the cell of row 5 shown in
 /// part chooses its row and scrolls nothing; the double-click interval and
 /// 100 ms later (`timings.double_click_ms`, kde-breeze's 400 ms, K83;
-/// probe Q6, KQ-6.4), counted from the first frame after the press, the
+/// probe Q6, K503), counted from the first frame after the press, the
 /// view scrolls the least that shows the row whole, and not a frame
 /// before. A theme that states no interval never scrolls at a press, and a
 /// switch to one ends a wait. Once the press is drawn, the table asks iced
@@ -3349,8 +3349,8 @@ fn a_press_shows_the_current_row_one_double_click_later() -> TestResult {
     assert_eq!(scrolled_y(&window)?, 0.0, "the wait ended with no interval");
 
     // A second press on the cell less than the interval after the first, a
-    // double click, sends nothing and shows nothing (probe Q6, KQ-6.1,
-    // KQ-6.2).
+    // double click, sends nothing and shows nothing (probe Q6, K500,
+    // K501).
     let (mut window, log) = table_of(&r, spec(&keys, None))?;
     let _ = window.redraw_at(start);
     for _ in 0..2 {
@@ -4463,7 +4463,7 @@ fn a_control_in_a_row_disabled_later_loses_the_focus() -> TestResult {
 }
 
 /// From right to left a header's separators lie where `QHeaderView` draws
-/// them (probe G10, KG-10.1): sections 102 and 97 wide in a header 260
+/// them (probe G10, K454): sections 102 and 97 wide in a header 260
 /// wide at window x 10 and 13, mirrored to 158 and 61 in it; the line
 /// between them on 159 (169 at 10 at scale 1), below 1 on floor(s × 169)
 /// and floor(s × 172) except where that column lies left of the rect's
@@ -4519,7 +4519,7 @@ fn a_headers_separators_from_right_to_left_lie_where_qheaderview_draws_them() {
 
 /// From right to left `QHeaderView` draws each section's rect one column
 /// right of its mirrored place, at W − position − size + 1, and the empty
-/// rest up to it (probe G10, KG-10.1: sections 102 and 97 in a header 260
+/// rest up to it (probe G10, K454: sections 102 and 97 in a header 260
 /// wide, the first drawn from 159, the rest (0, 0, 62, 30)): the hovered
 /// first section's fill starts one column right of its laid-out left edge,
 /// the column there keeps the second section's.
@@ -4578,7 +4578,7 @@ fn right_to_left_a_section_is_drawn_one_column_right() -> TestResult {
 /// From right to left with no rest, the column left of the sections, drawn
 /// one column right, is the header's fill alone from below the frame's
 /// rounded corner to the strip's foot, at 1 and at 2 (both its device
-/// columns), not the frame's ground and no bottom line under it (KG-10.1, a
+/// columns), not the frame's ground and no bottom line under it (K454, a
 /// table without a frame: `QHeaderView` fills the strip with
 /// `fillRect (0, 0, W, 30)` before its sections, no line; review 30, minor
 /// 2).
@@ -4631,7 +4631,7 @@ fn right_to_left_with_no_rest_the_first_column_is_the_fill_alone() -> TestResult
 /// device rows above the header's last, cut to each section, whose last
 /// device column it leaves bare, in both directions (K163 left to right:
 /// rows 57 and 58 of a header 30 high, row 59 bare, columns 199 and 399
-/// bare; KG-10.1 right to left: rows 97 and 98 of one ending at 50, the
+/// bare; K454 right to left: rows 97 and 98 of one ending at 50, the
 /// sections drawn one column right, columns 143 and 337 bare).
 #[test]
 fn at_two_the_headers_bottom_line_lies_half_a_pixel_up_cut_to_each_section() -> TestResult {
@@ -4698,7 +4698,7 @@ fn at_two_the_headers_bottom_line_lies_half_a_pixel_up_cut_to_each_section() -> 
 /// once, and on the rest's line the rest's own paler bottom line alone; at
 /// 2 the device row under both bare (K163 left to right: at 1 column 99
 /// rows 0 to 29 #d1d2d2, column 300 row 29 #e6e6e6; at 2 column 198 rows 0
-/// to 58 #d1d2d2, row 59 bare, column 599 rows 57 and 58 #e6e6e6; KG-10.1
+/// to 58 #d1d2d2, row 59 bare, column 599 rows 57 and 58 #e6e6e6; K454
 /// right to left: at 1 column 169 row 49 #d1d2d2, 71 #e6e6e6; at 2 column
 /// 338 rows 97 and 98 #d1d2d2, 141 and 142 #e6e6e6, row 99 bare).
 #[test]
@@ -4794,10 +4794,10 @@ fn where_a_headers_line_crosses_its_bottom_line_the_pixel_is_drawn_once() -> Tes
 /// Left to right the line between two sections lies on the first's last
 /// column, cut to its rect, and the line after the last section on the
 /// header's empty rest's first column, at scale 1 and above as below it
-/// (probe F5, KF-5.1; probe H2, KH-2.1: sections 102 and 97 from 10 give
+/// (probe F5, K429; probe H2, K458: sections 102 and 97 from 10 give
 /// 111 and 209, from 13 114 and 212). The cut removes the inner line only
 /// where the fraction of s × its column and s add up to less than one half
-/// (arithmetic from KH-2.1's clip: at 0.2 the line of the section from 10
+/// (arithmetic from K458's clip: at 0.2 the line of the section from 10
 /// on floor(22.2) lies right of the section's span, which ends on 22).
 #[test]
 fn a_headers_separators_from_left_to_right_lie_where_qheaderview_draws_them() {

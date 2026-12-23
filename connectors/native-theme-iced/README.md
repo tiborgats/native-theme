@@ -398,17 +398,17 @@ let controls: Column<'_, Message> = column![
   label `sidebar.icon_text_gap` after it, section headings between the rows
   (`section`), `sidebar.width` wide where stated. A press chooses a row and
   takes the focus, as a press on its scroll bar does; a right or middle
-  press as a list's, as KDE's page list's (K300, KQ-1.4): it chooses the
+  press as a list's, as KDE's page list's (K300, K467): it chooses the
   row and goes on to what is round the bar (the middle one's going on: not
   measured); under the rows and on its frame's column it takes the focus
-  and changes nothing else (KQ-10.2, KQ-10.3). A
+  and changes nothing else (K538, K539). A
   press scrolls nothing; the double-click interval and 100 ms later the
-  bar shows the chosen row whole, as a list does (KQ-1.3, KQ-6.4). Up,
+  bar shows the chosen row whole, as a list does (K466, K503). Up,
   Down, Home and End move the selection and scroll it into view; Page Up
   and Page Down by the whole rows the bar shows less one, as a list's,
-  with Control too (KQ-1.6), one row where the bar shows no more than one
+  with Control too (K469), one row where the bar shows no more than one
   whole row, its top at the bar's top, none where it shows one and a part
-  (KQ-6.7, KQ-6.8). Rows past the panel's end scroll in the crate's
+  (K506, K507). Rows past the panel's end scroll in the crate's
   scroll area, inside the panel's line and padding. The rows are
   drawn unfocused while the bar lacks the focus, and the panel draws no
   focus ring where the theme states none (kde-breeze). While the bar holds
@@ -457,12 +457,12 @@ let controls: Column<'_, Message> = column![
   on: not measured; a press of another button outside the view takes no
   focus away from it: not measured). Escape leaves a focused list or table
   the focus, its current row and its choice (K381), and goes on to what is
-  round it, so a dialog round it closes (KG-5.1). `iced_aw`'s
+  round it, so a dialog round it closes (K445). `iced_aw`'s
   `ContextMenu` keeps the
   right press from the view it wraps, which then chooses no row. With no
   row current a list's Left and Right choose the first row as Up and Down
   do (K293, K349); with a row current the list keeps them and does
-  nothing, with Control too (KQ-1.5). With
+  nothing, with Control too (K468). With
   `ListRow::key` (a table's `Table::row_keys`) the current row moves with
   its row where rows are added or removed before it, stays where they are
   added or removed after it, and where its own row is removed the first
@@ -500,7 +500,7 @@ let controls: Column<'_, Message> = column![
   the focus too, as on a Qt view (the table's likewise); Up, Down, Home, End, Page Up and Page
   Down move the selection from the current row and scroll it into view
   (a row taller than the view, here and in a side bar and a drop-down's
-  list, with its top at the view's top: probe Q10, KQ-10.4), a
+  list, with its top at the view's top: probe Q10, K540), a
   key that stays on the current row choosing nothing, and with no row
   current each chooses the first row (the table's first cell); Space
   chooses the current row (K271). Control with Space toggles the current
@@ -1360,12 +1360,12 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   line and marks, each row's and header section's) is cut by its physical
   span, taken from the window's origin, and a side bar's frame line by its
   own column's; a row's or a cell's fill fills each physical row of its
-  span whole, never a blend with the next row's (KQ-6.9), where KDE's
+  span whole, never a blend with the next row's (K508), where KDE's
   selected row's edge rows read a lighter tint (#c5e2f5 at 0.75, #c7e2f5
   at 0.6, against #c2e0f5) that the connector does not draw. A list
   row's hover box and a list's focus rect are cut to the row inset by
   the row highlight's own margins, under kde-breeze (its margin 1) the
-  row's rect less 1 on each side, as KDE's (probe G9, KG-9.1, KG-9.2),
+  row's rect less 1 on each side, as KDE's (probe G9, K450, K451),
   under a theme whose highlight states no margin the row's rect; on a
   tab bar's last row KDE draws the current tab's outline and its base
   line, the connector neither; a dialog's title at 0.8 is not placed as
@@ -1446,7 +1446,7 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   nothing; the double-click interval (`timings.double_click_ms`) and
   100 ms after the press the view scrolls the least that shows the
   current row whole, as KDE's views do (kde-more.md K348, K303; probe
-  Q6, KQ-6.4: 475 to 527 ms at 400, on a coarse timer): so a pressed row
+  Q6, K503: 475 to 527 ms at 400, on a coarse timer): so a pressed row
   shown in part is shown whole then, and a sort, a move or an insert made
   before that moment is followed by the scroll to the row's new place,
   also one wholly out of view. A press on the current row and one with
@@ -1474,24 +1474,24 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   (probe Q11): a press of the same button as the last press anywhere,
   less than the interval after it and within 5 logical pixels of it along
   each axis, is a double-click press, unless the last was one itself
-  (KQ-6.1, KQ-6.6, KQ-10.1, KQ-10.5, KQ-11.1, KQ-11.2). A double-click
+  (K500, K505, K537, K541, KQ-11.1, KQ-11.2). A double-click
   press of the left button on the row (a table's cell) the last fell on
   is a double click: it ends the wait with nothing shown, starts none,
   and leaves the current row and the choice as they are, also where a key
-  moved the current row during the wait (KQ-6.2, KQ-6.5, KQ-11.5); one of
+  moved the current row during the wait (K501, K504, KQ-11.5); one of
   the right or the middle button there changes nothing and leaves the
   first press's wait running (KQ-11.4); one on another row is a press
-  there (KQ-6.3, KQ-11.1), and one on a disabled row does nothing. Any
-  other press on a row is a press and starts the wait anew (KQ-6.3,
-  KQ-10.1). KDE's view also tells the application of a double click and
+  there (K502, KQ-11.1), and one on a disabled row does nothing. Any
+  other press on a row is a press and starts the wait anew (K502,
+  K537). KDE's view also tells the application of a double click and
   of a click on a disabled row at its release (KQ-11.3, KQ-11.4); the
   connector's views have no such message. The 5 px and the 100 ms
   past the interval are Qt's, which no theme states: every theme that
   states the interval gets them (the wait from
   `UiTimings::row_reveal_wait_ms`), of the presets kde-breeze alone;
   none of the five kdeglobals keys probe Q8 tried changes the 5 px
-  (KQ-8.2). A key's press ends the
-  wait, its release does not (KG-4.1). Not measured: a second press on another
+  (K522). A key's press ends the
+  wait, its release does not (K444). Not measured: a second press on another
   cell of a table's row (the connector takes it for a press) and one with
   Control or Shift held; two taps of a finger on
   one row (the connector takes them for a double click). A theme that

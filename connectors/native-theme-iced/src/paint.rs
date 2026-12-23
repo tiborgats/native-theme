@@ -824,11 +824,11 @@ fn paint_part_in<Renderer: iced_core::Renderer>(
     // Qt Quick's scene graph ([`crate::scale::with_scene_graph`]), and a fill
     // that ends at or inside the pen's centre are the path Qt fills and
     // strokes: fill and pen as one colour on each pixel the pen's band
-    // crosses (probe G7, KG-7.1; P21c's emulation, K388: K162's right edge
+    // crosses (probe G7, K448; P21c's emulation, K388: K162's right edge
     // at 0.5 under kde-breeze dark, #25526a, has the window's colour under a
     // quarter of the pixel). An outer shadow without blur, spread or
     // sideways offset is drawn first as a ring of the same pen round the
-    // box grown down by its offset (probe G2, KG-2.1: the plain combo box's
+    // box grown down by its offset (probe G2, K442: the plain combo box's
     // shadow, an outline 1 lower at the bottom in #20000000).
     if let Some(Lines::Uniform {
         width,
@@ -1011,7 +1011,7 @@ fn paint_part_in<Renderer: iced_core::Renderer>(
 /// the widget there (rule CHILD; K217: a cell's top on device 22.5 at 0.75
 /// leaves row 22 bare), and in an item's ([`crate::scale::with_item`]) a
 /// side on the item's own fills the span to its end: each device row the
-/// span holds is wholly the fill's, never a blend (probe Q6, KQ-6.9: two
+/// span holds is wholly the fill's, never a blend (probe Q6, K508: two
 /// rows' stripes at 0.75 and 0.6).
 fn body<Renderer: iced_core::Renderer>(
     renderer: &mut Renderer,
@@ -1490,14 +1490,14 @@ const CORNER_SAMPLES: i32 = 16;
 /// The widest pen Qt draws as its 1 px pen that a preset states: Breeze's
 /// frame pen, 1.001 (kde-breeze's `scrollbar.thumb` stroke, Breeze's
 /// `PenWidth::Frame`), which model T fits as the 1 px one (probe G7,
-/// KG-7.1: K172's thumb, 22 of 22 rows within 2 steps; probe G2, KG-2.1:
+/// K448: K172's thumb, 22 of 22 rows within 2 steps; probe G2, K442:
 /// the combo box's frame and shadow).
 const FRAME_PEN: f32 = 1.001;
 
 /// How far inside a part's edge the centre of Qt's 1 px pen lies that draws
 /// its line `width` wide aligned `align`, where model T is measured for it:
 /// half the line for a line 1 wide up to Breeze's frame pen ([`FRAME_PEN`])
-/// (probe P21c, K388: a frame; probe G7, KG-7.1: the thumb's path at 7.5005
+/// (probe P21c, K388: a frame; probe G7, K448: the thumb's path at 7.5005
 /// on a thumb from 7), on the edge for a line 0.5 wide inside it, half the
 /// pen, the other half clipped away (K217: a hovered cell, #9bd5f3 at 0.75
 /// and #a9dbf5 at 0.5 on a whole edge, s / 2 of the pen). `None` for any
@@ -1794,8 +1794,8 @@ pub(crate) enum PenAt {
     /// K252), a separator (K239), a focus line, a slider's mark (K130), a
     /// header's separator between two sections and the line after the last
     /// section, the header's empty rest's own on its first column
-    /// (`QHeaderView`, probe F5, KF-5.1: 28 of 28 readings; probe H2,
-    /// KH-2.1).
+    /// (`QHeaderView`, probe F5, K429: 28 of 28 readings; probe H2,
+    /// K458).
     Drawn,
     /// Half its width on: a table's grid (K152).
     Middle,
@@ -1935,7 +1935,7 @@ fn laid_over(look: &Look, fill: Option<Color>, one_shape: bool, scale: f32) -> O
 /// right, bottom, left, at `opacity`, along the inside of the edge of
 /// `bounds`, below scale 1 as Qt's antialiased 1 px pen draws the line of a
 /// frame whose painter states it a column of its own
-/// ([`crate::scale::with_frame_column`]; probe G9, KG-9.3: K167's side line
+/// ([`crate::scale::with_frame_column`]; probe G9, K452: K167's side line
 /// at x 116.5 of a view 117 wide): a band one physical pixel wide centred
 /// half a logical pixel inside the edge, each physical pixel at the share
 /// `scale` of the alpha times the part of it the band covers, cut to the
