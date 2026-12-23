@@ -873,18 +873,25 @@ public re-exports, under that path (not `#[doc(hidden)]`), it compares a
 function's and a method's parameter types (not their names), return type and
 generics, a public field's type, an enum variant's kind and fields, a
 constant's, a static's and a type alias's type, a trait's generics, bounds and
-items and the traits a type implements, with their arguments; a type's path
-counts by its last segment. It prints `GONE` or `CHANGED` with the old and the
+items and the traits a type implements, with their arguments. A type counts
+by its canonical path, read by the reference's id through the document's own
+`paths` table: one of the crate by the first of its public paths, another
+crate's by that table's path (`iced::Size` and `iced_core::Size` one,
+`native_theme::Color` and `iced::Color` two), the last segment only where the
+table has no entry. A module already on the way to the one walked (`pub use
+super::*`) is not walked again. It prints `GONE` or `CHANGED` with the old and the
 new form for each item of the release that differs; an addition is never
 reported. What `cargo-semver-checks` checks itself (a struct's private fields,
 `#[non_exhaustive]`, `const`, `unsafe`, the auto traits) it does not.
 
 `check_release.sh`'s full run runs it after each crate's semver step, with
 that step's rule: it fails a patch version and warns otherwise; its
-`--self-test` (a changed parameter type, a changed field type and a removed
-variant reported; a type's path spelt otherwise, a renamed parameter, a type
-moved into a private module and re-exported, a `#[doc(hidden)]` item gone and
-an added variant not) runs in every mode. Exits 0 when nothing is gone or
+`--self-test` (a changed parameter type, a changed field type, a removed
+variant and another crate's type of the same name swapped in, in a parameter
+and in a trait implementation, reported; a type's path spelt otherwise, under
+another id too, a renamed parameter, a type moved into a private module and
+re-exported, a `#[doc(hidden)]` item gone, an added variant and a module
+holding `pub use super::*` not) runs in every mode. Exits 0 when nothing is gone or
 changed, 1 when anything is, 2 when an input is missing or unreadable or the
 two files are of different rustdoc JSON format versions. Requires Python 3.11
 (`tomllib`).

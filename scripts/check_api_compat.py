@@ -28,8 +28,13 @@ trait's generics, bounds and items; a struct's, an enum's and a trait's
 generics; the traits implemented for a type, with their generic arguments
 (not the auto traits rustdoc derives). Each one the release has is reported
 `GONE` where the working tree no longer has it and `CHANGED` where it differs.
-A type's path counts by its last segment (`iced_core::Size` and `Size` are
-one), ids and spans not at all. What it does not compare (semver-checks does):
+A type counts by its canonical path, read through each document's own
+`paths` table by the reference's id: an item of the crate by the first of its
+public paths (so a move between private modules changes nothing), another
+crate's by the path that table gives (`iced::Size` and `iced_core::Size` are
+one, `native_theme::Color` and `iced::Color` two); the reference's last
+segment only where the table has no entry for its id. Ids and spans count not
+at all. What it does not compare (semver-checks does):
 a struct's private fields and `#[non_exhaustive]`, a function's `const`,
 `unsafe` and ABI, an auto trait. An addition is never reported.
 
@@ -51,24 +56,44 @@ from pathlib import Path
 DROPPED_KEYS = ("id", "span", "docs", "links", "attrs", "deprecation")
 
 
-def norm(value):
-    """`value` without ids, spans and docs, each path by its last segment."""
+def canonical_names(doc, public):
+    """Each referenced id's canonical path in `doc`: an item of the crate
+    (`crate_id` 0) by the first of its public paths in `public`, where it has
+    one, else every item by its `paths` entry."""
+    names = {}
+    for item_id, entry in doc.get("paths", {}).items():
+        names[item_id] = "::".join(entry.get("path", []))
+        if entry.get("crate_id") == 0 and public.get(item_id):
+            names[item_id] = min(public[item_id])
+    return names
+
+
+def type_name(value, names):
+    """The canonical path of a reference `value` (a dict with `path` and
+    `id`): its id's in `names`, else its own path's last segment."""
+    name = names.get(str(value.get("id")))
+    return name if name else value["path"].split("::")[-1]
+
+
+def norm(value, names):
+    """`value` without ids, spans and docs, each referenced type by its
+    canonical path (`type_name`)."""
     if isinstance(value, dict):
         out = {}
         for key, inner in value.items():
             if key in DROPPED_KEYS:
                 continue
             if key == "path" and isinstance(inner, str):
-                out[key] = inner.split("::")[-1]
+                out[key] = type_name(value, names)
                 continue
-            out[key] = norm(inner)
+            out[key] = norm(inner, names)
         return out
     if isinstance(value, list):
-        return [norm(inner) for inner in value]
+        return [norm(inner, names) for inner in value]
     return value
 
 
-def signature(function):
+def signature(function, names):
     """A function's parameter types, return type and generics; not the
     parameters' names."""
     sig = function["sig"]
@@ -78,7 +103,8 @@ def signature(function):
             "output": sig["output"],
             "is_c_variadic": sig.get("is_c_variadic"),
             "generics": function["generics"],
-        }
+        },
+        names,
     )
 
 
@@ -93,14 +119,15 @@ def hidden(item):
 def public_paths(doc):
     """Every item of the crate a user can name, with each path they name it
     by: through public modules and public `use`s (globs of modules followed),
-    not `#[doc(hidden)]`."""
+    not `#[doc(hidden)]`. A module already on the way to the one walked
+    (`pub use super::*`) is not entered again."""
     index = doc["index"]
     found = {}
     seen_modules = set()
     root = index[str(doc["root"])]
-    todo = [(str(doc["root"]), [root["name"]])]
+    todo = [(str(doc["root"]), [root["name"]], (str(doc["root"]),))]
     while todo:
-        module_id, path = todo.pop()
+        module_id, path, chain = todo.pop()
         if (module_id, tuple(path)) in seen_modules:
             continue
         seen_modules.add((module_id, tuple(path)))
@@ -114,23 +141,27 @@ def public_paths(doc):
                 target = index.get(str(use.get("id")))
                 if target is None or hidden(target):
                     continue
+                if "module" in target["inner"] and str(use["id"]) in chain:
+                    continue
                 if use.get("is_glob"):
                     if "module" in target["inner"]:
-                        todo.append((str(use["id"]), path))
+                        todo.append((str(use["id"]), path, chain + (str(use["id"]),)))
                     continue
                 named = path + [use["name"]]
                 if "module" in target["inner"]:
-                    todo.append((str(use["id"]), named))
+                    todo.append((str(use["id"]), named, chain + (str(use["id"]),)))
                 else:
                     found.setdefault(str(use["id"]), set()).add("::".join(named))
             elif "module" in inner:
-                todo.append((str(child), path + [item["name"]]))
+                if str(child) in chain:
+                    continue
+                todo.append((str(child), path + [item["name"]], chain + (str(child),)))
             else:
                 found.setdefault(str(child), set()).add("::".join(path + [item["name"]]))
     return found
 
 
-def impls(index, name, impl_ids, out):
+def impls(index, names, name, impl_ids, out):
     for impl_id in impl_ids:
         item = index.get(str(impl_id))
         if item is None:
@@ -140,8 +171,8 @@ def impls(index, name, impl_ids, out):
             continue
         trait = impl.get("trait")
         if trait is not None:
-            args = json.dumps(norm(trait.get("args")), sort_keys=True)
-            out[f"{name} impl {trait['path'].split('::')[-1]}{'' if args == 'null' else ' ' + args}"] = (
+            args = json.dumps(norm(trait.get("args"), names), sort_keys=True)
+            out[f"{name} impl {type_name(trait, names)}{'' if args == 'null' else ' ' + args}"] = (
                 "impl",
                 True,
             )
@@ -153,25 +184,27 @@ def impls(index, name, impl_ids, out):
             kind = next(iter(member["inner"]))
             body = member["inner"][kind]
             if kind == "function":
-                out[f"{name}::{member['name']}"] = ("method", signature(body))
+                out[f"{name}::{member['name']}"] = ("method", signature(body, names))
             else:
-                out[f"{name}::{member['name']}"] = ("assoc-" + kind, norm(body))
+                out[f"{name}::{member['name']}"] = ("assoc-" + kind, norm(body, names))
 
 
-def fields(index, name, field_ids, out):
+def fields(index, names, name, field_ids, out):
     for field_id in field_ids:
         if field_id is None:
             continue
         field = index.get(str(field_id))
         if field is not None and is_pub(field) and not hidden(field):
-            out[f"{name}.{field['name']}"] = ("field", norm(field["inner"]))
+            out[f"{name}.{field['name']}"] = ("field", norm(field["inner"], names))
 
 
 def collect(doc):
     """The compared facts of every public item, by public path."""
     index = doc["index"]
+    public = public_paths(doc)
+    names = canonical_names(doc, public)
     out = {}
-    for item_id, paths in public_paths(doc).items():
+    for item_id, paths in public.items():
         item = index.get(item_id)
         if item is None:
             continue
@@ -179,24 +212,24 @@ def collect(doc):
         body = item["inner"][kind]
         for name in paths:
             if kind == "function":
-                out[name] = ("fn", signature(body))
+                out[name] = ("fn", signature(body, names))
             elif kind in ("constant", "static"):
-                out[name] = (kind, norm(body.get("type")))
+                out[name] = (kind, norm(body.get("type"), names))
             elif kind == "type_alias":
-                out[name] = (kind, norm(body))
+                out[name] = (kind, norm(body, names))
             elif kind == "struct":
-                out[name] = ("struct", norm(body["generics"]))
+                out[name] = ("struct", norm(body["generics"], names))
                 shape = body["kind"]
                 if isinstance(shape, dict) and "plain" in shape:
-                    fields(index, name, shape["plain"]["fields"], out)
+                    fields(index, names, name, shape["plain"]["fields"], out)
                 elif isinstance(shape, dict) and "tuple" in shape:
                     for position, field_id in enumerate(shape["tuple"]):
                         field = index.get(str(field_id)) if field_id is not None else None
                         if field is not None and is_pub(field):
-                            out[f"{name}.{position}"] = ("field", norm(field["inner"]))
-                impls(index, name, body.get("impls", []), out)
+                            out[f"{name}.{position}"] = ("field", norm(field["inner"], names))
+                impls(index, names, name, body.get("impls", []), out)
             elif kind == "enum":
-                out[name] = ("enum", norm(body["generics"]))
+                out[name] = ("enum", norm(body["generics"], names))
                 for variant_id in body["variants"]:
                     variant = index.get(str(variant_id))
                     if variant is None or hidden(variant):
@@ -205,18 +238,18 @@ def collect(doc):
                     variant_name = f"{name}::{variant['name']}"
                     if isinstance(shape, dict) and "struct" in shape:
                         out[variant_name] = ("variant", "struct")
-                        fields(index, variant_name, shape["struct"]["fields"], out)
+                        fields(index, names, variant_name, shape["struct"]["fields"], out)
                     elif isinstance(shape, dict) and "tuple" in shape:
                         types = []
                         for field_id in shape["tuple"]:
                             field = index.get(str(field_id)) if field_id is not None else None
-                            types.append(norm(field["inner"]) if field is not None else None)
+                            types.append(norm(field["inner"], names) if field is not None else None)
                         out[variant_name] = ("variant", {"tuple": types})
                     else:
-                        out[variant_name] = ("variant", norm(shape))
-                impls(index, name, body.get("impls", []), out)
+                        out[variant_name] = ("variant", norm(shape, names))
+                impls(index, names, name, body.get("impls", []), out)
             elif kind == "trait":
-                out[name] = ("trait", norm({"generics": body["generics"], "bounds": body["bounds"]}))
+                out[name] = ("trait", norm({"generics": body["generics"], "bounds": body["bounds"]}, names))
                 for member_id in body["items"]:
                     member = index.get(str(member_id))
                     if member is None or hidden(member):
@@ -224,9 +257,9 @@ def collect(doc):
                     member_kind = next(iter(member["inner"]))
                     member_body = member["inner"][member_kind]
                     facts = (
-                        signature(member_body)
+                        signature(member_body, names)
                         if member_kind == "function"
-                        else norm(member_body)
+                        else norm(member_body, names)
                     )
                     out[f"{name}::{member['name']}"] = ("trait-" + member_kind, facts)
     return out
@@ -381,6 +414,7 @@ class Doc:
 
     def __init__(self):
         self.index = {}
+        self.paths = {}
         self.next_id = 1
         self.root = self.add("demo", {"module": {"items": [], "is_crate": True, "is_stripped": False}})
 
@@ -429,7 +463,26 @@ class Doc:
             self.place(item_id, parent)
         return item_id
 
-    def struct(self, name, field_types, methods=(), parent=None):
+    def trait_impl(self, for_type, trait, trait_id, args):
+        return self.add(
+            None,
+            {
+                "impl": {
+                    "is_unsafe": False,
+                    "generics": {"params": [], "where_predicates": []},
+                    "provided_trait_methods": [],
+                    "trait": {"path": trait, "id": trait_id, "args": args},
+                    "for": for_type,
+                    "items": [],
+                    "is_negative": False,
+                    "is_synthetic": False,
+                    "blanket_impl": None,
+                }
+            },
+            visibility="default",
+        )
+
+    def struct(self, name, field_types, methods=(), parent=None, trait_impls=()):
         field_ids = [self.add(field, {"struct_field": ty}) for field, ty in field_types]
         impl_id = self.add(
             None,
@@ -454,7 +507,7 @@ class Doc:
                 "struct": {
                     "kind": {"plain": {"fields": field_ids, "has_stripped_fields": False}},
                     "generics": {"params": [], "where_predicates": []},
-                    "impls": [impl_id],
+                    "impls": [impl_id, *trait_impls],
                 }
             },
         )
@@ -486,10 +539,14 @@ class Doc:
             "crate_version": "0.0.0",
             "includes_private": False,
             "index": self.index,
-            "paths": {},
+            "paths": self.paths,
             "external_crates": {},
             "format_version": 61,
         }
+
+
+COLOR_ID = 2000
+FROM_ID = 2001
 
 
 def release(
@@ -499,20 +556,44 @@ def release(
     parameter="min",
     in_private_module=False,
     with_hidden=True,
+    color=("native_theme::Color", COLOR_ID, ["native_theme", "color", "Color"]),
+    cycle=False,
 ):
-    """A crate of one function, one struct with a method and a field, one enum
-    and a doc(hidden) function; each argument changes one fact."""
+    """A crate of one function, one struct with a method, a field and a trait
+    implementation, one enum, a function taking another crate's type and one
+    taking the struct, and a doc(hidden) function; each argument changes one
+    fact. `color` is the other crate's type as spelt, its id and its `paths`
+    entry."""
     doc = Doc()
     doc.function("at_least", [[parameter, path_type(size_type)]], primitive("bool"))
+    spelt, color_id, color_path = color
+    doc.paths[str(color_id)] = {"crate_id": 1, "path": color_path, "kind": "struct"}
+    doc.paths[str(FROM_ID)] = {"crate_id": 2, "path": ["core", "convert", "From"], "kind": "trait"}
+    doc.function("mix", [["color", path_type(spelt, color_id)]], primitive("f32"))
     method = doc.function("width", [["self", {"generic": "Self"}]], primitive("f32"), place=False)
     home = doc.module("tab", visibility="crate") if in_private_module else None
-    look = doc.struct("TabLook", [("padding_left", padding)], methods=[method], parent=home)
+    from_color = doc.trait_impl(
+        path_type("TabLook"),
+        "From",
+        FROM_ID,
+        {"angle_bracketed": {"args": [{"type": path_type(spelt, color_id)}], "constraints": []}},
+    )
+    look = doc.struct("TabLook", [("padding_left", padding)], methods=[method], parent=home, trait_impls=[from_color])
+    doc.paths[str(look)] = {
+        "crate_id": 0,
+        "path": ["demo", "tab", "TabLook"] if in_private_module else ["demo", "TabLook"],
+        "kind": "struct",
+    }
     if in_private_module:
         doc.use(look, "TabLook")
+    doc.function("draw", [["look", path_type("TabLook", look)]], None)
     doc.enum("Align", variants)
     if with_hidden:
         internal = doc.function("internal", [], None)
         doc.index[str(internal)]["attrs"] = [{"other": "#[doc(hidden)]"}]
+    if cycle:
+        prelude = doc.module("prelude")
+        doc.place(doc.add(None, {"use": {"source": "super", "name": "super", "id": doc.root, "is_glob": True}}), prelude)
     return doc.json()
 
 
@@ -540,11 +621,22 @@ def self_test():
             release(variants=("Start", "End")),
             ["GONE    demo::Align::Center (variant)"],
         ),
+        (
+            "another crate's type spelt otherwise, under another id",
+            release(color=("Color", 3000, ["native_theme", "color", "Color"])),
+            [],
+        ),
+        (
+            "another crate's type of the same name",
+            release(color=("Color", COLOR_ID, ["iced_core", "color", "Color"])),
+            ["GONE    demo::TabLook impl core::convert::From ", "CHANGED demo::mix (fn)"],
+        ),
+        ("a module that holds `pub use super::*`", release(cycle=True), []),
     ]
     failures = []
     for title, current, expected in cases:
         got = [line for line in compare(base, current) if not line.startswith(" ")]
-        if got != expected:
+        if len(got) != len(expected) or not all(line.startswith(want) for line, want in zip(got, expected)):
             failures.append(f"{title}: expected {expected}, got {got}")
     for failure in failures:
         print(f"FAIL {failure}")
