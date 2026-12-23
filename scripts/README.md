@@ -335,6 +335,9 @@ combinations, the cross-target checks (`cargo check` and clippy on the
 Windows and macOS targets), `cargo fmt`, clippy, the strict
 panic lints, the tests, the connectors' other configurations, the showcases'
 tests in CI's runner environment (`run_in_runner_env.sh`, below), the examples,
+the release check (`cargo check --release` of every workspace crate and the
+showcases with the default features, of `native-theme-gpui` and its showcase
+on GPUI Fast, and of the iced showcase with `iced_aw`; not in `--quick`),
 widget coverage, connector parity, the README versions, the showcase-parity comparator's static modes, the
 data documents' five checks, docs and the archive index, then the docs.rs emulation,
 packaging, `cargo semver-checks`, `cargo audit`, `cargo outdated`, and the
@@ -358,7 +361,8 @@ run on the last commit of every fix phase and before the release commit.
 `--commit` and `--quick` exclude each other. An unknown argument exits 2;
 `--help` prints the usage.
 
-With `--quick` it runs the per-task gate: every step of `--commit` (the panic
+With `--quick` it runs the per-task gate: every step of `--commit` but the
+release check, which prints `skipped (--quick mode)` (the panic
 scan and its self-test, the step cache's self-test, `cargo check`, the check
 against `ci.yml`, `check_msrv_floor.sh`'s self-test and the four MSRV checks
 on the egui connectors' and `native-theme-gpui`'s toolchains, the
