@@ -3485,25 +3485,6 @@ and many have since drifted, as the archive's [README](README.md) warns.
       step_sort`); tests `a_reorder_moves_the_current_item_with_its_item`,
       `a_reorder_moves_the_current_cell_and_its_selection`, `a_sort_keeps_the_current_cell_on_its_row`.
 
-- [x] [measure 0.8.3] (limits, design run 15: With no current item Tab) gpui's tables and lists, keys with no
-      current item, and a right press: With no current item Tab, Control and Tab, and Control with Left or
-      Right make the first cell current (Control and Tab in a table that selects cells, and Control with Left
-      or Right, without selecting it); a press of the right button on no item does not keep the view from
-      making its first item current. Not measured: K271 (6) measured the other moving keys with no current
-      item, not these, nor a right press. Crate: gpui; size S; checked: `current_item.rs`
-      `CurrentItem::first`; the presses in `table.rs` (`current_keys`) and the showcase's `demo.rs`
-      (`list_with_bars`) hold off for the left button alone; release in the sorting: 0.8.3. Measured since:
-      kde-more.md K293 (51a324c7c), WRONG where its crate column says; gpui's part decided, not built yet
-      (this row to be rewritten from K293).
-  *Closed 2026-12-23, fixed (5a91313d1, c354c2ee7):* with no current item a table's Tab and Shift+Tab, with or
-      without Control, and its Control with a moving key select the first enabled row's first cell, or its
-      row, a list's Control with Left or Right its first enabled row, and a right or a middle press acts as
-      a left one (K293, K300); the limits row is rewritten from K293 and closed (class D, "keys with no
-      current item, and a right press"); tests `with_no_current_item_control_and_tab_select_the_first`,
-      `with_no_current_cell_tab_and_control_keys_select_the_first`,
-      `a_right_or_middle_press_chooses_as_a_left_one`, `with_no_current_row_control_and_left_select_the_lists_first`,
-      `a_right_or_middle_press_chooses_a_list_row`.
-
 ## Post-1.0 / Deferred
 
 ### Change notification
