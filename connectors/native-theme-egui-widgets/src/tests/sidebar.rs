@@ -284,7 +284,7 @@ fn a_sidebar_row_takes_its_state_looks() -> TestResult {
 
 /// The side bar is one Tab stop: a second Tab leaves it for the button after it. Up, Down, Home
 /// and End move from the selected item and answer the one they reach; Enter and Space on the
-/// selected one answer none (the probe row KP-14); with none selected, Down reaches the first;
+/// selected one answer none (kde-more.md K360); with none selected, Down reaches the first;
 /// Down on the last item and Up on the first cannot move and answer none (kde-more.md K301).
 #[test]
 fn the_sidebar_is_walked_by_arrows_and_is_one_tab_stop() -> TestResult {
@@ -983,7 +983,7 @@ fn ctrl_space_and_ctrl_click_deselect_the_current_item() -> TestResult {
     Ok(())
 }
 
-/// The probe row KP-14: on the current item Ctrl+Space deselected, Enter and Return answer it as
+/// kde-more.md K360: on the current item Ctrl+Space deselected, Enter and Return answer it as
 /// activated and change nothing else, the item still drawn unselected and ringed; Space then
 /// chooses it, the application's page the same, and selects it again; a second Space changes
 /// nothing; Enter on the selected item activates it too, choosing nothing.
@@ -1015,7 +1015,7 @@ fn enter_activates_and_space_selects_the_deselected_item() -> TestResult {
         (Some(1), None),
         "Enter on the selected item"
     );
-    // KP-17: the key goes on to what stands round the side bar (a dialog's default button)
+    // K364: the key goes on to what stands round the side bar (a dialog's default button)
     assert!(
         ctx.input(|i| i.key_pressed(egui::Key::Enter)),
         "Enter left in egui's input"

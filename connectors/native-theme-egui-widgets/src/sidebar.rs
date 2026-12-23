@@ -91,10 +91,10 @@ pub struct SidebarResponse {
     /// ([`Sidebar`]).
     pub chosen: Option<usize>,
     /// The current item, where Enter or Return was pressed on it in this pass, by its place as
-    /// [`Self::chosen`]: it is activated, and nothing is chosen or deselected (the probe row
-    /// KP-14: KDE's page list emits `activated` and changes neither its selection nor its page);
+    /// [`Self::chosen`]: it is activated, and nothing is chosen or deselected (kde-more.md
+    /// K360: KDE's page list emits `activated` and changes neither its selection nor its page);
     /// the key is left in egui's input for what stands round the side bar, as KDE's goes on to
-    /// its dialog's default button (KP-17).
+    /// its dialog's default button (K364).
     pub activated: Option<usize>,
     /// The whole side bar, which holds the keyboard focus.
     pub response: egui::Response,
@@ -147,7 +147,7 @@ pub struct SidebarResponse {
 ///   answer the item they reach as chosen; Space chooses the current item where it is not shown
 ///   selected and changes nothing where it is; Enter and Return answer the current item as
 ///   activated ([`SidebarResponse::activated`]) and change nothing else, as KDE's page list
-///   (the probe row KP-14), the key left for a dialog's default button round it (KP-17); with
+///   (kde-more.md K360), the key left for a dialog's default button round it (K364); with
 ///   none current,
 ///   Up and Down reach the first; a key that cannot move, Up or Home on the first item, Down or
 ///   End on the last, changes nothing, as in KDE's page list (K301); Ctrl+Space as below. The
@@ -165,7 +165,7 @@ pub struct SidebarResponse {
 ///   without `SELECTED`, so ringed as above, and nothing is chosen, the application's page kept;
 ///   the side bar keeps that itself, the item still selected in the application's terms. The
 ///   next key that chooses (Space, a second Ctrl+Space too; not Enter or Return, which activate
-///   it, KP-14), the next click on an item (a Ctrl+click
+///   it, K360), the next click on an item (a Ctrl+click
 ///   too), or the application choosing another item selects again; a key that cannot move
 ///   leaves it deselected (K301).
 ///
@@ -243,8 +243,8 @@ impl<'a> Sidebar<'a> {
             }
         }
         // Space selects the current item where it is not shown selected, and changes nothing
-        // where it is; Enter and Return answer it as activated and change nothing else (the
-        // probe row KP-14)
+        // where it is; Enter and Return answer it as activated and change nothing else
+        // (kde-more.md K360)
         if keys.space && moved.is_none() && !shown_selected {
             moved = current;
         }
@@ -466,8 +466,8 @@ fn walk(ui: &egui::Ui, id: egui::Id, selected: &[bool], current: Option<usize>) 
         }
         keys.space = pressed(egui::Key::Space);
         // Enter and Return are left in the input: KDE's page list activates its item and lets
-        // the key go on to the dialog round it, whose default button takes it (the probe row
-        // KP-17)
+        // the key go on to the dialog round it, whose default button takes it
+        // (kde-more.md K364)
         keys.enter = i.key_pressed(egui::Key::Enter) && i.modifiers.is_none();
     });
     keys.chosen = chosen;

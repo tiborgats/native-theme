@@ -3399,7 +3399,7 @@ fn the_lists_left_and_right_with_a_current_item_do_nothing() -> Result<(), Strin
     Ok(())
 }
 
-/// The design ruling on probes P1 to P8, P2 (the probe row KP-2): with no current item, Left,
+/// The design ruling on probes P1 to P8, P2 (kde-more.md K349): with no current item, Left,
 /// Right, Ctrl+PageUp, Ctrl+PageDown, PageUp, PageDown, Down and Ctrl+Down each make the first row
 /// that is not disabled current and choose it, row 0 where it is enabled, row 1 where it is the
 /// disabled one, Ctrl reported with the Ctrl keys (the showcase's own list has its third row
@@ -9592,7 +9592,7 @@ fn wheel(harness: &mut Harness<'_, App>, delta: egui::Vec2) {
     });
 }
 
-/// The design ruling on probes P1 to P8, R1 (kde-more.md K303, the probe row KP-1): a press on a
+/// The design ruling on probes P1 to P8, R1 (kde-more.md K303, K348): a press on a
 /// row of the Basic list the view shows in part scrolls nothing; one double-click interval
 /// (kde-breeze's `timings.double_click_ms`, 400, K83) after the press the list scrolls the least
 /// that shows it whole, its bottom at the view's; under windows-11, which states no interval, a
@@ -9683,11 +9683,11 @@ fn a_press_on_the_basic_list_shows_its_row_whole_one_double_click_interval_later
     Ok(())
 }
 
-/// R1 as the probe row KP-16 amends it, on the Basic list under kde-breeze: a wheel during the
+/// R1 as kde-more.md K362 amends it, on the Basic list under kde-breeze: a wheel during the
 /// wait a press on a row shown in part started (a quarter row back up, the row still in part)
 /// ends it, so the list does not scroll at the interval's end and stays where the wheel left it;
 /// a key that chooses a row during a wait ends it too (Down, its own scroll at once), as does one
-/// that changes nothing (F5, KP-17); the Tab that takes the focus out of the list does not.
+/// that changes nothing (F5, K363); the Tab that takes the focus out of the list does not.
 #[test]
 fn a_wheel_or_a_key_during_the_basic_lists_wait_ends_it() -> Result<(), String> {
     let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
@@ -9748,7 +9748,7 @@ fn a_wheel_or_a_key_during_the_basic_lists_wait_ends_it() -> Result<(), String> 
         None,
         "Down ends the wait"
     );
-    // KP-17: a key that changes nothing ends it too; the Tab that takes the focus out does not
+    // K363: a key that changes nothing ends it too; the Tab that takes the focus out does not
     let _ = press(&mut harness);
     harness.key_press(egui::Key::F5);
     harness.step();
@@ -9773,7 +9773,7 @@ fn a_wheel_or_a_key_during_the_basic_lists_wait_ends_it() -> Result<(), String> 
         harness.state().demo_state.basic_list_wait.is_some(),
         "the focus leaving keeps the wait"
     );
-    // KP-17 (1): a key pressed while another widget holds the focus is not the list's
+    // K363 (1): a key pressed while another widget holds the focus is not the list's
     harness.key_press(egui::Key::F5);
     harness.step();
     assert!(
@@ -9877,9 +9877,9 @@ fn letting_go_of_a_modifier_keeps_the_basic_lists_wait() -> Result<(), String> {
     Ok(())
 }
 
-/// KP-17 on the Basic list under kde-breeze: Ctrl+Tab and Escape, which both leave the list the
+/// kde-more.md K363 on the Basic list under kde-breeze: Ctrl+Tab and Escape, which both leave the list the
 /// focus, each end the wait a press on a row started, as any key the list receives; Escape
-/// leaves the current item and the selection too, a second Escape the same (KP-P20.7).
+/// leaves the current item and the selection too, a second Escape the same (K381).
 #[test]
 fn ctrl_tab_and_escape_end_the_basic_lists_wait() -> Result<(), String> {
     for (modifiers, key) in [
@@ -9930,7 +9930,7 @@ fn ctrl_tab_and_escape_end_the_basic_lists_wait() -> Result<(), String> {
     Ok(())
 }
 
-/// KP-17 (3) on the Basic list under kde-breeze: a press on the scroll bar's handle that moves
+/// kde-more.md K363 (3) on the Basic list under kde-breeze: a press on the scroll bar's handle that moves
 /// nothing ends no wait, in a list the wheel scrolled first to a place egui's reckoning of a
 /// pressed handle does not keep to the bit (0.37 of a row).
 #[test]

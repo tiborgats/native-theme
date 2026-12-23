@@ -97,12 +97,12 @@ pub(crate) struct DemoState {
     /// Whether the pointer went down on the Basic list in the last pass.
     pub basic_list_pressed: bool,
     /// When the wait a press on a row of the Basic list started ends, in egui's time: the first
-    /// pass at or after it scrolls the current row into view (kde-more.md K303, the probe row
-    /// KP-1); a key the list receives or a scroll of the list ends it with no scroll (KP-16,
-    /// KP-17).
+    /// pass at or after it scrolls the current row into view (kde-more.md K303,
+    /// K348); a key the list receives or a scroll of the list ends it with no scroll (K362,
+    /// K363).
     pub basic_list_wait: Option<f64>,
     /// The Basic list's scroll offset as the last pass left it: a change while the wait runs is
-    /// a scroll, which ends it (KP-16).
+    /// a scroll, which ends it (K362).
     pub basic_list_offset: Option<f32>,
     /// Whether the Basic list was moving as the wait began and has moved, or egui has smoothed
     /// a wheel's notch, in every pass since, no wheel, press or drag of the user's in between:

@@ -285,17 +285,17 @@ press on a disabled row, a header section or the handle between two, the room
 under the rows or the scroll bar keeps the current item and the selection. A
 right or a middle click reports a click on a row the application does not show
 selected, which it then selects alone, and none on a selected row, one of
-several too, the selection kept and the row current (K300, KP-P20.6; the middle
+several too, the selection kept and the row current (K300, K380; the middle
 button not measured, as the right). A row's click comes at the release, as
 egui reads a click and a double click from one flag it sets there; KDE's table
 selects the row at the press itself (K300) and sends its context menu event at
-a right press (KP-P20.6): `Look::chosen_by_press` tells the row a press chose
+a right press (K380): `Look::chosen_by_press` tells the row a press chose
 in the pass it went down in, for an application that selects there (and takes
 from the row's click only a key's, `Rows::clicked_by_key`), and
 `Look::pressed_row` the row and the button, for a context menu opened at the
 press, where egui's `Response::context_menu` opens at the release. Escape
 leaves the view the focus, the
-current item and the selection (KP-P20.7), where egui would take the focus.
+current item and the selection (K381), where egui would take the focus.
 While the view holds the focus the table takes the keys: Down and Up to the
 next enabled row, PageDown and PageUp a page of the rows wholly in view,
 Ctrl+Home and Ctrl+End to the first and the last row, each stopping short of a
@@ -321,7 +321,7 @@ removed, the row made current in its place is chosen, and the view scrolls the
 least that shows wholly the place that row itself held before the removal (the
 first row after the removed rows, or the row before them where none follows),
 none where that place is wholly in view, then as far as the rows left allow,
-as KDE's views do (K275 (7), K285, K297, K298, KP-7). The new current row then
+as KDE's views do (K275 (7), K285, K297, K298, K354). The new current row then
 stands as many rows above that place as were removed before it: it can lie out
 of view above, by one row for one removed above the view, by n for n, and also
 where the current row lay below the view and at least as many rows were removed
@@ -332,9 +332,9 @@ chosen, and nothing scrolls (K289). Rows replaced (`Table::rows_key`) leave
 none current. A press on a
 row scrolls nothing; one double-click interval (`timings.double_click_ms`)
 after it the view scrolls the least that shows the item current then whole
-(K303, KP-1); any key the view receives or a scroll of the view in between
+(K303, K348); any key the view receives or a scroll of the view in between
 ends that wait with no scroll, the focus leaving and rows inserted or removed
-do not (KP-16, KP-17; the Limits below). The `table` module's documentation (`Rows::row`) states each
+do not (K362, K363; the Limits below). The `table` module's documentation (`Rows::row`) states each
 rule and what was not measured.
 
 In a disabled `Ui` every part is asked with `DISABLED`, the grid's lines drawn
@@ -406,10 +406,10 @@ egui_extras' own `TableBuilder::striped`.
   egui_extras gives the cells of all rows one `Sense`.
 - A press on a row of a list or a table scrolls nothing; one double-click
   interval (`timings.double_click_ms`) after the press the view scrolls the
-  least that shows the current item whole, as KDE's views do (KP-1, K303): so a
+  least that shows the current item whole, as KDE's views do (K348, K303): so a
   pressed part-shown row is shown whole then, and a sort, a move or an insert
   made before that moment is followed by the scroll to the item's new place,
-  also one wholly out of view. Measured (KP-16, KP-17): the interval counts
+  also one wholly out of view. Measured (K362, K363): the interval counts
   from the press; a press of any button on a row starts it, with Ctrl or Shift
   too, on the current row too, a second press anew; one on a disabled row,
   under the rows or on no row does not. Any key the view receives while it

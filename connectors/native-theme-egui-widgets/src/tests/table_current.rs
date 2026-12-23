@@ -1057,7 +1057,7 @@ fn up_from_a_row_scrolled_away_chooses_the_row_above() -> TestResult {
     let mut window = Window::of(40, true);
     window.click_cell(2, 1, false)?;
     assert_eq!(window.selected(), Some(2));
-    // the press's wait over, which would scroll back to row 2 (kde-more.md K303, KP-1)
+    // the press's wait over, which would scroll back to row 2 (kde-more.md K303, K348)
     window.rest();
     window.wheel(400.0);
     let first = *window.cells.borrow().keys().next().ok_or("rows laid")?;
@@ -1772,7 +1772,7 @@ fn several_selected_a_ctrl_move_keeps_them() -> TestResult {
     Ok(())
 }
 
-/// KP-P20.6: where the application selects several rows (2 to 5), a right press on a row inside
+/// kde-more.md K380: where the application selects several rows (2 to 5), a right press on a row inside
 /// the selection makes it current and keeps the selection, the row reporting no click but its
 /// own secondary click; one on a row outside it makes that row current and selected alone; the
 /// view keeps the focus. The middle button, not measured, as the right.
@@ -1836,7 +1836,7 @@ fn a_right_press_inside_a_selection_keeps_it() -> TestResult {
     Ok(())
 }
 
-/// Review S, should 5, kde-more.md K300, KP-P20.6: `Look::chosen_by_press` tells the row a
+/// Review S, should 5, kde-more.md K300, K380: `Look::chosen_by_press` tells the row a
 /// press chose in the pass it went down in, for an application that selects there, as KDE's
 /// table: a left press on any enabled row, a right or a middle one on a row not shown selected;
 /// `Look::pressed_row` the row and the button, for a context menu at the press; neither in the
@@ -2068,7 +2068,7 @@ fn a_removal_above_the_view_leaves_the_new_row_one_above_it() -> TestResult {
         window.height.set(166.0);
         window.settle(idle());
         window.click_cell(2, 0, false)?;
-        // the press's wait over (kde-more.md K303, KP-1)
+        // the press's wait over (kde-more.md K303, K348)
         window.rest();
         let stride = window.cell(1, 0)?.top() - window.cell(0, 0)?.top();
         window.wheel(6.0 * stride);
@@ -2118,7 +2118,7 @@ fn a_block_removed_chooses_its_successor_laid_or_not() -> TestResult {
         window.height.set(166.0);
         window.settle(idle());
         let stride = window.cell(1, 0)?.top() - window.cell(0, 0)?.top();
-        // above the view, each press's wait over first (kde-more.md K303, KP-1)
+        // above the view, each press's wait over first (kde-more.md K303, K348)
         window.click_cell(2, 0, false)?;
         window.rest();
         window.wheel(6.0 * stride);
@@ -2234,7 +2234,7 @@ fn part_shown(window: &Window) -> Result<(usize, egui::Pos2), String> {
     Ok((row, at))
 }
 
-/// The design ruling on probes P1 to P8, R1 (kde-more.md K303, KP-1): a press on a row shown in
+/// The design ruling on probes P1 to P8, R1 (kde-more.md K303, K348): a press on a row shown in
 /// part scrolls nothing; one double-click interval (kde-breeze's `timings.double_click_ms`, 400,
 /// K83) after the press the view scrolls the least that shows it whole; nothing before; in a body
 /// that lays every row and in one that lays the rows in view alone.
@@ -2280,7 +2280,7 @@ fn a_press_shows_its_row_whole_one_double_click_interval_later() -> TestResult {
     Ok(())
 }
 
-/// R1 (kde-more.md K303, KP-1): rows inserted above the current row before the wait ends, told
+/// R1 (kde-more.md K303, K348): rows inserted above the current row before the wait ends, told
 /// so that it leaves the view, scroll nothing when told and are followed by the scroll at the
 /// wait's end, to the row's new place; the same told after the wait scroll nothing.
 #[test]
@@ -2317,7 +2317,7 @@ fn rows_inserted_before_the_waits_end_are_followed_by_its_scroll() -> TestResult
     Ok(())
 }
 
-/// R1 as the probe row KP-16 amends it: a key that moves the current item during the wait
+/// R1 as kde-more.md K362 amends it: a key that moves the current item during the wait
 /// (Down, from row 2 to row 3, both in view) ends it, so rows inserted above after it, which
 /// take the current row out of view, are followed by no scroll at the wait's end; where no key
 /// came they are
@@ -2350,7 +2350,7 @@ fn a_key_during_the_wait_ends_it_with_no_scroll() -> TestResult {
     Ok(())
 }
 
-/// R1 as KP-16 amends it: a scroll of the body during the wait (a wheel, one row down) ends it,
+/// R1 as K362 amends it: a scroll of the body during the wait (a wheel, one row down) ends it,
 /// so the current row that rows inserted above took out of view before it is not scrolled to
 /// at the wait's end; the insert alone would be followed by that scroll.
 #[test]
@@ -2378,7 +2378,7 @@ fn a_scroll_during_the_wait_ends_it_with_no_scroll() -> TestResult {
     Ok(())
 }
 
-/// The probe row KP-17: a key the view receives during the wait that changes nothing (F5, a
+/// kde-more.md K363: a key the view receives during the wait that changes nothing (F5, a
 /// lone Shift) ends it too, so rows inserted above after it are followed by no scroll; the
 /// focus leaving the view (the application moving it) does not end it, the insert then
 /// followed by the scroll at the wait's end.
@@ -2555,9 +2555,9 @@ fn letting_go_of_a_modifier_ends_no_wait() -> TestResult {
     Ok(())
 }
 
-/// KP-P20.7: Escape on the focused view leaves it the focus, the current item and the
+/// kde-more.md K381: Escape on the focused view leaves it the focus, the current item and the
 /// selection, a second Escape the same, where egui would take the focus away; and it ends the
-/// wait a press started as any key the view receives (KP-17): rows inserted above then are
+/// wait a press started as any key the view receives (K363): rows inserted above then are
 /// followed by no scroll.
 #[test]
 fn escape_keeps_the_focus_and_ends_the_wait() -> TestResult {
@@ -2594,7 +2594,7 @@ fn escape_keeps_the_focus_and_ends_the_wait() -> TestResult {
     Ok(())
 }
 
-/// KP-17 (1): a key pressed while another widget holds the focus ("after", F5) is not the view's
+/// kde-more.md K363 (1): a key pressed while another widget holds the focus ("after", F5) is not the view's
 /// and ends no wait: rows inserted above then are followed by the scroll at the wait's end.
 #[test]
 fn a_key_to_another_widget_leaves_the_wait() -> TestResult {
@@ -2635,7 +2635,7 @@ fn bar_handle(window: &Window) -> Result<egui::Rect, String> {
         .ok_or_else(|| format!("no handle in {view:?}"))
 }
 
-/// KP-17 (3): a press on the scroll bar's handle that moves nothing ends no wait, in a body the
+/// kde-more.md K363 (3): a press on the scroll bar's handle that moves nothing ends no wait, in a body the
 /// wheel scrolled first to a place a press's own reckoning of it does not keep to the bit (17.3
 /// points): rows inserted above are followed by the scroll at the wait's end.
 #[test]
@@ -2675,7 +2675,7 @@ fn a_press_on_the_handle_that_moves_nothing_leaves_the_wait() -> TestResult {
     Ok(())
 }
 
-/// KP-17: a right press on a row shown in part starts the wait as a left one does: one
+/// kde-more.md K363: a right press on a row shown in part starts the wait as a left one does: one
 /// double-click interval later the row is shown whole.
 #[test]
 fn a_right_press_starts_the_wait() -> TestResult {
@@ -2748,11 +2748,11 @@ fn current_at(
     Ok(window)
 }
 
-/// The design ruling on probes P1 to P8, P7 (kde-more.md K298, the probe row KP-7): where the
+/// The design ruling on probes P1 to P8, P7 (kde-more.md K298, K354): where the
 /// place the new current row held before the removal lies past the new last row, the view ends
 /// at the rows' new end, the last row's bottom at the view's, and no scroll is left pending: a
 /// wheel scroll after it stays. K298's third case (row 9 current of 12, row 10 disabled, the view
-/// at the top, row 9 removed: the old row 11, now the last, chosen), and KP-7's blocks of 40 rows:
+/// at the top, row 9 removed: the old row 11, now the last, chosen), and K354's blocks of 40 rows:
 /// rows 20 to 29 removed with row 25 current (the old row 30 chosen, four rows above the view)
 /// and rows 5 to 22 with row 10 current (the old row 23 chosen, above the view); in both bodies.
 #[test]
@@ -2801,7 +2801,7 @@ fn a_removal_whose_place_lies_past_the_new_last_row_ends_at_the_new_end() -> Tes
     Ok(())
 }
 
-/// P7 per pixel (kde-more.md K298, the probe row KP-7), the view 2.5 rows down: the current row
+/// P7 per pixel (kde-more.md K298, K354), the view 2.5 rows down: the current row
 /// removed whose successor's place is cut at the view's top brings that place to the top; one
 /// whose place is whole in view scrolls nothing; one whose place is cut at the bottom brings its
 /// bottom to the view's; in both bodies.
@@ -2863,7 +2863,7 @@ fn a_removal_in_a_view_at_part_of_a_row_scrolls_by_pixels() -> TestResult {
     Ok(())
 }
 
-/// The design ruling on probes P1 to P8, P8 (the probe row KP-8): rows replaced keep the body's
+/// The design ruling on probes P1 to P8, P8 (kde-more.md K355): rows replaced keep the body's
 /// scroll offset, the view one row down; the focus coming back by Tab with none current makes
 /// the first row current, unselected, and scrolls nothing, row 0 left above the view; Down then
 /// chooses row 1, wholly in view, with no scroll; rows replaced by fewer leave the view at their
@@ -2930,7 +2930,7 @@ fn rows_replaced_keep_the_offset_and_the_focus_back_scrolls_nothing() -> TestRes
 /// The design triage's M14 (kde-more.md K289): rows reordered move the current item with its row,
 /// choose nothing and scroll nothing, the view keeping the focus, and Down then goes on from the
 /// item's new row; a reorder told before a press's wait ends is followed by the wait's scroll to
-/// the item's new place (K303, the probe row KP-1); in both bodies. The rows are reversed.
+/// the item's new place (K303, K348); in both bodies. The rows are reversed.
 #[test]
 fn rows_reordered_move_the_current_item_and_scroll_nothing() -> TestResult {
     let reversed: Vec<usize> = (0..16).rev().collect();

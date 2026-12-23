@@ -2234,8 +2234,8 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
     // called off
     // any key the list receives while a row holds the focus, one that changes nothing too, but
     // the Tab or Shift+Tab that takes the focus out of it (Ctrl+Tab, which egui moves no focus
-    // for, ends it, as KP-17 measured), ends the wait a press started, with no scroll at its end
-    // (the probe rows KP-16, KP-17), Escape too; egui tells a modifier as the set held changing,
+    // for, ends it, as K363 measured), ends the wait a press started, with no scroll at its end
+    // (kde-more.md K362, K363), Escape too; egui tells a modifier as the set held changing,
     // so one that goes down is a set holding one the last did not, and a release, a modifier let
     // go while another stays held too, ends nothing (the R1 rule: a release not measured, taken
     // as ending nothing)
@@ -2314,7 +2314,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
     // a press on a row scrolls nothing; one double-click interval after it
     // (`timings.double_click_ms`, counted from the press, each press on a row starting it anew)
     // the list scrolls the least that shows the row current then whole, as KDE's views do
-    // (kde-more.md K303, the probe row KP-1); none where the theme states no interval
+    // (kde-more.md K303, K348); none where the theme states no interval
     let interval = r
         .and_then(|r| r.timings.double_click_ms)
         .map(|ms| std::time::Duration::from_millis(ms.into()).as_secs_f64());
@@ -2326,7 +2326,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
             pointer.press_start_time().unwrap_or(i.time),
         )
     });
-    // so does a scroll of the list that moves it (KP-16, KP-17: a wheel, the scroll bar's
+    // so does a scroll of the list that moves it (K362, K363: a wheel, the scroll bar's
     // handle dragged or its groove pressed, the application's scroll; not a press on the
     // handle that moves nothing), below; the focus leaving the list does not
     if key_down {
@@ -2498,7 +2498,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                         ui.data_mut(|d| d.insert_temp(stops_id, stops));
                     }
                     // Escape leaves the list the focus, the current item and the selection, as
-                    // KDE's list in a window (KP-P20.7), where egui would take the focus away
+                    // KDE's list in a window (K381), where egui would take the focus away
                     if let Some(row) = held {
                         let escape = egui::EventFilter {
                             escape: true,
@@ -2642,7 +2642,7 @@ fn short_of(target: usize, from: usize, dead: usize) -> Option<usize> {
 /// Left and Right with a current item change nothing, egui's focus staying (kde-more.md K282). With
 /// no current item every moving key makes the first row that is not disabled current and chooses
 /// it (K277), Left and Right too, with Ctrl (K293) and without, and Ctrl+PageUp and Ctrl+PageDown
-/// as the plain ones (the probe row KP-2: the second row where the first is disabled), and Space
+/// as the plain ones (kde-more.md K349: the second row where the first is disabled), and Space
 /// and Ctrl+Space do nothing. The keys act in the order they were pressed; one with Alt or the
 /// Mac's Command held is left to the application; Shift is ignored, a key with it acting as the
 /// key alone (K282). `dead` is the

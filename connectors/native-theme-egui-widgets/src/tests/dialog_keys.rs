@@ -227,7 +227,7 @@ fn enter_presses_the_focused_or_the_default_button() -> TestResult {
     Ok(())
 }
 
-/// The probe rows KP-17, KP-18 (P17's `KPageDialog`), review S's minor 4: Enter on a side bar
+/// kde-more.md K364 (P17's `KPageDialog`), review S's minor 4: Enter on a side bar
 /// that holds the focus in a dialog activates its current item and goes on to the dialog's
 /// default button, which accepts the dialog once.
 #[test]
