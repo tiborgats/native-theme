@@ -890,10 +890,8 @@ impl<S: TableSource> TableMirror<S> {
         });
         match act {
             CurrentAct::Select(row, col) => Self::select(table, row, col, cx),
-            CurrentAct::Moved(row, col) | CurrentAct::MovedUnselect(row, col) => {
-                if let CurrentAct::MovedUnselect(..) = act {
-                    table.clear_selection(cx);
-                }
+            CurrentAct::MovedUnselect(row, col) => {
+                table.clear_selection(cx);
                 let laid = table.delegate().column_at(col, cx);
                 table.scroll_to_col(laid, cx);
                 Self::reveal(table, row, cx);

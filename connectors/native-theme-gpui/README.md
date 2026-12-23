@@ -921,7 +921,8 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   or a press turns the row it reaches over, unselected where it was
   selected, else selected (K274, K277), and the frame stands only while
   its row is unselected; in a table that selects cells Control with a key
-  moves the current cell and leaves the selection (K256). Page Up and Page
+  selects the cell it reaches alone, as the key without Control
+  (KA1-16). Page Up and Page
   Down move by the rows wholly in view, a list's by one fewer (K274 (1),
   K275 (3)). The keys step over the rows `TableSource::row_disabled` names,
   or stop short of them, Tab leaving the table where its wrap would land on

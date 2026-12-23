@@ -1830,10 +1830,6 @@ pub(crate) fn list_key(
             let ix = IndexPath::default().row(row);
             list.scroll_to_item(ix, gpui::ScrollStrategy::Nearest, window, cx);
         }
-        CurrentAct::Moved(row, _) => {
-            let ix = IndexPath::default().row(row);
-            list.scroll_to_item(ix, gpui::ScrollStrategy::Nearest, window, cx);
-        }
         CurrentAct::Nothing | CurrentAct::Leave { .. } => {}
     }
     cx.notify();

@@ -50,9 +50,11 @@
 /// (kde-more.md K274). Control with a key in a list or in such a table
 /// makes the cell it reaches current and turns that cell's row over: the
 /// row is unselected where it was selected, else selected (K274 (1), (2),
-/// K275 (2), (6), K277); in a table that selects cells Control with a key moves
-/// the current cell alone and leaves the selection (K256, K271 (5), K276
-/// (6), measured where several items are selected).
+/// K275 (2), (6), K277); in a table that selects one cell Control with a
+/// key selects the cell it reaches alone, as the key without Control does,
+/// Control and Home the first enabled row's first cell, Control and End
+/// the last enabled row's last cell (KA1-16, from a selected and an
+/// unselected cell).
 ///
 /// Not measured, and so the connector's own, by the rules above: Control
 /// with Page Up and Page Down, and a list's Control with Home and End; Tab
@@ -72,7 +74,8 @@ pub struct CurrentItem {
 
 /// A key a view takes, for [`CurrentItem::key_skipping`]. Control with a
 /// key turns the row it reaches over in a list and in a table that selects
-/// rows, and moves alone in a table that selects cells ([`CurrentItem`]).
+/// rows, and selects the cell it reaches in a table that selects cells
+/// ([`CurrentItem`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CurrentKey {
     /// One row up.
@@ -157,9 +160,6 @@ pub enum CurrentAct {
     /// The item at the row and the column is current and is to be selected
     /// alone.
     Select(usize, usize),
-    /// The current item moved to the row and the column, the selection as
-    /// it was (Control in a table that selects cells).
-    Moved(usize, usize),
     /// The current item moved to the row and the column, and its row, which
     /// was selected, is to be unselected (Control in a list or a table that
     /// selects rows, kde-more.md K275 (6)).
@@ -397,18 +397,13 @@ impl CurrentItem {
         let Some((motion, control)) = key.motion(view) else {
             return CurrentAct::Nothing;
         };
-        let alone = control && view.table && !view.whole_rows;
         let Some((row, col)) = at else {
             let Some(first) = (0..view.rows).find(|&row| !disabled(row)) else {
                 return CurrentAct::Nothing;
             };
             self.at = Some((first, 0));
             self.held_off = false;
-            return if alone {
-                CurrentAct::Moved(first, 0)
-            } else {
-                CurrentAct::Select(first, 0)
-            };
+            return CurrentAct::Select(first, 0);
         };
         let target = match Self::target(motion, (row, col), view, &disabled) {
             Ok(Some(target)) => target,
@@ -420,9 +415,8 @@ impl CurrentItem {
         }
         self.at = Some(target);
         let (to_row, to_col) = target;
-        if alone {
-            CurrentAct::Moved(to_row, to_col)
-        } else if control && to_row == row && view.selected {
+        let cells = view.table && !view.whole_rows;
+        if control && !cells && to_row == row && view.selected {
             CurrentAct::MovedUnselect(to_row, to_col)
         } else {
             CurrentAct::Select(to_row, to_col)
@@ -537,7 +531,8 @@ mod tests {
     /// K274 (1), (2): in a table that selects rows, one key right after the
     /// focus: Control with Tab and with Right select the row reached as the
     /// keys without Control do, Shift and Tab wraps to the last cell; in a
-    /// table that selects cells Control with Right moves alone (K256).
+    /// table that selects one cell Control with Right selects the cell it
+    /// reaches alone (KA1-16).
     #[test]
     fn a_row_tables_keys_from_the_first_cell() {
         let tab = |back, select| CurrentKey::Tab { back, select };
@@ -564,7 +559,7 @@ mod tests {
         let mut item = tabbed_into();
         assert_eq!(
             item.key(CurrentKey::ControlRight, TABLE),
-            CurrentAct::Moved(0, 1)
+            CurrentAct::Select(0, 1)
         );
         assert_eq!(item.get(), Some((0, 1)));
         assert_eq!(
@@ -578,8 +573,10 @@ mod tests {
     /// row's (5, 2) Control and Left unselects it, a second selects it
     /// again; plain Left keeps it; Control and Tab inside the selected row
     /// unselects it, onto the next row selects that row; Control and Home
-    /// to another row selects it. In a table that selects cells Control
-    /// with Up, Down and Home moves alone (K256, K276 (6)).
+    /// to another row selects it. In a table that selects one cell Control
+    /// with Up, Down and End selects the cell it reaches alone, from a
+    /// selected and an unselected cell, and Control with Left inside the
+    /// row never unselects (KA1-16).
     #[test]
     fn control_turns_the_reached_row_over() {
         let selected = CurrentView {
@@ -610,20 +607,29 @@ mod tests {
             item.key(CurrentKey::ControlHome, selected),
             CurrentAct::Select(0, 0)
         );
-        for key in [CurrentKey::ControlDown, CurrentKey::ControlUp] {
-            let mut item = CurrentItem::default();
-            item.chosen(2, 1);
-            assert!(
-                matches!(item.key(key, TABLE), CurrentAct::Moved(_, 1)),
-                "{key:?} in a table that selects cells"
-            );
+        let cell = CurrentView {
+            selected: true,
+            ..TABLE
+        };
+        for view in [TABLE, cell] {
+            for (key, act) in [
+                (CurrentKey::ControlDown, CurrentAct::Select(3, 1)),
+                (CurrentKey::ControlUp, CurrentAct::Select(1, 1)),
+                (CurrentKey::ControlLeft, CurrentAct::Select(2, 0)),
+                (CurrentKey::ControlRight, CurrentAct::Select(2, 2)),
+                (CurrentKey::ControlHome, CurrentAct::Select(0, 0)),
+                (CurrentKey::ControlEnd, CurrentAct::Select(4, 2)),
+            ] {
+                let mut item = CurrentItem::default();
+                item.chosen(2, 1);
+                assert_eq!(
+                    item.key(key, view),
+                    act,
+                    "{key:?} in a table that selects one cell, the current cell selected: {}",
+                    view.selected
+                );
+            }
         }
-        let mut item = CurrentItem::default();
-        item.chosen(2, 1);
-        assert_eq!(
-            item.key(CurrentKey::ControlEnd, TABLE),
-            CurrentAct::Moved(4, 2)
-        );
         let mut item = CurrentItem::default();
         item.chosen(2, 0);
         assert_eq!(
@@ -985,7 +991,7 @@ mod tests {
             let mut item = tabbed_into();
             assert_eq!(item.key(key, view), act, "{key:?} in {view:?}");
             let at = match act {
-                CurrentAct::Select(row, col) | CurrentAct::Moved(row, col) => (row, col),
+                CurrentAct::Select(row, col) => (row, col),
                 _ => (0, 0),
             };
             assert_eq!(item.get(), Some(at), "{key:?}: the current item");
@@ -1026,7 +1032,8 @@ mod tests {
     }
 
     /// K271 (5): Tab and Shift+Tab move along the row and wrap, selecting;
-    /// with Control they move alone in a table that selects cells.
+    /// with Control too in a table that selects one cell, as its other
+    /// Control keys do (KA1-16; Control and Tab not measured there).
     #[test]
     fn tab_moves_along_the_row_and_wraps() {
         let tab = |back, select| CurrentKey::Tab { back, select };
@@ -1040,7 +1047,7 @@ mod tests {
         item.chosen(4, 2);
         assert_eq!(item.key(tab(false, true), TABLE), CurrentAct::Select(0, 0));
         item.chosen(1, 1);
-        assert_eq!(item.key(tab(false, false), TABLE), CurrentAct::Moved(1, 2));
+        assert_eq!(item.key(tab(false, false), TABLE), CurrentAct::Select(1, 2));
         assert_eq!(item.get(), Some((1, 2)));
         assert_eq!(item.key(tab(false, true), LIST), CurrentAct::Nothing);
     }

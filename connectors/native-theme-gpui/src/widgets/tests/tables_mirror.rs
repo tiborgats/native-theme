@@ -1113,7 +1113,9 @@ fn selection_of(cx: &mut VisualTestContext, held: &Held) -> gpui_component::tabl
 /// to right and right to left: the focus with no current cell makes (0, 0)
 /// current and unselected; the keys move the current cell and select it,
 /// or do nothing where it would not move; Tab and Shift+Tab move along the
-/// row and wrap, with Control without selecting; Control and Space toggle
+/// row and wrap, with Control selecting too, as the table selects one cell
+/// (KA1-16; K271 (5)'s Control and Tab, which leaves the selection, was
+/// measured in a table that selects several); Control and Space toggle
 /// the current cell's selection, which stays current; Space selects it.
 /// Right to left Left goes to the next column and Right to the one before.
 #[gpui::test]
@@ -1159,9 +1161,9 @@ fn a_tables_current_cell_moves_as_qts(base: &mut TestAppContext) {
             ("tab", (1, 2), Cell(1, 2)),
             ("tab", (2, 0), Cell(2, 0)),
             ("shift-tab", (1, 2), Cell(1, 2)),
-            ("ctrl-tab", (2, 0), Cell(1, 2)),
-            ("ctrl-space", (2, 0), Cell(2, 0)),
+            ("ctrl-tab", (2, 0), Cell(2, 0)),
             ("ctrl-space", (2, 0), Nothing),
+            ("ctrl-space", (2, 0), Cell(2, 0)),
             ("space", (2, 0), Cell(2, 0)),
             ("space", (2, 0), Cell(2, 0)),
             ("tab", (2, 1), Cell(2, 1)),
@@ -2237,9 +2239,9 @@ fn right_to_left_a_selected_columns_title_is_bold_at_its_place(cx: &mut TestAppC
 /// margin, 2 from the box's left and right and 1 from its top and bottom
 /// under kde-breeze dark; the box is the section less its grid line, at
 /// its right left to right and at its left right to left, an exact mirror
-/// with no offset of its own; it moves with the current cell (Control and
-/// Tab, which selects nothing), and there is none before the focus or
-/// without it.
+/// with no offset of its own; it moves with the current cell (Tab, then
+/// Control and Space unselecting it), none on the selected current cell,
+/// and none before the focus or without it.
 #[gpui::test]
 fn the_current_cell_is_ringed_while_the_table_has_the_focus(base: &mut TestAppContext) {
     use native_theme::WidgetState;
@@ -2317,7 +2319,10 @@ fn ringed_in(cx: &mut TestAppContext, rtl: bool) {
         assert_eq!(sides, [2.0, 2.0, 1.0, 1.0], "rtl {rtl}, {cell:?}: {ring:?}");
     };
     ringed(cx, CELLS[0]);
-    cx.simulate_keystrokes("ctrl-tab");
+    cx.simulate_keystrokes("tab");
+    redraw(cx);
+    assert!(!shown_selector(cx, RING), "on the selected current cell");
+    cx.simulate_keystrokes("ctrl-space");
     redraw(cx);
     ringed(cx, CELLS[1]);
     cx.update(|window, cx| window.blur(cx));
