@@ -765,6 +765,10 @@ fn quad(bounds: Rectangle, border: Border) -> Quad {
 /// line over the fill, the fill inside the line, so that the pixels the
 /// box's edge crosses hold one opaque shape over the shadow (the ruling on
 /// the shadow under an inside line, 2026-12-23).
+///
+/// Where the window's scale is stated, a part with square corners and no
+/// inner shadow lays its fill and its line as cells on whole physical
+/// pixels instead, at rest and fading alike ([`own_part`]).
 pub(crate) fn paint_part<Renderer: iced_core::Renderer>(
     renderer: &mut Renderer,
     bounds: Rectangle,
@@ -901,6 +905,22 @@ fn paint_part_in<Renderer: iced_core::Renderer>(
         laid_over(look, fill, one_shape, scale)
     };
     shadows(renderer, bounds, radii, &outer, over);
+    if radii == [0.0; 4] && inner.is_empty() && crate::scale::stated().is_some() {
+        let insets = if one_shape || laid_as_one.is_some() {
+            [0.0; 4]
+        } else {
+            look.fill_insets()
+        };
+        let line = look.line.as_ref().filter(|_| !one_shape);
+        own_part(
+            renderer,
+            bounds,
+            fill.map(|fill| (fill, insets)),
+            line,
+            scale,
+        );
+        return false;
+    }
     let round = match &look.line {
         Some(Lines::Sides { widths, colors, .. }) => match round_sides(*widths, *colors, radii) {
             RoundSides::Round(color) => fill.map(|fill| (*widths, *colors, color, fill)),
@@ -1421,20 +1441,159 @@ fn stroke<Renderer: iced_core::Renderer>(
             };
             renderer.fill_quad(quad(bounds, border), Color::TRANSPARENT);
         }
-        Lines::Sides { widths, colors, .. }
-            if crate::scale::frame_column()
-                && radii == [0.0; 4]
-                && pen_sides(renderer, bounds, *widths, *colors, opacity, scale) => {}
-        Lines::Sides { widths, colors, .. }
-            if !crate::scale::frame_column()
-                && pen_line_sides(renderer, bounds, radii, *widths, *colors, opacity, scale) => {}
-        Lines::Sides { widths, colors, .. } => sides(
-            renderer,
-            bounds,
-            widths.map(|width| band(width, scale)),
-            colors.map(|color| color.map(|color| color.scale_alpha(opacity))),
-        ),
+        Lines::Sides { widths, colors, .. } => {
+            for (side, color) in side_lines(bounds, radii, *widths, *colors, scale) {
+                let color = ink(color.scale_alpha(opacity));
+                renderer.fill_quad(quad(side, Border::default()), color);
+            }
+        }
     }
+}
+
+/// Draws `fill`, the fill and how far in it ends on each side (top, right,
+/// bottom, left), and over it `line`, of a part on `bounds` with square
+/// corners, where the window's scale is stated, as cells on whole physical
+/// pixels ([`shadow::draw_own`]; the ruling on B2 below scale 1, section
+/// 3.3): each pixel once, in one colour, the fill and the line laid as
+/// [`body`] and [`stroke`] lay them at rest (a line as its [`band`]; below
+/// scale 1 a line Qt's 1 px pen draws as [`pen_ring`]'s band, a per-side
+/// line's as [`side_lines`] gives them), by the exact
+/// share of the pixel each covers, the colour multiplied by
+/// [`crate::opacity::current`] once as it is handed to the renderer: a part
+/// that fades is the part at rest at that opacity, with no line under its
+/// fill. Below scale 1 a cell outside the device span ([`span`]) of the
+/// widget its painter states ([`crate::scale::with_widget`]) is not drawn
+/// (rule CHILD), the shapes staying at the scale times their logical
+/// places, and in an item's ([`crate::scale::with_item`]) a side of the
+/// fill on the item's own reaches the span's end, as [`body`] says.
+fn own_part<Renderer: iced_core::Renderer>(
+    renderer: &mut Renderer,
+    bounds: Rectangle,
+    fill: Option<(Color, [f32; 4])>,
+    line: Option<&Lines>,
+    scale: f32,
+) {
+    let below = scale > 0.0 && scale < 1.0;
+    let s = device_scale(scale);
+    let moved = crate::scale::scrolled();
+    let rgba = |color: Color| [color.r, color.g, color.b, color.a].map(f64::from);
+    let physical = |r: Rectangle| Shape {
+        left: f64::from(r.x) * s,
+        top: f64::from(r.y - moved) * s,
+        right: (f64::from(r.x) + f64::from(r.width)) * s,
+        bottom: (f64::from(r.y - moved) + f64::from(r.height)) * s,
+        radii: [0.0; 4],
+    };
+    let widget = crate::scale::widget().filter(|_| below);
+    let device = widget.map(|widget| {
+        let (left, right) = span(widget.x, widget.width, scale);
+        let (top, bottom) = span(widget.y - moved, widget.height, scale);
+        (widget, [left, top, right, bottom])
+    });
+    let mut passes = Vec::with_capacity(5);
+    if let Some((color, insets)) = fill {
+        let filled = grown(bounds, insets.map(|inset| -inset));
+        let mut shape = physical(filled);
+        if let Some((widget, [left, top, right, bottom])) = device
+            && crate::scale::item()
+        {
+            let on = |side: f32, of_widget: f32| (side - of_widget).abs() < 1e-3;
+            if on(filled.x, widget.x) {
+                shape.left = left;
+            }
+            if on(filled.y, widget.y) {
+                shape.top = top;
+            }
+            if on(filled.x + filled.width, widget.x + widget.width) {
+                shape.right = right;
+            }
+            if on(filled.y + filled.height, widget.y + widget.height) {
+                shape.bottom = bottom;
+            }
+        }
+        passes.push(shadow::Pass {
+            shape,
+            hole: None,
+            rgba: rgba(color),
+        });
+    }
+    match line {
+        Some(Lines::Uniform {
+            width,
+            color,
+            align,
+        }) => {
+            let (outer, inner, share) = match pen_inset(*width, *align).filter(|_| below) {
+                Some(inset) => {
+                    let centre = physical(grown(bounds, [-inset; 4]));
+                    let by = |shape: Shape, d: f64| Shape {
+                        left: shape.left - d,
+                        top: shape.top - d,
+                        right: shape.right + d,
+                        bottom: shape.bottom + d,
+                        ..shape
+                    };
+                    (by(centre, 0.5), by(centre, -0.5), scale)
+                }
+                None => {
+                    let (width, share) = band(*width, scale);
+                    (
+                        physical(bounds),
+                        physical(grown(bounds, [-width; 4])),
+                        share,
+                    )
+                }
+            };
+            passes.push(shadow::Pass {
+                shape: outer,
+                hole: Some(inner),
+                rgba: rgba(color.scale_alpha(share)),
+            });
+        }
+        Some(Lines::Sides { widths, colors, .. }) => {
+            let lines = side_lines(bounds, [0.0; 4], *widths, *colors, scale);
+            passes.extend(lines.into_iter().map(|(side, color)| shadow::Pass {
+                shape: physical(side),
+                hole: None,
+                rgba: rgba(color),
+            }));
+        }
+        None => {}
+    }
+    let logical = |v: i32| (f64::from(v) / s) as f32;
+    let _not_drawn = shadow::draw_own(&passes, |cells: &Cells| {
+        let mut edges = [
+            cells.x,
+            cells.y,
+            cells.x.saturating_add(cells.width),
+            cells.y.saturating_add(cells.height),
+        ];
+        if let Some((_, span)) = device {
+            // `as` saturates a span that far out, which holds no cell.
+            let [left, top, right, bottom] = span.map(|v| v as i32);
+            edges = [
+                edges[0].max(left),
+                edges[1].max(top),
+                edges[2].min(right),
+                edges[3].min(bottom),
+            ];
+        }
+        let [x0, y0, x1, y1] = edges;
+        if x0 >= x1 || y0 >= y1 {
+            return;
+        }
+        let [r, g, b, a] = cells.rgba;
+        let cell = Rectangle {
+            x: logical(x0),
+            y: logical(y0) + moved,
+            width: logical(x1) - logical(x0),
+            height: logical(y1) - logical(y0),
+        };
+        renderer.fill_quad(
+            quad(cell, Border::default()),
+            ink(Color::from_rgba8(r, g, b, f32::from(a) / 255.0)),
+        );
+    });
 }
 
 /// How wide a line of `width` is drawn at `scale` physical pixels per
@@ -1942,10 +2101,34 @@ fn laid_over(look: &Look, fill: Option<Color>, one_shape: bool, scale: f32) -> O
     Over { fill, line }
 }
 
-/// Draws each side of a per-side line 1 wide, `widths` and `colors` top,
-/// right, bottom, left, at `opacity`, along the inside of the edge of
-/// `bounds`, below scale 1 as Qt's antialiased 1 px pen draws the line of a
-/// frame whose painter states it a column of its own
+/// The quads of a per-side line, `widths` and `colors` top, right, bottom,
+/// left, along the inside of the edge of `bounds` with corners of `radii`,
+/// at `scale`, each in its colour at the share of its alpha it is drawn at:
+/// below scale 1 in a frame whose painter states it a column of its own,
+/// with square corners, as [`pen_sides`] gives them; elsewhere below 1 as
+/// [`pen_line_sides`] gives them; where neither gives them, as [`sides`]
+/// lays the sides' bands ([`band`]).
+fn side_lines(
+    bounds: Rectangle,
+    radii: [f32; 4],
+    widths: [f32; 4],
+    colors: [Option<Color>; 4],
+    scale: f32,
+) -> Vec<(Rectangle, Color)> {
+    let pens = if crate::scale::frame_column() {
+        (radii == [0.0; 4])
+            .then(|| pen_sides(bounds, widths, colors, scale))
+            .flatten()
+    } else {
+        pen_line_sides(bounds, radii, widths, colors, scale)
+    };
+    pens.unwrap_or_else(|| sides(bounds, widths.map(|width| band(width, scale)), colors))
+}
+
+/// The quads of each side of a per-side line 1 wide, `widths` and `colors`
+/// top, right, bottom, left, along the inside of the edge of `bounds`,
+/// below scale 1 as Qt's antialiased 1 px pen draws the line of a frame
+/// whose painter states it a column of its own
 /// ([`crate::scale::with_frame_column`]; probe G9, K452: K167's side line
 /// at x 116.5 of a view 117 wide): a band one physical pixel wide centred
 /// half a logical pixel inside the edge, each physical pixel at the share
@@ -1953,16 +2136,14 @@ fn laid_over(look: &Look, fill: Option<Color>, one_shape: bool, scale: f32) -> O
 /// device span ([`span`]) of the side's own logical pixel, the frame's,
 /// which leaves no line where that pixel has no physical one (0.6), and
 /// along the side to the span of `bounds`, within the widget's its painter
-/// states ([`crate::scale::with_widget`]). `false`, drawing nothing, at
-/// scale 1 and above, or where a side is drawn at another width.
-fn pen_sides<Renderer: iced_core::Renderer>(
-    renderer: &mut Renderer,
+/// states ([`crate::scale::with_widget`]). `None` at scale 1 and above, or
+/// where a side is drawn at another width.
+fn pen_sides(
     bounds: Rectangle,
     widths: [f32; 4],
     colors: [Option<Color>; 4],
-    opacity: f32,
     scale: f32,
-) -> bool {
+) -> Option<Vec<(Rectangle, Color)>> {
     let drawn = widths
         .iter()
         .zip(colors)
@@ -1972,8 +2153,9 @@ fn pen_sides<Renderer: iced_core::Renderer>(
             .clone()
             .any(|(width, _)| pen_inset(*width, LineAlign::Inside) != Some(0.5))
     {
-        return false;
+        return None;
     }
+    let mut quads = Vec::with_capacity(8);
     let s = device_scale(scale);
     let moved = crate::scale::scrolled();
     let widget = crate::scale::widget().unwrap_or(bounds);
@@ -2033,35 +2215,32 @@ fn pen_sides<Renderer: iced_core::Renderer>(
                         height: logical(pixel + 1.0) - logical(pixel),
                     }
                 };
-                let ink_color = color.scale_alpha(opacity * alpha);
-                renderer.fill_quad(quad(cell, Border::default()), ink(ink_color));
+                quads.push((cell, color.scale_alpha(alpha)));
             }
             pixel += 1.0;
         }
     }
-    true
+    Some(quads)
 }
 
-/// Draws each side of a per-side line, `widths` and `colors` top, right,
-/// bottom, left, at `opacity`, along the inside of the edge of `bounds`,
-/// below scale 1 as KDE draws a frame's one-sided line narrower than a
-/// physical pixel there: a pen line on its middle ([`pen_line`],
-/// [`PenAt::Middle`]; K404: a header's bottom line on floor(s × 189.5), 94
-/// at 0.5, at alpha about s), the top and bottom across the whole width,
-/// the left and right between them, as [`sides`] lays them. `false`,
-/// drawing nothing, at scale 1 and above, where a side is a physical pixel
-/// wide or wider, or where one ends at a rounded corner of `radii`.
-fn pen_line_sides<Renderer: iced_core::Renderer>(
-    renderer: &mut Renderer,
+/// The quads of each side of a per-side line, `widths` and `colors` top,
+/// right, bottom, left, along the inside of the edge of `bounds`, below
+/// scale 1 as KDE draws a frame's one-sided line narrower than a physical
+/// pixel there: a pen line on its middle ([`pen_line`], [`PenAt::Middle`];
+/// K404: a header's bottom line on floor(s × 189.5), 94 at 0.5, at alpha
+/// about s), the top and bottom across the whole width, the left and right
+/// between them, as [`sides`] lays them. `None` at scale 1 and above, where
+/// a side is a physical pixel wide or wider, or where one ends at a rounded
+/// corner of `radii`.
+fn pen_line_sides(
     bounds: Rectangle,
     radii: [f32; 4],
     widths: [f32; 4],
     colors: [Option<Color>; 4],
-    opacity: f32,
     scale: f32,
-) -> bool {
+) -> Option<Vec<(Rectangle, Color)>> {
     if !(scale.is_finite() && scale > 0.0 && scale < 1.0) {
-        return false;
+        return None;
     }
     let [top_left, top_right, bottom_right, bottom_left] = radii.map(|radius| radius > 0.0);
     // Each side's two corners.
@@ -2114,29 +2293,23 @@ fn pen_line_sides<Renderer: iced_core::Renderer>(
             continue;
         };
         if cornered {
-            return false;
+            return None;
         }
-        let Some((thin, share)) = pen_line(rect, upright, PenAt::Middle, scale) else {
-            return false;
-        };
-        lines.push((thin, color.scale_alpha(opacity * share)));
+        let (thin, share) = pen_line(rect, upright, PenAt::Middle, scale)?;
+        lines.push((thin, color.scale_alpha(share)));
     }
-    for (thin, color) in lines {
-        renderer.fill_quad(quad(thin, Border::default()), ink(color));
-    }
-    true
+    Some(lines)
 }
 
 /// One quad for each side of `bands`, its width and the share of its alpha
-/// it is drawn at ([`band`]), drawn in `colors`, top, right, bottom, left,
-/// inside `outer`: the top and bottom bands across the whole width, the
-/// left and right between them, so no two overlap.
-fn sides<Renderer: iced_core::Renderer>(
-    renderer: &mut Renderer,
+/// it is drawn at ([`band`]), in `colors` at that share, top, right,
+/// bottom, left, inside `outer`: the top and bottom bands across the whole
+/// width, the left and right between them, so no two overlap.
+fn sides(
     outer: Rectangle,
     bands: [(f32, f32); 4],
     colors: [Option<Color>; 4],
-) {
+) -> Vec<(Rectangle, Color)> {
     let [top, right, bottom, left] = bands.map(|(width, _)| width);
     let inner = grown(outer, [-top, -right, -bottom, -left]);
     let quads = [
@@ -2165,12 +2338,13 @@ fn sides<Renderer: iced_core::Renderer>(
             height: inner.height,
         },
     ];
+    let mut lines = Vec::with_capacity(4);
     for ((side, (width, share)), color) in quads.into_iter().zip(bands).zip(colors) {
         if let Some(color) = color.filter(|_| width > 0.0) {
-            let color = ink(color.scale_alpha(share));
-            renderer.fill_quad(quad(side, Border::default()), color);
+            lines.push((side, color.scale_alpha(share)));
         }
     }
+    lines
 }
 
 /// `layers` in physical pixels at `scale`, as the shadow module takes them.

@@ -820,3 +820,94 @@ fn blurs_on_each_side_of_fine_meet_the_reference() {
     );
     assert!(worst * 255.0 < 0.01, "{worst}");
 }
+
+/// A square part's fill and its line on each side, or a ring round it, at
+/// places across physical pixels: the cells [`draw_own`] lays out, nine-slice
+/// or whole, hold each pixel once, in the colour of every pass laid source
+/// over on those before it by the share of the pixel it covers, each pixel
+/// computed on its own; nothing beyond the shapes.
+#[test]
+fn own_cells_equal_each_pixel_laid_alone() {
+    let rect = |left: f64, top: f64, right: f64, bottom: f64| Shape {
+        left,
+        top,
+        right,
+        bottom,
+        radii: [0.0; 4],
+    };
+    let (fill, line) = ([0.94, 0.94, 0.95, 1.0], [0.4, 0.5, 0.6, 0.7]);
+    let mut cases: Vec<Vec<Pass>> = Vec::new();
+    for (x, y, w, h, band) in [
+        (12.375, 7.625, 40.25, 21.75, 1.25),
+        (3.0, 4.0, 30.0, 10.0, 2.0),
+        (5.5, 5.25, 3.5, 2.75, 1.5),
+        (0.625, 0.625, 61.125, 30.125, 0.75),
+    ] {
+        let outer = rect(x, y, x + w, y + h);
+        let inner = rect(x + band, y + band, x + w - band, y + h - band);
+        cases.push(vec![
+            Pass {
+                shape: inner,
+                hole: None,
+                rgba: fill,
+            },
+            Pass {
+                shape: outer,
+                hole: Some(inner),
+                rgba: line,
+            },
+        ]);
+        let sides = [
+            rect(x, y, x + w, y + band),
+            rect(x + w - band, y + band, x + w, y + h - band),
+            rect(x, y + h - band, x + w, y + h),
+            rect(x, y + band, x + band, y + h - band),
+        ];
+        let mut passes = vec![Pass {
+            shape: outer,
+            hole: None,
+            rgba: fill,
+        }];
+        passes.extend(sides.map(|shape| Pass {
+            shape,
+            hole: None,
+            rgba: line,
+        }));
+        cases.push(passes);
+    }
+    for passes in &cases {
+        let mut laid: HashMap<(i32, i32), Rgba> = HashMap::new();
+        let mut twice = Vec::new();
+        let drawn = draw_own(passes, |cells| {
+            for y in cells.y..cells.y + cells.height {
+                for x in cells.x..cells.x + cells.width {
+                    if laid.insert((x, y), cells.rgba).is_some() {
+                        twice.push((x, y));
+                    }
+                }
+            }
+        });
+        assert_eq!(drawn, Ok(()));
+        assert!(twice.is_empty(), "laid twice: {twice:?}");
+        let mut wrong = Vec::new();
+        for y in -2..40 {
+            for x in -2..80 {
+                let (px, py) = (f64::from(x), f64::from(y));
+                let mut under = [0.0; 4];
+                for pass in passes {
+                    let on = pass.laid(px, py);
+                    let open = 1.0 - on[3];
+                    for (under, on) in under.iter_mut().zip(on) {
+                        *under = on + *under * open;
+                    }
+                }
+                let want = rounded(under);
+                let got = laid.get(&(x, y)).copied().unwrap_or(CLEAR);
+                if got != want {
+                    wrong.push((x, y, got, want));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{:?}", &wrong[..wrong.len().min(6)]);
+    }
+}

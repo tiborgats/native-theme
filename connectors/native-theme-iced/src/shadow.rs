@@ -71,6 +71,10 @@ pub(crate) type Rgba = [u8; 4];
 /// A cell nothing is drawn in.
 pub(crate) const CLEAR: Rgba = [0; 4];
 
+/// A shape's two runs along one axis, each from where to where
+/// ([`Shape::runs`]).
+type Runs = [(f64, f64); 2];
+
 /// One shadow, in physical pixels, as the model's `ShadowLayer` states it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Layer {
@@ -229,6 +233,237 @@ pub(crate) fn draw(
     Ok(())
 }
 
+/// A shape a part draws itself, in physical pixels: `shape` less `hole`,
+/// in `rgba` (straight, each 0 to 1).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Pass {
+    pub shape: Shape,
+    pub hole: Option<Shape>,
+    pub rgba: [f64; 4],
+}
+
+impl Pass {
+    /// Its shapes, the hole where it holds an area.
+    fn shapes(&self) -> impl Iterator<Item = &Shape> {
+        std::iter::once(&self.shape).chain(self.hole.iter().filter(|hole| !hole.is_empty()))
+    }
+
+    /// Its shapes moved by `(x, y)`.
+    fn moved(&self, (x, y): (f64, f64)) -> Self {
+        let moved = |shape: &Shape| shape.moved(x, y);
+        Self {
+            shape: moved(&self.shape),
+            hole: self.hole.as_ref().map(moved),
+            ..*self
+        }
+    }
+
+    /// Its shapes within a canvas `width` by `height` with each edge that
+    /// belongs to the far side ([`Shape::runs`]) moved by `dx` and `dy`.
+    fn stretched(&self, (width, height): (f64, f64), (dx, dy): (f64, f64)) -> Self {
+        let stretched = |shape: &Shape| {
+            let ([left, right], [top, bottom]) = shape.runs();
+            let by = |run: (f64, f64), far: f64, d: f64| if run.0 + run.1 > far { d } else { 0.0 };
+            Shape {
+                left: shape.left + by(left, width, dx),
+                top: shape.top + by(top, height, dy),
+                right: shape.right + by(right, width, dx),
+                bottom: shape.bottom + by(bottom, height, dy),
+                radii: shape.radii,
+            }
+        };
+        Self {
+            shape: stretched(&self.shape),
+            hole: self.hole.as_ref().map(stretched),
+            ..*self
+        }
+    }
+
+    /// The share of the pixel square from `(x, y)` to `(x + 1, y + 1)` the
+    /// shape covers and the hole leaves.
+    fn covered(&self, x: f64, y: f64) -> f64 {
+        let covered = self.shape.covered(x, y);
+        match &self.hole {
+            Some(hole) if !hole.is_empty() => (covered - hole.covered(x, y)).max(0.0),
+            _ => covered,
+        }
+    }
+
+    /// What it lays on the pixel square from `(x, y)`: its colour at the
+    /// share of the square it covers, premultiplied.
+    fn laid(&self, x: f64, y: f64) -> [f64; 4] {
+        let [r, g, b, alpha] = self.rgba;
+        let a = alpha * self.covered(x, y);
+        [r * a, g * a, b * a, a]
+    }
+
+    /// Each number as its bits, onto `key`, the right and bottom edges less
+    /// `width` and `height`.
+    fn push(&self, key: &mut Vec<u64>, width: f64, height: f64) {
+        for shape in std::iter::once(&self.shape).chain(&self.hole) {
+            key.extend(
+                [
+                    shape.left,
+                    shape.top,
+                    shape.right - width,
+                    shape.bottom - height,
+                ]
+                .map(f64::to_bits),
+            );
+            key.extend(shape.radii.map(f64::to_bits));
+        }
+        key.push(u64::from(self.hole.is_some()));
+        key.extend(self.rgba.map(f64::to_bits));
+    }
+}
+
+/// The cells of `passes`, the shapes a part draws itself (its fill, its
+/// line), each laid over those before it, each rectangle handed to `emit`:
+/// each pixel one colour, each pass's colour at the share of the pixel its
+/// shape covers, its exact area ([`Shape::covered`]), as Qt's antialiased
+/// fill covers a straight side (the trial of the ruling on a box's edge
+/// pixels on iced's renderers: within 1 step of Qt's at 1.1, where iced's
+/// quad on tiny-skia misses it by 17), laid source over on the ones before
+/// it. The radii are first fitted to the shapes, and their edges put on the
+/// grid [`draw`] puts a box's on. A nine-slice as the shadows' cells: the
+/// corners and one row or column of each strip computed, the centre one
+/// cell stretched over what lies between the strips; a shape too small for
+/// strips computed whole.
+///
+/// # Errors
+///
+/// [`TooLarge`] where the cells would take more than [`CACHE_BOUND`]
+/// bytes: nothing is drawn.
+pub(crate) fn draw_own(passes: &[Pass], mut emit: impl FnMut(&Cells)) -> Result<(), TooLarge> {
+    let on_grid = |shape: &Shape| {
+        Shape {
+            left: on_grid(shape.left),
+            top: on_grid(shape.top),
+            right: on_grid(shape.right),
+            bottom: on_grid(shape.bottom),
+            radii: shape.radii,
+        }
+        .fitted()
+    };
+    let passes: Vec<Pass> = passes
+        .iter()
+        .filter(|pass| !pass.shape.is_empty() && pass.rgba[3] > 0.0)
+        .map(|pass| Pass {
+            shape: on_grid(&pass.shape),
+            hole: pass.hole.as_ref().map(on_grid),
+            rgba: pass.rgba,
+        })
+        .collect();
+    let Some(first) = passes.first() else {
+        return Ok(());
+    };
+    let mut edges = [
+        first.shape.left,
+        first.shape.top,
+        first.shape.right,
+        first.shape.bottom,
+    ];
+    for shape in passes.iter().flat_map(Pass::shapes) {
+        edges = [
+            edges[0].min(shape.left),
+            edges[1].min(shape.top),
+            edges[2].max(shape.right),
+            edges[3].max(shape.bottom),
+        ];
+    }
+    let floors = edges.map(f64::floor);
+    // `as` saturates a shape that far out, which is not drawn anyway.
+    let anchors = floors.map(|floor| floor as i32);
+    let (width, height) = (floors[2] - floors[0], floors[3] - floors[1]);
+    let own: Vec<Pass> = passes
+        .iter()
+        .map(|pass| pass.moved((-floors[0], -floors[1])))
+        .collect();
+    let cuts = own_cuts(&own, width, height).filter(|[cl, ct, cr, cb]| {
+        f64::from(*cl) < width + f64::from(*cr) && f64::from(*ct) < height + f64::from(*cb)
+    });
+    let mut key = Vec::with_capacity(own.len().saturating_mul(18).saturating_add(2));
+    let slices = match cuts {
+        Some(cuts) => {
+            key.push(2);
+            for pass in &own {
+                pass.push(&mut key, width, height);
+            }
+            cached(key, || own_nine(&own, (width, height), cuts))
+        }
+        None => {
+            key.push(3);
+            for pass in &own {
+                pass.push(&mut key, 0.0, 0.0);
+            }
+            cached(key, || {
+                let grid = Grid::own(&own)?;
+                Some(Slices::Whole(grid.joined(
+                    (grid.left, grid.right),
+                    (grid.top, grid.bottom),
+                    (0, 0),
+                )))
+            })
+        }
+    };
+    slices.ok_or(TooLarge)?.lay_out(anchors, &mut emit);
+    Ok(())
+}
+
+/// The strips' cut lines of `passes`, whose shapes' floored left and top
+/// lie at 0 and floored right and bottom at `width` and `height`, as
+/// [`Nine::cuts`] states them: the strips begin where no edge across them
+/// and no rounded corner of a shape reaches, each run of a shape
+/// ([`Shape::runs`]) on the side of the canvas's middle it lies on. `None`
+/// where a number is not finite.
+fn own_cuts(passes: &[Pass], width: f64, height: f64) -> Option<[i32; 4]> {
+    let (mut left, mut top, mut right, mut bottom) = (0.0_f64, 0.0_f64, width, height);
+    for shape in passes.iter().flat_map(Pass::shapes) {
+        let (across, down) = shape.runs();
+        for (from, to) in across {
+            if from + to > width {
+                right = right.min(from);
+            } else {
+                left = left.max(to);
+            }
+        }
+        for (from, to) in down {
+            if from + to > height {
+                bottom = bottom.min(from);
+            } else {
+                top = top.max(to);
+            }
+        }
+    }
+    let cuts = [
+        left.ceil(),
+        top.ceil(),
+        right.floor() - width,
+        bottom.floor() - height,
+    ];
+    cuts.iter()
+        .all(|v| v.is_finite())
+        .then(|| cuts.map(|v| v as i32))
+}
+
+/// The nine-slice of `passes`, whose shapes' floored left and top lie at 0
+/// and floored right and bottom at `size`, computed on the smallest such
+/// shapes whose strips are one pixel long, with the strips' cut lines
+/// `cuts`; `None` where its canvas is too large ([`Grid::own`]).
+fn own_nine(passes: &[Pass], (width, height): (f64, f64), cuts: [i32; 4]) -> Option<Slices> {
+    let [cl, ct, cr, cb] = cuts;
+    let fr = cl.saturating_add(1).saturating_sub(cr);
+    let fb = ct.saturating_add(1).saturating_sub(cb);
+    let grow = (f64::from(fr) - width, f64::from(fb) - height);
+    let least: Vec<Pass> = passes
+        .iter()
+        .map(|pass| pass.stretched((width, height), grow))
+        .collect();
+    let grid = Grid::own(&least)?;
+    let centre = grid.at(cl, ct);
+    Some(Slices::Nine(sliced(&grid, cuts, (fr, fb), centre)))
+}
+
 /// Whether the shadows `layers` of a box with corners of `radii` fit
 /// [`CACHE_BOUND`] at any size of the box: the canvas of the least box
 /// whose strips are one pixel long, with its corners' tables, which a
@@ -313,6 +548,8 @@ struct Nine {
     left: Vec<Run>,
     /// The right strip's columns, from the floored right.
     right: Vec<Run>,
+    /// What lies between the strips; clear for a shadow.
+    centre: Rgba,
 }
 
 /// Rows or columns `from..to` of one colour across a strip.
@@ -370,6 +607,15 @@ impl Slices {
                             rgba: run.rgba,
                         });
                     }
+                }
+                if nine.centre != CLEAR {
+                    emit(&Cells {
+                        x: x0,
+                        y: y0,
+                        width: x1.saturating_sub(x0),
+                        height: y1.saturating_sub(y0),
+                        rgba: nine.centre,
+                    });
                 }
             }
         }
@@ -461,6 +707,15 @@ fn nine_slice(
         radii,
     };
     let grid = Grid::of(&part, layers, over)?;
+    Some(Slices::Nine(sliced(&grid, cuts, (fr, fb), CLEAR)))
+}
+
+/// The nine-slice of `grid`, the canvas of the smallest box whose strips
+/// are one pixel long, its floored right and bottom `fr` and `fb`, with
+/// the strips' cut lines `cuts`, and `centre` over what lies between the
+/// strips.
+fn sliced(grid: &Grid, cuts: [i32; 4], (fr, fb): (i32, i32), centre: Rgba) -> Nine {
+    let [cl, ct, ..] = cuts;
     let (x_after, y_after) = (cl.saturating_add(1), ct.saturating_add(1));
     let corners = [
         grid.joined((grid.left, cl), (grid.top, ct), (0, 0)),
@@ -474,14 +729,15 @@ fn nine_slice(
     let row = |from: i32, to: i32, shift: i32| {
         runs((from..to).map(|x| (x.saturating_sub(shift), grid.at(x, ct))))
     };
-    Some(Slices::Nine(Nine {
+    Nine {
         cuts,
         corners,
         top: column(grid.top, ct, 0),
         bottom: column(y_after, grid.bottom, fb),
         left: row(grid.left, cl, 0),
         right: row(x_after, grid.right, fr),
-    }))
+        centre,
+    }
 }
 
 /// Every cell of `part`'s shadows under what it lays `over` them, from its
@@ -704,6 +960,50 @@ impl Grid {
             right,
             bottom,
             width: columns.len(),
+            cells,
+        })
+    }
+
+    /// The cells of `passes`, whose shapes' floored left and top lie at 0,
+    /// each laid source over on those before it, over the canvas their
+    /// shapes reach; `None` where they would take more than [`CACHE_BOUND`]
+    /// bytes.
+    fn own(passes: &[Pass]) -> Option<Self> {
+        let reach = |edge: fn(&Shape) -> f64| {
+            passes
+                .iter()
+                .map(|pass| edge(&pass.shape).ceil())
+                .fold(0.0, f64::max)
+        };
+        let (x1, y1) = (reach(|shape| shape.right), reach(|shape| shape.bottom));
+        let bytes = x1.max(0.0) * y1.max(0.0) * size_of::<Rgba>() as f64;
+        // Not a number where a number is not finite, which fits no bound.
+        if bytes.is_nan() || bytes > CACHE_BOUND as f64 {
+            return None;
+        }
+        let (right, bottom) = (x1 as i32, y1 as i32);
+        let width = usize::try_from(right).ok()?;
+        let mut cells = Vec::with_capacity(width.saturating_mul(usize::try_from(bottom).ok()?));
+        for y in 0..bottom {
+            for x in 0..right {
+                let (x, y) = (f64::from(x), f64::from(y));
+                let mut under = [0.0; 4];
+                for pass in passes {
+                    let laid = pass.laid(x, y);
+                    let open = 1.0 - laid[3];
+                    for (under, laid) in under.iter_mut().zip(laid) {
+                        *under = laid + *under * open;
+                    }
+                }
+                cells.push(rounded(under));
+            }
+        }
+        Some(Self {
+            left: 0,
+            top: 0,
+            right,
+            bottom,
+            width,
             cells,
         })
     }
@@ -998,6 +1298,25 @@ impl Shape {
             bottom: self.bottom + dy,
             radii: self.radii,
         }
+    }
+
+    /// The runs across which the shape changes along x, then along y: from
+    /// its left edge to where its left corners end and from where its right
+    /// corners begin to its right edge; from its top edge to where its top
+    /// corners end and from where its bottom corners begin to its bottom
+    /// edge.
+    fn runs(&self) -> (Runs, Runs) {
+        let [tl, tr, br, bl] = self.radii;
+        (
+            [
+                (self.left, self.left + tl.max(bl)),
+                (self.right - tr.max(br), self.right),
+            ],
+            [
+                (self.top, self.top + tl.max(tr)),
+                (self.bottom - br.max(bl), self.bottom),
+            ],
+        )
     }
 
     /// The four corners, from the top left clockwise.

@@ -2189,8 +2189,11 @@ fn a_headers_bottom_line_below_a_pixel_lies_on_its_middle() -> Mapped<()> {
             let line = (189.5 * f64::from(scale)).floor() as usize;
             let column = (90.0 * scale) as usize;
             let red = |row: usize| rgba.get((row * wide + column) * 4).copied();
-            let want = 255.0 * (1.0 - scale);
-            if red(line).is_none_or(|red| (f32::from(red) - want).abs() > 2.0) {
+            // Under the line, the white fill by the part of the row it
+            // covers (it ends at 190), the ground on the rest.
+            let filled = (190.0 * scale - line as f32).clamp(0.0, 1.0);
+            let want = (1.0 - scale) * (255.0 * filled + 239.0 * (1.0 - filled));
+            if red(line).is_none_or(|red| (f32::from(red) - want).abs() > 1.5) {
                 misses.push(format!(
                     "{corners:?} at {scale}: row {line} {:?}",
                     red(line)
@@ -2619,7 +2622,9 @@ fn a_hovered_cells_pen_below_a_pixel_is_t_cut_to_the_cell() -> Mapped<()> {
 
 /// A line narrower than a device pixel is drawn one device pixel wide, its
 /// alpha times its share of that pixel (design run 13), the fill ending by
-/// the width stated.
+/// the width stated: down the middle of the top side, each device pixel's
+/// cell is the band's alpha by the part of the pixel the band covers, over
+/// the fill by the part the fill covers.
 #[test]
 fn a_line_narrower_than_a_pixel_is_one_pixel_at_its_share() {
     let line = ModelColor::new(0.2, 0.3, 0.4, 0.8);
@@ -2627,18 +2632,37 @@ fn a_line_narrower_than_a_pixel_is_one_pixel_at_its_share() {
     part.fill = Paint::Solid(ModelColor::WHITE);
     part.stroke = Stroke::uniform_aligned(0.5, line, StrokeAlign::Center);
     part.stated = PartStated::FILL | PartStated::STROKE;
-    for (scale, width, share) in [(1.0, 1.0, 0.5), (1.25, 0.8, 0.625), (2.0, 0.5, 1.0)] {
+    let overlap = |j: f64, from: f64, to: f64| ((j + 1.0).min(to) - j.max(from)).max(0.0);
+    for (scale, share) in [(1.0_f32, 0.5), (1.25, 0.625), (2.0, 1.0)] {
+        let s = f64::from(scale);
         let quads = quads_of(&part, Some(scale));
-        let [(body, _), (outline, _)] = quads.as_slice() else {
-            panic!("two quads: {quads:?}")
-        };
-        assert_eq!(
-            body.bounds,
-            Rectangle::new(Point::new(10.25, 10.25), Size::new(99.5, 39.5))
-        );
-        assert_eq!(outline.border.width, width, "at {scale}");
-        let alpha = outline.border.color.a;
-        assert!((alpha - 0.8 * share).abs() < 1e-6, "at {scale}: {alpha}");
+        let (top, x) = (10.0 * s, (60.0 * s).floor() + 0.5);
+        for j in [
+            top.floor() - 1.0,
+            top.floor(),
+            top.floor() + 1.0,
+            top.floor() + 2.0,
+        ] {
+            let band = 0.8 * share * overlap(j, top, top + 1.0);
+            let filled = overlap(j, top + 0.25 * s, f64::INFINITY);
+            let want = band + filled * (1.0 - band);
+            let held = |(quad, _): &&(Quad, Background)| {
+                let b = quad.bounds;
+                let (x0, y0) = (f64::from(b.x) * s, f64::from(b.y) * s);
+                let (x1, y1) = (x0 + f64::from(b.width) * s, y0 + f64::from(b.height) * s);
+                x0 <= x && x < x1 && y0 <= j + 0.5 && j + 0.5 < y1
+            };
+            let cells: Vec<_> = quads.iter().filter(held).collect();
+            let got = match cells.as_slice() {
+                [] => 0.0,
+                [(_, Background::Color(color))] => f64::from(color.a),
+                _ => f64::NAN,
+            };
+            assert!(
+                (got - want).abs() <= 1.0 / 255.0,
+                "at {scale}, row {j}: {got}, not {want} ({cells:?})"
+            );
+        }
     }
 }
 
@@ -4548,6 +4572,186 @@ fn a_container_styles_ground_lies_where_iced_puts_its_quad() -> Result<(), Strin
         }
     }
     println!("{}", found.join("\n"));
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
+/// The square looks the cells' first slice is checked on (the ruling on B2
+/// below scale 1, section 3.4): light kde-breeze's tab line and fill, a
+/// line 2 wide all round, and the tab's line on three sides.
+fn square_looks() -> Mapped<Vec<(&'static str, Look)>> {
+    let (line, fill) = (
+        Color::from_rgb8(0xc6, 0xc8, 0xc9),
+        Color::from_rgb8(0xef, 0xf0, 0xf1),
+    );
+    let mut part = PartStyle::default();
+    part.fill = Paint::Solid(ModelColor::new(fill.r, fill.g, fill.b, 1.0));
+    part.stated = PartStated::FILL;
+    let plain = Look::of(&part, "test", None)?;
+    let mut round = plain.clone();
+    round.line = Some(Lines::Uniform {
+        width: 2.0,
+        color: line,
+        align: LineAlign::Inside,
+    });
+    let mut sides = plain;
+    sides.line = Some(Lines::Sides {
+        widths: [1.0, 1.0, 0.0, 1.0],
+        colors: [Some(line), Some(line), None, Some(line)],
+        align: LineAlign::Inside,
+    });
+    Ok(vec![
+        ("a line 2 wide all round", round),
+        ("a line on three sides", sides),
+    ])
+}
+
+/// Every device pixel of `look` on `bounds` drawn at `scale` and `opacity`
+/// on a white canvas 80 logical pixels square, read 80 device pixels square
+/// ([`painted`] says why), and whether it drew in layers.
+fn whole_canvas(
+    backend: &str,
+    scale: f32,
+    opacity: f32,
+    bounds: Rectangle,
+    look: &Look,
+) -> Result<(Vec<u8>, bool), String> {
+    let mut renderer = renderer_of(backend).ok_or_else(|| format!("no {backend} renderer"))?;
+    let canvas = Rectangle::with_size(Size::new(80.0, 80.0));
+    renderer.reset(canvas);
+    let layered = crate::scale::with_scale(Some(scale), || {
+        crate::scale::with_widget(bounds, || {
+            crate::opacity::with_opacity(opacity, || {
+                paint_part_layered(&mut renderer, bounds, look, canvas)
+            })
+        })
+    });
+    Ok((
+        renderer.screenshot(Size::new(80, 80), scale, Color::WHITE),
+        layered,
+    ))
+}
+
+/// Below scale 1 a fading square part lies on the device span of the
+/// widget its painter states, as its fill at rest does (rule CHILD,
+/// [`crate::scale::span`]; the ruling on B2 below scale 1, section 3.3): at
+/// 0.9, 0.75, 0.6, 0.5 and at 0.7 on the box at 12, 13 wide (span 8..17), a
+/// part whose sides lie across device pixels, drawn by [`paint_part`] at
+/// half its opacity, leaves every pixel round the span, three deep, as the
+/// ground was and paints the middle of each of the span's edges, on both
+/// renderers.
+#[test]
+fn below_one_a_fading_square_part_lies_on_its_span() -> Result<(), String> {
+    let looks = square_looks().map_err(|e| format!("{e:?}"))?;
+    let mut wrong = Vec::new();
+    for &backend in both_renderers() {
+        for (scale, whole) in SPAN_CASES {
+            // Its right and bottom sides a tenth past whole logical pixels,
+            // across a device pixel the span leaves out, but on the tie.
+            let bounds = if scale == 0.7 {
+                whole
+            } else {
+                Rectangle {
+                    width: whole.width + 0.1,
+                    height: whole.height + 0.1,
+                    ..whole
+                }
+            };
+            for (name, look) in &looks {
+                let (rgba, _) = whole_canvas(backend, scale, 0.5, bounds, look)?;
+                let (left, right) = crate::scale::span(bounds.x, bounds.width, scale);
+                let (top, bottom) = crate::scale::span(bounds.y, bounds.height, scale);
+                let (xs, ys) = (left as usize..right as usize, top as usize..bottom as usize);
+                let at = |x: usize, y: usize| {
+                    let i = (y * 80 + x) * 4;
+                    rgba.get(i..i + 3).map(|p| [p[0], p[1], p[2]])
+                };
+                let (middle_x, middle_y) = ((xs.start + xs.end) / 2, (ys.start + ys.end) / 2);
+                let edges = [
+                    (xs.start, middle_y),
+                    (xs.end - 1, middle_y),
+                    (middle_x, ys.start),
+                    (middle_x, ys.end - 1),
+                ];
+                let mut off = Vec::new();
+                for y in ys.start.saturating_sub(3)..ys.end + 3 {
+                    for x in xs.start.saturating_sub(3)..xs.end + 3 {
+                        let inside = xs.contains(&x) && ys.contains(&y);
+                        let white = at(x, y) == Some([255; 3]);
+                        if (!inside && !white) || (edges.contains(&(x, y)) && white) {
+                            off.push((x, y, at(x, y)));
+                        }
+                    }
+                }
+                if !off.is_empty() {
+                    wrong.push(format!(
+                        "{backend} {scale} {name}: span {xs:?} x {ys:?}, {:?}",
+                        &off[..off.len().min(6)]
+                    ));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
+/// The cells' first slice (the ruling on B2 below scale 1, section 3.4): a
+/// square part drawn at half its opacity at 0.75 and 1.25, on both
+/// renderers, is the part at rest at half over the ground on every device
+/// pixel, within a step: the inside the fill at half, each lined side's
+/// pixel the pixel at rest at half, so the line does not show through the
+/// fill; and it opens no layer. Its box lies across device pixels on each
+/// side.
+#[test]
+fn a_square_part_fades_as_its_pixels_at_rest() -> Result<(), String> {
+    let looks = square_looks().map_err(|e| format!("{e:?}"))?;
+    let fill = [0xef, 0xf0, 0xf1].map(|c: u8| (255.0 + f32::from(c)) / 2.0);
+    let bounds = Rectangle::new(Point::new(10.0, 10.3), Size::new(40.1, 30.1));
+    let mut wrong = Vec::new();
+    for &backend in both_renderers() {
+        for scale in [0.75_f32, 1.25] {
+            for (name, look) in &looks {
+                let (rest, _) = whole_canvas(backend, scale, 1.0, bounds, look)?;
+                let (faded, layered) = whole_canvas(backend, scale, 0.5, bounds, look)?;
+                if layered {
+                    wrong.push(format!("{backend} {scale} {name}: drawn in layers"));
+                }
+                let mut off = Vec::new();
+                // The window's device pixels: below 1 fewer than the 80 read.
+                let window = (80.0 * scale) as usize;
+                let pixels = rest.chunks(4).zip(faded.chunks(4)).enumerate();
+                for (i, (rest, faded)) in pixels.filter(|(i, _)| i % 80 < window && i / 80 < window)
+                {
+                    for (r, f) in rest.iter().zip(faded).take(3) {
+                        let want = (255.0 + f32::from(*r)) / 2.0;
+                        if (f32::from(*f) - want).abs() > 1.0 {
+                            off.push((i % 80, i / 80, rest.to_vec(), faded.to_vec()));
+                            break;
+                        }
+                    }
+                }
+                if !off.is_empty() {
+                    wrong.push(format!(
+                        "{backend} {scale} {name}: {} pixels, {:?}",
+                        off.len(),
+                        &off[..off.len().min(4)]
+                    ));
+                }
+                let middle = |at: f32, length: f32| ((at + length / 2.0) * scale) as usize;
+                let i = (middle(bounds.y, bounds.height) * 80 + middle(bounds.x, bounds.width)) * 4;
+                let inside = faded.get(i..i + 3).unwrap_or_default();
+                if inside.len() != 3
+                    || inside
+                        .iter()
+                        .zip(fill)
+                        .any(|(got, want)| (f32::from(*got) - want).abs() > 1.0)
+                {
+                    wrong.push(format!("{backend} {scale} {name}: inside {inside:?}"));
+                }
+            }
+        }
+    }
     assert!(wrong.is_empty(), "{wrong:#?}");
     Ok(())
 }
