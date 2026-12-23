@@ -112,7 +112,8 @@ impl Base {
             .map(|ctx| theme.resolve(&ctx)),
         );
         let key = preset.as_str();
-        let [light, dark] = pair_of(key, (*themes).clone()).map_err(|e| e.to_string())?;
+        let [light, dark] =
+            pair_of(key, (*themes).clone().map(Box::new)).map_err(|e| e.to_string())?;
         let one = |combo: Combination| {
             Box::new(Self {
                 key,
@@ -146,7 +147,8 @@ impl Base {
                 .ok_or_else(|| format!("no theme in slot {slot}"))?;
             edit.apply(theme, n == 1)?;
         }
-        let [light, dark] = pair_of(self.key, *themes).map_err(|e| e.to_string())?;
+        let [light, dark] =
+            pair_of(self.key, (*themes).map(Box::new)).map_err(|e| e.to_string())?;
         Ok(match self.combo.scheme {
             Theme::Light => light,
             Theme::Dark => dark,

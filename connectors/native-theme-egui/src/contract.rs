@@ -37,10 +37,12 @@ struct Combination {
     key: &'static str,
     scheme: Theme,
     atlas: ThemeAtlas,
-    resolved: native_theme::ResolvedTheme,
+    /// Boxed, as the inactive theme is: a `ResolvedTheme` is some 34 KB, and the harness moves
+    /// combinations by value through arrays and `Case`s on libtest's 2 MiB test thread.
+    resolved: Box<native_theme::ResolvedTheme>,
     /// The theme resolved for the scheme's window without the focus, which the
     /// `WindowTitleBar` frame fills from (`mapping::build::frame_source`).
-    inactive: native_theme::ResolvedTheme,
+    inactive: Box<native_theme::ResolvedTheme>,
     json: serde_json::Value,
 }
 
@@ -101,7 +103,7 @@ fn pair(
         ThemeContext::dark(),
         ThemeContext::dark().with_window_active(false),
     ]
-    .map(|ctx| theme.resolve(&ctx));
+    .map(|ctx| Box::new(theme.resolve(&ctx)));
     pair_of(key, [light, light_inactive, dark, dark_inactive])
 }
 
@@ -109,10 +111,13 @@ fn pair(
 /// names: light, light without the focus, dark, dark without the focus.
 fn pair_of(
     key: &'static str,
-    [light, light_inactive, dark, dark_inactive]: [native_theme::ResolvedTheme; 4],
+    [light, light_inactive, dark, dark_inactive]: [Box<native_theme::ResolvedTheme>; 4],
 ) -> Result<[Combination; 2], Box<dyn std::error::Error>> {
     let atlas = ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive).build()?;
-    let one = |scheme, resolved, inactive| -> Result<Combination, String> {
+    let one = |scheme,
+               resolved: Box<native_theme::ResolvedTheme>,
+               inactive: Box<native_theme::ResolvedTheme>|
+     -> Result<Combination, String> {
         Ok(Combination {
             key,
             scheme,
