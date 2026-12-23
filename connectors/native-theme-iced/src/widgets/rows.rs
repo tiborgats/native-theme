@@ -172,8 +172,9 @@ enum Found {
     Kept(Option<usize>),
     /// Its row removed while other rows were kept: the first kept row not
     /// disabled of those that followed it, else the nearest of those that
-    /// came before it; none where there is none.
-    Removed(Option<usize>),
+    /// came before it, at its new number and its number before; none where
+    /// there is none.
+    Removed(Option<(usize, usize)>),
     /// None of the rows was kept.
     Replaced,
 }
@@ -215,8 +216,11 @@ pub(crate) struct Current {
     /// The rows' keys the last [`Self::follow`] saw, where it saw keys.
     keys: Option<Vec<u64>>,
     /// The row made current where the current row was removed, which the
-    /// view is still to choose.
-    chosen: Option<usize>,
+    /// view is still to choose, and its number before the removal.
+    chosen: Option<(usize, usize)>,
+    /// Each row's span from the rows' top, as the view last laid out rows
+    /// with keys ([`Self::lay`]).
+    spans: Vec<(f32, f32)>,
 }
 
 impl Current {
@@ -239,9 +243,13 @@ impl Current {
         if !old.iter().any(|key| places.contains_key(key)) {
             return Found::Replaced;
         }
-        let kept = |key: &u64| places.get(key).copied().filter(|at| rows.enabled(*at));
-        let mut after = old.iter().skip(row.saturating_add(1));
-        let mut before = old.iter().take(row).rev();
+        let kept = |(was, key): (usize, &u64)| {
+            (places.get(key).copied())
+                .filter(|at| rows.enabled(*at))
+                .map(|at| (at, was))
+        };
+        let mut after = old.iter().enumerate().skip(row.saturating_add(1));
+        let mut before = old.iter().enumerate().take(row).rev();
         Found::Removed(after.find_map(kept).or_else(|| before.find_map(kept)))
     }
 
@@ -261,7 +269,8 @@ impl Current {
     ) -> Option<usize> {
         let chosen = selected.filter(|row| rows.enabled(*row));
         let kept = match self.found(rows) {
-            Found::Kept(row) | Found::Removed(row) => row,
+            Found::Kept(row) => row,
+            Found::Removed(row) => row.map(|(at, _)| at),
             Found::Replaced => None,
         };
         let lost = self.row.is_some() && kept.is_none();
@@ -281,9 +290,23 @@ impl Current {
     }
 
     /// The row made current where the current row was removed, which the
-    /// view is to choose, taken: once.
-    pub(crate) fn take_chosen(&mut self) -> Option<usize> {
-        self.chosen.take()
+    /// view is to choose, taken: once; with its span from the rows' top at
+    /// the place it held before the removal, which the view scrolls into
+    /// view (kde-more.md K277 (M5), the ruling's Addendum 2), where the view
+    /// laid it out there.
+    pub(crate) fn take_chosen(&mut self) -> Option<(usize, Option<(f32, f32)>)> {
+        let (row, was) = self.chosen.take()?;
+        Some((row, self.spans.get(was).copied()))
+    }
+
+    /// The rows' spans from their top as the view lays them out now, kept
+    /// where the rows have keys, for [`Self::take_chosen`] after a change
+    /// of the rows.
+    pub(crate) fn lay(&mut self, spans: impl Iterator<Item = (f32, f32)>) {
+        if self.keys.is_some() {
+            self.spans.clear();
+            self.spans.extend(spans);
+        }
     }
 
     /// The current row after an event, the one at `selected` chosen among
@@ -304,10 +327,10 @@ impl Current {
                 }
                 self.row = row;
             }
-            Found::Removed(row) => {
-                self.row = row;
-                self.bare = row.is_none();
-                self.chosen = row.filter(|row| rows.enabled(*row));
+            Found::Removed(found) => {
+                self.row = found.map(|(at, _)| at);
+                self.bare = found.is_none();
+                self.chosen = found.filter(|(at, _)| rows.enabled(*at));
             }
             Found::Replaced => {
                 self.row = None;
@@ -398,6 +421,33 @@ pub(crate) fn key_move(
         Some(next) if next != at || moved => Move::To(next),
         _ => Move::Stay,
     }
+}
+
+/// Whether `event` presses a row or a view: the left button or a finger,
+/// and in a view answering `keys` other than a side bar's the right and
+/// the middle button too, which a KDE list or table takes as the left one,
+/// on a row and on no row (KA1-15, KA1-22; a side bar's not measured).
+pub(crate) fn is_press(event: &Event, keys: Keys) -> bool {
+    match event {
+        Event::Mouse(mouse::Event::ButtonPressed(button)) => {
+            *button == mouse::Button::Left
+                || (keys != Keys::SideBar
+                    && matches!(button, mouse::Button::Right | mouse::Button::Middle))
+        }
+        Event::Touch(touch::Event::FingerPressed { .. }) => true,
+        _ => false,
+    }
+}
+
+/// Whether `event` ends what [`is_press`] began: a release of one of its
+/// buttons, or a finger lifted or lost.
+pub(crate) fn is_release(event: &Event) -> bool {
+    matches!(
+        event,
+        Event::Mouse(mouse::Event::ButtonReleased(
+            mouse::Button::Left | mouse::Button::Right | mouse::Button::Middle
+        )) | Event::Touch(touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. })
+    )
 }
 
 /// Whether `event` is a press of Space with no modifier.
@@ -593,12 +643,13 @@ impl<'a, Message, Renderer> ListRow<'a, Message, Renderer> {
     /// removed after it (kde-more.md K275 (7)). Where the current row's own
     /// row is gone and other rows are kept, the first row not disabled
     /// after it, else, where no row follows, the new last row, is made
-    /// current, scrolled into view and, where the application names no
-    /// chosen row, chosen (K275 (7), K277; where every row after it is
+    /// current and, where the application names no chosen row, chosen and
+    /// scrolled to the place it held before the removal, just so far that
+    /// that place is wholly in view, clamped: from below the view that shows
+    /// it, from above it leaves it one row above the view, as KDE's list
+    /// does (K275 (7), K277 (M5), KA1-20; where every row after it is
     /// disabled, the nearest before it, not measured; several rows removed
-    /// at once not measured); in a disabled list it is made current alone,
-    /// neither chosen nor scrolled into view (not measured: K275 and K277
-    /// measured a focused, enabled view);
+    /// at once not measured); in a disabled list too (KA1-10);
     /// where none of the rows is kept, none is current until a key (K273
     /// (5)). Where a row has no key or two rows have one, the current row
     /// keeps its number. A side bar's
@@ -725,7 +776,8 @@ const QT_RECT_BOTTOM: f32 = 1.0;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Keys {
     /// Up, Down, Home and End; Up, Down and Home choose the first row and
-    /// End the last where none is chosen.
+    /// End the last where none is chosen; Space and Ctrl+Space select and
+    /// unselect the chosen row ([`State::deselected`]).
     SideBar,
     /// Up, Down, Home, End, Page Up and Page Down; [`key_move`] makes the
     /// first row current where none is (qtableview.cpp `moveCursor`, K271).
@@ -894,7 +946,8 @@ where
 /// press fell on a row or on a bar, and, as the panel was last drawn, the
 /// frame's inside in the window, where the rows' corners round, the rows'
 /// scroll translation, and the current row while the view holds the focus,
-/// with whether a key gave it; the row the last press fell on; the
+/// with whether a key gave it, and whether a side bar's chosen row is drawn
+/// unselected ([`State::deselected`]); the row the last press fell on; the
 /// keyboard's modifiers, as the panel's [`State`] keeps them; which rows
 /// are disabled, a flag a row; the rows' keys, where every row has one and
 /// no two are equal.
@@ -906,6 +959,7 @@ struct View {
     frame: Rc<Cell<Rectangle>>,
     scrolled: Cell<Vector>,
     current: Cell<Option<(usize, bool)>>,
+    deselected: Cell<bool>,
     modifiers: Cell<keyboard::Modifiers>,
     disabled: Vec<bool>,
     keys: Option<Vec<u64>>,
@@ -928,14 +982,18 @@ struct Panel<'a, Message, Renderer> {
 }
 
 /// The panel's own state: its focus, whether the pointer was over it at the
-/// last event, its frame's fades, a list's current row, and the keyboard's
-/// modifiers as the last change of them left them, kept here, as the
-/// [`View`] is new at each `view`.
+/// last event, its frame's fades, a list's current row, a side bar's chosen
+/// row left unselected, and the keyboard's modifiers as the last change of
+/// them left them, kept here, as the [`View`] is new at each `view`.
 struct State {
     focus: Focus,
     over: bool,
     fades: Fades,
     current: Current,
+    /// A side bar's chosen row whose selection Ctrl+Space or a Ctrl+click
+    /// cleared, leaving it chosen (kde-more.md K278): drawn unselected
+    /// while it stays the chosen one.
+    deselected: Option<usize>,
     modifiers: keyboard::Modifiers,
 }
 
@@ -966,6 +1024,21 @@ pub(crate) fn view_key(event: &Event) -> Option<(keyboard::key::Named, bool)> {
                     | Named::PageUp
                     | Named::PageDown),
                 ),
+            modifiers,
+            ..
+        }) => Some((*named, modifiers.control())),
+        _ => None,
+    }
+}
+
+/// The press of Left or Right in `event`, with Control held, as
+/// [`view_key`] gives a key, which a list takes only while no row is
+/// current (KA1-15: with Control; without it not measured).
+pub(crate) fn side_key(event: &Event) -> Option<(keyboard::key::Named, bool)> {
+    use keyboard::key::Named;
+    match event {
+        Event::Keyboard(keyboard::Event::KeyPressed {
+            key: keyboard::Key::Named(named @ (Named::ArrowLeft | Named::ArrowRight)),
             modifiers,
             ..
         }) => Some((*named, modifiers.control())),
@@ -1115,6 +1188,7 @@ where
             over: false,
             fades: Fades::default(),
             current: Current::default(),
+            deselected: None,
             modifiers: keyboard::Modifiers::default(),
         })
     }
@@ -1123,7 +1197,14 @@ where
         vec![Tree::new(&self.area)]
     }
 
+    /// The area's tree; a side bar's row left unselected is selected again
+    /// where another row is chosen.
     fn diff(&self, tree: &mut Tree) {
+        if let Some(state) = state_mut::<State>(tree)
+            && state.deselected != self.selected
+        {
+            state.deselected = None;
+        }
         tree.diff_children(std::slice::from_ref(&self.area));
     }
 
@@ -1245,20 +1326,15 @@ where
         let over = cursor.is_over(layout.bounds());
         let mut reveal = None;
         let mut empty_press = false;
-        match event {
-            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
-            | Event::Touch(touch::Event::FingerPressed { .. }) => {
-                if !over {
-                    state.focus.unfocus();
-                } else if self.view.hit.get() || !shell.is_event_captured() {
-                    // On no row: under the rows or on the scroll bar
-                    // (K273 (2)).
-                    empty_press = self.view.pressed_row.get().is_none();
-                    state.focus.focus();
-                    shell.capture_event();
-                }
+        if is_press(event, self.look.keys) {
+            if !over {
+                state.focus.unfocus();
+            } else if self.view.hit.get() || !shell.is_event_captured() {
+                // On no row: under the rows or on the scroll bar (K273 (2)).
+                empty_press = self.view.pressed_row.get().is_none();
+                state.focus.focus();
+                shell.capture_event();
             }
-            _ => {}
         }
         let pressed = self.view.pressed_row.get();
         let activated = matches!(event, Event::Window(window::Event::Focused));
@@ -1268,26 +1344,44 @@ where
             // whose number is the new rows'.
             let rows = self.rows();
             (state.current).follow(self.selected, rows, &state.focus, (empty_press, activated));
-            if let Some(row) = state.current.take_chosen() {
+            if let Some((row, was)) = state.current.take_chosen() {
                 // The row made current in place of a removed one is chosen
-                // and shown (K275 (7), K277), where the application names
-                // no chosen row, no row is pressed and the list is enabled
-                // (a disabled one not measured).
-                if self.enabled
-                    && pressed.is_none()
-                    && !self.selected.is_some_and(|chosen| rows.enabled(chosen))
-                {
+                // and shown at the place it held before the removal (K275
+                // (7), K277 (M5), the ruling's Addendum 2), where the
+                // application names no chosen row and no row is pressed, in
+                // a disabled list too (KA1-10).
+                if pressed.is_none() && !self.selected.is_some_and(|chosen| rows.enabled(chosen)) {
                     shell.publish((self.on_select)(row));
-                    reveal = Some(row);
+                    reveal = Some((row, was));
                 }
             }
         }
         if let Some(row) = pressed {
             state.current.set(row);
         }
+        let side_bar = self.look.keys == Keys::SideBar;
+        if side_bar && let Some(row) = pressed {
+            // A Ctrl+click on the chosen row turns its selection over,
+            // leaving it chosen and the page unchanged; any other click
+            // selects (kde-more.md K278).
+            let control = state.modifiers.control() && self.selected == Some(row);
+            state.deselected = (control && state.deselected.is_none()).then_some(row);
+        }
         let held = state.focus.field && state.focus.window && !shell.is_event_captured();
         let disabled = &self.view.disabled;
-        if held && list && is_space(event) {
+        if held && side_bar && (is_space(event) || is_control_space(event)) {
+            // Ctrl+Space turns the chosen row's selection over, leaving it
+            // chosen and the page unchanged (K278), Space selects it (not
+            // measured in a side bar: a list's, K271), and on a disabled
+            // row neither does anything (K275 (5)).
+            if let Some(row) = self.current(state) {
+                if !is_disabled(disabled, row) {
+                    let control = is_control_space(event);
+                    state.deselected = (control && state.deselected.is_none()).then_some(row);
+                }
+                shell.capture_event();
+            }
+        } else if held && list && is_space(event) {
             // Space chooses the current row (K271), and on a disabled one
             // nothing (K275 (5)); with none current it does nothing.
             if let Some(row) = self.current(state) {
@@ -1311,7 +1405,12 @@ where
                 shell.capture_event();
             }
         }
-        if let Some(named) = view_key(event).filter(|_| held) {
+        // Left and Right make the first row current in a list with none
+        // current; a list with a current row leaves them to what is round
+        // it.
+        let none_current = list && self.current(state).is_none();
+        let side = side_key(event).filter(|_| none_current);
+        if let Some(named) = view_key(event).or(side).filter(|_| held) {
             let page = layout
                 .children()
                 .next()
@@ -1348,8 +1447,14 @@ where
                 if let Some(message) = message {
                     shell.publish(message);
                 }
+                if Some(next) != from {
+                    // A side bar's key chooses and selects the row it
+                    // reaches (K278); one that cannot move leaves the row
+                    // as it is (KA1-23).
+                    state.deselected = None;
+                }
                 state.current.set(next);
-                reveal = Some(next);
+                reveal = Some((next, None));
             }
             if moved != Move::Pass {
                 shell.capture_event();
@@ -1365,11 +1470,20 @@ where
             let shown = (focus.field && focus.window, over);
             self.look.frame.frame(&mut state.fades, shown, *now, shell);
         }
-        let span = reveal.and_then(|next| {
+        // Where a row's place before a change of the rows is not known, its
+        // place now.
+        let span = reveal.and_then(|(next, was)| {
             let rows = content(layout)?;
             let row = rows.children().nth(next)?.bounds();
-            Some(span_of(rows.bounds(), row))
+            Some(was.unwrap_or_else(|| span_of(rows.bounds(), row)))
         });
+        // The spans of the frame drawn last, laid out anew before a redraw.
+        if let Event::Window(window::Event::RedrawRequested(_)) = event
+            && let Some(rows) = content(layout)
+        {
+            let spans = rows.children().take(self.count);
+            (state.current).lay(spans.map(|row| span_of(rows.bounds(), row.bounds())));
+        }
         if let (Some((top, bottom)), Some(child), Some(area)) =
             (span, tree.children.first_mut(), layout.children().next())
         {
@@ -1408,6 +1522,9 @@ where
                 .filter(|_| focused)
                 .map(|row| (row, state.focus.by_key)),
         );
+        self.view
+            .deselected
+            .set(state.deselected.is_some() && state.deselected == self.selected);
         paint_part(
             renderer,
             bounds,
@@ -1496,12 +1613,14 @@ impl<Message, Renderer> Rows<'_, Message, Renderer> {
     }
 
     /// The look of row `i` and whether it is drawn chosen: a disabled
-    /// view's look where the row is disabled, never chosen (K275 (1)).
+    /// view's look where the row is disabled, never chosen (K275 (1)); a
+    /// side bar's chosen row left unselected is drawn unchosen (K278).
     fn look_of(&self, i: usize) -> (&RowsLook, bool) {
         if is_disabled(&self.view.disabled, i) {
             (&self.off, false)
         } else {
-            (&self.look, self.selected == Some(i))
+            let chosen = self.selected == Some(i) && !self.view.deselected.get();
+            (&self.look, chosen)
         }
     }
 
@@ -1804,32 +1923,24 @@ where
         if !self.enabled {
             state.pressed = None;
         } else if !shell.is_event_captured() {
-            match event {
-                Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
-                | Event::Touch(touch::Event::FingerPressed { .. }) => {
-                    if let Some(i) = hit {
-                        state.pressed = Some(i);
-                        let control = self.view.modifiers.get().control();
-                        if Some(i) != self.selected {
-                            shell.publish((self.on_select)(i));
-                        } else if control && let Some(deselect) = &self.on_deselect {
-                            // Ctrl+click clears the chosen row's choice and
-                            // leaves it current (K271 (3)).
-                            shell.publish(deselect());
-                        }
-                        self.view.hit.set(true);
-                        self.view.pressed_row.set(Some(i));
-                        shell.capture_event();
+            if is_press(event, self.look.keys) {
+                if let Some(i) = hit {
+                    state.pressed = Some(i);
+                    let control = self.view.modifiers.get().control();
+                    if Some(i) != self.selected {
+                        shell.publish((self.on_select)(i));
+                    } else if control && let Some(deselect) = &self.on_deselect {
+                        // Ctrl+click clears the chosen row's choice and
+                        // leaves it current (K271 (3)).
+                        shell.publish(deselect());
                     }
-                }
-                Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
-                | Event::Touch(
-                    touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. },
-                ) if state.pressed.is_some() => {
-                    state.pressed = None;
+                    self.view.hit.set(true);
+                    self.view.pressed_row.set(Some(i));
                     shell.capture_event();
                 }
-                _ => {}
+            } else if is_release(event) && state.pressed.is_some() {
+                state.pressed = None;
+                shell.capture_event();
             }
         }
         let shown = Shown {

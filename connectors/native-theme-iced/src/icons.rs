@@ -11,6 +11,8 @@
 //! colour it:
 //!
 //! ```no_run
+//! # #[cfg(feature = "widgets")]
+//! # {
 //! use iced::Element;
 //! use iced::widget::image;
 //! use native_theme_iced::icon_sizes;
@@ -33,6 +35,7 @@
 //!         None => custom_icon_to_image_handle(&role, set, icon_theme, colour, None)
 //!             .map(|h| image(h).width(size).height(size).into()),
 //!     };
+//! # }
 //! # }
 //! ```
 

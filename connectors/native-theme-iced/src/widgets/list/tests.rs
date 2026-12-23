@@ -964,6 +964,70 @@ fn from_no_current_row_a_key_chooses_the_first() -> TestResult {
     Ok(())
 }
 
+/// KA1-15 (M20): given the focus by a press under its rows, a list with no
+/// current row takes Left and Right, with Control and without (without
+/// not measured), as the other keys: each makes the first row current and
+/// chooses it; with a row current they are left to what is round the list.
+#[test]
+fn from_no_current_row_left_and_right_choose_the_first() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let away = mouse::Cursor::Unavailable;
+    for named in [key::Named::ArrowLeft, key::Named::ArrowRight] {
+        let plain = key_event(keyboard::Key::Named(named), None, false);
+        for (key, what) in [(plain.clone(), "plain"), (control_key(named), "Control")] {
+            let (mut window, chosen) = under_the_rows(&r)?;
+            assert!(send(&mut window, key, away), "{named:?}, {what}");
+            assert_eq!(*chosen.borrow(), vec![0], "{named:?}, {what}");
+        }
+        let (mut window, chosen) = rows_of(&r, 3, Some(1), Length::Fill)?;
+        window.focus(ID);
+        assert!(!send(&mut window, plain, away), "{named:?}, a row current");
+        assert!(chosen.borrow().is_empty(), "{named:?}, a row current");
+    }
+    Ok(())
+}
+
+/// KA1-15, KA1-22 (M20): a press of the right or the middle button acts as
+/// the left one: on row 2 it gives the list the focus and chooses the row;
+/// under the rows it gives the focus and makes no row current, and Down
+/// then chooses the first.
+#[test]
+fn the_right_and_middle_buttons_press_as_the_left() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let away = mouse::Cursor::Unavailable;
+    for button in [mouse::Button::Right, mouse::Button::Middle] {
+        let pressed = Event::Mouse(mouse::Event::ButtonPressed(button));
+        let released = Event::Mouse(mouse::Event::ButtonReleased(button));
+        let (mut window, chosen) = rows_of(&r, 3, None, Length::Fill)?;
+        let (list, rows) = nodes(&window);
+        let (row, last) = (
+            rows.get(2).ok_or("no row")?.bounds(),
+            rows.last().ok_or("no row")?.bounds(),
+        );
+        let under = Point::new(last.center_x(), last.y + last.height + 10.0);
+        if !list.contains(under) {
+            return Err("no room under the rows".into());
+        }
+        assert!(
+            send(&mut window, pressed.clone(), at(row.center())),
+            "{button:?}"
+        );
+        let _ = send(&mut window, released.clone(), at(row.center()));
+        assert_eq!(window.focused(), Some(widget::Id::new(ID)), "{button:?}");
+        assert_eq!(*chosen.borrow(), vec![2], "{button:?} on row 2");
+
+        let (mut window, chosen) = rows_of(&r, 3, None, Length::Fill)?;
+        assert!(send(&mut window, pressed, at(under)), "{button:?} under");
+        let _ = send(&mut window, released, at(under));
+        assert_eq!(window.focused(), Some(widget::Id::new(ID)), "{button:?}");
+        assert!(chosen.borrow().is_empty(), "{button:?} under the rows");
+        let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
+        assert!(send(&mut window, down, away));
+        assert_eq!(*chosen.borrow(), vec![0], "{button:?}, then Down");
+    }
+    Ok(())
+}
+
 /// K271: the row Tab made current stays current after the focus goes away
 /// and a press under the rows gives it back, ringed then, though no key
 /// gave that focus.
@@ -1513,13 +1577,17 @@ fn needed_for(window: &Window<'_>, i: usize) -> Result<f32, Box<dyn std::error::
     Ok(row.y + row.height - (view.y + view.height))
 }
 
-/// K277 (M5): in a list 160 high (6.5 rows in view), removing the chosen
-/// row 5 where row 6 is disabled chooses the old row 7, now row 6, and
-/// scrolls just so far that it is wholly in view; removing row 1 chooses
-/// the old row 2, already in view, and nothing scrolls. Where the
-/// application names its own chosen row, nothing is chosen and nothing
-/// scrolls; nor in a disabled list (not measured), where the row after the
-/// removed one is made current alone.
+/// K277 (M5), the ruling's Addendum 2: in a list 160 high (6.5 rows in
+/// view), removing the chosen row 5 where row 6 is disabled chooses the old
+/// row 7, now row 6, and scrolls just so far that it is wholly in view at
+/// the place it held before the removal, one row lower, farther than its
+/// new place needs (KDE: 2 rows, where its new place needs 1); removing row
+/// 1 chooses the old row 2, in view at both places, and nothing scrolls.
+/// Removing row 5 where row 6 is enabled chooses the old row 6 and scrolls
+/// 12 to show the place it held, where its new place is in view (K275 (7):
+/// KDE scrolls 1 row). Where the application names its own chosen row,
+/// nothing is chosen and nothing scrolls. A disabled list does the same as
+/// an enabled one (KA1-10).
 #[test]
 fn removing_the_current_row_scrolls_its_successor_into_view() -> TestResult {
     let r = kde_dark(Direction::Ltr);
@@ -1527,32 +1595,126 @@ fn removing_the_current_row_scrolls_its_successor_into_view() -> TestResult {
     let keys: Vec<u32> = (0..12).collect();
     let without = |gone: u32| -> Vec<u32> { keys.iter().copied().filter(|k| *k != gone).collect() };
     let high = Length::Fixed(160.0);
-    for (gone, renamed, enabled, want) in [
-        (5, None, true, Some(6)),
-        (1, None, true, Some(1)),
-        (5, Some(0), true, None),
-        (5, None, false, None),
+    for (gone, off, renamed, enabled, want) in [
+        (5, &[6][..], None, true, Some(6_usize)),
+        (1, &[6], None, true, Some(1)),
+        (5, &[6], Some(0), true, None),
+        (5, &[6], None, false, Some(6)),
+        (1, &[6], None, false, Some(1)),
+        (5, &[], None, true, Some(5)),
     ] {
-        let what = format!("row {gone}, named {renamed:?}, enabled {enabled}");
+        let what = format!("row {gone}, off {off:?}, named {renamed:?}, enabled {enabled}");
         let chosen: Chosen = Rc::default();
         let current = usize::try_from(gone)?;
         let list = |keys: &[u32], selected| -> Mapped<El<'static>> {
-            let list = keyed_list(&r, (keys, &[6], true), selected, &chosen)?;
+            let list = keyed_list(&r, (keys, off, true), selected, &chosen)?;
             Ok(list.height(high).enabled(enabled).into())
         };
         let mut window = Window::new(list(&keys, Some(current))?, SIZE)?;
         tab_in(&mut window);
         let _ = window.redraw_at(now());
+        // The successor's place before the removal: one row lower.
+        let needed = match want {
+            Some(row) => needed_for(&window, row.saturating_add(1))?.max(0.0),
+            None => 0.0,
+        };
         window.rebuild(list(&without(gone), renamed)?);
         let _ = window.redraw_at(now());
         assert_eq!(chosen.borrow().first().copied(), want, "{what}");
-        let needed = match want {
-            Some(row) => needed_for(&window, row)?.max(0.0),
-            None => 0.0,
-        };
         assert_eq!(scrolled_y(&window)?, needed, "{what}");
-        if gone == 5 && want.is_some() {
-            assert!(needed > 0.0, "{what}: row 6 partly out of view");
+        if gone == 5
+            && let Some(row) = want
+        {
+            let new = needed_for(&window, row)?;
+            if off.is_empty() {
+                assert_eq!(needed, 12.0, "{what}");
+                assert!(new <= 0.0, "{what}: row 5 in view at its new place");
+            } else {
+                assert!(new > 0.0, "{what}: row 6 partly out of view");
+                assert!(needed > new, "{what}: {needed} past {new}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// X1, KA1-20: where the current row is removed outside the view, the view
+/// scrolls to the place its successor held before the removal, clamped. In
+/// a list of 12 rows whose view holds 6, as KA1-20's: row 2 current, the
+/// view scrolled to row 6, row 2 removed: the view at row 3, the new
+/// current row 2 one row above it; row 11 current, the view at row 0, row
+/// 11 removed: the view at row 5, its successor row 10 at its foot; row 9
+/// current with row 10 disabled, the view at row 0, row 9 removed: the
+/// view at row 5 (6, clamped), its successor row 10 (old 11) at its foot.
+#[test]
+fn a_current_row_removed_outside_the_view_scrolls_to_its_successors_old_place() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let now = iced_core::time::Instant::now;
+    let keys: Vec<u32> = (0..12).collect();
+    let without = |gone: u32| -> Vec<u32> { keys.iter().copied().filter(|k| *k != gone).collect() };
+    // The list's height that leaves a view of 6 rows: the rows' pitch, and
+    // what the frame takes round the view.
+    let probe: Chosen = Rc::default();
+    let window = Window::new(keyed(&r, (&keys, &[], true), None, &probe)?, SIZE)?;
+    let (list, rows) = nodes(&window);
+    let row_at = |i: usize| rows.get(i).map(Layout::bounds).ok_or("no row");
+    let (first, second) = (row_at(0)?, row_at(1)?);
+    let pitch = second.y - first.y;
+    assert_eq!(first.height, pitch, "rows that meet");
+    let view = (Layout::new(&window.node).children().next())
+        .and_then(|area| area.children().next())
+        .ok_or("no view")?
+        .bounds();
+    assert_eq!(view.y, first.y, "the rows start at the view's top");
+    let high = Length::Fixed(6.0 * pitch + list.height - view.height);
+    for (gone, off, top, want, made) in [
+        (2_u32, &[][..], 6.0_f32, 3.0_f32, 2_usize),
+        (11, &[][..], 0.0, 5.0, 10),
+        (9, &[10][..], 0.0, 5.0, 10),
+    ] {
+        let what = format!("row {gone} removed, the view at row {top}");
+        let chosen: Chosen = Rc::default();
+        let list = |keys: &[u32], off: &[u32], selected| -> Mapped<El<'static>> {
+            let list = keyed_list(&r, (keys, off, true), selected, &chosen)?;
+            Ok(list.height(high).into())
+        };
+        let current = usize::try_from(gone)?;
+        let mut window = Window::new(list(&keys, off, Some(current))?, SIZE)?;
+        tab_in(&mut window);
+        let (bounds, _) = nodes(&window);
+        let wheel = Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Pixels {
+                x: 0.0,
+                y: -top * pitch,
+            },
+        });
+        let _ = send(&mut window, wheel, at(bounds.center()));
+        let _ = window.redraw_at(now());
+        assert_eq!(scrolled_y(&window)?, top * pitch, "{what}: before");
+        let below = needed_for(&window, current)? - top * pitch;
+        let above = (current as f32 + 1.0) * pitch <= top * pitch;
+        assert!(below > 0.0 || above, "{what}: out of view");
+        window.rebuild(list(&without(gone), off, None)?);
+        let _ = window.redraw_at(now());
+        assert_eq!(*chosen.borrow(), vec![made], "{what}: chosen");
+        assert_eq!(scrolled_y(&window)?, want * pitch, "{what}: the view");
+        if top > 0.0 {
+            let (_, rows) = nodes(&window);
+            let (row, first) = (
+                rows.get(made).ok_or("no row")?.bounds(),
+                rows.first().ok_or("no row")?.bounds(),
+            );
+            assert_eq!(
+                row.y + row.height - first.y,
+                want * pitch,
+                "{what}: one row above"
+            );
+        } else {
+            assert_eq!(
+                needed_for(&window, made)?,
+                want * pitch,
+                "{what}: at the foot"
+            );
         }
     }
     Ok(())

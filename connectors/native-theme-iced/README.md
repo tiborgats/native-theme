@@ -400,10 +400,19 @@ let controls: Column<'_, Message> = column![
   the focus its current row, the chosen one, is framed by
   `sidebar.item_focus` as a list's current row is by `list.item_focus`, in
   the row's state, `DISABLED` too on a disabled row; kde-breeze frames an
-  unselected current row alone (K278), so here a disabled chosen row
-  alone, drawn unselected, in dark a #222528 line, its leading side 24
-  from the row's edge past a 16 px icon (the list's colour, K275; a side bar's
-  disabled item not measured).
+  unselected current row alone (K278). Ctrl+Space or a Ctrl+click on the
+  chosen row leaves it chosen and unselected, the page unchanged and no
+  message sent, as KDE's page list does (K278): the bar keeps that state
+  itself and frames the row, in dark a #23262a line, its leading side 24
+  from the row's edge past a 16 px icon; a second Ctrl+Space or Ctrl+click,
+  Space (not measured in a side bar: a list's, K271), a press on a row, a
+  key that moves to another row, or another `selected` select it again; a
+  key that cannot move, Up, Home or Page Up on the first row, Down or End
+  on the last, leaves it unselected, the page unchanged (KA1-23). A
+  disabled chosen row is drawn unselected and framed too, in dark a
+  #222528 line (the list's colour, K275; a side bar's disabled item not
+  measured; a row disabled from the start not measured, Qt makes no
+  disabled row current, K275 (1)).
 - `widgets::List` (`ListRow`) — a list view as `list.*` states it: the
   frame `list.container`, its line turning `FOCUSED`'s with the focus and
   `HOVER`'s under the pointer (no ring where the theme states none,
@@ -418,13 +427,20 @@ let controls: Column<'_, Message> = column![
   current and the list gains the focus (Tab, Shift+Tab, the application,
   the window's activation) the first not disabled, unselected, and none
   after a press on no row, under the rows or on the scroll bar; with a row
-  current such a press keeps it (K267, K271, K273, K275, K276). With
+  current such a press keeps it (K267, K271, K273, K275, K276). A press
+  of the right or the middle button acts as one of the left, in a list
+  and in a table, on a row and on no row, and with no row current a
+  list's Left and Right choose the first row as Up and Down do (KA1-15,
+  KA1-22; Left and Right without Control not measured). With
   `ListRow::key` (a table's `Table::row_keys`) the current row moves with
   its row where rows are added or removed before it, stays where they are
   added or removed after it, and where its own row is removed the first
-  row not disabled after it, else the new last row, is made current and
-  chosen (in a disabled view made current alone, neither chosen nor
-  scrolled; that and several rows removed at once not measured); where
+  row not disabled after it, else the new last row, is made current,
+  chosen and scrolled to the place it held before the removal, just so far
+  that that place is wholly in view, clamped: from below the view that
+  shows it, from above it leaves it one row above the view, as KDE does
+  (KA1-20); in a disabled view too (KA1-10; several rows removed at once
+  not measured); where
   none of the rows is kept none is current until a key (K273, K275,
   K277); without a key for every row, or with two rows of one key, it
   keeps its number (see Limits);

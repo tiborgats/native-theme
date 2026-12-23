@@ -661,3 +661,233 @@ fn the_current_row_is_framed_where_it_is_unselected() -> TestResult {
     }
     Ok(())
 }
+
+/// The focus rectangle's line in kde-breeze dark (K267, K278: #23262a), and
+/// on a disabled row (K275 (5): #222528).
+const FOCUS_LINE: Color = Color::from_rgb8(0x23, 0x26, 0x2a);
+const DISABLED_FOCUS_DARK: Color = Color::from_rgb8(0x22, 0x25, 0x28);
+
+/// The side bar of kde-breeze dark of three rows with a 16 px icon each,
+/// the one at `selected` chosen, each choice pushed to `chosen`.
+fn icons(selected: usize, chosen: &Chosen) -> Mapped<El<'static>> {
+    icons_off(selected, None, chosen)
+}
+
+/// [`icons`] with the row at `off` disabled, where given.
+fn icons_off(selected: usize, off: Option<usize>, chosen: &Chosen) -> Mapped<El<'static>> {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+    let push = Rc::clone(chosen);
+    let rows = LABELS.iter().enumerate().map(|(i, t)| {
+        ListRow::new(label(t))
+            .icon(Icon::in_text_color(square()))
+            .enabled(off != Some(i))
+    });
+    Ok(
+        SideBar::new(&r, rows, selected, move |i| push.borrow_mut().push(i))?
+            .id(widget::Id::new(ID))
+            .into(),
+    )
+}
+
+/// Whether the shot of `window` frames row `i` in `color` as K278's
+/// `FlatList` rectangle lies in a row 299 by 26 with an icon: x 24 to 296,
+/// y 1 to 24.
+fn framed_in(
+    window: &mut Window<'_>,
+    i: usize,
+    color: Color,
+) -> Result<bool, Box<dyn std::error::Error>> {
+    let row = nodes(window).1.get(i).ok_or("no row")?.bounds();
+    let shot = shot_at(window, mouse::Cursor::Unavailable);
+    Ok([(24.0, 12.0), (296.0, 12.0), (150.0, 1.0), (150.0, 24.0)]
+        .into_iter()
+        .all(|(x, y)| near(px(window, &shot, row.x + x, row.y + y), color, 1.0)))
+}
+
+/// [`framed_in`] [`FOCUS_LINE`].
+fn framed(window: &mut Window<'_>, i: usize) -> Result<bool, Box<dyn std::error::Error>> {
+    framed_in(window, i, FOCUS_LINE)
+}
+
+/// K275 (5), the review's minor 1: a focused side bar's chosen row,
+/// selected and unframed, then disabled by the application, stays the
+/// current row, drawn unselected and framed in #222528; enabled again it
+/// is drawn selected and unframed.
+#[test]
+fn a_chosen_row_disabled_later_is_framed() -> TestResult {
+    let chosen: Chosen = Rc::default();
+    let mut window = Window::new(icons(1, &chosen)?, SIZE)?;
+    window.focus(ID);
+    assert!(!framed_in(&mut window, 1, DISABLED_FOCUS_DARK)?, "enabled");
+    window.rebuild(icons_off(1, Some(1), &chosen)?);
+    assert!(framed_in(&mut window, 1, DISABLED_FOCUS_DARK)?, "disabled");
+    window.rebuild(icons(1, &chosen)?);
+    assert!(!framed_in(&mut window, 1, DISABLED_FOCUS_DARK)?, "again");
+    assert!(!framed(&mut window, 1)?, "selected again");
+    assert!(chosen.borrow().is_empty());
+    Ok(())
+}
+
+/// The pixel inside row `i` of the shot of `window`, on its fill.
+fn inside(
+    window: &mut Window<'_>,
+    i: usize,
+) -> Result<Option<[u8; 3]>, Box<dyn std::error::Error>> {
+    let row = nodes(window).1.get(i).ok_or("no row")?.bounds();
+    let shot = shot_at(window, mouse::Cursor::Unavailable);
+    Ok(px(window, &shot, row.x + 150.0, row.y + 12.0))
+}
+
+/// The press of Space with Control.
+fn control_space() -> Event {
+    crate::widgets::drop_down::tests::held_key(
+        keyboard::Key::Named(key::Named::Space),
+        Some(" "),
+        false,
+        keyboard::Modifiers::CTRL,
+    )
+}
+
+/// Control held where `held`, else released.
+fn control(held: bool) -> Event {
+    let modifiers = if held {
+        keyboard::Modifiers::CTRL
+    } else {
+        keyboard::Modifiers::default()
+    };
+    Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers))
+}
+
+/// A click on row `i` of `window`: how many messages it sent.
+fn click(window: &mut Window<'_>, i: usize) -> Result<usize, Box<dyn std::error::Error>> {
+    let row = nodes(window).1.get(i).ok_or("no row")?.bounds();
+    let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
+    let release = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
+    let (_, published) = send_told(window, press, at(row.center()));
+    let _ = send(window, release, at(row.center()));
+    Ok(published)
+}
+
+/// K278, the ruling's Addendum 2: in a focused kde-breeze dark side bar
+/// Ctrl+Space leaves the chosen row current and unselected and sends
+/// nothing, the page unchanged: the row is drawn unselected and framed by
+/// `sidebar.item_focus` in #23262a at K278's place; a second Ctrl+Space
+/// selects it again. A Ctrl+click on the chosen row does the same, and a
+/// plain click on it selects it again, sending nothing either.
+#[test]
+fn control_space_and_control_click_deselect_the_chosen_row() -> TestResult {
+    let away = mouse::Cursor::Unavailable;
+    let chosen: Chosen = Rc::default();
+    let mut window = Window::new(icons(0, &chosen)?, SIZE)?;
+    window.focus(ID);
+    let selected = inside(&mut window, 0)?;
+    assert!(!framed(&mut window, 0)?, "the selected row");
+    assert_eq!(send_told(&mut window, control_space(), away), (true, 0));
+    assert!(framed(&mut window, 0)?, "Ctrl+Space: framed");
+    assert_ne!(inside(&mut window, 0)?, selected, "Ctrl+Space: unselected");
+    assert_eq!(send_told(&mut window, control_space(), away), (true, 0));
+    assert!(!framed(&mut window, 0)?, "a second Ctrl+Space");
+    assert_eq!(inside(&mut window, 0)?, selected, "selected again");
+
+    let mut window = Window::new(icons(1, &chosen)?, SIZE)?;
+    let _ = send(&mut window, control(true), away);
+    assert_eq!(click(&mut window, 1)?, 0, "Ctrl+click on the chosen row");
+    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    assert!(framed(&mut window, 1)?, "Ctrl+click: framed");
+    let _ = send(&mut window, control(false), away);
+    assert_eq!(click(&mut window, 1)?, 0, "a plain click on it");
+    assert!(!framed(&mut window, 1)?, "a plain click: selected again");
+    assert!(chosen.borrow().is_empty(), "nothing sent");
+    Ok(())
+}
+
+/// The ruling's Addendum 2: a key that moves from a row Ctrl+Space left
+/// unselected chooses the row it reaches and selects the row it left, which
+/// the application has not yet changed, the reached row drawn selected,
+/// as is the deselected row once chosen again; a change of the chosen row
+/// by the application selects too, and so does plain Space, sending
+/// nothing. A key that cannot move leaves the row unselected and sends
+/// nothing: Up, Home or Page Up on the first row, Down or End on the
+/// last, each twice (KA1-23).
+#[test]
+fn a_deselected_row_is_selected_again_by_a_key_or_a_new_choice() -> TestResult {
+    let away = mouse::Cursor::Unavailable;
+    let chosen: Chosen = Rc::default();
+    let key = |named| key_event(keyboard::Key::Named(named), None, false);
+    let mut window = Window::new(icons(1, &chosen)?, SIZE)?;
+    window.focus(ID);
+    let _ = send(&mut window, control_space(), away);
+    assert!(framed(&mut window, 1)?, "deselected");
+    assert!(send(&mut window, key(key::Named::ArrowDown), away));
+    assert_eq!(*chosen.borrow(), vec![2], "Down chooses row 2");
+    assert!(!framed(&mut window, 1)?, "Down selects row 1 again");
+    window.rebuild(icons(2, &chosen)?);
+    assert!(!framed(&mut window, 2)?, "row 2 selected");
+    window.rebuild(icons(1, &chosen)?);
+    assert!(!framed(&mut window, 1)?, "row 1 selected again");
+
+    let _ = send(&mut window, control_space(), away);
+    assert!(framed(&mut window, 1)?, "deselected again");
+    window.rebuild(icons(0, &chosen)?);
+    window.rebuild(icons(1, &chosen)?);
+    assert!(!framed(&mut window, 1)?, "the application's new choice");
+
+    let _ = send(&mut window, control_space(), away);
+    assert!(framed(&mut window, 1)?, "deselected once more");
+    let space = key_event(keyboard::Key::Named(key::Named::Space), Some(" "), false);
+    assert_eq!(send_told(&mut window, space, away), (true, 0), "Space");
+    assert!(!framed(&mut window, 1)?, "Space selects");
+
+    chosen.borrow_mut().clear();
+    for (selected, keys) in [
+        (
+            0,
+            &[key::Named::ArrowUp, key::Named::Home, key::Named::PageUp][..],
+        ),
+        (2, &[key::Named::ArrowDown, key::Named::End][..]),
+    ] {
+        for &named in keys {
+            let mut window = Window::new(icons(selected, &chosen)?, SIZE)?;
+            window.focus(ID);
+            let _ = send(&mut window, control_space(), away);
+            for _ in 0..2 {
+                let _ = send(&mut window, key(named), away);
+                assert!(
+                    framed(&mut window, selected)?,
+                    "{named:?} on row {selected}"
+                );
+            }
+        }
+    }
+    assert!(chosen.borrow().is_empty(), "{:?}", chosen.borrow());
+    Ok(())
+}
+
+/// K278: a second Ctrl+click on the row a Ctrl+click left unselected
+/// selects it again, sending nothing; the unselected row stays so while
+/// the focus is away and when it comes back, framed again then.
+#[test]
+fn a_second_control_click_selects_and_the_state_outlives_the_focus() -> TestResult {
+    let away = mouse::Cursor::Unavailable;
+    let chosen: Chosen = Rc::default();
+    let mut window = Window::new(icons(1, &chosen)?, SIZE)?;
+    window.focus(ID);
+    let selected = inside(&mut window, 1)?;
+    let _ = send(&mut window, control(true), away);
+    assert_eq!(click(&mut window, 1)?, 0, "a Ctrl+click");
+    assert!(framed(&mut window, 1)?, "unselected");
+    assert_eq!(click(&mut window, 1)?, 0, "a second Ctrl+click");
+    assert!(!framed(&mut window, 1)?, "selected again");
+    assert_eq!(inside(&mut window, 1)?, selected, "drawn selected");
+
+    assert_eq!(click(&mut window, 1)?, 0, "a third Ctrl+click");
+    let _ = send(&mut window, control(false), away);
+    window.operate_chained(iced_core::widget::operation::focusable::unfocus());
+    assert_eq!(window.focused(), None, "the focus away");
+    assert!(!framed(&mut window, 1)?, "no frame without the focus");
+    assert_ne!(inside(&mut window, 1)?, selected, "still unselected");
+    window.focus(ID);
+    assert!(framed(&mut window, 1)?, "framed again with the focus");
+    assert!(chosen.borrow().is_empty(), "nothing sent");
+    Ok(())
+}
