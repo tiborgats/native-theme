@@ -82,7 +82,8 @@ impl QtMnemonicLine {
     /// text's (K637, K638), whether or not they still fit the rect (K670: Liberation Sans
     /// `&View`'s title at a scale of 1.25, pieces 28.125 wide in a content rect of 29, its band
     /// from 242.5 cut to 243). Where the pieces sum to the unsplit advance the line is not cut,
-    /// and this is not to be called: Noto Sans `&File` at a scale of 1.25 keeps its line's first
+    /// and this is not to be called ([`qt_mark_kerns`] says which, within half a font unit):
+    /// Noto Sans `&File` at a scale of 1.25 keeps its line's first
     /// column, 137, where a title edge at 137.5 lies. That the kerning, not the label's overflow,
     /// is what makes Qt cut is the reading of QU's lines (every cut line's glyphs moved, no
     /// uncut one's did), and a mark whose pieces sum to less was not measured (K674).
@@ -240,6 +241,51 @@ pub fn qt_line_ascent(face: &[u8], index: u32, size_px: f32) -> Option<f32> {
         i64::from(face.units_per_em()),
     )?;
     Some((ascent as f64 / PIXEL as f64) as f32)
+}
+
+/// Whether a label's marked character kerns, so that KDE's Qt cuts its mnemonic's line at the
+/// label's rect ([`QtMnemonicLine::cut_to_label`], K670): whether the widths of the pieces the
+/// label is drawn in ([`crate::fonts::qt_mnemonic_pieces`]), summed, exceed the unsplit text's
+/// width. `pieces` and `unsplit` are those widths in logical pixels, measured from 0 (not pen
+/// positions), at `size_px` in the face `face` and `index`.
+///
+/// A kern is a whole number of the face's units, so two sums that differ by half a unit at the
+/// whole pixel size Qt uses or less are the same width summed in another order, not a kern: a
+/// connector's sums of floating-point advances differ so by a rounding (a title whose mark does
+/// not kern, at a fractional x, is then not cut, as K670's Noto Sans `&File` keeps its line's
+/// first column). `Some(true)` where `pieces` exceeds `unsplit` by more than half a unit,
+/// `Some(false)` where the two lie within half a unit. `None` where `pieces` is less by more than
+/// half a unit (a mark whose pieces sum to less was not measured, K674), where a width is not
+/// finite, and where the face or the size is refused as [`qt_line_ascent`] refuses them.
+#[must_use]
+pub fn qt_mark_kerns(
+    face: &[u8],
+    index: u32,
+    size_px: f32,
+    pieces: f32,
+    unsplit: f32,
+) -> Option<bool> {
+    if !(pieces.is_finite() && unsplit.is_finite()) {
+        return None;
+    }
+    let face = Face::parse(face, index).ok()?;
+    if !tags_rise(&face) {
+        return None;
+    }
+    let px = pixel_size(size_px)?;
+    let units_per_em = face.units_per_em();
+    if units_per_em == 0 {
+        return None;
+    }
+    let half_unit = 0.5 * px as f64 / f64::from(units_per_em);
+    let over = f64::from(pieces) - f64::from(unsplit);
+    if over > half_unit {
+        Some(true)
+    } else if over >= -half_unit {
+        Some(false)
+    } else {
+        None
+    }
 }
 
 /// Where KDE's Qt draws the mnemonic's line under a marked character, and how thick
@@ -847,6 +893,48 @@ mod tests {
                 2.0..9.0
             )
             .is_none()
+        );
+    }
+
+    /// A mark kerns where its pieces' widths sum to more than the unsplit text's by more than
+    /// half a font unit at the size: Fira Mono, 1000 units per em, at 13 px half a unit is
+    /// 0.0065 px. A title whose mark does not kern, at a fractional x, its widths summed in two
+    /// orders one ulp apart, is not cut; a kern of one unit is. A sum one unit less, not
+    /// measured, and inputs that are not finite are refused.
+    #[test]
+    fn a_mark_kerns_by_half_a_font_unit_or_more() {
+        let face = fira_mono();
+        let unsplit = 30.0_f32;
+        let ulp_above = f32::from_bits(unsplit.to_bits() + 1);
+        let kerns = |pieces| qt_mark_kerns(&face, 0, 13.0, pieces, unsplit);
+        assert_eq!(kerns(unsplit), Some(false));
+        assert_eq!(kerns(ulp_above), Some(false));
+        assert_eq!(kerns(unsplit + 0.006), Some(false));
+        assert_eq!(kerns(unsplit + 0.013), Some(true));
+        assert_eq!(kerns(unsplit - 0.006), Some(false));
+        assert_eq!(kerns(unsplit - 0.013), None);
+        assert_eq!(kerns(f32::NAN), None);
+        assert_eq!(qt_mark_kerns(&face, 0, 13.0, 30.0, f32::INFINITY), None);
+        assert_eq!(qt_mark_kerns(&face, 0, 0.0, 30.0, 30.0), None);
+        // the title at 137.4 at a scale of 1.25 keeps its line's first column, where a cut at
+        // its content edge, 1.25 x 137.4 = 171.75, would move it to 172
+        let title = qt_mnemonic_line(
+            &face,
+            0,
+            13.0,
+            1.25,
+            MnemonicLineHost::MenuBarTitle,
+            20.0,
+            137.4..145.2,
+        )
+        .ok_or("no line");
+        assert_eq!(title.map(|line| line.left), Ok(171.25));
+        assert_eq!(
+            title
+                .ok()
+                .and_then(|line| line.cut_to_label(171.75, f32::INFINITY))
+                .map(|line| line.left),
+            Some(172.0)
         );
     }
 
