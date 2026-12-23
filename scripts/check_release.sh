@@ -1332,7 +1332,8 @@ run_check "K251 replay ran (native-theme, Linux features)" \
     k251_replay_ran -p native-theme --features "$NT_FEATURES"
 # The iced connector's figures in Noto Sans (K251's widths, K257's and
 # K258's natural widths and spaces, K259's rows, K260's forms, K263's ends
-# of a label, K266's text tool buttons' heights, its Hack row in Hack) are
+# of a label, K266's text tool buttons' heights, its Hack row in Hack, the
+# width of K252's focus line) are
 # checked only where the face iced's font system draws Noto Sans in is
 # static Noto Sans Regular (drop_down::tests::not_static_noto_sans), Hack
 # in static Hack Regular for the Hack row (not_static_regular), and
@@ -1354,14 +1355,15 @@ iced_noto_figures_ran() {
         widgets::button::tests::k266s_text_tool_buttons_at_other_fonts \
         widgets::button::tests::k266s_text_tool_button_in_hack \
         widgets::tab_bar::tests::a_tabs_label_is_qts_natural_width_from_7_to_14_pt \
-        widgets::tab_bar::tests::a_tabs_label_stands_on_k259s_row 2>&1); then
+        widgets::tab_bar::tests::a_tabs_label_stands_on_k259s_row \
+        widgets::tab_bar::tests::the_focus_line_follows_k252_from_7_to_14_pt 2>&1); then
         printf "%s\n" "$output"
         return 1
     fi
     if printf "%s\n" "$output" | grep -E "not static (Noto Sans|Hack) Regular"; then
         return 1
     fi
-    if ! printf "%s\n" "$output" | grep -q "test result: ok. 13 passed"; then
+    if ! printf "%s\n" "$output" | grep -q "test result: ok. 14 passed"; then
         printf "%s\n" "$output"
         return 1
     fi
