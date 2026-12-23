@@ -2332,8 +2332,8 @@ fn shown_selector(cx: &mut VisualTestContext, selector: &'static str) -> bool {
 
 /// A window under kde-breeze light, left to right, drawing [`PartedThree`]
 /// in a [`TablePlace`] 400 wide, a table with component's defaults, which
-/// selects rows and columns, not cells, its row `disabled` disabled, after
-/// its first frames, its window active.
+/// selects rows and columns, not cells, its row `disabled` disabled, and a
+/// Tab stop after it, after its first frames, its window active.
 fn rows_window(
     cx: &mut TestAppContext,
     disabled: Option<usize>,
@@ -2371,10 +2371,20 @@ fn rows_window_in(
             });
             *kept.borrow_mut() = Some(state.clone());
             let table = TableMirror::data_table(&state, cx);
+            let after = window
+                .use_keyed_state("after", cx, |_, cx| cx.focus_handle())
+                .read(cx)
+                .clone();
             div()
                 .w(px(400.))
                 .h(height)
                 .child(TablePlace::new(&state, &parts, table, cx))
+                .child(
+                    div()
+                        .absolute()
+                        .size(px(1.))
+                        .track_focus(&after.tab_stop(true)),
+                )
                 .into_any_element()
         }),
     );
@@ -2500,7 +2510,8 @@ fn padded(cx: &mut VisualTestContext, cell: &'static str) -> gpui::Point<Pixels>
 
 /// K274 (3), (6), K276 (1), (3): a click on a column's header gives a
 /// table that selects rows, with component's defaults, the focus and
-/// nothing else, with no current cell and with one; with row 1 disabled
+/// nothing else, with no current cell, with one whose row is selected and
+/// with one unselected; with row 1 disabled
 /// Down and Up step over it, and a press on it, in a cell's padding too,
 /// gives the focus and changes neither the current cell nor the
 /// selection, none current where none was.
@@ -2521,6 +2532,12 @@ fn a_row_tables_header_and_disabled_row(base: &mut TestAppContext) {
         shown_rows(cx, &state),
         (Some((0, 0)), Row(0), false),
         "Down"
+    );
+    cx.simulate_click(title, Modifiers::none());
+    assert_eq!(
+        shown_rows(cx, &state),
+        (Some((0, 0)), Row(0), false),
+        "the header with a row selected"
     );
     cx.simulate_keystrokes("ctrl-right");
     cx.simulate_click(title, Modifiers::none());
@@ -2583,7 +2600,8 @@ fn a_row_tables_header_and_disabled_row(base: &mut TestAppContext) {
 /// and Shift+Tab step over it; with row 0 disabled the focus makes (1, 0)
 /// current, Shift+Tab from it wraps to the last cell, and Tab from the
 /// last cell, whose wrap lands on the disabled (0, 0), is not taken: the
-/// current cell and the selection stay.
+/// focus goes on to the Tab stop after the table, the current cell and
+/// the selection stay.
 #[gpui::test]
 fn a_row_tables_tab_steps_over_a_disabled_row(base: &mut TestAppContext) {
     use gpui_component::table::TableSelection::{None as Nothing, Row};
@@ -2607,14 +2625,23 @@ fn a_row_tables_tab_steps_over_a_disabled_row(base: &mut TestAppContext) {
         (Some((1, 0)), Nothing, true),
         "the focus with row 0 disabled"
     );
-    for (key, want) in [
-        ("shift-tab", (Some((2, 2)), Row(2), false)),
-        ("tab", (Some((2, 2)), Row(2), false)),
-    ] {
-        cx.simulate_keystrokes(key);
-        let (at, selection, _) = shown_rows(cx, &state);
-        assert_eq!((at, selection, false), want, "{key} with row 0 disabled");
-    }
+    cx.simulate_keystrokes("shift-tab");
+    assert_eq!(
+        shown_rows(cx, &state),
+        (Some((2, 2)), Row(2), false),
+        "shift-tab with row 0 disabled"
+    );
+    cx.simulate_keystrokes("tab");
+    assert_eq!(
+        shown_rows(cx, &state),
+        (Some((2, 2)), Row(2), false),
+        "tab with row 0 disabled"
+    );
+    let gone = cx.update(|window, cx| {
+        let table = gpui::Focusable::focus_handle(state.read(cx), cx);
+        !table.contains_focused(window, cx) && window.focused(cx).is_some()
+    });
+    assert!(gone, "Tab took the focus on to the stop after the table");
 }
 
 /// K275 (1), (5), K277 (M3), the ruling's F4 and B8: a current row
@@ -2716,10 +2743,11 @@ fn a_row_tables_page_is_the_rows_wholly_in_view(base: &mut TestAppContext) {
     }
 }
 
-/// K275 (7), K277 (M5), the ruling's E1 to E4: rows inserted above the
-/// current row move it with its item; the current row removed, the next
-/// enabled row is current, in the same column, and selected, past a
-/// disabled one, and where no row follows the new last row.
+/// K275 (7), K277 (M5), the ruling's E1 to E4: rows inserted or removed
+/// above the current row move it and the selection with their item; the
+/// current row removed, the next enabled row is current, in the same
+/// column, and selected, past a disabled one, and where no row follows the
+/// new last row.
 #[gpui::test]
 fn a_removed_current_row_passes_to_the_next_enabled(cx: &mut TestAppContext) {
     use gpui_component::table::TableSelection::Row;
@@ -2727,14 +2755,35 @@ fn a_removed_current_row_passes_to_the_next_enabled(cx: &mut TestAppContext) {
     cx.update(|window, cx| gpui::Focusable::focus_handle(state.read(cx), cx).focus(window, cx));
     let at = centre(bounds(cx, parted_cell(1, 1)));
     cx.simulate_click(at, Modifiers::none());
-    state.update(cx, |table, _| {
+    state.update(cx, |table, cx| {
         table.delegate_mut().source_mut().rows = Some(7);
-        table.delegate().rows_inserted(0, 1);
+        TableMirror::rows_inserted(table, 0, 1, cx);
     });
+    let (at, selection, _) = shown_rows(cx, &state);
     assert_eq!(
-        shown_rows(cx, &state).0,
-        Some((2, 1)),
+        (at, selection),
+        (Some((2, 1)), Row(2)),
         "a row inserted above"
+    );
+    state.update(cx, |table, cx| {
+        table.delegate_mut().source_mut().rows = Some(6);
+        TableMirror::rows_removed(table, 0, 1, cx);
+    });
+    let (at, selection, _) = shown_rows(cx, &state);
+    assert_eq!(
+        (at, selection),
+        (Some((1, 1)), Row(1)),
+        "a row removed above"
+    );
+    state.update(cx, |table, cx| {
+        table.delegate_mut().source_mut().rows = Some(7);
+        TableMirror::rows_inserted(table, 1, 1, cx);
+    });
+    let (at, selection, _) = shown_rows(cx, &state);
+    assert_eq!(
+        (at, selection),
+        (Some((2, 1)), Row(2)),
+        "a row inserted at the current row"
     );
     state.update(cx, |table, cx| {
         let source = table.delegate_mut().source_mut();

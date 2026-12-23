@@ -32,8 +32,18 @@ thread_local! {
     /// What its [`super::TableMirror`] tells of the cell being rendered
     /// ([`with_current_cell`]).
     static CURRENT_CELL: RefCell<CurrentCell> = RefCell::new(CurrentCell::default());
-    /// Whether the row being rendered is disabled ([`with_disabled_row`]).
-    static DISABLED_ROW: Cell<bool> = const { Cell::new(false) };
+    /// Whether the row being rendered is disabled, and whether its table
+    /// draws it selected ([`with_row`]).
+    static ROW: Cell<RowState> = const { Cell::new(RowState { disabled: false, chosen: false }) };
+}
+
+/// What a [`super::TableMirror`] tells of the row it renders.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct RowState {
+    /// Whether it is disabled ([`super::TableSource::row_disabled`]).
+    pub(super) disabled: bool,
+    /// Whether its table selects it, which then draws no hover on it.
+    pub(super) chosen: bool,
 }
 
 /// What a press on a table's cell tells its [`super::TableMirror`], before
@@ -47,6 +57,9 @@ pub(super) struct CurrentCell {
     pub(super) current: bool,
     /// Whether its row is disabled ([`super::TableSource::row_disabled`]).
     pub(super) disabled: bool,
+    /// Whether its table selects it, or its row in a table that selects
+    /// rows, which then draws no hover on it.
+    pub(super) chosen: bool,
     /// What a press on it tells its table.
     pub(super) press: Option<CellPress>,
 }
@@ -61,12 +74,13 @@ pub(super) fn with_current_cell<T>(cell: CurrentCell, render: impl FnOnce() -> T
     rendered
 }
 
-/// `render`, the rendering of a table's row, disabled where `disabled`: the
-/// row [`TableParts::row`] makes in it is then drawn as a disabled row.
-pub(super) fn with_disabled_row<T>(disabled: bool, render: impl FnOnce() -> T) -> T {
-    let outer = DISABLED_ROW.replace(disabled);
+/// `render`, the rendering of a table's row, of which `row` tells: the row
+/// [`TableParts::row`] makes in it is then drawn as a disabled row where it
+/// is disabled, and with no hover where its table selects it.
+pub(super) fn with_row<T>(row: RowState, render: impl FnOnce() -> T) -> T {
+    let outer = ROW.replace(row);
     let rendered = render();
-    DISABLED_ROW.set(outer);
+    ROW.set(outer);
     rendered
 }
 
@@ -147,23 +161,39 @@ pub(super) struct DisabledRows {
     hover_fill: Option<Hsla>,
 }
 
+/// What a cell under the pointer draws over its whole box, the hovered
+/// cell alone (kde-more.md K217, K275 (1)): `list.highlight`'s fill and its
+/// line, each where stated.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct CellHover {
+    fill: Option<Hsla>,
+    edge: Option<(Hsla, Pixels)>,
+}
+
+/// A row's own ground, which an enabled view's unselected row draws under
+/// the pointer over component's whole-row hover: `list.row`'s fill, else
+/// `list.container`'s, and an alternate row's.
+#[derive(Clone, Copy, Debug, Default)]
+struct Ground {
+    ground: Option<Hsla>,
+    alternate: Option<Hsla>,
+}
+
 /// What a disabled row of an enabled view draws (kde-more.md K275 (1)):
 /// its ground, the view's, over component's hover and selected fills;
 /// under the pointer the hovered cell alone filled and outlined, as an
 /// enabled view's cell hover (K217); its text. Each where stated.
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct OffRows {
-    /// `list.row(DISABLED)`'s fill, else `list.container`'s.
-    ground: Option<Hsla>,
-    /// An alternate row's: `list.row(DISABLED)`'s alternate fill.
-    alternate: Option<Hsla>,
+    /// `list.row(DISABLED)`'s fill, else `list.container`'s, and an
+    /// alternate row's: `list.row(DISABLED)`'s alternate fill.
+    ground: Ground,
     /// `list.item_label(DISABLED)`'s colour.
     text: Option<Hsla>,
     /// In a view with and without the focus: `list.item_label` with
     /// `DISABLED` and `HOVER`, `list.highlight`'s fill and line there.
     hover_text: [Option<Hsla>; 2],
-    hover_fill: [Option<Hsla>; 2],
-    hover_edge: [Option<(Hsla, Pixels)>; 2],
+    hover: [CellHover; 2],
 }
 
 /// A header section's title: `list.header_label`'s colour and weight,
@@ -211,9 +241,11 @@ pub(super) struct TableLook {
     separator: Option<(Hsla, Pixels)>,
     arrow: Option<SortArrow>,
     arrow_gap: Option<Pixels>,
-    /// An unselected row's outline under the pointer, in a view with and
-    /// without the focus.
-    hover_edge: [Option<(Hsla, Pixels)>; 2],
+    /// An unselected cell under the pointer, in a view with and without
+    /// the focus; a disabled view's row.
+    hover: [CellHover; 2],
+    /// An enabled view's row's own ground.
+    ground: Ground,
     /// A selected row in a view with and without the focus.
     pub(super) selected: [RowLook; 2],
     grid: Option<bool>,
@@ -271,16 +303,24 @@ impl TableLook {
             off_state | WidgetState::HOVER,
             off_state | WidgetState::HOVER | unfocused,
         ];
-        let [hover_fill_focused, hover_fill_unfocused] =
-            [off_state, off_state | unfocused].map(hover_fill);
+        let cell_hover = |state: WidgetState| {
+            Ok::<_, crate::Unmapped>(CellHover {
+                fill: hover_fill(state)?,
+                edge: edge(state | WidgetState::HOVER),
+            })
+        };
+        let ground = |state: WidgetState| {
+            Ok::<_, crate::Unmapped>(Ground {
+                ground: crate::fill_of(&l.row(table(state)), "list.row")?
+                    .or(crate::fill_of(&l.container(view), "list.container")?),
+                alternate: crate::fill_of(&l.row(table(state).alternate(true)), "list.row")?,
+            })
+        };
         let off = OffRows {
-            ground: crate::fill_of(&l.row(table(off_state)), "list.row")?
-                .or(crate::fill_of(&l.container(view), "list.container")?),
-            alternate: crate::fill_of(&l.row(table(off_state).alternate(true)), "list.row")?,
+            ground: ground(off_state)?,
             text: crate::text_color_of(&l.item_label(table(off_state))),
             hover_text: off_hover.map(|state| crate::text_color_of(&l.item_label(table(state)))),
-            hover_fill: [hover_fill_focused?, hover_fill_unfocused?],
-            hover_edge: off_hover.map(edge),
+            hover: [cell_hover(off_state)?, cell_hover(off_state | unfocused)?],
         };
         let rows = disabled.then(|| {
             Ok::<_, crate::Unmapped>(DisabledRows {
@@ -323,10 +363,8 @@ impl TableLook {
             separator,
             arrow: sort_arrow(r, view),
             arrow_gap: l.sort_arrow_gap.and_then(super::length),
-            hover_edge: [
-                edge(view | WidgetState::HOVER),
-                edge(view | WidgetState::HOVER | unfocused),
-            ],
+            hover: [cell_hover(view)?, cell_hover(view | unfocused)?],
+            ground: ground(view)?,
             selected: [selected(WidgetState::NONE)?, selected(unfocused)?],
             grid: l.grid_shown,
             grid_colour: crate::hsla(grid_colour.unwrap_or(l.grid_color)),
@@ -655,19 +693,25 @@ impl TableParts {
     }
 
     /// `row`, the row `row_ix` that `render_tr` hands the table (component's
-    /// own is `div().id(("row", row_ix))`), `selected` or not. Under the pointer it
-    /// is outlined in `list.highlight`'s stroke at the state with `HOVER`,
-    /// where the theme states one; component fills an unselected row
-    /// (`table_hover`). A selected row is filled with `list.highlight` at
-    /// its state, lighter under the pointer where the theme says so, over
-    /// component's `table_active` and under the cells; in a view without the
-    /// focus ([`TableParts::view_focused`]) at the state with
-    /// `UNFOCUSED_VIEW`. With `list.grid_shown` stated `false` the row draws
-    /// no line along its lower edge.
+    /// own is `div().id(("row", row_ix))`), `selected` or not. A selected
+    /// row is filled with `list.highlight` at its state, over component's
+    /// `table_active` and under the cells; in a view without the focus
+    /// ([`TableParts::view_focused`]) at the state with `UNFOCUSED_VIEW`.
+    /// Under the pointer an unselected row draws its own ground,
+    /// `list.row`'s fill, else `list.container`'s, an alternate row's where
+    /// the table is striped, over component's whole-row hover
+    /// (`table_hover`): the hover is the hovered cell's alone
+    /// ([`TableParts::cell`]), as KDE's table draws it in either kind of
+    /// table (kde-more.md K217, K275 (1)). In a [`super::TableMirror`] a row
+    /// its table selects draws no hover, as component draws none there. With
+    /// `list.grid_shown` stated `false` the row draws no line along its
+    /// lower edge.
     ///
     /// In a disabled view the row draws its ground itself, an alternate
     /// one's where the table is striped, and its lower line in
-    /// `list.grid_color_disabled`, else `list.grid_color`.
+    /// `list.grid_color_disabled`, else `list.grid_color`; under the pointer
+    /// the whole row is filled and outlined by `list.highlight` at
+    /// `DISABLED` with `HOVER`, lighter where selected.
     ///
     /// A row a [`super::TableMirror`]'s source names disabled
     /// ([`super::TableSource::row_disabled`]) in an enabled view is never
@@ -680,13 +724,14 @@ impl TableParts {
         let Some(look) = self.look() else {
             return row;
         };
-        if DISABLED_ROW.get() && look.disabled.is_none() {
-            let striped = self.striped.unwrap_or(look.stripes) && !row_ix.is_multiple_of(2);
-            let ground = look.off.alternate.filter(|_| striped).or(look.off.ground);
+        let striped = self.striped.unwrap_or(look.stripes) && !row_ix.is_multiple_of(2);
+        let own = |ground: Ground| ground.alternate.filter(|_| striped).or(ground.ground);
+        let state = ROW.get();
+        if state.disabled && look.disabled.is_none() {
             return row
                 .relative()
                 .when(look.grid == Some(false), |row| row.border_b_0())
-                .when_some(ground, |row, ground| {
+                .when_some(own(look.off.ground), |row, ground| {
                     row.child(RowOver {
                         ground: Some(ground),
                         fill: None,
@@ -696,13 +741,23 @@ impl TableParts {
                 });
         }
         let focus = usize::from(self.unfocused || self.disabled);
-        let (fill, hover_fill, edge) = if selected {
-            let at = look.selected.get(focus).copied().unwrap_or_default();
-            (at.fill, at.hover_fill, at.hover_edge)
-        } else {
-            let hover_fill = look.disabled.and_then(|rows| rows.hover_fill);
-            let edge = look.hover_edge.get(focus).copied().flatten();
-            (None, hover_fill, edge)
+        let (fill, hover_fill, edge) = match look.disabled {
+            None if selected => {
+                let at = look.selected.get(focus).copied().unwrap_or_default();
+                (at.fill, None, None)
+            }
+            // component's whole-row hover covered by the row's own ground;
+            // the cells draw theirs.
+            None if state.chosen => (None, None, None),
+            None => (None, own(look.ground), None),
+            Some(_) if selected => {
+                let at = look.selected.get(focus).copied().unwrap_or_default();
+                (at.fill, at.hover_fill, at.hover_edge)
+            }
+            Some(rows) => {
+                let edge = look.hover.get(focus).and_then(|hover| hover.edge);
+                (None, rows.hover_fill, edge)
+            }
         };
         let ground = self.ground(look, row_ix);
         row.group(ROW_GROUP)
@@ -712,7 +767,7 @@ impl TableParts {
                 row.border_color(look.grid_colour)
             })
             .when(
-                ground.is_some() || fill.is_some() || edge.is_some(),
+                ground.is_some() || fill.is_some() || hover_fill.is_some() || edge.is_some(),
                 |row| {
                     row.child(RowOver {
                         ground,
@@ -775,11 +830,14 @@ impl TableParts {
     /// inset by its margin, as KDE rings a focused table's current,
     /// unselected cell (kde-more.md K267, K271); with `DISABLED` too where
     /// its row is disabled, which is never drawn selected (K275 (1), (5)).
-    /// A disabled row's cell in an enabled view is lettered
-    /// `list.item_label(DISABLED)`, and under the pointer filled and
-    /// outlined by `list.highlight` and lettered `list.item_label`, each at
-    /// `DISABLED` with `HOVER`, over its whole box, the hovered cell alone
-    /// (K275 (1)).
+    /// In an enabled view the cell under the pointer, the hovered cell
+    /// alone, is filled and outlined over its whole box by `list.highlight`
+    /// at its state with `HOVER`, `SELECTED` too where `selected`, the line
+    /// as wide as the theme states it (kde-more.md K217, K275 (1)); in a [`super::TableMirror`] a cell its table draws
+    /// selected and the caller does not draws none. A disabled row's cell
+    /// in an enabled view is lettered `list.item_label(DISABLED)`, and under
+    /// the pointer filled and outlined by `list.highlight` and lettered
+    /// `list.item_label`, each at `DISABLED` with `HOVER` (K275 (1)).
     pub fn cell(&self, content: impl IntoElement, selected: bool) -> TableCell {
         let cell = CURRENT_CELL.with_borrow(Clone::clone);
         let off = cell.disabled && !self.disabled;
@@ -789,6 +847,7 @@ impl TableParts {
             content: content.into_any_element(),
             selected: selected && !off,
             off,
+            chosen: cell.chosen,
             current: cell.current && !self.unfocused && !self.disabled,
             paddings: self.padding,
             press: cell.press,
@@ -797,8 +856,8 @@ impl TableParts {
 }
 
 /// What a row draws over component's fills and under its cells: a disabled
-/// view's ground, its selected fill, and under the pointer its hovered fill
-/// and its outline.
+/// view's ground, its selected fill, and under the pointer its hovered fill,
+/// an enabled view's own ground there, and its outline.
 #[derive(IntoElement)]
 struct RowOver {
     ground: Option<Hsla>,
@@ -851,6 +910,8 @@ pub struct TableCell {
     selected: bool,
     /// Whether its row is disabled in an enabled view.
     off: bool,
+    /// Whether its [`super::TableMirror`] draws it selected.
+    chosen: bool,
     /// Whether it is its focused view's current cell.
     current: bool,
     paddings: Edges<Pixels>,
@@ -903,29 +964,10 @@ impl RenderOnce for TableCell {
         } else {
             None
         };
+        let scale = window.scale_factor();
         let cell = if self.off {
-            let scale = window.scale_factor();
-            let hover_fill = look.off.hover_fill.get(focus).copied().flatten();
+            let hover = look.off.hover.get(focus).copied().unwrap_or_default();
             let hover_text = look.off.hover_text.get(focus).copied().flatten();
-            let edge = look.off.hover_edge.get(focus).copied().flatten();
-            let hover = div()
-                .absolute()
-                .inset_0()
-                .when_some(edge, |hover, (_, width)| {
-                    hover.border(width).border_color(gpui::transparent_black())
-                })
-                .hover(move |style| {
-                    let style = match hover_fill {
-                        Some(fill) => style.bg(fill),
-                        None => style,
-                    };
-                    match edge {
-                        Some((edge, width)) => {
-                            style.border_color(pixel_share(edge, f32::from(width), scale))
-                        }
-                        None => style,
-                    }
-                });
             cell.child(
                 whole
                     .pt(pad.top)
@@ -936,12 +978,21 @@ impl RenderOnce for TableCell {
                     .when_some(hover_text, |whole, text| {
                         whole.hover(move |style| style.text_color(text))
                     })
-                    .child(hover)
+                    .child(hovered(hover, scale))
                     .child(self.content),
             )
         } else {
+            let hover = match look.disabled {
+                Some(_) => None,
+                None if self.selected => look.selected.get(focus).map(|at| CellHover {
+                    fill: at.hover_fill,
+                    edge: at.hover_edge,
+                }),
+                None if self.chosen => None,
+                None => look.hover.get(focus).copied(),
+            };
             cell.when_some(text, |cell, text| cell.text_color(text))
-                .child(whole)
+                .child(whole.children(hover.map(|hover| hovered(hover, scale))))
                 .child(self.content)
         };
         cell.children(ring).when(look.grid == Some(true), |cell| {
@@ -962,6 +1013,31 @@ impl RenderOnce for TableCell {
             )
         })
     }
+}
+
+/// The layer over a cell's whole box that `hover` fills and outlines while
+/// the pointer is over it, the line's share of the device pixel it covers
+/// at `scale` taken into its colour ([`pixel_share`]).
+fn hovered(hover: CellHover, scale: f32) -> gpui::Div {
+    let CellHover { fill, edge } = hover;
+    div()
+        .absolute()
+        .inset_0()
+        .when_some(edge, |hover, (_, width)| {
+            hover.border(width).border_color(gpui::transparent_black())
+        })
+        .hover(move |style| {
+            let style = match fill {
+                Some(fill) => style.bg(fill),
+                None => style,
+            };
+            match edge {
+                Some((edge, width)) => {
+                    style.border_color(pixel_share(edge, f32::from(width), scale))
+                }
+                None => style,
+            }
+        })
 }
 
 /// The ring of a focused table's current, unselected cell: `list.item_focus`

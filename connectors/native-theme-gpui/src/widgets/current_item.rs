@@ -58,7 +58,7 @@
 /// with Page Up and Page Down, and a list's Control with Home and End; Tab
 /// past two or more disabled rows side by side, and Shift+Tab with the last
 /// row disabled; the row taken where every row after a removed current row
-/// is disabled.
+/// is disabled; several rows removed at once.
 ///
 /// Its place is a row and a column, the column the application's own; a
 /// list's is always column 0.
@@ -310,9 +310,9 @@ impl CurrentItem {
     /// enabled row after the removed ones is current in the same column
     /// and is to be selected ([`CurrentAct::Select`]), and where no row
     /// follows the new last row, as KDE's view does (kde-more.md K275 (7),
-    /// K277). Not measured: where every row after them is disabled, the
-    /// nearest enabled row before them is taken; with none enabled none is
-    /// current.
+    /// K277). Not measured: several rows removed at once, which these rules
+    /// are applied to; where every row after them is disabled, the nearest
+    /// enabled row before them is taken; with none enabled none is current.
     pub fn removed_skipping(
         &mut self,
         row: usize,
