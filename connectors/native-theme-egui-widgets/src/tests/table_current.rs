@@ -2599,6 +2599,38 @@ fn a_key_to_a_row_a_body_lays_no_more_stays_finite() -> TestResult {
     Ok(())
 }
 
+/// Review U, should 5: a body that lays fewer rows than `Table::row_count` tells, rows told
+/// inserted past those it lays in the pass of a Down from its last row: the rows the table
+/// counts then reach past the row the key goes to, which egui_extras, not laying it, reaches at an
+/// infinite place, which an edge's alignment would make a NaN offset; the body scrolls to its
+/// end and its rows stay laid where they are.
+#[test]
+fn a_key_past_the_rows_laid_with_rows_inserted_after_them_stays_finite() -> TestResult {
+    let mut window = Window::of(30, false);
+    window.shown.set(Some(20));
+    window.settle(idle());
+    window.click_cell(5, 0, false)?;
+    window.rest();
+    for _ in 5..19 {
+        window.key(egui::Key::ArrowDown);
+    }
+    window.rest();
+    assert!(window.in_view(19)?, "row 19 current and shown");
+    let (rows, key) = window.data.get();
+    window.data.set((rows + 5, key));
+    window.changes.borrow_mut().push((true, 25, 5));
+    window.key(egui::Key::ArrowDown);
+    window.rest();
+    let laid = window.cell(19, 0)?;
+    assert!(laid.is_finite(), "the last row laid at a place: {laid:?}");
+    assert!(
+        window.in_view(19)?,
+        "the body at its end: {laid:?} in {:?}",
+        window.view.borrow()
+    );
+    Ok(())
+}
+
 /// Review S, question (a): a scroll still moving at the press, egui smoothing one notch of a
 /// mouse wheel over a tenth of a second, ends no wait: rows inserted above are followed by the
 /// scroll at the wait's end; a notch of the user's after the press, while it still moves, ends
