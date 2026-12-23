@@ -5401,6 +5401,16 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       size -; checked: epaint 0.38.0 `src/tessellator.rs` (`stroke_path`, `thin_line`), read; the test
       `a_span_is_worked_in_doubles_from_the_stated_scale`; release in the sorting: -. `[toolkit]`: class U with no
       release, what was tried and what stopped it being the row's own (the rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-23: Below and above scale 1 a popup of a window off the screen's origin can
+      lie one device pixel off KDE's place) egui's popups, menus and drop-downs: KDE puts a popup at r(s × g),
+      g its global logical place (probe Q13, KQ-13.4 X11, KQ-13.5 KWin Wayland); egui draws it as an `Area` in
+      the window's own surface, at the window's device origin plus egui's rounding of its place in the window,
+      one device pixel off where the roundings disagree. Wayland tells a client no window place (winit 0.30.13
+      `inner_position`); on X11 egui-winit gives it (`ViewportInfo::inner_rect`), so the widgets crate's own
+      popups could be moved by the difference, egui's own not; not built. Crate: egui, egui-widgets; size -;
+      checked: egui 0.38.0 `src/containers/area.rs`, egui-winit 0.38.0 `update_viewport_info`, winit
+      0.30.13's Wayland window, read; release in the sorting: -. `[toolkit]`: class U with no release, what
+      was tried and what stopped it being the row's own
 - [ ] [toolkit] (limits, 2026-12-23: egui's own widgets count a double click within the drag distance as a
       straight line) egui README, the mapping table; `ThemeAtlas::install`: KDE pairs a double click's second
       press within 5 px of the first on each axis (K505, K541, K542), the drag distance apart (K544). egui has
