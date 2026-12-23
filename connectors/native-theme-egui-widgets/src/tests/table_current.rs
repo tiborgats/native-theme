@@ -1700,6 +1700,83 @@ fn the_hover_lights_the_cell_under_the_pointer() -> TestResult {
     Ok(())
 }
 
+/// Probe Q2 (KQ-2.4): on a selected row of a focused table too the hover is the cell's under the
+/// pointer alone, `list.highlight(SELECTED | HOVER)`'s fill, KDE's opaque #44bfff in light and
+/// dark, the row's other cells kde-breeze's selected #3daee9 as at rest.
+#[test]
+fn on_a_selected_row_the_hover_lights_the_cell_under_the_pointer() -> TestResult {
+    let hex = |s: &str| egui::Color32::from_hex(s).map_err(|e| format!("{s}: {e:?}"));
+    let (selected, hovered) = (hex("#3daee9")?, hex("#44bfff")?);
+    let mut window = Window::new();
+    window.click_cell(2, 0, false)?;
+    assert_eq!(window.selected(), Some(2), "the click");
+    let mut away = idle();
+    away.events.push(egui::Event::PointerGone);
+    window.settle(away);
+    let spot = |cell: egui::Rect| egui::pos2(cell.right() - 6.0, cell.bottom() - 4.0);
+    let spots = [0, 1, 2].map(|column| window.cell(2, column).map(spot));
+    let [a, b, c] = spots;
+    let spots = [a?, b?, c?];
+    let colours = |window: &Window| {
+        let picture = Picture::of(&window.ctx, window.out.shapes.clone());
+        spots.map(|at| picture.at(egui::Color32::BLACK, at))
+    };
+    assert_eq!(colours(&window), [selected; 3], "the row at rest");
+    let mut input = idle();
+    input
+        .events
+        .push(egui::Event::PointerMoved(window.cell(2, 1)?.center()));
+    window.settle(input);
+    assert_eq!(
+        colours(&window),
+        [selected, hovered, selected],
+        "the cell under the pointer"
+    );
+    Ok(())
+}
+
+/// Probe Q2 (KQ-2.5): a disabled view draws a hover too, on the cell under the pointer alone:
+/// on an unselected row kde-breeze dark's #16191b within a step (`list.highlight(DISABLED |
+/// HOVER)`), on the selected row #222528 (`DISABLED | SELECTED | HOVER`), the row's other cells
+/// as at rest.
+#[test]
+fn a_disabled_view_lights_the_cell_under_the_pointer() -> TestResult {
+    for (row, want) in [(2, [0x16, 0x19, 0x1b]), (1, [0x22, 0x25, 0x28])] {
+        let mut window = Window::new();
+        window.click_cell(1, 0, false)?;
+        window.off.set(true);
+        let mut away = idle();
+        away.events.push(egui::Event::PointerGone);
+        window.settle(away);
+        let spot = |cell: egui::Rect| egui::pos2(cell.right() - 6.0, cell.bottom() - 4.0);
+        let spots = [0, 1, 2].map(|column| window.cell(row, column).map(spot));
+        let [a, b, c] = spots;
+        let spots = [a?, b?, c?];
+        let colours = |window: &Window| {
+            let picture = Picture::of(&window.ctx, window.out.shapes.clone());
+            spots.map(|at| picture.at(egui::Color32::BLACK, at))
+        };
+        let before = colours(&window);
+        let mut input = idle();
+        input
+            .events
+            .push(egui::Event::PointerMoved(window.cell(row, 1)?.center()));
+        window.settle(input);
+        let after = colours(&window);
+        let case = format!("row {row}");
+        assert_eq!([after[0], after[2]], [before[0], before[2]], "{case}");
+        let near = |a: u8, b: u8| a.abs_diff(b) <= 1;
+        let [r, g, b, _] = after[1].to_array();
+        assert!(
+            near(r, want[0]) && near(g, want[1]) && near(b, want[2]),
+            "{case}: {:?}, before {:?}",
+            after[1],
+            before[1]
+        );
+    }
+    Ok(())
+}
+
 /// K275 (7), K277, the ruling's E1 to E6: rows inserted at the current row's number or before
 /// it move it by their count, removed before it move it back, inserted or removed after it
 /// change nothing; the current row removed, the next enabled row is current in its column and

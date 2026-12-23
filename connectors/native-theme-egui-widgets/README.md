@@ -267,8 +267,9 @@ the view the focus, unless `.focused(..)` leaves that to the application:
   `list.alternate_rows`) on the body's second, fourth and following rows, as
   Qt's views alternate, then `list.row` and `list.highlight` of the row's
   state (pressed, selected, and `UNFOCUSED_VIEW` in a view without the
-  focus), the hover on the cell under the pointer alone where the row is not
-  selected, as a table's in Breeze (K275); over them, on the current cell of
+  focus), the hover on the cell under the pointer alone, as a table's in
+  Breeze (K275), on a selected row too (KQ-2.4: kde-breeze's #44bfff on that
+  cell, the row's others #3daee9); over them, on the current cell of
   the focused view, `list.item_focus`'s line and fill in the cell less its
   margin (kde-breeze dark: a 1 px #23262a line on an unselected row, K267).
 - `Rows::disabled_row(row, |row| ..)` is a row that cannot be chosen among rows

@@ -3291,9 +3291,9 @@ impl Rows<'_> {
     /// `TableRow::index`, as Qt's views alternate, with a header or without); then
     /// `list.highlight` of its state, `PRESSED`, `SELECTED` where `selected`, `UNFOCUSED_VIEW` in
     /// a view without the focus and `DISABLED` in a disabled one, with its margin, corners and
-    /// line; `HOVER` under the pointer in a table that senses clicks, on the cell under it alone
-    /// where the row is not selected, the rest of the row as at rest, as a table's in Breeze
-    /// (kde-more.md K275 (1)), and on a selected row, not measured, on the whole row; where the
+    /// line; `HOVER` under the pointer in a table that senses clicks, on the cell under it alone,
+    /// the rest of the row as at rest, as a table's in Breeze (kde-more.md K275 (1)), on a
+    /// selected row too (KQ-2.4: the cell asked `SELECTED` and `HOVER`); where the
     /// theme states no highlight fill, egui's own hovered or selected row fill; over them, where
     /// the row holds the view's current item and the view holds the focus in an active window,
     /// `list.item_focus` asked with the highlight's flags and `FOCUSED`, `FOCUS_VISIBLE` too where
@@ -3568,12 +3568,12 @@ impl Rows<'_> {
                 self.look.key_clicks.borrow_mut().push((response.id, ctrl));
             }
         }
-        // the hover on a row that is not selected is its cell's under the pointer, the rest of
-        // the row as at rest, as a table's in Breeze, in a disabled row too (kde-more.md K275
-        // (1)); a selected row's, not measured, the whole row's
+        // the hover on a row is its cell's under the pointer, the rest of the row as at rest, as
+        // a table's in Breeze, in a disabled row too (kde-more.md K275 (1)) and on a selected row
+        // (KQ-2.4: the hovered cell in `Highlight.lighter(110)`, the row's other cells selected)
         let pointer = ctx.input(|i| i.pointer.hover_pos());
         let hovered_cell = pointer
-            .filter(|_| hovered && !selected)
+            .filter(|_| hovered)
             .and_then(|at| nearest_cell(&cells, at.x));
         let row_state = if hovered_cell.is_some() {
             state.difference(WidgetState::HOVER)
