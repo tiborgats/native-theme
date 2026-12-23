@@ -10714,7 +10714,7 @@ fn list_presses_pair_only_with_the_press_just_before(base: &mut TestAppContext) 
     }
 }
 
-/// Probe Q13 (KQ-13.6) and probe Q14 (KQ-14.3), the Basic List, of the
+/// Probe Q13 (K560) and probe Q14 (K564), the Basic List, of the
 /// left, the middle and the right button: after Down moved the current row
 /// from 0 to 1, a second press on row 0 within the
 /// interval is a double click that leaves row 1 current and selected; with

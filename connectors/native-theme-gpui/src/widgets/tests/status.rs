@@ -1399,7 +1399,7 @@ fn a_sidebars_presses_pair_as_kdes_page_list(cx: &mut TestAppContext) {
     assert_eq!(chosen.borrow().len(), 12, "telling nothing");
 }
 
-/// Probe Q13 (KQ-13.6) and probe Q14 (KQ-14.1, KQ-14.2: KDE's page list),
+/// Probe Q13 (K560) and probe Q14 (K562, K563: KDE's page list),
 /// at kde-breeze's 400 ms, of the left, the middle and the right button:
 /// after Down moved the current item from 0 to 1, a second press on item 0
 /// within the interval is a double click and chooses nothing, item 1

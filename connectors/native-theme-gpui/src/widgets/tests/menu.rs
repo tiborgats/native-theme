@@ -2728,7 +2728,7 @@ fn off_the_bar() -> gpui::Point<Pixels> {
     gpui::point(px(300.), px(300.))
 }
 
-/// Probe Q13 (KQ-13.1, KQ-13.2): a click on a title whose menu has no rows opens
+/// Probe Q13 (K555, K556): a click on a title whose menu has no rows opens
 /// nothing and lights the title in `menu_bar.item(OPEN)`'s fill, as a
 /// title whose menu is open; the focus stays where it was. It stays lit:
 /// 10 s on, after a second click on it, a press on the window's body, the
@@ -2798,7 +2798,7 @@ fn an_empty_title_lights_at_a_click_and_stays_lit(cx: &mut TestAppContext) {
     assert!(!filled(cx, view, open_fill), "a disabled bar left View lit");
 }
 
-/// Probe Q13 (KQ-13.3) and probe Q14 (KQ-14.7): with File's menu open, the
+/// Probe Q13 (K557) and probe Q14 (K568): with File's menu open, the
 /// pointer onto View, whose menu has no rows, closes File's menu at once
 /// and lights View; onto Help opens Help's menu, back onto View closes it
 /// again. A press on the body or on View changes nothing. With nothing
@@ -2883,12 +2883,12 @@ fn a_menu_closes_as_the_pointer_reaches_an_empty_title(cx: &mut TestAppContext) 
     }
 }
 
-/// Probe Q14 (KQ-14.7): View lit by the pointer from File's open menu with
+/// Probe Q14 (K568): View lit by the pointer from File's open menu with
 /// nothing focused before, the bar has the keys: Left opens File's menu and
 /// Right Help's, each with its first row highlighted, a second Left or
 /// Right the next menu round the bar; Up, Down, Enter and Space do nothing.
 /// With an element focused before, no key reaches the bar. A title lit by a
-/// click takes no key, with nothing focused too (KQ-14.6).
+/// click takes no key, with nothing focused too (K567).
 #[gpui::test]
 fn the_keys_on_a_lit_empty_title(cx: &mut TestAppContext) {
     let r = kde();
@@ -2964,7 +2964,7 @@ fn press(cx: &mut VisualTestContext, at: gpui::Point<Pixels>, button: MouseButto
     redraw(cx);
 }
 
-/// Probe Q15 (KQ-15.1 to KQ-15.3): a title lit by a click, its menu with no
+/// Probe Q15 (K570 to K572): a title lit by a click, its menu with no
 /// rows, stays lit with the pointer on the bar's empty part, after a right
 /// press there too; a left press there lets it go, the focus where it was.
 /// With Help's menu open from the lit title, the pointer on the empty part
@@ -3024,7 +3024,7 @@ fn the_bars_empty_part_as_kdes(cx: &mut TestAppContext) {
     );
 }
 
-/// Probe Q15 (KQ-15.6): in File's menu opened by a click, with nothing
+/// Probe Q15 (K575): in File's menu opened by a click, with nothing
 /// focused before, Right lights View, whose menu has no rows, with nothing
 /// open; Right again opens Help's menu, its first row highlighted, and
 /// Right again File's, wrapping; Left goes round the other way, View lit in
@@ -3070,7 +3070,7 @@ fn the_arrows_walk_the_titles_and_light_the_empty_one(cx: &mut TestAppContext) {
     }
 }
 
-/// Probe Q15 (KQ-15.5, KQ-15.7, KQ-15.8): in a menu that does not scroll,
+/// Probe Q15 (K574, K576, K577): in a menu that does not scroll,
 /// Page Down and Page Up with no row highlighted do nothing, with one they
 /// go to the last and the first enabled row; Space on the submenu's row
 /// does nothing, Enter opens the submenu with its first row highlighted,

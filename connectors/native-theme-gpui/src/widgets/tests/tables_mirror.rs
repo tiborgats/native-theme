@@ -3512,7 +3512,7 @@ fn a_double_click_ends_the_wait_with_nothing_shown(base: &mut TestAppContext) {
     assert!((down - high).abs() < 0.5, "500 ms after it: {down}");
 }
 
-/// Probe Q13 (KQ-13.6) and probe Q14 (KQ-14.3), at kde-breeze's 400 ms, of
+/// Probe Q13 (K560) and probe Q14 (K564), at kde-breeze's 400 ms, of
 /// the left, the middle and the right button: after Down moved the current
 /// row from 2 to 3, a second press on row 2 within the
 /// interval is a double click that names row 2

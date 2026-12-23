@@ -1073,7 +1073,7 @@ pub struct Menu {
     parts: Option<(usize, MenuPartBounds)>,
     /// The bar a menu bar's menu opened from and its titles, as last laid:
     /// a press of another button than the left one on the bar's empty part
-    /// leaves the menu open (probe Q15, KQ-15.3).
+    /// leaves the menu open (probe Q15, K572).
     spared: Option<BarPlace>,
     inline: bool,
     /// Held by the first menu of a chain while it, or the submenu of one
@@ -1482,7 +1482,7 @@ impl Menu {
 
     /// Page Up or Page Down: the highlight moves to the farthest row that
     /// fits in view with the one it leaves, in a menu that does not scroll
-    /// the first or the last enabled row (probe Q15, KQ-15.5); with none
+    /// the first or the last enabled row (probe Q15, K574); with none
     /// highlighted nothing happens, as in `QMenu`.
     fn page(&mut self, forward: bool, cx: &mut Context<Self>) {
         let view = f32::from(self.scroll.bounds().size.height);
@@ -2693,13 +2693,13 @@ impl BarMenu {
 /// another title opens that title's menu or Escape reaches the bar; the
 /// pointer onto it with a menu open closes that menu and lights it, the
 /// focus going back where it was before the menu opened, as `QMenuBar`
-/// under Plasma (probe Q13, KQ-13.1 to KQ-13.3). A title lit by a press
-/// takes no key (probe Q14, KQ-14.6). One lit by the pointer from an open
+/// under Plasma (probe Q13, K555 to K557). A title lit by a press
+/// takes no key (probe Q14, K567). One lit by the pointer from an open
 /// menu, with nothing focused before, holds the focus: Left and Right open
 /// the menu before and after it, wrapping, its first row highlighted; Up,
-/// Down, Enter and Space do nothing; Escape lets it go (KQ-14.7). With a
+/// Down, Enter and Space do nothing; Escape lets it go (K568). With a
 /// field focused before, the field keeps the keys and the title stays lit
-/// (KQ-14.7).
+/// (K568).
 ///
 /// A menu built from a `gpui::Menu` ([`MenuBar::new`]) cannot say that a
 /// row is checkable and off, so it shows a box only on checked rows; give a
@@ -2875,10 +2875,10 @@ impl MenuBar {
     }
 
     /// Lights title `ix`, whose menu has no rows, with nothing under it
-    /// (KQ-13.1). An open menu closes, and the focus goes back where it was
+    /// (K555). An open menu closes, and the focus goes back where it was
     /// before the menu opened, the bar taking it where nothing had it, so the
-    /// bar's keys reach it (KQ-13.3, KQ-14.7); with none open the focus stays
-    /// where it is and the bar takes no key (KQ-13.1, KQ-13.2, KQ-14.6).
+    /// bar's keys reach it (K557, K568); with none open the focus stays
+    /// where it is and the bar takes no key (K555, K556, K567).
     fn light(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
         if self.open.is_some() {
             self.let_menu_go(cx);
@@ -3119,7 +3119,7 @@ impl Render for MenuBar {
                             cx.listener(move |this, _, window, cx| {
                                 window.prevent_default();
                                 cx.stop_propagation();
-                                // A lit title stays lit at a press (KQ-13.2).
+                                // A lit title stays lit at a press (K556).
                                 if lit == Some(ix) {
                                     return;
                                 }
@@ -3206,7 +3206,7 @@ impl Render for MenuBar {
             .child(recorder(move |bounds| bar_at.set(Some(bounds))))
             // A left press on the bar's empty part lets a lit title go, the
             // focus where it is; another button's changes nothing (probe
-            // Q15, KQ-15.1, KQ-15.2). A title takes its own press.
+            // Q15, K570, K571). A title takes its own press.
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {

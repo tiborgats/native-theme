@@ -6100,7 +6100,7 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
 - [ ] [toolkit] (limits, 2026-12-23: A drag starts at a straight-line move of more than 2 logical px from
       the press, where KDE's starts at \|dx\| + \|dy\| from the press more than `timings.drag_threshold_px`
       (10 by default)) gpui, a drag's start: Qt starts an item's or a text's drag where the Manhattan length
-      of the move from the press is more than `startDragDistance` (probe Q14, KQ-14.4, KQ-14.5: at 10,
+      of the move from the press is more than `startDragDistance` (probe Q14, K565, K566: at 10,
       (5, 5) and (10, 0) none, (5, 6), (6, 6) and (11, 0) one); gpui starts every `on_drag` where the straight
       distance from the press is more than its fixed `DRAG_THRESHOLD`, 2, which no element can change; the
       connector's one drag, a `TableMirror` column's resize handle, starts by gpui's, and whether
@@ -6109,8 +6109,8 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       with no release: the distance is a constant of gpui's element.
 - [ ] [toolkit] (limits, 2026-12-23: A popup lies at the window's device origin plus its own offset rounded,
       where KDE's lies at its global logical place times the scale rounded) gpui, a popup's device place: a
-      Qt popup's device origin is r(s × g), g its whole global logical place (probe Q13, KQ-13.4 on X11,
-      KQ-13.5 on KWin Wayland); W + r(s × (g − w)) misses wherever the two differ. Official GPUI draws the
+      Qt popup's device origin is r(s × g), g its whole global logical place (probe Q13, K558 on X11,
+      K559 on KWin Wayland); W + r(s × (g − w)) misses wherever the two differ. Official GPUI draws the
       connector's popups inside the window, GPUI Fast on X11 on a window of their own at the window's device
       origin plus r(s × the place in the window): both that form; GPUI Fast on Wayland hands the compositor a
       whole logical offset, KDE's form. Crate: gpui; size -; checked: gpui 0.3.0 `deferred`, gpui-fast-linux
