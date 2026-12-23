@@ -3059,17 +3059,6 @@ fn a_press_shows_the_current_row_one_double_click_later() -> TestResult {
     Ok(())
 }
 
-/// Probe Q6: a second press on row 6, shown in part, makes a double click
-/// with the first where it comes less than the double-click interval after
-/// it (K500: at the interval none) and within 5 logical pixels of it
-/// along each axis (K505: 5 px a double click, 6 none; probe Q10,
-/// K541: 4 right and 4 down one, 6 down none); one that makes none chooses
-/// nothing new and starts the wait anew from itself, at whose end the row
-/// is shown (K501), and a double click sends nothing and shows nothing.
-/// A key that moves the current row during the wait ends it, and a second
-/// press on the first press's row within the interval is a double click
-/// still: the current row stays where the key put it, nothing is sent and
-/// no wait starts (K504).
 /// A second press makes a double click within the theme's
 /// `timings.double_click_distance_px` of the first along each axis (12:
 /// 12 px right one, 13 none), and where the theme states none within iced's
@@ -3114,6 +3103,17 @@ fn the_double_click_distance_is_the_themes() -> TestResult {
     Ok(())
 }
 
+/// Probe Q6: a second press on row 6, shown in part, makes a double click
+/// with the first where it comes less than the double-click interval after
+/// it (K500: at the interval none) and within 5 logical pixels of it
+/// along each axis (K505: 5 px a double click, 6 none; probe Q10,
+/// K541: 4 right and 4 down one, 6 down none); one that makes none chooses
+/// nothing new and starts the wait anew from itself, at whose end the row
+/// is shown (K501), and a double click sends nothing and shows nothing.
+/// A key that moves the current row during the wait ends it, and a second
+/// press on the first press's row within the interval is a double click
+/// still: the current row stays where the key put it, nothing is sent and
+/// no wait starts (K504).
 #[test]
 fn a_second_press_is_a_double_click_within_the_interval_and_five_pixels() -> TestResult {
     let r = kde_dark(Direction::Ltr);

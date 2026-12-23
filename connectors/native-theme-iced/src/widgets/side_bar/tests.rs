@@ -576,6 +576,80 @@ fn presses_pair_as_qts_in_the_side_bar() -> TestResult {
     Ok(())
 }
 
+/// Probe Q14 (KQ-14.1, KQ-14.2) on KDE's page list, with the left, the
+/// middle and the right button alike, presses about 100 ms apart: a press
+/// on row 1, Down, a second press on row 1 within the double-click
+/// interval: the second is a double click and changes nothing, row 2
+/// stays chosen; Down from row 0, then two presses on row 3: the first
+/// chooses row 3, the second changes nothing.
+#[test]
+fn a_key_between_two_presses_leaves_the_keys_row_chosen() -> TestResult {
+    let r = kde();
+    let gap = iced_core::time::Duration::from_millis(100);
+    let start = iced_core::time::Instant::now();
+    let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, true);
+    for button in [
+        mouse::Button::Left,
+        mouse::Button::Middle,
+        mouse::Button::Right,
+    ] {
+        for (presses, want) in [([1, 1], vec![1, 2]), ([3, 3], vec![1, 3])] {
+            let what = format!("{button:?}, {presses:?}");
+            let (mut window, chosen) = twenty(&r)?;
+            let _ = window.redraw_at(start);
+            let (_, rows) = nodes(&window);
+            let centre = |i: usize| -> Result<Point, String> {
+                Ok(rows.get(i).ok_or(format!("no row {i}"))?.bounds().center())
+            };
+            let points = [centre(presses[0])?, centre(presses[1])?];
+            let rebuilt = |window: &mut Window<'static>| -> TestResult {
+                let selected = chosen.borrow().last().copied().unwrap_or_default();
+                let push = Rc::clone(&chosen);
+                let rows = (0..20).map(|_| ListRow::new(label("Row")));
+                window.rebuild(
+                    SideBar::new(&r, rows, selected, move |i| push.borrow_mut().push(i))?
+                        .id(widget::Id::new(ID))
+                        .into(),
+                );
+                Ok(())
+            };
+            let click = |window: &mut Window<'static>, point: Point| {
+                let pressed = Event::Mouse(mouse::Event::ButtonPressed(button));
+                let _ = send(window, pressed, at(point));
+                let released = Event::Mouse(mouse::Event::ButtonReleased(button));
+                let _ = send(window, released, at(point));
+            };
+            let mut when = start;
+            if presses[0] == 1 {
+                click(&mut window, points[0]);
+                rebuilt(&mut window)?;
+                when += gap;
+                let _ = window.redraw_at(when);
+            } else {
+                window.focus(ID);
+            }
+            assert!(
+                send(&mut window, down.clone(), mouse::Cursor::Unavailable),
+                "{what}: Down"
+            );
+            rebuilt(&mut window)?;
+            when += gap;
+            let _ = window.redraw_at(when);
+            if presses[0] == 3 {
+                click(&mut window, points[0]);
+                rebuilt(&mut window)?;
+                when += gap;
+                let _ = window.redraw_at(when);
+            }
+            click(&mut window, points[1]);
+            rebuilt(&mut window)?;
+            let _ = window.redraw_at(when + gap);
+            assert_eq!(*chosen.borrow(), want, "{what}");
+        }
+    }
+    Ok(())
+}
+
 /// Page Down and Page Up choose the row a page down or up, a page being
 /// the whole rows the panel shows less one, as a list's, and the side bar
 /// scrolls the least that shows it whole; Control changes nothing (probe

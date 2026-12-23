@@ -596,6 +596,16 @@ What core round 32 built from probe Q10 (`kde-measure/batch/q10-rows.md`; K537 t
 | native-theme src/reader/kde.rs, `qt_double_click_distance`; src/motion.rs, `UiTimings::double_click_distance_px` | `QT_DBL_CLICK_DIST` below 0 or above 12 is stated as read, its effect on input unmeasured | M | K545 read Qt's `mouseDoubleClickDistance` as -3 for "-3" and 1000 for "1000", and the reader states them so; real presses were tried at 0, 1 and 5 (K546) and 2, 5 and 12 (K541, K543) alone, so what a negative distance or one of 1000 does to a double click (none at all, or every second press within the interval) was not run; nor a value above 1000. The reader also takes a leading zero (`07` as 7) and the ends -2147483648 and 2147483647 as written, as Qt's whole-number parse is believed to take them; K545 read none of the three, so that is not verified | native-theme | S | NEW | K545, K546; the test `qt_s_double_click_distance_variable_is_read`; Run: K546's case `dist m5` at `QT_DBL_CLICK_DIST` -3 and 1000 with moves 0, 1, 5, 6 and 999, and K545's read-back at `07`, -2147483648 and 2147483647 | 0.8.3 |
 | native-theme src/kde/mod.rs, `icon_theme`; src/presets/kde.rs, the icon theme | An empty `[Icons] Theme` gives the scheme's own icon theme | M | K548: KConfig takes an empty `[Icons] Theme` as a value, it hides a name below it, and Qt then reports the theme `hicolor` (its fallback `breeze`); the KDE reader states no theme and `kde-breeze` lays its scheme's own, `breeze` or `breeze-dark`, and the icon theme's detection reports none. Which glyphs Qt draws then was not shown (the probe's pixmap colours were alike in every layout), so whether `breeze-dark` in the dark scheme differs from what Qt draws was not read | native-theme | S | NEW | K548; the tests `an_empty_icon_theme_hides_the_files_below` and `kde_takes_an_empty_theme_as_a_value_that_hides_the_files_below`; Run: K548's case `icons` with the user's `Theme=` empty in the dark scheme, comparing the drawn pixmaps of icons breeze and breeze-dark draw apart | 0.8.3 |
 
+## Probe Q14 in iced (2026-12-23)
+
+Not read from a comment: probe Q14 (kde-measure batch q14-rows.md, KQ-14.4 to KQ-14.7) against iced's menu bar and the one
+widget of iced that waits for a distance before it drags.
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| native-theme-iced src/widgets/menu.rs, `Titles`, `Delayed` | iced's menu bar takes no key but Escape | E | KDE's bar, its empty title lit by a move from an open menu with no widget focused, holds the keys (KQ-14.7): Left opens the title before it, Right the one after, each with its first entry active, a second Left or Right moving on round the bar; Up, Down, Return, Enter, Space and Alt do nothing; Escape clears it. `iced_aw` 0.14.1's `Menu` and `MenuBar` handle no key, and the connector's wrapper takes Escape alone (K556, K557), so there Left and Right open nothing, and in an open menu no key moves the active entry. With a focused text field KDE gives the bar no key and two Escapes leave the title lit (KQ-14.7); the connector's Escape clears it, as a widget is handed no focus of another (iced_core 0.14.0 `Widget::update`). A title lit by a click takes no key and Escape leaves it lit, as KDE's (KQ-14.6) | iced | L | NEW | probe Q14 (KQ-14.6, KQ-14.7); iced_aw 0.14.1 `src/widget/menu/` (no `keyboard`); `Titles::update`, `Delayed::update` | 0.8.3 |
+| native-theme-iced src/widgets.rs, `pane_grid_lines`; iced's `PaneGrid` | iced's pane grid drags a pane past its own 10 px in a straight line, not past the theme's `timings.drag_threshold_px` counted as \|dx\| + \|dy\| | U | KDE starts a drag where \|dx\| + \|dy\| from the press is more than `StartDragDist`, kde-breeze's `timings.drag_threshold_px` (KQ-14.4 a `QListWidget`, KQ-14.5 a `QLineEdit`, at 10, 64 of 64 trials each: (5, 5) and (10, 0) none, (5, 6), (6, 6) and (11, 0) one, counted from the press, not along the path). iced's `PaneGrid` draws a picked pane dragged, and drops it at the release, only where the pointer lies more than `DRAG_DEADBAND_DISTANCE`, 10, from the press in a straight line (iced_widget 0.14.2 `src/pane_grid.rs`, `update` and `draw`): (6, 6), 8.49 away, starts KDE's drag and not iced's, and a theme's other threshold is not used. The constant is private and `PaneGrid` has no setter. No other widget of iced or `iced_aw` waits for a distance before a drag (their sliders, scroll bars and text selections follow the pointer from the press), and the connector's own widgets start no drag | iced | - | NEW | probe Q14 (KQ-14.4, KQ-14.5); iced_widget 0.14.2 and iced_aw 0.14.1 searched for a drag distance | - |
+
 ## Counts
 
 The second row of design run 13 is sized by part; four NEW rows of class E on gpui's tables (a screen reader, the rows
@@ -605,13 +615,13 @@ column.
 
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
-| E | 122 | 71 | 25 | 27 | 13 |
+| E | 123 | 72 | 25 | 27 | 14 |
 | M | 35 | 28 | 25 | 2 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
-| U | 35 | 32 | 0 | 0 | 0 |
+| U | 36 | 33 | 0 | 0 | 0 |
 | D | 68 | 55 | 0 | 0 | 0 |
 | F | 38 | 16 | 0 | 1 | 0 |
-| all | 303 | 202 | 50 | 30 | 14 |
+| all | 305 | 204 | 50 | 30 | 15 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector
