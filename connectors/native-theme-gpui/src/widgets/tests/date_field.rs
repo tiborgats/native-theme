@@ -652,6 +652,42 @@ fn at_three_quarters_the_names_line_is_one_device_row_at_the_scale(base: &mut Te
     }
 }
 
+/// At 2.5 the line under the names, a pen 1 logical pixel wide centred 1
+/// above the row's bottom, covers the device rows whose centres it covers
+/// (kde-more.md K242): from 3.75 to 1.25 device rows above the row's
+/// bottom, k, the three rows k − 4 to k − 2, where the line's box laid by
+/// gpui gave two before review 15's M2 (review 16, minor 2).
+#[gpui::test]
+fn at_two_and_a_half_the_names_line_covers_three_device_rows(cx: &mut TestAppContext) {
+    let scale = 2.5_f32;
+    let r = kde();
+    let line = r
+        .colors
+        .view
+        .foreground
+        .map(crate::hsla)
+        .expect("kde-breeze's");
+    let (cx, _) = opened(cx, Some(&r), DateLocale::default());
+    cx.simulate_scale_factor_change(scale);
+    redraw(cx);
+    let names = bounds(cx, "native-calendar-names");
+    let bottom = (f32::from(names.bottom()) * scale).round();
+    let area = names.scale(scale);
+    let drawn: Vec<_> = cx.update(|window, _| {
+        scene_read::scene_quads(window)
+            .into_iter()
+            .filter(|q| area.contains(&q.bounds.center()))
+            .filter(|q| {
+                q.background
+                    .as_solid()
+                    .is_some_and(|c| c.h == line.h && c.s == line.s && c.l == line.l)
+            })
+            .map(|q| (q.bounds.top().0, q.bounds.bottom().0))
+            .collect()
+    });
+    assert_eq!(drawn, [(bottom - 4.0, bottom - 1.0)], "the line's rows");
+}
+
 /// At 0.5 and 0.3 the line under the names is painted on the row the names'
 /// ground leaves for it (`NamesRows`), the ground's whole rows ending above
 /// it, in rows of four heights (review 15, M2: the line's own box, half a

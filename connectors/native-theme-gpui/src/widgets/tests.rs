@@ -2465,9 +2465,13 @@ fn device_scale_is_the_scales_shortest_decimal() {
 /// (probe G3, KG-3.1): KDE places K269's title ink continuously, at s × its
 /// logical place, where gpui lays the text's box on a device pixel and
 /// rounds each glyph's device origin to a whole row (`Window::paint_glyph`,
-/// `SUBPIXEL_VARIANTS_Y` 1): text laid at 10, 10.25 and 10.5 at 0.8, 8, 8.2
-/// and 8.4 device rows, has its glyphs on one row each time. GPUI Fast only,
-/// whose test text system paints glyphs ([`scene_read::PaintedGlyphs`]).
+/// `SUBPIXEL_VARIANTS_Y` 1): each glyph's top lies on a whole device row
+/// (the `fract` check, the glyph rule itself). That the text laid at 10,
+/// 10.25 and 10.5 at 0.8, 8, 8.2 and 8.4 device rows, lands on one row each
+/// time shows gpui's rounding of the stated top before layout (the limits
+/// row 'gpui lays each length on a device pixel'), not the glyph rule.
+/// GPUI Fast only, whose test text system paints glyphs
+/// ([`scene_read::PaintedGlyphs`]).
 #[cfg(feature = "gpui-fast")]
 #[gpui::test]
 fn below_one_gpui_places_a_glyph_on_a_whole_device_row(base: &mut TestAppContext) {
@@ -2508,7 +2512,7 @@ fn below_one_gpui_places_a_glyph_on_a_whole_device_row(base: &mut TestAppContext
     assert_eq!(
         (tops[0], tops[1], tops[2]),
         (tops[0], tops[0], tops[0]),
-        "one row for 8, 8.2 and 8.4 device rows"
+        "one row for 8, 8.2 and 8.4 device rows, the tops rounded before layout"
     );
 }
 

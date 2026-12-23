@@ -575,6 +575,10 @@ impl ScrollSeen {
     /// (probe Q6, KQ-6.4: at 250, 400 and 900 ms the scroll came 333 to 371,
     /// 475 to 527 and 950 to 1052 ms after the press, the same whether the
     /// button was held 40 or 200 ms).
+    ///
+    /// The length is a fact of every connector's lists and tables, which
+    /// the core is to state next to `timings.double_click_ms`; this goes
+    /// for that function once the core has it.
     #[must_use]
     pub fn wait(double_click_ms: u32) -> std::time::Duration {
         std::time::Duration::from_millis(u64::from(double_click_ms) + 100)
@@ -587,8 +591,9 @@ impl ScrollSeen {
     }
 
     /// The view's scroll offsets `now`, none where they cannot be read, as
-    /// the view is drawn at `scale`: whether it scrolled since it was last
-    /// drawn, which ends the wait. A scroll is a move of half a device pixel
+    /// the view is drawn at `scale`: whether it stands elsewhere than at the
+    /// press ([`ScrollSeen::at`]), or than at the first frame after the last
+    /// [`ScrollSeen::forget`], which ends the wait. A scroll is a move of half a device pixel
     /// or more: a press on a scroll bar's handle that does not move it sets
     /// the offset again from the handle's place, a few bits off, and ends
     /// nothing (K363). Where nothing was seen yet ([`ScrollSeen::forget`]),

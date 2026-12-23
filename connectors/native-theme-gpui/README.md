@@ -965,8 +965,9 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   item, and scroll nothing (K289). A press on a row of a `TablePlace`
   table, of any button and with Control or Shift too, scrolls nothing: the
   double-click interval and 100 ms later (`timings.double_click_ms`,
-  `widgets::ScrollSeen::wait`, counted from the press, a second press starting
-  it anew; probe Q6, KQ-6.4) the view scrolls the least whole
+  `widgets::ScrollSeen::wait`, counted from the press, a second press that
+  makes no double click starting it anew; probe Q6, KQ-6.4, at 250, 400
+  and 900 ms) the view scrolls the least whole
   rows that show the item then current, wherever a sort, a move, an insert
   or a removal took it, as KDE's views do (kde-more.md K348, K303, K362,
   K363); any key the table receives with the focus, one that changes
@@ -976,16 +977,23 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   the focus out included, nor a press on the scroll bar's handle released
   where it was pressed (a move under half a device pixel is no scroll); a
   press on a disabled row or below the rows starts none, and a theme that
-  states no interval none. A press on component's scroll bar, which it
-  lays over the rows' far end, is the bar's, not the row's under it.
+  states no interval none. A second press of the same button on the same
+  cell, less than the interval after the first press and within 5 px of
+  it, is a double click: it changes neither the current cell nor the
+  selection and ends the wait with nothing scrolled (probes Q1 and Q6,
+  KQ-1.2, KQ-6.1 to KQ-6.6). A press on component's scroll bars, which it
+  lays over the rows' far end and over the table's bottom, is the bar's,
+  not the row's under it.
   Escape on a focused `TablePlace` table changes neither the current cell
   nor the selection, and the table keeps the focus, as KDE's views do
   (kde-more.md K381), where gpui-component's table clears its
-  selection; with nothing selected the key goes on as component lets it.
+  selection; with nothing selected the key goes on as component lets it;
+  in a dialog it closes the dialog, the selection kept (probe G5,
+  KG-5.1).
   A modifier pressed alone ends the wait as a key does; a key's release,
   Control's after Control and a press too, ends nothing (probe G4,
-  KG-4.1). Not measured: an interval other than 400 ms; a scroll put back
-  before the next frame is not seen. A press on an enabled row's header in a cell-selecting
+  KG-4.1). A scroll put back before the next frame is not seen. A press
+  on an enabled row's header in a cell-selecting
   table is gpui-component's: it selects the row and scrolls it into view
   at once, with no wait (Qt's row headers are a widget of their own, not
   measured). Two of KDE's

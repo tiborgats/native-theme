@@ -3652,8 +3652,15 @@ fn escape_on_a_table_in_a_dialog_closes_the_dialog(base: &mut TestAppContext) {
         cx.run_until_parked();
         redraw(cx);
         assert!(closed.get(), "cells {cells}: Escape closed the dialog");
-        let after = cx.update(|_, cx| state.read(cx).selection());
-        assert_eq!(after, selected, "cells {cells}: the selection kept");
+        let after = cx.update(|_, cx| {
+            let table = state.read(cx);
+            (table.delegate().current().get(), table.selection())
+        });
+        assert_eq!(
+            after,
+            (Some((2, 1)), selected),
+            "cells {cells}: the current cell and the selection kept"
+        );
     }
 }
 
