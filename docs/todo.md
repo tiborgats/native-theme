@@ -4978,15 +4978,17 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       than once a notch; macOS was not read. Other desktops are 0.8.4's (the release split of 2026-12-14).
       Crate: gpui; size S; checked: Read gpui_platform_windows' and gpui_platform_macos' wheel events; measure
       a notch on each; release in the sorting: 0.8.4.
-- [ ] [error 0.8.3] (limits, design run 15: A column's index is told from the left) gpui's tables right to
-      left, a screen reader: A column's index is told from the left. Right to left `widgets::TableMirror` lays
-      the application's first column at the right (K246), and gpui-component tells assistive technology the
-      index it lays, counted from the left: the rightmost column is told as the last. The mirror cannot reach
-      it: the index is component's own (`TableState::a11y_cell`, and `render_th`'s
-      `aria_column_index(col_ix)`). Crate: gpui; size -; checked: gpui-component 1.0.0 table/state.rs
-      `a11y_cell`, `render_th`; reviews/design-gpui-table-rtl.md, What stays; release in the sorting: -.
-      Entered for 0.8.3, the KDE release: an error is fixed in its release, or shown the toolkit's by a trial
-      that is written down (the rationale's C13).
+- [ ] [toolkit] (limits, design run 15: A column's index is told from the left) gpui's tables right to left, a
+      screen reader: A column's index is told from the left. Right to left `widgets::TableMirror` lays the
+      application's first column at the right (K246), and gpui-component tells assistive technology the index
+      it lays, counted from the left: the rightmost column is told as the last. Tried: the index is set on
+      component's own element round the delegate's content (`TableState::a11y_cell`, and `render_th`'s
+      `aria_column_index(col_ix)`), after the delegate returns, and no delegate method is asked for it; the
+      trial reads the window's accessibility tree: right to left the headers of the application's columns 0,
+      1, 2 are told 2, 1, 0. Crate: gpui; size -; checked: gpui-component 1.0.0 table/state.rs `a11y_cell`,
+      `render_th`; the tests `right_to_left_a_columns_told_index_is_its_laid_one`,
+      `left_to_right_a_columns_told_index_is_its_own`; release in the sorting: -. `[toolkit]`: class U with no
+      release, what was tried and what stopped it being the row's own (the rationale's C13).
 - [ ] [error 0.8.3] (limits, design run 15: The rows end at the last column's far edge) gpui's tables right to
       left, under a theme whose rows run across the view (`list.rows_end_at_last_column` not `true`): The rows
       end at the last column's far edge, the header's empty area beside them, as under kde-breeze. K256's two

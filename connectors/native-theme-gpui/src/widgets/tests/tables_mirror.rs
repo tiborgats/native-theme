@@ -318,6 +318,64 @@ fn mirror_window(cx: &mut TestAppContext, room: Room, held: Held) -> &mut Visual
     mirror_window_asked(cx, room, held, Rc::default())
 }
 
+/// The column index each column's header tells assistive technology, by
+/// the application's column, from the window's accessibility tree.
+fn told_column_indices(cx: &mut VisualTestContext) -> Vec<Option<u64>> {
+    cx.simulate_accessibility_activation();
+    redraw(cx);
+    let json = cx
+        .update(|window, _| window.debug_a11y_tree_json())
+        .expect("the tree is built");
+    let tree: serde_json::Value = serde_json::from_str(&json).expect("the tree is json");
+    let heads: Vec<_> = tree["nodes"]
+        .as_object()
+        .expect("the tree has nodes")
+        .values()
+        .map(|node| &node["aria"])
+        .filter(|aria| aria["role"] == "ColumnHeader")
+        .collect();
+    (0..WIDTHS.len())
+        .map(|col| {
+            let name = format!("Column {col}");
+            heads
+                .iter()
+                .find(|aria| aria["label"].as_str() == Some(name.as_str()))
+                .and_then(|aria| aria["column_index"].as_u64())
+        })
+        .collect()
+}
+
+/// The trial of the limits row "gpui's tables right to left, a screen
+/// reader": gpui-component tells each column the index it lays it at,
+/// counted from the left (`TableState::render_th` and `a11y_cell`,
+/// `aria_column_index(col_ix)`, on its own element round the delegate's
+/// content), so right to left the application's first column, laid at the
+/// right, is told as the last. The mirror maps the label it is asked for
+/// ([`TableMirror`]'s `cell_label`) but is never asked the index.
+#[gpui::test]
+fn right_to_left_a_columns_told_index_is_its_laid_one(cx: &mut TestAppContext) {
+    let rtl = mirror_window(cx, Room::placed(400.), Held::default());
+    assert_eq!(
+        told_column_indices(rtl),
+        [Some(2), Some(1), Some(0)],
+        "right to left"
+    );
+}
+
+/// Left to right the told index is the application's column.
+#[gpui::test]
+fn left_to_right_a_columns_told_index_is_its_own(cx: &mut TestAppContext) {
+    let ltr = mirror_window(
+        cx,
+        Room {
+            rtl: false,
+            ..Room::placed(400.)
+        },
+        Held::default(),
+    );
+    assert_eq!(told_column_indices(ltr), [Some(0), Some(1), Some(2)]);
+}
+
 /// The ruling's test 1 (K246): right to left in a room wider than the
 /// columns the application's first column stands at the room's right
 /// edge, the second at its left and the third left of that, header and
