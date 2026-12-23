@@ -3832,6 +3832,22 @@ and many have since drifted, as the archive's [README](README.md) warns.
       a scroll or a double click ending the wait (44cf48575, test
       `a_pressed_sidebar_item_is_shown_whole_the_interval_and_100_ms_later`); the limits row is class D.
 
+- [x] [error 0.8.3] (limits, design run 15: A cell-selecting table's strip of row headers stays at the left)
+      gpui's tables right to left, the row headers: A cell-selecting table's strip of row headers stays at the
+      left. K246 has a table's row titles at the right right to left; gpui-component lays its strip of row
+      headers first in the header and in every row (`render_table_header`, `render_table_row`,
+      `render_row_header_cell`). Reversing the rows by style would step the keys out of order with pinned
+      columns. The crate neither themes nor shows the strip today. Crate: gpui; size -; checked:
+      gpui-component 1.0.0 table/state.rs `render_table_header`, `render_table_row`;
+      reviews/design-gpui-table-rtl.md, What stays; release in the sorting: -.
+  *Closed 2026-12-23, fixed (b72ac5d69):* in a `TablePlace` the mirror draws the strip in each row's element
+      at the side of the application's first column, at the right right to left, in the header's fill with
+      the header separator's line (K221), and keeps gpui-component's own off; `TableSource::row_headers` asks
+      whether a table has it (design D, Question 2; tests `the_strip_of_row_headers_stands_beside_the_first_column`,
+      `right_to_left_the_strip_stands_beside_a_pinned_column_and_does_not_scroll`); outside a place the
+      strip is gpui-component's, at the left, and the limits row is class F. The showcase's cell-selecting
+      table with the strip is not built yet.
+
 - [x] [measure 0.8.3] (limits, design run 15: With no current item a table's Tab) gpui's tables and lists, keys with no
       current item, and a right press: With no current item Tab, Control and Tab, and Control with Left or
       Right make the first cell current (Control and Tab in a table that selects cells, and Control with Left

@@ -5141,17 +5141,20 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `render_th`; the tests `right_to_left_a_columns_told_index_is_its_laid_one`,
       `left_to_right_a_columns_told_index_is_its_own`; release in the sorting: -. `[toolkit]`: class U with no
       release, what was tried and what stopped it being the row's own (the rationale's C13).
-- [ ] [error 0.8.3] (limits, design run 15: The rows end at the last column's far edge) gpui's tables right to
+- [ ] [measure 0.8.4] (limits, design run 15: The rows end at the last column's far edge) gpui's tables right to
       left, under a theme whose rows run across the view (`list.rows_end_at_last_column` not `true`): The rows
-      end at the last column's far edge, the header's empty area beside them, as under kde-breeze. K256's two
-      fields: left to right `widgets::TablePlace` follows `list.rows_end_at_last_column`, the table taking the
+      end at the last column's far edge, the header's empty area beside them, as under kde-breeze. Needs where
+      a table's rows end on GNOME, macOS and Windows, left to right and right to left; kde-breeze, the one
+      preset that states the field, is drawn as K256 measured, and no bundled preset states `false` (design D,
+      Question 2). K256's two fields: left to right `widgets::TablePlace` follows `list.rows_end_at_last_column`, the table taking the
       room where it is not `true`. Right to left the rows would run on to the room's left edge, but
       gpui-component lays its box after the last column (`TableDelegate::render_last_empty_col`) at its own
       end, the right, which is beside the application's first column there; the mirror lays it zero-wide and
-      the place stands the table at the room's right. Crate: gpui; size -; checked: gpui-component 1.0.0
-      table/state.rs `render_table_row`, table/delegate.rs `render_last_empty_col`; `table.rs` `TablePlace`;
-      release in the sorting: -. Entered for 0.8.3, the KDE release: an error is fixed in its release, or
-      shown the toolkit's by a trial that is written down (the rationale's C13).
+      the place stands the table at the room's right. The route, not tried: the mirror pads each row at its
+      left by the room less the columns and the strip, in an element that lays the table after it knows its
+      own width (about 2 rounds where a preset states `false`). Other desktops are 0.8.4's (the release split
+      of 2026-12-14). Crate: gpui; size -; checked: gpui-component 1.0.0 table/state.rs `render_table_row`,
+      table/delegate.rs `render_last_empty_col`; `table.rs` `TablePlace`; release in the sorting: 0.8.4.
 - [ ] [toolkit] (limits, design run 15: A `TablePlace` table's Control and a press turn the row over also
       where the application set `TableState::select_on_modifier_click(false)`) gpui's tables, Control and a
       press where the application turned modifier clicks off: A `TablePlace` table's Control and a press turn
@@ -5177,16 +5180,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       states `true`, the others nothing). Crate: gpui; size -; checked: `table_parts.rs` `TableLook::of`,
       `TableCell`; release in the sorting: -. `[toolkit]`: class U with no release, what was tried and what
       stopped it being the row's own (the rationale's C13).
-- [ ] [error 0.8.3] (limits, design run 15: A cell-selecting table's strip of row headers stays at the left)
-      gpui's tables right to left, the row headers: A cell-selecting table's strip of row headers stays at the
-      left. K246 has a table's row titles at the right right to left; gpui-component lays its strip of row
-      headers first in the header and in every row (`render_table_header`, `render_table_row`,
-      `render_row_header_cell`). Reversing the rows by style would step the keys out of order with pinned
-      columns. The crate neither themes nor shows the strip today. Crate: gpui; size -; checked:
-      gpui-component 1.0.0 table/state.rs `render_table_header`, `render_table_row`;
-      reviews/design-gpui-table-rtl.md, What stays; release in the sorting: -. Entered for 0.8.3, the KDE
-      release: an error is fixed in its release, or shown the toolkit's by a trial that is written down (the
-      rationale's C13).
 - [ ] [toolkit] (limits, design run 15: The box stands up to 1 device pixel from Breeze's fractional height)
       gpui's combo box through `geometry::select` and `geometry::combobox`, at 1.25 and 1.5: The box stands up
       to 1 device pixel from Breeze's fractional height at 1.25 and up to 1.5 at 1.5. The refinement lays
