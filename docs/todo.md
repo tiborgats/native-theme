@@ -4544,6 +4544,25 @@ Checklist of likely needed PRs (discover exact gaps during connector work):
       Its place is those crates' next upgrade, as G4's sweep is the gpui
       connector's.
 
+### iced: a fade of a property its part does not mix is not named
+
+- [ ] [error 0.8.3] iced's widgets draw a part's stated fades on its fill and line (the focus
+      frame's too where a part has one) and change everything else at once
+      (`connectors/native-theme-iced/src/fade.rs`, `faded_look`), and
+      `widgets::transitions_unmapped` names only a transition or fade whose timing draws no
+      curve (`fade.rs`, `Motion::of`, the `UNDRAWN` list). A fade a theme states on a
+      property the part does not mix (its corners, its padding) so changes at once unnamed,
+      where gpui's `widgets::fades_unmapped` names it at its home
+      (`connectors/native-theme-gpui/src/widgets/mod.rs`, its doc). The same report is due
+      in iced: a `widgets::fades_unmapped` of the same name and signature, or
+      `transitions_unmapped` extended to such fades with its doc saying so, and then
+      `scripts/connector_parity_exceptions.toml`'s iced entry for `fades_unmapped` goes or
+      names the other function. None of the presets states such a fade (kde-breeze's are
+      fills and lines), so nothing shipped draws wrong; a theme of the application's does.
+      egui needs none: its widgets ask each part's motion and each property's states
+      themselves (`connectors/native-theme-egui/src/fades.rs`, `Motion::of`,
+      `FlagFades::states`). Found 2026-12-23 (gpui round 15, item 6).
+
 ### Showcases: a gate for one showcase's citations of another's lines
 
 - [ ] [wish] (backlog 5100) The egui and iced showcases cite the gpui showcase's own lines

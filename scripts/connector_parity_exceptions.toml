@@ -181,7 +181,7 @@ reason = "gpui's theme-drawn controls draw their focus ring themselves, so its `
 connector = "iced"
 name = "widgets::fades_unmapped"
 kind = "absent"
-reason = "gpui's theme-drawn widgets play their transitions and fades themselves, so its `widgets` module names the ones they do not draw as stated: `transitions_unmapped` those whose timing draws no curve, `fades_unmapped` those too and a fade naming a property its part does not mix, such as its corners, or a property of a part drawn by its `transition` alone (connectors/native-theme-gpui/src/widgets/mod.rs, the two functions' docs). iced's widgets name both kinds whose timing draws no curve in one list, its own `widgets::transitions_unmapped` (connectors/native-theme-iced/src/widgets/appear.rs, re-exported by src/widgets.rs); it has no list of its own for fades"
+reason = "gpui's theme-drawn widgets play their transitions and fades themselves, so its `widgets` module names the ones they do not draw as stated: `transitions_unmapped` those whose timing draws no curve, `fades_unmapped` those too and a fade naming a property its part does not mix, such as its corners, or a property of a part drawn by its `transition` alone (connectors/native-theme-gpui/src/widgets/mod.rs, the two functions' docs). iced's widgets name both kinds whose timing draws no curve in one list, its own `widgets::transitions_unmapped` (connectors/native-theme-iced/src/widgets/appear.rs, re-exported by src/widgets.rs); it has no list of its own for fades, and a fade of a property its part does not mix goes unnamed there, which is due in 0.8.3 (docs/todo.md, *iced: a fade of a property its part does not mix is not named*)"
 
 [[exception]]
 connector = "egui"
