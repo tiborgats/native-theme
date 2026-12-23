@@ -3982,6 +3982,7 @@ fn a_text_field_s_focus_outline_wins_over_its_hover_outline() {
         None,
         (typography.body.line_height, None),
         None,
+        TextStyle::default(),
         Motion::Scaled(1.0),
     );
     let stroke = |state| field.field(state).stroke;
@@ -8400,8 +8401,11 @@ fn a_hovered_disabled_row_shows_k275_s_pixels() -> TestResult {
 }
 
 /// A field's helper text is the window's inactive text, the Disabled group's
-/// in a disabled field; its size is not measured and stays unstated
-/// (kde-more.md K229, measured).
+/// in a disabled field (kde-more.md K229, measured); a single-line field's is
+/// the body font, Noto Sans 10 pt, 18 high, in every state, its baseline 5
+/// below its box's centre, the body's 5.046875 rounded (K333, measured), with
+/// no leading, as Qt Quick lays it (K324); a text area's size is not measured
+/// and stays unstated.
 #[test]
 fn the_helper_text_is_the_window_s_inactive_text() {
     for (theme, [rest, disabled]) in both_schemes()
@@ -8409,7 +8413,8 @@ fn the_helper_text_is_the_window_s_inactive_text() {
         .zip([[0x707d8a, 0xb8bfc5], [0xa1a9b1, 0x4a4e53]])
     {
         let scheme = theme.context.scheme;
-        for input in [&theme.input, &theme.text_area] {
+        let body = &theme.typography.body;
+        for (input, sized) in [(&theme.input, true), (&theme.text_area, false)] {
             for (state, want) in [
                 (WidgetState::NONE, rest),
                 (WidgetState::FOCUSED, rest),
@@ -8418,7 +8423,24 @@ fn the_helper_text_is_the_window_s_inactive_text() {
             ] {
                 let text = input.helper_text(state);
                 assert_eq!(text.color, hex(want), "{scheme:?} {state:?}");
-                assert!(!text.stated.contains(TextStated::SIZE_PX), "{state:?}");
+                assert_eq!(
+                    text.stated.contains(TextStated::SIZE_PX),
+                    sized,
+                    "{state:?}"
+                );
+                if sized {
+                    assert_eq!(
+                        (&*text.family, text.size_px, text.weight, text.line_height),
+                        ("Noto Sans", body.size_px, 400, 18.0),
+                        "{scheme:?} {state:?}"
+                    );
+                    assert_eq!(body.defined_size, Some(FontSize::Pt(10.0)));
+                    assert!(text.stated.contains(TextStated::LINE_HEIGHT));
+                    assert_eq!(
+                        (text.line_gap, text.centre_baseline),
+                        (Some(0.0), Some(5.046875))
+                    );
+                }
             }
         }
     }

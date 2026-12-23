@@ -1141,7 +1141,17 @@
     },
     "helper_text": {
       "base": {
-        "color": "#a1a9b1"
+        "family": "Noto Sans",
+        "color": "#a1a9b1",
+        "size_px": 13.0,
+        "weight": 400,
+        "style": "normal",
+        "line_height": 18.0,
+        "defined_size": {
+          "pt": 10.0
+        },
+        "centre_baseline": 5.046875,
+        "line_gap": 0.0
       },
       "rules": [
         {
