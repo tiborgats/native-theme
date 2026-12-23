@@ -5101,3 +5101,16 @@ platform (`native-theme/src/watch/`).
       scale and the style its `centre_baseline` (tests `the_line_lies_where_kdes_qt_lays_it`,
       `a_fallback_faces_line_lies_by_its_own_figures`); the row is D; an entry's label a row low against K613
       is a row of its own.
+
+- [x] [error 0.8.3] (limits, 2026-12-23: An entry's letters stand a row lower in the 29 px entry than KDE's)
+      native-theme-iced `widgets::menu`, an entry's label: under kde-breeze, Noto Sans 10, scale 1, `&New`'s
+      ink starts on row 11 of its entry where K613 records KDE's on row 10, and its mnemonic's line, laid on
+      the label's baseline, on row 22 where KDE's is 21 (rows 43 and 44 against 42 and 43 at 2); the line lies
+      11 rows under the ink's first as KDE's, so the label's baseline in the entry differs. Trace the entry's
+      place of its label (its middle, `menu.item_label`'s `centre_baseline`) against K613's entry rect. Crate:
+      iced; size S; checked: the test `the_line_lies_where_kdes_qt_lays_it` (iced round 39) against K613;
+      release in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (iced round 40, 056ce09b3):* an entry's text line is centred between its paddings by
+      whole pixels, the odd pixel above it (K181), its baseline the line's top plus half the line plus
+      `centre_baseline` cut to 1/64 px (K188, QU's entry baselines); `&New`'s ink from row 10, its line on row 21
+      (42 and 43 at 2), as K613's (test `the_line_lies_where_kdes_qt_lays_it`); the row is D.

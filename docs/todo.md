@@ -5569,14 +5569,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       (K559). Ask iced for the client area's (inner) position. Crate: iced; size -; checked: K558, K559,
       KQ-W-5 to KQ-W-7; the test `a_popup_lies_where_kdes_does_beside_a_window_at_a_stated_origin`; release in
       the sorting: closed when iced gives a window's inner position.
-- [ ] [error 0.8.3] (limits, 2026-12-23: An entry's letters stand a row lower in the 29 px entry than KDE's)
-      native-theme-iced `widgets::menu`, an entry's label: under kde-breeze, Noto Sans 10, scale 1, `&New`'s
-      ink starts on row 11 of its entry where K613 records KDE's on row 10, and its mnemonic's line, laid on
-      the label's baseline, on row 22 where KDE's is 21 (rows 43 and 44 against 42 and 43 at 2); the line lies
-      11 rows under the ink's first as KDE's, so the label's baseline in the entry differs. Trace the entry's
-      place of its label (its middle, `menu.item_label`'s `centre_baseline`) against K613's entry rect. Crate:
-      iced; size S; checked: the test `the_line_lies_where_kdes_qt_lays_it` (iced round 39) against K613;
-      release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (limits, 2026-12-23: A menu of `panel` takes no mnemonic and no key)
       native-theme-iced `widgets::menu::panel`: KDE's context menu takes letters as a bar's menu (K643) and its
       keys move its current row (K573 to K578); a `panel` in an application's own `iced_aw` bar or context menu
