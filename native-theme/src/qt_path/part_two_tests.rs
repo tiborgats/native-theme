@@ -893,10 +893,12 @@ fn aliased_rectangles_are_qt_s() -> TestResult {
 }
 
 /// One recorded command of section G: its layers in order (the pass kind, the colour, what is
-/// laid) and the rectangles its passes are kept in.
+/// laid) and the rectangles its passes are kept in; `unclipped` where its `sysclip=` is empty, no
+/// system clip (the third part's 2.1), which the listing did not take.
 struct Command {
     layers: Vec<(&'static str, [u8; 4], Laid)>,
     clip: Vec<DevicePixels>,
+    unclipped: bool,
 }
 
 /// The value after ` key=` in a command line, up to the next space.
@@ -956,7 +958,11 @@ fn command_clip(
     line: &str,
     device: DevicePixels,
 ) -> Result<Vec<DevicePixels>, Box<dyn std::error::Error>> {
+    // An empty `sysclip=` is no system clip: the whole device (the third part's 2.1).
     let mut clip = system_clip(line)?;
+    if clip.is_empty() {
+        clip.push(device);
+    }
     if let Some((_, rest)) = line.split_once(" clippath=") {
         let points: Vec<&str> = rest
             .split(' ')
@@ -1066,7 +1072,12 @@ fn command(line: &str, device: DevicePixels) -> Result<Command, Box<dyn std::err
         "pixmap" => {}
         other => return Err(format!("a command {other}").into()),
     }
-    Ok(Command { layers, clip })
+    let unclipped = system_clip(line)?.is_empty();
+    Ok(Command {
+        layers,
+        clip,
+        unclipped,
+    })
 }
 
 /// Section G: G9's and G7's light grabs as re-recorded with full precision, every listed pixel
@@ -1090,6 +1101,8 @@ fn g9_and_g7_composites_are_the_grabs() -> TestResult {
     }
     let mut built: BTreeMap<String, Vec<Command>> = BTreeMap::new();
     for (set, lines) in &sets {
+        // The whole paint device (the third part's 2.3 (a)), read as the box of every system
+        // clip of the set: on each of the 35 sets that box is the grab's size, the device.
         let mut device: Option<DevicePixels> = None;
         for line in lines {
             for c in system_clip(line)? {
@@ -1117,11 +1130,36 @@ fn g9_and_g7_composites_are_the_grabs() -> TestResult {
         let (x, y) = pixel(at)?;
         let mut got = Vec::new();
         let mut laid = None;
+        // The passes of commands without a system clip, which the listing leaves out: they are
+        // listed as laid unless a later opaque pass of 255 covers them (the third part's 2.1:
+        // the two readings then give the same pixel).
+        let mut unlisted = Vec::new();
         for (i, c) in commands.iter().enumerate() {
             if !c.clip.iter().any(|r| r.contains(x, y)) {
                 continue;
             }
-            // A colour of alpha 0 draws nothing (its source all zeros), as k267's frame brush.
+            let covers = c
+                .layers
+                .iter()
+                .any(|(_, source, layer)| source[3] == 255 && layer.passes(x, y).contains(&255));
+            if covers {
+                unlisted.clear();
+            }
+            if c.unclipped {
+                for (label, source, layer) in c.layers.iter().filter(|(_, s, _)| s[3] != 0) {
+                    for coverage in layer.passes(x, y) {
+                        unlisted.push(format!("c{i}:{label}:{coverage}"));
+                        laid = match laid {
+                            None if coverage == 255 && source[3] == 255 => Some([255; 3]),
+                            other => other,
+                        }
+                        .and_then(|ground| qt_raster_composite(ground, *source, &[coverage]));
+                    }
+                }
+                continue;
+            }
+            // A colour whose alpha is 0 after the opacity is skipped (the third part's 2.2), as
+            // k267's frame brush; one whose 8-bit source alpha is 0 changes no pixel either.
             let drawn = c.layers.iter().filter(|(_, source, _)| source[3] != 0);
             for (label, source, layer) in drawn {
                 for coverage in layer.passes(x, y) {
@@ -1134,6 +1172,7 @@ fn g9_and_g7_composites_are_the_grabs() -> TestResult {
                 }
             }
         }
+        got.extend(unlisted);
         let got = got.join(" ");
         let grabbed = rgb(seen.trim_start_matches("grab "))?;
         if got != passes || laid != Some(grabbed) || verdict != "exact" {

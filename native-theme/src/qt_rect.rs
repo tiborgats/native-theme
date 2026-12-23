@@ -120,7 +120,9 @@ pub struct QtAliasedRect {
 /// offset or size that is not finite, a scale or size that is not positive, neither a clip nor
 /// an image, a clip or an image with a negative corner, an image `i64::MIN` wide or high, and a
 /// fill whose arithmetic leaves the finite doubles (a rectangle some 1e154 device pixels wide
-/// cut by the clip: its squared length overflows).
+/// cut by the clip: its squared length overflows). A rectangle under about 1e-162 device pixels
+/// wide, whose squared length underflows to 0, has no fill (`fill` and `fill_edges` `None`), as
+/// the path fill description's second part, 1.3 step 4, draws nothing for a cut of no length.
 ///
 /// The fill is still given where the pen is outside what the description covers; the pen is
 /// then `None`: a pen at a scale above 1 (wider than a device pixel), round a rectangle whose
