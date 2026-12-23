@@ -3003,6 +3003,11 @@ impl MenuBar {
         })
     }
 
+    /// Whether the bar is disabled ([`MenuBar::set_disabled`]).
+    pub(super) fn is_disabled(&self) -> bool {
+        self.disabled
+    }
+
     /// The titles as core's key rules see them, as of the bar's last frame
     /// ([`title_items`](Self::title_items)); none where it does not read
     /// mnemonics.

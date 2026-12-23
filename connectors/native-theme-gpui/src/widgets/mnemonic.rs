@@ -44,7 +44,7 @@ use native_theme::fonts::{
 use native_theme::{
     MnemonicUnderline,
     fonts::{
-        MnemonicLineHost, mnemonic_line_shown, qt_line_ascent, qt_mnemonic_line,
+        MnemonicLineHost, mnemonic_line_shown, qt_line_ascent, qt_mark_kerns, qt_mnemonic_line,
         qt_mnemonic_pieces, qt_mnemonic_underlines,
     },
 };
@@ -329,16 +329,71 @@ impl gpui::Element for Underlined {
         window: &mut Window,
         cx: &mut App,
     ) {
-        self.text.paint(window, cx);
         let alt = window.modifiers().alt;
         window.on_modifiers_changed(move |event, window, _| {
             if event.modifiers.alt != alt {
                 window.refresh();
             }
         });
-        if mnemonic_line_shown(self.mode, alt) {
-            self.paint_line(window);
+        if !mnemonic_line_shown(self.mode, alt) {
+            self.text.paint(window, cx);
+            return;
         }
+        match self.split(window) {
+            Some(split) => {
+                if split.paint(window, cx) {
+                    self.paint_line(Some(&split), window);
+                }
+            }
+            None => {
+                self.text.paint(window, cx);
+                self.paint_line(None, window);
+            }
+        }
+    }
+}
+
+/// A label's text as KDE's Qt draws it while its mnemonic's line shows
+/// (`fonts::qt_mnemonic_pieces`, K637): each piece shaped apart, the next
+/// one's pen where the one before it ends.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+struct Split {
+    /// Each piece's pen from the window's left edge, and the piece.
+    pieces: Vec<(f32, gpui::ShapedLine)>,
+    /// The index in `pieces` of the marked character's.
+    mark: usize,
+    /// The top of the line box the pieces are painted in, and its height.
+    top: f32,
+    line_height: Pixels,
+    /// The unsplit text's width as gpui lays it, and the pieces' summed.
+    unsplit: f32,
+    drawn: f32,
+}
+
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+impl Split {
+    /// Paints the pieces; whether every one painted.
+    fn paint(&self, window: &mut Window, cx: &mut App) -> bool {
+        let mut painted = true;
+        for (pen, piece) in &self.pieces {
+            let at = point(px(*pen), px(self.top));
+            let done = piece.paint(
+                at,
+                self.line_height,
+                gpui::TextAlign::Left,
+                None,
+                window,
+                cx,
+            );
+            painted &= done.is_ok();
+        }
+        painted
     }
 }
 
@@ -394,30 +449,112 @@ impl Underlined {
         (left, top)
     }
 
+    /// The label split as KDE's Qt draws it while the line shows (K637):
+    /// its pieces (`fonts::qt_mnemonic_pieces`) shaped apart in the text's
+    /// style, laid one after another from where the unsplit text starts,
+    /// the unsplit text's laid-out width unchanged (K638); a menu bar's
+    /// title, which Qt centres in its rect, centred on the width drawn, so
+    /// moved left by half what the split adds, a label laid from its start
+    /// keeping it (K638). `None` where the label is one piece, and where
+    /// gpui does not lay its glyphs from left to right in the text's order:
+    /// a right-to-left or mixed label, whose pieces bidi places and whose
+    /// joined letters Qt keeps across the split (K640), which shaping the
+    /// pieces apart would break, is drawn whole.
+    fn split(&self, window: &Window) -> Option<Split> {
+        if self.pieces.len() < 2 {
+            return None;
+        }
+        let line = self.shaped.line_layouts().first().cloned()?;
+        let laid = &line.unwrapped_layout;
+        let mut glyphs = laid.runs.iter().flat_map(|run| run.glyphs.iter());
+        let mut before = glyphs.next()?;
+        for glyph in glyphs {
+            if glyph.index <= before.index || glyph.position.x < before.position.x {
+                return None;
+            }
+            before = glyph;
+        }
+        let style = window.text_style();
+        let size = style.font_size.to_pixels(window.rem_size());
+        let mut shaped = Vec::with_capacity(self.pieces.len());
+        for piece in &self.pieces {
+            let text = SharedString::from(self.shown.get(piece.clone())?.to_owned());
+            let runs = [style.to_run(text.len())];
+            #[allow(
+                clippy::disallowed_methods,
+                reason = "the piece holds no newline (`Marked::of` refuses a label of more than \
+                          one line) and its one run is the whole piece, so it neither splits a \
+                          character nor runs past the text, the cases the ban names"
+            )]
+            shaped.push(window.text_system().shape_line(text, size, &runs, None));
+        }
+        let mark = self
+            .pieces
+            .iter()
+            .position(|piece| piece.start == self.mark.start)?;
+        let (left, top) = self.origin(laid, window);
+        let unsplit = f32::from(laid.width);
+        let drawn: f32 = shaped.iter().map(|piece| f32::from(piece.width())).sum();
+        let start = match self.host {
+            MnemonicLineHost::MenuBarTitle => left - (drawn - unsplit) / 2.0,
+            _ => left,
+        };
+        let mut pen = start;
+        let pieces = shaped
+            .into_iter()
+            .map(|piece| {
+                let at = pen;
+                pen += f32::from(piece.width());
+                (at, piece)
+            })
+            .collect();
+        Some(Split {
+            pieces,
+            mark,
+            top,
+            line_height: self.shaped.line_height(),
+            unsplit,
+            drawn,
+        })
+    }
+
     /// Paints the line under the mark of the laid text, the band
     /// from core's rule (`fonts::qt_mnemonic_line`): on Qt's unrounded
     /// baseline (K673), the line box gpui centres in the line (its ascent
     /// and descent, text_system/line.rs `paint_line`) lowered by Qt's ascent
     /// of the label's face (`fonts::qt_line_ascent`, K672); in the face gpui
-    /// shaped the marked character in, the label's or a fallback (K640);
-    /// under the marked character's glyphs from their left edge to their
-    /// right as gpui lays them, in either direction (K639); cut at the
-    /// label's rect where the mark kerns (`QtMnemonicLine::cut_to_label`,
-    /// K670), a title's from its left edge, an entry's or a control's to
-    /// its left edge plus its width rounded up to a whole pixel; antialiased
-    /// row by row by its cover, or solid on its rows and columns.
+    /// shaped the marked character in (K640); under the marked piece of
+    /// the `split` label from its pen to its own advance (K639, K669), or,
+    /// drawn whole, under the marked character's glyphs from their left
+    /// edge to their right as gpui lays them, in either direction (K639);
+    /// cut at the label's rect where the mark kerns (`fonts::qt_mark_kerns`
+    /// of the pieces' width summed against the unsplit text's,
+    /// `QtMnemonicLine::cut_to_label`, K670), a title's from its left edge,
+    /// an entry's or a control's to its left edge plus its width rounded up
+    /// to a whole pixel, and not cut where no rule says whether it kerns (a
+    /// label drawn whole); antialiased row by row by its cover, or solid on
+    /// its rows and columns.
     ///
     /// Nothing where a face is not known or the core cannot follow the rule
-    /// for it, the size or the scale; where the marked character is drawn
-    /// in more than one face; where whether the mark kerns cannot be told
-    /// (`bounding::mark_kerns`); and where the core does not say which
-    /// columns to paint or how to cut.
-    fn paint_line(&self, window: &mut Window) {
+    /// for it, the size or the scale, a fallback face among them (gpui names
+    /// no face for the id of one it falls back to); where the marked
+    /// character is drawn in more than one face; and where the core does not
+    /// say which columns to paint or how to cut.
+    fn paint_line(&self, split: Option<&Split>, window: &mut Window) {
         let Some(line) = self.shaped.line_layouts().first().cloned() else {
             return;
         };
         let laid = &line.unwrapped_layout;
-        let Some((piece, mark_font)) = marked(laid, &self.mark) else {
+        let (left, top) = self.origin(laid, window);
+        let mark = match split {
+            Some(split) => split.pieces.get(split.mark).and_then(|(pen, piece)| {
+                let (_, font) = marked(piece, &(0..piece.len()))?;
+                Some((*pen..pen + f32::from(piece.width()), font))
+            }),
+            None => marked(laid, &self.mark)
+                .map(|(piece, font)| (left + piece.start..left + piece.end, font)),
+        };
+        let Some((piece, mark_font)) = mark else {
             return;
         };
         let style = window.text_style();
@@ -440,12 +577,9 @@ impl Underlined {
         let Some((data, index)) = super::bounding::face_data(as_key(&mark)) else {
             return;
         };
-        let Some(kerns) =
-            super::bounding::mark_kerns(as_key(&mark), size, &self.shown, &self.pieces)
-        else {
-            return;
-        };
-        let (left, top) = self.origin(laid, window);
+        let kerns = split
+            .and_then(|split| qt_mark_kerns(&data, index, size, split.drawn, split.unsplit))
+            == Some(true);
         let [width, high, ascent, descent] = [
             laid.width,
             self.shaped.line_height(),
@@ -454,7 +588,6 @@ impl Underlined {
         ]
         .map(f32::from);
         let baseline = top + (high - ascent - descent) / 2.0 + qt_ascent;
-        let piece = left + piece.start..left + piece.end;
         let scale = window.scale_factor();
         let Some(line) = qt_mnemonic_line(&data, index, size, scale, self.host, baseline, piece)
         else {
@@ -672,7 +805,9 @@ fn pressed_in_menu(keystroke: &Keystroke, window: &mut Window, cx: &mut App) -> 
 }
 
 /// The window's bar read with mnemonics that is drawn, the one drawn last
-/// where several are, where it has one.
+/// where several are, where it has one and it is enabled: a disabled
+/// `QMenuBar`'s titles take no key, the letter going on (probe Q24, until
+/// core states it).
 fn bar_of(window: &Window, cx: &App) -> Option<Entity<MenuBar>> {
     let at = window.window_handle();
     cx.try_global::<Mnemonics>()?
@@ -681,6 +816,7 @@ fn bar_of(window: &Window, cx: &App) -> Option<Entity<MenuBar>> {
         .filter(|held| held.window == at && held.drawn.upgrade().is_some())
         .max_by_key(|held| held.made)
         .and_then(|held| held.bar.upgrade())
+        .filter(|bar| !bar.read(cx).is_disabled())
 }
 
 /// The titles of the window's bar read with mnemonics, for a menu that

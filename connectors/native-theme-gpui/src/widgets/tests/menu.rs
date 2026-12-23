@@ -3957,9 +3957,9 @@ fn an_open_menu_keeps_a_titles_letter_from_the_bindings(cx: &mut TestAppContext)
 
 /// A bar the application keeps but no longer draws takes no Alt and
 /// letter, which goes on to the window's binding, as a hidden `QMenuBar`'s
-/// shortcuts do not fire (probe Q24 measures it); drawn again, it takes it.
-/// Of two bars kept, the one drawn takes the keys, whichever was drawn
-/// first.
+/// shortcuts do not fire (probe Q24); drawn again, it takes it at once. Of
+/// two bars kept, the one drawn takes the keys, whichever was drawn first.
+/// A disabled bar takes none either, the letter going on (probe Q24).
 #[gpui::test]
 fn a_bar_not_drawn_takes_no_letter(cx: &mut TestAppContext) {
     cx.update(|cx| {
@@ -4015,6 +4015,21 @@ fn a_bar_not_drawn_takes_no_letter(cx: &mut TestAppContext) {
         "the bar drawn"
     );
     assert_eq!(pinged.get(), 1, "a bar's Alt+F reached the window");
+    key(cx, "escape");
+    faded_in(cx);
+    second.update_in(cx, |bar, window, cx| bar.set_disabled(true, window, cx));
+    redraw(cx);
+    key(cx, "alt-f");
+    assert_eq!(
+        opened(cx, &second),
+        None,
+        "probe Q24: the disabled bar opened File"
+    );
+    assert_eq!(
+        pinged.get(),
+        2,
+        "probe Q24: Alt+F did not go on past the disabled bar"
+    );
 }
 
 /// K580, K682: with a text field focused and a bar's menu opened from it by

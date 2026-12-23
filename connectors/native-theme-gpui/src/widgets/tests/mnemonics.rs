@@ -296,7 +296,12 @@ fn a_button_and_a_title_sharing_a_letter_take_turns(cx: &mut TestAppContext) {
     any(target_os = "linux", target_os = "freebsd")
 ))]
 #[derive(Default)]
-struct FontsTold(std::sync::Mutex<Vec<gpui::Font>>);
+struct FontsTold(std::sync::Mutex<Vec<gpui::Font>>, Kern);
+
+/// How far a line laid by [`FontsTold`] moves a `V` after an `A` to the
+/// left, as a kerning pair of a face would: none by default.
+#[derive(Default)]
+struct Kern(f32);
 
 #[cfg(all(
     feature = "system-fonts",
@@ -372,6 +377,17 @@ impl gpui::PlatformTextSystem for FontsTold {
                 .iter_mut()
                 .for_each(|run| run.font_id = first.font_id);
         }
+        let kerned: Vec<usize> = text.match_indices("AV").map(|(at, _)| at + 1).collect();
+        let pull = |index: usize| kerned.iter().filter(|at| **at <= index).count() as f32;
+        for run in &mut line.runs {
+            let moved = run.glyphs.iter().map(|glyph| {
+                let mut glyph = glyph.clone();
+                glyph.position.x -= px(self.1.0 * pull(glyph.index));
+                glyph
+            });
+            run.glyphs = gpui::ShapedGlyphs::from_vec(moved.collect());
+        }
+        line.width -= px(self.1.0 * kerned.len() as f32);
         line
     }
     fn recommended_rendering_mode(
@@ -622,6 +638,110 @@ fn a_controls_mnemonic_line_shows_while_alt_is_held(base: &mut TestAppContext) {
             }
             assert!(r > l, "{scale} {name}: the line has no width");
         }
+    }
+}
+
+/// The line under `A&V`'s mark, Alt held, as a bar title and as its menu's
+/// entry, at `scale`, under a text system that kerns `AV` by `kern`; and
+/// the title's and the entry's label boxes.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+fn kerned_lines(
+    base: &TestAppContext,
+    scale: f32,
+    kern: f32,
+) -> ([Vec<Band>; 2], [Bounds<Pixels>; 2]) {
+    let mut app = TestAppContext::build_with_text_system(
+        base.dispatcher.clone(),
+        None,
+        std::sync::Arc::new(FontsTold(std::sync::Mutex::default(), Kern(kern))),
+    );
+    let held: Rc<RefCell<Option<Entity<MenuBar>>>> = Rc::default();
+    let shown_bar = held.clone();
+    let (cx, _) = stage(&mut app, &kde(), move |_, _| {
+        div()
+            .children(shown_bar.borrow().clone())
+            .into_any_element()
+    });
+    cx.simulate_scale_factor_change(scale);
+    let bar = cx.update(|_, cx| {
+        cx.new(|cx| {
+            MenuBar::of(Vec::new(), cx)
+                .menu("A&V", |b| b.item(MenuItem::new("A&V")))
+                .mnemonics()
+        })
+    });
+    *held.borrow_mut() = Some(bar);
+    redraw(cx);
+    // The split label is drawn wider than its laid-out box (K638).
+    let wider = |label: Bounds<Pixels>| Bounds {
+        origin: point(label.origin.x - px(kern), label.origin.y),
+        size: gpui::size(label.size.width + px(kern + kern), label.size.height),
+    };
+    let title = bounds(cx, "native-menu-title-label");
+    let (title_rows, _) = line_rows(cx, wider(title));
+    key(cx, "alt-v");
+    super::menu::faded_in(cx);
+    let entry = bounds(cx, "native-menu-label-0-0");
+    let (entry_rows, _) = line_rows(cx, wider(entry));
+    ([title_rows, entry_rows], [title, entry])
+}
+
+/// K637, K638, K669, K670: while the line shows a label is drawn in the
+/// pieces KDE's Qt shapes apart, so a kerning pair across the mark is
+/// lost: under a text system that kerns `AV` by 3 px, `A&V`'s laid-out
+/// width stays the kerned one, the entry's `V` stands where it does
+/// without the kern, its line from there (and cut at the label's start
+/// plus its width rounded up, the mark kerning in Noto Sans, K637), and
+/// the title, centred on the width drawn, moves left by half the 3 px, its
+/// line with it. Skipped as [`the_mnemonic_line_shows_while_alt_is_held`]
+/// is.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+#[gpui::test]
+fn a_kerned_mark_is_drawn_in_pieces(base: &mut TestAppContext) {
+    use crate::widgets::bounding::tests::noto_sans;
+    if let Err(reason) = noto_sans() {
+        println!("Noto Sans figures skipped: {reason}");
+        return;
+    }
+    const KERN: f32 = 3.0;
+    for scale in [1.0_f32, 2.0] {
+        let ([plain_title, plain_entry], [title0, entry0]) = kerned_lines(base, scale, 0.0);
+        let ([title_rows, entry_rows], [title, entry]) = kerned_lines(base, scale, KERN);
+        assert_eq!(
+            f32::from(title0.size.width) - f32::from(title.size.width),
+            KERN,
+            "{scale}: K638: the title's laid-out width is not the kerned text's"
+        );
+        assert_eq!(entry.origin.x, entry0.origin.x, "{scale}: the entry moved");
+        let column = |rows: &[Band], what: &str| -> [f32; 2] {
+            match rows.first() {
+                Some(([l, _, r, _], _)) => [*l, *r],
+                None => panic!("{scale}: no line under {what}"),
+            }
+        };
+        let [entry_l, entry_r] = column(&entry_rows, "the kerned entry");
+        let [plain_l, plain_r] = column(&plain_entry, "the plain entry");
+        assert_eq!(
+            entry_l, plain_l,
+            "{scale}: K637: the entry's V moved with the kern: drawn whole"
+        );
+        assert!(
+            entry_l < entry_r && entry_r < plain_r,
+            "{scale}: K670: the kerned entry's line not cut at its rect: {entry_rows:?}"
+        );
+        let [title_l, _] = column(&title_rows, "the kerned title");
+        let [plain_title_l, _] = column(&plain_title, "the plain title");
+        let moved = (plain_title_l - title_l) / scale;
+        assert!(
+            moved > 0.0 && moved <= (KERN / 2.0).ceil(),
+            "{scale}: K638: the title not centred on the width drawn: moved {moved}"
+        );
     }
 }
 
