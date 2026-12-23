@@ -5873,26 +5873,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       and no test asserts a corner pixel. Clean room: Qt's compositing, whose description is to settle it.
       Crate: native-theme; size S; checked: KH-4.1 (`out_h4_list_{dark,light}_x1.txt`, `out_h4_fit.txt`);
       release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: A disabled dark error message's red) presets/kde/tests.rs,
-      `a_disabled_part_is_drawn_in_the_measured_colours`: the disabled dark Error message is laid #2c2327
-      where #2b2327 is measured (K223): the model lays the status line at alpha 0.2 as a layer of its own
-      through Qt's raster, 7 of the 8 fills exact. The message is an opacity layer of the status colour held
-      in 16 bits over the inner rectangle, drawn by Qt Quick's software scene graph through QPainter's raster
-      (KH-4.2, `disabled-sweep/m3_quick.py`); QPainter at opacity 0.2 with the 16-bit colours lays all 8
-      (over 31 the 8-bit 93 gives 44, the 16-bit 23788 gives 43). No closed form of that blend was found:
-      the strict review of core round 26 tried 11 arithmetics (best 23 of 24 channels), probe H4 its 8- and
-      16-bit forms. Clean room: Qt's compositing, whose description is to settle it. Crate: native-theme;
-      size S; checked: the test; KH-4.2 (`out_h4_msg_{dark,light}_x1.txt`, `out_h4_msgfit.txt`,
-      `out_h4_opacity.txt`); release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: Three enabled messages' fills are a step from Kirigami's)
-      presets/kde.rs, `status_fill`: the disabled sweep's enabled messages (K223's run,
-      `disabled-sweep/out_m3_{light,dark}_x1.txt`) read light Error #eaced2, dark Information #263f4c and
-      dark Success #223f31 where the preset lays #ebced1, #263f4d and #213f32; of the 8 fills Qt's raster
-      kernel gives 4, the preset 5 (the strict review of core round 26). The message is drawn as the
-      disabled one is (KH-4.2), its status colour at the item's opacity, through Qt's opacity blend on a
-      16-bit source, which has no closed form yet. Clean room: Qt's compositing, whose description is to
-      settle it. Crate: native-theme; size S; checked: the readings beside the preset's fills, no test
-      asserts them; release in the sorting: 0.8.3.
 ### Limits: Comments of the readers, watchers and icon code
 
 - [ ] [measure 0.8.4] (limits L230) macos.rs, colours: A pattern colour cannot be converted. Whether any
