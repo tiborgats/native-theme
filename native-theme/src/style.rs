@@ -497,10 +497,16 @@ pub enum IndicatorFill {
 /// be left out as a repetition. The check mark or the dot is drawn over the
 /// last pass.
 ///
-/// Measured against KDE at 1, 1.25, 1.5, 1.75 and 2 (KP-4, the probe P4 of
-/// 2026-12-23; kde-more.md K208, K319): during the fade within 1 8-bit step
-/// on the line's columns but one at 1.5 (3), on a disabled box within 2, its
-/// fade the enabled box's; settled, exact at every one of these scales.
+/// Where it was measured against KDE (kde-more.md K208, K319, KP-4): the
+/// settled unchecked look at scales 1, 1.25, 1.5, 1.75 and 2, 0 steps over
+/// the whole indicator; the settled checked look at the same scales, 0 steps
+/// on the line's columns of the probe's row; the line while the check fade
+/// runs within 1 8-bit step at 1.25 and 1.75 and within 1 at 1.5 but for one
+/// column of 3; at scales 1 and 2 within 1 step on the check box's line and 3
+/// on the radio button's; on a disabled box at scale 1 within 2, its fade the
+/// enabled box's. KP-4 compared KDE with this rule as its probe draws it, not
+/// with this function's output. Not measured: a disabled box at a fractional
+/// scale.
 ///
 /// `check` is `Some((flag, c))` exactly while the indicator's check
 /// transition runs between the state without `flag` (`CHECKED` or
