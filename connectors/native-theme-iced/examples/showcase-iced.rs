@@ -23668,6 +23668,137 @@ fn aw_selection_list_info(state: &State) -> String {
     )
 }
 
+/// A row whose items that fill its height are as high as its other items.
+///
+/// A row as high as its content lays out first the items as wide as their
+/// own content that fill its height, against the height of the items laid
+/// before them, and only then the items that fill its width (iced_core
+/// 0.14.0 `src/layout/flex.rs`, `resolve`, its second and third passes): a
+/// `widgets::SideBar` as wide as its widest row (no `sidebar.width`
+/// stated) beside a card that fills the rest is laid at no height, and
+/// draws nothing. This lays the row out once as iced does, then again at
+/// the height that took, which a fill-high item is then laid to first.
+struct AsHighAsItsRow<'a> {
+    row: Element<'a, Message>,
+}
+
+impl iced::advanced::Widget<Message, Theme, iced::Renderer> for AsHighAsItsRow<'_> {
+    fn tag(&self) -> iced::advanced::widget::tree::Tag {
+        self.row.as_widget().tag()
+    }
+
+    fn state(&self) -> iced::advanced::widget::tree::State {
+        self.row.as_widget().state()
+    }
+
+    fn children(&self) -> Vec<iced::advanced::widget::Tree> {
+        self.row.as_widget().children()
+    }
+
+    fn diff(&self, tree: &mut iced::advanced::widget::Tree) {
+        self.row.as_widget().diff(tree);
+    }
+
+    fn size(&self) -> iced::Size<Length> {
+        self.row.as_widget().size()
+    }
+
+    fn size_hint(&self) -> iced::Size<Length> {
+        self.row.as_widget().size_hint()
+    }
+
+    fn layout(
+        &mut self,
+        tree: &mut iced::advanced::widget::Tree,
+        renderer: &iced::Renderer,
+        limits: &iced::advanced::layout::Limits,
+    ) -> iced::advanced::layout::Node {
+        let row = self.row.as_widget_mut();
+        let height = row.layout(tree, renderer, limits).size().height;
+        let max = iced::Size::new(limits.max().width, height);
+        row.layout(
+            tree,
+            renderer,
+            &iced::advanced::layout::Limits::new(limits.min(), max),
+        )
+    }
+
+    fn draw(
+        &self,
+        tree: &iced::advanced::widget::Tree,
+        renderer: &mut iced::Renderer,
+        theme: &Theme,
+        style: &iced::advanced::renderer::Style,
+        layout: iced::advanced::Layout<'_>,
+        cursor: iced::mouse::Cursor,
+        viewport: &iced::Rectangle,
+    ) {
+        self.row
+            .as_widget()
+            .draw(tree, renderer, theme, style, layout, cursor, viewport);
+    }
+
+    fn operate(
+        &mut self,
+        tree: &mut iced::advanced::widget::Tree,
+        layout: iced::advanced::Layout<'_>,
+        renderer: &iced::Renderer,
+        operation: &mut dyn iced::advanced::widget::Operation,
+    ) {
+        self.row
+            .as_widget_mut()
+            .operate(tree, layout, renderer, operation);
+    }
+
+    fn update(
+        &mut self,
+        tree: &mut iced::advanced::widget::Tree,
+        event: &iced::Event,
+        layout: iced::advanced::Layout<'_>,
+        cursor: iced::mouse::Cursor,
+        renderer: &iced::Renderer,
+        clipboard: &mut dyn iced::advanced::Clipboard,
+        shell: &mut iced::advanced::Shell<'_, Message>,
+        viewport: &iced::Rectangle,
+    ) {
+        self.row.as_widget_mut().update(
+            tree, event, layout, cursor, renderer, clipboard, shell, viewport,
+        );
+    }
+
+    fn mouse_interaction(
+        &self,
+        tree: &iced::advanced::widget::Tree,
+        layout: iced::advanced::Layout<'_>,
+        cursor: iced::mouse::Cursor,
+        viewport: &iced::Rectangle,
+        renderer: &iced::Renderer,
+    ) -> iced::mouse::Interaction {
+        self.row
+            .as_widget()
+            .mouse_interaction(tree, layout, cursor, viewport, renderer)
+    }
+
+    fn overlay<'b>(
+        &'b mut self,
+        tree: &'b mut iced::advanced::widget::Tree,
+        layout: iced::advanced::Layout<'b>,
+        renderer: &iced::Renderer,
+        viewport: &iced::Rectangle,
+        translation: iced::Vector,
+    ) -> Option<iced::advanced::overlay::Element<'b, Message, Theme, iced::Renderer>> {
+        self.row
+            .as_widget_mut()
+            .overlay(tree, layout, renderer, viewport, translation)
+    }
+}
+
+impl<'a> From<AsHighAsItsRow<'a>> for Element<'a, Message> {
+    fn from(row: AsHighAsItsRow<'a>) -> Self {
+        Element::new(row)
+    }
+}
+
 /// The `styles::aw::*` functions, on the `iced_aw` widgets the connector's
 /// feature enables, and the connector's own group box and side bar.
 fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
@@ -24352,7 +24483,8 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
     );
 
     // The connector's side bar of the same pages and more, with a section
-    // header: as high as the card beside it, so its rows scroll.
+    // header: as high as the card beside it, so its rows scroll, under a
+    // theme that states no side bar width too ([`AsHighAsItsRow`]).
     let item_label = next.sidebar.item_label(WidgetState::NONE);
     let page = |label: &'static str| TextLine::new(next, &item_label, label);
     let own_bar: Element<'_, Message> = match native_theme_iced::widgets::SideBar::new(
@@ -24375,40 +24507,43 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
         UnlistedKey::SideBar,
         column![
             title("SideBar (native_theme_iced::widgets::SideBar)"),
-            row![
-                own_bar,
-                container(
-                    column![
-                        caption_text(
-                            state,
-                            format!(
-                                "{}: the row chosen.",
-                                SIDE_BAR_PAGES
-                                    .get(state.side_bar_selected)
-                                    .copied()
-                                    .unwrap_or_default()
+            AsHighAsItsRow {
+                row: row![
+                    own_bar,
+                    container(
+                        column![
+                            caption_text(
+                                state,
+                                format!(
+                                    "{}: the row chosen.",
+                                    SIDE_BAR_PAGES
+                                        .get(state.side_bar_selected)
+                                        .copied()
+                                        .unwrap_or_default()
+                                ),
+                                None,
                             ),
-                            None,
-                        ),
-                        caption(
-                            "The side bar is as high as this card: the rows past its end \
+                            caption(
+                                "The side bar is as high as this card: the rows past its end \
                              scroll, under the wheel."
-                        ),
-                        caption(
-                            "A press on a row chooses it and gives the side bar the focus; \
+                            ),
+                            caption(
+                                "A press on a row chooses it and gives the side bar the focus; \
                              Up, Down, Home and End then choose and scroll it into view."
-                        ),
-                    ]
-                    .spacing(gap.widget)
-                )
-                .padding(card_padding(next))
-                .themed_style(
-                    native_theme_iced::styles::container_card(next),
-                    |panel, style| { panel.style(style) }
-                )
-                .width(Fill),
-            ]
-            .spacing(gap.widget),
+                            ),
+                        ]
+                        .spacing(gap.widget)
+                    )
+                    .padding(card_padding(next))
+                    .themed_style(
+                        native_theme_iced::styles::container_card(next),
+                        |panel, style| { panel.style(style) }
+                    )
+                    .width(Fill),
+                ]
+                .spacing(gap.widget)
+                .into(),
+            },
         ]
         .spacing(gap.widget)
         .into(),
@@ -27476,6 +27611,37 @@ mod tests {
 
         // ---- The sidebar selectors, last: they replace the theme ----
         theme_selectors_respond(&mut state);
+    }
+
+    /// The Extra page's `widgets::SideBar` is as high as the card beside it
+    /// under every preset, those that state no `sidebar.width` among them,
+    /// whose bar is as wide as its widest row: a row lays such a bar out
+    /// before the card that sets its height, at none
+    /// ([`AsHighAsItsRow`]). The card's last line lies beside the bar.
+    #[test]
+    fn the_side_bar_sample_is_as_high_as_its_card() -> Result<(), String> {
+        const LAST_LINE: &str = "A press on a row chooses it and gives the side bar the focus; \
+                                 Up, Down, Home and End then choose and scroll it into view.";
+        for preset in Preset::ALL.iter().map(|preset| preset.as_str()) {
+            let state = extra_state(preset, AppColorMode::Light);
+            let mut ui = interface(&state);
+            let bar = ui
+                .find(selector::id("side-bar"))
+                .map_err(|error| format!("{preset}: the side bar: {error}"))?
+                .visible_bounds()
+                .ok_or_else(|| format!("{preset}: the side bar is not visible"))?;
+            let line = texts(&mut ui)
+                .into_iter()
+                .find(|(content, _)| content == LAST_LINE)
+                .map(|(_, bounds)| bounds)
+                .ok_or_else(|| format!("{preset}: the card's last line is not drawn"))?;
+            if bar.y > line.y || bar.y + bar.height < line.y + line.height {
+                return Err(format!(
+                    "{preset}: the side bar {bar:?} is not as high as the card's last line {line:?}"
+                ));
+            }
+        }
+        Ok(())
     }
 
     /// The `iced_aw` widgets of the Extra tab.
@@ -32816,7 +32982,9 @@ mod tests {
     /// The layout dump's `basic.list.scrollbar` and `.thumb` lie where the
     /// Basic list's bar is drawn: under the light presets whose bar stands
     /// beside the rows, the pixel at the middle of the handle's rectangle and
-    /// those just inside its ends are the handle's, those just outside them
+    /// those just inside its ends, clear of the outline the handle states
+    /// (kde-breeze's 1 px, drawn in another colour), are the handle's fill,
+    /// those just outside them
     /// and at the groove's foot the groove's, which ends at the frame's
     /// inside. A bar that floats over the rows, hidden at rest (M9-174), is
     /// not in the dump.
@@ -32867,7 +33035,15 @@ mod tests {
                 "{name}: the handle on the groove: {on:?}, {off:?}"
             );
             let foot = handle.y + handle.height;
-            for (y, want) in [(foot - 1.5, on), (foot + 1.5, off)] {
+            // Inside, clear of the handle's own outline and the half pixel
+            // its edge is smoothed over.
+            let outline = [WidgetState::NONE, WidgetState::UNFOCUSED_VIEW]
+                .map(|s| {
+                    native_theme_iced::stroke_width_of(&r.scrollbar.thumb(s)).unwrap_or_default()
+                })
+                .into_iter()
+                .fold(0.0, f32::max);
+            for (y, want) in [(foot - outline - 1.0, on), (foot + 1.5, off)] {
                 assert!(
                     apart(at(y), want) <= 2,
                     "{name}: at {y}, the foot at {foot}: {:?}, want {want:?}",
