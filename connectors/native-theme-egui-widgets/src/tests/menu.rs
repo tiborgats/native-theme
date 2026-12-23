@@ -414,6 +414,111 @@ fn a_disabled_bar_and_menu_take_the_disabled_parts() -> TestResult {
     Ok(())
 }
 
+/// Probe Q13 (KQ-13.1 to KQ-13.3), a bar of File, View with no entries, and Help: a click on
+/// View opens nothing and lights it in the open look, which the pointer leaving, a press
+/// elsewhere, Escape and a second click leave lit; the pointer on Help then opens Help's menu,
+/// and View is out. With File's menu open, the pointer onto View closes File's menu and lights
+/// View, which a press elsewhere leaves lit and Escape puts out.
+#[test]
+fn a_title_with_no_entries_lights_and_holds_the_bar() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let open = native_theme_egui::fill_of(&r.menu_bar.item(WidgetState::OPEN), "menu_bar.item")?
+        .ok_or("no open fill")?;
+    let ctx = installed(&theme);
+    let shown = RefCell::new(Vec::new());
+    let titles = RefCell::new(Vec::new());
+    let add = |ui: &mut egui::Ui| {
+        shown.borrow_mut().clear();
+        let style = native_theme_egui::role_modifier(ui, Role::Menu, RoleVariant::Normal).unwrap();
+        let bar = egui::MenuBar::new().config(MenuConfig::new().style(style));
+        let inner = bar.ui(ui, |ui| {
+            let file = BarTitle::new("File").show(ui, |ui| {
+                shown.borrow_mut().push("File");
+                ui.add(Item::new("Open"));
+            });
+            let view = BarTitle::new("View").empty(ui);
+            let help = BarTitle::new("Help").show(ui, |ui| {
+                shown.borrow_mut().push("Help");
+                ui.add(Item::new("About"));
+            });
+            *titles.borrow_mut() = vec![file.0.rect, view.rect, help.0.rect];
+            view
+        });
+        ui.add_space(100.0);
+        inner.inner
+    };
+    let clock = Cell::new(0.0);
+    let step = |events: Vec<egui::Event>| {
+        clock.set(clock.get() + 0.25);
+        let (out, _) = response(&ctx, at_with(clock.get(), events), add);
+        out
+    };
+    let escape = || {
+        vec![egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }]
+    };
+    let _ = step(Vec::new());
+    let _ = step(Vec::new());
+    let [file, view, help] =
+        <[egui::Rect; 3]>::try_from(titles.borrow().clone()).map_err(|_| "three titles")?;
+    let body = egui::pos2(view.center().x, view.bottom() + 60.0);
+    let click = |at: egui::Pos2| [button(at, true), button(at, false)];
+    let lit = |out: &egui::FullOutput| fill_over(out, view).is_some_and(|s| s.fill == open);
+    // a click on View, then the pointer away, a press elsewhere, Escape, a second click
+    for events in click(view.center()) {
+        let _ = step(events);
+    }
+    let out = step(moved(body));
+    assert!(lit(&out), "lit after the click, the pointer away");
+    assert!(shown.borrow().is_empty(), "nothing opens");
+    for events in [click(body), [escape(), moved(body)], click(view.center())] {
+        for events in events {
+            let _ = step(events);
+        }
+        let out = step(moved(body));
+        assert!(lit(&out), "still lit");
+        assert!(shown.borrow().is_empty(), "nothing opens");
+    }
+    // the pointer onto Help opens its menu, and View is out
+    let _ = step(moved(help.center()));
+    let out = step(Vec::new());
+    assert_eq!(*shown.borrow(), ["Help"], "Help's menu opens");
+    assert!(!lit(&out), "View out");
+    let _ = step(escape());
+    let _ = step(moved(body));
+    let out = step(Vec::new());
+    assert!(
+        shown.borrow().is_empty() && !lit(&out),
+        "Escape closed Help's menu"
+    );
+    // File's menu open, the pointer onto View
+    for events in click(file.center()) {
+        let _ = step(events);
+    }
+    let _ = step(Vec::new());
+    assert_eq!(*shown.borrow(), ["File"], "File's menu opens");
+    let _ = step(moved(view.center()));
+    let _ = step(Vec::new());
+    let out = step(Vec::new());
+    assert!(shown.borrow().is_empty(), "File's menu closed");
+    assert!(lit(&out), "View lit");
+    for events in click(body) {
+        let _ = step(events);
+    }
+    let out = step(Vec::new());
+    assert!(lit(&out), "a press elsewhere leaves it lit");
+    let _ = step(escape());
+    let out = step(Vec::new());
+    assert!(!lit(&out), "Escape puts it out");
+    Ok(())
+}
+
 /// A title is drawn open (`menu_bar.item(OPEN)`) in the pass its menu shows.
 #[test]
 fn a_title_is_open_in_the_pass_its_menu_shows() {

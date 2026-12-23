@@ -477,29 +477,25 @@ impl<'a> BarTitle<'a> {
         let atoms = self.atoms;
         ui.scope(|ui| {
             let last = ui.ctx().read_response(ui.next_auto_id());
+            let bar = Bar::of(ui);
+            // the pointer on this title while the bar holds a title with no entries lit opens
+            // this one's menu (probe Q13)
+            let lit = bar.lit(ui);
+            if let Some(last) = &last
+                && lit.is_some_and(|(title, _)| title != last.id)
+                && last.contains_pointer()
+                && ui.is_enabled()
+            {
+                egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(last));
+            }
             let open = last.as_ref().is_some_and(|last| {
                 egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(last))
             });
-            let mut state = WidgetState::NONE;
-            if !ui.is_enabled() {
-                state |= WidgetState::DISABLED;
-                if last.as_ref().is_some_and(|last| last.contains_pointer()) {
-                    state |= WidgetState::HOVER;
-                }
+            if open && lit.is_some() {
+                bar.set_lit(ui, None);
             }
-            if open {
-                state |= WidgetState::OPEN;
-            }
-            if !state.is_empty() {
-                let part = r.menu_bar.item(state);
-                let label = reads::text_color_of(&r.menu_bar.item_label(state));
-                let w = &mut ui.visuals_mut().widgets;
-                let mut entry = if open { w.open } else { w.inactive };
-                lay(&mut entry, &part, label);
-                (w.inactive, w.hovered, w.active) = (entry, entry, entry);
-            }
+            let state = title_look(ui, r, last.as_ref(), open);
             let words = r.menu_bar.item_label(state);
-            let bar = Bar::of(ui);
             let rtl = r.context.direction == Direction::Rtl;
             let way = last
                 .map(|last| egui::Popup::default_response_id(&last))
@@ -516,6 +512,81 @@ impl<'a> BarTitle<'a> {
         })
         .inner
     }
+
+    /// A title whose menu holds no entries, as a `QMenu` with no actions in a `QMenuBar`
+    /// (probe Q13): a click opens nothing and lights the title in the open look
+    /// (`menu_bar.item(OPEN)`), which a second click, a press elsewhere, Escape and the pointer
+    /// leaving leave lit; the pointer on another title of the bar then opens that one's menu.
+    /// The pointer moved onto it while another title's menu is open closes that menu and lights
+    /// it, the bar taking the keys, so that Escape then puts it out. With no atlas installed it
+    /// is egui's own `MenuButton`, its menu empty.
+    pub fn empty(self, ui: &mut egui::Ui) -> egui::Response {
+        let atlas = ThemeAtlas::from_ctx(ui.ctx());
+        let Some(r) = atlas.as_ref().and_then(|a| a.resolved(ui.ctx())) else {
+            return MenuButton::new(self.atoms).ui(ui, |_| ()).0;
+        };
+        let atoms = self.atoms;
+        ui.scope(|ui| {
+            let last = ui.ctx().read_response(ui.next_auto_id());
+            let bar = Bar::of(ui);
+            let mut lit = bar.lit(ui);
+            let on = last.as_ref().is_some_and(|last| last.contains_pointer()) && ui.is_enabled();
+            let onto = bar.open_menu(ui).filter(|_| on);
+            if let Some(open) = onto {
+                egui::Popup::close_id(ui.ctx(), open);
+            }
+            let this = |lit: Option<(egui::Id, bool)>| {
+                lit.filter(|(title, _)| last.as_ref().is_some_and(|last| last.id == *title))
+            };
+            let shown = this(lit).is_some() || onto.is_some();
+            let state = title_look(ui, r, last.as_ref(), shown);
+            let words = r.menu_bar.item_label(state);
+            let response = text::settled(ui, Some(&words), |ui| ui.add(egui::Button::new(atoms)));
+            if onto.is_some() {
+                lit = Some((response.id, true));
+            } else if response.clicked() {
+                let keys = this(lit).is_some_and(|(_, keys)| keys);
+                lit = Some((response.id, keys));
+            }
+            let escape = ui.input(|i| i.key_pressed(egui::Key::Escape));
+            if escape && lit.is_some_and(|(title, keys)| title == response.id && keys) {
+                lit = None;
+            }
+            bar.set_lit(ui, lit);
+            response
+        })
+        .inner
+    }
+}
+
+/// Lays the look of a title of a menu bar, `last` its response of the pass before, into the
+/// scope of `ui`: the open look where `open`, the disabled one in a disabled bar, `HOVER` too
+/// under the pointer; and the state it asked the theme for.
+fn title_look(
+    ui: &mut egui::Ui,
+    r: &ResolvedTheme,
+    last: Option<&egui::Response>,
+    open: bool,
+) -> WidgetState {
+    let mut state = WidgetState::NONE;
+    if !ui.is_enabled() {
+        state |= WidgetState::DISABLED;
+        if last.is_some_and(|last| last.contains_pointer()) {
+            state |= WidgetState::HOVER;
+        }
+    }
+    if open {
+        state |= WidgetState::OPEN;
+    }
+    if !state.is_empty() {
+        let part = r.menu_bar.item(state);
+        let label = reads::text_color_of(&r.menu_bar.item_label(state));
+        let w = &mut ui.visuals_mut().widgets;
+        let mut entry = if open { w.open } else { w.inactive };
+        lay(&mut entry, &part, label);
+        (w.inactive, w.hovered, w.active) = (entry, entry, entry);
+    }
+    state
 }
 
 /// `part`'s fill, line and corners and the colour `text` laid over `entry`, each where stated.

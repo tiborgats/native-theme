@@ -273,6 +273,36 @@ impl Bar {
         self.id.with("native_theme_egui_widgets::menu::by_key")
     }
 
+    /// The title with no entries the bar holds lit ([`BarTitle::empty`]), and whether the
+    /// pointer came onto it from an open menu, which gives the bar the keys (probe Q13).
+    ///
+    /// [`BarTitle::empty`]: super::BarTitle::empty
+    pub(super) fn lit(self, ui: &egui::Ui) -> Option<(Id, bool)> {
+        ui.data(|d| d.get_temp::<(Id, bool)>(self.lit_id()))
+    }
+
+    /// Keeps `lit` as the bar's lit title, none where `None`.
+    pub(super) fn set_lit(self, ui: &egui::Ui, lit: Option<(Id, bool)>) {
+        ui.data_mut(|d| match lit {
+            Some(lit) => {
+                d.insert_temp(self.lit_id(), lit);
+            }
+            None => {
+                d.remove::<(Id, bool)>(self.lit_id());
+            }
+        });
+    }
+
+    fn lit_id(self) -> Id {
+        self.id.with("native_theme_egui_widgets::menu::lit")
+    }
+
+    /// The bar's open menu, as egui keeps it at the id `egui_menu_bar_open_menu` of the bar.
+    pub(super) fn open_menu(self, ui: &egui::Ui) -> Option<Id> {
+        let open = ui.data(|d| d.get_temp::<Id>(self.id.with("egui_menu_bar_open_menu")));
+        open.filter(|&popup| egui::Popup::is_id_open(ui.ctx(), popup))
+    }
+
     /// Where a key of this pass goes from the menu `popup`, which is open and not yet drawn, from
     /// right to left where `rtl`. The way into a submenu is Right, from right to left Left
     /// (K246): it goes to the next menu unless the row of a submenu has the focus, at any depth;
