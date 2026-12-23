@@ -477,8 +477,12 @@ impl Pass {
 /// opaque under it (an opaque brush over the whole pixel before it) it is
 /// laid on that colour in Qt's 8-bit arithmetic
 /// ([`native_theme::qt_raster_composite`]), which is Qt's colour there. The
-/// radii are first fitted to the shapes, and their edges (a drawing's path's
-/// too) put on the grid [`draw`] puts a box's on. A nine-slice as the
+/// radii are first fitted to the shapes, and their edges put on the grid
+/// [`draw`] puts a box's on; a drawing's path is handed to core as it is,
+/// as Qt converts it to its own 1/64 grid: on [`GRID`] Breeze's frame pen
+/// 0.5005 inside a box's edge (K266's bottom at 0.75, 27.374625) would
+/// move onto that grid's next step and lose a row's coverage (26 of 255
+/// to 23). A nine-slice as the
 /// shadows' cells: the corners and one row or column of each strip
 /// computed, the centre one cell stretched over what lies between the
 /// strips; a shape too small for strips computed whole.
@@ -489,14 +493,16 @@ impl Pass {
 /// bytes, or where core lays nothing for a drawing's path: nothing is
 /// drawn.
 pub(crate) fn draw_own(passes: &[Pass], mut emit: impl FnMut(&Cells)) -> Result<(), TooLarge> {
-    let grid_edges = |shape: &Shape| Shape {
-        left: on_grid(shape.left),
-        top: on_grid(shape.top),
-        right: on_grid(shape.right),
-        bottom: on_grid(shape.bottom),
-        radii: shape.radii,
+    let on_grid = |shape: &Shape| {
+        Shape {
+            left: on_grid(shape.left),
+            top: on_grid(shape.top),
+            right: on_grid(shape.right),
+            bottom: on_grid(shape.bottom),
+            radii: shape.radii,
+        }
+        .fitted()
     };
-    let on_grid = |shape: &Shape| grid_edges(shape).fitted();
     let passes: Vec<Pass> = passes
         .iter()
         .filter(|pass| !pass.shape.is_empty() && pass.rgba[3] > 0.0)
@@ -504,7 +510,7 @@ pub(crate) fn draw_own(passes: &[Pass], mut emit: impl FnMut(&Cells)) -> Result<
             shape: on_grid(&pass.shape),
             hole: pass.hole.as_ref().map(on_grid),
             rgba: pass.rgba,
-            qt: pass.qt.map(|qt| qt.along(grid_edges(qt.path()))),
+            qt: pass.qt,
         })
         .collect();
     let Some(first) = passes.first() else {

@@ -904,6 +904,10 @@ fn paint_part_in<Renderer: iced_core::Renderer>(
         }
         _ => None,
     };
+    // Below 1 Qt's pen over a fill that ends at its centre (probe G7, K448;
+    // [`qt_part`]) is opaque here, as the line laid as one is, from the
+    // box's edge in: the two cover the box's area to its edge, which the
+    // shadows are cut by.
     let over = if laid_as_one.is_some() {
         Over {
             fill: Some((1.0, 0.0)),

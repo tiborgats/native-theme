@@ -1684,6 +1684,115 @@ fn a_dark_frame_below_a_pixel_is_qts_antialiased_pen() -> Mapped<()> {
     Ok(())
 }
 
+/// Breeze's own frame pen ([`FRAME_PEN`], `PenWidth::Frame`, its centre
+/// 0.5005 inside the edge), handed to core's thin drawer as it is, not on
+/// the cells' grid: the edges a 1 px line misses by 3 steps, the tool
+/// button's hovered frame (K266) at its bottom and the calendar's button
+/// (K328) at its right, light and dark, each pixel within 1 step of KDE's
+/// at 0.9 to 0.5. At 0.75 K266's row 26 is 26 of 255, 17 steps of the 161
+/// from the bar to the line in the red, as KDE's; on the grid its path's
+/// 27.374625 moved to 27.375 and the row to 23, 14 steps.
+#[test]
+fn breezes_frame_pen_is_drawn_where_qt_draws_it() -> Mapped<()> {
+    let tool = Rectangle::new(Point::new(0.0, 9.0), Size::new(60.0, 28.0));
+    let calendar = Rectangle::new(Point::new(1.0, 0.0), Size::new(26.0, 30.0));
+    let focus = 0x3daee9_u32;
+    let edge = |name, ground, bounds, across, upright, read: Read| FrameEdge {
+        name,
+        line: focus,
+        ground,
+        fill: None,
+        bounds,
+        across,
+        upright,
+        whole: false,
+        alpha: 1.0,
+        align: StrokeAlign::Inside,
+        read,
+    };
+    let edges = [
+        edge(
+            "K266 by Breeze's pen, bottom",
+            0xdee0e2,
+            tool,
+            30.0,
+            false,
+            &[
+                (
+                    0.9,
+                    &[
+                        (31, 0xdee0e2),
+                        (32, 0x7fc2e6),
+                        (33, 0xacd1e4),
+                        (34, 0xdee0e2),
+                    ],
+                ),
+                (0.8, &[(28, 0xb6d4e4), (29, 0x85c5e6), (30, 0xdee0e2)]),
+                (0.75, &[(26, 0xcddbe3), (27, 0x75c0e7), (28, 0xdee0e2)]),
+                (0.7, &[(24, 0xdee0e2), (25, 0x73bfe6), (26, 0xd9dee2)]),
+                (0.6, &[(21, 0xa4cee4), (22, 0xb9d4e4)]),
+                (0.5, &[(17, 0xc9dae3), (18, 0xa2cde5)]),
+            ],
+        ),
+        edge(
+            "K266 dark by Breeze's pen, bottom",
+            0x292c30,
+            tool,
+            30.0,
+            false,
+            &[
+                (
+                    0.9,
+                    &[
+                        (31, 0x292c30),
+                        (32, 0x35789d),
+                        (33, 0x2f5469),
+                        (34, 0x292c30),
+                    ],
+                ),
+                (0.8, &[(28, 0x2e4c5e), (29, 0x337496), (30, 0x292c30)]),
+                (0.75, &[(26, 0x2b3a43), (27, 0x3581a8), (28, 0x292c30)]),
+                (0.7, &[(24, 0x292c30), (25, 0x3682aa), (26, 0x2a3035)]),
+                (0.6, &[(21, 0x305b73), (22, 0x2e4a5b)]),
+                (0.5, &[(17, 0x2c3d48), (18, 0x305c74)]),
+            ],
+        ),
+        edge(
+            "K328 by Breeze's pen, right",
+            0xeff0f1,
+            calendar,
+            15.0,
+            true,
+            &[
+                (0.9, &[(22, 0xeff0f1), (23, 0x86c9ec), (24, 0xb8dcee)]),
+                (0.8, &[(20, 0xc3e0ef), (21, 0x8dcced)]),
+                (0.75, &[(18, 0xeff0f1), (19, 0x9ad0ed), (20, 0xbfdeef)]),
+                (0.7, &[(17, 0xeff0f1), (18, 0x79c4eb), (19, 0xe9edf0)]),
+                (0.6, &[(15, 0xafd8ee), (16, 0xc6e0ef)]),
+                (0.5, &[(12, 0xd8e8f0), (13, 0xadd8ee)]),
+            ],
+        ),
+        edge(
+            "K328 dark by Breeze's pen, right",
+            0x202326,
+            calendar,
+            15.0,
+            true,
+            &[
+                (0.9, &[(22, 0x202326), (23, 0x317499), (24, 0x294e62)]),
+                (0.8, &[(20, 0x274557), (21, 0x2f7091)]),
+                (0.75, &[(18, 0x202326), (19, 0x2e6583), (20, 0x28495b)]),
+                (0.7, &[(17, 0x202326), (18, 0x337fa7), (19, 0x21272c)]),
+                (0.6, &[(15, 0x2a556c), (16, 0x274353)]),
+                (0.5, &[(12, 0x24353f), (13, 0x2a566e)]),
+            ],
+        ),
+    ];
+    let misses = frame_misses(&edges, |edge| edge_part(edge, FRAME_PEN))?;
+    assert!(misses.is_empty(), "{misses:#?}");
+    Ok(())
+}
+
 /// The list's frame below scale 1 as kde-breeze's own `list.container`
 /// part draws it, light and dark (its line on the edge's centre): P21c's
 /// D42 rows, within 3 steps at 0.9 to 0.5.
@@ -2483,12 +2592,16 @@ fn edge_part(edge: &FrameEdge, width: f32) -> PartStyle {
 /// dark left 4, K266 top 3, K328 left 3, the others as here) but the
 /// bottom of K266's frame, 3 where T was 2: at 0.75 its row 26, which the
 /// pen (device 27 to 27.75) does not cross, is in KDE's red 17 of the 161
-/// steps from the bar to the line, in iced's 14, the coverage core's thin
-/// drawer gives that row, not iced's arithmetic. What is left lies on
-/// pixels the brush covers in part or not at all, a translucent cell
-/// iced's renderer blends over a ground the painter does not know (the
-/// ruling on probe G1's pen, section 5, what stays): up to 2 steps at
-/// K162, 3 on the calendar button's right side.
+/// steps from the bar to the line, in iced's 14. That is the 1 px line
+/// these tests state, kde-breeze's stated width, its centre 0.5 inside
+/// the edge, where Breeze draws its frame pen 1.001 wide 0.5005 inside:
+/// core's thin drawer gives that row 26 of 255 on Breeze's path, 17 steps,
+/// and so does iced ([`breezes_frame_pen_is_drawn_where_qt_draws_it`]),
+/// the calendar button's right side then within 1 step too. What is left
+/// lies on pixels the brush covers in part or not at all, a translucent
+/// cell iced's renderer blends over a ground the painter does not know
+/// (the ruling on probe G1's pen, section 5, what stays): up to 2 steps at
+/// K162.
 fn frame_steps(edge: &FrameEdge, _scale: f32) -> u8 {
     match edge.name {
         "K266, bottom" | "K266 dark, bottom" | "K328, right" | "K328 dark, right" => 3,
@@ -2549,6 +2662,18 @@ fn part_shot(
     scale: f32,
     ground: u32,
 ) -> (Vec<u8>, usize) {
+    part_shot_by(look, bounds, widget, scale, ground, paint_part)
+}
+
+/// [`part_shot`] with the part painted by `paint`.
+fn part_shot_by(
+    look: &Look,
+    bounds: Rectangle,
+    widget: Option<Rectangle>,
+    scale: f32,
+    ground: u32,
+    paint: fn(&mut iced::Renderer, Rectangle, &Look),
+) -> (Vec<u8>, usize) {
     // iced_tiny_skia 0.14.1's `screenshot` draws its physical size times
     // the scale again: below 1 only that much of the canvas is drawn, here
     // 440 by 400 times the scale.
@@ -2557,9 +2682,9 @@ fn part_shot(
     renderer.reset(Rectangle::with_size(canvas));
     crate::scale::with_scale(Some(scale), || match widget {
         Some(widget) => crate::scale::with_widget(widget, || {
-            paint_part(&mut renderer, bounds, look);
+            paint(&mut renderer, bounds, look);
         }),
-        None => paint_part(&mut renderer, bounds, look),
+        None => paint(&mut renderer, bounds, look),
     });
     let wide = (canvas.width * scale).round() as usize;
     let [_, r, g, b] = ground.to_be_bytes();
@@ -2725,7 +2850,10 @@ fn p22s_shapes_are_qts_at_one_and_above() -> Mapped<()> {
 
 /// A part narrower than its pen's path below scale 1 (0.8 wide under a
 /// 1 px line, at 0.75), which Qt's pen is not laid on, is drawn as any part
-/// is: its column is not the ground's, and a row below it is.
+/// is: its column is not the ground's, and a row below it is. Drawn where
+/// its sides lie ([`paint_part_at`], a part that grows or shrinks), as
+/// [`paint_part`] would put its right side on a whole device pixel first,
+/// 1.333 wide, which the pen's path fits.
 #[test]
 fn below_one_a_part_narrower_than_its_pen_is_still_drawn() -> Mapped<()> {
     const WHITE: u32 = 0xffffff;
@@ -2735,7 +2863,7 @@ fn below_one_a_part_narrower_than_its_pen_is_still_drawn() -> Mapped<()> {
     part.stated = PartStated::FILL | PartStated::STROKE;
     let look = Look::of(&part, "test", None)?;
     let bounds = Rectangle::new(Point::new(8.0, 8.0), Size::new(0.8, 20.0));
-    let (rgba, wide) = part_shot(&look, bounds, Some(bounds), 0.75, WHITE);
+    let (rgba, wide) = part_shot_by(&look, bounds, Some(bounds), 0.75, WHITE, paint_part_at);
     let at = |x: usize, y: usize| rgba.get((y * wide + x) * 4..(y * wide + x) * 4 + 3);
     assert_eq!(at(6, 30), Some(&[0xff; 3][..]), "below the part");
     let drawn = (10..20).any(|y| at(6, y).is_some_and(|px| px != [0xff; 3]));
@@ -3857,10 +3985,23 @@ fn a_line_in_the_fills_colour_is_one_shape_with_it() {
 /// The first `count` physical pixels in from the left edge of `part`'s box,
 /// 40 square, on `ground` at `scale`, half-way down.
 fn left_edge(part: &PartStyle, ground: Color, scale: f32, count: usize) -> Vec<[u8; 3]> {
+    left_edge_of(part, ground, scale, count, Size::new(40.0, 40.0))
+}
+
+/// [`left_edge`] of a box of `side`.
+fn left_edge_of(
+    part: &PartStyle,
+    ground: Color,
+    scale: f32,
+    count: usize,
+    side: Size,
+) -> Vec<[u8; 3]> {
     // 8 is a whole number of pixels at 1.25 and 1.5 too.
-    let (at, side) = (8.0, 40.0);
-    let size = Size::new(side + 2.0 * at, side + 2.0 * at);
-    let content = iced_widget::Space::new().width(side).height(side);
+    let at = 8.0;
+    let size = Size::new(side.width + 2.0 * at, side.height + 2.0 * at);
+    let content = iced_widget::Space::new()
+        .width(side.width)
+        .height(side.height);
     let boxed = part_box(part, "test", None, content).unwrap_or_else(|e| panic!("{e:?}"));
     let framed =
         iced_widget::container(boxed)
@@ -3883,8 +4024,9 @@ fn left_edge(part: &PartStyle, ground: Color, scale: f32, count: usize) -> Vec<[
 }
 
 /// The edge pixels measured under Breeze's and Kirigami's translucent lines,
-/// each within 2 steps: the scroll bar's handle over the window, its one
-/// line pixel at scale 1 and its two at 2 (kde-more.md K172); a side bar
+/// each within 2 steps: the scroll bar's handle over the window, 8 wide
+/// and 20 long as K172's, its one line pixel at scale 1 and its two at 2
+/// half-way along its straight side (kde-more.md K172); a side bar
 /// row under the pointer with and without the view's focus (K167); a
 /// pressed tag, one tone at 2 too, as its fill ends at the line's inner
 /// edge (K216); a table's cell under the pointer, half the pen (K217).
@@ -3904,41 +4046,52 @@ fn translucent_lines_show_the_measured_edge_pixels() -> Result<(), &'static str>
             (0x3694c5, 0x1a3a4b),
         ),
     ];
-    let assert_edge = |part: &PartStyle, ground: Color, scale: f32, want: &[u32], what: &str| {
-        let got = left_edge(part, ground, scale, want.len());
-        assert_eq!(got.len(), want.len(), "{what}");
-        for (got, want) in got.iter().zip(want) {
-            let [_, red, green, blue] = want.to_be_bytes();
-            let near = got
-                .iter()
-                .zip([red, green, blue])
-                .all(|(got, want)| got.abs_diff(want) <= 2);
-            assert!(near, "{what} at {scale}: {got:02x?}, not {want:06x}");
-        }
-    };
+    // K172's thumb: 8 wide, 20 long, its side straight half-way along.
+    let thumb_box = Size::new(8.0, 20.0);
+    let square = Size::new(40.0, 40.0);
+    let assert_edge =
+        |part: &PartStyle, ground: Color, scale: f32, want: &[u32], what: &str, side: Size| {
+            let got = left_edge_of(part, ground, scale, want.len(), side);
+            assert_eq!(got.len(), want.len(), "{what}");
+            for (got, want) in got.iter().zip(want) {
+                let [_, red, green, blue] = want.to_be_bytes();
+                let near = got
+                    .iter()
+                    .zip([red, green, blue])
+                    .all(|(got, want)| got.abs_diff(want) <= 2);
+                assert!(near, "{what} at {scale}: {got:02x?}, not {want:06x}");
+            }
+        };
     for (ctx, (one, two), (focused, not_focused)) in schemes {
         let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ctx);
         let window = r.colors.window.background.map(to_color).ok_or("window")?;
         let base = r.colors.view.background.map(to_color).ok_or("view")?;
         let thumb = r.scrollbar.thumb(unfocused);
-        assert_edge(&thumb, window, 1.0, &one, "the handle");
-        assert_edge(&thumb, window, 2.0, &two, "the handle");
+        assert_edge(&thumb, window, 1.0, &one, "the handle", thumb_box);
+        assert_edge(&thumb, window, 2.0, &two, "the handle", thumb_box);
         let row = r.sidebar.item(WidgetState::HOVER);
-        assert_edge(&row, base, 1.0, &[focused], "a row");
+        assert_edge(&row, base, 1.0, &[focused], "a row", square);
         let row = r.sidebar.item(WidgetState::HOVER | unfocused);
-        assert_edge(&row, base, 1.0, &[not_focused], "a row without the focus");
+        assert_edge(
+            &row,
+            base,
+            1.0,
+            &[not_focused],
+            "a row without the focus",
+            square,
+        );
     }
     let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
     let window = r.colors.window.background.map(to_color).ok_or("window")?;
     let base = r.colors.view.background.map(to_color).ok_or("view")?;
     let tag = r.tag.container(WidgetState::PRESSED);
-    assert_edge(&tag, window, 1.0, &[0x72c2eb], "a pressed tag");
-    assert_edge(&tag, window, 2.0, &[0x72c2eb; 2], "a pressed tag");
+    assert_edge(&tag, window, 1.0, &[0x72c2eb], "a pressed tag", square);
+    assert_edge(&tag, window, 2.0, &[0x72c2eb; 2], "a pressed tag", square);
     let cell = r
         .list
         .highlight(ListQuery::from(ListVariant::Table).state(WidgetState::HOVER));
-    assert_edge(&cell, base, 1.0, &[0x8fd0f2], "a cell");
-    assert_edge(&cell, base, 2.0, &[0x58b9ec], "a cell");
+    assert_edge(&cell, base, 1.0, &[0x8fd0f2], "a cell", square);
+    assert_edge(&cell, base, 2.0, &[0x58b9ec], "a cell", square);
     Ok(())
 }
 

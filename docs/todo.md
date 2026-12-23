@@ -5525,9 +5525,22 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       native-theme-iced src/paint.rs, `paint_part_in`: a part with an inner shadow is laid as cells in three
       layers (fill, shadow, line), each at a fade's opacity, so a fading line shows the faded fill under it,
       where Qt fades the widget's one picture; the parts that fall back to iced's quads (a per-side line round
-      its corners, a line laid as one with its fill under an outer shadow at 1 and above, cells too large to
-      lay) keep the one-quad fade, not cut to the span below 1. Crate: iced; size M; checked: review of round
-      35, S3; the ruling on B2 below scale 1, condition 4 and section 3.4; release in the sorting: 0.8.3.
+      its corners, a part with round corners Qt Quick's scene graph draws, a line with round corners laid as
+      one with its fill under an outer shadow at 1 and above, a box too small for its pen's path, cells too
+      large to lay) keep the one-quad fade, not cut to the span below 1. Crate: iced; size M; checked: review
+      of round 35, S3; review 36, S3; the ruling on B2 below scale 1, condition 4 and section 3.4; release in
+      the sorting: 0.8.3.
+- [ ] [error 0.8.3] (limits, 2026-12-23: A frame's 1 px line lies 0.5 inside its edge where Breeze's frame pen lies 0.5005 inside)
+      native-theme-iced src/paint.rs, `qt_line`, and native-theme's kde-breeze preset: Breeze draws a frame's
+      outline with `PenWidth::Frame` 1.001, its centre 0.5005 inside the edge; kde-breeze states it 1 px, so
+      the connector hands core's thin drawer a centre 0.5 inside, and below 1 a right or bottom edge moves to
+      the next 1/64 step (K266's bottom at 0.75: row 26 23 of 255 where KDE's is 26; K328's right 3 steps,
+      K162's right 2). With Breeze's pen the connector draws KDE's pixels (test
+      `breezes_frame_pen_is_drawn_where_qt_draws_it`). Closed when core states 1.001 for the frames' outlines
+      (core round 38 did so for the tab's line, the slider's thumb, the progress border, the grooves and the
+      arrows; the outlines wait for a design ruling) and the frame tests run with 1.001, `frame_steps` at T's
+      figures or better. Crate: iced, native-theme; size S; checked: P21c (K388, K390); review 36 M1; release
+      in the sorting: 0.8.3.
 - [ ] [toolkit] (limits, 2026-12-23: Below scale 1 the ground of iced's own `container` under a `styles::*` container style lies where iced puts its quad, not on KDE's device span)
       native-theme-iced src/mapping/styles.rs, the container styles: `[toolkit]`: below scale 1 iced's container
       fills its quad at s × its bounds, antialiased on tiny-skia (0.75, x 10: column 7 a blend), on wgpu with
