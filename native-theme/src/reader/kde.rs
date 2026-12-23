@@ -1300,34 +1300,76 @@ fn name_faces(
             continue;
         };
         if let Some(font) = slot.take() {
-            *slot = Some(with_named_face(font, &fields, face));
+            let (font, added) = with_named_face(font, &fields, face);
+            *slot = Some(font);
+            overrides.diagnostics.extend(added.map(|added| {
+                DiagnosticEntry::new(FONT_FACE_SOURCE, format!("[{section}] {key}: {added}"))
+            }));
         }
     }
 }
+
+/// The source of the diagnostics of a font Qt draws emboldened or slanted
+/// artificially ([`with_named_face`]).
+#[cfg(any(test, feature = "system-fonts"))]
+const FONT_FACE_SOURCE: &str = "font face";
 
 /// `font`, read from `fields`, with the weight (bounded to CSS 100..=900 as
 /// [`font_of`] bounds it), style and width of the face of its family whose
 /// style name is exactly the string's, where the string has one and
 /// `face` finds such a face: Qt draws that face whatever weight and style
 /// the string holds (kde-more.md K100, K101; S §3.3, backlog 1090). Else
-/// `font` as it is.
+/// `font` as it is. Beside it, what Qt adds to that face that the font
+/// cannot state: where the string asks a weight of 700 or more of a lighter
+/// face, Qt emboldens the face artificially, and where it asks italic or
+/// oblique of an upright face, Qt slants it (KQ-2.6, measured: weight 700
+/// over Regular and over Light, the italic field over an upright face).
 #[cfg(any(test, feature = "system-fonts"))]
 fn with_named_face(
     mut font: OsFont,
     fields: &QtFontFields,
     face: &impl Fn(&str, &str) -> Option<crate::fonts::NamedFace>,
-) -> OsFont {
+) -> (OsFont, Option<String>) {
     let family = fields.family.as_deref().filter(|family| !family.is_empty());
     let style_name = fields.style_name.as_deref().filter(|name| !name.is_empty());
-    if let Some(found) = family
+    let Some((family, name, found)) = family
         .zip(style_name)
-        .and_then(|(family, name)| face(family, name))
+        .and_then(|(family, name)| face(family, name).map(|found| (family, name, found)))
+    else {
+        return (font, None);
+    };
+    let weight = found.weight.clamp(100, 900);
+    let mut added = Vec::new();
+    if let Some(asked) = font
+        .weight
+        .filter(|asked| *asked >= QFONT_BOLD_WEIGHT && *asked > weight)
     {
-        font.weight = Some(found.weight.clamp(100, 900));
-        font.style = Some(found.style);
-        font.width = Some(crate::style::FontWidth::new(found.width));
+        added.push(format!(
+            "emboldened artificially, as the string asks weight {asked}"
+        ));
     }
-    font
+    if let Some(asked) = font
+        .style
+        .filter(|asked| *asked != FontStyle::Normal && found.style == FontStyle::Normal)
+    {
+        let asked = if asked == FontStyle::Italic {
+            "italic"
+        } else {
+            "oblique"
+        };
+        added.push(format!("slanted artificially, as the string asks {asked}"));
+    }
+    font.weight = Some(weight);
+    font.style = Some(found.style);
+    font.width = Some(crate::style::FontWidth::new(found.width));
+    let added = (!added.is_empty()).then(|| {
+        format!(
+            "Qt draws {family} \"{name}\", weight {weight}, {}; the font states the face as it \
+             is (KQ-2.6)",
+            added.join(" and ")
+        )
+    });
+    (font, added)
 }
 
 /// A font's weight where its string states none: `QFont::Normal`, 400

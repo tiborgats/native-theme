@@ -284,6 +284,7 @@
     "origin": "native",
     "caption_layout": null,
     "tiled": null,
+    "fullscreen_title_bar": null,
     "frame": {
       "fill": "#036706",
       "stroke": {
@@ -1310,6 +1311,7 @@
     "origin": "native",
     "indeterminate_period_ms": null,
     "indeterminate_stripes": null,
+    "indeterminate_ignores_motion": null,
     "label_gap": null,
     "label_end_inset": null,
     "track": {

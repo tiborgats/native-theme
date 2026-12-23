@@ -6004,6 +6004,16 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `SpinBox::decimal_separator`). Crate: connectors; size -; checked: qspinbox.cpp `validateAndInterpret`
       (qtbase v6.12.1); review of iced's number field, item 4; release in the sorting: -. `[toolkit]`: class U
       with no release, what was tried and what stopped it being the row's own (the rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-23: Qt's artificial bold or slant on a named face is reported, not drawn)
+      reader/kde.rs, `with_named_face`: where a font string asks a weight of 700 or more of a lighter named
+      face, or italic or oblique of an upright one, Qt draws the named face emboldened or slanted
+      artificially (KQ-2.6). The model has no word for it and no connector could draw it: cosmic-text
+      0.15.0 and 0.19.0 hold an artificial slant (`CacheKeyFlags::FAKE_ITALIC`) and no artificial bold, and
+      none of the three connectors asks a toolkit for either. The font states the named face's weight and
+      style; the reader reports the case in the snapshot's diagnostics (source "font face"). Crate:
+      native-theme; size -; checked: the tests `an_artificial_bold_is_reported`,
+      `an_artificial_slant_is_reported`; the design ruling on the class (d) items, item 2; release in the
+      sorting: -.
 - [ ] [toolkit] (limits, design run 15: Typed text is read with `,` between groups of digits) the connectors'
       number field, its group separator: Typed text is read with `,` between groups of digits, where the range
       reaches 1000 from zero, unless the application gives its separator. The model has no number locale:

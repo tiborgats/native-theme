@@ -27,7 +27,8 @@
 //! (`GroupPosition`), no control size and the contrast level `Normal` only;
 //! a query for anything else returns the part's base style. A maximized or
 //! full-screen window's frame is square, without line or shadow
-//! (kde-more.md K105); its title bar is the normal window's, square.
+//! (kde-more.md K105); its title bar is the normal window's, square, and a
+//! full-screen window has none (K107, `WindowChrome::fullscreen_title_bar`).
 //!
 //! A part's exclusive state group names only the flags that part has a rule
 //! for: a state without data of its own returns what the query returns
@@ -3022,10 +3023,13 @@ const PROGRESS_BAR_PADDING_VERTICAL: f32 = 0.0;
 // `progress_bar.indeterminate_period_ms`: kde-more.md K56: 28 px in 800 ms, linear, endless, in
 // reading direction, not changed by the speed setting (breeze.kcfg `ProgressBarBusyStepDuration`,
 // breezebusyindicatorengine.cpp at breeze v6.8.4), so not scaled by `AnimationDurationFactor`.
-// Under `MotionPreference::None` the connectors stop them although Breeze's would go on: `None`
-// may be an application's or another system's wish, and a still striped bar is still understood
-// (S §2.5).
 const PROGRESS_BUSY_PERIOD_MS: u32 = 800;
+
+/// Whether a busy bar's stripes move whatever the motion preference is.
+// `progress_bar.indeterminate_ignores_motion`: kde-more.md K56: the speed setting does not change
+// the stripes, only `ProgressBarAnimated` stops them; K110: they still move at
+// `AnimationDurationFactor` 0, which the reader reads as `MotionPreference::None`
+const PROGRESS_BUSY_IGNORES_MOTION: bool = true;
 
 /// The width of each of a busy bar's stripes.
 // `progress_bar.indeterminate_stripes` width: kde-more.md K56: `ProgressBar_BusyIndicatorSize` 14
@@ -9098,6 +9102,9 @@ fn window(
     // (breezedecoration.cpp `recalculateBorders`, `paint` at breeze v6.8.4; kwin
     // decoratedwindow.cpp `adjacentScreenEdges`)
     chrome.tiled = Some(TiledFrame::new(true, true));
+    // `window.fullscreen_title_bar`: kde-more.md K107: a full-screen window has no decoration at
+    // all: no title bar, no line, no corners, no shadow
+    chrome.fullscreen_title_bar = Some(false);
     chrome
 }
 
@@ -9697,6 +9704,7 @@ fn progress_bar(c: &SchemeColors, typography: &Typography) -> ProgressBarWidget 
     // (breezestyle.cpp `drawProgressBarContentsControl` at breeze v6.8.4)
     stripes.disabled_color = Some(c.disabled_highlight);
     bar.indeterminate_stripes = Some(stripes);
+    bar.indeterminate_ignores_motion = Some(PROGRESS_BUSY_IGNORES_MOTION);
     // `progress_bar.label`: kde-more.md K237 (measured): the general font in Text, the Disabled
     // Text in a disabled bar (breezestyle.cpp `drawProgressBarLabelControl` at breeze v6.8.4)
     bar.label = RuleBuilder::new(label(&typography.body, Some(c.view_foreground)))

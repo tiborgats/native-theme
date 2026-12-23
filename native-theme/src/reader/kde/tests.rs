@@ -935,16 +935,86 @@ fn noto_sans_faces() -> Vec<crate::fonts::NamedFace> {
         .collect()
 }
 
-/// The UI font of a kdeglobals whose `[General] font` is `font`, with the
+/// The overrides of a kdeglobals whose `[General] font` is `font`, with the
 /// faces of [`noto_sans_faces`] looked up by style name ([`name_faces`]).
-fn ui_font_with_named_faces(font: &str) -> Option<OsFont> {
+fn with_named_faces(font: &str) -> SystemOverrides {
     let ini = parsed(&format!("[General]\nfont={font}\n"));
     let mut overrides = overrides_from_kdeglobals(&ini, None, None);
     let faces = noto_sans_faces();
     name_faces(&ini, &mut overrides, &|family: &str, name: &str| {
         crate::fonts::face_named(&faces, family, name).cloned()
     });
-    overrides.ui_font
+    overrides
+}
+
+/// The UI font of [`with_named_faces`].
+fn ui_font_with_named_faces(font: &str) -> Option<OsFont> {
+    with_named_faces(font).ui_font
+}
+
+/// The messages of the diagnostics of [`with_named_faces`] from `source`.
+fn named_face_reports(font: &str, source: &str) -> Vec<String> {
+    with_named_faces(font)
+        .diagnostics
+        .into_iter()
+        .filter(|entry| entry.source == source)
+        .map(|entry| entry.message)
+        .collect()
+}
+
+/// The design ruling on the class (d) items, item 2 (KQ-2.6): a string that asks weight 700 of
+/// the face "Regular" or "Light" is drawn by Qt as that face emboldened; the font states the
+/// face's weight, and the reader reports what Qt adds. A weight the face has is not reported.
+#[test]
+fn an_artificial_bold_is_reported() {
+    for (name, weight) in [("Regular", 400), ("Light", 300)] {
+        let font = format!("Noto Sans,10,-1,5,700,0,0,0,0,0,0,0,0,0,0,1,{name}");
+        assert_eq!(
+            ui_font_with_named_faces(&font).and_then(|font| font.weight),
+            Some(weight)
+        );
+        assert_eq!(
+            named_face_reports(&font, FONT_FACE_SOURCE),
+            [format!(
+                "[General] font: Qt draws Noto Sans \"{name}\", weight {weight}, emboldened \
+                 artificially, as the string asks weight 700; the font states the face as it is \
+                 (KQ-2.6)"
+            )]
+        );
+    }
+    assert_eq!(
+        named_face_reports(
+            "Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,Regular",
+            FONT_FACE_SOURCE
+        ),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        named_face_reports(
+            "Noto Sans,10,-1,5,600,0,0,0,0,0,0,0,0,0,0,1,Light",
+            FONT_FACE_SOURCE
+        ),
+        Vec::<String>::new()
+    );
+}
+
+/// The ruling's item 2 (KQ-2.6): a string whose italic field asks a slant of an upright named
+/// face is drawn by Qt as that face slanted; the font states the face's upright style, and the
+/// reader reports the slant.
+#[test]
+fn an_artificial_slant_is_reported() {
+    let font = "Noto Sans,10,-1,5,400,1,0,0,0,0,0,0,0,0,0,1,Regular";
+    assert_eq!(
+        ui_font_with_named_faces(font).and_then(|font| font.style),
+        Some(FontStyle::Normal)
+    );
+    assert_eq!(
+        named_face_reports(font, FONT_FACE_SOURCE),
+        [
+            "[General] font: Qt draws Noto Sans \"Regular\", weight 400, slanted artificially, \
+             as the string asks italic; the font states the face as it is (KQ-2.6)"
+        ]
+    );
 }
 
 /// S §3.3 (backlog 1090, kde-more.md K100): a string's style name names the face Qt draws,

@@ -686,6 +686,36 @@ fn a_hover_line_over_is_read_written_and_checked() -> TestResult {
     Ok(())
 }
 
+/// The design ruling on the class (d) items, item 19: `indeterminate_ignores_motion` is read,
+/// written and laid over its base on the progress bar; what is not a boolean is the reader's error.
+#[test]
+fn a_busy_bar_s_motion_is_read_written_and_checked() -> TestResult {
+    for stated in [true, false] {
+        let file = format!("[widgets.progress_bar]\nindeterminate_ignores_motion = {stated}\n");
+        let patch = ThemePatch::from_toml(&file)?;
+        let written = toml::to_string(&patch)?;
+        assert!(
+            written.contains(&format!("indeterminate_ignores_motion = {stated}")),
+            "{written}"
+        );
+        assert_eq!(ThemePatch::from_toml(&written)?, patch, "{written}");
+        for base in ["material-3", "kde-breeze"] {
+            let theme = Theme::from_toml(&format!("name = \"x\"\nbase = \"{base}\"\n{file}"))?
+                .resolve(&ThemeContext::light());
+            assert_eq!(
+                theme.progress_bar.indeterminate_ignores_motion,
+                Some(stated),
+                "{base}"
+            );
+        }
+    }
+    for value in ["1", "\"true\"", "{}"] {
+        let file = format!("[widgets.progress_bar]\nindeterminate_ignores_motion = {value}\n");
+        assert!(ThemePatch::from_toml(&file).is_err(), "{value}");
+    }
+    Ok(())
+}
+
 /// Core C9.5 (spec §2.6): `idle_line_weight` is read and written on the scroll bar; a value outside
 /// 0 to 1 or not finite is refused, as an opacity is.
 #[test]

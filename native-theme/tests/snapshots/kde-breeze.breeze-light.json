@@ -365,6 +365,7 @@
       "keeps_shadows": true,
       "squares_every_corner": true
     },
+    "fullscreen_title_bar": false,
     "frame": {
       "fill": "#eff0f1",
       "stroke": {
@@ -2581,6 +2582,7 @@
       "color": "#badcef",
       "disabled_color": "#e3e5e7"
     },
+    "indeterminate_ignores_motion": true,
     "label_gap": 4.0,
     "label_end_inset": 2.0,
     "track": {
