@@ -771,6 +771,51 @@ fn paint_part_in<Renderer: iced_core::Renderer>(
     // An inner shadow lies between the fill and the line.
     let one_shape = inner.is_empty() && look.line_is_fill();
     let scale = crate::scale::current();
+    // Below scale 1 a line Qt's 1 px pen draws ([`pen_ring`]) and a fill
+    // that ends at or inside the pen's centre are the path Qt fills and
+    // strokes: fill and pen as one colour on each pixel the pen's band
+    // crosses (probe G7, KG-7.1; P21c's emulation, K388: K162's right edge
+    // at 0.5 under kde-breeze dark, #25526a, has the window's colour under a
+    // quarter of the pixel). An outer shadow without blur, spread or
+    // sideways offset is drawn first as a ring of the same pen round the
+    // box grown down by its offset (probe G2, KG-2.1: the plain combo box's
+    // shadow, an outline 1 lower at the bottom in #20000000).
+    if let Some(Lines::Uniform {
+        width,
+        color,
+        align,
+    }) = &look.line
+        && scale > 0.0
+        && scale < 1.0
+        && !one_shape
+        && inner.is_empty()
+        && let Some(inset) = pen_inset(*width, *align)
+        && look.fill_insets().iter().all(|under| *under <= inset)
+        && outer.iter().all(|layer| {
+            layer.blur == 0.0
+                && layer.spread == 0.0
+                && layer.offset_x == 0.0
+                && layer.offset_y >= 0.0
+        })
+    {
+        for layer in &outer {
+            let ring = Rectangle {
+                height: bounds.height + layer.offset_y,
+                ..bounds
+            };
+            let shade = (to_color(layer.color), None);
+            pen_ring(renderer, ring, radii, (*width, *align), shade, scale);
+        }
+        pen_ring(
+            renderer,
+            bounds,
+            radii,
+            (*width, *align),
+            (*color, fill),
+            scale,
+        );
+        return false;
+    }
     // A line all round over the whole of an opaque fill, with an outer
     // shadow and no inner one: the box in the line over the fill and the
     // fill inside the line, as a per-side line round its corners is drawn,
@@ -883,34 +928,6 @@ fn paint_part_in<Renderer: iced_core::Renderer>(
         }
         body(renderer, bounds, radii, insets, fill);
         shadows(renderer, bounds, radii, &inner, Over::default());
-        return false;
-    }
-    // Below scale 1 a fill that ends at or inside the centre of the pen
-    // that draws the line is the path Qt fills and strokes: fill and pen
-    // as one colour on each pixel the pen's band crosses (probe P21c's
-    // emulation, K388: K162's right edge at 0.5 under kde-breeze dark,
-    // #25526a, has the window's colour under a quarter of the pixel).
-    if let (
-        Some(fill),
-        Some(Lines::Uniform {
-            width,
-            color,
-            align,
-        }),
-    ) = (fill, &look.line)
-        && !one_shape
-        && inner.is_empty()
-        && let Some(inset) = pen_inset(*width, *align)
-        && look.fill_insets().iter().all(|under| *under <= inset)
-        && pen_ring(
-            renderer,
-            bounds,
-            radii,
-            (*width, *align),
-            (*color, Some(fill)),
-            scale,
-        )
-    {
         return false;
     }
     if let Some(fill) = fill {

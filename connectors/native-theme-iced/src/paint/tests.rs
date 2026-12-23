@@ -1801,6 +1801,223 @@ fn the_presets_list_frame_below_a_pixel_is_qts_antialiased_pen() -> Mapped<()> {
     Ok(())
 }
 
+/// The plain combo box's field below scale 1 as kde-breeze's own
+/// `combo_box.field` part draws it 1 inside a widget at (10, 50), 200 by
+/// 32 (probe G2, KG-2.1): in an active window its shadow, a ring of Qt's
+/// pen in #20000000 round the box grown down by 1, under the frame; in an
+/// inactive one none; each cut to the widget's span. The column at 130,
+/// light at 0.9, 0.5, 0.4, 0.3 and 0.2, dark at 0.5 and 0.3, within 3
+/// steps of KDE's.
+#[test]
+fn the_combo_boxs_shadow_below_a_pixel_is_a_ring_of_qts_pen() -> Mapped<()> {
+    use native_theme::{Preset, ThemeContext};
+    let widget = Rectangle::new(Point::new(10.0, 50.0), Size::new(200.0, 32.0));
+    let field = Rectangle::new(Point::new(11.0, 51.0), Size::new(198.0, 30.0));
+    const WINDOW: u32 = 0xeff0f1;
+    const DARK: u32 = 0x202326;
+    let rows = |name, ground, read: Read| FrameEdge {
+        name,
+        line: 0,
+        ground,
+        fill: None,
+        bounds: field,
+        across: 130.0,
+        upright: false,
+        whole: true,
+        alpha: 1.0,
+        align: StrokeAlign::Inside,
+        read,
+    };
+    let light_active = [rows(
+        "G2 light, active",
+        WINDOW,
+        &[
+            (
+                0.9,
+                &[
+                    (44, WINDOW),
+                    (45, 0xe8e9e9),
+                    (46, 0xd8d8d9),
+                    (47, 0xfcfcfc),
+                    (71, 0xfafafa),
+                    (72, 0xd6d6d7),
+                    (73, 0xd9d9da),
+                    (74, WINDOW),
+                ],
+            ),
+            (
+                0.5,
+                &[
+                    (24, WINDOW),
+                    (25, 0xe1e1e1),
+                    (26, 0xf6f6f6),
+                    (27, 0xfcfcfc),
+                    (39, 0xf6f6f6),
+                    (40, 0xe1e1e1),
+                    (41, WINDOW),
+                ],
+            ),
+            (
+                0.4,
+                &[
+                    (19, WINDOW),
+                    (20, 0xe3e4e5),
+                    (21, 0xfafafa),
+                    (22, 0xfcfcfc),
+                    (31, 0xf6f6f7),
+                    (32, 0xe2e2e4),
+                    (33, WINDOW),
+                ],
+            ),
+            (
+                0.3,
+                &[
+                    (14, WINDOW),
+                    (15, 0xe9e9e9),
+                    (16, 0xfcfcfc),
+                    (23, 0xf7f7f7),
+                    (24, 0xe6e7e8),
+                    (25, WINDOW),
+                ],
+            ),
+            (
+                0.2,
+                &[
+                    (9, WINDOW),
+                    (10, 0xf1f1f1),
+                    (11, 0xfcfcfc),
+                    (15, 0xf8f8f8),
+                    (16, WINDOW),
+                ],
+            ),
+        ],
+    )];
+    let light_inactive = [rows(
+        "G2 light, inactive",
+        WINDOW,
+        &[
+            (
+                0.9,
+                &[
+                    (44, WINDOW),
+                    (45, 0xebeced),
+                    (46, 0xdadadb),
+                    (71, 0xfafafa),
+                    (72, 0xd6d7d8),
+                    (73, WINDOW),
+                ],
+            ),
+            (
+                0.5,
+                &[
+                    (25, 0xe6e6e7),
+                    (26, 0xf6f6f6),
+                    (39, 0xf6f6f6),
+                    (40, 0xe6e6e7),
+                ],
+            ),
+            (
+                0.4,
+                &[
+                    (20, 0xe8e8e9),
+                    (21, 0xfafafa),
+                    (31, 0xf6f6f7),
+                    (32, 0xe8e9ea),
+                ],
+            ),
+            (0.3, &[(15, 0xececec), (23, 0xf7f7f7), (24, 0xebebed)]),
+            (0.2, &[(10, 0xf2f3f3), (15, 0xf8f8f8)]),
+        ],
+    )];
+    let dark_active = [rows(
+        "G2 dark, active",
+        DARK,
+        &[
+            (
+                0.5,
+                &[
+                    (24, DARK),
+                    (25, 0x333739),
+                    (26, 0x2e3135),
+                    (27, 0x292c30),
+                    (39, 0x2f3136),
+                    (40, 0x33373a),
+                    (41, DARK),
+                ],
+            ),
+            (
+                0.3,
+                &[
+                    (14, DARK),
+                    (15, 0x323438),
+                    (16, 0x292c30),
+                    (23, 0x2e3034),
+                    (24, 0x2a2d31),
+                    (25, DARK),
+                ],
+            ),
+        ],
+    )];
+    let dark_inactive = [rows(
+        "G2 dark, inactive",
+        DARK,
+        &[
+            (
+                0.5,
+                &[
+                    (25, 0x34373a),
+                    (26, 0x2e3135),
+                    (39, 0x2f3136),
+                    (40, 0x34373a),
+                ],
+            ),
+            (0.3, &[(15, 0x323538), (23, 0x2e3034), (24, 0x2b2e31)]),
+        ],
+    )];
+    let mut misses = Vec::new();
+    for (mut context, active, edges) in [
+        (ThemeContext::light(), true, &light_active),
+        (ThemeContext::light(), false, &light_inactive),
+        (ThemeContext::dark(), true, &dark_active),
+        (ThemeContext::dark(), false, &dark_inactive),
+    ] {
+        context.window_active = active;
+        let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&context);
+        let part = r.combo_box.field(WidgetState::NONE);
+        let m = part.margin;
+        assert_eq!(
+            [m.top, m.right, m.bottom, m.left],
+            [1.0; 4],
+            "the field's margin"
+        );
+        for edge in edges.iter() {
+            let look = Look::of(&part, "combo_box.field", None)?;
+            for (scale, pixels) in edge.read {
+                let (rgba, wide) = part_shot(&look, field, Some(widget), *scale, edge.ground);
+                let column = (edge.across * scale).floor() as usize;
+                for (row, want) in *pixels {
+                    let start = (*row as usize * wide + column) * 4;
+                    let got = rgba.get(start..start + 3).unwrap_or_default();
+                    let want = &want.to_be_bytes()[1..];
+                    let off = got
+                        .iter()
+                        .zip(want)
+                        .map(|(got, want)| got.abs_diff(*want))
+                        .max();
+                    if got.len() != 3 || off.is_none_or(|off| off > 3) {
+                        misses.push(format!(
+                            "{} at {scale}, row {row}: {got:02x?}, KDE {want:02x?}",
+                            edge.name
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert!(misses.is_empty(), "{misses:#?}");
+    Ok(())
+}
+
 /// A scroll bar's thumb below scale 1 (K172, P21c): K344's pen #212828 at
 /// alpha 0.2 (dark #faf8fa) 1 wide on the thumb's edge, the fill to the
 /// line's centre (`Center`), the thumb from 7 to 15: each pixel within 3
@@ -2118,8 +2335,9 @@ fn part_shot(
     ground: u32,
 ) -> (Vec<u8>, usize) {
     // iced_tiny_skia 0.14.1's `screenshot` draws its physical size times
-    // the scale again: below 1 only that much of the canvas is drawn.
-    let canvas = Size::new(440.0, 400.0);
+    // the scale again: below 1 only that much of the canvas is drawn, here
+    // 440 by 400 times the scale.
+    let canvas = Size::new(440.0 / scale, 400.0 / scale);
     let mut renderer = renderer();
     renderer.reset(Rectangle::with_size(canvas));
     crate::scale::with_scale(Some(scale), || match widget {
