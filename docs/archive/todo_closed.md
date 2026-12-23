@@ -5095,6 +5095,14 @@ platform (`native-theme/src/watch/`).
       `below_scale_one_the_current_tabs_foot_is_qts_pen`: G1's 10 pt bars at 0.2 to 0.8, light and dark, 28 of
       30 readings exact, the two at 0.5 a step off by kde-breeze's line stated 1 wide (limits.md's row on
       `TAB_BORDER_WIDTH`). What is left: the focus line at 0.2 (limits.md's class M row).
+- [x] [error 0.8.3] (limits, 2026-12-23: kde-breeze stated the selected tab's line 1 wide, Breeze's pen 1.001
+      rounded) native-theme's kde-breeze `TAB_BORDER_WIDTH`: Breeze draws the current tab with
+      `PenWidth::Frame` 1.001 (platform-facts.md §2.11); below 1 Qt's thin drawer places the line by its path,
+      half the pen inside the tab and its foot at the tab's height + s² + 1 less half the pen (K440), so laid by
+      a stated 1 it was 0.0005 off: at 0.5 a step of 255 on the bar's last row.
+  *Closed 2026-12-23, fixed:* core's dd654d427 (round 38) states `TAB_BORDER_WIDTH` 1.001; tests: gpui's
+      `below_scale_one_the_current_tabs_foot_is_qts_pen`, 40 of 40 of G1's readings exact, light and dark
+      (ef790ab07), and core's `breeze_s_current_tab_below_scale_1_is_g1_s_recording`.
 - [x] [error 0.8.3] (limits, 2026-12-23: Below 1 the names' ground was one block and its line one row of one
       alpha, where KDE paints each cell apart) gpui's `widgets::DateField`: KDE's date table paints each cell of
       the names' row as an aliased rectangle under a transform moved to s × (x0 + X), its fill and its pen of one

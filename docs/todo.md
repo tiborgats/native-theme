@@ -6078,14 +6078,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       connector one row at the share s, as KDE does in 71 of 72 readings; no model explains the one. Crate:
       gpui; size M; checked: probe G1 (`kde-measure/batch/g-rows.md`), `underline.rs` `Underline::rect`; Run:
       G1's focused bars at 0.2 at each font, the focus line's row; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (limits, 2026-12-23: kde-breeze states the selected tab's line 1 wide, Breeze's pen 1.001
-      rounded) native-theme's kde-breeze `TAB_BORDER_WIDTH`: Breeze draws the current tab with
-      `PenWidth::Frame` 1.001 (platform-facts.md §2.11); below 1 Qt's thin drawer places the line by its path,
-      half the pen inside the tab and its foot at the tab's height + s² + 1 less half the pen (K440), so a
-      connector laying it by the stated 1 puts it 0.0005 off: at 0.5 a step of 255 on the bar's last row
-      (gpui's test `below_scale_one_the_current_tabs_foot_is_qts_pen`). Crate: native-theme; size S; checked:
-      K440, the gpui test, core's `breeze_s_current_tab_below_scale_1_is_g1_s_recording`; release in the
-      sorting: 0.8.3.
 - [ ] [toolkit] (limits, 2026-12-23: The title's ink lies on whole device rows, where KDE places it
       continuously) gpui's `widgets::Dialog` below 1: KDE places K269's title ink at s × its logical place,
       unsnapped (K443: first ink row ceil(s Y + a), last floor(s Y + b), one interval of a and b per scale);
