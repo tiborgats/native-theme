@@ -5883,39 +5883,35 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       platform does with "reduce" was not read. Crate: native-theme, connectors; size S; checked: Sources to
       read: libadwaita, WinUI, Apple's guideline. Goes with the motion tokens, backlog.md 3815; release in the
       sorting: 0.8.3+0.8.4+0.8.5.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: A hovered disabled row's line in a plain list) presets/kde/tests.rs,
-      `a_hovered_disabled_row_shows_k275_s_pixels`: the plain list's second readings of the line, dark
-      #1d2022 over the row (K275 (1)), light #e5e7e9 and dark #1d2124 over the alternate row (K306), are a
-      step from the model's #1c2022, #e5e6e8, #1e2123, which lays the line over half the pixel at a coverage
-      of 128 and of 127 and gives every other pair exactly; #1d2022 needs the fill over 185 to 190, 213 to
-      220, 231 to 233 or 241 to 243 of 255 of the pixel, which no edge of a 1 px line gives. Where on the
-      line the probe read them is not recorded. Crate: native-theme; size S; checked: the test; Run: K275's
-      and K306's plain list, the pointer on disabled row 3, each pixel of the line with its x and y; release
-      in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: A plain list's hovered line at its rounded corners)
+      presets/kde/tests.rs, `a_hovered_disabled_row_shows_k275_s_pixels`: K306's list readings #e5e7e9
+      (light, at (5, 95)) and #1d2124 (dark, at (5, 76) and (4, 77)) are corner pixels of the rounded hover
+      box, the brush over 165 or 166 of 255 of the pixel and the pen over 223 or 220 (KH-4.1). The straight
+      sides are laid exactly (the test); at a corner Qt's pixel is not one layer of the pen's coverage by the
+      straight sides' 8-bit arithmetic (KH-4.1: the 67 pen steps of 186 it misses are all at the corners),
+      and no test asserts a corner pixel. Clean room: Qt's compositing, whose description is to settle it.
+      Crate: native-theme; size S; checked: KH-4.1 (`out_h4_list_{dark,light}_x1.txt`, `out_h4_fit.txt`);
+      release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: A disabled dark error message's red) presets/kde/tests.rs,
       `a_disabled_part_is_drawn_in_the_measured_colours`: the disabled dark Error message is laid #2c2327
-      where #2b2327 is measured (K223): through Qt's raster the line's red 93 at 0.2 is the source 19, 19 +
-      bytemul(31, 204) = 44, where the other 7 fills are exact; real arithmetic gives the dark 43 but the
-      light Error's red 227 where 228 is measured. Kirigami's message is drawn by Qt Quick, whose way of
-      laying a translucent rectangle was not read. Crate: native-theme; size S; checked: the test; Run:
-      K223's disabled dark messages, the item's `color` and `opacity` read beside the pixel; release in the
-      sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: A check box's 1 px line while its check fades)
-      presets/kde/tests.rs, `an_indicator_s_whole_line_pixels_while_the_check_fades_are_breeze_s`: at the
-      fade's middle the dark 1 px line's red is laid 75 (the halves' 76 and 74.875 meaned, 75.4375) where 76
-      is measured (K208, K211); laid in Qt's 8-bit steps it is 75 too and three more pixels move a step off,
-      so the model's passes do not carry Breeze's arithmetic of that frame. Crate: native-theme; size S;
-      checked: the test; Source to read (clean room): breezestyle.cpp `drawIndicatorCheckBoxPrimitive`,
-      breezehelper.cpp `renderCheckBox` at breeze v6.8.4; release in the sorting: 0.8.3.
-- [ ] [toolkit] (limits, 2026-12-23: A tag's checked and pressed fill and line) presets/kde/tests.rs,
-      `a_tag_s_states_are_kirigami_s_chip`: the theme holds the QML's alphas over Highlight, which in real
-      arithmetic, a tie to the even step, give Kirigami's 8 pixels exactly (K122); a renderer that blends in
-      `f32` and rounds half up lays the dark pressed fill's and line's blue 97 and 175 where 96 and 174 are
-      measured (ties, 96.5 and 174.5). The blend is the toolkit's renderer's, which no theme value steers.
-      Tried: the test's `f32` composite, 6 of 8; the way round, the 8 pixels stated opaque, fails over any
-      other ground. Crate: gpui, egui, iced; size -; checked: the test; each toolkit's rounding not read;
-      release in the sorting: closed when a connector draws the dark pressed tag and the blue is measured 96
-      and 174. `[toolkit]`: class U with no release (the rationale's C13).
+      where #2b2327 is measured (K223): the model lays the status line at alpha 0.2 as a layer of its own
+      through Qt's raster, 7 of the 8 fills exact. The message is an opacity layer of the status colour held
+      in 16 bits over the inner rectangle, drawn by Qt Quick's software scene graph through QPainter's raster
+      (KH-4.2, `disabled-sweep/m3_quick.py`); QPainter at opacity 0.2 with the 16-bit colours lays all 8
+      (over 31 the 8-bit 93 gives 44, the 16-bit 23788 gives 43). No closed form of that blend was found:
+      the strict review of core round 26 tried 11 arithmetics (best 23 of 24 channels), probe H4 its 8- and
+      16-bit forms. Clean room: Qt's compositing, whose description is to settle it. Crate: native-theme;
+      size S; checked: the test; KH-4.2 (`out_h4_msg_{dark,light}_x1.txt`, `out_h4_msgfit.txt`,
+      `out_h4_opacity.txt`); release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: Three enabled messages' fills are a step from Kirigami's)
+      presets/kde.rs, `status_fill`: the disabled sweep's enabled messages (K223's run,
+      `disabled-sweep/out_m3_{light,dark}_x1.txt`) read light Error #eaced2, dark Information #263f4c and
+      dark Success #223f31 where the preset lays #ebced1, #263f4d and #213f32; of the 8 fills Qt's raster
+      kernel gives 4, the preset 5 (the strict review of core round 26). The message is drawn as the
+      disabled one is (KH-4.2), its status colour at the item's opacity, through Qt's opacity blend on a
+      16-bit source, which has no closed form yet. Clean room: Qt's compositing, whose description is to
+      settle it. Crate: native-theme; size S; checked: the readings beside the preset's fills, no test
+      asserts them; release in the sorting: 0.8.3.
 ### Limits: Comments of the readers, watchers and icon code
 
 - [ ] [measure 0.8.4] (limits L230) macos.rs, colours: A pattern colour cannot be converted. Whether any

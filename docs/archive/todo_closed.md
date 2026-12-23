@@ -3628,6 +3628,28 @@ and many have since drifted, as the archive's [README](README.md) warns.
       edge pixel and its shadow cell is the shadow's own (tests `a_shadow_ends_with_the_box_under_a_translucent_line`,
       `an_opaque_fill_under_an_inside_line_takes_the_whole_shadow`). Under a translucent fill it is iced's:
       limits.md's row of 2026-12-22, restated as class U, with its own `[toolkit]` entry.
+- [x] [measure 0.8.3] (limits, 2026-12-23: A check box's 1 px line while its check fades)
+      presets/kde/tests.rs, `an_indicator_s_whole_line_pixels_while_the_check_fades_are_breeze_s`: at the
+      fade's middle the dark 1 px line's red is laid 75 (the halves' 76 and 74.875 meaned, 75.4375) where 76
+      is measured (K208, K211); laid in Qt's 8-bit steps it is 75 too and three more pixels move a step off,
+      so the model's passes do not carry Breeze's arithmetic of that frame. Crate: native-theme; size S;
+      checked: the test; Source to read (clean room): breezestyle.cpp `drawIndicatorCheckBoxPrimitive`,
+      breezehelper.cpp `renderCheckBox` at breeze v6.8.4; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (24568e0e9; probe H4 (c), KH-4.3):* the frame recorded and replayed shows the
+      passes landing in 8 bits one after the other, and Qt's painter opacity 0.5 on an opaque colour is
+      bytemul(s, 127) + bytemul(d, 128) (1,681 of 1,681 grey pairs); the test lays the passes so at c 0.5
+      (`passes_pixel8`, `opacity_half8`) and all six measured pixels are exact, light and dark, the dark 1 px
+      line #4c5257. limits.md's row is class D.
+- [x] [toolkit] (limits, 2026-12-23: A tag's checked and pressed fill and line) presets/kde/tests.rs,
+      `a_tag_s_states_are_kirigami_s_chip`: the theme holds the QML's alphas over Highlight, which in real
+      arithmetic, a tie to the even step, give Kirigami's 8 pixels exactly (K122); a renderer that blends in
+      `f32` and rounds half up lays the dark pressed fill's and line's blue 97 and 175 where 96 and 174 are
+      measured (ties, 96.5 and 174.5). Crate: gpui, egui, iced; size -; checked: the test.
+  *Closed 2026-12-23, no longer true (24568e0e9; the strict review of core round 26, M1):* the probes drew
+      the tag on Qt Quick's software scene graph, through QPainter's raster, so the theme states each paint
+      as Qt's raster source (`raster_fill`) and the test lays it over Window in Qt's 8-bit steps: the 8
+      measured pixels exact. The source's alphas (51, 230, 77, 179) are none of the pairs `raster_fill`'s doc
+      lists where a nearest-rounding composite misses Qt's pixel. limits.md's class U row is gone.
 
 ### Closed items from Limits: ROADMAP.md
 
