@@ -631,3 +631,72 @@ fn the_spinner_fades_as_it_stops_and_starts(base: &mut TestAppContext) {
         assert_eq!(bounds(cx, "native-spinner").size, room, "the room kept");
     }
 }
+
+/// kde-breeze's spinner fades along K68's curve (kde-more.md K68: its
+/// opacity over 100 ms, ease-out cubic, `Easing.OutCubic`, which is
+/// 1 - (1 - t)³ of the time t gone): told to stop, its arc's opacity is
+/// (1 - t)³ of what it was, 0.42 at 25 ms, 0.125 at 50 and 0.016 at 75;
+/// told to run again, 1 - (1 - t)³, 0.58 at 25 ms and 0.875 at 50. The
+/// spinner is the system's busy icon, a sprite, where the machine has one,
+/// else the arc, a path; GPUI Fast alone lets a test read their colours.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn the_spinners_fade_follows_k68s_ease_out_cubic(base: &mut TestAppContext) {
+    use std::cell::Cell;
+    use std::rc::Rc;
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let fade = r.spinner.fade.expect("kde-breeze states spinner.fade");
+    assert_eq!(fade.duration_ms, 100, "precondition: K68's 100 ms");
+    let running = Rc::new(Cell::new(true));
+    let shown = running.clone();
+    let mut app = base.clone();
+    let cx = window_with(
+        &mut app,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |_, _| Spinner::new("s").running(shown.get()).into_any_element()),
+    );
+    let frame = |cx: &mut VisualTestContext| {
+        cx.update(|window, _| window.refresh());
+        redraw(cx);
+    };
+    let alpha = |cx: &mut VisualTestContext| {
+        let (paths, sprites) = cx.update(|window, _| {
+            (
+                scene_read::scene_paths(window),
+                scene_read::scene_glyphs(window),
+            )
+        });
+        paths
+            .iter()
+            .filter_map(|(_, colour)| colour.map(|c| c.a))
+            .chain(sprites.iter().map(|(_, c)| c.a))
+            .fold(0.0_f32, f32::max)
+    };
+    redraw(cx);
+    let full = alpha(cx);
+    assert!(full > 0.0, "the arc drawn running");
+    let mut gone = 0;
+    for (running_now, readings) in [
+        (false, [(25, 0.421_875), (50, 0.125), (75, 0.015_625)]),
+        (true, [(25, 0.578_125), (50, 0.875), (75, 0.984_375)]),
+    ] {
+        running.set(running_now);
+        frame(cx);
+        for (at, want) in readings {
+            cx.executor()
+                .advance_clock(Duration::from_millis(at - gone));
+            gone = at;
+            cx.run_until_parked();
+            frame(cx);
+            let opacity = alpha(cx) / full;
+            assert!(
+                (opacity - want).abs() < 0.01,
+                "running {running_now}, {at} ms: opacity {opacity}, K68's {want}"
+            );
+        }
+        cx.executor().advance_clock(Duration::from_millis(200));
+        cx.run_until_parked();
+        frame(cx);
+        gone = 0;
+    }
+}
