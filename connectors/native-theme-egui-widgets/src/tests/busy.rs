@@ -208,7 +208,7 @@ fn a_disabled_busy_bar_is_in_its_own_colours() -> TestResult {
 /// with full motion, and under every preference where it states it true (kde-breeze's, K56,
 /// K110: Breeze's stripes go on at an animation factor of 0), they ask for the pass at which
 /// they next move by one texel: a pair of bands, twice the stated width in physical pixels at
-/// one pixel per point, passes in the stated period.
+/// one pixel per point, passes in the stated period; and the bands move between two times.
 #[test]
 fn the_busy_bar_stands_still_under_reduced_motion() -> TestResult {
     let breeze = NtTheme::preset(Preset::KdeBreeze);
@@ -227,6 +227,7 @@ fn the_busy_bar_stands_still_under_reduced_motion() -> TestResult {
         (None, MotionPreference::Full, true),
         (None, MotionPreference::Reduced, false),
         (None, MotionPreference::None, false),
+        (Some(false), MotionPreference::Full, true),
         (Some(false), MotionPreference::Reduced, false),
         (Some(false), MotionPreference::None, false),
     ] {
@@ -246,6 +247,9 @@ fn the_busy_bar_stands_still_under_reduced_motion() -> TestResult {
                 delay > std::time::Duration::ZERO && (delay.as_secs_f64() - next).abs() < 1e-4,
                 "{case:?}: {delay:?}, the next step in {next} s"
             );
+            // a quarter of kde-breeze's 800 ms period later the bands stand a quarter on
+            let (at_03, at_05) = (phase(&ctx, 0.3)?, phase(&ctx, 0.5)?);
+            assert!(close(at_05, at_03 - 0.25), "{case:?}: {at_03} then {at_05}");
         } else {
             assert!(
                 delay > std::time::Duration::from_secs(1),
