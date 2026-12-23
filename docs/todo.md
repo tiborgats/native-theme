@@ -5233,7 +5233,7 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       selects neither cells nor rows. Round 10 (K271, K273, K274) gave a `TablePlace` table that selects cells
       or rows a current cell of its own (`TableMirror::current`), which Home, End, Tab, Backtab and Control
       with the arrows, Home and End move, Control's keys in a table that selects single cells selecting the
-      cell they reach as without Control (KA1-16), in one that selects rows turning the row they reach over
+      cell they reach as without Control (K294), in one that selects rows turning the row they reach over
       (K274 (2), `a_row_tables_current_cell_moves_as_qts`); one that selects neither (columns, or nothing)
       gets no current cell (`TablePlace::new`, its `moves`) and still has the limit as written below; a
       `DataTable` outside a `TablePlace` is the entry *A `DataTable` outside a `TablePlace` has no current
@@ -5305,15 +5305,15 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       row scrolled into view where the wheel left the view at part of a row: A row below the view is brought
       to a whole row's top, where KDE's per-pixel view scrolls the least pixels. The mirror scrolls a row into
       view by whole rows, as KDE's default views do (K274 (1), K296); gpui-component's list scrolls by pixels
-      under the wheel, so a view can stand at part of a row, which KDE's default view never does (KP-7: 96
+      under the wheel, so a view can stand at part of a row, which KDE's default view never does (K354: 96
       where KDE's per-pixel list scrolls to 84, 150 for its table's 134). Crate: gpui; size -; checked:
-      `table_mirror.rs` `TableMirror::reveal`; KP-7; the design ruling on probes P1 to P8, G-1; release in the
+      `table_mirror.rs` `TableMirror::reveal`; K354; the design ruling on probes P1 to P8, G-1; release in the
       sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it being the row's own
       (the rationale's C13).
 - [ ] [toolkit] (limits, design run 15: The last row stands at the view's bottom) gpui's tables, a scroll that
       reaches the end of the rows: The last row stands at the view's bottom, where KDE's view stops at the
-      rows left less the whole rows it shows. KDE leaves the fraction blank below the last row (KA1-20: 6 for
-      11 rows at 5.72 in view; KP-7: 17 and 25); gpui's `uniform_list` clamps its pixel offset to the content
+      rows left less the whole rows it shows. KDE leaves the fraction blank below the last row (K298: 6 for
+      11 rows at 5.72 in view; K354: 17 and 25); gpui's `uniform_list` clamps its pixel offset to the content
       less the viewport (gpui 0.3.0 `elements/uniform_list`, `max_scroll_offset`), so 5.28, 16.47 and 24.47
       rows. Crate: gpui; size -; checked: gpui 0.3.0 `uniform_list` read; the tests
       `a_removed_current_rows_successor_out_of_view_is_scrolled_to_its_old_place`,
@@ -5321,7 +5321,7 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       class U with no release, what was tried and what stopped it being the row's own (the rationale's C13).
 - [ ] [toolkit] (limits, design run 15: A click on a row of a `DataTable` outside a `TablePlace`) gpui's
       tables outside a `TablePlace`, a click on a row: A click on a row of a `DataTable` outside a
-      `TablePlace` scrolls the row into view at once, at its release. KP-1 and KP-16 measured KDE's views
+      `TablePlace` scrolls the row into view at once, at its release. K348 and K362 measured KDE's views
       scroll nothing at a press and show the current item whole one double-click interval later.
       gpui-component's table selects at the click with its scroll on: `TableState::on_row_left_click` calls
       `select_row(row, true)` (the row to the view's top or bottom) and `on_cell_click` calls
@@ -5502,14 +5502,14 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: A press on a row scrolls the current item whole one double-click
       interval later) egui-widgets README, Limits; showcase-egui, the Basic list: A press on a row scrolls
       the current item whole one double-click interval later, by a rule partly not measured. Measured by
-      probes P1b and P17 (KP-16, KP-17) and built: counted from the press; a press of any button on a row
+      probes P1b and P17 (K362, K363) and built: counted from the press; a press of any button on a row
       starting it, with Ctrl or Shift too, on the current row too, a second press anew, one on a disabled
       row, under the rows or on no row not; any key the view receives while it holds the focus (one that
       changes nothing too) or any scroll of the view that moves it ending it with no scroll at its end; the
       focus leaving, a press on the scroll bar's handle that moves nothing and rows inserted or removed not.
       A key ends it as it goes down, its release does not (KG-4.1, probe G4). Not measured: a side bar's
       rows (no wait); other intervals than 400 ms; the 57 to 147 ms the scroll came after the interval
-      offscreen. Crate: egui-widgets, egui; size S; checked: K303, KP-1, KP-16, KP-17, KG-4.1; the tests
+      offscreen. Crate: egui-widgets, egui; size S; checked: K303, K348, K362, K363, KG-4.1; the tests
       `a_press_shows_its_row_whole_one_double_click_interval_later`,
       `a_key_during_the_wait_ends_it_with_no_scroll`, `a_scroll_during_the_wait_ends_it_with_no_scroll`,
       `any_key_ends_the_wait_and_the_focus_leaving_does_not`, `a_right_press_starts_the_wait`,
@@ -5951,19 +5951,26 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       the sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it being the row's
       own (the rationale's C13).
 - [ ] [measure 0.8.3] (limits, 2026-12-23: A press on a row of a list or a table scrolls nothing) the
-      connectors' lists and tables, the scroll after a press: A press on a row scrolls nothing; one
-      double-click interval (`timings.double_click_ms`) after it the view shows the current item whole, as
-      KDE's views do (K348, K303). Measured since by probes P1b and P17 (K362, K363): counted from the
+      connectors' lists and tables, the scroll after a press: A press on a row scrolls nothing; the
+      double-click interval (`timings.double_click_ms`) and 100 ms after it the view shows the current item
+      whole, as KDE's views do (K348, K303; probe Q6, KQ-6.4: 475 to 527 ms at 400, the same at 250 and 900
+      with probe Q1, KQ-1.1), where one interval was written before. Measured since by probes P1b and P17
+      (K362, K363), Q1 and Q6 (KQ-1.1 to KQ-1.3, KQ-6.1 to KQ-6.6) and G4 (KG-4.1): KDE's page list waits
+      as a list (KQ-1.3: 477 to 530 ms); a key ends the wait at its press, its release not (KG-4.1); a
+      double click (a second press of the same button on the same row under the interval after the first,
+      within 5 px) ends it with nothing shown (KQ-1.2, KQ-6.2), a second press that makes none starts it
+      anew (KQ-6.1, KQ-6.3); the rest as before: counted from the
       press, anew at a second press, started by any press on a row (left with or without Control or Shift,
       right, middle; the current row's too) and by none on a disabled row or under the rows; any key the
       focused view receives, one that changes nothing too, or any change of its scroll ends the wait with
       nothing shown; a change of the rows, the focus leaving the view and a press on the handle that moves
-      nothing do not. Not measured: a side bar's rows (no wait), what ends the wait at other intervals than
-      400 ms, a key's press against its release. Crate: iced (built: the list's and the table's wait, tests
+      nothing do not. Left to build: the 100 ms, the side bar's wait and the double click, in iced (gpui:
+      built, its own row; egui: its own row). Crate: iced (built: the list's and the table's wait, tests
       `a_press_shows_the_current_row_one_double_click_later`,
       `a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not`); size S; checked: K348, K362,
-      K363, the ruling on the probes P1 to P8 (§2.1, §5). Run: K363's set-up on a page list's rows, at
-      another interval, and with a key held past the end; release in the sorting: 0.8.3.
+      K363, the ruling on the probes P1 to P8 (§2.1, §5); KQ-1.1 to KQ-1.3, KQ-6.1 to KQ-6.6, KG-4.1 ran
+      what the entry named to run: a page list's rows, the intervals 250 and 900 ms, a key's press against
+      its release; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: A side bar's right or middle press acts as a list's) iced's
       `SideBar`: A side bar's right or middle press acts as a list's: it chooses the row and gives the focus,
       not kept from what is round the bar (K293, K300, measured on a list); KDE's page list's right and middle
