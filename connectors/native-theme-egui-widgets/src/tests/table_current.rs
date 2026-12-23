@@ -1216,7 +1216,7 @@ fn every_row_disabled_leaves_none_current() -> TestResult {
     Ok(())
 }
 
-/// KA1-17: a table of no rows takes the focus from a Tab and lets the next Tab go on to the
+/// kde-more.md K295: a table of no rows takes the focus from a Tab and lets the next Tab go on to the
 /// widget after it, and a Shift+Tab to the one before, as a `QTableWidget` of no rows does.
 #[test]
 fn a_table_of_no_rows_lets_tab_go_on() -> TestResult {
@@ -1636,7 +1636,7 @@ fn a_removal_scrolls_to_the_new_rows_place_before_it() -> TestResult {
     Ok(())
 }
 
-/// KA1-7 (a block holding the current row, `removeRows(5, 2)`: the list's view from row 0 to
+/// kde-more.md K285 (a block holding the current row, `removeRows(5, 2)`: the list's view from row 0 to
 /// row 2), the place the new current row held before the removal: six whole rows in view from
 /// row 0, row 5 current at the bottom, rows 5 and 6 removed: the old row 7, now 5, is current and
 /// chosen, and the view scrolls two rows, to show the place it held, the row 7's; in a body that
@@ -1678,7 +1678,7 @@ fn a_block_removed_scrolls_to_the_new_rows_place_before_it() -> TestResult {
     Ok(())
 }
 
-/// KA1-20 (the current row removed above the view: row 2 current, the view scrolled to row 6,
+/// kde-more.md K298 (the current row removed above the view: row 2 current, the view scrolled to row 6,
 /// row 2 removed: the view at row 3 and the new current row 2, the old 3, selected one row above
 /// it): the view scrolls up as far as shows the place the new current row held before the
 /// removal, the row 3's, and no further, so the new current row stays one row above the view,

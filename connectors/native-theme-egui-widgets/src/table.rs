@@ -113,7 +113,7 @@ impl<'a> Table<'a> {
     /// scrolls to the place the new current row held before the removal, as little as shows
     /// that place, as far as the view scrolls: none where it is in view, and where the current
     /// row lay above the view the new one stays above it, as KDE's view does (K275 (7), K277,
-    /// KA1-7, KA1-19, KA1-20: one row and a block, below and above the view; where the rows are
+    /// K285, K297, K298: one row and a block, below and above the view; where the rows are
     /// not equally high, the place of the row as many further down as were removed before it;
     /// several changes told in one pass, not measured, each read against the rows the changes
     /// before it left, the place by the last removal that took the current row). egui keeps the cells' `item_spacing` between that place and the view's edge, where KDE
@@ -541,7 +541,7 @@ fn moved(
 ) -> Moved {
     use egui::Key;
     let along = matches!(step, Step::Along { .. });
-    // a view of no rows passes Tab and Shift+Tab on (KA1-17)
+    // a view of no rows passes Tab and Shift+Tab on (kde-more.md K295)
     let Some(last_row) = rows.checked_sub(1) else {
         return if along { Moved::Leaves } else { Moved::Stays };
     };
@@ -825,7 +825,7 @@ fn show_themed<R>(
         .filter(|&held| held == stop || kept.body.is_some_and(|body| parent(held) == Some(body)));
     let keyed = ui.is_enabled() && holder.is_some();
     // a view of no rows has no cell to take the focus a Tab gave a widget of its header: its own
-    // stop takes it, so that the next Tab or Shift+Tab goes on past the view (KA1-17)
+    // stop takes it, so that the next Tab or Shift+Tab goes on past the view (kde-more.md K295)
     if rows == 0 && held.is_some() && holder.is_none() {
         ctx.memory_mut(|memory| memory.request_focus(stop));
     }
@@ -842,7 +842,7 @@ fn show_themed<R>(
     // the row made current where its row was removed is chosen, and the body scrolls to the
     // place it held before the removal, as many rows further down as were removed before it, as
     // little as shows that place, as far as the body scrolls (kde-more.md K275 (7), K277,
-    // KA1-7, KA1-19, KA1-20; where the rows are not equally high, the place of the row that many
+    // K285, K297, K298; where the rows are not equally high, the place of the row that many
     // further down)
     let mut ahead = 0;
     if let Some(removed) = after_removal
@@ -2918,7 +2918,7 @@ impl Rows<'_> {
     /// (5), K275 (2), K277; not measured, the same rule applied: Tab and Shift+Tab past two or
     /// more disabled rows side by side, and Shift+Tab wrapping onto a disabled last row); a table
     /// of no rows that holds the focus lets Tab and Shift+Tab go on to the next and the last
-    /// widget, as a `QTableWidget` of no rows does (KA1-17); and Space keeps it where it is, each
+    /// widget, as a `QTableWidget` of no rows does (K295); and Space keeps it where it is, each
     /// choosing its row. With Ctrl a key
     /// makes the cell it reaches current as without, and its row is turned over: the row
     /// chooses with Ctrl held, which the application deselects where it is the selected row and

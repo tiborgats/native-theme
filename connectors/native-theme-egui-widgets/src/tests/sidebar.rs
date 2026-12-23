@@ -285,7 +285,7 @@ fn a_sidebar_row_takes_its_state_looks() -> TestResult {
 /// The side bar is one Tab stop: a second Tab leaves it for the button after it. Up, Down, Home
 /// and End move from the selected item and answer the one they reach, Enter and Space the selected
 /// one; with none selected, Down reaches the first; Down on the last item and Up on the first
-/// cannot move and answer none (KA1-23).
+/// cannot move and answer none (kde-more.md K301).
 #[test]
 fn the_sidebar_is_walked_by_arrows_and_is_one_tab_stop() -> TestResult {
     for theme in [Some(Preset::KdeBreeze), None] {
@@ -1000,7 +1000,7 @@ fn a_click_on_the_deselected_item_selects_it_again() -> TestResult {
     Ok(())
 }
 
-/// KA1-23: in KDE's page list an item Ctrl+Space deselected stays current and unselected after a
+/// kde-more.md K301: in KDE's page list an item Ctrl+Space deselected stays current and unselected after a
 /// key that cannot move, Up, Home or PageUp on the first item, Down or End on the last, each
 /// pressed twice: nothing chosen, the item still ringed, the focus kept.
 #[test]

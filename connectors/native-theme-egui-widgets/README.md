@@ -301,7 +301,7 @@ that selects several rows. Rows the application inserts or removes are told
 with `Table::rows_inserted` and `Table::rows_removed` in the next pass: the
 current item moves with its row, and where its row is removed the next
 enabled row is current and chosen, the view scrolled to the place it
-held before the removal, as KDE's (K275 (7), K277, KA1-7, KA1-19, KA1-20). Rows replaced (`Table::rows_key`) leave
+held before the removal, as KDE's (K275 (7), K277, K285, K297, K298). Rows replaced (`Table::rows_key`) leave
 none current. The `table` module's documentation (`Rows::row`) states each
 rule and what was not measured.
 
