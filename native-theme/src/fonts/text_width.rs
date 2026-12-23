@@ -4,6 +4,8 @@
 //! strings in Noto Sans and 25 002 in Fira Mono), its natural width,
 //! `QFontMetrics::size(Qt::TextShowMnemonic, text).width()` (K257; 64 692 widths in Noto Sans and
 //! 8 100 in Fira Mono), and the space's advance, `QFontMetrics::horizontalAdvance(u' ')` (K258).
+//! Both widths were also measured in Adwaita Sans, a face with variation axes, at its default
+//! instance (M45, KA2-20: [`TextWidthFace::at_default_instance`]).
 //!
 //! All lengths are integers in 1/64 px (26.6 fixed point), each step rounded as FreeType and
 //! HarfBuzz round it.
@@ -19,6 +21,7 @@ use std::sync::{Arc, OnceLock};
 use ttf_parser::{Face, GlyphId, Tag};
 use unicode_general_category::{GeneralCategory, get_general_category};
 
+use crate::FontStyle;
 use autofit::Coverage;
 use glyf::{Load, Outlines};
 
@@ -106,14 +109,19 @@ pub fn units_per_em(face: &[u8], index: u32) -> Option<u16> {
 ///
 /// The text is taken as one item: Qt boxes a text item by item, and a text it splits into
 /// several (of more than one script, or holding a run of another direction) is
-/// [`qt_bounding_width_items`]'s, whose rule this is for one item.
+/// [`qt_bounding_width_items`]'s, whose rule this is for one item. A text holding a bidi control
+/// is such a text: Qt lays out U+200F as an item of its own, the space glyph at no advance, and
+/// the characters after it in another, so that "a", U+200F, "b" in Noto Sans Regular is 13, 14
+/// and 20 px wide at 12, 13 and 18 px, which the three items give and one item does not (M45,
+/// KA2-20); other bidi controls than U+200F and U+200E were not measured.
 ///
 /// `None` where the rule cannot be followed: a face that does not parse, whose table
 /// directory's tags do not rise strictly (FreeType and the reader here could find different
-/// tables in it), has no `glyf` and `loca` tables (an outline the measurement did not cover),
-/// or has variation axes (`fvar`: FreeType's varied outlines and advances are rounded in steps
-/// this does not follow, and whether it reads a face as varied at all depends on how Qt opens
-/// it); a size that does not round to a positive number of pixels FreeType can hold (an
+/// tables in it), has no `glyf` and `loca` tables (an outline the measurement did not cover: in
+/// Source Han Sans CN, a CFF face, the rule misses Qt's width by 1 px in 6 of 15, KA2-20), or
+/// has variation axes (`fvar`: FreeType's varied outlines and advances are rounded in steps this
+/// does not follow, and whether it reads a face as varied at all depends on how Qt opens it; a
+/// face drawn at its default instance is [`TextWidthFace::at_default_instance`]'s); a size that does not round to a positive number of pixels FreeType can hold (an
 /// `FT_UShort`) or a `scale` that is not a positive number; a glyph `0` (`.notdef`, a character
 /// the face lacks) or an id beyond the face's glyphs; a glyph with an advance whose advance is
 /// not in `hmtx`, whose outline FreeType would read differently or refuse (a `loca` entry
@@ -192,7 +200,10 @@ pub fn qt_bounding_width_items<I: IntoIterator<Item = ShapedGlyph>>(
 /// The text is taken as Qt lays out one line of one script, left to right: a text that holds,
 /// before its end, a tab, a form feed, a carriage return, a line break or a line or paragraph
 /// separator (which this does not see), mixes scripts, runs right to left or falls back to
-/// another face for a character is not what was measured.
+/// another face for a character is not what was measured. A bidi control before the end adds no
+/// advance where the shaper gives its glyph none, as Qt gives U+200F the space glyph at no
+/// advance: so "a", U+200F, "b" in Noto Sans Regular is Qt's 15, 16 and 22 px at 12, 13 and 18
+/// px (M45, KA2-20); a text that ends in one is refused (general category Cf, below).
 ///
 /// `last` is how the text ends, which Qt reads from the text, not the glyphs (K263): the first
 /// character of the text's last cluster, the characters the shaper made the last glyphs of (with
@@ -230,7 +241,9 @@ pub fn qt_bounding_width_items<I: IntoIterator<Item = ShapedGlyph>>(
 /// the glyphs before it are not boxed, and their filing does not matter.
 ///
 /// `None` where [`qt_bounding_width`] refuses the face, the size or the `scale`, or a glyph of
-/// the text for any reason but its filing; at a `scale` of `1`, as above; a sum beyond `i64` or a
+/// the text for any reason but its filing (a CFF face among them: in Source Han Sans CN this rule
+/// gave Qt's width in 15 of 15, KA2-20, but its overhang is the last glyph's box, which
+/// [`qt_bounding_width`] misses there in 6 of 15); at a `scale` of `1`, as above; a sum beyond `i64` or a
 /// width beyond `u32`. Whatever the glyphs, where `last` is U+0009 or U+000D, whose width the
 /// glyphs do not show; U+000C or U+2029, which Qt gives no width, where the glyphs do not show
 /// which glyph is theirs (a mark the shaper joined to them may follow it); of general category Cf
@@ -515,9 +528,46 @@ const _: () = {
 impl<D: AsRef<[u8]>> TextWidthFace<D> {
     /// The face at `index` in `data`; `None` where [`qt_bounding_width`] can measure no text in
     /// it: a face that does not parse, whose table directory's tags do not rise strictly, has
-    /// no `glyf` and `loca` tables, or has variation axes.
+    /// no `glyf` and `loca` tables (a CFF face among them, [`qt_bounding_width`] says why), or
+    /// has variation axes (a face drawn at its default instance is
+    /// [`TextWidthFace::at_default_instance`]'s).
     #[must_use]
     pub fn new(data: D, index: u32) -> Option<Self> {
+        Self::read(data, index, |face| {
+            face.raw_face().table(Tag::from_bytes(b"fvar")).is_none()
+        })
+    }
+
+    /// The face at `index` in `data`, variation axes (`fvar`) or not, for a caller that draws it
+    /// at its default instance, every axis at its default (M45, K323: KA2-20 measured both rules
+    /// in Adwaita Sans Regular there, 15 of 15 widths each at scales 1 and 1.25): `weight`,
+    /// `width` (a width class, 1 to 9, normal 5) and `style` are the font the caller asks for,
+    /// and are to be the face's own. `None` where [`TextWidthFace::new`] would refuse the face
+    /// for any reason but its axes, where the face has no `OS/2` table, where `weight`, `width`
+    /// or `style` is not its `OS/2` table's (`usWeightClass`, `usWidthClass`, the italic and
+    /// oblique bits of `fsSelection`), where an axis the caller's font names stands elsewhere by
+    /// default than that font (`wght` at another weight than `weight`, `wdth` at another
+    /// percentage than `width`'s, `ital` at another value than 1 for `Italic` and 0 otherwise,
+    /// `slnt` at another value than 0 for `Normal`; the OpenType specification's registered
+    /// axes), or where the face has an `fvar` table ttf-parser does not read. Any other instance
+    /// is refused: one a toolkit draws for another weight, width or slant than the face's own,
+    /// whose outlines and advances FreeType varies in steps this does not follow.
+    #[must_use]
+    pub fn at_default_instance(
+        data: D,
+        index: u32,
+        weight: u16,
+        width: u16,
+        style: FontStyle,
+    ) -> Option<Self> {
+        Self::read(data, index, |face| {
+            default_instance_is(face, weight, width, style)
+        })
+    }
+
+    /// The face at `index` in `data` where its table directory and outlines are the rules' and
+    /// `taken` takes it.
+    fn read(data: D, index: u32, taken: impl FnOnce(&Face<'_>) -> bool) -> Option<Self> {
         let face = Face::parse(data.as_ref(), index).ok()?;
         // FreeType finds a table by a scan of the directory, the first record of a tag winning
         // (FreeType 2.15.0 `ttload.c` `tt_face_lookup_table`, `tt_face_load_font_dir`), and
@@ -531,7 +581,7 @@ impl<D: AsRef<[u8]>> TextWidthFace<D> {
         {
             return None;
         }
-        if face.raw_face().table(Tag::from_bytes(b"fvar")).is_some() {
+        if !taken(&face) {
             return None;
         }
         Outlines::new(&face)?;
@@ -684,6 +734,56 @@ impl<D: AsRef<[u8]>> TextWidthFace<D> {
                 .get_or_init(|| Coverage::new(&text.face))
                 .latin(glyph, text.face.raw_face().table(Tag::from_bytes(b"GSUB")))
     }
+}
+
+/// Whether `face`'s default instance is the font of `weight`, `width` (a width class) and
+/// `style` ([`TextWidthFace::at_default_instance`]).
+fn default_instance_is(face: &Face<'_>, weight: u16, width: u16, style: FontStyle) -> bool {
+    let (Some(os2), Some(table)) = (
+        face.tables().os2,
+        face.raw_face().table(Tag::from_bytes(b"OS/2")),
+    ) else {
+        return false;
+    };
+    // `usWeightClass` and `usWidthClass` as written: ttf-parser reads a width class out of
+    // 1 to 9 as normal
+    let class = |at: usize| {
+        table
+            .get(at..at.saturating_add(2))
+            .and_then(|bytes| <[u8; 2]>::try_from(bytes).ok())
+            .map(u16::from_be_bytes)
+    };
+    let own_style = match os2.style() {
+        ttf_parser::Style::Normal => FontStyle::Normal,
+        ttf_parser::Style::Italic => FontStyle::Italic,
+        ttf_parser::Style::Oblique => FontStyle::Oblique,
+    };
+    if class(4) != Some(weight) || class(6) != Some(width) || own_style != style {
+        return false;
+    }
+    let Some(percent) = usize::from(width)
+        .checked_sub(1)
+        .and_then(|class| super::WIDTH_CLASS_PERCENT.get(class))
+    else {
+        return false;
+    };
+    if face.raw_face().table(Tag::from_bytes(b"fvar")).is_some() && face.tables().fvar.is_none() {
+        return false;
+    }
+    face.variation_axes().into_iter().all(|axis| {
+        let default = f64::from(axis.def_value);
+        #[allow(
+            clippy::float_cmp,
+            reason = "an axis's default is a 16.16 number, exact here"
+        )]
+        match &axis.tag.to_bytes() {
+            b"wght" => default == f64::from(weight),
+            b"wdth" => default == *percent,
+            b"ital" => default == if style == FontStyle::Italic { 1.0 } else { 0.0 },
+            b"slnt" => style != FontStyle::Normal || default == 0.0,
+            _ => true,
+        }
+    })
 }
 
 /// A face read for the texts of one pixel size at one device-pixel ratio.
@@ -1248,6 +1348,83 @@ mod tests {
         // `fvar` sorts where `fpgm` stood, between `cvt ` and `gasp`
         face[directory..directory + 4].copy_from_slice(b"fvar");
         assert_eq!(qt_bounding_width(&face, 0, 13.0, 1.0, [H]), None);
+    }
+
+    /// Fira Mono Medium (`usWeightClass` 500, `usWidthClass` 5, upright) with an `fvar` table of
+    /// the one axis `tag` at `default`, written where its `fpgm` stood (the directory's eighth
+    /// record, between `cvt ` and `gasp`).
+    fn fira_mono_with_axis(tag: &[u8; 4], default: f64) -> Vec<u8> {
+        let mut face = fira_mono();
+        let (at, length) = table(&face, b"fpgm");
+        let fixed = |value: f64| ((value * 65_536.0) as i32).to_be_bytes();
+        let mut fvar = Vec::new();
+        for value in [1_u16, 0, 16, 2, 1, 20, 0, 8] {
+            fvar.extend(value.to_be_bytes());
+        }
+        fvar.extend(tag);
+        for value in [default - 10.0, default, default + 10.0] {
+            fvar.extend(fixed(value));
+        }
+        fvar.extend([0; 4]);
+        assert!(fvar.len() <= length);
+        face[at..at + fvar.len()].copy_from_slice(&fvar);
+        let directory = 12 + 16 * 7;
+        assert_eq!(&face[directory..directory + 4], b"fpgm");
+        face[directory..directory + 4].copy_from_slice(b"fvar");
+        let fvar_length = u32::try_from(fvar.len()).unwrap();
+        face[directory + 12..directory + 16].copy_from_slice(&fvar_length.to_be_bytes());
+        face
+    }
+
+    /// A face with variation axes is read for a caller that draws its default instance (M45,
+    /// K323), where the weight, width and slant asked are its own and each axis that names one
+    /// stands there by default: then it measures as the face without axes; any other is `None`,
+    /// and so is an `fvar` that does not read (here the `fpgm` renamed). A static face is read
+    /// so too, for its own weight, width and slant.
+    #[test]
+    fn a_variable_face_is_read_at_its_default_instance_alone() {
+        let plain = fira_mono();
+        let at = |face: &[u8], weight, width, style| {
+            TextWidthFace::at_default_instance(face, 0, weight, width, style)
+                .map(|kept| kept.qt_bounding_width(13.0, 1.25, [H, H]))
+        };
+        let width = qt_bounding_width(&plain, 0, 13.0, 1.25, [H, H]);
+        assert!(width.is_some());
+        assert_eq!(at(&plain, 500, 5, FontStyle::Normal), Some(width));
+        for (weight, width, style) in [
+            (400, 5, FontStyle::Normal),
+            (500, 4, FontStyle::Normal),
+            (500, 5, FontStyle::Italic),
+            (500, 5, FontStyle::Oblique),
+            (500, 0, FontStyle::Normal),
+        ] {
+            assert_eq!(at(&plain, weight, width, style), None, "{weight} {width}");
+        }
+        for (tag, default, taken) in [
+            (b"wght", 500.0, true),
+            (b"wght", 400.0, false),
+            (b"wdth", 100.0, true),
+            (b"wdth", 87.5, false),
+            (b"ital", 0.0, true),
+            (b"ital", 1.0, false),
+            (b"slnt", 0.0, true),
+            (b"slnt", -10.0, false),
+            (b"opsz", 14.0, true),
+        ] {
+            let face = fira_mono_with_axis(tag, default);
+            assert!(TextWidthFace::new(&face[..], 0).is_none());
+            assert_eq!(qt_bounding_width(&face, 0, 13.0, 1.25, [H, H]), None);
+            let expected = taken.then_some(width);
+            assert_eq!(
+                at(&face, 500, 5, FontStyle::Normal),
+                expected,
+                "{tag:?} {default}"
+            );
+        }
+        let mut unread = fira_mono();
+        let directory = 12 + 16 * 7;
+        unread[directory..directory + 4].copy_from_slice(b"fvar");
+        assert_eq!(at(&unread, 500, 5, FontStyle::Normal), None);
     }
 
     /// A face whose table directory's tags do not rise strictly is `None`, as FreeType finds a

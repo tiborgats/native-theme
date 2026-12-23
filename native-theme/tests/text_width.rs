@@ -12,6 +12,9 @@
 //!   Italic, most of several items (Latin, Greek and Cyrillic; a U+200F), at 12, 13 and 18 px at
 //!   scales 1 and 1.25 (`tests/fixtures/qt-bounding-width-items.txt`, M45), skipped as the first
 //!   where the system's face is not the measured one;
+//! - with `fonts::TextWidthFace::at_default_instance`, 5 strings in Adwaita Sans Regular, a face
+//!   with variation axes drawn at its default instance, at 12, 13 and 18 px at scales 1 and 1.25,
+//!   with their natural widths (`tests/fixtures/qt-width-adwaita.txt`, M45), skipped as the first;
 //!
 //! and the auto-hinter's filing of each glyph of those faces as FreeType 2.15.0 gives it
 //! (`tests/fixtures/autofit-*.txt`): at scale 1 a glyph it does not hint as Latin is refused.
@@ -138,21 +141,22 @@ fn measured_head(fixture: &str, label: &str) -> (u32, u32) {
 /// The system's Noto Sans of `weight` (`"regular"` or `"bold"`), where it is the measured
 /// face: of the weight asked, and of the `head` revision and checksum the fixture records.
 fn noto_sans(weight: &str) -> Option<SystemFace> {
-    measured_noto_sans(NOTO, weight)
+    measured_face(NOTO, weight)
 }
 
-/// The system's Noto Sans of `label` in the header of `fixture` (`"regular"`, `"bold"` or
-/// `"italic"`), where it is the measured face: of the weight and style asked, and of the `head`
-/// revision and checksum the fixture records.
-fn measured_noto_sans(fixture: &str, label: &str) -> Option<SystemFace> {
-    let (asked, style) = match label {
-        "regular" => (400, FontStyle::Normal),
-        "bold" => (700, FontStyle::Normal),
-        "italic" => (400, FontStyle::Italic),
+/// The system's face of `label` in the header of `fixture` (`"regular"`, `"bold"` and
+/// `"italic"` Noto Sans, `"adwaita"` Adwaita Sans Regular), where it is the measured face: of the
+/// family, weight and style asked, and of the `head` revision and checksum the fixture records.
+fn measured_face(fixture: &str, label: &str) -> Option<SystemFace> {
+    let (family, asked, style) = match label {
+        "regular" => ("Noto Sans", 400, FontStyle::Normal),
+        "bold" => ("Noto Sans", 700, FontStyle::Normal),
+        "italic" => ("Noto Sans", 400, FontStyle::Italic),
+        "adwaita" => ("Adwaita Sans", 400, FontStyle::Normal),
         other => panic!("a face the fixtures do not use: {other}"),
     };
-    let Some(system) = system_face("Noto Sans", asked, style) else {
-        println!("{SKIPPED} no Noto Sans");
+    let Some(system) = system_face(family, asked, style) else {
+        println!("{SKIPPED} no {family}");
         return None;
     };
     let face = ttf_parser::Face::parse(&system.data, system.index).expect("the system face");
@@ -167,7 +171,7 @@ fn measured_noto_sans(fixture: &str, label: &str) -> Option<SystemFace> {
         Some(system)
     } else {
         println!(
-            "{SKIPPED} the system's Noto Sans for {label} (weight {}, {:?}) has fontRevision \
+            "{SKIPPED} the system's {family} for {label} (weight {}, {:?}) has fontRevision \
              {:#010x} and checkSumAdjustment {:#010x}, not the measured {:#010x} and {:#010x}",
             system.weight, system.style, found.0, found.1, measured.0, measured.1
         );
@@ -323,7 +327,7 @@ fn every_measured_text_of_several_items_is_as_wide_as_qt_measures_it() {
     let rows = rows(ITEMS, 2, 6);
     assert_eq!(rows.len(), 156);
     for label in ["regular", "bold", "italic"] {
-        let Some(face) = measured_noto_sans(ITEMS, label) else {
+        let Some(face) = measured_face(ITEMS, label) else {
             continue;
         };
         let kept = TextWidthFace::new(&face.data[..], face.index).expect("a face");
@@ -385,6 +389,110 @@ fn every_measured_text_of_several_items_is_as_wide_as_qt_measures_it() {
              {one_item_misses} missed"
         );
     }
+}
+
+/// A bidi control in a text (M45, KA2-20): "a", U+200F, "b" in Noto Sans Regular is 13, 14 and
+/// 20 px wide at 12, 13 and 18 px, at scales 1 and 1.25, as Qt measured it: Qt lays U+200F out as
+/// an item of its own, the space glyph at no advance, and "b" in a third, each item boxed from its
+/// own start, which `fonts::qt_bounding_width_items` gives and one item does not. Its natural
+/// width, 15, 16 and 22 as Qt measured it (KA2-20's `out_a2a6_m45_x1.txt` and `_x1.25.txt`), is
+/// `fonts::qt_natural_width`'s of the same glyphs, the control's adding no advance.
+#[test]
+fn a_right_to_left_mark_is_an_item_of_its_own() {
+    let rows = rows(ITEMS, 2, 6);
+    let marked = rows
+        .iter()
+        .find(|row| row.fields[0] == "regular" && row.text == "a\u{200f}b")
+        .expect("the text's row");
+    assert_eq!(marked.fields[1], "1,1,1");
+    assert_eq!(marked.widths, [13, 14, 20, 13, 14, 20]);
+    let Some(face) = measured_face(ITEMS, "regular") else {
+        return;
+    };
+    let kept = TextWidthFace::new(&face.data[..], face.index).expect("a face");
+    let items: Vec<[ShapedGlyph; 1]> = marked.glyphs.iter().map(|glyph| [*glyph]).collect();
+    for scale in ITEMS_SCALES {
+        for ((&size, &qt), natural) in NOTO_SIZES.iter().zip(&marked.widths).zip([15, 16, 22]) {
+            assert_eq!(
+                kept.qt_bounding_width_items(size, scale, items.clone()),
+                Some(qt),
+                "{size} px, scale {scale}"
+            );
+            assert_ne!(
+                kept.qt_bounding_width(size, scale, marked.glyphs.clone()),
+                Some(qt),
+                "{size} px, scale {scale}, one item"
+            );
+            assert_eq!(
+                kept.qt_natural_width(size, scale, marked.glyphs.clone(), Some('b')),
+                Some(natural),
+                "{size} px, scale {scale}"
+            );
+        }
+    }
+}
+
+const ADWAITA: &str = include_str!("fixtures/qt-width-adwaita.txt");
+
+/// The scales the Adwaita Sans fixture was measured at, each giving its six widths.
+const ADWAITA_SCALES: [f32; 2] = [1.0, 1.25];
+
+/// KA2-20's 15 figures in Adwaita Sans Regular, a face with variation axes (`fvar`) drawn at its
+/// default instance (M45, K323): its five strings at 12, 13 and 18 px, each at scales 1 and 1.25,
+/// both widths as Qt measured them (`tests/fixtures/qt-width-adwaita.txt`), in a face read by
+/// `TextWidthFace::at_default_instance` for its own weight, width and slant; `TextWidthFace::new`
+/// refuses the face, and `at_default_instance` any other instance. Skipped as K251's replay where
+/// the system's face is not the measured one.
+#[test]
+fn adwaita_sans_at_its_default_instance_is_as_wide_as_qt_measures_it() {
+    let rows = rows(ADWAITA, 1, 6);
+    assert_eq!(rows.len(), 5);
+    let Some(face) = measured_face(ADWAITA, "adwaita") else {
+        return;
+    };
+    let data = &face.data[..];
+    assert!(TextWidthFace::new(data, face.index).is_none());
+    for (weight, width, style) in [
+        (700, 5, FontStyle::Normal),
+        (400, 4, FontStyle::Normal),
+        (400, 5, FontStyle::Italic),
+        (400, 5, FontStyle::Oblique),
+    ] {
+        assert!(
+            TextWidthFace::at_default_instance(data, face.index, weight, width, style).is_none(),
+            "{weight} {width} {style:?}"
+        );
+    }
+    let kept = TextWidthFace::at_default_instance(data, face.index, 400, 5, FontStyle::Normal)
+        .expect("the default instance");
+    let (mut count, mut misses) = (0, Vec::new());
+    for row in &rows {
+        // the shaper made one glyph of "o" and U+0301, a cluster that starts with "o"
+        let end = qt_text_end(row.text.trim_end_matches('\u{301}'));
+        for scale in ADWAITA_SCALES {
+            for (column, &size) in NOTO_SIZES.iter().enumerate() {
+                count += 1;
+                let widths = (
+                    kept.qt_bounding_width(size, scale, row.glyphs.clone()),
+                    kept.qt_natural_width(size, scale, row.glyphs.clone(), end),
+                );
+                let qt = (Some(row.widths[column]), Some(row.widths[column + 3]));
+                if widths != qt {
+                    misses.push(format!(
+                        "{:?} at {size} px, scale {scale}: {widths:?}, Qt {qt:?}",
+                        row.text
+                    ));
+                }
+            }
+        }
+    }
+    assert!(
+        misses.is_empty(),
+        "{} of {count}: {misses:#?}",
+        misses.len()
+    );
+    assert_eq!(count, 30);
+    println!("KA2-20 replay: Adwaita Sans at its default instance: {count} of {count} as Qt");
 }
 
 /// Every row of the Fira Mono fixture at each of its three scales and three sizes, as Qt

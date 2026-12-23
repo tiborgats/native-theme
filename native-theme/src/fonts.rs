@@ -703,6 +703,7 @@ fn fvar_instances(fvar: &[u8]) -> Option<(Vec<VariationAxis>, Vec<NamedInstance>
 /// `src/attribute.rs` `Stretch` holds the same).
 #[cfg(any(
     test,
+    feature = "text-width",
     all(feature = "system-fonts", target_os = "linux", feature = "kde")
 ))]
 const WIDTH_CLASS_PERCENT: [f64; 9] = [50.0, 62.5, 75.0, 87.5, 100.0, 112.5, 125.0, 150.0, 200.0];
