@@ -1079,7 +1079,7 @@ fn ctrl_space_and_ctrl_press_deselect_the_current_item() -> TestResult {
     assert!(!ringed(&out, row), "selected again");
 
     // a view that selects one item deselects at the Ctrl+click's release on the item, not at
-    // its press (probe Q11, case t5, amendment 7, D)
+    // its press (K554)
     let at = row.center();
     let _ = bar(&ctx, with_ctrl(pointer(at, true)), Some(1), true);
     let (out, shown, _, _) = bar(&ctx, with_ctrl(idle()), Some(1), true);
@@ -1219,7 +1219,7 @@ fn a_third_press_after_a_double_click_chooses() -> TestResult {
     Ok(())
 }
 
-/// Amendment 7, probe Q11, cases t3 and t1: two presses of one button on one item within the
+/// K552 and K549: two presses of one button on one item within the
 /// interval are a double click, told with its button, a right and a middle one too; a left
 /// press on Network 2 points above Display, one on Display 3 points from it (a double-click
 /// press on another item, a plain press there) and a third on Display are no double click, the
@@ -1296,7 +1296,7 @@ fn presses_pair_per_button_and_per_axis() -> TestResult {
 
 /// Review X, should 3: a double click's second press chooses nothing, of the right and the
 /// middle button as of the left, as KDE's view tells no press at a right or a middle
-/// double-click press (probe Q11); the first press chooses, and the press after the pair again.
+/// double-click press (K552); the first press chooses, and the press after the pair again.
 #[test]
 fn a_double_click_of_any_button_chooses_nothing_on_the_side_bar() -> TestResult {
     use egui::PointerButton::{Middle, Primary, Secondary};
@@ -1438,8 +1438,7 @@ fn a_ctrl_double_click_leaves_the_item_deselected() -> TestResult {
     let _ = bar(&ctx, idle(), Some(1), true);
     let (_, _, rows, _) = bar(&ctx, idle(), Some(1), true);
     let at = rows[1].center();
-    // deselected at the first release, nothing at the second press nor its release (probe
-    // Q11, case t5, amendment 7, D)
+    // deselected at the first release, nothing at the second press nor its release (K554)
     for (press, after_press, after_release) in [(0, false, true), (1, true, true)] {
         let (_, shown, _, _) = bar(&ctx, with_ctrl(pointer(at, true)), Some(1), true);
         assert_eq!(shown.chosen, None, "press {press}: nothing chosen");

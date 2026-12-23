@@ -99,7 +99,7 @@ pub struct SidebarResponse {
     /// its dialog's default button (K364).
     pub activated: Option<usize>,
     /// The item a double click's second press went down on in this pass, by its place as
-    /// [`Self::chosen`], and its button, as KDE's page list tells `doubleClicked` (probe Q11):
+    /// [`Self::chosen`], and its button, as KDE's page list tells `doubleClicked` (K552):
     /// the second press of the same button on the same item, less than the
     /// theme's double-click interval after the first and within 5 points of it on each axis
     /// (K505, K541, K542), with no press of another button between (K537), the first no double
@@ -181,7 +181,7 @@ pub struct SidebarResponse {
 ///   light none shows).
 /// - *Deselected:* Ctrl+Space, or a Ctrl+click on the current item, where it is the selected
 ///   one, deselects it as KDE's page list does (kde-more.md K278), the click at its release on
-///   the item, its press changing nothing, as a view that selects one item (K447; probe Q11),
+///   the item, its press changing nothing, as a view that selects one item (K447; K554),
 ///   a double click's second press and its release nothing: it stays
 ///   current and is drawn
 ///   without `SELECTED`, so ringed as above, and nothing is chosen, the application's page kept;
@@ -354,14 +354,14 @@ impl<'a> Sidebar<'a> {
         }
         // an assistive technology's click, with no press behind it, chooses as a press does
         // a double click's second press of any button chooses nothing, as KDE's view tells no
-        // press at a right or a middle double-click press either (probe Q11)
+        // press at a right or a middle double-click press either (K552)
         let pressed = laid
             .pressed
             .filter(|_| wait.doubled.is_none())
             .or(laid.accessed);
         // a Ctrl+press on the selected current item changes nothing, and its release on the
         // same item deselects it, the page kept, as a view that selects one item does (K447;
-        // probe Q11, case t5, amendment 7, D); a double click's second press and its release
+        // K554); a double click's second press and its release
         // nothing; another press chooses, and selects again
         let ctrl_id = id.with("ctrl press");
         let mut ctrl_press = ui
@@ -534,7 +534,7 @@ impl Wait {
     /// starts it anew, ending `reveal` after the press ([`views::reveal_at`]), but a left double
     /// click's second ([`views::Presses::double_on`], within `interval`, egui's own where the
     /// theme states none) ends it, and a right or a middle one's leaves the first's running
-    /// (probe Q11, case t3). The scroll is counted from the press, and only from a whole device
+    /// (K552). The scroll is counted from the press, and only from a whole device
     /// pixel on: egui rounds the scroll area's contents to device pixels, so a move of the area
     /// by part of a pixel shifts the offset read by up to half a pixel either way.
     fn after(&mut self, ui: &egui::Ui, laid: &Laid, interval: Option<f64>, reveal: Option<f64>) {

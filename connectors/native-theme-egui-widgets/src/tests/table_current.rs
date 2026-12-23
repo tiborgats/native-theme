@@ -331,7 +331,7 @@ impl Window {
             self.secondary.set(Some(i));
         }
         // an application that selects one row at the press takes a Ctrl+press on the selected
-        // row away at its click, as a view that selects one row (K447; probe Q11, case t5)
+        // row away at its click, as a view that selects one row (K447; K554)
         let ctrl_off = !multi && chosen && rows.clicked_with_ctrl(&response);
         if !response.clicked()
             || rows.clicked_by_double(&response)
@@ -2655,7 +2655,7 @@ fn doubled(window: &Window) -> Vec<(usize, egui::PointerButton)> {
     told
 }
 
-/// Amendment 7, probe Q11, case t1: a left press on a row, one on the row below 3 points from
+/// K549: a left press on a row, one on the row below 3 points from
 /// it within the interval (a double-click press, a plain press on that row, K502), and a third
 /// on the row below again: the third is a plain press, no double click, which chooses the row
 /// and starts the wait anew, whose end shows the part-shown row whole.
@@ -2683,7 +2683,7 @@ fn a_third_press_after_a_near_double_click_is_a_plain_press() -> TestResult {
     Ok(())
 }
 
-/// Amendment 7, probe Q11, case t2: a left press on row 3, one on the disabled row 4 within 3
+/// K550: a left press on row 3, one on the disabled row 4 within 3
 /// points, and one on row 3 again within the interval: the press on the disabled row pairs
 /// with the first and changes nothing, so the third is a plain press, no double click.
 #[test]
@@ -2705,7 +2705,7 @@ fn a_press_on_a_disabled_row_spends_the_pair() -> TestResult {
     Ok(())
 }
 
-/// Amendment 7, probe Q11, case t3: two right presses, or two middle ones, on one point of a
+/// K552: two right presses, or two middle ones, on one point of a
 /// part-shown row within the interval are a double click, told with its button, which leaves
 /// the wait the first press started running: the row is whole one wait after the first press,
 /// before one after the second.
@@ -2740,7 +2740,7 @@ fn a_right_or_middle_double_click_leaves_the_wait_running() -> TestResult {
     Ok(())
 }
 
-/// Amendment 7, probe Q11, case t4: a right press on one row, then two left presses on a
+/// K553: a right press on one row, then two left presses on a
 /// part-shown row within the interval: the right press is a press on its own row alone, the
 /// two left ones an ordinary double click, told, which ends the wait with no scroll.
 #[test]
@@ -2798,7 +2798,7 @@ fn a_key_between_two_presses_keeps_its_row_at_the_double_click() -> TestResult {
     Ok(())
 }
 
-/// Amendment 7, probe Q11, case t5 (an `ExtendedSelection` view): a Ctrl double click on the
+/// K554 (an `ExtendedSelection` view): a Ctrl double click on the
 /// selected current row leaves it deselected and current: the first press turns it over, the
 /// second toggles nothing.
 #[test]
@@ -2833,7 +2833,7 @@ fn a_ctrl_double_click_on_the_selected_row_deselects_it() -> TestResult {
     Ok(())
 }
 
-/// Amendment 7, D (K447; probe Q11, case t5): in an application that selects one row, at the
+/// K447, K554: in an application that selects one row, at the
 /// press as KDE's and at the click, a Ctrl+press on the selected row leaves it selected and its
 /// release on the row deselects it; in a Ctrl double click the second press and its release
 /// change nothing, the row left deselected. Press and release each in a pass of their own.

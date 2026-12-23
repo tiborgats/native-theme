@@ -431,7 +431,7 @@ def check(crate, version, semver_dir):
         return 2
     print(f"{crate} {baseline.get('crate_version')} ({baseline_path.name}) -> {version} ({current_path.parents[2].name})")
     if by_name:
-        print(f"compared by the last segment alone, for want of a `paths` entry: {', '.join(by_name)}")
+        print(f"warning: compared by the last segment alone, for want of a `paths` entry: {', '.join(by_name)}")
     if weakened:
         print(
             "warning: one document alone has a reference with no `paths` entry of these last segments, so every "

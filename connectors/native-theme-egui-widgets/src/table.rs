@@ -453,7 +453,7 @@ struct Cursor {
     /// next press.
     second: bool,
     /// Whether the last press on a row was a right or a middle double click's second, which
-    /// leaves the wait the first started running (probe Q11) and the current item where it is,
+    /// leaves the wait the first started running (K552) and the current item where it is,
     /// a key's place since the first press too (KQ-13.6).
     kept: bool,
     /// The row a left press without Ctrl or Shift on a row the application showed selected leaves to
@@ -2761,7 +2761,7 @@ impl Look {
     }
 
     /// The enabled row a double click's second press went down on this pass, and its button,
-    /// read once the body is laid, as a `QTableWidget` tells `doubleClicked` (probe Q11): the
+    /// read once the body is laid, as a `QTableWidget` tells `doubleClicked` (K552): the
     /// second press of the same button on the same row, less than the theme's double-click
     /// interval (`timings.double_click_ms`, egui's own where it states none) after the first
     /// and within 5 points of it on each axis (K505, K541, K542), with no press of another
@@ -3889,7 +3889,7 @@ impl Rows<'_> {
     }
 
     /// Whether `response`'s click this pass is the release of a left double click's second
-    /// press, which chooses nothing and turns nothing over (K446, K447, K504; probe Q11): egui
+    /// press, which chooses nothing and turns nothing over (K446, K447, K504; K554): egui
     /// reports it as a click as any other, and an application that
     /// selects at the click passes over it, so that a Ctrl double click on the selected row of a
     /// view that selects one row leaves it deselected, as the first click left it.
@@ -3908,7 +3908,7 @@ impl Rows<'_> {
     /// double-click interval after the first and within 5 points of it on each axis, the theme's
     /// `timings.double_click_ms`, egui's own where it states none). A double click's second of
     /// any button is told ([`Look::double_clicked`]); a right or a middle one leaves the wait the
-    /// first press started running (probe Q11).
+    /// first press started running (K552).
     fn pressed(&self, index: usize, button: egui::PointerButton, selected: bool) -> bool {
         use egui::PointerButton::{Middle, Primary, Secondary};
         let mut cursor = self.look.cursor.get();
@@ -4014,8 +4014,7 @@ impl Rows<'_> {
                     pointer.press_start_time().unwrap_or(i.time),
                 )
             });
-            // a right or a middle double click's second leaves the first's running (probe Q11,
-            // case t3)
+            // a right or a middle double click's second leaves the first's running (K552)
             if went_down && !cursor.kept {
                 cursor.wait = self
                     .look

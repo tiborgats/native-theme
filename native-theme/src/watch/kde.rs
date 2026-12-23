@@ -269,7 +269,7 @@ mod tests {
     }
 
     /// A write to `breezerc`, whose animations and busy bars the KDE reader
-    /// reads (KQ-5.1), fires.
+    /// reads (K489), fires.
     #[test]
     fn a_write_to_breezerc_fires() {
         let dir = temp_config_dir("breezerc");

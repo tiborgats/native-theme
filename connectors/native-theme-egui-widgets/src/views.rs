@@ -1,5 +1,5 @@
 //! The pointer's rules of KDE's item views that the table and the side bar share, read under
-//! real input (probe Q6, `kde-measure/batch/q6-rows.md`; probes Q10 and Q11, the double click's
+//! real input (kde-more.md K500 to K505; K537 to K542 and K549 to K554, the double click's
 //! pairing). [`Presses`] pairs presses by the rule the table and the side bar tell a double
 //! click by, for an application's own view that does as KDE's.
 
@@ -59,7 +59,7 @@ pub(crate) fn scroll_to_row(
     asked.scroll_to_me_animation(Some(edge), animation);
 }
 
-/// A press of any button, as Qt pairs presses (amendment 7, probe Q11, A): its button, when
+/// A press of any button, as Qt pairs presses (K549 to K553): its button, when
 /// and where it went down, whether it was a double-click press, and the item it went down on
 /// where the view told one ([`Presses::on`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -76,8 +76,8 @@ impl Press {
     /// press: the same button (K537: another button's press between breaks the pair), less
     /// than `interval` seconds after it (K500: exactly the interval none, the release playing
     /// no part), within [`DOUBLE_CLICK_DISTANCE`] of it on each axis (K505, K541, K542), and
-    /// this one no double-click press itself (probe Q11, cases t1 and t2: the press after one
-    /// is always plain). Rows and their state play no part.
+    /// this one no double-click press itself (K549, K550: the press after one is always
+    /// plain). Rows and their state play no part.
     fn pairs(&self, button: egui::PointerButton, time: f64, at: egui::Pos2, interval: f64) -> bool {
         !self.double
             && button == self.button
@@ -88,7 +88,7 @@ impl Press {
 }
 
 /// The presses a view has seen, each paired with the one before as Qt pairs them at its event
-/// level (probe Q11), every press of the pointer counted, on the view or not.
+/// level (K549 to K553), every press of the pointer counted, on the view or not.
 ///
 /// The rule has two levels, as Qt's: a press pairs with the press just before it, anywhere, on
 /// an item or not, an enabled one or not ([`Presses::take`]), and a press that pairs makes a
@@ -134,7 +134,7 @@ impl Presses {
     /// button (K537: another button's press between breaks the pair), less than `interval`
     /// seconds after it (K500: exactly the interval none, the release playing no part), within 5
     /// points of it on each axis (K505, K541, K542), and that one no double-click press itself
-    /// (probe Q11: the press after one is always plain); rows and their state play no part.
+    /// (K549, K550: the press after one is always plain); rows and their state play no part.
     /// `interval` is the theme's `timings.double_click_ms`, egui's
     /// `InputOptions::max_double_click_delay` where it states none. A pass takes them once,
     /// before its rows are told ([`Presses::on`]); a second call in the same pass takes them
@@ -188,7 +188,7 @@ impl Presses {
 
     /// The button of the last press where it is a double-click press on `row` whose first went
     /// down on `row` too: a double click on it (a double-click press on another item is a plain
-    /// press there, K502, probe Q11), of the left, the right or the middle button (probe Q11).
+    /// press there, K502, K550), of the left, the right or the middle button (K552).
     #[must_use]
     pub fn double_on(&self, row: usize) -> Option<egui::PointerButton> {
         let last = self

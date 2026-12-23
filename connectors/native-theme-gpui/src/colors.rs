@@ -1590,8 +1590,8 @@ mod tests {
     }
 
     /// The primary button's hovered and pressed fills are the theme's where a
-    /// rule states them for that state; kde-breeze states neither, and gets
-    /// gpui-component's own.
+    /// rule states them for that state; kde-breeze states both as its accent
+    /// fill at rest (kde.md D25; kde-more.md K193, K418).
     #[test]
     fn the_primary_buttons_states_are_read_where_stated() -> Mapped<()> {
         use native_theme::{ButtonRule, ButtonVariant, Color, PartPatch, ThemePatch};
@@ -1617,16 +1617,8 @@ mod tests {
         for dark in [false, true] {
             let r = resolved(Preset::KdeBreeze, dark);
             let tc = colours(&r)?;
-            assert_eq!(
-                tc.button_primary_hover,
-                hover_color(tc.primary, tc.background),
-                "dark={dark}"
-            );
-            assert_eq!(
-                tc.button_primary_active,
-                active_color(tc.primary, dark),
-                "dark={dark}"
-            );
+            assert_eq!(tc.button_primary_hover, tc.primary, "dark={dark}");
+            assert_eq!(tc.button_primary_active, tc.primary, "dark={dark}");
         }
         Ok(())
     }

@@ -542,19 +542,31 @@ fn a_title_is_open_in_the_pass_its_menu_shows() {
 }
 
 /// The menu's frame is `menu.panel`'s fill; a submenu stands `submenu_offset` from it: its
-/// rectangle 4 px inside its menu, its first row level with the item that opened it.
+/// rectangle 4 px inside its menu, its top edge level with the item that opened it and its
+/// first row 4 px lower (KWin Wayland's place).
 #[test]
 fn the_submenu_lies_4_inside_its_menu_level_with_its_item() {
     let theme = NtTheme::preset(Preset::KdeBreeze);
     let r = light(&theme);
     let [gap, down] = r.menu.submenu_offset.unwrap();
-    assert_eq!([gap, down], [-4.0, -4.0], "kde-breeze's");
+    assert_eq!(
+        [gap, down],
+        [-4.0, 0.0],
+        "kde-breeze's with no session read"
+    );
     let (out, menu_rect, sub_rect, row, first) = submenu_shown(&theme);
     assert!(
         (sub_rect.left() - (menu_rect.right() + gap)).abs() < 0.5,
         "{menu_rect:?} {sub_rect:?}"
     );
-    assert!((first.top() - row.top()).abs() < 0.5, "{first:?} {row:?}");
+    assert!(
+        (sub_rect.top() - (row.top() + down)).abs() < 0.5,
+        "{sub_rect:?} {row:?}"
+    );
+    assert!(
+        (first.top() - (row.top() + 4.0)).abs() < 0.5,
+        "{first:?} {row:?}"
+    );
     let panel = native_theme_egui::fill_of(&r.menu.panel(WidgetState::NONE), "menu.panel")
         .unwrap()
         .unwrap();

@@ -59,6 +59,13 @@ pub struct ProgressBarWidget {
     /// preference is; `None` where no source states it: they stand still
     /// unless the motion is full.
     pub indeterminate_ignores_motion: Option<bool>,
+    /// Whether a busy bar's stripes are seen moving against the reading
+    /// direction, one period of
+    /// [`indeterminate_period_ms`](Self::indeterminate_period_ms) that way:
+    /// where the platform moves them once a frame by more than half a
+    /// stripe pair, so the eye follows the nearer pair backwards. `None`
+    /// where no source states it: in the reading direction.
+    pub indeterminate_reversed: Option<bool>,
     /// Between the groove and the box of the value's text
     /// ([`label`](Self::label)), in logical pixels; `None` where no source
     /// states it. Read only where the application shows the text.
@@ -97,6 +104,7 @@ impl ProgressBarWidget {
             indeterminate_period_ms,
             indeterminate_stripes: None,
             indeterminate_ignores_motion: None,
+            indeterminate_reversed: None,
             label_gap: None,
             label_end_inset: None,
             track,

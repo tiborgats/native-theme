@@ -1931,6 +1931,14 @@ pub(crate) fn installed_themes() -> &'static std::collections::BTreeSet<String> 
 /// trimmed: `None` if the group or key is missing or the value empty.
 #[cfg(target_os = "linux")]
 pub(crate) fn ini_value<'a>(content: &'a str, section: &str, key: &str) -> Option<&'a str> {
+    ini_entry(content, section, key).filter(|value| !value.is_empty())
+}
+
+/// The value of `key` in the `[section]` group of the INI `content`,
+/// trimmed, empty where it is written empty: `None` only where the group or
+/// the key is missing.
+#[cfg(target_os = "linux")]
+pub(crate) fn ini_entry<'a>(content: &'a str, section: &str, key: &str) -> Option<&'a str> {
     let mut in_section = false;
     for line in content.lines().map(str::trim) {
         if let Some(group) = line.strip_prefix('[') {
@@ -1940,7 +1948,6 @@ pub(crate) fn ini_value<'a>(content: &'a str, section: &str, key: &str) -> Optio
         if in_section
             && let Some((name, value)) = line.split_once('=')
             && name.trim() == key
-            && !value.trim().is_empty()
         {
             return Some(value.trim());
         }

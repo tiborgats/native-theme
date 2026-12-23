@@ -2451,7 +2451,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                                     // a double click's second press: of the same button on
                                     // the same row, less than the interval after the first
                                     // and within 5 points of it on each axis (K500, K502,
-                                    // K505, K541, K542; probe Q11)
+                                    // K505, K541, K542; K549 to K553)
                                     if went_down {
                                         state.basic_list_presses.on(i);
                                         let button = state.basic_list_presses.double_on(i);
@@ -2460,7 +2460,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                                         // the wait ends interval + 100 ms after the press
                                         // (K503); a left double click's second press ends it
                                         // with no scroll (K465, K501), a right or a middle
-                                        // one's leaves the first's running (probe Q11)
+                                        // one's leaves the first's running (K552)
                                         if button.is_none() || left {
                                             state.basic_list_wait = reveal
                                                 .filter(|_| !left)

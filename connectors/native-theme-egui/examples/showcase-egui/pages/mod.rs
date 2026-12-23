@@ -101,7 +101,7 @@ pub(crate) struct DemoState {
     /// K348); a key the list receives or a scroll of the list ends it with no scroll (K362,
     /// K363).
     pub basic_list_wait: Option<f64>,
-    /// The presses the Basic list has seen, paired as Qt pairs them (amendment 7, probe Q11):
+    /// The presses the Basic list has seen, paired as Qt pairs them (K549 to K553):
     /// a press of the same button less than the theme's double-click interval after the last
     /// and within 5 points of it on each axis, the last no double-click press itself, is one
     /// (K447, K460, K500, K505, K537, K541, K542), as the widgets crate's table and side bar.

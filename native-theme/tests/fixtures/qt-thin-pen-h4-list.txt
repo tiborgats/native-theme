@@ -1,0 +1,264 @@
+# Probe H4 (a): Breeze's list hover box at scale 1 under Qt 6.12.1 (PySide6), the recorded paint commands and, per
+# pixel of the hover box, the ground, the brush's coverage, the pixel after the brush, the pen's coverage as a white
+# mask reads it, the replay and the grab, with up to 8 of the pixels named per row (328 in all, light and dark, plain
+# and alternating rows). Copied unchanged from the probe's outputs out_h4_list_dark_x1.txt and
+# out_h4_list_light_x1.txt (scratch-keep/todo_v0.8.3_correct-values/kde-measure/k266-k267/), these comment lines
+# added. Read by native-theme's qt_pen tests (`qt_thin_pen_box`).
+[dark_x1_list] qt 6.12.1 | style breeze | part list
+[dark_x1_list] == list, alternating False: grab 200 x 160 format Format_ARGB32_Premultiplied dpr 1; 20 commands; viewport at (2, 2)
+[dark_x1_list]    #0 rects: (0, 0, 200, 2) | T [1 0 0 1 dx 0 dy 0] | pen none | brush SolidPattern #ff202326 | aa False | opacity 1 | painter clip none | system clip (0, 0, 200, 160) 4 rect(s)
+[dark_x1_list]    #1 rects: (0, 2, 2, 156) | T [1 0 0 1 dx 0 dy 0] | pen none | brush SolidPattern #ff202326 | aa False | opacity 1 | painter clip none | system clip (0, 0, 200, 160) 4 rect(s)
+[dark_x1_list]    #2 rects: (177, 2, 23, 156) | T [1 0 0 1 dx 0 dy 0] | pen none | brush SolidPattern #ff202326 | aa False | opacity 1 | painter clip none | system clip (0, 0, 200, 160) 4 rect(s)
+[dark_x1_list]    #3 rects: (0, 158, 200, 2) | T [1 0 0 1 dx 0 dy 0] | pen none | brush SolidPattern #ff202326 | aa False | opacity 1 | painter clip none | system clip (0, 0, 200, 160) 4 rect(s)
+[dark_x1_list]    #4 rects: (177, 2, 21, 156) | T [1 0 0 1 dx 0 dy 0] | pen none | brush SolidPattern #ff141618 | aa False | opacity 1 | painter clip device bbox (0, 0, 200, 160), 12 elements | system clip (0, 0, 200, 160) 4 rect(s)
+[dark_x1_list]    #5 rects: (177, 2, 21, 156) | T [1 0 0 1 dx 0 dy 0] | pen none | brush SolidPattern #ff141618 | aa False | opacity 1 | painter clip device bbox (0, 0, 200, 160), 12 elements | system clip (0, 0, 200, 160) 4 rect(s)
+[dark_x1_list]    #6 path: bbox (0.5005, 0.5005, 198.999, 158.999) fill OddEvenFill: M(0.5005,5.0005) C(0.5005,2.51522) c(2.51522,0.5005) c(5.0005,0.5005) L(195,0.5005) C(197.485,0.5005) c(199.5,2.51522) c(199.5,5.0005) L(199.5,155) C(199.5,157.485) c(197.485,159.5) c(195,159.5) L(5.0005,159.5) C(2.51522,159.5) c(0.5005,157.485) c(0.5005,155) L(0.5005,5.0005) | T [1 0 0 1 dx 0 dy 0] | pen #ff3daee9 w 1 SolidLine cap SquareCap join BevelJoin | brush SolidPattern #ff141618 | aa True | opacity 1 | painter clip none | system clip (0, 0, 200, 160) 4 rect(s)
+[dark_x1_list]    #7 rects: (0, 0, 175, 156) | T [1 0 0 1 dx 2 dy 2] | pen none | brush SolidPattern #ff141618 | aa False | opacity 1 | painter clip none | system clip (2, 2, 175, 156) 1 rect(s)
+[dark_x1_list]    #11 path: bbox (1.5005, 73.5005, 171.999, 20.999) fill OddEvenFill: M(1.5005,78.0005) C(1.5005,75.5152) c(3.51522,73.5005) c(6.0005,73.5005) L(169,73.5005) C(171.485,73.5005) c(173.5,75.5152) c(173.5,78.0005) L(173.5,89.9995) C(173.5,92.4848) c(171.485,94.4995) c(169,94.4995) L(6.0005,94.4995) C(3.51522,94.4995) c(1.5005,92.4848) c(1.5005,89.9995) L(1.5005,78.0005) | T [1 0 0 1 dx 2 dy 2] | pen #cc1f2124 w 1 SolidLine cap SquareCap join BevelJoin | brush SolidPattern #4d1f2124 | aa True | opacity 1 | painter clip device bbox (3, 75, 173, 22), 5 elements | system clip (2, 2, 175, 156) 1 rect(s)
+[dark_x1_list]    #16 path: bbox (-0.4995, -0.4995, 198.999, 158.999) fill OddEvenFill: M(-0.4995,4.0005) C(-0.4995,1.51522) c(1.51522,-0.4995) c(4.0005,-0.4995) L(194,-0.4995) C(196.485,-0.4995) c(198.5,1.51522) c(198.5,4.0005) L(198.5,154) C(198.5,156.485) c(196.485,158.5) c(194,158.5) L(4.0005,158.5) C(1.51522,158.5) c(-0.4995,156.485) c(-0.4995,154) L(-0.4995,4.0005) | T [1 0 0 1 dx 1 dy 1] | pen #ff3daee9 w 1 SolidLine cap SquareCap join BevelJoin | brush none | aa True | opacity 1 | painter clip device bbox (1, 1, 198, 5), 5 elements | system clip (1, 1, 198, 5) 1 rect(s)
+[dark_x1_list]    #17 path: bbox (-0.4995, -153.5, 198.999, 158.999) fill OddEvenFill: M(-0.4995,-149) C(-0.4995,-151.485) c(1.51522,-153.5) c(4.0005,-153.5) L(194,-153.5) C(196.485,-153.5) c(198.5,-151.485) c(198.5,-149) L(198.5,0.9995) C(198.5,3.48478) c(196.485,5.4995) c(194,5.4995) L(4.0005,5.4995) C(1.51522,5.4995) c(-0.4995,3.48478) c(-0.4995,0.9995) L(-0.4995,-149) | T [1 0 0 1 dx 1 dy 154] | pen #ff3daee9 w 1 SolidLine cap SquareCap join BevelJoin | brush none | aa True | opacity 1 | painter clip device bbox (1, 154, 198, 5), 5 elements | system clip (1, 154, 198, 5) 1 rect(s)
+[dark_x1_list]    #18 rects: (0, 0, 1, 156) | T [1 0 0 1 dx 177 dy 2] | pen none | brush SolidPattern #33fcfcfc | aa False | opacity 1 | painter clip none | system clip (177, 2, 21, 156) 1 rect(s)
+[dark_x1_list]    #19 path: bbox (7.5005, 3.5005, 6.999, 73.999) fill OddEvenFill: M(7.5005,7.5005) C(7.5005,5.29136) c(9.06728,3.5005) c(11,3.5005) C(12.9327,3.5005) c(14.4995,5.29136) c(14.4995,7.5005) L(14.4995,73.4995) C(14.4995,75.7086) c(12.9327,77.4995) c(11,77.4995) C(9.06728,77.4995) c(7.5005,75.7086) c(7.5005,73.4995) L(7.5005,7.5005) | T [1 0 0 1 dx 177 dy 2] | pen #33fcfcfc w 1.001 SolidLine cap SquareCap join BevelJoin | brush SolidPattern #ff46494b | aa True | opacity 1 | painter clip none | system clip (177, 2, 21, 156) 1 rect(s)
+[dark_x1_list]    replay (the grab's format) against the grab: 26852 pixels outside text, 0 differ at all (worst 0); first []
+[dark_x1_list]    hover box command(s): [11]
+[dark_x1_list]    layers of the hover box, alternating False: command 11 (path), brush SolidPattern #4d1f2124, pen #cc1f2124 w 1 SolidLine cap SquareCap join BevelJoin, opacity 1
+[dark_x1_list]       exact colours (16 bits a channel): brush rgba64 (7839, 8574, 9309, 19661), pen rgba64 (7839, 8574, 9309, 52428)
+[dark_x1_list]       ground | brush coverage | after the brush | pen coverage | after the pen (replay) | grab | fit lay8 after the brush, after the pen | pixels (x, y)
+[dark_x1_list]       #141618 | 0 | #141618 | 39 | #161719 | #161719 | #141618, #161719 | 2: [(5, 75), (3, 77)]
+[dark_x1_list]       #141618 | 46 | #151719 | 161 | #1a1d1f | #1a1d1f | #151719, #1a1b1e (fit differs) | 2: [(6, 75), (3, 78)]
+[dark_x1_list]       #141618 | 102 | #161719 | 231 | #1c1e21 | #1c1e21 | #161719, #1d1e21 (fit differs) | 2: [(7, 75), (3, 79)]
+[dark_x1_list]       #141618 | 128 | #16181a | 255 | #1c2022 | #1c2022 | #16181a, #1d1f22 (fit differs) | 173: [(8, 75), (9, 75), (10, 75), (11, 75), (12, 75), (13, 75), (14, 75), (15, 75)] ...
+[dark_x1_list]       #141618 | 128 | #16181a | 251 | #1d2023 | #1d2023 | #16181a, #1e1f23 (fit differs) | 2: [(170, 75), (3, 91)]
+[dark_x1_list]       #141618 | 102 | #161719 | 230 | #1c1e21 | #1c1e21 | #161719, #1d1d21 (fit differs) | 2: [(171, 75), (3, 92)]
+[dark_x1_list]       #141618 | 46 | #151719 | 159 | #1a1d1e | #1a1d1e | #151719, #1b1c1f (fit differs) | 1: [(172, 75)]
+[dark_x1_list]       #141618 | 0 | #141618 | 37 | #151719 | #151719 | #141618, #161719 (fit differs) | 2: [(173, 75), (3, 94)]
+[dark_x1_list]       #141618 | 15 | #151719 | 42 | #16171b | #16171b | #151719, #16181b (fit differs) | 1: [(4, 76)]
+[dark_x1_list]       #141618 | 166 | #16191a | 220 | #1b1f22 | #1b1f22 | #16191a, #1d1e21 (fit differs) | 1: [(5, 76)]
+[dark_x1_list]       #141618 | 255 | #17191c | 63 | #181b1d | #181b1d | #17191c, #181a1e (fit differs) | 2: [(6, 76), (4, 78)]
+[dark_x1_list]       #141618 | 255 | #17191c | 24 | #171a1d | #171a1d | #17191c, #17191d (fit differs) | 2: [(7, 76), (4, 79)]
+[dark_x1_list]       #141618 | 255 | #17191c | 25 | #171a1d | #171a1d | #17191c, #171a1d | 2: [(171, 76), (4, 92)]
+[dark_x1_list]       #141618 | 255 | #17191c | 65 | #181b1d | #181b1d | #17191c, #181b1d | 2: [(172, 76), (4, 93)]
+[dark_x1_list]       #141618 | 165 | #16181a | 222 | #1c2021 | #1c2021 | #16181a, #1d1e21 (fit differs) | 1: [(173, 76)]
+[dark_x1_list]       #141618 | 15 | #151719 | 39 | #171819 | #171819 | #151719, #16181a (fit differs) | 2: [(174, 76), (4, 95)]
+[dark_x1_list]       #141618 | 165 | #16181a | 220 | #1b2021 | #1b2021 | #16181a, #1d1d21 (fit differs) | 1: [(4, 77)]
+[dark_x1_list]       #141618 | 164 | #16181a | 223 | #1c1e21 | #1c1e21 | #16181a, #1d1e21 (fit differs) | 1: [(174, 77)]
+[dark_x1_list]       #141618 | 0 | #141618 | 35 | #151819 | #151819 | #141618, #151819 | 2: [(175, 77), (5, 96)]
+[dark_x1_list]       #141618 | 255 | #17191c | 67 | #191a1e | #191a1e | #17191c, #191b1e (fit differs) | 2: [(174, 78), (6, 95)]
+[dark_x1_list]       #141618 | 46 | #151719 | 158 | #1a1c1f | #1a1c1f | #151719, #1a1c1f | 2: [(175, 78), (6, 96)]
+[dark_x1_list]       #141618 | 255 | #17191c | 28 | #181a1d | #181a1d | #17191c, #181a1d | 2: [(174, 79), (7, 95)]
+[dark_x1_list]       #141618 | 102 | #161719 | 227 | #1b1f21 | #1b1f21 | #161719, #1c1e21 (fit differs) | 2: [(175, 79), (7, 96)]
+[dark_x1_list]       #141618 | 255 | #17191c | 3 | #17191c | #17191c | #17191c, #17191c | 173: [(174, 80), (174, 81), (174, 82), (174, 83), (174, 84), (174, 85), (174, 86), (174, 87)] ...
+[dark_x1_list]       #141618 | 128 | #16181a | 252 | #1d2022 | #1d2022 | #16181a, #1e1f22 (fit differs) | 173: [(175, 80), (175, 81), (175, 82), (175, 83), (175, 84), (175, 85), (175, 86), (175, 87)] ...
+[dark_x1_list]       #141618 | 255 | #17191c | 2 | #17191c | #17191c | #17191c, #17191c | 2: [(174, 91), (170, 95)]
+[dark_x1_list]       #141618 | 128 | #16181a | 248 | #1c1f22 | #1c1f22 | #16181a, #1d1e22 (fit differs) | 2: [(175, 91), (170, 96)]
+[dark_x1_list]       #141618 | 255 | #17191c | 29 | #181a1c | #181a1c | #17191c, #181a1c | 2: [(174, 92), (171, 95)]
+[dark_x1_list]       #141618 | 102 | #161719 | 226 | #1b1f21 | #1b1f21 | #161719, #1c1e21 (fit differs) | 2: [(175, 92), (171, 96)]
+[dark_x1_list]       #141618 | 46 | #151719 | 159 | #1a1c1f | #1a1c1f | #151719, #1b1c1f (fit differs) | 1: [(3, 93)]
+[dark_x1_list]       #141618 | 255 | #17191c | 68 | #191a1e | #191a1e | #17191c, #191b1e (fit differs) | 2: [(174, 93), (172, 95)]
+[dark_x1_list]       #141618 | 46 | #151719 | 157 | #191c1f | #191c1f | #151719, #1a1c1f (fit differs) | 2: [(175, 93), (172, 96)]
+[dark_x1_list]       #141618 | 165 | #16181a | 222 | #1c1f22 | #1c1f22 | #16181a, #1d1e21 (fit differs) | 1: [(4, 94)]
+[dark_x1_list]       #141618 | 164 | #16181a | 225 | #1c2022 | #1c2022 | #16181a, #1c1e22 (fit differs) | 1: [(174, 94)]
+[dark_x1_list]       #141618 | 0 | #141618 | 33 | #15171a | #15171a | #141618, #15171a | 2: [(175, 94), (173, 96)]
+[dark_x1_list]       #141618 | 165 | #16181a | 223 | #1c1e22 | #1c1e22 | #16181a, #1d1e21 (fit differs) | 1: [(5, 95)]
+[dark_x1_list]       #141618 | 164 | #16181a | 225 | #1c2021 | #1c2021 | #16181a, #1c1e22 (fit differs) | 1: [(173, 95)]
+[dark_x1_list]       #141618 | 15 | #151719 | 37 | #17191a | #17191a | #151719, #17181a (fit differs) | 1: [(174, 95)]
+[dark_x1_list]    grab colour #1c2022 on the line: 174 pixels: [(8, 75), (9, 75), (10, 75), (11, 75), (12, 75), (13, 75), (14, 75), (15, 75), (16, 75), (17, 75), (18, 75), (19, 75)] ...
+[dark_x1_list]    grab colour #1d2022 on the line: 173 pixels: [(175, 80), (175, 81), (175, 82), (175, 83), (175, 84), (175, 85), (175, 86), (175, 87), (175, 88), (175, 89), (175, 90), (8, 96)] ...
+[dark_x1_list] == list, alternating True: grab 200 x 160 format Format_ARGB32_Premultiplied dpr 1; 26 commands; viewport at (2, 2)
+[dark_x1_list]    #0 rects: (0, 0, 200, 2) | T [1 0 0 1 dx 0 dy 0] | pen none | brush SolidPattern #ff202326 | aa False | opacity 1 | painter clip none | system clip (0, 0, 200, 160) 4 rect(s)
+[dark_x1_list]    #1 rects: (0, 2, 2, 156) | T [1 0 0 1 dx 0 dy 0] | pen none | brush SolidPattern #ff202326 | aa False | opacity 1 | painter clip none | system clip (0, 0, 200, 160) 4 rect(s)
+[dark_x1_list]    #2 rects: (177, 2, 23, 156) | T [1 0 0 1 dx 0 dy 0] | pen none | brush SolidPattern #ff202326 | aa False | opacity 1 | painter clip none | system clip (0, 0, 200, 160) 4 rect(s)
+[dark_x1_list]    #3 rects: (0, 158, 200, 2) | T [1 0 0 1 dx 0 dy 0] | pen none | brush SolidPattern #ff202326 | aa False | opacity 1 | painter clip none | system clip (0, 0, 200, 160) 4 rect(s)
+[dark_x1_list]    #4 rects: (177, 2, 21, 156) | T [1 0 0 1 dx 0 dy 0] | pen none | brush SolidPattern #ff141618 | aa False | opacity 1 | painter clip device bbox (0, 0, 200, 160), 12 elements | system clip (0, 0, 200, 160) 4 rect(s)
+[dark_x1_list]    #5 rects: (177, 2, 21, 156) | T [1 0 0 1 dx 0 dy 0] | pen none | brush SolidPattern #ff141618 | aa False | opacity 1 | painter clip device bbox (0, 0, 200, 160), 12 elements | system clip (0, 0, 200, 160) 4 rect(s)
+[dark_x1_list]    #6 path: bbox (0.5005, 0.5005, 198.999, 158.999) fill OddEvenFill: M(0.5005,5.0005) C(0.5005,2.51522) c(2.51522,0.5005) c(5.0005,0.5005) L(195,0.5005) C(197.485,0.5005) c(199.5,2.51522) c(199.5,5.0005) L(199.5,155) C(199.5,157.485) c(197.485,159.5) c(195,159.5) L(5.0005,159.5) C(2.51522,159.5) c(0.5005,157.485) c(0.5005,155) L(0.5005,5.0005) | T [1 0 0 1 dx 0 dy 0] | pen #ff3daee9 w 1 SolidLine cap SquareCap join BevelJoin | brush SolidPattern #ff141618 | aa True | opacity 1 | painter clip none | system clip (0, 0, 200, 160) 4 rect(s)
+[dark_x1_list]    #7 rects: (0, 0, 175, 156) | T [1 0 0 1 dx 2 dy 2] | pen none | brush SolidPattern #ff141618 | aa False | opacity 1 | painter clip none | system clip (2, 2, 175, 156) 1 rect(s)
+[dark_x1_list]    #9 rects: (0, 24, 175, 24) | T [1 0 0 1 dx 2 dy 2] | pen none | brush SolidPattern #ff1d1f22 | aa False | opacity 1 | painter clip none | system clip (2, 2, 175, 156) 1 rect(s)
+[dark_x1_list]    #10 rects: (0, 24, 175, 24) | T [1 0 0 1 dx 2 dy 2] | pen none | brush SolidPattern #ff1d1f22 | aa True | opacity 1 | painter clip device bbox (2, 26, 175, 24), 5 elements | system clip (2, 2, 175, 156) 1 rect(s)
+[dark_x1_list]    #13 rects: (0, 72, 175, 24) | T [1 0 0 1 dx 2 dy 2] | pen none | brush SolidPattern #ff1d1f22 | aa False | opacity 1 | painter clip none | system clip (2, 2, 175, 156) 1 rect(s)
+[dark_x1_list]    #14 rects: (0, 72, 175, 24) | T [1 0 0 1 dx 2 dy 2] | pen none | brush SolidPattern #ff1c1e20 | aa True | opacity 1 | painter clip device bbox (2, 74, 175, 24), 5 elements | system clip (2, 2, 175, 156) 1 rect(s)
+[dark_x1_list]    #15 path: bbox (1.5005, 73.5005, 171.999, 20.999) fill OddEvenFill: M(1.5005,78.0005) C(1.5005,75.5152) c(3.51522,73.5005) c(6.0005,73.5005) L(169,73.5005) C(171.485,73.5005) c(173.5,75.5152) c(173.5,78.0005) L(173.5,89.9995) C(173.5,92.4848) c(171.485,94.4995) c(169,94.4995) L(6.0005,94.4995) C(3.51522,94.4995) c(1.5005,92.4848) c(1.5005,89.9995) L(1.5005,78.0005) | T [1 0 0 1 dx 2 dy 2] | pen #cc1f2124 w 1 SolidLine cap SquareCap join BevelJoin | brush SolidPattern #4d1f2124 | aa True | opacity 1 | painter clip device bbox (3, 75, 173, 22), 5 elements | system clip (2, 2, 175, 156) 1 rect(s)
+[dark_x1_list]    #18 rects: (0, 120, 175, 24) | T [1 0 0 1 dx 2 dy 2] | pen none | brush SolidPattern #ff1d1f22 | aa False | opacity 1 | painter clip none | system clip (2, 2, 175, 156) 1 rect(s)
+[dark_x1_list]    #19 rects: (0, 120, 175, 24) | T [1 0 0 1 dx 2 dy 2] | pen none | brush SolidPattern #ff1d1f22 | aa True | opacity 1 | painter clip device bbox (2, 122, 175, 24), 5 elements | system clip (2, 2, 175, 156) 1 rect(s)
+[dark_x1_list]    #22 path: bbox (-0.4995, -0.4995, 198.999, 158.999) fill OddEvenFill: M(-0.4995,4.0005) C(-0.4995,1.51522) c(1.51522,-0.4995) c(4.0005,-0.4995) L(194,-0.4995) C(196.485,-0.4995) c(198.5,1.51522) c(198.5,4.0005) L(198.5,154) C(198.5,156.485) c(196.485,158.5) c(194,158.5) L(4.0005,158.5) C(1.51522,158.5) c(-0.4995,156.485) c(-0.4995,154) L(-0.4995,4.0005) | T [1 0 0 1 dx 1 dy 1] | pen #ff3daee9 w 1 SolidLine cap SquareCap join BevelJoin | brush none | aa True | opacity 1 | painter clip device bbox (1, 1, 198, 5), 5 elements | system clip (1, 1, 198, 5) 1 rect(s)
+[dark_x1_list]    #23 path: bbox (-0.4995, -153.5, 198.999, 158.999) fill OddEvenFill: M(-0.4995,-149) C(-0.4995,-151.485) c(1.51522,-153.5) c(4.0005,-153.5) L(194,-153.5) C(196.485,-153.5) c(198.5,-151.485) c(198.5,-149) L(198.5,0.9995) C(198.5,3.48478) c(196.485,5.4995) c(194,5.4995) L(4.0005,5.4995) C(1.51522,5.4995) c(-0.4995,3.48478) c(-0.4995,0.9995) L(-0.4995,-149) | T [1 0 0 1 dx 1 dy 154] | pen #ff3daee9 w 1 SolidLine cap SquareCap join BevelJoin | brush none | aa True | opacity 1 | painter clip device bbox (1, 154, 198, 5), 5 elements | system clip (1, 154, 198, 5) 1 rect(s)
+[dark_x1_list]    #24 rects: (0, 0, 1, 156) | T [1 0 0 1 dx 177 dy 2] | pen none | brush SolidPattern #33fcfcfc | aa False | opacity 1 | painter clip none | system clip (177, 2, 21, 156) 1 rect(s)
+[dark_x1_list]    #25 path: bbox (7.5005, 3.5005, 6.999, 73.999) fill OddEvenFill: M(7.5005,7.5005) C(7.5005,5.29136) c(9.06728,3.5005) c(11,3.5005) C(12.9327,3.5005) c(14.4995,5.29136) c(14.4995,7.5005) L(14.4995,73.4995) C(14.4995,75.7086) c(12.9327,77.4995) c(11,77.4995) C(9.06728,77.4995) c(7.5005,75.7086) c(7.5005,73.4995) L(7.5005,7.5005) | T [1 0 0 1 dx 177 dy 2] | pen #33fcfcfc w 1.001 SolidLine cap SquareCap join BevelJoin | brush SolidPattern #ff46494b | aa True | opacity 1 | painter clip none | system clip (177, 2, 21, 156) 1 rect(s)
+[dark_x1_list]    replay (the grab's format) against the grab: 26852 pixels outside text, 0 differ at all (worst 0); first []
+[dark_x1_list]    hover box command(s): [15]
+[dark_x1_list]    layers of the hover box, alternating True: command 15 (path), brush SolidPattern #4d1f2124, pen #cc1f2124 w 1 SolidLine cap SquareCap join BevelJoin, opacity 1
+[dark_x1_list]       exact colours (16 bits a channel): brush rgba64 (7839, 8574, 9309, 19661), pen rgba64 (7839, 8574, 9309, 52428)
+[dark_x1_list]       ground | brush coverage | after the brush | pen coverage | after the pen (replay) | grab | fit lay8 after the brush, after the pen | pixels (x, y)
+[dark_x1_list]       #1c1e20 | 0 | #1c1e20 | 39 | #1d1e20 | #1d1e20 | #1c1e20, #1d1e20 | 2: [(5, 75), (3, 77)]
+[dark_x1_list]       #1c1e20 | 46 | #1c1e20 | 161 | #1d2023 | #1d2023 | #1c1e20, #1e1f22 (fit differs) | 2: [(6, 75), (3, 78)]
+[dark_x1_list]       #1c1e20 | 102 | #1d1e20 | 231 | #1e2023 | #1e2023 | #1d1e20, #1f2023 (fit differs) | 2: [(7, 75), (3, 79)]
+[dark_x1_list]       #1c1e20 | 128 | #1d1e21 | 255 | #1e2124 | #1e2124 | #1d1e21, #1f2024 (fit differs) | 173: [(8, 75), (9, 75), (10, 75), (11, 75), (12, 75), (13, 75), (14, 75), (15, 75)] ...
+[dark_x1_list]       #1c1e20 | 128 | #1d1e21 | 251 | #1e2124 | #1e2124 | #1d1e21, #1f2024 (fit differs) | 2: [(170, 75), (3, 91)]
+[dark_x1_list]       #1c1e20 | 102 | #1d1e20 | 230 | #1e2023 | #1e2023 | #1d1e20, #1f1f23 (fit differs) | 2: [(171, 75), (3, 92)]
+[dark_x1_list]       #1c1e20 | 46 | #1c1e20 | 159 | #1d2022 | #1d2022 | #1c1e20, #1e1f22 (fit differs) | 2: [(172, 75), (3, 93)]
+[dark_x1_list]       #1c1e20 | 0 | #1c1e20 | 37 | #1c1e20 | #1c1e20 | #1c1e20, #1d1e20 (fit differs) | 2: [(173, 75), (3, 94)]
+[dark_x1_list]       #1c1e20 | 15 | #1c1e20 | 42 | #1c1e22 | #1c1e22 | #1c1e20, #1c1e21 (fit differs) | 1: [(4, 76)]
+[dark_x1_list]       #1c1e20 | 166 | #1d1f21 | 220 | #1d2124 | #1d2124 | #1d1f21, #1f2023 (fit differs) | 1: [(5, 76)]
+[dark_x1_list]       #1c1e20 | 255 | #1d1f21 | 63 | #1d2021 | #1d2021 | #1d1f21, #1d1f22 (fit differs) | 2: [(6, 76), (4, 78)]
+[dark_x1_list]       #1c1e20 | 255 | #1d1f21 | 24 | #1d2022 | #1d2022 | #1d1f21, #1d1f22 (fit differs) | 2: [(7, 76), (4, 79)]
+[dark_x1_list]       #1c1e20 | 255 | #1d1f21 | 25 | #1d2021 | #1d2021 | #1d1f21, #1d2021 | 2: [(171, 76), (4, 92)]
+[dark_x1_list]       #1c1e20 | 255 | #1d1f21 | 65 | #1d2021 | #1d2021 | #1d1f21, #1d2021 | 2: [(172, 76), (4, 93)]
+[dark_x1_list]       #1c1e20 | 165 | #1d1e21 | 222 | #1e2123 | #1e2123 | #1d1e21, #1f2023 (fit differs) | 2: [(173, 76), (4, 94)]
+[dark_x1_list]       #1c1e20 | 15 | #1c1e20 | 39 | #1c1e20 | #1c1e20 | #1c1e20, #1d1e20 (fit differs) | 2: [(174, 76), (4, 95)]
+[dark_x1_list]       #1c1e20 | 165 | #1d1e21 | 220 | #1d2124 | #1d2124 | #1d1e21, #1f1f23 (fit differs) | 1: [(4, 77)]
+[dark_x1_list]       #1c1e20 | 164 | #1d1e21 | 223 | #1e2024 | #1e2024 | #1d1e21, #1f2023 (fit differs) | 1: [(174, 77)]
+[dark_x1_list]       #1c1e20 | 0 | #1c1e20 | 35 | #1c1f20 | #1c1f20 | #1c1e20, #1c1f20 | 2: [(175, 77), (5, 96)]
+[dark_x1_list]       #1c1e20 | 255 | #1d1f21 | 67 | #1e1f22 | #1e1f22 | #1d1f21, #1e1f22 | 2: [(174, 78), (6, 95)]
+[dark_x1_list]       #1c1e20 | 46 | #1c1e20 | 158 | #1e1f22 | #1e1f22 | #1c1e20, #1d1f22 (fit differs) | 2: [(175, 78), (6, 96)]
+[dark_x1_list]       #1c1e20 | 255 | #1d1f21 | 28 | #1d1f21 | #1d1f21 | #1d1f21, #1d1f21 | 2: [(174, 79), (7, 95)]
+[dark_x1_list]       #1c1e20 | 102 | #1d1e20 | 227 | #1d2123 | #1d2123 | #1d1e20, #1e2023 (fit differs) | 2: [(175, 79), (7, 96)]
+[dark_x1_list]       #1c1e20 | 255 | #1d1f21 | 3 | #1d1f21 | #1d1f21 | #1d1f21, #1d1f21 | 173: [(174, 80), (174, 81), (174, 82), (174, 83), (174, 84), (174, 85), (174, 86), (174, 87)] ...
+[dark_x1_list]       #1c1e20 | 128 | #1d1e21 | 252 | #1e2124 | #1e2124 | #1d1e21, #1f2024 (fit differs) | 173: [(175, 80), (175, 81), (175, 82), (175, 83), (175, 84), (175, 85), (175, 86), (175, 87)] ...
+[dark_x1_list]       #1c1e20 | 255 | #1d1f21 | 2 | #1d1f21 | #1d1f21 | #1d1f21, #1d1f21 | 2: [(174, 91), (170, 95)]
+[dark_x1_list]       #1c1e20 | 128 | #1d1e21 | 248 | #1d2123 | #1d2123 | #1d1e21, #1e2023 (fit differs) | 2: [(175, 91), (170, 96)]
+[dark_x1_list]       #1c1e20 | 255 | #1d1f21 | 29 | #1d1f21 | #1d1f21 | #1d1f21, #1d1f21 | 2: [(174, 92), (171, 95)]
+[dark_x1_list]       #1c1e20 | 102 | #1d1e20 | 226 | #1d2123 | #1d2123 | #1d1e20, #1e2023 (fit differs) | 2: [(175, 92), (171, 96)]
+[dark_x1_list]       #1c1e20 | 255 | #1d1f21 | 68 | #1e1f22 | #1e1f22 | #1d1f21, #1e1f22 | 2: [(174, 93), (172, 95)]
+[dark_x1_list]       #1c1e20 | 46 | #1c1e20 | 157 | #1c2023 | #1c2023 | #1c1e20, #1d1f22 (fit differs) | 1: [(175, 93)]
+[dark_x1_list]       #1c1e20 | 164 | #1d1e21 | 225 | #1e2223 | #1e2223 | #1d1e21, #1f2024 (fit differs) | 1: [(174, 94)]
+[dark_x1_list]       #1c1e20 | 0 | #1c1e20 | 33 | #1c1e21 | #1c1e21 | #1c1e20, #1c1e21 | 2: [(175, 94), (173, 96)]
+[dark_x1_list]       #1c1e20 | 165 | #1d1e21 | 223 | #1e2024 | #1e2024 | #1d1e21, #1f2023 (fit differs) | 1: [(5, 95)]
+[dark_x1_list]       #1c1e20 | 164 | #1d1e21 | 225 | #1e2123 | #1e2123 | #1d1e21, #1f2024 (fit differs) | 1: [(173, 95)]
+[dark_x1_list]       #1c1e20 | 15 | #1c1e20 | 37 | #1c1e20 | #1c1e20 | #1c1e20, #1d1e20 (fit differs) | 1: [(174, 95)]
+[dark_x1_list]       #1c1e20 | 46 | #1c1e20 | 157 | #1c2022 | #1c2022 | #1c1e20, #1d1f22 (fit differs) | 1: [(172, 96)]
+[dark_x1_list]    grab colour #1c2022 on the line: 1 pixels: [(172, 96)]
+[dark_x1_list]    grab colour #1d2022 on the line: 4 pixels: [(172, 75), (7, 76), (4, 79), (3, 93)]
+[dark_x1_list]    grab colour #1e2124 on the line: 348 pixels: [(8, 75), (9, 75), (10, 75), (11, 75), (12, 75), (13, 75), (14, 75), (15, 75), (16, 75), (17, 75), (18, 75), (19, 75)] ...
+[dark_x1_list]    grab colour #1d2124 on the line: 2 pixels: [(5, 76), (4, 77)]
+[dark_x1_list] done
+[light_x1_list] qt 6.12.1 | style breeze | part list
+[light_x1_list] == list, alternating False: grab 200 x 160 format Format_ARGB32_Premultiplied dpr 1; 20 commands; viewport at (2, 2)
+[light_x1_list]    #0 rects: (0, 0, 200, 2) | T [1 0 0 1 dx 0 dy 0] | pen none | brush SolidPattern #ffeff0f1 | aa False | opacity 1 | painter clip none | system clip (0, 0, 200, 160) 4 rect(s)
+[light_x1_list]    #1 rects: (0, 2, 2, 156) | T [1 0 0 1 dx 0 dy 0] | pen none | brush SolidPattern #ffeff0f1 | aa False | opacity 1 | painter clip none | system clip (0, 0, 200, 160) 4 rect(s)
+[light_x1_list]    #2 rects: (177, 2, 23, 156) | T [1 0 0 1 dx 0 dy 0] | pen none | brush SolidPattern #ffeff0f1 | aa False | opacity 1 | painter clip none | system clip (0, 0, 200, 160) 4 rect(s)
+[light_x1_list]    #3 rects: (0, 158, 200, 2) | T [1 0 0 1 dx 0 dy 0] | pen none | brush SolidPattern #ffeff0f1 | aa False | opacity 1 | painter clip none | system clip (0, 0, 200, 160) 4 rect(s)
+[light_x1_list]    #4 rects: (177, 2, 21, 156) | T [1 0 0 1 dx 0 dy 0] | pen none | brush SolidPattern #ffffffff | aa False | opacity 1 | painter clip device bbox (0, 0, 200, 160), 12 elements | system clip (0, 0, 200, 160) 4 rect(s)
+[light_x1_list]    #5 rects: (177, 2, 21, 156) | T [1 0 0 1 dx 0 dy 0] | pen none | brush SolidPattern #ffffffff | aa False | opacity 1 | painter clip device bbox (0, 0, 200, 160), 12 elements | system clip (0, 0, 200, 160) 4 rect(s)
+[light_x1_list]    #6 path: bbox (0.5005, 0.5005, 198.999, 158.999) fill OddEvenFill: M(0.5005,5.0005) C(0.5005,2.51522) c(2.51522,0.5005) c(5.0005,0.5005) L(195,0.5005) C(197.485,0.5005) c(199.5,2.51522) c(199.5,5.0005) L(199.5,155) C(199.5,157.485) c(197.485,159.5) c(195,159.5) L(5.0005,159.5) C(2.51522,159.5) c(0.5005,157.485) c(0.5005,155) L(0.5005,5.0005) | T [1 0 0 1 dx 0 dy 0] | pen #ff3daee9 w 1 SolidLine cap SquareCap join BevelJoin | brush SolidPattern #ffffffff | aa True | opacity 1 | painter clip none | system clip (0, 0, 200, 160) 4 rect(s)
+[light_x1_list]    #7 rects: (0, 0, 175, 156) | T [1 0 0 1 dx 2 dy 2] | pen none | brush SolidPattern #ffffffff | aa False | opacity 1 | painter clip none | system clip (2, 2, 175, 156) 1 rect(s)
+[light_x1_list]    #11 path: bbox (1.5005, 73.5005, 171.999, 20.999) fill OddEvenFill: M(1.5005,78.0005) C(1.5005,75.5152) c(3.51522,73.5005) c(6.0005,73.5005) L(169,73.5005) C(171.485,73.5005) c(173.5,75.5152) c(173.5,78.0005) L(173.5,89.9995) C(173.5,92.4848) c(171.485,94.4995) c(169,94.4995) L(6.0005,94.4995) C(3.51522,94.4995) c(1.5005,92.4848) c(1.5005,89.9995) L(1.5005,78.0005) | T [1 0 0 1 dx 2 dy 2] | pen #cce3e5e7 w 1 SolidLine cap SquareCap join BevelJoin | brush SolidPattern #4de3e5e7 | aa True | opacity 1 | painter clip device bbox (3, 75, 173, 22), 5 elements | system clip (2, 2, 175, 156) 1 rect(s)
+[light_x1_list]    #16 path: bbox (-0.4995, -0.4995, 198.999, 158.999) fill OddEvenFill: M(-0.4995,4.0005) C(-0.4995,1.51522) c(1.51522,-0.4995) c(4.0005,-0.4995) L(194,-0.4995) C(196.485,-0.4995) c(198.5,1.51522) c(198.5,4.0005) L(198.5,154) C(198.5,156.485) c(196.485,158.5) c(194,158.5) L(4.0005,158.5) C(1.51522,158.5) c(-0.4995,156.485) c(-0.4995,154) L(-0.4995,4.0005) | T [1 0 0 1 dx 1 dy 1] | pen #ff3daee9 w 1 SolidLine cap SquareCap join BevelJoin | brush none | aa True | opacity 1 | painter clip device bbox (1, 1, 198, 5), 5 elements | system clip (1, 1, 198, 5) 1 rect(s)
+[light_x1_list]    #17 path: bbox (-0.4995, -153.5, 198.999, 158.999) fill OddEvenFill: M(-0.4995,-149) C(-0.4995,-151.485) c(1.51522,-153.5) c(4.0005,-153.5) L(194,-153.5) C(196.485,-153.5) c(198.5,-151.485) c(198.5,-149) L(198.5,0.9995) C(198.5,3.48478) c(196.485,5.4995) c(194,5.4995) L(4.0005,5.4995) C(1.51522,5.4995) c(-0.4995,3.48478) c(-0.4995,0.9995) L(-0.4995,-149) | T [1 0 0 1 dx 1 dy 154] | pen #ff3daee9 w 1 SolidLine cap SquareCap join BevelJoin | brush none | aa True | opacity 1 | painter clip device bbox (1, 154, 198, 5), 5 elements | system clip (1, 154, 198, 5) 1 rect(s)
+[light_x1_list]    #18 rects: (0, 0, 1, 156) | T [1 0 0 1 dx 177 dy 2] | pen none | brush SolidPattern #33232629 | aa False | opacity 1 | painter clip none | system clip (177, 2, 21, 156) 1 rect(s)
+[light_x1_list]    #19 path: bbox (7.5005, 3.5005, 6.999, 73.999) fill OddEvenFill: M(7.5005,7.5005) C(7.5005,5.29136) c(9.06728,3.5005) c(11,3.5005) C(12.9327,3.5005) c(14.4995,5.29136) c(14.4995,7.5005) L(14.4995,73.4995) C(14.4995,75.7086) c(12.9327,77.4995) c(11,77.4995) C(9.06728,77.4995) c(7.5005,75.7086) c(7.5005,73.4995) L(7.5005,7.5005) | T [1 0 0 1 dx 177 dy 2] | pen #33232629 w 1.001 SolidLine cap SquareCap join BevelJoin | brush SolidPattern #ffcbcdcd | aa True | opacity 1 | painter clip none | system clip (177, 2, 21, 156) 1 rect(s)
+[light_x1_list]    replay (the grab's format) against the grab: 26852 pixels outside text, 0 differ at all (worst 0); first []
+[light_x1_list]    hover box command(s): [11]
+[light_x1_list]    layers of the hover box, alternating False: command 11 (path), brush SolidPattern #4de3e5e7, pen #cce3e5e7 w 1 SolidLine cap SquareCap join BevelJoin, opacity 1
+[light_x1_list]       exact colours (16 bits a channel): brush rgba64 (58364, 58826, 59286, 19661), pen rgba64 (58364, 58826, 59286, 52428)
+[light_x1_list]       ground | brush coverage | after the brush | pen coverage | after the pen (replay) | grab | fit lay8 after the brush, after the pen | pixels (x, y)
+[light_x1_list]       #ffffff | 0 | #ffffff | 39 | #fcfcfc | #fcfcfc | #ffffff, #fcfcfc | 2: [(5, 75), (3, 77)]
+[light_x1_list]       #ffffff | 46 | #fdfdfd | 161 | #f0f1f2 | #f0f1f2 | #fdfdfe, #f0f1f3 (fit differs) | 2: [(6, 75), (3, 78)]
+[light_x1_list]       #ffffff | 102 | #fbfcfc | 231 | #eaebed | #eaebed | #fcfcfc, #eaebed | 2: [(7, 75), (3, 79)]
+[light_x1_list]       #ffffff | 128 | #fafbfb | 255 | #e8e9eb | #e8e9eb | #fbfbfb, #e8e9eb | 173: [(8, 75), (9, 75), (10, 75), (11, 75), (12, 75), (13, 75), (14, 75), (15, 75)] ...
+[light_x1_list]       #ffffff | 128 | #fafbfb | 251 | #e8e9eb | #e8e9eb | #fbfbfb, #e8e9eb | 2: [(170, 75), (3, 91)]
+[light_x1_list]       #ffffff | 102 | #fbfcfc | 230 | #eaebed | #eaebed | #fcfcfc, #eaebed | 2: [(171, 75), (3, 92)]
+[light_x1_list]       #ffffff | 46 | #fdfdfd | 159 | #eff0f2 | #eff0f2 | #fdfdfe, #f0f1f2 (fit differs) | 2: [(172, 75), (3, 93)]
+[light_x1_list]       #ffffff | 0 | #ffffff | 37 | #fbfcfc | #fbfcfc | #ffffff, #fbfcfc | 2: [(173, 75), (3, 94)]
+[light_x1_list]       #ffffff | 15 | #fefefe | 42 | #fafafa | #fafafa | #fefefe, #fafafa | 1: [(4, 76)]
+[light_x1_list]       #ffffff | 166 | #f9fafa | 220 | #e9ebed | #e9ebed | #fafafb, #eaebee (fit differs) | 1: [(5, 76)]
+[light_x1_list]       #ffffff | 255 | #f6f7f7 | 63 | #f2f3f4 | #f2f3f4 | #f7f7f8, #f4f4f5 (fit differs) | 1: [(6, 76)]
+[light_x1_list]       #ffffff | 255 | #f6f7f7 | 24 | #f5f6f6 | #f5f6f6 | #f7f7f8, #f6f6f7 (fit differs) | 2: [(7, 76), (4, 79)]
+[light_x1_list]       #ffffff | 255 | #f6f7f7 | 25 | #f5f6f6 | #f5f6f6 | #f7f7f8, #f6f6f7 (fit differs) | 2: [(171, 76), (4, 92)]
+[light_x1_list]       #ffffff | 255 | #f6f7f7 | 65 | #f2f2f3 | #f2f2f3 | #f7f7f8, #f3f4f4 (fit differs) | 1: [(172, 76)]
+[light_x1_list]       #ffffff | 165 | #f9fafa | 222 | #ebebec | #ebebec | #fafafa, #e9eaec (fit differs) | 1: [(173, 76)]
+[light_x1_list]       #ffffff | 15 | #fefefe | 39 | #fafafb | #fafafb | #fefefe, #fbfbfb (fit differs) | 2: [(174, 76), (4, 95)]
+[light_x1_list]       #ffffff | 165 | #f9fafa | 220 | #eaebec | #eaebec | #fafafa, #eaebed (fit differs) | 1: [(4, 77)]
+[light_x1_list]       #ffffff | 164 | #f9f9f9 | 223 | #eaebed | #eaebed | #f9f9fa, #eaebed | 1: [(174, 77)]
+[light_x1_list]       #ffffff | 0 | #ffffff | 35 | #fcfcfc | #fcfcfc | #ffffff, #fcfcfc | 2: [(175, 77), (5, 96)]
+[light_x1_list]       #ffffff | 255 | #f6f7f7 | 63 | #f2f2f4 | #f2f2f4 | #f7f7f8, #f4f4f5 (fit differs) | 1: [(4, 78)]
+[light_x1_list]       #ffffff | 255 | #f6f7f7 | 67 | #f2f3f4 | #f2f3f4 | #f7f7f8, #f3f3f4 (fit differs) | 1: [(174, 78)]
+[light_x1_list]       #ffffff | 46 | #fdfdfd | 158 | #f0f1f2 | #f0f1f2 | #fdfdfe, #f1f1f3 (fit differs) | 1: [(175, 78)]
+[light_x1_list]       #ffffff | 255 | #f6f7f7 | 28 | #f5f6f6 | #f5f6f6 | #f7f7f8, #f6f6f7 (fit differs) | 2: [(174, 79), (7, 95)]
+[light_x1_list]       #ffffff | 102 | #fbfcfc | 227 | #eaebed | #eaebed | #fcfcfc, #eaebed | 2: [(175, 79), (7, 96)]
+[light_x1_list]       #ffffff | 255 | #f6f7f7 | 3 | #f6f7f7 | #f6f7f7 | #f7f7f8, #f7f7f8 (fit differs) | 173: [(174, 80), (174, 81), (174, 82), (174, 83), (174, 84), (174, 85), (174, 86), (174, 87)] ...
+[light_x1_list]       #ffffff | 128 | #fafbfb | 252 | #e8e9eb | #e8e9eb | #fbfbfb, #e8e9eb | 173: [(175, 80), (175, 81), (175, 82), (175, 83), (175, 84), (175, 85), (175, 86), (175, 87)] ...
+[light_x1_list]       #ffffff | 255 | #f6f7f7 | 2 | #f5f6f6 | #f5f6f6 | #f7f7f8, #f6f6f7 (fit differs) | 2: [(174, 91), (170, 95)]
+[light_x1_list]       #ffffff | 128 | #fafbfb | 248 | #e9eaec | #e9eaec | #fbfbfb, #e9eaec | 2: [(175, 91), (170, 96)]
+[light_x1_list]       #ffffff | 255 | #f6f7f7 | 29 | #f5f6f6 | #f5f6f6 | #f7f7f8, #f6f6f7 (fit differs) | 2: [(174, 92), (171, 95)]
+[light_x1_list]       #ffffff | 102 | #fbfcfc | 226 | #eaebed | #eaebed | #fcfcfc, #eaebed | 2: [(175, 92), (171, 96)]
+[light_x1_list]       #ffffff | 255 | #f6f7f7 | 65 | #f2f3f4 | #f2f3f4 | #f7f7f8, #f3f4f4 (fit differs) | 1: [(4, 93)]
+[light_x1_list]       #ffffff | 255 | #f6f7f7 | 68 | #f2f2f3 | #f2f2f3 | #f7f7f8, #f4f4f4 (fit differs) | 1: [(174, 93)]
+[light_x1_list]       #ffffff | 46 | #fdfdfd | 157 | #eff1f2 | #eff1f2 | #fdfdfe, #f0f1f2 (fit differs) | 1: [(175, 93)]
+[light_x1_list]       #ffffff | 165 | #f9fafa | 222 | #eaebed | #eaebed | #fafafa, #e9eaec (fit differs) | 1: [(4, 94)]
+[light_x1_list]       #ffffff | 164 | #f9f9f9 | 225 | #e9eaeb | #e9eaeb | #f9f9fa, #eaeaed (fit differs) | 1: [(174, 94)]
+[light_x1_list]       #ffffff | 0 | #ffffff | 33 | #fdfdfd | #fdfdfd | #ffffff, #fdfdfd | 2: [(175, 94), (173, 96)]
+[light_x1_list]       #ffffff | 165 | #f9fafa | 223 | #e9ebed | #e9ebed | #fafafa, #eaebed (fit differs) | 1: [(5, 95)]
+[light_x1_list]       #ffffff | 255 | #f6f7f7 | 67 | #f2f2f3 | #f2f2f3 | #f7f7f8, #f3f3f4 (fit differs) | 1: [(6, 95)]
+[light_x1_list]       #ffffff | 255 | #f6f7f7 | 68 | #f2f3f4 | #f2f3f4 | #f7f7f8, #f4f4f4 (fit differs) | 1: [(172, 95)]
+[light_x1_list]       #ffffff | 164 | #f9f9f9 | 225 | #e9eaec | #e9eaec | #f9f9fa, #eaeaed (fit differs) | 1: [(173, 95)]
+[light_x1_list]       #ffffff | 15 | #fefefe | 37 | #fcfcfc | #fcfcfc | #fefefe, #fafbfb (fit differs) | 1: [(174, 95)]
+[light_x1_list]       #ffffff | 46 | #fdfdfd | 158 | #f0f1f3 | #f0f1f3 | #fdfdfe, #f1f1f3 (fit differs) | 1: [(6, 96)]
+[light_x1_list]       #ffffff | 46 | #fdfdfd | 157 | #eff0f1 | #eff0f1 | #fdfdfe, #f0f1f2 (fit differs) | 1: [(172, 96)]
+[light_x1_list]    grab colour #e8e9eb on the line: 348 pixels: [(8, 75), (9, 75), (10, 75), (11, 75), (12, 75), (13, 75), (14, 75), (15, 75), (16, 75), (17, 75), (18, 75), (19, 75)] ...
+[light_x1_list] == list, alternating True: grab 200 x 160 format Format_ARGB32_Premultiplied dpr 1; 26 commands; viewport at (2, 2)
+[light_x1_list]    #0 rects: (0, 0, 200, 2) | T [1 0 0 1 dx 0 dy 0] | pen none | brush SolidPattern #ffeff0f1 | aa False | opacity 1 | painter clip none | system clip (0, 0, 200, 160) 4 rect(s)
+[light_x1_list]    #1 rects: (0, 2, 2, 156) | T [1 0 0 1 dx 0 dy 0] | pen none | brush SolidPattern #ffeff0f1 | aa False | opacity 1 | painter clip none | system clip (0, 0, 200, 160) 4 rect(s)
+[light_x1_list]    #2 rects: (177, 2, 23, 156) | T [1 0 0 1 dx 0 dy 0] | pen none | brush SolidPattern #ffeff0f1 | aa False | opacity 1 | painter clip none | system clip (0, 0, 200, 160) 4 rect(s)
+[light_x1_list]    #3 rects: (0, 158, 200, 2) | T [1 0 0 1 dx 0 dy 0] | pen none | brush SolidPattern #ffeff0f1 | aa False | opacity 1 | painter clip none | system clip (0, 0, 200, 160) 4 rect(s)
+[light_x1_list]    #4 rects: (177, 2, 21, 156) | T [1 0 0 1 dx 0 dy 0] | pen none | brush SolidPattern #ffffffff | aa False | opacity 1 | painter clip device bbox (0, 0, 200, 160), 12 elements | system clip (0, 0, 200, 160) 4 rect(s)
+[light_x1_list]    #5 rects: (177, 2, 21, 156) | T [1 0 0 1 dx 0 dy 0] | pen none | brush SolidPattern #ffffffff | aa False | opacity 1 | painter clip device bbox (0, 0, 200, 160), 12 elements | system clip (0, 0, 200, 160) 4 rect(s)
+[light_x1_list]    #6 path: bbox (0.5005, 0.5005, 198.999, 158.999) fill OddEvenFill: M(0.5005,5.0005) C(0.5005,2.51522) c(2.51522,0.5005) c(5.0005,0.5005) L(195,0.5005) C(197.485,0.5005) c(199.5,2.51522) c(199.5,5.0005) L(199.5,155) C(199.5,157.485) c(197.485,159.5) c(195,159.5) L(5.0005,159.5) C(2.51522,159.5) c(0.5005,157.485) c(0.5005,155) L(0.5005,5.0005) | T [1 0 0 1 dx 0 dy 0] | pen #ff3daee9 w 1 SolidLine cap SquareCap join BevelJoin | brush SolidPattern #ffffffff | aa True | opacity 1 | painter clip none | system clip (0, 0, 200, 160) 4 rect(s)
+[light_x1_list]    #7 rects: (0, 0, 175, 156) | T [1 0 0 1 dx 2 dy 2] | pen none | brush SolidPattern #ffffffff | aa False | opacity 1 | painter clip none | system clip (2, 2, 175, 156) 1 rect(s)
+[light_x1_list]    #9 rects: (0, 24, 175, 24) | T [1 0 0 1 dx 2 dy 2] | pen none | brush SolidPattern #fff7f7f7 | aa False | opacity 1 | painter clip none | system clip (2, 2, 175, 156) 1 rect(s)
+[light_x1_list]    #10 rects: (0, 24, 175, 24) | T [1 0 0 1 dx 2 dy 2] | pen none | brush SolidPattern #fff7f7f7 | aa True | opacity 1 | painter clip device bbox (2, 26, 175, 24), 5 elements | system clip (2, 2, 175, 156) 1 rect(s)
+[light_x1_list]    #13 rects: (0, 72, 175, 24) | T [1 0 0 1 dx 2 dy 2] | pen none | brush SolidPattern #fff7f7f7 | aa False | opacity 1 | painter clip none | system clip (2, 2, 175, 156) 1 rect(s)
+[light_x1_list]    #14 rects: (0, 72, 175, 24) | T [1 0 0 1 dx 2 dy 2] | pen none | brush SolidPattern #ffebebeb | aa True | opacity 1 | painter clip device bbox (2, 74, 175, 24), 5 elements | system clip (2, 2, 175, 156) 1 rect(s)
+[light_x1_list]    #15 path: bbox (1.5005, 73.5005, 171.999, 20.999) fill OddEvenFill: M(1.5005,78.0005) C(1.5005,75.5152) c(3.51522,73.5005) c(6.0005,73.5005) L(169,73.5005) C(171.485,73.5005) c(173.5,75.5152) c(173.5,78.0005) L(173.5,89.9995) C(173.5,92.4848) c(171.485,94.4995) c(169,94.4995) L(6.0005,94.4995) C(3.51522,94.4995) c(1.5005,92.4848) c(1.5005,89.9995) L(1.5005,78.0005) | T [1 0 0 1 dx 2 dy 2] | pen #cce3e5e7 w 1 SolidLine cap SquareCap join BevelJoin | brush SolidPattern #4de3e5e7 | aa True | opacity 1 | painter clip device bbox (3, 75, 173, 22), 5 elements | system clip (2, 2, 175, 156) 1 rect(s)
+[light_x1_list]    #18 rects: (0, 120, 175, 24) | T [1 0 0 1 dx 2 dy 2] | pen none | brush SolidPattern #fff7f7f7 | aa False | opacity 1 | painter clip none | system clip (2, 2, 175, 156) 1 rect(s)
+[light_x1_list]    #19 rects: (0, 120, 175, 24) | T [1 0 0 1 dx 2 dy 2] | pen none | brush SolidPattern #fff7f7f7 | aa True | opacity 1 | painter clip device bbox (2, 122, 175, 24), 5 elements | system clip (2, 2, 175, 156) 1 rect(s)
+[light_x1_list]    #22 path: bbox (-0.4995, -0.4995, 198.999, 158.999) fill OddEvenFill: M(-0.4995,4.0005) C(-0.4995,1.51522) c(1.51522,-0.4995) c(4.0005,-0.4995) L(194,-0.4995) C(196.485,-0.4995) c(198.5,1.51522) c(198.5,4.0005) L(198.5,154) C(198.5,156.485) c(196.485,158.5) c(194,158.5) L(4.0005,158.5) C(1.51522,158.5) c(-0.4995,156.485) c(-0.4995,154) L(-0.4995,4.0005) | T [1 0 0 1 dx 1 dy 1] | pen #ff3daee9 w 1 SolidLine cap SquareCap join BevelJoin | brush none | aa True | opacity 1 | painter clip device bbox (1, 1, 198, 5), 5 elements | system clip (1, 1, 198, 5) 1 rect(s)
+[light_x1_list]    #23 path: bbox (-0.4995, -153.5, 198.999, 158.999) fill OddEvenFill: M(-0.4995,-149) C(-0.4995,-151.485) c(1.51522,-153.5) c(4.0005,-153.5) L(194,-153.5) C(196.485,-153.5) c(198.5,-151.485) c(198.5,-149) L(198.5,0.9995) C(198.5,3.48478) c(196.485,5.4995) c(194,5.4995) L(4.0005,5.4995) C(1.51522,5.4995) c(-0.4995,3.48478) c(-0.4995,0.9995) L(-0.4995,-149) | T [1 0 0 1 dx 1 dy 154] | pen #ff3daee9 w 1 SolidLine cap SquareCap join BevelJoin | brush none | aa True | opacity 1 | painter clip device bbox (1, 154, 198, 5), 5 elements | system clip (1, 154, 198, 5) 1 rect(s)
+[light_x1_list]    #24 rects: (0, 0, 1, 156) | T [1 0 0 1 dx 177 dy 2] | pen none | brush SolidPattern #33232629 | aa False | opacity 1 | painter clip none | system clip (177, 2, 21, 156) 1 rect(s)
+[light_x1_list]    #25 path: bbox (7.5005, 3.5005, 6.999, 73.999) fill OddEvenFill: M(7.5005,7.5005) C(7.5005,5.29136) c(9.06728,3.5005) c(11,3.5005) C(12.9327,3.5005) c(14.4995,5.29136) c(14.4995,7.5005) L(14.4995,73.4995) C(14.4995,75.7086) c(12.9327,77.4995) c(11,77.4995) C(9.06728,77.4995) c(7.5005,75.7086) c(7.5005,73.4995) L(7.5005,7.5005) | T [1 0 0 1 dx 177 dy 2] | pen #33232629 w 1.001 SolidLine cap SquareCap join BevelJoin | brush SolidPattern #ffcbcdcd | aa True | opacity 1 | painter clip none | system clip (177, 2, 21, 156) 1 rect(s)
+[light_x1_list]    replay (the grab's format) against the grab: 26852 pixels outside text, 0 differ at all (worst 0); first []
+[light_x1_list]    hover box command(s): [15]
+[light_x1_list]    layers of the hover box, alternating True: command 15 (path), brush SolidPattern #4de3e5e7, pen #cce3e5e7 w 1 SolidLine cap SquareCap join BevelJoin, opacity 1
+[light_x1_list]       exact colours (16 bits a channel): brush rgba64 (58364, 58826, 59286, 19661), pen rgba64 (58364, 58826, 59286, 52428)
+[light_x1_list]       ground | brush coverage | after the brush | pen coverage | after the pen (replay) | grab | fit lay8 after the brush, after the pen | pixels (x, y)
+[light_x1_list]       #ebebeb | 0 | #ebebeb | 39 | #eaeaea | #eaeaea | #ebebeb, #eaeaea | 2: [(5, 75), (3, 77)]
+[light_x1_list]       #ebebeb | 46 | #eaeaea | 161 | #e6e7e8 | #e6e7e8 | #eaeaeb, #e7e8e9 (fit differs) | 1: [(6, 75)]
+[light_x1_list]       #ebebeb | 102 | #e9eaea | 231 | #e5e6e8 | #e5e6e8 | #eaeaea, #e5e6e8 | 2: [(7, 75), (3, 79)]
+[light_x1_list]       #ebebeb | 128 | #e9eaea | 255 | #e5e6e8 | #e5e6e8 | #eaeaea, #e5e6e8 | 173: [(8, 75), (9, 75), (10, 75), (11, 75), (12, 75), (13, 75), (14, 75), (15, 75)] ...
+[light_x1_list]       #ebebeb | 128 | #e9eaea | 251 | #e4e6e8 | #e4e6e8 | #eaeaea, #e5e6e8 (fit differs) | 2: [(170, 75), (3, 91)]
+[light_x1_list]       #ebebeb | 102 | #e9eaea | 230 | #e5e6e8 | #e5e6e8 | #eaeaea, #e5e6e8 | 2: [(171, 75), (3, 92)]
+[light_x1_list]       #ebebeb | 46 | #eaeaea | 159 | #e6e7e9 | #e6e7e9 | #eaeaeb, #e6e7e9 | 1: [(172, 75)]
+[light_x1_list]       #ebebeb | 0 | #ebebeb | 37 | #e9eaea | #e9eaea | #ebebeb, #e9eaea | 2: [(173, 75), (3, 94)]
+[light_x1_list]       #ebebeb | 15 | #eaeaea | 42 | #e9e9e9 | #e9e9e9 | #eaeaea, #e9e9e9 | 1: [(4, 76)]
+[light_x1_list]       #ebebeb | 166 | #e9eaea | 220 | #e5e6e8 | #e5e6e8 | #eaeaeb, #e5e6e9 (fit differs) | 1: [(5, 76)]
+[light_x1_list]       #ebebeb | 255 | #e8e9e9 | 63 | #e7e8ea | #e7e8ea | #e9e9ea, #e8e8ea (fit differs) | 2: [(6, 76), (4, 78)]
+[light_x1_list]       #ebebeb | 255 | #e8e9e9 | 24 | #e8e9e9 | #e8e9e9 | #e9e9ea, #e9e9ea (fit differs) | 2: [(7, 76), (4, 79)]
+[light_x1_list]       #ebebeb | 255 | #e8e9e9 | 25 | #e8e9e9 | #e8e9e9 | #e9e9ea, #e9e9ea (fit differs) | 2: [(171, 76), (4, 92)]
+[light_x1_list]       #ebebeb | 255 | #e8e9e9 | 65 | #e7e8e9 | #e7e8e9 | #e9e9ea, #e7e8e9 | 2: [(172, 76), (4, 93)]
+[light_x1_list]       #ebebeb | 165 | #e9eaea | 222 | #e6e6e8 | #e6e6e8 | #eaeaea, #e5e6e8 (fit differs) | 2: [(173, 76), (4, 94)]
+[light_x1_list]       #ebebeb | 15 | #eaeaea | 39 | #e8e8e9 | #e8e8e9 | #eaeaea, #eaeaea (fit differs) | 2: [(174, 76), (4, 95)]
+[light_x1_list]       #ebebeb | 165 | #e9eaea | 220 | #e5e6e8 | #e5e6e8 | #eaeaea, #e5e6e8 | 1: [(4, 77)]
+[light_x1_list]       #ebebeb | 164 | #e9e9e9 | 223 | #e5e6e8 | #e5e6e8 | #e9e9ea, #e5e6e9 (fit differs) | 1: [(174, 77)]
+[light_x1_list]       #ebebeb | 0 | #ebebeb | 35 | #eaeaea | #eaeaea | #ebebeb, #eaeaea | 2: [(175, 77), (5, 96)]
+[light_x1_list]       #ebebeb | 46 | #eaeaea | 161 | #e7e8e8 | #e7e8e8 | #eaeaeb, #e7e8e9 (fit differs) | 1: [(3, 78)]
+[light_x1_list]       #ebebeb | 255 | #e8e9e9 | 67 | #e7e8e9 | #e7e8e9 | #e9e9ea, #e8e8e9 (fit differs) | 2: [(174, 78), (6, 95)]
+[light_x1_list]       #ebebeb | 46 | #eaeaea | 158 | #e6e7e9 | #e6e7e9 | #eaeaeb, #e7e7ea (fit differs) | 1: [(175, 78)]
+[light_x1_list]       #ebebeb | 255 | #e8e9e9 | 28 | #e8e9e9 | #e8e9e9 | #e9e9ea, #e9e9ea (fit differs) | 2: [(174, 79), (7, 95)]
+[light_x1_list]       #ebebeb | 102 | #e9eaea | 227 | #e5e6e8 | #e5e6e8 | #eaeaea, #e5e6e8 | 2: [(175, 79), (7, 96)]
+[light_x1_list]       #ebebeb | 255 | #e8e9e9 | 3 | #e8e9e9 | #e8e9e9 | #e9e9ea, #e9e9ea (fit differs) | 173: [(174, 80), (174, 81), (174, 82), (174, 83), (174, 84), (174, 85), (174, 86), (174, 87)] ...
+[light_x1_list]       #ebebeb | 128 | #e9eaea | 252 | #e4e6e8 | #e4e6e8 | #eaeaea, #e5e6e8 (fit differs) | 173: [(175, 80), (175, 81), (175, 82), (175, 83), (175, 84), (175, 85), (175, 86), (175, 87)] ...
+[light_x1_list]       #ebebeb | 255 | #e8e9e9 | 2 | #e7e8e8 | #e7e8e8 | #e9e9ea, #e8e8e9 (fit differs) | 2: [(174, 91), (170, 95)]
+[light_x1_list]       #ebebeb | 128 | #e9eaea | 248 | #e5e6e8 | #e5e6e8 | #eaeaea, #e5e6e8 | 2: [(175, 91), (170, 96)]
+[light_x1_list]       #ebebeb | 255 | #e8e9e9 | 29 | #e8e9e9 | #e8e9e9 | #e9e9ea, #e9e9ea (fit differs) | 2: [(174, 92), (171, 95)]
+[light_x1_list]       #ebebeb | 102 | #e9eaea | 226 | #e5e6e8 | #e5e6e8 | #eaeaea, #e5e6e8 | 2: [(175, 92), (171, 96)]
+[light_x1_list]       #ebebeb | 46 | #eaeaea | 159 | #e6e7e8 | #e6e7e8 | #eaeaeb, #e6e7e9 (fit differs) | 1: [(3, 93)]
+[light_x1_list]       #ebebeb | 255 | #e8e9e9 | 68 | #e7e8e9 | #e7e8e9 | #e9e9ea, #e9e9e9 (fit differs) | 2: [(174, 93), (172, 95)]
+[light_x1_list]       #ebebeb | 46 | #eaeaea | 157 | #e6e8e9 | #e6e8e9 | #eaeaeb, #e6e7e9 (fit differs) | 1: [(175, 93)]
+[light_x1_list]       #ebebeb | 164 | #e9e9e9 | 225 | #e4e5e7 | #e4e5e7 | #e9e9ea, #e6e6e8 (fit differs) | 2: [(174, 94), (173, 95)]
+[light_x1_list]       #ebebeb | 0 | #ebebeb | 33 | #ebebeb | #ebebeb | #ebebeb, #ebebeb | 2: [(175, 94), (173, 96)]
+[light_x1_list]       #ebebeb | 165 | #e9eaea | 223 | #e5e7e9 | #e5e7e9 | #eaeaea, #e6e7e9 (fit differs) | 1: [(5, 95)]
+[light_x1_list]       #ebebeb | 15 | #eaeaea | 37 | #eaeaea | #eaeaea | #eaeaea, #e8e9e9 (fit differs) | 1: [(174, 95)]
+[light_x1_list]       #ebebeb | 46 | #eaeaea | 158 | #e7e8e9 | #e7e8e9 | #eaeaeb, #e7e7ea (fit differs) | 1: [(6, 96)]
+[light_x1_list]       #ebebeb | 46 | #eaeaea | 157 | #e6e7e8 | #e6e7e8 | #eaeaeb, #e6e7e9 (fit differs) | 1: [(172, 96)]
+[light_x1_list]    grab colour #e5e6e8 on the line: 186 pixels: [(7, 75), (8, 75), (9, 75), (10, 75), (11, 75), (12, 75), (13, 75), (14, 75), (15, 75), (16, 75), (17, 75), (18, 75)] ...
+[light_x1_list]    grab colour #e5e7e9 on the line: 1 pixels: [(5, 95)]
+[light_x1_list] done
