@@ -400,9 +400,14 @@ let controls: Column<'_, Message> = column![
   the focus its current row, the chosen one, is framed by
   `sidebar.item_focus` as a list's current row is by `list.item_focus`, in
   the row's state, `DISABLED` too on a disabled row; kde-breeze frames an
-  unselected current row alone (K278), so here a disabled chosen row
-  alone, drawn unselected, in dark a #222528 line, its leading side 24
-  from the row's edge past a 16 px icon (the list's colour, K275; a side bar's
+  unselected current row alone (K278). Ctrl+Space or a Ctrl+click on the
+  chosen row leaves it chosen and unselected, the page unchanged and no
+  message sent, as KDE's page list does (K278): the bar keeps that state
+  itself and frames the row, in dark a #23262a line, its leading side 24
+  from the row's edge past a 16 px icon; a second Ctrl+Space or Ctrl+click,
+  Space, a click, a key that moves to another row, or another `selected`
+  select it again. A disabled chosen row is drawn unselected and framed
+  too, in dark a #222528 line (the list's colour, K275; a side bar's
   disabled item not measured).
 - `widgets::List` (`ListRow`) — a list view as `list.*` states it: the
   frame `list.container`, its line turning `FOCUSED`'s with the focus and

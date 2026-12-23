@@ -215,9 +215,19 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
 /// item's leading margin and padding before the label, the icon outside
 /// it, as a [`super::List`] frames its current row. KDE's page list draws
 /// that frame round an unselected current item alone (kde-more.md K278),
-/// and kde-breeze states none on a chosen one, so here it shows on a
-/// disabled chosen row alone, which is drawn unselected: #222528 in dark,
-/// the list's (K275 (5); a side bar's disabled item not measured).
+/// and kde-breeze states none on a chosen one. Ctrl+Space, and a press with
+/// Control on the chosen row, leave it chosen and unselected, the page
+/// unchanged and nothing sent, as KDE's page list does (K278): the side
+/// bar keeps that itself, and draws the row without `SELECTED`, framed in
+/// #23262a under kde-breeze dark while it holds the focus (in light
+/// nothing shows, K267); a second Ctrl+Space or press with Control, Space,
+/// a press on the row, a key that moves to another row, or another
+/// `selected` select again (a key that stays, as Up on the first row,
+/// leaves it unselected, as a list's, K271; Space and that key not
+/// measured in a side bar). A disabled chosen row is drawn unselected too,
+/// framed in #222528 in dark, the list's (K275 (5); a side bar's disabled
+/// item not measured), whether disabled later or from the start (from the
+/// start not measured: Qt makes no disabled row current, K275 (1)).
 ///
 /// A section header is the caller's element, laid like a row without an
 /// icon, in `sidebar.section_header(NONE)`'s colour where the theme states
@@ -280,9 +290,10 @@ where
     /// Whether the side bar takes the pointer and the keys. A disabled one
     /// asks each part it draws, the panel, the rows, their labels and icons,
     /// the section headers and the scroll bars, with `DISABLED` too, its
-    /// chosen row with `SELECTED` and the row under the pointer with `HOVER`
-    /// as ever; it chooses nothing, does not scroll and is no Tab stop, nor
-    /// is a control in it.
+    /// chosen row with `SELECTED` (but where Ctrl+Space or a press with
+    /// Control left it unselected) and the row under the pointer with
+    /// `HOVER` as ever; it chooses nothing, does not scroll and is no Tab
+    /// stop, nor is a control in it.
     #[must_use]
     pub fn enabled(mut self, enabled: bool) -> Self {
         self.enabled = enabled;

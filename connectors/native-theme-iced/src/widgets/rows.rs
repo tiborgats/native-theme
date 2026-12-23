@@ -725,7 +725,8 @@ const QT_RECT_BOTTOM: f32 = 1.0;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Keys {
     /// Up, Down, Home and End; Up, Down and Home choose the first row and
-    /// End the last where none is chosen.
+    /// End the last where none is chosen; Space and Ctrl+Space select and
+    /// unselect the chosen row ([`State::deselected`]).
     SideBar,
     /// Up, Down, Home, End, Page Up and Page Down; [`key_move`] makes the
     /// first row current where none is (qtableview.cpp `moveCursor`, K271).
@@ -894,7 +895,8 @@ where
 /// press fell on a row or on a bar, and, as the panel was last drawn, the
 /// frame's inside in the window, where the rows' corners round, the rows'
 /// scroll translation, and the current row while the view holds the focus,
-/// with whether a key gave it; the row the last press fell on; the
+/// with whether a key gave it, and whether a side bar's chosen row is drawn
+/// unselected ([`State::deselected`]); the row the last press fell on; the
 /// keyboard's modifiers, as the panel's [`State`] keeps them; which rows
 /// are disabled, a flag a row; the rows' keys, where every row has one and
 /// no two are equal.
@@ -906,6 +908,7 @@ struct View {
     frame: Rc<Cell<Rectangle>>,
     scrolled: Cell<Vector>,
     current: Cell<Option<(usize, bool)>>,
+    deselected: Cell<bool>,
     modifiers: Cell<keyboard::Modifiers>,
     disabled: Vec<bool>,
     keys: Option<Vec<u64>>,
@@ -928,14 +931,18 @@ struct Panel<'a, Message, Renderer> {
 }
 
 /// The panel's own state: its focus, whether the pointer was over it at the
-/// last event, its frame's fades, a list's current row, and the keyboard's
-/// modifiers as the last change of them left them, kept here, as the
-/// [`View`] is new at each `view`.
+/// last event, its frame's fades, a list's current row, a side bar's chosen
+/// row left unselected, and the keyboard's modifiers as the last change of
+/// them left them, kept here, as the [`View`] is new at each `view`.
 struct State {
     focus: Focus,
     over: bool,
     fades: Fades,
     current: Current,
+    /// A side bar's chosen row whose selection Ctrl+Space or a Ctrl+click
+    /// cleared, leaving it chosen (kde-more.md K278): drawn unselected
+    /// while it stays the chosen one.
+    deselected: Option<usize>,
     modifiers: keyboard::Modifiers,
 }
 
@@ -1115,6 +1122,7 @@ where
             over: false,
             fades: Fades::default(),
             current: Current::default(),
+            deselected: None,
             modifiers: keyboard::Modifiers::default(),
         })
     }
@@ -1123,7 +1131,14 @@ where
         vec![Tree::new(&self.area)]
     }
 
+    /// The area's tree; a side bar's row left unselected is selected again
+    /// where another row is chosen.
     fn diff(&self, tree: &mut Tree) {
+        if let Some(state) = state_mut::<State>(tree)
+            && state.deselected != self.selected
+        {
+            state.deselected = None;
+        }
         tree.diff_children(std::slice::from_ref(&self.area));
     }
 
@@ -1285,9 +1300,29 @@ where
         if let Some(row) = pressed {
             state.current.set(row);
         }
+        let side_bar = self.look.keys == Keys::SideBar;
+        if side_bar && let Some(row) = pressed {
+            // A Ctrl+click on the chosen row turns its selection over,
+            // leaving it chosen and the page unchanged; any other click
+            // selects (kde-more.md K278).
+            let control = state.modifiers.control() && self.selected == Some(row);
+            state.deselected = (control && state.deselected.is_none()).then_some(row);
+        }
         let held = state.focus.field && state.focus.window && !shell.is_event_captured();
         let disabled = &self.view.disabled;
-        if held && list && is_space(event) {
+        if held && side_bar && (is_space(event) || is_control_space(event)) {
+            // Ctrl+Space turns the chosen row's selection over, leaving it
+            // chosen and the page unchanged (K278), Space selects it (not
+            // measured in a side bar: a list's, K271), and on a disabled
+            // row neither does anything (K275 (5)).
+            if let Some(row) = self.current(state) {
+                if !is_disabled(disabled, row) {
+                    let control = is_control_space(event);
+                    state.deselected = (control && state.deselected.is_none()).then_some(row);
+                }
+                shell.capture_event();
+            }
+        } else if held && list && is_space(event) {
             // Space chooses the current row (K271), and on a disabled one
             // nothing (K275 (5)); with none current it does nothing.
             if let Some(row) = self.current(state) {
@@ -1347,6 +1382,12 @@ where
                 let message = moved_to(next, self.selected, control, &*self.on_select, on_deselect);
                 if let Some(message) = message {
                     shell.publish(message);
+                }
+                if Some(next) != from {
+                    // A side bar's key chooses and selects the row it
+                    // reaches (K278); one that stays leaves the row as it
+                    // is, as a list's (K271).
+                    state.deselected = None;
                 }
                 state.current.set(next);
                 reveal = Some(next);
@@ -1408,6 +1449,9 @@ where
                 .filter(|_| focused)
                 .map(|row| (row, state.focus.by_key)),
         );
+        self.view
+            .deselected
+            .set(state.deselected.is_some() && state.deselected == self.selected);
         paint_part(
             renderer,
             bounds,
@@ -1496,12 +1540,14 @@ impl<Message, Renderer> Rows<'_, Message, Renderer> {
     }
 
     /// The look of row `i` and whether it is drawn chosen: a disabled
-    /// view's look where the row is disabled, never chosen (K275 (1)).
+    /// view's look where the row is disabled, never chosen (K275 (1)); a
+    /// side bar's chosen row left unselected is drawn unchosen (K278).
     fn look_of(&self, i: usize) -> (&RowsLook, bool) {
         if is_disabled(&self.view.disabled, i) {
             (&self.off, false)
         } else {
-            (&self.look, self.selected == Some(i))
+            let chosen = self.selected == Some(i) && !self.view.deselected.get();
+            (&self.look, chosen)
         }
     }
 
