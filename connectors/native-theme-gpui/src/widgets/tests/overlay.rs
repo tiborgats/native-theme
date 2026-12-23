@@ -1579,6 +1579,41 @@ fn the_title_beside_the_close_button_has_the_odd_pixel_above(cx: &mut TestAppCon
     }
 }
 
+/// K334 (4): the title beside the close button stands at y 8 +
+/// ceil((34 - h) / 2) from the panel's outer top, h the title's height, at
+/// the heights K334 measured from 7 to 14 pt (18, 21, 22, 28, 29, 33, 35:
+/// y 16, 15, 14, 11, 11, 9, 8), at scales 1 and 2: the odd spare pixel
+/// above it, and a title taller than the button at the button's top.
+#[gpui::test]
+fn the_title_beside_the_close_button_stands_at_k334s_place(cx: &mut TestAppContext) {
+    for scale in [1.0, 2.0] {
+        for (h, y) in [
+            (18.0_f32, 16.0),
+            (21.0, 15.0),
+            (22.0, 14.0),
+            (28.0, 11.0),
+            (29.0, 11.0),
+            (33.0, 9.0),
+            (35.0, 8.0),
+        ] {
+            let mut r = kde();
+            r.dialog.title.line_height = h;
+            let (mut cx, _) = themed(cx, &r);
+            cx.simulate_scale_factor_change(scale);
+            open(&mut cx, |dialog| sample(dialog, 40.).closable(true));
+            settle(&mut cx);
+            let panel = bounds(&mut cx, "native-dialog-0");
+            let title = bounds(&mut cx, "native-dialog-title");
+            assert_eq!(title.size.height, px(h), "at {scale}");
+            assert_eq!(
+                title.top() - panel.top(),
+                px(y),
+                "at {scale}, the title {h} high"
+            );
+        }
+    }
+}
+
 /// OK before Cancel under KDE, its row at the panel's right (K136); the
 /// accepting button last where the theme puts it right.
 #[gpui::test]
