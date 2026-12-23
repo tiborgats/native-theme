@@ -2491,6 +2491,33 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       states it; once it does, `with_move_transition` is the gpui connector's route.
       Found in the GPUI Kit 0.13.0 move (0.8.2).
 
+### KDE: the batch measurement's rows the core still builds (2026-12-23)
+
+Rows of `docs/todo_v0.8.3_correct-values-facts/kde-more.md` whose verdict says "decided, not built yet", each
+named `(KDE Kn)` after its class, as `docs/value-findings.toml` names a value row. The decision stands in the
+work folder's reviews/design-batch-triage.md or reviews/design-probes-p1p8.md at the section and item named;
+the row holds the figures. The connectors' parts of the same rows stand under their crates (*Toolkit
+Connectors*).
+
+- [ ] [measure 0.8.3] (KDE K303) The KDE reader's double-click interval, which the scroll after a press on a
+      row waits for (KP-1, rule R1): the reader fills `timings.double_click_ms` from the key K83's source
+      names. First one run in the batch's harness: the key set in the probe's private kdeglobals, and
+      `QStyleHints.mouseDoubleClickInterval()` read back; then the read, through the project's clean room for
+      that file. If the run shows the key does not reach Qt, no read is built and the row says so; backlog
+      5892's sentence on the slot is updated. Decided: reviews/design-probes-p1p8.md §3.1 item 4 (nothing
+      waits for it: the connectors read the field whether the preset or the reader states it). Lane: core; at
+      its head 76ddd2443 `reader/kde.rs` fills no `double_click_ms`.
+- [ ] [error 0.8.3] (KDE K323) The text-width rules (`fonts/text_width.rs`) outside their measured set (M45,
+      KA2-20): (1) a test of `qt_bounding_width` on the row's single-face Noto Sans strings of
+      `out_a2a6_m45_x1.txt` and `out_a2a6_m45_x1.25.txt`, the two Greek misses first ("Echo Ελλάδα" at 10 pt,
+      77 against Qt's 76; italic 9 pt, 67 against 68), run before the rest, as the one result that could
+      overturn a rule already shipped in the branches; (2) a constructor of `TextWidthFace` for a face with
+      `fvar` at its default instance; (3) the CFF refusal's doc cites 6 of 15 by 1 px; (4) both rules' docs
+      gain the bidi-control bound, and limits.md the row L-4 (class M, the connectors' combo box), which it
+      does not hold yet. Decided: reviews/design-batch-triage.md §2.13, §3.1 items 3 and 4, §4, §5 (L-4).
+      Lane: core; the connectors' parts wait for (2). At the core's head 76ddd2443 `TextWidthFace` refuses
+      every face with `fvar`.
+
 ## Toolkit Connectors
 
 ### native-theme-egui connector
@@ -2591,6 +2618,101 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       (`pages/theme_map.rs`, `show`). The row needs the rounding and the bar the
       `scroll_bar_rect`, so the band goes when both have landed. Read it again at the next
       egui.
+
+#### The batch measurement's rows decided, not built yet (kde-more.md, 2026-12-23)
+
+As under *KDE: the batch measurement's rows the core still builds* (Core API): each entry names its row of
+kde-more.md `(KDE Kn)`; the decision is in the work folder's reviews/design-batch-triage.md or
+reviews/design-probes-p1p8.md, the figures in the row. Read at the egui lane's head dbdcee5bf.
+
+- [ ] [error 0.8.3] (KDE K282) egui, marks: Shift with a key is measured, MATCH, where `Rows::row`'s doc says
+      "Shift with another key than Tab, not measured, acts as the key alone" (KA1-4). Decided:
+      reviews/design-batch-triage.md §3.3 item 10. Lane: egui.
+- [ ] [error 0.8.3] (KDE K286) egui, verify (KP-8): replaced rows keep the body's scroll offset (clamped to
+      the rows left); the focus coming back by Tab with no current cell makes the first enabled row's first
+      cell current, unselected, and scrolls nothing; Down then selects the next row. Decided:
+      reviews/design-probes-p1p8.md §3.3 item 6. Lane: egui; no file of the crate cites KP-8 at dbdcee5bf.
+- [ ] [error 0.8.3] (KDE K287) egui, marks: the row made current where every row after a removed current row
+      is disabled is measured, MATCH (KA1-9), where `Table::rows_removed`'s doc says "where every row after
+      them is disabled, not measured, the nearest before them that is not". Decided:
+      reviews/design-batch-triage.md §3.3 item 10. Lane: egui.
+- [ ] [error 0.8.3] (KDE K289) egui, a sort or a move (M14, KA1-11): `Table::rows_reordered`, told in the pass
+      after the change with `rows_key` kept: the current item and a pending choice move with the item; nothing
+      is chosen anew and nothing scrolls; shown in the showcase if its table sorts. Decided:
+      reviews/design-batch-triage.md §2.3, §3.3 item 4. Lane: egui; no `rows_reordered` in the crate at
+      dbdcee5bf (gpui's part is built, a04a93673, iced's 801977a41).
+- [ ] [error 0.8.3] (KDE K290) egui, marks: Ctrl with PageDown and PageUp is measured, MATCH (KA1-12), where
+      `Rows::row`'s doc says "Ctrl with PageDown or PageUp is not measured, the same rule applied"; the
+      showcase list's Ctrl keys already match. Decided: reviews/design-batch-triage.md §3.3 item 10. Lane:
+      egui.
+- [ ] [error 0.8.3] (KDE K291) egui, marks: Tab and Shift+Tab past two or more disabled rows side by side, and
+      Shift+Tab wrapping onto a disabled last row, are measured, MATCH (KA1-13), where `Rows::row`'s doc says
+      "not measured, the same rule applied". Decided: reviews/design-batch-triage.md §3.3 item 10. Lane: egui.
+- [ ] [error 0.8.3] (KDE K293) egui, verify (KP-2): the showcase's `list_keys` with no current item: Left,
+      Right, Ctrl+PageUp, Ctrl+PageDown, PageUp, PageDown, Down and Ctrl+Down each select the first enabled
+      row; its "plain ones not measured" mark goes. Decided: reviews/design-probes-p1p8.md §3.3 item 7. Lane:
+      egui; the triage's part (§3.3 item 3) is built (c2ce5bae1), and no file of the crate cites KP-2 at
+      dbdcee5bf.
+- [ ] [error 0.8.3] (KDE K298) egui, verify (KP-7): tests of `Table::rows_removed` with blocks: the place
+      above the view (the new current row n rows above it); the block starting before the current row; and the
+      place past the new last row (K298: row 9 current with row 10 disabled of 12, the view at the top; KP-7:
+      rows 20 to 29 and rows 5 to 22 of 40), which must end at the new end and leave no reveal pending; per
+      pixel, in the test's own row heights: the place cut at the top is brought to the top, wholly shown
+      nothing, below its bottom to the view's bottom; a fix only if one fails. Decided:
+      reviews/design-probes-p1p8.md §3.3 item 3. Lane: egui; the triage's verify of X1 is built (eca82470b)
+      and the probe ruling's X1 sentence (§3.3 item 4, dbdcee5bf); at dbdcee5bf KP-7 is cited in the doc and
+      the README alone, by no test.
+- [ ] [error 0.8.3] (KDE K304) egui, verify: a disabled row's icon against the row's colours (M27, KA2-1; the
+      model gives the disabled icon, K224). Decided: reviews/design-batch-triage.md §2.16, §3.3 item 9. Lane:
+      egui; no file of the crate cites K304 or KA2-1 at dbdcee5bf.
+- [ ] [error 0.8.3] (KDE K308) egui, verify: a selected cell leaves the grid line as it is (M31, KA2-5).
+      Decided: reviews/design-batch-triage.md §2.8, §3.3 item 9. Lane: egui; no file of the crate cites K308
+      or KA2-5 at dbdcee5bf.
+- [ ] [error 0.8.3] (KDE K310) egui, verify: one check at scale 2 (M33, KA2-7), where the harness can draw at
+      2. Decided: reviews/design-batch-triage.md §2.8, §3.3 item 9. Lane: egui; no file of the crate cites
+      K310 or KA2-7 at dbdcee5bf.
+- [ ] [error 0.8.3] (KDE K319) egui, verify: a disabled box fades as an enabled one (M41, KA2-16), where the
+      crate draws the check fade. Decided: reviews/design-batch-triage.md §3.3 item 9. Lane: egui; no file of
+      the crate cites K319 or KA2-16 at dbdcee5bf.
+- [ ] [error 0.8.3] (KDE K323) egui, after the core's `TextWidthFace` for a variable face at its default
+      instance (the core's entry of K323): `fonts/bounding.rs` as gpui's `widgets/bounding.rs`: no fallback
+      for a variable face whose asked weight and slant are the face's own; a text with a bidi control takes
+      the right-to-left path. Decided: reviews/design-batch-triage.md §3.3 item 6. Lane: egui.
+- [ ] [error 0.8.3] (KDE K325) egui, where a centred text starts across (KP-3): the labels the widgets place
+      themselves start at the core's pen (`fonts::qt_centred_pen_x`, built in the core, cfb16ab59), a button
+      with an icon and a tool button with text beside its icon at the core's places; egui rounds a text's
+      position to the pixel grid in places: there the limits row L-5 (class U) in the probe ruling's wording.
+      Decided: reviews/design-batch-triage.md §3.3 item 5, refined by reviews/design-probes-p1p8.md §3.3 item
+      5 and §5 (L-5). Lane: egui.
+- [ ] [error 0.8.3] (KDE K326) egui's date picker (`date_picker.rs`, `date_picker/grid.rs`): a Sunday that is
+      today keeps the holiday colour #800000, bold, where KDE's paint order puts it over today's #9b59b6;
+      verify, fix if today's colour wins. Decided: reviews/design-batch-triage.md §2.17, §3.3 item 8. Lane:
+      egui; no file of the crate cites K326 or KA7-1 at dbdcee5bf.
+- [ ] [error 0.8.3] (KDE K327) egui's date picker: the line under the names ends by K334's device-pixel rule,
+      in place of K242's "one device pixel short at every scale"; right to left the arrows' icons are swapped.
+      Decided: reviews/design-batch-triage.md §2.17, §3.3 item 8 (as gpui's item 12). Lane: egui; no file of
+      the crate cites K327 or KA7-2 at dbdcee5bf.
+- [ ] [error 0.8.3] (KDE K328) egui's date picker compared with the row and built where it differs: the
+      arrows' hover line at once on enter and about 100 to 110 ms out; the year button checked while its popup
+      is open; the today button's three looks. Decided: reviews/design-batch-triage.md §2.17, §3.3 item 8.
+      Lane: egui; no file of the crate cites K328 or KA7-3 at dbdcee5bf.
+- [ ] [error 0.8.3] (KDE K330) egui's date picker, verify: after a click on the month's or the year's arrow
+      the focus goes to the day grid (M52, KA7-5: KDE's press gives no widget the focus). Decided:
+      reviews/design-batch-triage.md §2.17, §3.3 item 8. Lane: egui; no file of the crate cites K330 or KA7-5
+      at dbdcee5bf.
+- [ ] [error 0.8.3] (KDE K334) egui: (1) the date picker's names' ground and the line under them by the
+      device-pixel rule (M56, KA7-9), in place of K242's "one device pixel short at every scale"; (4) verify
+      the dialog's title beside the close button at y = 8 + ceil((34 - h) / 2), h the title's height
+      (`dialog.rs`). Decided: reviews/design-batch-triage.md §2.17, §3.3 items 8 and 9. Lane: egui; no file of
+      the crate cites K334 or KA7-9 at dbdcee5bf.
+- [ ] [error 0.8.3] (KDE K336) egui, verify: the widgets' number field (`spin_box.rs`) against K270 and the
+      row (M58, KA7-11; Qt Quick's `SpinBox` differs, and the crate follows Qt Widgets). Decided:
+      reviews/design-batch-triage.md §2.14, §2.17, §3.3 item 9. Lane: egui; no file of the crate cites K336 or
+      KA7-11 at dbdcee5bf.
+- [ ] [error 0.8.3] (KDE K341) egui, the tab's focus line, where its tabs can close or elide: as gpui's
+      (centred in the text rect, the label's bounding width with 0.5 each side; under an elided label the
+      drawn text, D3 not copied, limits row L-6, class F). Decided: reviews/design-batch-triage.md §2.18, §3.3
+      item 7. Lane: egui; no file of the crate cites K341 or KA7-16 at dbdcee5bf.
 
 ### native-theme-gpui connector
 
@@ -2852,6 +2974,95 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       reaches the `pub(crate)` `resolve_font_uncached` (`src/text_system.rs:567`), the
       `panic!` at `:618-625`, only where no font has resolved yet; its fallback stack
       stays `pub(crate)` (`:239`).
+
+#### The batch measurement's rows decided, not built yet (kde-more.md, 2026-12-23)
+
+As under *KDE: the batch measurement's rows the core still builds* (Core API): each entry names its row of
+kde-more.md `(KDE Kn)`; the decision is in the work folder's reviews/design-batch-triage.md or
+reviews/design-probes-p1p8.md, the figures in the row. Read at the gpui lane's head 5c65addd4. The part of
+K330 that design run 15's limits row holds is in that row's entry under *Limits:
+connectors/native-theme-gpui/README.md*.
+
+- [ ] [error 0.8.3] (KDE K279) gpui's "not measured" for M4, whether a model view acts as the item widget,
+      becomes measured: the item widgets' rules hold for model views (KA1-1, 53 of 53 pairs), cited where the
+      crate's docs and limits rows say it. Decided: reviews/design-batch-triage.md §3.2 item 14 (marks). Lane:
+      gpui; no file of the crate cites K279 or KA1-1 at 5c65addd4.
+- [ ] [error 0.8.3] (KDE K288) gpui, verify: a removal in a disabled view makes the successor current and
+      selected and scrolls it into view as in an enabled one (M13, KA1-10); one test with the row's figures, a
+      fix only if it fails (K288's verdict: gpui has no gate on it). Decided: reviews/design-batch-triage.md
+      §3.2 item 13. Lane: gpui; no test of the crate cites K288 or KA1-10 at 5c65addd4.
+- [ ] [error 0.8.3] (KDE K299) gpui, marks: a press on an unfocused view (M25, KA1-21) is measured, MATCH
+      (K276's rules), where the crate says not measured. Decided: reviews/design-batch-triage.md §3.2 item 14.
+      Lane: gpui; no file of the crate cites K299 or KA1-21 at 5c65addd4.
+- [ ] [error 0.8.3] (KDE K300) gpui, marks: the other presses (M26, KA1-22) are measured, MATCH for K276's
+      rules, where the crate says not measured. Decided: reviews/design-batch-triage.md §3.2 item 14. Lane:
+      gpui; its right and middle press as a left one is built (5a91313d1, a91d9fd6a), the one place the crate
+      cites K300 or KA1-22 at 5c65addd4.
+- [ ] [error 0.8.3] (KDE K302) gpui, marks: scale 2, light and right to left (M1, M2, M3, KA1-24) are
+      measured, MATCH, where the crate says not measured; not measured stays scale 1.25, and light and right
+      to left for M4 to M26 but M8 and X1. Decided: reviews/design-batch-triage.md §3.2 item 14. Lane: gpui;
+      no file of the crate cites K302 or KA1-24 at 5c65addd4.
+- [ ] [error 0.8.3] (KDE K303) gpui, the scroll after a press on a row (KP-1, rule R1): a press on a row
+      scrolls nothing; one double-click interval (`timings.double_click_ms`) after it the view scrolls the
+      least that shows the then current item whole. `TableMirror` (`cell_pressed` chooses the row without
+      `reveal`; the press, in a row table and in a cell table, starts the wait; at its end `reveal` of the
+      current cell's row; tests with the test clock, the reorder's case too now that M14 is built, a04a93673)
+      and the showcase's list (`SampleListDelegate`, the same wait; first verify what the component's own list
+      and cell table do at a click: a scroll at once is a limits row of class U). The limits row is the probe
+      ruling's L-1 (class M, all three connectors; D once probe P1b is in). Decided:
+      reviews/design-probes-p1p8.md §2.1, §3.2 items 1 and 2, §5. Lane: gpui; no file of the crate reads
+      `double_click_ms` at 5c65addd4 (iced's part is built, b495ee64a).
+- [ ] [error 0.8.3] (KDE K304) gpui, verify: a disabled row's icon against the row's colours (M27, KA2-1; the
+      model gives the disabled icon, K224). Decided: reviews/design-batch-triage.md §2.16, §3.2 item 13. Lane:
+      gpui; no file of the crate cites K304 or KA2-1 at 5c65addd4.
+- [ ] [error 0.8.3] (KDE K308) gpui, verify: a selected cell leaves the grid line as it is (M31, KA2-5); the
+      core's citation is built (7d3a45cdb). Decided: reviews/design-batch-triage.md §2.8, §3.2 item 13. Lane:
+      gpui; no file of the crate cites K308 or KA2-5 at 5c65addd4.
+- [ ] [error 0.8.3] (KDE K310) gpui, verify: one check at scale 2 (M33, KA2-7: the model's 1 logical px line
+      and the table's 0.5 logical inside stroke), where the harness can draw at 2; the core's citation is
+      built (7d3a45cdb). Decided: reviews/design-batch-triage.md §2.8, §3.2 item 13. Lane: gpui; no file of
+      the crate cites K310 or KA2-7 at 5c65addd4.
+- [ ] [error 0.8.3] (KDE K319) gpui, verify: a disabled box fades as an enabled one (M41, KA2-16), where the
+      crate draws the check fade; the core's doc of `indicator_passes` is built (7d3a45cdb, 8486e1d47), L-2
+      withdrawn (5e91b7965). Decided: reviews/design-batch-triage.md §3.2 item 13. Lane: gpui; no file of the
+      crate cites K319 or KA2-16 at 5c65addd4.
+- [ ] [error 0.8.3] (KDE K323) gpui, after the core's `TextWidthFace` for a variable face at its default
+      instance (the core's entry of K323): `widgets/bounding.rs` no longer falls back for a variable face
+      whose asked weight and slant are the face's own; a text with a bidi control takes the right-to-left
+      path; the limits row of the tabs and drop-downs ((limits, design run 15: A label is as wide as gpui lays
+      its text)) is reworded. Decided: reviews/design-batch-triage.md §3.2 item 10. Lane: gpui.
+- [ ] [error 0.8.3] (KDE K325) gpui, where a centred text starts across (KP-3): the labels the widgets centre
+      themselves start at the core's pen, a logical value (`fonts::qt_centred_pen_x`, built in the core,
+      cfb16ab59); a push button with an icon and a tool button with text beside its icon, where gpui lays them
+      itself, take the core's places (`qt_push_button_with_icon_x`, `qt_tool_button_with_icon_x`); compare
+      first, build what differs; where gpui rounds a text's position below the widget, the limits row L-5
+      (class U) in the probe ruling's wording, naming the widgets and the code read. Decided:
+      reviews/design-batch-triage.md §3.2 item 9, refined by reviews/design-probes-p1p8.md §3.2 item 5 and §5
+      (L-5). Lane: gpui.
+- [ ] [error 0.8.3] (KDE K326) gpui's date field (`date_field.rs`): a Sunday that is today keeps the holiday
+      colour #800000, bold, where KDE's paint order puts it over today's #9b59b6; verify, fix if today's
+      colour wins. Decided: reviews/design-batch-triage.md §2.17, §3.2 item 12. Lane: gpui; no file of the
+      crate cites K326 or KA7-1 at 5c65addd4.
+- [ ] [error 0.8.3] (KDE K327) gpui's date field: the line under the names ends by K334's device-pixel rule,
+      in place of K242's "one device pixel short at every scale"; right to left the arrows' icons are swapped.
+      The limits part is built (3be0e7923). Decided: reviews/design-batch-triage.md §2.17, §3.2 item 12. Lane:
+      gpui; no file of the crate cites K327 or KA7-2 at 5c65addd4.
+- [ ] [error 0.8.3] (KDE K328) gpui's date field compared with the row and built where it differs: the arrows'
+      hover line at once on enter and about 100 to 110 ms out; the year button checked while its popup is
+      open; the today button's three looks. Decided: reviews/design-batch-triage.md §2.17, §3.2 item 12
+      ("compare first, build what differs"). Lane: gpui; no file of the crate cites K328 or KA7-3 at
+      5c65addd4.
+- [ ] [error 0.8.3] (KDE K334) gpui: (1) the date field's names' ground and the line under them by the
+      device-pixel rule (M56, KA7-9), in place of K242's "one device pixel short at every scale"; (4) verify
+      the dialog's title beside the close button at y = 8 + ceil((34 - h) / 2), h the title's height, at
+      KA7-9's sizes (`overlay/centred.rs`). Decided: reviews/design-batch-triage.md §2.17, §3.2 items 12 and
+      13. Lane: gpui; no file of the crate cites K334 or KA7-9 at 5c65addd4.
+- [ ] [error 0.8.3] (KDE K341) gpui's `tab_bar.rs`, the tab's focus line: with a close button it is centred in
+      the text rect (x 8, width W - 36), not in the tab; its width is the label's bounding width with 0.5 each
+      side; under an elided label it spans the text that is drawn (KDE's line past the label into the next tab
+      is a KDE defect, D3, not copied: limits row L-6, class F, which limits.md does not hold yet). Decided:
+      reviews/design-batch-triage.md §2.18, §3.2 item 11. Lane: gpui; no file of the crate cites K341 or
+      KA7-16 at 5c65addd4.
 
 #### Upstream PR candidates from v0.5.8 (Tier U)
 
@@ -4500,6 +4711,24 @@ Checklist of likely needed PRs (discover exact gaps during connector work):
       > text, say) has no name a screen reader can announce. Could `Dialog` take the
       > name on its own, used where the title gives none?
 
+### native-theme-iced connector
+
+As under *KDE: the batch measurement's rows the core still builds* (Core API): each entry names its row of
+kde-more.md `(KDE Kn)`; the decision is in the work folder's reviews/design-batch-triage.md or
+reviews/design-probes-p1p8.md, the figures in the row. Read at the iced lane's head 80417e307; the rest of
+iced's parts of those rows is built.
+
+- [ ] [error 0.8.3] (KDE K323) iced, after the core's `TextWidthFace` for a variable face at its default
+      instance (the core's entry of K323): the drop-down (`drop_down`) and the README's wording take the
+      variable face and the bidi-control bound, as gpui's `widgets/bounding.rs`. Decided:
+      reviews/design-batch-triage.md §3.4 item 4. Lane: iced.
+- [ ] [error 0.8.3] (KDE K325) iced, where a centred text starts across (KP-3): the labels the widgets place
+      themselves start at the core's pen (`fonts::qt_centred_pen_x`, built in the core, cfb16ab59), a button
+      with an icon and a tool button with text beside its icon at the core's places, where iced lays them
+      itself; compare first, build what differs; where iced rounds a text's position below the widget, the
+      limits row L-5 (class U) in the probe ruling's wording. Decided: reviews/design-batch-triage.md §3.4
+      item 4, refined by reviews/design-probes-p1p8.md §3.4 item 4 and §5 (L-5). Lane: iced.
+
 ### gpui: a tab scrolled into view loses its outer flare
 
 - [ ] [error 0.8.4] (backlog 5075) Found 2026-10-22 in the G3 Task 12 review. Where the theme states `tab.active_outward_corner_radius`, `widgets::TabBar` pads its scrolling row by the radius at both ends, so the end tabs' flares show (`connectors/native-theme-gpui/src/widgets/tab_bar.rs`, `RenderOnce for TabBar`). But a click on a tab the row's edge cuts asks `ScrollHandle::scroll_to_item`, which aligns the tab's own box with the row's edge: gpui-pre 0.3.9 `src/elements/div.rs:4373-4383`, gpui-fast 0.1.10 `:4426-4435`, `scroll_to_active_item`. On an overflowing row, a selected tab revealed that way, the last one included, then shows with its outer flare cut off by the row's clip. Upstream's Folder pads its row the same way (gpui-component 0.8.0 `tab/tab_bar.rs:686-687`) and reveals through the same call. To fix: have the click's reveal keep the radius free beyond the tab, for example by setting the handle's offset from the tab's bounds widened by the radius instead of calling `scroll_to_item`.
@@ -5153,7 +5382,9 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       look; whether KDatePicker's auto-raised tool buttons take the focus on a press was not read. Crate:
       gpui; size S; checked: `date_field.rs` `turn`; release in the sorting: 0.8.3. Measured since:
       kde-more.md K330 (51a324c7c), the press gives no widget the focus, which confirms gpui's code; the row's
-      "not known" closes by the design triage (§3.2 item 12), decided, not built yet.
+      "not known" closes by the design triage (§3.2 item 12), decided, not built yet. The triage: the work
+      folder's reviews/design-batch-triage.md §2.17, §3.2 item 12; not built at the gpui lane's head 5c65addd4
+      (no file of the crate cites K330 or KA7-5).
 ### Limits: connectors/native-theme-egui/README.md and the crate's mapping document
 
 - [ ] [error 0.8.3] (limits L59) egui README, Limits: A menu's shortcut keeps one colour hovered, pressed and
