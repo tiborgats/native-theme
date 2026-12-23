@@ -2057,6 +2057,67 @@ fn rows_inserted_before_the_waits_end_are_followed_by_its_scroll() -> TestResult
     Ok(())
 }
 
+/// R1 as the probe row KP-16 amends it: a key that moves the current item during the wait
+/// (Down, from row 2 to row 3, both in view) ends it, so rows inserted above after it, which
+/// take the current row out of view, are followed by no scroll at the wait's end; where no key
+/// came they are
+/// ([`rows_inserted_before_the_waits_end_are_followed_by_its_scroll`]).
+#[test]
+fn a_key_during_the_wait_ends_it_with_no_scroll() -> TestResult {
+    for lazy in [false, true] {
+        let mut window = Window::of(16, lazy);
+        window.height.set(166.0);
+        window.settle(idle());
+        window.click_cell(2, 0, false)?;
+        window.key(egui::Key::ArrowDown);
+        assert_eq!(
+            window.selected(),
+            Some(3),
+            "lazy {lazy}: Down chooses row 3"
+        );
+        assert!(window.in_view(0)?, "lazy {lazy}: Down scrolls nothing");
+        window.change(true, 0, 8);
+        window.rest();
+        assert!(
+            window.in_view(0)?,
+            "lazy {lazy}: no scroll at the wait's end"
+        );
+        assert!(
+            !window.in_view(11).unwrap_or(false),
+            "lazy {lazy}: row 11 left out of view"
+        );
+    }
+    Ok(())
+}
+
+/// R1 as KP-16 amends it: a scroll of the body during the wait (a wheel, one row down) ends it,
+/// so the current row that rows inserted above took out of view before it is not scrolled to
+/// at the wait's end; the insert alone would be followed by that scroll.
+#[test]
+fn a_scroll_during_the_wait_ends_it_with_no_scroll() -> TestResult {
+    for lazy in [false, true] {
+        let mut window = Window::of(16, lazy);
+        window.height.set(166.0);
+        window.settle(idle());
+        window.click_cell(2, 0, false)?;
+        window.change(true, 0, 8);
+        assert!(
+            !window.in_view(10).unwrap_or(false),
+            "lazy {lazy}: row 10 out of view"
+        );
+        window.wheel(24.0);
+        assert!(
+            !window.in_view(0).unwrap_or(false),
+            "lazy {lazy}: the wheel scrolled"
+        );
+        assert!(
+            !window.in_view(10).unwrap_or(false),
+            "lazy {lazy}: no scroll at the wait's end"
+        );
+    }
+    Ok(())
+}
+
 /// R1: under a theme that states no double-click interval (windows-11) a press starts no wait,
 /// and a row pressed in part stays in part.
 #[test]

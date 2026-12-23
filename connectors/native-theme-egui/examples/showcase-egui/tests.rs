@@ -9683,6 +9683,74 @@ fn a_press_on_the_basic_list_shows_its_row_whole_one_double_click_interval_later
     Ok(())
 }
 
+/// R1 as the probe row KP-16 amends it, on the Basic list under kde-breeze: a wheel during the
+/// wait a press on a row shown in part started (a quarter row back up, the row still in part)
+/// ends it, so the list does not scroll at the interval's end and stays where the wheel left it;
+/// a key that chooses a row during a wait ends it too (Down, its own scroll at once).
+#[test]
+fn a_wheel_or_a_key_during_the_basic_lists_wait_ends_it() -> Result<(), String> {
+    let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
+    let first =
+        |harness: &Harness<'static, App>| harness.state().registry.places()["basic.list.row_1"];
+    let start = first(&harness);
+    let row = start.height();
+    harness.hover_at(start.center());
+    harness.step();
+    wheel(&mut harness, egui::vec2(0.0, -0.5 * row));
+    harness.run_steps(30);
+    let at = egui::pos2(start.center().x, start.top() + 2.75 * row);
+    let press = |harness: &mut Harness<'static, App>| {
+        harness.hover_at(at);
+        harness.step();
+        let pressed = harness.ctx.input(|i| i.time) + 0.05;
+        for (pressed_now, time) in [(true, pressed), (false, pressed + 0.05)] {
+            harness.event(egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed: pressed_now,
+                modifiers: egui::Modifiers::NONE,
+            });
+            harness.input_mut().time = Some(time);
+            harness.step();
+        }
+        pressed
+    };
+    let pressed = press(&mut harness);
+    assert_eq!(
+        harness.state().demo_state.basic_list,
+        Some(3),
+        "the click chooses the fourth row"
+    );
+    wheel(&mut harness, egui::vec2(0.0, 0.25 * row));
+    harness.input_mut().time = Some(pressed + 0.15);
+    harness.step();
+    harness.input_mut().time = Some(pressed + 0.2);
+    harness.step();
+    harness.input_mut().time = None;
+    harness.run_steps(30);
+    let want = start.top() - 0.25 * row;
+    let now = first(&harness).top();
+    assert!(
+        (now - want).abs() < 0.5,
+        "the first row at {now}, not {want}: the wheel's place, no scroll at the wait's end"
+    );
+    let _ = press(&mut harness);
+    assert!(
+        harness.state().demo_state.basic_list_wait.is_some(),
+        "the second press waits"
+    );
+    harness.key_press(egui::Key::ArrowDown);
+    harness.step();
+    assert_eq!(harness.state().demo_state.basic_list, Some(4), "Down");
+    assert_eq!(
+        harness.state().demo_state.basic_list_wait,
+        None,
+        "Down ends the wait"
+    );
+    harness.input_mut().time = None;
+    Ok(())
+}
+
 /// The Basic list's solid scroll bar keeps inside its frame's arcs, at rest and scrolled to the
 /// end, under material-3, whose groove has a fill out to the frame's line, and under kde-breeze,
 /// whose groove has none and whose thumb lies farther in than the inside's radius, so the bar is

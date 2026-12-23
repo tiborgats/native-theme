@@ -317,7 +317,9 @@ chosen, and nothing scrolls (K289). Rows replaced (`Table::rows_key`) leave
 none current. A press on a
 row scrolls nothing; one double-click interval (`timings.double_click_ms`)
 after it the view scrolls the least that shows the item current then whole
-(K303, KP-1; the Limits below). The `table` module's documentation (`Rows::row`) states each
+(K303, KP-1); a key that moves the current item or a scroll of the view in
+between ends that wait with no scroll, rows inserted or removed do not (KP-16;
+the Limits below). The `table` module's documentation (`Rows::row`) states each
 rule and what was not measured.
 
 In a disabled `Ui` every part is asked with `DISABLED`, the grid's lines drawn
@@ -396,15 +398,18 @@ egui_extras' own `TableBuilder::striped`.
   interval (`timings.double_click_ms`) after the press the view scrolls the
   least that shows the current item whole, as KDE's views do (KP-1, K303): so a
   pressed part-shown row is shown whole then, and a sort, a move or an insert
-  made before that moment is followed by the scroll to the item's new place.
-  Not measured: whether KDE counts the interval from the press or from the
-  release (the table and the showcase's Basic list count from the press; the
-  two differ by the length of the click); whether a second press starts it anew
-  (they do); what a key, a wheel scroll or a removal in between changes (they
-  scroll to whatever is current at the end); the 10 to 130 ms the scroll came
-  after the interval in the offscreen run. A press on a disabled row or on no
-  row, and a side bar's rows, start no wait (not measured). A theme that states
-  no interval: no wait, and a press scrolls nothing.
+  made before that moment is followed by the scroll to the item's new place,
+  also one wholly out of view. Measured (KP-16): the interval counts from the
+  press, a second press starts it anew, a press on the current row starts it,
+  one on a disabled row or on no row does not; a key that moves the current
+  item (Down) or any scroll of the view in between (a wheel, the application's,
+  one put back) ends it with no scroll at its end; rows inserted or removed do
+  not. Not
+  measured, taken as those: keys other than Down, a drag of the scroll bar, a
+  press with Ctrl or Shift; nor the 57 to 147 ms the scroll came after the
+  interval in the offscreen run; a scroll put back within one egui pass is not
+  seen. A side bar's rows start no wait (not measured). A theme that states no
+  interval: no wait, and a press scrolls nothing.
 - A list's Home, End, Page Up and Page Down where the row they would reach is
   disabled: KDE's list does nothing, even with enabled rows on the way
   (kde-more.md K275 (2), (3)), while KDE's table goes to the nearest enabled row

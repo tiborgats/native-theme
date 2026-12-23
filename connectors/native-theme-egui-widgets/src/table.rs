@@ -427,6 +427,9 @@ struct Cursor {
     /// When the wait a press on a row started ends, in egui's time (`InputState::time`): the
     /// first pass at or after it scrolls to the item current then.
     wait: Option<f64>,
+    /// How far the body's rows began below the table's room, the pass before: a change while
+    /// the wait runs is a scroll of the body, which ends it ([`Rows::row`]).
+    scrolled: Option<f32>,
 }
 
 /// How the body scrolls to a row, as little as shows it, the row's edge at the view's as KDE's
@@ -911,6 +914,9 @@ fn show_themed<R>(
     if let Some(back) = left {
         leave(&ctx, ui.layer_id(), (before, kept.body), back);
     }
+    // a key that moves the current item or chooses a row ends the wait a press started, with no
+    // scroll at its end (the probe row KP-16: Down measured, the other keys taken as it)
+    let keyed_on = stepped || chosen.is_some();
     // the row made current where its row was removed is chosen at once, laid or not
     // ([`Look::chosen_by_removal`]), in a disabled view too, and the body scrolls to the place it
     // held before the removal, as many rows further down as were removed before it, as little as
@@ -953,11 +959,12 @@ fn show_themed<R>(
     // a press on a row scrolls nothing; one double-click interval after it
     // (`timings.double_click_ms`, counted from the press, each press on a row starting it anew:
     // [`Rows::row`]) the body scrolls to the item current then, as little as shows it, as a key's
-    // choice, as KDE's views do (kde-more.md K303, KP-1); a key's own scroll comes at once and
-    // ends no wait
+    // choice, as KDE's views do (kde-more.md K303, KP-1); a key that moves the current item or
+    // a scroll of the body ends it with no scroll, rows inserted or removed do not (KP-16)
     let now = ctx.input(|i| i.time);
-    let waited = kept.wait.is_some_and(|end| now >= end);
-    let wait = kept.wait.filter(|_| !waited);
+    let kept_wait = kept.wait.filter(|_| !keyed_on);
+    let waited = kept_wait.is_some_and(|end| now >= end);
+    let wait = kept_wait.filter(|_| !waited);
     let shown_row = row_now
         .filter(|_| stepped)
         .map(|row| row.saturating_add(ahead))
@@ -1200,6 +1207,7 @@ fn show_themed<R>(
                 .timings
                 .double_click_ms
                 .map(|ms| std::time::Duration::from_millis(ms.into()).as_secs_f64()),
+            body_top: Cell::new(None),
             ring,
             row_pressed: Cell::new(false),
             laid_rows: RefCell::new(Vec::new()),
@@ -1339,6 +1347,17 @@ fn show_themed<R>(
         let mut left = look.cursor.get();
         left.pressed = pressed || look.row_pressed.get();
         left.reveal = look.reveal.get();
+        // a scroll of the body while the wait runs ends it, whatever scrolled it and even where
+        // it is put back in a later pass (KP-16)
+        let top = look.body_top.get();
+        let moved = kept
+            .scrolled
+            .zip(top)
+            .is_some_and(|(before, now)| (before - now).abs() > 0.001);
+        if kept_wait.is_some() && moved {
+            left.wait = None;
+        }
+        left.scrolled = top.or(kept.scrolled);
         if let Some(end) = left.wait {
             ctx.request_repaint_after_secs((end - now).max(0.0) as f32);
         }
@@ -2069,6 +2088,8 @@ pub struct Look {
     /// The theme's double-click interval in seconds (`timings.double_click_ms`), the wait a press
     /// on a row starts ([`Cursor::wait`]); none where it states none.
     double_click: Option<f64>,
+    /// How far the body's rows begin below the table's room this pass ([`Cursor::scrolled`]).
+    body_top: Cell<Option<f32>>,
     /// The row made current this pass where rows told removed took the current one
     /// ([`Look::chosen_by_removal`]).
     by_removal: Option<usize>,
@@ -2237,6 +2258,7 @@ impl Look {
             key_clicks: RefCell::new(Vec::new()),
             current_dead: Cell::new(false),
             double_click: None,
+            body_top: Cell::new(None),
             by_removal: None,
             reveal: Cell::new(None),
             reveal_edge: Cell::new(None),
@@ -2788,6 +2810,8 @@ impl Look {
             .is_some()
             .then(|| (body.widths().to_vec(), body.max_rect().left()));
         let ui = body.ui_mut();
+        self.body_top
+            .set(Some(ui.cursor().top() - self.inside.top()));
         // with `TableBuilder::edge_margin` off the edge cells' margins stick out of the room
         let room = ui.max_rect();
         let sticks_out = room.left() < self.inside.left() - 0.5;
@@ -3091,12 +3115,16 @@ impl Rows<'_> {
     /// (`timings.double_click_ms`) after the press the body scrolls the least that shows the
     /// item current then whole, as KDE's views do (kde-more.md K303, the probe row KP-1), so a
     /// pressed row shown in part is shown whole then, and rows inserted in between are followed
-    /// to the item's new place. Not measured, the same rule applied: the
-    /// interval counted from the press, not the release; a second press starting it anew; a key,
-    /// a wheel scroll, a scroll by the application or a removal in between (the body scrolls to
-    /// what is current at the end); a press on the current row or with Ctrl. A press on a
-    /// disabled row or on no row starts no wait (not measured), nor does any press where the
-    /// theme states no interval. A key's own scroll comes at once and ends no wait.
+    /// to the item's new place, also one wholly out of view. The interval counts from the press,
+    /// a second press starts it anew, a press on the current row starts it too; a key that moves
+    /// the current item or a scroll of the body in between, by a wheel, the scroll bar, the
+    /// application or a removal's own scroll, even one put back, ends it with no scroll at its
+    /// end; rows
+    /// inserted or removed do not end it (the probe row KP-16). Keys other than Down, a drag of
+    /// the scroll bar and a press with Ctrl or Shift are not measured and are taken as the key,
+    /// the scroll and the press measured; a scroll put back within one pass is not seen. A press
+    /// on a disabled row or on no row starts no wait (KP-16), nor does any press where the theme
+    /// states no interval. A key's own scroll comes at once.
     /// While a cell of the body or the view itself holds egui's focus, the table takes these keys
     /// from it, in the order they were pressed, none with Alt held: Down and Up move to the
     /// next row below and above that is not disabled; PageDown and PageUp the rows wholly in view

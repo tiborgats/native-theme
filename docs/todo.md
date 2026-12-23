@@ -5336,15 +5336,20 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       was tried and what stopped it being the row's own (the rationale's C13).
 - [ ] [measure 0.8.3] (limits, 2026-12-23: A press on a row scrolls the current item whole one double-click
       interval later) egui-widgets README, Limits; showcase-egui, the Basic list: A press on a row scrolls
-      the current item whole one double-click interval later, by a rule partly not measured. Not measured:
-      whether KDE counts the interval from the press or from the release (the connector counts from the
-      press); whether a second press starts it anew (the connector's does); what a key, a wheel scroll or a
-      removal in between changes; the 10 to 130 ms the scroll came after the interval offscreen; a press on a
-      disabled row, on no row and a side bar's rows (no wait). Crate: egui-widgets, egui; size S; checked:
-      K303, KP-1; the tests `a_press_shows_its_row_whole_one_double_click_interval_later`,
-      `a_press_on_the_basic_list_shows_its_row_whole_one_double_click_interval_later`. Sources to read: probe
-      P1b (the design ruling on probes P1 to P8, section 6); the row closes to D when P1b is in; release in
-      the sorting: 0.8.3.
+      the current item whole one double-click interval later, by a rule partly not measured. Measured by
+      probe P1b (KP-16) and built: counted from the press, a second press starting it anew, a press on the
+      current row starting it and one on a disabled row or on no row not, a key that moves the current item
+      (Down) or any scroll of the view in between ending it with no scroll at its end, rows inserted or
+      removed not. Not
+      measured, taken as those: keys other than Down, a drag of the scroll bar, a press with Ctrl or Shift;
+      the 57 to 147 ms the scroll came after the interval offscreen; a side bar's rows (no wait). Crate:
+      egui-widgets, egui; size S; checked: K303, KP-1, KP-16; the tests
+      `a_press_shows_its_row_whole_one_double_click_interval_later`,
+      `a_key_during_the_wait_ends_it_with_no_scroll`, `a_scroll_during_the_wait_ends_it_with_no_scroll`,
+      `a_press_on_the_basic_list_shows_its_row_whole_one_double_click_interval_later`,
+      `a_wheel_or_a_key_during_the_basic_lists_wait_ends_it`. Sources to read: the
+      further probe of the keys, the scroll bar's drag and the modified presses; release in the sorting:
+      0.8.3.
 ### Limits: connectors/native-theme-iced/README.md and the connector's contract
 
 - [ ] [error 0.8.3] (limits L117) iced README, Limits: iced has no popover and no status bar. The connector

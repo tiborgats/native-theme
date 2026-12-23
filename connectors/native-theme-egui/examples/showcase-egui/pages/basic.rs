@@ -2258,10 +2258,17 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
             pointer.press_start_time().unwrap_or(i.time),
         )
     });
+    // a key that chooses a row or a scroll of the list while the wait runs ends it with no
+    // scroll at its end (the probe row KP-16: Down and a wheel, the scroll bar and the
+    // application's scroll measured, the other keys taken as Down)
+    if chosen.is_some() {
+        state.basic_list_wait = None;
+    }
     let waited = state.basic_list_wait.is_some_and(|end| now >= end);
     if waited {
         state.basic_list_wait = None;
     }
+    let running = state.basic_list_wait.is_some();
     let window = ui.input(|i| i.focused);
     let ctrl = ui.input(|i| i.modifiers.ctrl);
     let frame_response = demo::scoped_container(
@@ -2451,6 +2458,11 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                         .filter(|row| view.contains_rect(row.rect))
                         .count();
                     state.basic_list_page = whole.saturating_sub(1);
+                    let offset = area.state.clamped_offset().y;
+                    let before = state.basic_list_offset.replace(offset);
+                    if running && before.is_some_and(|before| (before - offset).abs() > 0.001) {
+                        state.basic_list_wait = None;
+                    }
                     bar = scroll_bar(ui, r, &area, room, track.y_range());
                 })
                 .response

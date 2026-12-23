@@ -98,8 +98,11 @@ pub(crate) struct DemoState {
     pub basic_list_pressed: bool,
     /// When the wait a press on a row of the Basic list started ends, in egui's time: the first
     /// pass at or after it scrolls the current row into view (kde-more.md K303, the probe row
-    /// KP-1).
+    /// KP-1); a key that chooses a row or a scroll of the list ends it with no scroll (KP-16).
     pub basic_list_wait: Option<f64>,
+    /// The Basic list's scroll offset as the last pass left it: a change while the wait runs is
+    /// a scroll, which ends it (KP-16).
+    pub basic_list_offset: Option<f32>,
     /// One page of the Basic list as the last pass laid it: its rows wholly in view less one
     /// (kde-more.md K275 (3)).
     pub basic_list_page: usize,
@@ -185,6 +188,7 @@ impl Default for DemoState {
             basic_list_focused: false,
             basic_list_pressed: false,
             basic_list_wait: None,
+            basic_list_offset: None,
             basic_list_page: 0,
             basic_number: basic::NUMBER,
             basic_focused: "Focused".to_string(),
