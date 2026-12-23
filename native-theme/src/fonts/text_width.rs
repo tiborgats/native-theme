@@ -16,6 +16,7 @@ mod gsub;
 
 use std::borrow::Cow;
 use std::fmt;
+use std::ops::Range;
 use std::sync::{Arc, OnceLock};
 
 use ttf_parser::{Face, GlyphId, Tag};
@@ -121,8 +122,9 @@ pub fn units_per_em(face: &[u8], index: u32) -> Option<u16> {
 /// Source Han Sans CN, a CFF face, the rule misses Qt's width by 1 px in 6 of 15, KA2-20), or
 /// has variation axes (`fvar`: FreeType's varied outlines and advances are rounded in steps this
 /// does not follow, and whether it reads a face as varied at all depends on how Qt opens it; a
-/// face drawn at its default instance is [`TextWidthFace::at_default_instance`]'s); a size that does not round to a positive number of pixels FreeType can hold (an
-/// `FT_UShort`) or a `scale` that is not a positive number; a glyph `0` (`.notdef`, a character
+/// face drawn at its default instance is [`TextWidthFace::at_default_instance`]'s); a size that
+/// does not round to a positive number of pixels FreeType can hold (an `FT_UShort`) or a `scale`
+/// that is not a positive number; a glyph `0` (`.notdef`, a character
 /// the face lacks) or an id beyond the face's glyphs; a glyph with an advance whose advance is
 /// not in `hmtx`, whose outline FreeType would read differently or refuse (a `loca` entry
 /// missing, running backwards or past `glyf`'s end; glyph data that does not read; a component
@@ -162,18 +164,18 @@ pub fn qt_bounding_width(
 /// Latin, Greek and Cyrillic in Noto Sans Regular, Bold and Italic at 12, 13 and 18 px, 378 of
 /// 378 at each of scales 1 and 1.25, from Qt's own pens and glyph boxes; "Echo Ελλάδα" is 77 px
 /// at 13 px where one item gives 76, and 67 in Italic at 12 px where one item gives 68). The
-/// greatest, not the last item's: in 10 of those widths an earlier item reaches further.
+/// greatest, not the last item's: in 10 of those widths at each scale an earlier item reaches
+/// further.
 ///
 /// `items` are the text's items in visual order, each its glyphs as the shaper laid them out in
 /// the face at `index` in `face`, in visual order, in font units; `size_px` and `scale` as for
-/// [`qt_bounding_width`]. Where Qt split the measured texts: a new item where the script of the
-/// characters changes (Unicode's Script property), the characters of no script of their own
-/// (spaces, digits, punctuation; marks) joining the item before them and those at the text's
-/// start the item of its first character of a script; and U+200F an item of its own, the
-/// characters after it a new one (its own direction; U+200E, of the text's, splits nothing).
-/// Not measured: right-to-left text, and a text that falls back to another face for a character
-/// (each run of a face is an item of another face, which this does not take). An item of no
-/// glyph with an advance adds nothing; a text of none is `0` wide.
+/// [`qt_bounding_width`]. [`qt_text_items`] gives the items of a text where Qt's split was
+/// measured, and `None` elsewhere. The caller shapes each item alone, as Qt does, so that no
+/// kerning pair spans two items, and gives U+200F and U+200E the space glyph at no advance, as
+/// Qt lays them out. Not measured: right-to-left text, other bidi controls, and a text that falls
+/// back to another face for a character (each run of a face is an item of another face, which
+/// this does not take). An item of no glyph with an advance adds nothing; a text of none is `0`
+/// wide.
 ///
 /// `None` where [`qt_bounding_width`] would refuse the face, the size, the `scale` or a glyph of
 /// any item; a sum beyond `i64` or a width beyond `u32`. This reads the face anew on each call: a
@@ -187,6 +189,162 @@ pub fn qt_bounding_width_items<I: IntoIterator<Item = ShapedGlyph>>(
     items: impl IntoIterator<Item = I>,
 ) -> Option<u32> {
     TextWidthFace::new(face, index)?.qt_bounding_width_items(size_px, scale, items)
+}
+
+/// The items KDE's Qt lays a text out in, as [`qt_bounding_width_items`] takes them: each a
+/// range of bytes of `text`, in the text's order, which for the texts this answers is the
+/// visual order (M45, KA2-20; K323).
+///
+/// Only what Qt was measured to split: the letters of Latin, Greek and Cyrillic (Latin's in
+/// U+0041 to U+005A, U+0061 to U+007A, U+00C0 to U+02AF and U+1E00 to U+1EFF; Greek's in U+0370
+/// to U+03FF but Coptic's U+03E2 to U+03EF and U+0374, and in U+1F00 to U+1FFF, and U+0384;
+/// Cyrillic's in U+0400 to U+052F), a new item where the script of the letters changes; the
+/// space U+0020, the digits and the punctuation of ASCII join the item before them, those at the
+/// text's start the item of its first letter (measured: that split gave Qt's widths, 378 of 378
+/// at each of scales 1 and 1.25, where joining them to the item after them or making them an item
+/// of their own missed, in `'Echo, Ελλάδα!'`, `'Ελλάδα (Echo)'`, `'12 Ελλάδα'` and `'Ελλάδα 12'`
+/// among others); a combining mark of U+0300 to U+036F joins the item before it (K251's Fira Mono
+/// fixture, `tests/fixtures/qt-bounding-width-fira.txt`: 167 of its texts hold such a mark with a
+/// letter after it, each, taken as one item, as wide as Qt measured it); a modifier
+/// letter of U+02B0 to U+02FF joins a Latin item (measured: "f", U+02B9, one item; Latin or of no
+/// script, it would join one either way); U+200E splits nothing, joining the item it stands in;
+/// and U+200F is an item of its own, the characters after it a new one (`'a\u{200f}b'`,
+/// `'a\u{200e}b\u{200f}'`, `'Wolf\u{200f} Wolf'`). A text of no letter is one item; a text of no
+/// character none.
+///
+/// `None` for what was not measured: a character of any other script (kana and Han among them),
+/// symbol, space or digit; a bidi control other than U+200E and U+200F; a mark, a U+200E or a
+/// U+200F where no item stands before it (at the text's start, or after a U+200F); a modifier
+/// letter in an item not Latin; and a space, digit or punctuation after a U+200F where the letter
+/// after them is of another script than the item before the U+200F, or where no letter follows
+/// them (`'Echo\u{200f} Ελλάδα'`).
+///
+/// Two things the caller does that this does not see: each item is shaped alone, as Qt shapes it,
+/// so that no kerning pair spans two items (shaping the whole text and cutting its glyphs at the
+/// items' bounds carries an adjustment across a cut); and U+200F and U+200E are given the space
+/// glyph at no advance, as Qt lays them out (the measured fixture's glyphs,
+/// `tests/fixtures/qt-bounding-width-items.txt`): a shaper that gives either an advance, or its own
+/// glyph, makes an item Qt does not.
+#[must_use]
+pub fn qt_text_items(text: &str) -> Option<Vec<Range<usize>>> {
+    let mut items = Vec::new();
+    let mut open: Option<(usize, Option<Script>)> = None;
+    let mut after_rtl_mark: Option<Option<Script>> = None;
+    for (at, c) in text.char_indices() {
+        match ItemChar::of(c)? {
+            ItemChar::Letter(script) => {
+                match open {
+                    Some((start, Some(own))) if own != script => {
+                        items.push(start..at);
+                        open = Some((at, Some(script)));
+                    }
+                    Some((_, Some(_))) => {}
+                    Some((start, None)) => {
+                        if after_rtl_mark.is_some_and(|before| before != Some(script)) {
+                            return None;
+                        }
+                        open = Some((start, Some(script)));
+                    }
+                    None => open = Some((at, Some(script))),
+                }
+                after_rtl_mark = None;
+            }
+            ItemChar::Neutral => {
+                if open.is_none() {
+                    open = Some((at, None));
+                }
+            }
+            ItemChar::Joining => {
+                open?;
+            }
+            ItemChar::Modifier => {
+                if !matches!(open, Some((_, Some(Script::Latin)))) {
+                    return None;
+                }
+            }
+            ItemChar::RightToLeftMark => {
+                let (start, script) = open.take()?;
+                if script.is_none() && after_rtl_mark.is_some() {
+                    return None;
+                }
+                items.push(start..at);
+                items.push(at..at + c.len_utf8());
+                after_rtl_mark = Some(script);
+            }
+        }
+    }
+    if let Some((start, script)) = open {
+        if script.is_none() && after_rtl_mark.is_some() {
+            return None;
+        }
+        items.push(start..text.len());
+    }
+    Some(items)
+}
+
+/// The scripts whose letters [`qt_text_items`] tells apart.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Script {
+    Latin,
+    Greek,
+    Cyrillic,
+}
+
+/// What a character is to [`qt_text_items`].
+enum ItemChar {
+    /// A letter of a script, or U+0384.
+    Letter(Script),
+    /// The space U+0020, an ASCII digit or ASCII punctuation.
+    Neutral,
+    /// A combining mark of U+0300 to U+036F, or U+200E.
+    Joining,
+    /// A modifier letter of U+02B0 to U+02FF.
+    Modifier,
+    /// U+200F.
+    RightToLeftMark,
+}
+
+impl ItemChar {
+    /// `c`'s kind, `None` for a character [`qt_text_items`] was not measured on.
+    fn of(c: char) -> Option<Self> {
+        let letter = matches!(
+            get_general_category(c),
+            GeneralCategory::UppercaseLetter
+                | GeneralCategory::LowercaseLetter
+                | GeneralCategory::TitlecaseLetter
+                | GeneralCategory::ModifierLetter
+                | GeneralCategory::OtherLetter
+        );
+        Some(match c {
+            '\u{200e}' | '\u{300}'..='\u{36f}' => Self::Joining,
+            '\u{200f}' => Self::RightToLeftMark,
+            ' ' | '0'..='9' => Self::Neutral,
+            '\u{384}' => Self::Letter(Script::Greek),
+            _ if c.is_ascii_punctuation()
+                && matches!(
+                    get_general_category(c),
+                    GeneralCategory::ConnectorPunctuation
+                        | GeneralCategory::DashPunctuation
+                        | GeneralCategory::OpenPunctuation
+                        | GeneralCategory::ClosePunctuation
+                        | GeneralCategory::InitialPunctuation
+                        | GeneralCategory::FinalPunctuation
+                        | GeneralCategory::OtherPunctuation
+                ) =>
+            {
+                Self::Neutral
+            }
+            _ if !letter => return None,
+            'A'..='Z' | 'a'..='z' | '\u{c0}'..='\u{2af}' | '\u{1e00}'..='\u{1eff}' => {
+                Self::Letter(Script::Latin)
+            }
+            '\u{2b0}'..='\u{2ff}' => Self::Modifier,
+            '\u{374}' | '\u{3e2}'..='\u{3ef}' => return None,
+            '\u{370}'..='\u{3ff}' | '\u{1f00}'..='\u{1fff}' => Self::Letter(Script::Greek),
+            '\u{400}'..='\u{52f}' => Self::Letter(Script::Cyrillic),
+            _ => return None,
+        })
+    }
 }
 
 /// The natural width KDE's Qt gives a shaped text, `QFontMetrics::size(Qt::TextShowMnemonic,
@@ -243,8 +401,8 @@ pub fn qt_bounding_width_items<I: IntoIterator<Item = ShapedGlyph>>(
 /// `None` where [`qt_bounding_width`] refuses the face, the size or the `scale`, or a glyph of
 /// the text for any reason but its filing (a CFF face among them: in Source Han Sans CN this rule
 /// gave Qt's width in 15 of 15, KA2-20, but its overhang is the last glyph's box, which
-/// [`qt_bounding_width`] misses there in 6 of 15); at a `scale` of `1`, as above; a sum beyond `i64` or a
-/// width beyond `u32`. Whatever the glyphs, where `last` is U+0009 or U+000D, whose width the
+/// [`qt_bounding_width`] misses there in 6 of 15); at a `scale` of `1`, as above; a sum beyond
+/// `i64` or a width beyond `u32`. Whatever the glyphs, where `last` is U+0009 or U+000D, whose width the
 /// glyphs do not show; U+000C or U+2029, which Qt gives no width, where the glyphs do not show
 /// which glyph is theirs (a mark the shaper joined to them may follow it); of general category Cf
 /// (U+00AD, U+200B, U+200C, U+2060, U+FEFF, U+180E among them), by its category: Qt holds the
@@ -1141,6 +1299,109 @@ mod tests {
             assert_eq!(items(&[&[], &[ACUTE]]), Some(0));
             let unknown = ShapedGlyph { glyph_id: 0, ..H };
             assert_eq!(items(&[&[H], &[unknown]]), None);
+        }
+    }
+
+    /// An item whose glyph is boxed off its pen (the review of round 23's fonts, should 3):
+    /// Fira Mono's period (glyph 987, its control box 203..396 units, 2.436..4.752 px at 12 px)
+    /// is boxed 2..5, so its item, started at the pen 460/64 px (7.1875) after "H", is 5 − 2 = 3
+    /// wide and "H", "." as two items 7.1875 + 3, 10; as one item the period's pen is rounded up
+    /// to 8, and the width 8 + 5 = 13; the pen plus the box's right end, 12, would miss.
+    #[test]
+    fn an_item_s_own_width_is_its_box_from_its_left_end() {
+        const PERIOD: ShapedGlyph = ShapedGlyph {
+            glyph_id: 987,
+            x_advance: 600,
+            x_offset: 0,
+        };
+        let face = fira_mono();
+        let parsed = Face::parse(&face, 0).expect("Fira Mono");
+        let period = parsed.glyph_bounding_box(GlyphId(987)).expect("an outline");
+        assert_eq!((period.x_min, period.x_max), (203, 396));
+        assert_eq!(parsed.glyph_hor_advance(GlyphId(987)), Some(600));
+        for scale in [1.0, 1.25] {
+            let items = |items: &[&[ShapedGlyph]]| {
+                qt_bounding_width_items(
+                    &face,
+                    0,
+                    12.0,
+                    scale,
+                    items.iter().map(|item| item.iter().copied()),
+                )
+            };
+            assert_eq!(items(&[&[H], &[PERIOD]]), Some(10), "{scale}");
+            assert_eq!(items(&[&[H, PERIOD]]), Some(13), "{scale}");
+        }
+    }
+
+    /// The items of the texts Qt's split was measured on (M45, KA2-20) and `None` for what it was
+    /// not: other scripts, symbols and bidi controls, a mark or a control with no item before it,
+    /// a modifier letter outside a Latin item, and a space or digit after U+200F before another
+    /// script or the text's end.
+    #[test]
+    fn a_text_s_items_are_qt_s_where_they_were_measured() {
+        let split = |text: &str| {
+            qt_text_items(text).map(|items| {
+                items
+                    .into_iter()
+                    .map(|range| text.get(range).expect("a char boundary").to_owned())
+                    .collect::<Vec<_>>()
+            })
+        };
+        let some = |parts: &[&str]| Some(parts.iter().map(|&part| part.to_owned()).collect());
+        assert_eq!(split(""), some(&[]));
+        assert_eq!(split("12, (3)"), some(&["12, (3)"]));
+        assert_eq!(split("Echo"), some(&["Echo"]));
+        assert_eq!(split(" Echo Ελλάδα"), some(&[" Echo ", "Ελλάδα"]));
+        assert_eq!(split("Echo, Ελλάδα!"), some(&["Echo, ", "Ελλάδα!"]));
+        assert_eq!(split("x Ελ x Ελ"), some(&["x ", "Ελ ", "x ", "Ελ"]));
+        assert_eq!(split("12 Ελλάδα"), some(&["12 Ελλάδα"]));
+        assert_eq!(
+            split("Echo\u{301} Привет"),
+            some(&["Echo\u{301} ", "Привет"])
+        );
+        assert_eq!(split("f\u{2b9}"), some(&["f\u{2b9}"]));
+        assert_eq!(split("f\u{384}"), some(&["f", "\u{384}"]));
+        assert_eq!(split("ϝf"), some(&["ϝ", "f"]));
+        assert_eq!(
+            split("a\u{200e}b\u{200f}"),
+            some(&["a\u{200e}b", "\u{200f}"])
+        );
+        assert_eq!(
+            split("Wolf\u{200f} Wolf"),
+            some(&["Wolf", "\u{200f}", " Wolf"])
+        );
+        assert_eq!(
+            split("Echo\u{200f}Ελλάδα"),
+            some(&["Echo", "\u{200f}", "Ελλάδα"])
+        );
+        for text in [
+            "かな",
+            "漢字",
+            "a漢",
+            "a$b",
+            "a\u{a0}b",
+            "a\u{663}",
+            "a\u{202b}b",
+            "a\u{2067}b",
+            "a\u{61c}b",
+            "\u{301}a",
+            "\u{200e}a",
+            "\u{200f}a",
+            "a\u{200f}\u{200f}b",
+            "a\u{200f}\u{301}b",
+            "\u{3b1}\u{2b9}",
+            "\u{2b9}a",
+            "\u{3e3}",
+            "\u{374}",
+            "\u{37e}",
+            "\u{d7}",
+            "Echo\u{200f} Ελλάδα",
+            "Echo\u{200f} ",
+            "Echo\u{200f} \u{200f}",
+            "1\u{200f} a",
+        ] {
+            assert_eq!(qt_text_items(text), None, "{text:?}");
         }
     }
 

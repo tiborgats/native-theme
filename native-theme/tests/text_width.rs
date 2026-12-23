@@ -8,10 +8,11 @@
 //!   marks, 818 of characters FreeType's auto-hinter does not hint as Latin, at 11, 13 and 18 px
 //!   at scales 1, 1.25 and 2 (`tests/fixtures/qt-bounding-width-fira.txt`), which need no
 //!   system font;
-//! - with `fonts::qt_bounding_width_items`, 52 texts in each of Noto Sans Regular, Bold and
+//! - with `fonts::qt_bounding_width_items`, 53, 51 and 52 texts in Noto Sans Regular, Bold and
 //!   Italic, most of several items (Latin, Greek and Cyrillic; a U+200F), at 12, 13 and 18 px at
 //!   scales 1 and 1.25 (`tests/fixtures/qt-bounding-width-items.txt`, M45), skipped as the first
-//!   where the system's face is not the measured one;
+//!   where the system's face is not the measured one; and their items, which
+//!   `fonts::qt_text_items` gives without a font;
 //! - with `fonts::TextWidthFace::at_default_instance`, 5 strings in Adwaita Sans Regular, a face
 //!   with variation axes drawn at its default instance, at 12, 13 and 18 px at scales 1 and 1.25,
 //!   with their natural widths (`tests/fixtures/qt-width-adwaita.txt`, M45), skipped as the first;
@@ -49,7 +50,7 @@ use native_theme::FontStyle;
 use native_theme::fonts::{
     ShapedGlyph, SystemFace, TextWidthFace, qt_advance, qt_bounding_width, qt_centred_pen_x,
     qt_natural_width, qt_push_button_with_icon_x, qt_space_advance, qt_strip_mnemonics,
-    qt_text_end, qt_tool_button_with_icon_x, system_face,
+    qt_text_end, qt_text_items, qt_tool_button_with_icon_x, system_face,
 };
 
 /// The start of the line a Noto Sans replay prints where it skips, which
@@ -389,6 +390,33 @@ fn every_measured_text_of_several_items_is_as_wide_as_qt_measures_it() {
              {one_item_misses} missed"
         );
     }
+}
+
+/// `fonts::qt_text_items` splits every text of the items fixture as Qt split it, without a font:
+/// as many items as the fixture's counts, and, where each character is one glyph (a mark Qt
+/// composed with its letter is not), each item as many characters as its glyphs.
+#[test]
+fn every_measured_text_is_split_into_qt_s_items() {
+    let rows = rows(ITEMS, 2, 6);
+    let mut glyph_for_glyph = 0;
+    for row in &rows {
+        let counts: Vec<usize> = row.fields[1]
+            .split(',')
+            .map(|count| count.parse().expect("a glyph count"))
+            .collect();
+        let items = qt_text_items(&row.text).expect(&row.text);
+        assert_eq!(items.len(), counts.len(), "{:?}", row.text);
+        if row.text.chars().count() == row.glyphs.len() {
+            glyph_for_glyph += 1;
+            let chars: Vec<usize> = items
+                .iter()
+                .map(|item| row.text[item.clone()].chars().count())
+                .collect();
+            assert_eq!(chars, counts, "{:?}", row.text);
+        }
+    }
+    assert_eq!(rows.len(), 156);
+    assert_eq!(glyph_for_glyph, 148);
 }
 
 /// A bidi control in a text (M45, KA2-20): "a", U+200F, "b" in Noto Sans Regular is 13, 14 and
@@ -871,7 +899,10 @@ fn every_measured_fira_mono_natural_width_is_qt_s() {
 /// `fonts::qt_advance` on the repository's Fira Mono, which needs no system font: a text that
 /// ends in a space takes no overhang (K263), so its natural width as Qt measured it is its
 /// advance rounded up to a whole pixel, at each of the nine sizes (56 rows of
-/// `tests/fixtures/qt-natural-width-fira.txt`); `None` for glyph 0, a sum below 0 and a size
+/// `tests/fixtures/qt-natural-width-fira.txt`); every one of those advances is 600 units, Fira
+/// Mono having no kerning, so the shaper's adjustment is pinned by one made up: "H" at 13 px is
+/// 600 × 13 / 1000 = 7.8 px, 499/64 cut, and with the shaper's advance 580 the adjustment −20
+/// units is −16.64/64 px, rounded to −17, so 482; `None` for glyph 0, a sum below 0 and a size
 /// of no pixel.
 #[test]
 fn fira_mono_advances_are_the_natural_widths_of_texts_ending_in_a_space() {
@@ -898,7 +929,12 @@ fn fira_mono_advances_are_the_natural_widths_of_texts_ending_in_a_space() {
         x_advance: 600,
         x_offset: 0,
     };
-    assert!(qt_advance(&face, 0, 13.0, [h]).is_some());
+    assert_eq!(qt_advance(&face, 0, 13.0, [h]), Some(499));
+    let kerned = ShapedGlyph {
+        x_advance: 580,
+        ..h
+    };
+    assert_eq!(qt_advance(&face, 0, 13.0, [kerned]), Some(482));
     let unknown = ShapedGlyph { glyph_id: 0, ..h };
     assert_eq!(qt_advance(&face, 0, 13.0, [h, unknown]), None);
     let back = ShapedGlyph {

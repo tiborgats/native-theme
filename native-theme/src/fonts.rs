@@ -14,7 +14,8 @@
 //! fontconfig's best match, which `system_face` then finds by name.
 //! Behind the `text-width` feature, `qt_bounding_width` gives the width KDE's
 //! Qt gives a text a toolkit's shaper laid out, from the face's own tables
-//! (`qt_bounding_width_items` for a text Qt lays out as several items),
+//! (`qt_bounding_width_items` for a text Qt lays out as several items, which
+//! `qt_text_items` gives),
 //! `qt_natural_width` the natural width a tab and a tool button size their
 //! label by, `qt_space_advance` the space's advance and `qt_strip_mnemonics`
 //! the text Qt shows of a label with mnemonics, `qt_text_end` how such a text
@@ -43,7 +44,7 @@ pub use shaping_language::qt_shaping_language;
 pub use text_width::{
     ShapedGlyph, TextWidthFace, qt_advance, qt_bounding_width, qt_bounding_width_items,
     qt_centred_pen_x, qt_is_space, qt_natural_width, qt_push_button_with_icon_x, qt_space_advance,
-    qt_strip_mnemonics, qt_text_end, qt_tool_button_with_icon_x, units_per_em,
+    qt_strip_mnemonics, qt_text_end, qt_text_items, qt_tool_button_with_icon_x, units_per_em,
 };
 
 /// What [`select_face`] knows about one candidate face.

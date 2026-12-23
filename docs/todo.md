@@ -2673,9 +2673,9 @@ reviews/design-probes-p1p8.md, the figures in the row. Read at the egui lane's h
       the right-to-left path. Decided: reviews/design-batch-triage.md §3.3 item 6. Lane: egui.
 - [ ] [error 0.8.3] (KDE K323) egui, Qt's items (the row's (1), answered by the core at 0d6326c3a): Qt boxes a
       text item by item, so `fonts/bounding.rs` measures a combo box's text through
-      `fonts::qt_bounding_width_items` (or `TextWidthFace`'s), its glyphs split where Qt splits them (the
-      function's doc: a new item where the script changes, characters of no script joining the item before
-      them, U+200F an item of its own); as one item a text of Latin and Greek is 1 px off Qt's ("Echo Ελλάδα"
+      `fonts::qt_bounding_width_items` (or `TextWidthFace`'s), its items `fonts::qt_text_items`'s (the core, round 24: byte ranges where
+      Qt's split was measured, `None` for a text outside it), each item shaped alone (no kerning across a
+      cut) and U+200F and U+200E given the space glyph at no advance, as that function's doc requires; as one item a text of Latin and Greek is 1 px off Qt's ("Echo Ελλάδα"
       76 against 77 at 13 px). Lane: egui; at 0d6326c3a its `fonts/bounding.rs` passes the text as one item.
 - [ ] [error 0.8.3] (KDE K66) egui, the dialog's button row along its footer: `dialog.button_align` (new in the
       core, `TitleAlign`; kde-breeze `End`, the buttons at the row's right end, never centred; unstated in the
@@ -3036,8 +3036,9 @@ connectors/native-theme-gpui/README.md*.
       its text)) is reworded. Decided: reviews/design-batch-triage.md §3.2 item 10. Lane: gpui.
 - [ ] [error 0.8.3] (KDE K323) gpui, Qt's items (the row's (1), answered by the core at 0d6326c3a): Qt boxes a
       text item by item, so `widgets/bounding.rs` measures a text through `fonts::qt_bounding_width_items`
-      (or `TextWidthFace`'s), its glyphs split where Qt splits them (the function's doc: a new item where the
-      script changes, characters of no script joining the item before them, U+200F an item of its own); as
+      (or `TextWidthFace`'s), its items `fonts::qt_text_items`'s (the core, round 24: byte ranges where
+      Qt's split was measured, `None` for a text outside it), each item shaped alone (no kerning across a
+      cut) and U+200F and U+200E given the space glyph at no advance, as that function's doc requires; as
       one item a text of Latin and Greek is 1 px off Qt's ("Echo Ελλάδα" 76 against 77 at 13 px). Lane: gpui;
       at 0d6326c3a its `widgets/bounding.rs` passes the text as one item.
 - [ ] [error 0.8.3] (gate 1 item 2b) gpui, the routes of the Basic page's spinner and focus frames: the core
@@ -4746,9 +4747,9 @@ iced's parts of those rows is built.
       reviews/design-batch-triage.md §3.4 item 4. Lane: iced.
 - [ ] [error 0.8.3] (KDE K323) iced, Qt's items (the row's (1), answered by the core at 0d6326c3a): Qt boxes a
       text item by item, so the drop-down (`drop_down/bounding.rs`) measures its text through
-      `fonts::qt_bounding_width_items` (or `TextWidthFace`'s), its glyphs split where Qt splits them (the
-      function's doc: a new item where the script changes, characters of no script joining the item before
-      them, U+200F an item of its own); as one item a text of Latin and Greek is 1 px off Qt's ("Echo Ελλάδα"
+      `fonts::qt_bounding_width_items` (or `TextWidthFace`'s), its items `fonts::qt_text_items`'s (the core, round 24: byte ranges where
+      Qt's split was measured, `None` for a text outside it), each item shaped alone (no kerning across a
+      cut) and U+200F and U+200E given the space glyph at no advance, as that function's doc requires; as one item a text of Latin and Greek is 1 px off Qt's ("Echo Ελλάδα"
       76 against 77 at 13 px). Lane: iced; at 0d6326c3a its `drop_down/bounding.rs` passes the text as one
       item.
 - [ ] [error 0.8.3] (KDE K66) iced, the dialog's button row along its footer: `dialog.button_align` (new in the

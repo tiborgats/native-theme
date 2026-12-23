@@ -5410,7 +5410,7 @@ fn an_explicit_accent_moves_only_what_reads_its_settings() {
     assert_eq!(c.caret, None);
     // kde-more.md K317: the checked box's fills in a background window read the accent's
     // Inactive Highlight as Qt holds it, over Breeze's Button (the review of round 23, must 1)
-    assert!(LIGHT.change_selection_color);
+    const { assert!(LIGHT.change_selection_color) };
     let highlight = inactive_selection_q(
         LIGHT.window_background,
         LIGHT.window_background,
