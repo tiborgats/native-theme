@@ -292,7 +292,7 @@ fn placed(
 /// or whole where `ppp` is 1 or more: each as its device row, first column and the column past
 /// its last.
 fn device_rows(out: &egui::FullOutput, colour: egui::Color32, ppp: f32) -> Vec<[f32; 3]> {
-    let shown = colour.gamma_multiply(ppp.min(1.0));
+    let shown = colour.gamma_multiply(whole_pass(1.0, ppp));
     let one_row = |s: &egui::epaint::RectShape| (s.rect.height() * ppp - 1.0).abs() < 1e-3;
     rects(out)
         .into_iter()

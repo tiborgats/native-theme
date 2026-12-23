@@ -104,17 +104,34 @@ impl DeviceBox {
     }
 }
 
+/// The coverage, of 255, at which Qt's thin line drawer lays a pixel its pen wholly covers, for
+/// a pen `width` logical pixels wide at `scale` (as stated, [`device_scale`]): 255 scaled by
+/// ⌊256 × width × scale⌋ / 256 (the clean room's composite description, section 4), as core
+/// lays a `drawLine` of no length ([`native_theme::qt_thin_pen_line`]); `None` where the drawer
+/// does not take the pen (`width × scale` above 1, a value not finite, a scale not above 0).
+fn whole_pass(width: f64, scale: f64) -> Option<u8> {
+    let pixel = native_theme::DevicePixels::new(0, 0, 0, 0);
+    let flat = native_theme::QtPenCap::Flat;
+    let pen = native_theme::qt_thin_pen_line(
+        [0.0; 2], [0.0; 2], scale, [0.0; 2], width, flat, pixel, pixel,
+    )?;
+    pen.passes().first().map(|pass| pass.coverage)
+}
+
 /// A straight line a pen narrower than a device pixel draws (rule PEN, kde-more.md K252, K164,
 /// K201, K239, K130, K152; the ruling on scales below 1): one device pixel thick, on the device
 /// row or column `floor(s × c)` in doubles, `c` the coordinate the line is drawn at in logical
 /// pixels from the window's origin (a line's row at scale 1 for Breeze's lines; the middle of
-/// the logical pixel for a table's grid, K152), its colour at the pen's width times the scale of
-/// its alpha; drawn also where no device pixel's middle lies under the pen.
+/// the logical pixel for a table's grid, K152), its colour at the coverage Qt's thin drawer
+/// lays a pixel the pen wholly covers at ([`ThinPen::share`]); drawn also where no device
+/// pixel's middle lies under the pen.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ThinPen {
     /// The line's device row or column, from the window's origin.
     pub device: f64,
-    /// The share of the pen's colour drawn on it: its width times the scale.
+    /// The share of the pen's colour drawn on it: 255 scaled by ⌊256 × width × scale⌋ / 256,
+    /// of 255, as Qt's thin drawer scales a whole pass (K416: #62bcea at 0.8, where the width
+    /// times the scale gives #61bbea).
     pub share: f32,
     /// The scale as stated ([`device_scale`]).
     scale: f64,
@@ -126,12 +143,16 @@ impl ThinPen {
     /// finite: a site then draws its line as it does.
     #[must_use]
     pub fn at(c: f32, width: f32, pixels_per_point: f32) -> Option<Self> {
-        let share = width * pixels_per_point;
+        let product = width * pixels_per_point;
         let scale = device_scale(pixels_per_point);
         let device = (scale * f64::from(c)).floor();
-        (share > 0.0 && share < 1.0 && device.is_finite()).then_some(Self {
+        if !(product > 0.0 && product < 1.0 && device.is_finite()) {
+            return None;
+        }
+        let coverage = whole_pass(f64::from(width), scale)?;
+        Some(Self {
             device,
-            share,
+            share: f32::from(coverage) / f32::from(u8::MAX),
             scale,
         })
     }
@@ -160,7 +181,7 @@ impl ThinPen {
 }
 
 /// Every stroke of `shapes` thinner than a device pixel at `pixels_per_point` made one device
-/// pixel wide at its width times the scale of its alpha (rule PEN: Qt draws a pen of at most a
+/// pixel wide at Qt's whole pass of its alpha ([`ThinPen::share`]; rule PEN: Qt draws a pen of at most a
 /// device pixel as a thin line, a pen 1.001 wide below scale 1 too, kde-more.md K394 to K417).
 /// epaint draws such a stroke, up to 0.9 device pixels, as a ridge two device pixels wide
 /// (epaint 0.38.0 `src/tessellator.rs`, `stroke_path`: `thin_line`), and a line inside a
@@ -204,10 +225,11 @@ fn thin_shape(shape: &mut egui::Shape, pixels_per_point: f32) {
 }
 
 /// The width one device pixel is at `pixels_per_point`, and the share of the colour a stroke
-/// `width` wide keeps on it, where `width` is thinner than a device pixel and not empty.
+/// `width` wide keeps on it, Qt's whole pass ([`ThinPen::share`]), where `width` is thinner
+/// than a device pixel and not empty.
 fn one_device_pixel(width: f32, pixels_per_point: f32) -> Option<(f32, f32)> {
-    let share = width * pixels_per_point;
-    (share > 0.0 && share < 1.0).then(|| (1.0 / pixels_per_point, share))
+    let pen = ThinPen::at(0.0, width, pixels_per_point)?;
+    Some((1.0 / pixels_per_point, pen.share))
 }
 
 fn thin_stroke(stroke: &mut egui::Stroke, pixels_per_point: f32) {
@@ -310,7 +332,7 @@ mod tests {
         assert_eq!(row(26.0, 0.5), Some(13.0));
         assert_eq!(
             ThinPen::at(26.0, 1.0, 0.75).map(|pen| pen.share),
-            Some(0.75)
+            Some(191.0 / 255.0)
         );
         assert_eq!(row(26.0, 1.0), None);
         assert_eq!(ThinPen::at(26.0, 2.0, 0.5), None);
@@ -318,6 +340,36 @@ mod tests {
         let ends = |ppp: f32| ThinPen::at(26.0, 1.0, ppp).unwrap().along(26.0, 54.0);
         assert_eq!(ends(0.75), (19.0, 41.0));
         assert_eq!(ends(0.5), (13.0, 28.0));
+    }
+
+    /// K416: the expander's focus line, #3daee9 by a pen 1 wide over #eff0f1, is #62bcea at 0.8
+    /// and #4fb4ea at 0.9, Qt's whole passes of 203 and 229 laid at once (egui's blend: the
+    /// source's premultiplied channels plus the ground's times what the source leaves).
+    #[test]
+    fn a_thin_pens_line_is_k416s_colour() {
+        let (line, ground) = (
+            egui::Color32::from_rgb(0x3d, 0xae, 0xe9),
+            egui::Color32::from_rgb(0xef, 0xf0, 0xf1),
+        );
+        let over = |source: egui::Color32| {
+            let leave = 1.0 - f32::from(source.a()) / 255.0;
+            let mix = |s: u8, g: u8| (f32::from(s) + f32::from(g) * leave).round() as u8;
+            egui::Color32::from_rgb(
+                mix(source.r(), ground.r()),
+                mix(source.g(), ground.g()),
+                mix(source.b(), ground.b()),
+            )
+        };
+        for (ppp, coverage, want) in [(0.8, 203_u8, 0x62bcea_u32), (0.9, 229, 0x4fb4ea)] {
+            let pen = ThinPen::at(57.0, 1.0, ppp).unwrap();
+            assert_eq!(pen.share, f32::from(coverage) / 255.0, "{ppp}");
+            let [r, g, b] = [16, 8, 0].map(|shift| (want >> shift & 0xff) as u8);
+            assert_eq!(
+                over(pen.color(line)),
+                egui::Color32::from_rgb(r, g, b),
+                "{ppp}"
+            );
+        }
     }
 
     /// A stroke thinner than a device pixel, in a nested shape too, is one device pixel at its
@@ -350,7 +402,9 @@ mod tests {
         })
         .collect();
         thin_strokes(&mut shapes, 0.75);
-        let quarter = black.gamma_multiply(0.75);
+        // Qt's whole passes at 0.75: ⌊255 × 192 / 256⌋ = 191 for a pen of 1, ⌊255 × 96 / 256⌋ =
+        // 95 for one of 0.5
+        let quarter = black.gamma_multiply(191.0 / 255.0);
         let segment = |shape: &egui::Shape| match shape {
             egui::Shape::LineSegment { stroke, .. } => Some(*stroke),
             _ => None,
@@ -375,7 +429,7 @@ mod tests {
         };
         assert_eq!(
             boxed.stroke,
-            egui::Stroke::new(1.0 / 0.75, black.gamma_multiply(0.375))
+            egui::Stroke::new(1.0 / 0.75, black.gamma_multiply(95.0 / 255.0))
         );
         let egui::Shape::Path(path) = &path.shape else {
             panic!("a path");

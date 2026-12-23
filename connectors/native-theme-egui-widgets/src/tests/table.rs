@@ -638,7 +638,7 @@ fn below_one_the_line_between_two_titles_is_one_device_column() -> TestResult {
         let stated = s.to_string().parse::<f64>()?;
         let lines: Vec<(f64, f64)> = rects(&out)
             .iter()
-            .filter(|d| d.fill == between.gamma_multiply(s))
+            .filter(|d| d.fill == between.gamma_multiply(whole_pass(1.0, s)))
             .map(|d| {
                 let left = (f64::from(d.rect.left()) * stated).round();
                 let wide = (f64::from(d.rect.width()) * stated).round();
@@ -758,7 +758,7 @@ fn from_right_to_left_a_drawn_tables_titles_line_follows_k454() -> TestResult {
             let (out, [_, second]) = got;
             assert_eq!(second.right(), c, "c {c}, {s}: the line's column {seen:?}");
             let colour = if s < 1.0 {
-                between.gamma_multiply(s)
+                between.gamma_multiply(whole_pass(1.0, s))
             } else {
                 between
             };
@@ -1793,7 +1793,7 @@ fn below_one_the_line_after_the_last_title_is_one_device_column() -> TestResult 
         let stated = s.to_string().parse::<f64>()?;
         let lines: Vec<(f64, f64)> = rects(&out)
             .iter()
-            .filter(|d| d.fill == between.gamma_multiply(s))
+            .filter(|d| d.fill == between.gamma_multiply(whole_pass(1.0, s)))
             .map(|d| {
                 let left = (f64::from(d.rect.left()) * stated).round();
                 let wide = (f64::from(d.rect.width()) * stated).round();

@@ -361,6 +361,15 @@ fn tab() -> egui::RawInput {
     pressed(egui::Key::Tab)
 }
 
+/// The share of its colour Qt's thin drawer lays a pixel at that a pen `width` wide at `ppp`
+/// wholly covers: ⌊255 × ⌊256 × width × s⌋ / 256⌋ of 255, s the stated scale (the clean room's
+/// composite description, section 4; K416); 1 where `width × s` is 1 or more.
+fn whole_pass(width: f32, ppp: f32) -> f32 {
+    let s = native_theme_egui::pixels::device_scale(ppp);
+    let w = (256.0 * f64::from(width) * s).floor().min(256.0);
+    ((255.0 * w / 256.0).floor() / 255.0) as f32
+}
+
 /// A pass in which `key` is pressed.
 fn pressed(key: egui::Key) -> egui::RawInput {
     egui::RawInput {

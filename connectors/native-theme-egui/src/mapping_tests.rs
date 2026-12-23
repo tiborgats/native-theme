@@ -89,9 +89,11 @@ fn below_one_a_focus_line_is_one_device_row_inside_its_widgets_span() {
         assert_eq!(rows(header), row, "closed at {ppp}");
         let s = crate::pixels::device_scale(ppp);
         assert_eq!(rows(open), Some((22.0 * s).floor() as f32), "open at {ppp}");
+        // Qt's whole pass of the pen: ⌊255 × ⌊256 × s⌋ / 256⌋ of 255 (K416)
+        let whole = ((255.0 * (256.0 * s).floor() / 256.0).floor() / 255.0) as f32;
         assert_eq!(
             line.drawn_color(line.color, ppp),
-            egui::Color32::RED.gamma_multiply(ppp)
+            egui::Color32::RED.gamma_multiply(whole)
         );
     }
     assert_eq!(drawn(title, header, 0.4), Some([8.0, 9.0, 44.0]));
