@@ -272,7 +272,7 @@ struct LastPress {
     /// The first frame after it; none until that frame.
     at: Option<Instant>,
     /// Whether it was itself a double-click press: the next press is then
-    /// a plain one (KQ-11.1, KQ-11.2).
+    /// a plain one (K549, K550).
     paired: bool,
 }
 
@@ -310,7 +310,7 @@ impl Candidate {
 
     /// Whether a double-click press at `place` is a double click: on the
     /// row (a table's: cell) this one fell on (K500); on another it is a
-    /// plain press there (K502, KQ-11.1), and on a disabled row nothing.
+    /// plain press there (K502, K549), and on a disabled row nothing.
     pub(crate) fn takes(&self, place: (usize, usize)) -> bool {
         self.place == Some(place)
     }
@@ -319,7 +319,7 @@ impl Candidate {
 /// Whether a double click by `event`'s button ends the wait the first
 /// press started: the left button's and a finger's do; the right's and
 /// the middle's leave it running, the row shown a wait after the first
-/// press (probe Q11, KQ-11.4).
+/// press (probe Q11, K552).
 pub(crate) fn double_ends_the_wait(event: &Event) -> bool {
     matches!(press_button(event), Some(mouse::Button::Left) | None)
 }
@@ -416,7 +416,7 @@ impl Current {
     /// `interval`: one less than the interval after it (probe Q6, K500:
     /// counted from press to press, exactly the interval none), a wait
     /// running or not (K504: after a key ended it too), and not itself a
-    /// double-click press (probe Q11, KQ-11.1, KQ-11.2). The connector
+    /// double-click press (probe Q11, K549, K550). The connector
     /// tells by its frames, a frame drawn at the interval's end
     /// ([`Self::waited`]): before the first frame after the press, and
     /// while no frame has been drawn from the interval's end on. None where
@@ -473,7 +473,7 @@ impl Current {
     /// A double click of the left button or a finger on the row the first
     /// press fell on: it ends the wait with nothing shown and starts none
     /// (probe Q6, K501: the row stays part-shown; K465; probe Q11,
-    /// KQ-11.5).
+    /// K553).
     pub(crate) fn double_clicked(&mut self) {
         self.pressed = None;
         self.unwait();
@@ -1783,7 +1783,7 @@ where
         if side_bar && let Some(row) = self.view.toggled.get() {
             // ... and a Ctrl+click on the selected chosen row turns its
             // selection off at its release on the row, leaving it chosen
-            // and the page unchanged (kde-more.md K278; probe Q11, KQ-11.6:
+            // and the page unchanged (kde-more.md K278; probe Q11, K554:
             // the page list's SingleSelection).
             state.deselected = Some(row);
         }
@@ -2410,7 +2410,7 @@ where
                     // Ctrl+click turns the chosen row's selection off and
                     // leaves it current (K271 (3)), at the release on the
                     // row, as KDE's views of one chosen row do
-                    // (SingleSelection: probe G6, K447; probe Q11, KQ-11.6),
+                    // (SingleSelection: probe G6, K447; probe Q11, K554),
                     // as iced's do not.
                     state.toggles = (control && selected).then_some(i);
                     self.view.hit.set(true);

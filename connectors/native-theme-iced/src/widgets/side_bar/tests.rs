@@ -485,10 +485,10 @@ fn a_press_on_a_row_shown_in_part_shows_it_one_double_click_later() -> TestResul
 /// Probe Q11 (amendment 7) on the side bar, KDE's page list, its row i
 /// shown in part, presses 100 ms apart within 3 px of each other, the
 /// application told of each choice before the next press, as a side bar's
-/// current row is its chosen one: KQ-11.1: left on row i - 1, left on row
+/// current row is its chosen one: K549: left on row i - 1, left on row
 /// i (a double-click press on another row: a plain press there), left on
 /// row i again: a plain press, the row shown a wait after it and not
-/// before; KQ-11.4: right twice (middle twice) on row i: the second
+/// before; K552: right twice (middle twice) on row i: the second
 /// chooses nothing and leaves the first press's wait running.
 #[test]
 fn presses_pair_as_qts_in_the_side_bar() -> TestResult {
@@ -552,29 +552,25 @@ fn presses_pair_as_qts_in_the_side_bar() -> TestResult {
     let (mut window, chosen) = made()?;
     let clicks = [(above, left), (on, left), (on, left)];
     let last = told(&mut window, &chosen, &clicks)?;
-    assert_eq!(*chosen.borrow(), vec![i - 1, i], "KQ-11.1");
+    assert_eq!(*chosen.borrow(), vec![i - 1, i], "K549");
     let _ = window.redraw_at(last + wait - tick);
-    assert_eq!(
-        offset(&window),
-        Some(0.0),
-        "KQ-11.1: before the third's wait"
-    );
+    assert_eq!(offset(&window), Some(0.0), "K549: before the third's wait");
     let _ = window.redraw_at(last + wait);
-    assert_eq!(offset(&window), Some(needed), "KQ-11.1: the third's wait");
+    assert_eq!(offset(&window), Some(needed), "K549: the third's wait");
 
     for button in [right, middle] {
         let (mut window, chosen) = made()?;
         let first = start + gap;
         let clicks = [(on, button), (on, button)];
         let _ = told(&mut window, &chosen, &clicks)?;
-        assert_eq!(*chosen.borrow(), vec![i], "KQ-11.4, {button:?}");
+        assert_eq!(*chosen.borrow(), vec![i], "K552, {button:?}");
         let _ = window.redraw_at(first + wait - tick);
-        assert_eq!(offset(&window), Some(0.0), "KQ-11.4, {button:?}: before");
+        assert_eq!(offset(&window), Some(0.0), "K552, {button:?}: before");
         let _ = window.redraw_at(first + wait);
         assert_eq!(
             offset(&window),
             Some(needed),
-            "KQ-11.4, {button:?}: the first press's wait runs on"
+            "K552, {button:?}: the first press's wait runs on"
         );
     }
     Ok(())
@@ -1173,11 +1169,11 @@ fn click(window: &mut Window<'_>, i: usize) -> Result<usize, Box<dyn std::error:
 /// `sidebar.item_focus` in #23262a at K278's place; a second Ctrl+Space
 /// selects it again. A Ctrl+click on the chosen row does the same at its
 /// release, the row selected while the press is held (KDE's page list
-/// chooses one row: SingleSelection, probe Q11, KQ-11.6), and a plain
+/// chooses one row: SingleSelection, probe Q11, K554), and a plain
 /// click on it selects it again, sending nothing either. A Ctrl+click
 /// released on another row leaves the row selected. A Control double
 /// click on the chosen row leaves it unselected, the first release
-/// turning it off, the double click's press and release nothing (KQ-11.6).
+/// turning it off, the double click's press and release nothing (K554).
 #[test]
 fn control_space_and_control_click_deselect_the_chosen_row() -> TestResult {
     let away = mouse::Cursor::Unavailable;
@@ -1226,9 +1222,9 @@ fn control_space_and_control_click_deselect_the_chosen_row() -> TestResult {
     let start = iced_core::time::Instant::now();
     let gap = iced_core::time::Duration::from_millis(200);
     let (_, sent) = clicked_in_turn(&mut window, (start, gap), &[(one, left), (one, left)]);
-    assert_eq!(sent, vec![[0, 0], [0, 0]], "KQ-11.6: nothing sent");
-    assert!(framed(&mut window, 1)?, "KQ-11.6: unselected");
-    assert!(chosen.borrow().is_empty(), "KQ-11.6: nothing chosen");
+    assert_eq!(sent, vec![[0, 0], [0, 0]], "K554: nothing sent");
+    assert!(framed(&mut window, 1)?, "K554: unselected");
+    assert!(chosen.borrow().is_empty(), "K554: nothing chosen");
     Ok(())
 }
 

@@ -1480,17 +1480,17 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   (probe Q11): a press of the same button as the last press anywhere,
   less than the interval after it and within 5 logical pixels of it along
   each axis, is a double-click press, unless the last was one itself
-  (K500, K505, K537, K541, KQ-11.1, KQ-11.2). A double-click
+  (K500, K505, K537, K541, K549, K550). A double-click
   press of the left button on the row (a table's cell) the last fell on
   is a double click: it ends the wait with nothing shown, starts none,
   and leaves the current row and the choice as they are, also where a key
-  moved the current row during the wait (K501, K504, KQ-11.5); one of
+  moved the current row during the wait (K501, K504, K553); one of
   the right or the middle button there changes nothing and leaves the
-  first press's wait running (KQ-11.4); one on another row is a press
-  there (K502, KQ-11.1), and one on a disabled row does nothing. Any
+  first press's wait running (K552); one on another row is a press
+  there (K502, K549), and one on a disabled row does nothing. Any
   other press on a row is a press and starts the wait anew (K502,
   K537). KDE's view also tells the application of a double click and
-  of a click on a disabled row at its release (KQ-11.3, KQ-11.4); the
+  of a click on a disabled row at its release (K551, K552); the
   connector's views have no such message. The 5 px and the 100 ms
   past the interval are Qt's, which no theme states: every theme that
   states the interval gets them (the wait from

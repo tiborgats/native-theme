@@ -5996,9 +5996,9 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       another row starts the wait anew (K502). Probe Q10, built (537d2bf5e): a press of another button
       between is no double click, each press a press on the row (K537); the 5 px count along each axis
       (K541, K542). Probe Q11, built: presses pair whatever they fall on, the pair spent by its
-      double-click press (KQ-11.1, KQ-11.2); a right or middle double click leaves the first press's wait
-      running (KQ-11.4); Control and a double click on the chosen row clear its choice at the first release,
-      as KDE's views of one chosen row do, the double click changing nothing (KQ-11.6, K447). A key's release ends none (probe G4, K444). Not measured: a second press on
+      double-click press (K549, K550); a right or middle double click leaves the first press's wait
+      running (K552); Control and a double click on the chosen row clear its choice at the first release,
+      as KDE's views of one chosen row do, the double click changing nothing (K554, K447). A key's release ends none (probe G4, K444). Not measured: a second press on
       another cell of a table's row and one with Control or Shift held; a fourth press, left then right
       orders, a right or middle double press on two rows; two taps of a finger. Crate: iced (built: the list's, the table's and the side bar's wait
       and double click, tests

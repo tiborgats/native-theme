@@ -2881,7 +2881,7 @@ where
                     // Ctrl+click clears the chosen row's choice and leaves
                     // the cell current (K271 (3)), at the release on the
                     // row, as KDE's views of one chosen row do
-                    // (SingleSelection: probe G6, K447; probe Q11, KQ-11.6),
+                    // (SingleSelection: probe G6, K447; probe Q11, K554),
                     // as iced's do not.
                     state.toggles = (control && Some(r) == self.selected).then_some(r);
                     self.shared.hit.set(true);

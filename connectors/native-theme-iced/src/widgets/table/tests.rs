@@ -3384,11 +3384,11 @@ fn a_press_shows_the_current_row_one_double_click_later() -> TestResult {
 /// Probe Q11 (amendment 7) on the table, as on the list: in a view of 5.5
 /// rows, row 5 shown in part, presses 100 ms apart within 3 px of each
 /// other, the application not told of choices, so each plain press on a
-/// row chooses it anew: KQ-11.1: left on row 4, left on row 5 (a
+/// row chooses it anew: K549: left on row 4, left on row 5 (a
 /// double-click press on another row: a plain press there), left on row 5
 /// again: a plain press, row 5 shown a wait after it and not before;
-/// KQ-11.4: right twice (middle twice) on row 5: the second chooses
-/// nothing and leaves the first press's wait running; KQ-11.6: Control and
+/// K552: right twice (middle twice) on row 5: the second chooses
+/// nothing and leaves the first press's wait running; K554: Control and
 /// two left presses on the chosen row 2: nothing at the first press, its
 /// choice cleared at the first release, nothing at the double click's
 /// press and release.
@@ -3443,29 +3443,25 @@ fn presses_pair_as_qts_in_the_table() -> TestResult {
     let clicks = [(four, left), (on, left), (on, left)];
     let (last, _) = clicked_in_turn(&mut window, (start, gap), &clicks);
     let want = vec![Sent::Row(4), Sent::Row(5), Sent::Row(5)];
-    assert_eq!(*log.borrow(), want, "KQ-11.1: the third plain");
+    assert_eq!(*log.borrow(), want, "K549: the third plain");
     let _ = window.redraw_at(last + wait - tick);
-    assert_eq!(
-        scrolled_y(&window)?,
-        0.0,
-        "KQ-11.1: before the third's wait"
-    );
+    assert_eq!(scrolled_y(&window)?, 0.0, "K549: before the third's wait");
     let _ = window.redraw_at(last + wait);
-    assert_eq!(scrolled_y(&window)?, needed, "KQ-11.1: the third's wait");
+    assert_eq!(scrolled_y(&window)?, needed, "K549: the third's wait");
 
     for button in [right, middle] {
         let (mut window, log) = made(None)?;
         let first = start + gap;
         let clicks = [(on, button), (on, button)];
         let _ = clicked_in_turn(&mut window, (start, gap), &clicks);
-        assert_eq!(*log.borrow(), vec![Sent::Row(5)], "KQ-11.4, {button:?}");
+        assert_eq!(*log.borrow(), vec![Sent::Row(5)], "K552, {button:?}");
         let _ = window.redraw_at(first + wait - tick);
-        assert_eq!(scrolled_y(&window)?, 0.0, "KQ-11.4, {button:?}: before");
+        assert_eq!(scrolled_y(&window)?, 0.0, "K552, {button:?}: before");
         let _ = window.redraw_at(first + wait);
         assert_eq!(
             scrolled_y(&window)?,
             needed,
-            "KQ-11.4, {button:?}: the first press's wait runs on"
+            "K552, {button:?}: the first press's wait runs on"
         );
     }
 
@@ -3476,9 +3472,9 @@ fn presses_pair_as_qts_in_the_table() -> TestResult {
     assert_eq!(
         sent,
         vec![[0, 1], [0, 0]],
-        "KQ-11.6: cleared at the first release alone"
+        "K554: cleared at the first release alone"
     );
-    assert!(log.borrow().is_empty(), "KQ-11.6: nothing chosen");
+    assert!(log.borrow().is_empty(), "K554: nothing chosen");
     Ok(())
 }
 

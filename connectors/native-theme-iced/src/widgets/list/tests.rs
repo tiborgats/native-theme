@@ -3230,19 +3230,19 @@ pub(crate) fn clicked_in_turn(
 /// high, no row chosen (the application not told of choices, so each
 /// plain press on a row chooses it anew), presses 100 ms apart, within 3
 /// px of each other:
-/// KQ-11.1: left on row 5, left on row 6 (a double-click press on another
+/// K549: left on row 5, left on row 6 (a double-click press on another
 /// row: a plain press there), left on row 6 again: a plain press, the wait
-/// started anew by it; KQ-11.2: left on row 5, left on a disabled row 6
+/// started anew by it; K550: left on row 5, left on a disabled row 6
 /// (a double-click press doing nothing), left on row 5: a plain press;
-/// KQ-11.4: right twice (middle twice) on row 6: the second chooses
-/// nothing and leaves the first press's wait running; KQ-11.5: right on
+/// K552: right twice (middle twice) on row 6: the second chooses
+/// nothing and leaves the first press's wait running; K553: right on
 /// row 3, left twice on row 6: the second left a double click, ending the
-/// wait the first left started; KQ-11.6: Control and two left presses on
+/// wait the first left started; K554: Control and two left presses on
 /// the chosen row 5: nothing at the first press, its choice cleared at the
 /// first release (the list chooses one row: SingleSelection), nothing at
 /// the second press, the double click's, nor at its release; and a Control
-/// press on row 5 released on row 3 clears nothing. The cases KQ-11.2 and
-/// KQ-11.5 pass on amendment 6's pairing too (`pressed_elsewhere`, review
+/// press on row 5 released on row 3 clears nothing. The cases K550 and
+/// K553 pass on amendment 6's pairing too (`pressed_elsewhere`, review
 /// 33): they pin what it did.
 #[test]
 fn presses_pair_as_qts_and_the_view_acts_by_button_and_row() -> TestResult {
@@ -3291,37 +3291,33 @@ fn presses_pair_as_qts_and_the_view_acts_by_button_and_row() -> TestResult {
 
     let mut window = list(&[], None)?;
     let (last, _) = run(&mut window, &[(five, left), (six, left), (six, left)]);
-    assert_eq!(*chosen.borrow(), vec![5, 6, 6], "KQ-11.1: the third plain");
+    assert_eq!(*chosen.borrow(), vec![5, 6, 6], "K549: the third plain");
     let _ = window.redraw_at(last + wait - tick);
-    assert_eq!(
-        scrolled_y(&window)?,
-        0.0,
-        "KQ-11.1: before the third's wait"
-    );
+    assert_eq!(scrolled_y(&window)?, 0.0, "K549: before the third's wait");
     let _ = window.redraw_at(last + wait);
-    assert_eq!(scrolled_y(&window)?, needed, "KQ-11.1: the third's wait");
+    assert_eq!(scrolled_y(&window)?, needed, "K549: the third's wait");
 
     let mut window = list(&[6], None)?;
     let (_, sent) = run(&mut window, &[(five, left), (six, left), (five, left)]);
-    assert_eq!(*chosen.borrow(), vec![5, 5], "KQ-11.2: the third plain");
+    assert_eq!(*chosen.borrow(), vec![5, 5], "K550: the third plain");
     assert_eq!(
         sent.get(1),
         Some(&[0, 0]),
-        "KQ-11.2: the disabled row: nothing"
+        "K550: the disabled row: nothing"
     );
 
     for button in [right, middle] {
         let mut window = list(&[], None)?;
         let first = start + gap;
         let _ = run(&mut window, &[(six, button), (six, button)]);
-        assert_eq!(*chosen.borrow(), vec![6], "KQ-11.4, {button:?}");
+        assert_eq!(*chosen.borrow(), vec![6], "K552, {button:?}");
         let _ = window.redraw_at(first + wait - tick);
-        assert_eq!(scrolled_y(&window)?, 0.0, "KQ-11.4, {button:?}: before");
+        assert_eq!(scrolled_y(&window)?, 0.0, "K552, {button:?}: before");
         let _ = window.redraw_at(first + wait);
         assert_eq!(
             scrolled_y(&window)?,
             needed,
-            "KQ-11.4, {button:?}: the first press's wait runs on"
+            "K552, {button:?}: the first press's wait runs on"
         );
     }
 
@@ -3330,11 +3326,11 @@ fn presses_pair_as_qts_and_the_view_acts_by_button_and_row() -> TestResult {
     assert_eq!(
         *chosen.borrow(),
         vec![3, 6],
-        "KQ-11.5: the second left a double click"
+        "K553: the second left a double click"
     );
     for when in [last - gap + wait, last + wait] {
         let _ = window.redraw_at(when);
-        assert_eq!(scrolled_y(&window)?, 0.0, "KQ-11.5: no wait at {when:?}");
+        assert_eq!(scrolled_y(&window)?, 0.0, "K553: no wait at {when:?}");
     }
 
     let control = keyboard::Event::ModifiersChanged(keyboard::Modifiers::CTRL);
@@ -3344,9 +3340,9 @@ fn presses_pair_as_qts_and_the_view_acts_by_button_and_row() -> TestResult {
     assert_eq!(
         sent,
         vec![[0, 1], [0, 0]],
-        "KQ-11.6: cleared at the first release alone"
+        "K554: cleared at the first release alone"
     );
-    assert!(chosen.borrow().is_empty(), "KQ-11.6: nothing chosen");
+    assert!(chosen.borrow().is_empty(), "K554: nothing chosen");
 
     let mut window = list(&[], Some(5))?;
     let _ = send(&mut window, Event::Keyboard(control), at(five));
