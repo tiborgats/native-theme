@@ -9191,6 +9191,82 @@ fn the_basic_selected_tab_is_open_to_its_page() -> Result<(), String> {
     Ok(())
 }
 
+/// Below scale 1 the Basic page's selected tab under kde-breeze is laid as Breeze's Qt paints
+/// its current tab (probe G1, K440): one mesh at the tab, `native_theme_egui::pixels::
+/// qt_current_tab` of the tab's place in the bar's (`basic.tabs.bar`), in `tab.tab(SELECTED)`'s
+/// line and its width, the tab's fill and the bar's `tab.bar(NONE)` fill, and no outline of
+/// egui's; at 1 the outline is egui's ([`the_basic_selected_tab_is_open_to_its_page`]).
+#[test]
+fn below_one_the_basic_selected_tab_is_qts_current_tab() -> Result<(), String> {
+    use native_theme::WidgetState;
+    use native_theme_egui::pixels::{QtTabColours, qt_current_tab};
+    const PPP: f32 = 0.4;
+    for theme in [egui::Theme::Light, egui::Theme::Dark] {
+        let mut harness = open_page_under(Page::Basic, theme, "kde-breeze");
+        harness.set_pixels_per_point(PPP);
+        harness.run_steps(3);
+        let r = harness
+            .state()
+            .atlas
+            .resolved(theme)
+            .cloned()
+            .ok_or("kde-breeze's 0.8.0 theme is installed")?;
+        let selected = r.tab.tab(WidgetState::SELECTED);
+        let native_theme::Stroke::Complex(sides) = &selected.stroke else {
+            return Err("kde-breeze's selected tab states one stroke".into());
+        };
+        let native_theme::Paint::Solid(line) = sides.top.paint else {
+            return Err(format!(
+                "{theme:?}: the top line's paint {:?}",
+                sides.top.paint
+            ));
+        };
+        let colours = QtTabColours {
+            bar: crate::demo::drawn_fill(&r.tab.bar(WidgetState::NONE))
+                .ok_or("kde-breeze states the bar's fill")?,
+            fill: crate::demo::drawn_fill(&selected).ok_or("kde-breeze states the tab's fill")?,
+            line: native_theme_egui::to_color32(line),
+        };
+        let place = element_rect(&harness, "basic.tabs.one")?;
+        let bar = element_rect(&harness, "basic.tabs.bar")?;
+        let radius = match selected.corners.radius {
+            native_theme::CornerRadius::Uniform(radius) => radius,
+            native_theme::CornerRadius::PerCorner { top_left, .. } => top_left,
+            other => return Err(format!("{theme:?}: the tab's corners {other:?}")),
+        };
+        let window = harness.ctx.content_rect();
+        let want = qt_current_tab(
+            (place, bar, window),
+            (sides.top.width, radius),
+            colours,
+            PPP,
+        )
+        .ok_or("the tab is laid as Qt's")?;
+        let meshes: Vec<&egui::Shape> = harness
+            .output()
+            .shapes
+            .iter()
+            .map(|clipped| &clipped.shape)
+            .filter(|shape| matches!(shape, egui::Shape::Mesh(_)))
+            .filter(|shape| shape.visual_bounding_rect().intersects(place))
+            .collect();
+        assert_eq!(meshes, [&want], "{theme:?}: the meshes at {place:?}");
+        let outlines = harness
+            .output()
+            .shapes
+            .iter()
+            .filter(|clipped| match &clipped.shape {
+                egui::Shape::Rect(rect) => {
+                    rect.stroke.color == colours.line && rect.rect.intersects(place)
+                }
+                _ => false,
+            })
+            .count();
+        assert_eq!(outlines, 0, "{theme:?}: egui's outline is drawn too");
+    }
+    Ok(())
+}
+
 /// M9-110: the Basic list's and table's fills keep inside their frame's rounded corners, on the
 /// 0.8.0 model; a highlight that states its corners (kde-breeze's list, issue #4's L4, and its
 /// table, square) is the row inset by its margin, rounded by them, whatever it meets. The
@@ -21559,11 +21635,14 @@ fn egui_button_inset(padding: f32, stroke: f32) -> f32 {
 
 /// `stroke` as the connector hands it to epaint at `ppp` (rule PEN,
 /// `native_theme_egui::pixels`): a stroke thinner than a device pixel one device pixel wide at
-/// its width times the scale of its alpha, any other as it is.
+/// Qt's whole pass of the pen of its alpha, ⌊255 × ⌊256 × width × scale⌋ / 256⌋ of 255 (K416),
+/// any other as it is.
 fn pen(stroke: egui::Stroke, ppp: f32) -> egui::Stroke {
-    let share = stroke.width * ppp;
-    if share > 0.0 && share < 1.0 {
-        egui::Stroke::new(1.0 / ppp, stroke.color.gamma_multiply(share))
+    let s = native_theme_egui::pixels::device_scale(ppp);
+    let product = f64::from(stroke.width) * s;
+    if product > 0.0 && product < 1.0 {
+        let whole = ((255.0 * (256.0 * product).floor() / 256.0).floor() / 255.0) as f32;
+        egui::Stroke::new(1.0 / ppp, stroke.color.gamma_multiply(whole))
     } else {
         stroke
     }

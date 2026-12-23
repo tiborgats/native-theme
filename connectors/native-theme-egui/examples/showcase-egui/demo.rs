@@ -2852,6 +2852,55 @@ fn open_outline(
         .rect_stroke(below, corners, stroke, egui::StrokeKind::Inside);
 }
 
+/// The selected tab open at its bottom below scale 1, laid once its bar's place is known
+/// ([`lay_open_tab`]): the place reserved under its label, its rectangle and the clip it was
+/// laid in, its outline's pen and corners, its fill.
+struct OpenTab {
+    slot: egui::layers::ShapeIdx,
+    rect: egui::Rect,
+    clip: egui::Rect,
+    stroke: egui::Stroke,
+    corners: egui::CornerRadius,
+    fill: egui::Color32,
+}
+
+/// The selected tab `open` in the bar `bar` filled `bar_fill`, laid in its reserved place as
+/// Breeze's Qt paints its current tab below scale 1 (probe G1, kde-more.md K440;
+/// `native_theme_egui::pixels::qt_current_tab`), its foot's line on the bar's last device row;
+/// where that cannot be laid (a bar not opaque, a pen of a device pixel or more), its fill and
+/// [`open_outline`]'s outline.
+fn lay_open_tab(ui: &egui::Ui, open: OpenTab, bar: egui::Rect, bar_fill: egui::Color32) {
+    use native_theme_egui::pixels::{QtTabColours, qt_current_tab};
+    let OpenTab {
+        slot,
+        rect,
+        clip,
+        stroke,
+        corners,
+        fill,
+    } = open;
+    let colours = QtTabColours {
+        bar: bar_fill,
+        fill,
+        line: stroke.color,
+    };
+    let window = ui.ctx().content_rect();
+    let pen = (stroke.width, f32::from(corners.nw.max(corners.ne)));
+    let ppp = ui.pixels_per_point();
+    if let Some(shape) = qt_current_tab((rect, bar, window), pen, colours, ppp) {
+        ui.painter().set(slot, shape);
+        return;
+    }
+    let below = rect.with_max_y(rect.max.y + stroke.width + f32::from(corners.nw.max(corners.ne)));
+    let shapes = vec![
+        egui::Shape::rect_filled(rect, corners, fill),
+        egui::Shape::rect_stroke(below, corners, stroke, egui::StrokeKind::Inside),
+    ];
+    ui.painter()
+        .with_clip_rect(clip)
+        .set(slot, egui::Shape::Vec(shapes));
+}
+
 /// The selected tab's line on the 0.8.0 theme `r`: the selected tab's indicator,
 /// `tab.indicator(SELECTED)`, with `DISABLED` in a bar that is not `enabled`, its `fill` the line's colour and its exact height (`min_size[1]`)
 /// its thickness, a positive one, along `tab.indicator_side` (0.8.0 spec §5, notes to the table),
@@ -3216,6 +3265,7 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                 lay_disabled_tabs(ui, S::NONE);
             }
             let strip = egui::Frame::NONE.fill(strip_fill).inner_margin(padding);
+            let mut open_tab = None;
             let out = strip.show(ui, |ui| {
                 if bar.full_width {
                     ui.set_min_width(ui.available_width());
@@ -3291,10 +3341,34 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                                     for state in [&mut w.inactive, &mut w.hovered, &mut w.active] {
                                         state.bg_stroke.color = egui::Color32::TRANSPARENT;
                                     }
+                                    // below 1 the tab, its fill too, in a place under its label,
+                                    // laid once the bar's place is known ([`lay_open_tab`])
+                                    let below = ui.pixels_per_point() < 1.0;
+                                    let slot = below.then(|| ui.painter().add(egui::Shape::Noop));
+                                    let fill = ui.visuals().selection.bg_fill;
+                                    if below {
+                                        ui.visuals_mut().selection.bg_fill =
+                                            egui::Color32::TRANSPARENT;
+                                    }
                                     let response = ui.add(button);
                                     ui.visuals_mut().widgets = kept;
+                                    ui.visuals_mut().selection.bg_fill = fill;
                                     let stroke = ui.style().interact_selectable(&response, true);
-                                    open_outline(ui, response.rect, stroke.bg_stroke, top);
+                                    match slot {
+                                        Some(slot) => {
+                                            open_tab = Some(OpenTab {
+                                                slot,
+                                                rect: response.rect,
+                                                clip: response.rect.intersect(ui.clip_rect()),
+                                                stroke: stroke.bg_stroke,
+                                                corners: top,
+                                                fill,
+                                            });
+                                        }
+                                        None => {
+                                            open_outline(ui, response.rect, stroke.bg_stroke, top);
+                                        }
+                                    }
                                     return response;
                                 }
                                 if selected {
@@ -3398,6 +3472,9 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                     });
                 }
             });
+            if let Some(open) = open_tab {
+                lay_open_tab(ui, open, out.response.rect, strip_fill);
+            }
             out.response
         },
     );

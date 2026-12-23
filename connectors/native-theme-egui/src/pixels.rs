@@ -180,6 +180,115 @@ impl ThinPen {
     }
 }
 
+/// The colours of a current tab Breeze's Qt paints below scale 1 ([`qt_current_tab`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct QtTabColours {
+    /// The bar's fill, the ground under the tab; opaque.
+    pub bar: egui::Color32,
+    /// The tab's brush, under kde-breeze the window's colour.
+    pub fill: egui::Color32,
+    /// The tab's line.
+    pub line: egui::Color32,
+}
+
+/// The selected tab whose outer bounds are `tab`, in a bar `bar` (logical pixels from the
+/// window's origin, the window's own `window`), as Breeze's Qt paints its current tab below
+/// scale 1 (probe G1, kde-more.md K440; the ruling on G1's pen): one antialiased rounded path,
+/// its top corners `radius` less half the line round, its bottom ones square, half the line
+/// `width` inside the tab's sides and top, its foot at the tab's height + s² + 1 less half the
+/// line, below the tab; the brush `colours.fill` by its area to the line's centre
+/// (`native_theme::qt_fill_path`), then the line `colours.line` by Qt's thin line drawer (its
+/// passes, the path run anticlockwise from its top side's left end; `native_theme::qt_pen_path`),
+/// each composited in Qt's 8 bits over `colours.bar`, all cut to the bar's device pixels (rule
+/// CHILD, [`DeviceBox::of_widget`]), so the foot's line shows on the bar's last row where it
+/// lies in it. Opaque runs of device pixels, row by row, as one mesh. `None` where the line is
+/// no thin pen at `pixels_per_point` (1 and above), the bar's fill is not opaque, or a value
+/// cannot be laid.
+#[must_use]
+pub fn qt_current_tab(
+    (tab, bar, window): (Rect, Rect, Rect),
+    (width, radius): (f32, f32),
+    colours: QtTabColours,
+    pixels_per_point: f32,
+) -> Option<egui::Shape> {
+    use native_theme::{DevicePixels, QtBoxPath, QtFillRule, QtPath, QtPenJoin, QtPenLaid};
+    if colours.bar.a() != u8::MAX {
+        return None;
+    }
+    let s = device_scale(pixels_per_point);
+    let line = f64::from(width);
+    let round = (f64::from(radius) - line / 2.0).max(0.0);
+    let foot = f64::from(tab.height()) + s * s + 1.0 - line / 2.0;
+    let path = QtPath::rounded_box(
+        [
+            f64::from(tab.left()) + line / 2.0,
+            f64::from(tab.top()) + line / 2.0,
+            f64::from(tab.width()) - line,
+            foot - line / 2.0,
+        ],
+        [[round; 2], [round; 2], [0.0; 2], [0.0; 2]],
+        QtBoxPath::TopAnticlockwise,
+    )?;
+    let pixels = |b: DeviceBox| {
+        let last = |past: f64| (past as i64).saturating_sub(1);
+        DevicePixels::new(b.x.0 as i64, b.y.0 as i64, last(b.x.1), last(b.y.1))
+    };
+    let clip = pixels(DeviceBox::of_widget(bar, pixels_per_point)?);
+    let device = pixels(DeviceBox::of_widget(window, pixels_per_point)?);
+    let laid =
+        native_theme::qt_pen_path(&path, s, [0.0; 2], line, QtPenJoin::default(), device, clip)?;
+    let QtPenLaid::Thin(pen) = laid else {
+        return None;
+    };
+    let brush = native_theme::qt_fill_path(&path, QtFillRule::OddEven, s, [0.0; 2], clip)?;
+    let source = |c: egui::Color32| {
+        let [r, g, b, a] = c.to_srgba_unmultiplied().map(|v| f32::from(v) / 255.0);
+        native_theme::qt_raster_source8(native_theme::Color::new(r, g, b, a), 1.0)
+    };
+    let (fill, ink) = (source(colours.fill)?, source(colours.line)?);
+    let ground = [colours.bar.r(), colours.bar.g(), colours.bar.b()];
+    let pixel = |x: i64, y: i64| -> Option<Option<[u8; 3]>> {
+        let passes = pen.at(x, y);
+        let filled = match brush.at(x, y) {
+            Some(cover) if cover > 0 => native_theme::qt_raster_composite(ground, fill, &[cover])?,
+            _ if passes.is_empty() => return Some(None),
+            _ => ground,
+        };
+        native_theme::qt_raster_composite(filled, ink, passes).map(Some)
+    };
+    let tab_box = DeviceBox::of_widget(tab, pixels_per_point)?;
+    let before = |first: f64| (first as i64).saturating_sub(1);
+    let columns = before(tab_box.x.0).max(clip.left)..=(tab_box.x.1 as i64).min(clip.right);
+    let rows = before(tab_box.y.0).max(clip.top)..=clip.bottom;
+    let mut mesh = egui::Mesh::default();
+    let mut lay = |y: i64, (from, to): (i64, i64), [r, g, b]: [u8; 3]| {
+        let at = |v: i64| (v as f64 / s) as f32;
+        let rect = Rect::from_min_max(
+            egui::pos2(at(from), at(y)),
+            egui::pos2(at(to), at(y.saturating_add(1))),
+        );
+        mesh.add_colored_rect(rect, egui::Color32::from_rgb(r, g, b));
+    };
+    for y in rows {
+        let mut run: Option<(i64, [u8; 3])> = None;
+        for x in columns.clone() {
+            let laid = pixel(x, y)?;
+            match (run, laid) {
+                (Some((_, colour)), Some(now)) if colour == now => {}
+                (Some((from, colour)), _) => {
+                    lay(y, (from, x), colour);
+                    run = laid.map(|now| (x, now));
+                }
+                (None, _) => run = laid.map(|now| (x, now)),
+            }
+        }
+        if let Some((from, colour)) = run {
+            lay(y, (from, columns.end().saturating_add(1)), colour);
+        }
+    }
+    Some(egui::Shape::mesh(mesh))
+}
+
 /// Every stroke of `shapes` thinner than a device pixel at `pixels_per_point` made one device
 /// pixel wide at Qt's whole pass of its alpha ([`ThinPen::share`]; rule PEN: Qt draws a pen of at most a
 /// device pixel as a thin line, a pen 1.001 wide below scale 1 too, kde-more.md K394 to K417).
@@ -340,6 +449,70 @@ mod tests {
         let ends = |ppp: f32| ThinPen::at(26.0, 1.0, ppp).unwrap().along(26.0, 54.0);
         assert_eq!(ends(0.75), (19.0, 41.0));
         assert_eq!(ends(0.5), (13.0, 28.0));
+    }
+
+    /// Probe G1 (K440; the ruling on G1's pen, 2.2): the current tab's foot on the bar's last
+    /// device row below 1, Breeze's line #c6c8c9 (dark #4c4e51) 1.001 wide over its brush, the
+    /// window's #eff0f1 (dark #202326), the tab at y 50: at 0.4 with a tab and a bar 32 high
+    /// (13.5 pt) row 32 is #e8eaea (dark #272a2d); at 0.3 with a tab 34 high in a bar 33 high
+    /// (14 pt) row 24 is #eeefef, which the bar's height in place of the tab's gets wrong; at 0.6
+    /// (13.5 pt, the bar's end at 49.2) row 49 is not laid.
+    #[test]
+    fn the_current_tabs_foot_below_one_is_qts_thin_pen() {
+        let rgb = |v: u32| {
+            let [r, g, b] = [16, 8, 0].map(|shift| (v >> shift & 0xff) as u8);
+            egui::Color32::from_rgb(r, g, b)
+        };
+        let window = Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(480.0, 240.0));
+        let laid = |ppp: f32, (tab_h, bar_h): (f32, f32), (line, fill): (u32, u32)| {
+            let tab = Rect::from_min_size(egui::pos2(10.0, 50.0), egui::vec2(100.0, tab_h));
+            let bar = Rect::from_min_size(egui::pos2(0.0, 50.0), egui::vec2(480.0, bar_h));
+            let colours = QtTabColours {
+                bar: rgb(fill),
+                fill: rgb(fill),
+                line: rgb(line),
+            };
+            let shape = qt_current_tab((tab, bar, window), (1.001, 5.0), colours, ppp).unwrap();
+            let egui::Shape::Mesh(mesh) = shape else {
+                panic!("a mesh");
+            };
+            mesh
+        };
+        // the colour the mesh lays on device pixel (x, y), none where it lays nothing
+        let at = |mesh: &egui::Mesh, ppp: f32, (x, y): (f32, f32)| {
+            let middle = egui::pos2((x + 0.5) / ppp, (y + 0.5) / ppp);
+            mesh.vertices.chunks(4).find_map(|quad| {
+                let rect = Rect::from_two_pos(quad[0].pos, quad[3].pos);
+                rect.contains(middle).then_some(quad[0].color)
+            })
+        };
+        let middle = 60.0 * 0.4;
+        let light = laid(0.4, (32.0, 32.0), (0xc6c8c9, 0xeff0f1));
+        assert_eq!(
+            at(&light, 0.4, (middle, 32.0)),
+            Some(rgb(0xe8eaea)),
+            "0.4 light"
+        );
+        let dark = laid(0.4, (32.0, 32.0), (0x4c4e51, 0x202326));
+        assert_eq!(
+            at(&dark, 0.4, (middle, 32.0)),
+            Some(rgb(0x272a2d)),
+            "0.4 dark"
+        );
+        let tall = laid(0.3, (34.0, 33.0), (0xc6c8c9, 0xeff0f1));
+        assert_eq!(
+            at(&tall, 0.3, (60.0 * 0.3, 24.0)),
+            Some(rgb(0xeeefef)),
+            "0.3"
+        );
+        assert_eq!(
+            at(&tall, 0.3, (60.0 * 0.3, 25.0)),
+            None,
+            "0.3: past the bar"
+        );
+        let cut = laid(0.6, (32.0, 32.0), (0xc6c8c9, 0xeff0f1));
+        assert_eq!(at(&cut, 0.6, (60.0 * 0.6, 49.0)), None, "0.6: row 49");
+        assert!(at(&cut, 0.6, (60.0 * 0.6, 48.0)).is_some(), "0.6: row 48");
     }
 
     /// K416: the expander's focus line, #3daee9 by a pen 1 wide over #eff0f1, is #62bcea at 0.8

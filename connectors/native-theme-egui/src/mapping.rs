@@ -326,14 +326,12 @@ pub(crate) fn edge_shapes(
     use egui::emath::GuiRounding as _;
     let pixel = 1.0 / pixels_per_point;
     let strokes = edge_strokes_of(part).map(|stroke| {
-        stroke.map(|line| {
-            let share = line.width * pixels_per_point;
-            if share < 1.0 {
-                egui::Stroke::new(pixel, line.color.gamma_multiply(share))
-            } else {
-                line
-            }
-        })
+        stroke.map(
+            |line| match crate::pixels::ThinPen::at(0.0, line.width, pixels_per_point) {
+                Some(pen) => egui::Stroke::new(pixel, line.color.gamma_multiply(pen.share)),
+                None => line,
+            },
+        )
     });
     // a side with no line has no band
     let [in_t, in_r, in_b, in_l] =

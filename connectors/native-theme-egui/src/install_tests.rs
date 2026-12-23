@@ -7191,7 +7191,7 @@ fn a_drag_starts_past_the_distance_across_plus_down() -> TestResult {
 fn a_press_released_before_a_drag_in_its_pass_keeps_its_click() -> TestResult {
     let ctx = egui::Context::default();
     preset_atlas(Preset::KdeBreeze)?.install(&ctx);
-    let mut run = |time: f64, events: Vec<egui::Event>| {
+    let run = |time: f64, events: Vec<egui::Event>| {
         let (mut seen, mut inside) = (None, f32::NAN);
         let input = egui::RawInput {
             events,

@@ -3603,9 +3603,9 @@ fn paint_edges_puts_each_band_on_whole_pixels() -> Result<(), Box<dyn std::error
 }
 
 /// `paint_edges` at 1 pixel per point draws a line narrower than a pixel one physical pixel
-/// wide at its share of the alpha: each side of a 0.4 px line of a box on the grid lies along
-/// the edge's inner side, the left and right ones between the others. Test data, no platform's
-/// value.
+/// wide at Qt's whole pass of the pen, ⌊255 × ⌊256 × 0.4⌋ / 256⌋ = 101 of 255 (K416): each
+/// side of a 0.4 px line of a box on the grid lies along the edge's inner side, the left and
+/// right ones between the others. Test data, no platform's value.
 #[test]
 fn paint_edges_keeps_a_line_thinner_than_a_pixel() -> Result<(), Box<dyn std::error::Error>> {
     use native_theme::{InputRule, WidgetPatchMap};
@@ -3633,7 +3633,12 @@ fn paint_edges_keeps_a_line_thinner_than_a_pixel() -> Result<(), Box<dyn std::er
             egui::Shape::Rect(rect) => Some(rect),
             _ => None,
         })
-        .inspect(|shape| assert_eq!(shape.fill, super::to_color32(LINE).gamma_multiply(0.4)))
+        .inspect(|shape| {
+            assert_eq!(
+                shape.fill,
+                super::to_color32(LINE).gamma_multiply(101.0 / 255.0)
+            );
+        })
         .map(|shape| shape.rect)
         .map(|b| [b.min.x, b.min.y, b.max.x, b.max.y])
         .collect();

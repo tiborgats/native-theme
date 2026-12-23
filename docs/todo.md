@@ -5539,6 +5539,20 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       0.2. Run: a probe of a `QCheckBox`'s and a `QLineEdit`'s text row at 0.75 to 0.5, which settles whether
       the row's height or the line's place is built. Crate: egui-widgets; size M; checked: K205, K417, the test
       `below_one_a_labels_focus_line_shows_where_its_row_is_the_controls_last`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (limits, 2026-12-23: Below scale 1 a line thinner than a device pixel round a rounded frame,
+      a circle or a path is egui's antialiased line at Qt's whole pass) native-theme-egui `pixels::thin_strokes`:
+      Qt's thin drawer lays such a line over two pixels across it, 255 − f and f of its whole pass; the plugin
+      hands epaint a curved line one device pixel wide at the whole pass, which epaint feathers by its own rule.
+      Run: core's passes (`qt_thin_pen_path`) on the logical path per device pixel, Qt's 8-bit composite where
+      the ground is known and opaque (round AB item 2, its rest). Crate: egui; size M; checked: K416, K440, the
+      ruling on G1's pen; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (limits, 2026-12-23: A hovered or selected header section's line under it and its separator
+      are egui's blend) egui-widgets `table::Look::paint_title`, `Look::finish_titles`: Breeze lays the stated
+      translucent line over the section's own fill in its state, #b2c5ce / #566a76 over #d6ecf8 / #2d4655 (K152);
+      egui_extras' `header_stroke` and the separator are blended by egui, the separator in the next title's state.
+      Run: per section `list.header(state)`'s bottom line and `list.header_separator(state)`, laid opaque by Qt's
+      8-bit composite over its shown fill, the hover fade followed (round AB item 3). Crate: egui-widgets; size S;
+      checked: K152, core 04b115b44; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (limits, 2026-12-23: A menu title, a menu entry or a labelled control has no mnemonic)
       egui-widgets `menu::BarTitle`, `Item`, `SubMenu` and the labels the crate draws: Qt reads `&x` in a label
       as a mnemonic (Alt+x opens a bar's title, x in an open menu runs an entry or opens a submenu; K171, K580),

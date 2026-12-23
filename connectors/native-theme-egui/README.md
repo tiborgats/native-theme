@@ -820,8 +820,8 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   scale 1 and one tone where Breeze draws two at scale 2, about half those
   differences (computed, not measured).
   A line thinner than a device pixel, below scale 1 or a hairline stated
-  under a point, is drawn one device pixel wide at its share of the colour, as
-  Breeze draws it, the lines of egui's own widgets and the application's own
+  under a point, is drawn one device pixel wide at the share of its colour
+  Breeze's Qt lays where its pen wholly covers a pixel, the lines of egui's own widgets and the application's own
   painting included: while an atlas is installed this crate hands epaint every
   such stroke so, where epaint alone would draw a ridge two device pixels wide.
   Where the line lies is egui's: below scale 1 a line egui's own widget draws
@@ -829,6 +829,11 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   from an `f32` product, which at 0.7 rounds some ties the other way, and not
   on Breeze's row. The parts this crate and `native-theme-egui-widgets` paint
   themselves follow Breeze's rule (`pixels::ThinPen`, `pixels::DeviceBox`).
+  Only a straight line is so exact: the antialiased line round a rounded
+  frame, a circle or a path is egui's at that share, where Qt's thin drawer
+  lays two pixels across the line. Below scale 1 the showcase's selected tab is
+  laid as Breeze's Qt paints its current tab (`pixels::qt_current_tab`), its
+  foot's line on the bar's last device row.
 - **The run-out after a touch drag is egui's:** egui coasts only after a drag
   on a touch screen, slowing by its own time constant
   (`spacing.scroll.kinetic.decay_time`, 0 under reduced motion), where Qt
