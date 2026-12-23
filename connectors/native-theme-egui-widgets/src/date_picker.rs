@@ -22,7 +22,7 @@ mod year_box;
 
 use grid::{Act, COLUMNS, Letters, Look, Month, WEEK, days_on, in_year, months_on};
 #[cfg(test)]
-pub(crate) use grid::{Ink, Layer, names_below_one, names_last_from_one};
+pub(crate) use grid::{Ink, Layer, names_below_one, names_last_from_one, row_height};
 use year_box::YearBox;
 
 /// The months of a year.

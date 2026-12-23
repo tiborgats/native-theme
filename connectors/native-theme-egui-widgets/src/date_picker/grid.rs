@@ -26,6 +26,33 @@ const BOLD: u16 = 700;
 /// The pen of the line under the names, in logical pixels, which a cell's contents leave free at
 /// its right and bottom (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K242).
 const PEN: f32 = 1.0;
+/// The scales below 1 at which the probes read the height of KDE's table (`KDateTable` in its
+/// popup at its own size, Qt 6.12.1, Breeze 6.8.4 at its default font; kde-more.md K382 to
+/// K387, K400: each reading's table, the H of `src/tests/date_picker/names.txt`), and that
+/// height in logical pixels in the same order ([`KDE_TABLES`]).
+const KDE_SCALES: [f64; 9] = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.75, 0.8, 0.9];
+/// KDE's table at each of [`KDE_SCALES`].
+const KDE_TABLES: [u8; 9] = [167, 167, 167, 169, 169, 168, 168, 168, 168];
+/// KDE's table at 1, 1.25 and 1.5, the same font: seven rows 24 high (the probes' outputs at
+/// those scales, `out_p10_ends_*_x1*`).
+const KDE_TABLE_AT_ONE: u8 = 168;
+
+/// The height of each row of the grid at the scale `scale`, the theme's rows being `row` high:
+/// below 1, where the probes read KDE's table at that scale and the theme's rows are as high as
+/// KDE's at 1 ([`KDE_TABLE_AT_ONE`]), a seventh of KDE's table there; else `row`. At a scale
+/// the probes did not read, or with rows of another height, KDE's table was not measured.
+pub(crate) fn row_height(scale: f64, row: f32) -> f64 {
+    let rows = (WEEKS + 1) as f64;
+    let own = f64::from(row);
+    if own * rows != f64::from(KDE_TABLE_AT_ONE) {
+        return own;
+    }
+    KDE_SCALES
+        .iter()
+        .zip(KDE_TABLES)
+        .find(|(at, _)| **at == scale)
+        .map_or(own, |(_, table)| f64::from(table) / rows)
+}
 
 /// The cells of a names' row `width` wide, each one's place from the table's left edge, column
 /// by column from the leading side, the order KDE paints them in, and the cell's width: from
@@ -559,7 +586,7 @@ impl Look {
         let mut line = None;
         if scale < 1.0 {
             let top = f64::from(rect.top().round() - panel.y.round());
-            let height = f64::from(rect.height());
+            let height = row_height(scale, self.row);
             for layer in names_below_one(scale, width, left, top, height, self.rtl) {
                 let place = egui::Rect::from_min_max(
                     egui::pos2(
@@ -718,7 +745,9 @@ pub(super) fn show(
 ) -> Option<Act> {
     let mut act = keys(ui, id, month);
     let rows = WEEKS.saturating_add(1) as f32;
-    let (_, rect) = ui.allocate_space(egui::vec2(width, rows * look.row));
+    // below scale 1 the rows of KDE's table where the probes read it
+    let height = row_height(stated_scale(ui.pixels_per_point()), look.row) as f32;
+    let (_, rect) = ui.allocate_space(egui::vec2(width, rows * height));
     let grid = ui.interact(rect, id, egui::Sense::focusable_noninteractive());
     let _ = ui.ctx().accesskit_node_builder(id, |node| {
         node.set_role(egui::accesskit::Role::Grid);
@@ -733,10 +762,10 @@ pub(super) fn show(
         ui.memory_mut(|m| m.set_focus_lock_filter(id, arrows));
     }
     let row = |n: usize| {
-        let top = rect.top() + n as f32 * look.row;
+        let top = rect.top() + n as f32 * height;
         egui::Rect::from_min_max(
             egui::pos2(rect.left(), top),
-            egui::pos2(rect.right(), top + look.row),
+            egui::pos2(rect.right(), top + height),
         )
     };
     // the days' ground under the names' row, whose cells' lower pen below scale 1 can reach the

@@ -7,7 +7,9 @@ use jiff::civil::{Date, date};
 use native_theme_egui::native_theme::{Direction, WidgetState};
 use native_theme_egui::to_color32;
 
-use crate::date_picker::{DatePickerButton, Ink, Layer, names_below_one, names_last_from_one};
+use crate::date_picker::{
+    DatePickerButton, Ink, Layer, names_below_one, names_last_from_one, row_height,
+};
 use crate::reads;
 
 /// A week's days, the calendar's columns.
@@ -886,14 +888,21 @@ impl Reading {
 /// to 0.02, the ground and the line ending on KDE's column, the line's row, its alpha and the
 /// ground under it in every column, and the rows wholly ground; the columns on a tie of Qt's
 /// doubles too (K386, KF-1.4, K387, P21d), where the fill is Qt's (`native_theme::qt_aliased_rect`); but the
-/// line's columns at 0.2 the head of `date_picker/names.txt` names `?`, the names' ink.
+/// line's columns at 0.2 the head of `date_picker/names.txt` names `?`, the names' ink. The
+/// rows are as high as the calendar lays them under kde-breeze ([`row_height`]), which is KDE's
+/// table's seventh in every reading.
 #[test]
-fn below_one_the_names_row_lays_kdes_cells() {
+fn below_one_the_names_row_lays_kdes_cells() -> TestResult {
+    let row = breeze_row()?;
     let mut wrong = Vec::new();
     let (mut read, mut columns) = (0, 0);
     for (line, _) in readings(Kind::Below) {
         let r = Reading::of(line);
-        let layers = names_below_one(r.scale, r.width, r.left, r.top, r.height, r.rtl);
+        let height = row_height(r.scale, row);
+        if height != r.height {
+            wrong.push(format!("{line}: rows {height} high, not {}", r.height));
+        }
+        let layers = names_below_one(r.scale, r.width, r.left, r.top, height, r.rtl);
         let g = &r.ground;
         for x in (g.first as i64 - 2)..=(g.last as i64 + 2) {
             let x = x as f64;
@@ -950,15 +959,89 @@ fn below_one_the_names_row_lays_kdes_cells() {
     assert!(wrong.is_empty(), "{} wrong: {wrong:#?}", wrong.len());
     assert_eq!(read, 692, "the readings below 1");
     assert_eq!(columns, 260_326, "the columns compared");
+    Ok(())
+}
+
+/// The height of the rows the calendar lays its days in at scale 1 under kde-breeze.
+fn breeze_row() -> Result<f32, String> {
+    let picker = Picker::of(installed_still(&breeze()), TODAY, |picker| picker);
+    let (monday, _) = picker.day(date(2026, 11, 30))?;
+    Ok(monday.height())
+}
+
+/// The sixteen columns of the review of round 2 (`reviews/egui-cal-2-review.md`, item 1) that
+/// Qt's fill decides by the rows' height: at the height the calendar lays below 1 under
+/// kde-breeze ([`row_height`]) each holds what KDE's holds in every reading of it, and at the
+/// calendar's own rows of 1 none does: 0.5 W 294 at x0 0, 2, 4, 6 and 8, columns 20 to 24,
+/// both ways; 0.3 W 296 at 0, column 88, the ground and the line, both ways; 0.5 right to left
+/// W 286 at 0, column 142, and W 292 at 0, column 145.
+#[test]
+fn the_rows_height_decides_kdes_tie_columns() -> TestResult {
+    let row = breeze_row()?;
+    // the scale, right to left, the table's width and left edge, the line, the column
+    let mut cases = Vec::new();
+    for rtl in [false, true] {
+        for (left, column) in [
+            (0.0, 20.0),
+            (2.0, 21.0),
+            (4.0, 22.0),
+            (6.0, 23.0),
+            (8.0, 24.0),
+        ] {
+            cases.push((0.5, rtl, 294.0, left, false, column));
+        }
+        for line in [false, true] {
+            cases.push((0.3, rtl, 296.0, 0.0, line, 88.0));
+        }
+    }
+    cases.push((0.5, true, 286.0, 0.0, false, 142.0));
+    cases.push((0.5, true, 292.0, 0.0, false, 145.0));
+    assert_eq!(cases.len(), 16);
+    let mut wrong = Vec::new();
+    for (scale, rtl, width, left, line, column) in cases {
+        let case = format!("{scale} {rtl} {width}@{left}, the line {line}, column {column}");
+        let found: Vec<Reading> = readings(Kind::Below)
+            .map(|(text, _)| Reading::of(text))
+            .filter(|r| r.scale == scale && r.rtl == rtl && r.width == width && r.left == left)
+            .collect();
+        if found.is_empty() {
+            wrong.push(format!("{case}: no reading"));
+        }
+        for r in found {
+            let (read, outside) = if line {
+                (
+                    r.line.as_ref().ok_or(format!("{case}: no line"))?,
+                    &[0.0, 0.0][..],
+                )
+            } else {
+                (&r.ground, &[0.0][..])
+            };
+            let want = read.at(column, outside).ok_or(format!("{case}: `?`"))?;
+            let share = |height: f64| {
+                let layers = names_below_one(scale, width, left, r.top, height, rtl);
+                laid(&layers, column, read.row)[if line { 2 } else { 1 }]
+            };
+            let (kdes, own) = (share(row_height(scale, row)), share(f64::from(row)));
+            if (kdes - want[0]).abs() > 0.02 || (own - want[0]).abs() <= 0.02 {
+                wrong.push(format!(
+                    "{case}: {kdes:.3} at KDE's height, {own:.3} at {row}, KDE {want:?}"
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
 }
 
 /// Below scale 1 the calendar paints its names' row as the layers of [`names_below_one`] say,
 /// in their order, each on its whole device pixels from the popup panel's corner, in the names'
-/// ground or the line at the layer's alpha, for the table it lays out, both ways, at scales from
-/// 0.9 to 0.3; and what the layers leave of the row is the view's ground.
+/// ground or the line at the layer's alpha, for the table it lays out, its rows as high as
+/// [`row_height`] says, both ways, at scales from 0.9 to 0.3; and what the layers leave of the
+/// row is the view's ground.
 #[test]
 fn below_one_the_calendar_paints_the_names_layers() -> TestResult {
     use native_theme_egui::native_theme::MotionPreference;
+    let at_one = breeze_row()?;
     let r = light(&breeze());
     let ink = |color: Option<native_theme_egui::native_theme::Color>| {
         color.map(to_color32).ok_or("no colour")
@@ -994,12 +1077,18 @@ fn below_one_the_calendar_paints_the_names_layers() -> TestResult {
                 .min_by(|a, b| a.area().total_cmp(&b.area()))
                 .ok_or(format!("no panel at {ppp}, {rtl}"))?;
             let scale: f64 = ppp.to_string().parse()?;
+            let height = row_height(scale, at_one);
+            if (f64::from(monday.height()) - height).abs() > 1e-4 {
+                wrong.push(format!(
+                    "{rtl} at {ppp}: rows {monday:?}, not {height} high"
+                ));
+            }
             let layers = names_below_one(
                 scale,
                 f64::from(row.right().round() - row.left().round()),
                 f64::from(row.left().round() - panel.left().round()),
                 f64::from(row.top().round() - panel.top().round()),
-                f64::from(row.height()),
+                height,
                 rtl,
             );
             let origin = (
