@@ -544,3 +544,52 @@ fn without_a_gap_the_control_is_as_today() -> TestResult {
     assert_eq!(control.width, sum + gaps + frame.x());
     Ok(())
 }
+
+/// Today's track draws its shadow with the spread of the theme's first
+/// outer layer of `segmented_control.track`, which iced's `Shadow` does
+/// not hold: under every preset, light and dark (none states a spread
+/// other than 0 today), and under adwaita given an inner layer and an
+/// outer one of spread 3, which it draws with 3; with no outer layer it
+/// draws no shadow.
+#[test]
+fn todays_track_keeps_its_shadows_spread() -> TestResult {
+    use native_theme::{PartPatch, SegmentedControlRule, ShadowLayer, ThemePatch};
+    let layer = |inset| ShadowLayer {
+        offset_x: 1.0,
+        offset_y: 2.0,
+        blur: 8.0,
+        spread: 3.0,
+        color: native_theme::Color::new(0.0, 0.0, 0.0, 0.3),
+        inset,
+    };
+    let patched = native_theme::Theme::preset(Preset::Adwaita)
+        .with_patch(
+            ThemePatch::new().segmented_control(SegmentedControlRule::new().track(
+                PartPatch::new().shadows(Some(std::sync::Arc::from([layer(true), layer(false)]))),
+            )),
+        )
+        .resolve(&ThemeContext::light());
+    let mut themes = vec![("patched adwaita".to_owned(), patched.clone())];
+    for &preset in Preset::ALL {
+        for context in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = native_theme::Theme::preset(preset).resolve(&context);
+            themes.push((format!("{preset:?}"), r));
+        }
+    }
+    for (name, r) in &themes {
+        let style = crate::styles::segmented_control(r, false)?(&iced_core::Theme::Light);
+        let spread = track_spread(r);
+        let drawn = track_look(&style, spread).shadows();
+        match (spread, style.shadow.color.a > 0.0) {
+            (Some(spread), true) => {
+                let got = drawn.first().map(|layer| layer.spread);
+                assert_eq!(got, Some(spread), "{name}");
+            }
+            _ => assert!(drawn.is_empty(), "{name}: {drawn:?}"),
+        }
+    }
+    let style = crate::styles::segmented_control(&patched, false)?(&iced_core::Theme::Light);
+    let drawn = track_look(&style, track_spread(&patched)).shadows();
+    assert_eq!(drawn.first().map(|layer| layer.spread), Some(3.0));
+    Ok(())
+}

@@ -307,30 +307,45 @@ fn floored(value: f32, min: Option<f32>) -> f32 {
     min.map_or(value, |min| value.max(min))
 }
 
-/// Today's track in `style` on `bounds`, the control's box, drawn by the
-/// painter as a part of the widget, on its device span below scale 1.
-pub(crate) fn paint_track<Renderer: iced_core::Renderer>(
+/// Today's track in `style` on `bounds`, the control's box, its shadow
+/// `spread` ([`track_spread`]), drawn by the painter as a part of the
+/// widget, on its device span below scale 1.
+fn paint_track<Renderer: iced_core::Renderer>(
     renderer: &mut Renderer,
     bounds: Rectangle,
     style: &container::Style,
+    spread: Option<f32>,
 ) {
     crate::scale::with_widget(bounds, || {
-        paint_part(renderer, bounds, &track_look(style));
+        paint_part(renderer, bounds, &track_look(style, spread));
     });
+}
+
+/// The spread of the first outer layer of `segmented_control.track`'s
+/// shadows, the layer [`crate::styles::segmented_control`] gives as iced's
+/// `Shadow`; `None` where the theme states no such layer.
+fn track_spread(r: &ResolvedTheme) -> Option<f32> {
+    let track = r.segmented_control.track(WidgetState::NONE);
+    track
+        .shadows
+        .as_deref()
+        .filter(|_| track.stated.contains(native_theme::PartStated::SHADOWS))
+        .and_then(|layers| layers.iter().find(|layer| !layer.inset))
+        .map(|layer| layer.spread)
 }
 
 /// Today's track as the painter draws it: the fill, the border inside the
 /// bounds, as iced's container lays them, and the shadow the style gives
-/// (the theme's outer layer, `mapping::styles`'s `shadow`), where it shows,
-/// with no spread, as iced's `Shadow` holds none.
-fn track_look(style: &container::Style) -> Look {
+/// (the theme's outer layer, `mapping::styles`'s `shadow`), where it shows
+/// and its layer's `spread`, which iced's `Shadow` does not hold, is known.
+fn track_look(style: &container::Style, spread: Option<f32>) -> Look {
     let shadow = style.shadow;
-    let shadows: Arc<[native_theme::ShadowLayer]> = if shadow.color.a > 0.0 {
-        Arc::from([native_theme::ShadowLayer {
+    let shadows: Arc<[native_theme::ShadowLayer]> = match spread {
+        Some(spread) if shadow.color.a > 0.0 => Arc::from([native_theme::ShadowLayer {
             offset_x: shadow.offset.x,
             offset_y: shadow.offset.y,
             blur: shadow.blur_radius,
-            spread: 0.0,
+            spread,
             color: native_theme::Color::new(
                 shadow.color.r,
                 shadow.color.g,
@@ -338,9 +353,8 @@ fn track_look(style: &container::Style) -> Look {
                 shadow.color.a,
             ),
             inset: false,
-        }])
-    } else {
-        Arc::from([])
+        }]),
+        _ => Arc::from([]),
     };
     Look::of_style(style.background, style.border, shadows, LineAlign::Inside)
 }
@@ -382,9 +396,11 @@ pub struct Segmented<'a, Message, Renderer> {
 }
 
 /// The style functions of today's control: the track and the separators,
-/// enabled and disabled, and each segment's.
+/// enabled and disabled, and each segment's; the spread of the track's
+/// shadow, which iced's `Shadow` does not hold.
 struct Today<'a> {
     track: [BoxStyle<'a>; 2],
+    spread: Option<f32>,
     separator: [BoxStyle<'a>; 2],
     segments: Vec<SegmentStyle<'a>>,
 }
@@ -429,6 +445,7 @@ where
                     boxed(crate::styles::segmented_control(r, false)?),
                     boxed(crate::styles::segmented_control(r, true)?),
                 ],
+                spread: track_spread(r),
                 separator: [
                     boxed(crate::styles::segment_separator(r, false)?),
                     boxed(crate::styles::segment_separator(r, true)?),
@@ -908,7 +925,7 @@ where
             }
             (None, Some(today)) => {
                 if let Some(track) = today.track.get(disabled) {
-                    paint_track(renderer, layout.bounds(), &track(theme));
+                    paint_track(renderer, layout.bounds(), &track(theme), today.spread);
                 }
                 let line = today.separator.get(disabled).map(|line| line(theme));
                 let width = self.look.track.separator;

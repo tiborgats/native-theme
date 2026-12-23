@@ -353,7 +353,7 @@ impl Look {
     }
 
     /// The look's shadows, shared.
-    #[cfg(feature = "iced_aw")]
+    #[cfg(any(test, feature = "iced_aw"))]
     pub(crate) fn shadows(&self) -> Arc<[ShadowLayer]> {
         Arc::clone(&self.shadows)
     }
