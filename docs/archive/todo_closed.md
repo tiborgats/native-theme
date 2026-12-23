@@ -3419,6 +3419,27 @@ and many have since drifted, as the archive's [README](README.md) warns.
       `every_line_lies_inside_its_part_over_the_fill_its_align_says`), iced (811114ea7,
       `a_parts_fill_ends_where_its_line_is_aligned`).
 
+- [x] [error 0.8.3] (limits, design run 13: A part a toolkit's own widget draws ends its fill where the
+      toolkit does) the connectors' toolkit-drawn parts: A part a toolkit's own widget draws ends its fill
+      where the toolkit does. Under an opaque line the corner pixels it covers partly differ from Breeze. Fill
+      under the whole line (gpui's quad, iced on tiny-skia): a button up to 20 steps on 56 px, a slider's
+      handle 37 on 96, a selected row 83 on 64, a pressed menu item 71 on 64, a field 7 on 40, a panel on its
+      window 9 on 40, on a contrasting ground 112 on 60. Fill to the line's inner edge (egui's rect, iced on
+      wgpu): 19 on 44, 35 on 73, 64 on 52, 56 on 52, 5 on 28, 7 on 18, 69 on 52 (the worst step and the most
+      pixels over 2 steps in any of the four runs). Under a translucent line the contract's one colour is
+      exact at scale 1 and one tone for Breeze's two at scale 2, about half the first way's figure (a hovered
+      scroll bar handle about 40 of 79; computed, not measured). Each connector lists the parts its own
+      painters do not reach. Crate: connectors; size by part; checked: design run 13
+      (`kde-measure/fill-extent/` `out_summary.txt`, the ways `inside` and `outside`); release in the sorting:
+      0.8.3. The connectors' own painters end the fill where `align` says (the row above, closed); the parts a
+      toolkit's own widget draws keep the toolkit's end: gpui's and iced's READMEs (*Limits*) list them with
+      K215's figures, egui's says egui ends a fill at the stroke's inner edge.
+  *Closed 2026-12-23, listed:* each connector's README lists the parts its toolkit's own widgets draw, with
+      K215's figures: gpui's and iced's (*Limits*), egui's (*Limits*, *Strokes & borders*: a button, a
+      slider's handle, a selected row, a pressed menu item, a text field, a panel). egui's are the toolkit's:
+      no egui setting moves where its own widgets end a fill, the `[toolkit]` entry (limits, design run 13:
+      Round the parts egui's own widgets draw the fill ends at the line's inner edge).
+
 - [x] [error 0.8.3] (limits, design run 15: The selected tab has a line under it) the connectors' tab bars:
       The selected tab has a line under it, or the toolkit's own outline, and an accent line with square ends.
       Breeze's selected tab is open at its bottom: a line on three sides, the upper corners 5, the lower

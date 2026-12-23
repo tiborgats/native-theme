@@ -313,6 +313,7 @@ upstream's widgets draw, inside the second row.
 |---|---|---|---|---|---|---|---|---|
 | the connectors' part painters | They read `align` as the line's place against the box | E | A `Center` or `Outside` line is drawn half or wholly outside the part (windows-11 today; kde-breeze from core C12 on); closed when each painter draws the line inside the box and the fill to the extent `align` names | connectors | M (each) | NEW | design run 13 (read: iced `src/paint.rs`, gpui `src/widgets/frame.rs` and `button.rs`, egui `src/mapping.rs`) | 0.8.3 |
 | the connectors' toolkit-drawn parts | A part a toolkit's own widget draws ends its fill where the toolkit does | E | Under an opaque line the corner pixels it covers partly differ from Breeze. Fill under the whole line (gpui's quad, iced on tiny-skia): a button up to 20 steps on 56 px, a slider's handle 37 on 96, a selected row 83 on 64, a pressed menu item 71 on 64, a field 7 on 40, a panel on its window 9 on 40, on a contrasting ground 112 on 60. Fill to the line's inner edge (egui's rect, iced on wgpu): 19 on 44, 35 on 73, 64 on 52, 56 on 52, 5 on 28, 7 on 18, 69 on 52 (the worst step and the most pixels over 2 steps in any of the four runs). Under a translucent line the contract's one colour is exact at scale 1 and one tone for Breeze's two at scale 2, about half the first way's figure (a hovered scroll bar handle about 40 of 79; computed, not measured). Each connector lists the parts its own painters do not reach | connectors | by part | NEW | design run 13 (`kde-measure/fill-extent/` `out_summary.txt`, the ways `inside` and `outside`) | 0.8.3 |
+| egui README, Limits (Strokes & borders) | Round the parts egui's own widgets draw the fill ends at the line's inner edge | U | Breeze fills to the line's centre (K215); egui's own widgets stop at its inner edge (a button, a slider's handle, a selected row, a pressed menu item, a text field, a panel), the figures the row above gives for egui's rect. egui 0.38.0 builds every frame's shape with `StrokeKind::Inside` (`containers/frame.rs`, `Frame::paint`; `widgets/checkbox.rs`, `widgets/slider_core.rs` and `ui.rs` the same), epaint 0.38.0 fills such a rect's path with the line laid inside it (`tessellator.rs`, `tessellate_rect`), and egui's `Style` has no stroke kind (`style/`), so no setting the connector writes moves the fill. Not tried: splitting each rectangle of a pass's shapes into a fill to the centre line and its line in the install plugin's output hook, as the widgets crate's own painters draw it: the shapes carry no mark of the widget that drew them, so it would reach the application's own rectangles too, whose fill egui ends at the inner edge. `[toolkit]` | egui | - | NEW | egui 0.38.0 `containers/frame.rs` and `style/`, epaint 0.38.0 `tessellator.rs` read; the figures: design run 13 (`kde-measure/fill-extent/` `out_summary.txt`, the way `inside`) | - |
 
 ## The egui connector's texts (2026-12-16)
 
@@ -439,10 +440,10 @@ edge is not sized.
 | E | 142 | 91 | 37 | 34 | 14 |
 | M | 36 | 29 | 24 | 4 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
-| U | 23 | 20 | 0 | 0 | 0 |
+| U | 24 | 21 | 0 | 0 | 0 |
 | D | 13 | 1 | 0 | 0 | 0 |
 | F | 34 | 12 | 0 | 1 | 0 |
-| all | 253 | 153 | 61 | 39 | 15 |
+| all | 254 | 154 | 61 | 39 | 15 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

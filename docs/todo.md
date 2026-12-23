@@ -5666,21 +5666,20 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `control`; design run 11b M4: the fade; the mechanism in Qt is not established; release in the sorting:
       -. `[toolkit]`: class U with no release, what was tried and what stopped it being the row's own (the
       rationale's C13).
-- [ ] [error 0.8.3] (limits, design run 13: A part a toolkit's own widget draws ends its fill where the
-      toolkit does) the connectors' toolkit-drawn parts: A part a toolkit's own widget draws ends its fill
-      where the toolkit does. Under an opaque line the corner pixels it covers partly differ from Breeze. Fill
-      under the whole line (gpui's quad, iced on tiny-skia): a button up to 20 steps on 56 px, a slider's
-      handle 37 on 96, a selected row 83 on 64, a pressed menu item 71 on 64, a field 7 on 40, a panel on its
-      window 9 on 40, on a contrasting ground 112 on 60. Fill to the line's inner edge (egui's rect, iced on
-      wgpu): 19 on 44, 35 on 73, 64 on 52, 56 on 52, 5 on 28, 7 on 18, 69 on 52 (the worst step and the most
-      pixels over 2 steps in any of the four runs). Under a translucent line the contract's one colour is
-      exact at scale 1 and one tone for Breeze's two at scale 2, about half the first way's figure (a hovered
-      scroll bar handle about 40 of 79; computed, not measured). Each connector lists the parts its own
-      painters do not reach. Crate: connectors; size by part; checked: design run 13
-      (`kde-measure/fill-extent/` `out_summary.txt`, the ways `inside` and `outside`); release in the sorting:
-      0.8.3. The connectors' own painters end the fill where `align` says (the row above, closed); the parts a
-      toolkit's own widget draws keep the toolkit's end: gpui's and iced's READMEs (*Limits*) list them with
-      K215's figures, egui's says egui ends a fill at the stroke's inner edge.
+- [ ] [toolkit] (limits, design run 13: Round the parts egui's own widgets draw the fill ends at the line's
+      inner edge) egui README, Limits (Strokes & borders): Round the parts egui's own widgets draw the fill
+      ends at the line's inner edge. Breeze fills to the line's centre (K215); egui's own widgets stop at its
+      inner edge (a button, a slider's handle, a selected row, a pressed menu item, a text field, a panel),
+      the figures design run 13 gives for egui's rect. egui 0.38.0 builds every frame's shape with
+      `StrokeKind::Inside` (`containers/frame.rs`, `Frame::paint`; `widgets/checkbox.rs`,
+      `widgets/slider_core.rs` and `ui.rs` the same), epaint 0.38.0 fills such a rect's path with the line
+      laid inside it (`tessellator.rs`, `tessellate_rect`), and egui's `Style` has no stroke kind (`style/`),
+      so no setting the connector writes moves the fill. Not tried: splitting each rectangle of a pass's
+      shapes into a fill to the centre line and its line in the install plugin's output hook: the shapes
+      carry no mark of the widget that drew them, so it would reach the application's own rectangles too.
+      Crate: egui; size -; checked: egui 0.38.0 `containers/frame.rs` and `style/`, epaint 0.38.0
+      `tessellator.rs` read; release in the sorting: -. `[toolkit]`: class U with no release, what was tried
+      and what stopped it being the row's own (the rationale's C13).
 - [ ] [measure 0.8.4] (limits, design run 15: Ctrl with an arrow key and Page Up or Down step 10) the
       connectors' number field, its keys and focus: Ctrl with an arrow key and Page Up or Down step 10, a step
       selects the whole number, and a press on an arrow gives the field the focus, under every theme. These
