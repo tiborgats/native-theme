@@ -1383,8 +1383,10 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   `widgets::menu::bar`, and one of `widgets::menu::panel` in an
   application's own `MenuBar` styled by `widgets::menu::style`, is laid as
   the drop-down's list, its rows moved with its panel and as much wider,
-  the pointer meeting them where they are drawn; which row's submenu the
-  pointer opens follows where `iced_aw` laid the rows, less than a
+  the pointer meeting them where they are drawn, and a bar's menus open
+  the submenu of the row drawn under the pointer; in the menu of
+  `widgets::menu::panel` in an application's own bar, which row's submenu
+  the pointer opens follows where `iced_aw` laid the rows, less than a
   physical pixel off. The line after a header's last section is the
   header's empty rest's own, on its first column, at every scale. From
   right to left a header's sections, their titles and arrows, are drawn

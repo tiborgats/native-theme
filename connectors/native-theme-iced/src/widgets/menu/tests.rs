@@ -2261,7 +2261,7 @@ fn below_one_an_own_bars_menu_is_laid_as_a_window() -> TestResult {
     let r = kde();
     let file = Item::with_menu(
         iced_widget::button(title("File")).on_press(()),
-        panel(&r, file_rows(&r))?,
+        panel(&r, file_rows(&r))?.ok_or("no menu")?,
     );
     let element: El<'_> = MenuBar::new(vec![file]).style(style(&r)?).into();
     laid_as_a_window(element)
@@ -2323,26 +2323,156 @@ fn below_one_the_pointer_meets_the_rows_as_drawn() -> TestResult {
     Err("no padding moves the panel down".into())
 }
 
+/// The title a bar draws open: `None` while the bar is closed; `Err` where
+/// the window holds no enabled bar.
+fn open_title(window: &Window<'_>) -> Result<Option<usize>, &'static str> {
+    fn find(tree: &Tree) -> Option<Option<usize>> {
+        if tree.tag == tree::Tag::of::<Wait>() {
+            return Some(tree.state.downcast_ref::<Wait>().title);
+        }
+        tree.children.iter().find_map(find)
+    }
+    find(&window.tree).ok_or("no bar")
+}
+
 /// A title with no entries opens no menu, at a click and on a hover after
 /// another title's menu opened: `iced_aw` cannot lay out a menu with no
-/// entries (`Menu::layout` indexes its first entry).
+/// entries (`Menu::layout` indexes its first entry), and [`panel`] gives
+/// none. A click on it while the bar is closed opens the bar with no menu,
+/// that title drawn open, and a press off the bar closes it; a hover on it
+/// while File's menu is open closes File's menu, as `iced_aw` closes a menu
+/// the pointer leaves for the bar, and draws View open, and a press off the
+/// bar closes the bar then too.
 #[test]
 fn an_empty_menu_is_not_opened() -> TestResult {
     let r = kde();
+    assert!(panel::<(), iced::Renderer>(&r, Vec::new())?.is_none());
     let rows = vec![Entry::new(&r, "Open").on_press_maybe(Some(()))];
     let element = bar(&r, vec![(title("File"), rows), (title("View"), Vec::new())])?;
     let mut window = Window::new(framed(element, None), SIZE)?;
     let [file, view] = titles(&window)[..] else {
         return Err("not two titles".into());
     };
+    let off = Point::new(SIZE.width - 10.0, SIZE.height - 10.0);
+    let press_off = |window: &mut Window<'_>| {
+        let _ = send(
+            window,
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+            at(off),
+        );
+    };
     let _ = click(&mut window, view.center());
     assert_eq!(open(&mut window).len(), 0, "the empty title's menu");
+    assert_eq!(open_title(&window)?, Some(1), "View drawn open");
     let _ = shot_at(&mut window, 1.0);
+    press_off(&mut window);
+    assert_eq!(open_title(&window)?, None, "closed by a press off the bar");
     let _ = click(&mut window, file.center());
     assert_eq!(open(&mut window).len(), 1, "File's menu");
+    assert_eq!(open_title(&window)?, Some(0), "File drawn open");
     hover(&mut window, view.center());
     let _ = shot_at(&mut window, 1.0);
-    let _ = open(&mut window);
+    assert_eq!(open(&mut window).len(), 0, "no menu after the hover");
+    assert_eq!(
+        open_title(&window)?,
+        Some(1),
+        "View drawn open after the hover"
+    );
+    press_off(&mut window);
+    assert_eq!(open_title(&window)?, None, "closed by a press off the bar");
+    Ok(())
+}
+
+/// Below scale 1 the submenu a pointer opens in a bar's menu is that of the
+/// row drawn under it: on the strip between where `iced_aw` laid Old's
+/// foot and where Old is drawn, moved with the panel laid as a window, a
+/// click opens Old's submenu of two rows, not that of Recent, of one row,
+/// which `iced_aw` laid there.
+#[test]
+fn below_one_a_pointer_opens_the_submenu_of_the_row_drawn_under_it() -> TestResult {
+    let r = kde();
+    let look = menu_look(&r)?;
+    let scale = 0.75_f32;
+    let s = crate::scale::device_scale(scale);
+    let row = |label: &str| Entry::new(&r, label).on_press_maybe(Some(()));
+    for top in [20.0_f32, 21.0, 22.0, 23.0] {
+        let rows = vec![
+            row("Open"),
+            Entry::new(&r, "Old").submenu(vec![row("a"), row("b")]),
+            Entry::new(&r, "Recent").submenu(vec![row("c")]),
+            row("Quit"),
+        ];
+        let element = bar(&r, vec![(title("File"), rows)])?;
+        let mut window = Window::new(
+            iced_widget::container(element)
+                .padding(Padding {
+                    top,
+                    ..Padding::new(20.0)
+                })
+                .into(),
+            SIZE,
+        )?;
+        let file = *titles(&window).first().ok_or("no title")?;
+        let _ = click(&mut window, file.center());
+        let menu = open(&mut window).into_iter().next().ok_or("not open")?;
+        let panel = menu.items.y - look.vertical[0];
+        let moved = ((s * f64::from(panel) + 0.5).floor() / s) as f32 - panel;
+        if moved < 0.3 {
+            continue;
+        }
+        let old = *menu.rows.get(1).ok_or("no row")?;
+        let point = Point::new(old.center_x(), old.y + old.height + moved / 2.0);
+        let _ = shot_at(&mut window, scale);
+        let _ = click(&mut window, point);
+        let menus = open(&mut window);
+        let sub = menus.get(1).ok_or("no submenu open")?;
+        assert_eq!(sub.rows.len(), 2, "Old's submenu, not Recent's");
+        return Ok(());
+    }
+    Err("no padding moves the panel down".into())
+}
+
+/// The menu of [`panel`] in an application's bar, taller than the window,
+/// scrolled past all it drew in one step: its panel is painted in the next
+/// frame too, its line on the column left of which the window's ground
+/// lies.
+#[test]
+fn a_panel_scrolled_past_its_last_frame_is_painted() -> TestResult {
+    let r = kde();
+    let rows = (0..40)
+        .map(|i| Entry::new(&r, &format!("Row {i}")).on_press_maybe(Some(())))
+        .collect();
+    let file = Item::with_menu(
+        iced_widget::button(title("File")).on_press(()),
+        panel(&r, rows)?.ok_or("no menu")?,
+    );
+    let element = MenuBar::new(vec![file]).style(style(&r)?);
+    let padded = iced_widget::container(element).padding(20.0);
+    let mut window = Window::new(padded.into(), SIZE)?;
+    let file = *titles(&window).first().ok_or("no title")?;
+    let _ = click(&mut window, file.center());
+    let menu = open(&mut window).into_iter().next().ok_or("not open")?;
+    assert!(menu.items.height > 2.0 * SIZE.height, "{:?}", menu.items);
+    assert!(menu.items.x >= 1.0, "{:?}", menu.items);
+    let _ = shot_at(&mut window, 1.0);
+    let over = Point::new(menu.items.center_x(), SIZE.height / 2.0);
+    let _ = send(
+        &mut window,
+        Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Lines { x: 0.0, y: -100.0 },
+        }),
+        at(over),
+    );
+    let shot = shot_at(&mut window, 1.0);
+    let x = menu.items.x as u32;
+    let y = (SIZE.height / 2.0) as u32;
+    let line = window.pixel(&shot, 1.0, x, y).ok_or("no pixel")?;
+    let ground = window.pixel(&shot, 1.0, x - 1, y).ok_or("no pixel")?;
+    let differ = line.iter().zip(ground).map(|(a, b)| a.abs_diff(b)).max();
+    assert!(
+        differ > Some(10),
+        "the line {line:?} as the ground {ground:?}: no panel"
+    );
     Ok(())
 }
 

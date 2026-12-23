@@ -7933,7 +7933,12 @@ fn page_menu(state: &State) -> Element<'_, Message> {
         }
     };
     let window = drawn_fill(&r.window.frame(native_theme::WindowState::default()));
-    MenuBar::new(vec![Item::with_menu(caret, panel)])
+    // Every page is a row, so the menu has entries.
+    let item = match panel {
+        Some(panel) => Item::with_menu(caret, panel),
+        None => Item::new(caret),
+    };
+    MenuBar::new(vec![item])
         .style(move |theme: &Theme, status| {
             let style = style(theme, status);
             iced_aw::style::menu_bar::Style {
