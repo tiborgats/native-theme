@@ -2448,6 +2448,19 @@ fn below_one_gpui_lays_each_length_on_a_device_pixel(cx: &mut TestAppContext) {
     assert_eq!((top, bottom - top), (0., 11.), "23 high at 0.5");
 }
 
+/// `device_scale` gives the shortest decimal of gpui's `f32` scale, as its
+/// own shortest form read back as a double does (review 15, minor 5: with
+/// no string): every scale of thousandths from 0.001 to 4 and some of
+/// gpui's ratios.
+#[test]
+fn device_scale_is_the_scales_shortest_decimal() {
+    let ratios = [2.0_f32 / 3.0, 1.0 / 3.0, 4.0 / 3.0, 0.1 + 0.2, 1.0 / 7.0];
+    for scale in (1..=4000).map(|k| k as f32 / 1000.0).chain(ratios) {
+        let read = scale.to_string().parse::<f64>().ok();
+        assert_eq!(Some(super::frame::device_scale(scale)), read, "{scale}");
+    }
+}
+
 /// The trial of the limits row 'gpui places a glyph on a whole device row'
 /// (probe G3, KG-3.1): KDE places K269's title ink continuously, at s × its
 /// logical place, where gpui lays the text's box on a device pixel and

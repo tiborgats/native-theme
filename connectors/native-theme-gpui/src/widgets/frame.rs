@@ -1381,12 +1381,21 @@ pub(crate) fn thin_pen(origin: f32, centre: f32, width: f32, scale: f32) -> Opti
 /// pixels taken from KDE needs it: at a product such as 0.9 × 60 the two lie
 /// on either side of a whole device pixel (probe P18's readings below 1: by
 /// the `f32`'s own value 28 of 1,144 ends of the calendar's names' row and
-/// 152 of 572 of its rows move by one, by this none).
+/// 152 of 572 of its rows move by one, by this none). The decimal is found
+/// by its digits after the point, the fewest that give the `f32` back, as
+/// `f32`'s own shortest form, with no string; past nine digits the `f32`'s
+/// own value.
 pub(crate) fn device_scale(scale: f32) -> f64 {
-    match scale.to_string().parse::<f64>() {
-        Ok(stated) => stated,
-        Err(_) => f64::from(scale),
+    let wide = f64::from(scale);
+    let mut tens = 1.0_f64;
+    for _ in 0..=9 {
+        let stated = (wide * tens).round() / tens;
+        if stated as f32 == scale {
+            return stated;
+        }
+        tens *= 10.0;
     }
+    wide
 }
 
 /// The colour and width of a line drawn on all four sides in one colour and
