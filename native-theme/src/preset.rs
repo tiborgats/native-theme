@@ -2526,6 +2526,28 @@ mod tests {
         }
     }
 
+    /// The row reveal wait is KDE's measured rule (KQ-6.4), stated wherever the double-click
+    /// interval is: of the bundled presets only kde-breeze states the interval, 400 ms (K83),
+    /// and so the wait, 500 ms.
+    #[test]
+    fn only_kde_breeze_states_the_row_reveal_wait() {
+        for preset in Preset::ALL {
+            for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+                let t = Theme::preset(*preset).resolve(&ctx);
+                let kde = *preset == Preset::KdeBreeze;
+                assert_eq!(
+                    (t.timings.double_click_ms, t.timings.row_reveal_wait_ms()),
+                    if kde {
+                        (Some(400), Some(500))
+                    } else {
+                        (None, None)
+                    },
+                    "{preset:?}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn the_theme_with_nothing_stated_states_nothing() {
         use crate::query::ButtonQuery;

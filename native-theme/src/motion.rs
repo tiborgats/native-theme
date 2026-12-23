@@ -161,6 +161,33 @@ pub struct UiTimings {
     pub spin_repeat_interval_ms: Option<u32>,
 }
 
+/// What KDE's list and table views wait beyond the double-click interval
+/// before they scroll a pressed, partly shown row whole, in milliseconds.
+// KQ-6.4 (probe Q6, real input, measured): the scroll comes on a coarse Qt timer of the interval +
+// 100 ms started at the press, at the intervals 250, 400 and 900 (333 to 371, 475 to 527 and 950 to
+// 1052 ms after the press)
+const KDE_ROW_REVEAL_EXTRA_MS: u32 = 100;
+
+impl UiTimings {
+    /// The wait after a press on a partly shown row of a list or a table
+    /// before the view scrolls that row whole, counted from the press, in
+    /// milliseconds: KDE's measured rule, the double-click interval plus 100
+    /// ms (probe Q6, KQ-6.4: about 350, 500 and 1000 ms at the intervals 250,
+    /// 400 and 900, on Qt's coarse timer, ± 5 %). A further press that is no
+    /// double click starts the wait anew; a double click on the row ends it
+    /// with nothing scrolled.
+    ///
+    /// `None` where [`double_click_ms`](Self::double_click_ms) is not stated:
+    /// the toolkit's own rule. Of the bundled presets only `kde-breeze` states
+    /// the interval; no other platform's wait was measured, so a theme file
+    /// that states the interval for another platform takes KDE's rule.
+    #[must_use]
+    pub fn row_reveal_wait_ms(&self) -> Option<u32> {
+        self.double_click_ms
+            .map(|ms| ms.saturating_add(KDE_ROW_REVEAL_EXTRA_MS))
+    }
+}
+
 /// The time a tooltip stays longer for each character of a long text: it
 /// stays `tooltip_hide_ms + ms × (characters − after_chars)` where it has
 /// more than `after_chars`.
@@ -262,6 +289,24 @@ mod tests {
         assert_eq!(c.blink_off_ms, None);
         assert_eq!(c.blink_timeout_ms, None);
         assert_eq!(c.shape, None);
+    }
+
+    /// Probe Q6 (KQ-6.4): the row reveal wait is the double-click interval plus 100 ms, about
+    /// 350, 500 and 1000 ms at 250, 400 and 900; unstated without an interval.
+    #[test]
+    fn the_row_reveal_wait_is_the_interval_and_100_ms() {
+        let wait = |double_click_ms| {
+            UiTimings {
+                double_click_ms,
+                ..UiTimings::default()
+            }
+            .row_reveal_wait_ms()
+        };
+        assert_eq!(wait(Some(250)), Some(350));
+        assert_eq!(wait(Some(400)), Some(500));
+        assert_eq!(wait(Some(900)), Some(1000));
+        assert_eq!(wait(Some(u32::MAX)), Some(u32::MAX));
+        assert_eq!(wait(None), None);
     }
 
     #[test]
