@@ -885,9 +885,9 @@ impl<S: TableSource> TableMirror<S> {
         let double = left && press.click_count == 2;
         if control && chosen {
             table.clear_selection(cx);
-        } else if !cells {
-            table.set_selected_row(row, cx);
-        } else if chosen && plain && !double && !table.row_header && table.row_selectable {
+        } else if !cells
+            || (chosen && plain && !double && !table.row_header && table.row_selectable)
+        {
             table.set_selected_row(row, cx);
         } else {
             table.set_selected_cell(row, laid, cx);

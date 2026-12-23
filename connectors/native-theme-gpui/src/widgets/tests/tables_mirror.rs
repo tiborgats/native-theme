@@ -1297,7 +1297,7 @@ fn a_press_on_no_cell_and_replaced_rows(base: &mut TestAppContext) {
     cx.simulate_keystrokes("down");
     redraw(cx);
     assert_eq!(mirrors_current(cx, &held), Some((1, 0)));
-    state.update(cx, |table, cx| TableMirror::rows_replaced(table, cx));
+    state.update(cx, TableMirror::rows_replaced);
     redraw(cx);
     assert_eq!(mirrors_current(cx, &held), None, "replaced rows");
     assert_eq!(selection_of(cx, &held), Nothing, "replaced rows");
@@ -3356,7 +3356,7 @@ fn replaced_rows_clear_the_selection_and_keep_the_scroll(base: &mut TestAppConte
         (down / high).round()
     };
     assert_eq!(scrolled(cx), 1.0, "Page Down");
-    state.update(cx, |table, cx| TableMirror::rows_replaced(table, cx));
+    state.update(cx, TableMirror::rows_replaced);
     let (at, selection, _) = shown_rows(cx, &state);
     assert_eq!((at, selection), (None, Nothing), "replaced");
     assert_eq!(scrolled(cx), 1.0, "replaced");
