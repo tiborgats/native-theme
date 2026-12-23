@@ -377,6 +377,48 @@ fn the_right_and_middle_buttons_press_as_a_lists() -> TestResult {
     Ok(())
 }
 
+/// A press on a row the panel shows in part chooses it and scrolls
+/// nothing, then or later: the wait a list's and a table's press start
+/// (KP-1, R1) was measured on a list and a table, not on a side bar (the
+/// ruling on the probes P1 to P8, section 2.1), and a side bar starts none.
+#[test]
+fn a_press_on_a_row_shown_in_part_scrolls_nothing_later() -> TestResult {
+    let r = kde();
+    let ms = r.timings.double_click_ms.ok_or("no interval")?;
+    let interval = iced_core::time::Duration::from_millis(u64::from(ms));
+    let (mut window, chosen) = twenty(&r)?;
+    let start = iced_core::time::Instant::now();
+    let _ = window.redraw_at(start);
+    let (bar, nodes) = nodes(&window);
+    let [_, _, bottom, _] = side_bar_look(&r, true)?.view.inset;
+    let foot = bar.y + bar.height - bottom;
+    let (i, row) = (nodes.iter().map(Layout::bounds).enumerate())
+        .find(|(_, row)| row.y < foot && row.y + row.height > foot)
+        .ok_or("no row shown in part")?;
+    let point = Point::new(row.center_x(), row.y + 1.0);
+    let _ = send(
+        &mut window,
+        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+        at(point),
+    );
+    let _ = send(
+        &mut window,
+        Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+        at(point),
+    );
+    assert_eq!(*chosen.borrow(), vec![i]);
+    let offset = |window: &Window<'_>| {
+        (window.tree.children.first())
+            .and_then(crate::widgets::scroll::offset_of)
+            .map(|offset| offset.y)
+    };
+    for when in [start, start + interval, start + interval + interval] {
+        let _ = window.redraw_at(when);
+        assert_eq!(offset(&window), Some(0.0), "{when:?}");
+    }
+    Ok(())
+}
+
 /// Twenty rows of [`label`] in [`SIZE`]'s side bar.
 fn twenty(r: &ResolvedTheme) -> Result<(Window<'static>, Chosen), Box<dyn std::error::Error>> {
     bar_of(

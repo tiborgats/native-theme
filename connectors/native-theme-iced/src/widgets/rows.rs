@@ -10,7 +10,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use iced_core::layout::{self, Layout};
-use iced_core::time::Instant;
+use iced_core::time::{Duration, Instant};
 use iced_core::widget::operation::Focusable as _;
 use iced_core::widget::{self, Operation, Tree, tree};
 use iced_core::{
@@ -225,6 +225,19 @@ pub(crate) struct Current {
     spans: Vec<(f32, f32)>,
     /// The rows' keys [`Self::spans`] were laid for.
     laid: Option<Vec<u64>>,
+    /// The wait a press on a row started ([`Self::press`]): when it ends,
+    /// none until the first frame after the press.
+    wait: Option<Option<Instant>>,
+}
+
+/// Where the wait a press on a row started stands at a frame
+/// ([`Current::waited`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Waited {
+    /// It runs until then.
+    Until(Instant),
+    /// It ended at this frame: the row current now is shown whole.
+    Ended,
 }
 
 impl Current {
@@ -291,6 +304,33 @@ impl Current {
     /// Whether the last [`Self::follow`] left no row current.
     pub(crate) fn is_none(&self) -> bool {
         self.row.is_none()
+    }
+
+    /// A press on an enabled row, the theme stating a double-click interval
+    /// where `timed`: the press scrolls nothing and starts a wait, anew
+    /// where one runs, at whose end the row current then is shown whole, as
+    /// KDE's list and table views do (kde-more.md K303, KP-1; the ruling on
+    /// the probes, R1). Counted from the first frame after the press.
+    pub(crate) fn press(&mut self, timed: bool) {
+        self.wait = timed.then_some(None);
+    }
+
+    /// The wait [`Self::press`] started, at a frame drawn at `now`, the
+    /// theme's double-click interval `interval`: when it ends where it
+    /// runs on, [`Waited::Ended`] once at the frame where it has ended;
+    /// none where none runs.
+    pub(crate) fn waited(&mut self, now: Instant, interval: Duration) -> Option<Waited> {
+        let end = match self.wait? {
+            Some(end) => end,
+            None => now.checked_add(interval)?,
+        };
+        if now < end {
+            self.wait = Some(Some(end));
+            Some(Waited::Until(end))
+        } else {
+            self.wait = None;
+            Some(Waited::Ended)
+        }
     }
 
     /// The row made current where the current row was removed, which the
@@ -869,6 +909,17 @@ pub(crate) struct RowsLook {
     pub(crate) rtl: bool,
     /// The keys the view answers.
     pub(crate) keys: Keys,
+    /// How long after a press on a row the row current then is shown
+    /// whole ([`Current::press`]): `timings.double_click_ms`; none where
+    /// the theme states none, and in a side bar (not measured there).
+    pub(crate) double_click: Option<Duration>,
+}
+
+/// `timings.double_click_ms` of `r`, where stated: how long after a press
+/// on a row a list or a table shows the row current then whole
+/// ([`Current::press`]).
+pub(crate) fn double_click(r: &ResolvedTheme) -> Option<Duration> {
+    (r.timings.double_click_ms).map(|ms| Duration::from_millis(u64::from(ms)))
 }
 
 /// A view of `rows` and `headers` drawn in `look`: the frame round a
@@ -1398,6 +1449,10 @@ where
         }
         if let Some(row) = pressed {
             state.current.set(row);
+            if list {
+                state.current.press(self.look.double_click.is_some());
+                shell.request_redraw();
+            }
         }
         let side_bar = self.look.keys == Keys::SideBar;
         if side_bar && let Some(row) = pressed {
@@ -1509,6 +1564,15 @@ where
         if let Event::Window(window::Event::RedrawRequested(now)) = event {
             let shown = (focus.field && focus.window, over);
             self.look.frame.frame(&mut state.fades, shown, *now, shell);
+            if let Some(interval) = self.look.double_click {
+                match state.current.waited(*now, interval) {
+                    Some(Waited::Until(end)) => shell.request_redraw_at(end),
+                    Some(Waited::Ended) => {
+                        reveal = reveal.or(self.current(state).map(|row| (row, None)));
+                    }
+                    None => {}
+                }
+            }
         }
         // Where a row's place before a change of the rows is not known, its
         // place now.

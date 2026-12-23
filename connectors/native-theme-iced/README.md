@@ -394,7 +394,9 @@ let controls: Column<'_, Message> = column![
   (`section`), `sidebar.width` wide where stated. A press chooses a row and
   takes the focus; a right or middle press as a list's (K300, measured on
   a list, not on the page list): it chooses the row and goes on to what is
-  round the bar. Up, Down, Home and End move the selection and scroll it
+  round the bar. A press scrolls nothing, then or later: the wait after
+  which a list or a table shows its current row whole (K303, KP-1) was
+  measured on those, not on the page list. Up, Down, Home and End move the selection and scroll it
   into view. Rows past the panel's end scroll in the crate's scroll area,
   inside the panel's line and padding. The rows are
   drawn unfocused while the bar lacks the focus, and the panel draws no
@@ -1337,13 +1339,22 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   view not scrolled, and is dropped where the rows are replaced,
   kde-more.md K275 (7), K289, K273 (5)); with `ListRow::key` or
   `Table::row_keys` it does as KDE's.
-- **A change of the rows right after a click:** a sort, a move or an
-  insert by the application does not scroll a `widgets::List` or
-  `widgets::Table` (kde-more.md K289, K285). In KDE the same change made
-  within about half a second of a click scrolls the current item into
-  view; 100 ms later in one run, or after a key, it does not, and two runs
-  of one case differed (K303). The window's length is not measured, so no
-  duration is stated and the scroll is not copied.
+- **The scroll after a press on a row:** a press on a row of a
+  `widgets::List` or a `widgets::Table` scrolls nothing; one double-click
+  interval (`timings.double_click_ms`) after the press the view scrolls
+  the least that shows the current row whole, as KDE's views do
+  (kde-more.md KP-1, K303): so a pressed row shown in part is shown whole
+  then, and a sort, a move or an insert made before that moment is
+  followed by the scroll to the row's new place. Not measured: whether KDE
+  counts the interval from the press or from the release (the connector
+  counts from the first frame after the press, which iced draws at once;
+  the two differ by the length of the click); whether a second press
+  starts it anew (the connector does); what a key, a wheel scroll or a
+  removal in between changes (the connector scrolls to whatever row is
+  current at the end); the 10 to 130 ms the scroll came after the
+  interval in the offscreen run. A press on a disabled row or on no row,
+  and a side bar's rows, start no wait (not measured). A theme that
+  states no interval: no wait, and a press scrolls nothing.
 - **Keys onto a disabled row:** a list's Home, End, Page Up and Page Down
   where the row they would reach is disabled: KDE's list does nothing,
   even with enabled rows on the way (kde-more.md K275 (2), (3)), while

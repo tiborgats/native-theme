@@ -161,6 +161,7 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
             ),
             rtl: r.context.direction == Direction::Rtl,
             keys: Keys::SideBar,
+            double_click: None,
         },
         margin,
         padding,
@@ -206,7 +207,10 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
 /// item view takes it (a press on the scroll bar gives none); a right or
 /// middle press as a list's ([`super::List`]; kde-more.md K300, measured on
 /// a list, not on the page list), going on to what is round the side bar
-/// after it, and outside the side bar leaving its focus; while it
+/// after it, and outside the side bar leaving its focus; a press scrolls
+/// nothing, then or later: the wait after which a list or a table shows
+/// its current row whole (kde-more.md K303, KP-1) was measured on a list
+/// and a table, not on the page list, and a side bar starts none; while it
 /// holds the focus Up, Down, Home and End choose the row above, below, the
 /// first and the last, on every press, repeats too, and scroll it into
 /// view. The focus shows as the panel's focused look and as

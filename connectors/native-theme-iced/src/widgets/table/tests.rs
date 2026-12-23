@@ -2828,12 +2828,74 @@ fn a_current_row_removed_outside_the_view_scrolls_to_its_successors_old_place() 
     Ok(())
 }
 
+/// KP-1, R1 (the ruling on the probes P1 to P8, section 2.1): in a table
+/// of 12 rows whose view holds 5.5, a press on the cell of row 5 shown in
+/// part chooses its row and scrolls nothing; one double-click interval
+/// later (`timings.double_click_ms`, kde-breeze's 400 ms, K83), counted
+/// from the first frame after the press, the view scrolls the least that
+/// shows the row whole, and not a frame before. A theme that states no
+/// interval never scrolls at a press.
+#[test]
+fn a_press_shows_the_current_row_one_double_click_later() -> TestResult {
+    let r = kde();
+    let ms = r.timings.double_click_ms.ok_or("no interval")?;
+    let interval = iced_core::time::Duration::from_millis(u64::from(ms));
+    let before_end = interval
+        .checked_sub(iced_core::time::Duration::from_millis(1))
+        .ok_or("no interval")?;
+    let keys: Vec<u32> = (0..12).collect();
+    let (window, _) = table_of(&r, keyed(&keys, &[], None))?;
+    let (table, _, rows) = nodes(&window);
+    let cell_at = |rows: &[Vec<Rectangle>], i: usize| {
+        rows.get(i)
+            .and_then(|row| row.first())
+            .copied()
+            .ok_or("no row")
+    };
+    let pitch = cell_at(&rows, 1)?.y - cell_at(&rows, 0)?.y;
+    let view = view_of(Layout::new(&window.node)).ok_or("no view")?;
+    let high = Length::Fixed(5.5 * pitch + table.height - view.height);
+    let spec = |keys: &[u32], selected| Spec {
+        height: high,
+        ..keyed(keys, &[], selected)
+    };
+    let mut plain = r.clone();
+    plain.timings.double_click_ms = None;
+    for (theme, timed) in [(&r, true), (&plain, false)] {
+        let start = iced_core::time::Instant::now();
+        let (mut window, log) = table_of(theme, spec(&keys, None))?;
+        let _ = window.redraw_at(start);
+        let (_, _, rows) = nodes(&window);
+        let cell = cell_at(&rows, 5)?;
+        let view = view_of(Layout::new(&window.node)).ok_or("no view")?;
+        let needed = cell.y + cell.height - (view.y + view.height);
+        assert!(needed > 0.0, "row 5 shown in part");
+        let point = Point::new(cell.center_x(), cell.y + 1.0);
+        let _ = send(&mut window, press(), at(point));
+        let _ = send(&mut window, release(), at(point));
+        assert_eq!(*log.borrow(), vec![Sent::Row(5)], "timed {timed}");
+        let _ = rebuilt(&mut window, theme, spec(&keys, Some(5)))?;
+        let _ = window.redraw_at(start);
+        assert_eq!(scrolled_y(&window)?, 0.0, "timed {timed}: at the press");
+        let _ = window.redraw_at(start + before_end);
+        assert_eq!(scrolled_y(&window)?, 0.0, "timed {timed}: before the end");
+        let _ = window.redraw_at(start + interval);
+        let want = if timed { needed } else { 0.0 };
+        assert_eq!(scrolled_y(&window)?, want, "timed {timed}: at the end");
+    }
+    Ok(())
+}
+
 /// M14, kde-more.md K289: a reorder moves the current row with its item,
 /// its choice as it was, and scrolls nothing. In a table of 12 rows whose
 /// view holds 5, the keys turned round: row 2 current and chosen, the view
 /// at row 0, stands at row 9, below the view; row 8 current and unchosen,
 /// the view at row 6, stands at row 3, above it. The view stays where it
 /// was, nothing is sent, and Down then chooses the row after the new place.
+/// While the wait a press on a row started runs (KP-1, R1), the reorder
+/// scrolls nothing either, and at the wait's end, one double-click interval
+/// after the press, the view shows the row at its new place whole (K303):
+/// row 2 pressed in a view at row 0 and moved to row 9, below the view.
 #[test]
 fn a_reorder_moves_the_current_row_and_scrolls_nothing() -> TestResult {
     let r = kde();
@@ -2882,6 +2944,28 @@ fn a_reorder_moves_the_current_row_and_scrolls_nothing() -> TestResult {
         assert!(send(&mut window, down, away), "{what}: Down");
         assert_eq!(*log.borrow(), vec![Sent::Row(moved + 1)], "{what}: Down");
     }
+
+    let ms = r.timings.double_click_ms.ok_or("no interval")?;
+    let interval = iced_core::time::Duration::from_millis(u64::from(ms));
+    let start = now();
+    let (mut window, _) = table_of(&r, spec(&keys, None))?;
+    let _ = window.redraw_at(start);
+    let cell = cell_at(2)?;
+    let _ = send(&mut window, press(), at(cell.center()));
+    let _ = send(&mut window, release(), at(cell.center()));
+    let _ = rebuilt(&mut window, &r, spec(&keys, Some(2)))?;
+    let _ = window.redraw_at(start);
+    let log = rebuilt(&mut window, &r, spec(&turned, Some(9)))?;
+    let _ = window.redraw_at(start);
+    assert_eq!(scrolled_y(&window)?, 0.0, "a wait running: at the reorder");
+    let _ = window.redraw_at(start + interval);
+    let (_, _, rows) = nodes(&window);
+    let row = *rows.get(9).and_then(|row| row.first()).ok_or("no row")?;
+    let view = view_of(Layout::new(&window.node)).ok_or("no view")?;
+    let needed = row.y + row.height - (view.y + view.height);
+    assert!(needed > 0.0, "row 9 below the view");
+    assert_eq!(scrolled_y(&window)?, needed, "a wait running: at its end");
+    assert!(log.borrow().is_empty(), "{:?}", log.borrow());
     Ok(())
 }
 

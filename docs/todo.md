@@ -5686,6 +5686,15 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `validateAndInterpret` (qtbase v6.12.1), as `prep/number-field-qt-validator.md` describes it; release in
       the sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it being the row's
       own (the rationale's C13).
+- [ ] [measure 0.8.3] (limits, 2026-12-23: A press on a row of a list or a table scrolls nothing) the
+      connectors' lists and tables, the scroll after a press: A press on a row scrolls nothing; one
+      double-click interval (`timings.double_click_ms`) after it the view shows the current item whole, as
+      KDE's views do (KP-1, K303). Not measured: whether KDE counts the interval from the press or from the
+      release, whether a second press starts it anew, what a key, a wheel scroll or a removal in between
+      changes, the 10 to 130 ms the scroll came after the interval offscreen, and a press on a disabled row,
+      on no row or on a side bar's row (no wait). Crate: iced (built: the list's and the table's wait, tests
+      `a_press_shows_the_current_row_one_double_click_later`); size S; checked: KP-1, the ruling on the probes
+      P1 to P8 (§2.1, §5). Run: probe P1b (the ruling's §6); release in the sorting: 0.8.3.
 
 ### Showcase exceptions: the parity groups
 

@@ -7,6 +7,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use iced_core::layout::{self, Layout};
+use iced_core::time::Duration;
 use iced_core::widget::operation::Focusable as _;
 use iced_core::widget::operation::scrollable::Scrollable as Scrolled;
 use iced_core::widget::{self, Operation, Tree, tree};
@@ -24,10 +25,10 @@ use super::list::{focus_states, frame_room, row_states as cell_row_states, row_u
 use super::mark::{MarkPaint, Turn, Unwritten, Written};
 use super::row::{Fitted, RowLook, fill_inside, inside, paint_row};
 use super::rows::{
-    Current, FOCUS_STATES, FrameLook, Keys, Move, RowPaint, RowSet, STATES, distinct, focus_frame,
-    focus_homes, focus_index, index_of, is_control_space, is_disabled, is_press, is_release,
-    is_space, keeps_press, keeps_release, key_move, key_of, moved_to, paint_ring, span_of, toggled,
-    view_key,
+    Current, FOCUS_STATES, FrameLook, Keys, Move, RowPaint, RowSet, STATES, Waited, distinct,
+    double_click, focus_frame, focus_homes, focus_index, index_of, is_control_space, is_disabled,
+    is_press, is_release, is_space, keeps_press, keeps_release, key_move, key_of, moved_to,
+    paint_ring, span_of, toggled, view_key,
 };
 use super::scroll::{
     DISABLED_VIEW, Scroll, ScrollLook, asked, offset_of, operate_disabled, reaches_disabled,
@@ -276,6 +277,10 @@ pub(crate) struct TableLook {
     pub(crate) ring: (Option<RingLook>, Option<RingLook>),
     /// The context's direction is right to left: the columns are mirrored.
     pub(crate) rtl: bool,
+    /// How long after a press on a cell the row current then is shown
+    /// whole: `timings.double_click_ms`, none where the theme states none
+    /// ([`Current::press`]).
+    pub(crate) double_click: Option<Duration>,
 }
 
 /// The [`TableLook`] of `r`, every part drawn asked with `DISABLED` too
@@ -479,6 +484,7 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
             ring(WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE)?,
         ),
         rtl: r.context.direction == Direction::Rtl,
+        double_click: double_click(r),
     })
 }
 
@@ -716,8 +722,15 @@ where
 ///
 /// The table chooses rows, as a KDE table selecting rows does (K274). A
 /// press on a cell chooses its row, makes the cell current and gives the
-/// table the focus, at the press, before its release (kde-more.md K300);
-/// with Control, on a cell of the chosen row, the current
+/// table the focus, at the press, before its release (kde-more.md K300).
+/// The press scrolls nothing; one double-click interval later
+/// (`timings.double_click_ms`), counted from the first frame after it, the
+/// table scrolls the least that shows the current cell's row whole, as
+/// KDE's views do (kde-more.md K303, KP-1), so a change of the rows made
+/// before that moment is followed to its new place; a press while the
+/// wait runs starts it anew, and where the theme states no interval a
+/// press scrolls nothing (what is not measured: the README's *Limits*).
+/// With Control, on a cell of the chosen row, the current
 /// one or another, it sends [`Table::on_deselect`]'s message, the cell
 /// pressed made current (K271, K274 (2)). A press of any mouse button on
 /// the headers gives it the focus and nothing else: the current cell and
@@ -1951,6 +1964,8 @@ where
         if let Some((row, column)) = pressed_cell {
             state.current.set(row);
             state.column = column;
+            state.current.press(self.look.double_click.is_some());
+            shell.request_redraw();
         }
         let held = state.focus.field && state.focus.window && !shell.is_event_captured();
         let step = if held {
@@ -1996,6 +2011,15 @@ where
             state.shown = Some(shown);
             let held = (focus.field && focus.window, over);
             self.look.frame.frame(&mut state.frame, held, *now, shell);
+            if let Some(interval) = self.look.double_click {
+                match state.current.waited(*now, interval) {
+                    Some(Waited::Until(end)) => shell.request_redraw_at(end),
+                    Some(Waited::Ended) => {
+                        reveal = reveal.or(self.current(state).map(|(row, _)| (row, None)));
+                    }
+                    None => {}
+                }
+            }
             if let Some(part) = &self.look.header_fades {
                 let selected = self.has_selection();
                 let states: Vec<WidgetState> = (0..count)
