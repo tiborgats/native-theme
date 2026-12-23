@@ -563,7 +563,7 @@ impl Laid {
                     0 => 1,
                     1 if part => 0,
                     1 => 1,
-                    _ => whole - 1,
+                    _ => whole.saturating_sub(1),
                 }
             }
             _ => self.items.len().max(1),
