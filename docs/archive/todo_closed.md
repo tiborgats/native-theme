@@ -4248,9 +4248,28 @@ platform (`native-theme/src/watch/`).
       kde-more.md K334 (51a324c7c) measured the names' ground and line at 1, 1.25, 1.5 and 2, not below 1.
   *Closed 2026-12-23, fixed (the ruling on scales below 1, part 2 §5, and its amendment 3):* 2a65f75fb: at 1 and
       above the end is K334's (column j while j + 0.5 <= s × E), in place of `short_at_one` and the stroker's
-      rule; below 1 the row is Qt's layout of KDE's recorded cells (K382 to K387, K400), each cell's fill, pen
-      and line at alpha s on their device pixels, the table's span cut, and below 0.5 the line on
-      ceil(s × (top + 23)) − 1 (KF-2.1, KF-2.2). Tests `from_one_up_the_names_end_on_kdes_last_column` (160
-      tables at 1 to 2), `below_one_the_names_row_lays_kdes_cells` (638 readings at 0.9 to 0.2, 250,024
+      rule; below 1 the row is Qt's layout of KDE's recorded cells (K382 to K387, K400), each cell's fill at
+      alpha 1 and its pen and line at alpha s on their device pixels, the table's span cut, and below 0.5 the
+      line on ceil(s × (top + 23)) − 1 (KF-2.1, KF-2.2). Tests `from_one_up_the_names_end_on_kdes_last_column`
+      (160 tables at 1 to 2), `below_one_the_names_row_lays_kdes_cells` (638 readings at 0.9 to 0.2, 250,024
       columns), `below_half_the_line_lies_on_kdes_row` (72), `below_one_the_calendar_paints_the_names_layers`.
       What is left: limits.md's rows of 2026-12-23 (the tie columns, class F and M).
+
+- [x] [measure 0.8.3] (limits, 2026-12-23: Below scale 1 a seam column on a tie of Qt's doubles where both builds
+      of Qt agree) egui-widgets, `date_picker`, the names' ground and line: Below scale 1 a seam column on a tie
+      of Qt's doubles where both builds of Qt agree is not where the fused model puts it. In 23 readings (12
+      listed in limits.md's row, at 0.7 and 0.75) both builds give one ground share and the fused model another
+      (KF-1.4 in kde-measure/batch/f1f5-rows.md, to be numbered). A clean-room description of Qt's aliased fill
+      is being made; one port in native-theme follows, beside `indicator_passes`, and the calendar then calls
+      it. Crate: egui, native-theme; size M; checked: KF-1.4; the columns are `?` in the fixture of
+      `below_one_the_names_row_lays_kdes_cells`, not compared; release in the sorting: 0.8.3. Entered for
+      0.8.3, the KDE release: what a measurement must settle is settled before its release (the rationale's
+      C14).
+  *Closed 2026-12-23, fixed (the clean room's description of Qt's aliased fill, D10):* cd748f248 adds
+      `native_theme::qt_aliased_rect`, the port (all 93 vectors exact, the 16 unfused ones not returned, test
+      `every_vector_is_qts`); 8861ea2d4 fills each names' cell through it. Every tie column KDE read is exact:
+      the 23 readings where both builds agree, the 26 where the fused edge model gave PyPI's build's value,
+      K387's six check cases and P21d's 0.3 296@0 column 88; the fixture's 28 `?` tie columns hold the
+      probes' readings, and P10's 108 readings at 0.5 and 0.75 are added. Test
+      `below_one_the_names_row_lays_kdes_cells`: 692 readings, 260,326 columns (before 638 and 250,024); with
+      the edge model 31 columns wrong. What is left: limits.md's class M row of the row height below 1.

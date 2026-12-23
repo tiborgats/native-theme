@@ -5309,16 +5309,16 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `from_right_to_left_columns_sized_after_the_first_pass_keep_the_right_edge`,
       `a_table_told_of_a_scroll_area_it_is_not_in_scrolls_none`; release in the sorting: -. `[toolkit]`: class
       U with no release, what was tried and what stopped it being the row's own (the rationale's C13).
-- [ ] [measure 0.8.3] (limits, 2026-12-23: Below scale 1 a seam column on a tie of Qt's doubles where both builds
-      of Qt agree) egui-widgets, `date_picker`, the names' ground and line: Below scale 1 a seam column on a tie
-      of Qt's doubles where both builds of Qt agree is not where the fused model puts it. In 23 readings (13
-      listed in limits.md's row, at 0.7 and 0.75) both builds give one ground share and the fused model another
-      (KF-1.4 in kde-measure/batch/f1f5-rows.md, to be numbered). A clean-room description of Qt's aliased fill
-      is being made; one port in native-theme follows, beside `indicator_passes`, and the calendar then calls
-      it. Crate: egui, native-theme; size M; checked: KF-1.4; the columns are `?` in the fixture of
-      `below_one_the_names_row_lays_kdes_cells`, not compared; release in the sorting: 0.8.3. Entered for
-      0.8.3, the KDE release: what a measurement must settle is settled before its release (the rationale's
-      C14).
+- [ ] [measure 0.8.3] (limits, 2026-12-23: Below scale 1 the names' row is laid at egui's row height)
+      egui-widgets, `date_picker`, the names' row: Below scale 1 the names' row is laid at egui's row height,
+      not at the height of KDE's table. KDE's table is 169 high at 0.5 and 0.6, 168 at 0.7 to 0.9 and 167 below
+      0.5; egui's rows are 24 high at every scale, and the pen's lower row, the line and the fill's last row
+      follow that height. At egui's own tops under kde-breeze (36 to 38) the two heights give the same rows;
+      at other tops, which another font or text scale gives, they can differ by one device row (at 0.6, tops 57,
+      62, 67: the line one row above floor(s × (top + 23))). What height KDE's table takes at such a top was not
+      measured. Crate: egui; size S; checked: the review of round 1 (minor 4), the tops read from the layout of
+      `below_one_the_calendar_paints_the_names_layers`; release in the sorting: 0.8.3. Entered for 0.8.3, the
+      KDE release: what a measurement must settle is settled before its release (the rationale's C14).
 - [ ] [measure 0.8.3] (limits, 2026-12-23: A press on a row scrolls the current item whole one double-click
       interval later) egui-widgets README, Limits; showcase-egui, the Basic list: A press on a row scrolls
       the current item whole one double-click interval later, by a rule partly not measured. Measured by
