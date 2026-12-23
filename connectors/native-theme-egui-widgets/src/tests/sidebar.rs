@@ -1078,13 +1078,20 @@ fn ctrl_space_and_ctrl_press_deselect_the_current_item() -> TestResult {
     let (out, _, _, _) = bar(&ctx, plain(), Some(1), true);
     assert!(!ringed(&out, row), "selected again");
 
+    // a view that selects one item deselects at the Ctrl+click's release on the item, not at
+    // its press (probe Q11, case t5, amendment 7, D)
     let at = row.center();
-    let (_, shown, _, _) = bar(&ctx, with_ctrl(pointer(at, true)), Some(1), true);
+    let _ = bar(&ctx, with_ctrl(pointer(at, true)), Some(1), true);
+    let (out, shown, _, _) = bar(&ctx, with_ctrl(idle()), Some(1), true);
     assert_eq!(shown.chosen, None, "the Ctrl+press chooses nothing");
+    assert!(!ringed(&out, row), "after the Ctrl+press still selected");
     let (_, shown, _, _) = bar(&ctx, with_ctrl(pointer(at, false)), Some(1), true);
     assert_eq!(shown.chosen, None, "nor its release");
     let (out, _, _, _) = bar(&ctx, plain(), Some(1), true);
-    assert!(ringed(&out, row), "Ctrl+press: ringed");
+    assert!(
+        ringed(&out, row),
+        "Ctrl+click: deselected at the release, ringed"
+    );
     let (_, shown, _, _) = bar(&ctx, pressed(egui::Key::ArrowDown), Some(1), true);
     assert_eq!(shown.chosen, Some(2), "Down chooses the next");
 
@@ -1212,6 +1219,86 @@ fn a_third_press_after_a_double_click_chooses() -> TestResult {
     Ok(())
 }
 
+/// Amendment 7, probe Q11, cases t3 and t1: two presses of one button on one item within the
+/// interval are a double click, told with its button, a right and a middle one too; a left
+/// press on Network 2 points above Display, one on Display 3 points from it (a double-click
+/// press on another item, a plain press there) and a third on Display are no double click, the
+/// third choosing Display.
+#[test]
+fn a_double_click_of_any_button_is_told() -> TestResult {
+    use egui::PointerButton::{Middle, Primary, Secondary};
+    for button in [Primary, Secondary, Middle] {
+        let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+        let _ = bar(&ctx, idle(), Some(0), true);
+        let (_, _, rows, _) = bar(&ctx, idle(), Some(0), true);
+        let at = rows[2].center();
+        let mut told = Vec::new();
+        for pressed in [true, false, true, false] {
+            let (_, shown, _, _) = bar(&ctx, press_of(button, at, pressed), Some(2), true);
+            told.push(shown.double_clicked);
+        }
+        assert_eq!(
+            told,
+            [None, None, Some((2, button)), None],
+            "{button:?}: the second press told"
+        );
+    }
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let _ = bar(&ctx, idle(), Some(0), true);
+    let (_, _, rows, _) = bar(&ctx, idle(), Some(0), true);
+    let first = egui::pos2(rows[1].center().x, rows[2].top() - 2.0);
+    let second = egui::pos2(first.x, rows[2].top() + 1.0);
+    let mut chosen = Vec::new();
+    for at in [first, second, second] {
+        for pressed in [true, false] {
+            let (_, shown, _, _) = bar(&ctx, press_of(Primary, at, pressed), Some(0), true);
+            assert_eq!(shown.double_clicked, None, "no double click");
+            chosen.extend(shown.chosen);
+        }
+    }
+    assert_eq!(chosen, [1, 2, 2], "each press chooses its item");
+    Ok(())
+}
+
+/// Amendment 6, item 4 (K538, K539): a press on the side bar where no item lies, its section's
+/// heading, gives it the focus and changes nothing else.
+#[test]
+fn a_press_beside_the_items_takes_the_focus_alone() -> TestResult {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let shown = |input: egui::RawInput| {
+        let mut got = None;
+        let _ = pass(&ctx, input, |ui| {
+            ui.set_max_width(200.0);
+            let mut side = Sidebar::new("pages").section("Settings");
+            for (i, page) in PAGES.into_iter().enumerate() {
+                side = side.item(SidebarItem::new(page).selected(i == 1));
+            }
+            let shown = side.show(ui);
+            let id = ui.make_persistent_id(egui::IdSalt::new("pages"));
+            let first = ui.ctx().read_response(id.with(0)).map(|r| r.rect);
+            let _ = ui.button("After");
+            got = Some((shown, first));
+        });
+        got.ok_or("a pass")
+    };
+    let _ = shown(idle())?;
+    let (bar, first) = shown(idle())?;
+    let first = first.ok_or("the first item")?;
+    assert!(!bar.response.has_focus(), "no focus at first");
+    let heading = egui::pos2(
+        first.center().x,
+        0.5 * (bar.response.rect.top() + first.top()),
+    );
+    assert!(heading.y < first.top(), "the heading above the first item");
+    let (pressed, _) = shown(pointer(heading, true))?;
+    assert_eq!(pressed.chosen, None, "the press chooses nothing");
+    let (released, _) = shown(pointer(heading, false))?;
+    assert_eq!(released.chosen, None, "nor its release");
+    let (after, _) = shown(idle())?;
+    assert!(after.response.has_focus(), "the focus taken");
+    Ok(())
+}
+
 /// K447: a Ctrl double click on the selected item deselects it once: the second press toggles
 /// nothing, the item still drawn unselected and ringed.
 #[test]
@@ -1221,11 +1308,25 @@ fn a_ctrl_double_click_leaves_the_item_deselected() -> TestResult {
     let _ = bar(&ctx, idle(), Some(1), true);
     let (_, _, rows, _) = bar(&ctx, idle(), Some(1), true);
     let at = rows[1].center();
-    for press in 0..2 {
+    // deselected at the first release, nothing at the second press nor its release (probe
+    // Q11, case t5, amendment 7, D)
+    for (press, after_press, after_release) in [(0, false, true), (1, true, true)] {
         let (_, shown, _, _) = bar(&ctx, with_ctrl(pointer(at, true)), Some(1), true);
         assert_eq!(shown.chosen, None, "press {press}: nothing chosen");
+        let (out, _, _, _) = bar(&ctx, with_ctrl(idle()), Some(1), true);
+        assert_eq!(
+            ringed(&ctx, &out, rows[1]),
+            after_press,
+            "press {press}: deselected"
+        );
         let (_, shown, _, _) = bar(&ctx, with_ctrl(pointer(at, false)), Some(1), true);
         assert_eq!(shown.chosen, None, "release {press}: nothing chosen");
+        let (out, _, _, _) = bar(&ctx, with_ctrl(idle()), Some(1), true);
+        assert_eq!(
+            ringed(&ctx, &out, rows[1]),
+            after_release,
+            "release {press}: deselected"
+        );
     }
     let (out, shown, _, _) = bar(&ctx, plain(), Some(1), true);
     assert!(shown.response.has_focus(), "the focus taken");
@@ -1370,6 +1471,43 @@ fn the_sidebar_pages_by_its_whole_items_less_one() -> TestResult {
                 let _ = long_bar(&ctx, idle(), (12, Some(selected)), view);
             }
         }
+    }
+    Ok(())
+}
+
+/// Amendment 6, item 3 (K540): in a view lower than an item the item a key reaches is shown
+/// with its top at the view's top, from above (Down) and from below (Up), where egui would show
+/// its bottom coming from below and leave it where it overlaps the view.
+#[test]
+fn an_item_taller_than_the_view_is_shown_from_its_top() -> TestResult {
+    use egui::Key::{ArrowDown, ArrowUp};
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let (_, rows, _) = long_bar(&ctx, idle(), (12, Some(0)), 1000.0);
+    let view = 0.6 * rows[0].height();
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let _ = long_bar(&ctx, idle(), (12, Some(0)), view);
+    let _ = long_bar(&ctx, tab(), (12, Some(0)), view);
+    let mut selected = 0;
+    for (key, want) in [
+        (ArrowDown, 1),
+        (ArrowDown, 2),
+        (ArrowDown, 3),
+        (ArrowUp, 2),
+        (ArrowUp, 1),
+    ] {
+        let (shown, _, _) = long_bar(&ctx, pressed(key), (12, Some(selected)), view);
+        assert_eq!(shown.chosen, Some(want), "{key:?} from {selected}");
+        selected = want;
+        for _ in 0..30 {
+            let _ = long_bar(&ctx, idle(), (12, Some(selected)), view);
+        }
+        let (_, rows, area) = long_bar(&ctx, idle(), (12, Some(selected)), view);
+        let top = rows[selected].top();
+        assert!(
+            (top - area.top()).abs() < 0.5,
+            "{key:?} to {want}: its top {top} at the view's {}",
+            area.top()
+        );
     }
     Ok(())
 }

@@ -427,6 +427,10 @@ struct Cursor {
     /// The row the body scrolls to ([`Reveal`]) that a pass was to lay and did not: the next
     /// pass scrolls to it.
     reveal: Option<usize>,
+    /// The row egui_extras scrolled to in the pass before ([`Reveal::Beyond`]): the next pass
+    /// asks for it once more where it lays it, which shows a row taller than the view with its
+    /// top at the view's top (K540), where egui_extras shows its bottom coming from below.
+    beyond: Option<usize>,
     /// When the wait a press on a row started ends, in egui's time (`InputState::time`): the
     /// first pass at or after it scrolls to the item current then.
     wait: Option<f64>,
@@ -438,13 +442,15 @@ struct Cursor {
     coasting: bool,
     /// The modifiers held as the pass ended ([`key_went_down`]).
     modifiers: egui::Modifiers,
-    /// The last left press on a row that was not a double click's second
-    /// ([`views::Press::second`]).
-    last_press: Option<views::Press>,
-    /// Whether the last left press on a row was a double click's second, which ends the wait
+    /// The presses the view has seen, paired as Qt pairs them ([`views::Presses`]).
+    presses: views::Presses,
+    /// Whether the last press on a row was a left double click's second, which ends the wait
     /// with no scroll (K465) and leaves the current item where it is (K504), kept until the
     /// next press.
     second: bool,
+    /// Whether the last press on a row was a right or a middle double click's second, which
+    /// leaves the wait the first started running (probe Q11, case t3).
+    kept: bool,
     /// The row a left press without Ctrl or Shift on a row the application showed selected leaves to
     /// its release ([`Look::chosen_by_release`]).
     release: Option<usize>,
@@ -1049,6 +1055,11 @@ fn show_themed<R>(
         }
         None => Reveal::Beyond { row, edge: None },
     });
+    // the row egui_extras scrolled to in the pass before, asked for once more as this pass lays
+    // it ([`Cursor::beyond`])
+    let again = kept
+        .beyond
+        .filter(|_| reveal.is_none() && !replaced && !gone && cursor.current.is_some());
     // ringed while the view holds the focus in an active window, with `FOCUS_VISIBLE` where a
     // key gave it
     let ring = (focused && ui.is_enabled() && ctx.input(|i| i.focused)).then_some(by_key);
@@ -1222,6 +1233,14 @@ fn show_themed<R>(
         if before_room.is_some() && ui.clip_rect().left() < room.left() {
             ctx.request_discard("a table laid ahead of its area's scroll");
         }
+        // every press of the pass, paired with the one before within the theme's double-click
+        // interval (`timings.double_click_ms`), egui's own where it states none
+        let delay = ctx.options(|o| o.input_options.max_double_click_delay);
+        let interval = r.timings.double_click_ms.map_or(delay, |ms| {
+            std::time::Duration::from_millis(ms.into()).as_secs_f64()
+        });
+        let mut presses = cursor.presses;
+        ctx.input(|i| presses.take(i, interval));
         let look = Look {
             measure: ui.painter().clone(),
             own_font: egui::FontSelection::Default.resolve(ui.style()),
@@ -1265,15 +1284,13 @@ fn show_themed<R>(
                 chosen: cursor.chosen,
                 follow: cursor.follow,
                 wait,
-                last_press: cursor.last_press,
+                presses,
                 second: cursor.second,
+                kept: cursor.kept,
                 release: cursor.release,
                 ..Cursor::default()
             }),
-            double_click: r
-                .timings
-                .double_click_ms
-                .map(|ms| std::time::Duration::from_millis(ms.into()).as_secs_f64()),
+            double_clicked: Cell::new(None),
             reveal_wait: views::reveal_wait(&r.timings),
             body_top: Cell::new(None),
             ring,
@@ -1287,7 +1304,8 @@ fn show_themed<R>(
             by_release: Cell::new(None),
             reveal: Cell::new(match reveal {
                 Some(Reveal::Laid(row)) => Some(row),
-                _ => None,
+                Some(Reveal::Beyond { .. }) => None,
+                None => again,
             }),
             // where the body does not scroll, its scroll area takes the target and no delta
             reveal_edge: Cell::new(match reveal {
@@ -1421,7 +1439,11 @@ fn show_themed<R>(
         pressed |= any_pressed && empty.height() > 0.0 && ui.rect_contains_pointer(empty);
         let mut left = look.cursor.get();
         left.pressed = pressed || look.row_pressed.get();
-        left.reveal = look.reveal.get();
+        left.reveal = look.reveal.get().filter(|&row| again != Some(row));
+        left.beyond = match reveal {
+            Some(Reveal::Beyond { row, .. }) => Some(row),
+            _ => None,
+        };
         // a scroll of the body while the wait runs ends it, whatever scrolled it and even where
         // it is put back in a later pass (K362); not one still moving at the press, egui's
         // smoothing of a wheel's notch or an animated scroll, until the body stands still or
@@ -1737,11 +1759,12 @@ fn body_shift(
 }
 
 /// A line of the body's grid in the table's frame, its middle at `c`, `stroke` wide, along
-/// `along`, upright between two columns or `upright` false between two rows: one thinner than a
-/// device pixel one device column or row at the floor of the scale times `c`, the middle of the
+/// `along`, upright between two columns or `upright` false between two rows: below scale 1 one
+/// thinner than a device pixel one device column or row at the floor of the scale times `c`, the middle of the
 /// logical pixel a line one wide stands on (rule PEN, kde-more.md K152; the measured amendments
 /// 2, item 1), along the device pixels the rows or columns cover (CHILD, K409), at its share of
-/// the colour; else egui's line, at `c` in the frame.
+/// the colour; else, at scale 1 and above too (the 3a ruling, 4), egui's line, at `c` in the
+/// frame.
 fn grid_line(
     c: f32,
     along: egui::Rangef,
@@ -1756,7 +1779,8 @@ fn grid_line(
             egui::Shape::hline(along, c, stroke)
         }
     };
-    let Some(pen) = ThinPen::at(c, stroke.width, pixels_per_point) else {
+    let pen = ThinPen::at(c, stroke.width, pixels_per_point);
+    let Some(pen) = pen.filter(|_| pixels_per_point < 1.0) else {
         return plain();
     };
     let span = native_theme_egui::pixels::device_span(along.min, along.span(), pixels_per_point);
@@ -2317,9 +2341,9 @@ pub struct Look {
     /// Whether the current item lies in a disabled row of an enabled view this pass, whose cell
     /// takes no focus.
     current_dead: Cell<bool>,
-    /// The theme's double-click interval in seconds (`timings.double_click_ms`); none where it
-    /// states none.
-    double_click: Option<f64>,
+    /// The row a double click's second press went down on this pass, and its button
+    /// ([`Look::double_clicked`]).
+    double_clicked: Cell<Option<(usize, egui::PointerButton)>>,
     /// How long the wait a press on a row starts lasts, in seconds ([`Cursor::wait`],
     /// [`views::reveal_wait`]); none where the theme states no interval.
     reveal_wait: Option<f64>,
@@ -2501,7 +2525,7 @@ impl Look {
             disabled_pressed: Cell::new(false),
             key_clicks: RefCell::new(Vec::new()),
             current_dead: Cell::new(false),
-            double_click: None,
+            double_clicked: Cell::new(None),
             reveal_wait: None,
             body_top: Cell::new(None),
             by_removal: None,
@@ -2659,7 +2683,8 @@ impl Look {
     /// long acts as a short one (K474). In a view that selects one row
     /// (SingleSelection) KDE takes a Ctrl press on the selected row away at its release, not
     /// at the press (K447): an application that selects one row deselects it at the row's
-    /// click, and selects here only a row it does not show selected.
+    /// click, not at a double click's second ([`Rows::clicked_by_double`]), and selects here
+    /// only a row it does not show selected.
     /// Such an application selects the row here and at its release, with Ctrl held as for a
     /// Ctrl+click, and passes over the row's click only where it is the pointer's
     /// (`response.clicked_by(egui::PointerButton::Primary)`), so as not to choose twice: a
@@ -2682,6 +2707,23 @@ impl Look {
     #[must_use]
     pub fn chosen_by_release(&self) -> Option<usize> {
         self.by_release.get()
+    }
+
+    /// The enabled row a double click's second press went down on this pass, and its button,
+    /// read once the body is laid, as a `QTableWidget` tells `doubleClicked` (probe Q11, cases
+    /// t3 to t5): the second press of the same button on the same row, less than the theme's
+    /// double-click interval (`timings.double_click_ms`, egui's own where it states none) after
+    /// the first and within 5 points of it on each axis (K505, K541, K542), with no press of
+    /// another button between (K537) and the first no double click's second itself; a right
+    /// or a middle one too, which leaves the wait the first press started running (case t3). A
+    /// press on a disabled row is paired as any other, spending the pair (case t2), but makes
+    /// nothing current or selected and tells nothing; the click a `QTableWidget` tells at its
+    /// release (case t2x) the table does not tell either, as egui reports no click of a widget
+    /// in a disabled `Ui`. egui's own `Response::double_clicked` keeps egui's rule. `None` in
+    /// every other pass and without an atlas.
+    #[must_use]
+    pub fn double_clicked(&self) -> Option<(usize, egui::PointerButton)> {
+        self.double_clicked.get()
     }
 
     /// The inner height of a body row, for `TableBody::row` and `rows`: `list.row`'s least
@@ -3686,7 +3728,7 @@ impl Rows<'_> {
         let (current, cells) = self.track(index, &response, (before, laid), (pressed, dead));
         if self.look.reveal.get() == Some(index) {
             self.look.reveal.set(None);
-            scroll_to_row(&response, laid, self.painter.clip_rect(), self.scroll);
+            views::scroll_to_row(&response, laid, self.painter.clip_rect(), self.scroll);
         }
         // a press on a disabled row of an enabled view gives the view the focus and leaves the
         // current item and the selection as they were, none current where none was (kde-more.md
@@ -3772,47 +3814,44 @@ impl Rows<'_> {
         self.key_click(response).is_some()
     }
 
+    /// Whether `response`'s click this pass is the release of a left double click's second
+    /// press, which chooses nothing and turns nothing over (K446, K447, K504; probe Q11, case
+    /// t5, amendment 7, D): egui reports it as a click as any other, and an application that
+    /// selects at the click passes over it, so that a Ctrl double click on the selected row of a
+    /// view that selects one row leaves it deselected, as the first click left it.
+    pub fn clicked_by_double(&self, response: &egui::Response) -> bool {
+        response.clicked_by(egui::PointerButton::Primary) && self.look.cursor.get().second
+    }
+
     /// Whether a press of `button` on the enabled row `index`, which the application shows
     /// `selected` or not, chooses it at the press, as a row-selecting `QTableWidget` in
     /// `ExtendedSelection` answers (kde-more.md K300, K380, K446, K447): a right or a middle press on a
     /// row not selected; a left press, but one without Ctrl or Shift on a selected row, which
     /// keeps the selection and leaves the row to its release ([`Look::chosen_by_release`]), and
-    /// the second press of a double click, a left press on the same row less than the
-    /// double-click interval after the last and within 5 points of it (the theme's
-    /// `timings.double_click_ms`, egui's own where it states none; K460, K500, K502,
-    /// K505: [`views::Press::second`]), which changes nothing more. Keeps the left press for
-    /// the next.
+    /// a left double click's second press on the row, which changes nothing more (K460, K502,
+    /// K504; [`views::Presses::double_on`]: the same button, on the same row, less than the
+    /// double-click interval after the first and within 5 points of it on each axis, the theme's
+    /// `timings.double_click_ms`, egui's own where it states none). A double click's second of
+    /// any button is told ([`Look::double_clicked`]); a right or a middle one leaves the wait the
+    /// first press started running (probe Q11, case t3).
     fn pressed(&self, index: usize, button: egui::PointerButton, selected: bool) -> bool {
         use egui::PointerButton::{Middle, Primary, Secondary};
+        let mut cursor = self.look.cursor.get();
+        cursor.presses.on(index);
+        let double = cursor.presses.double_on(index) == Some(button);
+        if double {
+            self.look.double_clicked.set(Some((index, button)));
+        }
         if button != Primary {
-            let mut cursor = self.look.cursor.get();
             cursor.second = false;
+            cursor.kept = double;
             self.look.cursor.set(cursor);
             return !selected && matches!(button, Secondary | Middle);
         }
-        let ctx = self.painter.ctx();
-        let (time, at, modifiers) = ctx.input(|i| {
-            let pointer = &i.pointer;
-            (
-                pointer.press_start_time().unwrap_or(i.time),
-                pointer.press_origin().or(pointer.interact_pos()),
-                i.modifiers,
-            )
-        });
-        let delay = ctx.options(|o| o.input_options.max_double_click_delay);
-        let interval = self.look.double_click.unwrap_or(delay);
-        let mut cursor = self.look.cursor.get();
-        let second = at.is_some_and(|at| {
-            cursor
-                .last_press
-                .is_some_and(|last| last.second(index, time, at, interval))
-        });
-        cursor.last_press = at.filter(|_| !second).map(|at| views::Press {
-            row: index,
-            time,
-            at,
-        });
+        let modifiers = self.painter.ctx().input(|i| i.modifiers);
+        let second = double;
         cursor.second = second;
+        cursor.kept = false;
         let to_release = selected && !modifiers.ctrl && !modifiers.shift && !second;
         cursor.release = to_release.then_some(index);
         self.look.cursor.set(cursor);
@@ -3900,7 +3939,9 @@ impl Rows<'_> {
                     pointer.press_start_time().unwrap_or(i.time),
                 )
             });
-            if went_down {
+            // a right or a middle double click's second leaves the first's running (probe Q11,
+            // case t3)
+            if went_down && !cursor.kept {
                 cursor.wait = self
                     .look
                     .reveal_wait
@@ -3930,32 +3971,6 @@ impl Rows<'_> {
         }
         (Some(rect), rects)
     }
-}
-
-/// Asks the scroll area round the body to show `rect`, the row of `response`, as little as shows
-/// it, its edge at the edge of the view `view` as KDE's view stands (kde-more.md K298), as egui
-/// asks for a rectangle in view (`Ui::scroll_to_rect` without an alignment): up where the row
-/// begins above the view and ends above its bottom, down where it ends below the view and begins
-/// below its top, else not at all. egui keeps `spacing`, its content's `item_spacing.y`, between
-/// the rectangle and the view's edge it scrolls it to (egui-0.38.0
-/// `src/containers/scroll_area.rs`, `Prepared::end`): the rectangle asked is moved by as much
-/// into the view.
-fn scroll_to_row(
-    response: &egui::Response,
-    rect: egui::Rect,
-    view: egui::Rect,
-    (spacing, animation): (f32, egui::style::ScrollAnimation),
-) {
-    let (edge, by) = if rect.top() < view.top() && rect.bottom() < view.bottom() {
-        (egui::Align::TOP, spacing)
-    } else if rect.bottom() > view.bottom() && rect.top() > view.top() {
-        (egui::Align::BOTTOM, -spacing)
-    } else {
-        return;
-    };
-    let mut asked = response.clone();
-    asked.rect = rect.translate(egui::vec2(0.0, by));
-    asked.scroll_to_me_animation(Some(edge), animation);
 }
 
 /// The cell of `cells` across from `x`, or the nearest one across where `x` lies between two.

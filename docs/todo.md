@@ -5539,20 +5539,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `on_a_selected_row_the_hover_lights_the_cell_under_the_pointer` (focused). Sources to read: a probe of
       K478's table with the focus elsewhere in an active window, light and dark; release in the sorting:
       0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: Whether a press of another button between two left presses ends a
-      double click is not measured) egui-widgets `views::Press::second`, the side bar and the table: they
-      keep the last left press through a right or a middle press, so left, right, left on one row within the
-      interval make a double click; probe Q6 ran left presses alone. Crate: egui-widgets; size S; checked:
-      K500 to K505; the tests `a_double_clicks_second_press_after_a_key_leaves_the_current_item`,
-      `a_third_press_after_a_double_click_chooses`. Sources to read: a probe of K500's view with a right
-      press between two left presses 200 ms apart, at 400 ms; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: Whether a press on a side bar's section heading or between its
-      items takes the focus is not measured) egui-widgets `sidebar::Sidebar`: a press on a section heading or
-      in the item gap inside the rows' rectangle takes no focus; K467 read a press under the rows alone
-      (the focus taken). Crate: egui-widgets; size S; checked: K466, K467; the test
-      `a_section_header_takes_no_pointer_and_its_style`. Sources to read: a probe of a `QListView` with
-      `setSpacing`, a press between two items, and of a view with section headings; release in the sorting:
-      0.8.3.
 ### Limits: connectors/native-theme-iced/README.md and the connector's contract
 
 - [ ] [error 0.8.3] (limits L117) iced README, Limits: iced has no popover and no status bar. The connector

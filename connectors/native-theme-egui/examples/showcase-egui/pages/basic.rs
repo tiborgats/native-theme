@@ -70,9 +70,84 @@ pub(crate) const LIST_ROWS: usize = 8;
 pub(crate) const LIST_VISIBLE: usize = 3;
 /// The list's disabled row, its third (`basic.list.row_3`), as in the gpui and iced showcases.
 pub(crate) const LIST_DISABLED: usize = 2;
-/// How far from a double click's first press its second may be, in points (K505: 5 pixels a
-/// double click, 6 two clicks, read at scale 1), as the widgets crate's table.
+/// How far from a double click's first press its second may be, in points on each axis (K505:
+/// 5 pixels a double click, 6 two clicks, read at scale 1; K541, K542: across and down apart),
+/// as the widgets crate's table.
 const DOUBLE_CLICK_DISTANCE: f32 = 5.0;
+
+/// A press of any button as Qt pairs presses (amendment 7, probe Q11, A), as the widgets
+/// crate's table and side bar pair them: its button, when and where it went down, whether it
+/// was a double-click press, and the row it went down on, where one.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct ListPress {
+    button: egui::PointerButton,
+    time: f64,
+    at: egui::Pos2,
+    double: bool,
+    row: Option<usize>,
+}
+
+/// The presses the Basic list has seen, the last and the one before, and the pass they were
+/// last taken in with the two as they stood before it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct ListPresses {
+    last: Option<ListPress>,
+    before: Option<ListPress>,
+    taken: Option<(f64, Option<ListPress>, Option<ListPress>)>,
+}
+
+impl ListPresses {
+    /// Takes the presses of this pass's `input`, each a double-click press where it is of the
+    /// last's button, less than `interval` seconds after it and within
+    /// [`DOUBLE_CLICK_DISTANCE`] of it on each axis, the last no double-click press itself
+    /// (probe Q11, cases t1 and t2); a pass laid again takes them again, not twice.
+    fn take(&mut self, input: &egui::InputState, interval: f64) {
+        match self.taken {
+            Some((time, last, before)) if time == input.time => {
+                self.last = last;
+                self.before = before;
+            }
+            _ => self.taken = Some((input.time, self.last, self.before)),
+        }
+        for event in &input.events {
+            if let egui::Event::PointerButton {
+                pos,
+                button,
+                pressed: true,
+                ..
+            } = *event
+            {
+                let double = self.last.is_some_and(|last| {
+                    !last.double
+                        && last.button == button
+                        && input.time - last.time < interval
+                        && (pos.x - last.at.x).abs() <= DOUBLE_CLICK_DISTANCE
+                        && (pos.y - last.at.y).abs() <= DOUBLE_CLICK_DISTANCE
+                });
+                self.before = self.last;
+                self.last = Some(ListPress {
+                    button,
+                    time: input.time,
+                    at: pos,
+                    double,
+                    row: None,
+                });
+            }
+        }
+    }
+
+    /// Tells the row the last press went down on, and answers the button of a double click on
+    /// it: a double-click press whose first went down on the same row (on another row a plain
+    /// press there, K502).
+    fn on(&mut self, row: usize) -> Option<egui::PointerButton> {
+        let last = self.last.as_mut()?;
+        last.row = Some(row);
+        let last = *last;
+        self.before
+            .filter(|before| last.double && before.row == Some(row))
+            .map(|_| last.button)
+    }
+}
 
 /// The text area's text, three lines.
 pub(crate) const AREA_TEXT: &str = "Line one\nLine two\nLine three";
@@ -2325,21 +2400,19 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
     let seconds = |ms: u32| std::time::Duration::from_millis(ms.into()).as_secs_f64();
     let interval = r.and_then(|r| r.timings.double_click_ms).map(seconds);
     let reveal = r.and_then(|r| r.timings.row_reveal_wait_ms()).map(seconds);
-    let (now, went_down, press_time, press_at) = ui.input(|i| {
+    let (now, went_down, press_time) = ui.input(|i| {
         let pointer = &i.pointer;
         (
             i.time,
             pointer.any_pressed(),
             pointer.press_start_time().unwrap_or(i.time),
-            pointer.press_origin(),
         )
     });
-    // a double click's second press is a left press on the same row less than the theme's
-    // interval after the last (egui's own where it states none) and within 5 points of it, as
-    // the table's
-    let left_down = ui.input(|i| i.pointer.button_pressed(egui::PointerButton::Primary));
+    // every press of the pass paired with the one before within the theme's interval (egui's
+    // own where it states none), as the table's ([`ListPresses`])
     let double_click =
         interval.unwrap_or_else(|| ui.ctx().options(|o| o.input_options.max_double_click_delay));
+    ui.input(|i| state.basic_list_presses.take(i, double_click));
     // so does a scroll of the list that moves it (K362, K363: a wheel, the scroll bar's
     // handle dragged or its groove pressed, the application's scroll; not a press on the
     // handle that moves nothing), below; the focus leaving the list does not
@@ -2453,33 +2526,23 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                                     || row.secondary_clicked()
                                     || row.middle_clicked();
                                 if row.is_pointer_button_down_on() {
-                                    // a double click's second press: on the same row, less
-                                    // than the interval after the first and within 5 points
-                                    // of it (K500, K502, K505)
+                                    // a double click's second press: of the same button on
+                                    // the same row, less than the interval after the first
+                                    // and within 5 points of it on each axis (K500, K502,
+                                    // K505, K541, K542; probe Q11)
                                     if went_down {
-                                        let second = left_down
-                                            && press_at.is_some_and(|at| {
-                                                state.basic_list_last_press.is_some_and(
-                                                    |(row, then, first)| {
-                                                        row == i
-                                                            && press_time - then < double_click
-                                                            && at.distance(first)
-                                                                <= DOUBLE_CLICK_DISTANCE
-                                                    },
-                                                )
-                                            });
+                                        let button = state.basic_list_presses.on(i);
+                                        let second = button == Some(egui::PointerButton::Primary);
                                         state.basic_list_second = second;
-                                        if left_down {
-                                            state.basic_list_last_press = press_at
-                                                .filter(|_| !second)
-                                                .map(|at| (i, press_time, at));
-                                        }
                                         // the wait ends interval + 100 ms after the press
-                                        // (K503); a double click's second press ends it
-                                        // with no scroll (K465, K501)
-                                        state.basic_list_wait = reveal
-                                            .filter(|_| !second)
-                                            .map(|wait| press_time + wait);
+                                        // (K503); a left double click's second press ends it
+                                        // with no scroll (K465, K501), a right or a middle
+                                        // one's leaves the first's running (probe Q11, t3)
+                                        if button.is_none() || second {
+                                            state.basic_list_wait = reveal
+                                                .filter(|_| !second)
+                                                .map(|wait| press_time + wait);
+                                        }
                                     }
                                     // the second press leaves the current row where it is,
                                     // where a key moved it since the first too (K504)
@@ -2660,13 +2723,20 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
 }
 
 /// Scrolls the scroll area whose content `ui` is the least that shows `rect` whole, its edge at
-/// the view's, as KDE's view stands (kde-more.md K298), and nothing where it is whole in view or
-/// taller than the view: `Response::scroll_to_me` would keep the area's own `item_spacing`
-/// between them (`egui-0.38.0/src/containers/scroll_area.rs`, `Prepared::end`), the scroll bar
-/// role's, which the rows' own spacing does not change.
+/// the view's, as KDE's view stands (kde-more.md K298), and nothing where it is whole in view; a
+/// row taller than the view with its top at the view's top, from above and from below (K540):
+/// `Response::scroll_to_me` would keep the area's own `item_spacing` between them
+/// (`egui-0.38.0/src/containers/scroll_area.rs`, `Prepared::end`), the scroll bar role's, which
+/// the rows' own spacing does not change.
 fn show_whole(ui: &egui::Ui, rect: egui::Rect) {
     let view = ui.clip_rect();
-    let delta = if rect.top() < view.top() && rect.bottom() < view.bottom() {
+    let half = 0.5 / ui.pixels_per_point();
+    let delta = if rect.height() > view.height() {
+        if (rect.top() - view.top()).abs() < half {
+            return;
+        }
+        view.top() - rect.top()
+    } else if rect.top() < view.top() && rect.bottom() < view.bottom() {
         view.top() - rect.top()
     } else if rect.bottom() > view.bottom() && rect.top() > view.top() {
         view.bottom() - rect.bottom()

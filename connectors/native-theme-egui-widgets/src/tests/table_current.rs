@@ -70,6 +70,8 @@ struct Window {
     row_ids: RefCell<BTreeMap<usize, egui::Id>>,
     /// Every row `Look::chosen_by_removal` gave, in the order of the passes.
     by_removal: RefCell<Vec<usize>>,
+    /// Every double click `Look::double_clicked` told, in the order of the passes.
+    doubled: RefCell<Vec<(usize, egui::PointerButton)>>,
     out: egui::FullOutput,
 }
 
@@ -139,6 +141,7 @@ impl Window {
             at_press: Cell::new(false),
             row_ids: RefCell::new(BTreeMap::new()),
             by_removal: RefCell::new(Vec::new()),
+            doubled: RefCell::new(Vec::new()),
             out: egui::FullOutput::default(),
         };
         window.settle(idle());
@@ -248,6 +251,9 @@ impl Window {
                         });
                     self.by_press
                         .set((look.chosen_by_press(), look.pressed_row()));
+                    if let Some(doubled) = look.double_clicked() {
+                        self.doubled.borrow_mut().push(doubled);
+                    }
                     if self.at_press.get() {
                         let ctrl = self.ctx.input(|i| i.modifiers.ctrl);
                         let alone = look.chosen_by_release();
@@ -262,12 +268,12 @@ impl Window {
                                     several.insert(row);
                                 }
                             } else {
+                                // a Ctrl+press on the selected row is taken away at its
+                                // click ([`Window::row`])
                                 let mut selected = self.selected.borrow_mut();
-                                *selected = if turn && *selected == Some(row) {
-                                    None
-                                } else {
-                                    Some(row)
-                                };
+                                if !(turn && *selected == Some(row)) {
+                                    *selected = Some(row);
+                                }
                             }
                         }
                     }
@@ -324,8 +330,12 @@ impl Window {
         if response.secondary_clicked() {
             self.secondary.set(Some(i));
         }
+        // an application that selects one row at the press takes a Ctrl+press on the selected
+        // row away at its click, as a view that selects one row (K447; probe Q11, case t5)
+        let ctrl_off = !multi && chosen && rows.clicked_with_ctrl(&response);
         if !response.clicked()
-            || self.at_press.get() && response.clicked_by(egui::PointerButton::Primary)
+            || rows.clicked_by_double(&response)
+            || self.at_press.get() && response.clicked_by(egui::PointerButton::Primary) && !ctrl_off
         {
             return;
         }
@@ -677,6 +687,7 @@ fn the_current_item_outlives_its_selection_and_the_focus() -> TestResult {
     window.click_cell(2, 1, false)?;
     assert_eq!(window.selected(), Some(2));
     assert!(window.ringed()?.is_empty(), "selected");
+    window.rest();
     window.click_cell(2, 1, true)?;
     assert_eq!(window.selected(), None, "the Ctrl+click");
     assert_eq!(window.ringed()?, [(2, 1)], "the cell, not the row");
@@ -1133,6 +1144,8 @@ fn a_press_moved_off_its_cell_keeps_it() -> TestResult {
 fn the_current_item_outlives_a_widget_before_the_table() -> TestResult {
     let mut window = Window::new();
     window.click_cell(2, 1, false)?;
+    // past the double-click interval: a click of its own, no double click's second
+    window.rest();
     window.click_cell(2, 1, true)?;
     assert_eq!(window.ringed()?, [(2, 1)]);
     window.label.set(true);
@@ -1209,6 +1222,7 @@ fn a_press_elsewhere_keeps_the_current_item() -> TestResult {
             window.settle(idle());
             window.click_cell(2, 1, false)?;
             if !selected {
+                window.rest();
                 window.click_cell(2, 1, true)?;
             }
             let case = format!("{press:?}, selected {selected}");
@@ -1610,6 +1624,7 @@ fn a_current_row_disabled_later_keeps_its_place() -> TestResult {
         let mut window = Window::new();
         window.click_cell(2, 1, false)?;
         if !selected {
+            window.rest();
             window.click_cell(2, 1, true)?;
         }
         window.disabled.replace(vec![2]);
@@ -1786,6 +1801,7 @@ fn a_disabled_view_lights_the_cell_under_the_pointer() -> TestResult {
 fn rows_inserted_and_removed_move_the_current_item() -> TestResult {
     let mut window = Window::of(8, false);
     window.click_cell(2, 1, false)?;
+    window.rest();
     window.click_cell(2, 1, true)?;
     for (inserted, at, count, row) in [
         (true, 0, 1, 3),
@@ -2510,6 +2526,273 @@ fn a_double_click_leaves_the_current_item_where_a_key_put_it() -> TestResult {
         Some(3),
         "the press on row 3, 4 points off"
     );
+    Ok(())
+}
+
+/// Amendment 6, item 3 (K540): in a view lower than a row a row reached by a key is shown with
+/// its top at the view's top, from above (Down) and from below (Up), where egui would show its
+/// bottom coming from below and leave it where it overlaps the view.
+#[test]
+fn a_row_taller_than_the_view_is_shown_from_its_top() -> TestResult {
+    for lazy in [false, true] {
+        let mut window = Window::of(16, lazy);
+        window.height.set(20.0);
+        window.settle(idle());
+        window.click_cell(0, 0, false)?;
+        window.rest();
+        for (key, row) in [
+            (egui::Key::ArrowDown, 1),
+            (egui::Key::ArrowDown, 2),
+            (egui::Key::ArrowDown, 3),
+            (egui::Key::ArrowUp, 2),
+            (egui::Key::ArrowUp, 1),
+        ] {
+            window.key(key);
+            window.rest();
+            assert_eq!(window.selected(), Some(row), "lazy {lazy}: {key:?}");
+            let view = *window.view.borrow();
+            let cell = window.cell(row, 0)?;
+            assert!(cell.height() > view.height(), "lazy {lazy}: the row taller");
+            assert!(
+                (cell.top() - view.top()).abs() < 0.5,
+                "lazy {lazy}: {key:?} to row {row}: its top {} at the view's {}",
+                cell.top(),
+                view.top()
+            );
+        }
+    }
+    Ok(())
+}
+
+/// One press of `button` at `at` and its release, each in a pass of its own, `modifiers` held.
+fn tap(
+    window: &mut Window,
+    button: egui::PointerButton,
+    at: egui::Pos2,
+    modifiers: egui::Modifiers,
+) {
+    for pressed in [true, false] {
+        window.pass(egui::RawInput {
+            events: vec![
+                egui::Event::ModifiersChanged(modifiers),
+                egui::Event::PointerMoved(at),
+                egui::Event::PointerButton {
+                    pos: at,
+                    button,
+                    pressed,
+                    modifiers,
+                },
+            ],
+            focused: true,
+            ..Default::default()
+        });
+    }
+}
+
+/// The double clicks the table told, one a pass.
+fn doubled(window: &Window) -> Vec<(usize, egui::PointerButton)> {
+    let mut told = window.doubled.borrow().clone();
+    told.dedup();
+    told
+}
+
+/// Amendment 7, probe Q11, case t1: a left press on a row, one on the row below 3 points from
+/// it within the interval (a double-click press, a plain press on that row, K502), and a third
+/// on the row below again: the third is a plain press, no double click, which chooses the row
+/// and starts the wait anew, whose end shows the part-shown row whole.
+#[test]
+fn a_third_press_after_a_near_double_click_is_a_plain_press() -> TestResult {
+    let none = egui::Modifiers::NONE;
+    let mut window = Window::of(16, false);
+    window.height.set(166.0);
+    window.at_press.set(true);
+    window.settle(idle());
+    let (row, at) = part_shown(&window)?;
+    let above = window.cell(row - 1, 1)?;
+    let first = egui::pos2(at.x, above.bottom() - 2.0);
+    let second = egui::pos2(at.x, window.cell(row, 1)?.top() + 1.0);
+    tap(&mut window, egui::PointerButton::Primary, first, none);
+    tap(&mut window, egui::PointerButton::Primary, second, none);
+    tap(&mut window, egui::PointerButton::Primary, second, none);
+    assert_eq!(doubled(&window), [], "no double click");
+    assert_eq!(window.selected(), Some(row), "the row chosen");
+    window.rest();
+    assert!(
+        window.in_view(row)?,
+        "row {row} whole after the third press's wait"
+    );
+    Ok(())
+}
+
+/// Amendment 7, probe Q11, case t2: a left press on row 3, one on the disabled row 4 within 3
+/// points, and one on row 3 again within the interval: the press on the disabled row pairs
+/// with the first and changes nothing, so the third is a plain press, no double click.
+#[test]
+fn a_press_on_a_disabled_row_spends_the_pair() -> TestResult {
+    let none = egui::Modifiers::NONE;
+    let mut window = Window::of(16, false);
+    window.at_press.set(true);
+    window.disabled.borrow_mut().push(4);
+    window.settle(idle());
+    let four = window.cell(4, 1)?;
+    let first = egui::pos2(four.center().x, four.top() - 2.0);
+    let second = egui::pos2(four.center().x, four.top() + 1.0);
+    tap(&mut window, egui::PointerButton::Primary, first, none);
+    tap(&mut window, egui::PointerButton::Primary, second, none);
+    assert_eq!(window.selected(), Some(3), "the disabled row chose nothing");
+    tap(&mut window, egui::PointerButton::Primary, first, none);
+    assert_eq!(doubled(&window), [], "no double click");
+    assert_eq!(window.selected(), Some(3), "row 3 chosen");
+    Ok(())
+}
+
+/// Amendment 7, probe Q11, case t3: two right presses, or two middle ones, on one point of a
+/// part-shown row within the interval are a double click, told with its button, which leaves
+/// the wait the first press started running: the row is whole one wait after the first press,
+/// before one after the second.
+#[test]
+fn a_right_or_middle_double_click_leaves_the_wait_running() -> TestResult {
+    let none = egui::Modifiers::NONE;
+    for button in [egui::PointerButton::Secondary, egui::PointerButton::Middle] {
+        let mut window = Window::of(16, false);
+        window.height.set(166.0);
+        window.settle(idle());
+        let (row, at) = part_shown(&window)?;
+        let first = window.ctx.input(|i| i.time);
+        tap(&mut window, button, at, none);
+        while window.ctx.input(|i| i.time) < first + 0.2 {
+            window.pass(idle());
+        }
+        let second = window.ctx.input(|i| i.time);
+        tap(&mut window, button, at, none);
+        assert_eq!(doubled(&window), [(row, button)], "{button:?}: told");
+        // the wait is the interval and 100 ms (K503): the scroll has begun before one wait
+        // after the second press
+        while window.ctx.input(|i| i.time) < second + 0.45 {
+            window.pass(idle());
+        }
+        assert!(
+            !window.in_view(0)?,
+            "{button:?}: scrolled after the first's wait"
+        );
+        window.rest();
+        assert!(window.in_view(row)?, "{button:?}: row {row} whole");
+    }
+    Ok(())
+}
+
+/// Amendment 7, probe Q11, case t4: a right press on one row, then two left presses on a
+/// part-shown row within the interval: the right press is a press on its own row alone, the
+/// two left ones an ordinary double click, told, which ends the wait with no scroll.
+#[test]
+fn a_right_press_before_a_double_click_leaves_it_a_double_click() -> TestResult {
+    let none = egui::Modifiers::NONE;
+    let mut window = Window::of(16, false);
+    window.height.set(166.0);
+    window.settle(idle());
+    let (row, at) = part_shown(&window)?;
+    let right = egui::pos2(at.x, window.cell(row - 2, 1)?.center().y);
+    tap(&mut window, egui::PointerButton::Secondary, right, none);
+    tap(&mut window, egui::PointerButton::Primary, at, none);
+    tap(&mut window, egui::PointerButton::Primary, at, none);
+    assert_eq!(
+        doubled(&window),
+        [(row, egui::PointerButton::Primary)],
+        "the left pair told"
+    );
+    window.rest();
+    assert!(!window.in_view(row)?, "the double click ended the wait");
+    Ok(())
+}
+
+/// Amendment 7, probe Q11, case t5 (an `ExtendedSelection` view): a Ctrl double click on the
+/// selected current row leaves it deselected and current: the first press turns it over, the
+/// second toggles nothing.
+#[test]
+fn a_ctrl_double_click_on_the_selected_row_deselects_it() -> TestResult {
+    let mut window = Window::new();
+    window.multi.set(true);
+    window.at_press.set(true);
+    window.click_cell(3, 0, false)?;
+    window.rest();
+    assert!(window.several.borrow().contains(&3), "row 3 selected");
+    let at = window.cell(3, 0)?.center();
+    for _ in 0..2 {
+        tap(
+            &mut window,
+            egui::PointerButton::Primary,
+            at,
+            egui::Modifiers::CTRL,
+        );
+    }
+    window.settle(idle());
+    assert!(!window.several.borrow().contains(&3), "row 3 deselected");
+    assert_eq!(
+        window.current()?.first().map(|c| c.0),
+        Some(3),
+        "row 3 current"
+    );
+    assert_eq!(
+        doubled(&window),
+        [(3, egui::PointerButton::Primary)],
+        "the double click told"
+    );
+    Ok(())
+}
+
+/// Amendment 7, D (K447; probe Q11, case t5): in an application that selects one row, at the
+/// press as KDE's and at the click, a Ctrl+press on the selected row leaves it selected and its
+/// release on the row deselects it; in a Ctrl double click the second press and its release
+/// change nothing, the row left deselected. Press and release each in a pass of their own.
+#[test]
+fn a_ctrl_click_on_the_one_selected_row_deselects_it_at_the_release() -> TestResult {
+    let ctrl = egui::Modifiers::CTRL;
+    for at_press in [true, false] {
+        for double in [false, true] {
+            let mut window = Window::new();
+            window.at_press.set(at_press);
+            window.click_cell(3, 0, false)?;
+            window.rest();
+            assert_eq!(window.selected(), Some(3), "{at_press}: row 3 selected");
+            let at = window.cell(3, 0)?.center();
+            let presses = if double { 2 } else { 1 };
+            for press in 0..presses {
+                let held = |pressed| egui::RawInput {
+                    events: vec![
+                        egui::Event::ModifiersChanged(ctrl),
+                        egui::Event::PointerMoved(at),
+                        egui::Event::PointerButton {
+                            pos: at,
+                            button: egui::PointerButton::Primary,
+                            pressed,
+                            modifiers: ctrl,
+                        },
+                    ],
+                    focused: true,
+                    ..Default::default()
+                };
+                window.pass(held(true));
+                let after_press = if press == 0 { Some(3) } else { None };
+                assert_eq!(
+                    window.selected(),
+                    after_press,
+                    "at press {at_press}, double {double}: after press {press}"
+                );
+                window.pass(held(false));
+                assert_eq!(
+                    window.selected(),
+                    None,
+                    "at press {at_press}, double {double}: after release {press}"
+                );
+            }
+            window.rest();
+            assert_eq!(
+                window.selected(),
+                None,
+                "{at_press}, {double}: left deselected"
+            );
+        }
+    }
     Ok(())
 }
 

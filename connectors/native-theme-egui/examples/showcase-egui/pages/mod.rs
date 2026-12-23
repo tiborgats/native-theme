@@ -101,12 +101,12 @@ pub(crate) struct DemoState {
     /// K348); a key the list receives or a scroll of the list ends it with no scroll (K362,
     /// K363).
     pub basic_list_wait: Option<f64>,
-    /// The row, the time and the place of the last left press on a row of the Basic list that
-    /// was not a double click's second: a left press on the same row less than the theme's
-    /// double-click interval after it and within 5 points of it is one (K447, K460, K500,
-    /// K505).
-    pub basic_list_last_press: Option<(usize, f64, egui::Pos2)>,
-    /// Whether the last press on the Basic list was a double click's second, whose click
+    /// The presses the Basic list has seen, paired as Qt pairs them (amendment 7, probe Q11):
+    /// a press of the same button less than the theme's double-click interval after the last
+    /// and within 5 points of it on each axis, the last no double-click press itself, is one
+    /// (K447, K460, K500, K505, K537, K541, K542).
+    pub basic_list_presses: basic::ListPresses,
+    /// Whether the last press on the Basic list was a left double click's second, whose click
     /// chooses nothing and which leaves the current row where it is (K504).
     pub basic_list_second: bool,
     /// The Basic list's scroll offset as the last pass left it: a change while the wait runs is
@@ -204,7 +204,7 @@ impl Default for DemoState {
             basic_list_focused: false,
             basic_list_pressed: false,
             basic_list_wait: None,
-            basic_list_last_press: None,
+            basic_list_presses: basic::ListPresses::default(),
             basic_list_second: false,
             basic_list_offset: None,
             basic_list_moved_from: None,
