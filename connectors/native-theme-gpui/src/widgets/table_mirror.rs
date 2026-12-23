@@ -652,7 +652,7 @@ impl<S: TableSource> TableMirror<S> {
         };
         let moved = |seen: gpui::Point<Pixels>| {
             now.is_none_or(|now| {
-                let off = |a: Pixels, b: Pixels| f32::from(a - b).abs() * scale >= 0.5;
+                let off = |a: Pixels, b: Pixels| (f32::from(a) - f32::from(b)).abs() * scale >= 0.5;
                 off(now.x, seen.x) || off(now.y, seen.y)
             })
         };
