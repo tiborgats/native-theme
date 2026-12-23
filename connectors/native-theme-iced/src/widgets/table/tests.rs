@@ -4576,31 +4576,54 @@ fn right_to_left_a_section_is_drawn_one_column_right() -> TestResult {
 }
 
 /// From right to left with no rest, the column left of the sections, drawn
-/// one column right, is the header's fill alone, no bottom line under it
-/// (KG-10.1: `QHeaderView` fills the strip with `fillRect (0, 0, W, 30)`
-/// before its sections, no line).
+/// one column right, is the header's fill alone from below the frame's
+/// rounded corner to the strip's foot, at 1 and at 2 (both its device
+/// columns), not the frame's ground and no bottom line under it (KG-10.1, a
+/// table without a frame: `QHeaderView` fills the strip with
+/// `fillRect (0, 0, W, 30)` before its sections, no line; review 30, minor
+/// 2).
 #[test]
 fn right_to_left_with_no_rest_the_first_column_is_the_fill_alone() -> TestResult {
     let r = native_theme::Theme::preset(Preset::KdeBreeze)
         .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
-    let spec = Spec {
-        stretch_last: true,
-        ..Spec::default()
-    };
-    let (mut window, _) = table_of(&r, spec)?;
-    let (_, headers, _) = nodes(&window);
-    let last = *headers.last().ok_or("no header")?;
     let ground = fill(&r.list.header(q(WidgetState::NONE)))?;
-    let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
-    let foot = last.y + last.height - 1.0;
+    let frame = over(Color::WHITE, fill(&r.list.container(q(WidgetState::NONE)))?);
+    let bytes = |c: Color| [c.r, c.g, c.b].map(|c| (c * 255.0).round() as u8);
     assert!(
-        near(px(&window, &shot, last.x, foot), ground, 2.0),
-        "the first column's foot in the fill"
+        !near(Some(bytes(frame)), ground, 1.0),
+        "the test tells the two apart"
     );
-    assert!(
-        !near(px(&window, &shot, last.x + 2.0, foot), ground, 2.0),
-        "the section's bottom line beside it"
-    );
+    for scale in [1.0_f32, 2.0] {
+        let columns: Vec<_> = (0..2)
+            .map(|i| {
+                Column::new(label(if i == 0 { "Name" } else { "Size" })).width(Length::Fixed(100.0))
+            })
+            .collect();
+        let rows = (0..3).map(|_| vec![label("Cell"), label("Cell")]).collect();
+        let table: El<'static> = Table::new(&r, columns, rows, None, |_| ())?
+            .stretch_last(true)
+            .into();
+        let mut window = Window::new(crate::widgets::window_scale(Some(scale), table), SIZE)?;
+        let (_, headers, _) = nodes(&window);
+        let last = *headers.last().ok_or("no header")?;
+        let shot = window.shot(scale);
+        let pixel = |x: f32, y: f32| window.pixel(&shot, scale, x as u32, y as u32);
+        let (top, foot) = (scale * last.y, scale * (last.y + last.height));
+        for column in (0..scale as u32).map(|i| scale * last.x + i as f32) {
+            for row in ((top + scale) as u32..foot as u32).map(|row| row as f32) {
+                let got = pixel(column, row);
+                assert!(
+                    near(got, ground, 1.0),
+                    "at {scale}, ({column}, {row}): {got:?}, not the fill"
+                );
+            }
+        }
+        let beside = scale * (last.x + 1.0);
+        assert!(
+            !(top as u32..foot as u32).all(|row| near(pixel(beside, row as f32), ground, 1.0)),
+            "at {scale}: the section's bottom line beside it"
+        );
+    }
     Ok(())
 }
 
