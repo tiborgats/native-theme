@@ -3955,6 +3955,76 @@ fn an_open_menu_keeps_a_titles_letter_from_the_bindings(cx: &mut TestAppContext)
     assert_eq!(pinged.get(), 3, "Alt+Q, which nothing marks");
 }
 
+/// K580, K682: with a text field focused and a bar's menu opened from it by
+/// Alt+F, a letter no entry marks and Alt with another title's letter go
+/// on past the menu to the window: nothing is typed into the field, the
+/// window's binding of Alt+E takes that one, and File's menu stays open;
+/// once the menu is closed the field has the focus again and a letter
+/// types into it.
+#[gpui::test]
+fn a_key_a_bars_menu_passes_on_reaches_the_window_not_the_field(cx: &mut TestAppContext) {
+    use gpui_component::input::{Input, InputState};
+    cx.update(|cx| {
+        let Ok(binding) = gpui::KeyBinding::load("alt-e", Box::new(Ping), None, false, None, cx)
+        else {
+            panic!("the key does not parse");
+        };
+        cx.bind_keys([binding]);
+    });
+    let pinged = Rc::new(Cell::new(0_usize));
+    let heard = pinged.clone();
+    let held: Rc<RefCell<Option<Entity<MenuBar>>>> = Rc::default();
+    let field: Rc<RefCell<Option<Entity<InputState>>>> = Rc::default();
+    let (shown, typed) = (held.clone(), field.clone());
+    let page: Build = Box::new(move |_, _| {
+        let heard = heard.clone();
+        div()
+            .size_full()
+            .on_action(move |_: &Ping, _, _| heard.set(heard.get() + 1))
+            .child(div().children(shown.borrow().clone()))
+            .children(
+                typed
+                    .borrow()
+                    .as_ref()
+                    .map(|text| TextField::input(text, Input::new(text))),
+            )
+            .into_any_element()
+    });
+    let cx = window_with_preset_resolved(cx, &kde(), page);
+    let bar = cx
+        .update(|_, cx| cx.new(|cx| mnemonic_bar(&Chosen::default())(MenuBar::of(Vec::new(), cx))));
+    let text = cx.update(|window, cx| cx.new(|cx| InputState::new(window, cx)));
+    *held.borrow_mut() = Some(bar.clone());
+    *field.borrow_mut() = Some(text.clone());
+    redraw(cx);
+    let into = text.clone();
+    cx.update(|window, cx| into.read(cx).focus_handle(cx).focus(window, cx));
+    redraw(cx);
+    let value = |cx: &mut VisualTestContext| text.read_with(cx, |t, _| t.value().to_string());
+    key(cx, "alt-f");
+    faded_in(cx);
+    assert_eq!(opened(cx, &bar), Some((0, Some(0), None)), "Alt+F");
+    cx.simulate_keystrokes("x");
+    redraw(cx);
+    assert_eq!(value(cx), "", "K580: x typed into the field");
+    assert_eq!(
+        opened(cx, &bar),
+        Some((0, Some(0), None)),
+        "the menu after x"
+    );
+    cx.simulate_keystrokes("alt-e");
+    redraw(cx);
+    assert_eq!(pinged.get(), 1, "K682: Alt+E did not reach the window");
+    assert_eq!(value(cx), "", "K682: Alt+E typed into the field");
+    assert_eq!(opened(cx, &bar), Some((0, Some(0), None)), "K682: the menu");
+    key(cx, "escape");
+    faded_in(cx);
+    assert_eq!(opened(cx, &bar), None, "Escape");
+    cx.simulate_keystrokes("x");
+    redraw(cx);
+    assert_eq!(value(cx), "x", "the field, focused again, takes a letter");
+}
+
 /// K653, K654: Alt and the letter of a title whose menu holds no entries
 /// lights it as a click does, opens no menu and leaves the focus where it
 /// was; Alt and the letter again leaves it lit. Sharing its letter with a
