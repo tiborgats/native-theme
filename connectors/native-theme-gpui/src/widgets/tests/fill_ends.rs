@@ -28,9 +28,10 @@ fn breeze<'a>(
 
 /// That `part`, a fill and a line of one colour and width, on every side or
 /// on some (a selected tab open to its page, K249), the top one of them, is
-/// painted on the box `selector`: a line in its colour and width on the box,
-/// which has no fill of its own, and the fill on the box less the line's
-/// share at the top, whole device pixels.
+/// painted on the box `selector`: a line in its colour on the box, as wide
+/// as gpui lays it on device pixels, which has no fill of its own, and the
+/// fill on the box less the line's share at the top: whole device pixels
+/// past it, and the device row it ends in by the share it covers.
 fn ends_as_stated(
     cx: &mut VisualTestContext,
     selector: &'static str,
@@ -49,31 +50,70 @@ fn ends_as_stated(
     };
     let fill = fill_of(part, "part").ok().flatten();
     assert!(fill.is_some(), "{what}: no fill");
-    let (line_fill, ends) = cx.update(|window, _| {
-        let scale = window.scale_factor();
-        let b = b.scale(scale);
-        let quads = scene_quads(window);
-        let line = quads.iter().find(|q| {
-            q.bounds == b && q.border_widths.top.0 == width * scale && q.border_color == colour
-        });
-        let ends: Vec<f32> = quads
-            .iter()
-            .filter(|q| q.background.as_solid() == fill && q.border_widths.top.0 == 0.)
-            .filter(|q| b.contains(&q.bounds.origin))
-            .map(|q| (q.bounds.origin.y.0 - b.origin.y.0) / scale)
-            .collect();
-        (line.map(|q| q.background.is_transparent()), ends)
-    });
-    assert_eq!(line_fill, Some(true), "{what}: a line of its own");
     let share = match align {
         StrokeAlign::Center => width / 2.,
         StrokeAlign::Outside => width,
         _ => 0.,
     };
+    let (line_fill, ends, bands, scale) = cx.update(|window, _| {
+        let scale = window.scale_factor();
+        let b = b.scale(scale);
+        let quads = scene_quads(window);
+        // gpui lays a line on whole device pixels, at least one, halves
+        // toward zero (gpui 0.3.0 `Window::paint_quad`,
+        // `round_stroke_to_device_pixel`).
+        let device = ((width * scale).abs() - 0.5).ceil().max(1.0);
+        let line = quads
+            .iter()
+            .find(|q| q.bounds == b && q.border_widths.top.0 == device && q.border_color == colour);
+        let top = |q: &gpui::Quad| (q.bounds.origin.y.0 - b.origin.y.0) / scale;
+        let ends: Vec<f32> = quads
+            .iter()
+            .filter(|q| q.background.as_solid() == fill && q.border_widths.top.0 == 0.)
+            .filter(|q| b.contains(&q.bounds.origin))
+            .map(top)
+            .collect();
+        // The device row the fill ends in, by the share it covers: a ring
+        // one device pixel wide in the fill's colour (`Look::paint_fill`).
+        let bands: Vec<(f32, f32)> = quads
+            .iter()
+            .filter(|q| q.background.is_transparent() && q.border_widths.top.0 == 1.)
+            .filter(|q| {
+                fill.is_some_and(|fill| {
+                    let c = q.border_color;
+                    (c.h, c.s, c.l) == (fill.h, fill.s, fill.l)
+                })
+            })
+            .filter(|q| b.contains(&q.bounds.origin))
+            .map(|q| (top(q), q.border_color.a))
+            .collect();
+        (
+            line.map(|q| q.background.is_transparent()),
+            ends,
+            bands,
+            scale,
+        )
+    });
+    assert_eq!(line_fill, Some(true), "{what}: a line of its own");
+    // Where the line's centre or inner edge falls inside a device pixel, the
+    // fill covers the pixels past it whole and that one by its share, as an
+    // antialiased rect (kde-more.md K215, K216).
+    let at = share * scale;
+    let whole = at.ceil() / scale;
     assert!(
-        ends.contains(&share),
-        "{what}: the fill ends {share} under the line, not {ends:?}"
+        ends.contains(&whole),
+        "{what}: the fill whole {whole} under the line ({share} at the line), not {ends:?}"
     );
+    if at.fract() > 0.0 {
+        let alpha = fill.map_or(0.0, |fill| fill.a) * (at.ceil() - at);
+        let row = at.floor() / scale;
+        assert!(
+            bands
+                .iter()
+                .any(|&(top, a)| top == row && (a - alpha).abs() < 1e-4),
+            "{what}: the fill's row at {row} by {alpha}, not {bands:?}"
+        );
+    }
 }
 
 fn contexts() -> [ThemeContext; 2] {

@@ -994,8 +994,8 @@ fn run_colour(runs: &str, x: i64) -> Option<String> {
 /// three device rows are the colours G1 recorded at Qt's quarter column
 /// (light 0.4: #eff0f1, #eff0f1, #ebeced), the pen's band on the last row
 /// alone, and on the window's row below the bar nothing of the tab laid:
-/// 38 of 40 exactly, the two last rows at 0.5 a step off by the theme's
-/// rounded line.
+/// 40 of 40 exactly, with kde-breeze's pen at Breeze's 1.001 (K440; at 1
+/// the two last rows at 0.5 were a step off).
 #[gpui::test]
 fn below_scale_one_the_current_tabs_foot_is_qts_pen(base: &mut TestAppContext) {
     let mut readings = 0;
@@ -1120,18 +1120,7 @@ fn below_scale_one_the_current_tabs_foot_is_qts_pen(base: &mut TestAppContext) {
         }
     }
     assert_eq!(readings, 40, "four rows of ten bars");
-    // kde-breeze states the tab's line 1 wide, Breeze's 1.001 rounded
-    // (platform-facts.md §2.11): the path's foot lies 0.0005 lower than
-    // Qt's, which at 0.5 moves the line's centre to the next 1/64 of a
-    // device pixel, 31 for Qt's 35 on the last row, a step of 255 off.
-    assert_eq!(
-        off,
-        [
-            "light 0.5: row 39 of the bar's rows to 40: #edeeef, Qt #ecedee",
-            "dark 0.5: row 39 of the bar's rows to 40: #222629, Qt #232628",
-        ],
-        "the readings off Qt's"
-    );
+    assert_eq!(off, Vec::<String>::new(), "the readings off Qt's");
 }
 
 /// Review 20 of the gpui lane, S1: in a bar that wraps, which lays no
