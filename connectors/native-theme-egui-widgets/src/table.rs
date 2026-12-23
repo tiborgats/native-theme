@@ -385,6 +385,8 @@ struct Cursor {
     page: usize,
     /// The parent of the body's cells, egui's `WidgetRect::parent_id`.
     body: Option<egui::Id>,
+    /// The parent of the header's cells, as the body's: that of a title ([`Look::title`]).
+    header: Option<egui::Id>,
     /// [`Table::rows_key`] as given, hashed.
     rows_key: Option<u64>,
     /// The row a key chose, and whether Ctrl was held for it, which its response reports once a
@@ -846,9 +848,16 @@ fn show_themed<R>(
     let holder = held
         .filter(|&held| held == stop || kept.body.is_some_and(|body| parent(held) == Some(body)));
     let keyed = ui.is_enabled() && holder.is_some();
-    // a view of no rows has no cell to take the focus a Tab gave a widget of its header: its own
-    // stop takes it, so that the next Tab or Shift+Tab goes on past the view (kde-more.md K295)
-    if rows == 0 && held.is_some() && holder.is_none() {
+    // a view of no rows has no cell to take the focus a Tab gave a cell of its header, a title:
+    // its own stop takes it, so that the next Tab or Shift+Tab goes on past the view (kde-more.md
+    // K295); not where the application lays the view's focus ([`Table::focused`]), which lays no
+    // stop, and not from a widget the application put in a header cell, whose parent is the
+    // cell's `Ui`
+    let title_held = held.is_some_and(|held| {
+        kept.header
+            .is_some_and(|header| parent(held) == Some(header))
+    });
+    if own_focus && rows == 0 && title_held && holder.is_none() {
         ctx.memory_mut(|memory| memory.request_focus(stop));
     }
     let rtl = r.context.direction == Direction::Rtl;
@@ -2385,6 +2394,17 @@ impl Look {
         // off egui_extras widens by the edge cells' margins (`new_table_ui`)
         if leftmost && outer.left() < self.inside.left() - 0.5 {
             self.sticks_out.set(f32::from(margin.right));
+        }
+        let parent = response.ctx.viewport(|v| {
+            v.this_pass
+                .widgets
+                .get(response.id)
+                .map(|widget| widget.parent_id)
+        });
+        if parent.is_some() {
+            let mut cursor = self.cursor.get();
+            cursor.header = parent;
+            self.cursor.set(cursor);
         }
         if let Some(r) = theme {
             self.paint_title(r, themed, (&response, outer), (column, first), text, sorted);

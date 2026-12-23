@@ -1237,6 +1237,96 @@ fn a_table_of_no_rows_lets_tab_go_on() -> TestResult {
     Ok(())
 }
 
+/// A pass of a button, then a table of no rows under kde-breeze dark whose header holds a title
+/// and a `TextEdit` the application put in a cell, `filter` its text, the table's focus laid by
+/// the application where `focused` ([`Table::focused`]); the button's and the edit's ids.
+fn empty_table_pass(
+    ctx: &egui::Context,
+    input: egui::RawInput,
+    filter: &mut String,
+    focused: Option<bool>,
+) -> (egui::Id, egui::Id) {
+    let mut ids = (egui::Id::NULL, egui::Id::NULL);
+    let _ = pass(ctx, input, |ui| {
+        ids.0 = ui.button("before").id;
+        let mut table = Table::new(ui).row_count(0);
+        if let Some(focused) = focused {
+            table = table.focused(focused);
+        }
+        table.show(|builder, look| {
+            let builder = builder
+                .sense(egui::Sense::click())
+                .auto_shrink(false)
+                .min_scrolled_height(120.0)
+                .max_scroll_height(120.0);
+            look.columns(builder, [tables::Column::exact(120.0); 2])
+                .header(look.header_height(), |mut row| {
+                    let _ = look.title(&mut row, "0", None);
+                    let _ = row.col(|ui| {
+                        ids.1 = ui.text_edit_singleline(filter).id;
+                    });
+                })
+                .body(|mut body| {
+                    let _: Rows<'_> = look.body(&mut body);
+                });
+        });
+        let _ = ui.button("after");
+    });
+    ids
+}
+
+/// Review R, must 1: a table of no rows leaves the focus of a widget the application put in a
+/// header cell, a filter's `TextEdit`, where only a title's goes to the view's own stop: the
+/// edit keeps the focus from pass to pass and takes every letter typed.
+#[test]
+fn a_header_cells_edit_keeps_the_focus_in_a_table_of_no_rows() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let ctx = installed_atlas(&atlas_of(&theme, |ctx| ctx));
+    ctx.set_theme(egui::Theme::Dark);
+    let mut filter = String::new();
+    let (_, edit) = empty_table_pass(&ctx, idle(), &mut filter, None);
+    ctx.memory_mut(|m| m.request_focus(edit));
+    for letter in ["a", "b", "c"] {
+        let input = egui::RawInput {
+            events: vec![egui::Event::Text(letter.to_owned())],
+            focused: true,
+            ..Default::default()
+        };
+        let _ = empty_table_pass(&ctx, input, &mut filter, None);
+        for _ in 0..3 {
+            let _ = empty_table_pass(&ctx, idle(), &mut filter, None);
+        }
+        assert_eq!(ctx.memory(|m| m.focused()), Some(edit), "after {letter:?}");
+    }
+    assert_eq!(filter, "abc");
+    Ok(())
+}
+
+/// Review R, must 1: a Tab into a table of no rows whose focus the application lays
+/// ([`Table::focused`]), which lays no stop of its own, leaves the focus on the title it reached,
+/// not lost.
+#[test]
+fn a_tab_into_an_empty_table_the_application_focuses_keeps_the_focus() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let ctx = installed_atlas(&atlas_of(&theme, |ctx| ctx));
+    ctx.set_theme(egui::Theme::Dark);
+    let mut filter = String::new();
+    let (before, edit) = empty_table_pass(&ctx, idle(), &mut filter, Some(false));
+    ctx.memory_mut(|m| m.request_focus(before));
+    let _ = empty_table_pass(&ctx, idle(), &mut filter, Some(false));
+    let _ = empty_table_pass(&ctx, tab(), &mut filter, Some(false));
+    let title = ctx.memory(|m| m.focused());
+    assert!(
+        title.is_some() && title != Some(before) && title != Some(edit),
+        "the Tab reached the title: {title:?}"
+    );
+    for _ in 0..4 {
+        let _ = empty_table_pass(&ctx, idle(), &mut filter, Some(true));
+    }
+    assert_eq!(ctx.memory(|m| m.focused()), title, "the focus kept");
+    Ok(())
+}
+
 /// The ruling's T2, T3 (K275 (2)) and L2's rule: PageDown, PageUp, Ctrl+Home and Ctrl+End go
 /// to the nearest enabled row short of a disabled target, the row selected.
 #[test]
