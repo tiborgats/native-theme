@@ -876,8 +876,9 @@ const LIGHT: SchemeColors = SchemeColors {
     // 0.2, the line on a section's trailing edge and along the header's bottom, none after the
     // last or a lone section (breezestyle.cpp:6803-6893 at breeze f0b1d75; measured)
     // `progress_bar.border.color`: platform-facts.md (§2.10): WindowText #232629 at alpha
-    // frameContrast 0.2; PenWidth::Frame 1.001, rounded as defaults.border.line_width_px is
-    list_header_separator: srgb8(0x2326_2933),
+    // frameContrast 0.2; PenWidth::Frame 1.001, rounded as defaults.border.line_width_px is;
+    // as Qt's raster lays it: the premultiplied source (7, 8, 8) at 51 ([`raster_fill`])
+    list_header_separator: premultiplied8(0x0708_0833),
     // `list.hover_background`: platform-facts.md (§2.15): [Colors:Selection] BackgroundNormal
     // 61,174,233 (BreezeLight.colors:87, breeze v6.7.5) at alpha Blend_Value 0.3, a focused
     // view's hovered row (breezestyle.cpp:4871-4875 at breeze f0b1d75; measured), as Qt's raster
@@ -1114,8 +1115,9 @@ const LIGHT: SchemeColors = SchemeColors {
     tab_frame: srgb8(0xc6c8_c9ff),
     // `tab.hover_background`: platform-facts.md (§2.11): hovered, [Colors:View] DecorationHover
     // 61,174,233 (BreezeLight.colors:117) at alpha 0.2 replaces the fill
-    // (breezehelper.cpp:1497-1502)
-    tab_hover: srgb8(0x3dae_e933),
+    // (breezehelper.cpp:1497-1502), as Qt's raster lays it: the premultiplied source
+    // (12, 35, 47) at 51 ([`raster_fill`])
+    tab_hover: premultiplied8(0x0c23_2f33),
     // `window.title_bar_background`: kde.md D33: [Colors:Header] BackgroundNormal 222,224,226,
     // what KWin hands the decoration where the scheme has a Header group; [WM] only for a scheme
     // without one (decorationpalette.cpp:131-134 at kwin v6.8.2; breezedecoration.cpp:166,
@@ -1152,8 +1154,10 @@ const LIGHT: SchemeColors = SchemeColors {
     toolbar_button_pressed: premultiplied8(0x1234_464d),
     // `toolbar.button_checked_background`: platform-facts.md (§2.13): [Colors:Button]
     // ForegroundNormal 35,38,41 (BreezeLight.colors:39, breeze v6.7.5) at 0.125
-    // (breezehelper.cpp:681-684 at breeze f0b1d75)
-    toolbar_button_checked: srgb8(0x2326_2920),
+    // (breezehelper.cpp:681-684 at breeze f0b1d75), as Qt's raster lays it: the premultiplied
+    // source (4, 5, 5) at 32 ([`raster_fill`]), over the Header #dee0e2 the measured #c6c9cb,
+    // over an inactive window's #eff0f1 #d5d7d8 (kde-more.md K268, K343)
+    toolbar_button_checked: premultiplied8(0x0405_0520),
     // `toolbar.button_label(DISABLED).color`: the flat button's label role, WindowText
     // (breezestyle.cpp:5665-5674 at breeze 6.8.2), from the Disabled group of the palette Breeze
     // gives a top tool bar, the Header set's (breezetoolsareamanager.cpp:147-149, :201-216;
@@ -1601,8 +1605,9 @@ const DARK: SchemeColors = SchemeColors {
     // none after the last or a lone section (breezestyle.cpp:6803-6893 at breeze f0b1d75;
     // measured)
     // `progress_bar.border.color`: platform-facts.md (§2.10): WindowText #fcfcfc at alpha
-    // frameContrast 0.2; PenWidth::Frame 1.001, rounded as defaults.border.line_width_px is
-    list_header_separator: srgb8(0xfcfc_fc33),
+    // frameContrast 0.2; PenWidth::Frame 1.001, rounded as defaults.border.line_width_px is;
+    // as Qt's raster lays it: the premultiplied source (50, 50, 50) at 51 ([`raster_fill`])
+    list_header_separator: premultiplied8(0x3232_3233),
     // `list.hover_background`: platform-facts.md (§2.15): [Colors:Selection] BackgroundNormal
     // 61,174,233 (BreezeDark.colors:88, breeze v6.7.5) at alpha Blend_Value 0.3, a focused
     // view's hovered row (breezestyle.cpp:4871-4875 at breeze f0b1d75; measured), as Qt's raster
@@ -1822,8 +1827,9 @@ const DARK: SchemeColors = SchemeColors {
     tab_frame: srgb8(0x4c4e_51ff),
     // `tab.hover_background`: platform-facts.md (§2.11): hovered, [Colors:View] DecorationHover
     // 61,174,233 (BreezeDark.colors:118) at alpha 0.2 replaces the fill
-    // (breezehelper.cpp:1497-1502)
-    tab_hover: srgb8(0x3dae_e933),
+    // (breezehelper.cpp:1497-1502), as Qt's raster lays it: the premultiplied source
+    // (12, 35, 47) at 51 ([`raster_fill`])
+    tab_hover: premultiplied8(0x0c23_2f33),
     // `window.title_bar_background`: kde.md D33: [Colors:Header] BackgroundNormal 41,44,48
     // (decorationpalette.cpp:131-134 at kwin v6.8.2; breezedecoration.cpp:166, BreezeDark.colors:60
     // at breeze v6.8.2; not measured on a desktop)
@@ -1858,8 +1864,10 @@ const DARK: SchemeColors = SchemeColors {
     toolbar_button_pressed: premultiplied8(0x1234_464d),
     // `toolbar.button_checked_background`: platform-facts.md (§2.13): [Colors:Button]
     // ForegroundNormal 252,252,252 (BreezeDark.colors:40, breeze v6.7.5) at 0.125
-    // (breezehelper.cpp:681-684 at breeze f0b1d75)
-    toolbar_button_checked: srgb8(0xfcfc_fc20),
+    // (breezehelper.cpp:681-684 at breeze f0b1d75), as Qt's raster lays it: the premultiplied
+    // source (32, 32, 32) at 32 ([`raster_fill`]), over the Header #292c30 the measured #44464a,
+    // over an inactive window's #202326 #3c3f41 (kde-more.md K268, K343)
+    toolbar_button_checked: premultiplied8(0x2020_2020),
     // `toolbar.button_label(DISABLED).color`: as in the light scheme, the top tool bar's
     // Disabled WindowText, the Header set's: #6d6f72, not the window's #686a6c (measured, breeze
     // 6.8.3 offscreen, `docs/evidence/breeze-offscreen/2026-11-24/toolbar_disabled_dark.txt`)
@@ -4311,8 +4319,9 @@ const fn srgb8(rgba: u32) -> Color {
 /// The colour whose 8-bit premultiplied pixel is `rgba`, `0xRRGGBBAA`, its
 /// alpha not 0: each colour channel over the alpha, the alpha over 255,
 /// unrounded, as [`raster_fill`] states Qt's raster source. Called only in
-/// the constants [`LIGHT`] and [`DARK`], so the check that the alpha is not 0
-/// and no channel exceeds it holds at compile time.
+/// constants ([`LIGHT`], [`DARK`] and the tests' own), so the check that the
+/// alpha is not 0 and no channel exceeds it holds at compile time; a call
+/// outside a constant would panic where it fails.
 const fn premultiplied8(rgba: u32) -> Color {
     const SCALE: f32 = u8::MAX as f32;
     let [r, g, b, a] = rgba.to_be_bytes();
@@ -5286,7 +5295,7 @@ fn derive_enabled(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
     replace(
         &mut c.list_header_separator,
         rule.given([s.window_fg])
-            .map(|[fg]| translucent(fg, frame_contrast as f32)),
+            .map(|[fg]| raster_fill(rgba(fg), frame_contrast as f32)),
     );
     replace(
         &mut c.scrollbar_thumb_hover,
@@ -5327,7 +5336,7 @@ fn derive_enabled(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
     replace(
         &mut c.tab_hover,
         rule.given([s.hover])
-            .map(|[hv]| translucent(hv, TAB_HOVER_ALPHA)),
+            .map(|[hv]| raster_fill(rgba(hv), TAB_HOVER_ALPHA)),
     );
     replace(
         &mut c.toolbar_border,
@@ -5342,7 +5351,7 @@ fn derive_enabled(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
     replace(
         &mut c.toolbar_button_checked,
         rule.given([s.button_fg])
-            .map(|[fg]| translucent(fg, FLAT_CHECKED_ALPHA)),
+            .map(|[fg]| raster_fill(rgba(fg), FLAT_CHECKED_ALPHA)),
     );
     replace(
         &mut c.menu_background,
@@ -5610,10 +5619,16 @@ fn derive_disabled_group(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
         rule.given([s.window_bg])
             .map(|[window]| raster_fill(highlight_q(window), tag_line_alpha)),
     );
+    // Also where the system states no Window but a frameContrast other than the one the
+    // constant is laid at: on Breeze's Window, as the line followed the system's frameContrast
+    // before core round 26.
+    let progress_window = rule
+        .given([s.window_bg])
+        .map(|[window]| window)
+        .or_else(|| (frame_contrast != FRAME_CONTRAST_DEFAULT).then_some(c.window_background));
     replace(
         &mut c.progress_disabled_frame,
-        rule.given([s.window_bg])
-            .map(|[window]| raster_fill(highlight_q(window), frame_contrast as f32)),
+        progress_window.map(|window| raster_fill(highlight_q(window), frame_contrast as f32)),
     );
     // kde.md R5: `checked_background` on the Disabled Button under the Disabled Highlight;
     // kde-more.md K37 (measured #eceded / #24272b): both in Qt's 16 bits, painted through its 8-bit
@@ -5951,9 +5966,10 @@ fn translucent(c: Color, alpha: f32) -> Color {
 /// The colour `c` (as Qt holds it, 16 bits) at `alpha` as Qt's raster lays
 /// it source-over: its 8-bit premultiplied source as a straight colour,
 /// unrounded ([`raster_source`]), which a source-over composite over an
-/// opaque ground, rounded once, lays as Qt's pixel (at every ground for the
-/// alphas the preset states; [`raster_source`] names the 24 pairs of an alpha
-/// and a ground where it is one step above).
+/// opaque ground, rounded once, lays as Qt's pixel at every ground but the 24
+/// pairs of an alpha and a ground [`raster_source`] names, where it is one
+/// step above: of the alphas the preset states, 26 of 255 at the ground 152
+/// and 32 at 251; a system's `frameContrast` may be any alpha.
 fn raster_fill([r, g, b, _]: [f32; 4], alpha: f32) -> Color {
     let [r, g, b, a] = raster_source([r, g, b, alpha]);
     Color::new(r, g, b, a)
@@ -7619,8 +7635,8 @@ fn button(
                 flat(WidgetState::DEFAULT | WidgetState::HOVER),
                 flat(WidgetState::DEFAULT | WidgetState::FOCUS_VISIBLE),
             ],
-            [fill(translucent(
-                c.selection_background,
+            [fill(raster_fill(
+                rgba(c.selection_background),
                 FLAT_DEFAULT_ALPHA,
             ))],
         )
@@ -7674,7 +7690,7 @@ fn button(
             // default button's disabled line (breezehelper.cpp `Helper::renderButtonFrame` at
             // breeze v6.8.4)
             [
-                fill(translucent(c.disabled_highlight, FLAT_DEFAULT_ALPHA)),
+                fill(raster_fill(rgba(c.disabled_highlight), FLAT_DEFAULT_ALPHA)),
                 outline(layout, c.button_disabled_default_frame),
             ],
         )
@@ -7686,8 +7702,8 @@ fn button(
         .rule(
             flat(WidgetState::DISABLED | WidgetState::CHECKED),
             [
-                fill(translucent(
-                    c.button_disabled_foreground,
+                fill(raster_fill(
+                    rgba(c.button_disabled_foreground),
                     FLAT_CHECKED_ALPHA,
                 )),
                 outline(
@@ -9398,7 +9414,7 @@ fn slider(c: &SchemeColors, roles: &ColorRoles, motion: Motion) -> SliderWidget 
             fill(c.progress_fill),
             // kde.md B2: Highlight at `frameContrast` (breezestyle.cpp:8093, breezehelper.cpp:1094
             // at breeze v6.8.2; measured M1, 2026-11-20)
-            groove_line(translucent(c.selection_background, frame_contrast)),
+            groove_line(raster_fill(rgba(c.selection_background), frame_contrast)),
             PartProp::Corners(Corners::uniform(GROOVE_RADIUS)),
         ])
         // kde.md D2: a disabled slider has no value part (breezestyle.cpp:8069-8072 at breeze
@@ -9584,7 +9600,10 @@ fn progress_bar(c: &SchemeColors, typography: &Typography) -> ProgressBarWidget 
             fill(c.progress_fill),
             // kde.md B3: Highlight at `frameContrast` (breezestyle.cpp:6291,
             // breezehelper.cpp:1211-1217 at breeze v6.8.2; measured: edge rows #84bcd9 / #457c99)
-            groove_line(translucent(c.selection_background, c.frame_contrast as f32)),
+            groove_line(raster_fill(
+                rgba(c.selection_background),
+                c.frame_contrast as f32,
+            )),
             PartProp::Corners(Corners::uniform(GROOVE_RADIUS)),
             PartProp::Transition(Some(NO_TRANSITION)),
         ])
@@ -10362,8 +10381,8 @@ fn toolbar(
             // ButtonText at FLAT_CHECKED_ALPHA in the push button's disabled line (breezehelper.cpp
             // `Helper::renderButtonFrame` at breeze v6.8.4)
             [
-                fill(translucent(
-                    c.button_disabled_foreground,
+                fill(raster_fill(
+                    rgba(c.button_disabled_foreground),
                     FLAT_CHECKED_ALPHA,
                 )),
                 outline(layout, c.button_disabled_frame),
@@ -11893,11 +11912,12 @@ fn tag(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) -> Tag
     let line = |color| quick_line(layout.border_width, color);
     let highlight = |color: Color, [fill_alpha, line_alpha]: [f32; 2]| {
         // `tag.container` in a checked or pressed tag: kde-more.md K122: Highlight at the state's
-        // fill and line alphas, held as the QML states them, not in 8 bits: Qt Quick blends them
-        // itself (controls/private/DefaultChipBackground.qml at kirigami v6.33.0)
+        // fill and line alphas (controls/private/DefaultChipBackground.qml at kirigami v6.33.0),
+        // as Qt's raster lays them ([`raster_fill`]): the probes drew Qt Quick on its software
+        // scene graph, which paints through QPainter's raster (K122's, K223's readings)
         [
-            fill(color.with_alpha(fill_alpha)),
-            line(color.with_alpha(line_alpha)),
+            fill(raster_fill(rgba(color), fill_alpha)),
+            line(raster_fill(rgba(color), line_alpha)),
         ]
     };
     let container = RuleBuilder::new(PartStyle::default())

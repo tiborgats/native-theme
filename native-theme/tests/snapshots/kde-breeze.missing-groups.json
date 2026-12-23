@@ -695,7 +695,7 @@
           ],
           "variant": "flat",
           "body": {
-            "fill": "#3daee920"
+            "fill": "srgb(0.25, 0.6875, 0.90625, 0.1254902)"
           }
         },
         {
@@ -705,7 +705,7 @@
           ],
           "variant": "flat",
           "body": {
-            "fill": "#3daee920"
+            "fill": "srgb(0.25, 0.6875, 0.90625, 0.1254902)"
           }
         },
         {
@@ -714,7 +714,7 @@
           ],
           "variant": "flat",
           "body": {
-            "fill": "#eff0f120",
+            "fill": "srgb(0.9375, 0.9375, 0.9375, 0.1254902)",
             "stroke": {
               "width": 1.0,
               "color": "#575b5f",
@@ -788,7 +788,7 @@
           ],
           "variant": "flat",
           "body": {
-            "fill": "#2f333820",
+            "fill": "srgb(0.1875, 0.1875, 0.21875, 0.1254902)",
             "stroke": {
               "width": 1.0,
               "color": "#353a3e",
@@ -803,7 +803,7 @@
           ],
           "variant": "flat",
           "body": {
-            "fill": "#6e727520",
+            "fill": "srgb(0.4375, 0.4375, 0.46875, 0.1254902)",
             "stroke": {
               "width": 1.0,
               "color": "#3c4044",
@@ -2302,7 +2302,7 @@
         "fill": "#4b5055",
         "stroke": {
           "width": 1.0,
-          "color": "#eff0f133",
+          "color": "#f0f0f033",
           "align": "center"
         },
         "corners": 3.0
@@ -2354,7 +2354,7 @@
         "fill": "#3584ae",
         "stroke": {
           "width": 1.0,
-          "color": "#3daee933",
+          "color": "#3cafeb33",
           "align": "center"
         },
         "corners": 3.0
@@ -2588,7 +2588,7 @@
         "fill": "#4b5055",
         "stroke": {
           "width": 1.0,
-          "color": "#eff0f133",
+          "color": "#f0f0f033",
           "align": "center"
         },
         "corners": 3.0,
@@ -2629,7 +2629,7 @@
         "fill": "#3584ae",
         "stroke": {
           "width": 1.0,
-          "color": "#3daee933",
+          "color": "#3cafeb33",
           "align": "center"
         },
         "corners": 3.0,
@@ -3118,7 +3118,7 @@
             "hover"
           ],
           "tab": {
-            "fill": "#3daee933",
+            "fill": "#3cafeb33",
             "stroke": "none"
           }
         },
@@ -3127,7 +3127,7 @@
             "pressed"
           ],
           "tab": {
-            "fill": "#3daee933",
+            "fill": "#3cafeb33",
             "stroke": "none"
           }
         },
@@ -4334,7 +4334,7 @@
           },
           "bottom": {
             "width": 1.0,
-            "paint": "#eff0f133"
+            "paint": "#f0f0f033"
           },
           "left": {
             "width": 0.0,
@@ -4465,7 +4465,7 @@
     },
     "header_separator": {
       "base": {
-        "fill": "#eff0f133"
+        "fill": "#f0f0f033"
       },
       "rules": [
         {
@@ -5216,7 +5216,7 @@
             "checked"
           ],
           "button": {
-            "fill": "#eff0f120",
+            "fill": "srgb(0.9375, 0.9375, 0.9375, 0.1254902)",
             "stroke": {
               "width": 1.0,
               "color": "#575b5f",
@@ -5269,7 +5269,7 @@
             "checked"
           ],
           "button": {
-            "fill": "#6e727520",
+            "fill": "srgb(0.4375, 0.4375, 0.46875, 0.1254902)",
             "stroke": {
               "width": 1.0,
               "color": "#3b4044",
@@ -7013,10 +7013,10 @@
             "checked"
           ],
           "container": {
-            "fill": "#3daee933",
+            "fill": "#3cafeb33",
             "stroke": {
               "width": 1.0,
-              "color": "srgb(0.23921569, 0.68235296, 0.9137255, 0.9)",
+              "color": "srgb(0.23913044, 0.6826087, 0.9130435, 0.9019608)",
               "align": "outside"
             }
           }
@@ -7026,10 +7026,10 @@
             "pressed"
           ],
           "container": {
-            "fill": "srgb(0.23921569, 0.68235296, 0.9137255, 0.3)",
+            "fill": "srgb(0.23376623, 0.6753247, 0.90909094, 0.3019608)",
             "stroke": {
               "width": 1.0,
-              "color": "srgb(0.23921569, 0.68235296, 0.9137255, 0.7)",
+              "color": "srgb(0.24022347, 0.6815643, 0.91061455, 0.7019608)",
               "align": "outside"
             }
           }

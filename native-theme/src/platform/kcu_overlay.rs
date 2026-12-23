@@ -56,11 +56,12 @@ fn paint(under: [u16; 4], over: [u16; 4], extended_over: bool) -> Option<[u64; 3
 /// 8-bit premultiplied pixel `(s, sa)` of `over` as Qt holds it (16 bits), given as the straight
 /// colour `[s / sa, sa / 255]`, unrounded. A source-over composite of it in floating point over
 /// an opaque 8-bit ground, rounded once, is Qt's pixel `s + bytemul(ground, 255 - sa)` wherever
-/// `bytemul` rounds to the nearest: at every ground for the alphas the tests sweep (the
-/// preset's 77, 204 and 230, among others), not at one ground for each of 24 alphas, `sa` 2, 4,
-/// 8, 11, 14, 16, 19, 22, 23, 26, 28, 29, 32, 41, 43, 47, 58, 59, 61, 64, 67, 82, 86 and 103,
-/// where `ground · (255 - sa) / 255` lies 128/255 above a whole number and `bytemul` gives the
-/// step below (`sa` 26, ground 152: 136.502, `bytemul` 136). Held in 8 bits the source is not
+/// `bytemul` rounds to the nearest: at every ground for every `sa` from 1 to 254 but one ground
+/// for each of 24 alphas, `sa` 2, 4, 8, 11, 14, 16, 19, 22, 23, 26, 28, 29, 32, 41, 43, 47, 58,
+/// 59, 61, 64, 67, 82, 86 and 103, where `ground · (255 - sa) / 255` lies 128/255 above a whole
+/// number and `bytemul` gives the step below (`sa` 26, ground 152: 136.502, `bytemul` 136). The
+/// KDE preset lays `sa` 26, 32, 51, 77, 153, 179, 204 and 230, and a system's `frameContrast`
+/// any other; of those 26 and 32 have such a ground, 152 and 251. Held in 8 bits the source is not
 /// Qt's pixel. Transparent where `sa` is 0; an opaque standard colour is its own 8-bit pixel,
 /// opaque.
 pub(crate) fn raster_source(over: Rgba) -> Rgba {
