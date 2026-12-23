@@ -945,6 +945,53 @@ fn the_sidebar_is_walked_by_arrows_and_is_one_tab_stop(cx: &mut TestAppContext) 
     assert_eq!(chosen.borrow().len(), 3, "the focus is past the sidebar");
 }
 
+/// While the sidebar has the focus its current, unselected item is framed
+/// by `sidebar.item_focus`, in dark #23262a 1 px, 1 inside the item's top
+/// and bottom and 2 inside its trailing side, its leading line 24 past the
+/// item's edge in an item with the 16 px icon and 2 inside it without one;
+/// the chosen item, current, is not, nor any item once the focus has gone
+/// (kde-more.md K278).
+#[gpui::test]
+fn a_focused_sidebars_current_item_is_framed(cx: &mut TestAppContext) {
+    let r = kde(&ThemeContext::dark());
+    let cx = window_with_preset_resolved(cx, &r, sidebar(Some(1), &Chosen::default()));
+    let colour: gpui::Hsla = gpui::rgba(0x23262aff).into();
+    let frames = |cx: &mut VisualTestContext| {
+        let side = bounds(cx, "side");
+        let scale = cx.update(|window, _| window.scale_factor());
+        // A rounded frame is recorded in pieces of the same bounds.
+        let mut frames = quads_within(cx, side)
+            .into_iter()
+            .filter(|q| {
+                q.border_widths.left.0 == scale
+                    && q.border_widths.top.0 == scale
+                    && same(q.border_color, colour)
+            })
+            .map(|q| q.bounds)
+            .collect::<Vec<_>>();
+        frames.dedup();
+        frames
+    };
+    cx.simulate_keystrokes("tab");
+    focus_next(cx);
+    settle(cx);
+    assert_eq!(frames(cx), [], "the chosen item, current");
+    for (key, ix, lead) in [("down", 2, 2.), ("home", 0, 24.)] {
+        activate_key(cx, key);
+        settle(cx);
+        let row = bounds(cx, ITEMS[ix]);
+        let want = Bounds::from_corners(
+            point(row.left() + px(lead), row.top() + px(1.)),
+            point(row.right() - px(2.), row.bottom() - px(1.)),
+        );
+        let want = cx.update(|window, _| want.scale(window.scale_factor()));
+        assert_eq!(frames(cx), [want], "{key}: {}", ITEMS[ix]);
+    }
+    focus_next(cx);
+    settle(cx);
+    assert_eq!(frames(cx), [], "the focus gone");
+}
+
 /// No state moves a row or what is in it.
 #[gpui::test]
 fn a_hovered_row_keeps_its_box(cx: &mut TestAppContext) {
