@@ -207,6 +207,7 @@
       "color": null,
       "thickness": null
     },
+    "mnemonic_underline": "while_alt_held",
     "font_dpi": 96.0,
     "font_whole_pixels": true
   },

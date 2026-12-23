@@ -288,7 +288,7 @@ use crate::style::{
     FontStyle, IconRenderingMode, IconStated, IconStyle, PartStated, PartStyle, TextDecoration,
     TextStated, TextStyle,
 };
-use crate::typography::{FontHinting, Typography};
+use crate::typography::{FontHinting, MnemonicUnderline, Typography};
 use crate::widgets::{
     BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget,
     TagWidget,
@@ -2325,6 +2325,13 @@ const SPIN_REPEAT_DELAY_MS: u32 = 500;
 // 150 (qcommonstyle.cpp `styleHint` at qtbase v6.12.1, which breezestyle.cpp `styleHint` leaves at
 // breeze v6.8.4)
 const SPIN_REPEAT_INTERVAL_MS: u32 = 150;
+
+/// When a mnemonic's line shows where `breezerc` states no `[Style]
+/// MnemonicsMode` the reader reads.
+// `typography.mnemonic_underline`: kde-more.md K593 (probe M, measured): with breezerc absent,
+// `MnemonicsMode=MN_AUTO` and an unknown value alike, the line shows on the menu bar's titles and
+// an open menu's entries only while Alt is held
+const MNEMONIC_UNDERLINE: MnemonicUnderline = MnemonicUnderline::WhileAltHeld;
 
 /// The double-click interval where the desktop states none, in milliseconds.
 // `timings.double_click_ms`: kde-more.md K83: 400 (khintssettings.cpp at plasma-integration
@@ -7365,6 +7372,11 @@ fn typography(
             color: None,
             thickness: None,
         }),
+        mnemonic_underline: Some(
+            system
+                .and_then(|s| s.mnemonic_underline)
+                .unwrap_or(MNEMONIC_UNDERLINE),
+        ),
         font_dpi: units.dpi,
         font_whole_pixels: Some(FONT_WHOLE_PIXELS),
     }

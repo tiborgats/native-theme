@@ -5424,6 +5424,40 @@ fn a_submenu_opens_where_the_session_places_it() {
     }
 }
 
+/// Probe M (K593 to K595): a mnemonic's line shows while Alt is held where the reader reads
+/// no `MnemonicsMode` (breezerc absent) and as the reader reads it where it does; no other
+/// preset states it.
+#[test]
+fn a_mnemonic_s_line_follows_breeze_s_mode() {
+    for (read, shown) in [
+        (None, MnemonicUnderline::WhileAltHeld),
+        (
+            Some(MnemonicUnderline::WhileAltHeld),
+            MnemonicUnderline::WhileAltHeld,
+        ),
+        (Some(MnemonicUnderline::Always), MnemonicUnderline::Always),
+        (Some(MnemonicUnderline::Never), MnemonicUnderline::Never),
+    ] {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let theme = Theme::preset(Preset::KdeBreeze)
+                .with_system_overrides(SystemOverrides {
+                    mnemonic_underline: read,
+                    ..SystemOverrides::default()
+                })
+                .resolve(&ctx);
+            assert_eq!(theme.typography.mnemonic_underline, Some(shown), "{read:?}");
+        }
+    }
+    for &preset in Preset::ALL {
+        let stated = Theme::preset(preset)
+            .resolve(&ThemeContext::light())
+            .typography
+            .mnemonic_underline;
+        let want = (preset == Preset::KdeBreeze).then_some(MnemonicUnderline::WhileAltHeld);
+        assert_eq!(stated, want, "{preset:?}");
+    }
+}
+
 /// Probe Q5 (K497 to K499, measured on a tab's hover fade): Breeze's animations last
 /// `breezerc`'s `AnimationsDuration` where kdeglobals states no factor (the reader then gives it),
 /// and 100 ms times the factor where it does (the reader then does not); `AnimationsEnabled`

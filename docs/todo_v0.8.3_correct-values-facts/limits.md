@@ -576,6 +576,19 @@ What core round 32 built from probe Q10 (`kde-measure/batch/q10-rows.md`; K537 t
 | native-theme src/reader/kde.rs, `qt_double_click_distance`; src/motion.rs, `UiTimings::double_click_distance_px` | `QT_DBL_CLICK_DIST` below 0 or above 12 is stated as read, its effect on input unmeasured | M | K545 and K561 read Qt's `mouseDoubleClickDistance` as -3 for "-3", 1000 for "1000" and the ends of an `i32` as written, and the reader states them so; real presses were tried at 0, 1 and 5 (K546) and 2, 5 and 12 (K541, K543) alone, so what a negative distance or one of 1000 does to a double click (none at all, or every second press within the interval) was not run; nor a value above 1000. Which side reads the variable, Qt or Plasma's platform theme, was not settled (K561), so whether it applies to a Qt application under another platform theme is not known | native-theme | S | NEW | K545, K546, K561; the test `qt_s_double_click_distance_variable_is_read`; Run: K546's case `dist m5` at `QT_DBL_CLICK_DIST` -3 and 1000 with moves 0, 1, 5, 6 and 999; K545's read-back with `QT_QPA_PLATFORMTHEME` unset | 0.8.3 |
 | native-theme src/kde/mod.rs, `icon_theme`; src/presets/kde.rs, the icon theme | An empty `[Icons] Theme` gives the scheme's own icon theme | M | K548: KConfig takes an empty `[Icons] Theme` as a value, it hides a name below it, and Qt then reports the theme `hicolor` (its fallback `breeze`); the KDE reader states no theme and `kde-breeze` lays its scheme's own, `breeze` or `breeze-dark`, and the icon theme's detection reports none. Which glyphs Qt draws then was not shown (the probe's pixmap colours were alike in every layout), so whether `breeze-dark` in the dark scheme differs from what Qt draws was not read | native-theme | S | NEW | K548; the tests `an_empty_icon_theme_hides_the_files_below` and `kde_takes_an_empty_theme_as_a_value_that_hides_the_files_below`; Run: K548's case `icons` with the user's `Theme=` empty in the dark scheme, comparing the drawn pixmaps of icons breeze and breeze-dark draw apart | 0.8.3 |
 
+## Mnemonics (design ruling, core round 39, 2026-12-23)
+
+What the mnemonics ruling (`reviews/design-mnemonics.md`, ruling 4 and §4 "Core") puts outside the model, and the parts
+of the underline mode (`typography.mnemonic_underline`, kde-more.md K593 to K595) the other presets' releases hold. The
+KDE part is built (core round 39: the KDE reader reads `breezerc` `[Style] MnemonicsMode`, `kde-breeze` states the mode);
+the connectors' label reading, line and keys are the lanes' (the ruling's slices 1 and 2).
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| the connectors' READMEs, Limits | The connectors give no automatic mnemonics | F | The application writes `&` in a label as in Qt. KXmlGui's automatic choice of letters (`KAcceleratorManager`, which `KMainWindow` and `KXmlGuiWindow` apply by themselves, K589) is KDE's application framework's, not Qt's widgets' or the Breeze style's: a plain `QMainWindow` under Plasma's platform theme gets none (K588). Its letter choice is an LGPL algorithm (D10), and copying it from a black box would make up behaviour wherever the rules differ | gpui, egui, iced | - | NEW | K588, K589; design ruling 4 | - |
+| native-theme src/presets/adwaita.rs, windows.rs, macos.rs, `typography` | The mnemonic underline mode of GNOME, Windows and macOS | E | `adwaita`, `windows-11`, `macos-monterey` and `macos-tahoe` state no `typography.mnemonic_underline`, so a connector shows a `&`-label there with its marks stripped, no line and no key; whether each platform has mnemonics, when it shows their line and which setting a reader reads were not gathered | native-theme | S | NEW | design ruling §4 Core ("Other presets"); the test `a_mnemonic_s_line_follows_breeze_s_mode` (no other preset states it) | 0.8.4 |
+| native-theme src/presets/ios.rs, material.rs, `typography` | Whether iOS and Material have mnemonics | M | `ios-13` and `material-3` state no `typography.mnemonic_underline`; whether the platforms have keyboard mnemonics, and so whether stating none is right, was not gathered | native-theme | S | NEW | design ruling §4 Core ("Other presets"); the test `a_mnemonic_s_line_follows_breeze_s_mode` | 0.8.5 |
+
 ## Counts
 
 The second row of design run 13 is sized by part, so it stands in no size column; the row of iced's shadow at a box's
@@ -584,13 +597,13 @@ it goes with, so it stands in no size column either.
 
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
-| E | 121 | 70 | 25 | 26 | 13 |
-| M | 36 | 29 | 26 | 2 | 1 |
+| E | 122 | 71 | 26 | 26 | 13 |
+| M | 37 | 30 | 27 | 2 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 32 | 29 | 0 | 0 | 0 |
 | D | 60 | 47 | 0 | 0 | 0 |
-| F | 37 | 15 | 0 | 1 | 0 |
-| all | 291 | 190 | 51 | 29 | 14 |
+| F | 38 | 16 | 0 | 1 | 0 |
+| all | 294 | 193 | 53 | 29 | 14 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

@@ -48,6 +48,7 @@ use crate::presets::kde::{
 use crate::query::{Contrast, MotionPreference, Scheme, ThemeContext};
 use crate::roles::SurfaceColors;
 use crate::style::{FontSize, FontStyle};
+use crate::typography::MnemonicUnderline;
 use crate::typography::{Antialiasing, FontHinting, SubpixelOrder, TextRendering};
 
 /// The theme's name where kdeglobals states no `[General] ColorScheme`, as
@@ -1484,6 +1485,8 @@ pub(crate) fn breeze_style(breezerc: &Ini, kdeglobals: &Ini, overrides: &mut Sys
     let (steps, steps_report) = style_whole(breezerc, "AnimationSteps", animation_steps);
     let (animated, animated_report) = style_flag(breezerc, "ProgressBarAnimated");
     let (step, step_report) = style_whole(breezerc, "ProgressBarBusyStepDuration", busy_step_ms);
+    let (mnemonics, mnemonics_report) = mnemonics_mode(breezerc);
+    overrides.mnemonic_underline = mnemonics;
     overrides.kde_style_animations_enabled = enabled;
     overrides.kde_style_animations_duration_ms = duration;
     overrides.kde_style_animation_steps = steps;
@@ -1496,10 +1499,39 @@ pub(crate) fn breeze_style(breezerc: &Ini, kdeglobals: &Ini, overrides: &mut Sys
             steps_report,
             animated_report,
             step_report,
+            mnemonics_report,
         ]
         .into_iter()
         .flatten(),
     );
+}
+
+/// When a mnemonic's line shows, as `breezerc` states it at `[Style]
+/// MnemonicsMode`, trimmed, and the report of a value Breeze does not know:
+/// `MN_ALWAYS` always (K594), `MN_NEVER` never (K595), `MN_AUTO` while Alt
+/// is held (K593); another value Breeze shows as `MN_AUTO` (K593: `XYZ`
+/// measured), and it is reported; `None` where the key is absent. Other
+/// spellings of the three names (another case, a number) were not measured
+/// and are read as another value.
+fn mnemonics_mode(breezerc: &Ini) -> (Option<MnemonicUnderline>, Option<DiagnosticEntry>) {
+    const KEY: &str = "MnemonicsMode";
+    let Some(value) = breezerc.get(BREEZE_STYLE, KEY) else {
+        return (None, None);
+    };
+    match value.trim() {
+        "MN_ALWAYS" => (Some(MnemonicUnderline::Always), None),
+        "MN_NEVER" => (Some(MnemonicUnderline::Never), None),
+        "MN_AUTO" => (Some(MnemonicUnderline::WhileAltHeld), None),
+        _ => (
+            Some(MnemonicUnderline::WhileAltHeld),
+            Some(style_report(
+                KEY,
+                &value,
+                "is none of MN_AUTO, MN_ALWAYS and MN_NEVER, which Breeze shows as MN_AUTO \
+                 (measured); it is read as MN_AUTO",
+            )),
+        ),
+    }
 }
 
 /// The time Breeze takes for an animation, or a busy bar's period, where
