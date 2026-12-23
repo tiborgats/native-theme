@@ -5567,11 +5567,14 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       egui round AC (slice 1: `BarTitle::mnemonic`, `Item::mnemonic`, `SubMenu::mnemonic`); a control's label
       shows `&` as written. Run: the design ruling on mnemonics (2026-12-23), slice 2. Crate: egui-widgets;
       size M; checked: K171, K580, review AA S5, probe Q17; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (limits, 2026-12-23: A mnemonic's line under a face other than Noto Sans lies where Noto
-      Sans's does) egui-widgets `menu::mnemonic`, `Marked::underline`: Qt draws the line 2.5 under the
-      baseline of a Noto Sans piece, 1.5 under a DejaVu Sans piece (K639, K640); the crate draws it 2.5 under
-      whatever the face, egui 0.38 handing on no face's underline place. Crate: egui-widgets; size S; checked:
-      K639, K640, the tests `a_titles_line_is_qts` and `an_entrys_line_is_qts`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (limits, 2026-12-23: A mnemonic's line takes Noto Sans 10's baseline fraction under every
+      face and size) egui-widgets `menu::mnemonic`, `Marked::underline`: the band is core's
+      `fonts::qt_mnemonic_line` for the label's face and size, under Qt's unrounded baseline, which egui does
+      not hand on; the crate puts it 0.0469 past the glyphs' row, Noto Sans 10's (K639), where other faces and
+      sizes end in other fractions (K671); and draws no line where the core refuses the face or the band
+      (K674). Crate: egui-widgets; size S; checked: K639, K667 to K674, the tests `a_titles_line_is_qts`,
+      `an_entrys_line_is_qts` and `a_titles_line_from_right_to_left_lies_under_its_letter`; release in the
+      sorting: 0.8.3.
 - [ ] [toolkit] (limits, 2026-12-23: A press that moves a table's focus to another cell leaves Escape's filter
       off for one pass) egui-widgets `table::Rows::row`: KDE's view keeps the focus at Escape (K381); egui sets
       an event filter only on a widget that had the focus in the last pass too (egui 0.38.0

@@ -13,6 +13,7 @@ use native_theme_egui::egui;
 use native_theme_egui::egui::containers::menu::{
     MenuButton, MenuConfig, MenuState, SubMenu as EguiSubMenu, SubMenuButton, find_menu_root,
 };
+use native_theme_egui::native_theme::fonts::MnemonicLineHost;
 use native_theme_egui::native_theme::{
     Direction, IconStated, IconStyle, MarkShape, MenuCheckStyle, PartStated, PartStyle,
     ResolvedTheme, TextStated, WidgetState,
@@ -622,7 +623,7 @@ impl<'a> BarTitle<'a> {
             let (response, inner) =
                 text::settled(ui, Some(&words), |ui| MenuButton::new(atoms).ui(ui, add));
             if let Some((marked, galley)) = &underlined {
-                marked.underline(ui, first, galley, true);
+                marked.underline(ui, first, galley, MnemonicLineHost::MenuBarTitle);
             }
             let popup = egui::Popup::default_response_id(&response);
             let enabled = response.enabled();
@@ -684,7 +685,7 @@ impl<'a> BarTitle<'a> {
             let first = text::next_shape(ui);
             let response = text::settled(ui, Some(&words), |ui| ui.add(egui::Button::new(atoms)));
             if let Some((marked, galley)) = &underlined {
-                marked.underline(ui, first, galley, true);
+                marked.underline(ui, first, galley, MnemonicLineHost::MenuBarTitle);
             }
             mnemonic::lay(
                 ui.ctx(),
@@ -1501,7 +1502,7 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
             let first = text::next_shape(ui);
             let (shown, _) = text::settled_round(ui, Some(&words), middle, |ui| contents.show(ui));
             if let Some((marked, galley)) = &underlined {
-                marked.underline(ui, first, galley, false);
+                marked.underline(ui, first, galley, MnemonicLineHost::MenuEntry);
             }
             let rect = shown.response.rect;
             if let Some(indicator) = &indicator {

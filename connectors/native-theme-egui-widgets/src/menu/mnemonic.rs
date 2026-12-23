@@ -18,17 +18,11 @@ use native_theme_egui::native_theme::fonts::{self, MnemonicAction, MnemonicItem,
 use super::current::Bar;
 use crate::text;
 
-/// Where the line under a marked character lies below the text's baseline, its middle, in
-/// logical pixels: Qt draws it as one line, a pen 1.0 wide, at the baseline + 2.5 under a Noto
-/// Sans piece (kde-more.md K639, probe Q19's recording; K612, K613, K627 its pixels).
-const QT_LINE_BELOW: f32 = 2.5;
-
-/// The pen of that line, in logical pixels (K639).
-const QT_LINE_PEN: f32 = 1.0;
-
 /// How far below the whole pixel row Qt lays the glyphs on its baseline lies, in logical
 /// pixels, under Noto Sans 10: every baseline probe Q19 recorded ends in it (K639: a title
-/// 20.0469, a menu entry 23.0469, a check box 16.0469, a push button 22.0469).
+/// 20.0469, a menu entry 23.0469, a check box 16.0469, a push button 22.0469; K671). Other
+/// faces and sizes end in other fractions (K671: Noto Sans 11 in .3125, Liberation Sans 10 in
+/// .0), which the model does not state: Noto Sans 10's is taken under every face.
 const QT_BASELINE_PAST_ROW: f32 = 0.0469;
 
 /// A label written with Qt's `&` marks.
@@ -165,18 +159,23 @@ impl Marked {
     }
 
     /// Paints in `ui` the line under each character the label marks, under the text `galley`
-    /// was painted as in `ui`'s layer since `first`, as Qt draws it (K639): from the whole
-    /// logical pixel the marked character starts in to the one it ends in, a pen
-    /// [`QT_LINE_PEN`] wide [`QT_LINE_BELOW`] under Qt's baseline, which lies
-    /// [`QT_BASELINE_PAST_ROW`] past the row the glyphs stand on, in the text's colour; spread
-    /// over the device rows it covers where `antialiased` (a title of a bar: two rows at scale 1,
-    /// K612), else on the device rows whose middle it covers (a menu's entry: one row, K613).
+    /// was painted as in `ui`'s layer since `first`, as KDE's Qt draws it under a label of
+    /// `host`, in the text's colour: the band `native_theme_egui::fonts::mnemonic_line` gives
+    /// for the face and size of the marked character's section (K667 to K673), under Qt's
+    /// baseline, which lies [`QT_BASELINE_PAST_ROW`] past the device row the glyphs stand on
+    /// (K673), across the marked character's pen and advance; a split label drawn wider than its
+    /// rect cuts the band as Qt cuts it (`QtMnemonicLine::cut_to_label`, K670), and keeps it
+    /// whole where that cut was not measured. Spread over the device rows it covers where Qt
+    /// antialiases it (a title of a bar: two rows at scale 1, K612, K671), else painted solid on
+    /// the device rows and columns whose centre it holds (a menu's entry: one row, K613). No line
+    /// where the rule does not reach the face or the band (the core's `qt_mnemonic_line` and its
+    /// `aliased_columns` say where; K674).
     pub(super) fn underline(
         &self,
         ui: &egui::Ui,
         first: ShapeIdx,
         galley: &Arc<egui::Galley>,
-        antialiased: bool,
+        host: fonts::MnemonicLineHost,
     ) {
         let mut painted = None;
         text::each_shape(ui, first, |shape| {
@@ -196,42 +195,83 @@ impl Marked {
             return;
         };
         let ppp = ui.ctx().pixels_per_point();
+        // the tessellator lays the galley at whole device pixels
         let left = (pos.x * ppp).round() / ppp;
         let top = (pos.y * ppp).round();
         let shown = self.shown();
-        let Some(row) = galley.rows.first() else {
+        // every piece is laid in the label's one format ([`Self::job`])
+        let (Some(row), Some(section)) = (galley.rows.first(), galley.job.sections.first()) else {
             return;
         };
-        let glyph_at = |byte: usize, back: usize| {
-            let at = shown.get(..byte)?.chars().count().checked_sub(back)?;
-            row.row.glyphs.get(at)
+        let (lead, font) = (section.leading_space, &section.format.font_id);
+        // the pen's place before each glyph: epaint draws a glyph's fraction of a device pixel
+        // apart from its place (`Glyph::pos` is whole), so the advances give it
+        let pen_before = |at: usize| -> f32 {
+            let before: f32 = row
+                .row
+                .glyphs
+                .iter()
+                .take(at)
+                .map(|g| g.advance_width)
+                .sum();
+            left + row.pos.x + lead + before
         };
+        let drawn: f32 = row.row.glyphs.iter().map(|g| g.advance_width).sum();
+        let wider = lead + drawn > galley.rect.width();
         for range in fonts::qt_mnemonic_underlines(self.0.text()) {
-            let (Some(glyph), Some(last)) = (glyph_at(range.start, 0), glyph_at(range.end, 1))
-            else {
+            let (Some(from), Some(count)) = (
+                shown.get(..range.start).map(|s| s.chars().count()),
+                shown.get(range.clone()).map(|s| s.chars().count()),
+            ) else {
                 continue;
             };
-            let x = left + row.pos.x;
-            let start = x + glyph.pos.x;
-            let end = x + last.pos.x + last.advance_width;
-            // the columns from the one the start lies in to the one the end lies in, both
-            // included (K599, K613: `&File`'s F at 110 to 115 is 6 pixels wide)
-            let (from, to) = (start.floor(), end.floor() + 1.0);
-            let base = (top + (row.pos.y + glyph.pos.y) * ppp).round();
-            let middle = base + ppp * (QT_BASELINE_PAST_ROW + QT_LINE_BELOW);
-            let (mut high, mut low) = (
-                middle - 0.5 * ppp * QT_LINE_PEN,
-                middle + 0.5 * ppp * QT_LINE_PEN,
-            );
-            if !antialiased {
-                // the rows whose middle the line covers
-                (high, low) = ((high - 0.5).ceil(), (low - 0.5).ceil());
+            let Some(glyph) = row.row.glyphs.get(from) else {
+                continue;
+            };
+            let baseline = (top + (row.pos.y + glyph.pos.y) * ppp).round() / ppp;
+            let piece = pen_before(from)..pen_before(from.saturating_add(count));
+            let line = ui.ctx().fonts(|f| {
+                native_theme_egui::fonts::mnemonic_line(
+                    f.definitions(),
+                    font,
+                    ppp,
+                    host,
+                    baseline + QT_BASELINE_PAST_ROW,
+                    piece,
+                )
+            });
+            let Some(mut line) = line else {
+                continue;
+            };
+            if wider {
+                let rect = galley.rect.translate(egui::vec2(left, 0.0));
+                if let Some(cut) = line.cut_to_label(rect.left() * ppp, rect.right() * ppp) {
+                    line = cut;
+                }
             }
-            if low <= high {
+            let band = if line.antialiased {
+                egui::Rect::from_min_max(
+                    egui::pos2(line.left, line.top),
+                    egui::pos2(line.right, line.top + line.height),
+                )
+            } else {
+                let (Some(rows), Some(columns)) = (line.aliased_rows(), line.aliased_columns())
+                else {
+                    continue;
+                };
+                // a band's whole device pixels lie far inside f32's exact integers
+                #[allow(clippy::cast_precision_loss, reason = "whole device pixels")]
+                let [x0, y0, x1, y1] =
+                    [columns.start, rows.start, columns.end, rows.end].map(|v| v as f32);
+                egui::Rect::from_min_max(egui::pos2(x0, y0), egui::pos2(x1, y1))
+            };
+            if !band.is_positive() {
                 continue;
             }
-            let rect =
-                egui::Rect::from_min_max(egui::pos2(from, high / ppp), egui::pos2(to, low / ppp));
+            let rect = egui::Rect::from_min_max(
+                egui::pos2(band.min.x / ppp, band.min.y / ppp),
+                egui::pos2(band.max.x / ppp, band.max.y / ppp),
+            );
             ui.painter().add(
                 egui::epaint::RectShape::filled(rect, egui::CornerRadius::ZERO, colour)
                     .with_round_to_pixels(false),

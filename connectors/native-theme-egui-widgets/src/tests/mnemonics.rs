@@ -8,6 +8,7 @@ use std::cell::{Cell, RefCell};
 
 use native_theme_egui::egui::containers::menu::MenuConfig;
 use native_theme_egui::native_theme::WidgetState;
+use native_theme_egui::native_theme::fonts::{MnemonicLineHost, QtMnemonicLine};
 
 use crate::menu::{BarTitle, Item, SubMenu};
 
@@ -502,10 +503,12 @@ fn with_no_atlas_a_marked_label_is_stripped() {
     assert!(shown.iter().any(|t| t == "Edit"), "{shown:?}");
 }
 
-/// K612, K639: a title's line with Alt held, at scale 1 and 2: one line a pen 1.0 wide, its middle
-/// 2.5 under Qt's baseline, 0.0469 past the row the glyphs stand on, antialiased (two rows at
-/// scale 1, three at 2: K612's rows 22 and 23, 44 to 46 of a title 30 tall), from the column the
-/// F starts in to the one it ends in, in the title's text colour.
+/// K612, K669, K671: a title's line with Alt held, at scale 1 and 2: the band the core's
+/// `qt_mnemonic_line` gives for the face egui draws the title in (egui's Ubuntu-Light here: the
+/// repository holds no Noto Sans, whose figures, K612's rows 22 and 23, the core's own tests
+/// check), from the integer part of the F's pen to that of its pen and advance (K669),
+/// antialiased: painted at its edges' fractions, spread over the rows it cuts (K612), in the
+/// title's text colour.
 #[test]
 fn a_titles_line_is_qts() -> TestResult {
     for ppp in [1.0, 2.0] {
@@ -519,40 +522,86 @@ fn a_titles_line_is_qts() -> TestResult {
         let lines = lines_in(&out, title.expand2(egui::vec2(0.0, 8.0)));
         let [line] = <[_; 1]>::try_from(lines).map_err(|l| format!("{ppp}: {l:?}"))?;
         let text = text_shape(&out, "File").ok_or("no text")?;
-        let row = text.galley.rows.first().ok_or("no row")?;
-        let glyph = row.row.glyphs.first().ok_or("no glyph")?;
-        let base = ((text.pos.y * ppp).round() + (row.pos.y + glyph.pos.y) * ppp).round() / ppp;
-        let middle = base + 0.0469 + 2.5;
-        assert!(
-            (line.rect.center().y - middle).abs() < 1e-4,
-            "{ppp}: {line:?}, baseline {base}"
+        let qt = qt_line(&window.ctx, &text, MnemonicLineHost::MenuBarTitle)?;
+        assert!(qt.antialiased, "{ppp}: K671");
+        let band = egui::Rect::from_min_max(
+            egui::pos2(qt.left, qt.top),
+            egui::pos2(qt.right, qt.top + qt.height),
         );
-        assert!((line.rect.height() - 1.0).abs() < 1e-4, "{ppp}: {line:?}");
-        let start = (text.pos.x * ppp).round() / ppp + row.pos.x + glyph.pos.x;
-        assert_eq!(line.rect.left(), start.floor(), "{ppp}");
-        assert_eq!(
-            line.rect.right(),
-            (start + glyph.advance_width).floor() + 1.0,
-            "{ppp}"
-        );
-        assert_eq!(line.rect.top() - title.top(), middle - 0.5 - title.top());
+        assert_eq!(line.rect, band / ppp, "{ppp}: the core's band");
         assert_eq!(line.round_to_pixels, Some(false), "{ppp}");
+        // K612: spread over the rows its edges cut, not snapped to them
+        assert_ne!(qt.top.fract(), 0.0, "{ppp}: the case this covers");
         let own = text.galley.job.sections.first().map(|s| s.format.color);
         let words = text.override_text_color.unwrap_or_else(|| {
             own.filter(|c| *c != egui::Color32::PLACEHOLDER)
                 .unwrap_or(text.fallback_color)
         });
         assert_eq!(line.fill, words, "{ppp}: the text's colour");
-        // K612: rows 22 and 23 of a title whose baseline is 20.0469 (44 to 46 at scale 2)
-        let top = line.rect.top() - base;
-        assert!((top - 2.0469).abs() < 1e-3, "{ppp}: {top}");
     }
     Ok(())
 }
 
-/// K613, K639: an entry's line with Alt held: one solid row at scale 1 (rel 21 of an entry 29
-/// tall), two at scale 2 (rel 42 and 43); the highlighted entry's the same; a disabled entry's
-/// in the disabled text colour (K608).
+/// K640: in a bar laid from right to left `&File`'s line lies under its F, at the title's left
+/// end, the F's advance wide, as in a bar laid from left to right: the core's band.
+#[test]
+fn a_titles_line_from_right_to_left_lies_under_its_letter() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze)
+        .with_transform(|r| r.context.direction = native_theme_egui::native_theme::Direction::Rtl);
+    let window = Window::new(&theme);
+    let _ = window.pass(Vec::new());
+    window.modifiers.set(egui::Modifiers::ALT);
+    let _ = window.pass(Vec::new());
+    let out = window.pass(Vec::new());
+    let text = text_shape(&out, "File").ok_or("no text")?;
+    let qt = qt_line(&window.ctx, &text, MnemonicLineHost::MenuBarTitle)?;
+    let title = *window
+        .seen
+        .borrow()
+        .titles
+        .iter()
+        .find(|t| t.contains(text.pos))
+        .ok_or("no File title")?;
+    let lines = lines_in(&out, title.expand2(egui::vec2(0.0, 8.0)));
+    let [line] = <[_; 1]>::try_from(lines).map_err(|l| format!("{l:?}"))?;
+    assert_eq!(line.rect.left(), qt.left, "under the F");
+    assert_eq!(line.rect.right(), qt.right);
+    let ink = text.galley.rect.translate(text.pos.to_vec2());
+    assert!(line.rect.center().x < ink.center().x, "{line:?} {ink:?}");
+    Ok(())
+}
+
+/// The band the core gives a label `text` of `host` whose first character is marked: the face
+/// and size it is drawn in, Qt's baseline Noto Sans 10's fraction past the device row its glyphs
+/// stand on, the pen from the row's start and leading space (K638) to its first advance.
+fn qt_line(
+    ctx: &egui::Context,
+    text: &egui::epaint::TextShape,
+    host: MnemonicLineHost,
+) -> Result<QtMnemonicLine, String> {
+    let ppp = ctx.pixels_per_point();
+    let row = text.galley.rows.first().ok_or("no row")?;
+    let glyph = row.row.glyphs.first().ok_or("no glyph")?;
+    let section = text.galley.job.sections.first().ok_or("no section")?;
+    let base = ((text.pos.y * ppp).round() + (row.pos.y + glyph.pos.y) * ppp).round() / ppp;
+    let start = (text.pos.x * ppp).round() / ppp + row.pos.x + section.leading_space;
+    ctx.fonts(|f| {
+        native_theme_egui::fonts::mnemonic_line(
+            f.definitions(),
+            &section.format.font_id,
+            ppp,
+            host,
+            base + 0.0469,
+            start..start + glyph.advance_width,
+        )
+    })
+    .ok_or_else(|| "the core's rule reaches egui's face".to_owned())
+}
+
+/// K613, K668, K669: an entry's line with Alt held: the core's band for the face egui draws the
+/// entry in, painted solid on the device rows and columns whose centre it holds (one row at
+/// scale 1, two at scale 2, as K613's; its rel 21 of an entry 29 tall is Noto Sans', which the
+/// repository does not hold: the core's tests check it).
 #[test]
 fn an_entrys_line_is_qts() -> TestResult {
     for ppp in [1.0, 2.0] {
@@ -573,8 +622,18 @@ fn an_entrys_line_is_qts() -> TestResult {
         let lines = lines_in(&out, rect);
         let [line] = <[_; 1]>::try_from(lines).map_err(|l| format!("{ppp}: {l:?}"))?;
         assert_eq!(rect.height(), 29.0, "{ppp}");
-        assert_eq!(line.rect.top() - rect.top(), 21.0, "{ppp}: K613's row");
         assert_eq!(line.rect.height(), 1.0, "{ppp}: one row at 1, two at 2");
+        let text = text_shape(&out, "Open").ok_or("no text")?;
+        let qt = qt_line(&window.ctx, &text, MnemonicLineHost::MenuEntry)?;
+        assert!(!qt.antialiased, "{ppp}: K671");
+        let (rows, columns) = (qt.aliased_rows(), qt.aliased_columns());
+        let (rows, columns) = rows.zip(columns).ok_or("the rows and columns")?;
+        let whole = |v: i64| f32::from(i16::try_from(v).unwrap_or(i16::MAX)) / ppp;
+        let solid = egui::Rect::from_min_max(
+            egui::pos2(whole(columns.start), whole(rows.start)),
+            egui::pos2(whole(columns.end), whole(rows.end)),
+        );
+        assert_eq!(line.rect, solid, "{ppp}: the core's rows and columns");
     }
     Ok(())
 }

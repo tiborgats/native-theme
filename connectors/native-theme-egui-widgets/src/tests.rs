@@ -2801,7 +2801,8 @@ fn literals(code: &str) -> Vec<String> {
 /// dot divisor `3.0`, egui's collapsing-header arrow share `0.75` and egui's slider knob divisor
 /// `2.5`; and, each only as the value of its one named constant ([`NAMED_LITERALS`]), an empty
 /// drop-down's advances, the calendar's, Qt's mitre limit `2.0`, egui's separator room `6.0`, the
-/// place and pen of Qt's mnemonic line under a Noto Sans piece (K639), the percent in a whole, the
+/// fraction of a pixel Qt's baseline lies past the glyphs' row under Noto Sans 10 (K639), the
+/// percent in a whole, the
 /// spin box's ten steps and its group separators' reach, and egui_extras' shrinkage a frame.
 #[test]
 fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
@@ -2843,7 +2844,7 @@ fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
 /// the spin box's ten steps (`spin_box::PAGE`), the reach from zero from which it reads group
 /// separators (`spin_box::numbers::GROUPED_FROM`), egui_extras' allowance for a column
 /// narrower than its cells used (`table::resize::MAX_SHRINKAGE_PER_FRAME`).
-const NAMED_LITERALS: [(&str, &str, &str); 16] = [
+const NAMED_LITERALS: [(&str, &str, &str); 14] = [
     ("combo_box.rs", "EMPTY_TEXT: f32", "7.0"),
     ("date_picker.rs", "GROUP_GAP: f32", "6.0"),
     ("date_picker.rs", "MONTHS: usize", "12"),
@@ -2853,8 +2854,6 @@ const NAMED_LITERALS: [(&str, &str, &str); 16] = [
     ("marks.rs", "MITRE_LIMIT: f32", "2.0"),
     ("menu.rs", "EGUI_SEPARATOR_SPACING: f32", "6.0"),
     ("menu/mnemonic.rs", "QT_BASELINE_PAST_ROW: f32", "0.0469"),
-    ("menu/mnemonic.rs", "QT_LINE_BELOW: f32", "2.5"),
-    ("menu/mnemonic.rs", "QT_LINE_PEN: f32", "1.0"),
     ("progress_bar.rs", "EGUI_PROGRESS_BAR_FLOOR: f32", "96.0"),
     ("progress_bar.rs", "WHOLE: f32", "100.0"),
     ("spin_box.rs", "PAGE: f64", "10.0"),

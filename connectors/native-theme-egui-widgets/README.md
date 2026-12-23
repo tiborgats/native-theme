@@ -412,9 +412,11 @@ egui_extras' own `TableBuilder::striped`.
   steps through or opens a submenu as `QMenuBar` and `QMenu` do (core's
   `native_theme::fonts` rules, K580, K590 to K646); the marked character is
   underlined as Breeze's Qt draws it while the mode shows the line, the label
-  then shaped in pieces split at its mark (K637, K639). The line is placed by
-  Noto Sans's recorded geometry (2.5 under the baseline, K639): under another
-  face Qt places it otherwise (DejaVu Sans 1.5, K640), which is not followed.
+  then shaped in pieces split at its mark (K637, K639). The line's band is
+  core's `fonts::qt_mnemonic_line` for the label's face and size (K667 to
+  K673), antialiased under a title and solid under an entry; Qt's baseline
+  is taken 0.0469 past the glyphs' row, Noto Sans 10's (K639), under every
+  face, and no line is drawn where the core refuses the face (K674).
   A labelled control (a button, a check box) takes no mnemonic yet.
 - On macOS, `Spinner` renders an arc rather than discrete radial fins (the theme
   model carries no fin geometry).

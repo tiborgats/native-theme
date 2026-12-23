@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use egui::FontData;
 use egui::FontDefinitions;
-use native_theme::fonts::{ShapedGlyph, TextWidthFace};
+use native_theme::fonts::{MnemonicLineHost, QtMnemonicLine, ShapedGlyph, TextWidthFace};
 
 /// A face's bytes as epaint shares them (`FontData::font`).
 type Shared = Arc<dyn AsRef<[u8]> + Send + Sync>;
@@ -174,6 +174,37 @@ pub fn space_advance(defs: &FontDefinitions, font: &egui::FontId) -> Option<f32>
     let advance = kept(data)?.qt_space_advance(font.size, space.glyph_id)?;
     // an advance in pixels lies far inside f32's exact integers
     Some(advance as f32)
+}
+
+/// Where KDE's Qt draws a mnemonic's line under a label in `font`, and how thick
+/// (kde-more.md K667 to K673): the core's `native_theme::fonts::qt_mnemonic_line` in the face
+/// that heads `font`'s family, at `font.size` and `scale` device pixels to a point
+/// (`pixels_per_point`), for a label of `host`. `baseline` is the label's unrounded baseline and
+/// `piece` the pen's start and end of the piece holding the marked character, in points from the
+/// window's top left corner; the band comes back in device pixels, and whether Qt antialiases it.
+///
+/// `None` where no face heads the family, and every case the core refuses (its documentation
+/// lists each): a face that does not parse, has no `post` table, an underline thickness of 0 or
+/// less or an odd one, or embedded bitmaps; a size or a `scale` it refuses, a baseline that is not
+/// finite, a piece starting left of the window's edge or not ending at or after its start.
+pub fn mnemonic_line(
+    defs: &FontDefinitions,
+    font: &egui::FontId,
+    scale: f32,
+    host: MnemonicLineHost,
+    baseline: f32,
+    piece: std::ops::Range<f32>,
+) -> Option<QtMnemonicLine> {
+    let data = heading(defs, font)?;
+    native_theme::fonts::qt_mnemonic_line(
+        (*data.font).as_ref(),
+        data.index,
+        font.size,
+        scale,
+        host,
+        baseline,
+        piece,
+    )
 }
 
 /// The face that heads `font`'s family.
