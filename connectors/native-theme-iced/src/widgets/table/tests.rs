@@ -3369,6 +3369,95 @@ fn a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not() -> TestResul
     Ok(())
 }
 
+/// KP-17 at a disabled wrap (the review of iced round 26): a Tab the table
+/// leaves to what is round it, from the last cell of row 10 with rows 11
+/// and 0 to 3 disabled (K275 (2)), ends the wait a press on that cell
+/// started at the next frame where the table still holds the focus then,
+/// and nothing is shown at the wait's end; where the focus was taken away
+/// before that frame the wait runs on, and the row current at its end,
+/// moved out of view below by eight rows put above the others, is shown
+/// whole. A view of 5.5 rows, scrolled to the rows' end before the press.
+#[test]
+fn a_tab_the_table_leaves_at_a_disabled_wrap_ends_the_wait_at_the_next_frame() -> TestResult {
+    let r = kde();
+    let ms = r.timings.double_click_ms.ok_or("no interval")?;
+    let interval = iced_core::time::Duration::from_millis(u64::from(ms));
+    let tick = iced_core::time::Duration::from_millis(1);
+    let keys: Vec<u32> = (0..12).collect();
+    let off = [0, 1, 2, 3, 11];
+    let inserted: Vec<u32> = (100..108).chain(keys.iter().copied()).collect();
+    let moved_off: Vec<usize> = off.iter().map(|row| row + 8).collect();
+    let (window, _) = table_of(&r, keyed(&keys, &off, None))?;
+    let (table, _, rows) = nodes(&window);
+    let first_cell = |rows: &[Vec<Rectangle>], i: usize| {
+        rows.get(i)
+            .and_then(|row| row.first())
+            .copied()
+            .ok_or("no row")
+    };
+    let pitch = first_cell(&rows, 1)?.y - first_cell(&rows, 0)?.y;
+    let view = view_of(Layout::new(&window.node)).ok_or("no view")?;
+    let high = Length::Fixed(5.5 * pitch + table.height - view.height);
+    let spec = |keys: &[u32], off: &[usize], selected| Spec {
+        height: high,
+        ..keyed(keys, off, selected)
+    };
+    let start = iced_core::time::Instant::now();
+    let away = mouse::Cursor::Unavailable;
+    for kept in [true, false] {
+        let (mut window, _) = table_of(&r, spec(&keys, &off, None))?;
+        let _ = window.redraw_at(start);
+        let area = (Layout::new(&window.node).children().last())
+            .map(|area| area.bounds())
+            .ok_or("no area")?;
+        let _ = send(&mut window, wheel_by(-1000.0), at(area.center()));
+        let _ = window.redraw_at(start);
+        let at_end = scrolled_y(&window)?;
+        assert!(at_end > 0.0, "the view at the rows' end");
+        let (_, _, rows) = nodes(&window);
+        let cell = rows
+            .get(10)
+            .and_then(|row| row.last())
+            .copied()
+            .ok_or("no cell")?;
+        let point = Point::new(cell.center_x(), cell.center_y() - at_end);
+        let _ = send(&mut window, press(), at(point));
+        let _ = send(&mut window, release(), at(point));
+        let _ = rebuilt(&mut window, &r, spec(&keys, &off, Some(10)))?;
+        let _ = window.redraw_at(start);
+        assert_eq!(column_of(&window), Some(2), "the last cell current");
+        let tab = tab_with(keyboard::Modifiers::default());
+        assert_eq!(send_told(&mut window, tab, away), (false, 0), "Tab left");
+        if kept {
+            assert_eq!(
+                window.focused(),
+                Some(widget::Id::new(ID)),
+                "the focus kept"
+            );
+        } else {
+            window.operate_chained(focusable::unfocus());
+            assert_eq!(window.focused(), None, "the focus away");
+        }
+        let _ = window.redraw_at(start + tick);
+        let before = scrolled_y(&window)?;
+        assert_eq!(before, at_end, "kept {kept}: nothing scrolled");
+        let _ = rebuilt(&mut window, &r, spec(&inserted, &moved_off, Some(18)))?;
+        let _ = window.redraw_at(start + tick + tick);
+        assert_eq!(scrolled_y(&window)?, before, "kept {kept}: at the insert");
+        let _ = window.redraw_at(start + interval);
+        let after = scrolled_y(&window)?;
+        if kept {
+            assert_eq!(after, before, "the focus kept: nothing shown at the end");
+        } else {
+            assert!(
+                after > before,
+                "the focus away: row 18 shown at the end: {after}"
+            );
+        }
+    }
+    Ok(())
+}
+
 /// M14, kde-more.md K289: a reorder moves the current row with its item,
 /// its choice as it was, and scrolls nothing. In a table of 12 rows whose
 /// view holds 5, the keys turned round: row 2 current and chosen, the view
