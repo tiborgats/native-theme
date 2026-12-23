@@ -30,11 +30,13 @@ generics; the traits implemented for a type, with their generic arguments
 `GONE` where the working tree no longer has it and `CHANGED` where it differs.
 A type counts by its canonical path, read through each document's own
 `paths` table by the reference's id: an item of the crate by the first of its
-public paths (so a move between private modules changes nothing), another
-crate's by the path that table gives (`iced::Size` and `iced_core::Size` are
-one, `native_theme::Color` and `iced::Color` two); the reference's last
-segment only where the table has no entry for its id. Ids and spans count not
-at all. What it does not compare (semver-checks does):
+public paths that the other document also has, else by the first of its own
+(so a move between private modules or a new re-export changes nothing),
+another crate's by the path that table gives (`iced::Size` and
+`iced_core::Size` are one, `native_theme::Color` and `iced::Color` two); the
+reference's last segment only where the table has no entry for its id, and
+then every reference of that last segment in both documents by it alone, so
+like is compared with like. Ids and spans count not at all. What it does not compare (semver-checks does):
 a struct's private fields and `#[non_exhaustive]`, a function's `const`,
 `unsafe` and ABI, an auto trait. An addition is never reported.
 
@@ -56,23 +58,41 @@ from pathlib import Path
 DROPPED_KEYS = ("id", "span", "docs", "links", "attrs", "deprecation")
 
 
-def canonical_names(doc, public):
+class Names:
+    """The canonical paths of one document's referenced ids (`full`), the last
+    segments of the references it found no entry for (`missed`), and the last
+    segments that name a reference by that segment alone (`short`)."""
+
+    def __init__(self, full):
+        self.full = full
+        self.missed = set()
+        self.short = set()
+
+
+def canonical_names(doc, public, other_paths):
     """Each referenced id's canonical path in `doc`: an item of the crate
-    (`crate_id` 0) by the first of its public paths in `public`, where it has
-    one, else every item by its `paths` entry."""
+    (`crate_id` 0) by the first of its public paths in `public` that the other
+    document also has (`other_paths`), else by the first of them, where it has
+    one; every other item by its `paths` entry."""
     names = {}
     for item_id, entry in doc.get("paths", {}).items():
         names[item_id] = "::".join(entry.get("path", []))
         if entry.get("crate_id") == 0 and public.get(item_id):
-            names[item_id] = min(public[item_id])
-    return names
+            names[item_id] = min(public[item_id] & other_paths or public[item_id])
+    return Names(names)
 
 
 def type_name(value, names):
     """The canonical path of a reference `value` (a dict with `path` and
-    `id`): its id's in `names`, else its own path's last segment."""
-    name = names.get(str(value.get("id")))
-    return name if name else value["path"].split("::")[-1]
+    `id`): its id's in `names`, else its own path's last segment; the last
+    segment too where it is in `names.short`."""
+    name = names.full.get(str(value.get("id")))
+    if not name:
+        last = value["path"].split("::")[-1]
+        names.missed.add(last)
+        return last
+    last = name.split("::")[-1]
+    return last if last in names.short else name
 
 
 def norm(value, names):
@@ -198,11 +218,9 @@ def fields(index, names, name, field_ids, out):
             out[f"{name}.{field['name']}"] = ("field", norm(field["inner"], names))
 
 
-def collect(doc):
-    """The compared facts of every public item, by public path."""
+def collect(doc, public, names):
+    """The compared facts of every public item (`public`), by public path."""
     index = doc["index"]
-    public = public_paths(doc)
-    names = canonical_names(doc, public)
     out = {}
     for item_id, paths in public.items():
         item = index.get(item_id)
@@ -266,8 +284,17 @@ def collect(doc):
 
 
 def compare(baseline, current):
-    """The lines naming each item of `baseline` gone or changed in `current`."""
-    old, new = collect(baseline), collect(current)
+    """The lines naming each item of `baseline` gone or changed in `current`.
+    A last segment that either document names a reference by, for want of a
+    `paths` entry, names every reference of that segment in both."""
+    old_public, new_public = public_paths(baseline), public_paths(current)
+    old_names = canonical_names(baseline, old_public, set().union(*new_public.values()))
+    new_names = canonical_names(current, new_public, set().union(*old_public.values()))
+    old, new = collect(baseline, old_public, old_names), collect(current, new_public, new_names)
+    short = old_names.missed | new_names.missed
+    if short:
+        old_names.short = new_names.short = short
+        old, new = collect(baseline, old_public, old_names), collect(current, new_public, new_names)
     lines = []
     for name in sorted(old):
         if name not in new:
@@ -547,6 +574,10 @@ class Doc:
 
 COLOR_ID = 2000
 FROM_ID = 2001
+FROM_COLOR = json.dumps(
+    {"angle_bracketed": {"args": [{"type": {"resolved_path": {"args": None, "path": "native_theme::color::Color"}}}], "constraints": []}},
+    sort_keys=True,
+)
 
 
 def release(
@@ -555,6 +586,8 @@ def release(
     variants=("Start", "Center", "End"),
     parameter="min",
     in_private_module=False,
+    in_public_module=False,
+    root_use=False,
     with_hidden=True,
     color=("native_theme::Color", COLOR_ID, ["native_theme", "color", "Color"]),
     cycle=False,
@@ -563,15 +596,21 @@ def release(
     implementation, one enum, a function taking another crate's type and one
     taking the struct, and a doc(hidden) function; each argument changes one
     fact. `color` is the other crate's type as spelt, its id and its `paths`
-    entry."""
+    entry (`None`: no entry). `in_public_module` puts the struct in the public
+    module `widgets`, `root_use` re-exports it from there at the root too."""
     doc = Doc()
     doc.function("at_least", [[parameter, path_type(size_type)]], primitive("bool"))
     spelt, color_id, color_path = color
-    doc.paths[str(color_id)] = {"crate_id": 1, "path": color_path, "kind": "struct"}
+    if color_path is not None:
+        doc.paths[str(color_id)] = {"crate_id": 1, "path": color_path, "kind": "struct"}
     doc.paths[str(FROM_ID)] = {"crate_id": 2, "path": ["core", "convert", "From"], "kind": "trait"}
     doc.function("mix", [["color", path_type(spelt, color_id)]], primitive("f32"))
     method = doc.function("width", [["self", {"generic": "Self"}]], primitive("f32"), place=False)
-    home = doc.module("tab", visibility="crate") if in_private_module else None
+    home = None
+    if in_private_module:
+        home = doc.module("tab", visibility="crate")
+    elif in_public_module:
+        home = doc.module("widgets")
     from_color = doc.trait_impl(
         path_type("TabLook"),
         "From",
@@ -579,12 +618,9 @@ def release(
         {"angle_bracketed": {"args": [{"type": path_type(spelt, color_id)}], "constraints": []}},
     )
     look = doc.struct("TabLook", [("padding_left", padding)], methods=[method], parent=home, trait_impls=[from_color])
-    doc.paths[str(look)] = {
-        "crate_id": 0,
-        "path": ["demo", "tab", "TabLook"] if in_private_module else ["demo", "TabLook"],
-        "kind": "struct",
-    }
-    if in_private_module:
+    module_path = ["tab"] if in_private_module else ["widgets"] if in_public_module else []
+    doc.paths[str(look)] = {"crate_id": 0, "path": ["demo", *module_path, "TabLook"], "kind": "struct"}
+    if in_private_module or root_use:
         doc.use(look, "TabLook")
     doc.function("draw", [["look", path_type("TabLook", look)]], None)
     doc.enum("Align", variants)
@@ -629,14 +665,39 @@ def self_test():
         (
             "another crate's type of the same name",
             release(color=("Color", COLOR_ID, ["iced_core", "color", "Color"])),
-            ["GONE    demo::TabLook impl core::convert::From ", "CHANGED demo::mix (fn)"],
+            [
+                f"GONE    demo::TabLook impl core::convert::From {FROM_COLOR} (impl)",
+                "CHANGED demo::mix (fn)",
+            ],
         ),
         ("a module that holds `pub use super::*`", release(cycle=True), []),
+        (
+            "a type in a public module gaining a root `pub use`",
+            release(in_public_module=True, root_use=True),
+            [],
+            release(in_public_module=True),
+        ),
+        (
+            "a type losing one of its two public paths",
+            release(in_public_module=True),
+            [
+                "GONE    demo::TabLook (struct)",
+                f"GONE    demo::TabLook impl core::convert::From {FROM_COLOR} (impl)",
+                "GONE    demo::TabLook.padding_left (field)",
+                "GONE    demo::TabLook::width (method)",
+            ],
+            release(in_public_module=True, root_use=True),
+        ),
+        (
+            "another crate's type with no `paths` entry in one document",
+            release(color=("Color", COLOR_ID, None)),
+            [],
+        ),
     ]
     failures = []
-    for title, current, expected in cases:
-        got = [line for line in compare(base, current) if not line.startswith(" ")]
-        if len(got) != len(expected) or not all(line.startswith(want) for line, want in zip(got, expected)):
+    for title, current, expected, *baseline in cases:
+        got = [line for line in compare(baseline[0] if baseline else base, current) if not line.startswith(" ")]
+        if got != expected:
             failures.append(f"{title}: expected {expected}, got {got}")
     for failure in failures:
         print(f"FAIL {failure}")
