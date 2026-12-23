@@ -283,9 +283,9 @@ fn a_sidebar_row_takes_its_state_looks() -> TestResult {
 }
 
 /// The side bar is one Tab stop: a second Tab leaves it for the button after it. Up, Down, Home
-/// and End move from the selected item and answer the one they reach, Enter and Space the selected
-/// one; with none selected, Down reaches the first; Down on the last item and Up on the first
-/// cannot move and answer none (kde-more.md K301).
+/// and End move from the selected item and answer the one they reach; Enter and Space on the
+/// selected one answer none (the probe row KP-14); with none selected, Down reaches the first;
+/// Down on the last item and Up on the first cannot move and answer none (kde-more.md K301).
 #[test]
 fn the_sidebar_is_walked_by_arrows_and_is_one_tab_stop() -> TestResult {
     for theme in [Some(Preset::KdeBreeze), None] {
@@ -310,8 +310,8 @@ fn the_sidebar_is_walked_by_arrows_and_is_one_tab_stop() -> TestResult {
             (egui::Key::ArrowDown, None),
             (egui::Key::Home, Some(0)),
             (egui::Key::ArrowUp, None),
-            (egui::Key::Enter, Some(0)),
-            (egui::Key::Space, Some(0)),
+            (egui::Key::Enter, None),
+            (egui::Key::Space, None),
         ] {
             let (_, shown, _, _) = bar(&ctx, pressed(key), Some(selected), false);
             assert_eq!(shown.chosen, want, "{name}: {key:?} from {selected}");
@@ -979,6 +979,41 @@ fn ctrl_space_and_ctrl_click_deselect_the_current_item() -> TestResult {
     assert!(
         !ringed(&out, rows[2]),
         "the application's change selects again"
+    );
+    Ok(())
+}
+
+/// The probe row KP-14: on the current item Ctrl+Space deselected, Enter and Return answer it as
+/// activated and change nothing else, the item still drawn unselected and ringed; Space then
+/// chooses it, the application's page the same, and selects it again; a second Space changes
+/// nothing; Enter on the selected item activates it too, choosing nothing.
+#[test]
+fn enter_activates_and_space_selects_the_deselected_item() -> TestResult {
+    let (ctx, rows) = deselected_by_ctrl_space(1);
+    let ringed = |out: &egui::FullOutput| ringed(&ctx, out, rows[1]);
+    // Return and the keypad's Enter are egui's one `Key::Enter`; each press activates
+    for _ in 0..2 {
+        let (_, shown, _, _) = bar(&ctx, pressed(egui::Key::Enter), Some(1), true);
+        assert_eq!(shown.activated, Some(1), "Enter activates the current item");
+        assert_eq!(shown.chosen, None, "Enter chooses nothing");
+        let (out, shown, _, _) = bar(&ctx, plain(), Some(1), true);
+        assert!(ringed(&out), "after Enter: still unselected, ringed");
+        assert_eq!(shown.activated, None, "activated in its pass alone");
+    }
+    let (_, shown, _, _) = bar(&ctx, pressed(egui::Key::Space), Some(1), true);
+    assert_eq!(shown.chosen, Some(1), "Space selects it again");
+    assert_eq!(shown.activated, None, "Space activates nothing");
+    let (out, _, _, _) = bar(&ctx, plain(), Some(1), true);
+    assert!(!ringed(&out), "selected again");
+    let (_, shown, _, _) = bar(&ctx, pressed(egui::Key::Space), Some(1), true);
+    assert_eq!(shown.chosen, None, "a second Space changes nothing");
+    let (out, _, _, _) = bar(&ctx, plain(), Some(1), true);
+    assert!(!ringed(&out), "still selected");
+    let (_, shown, _, _) = bar(&ctx, pressed(egui::Key::Enter), Some(1), true);
+    assert_eq!(
+        (shown.activated, shown.chosen),
+        (Some(1), None),
+        "Enter on the selected item"
     );
     Ok(())
 }

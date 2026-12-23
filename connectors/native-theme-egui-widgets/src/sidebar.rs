@@ -85,10 +85,14 @@ enum Entry<'a> {
 pub struct SidebarResponse {
     /// The item chosen in this pass, by its place among the items (the sections not counted): one
     /// clicked, or one Up, Down, Home or End moved to (none where it cannot move), or the current
-    /// one at Enter or Space, and
-    /// at Ctrl+Space where it does not deselect it; none at the Ctrl+Space or Ctrl+click that
-    /// deselects the selected item ([`Sidebar`]).
+    /// one at Space or Ctrl+Space where it is not shown selected; none at the Ctrl+Space or
+    /// Ctrl+click that deselects the selected item, nor at a Space on the selected one
+    /// ([`Sidebar`]).
     pub chosen: Option<usize>,
+    /// The current item, where Enter or Return was pressed on it in this pass, by its place as
+    /// [`Self::chosen`]: it is activated, and nothing is chosen or deselected (the probe row
+    /// KP-14: KDE's page list emits `activated` and changes neither its selection nor its page).
+    pub activated: Option<usize>,
     /// The whole side bar, which holds the keyboard focus.
     pub response: egui::Response,
 }
@@ -137,7 +141,10 @@ pub struct SidebarResponse {
 /// - *A section* ([`Sidebar::section`]) is a heading in `sidebar.section_header`, else in the
 ///   resting item's text style; it takes no pointer and is never chosen.
 /// - *Keys:* the side bar is one Tab stop. Up, Down, Home and End move from the current item and
-///   answer the item they reach as chosen, Enter and Space the current one; with none current,
+///   answer the item they reach as chosen; Space chooses the current item where it is not shown
+///   selected and changes nothing where it is; Enter and Return answer the current item as
+///   activated ([`SidebarResponse::activated`]) and change nothing else, as KDE's page list
+///   (the probe row KP-14); with none current,
 ///   Up and Down reach the first; a key that cannot move, Up or Home on the first item, Down or
 ///   End on the last, changes nothing, as in KDE's page list (K301); Ctrl+Space as below. The
 ///   current item is the selected one, else, where the application took the selection away, the
@@ -153,7 +160,8 @@ pub struct SidebarResponse {
 ///   one, deselects it as KDE's page list does (kde-more.md K278): it stays current and is drawn
 ///   without `SELECTED`, so ringed as above, and nothing is chosen, the application's page kept;
 ///   the side bar keeps that itself, the item still selected in the application's terms. The
-///   next key that chooses (a second Ctrl+Space too), the next click on an item (a Ctrl+click
+///   next key that chooses (Space, a second Ctrl+Space too; not Enter or Return, which activate
+///   it, KP-14), the next click on an item (a Ctrl+click
 ///   too), or the application choosing another item selects again; a key that cannot move
 ///   leaves it deselected (K301).
 ///
@@ -219,14 +227,24 @@ impl<'a> Sidebar<'a> {
             .data(|d| d.get_temp::<Option<usize>>(deselected_id))
             .flatten()
             .filter(|&at| Some(at) == chosen);
-        let (mut moved, ctrl_space) = walk(ui, id, &selected, current);
-        if ctrl_space && moved.is_none() {
-            if current.is_some() && current == chosen && deselected.is_none() {
+        let keys = walk(ui, id, &selected, current);
+        let mut moved = keys.chosen;
+        // shown selected: the application's selected item, unless the user deselected it
+        let shown_selected = current.is_some() && current == chosen && deselected.is_none();
+        if keys.ctrl_space && moved.is_none() {
+            if shown_selected {
                 deselected = current;
             } else {
                 moved = current;
             }
         }
+        // Space selects the current item where it is not shown selected, and changes nothing
+        // where it is; Enter and Return answer it as activated and change nothing else (the
+        // probe row KP-14)
+        if keys.space && moved.is_none() && !shown_selected {
+            moved = current;
+        }
+        let activated = current.filter(|_| keys.enter && moved.is_none());
         if moved.is_some() {
             deselected = None;
         }
@@ -300,6 +318,7 @@ impl<'a> Sidebar<'a> {
         });
         SidebarResponse {
             chosen: clicked.or(moved),
+            activated,
             response,
         }
     }
@@ -411,15 +430,11 @@ fn drawn(r: &ResolvedTheme) -> bool {
 /// moving from the `current` one: `None` where it has no focus or no such key was pressed, and
 /// for a key that cannot move, Up or Home on the first item, Down or End on the last, which
 /// changes nothing (kde-more.md K301: KDE's page list keeps such an item unselected after
-/// Ctrl+Space); and whether Ctrl+Space was pressed. The keys are used.
-fn walk(
-    ui: &egui::Ui,
-    id: egui::Id,
-    selected: &[bool],
-    current: Option<usize>,
-) -> (Option<usize>, bool) {
+/// Ctrl+Space); and whether Ctrl+Space, Space and Enter were pressed. The keys are used.
+fn walk(ui: &egui::Ui, id: egui::Id, selected: &[bool], current: Option<usize>) -> Keys {
+    let mut keys = Keys::default();
     if !ui.is_enabled() || !ui.memory(|m| m.has_focus(id)) || selected.is_empty() {
-        return (None, false);
+        return keys;
     }
     let last = selected.len().saturating_sub(1);
     let mut at = current;
@@ -430,7 +445,7 @@ fn walk(
         None => (first, first),
     };
     let mut chosen = None;
-    let ctrl_space = ui.input_mut(|i| i.consume_key(egui::Modifiers::CTRL, egui::Key::Space));
+    keys.ctrl_space = ui.input_mut(|i| i.consume_key(egui::Modifiers::CTRL, egui::Key::Space));
     ui.input_mut(|i| {
         let mut pressed = |key| i.consume_key(egui::Modifiers::NONE, key);
         for (key, to) in [
@@ -444,12 +459,24 @@ fn walk(
                 chosen = at;
             }
         }
-        let enter = pressed(egui::Key::Enter);
-        if pressed(egui::Key::Space) || enter {
-            chosen = at;
-        }
+        keys.enter = pressed(egui::Key::Enter);
+        keys.space = pressed(egui::Key::Space);
     });
-    (chosen, ctrl_space)
+    keys.chosen = chosen;
+    keys
+}
+
+/// What the keys of a pass did in a side bar ([`walk`]).
+#[derive(Clone, Copy, Debug, Default)]
+struct Keys {
+    /// The item an arrow, Home or End moved to.
+    chosen: Option<usize>,
+    /// Whether Ctrl+Space was pressed.
+    ctrl_space: bool,
+    /// Whether Space was pressed, without Ctrl.
+    space: bool,
+    /// Whether Enter or Return was pressed.
+    enter: bool,
 }
 
 /// A length of the side bar where the theme states it: `Ok(None)` where it states none, and
