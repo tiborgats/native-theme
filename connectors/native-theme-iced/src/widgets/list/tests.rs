@@ -1009,7 +1009,7 @@ fn from_no_current_row_a_key_chooses_the_first() -> TestResult {
 }
 
 /// K293 (M20): given the focus by a press under its rows, a list with no
-/// current row takes Left and Right, with Control and without (KP-2), as
+/// current row takes Left and Right, with Control and without (K349), as
 /// the other keys: each makes the first row current and
 /// chooses it; with a row current they are left to what is round the list.
 #[test]
@@ -1128,7 +1128,7 @@ fn a_mouse_area_round_a_list_has_its_right_press() -> TestResult {
     Ok(())
 }
 
-/// KP-P20.6, for a list of one choice: a right press on the chosen row
+/// K380, for a list of one choice: a right press on the chosen row
 /// leaves the choice and makes the row current; one on another row makes
 /// it current and chooses it alone; the release changes nothing and the
 /// list keeps the focus. A middle press is taken as the right one (not
@@ -1166,7 +1166,7 @@ fn a_right_press_on_the_chosen_row_keeps_the_choice() -> TestResult {
     Ok(())
 }
 
-/// KP-P20.7: Escape on a focused list, twice, leaves it the focus, its
+/// K381: Escape on a focused list, twice, leaves it the focus, its
 /// current row and its choice.
 #[test]
 fn escape_leaves_a_list_as_it_is() -> TestResult {
@@ -2319,7 +2319,7 @@ fn from_no_current_row_a_key_skips_a_disabled_first_row() -> TestResult {
     Ok(())
 }
 
-/// KP-2 (the ruling on the probes P1 to P8, section 2.2): with no row
+/// K349 (the ruling on the probes P1 to P8, section 2.2): with no row
 /// current, Left, Right, Ctrl+Page Up, Ctrl+Page Down, Page Up, Page Down,
 /// Down and Ctrl+Down each make the first enabled row current and choose
 /// it: row 0, and row 1 where row 0 is disabled.
@@ -2638,7 +2638,7 @@ fn a_control_in_a_row_disabled_later_loses_the_focus() -> TestResult {
     Ok(())
 }
 
-/// KP-7: where a block of rows holding the current row is removed, the view
+/// K354: where a block of rows holding the current row is removed, the view
 /// scrolls the least that shows wholly the place the new current row
 /// itself held before the removal, none where it was wholly shown, then as
 /// far as the rows left allow. In a list of 40 rows whose view holds 6, the
@@ -2741,7 +2741,7 @@ fn click_row(window: &mut Window<'_>, i: usize) -> TestResult {
     Ok(())
 }
 
-/// KP-1, R1 (the ruling on the probes P1 to P8, section 2.1): a press on
+/// K348, R1 (the ruling on the probes P1 to P8, section 2.1): a press on
 /// row 6, shown in part, chooses it and scrolls nothing; one double-click
 /// interval later (`timings.double_click_ms`, kde-breeze's 400 ms, K83),
 /// counted from the first frame after the press, the view scrolls the
@@ -2882,7 +2882,7 @@ pub(crate) fn wheel_by(y: f32) -> Event {
     })
 }
 
-/// KP-16, KP-17: any key the focused list receives, one that changes
+/// K362, K363: any key the focused list receives, one that changes
 /// nothing too (F5, a lone Shift, a Tab the list leaves to what is round
 /// it while nothing takes the focus away before the next frame), or a
 /// change of its scroll during the wait a press started (the wheel, a drag
@@ -3105,7 +3105,7 @@ fn a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not() -> TestResul
 /// R1, the end of the wait a press started: where the frame it ends at
 /// also shows the row made current in place of the removed current row
 /// at the place that held (K277 (M5)), the view shows that place, and then
-/// the row current at the end where it stands now (KP-16: a change of the
+/// the row current at the end where it stands now (K362: a change of the
 /// rows ends no wait). Row 2 pressed in view; on the end's
 /// frame row 2 is removed and ten rows are put above the others, so its
 /// successor stands at row 12, below the view. A switch to a theme that

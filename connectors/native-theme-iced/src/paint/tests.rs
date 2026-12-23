@@ -1287,7 +1287,7 @@ fn rgb(rgb: u32) -> ModelColor {
 }
 
 /// Below scale 1 a frame's line is Qt's antialiased pen (probe P21c, model
-/// T, KP-21c.1 and KP-21c.3): a band one device pixel wide at alpha scale,
+/// T, kde-more.md K388 and K390): a band one device pixel wide at alpha scale,
 /// centred half a logical pixel inside the frame's edge, each device pixel
 /// taking scale × the part of it the band covers, laid over the fill, which
 /// reaches the edge under an inside line: the list's frame (kde.md D42) and
@@ -1296,8 +1296,8 @@ fn rgb(rgb: u32) -> ModelColor {
 /// button (K328) at its left and right, each pixel within 4 steps of KDE's
 /// at 0.9, 0.8, 0.75, 0.7, 0.6 and 0.5: within 3 but at K162's right edge
 /// at 0.75 and 0.6, where T on the half pixel is 4 off (T itself is 1 to
-/// 1.8 steps from Qt's pen, KP-21c.1, and that edge's best place was
-/// 199.484, KP-21c.3).
+/// 1.8 steps from Qt's pen, K388, and that edge's best place was
+/// 199.484, K390).
 #[test]
 fn a_frame_below_a_pixel_is_qts_antialiased_pen() -> Mapped<()> {
     let list = Rectangle::new(Point::ORIGIN, Size::new(200.0, 160.0));

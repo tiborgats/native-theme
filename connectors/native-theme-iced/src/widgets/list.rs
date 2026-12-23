@@ -261,12 +261,12 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
 /// measured). The press scrolls nothing; one double-click
 /// interval later (`timings.double_click_ms`), counted from the first frame
 /// iced draws after it, the list scrolls the least that shows the row
-/// current then whole, as KDE's views do (kde-more.md K303, KP-1), so a
+/// current then whole, as KDE's views do (kde-more.md K303, K348), so a
 /// change of the rows made before that moment is followed to the current
 /// row's new place, also one wholly out of view; a press while the wait
 /// runs starts it anew, and any key the focused list receives, also one
 /// that changes nothing, or any change of its scroll ends it with nothing
-/// shown (kde-more.md KP-16, KP-17); the focus leaving the list (Tab, which
+/// shown (kde-more.md K362, K363); the focus leaving the list (Tab, which
 /// the list leaves to what is round it, the application's, the window's)
 /// and a press on the bar's handle that moves nothing do not, and where
 /// the theme states no interval a press scrolls nothing and a wait ends
@@ -283,7 +283,7 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
 /// on the current row chooses nothing (Up on the first row Tab made
 /// current); with no row current each of them chooses the first, and so do
 /// Left and Right, with Control and without, which a list with a row
-/// current leaves to what is round it (K293, KP-2; with a row current not
+/// current leaves to what is round it (K293, K349; with a row current not
 /// measured). Space
 /// chooses the current row; with none current it is left to what is round
 /// the list (K271). Control with Space chooses the current row, and on the

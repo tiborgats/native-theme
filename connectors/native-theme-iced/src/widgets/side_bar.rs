@@ -211,7 +211,7 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
 /// after it (the middle one's going on: not measured), and outside the
 /// side bar taking no focus away from it; a press scrolls
 /// nothing, then or later: the wait after which a list or a table shows
-/// its current row whole (kde-more.md K303, KP-1) was measured on a list
+/// its current row whole (kde-more.md K303, K348) was measured on a list
 /// and a table, not on the page list, and a side bar starts none; while it
 /// holds the focus Up, Down, Home and End choose the row above, below, the
 /// first and the last, on every press, repeats too, and scroll it into
@@ -238,13 +238,13 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
 /// #23262a under kde-breeze dark while it holds the focus (in light
 /// nothing shows, K267); a second Ctrl+Space or press with Control, Space
 /// (which sends the row's choice, the same page, and on a selected row
-/// does nothing, kde-more.md KP-14), a press on the row, a key that moves
+/// does nothing, kde-more.md K360), a press on the row, a key that moves
 /// to another row, or another `selected` select again (a key that cannot
 /// move, Up, Home or Page Up on the first row, Down or End on the last,
 /// leaves it unselected and the page unchanged, K301). Enter and Return
 /// change neither the selection nor the page and go on to what is round
 /// the side bar, as KDE's page list lets them go on to the dialog's
-/// default button after its activation (KP-14, KP-17; the side bar has no
+/// default button after its activation (K360, K364; the side bar has no
 /// message of the activation). A disabled chosen row is drawn
 /// unselected too,
 /// framed in #222528 in dark, the list's (K275 (5), K311: KDE's page list

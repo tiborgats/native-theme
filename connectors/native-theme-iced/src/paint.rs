@@ -1334,7 +1334,7 @@ const CORNER_SAMPLES: i32 = 16;
 /// Draws the line `width` wide in `color` along the inside of the edge of
 /// `bounds`, its corners of `radii`, where it is narrower than a physical
 /// pixel below scale 1, as Qt's antialiased pen draws a frame's line there
-/// (probe P21c, model T, KP-21c.1 and KP-21c.3: kde.md D42, kde-more.md
+/// (probe P21c, model T, K388 and K390: kde.md D42, kde-more.md
 /// K162, K266, K328, K172): a band one physical pixel wide centred on the
 /// line's centre, `width / 2` inside the edge, each physical pixel at the
 /// share `width × scale` of the alpha times the part of it the band covers;

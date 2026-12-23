@@ -5357,8 +5357,8 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       native-theme-iced src/paint.rs, `pen_ring`: Below scale 1 a frame whose place KDE moves with the scale is
       drawn half a logical pixel inside its edge. Qt's antialiased pen (model T) fits D42, K162, K266, K328 and
       K172 at one place half a pixel inside the edge; K267's top, K167, K310 and K316 fit no single place
-      (KP-21c.4), and the connector draws them at that place too. Crate: iced; size S; checked: P21c's
-      `out_p21c_frames.txt` (KP-21c.4); release in the sorting: -. Closed by probe F3 of the ruling on scales
+      (K391), and the connector draws them at that place too. Crate: iced; size S; checked: P21c's
+      `out_p21c_frames.txt` (K391); release in the sorting: -. Closed by probe F3 of the ruling on scales
       below 1, part 2, section 7 (a child of a child, a child in a scrolled view; K310 and K167 refitted with
       the widget's span).
 - [ ] [measure 0.8.3] (limits, 2026-12-23: Below scale 1 the tab bar's last device row)
@@ -5386,7 +5386,7 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       and 4; release in the sorting: -. Closed by probe F5 (sections 102 and 97 wide at 0.9, 0.8, 0.7, 0.6).
 - [ ] [measure 0.8.3] (limits, 2026-12-23: Below scale 1 a slider's mark is as long as at 1)
       native-theme-iced src/widgets/slider.rs, the marks: Below scale 1 a slider's mark is as long as at 1.
-      KDE's marks' lengths below 1 follow no rule found (KP-21f.7): the probe's slider was the window. Crate:
+      KDE's marks' lengths below 1 follow no rule found (K414): the probe's slider was the window. Crate:
       iced; size S; checked: K130; the ruling's part 2, section 4; release in the sorting: -. Closed by probe
       F4 (the slider as a child in a window).
 - [ ] [measure 0.8.3] (limits, 2026-12-23: Below scale 1 a widget's device span is taken from the window's

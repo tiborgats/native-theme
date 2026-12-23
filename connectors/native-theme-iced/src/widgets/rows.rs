@@ -324,8 +324,8 @@ impl Current {
     /// A press on an enabled row, the theme stating a double-click interval
     /// where `timed`: the press scrolls nothing and starts a wait, anew
     /// where one runs, at whose end the row current then is shown whole, as
-    /// KDE's list and table views do (kde-more.md K303, KP-1; the ruling on
-    /// the probes, R1, as KP-16 amends it). Counted from the first frame
+    /// KDE's list and table views do (kde-more.md K303, K348; the ruling on
+    /// the probes, R1, as K362 amends it). Counted from the first frame
     /// after the press.
     pub(crate) fn press(&mut self, timed: bool) {
         self.wait = timed.then_some(None);
@@ -334,7 +334,7 @@ impl Current {
 
     /// Ends the wait [`Self::press`] started, where one runs, with no row
     /// shown: at a key ([`ends_a_wait`]) and at any change of its scroll
-    /// (KP-16, KP-17), and where the theme states no interval.
+    /// (K362, K363), and where the theme states no interval.
     pub(crate) fn unwait(&mut self) {
         self.wait = None;
         self.tabbed = false;
@@ -354,7 +354,7 @@ impl Current {
     /// [`Waited::Ended`] once at the frame where it has ended; none where
     /// none runs, or where a Tab the view left to what is round it came
     /// since the last frame and the view still holds the focus, which ends
-    /// it with no row shown (KP-17: any key the focused view receives).
+    /// it with no row shown (K363: any key the focused view receives).
     pub(crate) fn waited(
         &mut self,
         now: Instant,
@@ -531,7 +531,7 @@ pub(crate) fn is_press(event: &Event) -> bool {
 
 /// How `event` ends the wait a press started ([`Current::press`]), where it
 /// does: any key pressed while the view holds the focus (`focused`), also
-/// one that changes nothing, as KDE's list and table (kde-more.md KP-17),
+/// one that changes nothing, as KDE's list and table (kde-more.md K363),
 /// at once; a Tab the view does not take (`taken`) at the next frame, where
 /// the view still holds the focus then, as the focus leaving ends none.
 pub(crate) fn ends_a_wait(event: &Event, focused: bool, taken: bool) -> Option<Ending> {
@@ -793,7 +793,7 @@ impl<'a, Message, Renderer> ListRow<'a, Message, Renderer> {
     /// itself held before the removal (the first row after the removed
     /// rows, or the row before them where none follows), none where that
     /// place is wholly in view, then as far as the rows left allow, as KDE's
-    /// views do (K275 (7), K285, K297, K298, KP-7). The new current row then
+    /// views do (K275 (7), K285, K297, K298, K354). The new current row then
     /// stands as many rows above that place as were removed before it: it
     /// can lie out of view above, by one row for one removed above the view,
     /// by n for n, and also where the current row lay below the view and at
@@ -1197,7 +1197,7 @@ pub(crate) fn view_key(event: &Event) -> Option<(keyboard::key::Named, bool)> {
 
 /// The press of Left or Right in `event`, repeats too, and whether Control
 /// is held with it, as [`view_key`] gives a key, which a list takes only
-/// while no row is current (K293, KP-2; with a row current not measured).
+/// while no row is current (K293, K349; with a row current not measured).
 pub(crate) fn side_key(event: &Event) -> Option<(keyboard::key::Named, bool)> {
     use keyboard::key::Named;
     match event {
@@ -1436,7 +1436,7 @@ where
                 operate_disabled(operation, operate);
             }
         });
-        // The application's scroll ends a wait (KP-16); a change of the
+        // The application's scroll ends a wait (K362); a change of the
         // rows, which holds the view to them, does not.
         if tree.children.first_mut().is_some_and(take_operated)
             && let Some(state) = state_mut::<State>(tree)
@@ -1563,7 +1563,7 @@ where
             // Ctrl+Space turns the chosen row's selection over, leaving it
             // chosen and the page unchanged (K278); Space selects an
             // unselected one again and sends its choice, the same page, and
-            // on a selected one does nothing (KP-14); on a disabled row
+            // on a selected one does nothing (K360); on a disabled row
             // neither does anything (K275 (5)).
             if let Some(row) = self.current(state) {
                 if !is_disabled(disabled, row) {

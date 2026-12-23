@@ -379,7 +379,7 @@ fn the_right_and_middle_buttons_press_as_a_lists() -> TestResult {
 
 /// A press on a row the panel shows in part chooses it and scrolls
 /// nothing, then or later: the wait a list's and a table's press start
-/// (KP-1, R1) was measured on a list and a table, not on a side bar (the
+/// (K348, R1) was measured on a list and a table, not on a side bar (the
 /// ruling on the probes P1 to P8, section 2.1), and a side bar starts none.
 #[test]
 fn a_press_on_a_row_shown_in_part_scrolls_nothing_later() -> TestResult {
@@ -902,7 +902,7 @@ fn control_space_and_control_click_deselect_the_chosen_row() -> TestResult {
 /// the application has not yet changed, the reached row drawn selected,
 /// as is the deselected row once chosen again; a change of the chosen row
 /// by the application selects too, and so does plain Space, sending the
-/// same row's choice (KP-14). A key that cannot move leaves the row
+/// same row's choice (K360). A key that cannot move leaves the row
 /// unselected and sends
 /// nothing: Up, Home or Page Up on the first row, Down or End on the
 /// last, each twice (K301).
@@ -962,9 +962,9 @@ fn a_deselected_row_is_selected_again_by_a_key_or_a_new_choice() -> TestResult {
     Ok(())
 }
 
-/// KP-14: on the current row Ctrl+Space left unselected, Enter, the
+/// K360: on the current row Ctrl+Space left unselected, Enter, the
 /// keypad's Enter and Return leave it unselected and send nothing, the
-/// page unchanged; they go on to what is round the side bar (KP-17: to the
+/// page unchanged; they go on to what is round the side bar (K364: to the
 /// dialog's default button), which sends no activation of its own; Space selects it again and sends its choice,
 /// the same page, and a second Space does nothing.
 #[test]

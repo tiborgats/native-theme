@@ -726,12 +726,12 @@ where
 /// The press scrolls nothing; one double-click interval later
 /// (`timings.double_click_ms`), counted from the first frame iced draws
 /// after it, the table scrolls the least that shows the current cell's row
-/// whole, as KDE's views do (kde-more.md K303, KP-1), so a change of the
+/// whole, as KDE's views do (kde-more.md K303, K348), so a change of the
 /// rows made before that moment is followed to its new place, also one
 /// wholly out of view; a press while the wait runs starts it anew, and any
 /// key the focused table receives, Tab, which it keeps, and one that
 /// changes nothing too, or any change of its scroll ends it with nothing
-/// shown (kde-more.md KP-16, KP-17); the focus leaving the table (the
+/// shown (kde-more.md K362, K363); the focus leaving the table (the
 /// application's, the window's) and a press on a bar's handle that moves
 /// nothing do not, and where the theme states no
 /// interval a press scrolls nothing and a wait ends (what is not measured:
@@ -905,7 +905,7 @@ where
     /// first row after the removed rows, or the row before them where none
     /// follows), none where that place is wholly in view, then as far as the
     /// rows left allow, as KDE's views do (K275 (7), K285, K297, K298,
-    /// KP-7). The new current row then stands as many rows above that place
+    /// K354). The new current row then stands as many rows above that place
     /// as were removed before it: it can lie out of view above, by one row
     /// for one removed above the view, by n for n, and also where the
     /// current row lay below the view and at least as many rows were
@@ -1810,7 +1810,7 @@ where
                 operate_disabled(operation, operate);
             }
         });
-        // The application's scroll ends a wait (KP-16); a change of the
+        // The application's scroll ends a wait (K362); a change of the
         // rows, which holds the view to them, does not.
         if tree.children.get_mut(count).is_some_and(take_operated)
             && let Some(state) = state_mut::<State>(tree)
@@ -1908,7 +1908,7 @@ where
         let Some(state) = state_mut::<State>(tree) else {
             return;
         };
-        // The user's scroll ends a wait (KP-16).
+        // The user's scroll ends a wait (K362).
         if moved_by_user {
             state.current.unwait();
         }

@@ -2049,7 +2049,7 @@ fn down_after_tab_chooses_the_second_row() -> TestResult {
     Ok(())
 }
 
-/// KP-P20.6, for a table that chooses one row: a right press on a cell of
+/// K380, for a table that chooses one row: a right press on a cell of
 /// the chosen row leaves the choice and makes the cell current; one on
 /// another row makes it current and chooses it alone; the release changes
 /// nothing and the table keeps the focus. A middle press is taken as the
@@ -2095,7 +2095,7 @@ fn a_right_press_on_the_chosen_row_keeps_the_choice() -> TestResult {
     Ok(())
 }
 
-/// KP-P20.7: Escape on a focused table, twice, leaves it the focus, its
+/// K381: Escape on a focused table, twice, leaves it the focus, its
 /// current cell and its choice.
 #[test]
 fn escape_leaves_a_table_as_it_is() -> TestResult {
@@ -2636,7 +2636,7 @@ fn replaced_rows_have_no_current_cell() -> TestResult {
     Ok(())
 }
 
-/// KP-8: replaced rows keep the scroll, and the cell made current when the
+/// K355: replaced rows keep the scroll, and the cell made current when the
 /// focus comes back is not scrolled into view. In a table of 12 rows whose
 /// view holds 5, the view at row 1, row 2 current: the rows replaced, the
 /// view stays at row 1 and nothing is sent; the focus taken away and given
@@ -2955,7 +2955,7 @@ fn a_current_row_removed_outside_the_view_scrolls_to_its_successors_old_place() 
     Ok(())
 }
 
-/// KP-7: where a block of rows holding the current row is removed, the view
+/// K354: where a block of rows holding the current row is removed, the view
 /// scrolls the least that shows wholly the place the new current row
 /// itself held before the removal, none where it was wholly shown, then as
 /// far as the rows left allow. In a table of 40 rows whose view holds 5,
@@ -3028,7 +3028,7 @@ fn a_removed_block_scrolls_to_the_new_current_rows_old_place() -> TestResult {
     Ok(())
 }
 
-/// KP-1, R1 (the ruling on the probes P1 to P8, section 2.1): in a table
+/// K348, R1 (the ruling on the probes P1 to P8, section 2.1): in a table
 /// of 12 rows whose view holds 5.5, a press on the cell of row 5 shown in
 /// part chooses its row and scrolls nothing; one double-click interval
 /// later (`timings.double_click_ms`, kde-breeze's 400 ms, K83), counted
@@ -3138,7 +3138,7 @@ fn a_press_shows_the_current_row_one_double_click_later() -> TestResult {
     Ok(())
 }
 
-/// KP-16, KP-17: any key the focused table receives (Down, F5 and a lone
+/// K362, K363: any key the focused table receives (Down, F5 and a lone
 /// Shift, which change nothing, and Tab, which the table keeps) or a
 /// change of its scroll during the wait a press started (the wheel, a drag
 /// of the handle, a press on the groove below it, the application's
@@ -3369,7 +3369,7 @@ fn a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not() -> TestResul
     Ok(())
 }
 
-/// KP-17 at a disabled wrap (the review of iced round 26): a Tab the table
+/// K363 at a disabled wrap (the review of iced round 26): a Tab the table
 /// leaves to what is round it, from the last cell of row 10 with rows 11
 /// and 0 to 3 disabled (K275 (2)), ends the wait a press on that cell
 /// started at the next frame where the table still holds the focus then,
@@ -3464,7 +3464,7 @@ fn a_tab_the_table_leaves_at_a_disabled_wrap_ends_the_wait_at_the_next_frame() -
 /// at row 0, stands at row 9, below the view; row 8 current and unchosen,
 /// the view at row 6, stands at row 3, above it. The view stays where it
 /// was, nothing is sent, and Down then chooses the row after the new place.
-/// While the wait a press on a row started runs (KP-1, R1), the reorder
+/// While the wait a press on a row started runs (K348, R1), the reorder
 /// scrolls nothing either, and at the wait's end, one double-click interval
 /// after the press, the view shows the row at its new place whole (K303):
 /// row 2 pressed in a view at row 0 and moved to row 9, below the view.
