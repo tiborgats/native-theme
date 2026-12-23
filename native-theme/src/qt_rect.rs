@@ -487,10 +487,11 @@ fn line_edges(
     }
     let (mut p, mut q) = (a, b);
     if square {
+        // One rounding each (the third part's section 3: 53 caps of Qt's).
         let half = rho / 2.0;
         let d = [b[0] - a[0], b[1] - a[1]];
-        p = [a[0] - half * d[0], a[1] - half * d[1]];
-        q = [b[0] + half * d[0], b[1] + half * d[1]];
+        p = [(-half).mul_add(d[0], a[0]), (-half).mul_add(d[1], a[1])];
+        q = [half.mul_add(d[0], b[0]), half.mul_add(d[1], b[1])];
     }
     let (left_bound, right_bound) = (c.left as f64, c.right as f64 + 1.0);
     let (top_bound, bottom_bound) = (c.top as f64, c.bottom as f64 + 1.0);

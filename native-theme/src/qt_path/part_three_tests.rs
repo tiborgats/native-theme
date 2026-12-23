@@ -3,7 +3,7 @@
 //! drops (X).
 
 use super::*;
-use crate::{QtRectCall, qt_fill_rect};
+use crate::{QtRectCall, qt_fill_rect, qt_wide_line};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -482,5 +482,103 @@ fn a_thin_piece_at_one_fixed_position_draws_nothing() -> TestResult {
     }
     assert!(wrong.is_empty(), "{} wrong: {:#?}", wrong.len(), wrong);
     assert_eq!(cases, 78);
+    Ok(())
+}
+
+/// Section F (the third part's section 3): each case built so that one rounding and two give
+/// different pixels, Qt's the one rounding's: a rectangular clip path's corners (F1, 40 edges),
+/// a wide upright `drawLine`'s square caps (F2, 53) and sides (F3, 25), and an antialiased
+/// `fillRect` turned upright (F4, 25), every listed pixel.
+#[test]
+fn single_roundings_are_qt_s() -> TestResult {
+    let image = DevicePixels::new(0, 0, 15, 23);
+    let (mut counts, mut wrong) = (std::collections::BTreeMap::new(), Vec::new());
+    for f in rows("F") {
+        let [group, ..] = f[..] else {
+            continue;
+        };
+        let group = group.split(' ').next().ok_or("a group")?;
+        let call = f
+            .iter()
+            .find(|field| field.starts_with("drawLine(") || field.starts_with("fillRect("));
+        if group == "F1" {
+            let [case, transform, path, _, qt] = f[..] else {
+                return Err(format!("not an F1 row: {f:?}").into());
+            };
+            let [s, dx, dy] = numbers(transform)[..] else {
+                return Err(format!("no transform: {transform}").into());
+            };
+            let elements = path
+                .strip_prefix("rect path ")
+                .and_then(|p| p.strip_suffix(" close"))
+                .ok_or("a closed path")?;
+            let mut clip_path = listed_path(elements)?;
+            clip_path.close_subpath();
+            let device = DevicePixels::new(0, 0, 63, 63);
+            let rect = qt_clip_rect(&clip_path, s, [dx, dy], device).ok_or("no clip")?;
+            let want: i64 = qt
+                .strip_prefix("Qt ")
+                .and_then(|q| q.split(' ').next())
+                .ok_or("Qt's column")?
+                .parse()?;
+            let got = if f.iter().any(|field| field.starts_with("right edge")) {
+                rect.right + 1
+            } else {
+                rect.left
+            };
+            if got != want {
+                wrong.push(format!("{case}: {got}, Qt {want}"));
+            }
+        } else {
+            let call = call.ok_or(format!("no call: {f:?}"))?;
+            let got = if let [x1, y1, x2, y2, width] = numbers(call)[..] {
+                qt_wide_line(
+                    [x1, y1],
+                    [x2, y2],
+                    1.0,
+                    [0.0; 2],
+                    width,
+                    crate::QtPenCap::Square,
+                    image,
+                )
+            } else if let [x, y, w, h] = numbers(call)[..] {
+                qt_fill_rect(
+                    [x, y, w, h],
+                    QtRectCall::FillRect,
+                    1.0,
+                    [0.0; 2],
+                    true,
+                    image,
+                )
+            } else {
+                return Err(format!("no call: {call}").into());
+            }
+            .ok_or(format!("None: {call}"))?;
+            let pixels = f
+                .last()
+                .and_then(|p| p.split_once("Qt: "))
+                .ok_or("no pixels")?
+                .1;
+            for pixel in pixels.split(' ') {
+                let (at, values) = pixel.split_once(':').ok_or("a pixel")?;
+                let (x, y) = at.split_once(',').ok_or("a pixel")?;
+                let (x, y): (i64, i64) = (x.parse()?, y.parse()?);
+                let want: u8 = values.rsplit('/').next().ok_or("Qt's value")?.parse()?;
+                if got.at(x, y) != Some(want) {
+                    wrong.push(format!(
+                        "{} ({x}, {y}): {:?}, Qt {want}",
+                        f[0],
+                        got.at(x, y)
+                    ));
+                }
+            }
+        }
+        *counts.entry(group).or_insert(0) += 1;
+    }
+    assert!(wrong.is_empty(), "{} wrong: {:#?}", wrong.len(), wrong);
+    assert_eq!(
+        counts.into_iter().collect::<Vec<_>>(),
+        [("F1", 40), ("F2", 53), ("F3", 25), ("F4", 25)]
+    );
     Ok(())
 }
