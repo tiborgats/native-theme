@@ -27,8 +27,9 @@ enum Msg {
     Typed(String),
     Submitted,
     Picked(String),
-    /// An edit, move or scroll in the text area.
-    Edited,
+    /// An edit, move or scroll in the text area, which the application
+    /// performs.
+    Edited(iced_widget::text_editor::Action),
     /// A number the number field sent.
     Number(i32),
 }
@@ -94,7 +95,8 @@ impl App {
             Msg::Ok | Msg::Cancel | Msg::Away => self.open = self.stays,
             Msg::Typed(text) => self.typed.clone_from(text),
             Msg::Number(number) => self.number = *number,
-            Msg::Inner | Msg::Submitted | Msg::Picked(_) | Msg::Edited => {}
+            Msg::Edited(action) => self.area.perform(action.clone()),
+            Msg::Inner | Msg::Submitted | Msg::Picked(_) => {}
         }
         self.log.push(message);
     }
@@ -144,7 +146,7 @@ impl App {
                 .into()
             }
             Content::Area => TextArea::new(r, &self.area)?
-                .on_action(|_| Msg::Edited)
+                .on_action(Msg::Edited)
                 .id("area")
                 .width(120.0)
                 .height(Length::Fixed(60.0))
@@ -1436,41 +1438,221 @@ fn enter_goes_to_the_control_first() -> TestResult {
     stage.key(Named::Enter)?;
     stage.frame(1050)?;
     assert_eq!(stage.log(), [Msg::Ok], "a field that takes no Enter");
-    let modified = held_key(
-        keyboard::Key::Named(Named::Enter),
-        None,
-        false,
-        keyboard::Modifiers::CTRL,
-    );
-    stage.send(&[modified])?;
-    stage.frame(1060)?;
-    assert_eq!(stage.log(), []);
+    for modifiers in [keyboard::Modifiers::SHIFT, keyboard::Modifiers::ALT] {
+        let modified = held_key(keyboard::Key::Named(Named::Enter), None, false, modifiers);
+        stage.send(&[modified])?;
+        stage.frame(1060)?;
+        assert_eq!(stage.log(), [], "{modifiers:?}");
+    }
     Ok(())
 }
 
-/// A field that takes Enter for itself keeps it from the dialog.
+/// The press of Enter, Return or the keypad's (`keypad`), with `modifiers`.
+fn enter(keypad: bool, modifiers: keyboard::Modifiers) -> Event {
+    let (code, location) = if keypad {
+        (keyboard::key::Code::NumpadEnter, keyboard::Location::Numpad)
+    } else {
+        (keyboard::key::Code::Enter, keyboard::Location::Standard)
+    };
+    Event::Keyboard(keyboard::Event::KeyPressed {
+        key: keyboard::Key::Named(Named::Enter),
+        modified_key: keyboard::Key::Named(Named::Enter),
+        physical_key: keyboard::key::Physical::Code(code),
+        location,
+        modifiers,
+        text: None,
+        repeat: false,
+    })
+}
+
+/// A dialog whose content is a field that submits, `id` "field", over the
+/// window of `app`, with OK and Cancel.
+fn submitting(app: &App) -> Mapped<View<'_>> {
+    let r = &app.r;
+    let field = TextField::new(r, "", &app.typed)?
+        .width(120.0)
+        .on_input(Msg::Typed)
+        .on_submit(Msg::Submitted)
+        .id("field");
+    let button = |kind, label, message, id| {
+        Mapped::Ok(
+            Button::new(r, kind, text(label))?
+                .on_press_maybe(Some(message))
+                .id(id),
+        )
+    };
+    Ok(Dialog::new(r, app.window()?, field)?
+        .footer([
+            button(ButtonKind::Default, "OK", Msg::Ok, "ok")?,
+            button(ButtonKind::Plain, "Cancel", Msg::Cancel, "cancel")?,
+        ])
+        .on_dismiss(Msg::Away)
+        .open(app.open)
+        .into())
+}
+
+/// K586 and K234: Return and the keypad's Enter in a dialog's line field
+/// send its submit, then press the accepting button; Shift+Return sends the
+/// submit alone, and the dialog stays.
 #[test]
-fn a_field_that_submits_keeps_enter() -> TestResult {
-    fn form(app: &App) -> Mapped<View<'_>> {
-        let r = &app.r;
-        let field = TextField::new(r, "", &app.typed)?
-            .width(120.0)
-            .on_input(Msg::Typed)
-            .on_submit(Msg::Submitted)
-            .id("field");
-        let ok = Button::new(r, ButtonKind::Default, text("OK"))?.on_press_maybe(Some(Msg::Ok));
-        Ok(Dialog::new(r, app.window()?, field)?
-            .footer([ok])
-            .open(app.open)
-            .into())
+fn return_in_a_line_field_submits_then_accepts() -> TestResult {
+    let cases = [
+        ("Return", false, keyboard::Modifiers::empty(), true),
+        ("keypad Enter", true, keyboard::Modifiers::empty(), true),
+        ("Shift+Return", false, keyboard::Modifiers::SHIFT, false),
+        (
+            "Shift+keypad Enter",
+            true,
+            keyboard::Modifiers::SHIFT,
+            false,
+        ),
+    ];
+    for (what, keypad, modifiers, accepts) in cases {
+        let mut app = App::new(kde(), Content::Form);
+        app.stays = true;
+        let mut stage = Stage::of(app, submitting)?;
+        stage.frame(0)?;
+        stage.frame(1000)?;
+        stage.focus("field")?;
+        stage.send(&[enter(keypad, modifiers)])?;
+        stage.frame(1010)?;
+        let want: &[Msg] = if accepts {
+            &[Msg::Submitted, Msg::Ok]
+        } else {
+            &[Msg::Submitted]
+        };
+        assert_eq!(stage.log(), want, "{what}");
+        assert_eq!(stage.focused()?, ids(["field"]), "{what}");
     }
-    let mut stage = Stage::of(App::new(kde(), Content::Form), form)?;
-    stage.frame(0)?;
-    stage.frame(1000)?;
-    stage.focus("field")?;
-    stage.key(Named::Enter)?;
-    stage.frame(1010)?;
-    assert_eq!(stage.log(), [Msg::Submitted]);
+    Ok(())
+}
+
+/// K585: Ctrl+Return and Ctrl+keypad Enter press the accepting button from
+/// a line field and from a text area, which gets no new line; Ctrl+Return
+/// reaches no control, so the line field sends no submit, while
+/// Ctrl+keypad Enter goes to the field first, which sends it.
+#[test]
+fn ctrl_return_accepts_from_every_field() -> TestResult {
+    let ctrl = keyboard::Modifiers::CTRL;
+    for (keypad, submits) in [(false, false), (true, true)] {
+        let mut app = App::new(kde(), Content::Form);
+        app.stays = true;
+        let mut stage = Stage::of(app, submitting)?;
+        stage.frame(0)?;
+        stage.frame(1000)?;
+        stage.focus("field")?;
+        stage.send(&[typed("x")])?;
+        let _ = stage.log();
+        stage.send(&[enter(keypad, ctrl)])?;
+        stage.frame(1010)?;
+        let want: &[Msg] = if submits {
+            &[Msg::Submitted, Msg::Ok]
+        } else {
+            &[Msg::Ok]
+        };
+        assert_eq!(stage.log(), want, "the line field, keypad {keypad}");
+
+        let mut app = App::new(kde(), Content::Area);
+        app.stays = true;
+        let mut stage = Stage::settled(app)?;
+        assert_eq!(stage.focused()?, ids(["area"]), "precondition");
+        let before = stage.app.area.text();
+        stage.send(&[enter(keypad, ctrl)])?;
+        stage.frame(1010)?;
+        assert_eq!(stage.log(), [Msg::Ok], "the area, keypad {keypad}");
+        assert_eq!(
+            stage.app.area.text(),
+            before,
+            "keypad {keypad}: no new line"
+        );
+    }
+    Ok(())
+}
+
+/// K584: Return, the keypad's Enter and Shift+Return in a dialog's text
+/// area are the area's, a new line at the caret, twice for two presses
+/// ("hello" becomes "hello\n", then "hello\n\n"); the dialog stays open and
+/// no button is pressed. Qt tells Shift+Return's line break from a new
+/// paragraph, which a plain text reads alike; iced's area has no paragraphs.
+#[test]
+fn return_in_a_text_area_starts_a_line() -> TestResult {
+    let cases = [
+        ("Return", false, keyboard::Modifiers::empty()),
+        ("keypad Enter", true, keyboard::Modifiers::empty()),
+        ("Shift+Return", false, keyboard::Modifiers::SHIFT),
+    ];
+    for (what, keypad, modifiers) in cases {
+        let mut app = App::new(kde(), Content::Area);
+        app.area = iced_widget::text_editor::Content::with_text("hello");
+        let mut stage = Stage::settled(app)?;
+        stage
+            .app
+            .area
+            .perform(iced_widget::text_editor::Action::Move(
+                iced_widget::text_editor::Motion::DocumentEnd,
+            ));
+        for (press, text) in [(1, "hello\n"), (2, "hello\n\n")] {
+            stage.send(&[enter(keypad, modifiers)])?;
+            stage.frame(1000 + press * 10)?;
+            assert!(
+                stage.log().iter().all(|msg| matches!(msg, Msg::Edited(_))),
+                "{what}, press {press}: the area's alone"
+            );
+            assert_eq!(stage.app.area.text(), text, "{what}, press {press}");
+            assert!(stage.app.open, "{what}, press {press}");
+        }
+    }
+    Ok(())
+}
+
+/// K582: Escape with the focus in a dialog's line field closes the dialog
+/// at the first press, the field empty, its caret at 3, or characters 2 to
+/// 7 selected; the field keeps the focus, its text, caret and selection.
+#[test]
+fn escape_in_a_line_field_dismisses_at_once() -> TestResult {
+    let field = || widget::Id::new("field");
+    type Place = fn(widget::Id) -> Box<dyn Operation>;
+    let cases: [(&str, &str, Place, &str); 3] = [
+        (
+            "empty",
+            "",
+            |id| Box::new(operation::text_input::move_cursor_to_end::<()>(id)),
+            "X",
+        ),
+        (
+            "the caret at 3",
+            "hello world",
+            |id| Box::new(operation::text_input::move_cursor_to::<()>(id, 3)),
+            "helXlo world",
+        ),
+        (
+            "2 to 7 selected",
+            "hello world",
+            |id| Box::new(operation::text_input::select_range::<()>(id, 2, 7)),
+            "heXorld",
+        ),
+    ];
+    for (what, text, place, typed_after) in cases {
+        let mut app = App::new(kde(), Content::Form);
+        app.stays = true;
+        text.clone_into(&mut app.typed);
+        let mut stage = Stage::settled(app)?;
+        stage.focus("field")?;
+        stage.operate(place(field()))?;
+        stage.key(Named::Escape)?;
+        assert_eq!(stage.log(), [Msg::Away], "{what}");
+        assert_eq!(
+            stage.focused()?,
+            ids(["field"]),
+            "{what}: the field keeps it"
+        );
+        stage.send(&[typed("X")])?;
+        assert_eq!(
+            stage.log(),
+            [Msg::Typed(typed_after.to_owned())],
+            "{what}: the caret and selection kept"
+        );
+    }
     Ok(())
 }
 

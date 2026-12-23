@@ -221,7 +221,10 @@ pub fn dialog_button_icon(r: &ResolvedTheme, accept: bool) -> Mapped<Option<svg:
 /// close button, and from the last control to the first, Shift+Tab the other
 /// way round, as the application sends iced's `focus_next` and
 /// `focus_previous`. Enter that no control takes presses the button of
-/// [`super::ButtonKind::Default`]; Escape and a press and release outside the
+/// [`super::ButtonKind::Default`], Ctrl+keypad Enter too; Ctrl+Return presses
+/// it before any control sees the key. A [`super::TextField`] sends its
+/// submit and leaves Enter to the dialog, while a [`super::TextArea`] starts
+/// a line (K234, K584 to K586). Escape and a press and release outside the
 /// panel send [`Self::on_dismiss`]'s message.
 ///
 /// iced has no opacity for a group of widgets. The panel, the texts in the
@@ -948,6 +951,25 @@ where
             }
             state.key_down = true;
         }
+        // Ctrl+Return is Qt's shortcut of the default button, which no
+        // control sees first (K585).
+        if let Event::Keyboard(keyboard::Event::KeyPressed {
+            key: keyboard::Key::Named(Named::Enter),
+            location,
+            modifiers,
+            repeat: false,
+            ..
+        }) = event
+            && *modifiers == keyboard::Modifiers::CTRL
+            && *location != keyboard::Location::Numpad
+            && !shell.is_event_captured()
+            && focus::accept(|op| visit(parts, trees, panel, renderer, op))
+        {
+            state.answered = true;
+            shell.capture_event();
+            shell.request_redraw();
+            return;
+        }
         let cursor = if self.open {
             raised(cursor, shift)
         } else {
@@ -980,17 +1002,25 @@ where
             Event::Keyboard(keyboard::Event::KeyPressed {
                 key: keyboard::Key::Named(key),
                 modifiers,
+                location,
                 repeat: false,
                 ..
-            }) if modifiers.is_empty() && !shell.is_event_captured() => match key {
-                Named::Escape => {
+            }) if !shell.is_event_captured() => match key {
+                Named::Escape if modifiers.is_empty() => {
                     if let Some(message) = &self.on_dismiss {
                         state.answered = true;
                         shell.publish(message.clone());
                         shell.capture_event();
                     }
                 }
-                Named::Enter if focus::accept(|op| visit(parts, trees, panel, renderer, op)) => {
+                // Ctrl+keypad Enter goes to the control first, then presses
+                // the default button as Enter does (K585).
+                Named::Enter
+                    if (modifiers.is_empty()
+                        || (*modifiers == keyboard::Modifiers::CTRL
+                            && *location == keyboard::Location::Numpad))
+                        && focus::accept(|op| visit(parts, trees, panel, renderer, op)) =>
+                {
                     state.answered = true;
                     shell.capture_event();
                     shell.request_redraw();

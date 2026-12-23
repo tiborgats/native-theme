@@ -899,6 +899,21 @@ where
         {
             return;
         }
+        // iced's field keeps Enter where it submits; Qt's sends
+        // `returnPressed` and passes the key on, to a dialog that then
+        // presses its default button (K234, K586).
+        if let Event::Keyboard(keyboard::Event::KeyPressed {
+            key: keyboard::Key::Named(keyboard::key::Named::Enter),
+            ..
+        }) = event
+            && input_of::<Renderer::Paragraph>(tree).is_some_and(|(focused, _)| focused)
+            && state_of::<State<Renderer::Paragraph>>(tree).is_some_and(|state| !state.composing)
+        {
+            if let Some(message) = &self.on_submit {
+                shell.publish(message.clone());
+            }
+            return;
+        }
         let Some(child) = tree.children.first_mut() else {
             return;
         };
