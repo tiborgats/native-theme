@@ -128,11 +128,17 @@ where
                     held.0 = None;
                 }
             }
-            (Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)), None) => {
+            (Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)), _) => {
                 // A press on a pane's title off its controls picks the pane,
                 // where the grid shows the grab pointer there (iced_widget
                 // 0.14.2 `src/pane_grid.rs`, `mouse_interaction`; `Content`,
-                // `grid_interaction`).
+                // `grid_interaction`). A press while a drag still waits, its
+                // release never delivered (the window lost it), starts anew
+                // where it goes down.
+                if let Some(held) = state_mut::<Held>(tree) {
+                    held.0 = None;
+                }
+                seen = cursor;
                 let picks = tree.children.first().is_some_and(|child| {
                     self.content
                         .as_widget()
