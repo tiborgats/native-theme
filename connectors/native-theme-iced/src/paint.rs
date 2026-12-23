@@ -1420,7 +1420,7 @@ fn pen_ring<Renderer: iced_core::Renderer>(
     let breaks = |edges: [f64; 4], cuts: &mut dyn Iterator<Item = i32>, (from, to): (i32, i32)| {
         let mut at: Vec<i32> = edges
             .iter()
-            .flat_map(|edge| [floor(*edge), floor(*edge) + 1])
+            .flat_map(|edge| [floor(*edge), floor(*edge).saturating_add(1)])
             .chain(cuts)
             .chain([from, to])
             .map(|at| at.clamp(from, to))
@@ -1489,7 +1489,8 @@ fn pen_ring<Renderer: iced_core::Renderer>(
             if cornered {
                 for i in i0..i1 {
                     for j in j0..j1 {
-                        fill((i, i + 1), (j, j + 1), sampled(i, j));
+                        let (next, below) = (i.saturating_add(1), j.saturating_add(1));
+                        fill((i, next), (j, below), sampled(i, j));
                     }
                 }
             } else {
