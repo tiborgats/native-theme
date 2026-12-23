@@ -3974,7 +3974,11 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
             }
             // A letter the open menu's mnemonics take, as
             // `fonts::mnemonic_in_open_menu` has it (K580, K591, K606 to
-            // K608, K642); every other key does nothing in an open menu.
+            // K608, K642); one it does not take goes on past the menu to the
+            // window, not to a focused field (K605, K682), where a
+            // `window_scale` wraps the bar ([`crate::scale::pass_by_menu`]),
+            // and is used up where none does; every other key does nothing
+            // in an open menu.
             _ => {
                 if let Some(letter) = letter {
                     let items: Vec<MnemonicItem> = entries.iter().map(KeyEntry::item).collect();
@@ -4004,6 +4008,9 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
                             );
                         }
                         Some(MnemonicAction::Activate(index)) => keyed.current = Some(index),
+                        Some(MnemonicAction::PassOn) if crate::scale::pass_by_menu(event) => {
+                            return true;
+                        }
                         _ => {}
                     }
                 }

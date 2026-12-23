@@ -3073,6 +3073,63 @@ fn a_bar_moved_from_a_focused_field_takes_no_focus() -> TestResult {
     Ok(())
 }
 
+/// K605, K682, K580, K608 (core round 41's `PassOn`): in a window a
+/// [`crate::window_scale`] wraps, a key `File`'s open menu does not take,
+/// Alt+H for the Help title, Alt+E for `&Edit`, a plain `h`, an `x` no
+/// entry marks, goes on past the menu to the window, uncaptured, so a
+/// window's shortcut may take it, and not to the focused field, which
+/// types nothing; the menu stays open with its current row. Once Escape
+/// has closed the menu the field, focused all along, types `x`.
+#[test]
+fn a_key_a_bar_s_open_menu_does_not_take_goes_on_to_the_window() -> TestResult {
+    use iced_core::keyboard::Modifiers;
+    use iced_core::keyboard::key::Named;
+    let r = kde();
+    let row = |label: &'static str| Entry::mnemonic(&r, label).on_press_maybe(Some(()));
+    let element = mnemonic_bar(
+        &r,
+        vec![
+            ("&File", vec![row("&New"), row("&Open")]),
+            ("&Edit", vec![row("&Undo")]),
+            ("&Help", vec![row("&About")]),
+        ],
+    )
+    .map_err(|e| format!("{e:?}"))?;
+    let field = iced_widget::text_input("", "")
+        .on_input(|_| ())
+        .width(200.0);
+    let column = iced_widget::column![element, field].spacing(40.0);
+    let element = crate::window_scale(Some(1.0), framed(column, None));
+    let mut window = Window::new(element, SIZE)?;
+    let file = titles(&window).first().ok_or("no File")?.center();
+    let _ = click(&mut window, Point::new(file.x + 20.0, file.y + 55.0));
+    let _ = typed_at(&mut window, letter("f", Modifiers::ALT), file);
+    let _ = shot(&mut window, at(file));
+    assert_eq!(open_title(&window)?, Some(0), "Alt+F opens File");
+    let before = current(&window)?;
+    for (key, modifiers) in [
+        ("h", Modifiers::ALT),
+        ("e", Modifiers::ALT),
+        ("h", Modifiers::empty()),
+        ("x", Modifiers::empty()),
+    ] {
+        let (captured, told) = send_told(&mut window, letter(key, modifiers), at(file));
+        assert!(!captured, "{key} {modifiers:?}: goes on to the window");
+        assert_eq!(told, 0, "{key} {modifiers:?}: the field types nothing");
+        assert_eq!(
+            open_title(&window)?,
+            Some(0),
+            "{key} {modifiers:?}: File open"
+        );
+        assert_eq!(current(&window)?, before, "{key} {modifiers:?}");
+    }
+    let _ = key_at(&mut window, Named::Escape, file);
+    assert_eq!(open_title(&window)?, None, "Escape closes");
+    let (_, told) = send_told(&mut window, letter("x", Modifiers::empty()), at(file));
+    assert_eq!(told, 1, "the focused field types x");
+    Ok(())
+}
+
 /// K580: with no mnemonics a letter in an open menu does nothing: the
 /// current row stays and nothing is triggered.
 #[test]
@@ -3700,8 +3757,11 @@ fn a_key_a_submenu_leaves_reaches_no_parent() -> TestResult {
 
 /// K580, K642 (the egui review's cross-lane check 2): Alt and a bar
 /// title's letter, Alt+H for Help, in File's open menu and in Recent's
-/// open submenu, is used up there: captured, so it reaches not the
-/// application, nothing triggered, every menu kept open.
+/// open submenu, takes nothing there, nothing triggered, every menu kept
+/// open; in a window no [`crate::window_scale`] wraps, the key cannot be
+/// kept from a focused field on its way to the window, so it is used up:
+/// captured ([`a_key_a_bar_s_open_menu_does_not_take_goes_on_to_the_window`]
+/// has it go on).
 #[test]
 fn a_title_s_alt_letter_in_an_open_menu_reaches_not_the_application() -> TestResult {
     use iced_core::keyboard::Modifiers;
