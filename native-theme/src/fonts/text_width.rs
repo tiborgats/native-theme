@@ -14,7 +14,6 @@ mod autofit;
 mod glyf;
 mod gsub;
 
-use std::borrow::Cow;
 use std::fmt;
 use std::ops::Range;
 use std::sync::{Arc, OnceLock};
@@ -374,9 +373,10 @@ impl ItemChar {
 /// size their label (a tab `max(80, W + 16)` wide under Breeze, a text-only tool button
 /// `W + 2s + 12` auto-raised, `s` from [`qt_space_advance`]).
 ///
-/// `glyphs` is the text Qt shows, its mnemonics stripped ([`qt_strip_mnemonics`]: the caller
-/// strips them before it shapes the text), as the shaper laid it out in the face at `index` in
-/// `face`, in visual order, in font units; `size_px` and `scale` as for [`qt_bounding_width`].
+/// `glyphs` is the text Qt shows, its mnemonics stripped
+/// ([`qt_strip_mnemonics`](super::qt_strip_mnemonics): the caller strips them before it shapes
+/// the text), as the shaper laid it out in the face at `index` in `face`, in visual order, in
+/// font units; `size_px` and `scale` as for [`qt_bounding_width`].
 /// The text is taken as Qt lays out one line of one script, left to right: a text that holds,
 /// before its end, a tab, a form feed, a carriage return, a line break or a line or paragraph
 /// separator (which this does not see), mixes scripts, runs right to left or falls back to
@@ -567,29 +567,6 @@ pub fn qt_tool_button_with_icon_x(
     (icon_x as f32, (icon_x + icon + gap) as f32)
 }
 
-/// The text Qt shows of a label written with mnemonics, as `Qt::TextShowMnemonic` lays it out
-/// (K257): each `&` is dropped and the character after it kept, so `&&` gives `&`; a `&` at the
-/// end is dropped. The text a caller shapes for [`qt_natural_width`]; borrowed where it holds no
-/// `&`.
-#[must_use]
-pub fn qt_strip_mnemonics(text: &str) -> Cow<'_, str> {
-    if !text.contains('&') {
-        return Cow::Borrowed(text);
-    }
-    let mut shown = String::with_capacity(text.len());
-    let mut chars = text.chars();
-    while let Some(c) = chars.next() {
-        if c == '&' {
-            if let Some(next) = chars.next() {
-                shown.push(next);
-            }
-        } else {
-            shown.push(c);
-        }
-    }
-    Cow::Owned(shown)
-}
-
 /// Whether Qt counts `c` as white space at a line's end, after which it adds no overhang to a
 /// text's natural width ([`qt_natural_width`], K263): U+0009, U+000B, U+000C, U+000D and U+0085,
 /// and every character of Unicode general category Zs (space separator) or Zp (paragraph
@@ -606,8 +583,8 @@ pub fn qt_is_space(c: char) -> bool {
 }
 
 /// The `last` [`qt_natural_width`] takes for a text Qt shows (its mnemonics stripped,
-/// [`qt_strip_mnemonics`]), from the text alone: its last character, taken as the first of a
-/// cluster of one glyph. It is exact only where the shaper makes one glyph of the last character
+/// [`qt_strip_mnemonics`](super::qt_strip_mnemonics)), from the text alone: its last character,
+/// taken as the first of a cluster of one glyph. It is exact only where the shaper makes one glyph of the last character
 /// alone: a caller that shapes the text knows its clusters and passes the last one's first
 /// character itself, by the glyphs' cluster indices, where the shaper made more than one glyph of
 /// the last character, or one of more than the last (a conjunct, a ligature).
@@ -2408,13 +2385,5 @@ mod tests {
         assert_eq!(qt_space_advance(&face, 0, 0.4, SPACE.glyph_id), None);
         let kept = TextWidthFace::new(&face[..], 0).expect("the face");
         assert_eq!(kept.qt_space_advance(13.0, SPACE.glyph_id), Some(8));
-    }
-
-    /// A label's mnemonics stripped, borrowed where it holds none.
-    #[test]
-    fn mnemonics_are_stripped() {
-        assert!(matches!(qt_strip_mnemonics("Wolf"), Cow::Borrowed("Wolf")));
-        assert_eq!(qt_strip_mnemonics("&Datei && Öffnen&"), "Datei & Öffnen");
-        assert_eq!(qt_strip_mnemonics("&&&"), "&");
     }
 }

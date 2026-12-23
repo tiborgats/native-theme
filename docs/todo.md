@@ -5891,6 +5891,18 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `kde_takes_an_empty_theme_as_a_value_that_hides_the_files_below`; Run: K548's case `icons` with the
       user's `Theme=` empty in the dark scheme, comparing the drawn pixmaps of icons breeze and breeze-dark
       draw apart; release in the sorting: 0.8.3.
+- [ ] [error 0.8.4] (limits, 2026-12-23: The mnemonic underline mode of GNOME, Windows and macOS)
+      presets/adwaita.rs, windows.rs, macos.rs, `typography`: `adwaita`, `windows-11`,
+      `macos-monterey` and `macos-tahoe` state no `typography.mnemonic_underline`, so a connector shows a
+      `&`-label there with its marks stripped, no line and no key; whether each platform has mnemonics,
+      when it shows their line and which setting a reader reads were not gathered (KDE's part: core round
+      39, K593 to K595). Crate: native-theme; size S; checked: the mnemonics ruling §4 Core ("Other
+      presets"), the test `a_mnemonic_s_line_follows_breeze_s_mode`; release in the sorting: 0.8.4.
+- [ ] [measure 0.8.5] (limits, 2026-12-23: Whether iOS and Material have mnemonics) presets/ios.rs,
+      material.rs, `typography`: `ios-13` and `material-3` state no `typography.mnemonic_underline`;
+      whether the platforms have keyboard mnemonics, and so whether stating none is right, was not
+      gathered. Crate: native-theme; size S; checked: the mnemonics ruling §4 Core ("Other presets"), the
+      test `a_mnemonic_s_line_follows_breeze_s_mode`; release in the sorting: 0.8.5.
 ### Limits: Comments of the readers, watchers and icon code
 
 - [ ] [measure 0.8.4] (limits L230) macos.rs, colours: A pattern colour cannot be converted. Whether any

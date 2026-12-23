@@ -17,6 +17,16 @@ use crate::style::{
 /// A test's result.
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
+/// How far a layout sum may lie from Breeze's whole pixels: the 1.001 pens' and margins' f32 sums
+/// carry rounding of about 1e-5 px, and a missed compensation is 0.001 px at least
+/// (`reviews/design-frame-pen.md` §5).
+const LAYOUT_TOLERANCE: f32 = 1e-4;
+
+/// Whether `got` is `want` within [`LAYOUT_TOLERANCE`].
+fn about(got: f32, want: f32) -> bool {
+    (got - want).abs() <= LAYOUT_TOLERANCE
+}
+
 const SELECTION: Color = Color::rgb(0.0, 0.0, 1.0);
 const DECORATION_FOCUS: Color = Color::rgb(0.0, 1.0, 0.0);
 const PORTAL_ACCENT: Color = Color::rgb(1.0, 0.0, 0.0);
@@ -1297,22 +1307,24 @@ fn a_push_button_is_qt_s_height_at_every_measured_font() -> TestResult {
         lines.push(line);
         for (heights, count) in heights.iter_mut().zip([1.0, 2.0]) {
             heights.push(
-                label_box(button, line, count)
+                body.margin.top
+                    + label_box(button, line, count)
                     + body.padding.top
                     + body.padding.bottom
-                    + 2.0 * stroke,
+                    + 2.0 * stroke
+                    + body.margin.bottom,
             );
         }
         three.push(label_box(button, line, 3.0));
     }
     assert_eq!(lines, [17.0, 18.0, 20.0, 21.0, 22.0, 25.0, 26.0, 16.0]);
-    assert_eq!(
-        heights,
-        [
-            [32.0, 32.0, 34.0, 36.0, 36.0, 40.0, 40.0, 30.0],
-            [48.0, 50.0, 54.0, 56.0, 58.0, 64.0, 66.0, 46.0]
-        ]
-    );
+    let qt = [
+        [34.0, 34.0, 36.0, 38.0, 38.0, 42.0, 42.0, 32.0],
+        [50.0, 52.0, 56.0, 58.0, 60.0, 66.0, 68.0, 48.0],
+    ];
+    for (got, want) in heights.iter().flatten().zip(qt.iter().flatten()) {
+        assert!(about(*got, *want), "{heights:?}");
+    }
     assert_eq!(three, [52.0, 54.0, 60.0, 64.0, 66.0, 76.0, 78.0, 48.0]);
     Ok(())
 }
@@ -1654,21 +1666,26 @@ fn a_combo_box_grows_with_the_font_as_k254() -> TestResult {
         let stroke = uniform_width(&field.stroke).ok_or("the field's line is not uniform")?;
         let least = field.min_size[1].ok_or("the field states no least height")?;
         let frame = (2.0 * stroke + field.padding.top + line + field.padding.bottom).max(least);
-        assert_eq!(frame, high - 2.0, "{points} pt: the plain frame");
+        assert!(
+            about(frame, high - 2.002),
+            "{points} pt: the plain frame {frame}"
+        );
+        // probe FP: the frame 1.001 inside the box, the 1.001 pen's path 1.5015 inside it
         assert_eq!(
             field.margin,
-            Edges::all(1.0),
+            Edges::all(1.001),
             "{points} pt: the frame inside the box"
         );
         let height = field.margin.top + frame + field.margin.bottom;
-        assert_eq!(height, high, "{points} pt: the plain box");
+        assert!(about(height, high), "{points} pt: the plain box {height}");
         assert_eq!(
             combo_box.edit_height,
             Some(high),
             "{points} pt: the editable frame"
         );
         let none = WidgetState::NONE;
-        assert_eq!(combo_box.height_for(none, line), high, "{points} pt");
+        let plain = combo_box.height_for(none, line);
+        assert!(about(plain, high), "{points} pt: {plain}");
         assert_eq!(combo_box.edit_height_for(line), Some(high), "{points} pt");
         if let Some(with_22) = with_22 {
             // K314 measured the 16 px icon from 9 pt, where the line is already taller than 16:
@@ -1677,12 +1694,14 @@ fn a_combo_box_grows_with_the_font_as_k254() -> TestResult {
                 combo_box.height_for(none, line.max(16.0)),
                 combo_box.edit_height_for(line.max(16.0)),
             );
-            assert_eq!((plain_16, edit_16), (high, Some(high)), "{points} pt, 16");
+            assert!(about(plain_16, high), "{points} pt, 16: {plain_16}");
+            assert_eq!(edit_16, Some(high), "{points} pt, 16");
             let (plain_22, edit_22) = (
                 combo_box.height_for(none, line.max(22.0)),
                 combo_box.edit_height_for(line.max(22.0)),
             );
-            assert_eq!((plain_22, edit_22), (with_22, Some(with_22)), "{points} pt");
+            assert!(about(plain_22, with_22), "{points} pt, 22: {plain_22}");
+            assert_eq!(edit_22, Some(with_22), "{points} pt");
         }
         // The field's margin is not an editable box's: its frame is the whole widget, as high
         // and, for the same text, as wide as a plain box with its margin (K250: the text + 38).
@@ -1692,10 +1711,10 @@ fn a_combo_box_grows_with_the_font_as_k254() -> TestResult {
         let plain_width =
             field.margin.left + stroke + field.padding.left + room + field.margin.right;
         let edit_width = edit_line + edit.padding.left + room;
-        assert_eq!(
-            (plain_width, edit_width),
-            (38.0, 38.0),
-            "{points} pt: the boxes beside a text 0 wide"
+        // the plain one 0.001 wider, as `a_drop_down_is_as_wide_as_breeze_s` states
+        assert!(
+            about(plain_width, 38.001) && edit_width == 38.0,
+            "{points} pt: the boxes beside a text 0 wide {plain_width}, {edit_width}"
         );
     }
     Ok(())
@@ -2866,8 +2885,8 @@ fn the_icon_theme_holds_with_its_sizes_where_the_system_was_in_the_other_scheme(
     assert_eq!(other.icons, same.icons);
 }
 
-/// A push button's and a combo box's focus band is the theme's ring with its inner edge on the
-/// visible box, offset 0, rounded by `Frame_FrameRadius` 5, the outer edge concentric: both are
+/// A push button's and a combo box's focus band is the theme's ring with its inner edge 0.001
+/// outside the visible box, rounded by `Frame_FrameRadius` 5, the outer edge concentric: both are
 /// in `drawFocusFrame`'s branch that insets the widget's rectangle by 1, the box
 /// `renderButtonFrame` draws inside `PenWidth::Shadow` 1.001 (kde-more.md K139; breezestyle.cpp
 /// `Style::drawFocusFrame`, `drawComboBoxComplexControl`, breezehelper.cpp
@@ -2884,15 +2903,19 @@ fn a_push_button_s_focus_band_has_corners_of_5() {
             ] {
                 let focus = focus.as_deref().ok_or("no focus").map_err(|e| e.to_owned());
                 assert_eq!(
-                    focus.map(|f| (f.corners, f.offset, f.stroke.clone(), f.trigger)),
+                    focus
+                        .clone()
+                        .map(|f| (f.corners, f.stroke.clone(), f.trigger)),
                     Ok((
                         Some(Corners::uniform(5.0)),
-                        0.0,
                         theme.focus_ring.stroke.clone(),
                         theme.focus_ring.trigger,
                     )),
                     "{part} {state:?}"
                 );
+                // probe FP: the box 1.001 inside the widget, the band's inner edge 1
+                let offset = focus.map(|f| f.offset).unwrap_or(f32::NAN);
+                assert!(about(offset, 0.001), "{part} {state:?}: {offset}");
             }
         }
     }
@@ -3159,7 +3182,8 @@ fn a_checked_toolbar_button_keeps_its_fill_and_takes_the_hover_outline() {
 }
 
 /// A toolbar button is rounded as Breeze rounds a tool button's frame, the
-/// push button's (5), in every state.
+/// push button's (the path radius 4.5 and half the 1.001 pen, probe FP), in
+/// every state.
 #[test]
 fn a_toolbar_button_is_rounded_as_the_push_button_s_frame() {
     for theme in both_schemes() {
@@ -3173,7 +3197,12 @@ fn a_toolbar_button_is_rounded_as_the_push_button_s_frame() {
         ] {
             assert_eq!(
                 theme.toolbar.button(state).corners,
-                Corners::uniform(5.0),
+                Corners::uniform(4.5 + 1.001 / 2.0),
+                "{scheme:?} {state:?}"
+            );
+            assert_eq!(
+                theme.toolbar.button(state).corners,
+                theme.button.body(ButtonQuery::new(state)).corners,
                 "{scheme:?} {state:?}"
             );
         }
@@ -3181,9 +3210,9 @@ fn a_toolbar_button_is_rounded_as_the_push_button_s_frame() {
 }
 
 /// kde-more.md K149: a toolbar button's widget box is 34 square round a 22 px icon, its visible
-/// box 1 inside it, its 1 px line there whether drawn or not (at rest unseen), its icon 4 inside
-/// the line (`ToolButton_MarginWidth` 6 less the `shadowedRect` inset and the line; measured
-/// 2026-12-15).
+/// box 1.001 inside it, its 1.001 px line there whether drawn or not (at rest unseen), its icon
+/// 3.998 inside the line (`ToolButton_MarginWidth` 6 less the `shadowedRect` inset and the line;
+/// measured 2026-12-15; the pen and the line's place recorded by probe FP).
 #[test]
 fn a_toolbar_button_is_34_round_a_22_px_icon_its_box_1_inside() {
     for theme in both_schemes() {
@@ -3196,36 +3225,38 @@ fn a_toolbar_button_is_34_round_a_22_px_icon_its_box_1_inside() {
             WidgetState::DISABLED,
         ] {
             let button = theme.toolbar.button(state);
-            assert_eq!(button.margin, Edges::all(1.0), "{scheme:?} {state:?}");
-            assert_eq!(button.padding, Edges::all(4.0), "{scheme:?} {state:?}");
+            assert_eq!(button.margin, Edges::all(1.001), "{scheme:?} {state:?}");
+            assert_eq!(
+                button.padding,
+                Edges::all(button.padding.left),
+                "{scheme:?} {state:?}"
+            );
+            assert!(about(button.padding.left, 3.998), "{scheme:?} {state:?}");
             let icon = theme.toolbar.button_icon(state).size;
             assert_eq!(icon, 22.0, "{scheme:?} {state:?}");
             let line = match button.stroke.prevailing() {
                 Stroke::Uniform { width, .. } => width,
                 _ => 0.0,
             };
-            assert_eq!(
-                button.margin.left
-                    + line
-                    + button.padding.left
-                    + icon
-                    + button.padding.right
-                    + line
-                    + button.margin.right,
-                34.0,
-                "{scheme:?} {state:?}"
-            );
+            let across = button.margin.left
+                + line
+                + button.padding.left
+                + icon
+                + button.padding.right
+                + line
+                + button.margin.right;
+            assert!(about(across, 34.0), "{scheme:?} {state:?}: {across}");
         }
         let hovered = theme.toolbar.button(WidgetState::HOVER);
         assert_eq!(
             hovered.stroke.prevailing(),
-            pen_line(1.0, theme.colors.selection.background).prevailing(),
+            pen_line(1.001, theme.colors.selection.background).prevailing(),
             "{scheme:?}"
         );
         let rest = theme.toolbar.button(WidgetState::NONE);
         assert_eq!(
             rest.stroke.prevailing(),
-            pen_line(1.0, theme.colors.selection.background.with_alpha(0.0)).prevailing(),
+            pen_line(1.001, theme.colors.selection.background.with_alpha(0.0)).prevailing(),
             "{scheme:?}"
         );
     }
@@ -5424,6 +5455,40 @@ fn a_submenu_opens_where_the_session_places_it() {
     }
 }
 
+/// Probe M (K593 to K595): a mnemonic's line shows while Alt is held where the reader reads
+/// no `MnemonicsMode` (breezerc absent) and as the reader reads it where it does; no other
+/// preset states it.
+#[test]
+fn a_mnemonic_s_line_follows_breeze_s_mode() {
+    for (read, shown) in [
+        (None, MnemonicUnderline::WhileAltHeld),
+        (
+            Some(MnemonicUnderline::WhileAltHeld),
+            MnemonicUnderline::WhileAltHeld,
+        ),
+        (Some(MnemonicUnderline::Always), MnemonicUnderline::Always),
+        (Some(MnemonicUnderline::Never), MnemonicUnderline::Never),
+    ] {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let theme = Theme::preset(Preset::KdeBreeze)
+                .with_system_overrides(SystemOverrides {
+                    mnemonic_underline: read,
+                    ..SystemOverrides::default()
+                })
+                .resolve(&ctx);
+            assert_eq!(theme.typography.mnemonic_underline, Some(shown), "{read:?}");
+        }
+    }
+    for &preset in Preset::ALL {
+        let stated = Theme::preset(preset)
+            .resolve(&ThemeContext::light())
+            .typography
+            .mnemonic_underline;
+        let want = (preset == Preset::KdeBreeze).then_some(MnemonicUnderline::WhileAltHeld);
+        assert_eq!(stated, want, "{preset:?}");
+    }
+}
+
 /// Probe Q5 (K497 to K499, measured on a tab's hover fade): Breeze's animations last
 /// `breezerc`'s `AnimationsDuration` where kdeglobals states no factor (the reader then gives it),
 /// and 100 ms times the factor where it does (the reader then does not); `AnimationsEnabled`
@@ -6973,9 +7038,9 @@ fn the_least_sizes_kde_does_not_state_are_zero() {
     }
 }
 
-/// A drop-down sized to its rows is the widest text and 36 wide, an editable one the text and 38;
-/// the arrow's centre is 11 from the trailing edge of the first, 12 from the second's
-/// (kde-more.md K250, measured: `QComboBox`, the text's width 0 here).
+/// A drop-down sized to its rows is the widest text and 38 wide, its frame the text and 36, an
+/// editable one's frame the whole widget; the arrow's centre is 12 from the widget's trailing
+/// edge in both (kde-more.md K250, measured: `QComboBox`, the text's width 0 here).
 #[test]
 fn a_drop_down_is_as_wide_as_breeze_s() -> TestResult {
     for theme in both_schemes() {
@@ -6988,14 +7053,22 @@ fn a_drop_down_is_as_wide_as_breeze_s() -> TestResult {
         let line = uniform_width(&plain.stroke).ok_or("the field's stroke is not uniform")?;
         let edit_line =
             uniform_width(&editable.stroke).ok_or("the text field's stroke is not uniform")?;
-        assert_eq!(
-            [
-                line + plain.padding.left + room,
-                edit_line + editable.padding.left + room,
-            ],
-            [36.0, 38.0]
+        // probe FP: the plain field's frame 1.001 inside the widget in the 1.001 pen, so its
+        // widget is the text + 38.001 and its arrow's centre 12.002 from the widget's trailing
+        // edge with the measured room 30 and column 20, which lay Breeze's integer pixels
+        let plain_widget =
+            plain.margin.left + line + plain.padding.left + room + plain.margin.right;
+        assert!(
+            (plain_widget - 38.001).abs() <= LAYOUT_TOLERANCE,
+            "{plain_widget}"
         );
-        assert_eq!([line + area / 2.0, inset + area / 2.0], [11.0, 12.0]);
+        assert_eq!(edit_line + editable.padding.left + room, 38.0);
+        let plain_arrow = plain.margin.right + line + area / 2.0;
+        assert!(
+            (plain_arrow - 12.002).abs() <= LAYOUT_TOLERANCE,
+            "{plain_arrow}"
+        );
+        assert_eq!(inset + area / 2.0, 12.0);
         // The text still runs to the arrow's area.
         assert_eq!(plain.padding.right, 0.0);
     }
@@ -7296,8 +7369,8 @@ fn a_spinner_s_icon_is_rounded_down_to_an_icon_size() {
     assert_eq!(unstated.icon_size(36.0), 36.0);
 }
 
-/// The keyboard focus rings a check box 5, a radio button 8 and a slider's handle 8.5 round,
-/// the handle's ring half a pixel inside its edge (kde-more.md K139).
+/// The keyboard focus rings a check box 5, a radio button 8 and a slider's handle 8.4995 round,
+/// the handle's ring on its 1.001 pen's centre line, 0.5005 inside its edge (kde-more.md K139).
 #[test]
 fn the_focus_rings_the_indicator_and_the_handle() {
     for theme in both_schemes() {
@@ -7305,7 +7378,7 @@ fn the_focus_rings_the_indicator_and_the_handle() {
         for (part, offset, radius) in [
             (theme.checkbox.indicator(state), 0.0, 5.0),
             (theme.radio.indicator(state), 0.0, 8.0),
-            (theme.slider.thumb(state), -0.5, 8.5),
+            (theme.slider.thumb(state), -1.001 / 2.0, 9.0 - 1.001 / 2.0),
         ] {
             let ring = part.focus.as_deref().cloned();
             let want = FocusIndicator::new(
@@ -7600,7 +7673,7 @@ fn a_dialog_s_header_and_footer_count_from_the_panel_s_outer_edge() -> TestResul
 }
 
 /// kde-more.md K180, K262 (measured 2026-12-22 at 7 to 14 pt, scales 1 and 2): a push button's
-/// box is its frame and a margin of 1 on every side: without an icon 30, 32, 34, 34, 36, 38, 38,
+/// box is its frame and a margin of 1.001 on every side (probe FP): without an icon 30, 32, 34, 34, 36, 38, 38,
 /// 42, 42 high at 7, 8, 9, 10, 10.5, 11, 12, 13.5 and 14 pt, the text line made even + 16, and
 /// with one (K261) max(the even line, 16) + 16, 2 higher at 7 pt alone; at least 84 wide, the
 /// frame at least 82. Flat or framed, the same box: the flat body states the framed one's margin,
@@ -7628,7 +7701,8 @@ fn a_push_button_s_box_is_its_frame_and_a_margin_of_1() -> TestResult {
             ButtonQuery::flat().state(WidgetState::NONE),
         ] {
             let body = button.body(query);
-            assert_eq!(body.margin, Edges::all(1.0), "{points} pt: the margin");
+            // probe FP: the 1.001 pen's path 1.5015 inside the widget
+            assert_eq!(body.margin, Edges::all(1.001), "{points} pt: the margin");
             let framed = button.body(ButtonQuery::new(WidgetState::NONE));
             assert_eq!(
                 (body.padding, body.min_size),
@@ -7641,21 +7715,22 @@ fn a_push_button_s_box_is_its_frame_and_a_margin_of_1() -> TestResult {
             let frame =
                 |content: f32| content + body.padding.top + body.padding.bottom + 2.0 * stroke;
             let boxed = |content: f32| body.margin.top + frame(content) + body.margin.bottom;
-            assert_eq!(boxed(text), text_only, "{points} pt: the box, text only");
-            assert_eq!(
-                frame(text),
-                text_only - 2.0,
+            assert!(
+                about(boxed(text), text_only),
+                "{points} pt: the box, text only"
+            );
+            assert!(
+                about(frame(text), text_only - 2.002),
                 "{points} pt: the frame, text only"
             );
             let icon = button.icon(query).size;
-            assert_eq!(
-                boxed(text.max(icon)),
-                with_icon,
+            assert!(
+                about(boxed(text.max(icon)), with_icon),
                 "{points} pt: the box with an icon"
             );
             let least = body.min_size[0].ok_or("no least width")?;
-            assert_eq!(least, 82.0, "{points} pt: the frame's least width");
-            assert_eq!(body.margin.left + least + body.margin.right, 84.0);
+            assert!(about(least, 81.998), "{points} pt: the frame's least width");
+            assert!(about(body.margin.left + least + body.margin.right, 84.0));
         }
     }
     Ok(())
@@ -7693,24 +7768,24 @@ fn a_dialog_s_footer_is_its_buttons_boxes_and_its_padding() -> TestResult {
             label_box(button, button.label(rest).line_height, 1.0).max(button.icon(rest).size);
         let frame = content + body.padding.top + body.padding.bottom + 2.0 * stroke;
         let boxed = margin.top + frame + margin.bottom;
-        assert_eq!(boxed, measured_box, "{points} pt: the button's box");
-        assert_eq!(
-            padding.top + boxed + padding.bottom,
-            measured_footer,
-            "{points} pt: the footer"
+        assert!(
+            about(boxed, measured_box),
+            "{points} pt: the button's box {boxed}"
         );
-        assert_eq!(
-            padding.bottom + margin.bottom,
-            9.0,
-            "{points} pt: the frame from the bottom"
+        let footer = padding.top + boxed + padding.bottom;
+        assert!(
+            about(footer, measured_footer),
+            "{points} pt: the footer {footer}"
         );
-        assert_eq!(
-            padding.right + margin.right,
-            9.0,
-            "{points} pt: the frame from the right"
+        // probe FP: the frame 1.001 inside the button's box (inferred from its pen's path 1.5015
+        // inside), so 9.001 from the edges and 8.002 apart where the pixels show 9 and 8
+        let (bottom, right) = (padding.bottom + margin.bottom, padding.right + margin.right);
+        assert!(
+            about(bottom, 9.001) && about(right, 9.001),
+            "{points} pt: the frame from the bottom and the right {bottom}, {right}"
         );
         let apart = margin.right + dialog.button_gap + margin.left;
-        assert_eq!(apart, 8.0, "{points} pt: the frames apart");
+        assert!(about(apart, 8.002), "{points} pt: the frames apart {apart}");
     }
     Ok(())
 }
@@ -10695,15 +10770,22 @@ fn the_breadcrumb_is_a_field_of_flat_parts() {
             WidgetState::FOCUS_VISIBLE,
             WidgetState::OPEN,
         ] {
+            // the flat button's fill and line colour; its pen and radius the default 1 and 5, as
+            // probe FP did not record kio's part (`kde-measure/batch/frame-pen-rows.md`), where
+            // the flat button's are the recorded 1.001 and 5.0005
             let hovered = breadcrumb.item(state);
             assert_eq!(hovered.fill, flat.fill, "{state:?}");
-            assert_eq!(hovered.stroke, flat.stroke, "{state:?}");
+            assert_eq!(
+                flat.stroke,
+                pen_line(1.001, c.selection_background),
+                "{state:?}"
+            );
             assert_eq!(
                 hovered.stroke,
                 pen_line(1.0, c.selection_background),
                 "{state:?}"
             );
-            assert_eq!(hovered.corners, flat.corners, "{state:?}");
+            assert_eq!(hovered.corners, Corners::uniform(5.0), "{state:?}");
         }
         let label = breadcrumb.item_label(WidgetState::NONE);
         assert_eq!(label.color, c.view_foreground);

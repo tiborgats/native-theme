@@ -366,7 +366,9 @@ pub use style::{
     PartStated, PartStyle, RippleSpec, TextDecoration, TextStated, TextStyle, fade_states,
     indicator_passes, scrollbar_thumb_line_states,
 };
-pub use typography::{Antialiasing, FontHinting, SubpixelOrder, TextRendering, Typography};
+pub use typography::{
+    Antialiasing, FontHinting, MnemonicUnderline, SubpixelOrder, TextRendering, Typography,
+};
 pub use widgets::{
     BadgeParts, BadgeWidget, BevelFrame, BreadcrumbParts, BreadcrumbWidget, CalendarWidget,
     GroupBoxParts, GroupBoxWidget, MessageParts, MessageWidget, TagParts, TagWidget,

@@ -2765,6 +2765,59 @@ fn breezerc_s_animation_steps_are_read() {
     assert_eq!(breeze_steps_read("", ""), (None, Vec::new()));
 }
 
+/// When a mnemonic's line shows and the reports of [`breeze_style`] from `breezerc`.
+fn breeze_mnemonics_read(breezerc: &str) -> (Option<MnemonicUnderline>, Vec<String>) {
+    let mut overrides = SystemOverrides::default();
+    breeze_style(&parsed(breezerc), &parsed(""), &mut overrides);
+    (
+        overrides.mnemonic_underline,
+        overrides
+            .diagnostics
+            .into_iter()
+            .map(|entry| entry.message)
+            .collect(),
+    )
+}
+
+/// Probe M (K593 to K595): `breezerc`'s `[Style] MnemonicsMode` `MN_ALWAYS` is always,
+/// `MN_NEVER` never, `MN_AUTO` while Alt is held; a value Breeze does not know (`XYZ`
+/// measured) is shown as `MN_AUTO`, so it is read so and reported; an absent key states nothing,
+/// and the preset's own while Alt is held applies.
+#[test]
+fn breezerc_s_mnemonics_mode_is_read() {
+    for (value, read) in [
+        ("MN_ALWAYS", MnemonicUnderline::Always),
+        ("MN_NEVER", MnemonicUnderline::Never),
+        ("MN_AUTO", MnemonicUnderline::WhileAltHeld),
+        (" MN_NEVER ", MnemonicUnderline::Never),
+    ] {
+        assert_eq!(
+            breeze_mnemonics_read(&format!("[Style]\nMnemonicsMode={value}\n")),
+            (Some(read), Vec::new()),
+            "{value}"
+        );
+    }
+    for value in ["XYZ", "mn_always", "1"] {
+        assert_eq!(
+            breeze_mnemonics_read(&format!("[Style]\nMnemonicsMode={value}\n")),
+            (
+                Some(MnemonicUnderline::WhileAltHeld),
+                vec![format!(
+                    "[Style] MnemonicsMode \"{value}\" is none of MN_AUTO, MN_ALWAYS and \
+                     MN_NEVER, which Breeze shows as MN_AUTO (measured for XYZ); it is read as \
+                     MN_AUTO"
+                )]
+            ),
+            "{value}"
+        );
+    }
+    assert_eq!(breeze_mnemonics_read(""), (None, Vec::new()));
+    assert_eq!(
+        breeze_mnemonics_read("[Style]\nAnimationSteps=5\n"),
+        (None, Vec::new())
+    );
+}
+
 /// A data folder of the test's own, removed when dropped.
 struct TempDataDir(std::path::PathBuf);
 

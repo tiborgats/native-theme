@@ -608,6 +608,19 @@ widget of iced that waits for a distance before it drags.
 | native-theme-iced src/widgets/menu.rs, `Titles`, `Delayed` | iced's menu bar takes no key but Escape | E | KDE's bar, its empty title lit by a move from an open menu with no widget focused, holds the keys (K568): Left opens the title before it, Right the one after, each with its first entry active, a second Left or Right moving on round the bar; Up, Down, Return, Enter, Space and Alt do nothing; Escape clears it. `iced_aw` 0.14.1's `Menu` and `MenuBar` handle no key, and the connector's wrapper takes Escape alone (K556, K557), so there Left and Right open nothing, and in an open menu no key moves the active entry. With a focused text field KDE gives the bar no key and two Escapes leave the title lit (K568); the connector's Escape clears it, as a widget is handed no focus of another (iced_core 0.14.0 `Widget::update`). A title lit by a click takes no key and Escape leaves it lit, as KDE's (K567) | iced | L | NEW | probe Q14 (K567, K568); iced_aw 0.14.1 `src/widget/menu/` (no `keyboard`); `Titles::update`, `Delayed::update` | 0.8.3 |
 | native-theme-iced src/widgets.rs, `pane_grid_lines`; iced's `PaneGrid` | iced's pane grid drags a pane past its own 10 px in a straight line, not past the theme's `timings.drag_threshold_px` counted as \|dx\| + \|dy\| | U | KDE starts a drag where \|dx\| + \|dy\| from the press is more than `StartDragDist`, kde-breeze's `timings.drag_threshold_px` (K565 a `QListWidget`, K566 a `QLineEdit`, at 10, 64 of 64 trials each: (5, 5) and (10, 0) none, (5, 6), (6, 6) and (11, 0) one, counted from the press, not along the path). iced's `PaneGrid` draws a picked pane dragged, and drops it at the release, only where the pointer lies more than `DRAG_DEADBAND_DISTANCE`, 10, from the press in a straight line (iced_widget 0.14.2 `src/pane_grid.rs`, `update` and `draw`): (6, 6), 8.49 away, starts KDE's drag and not iced's, and a theme's other threshold is not used. The constant is private and `PaneGrid` has no setter. No other widget of iced or `iced_aw` waits for a distance before a drag (their sliders, scroll bars and text selections follow the pointer from the press), and the connector's own widgets start no drag | iced | - | NEW | probe Q14 (K565, K566); iced_widget 0.14.2 and iced_aw 0.14.1 searched for a drag distance | - |
 
+## Mnemonics (design ruling, core round 39, 2026-12-23)
+
+What the mnemonics ruling (`reviews/design-mnemonics.md`, ruling 4 and §4 "Core") puts outside the model, and the parts
+of the underline mode (`typography.mnemonic_underline`, kde-more.md K593 to K595) the other presets' releases hold. The
+KDE part is built (core round 39: the KDE reader reads `breezerc` `[Style] MnemonicsMode`, `kde-breeze` states the mode);
+the connectors' label reading, line and keys are the lanes' (the ruling's slices 1 and 2).
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| the connectors' READMEs, Limits | The connectors give no automatic mnemonics | F | The application writes `&` in a label as in Qt. KXmlGui's automatic choice of letters (`KAcceleratorManager`, which `KMainWindow` and `KXmlGuiWindow` apply by themselves, K589) is KDE's application framework's, not Qt's widgets' or the Breeze style's: a plain `QMainWindow` under Plasma's platform theme gets none (K588). Its letter choice is an LGPL algorithm (D10), and copying it from a black box would make up behaviour wherever the rules differ | gpui, egui, iced | - | NEW | K588, K589; design ruling 4 | - |
+| native-theme src/presets/adwaita.rs, windows.rs, macos.rs, `typography` | The mnemonic underline mode of GNOME, Windows and macOS | E | `adwaita`, `windows-11`, `macos-monterey` and `macos-tahoe` state no `typography.mnemonic_underline`, so a connector shows a `&`-label there with its marks stripped, no line and no key; whether each platform has mnemonics, when it shows their line and which setting a reader reads were not gathered | native-theme | S | NEW | design ruling §4 Core ("Other presets"); the test `a_mnemonic_s_line_follows_breeze_s_mode` (no other preset states it) | 0.8.4 |
+| native-theme src/presets/ios.rs, material.rs, `typography` | Whether iOS and Material have mnemonics | M | `ios-13` and `material-3` state no `typography.mnemonic_underline`; whether the platforms have keyboard mnemonics, and so whether stating none is right, was not gathered | native-theme | S | NEW | design ruling §4 Core ("Other presets"); the test `a_mnemonic_s_line_follows_breeze_s_mode` | 0.8.5 |
+
 ## Counts
 
 The second row of design run 13 is sized by part; four NEW rows of class E on gpui's tables (a screen reader, the rows
@@ -617,13 +630,13 @@ column.
 
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
-| E | 125 | 74 | 26 | 28 | 14 |
-| M | 34 | 27 | 24 | 2 | 1 |
+| E | 126 | 75 | 27 | 28 | 14 |
+| M | 35 | 28 | 25 | 2 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 36 | 33 | 0 | 0 | 0 |
 | D | 69 | 56 | 0 | 0 | 0 |
-| F | 38 | 16 | 0 | 1 | 0 |
-| all | 307 | 206 | 50 | 31 | 15 |
+| F | 39 | 17 | 0 | 1 | 0 |
+| all | 310 | 209 | 52 | 31 | 15 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

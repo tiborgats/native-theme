@@ -17,14 +17,22 @@
 //! (`qt_bounding_width_items` for a text Qt lays out as several items, which
 //! `qt_text_items` gives),
 //! `qt_natural_width` the natural width a tab and a tool button size their
-//! label by, `qt_space_advance` the space's advance and `qt_strip_mnemonics`
-//! the text Qt shows of a label with mnemonics, `qt_text_end` how such a text
-//! ends and `qt_is_space` the white space Qt adds no overhang after;
+//! label by, `qt_space_advance` the space's advance, `qt_text_end` how a
+//! text ends and `qt_is_space` the white space Qt adds no overhang after;
 //! `qt_advance` a text's advance, on which `qt_centred_pen_x` starts the pen
 //! of a centred text, and `qt_push_button_with_icon_x` and
 //! `qt_tool_button_with_icon_x` lay a button's icon and text;
 //! `TextWidthFace` keeps a face read for them, and `qt_shaping_language` is the
-//! language Qt shapes in.
+//! language Qt shapes in. Compiled unconditionally: [`qt_strip_mnemonics`] the
+//! text Qt shows of a label with mnemonics, [`qt_mnemonic`] its key,
+//! [`qt_mnemonic_underlines`] its underlined characters and [`qt_mnemonic_pieces`]
+//! the pieces Qt draws it in while the line shows; [`mnemonic_on_closed_bar`] and
+//! [`mnemonic_in_open_menu`] say what a key does to a menu bar and its menus whose
+//! labels carry mnemonics, [`mnemonic_in_window`] what Alt and a letter do to a
+//! window's controls and its menu bar, [`menu_bar_key_on_lit_title`] what the arrows,
+//! Return and Escape do to a title a click lit, [`mnemonic_keys_active`] whether a
+//! theme's mnemonics take keys at all and [`mnemonic_line_shown`] whether a
+//! mnemonic's line shows, as KDE's Qt does.
 
 use crate::FontStyle;
 
@@ -33,18 +41,28 @@ use crate::FontStyle;
     all(feature = "system-fonts", target_os = "linux", feature = "kde")
 ))]
 mod fc_languages;
+mod mnemonic_label;
+mod mnemonics;
 #[cfg(feature = "text-width")]
 mod shaping_language;
 #[cfg(feature = "text-width")]
 mod text_width;
 
+pub use mnemonic_label::{
+    qt_mnemonic, qt_mnemonic_pieces, qt_mnemonic_underlines, qt_strip_mnemonics,
+};
+pub use mnemonics::{
+    BarKey, MenuBarAction, MnemonicAction, MnemonicControl, MnemonicControlKind, MnemonicEffect,
+    MnemonicItem, MnemonicKey, MnemonicTarget, menu_bar_key_on_lit_title, mnemonic_in_open_menu,
+    mnemonic_in_window, mnemonic_keys_active, mnemonic_line_shown, mnemonic_on_closed_bar,
+};
 #[cfg(feature = "text-width")]
 pub use shaping_language::qt_shaping_language;
 #[cfg(feature = "text-width")]
 pub use text_width::{
     ShapedGlyph, TextWidthFace, qt_advance, qt_bounding_width, qt_bounding_width_items,
     qt_centred_pen_x, qt_is_space, qt_natural_width, qt_push_button_with_icon_x, qt_space_advance,
-    qt_strip_mnemonics, qt_text_end, qt_text_items, qt_tool_button_with_icon_x, units_per_em,
+    qt_text_end, qt_text_items, qt_tool_button_with_icon_x, units_per_em,
 };
 
 /// What [`select_face`] knows about one candidate face.
