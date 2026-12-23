@@ -1205,8 +1205,8 @@ enum EmbeddedBitmaps {
     /// An `EBLC` table's, or a `bloc` table's beside `bdat`, with these
     /// strikes.
     Strikes(Vec<StrikeLineMetrics>),
-    /// A `CBLC` table's, with these strikes, in order of size and
-    /// consecutive ([`super::consecutive_strikes`]).
+    /// A `CBLC` table's, with these strikes, in order of size
+    /// ([`super::usable_color_strikes`]).
     ColorStrikes(Vec<StrikeLineMetrics>),
     /// Of a kind for which what FreeType does was not measured: the cause.
     Unmeasured(&'static str),
@@ -1216,24 +1216,27 @@ enum EmbeddedBitmaps {
 /// as Qt tells them: an `EBLC`, `CBLC` or `bdat` table that is not empty
 /// (`QFontEngine::initializeHeightMetrics` at qtbase v6.12.1 tests
 /// `!getSfntTable(…).isEmpty()`), so a table of no bytes counts as absent.
-/// A `CBLC` table's strikes, beside an `EBLC` table or not, where their
-/// sizes are consecutive; a `bdat` table's from its `bloc` table, read as an
-/// `EBLC` table, where the face has no `EBLC` table (kde-more.md K321,
-/// measured: each as the face's line, the `bdat` face's as the same face's
-/// with `EBLC` and `EBDT`). Not measured, so of none: a `CBLC` table whose
-/// strikes leave a gap or are none, a `bdat` table without `bloc` or beside
-/// `EBLC`.
+/// A `CBLC` table's strikes, beside an `EBLC` table or not, in order of
+/// size, where their sizes rise strictly; a `bdat` table's from its `bloc`
+/// table, read as an `EBLC` table, where the face has no `EBLC` table
+/// (kde-more.md K321 and KP-5, measured: each as the face's line, the
+/// `bdat` face's as the same face's with `EBLC` and `EBDT`, `CBLC` strikes
+/// with gaps between their sizes too). Not measured, so of none: a `CBLC`
+/// table with no usable strike or with two of one size, a `bdat` table
+/// without `bloc` or beside `EBLC`. A real colour face of several strikes,
+/// and PNG strikes in one, were not measured and are read by the same rule
+/// (FaceLineMetrics::color_strikes).
 #[cfg(any(test, feature = "system-fonts"))]
 fn embedded_bitmaps<'a>(table: impl Fn(&[u8; 4]) -> Option<&'a [u8]>) -> EmbeddedBitmaps {
     let stated = |tag| table(tag).filter(|bytes| !bytes.is_empty());
     if let Some(cblc) = stated(b"CBLC") {
         let mut strikes = eblc_strikes(cblc);
         strikes.sort_by_key(|strike| strike.ppem);
-        return if super::consecutive_strikes(&strikes) {
+        return if super::usable_color_strikes(&strikes) {
             EmbeddedBitmaps::ColorStrikes(strikes)
         } else {
             EmbeddedBitmaps::Unmeasured(
-                "the face has colour bitmaps whose strikes leave a gap between their sizes, or none",
+                "the face has colour bitmaps with no usable strike, or with two of one size",
             )
         };
     }

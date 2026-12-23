@@ -668,15 +668,115 @@ fn faces_with_embedded_bitmaps_lay_k321_s_lines() {
     }
 }
 
-/// Colour strikes that leave a size without one are not taken: the face is the preset's
-/// (`face_of`), as for a face the reader cannot read (kde-more.md K321: a gap between the strikes
-/// was not measured).
+/// KP-5 (measured, `kde-measure/k266-k267/out_p5_m43cblc_x1.txt`, 9 to 24 px, in 1/64 px): at a
+/// size between two colour strikes FreeType takes the smallest strike of a larger size, and
+/// divides by the strike's ascent plus descent: the faces of strikes 11 and 16, of 11, 13 and 16,
+/// and of all six with 11's and 16's changed (the reader's
+/// `colour_strikes_with_gaps_between_their_sizes_are_read`) lay every row of their tables.
 #[test]
-fn colour_strikes_with_a_gap_are_not_taken() {
+fn colour_strikes_with_gaps_lay_kp5_s_lines() {
+    let strike = |(ppem, ascent, descent)| StrikeLineMetrics::new(ppem, ascent, descent);
+    let new_sung = [
+        (11, 9, 2),
+        (12, 10, 2),
+        (13, 10, 3),
+        (14, 11, 3),
+        (15, 12, 3),
+        (16, 13, 3),
+    ];
+    let [s11, s12, s13, s14, s15, s16] = new_sung.map(strike);
+    let gap = [
+        (468, 104, 9),
+        (522, 116, 10),
+        (576, 128, 11),
+        (624, 144, 12),
+        (676, 156, 13),
+        (728, 168, 14),
+        (780, 180, 15),
+        (832, 192, 16),
+        (884, 204, 17),
+        (936, 216, 18),
+        (988, 228, 19),
+        (1040, 240, 20),
+        (1092, 252, 21),
+        (1144, 264, 22),
+        (1196, 276, 23),
+        (1248, 288, 24),
+    ];
+    let gap3 = [
+        (468, 104, 9),
+        (522, 116, 10),
+        (576, 128, 11),
+        (590, 177, 12),
+        (640, 192, 13),
+        (728, 168, 14),
+        (780, 180, 15),
+        (832, 192, 16),
+        (884, 204, 17),
+        (936, 216, 18),
+        (988, 228, 19),
+        (1040, 240, 20),
+        (1092, 252, 21),
+        (1144, 264, 22),
+        (1196, 276, 23),
+        (1248, 288, 24),
+    ];
+    let changed = [
+        (512, 64, 9),
+        (568, 71, 10),
+        (624, 78, 11),
+        (640, 128, 12),
+        (640, 192, 13),
+        (704, 192, 14),
+        (768, 192, 15),
+        (765, 255, 16),
+        (810, 270, 17),
+        (855, 285, 18),
+        (900, 300, 19),
+        (960, 320, 20),
+        (1005, 335, 21),
+        (1050, 350, 22),
+        (1095, 365, 23),
+        (1140, 380, 24),
+    ];
+    for (name, strikes, rows) in [
+        ("cblcgap", vec![s11, s16], gap),
+        ("cblcgap3", vec![s11, s13, s16], gap3),
+        (
+            "cblcad",
+            vec![strike((11, 8, 1)), s12, s13, s14, s15, strike((16, 15, 5))],
+            changed,
+        ),
+    ] {
+        let face = Face {
+            metrics: FaceLineMetrics::new(1024, 900, 124).with_color_strikes(strikes),
+            whole_metrics: false,
+        };
+        assert!(usable_face(&face.metrics), "{name}");
+        for (px, (ascent, descent, line)) in (9_u8..=24).map(f32::from).zip(rows) {
+            assert_eq!(
+                qt_metrics(&face, px),
+                QtMetrics {
+                    ascent: f64::from(ascent),
+                    descent: f64::from(descent),
+                    leading: 0.0,
+                },
+                "{name} {px}"
+            );
+            assert_eq!(text_line_px(&face, px), line as f32, "{name} {px}");
+        }
+    }
+}
+
+/// Colour strikes of a kind not measured are not taken: the face is the preset's (`face_of`), as
+/// for a face the reader cannot read: none, two of one size, out of order, or one whose ascent
+/// and descent sum to 0 (kde-more.md K321, KP-5).
+#[test]
+fn colour_strikes_not_measured_are_not_taken() {
     let strike = |ppem| StrikeLineMetrics::new(ppem, 9, 2);
     for strikes in [
         vec![],
-        vec![strike(11), strike(13)],
+        vec![strike(11), strike(11)],
         vec![strike(12), strike(11)],
     ] {
         let metrics = FaceLineMetrics::new(1024, 900, 124).with_color_strikes(strikes.clone());

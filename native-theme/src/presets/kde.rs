@@ -6438,22 +6438,16 @@ fn freetype_metrics(
 }
 
 /// The colour strike FreeType takes at `px` pixels per em of `strikes`, in
-/// order of size and consecutive ([`FaceLineMetrics::color_strikes`]): the
-/// smallest at its size and below, the largest at its size and above, else
-/// the one of that size; `None` where none is (kde-more.md K321, measured on
-/// a face of one strike and one of six).
+/// order of size ([`FaceLineMetrics::color_strikes`]): the first whose size
+/// is at least `px`, else the last; `None` where there are none (kde-more.md
+/// K321 and KP-5, measured on faces of one strike, of six, and of two and
+/// three with gaps between their sizes: 16 of 16 sizes in each).
 fn color_strike_at(strikes: &[StrikeLineMetrics], px: f32) -> Option<StrikeLineMetrics> {
-    let (smallest, largest) = (strikes.first()?, strikes.last()?);
-    if px <= f32::from(smallest.ppem) {
-        Some(*smallest)
-    } else if px >= f32::from(largest.ppem) {
-        Some(*largest)
-    } else {
-        strikes
-            .iter()
-            .find(|strike| f32::from(strike.ppem) == px)
-            .copied()
-    }
+    strikes
+        .iter()
+        .find(|strike| f32::from(strike.ppem) >= px)
+        .or_else(|| strikes.last())
+        .copied()
 }
 
 /// FreeType's metrics of a colour strike at `px` pixels, in 1/64 px, which
@@ -6461,8 +6455,11 @@ fn color_strike_at(strikes: &[StrikeLineMetrics], px: f32) -> Option<StrikeLineM
 /// each times `floor(64 × px / (ascent + descent))`, and no leading
 /// (kde-more.md K321, measured: Noto Color Emoji, one strike of 109 px per em
 /// whose ascent and descent are 101 and 27, and a face of six strikes, at 9
-/// to 24 px, `kde-measure/k266-k267/out_a2a6_m43_table_x1.txt`; at the default
-/// hint style, none, alone).
+/// to 24 px, `kde-measure/k266-k267/out_a2a6_m43_table_x1.txt`; KP-5: the
+/// divisor the strike's ascent plus descent also where it is neither its size
+/// nor 128; at the default hint style, none, alone). A real colour face of
+/// several strikes, and PNG strikes in one, were not measured; the same rule
+/// is taken for them.
 fn color_strike_metrics(strike: StrikeLineMetrics, px: f32) -> QtMetrics {
     let height = f64::from(strike.ascent.saturating_add(strike.descent));
     let factor = (64.0 * f64::from(px) / height).floor();
@@ -6572,16 +6569,15 @@ fn face_of(os: Option<&OsFont>, preset: FaceLineMetrics, units: FontUnits) -> Fa
 }
 
 /// Whether line metrics can lay a line: units per em above 0, an ascent and
-/// a descent that sum to more than 0, and colour strikes, where they have
-/// some, that give a strike at every size
-/// ([`crate::reader::consecutive_strikes`]).
+/// a descent that sum to more than 0, and colour strikes, where it has them,
+/// of the kind measured ([`crate::reader::usable_color_strikes`]).
 fn usable_face(metrics: &FaceLineMetrics) -> bool {
     metrics.units_per_em > 0
         && metrics.ascent.saturating_add(metrics.descent) > 0
         && metrics
             .color_strikes
             .as_deref()
-            .is_none_or(crate::reader::consecutive_strikes)
+            .is_none_or(crate::reader::usable_color_strikes)
 }
 
 /// The face of the UI font's bold: the bold face the reader read for the
