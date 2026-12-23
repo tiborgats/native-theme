@@ -2964,6 +2964,70 @@ fn a_removed_current_row_passes_to_the_next_enabled(cx: &mut TestAppContext) {
     );
 }
 
+/// K275 (7), K277 (M5) in a table that selects cells: rows inserted or
+/// removed above the current cell move it and its selected cell with their
+/// item, the column kept; the current cell's row removed, the next row's
+/// cell in the same column is current and selected. In a table that
+/// selects rows, a selected row the application removes while the current
+/// row stays clears the selection and leaves the current row.
+#[gpui::test]
+fn rows_inserted_or_removed_move_a_selected_cell(base: &mut TestAppContext) {
+    use gpui_component::table::TableSelection::{Cell, None as Nothing};
+    let mut app = base.clone();
+    let (cx, state) = cells_window(&mut app, false);
+    let at = centre(bounds(cx, parted_cell(1, 1)));
+    cx.simulate_click(at, Modifiers::none());
+    assert_eq!(
+        shown_rows(cx, &state),
+        (Some((1, 1)), Cell(1, 1), false),
+        "the click"
+    );
+    // The rows left, whether removed, and at which row.
+    let changed = |cx: &mut VisualTestContext, rows, removed: bool, at: usize| {
+        state.update(cx, |table, cx| {
+            table.delegate_mut().source_mut().rows = Some(rows);
+            if removed {
+                TableMirror::rows_removed(table, at, 1, cx);
+            } else {
+                TableMirror::rows_inserted(table, at, 1, cx);
+            }
+        });
+        let (at, selection, _) = shown_rows(cx, &state);
+        (at, selection)
+    };
+    assert_eq!(
+        changed(cx, 4, false, 0),
+        (Some((2, 1)), Cell(2, 1)),
+        "a row inserted above"
+    );
+    assert_eq!(
+        changed(cx, 3, true, 0),
+        (Some((1, 1)), Cell(1, 1)),
+        "a row removed above"
+    );
+    assert_eq!(
+        changed(cx, 2, true, 1),
+        (Some((1, 1)), Cell(1, 1)),
+        "the current cell's row removed"
+    );
+
+    let mut app = base.clone();
+    let (cx, state) = rows_window_in(&mut app, None, ThemeContext::light(), (Some(6), px(300.)));
+    let at = centre(bounds(cx, parted_cell(1, 1)));
+    cx.simulate_click(at, Modifiers::none());
+    state.update(cx, |table, cx| {
+        table.set_selected_row(3, cx);
+        table.delegate_mut().source_mut().rows = Some(5);
+        TableMirror::rows_removed(table, 3, 1, cx);
+    });
+    let (at, selection, _) = shown_rows(cx, &state);
+    assert_eq!(
+        (at, selection),
+        (Some((1, 1)), Nothing),
+        "a selected row removed apart from the current row"
+    );
+}
+
 /// K277 (M5), K275 (7), the ruling's E4 with its second addendum: 12 rows
 /// in a viewport of 5.72 rows' height; the current row removed, the row
 /// made current is shown whole at the place it held before, by the least
