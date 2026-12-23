@@ -1,0 +1,1315 @@
+//! A scroll bar as the theme states it (0.8.3 spec, the gpui part, G6):
+//! [`ScrollBar`] draws `scrollbar.track` and `scrollbar.thumb` over
+//! gpui-base's public [`ScrollbarHandle`]; [`ScrollBars`] places one or two
+//! round a content, beside it where the theme's bar does not float and over
+//! it where it does; [`scroll_area`] is any area of an application, a `div`
+//! that tracks a [`ScrollHandle`], in [`ScrollBars`] and in gpui-base's
+//! [`ScrollBounce`].
+
+use std::cell::Cell;
+use std::panic::Location;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use gpui::{
+    AnyElement, App, AvailableSpace, Axis, Bounds, CursorStyle, DispatchPhase, Element, ElementId,
+    FocusHandle, GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId,
+    InteractiveElement as _, IntoElement, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent,
+    MouseUpEvent, ParentElement as _, Pixels, Point, Position, RenderOnce, ScrollEvent,
+    ScrollHandle, Size, StatefulInteractiveElement as _, Style, StyleRefinement, Styled, Window,
+    div, point, px, relative, size,
+};
+use gpui_base::{
+    LayoutDirection, ScrollBounce, Scrollbar as BaseScrollbar, ScrollbarAxis, ScrollbarHandle,
+    ScrollbarMode, StyledExt as _,
+};
+use native_theme::{Orientation, ResolvedTheme, StyleQuery, WidgetState};
+
+use super::frame::Fading;
+use super::{FrameLook, FrameParts, PartFrame, ThemeSource, WheelChain, finite, length};
+use crate::toolkit::base_layer::{UPSTREAM_THUMB_WIDTH, UPSTREAM_TRACK_WIDTH};
+use crate::{Mapped, fill_of};
+
+/// The debug selector of a vertical bar's track.
+const VERTICAL_TRACK: &str = "native-scroll-bar-vertical-track";
+/// The debug selector of a vertical bar's handle.
+const VERTICAL_THUMB: &str = "native-scroll-bar-vertical-thumb";
+/// The debug selector of a horizontal bar's track.
+const HORIZONTAL_TRACK: &str = "native-scroll-bar-horizontal-track";
+/// The debug selector of a horizontal bar's handle.
+const HORIZONTAL_THUMB: &str = "native-scroll-bar-horizontal-thumb";
+/// The debug selector of the square where two bars beside a content meet.
+const CORNER: &str = "native-scroll-bar-corner";
+
+/// A scroll bar drawn as the installed theme states it, over a handle the
+/// caller keeps (base's [`ScrollbarHandle`]: gpui's `ScrollHandle`,
+/// `UniformListScrollHandle`, `ListState`, base's
+/// `VirtualListScrollHandle`).
+///
+/// The track is `scrollbar.track` with the bar's orientation in the query,
+/// its line on the side the theme states (Breeze's on the inner edge, which
+/// the theme resolved right to left puts on the track's right). The handle
+/// is `scrollbar.thumb` at its full share of the track: the track's length
+/// times the view over the content, at least `min_thumb_length`, with no
+/// inset taken off its ends. It is asked `UNFOCUSED_VIEW` unless the view
+/// has the focus ([`ScrollBar::focused`], [`ScrollBar::of_view`]),
+/// `HOVER_WITHIN` while the pointer is on the bar, `HOVER` too while the
+/// pointer is on it, and with both `PRESSED` from a press until the button
+/// is up, wherever the pointer is, as Breeze's held handle keeps its hover.
+/// It goes from look to look by the fades the theme states for it
+/// (`PartStyle::stated_fades`), else over the look's `transition`. Each is
+/// as thick as its part's least size across the bar states, gpui-base's own
+/// widths where it states none, the handle centred.
+///
+/// A press on the handle holds it; a press on the track moves the handle's
+/// middle to the press, as gpui-base's bar does, and then holds it, as
+/// Qt's does (`QScrollBar::mousePressEvent`, KStyle's
+/// `SH_ScrollBar_LeftClickAbsolutePosition`). The wheel over the bar
+/// scrolls its content. The bar shows as its [`ScrollbarMode`] says,
+/// gpui-base's theme's where the caller gives none, and fades in and out
+/// over gpui-base's scroll bar motion.
+///
+/// It lies over its handle's viewport, at its right edge (the left right
+/// to left) or its bottom, or fills the box its parent lays out for it
+/// ([`ScrollBar::viewport_from_layout`]). It shows nothing while the
+/// handle has nothing to scroll. Without an installed theme, or where the
+/// theme states the bar in a form gpui cannot draw, it is gpui-base's own
+/// [`gpui_base::Scrollbar`].
+pub struct ScrollBar {
+    id: ElementId,
+    handle: Rc<dyn ScrollbarHandle>,
+    base: BaseScrollbar,
+    axis: Axis,
+    focused: bool,
+    disabled: bool,
+    view: Option<FocusHandle>,
+    mode: Option<ScrollbarMode>,
+    from_layout: bool,
+    end: Pixels,
+}
+
+impl ScrollBar {
+    /// A vertical bar over `handle`.
+    #[track_caller]
+    pub fn vertical<H: ScrollbarHandle + Clone>(handle: &H) -> Self {
+        Self::new(handle, Axis::Vertical)
+    }
+
+    /// A horizontal bar over `handle`.
+    #[track_caller]
+    pub fn horizontal<H: ScrollbarHandle + Clone>(handle: &H) -> Self {
+        Self::new(handle, Axis::Horizontal)
+    }
+
+    #[track_caller]
+    fn new<H: ScrollbarHandle + Clone>(handle: &H, axis: Axis) -> Self {
+        let id = ElementId::CodeLocation(*Location::caller());
+        let base = match axis {
+            Axis::Vertical => BaseScrollbar::vertical(handle),
+            Axis::Horizontal => BaseScrollbar::horizontal(handle),
+        };
+        Self {
+            base: base.id(id.clone()),
+            id,
+            handle: Rc::new(handle.clone()),
+            axis,
+            focused: false,
+            disabled: false,
+            view: None,
+            mode: None,
+            from_layout: false,
+            end: Pixels::ZERO,
+        }
+    }
+
+    /// The bar's element id, where the place it is built at does not tell
+    /// two bars apart.
+    #[must_use]
+    pub fn id(mut self, id: impl Into<ElementId>) -> Self {
+        self.id = id.into();
+        self.base = self.base.id(self.id.clone());
+        self
+    }
+
+    /// Whether the view the bar scrolls has the keyboard focus: the handle
+    /// is asked `UNFOCUSED_VIEW` where it has not. By default it has not.
+    #[must_use]
+    pub fn focused(mut self, focused: bool) -> Self {
+        self.focused = focused;
+        self
+    }
+
+    /// Whether the view the bar scrolls is disabled: the track and the
+    /// handle are asked `DISABLED`, the handle under the pointer lighter
+    /// still as an enabled one is, and the bar takes no press and no wheel.
+    /// gpui-base's own bar has no such state.
+    #[must_use]
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// The bar of the view that takes the keyboard focus by `handle` (a
+    /// list's, a table's): the view has the focus where it or a part of it
+    /// has, and a press on the bar gives it the focus, as Qt gives a
+    /// pressed scroll bar's view
+    /// (`QApplicationPrivate::giveFocusAccordingToFocusPolicy`). An area
+    /// that takes no focus has none to give.
+    #[must_use]
+    pub fn of_view(mut self, handle: &FocusHandle) -> Self {
+        self.view = Some(handle.clone());
+        self
+    }
+
+    /// When the bar shows; gpui-base's theme's mode where none is given.
+    #[must_use]
+    pub fn mode(mut self, mode: ScrollbarMode) -> Self {
+        self.mode = Some(mode);
+        self.base = self.base.mode(mode);
+        self
+    }
+
+    /// The bar fills the box its parent lays out for it, its track,
+    /// instead of lying over its handle's viewport (gpui-base's name).
+    #[must_use]
+    pub fn viewport_from_layout(mut self) -> Self {
+        self.from_layout = true;
+        self.base = self.base.viewport_from_layout();
+        self
+    }
+
+    /// Lying over the viewport, the bar ends `end` before the viewport's
+    /// far edge, where the other bar stands.
+    fn ending(mut self, end: Pixels) -> Self {
+        self.end = end;
+        self
+    }
+
+    /// Whether its handle has something to scroll, as the last frame laid
+    /// it out.
+    fn scrolls(&self) -> bool {
+        extent(self.handle.as_ref(), self.axis) > Pixels::ZERO
+    }
+}
+
+into_element!(ScrollBar);
+
+impl RenderOnce for ScrollBar {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let focused = match &self.view {
+            Some(view) => self.focused || view.contains_focused(window, cx),
+            None => self.focused,
+        };
+        let bar = Bar {
+            id: self.id,
+            handle: self.handle,
+            axis: self.axis,
+            focused,
+            disabled: self.disabled,
+            view: self.view,
+            mode: self.mode,
+            from_layout: self.from_layout,
+            end: self.end,
+        };
+        let drawn = ThemeSource::of(cx).and_then(|t| t.look(|r| bar.drawn(r)));
+        match drawn {
+            Some(()) => bar.into_any_element(),
+            None => self.base.into_any_element(),
+        }
+    }
+}
+
+/// The widths of a bar of one orientation and its handle's least length.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Metrics {
+    groove: Pixels,
+    thumb: Pixels,
+    least: Pixels,
+}
+
+impl Metrics {
+    /// What `r` states for a bar along `axis`: the track's and the handle's
+    /// least size across it, gpui-base's own where unstated.
+    fn of(r: &ResolvedTheme, axis: Axis) -> Mapped<Self> {
+        let s = &r.scrollbar;
+        let across = |[width, height]: [Option<f32>; 2]| match axis {
+            Axis::Vertical => width,
+            Axis::Horizontal => height,
+        };
+        let groove = across(s.track(query(WidgetState::NONE, axis)).min_size);
+        let thumb = across(s.thumb(query(WidgetState::NONE, axis)).min_size);
+        Ok(Self {
+            groove: finite(
+                length(groove.unwrap_or(UPSTREAM_TRACK_WIDTH)),
+                "scrollbar.track.min_size",
+            )?,
+            thumb: finite(
+                length(thumb.unwrap_or(UPSTREAM_THUMB_WIDTH)),
+                "scrollbar.thumb.min_size",
+            )?,
+            least: finite(length(s.min_thumb_length), "scrollbar.min_thumb_length")?,
+        })
+    }
+}
+
+/// The query of a bar's part along `axis` in `state`.
+fn query(state: WidgetState, axis: Axis) -> StyleQuery {
+    StyleQuery::new(state).orientation(match axis {
+        Axis::Vertical => Orientation::Vertical,
+        Axis::Horizontal => Orientation::Horizontal,
+    })
+}
+
+/// The handle's start from the track's start and its length, on a track
+/// `track` long, for a view `view` long of a content `content` long,
+/// scrolled `scrolled` from its start: its full share of the track, at
+/// least `least`, at most the track; it travels the rest of the track as
+/// the content scrolls from its start to its end.
+pub(crate) fn handle_span(
+    track: Pixels,
+    view: Pixels,
+    content: Pixels,
+    scrolled: Pixels,
+    least: Pixels,
+) -> (Pixels, Pixels) {
+    let [track, view, content, scrolled, least] =
+        [track, view, content, scrolled, least].map(f32::from);
+    let share = if content > 0. {
+        track * (view / content).min(1.)
+    } else {
+        track
+    };
+    let length = share.max(least).min(track).max(0.);
+    let extent = content - view;
+    let travel = track - length;
+    let start = if extent > 0. && travel > 0. {
+        travel * (scrolled / extent).clamp(0., 1.)
+    } else {
+        0.
+    };
+    (px(start), px(length))
+}
+
+/// How far a content scrolls whose handle starts `start` from its track's
+/// start, on a track `track` long with a handle `length` long, the content
+/// `extent` longer than its view.
+fn scrolled_at(start: Pixels, track: Pixels, length: Pixels, extent: Pixels) -> Pixels {
+    let [start, track, length, extent] = [start, track, length, extent].map(f32::from);
+    let travel = track - length;
+    if travel > 0. {
+        px(extent * (start / travel).clamp(0., 1.))
+    } else {
+        Pixels::ZERO
+    }
+}
+
+/// How far `handle`'s content is longer than its view along `axis`.
+fn extent(handle: &dyn ScrollbarHandle, axis: Axis) -> Pixels {
+    px(less(
+        along(handle.content_size(), axis),
+        along(handle.viewport_bounds().size, axis),
+    )
+    .max(0.))
+}
+
+/// `a` less `b`, in pixels' numbers.
+fn less(a: Pixels, b: Pixels) -> f32 {
+    f32::from(a) - f32::from(b)
+}
+
+/// `size`'s extent along `axis`.
+fn along(size: Size<Pixels>, axis: Axis) -> Pixels {
+    match axis {
+        Axis::Vertical => size.height,
+        Axis::Horizontal => size.width,
+    }
+}
+
+/// `point`'s coordinate along `axis`.
+fn at(point: Point<Pixels>, axis: Axis) -> Pixels {
+    match axis {
+        Axis::Vertical => point.y,
+        Axis::Horizontal => point.x,
+    }
+}
+
+/// `offset` scrolled `scrolled` from its start along `axis`.
+fn scrolled_to(mut offset: Point<Pixels>, axis: Axis, scrolled: Pixels) -> Point<Pixels> {
+    let back = px(-f32::from(scrolled));
+    match axis {
+        Axis::Vertical => offset.y = back,
+        Axis::Horizontal => offset.x = back,
+    }
+    offset
+}
+
+/// The bar a theme draws.
+struct Bar {
+    id: ElementId,
+    handle: Rc<dyn ScrollbarHandle>,
+    axis: Axis,
+    focused: bool,
+    disabled: bool,
+    view: Option<FocusHandle>,
+    mode: Option<ScrollbarMode>,
+    from_layout: bool,
+    end: Pixels,
+}
+
+/// What a bar keeps from one frame to the next.
+#[derive(Clone, Copy, Debug, Default)]
+struct Memory {
+    /// The pointer is on the bar.
+    on_bar: bool,
+    /// The pointer is on the handle.
+    on_thumb: bool,
+    /// Where the handle is held, from its start, from a press until the
+    /// button is up.
+    grab: Option<Pixels>,
+    /// How far the content was scrolled when the bar was last drawn.
+    last: Option<Pixels>,
+    /// When the content last scrolled.
+    scrolled_at: Option<Instant>,
+    /// Whether the bar shows, and its fade.
+    shown: Shown,
+    /// A redraw is asked for when the bar is to hide.
+    timer: bool,
+}
+
+/// Whether a bar shows, and its fade in or out from `from`, begun `at`.
+#[derive(Clone, Copy, Debug, Default)]
+struct Shown {
+    visible: bool,
+    from: f32,
+    at: Option<Instant>,
+}
+
+impl Shown {
+    /// The bar's opacity at `now`, fading in over `enter` and out over
+    /// `exit`; whether it is still fading.
+    fn opacity(self, now: Instant, enter: Duration, exit: Duration) -> (f32, bool) {
+        let (target, span) = if self.visible {
+            (1., enter)
+        } else {
+            (0., exit)
+        };
+        let Some(at) = self.at else {
+            return (target, false);
+        };
+        let passed = now.saturating_duration_since(at);
+        if span.is_zero() || passed >= span {
+            return (target, false);
+        }
+        let done = passed.as_secs_f32() / span.as_secs_f32();
+        (self.from + (target - self.from) * done, true)
+    }
+
+    /// `self` asked to show or hide at `now`, its fade starting from where
+    /// it stands.
+    fn set(self, visible: bool, now: Instant, enter: Duration, exit: Duration) -> Self {
+        if visible == self.visible {
+            return self;
+        }
+        let (from, _) = self.opacity(now, enter, exit);
+        Self {
+            visible,
+            from,
+            at: Some(now),
+        }
+    }
+}
+
+/// A bar laid out for one frame.
+pub struct Laid {
+    hitbox: Hitbox,
+    memory: Rc<Cell<Memory>>,
+    visible: bool,
+    track: Option<AnyElement>,
+    thumb: Option<AnyElement>,
+    /// The track's bounds, the handle's start from them and its length.
+    region: Bounds<Pixels>,
+    start: Pixels,
+    length: Pixels,
+    thumb_bounds: Bounds<Pixels>,
+}
+
+impl Bar {
+    /// Where the bar stands: its own bounds where its parent lays it out,
+    /// else at the edge of its handle's viewport.
+    fn region(&self, bounds: Bounds<Pixels>, groove: Pixels, rtl: bool) -> Bounds<Pixels> {
+        if self.from_layout {
+            return bounds;
+        }
+        let view = self.handle.viewport_bounds();
+        match self.axis {
+            Axis::Vertical => Bounds::new(
+                point(
+                    if rtl {
+                        view.left()
+                    } else {
+                        px(less(view.right(), groove))
+                    },
+                    view.top(),
+                ),
+                size(groove, px(less(view.size.height, self.end).max(0.))),
+            ),
+            Axis::Horizontal => Bounds::new(
+                point(
+                    if rtl {
+                        px(f32::from(view.left()) + f32::from(self.end))
+                    } else {
+                        view.left()
+                    },
+                    px(less(view.bottom(), groove)),
+                ),
+                size(px(less(view.size.width, self.end).max(0.)), groove),
+            ),
+        }
+    }
+
+    /// Whether `r` maps this bar in every state the pointer gives it: else
+    /// gpui-base's bar is drawn, never one that takes presses and draws
+    /// nothing.
+    fn drawn(&self, r: &ResolvedTheme) -> Mapped<()> {
+        Metrics::of(r, self.axis)?;
+        let on_bar = Memory {
+            on_bar: true,
+            ..Memory::default()
+        };
+        let on_thumb = Memory {
+            on_thumb: true,
+            ..on_bar
+        };
+        for memory in [Memory::default(), on_bar, on_thumb] {
+            self.parts(r, memory)?;
+        }
+        Ok(())
+    }
+
+    /// The track and the handle `r` states for this bar, for a pointer
+    /// `memory` tells of.
+    fn parts(&self, r: &ResolvedTheme, memory: Memory) -> Mapped<(PartFrame, PartFrame)> {
+        let s = &r.scrollbar;
+        let mut view = if self.focused {
+            WidgetState::NONE
+        } else {
+            WidgetState::UNFOCUSED_VIEW
+        };
+        if self.disabled {
+            view |= WidgetState::DISABLED;
+        }
+        let on_track = if memory.on_bar {
+            WidgetState::HOVER
+        } else {
+            WidgetState::NONE
+        };
+        let rest = if memory.on_bar || memory.grab.is_some() {
+            view | WidgetState::HOVER_WITHIN
+        } else {
+            view
+        };
+        let look = if memory.grab.is_some() {
+            FrameLook::Pressed
+        } else if memory.on_thumb {
+            FrameLook::Hovered
+        } else {
+            FrameLook::Rest
+        };
+        let axis = self.axis;
+        let track = PartFrame::new(&s.track(query(view | on_track, axis)), "scrollbar.track")?;
+        let part = |state| s.thumb(query(state, axis));
+        let thumbs = if self.disabled {
+            FrameParts::inert(rest, part)
+        } else {
+            FrameParts::pointed(rest, part)
+        };
+        let thumb = PartFrame::told("native-scroll-bar-thumb", &thumbs, look, "scrollbar.thumb")?;
+        let fading = Fading::of(r, rest, move |r, state| {
+            r.scrollbar.thumb(query(state, axis))
+        })
+        .map(|fading| fading.handle(s.idle_line_weight));
+        Ok((track, thumb.fading(fading)))
+    }
+}
+
+impl Element for Bar {
+    type RequestLayoutState = ();
+    type PrepaintState = Option<Laid>;
+
+    fn id(&self) -> Option<ElementId> {
+        Some(self.id.clone())
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, Self::RequestLayoutState) {
+        let mut style = Style::default();
+        if !self.from_layout {
+            style.position = Position::Absolute;
+        }
+        style.size.width = relative(1.).into();
+        style.size.height = relative(1.).into();
+        (window.request_layout(style, None, cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        id: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _: &mut Self::RequestLayoutState,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Self::PrepaintState {
+        let id = id?;
+        let source = ThemeSource::of(cx)?;
+        let metrics = source.look(|r| Metrics::of(r, self.axis))?;
+        let memory = window.with_element_state(id, |memory: Option<Rc<Cell<Memory>>>, _| {
+            let memory = memory.unwrap_or_default();
+            (memory.clone(), memory)
+        });
+        let axis = self.axis;
+        let rtl = LayoutDirection::global(cx).is_rtl();
+        let region = self.region(bounds, metrics.groove, rtl);
+        let handle = self.handle.as_ref();
+        let extent = extent(handle, axis);
+        let mut bar = memory.get();
+        if extent <= Pixels::ZERO {
+            if bar.grab.is_some() {
+                handle.end_drag();
+            }
+            memory.set(Memory::default());
+            return None;
+        }
+        // Disabled, or clipped away whole, as in a menu closed and on its way
+        // out (`popup::Inert`), the bar is no longer held.
+        if (self.disabled || window.content_mask().bounds.is_empty()) && bar.grab.take().is_some() {
+            handle.end_drag();
+        }
+        let now = Instant::now();
+        let scrolled = px(-f32::from(at(handle.offset(), axis)));
+        if bar.last.is_some_and(|last| last != scrolled) {
+            bar.scrolled_at = Some(now);
+        }
+        bar.last = Some(scrolled);
+
+        let base = gpui_base::Theme::global(cx);
+        let mode = self.mode.unwrap_or(base.scrollbar.mode());
+        let motion = base.scrollbar.motion();
+        let (enter, exit) = if mode == ScrollbarMode::Always || cx.reduce_motion() {
+            (Duration::ZERO, Duration::ZERO)
+        } else {
+            (motion.enter(), motion.exit())
+        };
+        let recent = bar
+            .scrolled_at
+            .is_some_and(|at| now.saturating_duration_since(at) < motion.idle());
+        let held = bar.grab.is_some();
+        let (showing, _) = bar.shown.opacity(now, enter, exit);
+        let visible = match mode {
+            ScrollbarMode::Always => true,
+            ScrollbarMode::Hover => held || recent || bar.on_bar,
+            ScrollbarMode::Scrolling => held || recent || (bar.on_bar && showing > 0.),
+        };
+        bar.shown = bar.shown.set(visible, now, enter, exit);
+        let (opacity, fading) = bar.shown.opacity(now, enter, exit);
+        if fading {
+            window.request_animation_frame();
+        }
+        if recent
+            && !held
+            && !bar.timer
+            && mode != ScrollbarMode::Always
+            && let Some(at) = bar.scrolled_at
+        {
+            bar.timer = true;
+            let wait = motion
+                .idle()
+                .saturating_sub(now.saturating_duration_since(at));
+            let view = window.current_view();
+            let memory = memory.clone();
+            window
+                .spawn(cx, async move |cx| {
+                    cx.background_executor().timer(wait).await;
+                    let mut bar = memory.get();
+                    bar.timer = false;
+                    memory.set(bar);
+                    cx.update(|_, cx| cx.notify(view)).ok();
+                })
+                .detach();
+        }
+
+        let track_len = along(region.size, axis);
+        let view_len = along(handle.viewport_bounds().size, axis);
+        let content_len = along(handle.content_size(), axis);
+        let (start, length) =
+            handle_span(track_len, view_len, content_len, scrolled, metrics.least);
+        let thickness = match axis {
+            Axis::Vertical => region.size.width,
+            Axis::Horizontal => region.size.height,
+        };
+        let thumb_across = metrics.thumb.min(thickness);
+        let inset = less(thickness, thumb_across) / 2.;
+        let (left, top) = (f32::from(region.left()), f32::from(region.top()));
+        let start_at = f32::from(start);
+        let thumb_bounds = match axis {
+            Axis::Vertical => Bounds::new(
+                point(px(left + inset), px(top + start_at)),
+                size(thumb_across, length),
+            ),
+            Axis::Horizontal => Bounds::new(
+                point(px(left + start_at), px(top + inset)),
+                size(length, thumb_across),
+            ),
+        };
+        memory.set(bar);
+
+        let (track, thumb) = if opacity > 0. {
+            match source.look(|r| self.parts(r, bar)) {
+                Some((track, thumb)) => {
+                    let (track_tag, thumb_tag) = match axis {
+                        Axis::Vertical => (VERTICAL_TRACK, VERTICAL_THUMB),
+                        Axis::Horizontal => (HORIZONTAL_TRACK, HORIZONTAL_THUMB),
+                    };
+                    (
+                        Some(placed(track, region, opacity, track_tag, window, cx)),
+                        Some(placed(thumb, thumb_bounds, opacity, thumb_tag, window, cx)),
+                    )
+                }
+                None => (None, None),
+            }
+        } else {
+            (None, None)
+        };
+        let hitbox = window.insert_hitbox(region, HitboxBehavior::Normal);
+        Some(Laid {
+            hitbox,
+            memory,
+            visible: opacity > 0.,
+            track,
+            thumb,
+            region,
+            start,
+            length,
+            thumb_bounds,
+        })
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut Self::RequestLayoutState,
+        laid: &mut Self::PrepaintState,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let Some(laid) = laid else {
+            return;
+        };
+        window.set_cursor_style(CursorStyle::default(), &laid.hitbox);
+        if let Some(track) = laid.track.as_mut() {
+            track.paint(window, cx);
+        }
+        if let Some(thumb) = laid.thumb.as_mut() {
+            thumb.paint(window, cx);
+        }
+        listen(self, laid, window);
+    }
+}
+
+/// `frame` laid out and prepainted in `bounds`, faded to `opacity`, its
+/// content tagged `tag` for the tests.
+fn placed(
+    frame: PartFrame,
+    bounds: Bounds<Pixels>,
+    opacity: f32,
+    tag: &'static str,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let mut element = div()
+        .w(bounds.size.width)
+        .h(bounds.size.height)
+        .opacity(opacity)
+        .child(
+            frame
+                .size_full()
+                .child(div().size_full().debug_selector(move || tag.into())),
+        )
+        .into_any_element();
+    element.layout_as_root(bounds.size.map(AvailableSpace::Definite), window, cx);
+    element.prepaint_at(bounds.origin, window, cx);
+    element
+}
+
+/// The listeners of a bar laid out as `laid`: the pointer on the bar and
+/// on its handle, a press that holds the handle, a drag, the release, and
+/// the wheel over the bar.
+fn listen(bar: &Bar, laid: &Laid, window: &mut Window) {
+    let view = window.current_view();
+    let axis = bar.axis;
+    let region = laid.region;
+    let track_len = along(region.size, axis);
+    let origin = at(region.origin, axis);
+    let length = laid.length;
+    let start = laid.start;
+    let thumb_bounds = laid.thumb_bounds;
+    {
+        let hitbox = laid.hitbox.clone();
+        let memory = laid.memory.clone();
+        let handle = bar.handle.clone();
+        window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
+            if phase != DispatchPhase::Capture {
+                return;
+            }
+            let mut m = memory.get();
+            let on_bar = hitbox.is_hovered(window);
+            let on_thumb = on_bar && thumb_bounds.contains(&event.position);
+            let mut changed = on_bar != m.on_bar || on_thumb != m.on_thumb;
+            m.on_bar = on_bar;
+            m.on_thumb = on_thumb;
+            if let Some(grab) = m.grab.filter(|_| event.dragging()) {
+                cx.stop_propagation();
+                let extent = extent(handle.as_ref(), axis);
+                let moved = px(less(at(event.position, axis), origin) - f32::from(grab));
+                let scrolled = scrolled_at(moved, track_len, length, extent);
+                let offset = scrolled_to(handle.offset(), axis, scrolled);
+                if offset != handle.offset() {
+                    handle.set_offset(offset);
+                    changed = true;
+                }
+            }
+            memory.set(m);
+            if changed {
+                cx.notify(view);
+            }
+        });
+    }
+    if laid.visible && !bar.disabled {
+        let hitbox = laid.hitbox.clone();
+        let memory = laid.memory.clone();
+        let handle = bar.handle.clone();
+        let focus = bar.view.clone();
+        window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
+            if phase != DispatchPhase::Bubble
+                || event.button != MouseButton::Left
+                || !hitbox.is_hovered(window)
+            {
+                return;
+            }
+            cx.stop_propagation();
+            if let Some(focus) = focus.as_ref().filter(|f| !f.contains_focused(window, cx)) {
+                window.focus(focus, cx);
+            }
+            let pressed = less(at(event.position, axis), origin);
+            let grab = if thumb_bounds.contains(&event.position) {
+                px(pressed - f32::from(start))
+            } else {
+                let grab = f32::from(length) / 2.;
+                let extent = extent(handle.as_ref(), axis);
+                let scrolled = scrolled_at(px(pressed - grab), track_len, length, extent);
+                handle.set_offset(scrolled_to(handle.offset(), axis, scrolled));
+                px(grab)
+            };
+            handle.start_drag();
+            let mut m = memory.get();
+            m.grab = Some(grab);
+            memory.set(m);
+            cx.notify(view);
+        });
+    }
+    {
+        let memory = laid.memory.clone();
+        let handle = bar.handle.clone();
+        window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
+            let mut m = memory.get();
+            if phase != DispatchPhase::Capture || event.button != MouseButton::Left {
+                return;
+            }
+            if m.grab.take().is_some() {
+                handle.end_drag();
+                memory.set(m);
+                cx.notify(view);
+            }
+        });
+    }
+    if !bar.disabled {
+        let hitbox = laid.hitbox.clone();
+        let handle = bar.handle.clone();
+        // In the capture phase, where gpui-base moves the area that takes
+        // the wheel (`scroll_bounce.rs`), before the area round the bar
+        // does: its listener is laid after its children, the bar among them.
+        window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
+            if phase != DispatchPhase::Capture || !hitbox.should_handle_scroll(window) {
+                return;
+            }
+            let delta = event.delta.pixel_delta(window.line_height());
+            let (own, other) = match axis {
+                Axis::Vertical => (delta.y, delta.x),
+                Axis::Horizontal => (delta.x, delta.y),
+            };
+            let by = if own == Pixels::ZERO { other } else { own };
+            let extent = extent(handle.as_ref(), axis);
+            let scrolled = px((-f32::from(at(handle.offset(), axis)) - f32::from(by))
+                .clamp(0., f32::from(extent)));
+            let offset = scrolled_to(handle.offset(), axis, scrolled);
+            // At its end the bar leaves the wheel to the page, as Qt's
+            // `QScrollBar::wheelEvent` ignores a wheel that moved nothing.
+            if offset != handle.offset() {
+                cx.stop_propagation();
+                handle.set_offset(offset);
+                cx.notify(view);
+            }
+        });
+    }
+}
+
+/// A content with the installed theme's scroll bars round it; the content
+/// scrolls by handles its owner keeps (a table's, a list's, an editor's),
+/// one for each bar ([`ScrollBars::vertical`], [`ScrollBars::horizontal`]).
+///
+/// Where the theme's bar does not float (`scrollbar.overlay_mode` is
+/// `false`), each bar has a strip beside the content, as Qt lays out a
+/// scroll area (`QAbstractScrollAreaPrivate::layoutChildren_helper`): the
+/// vertical one over the whole height, a table's header included, at the
+/// right (the left right to left), the horizontal one below the content up
+/// to it, each only while its handle has something to scroll, as the last
+/// frame laid it out. The content is laid out smaller by the strips, which
+/// are the bars' room; the square where both meet is the track's fill.
+/// Where the bar floats, each lies over its handle's viewport.
+///
+/// Its root is styled as a `div` is ([`Styled`]), the whole size of its
+/// parent unless the caller says otherwise. Without an installed theme the
+/// bars are gpui-base's own, over the content.
+pub struct ScrollBars {
+    id: ElementId,
+    content: AnyElement,
+    vertical: Option<ScrollBar>,
+    horizontal: Option<ScrollBar>,
+    focused: bool,
+    disabled: bool,
+    view: Option<FocusHandle>,
+    mode: Option<ScrollbarMode>,
+    style: StyleRefinement,
+}
+
+impl ScrollBars {
+    /// `content`, with no bar yet.
+    pub fn new(id: impl Into<ElementId>, content: impl IntoElement) -> Self {
+        Self {
+            id: id.into(),
+            content: content.into_any_element(),
+            vertical: None,
+            horizontal: None,
+            focused: false,
+            disabled: false,
+            view: None,
+            mode: None,
+            style: StyleRefinement::default(),
+        }
+    }
+
+    /// A vertical bar over `handle`.
+    #[must_use]
+    pub fn vertical<H: ScrollbarHandle + Clone>(mut self, handle: &H) -> Self {
+        let id = ElementId::from((self.id.clone(), "vertical"));
+        self.vertical = Some(ScrollBar::vertical(handle).id(id));
+        self
+    }
+
+    /// A horizontal bar over `handle`.
+    #[must_use]
+    pub fn horizontal<H: ScrollbarHandle + Clone>(mut self, handle: &H) -> Self {
+        let id = ElementId::from((self.id.clone(), "horizontal"));
+        self.horizontal = Some(ScrollBar::horizontal(handle).id(id));
+        self
+    }
+
+    /// Whether the view the bars scroll has the keyboard focus
+    /// ([`ScrollBar::focused`]).
+    #[must_use]
+    pub fn focused(mut self, focused: bool) -> Self {
+        self.focused = focused;
+        self
+    }
+
+    /// Whether the view the bars scroll is disabled
+    /// ([`ScrollBar::disabled`]).
+    #[must_use]
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// The bars of the view that takes the focus by `handle`
+    /// ([`ScrollBar::of_view`]).
+    #[must_use]
+    pub fn of_view(mut self, handle: &FocusHandle) -> Self {
+        self.view = Some(handle.clone());
+        self
+    }
+
+    /// When the bars show ([`ScrollBar::mode`]).
+    #[must_use]
+    pub fn mode(mut self, mode: ScrollbarMode) -> Self {
+        self.mode = Some(mode);
+        self
+    }
+
+    /// `bar` with this frame's focus, view and mode.
+    fn told(&self, bar: ScrollBar) -> ScrollBar {
+        let mut bar = bar.focused(self.focused).disabled(self.disabled);
+        bar.view.clone_from(&self.view);
+        match self.mode {
+            Some(mode) => bar.mode(mode),
+            None => bar,
+        }
+    }
+}
+
+impl Styled for ScrollBars {
+    fn style(&mut self) -> &mut StyleRefinement {
+        &mut self.style
+    }
+}
+
+into_element!(ScrollBars);
+
+/// The strips a theme gives bars that do not float, `None` where they do.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Room {
+    vertical: Pixels,
+    horizontal: Pixels,
+    corner: Option<Hsla>,
+}
+
+impl Room {
+    fn of(r: &ResolvedTheme, disabled: bool) -> Mapped<Option<Self>> {
+        if r.scrollbar.overlay_mode {
+            return Ok(None);
+        }
+        let state = if disabled {
+            WidgetState::DISABLED
+        } else {
+            WidgetState::NONE
+        };
+        let corner = fill_of(
+            &r.scrollbar.track(query(state, Axis::Vertical)),
+            "scrollbar.track.fill",
+        )?;
+        Ok(Some(Self {
+            vertical: Metrics::of(r, Axis::Vertical)?.groove,
+            horizontal: Metrics::of(r, Axis::Horizontal)?.groove,
+            corner,
+        }))
+    }
+}
+
+impl RenderOnce for ScrollBars {
+    fn render(mut self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let vertical = self.vertical.take().map(|bar| self.told(bar));
+        let horizontal = self.horizontal.take().map(|bar| self.told(bar));
+        let room = ThemeSource::of(cx)
+            .and_then(|t| t.look(|r| Room::of(r, self.disabled)))
+            .flatten();
+        let shows_vertical = vertical.as_ref().is_some_and(ScrollBar::scrolls);
+        let shows_horizontal = horizontal.as_ref().is_some_and(ScrollBar::scrolls);
+        let watch = Watch(
+            [(&vertical, shows_vertical), (&horizontal, shows_horizontal)]
+                .into_iter()
+                .filter_map(|(bar, shown)| {
+                    bar.as_ref()
+                        .map(|bar| (bar.handle.clone(), bar.axis, shown))
+                })
+                .collect(),
+        );
+        let root = div().id(self.id).size_full().refine_style(&self.style);
+        let Some(room) = room else {
+            let vertical_groove = ThemeSource::of(cx)
+                .and_then(|t| t.look(|r| Metrics::of(r, Axis::Vertical)))
+                .map(|m| m.groove);
+            let end = match vertical_groove {
+                Some(groove) if shows_vertical => groove,
+                _ => Pixels::ZERO,
+            };
+            return root
+                .relative()
+                .flex()
+                .flex_col()
+                .child(self.content)
+                .children(vertical)
+                .children(horizontal.map(|bar| bar.ending(end)))
+                .child(watch)
+                .into_any_element();
+        };
+        let rtl = LayoutDirection::global(cx).is_rtl();
+        let column = div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .child(
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .child(self.content),
+            )
+            .children(horizontal.filter(|_| shows_horizontal).map(|bar| {
+                div()
+                    .flex_none()
+                    .w_full()
+                    .h(room.horizontal)
+                    .child(bar.viewport_from_layout())
+            }));
+        let side = vertical.filter(|_| shows_vertical).map(|bar| {
+            let corner = shows_horizontal.then(|| {
+                let corner = div()
+                    .flex_none()
+                    .w_full()
+                    .h(room.horizontal)
+                    .debug_selector(|| CORNER.into());
+                match room.corner {
+                    Some(fill) => corner.bg(fill),
+                    None => corner,
+                }
+            });
+            div()
+                .flex()
+                .flex_col()
+                .flex_none()
+                .w(room.vertical)
+                .child(div().flex_1().min_h_0().child(bar.viewport_from_layout()))
+                .children(corner)
+        });
+        let root = root.flex().flex_row();
+        let root = if rtl {
+            root.children(side).child(column)
+        } else {
+            root.child(column).children(side)
+        };
+        root.child(watch).into_any_element()
+    }
+}
+
+/// What [`ScrollBars`] laid out from the last frame's handles: each
+/// handle, its bar's axis, and whether the bar was shown. Prepainted after
+/// the content, it asks for the view to be drawn
+/// again where a handle has come to scroll or stopped, so the bars follow
+/// the content where gpui keeps a view's last drawing.
+struct Watch(Vec<(Rc<dyn ScrollbarHandle>, Axis, bool)>);
+
+impl Element for Watch {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, Self::RequestLayoutState) {
+        let style = Style {
+            position: Position::Absolute,
+            ..Style::default()
+        };
+        (window.request_layout(style, None, cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut Self::RequestLayoutState,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Self::PrepaintState {
+        let changed = self
+            .0
+            .iter()
+            .any(|(handle, axis, shown)| (extent(handle.as_ref(), *axis) > Pixels::ZERO) != *shown);
+        if changed {
+            let view = window.current_view();
+            window
+                .spawn(cx, async move |cx| {
+                    cx.update(|_, cx| cx.notify(view)).ok();
+                })
+                .detach();
+        }
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut Self::RequestLayoutState,
+        _: &mut Self::PrepaintState,
+        _: &mut Window,
+        _: &mut App,
+    ) {
+    }
+}
+
+/// Any area of an application with the installed theme's scroll bars: a
+/// `div` that tracks `handle` and scrolls `content`, in [`ScrollBars`], in
+/// gpui-base's [`ScrollBounce`]. By default it scrolls vertically
+/// ([`ScrollArea::axis`]).
+///
+/// Where the theme states `layout.overscroll`, the area bounces as it says
+/// (`ScrollBounce::enabled`); else as gpui-base does on the platform. Where
+/// it states `layout.scroll_chaining` as `false`, the wheel stops at the
+/// area's end instead of going on to an area round it ([`WheelChain`]).
+/// The caller keeps the handle: it scrolls the content to a place, and
+/// asks whether the content scrolls.
+pub fn scroll_area(
+    id: impl Into<ElementId>,
+    handle: &ScrollHandle,
+    content: impl IntoElement,
+) -> ScrollArea {
+    ScrollArea {
+        id: id.into(),
+        handle: handle.clone(),
+        content: content.into_any_element(),
+        axis: ScrollbarAxis::Vertical,
+        focused: false,
+        disabled: false,
+        focus: None,
+        mode: None,
+        style: StyleRefinement::default(),
+    }
+}
+
+/// An area [`scroll_area`] builds.
+pub struct ScrollArea {
+    id: ElementId,
+    handle: ScrollHandle,
+    content: AnyElement,
+    axis: ScrollbarAxis,
+    focused: bool,
+    disabled: bool,
+    focus: Option<FocusHandle>,
+    mode: Option<ScrollbarMode>,
+    style: StyleRefinement,
+}
+
+impl ScrollArea {
+    /// The directions the area scrolls in, and has bars for.
+    #[must_use]
+    pub fn axis(mut self, axis: ScrollbarAxis) -> Self {
+        self.axis = axis;
+        self
+    }
+
+    /// Whether the area has the keyboard focus ([`ScrollBar::focused`]).
+    #[must_use]
+    pub fn focused(mut self, focused: bool) -> Self {
+        self.focused = focused;
+        self
+    }
+
+    /// Whether the area is disabled, its bars with it
+    /// ([`ScrollBar::disabled`]): it leaves the wheel to what lies round
+    /// it, as Qt's disabled view does.
+    #[must_use]
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// The area is, or lies in, the view that takes the focus by `handle`
+    /// ([`ScrollBar::of_view`]).
+    #[must_use]
+    pub fn of_view(mut self, handle: &FocusHandle) -> Self {
+        self.focus = Some(handle.clone());
+        self
+    }
+
+    /// When the bars show ([`ScrollBar::mode`]).
+    #[must_use]
+    pub fn mode(mut self, mode: ScrollbarMode) -> Self {
+        self.mode = Some(mode);
+        self
+    }
+}
+
+impl Styled for ScrollArea {
+    fn style(&mut self) -> &mut StyleRefinement {
+        &mut self.style
+    }
+}
+
+into_element!(ScrollArea);
+
+impl RenderOnce for ScrollArea {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let id = self.id;
+        let child = |name: &'static str| ElementId::from((id.clone(), name));
+        let view = div()
+            .id(child("view"))
+            .size_full()
+            .track_scroll(&self.handle);
+        // A disabled one shows the content where its handle stands, and
+        // has nothing that listens to the wheel.
+        let view = match (self.axis, self.disabled) {
+            (ScrollbarAxis::Vertical, false) => view.overflow_y_scroll(),
+            (ScrollbarAxis::Vertical, true) => view.overflow_y_hidden(),
+            (ScrollbarAxis::Horizontal, false) => view.overflow_x_scroll(),
+            (ScrollbarAxis::Horizontal, true) => view.overflow_x_hidden(),
+            (ScrollbarAxis::Both, false) => view.overflow_scroll(),
+            (ScrollbarAxis::Both, true) => view.overflow_hidden(),
+        }
+        .child(self.content);
+        let overscroll = ThemeSource::of(cx)
+            .and_then(|t| t.look(|r| Ok(r.layout.overscroll)))
+            .flatten();
+        let content = if self.disabled {
+            view.into_any_element()
+        } else {
+            let bounce = ScrollBounce::new(child("bounce"), &self.handle, view);
+            let bounce = match overscroll {
+                Some(on) => bounce.enabled(on),
+                None => bounce,
+            };
+            WheelChain::new(&self.handle, bounce).into_any_element()
+        };
+        let mut bars = ScrollBars::new(id.clone(), content)
+            .focused(self.focused)
+            .disabled(self.disabled);
+        bars.view = self.focus;
+        let bars = match self.mode {
+            Some(mode) => bars.mode(mode),
+            None => bars,
+        };
+        let bars = match self.axis {
+            ScrollbarAxis::Vertical => bars.vertical(&self.handle),
+            ScrollbarAxis::Horizontal => bars.horizontal(&self.handle),
+            ScrollbarAxis::Both => bars.vertical(&self.handle).horizontal(&self.handle),
+        };
+        let mut bars = bars;
+        bars.style = self.style;
+        bars
+    }
+}

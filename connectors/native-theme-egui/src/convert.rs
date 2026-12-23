@@ -308,12 +308,54 @@ pub fn to_margin(base: egui::Margin, padding: [Option<f32>; 4]) -> egui::Margin 
 #[inline]
 #[must_use]
 pub(crate) fn padding_with_line(padding: [Option<f32>; 4], line_width: f32) -> [Option<f32>; 4] {
-    let width = clamp_length(finite_or(line_width, 0.0));
-    padding.map(|stated| {
-        stated
+    padding_with_lines(padding, [line_width; 4])
+}
+
+/// [`padding_with_line`] side by side: each side of `padding` (top, right, bottom, left) and the
+/// width of the line on that side, `line_widths` in the same order, each width
+/// `clamp_length(finite_or(width, 0.0))`.
+#[inline]
+#[must_use]
+pub(crate) fn padding_with_lines(
+    padding: [Option<f32>; 4],
+    line_widths: [f32; 4],
+) -> [Option<f32>; 4] {
+    let mut sides = padding;
+    for (side, width) in sides.iter_mut().zip(line_widths) {
+        let width = clamp_length(finite_or(width, 0.0));
+        *side = side
             .filter(|v| v.is_finite())
-            .map(|v| (v + width).min(f32::MAX))
-    })
+            .map(|v| (v + width).min(f32::MAX));
+    }
+    sides
+}
+
+/// `part`'s line width on each side, top, right, bottom, left, as the theme states them, in the
+/// order the crate's padding sums take them: one stroke's width on every side, a per-side stroke's
+/// each side's own, `0` where the theme states the stroke as none or states no stroke. The
+/// stroke's alignment changes none of them, so none is read: the core's `StrokeAlign` lays the
+/// line as a band of its width inside the part's outline in every alignment, no alignment moves
+/// layout, and it says only where the fill under the line ends (`native-theme/src/geometry.rs`,
+/// `StrokeAlign`; kde-breeze's selected tab line is `Center`, kde-more.md K215). A width is
+/// passed on as stated, not finite included, for the caller to sanitise. Public for the widgets
+/// crate's tests alone, and not of the crate's documented API.
+#[doc(hidden)]
+#[must_use]
+pub fn part_line_widths(part: &native_theme::PartStyle) -> [f32; 4] {
+    use native_theme::{PartStated, Stroke};
+    if !part.stated.contains(PartStated::STROKE) {
+        return [0.0; 4];
+    }
+    match &part.stroke {
+        Stroke::None => [0.0; 4],
+        Stroke::Uniform { width, .. } => [*width; 4],
+        Stroke::Complex(sides) => [
+            sides.top.width,
+            sides.right.width,
+            sides.bottom.width,
+            sides.left.width,
+        ],
+    }
 }
 
 /// `Spacing::button_padding` from a widget's padding (top, right, bottom, left) already
@@ -500,6 +542,45 @@ mod tests {
         );
         assert_eq!(p.y, 6.5);
         assert_eq!(p.x, 6.5);
+    }
+
+    /// `padding_with_lines` adds each side's own line width to that side alone: kde-breeze's
+    /// selected tab, a line at the top, the right and the left, none at the bottom.
+    #[test]
+    fn padding_with_lines_adds_each_sides_own_width() {
+        let p = padding_with_lines(
+            [Some(3.0), Some(7.0), Some(4.0), Some(7.0)],
+            [1.0, 1.0, 0.0, 1.0],
+        );
+        assert_eq!(p, [Some(4.0), Some(8.0), Some(4.0), Some(8.0)]);
+        let p = padding_with_lines(
+            [Some(3.0), None, Some(f32::NAN), Some(7.0)],
+            [f32::NAN, 1.0, 1.0, -2.0],
+        );
+        assert_eq!(p, [Some(3.0), None, None, Some(7.0)]);
+    }
+
+    /// `part_line_widths` gives kde-breeze's selected tab its line at the top, the right and the
+    /// left and none at the bottom (K249), a uniform line its width on every side; a stroke stated
+    /// as none and one not stated give none.
+    #[test]
+    fn part_line_widths_are_each_sides() {
+        use native_theme::{Color, PartStated, Preset, Stroke, Theme, ThemeContext, WidgetState};
+        let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+        let selected = r.tab.tab(WidgetState::SELECTED);
+        let Stroke::Complex(sides) = &selected.stroke else {
+            panic!("the premise: a per-side line, {:?}", selected.stroke);
+        };
+        let width = sides.top.width;
+        assert!(width > 0.0, "the premise: a line, {width}");
+        assert_eq!(part_line_widths(&selected), [width, width, 0.0, width]);
+        let mut uniform = selected.clone();
+        uniform.stroke = Stroke::uniform(1.5, Color::BLACK);
+        assert_eq!(part_line_widths(&uniform), [1.5; 4]);
+        assert_eq!(part_line_widths(&r.tab.tab(WidgetState::NONE)), [0.0; 4]);
+        let mut unstated = selected.clone();
+        unstated.stated = unstated.stated.difference(PartStated::STROKE);
+        assert_eq!(part_line_widths(&unstated), [0.0; 4]);
     }
 
     /// T17: `to_color32` premultiplies in gamma space with no transfer function.

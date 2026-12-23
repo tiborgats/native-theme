@@ -11,7 +11,7 @@ use super::{
     claim, drawn_font, edge_claim, px_text, radius_of, state_stroke_color_of, stated, stated_claim,
     stroke_color_of, stroke_width_of,
 };
-use crate::demo::{BubbleKind, DataTableRow, ListRowState, inactive_selection_differs};
+use crate::demo::{BubbleKind, DataTableRow, HeadState, ListRowState, inactive_selection_differs};
 use crate::support::SampleIcon;
 
 /// A `DescriptionList` of `items` items, `columns` wide, bordered as upstream
@@ -22,15 +22,15 @@ pub fn description_list(t: &Theme, items: usize, columns: usize) -> WidgetInfo {
             "label bg",
             "description_list_label",
             t.description_list_label,
-            "gpui-component/description_list.rs:335",
+            "gpui-component/description_list.rs:346",
         ))
         .color(claim(
             "label text",
             "description_list_label_foreground",
             t.description_list_label_foreground,
-            "gpui-component/description_list.rs:319",
+            "gpui-component/description_list.rs:330",
         ))
-        // A value is a plain div of text (description_list.rs:344-349), so it
+        // A value is a plain div of text (description_list.rs:357-362), so it
         // takes the colour the showcase sets on its window.
         .color(claim(
             "value text, inherited",
@@ -42,7 +42,7 @@ pub fn description_list(t: &Theme, items: usize, columns: usize) -> WidgetInfo {
             "border",
             "border",
             t.border,
-            "gpui-component/description_list.rs:289",
+            "gpui-component/description_list.rs:300",
         ))
         .config("border-radius", format!("radius: {}px", t.radius.as_f32()))
         .not_themeable("layout spacing", "per Size, in literal px (description_list.rs, DescriptionList), and the label column defaults to 120px -- a width DescriptionList::label_width does take")
@@ -63,44 +63,69 @@ pub fn data_table(
     columns: usize,
     styled: bool,
     header: bool,
+    native: Option<&NtTheme>,
 ) -> WidgetInfo {
-    let info = WidgetInfo::new("DataTable")
-        .variant("striped, bordered")
-        .color(claim(
+    let parted = table_parts_theme(native);
+    let striped = parted.is_none_or(|r| r.list.alternate_rows == Some(true));
+    let info = WidgetInfo::new("DataTable").variant(if striped {
+        "striped, bordered"
+    } else {
+        "bordered"
+    });
+    #[cfg(feature = "widgets")]
+    let framed = framed_view(native);
+    #[cfg(not(feature = "widgets"))]
+    let framed: Option<&NtTheme> = None;
+    let info = match framed {
+        #[cfg(feature = "widgets")]
+        Some(r) => view_frame(info, r),
+        _ => info.color(claim(
             "frame",
             "border",
             t.border,
-            "gpui-component/table/data_table.rs:265",
-        ))
-        .color(claim(
-            "bg",
-            "table",
-            t.table,
-            "gpui-component/table/data_table.rs:261",
-        ))
+            "gpui-component/table/data_table.rs:264",
+        )),
+    }
+    .color(claim(
+        "bg",
+        "table",
+        t.table,
+        "gpui-component/table/data_table.rs:260",
+    ));
+    if parted.is_some() {
+        return data_table_rest(
+            info.config("parts", "the header cells, rows and cells are native_theme_gpui::widgets::TableParts' (native-theme-gpui/widgets/table_parts.rs, TableParts), each reporting itself; striped where list.alternate_rows is true (TableParts::stripes)")
+                .instance("sortable", "every column, by a click anywhere on its header cell: the first click sorts it ascending, each further one the other way, never back to unsorted, one column at a time, as a Qt header section steps its sort (qheaderview.cpp, flipSortIndicator), and the showcase sorts its rows to match (SampleTableDelegate::step_sort); a sorting click selects no column, as a QTableView with sorting on does not (qtableview.cpp, setSortingEnabled); gpui-component's own sort buttons, and its sort by several keys, are left out, as no column is sortable for it"),
+            [rows, columns],
+            styled,
+            header,
+            framed.is_some(),
+        );
+    }
+    let info = info
         .color(claim(
             "sort button icon",
             "secondary_foreground",
             t.secondary_foreground,
-            "gpui-component/table/state.rs:2326",
+            "gpui-component/table/state.rs:2401",
         ))
         .color(claim(
             "sort button hover",
             "secondary",
             t.secondary,
-            "gpui-component/table/state.rs:2318",
+            "gpui-component/table/state.rs:2393",
         ))
         .color(claim(
             "sort button pressed",
             "secondary_active",
             t.secondary_active,
-            "gpui-component/table/state.rs:2319",
+            "gpui-component/table/state.rs:2394",
         ))
         .color(claim(
             "sort button keyboard focus",
             "secondary_active",
             t.secondary_active,
-            "gpui-component/table/state.rs:2299",
+            "gpui-component/table/state.rs:2374",
         ))
         .config("border-radius", format!("radius: {}px", t.radius.as_f32()))
         .config(
@@ -110,14 +135,27 @@ pub fn data_table(
         .not_themeable("sort button", "dimmed to 50% opacity while its column is unsorted, and given opacity literals of 7 hovered, 1 pressed and 1 on keyboard focus (table/state.rs, render_sort_icon)")
         .not_themeable("sort priority", "the sort key's place, 1 for the first, beside the button's icon while its column is sorted: text_xs, a literal, in the header cell's own text colour (table/state.rs, render_sort_icon)")
         .not_themeable("own icons", super::own_icons("the sort button's ChevronsUpDown, SortAscending and SortDescending (table/state.rs, render_sort_icon)"))
-        .not_themeable(
-            "geometry",
-            "DataTable is not Styled (table/data_table.rs: DataTable impls \
+        .instance("sortable", "the Role and Status columns, and the table sorts by several keys (table/state.rs, TableState::multi_sort): a click on a column's button sorts by that column alone, cycling descending, ascending and unsorted, a Shift+click adds the column as a further key or steps its own (table/state.rs, TableState::perform_sort), and the showcase sorts its rows to match; each button is a Tab stop (table/state.rs, render_sort_icon)");
+    data_table_rest(info, [rows, columns], styled, header, framed.is_some())
+}
+
+/// What [`data_table`] says of every `DataTable`, its sort as it may be:
+/// its geometry, its scroll bars, its focus, its rows and its columns.
+fn data_table_rest(
+    info: WidgetInfo,
+    [rows, columns]: [usize; 2],
+    styled: bool,
+    header: bool,
+    framed: bool,
+) -> WidgetInfo {
+    let info = info.not_themeable(
+        "geometry",
+        "DataTable is not Styled (table/data_table.rs: DataTable impls \
                          Sizable and RenderOnce, not Styled); \
                          a theme reaches it only through its Size, its header row \
                          height (table/data_table.rs, DataTable::header_row_height) \
                          and the text its container gives the cells",
-        );
+    );
     let info = if styled && header {
         info
     } else if styled {
@@ -126,36 +164,196 @@ pub fn data_table(
         info.not_themeable("row height", "upstream's Medium 32px: with no native theme installed nothing states list.row(NONE).min_size[1] (sizing.rs, table_row_height)")
             .not_themeable("text", "text_sm, which a Medium cell sets on itself (sizing.rs, table_cell_size)")
     };
-    info.config("keyboard focus", "a focused DataTable takes `ring` while the last input was a key press, so a click alone shows none of it, an arrow key after the click does, and a mouse move takes it away: its edge in `ring`, with the focus ring outside it where the theme's focus_ring is on (gpui-component/styled.rs:250-271, focus_style); DataTable::new turns it on (table/data_table.rs:114, 255-262)")
-        .instance("rows", format!("{rows} rows of {columns} columns from the delegate, each reporting itself; a click selects a row"))
+    #[cfg(feature = "widgets")]
+    let info = info.config("scroll bars", if styled {
+        "native_theme_gpui::widgets::ScrollBars round the table, on TableState's vertical_scroll_handle and horizontal_scroll_handle, the table's own turned off (table/data_table.rs, DataTable::scrollbar_visible): the track scrollbar.track(NONE; orientation=…) and the handle scrollbar.thumb(NONE; orientation=…), with UNFOCUSED_VIEW while the table has not the focus, which a press on the bar gives it, HOVER_WITHIN with the pointer on the bar, HOVER on the handle and PRESSED while it is held, the track scrollbar.track(NONE; orientation=Vertical).min_size[0] wide. Where scrollbar.overlay_mode is false each bar stands in a strip beside the table while its handle has something to scroll, the vertical one from the table's top, beside the header (Qt: QAbstractScrollAreaPrivate::layoutChildren_helper), the corner square scrollbar.track(NONE; orientation=Vertical).fill; where it is true each lies over its handle's viewport, the rows below the header (native-theme-gpui/widgets/scroll_bar.rs, ScrollBars)"
+    } else {
+        "native_theme_gpui::widgets::ScrollBars round the table, which with no native theme installed are gpui-base's own Scrollbar over the table (native-theme-gpui/widgets/scroll_bar.rs, ScrollBars)"
+    });
+    let info = if framed {
+        info.config("keyboard focus", "its frame's: list.container(FOCUSED)'s line where the theme states one for it, and its focus indicator; where it states neither, focus_ring round the frame while the focus followed a key (native-theme-gpui/widgets/view_frame.rs, ViewFrame); gpui-component's own, `ring` round the table, is turned off (table/data_table.rs, DataTable::focus_ring)")
+    } else {
+        info.config("keyboard focus", "a focused DataTable takes `ring` while the last input was a key press, so a click alone shows none of it, an arrow key after the click does, and a mouse move takes it away: its edge in `ring`, with the focus ring outside it where the theme's focus_ring is on (gpui-component/styled.rs:263-296, focus_style); DataTable::new turns it on (table/data_table.rs:117, 267-274)")
+    };
+    info.instance("rows", format!("{rows} rows of {columns} columns from the delegate, each reporting itself; a click selects a row"))
         .instance("columns", "a click on a header selects its column, whose cells then take table_active (table/state.rs, TableState::render_col_wrap)")
-        .instance("sortable", "the Role and Status columns, and the table sorts by several keys (table/state.rs, TableState::multi_sort): a click on a column's button sorts by that column alone, cycling descending, ascending and unsorted, a Shift+click adds the column as a further key or steps its own (table/state.rs, TableState::perform_sort), and the showcase sorts its rows to match; each button is a Tab stop (table/state.rs, render_sort_icon)")
-        .instance("right-clicked cell", "none: the outline, table_active_border at 50% (table/state.rs, render_table_row: line 2485), is drawn only round a right-clicked cell of a cell_selectable table, and this one keeps cell_selectable off (table/state.rs, TableState::new: line 340) because selecting cells instead of rows would change the row panels")
+        .instance("right-clicked cell", "none: the outline, table_active_border at 50% (table/state.rs, render_scrollable_cell: line 3029), is drawn only round a right-clicked cell of a cell_selectable table, and this one keeps cell_selectable off (table/state.rs, TableState::new: line 539) because selecting cells instead of rows would change the row panels")
 }
 
-/// The `DataTable`'s header row.
-pub fn data_table_header(t: &Theme, columns: &str) -> WidgetInfo {
+/// The theme `native` where the Data page's `DataTable` draws its parts
+/// through `native_theme_gpui::widgets::TableParts` under it: with the
+/// `widgets` feature, where `TableParts::new` maps it.
+fn table_parts_theme(native: Option<&NtTheme>) -> Option<&NtTheme> {
+    #[cfg(feature = "widgets")]
+    {
+        native.filter(|r| {
+            native_theme_gpui::widgets::TableParts::new(r, gpui_component::Size::default()).is_ok()
+        })
+    }
+    #[cfg(not(feature = "widgets"))]
+    {
+        let _ = native;
+        None
+    }
+}
+
+/// `info` with what a row of `native_theme_gpui::widgets::TableParts::row`
+/// paints under `r`: selected where `shown`, its fill, its cells' text and
+/// its outline under the pointer, at `list.highlight` and
+/// `list.item_label` with `SELECTED`; unselected, its outline under the
+/// pointer; each with `UNFOCUSED_VIEW` where the table has not the focus
+/// (`unfocused`). A stripe and component's row are claimed by the caller.
+fn parted_row(info: WidgetInfo, r: &NtTheme, shown: bool, unfocused: bool) -> WidgetInfo {
+    let width = |s: WidgetState| stroke_width_of(&r.list.highlight(s));
+    match (shown, unfocused) {
+        (true, false) => info
+            .colors(stated_claim(
+                "selected bg",
+                "list.highlight(SELECTED).fill",
+                fill_of(
+                    &r.list.highlight(WidgetState::SELECTED),
+                    "list.highlight(SELECTED).fill",
+                ),
+                "showcase",
+            ))
+            .colors(stated_claim(
+                "text",
+                "list.item_label(SELECTED).color",
+                text_color_of(&r.list.item_label(WidgetState::SELECTED)),
+                "showcase",
+            ))
+            .colors(edge_claim(
+                "hovered edge",
+                "list.highlight(SELECTED|HOVER).stroke.color",
+                state_stroke_color_of(
+                    &r.list.highlight(WidgetState::SELECTED | WidgetState::HOVER),
+                ),
+                width(WidgetState::SELECTED | WidgetState::HOVER),
+                "showcase",
+            )),
+        (true, true) => info
+            .colors(stated_claim(
+                "selected bg",
+                "list.highlight(SELECTED|UNFOCUSED_VIEW).fill",
+                fill_of(
+                    &r.list
+                        .highlight(WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW),
+                    "list.highlight(SELECTED|UNFOCUSED_VIEW).fill",
+                ),
+                "showcase",
+            ))
+            .colors(stated_claim(
+                "text",
+                "list.item_label(SELECTED|UNFOCUSED_VIEW).color",
+                text_color_of(
+                    &r.list
+                        .item_label(WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW),
+                ),
+                "showcase",
+            ))
+            .colors(edge_claim(
+                "hovered edge",
+                "list.highlight(SELECTED|UNFOCUSED_VIEW|HOVER).stroke.color",
+                state_stroke_color_of(&r.list.highlight(
+                    WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW | WidgetState::HOVER,
+                )),
+                width(WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW | WidgetState::HOVER),
+                "showcase",
+            )),
+        (false, false) => info.colors(edge_claim(
+            "hovered edge",
+            "list.highlight(HOVER).stroke.color",
+            state_stroke_color_of(&r.list.highlight(WidgetState::HOVER)),
+            width(WidgetState::HOVER),
+            "showcase",
+        )),
+        (false, true) => info.colors(edge_claim(
+            "hovered edge",
+            "list.highlight(UNFOCUSED_VIEW|HOVER).stroke.color",
+            state_stroke_color_of(
+                &r.list
+                    .highlight(WidgetState::UNFOCUSED_VIEW | WidgetState::HOVER),
+            ),
+            width(WidgetState::UNFOCUSED_VIEW | WidgetState::HOVER),
+            "showcase",
+        )),
+    }
+}
+
+/// The `DataTable`'s header row, its cells drawn by
+/// `native_theme_gpui::widgets::TableParts::head_cell` under `native` where
+/// it maps it ([`table_parts_theme`]).
+pub fn data_table_header(t: &Theme, columns: &str, native: Option<&NtTheme>) -> WidgetInfo {
+    if let Some(r) = table_parts_theme(native) {
+        return WidgetInfo::new("DataTable row")
+            .variant("header")
+            .colors(stated_claim(
+                "bg",
+                "list.header(NONE).fill",
+                fill_of(&r.list.header(WidgetState::NONE), "list.header(NONE).fill"),
+                "showcase",
+            ))
+            .colors(stated_claim(
+                "hovered bg",
+                "list.header(HOVER).fill",
+                state_fill_of(&r.list.header(WidgetState::HOVER), "list.header(HOVER).fill"),
+                "showcase",
+            ))
+            .colors(stated_claim(
+                "pressed bg",
+                "list.header(PRESSED).fill",
+                state_fill_of(
+                    &r.list.header(WidgetState::PRESSED),
+                    "list.header(PRESSED).fill",
+                ),
+                "showcase",
+            ))
+            .colors(stated_claim(
+                "text",
+                "list.header_label(NONE).color",
+                text_color_of(&r.list.header_label(WidgetState::NONE)),
+                "showcase",
+            ))
+            .colors(stated_claim(
+                "separator",
+                "list.header_separator(NONE).fill",
+                fill_of(
+                    &r.list.header_separator(WidgetState::NONE),
+                    "list.header_separator(NONE).fill",
+                ),
+                "showcase",
+            ))
+            .config("cells", "each a native_theme_gpui::widgets::TableParts::head_cell over the whole of gpui-component's cell, its padding included, which a click anywhere on sorts: list.header, hovered and pressed as it sorts, at list.header(SELECTED) while a row is selected, as a QTableView highlights its sections; list.header_separator down its right edge, separator.thickness wide and at least one device pixel, after every section but the last, as Breeze draws it; the title in list.header_label, aligned by list.header_align; a sorted column's arrow marks.arrow at list.sort_arrow's size and stroke, else combo_box.chevron's, in list.sort_arrow's colour, else the title's, list.sort_arrow_gap after the title, pointing up for an ascending sort where list.ascending_arrow_up is true (native-theme-gpui/widgets/table_parts.rs, HeadCell)")
+            .not_themeable("separator at a resizable column's edge", "gpui-component paints its own 1px line in table_row_border, the grid's colour, border under the pointer, at a resizable column's right edge after the cell (table/state.rs, render_resize_handle); the table is in a widgets::TableLayer, and without gpui-component's border, so list.header_separator is drawn over that line")
+            .not_themeable("bottom line", "gpui-component draws a 1px line in border along the header row's lower edge (table/state.rs, render_table_header, border_b_1), outside the cell, whose content gpui-component clips (render_cell, overflow_hidden), so a header cell cannot cover it, and list.header's own bottom line lies above it, two lines where Breeze draws one")
+            .instance("columns", columns.to_string());
+    }
     WidgetInfo::new("DataTable row")
         .variant("header")
         .color(claim(
             "bg",
             "table_head",
             t.table_head,
-            "gpui-component/table/state.rs:2552",
+            "gpui-component/table/state.rs:2627",
         ))
         .color(claim(
             "text",
             "table_head_foreground",
             t.table_head_foreground,
-            "gpui-component/table/state.rs:2553",
+            "gpui-component/table/state.rs:2628",
         ))
         .instance("columns", columns.to_string())
-        .instance("corners", "a bordered DataTable rounds the header's parts at its top corners at the theme's radius less 1px, so the head's fill meets the inside of the border (gpui-component/table/state.rs:2210-2214, header_corner_radius); the Data page's table is bordered")
+        .instance("corners", "a bordered DataTable rounds the header's parts at its top corners at the theme's radius less 1px, so the head's fill meets the inside of the border (gpui-component/table/state.rs:2285-2289, header_corner_radius); the Data page's table is bordered where no frame of the connector's holds it (native_theme_gpui::widgets::TablePlace::bordered)")
 }
 
 /// A row of the `DataTable` as the table paints it, reading `cells` where it
 /// is one of the delegate's rows.
-pub fn data_table_row(t: &Theme, row: DataTableRow, cells: Option<String>) -> WidgetInfo {
+pub fn data_table_row(
+    t: &Theme,
+    row: DataTableRow,
+    cells: Option<String>,
+    native: Option<&NtTheme>,
+) -> WidgetInfo {
     let body = match row {
         DataTableRow::Filler { striped } => {
             let info = WidgetInfo::new("DataTable row").variant(if striped {
@@ -168,14 +366,14 @@ pub fn data_table_row(t: &Theme, row: DataTableRow, cells: Option<String>) -> Wi
                     "stripe",
                     "table_even",
                     t.table_even,
-                    "gpui-component/table/state.rs:3089",
+                    "gpui-component/table/state.rs:3186",
                 ))
             } else {
                 info.color(claim(
                     "bg, the table's",
                     "table",
                     t.table,
-                    "gpui-component/table/data_table.rs:261",
+                    "gpui-component/table/data_table.rs:260",
                 ))
             };
             return info
@@ -183,7 +381,7 @@ pub fn data_table_row(t: &Theme, row: DataTableRow, cells: Option<String>) -> Wi
                     "bottom border",
                     "table_row_border",
                     t.table_row_border,
-                    "gpui-component/table/state.rs:3088",
+                    "gpui-component/table/state.rs:3185",
                 ))
                 .not_themeable("purpose", "a row a striped table draws below its data to fill its height: no cells, and no hover (table/state.rs, TableState::render_table_row)");
         }
@@ -208,41 +406,66 @@ pub fn data_table_row(t: &Theme, row: DataTableRow, cells: Option<String>) -> Wi
     } else {
         info.variant(states.join(", "))
     };
+    let parted = table_parts_theme(native);
     // The selected fill is painted after the stripe, so it covers it. It is
     // table_active because gpui-base's ListSettings::active_highlight defaults
-    // to true (list_settings.rs:15) and the connector never sets it.
-    let info = if shown {
+    // to true (list_settings.rs:15) and the connector never sets it; a row of
+    // `TableParts::row` lays `list.highlight` at its state over it, which
+    // `parted_row` claims.
+    let info = if parted.is_some() && shown {
+        info
+    } else if shown {
         info.color(claim(
             "selected bg",
             "table_active",
             t.table_active,
-            "gpui-component/table/state.rs:3045",
+            "gpui-component/table/state.rs:3142",
         ))
     } else if body.striped {
         info.color(claim(
             "stripe",
             "table_even",
             t.table_even,
-            "gpui-component/table/state.rs:2999",
+            "gpui-component/table/state.rs:3096",
         ))
     } else {
         info.color(claim(
             "bg, the table's",
             "table",
             t.table,
-            "gpui-component/table/data_table.rs:261",
+            "gpui-component/table/data_table.rs:260",
         ))
+    };
+    let info = match parted {
+        Some(r) => parted_row(info, r, shown, body.unfocused),
+        None => info,
     };
     // A cell is the delegate's plain text, and neither the table nor its
     // rows set a body text colour (table/state.rs, TableState::
     // render_table_row), so the text is the colour the showcase sets on its
-    // window.
-    let info = info.color(claim(
-        "text, inherited",
-        "foreground",
-        t.foreground,
-        "showcase",
-    ));
+    // window; a selected row's cells drawn by `TableParts::cell` letter it
+    // `list.item_label(SELECTED)`, at its view's focus (`parted_row`).
+    let info = if parted.is_some() && shown {
+        info
+    } else {
+        info.color(claim(
+            "text, inherited",
+            "foreground",
+            t.foreground,
+            "showcase",
+        ))
+    };
+    let grid_off = parted.is_some_and(|r| r.list.grid_shown == Some(false));
+    let info = match parted.map(|r| r.list.grid_shown) {
+        Some(Some(true)) => info.config("grid", "each cell's right edge a line 1px wide in list.grid_color, the width of gpui-component's row line; the lower edge is the row's (native-theme-gpui/widgets/table_parts.rs, TableParts::cell)"),
+        Some(Some(false)) => info.not_themeable("bottom border", "none: list.grid_shown is false (native-theme-gpui/widgets/table_parts.rs, TableParts::row)"),
+        _ => info,
+    };
+    let info = if parted.is_some() {
+        info.config("current cell", "the table's current cell, kept apart from its selection as a Qt table view that selects rows keeps its current index: (0, 0) when the table takes the focus with none, the clicked cell, its row selected; a press on a column's header, below the rows or on a scroll bar changes neither the current cell nor the selection; the arrow keys, Home, End, Page Up and Page Down (by the rows wholly in view), Tab and Shift+Tab move it and select its row; Control with a key or a press turns the row it reaches over, unselected where it was selected, else selected; while the table has the focus and its row is unselected, list.item_focus at FOCUSED frames it (kde-more.md K271, K274, K276, K277; native-theme-gpui/widgets/table.rs, TablePlace; native-theme-gpui/widgets/table_parts.rs, TableParts::cell)")
+    } else {
+        info
+    };
     let info = if body.selected || body.right_clicked {
         info.not_themeable("hover", "none: the table gives its selected row and its right-clicked row no hover (table/state.rs, TableState::render_table_row)")
     } else {
@@ -250,7 +473,7 @@ pub fn data_table_row(t: &Theme, row: DataTableRow, cells: Option<String>) -> Wi
             "hover",
             "table_hover",
             t.table_hover,
-            "gpui-component/table/state.rs:3005",
+            "gpui-component/table/state.rs:3102",
         ))
     };
     let info = if body.right_clicked {
@@ -258,15 +481,17 @@ pub fn data_table_row(t: &Theme, row: DataTableRow, cells: Option<String>) -> Wi
             "right-click frame",
             "selection",
             t.selection,
-            "gpui-component/table/state.rs:3061",
+            "gpui-component/table/state.rs:3158",
         ))
         .not_themeable("bottom border", "transparent while the row is right-clicked, under the frame drawn around it (table/state.rs, TableState::render_table_row)")
+    } else if grid_off {
+        info
     } else {
         let info = info.color(claim(
             "bottom border",
             "table_row_border",
             t.table_row_border,
-            "gpui-component/table/state.rs:2997",
+            "gpui-component/table/state.rs:3094",
         ));
         if body.last && !body.selected {
             info.not_themeable("last border", "the last row's bottom border is drawn only while the rows leave room below them or the row is selected (table/state.rs, TableState::render_table_row)")
@@ -371,14 +596,14 @@ pub fn native_table_frame(r: &NtTheme, rows: usize) -> WidgetInfo {
                 &r.list.container(WidgetState::NONE),
                 "list.container(NONE).fill",
             ),
-            "native-theme-gpui/mapping/builders.rs:174",
+            "native-theme-gpui/mapping/builders.rs:175",
         ))
         .colors(edge_claim(
             "edge",
             "list.container(NONE).stroke.color",
             stroke_color_of(&r.list.container(WidgetState::NONE)),
             width,
-            "native-theme-gpui/mapping/builders.rs:172",
+            "native-theme-gpui/mapping/builders.rs:173",
         ));
     let info = match width.filter(|width| *width > 0.0) {
         Some(width) => info.config(
@@ -408,67 +633,114 @@ pub fn native_table_frame(r: &NtTheme, rows: usize) -> WidgetInfo {
 
 /// The header row of the Basic page's table the showcase draws as the
 /// installed 0.8.0 theme `r` states a list (`demo::files_table`), reading
-/// `columns`. Its geometry line is recorded where `demo::files_table`
-/// applies `native_theme_gpui::geometry::list_header_height`.
-pub fn native_table_header(r: &NtTheme, columns: &str) -> WidgetInfo {
-    let info = WidgetInfo::new("Table header")
-        .variant("drawn by the showcase")
-        .colors(stated_claim(
-            "bg",
-            "list.header(NONE).fill",
-            fill_of(&r.list.header(WidgetState::NONE), "list.header(NONE).fill"),
-            "showcase",
-        ))
-        .colors(stated_claim(
-            "text",
-            "list.header_label(NONE).color",
-            text_color_of(&r.list.header_label(WidgetState::NONE)),
-            "showcase",
-        ));
-    let hovered = state_fill_of(
-        &r.list.header(WidgetState::HOVER),
-        "list.header(HOVER).fill",
-    )
-    .is_ok_and(|fill| fill.is_some());
-    let pressed = state_fill_of(
-        &r.list.header(WidgetState::PRESSED),
-        "list.header(PRESSED).fill",
-    )
-    .is_ok_and(|fill| fill.is_some());
-    let info = info
-        .colors(stated_claim(
-            "hovered section bg",
-            "list.header(HOVER).fill",
-            state_fill_of(
-                &r.list.header(WidgetState::HOVER),
+/// `columns`, its sections at `head` (`demo::HeadState`). Its geometry
+/// line is recorded where `demo::files_table` applies
+/// `native_theme_gpui::geometry::list_header_height`.
+pub fn native_table_header(r: &NtTheme, columns: &str, head: HeadState) -> WidgetInfo {
+    let (homes, state) = (head.homes(), head.state());
+    let info = WidgetInfo::new("Table header").variant("drawn by the showcase");
+    let info = match head {
+        HeadState::Rest => info
+            .colors(stated_claim(
+                "bg",
+                "list.header(NONE).fill",
+                fill_of(&r.list.header(WidgetState::NONE), "list.header(NONE).fill"),
+                "showcase",
+            ))
+            .colors(stated_claim(
+                "text",
+                "list.header_label(NONE).color",
+                text_color_of(&r.list.header_label(WidgetState::NONE)),
+                "showcase",
+            ))
+            .colors(stated_claim(
+                "hovered section bg",
                 "list.header(HOVER).fill",
-            ),
-            "showcase",
-        ))
-        .colors(stated_claim(
-            "pressed section bg",
-            "list.header(PRESSED).fill",
-            state_fill_of(
-                &r.list.header(WidgetState::PRESSED),
+                state_fill_of(
+                    &r.list.header(WidgetState::HOVER),
+                    "list.header(HOVER).fill",
+                ),
+                "showcase",
+            ))
+            .colors(stated_claim(
+                "pressed section bg",
                 "list.header(PRESSED).fill",
-            ),
-            "showcase",
-        ));
+                state_fill_of(
+                    &r.list.header(WidgetState::PRESSED),
+                    "list.header(PRESSED).fill",
+                ),
+                "showcase",
+            )),
+        HeadState::Selected => info
+            .colors(stated_claim(
+                "bg",
+                "list.header(SELECTED).fill",
+                fill_of(
+                    &r.list.header(WidgetState::SELECTED),
+                    "list.header(SELECTED).fill",
+                ),
+                "showcase",
+            ))
+            .colors(stated_claim(
+                "text",
+                "list.header_label(SELECTED).color",
+                text_color_of(&r.list.header_label(WidgetState::SELECTED)),
+                "showcase",
+            ))
+            .colors(stated_claim(
+                "hovered section bg",
+                "list.header(SELECTED|HOVER).fill",
+                state_fill_of(
+                    &r.list.header(WidgetState::SELECTED | WidgetState::HOVER),
+                    "list.header(SELECTED|HOVER).fill",
+                ),
+                "showcase",
+            ))
+            .colors(stated_claim(
+                "pressed section bg",
+                "list.header(SELECTED|PRESSED).fill",
+                state_fill_of(
+                    &r.list.header(WidgetState::SELECTED | WidgetState::PRESSED),
+                    "list.header(SELECTED|PRESSED).fill",
+                ),
+                "showcase",
+            )),
+    };
+    let stated = |s: WidgetState, home| {
+        state_fill_of(&r.list.header(state | s), home).is_ok_and(|fill| fill.is_some())
+    };
+    let hovered = stated(WidgetState::HOVER, homes.hover);
+    let pressed = stated(WidgetState::PRESSED, homes.pressed);
     let info = if !pressed && hovered {
         info.config(
             "pressed section bg",
-            "the hovered section's fill, list.header(HOVER).fill: no rule states list.header(PRESSED).fill, and a pressed section is under the pointer",
+            format!(
+                "the hovered section's fill, {}: no rule states {}, and a pressed section is under the pointer",
+                homes.hover, homes.pressed
+            ),
         )
     } else {
         info
     };
     let sections = if hovered || pressed {
-        "each of the two is filled on its own while hovered (list.header(HOVER).fill) and while pressed (list.header(PRESSED).fill, else the hovered fill), rounded by the frame's inner radius where it meets the frame; gpui-component's own table header has no hover or pressed state (gpui-component/table/state.rs, render_th), so the showcase draws it"
+        format!(
+            "each of the two is filled on its own while hovered ({}) and while pressed ({}, else the hovered fill), rounded by the frame's inner radius where it meets the frame; gpui-component's own table header has no hover or pressed state (gpui-component/table/state.rs, render_th), so the showcase draws it",
+            homes.hover, homes.pressed
+        )
     } else {
-        "none hovered or pressed: no rule states list.header(HOVER).fill or list.header(PRESSED).fill, so a section keeps the header's fill, as gpui-component's own table header, which has no hover or pressed state, does (gpui-component/table/state.rs, render_th)"
+        format!(
+            "none hovered or pressed: no rule states {} or {}, so a section keeps the header's fill, as gpui-component's own table header, which has no hover or pressed state, does (gpui-component/table/state.rs, render_th)",
+            homes.hover, homes.pressed
+        )
+    };
+    let selected = match head {
+        HeadState::Selected => {
+            "SELECTED: a row is selected, so each section holds a selected cell, which a QTableView draws at its selected look (kde-more.md K248; qheaderview.cpp, initStyleOptionForIndex)"
+        }
+        HeadState::Rest => "at rest: no row is selected",
     };
     let lines = "a line inside its bottom edge, under the header, and one down the first column's right edge, laid over the header's and a section's fill; the second section, the last, has none of its own (platform-facts §2.15)";
-    let info = info.config("sections", sections);
+    let info = info.config("sections", sections).config("state", selected);
     let info = match fill_of(
         &r.list.header_separator(WidgetState::NONE),
         "list.header_separator(NONE).fill",
@@ -479,11 +751,9 @@ pub fn native_table_header(r: &NtTheme, columns: &str) -> WidgetInfo {
     info.config(
         "font",
         format!(
-            "list.header_label(NONE): {}",
-            drawn_font(
-                &r.list.header_label(WidgetState::NONE),
-                LINE_AT_THE_MULTIPLIER
-            )
+            "{}: {}",
+            homes.label,
+            drawn_font(&r.list.header_label(state), LINE_AT_THE_MULTIPLIER)
         ),
     )
     .instance("columns", columns.to_string())
@@ -709,7 +979,7 @@ fn grid_lines(info: WidgetInfo, r: &NtTheme, where_drawn: &str) -> WidgetInfo {
 }
 
 /// The fill of the page Button showing the current page: an outlined
-/// Default Button's `input_background()` (button/button.rs:944), the shared
+/// Default Button's `input_background()` (button/button.rs:1030), the shared
 /// claim with a role that says whose fill it is.
 fn current_page_fill(t: &Theme) -> ColorClaim {
     ColorClaim {
@@ -720,6 +990,40 @@ fn current_page_fill(t: &Theme) -> ColorClaim {
         },
         ..input_background(t)
     }
+}
+
+/// The page buttons `widgets::Pagination` draws under `r`, on `page` of
+/// `pages`, `compact` or not: the theme's flat buttons. Their colours are
+/// lines, not claims: the claim gates read no query with axis values.
+#[cfg(feature = "widgets")]
+pub fn drawn_pagination(r: &NtTheme, compact: bool, page: usize, pages: usize) -> WidgetInfo {
+    use native_theme::ButtonQuery;
+    let look = |state: WidgetState, at: &str| {
+        let body = r.button.body(ButtonQuery::flat().state(state));
+        let colour = |c: Option<gpui::Hsla>| match c {
+            Some(c) => super::as_rgba(c).to_string(),
+            None => "none".to_owned(),
+        };
+        let fill = fill_of(&body, "button.body.fill").ok().flatten();
+        format!(
+            "button.body({at}; variant=Flat): fill {}, edge {}",
+            colour(fill),
+            colour(stroke_color_of(&body))
+        )
+    };
+    let info = WidgetInfo::new("Pagination");
+    let info = if compact {
+        info.variant("compact")
+    } else {
+        info.config("current page", look(WidgetState::CHECKED, "CHECKED"))
+            .config("gap button", "lists the pages it stands for, at most 100 of them, in a menu of menu.panel and menu.item (native-theme-gpui/widgets/pagination.rs, Pagination; native-theme-gpui/widgets/menu.rs, Menu)")
+    };
+    info.config("drawn by", "native_theme_gpui::widgets::Pagination: native_theme_gpui::widgets::Button in the Flat variant for each page and arrow, the current page's checked, on gpui-base's PaginationState (native-theme-gpui/widgets/pagination.rs, Pagination)")
+        .config("other pages", look(WidgetState::NONE, "NONE"))
+        .config("hovered", look(WidgetState::HOVER, "HOVER"))
+        .not_themeable("own icons", "gpui-component's chevrons and its ellipsis, in each button's text colour: the model states no arrow for page buttons (native-theme-gpui/widgets/pagination.rs, Pagination)")
+        .instance("page", format!("{page} of {pages}"))
+        .instance("click", "a page or an arrow moves to that page; the showcase keeps it, and both Paginations follow it")
 }
 
 /// A `Pagination` on `page` of `pages`, `compact` or not. `gap` is whether
@@ -741,25 +1045,25 @@ pub fn pagination(t: &Theme, compact: bool, page: usize, pages: usize, gap: bool
                 "current page text",
                 "button_foreground",
                 t.button_foreground,
-                "gpui-component/button/button.rs:1071",
+                "gpui-component/button/button.rs:1120",
             ))
             .color(claim(
                 "current page edge",
                 "input",
                 t.input,
-                "gpui-component/button/button.rs:1123",
+                "gpui-component/button/button.rs:1172",
             ))
             .color(claim(
                 "current page hover, 50% input mixed with 50% transparent",
                 "input",
                 t.input.mix_oklab(t.transparent, 0.5),
-                "gpui-component/button/button.rs:982-986",
+                "gpui-component/button/button.rs:1031-1035",
             ))
             .color(claim(
                 "current page pressed, 70% input mixed with 30% transparent",
                 "input",
                 t.input.mix_oklab(t.transparent, 0.7),
-                "gpui-component/button/button.rs:987-991",
+                "gpui-component/button/button.rs:1036-1040",
             ))
             .not_themeable("buttons", "built by the widget as ghost/outline Button (gpui-component/pagination.rs, Pagination::render page items); no refinement reaches them")
             .not_themeable("other pages", "no fill until hovered: a ghost Button is transparent, and it then hovers with accent -- the menu highlight, halved in dark mode (button/button.rs, ButtonVariant::hovered Ghost arm)")
@@ -778,7 +1082,7 @@ pub fn pagination(t: &Theme, compact: bool, page: usize, pages: usize, gap: bool
                 "disabled text, at 50%",
                 "muted_foreground",
                 t.muted_foreground.opacity(0.5),
-                "gpui-component/button/button.rs:1407",
+                "gpui-component/button/button.rs:1456",
             ))
             .instance("disabled", format!("{which}: there is no page beyond it (pagination.rs, Pagination::render_nav_button)")),
         None => info,
@@ -800,15 +1104,69 @@ const NO_LIST_FILL: &str = "none: a ListItem paints no idle background (list/lis
 /// `list.container(NONE).fill`, which `native_theme_gpui::geometry::list` paints on it,
 /// where the installed 0.8.0 theme `native` gives that builder all it reads.
 fn list_fill(info: WidgetInfo, native: Option<&NtTheme>) -> WidgetInfo {
+    #[cfg(feature = "widgets")]
+    if let Some(r) = framed_view(native) {
+        return view_frame(info, r);
+    }
     match native.filter(|r| native_theme_gpui::geometry::list(r).is_ok()) {
         Some(r) => info.colors(stated_claim(
             "fill",
             "list.container(NONE).fill",
             fill_of(&r.list.container(WidgetState::NONE), "list.container(NONE).fill"),
-            "native-theme-gpui/mapping/builders.rs:174",
+            "native-theme-gpui/mapping/builders.rs:175",
         )),
         None => info.not_themeable("fill", "none: no native theme is installed, or it states no value gpui can take at a home geometry::list reads, so geometry::list, which paints list.container(NONE).fill on the box around the rows, does not apply, and ThemeColor::list has no reader (list/list_item.rs, ListItem::render)"),
     }
+}
+
+/// The theme `native` where it frames a view by
+/// `native_theme_gpui::widgets::ViewFrame`: where it is installed, as every
+/// state's `list.container` is one `PartFrame` draws.
+#[cfg(feature = "widgets")]
+pub fn framed_view(native: Option<&NtTheme>) -> Option<&NtTheme> {
+    use native_theme_gpui::widgets::PartFrame;
+    native
+        .filter(|r| PartFrame::new(&r.list.container(WidgetState::NONE), "list.container").is_ok())
+}
+
+/// `info` with what `native_theme_gpui::widgets::ViewFrame` draws round a
+/// List, a Tree or a `DataTable` under `r`.
+#[cfg(feature = "widgets")]
+fn view_frame(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
+    let width = stroke_width_of(&r.list.container(WidgetState::NONE));
+    let changes = match r.list.container(WidgetState::NONE).stated_fades() {
+        Some(fades) if !fades.is_empty() => "by the fades list.container(NONE).fades states",
+        Some(_) => "at once, as list.container(NONE).fades states none",
+        None => "over the transition the theme states for the state it goes to",
+    };
+    info.colors(stated_claim(
+        "fill",
+        "list.container(NONE).fill",
+        fill_of(&r.list.container(WidgetState::NONE), "list.container(NONE).fill"),
+        "showcase",
+    ))
+    .colors(edge_claim(
+        "frame",
+        "list.container(NONE).stroke.color",
+        stroke_color_of(&r.list.container(WidgetState::NONE)),
+        width,
+        "showcase",
+    ))
+    .colors(edge_claim(
+        "frame under the pointer",
+        "list.container(HOVER).stroke.color",
+        state_stroke_color_of(&r.list.container(WidgetState::HOVER)),
+        width,
+        "showcase",
+    ))
+    .colors(edge_claim(
+        "frame with the focus",
+        "list.container(FOCUSED).stroke.color",
+        state_stroke_color_of(&r.list.container(WidgetState::FOCUSED)),
+        width,
+        "showcase",
+    ))
+    .config("frame", format!("native_theme_gpui::widgets::ViewFrame round the view and its scroll bars: list.container's fill and line, inside them its padding; hovered with the pointer on the view, focused while the view has the focus, the look changing {changes}; at the frame's round corners the view is cut by the line's inner edge on GPUI Fast, and on official GPUI, which clips to a rectangle only, moved in until its corners touch it (native-theme-gpui/widgets/view_frame.rs, ViewFrame)"))
 }
 
 /// The List, with the box around it that is its frame and its fill. Its
@@ -827,9 +1185,14 @@ pub fn list(rows: usize, native: Option<&NtTheme>) -> WidgetInfo {
     };
     info
         .not_themeable("even rows", "the list_even token has no reader anywhere in gpui-component or gpui-base: a List paints every row the same, and the connector writes the slot for nothing (Tier U)")
-        .instance("frame", "List paints no frame of its own (list/list.rs, RenderOnce for List), so the frame is the application's: the box around it")
+        .instance("frame", "List paints no frame of its own (list/list.rs, RenderOnce for List): the box around it is its frame")
         .instance("rows", format!("{rows}; a click selects one, and each reports itself"))
 }
+
+/// The room a List's row keeps for the scrollbar where the List's bar is
+/// the connector's (`demo::list_with_bars`).
+#[cfg(feature = "widgets")]
+pub const LIST_OWN_BAR_ROOM: &str = "none: the List's bar is native_theme_gpui::widgets::ScrollBars', which stands in a strip of its own beside the rows, the groove's width (scrollbar.track(NONE; orientation=Vertical).min_size[0]), while they are taller than the List and the theme's bar is no overlay (scrollbar.overlay_mode false), and lies over their right end where it is one (demo::list_with_bars)";
 
 /// The room a List's or a Tree's row keeps at its right end for the
 /// scrollbar its view lays over the rows: `gutter`, the groove's width
@@ -855,7 +1218,7 @@ fn list_item(
     label: &str,
     state: ListRowState,
     styled: bool,
-    gutter: Option<gpui::Pixels>,
+    room: String,
 ) -> WidgetInfo {
     let info = WidgetInfo::new("ListItem").variant(match state {
         ListRowState::Idle => label.to_string(),
@@ -914,9 +1277,9 @@ fn list_item(
     };
     let info = info
         .not_themeable("fill at rest", NO_LIST_FILL)
-        .instance("right margin", scrollbar_room(styled, gutter));
+        .instance("right margin", room);
     // The label is plain text, so it takes the row's own text style: the
-    // foreground and text_base ListItem sets (list/list_item.rs:204-205),
+    // foreground and text_base ListItem sets (list/list_item.rs:206-207),
     // which geometry::list_item then refines with list.item_label(NONE),
     // colour included -- a colour no ThemeColor field holds. A selected row
     // is refined by geometry::list_item_selected after it, over that colour.
@@ -940,7 +1303,8 @@ fn list_item(
 }
 
 /// A row of the List reading `label`, in `state`, keeping `gutter` clear
-/// for the scrollbar.
+/// for the scrollbar; with the `widgets` feature the List's bar is the
+/// connector's, which takes its own room, so the row keeps none.
 pub fn list_row(
     t: &Theme,
     label: &str,
@@ -948,7 +1312,14 @@ pub fn list_row(
     styled: bool,
     gutter: Option<gpui::Pixels>,
 ) -> WidgetInfo {
-    let info = list_item(t, label, state, styled, gutter).instance("click", "selects the row");
+    #[cfg(feature = "widgets")]
+    let room = {
+        let _ = gutter;
+        LIST_OWN_BAR_ROOM.to_string()
+    };
+    #[cfg(not(feature = "widgets"))]
+    let room = scrollbar_room(styled, gutter);
+    let info = list_item(t, label, state, styled, room).instance("click", "selects the row");
     if styled
         && matches!(
             state,
@@ -959,6 +1330,338 @@ pub fn list_row(
     } else {
         info
     }
+}
+
+/// `info` with the homes the crate's `ListRowLook::of` reads at a row's
+/// state (native-theme-gpui/widgets/list_row.rs): `SELECTED` for a selected
+/// row, else none, with `UNFOCUSED_VIEW` in a view without the focus
+/// (`unfocused`), each claim held by its value check: `showcase`, as the
+/// crate's lines are no citation the gate reads.
+#[cfg(feature = "widgets")]
+/// The claims of a disabled row of an enabled List under `r`, in a view
+/// without the focus where `unfocused`: its label, and under the pointer
+/// its highlight and label, asked with `DISABLED`, never `SELECTED`
+/// (kde-more.md K275 (1)); its ground the view's.
+fn disabled_row_claims(info: WidgetInfo, r: &NtTheme, unfocused: bool) -> WidgetInfo {
+    let width = |s: WidgetState| stroke_width_of(&r.list.highlight(s));
+    let info = if unfocused {
+        info.colors(stated_claim(
+            "hovered fill",
+            "list.highlight(UNFOCUSED_VIEW|HOVER|DISABLED).fill",
+            state_fill_of(
+                &r.list.highlight(
+                    WidgetState::UNFOCUSED_VIEW | WidgetState::HOVER | WidgetState::DISABLED,
+                ),
+                "list.highlight(UNFOCUSED_VIEW|HOVER|DISABLED).fill",
+            ),
+            "showcase",
+        ))
+        .colors(edge_claim(
+            "hovered edge",
+            "list.highlight(UNFOCUSED_VIEW|HOVER|DISABLED).stroke.color",
+            state_stroke_color_of(&r.list.highlight(
+                WidgetState::UNFOCUSED_VIEW | WidgetState::HOVER | WidgetState::DISABLED,
+            )),
+            width(WidgetState::UNFOCUSED_VIEW | WidgetState::HOVER | WidgetState::DISABLED),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "text",
+            "list.item_label(UNFOCUSED_VIEW|DISABLED).color",
+            text_color_of(
+                &r.list
+                    .item_label(WidgetState::UNFOCUSED_VIEW | WidgetState::DISABLED),
+            ),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "hovered text",
+            "list.item_label(UNFOCUSED_VIEW|HOVER|DISABLED).color",
+            state_text_color_of(&r.list.item_label(
+                WidgetState::UNFOCUSED_VIEW | WidgetState::HOVER | WidgetState::DISABLED,
+            )),
+            "showcase",
+        ))
+    } else {
+        info.colors(stated_claim(
+            "hovered fill",
+            "list.highlight(HOVER|DISABLED).fill",
+            state_fill_of(
+                &r.list.highlight(WidgetState::HOVER | WidgetState::DISABLED),
+                "list.highlight(HOVER|DISABLED).fill",
+            ),
+            "showcase",
+        ))
+        .colors(edge_claim(
+            "hovered edge",
+            "list.highlight(HOVER|DISABLED).stroke.color",
+            state_stroke_color_of(&r.list.highlight(WidgetState::HOVER | WidgetState::DISABLED)),
+            width(WidgetState::HOVER | WidgetState::DISABLED),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "text",
+            "list.item_label(DISABLED).color",
+            text_color_of(&r.list.item_label(WidgetState::DISABLED)),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "hovered text",
+            "list.item_label(HOVER|DISABLED).color",
+            state_text_color_of(
+                &r.list
+                    .item_label(WidgetState::HOVER | WidgetState::DISABLED),
+            ),
+            "showcase",
+        ))
+    };
+    info.config("disabled", "a disabled row of an enabled List: drawn at DISABLED, never selected, under the pointer with HOVER too, over the view's ground; a press on it gives the List the focus and changes neither its current row nor its selection, and the keys step over it or stop short of it (kde-more.md K274 (6), K275, K277; native-theme-gpui/widgets/list_row.rs, ListRow::disabled; native-theme-gpui/widgets/current_item.rs, CurrentItem::key_skipping)")
+}
+
+fn list_row_claims(info: WidgetInfo, r: &NtTheme, selected: bool, unfocused: bool) -> WidgetInfo {
+    let width = |s: WidgetState| stroke_width_of(&r.list.highlight(s));
+    match (selected, unfocused) {
+        (true, false) => info
+            .colors(stated_claim(
+                "selected fill",
+                "list.highlight(SELECTED).fill",
+                fill_of(
+                    &r.list.highlight(WidgetState::SELECTED),
+                    "list.highlight(SELECTED).fill",
+                ),
+                "showcase",
+            ))
+            .colors(edge_claim(
+                "selected edge",
+                "list.highlight(SELECTED).stroke.color",
+                state_stroke_color_of(&r.list.highlight(WidgetState::SELECTED)),
+                width(WidgetState::SELECTED),
+                "showcase",
+            ))
+            .colors(stated_claim(
+                "hovered fill",
+                "list.highlight(SELECTED|HOVER).fill",
+                state_fill_of(
+                    &r.list.highlight(WidgetState::SELECTED | WidgetState::HOVER),
+                    "list.highlight(SELECTED|HOVER).fill",
+                ),
+                "showcase",
+            ))
+            .colors(edge_claim(
+                "hovered edge",
+                "list.highlight(SELECTED|HOVER).stroke.color",
+                state_stroke_color_of(
+                    &r.list.highlight(WidgetState::SELECTED | WidgetState::HOVER),
+                ),
+                width(WidgetState::SELECTED | WidgetState::HOVER),
+                "showcase",
+            ))
+            .colors(stated_claim(
+                "text",
+                "list.item_label(SELECTED).color",
+                text_color_of(&r.list.item_label(WidgetState::SELECTED)),
+                "showcase",
+            )),
+        (true, true) => info
+            .colors(stated_claim(
+                "selected fill",
+                "list.highlight(SELECTED|UNFOCUSED_VIEW).fill",
+                fill_of(
+                    &r.list
+                        .highlight(WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW),
+                    "list.highlight(SELECTED|UNFOCUSED_VIEW).fill",
+                ),
+                "showcase",
+            ))
+            .colors(edge_claim(
+                "selected edge",
+                "list.highlight(SELECTED|UNFOCUSED_VIEW).stroke.color",
+                state_stroke_color_of(
+                    &r.list
+                        .highlight(WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW),
+                ),
+                width(WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW),
+                "showcase",
+            ))
+            .colors(stated_claim(
+                "hovered fill",
+                "list.highlight(SELECTED|UNFOCUSED_VIEW|HOVER).fill",
+                state_fill_of(
+                    &r.list.highlight(
+                        WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW | WidgetState::HOVER,
+                    ),
+                    "list.highlight(SELECTED|UNFOCUSED_VIEW|HOVER).fill",
+                ),
+                "showcase",
+            ))
+            .colors(edge_claim(
+                "hovered edge",
+                "list.highlight(SELECTED|UNFOCUSED_VIEW|HOVER).stroke.color",
+                state_stroke_color_of(&r.list.highlight(
+                    WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW | WidgetState::HOVER,
+                )),
+                width(WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW | WidgetState::HOVER),
+                "showcase",
+            ))
+            .colors(stated_claim(
+                "text",
+                "list.item_label(SELECTED|UNFOCUSED_VIEW).color",
+                text_color_of(
+                    &r.list
+                        .item_label(WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW),
+                ),
+                "showcase",
+            )),
+        (false, false) => info
+            .colors(stated_claim(
+                "hovered fill",
+                "list.highlight(HOVER).fill",
+                state_fill_of(
+                    &r.list.highlight(WidgetState::HOVER),
+                    "list.highlight(HOVER).fill",
+                ),
+                "showcase",
+            ))
+            .colors(edge_claim(
+                "hovered edge",
+                "list.highlight(HOVER).stroke.color",
+                state_stroke_color_of(&r.list.highlight(WidgetState::HOVER)),
+                width(WidgetState::HOVER),
+                "showcase",
+            ))
+            .colors(stated_claim(
+                "text",
+                "list.item_label(NONE).color",
+                text_color_of(&r.list.item_label(WidgetState::NONE)),
+                "showcase",
+            ))
+            .colors(stated_claim(
+                "hovered text",
+                "list.item_label(HOVER).color",
+                state_text_color_of(&r.list.item_label(WidgetState::HOVER)),
+                "showcase",
+            )),
+        (false, true) => info
+            .colors(stated_claim(
+                "hovered fill",
+                "list.highlight(UNFOCUSED_VIEW|HOVER).fill",
+                state_fill_of(
+                    &r.list
+                        .highlight(WidgetState::UNFOCUSED_VIEW | WidgetState::HOVER),
+                    "list.highlight(UNFOCUSED_VIEW|HOVER).fill",
+                ),
+                "showcase",
+            ))
+            .colors(edge_claim(
+                "hovered edge",
+                "list.highlight(UNFOCUSED_VIEW|HOVER).stroke.color",
+                state_stroke_color_of(
+                    &r.list
+                        .highlight(WidgetState::UNFOCUSED_VIEW | WidgetState::HOVER),
+                ),
+                width(WidgetState::UNFOCUSED_VIEW | WidgetState::HOVER),
+                "showcase",
+            ))
+            .colors(stated_claim(
+                "text",
+                "list.item_label(UNFOCUSED_VIEW).color",
+                text_color_of(&r.list.item_label(WidgetState::UNFOCUSED_VIEW)),
+                "showcase",
+            ))
+            .colors(stated_claim(
+                "hovered text",
+                "list.item_label(UNFOCUSED_VIEW|HOVER).color",
+                state_text_color_of(
+                    &r.list
+                        .item_label(WidgetState::UNFOCUSED_VIEW | WidgetState::HOVER),
+                ),
+                "showcase",
+            )),
+    }
+}
+
+/// A row of the List drawn by `native_theme_gpui::widgets::ListRow` under the
+/// installed 0.8.0 theme `r`, reading `label`, in `state`, an alternate row
+/// where `alternate`, in a view without the focus where `unfocused`, the
+/// List's current row where `current`, a disabled row, never selected,
+/// where `disabled`: what the row paints at its state, from the homes
+/// `ListRowLook::of` reads.
+#[cfg(feature = "widgets")]
+pub fn native_list_row(
+    r: &NtTheme,
+    label: &str,
+    state: ListRowState,
+    alternate: bool,
+    unfocused: bool,
+    current: bool,
+    disabled: bool,
+) -> WidgetInfo {
+    let selected = !disabled
+        && matches!(
+            state,
+            ListRowState::Selected | ListRowState::SelectedRightClicked
+        );
+    let info = WidgetInfo::new("ListRow").variant(match state {
+        _ if disabled => format!("{label}, disabled"),
+        ListRowState::Idle => label.to_string(),
+        ListRowState::Selected => format!("{label}, selected"),
+        ListRowState::RightClicked => format!("{label}, right-clicked"),
+        ListRowState::SelectedRightClicked => format!("{label}, selected and right-clicked"),
+    });
+    let info = if disabled {
+        disabled_row_claims(info, r, unfocused)
+    } else {
+        list_row_claims(info, r, selected, unfocused)
+    };
+    let info = if alternate {
+        info.config("alternate fill", "list.row's fill for an alternate row, over the whole of the row's rectangle: the theme alternates rows (list.alternate_rows true), and this is an odd one (native-theme-gpui/widgets/list_row.rs, ListRow::alternate)")
+    } else {
+        info
+    };
+    let info = if matches!(
+        state,
+        ListRowState::RightClicked | ListRowState::SelectedRightClicked
+    ) {
+        info.not_themeable("right-click", "nothing of its own: the model states no right-clicked state, and a Qt view's press selects the row (native-theme-gpui/widgets/list_row.rs, ListRow)")
+    } else {
+        info
+    };
+    let info = if current && !unfocused && !selected {
+        let info = if disabled {
+            info.colors(edge_claim(
+                "current item's frame",
+                "list.item_focus(FOCUSED|DISABLED).stroke.color",
+                state_stroke_color_of(
+                    &r.list
+                        .item_focus(WidgetState::FOCUSED | WidgetState::DISABLED),
+                ),
+                stroke_width_of(
+                    &r.list
+                        .item_focus(WidgetState::FOCUSED | WidgetState::DISABLED),
+                ),
+                "showcase",
+            ))
+        } else {
+            info.colors(edge_claim(
+                "current item's frame",
+                "list.item_focus(FOCUSED).stroke.color",
+                state_stroke_color_of(&r.list.item_focus(WidgetState::FOCUSED)),
+                stroke_width_of(&r.list.item_focus(WidgetState::FOCUSED)),
+                "showcase",
+            ))
+        };
+        info.config("current item", "the List's current row, kept apart from its selection as a Qt view keeps its current index: the first enabled row when the List takes the focus with none (not by a press below the rows or on a disabled row), the row chosen by a click or a key, kept when Control and Space or Control and a press unselect it; the keys move it, over the disabled row, and select the row they reach, Page Up and Page Down by the rows wholly in view less one (support.rs, list_key; native-theme-gpui/widgets/current_item.rs, CurrentItem); framed while the List has the focus: list.item_focus at the row's state with FOCUSED, its fill and line in the row's rectangle inset by its margin, with its corners, over the highlight (kde-more.md K267, K271, K275; native-theme-gpui/widgets/list_row.rs, ListRow::current)")
+    } else {
+        info
+    };
+    let click = if disabled {
+        "gives the List the focus, nothing else"
+    } else {
+        "selects the row"
+    };
+    info.config("highlight", "list.highlight at the row's state, inset in the row's rectangle by its margin, with its corners and its line, hovered and pressed while the pointer is on the row; the row's height, padding and font are list.row(NONE)'s and list.item_label(NONE)'s, so no state changes its size (native-theme-gpui/widgets/list_row.rs, ListRow)")
+        .instance("right margin", LIST_OWN_BAR_ROOM)
+        .instance("click", click)
 }
 
 /// The Tree, with the box around it that is its frame. Its geometry line is
@@ -986,7 +1689,7 @@ pub fn tree_row(
     } else {
         ListRowState::Idle
     };
-    list_item(t, label, state, styled, gutter)
+    list_item(t, label, state, styled, scrollbar_room(styled, gutter))
         .not_themeable("right-click", "not followed here: Tree tells the row's builder whether the row is selected and nothing else (gpui-component/tree.rs, Tree::new), and marks a right-clicked row after it is built (gpui-component/tree.rs, RenderOnce for Tree). A right-clicked row paints no hover fill and gains a 1px selection outline, over the selected fill when it is selected (list/list_item.rs, ListItem::render); the showcase's hover text and outline, built before the mark, still show under the pointer")
         .instance("click", "a full click, the press released on the row, selects it and opens or closes a folder; a press dragged off the row does neither (gpui-base/tree.rs, TreeState::on_entry_click)")
 }
@@ -1056,7 +1759,7 @@ fn bubble_colours(t: &Theme, kind: BubbleKind) -> Vec<ColorClaim> {
             ),
         ],
         // `mix_oklab`'s factor is the first colour's share (theme/color.rs:
-        // 44-49), and the arm picks it by the mode (bubble.rs:230).
+        // 44-49), and the arm picks it by the mode (bubble.rs:236).
         BubbleKind::Tinted => vec![
             if t.is_dark() {
                 claim(
@@ -1109,27 +1812,27 @@ fn bubble_colours(t: &Theme, kind: BubbleKind) -> Vec<ColorClaim> {
                 "gpui-component/bubble.rs:247",
             ),
         ],
-        // The semantic tokens name danger destructive (theme/mod.rs:542); the
+        // The semantic tokens name danger destructive (theme/mod.rs:563); the
         // Destructive arm reads it at a share picked by the mode
-        // (bubble.rs:244-249).
+        // (bubble.rs:250-255).
         BubbleKind::Destructive => vec![
             if t.is_dark() {
                 claim(
-                    "bg, destructive at 20% (bubble.rs:244)",
+                    "bg, destructive at 20% (bubble.rs:250)",
                     "danger",
                     t.danger.opacity(0.2),
                     "gpui-component/theme/mod.rs:563",
                 )
             } else {
                 claim(
-                    "bg, destructive at 10% (bubble.rs:244)",
+                    "bg, destructive at 10% (bubble.rs:250)",
                     "danger",
                     t.danger.opacity(0.1),
                     "gpui-component/theme/mod.rs:563",
                 )
             },
             claim(
-                "text, destructive (bubble.rs:249)",
+                "text, destructive (bubble.rs:255)",
                 "danger",
                 t.danger,
                 "gpui-component/theme/mod.rs:563",
@@ -1173,10 +1876,10 @@ pub fn message(t: &Theme, outgoing: bool, sender: &str, text: &str) -> WidgetInf
             },
             ..c
         }))
-        .instance("bubble", format!("{}, at the {place} of the row. MessageContent::bubble takes the Bubble itself, so it reports through the Message (message.rs, MessageContent::bubble)", kind.name()))
+        .instance("bubble", format!("{}, at the {place} of the row. MessageContent::bubble takes the Bubble itself, so it reports through the Message (gpui-component/message.rs, MessageContent::bubble)", kind.name()))
         .not_themeable("bubbles", "a Message delegates its bubble to Bubble, so the fill is Bubble's and the citations point there")
-        .not_themeable("slot gap", "rems(0.625) -- the platform's font, not a literal -- and settable: Message applies the caller's refinement last, and the stack takes Message::with_stack_style. Only the 0.5rem between avatar and content is out of reach (message.rs, Message::render)")
-        .not_themeable("avatar", "a shared size-8 minimum, kept flush with the bubble's bottom edge (message.rs, the avatar slot's RenderOnce: min_w_8, self_end), coloured like the Avatar panel's: OKLCH literals hashed from the sender's initials, not theme colours. The Avatar reports itself")
+        .not_themeable("slot gap", "rems(0.625) -- the platform's font, not a literal -- and settable: Message applies the caller's refinement last, and the stack takes Message::with_stack_style. Only the 0.5rem between avatar and content is out of reach (gpui-component/message.rs, Message::render)")
+        .not_themeable("avatar", "a shared size-8 minimum, kept flush with the bubble's bottom edge (gpui-component/message.rs, the avatar slot's RenderOnce: min_w_8, self_end), coloured like the Avatar panel's: OKLCH literals hashed from the sender's initials, not theme colours. The Avatar reports itself")
         .instance("sender", sender.to_string())
         .instance("text", text.to_string())
 }
@@ -1201,19 +1904,19 @@ pub fn message_scroller(t: &Theme, messages: usize) -> WidgetInfo {
             "jump button",
             "background",
             t.background,
-            "gpui-component/message_scroller.rs:640",
+            "gpui-component/message_scroller.rs:672",
         ))
         .color(claim(
             "jump button edge",
             "border",
             t.border,
-            "gpui-component/message_scroller.rs:639",
+            "gpui-component/message_scroller.rs:671",
         ))
         .color(claim(
             "jump button icon",
             "foreground",
             t.foreground,
-            "gpui-component/message_scroller.rs:641",
+            "gpui-component/message_scroller.rs:673",
         ))
         .color(claim("frame", "border", t.border, "showcase"))
         .not_themeable("jump button", "appears once the user scrolls away from the tail, fading over a 200ms module const rather than the theme's motion tokens (message_scroller.rs, JUMP_BUTTON_TRANSITION)")
@@ -1247,29 +1950,29 @@ pub fn attachment(
             t.foreground,
             "gpui-component/attachment.rs:434",
         ));
-    // The semantic tokens name danger destructive (theme/mod.rs:542); a
+    // The semantic tokens name danger destructive (theme/mod.rs:563); a
     // failed card reads it at full strength and at 10%.
     let info = if status == AttachmentStatus::Failed {
         info.color(claim(
-            "border, destructive (attachment.rs:426-427)",
+            "border, destructive (attachment.rs:427-428)",
             "danger",
             t.danger,
             "gpui-component/theme/mod.rs:563",
         ))
         .color(claim(
-            "media bg, destructive at 10% (attachment.rs:841-842)",
+            "media bg, destructive at 10% (attachment.rs:846-847)",
             "danger",
             t.danger.opacity(0.1),
             "gpui-component/theme/mod.rs:563",
         ))
         .color(claim(
-            "status glyph, upstream's Ban, destructive (attachment.rs:801, 846-847)",
+            "status glyph, upstream's Ban, destructive (attachment.rs:806, 851-852)",
             "danger",
             t.danger,
             "gpui-component/theme/mod.rs:563",
         ))
         .color(claim(
-            "description, destructive (attachment.rs:1142-1143)",
+            "description, destructive (attachment.rs:1150-1151)",
             "danger",
             t.danger,
             "gpui-component/theme/mod.rs:563",

@@ -260,11 +260,6 @@ impl WidgetInfo {
         self.variant = Some(variant.into());
         self
     }
-    /// The widget is the element `id` of docs/showcase-elements.toml.
-    pub fn listed(mut self, id: &'static str) -> Self {
-        self.listed = Some(id);
-        self
-    }
     pub fn color(mut self, claim: ColorClaim) -> Self {
         self.colors.push(claim);
         self
@@ -419,12 +414,28 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
         "the padding sides card.container(NONE) states, its corner radius and its stroke where it states them, and card.container(NONE).fill -- refined last, so the radius, the edge and the fill drawn are the card's, not upstream's radius or the Fill variant's group_box token (group_box.rs, GroupBox); where the theme states no corners or no stroke, the refinement sets none, and the GroupBox keeps upstream's",
     ),
     (
+        "group_box",
+        "a frame round the title and the content of a Normal GroupBox, which draws nothing of its own (gpui-component/group_box.rs, RenderOnce for GroupBox): group_box.container(NONE)'s fill, line, corners and shadows on the box; group_box.title(NONE)'s family, size, weight and style, its line and its colour on the title, aligned as group_box.title_align says, group_box.title_padding from the line and from the content; the container's padding round the content, its top side the title's where there is a title. What the theme leaves unstated stays the GroupBox's",
+    ),
+    (
+        "tag",
+        "tag.container(NONE)'s fill, line, corners, shadows and padding sides and tag.label(NONE)'s family, size, weight and style, its line and its colour, each where stated, over the variant's: the Tag refines the caller's style last (gpui-component/tag.rs, RenderOnce for Tag)",
+    ),
+    (
+        "status_tag",
+        "badge.container's fill, line, corners, shadows and padding sides of the status kind and badge.label's family, size, weight and style, its line and its colour, each where stated, over the variant's: the Tag refines the caller's style last (gpui-component/tag.rs, RenderOnce for Tag)",
+    ),
+    (
+        "sidebar",
+        "sidebar.width as the Sidebar's expanded width, in logical pixels; where the theme states none, the refinement sets none, and the Sidebar keeps upstream's DEFAULT_WIDTH (gpui-component/sidebar/mod.rs, RenderOnce for Sidebar)",
+    ),
+    (
         "accordion_title",
         "expander.header(NONE).min_size[1] as the title row's height, and expander.header_label(NONE).color over the foreground upstream sets on an open item's title row first; a closed one's sets none (gpui-component/accordion.rs, AccordionItem::render)",
     ),
     (
         "accordion",
-        "expander.container(NONE).stroke.color on the Accordion's card and on each item's line under it, over the border token upstream draws both in first (gpui-component/accordion.rs, RenderOnce for Accordion and AccordionItem::render), and a width of 0 where the stroke is stated as none. A stated visible width is not set: the one refinement lands on the Accordion, edged on every side, and on each AccordionItem, edged only at the bottom and not the last (gpui-component/accordion.rs:108-114, :380-384), so a width on every side would frame each item, and upstream's border_1 and border_b_1 stand (native-theme-gpui mapping/builders.rs, accordion; the crate README, Limits)",
+        "expander.container(NONE).stroke.color on the Accordion's card and on each item's line under it, over the border token upstream draws both in first (gpui-component/accordion.rs, RenderOnce for Accordion and AccordionItem::render), and a width of 0 where the stroke is stated as none. A stated visible width is not set: the one refinement lands on the Accordion, edged on every side, and on each AccordionItem, edged only at the bottom and not the last (gpui-component/accordion.rs:116-122, :406-410), so a width on every side would frame each item, and upstream's border_1 and border_b_1 stand (native-theme-gpui mapping/builders.rs, accordion; the crate README, Limits)",
     ),
     (
         "accordion_hover",
@@ -432,7 +443,7 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
     ),
     (
         "title_bar",
-        "window.title(normal)'s family, size, weight and style, and its colour, and typography.line_height_multiplier as the line height -- upstream sets no text colour on the bar, so the colour displaces nothing (title_bar.rs, RenderOnce for TitleBar). The window controls set foreground on their own elements, out of its reach (title_bar.rs, RenderOnce for ControlIcon)",
+        "window.title(normal)'s family, size, weight and style, and its colour, and typography.line_height_multiplier as the line height -- the colour displaces the foreground upstream sets on the bar before it refines, and the window controls inherit it, drawing their icons at rest in it; hovered and pressed, they set their own (title_bar.rs, RenderOnce for TitleBar and RenderOnce for WindowControl)",
     ),
     (
         "title_bar_inactive",
@@ -440,7 +451,15 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
     ),
     (
         "editor",
-        "typography.line_height_multiplier as the line height, over the relative(1.5) upstream's Editor sets on its Input first: the Editor refines the caller's style last (input/editor.rs, Editor::render). Its font is the mono font the theme sets, mono_font_family at mono_font_size, typography.monospace's family and size (native-theme-gpui native-theme-gpui/mapping.rs, theme_scalars)",
+        "typography.monospace's stated line as the line height, in logical pixels, else typography.line_height_multiplier, over the relative(1.5) upstream's Editor sets on its Input first: the Editor refines the caller's style last (input/editor.rs, Editor::render). Its font is the mono font the theme sets, mono_font_family at mono_font_size, typography.monospace's family and size (native-theme-gpui native-theme-gpui/mapping.rs, theme_scalars)",
+    ),
+    (
+        "inline_code",
+        "the fill the connector installs as muted, a code block's fill (gpui-component/text/mod.rs, with_code_background), over upstream's accent, through TextView::inline_code_style (gpui-component/text/compat.rs); list markers and blockquotes stay upstream's, as no platform states them",
+    ),
+    (
+        "input_token",
+        "an unselected InputToken chip's paint through Styled (gpui-component/input/token.rs, InputToken::render, which refines the caller's style last): tag.container(NONE)'s fill, line and corners and tag.label(NONE)'s colour, each where stated, over upstream's muted, border, radius and foreground; a selected chip keeps upstream's selection",
     ),
     (
         "link",
@@ -448,7 +467,7 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
     ),
     (
         "button",
-        "button.body(NONE).min_size[1] by the control-height rule (typography.line_height_multiplier as the line height; the stated height at a text scale of 1 or less, a minimum with an automatic height above 1; where the theme states none, upstream's height, or an automatic one where it states a top or bottom padding, so that padding is drawn), button.body(NONE).min_size[0], the padding sides button.body(NONE) states, its corner radius, stroke width and stroke colour, and button.label(NONE).weight but not its size (v0.5.8 spec §9.2)",
+        "button.body(NONE).min_size[1], or the line, the vertical padding and the stroke the theme states where they come to more, by the control-height rule (the text's stated line as the line height, else typography.line_height_multiplier; the stated height at a text scale of 1 or less, a minimum with an automatic height above 1; where the theme states none, upstream's height, or an automatic one where it states a top or bottom padding, so that padding is drawn), button.body(NONE).min_size[0], the padding sides button.body(NONE) states, its corner radius, stroke width and stroke colour, and button.label(NONE).weight but not its size (v0.5.8 spec §9.2)",
     ),
     (
         "button_label",
@@ -515,11 +534,15 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
     ),
     (
         "dialog",
-        "the padding sides dialog.panel states (an unstated side keeps upstream's 16px; upstream also spaces the sections by max(top, 8px) and a DialogContent by the bottom padding), dialog.panel.min_size[0] as the least width, which the width upstream sets after the refinement keeps, min_size[1], max_size[1], its corner radius, and dialog.panel.fill and dialog.panel.stroke.color at dialog.panel.stroke.width over the window's background and border upstream paints the surface with first; the max_size[1] does not reach upstream's Dialog, which sets its own max_h after the refinement (dialog/dialog.rs, RenderOnce for Dialog)",
+        "the padding sides dialog.panel states (an unstated side keeps upstream's 16px; upstream also spaces the sections by max(top, 8px) and a DialogContent by the bottom padding), dialog.panel.min_size[0] as the least width, which the width upstream sets after the refinement keeps, min_size[1], max_size[1], its corner radius, and dialog.panel.fill and dialog.panel.stroke.color at dialog.panel.stroke.width over the window's background and border upstream paints the surface with first, and dialog.panel's shadows where stated in place of upstream's dialog_shadow; the max_size[1] does not reach upstream's Dialog, which sets its own max_h after the refinement (dialog/dialog.rs, RenderOnce for Dialog)",
     ),
     (
         "dialog_entrance",
         "dialog.entrance as the nearest entrance gpui-component draws, through Dialog::entrance and AlertDialog::entrance: DialogEntrance::Fade, a fade in place, for scale_fade, fade_rise and fade, and DialogEntrance::None for none. scale_fade loses its scale, since gpui-component has no scaling entrance, and fade_rise its rise, since FadeSlide settles from just above the dialog's place instead (dialog/entrance.rs, DialogEntrance; dialog/dialog.rs, Dialog::entrance)",
+    ),
+    (
+        "dialog_placement",
+        "dialog.placement: centred, through Dialog::centered and AlertDialog::centered, in place of upstream's tenth of the window down; nothing where the theme states none (dialog/dialog.rs, Dialog::centered)",
     ),
     (
         "dialog_footer",
@@ -578,11 +601,11 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
     ),
     (
         "input",
-        "input.field(NONE).min_size[1] by the control-height rule (typography.line_height_multiplier as the line height; the stated height at a text scale of 1 or less, a minimum with an automatic height above 1; upstream's height where the theme states none), the padding sides input.field(NONE) states -- which reach the field, because upstream pads it before the refinement (input/input.rs, Input::render: input_px then refine_style) --, its corner radius and stroke width, and input.text(NONE)'s font including its colour -- the root sets foreground before the refinement and the editor paints the field's text in the root's, so foreground without it (gpui-component/input/input.rs:950, text_color; gpui-base/input/base/element.rs, prepaint)",
+        "input.field(NONE).min_size[1], or the line, the vertical padding and the stroke the theme states where they come to more, by the control-height rule (the text's stated line as the line height, else typography.line_height_multiplier; that height at a text scale of 1 or less, a minimum with an automatic height above 1; upstream's height where the theme states none), the padding sides input.field(NONE) states -- which reach the field, because upstream pads it before the refinement (input/input.rs, Input::render: input_px then refine_style) --, its corner radius and stroke width, and input.text(NONE)'s font including its colour -- the root sets foreground before the refinement and the editor paints the field's text in the root's, so foreground without it (gpui-component/input/input.rs:957, text_color; gpui-base/input/base/element.rs, prepaint)",
     ),
     (
         "input_height",
-        "input.field(NONE).min_size[1] by the control-height rule geometry::input applies (typography.line_height_multiplier as the line height; the stated height at a text scale of 1 or less, a minimum with an automatic height above 1), and nothing else of geometry::input",
+        "input.field(NONE).min_size[1], or the line, the vertical padding and the stroke the theme states where they come to more, by the control-height rule geometry::input applies (the text's stated line as the line height, else typography.line_height_multiplier; that height at a text scale of 1 or less, a minimum with an automatic height above 1), and nothing else of geometry::input",
     ),
     (
         "input_fill",
@@ -606,11 +629,11 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
     ),
     (
         "select",
-        "combo_box.field(NONE).min_size[1] by the control-height rule (typography.line_height_multiplier as the line height; the stated height itself at a text scale of 1 or less, and a minimum with an automatic height above 1; upstream's height where the theme states none), combo_box.field(NONE).min_size[0] as the least width, the padding sides combo_box.field(NONE) states -- but not the right side where combo_box.arrow_area_width is stated: the platform measures it to an arrow column the trigger does not have, its caret sitting inside the padded row, so upstream's own right padding stands --, its corner radius and stroke width, and combo_box.label(NONE)'s font -- and, unlike geometry::combobox, its colour as well (native-theme-gpui/mapping/geometry.rs, select)",
+        "combo_box.field(NONE).min_size[1], or the line, the vertical padding and the stroke the theme states where they come to more, by the control-height rule (the label's stated line as the line height, else typography.line_height_multiplier; that height itself at a text scale of 1 or less, and a minimum with an automatic height above 1; upstream's height where the theme states none), combo_box.field(NONE).min_size[0] as the least width, the padding sides combo_box.field(NONE) states -- but not the right side where combo_box.arrow_area_width is stated: the platform measures it to an arrow column the trigger does not have, its caret sitting inside the padded row, so upstream's own right padding stands --, its corner radius and stroke width, and combo_box.label(NONE)'s font -- and, unlike geometry::combobox, its colour as well (native-theme-gpui/mapping/geometry.rs, select)",
     ),
     (
         "combobox",
-        "combo_box.field(NONE).min_size[1] by the control-height rule (typography.line_height_multiplier as the line height; the stated height itself at a text scale of 1 or less, and a minimum with an automatic height above 1; upstream's height where the theme states none), combo_box.field(NONE).min_size[0] as the least width, the padding sides combo_box.field(NONE) states -- but not the right side where combo_box.arrow_area_width is stated: the platform measures it to an arrow column the trigger does not have, its caret sitting inside the padded row, so upstream's own right padding stands --, its corner radius and stroke width, and combo_box.label(NONE)'s family, size, weight and style but not its colour (native-theme-gpui/mapping/geometry.rs, combobox)",
+        "combo_box.field(NONE).min_size[1], or the line, the vertical padding and the stroke the theme states where they come to more, by the control-height rule (the label's stated line as the line height, else typography.line_height_multiplier; that height itself at a text scale of 1 or less, and a minimum with an automatic height above 1; upstream's height where the theme states none), combo_box.field(NONE).min_size[0] as the least width, the padding sides combo_box.field(NONE) states -- but not the right side where combo_box.arrow_area_width is stated: the platform measures it to an arrow column the trigger does not have, its caret sitting inside the padded row, so upstream's own right padding stands --, its corner radius and stroke width, and combo_box.label(NONE)'s family, size, weight and style but not its colour (native-theme-gpui/mapping/geometry.rs, combobox)",
     ),
     (
         "combo_box_fill",
@@ -734,7 +757,7 @@ pub fn own_icons(icons: &str) -> String {
 /// `FocusIndicator`: `PartStyle.focus`), that it is not mapped:
 /// gpui-component draws its own ring round the widget, from `ThemeColor`
 /// ring, the global ring's colour, and takes no ring of a part's
-/// (gpui-component/styled.rs:179-184, focus_ring_style; :261-309,
+/// (gpui-component/styled.rs:181-186, focus_ring_style; :263-323,
 /// focus_style), so the part's own is drawn nowhere (0.8.0 spec §10, rule 0).
 /// Where `keyboard_only`, the widget is one of gpui-component's that draw
 /// their ring only while the last input was the keyboard (a `Button`,
@@ -757,7 +780,7 @@ pub fn own_ring_not_drawn(
         part,
         home,
         &format!(
-            "which gpui cannot hand to gpui-component: the widget draws its own ring, ThemeColor ring 3px wide at alpha 0.5, the global ring's colour (gpui-component/styled.rs:179-184, focus_ring_style; :261-309, focus_style){when}"
+            "which gpui cannot hand to gpui-component: the widget draws its own ring, ThemeColor ring 3px wide at alpha 0.5, the global ring's colour (gpui-component/styled.rs:181-186, focus_ring_style; :263-323, focus_style){when}"
         ),
     )
 }
@@ -807,13 +830,41 @@ pub fn px_text(v: f32) -> String {
     s.trim_end_matches('0').trim_end_matches('.').to_string()
 }
 
+/// An icon's colour where a rule states it for the queried state, as
+/// [`icon_color_of`] reads it; `None` where none does and the colour at
+/// rest stays.
+#[cfg(feature = "widgets")]
+pub fn state_icon_color_of(icon: &native_theme::IconStyle) -> Option<Hsla> {
+    icon.from_state
+        .contains(native_theme::IconStated::COLOR)
+        .then(|| stated(icon.color))
+}
+
 /// An icon's colour of the installed 0.8.0 theme as gpui paints it
 /// ([`stated`]), `None` where the theme states none and the widget
 /// keeps the toolkit's own (0.8.0 spec §10, rule 0).
+#[cfg(feature = "widgets")]
 pub fn icon_color_of(icon: &native_theme::IconStyle) -> Option<Hsla> {
     icon.stated
         .contains(native_theme::IconStated::COLOR)
         .then(|| stated(icon.color))
+}
+
+/// Whether a theme-drawn widget draws `part`, read at `home`, with its text
+/// in `label`, read at `text`: the theme states the part, in a form gpui can
+/// draw, and the text's colour and font. Where it does not, gpui-component's
+/// own widget stands in.
+#[cfg(feature = "widgets")]
+pub fn part_drawn(
+    part: &native_theme::PartStyle,
+    home: &'static str,
+    label: &native_theme::TextStyle,
+    text: &'static str,
+) -> bool {
+    !part.stated.is_empty()
+        && native_theme_gpui::widgets::PartFrame::new(part, home).is_ok()
+        && native_theme_gpui::text_color_of(label).is_some()
+        && native_theme_gpui::label_font_unmapped(label, text).is_none()
 }
 
 /// The line box of a font line where a theme-drawn widget's label draws the

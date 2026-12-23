@@ -60,17 +60,21 @@ fn painted_rect(shapes: &[egui::Shape], rect: egui::Rect) -> Option<egui::epaint
 fn a_switch_track_stated_as_none_has_no_outline_and_no_fill() -> TestResult {
     use crate::switch::Look;
     let stock = Look::of(&patched(Preset::Material3, "")?).ok_or("stock material-3")?;
-    assert!(stock.unchecked_track_border_color.is_some(), "{stock:?}");
+    assert!(stock.lines.at(false).0.is_some(), "{stock:?}");
     let none =
         "[[widgets.switch.rules]]\nstates = []\ntrack.stroke = \"none\"\ntrack.fill = \"none\"\n";
     let look = Look::of(&patched(Preset::Material3, none)?).ok_or("patched material-3")?;
-    assert_eq!(look.unchecked_track_border_color, None);
+    assert_eq!(look.lines.at(false).0, None);
     assert_eq!(look.unchecked_background, egui::Color32::TRANSPARENT);
     let (parts, shapes) = drawn_switch(&patched_installed(Preset::Material3, none)?);
     let track = parts.get("track").ok_or("no track")?;
-    let rect = painted_rect(&shapes, track).ok_or("no track painted")?;
-    assert_eq!(rect.fill, egui::Color32::TRANSPARENT);
-    assert_eq!(rect.stroke, egui::Stroke::NONE);
+    let painted = painted_rect(&shapes, track);
+    assert!(
+        painted
+            .as_ref()
+            .is_none_or(|r| r.fill.a() == 0 && r.stroke.is_empty()),
+        "{painted:?}"
+    );
     Ok(())
 }
 
@@ -300,15 +304,17 @@ fn a_widgets_all_gradient_fill_is_reported_at_its_home() -> TestResult {
         );
     }
     let stock = NtTheme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
-    let r = NtTheme::preset(Preset::KdeBreeze)
-        .with_patch(patch)
-        .resolve(&ThemeContext::light());
+    let theme = NtTheme::preset(Preset::KdeBreeze).with_patch(patch);
+    let r = theme.resolve(&ThemeContext::light());
     assert!(crate::switch::Look::of(&stock).is_some());
     assert_eq!(crate::switch::Look::of(&r), None);
     assert!(crate::slider::Look::of(&stock).thumb_color.is_some());
     assert_eq!(crate::slider::Look::of(&r).thumb_color, None);
     assert_eq!(crate::fills_unmapped(&stock), Vec::new());
-    let notes = crate::fills_unmapped(&r);
+    let mut notes = crate::fills_unmapped(&r);
+    // the radio's circle and dot are its scope's cells', the atlas's to report
+    let atlas = super::atlas_of(&theme, |ctx| ctx);
+    notes.extend(atlas.notes().iter().cloned());
     for home in [
         "switch.track(CHECKED).fill",
         "slider.thumb(NONE).fill",
@@ -651,21 +657,15 @@ fn a_checked_switch_reads_its_checked_disabled_and_outlined_thumb() -> TestResul
     assert_eq!(look.disabled_checked_background, Some(blue));
     assert_eq!(look.disabled_checked_thumb_color, Some(red));
     assert!(look.disabled_thumb_color != Some(red), "{look:?}");
-    assert_eq!(look.checked_thumb_border_color, Some(green));
-    assert!(look.thumb_border_color != Some(green), "{look:?}");
+    assert_eq!(look.lines.at(true).1, Some(green));
+    assert!(look.lines.at(false).1 != Some(green), "{look:?}");
     let g = Geometry::of(&r).ok_or("no geometry")?;
     assert_eq!(g.checked_thumb_border, Some(2.0));
     let ctx = patched_installed(Preset::KdeBreeze, patch)?;
     let add = |ui: &mut egui::Ui| ui.add(Switch::new(&mut true));
     let _ = response(&ctx, at(1.0), add);
     let (out, _) = response(&ctx, at(1.0), add);
-    let thumb = flat(&out.shapes)
-        .into_iter()
-        .find_map(|s| match s {
-            egui::Shape::Circle(c) => Some(c),
-            _ => None,
-        })
-        .ok_or("no thumb drawn")?;
+    let thumb = circles(&out).into_iter().next().ok_or("no thumb drawn")?;
     assert_eq!(
         thumb.stroke,
         egui::Stroke::new(2.0, egui::Color32::from_rgb(0, 255, 0))
@@ -749,15 +749,11 @@ fn a_radio_styled_unlike_the_check_box_is_drawn_as_stated() -> TestResult {
     let drawn = |ctx: &egui::Context| {
         let add = |ui: &mut egui::Ui| ui.add(RadioButton::new(true, "Radio"));
         let _ = response(ctx, at(1.0), add);
-        let (out, _) = response(ctx, at(1.0), add);
+        let (out, r) = response(ctx, at(1.0), add);
         let shapes = flat(&out.shapes);
-        let circles: Vec<egui::epaint::CircleShape> = shapes
-            .iter()
-            .filter_map(|s| match s {
-                egui::Shape::Circle(c) => Some(*c),
-                _ => None,
-            })
-            .collect();
+        let place = Parts::of(&r).and_then(|parts| parts.get("indicator"));
+        let circle = place.map(|place| indicator::drawn(&out, place.center()));
+        let dot = indicator::dot(&out).map(|dot| dot.fill);
         let text = shapes.iter().find_map(|s| match s {
             egui::Shape::Text(t) => Some(
                 t.galley
@@ -770,7 +766,7 @@ fn a_radio_styled_unlike_the_check_box_is_drawn_as_stated() -> TestResult {
             ),
             _ => None,
         });
-        (circles, text)
+        (circle, dot, text)
     };
     let (green, red, blue, magenta) = (
         egui::Color32::from_rgb(0, 255, 0),
@@ -778,29 +774,23 @@ fn a_radio_styled_unlike_the_check_box_is_drawn_as_stated() -> TestResult {
         egui::Color32::from_rgb(0, 0, 255),
         egui::Color32::from_rgb(255, 0, 255),
     );
-    let (stock, stock_text) = drawn(&patched_installed(Preset::KdeBreeze, "")?);
-    let (circle, dot) = (
-        stock.first().ok_or("no circle")?,
-        stock.get(1).ok_or("no dot")?,
-    );
+    let (circle, dot, stock_text) = drawn(&patched_installed(Preset::KdeBreeze, "")?);
+    let circle = circle.ok_or("no circle")?;
     assert!(
-        circle.fill != green
-            && circle.stroke != egui::Stroke::new(2.0, red)
-            && dot.fill != blue
+        circle.fill != Some(green)
+            && circle.line != Some(egui::Stroke::new(2.0, red))
+            && dot.is_some_and(|dot| dot != blue)
             && stock_text != Some(magenta),
         "the check box's cell is the stated radio: the test proves nothing"
     );
     let patch = "[[widgets.radio.rules]]\nstates = []\nindicator.fill = \"#00ff00\"\n\
                  indicator.stroke = { width = 2.0, color = \"#ff0000\" }\n\
                  dot.fill = \"#0000ff\"\nlabel.color = \"#ff00ff\"\n";
-    let (patched, text) = drawn(&patched_installed(Preset::KdeBreeze, patch)?);
-    let (circle, dot) = (
-        patched.first().ok_or("no circle")?,
-        patched.get(1).ok_or("no dot")?,
-    );
-    assert_eq!(circle.fill, green);
-    assert_eq!(circle.stroke, egui::Stroke::new(2.0, red));
-    assert_eq!(dot.fill, blue);
+    let (circle, dot, text) = drawn(&patched_installed(Preset::KdeBreeze, patch)?);
+    let circle = circle.ok_or("no circle")?;
+    assert_eq!(circle.fill, Some(green));
+    assert_eq!(circle.line, Some(egui::Stroke::new(2.0, red)));
+    assert_eq!(dot, Some(blue));
     assert_eq!(text, Some(magenta));
     Ok(())
 }
@@ -825,13 +815,11 @@ fn a_disabled_radio_is_faded_by_its_stated_opacity() -> TestResult {
             )
         };
         let _ = response(&ctx, at(1.0), add);
-        let (out, _) = response(&ctx, at(1.0), add);
-        Ok(flat(&out.shapes)
-            .into_iter()
-            .find_map(|s| match s {
-                egui::Shape::Circle(c) => Some(c.fill),
-                _ => None,
-            })
+        let (out, r) = response(&ctx, at(1.0), add);
+        let place = Parts::of(&r).and_then(|parts| parts.get("indicator"));
+        let circle = place.map(|place| indicator::drawn(&out, place.center()));
+        Ok(circle
+            .and_then(|circle| circle.fill)
             .ok_or("no circle drawn")?)
     };
     let (quarter, half) = (circle("0.25")?, circle("0.5")?);
@@ -936,6 +924,97 @@ fn a_progress_bar_without_corners_or_outline_takes_the_themes_fill() -> TestResu
             .any(|s| matches!(s, egui::Shape::Rect(rect) if rect.fill == magenta)),
         "the bar is not filled in the theme's progress fill"
     );
+    Ok(())
+}
+
+/// A fill shorter than its two rounded ends keeps its shape and shows only as far as the
+/// progress goes; a longer one is not cut, and at 0 nothing is filled.
+#[test]
+fn a_short_progress_fill_is_clipped_to_its_value() -> TestResult {
+    let patch = "[[widgets.progress_bar.rules]]\nstates = []\nfill.fill = \"#ff00ff\"\n";
+    let magenta = egui::Color32::from_rgb(255, 0, 255);
+    let ctx = patched_installed(Preset::KdeBreeze, patch)?;
+    // the fill ends under its line where the line's alignment puts it (kde-more.md K215)
+    let fill = patched(Preset::KdeBreeze, patch)?
+        .progress_bar
+        .fill(native_theme_egui::native_theme::WidgetState::NONE);
+    let width = native_theme_egui::stroke_width_of(&fill).ok_or("no fill line")?;
+    let inset = crate::indicator::under_line(&fill) * width;
+    // the two ends of 3 px each take 6 px of the 200
+    for (progress, drawn, shown) in [(0.0, 6.0, 0.0), (0.01, 6.0, 2.0), (0.5, 100.0, 100.0)] {
+        let add = |ui: &mut egui::Ui| ui.add(ProgressBar::new(progress).desired_width(200.0));
+        let _ = response(&ctx, at(1.0), add);
+        let (out, r) = response(&ctx, at(1.0), add);
+        let (clip, rect) = out
+            .shapes
+            .iter()
+            .find_map(|s| {
+                flat(std::slice::from_ref(s))
+                    .into_iter()
+                    .find_map(|shape| match shape {
+                        egui::Shape::Rect(rect) if rect.fill == magenta => Some(rect.rect),
+                        _ => None,
+                    })
+                    .map(|rect| (s.clip_rect, rect))
+            })
+            .ok_or("no fill")?;
+        assert_eq!(rect.width(), drawn - 2.0 * inset, "{progress}");
+        let seen = clip.intersect(rect).width().max(0.0);
+        let want = (f32::min(shown, drawn - inset) - inset).max(0.0);
+        assert!((seen - want).abs() < 0.01, "{progress}: {seen}");
+        let parts = Parts::of(&r).ok_or("no parts")?;
+        let part = parts.get("fill").ok_or("no fill part")?.width();
+        assert!((part - shown).abs() < 0.01, "{progress}: {part}");
+    }
+    Ok(())
+}
+
+/// A progress bar's track stroked on one side alone, 1 and 2 px wide, is that line along that
+/// side inside the bar and no outline round it (0.8.3 spec, the egui part, E8).
+#[test]
+fn a_progress_bar_track_lined_on_one_side_has_that_line_alone() -> TestResult {
+    let magenta = egui::Color32::from_rgb(255, 0, 255);
+    for (i, side) in ["top", "right", "bottom", "left"].into_iter().enumerate() {
+        for width in [1.0_f32, 2.0] {
+            let sides = ["top", "right", "bottom", "left"].map(|s| {
+                if s == side {
+                    format!("{s} = {{ width = {width:.1}, paint = \"#ff00ff\" }}")
+                } else {
+                    format!("{s} = {{ width = 0.0, paint = \"none\" }}")
+                }
+            });
+            let patch = format!(
+                "[[widgets.progress_bar.rules]]\nstates = []\ntrack.stroke = {{ {} }}\n",
+                sides.join(", ")
+            );
+            let ctx = patched_installed(Preset::KdeBreeze, &patch)?;
+            let add = |ui: &mut egui::Ui| ui.add(ProgressBar::new(0.4).desired_width(200.0));
+            let _ = response(&ctx, at(1.0), add);
+            let (out, r) = response(&ctx, at(1.0), add);
+            let lines: Vec<egui::Rect> = flat(&out.shapes)
+                .into_iter()
+                .filter_map(|s| match s {
+                    egui::Shape::Rect(rect) if rect.fill == magenta => Some(rect.rect),
+                    _ => None,
+                })
+                .collect();
+            let bar = r.rect;
+            let (x, y) = (bar.x_range(), bar.y_range());
+            let band = match i {
+                0 => egui::Rect::from_x_y_ranges(x, bar.top()..=bar.top() + width),
+                1 => egui::Rect::from_x_y_ranges(bar.right() - width..=bar.right(), y),
+                2 => egui::Rect::from_x_y_ranges(x, bar.bottom() - width..=bar.bottom()),
+                _ => egui::Rect::from_x_y_ranges(bar.left()..=bar.left() + width, y),
+            };
+            assert_eq!(lines, vec![band], "{width} px on the {side}");
+            assert!(
+                !flat(&out.shapes)
+                    .into_iter()
+                    .any(|s| matches!(s, egui::Shape::Rect(rect) if rect.stroke.color == magenta)),
+                "{width} px on the {side}: an outline round the bar"
+            );
+        }
+    }
     Ok(())
 }
 
@@ -1058,9 +1137,21 @@ fn a_slider_fill_egui_cannot_paint_is_egui_s_own() -> TestResult {
     let (rest, trailing) = own.get().ok_or("no scope")?;
     let parts = Parts::of(&r).ok_or("no parts")?;
     let shapes = flat(&out.shapes);
-    let rail = painted_rect(&shapes, parts.get("track").ok_or("no rail")?).ok_or("no rail")?;
+    // a part's fill, inside its rectangle: under kde-breeze's line it ends at the line's centre
+    // (kde-more.md K215)
+    let filled_in = |rect: egui::Rect| {
+        shapes.iter().find_map(|s| match s {
+            egui::Shape::Rect(r)
+                if rect.contains_rect(r.rect) && r.fill != egui::Color32::TRANSPARENT =>
+            {
+                Some(r.clone())
+            }
+            _ => None,
+        })
+    };
+    let rail = filled_in(parts.get("track").ok_or("no rail")?).ok_or("no rail")?;
     assert_eq!(rail.fill, rest);
-    let fill = painted_rect(&shapes, parts.get("fill").ok_or("no fill")?);
+    let fill = filled_in(parts.get("fill").ok_or("no fill")?).filter(|f| f.fill != rest);
     assert_eq!(fill.is_some(), trailing, "{fill:?}");
     let knob = shapes
         .iter()
@@ -1126,6 +1217,31 @@ fn a_segmented_control_paints_its_dividers_in_the_separator_fill() -> TestResult
         painted,
         "no divider painted in the separator fill at {divider:?}"
     );
+    Ok(())
+}
+
+/// Where the theme states the space between two segments (`segmented_control.segment_gap`;
+/// kde-breeze's -1, K19), they meet in their own lines: no divider is recorded and none painted,
+/// even one that would be wide and filled.
+#[test]
+fn segments_with_a_stated_gap_have_no_divider() -> TestResult {
+    let magenta = egui::Color32::from_rgb(255, 0, 255);
+    let wide = "[widgets.segmented_control]\nseparator_width = 2.0\n\
+                [[widgets.segmented_control.rules]]\nstates = []\nseparator.fill = \"#ff00ff\"\n";
+    for patch in ["", wide] {
+        let ctx = patched_installed(Preset::KdeBreeze, patch)?;
+        let add = |ui: &mut egui::Ui| ui.add(SegmentedControl::new(&mut 1, ["Day", "Week"]));
+        let _ = response(&ctx, at(1.0), add);
+        let (out, r) = response(&ctx, at(1.0), add);
+        let parts = Parts::of(&r).ok_or("no parts")?;
+        assert_eq!(parts.get("divider_0"), None, "{patch}");
+        assert!(parts.get("segment_1").is_some(), "{patch}: {parts:?}");
+        let painted = out.shapes.iter().any(|clipped| match &clipped.shape {
+            egui::Shape::Rect(s) => s.fill == magenta,
+            _ => false,
+        });
+        assert!(!painted, "{patch}: a divider painted");
+    }
     Ok(())
 }
 
@@ -1374,11 +1490,13 @@ fn the_expander_header_grows_by_its_stated_line_height() -> TestResult {
     Ok(())
 }
 
-/// A stated arrow colour fills the arrow, on the painted header and on egui's own, and a
-/// stated arrow size is the painted arrow's box.
+/// A stated arrow colour strokes the arrow, the theme's mark (a mesh of its own, E12) or the
+/// chevron, on the painted header and on egui's own, and a stated arrow size is the painted
+/// arrow's box.
 #[test]
 fn an_expander_arrow_takes_its_stated_colour_and_size() -> TestResult {
-    use crate::expander::{Layout, Look};
+    use crate::expander::Layout;
+    use native_theme_egui::native_theme::WidgetState;
     let magenta = egui::Color32::from_rgb(255, 0, 255);
     let patch = "[[widgets.expander.rules]]\nstates = []\narrow.color = \"#ff00ff\"\n\
                  arrow.size = 23.0\n";
@@ -1386,7 +1504,7 @@ fn an_expander_arrow_takes_its_stated_colour_and_size() -> TestResult {
     for &preset in Preset::ALL {
         let stock = patched(preset, "")?;
         assert_ne!(
-            Look::of(&stock).arrow_color,
+            crate::reads::icon(&stock.expander.arrow(WidgetState::NONE)),
             Some(magenta),
             "{preset:?}: the stated colour is the preset's: the test proves nothing"
         );
@@ -1396,11 +1514,12 @@ fn an_expander_arrow_takes_its_stated_colour_and_size() -> TestResult {
             "{preset:?}: the stated size is the preset's: the test proves nothing"
         );
         let (out, _, parts) = drawn_expander(&patched_installed(preset, patch)?);
-        let filled = flat(&out.shapes).iter().any(|s| match s {
-            egui::Shape::Path(p) => p.fill == magenta,
+        let stroked = flat(&out.shapes).iter().any(|s| match s {
+            egui::Shape::Path(p) => p.stroke.color == egui::epaint::ColorMode::Solid(magenta),
+            egui::Shape::Mesh(m) => m.vertices.iter().any(|v| v.color == magenta),
             _ => false,
         });
-        assert!(filled, "{preset:?}: no arrow filled in the stated colour");
+        assert!(stroked, "{preset:?}: no arrow stroked in the stated colour");
         if Layout::of(&patched(preset, patch)?).lays_out() {
             painted += 1;
             let arrow = parts.get("arrow").ok_or("no arrow")?;
@@ -1411,6 +1530,69 @@ fn an_expander_arrow_takes_its_stated_colour_and_size() -> TestResult {
         painted > 0,
         "no preset paints its header: the test proves nothing"
     );
+    Ok(())
+}
+
+/// The expander's frame, header, title and arrow are drawn as the theme states them for the
+/// header's state: disabled, with the pointer on it and off, on the painted header and on egui's
+/// own, and the arrow under the pointer of an enabled one.
+#[test]
+fn an_expander_is_drawn_in_its_headers_state() -> TestResult {
+    use native_theme_egui::native_theme::WidgetState;
+    let patch = "[widgets.expander]\nframe_enabled = true\n\
+                 [[widgets.expander.rules]]\nstates = [\"hover\"]\narrow.color = \"#00ff00\"\n\
+                 [[widgets.expander.rules]]\nstates = [\"disabled\"]\narrow.color = \"#ff00ff\"\n\
+                 header_label.color = \"#0000ff\"\nheader.fill = \"#ffff00\"\n\
+                 container.fill = \"#00ffff\"\n";
+    let own = NtTheme::preset(Preset::KdeBreeze).with_transform(|r| {
+        r.expander.arrow_side = None;
+        r.expander.arrow_gap = None;
+        r.expander.content_indent = None;
+        r.expander.frame_enabled = None;
+    });
+    let painted = patched_theme(Preset::KdeBreeze, patch);
+    let arrow = |state| crate::reads::icon(&light(&own).expander.arrow(state));
+    let (hover, disabled) = (arrow(WidgetState::HOVER), arrow(WidgetState::DISABLED));
+    let of = egui::Color32::from_rgb;
+    for (theme, [lit, off], laid) in [
+        (&painted, [Some(of(0, 255, 0)), Some(of(255, 0, 255))], true),
+        (&own, [hover, disabled], false),
+    ] {
+        for (enabled, over, want) in [(true, true, lit), (false, false, off), (false, true, off)] {
+            let ctx = installed(theme);
+            let mut add = |ui: &mut egui::Ui| {
+                let expander = Expander::new("Details").enabled(enabled);
+                expander.show(ui, |_| ()).header_response
+            };
+            let (_, header) = response(&ctx, at(0.0), &mut add);
+            let mut input = at(1.0);
+            if over {
+                let centre = header.rect.center();
+                input.events.push(egui::Event::PointerMoved(centre));
+            }
+            let _ = response(&ctx, input, &mut add);
+            let (out, header) = response(&ctx, at(2.0), &mut add);
+            let case = format!("painted {laid}, enabled {enabled}, over {over}");
+            let arrow = flat(&out.shapes).into_iter().find_map(|s| match s {
+                egui::Shape::Mesh(m) => m.vertices.iter().map(|v| v.color).max_by_key(|c| c.a()),
+                _ => None,
+            });
+            assert_eq!(arrow, want, "{case}");
+            if !laid || enabled {
+                continue;
+            }
+            let title = painted_text(&out, "Details")?;
+            let color = title.override_text_color.unwrap_or(title.fallback_color);
+            assert_eq!(color, of(0, 0, 255), "{case}");
+            let frame = Parts::of(&header).and_then(|p| p.get("frame"));
+            let frame = frame.ok_or("no frame")?;
+            let filled = |rect: egui::Rect, fill| {
+                rects(&out).iter().any(|s| s.rect == rect && s.fill == fill)
+            };
+            assert!(filled(frame, of(0, 255, 255)), "{case}: the frame");
+            assert!(filled(header.rect, of(255, 255, 0)), "{case}: the header");
+        }
+    }
     Ok(())
 }
 
@@ -1469,6 +1651,38 @@ fn an_expander_takes_its_stated_frame_indent_gap_and_side() -> TestResult {
     Ok(())
 }
 
+/// A framed expander whose theme states no container fill keeps `egui::Frame::NONE`'s own fill,
+/// as `Frame::group`, the frame it is modelled on, sets none; one that states a fill is filled
+/// with it: every preset with its frame on.
+#[test]
+fn a_framed_expander_with_no_stated_fill_keeps_egui_s_own() -> TestResult {
+    let framed = "[widgets.expander]\nframe_enabled = true\n";
+    let mut unfilled = 0;
+    for &preset in Preset::ALL {
+        let rest = native_theme_egui::native_theme::WidgetState::NONE;
+        let stated = crate::expander::Look::of(&patched(preset, framed)?, rest).fill;
+        let (out, _, parts) = drawn_expander(&patched_installed(preset, framed)?);
+        let frame = parts.get("frame").ok_or("no frame")?;
+        let fill = rects(&out)
+            .into_iter()
+            .find(|r| r.rect == frame)
+            .map(|r| r.fill)
+            .ok_or(format!("{preset:?}: the frame is not drawn"))?;
+        match stated {
+            Some(stated) => assert_eq!(fill, stated, "{preset:?}"),
+            None => {
+                unfilled += 1;
+                assert_eq!(fill, egui::Frame::NONE.fill, "{preset:?}");
+            }
+        }
+    }
+    assert!(
+        unfilled > 0,
+        "every preset fills its expander: the test proves nothing"
+    );
+    Ok(())
+}
+
 /// A site that keeps egui's own treatment of the flag `s` on a part it draws at `s | t`, `read`
 /// from the theme, takes the theme's value where the theme states it for `s` by either of spec
 /// §2's two queries (`from_state`), on every preset with `widget`'s `property` first stated by a
@@ -1505,124 +1719,22 @@ fn two_flag_site<T: PartialEq + std::fmt::Debug>(
     Ok(())
 }
 
-/// The switch's and the radio's looks keep egui's own treatment of a flag over a value stated
+/// The switch's look keeps egui's own treatment of a flag over a value stated
 /// for a state with another flag only where the theme states nothing for the flag by either of
 /// the two queries ([`two_flag_site`]).
 #[test]
 fn a_rule_for_two_flags_states_the_value_for_the_flag_asked() -> TestResult {
-    use crate::radio_button::Over;
     use crate::switch::Look;
-    let magenta = egui::Color32::from_rgb(0xff, 0, 0xff);
-    let colours = ["\"#101010\"", "\"#ff00ff\""];
-    let lines = [
-        "{ width = 1.0, color = \"#101010\" }",
-        "{ width = 2.0, color = \"#ff00ff\" }",
-    ];
-    let (hover_checked, press_checked) = (["hover", "checked"], ["pressed", "checked"]);
-    let disabled_checked = ["disabled", "checked"];
     let mut misses = Vec::new();
     two_flag_site(
         &mut misses,
         "switch hovered checked track",
         ("switch", "track.fill"),
-        hover_checked,
-        colours,
-        magenta,
+        ["hover", "checked"],
+        ["\"#101010\"", "\"#ff00ff\""],
+        egui::Color32::from_rgb(0xff, 0, 0xff),
         |r| Look::of(r)?.hover_checked_background,
     )?;
-    two_flag_site(
-        &mut misses,
-        "radio hovered checked fill",
-        ("radio", "indicator.fill"),
-        hover_checked,
-        colours,
-        magenta,
-        |r| Over::of(r, true, false).hovered.fill,
-    )?;
-    two_flag_site(
-        &mut misses,
-        "radio pressed checked fill",
-        ("radio", "indicator.fill"),
-        press_checked,
-        colours,
-        magenta,
-        |r| Over::of(r, true, false).pressed.fill,
-    )?;
-    two_flag_site(
-        &mut misses,
-        "radio hovered checked dot",
-        ("radio", "dot.fill"),
-        hover_checked,
-        colours,
-        magenta,
-        |r| Over::of(r, true, false).hovered.dot,
-    )?;
-    two_flag_site(
-        &mut misses,
-        "radio disabled checked outline",
-        ("radio", "indicator.stroke"),
-        disabled_checked,
-        lines,
-        magenta,
-        |r| Over::of(r, true, true).rest.stroke.map(|(c, _)| c),
-    )?;
-    two_flag_site(
-        &mut misses,
-        "radio disabled checked outline width",
-        ("radio", "indicator.stroke"),
-        disabled_checked,
-        lines,
-        2.0,
-        |r| Over::of(r, true, true).rest.stroke_width,
-    )?;
-    two_flag_site(
-        &mut misses,
-        "radio disabled checked label",
-        ("radio", "label.color"),
-        disabled_checked,
-        colours,
-        magenta,
-        |r| Over::of(r, true, true).label,
-    )?;
     assert!(misses.is_empty(), "{misses:#?}");
-    Ok(())
-}
-
-/// An unchecked radio's entries take no dot colour, as egui letters a label with no colour of
-/// its own in the entry's `fg_stroke` the dot is painted in (`Over::noted`): on
-/// windows-11, light and dark, whose rules for `HOVER | CHECKED` and `PRESSED | CHECKED` state
-/// the dot (the query at `HOVER | CHECKED` asking `HOVER` has the bit), the checked radio's
-/// hovered and pressed dots are those rules', and the unchecked radio's, enabled or disabled,
-/// none in any state.
-#[test]
-fn an_unchecked_radio_takes_no_dot_colour() -> TestResult {
-    use crate::radio_button::Over;
-    use native_theme_egui::native_theme::WidgetState;
-    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
-        let r = NtTheme::preset(Preset::Windows11).resolve(&ctx);
-        let on = Over::of(&r, true, false);
-        for (name, entry, state) in [
-            ("hovered", on.hovered, WidgetState::HOVER),
-            ("pressed", on.pressed, WidgetState::PRESSED),
-        ] {
-            let dot = r.radio.dot(state | WidgetState::CHECKED);
-            let stated = native_theme_egui::fill_of(&dot, "radio.dot")?;
-            assert!(stated.is_some(), "{ctx:?}: no {name} checked dot");
-            assert_eq!(entry.dot, stated, "{ctx:?}: the {name} checked dot");
-        }
-        for disabled in [false, true] {
-            let off = Over::of(&r, false, disabled);
-            for (name, entry) in [
-                ("rest", off.rest),
-                ("hovered", off.hovered),
-                ("pressed", off.pressed),
-            ] {
-                assert_eq!(
-                    entry.dot, None,
-                    "{ctx:?}, disabled {disabled}: the unchecked radio's {name} dot"
-                );
-            }
-        }
-    }
     Ok(())
 }

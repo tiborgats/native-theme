@@ -53,14 +53,16 @@
 
 #![deny(clippy::disallowed_methods)]
 
-// GPUI through gpui-kit, which re-exports the core it is built on: gpui-pre,
-// or GPUI Fast under `gpui-kit/gpui-fast` (gpui-kit `src/lib.rs:94, 101-103`).
+// GPUI through gpui-kit, which re-exports the core it is built on: official
+// GPUI, or GPUI Fast under `gpui-kit/gpui-fast` (gpui-kit `src/lib.rs:94, 101-103`).
 extern crate gpui_kit as gpui;
 
 mod app;
 mod chrome;
 mod demo;
 mod elements;
+#[cfg(feature = "widgets")]
+mod frames;
 mod host;
 mod info;
 mod inspector;
@@ -355,7 +357,7 @@ pub(crate) const PAGE_ROOT: &str = "page-root";
 
 /// The debug selector the content pane's scrolled element carries. Its right
 /// edge is the scroll area's, which is where a vertical scrollbar's track ends
-/// (gpui-base `src/scrollbar.rs:1427-1451`), so
+/// (gpui-base `src/scrollbar.rs:1500-1530`), so
 /// `a_non_overlay_scrollbar_keeps_off_the_content` can see whether the page
 /// reaches under the bar.
 pub(crate) const CONTENT_SCROLL: &str = "content-scroll";
@@ -364,8 +366,10 @@ pub(crate) const CONTENT_SCROLL: &str = "content-scroll";
 /// panel, so `dragging_the_handle_resizes_both_panels` can measure it.
 pub(crate) const CONTENT_PANEL: &str = "content-panel";
 
-/// The debug selector of the line the side panel's resize handle paints.
-pub(crate) const CHROME_SPLITTER_LINE: &str = "chrome-splitter-line";
+/// The debug selector of the line the side panel's resize handle paints:
+/// the connector's `widgets::splitter_handle` tags its line so.
+#[cfg(all(test, feature = "widgets"))]
+pub(crate) const CHROME_SPLITTER_LINE: &str = "native-splitter-line";
 
 /// The debug selector of the box a capture lays over the whole window so
 /// the pointer hovers nothing (`Showcase::pointer_shield`).
@@ -527,9 +531,20 @@ pub(crate) const FEEDBACK_TAG_DANGER: &str = "feedback-tag-danger";
 /// hovers.
 pub(crate) const FEEDBACK_BADGE_COUNT: &str = "feedback-badge-messages";
 pub(crate) const FEEDBACK_BADGE_DOT: &str = "feedback-badge-updates";
+/// The ids and debug selectors of the Feedback page's `widgets::Tag`s, a
+/// filter's and a removable one, which
+/// `the_filter_tag_is_chosen_and_the_removable_one_goes` presses.
+#[cfg(feature = "widgets")]
+pub(crate) const FEEDBACK_FILTER_TAG: &str = "feedback-filter-tag";
+#[cfg(feature = "widgets")]
+pub(crate) const FEEDBACK_REMOVABLE_TAG: &str = "feedback-removable-tag";
 /// The id and debug selector of the Feedback page's Info Alert, whose fill
 /// `an_alerts_fill_swatch_is_the_painted_tint` reads.
 pub(crate) const FEEDBACK_ALERT_INFO: &str = "feedback-alert-info";
+/// The id and debug selector of the Feedback page's Success Alert, the one
+/// with a close button, which
+/// `the_alert_close_button_is_a_tab_stop_with_ghost_fills` drives.
+pub(crate) const FEEDBACK_ALERT_SUCCESS: &str = "feedback-alert-success";
 /// The ids and debug selectors of the Feedback page's small Spinner and its
 /// indeterminate ProgressCircle, whose infos
 /// `an_animations_info_follows_reduced_motion` reads with motion on and off.
@@ -559,11 +574,19 @@ pub(crate) const TYPOGRAPHY_KBD_LABEL: &str = "typography-kbd-label";
 /// hovers.
 pub(crate) const LAYOUT_GROUP_BOX_NORMAL: &str = "layout-group-box-normal";
 pub(crate) const LAYOUT_GROUP_BOX_OUTLINE: &str = "layout-group-box-outline";
+/// The id and debug selector of the Layout page's `widgets::Sidebar`, whose
+/// second item `the_native_sidebar_chooses_an_item` clicks.
+#[cfg(feature = "widgets")]
+pub(crate) const LAYOUT_NATIVE_SIDEBAR: &str = "layout-native-sidebar";
 /// The ids and debug selectors of the Layout page's solid and dashed
 /// Separators, which `a_solid_separator_and_a_dashed_one_show_different_infos`
 /// hovers.
 pub(crate) const LAYOUT_SEPARATOR_SOLID: &str = "layout-separator-solid";
 pub(crate) const LAYOUT_SEPARATOR_DASHED: &str = "layout-separator-dashed";
+/// The id and debug selector of the Layout form's Username input, the field
+/// with an error, which `the_form_field_error_is_laid_out_under_its_field`
+/// measures the error against.
+pub(crate) const LAYOUT_FORM_USERNAME: &str = "layout-form-username";
 /// The ids and debug selectors of the Layout page's Breadcrumb, whose
 /// first link `a_breadcrumb_link_shows_its_page` clicks, and of its
 /// Collapsible's toggle and content, which
@@ -616,14 +639,17 @@ pub(crate) const LAYOUT_SIDEBAR_ITEMS: [(&str, IconName, &str, &str); 3] = [
 ];
 
 /// The ids and debug selectors of the Overlays page's Dialog trigger, and of
-/// the Button and the footer inside the Dialog it opens, which
+/// the Button and the footer inside gpui-component's Dialog, which it opens
+/// without `widgets` and which
 /// `a_button_inside_the_dialog_shows_the_button_and_its_surface_the_dialog`
 /// hovers.
 pub(crate) const OVERLAYS_DIALOG_TRIGGER: &str = "overlays-dialog-trigger";
+#[cfg(not(feature = "widgets"))]
 pub(crate) const OVERLAYS_DIALOG_CLOSE: &str = "overlays-dialog-close";
+#[cfg(not(feature = "widgets"))]
 pub(crate) const OVERLAYS_DIALOG_FOOTER: &str = "overlays-dialog-footer";
 /// The ids and debug selectors of the Overlays page's two Sheet triggers and
-/// of the titles of the Sheets they open, which
+/// of the part of the Sheets they open that reports them, which
 /// `a_right_sheet_and_a_bottom_sheet_show_different_infos` hovers.
 pub(crate) const OVERLAYS_SHEET_RIGHT: &str = "overlays-sheet-right";
 pub(crate) const OVERLAYS_SHEET_BOTTOM: &str = "overlays-sheet-bottom";
@@ -689,10 +715,10 @@ pub(crate) fn probe(selector: &'static str, control: impl IntoElement) -> Div {
 /// windows with it too.
 ///
 /// gpui's default options keep the system's title bar: macOS and Windows
-/// hide it only for a titlebar that `appears_transparent` (gpui-pre-macos
-/// window.rs, `MacWindow::open`; gpui-pre-windows window.rs,
+/// hide it only for a titlebar that `appears_transparent` (gpui_platform_macos
+/// window.rs, `MacWindow::open`; gpui_platform_windows window.rs,
 /// `WindowsWindow::new`), and neither reports anything but server-side
-/// decorations (gpui-pre platform.rs, `PlatformWindow::window_decorations`).
+/// decorations (gpui platform.rs, `PlatformWindow::window_decorations`).
 /// So nothing of `TitleBar::window_options` applies: its transparent
 /// titlebar, traffic-light position and title-bar drag are for a window whose
 /// `TitleBar` is its title bar on those two, and the Linux backends read no

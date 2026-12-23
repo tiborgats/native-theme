@@ -45,9 +45,10 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
         demo::base(reg, ui, "ui.code", |ui| ui.code("ui.code"));
         reg.note_last(
             "the box",
-            "its fill, corners, margin and outline are egui's own visuals.code, which no theme \
-             value reaches (egui-0.38.0 src/style/text_style.rs, CodeVisuals); the text keeps \
-             its own colour",
+            "none: the connector writes egui's visuals.code with no fill, outline, corners or \
+             margin (egui-0.38.0 src/style/text_style.rs, CodeVisuals), so code is the \
+             monospace text alone on the ground, in the text's own colour, as Breeze's rich \
+             text draws it (kde-more.md K192); no theme states a box for code",
         );
         demo::base(reg, ui, "ui.small", |ui| ui.small("ui.small"));
         demo::base(reg, ui, "ui.strong", |ui| ui.strong("ui.strong"));

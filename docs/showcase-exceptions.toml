@@ -33,6 +33,7 @@ BubbleContent = "the visible surface inside a `Bubble` (bubble.rs:153)"
 BubbleGroup = "the container consecutive `Bubble` values from one sender are grouped in (bubble.rs:258)"
 BubbleReactions = "the reaction region positioned on a `Bubble` edge (bubble.rs:311)"
 ButtonIcon = "`#[doc(hidden)]`; what `Button::icon` wraps its icon, spinner or progress in (button/button_icon.rs:5-7)"
+Caret = "the down chevron gpui-component's own `Select`, `Combobox`, `ColorPicker` and a `Button` with `dropdown_caret` build themselves, shown where they are (select.rs, `Caret`; button/button.rs, `RenderOnce for Button`; read in gpui-component 1.0.0)"
 CrossLine = "the crosshair of a chart tooltip, built only by the charts (plot/tooltip.rs:39, chart/line_chart.rs)"
 DialogAction = "the click target inside a dialog footer; it renders a bare `div` around its children and dispatches `Confirm` (dialog/footer.rs:104-133)"
 DialogContent = "the content container of a `Dialog` (dialog/content.rs:9)"
@@ -107,11 +108,13 @@ wrap = "native-theme models no wrapping layout (spec §3a); the feature is not e
 
 # The containers and `Ui` layout methods of egui 0.38.0 no page of the egui
 # showcase calls (the connector spec §10.4: "each places other widgets and
-# paints nothing of its own"): the container `Aligned`. Every other name the
+# paints nothing of its own"): the container `Aligned`, and `Modal`, which the
+# showcase shows inside the widgets crate's `Dialog`. Every other name the
 # three universes discover is shown. An egui-family line cited without a
 # version, written from 0.7.2 to 0.8.1, is egui 0.37.0's.
 [egui]
 Aligned = "a layout wrapper with no visual surface: it places its contents within the parent's available space and draws nothing of its own (egui 0.37.0 src/containers/aligned.rs:40)"
+Modal = "shown through the widgets crate's `Dialog`, which shows its panel and its scrim in an `egui::Modal` (connectors/native-theme-egui-widgets/src/dialog.rs, `Dialog::show`): the Overlays page's dialog, the command palette and About"
 
 [egui_ui]
 

@@ -8,7 +8,7 @@ use egui::{Context, CornerRadius, Id, Rect, StrokeKind};
 
 use crate::atlas::FocusRing;
 use crate::convert::{Rgba, clamp_length, to_color32, u8_from_f32_saturating};
-use crate::fonts::WidestGlyph;
+use crate::fonts::{GlyphExtent, LargestGlyph};
 use crate::style::base::Read;
 use crate::style::push_note;
 use native_theme::Scheme;
@@ -78,6 +78,49 @@ impl PartRingSource {
             Self::Global => PartRing::Global,
             Self::None => PartRing::Own(None),
             Self::Ring(src) => PartRing::Own(build_focus_ring_from(src, notes)),
+        }
+    }
+}
+
+/// The part of a widget that egui draws an indicator as, in a role that states its ring on it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Indicator {
+    /// The check box's box, an `epaint::RectShape`.
+    Square,
+    /// The radio button's circle, an `epaint::CircleShape`.
+    Circle,
+}
+
+/// What the ring reads of a styled `Ui`: its style's active corner radius, the rings its role's
+/// part states of its own, and the indicator that part is, with `spacing.icon_width`, its width.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ScopeLook {
+    radius: CornerRadius,
+    rings: PartRings,
+    indicator: Option<(Indicator, f32)>,
+}
+
+impl ScopeLook {
+    /// The look of a scope of `role` in `style`, whose part states `rings`.
+    pub(crate) fn of(role: crate::Role, style: &egui::Style, rings: PartRings) -> Self {
+        let indicator = match role {
+            crate::Role::Checkbox => Some(Indicator::Square),
+            crate::Role::Radio => Some(Indicator::Circle),
+            _ => None,
+        };
+        Self {
+            radius: style.visuals.widgets.active.corner_radius,
+            rings,
+            indicator: indicator.map(|kind| (kind, style.spacing.icon_width)),
+        }
+    }
+
+    /// The look of a caller's own `style`: the scheme's ring round the whole widget.
+    pub(crate) fn own(style: &egui::Style) -> Self {
+        Self {
+            radius: style.visuals.widgets.active.corner_radius,
+            rings: PartRings::default(),
+            indicator: None,
         }
     }
 }
@@ -165,13 +208,18 @@ pub(crate) struct FocusEntry {
     pub(crate) viewport: egui::ViewportId,
     /// `Context::cumulative_pass_nr` of the pass the lists belong to.
     pub(crate) pass_nr: u64,
-    /// Each styled `Ui`'s `unique_id` with its style's `widgets.active.corner_radius` and the
-    /// rings its role's part states of its own: a role's cell (`native_scope`,
-    /// `native_set_style`) or a caller's own style (`native_set_style_with_ring`, the scheme's
-    /// ring).
-    pub(crate) scopes: Vec<(Id, CornerRadius, PartRings)>,
+    /// Each styled `Ui`'s `unique_id` with what the ring reads of it: a role's cell
+    /// (`native_scope`, `native_set_style`) or a caller's own style
+    /// (`native_set_style_with_ring`).
+    pub(crate) scopes: Vec<(Id, ScopeLook)>,
     /// `register_focus_shape`'s outlines: widget id, rect, radius.
     pub(crate) shapes: Vec<(Id, Rect, CornerRadius)>,
+    /// The popups' layers, each with its role ([`crate::register_popup`]).
+    pub(crate) popups: Vec<(egui::LayerId, crate::Role)>,
+    /// The layers drawn at an opacity and an offset ([`crate::draw_layer_at`]).
+    pub(crate) looks: Vec<crate::popups::LayerLook>,
+    /// The windows that enter as a dialog does ([`crate::NativeThemeUiExt::native_entrance`]).
+    pub(crate) entering: Vec<egui::LayerId>,
 }
 
 impl FocusEntry {
@@ -183,11 +231,14 @@ impl FocusEntry {
         }
     }
 
-    /// Empties both lists when the entry belongs to an earlier pass (spec §6.18).
+    /// Empties every list when the entry belongs to an earlier pass (spec §6.18).
     pub(crate) fn begin(&mut self, pass_nr: u64) {
         if self.pass_nr != pass_nr {
             self.scopes.clear();
             self.shapes.clear();
+            self.popups.clear();
+            self.looks.clear();
+            self.entering.clear();
             self.pass_nr = pass_nr;
         }
     }
@@ -205,32 +256,112 @@ fn focus_key_of(viewport: egui::ViewportId) -> Id {
     Id::unique(("native-theme-egui/focus", viewport))
 }
 
-/// Record that `ui_id` was styled with a role whose active corner radius is `radius` and whose
-/// part states `rings` of its own, for this pass. With `replace`, a second record for the same
-/// `Ui` replaces the first (spec §6.18), at the cost of a scan of the pass's records; without it
-/// the record is pushed, for a `Ui` created in this pass, whose `unique_id` no earlier record
-/// holds (`egui/src/ui.rs:252-260`). The pass number and the key are read before `data_mut` is
-/// entered: no `Context` accessor inside another (spec §10.3).
-pub(crate) fn record_scope(
-    ctx: &Context,
-    ui_id: Id,
-    radius: CornerRadius,
-    rings: PartRings,
-    replace: bool,
-) {
+/// The key under which a pass of `viewport` keeps the focused text field of a `Role::Input`
+/// scope for the next pass's input (K264).
+fn field_key_of(viewport: egui::ViewportId) -> Id {
+    Id::unique(("native-theme-egui/focused field", viewport))
+}
+
+/// Records for the next pass the focused widget where it is a text field (a `TextEdit`, which
+/// keeps its state under its id) inside `ui`, a `Role::Input` scope's `Ui` whose contents were
+/// added: at an Escape in that pass's input, which egui takes the focus away on (egui-0.38.0
+/// `src/memory/mod.rs`, `Focus::begin_pass`) where the field does not take the key itself (its
+/// `EventFilter::escape`), the plugin gives the field the focus back before the pass's widgets
+/// run, so the field keeps it with its text, cursor and selection, the key not reaching it,
+/// and what is around it still sees the key, a dialog closing at it: KDE's `QLineEdit`,
+/// `QPlainTextEdit` and `QTextEdit` ignore Escape and pass it on (kde-more.md K264).
+/// `first` is the count of widgets on `ui`'s layer before the contents were added
+/// ([`widgets_laid`]).
+pub(crate) fn mark_focused_field(ui: &egui::Ui, first: usize) {
+    let ctx = ui.ctx();
+    let Some(id) = ctx.memory(|m| m.focused()) else {
+        return;
+    };
+    if egui::TextEdit::load_state(ctx, id).is_none() {
+        return;
+    }
+    // the field as this pass registered it, read without `Context::read_response`, which lets
+    // go of a focus that a press elsewhere in the pass asks off: one of the widgets the contents
+    // added on the scope's layer, by its place in the layer's order, so a field in a scroll area
+    // counts wherever it stands, scrolled out of view too
+    let layer = ui.layer_id();
+    let inside = ctx.viewport(|viewport| {
+        let widgets = &viewport.this_pass.widgets;
+        let added = widgets.get_layer(layer).count();
+        widgets
+            .order(id)
+            .is_some_and(|(on, at)| on == layer && (first..added).contains(&at))
+    });
+    if inside {
+        let key = field_key_of(ctx.viewport_id());
+        ctx.data_mut(|d| d.insert_temp(key, id));
+    }
+}
+
+/// How many widgets this pass has registered on `ui`'s layer so far.
+pub(crate) fn widgets_laid(ui: &egui::Ui) -> usize {
+    let layer = ui.layer_id();
+    ui.ctx()
+        .viewport(|viewport| viewport.this_pass.widgets.get_layer(layer).count())
+}
+
+/// A press of Escape with no modifier, the key egui takes the focus away on.
+fn is_escape(event: &egui::Event) -> bool {
+    matches!(
+        event,
+        egui::Event::Key {
+            key: egui::Key::Escape,
+            pressed: true,
+            modifiers,
+            ..
+        } if !modifiers.any()
+    )
+}
+
+/// A press of a key egui's `Focus::begin_pass` moves the focus on where the focused widget's
+/// filter does not take it: an arrow or Tab (egui-0.38.0 `src/memory/mod.rs`).
+fn moves_focus(event: &egui::Event) -> bool {
+    matches!(
+        event,
+        egui::Event::Key {
+            key: egui::Key::ArrowUp
+                | egui::Key::ArrowDown
+                | egui::Key::ArrowLeft
+                | egui::Key::ArrowRight
+                | egui::Key::Tab,
+            pressed: true,
+            ..
+        }
+    )
+}
+
+/// `write` on the current viewport's entry of this pass, an earlier pass's lists emptied. The pass
+/// number and the key are read before `data_mut` is entered: no `Context` accessor inside
+/// another (spec §10.3).
+pub(crate) fn with_entry<R>(ctx: &Context, write: impl FnOnce(&mut FocusEntry) -> R) -> R {
     let (pass_nr, viewport) = (ctx.cumulative_pass_nr(), ctx.viewport_id());
     let key = focus_key_of(viewport);
     ctx.data_mut(|data| {
         let entry = data.get_temp_mut_or_insert_with(key, || FocusEntry::of(viewport));
         entry.begin(pass_nr);
+        write(entry)
+    })
+}
+
+/// Record that `ui_id` was styled as `look` says, for this pass. With `replace`, a second record for the same
+/// `Ui` replaces the first (spec §6.18), at the cost of a scan of the pass's records; without it
+/// the record is pushed, for a `Ui` created in this pass, whose `unique_id` no earlier record
+/// holds (`egui/src/ui.rs:252-260`).
+pub(crate) fn record_scope(ctx: &Context, ui_id: Id, look: ScopeLook, replace: bool) {
+    with_entry(ctx, |entry| {
         let slot = if replace {
-            entry.scopes.iter_mut().find(|(id, _, _)| *id == ui_id)
+            entry.scopes.iter_mut().find(|(id, _)| *id == ui_id)
         } else {
             None
         };
         match slot {
-            Some(slot) => (slot.1, slot.2) = (radius, rings),
-            None => entry.scopes.push((ui_id, radius, rings)),
+            Some(slot) => slot.1 = look,
+            None => entry.scopes.push((ui_id, look)),
         }
     });
 }
@@ -255,31 +386,37 @@ pub(crate) fn record_scope(
 /// pass empties the entry's lists, and the plugin reads them only in the pass they hold, so
 /// a shape registered in an earlier pass — by a widget no longer drawn, or drawn elsewhere —
 /// is ignored, and the entry never holds more than one pass's shapes. A `rect` that is not finite (`Rect::is_finite`,
-/// `emath/src/rect.rs:524`) is not stored. Needs no atlas: without an install plugin the
+/// `emath/src/rect.rs:524`) is not stored, but for `Rect::NOTHING`, with which the widget has no
+/// ring: the stop of a whole view, say, whose frame shows the focus. Needs no atlas: without an install plugin the
 /// entry is simply never read, and once one is installed it lets the entry go when egui closes
 /// the viewport, as it does every viewport's.
 pub fn register_focus_shape(ctx: &Context, id: Id, rect: Rect, corner_radius: CornerRadius) {
-    if !rect.is_finite() {
+    if !rect.is_finite() && rect != Rect::NOTHING {
         return;
     }
-    let (pass_nr, viewport) = (ctx.cumulative_pass_nr(), ctx.viewport_id());
-    let key = focus_key_of(viewport);
-    ctx.data_mut(|data| {
-        let entry = data.get_temp_mut_or_insert_with(key, || FocusEntry::of(viewport));
-        entry.begin(pass_nr);
-        entry.shapes.push((id, rect, corner_radius));
-    });
+    with_entry(ctx, |entry| entry.shapes.push((id, rect, corner_radius)));
 }
 
-/// epaint's font-atlas width bound: `max_texture_side.at_most(16 * 1024)`
-/// (`epaint/src/text/fonts.rs:975`).
-const FONT_ATLAS_MAX_WIDTH: usize = 16 * 1024;
-
-/// The pixels `path.control_box().expand()` can add to a glyph outline's width
-/// (`epaint/src/text/font.rs:266-267`): kurbo's `Rect::expand` floors one side and ceils the
-/// other outward (`kurbo-0.13.1/src/rect.rs:430-442`, the kurbo epaint reaches through
-/// `vello_cpu`), adding less than one pixel on each.
+/// The pixels `path.control_box().expand()` can add to a glyph outline's width or height
+/// (`epaint-0.38.0/src/text/font_face.rs:147-149`): kurbo's `Rect::expand` floors one side and
+/// ceils the other outward (`kurbo-0.13.1/src/rect.rs:430-442`, the kurbo epaint reaches
+/// through `vello_cpu`), adding less than one pixel on each.
 const GLYPH_BOX_ROUNDING: usize = 2;
+
+/// The narrowest font atlas in which a glyph of [`egui::epaint::text::MAX_GLYPH_SIZE`] stays
+/// inside the atlas's image once the atlas overflows. epaint's atlas is `max_texture_side` =
+/// `W` wide; its image starts 32 rows tall and doubles while a row would end at or past its
+/// last row, as long as the row ends within `max(W, H)` rows, `H` the image's height
+/// (`TextureAtlas::allocate`, `ColorImage::grow_to_min_height`,
+/// `epaint-0.38.0/src/texture_atlas.rs`, `src/image.rs`). A row that would end past that
+/// restarts at row `H / 3` without growing the image, and the glyph's `h` rows are written from
+/// there (`GlyphAtlas::allocate_bitmap`, `src/text/glyph_atlas.rs`), past the image's end where
+/// fewer are left, which `ColorImage`'s indexing asserts, a panic. A row overflows only where it
+/// starts below `W − h`, inside the image, so then `H > W − h`, a power of two. From 2048 px
+/// wide, with `h` ≤ 1024: `H > 1024`, so `H` ≥ 2048, and `H / 3 + 1024` ≤ `H`. Narrower, with
+/// `h` ≤ `W / 3`: `H > 2W/3`, and `H / 3 + W / 3` < `H / 3 + H / 2` < `H`; so `W / 3` is the
+/// side there ([`derive_text_size_cap`]).
+const FULL_GLYPH_ATLAS_WIDTH: usize = 2048;
 
 /// How many pixels per em TrueType hinting can add to the size it draws at: skrifa's
 /// interpreter rounds the pixels per em to an integer for a face whose `head` does not allow
@@ -289,12 +426,20 @@ const GLYPH_BOX_ROUNDING: usize = 2;
 /// half up (`:51-53`): at most 1/2 + 1/128.
 const HINTED_PPEM_ROUNDING: f32 = 0.5 + 1.0 / 128.0;
 
-/// [`ThemeAtlas::text_size_cap`]'s derivation (M7-04): the font atlas's width
-/// (`epaint/src/text/fonts.rs:975`), less [`GLYPH_BOX_ROUNDING`] and the widest glyph's growth
-/// under [`HINTED_PPEM_ROUNDING`], over the width of the widest glyph at one point,
-/// `pixels_per_point × widest.em`, floored. `None` where that is not a positive normal `f32`:
-/// an atlas too narrow for the slack, a `pixels_per_point` or width that is zero, negative or
-/// not finite, or a cap below one point.
+/// [`ThemeAtlas::text_size_cap`]'s derivation (M7-04; the egui part of the 0.8.3 spec, E1):
+/// the side of the largest glyph epaint draws, less [`GLYPH_BOX_ROUNDING`] and the glyph's
+/// growth under [`HINTED_PPEM_ROUNDING`], over the glyph's extent at one point,
+/// `pixels_per_point × extent.em`, floored; the lower of the widest glyph's cap and the
+/// tallest's. That side is [`egui::epaint::text::MAX_GLYPH_SIZE`], 1024 px, past which epaint
+/// skips a glyph in either direction (`GlyphAtlas::allocate_bitmap`,
+/// `epaint-0.38.0/src/text/glyph_atlas.rs:392-394`), so a larger one is not drawn; and a third
+/// of `max_texture_side`, the font atlas's width (`epaint-0.38.0/src/text/glyph_atlas.rs:221`),
+/// where that is under [`FULL_GLYPH_ATLAS_WIDTH`]: epaint asserts that a glyph fits the width
+/// (`TextureAtlas::allocate`, `epaint-0.38.0/src/texture_atlas.rs:226-231`), and a full atlas
+/// writes a glyph from a third of its height down, in which a glyph taller than a third of
+/// the width can reach past the image's end ([`FULL_GLYPH_ATLAS_WIDTH`]). `None` where a
+/// cap is not a positive normal `f32`: an atlas too narrow for the slack, a `pixels_per_point`
+/// or extent that is zero, negative or not finite, or a cap below one point.
 ///
 /// Hinting moves outline points under the target epaint hints for by default
 /// (`HintingTarget::default`, `epaint/src/text/fonts.rs:310-313`: smooth, not light,
@@ -304,23 +449,32 @@ const HINTED_PPEM_ROUNDING: f32 = 0.5 + 1.0 / 128.0;
 /// script of the default group (`autohint/metrics/mod.rs:364`, `:380-386`); the TrueType
 /// interpreter runs every glyph program in backward-compatibility mode under
 /// `preserve_linear_metrics` (`glyf/hint/engine/dispatch.rs:41-43`), in which its two point
-/// movers move nothing horizontally (`glyf/hint/zone.rs:417-468`, `:476-505`). Not covered,
-/// because the source states no bound for them: the TrueType `ISECT` instruction, which sets a
-/// point to the intersection of two lines with no backward-compatibility check
-/// (`glyf/hint/engine/outline.rs:611-663`); the autohinter's other script groups (CJK, Indic),
-/// fitted horizontally; and a face whose `FontTweak::hinting_target` the application changed.
+/// movers move nothing horizontally (`glyf/hint/zone.rs:417-468`, `:476-505`). Not bounded,
+/// because the source states no bound for them: every vertical fitting; the TrueType `ISECT`
+/// instruction, which sets a point to the intersection of two lines with no
+/// backward-compatibility check (`glyf/hint/engine/outline.rs:611-663`); the autohinter's
+/// other script groups (CJK, Indic), fitted horizontally; and a face whose
+/// `FontTweak::hinting_target` the application changed. Where the side is `MAX_GLYPH_SIZE`,
+/// a `max_texture_side` of at least 2048, a glyph such hinting moves past it at a size just
+/// under the cap is one glyph epaint skips; the program goes on.
 pub(crate) fn derive_text_size_cap(
     max_texture_side: usize,
     pixels_per_point: f32,
-    widest: WidestGlyph,
+    largest: LargestGlyph,
 ) -> Option<f32> {
-    let side = max_texture_side
-        .min(FONT_ATLAS_MAX_WIDTH)
-        .saturating_sub(GLYPH_BOX_ROUNDING);
-    let side = f32::from(u16::try_from(side).ok()?); // at most 16382: exact
-    let width = side - HINTED_PPEM_ROUNDING * widest.unscaled_em;
-    let cap = (width / (pixels_per_point * widest.em)).floor();
-    (cap.is_normal() && cap >= 1.0).then_some(cap)
+    let side = if max_texture_side < FULL_GLYPH_ATLAS_WIDTH {
+        max_texture_side.checked_div(3)?
+    } else {
+        max_texture_side.min(egui::epaint::text::MAX_GLYPH_SIZE)
+    };
+    let side = side.saturating_sub(GLYPH_BOX_ROUNDING);
+    let side = f32::from(u16::try_from(side).ok()?); // at most 1022: exact
+    let cap_of = |extent: GlyphExtent| {
+        let room = side - HINTED_PPEM_ROUNDING * extent.unscaled_em;
+        let cap = (room / (pixels_per_point * extent.em)).floor();
+        (cap.is_normal() && cap >= 1.0).then_some(cap)
+    };
+    Some(cap_of(largest.width)?.min(cap_of(largest.height)?))
 }
 
 /// Whether a text size of `style` — a `text_styles` entry or `override_font_id` — is above `cap`.
@@ -370,18 +524,101 @@ pub(crate) fn cap_text_sizes(
     pixels_per_point: f32,
 ) -> Option<f32> {
     let cap = atlas
-        .widest_glyph()
-        .and_then(|widest| derive_text_size_cap(max_texture_side, pixels_per_point, widest));
+        .largest_glyph()
+        .and_then(|largest| derive_text_size_cap(max_texture_side, pixels_per_point, largest));
     atlas.set_text_size_cap(cap);
     if let Some(cap) = cap {
         for theme in [egui::Theme::Dark, egui::Theme::Light] {
             let style = ctx.style_of(theme);
             if exceeds_cap(&style, cap) {
-                ctx.set_style_of(theme, capped(style, Some(cap)));
+                let next = capped(Arc::clone(&style), Some(cap));
+                ctx.set_style_of(theme, Arc::clone(&next));
+                if let Some(record) = base_record(ctx, theme)
+                    && Arc::ptr_eq(&record.set, &style)
+                {
+                    keep_base_record(
+                        ctx,
+                        theme,
+                        BaseRecord {
+                            set: next,
+                            ..record
+                        },
+                    );
+                }
             }
         }
     }
     cap
+}
+
+/// Whether the window whose pass runs is active: it has the keyboard focus
+/// (`RawInput::focused`, which egui copies into `InputState::raw`,
+/// `egui/src/input_state/mod.rs`). Before the first pass `InputState::raw` is
+/// `RawInput::default()`, whose `focused` is `true` (`egui/src/data/input/raw_input.rs`), so a
+/// window is active until a pass says otherwise; `InputState::focused` is `false` there instead.
+pub(crate) fn window_active(ctx: &Context) -> bool {
+    ctx.input(|i| i.raw.focused)
+}
+
+/// The base style the atlas set last for one scheme (E9): `set`, the style itself, held
+/// strongly so that `Context::style_mut_of`, which mutates through `Arc::make_mut`
+/// (`egui/src/context.rs`), copies it and an application's edit shows as another `Arc`; and
+/// `from`, the base of the pair it was made from.
+#[derive(Clone)]
+pub(crate) struct BaseRecord {
+    set: Arc<egui::Style>,
+    from: Arc<egui::Style>,
+}
+
+/// The `Context` data key of one scheme's [`BaseRecord`]. Kept in `Context` data, as the atlas
+/// is, so that `install` writes it before the plugin exists and a hook reads it without the
+/// plugin's lock.
+fn base_record_key(theme: egui::Theme) -> Id {
+    match theme {
+        egui::Theme::Dark => Id::unique("native-theme-egui/base-style/dark"),
+        egui::Theme::Light => Id::unique("native-theme-egui/base-style/light"),
+    }
+}
+
+fn base_record(ctx: &Context, theme: egui::Theme) -> Option<BaseRecord> {
+    ctx.data(|data| data.get_temp::<BaseRecord>(base_record_key(theme)))
+}
+
+fn keep_base_record(ctx: &Context, theme: egui::Theme, record: BaseRecord) {
+    ctx.data_mut(|data| data.insert_temp(base_record_key(theme), record));
+}
+
+/// Set `theme`'s base style to the base of the atlas's pair for an active window or for one
+/// that is not active, as `install` does: given the `TextStyle::Name` keys of the style it
+/// replaces (spec §7.5) and its text sizes lowered to the atlas's cap (M7-04); and record it as
+/// the atlas's own.
+pub(crate) fn set_base_style(ctx: &Context, atlas: &ThemeAtlas, theme: egui::Theme, active: bool) {
+    let from = Arc::clone(&atlas.scheme_in(theme, active).base);
+    let previous = ctx.style_of(theme);
+    let set = capped(
+        crate::atlas::carry_name_keys(&previous, &from),
+        atlas.text_size_cap(),
+    );
+    ctx.set_style_of(theme, Arc::clone(&set));
+    keep_base_record(ctx, theme, BaseRecord { set, from });
+}
+
+/// E9: each scheme's base style becomes the pair's for a window that is `active` or not,
+/// where the style the `Context` holds is still the one the atlas set last and was made from
+/// the other pair. A style the application set or changed stays; no style is set where the
+/// pair stays.
+fn follow_window(ctx: &Context, atlas: &ThemeAtlas, active: bool) {
+    for theme in [egui::Theme::Dark, egui::Theme::Light] {
+        let Some(record) = base_record(ctx, theme) else {
+            continue;
+        };
+        if Arc::ptr_eq(&record.from, &atlas.scheme_in(theme, active).base)
+            || !Arc::ptr_eq(&record.set, &ctx.style_of(theme))
+        {
+            continue;
+        }
+        set_base_style(ctx, atlas, theme, active);
+    }
 }
 
 /// [`ThemeAtlas::install`]'s lowering (M7-04), from the inputs of the pass the sizes will be
@@ -397,7 +634,7 @@ pub(crate) fn cap_text_sizes(
 pub(crate) fn cap_at_install(ctx: &Context, atlas: &ThemeAtlas) {
     let in_pass = ctx
         .with_plugin(|plugin: &mut NativeThemePlugin| {
-            plugin.passes.last().map(|&(_, side, ppp)| (side, ppp))
+            plugin.passes.last().map(|&(_, side, ppp, _)| (side, ppp))
         })
         .flatten();
     let inputs = in_pass.or_else(|| {
@@ -490,10 +727,45 @@ impl FocusOrigin {
     fn settle(&mut self, focused: Option<egui::Id>) -> bool {
         if focused != self.focused {
             self.focused = focused;
-            self.by_key = !self.pointer_now && (self.key_last || self.key_now || self.key_before);
+            self.by_key = self.key_moved();
         }
         self.by_key
     }
+
+    /// Whether a focus that moves in this pass follows a key, as [`FocusOrigin::settle`]
+    /// decides it.
+    fn key_moved(&self) -> bool {
+        !self.pointer_now && (self.key_last || self.key_now || self.key_before)
+    }
+
+    /// Whether `id`'s focus followed a key: the stored answer where `id` held the focus at the
+    /// end of the last pass, else what [`FocusOrigin::settle`] would store for it at the end of
+    /// this one. Stores nothing.
+    fn by_key_for(&self, id: egui::Id) -> bool {
+        if self.focused == Some(id) {
+            self.by_key
+        } else {
+            self.key_moved()
+        }
+    }
+}
+
+/// Whether the focus of widget `id` followed a key, as the install plugin decides it for the
+/// focus ring (spec §6.18, D4): a widget focused by Tab, Shift+Tab or an arrow key gives `true`;
+/// one focused by a click, a touch or the program (`Response::request_focus`) gives `false`.
+/// Asked of a widget that has the focus; for one that has not, it is the answer the plugin
+/// would give were it focused in this pass. `false` without the install plugin. A widget asks
+/// it for its own look of a keyboard focus (`WidgetState::FOCUS_VISIBLE`) where it draws one;
+/// call it from widget code, never from inside a plugin's hook.
+#[must_use]
+pub fn focus_by_key(ctx: &Context, id: Id) -> bool {
+    let viewport = ctx.viewport_id();
+    ctx.with_plugin(|plugin: &mut NativeThemePlugin| {
+        plugin
+            .focus_origin
+            .get(&viewport)
+            .is_some_and(|origin| origin.by_key_for(id))
+    }) == Some(true)
 }
 
 /// The install plugin of spec §10.3: the OS colour scheme where the integration reports none, the
@@ -503,8 +775,9 @@ impl FocusOrigin {
 /// registration (egui keeps the first plugin of a type, `egui/src/context.rs:2045`,
 /// `egui/src/plugin.rs:206-210`) — only its own bookkeeping: which viewports' input it filled
 /// this pass, the last window theme it sent per viewport, what each viewport's focus followed
-/// ([`FocusOrigin`]), the cap inputs of each pass in progress, and whether it has adopted the
-/// focus entries written before it was registered.
+/// ([`FocusOrigin`]), the cap inputs of each pass in progress, whether it has adopted the
+/// focus entries written before it was registered, and the click limit it set aside for the
+/// pass in progress.
 #[derive(Default)]
 pub(crate) struct NativeThemePlugin {
     /// Per viewport whose input this plugin saw, whether it filled the scheme in its latest
@@ -513,14 +786,29 @@ pub(crate) struct NativeThemePlugin {
     last_sent: egui::ViewportIdMap<egui::SystemTheme>,
     /// Per viewport whose input this plugin saw, what its focus followed.
     focus_origin: egui::ViewportIdMap<FocusOrigin>,
-    /// The `max_texture_side` and `pixels_per_point` of each pass in progress, innermost last:
-    /// an immediate viewport runs its whole pass, hooks included, inside its parent's
-    /// (`egui/src/context.rs:2799-2811`), so the cap one pass derives is put back to its
-    /// parent's when it ends (M7-04).
-    passes: Vec<(egui::ViewportId, usize, f32)>,
+    /// Per viewport, the popups the last pass showed and those that vanish.
+    popups: egui::ViewportIdMap<crate::popups::Popups>,
+    /// The `max_texture_side`, `pixels_per_point` and `RawInput::focused` of each pass in
+    /// progress, innermost last: an immediate viewport runs its whole pass, hooks included,
+    /// inside its parent's (`egui/src/context.rs:2799-2811`), so the cap one pass derives and
+    /// the pair its window's state sets are put back to its parent's when it ends (M7-04, E9).
+    passes: Vec<(egui::ViewportId, usize, f32, bool)>,
     /// Whether the viewports of the focus entries written before this plugin saw their input
     /// have joined `filled`, at the first root pass it sees.
     adopted: bool,
+    /// `InputOptions::max_click_duration` as the application has it, while a pass runs with
+    /// it set aside (`input_hook`, K193); `None` between passes.
+    click_limit: Option<f64>,
+    /// Per viewport whose input this plugin saw, whether its latest pass ran with the click
+    /// limit set aside (`input_hook`, K193).
+    lifted: egui::ViewportIdMap<bool>,
+    /// Per viewport, the text field whose focus egui lets go of at an Escape in the pass's
+    /// input, given back to it before the pass's widgets run (`on_begin_pass`, K264).
+    escaped: egui::ViewportIdMap<Id>,
+    /// The font provider `setup` registered, kept here so that an install after the
+    /// application reset egui's memory, where the `Context`'s data no longer holds it, hands
+    /// its names to the provider egui asks ([`crate::fonts::ThemeFonts::of`]).
+    pub(crate) fonts: Option<crate::fonts::ThemeFonts>,
 }
 
 impl NativeThemePlugin {
@@ -576,12 +864,69 @@ impl NativeThemePlugin {
         for viewport in &closed {
             self.last_sent.remove(viewport);
             self.focus_origin.remove(viewport);
+            self.lifted.remove(viewport);
+            self.popups.remove(viewport);
+            self.escaped.remove(viewport);
         }
         ctx.data_mut(|data| {
             for viewport in closed {
                 data.remove::<FocusEntry>(focus_key_of(viewport));
+                data.remove::<Id>(field_key_of(viewport));
             }
         });
+    }
+
+    /// The click limit of the pass `input` begins (K193). A mouse press clicks at its release
+    /// however long it was held, as Qt's `QAbstractButton::mouseReleaseEvent` asks no time
+    /// (qtbase v6.12.1 `qabstractbutton.cpp`); egui ends a click after
+    /// `InputOptions::max_click_duration`, which `Context::begin_pass` copies into the pass's
+    /// input state after this hook (egui 0.38.0 `src/context.rs`), so a limit written here
+    /// governs the pass. While an atlas without [`Builder::keep_click_limit`] is installed and
+    /// no finger touches the viewport — a touch event in the input, or one still down from its
+    /// last pass (`InputState::any_touches`; touches are each viewport's own) — the limit is
+    /// `f64::INFINITY`; otherwise it is the application's. A touch keeps the limit, as egui's
+    /// long touch (`InputState::is_long_touch`) opens a context menu after it.
+    ///
+    /// A press that began with the limit set aside keeps it set aside while a button is still
+    /// down from the viewport's last pass and no new press begins in this one, a finger's touch
+    /// or not: the press stays a click and egui reports no long touch for it. egui-winit makes a
+    /// press of a finger's first touch (egui-winit 0.38.0 `src/lib.rs`, `State::on_touch`), and
+    /// that press is the finger's.
+    ///
+    /// The application's limit is the option where it is finite, so a limit the application
+    /// wrote during a pass in progress (in which an immediate viewport's pass runs) or after a
+    /// pass that never reached `output_hook` is the one kept; else the one the pass in progress
+    /// set aside; where it is neither the option is left as it is. `output_hook` puts it back.
+    ///
+    /// [`Builder::keep_click_limit`]: crate::Builder::keep_click_limit
+    fn set_click_limit(
+        &mut self,
+        ctx: &Context,
+        input: &egui::RawInput,
+        atlas: Option<&ThemeAtlas>,
+    ) {
+        let viewport = input.viewport_id;
+        let touch = input
+            .events
+            .iter()
+            .any(|event| matches!(event, egui::Event::Touch { .. }))
+            || ctx.input_for(viewport, |i| i.any_touches());
+        let pressed = input
+            .events
+            .iter()
+            .any(|event| matches!(event, egui::Event::PointerButton { pressed: true, .. }));
+        let held = self.lifted.get(&viewport) == Some(&true)
+            && !pressed
+            && ctx.input_for(viewport, |i| i.pointer.any_down());
+        let lift = atlas.is_some_and(|atlas| !atlas.keeps_click_limit()) && (held || !touch);
+        self.lifted.insert(viewport, lift);
+        let set = ctx.options(|o| o.input_options.max_click_duration);
+        let Some(own) = set.is_finite().then_some(set).or(self.click_limit) else {
+            return;
+        };
+        self.click_limit = Some(own);
+        let limit = if lift { f64::INFINITY } else { own };
+        ctx.options_mut(|o| o.input_options.max_click_duration = limit);
     }
 }
 
@@ -615,6 +960,20 @@ impl egui::plugin::Plugin for NativeThemePlugin {
         "native-theme-egui"
     }
 
+    /// The font provider of the families the atlases name (the 0.8.3 spec, E2,
+    /// [`crate::fonts::ThemeFonts`]), registered once: egui calls `setup` once, when
+    /// `add_plugin` registers the first plugin of the type, after it released the `Context`'s
+    /// lock (`egui-0.38.0/src/context.rs`, `Context::add_plugin`). It takes effect at the next
+    /// pass, or at once where no text was laid out yet (`Context::add_font_provider`). An
+    /// application's `Context::set_font_providers` drops it. The plugin keeps it (`fonts`):
+    /// egui holds this plugin locked while `setup` runs, so it is read from the `Context`'s
+    /// data here.
+    fn setup(&mut self, ctx: &Context) {
+        let fonts = crate::fonts::ThemeFonts::in_data(ctx);
+        ctx.add_font_provider(Arc::new(fonts.clone()));
+        self.fonts = Some(fonts);
+    }
+
     /// `RawInput::system_theme` is filled from the atlas's OS mode **only when it is `None`**;
     /// the hook runs before `Options::begin_pass` copies the field
     /// (`egui/src/context.rs:966-968`, `egui/src/memory/mod.rs:358-359`). The viewport is the
@@ -631,6 +990,18 @@ impl egui::plugin::Plugin for NativeThemePlugin {
     /// keeps it, `egui/src/input_state/mod.rs:482`), and `pixels_per_point` as egui forms it,
     /// `native_pixels_per_point` (`1.0` where none is given) × `zoom_factor`
     /// (`egui/src/context.rs:451-455`).
+    ///
+    /// Then egui's click limit for the pass (K193, `NativeThemePlugin::set_click_limit`).
+    ///
+    /// Then the text field a `Role::Input` scope held focused in the last pass, where the field
+    /// still has the focus and the pass's input holds an Escape, which egui's `begin_pass` lets
+    /// go of the focus on: the field's focus filter takes the key, so egui keeps the focus, where
+    /// the input holds no arrow or Tab and egui lets the filter be set (the field had the focus
+    /// a pass before); else `on_begin_pass` gives it back (K264, [`mark_focused_field`]). The
+    /// focus is read as egui's memory holds it, that of the last pass it ran.
+    ///
+    /// Last, the base styles become the pair of the window the pass is for, active where its
+    /// `RawInput::focused` holds (E9), where they are still the atlas's own.
     fn input_hook(&mut self, ctx: &Context, input: &mut egui::RawInput) {
         let atlas = ThemeAtlas::from_ctx(ctx);
         let filled = match (
@@ -668,11 +1039,49 @@ impl egui::plugin::Plugin for NativeThemePlugin {
         if let Some(stale) = self.passes.iter().position(|p| p.0 == input.viewport_id) {
             self.passes.truncate(stale);
         }
-        self.passes
-            .push((input.viewport_id, max_texture_side, pixels_per_point));
+        self.passes.push((
+            input.viewport_id,
+            max_texture_side,
+            pixels_per_point,
+            input.focused,
+        ));
         self.forget_closed_viewports(ctx, input.viewport_id);
+        self.set_click_limit(ctx, input, atlas.as_ref());
+        let field = ctx.data_mut(|d| {
+            let key = field_key_of(input.viewport_id);
+            let field = d.get_temp::<Id>(key);
+            d.remove::<Id>(key);
+            field
+        });
+        let focused = ctx.memory(|m| m.focused());
+        let escape = input.events.iter().any(is_escape);
+        match field.filter(|id| escape && focused == Some(*id)) {
+            Some(id) => {
+                // egui's `Focus::begin_pass` keeps a focus whose filter takes the key, and a
+                // focus kept is not given again, which would interrupt the IME's composition
+                // (`Memory::request_focus`); the filter's other keys move the focus in the same
+                // pass, so it is set only where the input holds none of them, and the field
+                // sets its own again when it is shown
+                if !input.events.iter().any(moves_focus) {
+                    ctx.memory_mut(|m| {
+                        m.set_focus_lock_filter(
+                            id,
+                            egui::EventFilter {
+                                escape: true,
+                                ..Default::default()
+                            },
+                        );
+                    });
+                }
+                self.escaped.insert(input.viewport_id, id);
+            }
+            None => {
+                self.escaped.remove(&input.viewport_id);
+            }
+        }
         if let Some(atlas) = atlas {
             cap_text_sizes(ctx, &atlas, max_texture_side, pixels_per_point);
+            follow_window(ctx, &atlas, input.focused);
         }
     }
 
@@ -685,6 +1094,16 @@ impl egui::plugin::Plugin for NativeThemePlugin {
     /// follows a zoom change one pass late.
     fn on_begin_pass(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
+        // the text field egui let go of at the pass's Escape (K264, `input_hook`)
+        if let Some(id) = self.escaped.remove(&ctx.viewport_id())
+            && ctx.memory(|m| m.focused().is_none())
+        {
+            ctx.memory_mut(|m| m.request_focus(id));
+        }
+        let live: Vec<egui::ViewportId> = ctx.input(|i| i.raw.viewports.keys().copied().collect());
+        crate::shadow::next_pass(ctx.viewport_id(), &live);
+        // after `begin_pass`, which drops the fonts a change of them replaced
+        crate::fonts::release_dropped_faces();
         let Some(atlas) = ThemeAtlas::from_ctx(&ctx) else {
             return;
         };
@@ -694,8 +1113,8 @@ impl egui::plugin::Plugin for NativeThemePlugin {
             (this.1, this.2) = (max_texture_side, pixels_per_point);
         }
         let derived = atlas
-            .widest_glyph()
-            .and_then(|widest| derive_text_size_cap(max_texture_side, pixels_per_point, widest));
+            .largest_glyph()
+            .and_then(|largest| derive_text_size_cap(max_texture_side, pixels_per_point, largest));
         if derived == atlas.text_size_cap() {
             return;
         }
@@ -736,13 +1155,34 @@ impl egui::plugin::Plugin for NativeThemePlugin {
     /// First, the pass ending leaves the list of passes in progress, and where it was an
     /// immediate viewport's, nested in its parent's, the parent's cap is derived again from the
     /// parent's own inputs (M7-04): a child on a monitor of fewer pixels per point derives a
-    /// larger cap, which the parent's role scopes after it in the same pass would otherwise read.
+    /// larger cap, which the parent's role scopes after it in the same pass would otherwise read;
+    /// and the base styles become the pair of the parent's window again (E9), where they are
+    /// still the atlas's own.
+    ///
+    /// Before all that, the click limit `input_hook` set aside is put back (K193): egui calls
+    /// this hook at every pass's end (`Context::end_pass`, egui 0.38.0 `src/context.rs`), and
+    /// `Options` is persisted with `Memory`, so no `f64::INFINITY` is left where it can be saved.
+    /// A finite limit the application wrote during the pass stays.
     fn output_hook(&mut self, ctx: &Context, output: &mut egui::FullOutput) {
+        if let Some(own) = self.click_limit.take() {
+            ctx.options_mut(|o| {
+                let limit = &mut o.input_options.max_click_duration;
+                if limit.is_infinite() {
+                    *limit = own;
+                }
+            });
+        }
+        if let (Some(&(_, _, _, focused)), Some(atlas)) =
+            (self.passes.last(), ThemeAtlas::from_ctx(ctx))
+        {
+            crate::shadow::carrier::draw_carried(ctx, &atlas, focused, output);
+        }
         self.passes.pop();
-        if let (Some(&(_, max_texture_side, pixels_per_point)), Some(atlas)) =
+        if let (Some(&(_, max_texture_side, pixels_per_point, focused)), Some(atlas)) =
             (self.passes.last(), ThemeAtlas::from_ctx(ctx))
         {
             cap_text_sizes(ctx, &atlas, max_texture_side, pixels_per_point);
+            follow_window(ctx, &atlas, focused);
         }
         let filled = &self.filled;
         let (sync, follows_os) = ctx.options(|o| {
@@ -801,6 +1241,27 @@ impl egui::plugin::Plugin for NativeThemePlugin {
             .get_mut(&ui.ctx().viewport_id())
             .is_some_and(|o| o.settle(ui.ctx().memory(|m| m.focused())));
         paint_focus_ring(ui, by_key);
+        // after the ring, which is in a popup's layer where the focus is
+        let ctx = ui.ctx();
+        let (pass_nr, key) = (ctx.cumulative_pass_nr(), focus_key(ctx));
+        let (recorded, looks, entering) = ctx.data_mut(|data| {
+            let Some(mut entry) = data.remove_temp::<FocusEntry>(key) else {
+                return Default::default();
+            };
+            entry.begin(pass_nr);
+            let lists = (
+                std::mem::take(&mut entry.popups),
+                std::mem::take(&mut entry.looks),
+                std::mem::take(&mut entry.entering),
+            );
+            data.insert_temp(key, entry);
+            lists
+        });
+        crate::popups::enter(ctx, entering);
+        self.popups
+            .entry(ctx.viewport_id())
+            .or_default()
+            .end_pass(ctx, recorded, looks);
     }
 }
 
@@ -817,7 +1278,7 @@ fn grow(radius: CornerRadius, by: f32) -> CornerRadius {
     }
 }
 
-/// The active corner radius and the part's own rings of the innermost recorded scope on the
+/// What the ring reads of the innermost recorded scope on the
 /// widget's layer whose final rect contains the widget's `interact_rect` (spec §6.18): of the
 /// matches, the `Ui` last in the layer's order (`egui/src/widget_rect.rs:132-134`), since a `Ui`
 /// is registered before every `Ui` it contains (`egui/src/ui.rs:170-183`). The root `Ui`'s
@@ -827,21 +1288,63 @@ fn innermost_scope(
     ctx: &Context,
     entry: &FocusEntry,
     widget: &egui::WidgetRect,
-) -> Option<(CornerRadius, PartRings)> {
+) -> Option<ScopeLook> {
     ctx.viewport(|viewport| {
         let widgets = &viewport.this_pass.widgets;
         entry
             .scopes
             .iter()
-            .filter_map(|(ui_id, radius, rings)| {
+            .filter_map(|(ui_id, look)| {
                 let (layer, order) = widgets.order(*ui_id)?;
                 let rect = widgets.get(*ui_id)?.rect;
                 (layer == widget.layer_id && rect.contains_rect(widget.interact_rect))
-                    .then_some((order, (*radius, *rings)))
+                    .then_some((order, *look))
             })
             .max_by_key(|(order, _)| *order)
-            .map(|(_, scope)| scope)
+            .map(|(_, look)| look)
     })
+}
+
+/// Where egui drew the indicator `kind`, `width` across, in `widget`, and its corners: of the
+/// shapes of the widget's layer, the leftmost square of that side with no image in it (a circle
+/// for a radio button) whose centre lies in the widget at its middle height. `Checkbox` and
+/// `RadioButton` draw theirs at the start of their block, the left from right to left too, which
+/// a centred or justified layout moves inward. `None` in a widget without one: a button in a
+/// check box's scope.
+fn indicator_of(
+    ctx: &Context,
+    widget: &egui::WidgetRect,
+    (kind, width): (Indicator, f32),
+) -> Option<(Rect, CornerRadius)> {
+    // half a point: what rounding a place to egui's grid and to pixels moves it by at most
+    let near = |a: f32, b: f32| (a - b).abs() <= 0.5;
+    let mut found: Option<(Rect, CornerRadius)> = None;
+    ctx.layer_painter(widget.layer_id)
+        .for_each_shape(|clipped| {
+            let (centre, corners) = match (kind, &clipped.shape) {
+                (Indicator::Square, egui::Shape::Rect(r))
+                    if r.brush.is_none()
+                        && r.angle == 0.0
+                        && near(r.rect.width(), width)
+                        && near(r.rect.height(), width) =>
+                {
+                    (r.rect.center(), r.corner_radius)
+                }
+                (Indicator::Circle, egui::Shape::Circle(c)) => (
+                    c.center,
+                    CornerRadius::same(u8_from_f32_saturating(0.5 * width)),
+                ),
+                _ => return,
+            };
+            let inside = widget.rect.contains(centre) && near(centre.y, widget.rect.center().y);
+            if inside && found.is_none_or(|(rect, _)| centre.x < rect.center().x) {
+                found = Some((
+                    Rect::from_center_size(centre, egui::Vec2::splat(width)),
+                    corners,
+                ));
+            }
+        });
+    found
 }
 
 /// Spec §6.18. The focused widget is read from this pass's widget table
@@ -855,7 +1358,9 @@ fn innermost_scope(
 /// The ring is the innermost scope's role's part's own where that part states one
 /// ([`PartRing::Own`], none where it states none), else the scheme's; a widget in no scope takes
 /// the base style's look, `button.body`'s (`Role::Button`, `Normal`), and so its ring. Either is
-/// drawn on the same geometry, shown as its own trigger says.
+/// shown as its own trigger says, round the shape registered for the widget
+/// ([`register_focus_shape`]), else round the widget; a part's own ring round the box of a check
+/// box and the circle of a radio button ([`indicator_of`]).
 fn paint_focus_ring(ui: &egui::Ui, by_key: bool) {
     let ctx = ui.ctx();
     let Some(atlas) = ThemeAtlas::from_ctx(ctx) else {
@@ -886,11 +1391,11 @@ fn paint_focus_ring(ui: &egui::Ui, by_key: bool) {
                 .scheme(theme)
                 .part_rings(crate::Role::Button, crate::RoleVariant::Normal)
         },
-        |(_, rings)| rings,
+        |look| look.rings,
     );
-    let ring = match rings.get(by_key) {
-        PartRing::Own(ring) => ring,
-        PartRing::Global => atlas.focus_ring(theme).copied(),
+    let (ring, indicator) = match rings.get(by_key) {
+        PartRing::Own(ring) => (ring, scope.and_then(|look| look.indicator)),
+        PartRing::Global => (atlas.focus_ring(theme).copied(), None),
     };
     let Some(ring) = ring else {
         return;
@@ -898,24 +1403,30 @@ fn paint_focus_ring(ui: &egui::Ui, by_key: bool) {
     if ring.keyboard_only && !by_key {
         return; // the theme says keyboard only, and this focus did not follow a key (D4)
     }
+    let mut shown = widget.interact_rect;
     let (edge, radius) = match entry.shapes.iter().find(|(shape_id, _, _)| *shape_id == id) {
-        Some((_, rect, radius)) => (*rect, *radius),
-        None => (
-            widget.rect,
-            scope.map_or(
-                ui.style().visuals.widgets.active.corner_radius,
-                |(radius, _)| radius,
-            ),
-        ),
+        Some((_, rect, radius)) => {
+            // the shape may stand where the widget did not yet: a knob a key has just moved
+            if let Some(parent) =
+                ctx.viewport(|v| v.this_pass.widgets.get(widget.parent_id).copied())
+            {
+                shown = shown.union(parent.interact_rect);
+            }
+            (*rect, *radius)
+        }
+        None => indicator
+            .and_then(|indicator| indicator_of(ctx, &widget, indicator))
+            .unwrap_or_else(|| {
+                let base = ui.style().visuals.widgets.active.corner_radius;
+                (widget.rect, scope.map_or(base, |look| look.radius))
+            }),
     };
     let rect = edge.expand(ring.offset);
     if !rect.is_positive() {
-        return; // an inset larger than the widget
+        return; // no ring (`Rect::NOTHING`), or an inset larger than the widget
     }
     let corners = ring.corners.unwrap_or_else(|| grow(radius, ring.offset));
-    let clip = widget
-        .interact_rect
-        .expand((ring.offset + ring.stroke.width).max(0.0));
+    let clip = shown.expand((ring.offset + ring.stroke.width).max(0.0));
     let painter = ctx.layer_painter(widget.layer_id).with_clip_rect(clip);
     painter.rect_stroke(rect, corners, ring.stroke, StrokeKind::Outside);
     // the second ring inside the first, its outer edge the first's inner edge
@@ -1001,48 +1512,131 @@ mod tests {
         Ok(())
     }
 
-    /// A widest glyph of `em` with no `FontTweak::scale`.
-    fn widest(em: f32) -> WidestGlyph {
-        WidestGlyph {
+    /// An extent of `em` with no `FontTweak::scale`.
+    fn extent(em: f32) -> GlyphExtent {
+        GlyphExtent {
             em,
             unscaled_em: em,
         }
     }
 
-    /// M7-04: the cap is the atlas width less two pixels and the hinted size's rounding over
-    /// the widest glyph's width at one point, floored; the atlas is never wider than 16 × 1024
-    /// (`epaint/src/text/fonts.rs:975`).
+    /// A largest glyph `width` em wide and `height` em tall, with no `FontTweak::scale`.
+    fn glyph(width: f32, height: f32) -> LargestGlyph {
+        LargestGlyph {
+            width: extent(width),
+            height: extent(height),
+        }
+    }
+
+    /// M7-04, E1: the cap is the largest glyph epaint draws, 1024 px
+    /// (`epaint::text::MAX_GLYPH_SIZE`), or the atlas's width where that is smaller, less two
+    /// pixels and the hinted size's rounding, over the glyph's extent at one point, floored:
+    /// the lower of the widest glyph's and the tallest's.
     #[test]
-    fn the_text_size_cap_is_the_atlas_width_over_the_widest_glyph() {
-        // 2048 − 2 − 65/128 = 2045.49…, over 1.0
-        assert_eq!(derive_text_size_cap(2048, 1.0, widest(1.0)), Some(2045.0));
-        assert_eq!(derive_text_size_cap(2048, 2.0, widest(1.0)), Some(1022.0));
-        // (2046 − 4 × 65/128) / 4 = 511.0, less than 511 by the rounding: 510
-        assert_eq!(derive_text_size_cap(2048, 1.0, widest(4.0)), Some(510.0));
-        // A `FontTweak::scale` of 0.5: the rounding is on the unscaled width.
-        let half = WidestGlyph {
-            em: 0.5,
-            unscaled_em: 1.0,
+    fn the_text_size_cap_is_the_largest_drawn_glyph_over_the_largest_glyph() {
+        assert_eq!(egui::epaint::text::MAX_GLYPH_SIZE, 1024);
+        // 1024 − 2 − 65/128 = 1021.49…, over 1.0
+        assert_eq!(
+            derive_text_size_cap(2048, 1.0, glyph(1.0, 1.0)),
+            Some(1021.0)
+        );
+        assert_eq!(
+            derive_text_size_cap(16 * 1024, 1.0, glyph(1.0, 1.0)),
+            Some(1021.0)
+        );
+        assert_eq!(
+            derive_text_size_cap(1 << 20, 1.0, glyph(1.0, 1.0)),
+            Some(1021.0)
+        );
+        // 1021.49… / 2
+        assert_eq!(
+            derive_text_size_cap(2048, 2.0, glyph(1.0, 1.0)),
+            Some(510.0)
+        );
+        // (1022 − 2 × 65/128) / 2 = 510.49…, over 1.0 at 2 pixels per point: 255
+        assert_eq!(
+            derive_text_size_cap(2048, 1.0, glyph(2.0, 1.0)),
+            Some(510.0)
+        );
+        assert_eq!(
+            derive_text_size_cap(2048, 2.0, glyph(2.0, 1.0)),
+            Some(255.0)
+        );
+        // The taller extent bounds it whichever it is.
+        assert_eq!(
+            derive_text_size_cap(2048, 1.0, glyph(1.0, 2.0)),
+            Some(510.0)
+        );
+        assert_eq!(
+            derive_text_size_cap(2048, 2.0, glyph(0.5, 2.0)),
+            Some(255.0)
+        );
+        // (1022 − 4 × 65/128) / 4 = 255.0, less than 255 by the rounding: 254
+        assert_eq!(
+            derive_text_size_cap(2048, 1.0, glyph(1.0, 4.0)),
+            Some(254.0)
+        );
+        // A `FontTweak::scale` of 0.5: the rounding is on the unscaled extent.
+        let half = LargestGlyph {
+            width: GlyphExtent {
+                em: 0.5,
+                unscaled_em: 1.0,
+            },
+            height: extent(0.25),
         };
-        assert_eq!(derive_text_size_cap(2048, 1.0, half), Some(4090.0));
+        assert_eq!(derive_text_size_cap(2048, 1.0, half), Some(2042.0));
+        // An atlas narrower than 2048 px: a third of its width, less the slack.
+        assert_eq!(derive_text_size_cap(512, 1.0, glyph(1.0, 1.0)), Some(167.0));
         assert_eq!(
-            derive_text_size_cap(1 << 20, 1.0, widest(1.0)),
-            Some(16381.0)
+            derive_text_size_cap(1024, 1.0, glyph(1.0, 1.0)),
+            Some(338.0)
         );
         assert_eq!(
-            derive_text_size_cap(16 * 1024, 1.0, widest(1.0)),
-            Some(16381.0)
+            derive_text_size_cap(2047, 1.0, glyph(1.0, 1.0)),
+            Some(679.0)
         );
-        // Nothing to divide by, or no width: no cap.
-        assert_eq!(derive_text_size_cap(2, 1.0, widest(1.0)), None);
-        assert_eq!(derive_text_size_cap(0, 1.0, widest(1.0)), None);
-        assert_eq!(derive_text_size_cap(2048, 0.0, widest(1.0)), None);
-        assert_eq!(derive_text_size_cap(2048, f32::NAN, widest(1.0)), None);
-        assert_eq!(derive_text_size_cap(2048, 1.0, widest(f32::INFINITY)), None);
-        assert_eq!(derive_text_size_cap(2048, -1.0, widest(1.0)), None);
+        // Nothing to divide by, or no extent: no cap.
+        assert_eq!(derive_text_size_cap(2, 1.0, glyph(1.0, 1.0)), None);
+        assert_eq!(derive_text_size_cap(0, 1.0, glyph(1.0, 1.0)), None);
+        assert_eq!(derive_text_size_cap(2048, 0.0, glyph(1.0, 1.0)), None);
+        assert_eq!(derive_text_size_cap(2048, f32::NAN, glyph(1.0, 1.0)), None);
+        assert_eq!(derive_text_size_cap(2048, -1.0, glyph(1.0, 1.0)), None);
+        for big in [f32::INFINITY, f32::NAN] {
+            assert_eq!(derive_text_size_cap(2048, 1.0, glyph(big, 1.0)), None);
+            assert_eq!(derive_text_size_cap(2048, 1.0, glyph(1.0, big)), None);
+        }
         // A cap below one point: none.
-        assert_eq!(derive_text_size_cap(2048, 1.0, widest(4096.0)), None);
-        assert_eq!(derive_text_size_cap(2048, 4096.0, widest(1.0)), None);
+        assert_eq!(derive_text_size_cap(2048, 1.0, glyph(2048.0, 1.0)), None);
+        assert_eq!(derive_text_size_cap(2048, 1.0, glyph(1.0, 2048.0)), None);
+        assert_eq!(derive_text_size_cap(2048, 2048.0, glyph(1.0, 1.0)), None);
+    }
+
+    /// The review of E1: in epaint's own atlas 1024 px wide, two glyphs 700 px square, which
+    /// the cap of 1024 px less the slack let through, overflow it and restart a third of the
+    /// way down, where the second's rows reach past the image's end (`ColorImage`'s indexing
+    /// asserts there); glyphs as large as the side [`derive_text_size_cap`] takes there, a third
+    /// of the width, stay inside the image through every overflow, and so do glyphs of
+    /// `MAX_GLYPH_SIZE` in an atlas 2048 px wide. Each allocation's rows are compared with the
+    /// image's height; nothing is written.
+    #[test]
+    fn a_glyph_at_the_side_stays_inside_an_overflowed_atlas() {
+        use egui::epaint::{TextOptions, TextureAtlas};
+        let past = |width: usize, glyph: usize, count: usize| {
+            let mut atlas = TextureAtlas::new([width, 32], TextOptions::default());
+            (0..count).any(|_| {
+                let ((_, y), image) = atlas.allocate((glyph, glyph));
+                y + glyph > image.height()
+            })
+        };
+        assert!(
+            past(1024, 700, 2),
+            "two 700 px glyphs reach past a 1024 px atlas"
+        );
+        assert!(!past(1024, 1024 / 3, 64));
+        assert!(!past(1536, 1536 / 3, 64));
+        assert!(!past(2047, 2047 / 3, 64));
+        assert!(!past(2048, egui::epaint::text::MAX_GLYPH_SIZE, 64));
+        assert!(!past(4096, egui::epaint::text::MAX_GLYPH_SIZE, 64));
     }
 
     /// M7-04: `capped` hands the same `Arc` back when no size is above the cap, and lowers
@@ -1136,6 +1730,23 @@ mod tests {
         let mut origin = FocusOrigin::default();
         origin.read(&[key(egui::Key::Tab), moved()]);
         assert!(origin.settle(widget("a")));
+    }
+
+    /// `focus_by_key`'s answer: for the widget that held the focus, the stored one, through a
+    /// pass whose input would decide otherwise; for another, what the pass's input would
+    /// decide, nothing stored.
+    #[test]
+    fn focus_origin_by_key_for_reads_without_storing() {
+        let a = egui::Id::unique("a");
+        let b = egui::Id::unique("b");
+        let mut origin = FocusOrigin::default();
+        origin.read(&[key(egui::Key::Tab)]);
+        assert!(origin.by_key_for(a));
+        assert!(origin.settle(Some(a)));
+        origin.read(&[moved(), button(true)]);
+        assert!(origin.by_key_for(a), "a's focus followed the key");
+        assert!(!origin.by_key_for(b), "a press would focus b");
+        assert_eq!(origin.focused, Some(a), "nothing stored");
     }
 
     /// A press focuses a text field in its pass, a key after it in the same input: the press

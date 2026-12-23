@@ -1,15 +1,17 @@
 //! A stroke as the mapping writes it over a fill (`W/M2/fill-stroke-decision.md`, the egui
 //! row): egui's tessellator ends a rect's fill at the stroke's inner edge (`epaint` 0.37.0
 //! `src/tessellator.rs`, `stroke_and_fill_path`), the rect drawn with `StrokeKind::Inside` in
-//! every alignment, so a stroke the theme lays `Outside` the box is drawn as stated. One it lays
+//! every alignment, as a stroke lies inside its box at each (`StrokeAlign` says where the fill
+//! ends), so a stroke the theme lays `Outside` the fill is drawn as stated. One it lays
 //! `Inside`, over the fill, is handed to egui composited over the fill that state paints; one
-//! `Center`ed on the edge is composited over that fill at half its alpha, the band's mean
+//! `Center`ed on the fill's edge is composited over that fill at half its alpha, the band's mean
 //! (premultiplied `s·a_s + (1 − a_s)·f·a_f/2`, alpha `a_s + (1 − a_s)·a_f/2`). The 0.7.2 model
 //! states no alignment: its strokes are `Outside`, handed to egui as given.
 
 use egui::Color32;
 
-/// Where a stroke lies against its box's edge (0.8.0 spec §2, `StrokeAlign`).
+/// Where a stroke, always inside its box, lies against the edge of the fill (0.8.0 spec §2,
+/// `StrokeAlign`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum LineAlign {
     Outside,
@@ -27,6 +29,16 @@ impl LineAlign {
             _ => None,
         }
     }
+
+    /// The share of the stroke's width that lies beside the fill: where the fill ends, from the
+    /// box's edge.
+    pub(crate) fn share_beside(self) -> f32 {
+        match self {
+            Self::Inside => 0.0,
+            Self::Center => 0.5,
+            Self::Outside => 1.0,
+        }
+    }
 }
 
 /// A stroke's colour as stated, and where it lies.
@@ -40,7 +52,9 @@ impl Line {
     /// The colour egui is handed for this stroke on a box it paints `fill` under: as stated
     /// where it is opaque, lies `Outside`, or lies over no fill (`None`, or a fill stated as
     /// none, which is transparent); else composited over `fill` (`Inside`) or over `fill` at
-    /// half its alpha (`Center`).
+    /// half its alpha (`Center`), as the specification asks of a toolkit that paints the
+    /// background under the whole border (`docs/archive/v0.8.0-spec.md` §2, stroke alignment,
+    /// "Contract for connectors").
     pub(crate) fn over(self, fill: Option<Color32>) -> Color32 {
         let Some(fill) = fill else {
             return self.color;

@@ -46,8 +46,8 @@
 //! inset is upstream's own, and without one the stated right side is drawn.
 //! Every other builder rests on the source citation in its doc comment.
 
-// GPUI through gpui-kit, which re-exports the core it is built on: gpui-pre,
-// or GPUI Fast under `gpui-kit/gpui-fast` (gpui-kit `src/lib.rs:94, 101-103`).
+// GPUI through gpui-kit, which re-exports the core it is built on: official
+// GPUI, or GPUI Fast under `gpui-kit/gpui-fast` (gpui-kit `src/lib.rs:94, 101-103`).
 extern crate gpui_kit as gpui;
 
 use gpui::{
@@ -67,7 +67,9 @@ use gpui_component::{
     table::{Column, DataTable, TableDelegate, TableState},
     tooltip::Tooltip,
 };
-use native_theme::{PartStyle, Preset, ResolvedTheme, Theme, ThemeContext, WidgetState};
+use native_theme::{
+    PartStyle, Preset, ResolvedTheme, TextStated, TextStyle, Theme, ThemeContext, WidgetState,
+};
 use native_theme_gpui::ActiveNativeTheme as _;
 use native_theme_gpui::{Mapped, geometry, padding_of, stroke_width_of};
 
@@ -136,7 +138,7 @@ struct Harness {
 impl Render for Harness {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // What gpui-component's `WindowState` root plugin does for an
-        // application's window (`root.rs:714`, `:724`): the installed font size is the rem, which
+        // application's window (`root.rs:981`, `:992`): the installed font size is the rem, which
         // the connector scales by the text-scaling factor, and the installed
         // family is the text's.
         window.set_rem_size(cx.theme().font_size);
@@ -311,7 +313,7 @@ mod first_draw {
     /// A view that shows the frame only once it is asked to.
     ///
     /// `add_window_view` runs the executor to a standstill before it returns
-    /// (gpui-pre `src/app/test_context.rs:352-377`), so an element built in the
+    /// (gpui `src/app/test_context.rs:366-391`), so an element built in the
     /// opening frame has had every asynchronous decode finish behind it. Holding
     /// the frame back means the draw the test asks for is the first one that ever
     /// needs the image, which is the frame the maintainer sees blink.
@@ -337,11 +339,11 @@ mod first_draw {
     /// An animated icon is on the screen in the frame it first appears in.
     ///
     /// An `img` whose size is auto takes the image's own size, and it can only do
-    /// that once the image data is in hand (gpui-pre
-    /// `src/elements/img.rs:344-376`); with no data it lays out at nothing and
+    /// that once the image data is in hand (gpui
+    /// `src/elements/img.rs:359-391`); with no data it lays out at nothing and
     /// paints nothing. `ImageSource::Image` is answered by
     /// `window.use_asset`, which returns `None` until a background decode finishes
-    /// (`src/elements/img.rs:530-549`), so every frame of an animation is blank
+    /// (`src/elements/img.rs:537-556`), so every frame of an animation is blank
     /// the first time it comes up -- the blink. `ImageSource::Render` is answered
     /// from the value itself, in the same frame.
     #[gpui::test]
@@ -480,9 +482,9 @@ seam!(
 
 /// The tooltip's seam is a width, and the text has to keep to it.
 ///
-/// A tooltip's text sits in a bare `div()` inside upstream's `h_flex()`
-/// (`src/tooltip.rs:131-137`), so it is a flex item with an automatic minimum
-/// size, and gpui measures text under `AvailableSpace::MinContent` without
+/// A tooltip's text sat in a bare `div()` in upstream's `h_flex()` (gpui-component 0.9.1
+/// `src/tooltip.rs:131-137`; 1.0.0 `src/tooltip.rs:134-144` clips it), a flex item with an
+/// automatic minimum size, and gpui measures text under `AvailableSpace::MinContent` without
 /// wrapping it — the wrap width is taken only from a *definite* available
 /// width (`gpui-pre-0.3.12/src/elements/text.rs:656-663`). The item's minimum is
 /// therefore the whole unwrapped line: a max width on the bubble alone clamps
@@ -563,8 +565,8 @@ fn two_line_tooltip(
 /// A tooltip's text wraps at `geometry::tooltip_content`'s width, so its lines
 /// are spaced by the line height the bubble gives the text: the platform's
 /// `typography.line_height_multiplier`, which `geometry::tooltip` carries, not gpui's
-/// default, the golden ratio (gpui-pre `src/style.rs:494`), which upstream's
-/// tooltip leaves in place (`src/tooltip.rs:114-137` sets none).
+/// default, the golden ratio (gpui `src/style.rs:494`), which upstream's
+/// tooltip leaves in place (`src/tooltip.rs:115-145` sets none).
 #[gpui::test]
 fn wrapped_tooltip_text_takes_the_platform_line_height(cx: &mut TestAppContext) {
     passes(wrapped_tooltip_text_takes_the_platform_line_height_in(cx));
@@ -648,7 +650,7 @@ fn probed_button(
     styled(Button::new("b").child(text_probe()), s)
 }
 /// An Input whose prefix is the text probe: the prefix is the root's first
-/// child (`input/input.rs:813`), so its left edge is where the root's
+/// child (`input/input.rs:963`), so its left edge is where the root's
 /// padding ends, and it lays out one line of the root's text style.
 fn probed_input(
     s: Option<&StyleRefinement>,
@@ -704,9 +706,11 @@ fn probed_menu_row(
 
 /// Under every native preset, at its own DPI, the drawn content inset of an
 /// Input, a Select and a Combobox is the border and the stated padding side:
-/// upstream pads each root before the refinement (`input/input.rs:790` then
-/// `:808`, `select.rs:578` then `:580`, `combobox.rs:1014` then `:1016`), so the
-/// platform's side is the one drawn.
+/// upstream pads each root before the refinement (`input/input.rs:937` then
+/// `:958`, `select.rs:574` then `:576`, `combobox.rs:1042` then `:1044`), so the
+/// platform's side is the one drawn. A Select's and a Combobox's frame
+/// stands `combo_box.field(NONE).margin` inside its box (kde-more.md K250),
+/// which the inset from the box includes.
 ///
 /// The left side is measured: it is where the first child starts. At least
 /// one preset per widget states a side upstream does not draw on its own, or
@@ -727,13 +731,20 @@ fn input_select_and_combobox_draw_the_stated_padding_in(cx: &mut TestAppContext)
         let mut discriminated = false;
         for preset in NATIVE {
             let r = resolved(preset)?;
-            let (stated, border) = match widget {
-                "input" => left_and_border(&r.input.field(WidgetState::NONE))?,
+            let (stated, border, margin) = match widget {
+                "input" => {
+                    let (stated, border) = left_and_border(&r.input.field(WidgetState::NONE))?;
+                    (stated, border, 0.0)
+                }
                 // `geometry::select`/`combobox` give the trigger
                 // `combo_box.field`'s stroke width over upstream's `border_1()`
-                // (`select.rs:569`, `combobox.rs:1005`), which the drawn inset
-                // includes.
-                _ => left_and_border(&r.combo_box.field(WidgetState::NONE))?,
+                // (`select.rs:565`, `combobox.rs:1033`), which the drawn inset
+                // includes, and its margin round the frame.
+                _ => {
+                    let field = r.combo_box.field(WidgetState::NONE);
+                    let (stated, border) = left_and_border(&field)?;
+                    (stated, border, field.margin.left)
+                }
             };
             let Some(stated) = stated else {
                 continue;
@@ -746,11 +757,11 @@ fn input_select_and_combobox_draw_the_stated_padding_in(cx: &mut TestAppContext)
                 };
             let u = inset(None, cx)?;
             let s = inset(Some(style), cx)?;
-            let e = px(border + stated);
+            let e = px(margin + border + stated);
             assert_eq!(
                 s, e,
-                "{preset} {widget}: the content starts {s:?} in, not at the {border}px border \
-                 plus the stated left padding {stated}px"
+                "{preset} {widget}: the content starts {s:?} in, not at the {margin}px margin, \
+                 the {border}px border and the stated left padding {stated}px"
             );
             discriminated |= u != e;
         }
@@ -820,7 +831,7 @@ fn filled_combobox(
 /// title's box ends to where the trigger ends. It is the trailing slot (the
 /// caret, or a Combobox's empty slot under a custom trigger), the row's gap
 /// before it, the right padding and the border, all inside the trigger
-/// (`select.rs:591-633`, `combobox.rs:1027-1046`), so two layouts of the same
+/// (`select.rs:571-613`, `combobox.rs:1055-1075`), so two layouts of the same
 /// widget differ in it by their right padding alone.
 fn right_inset(
     cx: &mut TestAppContext,
@@ -834,8 +845,8 @@ fn right_inset(
 
 /// D2: where the theme states `combo_box.arrow_area_width`, the right padding
 /// side is measured to an arrow column, and gpui's triggers have none: the
-/// caret sits inside the padded row (`select.rs:626-627` in the row at
-/// `:591-633`, `combobox.rs:673-674` in the row at `:1027-1046`). So under
+/// caret sits inside the padded row (`select.rs:623-624` in the row at
+/// `:587-630`, `combobox.rs:688-689` in the row at `:1055-1075`). So under
 /// kde-breeze and windows-11, which state the column and a right side of 0,
 /// the right inset a Select and a Combobox draw is upstream's own, measured
 /// on the unstyled widget. A theme that states no arrow column states its
@@ -863,11 +874,15 @@ fn select_and_combobox_keep_upstreams_right_side_beside_an_arrow_column_in(
                 "{preset} no longer states an arrow column; pick another preset"
             );
             let style = built(&r, geom)?;
+            // The frame's margin, which the refinement lays round it.
+            let margin = px(r.combo_box.field(WidgetState::NONE).margin.right);
             let own = right_inset(cx, &r, None, build)?;
             let drawn = right_inset(cx, &r, Some(style.clone()), build)?;
             assert_eq!(
-                drawn, own,
-                "{preset} {widget}: the right inset is {drawn:?}, not upstream's own {own:?}"
+                drawn,
+                own + margin,
+                "{preset} {widget}: the right inset is {drawn:?}, not upstream's own {own:?} \
+                 and the margin {margin:?}"
             );
             // The stated side, applied, would draw something else, or this
             // case proves nothing.
@@ -921,8 +936,8 @@ fn without_right(style: &StyleRefinement) -> StyleRefinement {
 
 /// Under every native preset, at its own DPI, an Input with no suffix is laid
 /// out with the stated right padding side: upstream pads a single-line root
-/// (`input/input.rs:789-791`) before the refinement (`:808`), and only a
-/// suffix pads the right side again after it (`:825`). The right side has no
+/// (`input/input.rs:936-938`) before the refinement (`:958`), and only a
+/// suffix pads the right side again after it (`:980`). The right side has no
 /// child to measure it by, so it is measured as the width it adds: the
 /// Input's width under the refinement, less its width under the same
 /// refinement with a right side of 0. At least one preset states a right side
@@ -975,14 +990,14 @@ fn without_padding(style: &StyleRefinement) -> StyleRefinement {
 
 /// Under every native preset, at its own DPI, a Textarea refined as
 /// `geometry::input`'s doc says -- the padding sides cleared -- draws no
-/// padding: upstream pads only a single-line root (`input/input.rs:789-791`),
+/// padding: upstream pads only a single-line root (`input/input.rs:936-938`),
 /// so a multi-line root's inset is 0, and the refinement's padding must not
 /// reach it. The inset has no child to measure it by, so it is measured as
 /// the size it adds: the Textarea's size with the padding cleared equals its
 /// size with every side 0. The height the rule sets is removed, as the
 /// showcase replaces it with its own, so the height is the content's.
 ///
-/// Left in, the refinement's padding would reach the root (`:808`): at least
+/// Left in, the refinement's padding would reach the root (`:958`): at least
 /// one preset states sides that then add to the width, or the sweep proves
 /// nothing about the clearing.
 #[gpui::test]
@@ -1022,8 +1037,27 @@ fn a_textarea_draws_no_padding_in(cx: &mut TestAppContext) -> TestResult {
     Ok(())
 }
 
+/// The height a control of one line takes at text scale 1: the part's stated
+/// least one, or the line its text states, the vertical padding and the two
+/// sides of its stroke where they come to more.
+fn least(part: &PartStyle, text: &TextStyle) -> Option<f32> {
+    let least = part.min_size[1]?;
+    if !text.stated.contains(TextStated::LINE_HEIGHT) {
+        return Some(least);
+    }
+    let stroke = stroke_width_of(part)?;
+    let insets = part.padding.top + part.padding.bottom + stroke + stroke;
+    Some(least.max(text.line_height + insets))
+}
+
+/// [`least`] and the part's margin above and below it.
+fn boxed(part: &PartStyle, text: &TextStyle) -> Option<f32> {
+    least(part, text).map(|least| least + part.margin.top + part.margin.bottom)
+}
+
 /// Under every native preset, at its own DPI: at text scale 1 each single-line
-/// control is its stated height where the preset states one (KDE's menu and
+/// control is its stated height, or what its stated line and insets come to
+/// ([`least`]), where the preset states one (KDE's menu and
 /// list rows and GNOME's list row size to their content), and its text lies
 /// inside it; at text scale 2
 /// it is at least that tall, and its text still lies inside it. Growth is the
@@ -1045,13 +1079,24 @@ fn single_line_controls_are_their_stated_height_and_fit_the_text_at_every_scale_
             r.button.body(WidgetState::NONE).min_size[1]
         }),
         ("input", probed_input, geometry::input, |r| {
-            r.input.field(WidgetState::NONE).min_size[1]
+            least(
+                &r.input.field(WidgetState::NONE),
+                &r.input.text(WidgetState::NONE),
+            )
         }),
+        // A Select's and a Combobox's box is its frame and the field's
+        // margin round it (kde-more.md K250).
         ("select", probed_select, geometry::select, |r| {
-            r.combo_box.field(WidgetState::NONE).min_size[1]
+            boxed(
+                &r.combo_box.field(WidgetState::NONE),
+                &r.combo_box.label(WidgetState::NONE),
+            )
         }),
         ("combobox", probed_combobox, geometry::combobox, |r| {
-            r.combo_box.field(WidgetState::NONE).min_size[1]
+            boxed(
+                &r.combo_box.field(WidgetState::NONE),
+                &r.combo_box.label(WidgetState::NONE),
+            )
         }),
         ("menu row", probed_menu_row, geometry::menu_item, |r| {
             r.menu.item(WidgetState::NONE).max_size[1]
@@ -1149,7 +1194,7 @@ fn bare_label(s: Option<&StyleRefinement>, _: &mut Window, _: &mut Context<Harne
 /// label passed as a Medium Button's child and refined with
 /// `geometry::button_label` is as wide as the same text refined alone.
 /// Upstream sets the label's size on the content element
-/// (`button_text_size`, `sizing.rs:337-343`, at `button/button.rs:782`), which
+/// (`button_text_size`, `sizing.rs:337-343`, at `button/button.rs:861`), which
 /// is `text_sm` at Medium and which the child's own size overrules; unstyled,
 /// the child takes that `text_sm`.
 #[gpui::test]
@@ -1204,7 +1249,7 @@ fn toggled_probe(
 /// Under every native preset, at its own DPI, at text scale 1 and 1.5: the
 /// text inside a Medium Toggle refined with `geometry::toggle` is as wide as
 /// the same text refined alone. Upstream sets `text_sm` on a Medium Toggle's
-/// root (`button/toggle.rs:182-187`) before the caller's refinement (`:227`);
+/// root (`button/toggle.rs:185-190`) before the caller's refinement (`:230`);
 /// unrefined, the text takes that `text_sm`.
 #[gpui::test]
 fn a_toggle_takes_the_button_font(cx: &mut TestAppContext) {
@@ -1342,7 +1387,7 @@ fn a_data_table_cell_takes_the_list_font_in(cx: &mut TestAppContext) -> TestResu
     Ok(())
 }
 
-/// The bottom border upstream draws under a `DataTable` row (`table/state.rs:2375`,
+/// The bottom border upstream draws under a `DataTable` row (`table/state.rs:3094`,
 /// `border_b_1()`), inside the row's height.
 const ROW_BORDER: f32 = 1.0;
 
@@ -1350,7 +1395,7 @@ const ROW_BORDER: f32 = 1.0;
 /// `DataTable` sized with `geometry::data_table_size`, whose container is
 /// refined with `geometry::table`, lies inside its row at text scales 1, 1.1
 /// and 2, and at 1 the row is `data_table_size`'s stated height. Upstream sets
-/// a `Size::Size` row's height verbatim (`table/state.rs:2344`, `:2373`;
+/// a `Size::Size` row's height verbatim (`table/state.rs:3063`, `:3092`;
 /// `sizing.rs:57-64`), so above a text scale of 1 the builder grows the row
 /// around the scaled text, which at 2 overruns every native preset's row.
 /// Above 1 the text lies inside the cell's padding too, the cell's own

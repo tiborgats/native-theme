@@ -22,7 +22,46 @@ use super::*;
 #[allow(dead_code)]
 #[path = "scene_read.rs"]
 mod scene_read;
-use scene_read::scene_quads;
+use scene_read::{part_quads, scene_quads};
+
+mod button;
+mod code_editor;
+mod diff_rem;
+mod drop_down;
+mod expander;
+mod fades;
+mod fill_ends;
+mod input_token;
+mod keys;
+mod line_height;
+mod link;
+mod lists;
+mod menu;
+mod menu_layers;
+mod number_field;
+mod overlay;
+mod pagination;
+
+mod date_field;
+mod disabled;
+mod part_frame;
+mod progress;
+mod radio_ring;
+mod root_text;
+mod rounding;
+mod scroll_bars;
+mod segmented;
+mod sliders;
+mod splitter;
+mod status;
+mod tab_underline;
+mod tables;
+mod tables_mirror;
+mod text_fields;
+mod toggles;
+mod toolkit_trials;
+mod tooltips;
+mod view_frames;
 
 /// The two 0.8.0 presets the tests draw under: a light desktop theme and a
 /// dark one whose sizes differ from it.
@@ -75,7 +114,7 @@ fn the_check_mark_fills_the_indicator_inside_its_padding() {
         .map(|l| (l.mark_size, l.mark_padded))
     };
     assert_eq!(look(Preset::Adwaita), Ok((px(20. - 3. - 3.), true)));
-    assert_eq!(look(Preset::KdeBreeze), Ok((px(20. - 1. - 1.), false)));
+    assert_eq!(look(Preset::KdeBreeze), Ok((px(16. - 1. - 1.), false)));
 }
 
 /// Whether a rule states `bit` of the part `part` gives for `flag`, by spec
@@ -183,7 +222,7 @@ fn a_checkbox_paints_checkbox_theme() -> crate::Mapped<()> {
             state_stroke_color(
                 &k.indicator(WidgetState::HOVER),
                 "checkbox.indicator(HOVER).stroke.color"
-            )?,
+            ),
             "{preset:?}"
         );
         assert_eq!(idle.opacity, 1., "{preset:?}");
@@ -385,7 +424,8 @@ fn the_checkbox_look_is_the_presets_values() -> crate::Mapped<()> {
         false,
         false,
     )?;
-    assert_eq!(kbl.indicator, px(20.));
+    // Breeze's box, 2 inside its 20 px cell (kde.md U35).
+    assert_eq!(kbl.indicator, px(16.));
     assert_eq!(
         kbl.mark_stroke,
         Some(px(2.)),
@@ -835,27 +875,46 @@ fn a_tab_bar_paints_tab_theme() -> crate::Mapped<()> {
             "{preset:?}"
         );
         assert_eq!(look.active_text, active_text, "{preset:?}");
-        let (border, width) = match (
+        // One line all round, or, as kde-breeze's tab open to its page
+        // (K249), a line of one colour on some sides, the widest side's
+        // width the line's.
+        let (border, width, sides) = match (
             selected.stated.contains(PartStated::STROKE),
             selected.stroke.prevailing(),
         ) {
             (true, Stroke::Uniform { width, .. }) => (
                 stroke_color(&selected, "tab.tab(SELECTED).stroke.color")?,
                 width,
+                None,
             ),
-            _ => (gpui::transparent_black(), 0.),
+            (true, Stroke::Complex(_)) => {
+                let (color, widths) =
+                    crate::control_line(&selected, "tab.tab(SELECTED).stroke.color")?;
+                let widest = widths.into_iter().fold(0., f32::max);
+                let even = widths.iter().all(|&w| w == widest);
+                (color, widest, (!even).then(|| widths.map(px)))
+            }
+            _ => (gpui::transparent_black(), 0., None),
         };
         assert_eq!(look.border, border, "{preset:?}");
         assert_eq!(look.border_width, px(width), "{preset:?}");
-        assert_eq!(
-            look.radius,
-            if selected.stated.contains(PartStated::CORNERS) {
-                px(radius(&selected, "tab.tab(SELECTED).corners")?)
-            } else {
-                px(0.)
-            },
-            "{preset:?}"
-        );
+        assert_eq!(look.border_sides, sides, "{preset:?}");
+        // One radius for every corner, or the two upper corners' over two
+        // square ones (K249): the bar rounds the upper corners alone.
+        let corners = if !selected.stated.contains(PartStated::CORNERS) {
+            0.
+        } else if let native_theme::CornerRadius::PerCorner {
+            top_left,
+            bottom_right: 0.,
+            bottom_left: 0.,
+            ..
+        } = selected.corners.radius
+        {
+            top_left
+        } else {
+            radius(&selected, "tab.tab(SELECTED).corners")?
+        };
+        assert_eq!(look.radius, px(corners), "{preset:?}");
         assert_eq!(Some(look.min_width), tab.min_size[0].map(px), "{preset:?}");
         assert_eq!(Some(look.min_height), tab.min_size[1].map(px), "{preset:?}");
         if let Some(gap) = t.item_gap {
@@ -872,7 +931,7 @@ fn a_tab_bar_paints_tab_theme() -> crate::Mapped<()> {
     }
     let look = TabLook::of(&preset_resolved(Preset::KdeBreeze, &ThemeContext::dark()))?;
     assert_ne!(look.idle, look.bar);
-    assert_eq!(look.padding_left, px(8.));
+    assert_eq!(look.padding_left, Some(px(7.)));
     Ok(())
 }
 
@@ -937,7 +996,8 @@ fn serif(style: native_theme::FontStyle) -> native_theme::TextPatch {
 }
 
 /// The label `text` of `r` is lettered in [`SERIF`], `drawn`, at its size
-/// and weight, one line `typography.line_height_multiplier` tall.
+/// and weight, one line tall: the line it states, else
+/// `typography.line_height_multiplier` times its size.
 fn assert_label_font(
     r: &native_theme::ResolvedTheme,
     text: &native_theme::TextStyle,
@@ -959,7 +1019,8 @@ fn assert_label_font(
         Some(gpui::FontWeight(f32::from(text.weight))),
         "{what}"
     );
-    assert_eq!(style.line_height, Some(gpui::relative(line)), "{what}");
+    let want = crate::stated_line(text).map_or_else(|| gpui::relative(line), |l| px(l).into());
+    assert_eq!(style.line_height, Some(want), "{what}");
     Ok(())
 }
 
@@ -1063,7 +1124,7 @@ fn recording_resolver(cx: &mut VisualTestContext) -> Rc<RefCell<Vec<String>>> {
 /// Where the theme states no check-mark stroke, the connector draws
 /// gpui-component's check glyph by its asset path, and asks the
 /// application's icon resolver for it first, as gpui-component's check box
-/// does (gpui-component checkbox.rs:220-222). A stroked mark asks nothing.
+/// does (gpui-component checkbox.rs:254-256). A stroked mark asks nothing.
 #[gpui::test]
 fn the_check_mark_asks_the_applications_icon_resolver(cx: &mut TestAppContext) {
     use gpui_component::{IconName, IconNamed as _};
@@ -1389,6 +1450,91 @@ fn a_spinner_of_every_size_is_the_platforms() -> crate::Mapped<()> {
     Ok(())
 }
 
+/// The connector's tab bar and gpui-component's own, side by side inside
+/// gpui-component's `Root`, which sets the window's rem to
+/// `Theme::font_size`: each one tab, the connector's with an empty label.
+struct TabPaddings;
+
+impl Render for TabPaddings {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .flex()
+            .flex_col()
+            .items_start()
+            .child(
+                TabBar::new("native-tabs")
+                    .child(Tab::new("").debug_selector(|| "native-tab".into())),
+            )
+            .child(
+                gpui_component::tab::TabBar::new("upstream-tabs").child(
+                    gpui_component::tab::Tab::new()
+                        .debug_selector(|| "upstream-tab".into())
+                        .child(div().debug_selector(|| "upstream-child".into())),
+                ),
+            )
+    }
+}
+
+/// gpui-component 1.0.0 pads a tab of its default size 0.75 rem on each
+/// side (tab/tab.rs, `TabVariant::inner_paddings`), and `Root` sets the rem
+/// to `Theme::font_size`: the connector's tab, where the theme states no
+/// side padding, is padded the same. The theme is macos-tahoe's light one,
+/// which states no `tab.tab(NONE).padding` and whose font, 13 px, is not
+/// gpui's 16 px rem, so a padding taken at 16 px would differ; its tab's
+/// least width is set to 0 so it does not bind. Upstream's padding is its
+/// child's offset in its tab less the tab's 1 px start border, which a tab
+/// of the `Tab` variant keeps in a bar (tab/tab.rs:180-184,
+/// `TabVariant::normal` and `TabVariant::selected`; tab/tab_bar.rs,
+/// `TabBar::render`, `tab_bar_prefix`).
+#[gpui::test]
+fn an_unstated_tab_padding_is_three_quarters_of_a_rem(cx: &mut TestAppContext) {
+    use native_theme::{PartPatch, TabRule, ThemePatch};
+    let mut r = preset_resolved(Preset::MacosTahoe, &ThemeContext::light());
+    r.apply_patch(
+        &ThemePatch::new().tab(TabRule::new().tab(PartPatch::new().min_size([Some(0.), None]))),
+    );
+    let look = mapped(TabLook::of(&r), "macos-tahoe's tab bar");
+    let Some(look) = look else {
+        return;
+    };
+    assert_eq!(
+        (look.padding_left, look.padding_right),
+        (None, None),
+        "macos-tahoe states no tab side padding"
+    );
+    let applied = cx.update(|cx| {
+        gpui_component::init(cx);
+        crate::apply(&r, cx)
+    });
+    assert_eq!(applied, Ok(()), "the theme maps");
+    let handle = cx.add_window(|window, cx| {
+        let view = cx.new(|_| TabPaddings);
+        gpui_component::Root::new(view, window, cx)
+    });
+    let cx = &mut VisualTestContext::from_window(handle.into(), cx);
+    redraw(cx);
+    let font_size = cx.update(|_, cx| gpui_component::Theme::global(cx).font_size);
+    assert!(
+        (f32::from(font_size) - 16.).abs() > 1.,
+        "the font is not gpui's default rem: {font_size:?}"
+    );
+    let rem = 0.75 * f32::from(font_size);
+    let upstream =
+        f32::from(bounds(cx, "upstream-child").left() - bounds(cx, "upstream-tab").left()) - 1.;
+    let tab = bounds(cx, "native-tab");
+    let native = (f32::from(tab.size.width) - 2. * f32::from(look.border_width)) / 2.;
+    let scale = cx.update(|window, _| window.scale_factor());
+    let within = |a: f32, b: f32| (a - b).abs() * scale <= 0.5;
+    assert!(
+        within(upstream, rem),
+        "upstream's: {upstream} against {rem}"
+    );
+    assert!(
+        within(native, upstream),
+        "the connector's: {native} against {upstream}"
+    );
+}
+
 #[gpui::test]
 fn the_tab_bar_outlines_only_the_selected_tab(cx: &mut TestAppContext) {
     use native_theme::{Preset, ThemeContext};
@@ -1426,7 +1572,7 @@ fn the_tab_bar_outlines_only_the_selected_tab(cx: &mut TestAppContext) {
     let painted = |cx: &mut VisualTestContext, b: Bounds<Pixels>| {
         cx.update(|window, _| {
             let b = b.scale(window.scale_factor());
-            let quads = scene_quads(window);
+            let quads = part_quads(window);
             let fill = quads
                 .iter()
                 .find(|q| q.bounds == b && !q.background.is_transparent())
@@ -1443,17 +1589,32 @@ fn the_tab_bar_outlines_only_the_selected_tab(cx: &mut TestAppContext) {
         (Some(look.active), Some(look.border)),
         "the selected tab: its fill outlined in its stroke"
     );
+    // An unselected tab's fill is a frame over the bar that fades in and
+    // out (K57): read after its fade, laid over the bar. The fade's next
+    // frame is delivered as `fill_after` delivers it.
+    let settled = |cx: &mut VisualTestContext| {
+        redraw(cx);
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(200));
+        cx.update(|window, cx| window.simulate_next_frame(cx));
+        redraw(cx);
+    };
+    let bits = |c: gpui::Hsla| {
+        let c = c.to_rgb();
+        [c.r, c.g, c.b, c.a].map(|v| (v * 255.0).round() as u8)
+    };
+    let on_bar = |fill: Option<gpui::Hsla>| bits(fill.map_or(look.bar, |f| over(look.bar, f)));
     cx.simulate_mouse_move(centre(one), None, Modifiers::default());
-    redraw(cx);
+    settled(cx);
     assert_eq!(
-        painted(cx, one).0,
-        Some(look.hover),
+        on_bar(painted(cx, one).0),
+        bits(look.hover),
         "hovered: tab.tab(HOVER).fill"
     );
     cx.simulate_mouse_move(point(px(500.), px(400.)), None, Modifiers::default());
-    redraw(cx);
+    settled(cx);
     let (fill, edge) = painted(cx, one);
-    assert_eq!(fill, Some(look.idle));
+    assert_eq!(on_bar(fill), bits(look.idle));
     assert!(
         edge.is_none_or(|e| e.is_transparent()),
         "the unselected tab has no outline"
@@ -1701,9 +1862,30 @@ fn painted_in(cx: &mut VisualTestContext, flare: &tab_bar::FlareQuad) -> Vec<gpu
     })
 }
 
+/// The corner radius, in device pixels, the engine paints `flare` with as the
+/// quad `painted`: the flare's own on official GPUI; on GPUI Fast the
+/// flare's clamped to half the shorter side of the painted bounds, which it
+/// snaps to device pixels, as the flare's radius is half its own bounds' side
+/// (gpui-fast 0.1.23 `src/window.rs:4127`, `snap_corner_radii`).
+fn painted_radius(flare: &tab_bar::FlareQuad, painted: &gpui::Quad, s: f32) -> f32 {
+    let stated = f32::from(flare.radius) * s;
+    if cfg!(feature = "gpui-fast") {
+        let side = painted
+            .bounds
+            .size
+            .width
+            .0
+            .min(painted.bounds.size.height.0);
+        stated.min(side / 2.)
+    } else {
+        stated
+    }
+}
+
 /// Each of `flares` painted once, as `flare_quads` gives it: an annulus
 /// drawn as a transparent quad's border in its colour, about its centre,
-/// clipped to its square.
+/// clipped to its square, with the radius the engine paints it with
+/// ([`painted_radius`]).
 fn assert_flares_painted(cx: &mut VisualTestContext, flares: &[tab_bar::FlareQuad], when: &str) {
     assert_eq!(
         flares.len(),
@@ -1730,7 +1912,7 @@ fn assert_flares_painted(cx: &mut VisualTestContext, flares: &[tab_bar::FlareQua
             assert_eq!(q.border_color, flare.color, "{when}: {q:?}");
             assert_eq!(
                 q.corner_radii.top_left.0,
-                f32::from(flare.radius) * s,
+                painted_radius(flare, &q, s),
                 "{when}"
             );
             let e = q.border_widths;
@@ -1813,7 +1995,7 @@ fn the_selected_tab_curves_out_at_its_feet(cx: &mut TestAppContext) {
     );
 }
 
-/// On gpui-pre, whose `scene_quads` is the scene in paint order: every quad
+/// On official GPUI, whose `scene_quads` is the scene in paint order: every quad
 /// of a tab, its indicator's included, comes before the flares' first.
 #[cfg(not(feature = "gpui-fast"))]
 #[gpui::test]
@@ -1903,31 +2085,42 @@ fn a_tab_that_curves_out_keeps_its_labels_place(cx: &mut TestAppContext) {
     assert_eq!(curved, square, "the selected tab's height moved");
 }
 
-/// The quads the last frame painted in `flare`'s colour about its centre,
-/// with its radius, found without its mask, which gpui widens to whole
-/// device pixels at a fractional scale.
+/// The quads the last frame painted in `flare`'s colour with its bounds,
+/// each edge within the device pixel gpui may move it by, found without its
+/// mask, which gpui widens to whole device pixels at a fractional scale; each
+/// with the radius the engine paints it with ([`painted_radius`]).
 fn painted_about(cx: &mut VisualTestContext, flare: &tab_bar::FlareQuad) -> Vec<gpui::Quad> {
     cx.update(|window, _| {
         let s = window.scale_factor();
         let b = flare.bounds.scale(s);
-        let want = (
-            b.origin.x.0 + b.size.width.0 / 2.,
-            b.origin.y.0 + b.size.height.0 / 2.,
-        );
-        scene_quads(window)
+        let edges = |b: Bounds<gpui::ScaledPixels>| {
+            [
+                b.origin.x.0,
+                b.origin.y.0,
+                b.origin.x.0 + b.size.width.0,
+                b.origin.y.0 + b.size.height.0,
+            ]
+        };
+        let want = edges(b);
+        let quads: Vec<gpui::Quad> = scene_quads(window)
             .into_iter()
             .filter(|q| {
-                let got = (
-                    q.bounds.origin.x.0 + q.bounds.size.width.0 / 2.,
-                    q.bounds.origin.y.0 + q.bounds.size.height.0 / 2.,
-                );
                 q.border_color == flare.color
                     && q.background.is_transparent()
-                    && (q.corner_radii.top_left.0 - f32::from(flare.radius) * s).abs() < 1e-3
-                    && (got.0 - want.0).abs() <= 1.
-                    && (got.1 - want.1).abs() <= 1.
+                    && edges(q.bounds)
+                        .iter()
+                        .zip(want)
+                        .all(|(got, want)| (got - want).abs() <= 1.)
             })
-            .collect()
+            .collect();
+        for q in &quads {
+            assert_eq!(
+                q.corner_radii.top_left.0,
+                painted_radius(flare, q, s),
+                "{flare:?} painted as {q:?}"
+            );
+        }
+        quads
     })
 }
 
@@ -1973,7 +2166,8 @@ fn border_sdf(q: &gpui::Quad, p: (f32, f32)) -> f32 {
 }
 
 /// At fractional scales, where gpui snaps each quad's bounds and border width
-/// to device pixels but not its corner radius, every device pixel of a
+/// to device pixels but not its corner radius (which GPUI Fast clamps to the
+/// snapped bounds, [`painted_radius`]), every device pixel of a
 /// flare's square outside the curve, from a pixel beyond the outline's outer
 /// edge at `r - w` on, is painted by the fill or the outline: no seam opens
 /// between them. Read from the painted quads through the shader's distance.
@@ -2122,6 +2316,42 @@ fn the_separator_is_the_stated_thickness(cx: &mut TestAppContext) {
         SeparatorLook::of(&r).map(|l| l.color),
         Ok(crate::hsla(r.separator.color))
     );
+}
+
+/// 5420: a vertical line is as tall as its row, whatever the row's alignment
+/// of its items, where gpui-component's `h_full` took no height in a row
+/// whose height comes from its content: a row centring its items, a row
+/// aligning them at the start, and a row 40 high from a sibling.
+#[gpui::test]
+fn a_vertical_separator_takes_its_rows_height(cx: &mut TestAppContext) {
+    use native_theme::{Preset, ThemeContext};
+    type Row = fn() -> gpui::Div;
+    let rows: [(&str, Row); 3] = [
+        ("centred", gpui_component::h_flex),
+        ("start", || div().flex().flex_row().items_start()),
+        ("plain", || div().flex()),
+    ];
+    for (what, row) in rows {
+        let cx = window_with_next(
+            cx,
+            Preset::KdeBreeze,
+            &ThemeContext::light(),
+            Box::new(move |_, _| {
+                row()
+                    .debug_selector(|| "row".into())
+                    .child(div().w(px(20.)).h(px(40.)))
+                    .child(Separator::vertical())
+                    .child(div().w(px(20.)).h(px(12.)))
+                    .into_any_element()
+            }),
+        );
+        assert_eq!(bounds(cx, "row").size.height, px(40.), "{what}: the row");
+        assert_eq!(
+            bounds(cx, "native-separator").size.height,
+            px(40.),
+            "{what}: the line takes the row's height"
+        );
+    }
 }
 
 /// A line thinner than a device pixel -- macos-tahoe's `separator.thickness`
@@ -2305,22 +2535,17 @@ fn a_clicked_half_hidden_tab_scrolls_into_view(cx: &mut TestAppContext) {
     assert!(shown.left() >= bar.left());
 }
 
-/// M6-26: a tracked handle is the one the bar scrolls; a change of the
-/// selection scrolls nothing, as gpui-component's `TabBar::track_scroll`
-/// says (tab/tab_bar.rs:138-142).
+/// M6-26: a tracked handle is the one the bar scrolls, on a click.
 #[gpui::test]
-fn a_tracked_tab_bar_scrolls_its_handle_on_a_click_only(cx: &mut TestAppContext) {
+fn a_tracked_tab_bar_scrolls_its_handle_on_a_click(cx: &mut TestAppContext) {
     let handle = gpui::ScrollHandle::new();
-    let selected = Rc::new(Cell::new(0));
-    let cx = tab_window(cx, selected.clone(), Rc::new(|_| {}), Some(handle.clone()));
-    let (ix, name) = half_hidden_tab(cx);
-    selected.set(ix);
-    redraw(cx);
-    assert_eq!(
-        handle.offset().x,
-        px(0.),
-        "a selection change reveals nothing"
+    let cx = tab_window(
+        cx,
+        Rc::new(Cell::new(0)),
+        Rc::new(|_| {}),
+        Some(handle.clone()),
     );
+    let (_, name) = half_hidden_tab(cx);
     let bar = bounds(cx, "native-tab-bar");
     let tab = bounds(cx, name);
     let visible = point((tab.left() + bar.right()) / 2., tab.center().y);
@@ -2333,9 +2558,135 @@ fn a_tracked_tab_bar_scrolls_its_handle_on_a_click_only(cx: &mut TestAppContext)
     );
 }
 
+/// A change of the selection from outside the bar, as a menu of the pages
+/// makes it, scrolls the newly selected tab just into view, as `QTabBar`
+/// does on every change of its current tab (qtbase v6.12.1 `qtabbar.cpp`,
+/// `QTabBar::setCurrentIndex`, `QTabBarPrivate::makeVisible`): a tab past
+/// the strip's end ends at its end, a tab before its start starts there,
+/// and a tab the strip shows whole moves nothing.
+#[gpui::test]
+fn a_newly_selected_tab_scrolls_into_view(cx: &mut TestAppContext) {
+    let handle = gpui::ScrollHandle::new();
+    let selected = Rc::new(Cell::new(0));
+    let cx = tab_window(cx, selected.clone(), Rc::new(|_| {}), Some(handle.clone()));
+    let bar = bounds(cx, "native-tab-bar");
+    let last = TAB_NAMES.len() - 1;
+    let tab = bounds(cx, TAB_NAMES[last]);
+    assert!(
+        tab.left() > bar.right(),
+        "precondition: the last tab is hidden"
+    );
+    // The view renders the new index again: GPUI Fast reuses a view nothing
+    // notified.
+    let rerender = |cx: &mut VisualTestContext| {
+        cx.update(|window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+        });
+        redraw(cx);
+    };
+    selected.set(last);
+    rerender(cx);
+    assert_eq!(
+        handle.offset().x,
+        bar.right() - tab.right(),
+        "the last tab ends at the strip's end"
+    );
+    let shown = bounds(cx, TAB_NAMES[last]);
+    assert_eq!(shown.right(), bar.right(), "the last tab is shown");
+    let before = handle.offset().x;
+    selected.set(last - 1);
+    rerender(cx);
+    assert_eq!(handle.offset().x, before, "a tab shown whole moves nothing");
+    selected.set(0);
+    rerender(cx);
+    assert_eq!(
+        handle.offset().x,
+        px(0.),
+        "the first tab starts at the strip's start"
+    );
+}
+
+/// The selected tab is scrolled just into view when the bar is first shown,
+/// when its width changes and when its tabs change, as `QTabBar` makes its
+/// current tab visible in `showEvent`, `resizeEvent` and
+/// `QTabBarPrivate::refresh` (qtbase v6.12.1 `qtabbar.cpp`); a frame that
+/// changes none of them leaves the strip where it was scrolled.
+#[gpui::test]
+fn the_selected_tab_is_revealed_when_shown_resized_or_changed(cx: &mut TestAppContext) {
+    let handle = gpui::ScrollHandle::new();
+    let width = Rc::new(Cell::new(200.0_f32));
+    let renamed = Rc::new(Cell::new(false));
+    let last = TAB_NAMES.len() - 1;
+    let (h, w, n) = (handle.clone(), width.clone(), renamed.clone());
+    let cx = window_with_next(
+        cx,
+        native_theme::Preset::KdeBreeze,
+        &native_theme::ThemeContext::light(),
+        Box::new(move |_, _| {
+            let tabs = TAB_NAMES.map(|name| {
+                let label = if n.get() && name == "tab3" {
+                    "tab3, renamed"
+                } else {
+                    name
+                };
+                Tab::new(label).debug_selector(|| name.into())
+            });
+            div()
+                .w(px(w.get()))
+                .child(
+                    TabBar::new("t")
+                        .w_full()
+                        .children(tabs)
+                        .selected_index(last)
+                        .track_scroll(&h),
+                )
+                .into_any_element()
+        }),
+    );
+    let rerender = |cx: &mut VisualTestContext| {
+        for _ in 0..2 {
+            cx.update(|window, cx| {
+                window.refresh();
+                window.draw(cx).clear(cx);
+            });
+        }
+        redraw(cx);
+    };
+    let revealed = |cx: &mut VisualTestContext| {
+        let bar = bounds(cx, "native-tab-bar");
+        bounds(cx, TAB_NAMES[last]).right() == bar.right()
+    };
+    rerender(cx);
+    assert!(
+        revealed(cx),
+        "first shown: the selected tab is not revealed"
+    );
+    let away = |cx: &mut VisualTestContext| {
+        handle.set_offset(point(px(0.), px(0.)));
+        rerender(cx);
+        let bar = bounds(cx, "native-tab-bar");
+        assert!(
+            bounds(cx, TAB_NAMES[last]).left() >= bar.right(),
+            "a frame that changes nothing scrolled the strip"
+        );
+    };
+    away(cx);
+    width.set(180.);
+    rerender(cx);
+    assert!(revealed(cx), "resized: the selected tab is not revealed");
+    away(cx);
+    renamed.set(true);
+    rerender(cx);
+    assert!(
+        revealed(cx),
+        "a tab renamed: the selected tab is not revealed"
+    );
+}
+
 /// M6-26: the press focuses the half-hidden tab, and the focus moving to it
 /// scrolls the strip before the caller's handler runs: the handler sees the
-/// tab revealed, as [`a_tracked_tab_bar_scrolls_its_handle_on_a_click_only`]
+/// tab revealed, as [`a_tracked_tab_bar_scrolls_its_handle_on_a_click`]
 /// reveals it, and a reveal it asks for itself still replaces the bar's.
 #[gpui::test]
 fn a_click_asks_for_the_reveal_before_the_handler(cx: &mut TestAppContext) {
@@ -2661,6 +3012,8 @@ fn switch_draws_the_stated_outlines(
                 .into_any_element()
         }),
     );
+    cx.simulate_mouse_move(point(px(500.), px(400.)), None, Modifiers::default());
+    redraw(cx);
     let r = preset_resolved(preset, ctx);
     let state = format!(
         "{preset:?} {:?} checked {checked} disabled {disabled}",
@@ -2717,7 +3070,7 @@ fn switch_draws_the_stated_outlines(
                 .find(|(_, q)| q.bounds == b && (q.border_widths.top.0 > 0.) == edge)
                 .map(|(ix, q)| (q.order, ix))
         };
-        (at(track, true), at(thumb, false))
+        (at(track, true), at(thumb, s.thumb_border.is_some()))
     });
     if track_edge.is_some() {
         assert!(
@@ -2783,7 +3136,12 @@ fn the_slider_rail_and_thumb_are_the_stated_sizes(cx: &mut TestAppContext) {
     };
     let root = bounds(cx, "native-slider");
     assert_eq!(root.size.width, px(140.));
-    assert_eq!(root.size.height, diameter.max(track_height));
+    // The thumb's margin round it, with marks or without (K130: 20).
+    let margin = r.slider.thumb(WidgetState::NONE).margin;
+    assert_eq!(
+        root.size.height,
+        diameter.max(track_height) + px(margin.top + margin.bottom)
+    );
     let rail = bounds(cx, "native-slider-rail");
     assert_eq!(rail.size.height, track_height);
     assert_eq!(
@@ -2823,25 +3181,30 @@ fn the_progress_bar_and_spinner_are_the_stated_sizes(cx: &mut TestAppContext) {
         "kde-breeze states progress_bar.track(NONE).min_size[1]"
     );
     assert_eq!(Some(bar.size.height), height.map(px));
+    let room = r.spinner.room.map(px);
+    assert!(room.is_some(), "kde-breeze states spinner.room");
     let spinner = bounds(cx, "native-spinner");
-    assert_eq!(spinner.size.width, px(r.spinner.diameter));
-    assert_eq!(spinner.size.height, px(r.spinner.diameter));
+    assert_eq!(Some(spinner.size.width), room);
+    assert_eq!(Some(spinner.size.height), room);
 }
 
-/// A loading bar in a 200 px column, under kde-breeze, and its look.
+/// A loading bar in a 200 px column, under adwaita, which states no stripes
+/// (kde-breeze's are `tests::progress`'s), and its look.
 fn loading_window(
     cx: &mut TestAppContext,
 ) -> (&mut VisualTestContext, crate::Mapped<ProgressBarLook>) {
     let cx = window_with(
         cx,
-        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Some((Preset::Adwaita, ThemeContext::light())),
         Box::new(|_, _| ProgressBar::new("p").loading(true).into_any_element()),
     );
-    let look = ProgressBarLook::of(&preset_resolved(Preset::KdeBreeze, &ThemeContext::light()));
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
     assert!(
-        look.is_ok(),
-        "kde-breeze draws the connector's bar: {look:?}"
+        r.progress_bar.indeterminate_stripes.is_none(),
+        "adwaita states no stripes"
     );
+    let look = ProgressBarLook::of(&r);
+    assert!(look.is_ok(), "adwaita draws the connector's bar: {look:?}");
     (cx, look)
 }
 
@@ -2862,7 +3225,7 @@ fn fill_after(cx: &mut VisualTestContext, ms: u64) -> Bounds<Pixels> {
 }
 
 /// M6-28: a loading bar sweeps its fill across the track on
-/// gpui-component's motion (progress/progress.rs:149-160), over the theme's
+/// gpui-component's motion (progress/progress.rs:154-165), over the theme's
 /// track. The fill's colour is checked still, under reduced motion: while it
 /// sweeps, it is under a pixel wide for part of each turn, and gpui drops a
 /// quad that empty.
@@ -2876,7 +3239,7 @@ fn a_loading_progress_bar_sweeps_its_fill_in_the_theme(cx: &mut TestAppContext) 
     let first = fill_after(cx, 0);
     assert_eq!(first.size.height, bar.size.height, "the track's height");
     // Frames 20 ms apart on the test clock until one lays the fill out
-    // elsewhere: the sweep takes a second (progress/progress.rs:152), so 100
+    // elsewhere: the sweep takes a second (progress/progress.rs:160), so 100
     // frames, 2 s, cover two turns.
     let moved = (0..100).any(|_| fill_after(cx, 20) != first);
     assert!(moved, "the fill moves");
@@ -2884,7 +3247,7 @@ fn a_loading_progress_bar_sweeps_its_fill_in_the_theme(cx: &mut TestAppContext) 
 
 /// M6-28: under reduced motion the loading fill stands still in the middle,
 /// gpui-component's `left(relative(0.325)).right(relative(0.325))`
-/// (progress/progress.rs:161-164).
+/// (progress/progress.rs:173-176).
 #[gpui::test]
 fn a_loading_progress_bar_stands_still_under_reduced_motion(cx: &mut TestAppContext) {
     let (cx, look) = loading_window(cx);
@@ -3018,7 +3381,7 @@ fn toggler(
 }
 
 #[gpui::test]
-fn a_checkbox_toggles_on_click_enter_and_space(cx: &mut TestAppContext) {
+fn a_checkbox_toggles_on_click_and_space(cx: &mut TestAppContext) {
     let (cx, value, calls) = toggler(cx, false, false);
     let at = centre(bounds(cx, "native-checkbox-indicator"));
     cx.simulate_click(at, Modifiers::default());
@@ -3027,10 +3390,10 @@ fn a_checkbox_toggles_on_click_enter_and_space(cx: &mut TestAppContext) {
     redraw(cx);
     focus_next(cx);
     activate_key(cx, "enter");
-    assert_eq!((value.get(), calls.get()), (false, 2));
+    assert_eq!((value.get(), calls.get()), (true, 1), "Enter goes on");
     redraw(cx);
     activate_key(cx, "space");
-    assert_eq!((value.get(), calls.get()), (true, 3));
+    assert_eq!((value.get(), calls.get()), (false, 2));
 }
 
 #[gpui::test]
@@ -3179,6 +3542,26 @@ fn a11y_node(
     node
 }
 
+/// The `aria` part of each node of the window's accessibility tree, as a
+/// screen reader gets it (`Window::debug_a11y_tree_json`); none where the
+/// window built no tree.
+fn a11y_tree(cx: &mut VisualTestContext) -> Vec<serde_json::Value> {
+    cx.simulate_accessibility_activation();
+    redraw(cx);
+    cx.update(|window, _| window.debug_a11y_tree_json())
+        .and_then(|json| serde_json::from_str::<serde_json::Value>(&json).ok())
+        .and_then(|tree| {
+            let nodes = tree.get("nodes")?.as_object()?;
+            Some(
+                nodes
+                    .values()
+                    .filter_map(|n| n.get("aria").cloned())
+                    .collect(),
+            )
+        })
+        .unwrap_or_default()
+}
+
 /// The names a probe's three controls announce: the first labelled and
 /// named apart, the second labelled only, the third named only.
 fn three_names() -> Vec<Option<String>> {
@@ -3252,7 +3635,7 @@ fn a_switch_announces_its_accessibility_label(cx: &mut TestAppContext) {
 /// What gpui-kit's test API finds of sliders drawn one under another, each
 /// over a state of its own and built by its `build`, under `theme` (with no
 /// native theme where `None`): each looked up by gpui-base's slider id,
-/// `("slider", entity_id)` (gpui-base slider.rs:610-612).
+/// `("slider", entity_id)` (gpui-base slider.rs:785-787).
 fn slider_snapshots(
     cx: &mut TestAppContext,
     theme: Option<(Preset, ThemeContext)>,
@@ -3319,7 +3702,7 @@ fn a_themed_slider_registers_for_gpui_kits_test_api(cx: &mut TestAppContext) {
 }
 
 /// G3 T7: a themed slider announces its `accessibility_label`, as
-/// gpui-component's does (slider.rs:126-130, :269-273), and no name without
+/// gpui-component's does (slider.rs:146-150, :329-330), and no name without
 /// one.
 #[gpui::test]
 fn a_slider_announces_its_accessibility_label(cx: &mut TestAppContext) {
@@ -3342,7 +3725,7 @@ fn a_slider_announces_its_accessibility_label(cx: &mut TestAppContext) {
 }
 
 /// G3 T7: a disabled themed slider's node is disabled, as gpui-base marks
-/// its own slider's (a11y_disabled.rs:130-135, slider.rs:656); an enabled
+/// its own slider's (a11y_disabled.rs:135-140, slider.rs:856); an enabled
 /// one's is not.
 #[gpui::test]
 fn a_disabled_slider_reports_itself_disabled(cx: &mut TestAppContext) {
@@ -3365,8 +3748,8 @@ fn a_disabled_slider_reports_itself_disabled(cx: &mut TestAppContext) {
 
 /// G3 T7: without a native theme the slider passes its label and its
 /// disabled state on to gpui-component's, whose gpui-base slider registers
-/// them for gpui-kit's test API (gpui-base slider.rs:610-612,
-/// test_support.rs:497-509).
+/// them for gpui-kit's test API (gpui-base slider.rs:785-787,
+/// test_support.rs:525-537).
 #[gpui::test]
 fn without_a_native_theme_a_slider_passes_on_its_label_and_disabled_state(cx: &mut TestAppContext) {
     let found = slider_snapshots(
@@ -3507,7 +3890,8 @@ fn d4_slider_state(cx: &mut TestAppContext) -> Entity<SliderState> {
 
 /// D4: under kde-breeze, which says the platform shows its ring for keyboard
 /// focus only, a Checkbox, a Switch and a Slider the program focuses with no
-/// key before draw no ring. The same theme with `focus_ring.trigger` unset
+/// key before draw no ring. The same theme with `focus_ring.trigger` and the
+/// slider handle's own band's trigger unset
 /// takes the trigger of gpui-component's own control (`OwnTrigger`): the
 /// Checkbox and the Switch ring a focus that followed a key press only
 /// (gpui-component's own ring while the last input was the keyboard since
@@ -3532,6 +3916,21 @@ fn a_control_focused_without_a_key_shows_no_ring_where_the_theme_says_keyboard_o
                 |r| {
                     if unset {
                         r.focus_ring.trigger = None;
+                        // The handle's own band (kde-more.md K139) with its
+                        // trigger unset as well.
+                        let own = r.slider.thumb(WidgetState::FOCUS_VISIBLE).focus;
+                        if let Some(own) = own.as_deref() {
+                            let mut any = own.clone();
+                            any.trigger = None;
+                            r.apply_patch(
+                                &native_theme::ThemePatch::new().slider(
+                                    native_theme::SliderRule::new().thumb(
+                                        native_theme::PartPatch::new()
+                                            .focus(Some(std::sync::Arc::new(any))),
+                                    ),
+                                ),
+                            );
+                        }
                     }
                 },
                 build,
@@ -4113,6 +4512,17 @@ fn a_slider_follows_the_pointer_over_its_travel(cx: &mut TestAppContext) {
     assert_eq!(slider_value(cx, &state), 100.);
 }
 
+/// Asserts `got` is `want` within the half pixel gpui's layout snaps an
+/// edge by (scale 1): a thumb's centre lies at a fraction of the travel,
+/// which kde-breeze's 18 px handle (kde.md U8) leaves off the pixel grid.
+#[track_caller]
+fn assert_on_pixel(got: Pixels, want: Pixels, what: &str) {
+    assert!(
+        (got - want).abs() <= px(0.5),
+        "{what}: {got:?}, not {want:?} within half a pixel"
+    );
+}
+
 fn range_window(cx: &mut TestAppContext) -> (&mut VisualTestContext, Entity<SliderState>) {
     let state = cx.new(|_| {
         SliderState::new()
@@ -4131,7 +4541,7 @@ fn range_window(cx: &mut TestAppContext) -> (&mut VisualTestContext, Entity<Slid
 }
 
 /// M6-20: a range state draws a thumb at each end, the fill between them,
-/// as gpui-component's slider draws one (slider.rs:157-164, :316-319).
+/// as gpui-component's slider drew one (gpui-component 0.8.1 slider.rs:157-164, :316-319).
 #[gpui::test]
 fn a_range_slider_draws_a_thumb_at_each_end(cx: &mut TestAppContext) {
     let (cx, state) = range_window(cx);
@@ -4146,17 +4556,17 @@ fn a_range_slider_draws_a_thumb_at_each_end(cx: &mut TestAppContext) {
     let at = |fraction: f32| root.origin.x + radius + travel * fraction;
     let start = bounds(cx, "native-slider-start-thumb");
     let end = bounds(cx, "native-slider-thumb");
-    assert_eq!(centre(start).x, at(0.2), "the start thumb at 20");
-    assert_eq!(centre(end).x, at(0.8), "the end thumb at 80");
+    assert_on_pixel(centre(start).x, at(0.2), "the start thumb at 20");
+    assert_on_pixel(centre(end).x, at(0.8), "the end thumb at 80");
     let fill = bounds(cx, "native-slider-fill");
-    assert_eq!(fill.origin.x, at(0.2), "the fill from the start thumb");
-    assert_eq!(fill.origin.x + fill.size.width, at(0.8), "to the end thumb");
+    assert_on_pixel(fill.origin.x, at(0.2), "the fill from the start thumb");
+    assert_on_pixel(fill.origin.x + fill.size.width, at(0.8), "to the end thumb");
     drop(state);
 }
 
 /// M6-20: the start of a range moves by pointer: a press on the rail nearer
 /// the start moves the start, as gpui-base picks the nearer thumb
-/// (slider.rs:789-801), and the start thumb follows; dragging that thumb
+/// (slider.rs:984-996), and the start thumb follows; dragging that thumb
 /// moves the start, not the end.
 #[gpui::test]
 fn a_range_slider_moves_its_start_by_pointer(cx: &mut TestAppContext) {
@@ -4175,7 +4585,7 @@ fn a_range_slider_moves_its_start_by_pointer(cx: &mut TestAppContext) {
     assert_eq!(value(cx), SliderValue::Range(5., 80.), "the start moved");
     redraw(cx);
     let start = bounds(cx, "native-slider-start-thumb");
-    assert_eq!(centre(start).x, at(0.05), "the start thumb follows");
+    assert_on_pixel(centre(start).x, at(0.05), "the start thumb follows");
     cx.simulate_mouse_down(centre(start), gpui::MouseButton::Left, Modifiers::default());
     // The first move starts the drag past gpui's threshold, the next moves
     // the dragged thumb.
@@ -4200,7 +4610,7 @@ fn a_range_slider_moves_its_start_by_pointer(cx: &mut TestAppContext) {
 
 /// M6-20: the keys move a range's end and keep its start, where a key turned
 /// `Range(20, 80)` into `Single(81)`; the end never passes the start, as a
-/// pointer keeps it (gpui-base slider.rs:392-396).
+/// pointer keeps it (gpui-base slider.rs:481-485).
 #[gpui::test]
 fn a_range_slider_keeps_its_range_on_the_keys(cx: &mut TestAppContext) {
     use gpui_base::slider::SliderValue;
@@ -4218,7 +4628,7 @@ fn a_range_slider_keeps_its_range_on_the_keys(cx: &mut TestAppContext) {
 }
 
 /// M6-20: along the vertical axis the rail stands up the widget, its minimum
-/// at the bottom, as gpui-base maps the pointer (slider.rs:381-385), and the
+/// at the bottom, as gpui-base maps the pointer (slider.rs:567-575), and the
 /// thumb travels it.
 #[gpui::test]
 fn a_vertical_slider_lays_its_rail_out_vertically(cx: &mut TestAppContext) {
@@ -4247,7 +4657,11 @@ fn a_vertical_slider_lays_its_rail_out_vertically(cx: &mut TestAppContext) {
     let radius = sl.thumb / 2.;
     let root = bounds(cx, "native-slider");
     assert_eq!(root.size.height, px(140.));
-    assert_eq!(root.size.width, sl.thumb.max(sl.track_height));
+    let margin = r.slider.thumb(WidgetState::NONE).margin;
+    assert_eq!(
+        root.size.width,
+        sl.thumb.max(sl.track_height) + px(margin.left + margin.right)
+    );
     let rail = bounds(cx, "native-slider-rail");
     assert_eq!(rail.size.width, sl.track_height, "the rail's thickness");
     assert_eq!(
@@ -4479,12 +4893,20 @@ fn the_thumb_outline_is_the_themes(cx: &mut TestAppContext) {
             use native_theme::{PartPatch, SliderRule, Stroke, ThemePatch};
             // kde-breeze's 1 px outline (asserted below), in the focus colour.
             let focused = PartPatch::new().stroke(Stroke::uniform(1., focus));
+            // The preset's hover line, stated after it, which then wins.
+            let hovered = r.slider.thumb(WidgetState::HOVER).stroke.clone();
             r.apply_patch(
-                &ThemePatch::new().slider(
-                    SliderRule::new()
-                        .states(WidgetState::FOCUSED)
-                        .thumb(focused),
-                ),
+                &ThemePatch::new()
+                    .slider(
+                        SliderRule::new()
+                            .states(WidgetState::FOCUSED)
+                            .thumb(focused),
+                    )
+                    .slider(
+                        SliderRule::new()
+                            .states(WidgetState::HOVER)
+                            .thumb(PartPatch::new().stroke(hovered)),
+                    ),
             );
         },
         Box::new(move |_, _| Slider::new(&s).w(px(140.)).into_any_element()),
@@ -4510,18 +4932,23 @@ fn the_thumb_outline_is_the_themes(cx: &mut TestAppContext) {
     );
     let away = point(px(390.), px(390.));
     let thumb = bounds(cx, "native-slider-thumb");
-    let band = |cx: &mut VisualTestContext| painted_fill(cx, thumb).map(hex_of);
+    let (rest, hover) = (outline.and_then(|o| o.rest), outline.and_then(|o| o.hover));
+    // Whether the band is `colour`, once the thumb's fades have ended.
+    let band = |cx: &mut VisualTestContext, colour: Option<gpui::Hsla>| {
+        fades::pass(cx, 200);
+        colour.is_some_and(|colour| fades::lined(cx, thumb, colour))
+    };
     cx.simulate_mouse_move(away, None, Modifiers::default());
     redraw(cx);
-    assert_eq!(band(cx).as_deref(), Some("#d1d1d2ff"), "at rest");
-    assert_eq!(
-        painted_fill(cx, thumb.dilate(px(-1.))),
-        SliderLook::of(&r, false).ok().map(|l| l.thumb_color),
+    assert!(band(cx, rest), "at rest");
+    let disc = SliderLook::of(&r, false).ok().map(|l| l.thumb_color);
+    assert!(
+        disc.is_some_and(|disc| fades::filled(cx, thumb.dilate(px(-1.)), disc)),
         "the disc inside a 1 px band"
     );
     cx.simulate_mouse_move(centre(thumb), None, Modifiers::default());
     redraw(cx);
-    assert_eq!(band(cx).as_deref(), Some("#3daee9ff"), "hovered");
+    assert!(band(cx, hover), "hovered");
     cx.simulate_mouse_down(centre(thumb), gpui::MouseButton::Left, Modifiers::default());
     cx.simulate_mouse_up(centre(thumb), gpui::MouseButton::Left, Modifiers::default());
     redraw(cx);
@@ -4552,14 +4979,10 @@ fn the_thumb_outline_is_the_themes(cx: &mut TestAppContext) {
     );
     focus_next(cx);
     redraw(cx);
-    assert_eq!(band(cx).as_deref(), Some("#f0a014ff"), "focused");
+    assert!(band(cx, Some(crate::hsla(focus))), "focused");
     cx.simulate_mouse_move(centre(thumb), None, Modifiers::default());
     redraw(cx);
-    assert_eq!(
-        band(cx).as_deref(),
-        Some("#3daee9ff"),
-        "focused and hovered: hover wins"
-    );
+    assert!(band(cx, hover), "focused and hovered: hover wins");
     drop(state);
 }
 
@@ -4628,9 +5051,9 @@ fn a_band_without_a_colour_takes_the_thumbs_hover(cx: &mut TestAppContext) {
     assert_eq!(
         painted_fill(cx, thumb),
         hovered,
-        "hovered: the band takes the disc's hover colour"
+        "hovered: the disc's hover colour"
     );
-    // No band: the disc fills the thumb's box, each quad there hovered.
+    // No band: every quad of the thumb's box is hovered.
     let fills = cx.update(|window, _| {
         let b = thumb.scale(window.scale_factor());
         scene_quads(window)
@@ -4640,8 +5063,8 @@ fn a_band_without_a_colour_takes_the_thumbs_hover(cx: &mut TestAppContext) {
             .collect::<Vec<_>>()
     });
     assert!(
-        fills.len() == 2 && fills.iter().all(|f| *f == hovered),
-        "hovered: the box and the disc in the hover colour, {fills:?}"
+        !fills.is_empty() && fills.iter().all(|f| *f == hovered),
+        "hovered: the thumb whole in the hover colour, {fills:?}"
     );
     drop(state);
 }
@@ -4683,7 +5106,11 @@ fn keyboard_tab_window(
 }
 
 /// [`keyboard_tab_window`] under kde-breeze with `edit` applied to the
-/// resolved theme ([`window_with_resolved`]).
+/// resolved theme ([`window_with_resolved`]), and then the tab's own focus
+/// stated as the global ring: kde-breeze states the tab's Underline
+/// (kde-more.md K164), which the tab bar draws under the label
+/// (`tests::tab_underline`), and these tests read the ring the tab draws
+/// round itself.
 fn edited_tab_window(
     cx: &mut TestAppContext,
     selected: usize,
@@ -4694,7 +5121,14 @@ fn edited_tab_window(
         cx,
         Preset::KdeBreeze,
         ThemeContext::light(),
-        edit,
+        |r| {
+            use native_theme::{PartPatch, TabRule, ThemePatch};
+            edit(r);
+            let ring = std::sync::Arc::new(r.focus_ring.clone());
+            r.apply_patch(
+                &ThemePatch::new().tab(TabRule::new().tab(PartPatch::new().focus(Some(ring)))),
+            );
+        },
         Box::new(move |_, _| {
             let activated = activated.clone();
             TabBar::new("t")
@@ -4708,6 +5142,26 @@ fn edited_tab_window(
     redraw(cx);
     redraw(cx);
     cx
+}
+
+/// [`edited_tab_window`] with the tab's own focus the global ring once
+/// `edit` is applied: kde-breeze's tab states a line under its label
+/// (kde-more.md K164), which the tab bar does not draw, and the ring's tests
+/// need a ring.
+fn ringed_tab_window(
+    cx: &mut TestAppContext,
+    selected: usize,
+    activated: Rc<RefCell<Vec<usize>>>,
+    edit: impl FnOnce(&mut native_theme::ResolvedTheme),
+) -> &mut VisualTestContext {
+    use native_theme::{PartPatch, TabRule, ThemePatch};
+    edited_tab_window(cx, selected, activated, |r| {
+        edit(r);
+        let ring = std::sync::Arc::new(r.focus_ring.clone());
+        r.apply_patch(
+            &ThemePatch::new().tab(TabRule::new().tab(PartPatch::new().focus(Some(ring)))),
+        );
+    })
 }
 
 /// The tab Enter activates, which is the focused one, or none.
@@ -4768,70 +5222,68 @@ fn a_click_focuses_the_tab_and_the_keys_move_it(cx: &mut TestAppContext) {
     );
 }
 
-/// The shadows the last frame painted over the bar `bar`.
-#[cfg(feature = "gpui-fast")]
-fn shadows_over(cx: &mut VisualTestContext, bar: Bounds<Pixels>) -> Vec<gpui::Shadow> {
+/// The bands in `color` the last frame painted over the bar `bar`: a tab's
+/// focus ring, a border of that colour round a box with no fill.
+fn rings_over(
+    cx: &mut VisualTestContext,
+    bar: Bounds<Pixels>,
+    color: gpui::Hsla,
+) -> Vec<gpui::Quad> {
     cx.update(|window, _| {
         let bar = bar.scale(window.scale_factor());
-        window
-            .painted_scene()
-            .shadows
-            .iter()
-            .filter(|s| s.bounds.intersects(&bar))
-            .cloned()
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| {
+                q.bounds.intersects(&bar)
+                    && q.border_color == color
+                    && q.border_widths.top.0 > 0.
+                    && q.background.is_transparent()
+            })
             .collect()
     })
 }
 
+/// kde-breeze's global focus ring, which [`ringed_tab_window`] gives the
+/// tabs.
+fn breeze_global_ring() -> Option<FocusRing> {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    FocusRing::of(&r).ok().flatten()
+}
+
 /// T4 (b'): no tab draws a ring at rest; the tab the keyboard focuses draws
-/// the theme's, one inset shadow in `focus_ring.stroke`'s colour whose
-/// spread is its width, inside the tab; a click on another tab moves the
-/// focus to it, and under kde-breeze, which says keyboard only, no tab draws
-/// a ring after it (D4). It reads the painted shadows, which GPUI Fast's
-/// scene holds.
-#[cfg(feature = "gpui-fast")]
+/// the theme's, one band in `focus_ring.stroke`'s colour as wide as the
+/// ring, inside the tab; a click on another tab moves the focus to it, and
+/// under kde-breeze, which says keyboard only, no tab draws a ring after it
+/// (D4).
 #[gpui::test]
 fn the_keyboard_focused_tab_draws_the_ring_inside(cx: &mut TestAppContext) {
-    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let global = breeze_global_ring();
+    assert!(global.is_some(), "kde-breeze states a ring");
+    let Some(global) = global else {
+        return;
+    };
     let activated: Rc<RefCell<Vec<usize>>> = Rc::default();
-    let cx = keyboard_tab_window(cx, 0, activated.clone());
+    let cx = ringed_tab_window(cx, 0, activated.clone(), |_| {});
     let bar = bounds(cx, "native-tab-bar");
-    let painted = shadows_over(cx, bar);
+    let painted = rings_over(cx, bar, global.color);
     assert!(painted.is_empty(), "no ring at rest: {painted:?}");
 
     focus_next(cx);
     cx.simulate_keystrokes("right");
     redraw(cx);
     let tab = bounds(cx, "tab1");
-    let painted = shadows_over(cx, bar);
-    let [ring] = painted.as_slice() else {
-        panic!("one ring on the focused tab: {painted:?}");
-    };
+    let painted = rings_over(cx, bar, global.color);
+    assert_eq!(painted.len(), 1, "one ring on the focused tab: {painted:?}");
     let scale = cx.update(|window, _| window.scale_factor());
-    let want = tab.scale(scale);
-    assert!(ring.inset.as_bool(), "inset");
-    let global = FocusRing::of(&r).ok().flatten();
-    assert_eq!(Some(ring.color), global.map(|g| g.color));
-    assert!(
-        ring.bounds.contains(&want.center()) && ring.bounds.size == want.size,
-        "on the focused tab: {:?}, tab {want:?}",
-        ring.bounds
-    );
-    let Some(spread) = global.map(|g| g.width * scale) else {
-        return;
-    };
-    let e = ring.bounds;
-    let hole = ring.shape_bounds;
-    assert_eq!(
-        [
-            hole.origin.x.0 - e.origin.x.0,
-            hole.origin.y.0 - e.origin.y.0,
-            e.bottom_right().x.0 - hole.bottom_right().x.0,
-            e.bottom_right().y.0 - hole.bottom_right().y.0,
-        ],
-        [spread; 4],
-        "spread by the ring's width"
-    );
+    for ring in painted {
+        assert_eq!(ring.bounds, tab.scale(scale), "on the focused tab's edge");
+        let w = ring.border_widths;
+        assert_eq!(
+            [w.top.0, w.right.0, w.bottom.0, w.left.0],
+            [global.width * scale; 4],
+            "as wide as the ring"
+        );
+    }
 
     // Tab 2 runs past the bar's right edge: the click lands on its visible
     // part.
@@ -4839,8 +5291,12 @@ fn the_keyboard_focused_tab_draws_the_ring_inside(cx: &mut TestAppContext) {
     let visible = point((tab2.left() + bar.right()) / 2., tab2.center().y);
     cx.simulate_click(visible, Modifiers::default());
     redraw(cx);
-    assert_eq!(*activated.borrow(), [2], "the click activated tab 2");
-    let painted = shadows_over(cx, bar);
+    assert_eq!(
+        *activated.borrow(),
+        [2],
+        "Right moved the focus alone, as an unselected tab shows it; the click selected tab 2"
+    );
+    let painted = rings_over(cx, bar, global.color);
     assert!(
         painted.is_empty(),
         "no ring after the click, keyboard only: {painted:?}"
@@ -4852,28 +5308,118 @@ fn the_keyboard_focused_tab_draws_the_ring_inside(cx: &mut TestAppContext) {
     );
 }
 
+/// Under adwaita, whose selected tab has an opaque fill and whose tabs draw a
+/// ring, the ring of the focused tab is painted after the tab's fill, so the
+/// fill does not cover it: on the selected tab and on an unselected one.
+#[gpui::test]
+fn a_focused_tabs_ring_is_painted_over_its_fill(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let ring_color = |at: WidgetState| {
+        let tab = r.tab.tab(at | WidgetState::FOCUS_VISIBLE);
+        crate::widgets::part_focus(&r, &tab, crate::widgets::RingHomes::TAB)
+            .and_then(|(f, homes)| FocusRing::indicator(f, &homes).ok().flatten())
+            .map(|ring| ring.color)
+    };
+    let rings = (
+        ring_color(WidgetState::SELECTED),
+        ring_color(WidgetState::NONE),
+    );
+    assert!(
+        rings.0.is_some() && rings.1.is_some(),
+        "adwaita's tabs state a ring"
+    );
+    let (Some(selected_ring), Some(idle_ring)) = rings else {
+        return;
+    };
+    let look = TabLook::of(&r);
+    assert!(look.is_ok(), "adwaita's tab look: {look:?}");
+    let Ok(look) = look else {
+        return;
+    };
+    let cx = window_with_resolved(
+        cx,
+        Preset::Adwaita,
+        ThemeContext::light(),
+        |_| {},
+        Box::new(|_, _| {
+            TabBar::new("t")
+                .w_full()
+                .children(TAB_NAMES.map(|name| Tab::new(name).debug_selector(|| name.into())))
+                .selected_index(0)
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    // Right then Left: tab 0, the selected one, focused by a key.
+    focus_next(cx);
+    cx.simulate_keystrokes("right");
+    redraw(cx);
+    cx.simulate_keystrokes("left");
+    redraw(cx);
+    for (name, ring, key) in [
+        ("tab0", selected_ring, None),
+        ("tab1", idle_ring, Some("right")),
+    ] {
+        if let Some(key) = key {
+            cx.simulate_keystrokes(key);
+            redraw(cx);
+        }
+        let scale = cx.update(|window, _| window.scale_factor());
+        let tab = bounds(cx, name).scale(scale);
+        // The draw order: by the quads' `order`, as `scene_quads` is not in
+        // paint order on GPUI Fast, and among equal orders as listed, as
+        // official GPUI lists them painted.
+        let mut quads = cx.update(|window, _| scene_quads(window));
+        quads.sort_by_key(|q| q.order);
+        let ring_at = quads.iter().position(|q| {
+            q.bounds == tab && q.border_color == ring && q.background.is_transparent()
+        });
+        assert!(ring_at.is_some(), "{name}: the ring is drawn");
+        let fills: Vec<_> = quads
+            .iter()
+            .enumerate()
+            .filter(|(_, q)| {
+                q.bounds.intersects(&tab)
+                    && q.bounds.size.width.0 * 2. > tab.size.width.0
+                    && q.background.as_solid().is_some_and(|c| c.a > 0.)
+                    && q.background.as_solid() != Some(look.bar)
+            })
+            .map(|(at, _)| at)
+            .collect();
+        if name == "tab0" {
+            assert!(!fills.is_empty(), "the selected tab's fill is drawn");
+        }
+        assert!(
+            fills.iter().all(|&at| Some(at) < ring_at),
+            "{name}: the ring at {ring_at:?} after every fill, at {fills:?}"
+        );
+    }
+}
+
 /// D4: under kde-breeze, which says keyboard only, the tab the program
 /// focuses with no key before draws no ring; an arrow key's move rings the
 /// tab it reaches, and a mouse move leaves that ring. With
 /// `focus_ring.trigger` set to `Always`, the same focus rings the selected
 /// tab, and a click on another tab focuses and rings that one.
-#[cfg(feature = "gpui-fast")]
 #[gpui::test]
 fn a_tab_focused_without_a_key_draws_no_ring_where_the_theme_says_keyboard_only(
     cx: &mut TestAppContext,
 ) {
+    let Some(color) = breeze_global_ring().map(|g| g.color) else {
+        return;
+    };
     let one_ring_on = |cx: &mut VisualTestContext, bar: Bounds<Pixels>, name: &'static str| {
-        let painted = shadows_over(cx, bar);
+        let painted = rings_over(cx, bar, color);
         let scale = cx.update(|window, _| window.scale_factor());
         let tab = bounds(cx, name).scale(scale);
         painted.len() == 1 && painted.iter().all(|s| s.bounds.contains(&tab.center()))
     };
     let activated: Rc<RefCell<Vec<usize>>> = Rc::default();
-    let cx = keyboard_tab_window(cx, 0, activated.clone());
+    let cx = ringed_tab_window(cx, 0, activated.clone(), |_| {});
     let bar = bounds(cx, "native-tab-bar");
     focus_next(cx);
     redraw(cx);
-    let painted = shadows_over(cx, bar);
+    let painted = rings_over(cx, bar, color);
     assert!(painted.is_empty(), "no ring without a key: {painted:?}");
     cx.simulate_keystrokes("right");
     redraw(cx);
@@ -4888,7 +5434,7 @@ fn a_tab_focused_without_a_key_draws_no_ring_where_the_theme_says_keyboard_only(
         "the ring on tab 1 after a mouse move"
     );
 
-    let cx = edited_tab_window(cx, 0, activated, |r| {
+    let cx = ringed_tab_window(cx, 0, activated, |r| {
         r.focus_ring.trigger = Some(FocusTrigger::Always);
     });
     let bar = bounds(cx, "native-tab-bar");
@@ -5151,12 +5697,13 @@ fn right_to_left_the_tab_bar_runs_from_the_right(cx: &mut TestAppContext) {
     let activated: Rc<RefCell<Vec<usize>>> = Rc::default();
     let cx = keyboard_tab_window(cx, 0, activated.clone());
     let bar = bounds(cx, "native-tab-bar");
+    // The bar first shown reveals its current tab, the first, at the right.
     assert_eq!(
-        bounds(cx, "tab7").left(),
-        bar.left(),
-        "the strip scrolls from its origin"
+        bounds(cx, "tab0").right(),
+        bar.right(),
+        "the current tab not revealed at the right"
     );
-    assert!(bounds(cx, "tab0").right() > bar.right());
+    assert!(bounds(cx, "tab7").left() < bar.left());
     focus_next(cx);
     redraw(cx);
     redraw(cx);
@@ -5229,16 +5776,17 @@ fn an_indeterminate_checkbox_draws_the_checked_box_and_a_dash(cx: &mut TestAppCo
         let (fill, edge, ends) = cx.update(|window, _| {
             let scale = window.scale_factor();
             let indicator = indicator.scale(scale);
-            let quads = scene_quads(window);
-            // gpui paints a box's fill and its border as two quads.
+            let quads = part_quads(window);
             let fill = quads
                 .iter()
                 .find(|q| q.bounds == indicator && !q.background.is_transparent())
                 .and_then(|q| q.background.as_solid());
+            // A line of the fill's own colour is the fill, drawn to the edge.
             let edge = quads
                 .iter()
                 .find(|q| q.bounds == indicator && q.border_widths.top.0 > 0.)
-                .map(|q| q.border_color);
+                .map(|q| q.border_color)
+                .or(fill);
             let ends: Vec<_> = quads
                 .iter()
                 .filter(|q| {
@@ -5250,11 +5798,22 @@ fn an_indeterminate_checkbox_draws_the_checked_box_and_a_dash(cx: &mut TestAppCo
                 .collect();
             (fill, edge, ends)
         });
+        let bits = |c: Option<gpui::Hsla>| {
+            c.map(|c| {
+                let c = c.to_rgb();
+                [c.r, c.g, c.b, c.a].map(|v| (v * 255.0).round() as u8)
+            })
+        };
         assert_eq!(
-            (fill, edge),
-            (Some(look.fill), Some(look.border)),
+            (bits(fill), bits(edge)),
+            (bits(Some(look.fill)), bits(Some(look.border))),
             "{at}: the checked box"
         );
+        // A theme's own mixed mark is drawn as it states it
+        // (`toggles::the_kde_mark_lies_where_breeze_draws_it`).
+        if r.marks.mixed.is_some() {
+            continue;
+        }
         let [(left, a), (right, b)] = ends.as_slice() else {
             panic!("{at}: the dash's two round ends: {ends:?}");
         };
@@ -5433,18 +5992,18 @@ fn right_to_left_the_slider_runs_from_the_right(cx: &mut TestAppContext) {
     let at = |fraction: f32| root.right() - radius - travel * fraction;
     let start = bounds(cx, "native-slider-start-thumb");
     let end = bounds(cx, "native-slider-thumb");
-    assert_eq!(centre(start).x, at(0.2), "the start thumb at 20");
-    assert_eq!(centre(end).x, at(0.8), "the end thumb at 80");
+    assert_on_pixel(centre(start).x, at(0.2), "the start thumb at 20");
+    assert_on_pixel(centre(end).x, at(0.8), "the end thumb at 80");
     let fill = bounds(cx, "native-slider-fill");
-    assert_eq!(fill.right(), at(0.2), "the fill from the start thumb");
-    assert_eq!(fill.left(), at(0.8), "to the end thumb");
+    assert_on_pixel(fill.right(), at(0.2), "the fill from the start thumb");
+    assert_on_pixel(fill.left(), at(0.8), "to the end thumb");
 
     let value = |cx: &mut VisualTestContext| cx.update(|_, cx| state.read(cx).value());
     cx.simulate_click(point(at(0.05), centre(root).y), Modifiers::default());
     assert_eq!(value(cx), SliderValue::Range(5., 80.), "the start moved");
     redraw(cx);
     let start = bounds(cx, "native-slider-start-thumb");
-    assert_eq!(centre(start).x, at(0.05), "the start thumb follows");
+    assert_on_pixel(centre(start).x, at(0.05), "the start thumb follows");
 
     focus_next(cx);
     cx.simulate_keystrokes("left");
@@ -5579,9 +6138,13 @@ impl Render for UpstreamControls {
                 mapped(geometry::button_label(&r), "button_label")?,
             ))
         });
-        let Some((frame, label)) = built else {
+        let Some((mut frame, label)) = built else {
             return div().into_any_element();
         };
+        // The button's margin (`button.body`'s) laid round the box the band
+        // is read by, which is then the button's frame.
+        let mut boxed = div();
+        boxed.style().margin = std::mem::take(&mut frame.margin);
         let button = gpui_component::button::Button::new("band-button")
             .track_focus(&self.button)
             .refine_style(&frame)
@@ -5599,7 +6162,7 @@ impl Render for UpstreamControls {
                     .w(px(160.))
                     .child(gpui_component::input::Input::new(&self.input)),
             )
-            .child(div().debug_selector(|| "band-button".into()).child(button))
+            .child(boxed.child(div().debug_selector(|| "band-button".into()).child(button)))
             .child(
                 div()
                     .debug_selector(|| "band-switch".into())
@@ -6971,21 +7534,20 @@ fn window_with_preset_resolved<'a>(
 /// `switch.label_gap` and `switch.label(NONE).size_px`, each unlike
 /// gpui-component's own (`gap_2`, `text_sm`): the row spaces the track and
 /// the label by the stated gap, and the label is one line of the stated
-/// size, `typography.line_height_multiplier` tall.
+/// size, as tall as the line `switch.label(NONE).line_height` states.
 #[gpui::test]
 fn a_switch_draws_its_stated_label_gap_and_size(cx: &mut TestAppContext) {
     use native_theme::{
         Preset, SwitchPatch, SwitchRule, TextPatch, ThemeContext, ThemePatch, WidgetPatchMap,
     };
-    let (gap, size) = (13.0, 23.0);
+    let (gap, size, line) = (13.0, 23.0, 29.0);
     let mut r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
     assert_ne!(r.switch.label_gap, Some(gap));
     r.apply_patch(
         &ThemePatch::new()
             .widget_rules(WidgetPatchMap::new().switch(SwitchPatch::new().label_gap(gap)))
-            .switch(SwitchRule::new().label(TextPatch::new().size_px(size))),
+            .switch(SwitchRule::new().label(TextPatch::new().size_px(size).line_height(line))),
     );
-    let line = r.typography.line_height_multiplier;
     let cx = window_with_preset_resolved(
         cx,
         &r,
@@ -7008,8 +7570,8 @@ fn a_switch_draws_its_stated_label_gap_and_size(cx: &mut TestAppContext) {
     // The layout rounds each box to whole device pixels.
     assert_eq!(
         label.size.height,
-        px((size * line * scale).round() / scale),
-        "one line of the size"
+        px((line * scale).round() / scale),
+        "one line, the stated line"
     );
     assert_ne!(px(size), sm, "unlike text_sm");
     assert_ne!(px(gap), default_gap, "unlike gap_2");
@@ -7460,7 +8022,7 @@ fn with_own_tab_ring(
     r
 }
 
-/// The tab bar's ring, an inset shadow, draws a stated second ring as a band
+/// The tab bar's ring, a band inside the tab, draws a stated second ring as a band
 /// of its width inward from the first, on the tab the keyboard focuses only:
 /// the tab's bounds less the first ring's width, in the second ring's colour.
 #[gpui::test]
@@ -7502,7 +8064,6 @@ fn a_focused_tab_draws_the_second_ring_inward_from_the_first(cx: &mut TestAppCon
 /// focus that followed a key press only (gpui-component 0.10.0
 /// tab/tab.rs:965, `focus_visible`): the tab the program focuses with no key
 /// draws no ring, and an arrow key's move rings the tab it reaches.
-#[cfg(feature = "gpui-fast")]
 #[gpui::test]
 fn a_tab_ring_with_no_trigger_stated_rings_a_keyboard_focus_only(cx: &mut TestAppContext) {
     let r = with_own_tab_ring(own_ring());
@@ -7529,13 +8090,13 @@ fn a_tab_ring_with_no_trigger_stated_rings_a_keyboard_focus_only(cx: &mut TestAp
     let bar = bounds(cx, "native-tab-bar");
     focus_next(cx);
     redraw(cx);
-    let painted = shadows_over(cx, bar);
+    let painted = rings_over(cx, bar, crate::hsla(OUTER));
     assert!(painted.is_empty(), "no ring without a key: {painted:?}");
     cx.simulate_keystrokes("right");
     redraw(cx);
     let scale = cx.update(|window, _| window.scale_factor());
     let tab = bounds(cx, "tab1").scale(scale);
-    let painted = shadows_over(cx, bar);
+    let painted = rings_over(cx, bar, crate::hsla(OUTER));
     assert!(
         painted.len() == 1
             && painted
@@ -7545,12 +8106,12 @@ fn a_tab_ring_with_no_trigger_stated_rings_a_keyboard_focus_only(cx: &mut TestAp
     );
 }
 
-/// What the tab bar's inset ring cannot place is named at its home: an
-/// offset other than minus the stroke's width and stated corners, of the
-/// tab's own ring where the theme states one, else of the global ring;
-/// nothing where the inset draws the ring as stated.
+/// What the tab bar's band ring cannot place is named at its home: an
+/// offset other than minus the stroke's width, of the tab's own ring where
+/// the theme states one, else of the global ring; nothing where the band
+/// draws the ring as stated, stated corners too.
 #[test]
-fn a_tab_ring_offset_or_corners_the_inset_cannot_place_is_unmapped() {
+fn a_tab_ring_offset_the_band_cannot_place_is_unmapped() {
     use native_theme::{
         Corners, FocusIndicator, FocusKind, Preset, Stroke, Theme as NtTheme, ThemeContext,
         WidgetState,
@@ -7579,24 +8140,83 @@ fn a_tab_ring_offset_or_corners_the_inset_cannot_place_is_unmapped() {
         unmapped(&with_own_tab_ring(against_the_edge(Some(
             Corners::uniform(4.0)
         )))),
-        [Unmapped("tab.tab(FOCUSED).focus.corners")]
+        []
     );
-    let mut r = NtTheme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    // kde-breeze states the tab's own line (kde-more.md K164), so the global
+    // ring is asked of a preset that states none for the tab.
+    let mut r = NtTheme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert!(
+        !r.tab
+            .tab(WidgetState::FOCUSED)
+            .stated
+            .contains(native_theme::PartStated::FOCUS),
+        "adwaita states no ring of the tab's own"
+    );
     let width = match r.focus_ring.stroke {
         Stroke::Uniform { width, .. } => width,
         _ => 0.0,
     };
-    assert!(width > 0.0, "kde-breeze states a ring of one stroke");
+    assert!(width > 0.0, "adwaita states a ring of one stroke");
     r.focus_ring.offset = -width;
     assert_eq!(unmapped(&r), []);
     r.focus_ring.offset = 0.0;
     r.focus_ring.corners = Some(Corners::uniform(3.0));
-    assert_eq!(
-        unmapped(&r),
+    assert_eq!(unmapped(&r), [Unmapped("focus_ring.offset")]);
+}
+
+/// A tab's ring that states its corners is drawn in them: they are its base
+/// line's, between the two bands, so the first band's outer edge, the
+/// tab's, is rounded by the corners and the ring's width, and the second
+/// band's by the corners.
+#[gpui::test]
+fn a_tab_ring_is_drawn_in_its_stated_corners(cx: &mut TestAppContext) {
+    use native_theme::{Corners, FocusIndicator, FocusKind, Stroke};
+    let own = std::sync::Arc::new(FocusIndicator::new(
+        FocusKind::Ring,
+        Stroke::uniform(2.0, OUTER),
+        Stroke::uniform(1.0, INNER),
+        -2.0,
+        Some(Corners::uniform(4.0)),
+        None,
+    ));
+    let r = with_own_tab_ring(own);
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(|_, _| {
+            TabBar::new("t")
+                .w_full()
+                .children(TAB_NAMES.map(|name| Tab::new(name).debug_selector(|| name.into())))
+                .into_any_element()
+        }),
+    );
+    focus_next(cx);
+    cx.simulate_keystrokes("right");
+    redraw(cx);
+    let tab = bounds(cx, "tab1");
+    let scale = cx.update(|window, _| window.scale_factor());
+    let radii = |q: &gpui::Quad| {
         [
-            Unmapped("focus_ring.offset"),
-            Unmapped("focus_ring.corners")
+            q.corner_radii.top_left,
+            q.corner_radii.top_right,
+            q.corner_radii.bottom_right,
+            q.corner_radii.bottom_left,
         ]
+        .map(|r| r.0 / scale)
+    };
+    let outer = quads_round(cx, tab, 0.0);
+    assert!(
+        outer
+            .iter()
+            .any(|q| q.border_color == crate::hsla(OUTER) && radii(q) == [6.0; 4]),
+        "the first band's edge rounded by 4 + 2: {outer:?}"
+    );
+    let inner = quads_round(cx, tab, -2.0);
+    assert!(
+        inner
+            .iter()
+            .any(|q| q.border_color == crate::hsla(INNER) && radii(q) == [4.0; 4]),
+        "the second band's edge rounded by 4: {inner:?}"
     );
 }
 
@@ -7689,9 +8309,9 @@ fn a_checked_disabled_mark_is_read_only_where_stated() {
 /// rule states for `DISABLED` (0.8.0 spec §2, `from_state`), read at the control's
 /// checked state, and where no rule does in gpui-component's own disabled
 /// border, the enabled one at half alpha (0.8.0 spec §10, rule 0; gpui-component
-/// 0.10.0 checkbox.rs:286-290, radio.rs:198-199): kde-breeze, which states
-/// none for an unchecked control and Breeze's disabled checked frame for
-/// `DISABLED|CHECKED` (0.8.0 spec §2's two queries), and the same theme patched to
+/// 0.10.0 checkbox.rs:286-290, radio.rs:201-202): every preset, kde-breeze
+/// stating Breeze's disabled frame checked or not (kde.md B14, 0.8.0 spec §2's
+/// two queries), and kde-breeze patched to
 /// state one for each control, a sentinel colour at the rest stroke's width,
 /// so the patch states no value the theme lacks but the colour under test.
 #[test]
@@ -7707,30 +8327,63 @@ fn a_disabled_indicator_takes_the_stroke_stated_for_the_disabled_state() -> crat
             CheckboxLook::of(r, checked, disabled)
         }
     };
-    let mut r = NtTheme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
-    for (radio, checked) in [(false, false), (false, true), (true, false), (true, true)] {
-        let enabled = look(&r, radio, checked, false)?.border;
-        let frame = if radio {
-            r.radio
-                .indicator(WidgetState::DISABLED | WidgetState::CHECKED)
-        } else {
-            r.checkbox
-                .indicator(WidgetState::DISABLED | WidgetState::CHECKED)
-        };
-        assert_eq!(
-            look(&r, radio, checked, true)?.border,
-            if checked {
-                crate::stroke_color(&frame, "indicator(DISABLED|CHECKED).stroke.color")?
+    let (mut stated, mut own) = (0usize, 0usize);
+    for &preset in Preset::ALL {
+        let r = NtTheme::preset(preset).resolve(&ThemeContext::light());
+        for (radio, checked) in [(false, false), (false, true), (true, false), (true, true)] {
+            let enabled = look(&r, radio, checked, false)?.border;
+            let shown = if checked {
+                WidgetState::CHECKED
             } else {
+                WidgetState::NONE
+            };
+            let indicator = |query: native_theme::StyleQuery| {
+                if radio {
+                    r.radio.indicator(query)
+                } else {
+                    r.checkbox.indicator(query)
+                }
+            };
+            let ruled = [
+                WidgetState::DISABLED.into(),
+                native_theme::StyleQuery::new(WidgetState::DISABLED | shown)
+                    .asking(WidgetState::DISABLED),
+            ]
+            .into_iter()
+            .any(|query| {
+                indicator(query)
+                    .from_state
+                    .contains(native_theme::PartStated::STROKE)
+            });
+            let expected = if ruled {
+                stated += 1;
+                crate::stroke_color(
+                    &indicator((WidgetState::DISABLED | shown).into()),
+                    "indicator(DISABLED).stroke.color",
+                )?
+            } else {
+                // Counted where halving shows: adwaita's checked box has no
+                // edge to halve.
+                if enabled.a > 0. {
+                    own += 1;
+                }
                 gpui::Hsla {
                     a: enabled.a * 0.5,
                     ..enabled
                 }
-            },
-            "unpatched, radio {radio}, checked {checked}"
-        );
-        assert!(enabled.a > 0., "radio {radio}, checked {checked}");
+            };
+            assert_eq!(
+                look(&r, radio, checked, true)?.border,
+                expected,
+                "unpatched {preset:?}, radio {radio}, checked {checked}"
+            );
+        }
     }
+    assert!(
+        stated > 0 && own > 0,
+        "no preset covers one of the two ways: {stated} stated, {own} upstream's own"
+    );
+    let mut r = NtTheme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
     let width = crate::stroke_width_of(&r.checkbox.indicator(WidgetState::NONE));
     let radio_width = crate::stroke_width_of(&r.radio.indicator(WidgetState::NONE));
     let (Some(width), Some(radio_width)) = (width, radio_width) else {

@@ -61,8 +61,8 @@ features — for `native-theme-gpui` every combination names an engine, its
 `gpui-pre` beside each feature but `gpui-fast`, which is checked alone, and
 both all features but `gpui-fast` and all features but `gpui-pre`; also its
 default features with gpui-kit's own `gpui-fast`, and that its GPUI
-Fast-only tree on Linux, macOS and Windows holds no upstream GPUI engine
-crate — failing on a warning), the cross-target checks on `x86_64-pc-windows-gnu` and `x86_64-apple-darwin` where the target is
+Fast-only tree on Linux, macOS and Windows holds no crate of official GPUI's
+engine — failing on a warning), the cross-target checks on `x86_64-pc-windows-gnu` and `x86_64-apple-darwin` where the target is
 installed, and for windows-gnu the `x86_64-w64-mingw32-gcc` linker too (a
 missing target or linker skips the check with a warning the summary repeats)
 (`native-theme` with `system-icons` alone, and with all features
@@ -107,7 +107,9 @@ so the private items' docs are held too (`native-theme` with its Linux
 features, plus its public API with no features; and `native-theme-iced`,
 `native-theme-egui` and `native-theme-egui-widgets` with all features), the archive-index check (every `docs/archive/*.md` named in its README), the docs.rs
 emulation, `cargo package` on every
-publishable crate, `cargo semver-checks` against each crate's crates.io release
+publishable crate (the gpui connector apart, as crates.io builds it: in a
+worktree of HEAD without the workspace's `gpui_platform_web` patch and the egui
+members, `scripts/publish_gpui_alone.sh --check`), `cargo semver-checks` against each crate's crates.io release
 (`native-theme-gpui` with `--default-features`),
 `cargo audit`, `cargo outdated`, the visual assets'
 PROVENANCE stamp and the connectors' compatibility claims

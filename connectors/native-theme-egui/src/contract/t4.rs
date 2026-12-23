@@ -86,12 +86,13 @@ fn numbers_at(v: &Value, to: f32) -> Value {
 /// `props` — a part's properties as the resolved theme serialises them — with every length of
 /// `kind` at `v`, and, where `whole`, the lengths of [`Kind::whole`] it leaves unstated stated.
 /// The text style's `defined_size` is the size it was defined in, which `size_px` replaces
-/// (0.8.0 spec §7): no patch states it.
+/// (0.8.0 spec §7), and its `centre_baseline` the face's, which a change of face or size clears
+/// (`TextStyle::centre_baseline`): no patch states either.
 fn at_bound(props: &Map<String, Value>, kind: Kind, v: f32, whole: bool) -> Map<String, Value> {
     let lengths = kind.whole(v);
     let mut out = Map::new();
     for (k, x) in props {
-        if k == "defined_size" || x.is_null() {
+        if k == "defined_size" || k == "centre_baseline" || x.is_null() {
             continue;
         }
         let x = if let Some((_, at)) = lengths.iter().find(|(name, _)| name == k) {
@@ -126,8 +127,10 @@ fn takes(widget: &str, entry: Value) -> bool {
 }
 
 /// The kind of `widget`'s `part`, by the one patch of a length that a patch takes for it; a
-/// ruled part's patch is a rule's, a static part's its own table.
-fn kind_of(widget: &str, part: &str, ruled: bool) -> Result<Kind, String> {
+/// ruled part's patch is a rule's, a static part's its own table. `None` where no kind's patch
+/// is taken: a field of a table that is no part (`dialog.area_line`, a stroke;
+/// `combo_box.row_padding`, four sides).
+fn kind_of(widget: &str, part: &str, ruled: bool) -> Result<Option<Kind>, String> {
     let kinds: Vec<Kind> = Kind::ALL
         .into_iter()
         .filter(|kind| {
@@ -149,7 +152,8 @@ fn kind_of(widget: &str, part: &str, ruled: bool) -> Result<Kind, String> {
         })
         .collect();
     match kinds.as_slice() {
-        [one] => Ok(*one),
+        [] => Ok(None),
+        [one] => Ok(Some(*one)),
         other => Err(format!("`{widget}.{part}`: {other:?} patches take it")),
     }
 }
@@ -185,11 +189,14 @@ fn parts(json: &Value) -> Result<Vec<Part<'_>>, String> {
         for (name, x) in fields {
             if let Value::Object(form) = x {
                 let ruled = form.contains_key("base");
+                let Some(kind) = kind_of(widget, name, ruled)? else {
+                    continue;
+                };
                 out.push(Part {
                     widget,
                     name,
                     ruled,
-                    kind: kind_of(widget, name, ruled)?,
+                    kind,
                     form,
                 });
             }
@@ -217,6 +224,13 @@ fn bound_patch(r: &ResolvedTheme, v: f32) -> Result<ThemePatch, String> {
                     .all(|b| takes(widget, json!({ field.clone(): b })))
             {
                 metrics.insert(field.clone(), json!(v));
+            } else if x.as_object().is_some_and(|o| !o.contains_key("base"))
+                && kind_of(widget, field, false)?.is_none()
+                && BOUNDS
+                    .iter()
+                    .all(|b| takes(widget, json!({ field.clone(): numbers_at(x, *b) })))
+            {
+                metrics.insert(field.clone(), numbers_at(x, v));
             }
         }
         out.insert(widget.to_owned(), Value::Object(metrics));
@@ -421,10 +435,14 @@ fn note_set(notes: &[Note]) -> BTreeSet<String> {
 /// value causes —, at the home, for a row the build reads (one with sinks that is not
 /// `unmappable`): a text size that is not a positive normal `f32` sanitised (§8.5), a length an
 /// `i8` margin takes saturated (§6.17).
-fn predicted(m: &Manifest, own: &[Combination; 2], case: &[Combination; 2]) -> BTreeSet<String> {
-    let mut out = BTreeSet::new();
+fn predicted(m: &Manifest, own: &[Combination; 2], case: &[Combination; 2]) -> Prediction {
+    let mut out = Prediction::default();
     for (home, row) in &m.rows {
         if row.verdict == Verdict::Unmappable || row.sinks.is_empty() {
+            continue;
+        }
+        if home.ends_with(".shadows") {
+            predict_shadow(home, own, case, &mut out);
             continue;
         }
         let text_size = row
@@ -446,14 +464,49 @@ fn predicted(m: &Manifest, own: &[Combination; 2], case: &[Combination; 2]) -> B
             }
             let path: &'static str = home.clone().leak();
             if text_size && !(v.is_normal() && v > 0.0) {
-                out.insert(format!("{:?}", Note::ValueSanitised { path }));
+                out.notes
+                    .insert(format!("{:?}", Note::ValueSanitised { path }));
             }
             if i8_sink && crate::style::saturates_i8(v) {
-                out.insert(format!("{:?}", Note::ValueSaturated { path }));
+                out.notes
+                    .insert(format!("{:?}", Note::ValueSaturated { path }));
             }
         }
     }
     out
+}
+
+/// What [`predicted`] says of a hostile theme: the notes its values give, and the preset's own
+/// notes at homes the theme holds otherwise, which it no longer gives unless predicted again.
+#[derive(Default)]
+struct Prediction {
+    notes: BTreeSet<String>,
+    replaced: BTreeSet<String>,
+}
+
+/// §7.2's rule for a drop shadow (`style::base::DropShadow`) since the 0.8.3 spec's E10: the
+/// carrier saturates what its fields cannot hold without a note, as the install plugin draws the
+/// whole list, so where `home`'s shadows differ from `own`'s, the preset's own saturation note
+/// there is no longer given and none is predicted.
+fn predict_shadow(
+    home: &str,
+    own: &[Combination; 2],
+    case: &[Combination; 2],
+    out: &mut Prediction,
+) {
+    let path: &'static str = home.to_owned().leak();
+    let shadows = |c: &Combination| {
+        super::part_of(c, home)
+            .ok()
+            .flatten()
+            .and_then(|part| part.shadows)
+    };
+    for (a, b) in own.iter().zip(case) {
+        if shadows(a) != shadows(b) {
+            out.replaced
+                .insert(format!("{:?}", Note::ValueSaturated { path }));
+        }
+    }
 }
 
 /// T4 (a): every hostile theme builds, every value finite ([`finite_everywhere`]), and reports
@@ -474,8 +527,10 @@ fn t4a_hostile_themes_build_finite_and_report_exactly_the_predicted_notes()
             problems.extend(found);
             frames += built;
             let got = note_set(case.pair[0].atlas.notes());
-            let mut want = baseline.clone();
-            want.extend(predicted(&m, &own, &case.pair));
+            let prediction = predicted(&m, &own, &case.pair);
+            let mut want: BTreeSet<String> =
+                baseline.difference(&prediction.replaced).cloned().collect();
+            want.extend(prediction.notes);
             reported += got.difference(&baseline).count();
             for n in got.difference(&want) {
                 problems.push(format!("{}: unexpected {n}", case.what));

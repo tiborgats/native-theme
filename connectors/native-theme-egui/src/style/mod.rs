@@ -23,6 +23,8 @@ pub(crate) struct SchemeInput<'a> {
     pub prefs: &'a AccessibilityPreferences,
     pub row_height: Option<f32>,
     pub defs: Option<&'a egui::FontDefinitions>,
+    /// The families the atlas named for the scheme's texts (the 0.8.3 spec, E2).
+    pub families: Option<&'a crate::fonts::FontFamilies>,
     pub patch: Option<&'a dyn Fn(&mut egui::Style)>,
 }
 
@@ -30,7 +32,7 @@ pub(crate) struct SchemeInput<'a> {
 /// (`mapping::build::sources`).
 /// [`Sources::part_rings`]: per role and variant, the part's own ring for a focus that followed
 /// no key press and for one that did.
-pub(crate) type PartRingSources = [[[crate::plugin::PartRingSource; 2]; 4]; 25];
+pub(crate) type PartRingSources = [[[crate::plugin::PartRingSource; 2]; 4]; 27];
 
 pub(crate) struct Sources {
     pub base: base::BaseSource,
@@ -43,6 +45,9 @@ pub(crate) struct Sources {
     /// its homes (`<widget>.<part>(FOCUSED).focus.*` and `(FOCUS_VISIBLE).focus.*`,
     /// `mapping::build::part_ring_sources`).
     pub part_rings: PartRingSources,
+    /// The parts whose shadows and sided lines the install plugin draws for the frames that
+    /// carry their carriers (`shadow::carrier`), and the compiled theme's number.
+    pub carriers: crate::shadow::carrier::CarrierSource,
 }
 
 /// §4.3's two application-owned adjustments, after all theme data: reduced motion, then the
@@ -55,6 +60,11 @@ pub(crate) fn finish(style: &mut egui::Style, input: &SchemeInput<'_>) {
         // constructor (`egui/src/style.rs:858`) — §6.17's listed exemption.
         style.animation_time = 0.0;
         style.scroll_animation = egui::style::ScrollAnimation::none();
+        // no coasting after a release and no springing back; `0.0` is egui's own value for none
+        // (`egui-0.38.0/src/style/scroll.rs`, `KineticScrollStyle::decay_time`)
+        let kinetic = &mut style.spacing.scroll.kinetic;
+        kinetic.decay_time = 0.0;
+        kinetic.rubber_band = false;
     }
     if let Some(patch) = input.patch {
         patch(style);
@@ -64,14 +74,14 @@ pub(crate) fn finish(style: &mut egui::Style, input: &SchemeInput<'_>) {
 /// The frame egui itself builds for a surface's container over `base` (§3.4, §4.5):
 /// `Frame::window` for `Window` and `WindowTitleBar` (`egui/src/containers/window.rs:630-631`),
 /// `Frame::popup` for `Dialog`, `Popover` and `Tooltip` (`egui/src/containers/modal.rs:100`,
-/// `egui/src/containers/popup.rs:603`), `Frame::group` for `Card` (`egui/src/ui.rs:2147-2148`),
-/// `Frame::side_top_panel` for `Panel` (`egui/src/containers/panel.rs:950`) and
-/// `Frame::central_panel` for `CentralPanel` (`:1243`).
+/// `egui/src/containers/popup.rs:603`), `Frame::group` for `Card` and `GroupBox`
+/// (`egui/src/ui.rs:2147-2148`), `Frame::side_top_panel` for `Panel`
+/// (`egui/src/containers/panel.rs:950`) and `Frame::central_panel` for `CentralPanel` (`:1243`).
 pub(crate) fn egui_preset(surface: Surface, base: &egui::Style) -> egui::Frame {
     match surface {
         Surface::Window | Surface::WindowTitleBar => egui::Frame::window(base),
         Surface::Dialog | Surface::Popover | Surface::Tooltip => egui::Frame::popup(base),
-        Surface::Card => egui::Frame::group(base),
+        Surface::Card | Surface::GroupBox => egui::Frame::group(base),
         Surface::Panel(_) => egui::Frame::side_top_panel(base),
         Surface::CentralPanel => egui::Frame::central_panel(base),
     }
@@ -86,20 +96,28 @@ pub(crate) fn compile_from(
     src: &Sources,
     notes: &mut Vec<Note>,
 ) -> SchemeStyles {
-    let base = Arc::new(base::base_style_from(
-        input.scheme,
-        input.row_height,
-        &src.base,
-        notes,
-    ));
+    use crate::shadow::carrier::{Carriers, Part, casts_none};
+    let mut carriers = Carriers::new(src.carriers.theme);
+    let mut base = base::base_style_from(input.scheme, input.row_height, &src.base, notes);
+    base::name_slots(&mut base, &src.base, input.families);
+    base::compose_lines(&mut base, &src.base, (input.defs, input.families), notes);
+    // no style of the atlas holds `Shadow::NONE`: a carrier in each (the 0.8.3 spec, E10)
+    let v = &mut base.visuals;
+    let window = (v.window_fill, v.window_stroke);
+    let carried = (Part::Window, false);
+    v.window_shadow = carriers.carry(&src.carriers, carried, v.window_shadow, window);
+    let popup = (src.carriers.popup_part(), false);
+    v.popup_shadow = carriers.carry(&src.carriers, popup, v.popup_shadow, window);
+    let base = Arc::new(base);
     let source = &src.cells;
     let cell_input = roles::CellInput {
         scheme: input.scheme,
         row_height: input.row_height,
         defs: input.defs,
+        families: input.families,
     };
     let variant_source = &src.variants;
-    let mut cells: [[Arc<egui::Style>; 4]; 25] = std::array::from_fn(|_| {
+    let mut cells: [[Arc<egui::Style>; 4]; 27] = std::array::from_fn(|_| {
         [
             Arc::clone(&base),
             Arc::clone(&base),
@@ -109,6 +127,18 @@ pub(crate) fn compile_from(
     });
     for (slot, role) in cells.iter_mut().zip(Role::all()) {
         let mut normal = roles::role_cell_from(*role, &base, source, &cell_input, notes);
+        // the open list's own shadow where it states one and the base style's gate is open
+        // (`roles::combo_box_list`)
+        let list = src.carriers.part(Part::ComboBoxList);
+        if *role == Role::ComboBoxList
+            && list.is_some_and(|l| l.stated.contains(native_theme::PartStated::SHADOWS))
+            && !casts_none(base.visuals.popup_shadow)
+        {
+            let v = &mut normal.visuals;
+            let frame = (v.window_fill, v.window_stroke);
+            let list = (Part::ComboBoxList, false);
+            v.popup_shadow = carriers.carry(&src.carriers, list, v.popup_shadow, frame);
+        }
         let finished = |mut style: egui::Style| {
             finish(&mut style, input);
             Arc::new(style)
@@ -130,9 +160,18 @@ pub(crate) fn compile_from(
             selected_disabled.unwrap_or(disabled),
         ];
     }
-    let mut frames = [egui::Frame::NONE; 11];
+    let mut frames = [egui::Frame::NONE; 12];
     for (slot, surface) in frames.iter_mut().zip(Surface::all()) {
-        *slot = frames::surface_frame_from(*surface, &base, &src.frames, input.scheme, notes);
+        let mut frame =
+            frames::surface_frame_from(*surface, &base, &src.frames, input.scheme, notes);
+        let part = (Part::of_surface(*surface), Part::lines_drawn(*surface));
+        frame.shadow = carriers.carry(
+            &src.carriers,
+            part,
+            frame.shadow,
+            (frame.fill, frame.stroke),
+        );
+        *slot = frame;
     }
     let mut finished_base = egui::Style::clone(&base);
     finish(&mut finished_base, input);
@@ -149,6 +188,7 @@ pub(crate) fn compile_from(
                 })
         }),
         menu_bar: roles::MenuBarTitles::of(&src.cells.menu),
+        carriers,
     }
 }
 

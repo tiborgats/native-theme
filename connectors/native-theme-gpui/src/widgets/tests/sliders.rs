@@ -1,0 +1,364 @@
+//! G14's tests for the slider (0.8.3 spec, the gpui part, G14, Tests): its
+//! keys and SetValue against gpui-base's own slider, and its tick marks.
+
+use gpui_base::slider::{SliderEvent, SliderValue};
+use native_theme::{Orientation, StyleQuery, WidgetState};
+
+use super::*;
+
+/// The events `state` emits from now on, as base's own tests record them.
+fn recorded(
+    cx: &mut VisualTestContext,
+    state: &Entity<SliderState>,
+) -> Rc<RefCell<Vec<(&'static str, SliderValue)>>> {
+    let events = Rc::new(RefCell::new(Vec::new()));
+    let kept = events.clone();
+    cx.update(|_, cx| {
+        cx.subscribe(state, move |_, event: &SliderEvent, _| {
+            kept.borrow_mut().push(match event {
+                SliderEvent::Change(value) => ("change", *value),
+                SliderEvent::Release(value) => ("release", *value),
+            });
+        })
+        .detach();
+    });
+    events
+}
+
+/// A slider from 3 to 100 by 5 at 50: the grid counted from the minimum
+/// misses the maximum, as in base's own tests.
+fn stepped_state() -> SliderState {
+    SliderState::new()
+        .min(3.)
+        .max(100.)
+        .step(5.)
+        .default_value(50.)
+}
+
+/// 5309, L42: the arrows, Page Up and Page Down, Home and End, a key held
+/// with Shift, move our slider as they move gpui-base's own over the same
+/// state, value by value, with the same `Change` then `Release` events.
+#[gpui::test]
+fn keys_and_set_value_match_base(cx: &mut TestAppContext) {
+    let ours = cx.new(|_| stepped_state());
+    let base = cx.new(|_| stepped_state());
+    let o = ours.clone();
+    let ours_cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |_, _| Slider::new(&o).w(px(140.)).into_any_element()),
+    );
+    focus_next(ours_cx);
+    let ours_events = recorded(ours_cx, &ours);
+    let keys = [
+        "right",
+        "pageup",
+        "pageup",
+        "pagedown",
+        "left",
+        "end",
+        "up",
+        "home",
+        "down",
+        "shift-right",
+        "pageup",
+    ];
+    let mut ours_values = Vec::new();
+    for key in keys {
+        ours_cx.simulate_keystrokes(key);
+        ours_values.push(slider_value(ours_cx, &ours));
+    }
+
+    let b = base.clone();
+    let base_cx = window_with(
+        cx,
+        None,
+        Box::new(move |window, cx| {
+            let focus = window
+                .use_keyed_state("base-focus", cx, |_, cx| cx.focus_handle().tab_stop(true))
+                .read(cx)
+                .clone();
+            gpui_base::slider::Slider::new(&b)
+                .track_focus(&focus)
+                .w(px(140.))
+                .into_any_element()
+        }),
+    );
+    focus_next(base_cx);
+    let base_events = recorded(base_cx, &base);
+    let mut base_values = Vec::new();
+    for key in keys {
+        base_cx.simulate_keystrokes(key);
+        base_values.push(slider_value(base_cx, &base));
+    }
+    assert_eq!(ours_values, base_values, "the values after {keys:?}");
+    assert_eq!(*ours_events.borrow(), *base_events.borrow(), "the events");
+    assert!(
+        ours_values.contains(&53.) && ours_values.contains(&100.),
+        "the keys moved it: {ours_values:?}"
+    );
+}
+
+/// L42: SetValue lands as base's private handler lands it (gpui-base 1.0.0
+/// slider.rs, `accessibility_set_value_moves_the_reported_thumb`): on the
+/// grid from the minimum, the end alone, a NaN ignored, the end not before
+/// the start, and the same value twice emits once.
+#[gpui::test]
+fn set_value_lands_as_bases(cx: &mut TestAppContext) {
+    let state = cx.new(|_| SliderState::new().step(5.).default_value((20., 60.)));
+    let s = state.clone();
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |_, _| Slider::new(&s).w(px(140.)).into_any_element()),
+    );
+    let events = recorded(cx, &state);
+    for target in [72., 72., f64::NAN, 10.] {
+        cx.update(|window, cx| {
+            use crate::widgets::slider::steps;
+            steps::commit(&state, |s| steps::set_to(s, target), window, cx);
+        });
+    }
+    assert_eq!(
+        *events.borrow(),
+        [
+            ("change", SliderValue::Range(20., 70.)),
+            ("release", SliderValue::Range(20., 70.)),
+            ("change", SliderValue::Range(20., 20.)),
+            ("release", SliderValue::Range(20., 20.)),
+        ]
+    );
+}
+
+/// A kde-breeze slider 140 wide from 0 to 100 at 50, its marks at 0, 20,
+/// ..., 100 on `side`.
+fn ticked_window(
+    cx: &mut TestAppContext,
+    side: TickSide,
+) -> (&mut VisualTestContext, Entity<SliderState>) {
+    let state = cx.new(|_| {
+        SliderState::new()
+            .min(0.)
+            .max(100.)
+            .step(1.)
+            .default_value(50.)
+    });
+    let s = state.clone();
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |_, _| {
+            Slider::new(&s)
+                .ticks((0..=5).map(|i| i as f32 * 20.), side)
+                .w(px(140.))
+                .into_any_element()
+        }),
+    );
+    (cx, state)
+}
+
+/// The colour of the quad painted on `b`.
+fn painted_on(cx: &mut VisualTestContext, b: Bounds<Pixels>) -> Option<gpui::Hsla> {
+    cx.update(|window, _| {
+        let want = b.scale(window.scale_factor());
+        scene_quads(window)
+            .into_iter()
+            .rfind(|q| q.bounds == want)
+            .and_then(|q| q.background.as_solid())
+    })
+}
+
+/// K129, K130: on both sides the marks stand 1 from the rail, 9 long and 1
+/// wide, the first under the thumb's centre at the minimum and the last at
+/// the maximum; those up to and with the value (0, 20, 40) in `CHECKED`'s
+/// colour, Highlight, the others in the separator colour; the slider 26
+/// high with marks on both sides, 23 with them on one, 3 larger on each
+/// marked side than the thumb's 20 of room (its 18 and its margin of 1).
+/// Above alone the marks are 8 long (`tick_length_above_only`) and the
+/// slider as large as with them below.
+#[gpui::test]
+fn ticks_stand_at_the_rail_ends_and_colour_up_to_the_value(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let tick = |state| {
+        crate::fill(
+            &r.slider
+                .tick(StyleQuery::new(state).orientation(Orientation::Horizontal)),
+            "slider.tick",
+        )
+        .ok()
+    };
+    let (passed, ahead) = (tick(WidgetState::CHECKED), tick(WidgetState::NONE));
+    assert!(passed.is_some() && passed != ahead, "two colours");
+    let Some((_, diameter)) = slider_sizes(&r, "kde-breeze") else {
+        return;
+    };
+    let radius = diameter / 2.;
+
+    let (both, _) = ticked_window(cx, TickSide::Both);
+    let root = bounds(both, "native-slider");
+    let rail = bounds(both, "native-slider-rail");
+    assert_eq!(diameter, px(18.), "K130's handle");
+    assert_eq!(root.size.height, px(26.), "K130: 20 and 3 on each side");
+    // Above, then below, for each of the six values.
+    for (ix, value) in (0..=5).flat_map(|i| [(2 * i, i), (2 * i + 1, i)]) {
+        let mark = bounds(both, format!("native-slider-tick-{ix}").leak());
+        let share = value as f32 / 5.;
+        let x = root.left() + radius + (root.size.width - diameter) * share;
+        // gpui lays boxes out on the device pixel grid, half a pixel here.
+        assert!(
+            (f32::from(mark.left()) - f32::from(x)).abs() <= 0.5,
+            "mark {ix} at the thumb's centre: {mark:?} against {x:?}"
+        );
+        assert_eq!(mark.size.width, px(1.), "mark {ix}");
+        assert_eq!(mark.size.height, px(9.), "mark {ix}");
+        if ix % 2 == 0 {
+            assert_eq!(mark.bottom(), rail.top() - px(1.), "mark {ix} above");
+        } else {
+            assert_eq!(mark.top(), rail.bottom() + px(1.), "mark {ix} below");
+        }
+        let want = if value <= 2 { passed } else { ahead };
+        assert_eq!(painted_on(both, mark), want, "mark {ix}'s colour");
+    }
+    assert_eq!(
+        bounds(both, "native-slider-tick-11").bottom(),
+        root.bottom(),
+        "the marks end on the slider's last row"
+    );
+
+    let (above, _) = ticked_window(cx, TickSide::Above);
+    let root = bounds(above, "native-slider");
+    let rail = bounds(above, "native-slider-rail");
+    let first = bounds(above, "native-slider-tick-0");
+    assert_eq!(first.size.height, px(8.), "8 long above alone");
+    assert_eq!(first.top(), root.top(), "from the slider's first row");
+    assert_eq!(first.bottom(), rail.top() - px(1.));
+    assert_eq!(
+        root.size.height,
+        px(23.),
+        "K130: 20 and 3, as large as with marks below"
+    );
+
+    let (below, _) = ticked_window(cx, TickSide::Below);
+    let root = bounds(below, "native-slider");
+    let first = bounds(below, "native-slider-tick-0");
+    assert_eq!(first.size.height, px(9.));
+    assert_eq!(first.bottom(), root.bottom());
+    assert_eq!(root.size.height, px(23.), "K130: 20 and 3");
+}
+
+/// K130: without marks a slider is the thumb's 20 of room across, its 18
+/// and its margin of 1 on each side, the rail centred, horizontal and
+/// vertical.
+#[gpui::test]
+fn a_slider_without_marks_is_the_thumbs_room_across(cx: &mut TestAppContext) {
+    for axis in [gpui::Axis::Horizontal, gpui::Axis::Vertical] {
+        let state = cx.new(|_| SliderState::new().min(0.).max(100.).default_value(50.));
+        let cx = window_with(
+            cx,
+            Some((Preset::KdeBreeze, ThemeContext::light())),
+            Box::new(move |_, _| {
+                let slider = Slider::new(&state).axis(axis);
+                match axis {
+                    gpui::Axis::Horizontal => slider.w(px(140.)),
+                    gpui::Axis::Vertical => slider.h(px(140.)),
+                }
+                .into_any_element()
+            }),
+        );
+        let root = bounds(cx, "native-slider");
+        let rail = bounds(cx, "native-slider-rail");
+        let (across, before, after) = match axis {
+            gpui::Axis::Horizontal => (
+                root.size.height,
+                rail.top() - root.top(),
+                root.bottom() - rail.bottom(),
+            ),
+            gpui::Axis::Vertical => (
+                root.size.width,
+                rail.left() - root.left(),
+                root.right() - rail.right(),
+            ),
+        };
+        assert_eq!(across, px(20.), "{axis:?}: K130's 20");
+        assert_eq!(before, after, "{axis:?}: the rail in the middle");
+    }
+}
+
+/// Vertical marks (K130, mirrored): on both sides they stand 1 from the
+/// rail, 9 long and 1 high, left and right of it; the slider 26 wide, 3
+/// larger on each side than the thumb's 20 of room.
+#[gpui::test]
+fn vertical_ticks_stand_left_and_right_of_the_rail(cx: &mut TestAppContext) {
+    let state = cx.new(|_| {
+        SliderState::new()
+            .min(0.)
+            .max(100.)
+            .step(1.)
+            .default_value(50.)
+    });
+    let s = state.clone();
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |_, _| {
+            Slider::new(&s)
+                .axis(gpui::Axis::Vertical)
+                .ticks([0., 50., 100.], TickSide::Both)
+                .into_any_element()
+        }),
+    );
+    let root = bounds(cx, "native-slider");
+    let rail = bounds(cx, "native-slider-rail");
+    assert_eq!(root.size.width, px(26.), "K130: 20 and 3 on each side");
+    for ix in 0..6 {
+        let mark = bounds(cx, format!("native-slider-tick-{ix}").leak());
+        assert_eq!(mark.size.height, px(1.), "mark {ix}");
+        assert_eq!(mark.size.width, px(9.), "mark {ix}");
+        if ix % 2 == 0 {
+            assert_eq!(mark.right(), rail.left() - px(1.), "mark {ix} left");
+        } else {
+            assert_eq!(mark.left(), rail.right() + px(1.), "mark {ix} right");
+        }
+    }
+}
+
+/// Marks no colour is stated for draw nothing and leave the slider as
+/// large as without them.
+#[gpui::test]
+fn ticks_without_a_colour_leave_the_slider_as_it_is(cx: &mut TestAppContext) {
+    let state = cx.new(|_| SliderState::new().min(0.).max(100.).default_value(50.));
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    for state in [WidgetState::NONE, WidgetState::CHECKED] {
+        assert!(
+            crate::fill(
+                &r.slider
+                    .tick(StyleQuery::new(state).orientation(Orientation::Horizontal)),
+                "slider.tick"
+            )
+            .is_err(),
+            "adwaita states no tick colour"
+        );
+    }
+    let bare = |cx: &mut TestAppContext, ticked: bool| {
+        let s = state.clone();
+        let cx = window_with(
+            cx,
+            Some((Preset::Adwaita, ThemeContext::light())),
+            Box::new(move |_, _| {
+                let slider = Slider::new(&s);
+                let slider = if ticked {
+                    slider.ticks([0., 50., 100.], TickSide::Both)
+                } else {
+                    slider
+                };
+                slider.w(px(140.)).into_any_element()
+            }),
+        );
+        let marked = cx.debug_bounds("native-slider-tick-0").is_some();
+        (bounds(cx, "native-slider").size.height, marked)
+    };
+    let (plain, _) = bare(cx, false);
+    let (ticked, marked) = bare(cx, true);
+    assert!(!marked, "no mark");
+    assert_eq!(ticked, plain, "as large as without marks");
+}

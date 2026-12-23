@@ -1,0 +1,495 @@
+//! The carriers: the one `epaint::Shadow` each frame and style of the atlas holds, by which the
+//! install plugin knows a frame's box in the shapes egui hands it and draws the part's own
+//! shadows and sided lines there (the 0.8.3 spec, E10).
+//!
+//! `Frame::paint` writes a frame as the pair `Shape::Vec([shadow, box])`, and the box alone where
+//! the shadow is `Shadow::NONE` (egui-0.38.0/src/containers/frame.rs, `Frame::paint`), so no
+//! frame and no style of the atlas holds `NONE`. Where the theme states a part's layers, its
+//! carrier is the list's first outset layer as egui holds one (`style::base::DropShadow`); where
+//! it states nothing and egui's frame casts a shadow, egui's own; else a transparent one, whose
+//! offset `[n, t]` names the part ([`Part`], from 1) and the compiled theme (0 to 3), and which
+//! paints nothing: egui reads a frame's shadow nowhere but `Frame::paint`, so it adds no margin
+//! and clips nothing. Each compiled theme keeps a table from carrier to part ([`Carriers`]); a
+//! part whose carrier equals an earlier part's and whose layers or sided lines differ gets its
+//! blur raised by one until it is its own.
+
+use native_theme::{
+    PartStated, PartStyle, ResolvedTheme, ShadowLayer, Stroke, WidgetState, WindowState,
+};
+
+use super::Under;
+use crate::{PanelSide, Surface};
+
+/// A part whose shadows and sides the plugin draws for a frame that carries its [`carrier`], by
+/// its number from 1: ours, no platform's value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Part {
+    /// `window.frame(normal)`: the base style's `window_shadow`, `Surface::Window` and
+    /// `Surface::WindowTitleBar`.
+    Window = 1,
+    /// `menu.panel(NONE)`: the base style's `popup_shadow` and the `Role::Menu` cell's.
+    Menu = 2,
+    /// `combo_box.list(NONE)`: the `Role::ComboBoxList` cell's `popup_shadow`.
+    ComboBoxList = 3,
+    /// `tooltip.panel`: `Surface::Tooltip`.
+    Tooltip = 4,
+    /// `popover.panel`: `Surface::Popover`, and the base style's `popup_shadow` where the menu's
+    /// panel states no shadows and the popover's does.
+    Popover = 5,
+    /// `dialog.panel`: `Surface::Dialog`.
+    Dialog = 6,
+    /// `card.container(NONE)`: `Surface::Card`.
+    Card = 7,
+    /// `sidebar.container(NONE)`: `Surface::Panel` left and right.
+    Sidebar = 8,
+    /// `toolbar.bar(NONE)`: `Surface::Panel` at the top.
+    Toolbar = 9,
+    /// `status_bar.bar`: `Surface::Panel` at the bottom.
+    StatusBar = 10,
+    /// `Surface::CentralPanel`, which no part of the model styles.
+    CentralPanel = 11,
+    /// `group_box.container(NONE)`: `Surface::GroupBox`.
+    GroupBox = 12,
+}
+
+impl Part {
+    /// The part whose frame a surface is.
+    pub(crate) fn of_surface(surface: Surface) -> Self {
+        match surface {
+            Surface::Window | Surface::WindowTitleBar => Self::Window,
+            Surface::Dialog => Self::Dialog,
+            Surface::Popover => Self::Popover,
+            Surface::Tooltip => Self::Tooltip,
+            Surface::Card => Self::Card,
+            Surface::Panel(PanelSide::Left | PanelSide::Right) => Self::Sidebar,
+            Surface::Panel(PanelSide::Top) => Self::Toolbar,
+            Surface::Panel(PanelSide::Bottom) => Self::StatusBar,
+            Surface::CentralPanel => Self::CentralPanel,
+            Surface::GroupBox => Self::GroupBox,
+        }
+    }
+
+    /// Whether the plugin draws the sided lines of `surface`'s frame (`style::frames`,
+    /// `side_lines`): not a panel's, whose one line egui's panel draws from the side it faces
+    /// (`style::frames::panel_like`), and not the title bar's, which takes the window's fill
+    /// alone.
+    pub(crate) fn lines_drawn(surface: Surface) -> bool {
+        matches!(
+            surface,
+            Surface::Window
+                | Surface::Dialog
+                | Surface::Popover
+                | Surface::Tooltip
+                | Surface::Card
+                | Surface::GroupBox
+        )
+    }
+}
+
+/// Whether the plugin draws `part`'s stroke side by side (`mapping::edge_shapes`) in place of
+/// egui's one outline: a stroke stated per side that `Stroke::prevailing` does not reduce, in an
+/// alignment the connector knows, and every corner between two sides whose lines differ (a side
+/// with a line and one without differ) stated square. A round corner between two such sides
+/// stays unmapped, as in the other two connectors.
+pub(crate) fn sided(part: &PartStyle) -> bool {
+    if !part.stated.contains(PartStated::STROKE) {
+        return false;
+    }
+    if !matches!(part.stroke.prevailing(), Stroke::Complex(_)) {
+        return false;
+    }
+    let [top, right, bottom, left] = crate::mapping::edge_strokes_of(part);
+    if [top, right, bottom, left].iter().all(Option::is_none) {
+        return false;
+    }
+    let Some([tl, tr, br, bl]) = super::corners_of(part) else {
+        return false;
+    };
+    let square = |a: Option<egui::Stroke>, b: Option<egui::Stroke>, r: f32| a == b || r == 0.0;
+    square(top, left, tl)
+        && square(top, right, tr)
+        && square(bottom, right, br)
+        && square(bottom, left, bl)
+}
+
+/// The parts of one theme the carriers draw, read once when the theme is compiled, and the
+/// compiled theme's number, which the atlas sets ([`crate::atlas`]).
+#[derive(Clone, Debug, Default)]
+pub(crate) struct CarrierSource {
+    /// The compiled theme's number, 0 to 3: the active light, the active dark, the inactive
+    /// light and the inactive dark theme; a theme the atlas compiles once for both window states
+    /// has the active one's.
+    pub(crate) theme: i8,
+    parts: Vec<(Part, PartStyle)>,
+}
+
+impl CarrierSource {
+    /// The parts of `r`.
+    pub(crate) fn of(r: &ResolvedTheme) -> Self {
+        let none = WidgetState::NONE;
+        Self {
+            theme: 0,
+            parts: vec![
+                (Part::Window, r.window.frame(WindowState::default())),
+                (Part::Menu, r.menu.panel(none)),
+                (Part::ComboBoxList, r.combo_box.list(none)),
+                (Part::Tooltip, r.tooltip.panel.clone()),
+                (Part::Popover, r.popover.panel.clone()),
+                (Part::Dialog, r.dialog.panel.clone()),
+                (Part::Card, r.card.container(none)),
+                (Part::GroupBox, r.group_box.container(none)),
+                (Part::Sidebar, r.sidebar.container(none)),
+                (Part::Toolbar, r.toolbar.bar(none)),
+                (Part::StatusBar, r.status_bar.bar.clone()),
+            ],
+        }
+    }
+
+    /// A part's style; `None` for the central panel.
+    pub(crate) fn part(&self, part: Part) -> Option<&PartStyle> {
+        self.parts.iter().find(|(p, _)| *p == part).map(|(_, s)| s)
+    }
+
+    /// The part the base style's `popup_shadow` is: the menu's panel where it states its
+    /// shadows, else the popover's where that does, else the menu's (`mapping::build`,
+    /// `base_source`'s `popup_drop`).
+    pub(crate) fn popup_part(&self) -> Part {
+        let states = |part| {
+            self.part(part)
+                .is_some_and(|s| s.stated.contains(PartStated::SHADOWS))
+        };
+        if !states(Part::Menu) && states(Part::Popover) {
+            Part::Popover
+        } else {
+            Part::Menu
+        }
+    }
+}
+
+/// What the plugin draws for a frame that carries a part's carrier.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Entry {
+    /// The part's layers, where it states its shadows (an empty list where it states none):
+    /// drawn in the carrier's place. `None` where it states none, and the carrier shows.
+    pub(crate) layers: Option<Vec<ShadowLayer>>,
+    /// The part, where the plugin draws its stroke side by side ([`sided`]).
+    pub(crate) sides: Option<PartStyle>,
+    /// The fill of the frame the carrier was written for, which gives a transparent carrier's
+    /// fade.
+    pub(crate) fill: egui::Color32,
+    /// The stroke of that frame, which gives the fade where its fill is transparent.
+    pub(crate) stroke: egui::Stroke,
+}
+
+impl Entry {
+    /// Whether the plugin draws anything for it.
+    pub(crate) fn draws(&self) -> bool {
+        self.layers.is_some() || self.sides.is_some()
+    }
+
+    /// Whether two parts draw the same, their layers and their sided lines (the frame's fill
+    /// and stroke only fade it).
+    fn alike(&self, other: &Self) -> bool {
+        self.layers == other.layers
+            && self.sides.as_ref().map(|s| &s.stroke) == other.sides.as_ref().map(|s| &s.stroke)
+    }
+}
+
+/// The transparent carrier of `part` in the compiled theme `theme`.
+pub(crate) fn transparent(part: Part, theme: i8) -> egui::Shadow {
+    egui::Shadow {
+        offset: [part as i8, theme],
+        blur: 0,
+        spread: 0,
+        color: egui::Color32::TRANSPARENT,
+    }
+}
+
+/// Whether `shadow` is a transparent carrier or `Shadow::NONE`: a frame that casts nothing.
+pub(crate) fn casts_none(shadow: egui::Shadow) -> bool {
+    shadow == egui::Shadow::NONE
+        || (shadow.color.a() == 0 && shadow.blur == 0 && shadow.spread == 0)
+}
+
+/// One compiled theme's carriers and what each draws.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Carriers {
+    theme: i8,
+    entries: Vec<(egui::Shadow, Entry)>,
+    /// Each part's carrier for the shadow the style's code gave it, so a part carried twice
+    /// keeps one.
+    given: Vec<((Part, bool), egui::Shadow, egui::Shadow)>,
+}
+
+impl Carriers {
+    /// An empty table of the compiled theme `theme`.
+    pub(crate) fn new(theme: i8) -> Self {
+        Self {
+            theme,
+            ..Self::default()
+        }
+    }
+
+    /// The carrier of `part` in place of `shadow`, the one the style's code gave a frame filled
+    /// with `fill` and outlined with `stroke`: `shadow` itself, a transparent carrier for
+    /// `Shadow::NONE`, the blur raised where an earlier part has the same carrier and draws
+    /// otherwise; recorded with what the plugin draws for it. `lines`: whether the frame is a
+    /// surface's whose stroke the plugin draws side by side where the part is [`sided`]
+    /// (`style::frames`), not a style's, whose popups keep egui's outline.
+    pub(crate) fn carry(
+        &mut self,
+        src: &CarrierSource,
+        (part, lines): (Part, bool),
+        shadow: egui::Shadow,
+        (fill, stroke): (egui::Color32, egui::Stroke),
+    ) -> egui::Shadow {
+        if let Some((_, _, carrier)) = self.given.iter().find(|((p, l), given, carrier)| {
+            *p == part && *l == lines && (*given == shadow || *carrier == shadow)
+        }) {
+            return *carrier;
+        }
+        let style = src.part(part);
+        // A part that states outer layers and was given none has them gated off
+        // (`layout.shadow_enabled` for the popups, `mapping::build::base_source`): nothing is
+        // drawn for it.
+        let layers = style
+            .filter(|s| s.stated.contains(PartStated::SHADOWS))
+            .map(|s| s.shadows.as_deref().map(<[_]>::to_vec).unwrap_or_default())
+            .filter(|list| shadow != egui::Shadow::NONE || list.iter().all(|l| l.inset));
+        let entry = Entry {
+            layers,
+            sides: style.filter(|s| lines && sided(s)).cloned(),
+            fill,
+            stroke,
+        };
+        let start = if shadow == egui::Shadow::NONE {
+            transparent(part, self.theme)
+        } else {
+            shadow
+        };
+        let blurs = (start.blur..=u8::MAX).chain((0..start.blur).rev());
+        let mut carrier = start;
+        for blur in blurs {
+            carrier.blur = blur;
+            match self.entries.iter().find(|(c, _)| *c == carrier) {
+                None => {
+                    self.entries.push((carrier, entry));
+                    break;
+                }
+                Some((_, e)) if e.alike(&entry) => break,
+                Some(_) => {}
+            }
+        }
+        self.given.push(((part, lines), shadow, carrier));
+        carrier
+    }
+
+    /// Every carrier of this theme and what it draws.
+    pub(crate) fn entries(&self) -> &[(egui::Shadow, Entry)] {
+        &self.entries
+    }
+}
+
+/// A part's corners as [`super::shadow_shape`] takes them, from the box egui painted: top left,
+/// top right, bottom right, bottom left (`CornerRadius::PerCorner`'s order; epaint's struct
+/// names them `nw`, `ne`, `se`, `sw`).
+pub(crate) fn corners_of_box(radius: egui::CornerRadius) -> [f32; 4] {
+    [radius.nw, radius.ne, radius.se, radius.sw].map(f32::from)
+}
+
+/// How far apart two places, in points, are one: a thousandth, far below a pixel and far above
+/// the `f32` rounding of a move both rectangles of a pair took.
+const PLACE: f32 = 1.0e-3;
+
+/// The install plugin's output hook's part (the 0.8.3 spec, E10): every frame of `output` that
+/// carries a carrier of the atlas, as `Frame::paint` writes it (`Shape::Vec([shadow, box])`, the
+/// first the carrier's own rectangle for the second), is drawn as `[outer layers, box, inner
+/// layers, sides]`, all faded as the pair is. The carrier is sought in the pass's theme (the
+/// context's scheme and the pass's window state `active`), then in the same scheme's other window
+/// state, then in the other scheme's two; the first that holds it draws. A pair no table holds
+/// is left as it is.
+pub(crate) fn draw_carried(
+    ctx: &egui::Context,
+    atlas: &crate::ThemeAtlas,
+    active: bool,
+    output: &mut egui::FullOutput,
+) {
+    let theme = ctx.theme();
+    let other = match theme {
+        egui::Theme::Light => egui::Theme::Dark,
+        egui::Theme::Dark => egui::Theme::Light,
+    };
+    let tables = [
+        atlas.scheme_in(theme, active),
+        atlas.scheme_in(theme, !active),
+        atlas.scheme_in(other, active),
+        atlas.scheme_in(other, !active),
+    ];
+    let (feather, round) = ctx.tessellation_options(|o| {
+        let feather = if o.feathering {
+            o.feathering_size_in_pixels
+        } else {
+            0.0
+        };
+        (feather, o.round_rects_to_pixels)
+    });
+    let pixels_per_point = output.pixels_per_point;
+    // A shape's clip may be unbounded; nothing beyond the viewport is seen.
+    let screen = ctx.viewport_rect();
+    for clipped in &mut output.shapes {
+        let egui::Shape::Vec(pair) = &clipped.shape else {
+            continue;
+        };
+        let [egui::Shape::Rect(carried), egui::Shape::Rect(frame)] = pair.as_slice() else {
+            continue;
+        };
+        let found = tables
+            .iter()
+            .flat_map(|table| table.carriers.entries())
+            .find_map(|(carrier, entry)| Some((entry, fade_of(*carrier, entry, carried, frame)?)));
+        let Some((entry, fade)) = found else {
+            continue;
+        };
+        if !entry.draws() {
+            continue;
+        }
+        let rounded = frame.round_to_pixels.unwrap_or(round);
+        let under = Under {
+            pixels_per_point,
+            feather,
+            // egui's tessellator ends a frame's fill at its stroke's inner edge
+            cover: super::edge_cover(
+                frame.fill,
+                frame.stroke.width,
+                frame.stroke,
+                pixels_per_point,
+            ),
+            clip: clipped.clip_rect.intersect(screen),
+        };
+        clipped.shape = egui::Shape::Vec(drawn(entry, carried, frame, (fade, rounded), under));
+    }
+}
+
+/// The opacity a pair was painted at, where `carried` is `carrier`'s rectangle for `frame`: the
+/// carrier's alpha against its own where it has one, else the frame's fill's against the one the
+/// carrier was written for, else its stroke's, else 1. `None` where it is not the carrier's.
+fn fade_of(
+    carrier: egui::Shadow,
+    entry: &Entry,
+    carried: &egui::epaint::RectShape,
+    frame: &egui::epaint::RectShape,
+) -> Option<f32> {
+    let own = carrier.as_shape(frame.rect, frame.corner_radius);
+    let near =
+        |a: egui::Pos2, b: egui::Pos2| (a.x - b.x).abs() <= PLACE && (a.y - b.y).abs() <= PLACE;
+    let placed = near(own.rect.min, carried.rect.min)
+        && near(own.rect.max, carried.rect.max)
+        && own.blur_width == carried.blur_width
+        && own.corner_radius == carried.corner_radius;
+    if !placed {
+        return None;
+    }
+    let ratio = |now: u8, was: u8| (f32::from(now) / f32::from(was)).clamp(0.0, 1.0);
+    if carrier.color.a() == 0 {
+        if carried.fill.a() != 0 {
+            return None;
+        }
+        let fade = if entry.fill.a() > 0 {
+            ratio(frame.fill.a(), entry.fill.a())
+        } else if entry.stroke.color.a() > 0 && frame.stroke.width > 0.0 {
+            ratio(frame.stroke.color.a(), entry.stroke.color.a())
+        } else {
+            1.0
+        };
+        return Some(fade);
+    }
+    let fade = ratio(carried.fill.a(), carrier.color.a());
+    let want = carrier.color.gamma_multiply(fade);
+    let close = want
+        .to_array()
+        .iter()
+        .zip(carried.fill.to_array())
+        .all(|(a, b)| a.abs_diff(b) <= 1);
+    close.then_some(fade)
+}
+
+/// `frame` on `rect`, its box as drawn, with its fill ending under the lines of `part`, which
+/// are drawn side by side over it, where their stroke says ([`crate::fill_insets_of`]), each
+/// corner's radius less by the wider of the two sides it joins.
+pub(super) fn within_sides(
+    frame: &egui::epaint::RectShape,
+    rect: egui::Rect,
+    part: &PartStyle,
+) -> egui::epaint::RectShape {
+    let insets = crate::mapping::fill_insets_of(part);
+    let mut frame = frame.clone();
+    if insets == [0.0; 4] {
+        return frame;
+    }
+    let [top, right, bottom, left] = insets;
+    // in from the rectangle as the tessellator would have rounded it
+    frame.round_to_pixels = Some(false);
+    frame.rect = egui::Rect::from_min_max(
+        egui::pos2(rect.left() + left, rect.top() + top),
+        egui::pos2(rect.right() - right, rect.bottom() - bottom),
+    );
+    let less = |radius: u8, a: f32, b: f32| (f32::from(radius) - a.max(b)).max(0.0).round() as u8;
+    let radius = &mut frame.corner_radius;
+    radius.nw = less(radius.nw, top, left);
+    radius.ne = less(radius.ne, top, right);
+    radius.sw = less(radius.sw, bottom, left);
+    radius.se = less(radius.se, bottom, right);
+    frame
+}
+
+/// The shapes of a carried frame: the part's outer layers in the carrier's place (the carrier
+/// itself where the part states none), the box, its inner layers and its sides, ours faded by
+/// `fade`; the layers on the box's rectangle as the tessellator rounds it where `rounded`.
+fn drawn(
+    entry: &Entry,
+    carried: &egui::epaint::RectShape,
+    frame: &egui::epaint::RectShape,
+    (fade, rounded): (f32, bool),
+    under: Under,
+) -> Vec<egui::Shape> {
+    use egui::emath::GuiRounding as _;
+    let rect = if rounded {
+        frame.rect.round_to_pixels(under.pixels_per_point)
+    } else {
+        frame.rect
+    };
+    let corners = corners_of_box(frame.corner_radius);
+    let faded = |mut shape: egui::Shape| {
+        if fade < 1.0 {
+            egui::epaint::shape_transform::adjust_colors(&mut shape, move |c| {
+                *c = c.gamma_multiply(fade);
+            });
+        }
+        shape
+    };
+    let mut shapes = Vec::new();
+    match &entry.layers {
+        Some(layers) => shapes.push(faded(super::shadow_shape(
+            rect, corners, layers, false, under,
+        ))),
+        None => shapes.push(egui::Shape::Rect(carried.clone())),
+    }
+    shapes.push(egui::Shape::Rect(match &entry.sides {
+        Some(part) => within_sides(frame, rect, part),
+        None => frame.clone(),
+    }));
+    if let Some(layers) = &entry.layers {
+        shapes.push(faded(super::shadow_shape(
+            rect, corners, layers, true, under,
+        )));
+    }
+    if let Some(part) = &entry.sides {
+        shapes.extend(
+            crate::mapping::edge_shapes(frame.rect, part, under.pixels_per_point)
+                .into_iter()
+                .map(faded),
+        );
+    }
+    shapes.retain(|shape| !matches!(shape, egui::Shape::Noop));
+    shapes
+}

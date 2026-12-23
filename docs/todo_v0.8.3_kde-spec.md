@@ -176,7 +176,7 @@ libadwaita's `estimated-duration`; no epsilon of our own, every theme bounded, o
 | the new `exit_transition: Option<Transition>` of `menu`, `tooltip` and `popover`, and `combo_box.list_exit_transition`: how the panel vanishes, its opacity from 1 to 0 | 600 ms, ease-out quart, KWin's, for the menu, the tooltip and the list; 200 ms, ease-in-out quad, for the popover | K59, K60 |
 | the new `dialog.exit_transition: Option<Transition>`: how the dialog leaves, its entrance run backwards | 200 ms, ease-in-out quad | K62, K189 |
 | the new `spinner.fade: Option<Transition>`: how the spinner appears when it starts and vanishes when it stops, its opacity | 100 ms, ease-out cubic | K68 |
-| `timings` | tooltip, submenu, double click 400 ms and drag distance 10 px where the desktop states none; `tooltip_reshow_ms` is the window of 2000 ms, and counted from the moment the last one was shown, the new `tooltip_reshow_delay_ms: Option<u32>` the 20 ms after which the next one shows in it, and the new `tooltip_linger_ms: Option<u32>` the 300 ms it stays after the pointer has left | K82, K83, K98 |
+| `timings` | tooltip, submenu, double click 400 ms and drag distance 10 px where the desktop states none; `tooltip_reshow_ms` is the window of 2000 ms, and counted from the moment the last one was shown, the new `tooltip_reshow_delay_ms: Option<u32>` the 20 ms after which the next one shows in it, and the new `tooltip_linger_ms: Option<u32>` the 300 ms it stays after the pointer has left, and the new `tooltip_hide_per_char: Option<TooltipCharTime>` the 40 ms a tooltip stays longer for each character over 100 (K82) | K82, K83, K98 |
 
 **A change of state.** A change of look runs from the look shown at that moment to the new state's look, over the new
 (target) state's `transition`: the part queried with the new state gives it. Its `delay_ms` is waited first. Several
@@ -326,7 +326,7 @@ The connectors take the stated durations where their toolkit lets them (each lan
 | `ComboBoxWidget::list` | a part (`PartStyle` rules) with its query | the menu's fill, line, corners and shadow, with a padding of -1 (K2, K131): padding counts from the line's inner edge, so the rows reach the outer edge and a highlight lies over the line, as Breeze draws it. Where the padding is 0 or more the rows stay inside the line, which ends backlog 5661 for the others; its rows are `combo_box.item`: an opaque line, hovered (`HOVER`) and current (`SELECTED`) alike (K132, K143). Its `transition` is 150 ms, linear (K59) | where a theme does not state it the connectors read what they read today. Backlog 5674 is no longer true: iced's fill is Breeze's |
 | `ComboBoxWidget::item` | a part (`PartStyle` rules) with its query: a row of the open list as a menu's item, the pointer's row queried with `HOVER`, the current row, which the keyboard moves, with `SELECTED`; a text list draws one highlighted row, the current one, which the pointer moves; the pointer's row that a key left is not drawn; a disabled row with `DISABLED` | Highlight at 0.3 in an opaque 1 px Highlight line, corners 5, hovered, pressed or current alike: the delegate draws it on `State_Selected` and the pointer moves the current row; at rest nothing, and nothing on a disabled row in any state, stated as none at `DISABLED` (K132, K143: `ComboBoxItemDelegate::paint`; K219) | unstated: a row looks as the list's own row, `list.row` and `list.highlight`, as today |
 | `ComboBoxWidget::row_padding` | `Option<Edges>`: from the row's outer edge to its text; such a row has no margin | 6 above and below, 3 at the sides (K132): a row of 30, where `list.row` gives 24. Measured again 2026-12-14, the text too ([evidence](evidence/breeze-offscreen/2026-12-14/README.md)) | unstated: the list row's own padding |
-| `ComboBoxWidget::max_rows` | `Option<u32>` | 10, then the list scrolls (K131); a colour combo's list `swatch.max_rows`. As wide as the combo box wherever `combo_box.list` is stated | the same |
+| `ComboBoxWidget::max_rows` | `Option<u32>` | 10, then the list scrolls (K131); a colour combo's list `swatch.max_rows`. As wide as the combo box less the part's side margins, and touching the box's edge, wherever `combo_box.list` is stated (the margin's row below) | the same |
 | `ComboBoxWidget::list`, margin | the part's margin: its room round the field it opens from; the list is as wide as the field less the side margins, its top margin below the field, its bottom margin above it | -1 at the left and right, 0 on top and at the bottom: the popup's x and width are the widget's, one pixel wider at each side than the visible frame, its top on the frame's lower edge (measured 2026-12-15, `kde-measure/lists-tables/` `views_*.txt` section 6, `combo_closed_light_x1.png`; `showPopup`, `SC_ComboBoxListBoxPopup`); opened above, its bottom the box's top + 1, on the frame's upper edge (K132, measured 2026-12-15, `kde-measure/design-run-2/` `m5_combo.py`) | unstated: as wide as the field, touching it |
 | `ComboBoxWidget::item_label` | a text part with its query, queried as `item` | the view's text, the current row's too (K132; measured 2026-12-15, section 6: #232629 on the current row's #bcdff1); `DISABLED` the Disabled Text (K219) | unstated: `list.item_label` |
 | `MenuWidget::submenu_offset` | `Option<[f32; 2]>`: the submenu's panel from its menu's edge, and from the top of the item that opened it | `[-4, -4]`: it overlaps by 4, its first item level with the item (K84, K85) | backlog 2600 |
@@ -436,7 +436,9 @@ the popover's (its own, K17, is a little stronger).
 Not taken, each with a line that says so in `docs/value-findings.toml` (§5): a modal drawer's edge shadow (K16),
 which no widget we theme draws; what Qt Quick's menu, tooltip and scroll bar do otherwise than Qt Widgets'
 (K9, K10, K48, K81); how far a notch of the wheel scrolls and how it glides (K77 to K79), which segment
-takes the focus first (K35) and which separators a menu leaves out (K90), behaviour and no look; what KWin does to a
+takes the focus first (K35) and which separators a menu leaves out (K90), behaviour and no look, and so the user's
+choice that a press on a scroll bar's track pages (`ScrollbarLeftClickNavigatesByPage`) and the middle button's jump;
+what KWin does to a
 window by itself (K61, K64, K108); what the other of two KDE sources does for a control that §3.1 takes from the
 first (K115, K119, K120, K128); the one pixel more under the first row of a combo box's list (K132) and of an
 unframed item view (K150); a row's text inset that gives way where the text lacks room (K151), which no field
@@ -716,6 +718,12 @@ Breeze's SVGs carry a style sheet `current-color-scheme` with classes such as `C
 theme's roles by `IconColors::from_theme(&ResolvedTheme)`; the loader writes them into that style
 sheet and changes nothing else in the file. An SVG without the sheet stays as it is. The connectors
 pass the theme's colours and key their icon caches by them.
+
+The core also gives `icons::freedesktop_theme_stamp(theme) -> IconThemeStamp`, the modification times of the
+`index.theme` and `icon-theme.cache` of the icon theme and of every theme it inherits from, so that a connector loads
+its icons again when the theme on disk changed; and the twins of its two indicator functions,
+`load_icon_indicator_with_scheme` and `FreedesktopLoader::load_indicator_with_scheme`, which take the colours as well
+(`None` is the result of the functions without them; the other sets ignore the colours).
 
 **An icon's look** is stated on its part (`button.icon`, `menu.icon`, `toolbar.button_icon`, `list.item_icon`,
 `sidebar.item_icon`, `message.icon`), which a connector asks with the control's flags, `DISABLED` too. An icon painted

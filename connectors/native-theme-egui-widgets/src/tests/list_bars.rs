@@ -1,0 +1,104 @@
+//! The scroll bars of the drop-downs' open lists (the 0.8.3 spec's E13): `scrollbar.thumb` and
+//! `scrollbar.track` as in every other view, the handle the focused view's, since an open list
+//! has the keyboard (`qcombobox.cpp`, `QComboBox::showPopup`: `view()->setFocus()`).
+
+use super::*;
+
+use egui::Color32;
+use native_theme_egui::native_theme::WidgetState as S;
+
+use crate::combo_box::Item;
+use crate::reads;
+
+/// The three drop-downs whose rows this crate knows, each with a list that scrolls.
+#[derive(Clone, Copy, Debug)]
+enum Kind {
+    Texts,
+    Colors,
+    Editable,
+}
+
+/// `kind` opened by a key under `theme`, in the pass after `last`.
+fn opened(
+    theme: &NtTheme,
+    kind: Kind,
+    last: impl Fn(&egui::FullOutput) -> egui::RawInput,
+) -> Shown {
+    let ctx = installed_still(theme);
+    let (mut chosen, mut words) = (1, "Row 1".to_owned());
+    let mut frame = |input| {
+        response(&ctx, input, |ui| {
+            let combo = ComboBox::from_id_salt("list").width(150.0);
+            match kind {
+                Kind::Texts => combo.show_index(ui, &mut chosen, 40, |n| format!("Row {n}")),
+                Kind::Colors => combo.show_index(ui, &mut chosen, 40, |n| {
+                    Item::from(Color32::from_gray(u8::try_from(n).unwrap_or(u8::MAX)))
+                }),
+                Kind::Editable => {
+                    combo
+                        .show_editable(ui, &mut words, 40, |n| format!("Row {n}"))
+                        .response
+                }
+            }
+        })
+    };
+    let (_, field) = frame(idle());
+    ctx.memory_mut(|m| m.request_focus(field.id));
+    let _ = frame(idle());
+    let _ = frame(pressed(egui::Key::F4));
+    for _ in 0..4 {
+        let _ = frame(idle());
+    }
+    let (out, _) = frame(idle());
+    let _ = frame(last(&out));
+    frame(idle())
+}
+
+type Shown = (egui::FullOutput, egui::Response);
+
+/// The handle in `out`, filled as `scrollbar.thumb` in one of `states`.
+fn handle(
+    out: &egui::FullOutput,
+    r: &native_theme_egui::native_theme::ResolvedTheme,
+    state: S,
+) -> Result<Option<egui::Rect>, String> {
+    let fill = reads::fill_of(&r.scrollbar.thumb(state), "a handle")
+        .map_err(|e| format!("{e:?}"))?
+        .ok_or("no fill")?;
+    Ok(rects(out)
+        .into_iter()
+        .find(|s| s.fill == fill)
+        .map(|s| s.rect))
+}
+
+#[test]
+fn an_open_lists_bar_is_the_focused_views() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    for kind in [Kind::Texts, Kind::Colors, Kind::Editable] {
+        let (out, field) = opened(&theme, kind, |_| idle());
+        let bar = handle(&out, &r, S::NONE)?.ok_or(format!("{kind:?}: no focused handle"))?;
+        assert!(
+            bar.top() >= field.rect.bottom(),
+            "{kind:?}: {bar:?} {:?}",
+            field.rect
+        );
+        assert_eq!(handle(&out, &r, S::UNFOCUSED_VIEW)?, None, "{kind:?}");
+        // under the pointer
+        let over = |out: &egui::FullOutput| {
+            let at = handle(out, &r, S::NONE).ok().flatten();
+            moved_to(at.map_or(egui::Pos2::ZERO, |bar| bar.center()))
+        };
+        let (out, _) = opened(&theme, kind, over);
+        let lit = handle(&out, &r, S::HOVER | S::HOVER_WITHIN)?;
+        assert_eq!(lit, Some(bar), "{kind:?}, under the pointer");
+    }
+    Ok(())
+}
+
+fn moved_to(at: egui::Pos2) -> egui::RawInput {
+    egui::RawInput {
+        events: vec![egui::Event::PointerMoved(at)],
+        ..idle()
+    }
+}

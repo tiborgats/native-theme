@@ -1,0 +1,356 @@
+//! The one highlighted row of a menu, which the pointer and the keys share ([`state`]), and the
+//! way of the keys from a menu of a bar to the next ([`Bar`]), as `QMenu` and `QMenuBar` have
+//! them (qtbase v6.12.1, qmenu.cpp and qmenubar.cpp). egui highlights a row for the pointer and
+//! one for the focus, and its Left and Right leave no menu of a bar
+//! (egui-0.38.0 `src/containers/menu.rs`, `MenuState::handle_keyboard`).
+
+use native_theme_egui::egui::containers::menu::{MenuState, find_menu_root};
+use native_theme_egui::egui::{self, Id, Key};
+use native_theme_egui::native_theme::WidgetState;
+
+/// A row of a menu, as the last two passes drew it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Row {
+    row: Id,
+    /// The menu it is in, by its popup's id.
+    menu: Id,
+    /// Whether it opens a submenu.
+    submenu: bool,
+}
+
+/// The rows of menus and the titles of bars of a pass and of the one before: what the keys of a
+/// menu may move between, where the pointer may take the focus from.
+#[derive(Clone, Debug, Default)]
+struct Drawn {
+    pass: u64,
+    rows: Vec<Row>,
+    last_rows: Vec<Row>,
+    titles: Vec<Id>,
+    last_titles: Vec<Id>,
+}
+
+impl Drawn {
+    fn key() -> Id {
+        Id::unique("native_theme_egui_widgets::menu::drawn")
+    }
+
+    /// Adds to the record of the pass `pass`, the one before kept.
+    fn add(ctx: &egui::Context, pass: u64, add: impl FnOnce(&mut Self)) {
+        ctx.data_mut(|d| {
+            let drawn = d.get_temp_mut_or_default::<Self>(Self::key());
+            if drawn.pass != pass {
+                drawn.pass = pass;
+                drawn.last_rows = std::mem::take(&mut drawn.rows);
+                drawn.last_titles = std::mem::take(&mut drawn.titles);
+            }
+            add(drawn);
+        });
+    }
+
+    fn of(ctx: &egui::Context) -> Self {
+        ctx.data(|d| d.get_temp::<Self>(Self::key()))
+            .unwrap_or_default()
+    }
+
+    /// The row `id`, as this pass drew it, else the one before.
+    fn row(&self, id: Id) -> Option<Row> {
+        self.rows
+            .iter()
+            .chain(&self.last_rows)
+            .find(|row| row.row == id)
+            .copied()
+    }
+
+    /// Whether `id` is a title of a bar of this pass or the one before.
+    fn title(&self, id: Id) -> bool {
+        self.titles
+            .iter()
+            .chain(&self.last_titles)
+            .any(|t| *t == id)
+    }
+}
+
+/// The menus opened one from another from `menu` on, `menu` first; each once.
+fn chain(ctx: &egui::Context, menu: Id) -> Vec<Id> {
+    let mut menus = Vec::new();
+    let mut open = Some(menu);
+    while let Some(at) = open.filter(|at| !menus.contains(at)) {
+        menus.push(at);
+        open = MenuState::from_id(ctx, at, |state| state.open_item);
+    }
+    menus
+}
+
+/// The menu whose first row takes the focus as it shows, and the pass that asked for it.
+fn first_key() -> Id {
+    Id::unique("native_theme_egui_widgets::menu::first")
+}
+
+/// The pass whose Left and Right were given to egui the other way round.
+fn swapped_key() -> Id {
+    Id::unique("native_theme_egui_widgets::menu::swapped")
+}
+
+/// How many passes a menu is waited for to show.
+const PATIENCE: u64 = 8;
+
+/// The state the row `id` of the menu of `ui`, of a `submenu` or not, is drawn in this pass,
+/// where its own is `state`, from right to left where `rtl`. A menu has one highlighted row
+/// (QMenu's current action, K225). While the focus is in the menu or in one opened from it the
+/// resting pointer highlights none; moving, it takes the focus to the row it comes to wherever no
+/// other widget has it (no widget, a row of a menu or a title of a bar), and away where it is on
+/// no row of the menu. A text field keeps the focus while the pointer is in a menu that acts on
+/// it, and the pointer's row is highlighted then. From right to left the focused row gives egui
+/// Left as Right and Right as Left, so that Left opens a submenu and Right closes it (K246).
+pub(super) fn state(
+    ui: &egui::Ui,
+    id: Id,
+    submenu: bool,
+    rtl: bool,
+    state: WidgetState,
+) -> WidgetState {
+    let ctx = ui.ctx();
+    let menu = find_menu_root(ui).unique_id;
+    let now = ctx.cumulative_pass_nr();
+    let focus = WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE;
+    if state.contains(WidgetState::DISABLED) {
+        return state;
+    }
+    Drawn::add(ctx, now, |drawn| {
+        drawn.rows.push(Row {
+            row: id,
+            menu,
+            submenu,
+        });
+    });
+    if !ui.is_sizing_pass() && first(ctx, menu, now) {
+        ctx.memory_mut(|m| m.request_focus(id));
+    }
+    let hovered = state.contains(WidgetState::HOVER);
+    let moved = ui.input(|i| i.pointer.delta() != egui::Vec2::ZERO);
+    if state.intersects(focus) {
+        if rtl {
+            swap_sides(ui, now);
+        }
+        if moved && !hovered && pointer_in(ui) {
+            ctx.memory_mut(|m| m.surrender_focus(id));
+            return state.difference(focus);
+        }
+        return state;
+    }
+    if !hovered {
+        return state;
+    }
+    if moved {
+        if keys_free(ui) {
+            ctx.memory_mut(|m| m.request_focus(id));
+        }
+        return state;
+    }
+    if focus_from(ui, menu) {
+        return state.difference(WidgetState::HOVER);
+    }
+    state
+}
+
+/// Whether no widget has the focus but a row of a menu or a title of a bar.
+fn keys_free(ui: &egui::Ui) -> bool {
+    let Some(focused) = ui.memory(|m| m.focused()) else {
+        return true;
+    };
+    let drawn = Drawn::of(ui.ctx());
+    drawn.row(focused).is_some() || drawn.title(focused)
+}
+
+/// Whether the focus is on a row of `menu` or of a menu opened from it.
+fn focus_from(ui: &egui::Ui, menu: Id) -> bool {
+    focused_row(ui).is_some_and(|row| chain(ui.ctx(), menu).contains(&row.menu))
+}
+
+/// Gives egui this pass's Left as Right and Right as Left, once a pass: egui opens a submenu on
+/// Right and goes back on Left (`SubMenu`, `MenuState::handle_keyboard`), which from right to
+/// left QMenu does the other way round.
+fn swap_sides(ui: &egui::Ui, now: u64) {
+    if ui.data(|d| d.get_temp::<u64>(swapped_key())) == Some(now) {
+        return;
+    }
+    ui.data_mut(|d| d.insert_temp(swapped_key(), now));
+    let [left, right] = [Key::ArrowLeft, Key::ArrowRight].map(|key| pressed(ui, key));
+    let to = match (left, right) {
+        (true, false) => egui::FocusDirection::Right,
+        (false, true) => egui::FocusDirection::Left,
+        _ => return,
+    };
+    ui.memory_mut(|m| m.move_focus(to));
+}
+
+/// Whether `key` is pressed in this pass without a modifier.
+fn pressed(ui: &egui::Ui, key: Key) -> bool {
+    ui.input(|i| {
+        i.events.iter().any(|event| {
+            matches!(
+                event,
+                egui::Event::Key { key: k, pressed: true, modifiers, .. }
+                    if *k == key && !modifiers.any()
+            )
+        })
+    })
+}
+
+/// Whether the first row of `menu` is to take the focus in the pass `now`; asked once.
+fn first(ctx: &egui::Context, menu: Id, now: u64) -> bool {
+    ctx.data_mut(|d| {
+        let wanted = d.get_temp::<(Id, u64)>(first_key());
+        let wanted = wanted.filter(|(id, _)| *id == menu);
+        if wanted.is_some() {
+            d.remove::<(Id, u64)>(first_key());
+        }
+        wanted.is_some_and(|(_, pass)| now <= pass.saturating_add(PATIENCE))
+    })
+}
+
+/// The row of a menu that has the focus, as this pass or the one before drew it.
+fn focused_row(ui: &egui::Ui) -> Option<Row> {
+    let focused = ui.memory(|m| m.focused())?;
+    Drawn::of(ui.ctx()).row(focused)
+}
+
+/// Whether the pointer, which has moved in this pass, is or was in the menu of `ui`.
+fn pointer_in(ui: &egui::Ui) -> bool {
+    let (at, delta) = ui.input(|i| (i.pointer.latest_pos(), i.pointer.delta()));
+    at.is_some_and(|at| {
+        [at, egui::pos2(at.x - delta.x, at.y - delta.y)]
+            .into_iter()
+            .any(|at| ui.ctx().layer_id_at(at) == Some(ui.layer_id()))
+    })
+}
+
+/// The way of the keys along the titles of a bar.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Bar {
+    id: Id,
+}
+
+/// A title of a bar: its menu's popup and where its middle is across.
+type Place = (Id, f32);
+
+/// The titles of a bar that can be opened, of a pass and of the one before.
+#[derive(Clone, Debug, Default)]
+struct Titles {
+    pass: u64,
+    this: Vec<Place>,
+    last: Vec<Place>,
+}
+
+/// Where Left or Right goes from the open menu of a title.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Way {
+    Left,
+    Right,
+}
+
+impl Bar {
+    /// The bar whose titles `ui` adds. After a key has opened a menu of it, a pointer that rests
+    /// on another title opens none: egui opens the menu of the title under the pointer while
+    /// another of the bar is open, which it knows by a value kept at the id
+    /// `egui_menu_bar_open_menu` of the bar.
+    pub(super) fn of(ui: &egui::Ui) -> Self {
+        let id = find_menu_root(ui).unique_id;
+        let bar = Self { id };
+        let moved = ui.input(|i| i.pointer.delta() != egui::Vec2::ZERO || i.pointer.any_click());
+        ui.data_mut(|d| {
+            if moved {
+                d.remove::<bool>(bar.by_key());
+            } else if d.get_temp::<bool>(bar.by_key()).is_some() {
+                d.remove::<Id>(id.with("egui_menu_bar_open_menu"));
+            }
+        });
+        bar
+    }
+
+    /// Where it is kept that a key has opened a menu.
+    fn by_key(self) -> Id {
+        self.id.with("native_theme_egui_widgets::menu::by_key")
+    }
+
+    /// Where a key of this pass goes from the menu `popup`, which is open and not yet drawn, from
+    /// right to left where `rtl`. The way into a submenu is Right, from right to left Left
+    /// (K246): it goes to the next menu unless the row of a submenu has the focus, at any depth;
+    /// the other way from a row of the menu itself. With the focus on a title of a bar, or on
+    /// nothing, both go where no submenu is open. `None` for any other focus, as a text field's
+    /// in the menu.
+    pub(super) fn way(ui: &egui::Ui, popup: Id, rtl: bool) -> Option<Way> {
+        let ctx = ui.ctx();
+        let way = if pressed(ui, Key::ArrowRight) {
+            Way::Right
+        } else if pressed(ui, Key::ArrowLeft) {
+            Way::Left
+        } else {
+            return None;
+        };
+        let into = if rtl { Way::Left } else { Way::Right };
+        let drawn = Drawn::of(ctx);
+        let focused = ui.memory(|m| m.focused());
+        let goes = if focused.is_none_or(|id| drawn.title(id)) {
+            MenuState::from_id(ctx, popup, |state| state.open_item).is_none()
+        } else {
+            let row = focused_row(ui)?;
+            // the way into a submenu from any depth, the other from the menu itself
+            let depth = if way == into {
+                chain(ctx, popup).contains(&row.menu)
+            } else {
+                row.menu == popup
+            };
+            depth && !(row.submenu && way == into)
+        };
+        goes.then_some(way)
+    }
+
+    /// Says that the title `id`, whose menu is `popup`, is at `rect` in this pass, and can be
+    /// opened where `enabled`.
+    pub(super) fn title(
+        self,
+        ui: &egui::Ui,
+        (id, popup): (Id, Id),
+        rect: egui::Rect,
+        enabled: bool,
+    ) {
+        let pass = ui.ctx().cumulative_pass_nr();
+        Drawn::add(ui.ctx(), pass, |drawn| drawn.titles.push(id));
+        ui.data_mut(|d| {
+            let titles = d.get_temp_mut_or_default::<Titles>(self.id);
+            if titles.pass != pass {
+                titles.pass = pass;
+                titles.last = std::mem::take(&mut titles.this);
+            }
+            if enabled {
+                titles.this.push((popup, rect.center().x));
+            }
+        });
+    }
+
+    /// Opens the menu next to the open one `popup` on the side of `way`, round the end, its
+    /// first row to take the focus.
+    pub(super) fn go(self, ui: &egui::Ui, popup: Id, way: Way) {
+        let ctx = ui.ctx();
+        let mut titles = ui
+            .data(|d| d.get_temp::<Titles>(self.id))
+            .unwrap_or_default()
+            .last;
+        titles.sort_by(|(_, a), (_, b)| a.total_cmp(b));
+        if way == Way::Left {
+            titles.reverse();
+        }
+        let after = titles.iter().skip_while(|(id, _)| *id != popup).nth(1);
+        let Some((next, _)) = after.or(titles.first()).filter(|(id, _)| *id != popup) else {
+            return;
+        };
+        egui::Popup::open_id(ctx, *next);
+        let pass = ctx.cumulative_pass_nr();
+        ui.data_mut(|d| {
+            d.insert_temp(self.by_key(), true);
+            d.insert_temp(first_key(), (*next, pass));
+        });
+        ctx.request_repaint();
+    }
+}

@@ -1,0 +1,1088 @@
+//! [`CurrentItem`]: the current item of a list or a table view, which the
+//! keys act on, kept as a Qt item view keeps its current index
+//! (kde-more.md K271, K273 to K276).
+
+/// The current item of a list or a table view: the one the keys act on,
+/// apart from the selection, which [`super::ListRow::current`] and a table's
+/// [`super::TableParts::cell`] ring while the view has the focus and the
+/// item is unselected (kde-more.md K267). It behaves as a Qt item view's
+/// current index in a view that selects one item (kde-more.md K271, K273 to
+/// K276, measured on `QListWidget` and `QTableWidget` under Breeze):
+///
+/// - the view taking the focus with no current item, by Tab, Shift+Tab, a
+///   program or the window's activation, makes the first enabled row's
+///   first item current, unselected ([`CurrentItem::seen_skipping`]), none
+///   where every row is disabled; a press on the view that lands on no
+///   enabled item (the room below the rows, a scroll bar, a column's
+///   header, a disabled row) changes neither the current item nor the
+///   selection, and with none current makes none current
+///   ([`CurrentItem::pressed`]), and no item is current after the rows were
+///   replaced ([`CurrentItem::replaced`]), until a key or the focus coming
+///   back;
+/// - a chosen item, by a click on it or on its row's header, is current
+///   ([`CurrentItem::chosen`]), and stays current when its selection is
+///   cleared, across the focus leaving and coming back, and when its row is
+///   disabled later;
+/// - the keys ([`CurrentItem::key_skipping`]) move it and select the item
+///   they move to, or do nothing where the item would not change; with no
+///   current item every key that moves makes the first enabled row's first
+///   item current and selected, and Space does nothing; Up and Down step
+///   over disabled rows, and Home, End and the page keys go to the nearest
+///   enabled row short of their target; a table's Tab and Shift+Tab step
+///   over disabled rows and wrap to the far end's own cell, and leave the
+///   table where that cell's row is disabled ([`CurrentAct::Leave`]); from
+///   a disabled current row a table's Left, Right, Home and End, Space and
+///   Control and Space do nothing;
+/// - rows inserted or removed before it move it with its item
+///   ([`CurrentItem::inserted`], [`CurrentItem::removed_skipping`]); its
+///   own row removed, the first enabled row after it is current and
+///   selected, where none follows the new last row.
+///
+/// Two of KDE's measured results are taken for defects and not copied
+/// (README Limits): a list's Home, End and page keys do nothing where the
+/// row they would reach is disabled (K275 (2), (3)), where KDE's table goes
+/// to the nearest enabled row short of it, as both views do here; and a
+/// table taking the focus while its first row is disabled makes no cell
+/// current, so its keys reach no row (K275 (2)), where KDE's list makes its
+/// first enabled row current, as both views do here.
+///
+/// In a table that selects whole rows the current item is still a cell
+/// (kde-more.md K274). Control with a key in a list or in such a table
+/// makes the cell it reaches current and turns that cell's row over: the
+/// row is unselected where it was selected, else selected (K274 (1), (2),
+/// K275 (2), (6), K277); in a table that selects cells Control with a key moves
+/// the current cell alone and leaves the selection (K256, K271 (5), K276
+/// (6), measured where several items are selected).
+///
+/// Not measured, and so the connector's own, by the rules above: Control
+/// with Page Up and Page Down, and a list's Control with Home and End; Tab
+/// past two or more disabled rows side by side, and Shift+Tab with the last
+/// row disabled; the row taken where every row after a removed current row
+/// is disabled.
+///
+/// Its place is a row and a column, the column the application's own; a
+/// list's is always column 0.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CurrentItem {
+    at: Option<(usize, usize)>,
+    /// The view took the focus by a press on no item, or its rows were
+    /// replaced: no item is made current until the focus leaves.
+    held_off: bool,
+}
+
+/// A key a view takes, for [`CurrentItem::key_skipping`]. Control with a
+/// key turns the row it reaches over in a list and in a table that selects
+/// rows, and moves alone in a table that selects cells ([`CurrentItem`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CurrentKey {
+    /// One row up.
+    Up,
+    /// One row down.
+    Down,
+    /// Left on the screen.
+    Left,
+    /// Right on the screen.
+    Right,
+    /// Control and Up.
+    ControlUp,
+    /// Control and Down.
+    ControlDown,
+    /// Control and Left in a table.
+    ControlLeft,
+    /// Control and Right in a table.
+    ControlRight,
+    /// A list's first row, a table's first column.
+    Home,
+    /// A list's last row, a table's last column.
+    End,
+    /// Control and Home: the first row, in a table its first column.
+    ControlHome,
+    /// Control and End: the last row, in a table its last column.
+    ControlEnd,
+    /// A page of rows up.
+    PageUp,
+    /// A page of rows down.
+    PageDown,
+    /// Control and Page Up.
+    ControlPageUp,
+    /// Control and Page Down.
+    ControlPageDown,
+    /// Space: the current item selected.
+    Space,
+    /// Control and Space: the current item's selection toggled.
+    ControlSpace,
+    /// Tab in a table, which keeps it: the next cell along the row, from
+    /// a row's last cell the next row's first, from the last cell the first
+    /// (kde-more.md K271 (5)).
+    Tab {
+        /// Shift+Tab: the cell before.
+        back: bool,
+        /// Without Control.
+        select: bool,
+    },
+}
+
+/// The view a key acts in, for [`CurrentItem::key_skipping`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CurrentView {
+    /// How many rows it has.
+    pub rows: usize,
+    /// How many columns: 1 for a list.
+    pub columns: usize,
+    /// Whether it is a table, whose Home and End stay in the row and whose
+    /// Left, Right and Tab move along it.
+    pub table: bool,
+    /// How many rows its viewport shows whole, at least 1: a table's Page
+    /// Up and Page Down move that many rows (kde-more.md K274 (1), 5 rows
+    /// at 5.72 in view), a list's one fewer (K275 (3), at 3 to 9 rows).
+    pub page: usize,
+    /// Whether its columns are laid right to left, so that Left goes to
+    /// the next column and Right to the one before (kde-more.md K273).
+    pub right_to_left: bool,
+    /// Whether the current item is selected: in a table that selects whole
+    /// rows, its row. The view selects one item at most, and makes the item
+    /// it selects current, so no other row is selected.
+    pub selected: bool,
+    /// Whether it is a table that selects whole rows, where Control with a
+    /// key turns the row reached over (kde-more.md K274, K275 (6)).
+    pub whole_rows: bool,
+}
+
+/// What a key asks of the view's selection and focus, for
+/// [`CurrentItem::key_skipping`]; the current item has already moved.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CurrentAct {
+    /// Nothing changes.
+    Nothing,
+    /// The item at the row and the column is current and is to be selected
+    /// alone.
+    Select(usize, usize),
+    /// The current item moved to the row and the column, the selection as
+    /// it was (Control in a table that selects cells).
+    Moved(usize, usize),
+    /// The current item moved to the row and the column, and its row, which
+    /// was selected, is to be unselected (Control in a list or a table that
+    /// selects rows, kde-more.md K275 (6)).
+    MovedUnselect(usize, usize),
+    /// The current item, which stays, is to be unselected.
+    Unselect,
+    /// The view does not take the key, Tab onto a disabled row: the focus
+    /// goes on to the next widget, or the one before where `back`, the
+    /// current item and the selection as they were (kde-more.md K275 (2)).
+    Leave {
+        /// Shift+Tab.
+        back: bool,
+    },
+}
+
+/// A key's move, Control taken off.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Motion {
+    Up,
+    Down,
+    Left,
+    Right,
+    RowStart,
+    RowEnd,
+    First,
+    Last,
+    PageUp,
+    PageDown,
+    Tab { back: bool },
+}
+
+impl CurrentKey {
+    /// The key's move in `view`, and whether Control is held; `None` for
+    /// Space and for a key the view does not take (a list's Left, Right
+    /// and Tab).
+    fn motion(self, view: CurrentView) -> Option<(Motion, bool)> {
+        let table = view.table;
+        Some(match self {
+            Self::Up => (Motion::Up, false),
+            Self::Down => (Motion::Down, false),
+            Self::ControlUp => (Motion::Up, true),
+            Self::ControlDown => (Motion::Down, true),
+            Self::Left if table => (Motion::Left, false),
+            Self::Right if table => (Motion::Right, false),
+            Self::ControlLeft if table => (Motion::Left, true),
+            Self::ControlRight if table => (Motion::Right, true),
+            Self::Home if table => (Motion::RowStart, false),
+            Self::End if table => (Motion::RowEnd, false),
+            Self::Home => (Motion::First, false),
+            Self::End => (Motion::Last, false),
+            Self::ControlHome => (Motion::First, true),
+            Self::ControlEnd => (Motion::Last, true),
+            Self::PageUp => (Motion::PageUp, false),
+            Self::PageDown => (Motion::PageDown, false),
+            Self::ControlPageUp => (Motion::PageUp, true),
+            Self::ControlPageDown => (Motion::PageDown, true),
+            Self::Tab { back, select } if table => (Motion::Tab { back }, !select),
+            Self::Left
+            | Self::Right
+            | Self::ControlLeft
+            | Self::ControlRight
+            | Self::Tab { .. }
+            | Self::Space
+            | Self::ControlSpace => return None,
+        })
+    }
+}
+
+impl CurrentItem {
+    /// The current item's row and column, if one is current.
+    pub fn get(&self) -> Option<(usize, usize)> {
+        self.at
+    }
+
+    /// Whether the item at `row` and `col` is current.
+    pub fn is(&self, row: usize, col: usize) -> bool {
+        self.at == Some((row, col))
+    }
+
+    /// [`CurrentItem::seen_skipping`] with every row enabled.
+    pub fn seen(&mut self, focused: bool, rows: usize) {
+        self.seen_skipping(focused, rows, |_| false);
+    }
+
+    /// Called as the view is drawn: `focused`, whether it has the focus in
+    /// the active window, `rows`, how many rows it has, and `disabled`,
+    /// which of them are disabled. A view with the focus and no current
+    /// item makes its first enabled row's first item current, unselected,
+    /// none where every row is disabled (kde-more.md K271 (1), K275 (2),
+    /// (4)), unless the focus came by a press on no item or the rows were
+    /// replaced since; a current item past the last row is current no more.
+    /// A current row disabled later stays current (K275 (5)).
+    pub fn seen_skipping(&mut self, focused: bool, rows: usize, disabled: impl Fn(usize) -> bool) {
+        if self.at.is_some_and(|(row, _)| row >= rows) {
+            self.at = None;
+        }
+        if !focused {
+            self.held_off = false;
+        } else if self.at.is_none() && !self.held_off {
+            self.at = (0..rows).find(|&row| !disabled(row)).map(|row| (row, 0));
+        }
+    }
+
+    /// A press of the pointer on the view, called before the press gives it
+    /// the focus, on no enabled item or before the item it chooses is told
+    /// ([`CurrentItem::chosen`]): the current item stays, and with none
+    /// current none is made current until the focus leaves (kde-more.md
+    /// K271 (1), K273 (2), K274 (3), (6), K276).
+    pub fn pressed(&mut self) {
+        if self.at.is_none() {
+            self.held_off = true;
+        }
+    }
+
+    /// The item at `row` and `col` was chosen, by a click or by a header's
+    /// section: it is current.
+    pub fn chosen(&mut self, row: usize, col: usize) {
+        self.at = Some((row, col));
+    }
+
+    /// The view's rows were replaced: no item is current, and none is made
+    /// current until a key or the focus coming back (kde-more.md K273 (5)).
+    pub fn replaced(&mut self) {
+        self.at = None;
+        self.held_off = true;
+    }
+
+    /// `count` rows were inserted at `row`: where that is not below the
+    /// current row, the current row moves down with its item (kde-more.md
+    /// K275 (7)); the selection is the application's, which moves it with
+    /// its data.
+    pub fn inserted(&mut self, row: usize, count: usize) {
+        if let Some((at, col)) = self.at
+            && row <= at
+        {
+            self.at = Some((at.saturating_add(count), col));
+        }
+    }
+
+    /// [`CurrentItem::removed_skipping`] with every row enabled.
+    pub fn removed(&mut self, row: usize, count: usize, rows: usize) -> CurrentAct {
+        self.removed_skipping(row, count, rows, |_| false)
+    }
+
+    /// `count` rows were removed from `row` on, leaving `rows`, of which
+    /// `disabled` says which are disabled: rows removed before the current
+    /// row move it up with its item; the current row removed, the first
+    /// enabled row after the removed ones is current in the same column
+    /// and is to be selected ([`CurrentAct::Select`]), and where no row
+    /// follows the new last row, as KDE's view does (kde-more.md K275 (7),
+    /// K277). Not measured: where every row after them is disabled, the
+    /// nearest enabled row before them is taken; with none enabled none is
+    /// current.
+    pub fn removed_skipping(
+        &mut self,
+        row: usize,
+        count: usize,
+        rows: usize,
+        disabled: impl Fn(usize) -> bool,
+    ) -> CurrentAct {
+        let Some((at, col)) = self.at else {
+            return CurrentAct::Nothing;
+        };
+        let end = row.saturating_add(count);
+        if at < row || count == 0 {
+            return CurrentAct::Nothing;
+        }
+        if at >= end {
+            self.at = Some((at.saturating_sub(count), col));
+            return CurrentAct::Nothing;
+        }
+        let enabled = |row: &usize| !disabled(*row);
+        let next = (row..rows)
+            .find(enabled)
+            .or_else(|| (0..row.min(rows)).rev().find(enabled));
+        self.at = next.map(|next| (next, col));
+        match next {
+            Some(next) => CurrentAct::Select(next, col),
+            None => CurrentAct::Nothing,
+        }
+    }
+
+    /// [`CurrentItem::key_skipping`] with every row enabled.
+    pub fn key(&mut self, key: CurrentKey, view: CurrentView) -> CurrentAct {
+        self.key_skipping(key, view, |_| false)
+    }
+
+    /// `key` pressed in `view`, whose rows `disabled` says are disabled:
+    /// the current item moved, and what the view's selection is to do
+    /// ([`CurrentItem`]).
+    ///
+    /// Up and Down go to the next enabled row that way (kde-more.md K274
+    /// (6), (7), K275 (2)). Home, End, Control with Home and End, and the
+    /// page keys go to their target, and where its row is disabled to the
+    /// nearest enabled row from the target back toward the current one,
+    /// nothing where there is none (K275 (2), the table's; the list's taken
+    /// for a defect), from a disabled current row too (K277). A table's
+    /// Left, Right, Home and End stay in the row, and do nothing from a
+    /// disabled row (K277). Tab and Shift+Tab go to the next or the
+    /// previous cell in reading order (K271 (5), K274 (1)), stepping over
+    /// disabled rows; past the last enabled one they wrap to the far end's
+    /// own cell, (0, 0) or the last, and leave the view where that cell's
+    /// row is disabled (K275 (2), K277). Space selects the current item,
+    /// Control and Space toggles it, each nothing on a disabled one (K275
+    /// (5)).
+    pub fn key_skipping(
+        &mut self,
+        key: CurrentKey,
+        view: CurrentView,
+        disabled: impl Fn(usize) -> bool,
+    ) -> CurrentAct {
+        if view.rows == 0 || view.columns == 0 {
+            return CurrentAct::Nothing;
+        }
+        let at = self
+            .at
+            .filter(|&(row, col)| row < view.rows && col < view.columns);
+        let space = match key {
+            CurrentKey::Space => Some(false),
+            CurrentKey::ControlSpace => Some(true),
+            _ => None,
+        };
+        if let Some(control) = space {
+            return match at {
+                Some((row, _)) if disabled(row) => CurrentAct::Nothing,
+                Some(_) if view.selected && control => CurrentAct::Unselect,
+                Some(_) if view.selected => CurrentAct::Nothing,
+                Some((row, col)) => CurrentAct::Select(row, col),
+                None => CurrentAct::Nothing,
+            };
+        }
+        let Some((motion, control)) = key.motion(view) else {
+            return CurrentAct::Nothing;
+        };
+        let alone = control && view.table && !view.whole_rows;
+        let Some((row, col)) = at else {
+            let Some(first) = (0..view.rows).find(|&row| !disabled(row)) else {
+                return CurrentAct::Nothing;
+            };
+            self.at = Some((first, 0));
+            self.held_off = false;
+            return if alone {
+                CurrentAct::Moved(first, 0)
+            } else {
+                CurrentAct::Select(first, 0)
+            };
+        };
+        let target = match Self::target(motion, (row, col), view, &disabled) {
+            Ok(Some(target)) => target,
+            Ok(None) => return CurrentAct::Nothing,
+            Err(act) => return act,
+        };
+        if target == (row, col) {
+            return CurrentAct::Nothing;
+        }
+        self.at = Some(target);
+        let (to_row, to_col) = target;
+        if alone {
+            CurrentAct::Moved(to_row, to_col)
+        } else if control && to_row == row && view.selected {
+            CurrentAct::MovedUnselect(to_row, to_col)
+        } else {
+            CurrentAct::Select(to_row, to_col)
+        }
+    }
+
+    /// Where `motion` goes from `(row, col)` in `view`: `None` where it
+    /// reaches no item, `Err` where the view does not take it.
+    fn target(
+        motion: Motion,
+        (row, col): (usize, usize),
+        view: CurrentView,
+        disabled: &impl Fn(usize) -> bool,
+    ) -> Result<Option<(usize, usize)>, CurrentAct> {
+        let last_row = view.rows.saturating_sub(1);
+        let last_col = view.columns.saturating_sub(1);
+        let enabled = |row: &usize| !disabled(*row);
+        // Right to left the screen's left is the next column.
+        let forward = |right: bool| right != view.right_to_left;
+        let step = |forward: bool| {
+            if forward {
+                (col < last_col).then(|| col.saturating_add(1))
+            } else {
+                col.checked_sub(1)
+            }
+        };
+        let in_row = |to: Option<usize>| to.filter(|_| !disabled(row)).map(|to| (row, to));
+        let page = if view.table {
+            view.page.max(1)
+        } else {
+            view.page.saturating_sub(1).max(1)
+        };
+        let end_col = if view.table { last_col } else { col };
+        Ok(match motion {
+            Motion::Up => (0..row).rev().find(enabled).map(|to| (to, col)),
+            Motion::Down => (row.saturating_add(1)..view.rows)
+                .find(enabled)
+                .map(|to| (to, col)),
+            Motion::Left => in_row(step(forward(false))),
+            Motion::Right => in_row(step(forward(true))),
+            Motion::RowStart => in_row(Some(0)),
+            Motion::RowEnd => in_row(Some(last_col)),
+            Motion::First => (0..=row).find(enabled).map(|to| (to, 0)),
+            Motion::Last => (row..view.rows).rev().find(enabled).map(|to| (to, end_col)),
+            Motion::PageUp => (row.saturating_sub(page)..=row)
+                .find(enabled)
+                .map(|to| (to, col)),
+            Motion::PageDown => (row..=row.saturating_add(page).min(last_row))
+                .rev()
+                .find(enabled)
+                .map(|to| (to, col)),
+            Motion::Tab { back } => {
+                let along = if disabled(row) {
+                    None
+                } else if back {
+                    col.checked_sub(1).map(|to| (row, to))
+                } else {
+                    (col < last_col).then(|| (row, col.saturating_add(1)))
+                };
+                let on = if back {
+                    (0..row).rev().find(enabled).map(|to| (to, last_col))
+                } else {
+                    (row.saturating_add(1)..view.rows)
+                        .find(enabled)
+                        .map(|to| (to, 0))
+                };
+                // The wrap lands on the far end's own cell alone.
+                let wrap = if back { (last_row, last_col) } else { (0, 0) };
+                match along.or(on) {
+                    Some(to) => Some(to),
+                    None if disabled(wrap.0) => return Err(CurrentAct::Leave { back }),
+                    None => Some(wrap),
+                }
+            }
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// K271's views: a list of 5 rows, a table of 5 x 3, every row in view.
+    const LIST: CurrentView = CurrentView {
+        rows: 5,
+        columns: 1,
+        table: false,
+        page: 5,
+        right_to_left: false,
+        selected: false,
+        whole_rows: false,
+    };
+    const TABLE: CurrentView = CurrentView {
+        columns: 3,
+        table: true,
+        ..LIST
+    };
+    /// K274's table: 12 rows of 3, selecting whole rows, a page of 5.
+    const ROWS: CurrentView = CurrentView {
+        rows: 12,
+        page: 5,
+        whole_rows: true,
+        ..TABLE
+    };
+    /// K275's list: 12 rows, 6 of them whole in view.
+    const LIST12: CurrentView = CurrentView {
+        rows: 12,
+        page: 6,
+        ..LIST
+    };
+
+    /// K274 (1), (2): in a table that selects rows, one key right after the
+    /// focus: Control with Tab and with Right select the row reached as the
+    /// keys without Control do, Shift and Tab wraps to the last cell; in a
+    /// table that selects cells Control with Right moves alone (K256).
+    #[test]
+    fn a_row_tables_keys_from_the_first_cell() {
+        let tab = |back, select| CurrentKey::Tab { back, select };
+        let cases = [
+            (CurrentKey::Down, CurrentAct::Select(1, 0)),
+            (CurrentKey::Right, CurrentAct::Select(0, 1)),
+            (CurrentKey::ControlRight, CurrentAct::Select(0, 1)),
+            (CurrentKey::End, CurrentAct::Select(0, 2)),
+            (CurrentKey::Left, CurrentAct::Nothing),
+            (CurrentKey::Home, CurrentAct::Nothing),
+            (CurrentKey::PageUp, CurrentAct::Nothing),
+            (tab(false, true), CurrentAct::Select(0, 1)),
+            (tab(true, true), CurrentAct::Select(11, 2)),
+            (tab(false, false), CurrentAct::Select(0, 1)),
+            (CurrentKey::Space, CurrentAct::Select(0, 0)),
+            (CurrentKey::ControlSpace, CurrentAct::Select(0, 0)),
+            (CurrentKey::PageDown, CurrentAct::Select(5, 0)),
+        ];
+        for (key, act) in cases {
+            let mut item = CurrentItem::default();
+            item.seen(true, 12);
+            assert_eq!(item.key(key, ROWS), act, "{key:?}");
+        }
+        let mut item = tabbed_into();
+        assert_eq!(
+            item.key(CurrentKey::ControlRight, TABLE),
+            CurrentAct::Moved(0, 1)
+        );
+        assert_eq!(item.get(), Some((0, 1)));
+        assert_eq!(
+            item.key(CurrentKey::ControlRight, LIST),
+            CurrentAct::Nothing
+        );
+    }
+
+    /// The ruling's T6 (K275 (6), K274 (1)): in a table that selects rows,
+    /// Control with a key turns the row it reaches over: from the selected
+    /// row's (5, 2) Control and Left unselects it, a second selects it
+    /// again; plain Left keeps it; Control and Tab inside the selected row
+    /// unselects it, onto the next row selects that row; Control and Home
+    /// to another row selects it. In a table that selects cells Control
+    /// with Up, Down and Home moves alone (K256, K276 (6)).
+    #[test]
+    fn control_turns_the_reached_row_over() {
+        let selected = CurrentView {
+            selected: true,
+            ..ROWS
+        };
+        let mut item = CurrentItem::default();
+        item.chosen(5, 2);
+        assert_eq!(
+            item.key(CurrentKey::ControlLeft, selected),
+            CurrentAct::MovedUnselect(5, 1)
+        );
+        assert_eq!(
+            item.key(CurrentKey::ControlLeft, ROWS),
+            CurrentAct::Select(5, 0)
+        );
+        assert_eq!(
+            item.key(CurrentKey::Right, selected),
+            CurrentAct::Select(5, 1)
+        );
+        let tab = CurrentKey::Tab {
+            back: false,
+            select: false,
+        };
+        assert_eq!(item.key(tab, selected), CurrentAct::MovedUnselect(5, 2));
+        assert_eq!(item.key(tab, ROWS), CurrentAct::Select(6, 0));
+        assert_eq!(
+            item.key(CurrentKey::ControlHome, selected),
+            CurrentAct::Select(0, 0)
+        );
+        for key in [CurrentKey::ControlDown, CurrentKey::ControlUp] {
+            let mut item = CurrentItem::default();
+            item.chosen(2, 1);
+            assert!(
+                matches!(item.key(key, TABLE), CurrentAct::Moved(_, 1)),
+                "{key:?} in a table that selects cells"
+            );
+        }
+        let mut item = CurrentItem::default();
+        item.chosen(2, 1);
+        assert_eq!(
+            item.key(CurrentKey::ControlEnd, TABLE),
+            CurrentAct::Moved(4, 2)
+        );
+        let mut item = CurrentItem::default();
+        item.chosen(2, 0);
+        assert_eq!(
+            item.key(CurrentKey::ControlDown, LIST),
+            CurrentAct::Select(3, 0),
+            "the list"
+        );
+    }
+
+    /// K274 (6), (7), K275 (2): Up and Down step over disabled rows and
+    /// stop where none is left.
+    #[test]
+    fn up_and_down_step_over_disabled_rows() {
+        let one = |row: usize| row == 1;
+        let mut item = tabbed_into();
+        assert_eq!(
+            item.key_skipping(CurrentKey::Down, LIST, one),
+            CurrentAct::Select(2, 0)
+        );
+        assert_eq!(
+            item.key_skipping(CurrentKey::Up, LIST, one),
+            CurrentAct::Select(0, 0)
+        );
+        assert_eq!(
+            item.key_skipping(CurrentKey::Up, LIST, one),
+            CurrentAct::Nothing
+        );
+        item.chosen(3, 0);
+        let past = |row: usize| row == 4;
+        assert_eq!(
+            item.key_skipping(CurrentKey::Down, LIST, past),
+            CurrentAct::Nothing
+        );
+    }
+
+    /// K275 (2): rows 0 to 3 and 11 disabled, from row 8: the page keys,
+    /// Control with Home and End and the list's Home and End go to the
+    /// nearest enabled row short of their target (the list's taken for a
+    /// defect, the ruling's L2, D1); the table's Home and End stay in the
+    /// row; Tab past the last enabled row and Shift+Tab before the first
+    /// leave the table; with row 3 alone disabled PageUp at 6 rows in view
+    /// gives row 4.
+    #[test]
+    fn keys_past_disabled_rows_go_short_of_their_target() {
+        let off = |row: usize| row <= 3 || row == 11;
+        let table = CurrentView {
+            selected: true,
+            ..ROWS
+        };
+        let cases = [
+            ((8, 0), CurrentKey::PageUp, CurrentAct::Select(4, 0)),
+            ((8, 0), CurrentKey::PageDown, CurrentAct::Select(10, 0)),
+            ((8, 1), CurrentKey::ControlHome, CurrentAct::Select(4, 0)),
+            ((8, 1), CurrentKey::ControlEnd, CurrentAct::Select(10, 2)),
+            ((8, 1), CurrentKey::Home, CurrentAct::Select(8, 0)),
+            ((8, 1), CurrentKey::End, CurrentAct::Select(8, 2)),
+            (
+                (8, 0),
+                CurrentKey::Tab {
+                    back: false,
+                    select: true,
+                },
+                CurrentAct::Select(8, 1),
+            ),
+            (
+                (8, 0),
+                CurrentKey::Tab {
+                    back: true,
+                    select: true,
+                },
+                CurrentAct::Select(7, 2),
+            ),
+            (
+                (10, 2),
+                CurrentKey::Tab {
+                    back: false,
+                    select: true,
+                },
+                CurrentAct::Leave { back: false },
+            ),
+            (
+                (4, 0),
+                CurrentKey::Tab {
+                    back: true,
+                    select: true,
+                },
+                CurrentAct::Leave { back: true },
+            ),
+            ((10, 0), CurrentKey::Down, CurrentAct::Nothing),
+        ];
+        for (from, key, act) in cases {
+            let mut item = CurrentItem::default();
+            item.chosen(from.0, from.1);
+            assert_eq!(
+                item.key_skipping(key, table, off),
+                act,
+                "{key:?} from {from:?}"
+            );
+            if let CurrentAct::Leave { .. } = act {
+                assert_eq!(item.get(), Some(from), "{key:?}: the current cell kept");
+            }
+        }
+        for (key, row) in [
+            (CurrentKey::Home, 4),
+            (CurrentKey::End, 10),
+            (CurrentKey::PageUp, 4),
+            (CurrentKey::PageDown, 10),
+        ] {
+            let mut item = CurrentItem::default();
+            item.chosen(8, 0);
+            assert_eq!(
+                item.key_skipping(key, LIST12, off),
+                CurrentAct::Select(row, 0),
+                "the list's {key:?}"
+            );
+        }
+        let mut item = CurrentItem::default();
+        item.chosen(8, 0);
+        let three = |row: usize| row == 3;
+        assert_eq!(
+            item.key_skipping(CurrentKey::PageUp, ROWS, three),
+            CurrentAct::Select(4, 0),
+            "the table's PageUp"
+        );
+        let mut item = CurrentItem::default();
+        item.chosen(5, 0);
+        let first = |row: usize| row == 0;
+        assert_eq!(
+            item.key_skipping(CurrentKey::ControlHome, ROWS, first),
+            CurrentAct::Select(1, 0)
+        );
+    }
+
+    /// K275 (3): a list's page is the rows wholly in view less one: PageUp
+    /// from row 8 gives row 6, 5, 4, 3 at 3, 4, 5, 6 rows in view, and
+    /// PageDown at 6 rows row 11.
+    #[test]
+    fn a_lists_page_is_the_whole_rows_less_one() {
+        for (whole, row) in [(3, 6), (4, 5), (5, 4), (6, 3)] {
+            let mut item = CurrentItem::default();
+            item.chosen(8, 0);
+            let view = CurrentView {
+                page: whole,
+                ..LIST12
+            };
+            assert_eq!(
+                item.key(CurrentKey::PageUp, view),
+                CurrentAct::Select(row, 0),
+                "{whole} rows"
+            );
+        }
+        let mut item = CurrentItem::default();
+        item.chosen(8, 0);
+        assert_eq!(
+            item.key(CurrentKey::PageDown, LIST12),
+            CurrentAct::Select(11, 0)
+        );
+    }
+
+    /// K275 (2), (4): the focus makes the first enabled row current, none
+    /// where every row is disabled, and every key then does nothing; a
+    /// moving key with none current makes the first enabled row current
+    /// and selected (the ruling's D2 in the table).
+    #[test]
+    fn the_focus_and_the_first_key_skip_disabled_rows() {
+        let off = |row: usize| row <= 3;
+        let mut item = CurrentItem::default();
+        item.seen_skipping(true, 12, off);
+        assert_eq!(item.get(), Some((4, 0)));
+        let mut item = CurrentItem::default();
+        item.seen_skipping(true, 12, |_| true);
+        assert_eq!(item.get(), None, "every row disabled");
+        for key in [
+            CurrentKey::Down,
+            CurrentKey::Space,
+            CurrentKey::ControlSpace,
+        ] {
+            assert_eq!(item.key_skipping(key, ROWS, |_| true), CurrentAct::Nothing);
+        }
+        let mut item = CurrentItem::default();
+        item.pressed();
+        item.seen_skipping(true, 12, off);
+        assert_eq!(
+            item.key_skipping(CurrentKey::Down, ROWS, off),
+            CurrentAct::Select(4, 0)
+        );
+    }
+
+    /// K277 (M2): Tab and Shift+Tab step over a disabled row between
+    /// enabled ones; with row 11 disabled Tab from (10, 2) wraps to (0, 0),
+    /// with row 0 disabled it leaves the table from (11, 2), and Shift+Tab
+    /// from (1, 0) wraps to (11, 2).
+    #[test]
+    fn tab_steps_over_a_disabled_row_and_wraps_to_the_far_end() {
+        let tab = |back| CurrentKey::Tab { back, select: true };
+        let cases: [(usize, (usize, usize), bool, CurrentAct); 5] = [
+            (5, (4, 2), false, CurrentAct::Select(6, 0)),
+            (5, (6, 0), true, CurrentAct::Select(4, 2)),
+            (11, (10, 2), false, CurrentAct::Select(0, 0)),
+            (0, (11, 2), false, CurrentAct::Leave { back: false }),
+            (0, (1, 0), true, CurrentAct::Select(11, 2)),
+        ];
+        for (off, from, back, act) in cases {
+            let mut item = CurrentItem::default();
+            item.chosen(from.0, from.1);
+            assert_eq!(
+                item.key_skipping(tab(back), ROWS, |row| row == off),
+                act,
+                "row {off} disabled, from {from:?}, back {back}"
+            );
+        }
+    }
+
+    /// K275 (5), K277 (M3): a current row disabled later stays current;
+    /// Space and Control and Space do nothing on it; the table's Right and
+    /// End do nothing, its Tab goes on to the next enabled row's first
+    /// cell; Down and Up move on from its place; the list's Home, End and
+    /// page keys go to their usual targets.
+    #[test]
+    fn a_disabled_current_row_stays_and_keys_go_on_from_it() {
+        let five = |row: usize| row == 5;
+        let mut item = CurrentItem::default();
+        item.chosen(5, 0);
+        item.seen_skipping(true, 12, five);
+        assert_eq!(item.get(), Some((5, 0)));
+        for key in [
+            CurrentKey::Space,
+            CurrentKey::ControlSpace,
+            CurrentKey::Right,
+            CurrentKey::End,
+        ] {
+            assert_eq!(
+                item.key_skipping(key, ROWS, five),
+                CurrentAct::Nothing,
+                "{key:?}"
+            );
+        }
+        let tab = CurrentKey::Tab {
+            back: false,
+            select: true,
+        };
+        let mut tabbed = item;
+        assert_eq!(
+            tabbed.key_skipping(tab, ROWS, five),
+            CurrentAct::Select(6, 0)
+        );
+        assert_eq!(
+            item.key_skipping(CurrentKey::Down, ROWS, five),
+            CurrentAct::Select(6, 0)
+        );
+        assert_eq!(
+            item.key_skipping(CurrentKey::Up, ROWS, five),
+            CurrentAct::Select(4, 0)
+        );
+        for (key, row) in [
+            (CurrentKey::Home, 0),
+            (CurrentKey::End, 11),
+            (CurrentKey::PageDown, 10),
+            (CurrentKey::PageUp, 0),
+        ] {
+            let mut item = CurrentItem::default();
+            item.chosen(5, 0);
+            assert_eq!(
+                item.key_skipping(key, LIST12, five),
+                CurrentAct::Select(row, 0),
+                "the list's {key:?}"
+            );
+        }
+    }
+
+    /// K275 (7), K277 (M5), the ruling's E1 to E5: rows inserted or removed
+    /// above the current row move it with its item, below change nothing;
+    /// its own row removed, the next enabled row is current and to be
+    /// selected, with none after it the new last row.
+    #[test]
+    fn rows_inserted_and_removed_move_the_current_row() {
+        let mut item = CurrentItem::default();
+        item.chosen(5, 1);
+        item.inserted(2, 1);
+        assert_eq!(item.get(), Some((6, 1)), "inserted above");
+        item.inserted(6, 2);
+        assert_eq!(item.get(), Some((8, 1)), "inserted at its row");
+        item.inserted(9, 1);
+        assert_eq!(item.get(), Some((8, 1)), "inserted below");
+        assert_eq!(item.removed(2, 3, 12), CurrentAct::Nothing);
+        assert_eq!(item.get(), Some((5, 1)), "removed above");
+        assert_eq!(item.removed(8, 1, 11), CurrentAct::Nothing);
+        assert_eq!(item.get(), Some((5, 1)), "removed below");
+        assert_eq!(item.removed(5, 1, 10), CurrentAct::Select(5, 1));
+        assert_eq!(item.get(), Some((5, 1)), "its own row removed");
+        let six = |row: usize| row == 5;
+        assert_eq!(
+            item.removed_skipping(5, 1, 9, six),
+            CurrentAct::Select(6, 1),
+            "the row after it disabled"
+        );
+        assert_eq!(item.removed(6, 2, 6), CurrentAct::Select(5, 1));
+        assert_eq!(item.get(), Some((5, 1)), "no row after it");
+        assert_eq!(item.removed(0, 6, 0), CurrentAct::Nothing);
+        assert_eq!(item.get(), None, "no row left");
+    }
+
+    /// A view focused by Tab with no current item.
+    fn tabbed_into() -> CurrentItem {
+        let mut item = CurrentItem::default();
+        item.seen(true, 5);
+        item
+    }
+
+    /// K271 (1), K276: the focus with no current item makes the first
+    /// current, whatever gave it; a press on no item gives none until the
+    /// focus leaves and comes back, and keeps one that is current.
+    #[test]
+    fn the_focus_makes_the_first_item_current_but_a_press_on_no_item() {
+        assert_eq!(tabbed_into().get(), Some((0, 0)));
+        let mut item = CurrentItem::default();
+        item.seen(false, 5);
+        assert_eq!(item.get(), None, "without the focus");
+        item.pressed();
+        item.seen(true, 5);
+        assert_eq!(item.get(), None, "a press on no item");
+        item.seen(true, 5);
+        assert_eq!(item.get(), None, "while the focus stays");
+        item.seen(false, 5);
+        item.seen(true, 5);
+        assert_eq!(item.get(), Some((0, 0)), "the focus back");
+        let mut item = CurrentItem::default();
+        item.pressed();
+        item.chosen(2, 1);
+        item.seen(true, 5);
+        assert_eq!(item.get(), Some((2, 1)), "a press on an item chooses it");
+        item.pressed();
+        assert_eq!(item.get(), Some((2, 1)), "a press on no item keeps it");
+        let mut empty = CurrentItem::default();
+        empty.seen(true, 0);
+        assert_eq!(empty.get(), None, "no rows");
+    }
+
+    /// K271 (2), (4): one key right after the Tab.
+    #[test]
+    fn one_key_from_the_first_item() {
+        let cases = [
+            (CurrentKey::Down, LIST, CurrentAct::Select(1, 0)),
+            (CurrentKey::Up, LIST, CurrentAct::Nothing),
+            (CurrentKey::Home, LIST, CurrentAct::Nothing),
+            (CurrentKey::End, LIST, CurrentAct::Select(4, 0)),
+            (CurrentKey::PageDown, LIST, CurrentAct::Select(4, 0)),
+            (CurrentKey::Space, LIST, CurrentAct::Select(0, 0)),
+            (CurrentKey::ControlSpace, LIST, CurrentAct::Select(0, 0)),
+            (CurrentKey::Down, TABLE, CurrentAct::Select(1, 0)),
+            (CurrentKey::End, TABLE, CurrentAct::Select(0, 2)),
+            (CurrentKey::PageDown, TABLE, CurrentAct::Select(4, 0)),
+            (CurrentKey::Right, TABLE, CurrentAct::Select(0, 1)),
+            (CurrentKey::Left, TABLE, CurrentAct::Nothing),
+            (CurrentKey::Home, TABLE, CurrentAct::Nothing),
+            (CurrentKey::Up, TABLE, CurrentAct::Nothing),
+        ];
+        for (key, view, act) in cases {
+            let mut item = tabbed_into();
+            assert_eq!(item.key(key, view), act, "{key:?} in {view:?}");
+            let at = match act {
+                CurrentAct::Select(row, col) | CurrentAct::Moved(row, col) => (row, col),
+                _ => (0, 0),
+            };
+            assert_eq!(item.get(), Some(at), "{key:?}: the current item");
+        }
+    }
+
+    /// K271 (2), K273 (4): Control and Space toggle the current item's
+    /// selection, which stays current; Space selects it and keeps it.
+    #[test]
+    fn control_space_toggles_and_space_selects() {
+        let mut item = tabbed_into();
+        let selected = CurrentView {
+            selected: true,
+            ..LIST
+        };
+        assert_eq!(
+            item.key(CurrentKey::ControlSpace, LIST),
+            CurrentAct::Select(0, 0)
+        );
+        assert_eq!(
+            item.key(CurrentKey::ControlSpace, selected),
+            CurrentAct::Unselect
+        );
+        assert_eq!(item.get(), Some((0, 0)));
+        assert_eq!(item.key(CurrentKey::Space, selected), CurrentAct::Nothing);
+    }
+
+    /// K271 (3): a chosen item stays current with its selection cleared and
+    /// across the focus; Down moves from it.
+    #[test]
+    fn a_chosen_item_stays_current() {
+        let mut item = CurrentItem::default();
+        item.chosen(2, 1);
+        item.seen(false, 5);
+        item.seen(true, 5);
+        assert_eq!(item.get(), Some((2, 1)));
+        assert_eq!(item.key(CurrentKey::Down, TABLE), CurrentAct::Select(3, 1));
+    }
+
+    /// K271 (5): Tab and Shift+Tab move along the row and wrap, selecting;
+    /// with Control they move alone in a table that selects cells.
+    #[test]
+    fn tab_moves_along_the_row_and_wraps() {
+        let tab = |back, select| CurrentKey::Tab { back, select };
+        let mut item = CurrentItem::default();
+        item.chosen(2, 0);
+        assert_eq!(item.key(tab(false, true), TABLE), CurrentAct::Select(2, 1));
+        assert_eq!(item.key(tab(false, true), TABLE), CurrentAct::Select(2, 2));
+        assert_eq!(item.key(tab(true, true), TABLE), CurrentAct::Select(2, 1));
+        item.chosen(1, 2);
+        assert_eq!(item.key(tab(false, true), TABLE), CurrentAct::Select(2, 0));
+        item.chosen(4, 2);
+        assert_eq!(item.key(tab(false, true), TABLE), CurrentAct::Select(0, 0));
+        item.chosen(1, 1);
+        assert_eq!(item.key(tab(false, false), TABLE), CurrentAct::Moved(1, 2));
+        assert_eq!(item.get(), Some((1, 2)));
+        assert_eq!(item.key(tab(false, true), LIST), CurrentAct::Nothing);
+    }
+
+    /// K271 (6), K273 (5): with no current item every moving key selects
+    /// the first item; Space does nothing; replaced rows leave none current.
+    #[test]
+    fn with_no_current_item_a_moving_key_selects_the_first() {
+        let keys = [
+            CurrentKey::Down,
+            CurrentKey::Up,
+            CurrentKey::Home,
+            CurrentKey::End,
+            CurrentKey::PageDown,
+            CurrentKey::Right,
+            CurrentKey::Left,
+        ];
+        for key in keys {
+            let mut item = CurrentItem::default();
+            assert_eq!(item.key(key, TABLE), CurrentAct::Select(0, 0), "{key:?}");
+        }
+        let mut item = CurrentItem::default();
+        assert_eq!(item.key(CurrentKey::Space, TABLE), CurrentAct::Nothing);
+        assert_eq!(item.get(), None);
+        let mut item = tabbed_into();
+        item.replaced();
+        item.seen(true, 5);
+        assert_eq!(item.get(), None, "replaced rows");
+        assert_eq!(item.key(CurrentKey::Down, LIST), CurrentAct::Select(0, 0));
+    }
+
+    /// K273 (3): right to left Left goes to the next column, Right to the
+    /// one before; Home is column 0 and End the last.
+    #[test]
+    fn right_to_left_the_keys_follow_the_screen() {
+        let view = CurrentView {
+            right_to_left: true,
+            ..TABLE
+        };
+        let mut item = CurrentItem::default();
+        item.chosen(1, 1);
+        assert_eq!(item.key(CurrentKey::Left, view), CurrentAct::Select(1, 2));
+        assert_eq!(item.key(CurrentKey::Left, view), CurrentAct::Nothing);
+        assert_eq!(item.key(CurrentKey::Right, view), CurrentAct::Select(1, 1));
+        assert_eq!(item.key(CurrentKey::Home, view), CurrentAct::Select(1, 0));
+        assert_eq!(item.key(CurrentKey::End, view), CurrentAct::Select(1, 2));
+    }
+}

@@ -7,20 +7,21 @@
 
 use native_theme::{
     ButtonQuery, CheckboxWidget, Color, CornerRadius, FocusIndicator, FocusKind, FocusTrigger,
-    IconStated, IconStyle, ListKind, ListQuery, ListVariant, Orientation, PartStated, PartStyle,
-    Preset, ResolvedTheme, Stroke, StyleQuery, TextStated, TextStyle, WidgetState, WindowState,
+    IconStated, IconStyle, ListKind, ListQuery, ListVariant, Orientation, Paint, PartStated,
+    PartStyle, Preset, ResolvedTheme, Stroke, StyleQuery, TextStated, TextStyle, Timing,
+    WidgetState, WindowState,
 };
 
 use super::{Mapped, Unmapped, padding_of, radius_of, reads, stroke_width_of};
 use crate::Note;
 use crate::convert::Rgba;
 use crate::plugin::FocusRingSource;
-use crate::style::base::{BaseSource, ButtonStates, DropShadow, Read, Sides};
+use crate::style::base::{BaseSource, ButtonStates, CompositionLine, DropShadow, Read, Sides};
 use crate::style::cells::{
-    ButtonCell, Capsule, CellSource, CheckboxCell, ComboBoxCell, DialogCell, ExpanderCell,
-    InputCell, ListCell, MenuCell, Outline, PanelCell, PanelEdge, ProgressBarCell, ScrollbarCell,
-    SegmentedControlCell, SeparatorCell, SidebarCell, SliderCell, SpinnerCell, SplitterCell,
-    SwitchCell, TabCell, Text, ToolbarCell,
+    ButtonCell, Capsule, CellSource, CheckboxCell, ComboBoxCell, ComboBoxListCell, DialogCell,
+    ExpanderCell, HoverFade, InputCell, ListCell, MarkRoom, MenuCell, Outline, PanelCell,
+    PanelEdge, ProgressBarCell, RowLook, ScrollbarCell, SegmentedControlCell, SeparatorCell,
+    SidebarCell, SliderCell, SpinnerCell, SplitterCell, SwitchCell, TabCell, Text, ToolbarCell,
 };
 use crate::style::frames::{FrameSource, SurfaceSource};
 use crate::style::line::LineAlign;
@@ -240,7 +241,7 @@ fn shadowed(part: &PartStyle) -> bool {
 
 /// A part's primary drop shadow layer, its first outset one (0.8.0 spec §10, rule 2), where the
 /// theme states its shadows, with `home`, the shadows'.
-fn drop_shadow(part: &PartStyle, home: &'static str) -> Option<DropShadow> {
+pub(crate) fn drop_shadow(part: &PartStyle, home: &'static str) -> Option<DropShadow> {
     if !part.stated.contains(PartStated::SHADOWS) {
         return None;
     }
@@ -252,6 +253,162 @@ fn drop_shadow(part: &PartStyle, home: &'static str) -> Option<DropShadow> {
         color: rgba(layer.color),
         home,
     })
+}
+
+/// `text` in its bold face (CSS Fonts 4, `font-weight: bold`), which a calendar draws its days'
+/// names and today in.
+fn bold(mut text: TextStyle) -> TextStyle {
+    text.weight = 700;
+    text.stated = text.stated.union(TextStated::WEIGHT);
+    text
+}
+
+/// Every text style of `r` this crate or the widgets crate draws text in (the 0.8.3 spec, E2),
+/// each with the home of its size where the base style or a cell reads that size, and the chain
+/// its family replaces: the base's five slots, every size the cells read, and the texts of
+/// [`crate::ThemeAtlas::window_title_bar_font`], [`crate::ThemeAtlas::list_header_font`],
+/// [`crate::ThemeAtlas::text_role_font`], the menu's shortcut and heading, the switch's
+/// label, the group box's title, a selected section's title, and the calendar's title and bold
+/// days. Only
+/// `typography.monospace` replaces the `Monospace` chain.
+pub(crate) fn font_texts(r: &ResolvedTheme) -> Vec<(&'static str, TextStyle, crate::fonts::Chain)> {
+    use crate::fonts::Chain::{Monospace, Proportional};
+    let t = &r.typography;
+    let none = WidgetState::NONE;
+    let over = |s: Option<&TextStyle>| t.over_body(s);
+    vec![
+        (
+            "typography.caption.size_px",
+            over(t.caption.as_ref()),
+            Proportional,
+        ),
+        ("typography.body.size_px", t.body.clone(), Proportional),
+        (
+            "typography.monospace.size_px",
+            t.monospace.clone(),
+            Monospace,
+        ),
+        (
+            "typography.headline.size_px",
+            over(t.headline.as_ref()),
+            Proportional,
+        ),
+        (
+            "typography.title1.size_px",
+            over(t.title1.as_ref()),
+            Proportional,
+        ),
+        (
+            "typography.display.size_px",
+            over(t.display.as_ref()),
+            Proportional,
+        ),
+        (
+            "button.label(NONE).size_px",
+            r.button.label(none),
+            Proportional,
+        ),
+        (
+            "menu.item_label(NONE).size_px",
+            r.menu.item_label(none),
+            Proportional,
+        ),
+        (
+            "menu.shortcut(NONE).size_px",
+            r.menu.shortcut(none),
+            Proportional,
+        ),
+        (
+            "menu.section_label.size_px",
+            r.menu.section_label.clone(),
+            Proportional,
+        ),
+        ("input.text(NONE).size_px", r.input.text(none), Proportional),
+        (
+            "checkbox.label(NONE).size_px",
+            r.checkbox.label(none),
+            Proportional,
+        ),
+        ("tooltip.text.size_px", r.tooltip.text.clone(), Proportional),
+        ("popover.text.size_px", r.popover.text.clone(), Proportional),
+        ("dialog.body.size_px", r.dialog.body.clone(), Proportional),
+        ("dialog.title.size_px", r.dialog.title.clone(), Proportional),
+        ("tab.label(NONE).size_px", r.tab.label(none), Proportional),
+        (
+            "sidebar.item_label(NONE).size_px",
+            r.sidebar.item_label(none),
+            Proportional,
+        ),
+        (
+            "toolbar.button_label(NONE).size_px",
+            r.toolbar.button_label(none),
+            Proportional,
+        ),
+        (
+            "status_bar.label.size_px",
+            r.status_bar.label.clone(),
+            Proportional,
+        ),
+        (
+            "list.item_label(NONE).size_px",
+            r.list.item_label(none),
+            Proportional,
+        ),
+        (
+            "list.header_label(NONE).size_px",
+            r.list.header_label(none),
+            Proportional,
+        ),
+        (
+            // a home of its own: the title of a section that holds a selected cell, in its own
+            // weight (kde-more.md K248)
+            "list.header_label(SELECTED).size_px",
+            r.list.header_label(WidgetState::SELECTED),
+            Proportional,
+        ),
+        (
+            "combo_box.label(NONE).size_px",
+            r.combo_box.label(none),
+            Proportional,
+        ),
+        (
+            "segmented_control.label(NONE).size_px",
+            r.segmented_control.label(none),
+            Proportional,
+        ),
+        (
+            "expander.header_label(NONE).size_px",
+            r.expander.header_label(none),
+            Proportional,
+        ),
+        ("link.label(NONE).size_px", r.link.label(none), Proportional),
+        (
+            "switch.label(NONE).size_px",
+            r.switch.label(none),
+            Proportional,
+        ),
+        (
+            "window.title(normal).size_px",
+            r.window.title(WindowState::default()),
+            Proportional,
+        ),
+        (
+            "group_box.title(NONE).size_px",
+            r.group_box.title(none),
+            Proportional,
+        ),
+        (
+            "calendar.title.size_px",
+            r.calendar.title.clone(),
+            Proportional,
+        ),
+        (
+            // a home of its own, so that the row's own text keeps its family
+            "list.item_label(NONE).size_px, bold",
+            bold(r.list.item_label(none)),
+            Proportional,
+        ),
+    ]
 }
 
 /// [`BaseSource`] of the 0.8.0 model. The scroll bar's thumb at rest is the handle of a view
@@ -269,6 +426,8 @@ pub(crate) fn base_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> BaseSourc
     let horizontal = StyleQuery::new(WidgetState::NONE).orientation(Orientation::Horizontal);
     let frame = r.window.frame(WindowState::default());
     let menu_panel = r.menu.panel(WidgetState::NONE);
+    let field_text = r.input.text(WidgetState::NONE);
+    note_unchained(r, notes);
     BaseSource {
         sizes: [
             size(
@@ -305,6 +464,8 @@ pub(crate) fn base_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> BaseSourc
         disabled_opacity: Some((c.disabled_opacity, "colors.disabled_opacity")),
         menu_fill: fill(&menu_panel, "menu.panel(NONE).fill", notes),
         overlay_scrollbar: sb.overlay_mode,
+        overscroll: r.layout.overscroll,
+        scroll_edge_fade: r.layout.scroll_edge_fade,
         track: fill(
             &sb.track(WidgetState::NONE),
             "scrollbar.track(NONE).fill",
@@ -322,6 +483,15 @@ pub(crate) fn base_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> BaseSourc
             notes,
         ),
         caret: Some(rgba(c.caret)),
+        caret_width: r.caret.width.map(|w| (w, "caret.width")),
+        hinting: t.rendering.hinting,
+        composition: t.composition_underline.as_ref().map(|d| CompositionLine {
+            kind: d.kind,
+            color: d.color.map(rgba),
+            thickness: d.thickness,
+        }),
+        input_text: text_color(&field_text),
+        input_size: size(&field_text, "input.text(NONE).size_px"),
         blink_on_ms: r.caret.blink_on_ms,
         blink_off_ms: r.caret.blink_off_ms,
         window_radius: radius_at(&frame, "window.frame(normal).corners", notes),
@@ -359,6 +529,14 @@ pub(crate) fn base_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> BaseSourc
             .timings
             .tooltip_show_ms
             .map(|ms| (f64::from(ms) / 1000.0) as f32),
+        tooltip_grace: r
+            .timings
+            .tooltip_reshow_ms
+            .map(|ms| (f64::from(ms) / 1000.0) as f32),
+        animation_time: r
+            .motion_tokens
+            .fast
+            .map(|fast| (f64::from(fast.duration_ms) / 1000.0) as f32),
         button: button_states(r, notes),
         thumb: thumb(r, notes),
         title_bar_fill: fill(
@@ -370,6 +548,11 @@ pub(crate) fn base_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> BaseSourc
             t.line_height_multiplier,
             "typography.line_height_multiplier",
         )),
+        body_line: t
+            .body
+            .stated
+            .contains(TextStated::LINE_HEIGHT)
+            .then_some((t.body.line_height, "typography.body.line_height")),
         groove_width: sb.track(vertical).min_size[0]
             .map(|v| (v, "scrollbar.track(NONE; orientation=Vertical).min_size[0]")),
         thumb_width: sb.thumb(vertical).min_size[0]
@@ -501,10 +684,94 @@ fn thumb_radius(thumb: &PartStyle, notes: &mut Vec<Note>) -> Read<f32> {
     radius_at(thumb, "scrollbar.thumb(NONE).corners", notes)
 }
 
+/// Whether the theme keeps the wheel in a view at its end (`layout.scroll_chaining`), which
+/// egui's `ScrollArea` has no switch for.
+fn note_unchained(r: &ResolvedTheme, notes: &mut Vec<Note>) {
+    if r.layout.scroll_chaining == Some(false) {
+        let path = "layout.scroll_chaining";
+        push_note(notes, Note::Unmapped { path });
+    }
+}
+
+/// The scroll bar thumb's transition (`scrollbar.thumb(NONE).transition`) as egui's highlight
+/// takes it, for a `ScrollArea` the application shows itself: its curve only where egui's
+/// `Easing` has the same one (`emath-0.38.0/src/easing.rs`), else egui's own stays, noted. At
+/// once where the thumb states that it has no fades.
+fn thumb_transition(thumb: &PartStyle, notes: &mut Vec<Note>) -> Option<HoverFade> {
+    use egui::emath::easing::Easing;
+    if thumb.stated_fades().is_some_and(<[_]>::is_empty) {
+        return Some(HoverFade {
+            duration: 0.0,
+            delay: 0.0,
+            easing: None,
+        });
+    }
+    let transition = thumb.transition?;
+    let easing = match transition.timing {
+        Timing::Linear => Some(Easing::Linear),
+        Timing::QuadInOut => Some(Easing::QuadraticInOut),
+        _ => None,
+    };
+    if easing.is_none() {
+        let path = crate::scroll::THUMB_TRANSITION_HOME;
+        push_note(notes, Note::Unmapped { path });
+    }
+    let seconds = |ms: u32| (f64::from(ms) / 1000.0) as f32;
+    Some(HoverFade {
+        duration: seconds(transition.duration_ms),
+        delay: seconds(transition.delay_ms),
+        easing,
+    })
+}
+
 /// A part's outline with the homes of its corners and stroke width ([`edge_at`]).
 fn outline(part: &PartStyle, paths: [&'static str; 2], notes: &mut Vec<Note>) -> Outline {
     let (edge, align) = edge_at(part, paths, notes);
     Outline { edge, paths, align }
+}
+
+/// The selected tab's outline: [`outline`] of the tab as a tab bar draws it ([`drawn_tab`]).
+fn tab_outline(part: &PartStyle, paths: [&'static str; 2], notes: &mut Vec<Note>) -> Outline {
+    outline(&drawn_tab(part), paths, notes)
+}
+
+/// A tab open to its page (`TabWidget`; kde-more.md K249) as a tab bar draws it and egui's scope
+/// holds it: a stroke with no line along the bottom and one line on each of the other three sides
+/// as that one line, corners square at the bottom and equal at the top as the upper radius; any
+/// other tab as it is. The bar leaves the bottom open and the lower corners square (the
+/// showcase's `demo::tab_bar`); egui's `Button` in the scope closes the outline and rounds all
+/// four corners.
+pub(crate) fn drawn_tab(part: &PartStyle) -> PartStyle {
+    let mut drawn = part.clone();
+    if let Stroke::Complex(sides) = part.stroke.prevailing() {
+        let line = |side: &native_theme::StrokeSide| match side.paint {
+            Paint::Solid(color) if side.width.is_finite() && side.width >= 0.0 => {
+                Some((side.width, color))
+            }
+            _ => None,
+        };
+        let open = sides.bottom.width == 0.0 || matches!(sides.bottom.paint, Paint::None);
+        if let Some((width, color)) = line(&sides.top)
+            && open
+            && line(&sides.right) == Some((width, color))
+            && line(&sides.left) == Some((width, color))
+        {
+            drawn.stroke = Stroke::uniform_aligned(width, color, sides.align);
+        }
+    }
+    if let CornerRadius::PerCorner {
+        top_left,
+        top_right,
+        bottom_right,
+        bottom_left,
+    } = part.corners.radius
+        && top_left == top_right
+        && bottom_right == 0.0
+        && bottom_left == 0.0
+    {
+        drawn.corners.radius = CornerRadius::Uniform(top_left);
+    }
+    drawn
 }
 
 /// The menu item's outline: its corners where stated, else, on the preset the table of homes
@@ -525,9 +792,214 @@ fn menu_outline(r: &ResolvedTheme, notes: &mut Vec<Note>) -> Outline {
     outline
 }
 
-/// A panel part's separator line, with the home of its width, noted where stated per side
-/// and not reduced ([`meet_stroke`]).
-fn panel_edge(part: &PartStyle, width_path: &'static str, notes: &mut Vec<Note>) -> PanelEdge {
+/// The frame of a menu's popup: `menu.panel(NONE)`, each property and side `popover.panel`'s
+/// where the menu states none (the 0.8.3 spec's E3).
+fn menu_frame(r: &ResolvedTheme, notes: &mut Vec<Note>) -> SurfaceSource {
+    surface(&r.menu.panel(WidgetState::NONE), MENU_PANEL_HOMES, notes).or(surface(
+        &r.popover.panel,
+        POPOVER_PANEL_HOMES,
+        notes,
+    ))
+}
+
+/// The eight homes of `menu.panel(NONE)` [`surface`] names.
+const MENU_PANEL_HOMES: [&str; 8] = [
+    "menu.panel(NONE).fill",
+    "menu.panel(NONE).stroke.width",
+    "menu.panel(NONE).corners",
+    "menu.panel(NONE).padding.top",
+    "menu.panel(NONE).padding.right",
+    "menu.panel(NONE).padding.bottom",
+    "menu.panel(NONE).padding.left",
+    "menu.panel(NONE).shadows",
+];
+
+/// The eight homes of `popover.panel` [`surface`] names.
+const POPOVER_PANEL_HOMES: [&str; 8] = [
+    "popover.panel.fill",
+    "popover.panel.stroke.width",
+    "popover.panel.corners",
+    "popover.panel.padding.top",
+    "popover.panel.padding.right",
+    "popover.panel.padding.bottom",
+    "popover.panel.padding.left",
+    "popover.panel.shadows",
+];
+
+/// The open list of a drop-down (the 0.8.3 spec's E3): `combo_box.list(NONE)` alone, and its
+/// frame, each property and side `menu.panel`'s, then `popover.panel`'s, where the list states
+/// none; the current row's look, `combo_box.item(HOVER)`, pressed `(HOVER|PRESSED)`, each
+/// property where a rule states it for the state (kde-more.md K132); the padding
+/// `combo_box.row_padding`, else `list.row(NONE)`'s, each side; and `combo_box.max_rows`.
+fn combo_box_list(r: &ResolvedTheme, notes: &mut Vec<Note>) -> ComboBoxListCell {
+    use WidgetState as S;
+    let cb = &r.combo_box;
+    let list = cb.list(S::NONE);
+    let own = surface(
+        &list,
+        [
+            "combo_box.list(NONE).fill",
+            "combo_box.list(NONE).stroke.width",
+            "combo_box.list(NONE).corners",
+            "combo_box.list(NONE).padding.top",
+            "combo_box.list(NONE).padding.right",
+            "combo_box.list(NONE).padding.bottom",
+            "combo_box.list(NONE).padding.left",
+            "combo_box.list(NONE).shadows",
+        ],
+        notes,
+    );
+    let frame = own.or(menu_frame(r, notes));
+    let mut look = |item: &PartStyle, homes: [&'static str; 3]| {
+        let [fill_home, width_home, corners_home] = homes;
+        RowLook {
+            fill: state_fill_at(item, fill_home, notes),
+            line: state_line(item, width_home, notes),
+            radius: if item.from_state.contains(PartStated::CORNERS) {
+                radius_at(item, corners_home, notes)
+            } else {
+                None
+            },
+        }
+    };
+    let hovered = look(
+        &cb.item(S::HOVER),
+        [
+            "combo_box.item(HOVER).fill",
+            "combo_box.item(HOVER).stroke.width",
+            "combo_box.item(HOVER).corners",
+        ],
+    );
+    let pressed = look(
+        &cb.item(S::HOVER | S::PRESSED),
+        [
+            "combo_box.item(HOVER|PRESSED).fill",
+            "combo_box.item(HOVER|PRESSED).stroke.width",
+            "combo_box.item(HOVER|PRESSED).corners",
+        ],
+    );
+    let padding = match cb.row_padding {
+        Some(e) => Sides {
+            values: [Some(e.top), Some(e.right), Some(e.bottom), Some(e.left)],
+            paths: [
+                "combo_box.row_padding.top",
+                "combo_box.row_padding.right",
+                "combo_box.row_padding.bottom",
+                "combo_box.row_padding.left",
+            ],
+        },
+        None => sides(
+            &r.list.row(S::NONE),
+            [
+                "list.row(NONE).padding.top",
+                "list.row(NONE).padding.right",
+                "list.row(NONE).padding.bottom",
+                "list.row(NONE).padding.left",
+            ],
+        ),
+    };
+    ComboBoxListCell {
+        own,
+        frame,
+        hovered,
+        pressed,
+        selection_text: state_text_color(&cb.item_label(S::SELECTED)),
+        padding,
+        max_rows: cb.max_rows,
+    }
+}
+
+/// The sides, top, right, bottom and left, a panel's separator line may lie on: the side egui
+/// paints it on, the panel's edge that faces the content (`egui/src/containers/panel.rs`,
+/// `Panel::show_separator_line`). A status bar lies at the bottom, so its line faces the content
+/// on its top; a toolbar at the top, on its bottom; a side bar on its right where it lies on the
+/// left, on its left where it lies on the right, the side a theme resolved for that direction
+/// states.
+#[derive(Clone, Copy)]
+enum Facing {
+    Top,
+    Bottom,
+    Beside,
+}
+
+impl Facing {
+    fn holds(self, side: usize) -> bool {
+        match self {
+            Self::Top => side == 0,
+            Self::Bottom => side == 2,
+            Self::Beside => side == 1 || side == 3,
+        }
+    }
+}
+
+/// The width and colour of the one side `part`'s per-side stroke draws a line on, where that is
+/// a side `facing` holds; `None` where the stroke is not per side, draws on no side or on more
+/// than one, or on another side, or in a paint with no single colour or an alignment the
+/// connector does not know.
+fn facing_line(part: &PartStyle, facing: Facing) -> Option<(f32, Rgba)> {
+    let Stroke::Complex(sides) = &part.stroke else {
+        return None;
+    };
+    if !part.stated.contains(PartStated::STROKE) || LineAlign::of(sides.align).is_none() {
+        return None;
+    }
+    let mut drawn = [&sides.top, &sides.right, &sides.bottom, &sides.left]
+        .into_iter()
+        .enumerate()
+        .filter(|(_, s)| s.width != 0.0 && !matches!(s.paint, Paint::None));
+    let (side, line) = drawn.next()?;
+    if drawn.next().is_some() || !facing.holds(side) {
+        return None;
+    }
+    line.paint.fallback_color().map(|c| (line.width, rgba(c)))
+}
+
+/// Whether `part` states a per-side stroke that draws a line on no side: no line at all.
+fn no_side_drawn(part: &PartStyle) -> bool {
+    let Stroke::Complex(sides) = &part.stroke else {
+        return false;
+    };
+    part.stated.contains(PartStated::STROKE)
+        && [&sides.top, &sides.right, &sides.bottom, &sides.left]
+            .into_iter()
+            .all(|s| s.width == 0.0 || matches!(s.paint, Paint::None))
+}
+
+/// [`facing_line`] of the panel `panel` (`"sidebar"`, `"toolbar"`, `"status_bar"`), at the side
+/// egui paints its separator on: the contract's read of a panel's line.
+#[cfg(test)]
+pub(crate) fn panel_facing_line(part: &PartStyle, panel: &str) -> Option<(f32, Rgba)> {
+    let facing = match panel {
+        "sidebar" => Facing::Beside,
+        "toolbar" => Facing::Bottom,
+        "status_bar" => Facing::Top,
+        _ => return None,
+    };
+    facing_line(part, facing)
+}
+
+/// A panel part's separator line, with the home of its width: a stroke on every side as one
+/// line, or a line the theme states on the one side `facing` holds ([`facing_line`]), or none
+/// where it states a line on no side (width 0); noted where stated per side otherwise and not
+/// reduced ([`meet_stroke`]).
+fn panel_edge(
+    part: &PartStyle,
+    width_path: &'static str,
+    facing: Facing,
+    notes: &mut Vec<Note>,
+) -> PanelEdge {
+    if let Some((width, color)) = facing_line(part, facing) {
+        return PanelEdge {
+            color: Some(color),
+            width: Some((width, width_path)),
+        };
+    }
+    if no_side_drawn(part) {
+        return PanelEdge {
+            color: None,
+            width: Some((0.0, width_path)),
+        };
+    }
     meet_stroke(part, width_path, notes);
     PanelEdge {
         color: line(part),
@@ -687,15 +1159,7 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
             // a height the item is held to is a row height; a least height alone, a floor
             row_height: item.max_size[1].map(|v| (v, "menu.item(NONE).max_size[1]")),
             min_row_height: item.min_size[1].map(|v| (v, "menu.item(NONE).min_size[1]")),
-            panel_padding: sides(
-                &m.panel(S::NONE),
-                [
-                    "menu.panel(NONE).padding.top",
-                    "menu.panel(NONE).padding.right",
-                    "menu.panel(NONE).padding.bottom",
-                    "menu.panel(NONE).padding.left",
-                ],
-            ),
+            frame: menu_frame(r, notes),
             icon_gap: Some((m.icon_text_gap, "menu.icon_text_gap")),
             size: size(&m.item_label(S::NONE), "menu.item_label(NONE).size_px"),
         },
@@ -733,6 +1197,12 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
                 ],
             ),
             size: size(&i.text(S::NONE), "input.text(NONE).size_px"),
+            line: {
+                let text = i.text(S::NONE);
+                text.stated
+                    .contains(TextStated::LINE_HEIGHT)
+                    .then_some((text.line_height, "input.text(NONE).line_height"))
+            },
             disabled_opacity: opacity_at(i.disabled_opacity, "input.disabled_opacity"),
         },
         checkbox: CheckboxCell {
@@ -791,7 +1261,7 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
             indicator: indicator.min_size[0].map(|v| (v, "checkbox.indicator(NONE).min_size[0]")),
             label_gap: Some((k.label_gap, "checkbox.label_gap")),
             disabled_opacity: opacity_at(k.disabled_opacity, "checkbox.disabled_opacity"),
-            padding: sides(
+            mark_room: MarkRoom::Padding(sides(
                 &indicator,
                 [
                     "checkbox.indicator(NONE).padding.top",
@@ -799,8 +1269,9 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
                     "checkbox.indicator(NONE).padding.bottom",
                     "checkbox.indicator(NONE).padding.left",
                 ],
-            ),
+            )),
         },
+        radio: radio_cell(r, notes),
         tooltip: text(&r.tooltip.text, "tooltip.text.size_px"),
         popover: text(&r.popover.text, "popover.text.size_px"),
         dialog: DialogCell {
@@ -813,6 +1284,7 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
             thumb: thumb(r, notes),
             min_thumb: Some((sb.min_thumb_length, "scrollbar.min_thumb_length")),
             radius: thumb_radius(&sb.thumb(S::NONE), notes),
+            transition: thumb_transition(&sb.thumb(S::NONE), notes),
         },
         slider: SliderCell {
             fill: fill(
@@ -849,7 +1321,7 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
                 state_text_color(&tb.label(S::PRESSED)),
             ],
             // the selected tab's outline is the tab's (the table of homes' `tab.border` rows)
-            outline: outline(
+            outline: tab_outline(
                 &tb.tab(S::SELECTED),
                 [
                     "tab.tab(SELECTED).corners",
@@ -857,6 +1329,7 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
                 ],
                 notes,
             ),
+            selected_line: crate::convert::part_line_widths(&tb.tab(S::SELECTED)),
             state_border: [
                 state_line(&tb.tab(S::HOVER), "tab.tab(HOVER).stroke.width", notes),
                 state_line(&tb.tab(S::PRESSED), "tab.tab(PRESSED).stroke.width", notes),
@@ -876,6 +1349,13 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
                 ],
             ),
             size: size(&tb.label(S::NONE), "tab.label(NONE).size_px"),
+            line: {
+                let label = tb.label(S::NONE);
+                label
+                    .stated
+                    .contains(TextStated::LINE_HEIGHT)
+                    .then_some((label.line_height, "tab.label(NONE).line_height"))
+            },
         },
         sidebar: SidebarCell {
             panel: PanelCell {
@@ -884,7 +1364,12 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
                     &side.item_label(S::NONE),
                     "sidebar.item_label(NONE).size_px",
                 ),
-                edge: panel_edge(&side_box, "sidebar.container(NONE).stroke.width", notes),
+                edge: panel_edge(
+                    &side_box,
+                    "sidebar.container(NONE).stroke.width",
+                    Facing::Beside,
+                    notes,
+                ),
             },
             selection: state_fill(
                 &side.item(S::SELECTED),
@@ -905,7 +1390,12 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
                     &tool.button_label(S::NONE),
                     "toolbar.button_label(NONE).size_px",
                 ),
-                edge: panel_edge(&bar, "toolbar.bar(NONE).stroke.width", notes),
+                edge: panel_edge(
+                    &bar,
+                    "toolbar.bar(NONE).stroke.width",
+                    Facing::Bottom,
+                    notes,
+                ),
             },
             bar_height: bar.min_size[1].map(|v| (v, "toolbar.bar(NONE).min_size[1]")),
             item_gap: tool.item_gap.map(|v| (v, "toolbar.item_gap")),
@@ -943,11 +1433,33 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
                     "toolbar.bar(NONE).padding.left",
                 ],
             ),
+            button_padding: sides(
+                &tool.button(S::NONE),
+                [
+                    "toolbar.button(NONE).padding.top",
+                    "toolbar.button(NONE).padding.right",
+                    "toolbar.button(NONE).padding.bottom",
+                    "toolbar.button(NONE).padding.left",
+                ],
+            ),
+            button_outline: outline(
+                &tool.button(S::NONE),
+                [
+                    "toolbar.button(NONE).corners",
+                    "toolbar.button(NONE).stroke.width",
+                ],
+                notes,
+            ),
         },
         status_bar: PanelCell {
             fill: fill(&r.status_bar.bar, "status_bar.bar.fill", notes),
             text: text(&r.status_bar.label, "status_bar.label.size_px"),
-            edge: panel_edge(&r.status_bar.bar, "status_bar.bar.stroke.width", notes),
+            edge: panel_edge(
+                &r.status_bar.bar,
+                "status_bar.bar.stroke.width",
+                Facing::Top,
+                notes,
+            ),
         },
         list: ListCell {
             selection: state_fill(
@@ -1010,6 +1522,8 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
                     "list.row(NONE).padding.left",
                 ],
             ),
+            grid_shown: l.grid_shown,
+            alternate_rows: l.alternate_rows,
         },
         separator: SeparatorCell {
             color: Some(rgba(r.separator.color)),
@@ -1085,6 +1599,7 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
             ),
             disabled_opacity: opacity_at(cb.disabled_opacity, "combo_box.disabled_opacity"),
         },
+        combo_box_list: combo_box_list(r, notes),
         segmented_control: SegmentedControlCell {
             fill: [
                 fill_at(&sc_track, "segmented_control.track(NONE).fill", notes),
@@ -1198,6 +1713,48 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
     }
 }
 
+/// The unchecked radio button's circle and label, and the sizes both its cells share. Its
+/// corners are read by none, as egui draws a circle, and its dot's colour by the checked cells
+/// alone ([`checked_radio`]).
+fn radio_cell(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CheckboxCell {
+    use WidgetState as S;
+    let k = &r.radio;
+    let indicator = k.indicator(S::NONE);
+    let width = "radio.indicator(NONE).stroke.width";
+    meet_stroke(&indicator, width, notes);
+    let (line, align) = edge(&indicator);
+    let hover = k.indicator(S::HOVER);
+    let press = k.indicator(S::PRESSED);
+    CheckboxCell {
+        fill: [
+            fill_at(&indicator, "radio.indicator(NONE).fill", notes),
+            state_fill_at(&hover, "radio.indicator(HOVER).fill", notes),
+            state_fill_at(&press, "radio.indicator(PRESSED).fill", notes),
+        ],
+        mark: [None; 3],
+        outline: Outline {
+            edge: Edge {
+                radius: None,
+                ..line
+            },
+            paths: ["radio.indicator(NONE).corners", width],
+            align,
+        },
+        state_border: [
+            state_line(&hover, "radio.indicator(HOVER).stroke.width", notes),
+            state_line(&press, "radio.indicator(PRESSED).stroke.width", notes),
+        ],
+        mark_width: [None; 3],
+        label: text(&k.label(S::NONE), "radio.label(NONE).size_px"),
+        indicator: indicator.min_size[0].map(|v| (v, "radio.indicator(NONE).min_size[0]")),
+        label_gap: Some((k.label_gap, "radio.label_gap")),
+        disabled_opacity: opacity_at(k.disabled_opacity, "radio.disabled_opacity"),
+        mark_room: MarkRoom::Dot(
+            k.dot(S::NONE).min_size[0].map(|v| (v, "radio.dot(NONE).min_size[0]")),
+        ),
+    }
+}
+
 /// A role's disabled look: the label's and the fill's values a rule states for the disabled
 /// state, and the role's resting outline that fill is drawn under.
 fn disabled(
@@ -1227,55 +1784,71 @@ fn state_edge(
 }
 
 /// The homes a note names a [`MarkedBox`]'s values by: its fill and outline width at rest, the
-/// hovered and the pressed ones, and its mark's width at rest, hovered and pressed.
+/// hovered and the pressed ones.
 struct MarkedHomes {
     fill: &'static str,
     width: &'static str,
     state_fill: [&'static str; 2],
     state_width: [&'static str; 2],
-    mark_width: [&'static str; 3],
 }
 
-/// The box `flag` marks (`CHECKED`, `INDETERMINATE`): its fill and its outline's width where a
-/// rule states them for the flag; its outline colour, the flag's query's, transparent for one
-/// stated as none (0.8.0 spec §10, rule 2), so the box does not keep the unchecked box's over its
-/// own fill; its mark's width where a rule states it for the flag; and under the pointer and
-/// pressed, each of fill, outline and mark width the combined state's where the theme states it
-/// for `HOVER` or `PRESSED`, else `None`, and the box keeps egui's own treatment of the hover or
-/// the press (0.8.0 spec §2, `from_state`: a connector that keeps its own treatment of one flag
-/// asks the two queries, the flag alone and the combined state asking it; [`stated_for`]).
-fn marked_box(
+/// The check mark's width in the box `flag` marks, at rest, hovered and pressed, each where a
+/// rule states it, by the two queries ([`icon_stated_for`]), with its home of `homes`.
+fn checkmark_widths(
     k: &CheckboxWidget,
     flag: WidgetState,
-    homes: MarkedHomes,
-    notes: &mut Vec<Note>,
-) -> MarkedBox {
+    homes: [&'static str; 3],
+) -> [Read<f32>; 3] {
     use WidgetState as S;
-    let part = k.indicator(flag);
-    // the box at `state | flag`, asking `state`
-    let own = |state: WidgetState| k.indicator(StyleQuery::new(state | flag).asking(state));
-    let stated_fill = |state: WidgetState, home: &'static str, notes: &mut Vec<Note>| {
-        let own = own(state);
-        stated_for(&k.indicator(state), &own, PartStated::FILL)
-            .then(|| fill_at(&own, home, notes))
-            .flatten()
-    };
-    let stated_line = |state: WidgetState, home: &'static str, notes: &mut Vec<Note>| {
-        let own = own(state);
-        stated_for(&k.indicator(state), &own, PartStated::STROKE)
-            .then(|| line_of(&own, home, notes))
-    };
     // the mark's width where a rule states it for `asked`, the query `at`'s asking it
-    let mark_width = |asked: WidgetState, at: WidgetState, home: &'static str| {
+    let width = |asked: WidgetState, at: WidgetState, home: &'static str| {
         let own = k.checkmark(StyleQuery::new(at).asking(asked));
         icon_stated_for(&k.checkmark(asked), &own, IconStated::STROKE_WIDTH)
             .then_some(own.stroke_width)
             .flatten()
             .map(|v| (v, home))
     };
+    let [rest, hover, press] = homes;
+    [
+        width(flag, flag, rest),
+        width(S::HOVER, S::HOVER | flag, hover),
+        width(S::PRESSED, S::PRESSED | flag, press),
+    ]
+}
+
+/// The box `flag` marks (`CHECKED`, `INDETERMINATE`): its fill and its outline's width where a
+/// rule states them for the flag; its outline colour, the flag's query's, transparent for one
+/// stated as none (0.8.0 spec §10, rule 2), so the box does not keep the unchecked box's over its
+/// own fill; its `mark_width` as given; and under the pointer and
+/// pressed, each of fill and outline the combined state's where the theme states it
+/// for `HOVER` or `PRESSED`, else `None`, and the box keeps egui's own treatment of the hover or
+/// the press (0.8.0 spec §2, `from_state`: a connector that keeps its own treatment of one flag
+/// asks the two queries, the flag alone and the combined state asking it; [`stated_for`]).
+/// `indicator` is the box at a query: the check box's, or the radio's circle.
+fn marked_box(
+    indicator: &dyn Fn(StyleQuery) -> PartStyle,
+    flag: WidgetState,
+    mark_width: [Read<f32>; 3],
+    homes: MarkedHomes,
+    notes: &mut Vec<Note>,
+) -> MarkedBox {
+    use WidgetState as S;
+    let part = indicator(flag.into());
+    // the box at `state | flag`, asking `state`
+    let own = |state: WidgetState| indicator(StyleQuery::new(state | flag).asking(state));
+    let stated_fill = |state: WidgetState, home: &'static str, notes: &mut Vec<Note>| {
+        let own = own(state);
+        stated_for(&indicator(state.into()), &own, PartStated::FILL)
+            .then(|| fill_at(&own, home, notes))
+            .flatten()
+    };
+    let stated_line = |state: WidgetState, home: &'static str, notes: &mut Vec<Note>| {
+        let own = own(state);
+        stated_for(&indicator(state.into()), &own, PartStated::STROKE)
+            .then(|| line_of(&own, home, notes))
+    };
     let [hover_fill, press_fill] = homes.state_fill;
     let [hover_width, press_width] = homes.state_width;
-    let [mark_rest, mark_hover, mark_press] = homes.mark_width;
     MarkedBox {
         fill: state_fill_at(&part, homes.fill, notes),
         width: state_line(&part, homes.width, notes).and_then(|line| line.width),
@@ -1289,11 +1862,7 @@ fn marked_box(
             stated_line(S::HOVER, hover_width, notes),
             stated_line(S::PRESSED, press_width, notes),
         ],
-        mark_width: [
-            mark_width(flag, flag, mark_rest),
-            mark_width(S::HOVER, S::HOVER | flag, mark_hover),
-            mark_width(S::PRESSED, S::PRESSED | flag, mark_press),
-        ],
+        mark_width,
     }
 }
 
@@ -1312,8 +1881,17 @@ pub(crate) fn mixed_box(r: &ResolvedTheme, notes: &mut Vec<Note>) -> MixedBox {
     };
     MixedBox {
         look: marked_box(
-            k,
+            &|q| k.indicator(q),
             flag,
+            checkmark_widths(
+                k,
+                flag,
+                [
+                    "checkbox.checkmark(INDETERMINATE).stroke_width",
+                    "checkbox.checkmark(HOVER|INDETERMINATE).stroke_width",
+                    "checkbox.checkmark(PRESSED|INDETERMINATE).stroke_width",
+                ],
+            ),
             MarkedHomes {
                 fill: "checkbox.indicator(INDETERMINATE).fill",
                 width: "checkbox.indicator(INDETERMINATE).stroke.width",
@@ -1325,11 +1903,6 @@ pub(crate) fn mixed_box(r: &ResolvedTheme, notes: &mut Vec<Note>) -> MixedBox {
                     "checkbox.indicator(HOVER|INDETERMINATE).stroke.width",
                     "checkbox.indicator(PRESSED|INDETERMINATE).stroke.width",
                 ],
-                mark_width: [
-                    "checkbox.checkmark(INDETERMINATE).stroke_width",
-                    "checkbox.checkmark(HOVER|INDETERMINATE).stroke_width",
-                    "checkbox.checkmark(PRESSED|INDETERMINATE).stroke_width",
-                ],
             },
             notes,
         ),
@@ -1338,6 +1911,73 @@ pub(crate) fn mixed_box(r: &ResolvedTheme, notes: &mut Vec<Note>) -> MixedBox {
             state_mark(S::HOVER),
             state_mark(S::PRESSED),
         ],
+    }
+}
+
+/// The radio's checked circle, read as the checked check box is, its dot's fill the mark's
+/// colour: at rest `radio.dot(CHECKED)`'s, hovered, pressed and disabled the combined state's
+/// where the theme states one for that state by the two queries ([`stated_for`]).
+fn checked_radio(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CheckedBox {
+    use WidgetState as S;
+    let k = &r.radio;
+    let off_on = StyleQuery::new(S::DISABLED | S::CHECKED).asking(S::DISABLED);
+    let (circle_off, circle_off_on) = (k.indicator(S::DISABLED), k.indicator(off_on));
+    let (label_off, label_off_on) = (k.label(S::DISABLED), k.label(off_on));
+    let state_dot = |state: WidgetState, home: &'static str, notes: &mut Vec<Note>| {
+        let own = k.dot(StyleQuery::new(state | S::CHECKED).asking(state));
+        stated_for(&k.dot(state), &own, PartStated::FILL)
+            .then(|| fill(&own, home, notes))
+            .flatten()
+    };
+    CheckedBox {
+        look: marked_box(
+            &|q| k.indicator(q),
+            S::CHECKED,
+            [None; 3],
+            MarkedHomes {
+                fill: "radio.indicator(CHECKED).fill",
+                width: "radio.indicator(CHECKED).stroke.width",
+                state_fill: [
+                    "radio.indicator(HOVER|CHECKED).fill",
+                    "radio.indicator(PRESSED|CHECKED).fill",
+                ],
+                state_width: [
+                    "radio.indicator(HOVER|CHECKED).stroke.width",
+                    "radio.indicator(PRESSED|CHECKED).stroke.width",
+                ],
+            },
+            notes,
+        ),
+        mark: [
+            fill(&k.dot(S::CHECKED), "radio.dot(CHECKED).fill", notes),
+            state_dot(S::HOVER, "radio.dot(HOVER|CHECKED).fill", notes),
+            state_dot(S::PRESSED, "radio.dot(PRESSED|CHECKED).fill", notes),
+        ],
+        disabled_fill: stated_for(&circle_off, &circle_off_on, PartStated::FILL)
+            .then(|| {
+                fill_at(
+                    &circle_off_on,
+                    "radio.indicator(DISABLED|CHECKED).fill",
+                    notes,
+                )
+            })
+            .flatten(),
+        disabled_mark: state_dot(S::DISABLED, "radio.dot(DISABLED|CHECKED).fill", notes),
+        disabled_border: stated_for(&circle_off, &circle_off_on, PartStated::STROKE).then(|| {
+            (
+                line_of(
+                    &circle_off_on,
+                    "radio.indicator(DISABLED|CHECKED).stroke.width",
+                    notes,
+                ),
+                edge(&circle_off_on).1,
+            )
+        }),
+        disabled_label: if text_stated_for(&label_off, &label_off_on, TextStated::COLOR) {
+            text_color(&label_off_on)
+        } else {
+            state_text_color(&label_off)
+        },
     }
 }
 
@@ -1407,8 +2047,17 @@ pub(crate) fn variant_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> Varian
         },
         checked: CheckedBox {
             look: marked_box(
-                k,
+                &|q| k.indicator(q),
                 S::CHECKED,
+                checkmark_widths(
+                    k,
+                    S::CHECKED,
+                    [
+                        "checkbox.checkmark(CHECKED).stroke_width",
+                        "checkbox.checkmark(HOVER|CHECKED).stroke_width",
+                        "checkbox.checkmark(PRESSED|CHECKED).stroke_width",
+                    ],
+                ),
                 MarkedHomes {
                     fill: "checkbox.indicator(CHECKED).fill",
                     width: "checkbox.indicator(CHECKED).stroke.width",
@@ -1420,14 +2069,10 @@ pub(crate) fn variant_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> Varian
                         "checkbox.indicator(HOVER|CHECKED).stroke.width",
                         "checkbox.indicator(PRESSED|CHECKED).stroke.width",
                     ],
-                    mark_width: [
-                        "checkbox.checkmark(CHECKED).stroke_width",
-                        "checkbox.checkmark(HOVER|CHECKED).stroke_width",
-                        "checkbox.checkmark(PRESSED|CHECKED).stroke_width",
-                    ],
                 },
                 notes,
             ),
+            mark: [None; 3],
             disabled_fill: stated_for(&box_off, &box_off_on, PartStated::FILL)
                 .then(|| {
                     fill_at(
@@ -1460,12 +2105,31 @@ pub(crate) fn variant_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> Varian
                 state_text_color(&label_off)
             },
         },
+        radio: Disabled {
+            border: state_edge(
+                &r.radio.indicator(S::DISABLED),
+                "radio.indicator(DISABLED).stroke.width",
+                notes,
+            ),
+            ..disabled(
+                &r.radio.label(S::DISABLED),
+                &r.radio.indicator(S::DISABLED),
+                "radio.indicator(DISABLED).fill",
+                &r.radio.indicator(S::NONE),
+                notes,
+            )
+        },
+        radio_checked: checked_radio(r, notes),
         input: Disabled {
             text: state_text_color(&i.text(S::DISABLED)),
             fill: state_fill_at(&i.field(S::DISABLED), "input.field(DISABLED).fill", notes),
             outline: None,
             align: LineAlign::Outside,
-            border: None,
+            border: state_edge(
+                &i.field(S::DISABLED),
+                "input.field(DISABLED).stroke.width",
+                notes,
+            ),
         },
         slider_track: state_fill_at(
             &r.slider.track(S::DISABLED),
@@ -1510,11 +2174,49 @@ pub(crate) fn variant_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> Varian
 }
 
 /// A surface's frame reads from its part, each with its home: `<home>.fill`,
-/// `<home>.stroke.width`, `<home>.corners`, `<home>.padding.<side>` and `<home>.shadows`.
+/// `<home>.stroke.width`, `<home>.corners`, `<home>.padding.<side>` and `<home>.shadows`. A
+/// stroke stated per side is the frame's sided lines: the install plugin draws them on the five
+/// surfaces' frames (`shadow::carrier::Surface::lines_drawn`), and a popup's frame notes them
+/// where they are its own (`style::roles`, `popup_frame`).
 fn surface(part: &PartStyle, homes: [&'static str; 8], notes: &mut Vec<Note>) -> SurfaceSource {
+    surface_noting(part, homes, (true, true), notes)
+}
+
+/// [`surface`] of a panel, whose stroke is its separator line ([`panel_edge`]): a line on the
+/// one side `facing` holds is drawn there, and a line on no side is none, so neither is a note of
+/// the panel's frame (`style::frames::panel_like` strokes none); a line on other sides is noted,
+/// as no plugin draws a panel's sided lines.
+fn panel_surface(
+    part: &PartStyle,
+    homes: [&'static str; 8],
+    facing: Facing,
+    notes: &mut Vec<Note>,
+) -> SurfaceSource {
+    let noted = facing_line(part, facing).is_none() && !no_side_drawn(part);
+    surface_noting(part, homes, (noted, false), notes)
+}
+
+/// [`surface`], its stroke noted where egui cannot draw it only where `stroke_noted`, its sides
+/// drawn by the plugin only where `sides_drawn`.
+fn surface_noting(
+    part: &PartStyle,
+    homes: [&'static str; 8],
+    (stroke_noted, sides_drawn): (bool, bool),
+    notes: &mut Vec<Note>,
+) -> SurfaceSource {
     let [fill_home, width, corners, top, right, bottom, left, shadows] = homes;
-    let (edge, align) = edge_at(part, [corners, width], notes);
+    meet_corners(part, corners, notes);
+    // a stroke the install plugin draws side by side is no note (the 0.8.3 spec, E10)
+    let lines = (sides_drawn && crate::shadow::carrier::sided(part)).then(|| {
+        let widths = crate::mapping::edge_strokes_of(part).map(|s| s.map(|s| s.width));
+        (widths, width)
+    });
+    if stroke_noted && lines.is_none() {
+        meet_stroke(part, width, notes);
+    }
+    let (edge, align) = edge(part);
     SurfaceSource {
+        lines,
         fill: fill(part, fill_home, notes),
         stroke: edge.color,
         width: edge.width.map(|v| (v, width)),
@@ -1572,13 +2274,29 @@ pub(crate) fn frame_source(
             homes!("card.container(NONE)"),
             notes,
         ),
-        sidebar: surface(
-            &r.sidebar.container(S::NONE),
-            homes!("sidebar.container(NONE)"),
+        group_box: surface(
+            &r.group_box.container(S::NONE),
+            homes!("group_box.container(NONE)"),
             notes,
         ),
-        toolbar: surface(&r.toolbar.bar(S::NONE), homes!("toolbar.bar(NONE)"), notes),
-        status_bar: surface(&r.status_bar.bar, homes!("status_bar.bar"), notes),
+        sidebar: panel_surface(
+            &r.sidebar.container(S::NONE),
+            homes!("sidebar.container(NONE)"),
+            Facing::Beside,
+            notes,
+        ),
+        toolbar: panel_surface(
+            &r.toolbar.bar(S::NONE),
+            homes!("toolbar.bar(NONE)"),
+            Facing::Bottom,
+            notes,
+        ),
+        status_bar: panel_surface(
+            &r.status_bar.bar,
+            homes!("status_bar.bar"),
+            Facing::Top,
+            notes,
+        ),
         shadow_color: rgba(r.colors.shadow),
         window_margin: r.layout.window_margin,
     }
@@ -1590,11 +2308,109 @@ pub(crate) fn frame_source(
 /// # Errors
 ///
 /// [`focus_ring_source`]'s.
+/// Each state's `$p(<state>).shadows` home of a part asked at the states `$state`, with the
+/// state; with a `$field` named, that one's in place of `shadows`.
+macro_rules! layer_homes {
+    ($p:literal, [$($state:ident),+]) => {
+        layer_homes!($p, "shadows", [$($state),+])
+    };
+    ($p:literal, $field:literal, [$($state:ident),+]) => {
+        [$((WidgetState::$state, concat!($p, "(", stringify!($state), ").", $field))),+]
+    };
+}
+
+/// An inner layer of a part whose label egui draws in the same call as its fill cannot lie
+/// between the two (the 0.8.3 spec, E10, Q8): the push button's body, the drop-down's field and
+/// the expander's header (the widgets crate's `Button`, `ComboBox` and `Expander`). Where one
+/// of those parts states one at a state the widget is drawn in, a [`Note::Unmapped`] at that
+/// state's `shadows`; its outer layers are drawn.
+fn note_inner_layers(r: &ResolvedTheme, notes: &mut Vec<Note>) {
+    let inner = |part: &native_theme::PartStyle| {
+        part.stated.contains(PartStated::SHADOWS)
+            && part
+                .shadows
+                .as_deref()
+                .is_some_and(|layers| layers.iter().any(|layer| layer.inset))
+    };
+    let button = layer_homes!(
+        "button.body",
+        [NONE, HOVER, PRESSED, FOCUS_VISIBLE, CHECKED, DISABLED]
+    );
+    let field = layer_homes!(
+        "combo_box.field",
+        [NONE, HOVER, PRESSED, FOCUS_VISIBLE, OPEN, DISABLED]
+    );
+    let header = layer_homes!("expander.header", [NONE, HOVER, PRESSED, FOCUSED, DISABLED]);
+    for (state, path) in button {
+        if inner(&r.button.body(state)) {
+            push_note(notes, Note::Unmapped { path });
+        }
+    }
+    for (state, path) in field {
+        if inner(&r.combo_box.field(state)) {
+            push_note(notes, Note::Unmapped { path });
+        }
+    }
+    for (state, path) in header {
+        if inner(&r.expander.header(state)) {
+            push_note(notes, Note::Unmapped { path });
+        }
+    }
+}
+
+/// A [`Note::Unmapped`] at the fades of each field that states one whose timing draws no curve,
+/// or one of a property other than its line, the one [`crate::input_frame`] and
+/// [`crate::text_area_frame`] fade: they change it at once. Where a field says nothing of fades,
+/// the same at the transition of each state, one the state takes over from the rest noted there.
+fn note_field_fades(r: &ResolvedTheme, notes: &mut Vec<Note>) {
+    let rest = WidgetState::NONE;
+    let input = layer_homes!(
+        "input.field",
+        "transition",
+        [NONE, HOVER, PRESSED, FOCUSED, DISABLED]
+    );
+    let text_area = layer_homes!(
+        "text_area.field",
+        "transition",
+        [NONE, HOVER, PRESSED, FOCUSED, DISABLED]
+    );
+    let of_input: &dyn Fn(WidgetState) -> PartStyle = &|state| r.input.field(state);
+    let of_text_area: &dyn Fn(WidgetState) -> PartStyle = &|state| r.text_area.field(state);
+    for (homes, of) in [(input, of_input), (text_area, of_text_area)] {
+        let base = of(rest);
+        if base.stated_fades().is_some() {
+            continue;
+        }
+        for (state, path) in homes {
+            let transition = of(state).transition;
+            let own = state == rest || transition != base.transition;
+            if own && crate::Motion::of(r, transition, path).is_err() {
+                push_note(notes, Note::Unmapped { path });
+            }
+        }
+    }
+    for (part, path) in [
+        (r.input.field(rest), "input.field(NONE).fades"),
+        (r.text_area.field(rest), "text_area.field(NONE).fades"),
+    ] {
+        let undrawn = part.stated_fades().unwrap_or_default().iter().any(|fade| {
+            !PartStated::STROKE.contains(fade.properties)
+                || crate::Motion::of(r, Some(fade.transition), path).is_err()
+        });
+        if undrawn {
+            push_note(notes, Note::Unmapped { path });
+        }
+    }
+}
+
 pub(crate) fn sources(
     r: &ResolvedTheme,
     inactive: &ResolvedTheme,
     notes: &mut Vec<Note>,
 ) -> Mapped<Sources> {
+    note_inner_layers(r, notes);
+    crate::popups::note_transitions(r, notes);
+    note_field_fades(r, notes);
     Ok(Sources {
         base: base_source(r, notes),
         cells: cell_source(r, notes),
@@ -1602,6 +2418,7 @@ pub(crate) fn sources(
         frames: frame_source(r, inactive, notes),
         focus_ring: focus_ring_source(r)?,
         part_rings: part_ring_sources(r, notes),
+        carriers: crate::shadow::carrier::CarrierSource::of(r),
     })
 }
 
@@ -1660,6 +2477,10 @@ fn focus_part(
             r.checkbox.indicator(state),
             part_ring_homes!("checkbox.indicator"),
         ),
+        R::Radio => (
+            r.radio.indicator(state),
+            part_ring_homes!("radio.indicator"),
+        ),
         R::Slider => (r.slider.thumb(state), part_ring_homes!("slider.thumb")),
         R::Tab => (r.tab.tab(state), part_ring_homes!("tab.tab")),
         R::Switch => (r.switch.track(state), part_ring_homes!("switch.track")),
@@ -1685,9 +2506,10 @@ fn focus_part(
 
 /// What each role's part ([`focus_part`]) states of its own ring in each variant, asked at
 /// `FOCUSED` for a focus that followed no key press and at `FOCUS_VISIBLE` for one that did (0.8.0
-/// spec §2, `FocusIndicator`), a checked check box's (`Selected`, `SelectedDisabled`) with
-/// `CHECKED`: none where the part states none, the ring where it states one egui can draw, and
-/// where it states one egui cannot draw, none and a [`Note::Unmapped`] at the field's home.
+/// spec §2, `FocusIndicator`), a checked check box's or radio button's (`Selected`,
+/// `SelectedDisabled`) with `CHECKED`: none where the part states none, the ring where it states one egui can draw, and
+/// where it states one egui cannot draw, none and a [`Note::Unmapped`] at the field's home. A line
+/// under the expander's title gives no note: the widgets crate's `Expander` draws it.
 fn part_ring_sources(r: &ResolvedTheme, notes: &mut Vec<Note>) -> crate::style::PartRingSources {
     use crate::plugin::PartRingSource;
     use crate::{Role, RoleVariant};
@@ -1695,7 +2517,7 @@ fn part_ring_sources(r: &ResolvedTheme, notes: &mut Vec<Note>) -> crate::style::
     let mut rings = crate::style::PartRingSources::default();
     for (row, role) in rings.iter_mut().zip(Role::all()) {
         for (slot, variant) in row.iter_mut().zip(crate::roles::VARIANTS) {
-            let checked = *role == Role::Checkbox
+            let checked = matches!(role, Role::Checkbox | Role::Radio)
                 && matches!(
                     variant,
                     RoleVariant::Selected | RoleVariant::SelectedDisabled
@@ -1721,6 +2543,12 @@ fn part_ring_sources(r: &ResolvedTheme, notes: &mut Vec<Note>) -> crate::style::
                 };
                 *ring = match part.focus.as_deref() {
                     None => PartRingSource::None,
+                    Some(_)
+                        if *role == Role::Expander
+                            && super::focus_underline_of(&part).is_some() =>
+                    {
+                        PartRingSource::None
+                    }
                     Some(f) if matches!(f.stroke, Stroke::Complex(_)) => {
                         push_note(
                             notes,
@@ -1739,19 +2567,6 @@ fn part_ring_sources(r: &ResolvedTheme, notes: &mut Vec<Note>) -> crate::style::
                     },
                 };
             }
-        }
-    }
-    // egui has no radio role: a `RadioButton` takes its scope's ring (README, the focus ring),
-    // so a ring the radio's indicator states is not drawn
-    for (focus, path) in [
-        (WidgetState::FOCUSED, "radio.indicator(FOCUSED).focus"),
-        (
-            WidgetState::FOCUS_VISIBLE,
-            "radio.indicator(FOCUS_VISIBLE).focus",
-        ),
-    ] {
-        if r.radio.indicator(focus).stated.contains(PartStated::FOCUS) {
-            push_note(notes, Note::Unmapped { path });
         }
     }
     rings

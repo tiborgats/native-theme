@@ -38,7 +38,7 @@ fn plot_axes(info: WidgetInfo) -> WidgetInfo {
 fn series_colours(info: WidgetInfo) -> WidgetInfo {
     info.not_themeable(
         "series colours",
-        "the model states no chart colours: the connector sets chart_1 to the platform's accent and turns that hue 0.2, 0.4, 0.6 and 0.8 of the way round the wheel for chart_2 to chart_5, at no less than 0.3 saturation (native-theme-gpui/colors.rs, assign_charts). Our gap",
+        "the model states no chart colours: chart_1 to chart_5 are gpui-component's own, its base blue lightened and darkened by 0.2 and 0.4, what Theme::apply_config gives a theme that leaves them out (gpui-component/theme/schema.rs, ThemeColor::apply_config; native-theme-gpui/colors.rs, assign_charts). Our gap",
     )
 }
 
@@ -62,7 +62,7 @@ fn hover(info: WidgetInfo, t: &Theme, guide: Guide) -> WidgetInfo {
             "tooltip bg",
             "popover",
             t.popover,
-            "gpui-component/styled.rs:190",
+            "gpui-component/styled.rs:192",
         ))
         .color(claim(
             "tooltip label",
@@ -73,9 +73,9 @@ fn hover(info: WidgetInfo, t: &Theme, guide: Guide) -> WidgetInfo {
         .not_themeable("draw-in", "on first paint the data draws in over 1000ms on easeOutQuart (theme/mod.rs, PLOT_APPEAR and plot_appear_easing), and the tooltip waits for it; skipped under reduced motion, which this connector forwards from the platform (gpui-base/plot/appear.rs and motion/presence.rs); the page replays it on every visit");
     match guide {
         Guide::Dashed => info.color(claim(
-            "guide line, dashed: border mixed 80% toward foreground",
+            "guide line, dashed: border moved 20 % toward foreground in hue (the shorter way round the circle), saturation, lightness and alpha",
             "border",
-            t.border.mix(t.foreground, 0.8),
+            t.border.mix(t.foreground, 0.2),
             "gpui-component/plot/tooltip.rs:127",
         )),
         Guide::Band => info.color(claim(
@@ -96,19 +96,19 @@ pub fn bar_chart(t: &Theme) -> WidgetInfo {
             "axis labels",
             "muted_foreground",
             t.muted_foreground,
-            "gpui-component/chart/bar_chart.rs:865",
+            "gpui-component/chart/bar_chart.rs:880",
         ))
         .color(claim(
             "axis line",
             "border",
             t.border,
-            "gpui-component/chart/bar_chart.rs:835",
+            "gpui-component/chart/bar_chart.rs:850",
         ))
         .color(claim(
             "grid",
             "chart_grid",
             t.chart_grid,
-            "gpui-component/chart/bar_chart.rs:901",
+            "gpui-component/chart/bar_chart.rs:916",
         ))
         .not_themeable(
             "colour source",
@@ -151,19 +151,19 @@ pub fn line_chart(t: &Theme) -> WidgetInfo {
             "axis labels",
             "muted_foreground",
             t.muted_foreground,
-            "gpui-component/chart/line_chart.rs:441",
+            "gpui-component/chart/line_chart.rs:447",
         ))
         .color(claim(
             "axis line",
             "border",
             t.border,
-            "gpui-component/chart/line_chart.rs:428",
+            "gpui-component/chart/line_chart.rs:434",
         ))
         .color(claim(
             "grid",
             "chart_grid",
             t.chart_grid,
-            "gpui-component/chart/mod.rs:493",
+            "gpui-component/chart/mod.rs:504",
         ))
         .not_themeable(
             "colour source",
@@ -197,8 +197,8 @@ pub fn area_chart(t: &Theme) -> WidgetInfo {
     let info = WidgetInfo::new("AreaChart")
         .color(claim("line", "chart_3", t.chart_3, "showcase"))
         // The showcase asks for the series colour at AREA_FILL_OPACITY, and
-        // upstream paints the fill as given (gpui-base/plot/shape/area.rs:212,
-        // 224).
+        // upstream paints the fill as given (gpui-base/plot/shape/area.rs:192,
+        // 204).
         .color(claim(
             "fill, faded",
             "chart_3",
@@ -221,7 +221,7 @@ pub fn area_chart(t: &Theme) -> WidgetInfo {
             "grid",
             "chart_grid",
             t.chart_grid,
-            "gpui-component/chart/mod.rs:493",
+            "gpui-component/chart/mod.rs:504",
         ))
         .not_themeable(
             "colour source",
@@ -302,8 +302,8 @@ pub fn pie_chart(t: &Theme) -> WidgetInfo {
 /// `chart_bearish` by its own open and close.
 pub fn candlestick_chart(t: &Theme) -> WidgetInfo {
     // Upstream's rule: a candle is bullish only where it closes above its
-    // open (chart/candlestick_chart.rs:368, inside the draw-in reveal,
-    // :340-342).
+    // open (chart/candlestick_chart.rs:422, inside the draw-in reveal,
+    // :394-396).
     let days = |bullish: bool| -> String {
         let days: Vec<&str> = SAMPLE_OHLC
             .iter()
@@ -414,7 +414,7 @@ pub fn radar_chart(t: &Theme) -> WidgetInfo {
             "gpui-component/chart/radar_chart.rs:674",
         ))
         // The halo is the dot's fill, the series colour, at 20%
-        // (gpui-component/plot/tooltip.rs:264).
+        // (gpui-component/plot/tooltip.rs:265).
         .color(claim(
             "first series' hover halo, faded",
             "chart_1",

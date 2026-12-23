@@ -4,12 +4,12 @@
 /// A widget role: the *content* style for one kind of widget.
 ///
 /// **Exactly one variant per widget field of
-/// [`ResolvedTheme`](native_theme::ResolvedTheme)**, `text_area`, `radio` and
+/// [`ResolvedTheme`](native_theme::ResolvedTheme)**, `text_area` and
 /// `menu_bar` aside: a multi-line `TextEdit` is drawn in `Role::Input`, and its own border
 /// reaches it through [`text_area_margin`](crate::text_area_margin) and
-/// [`text_area_frame`](crate::text_area_frame); a `RadioButton` is drawn in its
-/// scope's cell; a menu bar's titles are drawn in `Role::Menu`'s cell with the bar's own
-/// fields.
+/// [`text_area_frame`](crate::text_area_frame); a menu bar's titles are drawn in `Role::Menu`'s
+/// cell with the bar's own fields. And `ComboBoxList`, the open list of `combo_box`, which egui styles apart from the
+/// field (`ComboBox::popup_style`).
 /// When native-theme grows a widget, this enum grows one variant and `mapping.toml`
 /// grows one section; nothing else in this crate's API changes.
 ///
@@ -78,6 +78,16 @@ pub enum Role {
     Expander,
     /// The link: `ResolvedTheme::link`.
     Link,
+    /// The open list of a combo box: `ResolvedTheme::combo_box`'s `list` and `item`, for
+    /// `ComboBox::popup_style`. Its frame is `combo_box.list`'s, each property the menu's panel's,
+    /// then the popover's, where the list states none; where the theme states the list or its
+    /// item, a row has no gap to the next, the padding `combo_box.row_padding`, the hovered and
+    /// pressed look of `combo_box.item` and the text of `list.item_label`, and a chosen row the
+    /// hovered row's fill.
+    ComboBoxList,
+    /// The radio button: `ResolvedTheme::radio`. A `RadioButton` in it has the stated circle,
+    /// its line inside its width, and the stated dot.
+    Radio,
 }
 
 /// Which appearance of a [`Role`] to use.
@@ -93,11 +103,12 @@ pub enum RoleVariant {
     #[default]
     Normal,
     /// The checked appearance of a `Checkbox` or `RadioButton` (which takes no
-    /// selected flag of its own), drawn from `checkbox.indicator(CHECKED)`.
+    /// selected flag of its own), drawn from `checkbox.indicator(CHECKED)` and
+    /// `radio.indicator(CHECKED)`.
     /// Primary buttons, active tabs/segments, and on switches use their
-    /// `Normal` cells via `Button::selected(..)`; every role but `Checkbox`
-    /// has its `Normal` cell as its `Selected` one. A disabled checked control
-    /// uses [`SelectedDisabled`](Self::SelectedDisabled).
+    /// `Normal` cells via `Button::selected(..)`; every role but `Checkbox` and
+    /// `Radio` has its `Normal` cell as its `Selected` one. A disabled checked
+    /// control uses [`SelectedDisabled`](Self::SelectedDisabled).
     Selected,
     /// The platform's disabled appearance, written into `inactive` alongside
     /// the role's `disabled_opacity` as `Visuals::disabled_alpha`, which
@@ -106,11 +117,11 @@ pub enum RoleVariant {
     Disabled,
     /// The disabled appearance of a checked `Checkbox` or `RadioButton`:
     /// `checkbox.indicator(DISABLED | CHECKED)` and
-    /// `checkbox.label(DISABLED)`. Where the theme states no disabled fill for
-    /// a checked box, it keeps its checked fill and checkmark faded by
-    /// `disabled_alpha`; where it states one, the box takes that fill and the
-    /// checkmark the label's disabled colour (or a disabled checkmark colour the
-    /// theme states). Every other role's `SelectedDisabled` cell is its
+    /// `checkbox.label(DISABLED)`, or `radio`'s. Where the theme states no
+    /// disabled fill for a checked box or circle, it keeps its checked fill and
+    /// its mark faded by `disabled_alpha`; where it states one, it takes that
+    /// fill and the mark the label's disabled colour (or a disabled mark colour
+    /// the theme states). Every other role's `SelectedDisabled` cell is its
     /// `Disabled` one.
     SelectedDisabled,
 }
@@ -177,6 +188,10 @@ pub enum Surface {
     /// `CentralPanel` is. Where `window_margin` is `None` (spec §2, *Unstated sizes*) the inner
     /// margin stays `Frame::central_panel`'s own `8` (`egui/src/containers/frame.rs:192`).
     CentralPanel,
+    /// `Frame::show`, as [`Surface::Card`], in `group_box.container(NONE)`: the frame of a box of
+    /// related controls. Its inner margin is the content's room on all four sides; the `group_box`
+    /// of `native-theme-egui-widgets` lays a title in it as the theme states.
+    GroupBox,
 }
 
 /// Which side a `Panel` is anchored to. Exhaustive on purpose: four sides is a closed fact of
@@ -210,7 +225,7 @@ pub enum TextRole {
 }
 
 /// Every `Role`, in declaration order: the layout of the atlas's cells (`SchemeStyles::cells`).
-pub(crate) const ROLES: [Role; 25] = [
+pub(crate) const ROLES: [Role; 27] = [
     Role::Window,
     Role::Button,
     Role::Input,
@@ -236,6 +251,8 @@ pub(crate) const ROLES: [Role; 25] = [
     Role::Card,
     Role::Expander,
     Role::Link,
+    Role::ComboBoxList,
+    Role::Radio,
 ];
 
 impl Role {
@@ -248,7 +265,8 @@ impl Role {
 
     /// The stable identifier used in `mapping.toml` and the generated `src/mapping.md`, e.g.
     /// `"combo_box"`. Equals the corresponding
-    /// [`ResolvedTheme`](native_theme::ResolvedTheme) field name.
+    /// [`ResolvedTheme`](native_theme::ResolvedTheme) field name; `ComboBoxList`'s is the model's
+    /// path of the part, `combo_box.list`.
     #[must_use]
     pub fn key(self) -> &'static str {
         match self {
@@ -277,6 +295,8 @@ impl Role {
             Self::Card => "card",
             Self::Expander => "expander",
             Self::Link => "link",
+            Self::ComboBoxList => "combo_box.list",
+            Self::Radio => "radio",
         }
     }
 
@@ -331,7 +351,7 @@ impl RoleVariant {
 }
 
 /// Every `Surface`, panel sides expanded, in the order of `Surface::key`'s list (spec §4.4).
-pub(crate) const SURFACES: [Surface; 11] = [
+pub(crate) const SURFACES: [Surface; 12] = [
     Surface::Window,
     Surface::WindowTitleBar,
     Surface::Dialog,
@@ -343,10 +363,11 @@ pub(crate) const SURFACES: [Surface; 11] = [
     Surface::Panel(PanelSide::Top),
     Surface::Panel(PanelSide::Bottom),
     Surface::CentralPanel,
+    Surface::GroupBox,
 ];
 
 impl Surface {
-    /// Every surface known to this build, panel sides expanded — 11 entries.
+    /// Every surface known to this build, panel sides expanded — 12 entries.
     #[must_use]
     pub fn all() -> &'static [Self] {
         &SURFACES
@@ -355,7 +376,7 @@ impl Surface {
     /// The stable identifier a `mapping.toml` sink's `surface` names (spec §13.1), one per entry
     /// of [`Surface::all`]: `"window"`, `"window_title_bar"`, `"dialog"`, `"popover"`,
     /// `"tooltip"`, `"card"`, `"panel_left"`, `"panel_right"`, `"panel_top"`,
-    /// `"panel_bottom"`, `"central_panel"`.
+    /// `"panel_bottom"`, `"central_panel"`, `"group_box"`.
     #[must_use]
     pub fn key(self) -> &'static str {
         match self {
@@ -370,6 +391,7 @@ impl Surface {
             Self::Panel(PanelSide::Top) => "panel_top",
             Self::Panel(PanelSide::Bottom) => "panel_bottom",
             Self::CentralPanel => "central_panel",
+            Self::GroupBox => "group_box",
         }
     }
 
@@ -387,6 +409,7 @@ impl Surface {
             Self::Panel(PanelSide::Top) => 8,
             Self::Panel(PanelSide::Bottom) => 9,
             Self::CentralPanel => 10,
+            Self::GroupBox => 11,
         }
     }
 }
@@ -406,7 +429,7 @@ mod tests {
 
     /// The fields of the 0.8.0 `ResolvedTheme` that are no widget: the theme's identity and
     /// context, its global tokens and the application's own tokens.
-    const GLOBAL_FIELDS: [&str; 14] = [
+    const GLOBAL_FIELDS: [&str; 15] = [
         "name",
         "preset",
         "context",
@@ -419,30 +442,65 @@ mod tests {
         "focus_ring",
         "caret",
         "elevations",
+        "marks",
         "custom_colors",
         "custom_metrics",
     ];
 
     /// The widget fields of the 0.8.0 `ResolvedTheme` that are no role of their own, each with
     /// the cell that draws it.
-    const WIDGETS_WITHOUT_A_ROLE: [(&str, &str); 3] = [
+    const WIDGETS_WITHOUT_A_ROLE: [(&str, &str); 8] = [
         (
             "text_area",
             "a multi-line `TextEdit` is drawn in `Role::Input`; its own border reaches it \
              through `text_area_margin` and `text_area_frame`",
         ),
         (
-            "radio",
-            "egui has no radio role: a `RadioButton` is drawn in its scope's cell and takes \
-             its scope's ring; a ring the radio's indicator states is noted unmapped \
-             (`mapping::build`)",
-        ),
-        (
             "menu_bar",
             "a menu bar's titles are drawn in `Role::Menu`'s cell with the bar's own fields \
              (`MenuBarTitles`, `ThemeAtlas::menu_bar_modifier`)",
         ),
+        (
+            "group_box",
+            "egui's group box is `Ui::group`, a frame and no style: the frame is \
+             `Surface::GroupBox`, its title `native-theme-egui-widgets`' `group_box`'s, and its \
+             content is drawn in the scope it stands in",
+        ),
+        (
+            "message",
+            "egui has no message and neither crate of ours draws one: an application's own \
+             reads `message` with the public readers (`fill_of`, `padding_of`, …)",
+        ),
+        (
+            "tag",
+            "egui has no tag and neither crate of ours draws one: an application's own reads \
+             `tag` with the public readers (`fill_of`, `padding_of`, …)",
+        ),
+        (
+            "badge",
+            "egui has no badge and neither crate of ours draws one: an application's own \
+             reads `badge` with the public readers (`fill_of`, `padding_of`, …)",
+        ),
+        (
+            "breadcrumb",
+            "egui has no breadcrumb and neither crate of ours draws one: an application's own \
+             reads `breadcrumb` with the public readers (`fill_of`, `padding_of`, …)",
+        ),
+        (
+            "calendar",
+            "egui has no calendar; the date picker's (the 0.8.3 spec, E19) is a popup in \
+             `Role::Menu`'s cell, as KDE's date field opens a menu, reading `calendar` with the \
+             public readers",
+        ),
     ];
+
+    /// The roles of a part of a widget field rather than of the field, each with its field and
+    /// the reason it is a role of its own.
+    const ROLES_OF_A_PART: [(Role, &str, &str); 1] = [(
+        Role::ComboBoxList,
+        "combo_box",
+        "egui styles a combo box's open list apart from its field (`ComboBox::popup_style`)",
+    )];
 
     /// §4.4: exactly one `Role` per widget field of the 0.8.0 `ResolvedTheme`, and `key()` is
     /// that field's name; a widget field with no role is one of [`WIDGETS_WITHOUT_A_ROLE`],
@@ -472,10 +530,31 @@ mod tests {
             .copied()
             .filter(|k| !GLOBAL_FIELDS.contains(k) && !without.contains(k))
             .collect();
-        let keys: BTreeSet<&str> = Role::all().iter().map(|r| r.key()).collect();
+        let parts: BTreeSet<Role> = ROLES_OF_A_PART.iter().map(|(r, _, _)| *r).collect();
+        let keys: BTreeSet<&str> = Role::all()
+            .iter()
+            .filter(|r| !parts.contains(r))
+            .map(|r| r.key())
+            .collect();
         assert_eq!(keys, fields);
-        assert_eq!(Role::all().len(), 25);
-        assert_eq!(keys.len(), 25, "keys are distinct");
+        for (role, field, reason) in ROLES_OF_A_PART {
+            assert!(
+                keys.contains(field),
+                "{field} is a widget field with a role"
+            );
+            let part = role
+                .key()
+                .strip_prefix(field)
+                .and_then(|p| p.strip_prefix('.'));
+            assert!(
+                part.is_some_and(|p| !p.is_empty() && !p.contains('.')),
+                "{role:?}'s key is `{field}.<part>`"
+            );
+            assert!(!reason.is_empty(), "{role:?} has its reason");
+        }
+        let all_keys: BTreeSet<&str> = Role::all().iter().map(|r| r.key()).collect();
+        assert_eq!(Role::all().len(), 27);
+        assert_eq!(all_keys.len(), 27, "keys are distinct");
         for (i, r) in Role::all().iter().enumerate() {
             assert_eq!(r.index(), i, "{r:?}");
             assert_eq!(ROLES[i], *r);
@@ -507,9 +586,9 @@ mod tests {
         }
     }
 
-    /// §4.4: eleven surfaces, panel sides expanded, with the eleven keys of `Surface::key`.
+    /// §4.4: twelve surfaces, panel sides expanded, with the twelve keys of `Surface::key`.
     #[test]
-    fn surfaces_are_eleven_with_distinct_keys_and_stable_indices() {
+    fn surfaces_are_twelve_with_distinct_keys_and_stable_indices() {
         let keys: Vec<&str> = Surface::all().iter().map(|s| s.key()).collect();
         assert_eq!(
             keys,
@@ -524,7 +603,8 @@ mod tests {
                 "panel_right",
                 "panel_top",
                 "panel_bottom",
-                "central_panel"
+                "central_panel",
+                "group_box"
             ]
         );
         for (i, s) in Surface::all().iter().enumerate() {

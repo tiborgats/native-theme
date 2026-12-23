@@ -1,0 +1,346 @@
+//! The keys of a button-like widget (kde-more.md K177, K178): Space presses the focused widget
+//! and its action runs when Space is released while the widget still has the focus; the focus
+//! leaving while Space holds it, the window losing the focus among the ways, cancels the press
+//! without the action; Escape cancels it too and is used, and the widget keeps the focus, which
+//! egui takes away on Escape (egui-0.38.0 `src/memory/mod.rs`, `Focus::begin_pass`; Qt's
+//! `QAbstractButton::keyPressEvent` and `focusOutEvent`); Enter and Return press nothing and
+//! pass on to the widgets around it (a dialog's default button), except on a push button in a
+//! dialog, which they click on their press (`QPushButton::keyPressEvent`).
+//! egui instead clicks a focused widget that senses clicks on the press of Space or Enter
+//! (egui-0.38.0 `src/context.rs`, `Context::create_widget`), so the widget is added with those
+//! presses out of the pass's input, and the click egui gives a press is handed it on Space's
+//! release.
+
+use native_theme_egui::egui;
+
+/// What Space did to a widget in this pass.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Press {
+    /// Space holds the widget down: it is drawn pressed.
+    pub(crate) held: bool,
+    /// Space was released on the widget, or Enter pressed on one it clicks: its action runs, as
+    /// a click.
+    pub(crate) fired: bool,
+}
+
+/// What Enter does to the focused widget.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Enter {
+    /// Nothing, and it passes on.
+    Passes,
+    /// Its press clicks the widget and is used; a repeat of it passes on, so that a key held
+    /// from before the widget was there clicks nothing.
+    Clicks,
+}
+
+/// The widget that let Enter pass on, in which pass of which viewport.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Passed {
+    viewport: egui::ViewportId,
+    pass: u64,
+    id: Option<egui::Id>,
+}
+
+impl Passed {
+    /// The widget of `ctx` that has the focus.
+    fn now(ctx: &egui::Context) -> Self {
+        Self {
+            viewport: ctx.viewport_id(),
+            pass: ctx.cumulative_pass_nr(),
+            id: ctx.memory(|m| m.focused()),
+        }
+    }
+
+    fn key() -> egui::Id {
+        egui::Id::unique("native-theme-enter-passed")
+    }
+}
+
+/// Takes this pass's press of Enter out of the input of `ctx`, where no widget has used it, one
+/// with no modifier and no repeat (`QDialog::keyPressEvent`); whether there was one. A focused
+/// widget that senses clicks has used it (egui clicks it on Enter, and a field of many lines
+/// takes it), unless it let it pass on ([`add`], [`passing_enter`]); a field of one line has
+/// given the focus up by then.
+pub(crate) fn take_enter(ctx: &egui::Context) -> bool {
+    // reading the focused widget's response at a click beside it takes its focus
+    if !ctx.input(|i| i.key_pressed(egui::Key::Enter)) {
+        return false;
+    }
+    let now = Passed::now(ctx);
+    let used = now
+        .id
+        .and_then(|id| ctx.read_response(id))
+        .is_some_and(|response| response.sense.senses_click())
+        && !lets_enter_pass(ctx);
+    if used {
+        return false;
+    }
+    ctx.input_mut(|i| {
+        let before = i.events.len();
+        i.events.retain(|event| {
+            !matches!(
+                event,
+                egui::Event::Key {
+                    key: egui::Key::Enter,
+                    pressed: true,
+                    repeat: false,
+                    modifiers,
+                    ..
+                } if !modifiers.any()
+            )
+        });
+        i.events.len() < before
+    })
+}
+
+/// Takes the repeats of an Enter that is held down out of this pass's input of `ctx`; whether it
+/// is still held at its end.
+pub(crate) fn drop_held_enter(ctx: &egui::Context) -> bool {
+    ctx.input_mut(|i| {
+        i.events.retain(|event| {
+            !matches!(
+                event,
+                egui::Event::Key {
+                    key: egui::Key::Enter,
+                    pressed: true,
+                    repeat: true,
+                    ..
+                }
+            )
+        });
+        i.keys_down.contains(&egui::Key::Enter)
+    })
+}
+
+/// Adds widget `id`, the next widget `add` adds to `ui`, with this pass's keys read as the
+/// module says. While `id` is disabled or has no focus its keys are egui's and a press held
+/// before is dropped. Space's presses are taken out of the input (the widget used them);
+/// Enter's that `enter` does not use are put back after `add`, where they stood.
+pub(crate) fn add<R>(
+    ui: &mut egui::Ui,
+    id: egui::Id,
+    enter: Enter,
+    add: impl FnOnce(&mut egui::Ui, Press) -> R,
+) -> R {
+    let held_id = id.with("native_theme_space_held");
+    let ctx = ui.ctx().clone();
+    let mut was_held = ctx.data(|d| d.get_temp::<bool>(held_id)).unwrap_or(false);
+    if was_held && ui.is_enabled() && escaped(&ctx) {
+        // Escape cancels the press and the widget keeps the focus, which egui took away at the
+        // pass's start (QAbstractButton::keyPressEvent: the key is used)
+        ctx.memory_mut(|m| m.request_focus(id));
+        ctx.input_mut(|i| i.events.retain(|e| !is_escape(e)));
+        ctx.data_mut(|d| d.remove::<bool>(held_id));
+        return add(ui, Press::default());
+    }
+    if was_held && window_left(&ctx) {
+        // the window lost the focus, or Space's release went elsewhere: the press is cancelled
+        // (QAbstractButton::focusOutEvent)
+        ctx.data_mut(|d| d.remove::<bool>(held_id));
+        was_held = false;
+    }
+    if !ui.is_enabled() || !ctx.memory(|m| m.has_focus(id)) {
+        if was_held {
+            ctx.data_mut(|d| d.remove::<bool>(held_id));
+        }
+        return add(ui, Press::default());
+    }
+    let passed = Passed::now(&ctx);
+    let (press, kept) = ctx.input_mut(|i| take(&mut i.events, was_held, enter));
+    ctx.data_mut(|d| {
+        d.insert_temp(Passed::key(), passed);
+        if press.held {
+            d.insert_temp(held_id, true);
+        } else {
+            d.remove::<bool>(held_id);
+        }
+    });
+    let click = press.fired.then_some(egui::Event::Key {
+        key: egui::Key::Space,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    });
+    if let Some(click) = &click {
+        ctx.input_mut(|i| i.events.push(click.clone()));
+    }
+    let out = add(ui, press);
+    if let Some(click) = &click {
+        ctx.input_mut(|i| {
+            if let Some(at) = i.events.iter().position(|e| e == click) {
+                i.events.remove(at);
+            }
+        });
+    }
+    put_back(&ctx, kept);
+    out
+}
+
+/// A press of Escape with no modifier.
+fn is_escape(event: &egui::Event) -> bool {
+    matches!(
+        event,
+        egui::Event::Key {
+            key: egui::Key::Escape,
+            pressed: true,
+            modifiers,
+            ..
+        } if !modifiers.any()
+    )
+}
+
+/// Whether this pass's input of `ctx` holds an Escape that took the focus away: egui's
+/// `Focus::begin_pass` lets go of the focus on it (egui-0.38.0 `src/memory/mod.rs`).
+fn escaped(ctx: &egui::Context) -> bool {
+    ctx.input(|i| i.events.iter().any(is_escape)) && ctx.memory(|m| m.focused().is_none())
+}
+
+/// Whether the window lost the keyboard's focus in this pass, or Space is no longer down while
+/// this pass holds no release of it: the release went to another window.
+fn window_left(ctx: &egui::Context) -> bool {
+    ctx.input(|i| {
+        let released = i.events.iter().any(|e| {
+            matches!(
+                e,
+                egui::Event::Key {
+                    key: egui::Key::Space,
+                    pressed: false,
+                    ..
+                }
+            )
+        });
+        !i.focused
+            || i.events.contains(&egui::Event::WindowFocused(false))
+            || (!released && !i.keys_down.contains(&egui::Key::Space))
+    })
+}
+
+/// Runs `add` with this pass's presses of Enter out of the input of `ctx`, put back after it
+/// where they stood: the focused widget `add` adds, which egui would click on Enter
+/// (`Context::create_widget`), is not clicked, and the widgets after it still see the key.
+pub(crate) fn passing_enter<R>(ctx: &egui::Context, add: impl FnOnce() -> R) -> R {
+    let kept = ctx.input_mut(|i| {
+        let mut kept = Vec::new();
+        let mut out = Vec::with_capacity(i.events.len());
+        for event in std::mem::take(&mut i.events) {
+            match event {
+                egui::Event::Key {
+                    key: egui::Key::Enter,
+                    pressed: true,
+                    ..
+                } => kept.push((out.len(), event)),
+                other => out.push(other),
+            }
+        }
+        i.events = out;
+        kept
+    });
+    let_enter_pass(ctx);
+    let out = add();
+    put_back(ctx, kept);
+    out
+}
+
+/// Says of the widget of `ctx` that has the focus that it lets this pass's Enter pass on.
+pub(crate) fn let_enter_pass(ctx: &egui::Context) {
+    let passed = Passed::now(ctx);
+    ctx.data_mut(|d| d.insert_temp(Passed::key(), passed));
+}
+
+/// Whether the widget of `ctx` that has the focus lets this pass's Enter pass on.
+pub(crate) fn lets_enter_pass(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp::<Passed>(Passed::key())) == Some(Passed::now(ctx))
+}
+
+/// Puts `kept`, events taken out of the input with the place each stood at among those left,
+/// back at those places.
+fn put_back(ctx: &egui::Context, kept: Vec<(usize, egui::Event)>) {
+    ctx.input_mut(|i| {
+        for (n, (at, event)) in kept.into_iter().enumerate() {
+            let at = at.saturating_add(n).min(i.events.len());
+            i.events.insert(at, event);
+        }
+    });
+}
+
+/// The look a box of a check box or radio button, or a segment, is drawn in this pass, written
+/// into each of `widgets`' interactive entries, since egui draws a focused widget in its pressed entry
+/// (egui-0.38.0 `src/style/widget_visuals.rs`, `Widgets::style`) and the platforms draw a
+/// focus apart from a press: the pressed entry while a pointer button is down on it (`last`,
+/// its response of the last pass) or Space holds it under the pointer; with Space holding it
+/// and the pointer elsewhere, `alone`'s change of the pressed entry, the theme's `PRESSED`
+/// without `HOVER` (Breeze draws the hover line under the pointer only, kde-more.md K178);
+/// else the hovered entry under the pointer, else the resting one.
+pub(crate) fn lay(
+    widgets: &mut egui::style::Widgets,
+    last: Option<&egui::Response>,
+    press: Press,
+    alone: impl FnOnce(egui::style::WidgetVisuals) -> egui::style::WidgetVisuals,
+) {
+    let hovered = last.is_some_and(egui::Response::hovered);
+    let down = last.is_some_and(egui::Response::is_pointer_button_down_on);
+    let drawn = if down || (press.held && hovered) {
+        widgets.active
+    } else if press.held {
+        alone(widgets.active)
+    } else if hovered {
+        widgets.hovered
+    } else {
+        widgets.inactive
+    };
+    widgets.inactive = drawn;
+    widgets.hovered = drawn;
+    widgets.active = drawn;
+}
+
+/// One pass's `events` for a focused widget that Space held (`held`) or not, in order: a press
+/// of Space that is not a repeat holds it, its release while held fires it. Removes Space's
+/// presses, repeats included; takes Enter's presses out with the place each stood at among
+/// the events kept, but for one that clicks (`enter`), which is gone and fires it.
+fn take(
+    events: &mut Vec<egui::Event>,
+    held: bool,
+    enter: Enter,
+) -> (Press, Vec<(usize, egui::Event)>) {
+    let mut press = Press { held, fired: false };
+    let mut kept = Vec::new();
+    let mut out = Vec::with_capacity(events.len());
+    for event in std::mem::take(events) {
+        match &event {
+            egui::Event::Key {
+                key: egui::Key::Space,
+                pressed: true,
+                repeat,
+                ..
+            } => {
+                if !*repeat {
+                    press.held = true;
+                }
+            }
+            egui::Event::Key {
+                key: egui::Key::Space,
+                pressed: false,
+                ..
+            } if press.held => {
+                press.held = false;
+                press.fired = true;
+                out.push(event);
+            }
+            egui::Event::Key {
+                key: egui::Key::Enter,
+                pressed: true,
+                repeat: false,
+                ..
+            } if enter == Enter::Clicks => press.fired = true,
+            egui::Event::Key {
+                key: egui::Key::Enter,
+                pressed: true,
+                ..
+            } => kept.push((out.len(), event)),
+            _ => out.push(event),
+        }
+    }
+    *events = out;
+    (press, kept)
+}

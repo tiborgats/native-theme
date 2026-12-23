@@ -1,4 +1,4 @@
-//! The eleven `Surface` frames (spec §3.4, §4.4, §5.2, §5.6).
+//! The twelve `Surface` frames (spec §3.4, §4.4, §5.2, §5.6).
 //!
 //! Each frame starts from the frame egui builds for that container over the scheme's base
 //! style and sets only the fields its surface's rows state; every other field keeps the
@@ -23,6 +23,7 @@ use crate::{Note, PanelSide, Surface};
 
 /// One surface's reads: its fill, its outline's colour, width and where it lies, its corner
 /// radius, its padding, whether it casts a shadow, and the shadow where the theme states one.
+#[derive(Clone, Copy)]
 pub(crate) struct SurfaceSource {
     pub fill: Option<Rgba>,
     pub stroke: Option<Rgba>,
@@ -32,6 +33,55 @@ pub(crate) struct SurfaceSource {
     pub padding: Sides,
     pub shadow: bool,
     pub drop: Option<DropShadow>,
+    /// Each side's line width, top, right, bottom, left, where the install plugin draws the
+    /// part's stroke side by side (`shadow::carrier::sided`), with the stroke width's home: the
+    /// frame strokes none and its inner margin holds each side's line (the 0.8.3 spec, E10).
+    pub lines: Option<([Option<f32>; 4], &'static str)>,
+}
+
+impl SurfaceSource {
+    /// This surface, each property it does not state `other`'s: the fill, the line's colour
+    /// (with where it lies), its width, the corners, each side of the padding, and the shadow
+    /// (a surface states its shadow where it has a drop shadow or states that it has none).
+    pub(crate) fn or(self, other: Self) -> Self {
+        let (stroke, align) = match self.stroke {
+            Some(c) => (Some(c), self.align),
+            None => (other.stroke, other.align),
+        };
+        let mut padding = self.padding;
+        for ((value, path), (other_value, other_path)) in padding
+            .values
+            .iter_mut()
+            .zip(padding.paths.iter_mut())
+            .zip(other.padding.values.iter().zip(other.padding.paths))
+        {
+            if value.is_none() {
+                *value = *other_value;
+                *path = other_path;
+            }
+        }
+        let (shadow, drop) = if self.drop.is_some() || !self.shadow {
+            (self.shadow, self.drop)
+        } else {
+            (other.shadow, other.drop)
+        };
+        let lines = if self.stroke.is_some() || self.width.is_some() {
+            self.lines
+        } else {
+            self.lines.or(other.lines)
+        };
+        Self {
+            lines,
+            fill: self.fill.or(other.fill),
+            stroke,
+            width: self.width.or(other.width),
+            align,
+            radius: self.radius.or(other.radius),
+            padding,
+            shadow,
+            drop,
+        }
+    }
 }
 
 /// Every surface frame's reads.
@@ -43,6 +93,7 @@ pub(crate) struct FrameSource {
     pub popover: SurfaceSource,
     pub tooltip: SurfaceSource,
     pub card: SurfaceSource,
+    pub group_box: SurfaceSource,
     pub sidebar: SurfaceSource,
     pub toolbar: SurfaceSource,
     pub status_bar: SurfaceSource,
@@ -83,6 +134,32 @@ fn corners_and_padding(f: &mut egui::Frame, s: &SurfaceSource, notes: &mut Vec<N
     f.inner_margin = margin_of(s.padding.paths, f.inner_margin, s.padding.values, notes);
 }
 
+/// Where the install plugin draws the surface's stroke side by side ([`SurfaceSource::lines`]):
+/// no stroke of egui's, and each side's line in the inner margin beside its padding, as a
+/// field's (the 0.8.3 spec, E8, E10), each sum rounded to a whole point, saturating, reported
+/// at the stroke width's home where it saturates.
+fn side_lines(f: &mut egui::Frame, s: &SurfaceSource, notes: &mut Vec<Note>) {
+    let Some(([top, right, bottom, left], path)) = s.lines else {
+        return;
+    };
+    f.stroke = egui::Stroke::NONE;
+    let m = &mut f.inner_margin;
+    for (side, line) in [
+        (&mut m.top, top),
+        (&mut m.right, right),
+        (&mut m.bottom, bottom),
+        (&mut m.left, left),
+    ] {
+        if let Some(w) = line {
+            let sum = f32::from(*side) + w;
+            if saturates_i8(sum) {
+                push_note(notes, Note::ValueSaturated { path });
+            }
+            *side = i8_from_f32_saturating(sum);
+        }
+    }
+}
+
 /// A popup-preset surface — `Dialog`, `Popover`, `Tooltip` (`egui/src/containers/modal.rs:100`,
 /// `egui/src/containers/popup.rs:603`): fill, stroke, radius, the shadow gate and the padding
 /// over `Frame::popup` (`egui/src/containers/frame.rs:214-221`).
@@ -104,6 +181,7 @@ fn popup_like(
         _ => to_shadow(own, shadow_color, s.shadow),
     };
     corners_and_padding(&mut f, s, notes);
+    side_lines(&mut f, s, notes);
     f
 }
 
@@ -114,6 +192,19 @@ fn panel_like(base: &egui::Style, s: &SurfaceSource, notes: &mut Vec<Note>) -> e
     let mut f = egui::Frame::side_top_panel(base);
     fill(&mut f, s);
     corners_and_padding(&mut f, s, notes);
+    drop_shadow(&mut f, s, notes);
+    f
+}
+
+/// A box in the page, `Card` or `GroupBox`, through `Frame::show` (`frame.rs:404`) over
+/// `Frame::group` (`:178-183`), which has no fill and no shadow; the shadow stays `NONE` unless the
+/// part's `shadows` state an outset layer, which is drawn as stated.
+fn group_like(base: &egui::Style, s: &SurfaceSource, notes: &mut Vec<Note>) -> egui::Frame {
+    let mut f = egui::Frame::group(base);
+    fill(&mut f, s);
+    outline(&mut f, s, notes);
+    corners_and_padding(&mut f, s, notes);
+    side_lines(&mut f, s, notes);
     drop_shadow(&mut f, s, notes);
     f
 }
@@ -144,6 +235,7 @@ pub(crate) fn surface_frame_from(
             let mut f = egui::Frame::window(base);
             fill(&mut f, &src.window);
             outline(&mut f, &src.window, notes);
+            side_lines(&mut f, &src.window, notes);
             f
         }
         // `Window::title_frame` (`window.rs:272`): the window frame with the inactive title-bar
@@ -159,17 +251,8 @@ pub(crate) fn surface_frame_from(
         Surface::Dialog => popup_like(base, &src.dialog, src.shadow_color, scheme, notes),
         Surface::Popover => popup_like(base, &src.popover, src.shadow_color, scheme, notes),
         Surface::Tooltip => popup_like(base, &src.tooltip, src.shadow_color, scheme, notes),
-        // `Frame::show` (`frame.rs:404`) over `Frame::group` (`:178-183`), which has no fill and
-        // no shadow; the shadow stays `NONE` unless `card.container(NONE).shadows` states an
-        // outset layer, which is drawn as stated.
-        Surface::Card => {
-            let mut f = egui::Frame::group(base);
-            fill(&mut f, &src.card);
-            outline(&mut f, &src.card, notes);
-            corners_and_padding(&mut f, &src.card, notes);
-            drop_shadow(&mut f, &src.card, notes);
-            f
-        }
+        Surface::Card => group_like(base, &src.card, notes),
+        Surface::GroupBox => group_like(base, &src.group_box, notes),
         Surface::Panel(PanelSide::Left | PanelSide::Right) => panel_like(base, &src.sidebar, notes),
         Surface::Panel(PanelSide::Top) => panel_like(base, &src.toolbar, notes),
         Surface::Panel(PanelSide::Bottom) => panel_like(base, &src.status_bar, notes),
@@ -411,6 +494,35 @@ mod tests {
         assert_eq!(c.inner_margin, own.inner_margin);
         assert_eq!(c.shadow, egui::Shadow::NONE);
         assert_eq!(c.outer_margin, own.outer_margin);
+        Ok(())
+    }
+
+    /// The 0.8.3 spec, E22: `Surface::GroupBox` takes `group_box.container(NONE)` as the card
+    /// takes its own (kde-more.md K112, K114: a 1 px line, corners 5, padding 7, no shadow), and
+    /// is `Frame::group` where the theme states nothing of it.
+    #[test]
+    fn the_group_box_writes_its_container_over_egui_s_group_preset() -> TestResult {
+        let (r, inactive) = themes();
+        let part = r.group_box.container(WidgetState::NONE);
+        let (f, notes) = frame(Surface::GroupBox, &source(&r, &inactive));
+        let fill = stated_fill(&part, "group_box.container(NONE).fill")?;
+        assert_eq!(f.fill, fill);
+        assert_eq!(f.stroke.color, stated_stroke(&part, fill)?);
+        assert_eq!(f.stroke.width, 1.0);
+        assert_eq!(f.corner_radius, egui::CornerRadius::same(5));
+        assert_eq!(f.inner_margin, egui::Margin::same(7));
+        assert_eq!(f.shadow, egui::Shadow::NONE);
+        assert!(notes.is_empty());
+
+        let theme = Theme::preset(Preset::Adwaita);
+        let r = theme.resolve(&ThemeContext::light());
+        assert_eq!(
+            r.group_box.container(WidgetState::NONE),
+            PartStyle::default()
+        );
+        let inactive = theme.resolve(&ThemeContext::light().with_window_active(false));
+        let (f, _) = frame(Surface::GroupBox, &source(&r, &inactive));
+        assert_eq!(f, egui::Frame::group(&base()));
         Ok(())
     }
 

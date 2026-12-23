@@ -16,14 +16,14 @@ use gpui::{
     AnyElement, AvailableSpace, Axis, Context, IntoElement, ParentElement, Pixels, Styled, Window,
     div, prelude::*, px, size,
 };
-use gpui_component::{ActiveTheme as _, IconName, h_flex, v_flex};
+use gpui_component::{ActiveTheme as _, h_flex, v_flex};
 
 use native_theme::icons::IconRole;
 
 use crate::app::Showcase;
 use crate::demo::{
-    self, ButtonKind, ButtonState, DemoButton, ExpanderArrows, ExpanderSpec, InputField,
-    SeparatorKind, SpinnerKind, StepIcons, TypeRole,
+    self, ButtonKind, ButtonState, DemoButton, ExpanderSpec, InputField, SeparatorKind,
+    SpinnerKind, TypeRole,
 };
 use crate::elements;
 use crate::support::{metric, value, with_gap, with_padding};
@@ -72,14 +72,6 @@ const DISABLED_BUTTON: BasicButton = (
     "Disabled",
     ButtonKind::Default,
     ButtonState::Disabled,
-);
-
-/// The toggle button that is off: a plain Button.
-const TOGGLE_OFF: BasicButton = (
-    "basic-toggle-off",
-    "Off",
-    ButtonKind::Bordered,
-    ButtonState::Idle,
 );
 
 /// The icon buttons, as (id, the role whose icon it shows, its name, the
@@ -473,8 +465,14 @@ impl Showcase {
                         ))
                         .into_any_element(),
                     row()
-                        .child(button(TOGGLE_OFF))
-                        .child(demo::toggle_button(ui, cx, "basic-toggle-on", "On"))
+                        .child(demo::toggle_button(
+                            ui,
+                            cx,
+                            "basic-toggle-off",
+                            "Off",
+                            false,
+                        ))
+                        .child(demo::toggle_button(ui, cx, "basic-toggle-on", "On", true))
                         .child(demo::dialog_default_button(
                             ui,
                             cx,
@@ -541,9 +539,10 @@ impl Showcase {
                         &self.basic_select,
                         "Pick a fruit",
                         // At least `combo_box.field(NONE).min_size[0]`, which
-                        // `native_theme_gpui::geometry::select` sets on the trigger inside
-                        // where the theme states it: the box round it too, as
-                        // the iced and egui pages size theirs.
+                        // `widgets::DropDown` (`geometry::select` without the
+                        // theme-drawn widgets) sets on the trigger inside where
+                        // the theme states it: the box round it too, as the
+                        // iced and egui pages size theirs.
                         value(cx, |r| {
                             r.combo_box.field(native_theme::WidgetState::NONE).min_size[0]
                         })
@@ -658,15 +657,15 @@ impl Showcase {
                 demo::number_input(
                     ui,
                     cx,
-                    window,
                     "basic-number",
                     "Sample number",
-                    &self.basic_number_state,
-                    width,
-                    &StepIcons {
-                        up: self.sample_icon(IconName::ChevronUp),
-                        down: self.sample_icon(IconName::ChevronDown),
+                    demo::NumberStates {
+                        input: &self.basic_number_state,
+                        #[cfg(feature = "widgets")]
+                        spin: &self.basic_number_field,
                     },
+                    width,
+                    false,
                 )
                 .into_any_element(),
             ],
@@ -868,13 +867,8 @@ impl Showcase {
                         ],
                         open: self.basic_expanded,
                         width: wide,
+                        #[cfg(feature = "widgets")]
                         gap: widget_gap,
-                        arrows: ExpanderArrows {
-                            leading: self.sample_icon(IconName::ChevronRight),
-                            trailing: self.sample_icon(IconName::ChevronDown),
-                            leading_open: self.sample_icon(IconName::ChevronDown),
-                            trailing_open: self.sample_icon(IconName::ChevronUp),
-                        },
                     },
                     on_expander,
                 )

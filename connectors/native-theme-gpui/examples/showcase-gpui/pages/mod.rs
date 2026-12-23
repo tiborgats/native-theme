@@ -35,8 +35,8 @@ const BADGE_MAX: usize = 99;
 
 /// How far the count a Badge shows for `count` stands past its Button's
 /// right edge: [`BADGE_COUNT_OVERHANG`] per character upstream prints, and
-/// nothing for a dot, which sits inside the Button (`badge.rs:129`), or for
-/// a zero count, which upstream does not draw (`badge.rs:103`). The Feedback
+/// nothing for a dot, which sits inside the Button (`badge.rs:130`), or for
+/// a zero count, which upstream does not draw (`badge.rs:104`). The Feedback
 /// page adds it to `layout.widget_gap` after each Badge, so a count stands
 /// that gap from the next one, as the controls of every other row do.
 pub(crate) fn badge_count_overhang(count: Option<usize>) -> Pixels {

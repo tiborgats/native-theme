@@ -1,0 +1,1389 @@
+//! G7's tests (0.8.3 spec, the gpui part, G7, Tests): list rows and tables,
+//! read from the painted scene on both engines.
+
+use gpui::{Hsla, Window};
+use gpui_component::ActiveTheme as _;
+use gpui_component::table::{Column, ColumnSort, DataTable, TableDelegate, TableState};
+
+use super::*;
+
+/// The table's wrapper's debug selector.
+const TABLE: &str = "table";
+
+/// A table of three rows of two columns, each cell's text underlined, so a
+/// test reads where the text is drawn from its underline on either engine:
+/// a line of text and its underline are one layer (gpui
+/// `text_system/line.rs`, `paint_line`), and official GPUI's test scene
+/// gives a glyph no pixels.
+/// `rows` by `columns` cells 120 wide, the first column fixed at the leading
+/// side where `fixed`.
+struct Cells {
+    rows: usize,
+    columns: usize,
+    fixed: bool,
+}
+
+/// The table [`table_window`] draws.
+const SMALL: Cells = Cells {
+    rows: 3,
+    columns: 2,
+    fixed: false,
+};
+
+impl TableDelegate for Cells {
+    fn columns_count(&self, _: &App) -> usize {
+        self.columns
+    }
+
+    fn rows_count(&self, _: &App) -> usize {
+        self.rows
+    }
+
+    fn column(&self, col_ix: usize, _: &App) -> Column {
+        let column = Column::new(format!("c{col_ix}"), format!("Column {col_ix}")).width(px(120.));
+        if self.fixed && col_ix == 0 {
+            column.fixed_left()
+        } else {
+            column
+        }
+    }
+
+    fn render_td(
+        &mut self,
+        row_ix: usize,
+        col_ix: usize,
+        _: &mut Window,
+        _: &mut gpui::Context<TableState<Self>>,
+    ) -> impl IntoElement {
+        div().underline().child(format!("Cell {row_ix} {col_ix}"))
+    }
+}
+
+/// A window under kde-breeze light drawing a `DataTable` of [`Cells`] with
+/// cell selection on and cell (1, 0) selected, in a [`TableLayer`] where
+/// `layered`.
+fn table_window(cx: &mut TestAppContext, layered: bool) -> &mut VisualTestContext {
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |window, cx| {
+            let state = window.use_keyed_state("table-state", cx, |window, cx| {
+                let mut state = TableState::new(SMALL, window, cx).cell_selectable(true);
+                state.set_selected_cell(1, 0, cx);
+                state
+            });
+            let table = DataTable::new(&state);
+            let table = if layered {
+                TableLayer::new(table).into_any_element()
+            } else {
+                table.into_any_element()
+            };
+            div()
+                .debug_selector(|| TABLE.into())
+                .w(px(300.))
+                .h(px(200.))
+                .child(table)
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    redraw(cx);
+    cx
+}
+
+/// The draw order of the fill component lays over the selected cell
+/// (`table_active`), and of the underlines of the text drawn over that
+/// fill's box: the selected cell's text.
+fn active_and_text(cx: &mut VisualTestContext) -> (Option<u32>, Vec<u32>) {
+    cx.update(|window, cx| {
+        let active = cx.theme().tokens.table_active.color;
+        let fill = scene_quads(window)
+            .into_iter()
+            .find(|q| q.background.as_solid() == Some(active));
+        let text = fill
+            .as_ref()
+            .map(|fill| {
+                scene_read::scene_underlines(window)
+                    .into_iter()
+                    .filter(|u| fill.bounds.contains(&u.bounds.center()))
+                    .map(|u| u.order)
+                    .collect()
+            })
+            .unwrap_or_default();
+        (fill.map(|q| q.order), text)
+    })
+}
+
+/// *Open* 13's trial: in a [`TableLayer`] the selected cell's text is drawn
+/// after the `table_active` fill over it; without it, before, under the
+/// fill, as component paints the fill after the cell's content. gpui draws
+/// by order and, within one order, by kind, a quad before an underline and
+/// a glyph (`scene.rs`, `PrimitiveKind`, `Scene::batches`): text at the
+/// fill's order is drawn above it.
+#[gpui::test]
+fn a_selected_cells_text_lies_above_its_fill_in_one_layer(cx: &mut TestAppContext) {
+    let bare = table_window(cx, false);
+    let (fill, text) = active_and_text(bare);
+    assert!(
+        fill.is_some() && !text.is_empty(),
+        "no selected cell's fill and text drawn: {fill:?} {text:?}"
+    );
+    assert!(
+        text.iter().all(|&t| Some(t) < fill),
+        "without the layer the text {text:?} is not under the fill {fill:?}, so the trial proves nothing"
+    );
+    let layered = table_window(cx, true);
+    let (fill, text) = active_and_text(layered);
+    assert!(
+        fill.is_some() && !text.is_empty(),
+        "no selected cell's fill and text drawn in the layer: {fill:?} {text:?}"
+    );
+    assert!(
+        text.iter().all(|&t| Some(t) >= fill),
+        "in the layer the text {text:?} is not drawn after the fill {fill:?}"
+    );
+}
+
+/// *Open* 13's trial, the table's own order: in a [`TableLayer`] scrolled
+/// down and across, under kde-breeze light, every cell's text that shows
+/// lies inside the rows' viewport, below the header, and inside the
+/// scrolled columns' one, clear of the fixed column; and a box painted
+/// after the table over it, as a bar floating over a table or a sheet over
+/// it is, is drawn after every text of it.
+#[gpui::test]
+fn a_layered_tables_text_ends_at_its_header_and_fixed_column(cx: &mut TestAppContext) {
+    use gpui_base::ScrollbarHandle as _;
+    const OVER: &str = "over";
+    let held: Rc<RefCell<Option<Entity<TableState<Cells>>>>> = Rc::default();
+    let kept = held.clone();
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |window, cx| {
+            let state = window.use_keyed_state("table-state", cx, |window, cx| {
+                let cells = Cells {
+                    rows: 20,
+                    columns: 4,
+                    fixed: true,
+                };
+                let mut state = TableState::new(cells, window, cx).cell_selectable(true);
+                state.set_selected_cell(2, 1, cx);
+                state
+            });
+            *kept.borrow_mut() = Some(state.clone());
+            div()
+                .debug_selector(|| TABLE.into())
+                .relative()
+                .w(px(300.))
+                .h(px(160.))
+                .child(TableLayer::new(
+                    DataTable::new(&state).scrollbar_visible(false, false),
+                ))
+                .child(
+                    div()
+                        .debug_selector(|| OVER.into())
+                        .absolute()
+                        .top(px(60.))
+                        .left_0()
+                        .w(px(300.))
+                        .h(px(40.))
+                        .bg(gpui::red()),
+                )
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    let state = held.borrow().clone();
+    let Some(state) = state else {
+        panic!("the table was not built");
+    };
+    cx.update(|_, cx| {
+        let table = state.read(cx);
+        table
+            .vertical_scroll_handle
+            .set_offset(gpui::point(px(0.), px(-50.)));
+        table
+            .horizontal_scroll_handle
+            .set_offset(gpui::point(px(-60.), px(0.)));
+    });
+    redraw(cx);
+    redraw(cx);
+    let (rows, columns) = cx.update(|_, cx| {
+        let table = state.read(cx);
+        (
+            table.vertical_scroll_handle.viewport_bounds(),
+            table.horizontal_scroll_handle.viewport_bounds(),
+        )
+    });
+    let over = bounds(cx, OVER);
+    let (shown, fill) = cx.update(|window, _| {
+        let scale = window.scale_factor();
+        let shown: Vec<_> = scene_read::scene_underlines(window)
+            .into_iter()
+            .filter_map(|u| {
+                let seen = u.bounds.intersect(&u.content_mask.bounds);
+                (!seen.is_empty()).then_some((seen, u.order))
+            })
+            .collect();
+        let fill = scene_quads(window)
+            .into_iter()
+            .find(|q| q.bounds == over.scale(scale))
+            .map(|q| q.order);
+        (shown, fill)
+    });
+    assert!(!shown.is_empty(), "no cell's text shows");
+    let scale = cx.update(|window, _| window.scale_factor());
+    let (rows, columns) = (rows.scale(scale), columns.scale(scale));
+    let fixed_cells = shown
+        .iter()
+        .filter(|(seen, _)| seen.right() <= columns.left())
+        .count();
+    assert!(
+        fixed_cells > 0,
+        "no text shows in the fixed column, so the test proves nothing: {columns:?} {shown:?}"
+    );
+    for (seen, _) in &shown {
+        assert!(
+            seen.top() >= rows.top(),
+            "a cell's text {seen:?} shows above the rows' viewport {rows:?}, over the header"
+        );
+        assert!(
+            seen.right() <= columns.left() || seen.left() >= columns.left(),
+            "a cell's text {seen:?} crosses into the fixed column, left of {columns:?}"
+        );
+    }
+    assert!(fill.is_some(), "the box over the table was not painted");
+    let under = shown
+        .iter()
+        .filter(|(seen, _)| seen.intersects(&over.scale(scale)))
+        .map(|&(_, order)| order)
+        .collect::<Vec<_>>();
+    assert!(
+        !under.is_empty() && under.iter().all(|&order| Some(order) < fill),
+        "the text {under:?} under the box is not drawn before it, at {fill:?}"
+    );
+}
+
+/// The debug selectors of [`Parted`]'s cells' content, by row and column.
+const PARTED_CELLS: [[&str; 2]; 3] = [
+    ["cell-0-0", "cell-0-1"],
+    ["cell-1-0", "cell-1-1"],
+    ["cell-2-0", "cell-2-1"],
+];
+
+/// The debug selectors [`TableParts::head_cell`] gives its cells, by
+/// column.
+const PARTED_HEADS: [&str; 2] = ["native-head-cell-0", "native-head-cell-1"];
+
+/// How [`parted_window`] draws its table: the first column sorted by
+/// `sorted`, every header cell sorting where `sorting`, each click on one
+/// counted in `sorts`; the columns' own paddings `paddings`; every section a
+/// selected column's where `selected_head`; the row `selected_row`
+/// selected, in a view with the focus where `focused`; the header row
+/// `header_row_height` tall where given; the table without component's
+/// border where `borderless`; a filled box over each header's text where
+/// `boxed_head`. The table's state is kept in `held`.
+#[derive(Clone, Default)]
+struct PartedOptions {
+    held: Rc<RefCell<Option<Entity<TableState<Parted>>>>>,
+    sorted: Option<ColumnSort>,
+    sorting: bool,
+    sorts: Rc<std::cell::Cell<usize>>,
+    paddings: Option<gpui::Edges<Pixels>>,
+    selected_head: bool,
+    selected_row: Option<usize>,
+    focused: bool,
+    header_row_height: Option<Pixels>,
+    borderless: bool,
+    boxed_head: bool,
+    /// Where given, the weight each header's text is laid in, as a probe in
+    /// it reads it.
+    head_weights: Option<Rc<RefCell<Vec<gpui::FontWeight>>>>,
+}
+
+/// A table of three rows of two columns 120 wide drawn through
+/// [`TableParts`] as its [`PartedOptions`] say.
+struct Parted {
+    parts: TableParts,
+    options: PartedOptions,
+}
+
+impl TableDelegate for Parted {
+    fn columns_count(&self, _: &App) -> usize {
+        2
+    }
+
+    fn rows_count(&self, _: &App) -> usize {
+        3
+    }
+
+    fn column(&self, col_ix: usize, _: &App) -> Column {
+        let column = Column::new(format!("c{col_ix}"), format!("Column {col_ix}")).width(px(120.));
+        match self.options.paddings {
+            Some(paddings) => column.paddings(paddings),
+            None => column,
+        }
+    }
+
+    fn render_th(
+        &mut self,
+        col_ix: usize,
+        _: &mut Window,
+        _: &mut gpui::Context<TableState<Self>>,
+    ) -> impl IntoElement {
+        let o = &self.options;
+        let cell = self
+            .parts
+            .head_cell(
+                col_ix,
+                div()
+                    .children(o.boxed_head.then(|| div().size(px(6.)).bg(gpui::red())))
+                    .children(o.head_weights.clone().map(|seen| {
+                        gpui::canvas(
+                            move |_, window, _| {
+                                seen.borrow_mut().push(window.text_style().font_weight);
+                            },
+                            |_, _, _, _| {},
+                        )
+                        .size(px(1.))
+                    }))
+                    .child(format!("Column {col_ix}")),
+            )
+            .sorted(o.sorted.filter(|_| col_ix == 0))
+            .last(col_ix == 1)
+            .selected(o.selected_head);
+        let cell = match o.paddings {
+            Some(paddings) => cell.paddings(paddings),
+            None => cell,
+        };
+        if o.sorting {
+            let sorts = o.sorts.clone();
+            cell.on_sort(move |_, _, _| sorts.set(sorts.get() + 1))
+        } else {
+            cell
+        }
+    }
+
+    fn render_tr(
+        &mut self,
+        row_ix: usize,
+        _: &mut Window,
+        _: &mut gpui::Context<TableState<Self>>,
+    ) -> gpui::Stateful<gpui::Div> {
+        self.parts.row(
+            row_ix,
+            div().id(("row", row_ix)),
+            self.options.selected_row == Some(row_ix),
+        )
+    }
+
+    fn render_td(
+        &mut self,
+        row_ix: usize,
+        col_ix: usize,
+        _: &mut Window,
+        _: &mut gpui::Context<TableState<Self>>,
+    ) -> impl IntoElement {
+        let name = PARTED_CELLS[row_ix][col_ix];
+        let cell = self.parts.cell(
+            div()
+                .debug_selector(move || name.into())
+                .child(format!("Cell {row_ix} {col_ix}")),
+            self.options.selected_row == Some(row_ix),
+        );
+        match self.options.paddings {
+            Some(paddings) => cell.paddings(paddings),
+            None => cell,
+        }
+    }
+}
+
+/// kde-breeze light with `edit` applied, and a window drawing a
+/// `DataTable` of [`Parted`] under it in a [`TableLayer`], as `options`
+/// say.
+fn parted_window(
+    cx: &mut TestAppContext,
+    edit: impl FnOnce(&mut native_theme::ResolvedTheme),
+    options: PartedOptions,
+) -> (native_theme::ResolvedTheme, &mut VisualTestContext) {
+    parted_window_in(cx, edit, options, true)
+}
+
+/// [`parted_window`], the table in a [`TableLayer`] where `layered`.
+fn parted_window_in(
+    cx: &mut TestAppContext,
+    edit: impl FnOnce(&mut native_theme::ResolvedTheme),
+    options: PartedOptions,
+    layered: bool,
+) -> (native_theme::ResolvedTheme, &mut VisualTestContext) {
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    edit(&mut r);
+    let parts = TableParts::new(&r, gpui_component::Size::default());
+    assert!(
+        parts.is_ok(),
+        "the table's parts map: {:?}",
+        parts.as_ref().err()
+    );
+    let Ok(parts) = parts else {
+        panic!("the table's parts do not map");
+    };
+    let parts = parts
+        .header_row_height(options.header_row_height)
+        .view_focused(options.focused);
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |window, cx| {
+            let parts = parts.clone();
+            let options = options.clone();
+            let header = options.header_row_height;
+            let held = options.held.clone();
+            let bordered = !options.borderless;
+            let state = window.use_keyed_state("parted", cx, |window, cx| {
+                TableState::new(Parted { parts, options }, window, cx)
+            });
+            *held.borrow_mut() = Some(state.clone());
+            let table = DataTable::new(&state).bordered(bordered);
+            let table = match header {
+                Some(height) => table.header_row_height(height),
+                None => table,
+            };
+            let table = if layered {
+                TableLayer::new(table).into_any_element()
+            } else {
+                table.into_any_element()
+            };
+            div()
+                .debug_selector(|| TABLE.into())
+                .w(px(300.))
+                .h(px(200.))
+                .child(table)
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    redraw(cx);
+    (r, cx)
+}
+
+/// [`PartedOptions`] for a table whose first column is sorted by `sorted`,
+/// every header cell sorting where `sorting`.
+fn sorting(sorted: Option<ColumnSort>, sorting: bool) -> PartedOptions {
+    PartedOptions {
+        sorted,
+        sorting,
+        ..PartedOptions::default()
+    }
+}
+
+/// `b` grown by component's cell padding at the default size, the whole of
+/// the cell whose content it is.
+fn whole_cell(b: Bounds<Pixels>) -> Bounds<Pixels> {
+    let pad = gpui_component::Size::default().table_cell_padding();
+    Bounds::from_corners(
+        point(b.left() - pad.left, b.top() - pad.top),
+        point(b.right() + pad.right, b.bottom() + pad.bottom),
+    )
+}
+
+/// The quads painted inside `b`, in device pixels.
+fn quads_within(cx: &mut VisualTestContext, b: Bounds<Pixels>) -> Vec<gpui::Quad> {
+    cx.update(|window, _| {
+        let b = b.scale(window.scale_factor());
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| b.contains(&q.bounds.center()))
+            .collect()
+    })
+}
+
+/// A cell's grid line down its right edge: a box 1 px wide filled in
+/// `colour` at the cell's right edge.
+fn right_line(cx: &mut VisualTestContext, cell: Bounds<Pixels>, colour: Hsla) -> bool {
+    let whole = whole_cell(cell);
+    let scale = cx.update(|window, _| window.scale_factor());
+    quads_within(cx, whole).iter().any(|q| {
+        q.background.as_solid() == Some(colour)
+            && q.bounds.right() == whole.right().scale(scale)
+            && q.bounds.size.width == px(1.).scale(scale)
+    })
+}
+
+/// A row's line along its lower edge: a border in `colour` under the
+/// cell's middle.
+fn lower_line(cx: &mut VisualTestContext, cell: Bounds<Pixels>, colour: Hsla) -> bool {
+    let scale = cx.update(|window, _| window.scale_factor());
+    let middle = cell.center().scale(scale);
+    cx.update(|window, _| {
+        scene_quads(window).iter().any(|q| {
+            q.border_widths.bottom.0 > 0. && q.border_color == colour && q.bounds.contains(&middle)
+        })
+    })
+}
+
+/// kde-breeze light states the grid shown (K75): every body cell has a line
+/// down its right edge in `list.grid_color` and its row one along its lower
+/// edge, component's; with `list.grid_shown` patched to `false` neither,
+/// and with it unstated the row's line alone, as component draws it.
+#[gpui::test]
+fn the_grid_follows_grid_shown(cx: &mut TestAppContext) {
+    let kde = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(kde.list.grid_shown, Some(true), "K75");
+    let grid = crate::hsla(kde.list.grid_color);
+    for (shown, right, lower) in [
+        (Some(true), true, true),
+        (Some(false), false, false),
+        (None, false, true),
+    ] {
+        let (_, cx) = parted_window(cx, |r| r.list.grid_shown = shown, sorting(None, false));
+        for row in PARTED_CELLS {
+            for name in row {
+                let cell = bounds(cx, name);
+                assert_eq!(
+                    right_line(cx, cell, grid),
+                    right,
+                    "{shown:?}: the line down {name}'s right edge"
+                );
+                assert_eq!(
+                    lower_line(cx, cell, grid),
+                    lower,
+                    "{shown:?}: the line along {name}'s row"
+                );
+            }
+        }
+    }
+}
+
+/// Stripes where `list.alternate_rows` is stated `true` alone: not under
+/// kde-breeze (K76), nor where it is unstated.
+#[test]
+fn stripes_only_where_stated_true() {
+    let kde = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(kde.list.alternate_rows, Some(false), "K76");
+    for (alternate, striped) in [(Some(false), false), (None, false), (Some(true), true)] {
+        let mut r = kde.clone();
+        r.list.alternate_rows = alternate;
+        let parts = TableParts::new(&r, gpui_component::Size::default());
+        assert_eq!(
+            parts.map(|p| p.stripes()).ok(),
+            Some(striped),
+            "{alternate:?}"
+        );
+    }
+}
+
+/// kde-breeze points the sort arrow up for an ascending sort and down for a
+/// descending one (K47); patched to `list.ascending_arrow_up` false, the
+/// other way. Only the sorted column has an arrow: one in
+/// `list.sort_arrow`'s colour on GPUI Fast, read from its painted path.
+#[gpui::test]
+fn the_sort_arrow_points_up_for_ascending_under_kde(cx: &mut TestAppContext) {
+    use gpui_base::Placement;
+    let kde = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(kde.list.ascending_arrow_up, Some(true), "K47");
+    for (up, sort, want) in [
+        (true, ColumnSort::Ascending, Some(Placement::Top)),
+        (true, ColumnSort::Descending, Some(Placement::Bottom)),
+        (false, ColumnSort::Ascending, Some(Placement::Bottom)),
+        (false, ColumnSort::Descending, Some(Placement::Top)),
+        (true, ColumnSort::Default, None),
+    ] {
+        let mut r = kde.clone();
+        r.list.ascending_arrow_up = Some(up);
+        let parts = TableParts::new(&r, gpui_component::Size::default());
+        let way = parts
+            .ok()
+            .and_then(|p| p.head_cell(0, "c").sorted(Some(sort)).way());
+        assert_eq!(way, want, "ascending up {up}, {sort:?}");
+    }
+    let (_, cx) = parted_window(cx, |_| {}, sorting(Some(ColumnSort::Ascending), true));
+    let arrow = bounds(cx, "native-sort-arrow");
+    let first = whole_cell(bounds(cx, PARTED_HEADS[0]));
+    assert!(
+        first.contains(&arrow.center()),
+        "the arrow {arrow:?} is not in the sorted column's header {first:?}"
+    );
+    #[cfg(feature = "gpui-fast")]
+    {
+        let colour = crate::hsla(kde.list.sort_arrow(native_theme::WidgetState::NONE).color);
+        let second = whole_cell(bounds(cx, PARTED_HEADS[1]));
+        let paths = cx.update(|window, _| super::scene_read::scene_paths(window));
+        let scale = cx.update(|window, _| window.scale_factor());
+        let inside = |b: Bounds<Pixels>| {
+            paths
+                .iter()
+                .filter(|(p, _)| b.scale(scale).contains(&p.center()))
+                .map(|(_, c)| *c)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            inside(first),
+            vec![Some(colour)],
+            "the sorted column's arrow in list.sort_arrow's colour"
+        );
+        assert!(inside(second).is_empty(), "an arrow on the unsorted column");
+    }
+}
+
+/// kde-breeze light's header: every cell filled `list.header(NONE)` over
+/// its whole box and ended at its right edge by `list.header_separator`'s
+/// fill; under the pointer a sorting cell takes `list.header(HOVER)`'s fill
+/// and a cell that does not sort keeps its own, as Qt shows the states only
+/// on a clickable section.
+#[gpui::test]
+fn the_header_answers_the_pointer_only_where_it_sorts(cx: &mut TestAppContext) {
+    let kde = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let fill = |s: native_theme::WidgetState| {
+        crate::fill_of(&kde.list.header(s), "list.header")
+            .ok()
+            .flatten()
+    };
+    let separator = crate::fill_of(
+        &kde.list.header_separator(native_theme::WidgetState::NONE),
+        "list.header_separator",
+    )
+    .ok()
+    .flatten();
+    let (Some(rest), Some(hovered), Some(separator)) = (
+        fill(native_theme::WidgetState::NONE),
+        fill(native_theme::WidgetState::HOVER),
+        separator,
+    ) else {
+        panic!("kde-breeze states the header's fills and its separator");
+    };
+    assert_ne!(rest, hovered, "precondition: the hovered fill differs");
+    for sortable in [true, false] {
+        let (_, cx) = parted_window(cx, |_| {}, sorting(None, sortable));
+        let sorting = sortable;
+        let scale = cx.update(|window, _| window.scale_factor());
+        let head = whole_cell(bounds(cx, PARTED_HEADS[0]));
+        // The fill over the cell's whole width from its top left corner, down
+        // to the header's line along its lower edge.
+        let filled = |cx: &mut VisualTestContext, colour: Hsla| {
+            let whole = head.scale(scale);
+            quads_within(cx, head).iter().any(|q| {
+                q.background.as_solid() == Some(colour)
+                    && q.bounds.origin == whole.origin
+                    && q.bounds.size.width == whole.size.width
+            })
+        };
+        assert!(filled(cx, rest), "sorting {sorting}: the header at rest");
+        let line = quads_within(cx, head).iter().any(|q| {
+            q.background.as_solid() == Some(separator)
+                && q.bounds.right() == head.right().scale(scale)
+        });
+        assert!(line, "sorting {sorting}: the separator at the right edge");
+        cx.simulate_mouse_move(head.center(), None, Modifiers::default());
+        redraw(cx);
+        // Past `list.header`'s transition.
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(400));
+        cx.update(|window, cx| window.simulate_next_frame(cx));
+        redraw(cx);
+        assert_eq!(
+            filled(cx, hovered),
+            sorting,
+            "sorting {sorting}: the hovered fill"
+        );
+    }
+}
+
+/// `list.*`'s query for a table at `state`, as [`TableParts`] asks it.
+fn table_query(state: native_theme::WidgetState) -> native_theme::ListQuery {
+    native_theme::ListQuery::new(state).variant(native_theme::ListKind {
+        variant: native_theme::ListVariant::Table,
+        alternate: false,
+    })
+}
+
+/// `part`'s stated fill, which kde-breeze states for `what`.
+fn stated_fill(part: &native_theme::PartStyle, what: &str) -> Hsla {
+    let fill = crate::fill_of(part, "list").ok().flatten();
+    let Some(fill) = fill else {
+        panic!("kde-breeze states {what}'s fill");
+    };
+    fill
+}
+
+/// The quads filled `colour` whose box holds the centre of `b`.
+fn filled_over(cx: &mut VisualTestContext, b: Bounds<Pixels>, colour: Hsla) -> Vec<gpui::Quad> {
+    cx.update(|window, _| {
+        let at = b.center().scale(window.scale_factor());
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| q.background.as_solid() == Some(colour) && q.bounds.contains(&at))
+            .collect()
+    })
+}
+
+/// The quads in device pixels filled `colour` that end at `right`, a
+/// vertical line's, across the middle of `head`'s height.
+fn lines_ending_at(
+    cx: &mut VisualTestContext,
+    head: Bounds<Pixels>,
+    right: gpui::ScaledPixels,
+    colour: Hsla,
+) -> Vec<gpui::Quad> {
+    cx.update(|window, _| {
+        let middle = head.center().y.scale(window.scale_factor());
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| {
+                q.background.as_solid() == Some(colour)
+                    && q.bounds.right() == right
+                    && q.bounds.top() <= middle
+                    && q.bounds.bottom() >= middle
+            })
+            .collect()
+    })
+}
+
+/// G7 review, must 1 and Qt's order: a click anywhere on a header cell
+/// sorts, inside component's padding round its content too, and selects no
+/// column, as a `QTableView` with sorting on does not
+/// (`QTableView::setSortingEnabled`).
+#[gpui::test]
+fn a_click_in_a_header_cells_padding_sorts_and_selects_no_column(cx: &mut TestAppContext) {
+    let options = sorting(None, true);
+    let (sorts, held) = (options.sorts.clone(), options.held.clone());
+    let (_, cx) = parted_window(cx, |_| {}, options);
+    let content = bounds(cx, PARTED_HEADS[0]);
+    let pad = gpui_component::Size::default().table_cell_padding();
+    assert!(
+        pad.left > px(1.) && pad.top > px(1.),
+        "precondition: component pads a header cell"
+    );
+    let in_padding = [
+        point(content.left() - pad.left / 2., content.center().y),
+        point(content.center().x, content.top() - pad.top / 2.),
+    ];
+    for at in in_padding {
+        cx.simulate_click(at, Modifiers::default());
+        redraw(cx);
+    }
+    assert_eq!(sorts.get(), 2, "a click in the cell's padding sorts");
+    let state = held.borrow().clone();
+    let Some(state) = state else {
+        panic!("the table was not built");
+    };
+    assert_eq!(
+        cx.update(|_, cx| state.read(cx).selected_col()),
+        None,
+        "a sorting click selected the column"
+    );
+}
+
+/// K212: a press on a sorting header cell focuses the table. (The right
+/// button's opens component's menu, which takes the focus.)
+#[gpui::test]
+fn a_press_on_the_header_focuses_the_table(cx: &mut TestAppContext) {
+    use gpui::{Focusable as _, MouseButton};
+    let options = sorting(None, true);
+    let held = options.held.clone();
+    let (_, cx) = parted_window(cx, |_| {}, options);
+    let head = bounds(cx, PARTED_HEADS[0]).center();
+    let state = held.borrow().clone().expect("the table was built");
+    let focus = cx.update(|_, cx| state.focus_handle(cx));
+    for button in [MouseButton::Left, MouseButton::Middle] {
+        cx.update(|window, cx| window.blur(cx));
+        cx.simulate_mouse_down(head, button, Modifiers::default());
+        cx.simulate_mouse_up(head, button, Modifiers::default());
+        redraw(cx);
+        assert!(
+            cx.update(|window, _| focus.is_focused(window)),
+            "{button:?}: the table has not the focus"
+        );
+    }
+}
+
+/// G7 review, must 2: Breeze ends the last section with no separator
+/// (`drawHeaderSectionControl`): the first cell's line at its right edge,
+/// none at the last one's.
+#[gpui::test]
+fn the_last_section_has_no_separator(cx: &mut TestAppContext) {
+    let (r, cx) = parted_window(cx, |_| {}, sorting(None, false));
+    let separator = stated_fill(
+        &r.list
+            .header_separator(table_query(native_theme::WidgetState::NONE)),
+        "list.header_separator",
+    );
+    let scale = cx.update(|window, _| window.scale_factor());
+    let [first, last] = PARTED_HEADS.map(|head| whole_cell(bounds(cx, head)));
+    assert!(
+        !lines_ending_at(cx, first, first.right().scale(scale), separator).is_empty(),
+        "no separator after the first section"
+    );
+    assert!(
+        lines_ending_at(cx, last, last.right().scale(scale), separator).is_empty(),
+        "a separator after the last section"
+    );
+}
+
+/// G7 review, must 3: a sort arrow takes `list.sort_arrow`'s colour, else
+/// the header's text colour, else component's own: under every preset that
+/// maps, and at least one falls back to the header's text.
+#[gpui::test]
+fn the_sort_arrow_falls_back_to_the_headers_text(cx: &mut TestAppContext) {
+    use native_theme::{IconStated, WidgetState};
+    cx.update(gpui_component::init);
+    let mut fell_back = false;
+    for &preset in Preset::ALL {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = preset_resolved(preset, &ctx);
+            let parts = TableParts::new(&r, gpui_component::Size::default());
+            let parts = parts.unwrap_or_else(|e| panic!("{preset:?}: {}", e.home()));
+            let arrow = r.list.sort_arrow(table_query(WidgetState::NONE));
+            let own = arrow
+                .stated
+                .contains(IconStated::COLOR)
+                .then(|| crate::hsla(arrow.color));
+            let text = crate::text_color_of(&r.list.header_label(table_query(WidgetState::NONE)));
+            let component = cx.update(|cx| cx.theme().secondary_foreground);
+            let want = own.or(text).unwrap_or(component);
+            fell_back |= own.is_none() && text.is_some();
+            let got = cx.update(|cx| parts.head_cell(0, "c").arrow_colour(cx));
+            assert_eq!(got, want, "{preset:?}");
+        }
+    }
+    assert!(
+        fell_back,
+        "no preset tests the fall back to the header's text"
+    );
+}
+
+/// Every preset's tables map, in light and dark at every contrast, in an
+/// active and an inactive window, enabled and disabled (`TableParts::new`
+/// takes both looks).
+#[gpui::test]
+fn every_presets_table_parts_map(_: &mut TestAppContext) {
+    use native_theme::Contrast;
+    let mut failed = Vec::new();
+    for &preset in Preset::ALL {
+        for base in [ThemeContext::light(), ThemeContext::dark()] {
+            for contrast in [Contrast::Normal, Contrast::Increased, Contrast::High] {
+                for active in [true, false] {
+                    let ctx = base
+                        .clone()
+                        .with_contrast(contrast)
+                        .with_window_active(active);
+                    let r = preset_resolved(preset, &ctx);
+                    if let Err(e) = TableParts::new(&r, gpui_component::Size::default()) {
+                        failed.push(format!("{preset:?} in {ctx:?}: {}", e.home()));
+                    }
+                }
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{}", failed.join("\n"));
+}
+
+/// A header, or its rest, with a line along its top, its left or its right
+/// side cannot be drawn round inside a bordered table's corners
+/// (`PartFrame::within`), and a table cannot know whether it will be
+/// bordered: its parts are `Unmapped` at the part's home, every table's.
+/// A line along the bottom alone maps.
+#[gpui::test]
+fn a_header_with_a_line_on_its_top_or_a_side_is_unmapped(_: &mut TestAppContext) {
+    use native_theme::{
+        Color, ListRule, Paint, PartPatch, Stroke, StrokeAlign, StrokeSide, ThemePatch,
+    };
+    // Test data: a line of a colour no preset states.
+    let line = Color::rgb(0.2, 0.3, 0.9);
+    // Sides in the model's order: top, right, bottom, left.
+    let one_edge = |side: usize| {
+        let at = |i: usize| StrokeSide {
+            width: if i == side { 1.0 } else { 0.0 },
+            paint: if i == side {
+                Paint::Solid(line)
+            } else {
+                Paint::None
+            },
+        };
+        Stroke::sides(at(0), at(1), at(2), at(3), StrokeAlign::Inside)
+    };
+    for (rest, home) in [(false, "list.header"), (true, "list.header_rest")] {
+        for (side, name) in [(0, "top"), (1, "right"), (2, "bottom"), (3, "left")] {
+            let part = PartPatch::new().stroke(one_edge(side));
+            let rule = if rest {
+                ListRule::new().header_rest(part)
+            } else {
+                ListRule::new().header(part)
+            };
+            let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+            r.apply_patch(&ThemePatch::new().list(rule));
+            let got = TableParts::new(&r, gpui_component::Size::default()).map(|_| ());
+            let got = got.map_err(|e| e.home());
+            if side == 2 {
+                assert_eq!(got, Ok(()), "{home}, a line along its {name}");
+            } else {
+                assert_eq!(got, Err(home), "{home}, a line along its {name}");
+            }
+        }
+    }
+}
+
+/// G7 review, should 7: every section of a table whose row is selected is
+/// drawn at `list.header(SELECTED)`, kde-breeze's pressed fill (measured
+/// 2026-12-15), not at rest.
+#[gpui::test]
+fn a_selected_columns_section_takes_the_selected_fill(cx: &mut TestAppContext) {
+    use native_theme::WidgetState;
+    let options = PartedOptions {
+        selected_head: true,
+        ..PartedOptions::default()
+    };
+    let (r, cx) = parted_window(cx, |_| {}, options);
+    let fill = |s: WidgetState| stated_fill(&r.list.header(table_query(s)), "list.header");
+    let (rest, selected) = (fill(WidgetState::NONE), fill(WidgetState::SELECTED));
+    assert_ne!(rest, selected, "precondition: a selected section differs");
+    for head in PARTED_HEADS {
+        let b = whole_cell(bounds(cx, head));
+        assert!(
+            !filled_over(cx, b, selected).is_empty(),
+            "{head}: not at list.header(SELECTED)"
+        );
+        let ours = cx.update(|window, _| {
+            let at = b.center().scale(window.scale_factor());
+            scene_quads(window)
+                .into_iter()
+                .filter(|q| {
+                    q.bounds.contains(&at)
+                        && q.bounds.size.width <= b.size.width.scale(window.scale_factor())
+                })
+                .filter_map(|q| q.background.as_solid())
+                .collect::<Vec<_>>()
+        });
+        assert!(!ours.contains(&rest), "{head}: still at rest");
+    }
+}
+
+/// G7 review, should 10: a sorting header cell held down takes
+/// `list.header(PRESSED)`'s fill.
+#[gpui::test]
+fn a_pressed_header_cell_takes_the_pressed_fill(cx: &mut TestAppContext) {
+    use native_theme::WidgetState;
+    let (r, cx) = parted_window(cx, |_| {}, sorting(None, true));
+    let pressed = stated_fill(
+        &r.list.header(table_query(WidgetState::PRESSED)),
+        "list.header(PRESSED)",
+    );
+    let rest = stated_fill(
+        &r.list.header(table_query(WidgetState::NONE)),
+        "list.header",
+    );
+    assert_ne!(rest, pressed, "precondition: the pressed fill differs");
+    let head = whole_cell(bounds(cx, PARTED_HEADS[0]));
+    cx.simulate_mouse_move(head.center(), None, Modifiers::default());
+    cx.simulate_mouse_down(head.center(), gpui::MouseButton::Left, Modifiers::default());
+    redraw(cx);
+    // Past `list.header`'s transition.
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(400));
+    cx.update(|window, cx| window.simulate_next_frame(cx));
+    redraw(cx);
+    assert!(
+        !filled_over(cx, head, pressed).is_empty(),
+        "the held cell is not at list.header(PRESSED)"
+    );
+}
+
+/// G7 review, should 5's trial: inside a [`TableLayer`] a header cell's
+/// separator is drawn after component's 1 px line at a resizable column's
+/// edge (`TableState::render_resize_handle`), which it then hides; outside
+/// one, before it. gpui draws boxes by their order and, within one order,
+/// as they stand in the scene (`Scene::finish`, a stable sort), which the
+/// position in [`scene_quads`] gives: a nested layer's boxes go into the
+/// scene after its parent layer's (`Scene::pop_layer`).
+///
+/// On GPUI Fast (0.1.23) only in a table without component's border: a
+/// bordered one rounds its header's clip (`TableState::
+/// header_corner_radius`), and GPUI Fast draws what a rounded clip holds
+/// in a scene of its own, which the layers open round the clip are not
+/// opened in (`fast/rounded_clip_scene.rs`, `compile`). There the
+/// separator's layer is the first thing at its place and component's line,
+/// painted after it in no layer, lies above it. The README's limit says
+/// so, and this test turns red when that changes.
+#[gpui::test]
+fn in_a_table_layer_the_separator_lies_over_components_line(cx: &mut TestAppContext) {
+    for (layered, borderless) in [(false, false), (false, true), (true, false), (true, true)] {
+        let options = PartedOptions {
+            borderless,
+            ..PartedOptions::default()
+        };
+        let (r, cx) = parted_window_in(cx, |_| {}, options, layered);
+        let separator = stated_fill(
+            &r.list
+                .header_separator(table_query(native_theme::WidgetState::NONE)),
+            "list.header_separator",
+        );
+        let hairline = cx.update(|_, cx| cx.theme().table_row_border);
+        assert_ne!(
+            separator, hairline,
+            "precondition: the separator and component's line differ"
+        );
+        let head = whole_cell(bounds(cx, PARTED_HEADS[0]));
+        // Where each line is drawn: its order, then its place in the scene.
+        let drawn = cx.update(|window, _| {
+            let scale = window.scale_factor();
+            let (edge, middle) = (head.right().scale(scale), head.center().y.scale(scale));
+            let at = |colour: Hsla| {
+                scene_quads(window).iter().enumerate().find_map(|(ix, q)| {
+                    (q.background.as_solid() == Some(colour)
+                        && q.bounds.right() == edge
+                        && q.bounds.top() <= middle
+                        && q.bounds.bottom() >= middle)
+                        .then_some((q.order, ix))
+                })
+            };
+            (at(separator), at(hairline))
+        });
+        let (Some(ours), Some(theirs)) = drawn else {
+            panic!(
+                "layered {layered}, borderless {borderless}: the separator and component's line: {drawn:?}"
+            );
+        };
+        assert_eq!(
+            ours > theirs,
+            layered && (borderless || cfg!(not(feature = "gpui-fast"))),
+            "layered {layered}, borderless {borderless}: the separator at {ours:?} and component's line at {theirs:?}"
+        );
+    }
+}
+
+/// Inside a [`TableLayer`] what a header cell holds is drawn after the
+/// cell's fill, which lies in a layer of its own. gpui draws a later
+/// layer's shapes above an earlier one's, so a filled box (as a badge or an
+/// icon's) painted in place would lie under the fill. A line of text is a
+/// layer itself (gpui `text_system/line.rs`, `paint_line`) and cannot show
+/// this, so the header holds a box.
+#[gpui::test]
+fn in_a_table_layer_a_box_in_the_header_lies_over_its_fill(cx: &mut TestAppContext) {
+    let options = PartedOptions {
+        boxed_head: true,
+        ..sorting(None, false)
+    };
+    let (r, cx) = parted_window(cx, |_| {}, options);
+    let rest = stated_fill(
+        &r.list.header(table_query(native_theme::WidgetState::NONE)),
+        "list.header",
+    );
+    let head = whole_cell(bounds(cx, PARTED_HEADS[0]));
+    let quads = quads_within(cx, head);
+    // Two layers of quads alone may share an order on official GPUI, where
+    // the quads are then drawn as they are read (`scene_read::scene_quads`).
+    let order = |fill: Hsla| {
+        quads
+            .iter()
+            .enumerate()
+            .find(|(_, q)| q.background.as_solid() == Some(fill))
+            .map(|(at, q)| (q.order, if cfg!(feature = "gpui-fast") { 0 } else { at }))
+    };
+    let (fill, boxed) = (order(rest), order(gpui::red()));
+    assert!(
+        fill.is_some() && boxed.is_some(),
+        "no header fill and box drawn: {fill:?} {boxed:?}"
+    );
+    assert!(
+        boxed > fill,
+        "the box {boxed:?} is drawn under the header's fill {fill:?}"
+    );
+}
+
+/// G7 review, should 9: with the header row given a height and no column
+/// paddings, component lays the header cell's content with no padding above
+/// and below (`py_0`), and the header's fill fills the row's height and no
+/// more; with a column's own paddings, the fill reaches the cell's edges, its
+/// separator the next cell's left edge, past the room component leaves for
+/// its sort icon (`offset_pr`).
+#[gpui::test]
+fn the_header_fills_its_cell_whatever_its_padding(cx: &mut TestAppContext) {
+    use native_theme::WidgetState;
+    let height = px(20.);
+    let paddings = gpui::Edges {
+        top: px(2.),
+        right: px(3.),
+        bottom: px(2.),
+        left: px(5.),
+    };
+    let cases = [
+        PartedOptions {
+            header_row_height: Some(height),
+            ..PartedOptions::default()
+        },
+        PartedOptions {
+            paddings: Some(paddings),
+            ..PartedOptions::default()
+        },
+    ];
+    for options in cases {
+        let row_height = options.header_row_height;
+        let (r, cx) = parted_window(cx, |_| {}, options);
+        let rest = stated_fill(
+            &r.list.header(table_query(WidgetState::NONE)),
+            "list.header",
+        );
+        let separator = stated_fill(
+            &r.list.header_separator(table_query(WidgetState::NONE)),
+            "list.header_separator",
+        );
+        let scale = cx.update(|window, _| window.scale_factor());
+        let [first, second] = PARTED_HEADS.map(|head| bounds(cx, head));
+        // The cell's own fill: the widest under its content narrower than two
+        // columns, as component fills the whole header row too.
+        let widest = |cx: &mut VisualTestContext, b: Bounds<Pixels>| {
+            filled_over(cx, b, rest)
+                .into_iter()
+                .filter(|q| q.bounds.size.width < px(240.).scale(scale))
+                .max_by(|a, b| a.bounds.size.width.0.total_cmp(&b.bounds.size.width.0))
+        };
+        let (Some(one), Some(two)) = (widest(cx, first), widest(cx, second)) else {
+            panic!("{row_height:?}: no header fill");
+        };
+        assert_eq!(
+            one.bounds.size.width,
+            px(120.).scale(scale),
+            "{row_height:?}: the fill spans the column"
+        );
+        assert_eq!(
+            one.bounds.right(),
+            two.bounds.left(),
+            "{row_height:?}: the fill ends where the next cell begins"
+        );
+        let line = lines_ending_at(cx, first, one.bounds.right(), separator);
+        let Some(line) = line.first() else {
+            panic!("{row_height:?}: the separator does not reach the cell's edge");
+        };
+        if row_height.is_some() {
+            // The separator runs the height of what the cell paints.
+            assert_eq!(
+                (line.bounds.top(), line.bounds.bottom()),
+                (first.top().scale(scale), first.bottom().scale(scale)),
+                "the header reaches out neither above nor below the cell's content"
+            );
+        }
+    }
+}
+
+/// G7 review, should 10 and unfocused selection: a row of
+/// [`TableParts::row`] under kde-breeze light. Unselected, under the
+/// pointer, outlined in `list.highlight(HOVER)`'s line; selected, filled
+/// `list.highlight(SELECTED)`, under the pointer filled and outlined at
+/// `SELECTED|HOVER`; in a view without the focus, filled at
+/// `SELECTED|UNFOCUSED_VIEW`.
+#[gpui::test]
+fn a_table_row_draws_each_state(cx: &mut TestAppContext) {
+    use native_theme::WidgetState;
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let fill = |s: WidgetState| stated_fill(&r.list.highlight(table_query(s)), "list.highlight");
+    let edge = |s: WidgetState| {
+        let edge = crate::state_stroke_color_of(&r.list.highlight(table_query(s)));
+        let Some(edge) = edge else {
+            panic!("kde-breeze states the highlight's line at {s:?}");
+        };
+        edge
+    };
+    let focused = fill(WidgetState::SELECTED);
+    let unfocused = fill(WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW);
+    assert_ne!(
+        focused, unfocused,
+        "precondition: an unfocused selection differs"
+    );
+    let lit = fill(WidgetState::SELECTED | WidgetState::HOVER);
+    assert_ne!(lit, focused, "precondition: a hovered selection differs");
+    let outlined = |cx: &mut VisualTestContext, cell: Bounds<Pixels>, colour: Hsla| {
+        cx.update(|window, _| {
+            let middle = cell.center().scale(window.scale_factor());
+            scene_quads(window).iter().any(|q| {
+                q.border_color == colour && q.border_widths.top.0 > 0. && q.bounds.contains(&middle)
+            })
+        })
+    };
+    for view_focused in [true, false] {
+        let options = PartedOptions {
+            selected_row: Some(1),
+            focused: view_focused,
+            ..PartedOptions::default()
+        };
+        let (_, cx) = parted_window(cx, |_| {}, options);
+        let [zero, one] = [PARTED_CELLS[0][0], PARTED_CELLS[1][0]].map(|c| bounds(cx, c));
+        let want = if view_focused { focused } else { unfocused };
+        assert!(
+            !filled_over(cx, one, want).is_empty(),
+            "focused {view_focused}: the selected row's fill"
+        );
+        if !view_focused {
+            continue;
+        }
+        let rest_edge = edge(WidgetState::HOVER);
+        assert!(!outlined(cx, zero, rest_edge), "a row at rest is outlined");
+        cx.simulate_mouse_move(zero.center(), None, Modifiers::default());
+        redraw(cx);
+        assert!(
+            outlined(cx, zero, rest_edge),
+            "the hovered row is not outlined in list.highlight(HOVER)'s line"
+        );
+        cx.simulate_mouse_move(one.center(), None, Modifiers::default());
+        redraw(cx);
+        assert!(
+            !filled_over(cx, one, lit).is_empty(),
+            "the hovered selected row's fill"
+        );
+        assert!(
+            outlined(cx, one, edge(WidgetState::SELECTED | WidgetState::HOVER)),
+            "the hovered selected row's line"
+        );
+    }
+}
+
+/// kde-more.md K217 (measured): the line under the pointer is half of
+/// Breeze's 1 px pen, the half its clip leaves, over the fill: #8fd0f2 at
+/// scale 1, where half the line's alpha falls on the whole pixel, and
+/// #58b9ec at scale 2, its one device pixel (light).
+#[cfg(not(feature = "gpui-fast"))]
+#[gpui::test]
+fn a_hovered_rows_line_is_half_the_pen(cx: &mut TestAppContext) {
+    use super::scroll_bars::{composited, near};
+    let options = PartedOptions {
+        focused: true,
+        borderless: true,
+        ..PartedOptions::default()
+    };
+    let (_, cx) = parted_window(cx, |_| {}, options);
+    for (scale, want) in [(1.0_f32, 0x8fd0f2), (2.0, 0x58b9ec)] {
+        cx.simulate_scale_factor_change(scale);
+        redraw(cx);
+        let cell = bounds(cx, PARTED_CELLS[0][0]);
+        cx.simulate_mouse_move(cell.center(), None, Modifiers::default());
+        redraw(cx);
+        let y = (f32::from(cell.center().y) * scale).floor() + 0.5;
+        let x = (f32::from(bounds(cx, TABLE).left()) * scale).round() + 0.5;
+        let got = composited(cx, x, y, gpui::white());
+        assert!(near(got, want), "scale {scale}: {got:02x?}");
+    }
+}
+
+/// K248: a section that holds a selected cell is titled in bold, as
+/// kde-breeze states `list.header_label(SELECTED)`; one that holds none in
+/// the weight at rest. GPUI Fast only.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn a_selected_columns_title_is_bold(base: &mut TestAppContext) {
+    use native_theme::WidgetState;
+    let bold = |r: &native_theme::ResolvedTheme, state: WidgetState| {
+        r.list.header_label(table_query(state)).weight >= 700
+    };
+    for selected in [true, false] {
+        let mut app = TestAppContext::build_with_text_system(
+            base.dispatcher.clone(),
+            None,
+            std::sync::Arc::new(scene_read::PaintedGlyphs),
+        );
+        let options = PartedOptions {
+            selected_head: selected,
+            ..PartedOptions::default()
+        };
+        let (r, cx) = parted_window(&mut app, |_| {}, options);
+        assert!(
+            bold(&r, WidgetState::SELECTED) && !bold(&r, WidgetState::NONE),
+            "precondition: kde-breeze's selected title is bold, the title at rest not (K248)"
+        );
+        for head in PARTED_HEADS {
+            let b = bounds(cx, head);
+            let glyphs = cx.update(|window, _| {
+                let area = b.scale(window.scale_factor());
+                scene_read::scene_glyphs(window)
+                    .into_iter()
+                    .filter(|(g, c)| area.contains(&g.center()) && c.a > 0.0)
+                    .map(|(g, _)| g.size.height > g.size.width)
+                    .collect::<Vec<_>>()
+            });
+            assert!(!glyphs.is_empty(), "{head} has a title");
+            assert!(
+                glyphs.iter().all(|&b| b == selected),
+                "{head}, selected {selected}: bold {glyphs:?}"
+            );
+        }
+    }
+}
+
+/// K248 on either engine: a section that holds a selected cell lays its
+/// title in `list.header_label(SELECTED)`'s weight, bold under kde-breeze;
+/// one that holds none in the weight at rest.
+#[gpui::test]
+fn a_selected_columns_title_is_laid_bold(cx: &mut TestAppContext) {
+    use native_theme::WidgetState;
+    for selected in [true, false] {
+        let seen: Rc<RefCell<Vec<gpui::FontWeight>>> = Rc::default();
+        let options = PartedOptions {
+            selected_head: selected,
+            head_weights: Some(seen.clone()),
+            ..PartedOptions::default()
+        };
+        let mut app = cx.clone();
+        let (r, cx) = parted_window(&mut app, |_| {}, options);
+        let weight = |state: WidgetState| {
+            gpui::FontWeight(f32::from(r.list.header_label(table_query(state)).weight))
+        };
+        let (bold, rest) = (weight(WidgetState::SELECTED), weight(WidgetState::NONE));
+        assert!(
+            bold.0 >= 700.0 && rest.0 < 700.0,
+            "precondition: kde-breeze's selected title is bold, the title at rest not (K248)"
+        );
+        seen.borrow_mut().clear();
+        redraw(cx);
+        let laid = seen.borrow().clone();
+        let want = if selected { bold } else { rest };
+        assert!(
+            laid.len() >= PARTED_HEADS.len() && laid.iter().all(|w| *w == want),
+            "selected {selected}: {laid:?}, not {want:?}"
+        );
+    }
+}
+
+/// G7 review, should 10: a selected row's cells are lettered
+/// `list.item_label(SELECTED)`; the others keep the text colour the table
+/// gives them. GPUI Fast only.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn a_selected_rows_cells_take_the_selected_text(base: &mut TestAppContext) {
+    use native_theme::WidgetState;
+    let mut app = TestAppContext::build_with_text_system(
+        base.dispatcher.clone(),
+        None,
+        std::sync::Arc::new(scene_read::PaintedGlyphs),
+    );
+    let options = PartedOptions {
+        selected_row: Some(1),
+        focused: true,
+        ..PartedOptions::default()
+    };
+    let (r, cx) = parted_window(&mut app, |_| {}, options);
+    let chosen = crate::text_color_of(&r.list.item_label(table_query(WidgetState::SELECTED)));
+    let Some(chosen) = chosen else {
+        panic!("kde-breeze states the selected row's text colour");
+    };
+    let glyphs = |cx: &mut VisualTestContext, cell: Bounds<Pixels>| -> Vec<Hsla> {
+        cx.update(|window, _| {
+            let b = cell.scale(window.scale_factor());
+            scene_read::scene_glyphs(window)
+                .into_iter()
+                .filter(|(g, _)| b.contains(&g.center()))
+                .map(|(_, c)| c)
+                .collect()
+        })
+    };
+    let (one, zero) = (
+        bounds(cx, PARTED_CELLS[1][0]),
+        bounds(cx, PARTED_CELLS[0][0]),
+    );
+    let picked = glyphs(cx, one);
+    assert!(
+        !picked.is_empty() && picked.iter().all(|&c| c == chosen),
+        "the selected row in {chosen:?}: {picked:?}"
+    );
+    let other = glyphs(cx, zero);
+    assert!(
+        !other.is_empty() && other.iter().all(|&c| c != chosen),
+        "a row not selected in the selected text's colour: {other:?}"
+    );
+}

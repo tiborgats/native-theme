@@ -12,19 +12,53 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::mapping_doc::{GROUPS, Manifest, Row, Sink, Verdict, group_of, manifest};
 use crate::{Role, RoleVariant, Surface};
 
+/// A focus line's edges lie on whole physical pixels at a fractional scale, halves up, and it is
+/// cut to the widget's box rounded the same way, down to nothing.
+#[test]
+fn a_focus_line_is_on_whole_pixels_and_cut_to_its_widget() {
+    let scale = 1.25_f32;
+    let line = crate::FocusUnderline {
+        color: egui::Color32::RED,
+        width: 1.0,
+        offset: 1.0,
+        keyboard_only: true,
+    };
+    let text = egui::Rect::from_min_max(egui::pos2(10.3, 5.0), egui::pos2(30.7, 17.0));
+    // the line in physical pixels in a widget of `right` and `bottom`
+    let pixels = |right: f32, bottom: f32| {
+        let widget = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(right, bottom));
+        crate::focus_underline_rect(text, &line, widget, scale).map(|r| {
+            [r.left(), r.right(), r.top(), r.bottom()].map(|edge| {
+                let pixel = edge * scale;
+                assert!((pixel - pixel.round()).abs() < 1e-3, "{edge} is on a pixel");
+                pixel.round()
+            })
+        })
+    };
+    // 9.8 to 31.2 and 17.5 to 18.5: 12.25, 39, 21.875 and 23.125 pixels
+    assert_eq!(pixels(60.0, 30.0), Some([12.0, 39.0, 22.0, 23.0]));
+    // the widget's right edge at 31.25 pixels, its lower at 22.5: halves up
+    assert_eq!(pixels(25.0, 18.0), Some([12.0, 31.0, 22.0, 23.0]));
+    // its lower edge at 21.5 pixels, so 22: the line lies below it
+    assert_eq!(pixels(60.0, 17.2), None);
+}
+
 /// `tested_by` names a clause §13's table defines: a test `T1` to `T18`, T1b, T10's T10b and
 /// T10c, or one of the lettered clauses a test states — T4 (a)–(c), T6 (a)–(e), T8 (a)–(c),
-/// T11 (a)–(d), T13 (a)–(d), T14 (a)–(d), T15 (a)–(c) and T18 (a)–(h).
+/// T11 (a)–(d), T13 (a)–(d), T14 (a)–(d), T15 (a)–(c) and T18 (a)–(h); T6 (f), the
+/// 0.8.3 spec's E2: a text style is drawn in a face of its own (`install_tests.rs`); and
+/// T18 (i), its E13: the scroll bars as `native_scroll` draws them, and the wheel at a view's
+/// end (`scroll/tests.rs`).
 fn is_clause(s: &str) -> bool {
     const LETTERED: [(&str, &str); 8] = [
         ("T4", "abc"),
-        ("T6", "abcde"),
+        ("T6", "abcdef"),
         ("T8", "abc"),
         ("T11", "abcd"),
         ("T13", "abcd"),
         ("T14", "abcd"),
         ("T15", "abc"),
-        ("T18", "abcdefgh"),
+        ("T18", "abcdefghi"),
     ];
     let mut clauses: BTreeSet<String> = (1..=18).map(|n| format!("T{n}")).collect();
     clauses.extend(["T1b", "T10b", "T10c"].map(str::to_owned));
@@ -42,7 +76,7 @@ fn is_clause_accepts_only_the_clauses_section_13_defines() {
         assert!(is_clause(s), "{s}");
     }
     for s in [
-        "T3(z)", "T13(q)", "T2(a)", "T19", "T0", "T5b", "T18(i)", "t6(d)", "T6(d) ",
+        "T3(z)", "T13(q)", "T2(a)", "T19", "T0", "T5b", "T18(j)", "t6(d)", "T6(d) ",
     ] {
         assert!(!is_clause(s), "{s}");
     }
@@ -69,8 +103,12 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 101, "the homes of the 0.8.0 model alone");
-    assert_eq!(homes.len(), 753, "HOMES and MODEL_ONLY name each home once");
+    assert_eq!(MODEL_ONLY.len(), 367, "the homes of the 0.8.0 model alone");
+    assert_eq!(
+        homes.len(),
+        1019,
+        "HOMES and MODEL_ONLY name each home once"
+    );
 
     let mut problems: Vec<String> = Vec::new();
     // A TOML table holds a key once, so presence is "exactly once".
@@ -349,13 +387,13 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
 
 /// §5.7: the verdicts per group of homes (`mapping_doc::GROUPS`, by the home's first segment),
 /// as the rows held them when they were re-keyed from the 0.7.2 leaves to the 0.8.0 homes, with
-/// the 101 rows of [`MODEL_ONLY`] (Surfaces 2 SCOPED, Buttons 3 DIRECT, 53 SCOPED and 5
-/// UNMAPPABLE, Inputs 12 SCOPED and 1 UNMAPPABLE, Indicators 3 SCOPED, Chrome 21 SCOPED and 1
-/// UNMAPPABLE), the homes the 0.8.0 build reads not
-/// UNMAPPABLE (the radio's, drawn in the check box's cell, widgets-crate; the text area's, the
-/// size bounds, the other coincidence rows, the menu bar's fill, the open combo box's outline
+/// the rows of [`MODEL_ONLY`], the homes the 0.8.0 build reads not UNMAPPABLE (the text area's,
+/// the size bounds, the other coincidence rows, the menu bar's fill, the open combo box's outline
 /// width and the hovered open combo box's fill and outline colour, egui-limited), and the
-/// sub-tags (73 widgets-crate, 99 egui-limited, 2 source-void, no source-side gap; the
+/// sub-tags, each count as the assertions below and `mapping.md`'s totals hold it (no
+/// source-side gap; the twenty widget text families DERIVED since the atlas draws each in a face
+/// of its own, E2,
+/// the text area's egui-limited as its sizes are; the
 /// expander's shadows widgets-crate since the widget casts them, M5 B8; the ten widget parts'
 /// shadows egui-limited, as egui's widgets cast none; the card's, the three panel parts' and the
 /// menu panel's shadows DERIVED, as the frames and the popup shadow draw a stated drop layer);
@@ -386,12 +424,12 @@ fn verdict_totals_match_the_specification() {
     // [direct, scoped, derived, unmappable] per group, in `GROUPS`' order: foundation,
     // surfaces, buttons, inputs, indicators, chrome.
     let expected = [
-        [19, 3, 43, 10],
-        [8, 63, 40, 16],
-        [17, 101, 38, 79],
-        [3, 58, 35, 27],
-        [5, 19, 15, 24],
-        [0, 79, 33, 18],
+        [20, 3, 51, 19],
+        [8, 73, 47, 61],
+        [17, 136, 46, 80],
+        [3, 79, 47, 49],
+        [5, 20, 27, 64],
+        [0, 84, 39, 41],
     ];
     assert_eq!(expected.len(), GROUPS.len());
     for ((title, _), (group, want)) in GROUPS.iter().zip(expected.iter().enumerate()) {
@@ -403,8 +441,8 @@ fn verdict_totals_match_the_specification() {
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
-    assert_eq!(tags.get("widgets-crate").copied(), Some(73));
-    assert_eq!(tags.get("egui-limited").copied(), Some(99));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(212));
+    assert_eq!(tags.get("egui-limited").copied(), Some(100));
     assert_eq!(
         tags.get("source-void").copied(),
         Some(2),
@@ -558,12 +596,14 @@ pub(crate) fn variant_by_key(key: &str) -> RoleVariant {
 
 /// The cell a role's `variant` cell is built from (§3.4; §13.1, *Inheritance*): `None` for a
 /// `Normal` cell, which is built from the base style; the `Normal` cell for `Selected` and
-/// `Disabled`; for `SelectedDisabled` the checkbox's `Selected` cell, and every other role's
+/// `Disabled`; for `SelectedDisabled` the checkbox's and the radio's `Selected` cell, and every other role's
 /// `Disabled` cell, which it shares.
 pub(crate) fn built_from(role: Role, variant: RoleVariant) -> Option<RoleVariant> {
     match variant {
         RoleVariant::Selected | RoleVariant::Disabled => Some(RoleVariant::Normal),
-        RoleVariant::SelectedDisabled if role == Role::Checkbox => Some(RoleVariant::Selected),
+        RoleVariant::SelectedDisabled if matches!(role, Role::Checkbox | Role::Radio) => {
+            Some(RoleVariant::Selected)
+        }
         RoleVariant::SelectedDisabled => Some(RoleVariant::Disabled),
         _ => None,
     }
@@ -594,6 +634,10 @@ pub(crate) fn no_row_write(role: Role, variant: RoleVariant, path: &str) -> bool
         || (matches!(role, Role::Menu | Role::List | Role::Toolbar)
             && variant == RoleVariant::Normal
             && path == "spacing.interact_size.y")
+        // the 0.8.3 spec's E3: a drop-down's rows have no margin (`style::roles::combo_box_list`)
+        || (role == Role::ComboBoxList
+            && variant == RoleVariant::Normal
+            && path == "spacing.item_spacing.y")
         // 0.8.0 spec §10, rule 0: the status bar's cell writes its hovered and pressed text colour
         // egui's own, its label having no state homes, so it never carries the base style's
         || (role == Role::StatusBar
@@ -1350,10 +1394,11 @@ const HOMES: &[&str] = &[
 /// colours it found once T10 dropped the resting text colours' hovered and pressed sinks, which
 /// rule 0 leaves to egui's own (the check mark's, the combo box's, the expander's, the segmented
 /// control's, the sidebar's and the tool button's hovered and pressed, the tab's pressed); and
-/// the seven it writes that no bundled preset states yet (the disabled push button's and check
-/// box's outline, the disabled tool button's capsule, the dragged splitter), so that a preset
-/// stating one is mapped; the fifteen T10c found moved once T2 dropped the resting outline
-/// widths' and fills' hovered and pressed sinks (the hovered and pressed outline widths of the
+/// the nine it writes that no bundled preset stated before 0.8.3 (the disabled push button's,
+/// check box's and text field's outline, which kde-breeze states since, kde.md B13 and B14; the
+/// disabled tool button's capsule, the dragged splitter), so that a preset stating one is
+/// mapped; the fifteen T10c found moved once T2 dropped the resting outline widths' and fills'
+/// hovered and pressed sinks (the hovered and pressed outline widths of the
 /// push button, focus ring included, the check box, the combo box, the text field and the
 /// segmented control, the checked box's hovered and pressed fill, the pressed list row's and
 /// sidebar item's fill); and the open combo box's outline width, which a stated open outline
@@ -1375,8 +1420,42 @@ const HOMES: &[&str] = &[
 /// native-theme-egui-widgets draws (M5 B8): the expander frame's fill, the segments' own
 /// corners and the segmented control's track padding on each side, unmappable widgets-crate,
 /// as no egui `Style` field holds them; and the menu item's resting shortcut colour, which
-/// kde-breeze states since 0.8.1 and the menu's cell writes. Each row has no `leaf` and
-/// notes why.
+/// kde-breeze states since 0.8.1 and the menu's cell writes; and the six of a tool button's
+/// padding and its resting line: the padding and the line's width, which the toolbar's cell
+/// writes into its `button_padding` by the pair rule (§5 intro), and the line's colour,
+/// widgets-crate; and the three marks kde-breeze states since 0.8.3 (K36, K37, K42), the
+/// check, the half-checked mark and the arrow, which native-theme-egui-widgets draws
+/// (`marks::shape`, the 0.8.3 spec's E12), unmappable widgets-crate; and the seven of a slider's
+/// tick mark it draws (`Slider::ticks`, `RangeSlider::ticks`, E6): its fill at rest, passed,
+/// disabled and both, its width and its margin on each side of a horizontal rail, unmappable
+/// widgets-crate, egui drawing no tick marks, with the three of the E10 batch: the margin on
+/// each side of a vertical rail (`Slider::vertical`) and the length of marks above the rail
+/// alone, and the four of the handle's space, the knob's margin on each side (kde-more.md
+/// K130); and the twenty-five of a popup's frame and the
+/// drop-down's open list the 0.8.3 spec's E3 reads (`Role::Menu`'s and `Role::ComboBoxList`'s
+/// cells, `combo_height`, the grace time): the menu panel's line, colour and width, the list's
+/// fill, line, corners, shadows and padding on each side, the current row's fill, line and
+/// corners hovered and pressed, the rows' padding on each side, the rows the list shows, and
+/// the reshow window; the fifteen of the scroll bars (the 0.8.3 spec's E13): the three
+/// switches of a view's ends and edges, the handle's curve in egui's highlight, and what
+/// `native_scroll` draws, the handle's lines, its fill with the pointer on the bar, its fades
+/// and the line beside the content; the eighteen of the radio button that `Role::Radio`'s
+/// cells read by state (the 0.8.3 spec's E11), as the check box's; and the seven of a drop-down
+/// of colours, its box and its rows, unmappable widgets-crate, egui having none; and the six a
+/// disabled view, a short header, a submenu, an Enter in an open list, a row's image and a tool
+/// bar's groups take, unmappable, read by the companion crate and the showcase; and the resting
+/// tab's line, whose width a tab's padding counts and whose colour egui cannot draw apart from
+/// the selected tab's; and the eighteen of a side bar's rows (the 0.8.3 spec's E22, K167): their
+/// margin, padding, least height and corners at rest, the hovered outline, the selected fill
+/// without the focus, the icon's size, inset and room, the gap to the text and between rows,
+/// unmappable widgets-crate, egui having no such rows; and the six of the lines round a slider's
+/// rail and its value (kde.md B1, B2) and the two of a progress bar's fill's own line (B3),
+/// unmappable widgets-crate, egui's Slider and ProgressBar drawing none; and the four of a tool
+/// button's margin (kde-more.md K149) and the four of a drop-down's round its frame (K250, K254),
+/// unmappable widgets-crate, egui's button and drop-down having none; and whether a dialog's
+/// header and footer count from the panel's outer edge (K255) and the room a text-only tool
+/// button keeps beside its label (K258), unmappable widgets-crate. Each
+/// row has no `leaf` and notes why.
 const MODEL_ONLY: &[&str] = &[
     "button.body(DISABLED).stroke.color",
     "button.body(DISABLED).stroke.width",
@@ -1406,10 +1485,49 @@ const MODEL_ONLY: &[&str] = &[
     "combo_box.field(PRESSED).fill",
     "combo_box.field(PRESSED).stroke.color",
     "expander.header(PRESSED).fill",
+    "input.field(DISABLED).stroke.color",
+    "input.field(DISABLED).stroke.width",
     "input.field(PRESSED).stroke.color",
     "menu.item(HOVER).stroke.width",
     "menu.shortcut(NONE).color",
     "scrollbar.thumb(NONE).corners",
+    "layout.overscroll",
+    "layout.scroll_chaining",
+    "layout.scroll_edge_fade",
+    "scrollbar.idle_line_weight",
+    "scrollbar.thumb(HOVER).stroke.color",
+    "scrollbar.thumb(HOVER_WITHIN).fill",
+    "scrollbar.thumb(NONE).fades",
+    "scrollbar.thumb(NONE).stroke.color",
+    "scrollbar.thumb(NONE).stroke.width",
+    "scrollbar.thumb(NONE).transition",
+    "scrollbar.thumb(UNFOCUSED_VIEW).stroke.color",
+    "scrollbar.track(NONE; orientation=Horizontal).stroke.color",
+    "scrollbar.track(NONE; orientation=Horizontal).stroke.width",
+    "scrollbar.track(NONE; orientation=Vertical).stroke.color",
+    "scrollbar.track(NONE; orientation=Vertical).stroke.width",
+    "segmented_control.label(DISABLED).color",
+    "segmented_control.label(DISABLED|SELECTED).color",
+    "segmented_control.segment(DISABLED).fill",
+    "segmented_control.segment(DISABLED).stroke.color",
+    "segmented_control.segment(DISABLED|SELECTED).fill",
+    "segmented_control.segment(DISABLED|SELECTED).stroke.color",
+    "segmented_control.segment(FOCUS_VISIBLE).stroke.color",
+    "segmented_control.segment(NONE).fill",
+    "segmented_control.segment(NONE).shadows",
+    "segmented_control.segment(NONE).stroke.color",
+    "segmented_control.segment(NONE).stroke.width",
+    "segmented_control.segment(SELECTED).stroke.color",
+    "segmented_control.segment_at_least_square",
+    "segmented_control.segment_gap",
+    "segmented_control.separator(DISABLED).fill",
+    "segmented_control.track(DISABLED).fill",
+    "segmented_control.track(DISABLED).stroke.color",
+    "switch.thumb(DISABLED).stroke.color",
+    "switch.thumb(FOCUS_VISIBLE).stroke.color",
+    "switch.thumb(HOVER).stroke.color",
+    "switch.track(FOCUS_VISIBLE).stroke.color",
+    "switch.track(HOVER).stroke.color",
     "segmented_control.segment(HOVER).stroke.color",
     "segmented_control.segment(PRESSED).fill",
     "segmented_control.segment(PRESSED).stroke.color",
@@ -1445,6 +1563,24 @@ const MODEL_ONLY: &[&str] = &[
     "checkbox.indicator(HOVER|CHECKED).fill",
     "checkbox.indicator(PRESSED).stroke.width",
     "checkbox.indicator(PRESSED|CHECKED).fill",
+    "radio.dot(DISABLED|CHECKED).fill",
+    "radio.dot(HOVER|CHECKED).fill",
+    "radio.dot(PRESSED|CHECKED).fill",
+    "radio.indicator(CHECKED).stroke.width",
+    "radio.indicator(DISABLED).stroke.color",
+    "radio.indicator(DISABLED).stroke.width",
+    "radio.indicator(DISABLED|CHECKED).stroke.color",
+    "radio.indicator(DISABLED|CHECKED).stroke.width",
+    "radio.indicator(HOVER).stroke.width",
+    "radio.indicator(HOVER|CHECKED).fill",
+    "radio.indicator(HOVER|CHECKED).stroke.width",
+    "radio.indicator(PRESSED).fill",
+    "radio.indicator(PRESSED).stroke.color",
+    "radio.indicator(PRESSED).stroke.width",
+    "radio.indicator(PRESSED|CHECKED).fill",
+    "radio.indicator(PRESSED|CHECKED).stroke.color",
+    "radio.indicator(PRESSED|CHECKED).stroke.width",
+    "radio.label(DISABLED|CHECKED).color",
     "combo_box.field(HOVER).stroke.width",
     "combo_box.field(OPEN).stroke.width",
     "combo_box.field(PRESSED).stroke.width",
@@ -1470,13 +1606,247 @@ const MODEL_ONLY: &[&str] = &[
     "toolbar.button(DISABLED).fill",
     "toolbar.button(NONE).corners",
     "toolbar.button(NONE).fill",
+    "toolbar.button(NONE).padding.bottom",
+    "toolbar.button(NONE).padding.left",
+    "toolbar.button(NONE).padding.right",
+    "toolbar.button(NONE).padding.top",
+    "toolbar.button(NONE).stroke.color",
+    "toolbar.button(NONE).stroke.width",
     "toolbar.button_label(DISABLED).color",
     "toolbar.button_label(HOVER).color",
     "toolbar.button_label(PRESSED).color",
+    "toolbar.button_label_spaces",
+    "toolbar.button_takes_focus",
+    "toolbar.separator(NONE).fill",
     "expander.container(NONE).fill",
     "segmented_control.segment(NONE).corners",
     "segmented_control.track(NONE).padding.bottom",
     "segmented_control.track(NONE).padding.left",
     "segmented_control.track(NONE).padding.right",
     "segmented_control.track(NONE).padding.top",
+    "marks.arrow",
+    "marks.check",
+    "marks.mixed",
+    "slider.tick(CHECKED).fill",
+    "slider.tick(DISABLED).fill",
+    "slider.tick(DISABLED|CHECKED).fill",
+    "slider.tick(NONE).fill",
+    "slider.tick(NONE).min_size[0]",
+    "slider.tick(NONE; orientation=Horizontal).margin.bottom",
+    "slider.tick(NONE; orientation=Horizontal).margin.top",
+    "slider.tick(NONE; orientation=Vertical).margin.left",
+    "slider.tick(NONE; orientation=Vertical).margin.right",
+    "slider.tick_length_above_only",
+    "slider.thumb(NONE).margin.top",
+    "slider.thumb(NONE).margin.right",
+    "slider.thumb(NONE).margin.bottom",
+    "slider.thumb(NONE).margin.left",
+    "menu.panel(NONE).stroke.color",
+    "menu.panel(NONE).stroke.width",
+    "combo_box.item(HOVER).corners",
+    "combo_box.item(HOVER).fill",
+    "combo_box.item(HOVER).stroke.color",
+    "combo_box.item(HOVER).stroke.width",
+    "combo_box.item(HOVER|PRESSED).corners",
+    "combo_box.item(HOVER|PRESSED).fill",
+    "combo_box.item(HOVER|PRESSED).stroke.color",
+    "combo_box.item(HOVER|PRESSED).stroke.width",
+    "combo_box.item_label(SELECTED).color",
+    "combo_box.list(NONE).corners",
+    "combo_box.list(NONE).fill",
+    "combo_box.list(NONE).padding.bottom",
+    "combo_box.list(NONE).padding.left",
+    "combo_box.list(NONE).padding.right",
+    "combo_box.list(NONE).padding.top",
+    "combo_box.list(NONE).shadows",
+    "combo_box.list(NONE).stroke.color",
+    "combo_box.list(NONE).stroke.width",
+    "combo_box.max_rows",
+    "combo_box.row_padding.bottom",
+    "combo_box.row_padding.left",
+    "combo_box.row_padding.right",
+    "combo_box.row_padding.top",
+    // the drop-down of colours, drawn by the widgets crate's `ComboBox`
+    "combo_box.swatch.dark_text_above",
+    "combo_box.swatch.field_inset",
+    "combo_box.swatch.highlight_margin",
+    "combo_box.swatch.max_rows",
+    "combo_box.swatch.radius",
+    "combo_box.swatch.row_inset",
+    "combo_box.swatch.text_inset",
+    "timings.tooltip_reshow_ms",
+    // E3: what the menu's rows, the submenu and the tooltip read, drawn by the widgets crate's
+    // `menu` and the connector's `native_tooltip`
+    "menu.arrow_column",
+    "menu.check_column",
+    "menu.check_style",
+    "menu.item(NONE).margin.bottom",
+    "menu.item(NONE).margin.top",
+    "menu.label_inset",
+    "menu.section",
+    "menu.section_label.color",
+    "menu.section_label.family",
+    "menu.section_label.size_px",
+    "menu.section_label.style",
+    "menu.section_label.weight",
+    "menu.separator(NONE).margin.bottom",
+    "menu.separator(NONE).margin.left",
+    "menu.separator(NONE).margin.right",
+    "menu.separator(NONE).margin.top",
+    "menu.separator(NONE).min_size[1]",
+    "menu.shortcut(DISABLED).color",
+    "menu.shortcut(HOVER).color",
+    "menu.shortcut(PRESSED).color",
+    "menu.submenu_arrow(DISABLED).color",
+    "menu.submenu_arrow(NONE).color",
+    "menu.submenu_arrow(NONE).size",
+    "menu.submenu_arrow(NONE).stroke_width",
+    "menu.submenu_arrow(PRESSED).color",
+    "menu.submenu_offset",
+    "timings.menu_hover_open_ms",
+    "timings.menu_hover_close_ms",
+    "timings.tooltip_hide_ms",
+    "timings.tooltip_hide_per_char",
+    "timings.tooltip_linger_ms",
+    "timings.tooltip_reshow_delay_ms",
+    // E21: what the widgets crate's busy progress bar reads
+    "progress_bar.fill(INDETERMINATE).corners",
+    "progress_bar.fill(INDETERMINATE).fill",
+    "progress_bar.fill(INDETERMINATE).stroke.color",
+    "progress_bar.fill(INDETERMINATE).stroke.width",
+    "progress_bar.indeterminate_period_ms",
+    "progress_bar.indeterminate_stripes.color",
+    "progress_bar.indeterminate_stripes.disabled_color",
+    "progress_bar.indeterminate_stripes.width",
+    // and its text beside the groove
+    "progress_bar.label(DISABLED).color",
+    "progress_bar.label(NONE).color",
+    "progress_bar.label(NONE).size_px",
+    "progress_bar.label_end_inset",
+    "progress_bar.label_gap",
+    "spinner.disabled_color",
+    "spinner.fade",
+    "spinner.icon_sizes",
+    "spinner.kind",
+    "spinner.period_ms",
+    "spinner.room",
+    // 0.8.3: a body's own line box (S §3.1) and the title's, which egui cannot take apart
+    "typography.body.line_height",
+    "window.title(normal).line_height",
+    // E7: a table's grid and stripes
+    "list.grid_shown",
+    "list.grid_color_disabled",
+    // K256: where a table's grid and rows end
+    "list.grid_line_after_last_column",
+    "list.rows_end_at_last_column",
+    "list.header_rest(NONE).fill",
+    "list.item_icon(NONE).opacity",
+    "list.alternate_rows",
+    // K267: the frame round a focused view's current item, its line, corners and place
+    "list.item_focus(FOCUSED).stroke.color",
+    "list.item_focus(FOCUSED).stroke.width",
+    "list.item_focus(NONE).corners",
+    "list.item_focus(NONE).margin.bottom",
+    "list.item_focus(NONE).margin.left",
+    "list.item_focus(NONE).margin.right",
+    "list.item_focus(NONE).margin.top",
+    // E16: how long egui's own fades last
+    "motion_tokens.fast.duration_ms",
+    // how the popups come in and vanish
+    "menu.panel(NONE).transition",
+    "menu.exit_transition",
+    "popover.panel.transition",
+    "popover.exit_transition",
+    "tooltip.panel.transition",
+    "tooltip.exit_transition",
+    "combo_box.list(NONE).transition",
+    "combo_box.list_exit_transition",
+    "combo_box.list_enter_reaches_parent",
+    // and what the widgets crate's dialog reads
+    "dialog.area_line",
+    "dialog.button_icons",
+    "dialog.close_button",
+    "dialog.entrance_distance",
+    "dialog.entrance_transition",
+    "dialog.exit_transition",
+    "dialog.footer_padding",
+    "dialog.header_footer_from_outer_edge",
+    "dialog.header_padding",
+    "dialog.width_from_content",
+    "dialog.window_margin",
+    // E22: the group box
+    "group_box.container(NONE).corners",
+    "group_box.container(NONE).fill",
+    "group_box.container(NONE).padding.bottom",
+    "group_box.container(NONE).padding.left",
+    "group_box.container(NONE).padding.right",
+    "group_box.container(NONE).padding.top",
+    "group_box.container(NONE).shadows",
+    "group_box.container(NONE).stroke.color",
+    "group_box.container(NONE).stroke.width",
+    "group_box.title(NONE).color",
+    "group_box.title(NONE).family",
+    "group_box.title(NONE).size_px",
+    "group_box.title(NONE).style",
+    "group_box.title(NONE).weight",
+    "group_box.title_align",
+    "group_box.title_padding",
+    // E15: the caret's width, the hinting and the line under composed text
+    "caret.width",
+    "typography.composition_underline",
+    "typography.rendering.hinting",
+    // the resting tab's line and its colour (a tab's size counts the selected tab's line, S §2)
+    "tab.tab(NONE).stroke.color",
+    "tab.tab(NONE).stroke.width",
+    // E22: the side bar's rows (K167)
+    "sidebar.icon_inset",
+    "sidebar.icon_room",
+    "sidebar.icon_text_gap",
+    "sidebar.item(HOVER).stroke.color",
+    "sidebar.item(HOVER).stroke.width",
+    "sidebar.item(NONE).corners",
+    "sidebar.item(NONE).margin.bottom",
+    "sidebar.item(NONE).margin.left",
+    "sidebar.item(NONE).margin.right",
+    "sidebar.item(NONE).margin.top",
+    "sidebar.item(NONE).min_size[1]",
+    "sidebar.item(NONE).padding.bottom",
+    "sidebar.item(NONE).padding.left",
+    "sidebar.item(NONE).padding.right",
+    "sidebar.item(NONE).padding.top",
+    "sidebar.item(SELECTED|UNFOCUSED_VIEW).fill",
+    "sidebar.item_gap",
+    "sidebar.item_icon(NONE).size",
+    // the lines round a slider's rail and its value (kde.md B1, B2; kde-more.md K215), and a
+    // progress bar's fill's own (B3)
+    "progress_bar.fill(NONE).stroke.color",
+    "progress_bar.fill(NONE).stroke.width",
+    "slider.active_track(DISABLED).stroke.color",
+    "slider.active_track(NONE).stroke.color",
+    "slider.active_track(NONE).stroke.width",
+    "slider.track(DISABLED).stroke.color",
+    "slider.track(NONE).stroke.color",
+    "slider.track(NONE).stroke.width",
+    // a drop-down's margin round its frame (kde-more.md K250, K254)
+    "combo_box.field(NONE).margin.bottom",
+    "combo_box.field(NONE).margin.left",
+    "combo_box.field(NONE).margin.right",
+    "combo_box.field(NONE).margin.top",
+    // a push button's margin round its frame, inside its box (kde-more.md K180, K261, K262)
+    "button.body(NONE).margin.bottom",
+    "button.body(NONE).margin.left",
+    "button.body(NONE).margin.right",
+    "button.body(NONE).margin.top",
+    // a tool button's margin round its box (kde-more.md K149)
+    "toolbar.button(NONE).margin.bottom",
+    "toolbar.button(NONE).margin.left",
+    "toolbar.button(NONE).margin.right",
+    "toolbar.button(NONE).margin.top",
+    // a field's own line box, the font height Qt lays its text at (kde-more.md K174, K253)
+    "input.text(NONE).line_height",
+    // a text area's own line box, the text line Qt lays its blocks at (kde-more.md K174)
+    "text_area.text(NONE).line_height",
+    // a tab label's own line box, which with its padding gives the tab's height (kde-more.md
+    // K182, K252)
+    "tab.label(NONE).line_height",
 ];

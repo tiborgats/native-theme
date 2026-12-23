@@ -5,13 +5,15 @@ use std::time::Duration;
 use gpui::{Pixels, px, transparent_white};
 use gpui_base::TooltipDefaults;
 use gpui_component::{Colorize as _, Size, theme::Theme};
-use native_theme::ResolvedTheme as NtTheme;
+use native_theme::{ResolvedTheme as NtTheme, WidgetState};
 #[cfg(feature = "widgets")]
 use native_theme_gpui::widgets::{ProgressBarLook, SpinnerLook};
+use native_theme_gpui::{fill_of, text_color_of};
 
-use super::{ColorClaim, WidgetInfo, claim, px_text, stated};
-#[cfg(feature = "widgets")]
-use super::{edge_claim, stated_claim};
+use super::{
+    ColorClaim, WidgetInfo, claim, edge_claim, px_text, stated, stated_claim, stroke_color_of,
+    stroke_width_of,
+};
 use crate::demo::{
     ButtonKind, CircleKind, MarkerKind, Severity, ShimmerKind, SpinnerKind, TagKind,
 };
@@ -30,19 +32,19 @@ pub fn alert(t: &Theme, severity: Severity, banner: bool) -> WidgetInfo {
                 "text and icon",
                 "info",
                 t.info,
-                "gpui-component/alert.rs:30",
+                "gpui-component/alert.rs:32",
             ),
             claim(
                 "bg, info at 4%",
                 "info",
                 t.info.mix_oklab(transparent_white(), 0.04),
-                "gpui-component/alert.rs:40",
+                "gpui-component/alert.rs:42",
             ),
             claim(
                 "border, info at 30%",
                 "info",
                 t.info.mix_oklab(transparent_white(), 0.3),
-                "gpui-component/alert.rs:50",
+                "gpui-component/alert.rs:52",
             ),
         ),
         Severity::Success => (
@@ -50,19 +52,19 @@ pub fn alert(t: &Theme, severity: Severity, banner: bool) -> WidgetInfo {
                 "text and icon",
                 "success",
                 t.success,
-                "gpui-component/alert.rs:31",
+                "gpui-component/alert.rs:33",
             ),
             claim(
                 "bg, success at 4%",
                 "success",
                 t.success.mix_oklab(transparent_white(), 0.04),
-                "gpui-component/alert.rs:41",
+                "gpui-component/alert.rs:43",
             ),
             claim(
                 "border, success at 30%",
                 "success",
                 t.success.mix_oklab(transparent_white(), 0.3),
-                "gpui-component/alert.rs:51",
+                "gpui-component/alert.rs:53",
             ),
         ),
         Severity::Warning => (
@@ -70,19 +72,19 @@ pub fn alert(t: &Theme, severity: Severity, banner: bool) -> WidgetInfo {
                 "text and icon",
                 "warning",
                 t.warning,
-                "gpui-component/alert.rs:32",
+                "gpui-component/alert.rs:34",
             ),
             claim(
                 "bg, warning at 4%",
                 "warning",
                 t.warning.mix_oklab(transparent_white(), 0.04),
-                "gpui-component/alert.rs:42",
+                "gpui-component/alert.rs:44",
             ),
             claim(
                 "border, warning at 30%",
                 "warning",
                 t.warning.mix_oklab(transparent_white(), 0.3),
-                "gpui-component/alert.rs:52",
+                "gpui-component/alert.rs:54",
             ),
         ),
         Severity::Error => (
@@ -90,19 +92,19 @@ pub fn alert(t: &Theme, severity: Severity, banner: bool) -> WidgetInfo {
                 "text and icon",
                 "danger",
                 t.danger,
-                "gpui-component/alert.rs:33",
+                "gpui-component/alert.rs:35",
             ),
             claim(
                 "bg, danger at 4%",
                 "danger",
                 t.danger.mix_oklab(transparent_white(), 0.04),
-                "gpui-component/alert.rs:43",
+                "gpui-component/alert.rs:45",
             ),
             claim(
                 "border, danger at 30%",
                 "danger",
                 t.danger.mix_oklab(transparent_white(), 0.3),
-                "gpui-component/alert.rs:53",
+                "gpui-component/alert.rs:55",
             ),
         ),
     };
@@ -118,28 +120,60 @@ pub fn alert(t: &Theme, severity: Severity, banner: bool) -> WidgetInfo {
             .config("border-radius", format!("radius: {}px", t.radius.as_f32()))
     };
     info.not_themeable("tints", "the variant colour mixed toward transparent white in Oklab: 4% of it for the fill and 30% for the edge -- one token at three strengths, the swatches showing what is painted (alert.rs, AlertVariant)")
-        .not_themeable("padding", "px literals per Size, but reachable: Alert is Styled and applies the caller's refinement after its own paddings (alert.rs, Alert::render). Its corner radius already comes from the theme (alert.rs, Alert::render radius). What is missing is a model -- native-theme states no alert widget, so there is nothing to carry. Our gap, not upstream's")
+        .not_themeable("padding", "px literals per Size, but reachable: Alert is Styled and applies the caller's refinement after its own paddings (alert.rs, Alert::render). Its corner radius already comes from the theme (alert.rs, Alert::render radius). No builder refines it: a theme's message has an icon and a text of its own, which an Alert's refinement does not reach, so where a theme states a message, widgets::Message draws it (native-theme-gpui/widgets/message.rs, Message)")
         .not_themeable("icon", format!("the {name} variant's default, not a fixed glyph: Alert::icon replaces it with any Icon (alert.rs, Alert::icon), and an Icon takes a path or raw SVG bytes (icon.rs, Icon::path, Icon::data), so a platform icon from this connector's loader can be handed to it"))
-        .not_themeable("icon size", "the Alert's text size: an Icon given no size takes the font size it inherits (icon.rs, Icon::into_svg), and the Alert sets text_sm (alert.rs, Alert::render) -- a rem, so it follows the platform font. icons.sizes is in absolute px and there is no alert in the model to hang it on")
+        .not_themeable("icon size", "the Alert's text size: an Icon given no size takes the font size it inherits (icon.rs, Icon::into_svg), and the Alert sets text_sm (alert.rs, Alert::render) -- a rem, so it follows the platform font; message.icon's size is widgets::Message's")
 }
 
 /// One of the Feedback page's Alerts, of `severity`, at the default Size,
-/// with the icon upstream gives that severity. The caller adds what the
-/// Alert says.
-pub fn severity_alert(t: &Theme, severity: Severity) -> WidgetInfo {
-    alert(t, severity, false).not_themeable(
-        "own icons",
-        super::own_icons(&format!(
-            "its severity's icon, {} ({})",
-            severity.upstream_icon(),
-            match severity {
-                Severity::Info => "alert.rs, Alert::info",
-                Severity::Success => "alert.rs, Alert::success",
-                Severity::Warning => "alert.rs, Alert::warning",
-                Severity::Error => "alert.rs, Alert::error",
-            }
-        )),
+/// with the icon upstream gives that severity, and upstream's close button
+/// where `closable`. The caller adds what the Alert says.
+pub fn severity_alert(t: &Theme, severity: Severity, closable: bool) -> WidgetInfo {
+    let icon = format!(
+        "its severity's icon, {} ({})",
+        severity.upstream_icon(),
+        match severity {
+            Severity::Info => "alert.rs, Alert::info",
+            Severity::Success => "alert.rs, Alert::success",
+            Severity::Warning => "alert.rs, Alert::warning",
+            Severity::Error => "alert.rs, Alert::error",
+        }
+    );
+    let info = alert(t, severity, false);
+    if !closable {
+        return info.not_themeable("own icons", super::own_icons(&icon));
+    }
+    info.color(claim(
+        "close button at rest",
+        "transparent",
+        t.transparent,
+        "gpui-component/button/button.rs:1113",
+    ))
+    .colors(
+        super::chrome::ghost_colours(t, super::chrome::GhostContent::Icon)
+            .into_iter()
+            .map(|c| ColorClaim {
+                role: close_button_role(c.role),
+                ..c
+            }),
     )
+    .not_themeable("close button", "after the message, a ghost, extra small Button named Close, a Tab stop: gpui-component's own, which the theme reaches through the ghost variant's tokens alone (alert.rs, Alert::render; button/button.rs, ButtonVariant::bg_color, text_color, hovered and active)")
+    .instance("close", "a click on the close button hides the Alert until the Feedback page is shown again (alert.rs, Alert::on_close)")
+    .not_themeable("own icons", super::own_icons(&format!("{icon}, and Close on its close button (alert.rs, Alert::render)")))
+}
+
+/// The role of a Ghost Button's colour (`chrome::ghost_colours`, an icon's)
+/// on an Alert's close button: named for the button, as the Alert's own
+/// colours are named for the Alert.
+fn close_button_role(role: &'static str) -> &'static str {
+    match role {
+        "icon" => "close button icon",
+        "icon on hover" => "close button icon on hover",
+        "hover" => "close button hover",
+        "hover, at 50% (dark mode)" => "close button hover, at 50% (dark mode)",
+        "pressed" => "close button pressed",
+        other => other,
+    }
 }
 
 /// A `Progress` bar at `value` percent, or loading where `value` is `None`,
@@ -151,15 +185,15 @@ pub fn progress(t: &Theme, label: &str, value: Option<f32>, reduce_motion: bool)
             "bar",
             "progress_bar",
             t.progress_bar,
-            "gpui-component/progress/progress.rs:87",
+            "gpui-component/progress/progress.rs:92",
         ))
         .color(claim(
-            "track, progress_bar at 20% (progress/progress.rs:135)",
+            "track, progress_bar at 20% (progress/progress.rs:142)",
             "progress_bar",
             t.progress_bar.opacity(0.2),
-            "gpui-component/progress/progress.rs:87",
+            "gpui-component/progress/progress.rs:92",
         ))
-        .not_themeable("animation", "not hardcoded upstream: the fill transitions over the theme's duration_normal and easing_move (progress/progress.rs, Progress). Theme::motion is a writable field (theme/mod.rs, MotionTokens) the connector leaves at its default, because native-theme models no motion -- our model's gap, not upstream's");
+        .not_themeable("animation", "not hardcoded upstream: the fill transitions over the theme's duration_normal and easing_move (progress/progress.rs, Progress). native_theme_gpui::apply writes the duration from the theme's motion_tokens.standard where stated; the curve is gpui-component's, which has one curve for every move where the theme states one for each part");
     let Some(value) = value else {
         return loading(
             info,
@@ -205,7 +239,15 @@ pub fn native_progress(
     reduce_motion: bool,
 ) -> WidgetInfo {
     match ProgressBarLook::of(r) {
-        Ok(look) => progress_look(look, label, value, reduce_motion),
+        // A loading bar's is the one stated for INDETERMINATE, none in any
+        // bundled theme.
+        Ok(look) => progress_look(look, label, value, reduce_motion).colors(edge_claim(
+            "fill line",
+            "progress_bar.fill(NONE).stroke.color",
+            stroke_color_of(&r.progress_bar.fill(WidgetState::NONE)),
+            value.and(stroke_width_of(&r.progress_bar.fill(WidgetState::NONE))),
+            "native-theme-gpui/widgets/progress.rs:560",
+        )),
         Err(unstated) => progress_by_upstream(t, unstated.home(), label, value, reduce_motion),
     }
 }
@@ -241,17 +283,17 @@ fn progress_look(
     let radius = px_text(f32::from(look.radius));
     let info = WidgetInfo::new("ProgressBar")
         .config("drawn by", "native_theme_gpui::widgets::ProgressBar, on gpui-base's headless Progress, every part from the theme (docs/archive/todo_gpui-widgets-spec.md)")
-        .color(claim("fill", "progress_bar.fill(NONE).fill", look.fill, "native-theme-gpui/widgets/progress.rs:90"))
-        .color(claim("track", "progress_bar.track(NONE).fill", look.track, "native-theme-gpui/widgets/progress.rs:89"))
-        .colors(edge_claim("frame", "progress_bar.track(NONE).stroke.color", Some(look.border), Some(width), "native-theme-gpui/widgets/progress.rs:88"))
+        .color(claim("fill", "progress_bar.fill(NONE).fill", look.fill, "native-theme-gpui/widgets/progress.rs:118"))
+        .color(claim("track", "progress_bar.track(NONE).fill", look.track, "native-theme-gpui/widgets/progress.rs:117"))
+        .colors(edge_claim("frame", "progress_bar.track(NONE).stroke.color", Some(look.border), Some(width), "native-theme-gpui/widgets/progress.rs:109"))
         .config("height", format!("progress_bar.track(NONE).min_size[1]: {}px, the frame inside it", px_text(f32::from(look.height))))
         .config("minimum width", format!("progress_bar.track(NONE).min_size[0]: {}px", px_text(f32::from(look.min_width))))
         .config("frame", if width > 0.0 {
-            format!("progress_bar.track(NONE).stroke: {}px, radius {radius}px (progress_bar.track(NONE).corners), drawn over the track and the fill (native-theme-gpui widgets/progress.rs, ProgressBarLook)", px_text(width))
+            format!("progress_bar.track(NONE).stroke: {}px, radius {radius}px (progress_bar.track(NONE).corners), drawn over the track and the fill, under a fill whose line the theme states (native-theme-gpui widgets/progress.rs, Frames)", px_text(width))
         } else {
             format!("none: progress_bar.track(NONE).stroke is none or 0 wide; the track and the fill are still rounded by progress_bar.track(NONE).corners, {radius}px")
         })
-        .not_themeable("animation", "gpui-component's eased transition to a new value, and a loading bar's sweep (progress/progress.rs, Progress): native-theme models no motion");
+        .not_themeable("animation", "to a new value over progress_bar.fill(NONE).transition where stated, at once where it is 0 ms long; where unstated, and for a loading bar's sweep without stated stripes, as gpui-component (progress/progress.rs, Progress)");
     let info = match value {
         Some(value) => info.instance("value", format!("{value}%")),
         None => loading(
@@ -333,6 +375,54 @@ fn spinner_look(
     let info = WidgetInfo::new("Spinner")
         .variant(kind.name())
         .config("size", size);
+    let info = match look.room {
+        Some(room) => info.config(
+            "room",
+            format!(
+                "spinner.room: a square of {}px at Medium, what is drawn centred in it",
+                f32::from(room)
+            ),
+        ),
+        None => info,
+    };
+    if matches!(look.kind, Some(native_theme::SpinnerKind::Icon))
+        && let Some(set) = icons.set
+    {
+        let tinted = matches!(set, IconSet::Material | IconSet::Lucide);
+        let info = info
+            .config("drawn by", format!("native_theme_gpui::widgets::Spinner: spinner.kind is Icon, so the {} icon set's busy icon (IconRole::StatusBusy, Breeze's process-working-symbolic; native_theme::icons::load_custom_icon_with_scheme, its colour-scheme classes in IconColors::from_theme), turned; the arc where the set has no such SVG icon", set.name()))
+            .config("icon size", format!("spinner.icon_size({}px): {}px", f32::from(look.diameter), f32::from(look.icon)));
+        let info = if tinted {
+            info.color(claim(
+                "icon",
+                "spinner.color",
+                look.color,
+                "native-theme-gpui/widgets/spinner.rs:536",
+            ))
+        } else {
+            info.colors(stated_claim(
+                "icon",
+                "colors.window.foreground",
+                r.colors.window.foreground.map(stated),
+                "native-theme-gpui/widgets/spinner.rs:539",
+            ))
+        };
+        let turn = match look.period {
+            Some(period) => format!(
+                "spinner.period_ms: a turn every {} ms at an even speed",
+                period.as_millis()
+            ),
+            None => "a turn every 0.8 s with ease_in_out, gpui-component's own spinner's (spinner.rs, Spinner::new): the theme states no period".to_owned(),
+        };
+        return info
+            .config("motion", turn)
+            .not_themeable("icon pixels", "the icon theme's busy icon, turned: an SVG element is drawn as a mask in one colour, so the icon's own colours are lost")
+            .instance("animation", if reduce_motion {
+                "none: reduced motion is on, so the icon stands still"
+            } else {
+                "the icon turns"
+            });
+    }
     if icons.indicator {
         let set = icons.set.map_or("none", |set| set.name());
         let tinted = matches!(icons.set, Some(IconSet::Material | IconSet::Lucide));
@@ -343,7 +433,7 @@ fn spinner_look(
                 "indicator",
                 "spinner.color",
                 look.color,
-                "native-theme-gpui/widgets/spinner.rs:434",
+                "native-theme-gpui/widgets/spinner.rs:536",
             ))
         } else if icons.spins {
             // An SVG element draws the icon's alpha mask in its text colour
@@ -353,9 +443,9 @@ fn spinner_look(
                 "indicator",
                 "colors.window.foreground",
                 r.colors.window.foreground.map(stated),
-                "native-theme-gpui/widgets/spinner.rs:437",
+                "native-theme-gpui/widgets/spinner.rs:539",
             ))
-            .not_themeable("icon pixels", "the icon theme's one indicator icon, turned: gpui turns an SVG element but not an image (an image's sprite carries no transformation, gpui-pre/scene.rs, PolychromeSprite), and an SVG element is drawn as a mask in one colour, so the icon's own colours are lost")
+            .not_themeable("icon pixels", "the icon theme's one indicator icon, turned: gpui turns an SVG element but not an image (an image's sprite carries no transformation, gpui/scene.rs, PolychromeSprite), and an SVG element is drawn as a mask in one colour, so the icon's own colours are lost")
         } else {
             info.config("colour", "the icon theme's own colours, its frames drawn as images; a currentColor it sets no colour for is colors.window.foreground (native-theme/icons.rs, fill_current_color; native-theme-gpui widgets/spinner.rs, Spinner::render)")
         };
@@ -368,7 +458,7 @@ fn spinner_look(
             });
     }
     info.config("drawn by", "native_theme_gpui::widgets::Spinner: an arc, as the icon set has no loading indicator, on gpui-base's headless Progress")
-        .color(claim("arc", "spinner.color", look.color, "native-theme-gpui/widgets/spinner.rs:560"))
+        .color(claim("arc", "spinner.color", look.color, "native-theme-gpui/widgets/spinner.rs:720"))
         .config("stroke", format!("spinner.stroke_width: {}px", px_text(f32::from(look.stroke))))
         .not_themeable("motion", "a 240° arc, the widest egui's Spinner draws (egui/widgets/spinner.rs:49), turning a turn a second; native-theme models no motion")
         .instance("animation", if reduce_motion {
@@ -390,24 +480,24 @@ pub fn progress_circle(
 ) -> WidgetInfo {
     let info = WidgetInfo::new("ProgressCircle").variant(kind.name());
     // Under reduced motion an indeterminate circle holds its loop's start,
-    // where both ends are at 0 (progress_circle.rs:186-190), and an arc of
-    // no length is not painted (:108): only the track shows.
+    // where both ends are at 0 (progress_circle.rs:191-195), and an arc of
+    // no length is not painted (:113): only the track shows.
     let arc_drawn = kind != CircleKind::Indeterminate || !reduce_motion;
     let info = if arc_drawn {
         info.color(claim(
             "arc",
             "progress_bar",
             t.progress_bar,
-            "gpui-component/progress/progress_circle.rs:161",
+            "gpui-component/progress/progress_circle.rs:166",
         ))
     } else {
         info
     };
     let info = info.color(claim(
-        "track, progress_bar at 20% (progress/progress_circle.rs:103)",
+        "track, progress_bar at 20% (progress/progress_circle.rs:108)",
         "progress_bar",
         t.progress_bar.opacity(0.2),
-        "gpui-component/progress/progress_circle.rs:161",
+        "gpui-component/progress/progress_circle.rs:166",
     ));
     let determinate_size = "size_2 to size_5 per Size, rems, so it follows the platform font; the model carries no circular-progress diameter";
     let info = match kind {
@@ -425,7 +515,7 @@ pub fn progress_circle(
     let info = match kind {
         CircleKind::Value => info.instance("value", "73%, at the default Size"),
         CircleKind::ValueLarge => info.instance("value", "100%, at Size::Large"),
-        CircleKind::Indeterminate if reduce_motion => info.instance("animation", "none: reduced motion is on, so the 1s loop holds at its start, where both ends of the arc are at 0 and no arc is drawn -- only the track shows (progress/progress_circle.rs, ProgressCircle::render_circle; gpui-pre/elements/animation.rs, AnimationExt)"),
+        CircleKind::Indeterminate if reduce_motion => info.instance("animation", "none: reduced motion is on, so the 1s loop holds at its start, where both ends of the arc are at 0 and no arc is drawn -- only the track shows (progress/progress_circle.rs, ProgressCircle::render_circle; gpui/elements/animation.rs, AnimationExt)"),
         CircleKind::Indeterminate => info.instance("animation", "the arc's two ends chase each other round a 1s loop, a literal (progress/progress_circle.rs, ProgressCircle::render): the colours hold still and only the arc's extent moves. Under reduced motion the loop holds at its start, where no arc is drawn"),
     };
     info.not_themeable("track opacity", "the same progress_bar colour at 20%: the model states one bar colour, and the track is derived from it (progress/progress_circle.rs, ProgressCircle::render_circle)")
@@ -462,7 +552,7 @@ pub fn spinner(
             "showcase",
         )),
         // No colour of its own: the Loader icon takes the text colour it
-        // inherits (spinner.rs:64-66, icon.rs:264), which the showcase sets
+        // inherits (spinner.rs:64-66, icon.rs:303), which the showcase sets
         // on its window.
         None => info.color(claim(
             "icon, inherited foreground",
@@ -479,7 +569,7 @@ pub fn spinner(
     };
     info.not_themeable("animation speed", "a 0.8s private field with no setter, and not one of the theme's motion tokens (gpui-component/spinner.rs, Spinner) -- nothing to write, upstream or here")
         .instance("animation", if reduce_motion {
-            "none: reduced motion is on, so the Loader icon stands still at its start angle and no frames are drawn for it (gpui-component/spinner.rs, Spinner::render; gpui-pre/elements/animation.rs, AnimationExt)"
+            "none: reduced motion is on, so the Loader icon stands still at its start angle and no frames are drawn for it (gpui-component/spinner.rs, Spinner::render; gpui/elements/animation.rs, AnimationExt)"
         } else {
             "the Loader icon turns a full circle every 0.8s; only its angle moves, its colour holds (gpui-component/spinner.rs, Spinner::render)"
         })
@@ -499,33 +589,33 @@ pub fn skeleton(
     let info = WidgetInfo::new("Skeleton");
     // The fill is what is painted at the top of the pulse: the whole
     // element's opacity then falls to half and rises again
-    // (skeleton.rs:48-56), a mid-pulse colour no swatch could hold. Under
+    // (skeleton.rs:49-57), a mid-pulse colour no swatch could hold. Under
     // reduced motion the pulse holds its start, full opacity, so the fill
     // is simply what is painted.
     let info = match (secondary, reduce_motion) {
         (true, false) => info.variant("secondary").color(claim(
-            "bg, skeleton at 50% (skeleton.rs:43), at the pulse's peak",
+            "bg, skeleton at 50% (skeleton.rs:44), at the pulse's peak",
             "skeleton",
             t.skeleton.opacity(0.5),
-            "gpui-component/skeleton.rs:43",
+            "gpui-component/skeleton.rs:44",
         )),
         (true, true) => info.variant("secondary").color(claim(
-            "bg, skeleton at 50% (skeleton.rs:43)",
+            "bg, skeleton at 50% (skeleton.rs:44)",
             "skeleton",
             t.skeleton.opacity(0.5),
-            "gpui-component/skeleton.rs:43",
+            "gpui-component/skeleton.rs:44",
         )),
         (false, false) => info.color(claim(
             "bg, at the pulse's peak",
             "skeleton",
             t.skeleton,
-            "gpui-component/skeleton.rs:45",
+            "gpui-component/skeleton.rs:46",
         )),
         (false, true) => info.color(claim(
             "bg",
             "skeleton",
             t.skeleton,
-            "gpui-component/skeleton.rs:45",
+            "gpui-component/skeleton.rs:46",
         )),
     };
     let info = if radius_lg {
@@ -538,7 +628,7 @@ pub fn skeleton(
     };
     info.not_themeable("animation", "a 2s literal, and unlike the Accordion's or the Switch's it is not one of the theme's motion tokens (skeleton.rs, Skeleton) -- nothing to write, upstream or here")
         .instance("pulse", if reduce_motion {
-            "none: reduced motion is on, so the placeholder holds the pulse's start, full opacity, and no frames are drawn for it (skeleton.rs, Skeleton::render; gpui-pre/elements/animation.rs, AnimationExt)"
+            "none: reduced motion is on, so the placeholder holds the pulse's start, full opacity, and no frames are drawn for it (skeleton.rs, Skeleton::render; gpui/elements/animation.rs, AnimationExt)"
         } else {
             "the whole placeholder fades from full opacity to half and back on a bounced 2s loop (skeleton.rs, Skeleton::render); its fill holds, so the swatch is the fill at the top of the pulse"
         })
@@ -673,10 +763,10 @@ pub fn tag(t: &Theme, kind: TagKind, outline: bool, label: &str) -> WidgetInfo {
                 "text",
                 "primary_foreground",
                 t.primary_foreground,
-                "gpui-component/tag.rs:70",
+                "gpui-component/tag.rs:74",
             ),
             claim("border", "primary", t.primary, "gpui-component/tag.rs:47"),
-            claim("text", "primary", t.primary, "gpui-component/tag.rs:68"),
+            claim("text", "primary", t.primary, "gpui-component/tag.rs:72"),
         ),
         TagKind::Secondary => (
             "Secondary",
@@ -685,14 +775,14 @@ pub fn tag(t: &Theme, kind: TagKind, outline: bool, label: &str) -> WidgetInfo {
                 "text",
                 "secondary_foreground",
                 t.secondary_foreground,
-                "gpui-component/tag.rs:77",
+                "gpui-component/tag.rs:81",
             ),
             claim("border", "border", t.border, "gpui-component/tag.rs:48"),
             claim(
                 "text",
                 "muted_foreground",
                 t.muted_foreground,
-                "gpui-component/tag.rs:75",
+                "gpui-component/tag.rs:79",
             ),
         ),
         TagKind::Danger => (
@@ -702,10 +792,10 @@ pub fn tag(t: &Theme, kind: TagKind, outline: bool, label: &str) -> WidgetInfo {
                 "text",
                 "danger_foreground",
                 t.danger_foreground,
-                "gpui-component/tag.rs:84",
+                "gpui-component/tag.rs:88",
             ),
             claim("border", "danger", t.danger, "gpui-component/tag.rs:49"),
-            claim("text", "danger", t.danger, "gpui-component/tag.rs:82"),
+            claim("text", "danger", t.danger, "gpui-component/tag.rs:86"),
         ),
         TagKind::Success => (
             "Success",
@@ -714,10 +804,10 @@ pub fn tag(t: &Theme, kind: TagKind, outline: bool, label: &str) -> WidgetInfo {
                 "text",
                 "success_foreground",
                 t.success_foreground,
-                "gpui-component/tag.rs:91",
+                "gpui-component/tag.rs:95",
             ),
             claim("border", "success", t.success, "gpui-component/tag.rs:50"),
-            claim("text", "success", t.success, "gpui-component/tag.rs:89"),
+            claim("text", "success", t.success, "gpui-component/tag.rs:93"),
         ),
         TagKind::Warning => (
             "Warning",
@@ -726,10 +816,10 @@ pub fn tag(t: &Theme, kind: TagKind, outline: bool, label: &str) -> WidgetInfo {
                 "text",
                 "warning_foreground",
                 t.warning_foreground,
-                "gpui-component/tag.rs:98",
+                "gpui-component/tag.rs:102",
             ),
             claim("border", "warning", t.warning, "gpui-component/tag.rs:51"),
-            claim("text", "warning", t.warning, "gpui-component/tag.rs:96"),
+            claim("text", "warning", t.warning, "gpui-component/tag.rs:100"),
         ),
         TagKind::Info => (
             "Info",
@@ -738,10 +828,10 @@ pub fn tag(t: &Theme, kind: TagKind, outline: bool, label: &str) -> WidgetInfo {
                 "text",
                 "info_foreground",
                 t.info_foreground,
-                "gpui-component/tag.rs:105",
+                "gpui-component/tag.rs:109",
             ),
             claim("border", "info", t.info, "gpui-component/tag.rs:52"),
-            claim("text", "info", t.info, "gpui-component/tag.rs:103"),
+            claim("text", "info", t.info, "gpui-component/tag.rs:107"),
         ),
     };
     let info = WidgetInfo::new("Tag").variant(if outline {
@@ -751,7 +841,7 @@ pub fn tag(t: &Theme, kind: TagKind, outline: bool, label: &str) -> WidgetInfo {
     });
     let (info, painted) = if outline {
         (
-            info.not_themeable("outlined fill", "transparent_white(), a literal: an outlined Tag drops its variant background entirely, keeping only the border and the text (tag.rs, Tag::render)"),
+            info.not_themeable("outlined fill", "transparent_white(), a literal: an outlined Tag drops its variant background entirely, keeping only the border and the text (gpui-component/tag.rs, Tag::render)"),
             vec![outlined_text, edge],
         )
     } else {
@@ -761,7 +851,7 @@ pub fn tag(t: &Theme, kind: TagKind, outline: bool, label: &str) -> WidgetInfo {
         .into_iter()
         .fold(info, WidgetInfo::color)
         .config("border-radius", format!("radius: {}px", t.radius.as_f32()))
-        .not_themeable("padding", "px_2p5 / py_1 at the default Size -- rems, so the platform's font -- and settable: Tag applies the caller's refinement last (tag.rs, Tag::render). native-theme states no tag widget. Our gap")
+        .not_themeable("padding", "px_2p5 / py_1 at the default Size -- rems, so the platform's font -- and settable: Tag applies the caller's refinement last (gpui-component/tag.rs, Tag::render): the model's tag and badge, where a theme states them, come through geometry::tag and geometry::status_tag, as on the Tags in the theme's look below, and this one shows the variant as upstream draws it")
         .instance("label", label.to_string())
 }
 
@@ -783,14 +873,14 @@ pub fn badge(
         Some(count) => info
             .variant("count")
             .color(claim("fill", "red", t.red, "gpui-component/badge.rs:126"))
-            .not_themeable("text", "white() whatever the fill, not a theme field: the fill is red, which the connector writes from its danger colour, so the count reads only where that colour is dark enough for white (badge.rs, Badge::render)")
-            .not_themeable("size", "none: a count badge is as wide as its digits, at least 0.875rem, with its text at a 10px literal at every Size. px(10) / px(16) / px(24) per Size is an icon badge's, which this demo does not show (badge.rs, Badge::render)")
-            .not_themeable("padding", "0.125rem on a count badge at every Size, on a pill no caller can reach: Badge applies its refinement to the wrapper around the badged element, and the pill is an absolute child built after it (badge.rs, Badge::render). native-theme states no badge widget either")
+            .not_themeable("text", "white() whatever the fill, not a theme field: the fill is red, which the connector writes from its danger colour, so the count reads only where that colour is dark enough for white (gpui-component/badge.rs, Badge::render)")
+            .not_themeable("size", "none: a count badge is as wide as its digits, at least 0.875rem, with its text at a 10px literal at every Size. px(10) / px(16) / px(24) per Size is an icon badge's, which this demo does not show (gpui-component/badge.rs, Badge::render)")
+            .not_themeable("padding", "0.125rem on a count badge at every Size, on a pill no caller can reach: Badge applies its refinement to the wrapper around the badged element, and the pill is an absolute child built after it (gpui-component/badge.rs, Badge::render). Where a theme states a badge, widgets::Badge draws it (native-theme-gpui/widgets/badge.rs, Badge)")
             .instance("count", count.to_string()),
         None => info
             .variant("dot")
             .color(claim("dot fill", "red", t.red, "gpui-component/badge.rs:126"))
-            .not_themeable("size", "a 6px literal at every Size, on a pill no caller can reach: Badge applies its refinement to the wrapper around the badged element, and the pill is an absolute child built after it (badge.rs, Badge::render). native-theme states no badge widget either"),
+            .not_themeable("size", "a 6px literal at every Size, on a pill no caller can reach: Badge applies its refinement to the wrapper around the badged element, and the pill is an absolute child built after it (gpui-component/badge.rs, Badge::render). Where a theme states a badge, widgets::Badge draws it (native-theme-gpui/widgets/badge.rs, Badge)"),
     };
     info.not_themeable("fill, overridden", "Badge::color replaces it; red is only the default")
         // The overhang's text is written in the call, so the prose gate
@@ -806,11 +896,11 @@ pub fn badge(
                         px_text(overhang.as_f32())
                     )
                 } else {
-                    "no overhang: its dot stands inside the Button (badge.rs, Badge::render)".to_string()
+                    "no overhang: its dot stands inside the Button (gpui-component/badge.rs, Badge::render)".to_string()
                 },
             ),
         )
-        .instance("badged element", format!("a Default Button reading {label}. The Badge is exactly as large as the Button -- its pill is an absolute child -- so the Button reports through the Badge (badge.rs, Badge::render). Its own colours are a Default Button's, which the Buttons page's Default Button states"))
+        .instance("badged element", format!("a Default Button reading {label}. The Badge is exactly as large as the Button -- its pill is an absolute child -- so the Button reports through the Badge (gpui-component/badge.rs, Badge::render). Its own colours are a Default Button's, which the Buttons page's Default Button states"))
 }
 
 /// The space a Badge keeps after it: `next` (`layout.widget_gap`) from its
@@ -893,7 +983,7 @@ pub fn marker(
                 "gpui-component/marker.rs:222",
             ))
             .instance("spinner", if reduce_motion {
-                "added by the Marker itself, loading with no icon slot: an XSmall Spinner, standing still at its start angle while reduced motion is on (marker.rs, Marker::render; gpui-pre/elements/animation.rs, AnimationExt)"
+                "added by the Marker itself, loading with no icon slot: an XSmall Spinner, standing still at its start angle while reduced motion is on (marker.rs, Marker::render; gpui/elements/animation.rs, AnimationExt)"
             } else {
                 "added by the Marker itself, loading with no icon slot: an XSmall Spinner turning every 0.8s, a literal; only its angle moves (marker.rs, Marker::render; gpui-component/spinner.rs, Spinner)"
             }),
@@ -948,12 +1038,12 @@ pub fn tooltip(
         info.config("border-radius", format!("radius: {}px", t.radius.as_f32()))
     };
     let info = match (built.is_some(), delay) {
-        (true, Some(delay)) => info.config("delay", format!("timings.tooltip_show_ms, {}ms: gpui's own tooltip, set on an element rather than through Button::tooltip, which the showcase gives the theme's delay through the element's own tooltip_show_delay (native-theme-gpui/mapping.rs, tooltip_show_delay; gpui-pre/elements/div.rs, tooltip_show_delay, line 1755)", delay.as_millis())),
-        (true, None) => info.not_themeable("delay", "500ms: gpui's own tooltip, set on an element rather than through Button::tooltip, so it waits gpui's default (gpui-pre/elements/div.rs, DEFAULT_TOOLTIP_SHOW_DELAY, lines 53 and 3784) unless the element's own tooltip_show_delay sets another (gpui-pre/elements/div.rs, tooltip_show_delay, line 1755), which the showcase sets to the theme's timings.tooltip_show_ms where the theme states one; this one states none, or no native theme is installed"),
+        (true, Some(delay)) => info.config("delay", format!("timings.tooltip_show_ms, {}ms: gpui's own tooltip, set on an element rather than through Button::tooltip, which the showcase gives the theme's delay through the element's own tooltip_show_delay (native-theme-gpui/mapping.rs, tooltip_show_delay; gpui/elements/div.rs, tooltip_show_delay, line 1754)", delay.as_millis())),
+        (true, None) => info.not_themeable("delay", "500ms: gpui's own tooltip, set on an element rather than through Button::tooltip, so it waits gpui's default (gpui/elements/div.rs, DEFAULT_TOOLTIP_SHOW_DELAY, lines 52 and 3850) unless the element's own tooltip_show_delay sets another (gpui/elements/div.rs, tooltip_show_delay, line 1754), which the showcase sets to the theme's timings.tooltip_show_ms where the theme states one; this one states none, or no native theme is installed"),
         (false, _) => info,
     };
     let info = if built.is_some() {
-        info.not_themeable("position", "gpui's own sits a pixel off the pointer (gpui-pre/window.rs, prepaint_tooltip), in the window on both engines")
+        info.not_themeable("position", "gpui's own sits a pixel off the pointer (gpui/window.rs, prepaint_tooltip), in the window on both engines")
             .instance("why built", "Button::tooltip takes a string and builds the tooltip itself (button/button.rs, Button::tooltip), so the only way to a refined one is to build it with Tooltip::element: the one place the platform's tooltip padding, radius and text colour reach the popup. The width is the content element's, geometry::tooltip_content's: for a tooltip without a key binding, as this one, Tooltip::new with the theme's tooltip.panel.max_size[0] on the popup is the same bubble, since gpui-component 0.10.0 gives the text's box no minimum width and clips it (gpui-component/tooltip.rs, Tooltip::render); with a key binding the two differ: the content's width counts the text alone, so the popup grows past tooltip.panel.max_size[0] by the key and the gap before it, where the width on the popup keeps it within tooltip.panel.max_size[0] and wraps the text beside the key, which is why the chrome's tooltips, which show a key binding, are Tooltip::new with the width on the popup")
     } else {
         let (show, grace) = (
@@ -961,12 +1051,12 @@ pub fn tooltip(
             defaults.grace_period().as_millis(),
         );
         let info = match delay {
-            Some(_) => info.config("delay", format!("timings.tooltip_show_ms, {show}ms to show, and {grace}ms of grace: Button::tooltip goes through the tooltip overlay of gpui-component's WindowState root plugin (root.rs, WindowState::tooltip_overlay), which waits the application-wide TooltipDefaults (gpui-base/tooltip.rs, TooltipDefaults, lines 58-108), where apply installed the theme's delay and kept the grace period (native-theme-gpui/lib.rs, install_tooltip_delay); the trigger sets no delay of its own (button/button.rs, Button::tooltip_show_delay, line 424)")),
-            None => info.not_themeable("delay", format!("{show}ms to show and {grace}ms of grace: Button::tooltip goes through the tooltip overlay of gpui-component's WindowState root plugin (root.rs, WindowState::tooltip_overlay), which waits the application-wide TooltipDefaults (gpui-base/tooltip.rs, TooltipDefaults, lines 58-108) unless the trigger sets its own (button/button.rs, Button::tooltip_show_delay, line 424). The theme states no timings.tooltip_show_ms, or no native theme is installed, so the delay is the application's -- gpui-base's 500ms where it installed none (native-theme-gpui/lib.rs, install_tooltip_delay), and the showcase installs none")),
+            Some(_) => info.config("delay", format!("timings.tooltip_show_ms, {show}ms to show, and {grace}ms of grace: Button::tooltip goes through the tooltip overlay of gpui-component's WindowState root plugin (root.rs, WindowState::tooltip_overlay), which waits the application-wide TooltipDefaults (gpui-base/tooltip.rs, TooltipDefaults, lines 58-125), where apply installed the theme's delay, and its timings.tooltip_linger_ms as the grace period where stated (native-theme-gpui/lib.rs, install_tooltip_timing); it waits that long also after a tooltip of widgets::hosted_tooltip, whose timings.tooltip_reshow_delay_ms is for its own kind alone; the trigger sets no delay of its own (button/button.rs, Button::tooltip_show_delay, line 445)")),
+            None => info.not_themeable("delay", format!("{show}ms to show and {grace}ms of grace: Button::tooltip goes through the tooltip overlay of gpui-component's WindowState root plugin (root.rs, WindowState::tooltip_overlay), which waits the application-wide TooltipDefaults (gpui-base/tooltip.rs, TooltipDefaults, lines 58-125) unless the trigger sets its own (button/button.rs, Button::tooltip_show_delay, line 445). The theme states no timings.tooltip_show_ms, or no native theme is installed, so the delay is the application's -- gpui-base's 500ms where it installed none (native-theme-gpui/lib.rs, install_tooltip_timing), and the showcase installs none")),
         };
         info
             .not_themeable("position", "beside its trigger, unless Button::tooltip_placement pins a side (gpui-base/tooltip.rs, TooltipPositioner): on the default engine flipping to stay in the window; with GPUI Fast shown on a surface of its own, beyond the window where the platform can (gpui-base/beyond_window.rs, ExtendBeyondWindow)")
-            .not_themeable("size change", "moving from one tooltip to another on the same row, the bubble slides and grows or shrinks to the new one's size over 200ms, a literal (gpui-component/tooltip.rs, SLIDE_DURATION; render_tooltip); under gpui's App::reduce_motion, which apply switches on where the platform asks for less motion, it is drawn at the new size at once, as every animation gpui runs (gpui-pre/elements/animation.rs, AnimationExt)")
+            .not_themeable("size change", "where the theme's tooltip.glides is false, and apply so turned TooltipDefaults' move transition off (native-theme-gpui/lib.rs, install_tooltip_timing), none: the next tooltip stands at its place at once; else, moving from one tooltip to another on the same row, the bubble slides and grows or shrinks to the new one's size over 200ms, a literal (gpui-component/tooltip.rs, SLIDE_DURATION; render_tooltip); under gpui's App::reduce_motion, which apply switches on where the platform asks for less motion, it is drawn at the new size at once, as every animation gpui runs (gpui/elements/animation.rs, AnimationExt)")
     };
     let trigger = match built {
         Some(ButtonKind::Bordered) => format!(
@@ -1050,15 +1140,16 @@ pub fn notification(t: &Theme, severity: Severity, label: &str, message: &str) -
             "bg",
             "popover",
             t.popover,
-            "gpui-component/notification.rs:432",
+            "gpui-component/notification.rs:438",
         ))
         .color(claim(
             "border",
             "border",
             t.border,
-            "gpui-component/notification.rs:431",
+            "gpui-component/notification.rs:437",
         ))
         .color(icon)
+        .not_themeable("icon place", format!("in the text's flow before the title, in a box one first line tall, {}, the title's line height, so centred on the first line (gpui-component/notification.rs, first_line_height and Render for Notification)", super::rems_text(crate::demo::NOTIFICATION_FIRST_LINE, t)))
         .config("border-radius", format!("radius_lg: {}px", t.radius_lg.as_f32()))
         .not_themeable("animation", "module consts, 400ms in and 200ms out, not the theme's motion tokens (notification.rs, Notification)")
         .not_themeable("autohide", "after 5s, a literal, unless Notification::autohide(false) or an action keeps it open (notification.rs, ToastOptions)")
@@ -1087,4 +1178,331 @@ pub fn live_region(t: &Theme, count: usize) -> WidgetInfo {
             format!("Counted {count}: the Count button beside it, a Secondary Button with its own info, raises the count by one on each press")
         })
         .not_themeable("style", "it reads no theme value: it is styled as a div, and its text inherits the window's colour and font (gpui-component/live_region.rs, LiveRegion)")
+}
+
+/// The toast of `severity` a Standard Button reading `label` shows, reading
+/// `message`, as `widgets::show_toast` draws it under `r`; it reports
+/// through the Button, as [`notification`]'s.
+#[cfg(feature = "widgets")]
+pub fn drawn_toast(
+    t: &Theme,
+    r: &NtTheme,
+    severity: Severity,
+    label: &str,
+    message: &str,
+) -> WidgetInfo {
+    let icon = match severity {
+        Severity::Info => claim("icon", "info", t.info, "showcase"),
+        Severity::Success => claim("icon", "success", t.success, "showcase"),
+        Severity::Warning => claim("icon", "warning", t.warning, "showcase"),
+        Severity::Error => claim("icon", "danger", t.danger, "showcase"),
+    };
+    WidgetInfo::new("Toast")
+        .variant(severity.name())
+        .colors(stated_claim(
+            "fill",
+            "popover.panel.fill",
+            fill_of(&r.popover.panel, "popover.panel.fill"),
+            "showcase",
+        ))
+        .colors(edge_claim(
+            "edge",
+            "popover.panel.stroke.color",
+            stroke_color_of(&r.popover.panel),
+            stroke_width_of(&r.popover.panel),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "text",
+            "popover.text.color",
+            text_color_of(&r.popover.text),
+            "showcase",
+        ))
+        .color(icon)
+        .config("drawn by", "native_theme_gpui::widgets::show_toast, on gpui-base's toast stack: popover.panel with its shadows, its text in popover.text (native-theme-gpui/widgets/overlay/toast.rs)")
+        .config("font", super::drawn_font(&r.popover.text, super::LINE_AT_THE_MULTIPLIER))
+        .config("place", "Theme::notification's placement, margins, width and greatest number, gpui-component's settings")
+        .not_themeable("motion and time", "gpui-component's: 400ms in, 200ms out, gone after 5s unless the pointer is on the stack; native-theme states none")
+        .instance("trigger", format!("a Standard Button reading {label}: a click shows the toast"))
+        .instance("message", message.to_string())
+}
+
+/// A theme-drawn `widgets::Message` of `severity` under `r`; `None` where
+/// the theme leaves the message without a value it needs, so that
+/// gpui-component's `Alert` stands in. The caller adds what it says.
+#[cfg(feature = "widgets")]
+pub fn native_message(r: &NtTheme, severity: Severity) -> Option<WidgetInfo> {
+    let kind = severity.status();
+    let label = r.message.label(kind);
+    let icon = r.message.icon(kind);
+    if !super::part_drawn(
+        &r.message.container(kind),
+        "message.container",
+        &label,
+        "message.label",
+    ) || !icon.stated.contains(native_theme::IconStated::SIZE)
+    {
+        return None;
+    }
+    let gap = r.message.icon_text_gap?;
+    Some(
+        WidgetInfo::new("Message")
+            .variant(severity.name())
+            .colors(stated_claim(
+                "fill",
+                "message.container(kind).fill",
+                fill_of(&r.message.container(kind), "message.container(kind).fill"),
+                "showcase",
+            ))
+            .colors(edge_claim(
+                "edge",
+                "message.container(kind).stroke.color",
+                stroke_color_of(&r.message.container(kind)),
+                stroke_width_of(&r.message.container(kind)),
+                "showcase",
+            ))
+            .colors(stated_claim(
+                "text",
+                "message.label(kind).color",
+                text_color_of(&r.message.label(kind)),
+                "showcase",
+            ))
+            .config("drawn by", "native_theme_gpui::widgets::Message: message.container of the kind in a part frame, message.icon and message.label in it (native-theme-gpui/widgets/message.rs, Message)")
+            .config("font", format!("message.label(kind): {}, and the title semibold", super::drawn_font(&label, &super::typography::line_box_text(&r.typography, &label))))
+            .config("icon", format!("IconRole::for_message of the kind, {}px, from the theme's own icon set in its own colours, message.icon(kind).size, message.icon_text_gap, {}px, before the text (native-theme-gpui/widgets/message.rs, Message)", px_text(icon.size), px_text(gap)))
+            .not_themeable("padding", "message.container(kind)'s inside its line, and gpui-component's Alert's on a side the theme leaves unstated (native-theme-gpui/widgets/message.rs, PADDING)"),
+    )
+}
+
+/// A filter's tag, drawn by the connector's `widgets::Tag` under `r`,
+/// `selected` or not, ending in a remove button where `removable`; where
+/// the theme leaves the tag without a value it needs, or no theme is
+/// installed, what gpui-component's own `Tag` draws in its place.
+#[cfg(feature = "widgets")]
+pub fn filter_tag(
+    t: &Theme,
+    r: Option<&NtTheme>,
+    selected: bool,
+    removable: bool,
+    label: &str,
+) -> WidgetInfo {
+    use native_theme_gpui::{state_fill_of, state_text_color_of};
+    let drawn = r.filter(|r| {
+        super::part_drawn(
+            &r.tag.container(WidgetState::NONE),
+            "tag.container",
+            &r.tag.label(WidgetState::NONE),
+            "tag.label",
+        )
+    });
+    let Some(r) = drawn else {
+        return tag(
+            t,
+            if selected {
+                TagKind::Primary
+            } else {
+                TagKind::Secondary
+            },
+            false,
+            label,
+        )
+        .config("drawn by", "gpui-component's own Tag: no native theme is installed, or it leaves tag.container or tag.label without a value gpui can take, so widgets::Tag draws upstream's in its place (native-theme-gpui/widgets/tag.rs, Tag::fallback)");
+    };
+    let text = r.tag.label(WidgetState::NONE);
+    let info = WidgetInfo::new("Tag")
+        .variant(match (selected, removable) {
+            (true, _) => "a filter, chosen",
+            (false, true) => "removable",
+            (false, false) => "a filter",
+        })
+        .colors(stated_claim(
+            "fill",
+            "tag.container(NONE).fill",
+            fill_of(
+                &r.tag.container(WidgetState::NONE),
+                "tag.container(NONE).fill",
+            ),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "fill on hover",
+            "tag.container(HOVER).fill",
+            state_fill_of(
+                &r.tag.container(WidgetState::HOVER),
+                "tag.container(HOVER).fill",
+            ),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "fill when pressed",
+            "tag.container(PRESSED).fill",
+            state_fill_of(
+                &r.tag.container(WidgetState::PRESSED),
+                "tag.container(PRESSED).fill",
+            ),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "fill when chosen",
+            "tag.container(CHECKED).fill",
+            state_fill_of(
+                &r.tag.container(WidgetState::CHECKED),
+                "tag.container(CHECKED).fill",
+            ),
+            "showcase",
+        ))
+        .colors(edge_claim(
+            "edge",
+            "tag.container(NONE).stroke.color",
+            stroke_color_of(&r.tag.container(WidgetState::NONE)),
+            stroke_width_of(&r.tag.container(WidgetState::NONE)),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "text",
+            "tag.label(NONE).color",
+            text_color_of(&r.tag.label(WidgetState::NONE)),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "text when chosen",
+            "tag.label(CHECKED).color",
+            state_text_color_of(&r.tag.label(WidgetState::CHECKED)),
+            "showcase",
+        ))
+        .config("drawn by", "native_theme_gpui::widgets::Tag on gpui-base's Button: tag.container at the state in a part frame, its text in tag.label (native-theme-gpui/widgets/tag.rs, Tag)")
+        .config("font", format!("tag.label(NONE): {}", super::drawn_font(&text, &super::typography::line_box_text(&r.typography, &text))))
+        .instance("label", label.to_string());
+    if removable {
+        info.instance("remove", "a flat button at its end with the icon theme's edit-delete-remove, else its window-close, which takes the tag away until the page is shown again and presses nothing but itself")
+    } else {
+        info.instance(
+            "keys",
+            "a Tab stop: Enter and a Space held down and let go choose it and let it go, as a click does",
+        )
+    }
+}
+
+/// A `Tag` of `severity`, or of none, in the theme's own look:
+/// `geometry::status_tag` of the kind, or `geometry::tag`, whose line the
+/// caller records. `stated` is the theme the builder refined it from, where
+/// that states the part; without it the Tag is the variant's alone.
+pub fn themed_tag(
+    t: &Theme,
+    stated: Option<&NtTheme>,
+    severity: Option<Severity>,
+    label: &str,
+) -> WidgetInfo {
+    let Some(r) = stated else {
+        return tag(t, TagKind::of(severity), false, label);
+    };
+    let info = match severity {
+        None => WidgetInfo::new("Tag")
+            .variant("the theme's")
+            .colors(stated_claim(
+                "bg",
+                "tag.container(NONE).fill",
+                fill_of(
+                    &r.tag.container(WidgetState::NONE),
+                    "tag.container(NONE).fill",
+                ),
+                "showcase",
+            ))
+            .colors(edge_claim(
+                "border",
+                "tag.container(NONE).stroke.color",
+                stroke_color_of(&r.tag.container(WidgetState::NONE)),
+                stroke_width_of(&r.tag.container(WidgetState::NONE)),
+                "showcase",
+            ))
+            .colors(stated_claim(
+                "text",
+                "tag.label(NONE).color",
+                text_color_of(&r.tag.label(WidgetState::NONE)),
+                "showcase",
+            )),
+        Some(severity) => badge_colours(
+            WidgetInfo::new("Tag").variant(format!("the theme's, {}", severity.name())),
+            r,
+            severity,
+        ),
+    };
+    info.instance("label", label.to_string())
+}
+
+/// `info` with the colours of `badge.container` and `badge.label` at the
+/// status kind of `severity`.
+fn badge_colours(info: WidgetInfo, r: &NtTheme, severity: Severity) -> WidgetInfo {
+    let kind = severity.status();
+    info.colors(stated_claim(
+        "fill",
+        "badge.container(kind).fill",
+        fill_of(&r.badge.container(kind), "badge.container(kind).fill"),
+        "showcase",
+    ))
+    .colors(edge_claim(
+        "edge",
+        "badge.container(kind).stroke.color",
+        stroke_color_of(&r.badge.container(kind)),
+        stroke_width_of(&r.badge.container(kind)),
+        "showcase",
+    ))
+    .colors(stated_claim(
+        "text",
+        "badge.label(kind).color",
+        text_color_of(&r.badge.label(kind)),
+        "showcase",
+    ))
+}
+
+/// The connector's `widgets::Badge` of `severity` under `r`, reading
+/// `text`, over a Button reading `on` where that is given; where the theme
+/// leaves the badge without a value it needs, or no theme is installed,
+/// gpui-component's own stands in.
+#[cfg(feature = "widgets")]
+pub fn native_badge(
+    t: &Theme,
+    r: Option<&NtTheme>,
+    severity: Severity,
+    text: &str,
+    on: Option<&str>,
+) -> WidgetInfo {
+    let drawn = r.filter(|r| {
+        super::part_drawn(
+            &r.badge.container(severity.status()),
+            "badge.container",
+            &r.typography
+                .over_body(Some(&r.badge.label(severity.status()))),
+            "badge.label",
+        )
+    });
+    let info = match drawn {
+        Some(r) => {
+            let label = r
+                .typography
+                .over_body(Some(&r.badge.label(severity.status())));
+            badge_colours(WidgetInfo::new("Badge"), r, severity)
+                .config("drawn by", "native_theme_gpui::widgets::Badge: badge.container of the kind in a part frame, its text in badge.label, no narrower than it is high (native-theme-gpui/widgets/badge.rs, Badge)")
+                .config("font", format!("badge.label(kind) over typography.body: {}", super::drawn_font(&label, &super::typography::line_box_text(&r.typography, &label))))
+        }
+        None => {
+            let (name, colour) = match severity {
+                Severity::Info => ("info", t.info),
+                Severity::Success => ("success", t.success),
+                Severity::Warning => ("warning", t.warning),
+                Severity::Error => ("danger", t.danger),
+            };
+            WidgetInfo::new("Badge").config("drawn by", format!("gpui-component's own: no native theme is installed, or it leaves badge.container or badge.label without a value gpui can take, so widgets::Badge draws upstream's Badge for a count at the corner of a child and its Tag for a label or by itself, in the theme's {name} colour, {} (native-theme-gpui/widgets/badge.rs, Badge::fallback)", super::as_rgba(colour)))
+        }
+    };
+    let info = info
+        .variant(match on {
+            Some(_) => format!("count, {}", severity.name()),
+            None => severity.name().to_string(),
+        })
+        .instance("text", text.to_string());
+    match on {
+        Some(on) => info.instance("badged element", format!("a Standard Button reading {on}, whose top end corner the count stands out over, as gpui-component's Badge does")),
+        None => info.instance("place", "by itself in the row: without children a Badge is a small label"),
+    }
 }

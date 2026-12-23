@@ -7,10 +7,13 @@ use egui::containers::menu::SubMenuButton;
 use native_theme::icons::IconRole;
 use native_theme::icons::IconSet;
 use native_theme::{DialogButtonOrder, IconStated, ResolvedTheme, WidgetState};
+use native_theme_egui::{NativeThemeResponseExt as _, NativeThemeUiExt as _};
 use native_theme_egui::{Role, RoleVariant, Surface};
-use native_theme_egui::{dialog_button_order, window_title_bar_font, window_title_bar_text_color};
+use native_theme_egui::{dialog_button_order, to_color32, window_title_bar_text_color};
+use native_theme_egui_widgets::dialog::{self, Dialog};
+use native_theme_egui_widgets::menu;
 
-use super::{DemoState, button_min_size, caption, inner_extent};
+use super::{DemoState, button_min_size, caption};
 use crate::app::OldAtlas;
 use crate::demo::{self, Registry};
 
@@ -33,24 +36,16 @@ const WINDOW_EDGE_NOTES: [(&str, &str); 2] = [
     ),
 ];
 
-/// The modal's two buttons in `order`, the platform's (`dialog.button_order`), and its message;
-/// where the theme states no order, egui having none of its own, the buttons in the order the
-/// page writes them, and the message says so.
-pub(crate) fn modal_buttons(order: Option<DialogButtonOrder>) -> ([&'static str; 2], &'static str) {
+/// The modal's message: its two buttons stand in `order`, the platform's
+/// (`dialog.button_order`); where the theme states no order, egui having none of its own, the
+/// message says so.
+pub(crate) fn modal_message(order: Option<DialogButtonOrder>) -> &'static str {
     match order {
-        Some(DialogButtonOrder::PrimaryRight) => (
-            ["Cancel", "OK"],
-            "A modal dialog, its two buttons in the platform's order.",
-        ),
-        Some(DialogButtonOrder::PrimaryLeft) => (
-            ["OK", "Cancel"],
-            "A modal dialog, its two buttons in the platform's order.",
-        ),
-        None => (
-            ["OK", "Cancel"],
-            "A modal dialog; the theme states no dialog.button_order, so its two buttons \
-             stand in the order the page writes them.",
-        ),
+        Some(_) => "A modal dialog, its two buttons in the platform's order.",
+        None => {
+            "A modal dialog; the theme states no dialog.button_order, so OK stands left of \
+             Cancel."
+        }
     }
 }
 
@@ -76,7 +71,8 @@ pub(crate) fn show(
     caption(
         reg,
         ui,
-        "Window (Surface::Window, Surface::WindowTitleBar, body Role::Window)",
+        "Window (Surface::Window, Surface::WindowTitleBar, body Role::Window), coming in by \
+         Ui::native_entrance",
     );
     let open = demo::scoped(reg, ui, Role::Button, normal, "open window button", |ui| {
         ui.add(Button::new("Open window").min_size(min))
@@ -87,7 +83,7 @@ pub(crate) fn show(
     // `window.title(normal)`'s size and colour, each egui's own (`TextStyle::Heading`, the
     // window's text colour) where the theme states it not
     let mut title = egui::RichText::new("A window");
-    if let Some(font) = r.and_then(|r| window_title_bar_font(r).ok()) {
+    if let Some(font) = r.and(atlas.window_title_bar_font(ui.ctx().theme()).ok()) {
         title = title.font(font);
     }
     if let Some(color) = r.and_then(|r| window_title_bar_text_color(r).ok()) {
@@ -117,6 +113,7 @@ pub(crate) fn show(
             }
             window
                 .show(ui.ctx(), |ui| {
+                    ui.native_entrance();
                     let body = demo::styled(reg, ui, Role::Window, normal, "window body");
                     for line in 0..WINDOW_LINES {
                         body.add(reg, ui, "window line", |ui| {
@@ -137,7 +134,8 @@ pub(crate) fn show(
     caption(
         reg,
         ui,
-        "Modal (Surface::Dialog, body Role::Dialog, buttons in dialog_button_order)",
+        "Dialog of the widgets crate (Surface::Dialog, body Role::Dialog), its buttons by \
+         dialog::buttons",
     );
     let open = demo::scoped(reg, ui, Role::Button, normal, "open modal button", |ui| {
         ui.add(Button::new("Open modal").min_size(min))
@@ -145,69 +143,50 @@ pub(crate) fn show(
     if open.clicked() {
         state.modal_open = true;
     }
-    if state.modal_open {
-        let (labels, message) = modal_buttons(r.and_then(|r| dialog_button_order(r).ok()));
-        let ([min_w, min_h], [max_w, max_h]) = r.map_or(([None; 2], [None; 2]), |r| {
-            (r.dialog.panel.min_size, r.dialog.panel.max_size)
-        });
-        let modal_open = &mut state.modal_open;
-        demo::surfaced(
-            reg,
-            ui,
-            Surface::Dialog,
-            false,
-            None,
-            "modal",
-            |ui, chrome, reg| {
-                // The four extents egui's `Modal` never reads, per call, as the command palette
-                // takes them (`src/mapping.md`: DERIVED), `dialog.panel.min_size` and
-                // `max_size`: each the frame's outer size, less its margins and stroke; one the
-                // theme states not, egui's own, none.
-                let inner = |stated: Option<f32>, horizontal| {
-                    stated.and_then(|s| inner_extent(s, &chrome.frame, horizontal))
-                };
-                let (min_w, max_w) = (inner(min_w, true), inner(max_w, true));
-                let (min_h, max_h) = (inner(min_h, false), inner(max_h, false));
-                let out = egui::Modal::new(egui::Id::unique("overlays/modal"))
-                    .frame(chrome.frame)
-                    .show(ui.ctx(), |ui| {
-                        let body = demo::styled(reg, ui, Role::Dialog, normal, "modal body");
-                        if let Some(w) = min_w {
-                            ui.set_min_width(w);
-                        }
-                        if let Some(w) = max_w {
-                            ui.set_max_width(w);
-                        }
-                        if let Some(h) = min_h {
-                            ui.set_min_height(h);
-                        }
-                        if let Some(h) = max_h {
-                            ui.set_max_height(h);
-                        }
-                        body.add(reg, ui, "modal message", |ui| ui.label(message));
-                        let mut clicked = false;
-                        ui.horizontal(|ui| {
-                            for label in labels {
-                                clicked |= demo::scoped(
-                                    reg,
-                                    ui,
-                                    Role::Button,
-                                    normal,
-                                    "modal button",
-                                    |ui| ui.add(Button::new(label).min_size(min)),
-                                )
-                                .clicked();
-                            }
+    let message = modal_message(r.and_then(|r| dialog_button_order(r).ok()));
+    let modal_open = &mut state.modal_open;
+    // called every pass, closed too, so that it leaves as the theme says
+    demo::surfaced(
+        reg,
+        ui,
+        Surface::Dialog,
+        false,
+        None,
+        "modal",
+        |ui, chrome, reg| {
+            let closed = std::cell::Cell::new(false);
+            // the body and the footer both record what they add
+            let reg = std::cell::RefCell::new(reg);
+            let out = Dialog::new(egui::Id::unique("overlays/modal"))
+                .title("A dialog")
+                .open(*modal_open)
+                .on_close(|| closed.set(true))
+                .default_button(dialog::Choice::Accept)
+                .frame(chrome.frame)
+                .show(
+                    ui.ctx(),
+                    |ui| {
+                        let mut reg = reg.borrow_mut();
+                        let body = demo::styled(*reg, ui, Role::Dialog, normal, "modal body");
+                        body.add(*reg, ui, "modal message", |ui| ui.label(message));
+                    },
+                    |ui| {
+                        let mut choice = None;
+                        let mut reg = reg.borrow_mut();
+                        demo::widget(*reg, ui, Role::Button, normal, "modal buttons", |ui| {
+                            ui.scope(|ui| choice = dialog::buttons(ui, "OK", "Cancel"))
+                                .response
                         });
-                        clicked
-                    });
-                if out.inner || out.should_close() {
-                    *modal_open = false;
-                }
-                Some(out.response)
-            },
-        );
-    }
+                        choice
+                    },
+                )?;
+            let (_, choice) = out.inner;
+            if choice.is_some() || closed.get() {
+                *modal_open = false;
+            }
+            Some(out.response)
+        },
+    );
 
     caption(
         reg,
@@ -249,7 +228,7 @@ pub(crate) fn show(
         let menu = (Role::Menu, normal);
         demo::context_menu(reg, ui, &target, menu, "context menu (open)", |ui, reg| {
             demo::scoped(reg, ui, Role::Menu, normal, "context menu item", |ui| {
-                ui.button("Copy")
+                ui.add(menu::Item::new("Copy"))
             });
             demo::scoped(
                 reg,
@@ -257,7 +236,7 @@ pub(crate) fn show(
                 Role::Menu,
                 RoleVariant::Disabled,
                 "context menu item (disabled)",
-                |ui| ui.add_enabled(false, egui::Button::new("Paste")),
+                |ui| ui.add(menu::Item::new("Paste").enabled(false)),
             );
         });
     });
@@ -296,6 +275,21 @@ pub(crate) fn show(
             ui.button("on_hover_text")
                 .on_hover_text("Response::on_hover_text: egui's own tooltip frame")
         });
+        // The connector's tooltip: the same frame and style as the one beside it, at the
+        // theme's times (`timings.tooltip_*`, which egui's own does not keep).
+        demo::scoped(
+            reg,
+            ui,
+            Role::Button,
+            normal,
+            "native tooltip owner",
+            |ui| {
+                ui.add(Button::new("on_native_hover_text").min_size(min))
+                    .on_native_hover_text(
+                        "on_native_hover_text: the tooltip surface, at the theme's times",
+                    )
+            },
+        );
     });
 
     caption(reg, ui, "Area (the base style)");
@@ -320,7 +314,9 @@ pub(crate) fn show(
 
     caption(reg, ui, "Menus in a page MenuBar (Role::Menu)");
     let icon_size = menu_icon_size(r);
+    let over_highlight = r.map(|r| to_color32(r.colors.selection.foreground));
     let (set, icon_theme) = chosen;
+    let (menu_checked, menu_choice) = (&mut state.menu_checked, &mut state.menu_choice);
     demo::menu_bar(
         reg,
         ui,
@@ -331,8 +327,9 @@ pub(crate) fn show(
             bar.ui(ui, |ui| {
                 let r = ui.menu_button("Page menu", |ui| {
                     let open = demo::styled(reg, ui, Role::Menu, normal, "page menu (open)");
+                    demo::menu_rows(ui);
                     demo::scoped(reg, ui, Role::Menu, normal, "menu item", |ui| {
-                        ui.button("An item")
+                        ui.add(menu::Item::new("An item").shortcut("Ctrl+I"))
                     });
                     demo::scoped(
                         reg,
@@ -340,10 +337,55 @@ pub(crate) fn show(
                         Role::Menu,
                         RoleVariant::Disabled,
                         "menu item (disabled)",
-                        |ui| ui.add_enabled(false, egui::Button::new("A disabled item")),
+                        |ui| ui.add(menu::Item::new("A disabled item").enabled(false)),
                     );
-                    let (sub, _) = SubMenuButton::new("A submenu").ui(ui, |ui| {
+                    demo::scoped(reg, ui, Role::Menu, normal, "menu section", |ui| {
+                        menu::section(ui, "A section")
+                    });
+                    let on = *menu_checked;
+                    let r =
+                        demo::scoped(reg, ui, Role::Menu, normal, "menu item (checkable)", |ui| {
+                            ui.add(menu::Item::new("A checkable item").checked(on))
+                        });
+                    if r.clicked() {
+                        *menu_checked = !on;
+                    }
+                    for (index, label) in ["A chosen item", "Another choice"].iter().enumerate() {
+                        let pick = *menu_choice == index;
+                        let r =
+                            demo::scoped(reg, ui, Role::Menu, normal, "menu item (choice)", |ui| {
+                                ui.add(menu::Item::new(*label).chosen(pick))
+                            });
+                        if r.clicked() {
+                            *menu_choice = index;
+                        }
+                    }
+                    demo::scoped(
+                        reg,
+                        ui,
+                        Role::Menu,
+                        normal,
+                        "menu separator",
+                        menu::separator,
+                    );
+                    let (sub, _) = menu::SubMenu::new("A submenu").show(ui, |ui| {
                         demo::styled(reg, ui, Role::Menu, normal, "submenu (open)");
+                        demo::menu_rows(ui);
+                        demo::scoped(reg, ui, Role::Menu, normal, "submenu item", |ui| {
+                            ui.add(menu::Item::new("A submenu item"))
+                        });
+                    });
+                    open.record(reg, &sub, "SubMenu");
+                    reg.note_last(
+                        "the arrow",
+                        "marks.arrow turned to the trailing side, in \
+                         menu.submenu_arrow's size, pen and colour where the theme states the \
+                         mark and the size (native_theme_egui_widgets::menu::SubMenu); egui's \
+                         triangle in the text colour otherwise",
+                    );
+                    // egui's own, beside it
+                    let (sub, _) = SubMenuButton::new("egui's SubMenuButton").ui(ui, |ui| {
+                        demo::styled(reg, ui, Role::Menu, normal, "egui submenu (open)");
                         demo::scoped(reg, ui, Role::Menu, normal, "submenu item", |ui| {
                             ui.button("A submenu item")
                         });
@@ -354,7 +396,8 @@ pub(crate) fn show(
                         "egui's triangle, in the button's text colour, in a square \
                          spacing.icon_width on a side, so checkbox.indicator(NONE).min_size[0] \
                          (egui-0.37.0 src/containers/menu.rs:492-505, \
-                         SubMenuButton::arrow_atom); menu.icon(NONE).size does not size it",
+                         SubMenuButton::arrow_atom); menu.icon(NONE).size does not size it; \
+                         its row is egui's Button, opened as soon as the pointer is on it",
                     );
                 });
                 menu.record(reg, &r.response, "menu button");
@@ -363,8 +406,43 @@ pub(crate) fn show(
                     demo::role_image(ui, IconRole::ActionEdit, *set, icon_theme.as_deref(), size)
                 });
                 let r = match image {
-                    Some(Some(image)) => ui.menu_button((image, "With icon"), |ui| {
+                    Some(Some(image)) => ui.menu_button((image.clone(), "With icon"), |ui| {
                         demo::styled(reg, ui, Role::Menu, normal, "icon menu (open)");
+                        demo::scoped(reg, ui, Role::Menu, normal, "menu item (icon)", |ui| {
+                            let mut item = menu::Item::new("Edit").icon(image);
+                            let selected = icon_size.zip(over_highlight);
+                            if let Some(selected) = selected.and_then(|(size, colour)| {
+                                let icon = (IconRole::ActionEdit, *set);
+                                demo::selected_image(ui, icon, icon_theme.as_deref(), size, colour)
+                            }) {
+                                item = item.icon_selected(selected);
+                            }
+                            ui.add(item)
+                        });
+                        // Its greys where the theme draws a disabled item's icon so.
+                        let save = icon_size.and_then(|size| {
+                            let role = IconRole::ActionSave;
+                            let icon_theme = icon_theme.as_deref();
+                            let image = demo::role_image(ui, role, *set, icon_theme, size)?;
+                            Some((image, demo::gray_image(ui, role, *set, icon_theme, size)))
+                        });
+                        demo::scoped(
+                            reg,
+                            ui,
+                            Role::Menu,
+                            RoleVariant::Disabled,
+                            "menu item (icon, disabled)",
+                            |ui| {
+                                let mut item = menu::Item::new("Save").enabled(false);
+                                if let Some((image, grey)) = save {
+                                    item = item.icon(image);
+                                    if let Some(grey) = grey {
+                                        item = item.icon_disabled(grey);
+                                    }
+                                }
+                                ui.add(item)
+                            },
+                        );
                         demo::scoped(reg, ui, Role::Menu, normal, "menu item", |ui| {
                             ui.button("An item")
                         });
