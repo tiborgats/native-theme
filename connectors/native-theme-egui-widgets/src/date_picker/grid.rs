@@ -130,7 +130,7 @@ pub(crate) fn names_below_one(
         lower = lower.next_down();
     }
     let (pen_top, pen_bottom) = (upper.floor(), lower.floor());
-    let mut layers = Vec::with_capacity(COLUMNS.saturating_mul(6));
+    let mut layers = Vec::new();
     let mut lay = |left: f64, right: f64, top: f64, bottom: f64, ink: Ink, alpha: f64| {
         let (left, right, top) = (left.max(first), right.min(last), top.max(nearest(upper)));
         if left <= right && top <= bottom {
@@ -148,13 +148,14 @@ pub(crate) fn names_below_one(
         let near = scale * (left + place);
         let far = scale.mul_add(cell - f64::from(PEN), near);
         let (pen_left, pen_right) = (near.floor(), far.floor());
-        let fill = (
+        lay(
             nearest(near),
             (far - 0.5).floor(),
             nearest(upper),
             (lower - 0.5).floor(),
+            Ink::Ground,
+            1.0,
         );
-        lay(fill.0, fill.1, fill.2, fill.3, Ink::Ground, 1.0);
         lay(pen_left, pen_right, pen_top, pen_top, Ink::Ground, scale);
         lay(
             pen_left,
