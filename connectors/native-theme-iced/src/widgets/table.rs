@@ -88,8 +88,9 @@ const MIRRORED_ONE_RIGHT: f32 = 1.0;
 
 /// Where the line `width` wide of the header's section `section` stands
 /// and which coordinate of it the pen places ([`PenAt`]), `inner` where a
-/// section follows it. Left to right on the section's last column, past
-/// the last section's (probe F5, KF-5.1). Right to left as `QHeaderView`
+/// section follows it. Left to right on the section's last column, and
+/// after the last section the header's empty rest's line on the rest's
+/// first column (probe F5, KF-5.1; probe H2, KH-2.1). Right to left as `QHeaderView`
 /// draws it (probe G10, KG-10.1): a section with one after it on the left
 /// column of its rect, one column right of its mirrored place, and, cut to
 /// that rect, below scale 1 only where the column the pen takes lies in

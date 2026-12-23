@@ -1693,9 +1693,10 @@ pub(crate) enum PenAt {
     /// header's separator between two sections (`QHeaderView`, probe F5,
     /// KF-5.1: 28 of 28 readings with the last section's line).
     Drawn,
-    /// Its width on, the column after it: a header's last section's line,
-    /// which `QHeaderView` draws on the section's right edge, one column
-    /// past its last (KF-5.1).
+    /// Its width on, the column after it: the line after a header's last
+    /// section, which is the header's empty rest's own, on its left edge,
+    /// one column past the section's last, `QHeaderView` drawing none for
+    /// the last section (KF-5.1; probe H2, KH-2.1).
     Past,
     /// Half its width on: a table's grid (K152).
     Middle,
