@@ -5358,9 +5358,9 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       drawn half a logical pixel inside its edge. Qt's antialiased pen (model T) fits D42, K162, K266, K328 and
       K172 at one place half a pixel inside the edge; K267's top, K167, K310 and K316 fit no single place
       (K391), and the connector draws them at that place too. Crate: iced; size S; checked: P21c's
-      `out_p21c_frames.txt` (K391); release in the sorting: -. Closed by probe F3 of the ruling on scales
-      below 1, part 2, section 7 (a child of a child, a child in a scrolled view; K310 and K167 refitted with
-      the widget's span).
+      `out_p21c_frames.txt` (K391); release in the sorting: -. Probe F3 left K310 and K167 unfit with the
+      widget's span from the window's origin (the third amendment on scales below 1, item 3). Closed by probe
+      G9 (their paint commands recorded).
 - [ ] [measure 0.8.3] (limits, 2026-12-23: Below scale 1 the tab bar's last device row)
       native-theme-iced src/widgets/tab_bar.rs, the bar's last row: Below scale 1 the tab bar's last device
       row holds what iced's bar draws there. KDE's focus line is Highlight at alpha scale over the pixel under
@@ -5379,21 +5379,13 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       scales. Six of 48 of KDE's title rows lie one row lower at 0.8, from the glyphs' placement, not the
       geometry (the second amendment, item 6). Crate: iced; size S; checked: K269 (4); P21f; release in the
       sorting: -. Closed by probe G3 (the heading font's metrics at 0.8).
-- [ ] [measure 0.8.3] (limits, 2026-12-23: Below scale 1 a header's separator is placed by its middle)
-      native-theme-iced src/widgets/table.rs, the header's lines: Below scale 1 a header's separator is placed
-      by its middle. K338's and K163's readings fit both c = x and c = x + 0.5 at every scale read; the
-      connector takes K338's x + 0.5. Crate: iced; size S; checked: K338, K163; the ruling's part 2, sections 2
-      and 4; release in the sorting: -. Closed by probe F5 (sections 102 and 97 wide at 0.9, 0.8, 0.7, 0.6).
-- [ ] [measure 0.8.3] (limits, 2026-12-23: Below scale 1 a slider's mark is as long as at 1)
-      native-theme-iced src/widgets/slider.rs, the marks: Below scale 1 a slider's mark is as long as at 1.
-      KDE's marks' lengths below 1 follow no rule found (K414): the probe's slider was the window. Crate:
-      iced; size S; checked: K130; the ruling's part 2, section 4; release in the sorting: -. Closed by probe
-      F4 (the slider as a child in a window).
-- [ ] [measure 0.8.3] (limits, 2026-12-23: Below scale 1 a widget's device span is taken from the window's
-      origin) native-theme-iced src/scale.rs, `span`: Below scale 1 a widget's device span is taken from the
-      window's origin. CHILD is measured for children of the window alone (768 of 768); a child of a child and
-      a child in a scrolled view are not read. Crate: iced; size S; checked: P21f; the ruling's part 2,
-      sections 2 and 7; release in the sorting: -. Closed by probe F3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: Below scale 1 a header's separator from right to left lies on the
+      column it is drawn on) native-theme-iced src/widgets/table.rs, the header's lines: Below scale 1 a
+      header's separator from right to left lies on the column it is drawn on. Left to right `QHeaderView`
+      puts a separator between two sections on floor(s x), x the section's last column, and the last
+      section's line on floor(s (x + 1)) (probe F5, KF-5.1: 28 of 28; the connector does so); from right to
+      left KDE's is not read. Crate: iced; size S; checked: KF-5.1; the third amendment on scales below 1,
+      item 5; release in the sorting: -. Closed by probe G10.
 ### Limits: connectors/native-theme-iced/README.md and the connector's contract
 
 - [ ] [error 0.8.3] (limits L117) iced README, Limits: iced has no popover and no status bar. The connector

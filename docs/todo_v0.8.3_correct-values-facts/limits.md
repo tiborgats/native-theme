@@ -460,13 +460,11 @@ the follow-up probes) leave unmeasured of the lines and frames iced's connector 
 
 | file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
 |---|---|---|---|---|---|---|---|---|
-| native-theme-iced src/paint.rs, `pen_ring` | Below scale 1 a frame whose place KDE moves with the scale is drawn half a logical pixel inside its edge | M | Qt's antialiased pen (model T) fits D42, K162, K266, K328 and K172 at one place half a pixel inside the edge; K267's top, K167, K310 and K316 fit no single place (K391), and the connector draws them at that place too. Probe F3 (a child of a child, a child in a scrolled view) refits K310 and K167 with the widget's span | iced | S | NEW | P21c's `out_p21c_frames.txt` (K391); the ruling's part 2, section 7, F3 | - |
+| native-theme-iced src/paint.rs, `pen_ring` | Below scale 1 a frame whose place KDE moves with the scale is drawn half a logical pixel inside its edge | M | Qt's antialiased pen (model T) fits D42, K162, K266, K328 and K172 at one place half a pixel inside the edge; K267's top, K167, K310 and K316 fit no single place (K391), and the connector draws them at that place too. Probe F3 left K310 and K167 unfit with the widget's span from the window's origin (the third amendment, item 3); probe G9 records their paint commands | iced | S | NEW | P21c's `out_p21c_frames.txt` (K391); the third amendment on scales below 1, item 3 | - |
 | native-theme-iced src/widgets/tab_bar.rs, the bar's last row | Below scale 1 the tab bar's last device row holds what iced's bar draws there | M | KDE's focus line is Highlight at alpha scale over the pixel under it, and on the bar's last device row that pixel is not the window's colour (light #e8eaea, #e4e5e6, #e9ebec; dark #272a2d, #2b2e31, #26292c, unfocused; 110 of 110 within 1 step, probes F6 to F10); what the bar itself draws on that row below 1 is not identified. Probe G1 | iced | S | NEW | K252; the second amendment on scales below 1, item 4 | - |
 | native-theme-iced src/widgets/drop_down.rs, the field's frame | In an inactive window and at 0.4 to 0.2 a combo box's frame is drawn by Qt's pen as at 0.9 to 0.5 | M | Model T at 0.5 and W − 0.5 (editable), 1.5 and W − 1.5 (plain), cut to the widget's span, fits 432 of 432 readings within 2 steps in an active window at 0.9 to 0.5; the inactive window and 0.4 to 0.2 are not read. Probe G2 | iced | S | NEW | K250, K254; the second amendment, item 5 | - |
 | native-theme-iced src/widgets/dialog.rs, the title | At 0.8 a dialog's title stands as at the other scales | M | Six of 48 of KDE's title rows lie one row lower at 0.8, from the glyphs' placement, not the geometry (the second amendment, item 6). Probe G3 reads the heading font's metrics at 0.8 | iced | S | NEW | K269 (4); P21f | - |
-| native-theme-iced src/widgets/table.rs, the header's lines | Below scale 1 a header's separator is placed by its middle | M | K338's and K163's readings fit both c = x and c = x + 0.5 at every scale read (the ruling's part 2, section 2); the connector takes K338's x + 0.5 for a table's header. Probe F5 reads sections 102 and 97 wide | iced | S | NEW | K338, K163; the ruling's part 2, sections 2 and 4 | - |
-| native-theme-iced src/widgets/slider.rs, the marks | Below scale 1 a slider's mark is as long as at 1 | M | KDE's marks' lengths below 1 follow no rule found (K414): the probe's slider was the window. Probe F4 reads a slider inside a window | iced | S | NEW | K130; the ruling's part 2, section 4 | - |
-| native-theme-iced src/scale.rs, `span` | Below scale 1 a widget's device span is taken from the window's origin | M | CHILD is measured for children of the window alone (768 of 768); a child of a child and a child in a scrolled view are not read. Probe F3 reads both | iced | S | NEW | P21f; the ruling's part 2, sections 2 and 7 | - |
+| native-theme-iced src/widgets/table.rs, the header's lines | Below scale 1 a header's separator from right to left lies on the column it is drawn on | M | Left to right `QHeaderView` puts a separator between two sections on floor(s x), x the section's last column, and the last section's line on floor(s (x + 1)) (probe F5, KF-5.1: 28 of 28; the connector does so); from right to left, where the connector draws the line on the section's left column, KDE's is not read. Probe G10 | iced | S | NEW | KF-5.1; the third amendment on scales below 1, item 5 | - |
 ## Counts
 
 The second row of design run 13 is sized by part, and four NEW rows of class E on gpui's tables (a screen reader, the
@@ -476,12 +474,12 @@ size column.
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
 | E | 141 | 90 | 37 | 33 | 15 |
-| M | 45 | 37 | 32 | 4 | 1 |
+| M | 43 | 35 | 30 | 4 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 26 | 23 | 0 | 0 | 0 |
 | D | 17 | 5 | 0 | 0 | 0 |
 | F | 34 | 12 | 0 | 1 | 0 |
-| all | 268 | 167 | 69 | 38 | 16 |
+| all | 266 | 165 | 67 | 38 | 16 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

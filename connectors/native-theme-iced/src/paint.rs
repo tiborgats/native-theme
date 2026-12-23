@@ -1524,10 +1524,15 @@ pub(crate) fn thin_pen(width: f32, at: f32, scale: f32) -> Option<(f64, f32)> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PenAt {
     /// Where the line is drawn, its row at scale 1: the tab's line (K164,
-    /// K252), a separator (K239), a focus line, a slider's mark (K130).
+    /// K252), a separator (K239), a focus line, a slider's mark (K130), a
+    /// header's separator between two sections (`QHeaderView`, probe F5,
+    /// KF-5.1: 28 of 28 readings with the last section's line).
     Drawn,
-    /// Half its width on: a table's grid (K152) and its header's lines
-    /// (K338).
+    /// Its width on, the column after it: a header's last section's line,
+    /// which `QHeaderView` draws on the section's right edge, one column
+    /// past its last (KF-5.1).
+    Past,
+    /// Half its width on: a table's grid (K152).
     Middle,
 }
 
@@ -1554,6 +1559,7 @@ pub(crate) fn pen_line(
     };
     let place = match at {
         PenAt::Drawn => start,
+        PenAt::Past => start + width,
         PenAt::Middle => start + width / 2.0,
     };
     let (pixel, share) = thin_pen(width, place, scale)?;

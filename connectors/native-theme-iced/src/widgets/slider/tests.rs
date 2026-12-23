@@ -432,6 +432,105 @@ fn marks_below_a_pixel_lie_on_the_pixel_that_holds_them() -> TestResult {
     Ok(())
 }
 
+/// Below scale 1 a 1 px mark runs across the slider over the device pixels
+/// from floor(s × u0) to floor(s × u1), u0 and u1 its first and last pixel
+/// at scale 1 in the window, cut to the slider's device span, the groove
+/// laid over it: probe F4's readings (KF-4.1; the third amendment on scales
+/// below 1, item 4) of a slider 200 long at (13, 13) and at (10, 10) from
+/// 0 to 100 with a mark every 20, at 0.9, 0.8, 0.75, 0.7, 0.6 and 0.5,
+/// horizontal and vertical, the rows of the mark at 82 counted from the
+/// span's first: below, above and on both sides.
+#[test]
+fn marks_below_a_pixel_end_where_qts_pen_ends_them() -> TestResult {
+    type Rows = [(u32, u32); 2];
+    // (scale, at, [below, above], both: before the groove, after it)
+    let read: [(f32, f32, Rows, Rows); 12] = [
+        (0.9, 13.0, [(12, 19), (0, 6)], [(0, 6), (15, 22)]),
+        (0.9, 10.0, [(12, 19), (0, 6)], [(0, 7), (15, 22)]),
+        (0.8, 13.0, [(11, 18), (0, 6)], [(0, 6), (14, 20)]),
+        (0.8, 10.0, [(11, 17), (0, 5)], [(0, 6), (13, 20)]),
+        (0.75, 13.0, [(10, 16), (0, 5)], [(0, 5), (12, 18)]),
+        (0.75, 10.0, [(10, 16), (0, 4)], [(0, 5), (12, 18)]),
+        (0.7, 13.0, [(10, 15), (0, 5)], [(0, 5), (12, 17)]),
+        (0.7, 10.0, [(10, 15), (0, 4)], [(0, 5), (12, 17)]),
+        (0.6, 13.0, [(8, 13), (0, 4)], [(0, 4), (10, 14)]),
+        (0.6, 10.0, [(8, 13), (0, 4)], [(0, 4), (10, 15)]),
+        (0.5, 13.0, [(7, 10), (0, 2)], [(0, 3), (8, 12)]),
+        (0.5, 10.0, [(7, 11), (0, 3)], [(0, 3), (9, 12)]),
+    ];
+    let r = kde();
+    let passed = fill(&r.slider.tick(WidgetState::CHECKED))?;
+    let mut misses = Vec::new();
+    for (scale, at, [below, above], both) in read {
+        let cases = [
+            (TickSide::Below, vec![below]),
+            (TickSide::Above, vec![above]),
+            (TickSide::Both, both.to_vec()),
+        ];
+        for (side, rows) in cases {
+            for vertical in [false, true] {
+                let seen = Rc::new(Cell::new(100.0));
+                let into = Rc::clone(&seen);
+                let mut ours = Slider::new(&r, 0.0..=100.0, 100.0_f32, move |v| into.set(v))?
+                    .id(ID)
+                    .ticks([0.0, 20.0, 40.0, 60.0, 80.0, 100.0], side);
+                if vertical {
+                    ours = ours.vertical();
+                }
+                let long = Length::Fixed(at + 200.0);
+                let placed =
+                    iced_widget::container(Element::from(ours)).padding(iced_core::Padding {
+                        top: at,
+                        left: at,
+                        right: 0.0,
+                        bottom: 0.0,
+                    });
+                let placed: El<'static> = if vertical {
+                    placed.height(long).into()
+                } else {
+                    placed.width(long).into()
+                };
+                // iced_tiny_skia 0.14.1's `screenshot` draws its physical
+                // size times the scale again: below 1 only that much of the
+                // window is drawn.
+                let size = Size::new(440.0, 440.0);
+                let mut window =
+                    Window::new(crate::widgets::window_scale(Some(scale), placed), size)?;
+                redraw(&mut window, mouse::Cursor::Unavailable);
+                let shot = window.shot(scale);
+                let s = f64::from(scale);
+                let origin = (s * f64::from(at)).round() as u32;
+                // The mark at 82 from the start: its column (row) at scale 1.
+                let drawn = if vertical {
+                    at + 200.0 - 82.0
+                } else {
+                    at + 82.0
+                };
+                let line = (s * f64::from(drawn)).floor() as u32;
+                let colour = over(Color::WHITE, passed.scale_alpha(scale));
+                let marked: Vec<u32> = (origin..origin + 40)
+                    .filter(|&over| {
+                        let (x, y) = if vertical { (over, line) } else { (line, over) };
+                        near(window.pixel(&shot, scale, x, y), colour, 2.0)
+                    })
+                    .map(|over| over - origin)
+                    .collect();
+                let want: Vec<u32> = rows
+                    .iter()
+                    .flat_map(|(first, last)| *first..=*last)
+                    .collect();
+                if marked != want {
+                    misses.push(format!(
+                        "{side:?} at {at}, {scale}, vertical {vertical}: {marked:?}, KDE {want:?}"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(misses.is_empty(), "{misses:#?}");
+    Ok(())
+}
+
 /// Marks above the groove grow the slider as much as marks below, both
 /// sides grow it on both, and a value outside the range or not finite is
 /// left out: no mark, the slider as without marks.

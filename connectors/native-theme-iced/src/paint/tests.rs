@@ -1226,6 +1226,41 @@ fn a_pen_line_below_a_pixel_lies_on_the_pixel_that_holds_it() {
     }
 }
 
+/// Below scale 1 a header's separator between two sections lies on
+/// floor(s × x), x the section's last column, and the last section's line
+/// on floor(s × (x + 1)), its right edge (`QHeaderView`, probe F5, KF-5.1;
+/// the third amendment on scales below 1, item 5): sections 102 and 97 wide
+/// from 10 (x 111 and 208) and from 13 (114 and 211), KDE's columns at
+/// 0.9, 0.8, 0.75, 0.7, 0.6 and 0.5.
+#[test]
+fn a_header_separator_below_a_pixel_lies_where_qheaderview_draws_it() {
+    let read = [
+        (0.9_f32, [99.0, 188.0, 102.0, 190.0]),
+        (0.8, [88.0, 167.0, 91.0, 169.0]),
+        (0.75, [83.0, 156.0, 85.0, 159.0]),
+        (0.7, [77.0, 146.0, 79.0, 148.0]),
+        (0.6, [66.0, 125.0, 68.0, 127.0]),
+        (0.5, [55.0, 104.0, 57.0, 106.0]),
+    ];
+    for (scale, columns) in read {
+        let lines = [
+            (111.0, PenAt::Drawn),
+            (208.0, PenAt::Past),
+            (114.0, PenAt::Drawn),
+            (211.0, PenAt::Past),
+        ];
+        for ((x, at), column) in lines.into_iter().zip(columns) {
+            let line = Rectangle::new(Point::new(x, 0.0), Size::new(1.0, 30.0));
+            let (thin, share) = pen_line(line, true, at, scale).unwrap_or_default();
+            assert_eq!(
+                ((thin.x * scale).round(), share),
+                (column, scale),
+                "{x} {at:?} at {scale}"
+            );
+        }
+    }
+}
+
 /// The open tab's line 1 wide below scale 1, along the top or the bottom
 /// of a tab 3 to 27 down: one device row on floor(scale × c), c the row it
 /// is drawn on (3 on 2, 2 and 1 at 0.8, 0.75 and 0.5; 26 on 20, 19 and 13,
@@ -1287,8 +1322,8 @@ fn rgb(rgb: u32) -> ModelColor {
 }
 
 /// Below scale 1 a frame's line is Qt's antialiased pen (probe P21c, model
-/// T, kde-more.md K388 and K390): a band one device pixel wide at alpha scale,
-/// centred half a logical pixel inside the frame's edge, each device pixel
+/// T, kde-more.md K388 and K390): a band one device pixel wide at alpha
+/// scale, centred half a logical pixel inside the frame's edge, each device pixel
 /// taking scale × the part of it the band covers, laid over the fill, which
 /// reaches the edge under an inside line: the list's frame (kde.md D42) and
 /// its focus frame (kde-more.md K162) at their left and right edges, a tool

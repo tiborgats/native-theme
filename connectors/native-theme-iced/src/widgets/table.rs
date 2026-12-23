@@ -2218,7 +2218,12 @@ where
                                 Point::new(x, section.y),
                                 Size::new(width, section.height),
                             );
-                            let (line, color) = pen_drawn(line, true, PenAt::Middle, color);
+                            let at = if look.rtl || i.saturating_add(1) < count {
+                                PenAt::Drawn
+                            } else {
+                                PenAt::Past
+                            };
+                            let (line, color) = pen_drawn(line, true, at, color);
                             fill_inside(renderer, line, clip, frame, look.inner_radius, color);
                         }
                         let text = paint.text.map_or(style.text_color, ink);
