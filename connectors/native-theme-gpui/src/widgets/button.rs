@@ -1,0 +1,1322 @@
+//! `Button`: a push button, a toggle button that stays down while checked,
+//! and a toolbar's button, its body drawn as `button.body` (or
+//! `toolbar.button`) states it in each state, on gpui-base's headless
+//! `Button`, which brings the activation, the focus and the role and draws
+//! nothing.
+
+use gpui::{
+    AnyElement, App, ClickEvent, ElementId, FocusHandle, Hsla, InteractiveElement as _,
+    IntoElement, KeyDownEvent, KeyUpEvent, KeyboardButton, ParentElement, Pixels, Rems, RenderOnce,
+    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, accesskit, div,
+    prelude::FluentBuilder as _, px, rems,
+};
+use gpui_component::{Disableable as _, IconName, Selectable as _, Sizable as _, StyledExt as _};
+use native_theme::icons::{IconData, IconSet};
+use native_theme::{ButtonQuery, ButtonVariant, IconStated, PartStyle, ResolvedTheme, WidgetState};
+
+use super::frame::Fading;
+use super::own_icon::OwnIcon;
+use super::{
+    FrameParts, LabelFont, OwnTrigger, Part, PartBounds, PartFrame, RingHomes, ThemeSource,
+    focus_seen, keys, menu::ButtonMenu,
+};
+use crate::icons::OwnColours;
+use crate::{Mapped, text_color};
+
+/// A button's icon where `button.icon(state).size` states none:
+/// gpui-component's medium icon, 1 rem (`icon.rs`, `RenderOnce for Icon`,
+/// `Size::Medium => size_4`).
+pub const BUTTON_ICON_SIZE: Rems = rems(1.);
+
+/// A picture's side in gpui-component's own widget, [`BUTTON_ICON_SIZE`] at
+/// gpui's 16 px rem.
+const UPSTREAM_ICON: Pixels = px(16.);
+
+/// A button's height where `button.body(state).min_size` states none and
+/// no top or bottom padding is stated: gpui-component's medium button's,
+/// 2 rem (`button/button.rs`, `RenderOnce for Button`, `Size::Medium =>
+/// h_8`), the side of its icon-only button too (`size_8`).
+pub const BUTTON_HEIGHT: Rems = rems(2.);
+
+/// A labelled button's side padding where `button.body(state).padding`
+/// states none: gpui-component's medium button's, 0.625 rem
+/// (`button/button.rs`, `RenderOnce for Button`, `px_2p5`).
+pub const BUTTON_PADDING_X: Rems = rems(0.625);
+
+/// The whole of a loading button: gpui-component fades a loading button to
+/// 0.8 (`button/button.rs`, `RenderOnce for Button`, `loading &&
+/// !disabled`), a state the theme has no look for (0.8.0 spec §10, rule 0a).
+pub const LOADING_OPACITY: f32 = 0.8;
+
+/// The group the label's and the icon's colours follow the button's
+/// pointer state by.
+pub(super) const GROUP: &str = "native-button";
+
+/// What a button shows before its label: a named icon, drawn as the theme's
+/// icons draw it (`WidgetIcons::icon`), a mask in
+/// `button.icon(state)`'s colour or, where the theme draws the name in
+/// several colours, in its own; gpui-component's `Icon`, sized and tinted
+/// the same way; a picture of the application's ([`IconData`]), in its own
+/// colours; or any element, in a square of the icon's size.
+///
+/// What keeps colours of its own follows the part's icon too: its opacity,
+/// in its greys under `Grayscale` (kde-breeze's disabled control), lightened
+/// under `Lightened` (kde-breeze's hovered or pressed tool button). An
+/// element the connector cannot draw anew takes the opacity alone: give a
+/// picture as [`IconData`] instead.
+pub struct ButtonIcon {
+    source: IconSource,
+}
+
+/// Where a [`ButtonIcon`] comes from.
+enum IconSource {
+    Named(IconName),
+    Icon(Box<gpui_component::Icon>),
+    Data(IconData),
+    Element(AnyElement),
+}
+
+impl From<IconData> for ButtonIcon {
+    fn from(data: IconData) -> Self {
+        Self {
+            source: IconSource::Data(data),
+        }
+    }
+}
+
+impl From<IconName> for ButtonIcon {
+    fn from(name: IconName) -> Self {
+        Self {
+            source: IconSource::Named(name),
+        }
+    }
+}
+
+impl From<gpui_component::Icon> for ButtonIcon {
+    fn from(icon: gpui_component::Icon) -> Self {
+        Self {
+            source: IconSource::Icon(Box::new(icon)),
+        }
+    }
+}
+
+impl From<AnyElement> for ButtonIcon {
+    fn from(element: AnyElement) -> Self {
+        Self {
+            source: IconSource::Element(element),
+        }
+    }
+}
+
+impl ButtonIcon {
+    /// The icon at `size`.
+    pub(super) fn drawn(self, size: Pixels) -> AnyElement {
+        self.drawn_as(size, OwnColours::default(), false)
+    }
+
+    /// The icon at `size`, what keeps colours of its own drawn as `own`
+    /// says, and on a selected row (`selected`) in the selection's colours
+    /// where the theme colours it. One of a single colour takes its
+    /// parent's.
+    pub(super) fn drawn_as(self, size: Pixels, own: OwnColours, selected: bool) -> AnyElement {
+        match self.source {
+            IconSource::Named(name) => crate::icons::WidgetIcons::icon(name, size)
+                .selected(selected)
+                .own_colours(own)
+                .into_any_element(),
+            IconSource::Icon(icon) => icon.with_size(size).flex_shrink_0().into_any_element(),
+            IconSource::Data(data) => OwnIcon {
+                data,
+                size,
+                colours: own,
+            }
+            .into_any_element(),
+            IconSource::Element(element) => div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .size(size)
+                .when_some(own.opacity, |icon, opacity| icon.opacity(opacity))
+                .child(element)
+                .into_any_element(),
+        }
+    }
+
+    /// The icon as gpui-component's button takes it, or the element its
+    /// button shows as a child.
+    pub(super) fn upstream(self) -> Result<gpui_component::Icon, AnyElement> {
+        match self.source {
+            IconSource::Named(name) => Ok(gpui_component::Icon::new(name)),
+            IconSource::Icon(icon) => Ok(*icon),
+            IconSource::Data(data) => Err(OwnIcon {
+                data,
+                size: UPSTREAM_ICON,
+                colours: OwnColours::default(),
+            }
+            .into_any_element()),
+            IconSource::Element(element) => Err(element),
+        }
+    }
+}
+
+/// The colours of a label or an icon at rest, under the pointer and
+/// pressed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct ButtonColors {
+    /// At rest.
+    pub rest: Hsla,
+    /// Under the pointer.
+    pub hovered: Hsla,
+    /// Pressed.
+    pub pressed: Hsla,
+}
+
+/// What a button paints in one state, from `ButtonWidget` (or the
+/// toolbar's button, `ToolbarWidget`).
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct ButtonLook {
+    /// `button.body` at the state, and with HOVER and PRESSED added.
+    pub body: FrameParts,
+    /// `button.label(state).color`, with HOVER and PRESSED added.
+    pub label: ButtonColors,
+    /// `button.icon(state).color`, with HOVER and PRESSED added; where the
+    /// icon states none, the label's; at the icon's opacity where stated.
+    pub icon: ButtonColors,
+    /// `button.icon(state).size`; `None` where unstated, for
+    /// [`BUTTON_ICON_SIZE`].
+    pub icon_size: Option<Pixels>,
+    /// `button.icon_text_gap`.
+    pub gap: Pixels,
+    /// `button.disabled_opacity`, the whole disabled button's; `None` where
+    /// unstated: gpui-component dims a disabled button by its colours alone.
+    pub disabled_opacity: Option<f32>,
+    font: LabelFont,
+    /// How an icon in its own colours is drawn at the state, hovered, pressed.
+    own: [OwnColours; 3],
+}
+
+/// The homes of a button's parts.
+struct Homes {
+    body: &'static str,
+    label: &'static str,
+}
+
+impl ButtonLook {
+    /// The look of a button of the 0.8.0 theme `r` at `query`; a toolbar's
+    /// button (`toolbar`) reads `toolbar.button`, `toolbar.button_label` and
+    /// `toolbar.button_icon` at the query's state, and the gap and the
+    /// disabled opacity from `button`.
+    ///
+    /// # Errors
+    ///
+    /// [`Unmapped`](crate::Unmapped), naming the home, where the label leaves
+    /// its colour unstated at the query's state, with HOVER or with PRESSED
+    /// added, or its family, size, weight or slant unstated at the query's
+    /// state, or where the body states in one of those three states what a
+    /// [`PartFrame`] cannot draw. [`Button`] renders gpui-component's own in
+    /// its place then.
+    pub fn of(r: &ResolvedTheme, query: ButtonQuery, toolbar: bool) -> Mapped<Self> {
+        let homes = if toolbar {
+            Homes {
+                body: "toolbar.button",
+                label: "toolbar.button_label",
+            }
+        } else {
+            Homes {
+                body: "button.body",
+                label: "button.label",
+            }
+        };
+        let at = |extra: WidgetState| query.state(query.state | extra);
+        let body = FrameParts::of(query.state, |s| body_at(r, query.state(s), toolbar));
+        PartFrame::answering("look", &body, homes.body)?;
+        let label = |extra| label_at(r, at(extra), toolbar);
+        let label_colors = ButtonColors {
+            rest: text_color(&label(WidgetState::NONE), homes.label)?,
+            hovered: text_color(&label(WidgetState::HOVER), homes.label)?,
+            pressed: text_color(&label(WidgetState::PRESSED), homes.label)?,
+        };
+        let icon = |extra| icon_at(r, at(extra), toolbar);
+        let icon_colour = |extra, label: Hsla| {
+            let icon = icon(extra);
+            if icon.stated.contains(IconStated::COLOR) {
+                crate::icon_color(&icon)
+            } else {
+                crate::at_icon_opacity(&icon, label)
+            }
+        };
+        let rest_icon = icon(WidgetState::NONE);
+        let icon_size = (rest_icon.stated.contains(IconStated::SIZE)
+            && rest_icon.size.is_finite()
+            && rest_icon.size > 0.0)
+            .then(|| px(rest_icon.size));
+        let font = LabelFont::of(
+            &label(WidgetState::NONE),
+            r.typography.line_height_multiplier,
+            homes.label,
+        )?;
+        Ok(Self {
+            body,
+            label: label_colors,
+            icon: ButtonColors {
+                rest: icon_colour(WidgetState::NONE, label_colors.rest),
+                hovered: icon_colour(WidgetState::HOVER, label_colors.hovered),
+                pressed: icon_colour(WidgetState::PRESSED, label_colors.pressed),
+            },
+            icon_size,
+            gap: px(r.button.icon_text_gap),
+            disabled_opacity: r
+                .button
+                .disabled_opacity
+                .filter(|opacity| opacity.is_finite()),
+            font,
+            own: POINTED.map(|extra| OwnColours::of(&icon(extra))),
+        })
+    }
+}
+
+/// The body at `query`: `toolbar.button` at its state for a toolbar's
+/// button, else `button.body`.
+fn body_at(r: &ResolvedTheme, query: ButtonQuery, toolbar: bool) -> PartStyle {
+    if toolbar {
+        r.toolbar.button(query.state)
+    } else {
+        r.button.body(query)
+    }
+}
+
+/// The label at `query`, as [`body_at`].
+fn label_at(r: &ResolvedTheme, query: ButtonQuery, toolbar: bool) -> native_theme::TextStyle {
+    if toolbar {
+        r.toolbar.button_label(query.state)
+    } else {
+        r.button.label(query)
+    }
+}
+
+/// The icon at `query`, as [`body_at`].
+fn icon_at(r: &ResolvedTheme, query: ButtonQuery, toolbar: bool) -> native_theme::IconStyle {
+    if toolbar {
+        r.toolbar.button_icon(query.state)
+    } else {
+        r.button.icon(query)
+    }
+}
+
+/// The states a button's own-colour icon is drawn at
+/// ([`ButtonIcon::drawn_in_states`]): its state, under the pointer, pressed.
+pub(super) const POINTED: [WidgetState; 3] =
+    [WidgetState::NONE, WidgetState::HOVER, WidgetState::PRESSED];
+
+impl ButtonIcon {
+    /// The icon at `size`, what keeps colours of its own drawn as `own` says
+    /// at rest, under the pointer and pressed: where those differ, a drawing
+    /// for each, the one of the button's state shown (its group's hover and
+    /// press), as KDE lightens a hovered or pressed tool button's icon
+    /// (kde-more.md K268); pressed where `held`, at rest where `still`. An
+    /// element the connector cannot draw anew is drawn at rest.
+    pub(super) fn drawn_in_states(
+        self,
+        size: Pixels,
+        [rest, hovered, pressed]: [OwnColours; 3],
+        held: bool,
+        still: bool,
+    ) -> AnyElement {
+        if held {
+            return self.drawn_as(size, pressed, false);
+        }
+        if still || (hovered == rest && pressed == rest) {
+            return self.drawn_as(size, rest, false);
+        }
+        let draw = |own: OwnColours| match &self.source {
+            IconSource::Named(name) => {
+                Some(ButtonIcon::from(name.clone()).drawn_as(size, own, false))
+            }
+            IconSource::Data(data) => {
+                Some(ButtonIcon::from(data.clone()).drawn_as(size, own, false))
+            }
+            IconSource::Icon(_) | IconSource::Element(_) => None,
+        };
+        let (Some(at_rest), Some(under), Some(down)) = (draw(rest), draw(hovered), draw(pressed))
+        else {
+            return self.drawn_as(size, rest, false);
+        };
+        in_states(size, [at_rest, under, down])
+    }
+}
+
+/// Drawings `size` square of a [`Button`]'s icon at rest, under the pointer
+/// and pressed, the one of the button's state shown (its group's hover and
+/// press).
+pub(super) fn in_states(size: Pixels, [rest, hovered, pressed]: [AnyElement; 3]) -> AnyElement {
+    let layer = |id: &'static str, drawing: AnyElement| {
+        div()
+            .id(id)
+            .absolute()
+            .inset_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(drawing)
+    };
+    div()
+        .relative()
+        .flex_none()
+        .size(size)
+        .child(
+            layer("rest", rest)
+                .group_hover(GROUP, |s| s.opacity(0.0))
+                .group_active(GROUP, |s| s.opacity(0.0)),
+        )
+        .child(
+            layer("hovered", hovered)
+                .opacity(0.0)
+                .group_hover(GROUP, |s| s.opacity(1.0))
+                .group_active(GROUP, |s| s.opacity(0.0)),
+        )
+        // Hidden under the pointer too: gpui follows a group's press only in
+        // an element it gives a hitbox, which a group's hover style gets and
+        // its press style alone does not.
+        .child(
+            layer("pressed", pressed)
+                .opacity(0.0)
+                .group_hover(GROUP, |s| s.opacity(0.0))
+                .group_active(GROUP, |s| s.opacity(1.0)),
+        )
+        .into_any_element()
+}
+
+/// Where a toolbar's button's room round its box is stated,
+/// `toolbar.button`'s margin, top, right, bottom, left: part of the button,
+/// as Qt counts a tool button's margin in its size (kde-more.md K149).
+const TOOL_MARGIN_HOMES: [&str; 4] = [
+    "toolbar.button(NONE).margin.top",
+    "toolbar.button(NONE).margin.right",
+    "toolbar.button(NONE).margin.bottom",
+    "toolbar.button(NONE).margin.left",
+];
+
+/// Where a push button's room round its frame is stated, `button.body`'s
+/// margin, top, right, bottom, left: Breeze draws the frame 1 inside the
+/// box Qt lays (kde-more.md K180, K261, K262).
+const BODY_MARGIN_HOMES: [&str; 4] = [
+    "button.body(NONE).margin.top",
+    "button.body(NONE).margin.right",
+    "button.body(NONE).margin.bottom",
+    "button.body(NONE).margin.left",
+];
+
+/// The room a toolbar's button keeps beside its label `text` shown alone,
+/// `count` advances of the space of its font `font` (`style`'s), and the
+/// label's own width where it is read as Qt reads it (kde-more.md K258): the
+/// label Qt's natural width of the text (K257) and the space the core's
+/// `qt_space_advance`, where the theme's fonts are Qt's (`qt`,
+/// `typography.font_whole_pixels`) and the system's face of the font is
+/// read so (feature `system-fonts`, Linux and FreeBSD); else the label as
+/// gpui lays it out and the space gpui's advance of it rounded to a whole
+/// pixel, halves up.
+fn spaced_label(
+    qt: bool,
+    style: &native_theme::TextStyle,
+    font: &super::LabelFont,
+    count: f32,
+    text: &str,
+    window: &mut Window,
+    cx: &mut App,
+) -> (f32, Option<f32>) {
+    #[cfg(all(
+        feature = "system-fonts",
+        any(target_os = "linux", target_os = "freebsd")
+    ))]
+    let (width, space) = {
+        let family = std::sync::Arc::<str>::from(font.family.as_ref());
+        let face = (&family, style.weight, style.style);
+        let size = f32::from(font.size);
+        let scale = window.scale_factor();
+        if qt {
+            (
+                super::bounding::natural_width(face, size, text, scale),
+                super::bounding::space_advance(face, size),
+            )
+        } else {
+            (None, None)
+        }
+    };
+    #[cfg(not(all(
+        feature = "system-fonts",
+        any(target_os = "linux", target_os = "freebsd")
+    )))]
+    let (width, space): (Option<f32>, Option<f32>) = {
+        let _ = (qt, style, text);
+        (None, None)
+    };
+    let space = space
+        .or_else(|| font.width(" ", window, cx).map(f32::round))
+        .unwrap_or_default();
+    (count * space, width)
+}
+
+/// How deep each side's line of `part`, top, right, bottom, left, lies
+/// inside its edge: its whole width, as `StrokeAlign` says only where the
+/// fill ends; `None` on a side that draws no line, and on every side where
+/// the stroke is one gpui cannot paint (`home`).
+pub(super) fn bands_inside(part: &PartStyle, home: &'static str) -> [Option<f32>; 4] {
+    let sides = super::stroke_sides_of(part, home).unwrap_or_default();
+    sides.map(|side| side.map(|(_, width)| width.max(0.0)))
+}
+
+type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+
+/// A button whose body, label and icon are `ButtonWidget`'s in each state,
+/// a variant's own where the theme states one (`ButtonQuery`), on
+/// gpui-base's headless `Button`: a click, Enter and Space press it, and a
+/// disabled or loading one is inert. While Space is held it is drawn
+/// pressed and it acts at the release; Escape while held lifts it without
+/// acting, as does the focus leaving (`QAbstractButton`). A toggled button is drawn in the
+/// CHECKED state and still answers the pointer, hovered and pressed over its
+/// checked look, and tells a screen reader its toggled state. A toolbar's
+/// button reads `toolbar.button*`, one showing its label alone keeping
+/// `toolbar.button_label_spaces` advances of the space beside it (K258), and, where the theme says a toolbar's
+/// button takes no focus (`toolbar.button_takes_focus`), is no Tab stop and
+/// takes no focus at a press. While it has the focus it draws the theme's
+/// focus ring (`button.body(FOCUSED).focus`, else `focus_ring`), from the
+/// focus's start until it moves, for a focus that followed a key only where
+/// the theme says keyboard only. A loading button shows the theme's spinner
+/// in the icon's place, at rest and inert, faded to [`LOADING_OPACITY`] as
+/// gpui-component's. Its tooltip is the theme-drawn [`super::Tooltip`],
+/// shown as [`super::hosted_tooltip`] says, and its text the button's
+/// description, or its name where the button has neither a label nor an
+/// accessibility label. While it has the focus, its body, label and icon are
+/// read with the flag its ring is read at, `FOCUS_VISIBLE` for a focus that
+/// followed a key, wherever the ring is shown by the theme's trigger.
+///
+/// It renders gpui-component's `Button` in its place without a native
+/// theme, and wherever [`ButtonLook::of`] gives [`Unmapped`](crate::Unmapped)
+/// for its query, which names the home: where the label leaves its colour
+/// unstated at rest, under the pointer or pressed, or its family, size,
+/// weight or slant unstated, or where the body states in one of those states
+/// what a [`PartFrame`] cannot draw.
+pub struct Button {
+    id: ElementId,
+    label: Option<SharedString>,
+    icon: Option<ButtonIcon>,
+    variant: ButtonVariant,
+    default: bool,
+    toggled: Option<bool>,
+    toolbar: bool,
+    disabled: bool,
+    loading: bool,
+    tooltip: Option<SharedString>,
+    accessibility_label: Option<SharedString>,
+    on_click: Option<ClickHandler>,
+    tab_stop: bool,
+    observer: Option<PartBounds>,
+    spinner_icons: Option<(Option<IconSet>, Option<SharedString>)>,
+    style: StyleRefinement,
+    lettering: Option<(LabelFont, Vec<SharedString>)>,
+    icon_size: Option<Pixels>,
+    icon_last: bool,
+    takes_focus: bool,
+    bare: bool,
+    menu: Option<super::menu::Build>,
+}
+
+impl Button {
+    /// A new button.
+    #[must_use]
+    pub fn new(id: impl Into<ElementId>) -> Self {
+        Self {
+            id: id.into(),
+            label: None,
+            icon: None,
+            variant: ButtonVariant::Standard,
+            default: false,
+            toggled: None,
+            toolbar: false,
+            disabled: false,
+            loading: false,
+            tooltip: None,
+            accessibility_label: None,
+            on_click: None,
+            tab_stop: true,
+            observer: None,
+            spinner_icons: None,
+            style: StyleRefinement::default(),
+            lettering: None,
+            icon_size: None,
+            icon_last: false,
+            takes_focus: false,
+            bare: false,
+            menu: None,
+        }
+    }
+
+    /// A toolbar's button laid without `toolbar.button(NONE).margin`, for
+    /// one whose place its container states: a sheet's or a toast's close
+    /// button.
+    pub(super) fn bare(mut self) -> Self {
+        self.bare = true;
+        self
+    }
+
+    /// A toolbar's button that is a Tab stop and takes the focus whatever
+    /// the theme says of a toolbar's: a dialog's close button (K234).
+    pub(super) fn takes_focus(mut self, takes: bool) -> Self {
+        self.takes_focus = takes;
+        self
+    }
+
+    /// Its label in `font`, with room for the widest of `labels`: a date
+    /// picker's month and year.
+    pub(super) fn lettered(mut self, font: LabelFont, labels: Vec<SharedString>) -> Self {
+        self.lettering = Some((font, labels));
+        self
+    }
+
+    /// Its icon at `size` in place of the one its part states: a tool button
+    /// outside a toolbar.
+    pub(super) fn icon_sized(mut self, size: Pixels) -> Self {
+        self.icon_size = Some(size);
+        self
+    }
+
+    /// The icon after the label in place of before it.
+    pub(super) fn icon_last(mut self) -> Self {
+        self.icon_last = true;
+        self
+    }
+
+    /// The text on the button.
+    #[must_use]
+    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+
+    /// An icon before the label, at `button.icon`'s size; any element, so a
+    /// many-coloured icon too.
+    #[must_use]
+    pub fn icon(mut self, icon: impl Into<ButtonIcon>) -> Self {
+        self.icon = Some(icon.into());
+        self
+    }
+
+    /// native-theme's variant: primary, flat, link, …
+    #[must_use]
+    pub fn variant(mut self, variant: ButtonVariant) -> Self {
+        self.variant = variant;
+        self
+    }
+
+    /// Whether it is its dialog's default button (`WidgetState::DEFAULT`).
+    #[must_use]
+    pub fn default_button(mut self, default: bool) -> Self {
+        self.default = default;
+        self
+    }
+
+    /// A toggle button, down while `on`; in place of gpui-component's
+    /// `Toggle`.
+    #[must_use]
+    pub fn toggled(mut self, on: bool) -> Self {
+        self.toggled = Some(on);
+        self
+    }
+
+    /// A toolbar's button: `toolbar.button*` in place of `button.*`.
+    #[must_use]
+    pub fn toolbar(mut self) -> Self {
+        self.toolbar = true;
+        self
+    }
+
+    /// Whether it ignores the pointer and the keyboard.
+    #[must_use]
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Whether it shows a spinner, at rest and inert.
+    #[must_use]
+    pub fn loading(mut self, loading: bool) -> Self {
+        self.loading = loading;
+        self
+    }
+
+    /// The tooltip shown while the pointer rests on it.
+    #[must_use]
+    pub fn tooltip(mut self, text: impl Into<SharedString>) -> Self {
+        self.tooltip = Some(text.into());
+        self
+    }
+
+    /// The name a screen reader gives it; a button with an icon alone has no
+    /// other but its tooltip.
+    #[must_use]
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.accessibility_label = Some(label.into());
+        self
+    }
+
+    /// What a press does.
+    #[must_use]
+    pub fn on_click(mut self, f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
+        self.on_click = Some(Box::new(f));
+        self
+    }
+
+    /// The menu `f` builds, as a [`Menu`](super::Menu), opened under the
+    /// button at a press of it or of Space, at Enter's release, as
+    /// `QPushButton::setMenu`'s (qtbase v6.12.1), in place of
+    /// [`on_click`](Self::on_click), which it then never runs. The button
+    /// stays down while the menu is open, a press on it closes the menu, and
+    /// the focus comes back to it. Where gpui-component's button stands in,
+    /// a press leaves the focus where it was, and it comes back there. `f`
+    /// runs at each opening, so its rows' checks follow the application's
+    /// state.
+    #[must_use]
+    pub fn menu(mut self, f: impl Fn(super::MenuBuilder) -> super::MenuBuilder + 'static) -> Self {
+        self.menu = Some(std::rc::Rc::new(f));
+        self
+    }
+
+    /// Whether it is a Tab stop; it is by default.
+    #[must_use]
+    pub fn tab_stop(mut self, stop: bool) -> Self {
+        self.tab_stop = stop;
+        self
+    }
+
+    /// The icon set, and for a freedesktop set the icon theme, the loading
+    /// button's spinner draws its indicator from, as
+    /// [`Spinner::icon_set`](super::Spinner::icon_set) and
+    /// [`Spinner::icon_theme`](super::Spinner::icon_theme) take them; the
+    /// system's where not given.
+    #[must_use]
+    pub fn spinner_icons(
+        mut self,
+        set: impl Into<Option<IconSet>>,
+        theme: impl Into<Option<SharedString>>,
+    ) -> Self {
+        self.spinner_icons = Some((set.into(), theme.into()));
+        self
+    }
+
+    /// Hands `observer` the bounds of the label as a frame lays it out
+    /// ([`PartBounds`]).
+    #[must_use]
+    pub fn on_part_bounds(mut self, observer: PartBounds) -> Self {
+        self.observer = Some(observer);
+        self
+    }
+
+    /// The query of its state `state`: its variant, CHECKED while toggled
+    /// on, DEFAULT as its dialog's default and DISABLED.
+    fn query(&self, state: WidgetState) -> ButtonQuery {
+        let on = |set: bool, flag: WidgetState| if set { flag } else { WidgetState::NONE };
+        ButtonQuery::from(self.variant).state(
+            state
+                | on(self.toggled == Some(true), WidgetState::CHECKED)
+                | on(self.default, WidgetState::DEFAULT)
+                | on(self.disabled, WidgetState::DISABLED),
+        )
+    }
+
+    /// The name and the description a screen reader gives it: its
+    /// accessibility label, else its label, with the tooltip as the
+    /// description; else the tooltip as its name, as gpui-component's
+    /// button names an icon-only button (`button/button.rs`, `RenderOnce for
+    /// Button`).
+    fn names(&self) -> (Option<SharedString>, Option<SharedString>) {
+        match self
+            .accessibility_label
+            .clone()
+            .or_else(|| self.label.clone())
+        {
+            Some(name) => (Some(name), self.tooltip.clone()),
+            None => (self.tooltip.clone(), None),
+        }
+    }
+
+    /// gpui-base's button with what it tells a screen reader and its focus:
+    /// a Tab stop unless `no_focus`, which also leaves the focus where it is
+    /// at a press.
+    pub(crate) fn base(&self, focus: &gpui::FocusHandle, no_focus: bool) -> gpui_base::Button {
+        let (name, description) = self.names();
+        gpui_base::Button::new(self.id.clone())
+            .track_focus(focus)
+            .tab_stop(self.tab_stop && !no_focus)
+            .focusable(!no_focus)
+            .disabled(self.disabled)
+            .when_some(name, |base, name| base.accessibility_label(name))
+            .when_some(description, |base, text| base.aria_description(text))
+            .when_some(self.toggled, |base, on| {
+                base.aria_toggled(if on {
+                    accesskit::Toggled::True
+                } else {
+                    accesskit::Toggled::False
+                })
+            })
+    }
+
+    /// gpui-component's button of the same parts; a toolbar's, its ghost
+    /// button, the one gpui-component's own tool bars are built from. It is
+    /// shown selected while its `menu` is open, as a gpui-component's
+    /// popover's trigger.
+    fn fallback(self, menu: Option<&ButtonMenu>) -> AnyElement {
+        use gpui_component::button::{Button as Upstream, ButtonVariants as _};
+        let id = self.id.clone();
+        // A loading one's spinner stands in its icon's place.
+        let last = self.icon_last && self.label.is_some() && !self.loading;
+        let button = Upstream::new(self.id)
+            .debug_selector({
+                let id = id.clone();
+                move || format!("{id}")
+            })
+            .when_some(self.label, |button, label| button.label(label))
+            .when_some(self.accessibility_label, |button, label| {
+                button.accessibility_label(label)
+            })
+            .when_some(self.tooltip, |button, text| button.tooltip(text))
+            .when_some(self.toggled, |button, on| button.toggled(on).selected(on))
+            .disabled(self.disabled)
+            .loading(self.loading)
+            .tab_stop(self.tab_stop)
+            .when(!self.disabled && !self.loading, |button| {
+                button.key_context(keys::BUTTON)
+            })
+            .map(|button| match menu {
+                None => button.when_some(self.on_click, |button, f| button.on_click(f)),
+                Some(menu) => button
+                    .aria_expanded(menu.is_open())
+                    .when(menu.is_open(), |button| button.selected(true))
+                    .when(!self.disabled && !self.loading, |button| {
+                        menu.pressed(button, None).on_click(menu.clicked(None))
+                    }),
+            });
+        let button = match self.variant {
+            _ if self.toolbar => button.ghost(),
+            ButtonVariant::Primary => button.primary(),
+            ButtonVariant::Secondary => button.secondary(),
+            ButtonVariant::Destructive => button.danger(),
+            ButtonVariant::Outlined => button.outline(),
+            ButtonVariant::Flat => button.ghost(),
+            ButtonVariant::Link => button.link(),
+            _ => button,
+        };
+        let button = match self.icon.map(ButtonIcon::upstream) {
+            // gpui-component's button lays its children after its label.
+            Some(Ok(icon)) if last => button.child(
+                div()
+                    .debug_selector(move || format!("{id}-icon"))
+                    .flex_none()
+                    .child(icon.with_size(gpui_component::Size::default())),
+            ),
+            Some(Ok(icon)) => button.icon(icon),
+            Some(Err(element)) => button.child(element),
+            None => button,
+        };
+        button.refine_style(&self.style).into_any_element()
+    }
+}
+
+impl Styled for Button {
+    fn style(&mut self) -> &mut StyleRefinement {
+        &mut self.style
+    }
+}
+
+impl RenderOnce for Button {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let menu = self
+            .menu
+            .take()
+            .map(|build| ButtonMenu::of((self.id.clone(), "menu").into(), build, window, cx));
+        if let Some(menu) = menu.as_ref().filter(|_| self.disabled || self.loading) {
+            menu.close_soon(window, cx);
+        }
+        let button = match self.built(menu.as_ref(), window, cx) {
+            Ok(built) => built.into_any_element(),
+            Err(fallback) => fallback,
+        };
+        match menu {
+            Some(menu) => menu.under(button),
+            None => button,
+        }
+    }
+}
+
+impl Button {
+    /// The theme-drawn button as it renders, on gpui-base's, opening `menu`;
+    /// gpui-component's own in its place as the error where it draws that
+    /// one.
+    pub(super) fn built(
+        self,
+        menu: Option<&ButtonMenu>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Result<gpui_base::Button, AnyElement> {
+        keys::claim(cx);
+        let toolbar = self.toolbar;
+        let refuses = toolbar && !self.takes_focus;
+        let Some(no_focus) = ThemeSource::of(cx)
+            .map(|ThemeSource::Next(r)| refuses && r.toolbar.button_takes_focus == Some(false))
+        else {
+            return Err(self.fallback(menu));
+        };
+        let focus = window
+            .use_keyed_state((self.id.clone(), "focus"), cx, |_, cx| cx.focus_handle())
+            .read(cx)
+            .clone();
+        let open = menu.is_some_and(ButtonMenu::is_open);
+        let focused = !no_focus
+            && (focus.is_focused(window) || menu.is_some_and(|menu| menu.returns_to(&focus, cx)));
+        let seen = focus_seen((self.id.clone(), "focus-visible"), focused, window, cx);
+        let hold =
+            window.use_keyed_state((self.id.clone(), "space"), cx, |_, _| SpaceHold::default());
+        if !focused && hold.read(cx).held {
+            hold.update(cx, |hold, _| hold.held = false);
+        }
+        let held_now = hold.read(cx).held;
+        let Some(ThemeSource::Next(r)) = ThemeSource::of(cx) else {
+            return Err(self.fallback(menu));
+        };
+        let homes = if toolbar {
+            RingHomes::TOOLBAR_BUTTON
+        } else {
+            RingHomes::BUTTON
+        };
+        let resting = self.query(WidgetState::NONE);
+        let shown = seen.map_or(WidgetState::NONE, |by_key| {
+            super::shown_focus(
+                r,
+                by_key,
+                OwnTrigger::KeyboardOnly,
+                |r, s| body_at(r, resting.state(resting.state | s), toolbar),
+                homes,
+            )
+        });
+        let query = self.query(shown);
+        let Ok(look) = ButtonLook::of(r, query, toolbar) else {
+            return Err(self.fallback(menu));
+        };
+        let rest = body_at(r, resting, toolbar);
+        // The resting part's margin, of the button's variant and its lasting
+        // states, as its padding and least size.
+        let margin = match (toolbar, self.bare) {
+            (true, false) => crate::mapping::margin_of(&rest, TOOL_MARGIN_HOMES),
+            (true, true) => Ok([0.0; 4]),
+            (false, _) => crate::mapping::margin_of(&rest, BODY_MARGIN_HOMES),
+        };
+        let Ok([margin_top, margin_right, margin_bottom, margin_left]) = margin else {
+            return Err(self.fallback(menu));
+        };
+        // `toolbar.button_label_spaces`, a count of 0 or more.
+        let spaces = match r.toolbar.button_label_spaces.filter(|_| toolbar) {
+            Some(count) if !(count.is_finite() && count >= 0.0) => {
+                return Err(self.fallback(menu));
+            }
+            count => count,
+        };
+        let inert = self.disabled || self.loading;
+        // Down while its menu is open (`QPushButtonPrivate::styleButtonState`).
+        let held = !inert && (open || focused && held_now);
+        let home = if toolbar {
+            "toolbar.button"
+        } else {
+            "button.body"
+        };
+        let frame = if inert {
+            PartFrame::new(&body_at(r, query, toolbar), home)
+        } else if held {
+            PartFrame::answering(
+                (self.id.clone(), "body"),
+                &FrameParts::held(query.state, |s| body_at(r, query.state(s), toolbar)),
+                home,
+            )
+        } else {
+            PartFrame::answering((self.id.clone(), "body"), &look.body, home)
+        };
+        let Ok(frame) = frame else {
+            return Err(self.fallback(menu));
+        };
+        let shown = if held {
+            query.state | WidgetState::PRESSED
+        } else {
+            query.state
+        };
+        let part = move |r: &ResolvedTheme, s| body_at(r, query.state(s), toolbar);
+        let fading = (!inert).then(|| Fading::of(r, shown, part)).flatten();
+        let frame = frame.fading(fading);
+        let at = resting.state;
+        let variant = self.variant;
+        let ring = seen.and_then(|by_key| {
+            ThemeSource::of(cx)?.ring(
+                by_key,
+                OwnTrigger::KeyboardOnly,
+                move |r, s| body_at(r, ButtonQuery::from(variant).state(s | at), toolbar),
+                homes,
+            )
+        });
+        let icon_size = self
+            .icon_size
+            .or(look.icon_size)
+            .unwrap_or_else(|| BUTTON_ICON_SIZE.to_pixels(window.rem_size()));
+        // A toolbar's button showing its label alone keeps
+        // `toolbar.button_label_spaces` advances of the space beside it
+        // (kde-more.md K258).
+        let spaced = match (&self.label, &self.icon, spaces, &self.lettering) {
+            (Some(text), None, Some(count), None) if !self.loading => Some((
+                count,
+                text.clone(),
+                label_at(r, query, toolbar),
+                r.typography.font_whole_pixels == Some(true),
+            )),
+            _ => None,
+        };
+        let spaced = spaced.map(|(count, text, style, qt)| {
+            spaced_label(qt, &style, &look.font, count, &text, window, cx)
+        });
+        // Read again: the measure took `cx` mutably.
+        let Some(ThemeSource::Next(r)) = ThemeSource::of(cx) else {
+            return Err(self.fallback(menu));
+        };
+        let labelled = self.label.is_some();
+        let base = self.base(&focus, no_focus);
+        let Self {
+            id,
+            label,
+            icon,
+            loading,
+            disabled,
+            tooltip,
+            on_click,
+            observer,
+            spinner_icons,
+            style,
+            lettering,
+            icon_last,
+            ..
+        } = self;
+        let (font, room) = match lettering {
+            Some((font, labels)) => {
+                let room = font.room_for(font.weight, labels);
+                (font, Some(room))
+            }
+            None => (look.font.clone(), None),
+        };
+        let colours = |colours: ButtonColors, element: gpui::Stateful<gpui::Div>| {
+            let rest = if held { colours.pressed } else { colours.rest };
+            element.text_color(rest).when(!inert && !held, |element| {
+                element
+                    .group_hover(GROUP, |s| s.text_color(colours.hovered))
+                    .group_active(GROUP, |s| s.text_color(colours.pressed))
+            })
+        };
+        let icon = if loading {
+            Some(
+                super::Spinner::new((id.clone(), "loading"))
+                    .with_size(gpui_component::Size::Size(icon_size))
+                    .when_some(spinner_icons, |spinner, (set, theme)| {
+                        spinner.icon_set(set).icon_theme(theme)
+                    })
+                    .into_any_element(),
+            )
+        } else {
+            icon.map(|icon| icon.drawn_in_states(icon_size, look.own, held, inert))
+        };
+        let icon = icon.map(|icon| {
+            colours(
+                look.icon,
+                div()
+                    .id((id.clone(), "icon"))
+                    .debug_selector({
+                        let id = id.clone();
+                        move || format!("{id}-icon")
+                    })
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .justify_center()
+                    .size(icon_size),
+            )
+            .child(icon)
+        });
+        // A toolbar's button showing its label alone keeps
+        // `toolbar.button_label_spaces` advances of the space beside it
+        // (kde-more.md K258).
+        let label = label.map(|label| {
+            colours(
+                look.label,
+                font.text()
+                    .when(room.is_some(), |text| text.text_center())
+                    .when_some(spaced, |text, (room, width)| {
+                        text.text_center()
+                            .px(px(room / 2.0))
+                            .when_some(width, |text, width| text.w(px(width + room)))
+                    })
+                    .id((id.clone(), "label"))
+                    .debug_selector({
+                        let id = id.clone();
+                        move || format!("{id}-label")
+                    })
+                    .whitespace_nowrap()
+                    .relative(),
+            )
+            // A push button's box is even where the theme says so (K180).
+            .child(if !toolbar && r.button.even_label_box == Some(true) {
+                super::paragraph::even_paragraph(label, font.line_gap)
+            } else {
+                super::paragraph::paragraph(label, font.line_gap)
+            })
+            .children(room)
+            .children(
+                observer
+                    .as_ref()
+                    .map(|o| super::part_bounds(Part::Label, o, px(0.))),
+            )
+        });
+        // The padding is the space inside the stroke (0.8.0 spec §2), so a
+        // side's band is added to it. The band is the resting framed button's
+        // (a push button's, or a toolbar button's at rest): a state's own
+        // line or a flat look never changes the box (the 0.8.3 spec, S §2,
+        // "Sizes and states"; K180).
+        let bands = bands_inside(
+            &body_at(r, ButtonQuery::default(), toolbar),
+            if toolbar {
+                "toolbar.button"
+            } else {
+                "button.body"
+            },
+        );
+        let inside = |padding: Option<f32>, at: usize| {
+            let band = bands.get(at).copied().flatten();
+            match (padding, band) {
+                (Some(padding), Some(width)) => Some(padding + width),
+                (padding, _) => padding,
+            }
+        };
+        let [top, right, bottom, left] = crate::padding_of(&rest);
+        let [top, right, bottom, left] = [
+            inside(top, 0),
+            inside(right, 1),
+            inside(bottom, 2),
+            inside(left, 3),
+        ];
+        let side = |v: Option<f32>| match v {
+            Some(v) => gpui::DefiniteLength::from(px(v)),
+            None if labelled => BUTTON_PADDING_X.into(),
+            None => px(0.).into(),
+        };
+        // The frame's width round a spaced label of a known width, where
+        // both sides are stated.
+        let spaced_width = match (spaced, left, right) {
+            (Some((room, Some(width))), Some(left), Some(right)) => {
+                Some(width + room + left + right)
+            }
+            _ => None,
+        };
+        let frame = frame
+            .flex_grow(1.)
+            .self_stretch()
+            .map(|row| gpui_base::LogicalStyledExt::flex_row_dir(row, cx))
+            .items_center()
+            .justify_center()
+            .gap(look.gap)
+            .when_some(top, |frame, v| frame.pt(px(v)))
+            .when_some(bottom, |frame, v| frame.pb(px(v)))
+            .pr(side(right))
+            .pl(side(left))
+            .when_some(crate::radius_of(&rest), |frame, radius| {
+                frame.rounded(px(radius.max(0.0)))
+            })
+            .map(|frame| {
+                if icon_last {
+                    frame.children(label).children(icon)
+                } else {
+                    frame.children(icon).children(label)
+                }
+            });
+        let frame = match ring {
+            Some(ring) => ring.draw(frame, window),
+            None => frame,
+        };
+        let height_stated = rest.min_size[1].is_some() || top.is_some() || bottom.is_some();
+        let opacity = if disabled {
+            look.disabled_opacity
+        } else if loading {
+            Some(LOADING_OPACITY)
+        } else {
+            None
+        };
+        Ok(base
+            .group(GROUP)
+            .items_stretch()
+            .line_height(gpui::relative(1.))
+            .when(!height_stated, |base| base.h(BUTTON_HEIGHT))
+            .when(!height_stated && !labelled, |base| {
+                base.min_w(BUTTON_HEIGHT)
+            })
+            // A button's margin is its own room, round its frame: a press
+            // there presses it, as Qt counts the margin in the widget's size
+            // (kde-more.md K149; a push button's, K180, K262).
+            .pt(px(margin_top))
+            .pr(px(margin_right))
+            .pb(px(margin_bottom))
+            .pl(px(margin_left))
+            .when_some(rest.min_size[1], |base, h| {
+                base.min_h(px(h + margin_top + margin_bottom))
+            })
+            // An icon alone takes no least width, as Breeze gives one to a
+            // button with text only.
+            .when_some(rest.min_size[0].filter(|_| labelled), |base, w| {
+                base.min_w(px(w + margin_left + margin_right))
+            })
+            // A label measured as Qt measures it gives the whole width, which
+            // gpui would otherwise lay as the sum of its parts each put on
+            // the device pixels.
+            .when_some(spaced_width, |base, w| {
+                let least = rest.min_size[0].unwrap_or_default();
+                base.min_w(px(w.max(least) + margin_left + margin_right))
+            })
+            .when_some(opacity, |base, opacity| base.opacity(opacity))
+            .when_some(tooltip.filter(|_| !open), |base, text| {
+                super::tooltip::undescribed(base, text, window, cx)
+            })
+            .when_some(menu, |base, menu| {
+                let base = base.aria_expanded(open);
+                if inert {
+                    return base;
+                }
+                let focus = (!no_focus).then(|| focus.clone());
+                menu.pressed(base, focus.clone())
+                    .on_click(menu.clicked(focus))
+            })
+            .when(!inert, |base| base.key_context(keys::BUTTON))
+            .when(!inert && menu.is_none(), |base| {
+                space_held(base, &hold, &focus)
+            })
+            .when_some(on_click.filter(|_| !inert && menu.is_none()), |base, f| {
+                base.on_click(move |event, window, cx| {
+                    if let ClickEvent::Keyboard(key) = event
+                        && matches!(key.button, KeyboardButton::Space)
+                    {
+                        let armed = hold.read(cx).armed;
+                        hold.update(cx, |hold, _| hold.armed = false);
+                        if !armed {
+                            return;
+                        }
+                    }
+                    f(event, window, cx)
+                })
+            })
+            .debug_selector({
+                let id = id.clone();
+                move || format!("{id}")
+            })
+            .child(frame)
+            .refine_style(&style))
+    }
+}
+
+/// A Space press on a focused button, as `QAbstractButton` takes it
+/// (qtbase v6.12.1, `QAbstractButton::keyPressEvent`, `keyReleaseEvent`):
+/// down while Space is held, acting at its release; Escape while it is held
+/// lifts it without acting, and so does the focus leaving, which gpui's
+/// keyboard click already refuses (`ClickEvent::Keyboard` needs the press
+/// and the release under one focus).
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct SpaceHold {
+    /// Space is held: the button is drawn pressed.
+    held: bool,
+    /// A Space press began and was not lifted by Escape: its release acts.
+    armed: bool,
+}
+
+/// The Space hold of the control keyed `id` and whether it is drawn
+/// pressed: held while it has the focus (`focused`) and takes Space
+/// (`live`); a hold the focus left is let go ([`SpaceHold`]).
+pub(super) fn space_hold(
+    id: impl Into<ElementId>,
+    focused: bool,
+    live: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> (gpui::Entity<SpaceHold>, bool) {
+    let hold = window.use_keyed_state(id, cx, |_, _| SpaceHold::default());
+    if !focused && hold.read(cx).held {
+        hold.update(cx, |hold, _| *hold = SpaceHold::default());
+    }
+    let held = focused && live && hold.read(cx).held;
+    (hold, held)
+}
+
+/// `row`, a control whose click gpui fires at the release of Space, held
+/// down by Space as [`space_held`] holds a button; a release that Escape
+/// lifted, or that no press of Space on it began, has its default
+/// prevented in the capture phase, so no click follows (gpui
+/// `elements/div.rs`, `Interactivity::paint`, clicks only where the
+/// event's default is not prevented). Only while `focus`, the control's own
+/// handle, has the focus: Space on a button inside it is that button's.
+pub(super) fn space_held_row<E: gpui::InteractiveElement>(
+    row: E,
+    hold: &gpui::Entity<SpaceHold>,
+    focus: &FocusHandle,
+) -> E {
+    let gate = hold.clone();
+    let own = focus.clone();
+    space_held(row, hold, focus).capture_key_up(move |event: &KeyUpEvent, window, cx| {
+        let stroke = &event.keystroke;
+        if stroke.key == "space" && !stroke.modifiers.modified() && own.is_focused(window) {
+            let armed = gate.read(cx).armed;
+            gate.update(cx, |hold, _| hold.armed = false);
+            if !armed {
+                window.prevent_default();
+            }
+        }
+    })
+}
+
+/// `base` held down by Space and lifted by its release or by Escape
+/// ([`SpaceHold`]) while `focus`, its own handle, has the focus.
+fn space_held<E: gpui::InteractiveElement>(
+    base: E,
+    hold: &gpui::Entity<SpaceHold>,
+    focus: &FocusHandle,
+) -> E {
+    let (down, up) = (hold.clone(), hold.clone());
+    let own = focus.clone();
+    base.on_key_down(move |event: &KeyDownEvent, window, cx| {
+        let key = &event.keystroke;
+        if key.modifiers.modified() || !own.is_focused(window) {
+            return;
+        }
+        match key.key.as_str() {
+            // A key held down repeats its press; Qt takes the first alone
+            // (`QAbstractButton::keyPressEvent`, `!e->isAutoRepeat()`).
+            "space" if !event.is_held => {
+                down.update(cx, |hold, _| {
+                    hold.held = true;
+                    hold.armed = true;
+                });
+                window.refresh();
+            }
+            "escape" if down.read(cx).held => {
+                down.update(cx, |hold, _| *hold = SpaceHold::default());
+                window.refresh();
+                cx.stop_propagation();
+            }
+            _ => {}
+        }
+    })
+    .on_key_up(move |event: &KeyUpEvent, window, cx| {
+        if event.keystroke.key == "space" && up.read(cx).held {
+            up.update(cx, |hold, _| hold.held = false);
+            window.refresh();
+        }
+    })
+}

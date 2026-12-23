@@ -55,6 +55,16 @@ const GROUP_BOXES: [(&str, GroupBoxKind, &str, &str); 3] = [
     ),
 ];
 
+/// The GroupBoxes in the theme's own frame, as `(id, title, content)`.
+const THEMED_GROUP_BOXES: [(&str, Option<&str>, &str); 2] = [
+    (
+        "layout-group-box-themed",
+        Some("Options"),
+        "Under its title",
+    ),
+    ("layout-group-box-untitled", None, "Without a title"),
+];
+
 /// The Buttons in the spacing row, as `(id, label)`.
 const SPACING_BUTTONS: [(&str, &str); 3] = [
     ("layout-spacing-one", "One"),
@@ -69,7 +79,7 @@ const SIDEBAR_HEADER: &str = "Workspace";
 /// which takes the height it is given (sidebar/mod.rs, `RenderOnce for
 /// Sidebar`), so a sample needs one. The model states none, so this is the
 /// showcase's own: room for the header and the three items, in rems, so it
-/// grows with the text as the rows do (`h_7`, sidebar/menu.rs:329).
+/// grows with the text as the rows do (`h_7`, sidebar/menu.rs:828).
 const SIDEBAR_HEIGHT: Rems = rems(12.);
 
 /// The toolkits native-theme has a connector for, as `(toolkit, crate)`:
@@ -113,6 +123,85 @@ pub(crate) fn title_bar_heading(os: &str) -> String {
 const BREADCRUMB_PAGES: [Page; 4] = [Page::Buttons, Page::Inputs, Page::Data, Page::Feedback];
 
 impl Showcase {
+    /// The connector's Sidebar, under its heading; nothing without the
+    /// theme-drawn widgets.
+    #[cfg(feature = "widgets")]
+    fn native_sidebar_sample(&self, cx: &mut Context<Self>) -> Vec<gpui::AnyElement> {
+        let ui = &self.info_ui;
+        let showcase = cx.entity().downgrade();
+        let on_choose = move |ix: usize, _: &mut Window, cx: &mut gpui::App| {
+            showcase
+                .update(cx, |this, cx| {
+                    this.sidebar_choice = ix;
+                    cx.notify();
+                })
+                .ok();
+        };
+        vec![
+            demo::heading(
+                ui,
+                cx,
+                "layout-heading-native-sidebar",
+                "Sidebar in the theme's look (widgets::Sidebar)",
+            )
+            .into_any_element(),
+            demo::native_sidebar(
+                ui,
+                cx,
+                crate::LAYOUT_NATIVE_SIDEBAR,
+                LAYOUT_SIDEBAR_ITEMS.map(|(label, icon, ..)| {
+                    let drawn = self.chrome_icon(&icon);
+                    (label, icon, drawn)
+                }),
+                self.sidebar_choice,
+                gpui::size(px(220.).into(), SIDEBAR_HEIGHT.into()),
+                std::rc::Rc::new(on_choose),
+            )
+            .into_any_element(),
+        ]
+    }
+
+    /// Without the theme-drawn widgets there is none to show.
+    #[cfg(not(feature = "widgets"))]
+    fn native_sidebar_sample(&self, _: &mut Context<Self>) -> Vec<gpui::AnyElement> {
+        Vec::new()
+    }
+
+    /// The connector's disabled views and bars, under their heading; nothing
+    /// without an installed theme.
+    #[cfg(feature = "widgets")]
+    fn disabled_samples(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<gpui::AnyElement> {
+        if crate::support::resolved(cx).is_none() {
+            return Vec::new();
+        }
+        let widget_gap = metric(cx, native_theme_gpui::geometry::widget_gap);
+        let heading = demo::heading(
+            &self.info_ui,
+            cx,
+            "layout-heading-disabled",
+            "Disabled (sidebar, list, table, scroll area, tabs, expander)",
+        );
+        let samples = demo::disabled_widgets(&self.info_ui, window, cx);
+        vec![
+            heading.into_any_element(),
+            with_gap(h_flex(), widget_gap)
+                .flex_wrap()
+                .items_start()
+                .children(samples)
+                .into_any_element(),
+        ]
+    }
+
+    /// Without the theme-drawn widgets there is none to show.
+    #[cfg(not(feature = "widgets"))]
+    fn disabled_samples(&self, _: &mut Window, _: &mut Context<Self>) -> Vec<gpui::AnyElement> {
+        Vec::new()
+    }
+
     // -----------------------------------------------------------------------
     // Page: Layout
     // -----------------------------------------------------------------------
@@ -121,6 +210,8 @@ impl Showcase {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + InteractiveElement {
+        let native_sidebar = self.native_sidebar_sample(cx);
+        let disabled = self.disabled_samples(window, cx);
         let ui = &self.info_ui;
         let collapsible_open = self.collapsible_open;
         // The four layout metrics of the installed 0.8.0 theme. `None` where
@@ -251,6 +342,7 @@ impl Showcase {
                     }),
                 ),
             )
+            .children(native_sidebar)
             // Where the window manager draws the window's frame, the
             // window has no TitleBar of its own, so one is shown here
             // (showcase-layout S8).
@@ -324,7 +416,9 @@ impl Showcase {
                 "layout-scroll-area",
                 px(150.0),
                 20,
+                &self.layout_scroll,
             ))
+            .children(disabled)
             .child(demo::heading(
                 ui,
                 cx,
@@ -424,6 +518,17 @@ impl Showcase {
             .child(demo::heading(
                 ui,
                 cx,
+                "layout-heading-themed-group-box",
+                "GroupBox in the theme's frame (with a title, and without)",
+            ))
+            .child(with_gap(h_flex(), widget_gap).items_start().children(
+                THEMED_GROUP_BOXES.map(|(id, title, content)| {
+                    demo::themed_group_box(ui, cx, id, title, content).w(px(180.0))
+                }),
+            ))
+            .child(demo::heading(
+                ui,
+                cx,
                 "layout-heading-breadcrumb",
                 "Breadcrumb (click to navigate pages)",
             ))
@@ -481,6 +586,7 @@ impl Showcase {
                 "layout-form",
                 ("layout-form-name", &self.form_name_state),
                 ("layout-form-email", &self.form_email_state),
+                (crate::LAYOUT_FORM_USERNAME, &self.form_username_state),
             ))
             .child(demo::heading(
                 ui,

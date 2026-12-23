@@ -1,0 +1,847 @@
+//! G7's list-row tests (0.8.3 spec, the gpui part, G7, Tests): a
+//! [`ListRow`] at rest, hovered, selected and right-clicked, read from the
+//! painted scene on both engines.
+
+use gpui::{Bounds, Hsla, Pixels};
+use gpui_component::{ActiveTheme as _, Selectable as _};
+use native_theme::WidgetState;
+
+use super::*;
+
+/// A row's wrapper's debug selector, by its index.
+const ROWS: [&str; 3] = ["row-0", "row-1", "row-2"];
+
+/// A window under kde-breeze light drawing three [`ListRow`]s 200 wide: at
+/// rest, selected, and right-clicked.
+fn rows_window(cx: &mut TestAppContext) -> &mut VisualTestContext {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    rows_window_under(cx, &r)
+}
+
+/// [`rows_window`] under `r`.
+fn rows_window_under<'a>(
+    cx: &'a mut TestAppContext,
+    r: &native_theme::ResolvedTheme,
+) -> &'a mut VisualTestContext {
+    let cx = window_with_preset_resolved(
+        cx,
+        r,
+        Box::new(|_, _| {
+            div()
+                .w(px(200.))
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .debug_selector(|| ROWS[0].into())
+                        .child(ListRow::new("zero").child("Zero")),
+                )
+                .child(
+                    div()
+                        .debug_selector(|| ROWS[1].into())
+                        .child(ListRow::new("one").child("One").selected(true)),
+                )
+                .child(
+                    div()
+                        .debug_selector(|| ROWS[2].into())
+                        .child(ListRow::new("two").child("Two").secondary_selected(true)),
+                )
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    cx
+}
+
+/// The quads painted inside `row`, in device pixels.
+fn quads_in(cx: &mut VisualTestContext, row: Bounds<Pixels>) -> Vec<gpui::Quad> {
+    cx.update(|window, _| {
+        let b = row.scale(window.scale_factor());
+        part_quads(window)
+            .into_iter()
+            .filter(|q| b.contains(&q.bounds.center()))
+            .collect()
+    })
+}
+
+/// The quad filled `fill` inside `row`, where one is.
+fn filled(cx: &mut VisualTestContext, row: Bounds<Pixels>, fill: Hsla) -> Option<gpui::Quad> {
+    quads_in(cx, row)
+        .into_iter()
+        .find(|q| q.background.as_solid() == Some(fill))
+}
+
+/// Whether a quad inside `row` draws a line in `edge`.
+fn edged(cx: &mut VisualTestContext, row: Bounds<Pixels>, edge: Hsla) -> bool {
+    quads_in(cx, row)
+        .iter()
+        .any(|q| q.border_color == edge && q.border_widths.top.0 > 0.)
+}
+
+/// `row` with each side moved in by `margin` (top, right, bottom, left), in
+/// device pixels at `scale`.
+fn inset(row: Bounds<Pixels>, margin: [f32; 4], scale: f32) -> Bounds<gpui::ScaledPixels> {
+    let [t, r, b, l] = margin.map(px);
+    Bounds::from_corners(
+        gpui::point(row.left() + l, row.top() + t),
+        gpui::point(row.right() - r, row.bottom() - b),
+    )
+    .scale(scale)
+}
+
+/// The stated margin of `part`, top, right, bottom, left; 0 where unstated.
+fn margin_of(part: &native_theme::PartStyle) -> [f32; 4] {
+    use native_theme::PartStated;
+    let side = |bit: PartStated, v: f32| if part.stated.contains(bit) { v } else { 0. };
+    let m = &part.margin;
+    [
+        side(PartStated::MARGIN_TOP, m.top),
+        side(PartStated::MARGIN_RIGHT, m.right),
+        side(PartStated::MARGIN_BOTTOM, m.bottom),
+        side(PartStated::MARGIN_LEFT, m.left),
+    ]
+}
+
+/// kde-breeze light: a row at rest draws no highlight; under the pointer
+/// `list.highlight(HOVER)`'s fill and outline, inset by its margin; a
+/// selected row `list.highlight(SELECTED)`'s fill, inset likewise; a
+/// right-clicked row nothing of its own (the model states no such state,
+/// and Qt's press selects the row), not component's outline in
+/// `selection`. Hovered or selected, a row keeps its resting size (S §2,
+/// sizes from rest).
+#[gpui::test]
+fn list_rows_draw_each_state(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let hovered = r.list.highlight(WidgetState::HOVER);
+    let chosen = r.list.highlight(WidgetState::SELECTED);
+    let hover_fill = crate::fill_of(&hovered, "list.highlight(HOVER)")
+        .ok()
+        .flatten();
+    let hover_edge = crate::stroke_color_of(&hovered);
+    let selected_fill = crate::fill_of(&chosen, "list.highlight(SELECTED)")
+        .ok()
+        .flatten();
+    let (Some(hover_fill), Some(hover_edge), Some(selected_fill)) =
+        (hover_fill, hover_edge, selected_fill)
+    else {
+        panic!("kde-breeze states the highlight's hovered fill and line and its selected fill");
+    };
+    let cx = rows_window(cx);
+    cx.simulate_mouse_move(point(px(390.), px(390.)), None, Modifiers::default());
+    redraw(cx);
+    let rows = ROWS.map(|row| bounds(cx, row));
+    let [zero, one, two] = rows;
+    assert!(
+        filled(cx, zero, hover_fill).is_none() && !edged(cx, zero, hover_edge),
+        "a row at rest draws a highlight"
+    );
+    let scale = cx.update(|window, _| window.scale_factor());
+    let selected = filled(cx, one, selected_fill);
+    assert_eq!(
+        selected.map(|q| q.bounds),
+        Some(inset(one, margin_of(&chosen), scale)),
+        "the selected row's highlight, inset by its margin"
+    );
+    let component = cx.update(|_, cx| cx.theme().selection);
+    assert!(
+        filled(cx, two, selected_fill).is_none() && !edged(cx, two, component),
+        "a right-clicked row draws a mark of its own"
+    );
+
+    cx.simulate_mouse_move(centre(zero), None, Modifiers::default());
+    redraw(cx);
+    let lit = filled(cx, zero, hover_fill);
+    assert_eq!(
+        lit.map(|q| q.bounds),
+        Some(inset(zero, margin_of(&hovered), scale)),
+        "the hovered row's highlight, inset by its margin"
+    );
+    assert!(
+        edged(cx, zero, hover_edge),
+        "the hovered row is not outlined in {hover_edge:?}"
+    );
+    assert_eq!(bounds(cx, ROWS[0]), zero, "a hovered row keeps its size");
+    assert_eq!(
+        one.size, zero.size,
+        "a selected row is as large as one at rest"
+    );
+    assert_eq!(two.size, zero.size, "a right-clicked row likewise");
+}
+
+/// kde-more.md K167, K215 (measured): a hovered row's line on the list's
+/// ground at scale 1, its fill ending at the line's centre: #5ebbec in light
+/// and #3694c5 in dark in a view with the focus, #cce5f7 and #1a3a4b in one
+/// without.
+#[cfg(not(feature = "gpui-fast"))]
+#[gpui::test]
+fn a_hovered_rows_line_is_breezes(cx: &mut TestAppContext) {
+    use super::scroll_bars::{composited, near};
+    for (ctx, focused, want) in [
+        (ThemeContext::light(), true, 0x5ebbec),
+        (ThemeContext::dark(), true, 0x3694c5),
+        (ThemeContext::light(), false, 0xcce5f7),
+        (ThemeContext::dark(), false, 0x1a3a4b),
+    ] {
+        let r = preset_resolved(Preset::KdeBreeze, &ctx);
+        let ground = crate::fill_of(&r.list.container(WidgetState::NONE), "list.container");
+        let Ok(Some(ground)) = ground else {
+            panic!("kde-breeze states the list's fill");
+        };
+        let margin = margin_of(&r.list.highlight(WidgetState::HOVER));
+        let what = format!("{:?}, focused {focused}", ctx.scheme);
+        let cx = window_with(
+            cx,
+            Some((Preset::KdeBreeze, ctx)),
+            Box::new(move |_, _| {
+                div()
+                    .debug_selector(|| ROWS[0].into())
+                    .w(px(200.))
+                    .child(ListRow::new("zero").child("Zero").view_focused(focused))
+                    .into_any_element()
+            }),
+        );
+        cx.simulate_scale_factor_change(1.0);
+        let row = bounds(cx, ROWS[0]);
+        cx.simulate_mouse_move(centre(row), None, Modifiers::default());
+        redraw(cx);
+        let [_, _, _, left] = margin;
+        let x = f32::from(row.left()) + left + 0.5;
+        let got = composited(cx, x, f32::from(centre(row).y).floor() + 0.5, ground);
+        assert!(near(got, want), "{what}: {got:02x?}");
+    }
+}
+
+/// A selected row's highlight, its line in its fill's colour, is whole in its
+/// round corners at each scale: every pixel there that lies wholly inside it
+/// is that colour.
+#[cfg(not(feature = "gpui-fast"))]
+#[gpui::test]
+fn a_selected_rows_corners_are_whole(cx: &mut TestAppContext) {
+    use super::part_frame::{from_edge, shaded};
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let r = preset_resolved(Preset::KdeBreeze, &ctx);
+        let chosen = r.list.highlight(WidgetState::SELECTED);
+        let fill = crate::fill_of(&chosen, "list.highlight(SELECTED)");
+        let (Ok(Some(fill)), Some(radius)) = (fill, crate::radius_of(&chosen)) else {
+            panic!("kde-breeze states the selected row's fill and corners");
+        };
+        let want = fill.to_rgb();
+        let cx = rows_window_under(cx, &r);
+        for scale in [1.0_f32, 1.25, 1.5, 2.0] {
+            cx.simulate_scale_factor_change(scale);
+            redraw(cx);
+            let row = bounds(cx, ROWS[1]);
+            let b = quads_in(cx, row)
+                .into_iter()
+                .find(|q| q.background.as_solid() == Some(fill))
+                .expect("the highlight")
+                .bounds;
+            for at in 0..64 {
+                let (x, y) = ((at % 8) as f32 + 0.5, (at / 8) as f32 + 0.5);
+                let (x, y) = (b.origin.x.0 + x, b.origin.y.0 + y);
+                if from_edge(b, radius * scale, x, y) <= -0.5 {
+                    let got = shaded(cx, x, y, gpui::red());
+                    let off = [got.r - want.r, got.g - want.g, got.b - want.b];
+                    assert!(
+                        off.iter().all(|by| by.abs() <= 1.0 / 255.0),
+                        "{:?} at {scale}, {at}: {got:?}",
+                        ctx.scheme
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// A row's text in `list.item_label`'s colour at its state: at rest, under
+/// the pointer and selected, read from the glyphs, under kde-breeze light
+/// given a hovered text colour of its own, as no preset letters a hovered
+/// row apart from a resting one, so each state is told from rest. GPUI Fast
+/// only.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn a_rows_text_takes_the_label_colour_of_its_state(base: &mut TestAppContext) {
+    use native_theme::{Color, ListRule, TextPatch, ThemePatch};
+    let mut app = TestAppContext::build_with_text_system(
+        base.dispatcher.clone(),
+        None,
+        std::sync::Arc::new(scene_read::PaintedGlyphs),
+    );
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let patched = Color::from_srgb8(0x12, 0x80, 0x34, 0xff);
+    r.apply_patch(
+        &ThemePatch::new().list(
+            ListRule::new()
+                .states(WidgetState::HOVER)
+                .item_label(TextPatch::new().color(patched)),
+        ),
+    );
+    let colour = |state: WidgetState| crate::text_color_of(&r.list.item_label(state));
+    let (Some(rest), Some(chosen), Some(hover)) = (
+        colour(WidgetState::NONE),
+        colour(WidgetState::SELECTED),
+        crate::state_text_color_of(&r.list.item_label(WidgetState::HOVER)),
+    ) else {
+        panic!("kde-breeze states the row's text colours, the hovered one patched");
+    };
+    assert_eq!(hover, crate::hsla(patched), "precondition: the patch took");
+    assert!(
+        rest != chosen && rest != hover,
+        "precondition: each state's colour differs from rest"
+    );
+    let cx = rows_window_under(&mut app, &r);
+    let glyphs = |cx: &mut VisualTestContext, row: Bounds<Pixels>| -> Vec<Hsla> {
+        cx.update(|window, _| {
+            let b = row.scale(window.scale_factor());
+            scene_read::scene_glyphs(window)
+                .into_iter()
+                .filter(|(g, _)| b.contains(&g.center()))
+                .map(|(_, c)| c)
+                .collect()
+        })
+    };
+    let (zero, one) = (bounds(cx, ROWS[0]), bounds(cx, ROWS[1]));
+    let at_rest = glyphs(cx, zero);
+    assert!(
+        !at_rest.is_empty() && at_rest.iter().all(|&c| c == rest),
+        "at rest in {rest:?}: {at_rest:?}"
+    );
+    let picked = glyphs(cx, one);
+    assert!(
+        !picked.is_empty() && picked.iter().all(|&c| c == chosen),
+        "selected in {chosen:?}: {picked:?}"
+    );
+    cx.simulate_mouse_move(centre(zero), None, Modifiers::default());
+    redraw(cx);
+    redraw(cx);
+    let lit = glyphs(cx, zero);
+    assert!(
+        !lit.is_empty() && lit.iter().all(|&c| c == hover),
+        "hovered in {hover:?}: {lit:?}"
+    );
+}
+
+/// An alternate row is filled with `list.row`'s alternate fill, a row not
+/// so marked with none: under a theme whose alternate fill is stated
+/// (kde-breeze's, though it alternates no rows of its own, K76).
+#[gpui::test]
+fn an_alternate_row_takes_the_alternate_fill(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let query = native_theme::ListQuery::new(WidgetState::NONE).alternate(true);
+    let stripe = crate::fill_of(&r.list.row(query), "list.row")
+        .ok()
+        .flatten();
+    let Some(stripe) = stripe else {
+        panic!("kde-breeze states the alternate row's fill");
+    };
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(|_, _| {
+            div()
+                .w(px(200.))
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .debug_selector(|| ROWS[0].into())
+                        .child(ListRow::new("zero").child("Zero")),
+                )
+                .child(
+                    div()
+                        .debug_selector(|| ROWS[1].into())
+                        .child(ListRow::new("one").child("One").alternate(true)),
+                )
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    let (zero, one) = (bounds(cx, ROWS[0]), bounds(cx, ROWS[1]));
+    let scale = cx.update(|window, _| window.scale_factor());
+    assert!(filled(cx, zero, stripe).is_none(), "a plain row is striped");
+    assert_eq!(
+        filled(cx, one, stripe).map(|q| q.bounds),
+        Some(one.scale(scale)),
+        "the alternate row is not filled over its whole rectangle"
+    );
+    assert_eq!(
+        r.list.alternate_rows,
+        Some(false),
+        "K76: kde-breeze alternates no rows"
+    );
+    let look = ListRowLook::of(&r, native_theme::ListQuery::new(WidgetState::NONE));
+    assert!(
+        look.is_ok_and(|look| !look.alternates),
+        "the look says kde-breeze alternates rows"
+    );
+}
+
+/// Unfocused selection: a selected row of a view without the focus is filled
+/// `list.highlight(SELECTED|UNFOCUSED_VIEW)`, kde-breeze's inactive
+/// selection, and one of a focused view `list.highlight(SELECTED)`.
+#[gpui::test]
+fn an_unfocused_views_selected_row_takes_the_inactive_fill(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let fill = |state: WidgetState| {
+        crate::fill_of(&r.list.highlight(state), "list.highlight")
+            .ok()
+            .flatten()
+    };
+    let (Some(focused), Some(unfocused)) = (
+        fill(WidgetState::SELECTED),
+        fill(WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW),
+    ) else {
+        panic!("kde-breeze states both selected fills");
+    };
+    assert_ne!(focused, unfocused, "precondition: the fills differ");
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(|_, _| {
+            div()
+                .w(px(200.))
+                .flex()
+                .flex_col()
+                .child(
+                    div().debug_selector(|| ROWS[0].into()).child(
+                        ListRow::new("zero")
+                            .child("Zero")
+                            .selected(true)
+                            .view_focused(false),
+                    ),
+                )
+                .child(
+                    div().debug_selector(|| ROWS[1].into()).child(
+                        ListRow::new("one")
+                            .child("One")
+                            .selected(true)
+                            .view_focused(true),
+                    ),
+                )
+                .into_any_element()
+        }),
+    );
+    cx.simulate_mouse_move(point(px(390.), px(390.)), None, Modifiers::default());
+    redraw(cx);
+    let (zero, one) = (bounds(cx, ROWS[0]), bounds(cx, ROWS[1]));
+    assert!(
+        filled(cx, zero, unfocused).is_some(),
+        "the unfocused view's row"
+    );
+    assert!(
+        filled(cx, zero, focused).is_none(),
+        "the unfocused view's row at the focused fill"
+    );
+    assert!(filled(cx, one, focused).is_some(), "the focused view's row");
+}
+
+/// The highlight `meeting` gives a row rounded where it meets a rounded
+/// frame: each corner it reaches, with no margin on either of its sides,
+/// at least so round; one a margin keeps it off, its own.
+#[test]
+fn a_highlight_takes_the_corners_it_reaches() -> crate::Mapped<()> {
+    use native_theme::{CornerRadius, Corners, PartStated, PartStyle};
+    let mut part = PartStyle::default();
+    part.corners = Corners::uniform(2.);
+    part.stated |= PartStated::CORNERS;
+    let outer = [Some(8.), Some(8.), None, Some(1.)];
+    let met = |margin: [f32; 4]| {
+        super::super::list_row::meeting(part.clone(), margin, outer).map(|p| p.corners.radius)
+    };
+    assert_eq!(
+        met([0.; 4])?,
+        CornerRadius::PerCorner {
+            top_left: 8.,
+            top_right: 8.,
+            bottom_right: 2.,
+            bottom_left: 2.,
+        },
+        "no margin: the rounder of its own and the frame's, where the frame rounds"
+    );
+    assert_eq!(
+        met([0., 1., 0., 0.])?,
+        CornerRadius::PerCorner {
+            top_left: 8.,
+            top_right: 2.,
+            bottom_right: 2.,
+            bottom_left: 2.,
+        },
+        "a right margin keeps it off the top right corner"
+    );
+    Ok(())
+}
+
+/// Under kde-breeze, whose selected highlight is inset by a margin, a row
+/// rounded where it meets a rounded frame keeps its highlight's own
+/// corners: the highlight reaches none of the frame's.
+#[gpui::test]
+fn a_rows_highlight_takes_the_corners_it_meets(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let chosen = r.list.highlight(WidgetState::SELECTED);
+    assert!(
+        margin_of(&chosen).iter().all(|m| *m > 0.),
+        "precondition: a margin on every side"
+    );
+    let (Some(fill), native_theme::CornerRadius::Uniform(own)) = (
+        crate::fill_of(&chosen, "list.highlight").ok().flatten(),
+        chosen.corners.radius,
+    ) else {
+        panic!("kde-breeze states the selected highlight's fill and one radius");
+    };
+    let outer = own + 6.;
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |_, _| {
+            div()
+                .w(px(200.))
+                .child(
+                    div().debug_selector(|| ROWS[0].into()).child(
+                        ListRow::new("zero")
+                            .child("Zero")
+                            .selected(true)
+                            .rounded_tl(px(outer)),
+                    ),
+                )
+                .into_any_element()
+        }),
+    );
+    cx.simulate_mouse_move(point(px(390.), px(390.)), None, Modifiers::default());
+    redraw(cx);
+    let zero = bounds(cx, ROWS[0]);
+    let scale = cx.update(|window, _| window.scale_factor());
+    let Some(quad) = filled(cx, zero, fill) else {
+        panic!("the selected row's highlight is not drawn");
+    };
+    let radii = quad.corner_radii;
+    for (corner, radius) in [
+        ("top left", radii.top_left),
+        ("top right", radii.top_right),
+        ("bottom right", radii.bottom_right),
+        ("bottom left", radii.bottom_left),
+    ] {
+        assert_eq!(
+            radius,
+            px(own).scale(scale),
+            "the {corner} corner keeps its own"
+        );
+    }
+}
+
+/// Right to left, a row's content runs from the right, its first child
+/// right of its second.
+#[gpui::test]
+fn right_to_left_a_rows_content_runs_from_the_right(cx: &mut TestAppContext) {
+    cx.update(|cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(|_, _| {
+            let part = |name: &'static str| {
+                div()
+                    .debug_selector(move || name.into())
+                    .w(px(20.))
+                    .h(px(10.))
+            };
+            div()
+                .w(px(200.))
+                .child(
+                    div().debug_selector(|| ROWS[0].into()).child(
+                        ListRow::new("zero")
+                            .child(part("first"))
+                            .child(part("second")),
+                    ),
+                )
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    let row = bounds(cx, ROWS[0]);
+    let (first, second) = (bounds(cx, "first"), bounds(cx, "second"));
+    assert!(
+        first.left() > second.left(),
+        "the first child {first:?} is not right of the second {second:?}"
+    );
+    assert!(
+        first.left() > row.center().x,
+        "the content {first:?} does not start at the right of {row:?}"
+    );
+}
+
+/// A current row with an icon whose leading padding is a fraction of its
+/// width, where its frame's place is not known, keeps its own look, its
+/// icon drawn by the connector: the frame alone is left out.
+#[gpui::test]
+fn a_current_row_padded_by_a_fraction_keeps_its_look(cx: &mut TestAppContext) {
+    use native_theme::icons::IconData;
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(|_, _| {
+            let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" fill="#d42235"/></svg>"##;
+            div()
+                .w(px(200.))
+                .child(
+                    ListRow::new("one")
+                        .current(true)
+                        .view_focused(true)
+                        .icon(IconData::Svg(svg.as_bytes().to_vec().into()))
+                        .pl(gpui::relative(0.1))
+                        .child("One"),
+                )
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    assert!(
+        cx.debug_bounds("native-list-row-icon").is_some(),
+        "the row is component's"
+    );
+}
+
+/// Without an installed theme a row is component's `ListItem`.
+#[gpui::test]
+fn without_a_theme_a_row_is_components(cx: &mut TestAppContext) {
+    let cx = window_with(
+        cx,
+        None,
+        Box::new(|_, _| {
+            div()
+                .w(px(200.))
+                .child(
+                    div()
+                        .debug_selector(|| ROWS[1].into())
+                        .child(ListRow::new("one").child("One").selected(true)),
+                )
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    let one = bounds(cx, ROWS[1]);
+    let active = cx.update(|_, cx| cx.theme().list_active);
+    assert!(
+        filled(cx, one, active).is_some(),
+        "the selected row is not filled in component's list_active"
+    );
+}
+
+/// The pixels of a kde-breeze dark window drawing one [`ListRow`] 150 wide
+/// and `high` high at (10, 10) on `list.container`'s fill, the view's Base,
+/// made by `row`, the pointer at `pointer`.
+fn current_row(
+    high: f32,
+    pointer: Option<[f32; 2]>,
+    row: impl Fn() -> ListRow + 'static,
+) -> impl Fn(u32, u32) -> [u8; 3] {
+    current_row_in(|_| {}, false, high, pointer, row)
+}
+
+/// [`current_row`], the theme edited by `edit`, right to left where `rtl`.
+fn current_row_in(
+    edit: impl FnOnce(&mut native_theme::ResolvedTheme),
+    rtl: bool,
+    high: f32,
+    pointer: Option<[f32; 2]>,
+    row: impl Fn() -> ListRow + 'static,
+) -> impl Fn(u32, u32) -> [u8; 3] {
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::dark());
+    edit(&mut r);
+    let base = crate::fill_of(&r.list.container(WidgetState::NONE), "list.container")
+        .ok()
+        .flatten()
+        .expect("kde-breeze states the view's Base");
+    let build: Build = Box::new(move |_, _| {
+        div()
+            .size_full()
+            .bg(base)
+            .pt(px(10.))
+            .pl(px(10.))
+            .child(div().w(px(150.)).child(row().h(px(high))))
+            .into_any_element()
+    });
+    super::disabled::pixels(&r, rtl, pointer, build)
+}
+
+/// kde-more.md K267 (measured, dark, scale 1): a focused view's current,
+/// unselected item has a #23262a line 2 inside its cell's left and right
+/// and 1 inside its top and bottom, Base inside it; it is drawn over a
+/// hover box; there is none on a selected current item, none without the
+/// focus, and none on a row that is not current.
+#[test]
+fn a_focused_views_current_row_is_framed_as_kdes() {
+    use super::disabled::{assert_close, no_gpu, rgb};
+    if no_gpu() {
+        return;
+    }
+    let (line, base) = (0x23262a, 0x141618);
+    let framed = current_row(24., None, || {
+        ListRow::new("r")
+            .current(true)
+            .view_focused(true)
+            .child("Item")
+    });
+    // The row is x 10 to 159, y 10 to 33.
+    for (x, y, want, what) in [
+        (12, 22, line, "left side"),
+        (13, 22, base, "inside the left side"),
+        (157, 22, line, "right side"),
+        (156, 22, base, "inside the right side"),
+        (11, 22, base, "outside the left side"),
+        (85, 11, line, "top"),
+        (85, 12, base, "inside the top"),
+        (85, 32, line, "bottom"),
+        (85, 31, base, "inside the bottom"),
+    ] {
+        assert_close(framed(x, y), want, &format!("current: {what}"));
+    }
+    let hovered = current_row(24., Some([85., 22.]), || {
+        ListRow::new("r")
+            .current(true)
+            .view_focused(true)
+            .child("Item")
+    });
+    assert_close(hovered(12, 22), line, "current and hovered: left side");
+    assert_close(hovered(157, 22), line, "current and hovered: right side");
+    assert!(
+        hovered(13, 22)
+            .iter()
+            .zip(rgb(base))
+            .any(|(a, b)| a.abs_diff(b) > 1),
+        "the hover box stands inside the line: {:02x?}",
+        hovered(13, 22)
+    );
+    type Built = fn() -> ListRow;
+    let rows: [(&str, Built); 3] = [
+        ("selected", || {
+            ListRow::new("r")
+                .current(true)
+                .view_focused(true)
+                .selected(true)
+        }),
+        ("unfocused", || {
+            ListRow::new("r").current(true).view_focused(false)
+        }),
+        ("not current", || ListRow::new("r").view_focused(true)),
+    ];
+    for (what, row) in rows {
+        let at = current_row(24., None, row);
+        let drawn = at(12, 22);
+        let close = drawn.iter().zip(rgb(line)).all(|(a, b)| a.abs_diff(b) <= 1);
+        assert!(!close, "{what}: {drawn:02x?} at the line's place");
+    }
+}
+
+/// K267 (measured, dark, scale 1): with a 16 px leading icon the frame's
+/// leading line stands at the cell + 24, the icon outside it, its other
+/// sides as without one; right to left mirrored.
+#[test]
+fn a_current_rows_frame_begins_after_its_icon() {
+    use super::disabled::{assert_close, no_gpu};
+    use native_theme::icons::IconData;
+    if no_gpu() {
+        return;
+    }
+    let (line, base) = (0x23262a, 0x141618);
+    let square = || {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" fill="#d42235"/></svg>"##;
+        IconData::Svg(svg.as_bytes().to_vec().into())
+    };
+    let row = move || {
+        ListRow::new("r")
+            .current(true)
+            .view_focused(true)
+            .icon(square())
+            .child("Item")
+    };
+    let framed = current_row(26., None, row);
+    // The row is x 10 to 159, y 10 to 35.
+    assert_close(framed(34, 23), line, "the leading side at the cell + 24");
+    assert_close(framed(35, 23), base, "inside the leading side");
+    assert_close(framed(33, 23), base, "before the leading side");
+    assert_close(framed(157, 23), line, "the trailing side");
+    assert_close(framed(85, 11), line, "the top");
+    assert_close(framed(85, 34), line, "the bottom");
+    let framed = current_row_in(|_| {}, true, 26., None, row);
+    assert_close(
+        framed(135, 23),
+        line,
+        "right to left, the leading side at the cell's right − 24",
+    );
+    assert_close(
+        framed(134, 23),
+        base,
+        "right to left, inside the leading side",
+    );
+    assert_close(
+        framed(136, 23),
+        base,
+        "right to left, before the leading side",
+    );
+    assert_close(framed(12, 23), line, "right to left, the trailing side");
+    assert_close(
+        framed(13, 23),
+        base,
+        "right to left, inside the trailing side",
+    );
+    assert_close(framed(85, 11), line, "right to left, the top");
+}
+
+/// The current row's frame is asked with the flags its highlight is asked
+/// with: a theme whose `list.item_focus` is filled under the pointer alone
+/// has the frame filled with the pointer on the row and not without it.
+#[test]
+fn a_current_rows_frame_is_asked_under_the_pointer() {
+    use super::disabled::{assert_close, no_gpu};
+    use native_theme::{Color, ListRule, Paint, PartPatch, ThemePatch};
+    if no_gpu() {
+        return;
+    }
+    let (red, base) = (0xff0000, 0x141618);
+    let hovered_red = |r: &mut native_theme::ResolvedTheme| {
+        let fill = PartPatch::new().fill(Paint::Solid(Color::rgb(1.0, 0.0, 0.0)));
+        let rule = ListRule::new()
+            .states(WidgetState::FOCUSED | WidgetState::HOVER)
+            .item_focus(fill);
+        r.apply_patch(&ThemePatch::new().list(rule));
+    };
+    let row = || {
+        ListRow::new("r")
+            .current(true)
+            .view_focused(true)
+            .child("Item")
+    };
+    // The row is x 10 to 159, y 10 to 33; the box's inside is x 13 to 156.
+    let pointed = current_row_in(hovered_red, false, 24., Some([100., 22.]), row);
+    assert_close(pointed(40, 22), red, "under the pointer");
+    let resting = current_row_in(hovered_red, false, 24., None, row);
+    assert_close(resting(40, 22), base, "without the pointer");
+}
+
+/// A row given to a `ListItem` covers the item's own fills with
+/// `list.container`'s fill at the row's state: every bundled preset states
+/// one at every state a row is drawn at, light and dark, so gpui-component's
+/// accent shows under none of their rows; a theme that states none leaves
+/// gpui-component's own fills, as an unstated colour does everywhere. A
+/// row is asked selected or not, in an unfocused view or not, disabled or
+/// not (`ListRow`'s render), never hovered.
+#[test]
+fn every_preset_states_the_ground_a_row_covers_an_item_with() {
+    use native_theme::Theme as NtTheme;
+    let states = [WidgetState::NONE, WidgetState::SELECTED]
+        .into_iter()
+        .flat_map(|s| [s, s | WidgetState::UNFOCUSED_VIEW])
+        .flat_map(|s| [s, s | WidgetState::DISABLED]);
+    for preset in Preset::ALL {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = NtTheme::preset(*preset).resolve(&ctx);
+            for state in states.clone() {
+                let ground = crate::fill_of(&r.list.container(state), "list.container");
+                assert!(
+                    matches!(ground, Ok(Some(_))),
+                    "{preset:?} {:?} {state:?}: {ground:?}",
+                    ctx.scheme
+                );
+            }
+        }
+    }
+}

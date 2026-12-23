@@ -310,6 +310,7 @@ impl Showcase {
             gallery_lookup_caption(self.icon_set_enum),
         ))
         .child(demo::caption(ui, cx, "icons-widget-icons", widget_icons))
+        .children(widget_icon_row(ui, cx))
         .child(div().flex().flex_wrap().gap(ICON_GRID_GAP).children(icons))
     }
 
@@ -326,6 +327,63 @@ impl Showcase {
             .child(self.render_native_icons_section(cx))
             .child(self.render_gpui_icons_section(cx))
     }
+}
+
+/// The names [`widget_icon_row`] draws: the four alerts' icons.
+#[cfg(feature = "svg-rasterize")]
+pub(crate) const WIDGET_ICON_ROW: [IconName; 4] = [
+    IconName::Info,
+    IconName::CircleCheck,
+    IconName::TriangleAlert,
+    IconName::CircleX,
+];
+
+/// The sizes [`widget_icon_row`] draws each name at, in px.
+#[cfg(feature = "svg-rasterize")]
+pub(crate) const WIDGET_ICON_ROW_SIZES: [f32; 3] = [16.0, 22.0, 32.0];
+
+/// The row of the alerts' icons drawn by the connector's
+/// `WidgetIcons::icon` at each of its sizes, each icon
+/// tagged `icons-widget-icon-{name}-{size}`. `None` in a build without the
+/// widget icons (feature `svg-rasterize`).
+#[cfg(not(feature = "svg-rasterize"))]
+fn widget_icon_row(_ui: &gpui::Entity<crate::info::InfoRegistry>, _cx: &App) -> Option<AnyElement> {
+    None
+}
+
+/// The row of [`WIDGET_ICON_ROW`] drawn by the connector's
+/// `WidgetIcons::icon` at each of [`WIDGET_ICON_ROW_SIZES`], each icon
+/// tagged `icons-widget-icon-{name}-{size}`.
+#[cfg(feature = "svg-rasterize")]
+fn widget_icon_row(ui: &gpui::Entity<crate::info::InfoRegistry>, cx: &App) -> Option<AnyElement> {
+    use crate::info::InfoExt as _;
+    use gpui_component::ActiveTheme as _;
+    let cells = WIDGET_ICON_ROW.into_iter().flat_map(|name| {
+        WIDGET_ICON_ROW_SIZES.into_iter().map(move |size| {
+            let file = name.clone().path();
+            let tag = format!(
+                "icons-widget-icon-{}-{size}",
+                file.trim_start_matches("icons/").trim_end_matches(".svg")
+            );
+            div().debug_selector(move || tag.clone()).child(
+                native_theme_gpui::icons::WidgetIcons::icon(name.clone(), gpui::px(size)),
+            )
+        })
+    });
+    with_gap(
+        h_flex(),
+        metric(cx, native_theme_gpui::geometry::widget_gap),
+    )
+    .items_end()
+    .children(cells)
+    .info(
+        ui,
+        "icons-widget-icon-row",
+        crate::info::icons::widget_icon_row(cx.theme()),
+    )
+    .debug_selector(|| "icons-widget-icon-row".into())
+    .into_any_element()
+    .into()
 }
 
 /// The gpui-component Icons section's caption on how its gallery finds a
@@ -423,15 +481,35 @@ fn loaded_caption(loaded: &LoadedSet) -> Option<String> {
         ));
     }
     let size = if freedesktop { "at 16 px and " } else { "" };
-    let missing = if loaded.light.missing == loaded.dark.missing {
-        gallery_names(&loaded.light.missing)
-    } else {
-        format!(
-            "light: {}; dark: {}",
-            gallery_names(&loaded.light.missing),
-            gallery_names(&loaded.dark.missing)
-        )
+    let absent = |mode: &ModeIcons| -> Vec<SharedString> {
+        mode.missing
+            .iter()
+            .filter(|path| !mode.several_colours.contains(path))
+            .cloned()
+            .collect()
     };
+    let by_mode = |names: &dyn Fn(&ModeIcons) -> Vec<SharedString>| {
+        let (light, dark) = (names(&loaded.light), names(&loaded.dark));
+        if light == dark {
+            gallery_names(&light)
+        } else {
+            format!(
+                "light: {}; dark: {}",
+                gallery_names(&light),
+                gallery_names(&dark)
+            )
+        }
+    };
+    let missing = by_mode(&absent);
+    let several =
+        if loaded.light.several_colours.is_empty() && loaded.dark.several_colours.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "; in several colours only, so drawn empty: {}",
+                by_mode(&|mode: &ModeIcons| mode.several_colours.clone())
+            )
+        };
     let mut kept = loaded.light.kept.clone();
     kept.extend(
         loaded
@@ -447,7 +525,7 @@ fn loaded_caption(loaded: &LoadedSet) -> Option<String> {
         format!("; kept as gpui-component's own: {}", gallery_names(&kept))
     };
     Some(format!(
-        "gpui-component's widgets: {set}{themes}, {size}in one colour; not in the set, so drawn empty: {missing}{kept}"
+        "gpui-component's widgets: {set}{themes}, {size}in one colour; not in the set, so drawn empty: {missing}{several}{kept}"
     ))
 }
 

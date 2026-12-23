@@ -1,0 +1,267 @@
+//! The keys a control answers in its own `on_key_down`, kept from the
+//! bindings of what lies round it.
+//!
+//! gpui runs the bindings that match a key before any key listener, so a
+//! control in a `List`, a `DataTable` or a dialog, or under `Root`, which
+//! bind the arrows, Escape, Enter and Tab, would never hear them. A binding
+//! to `NoAction` in the control's own, inner context takes the outer ones
+//! out (gpui `keymap.rs`, `Keymap::resolve_bindings_for_input`), and the key
+//! reaches the control's listener. Deeper bindings, such as those of a text
+//! field in the control, still run before it.
+
+use std::rc::Rc;
+
+use gpui::{
+    App, Global, InvalidKeystrokeError, KeyBinding, KeyBindingContextPredicate, NoAction, Window,
+};
+use gpui_base::actions::{SelectFirst, SelectLast};
+
+/// A closed drop-down's trigger.
+pub(super) const DROP_DOWN: &str = "NativeOpens NativeSteps NativeJumps";
+/// That of a multiple choice, which has no value to step from.
+pub(super) const MULTIPLE: &str = "NativeOpens";
+/// A closed date field.
+pub(super) const DATE_FIELD: &str = "NativeOpens NativeSteps";
+/// An editable drop-down's field and arrow.
+pub(super) const EDITABLE: &str = "NativeEditable";
+/// An open calendar or another popup with more than one place for the focus.
+pub(super) const POPUP: &str = "NativePopup";
+/// An open list or menu, whose rows are one place for the focus.
+pub(super) const LIST: &str = "NativePopup NativePopupList";
+/// A drop-down's open list, which the keys that opened it close.
+pub(super) const DROP_LIST: &str = "NativePopup NativePopupList NativeDropList";
+/// A menu laid in place, which leaves Tab and Escape to what lies round it.
+pub(super) const INLINE_MENU: &str = "NativeInlineMenu";
+/// The same while a submenu of it is open, which Escape closes.
+pub(super) const INLINE_MENU_OPEN: &str = "NativeInlineMenu NativeSubmenu";
+/// An editor's search panel.
+pub(super) const SEARCH: &str = "NativeSearchPanel";
+/// A sidebar, whose items are one place for the focus.
+pub(super) const SIDEBAR: &str = "NativeSidebar";
+/// A push button, which Enter presses in a dialog too (kde-more.md K234).
+pub(super) const BUTTON: &str = "NativePresses NativeButton";
+/// A link, which Enter follows in a dialog too.
+pub(super) const LINK: &str = "NativePresses";
+/// What holds a dialog's accepting button, and what holds its title's close
+/// button; they claim no key.
+pub(super) const ACCEPT: &str = "NativeDialogAccept";
+pub(super) const CLOSE: &str = "NativeDialogClose";
+
+/// A number field, KDE's spin box, which steps by Page Up and Page Down
+/// and by Up and Down with the step modifier.
+pub(super) const SPIN: &str = "NativeSpin";
+
+/// The keys of each name in the contexts.
+const CLAIMED: [(&str, &[&str]); 14] = [
+    (
+        "NativeSpin",
+        &["pageup", "pagedown", "secondary-up", "secondary-down"],
+    ),
+    ("NativePresses", &["enter"]),
+    ("NativeOpens", &["space", "alt-down", "f4"]),
+    ("NativeSteps", &["up", "down", "pageup", "pagedown"]),
+    ("NativeJumps", &["alt-up", "home", "end"]),
+    (
+        "NativeEditable",
+        &["alt-up", "alt-down", "f4", "pageup", "pagedown"],
+    ),
+    ("NativeDropList", &["alt-down", "f4"]),
+    (
+        "NativePopup",
+        &[
+            "escape", "enter", "space", "up", "down", "left", "right", "home", "end", "pageup",
+            "pagedown",
+        ],
+    ),
+    ("NativePopupList", &["tab", "shift-tab"]),
+    (
+        "NativeInlineMenu",
+        &[
+            "enter", "up", "down", "left", "right", "home", "end", "pageup", "pagedown",
+        ],
+    ),
+    ("NativeSubmenu", &["escape"]),
+    ("NativeSearchPanel", &["escape"]),
+    (
+        "NativeSidebar",
+        &["enter", "space", "up", "down", "home", "end"],
+    ),
+    (
+        "NativeTableKeys",
+        &[
+            "space",
+            "secondary-space",
+            "tab",
+            "shift-tab",
+            "secondary-tab",
+            "secondary-shift-tab",
+            "secondary-left",
+            "secondary-right",
+        ],
+    ),
+];
+
+/// What holds a table whose current cell the keys move
+/// ([`super::TablePlace`]): it keeps Space, Tab and Control with Left and
+/// Right, as Qt's table view does (kde-more.md K256, K271 (2), (5), K274).
+pub(super) const TABLE_KEYS: &str = "NativeTableKeys";
+
+gpui::actions!(
+    native_theme_gpui,
+    [
+        /// A number field's ten steps up: the step modifier with Up.
+        SpinLongUp,
+        /// A number field's ten steps down: the step modifier with Down.
+        SpinLongDown
+    ]
+);
+
+/// The number field's text field: gpui-base binds Command with Up and
+/// Down there on macOS to the text's start and end (`input/base/state.rs`),
+/// which a `NoAction` in [`SPIN`] round it cannot take out, so the keys are
+/// bound to the number field's own steps in the text field itself.
+const SPIN_INPUT: &str = "NativeSpin > Input";
+
+/// What holds a right-to-left table whose current column or cell Home and
+/// End move ([`super::TablePlace`]).
+pub(super) const TABLE_ENDS: &str = "NativeTableEnds";
+
+/// Its table, whose Home goes to the application's first column, laid
+/// last, and End to its last, laid first (kde-more.md K256), where
+/// gpui-component's `DataTable` binds them to its own first and last
+/// (`table/data_table.rs`, `init`).
+const TABLE_ENDS_TABLE: &str = "NativeTableEnds > DataTable";
+
+/// What holds a table with a row selected ([`super::TablePlace`]).
+pub(super) const TABLE_ROW: &str = "NativeTableRow";
+
+/// Its table, where Left, Right, Home and End move the current cell along
+/// the row and keep the row selected (kde-more.md K256, "The same with
+/// `SelectRows`"), where gpui-component's `DataTable` selects a column with
+/// Left and Right and the first or the last row with Home and End
+/// (`TableState::action_select_prev_col`, `action_select_first_column`):
+/// unbound, the keys keep the row.
+const TABLE_ROW_TABLE: &str = "NativeTableRow > DataTable";
+
+struct Claimed;
+
+impl Global for Claimed {}
+
+fn bindings(cx: &App) -> Result<Vec<KeyBinding>, InvalidKeystrokeError> {
+    let claimed = CLAIMED
+        .iter()
+        .flat_map(|(context, keys)| keys.iter().map(move |key| (context, key)))
+        .map(|(context, key)| {
+            let context = KeyBindingContextPredicate::Identifier((*context).into());
+            let action = Box::new(NoAction);
+            KeyBinding::load(key, action, Some(Rc::new(context)), false, None, cx)
+        });
+    // A context that did not parse binds no key, where no context would
+    // bind the keys in the whole window; `tests::every_claimed_key_is_bound`
+    // counts the steps and the table's ends and row.
+    let steps = KeyBindingContextPredicate::parse(SPIN_INPUT)
+        .ok()
+        .map(Rc::new)
+        .into_iter()
+        .flat_map(|spin| {
+            [
+                (
+                    "secondary-up",
+                    Box::new(SpinLongUp) as Box<dyn gpui::Action>,
+                ),
+                ("secondary-down", Box::new(SpinLongDown)),
+            ]
+            .into_iter()
+            .map(move |(key, action)| {
+                KeyBinding::load(key, action, Some(spin.clone()), false, None, cx)
+            })
+        });
+    let ends = KeyBindingContextPredicate::parse(TABLE_ENDS_TABLE)
+        .ok()
+        .map(Rc::new)
+        .into_iter()
+        .flat_map(|table| {
+            [
+                ("home", Box::new(SelectLast) as Box<dyn gpui::Action>),
+                ("end", Box::new(SelectFirst)),
+            ]
+            .into_iter()
+            .map(move |(key, action)| {
+                KeyBinding::load(key, action, Some(table.clone()), false, None, cx)
+            })
+        });
+    let row = KeyBindingContextPredicate::parse(TABLE_ROW_TABLE)
+        .ok()
+        .map(Rc::new)
+        .into_iter()
+        .flat_map(|table| {
+            ["left", "right", "home", "end"]
+                .into_iter()
+                .map(move |key| {
+                    let action = Box::new(NoAction);
+                    KeyBinding::load(key, action, Some(table.clone()), false, None, cx)
+                })
+        });
+    claimed.chain(steps).chain(ends).chain(row).collect()
+}
+
+/// Binds the keys of every context, once for the application. A control
+/// with one of the contexts calls it as it is drawn.
+pub(super) fn claim(cx: &mut App) {
+    if cx.has_global::<Claimed>() {
+        return;
+    }
+    cx.set_global(Claimed);
+    // Every key parses: `tests::every_claimed_key_is_bound`.
+    if let Ok(bindings) = bindings(cx) {
+        cx.bind_keys(bindings);
+    }
+}
+
+/// Whether an open popup keeps `key` though nothing in it took it: on the
+/// desktop it is a window of its own that has the keyboard, so no key goes
+/// on to what lies under it. Space goes on while a text field in it has the
+/// focus, since gpui types only a key no listener stopped
+/// (`Window::dispatch_keystroke`).
+pub(super) fn stays(key: &str, window: &Window) -> bool {
+    // gpui-component's text field (`input/base/state.rs`, `CONTEXT`), inside
+    // the popup: the contexts round the popup are the application's.
+    let types = || {
+        window
+            .context_stack()
+            .iter()
+            .rev()
+            .take_while(|context| !context.contains("NativePopup"))
+            .any(|context| context.contains("Input"))
+    };
+    CLAIMED
+        .iter()
+        .any(|(context, keys)| *context == "NativePopup" && keys.contains(&key))
+        && !(key == "space" && types())
+}
+
+/// Whether what has the focus lies in a context of the name `context`.
+pub(super) fn within(context: &str, window: &Window) -> bool {
+    window.context_stack().iter().any(|c| c.contains(context))
+}
+
+/// Whether a push button has the focus, ours or gpui-component's that ours
+/// draws in its place.
+pub(super) fn on_button(window: &Window) -> bool {
+    window
+        .context_stack()
+        .last()
+        .is_some_and(|own| own.contains("NativeButton"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[gpui::test]
+    fn every_claimed_key_is_bound(cx: &mut gpui::TestAppContext) {
+        let keys: usize = CLAIMED.iter().map(|(_, keys)| keys.len()).sum();
+        let bound = cx.update(|cx| bindings(cx).map(|bound| bound.len()));
+        assert!(matches!(bound, Ok(n) if n == keys + 8));
+    }
+}

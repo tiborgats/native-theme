@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use gpui::{
-    Animation, AnimationExt as _, AnyElement, App, ElementId, Hsla, InteractiveElement as _,
+    Animation, AnimationExt as _, AnyElement, App, Div, ElementId, Hsla, InteractiveElement as _,
     IntoElement, ParentElement, Pixels, RenderOnce, SharedString, StyleRefinement, Styled, Window,
     div, ease_in_out, prelude::FluentBuilder as _, px, relative,
 };
@@ -13,23 +13,35 @@ use gpui_base::{
     ProgressTrack, Transition, transition,
 };
 use gpui_component::{ActiveTheme as _, StyledExt as _};
+use native_theme::WidgetState;
 
-use super::{Part, PartBounds, ThemeSource, finite, length, part_bounds};
-use crate::{Mapped, fill, radius, stated, stroke_color, stroke_width};
+use super::{
+    A11yDisabled, LabelFont, Part, PartBounds, PartFrame, ThemeSource, finite, length, line_widths,
+    part_bounds,
+};
+use crate::{Mapped, control_line, fill, radius};
+
+/// The bar's height where the theme states none: gpui-component's own at
+/// its default `Size::Medium`, 8 (progress/progress.rs:106).
+const UPSTREAM_HEIGHT: f32 = 8.;
+
+/// The bar's least width where the theme states none: gpui-component's
+/// `Progress` sets none (progress/progress.rs, `RenderOnce for Progress`).
+const UPSTREAM_MIN_WIDTH: f32 = 0.;
 
 /// The period of an indeterminate bar's sweep, which the model does not
 /// state: gpui-component's `Animation::new(Duration::from_secs(1)).repeat()`
-/// (progress/progress.rs:152).
+/// (progress/progress.rs:160).
 const LOADING_PERIOD: Duration = Duration::from_secs(1);
 
 /// How far in from either end of the track a still indeterminate fill
 /// stands under reduced motion: gpui-component's `relative(0.325)`
-/// (progress/progress.rs:162-163).
+/// (progress/progress.rs:174-175).
 const LOADING_STILL_INSET: f32 = 0.325;
 
 /// Where an indeterminate bar's fill lies at `delta` of its sweep, as the
 /// fractions of the track left before its start and after its end:
-/// gpui-component's `progress-loading` motion (progress/progress.rs:153-157),
+/// gpui-component's `progress-loading` motion (progress/progress.rs:161-168),
 /// the end running out over the whole turn, `ease_in_out(1 − delta)` short of
 /// the track's end, and the start following over its second half,
 /// `ease_in_out((delta − 0.5) / 0.5)` from the track's start.
@@ -47,14 +59,21 @@ fn loading_span(delta: f32) -> (f32, f32) {
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct ProgressBarLook {
-    /// `progress_bar.track(NONE).min_size[1]`: the bar's height, frame included.
+    /// `progress_bar.track(NONE).min_size[1]`: the bar's height, frame
+    /// included; gpui-component's own, 8, where the theme states none.
     pub height: Pixels,
-    /// `progress_bar.track(NONE).min_size[0]`.
+    /// `progress_bar.track(NONE).min_size[0]`; none, 0, where the theme
+    /// states none, as gpui-component's.
     pub min_width: Pixels,
     /// `progress_bar.track(NONE).corners`.
     pub radius: Pixels,
-    /// `progress_bar.track(NONE).stroke.width`.
+    /// `progress_bar.track(NONE).stroke.width`; the widest side's where the
+    /// theme states the line on some sides only (`border_sides`).
     pub border_width: Pixels,
+    /// The line's width on each side, top, right, bottom, left, where the
+    /// theme states it per side and the sides differ; `None` where
+    /// `border_width` is every side's.
+    pub border_sides: Option<[Pixels; 4]>,
     /// `progress_bar.track(NONE).stroke.color`.
     pub border: Hsla,
     /// `progress_bar.track(NONE).fill`.
@@ -70,35 +89,46 @@ impl ProgressBarLook {
     /// width, corners, stroke and fill) and the fill's
     /// `progress_bar.fill(NONE).fill`.
     ///
+    /// A size the theme leaves unstated is gpui-component's own.
+    ///
     /// # Errors
     ///
-    /// [`Unmapped`](crate::Unmapped) where the theme leaves one of them
-    /// unstated, states it in a form gpui cannot draw, or gives a length that
-    /// is not finite.
+    /// [`Unmapped`](crate::Unmapped) where the theme leaves one of the
+    /// others unstated, states it in a form gpui cannot draw, or gives a
+    /// length that is not finite.
     pub fn of(r: &native_theme::ResolvedTheme) -> Mapped<Self> {
-        use native_theme::WidgetState;
+        Self::at(r, WidgetState::NONE)
+    }
+
+    /// [`ProgressBarLook::of`] with `state`, none or `DISABLED`, added to
+    /// both parts' own.
+    pub(super) fn at(r: &native_theme::ResolvedTheme, state: WidgetState) -> Mapped<Self> {
         let p = &r.progress_bar;
-        let track = p.track(WidgetState::NONE);
+        let track = p.track(state);
+        let (border, border_widths) =
+            control_line(&track, "progress_bar.track(NONE).stroke.color")?;
         finite(
             Self::from_reads(&ProgressBarReads {
-                height: stated(track.min_size[1], "progress_bar.track(NONE).min_size[1]")?,
-                min_width: stated(track.min_size[0], "progress_bar.track(NONE).min_size[0]")?,
+                height: track.min_size[1],
+                min_width: track.min_size[0],
                 radius: radius(&track, "progress_bar.track(NONE).corners")?,
-                border_width: stroke_width(&track, "progress_bar.track(NONE).stroke.width")?,
-                border: stroke_color(&track, "progress_bar.track(NONE).stroke.color")?,
+                border_widths,
+                border,
                 track: fill(&track, "progress_bar.track(NONE).fill")?,
-                fill: fill(&p.fill(WidgetState::NONE), "progress_bar.fill(NONE).fill")?,
+                fill: fill(&p.fill(state), "progress_bar.fill(NONE).fill")?,
             }),
             "progress_bar.track(NONE)",
         )
     }
 
     fn from_reads(p: &ProgressBarReads) -> Option<Self> {
+        let (border_width, border_sides) = line_widths(p.border_widths)?;
         Some(Self {
-            height: length(p.height)?,
-            min_width: length(p.min_width)?,
+            height: length(p.height.unwrap_or(UPSTREAM_HEIGHT))?,
+            min_width: length(p.min_width.unwrap_or(UPSTREAM_MIN_WIDTH))?,
             radius: length(p.radius)?,
-            border_width: length(p.border_width)?,
+            border_width,
+            border_sides,
             border: p.border,
             track: p.track,
             fill: p.fill,
@@ -106,12 +136,86 @@ impl ProgressBarLook {
     }
 }
 
-/// The values [`ProgressBarLook::of`] builds the look from.
+/// The text beside a bar's groove that says its value
+/// ([`ProgressBar::show_value`]): `progress_bar.label`, its box
+/// `label_gap` after the groove, the theme's space between widgets
+/// (`layout.widget_gap`) where that is unstated, and `label_end_inset`
+/// before the bar's edge, at the edge where that is unstated.
+#[derive(Debug)]
+pub(super) struct ValueText {
+    font: LabelFont,
+    /// The text's colour; gpui's own where none is stated.
+    pub(super) colour: Option<Hsla>,
+    gap: Option<Pixels>,
+    end_inset: Option<Pixels>,
+}
+
+impl ValueText {
+    /// The text at `state`; where `progress_bar.label` states no font, the
+    /// body text's (`typography.body`), and no colour, the body text's, as
+    /// `ProgressBarWidget::label` says.
+    pub(super) fn of(r: &native_theme::ResolvedTheme, state: WidgetState) -> Mapped<Self> {
+        let p = &r.progress_bar;
+        let label = p.label(state);
+        let body = &r.typography.body;
+        let line_height = r.typography.line_height_multiplier;
+        let font = match LabelFont::of(&label, line_height, "progress_bar.label") {
+            Ok(font) => font,
+            Err(_) => LabelFont::of(body, line_height, "typography.body")?,
+        };
+        Ok(Self {
+            font,
+            colour: crate::text_color_of(&label).or_else(|| crate::text_color_of(body)),
+            gap: p.label_gap.or(r.layout.widget_gap).and_then(length),
+            end_inset: p.label_end_inset.and_then(length),
+        })
+    }
+
+    /// The box of the text for `value`, as wide as the wider of the text and
+    /// "100%", the text centred in it, so that the groove keeps its length
+    /// while the value grows; on its right the bar's edge, on its left where
+    /// `rtl`.
+    fn draw(self, value: f32, rtl: bool) -> Div {
+        // Whole percents, as `QProgressBar::text` cuts them.
+        let text = format!("{}%", value as u32);
+        self.font
+            .text()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .items_center()
+            .whitespace_nowrap()
+            .debug_selector(|| "native-progress-value".into())
+            .when_some(self.colour, |label, colour| label.text_color(colour))
+            .when_some(
+                self.gap,
+                |label, gap| {
+                    if rtl { label.mr(gap) } else { label.ml(gap) }
+                },
+            )
+            .when_some(self.end_inset, |label, inset| {
+                if rtl {
+                    label.ml(inset)
+                } else {
+                    label.mr(inset)
+                }
+            })
+            .child(self.font.room_for(self.font.weight, ["100%".into()]))
+            .child(
+                div()
+                    .debug_selector(|| "native-progress-value-text".into())
+                    .child(text),
+            )
+    }
+}
+
+/// The values [`ProgressBarLook::of`] builds the look from; a size `None`
+/// where the theme states none.
 struct ProgressBarReads {
-    height: f32,
-    min_width: f32,
+    height: Option<f32>,
+    min_width: Option<f32>,
     radius: f32,
-    border_width: f32,
+    border_widths: [f32; 4],
     border: Hsla,
     track: Hsla,
     fill: Hsla,
@@ -120,15 +224,25 @@ struct ProgressBarReads {
 /// A progress bar whose track, fill and frame are `ProgressBarWidget`'s
 /// (`docs/archive/todo_gpui-widgets-spec.md` §2.5), on gpui-base's headless
 /// `Progress`: it reports itself as a progress indicator with its value out
-/// of 100. The fill follows a new value on gpui-component's eased transition
-/// (progress/progress.rs:111-118).
-/// A [`loading`](Self::loading) bar is indeterminate: its fill sweeps across
-/// the track on gpui-component's motion.
+/// of 100. The fill follows a new value over `progress_bar.fill(NONE)`'s
+/// `transition` where the theme states one (on KDE none: it jumps, K55),
+/// else on gpui-component's eased transition (progress/progress.rs:116-123).
+/// A [`loading`](Self::loading) bar is indeterminate: where the theme
+/// states `indeterminate_stripes`, the stripes fill the bar and move
+/// (`Stripes`, K56); else its fill sweeps across the track on
+/// gpui-component's motion.
 ///
 /// The fill runs from the start edge of the layout direction
 /// (`LayoutDirection::global`), the right in a right-to-left layout, and a
 /// loading fill sweeps from it, as gpui-component's (gpui-component 0.10.0
 /// progress/progress.rs, `inset_s` and the `progress-loading` motion).
+///
+/// With [`show_value`](Self::show_value) the value stands beside the groove,
+/// at the bar's end, as `QProgressBar` shows it (kde-more.md K237): the bar
+/// stays as wide, its groove shorter by the text, `progress_bar.label_gap`
+/// and `label_end_inset`, and is as high as the taller of the two. A
+/// disabled bar ([`disabled`](Self::disabled)) asks every part with
+/// `DISABLED`.
 ///
 /// As wide as its container, and at least `min_width`. Without a native
 /// theme it renders gpui-component's `Progress`.
@@ -137,6 +251,8 @@ pub struct ProgressBar {
     value: f32,
     label: Option<SharedString>,
     loading: bool,
+    shows_value: bool,
+    disabled: bool,
     style: StyleRefinement,
     observer: Option<PartBounds>,
 }
@@ -150,9 +266,27 @@ impl ProgressBar {
             value: 0.,
             label: None,
             loading: false,
+            shows_value: false,
+            disabled: false,
             style: StyleRefinement::default(),
             observer: None,
         }
+    }
+
+    /// Whether the value is written beside the groove, "40%"; off by
+    /// default. A [`loading`](Self::loading) bar has neither the text nor
+    /// room for it.
+    #[must_use]
+    pub fn show_value(mut self, show: bool) -> Self {
+        self.shows_value = show;
+        self
+    }
+
+    /// Whether the bar is disabled.
+    #[must_use]
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
     }
 
     /// Hands `observer` the bounds of the fill as a frame lays it out
@@ -174,12 +308,13 @@ impl ProgressBar {
         self
     }
 
-    /// Whether the bar is indeterminate. The value is then ignored: the fill,
-    /// in the theme's colours and radius, sweeps across the track once a
-    /// second on gpui-component's own motion (progress/progress.rs:149-160;
-    /// the model states no motion), and stands still in the middle of the
-    /// track under reduced motion (`App::reduce_motion`, :161-164). It reports
-    /// itself as an indeterminate progress indicator, with no value.
+    /// Whether the bar is indeterminate. The value is then ignored: the
+    /// theme's stripes move over the bar where it states them, and stand
+    /// still under reduced motion; else the fill, in the theme's colours and
+    /// radius, sweeps across the track once a second on gpui-component's own
+    /// motion (progress/progress.rs:154-165), and stands still in the middle
+    /// of the track under reduced motion (`App::reduce_motion`, :166-169). It
+    /// reports itself as an indeterminate progress indicator, with no value.
     #[must_use]
     pub fn loading(mut self, loading: bool) -> Self {
         self.loading = loading;
@@ -211,25 +346,50 @@ impl Styled for ProgressBar {
 
 impl RenderOnce for ProgressBar {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Some(look) = ThemeSource::of(cx).and_then(|t| t.look(ProgressBarLook::of)) else {
+        let state = if self.disabled {
+            WidgetState::DISABLED
+        } else {
+            WidgetState::NONE
+        };
+        let look = ThemeSource::of(cx).and_then(|t| t.look(|r| ProgressBarLook::at(r, state)));
+        let Some(look) = look else {
+            return self.fallback();
+        };
+        let text = if self.shows_value && !self.loading {
+            match ThemeSource::of(cx).and_then(|t| t.look(|r| ValueText::of(r, state))) {
+                Some(text) => Some(text),
+                None => return self.fallback(),
+            }
+        } else {
+            None
+        };
+        let Some(ThemeSource::Next(r)) = ThemeSource::of(cx) else {
+            return self.fallback();
+        };
+        let (stated, stripes) = (value_motion(r), Stripes::of(r, state));
+        let Ok(frames) = Frames::of(r, &look, state, self.loading) else {
             return self.fallback();
         };
         let motion = cx.theme().motion_tokens();
+        let policy = match stated {
+            Some(stated) => super::frame::Motion::policy(stated),
+            None => Transition::new(motion.duration_normal).easing(motion.easing_move.clone()),
+        };
         let shown = transition(
             (self.id.clone(), "indicator"),
             self.value,
-            Transition::new(motion.duration_normal).easing(motion.easing_move.clone()),
+            policy,
             window,
             cx,
         );
         let loading = self.loading;
         let rtl = LayoutDirection::global(cx).is_rtl();
+        let stripes = stripes.filter(|_| loading);
         let indicator = ProgressIndicator::new()
             .absolute()
             .top_0()
             .h_full()
-            .rounded(look.radius)
-            .bg(look.fill)
+            .child(frames.fill.absolute().size_full())
             .child(
                 div()
                     .absolute()
@@ -241,10 +401,46 @@ impl RenderOnce for ProgressBar {
                     .as_ref()
                     .map(|o| part_bounds(Part::Fill, o, px(0.))),
             );
-        // As gpui-component lays its indicator out (progress/progress.rs:148-168):
+        // As gpui-component lays its indicator out (progress/progress.rs:156-180):
         // sweeping from the start edge, still in the middle under reduced
         // motion, or as wide as the value from the start edge.
-        let indicator = if loading && !cx.reduce_motion() {
+        let indicator = if let Some(stripes) = stripes {
+            let radius = look.radius;
+            let still = cx.reduce_motion();
+            let painted = move |shift: f32| {
+                gpui::canvas(
+                    |_, _, _| {},
+                    move |bounds, (), window, _| stripes.paint(bounds, radius, shift, rtl, window),
+                )
+                .absolute()
+                .size_full()
+            };
+            let striped = ProgressIndicator::new()
+                .absolute()
+                .size_full()
+                .child(
+                    div()
+                        .absolute()
+                        .size_full()
+                        .debug_selector(|| "native-progress-stripes".into()),
+                )
+                .children(
+                    self.observer
+                        .as_ref()
+                        .map(|o| part_bounds(Part::Fill, o, px(0.))),
+                );
+            if still {
+                striped.child(painted(0.)).into_any_element()
+            } else {
+                striped
+                    .with_animation(
+                        "native-theme-progress-stripes",
+                        Animation::new(stripes.period).repeat(),
+                        move |bar, delta| bar.child(painted(delta)),
+                    )
+                    .into_any_element()
+            }
+        } else if loading && !cx.reduce_motion() {
             indicator
                 .with_animation(
                     "native-theme-progress-loading",
@@ -270,37 +466,212 @@ impl RenderOnce for ProgressBar {
                 .w(relative((shown / 100.).clamp(0., 1.)))
                 .into_any_element()
         };
-        BaseProgress::new(self.id)
+        let bar = BaseProgress::new(self.id)
             .value(self.value)
             .indeterminate(loading)
             .when_some(self.label, |bar, label| bar.accessibility_label(label))
             .relative()
             .w_full()
             .min_w(look.min_width)
-            .h(look.height)
-            .refine_style(&self.style)
-            .debug_selector(|| "native-progress".into())
-            // The track, the fill `track_height` tall across it from its start,
-            // and the frame drawn over both: `progress_bar.track(NONE).stroke` edges the
-            // bar, not a box the fill sits inside.
-            .child(
-                ProgressTrack::new()
-                    .absolute()
-                    .size_full()
-                    .rounded(look.radius)
-                    .overflow_hidden()
-                    .bg(look.track)
-                    .child(indicator),
-            )
-            .child(
-                div()
-                    .absolute()
-                    .size_full()
-                    .rounded(look.radius)
-                    .border(look.border_width)
-                    .border_color(look.border),
-            )
-            .into_any_element()
+            .debug_selector(|| "native-progress".into());
+        // The track, the fill `track_height` tall across it from its start,
+        // and the track's line over both, as it edges the bar, not a box the
+        // fill sits inside; but under a fill whose own line the theme states,
+        // as Breeze draws the one groove over the other.
+        // The groove's frame lies beside the rounded clip of the fill, not
+        // in it: GPUI Fast lays a clip's coverage over its children's own
+        // antialiased edges, which would thin the groove's round ends.
+        let groove = frames.track.absolute().size_full();
+        let track = ProgressTrack::new()
+            .absolute()
+            .size_full()
+            .rounded(look.radius)
+            .overflow_hidden()
+            .child(indicator);
+        let edge = frames.edge.map(|edge| edge.absolute().size_full());
+        let bar = match text {
+            None => bar
+                .h(look.height)
+                .refine_style(&self.style)
+                .child(groove)
+                .child(track)
+                .children(edge),
+            Some(text) => bar
+                .flex_row_dir(cx)
+                .items_center()
+                .refine_style(&self.style)
+                .child(
+                    div()
+                        .relative()
+                        .flex_1()
+                        .min_w_0()
+                        .h(look.height)
+                        .debug_selector(|| "native-progress-groove".into())
+                        .child(groove)
+                        .child(track)
+                        .children(edge),
+                )
+                .child(text.draw(self.value, rtl)),
+        };
+        // gpui-base's bar sets its role and value on what it renders.
+        let bar = RenderOnce::render(bar, window, cx).into_element();
+        A11yDisabled::new(bar, self.disabled).into_any_element()
+    }
+}
+
+/// The bar's boxes: the track's fill and line and the filled part's, each
+/// fill ending under its line as the stroke's alignment says.
+struct Frames {
+    track: PartFrame,
+    fill: PartFrame,
+    /// The track's line alone, over the filled part, where the theme states
+    /// no line of that part's own, none at all included.
+    edge: Option<PartFrame>,
+}
+
+impl Frames {
+    /// The frames at `state`, none or `DISABLED`; the fill's with
+    /// `INDETERMINATE` too where `loading`.
+    fn of(
+        r: &native_theme::ResolvedTheme,
+        look: &ProgressBarLook,
+        state: WidgetState,
+        loading: bool,
+    ) -> Mapped<Self> {
+        use native_theme::{Corners, PartStated, PartStyle};
+        let rounded = |mut part: PartStyle| {
+            part.corners = Corners::uniform(f32::from(look.radius));
+            part.stated |= PartStated::CORNERS;
+            part
+        };
+        let p = &r.progress_bar;
+        let track = rounded(p.track(state));
+        let track = || {
+            PartFrame::new(&track, "progress_bar.track(NONE).stroke.color")
+                .map(|frame| frame.filled([look.track; 3]))
+        };
+        let fill_state = if loading {
+            state | WidgetState::INDETERMINATE
+        } else {
+            state
+        };
+        let fill = rounded(p.fill(fill_state));
+        let own = fill.stated.contains(PartStated::STROKE);
+        let filled = PartFrame::new(&fill, "progress_bar.fill(NONE).stroke.color")?;
+        let clear = gpui::transparent_black();
+        Ok(Self {
+            track: if own {
+                track()?
+            } else {
+                track()?.lined(|_| clear)
+            },
+            fill: filled.filled([look.fill; 3]),
+            edge: if own {
+                None
+            } else {
+                Some(track()?.filled([clear; 3]))
+            },
+        })
+    }
+}
+
+/// How a known value's fill goes to a new value: over
+/// `progress_bar.fill(NONE)`'s `transition` where the theme states one, so
+/// a stated 0 ms jumps, as Breeze's bar does (kde-more.md K55), and so does
+/// a curve gpui cannot draw, as the check box's mark appears at once; `None`
+/// where the theme states none, and gpui-component's eased transition
+/// stays.
+fn value_motion(r: &native_theme::ResolvedTheme) -> Option<Option<super::frame::Motion>> {
+    use native_theme::PartStated;
+    let fill = r.progress_bar.fill(WidgetState::NONE);
+    if !fill.stated.contains(PartStated::TRANSITION) {
+        return None;
+    }
+    Some(super::frame::Motion::of_part(&fill).flatten())
+}
+
+/// An indeterminate bar's stripes (kde-more.md K56): upright bands
+/// `progress_bar.indeterminate_stripes.width` wide over the whole bar,
+/// clipped to its rounded box, the first in
+/// `progress_bar.fill(INDETERMINATE)`'s fill, every second in the stripes'
+/// colour, moving one pair in reading direction each
+/// `indeterminate_period_ms`, linearly and without end; still under reduced
+/// motion.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Stripes {
+    width: Pixels,
+    colours: [Hsla; 2],
+    period: Duration,
+}
+
+impl Stripes {
+    /// The stripes of a 0.8.0 theme; `None` where it states none, their
+    /// width is not above 0, or the indeterminate fill has no colour. Where
+    /// the theme states no period, one pair moves in gpui-component's
+    /// sweep's, [`LOADING_PERIOD`]. `state` is none or `DISABLED`.
+    fn of(r: &native_theme::ResolvedTheme, state: WidgetState) -> Option<Self> {
+        let p = &r.progress_bar;
+        let stripes = p.indeterminate_stripes.as_ref()?;
+        let width = length(stripes.width).filter(|width| *width > px(0.))?;
+        let first = fill(
+            &p.fill(WidgetState::INDETERMINATE | state),
+            "progress_bar.fill(INDETERMINATE).fill",
+        )
+        .ok()?;
+        let second = match stripes.disabled_color {
+            Some(disabled) if state.contains(WidgetState::DISABLED) => disabled,
+            _ => stripes.color,
+        };
+        let period = match p.indeterminate_period_ms {
+            Some(ms) if ms > 0 => Duration::from_millis(u64::from(ms)),
+            _ => LOADING_PERIOD,
+        };
+        Some(Self {
+            width,
+            colours: [first, crate::hsla(second)],
+            period,
+        })
+    }
+
+    /// Paints the stripes on `bounds`, rounded by `radius`, moved `shift` of
+    /// a pair from the start edge, the right where `rtl`: the bar in the
+    /// first colour, then each second band as the bar in the second colour
+    /// inside the band's strip, so a band at an end takes the end's corner.
+    fn paint(
+        &self,
+        bounds: gpui::Bounds<Pixels>,
+        radius: Pixels,
+        shift: f32,
+        rtl: bool,
+        window: &mut Window,
+    ) {
+        let [first, second] = self.colours;
+        let bar = |colour: Hsla| gpui::fill(bounds, colour).corner_radii(radius);
+        window.paint_quad(bar(first));
+        let width = f32::from(self.width);
+        let (left, right) = (f32::from(bounds.left()), f32::from(bounds.right()));
+        let offset = 2. * width * shift.rem_euclid(1.);
+        let bands = ((right - left) / width).ceil() as i32;
+        for band in (-2..=bands).filter(|band| band.rem_euclid(2) == 1) {
+            let from = offset + band as f32 * width;
+            let to = from + width;
+            let (x0, x1) = if rtl {
+                (right - to, right - from)
+            } else {
+                (left + from, left + to)
+            };
+            let (x0, x1) = (x0.max(left), x1.min(right));
+            if x1 <= x0 {
+                continue;
+            }
+            let strip = gpui::Bounds::from_corners(
+                gpui::point(px(x0), bounds.top()),
+                gpui::point(px(x1), bounds.bottom()),
+            );
+            window.with_content_mask(Some(gpui::ContentMask { bounds: strip }), |window| {
+                window.paint_quad(bar(second));
+            });
+        }
     }
 }
 
@@ -308,7 +679,7 @@ impl RenderOnce for ProgressBar {
 mod tests {
     use super::*;
 
-    /// gpui-component's sweep (progress/progress.rs:153-157): the fill grows
+    /// gpui-component's sweep (progress/progress.rs:161-168): the fill grows
     /// from the track's start over the first half turn, then its start runs
     /// after its end, and the turn ends with the fill gone at the far end.
     #[test]

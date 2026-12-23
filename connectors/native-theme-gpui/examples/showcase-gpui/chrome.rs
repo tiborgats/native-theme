@@ -441,10 +441,10 @@ pub(crate) const COMPATIBILITY_URL: &str = concat!(
 
 /// The width of the Preferences sheet. The model states no sheet, so no
 /// such width either (showcase-app spec §1.3): this is the showcase's own layout default.
-/// It overrides upstream's 350px (sheet.rs:64) because the Settings inside
-/// starts its sidebar at 250px (setting/settings.rs:55): a 350px sheet, less
-/// its 1px left border (sheet.rs:194) and the body's 16px padding on each
-/// side (sheet.rs:155, 225-226), holds 317px, which would leave the
+/// It overrides upstream's 350px (sheet.rs:81) because the Settings inside
+/// starts its sidebar at 250px (setting/settings.rs:64): a 350px sheet, less
+/// its 1px left border (sheet.rs:234) and the body's 16px padding on each
+/// side (sheet.rs:177, 272-273), holds 317px, which would leave the
 /// preferences at most 67px beside the sidebar.
 const PREFERENCES_WIDTH: Pixels = px(600.);
 

@@ -1,0 +1,1649 @@
+//! [`TextField`]: gpui-component's text fields framed, ringed and lettered
+//! by the installed theme (0.8.3 spec, the gpui part, G4): a layer round
+//! component's field, not a field of our own, so its tokens, overlays,
+//! lists, menus and paste stay component's.
+
+use std::cell::Cell;
+use std::rc::Rc;
+
+use gpui::{
+    AnyElement, App, Context, ElementId, Entity, Focusable as _, HighlightStyle, Hsla,
+    InteractiveElement as _, IntoElement, ParentElement as _, Refineable as _, RenderOnce,
+    SharedString, StatefulInteractiveElement as _, Styled as _, Window, canvas, div,
+    prelude::FluentBuilder as _, px, relative,
+};
+use gpui_base::input::{DiagnosticColors, InputEditorStyle, TextDecoration};
+use gpui_base::{LayoutDirection, Placement, TimeFieldState, TimeSegment};
+use gpui_component::input::{Input, InputState, Textarea, TextareaState};
+use gpui_component::{ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, Size};
+use native_theme::{IconStated, IconStyle, PartStyle, ResolvedTheme, WidgetState};
+
+use super::NumberFieldState;
+use super::frame::{Fading, Tint};
+use super::text_row::{Laid, TextRow, on_row};
+use super::{
+    FocusRing, FrameParts, Mark, MenuBuilder, OwnTrigger, PartFrame, RingHomes, ThemeSource,
+    focus_seen, focus_state,
+};
+
+/// A text field of gpui-component drawn by the installed theme: a single
+/// line ([`TextField::input`]), several ([`TextField::area`]), a number
+/// with its step buttons ([`TextField::number`], KDE's spin box
+/// [`TextField::number_field`]) or a time
+/// ([`TextField::time`]).
+///
+/// * **Frame:** `input.field` (a text area's `text_area.field`) at rest,
+///   focused or disabled, each with its hovered and pressed look, through
+///   [`PartFrame::answering`]; the field itself is drawn without its own
+///   fill, line or focus line, and the theme's ring goes round the frame.
+/// * **Text:** the editor's style is set once more after component's
+///   `Input::render` and before the text is shaped, by a `canvas` laid
+///   before the field in the same box: the placeholder in
+///   `input.placeholder`, the caret in `colors.caret`, a misspelled word's
+///   wave in `colors.spelling_error` where stated. The entered text takes
+///   `input.text`. A single line stands at its own direction's side, an
+///   empty one's caret at the left; an empty field's placeholder that reads
+///   right to left is drawn by the field itself at the right where the
+///   `Input` takes `geometry::input`'s refinement, gpui-base laying the
+///   placeholder and the caret with one alignment (kde-more.md K246).
+/// * **The text's row** in a single-line, a number and a time field: where
+///   the theme states `input.text_box_height` and the text's
+///   `centre_baseline`, the baseline they give, the placeholder's by its
+///   own; the content moves there as a whole, a prefix and a suffix of the
+///   `Input` too, one device pixel at most in a field of the platform's
+///   height. The `Input` has to take `geometry::input`'s refinement, which
+///   lays its text in the theme's font.
+/// * **Selected text:** one decoration over the selection, in
+///   `colors.text_selection.foreground`, beside the application's own
+///   ([`TextField::decorations`]): the state holds one list. A masked field
+///   draws none (gpui-base): its whole text takes that colour while all of
+///   it is selected; a part of it selected keeps the text's colour.
+/// * **Disabled:** the whole field faded once by its `disabled_opacity`
+///   where stated, an element opacity on the box round it, which gpui
+///   multiplies into every quad, glyph and path inside: the frame, the
+///   letters, the step arrows, and component's prefix, suffix and buttons.
+///   gpui has no group opacity, so the text is faded over the faded fill,
+///   not the field as one. gpui-base halves the alpha of the text, the
+///   placeholder and every decoration of a disabled field, and component
+///   fades its prefix and suffix by half in their own boxes; they are
+///   handed the colours at twice their alpha, so exactly these are drawn.
+/// * **Text area:** at `Size::XSmall`, which pads the editor by 4 across
+///   and 0 down; `geometry::text_area` adds the rest outside.
+/// * **Number:** gpui-base's `NumberInput` with its step buttons in a column
+///   at the trailing end (the left in a right-to-left layout,
+///   `LayoutDirection::global`), the increment above, each lettered with
+///   `marks.arrow` in `input.step_arrow`'s colour at its state (the field's
+///   text colour where unstated), at `input.step_arrow`'s size and stroke
+///   (`combo_box.chevron`'s where unstated); the column placed by
+///   `input.step_column` where stated. Without `marks.arrow` or a stroke
+///   for it, component's chevrons at `icons.sizes.small`, or a step's
+///   height where the step is shorter. The value takes `geometry::input`'s
+///   refinement, as a single-line field's caller hands it: `number` takes
+///   no `Input` to refine.
+/// * **Time:** gpui-base's `TimeField`, with `geometry::input`'s refinement
+///   too, the part being edited filled and lettered as selected text.
+///
+/// Without an installed theme, or where the field's part has a value the
+/// frame cannot draw, the field is component's own.
+pub struct TextField {
+    field: Field,
+    own: Own,
+    trailing: Option<AnyElement>,
+}
+
+/// What the application set on a field beside component's own element.
+#[derive(Default)]
+struct Own {
+    decorations: Vec<TextDecoration>,
+    disabled: bool,
+    #[cfg_attr(any(target_os = "macos", target_os = "windows"), allow(dead_code))]
+    menu: Option<MenuRows>,
+}
+
+/// What an application makes of a field's context menu rows
+/// ([`TextField::context_menu`]).
+type MenuRows = Rc<dyn Fn(MenuBuilder, &mut Window, &mut App) -> MenuBuilder>;
+
+enum Field {
+    Input(Entity<InputState>, Input),
+    Area(Entity<TextareaState>, Textarea),
+    Number(Entity<InputState>, Option<SharedString>),
+    Spin(Entity<NumberFieldState>, Option<SharedString>),
+    Time(Entity<TimeFieldState>),
+}
+
+impl TextField {
+    /// The single-line `input` over `state`. Its own `Input::context_menu`
+    /// opens only where the menu is the system's (macOS, Windows) or the
+    /// field is component's own; a themed field's rows are given by
+    /// [`context_menu`](Self::context_menu), as component hands out neither
+    /// the builder an `Input` holds nor the rows it builds.
+    pub fn input(state: &Entity<InputState>, input: Input) -> Self {
+        Self::of(Field::Input(state.clone(), input))
+    }
+
+    /// The text area `area` over `state`, sized `Size::XSmall`; its own
+    /// `Textarea::context_menu` opens where [`input`](Self::input)'s does.
+    pub fn area(state: &Entity<TextareaState>, area: Textarea) -> Self {
+        Self::of(Field::Area(state.clone(), area))
+    }
+
+    /// A number field over `state`, with the `min` and `max` of the state:
+    /// a step button at its bound is drawn disabled.
+    pub fn number(state: &Entity<InputState>) -> Self {
+        Self::of(Field::Number(state.clone(), None))
+    }
+
+    /// The number field of `state`, KDE's spin box: drawn as
+    /// [`number`](Self::number) over its input, its typed text, steps,
+    /// keys and wheel taken as [`NumberFieldState`] says. Under a native
+    /// theme its arrows are its own, drawn at their bound where the number
+    /// stands at that end of the range and held to repeat; without one,
+    /// gpui-base's, judged by the text. The wheel over it steps
+    /// where the theme states `input.wheel_steps` true, unless it is
+    /// disabled, which hands the wheel on; it listens in the wheel's
+    /// capture phase, before a scroll area round it moves.
+    pub fn number_field(state: &Entity<NumberFieldState>) -> Self {
+        Self::of(Field::Spin(state.clone(), None))
+    }
+
+    /// A time, edited part by part, over `state`, which holds its precision
+    /// and its hour cycle.
+    pub fn time(state: &Entity<TimeFieldState>) -> Self {
+        Self::of(Field::Time(state.clone()))
+    }
+
+    /// The name a screen reader gives a number field, which draws no text
+    /// of its own to be named by; a single-line field or a text area takes
+    /// its name from the `Input` or `Textarea` handed in.
+    #[must_use]
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
+        if let Field::Number(_, own) | Field::Spin(_, own) = &mut self.field {
+            *own = Some(label.into());
+        }
+        self
+    }
+
+    fn of(field: Field) -> Self {
+        Self {
+            field,
+            own: Own::default(),
+            trailing: None,
+        }
+    }
+
+    /// The rows of the themed context menu (where the menu is not the
+    /// system's: every system but macOS and Windows): `f` is handed the
+    /// field's own ([`InputMenuLabels`]) to add to, or to leave for rows of
+    /// the application's. A menu `f` leaves without rows does not open.
+    #[must_use]
+    pub fn context_menu(
+        mut self,
+        f: impl Fn(MenuBuilder, &mut Window, &mut App) -> MenuBuilder + 'static,
+    ) -> Self {
+        self.own.menu = Some(Rc::new(f));
+        self
+    }
+
+    /// `element` inside the frame after the text, faded with the field
+    /// alone; dropped where the field is component's own
+    /// ([`Self::frames`]).
+    pub(crate) fn trailing(mut self, element: impl IntoElement) -> Self {
+        self.trailing = Some(element.into_any_element());
+        self
+    }
+
+    /// The application's own decorations of the text, kept beside the
+    /// selected text's.
+    #[must_use]
+    pub fn decorations(mut self, decorations: Vec<TextDecoration>) -> Self {
+        self.own.decorations = decorations;
+        self
+    }
+
+    /// Disabled or not; a field the application disabled on its state is
+    /// drawn disabled too.
+    #[must_use]
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.own.disabled = disabled;
+        self
+    }
+
+    /// Whether the theme `r` frames a single-line field, or a text area
+    /// where `area`: its part (`input.field`, `text_area.field`) states
+    /// every look the field can be in, at rest, focused, focused by a key
+    /// and disabled, each hovered and pressed too, in a form a
+    /// [`PartFrame`] draws. Where it does not, the field is component's
+    /// own.
+    #[must_use]
+    pub fn frames(r: &ResolvedTheme, area: bool) -> bool {
+        if area { Kind::Area } else { Kind::Line }.frames(r)
+    }
+}
+
+/// What the layer reads and sets of a field's state: gpui-component's
+/// single-line and multi-line states, which share gpui-base's engine.
+trait FieldState: 'static + Sized {
+    fn is_off(&self) -> bool;
+    fn selection_focused(&self, window: &Window, cx: &App) -> bool;
+    fn selected(&self) -> std::ops::Range<usize>;
+    /// Whether the field is empty, so that its placeholder is drawn.
+    fn shows_placeholder(&self) -> bool;
+    /// The placeholder the field draws itself ([`placeholder_apart`]).
+    fn placeholder_apart(&self) -> Option<SharedString>;
+    /// Whether the field masks its text and the whole of it is selected.
+    fn masked_all_selected(&self) -> bool;
+    fn restyle(&mut self, style: InputEditorStyle);
+    fn decorate(&mut self, decorations: Vec<TextDecoration>, cx: &mut Context<Self>);
+    /// Sets what a right click on the field opens in place of component's
+    /// menu.
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    fn menu_on_right_click(&mut self, handler: field_menu::Handler);
+    /// The misspelled word the context menu was opened on.
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    fn misspelling(&self, cx: &App) -> Option<gpui_base::input::Misspelling>;
+}
+
+impl FieldState for InputState {
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    fn menu_on_right_click(&mut self, handler: field_menu::Handler) {
+        self.on_context_menu(handler);
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    fn misspelling(&self, cx: &App) -> Option<gpui_base::input::Misspelling> {
+        self.context_menu_misspelling(cx)
+    }
+    fn is_off(&self) -> bool {
+        self.presentation().is_disabled()
+    }
+    fn selection_focused(&self, window: &Window, cx: &App) -> bool {
+        self.has_selection_focus(window, cx)
+    }
+    fn selected(&self) -> std::ops::Range<usize> {
+        self.selected_range()
+    }
+    fn shows_placeholder(&self) -> bool {
+        self.text().len() == 0
+    }
+    fn placeholder_apart(&self) -> Option<SharedString> {
+        placeholder_apart(self)
+    }
+    fn masked_all_selected(&self) -> bool {
+        let range = self.selected_range();
+        self.presentation().is_masked() && range.start == 0 && range.end == self.text().len()
+    }
+    fn restyle(&mut self, style: InputEditorStyle) {
+        self.set_editor_style(style);
+    }
+    fn decorate(&mut self, decorations: Vec<TextDecoration>, cx: &mut Context<Self>) {
+        self.set_decorations(decorations, cx);
+    }
+}
+
+impl FieldState for TextareaState {
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    fn menu_on_right_click(&mut self, handler: field_menu::Handler) {
+        self.on_context_menu(handler);
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    fn misspelling(&self, cx: &App) -> Option<gpui_base::input::Misspelling> {
+        self.context_menu_misspelling(cx)
+    }
+    fn is_off(&self) -> bool {
+        self.presentation().is_disabled()
+    }
+    fn selection_focused(&self, window: &Window, cx: &App) -> bool {
+        self.has_selection_focus(window, cx)
+    }
+    fn selected(&self) -> std::ops::Range<usize> {
+        self.selected_range()
+    }
+    fn shows_placeholder(&self) -> bool {
+        self.text().len() == 0
+    }
+    /// None: a text area keeps its text at the left, Hebrew too (K246).
+    fn placeholder_apart(&self) -> Option<SharedString> {
+        None
+    }
+    fn masked_all_selected(&self) -> bool {
+        let range = self.selected_range();
+        self.presentation().is_masked() && range.start == 0 && range.end == self.text().len()
+    }
+    fn restyle(&mut self, style: InputEditorStyle) {
+        self.set_editor_style(style);
+    }
+    fn decorate(&mut self, decorations: Vec<TextDecoration>, cx: &mut Context<Self>) {
+        self.set_decorations(decorations, cx);
+    }
+}
+
+/// `colour` at twice its alpha, which gpui-base halves in a disabled field
+/// (`input/base/element.rs`, `TextElement::prepaint`); `Hsla::opacity`
+/// limits the factor, not the result, so the stated alpha is what is drawn.
+fn doubled(colour: Hsla) -> Hsla {
+    Hsla {
+        a: 2.0 * colour.a,
+        ..colour
+    }
+}
+
+/// Which field's parts a frame and its letters are read from.
+#[derive(Clone, Copy)]
+enum Kind {
+    Line,
+    Area,
+}
+
+impl Kind {
+    fn part(self, r: &ResolvedTheme, state: WidgetState) -> PartStyle {
+        match self {
+            Self::Line => r.input.field(state),
+            Self::Area => r.text_area.field(state),
+        }
+    }
+
+    fn home(self) -> &'static str {
+        match self {
+            Self::Line => "input.field",
+            Self::Area => "text_area.field",
+        }
+    }
+
+    /// [`TextField::frames`].
+    fn frames(self, r: &ResolvedTheme) -> bool {
+        [
+            WidgetState::NONE,
+            WidgetState::FOCUSED,
+            WidgetState::FOCUS_VISIBLE,
+            WidgetState::DISABLED,
+        ]
+        .into_iter()
+        .all(|state| {
+            PartFrame::answering(
+                self.home(),
+                &FrameParts::of(state, |s| self.part(r, s)),
+                self.home(),
+            )
+            .is_ok()
+        })
+    }
+
+    /// The opacity the whole disabled field is drawn at, where stated.
+    fn disabled_opacity(self, r: &ResolvedTheme) -> Option<f32> {
+        match self {
+            Self::Line => r.input.disabled_opacity,
+            Self::Area => r.text_area.disabled_opacity,
+        }
+    }
+
+    fn rings(self) -> RingHomes {
+        match self {
+            Self::Line => RingHomes::INPUT,
+            Self::Area => RingHomes::TEXT_AREA,
+        }
+    }
+
+    fn text(self, r: &ResolvedTheme, state: WidgetState) -> native_theme::TextStyle {
+        match self {
+            Self::Line => r.input.text(state),
+            Self::Area => r.text_area.text(state),
+        }
+    }
+
+    fn placeholder(self, r: &ResolvedTheme, state: WidgetState) -> native_theme::TextStyle {
+        match self {
+            Self::Line => r.input.placeholder(state),
+            Self::Area => r.text_area.placeholder(state),
+        }
+    }
+}
+
+/// The colours the layer letters a field at `state` with, a disabled
+/// field's [`doubled`]: the text's and the placeholder's, each `None` where
+/// the theme states none, the selected text's, the caret's and a misspelled
+/// word's wave's where stated.
+struct Letters {
+    /// The row the text the field shows stands on, its placeholder's own
+    /// while it is empty.
+    row: Option<TextRow>,
+    text: Option<Hsla>,
+    placeholder: Option<Hsla>,
+    selected: Hsla,
+    caret: Hsla,
+    spelling: Option<Hsla>,
+    /// The placeholder the field draws itself and its colour, as gpui-base
+    /// would draw it ([`placeholder_apart`]).
+    apart: Option<(SharedString, Hsla)>,
+}
+
+impl Letters {
+    fn of(r: &ResolvedTheme, kind: Kind, state: WidgetState, empty: bool) -> Self {
+        let off = state.contains(WidgetState::DISABLED);
+        let shown = |colour: Hsla| if off { doubled(colour) } else { colour };
+        let row = match kind {
+            Kind::Line if empty => TextRow::of(&r.input, &kind.placeholder(r, state)),
+            Kind::Line => TextRow::of(&r.input, &kind.text(r, state)),
+            Kind::Area => None,
+        };
+        Self {
+            row,
+            text: crate::text_color_of(&kind.text(r, state)).map(shown),
+            placeholder: crate::text_color_of(&kind.placeholder(r, state)).map(shown),
+            selected: shown(crate::hsla(r.colors.text_selection.foreground)),
+            caret: crate::hsla(r.colors.caret),
+            spelling: r.colors.spelling_error.map(crate::hsla),
+            apart: None,
+        }
+    }
+
+    /// gpui-component's editor style (`Input::render`) with these colours
+    /// over it.
+    fn style(&self, cx: &App) -> InputEditorStyle {
+        let t = cx.theme();
+        let status = &t.highlight_theme.style.status;
+        InputEditorStyle {
+            foreground: t.foreground,
+            muted_foreground: self.placeholder.unwrap_or(t.muted_foreground),
+            background: t
+                .highlight_theme
+                .style
+                .editor_background
+                .unwrap_or_else(|| t.input_background()),
+            border: t.border,
+            selection: t.selection,
+            caret: self.caret,
+            diagnostics: DiagnosticColors {
+                error: self.spelling.unwrap_or_else(|| status.error(cx)),
+                warning: status.warning(cx),
+                info: status.info(cx),
+                hint: status.hint(cx),
+            },
+            highlight_styles: t.highlight_theme.clone(),
+            editor_invisible: t.highlight_theme.style.editor_invisible,
+            editor_active_line: t.highlight_theme.style.editor_active_line,
+            editor_gutter_background: t.highlight_theme.style.editor_gutter_background,
+            fold_icon_renderer: None,
+        }
+    }
+}
+
+/// A number field's step arrows: `marks.arrow` at its size and stroke where
+/// it can be drawn, its colour at rest, hovered, pressed and at a bound, and
+/// the column's place.
+struct Steps {
+    mark: Option<(native_theme::MarkShape, f32, f32)>,
+    rest: Option<Hsla>,
+    hovered: Option<Hsla>,
+    pressed: Option<Hsla>,
+    bound: Option<Hsla>,
+    column: Option<[f32; 3]>,
+    /// The side component's chevron is drawn at where no mark is:
+    /// [`chevron_side`].
+    chevron: Option<f32>,
+    /// The fades the theme states for the arrow's colour, drawn where it is
+    /// a mark.
+    fades: Option<Tint>,
+}
+
+/// The side component's chevron is drawn at in a step button under `r`:
+/// `icons.sizes.small`, or where a step is shorter, the step's height, so
+/// no chevron overflows its step; a step half `input.step_column`'s height
+/// where stated, else half the field's stated height inside its line.
+/// `None` where `icons.sizes.small` is unstated: component's own size.
+fn chevron_side(r: &ResolvedTheme) -> Option<f32> {
+    let small = r.icons.sizes.small?;
+    let field = r.input.field(WidgetState::NONE);
+    let step = match r.input.step_column {
+        Some([_, _, height]) => Some(height / 2.0),
+        None => field.min_size[1]
+            .zip(crate::stroke_width_of(&field))
+            .map(|(height, line)| (height - line - line).max(0.0) / 2.0),
+    };
+    Some(step.map_or(small, |step| small.min(step)))
+}
+
+/// Component's chevron `name` at `side` where given: the theme's icon set's
+/// where an installed `WidgetIcons` handle serves it, a picture as an image
+/// in its own colours (`WidgetIcons::icon`), else component's glyph.
+fn chevron(name: IconName, side: Option<f32>) -> gpui::AnyElement {
+    match side {
+        Some(side) => crate::icons::WidgetIcons::icon(name, px(side)).into_any_element(),
+        None => Icon::new(name).into_any_element(),
+    }
+}
+
+impl Steps {
+    fn of(r: &ResolvedTheme, state: WidgetState, text: Option<Hsla>) -> Self {
+        let arrow = |extra: WidgetState| r.input.step_arrow(state | extra);
+        let colour = |icon: &IconStyle| {
+            icon.stated
+                .contains(IconStated::COLOR)
+                .then(|| crate::icon_color(icon))
+                .or_else(|| text.map(|text| crate::at_icon_opacity(icon, text)))
+        };
+        let rest = arrow(WidgetState::NONE);
+        let chevron = r.combo_box.chevron(WidgetState::NONE);
+        let size = if rest.stated.contains(IconStated::SIZE) {
+            Some(rest.size)
+        } else {
+            chevron
+                .stated
+                .contains(IconStated::SIZE)
+                .then_some(chevron.size)
+        };
+        let stroke = |icon: &IconStyle| {
+            icon.stated
+                .contains(IconStated::STROKE_WIDTH)
+                .then_some(icon.stroke_width)
+                .flatten()
+        };
+        let mark = match (
+            r.marks.arrow.clone(),
+            size,
+            stroke(&rest).or(stroke(&chevron)),
+        ) {
+            (Some(mark), Some(size), Some(stroke)) => Some((mark, size, stroke)),
+            _ => None,
+        };
+        let marked = mark.is_some();
+        Self {
+            mark,
+            rest: colour(&rest),
+            hovered: colour(&arrow(WidgetState::HOVER)),
+            pressed: colour(&arrow(WidgetState::PRESSED)),
+            bound: colour(&arrow(WidgetState::DISABLED)),
+            column: r.input.step_column,
+            chevron: chevron_side(r),
+            fades: Tint::of(r, state, |r, s| r.input.step_arrow(s))
+                .filter(|_| marked && rest.stated.contains(IconStated::COLOR))
+                .map(Tint::disabled_by_text),
+        }
+    }
+
+    /// The room the column takes from the value at the trailing end: its
+    /// width and its distance from the field's edge where stated, else a
+    /// button's `w_8`, component's `min_w_8`.
+    fn room(&self) -> gpui::Length {
+        match self.column {
+            Some([from_edge, width, _]) => px(from_edge + width).into(),
+            None => gpui::rems(2.).into(),
+        }
+    }
+
+    /// `button` lettered with its arrow pointing `to`, placed in the column:
+    /// out of base's flow, at the trailing end of the box base lays its
+    /// parts in, the right or where `rtl` the left, the increment above the
+    /// middle and the decrement below it, in the column's place and size
+    /// where stated, else a step each half the box's height, `w_8` wide.
+    /// Base lays its column of `controls_right` in a row it does not mirror
+    /// (`number_input.rs`, `RenderOnce for NumberInput`).
+    fn letter(&self, button: gpui_base::Button, to: Placement, rtl: bool) -> gpui_base::Button {
+        let glyph = match &self.mark {
+            Some((mark, size, stroke)) => Mark::in_text_colour(mark, px(*size), px(*stroke))
+                .pointing(to)
+                .into_any_element(),
+            None => chevron(
+                match to {
+                    Placement::Top => IconName::ChevronUp,
+                    _ => IconName::ChevronDown,
+                },
+                self.chevron,
+            ),
+        };
+        // By its fades the arrow takes its own colour as it is painted, and
+        // the button's tells it only whether it stands at its bound
+        // ([`Tint::disabled_by_text`]).
+        let (rest, hovered, pressed) = match self.fades {
+            Some(_) => (Some(gpui::transparent_black()), None, None),
+            None => (self.rest, self.hovered, self.pressed),
+        };
+        let bound = self.bound;
+        let (selector, glyph_selector) = match to {
+            Placement::Top => ("native-step-up", "native-step-up-glyph"),
+            _ => ("native-step-down", "native-step-down-glyph"),
+        };
+        let glyph = div()
+            .flex()
+            .debug_selector(move || glyph_selector.into())
+            .child(glyph);
+        let glyph = match &self.fades {
+            Some(tint) => PartFrame::clear("ink")
+                .tinting(tint.clone())
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(glyph)
+                .into_any_element(),
+            None => glyph.into_any_element(),
+        };
+        button
+            .debug_selector(move || selector.into())
+            .flex()
+            .items_center()
+            .justify_center()
+            .when_some(rest, |button, colour| button.text_color(colour))
+            .when_some(hovered, |button, colour| {
+                button.hover(move |style| style.text_color(colour))
+            })
+            .when_some(pressed, |button, colour| {
+                button.active(move |style| style.text_color(colour))
+            })
+            .when_some(bound, |button, colour| {
+                button.styles(move |styles| styles.disabled(|style| style.text_color(colour)))
+            })
+            .absolute()
+            .map(|button| match to {
+                Placement::Top => button.bottom(relative(0.5)),
+                _ => button.top(relative(0.5)),
+            })
+            .map(|button| match self.column {
+                Some([from_edge, width, height]) => {
+                    let button = button.w(px(width)).h(px(height / 2.0)).max_h(relative(0.5));
+                    if rtl {
+                        button.left(px(from_edge))
+                    } else {
+                        button.right(px(from_edge))
+                    }
+                }
+                None => {
+                    let button = match to {
+                        Placement::Top => button.top_0(),
+                        _ => button.bottom_0(),
+                    }
+                    .w_8();
+                    if rtl {
+                        button.left_0()
+                    } else {
+                        button.right_0()
+                    }
+                }
+            })
+            .child(glyph)
+    }
+}
+
+impl RenderOnce for TextField {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let Self {
+            field,
+            own,
+            trailing,
+        } = self;
+        let disabled = own.disabled;
+        match field {
+            Field::Time(state) => time_field(&state, disabled, window, cx),
+            Field::Input(state, input) => {
+                let mut input = input
+                    .bordered(false)
+                    .focus_bordered(false)
+                    .disabled(disabled);
+                let rtl = LayoutDirection::global(cx).is_rtl();
+                let apart = states_font(input.style());
+                let side = own_side(&state, apart, cx);
+                layered(&state, Kind::Line, own, apart, window, cx, |letters| {
+                    let mut input = input
+                        .bg(gpui::transparent_black())
+                        .border_color(gpui::transparent_black())
+                        .when_some(letters.and_then(|l| l.text), |input, colour| {
+                            input.text_color(colour)
+                        });
+                    if letters.is_some() {
+                        input.text_style().text_align.get_or_insert(side);
+                    }
+                    let style = input.style().clone();
+                    let row = letters.and_then(|l| l.row);
+                    let input = on_row(input, &style, Laid::Editor, row);
+                    let apart = letters.and_then(|l| l.apart.clone());
+                    let input = with_placeholder_apart(input, &state, &style, apart);
+                    match trailing.filter(|_| letters.is_some()) {
+                        Some(trailing) => div()
+                            .flex()
+                            .when(rtl, |row| row.flex_row_reverse())
+                            .w_full()
+                            .child(div().flex_1().min_w_0().child(input))
+                            .child(trailing)
+                            .into_any_element(),
+                        None => input,
+                    }
+                })
+            }
+            Field::Area(state, area) => {
+                let area = area
+                    .with_size(Size::XSmall)
+                    .bordered(false)
+                    .disabled(disabled);
+                layered(&state, Kind::Area, own, false, window, cx, |letters| {
+                    area.bg(gpui::transparent_black())
+                        .border_color(gpui::transparent_black())
+                        .when_some(letters.and_then(|l| l.text), |area, colour| {
+                            area.text_color(colour)
+                        })
+                        .into_any_element()
+                })
+            }
+            Field::Number(state, label) => number_field(&state, label, None, own, window, cx),
+            Field::Spin(spin, label) => {
+                spin.update(cx, |spin, cx| spin.sync(window, cx));
+                let state = spin.read(cx).input().clone();
+                number_field(&state, label, Some(spin), own, window, cx)
+            }
+        }
+    }
+}
+
+/// The side the text of the field over `state` and its caret stand at: the
+/// text's own direction's ([`reads_right_to_left`]); the left where it has
+/// no strong letter, an empty field's too. Qt's line edit takes its
+/// direction from its text, not from the layout, so Latin and figures stay
+/// at the left from right to left too, and so does an empty field's caret,
+/// as the placeholder is no text of the line's: `QLineEdit::paintEvent`
+/// draws it apart, by its own direction (qtbase v6.12.1 `qlineedit.cpp`;
+/// kde-more.md K246), and so does the field where it can (`apart`,
+/// [`placeholder_apart`]). Where it cannot, an empty field stands at its
+/// placeholder's side, the caret with it.
+fn own_side(state: &Entity<InputState>, apart: bool, cx: &App) -> gpui::TextAlign {
+    let state = state.read(cx);
+    let text = state.value();
+    let right = if text.is_empty() && !apart {
+        reads_right_to_left(state.presentation().placeholder())
+    } else {
+        reads_right_to_left(&text)
+    };
+    if right {
+        gpui::TextAlign::Right
+    } else {
+        gpui::TextAlign::Left
+    }
+}
+
+/// Whether `style`, a field's, states the size and the line of its text, as
+/// `geometry::input`'s does: the field can then draw its placeholder in the
+/// font gpui-base lays its text in, which it cannot read otherwise
+/// (component's `Input::render` sizes the text by the field's own `Size`).
+fn states_font(style: &gpui::StyleRefinement) -> bool {
+    style.text.font_size.is_some() && style.text.line_height.is_some()
+}
+
+/// Whether `text` reads right to left: the Unicode bidirectional class of
+/// its first strong letter is right to left, as `QString::isRightToLeft`
+/// tells it.
+fn reads_right_to_left(text: &str) -> bool {
+    use unicode_bidi::{BidiClass, bidi_class};
+    let first = text.chars().find_map(|c| match bidi_class(c) {
+        BidiClass::L => Some(false),
+        BidiClass::R | BidiClass::AL => Some(true),
+        _ => None,
+    });
+    first == Some(true)
+}
+
+/// The placeholder of the empty field over `state` where it reads right to
+/// left, which the field draws itself at the right end of the text's box
+/// ([`with_placeholder_apart`]): gpui-base lays a single line's placeholder
+/// and its caret with one alignment (`input/base/element.rs`,
+/// `TextElement::prepaint`, each line's `align` the state's `text_align`),
+/// where Qt draws the placeholder by its own direction and the caret by the
+/// empty line's (K246).
+fn placeholder_apart(state: &InputState) -> Option<SharedString> {
+    if state.text().len() != 0 {
+        return None;
+    }
+    let placeholder = state.presentation().placeholder().clone();
+    reads_right_to_left(&placeholder).then_some(placeholder)
+}
+
+/// `field`, the field over `state` laid with the style `style`, and over
+/// it, where the field draws its placeholder itself (`apart`), that text in
+/// its colour, ended at the right end of the box gpui-base lays the field's
+/// text in (`InputState::text_bounds`), on that box's line in the field's
+/// text style, as gpui-base lays a line aligned to the right
+/// (`input/base/element.rs`, `TextElement::paint`).
+fn with_placeholder_apart(
+    field: AnyElement,
+    state: &Entity<InputState>,
+    style: &gpui::StyleRefinement,
+    apart: Option<(SharedString, Hsla)>,
+) -> AnyElement {
+    let Some((placeholder, colour)) = apart else {
+        return field;
+    };
+    let state = state.clone();
+    let text = gpui::StyleRefinement {
+        text: style.text.clone(),
+        ..gpui::StyleRefinement::default()
+    };
+    div()
+        .relative()
+        .size_full()
+        .child(field)
+        .child(
+            canvas(
+                // After the field, whose text's box this frame laid.
+                move |_, window, cx| {
+                    let text_box = state.read(cx).text_bounds()?;
+                    let mut line = div();
+                    line.style().refine(&text);
+                    let mut line = line
+                        .w(text_box.size.width)
+                        .whitespace_nowrap()
+                        .text_right()
+                        .text_color(colour)
+                        .child(placeholder.clone())
+                        .into_any_element();
+                    line.layout_as_root(text_box.size.map(Into::into), window, cx);
+                    line.prepaint_at(text_box.origin, window, cx);
+                    Some((line, text_box))
+                },
+                // Cut to the text's box, as gpui-base's own text is.
+                |_, line, window, cx| {
+                    if let Some((mut line, text_box)) = line {
+                        let mask = gpui::ContentMask { bounds: text_box };
+                        window.with_content_mask(Some(mask), |window| line.paint(window, cx));
+                    }
+                },
+            )
+            .absolute()
+            .size_0(),
+        )
+        .into_any_element()
+}
+
+/// The number field over `state`, its steps and wheel taken by `spin`
+/// where given ([`TextField::number_field`]), else by gpui-base.
+fn number_field(
+    state: &Entity<InputState>,
+    label: Option<SharedString>,
+    spin: Option<Entity<NumberFieldState>>,
+    own: Own,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let disabled = own.disabled;
+    let off = disabled || state.read(cx).is_off();
+    // A disabled field holds no arrow.
+    if let Some(spin) = spin.as_ref().filter(|_| off) {
+        spin.update(cx, |spin, _| spin.release());
+    }
+    let at_ends = spin
+        .as_ref()
+        .map_or((false, false), |spin| spin.read(cx).at_ends());
+    let steps = ThemeSource::of(cx).map(|ThemeSource::Next(r)| {
+        let at = if off {
+            WidgetState::DISABLED
+        } else {
+            WidgetState::NONE
+        };
+        // The text's colour as stated, not doubled: base dims no
+        // step button's mark.
+        let text = crate::text_color_of(&Kind::Line.text(r, at));
+        Rc::new(Steps::of(r, at, text))
+    });
+    let refinement =
+        ThemeSource::of(cx).and_then(|ThemeSource::Next(r)| crate::geometry::input(r).ok());
+    let wheel = spin.clone().filter(|_| {
+        !off && ThemeSource::of(cx)
+            .is_some_and(|ThemeSource::Next(r)| r.input.wheel_steps == Some(true))
+    });
+    let field = state.clone();
+    let rtl = LayoutDirection::global(cx).is_rtl();
+    let apart = refinement.as_ref().is_some_and(states_font);
+    let side = own_side(state, apart, cx);
+    if spin.is_some() {
+        super::keys::claim(cx);
+    }
+    layered(state, Kind::Line, own, apart, window, cx, move |letters| {
+        let mut input = Input::new(&field)
+            .appearance(false)
+            .h_full()
+            .gap_0()
+            .rounded_none()
+            .disabled(disabled)
+            .when_some(refinement.as_ref(), |mut input, style| {
+                input.style().refine(style);
+                input
+            })
+            .when_some(letters.and_then(|l| l.text), |input, colour| {
+                input.text_color(colour)
+            });
+        if letters.is_some() {
+            input.text_style().text_align.get_or_insert(side);
+        }
+        let style = input.style().clone();
+        let row = letters.and_then(|l| l.row);
+        let input = on_row(input, &style, Laid::Editor, row);
+        let apart = letters.and_then(|l| l.apart.clone());
+        let input = with_placeholder_apart(input, &field, &style, apart);
+        let spin_steps = spin.clone().map(|spin| {
+            move |action: gpui_base::StepAction, window: &mut Window, cx: &mut App| {
+                let count = NumberFieldState::steps_with(&window.modifiers(), cx);
+                spin.update(cx, |spin, cx| {
+                    let up = action == gpui_base::StepAction::Increment;
+                    spin.step_by(up, count, window, cx);
+                });
+            }
+        });
+        let number = gpui_base::NumberInput::new(&field)
+            .when_some(label, |number, label| number.accessibility_label(label))
+            .when_some(spin_steps, |number, steps| number.on_step(steps))
+            .size_full()
+            .disabled(disabled);
+        let mut arrows = Vec::new();
+        let places: Rc<ArrowPlaces> = Rc::default();
+        let number = match steps {
+            Some(steps) => {
+                let room = steps.room();
+                let value = div()
+                    .debug_selector(|| "native-number-value".into())
+                    .h_full()
+                    .map(|value| if rtl { value.ml(room) } else { value.mr(room) })
+                    .child(input);
+                let number = number.input(value);
+                match &spin {
+                    // The field's own arrows, judged by its number: base
+                    // judges its own by the text.
+                    Some(spin) => {
+                        let (high, low) = at_ends;
+                        let arrow = |up, at_end| Arrow {
+                            spin,
+                            up,
+                            off,
+                            at_end,
+                            places: &places,
+                        };
+                        arrows.push(spin_arrow(&steps, arrow(true, high), rtl));
+                        arrows.push(spin_arrow(&steps, arrow(false, low), rtl));
+                        number.stepper(false).into_any_element()
+                    }
+                    None => {
+                        let down = steps.clone();
+                        number
+                            .increment_button(move |b| steps.letter(b, Placement::Top, rtl))
+                            .decrement_button(move |b| down.letter(b, Placement::Bottom, rtl))
+                            .into_any_element()
+                    }
+                }
+            }
+            None => number.controls_right().input(input).into_any_element(),
+        };
+        let number = match wheel {
+            Some(spin) => div()
+                .relative()
+                .size_full()
+                .child(wheel_steps(spin).absolute().size_full())
+                .child(number)
+                .into_any_element(),
+            None => number,
+        };
+        match spin {
+            Some(spin) => div()
+                .id(("native-spin", spin.entity_id()))
+                .relative()
+                .size_full()
+                .when(!off, |field| {
+                    let (keys, ups, downs) = (spin.clone(), spin.clone(), spin.clone());
+                    keeps_before_deletions(field, &spin)
+                        .key_context(super::keys::SPIN)
+                        .on_key_down(move |event: &gpui::KeyDownEvent, window, cx| {
+                            if keys.update(cx, |spin, cx| spin.key(event, window, cx)) {
+                                cx.stop_propagation();
+                            }
+                        })
+                        .on_action(move |_: &super::keys::SpinLongUp, window, cx| {
+                            ups.update(cx, |spin, cx| spin.long_step(true, window, cx));
+                        })
+                        .on_action(move |_: &super::keys::SpinLongDown, window, cx| {
+                            downs.update(cx, |spin, cx| spin.long_step(false, window, cx));
+                        })
+                })
+                .child(held_arrow(spin.clone(), places).absolute().size_full())
+                .child(number)
+                .children(arrows)
+                .into_any_element(),
+            None => number,
+        }
+    })
+}
+
+/// `field`, round a [`NumberFieldState`]'s text field, keeping its text and
+/// selection before each deletion ([`NumberFieldState::edit_starts`]): in
+/// the capture phase, ahead of the text field's own handling, and putting
+/// the selection back after one the input's validator refused
+/// ([`NumberFieldState::edit_ended`]).
+fn keeps_before_deletions(
+    field: gpui::Stateful<gpui::Div>,
+    spin: &Entity<NumberFieldState>,
+) -> gpui::Stateful<gpui::Div> {
+    use gpui_component::input::{
+        Backspace, Cut, Delete, DeleteToBeginningOfLine, DeleteToEndOfLine, DeleteToNextWordEnd,
+        DeleteToPreviousWordStart,
+    };
+    fn keeps<A: gpui::Action>(
+        field: gpui::Stateful<gpui::Div>,
+        spin: &Entity<NumberFieldState>,
+    ) -> gpui::Stateful<gpui::Div> {
+        let spin = spin.clone();
+        field.capture_action(move |_: &A, window, cx| {
+            spin.update(cx, |spin, cx| spin.edit_starts(cx));
+            let ended = spin.clone();
+            window.defer(cx, move |_, cx| {
+                ended.update(cx, |spin, cx| spin.edit_ended(cx));
+            });
+        })
+    }
+    let field = keeps::<Backspace>(field, spin);
+    let field = keeps::<Delete>(field, spin);
+    let field = keeps::<Cut>(field, spin);
+    let field = keeps::<DeleteToBeginningOfLine>(field, spin);
+    let field = keeps::<DeleteToEndOfLine>(field, spin);
+    let field = keeps::<DeleteToNextWordEnd>(field, spin);
+    keeps::<DeleteToPreviousWordStart>(field, spin)
+}
+
+/// Where a number field's up and down arrows were laid in the frame being
+/// drawn.
+#[derive(Default)]
+struct ArrowPlaces {
+    up: Cell<Option<gpui::Bounds<gpui::Pixels>>>,
+    down: Cell<Option<gpui::Bounds<gpui::Pixels>>>,
+}
+
+impl ArrowPlaces {
+    fn of(&self, up: bool) -> &Cell<Option<gpui::Bounds<gpui::Pixels>>> {
+        if up { &self.up } else { &self.down }
+    }
+
+    /// The arrow under `at`: the up one (`Some(true)`), the down one
+    /// (`Some(false)`) or neither.
+    fn under(&self, at: gpui::Point<gpui::Pixels>) -> Option<bool> {
+        let on = |up: bool| self.of(up).get().is_some_and(|b| b.contains(&at));
+        if on(true) {
+            Some(true)
+        } else if on(false) {
+            Some(false)
+        } else {
+            None
+        }
+    }
+}
+
+/// One arrow of a [`NumberFieldState`] `spin`: the up one or the down one
+/// (`up`), in a field that is disabled (`off`) or not, standing at its end
+/// of the range (`at_end`) or not, its place kept in `places`.
+struct Arrow<'a> {
+    spin: &'a Entity<NumberFieldState>,
+    up: bool,
+    off: bool,
+    at_end: bool,
+    places: &'a Rc<ArrowPlaces>,
+}
+
+/// A [`NumberFieldState`]'s arrow, lettered and placed as [`Steps::letter`]
+/// does, drawn disabled where the field is or where it stands at its end
+/// of the range; a press steps and holds it ([`NumberFieldState::press`]),
+/// and at its end gives the field the focus alone (kde-more.md K243).
+fn spin_arrow(steps: &Steps, arrow: Arrow<'_>, rtl: bool) -> gpui_base::Button {
+    let Arrow {
+        spin,
+        up,
+        off,
+        at_end,
+        places,
+    } = arrow;
+    let (to, id) = if up {
+        (Placement::Top, "increment")
+    } else {
+        (Placement::Bottom, "decrement")
+    };
+    let (press, focus, place) = (spin.clone(), spin.clone(), places.clone());
+    let disabled = off || at_end;
+    steps
+        .letter(gpui_base::Button::new(id), to, rtl)
+        .focusable(false)
+        .disabled(disabled)
+        .when(!disabled, |arrow| {
+            arrow.on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
+                press.update(cx, |spin, cx| spin.press(up, window, cx));
+            })
+        })
+        // A disabled button stops the press in the bubble phase (gpui-base
+        // `button.rs`, `RenderOnce for Button`): the focus is given before.
+        .when(!off && at_end, |arrow| {
+            arrow.capture_any_mouse_down(move |_, window, cx| {
+                focus.update(cx, |spin, cx| spin.focus_field(window, cx));
+            })
+        })
+        .child(
+            canvas(
+                move |bounds, _, _| place.of(up).set(Some(bounds)),
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .size_full(),
+        )
+}
+
+/// What follows the pointer and the button while an arrow of `spin` is
+/// held: a move is handed the arrow under the pointer, `places`'s
+/// ([`NumberFieldState::pointer_over`]), in one listener for both arrows,
+/// as Qt's spin box decides which part the pointer is over; the button
+/// coming up anywhere in the window lets the arrow go. The frame drawing
+/// it keeps the hold alive ([`NumberFieldState::drawn_with`]).
+fn held_arrow(spin: Entity<NumberFieldState>, places: Rc<ArrowPlaces>) -> gpui::Canvas<()> {
+    canvas(
+        |_, _, _| {},
+        move |_, _, window, cx| {
+            let token = Rc::new(());
+            spin.update(cx, |spin, _| spin.drawn_with(&token));
+            let moved = spin.clone();
+            window.on_mouse_event(move |event: &gpui::MouseMoveEvent, phase, window, cx| {
+                let _drawn = &token;
+                if phase == gpui::DispatchPhase::Capture {
+                    let over = places.under(event.position);
+                    moved.update(cx, |spin, cx| spin.pointer_over(over, window, cx));
+                }
+            });
+            window.on_mouse_event(move |_: &gpui::MouseUpEvent, phase, _, cx| {
+                if phase == gpui::DispatchPhase::Capture {
+                    spin.update(cx, |spin, _| spin.release());
+                }
+            });
+        },
+    )
+}
+
+/// A box that hands the wheel turned over it to `spin`, in the capture
+/// phase of the wheel's dispatch, ahead of a scroll area round it, which
+/// moves in that phase (gpui-base `scroll_bounce.rs`), and keeps it there.
+fn wheel_steps(spin: Entity<NumberFieldState>) -> gpui::Canvas<gpui::Hitbox> {
+    canvas(
+        |bounds, window, _| window.insert_hitbox(bounds, gpui::HitboxBehavior::Normal),
+        move |_, hitbox, window, _| {
+            window.on_mouse_event(move |event: &gpui::ScrollEvent, phase, window, cx| {
+                if phase == gpui::DispatchPhase::Capture && hitbox.should_handle_scroll(window) {
+                    spin.update(cx, |spin, cx| spin.wheel(event, window, cx));
+                    cx.stop_propagation();
+                }
+            });
+        },
+    )
+}
+
+/// The labels of a themed text field's context menu, drawn as a
+/// [`super::Menu`] where the menu is not the system's (Linux and the other
+/// systems but macOS and Windows; 0.8.3 spec, the gpui part, G9). English,
+/// as gpui-component's own `en` labels (locales/ui.yml, `Input`), unless
+/// the application sets its own ([`InputMenuLabels::set_global`]):
+/// component's translations are its own, and the rows it builds cannot be
+/// read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct InputMenuLabels {
+    /// "Cut".
+    pub cut: SharedString,
+    /// "Copy".
+    pub copy: SharedString,
+    /// "Paste".
+    pub paste: SharedString,
+    /// "Select All".
+    pub select_all: SharedString,
+    /// "No Guesses Found", a misspelled word's row where the checker has
+    /// none.
+    pub no_guesses: SharedString,
+    /// "Learn Spelling".
+    pub learn_spelling: SharedString,
+    /// "Go to Definition", in a code editor.
+    pub go_to_definition: SharedString,
+    /// "Show Code Actions", in a code editor.
+    pub show_code_actions: SharedString,
+}
+
+impl Default for InputMenuLabels {
+    fn default() -> Self {
+        Self {
+            cut: "Cut".into(),
+            copy: "Copy".into(),
+            paste: "Paste".into(),
+            select_all: "Select All".into(),
+            no_guesses: "No Guesses Found".into(),
+            learn_spelling: "Learn Spelling".into(),
+            go_to_definition: "Go to Definition".into(),
+            show_code_actions: "Show Code Actions".into(),
+        }
+    }
+}
+
+impl gpui::Global for InputMenuLabels {}
+
+macro_rules! label_setters {
+    ($($(#[$doc:meta])* $name:ident;)*) => {
+        $(
+            $(#[$doc])*
+            #[must_use]
+            pub fn $name(mut self, label: impl Into<SharedString>) -> Self {
+                self.$name = label.into();
+                self
+            }
+        )*
+    };
+}
+
+impl InputMenuLabels {
+    label_setters! {
+        /// Sets the label of Cut.
+        cut;
+        /// Sets the label of Copy.
+        copy;
+        /// Sets the label of Paste.
+        paste;
+        /// Sets the label of Select All.
+        select_all;
+        /// Sets the label of the row a misspelled word with no guesses shows.
+        no_guesses;
+        /// Sets the label of Learn Spelling.
+        learn_spelling;
+        /// Sets the label of Go to Definition.
+        go_to_definition;
+        /// Sets the label of Show Code Actions.
+        show_code_actions;
+    }
+
+    /// Makes `labels` the labels of every themed field's menu from its next
+    /// opening.
+    pub fn set_global(cx: &mut App, labels: Self) {
+        cx.set_global(labels);
+    }
+
+    /// The labels set, else the English ones.
+    pub fn global(cx: &App) -> Self {
+        cx.try_global::<Self>().cloned().unwrap_or_default()
+    }
+}
+
+/// The context menu of a themed field where the menu is not the system's
+/// (0.8.3 spec, the gpui part, G9): component's rows, in its order and
+/// enabled as the field allows, lettered from [`InputMenuLabels`], drawn as
+/// a [`super::Menu`] at the pointer.
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+mod field_menu {
+    use std::rc::Rc;
+
+    use gpui::{App, DismissEvent, Entity, Pixels, Point, Subscription, Window};
+    use gpui_base::input::{
+        Copy, CorrectSpelling, Cut, GoToDefinition, InputContextMenuCapabilities, LearnSpelling,
+        Misspelling, NativeMenu, Paste, SelectAll, ToggleCodeActions,
+    };
+
+    use super::super::menu::{Leaving, popup_at, vanishing_at};
+    use super::super::{Menu, MenuBuilder, MenuItem};
+    use super::{InputMenuLabels, MenuRows};
+
+    /// The rows component's field menu holds, in its order and enabled as
+    /// it enables them (gpui-component input.rs, `spelling_context_menu` and
+    /// `default_context_menu`), lettered from `labels`: a misspelled word's
+    /// guesses (or "No Guesses Found", disabled) and "Learn Spelling"; a
+    /// code editor's "Go to Definition" and "Show Code Actions"; Cut, Copy,
+    /// Paste; Select All.
+    pub(super) fn rows(
+        b: MenuBuilder,
+        labels: &InputMenuLabels,
+        found: Option<&Misspelling>,
+        capabilities: &InputContextMenuCapabilities,
+    ) -> MenuBuilder {
+        let b = match found {
+            Some(found) => {
+                let b = if found.guesses.is_empty() {
+                    b.item(
+                        MenuItem::new(labels.no_guesses.clone())
+                            .action(Box::new(LearnSpelling))
+                            .disabled(true),
+                    )
+                } else {
+                    b
+                };
+                found
+                    .guesses
+                    .iter()
+                    .fold(b, |b, guess| {
+                        b.item(
+                            MenuItem::new(guess.clone()).action(Box::new(CorrectSpelling {
+                                replacement: guess.clone(),
+                            })),
+                        )
+                    })
+                    .separator()
+                    .item(
+                        MenuItem::new(labels.learn_spelling.clone())
+                            .action(Box::new(LearnSpelling)),
+                    )
+                    .separator()
+            }
+            None => b,
+        };
+        let enabled = !capabilities.is_disabled();
+        let editable = enabled && !capabilities.is_readonly();
+        let b = if capabilities.is_code_editor() {
+            b.item(
+                MenuItem::new(labels.go_to_definition.clone())
+                    .action(Box::new(GoToDefinition))
+                    .disabled(!(enabled && capabilities.has_definition())),
+            )
+            .item(
+                MenuItem::new(labels.show_code_actions.clone())
+                    .action(Box::new(ToggleCodeActions))
+                    .disabled(!(editable && capabilities.has_code_actions())),
+            )
+            .separator()
+        } else {
+            b
+        };
+        b.item(
+            MenuItem::new(labels.cut.clone())
+                .action(Box::new(Cut))
+                .disabled(!(editable && capabilities.is_copyable())),
+        )
+        .item(
+            MenuItem::new(labels.copy.clone())
+                .action(Box::new(Copy))
+                .disabled(!capabilities.is_copyable()),
+        )
+        .item(
+            MenuItem::new(labels.paste.clone())
+                .action(Box::new(Paste))
+                .disabled(!editable),
+        )
+        .separator()
+        .item(MenuItem::new(labels.select_all.clone()).action(Box::new(SelectAll)))
+    }
+
+    /// What gpui-base calls on a right click on the field, with the input
+    /// released (`InputBaseState::on_context_menu`).
+    pub(super) type Handler =
+        Rc<dyn Fn(NativeMenu, InputContextMenuCapabilities, Point<Pixels>, &mut Window, &mut App)>;
+
+    /// The field's open menu and where it opened.
+    #[derive(Default)]
+    pub(super) struct Open {
+        menu: Option<(Entity<Menu>, Point<Pixels>, Subscription)>,
+        leaving: Leaving<Point<Pixels>>,
+    }
+
+    /// The handler that opens the menu, kept in `open`, with the misspelled
+    /// word `misspelling` reads where there is one, its rows as the
+    /// application's `own` leaves them.
+    pub(super) fn handler(
+        open: Entity<Open>,
+        own: Option<MenuRows>,
+        misspelling: impl Fn(&App) -> Option<gpui_base::input::Misspelling> + 'static,
+    ) -> Handler {
+        Rc::new(move |_, capabilities, at, window, cx| {
+            let found = misspelling(cx);
+            let labels = InputMenuLabels::global(cx);
+            let fields = rows(MenuBuilder::new(), &labels, found.as_ref(), &capabilities);
+            let built = match &own {
+                Some(own) => own(fields, window, cx),
+                None => fields,
+            };
+            if built.is_empty() {
+                return;
+            }
+            let menu = Menu::build(window, cx, |_| built);
+            let held = open.clone();
+            let closed = window.subscribe(&menu, cx, move |_, _: &DismissEvent, _, cx| {
+                held.update(cx, |open, cx| {
+                    if let Some((menu, at, _)) = open.menu.take() {
+                        open.leaving.add(menu, at, cx);
+                    }
+                    cx.notify();
+                });
+            });
+            open.update(cx, |open, cx| {
+                open.menu = Some((menu, at, closed));
+                cx.notify();
+            });
+        })
+    }
+
+    /// The layers of the menus that vanish and of the open one.
+    pub(super) fn drawn(open: &Entity<Open>, cx: &App) -> Vec<gpui::AnyElement> {
+        let open = open.read(cx);
+        let mut layers = vanishing_at(&open.leaving, cx);
+        if let Some((menu, at, _)) = &open.menu {
+            layers.push(popup_at(menu.clone(), *at, cx));
+        }
+        layers
+    }
+}
+
+/// The field `build` gives, over `state`, framed and ringed as `kind`'s
+/// part at its state, its editor's style and decorations set by a `canvas`
+/// before it. `build` is handed the colours to letter the field with, or
+/// `None` where it is drawn as component's own; where `apart`, the
+/// placeholder the field draws itself ([`placeholder_apart`]).
+fn layered<S: FieldState>(
+    state: &Entity<S>,
+    kind: Kind,
+    own: Own,
+    apart: bool,
+    window: &mut Window,
+    cx: &mut App,
+    build: impl FnOnce(Option<&Letters>) -> AnyElement,
+) -> AnyElement {
+    let disabled = own.disabled;
+    let id = ElementId::from(("native-text-field", state.entity_id()));
+    let read = state.read(cx);
+    let off = disabled || read.is_off();
+    let focused = !off && read.selection_focused(window, cx);
+    // A masked field draws no decoration (gpui-base): its whole text takes
+    // the selected text's colour while all of it is selected (*Open* 12).
+    let masked_all = focused && !read.selected().is_empty() && read.masked_all_selected();
+    let empty = read.shows_placeholder();
+    let seen = focus_seen((id.clone(), "focus-visible"), focused, window, cx);
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let (menu_handler, menu) = {
+        let open = window.use_keyed_state((id.clone(), "context-menu"), cx, |_, _| {
+            field_menu::Open::default()
+        });
+        let read = state.downgrade();
+        let handler = field_menu::handler(open.clone(), own.menu, move |cx| {
+            read.upgrade().and_then(|s| s.read(cx).misspelling(cx))
+        });
+        (handler, field_menu::drawn(&open, cx))
+    };
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    let menu: Vec<AnyElement> = Vec::new();
+    let Some(theme) = ThemeSource::of(cx) else {
+        return build(None);
+    };
+    let ThemeSource::Next(r) = theme;
+    let at = if off {
+        WidgetState::DISABLED
+    } else {
+        seen.map_or(WidgetState::NONE, focus_state)
+    };
+    if !kind.frames(r) {
+        return build(None);
+    }
+    let Ok(frame) = PartFrame::answering(
+        (id.clone(), "field"),
+        &FrameParts::of(at, |s| kind.part(r, s)),
+        kind.home(),
+    ) else {
+        return build(None);
+    };
+    let frame = frame.fading(Fading::of(r, at, move |r, s| kind.part(r, s)));
+    let ring: Option<FocusRing> = seen.and_then(|by_key| {
+        theme.ring(
+            by_key,
+            OwnTrigger::AnyFocus,
+            move |r, s| kind.part(r, s),
+            kind.rings(),
+        )
+    });
+    let mut letters = Letters::of(r, kind, at, empty);
+    if masked_all {
+        letters.text = Some(letters.selected);
+    }
+    let mut style = letters.style(cx);
+    // gpui-base draws its placeholder in the style's muted colour, halved
+    // in a disabled field (`input/base/element.rs`, `TextElement::prepaint`):
+    // the field draws it there itself, and gpui-base none.
+    let drawn_apart = state.read(cx).placeholder_apart().filter(|_| apart);
+    letters.apart = drawn_apart.map(|placeholder| {
+        let colour = style.muted_foreground;
+        style.muted_foreground = gpui::transparent_black();
+        (placeholder, if off { colour.opacity(0.5) } else { colour })
+    });
+    let selected = letters.selected;
+    let field = build(Some(&letters));
+    let state = state.clone();
+    let editor = canvas(
+        move |_, window, cx| {
+            state.update(cx, |s, cx| {
+                s.restyle(style);
+                // After component's `Input::render`, which sets its own
+                // handler on every frame (input.rs, `Input::render`).
+                #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+                s.menu_on_right_click(menu_handler);
+                let mut all = own.decorations;
+                let range = s.selected();
+                if s.selection_focused(window, cx) && !range.is_empty() {
+                    all.push(TextDecoration::new(
+                        range,
+                        HighlightStyle {
+                            color: Some(selected),
+                            ..HighlightStyle::default()
+                        },
+                    ));
+                }
+                s.decorate(all, cx);
+            });
+        },
+        |_, (), _, _| {},
+    )
+    .absolute()
+    .size_0();
+    let framed = frame
+        .relative()
+        .flex()
+        .child(editor)
+        .child(div().flex_1().min_w_0().child(field))
+        .children(menu);
+    finished(framed, r, kind, off, ring, window)
+}
+
+/// gpui-base's time field over `state` in `input.field`'s frame, ringed as
+/// a text field; gpui-component's own where the frame cannot be drawn.
+fn time_field(
+    state: &Entity<TimeFieldState>,
+    disabled: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let kind = Kind::Line;
+    let id = ElementId::from(("native-time-field", state.entity_id()));
+    let focused = !disabled && state.read(cx).focus_handle(cx).is_focused(window);
+    let seen = focus_seen((id.clone(), "focus-visible"), focused, window, cx);
+    let upstream = |state| {
+        gpui_component::time_field::TimeField::new(state)
+            .disabled(disabled)
+            .into_any_element()
+    };
+    let Some(theme) = ThemeSource::of(cx) else {
+        return upstream(state);
+    };
+    let ThemeSource::Next(r) = theme;
+    let at = if disabled {
+        WidgetState::DISABLED
+    } else {
+        seen.map_or(WidgetState::NONE, focus_state)
+    };
+    let parts = FrameParts::of(at, |s| kind.part(r, s));
+    let frame = PartFrame::answering((id.clone(), "field"), &parts, kind.home())
+        .ok()
+        .map(|frame| frame.fading(Fading::of(r, at, move |r, s| kind.part(r, s))));
+    let (Some(frame), Ok(refinement)) =
+        (frame.filter(|_| kind.frames(r)), crate::geometry::input(r))
+    else {
+        return upstream(state);
+    };
+    let ring = seen.and_then(|by_key| {
+        theme.ring(
+            by_key,
+            OwnTrigger::AnyFocus,
+            move |r, s| kind.part(r, s),
+            kind.rings(),
+        )
+    });
+    let chosen = crate::hsla(r.colors.text_selection.background);
+    let chosen_text = crate::hsla(r.colors.text_selection.foreground);
+    let mut field = gpui_base::TimeField::new(id.clone(), state)
+        .disabled(disabled)
+        .font_features(tabular_figures())
+        .render_segment(move |segment, state, _, _| {
+            segment
+                .when(state.segment() == TimeSegment::Period, |segment| {
+                    segment.ml_1()
+                })
+                .when(state.is_selected(), |segment| {
+                    segment.bg(chosen).text_color(chosen_text)
+                })
+                .into_any_element()
+        });
+    field.style().refine(&refinement);
+    let text = kind.text(r, at);
+    let field = field
+        .flex()
+        .w_full()
+        .items_center()
+        .border_color(gpui::transparent_black())
+        .when_some(crate::text_color_of(&text), |field, colour| {
+            field.text_color(colour)
+        });
+    let row = TextRow::of(&r.input, &text);
+    let field = on_row(field, &refinement, Laid::Text, row);
+    let framed = frame
+        .relative()
+        .flex()
+        .child(div().flex_1().min_w_0().child(field));
+    finished(framed, r, kind, disabled, ring, window)
+}
+
+/// Digits of equal width (OpenType `tnum`), as gpui-component sets its time
+/// field (`time/time_field.rs`): a digit changed moves no other.
+fn tabular_figures() -> gpui::FontFeatures {
+    #[cfg(feature = "gpui-fast")]
+    {
+        gpui::FontFeatures::new(gpui::FontFeatureTag::new(*b"tnum").map(|tag| (tag, 1)))
+    }
+    #[cfg(not(feature = "gpui-fast"))]
+    {
+        gpui::FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)]))
+    }
+}
+
+/// A field in its frame with the ring round it, or, disabled, faded.
+fn finished(
+    framed: PartFrame,
+    r: &ResolvedTheme,
+    kind: Kind,
+    off: bool,
+    ring: Option<FocusRing>,
+    window: &mut Window,
+) -> AnyElement {
+    // A disabled field faded once, as a whole: an element opacity reaches
+    // every quad, glyph and path painted inside it (gpui `window.rs`,
+    // `with_element_opacity`), component's prefix, suffix and buttons too.
+    let fade = kind.disabled_opacity(r).filter(|fade| off && *fade < 1.0);
+    if let Some(fade) = fade {
+        return div()
+            .flex()
+            .opacity(fade)
+            .child(framed.flex_grow_1())
+            .into_any_element();
+    }
+    match ring {
+        Some(ring) => ring.draw(framed, window).into_any_element(),
+        None => framed.into_any_element(),
+    }
+}

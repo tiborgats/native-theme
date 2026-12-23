@@ -11,20 +11,20 @@ use gpui::{
 use gpui_base::{LogicalStyledExt as _, Switch as BaseSwitch, SwitchThumb, SwitchTrack, spring};
 use gpui_component::{ActiveTheme as _, Disableable as _, FocusableExt as _, StyledExt as _};
 
-use super::{Part, PartBounds, ThemeSource, faded, finite, length, over, part_bounds};
+use super::frame::FramePointer;
+
+use super::{
+    FrameParts, Part, PartBounds, PartFrame, ThemeSource, faded, finite, length, over, part_bounds,
+};
 use crate::{
     Mapped, Unmapped, fill, hsla, radius, state_fill_of, stated, text_color, text_color_of,
 };
 
 /// The space between the track and the label where the theme states no
-/// `switch.label_gap`: gpui-component's own, `gap_2` (switch.rs:247).
+/// `switch.label_gap`: gpui-component's own, `gap_2` (switch.rs:263).
 pub(super) const LABEL_GAP: gpui::Rems = rems(0.5);
 
 type ChangeHandler = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
-
-/// The group name the track's hover style listens to: the whole row is the
-/// control the pointer hovers.
-const HOVER_GROUP: &str = "native-theme-switch";
 
 /// What a switch paints, per state, from `SwitchWidget`
 /// (`docs/archive/todo_gpui-widgets-spec.md` §2.3).
@@ -58,19 +58,29 @@ pub struct SwitchLook {
     /// or no `switch.track(NONE).stroke.width` (docs/platform-facts.md §2.21).
     pub track_border: Option<Hsla>,
     /// The track outline's width: `switch.track(NONE).stroke.width`, 0 where
-    /// [`track_border`](Self::track_border) is `None`.
+    /// [`track_border`](Self::track_border) is `None`; the widest side's
+    /// where the theme states the line on some sides only.
     pub track_border_width: Pixels,
+    /// The track outline's width on each side, top, right, bottom, left,
+    /// where the theme states it per side and the sides differ; `None` where
+    /// `track_border_width` is every side's.
+    pub track_border_sides: Option<[Pixels; 4]>,
     /// The thumb's colour: `switch.thumb(CHECKED).fill`, off
     /// `switch.thumb(NONE).fill`, disabled `switch.thumb(DISABLED)`'s and
     /// `(DISABLED|CHECKED)`'s.
     pub thumb_color: Hsla,
     /// The thumb's outline, drawn inside it: `switch.thumb`'s stroke colour at
-    /// rest; `None` where the theme states no colour or no
+    /// the switch's state; `None` where the theme states no colour or no
     /// `switch.thumb(NONE).stroke.width`.
     pub thumb_border: Option<Hsla>,
     /// The thumb outline's width: `switch.thumb(NONE).stroke.width`, 0 where
-    /// [`thumb_border`](Self::thumb_border) is `None`.
+    /// [`thumb_border`](Self::thumb_border) is `None`; the widest side's
+    /// where the theme states the line on some sides only.
     pub thumb_border_width: Pixels,
+    /// The thumb outline's width on each side, top, right, bottom, left,
+    /// where the theme states it per side and the sides differ; `None` where
+    /// `thumb_border_width` is every side's.
+    pub thumb_border_sides: Option<[Pixels; 4]>,
     /// The label's colour: `switch.label`'s at the switch's state, else the
     /// window's text, `colors.window.foreground`, and disabled
     /// `colors.window.foreground_muted`, as gpui-component letters it
@@ -191,11 +201,13 @@ impl SwitchLook {
                     )?,
                     track_border_width: outline_width(&track, "switch.track(NONE).stroke.width")?,
                     thumb_border: outline_color(
-                        &thumb,
-                        at_rest(
+                        &s.thumb(state),
+                        at([
                             "switch.thumb(NONE).stroke.color",
                             "switch.thumb(CHECKED).stroke.color",
-                        ),
+                            "switch.thumb(DISABLED).stroke.color",
+                            "switch.thumb(DISABLED|CHECKED).stroke.color",
+                        ]),
                     )?,
                     thumb_border_width: outline_width(
                         &s.thumb(WidgetState::NONE),
@@ -203,16 +215,10 @@ impl SwitchLook {
                     )?,
                     label,
                     label_gap,
-                    track_width: stated(track.min_size[0], "switch.track(NONE).min_size[0]")?,
-                    track_height: stated(track.min_size[1], "switch.track(NONE).min_size[1]")?,
+                    track_width: track.min_size[0],
+                    track_height: track.min_size[1],
                     track_radius: radius(&track, "switch.track(NONE).corners")?,
-                    thumb_diameter: stated(
-                        thumb.min_size[0],
-                        at_rest(
-                            "switch.thumb(NONE).min_size[0]",
-                            "switch.thumb(CHECKED).min_size[0]",
-                        ),
-                    )?,
+                    thumb_diameter: thumb.min_size[0],
                     disabled_opacity: s.disabled_opacity,
                 },
                 disabled,
@@ -223,16 +229,21 @@ impl SwitchLook {
 
     fn from_reads(s: &SwitchReads, disabled: bool) -> Option<Self> {
         let hover_track = (!disabled).then(|| s.hover.unwrap_or(s.base));
-        let outline = |colour: Option<Hsla>, width: Option<f32>| match colour.zip(width) {
-            Some((colour, width)) => length(width).map(|width| (Some(colour), width)),
-            None => Some((None, px(0.))),
+        let outline = |colour: Option<Hsla>, widths: Option<[f32; 4]>| match colour.zip(widths) {
+            Some((colour, widths)) => {
+                super::line_widths(widths).map(|(width, sides)| (Some(colour), width, sides))
+            }
+            None => Some((None, px(0.), None)),
         };
-        let (track_border, track_border_width) = outline(s.track_border, s.track_border_width)?;
-        let (thumb_border, thumb_border_width) = outline(s.thumb_border, s.thumb_border_width)?;
-        let track_height = length(s.track_height)?;
-        let thumb = length(s.thumb_diameter)?;
+        let (track_border, track_border_width, track_border_sides) =
+            outline(s.track_border, s.track_border_width)?;
+        let (thumb_border, thumb_border_width, thumb_border_sides) =
+            outline(s.thumb_border, s.thumb_border_width)?;
+        let [upstream_width, upstream_height] = UPSTREAM_TRACK;
+        let track_height = length(s.track_height.unwrap_or(upstream_height))?;
+        let thumb = length(s.thumb_diameter.unwrap_or(UPSTREAM_THUMB))?;
         Some(Self {
-            track_width: length(s.track_width)?,
+            track_width: length(s.track_width.unwrap_or(upstream_width))?,
             track_height,
             track_radius: length(s.track_radius)?,
             thumb,
@@ -242,9 +253,11 @@ impl SwitchLook {
             hover_track,
             track_border,
             track_border_width,
+            track_border_sides,
             thumb_color: s.thumb,
             thumb_border,
             thumb_border_width,
+            thumb_border_sides,
             label: s.label,
             label_gap: s.label_gap,
             opacity: super::disabled_opacity_of(disabled, s.disabled_opacity),
@@ -486,9 +499,9 @@ impl SwitchLook {
 /// where `switch.label(NONE)` states it, else gpui-component's own (spec
 /// §10, rule 0): its switch's label sets no family, weight or slant, so
 /// the window's stand, and is `input_text_size(Size::Medium)`, `text_sm`
-/// (gpui-component 0.10.0 switch.rs, `Switch::render`). One line
-/// `typography.line_height_multiplier` tall, as the theme-drawn checkbox's
-/// label.
+/// (gpui-component 0.10.0 switch.rs, `Switch::render`). One line tall, as
+/// the theme-drawn checkbox's label: the line `switch.label(NONE)` states,
+/// else `typography.line_height_multiplier` times its size.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct SwitchLabelFont {
@@ -500,8 +513,14 @@ pub struct SwitchLabelFont {
     pub weight: Option<gpui::FontWeight>,
     /// `switch.label(NONE).style`, where stated.
     pub style: Option<gpui::FontStyle>,
-    /// `typography.line_height_multiplier`, a multiple of the size.
+    /// `typography.line_height_multiplier`, a multiple of the size, where
+    /// the label states no line of its own.
     pub line_height: f32,
+    /// `switch.label(NONE).line_height` in logical pixels, where stated.
+    pub line: Option<Pixels>,
+    /// `switch.label(NONE).line_gap` in logical pixels, where stated and
+    /// not 0: what stands between two lines of the label.
+    pub line_gap: Option<Pixels>,
 }
 
 impl SwitchLabelFont {
@@ -547,12 +566,17 @@ impl SwitchLabelFont {
             weight: has(TextStated::WEIGHT).then(|| gpui::FontWeight(f32::from(text.weight))),
             style,
             line_height,
+            line: crate::stated_line(text).map(px),
+            line_gap: super::paragraph::line_gap(text),
         })
     }
 
     /// The text of a label in this font, one line tall.
     fn text(&self) -> gpui::Div {
-        let text = div().line_height(gpui::relative(self.line_height));
+        let text = match self.line {
+            Some(line) => div().line_height(line),
+            None => div().line_height(gpui::relative(self.line_height)),
+        };
         let mut text = match self.size {
             Some(size) => text.text_size(size),
             None => text.text_sm(),
@@ -580,58 +604,72 @@ struct SwitchReads {
     hover: Option<Hsla>,
     thumb: Hsla,
     track_border: Option<Hsla>,
-    track_border_width: Option<f32>,
+    track_border_width: Option<[f32; 4]>,
     thumb_border: Option<Hsla>,
-    thumb_border_width: Option<f32>,
+    thumb_border_width: Option<[f32; 4]>,
     label: Hsla,
     label_gap: Option<Pixels>,
-    track_width: f32,
-    track_height: f32,
+    /// `None` where the theme states none: gpui-component's own,
+    /// [`UPSTREAM_TRACK`].
+    track_width: Option<f32>,
+    track_height: Option<f32>,
     track_radius: f32,
-    thumb_diameter: f32,
+    /// `None` where the theme states none: gpui-component's own,
+    /// [`UPSTREAM_THUMB`].
+    thumb_diameter: Option<f32>,
     disabled_opacity: Option<f32>,
 }
+
+/// gpui-component's own track, width and height, at its default
+/// `Size::Medium` (gpui-component 1.0.0 switch.rs:209), where the theme
+/// states none.
+const UPSTREAM_TRACK: [f32; 2] = [36., 20.];
+
+/// gpui-component's own thumb at its default `Size::Medium`
+/// (gpui-component 1.0.0 switch.rs:214), where the theme states none.
+const UPSTREAM_THUMB: f32 = 16.;
 
 /// A part's stroke colour, where stated as one stroke; `None` where it has
 /// none or the theme states none (no outline, as gpui-component's switch
 /// draws none).
 fn outline_color(part: &native_theme::PartStyle, home: &'static str) -> Mapped<Option<Hsla>> {
-    use native_theme::{PartStated, Stroke};
-    if !part.stated.contains(PartStated::STROKE) {
-        return Ok(None);
-    }
-    match &part.stroke.prevailing() {
-        Stroke::None => Ok(None),
-        Stroke::Uniform { color, .. } => Ok(Some(hsla(*color))),
-        _ => Err(Unmapped(home)),
-    }
+    Ok(outline(part, home)?.map(|(color, _)| color))
 }
 
-/// A part's stroke width, where stated as one stroke; `None` where it has
-/// none or the theme states none.
-fn outline_width(part: &native_theme::PartStyle, home: &'static str) -> Mapped<Option<f32>> {
+/// A part's stroke width on each side, top, right, bottom, left, where
+/// stated as one stroke or as a line of one colour on some sides; `None`
+/// where it has none or the theme states none.
+fn outline_width(part: &native_theme::PartStyle, home: &'static str) -> Mapped<Option<[f32; 4]>> {
+    Ok(outline(part, home)?.map(|(_, widths)| widths))
+}
+
+/// A part's stroke as [`crate::control_line`] reads it, where stated and
+/// not stated as none.
+fn outline(part: &native_theme::PartStyle, home: &'static str) -> Mapped<Option<(Hsla, [f32; 4])>> {
     use native_theme::{PartStated, Stroke};
-    if !part.stated.contains(PartStated::STROKE) {
+    if !part.stated.contains(PartStated::STROKE) || matches!(part.stroke.prevailing(), Stroke::None)
+    {
         return Ok(None);
     }
-    match &part.stroke.prevailing() {
-        Stroke::None => Ok(None),
-        Stroke::Uniform { width, .. } => Ok(Some(*width)),
-        _ => Err(Unmapped(home)),
-    }
+    crate::control_line(part, home).map(Some)
 }
 
 /// A switch whose track, thumb and states are `SwitchWidget`'s
 /// (`docs/archive/todo_gpui-widgets-spec.md` §2.3),
-/// on gpui-base's headless `Switch`: click, Enter and Space toggle it, a
-/// disabled one is inert, and it reports itself as a switch with its toggled
-/// state. The thumb travels on gpui-component's spring (switch.rs:216-225).
+/// on gpui-base's headless `Switch`: a click and Space, on its release,
+/// toggle it, Enter goes on to the dialog as on the platform, a disabled one
+/// is inert, and it reports itself as a switch with its toggled state. The
+/// thumb slides over `switch.thumb`'s `transition` at the state it goes to
+/// (kde-more.md K54), at once where its curve cannot be drawn, and where the
+/// theme states none on gpui-component's spring (switch.rs:228-241).
+/// The track's and the thumb's lines are also those the theme states with the
+/// pointer on the row and with the keyboard's focus (kde.md D39).
 /// While focused, the track draws the theme's focus ring
 /// (`focus_ring.stroke`'s colour and width and `focus_ring.offset`,
 /// as the other theme-drawn controls draw it): for a focus that followed a
 /// key press where the theme says keyboard only or states no trigger, on any
 /// focus where it says always; where gpui-component's switch draws its own
-/// (switch.rs:280-283).
+/// (switch.rs:304-307).
 ///
 /// It is laid out from the start edge of the layout direction
 /// (`LayoutDirection::global`), the right in a right-to-left layout, as
@@ -666,7 +704,7 @@ pub struct Switch {
 impl Switch {
     /// A new switch, off: a tab stop at index 0, as gpui-base's
     /// (switch.rs:256-257), that draws the focus ring, as gpui-component's
-    /// (switch.rs:49-51).
+    /// (switch.rs:51-53).
     #[must_use]
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
@@ -800,9 +838,11 @@ impl Switch {
         let ThemeSource::Next(r) = theme;
         // One line of the label's font, the line box the model states,
         // centred on the track -- where gpui-component makes the line box the
-        // track's height (switch.rs:301): `switch.label(NONE)`'s
+        // track's height (switch.rs:329): `switch.label(NONE)`'s
         // ([`SwitchLabelFont`]).
-        let text = SwitchLabelFont::of(r).ok().map(|font| font.text());
+        let text = SwitchLabelFont::of(r)
+            .ok()
+            .map(|font| (font.text(), font.line_gap));
         // Where the theme places the label (0.8.0 spec §5, the switch's
         // label): before the track where `switch.label_side` says leading,
         // else after it, gpui-component's own side (gpui-component 0.10.0
@@ -811,18 +851,36 @@ impl Switch {
         // says so, else together at the gap, as gpui-component keeps them.
         let leading = r.switch.label_side == Some(native_theme::LabelSide::Leading);
         let stretches = r.switch.label_gap_stretches == Some(true);
-        let (Some(look), Some(ground), Some(text)) = (looks, ground, text) else {
+        let (Some(look), Some(ground), Some((text, line_gap))) = (looks, ground, text) else {
             return Err(Box::new(self));
         };
+        let fades = look.opacity < 1.;
         let look = look.faded_over(ground);
         let observer = self.observer.as_ref();
-        let thumb_left = spring(
-            (self.id.clone(), "thumb"),
-            look.thumb_left(checked),
-            cx.theme().motion_tokens().spring_move,
-            window,
-            cx,
-        );
+        // The thumb slides over `switch.thumb`'s transition at the state it
+        // goes to (K54), at once where its curve cannot be drawn, as the
+        // check box's mark; where none is stated, on gpui-component's spring.
+        let at = super::checked_disabled(checked, disabled);
+        let thumb = r.switch.thumb(at);
+        let motion = thumb
+            .transition
+            .map(|_| super::frame::Motion::of_part(&thumb).flatten());
+        let thumb_left = match motion {
+            Some(motion) => gpui_base::transition(
+                (self.id.clone(), "thumb-slide"),
+                look.thumb_left(checked),
+                super::frame::Motion::policy(motion),
+                window,
+                cx,
+            ),
+            None => spring(
+                (self.id.clone(), "thumb"),
+                look.thumb_left(checked),
+                cx.theme().motion_tokens().spring_move,
+                window,
+                cx,
+            ),
+        };
         // The switch's own focus handle, handed to the base switch as its one
         // tab stop (gpui-base switch.rs, `Switch::track_focus`), so the track
         // knows when to draw the ring -- the `Checkbox` pattern.
@@ -850,13 +908,24 @@ impl Switch {
                     super::RingHomes::SWITCH,
                 )
             });
-        let track = self.track(&look, ring, thumb_left, window, cx);
+        // The whole row is the control the pointer hovers.
+        let pointer = FramePointer::default();
+        let state = at | seen.map_or(native_theme::WidgetState::NONE, super::focus_state);
+        let slides = (thumb_left != look.thumb_left(checked)).then_some((disabled, ground));
+        let frames = ThemeSource::of(cx).and_then(|ThemeSource::Next(r)| {
+            Frames::of(r, &look, state, fades, &pointer, slides).ok()
+        });
+        let Some(frames) = frames else {
+            return Err(Box::new(self));
+        };
+        let track = self.track(&look, frames, ring, thumb_left, window, cx);
         Ok(BaseSwitch::new(self.id)
             .checked(checked)
             .disabled(self.disabled)
             .track_focus(&focus_handle)
             .tab_stop(self.tab_stop)
             .tab_index(self.tab_index)
+            .map(super::checkbox::space_only)
             .when_some(
                 self.accessibility_label.or_else(|| self.label.clone()),
                 |switch, label| switch.accessibility_label(label),
@@ -865,7 +934,8 @@ impl Switch {
                 switch.on_change(move |next, _, window, cx| on_change(&next, window, cx))
             })
             .debug_selector(|| "native-switch-row".into())
-            .group(HOVER_GROUP)
+            .relative()
+            .child(super::frame::pointer_area(&pointer))
             .flex_row_dir(cx)
             .items_center()
             .map(|row| match look.label_gap {
@@ -875,14 +945,14 @@ impl Switch {
             .when(stretches, |row| row.justify_between())
             .opacity(look.opacity)
             // The caller's style, refined onto the row after the widget's
-            // own, as gpui-component refines its checkbox's (checkbox.rs:294);
-            // its switch refines it onto a box round the row (switch.rs:228).
+            // own, as gpui-component refines its checkbox's (checkbox.rs:349);
+            // its switch refines it onto a box round the row (switch.rs:244).
             .refine_style(&self.style)
             .map(|row| {
                 let label = self.label.map(|label| {
                     text.text_color(look.label)
                         .debug_selector(|| "native-switch-label".into())
-                        .child(label)
+                        .child(super::paragraph::paragraph(label, line_gap))
                         .children(observer.map(|o| part_bounds(Part::Label, o, px(0.))))
                 });
                 if leading {
@@ -894,13 +964,111 @@ impl Switch {
     }
 }
 
+/// The track's and the thumb's boxes: the fill and the line of each as its
+/// part states them, the fill ending under the line as the stroke's
+/// alignment says.
+pub(super) struct Frames {
+    track: PartFrame,
+    thumb: PartFrame,
+    /// While the thumb slides: the checked track's fill, laid from the
+    /// track's leading end to the thumb's far edge, and the track's line
+    /// over it.
+    slide: Option<(PartFrame, PartFrame)>,
+}
+
+impl Frames {
+    /// The frames of a switch at `state`, filled as `look` says and, where
+    /// it `fades` over its ground, lined so too; else in the lines the parts
+    /// state, hovered with the pointer over `pointer`'s hitbox. The thumb is
+    /// round, the track rounded as `look` says. No colour is mixed on its
+    /// way: `switch.thumb`'s transition moves the thumb and nothing else
+    /// (kde-more.md K190). While it `slides` (with the switch's disabled
+    /// flag and its ground), the track is filled as an unchecked one and
+    /// the checked one's fill lies over it up to the thumb, the line the
+    /// state's over both.
+    fn of(
+        r: &native_theme::ResolvedTheme,
+        look: &SwitchLook,
+        state: native_theme::WidgetState,
+        fades: bool,
+        pointer: &FramePointer,
+        slides: Option<(bool, Hsla)>,
+    ) -> Mapped<Self> {
+        use native_theme::{Corners, PartStated, PartStyle, WidgetState};
+        let parts = |part: &dyn Fn(WidgetState) -> PartStyle, radius: f32| {
+            FrameParts::pointed(state, |state| {
+                let mut part = part(state);
+                part.corners = Corners::uniform(radius);
+                part.stated |= PartStated::CORNERS;
+                part.transition = None;
+                part
+            })
+        };
+        let track = parts(&|s| r.switch.track(s), f32::from(look.track_radius));
+        let thumb = parts(&|s| r.switch.thumb(s), f32::from(look.thumb) / 2.);
+        let hovered = look.hover_track.unwrap_or(look.track);
+        let frame = |id: &'static str, parts, home, fills, line: Option<Hsla>| {
+            let frame = PartFrame::answering(id, parts, home)?
+                .filled(fills)
+                .sharing(pointer);
+            Ok(match line.filter(|_| fades) {
+                Some(line) => frame.lined(|_| line),
+                None => frame,
+            })
+        };
+        let thumb = frame(
+            "thumb-frame",
+            &thumb,
+            "switch.thumb",
+            [look.thumb_color; 3],
+            look.thumb_border,
+        )?;
+        let Some((disabled, ground)) = slides else {
+            return Ok(Self {
+                track: frame(
+                    "track-frame",
+                    &track,
+                    "switch.track",
+                    [look.track, hovered, hovered],
+                    look.track_border,
+                )?,
+                thumb,
+                slide: None,
+            });
+        };
+        let fills = |checked: bool| -> Mapped<[Hsla; 3]> {
+            let look = SwitchLook::of(r, checked, disabled)?.faded_over(ground);
+            let hovered = look.hover_track.unwrap_or(look.track);
+            Ok([look.track, hovered, hovered])
+        };
+        let clear = gpui::transparent_black();
+        let fill = |id, fills| frame(id, &track, "switch.track", fills, None);
+        Ok(Self {
+            track: fill("track-frame", fills(false)?)?.lined(|_| clear),
+            thumb,
+            slide: Some((
+                fill("track-checked-fill", fills(true)?)?.lined(|_| clear),
+                frame(
+                    "track-line",
+                    &track,
+                    "switch.track",
+                    [clear; 3],
+                    look.track_border,
+                )?,
+            )),
+        })
+    }
+}
+
 impl Switch {
-    /// The track in `look`, its thumb `thumb_left` from its start edge, and
-    /// `ring` over it: the focus ring, while focused (a focus the theme
-    /// rings, `ThemeSource::ring`), enabled, and told to (`focus_ring`).
+    /// The track in `look` and `frames`, its thumb `thumb_left` from its
+    /// start edge, and `ring` over it: the focus ring, while focused (a
+    /// focus the theme rings, `ThemeSource::ring`), enabled, and told to
+    /// (`focus_ring`).
     pub(super) fn track(
         &self,
         look: &SwitchLook,
+        frames: Frames,
         ring: Option<super::FocusRing>,
         thumb_left: Pixels,
         window: &Window,
@@ -915,28 +1083,30 @@ impl Switch {
             .w(look.track_width)
             .h(look.track_height)
             .rounded(look.track_radius)
-            .bg(look.track)
-            .when_some(look.hover_track, |track, hover| {
-                track.group_hover(HOVER_GROUP, move |style| style.bg(hover))
-            })
             .debug_selector(|| "native-switch-track".into())
-            // The outline, a box of its own under the thumb: gpui paints a
-            // box's border after its children, so on the track it would
-            // cross the thumb, which qqc2-desktop-style lays over its
-            // track's outline (SwitchIndicator.qml:38-79).
-            .when_some(look.track_border, |track, edge| {
-                track.child(
-                    div()
-                        .absolute()
-                        .top_0()
-                        .left_0()
-                        .w(look.track_width)
-                        .h(look.track_height)
-                        .rounded(look.track_radius)
-                        .border(look.track_border_width)
-                        .border_color(edge),
-                )
-            })
+            // A box of its own under the thumb: gpui paints a box's border
+            // after its children, so on the track it would cross the thumb,
+            // which qqc2-desktop-style lays over its track's outline
+            // (SwitchIndicator.qml:38-79).
+            .child(frames.track.absolute().top_0().left_0().size_full())
+            .children(
+                frames
+                    .slide
+                    .map(|(fill, line)| {
+                        let fill = fill.absolute().top_0().h_full().inset_s(px(0.), cx);
+                        [
+                            fill.w(px(f32::from(thumb_left) + f32::from(look.thumb)))
+                                .into_any_element(),
+                            line.absolute()
+                                .top_0()
+                                .left_0()
+                                .size_full()
+                                .into_any_element(),
+                        ]
+                    })
+                    .into_iter()
+                    .flatten(),
+            )
             .child(
                 SwitchThumb::new(self.checked)
                     .disabled(self.disabled)
@@ -945,19 +1115,13 @@ impl Switch {
                     .inset_s(thumb_left, cx)
                     .size(look.thumb)
                     .rounded_full()
-                    .bg(look.thumb_color)
-                    .when_some(look.thumb_border, |thumb, edge| {
-                        thumb.border(look.thumb_border_width).border_color(edge)
-                    })
                     .child(
-                        // The thumb's whole box, its outline too.
-                        div()
-                            .absolute()
-                            .top(px(-f32::from(look.thumb_border_width)))
-                            .left(px(-f32::from(look.thumb_border_width)))
-                            .size(look.thumb)
-                            .debug_selector(|| "native-switch-thumb".into())
-                            .children(observer.map(|o| part_bounds(Part::Thumb, o, px(0.)))),
+                        frames.thumb.size_full().child(
+                            div()
+                                .size_full()
+                                .debug_selector(|| "native-switch-thumb".into())
+                                .children(observer.map(|o| part_bounds(Part::Thumb, o, px(0.)))),
+                        ),
                     ),
             )
             .children(observer.map(|o| part_bounds(Part::Track, o, px(0.))))
@@ -993,6 +1157,21 @@ mod tests {
         r
     }
 
+    /// The label is one line tall at the line the theme states for it, in
+    /// logical pixels, as the other theme-drawn labels: kde-breeze states
+    /// its text lines.
+    #[test]
+    fn a_switch_label_takes_its_stated_line() -> Mapped<()> {
+        use native_theme::WidgetState;
+        let r = Theme::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::default().with_scheme(Scheme::Light));
+        let label = r.switch.label(WidgetState::NONE);
+        let stated = crate::mapping::stated_line(&label);
+        assert!(stated.is_some(), "kde-breeze states the label's line");
+        assert_eq!(SwitchLabelFont::of(&r)?.line, stated.map(px));
+        Ok(())
+    }
+
     /// Where the theme states no label, its colour is gpui-component's own:
     /// the window's text, disabled `muted_foreground`; no font property is
     /// taken. Every bundled preset states its switch label (M2.FS4), so the
@@ -1015,7 +1194,7 @@ mod tests {
             (font.family, font.size, font.weight, font.style),
             (None, None, None, None)
         );
-        assert_eq!(font.line_height, 1.25);
+        assert_eq!((font.line_height, font.line), (1.25, None));
         // ios-13 states its label, so its switch reads it at the switch's own homes.
         let r = unlabelled(&ThemePatch::new());
         for (checked, disabled, home) in [

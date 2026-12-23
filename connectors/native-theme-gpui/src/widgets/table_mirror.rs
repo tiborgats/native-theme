@@ -1,0 +1,1424 @@
+//! A table laid in the layout direction: [`TableSource`], what an
+//! application's table answers by its own column indices, and
+//! [`TableMirror`], the `TableDelegate` that hands gpui-component's
+//! `DataTable` those columns. Right to left the application's first column
+//! stands at the right and a column resizes by its left edge, its right edge
+//! kept, as a reversed `QHeaderView` lays and resizes its sections
+//! (kde-more.md K246; qtbase v6.12.1 `qheaderview.cpp`,
+//! `QHeaderView::mouseMoveEvent` and `QHeaderViewPrivate::sectionHandleAt`).
+//! component lays its columns from the left in both directions
+//! (`table/state.rs`, `TableState::render_table_header`), so the mirror
+//! hands it the application's column `i` as its column `n - 1 - i`, keeps
+//! the widths, and draws the resize handles itself.
+//!
+//! Ported in part from gpui-component 1.0.0, Copyright 2024 - 2026
+//! Longbridge <https://longbridge.com>, licensed under the Apache License,
+//! Version 2.0 (<http://www.apache.org/licenses/LICENSE-2.0>): the defaults
+//! of `TableDelegate` (`table/delegate.rs`), and the resize handles, the fit
+//! and the resize of `TableState` (`table/state.rs`,
+//! `TableState::resize_handle_band`, `TableState::fit_col` and
+//! `TableState::resize_cols`). Changed: the methods are asked by the
+//! application's column indices; a handle resizes the column at its right
+//! from its left edge, the right edge kept by the scroll offset; a release
+//! anywhere ends a resize. Not ported: `TableState::scroll_table_by_col_resizing`,
+//! which scrolls by a pixel a move while a resize drags past the table's
+//! left edge (its branch for the right edge follows a return on the same
+//! test and never runs): a reversed `QHeaderView` scrolls nothing while a
+//! section is resized, only while one is moved (qtbase v6.12.1
+//! `qheaderview.cpp`, `QHeaderView::mouseMoveEvent`, `startAutoScroll` in
+//! `MoveSection` alone), and the mirror keeps the resized column's right
+//! edge under the scroll offset. Left to right component's handles, with
+//! that scroll, stay.
+
+use std::cell::Cell;
+use std::ops::Range;
+use std::rc::Rc;
+
+use gpui::{
+    AnyElement, App, AppContext as _, Background, Context, Div, DragMoveEvent, Edges, Entity,
+    EntityId, FocusHandle, Focusable as _, InteractiveElement as _, IntoElement, MouseButton,
+    MouseDownEvent, ParentElement as _, Pixels, Render, RenderOnce, SharedString, Stateful,
+    StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, px,
+};
+use gpui_base::LayoutDirection;
+use gpui_component::menu::PopupMenu;
+use gpui_component::table::{
+    Column, ColumnFixed, ColumnGroup, ColumnSort, DataTable, TableDelegate, TableEvent,
+    TableSelection, TableState,
+};
+use gpui_component::{ActiveTheme as _, Icon, IconName, Sizable as _, Size, h_flex};
+
+use super::{CurrentAct, CurrentKey, CurrentView};
+
+/// The context a [`TableSource`] is called with: that of the table its
+/// [`TableMirror`] delegates.
+pub type TableCx<'a, S> = Context<'a, TableState<TableMirror<S>>>;
+
+/// The width of each half of a column's resize handle, on either side of
+/// its edge: component's (`table/state.rs`, `HANDLE_PADDING`).
+const HANDLE: Pixels = px(4.);
+
+/// `length` back from an edge: a child placed that far outside its parent.
+fn back(length: Pixels) -> Pixels {
+    px(-f32::from(length))
+}
+
+/// gpui-component's `TableDelegate` (1.0.0, `table/delegate.rs`), asked by
+/// the application's own column indices in both layout directions. Every
+/// method but the first four has component's default, and
+/// [`TableSource::row_disabled`], the connector's own, says no row is
+/// disabled.
+///
+/// `TableDelegate::render_loading` is not among them: its default draws a
+/// type component does not export, so a loading table shows component's
+/// skeleton.
+#[allow(unused_variables)]
+pub trait TableSource: Sized + 'static {
+    /// The number of columns.
+    fn columns_count(&self, cx: &App) -> usize;
+
+    /// The number of rows.
+    fn rows_count(&self, cx: &App) -> usize;
+
+    /// Column `col_ix`.
+    fn column(&self, col_ix: usize, cx: &App) -> Column;
+
+    /// The content of the cell of row `row_ix` in column `col_ix`.
+    fn render_td(
+        &mut self,
+        row_ix: usize,
+        col_ix: usize,
+        window: &mut Window,
+        cx: &mut TableCx<'_, Self>,
+    ) -> impl IntoElement;
+
+    /// Whether row `row_ix` is disabled: in a [`super::TablePlace`] Up and
+    /// Down step over it, and a press on one of its cells, drawn by
+    /// [`super::TableParts::cell`], gives the table the focus with no
+    /// current cell and nothing selected (kde-more.md K274 (6)). It changes
+    /// no row's look: the application draws the row.
+    fn row_disabled(&self, row_ix: usize, cx: &App) -> bool {
+        false
+    }
+
+    /// The size the table is drawn at (`DataTable::with_size`), whose cell
+    /// padding a resize handle reaches out by.
+    fn size(&self, cx: &App) -> Size {
+        Size::default()
+    }
+
+    /// Sorts the rows by column `col_ix`.
+    fn perform_sort(
+        &mut self,
+        col_ix: usize,
+        sort: ColumnSort,
+        window: &mut Window,
+        cx: &mut TableCx<'_, Self>,
+    ) {
+    }
+
+    /// Sorts the rows by several columns, by their keys.
+    fn perform_multi_sort(
+        &mut self,
+        columns: &[(SharedString, ColumnSort)],
+        window: &mut Window,
+        cx: &mut TableCx<'_, Self>,
+    ) {
+    }
+
+    /// The width of column `col_ix`'s content, for a fit; `None` for none.
+    fn fit_column(
+        &mut self,
+        col_ix: usize,
+        window: &mut Window,
+        cx: &mut TableCx<'_, Self>,
+    ) -> Option<Pixels> {
+        None
+    }
+
+    /// The header row.
+    fn render_header(&mut self, window: &mut Window, cx: &mut TableCx<'_, Self>) -> Stateful<Div> {
+        div().id("header")
+    }
+
+    /// The rows of column groups above the header, each from the first
+    /// column.
+    fn group_headers(&self, cx: &App) -> Option<Vec<Vec<ColumnGroup>>> {
+        None
+    }
+
+    /// A column group's header cell.
+    fn render_group_th(
+        &mut self,
+        label: &SharedString,
+        col_span: usize,
+        width: Pixels,
+        window: &mut Window,
+        cx: &mut TableCx<'_, Self>,
+    ) -> impl IntoElement {
+        div()
+            .w(width)
+            .h_full()
+            .flex_shrink_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .border_r_1()
+            .border_color(cx.theme().border)
+            .child(label.clone())
+    }
+
+    /// Column `col_ix`'s header background.
+    fn th_bg(&self, col_ix: usize, cx: &App) -> Option<Background> {
+        None
+    }
+
+    /// The content of column `col_ix`'s header cell.
+    fn render_th(
+        &mut self,
+        col_ix: usize,
+        window: &mut Window,
+        cx: &mut TableCx<'_, Self>,
+    ) -> impl IntoElement {
+        div().w_full().child(self.column(col_ix, cx).name)
+    }
+
+    /// Row `row_ix`.
+    fn render_tr(
+        &mut self,
+        row_ix: usize,
+        window: &mut Window,
+        cx: &mut TableCx<'_, Self>,
+    ) -> Stateful<Div> {
+        div().id(("row", row_ix))
+    }
+
+    /// Row `row_ix`'s context menu.
+    fn context_menu(
+        &mut self,
+        row_ix: usize,
+        menu: PopupMenu,
+        window: &mut Window,
+        cx: &mut TableCx<'_, Self>,
+    ) -> PopupMenu {
+        menu
+    }
+
+    /// The label assistive technology reads for a cell.
+    fn cell_label(&self, row_ix: usize, col_ix: usize, cx: &App) -> Option<SharedString> {
+        None
+    }
+
+    /// The label assistive technology reads for a row: its cells' labels
+    /// from the first column, joined.
+    fn row_label(&self, row_ix: usize, cx: &App) -> Option<SharedString> {
+        let mut label = String::new();
+        for text in (0..self.columns_count(cx))
+            .filter_map(|col_ix| self.cell_label(row_ix, col_ix, cx))
+            .filter(|text| !text.is_empty())
+        {
+            if !label.is_empty() {
+                label.push_str(", ");
+            }
+            label.push_str(&text);
+        }
+        (!label.is_empty()).then(|| label.into())
+    }
+
+    /// Moves column `col_ix` to `to_ix`.
+    fn move_column(
+        &mut self,
+        col_ix: usize,
+        to_ix: usize,
+        window: &mut Window,
+        cx: &mut TableCx<'_, Self>,
+    ) {
+    }
+
+    /// What an empty table shows.
+    fn render_empty(
+        &mut self,
+        window: &mut Window,
+        cx: &mut TableCx<'_, Self>,
+    ) -> impl IntoElement {
+        h_flex()
+            .size_full()
+            .justify_center()
+            .text_color(cx.theme().muted_foreground.opacity(0.6))
+            .child(Icon::new(IconName::Inbox).size_12())
+            .into_any_element()
+    }
+
+    /// Whether the table is loading.
+    fn loading(&self, cx: &App) -> bool {
+        false
+    }
+
+    /// Whether there are more rows to load.
+    fn has_more(&self, cx: &App) -> bool {
+        false
+    }
+
+    /// How many rows from the end loading more starts.
+    fn load_more_threshold(&self) -> usize {
+        20
+    }
+
+    /// Loads more rows.
+    fn load_more(&mut self, window: &mut Window, cx: &mut TableCx<'_, Self>) {}
+
+    /// The box after the last column, left to right where no
+    /// [`super::TablePlace`] holds the table.
+    fn render_last_empty_col(
+        &mut self,
+        window: &mut Window,
+        cx: &mut TableCx<'_, Self>,
+    ) -> impl IntoElement {
+        h_flex().w_3().h_full().flex_shrink_0()
+    }
+
+    /// The rows in view changed.
+    fn visible_rows_changed(
+        &mut self,
+        visible_range: Range<usize>,
+        window: &mut Window,
+        cx: &mut TableCx<'_, Self>,
+    ) {
+    }
+
+    /// The columns in view changed: as component tells them, among the
+    /// columns that scroll, the first of them `0`, in the application's
+    /// order; right to left in the frame's effects, once the table is
+    /// read.
+    fn visible_columns_changed(
+        &mut self,
+        visible_range: Range<usize>,
+        window: &mut Window,
+        cx: &mut TableCx<'_, Self>,
+    ) {
+    }
+
+    /// A cell's text, for copying.
+    fn cell_text(&self, row_ix: usize, col_ix: usize, cx: &App) -> String {
+        String::new()
+    }
+}
+
+/// A resize of the mirror's own handles, from its press.
+#[derive(Clone, Copy, Debug)]
+struct Press {
+    /// The application's column it resizes.
+    col: usize,
+    /// The pointer's x at the press.
+    x: Pixels,
+    /// The column's width at the press.
+    width: Pixels,
+    /// Whether a drag has moved it.
+    moved: bool,
+}
+
+/// What a drag of the mirror's own handles carries: the table and the
+/// application's column it resizes.
+#[derive(Clone, Copy, Debug)]
+struct MirrorResize {
+    table: EntityId,
+    col: usize,
+}
+
+impl Render for MirrorResize {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        gpui::Empty
+    }
+}
+
+/// One of the mirror's own resize handles, laid where the table's columns
+/// resize (`TableState::col_resizable`), read when it is laid out: the
+/// table is not read while it asks its delegate for a header cell. A
+/// handle at a cell's right edge is not laid where component shows its sort
+/// icon there (`TableState::sortable` and the column's sort,
+/// `TableState::render_sort_icon`), which ends the cell: it would stand left
+/// of the icon, off the boundary, and the boundary keeps the handle at its
+/// right.
+struct Band<S: TableSource> {
+    table: Entity<TableState<TableMirror<S>>>,
+    /// Whether the column shows a sort icon where the table sorts.
+    beside_sort: bool,
+    band: AnyElement,
+}
+
+impl<S: TableSource> RenderOnce for Band<S> {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let table = self.table.read(cx);
+        if table.col_resizable && !(self.beside_sort && table.sortable) {
+            self.band
+        } else {
+            gpui::Empty.into_any_element()
+        }
+    }
+}
+
+// As the crate's `into_element!` writes it, for a generic widget.
+impl<S: TableSource> IntoElement for Band<S> {
+    type Element = gpui::ViewElement<Self>;
+
+    #[track_caller]
+    fn into_element(self) -> Self::Element {
+        gpui::ViewElement::new(self)
+    }
+}
+
+/// Which edge of a header cell a resize handle lies at.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum HandleEdge {
+    /// The cell's left edge: its own column's handle.
+    Left,
+    /// The cell's right edge: the handle of the column at its right.
+    Right,
+}
+
+/// The `TableDelegate` that hands component's `DataTable` a
+/// [`TableSource`]'s columns in the layout direction
+/// (`gpui_base::LayoutDirection::global`, read when the table is made and
+/// when the direction changes, [`TableMirror::redirect`]).
+///
+/// Left to right it passes everything on unchanged, but for the box after
+/// the last column, none in a [`super::TablePlace`]. Right to left it shows
+/// the application's column `i` as component's column `n - 1 - i`: every
+/// method the source answers is asked by the application's index, a column
+/// pinned at the start (`ColumnFixed::Left`) stands at the right, and the
+/// column groups run from the right. Each column then resizes by its own
+/// handle at its left edge, its right edge kept, and a double click on it
+/// fits the column as component fits it; component's handles are off.
+///
+/// component's own calls and events (`TableState::selected_col`,
+/// `TableState::selection`, `TableEvent`) carry its laid indices:
+/// [`TableMirror::column_at`] and [`TableMirror::follow`] give the
+/// application's.
+///
+/// Held by a [`super::TablePlace`] in a table that selects cells or rows,
+/// it keeps the table's current cell apart from its selection
+/// ([`TableMirror::current`], [`super::CurrentItem`]), as a Qt table view
+/// keeps its current index (kde-more.md K271, K273, K274): the view taking
+/// the focus with none makes (0, 0) current, a changed selection makes the
+/// chosen cell current, a press on a cell drawn by
+/// [`super::TableParts::cell`] makes that cell current, the place's keys
+/// move it, and Control with a press on a cell of the selected row, or on
+/// the selected cell, unselects it and makes that cell current;
+/// [`super::TableParts::cell`] rings it while the view has the focus and it,
+/// or in a table that selects rows its row, is unselected. A press on a row
+/// [`TableSource::row_disabled`] names gives the view the focus with no
+/// cell current and nothing selected. Where the application replaces the
+/// rows, it tells the mirror ([`TableMirror::rows_replaced`]).
+pub struct TableMirror<S: TableSource> {
+    source: S,
+    rtl: bool,
+    /// The width of each of the application's columns a resize gave it.
+    widths: Vec<Option<Pixels>>,
+    /// The single sort last asked, by the application's column.
+    sort: Option<(usize, ColumnSort)>,
+    press: Option<Press>,
+    /// The column a double click fitted, which the drag after it leaves.
+    fitted: Option<usize>,
+    redirecting: bool,
+    /// Whether a [`super::TablePlace`] holds the table.
+    placed: Cell<bool>,
+    /// The radius of the header's outer top corners, which a bordered
+    /// [`super::TablePlace`] holding the table sets.
+    corner: Rc<Cell<Option<Pixels>>>,
+    /// Whether the table's header was drawn, the scroll to the first
+    /// column taken again then where the pinning changed
+    /// ([`TableMirror::state`]).
+    drawn: bool,
+    /// The pinning (`TableState::col_fixed`) the first column was last
+    /// chosen under.
+    start_pinned: Option<bool>,
+    /// The current cell, by the application's column.
+    current: Cell<super::CurrentItem>,
+    /// The selection the current cell last followed
+    /// ([`TableMirror::follow_selection`]).
+    followed: Cell<TableSelection>,
+    /// Whether a [`super::TablePlace`], which moves the current cell, holds
+    /// the table: without one no cell is current.
+    held: Cell<bool>,
+    /// The cell last pressed, row and application's column, until the
+    /// table selects its row ([`TableMirror::follow_selection`]).
+    pressed_cell: Cell<Option<(usize, usize)>>,
+    /// The table's focus ([`TableMirror::state`]).
+    focus: Option<FocusHandle>,
+    /// Whether the view had the focus in the active window when its header
+    /// was last drawn.
+    focused: bool,
+}
+
+impl<S: TableSource> TableMirror<S> {
+    /// The mirror of `source` in the current layout direction.
+    fn new(source: S, cx: &App) -> Self {
+        Self {
+            source,
+            rtl: LayoutDirection::global(cx).is_rtl(),
+            widths: Vec::new(),
+            sort: None,
+            press: None,
+            fitted: None,
+            redirecting: false,
+            placed: Cell::new(false),
+            corner: Rc::default(),
+            drawn: false,
+            start_pinned: None,
+            current: Cell::default(),
+            followed: Cell::default(),
+            held: Cell::new(false),
+            pressed_cell: Cell::new(None),
+            focus: None,
+            focused: false,
+        }
+    }
+
+    /// The table's state: `TableState::new` over the mirror of `source`,
+    /// whose Left and Right stop at the row's ends and Up and Down at the
+    /// first and the last row, as Qt's do (kde-more.md K256; qtbase v6.12.1
+    /// `qtableview.cpp`, `QTableView::moveCursor`), where component's wrap
+    /// round (`TableState::loop_selection`);
+    /// right to left scrolled to the application's first column that is not
+    /// pinned. Where the application turns the pinning off once the state
+    /// is made (`TableState::col_fixed`) and the source pins a column, the
+    /// scroll is taken again after the table is first drawn, so the table
+    /// opens at its first column from the frame after. A scroll the
+    /// application sets itself before then is kept where it goes through
+    /// [`TableMirror::scroll_to_column`]; one through
+    /// `TableState::scroll_to_col` is kept where the pinning is the one the
+    /// column was chosen under or the source pins no column, and replaced
+    /// where the application turned the pinning off.
+    pub fn state(source: S, window: &mut Window, cx: &mut TableCx<'_, S>) -> TableState<Self> {
+        let mirror = Self::new(source, cx);
+        let mut state = TableState::new(mirror, window, cx).loop_selection(false);
+        Self::scroll_to_start(&mut state, cx);
+        let focus = state.focus_handle(cx);
+        state.delegate_mut().focus = Some(focus);
+        state
+    }
+
+    /// The table's current cell, by the application's column.
+    pub fn current(&self) -> super::CurrentItem {
+        self.current.get()
+    }
+
+    /// Tells the mirror the application replaced the rows: no cell is
+    /// current, and none is made current until a key or the focus coming
+    /// back (kde-more.md K273).
+    pub fn rows_replaced(&self) {
+        self.with_current(super::CurrentItem::replaced);
+    }
+
+    /// The current cell changed by `change`.
+    fn with_current<T>(&self, change: impl FnOnce(&mut super::CurrentItem) -> T) -> T {
+        let mut current = self.current.get();
+        let out = change(&mut current);
+        self.current.set(current);
+        out
+    }
+
+    /// A press in the [`super::TablePlace`] holding the table
+    /// ([`super::CurrentItem::pressed`]).
+    pub(super) fn pressed(&self) {
+        self.with_current(super::CurrentItem::pressed);
+    }
+
+    /// A press on the cell at `row` and `col` (the application's) of
+    /// `table`, with Control where `control`; whether it is taken, the
+    /// table's own press then left out. A press on a disabled row gives the
+    /// table the focus with no current cell and nothing selected; Control
+    /// and a press on a cell of the selected row, or on the selected cell,
+    /// unselect it and make the cell current, with the focus (kde-more.md
+    /// K271 (3), K274 (2), (6)); any other press leaves the cell to be made
+    /// current as the table selects its row ([`TableMirror::follow_selection`]).
+    fn cell_pressed(
+        table: &mut TableState<Self>,
+        (row, col): (usize, usize),
+        control: bool,
+        window: &mut Window,
+        cx: &mut TableCx<'_, S>,
+    ) -> bool {
+        let cells = table.cell_selectable;
+        let mirror = table.delegate();
+        if mirror.source.row_disabled(row, cx) {
+            mirror.with_current(super::CurrentItem::pressed_on_disabled);
+            table.clear_selection(cx);
+            table.focus_handle(cx).focus(window, cx);
+            return true;
+        }
+        let count = mirror.source.columns_count(cx);
+        let chosen = match table.selection() {
+            TableSelection::Row(r) => !cells && r == row,
+            TableSelection::Cell(r, c) => cells && r == row && mirror.mapped(c, count) == col,
+            _ => false,
+        };
+        if control && chosen {
+            mirror.with_current(|current| current.chosen(row, col));
+            table.clear_selection(cx);
+            table.focus_handle(cx).focus(window, cx);
+            return true;
+        }
+        if !cells {
+            mirror.pressed_cell.set(Some((row, col)));
+        }
+        false
+    }
+
+    /// The table's `selection` as its [`super::TablePlace`] reads it as it
+    /// is drawn: a cell pressed in the selected row is current
+    /// (kde-more.md K274 (2)); where the selection changed, the chosen cell
+    /// is current, a selected cell, a selected column's first, and a
+    /// selected row's first unless the current cell is in that row already
+    /// (kde-more.md K271 (3), K273 (1)); a cleared selection leaves the
+    /// current cell.
+    pub(super) fn follow_selection(&self, selection: TableSelection, cx: &App) {
+        self.held.set(true);
+        if let (TableSelection::Row(r), Some((row, col))) = (selection, self.pressed_cell.get())
+            && row == r
+        {
+            self.pressed_cell.set(None);
+            self.followed.set(selection);
+            self.with_current(|current| current.chosen(row, col));
+            return;
+        }
+        if self.followed.replace(selection) == selection {
+            return;
+        }
+        self.pressed_cell.set(None);
+        let count = self.source.columns_count(cx);
+        let chosen = match selection {
+            TableSelection::Row(r) => match self.current.get().get() {
+                Some((row, col)) if row == r => Some((row, col)),
+                _ => Some((r, 0)),
+            },
+            TableSelection::Cell(r, c) => Some((r, self.mapped(c, count))),
+            TableSelection::Column(c) => Some((0, self.mapped(c, count))),
+            TableSelection::None => None,
+        };
+        if let Some((row, col)) = chosen {
+            self.with_current(|current| current.chosen(row, col));
+        }
+    }
+
+    /// `key` pressed in `table`, which selects cells where it may
+    /// (`TableState::cell_selectable`), else rows: the current cell moves
+    /// ([`super::CurrentItem::key`]) and the table selects the cell, or its
+    /// row, it moves to, the page of rows being those in view.
+    pub(super) fn key(table: &mut TableState<Self>, key: CurrentKey, cx: &mut TableCx<'_, S>) {
+        let cells = table.cell_selectable;
+        let mirror = table.delegate();
+        mirror.follow_selection(table.selection(), cx);
+        let columns = mirror.source.columns_count(cx);
+        let selected = match (table.selection(), mirror.current.get().get()) {
+            (TableSelection::Row(r), Some((row, _))) => !cells && r == row,
+            (TableSelection::Cell(r, c), Some((row, col))) => {
+                cells && r == row && mirror.mapped(c, columns) == col
+            }
+            _ => false,
+        };
+        let visible = table.visible_range().rows().clone();
+        let page = visible.len().max(1);
+        let view = CurrentView {
+            rows: mirror.source.rows_count(cx),
+            columns,
+            table: true,
+            page,
+            right_to_left: mirror.rtl,
+            selected,
+            whole_rows: !cells,
+        };
+        let source = &mirror.source;
+        let act = mirror.with_current(|current| {
+            current.key_skipping(key, view, |row| source.row_disabled(row, cx))
+        });
+        match act {
+            CurrentAct::Select(row, col) => {
+                if cells {
+                    let laid = table.delegate().column_at(col, cx);
+                    table.set_selected_cell(row, laid, cx);
+                    table.scroll_to_col(laid, cx);
+                } else {
+                    table.set_selected_row(row, cx);
+                }
+                if row < visible.start {
+                    table.scroll_to_row(row, cx);
+                } else if row >= visible.end {
+                    table.scroll_to_row(row.saturating_add(1).saturating_sub(page), cx);
+                }
+            }
+            CurrentAct::Moved(..) => cx.notify(),
+            CurrentAct::Unselect => table.clear_selection(cx),
+            CurrentAct::Nothing => {}
+        }
+    }
+
+    /// `DataTable::new(state)` at the source's size ([`TableSource::size`]).
+    pub fn data_table(state: &Entity<TableState<Self>>, cx: &App) -> DataTable<Self> {
+        let size = state.read(cx).delegate().source.size(cx);
+        DataTable::new(state).with_size(size)
+    }
+
+    /// The application's table.
+    pub fn source(&self) -> &S {
+        &self.source
+    }
+
+    /// The application's table, to change.
+    pub fn source_mut(&mut self) -> &mut S {
+        &mut self.source
+    }
+
+    /// Forgets the widths the mirror keeps from a resize and from
+    /// [`TableMirror::follow`], and the sort last asked: in both directions
+    /// they stand over the source's own widths and sorts
+    /// ([`TableSource::column`]), also after the application refreshes the
+    /// table (`TableState::refresh`). Call it, then refresh, where the
+    /// application sets the widths or the sort itself.
+    pub fn forget(&mut self) {
+        self.widths.clear();
+        self.sort = None;
+    }
+
+    /// Whether the columns are laid right to left.
+    pub fn right_to_left(&self) -> bool {
+        self.rtl
+    }
+
+    /// Scrolls `table` to the application's column `col`
+    /// (`TableState::scroll_to_col` at [`TableMirror::column_at`]), and keeps
+    /// that scroll where it is made before the table's first frame and after
+    /// the pinning (`TableState::col_fixed`) is set: the mirror then does not
+    /// take its first column again ([`TableMirror::state`]). Where the
+    /// pinning is changed after the call and the source pins a column, the
+    /// scroll is replaced.
+    pub fn scroll_to_column(table: &mut TableState<Self>, col: usize, cx: &mut TableCx<'_, S>) {
+        let laid = table.delegate().column_at(col, cx);
+        table.scroll_to_col(laid, cx);
+        let pinned = table.col_fixed;
+        table.delegate_mut().start_pinned = Some(pinned);
+    }
+
+    /// Marks the table as held by a [`super::TablePlace`] whose box ends at
+    /// the last column, `placed`: the table then lays no box after it.
+    pub(super) fn place(&self, placed: bool) {
+        self.placed.set(placed);
+    }
+
+    /// Where the [`super::TablePlace`] holding the table sets the radius of
+    /// the header's outer top corners, which the header's
+    /// [`super::TableParts`] are rendered with.
+    pub(super) fn corner(&self) -> Rc<Cell<Option<Pixels>>> {
+        self.corner.clone()
+    }
+
+    /// The application's column component lays at `ix`, and component's
+    /// place of the application's column `ix`: the mapping is its own
+    /// inverse. An index past the last column is given back as it is.
+    pub fn column_at(&self, ix: usize, cx: &App) -> usize {
+        self.mapped(ix, self.source.columns_count(cx))
+    }
+
+    fn mapped(&self, ix: usize, count: usize) -> usize {
+        if !self.rtl {
+            return ix;
+        }
+        count
+            .checked_sub(1)
+            .and_then(|last| last.checked_sub(ix))
+            .unwrap_or(ix)
+    }
+
+    /// `event` with the application's column indices, and the widths of
+    /// `TableEvent::ColumnWidthsChanged` in the application's order. Keeps
+    /// those widths, so that a refresh or a change of direction lays them
+    /// again.
+    pub fn follow(&mut self, event: &TableEvent, cx: &App) -> TableEvent {
+        let count = self.source.columns_count(cx);
+        let col = |ix| self.mapped(ix, count);
+        match event {
+            TableEvent::SelectColumn(c) => TableEvent::SelectColumn(col(*c)),
+            TableEvent::SelectCell(r, c) => TableEvent::SelectCell(*r, col(*c)),
+            TableEvent::DoubleClickedCell(r, c) => TableEvent::DoubleClickedCell(*r, col(*c)),
+            TableEvent::RightClickedCell(r, c) => TableEvent::RightClickedCell(*r, col(*c)),
+            TableEvent::MoveColumn(from, to) => TableEvent::MoveColumn(col(*from), col(*to)),
+            TableEvent::ColumnWidthsChanged(laid) => {
+                let mut widths = laid.clone();
+                if self.rtl {
+                    widths.reverse();
+                }
+                self.widths = widths.iter().copied().map(Some).collect();
+                TableEvent::ColumnWidthsChanged(widths)
+            }
+            other => other.clone(),
+        }
+    }
+
+    /// The width of all the columns as laid.
+    pub fn columns_width(&self, cx: &App) -> Pixels {
+        (0..self.source.columns_count(cx))
+            .map(|col| self.width(col, cx))
+            .fold(px(0.), |sum, width| px(f32::from(sum) + f32::from(width)))
+    }
+
+    /// The application's column `col`'s width: a resize's, else the
+    /// source's.
+    fn width(&self, col: usize, cx: &App) -> Pixels {
+        self.widths
+            .get(col)
+            .copied()
+            .flatten()
+            .unwrap_or_else(|| self.source.column(col, cx).width)
+    }
+
+    fn keep_width(&mut self, col: usize, width: Pixels, count: usize) {
+        if self.widths.len() < count {
+            self.widths.resize(count, None);
+        }
+        if let Some(kept) = self.widths.get_mut(col) {
+            *kept = Some(width);
+        }
+    }
+
+    /// Whether a handle may resize the application's column `col` where the
+    /// table's columns resize (`TableState::col_resizable`): the column
+    /// does, and right to left it is not pinned at the end, where it stands
+    /// at the left and would grow away from the pointer.
+    fn resizes(&self, col: usize, cx: &App) -> bool {
+        let column = self.source.column(col, cx);
+        column.resizable && column.fixed != Some(ColumnFixed::Right)
+    }
+
+    /// Fits the application's column `col_ix` as `TableState::fit_col`
+    /// does, in both directions: its content's width from
+    /// [`TableSource::fit_column`] and the cell's padding, each part rounded
+    /// up to a whole device pixel, within the column's least and largest
+    /// width. Right to left its right edge stays. Returns whether the source
+    /// gave a width.
+    pub fn fit_col(
+        table: &mut TableState<Self>,
+        col_ix: usize,
+        window: &mut Window,
+        cx: &mut TableCx<'_, S>,
+    ) -> bool {
+        let mirror = table.delegate();
+        if !mirror.rtl {
+            let laid = mirror.column_at(col_ix, cx);
+            return table.fit_col(laid, window, cx);
+        }
+        if col_ix >= mirror.source.columns_count(cx)
+            || !table.col_resizable
+            || !mirror.resizes(col_ix, cx)
+        {
+            return false;
+        }
+        let column = mirror.source.column(col_ix, cx);
+        let size = mirror.source.size(cx);
+        let Some(content) = table.delegate_mut().source.fit_column(col_ix, window, cx) else {
+            return false;
+        };
+        let padding = column.paddings.unwrap_or_else(|| size.table_cell_padding());
+        let scale = window.scale_factor();
+        let device = |length: Pixels| (f32::from(length) * scale).ceil();
+        let mut content_pixels = device(content);
+        if px(content_pixels / scale) < content {
+            content_pixels += 1.;
+        }
+        let width = content_pixels + device(padding.left) + device(padding.right);
+        if Self::resize(table, col_ix, px(width / scale), cx) {
+            Self::widths_changed(table, cx);
+        }
+        true
+    }
+
+    /// Resizes the application's column `col` to `width` within its least
+    /// and largest width, its right edge kept where it scrolls; whether the
+    /// width changed.
+    fn resize(
+        table: &mut TableState<Self>,
+        col: usize,
+        width: Pixels,
+        cx: &mut TableCx<'_, S>,
+    ) -> bool {
+        let mirror = table.delegate();
+        let count = mirror.source.columns_count(cx);
+        let column = mirror.source.column(col, cx);
+        let laid = mirror.mapped(col, count);
+        let new = width.max(column.min_width).min(column.max_width);
+        let old = table.col_width(laid).unwrap_or(column.width);
+        if new == old {
+            return false;
+        }
+        table.delegate_mut().keep_width(col, new, count);
+        table.refresh(cx);
+        if column.fixed.is_none() {
+            let mut offset = table.horizontal_scroll_handle.offset();
+            offset.x = px(f32::from(offset.x) - (f32::from(new) - f32::from(old)));
+            table.horizontal_scroll_handle.set_offset(offset);
+        }
+        cx.notify();
+        true
+    }
+
+    /// Emits component's `TableEvent::ColumnWidthsChanged`, in its order.
+    fn widths_changed(table: &TableState<Self>, cx: &mut TableCx<'_, S>) {
+        let count = table.delegate().source.columns_count(cx);
+        let widths = (0..count).map_while(|laid| table.col_width(laid)).collect();
+        cx.emit(TableEvent::ColumnWidthsChanged(widths));
+    }
+
+    /// Reads the layout direction again and lays the columns in it, the
+    /// selection, the widths and the sort kept; a direction changed scrolls
+    /// to the application's first column that is not pinned. The mirror runs it itself in the
+    /// frame after a change it was not told of.
+    pub fn redirect(table: &mut TableState<Self>, window: &mut Window, cx: &mut TableCx<'_, S>) {
+        let _ = window;
+        table.delegate_mut().redirecting = false;
+        let rtl = LayoutDirection::global(cx).is_rtl();
+        if table.delegate().rtl == rtl {
+            return;
+        }
+        let count = table.delegate().source.columns_count(cx);
+        let laid_widths: Vec<_> = (0..count).map_while(|laid| table.col_width(laid)).collect();
+        let mirror = table.delegate_mut();
+        for (laid, width) in laid_widths.into_iter().enumerate() {
+            let col = mirror.mapped(laid, count);
+            if width != mirror.source.column(col, cx).width {
+                mirror.keep_width(col, width, count);
+            }
+        }
+        let selection = match table.selection() {
+            TableSelection::Column(c) => TableSelection::Column(table.delegate().mapped(c, count)),
+            TableSelection::Cell(r, c) => {
+                TableSelection::Cell(r, table.delegate().mapped(c, count))
+            }
+            other => other,
+        };
+        let mirror = table.delegate_mut();
+        mirror.rtl = rtl;
+        mirror.press = None;
+        table.refresh(cx);
+        let selection = match selection {
+            TableSelection::Column(c) => TableSelection::Column(table.delegate().mapped(c, count)),
+            TableSelection::Cell(r, c) => {
+                TableSelection::Cell(r, table.delegate().mapped(c, count))
+            }
+            other => other,
+        };
+        if selection != TableSelection::None {
+            table.set_selection(selection, cx);
+        }
+        Self::scroll_to_start(table, cx);
+        cx.notify();
+    }
+
+    /// Scrolls to the application's first column that scrolls: one pinned
+    /// stays in view by itself (`TableState::scroll_to_col`), and the
+    /// columns next to it would stay out of view.
+    fn scroll_to_start(table: &mut TableState<Self>, cx: &mut TableCx<'_, S>) {
+        let mirror = table.delegate();
+        let count = mirror.source.columns_count(cx);
+        let pinned = table.col_fixed;
+        let first =
+            (0..count).find(|&col| !pinned || mirror.source.column(col, cx).fixed.is_none());
+        let laid = first.map(|first| mirror.mapped(first, count));
+        table.delegate_mut().start_pinned = Some(pinned);
+        if let Some(laid) = laid {
+            table.scroll_to_col(laid, cx);
+        }
+    }
+
+    /// The handle at `edge` of the application's column `col`'s header
+    /// cell, whose padding is `pad`: at its left edge its own, at its right
+    /// edge that of the column at its right (`col - 1`); `None` where it
+    /// resizes nothing.
+    fn handle(
+        &self,
+        col: usize,
+        edge: HandleEdge,
+        pad: Edges<Pixels>,
+        cx: &mut TableCx<'_, S>,
+    ) -> Option<AnyElement> {
+        let resized = match edge {
+            HandleEdge::Left => col,
+            HandleEdge::Right => col.checked_sub(1)?,
+        };
+        if !self.resizes(resized, cx) {
+            return None;
+        }
+        // The column at a pinned column's right grows under it: its edge
+        // would not follow the pointer, as component leaves no handle there
+        // (`TableState::render_leading_resize_handle`).
+        if edge == HandleEdge::Right
+            && self.source.column(col, cx).fixed.is_some()
+            && self.source.column(resized, cx).fixed.is_none()
+        {
+            return None;
+        }
+        let table = cx.entity_id();
+        let id = match edge {
+            HandleEdge::Left => ("native-table-resize", col),
+            HandleEdge::Right => ("native-table-resize-next", col),
+        };
+        let group = SharedString::from(format!("native-table-resize:{col}"));
+        let line = cx.theme().table_row_border;
+        let hovered = cx.theme().border;
+        let finish = |table: &mut TableState<Self>,
+                      _: &gpui::MouseUpEvent,
+                      _: &mut Window,
+                      cx: &mut TableCx<'_, S>| {
+            let Some(press) = table.delegate_mut().press.take() else {
+                return;
+            };
+            if press.moved {
+                Self::widths_changed(table, cx);
+                cx.notify();
+            }
+        };
+        Some(
+            div()
+                .id(id)
+                .debug_selector(move || match edge {
+                    HandleEdge::Left => format!("native-table-resize-{col}"),
+                    HandleEdge::Right => format!("native-table-resize-next-{col}"),
+                })
+                .occlude()
+                .cursor_col_resize()
+                .absolute()
+                .top(back(pad.top))
+                .bottom(back(pad.bottom))
+                .w(HANDLE)
+                .map(|band| match edge {
+                    HandleEdge::Left => band.left(back(pad.left)).group(group.clone()).child(
+                        div()
+                            .absolute()
+                            .top_0()
+                            .bottom_0()
+                            .left_0()
+                            .w(px(1.))
+                            .bg(line)
+                            .group_hover(group.clone(), |line| line.bg(hovered)),
+                    ),
+                    HandleEdge::Right => band.right(back(pad.right)),
+                })
+                .on_drag_move(
+                    cx.listener(move |table, e: &DragMoveEvent<MirrorResize>, _, cx| {
+                        let drag = *e.drag(cx);
+                        if drag.table != cx.entity_id() || drag.col != resized {
+                            return;
+                        }
+                        Self::drag_to(table, resized, e.event.position.x, cx);
+                    }),
+                )
+                .on_drag(
+                    MirrorResize {
+                        table,
+                        col: resized,
+                    },
+                    |drag, _, _, cx| {
+                        cx.stop_propagation();
+                        cx.new(|_| *drag)
+                    },
+                )
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |table, e: &MouseDownEvent, window, cx| {
+                        let mirror = table.delegate();
+                        let count = mirror.source.columns_count(cx);
+                        let laid = mirror.mapped(resized, count);
+                        let width = table
+                            .col_width(laid)
+                            .unwrap_or_else(|| table.delegate().width(resized, cx));
+                        table.delegate_mut().press = Some(Press {
+                            col: resized,
+                            x: e.position.x,
+                            width,
+                            moved: false,
+                        });
+                        if e.click_count == 1 {
+                            table.delegate_mut().fitted = None;
+                        } else if e.click_count == 2 && Self::fit_col(table, resized, window, cx) {
+                            table.delegate_mut().fitted = Some(resized);
+                        }
+                    }),
+                )
+                .on_mouse_up(MouseButton::Left, cx.listener(finish))
+                .on_mouse_up_out(MouseButton::Left, cx.listener(finish))
+                .into_any_element(),
+        )
+    }
+
+    /// A drag of the handle of the application's column `col` to `x`: the
+    /// width at the press grown by how far the pointer has moved left since,
+    /// as a reversed `QHeaderView` resizes (`firstPos - pos`).
+    fn drag_to(table: &mut TableState<Self>, col: usize, x: Pixels, cx: &mut TableCx<'_, S>) {
+        let mirror = table.delegate_mut();
+        if mirror.fitted == Some(col) {
+            return;
+        }
+        let Some(press) = mirror.press.as_mut().filter(|press| press.col == col) else {
+            return;
+        };
+        press.moved = true;
+        let width = px(f32::from(press.width) + (f32::from(press.x) - f32::from(x)));
+        Self::resize(table, col, width, cx);
+    }
+}
+
+impl<S: TableSource> TableDelegate for TableMirror<S> {
+    fn columns_count(&self, cx: &App) -> usize {
+        self.source.columns_count(cx)
+    }
+
+    fn rows_count(&self, cx: &App) -> usize {
+        self.source.rows_count(cx)
+    }
+
+    fn column(&self, col_ix: usize, cx: &App) -> Column {
+        let col = self.column_at(col_ix, cx);
+        let mut column = self.source.column(col, cx);
+        if let Some(width) = self.widths.get(col).copied().flatten() {
+            column.width = width;
+        }
+        if let (Some((sorted, sort)), Some(_)) = (self.sort, column.sort) {
+            column.sort = Some(if sorted == col {
+                sort
+            } else {
+                ColumnSort::Default
+            });
+        }
+        if self.rtl {
+            column.resizable = false;
+            column.fixed = column.fixed.map(|side| match side {
+                ColumnFixed::Left => ColumnFixed::Right,
+                ColumnFixed::Right => ColumnFixed::Left,
+            });
+        }
+        column
+    }
+
+    fn perform_sort(
+        &mut self,
+        col_ix: usize,
+        sort: ColumnSort,
+        window: &mut Window,
+        cx: &mut TableCx<'_, S>,
+    ) {
+        let col = self.column_at(col_ix, cx);
+        self.sort = Some((col, sort));
+        self.source.perform_sort(col, sort, window, cx);
+    }
+
+    fn perform_multi_sort(
+        &mut self,
+        columns: &[(SharedString, ColumnSort)],
+        window: &mut Window,
+        cx: &mut TableCx<'_, S>,
+    ) {
+        self.source.perform_multi_sort(columns, window, cx);
+    }
+
+    fn fit_column(
+        &mut self,
+        col_ix: usize,
+        window: &mut Window,
+        cx: &mut TableCx<'_, S>,
+    ) -> Option<Pixels> {
+        let col = self.column_at(col_ix, cx);
+        self.source.fit_column(col, window, cx)
+    }
+
+    fn render_header(&mut self, window: &mut Window, cx: &mut TableCx<'_, S>) -> Stateful<Div> {
+        if !self.redirecting && LayoutDirection::global(cx).is_rtl() != self.rtl {
+            self.redirecting = true;
+            cx.defer_in(window, Self::redirect);
+        }
+        // `state` chose the first column before the application could turn
+        // the pinning off (`TableState::col_fixed`): chosen again where the
+        // table is drawn with another pinning and the source pins a column,
+        // else a scroll the application set itself since is kept. With no
+        // column pinned the first column is the same under either pinning.
+        if !self.drawn {
+            self.drawn = true;
+            cx.defer_in(window, |table, _, cx| {
+                let mirror = table.delegate();
+                let pins = (0..mirror.source.columns_count(cx))
+                    .any(|col| mirror.source.column(col, cx).fixed.is_some());
+                if pins && mirror.start_pinned != Some(table.col_fixed) {
+                    Self::scroll_to_start(table, cx);
+                }
+            });
+        }
+        self.focused = window.is_window_active()
+            && self
+                .focus
+                .as_ref()
+                .is_some_and(|focus| focus.contains_focused(window, cx));
+        let rows = self.source.rows_count(cx);
+        let held = self.held.get();
+        self.with_current(|current| current.seen(held && self.focused, rows));
+        super::table_parts::with_header_corner(self.corner.get(), || {
+            self.source.render_header(window, cx)
+        })
+    }
+
+    fn group_headers(&self, cx: &App) -> Option<Vec<Vec<ColumnGroup>>> {
+        let mut rows = self.source.group_headers(cx)?;
+        if self.rtl {
+            let count = self.source.columns_count(cx);
+            for row in &mut rows {
+                row.reverse();
+                // Groups over the first columns alone stand at the right:
+                // component lays a row's groups from its first laid column,
+                // so the columns they leave are given a group with no label
+                // before them.
+                let covered = row
+                    .iter()
+                    .fold(0_usize, |sum, group| sum.saturating_add(group.span));
+                let left = count.saturating_sub(covered);
+                if left > 0 {
+                    row.insert(0, ColumnGroup::new("", left));
+                }
+            }
+        }
+        Some(rows)
+    }
+
+    fn render_group_th(
+        &mut self,
+        label: &SharedString,
+        col_span: usize,
+        width: Pixels,
+        window: &mut Window,
+        cx: &mut TableCx<'_, S>,
+    ) -> impl IntoElement {
+        self.source
+            .render_group_th(label, col_span, width, window, cx)
+    }
+
+    fn th_bg(&self, col_ix: usize, cx: &App) -> Option<Background> {
+        self.source.th_bg(self.column_at(col_ix, cx), cx)
+    }
+
+    fn render_th(
+        &mut self,
+        col_ix: usize,
+        window: &mut Window,
+        cx: &mut TableCx<'_, S>,
+    ) -> impl IntoElement {
+        let col = self.column_at(col_ix, cx);
+        let content = self.source.render_th(col, window, cx).into_any_element();
+        if !self.rtl {
+            return content;
+        }
+        let column = self.source.column(col, cx);
+        let size = self.source.size(cx);
+        let pad = column.paddings.unwrap_or_else(|| size.table_cell_padding());
+        // component ends the content that much short of a column's own
+        // paddings, for its sort icon (`TableState::render_th`, `offset_pr`).
+        let short = column.paddings.map_or(px(0.), |own| {
+            px((f32::from(size.table_cell_padding().right) - f32::from(own.right)).max(0.0))
+        });
+        let next_pad = Edges {
+            right: px(f32::from(pad.right) + f32::from(short)),
+            ..pad
+        };
+        let table = cx.entity();
+        let own = self
+            .handle(col, HandleEdge::Left, pad, cx)
+            .map(|band| Band::<S> {
+                table: table.clone(),
+                beside_sort: false,
+                band,
+            });
+        let next = self
+            .handle(col, HandleEdge::Right, next_pad, cx)
+            .map(|band| Band::<S> {
+                table,
+                beside_sort: column.sort.is_some(),
+                band,
+            });
+        h_flex()
+            .relative()
+            .size_full()
+            .child(content)
+            .children(own)
+            .children(next)
+            .into_any_element()
+    }
+
+    fn render_tr(
+        &mut self,
+        row_ix: usize,
+        window: &mut Window,
+        cx: &mut TableCx<'_, S>,
+    ) -> Stateful<Div> {
+        self.source.render_tr(row_ix, window, cx)
+    }
+
+    fn context_menu(
+        &mut self,
+        row_ix: usize,
+        menu: PopupMenu,
+        window: &mut Window,
+        cx: &mut TableCx<'_, S>,
+    ) -> PopupMenu {
+        self.source.context_menu(row_ix, menu, window, cx)
+    }
+
+    fn render_td(
+        &mut self,
+        row_ix: usize,
+        col_ix: usize,
+        window: &mut Window,
+        cx: &mut TableCx<'_, S>,
+    ) -> impl IntoElement {
+        let col = self.column_at(col_ix, cx);
+        let held = self.held.get();
+        // Ringed only while unselected: its row in a table that selects
+        // rows (kde-more.md K274 (1)), the cell in one that selects cells.
+        let selected = match self.followed.get() {
+            TableSelection::Row(row) => row == row_ix,
+            TableSelection::Cell(row, laid) => row == row_ix && laid == col_ix,
+            _ => false,
+        };
+        let current = held && self.focused && !selected && self.current.get().is(row_ix, col);
+        let press = held.then(|| {
+            let table = cx.entity().downgrade();
+            let press: super::table_parts::CellPress =
+                Rc::new(move |event: &gpui::MouseDownEvent, window, cx| {
+                    if event.button != MouseButton::Left {
+                        return;
+                    }
+                    let control = event.modifiers.secondary(cx);
+                    let taken = table.update(cx, |table, cx| {
+                        Self::cell_pressed(table, (row_ix, col), control, window, cx)
+                    });
+                    if taken.unwrap_or(false) {
+                        cx.stop_propagation();
+                    }
+                });
+            press
+        });
+        super::table_parts::with_current_cell(current, press, || {
+            self.source.render_td(row_ix, col, window, cx)
+        })
+    }
+
+    fn cell_label(&self, row_ix: usize, col_ix: usize, cx: &App) -> Option<SharedString> {
+        self.source
+            .cell_label(row_ix, self.column_at(col_ix, cx), cx)
+    }
+
+    fn row_label(&self, row_ix: usize, cx: &App) -> Option<SharedString> {
+        self.source.row_label(row_ix, cx)
+    }
+
+    fn move_column(
+        &mut self,
+        col_ix: usize,
+        to_ix: usize,
+        window: &mut Window,
+        cx: &mut TableCx<'_, S>,
+    ) {
+        let count = self.source.columns_count(cx);
+        let (from, to) = (self.mapped(col_ix, count), self.mapped(to_ix, count));
+        if self.widths.len() < count {
+            self.widths.resize(count, None);
+        }
+        if from < self.widths.len() && to < self.widths.len() {
+            let width = self.widths.remove(from);
+            self.widths.insert(to, width);
+        }
+        self.sort = self.sort.map(|(sorted, sort)| {
+            let moved = if sorted == from {
+                to
+            } else if from < sorted && sorted <= to {
+                sorted.saturating_sub(1)
+            } else if to <= sorted && sorted < from {
+                sorted.saturating_add(1)
+            } else {
+                sorted
+            };
+            (moved, sort)
+        });
+        self.source.move_column(from, to, window, cx);
+    }
+
+    fn render_empty(&mut self, window: &mut Window, cx: &mut TableCx<'_, S>) -> impl IntoElement {
+        self.source.render_empty(window, cx)
+    }
+
+    fn loading(&self, cx: &App) -> bool {
+        self.source.loading(cx)
+    }
+
+    fn has_more(&self, cx: &App) -> bool {
+        self.source.has_more(cx)
+    }
+
+    fn load_more_threshold(&self) -> usize {
+        self.source.load_more_threshold()
+    }
+
+    fn load_more(&mut self, window: &mut Window, cx: &mut TableCx<'_, S>) {
+        self.source.load_more(window, cx);
+    }
+
+    /// The source's left to right; none right to left, where it would stand
+    /// after the application's first column, and none in a
+    /// [`super::TablePlace`], whose box ends at the last column.
+    fn render_last_empty_col(
+        &mut self,
+        window: &mut Window,
+        cx: &mut TableCx<'_, S>,
+    ) -> impl IntoElement {
+        if self.rtl || self.placed.get() {
+            return div().flex_shrink_0().into_any_element();
+        }
+        self.source
+            .render_last_empty_col(window, cx)
+            .into_any_element()
+    }
+
+    fn visible_rows_changed(
+        &mut self,
+        visible_range: Range<usize>,
+        window: &mut Window,
+        cx: &mut TableCx<'_, S>,
+    ) {
+        self.source.visible_rows_changed(visible_range, window, cx);
+    }
+
+    fn visible_columns_changed(
+        &mut self,
+        visible_range: Range<usize>,
+        window: &mut Window,
+        cx: &mut TableCx<'_, S>,
+    ) {
+        if !self.rtl {
+            self.source
+                .visible_columns_changed(visible_range, window, cx);
+            return;
+        }
+        // component tells the range among the columns that scroll
+        // (`TableState::prepare_visible_body_cols`), which its `col_fixed`
+        // decides: the table is read once it is no longer asking.
+        cx.defer_in(window, move |table, window, cx| {
+            let pinned = table.col_fixed;
+            let mirror = table.delegate_mut();
+            let count = mirror.source.columns_count(cx);
+            let scrolling = (0..count)
+                .filter(|&col| !pinned || mirror.source.column(col, cx).fixed.is_none())
+                .count();
+            let range = scrolling.saturating_sub(visible_range.end)
+                ..scrolling.saturating_sub(visible_range.start);
+            mirror.source.visible_columns_changed(range, window, cx);
+        });
+    }
+
+    fn cell_text(&self, row_ix: usize, col_ix: usize, cx: &App) -> String {
+        self.source
+            .cell_text(row_ix, self.column_at(col_ix, cx), cx)
+    }
+}

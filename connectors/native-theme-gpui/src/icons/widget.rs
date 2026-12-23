@@ -2,16 +2,19 @@
 //! theme's icon set, [`WidgetIcons`], with its asset source and its report
 //! (feature `svg-rasterize`).
 
-use super::{GpuiIcon, IconUse, load_gpui_icon};
-use gpui::{App, AssetSource, Global, SharedString};
+use super::{GpuiIcon, IconUse, load_gpui_icon_with_scheme as load_gpui_icon_with};
+use gpui::{
+    App, AssetSource, Global, Hsla, ImageSource, IntoElement, Pixels, RenderImage, RenderOnce,
+    SharedString, Styled, Window, div, img, svg,
+};
 use gpui_component::theme::Theme as GpuiTheme;
 use gpui_component::{IconName, IconNamed};
 use native_theme::Scheme;
-use native_theme::icons::{IconData, IconSet};
+use native_theme::icons::{IconColors, IconData, IconSet, IconThemeStamp, freedesktop_theme_stamp};
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, PoisonError, RwLock};
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
 /// The glyphs nearly every application's windows, dialogs and forms draw: the
 /// window controls, the close button of a dialog, a sheet and a notification,
@@ -32,8 +35,8 @@ pub const ESSENTIAL_ICONS: [IconName; 9] = [
     IconName::Plus,
 ];
 
-/// Every gpui-component [`IconName`] this crate knows, the 106 of
-/// gpui-component 0.10.0, in the order of the icon tests' list (a test holds
+/// Every gpui-component [`IconName`] this crate knows, the 107 of
+/// gpui-component 1.0.0, in the order of the icon tests' list (a test holds
 /// the two equal). The handle loads each of them; gpui-component has no list
 /// of its own.
 pub(crate) const GPUI_ICON_NAMES: &[IconName] = &[
@@ -143,6 +146,7 @@ pub(crate) const GPUI_ICON_NAMES: &[IconName] = &[
     IconName::WindowMaximize,
     IconName::WindowMinimize,
     IconName::WindowRestore,
+    IconName::WholeWord,
 ];
 
 /// The size a freedesktop icon theme's icons are looked up at for the
@@ -169,15 +173,35 @@ const EMPTY_SVG: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 
 /// told the other. An icon theme of `None` is the system's, detected when the
 /// handle makes a choice from it (it is told it while following, fixed to it,
 /// or set following again). The icon themes matter for the freedesktop set
-/// only.
+/// only. Told by a theme (`ThemeIcons::from(&resolved)`), a mode carries the colours of its `current-color-scheme` style sheets
+/// too ([`IconColors::from_theme`]), which a freedesktop theme that follows
+/// the colour scheme draws its icons in.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ThemeIcons {
     set: IconSet,
     /// The light mode's icon theme: `None` where nothing was told for it,
-    /// `Some(None)` for the system's.
-    light: Option<Option<String>>,
+    /// `Some` with a theme of `None` for the system's.
+    light: Option<Told>,
     /// The dark mode's, as the light mode's.
-    dark: Option<Option<String>>,
+    dark: Option<Told>,
+}
+
+/// What a colour mode was told: its icon theme (`None`: the system's), and
+/// the colours of its icons' style sheets (`None`: the files' own).
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Told {
+    theme: Option<String>,
+    colors: Option<IconColors>,
+}
+
+impl Told {
+    /// `theme`, in the files' own colours.
+    fn theme(theme: Option<&str>) -> Self {
+        Self {
+            theme: theme.map(str::to_string),
+            colors: None,
+        }
+    }
 }
 
 impl ThemeIcons {
@@ -186,8 +210,8 @@ impl ThemeIcons {
     pub fn new(set: IconSet, light: Option<&str>, dark: Option<&str>) -> Self {
         Self {
             set,
-            light: Some(light.map(str::to_string)),
-            dark: Some(dark.map(str::to_string)),
+            light: Some(Told::theme(light)),
+            dark: Some(Told::theme(dark)),
         }
     }
 
@@ -195,7 +219,12 @@ impl ThemeIcons {
     /// nothing is told for the other.
     #[must_use]
     pub fn for_mode(set: IconSet, mode: Scheme, icon_theme: Option<&str>) -> Self {
-        let told = Some(icon_theme.map(str::to_string));
+        Self::told(set, mode, Told::theme(icon_theme))
+    }
+
+    /// `set`, with `told` for `mode`; nothing is told for the other.
+    fn told(set: IconSet, mode: Scheme, told: Told) -> Self {
+        let told = Some(told);
         if mode == Scheme::Dark {
             Self {
                 set,
@@ -238,10 +267,18 @@ impl ThemeIcons {
 
 /// A 0.8.0 theme's icons: the set and the icon theme of `icons`
 /// (`icons.set`, `icons.theme`) for the mode of its scheme
-/// (`context.scheme`).
+/// (`context.scheme`), with the colours of its roles for the icons' style
+/// sheets ([`IconColors::from_theme`], shared spec §3.4).
 impl From<&native_theme::ResolvedTheme> for ThemeIcons {
     fn from(r: &native_theme::ResolvedTheme) -> Self {
-        Self::for_mode(r.icons.set, r.context.scheme, r.icons.theme.as_deref())
+        Self::told(
+            r.icons.set,
+            r.context.scheme,
+            Told {
+                theme: r.icons.theme.as_deref().map(str::to_string),
+                colors: Some(IconColors::from_theme(r)),
+            },
+        )
     }
 }
 
@@ -306,7 +343,7 @@ pub struct LoadedSet {
     pub light: ModeIcons,
     /// The dark mode's icons.
     pub dark: ModeIcons,
-    /// The asset paths of the essential icons outside the 106 names the
+    /// The asset paths of the essential icons outside the 107 names the
     /// tables know: an `IconName` newer than this crate, not judged.
     pub unknown_essentials: Vec<SharedString>,
 }
@@ -337,6 +374,12 @@ pub struct ModeIcons {
     pub missing: Vec<SharedString>,
     /// The names that keep gpui-component's glyph: `StarFill` under Lucide.
     pub kept: Vec<SharedString>,
+    /// The names among [`missing`](Self::missing) the mode has in several
+    /// colours only, no form of one colour reaching the lookup (it tries a
+    /// name's `-symbolic` form first): gpui draws an icon by its path as a
+    /// mask of one colour, so gpui-component's own widgets draw them empty
+    /// (`[toolkit]`), and [`WidgetIcons::icon`] draws them in their colours.
+    pub several_colours: Vec<SharedString>,
 }
 
 /// Whether a set whose modes hold `light` and `dark` is served.
@@ -408,7 +451,7 @@ fn served(light: &ModeIcons, dark: &ModeIcons) -> bool {
 /// theme's icons. The handle follows the colour mode: it answers from the
 /// icons of the mode gpui-component's theme is in.
 ///
-/// It answers the 106 asset paths of gpui-component's [`IconName`], whoever
+/// It answers the 107 asset paths of gpui-component's [`IconName`], whoever
 /// draws them, an application's own artwork under those paths included. A set
 /// that lacks one of the [essential icons](ESSENTIAL_ICONS) in either mode, a
 /// set that gives nothing, and SF Symbols and Segoe Fluent are not served: the
@@ -431,6 +474,125 @@ struct Shared {
     installed: AtomicBool,
     wrapped: AtomicBool,
     loads: AtomicUsize,
+    /// The drawings [`WidgetIcons::icon`] loaded.
+    drawn: Mutex<Drawn>,
+}
+
+/// The drawings [`WidgetIcons::icon`] loaded on first use, and the bytes of
+/// those drawn as masks, by the path the asset source serves them at.
+#[derive(Default)]
+struct Drawn {
+    drawings: HashMap<DrawnKey, Drawing>,
+    bytes: HashMap<SharedString, Cow<'static, [u8]>>,
+}
+
+/// What a drawing is loaded for: the name's asset path, its logical and its
+/// device size, the table it comes from (its load number, which names the
+/// set, the icon theme, the colours and the load), and whether it is on a
+/// selected row, in its greys and lightened.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct DrawnKey {
+    name: SharedString,
+    size: u32,
+    device: u32,
+    table: usize,
+    selected: bool,
+    gray: bool,
+    lightened: bool,
+}
+
+/// How a part's icon is drawn where it keeps colours of its own (kde-more.md
+/// K224, K268); one of a single colour is painted in the part's
+/// (`mapping::icon_color`).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct OwnColours {
+    /// In the grey of each of its colours
+    /// (`IconRenderingMode::Grayscale`).
+    pub(crate) gray: bool,
+    /// Each of its colours lightened (`IconRenderingMode::Lightened`).
+    pub(crate) lightened: bool,
+    /// At this opacity, where stated.
+    pub(crate) opacity: Option<f32>,
+}
+
+impl OwnColours {
+    /// What `icon` states.
+    #[cfg(feature = "widgets")]
+    pub(crate) fn of(icon: &native_theme::IconStyle) -> Self {
+        use native_theme::{IconRenderingMode, IconStated};
+        let mode = icon
+            .stated
+            .contains(IconStated::RENDERING_MODE)
+            .then_some(icon.rendering_mode);
+        Self {
+            gray: mode == Some(IconRenderingMode::Grayscale),
+            lightened: mode == Some(IconRenderingMode::Lightened),
+            opacity: (icon.stated.contains(IconStated::OPACITY) && icon.opacity.is_finite())
+                .then_some(icon.opacity),
+        }
+    }
+
+    /// `data` in the colours these say, drawn `side` device pixels wide:
+    /// in its greys ([`greyed`]), lightened ([`lightened`]) or as it is.
+    /// `None` where the file cannot be read so.
+    pub(crate) fn recoloured(self, data: IconData, side: u32) -> Option<IconData> {
+        if self.gray {
+            greyed(&data, side)
+        } else if self.lightened {
+            lightened(&data, side)
+        } else {
+            Some(data)
+        }
+    }
+}
+
+/// `data` in its greys, drawn `side` device pixels wide: the same document
+/// behind a filter (`icons::gray_icon`), or, where that refuses an SVG, its
+/// pixels at that size, each turned to its grey. `None` where the file
+/// cannot be read, of which nothing is drawn in colour either.
+pub(crate) fn greyed(data: &IconData, side: u32) -> Option<IconData> {
+    use native_theme::icons::gray_icon;
+    if let Ok(gray) = gray_icon(data) {
+        return Some(gray);
+    }
+    let IconData::Svg(svg) = data else {
+        return None;
+    };
+    gray_icon(&native_theme::rasterize::rasterize_svg(svg, side).ok()?).ok()
+}
+
+/// `data` lightened, drawn `side` device pixels wide: the same document
+/// behind a filter (`icons::lightened_icon`), or, where that refuses an
+/// SVG, its pixels at that size, each lightened. `None` where the file
+/// cannot be read, of which nothing is drawn in colour either.
+pub(crate) fn lightened(data: &IconData, side: u32) -> Option<IconData> {
+    use native_theme::icons::lightened_icon;
+    if let Ok(lightened) = lightened_icon(data) {
+        return Some(lightened);
+    }
+    let IconData::Svg(svg) = data else {
+        return None;
+    };
+    lightened_icon(&native_theme::rasterize::rasterize_svg(svg, side).ok()?).ok()
+}
+
+/// How [`WidgetIcon`] draws a name.
+#[derive(Clone)]
+enum Drawing {
+    /// A mask of one colour, at this served path.
+    Mask(SharedString),
+    /// An image in its own colours.
+    Image(Arc<RenderImage>),
+    /// Nothing: the set has no icon for the name.
+    Nothing,
+}
+
+impl Shared {
+    /// The drawings, read through a poisoned lock: each write replaces whole
+    /// entries.
+    fn drawn(&self) -> std::sync::MutexGuard<'_, Drawn> {
+        self.drawn.lock().unwrap_or_else(PoisonError::into_inner)
+    }
 }
 
 impl Shared {
@@ -452,7 +614,7 @@ enum Choosing {
     /// The theme's icons, as last told.
     Following,
     /// The application's choice.
-    Fixed(ThemeIcons),
+    Fixed(Box<ThemeIcons>),
     /// Nothing: switched off.
     Off,
 }
@@ -473,12 +635,15 @@ struct State {
 }
 
 /// A choice of icons as the handle loads it: the set, and each mode's icon
-/// theme, detected where none was told.
+/// theme, detected where none was told, with the colours of its style
+/// sheets (`None` for a bundled set, which has none).
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct IconsKey {
     set: IconSet,
     light: ModeKey,
     dark: ModeKey,
+    light_colors: Option<IconColors>,
+    dark_colors: Option<IconColors>,
 }
 
 /// One mode's icon theme in an [`IconsKey`].
@@ -497,18 +662,33 @@ enum ModeKey {
 struct Cache {
     /// The set the tables belong to.
     set: Option<IconSet>,
-    /// The tables by icon theme: `None` for a bundled set's one table.
-    tables: HashMap<Option<String>, Arc<Table>>,
+    /// The tables by icon theme and colours: `(None, None)` for a bundled
+    /// set's one table.
+    tables: HashMap<(Option<String>, Option<IconColors>), Arc<Table>>,
 }
 
-/// One icon theme's (or bundled set's) answers for the 106 names, and the
+/// One icon theme's (or bundled set's) answers for the 107 names, and the
 /// bytes of the icons it draws.
 #[derive(Default)]
 struct Table {
+    /// The load's number, unique to the handle: part of every path the
+    /// table serves, so gpui, which keeps a drawing by its path, draws a
+    /// table loaded again or in other colours anew.
+    id: usize,
+    /// The set, the icon theme and the colours it was loaded from.
+    set: Option<IconSet>,
+    icon_theme: Option<String>,
+    colors: Option<IconColors>,
+    /// The icon theme's files when it was loaded
+    /// ([`freedesktop_theme_stamp`]); empty for a bundled set.
+    stamp: IconThemeStamp,
     /// By the `IconName`'s asset path.
     answers: HashMap<SharedString, Answer>,
     /// By the served path.
     bytes: HashMap<SharedString, Cow<'static, [u8]>>,
+    /// The names the set has in several colours only: the resolver's
+    /// answer is `Empty`, [`WidgetIcons::icon`] draws them as images.
+    several: Vec<SharedString>,
 }
 
 /// A table's answer for a name.
@@ -584,27 +764,53 @@ struct Served {
 
 impl Table {
     /// The table of `set`, the freedesktop icon theme `icon_theme` under
-    /// Freedesktop: each name's icon a mask carries, at
-    /// [`WIDGET_ICON_SIZE`] under Freedesktop; `StarFill` under Lucide keeps
-    /// gpui-component's glyph.
-    fn load(set: IconSet, icon_theme: Option<&str>) -> Table {
+    /// Freedesktop, its style sheets in `colors`, loaded as the handle's
+    /// load `id`: each name's icon a mask carries, at [`WIDGET_ICON_SIZE`]
+    /// under Freedesktop; `StarFill` under Lucide keeps gpui-component's
+    /// glyph. A name the mask lookup finds nothing for is looked up again
+    /// for any icon: found, the set has it in several colours only.
+    fn load(
+        set: IconSet,
+        icon_theme: Option<&str>,
+        colors: Option<IconColors>,
+        id: usize,
+    ) -> Table {
         let size = (set == IconSet::Freedesktop).then_some(WIDGET_ICON_SIZE);
-        let mut table = Table::default();
+        let mut table = Table {
+            id,
+            set: Some(set),
+            icon_theme: icon_theme.map(str::to_string),
+            colors,
+            stamp: if set == IconSet::Freedesktop {
+                freedesktop_theme_stamp(icon_theme)
+            } else {
+                IconThemeStamp::default()
+            },
+            ..Table::default()
+        };
         for icon in GPUI_ICON_NAMES {
             let path = icon.clone().path();
             let answer = if set == IconSet::Lucide && matches!(icon, IconName::StarFill) {
                 Answer::NotMine
             } else {
-                match load_gpui_icon(icon.clone(), set, icon_theme, size, None, IconUse::Mask) {
+                let look = |usage| {
+                    load_gpui_icon_with(icon.clone(), set, icon_theme, size, None, colors, usage)
+                };
+                match look(IconUse::Mask) {
                     Some(GpuiIcon {
                         data: IconData::Svg(bytes),
                         ..
                     }) => {
-                        let served = served_path(set, icon_theme, &path);
+                        let served = served_path(id, set, icon_theme, WIDGET_ICON_SIZE, &path);
                         table.bytes.insert(served.clone(), bytes);
                         Answer::Draw(served)
                     }
-                    _ => Answer::Empty,
+                    _ => {
+                        if look(IconUse::Any).is_some() {
+                            table.several.push(path.clone());
+                        }
+                        Answer::Empty
+                    }
                 }
             };
             table.answers.insert(path, answer);
@@ -619,22 +825,50 @@ impl Table {
                 .iter()
                 .map(|icon| (icon.clone().path(), Answer::Empty))
                 .collect(),
-            bytes: HashMap::new(),
+            ..Table::default()
         }
     }
 }
 
 /// The path the asset source serves the icon of `set` (and of the freedesktop
-/// icon theme `icon_theme`) for the `IconName` at `path`: one path per set,
-/// icon theme and name, all under `native-theme-gpui/`, which no upstream
-/// path begins with.
-fn served_path(set: IconSet, icon_theme: Option<&str>, path: &str) -> SharedString {
+/// icon theme `icon_theme`) for the `IconName` at `path`, as the handle's
+/// load `id` looked it up at `size`: one path per load, set, icon theme,
+/// size and name, all under `native-theme-gpui/`, which no upstream path
+/// begins with.
+fn served_path(
+    id: usize,
+    set: IconSet,
+    icon_theme: Option<&str>,
+    size: u32,
+    path: &str,
+) -> SharedString {
+    served_path_at(id, set, icon_theme, &size.to_string(), path)
+}
+
+/// [`served_path`], its size named `at` (a size, or a size and the
+/// selection's colours).
+fn served_path_at(
+    id: usize,
+    set: IconSet,
+    icon_theme: Option<&str>,
+    at: &str,
+    path: &str,
+) -> SharedString {
     let file = path.strip_prefix("icons/").unwrap_or(path);
     match icon_theme {
-        Some(theme) => format!("native-theme-gpui/{}/{theme}/{file}", set.name()),
-        None => format!("native-theme-gpui/{}/{file}", set.name()),
+        Some(theme) => format!("native-theme-gpui/{id}/{}/{theme}/{at}/{file}", set.name()),
+        None => format!("native-theme-gpui/{id}/{}/{at}/{file}", set.name()),
     }
     .into()
+}
+
+/// An image source this crate made as a drawing: an image where it is one
+/// gpui draws as it stands, else nothing.
+fn image_of(source: Option<ImageSource>) -> Drawing {
+    match source {
+        Some(ImageSource::Render(image)) => Drawing::Image(image),
+        _ => Drawing::Nothing,
+    }
 }
 
 /// Whether `path` is the asset path of one of [`GPUI_ICON_NAMES`].
@@ -655,6 +889,7 @@ fn mode_icons(table: &Table, mode: &ModeKey, floor: &[SharedString]) -> ModeIcon
         missing_essentials: Vec::new(),
         missing: Vec::new(),
         kept: Vec::new(),
+        several_colours: table.several.clone(),
     };
     for icon in GPUI_ICON_NAMES {
         let path = icon.clone().path();
@@ -696,8 +931,9 @@ fn judge(
 /// Loads and judges the tables of `key`, reusing those `cache` holds for the
 /// same set: a set other than `cache`'s empties it, and a set this connector
 /// does not serve loads nothing. A freedesktop mode whose icon theme could not
-/// be detected gets a table with no icon, and counts no load.
-fn serve(key: &IconsKey, floor: &[SharedString], cache: &Cache) -> Served {
+/// be detected gets a table with no icon, and counts no load. The tables it
+/// loads are the handle's loads `first`, `first + 1`.
+fn serve(key: &IconsKey, floor: &[SharedString], cache: &Cache, first: usize) -> Served {
     let mut tables = if cache.set == Some(key.set) {
         cache.tables.clone()
     } else {
@@ -718,22 +954,24 @@ fn serve(key: &IconsKey, floor: &[SharedString], cache: &Cache) -> Served {
         };
     }
     let mut loaded: usize = 0;
-    let mut table_of = |mode: &ModeKey| -> Arc<Table> {
+    let mut table_of = |mode: &ModeKey, colors: Option<IconColors>| -> Arc<Table> {
         let icon_theme = match mode {
             _ if bundled => None,
             ModeKey::Theme(theme) => Some(theme.clone()),
             ModeKey::NoIconTheme | ModeKey::DetectionFailed => return Arc::new(Table::empty()),
         };
-        if let Some(table) = tables.get(&icon_theme) {
+        let at = (icon_theme, colors);
+        if let Some(table) = tables.get(&at) {
             return Arc::clone(table);
         }
-        let table = Arc::new(Table::load(key.set, icon_theme.as_deref()));
+        let id = first.saturating_add(loaded);
+        let table = Arc::new(Table::load(key.set, at.0.as_deref(), colors, id));
         loaded = loaded.saturating_add(1);
-        tables.insert(icon_theme, Arc::clone(&table));
+        tables.insert(at, Arc::clone(&table));
         table
     };
-    let light = table_of(&key.light);
-    let dark = table_of(&key.dark);
+    let light = table_of(&key.light, key.light_colors);
+    let dark = table_of(&key.dark, key.dark_colors);
     Served {
         serving: Serving {
             key: key.clone(),
@@ -798,22 +1036,27 @@ fn key_of(icons: &ThemeIcons) -> IconsKey {
             set: icons.set,
             light: ModeKey::NoIconTheme,
             dark: ModeKey::NoIconTheme,
+            light_colors: None,
+            dark_colors: None,
         };
     }
     let mut detected: Option<ModeKey> = None;
-    let mut mode = |told: &Option<Option<String>>| match told {
-        Some(Some(theme)) => ModeKey::Theme(theme.clone()),
-        Some(None) | None => detected
+    let mut mode = |told: &Option<Told>| match told.as_ref().and_then(|t| t.theme.as_ref()) {
+        Some(theme) => ModeKey::Theme(theme.clone()),
+        None => detected
             .get_or_insert_with(|| match native_theme::detect::system_icon_theme() {
                 Ok(theme) => ModeKey::Theme(theme),
                 Err(_) => ModeKey::DetectionFailed,
             })
             .clone(),
     };
+    let colors = |told: &Option<Told>| told.as_ref().and_then(|t| t.colors);
     IconsKey {
         set: icons.set,
         light: mode(&icons.light),
         dark: mode(&icons.dark),
+        light_colors: colors(&icons.light),
+        dark_colors: colors(&icons.dark),
     }
 }
 
@@ -846,6 +1089,7 @@ impl WidgetIcons {
                 installed: AtomicBool::new(false),
                 wrapped: AtomicBool::new(false),
                 loads: AtomicUsize::new(0),
+                drawn: Mutex::new(Drawn::default()),
             }),
         }
     }
@@ -916,7 +1160,7 @@ impl WidgetIcons {
     /// not give takes the mode it gives.
     pub fn fix(&self, icons: impl Into<ThemeIcons>, cx: &mut App) {
         let before = self.shared.current();
-        let fixed = Choosing::Fixed(icons.into().filled());
+        let fixed = Choosing::Fixed(Box::new(icons.into().filled()));
         self.choose(&before, before.told.clone(), fixed, cx);
     }
 
@@ -1004,12 +1248,228 @@ impl WidgetIcons {
         }
     }
 
+    /// The drawing the theme has for `name` at `size`, an element of ours
+    /// for an application's widgets (and the connector's): looked up at the
+    /// logical size, an icon of several colours rasterized at the window's
+    /// scale (`size` times the scale factor, rounded up), and a raster
+    /// picture on a scaled display looked up once more at that device size.
+    /// A name the theme draws in one colour is a mask in the element's
+    /// [`text_color`](WidgetIcon::text_color); one it has in several colours
+    /// only, which gpui-component's own widgets draw empty, is an image in
+    /// its own colours; one the set lacks draws nothing. Where no handle is
+    /// installed, or the set is not served, it is gpui-component's own
+    /// glyph. Each drawing is loaded on first use and kept until the handle
+    /// loads its icons again.
+    #[must_use]
+    pub fn icon(name: IconName, size: Pixels) -> WidgetIcon {
+        WidgetIcon {
+            name,
+            size,
+            color: None,
+            selected: false,
+            own: OwnColours::default(),
+        }
+    }
+
+    /// Loads the icons of the choice again, under the next load numbers, so
+    /// that gpui, which keeps a drawing by its path and size, draws each
+    /// anew, and refreshes the windows. [`apply`](crate::apply) calls it
+    /// where the icon theme's files changed since its icons were loaded
+    /// ([`freedesktop_theme_stamp`]).
+    ///
+    /// A reload sees the new bytes of an icon file the core's lookup knows;
+    /// the core keeps the installed themes, the themes one inherits from,
+    /// their icons and whether a theme follows the colour scheme for the
+    /// process, so an icon added or removed, a changed `Inherits=` or
+    /// `FollowsColorScheme` show only in a new process. The drawings of the
+    /// earlier loads stay in gpui's atlas until gpui evicts them; the images
+    /// [`icon`](Self::icon) made are handed to `App::drop_image`.
+    pub fn reload(&self, cx: &mut App) {
+        let before = self.shared.current();
+        let Some(serving) = before.serving.as_ref() else {
+            return;
+        };
+        let first = self.shared.loads.load(Ordering::SeqCst);
+        let served = serve(&serving.key, &before.floor, &Cache::default(), first);
+        self.shared.loads.fetch_add(served.loaded, Ordering::SeqCst);
+        self.forget_drawings(cx);
+        self.commit(
+            &before,
+            State {
+                told: before.told.clone(),
+                choosing: before.choosing.clone(),
+                floor: before.floor.clone(),
+                choice: before.choice.clone(),
+                cache: served.cache,
+                serving: Some(served.serving),
+            },
+            cx,
+        );
+    }
+
+    /// Whether a freedesktop table served now was loaded from icon theme
+    /// files that have changed since ([`freedesktop_theme_stamp`]).
+    fn stale(&self) -> bool {
+        let state = self.shared.current();
+        let Some(tables) = state.serving.as_ref().and_then(|s| s.tables.as_ref()) else {
+            return false;
+        };
+        [&tables.light, &tables.dark].iter().any(|table| {
+            table.set == Some(IconSet::Freedesktop)
+                && freedesktop_theme_stamp(table.icon_theme.as_deref()) != table.stamp
+        })
+    }
+
+    /// Forgets the drawings [`icon`](Self::icon) loaded, handing its images
+    /// to `App::drop_image`.
+    fn forget_drawings(&self, cx: &mut App) {
+        let images: Vec<Arc<RenderImage>> = {
+            let mut drawn = self.shared.drawn();
+            drawn.bytes.clear();
+            drawn
+                .drawings
+                .drain()
+                .filter_map(|(_, drawing)| match drawing {
+                    Drawing::Image(image) => Some(image),
+                    Drawing::Mask(_) | Drawing::Nothing => None,
+                })
+                .collect()
+        };
+        for image in images {
+            cx.drop_image(image, None);
+        }
+    }
+
+    /// How `icon` is drawn in `window`, loaded where it was not yet; `None`
+    /// where the handle answers nothing for it (gpui-component's glyph).
+    fn drawing(&self, icon: &WidgetIcon, window: &mut Window, cx: &mut App) -> Option<Drawing> {
+        if !self.shared.installed.load(Ordering::SeqCst)
+            || !self.shared.wrapped.load(Ordering::SeqCst)
+        {
+            return None;
+        }
+        let dark = is_dark(cx)?;
+        let state = self.shared.current();
+        let tables = answering(&state)?;
+        let table = if dark { &tables.dark } else { &tables.light };
+        let set = table.set?;
+        let name = icon.name.clone().path();
+        if matches!(table.answers.get(&name), Some(Answer::NotMine) | None) {
+            return None;
+        }
+        let logical = f32::from(icon.size).ceil().max(1.0) as u32;
+        let device = (f32::from(icon.size) * window.scale_factor())
+            .ceil()
+            .max(1.0) as u32;
+        let key = DrawnKey {
+            name: name.clone(),
+            size: logical,
+            device,
+            table: table.id,
+            selected: icon.selected,
+            gray: icon.own.gray,
+            lightened: icon.own.lightened,
+        };
+        if let Some(drawing) = self.shared.drawn().drawings.get(&key) {
+            return Some(drawing.clone());
+        }
+        let colors = table.colors.map(|colors| {
+            if icon.selected {
+                colors.selected()
+            } else {
+                colors
+            }
+        });
+        let theme = table.icon_theme.as_deref();
+        let look = |size: u32, usage| {
+            let size = (set == IconSet::Freedesktop).then_some(size);
+            load_gpui_icon_with(icon.name.clone(), set, theme, size, None, colors, usage)
+        };
+        let image = |data: IconData| {
+            let data = icon.own.recoloured(data, device);
+            image_of(data.and_then(|data| super::into_image_source(data, None, Some(device))))
+        };
+        let mut mask_bytes = None;
+        let drawing = match look(logical, IconUse::Mask) {
+            Some(GpuiIcon {
+                data: IconData::Svg(bytes),
+                ..
+            }) => {
+                let at = if icon.selected {
+                    format!("{logical}-selected")
+                } else {
+                    logical.to_string()
+                };
+                let served = served_path_at(table.id, set, theme, &at, &name);
+                mask_bytes = Some((served.clone(), bytes));
+                Drawing::Mask(served)
+            }
+            _ => match look(logical, IconUse::Any) {
+                None => Drawing::Nothing,
+                Some(GpuiIcon {
+                    data: data @ IconData::Svg(_),
+                    ..
+                }) => image(data),
+                Some(GpuiIcon { data, .. }) => {
+                    let data = if device > logical {
+                        match look(device, IconUse::Any) {
+                            Some(found) => found.data,
+                            None => data,
+                        }
+                    } else {
+                        data
+                    };
+                    image(data)
+                }
+            },
+        };
+        // The drawings of tables no longer served go, with the bytes of
+        // their masks; those of the served tables stay at every device size,
+        // so windows at two scales keep each other's.
+        let served = [tables.light.id, tables.dark.id];
+        let replaced: Vec<Arc<RenderImage>> = {
+            let mut guard = self.shared.drawn();
+            let drawn = &mut *guard;
+            let stale: Vec<DrawnKey> = drawn
+                .drawings
+                .keys()
+                .filter(|other| !served.contains(&other.table))
+                .cloned()
+                .collect();
+            let mut replaced = Vec::new();
+            let mut freed = Vec::new();
+            for other in &stale {
+                match drawn.drawings.remove(other) {
+                    Some(Drawing::Image(image)) => replaced.push(image),
+                    Some(Drawing::Mask(path)) => freed.push(path),
+                    Some(Drawing::Nothing) | None => {}
+                }
+            }
+            let drawings = &drawn.drawings;
+            drawn.bytes.retain(|path, _| {
+                !freed.contains(path)
+                    || drawings
+                        .values()
+                        .any(|drawing| matches!(drawing, Drawing::Mask(kept) if kept == path))
+            });
+            if let Some((served, bytes)) = mask_bytes {
+                drawn.bytes.insert(served, bytes);
+            }
+            drawn.drawings.insert(key, drawing.clone());
+            replaced
+        };
+        for image in replaced {
+            cx.drop_image(image, Some(window));
+        }
+        Some(drawing)
+    }
+
     /// Makes the choice `choosing` makes from `told`: loads and judges
     /// its icons unless serving holds its key already.
     fn choose(&self, before: &State, told: Option<ThemeIcons>, choosing: Choosing, cx: &mut App) {
         let icons = match &choosing {
             Choosing::Following => told.as_ref(),
-            Choosing::Fixed(icons) => Some(icons),
+            Choosing::Fixed(icons) => Some(&**icons),
             Choosing::Off => None,
         };
         let choice = icons.map(key_of);
@@ -1020,7 +1480,8 @@ impl WidgetIcons {
                     .as_ref()
                     .is_none_or(|serving| serving.key != *key) =>
             {
-                let served = serve(key, &before.floor, &before.cache);
+                let first = self.shared.loads.load(Ordering::SeqCst);
+                let served = serve(key, &before.floor, &before.cache, first);
                 self.shared.loads.fetch_add(served.loaded, Ordering::SeqCst);
                 (served.cache, Some(served.serving))
             }
@@ -1068,7 +1529,9 @@ struct InstalledWidgetIcons(WidgetIcons);
 
 impl Global for InstalledWidgetIcons {}
 
-/// Tells the installed handle, where one is installed, the theme's icons.
+/// Tells the installed handle, where one is installed, the theme's icons,
+/// and has it load them again where the icon theme's files changed since
+/// it loaded them ([`WidgetIcons::reload`]).
 pub(crate) fn tell_installed(icons: impl Into<ThemeIcons>, cx: &mut App) {
     let Some(handle) = cx
         .try_global::<InstalledWidgetIcons>()
@@ -1077,6 +1540,85 @@ pub(crate) fn tell_installed(icons: impl Into<ThemeIcons>, cx: &mut App) {
         return;
     };
     handle.set_theme_icons(icons, cx);
+    if handle.stale() {
+        handle.reload(cx);
+    }
+}
+
+/// A gpui-component [`IconName`] drawn as the theme draws it, from
+/// [`WidgetIcons::icon`].
+#[derive(IntoElement)]
+pub struct WidgetIcon {
+    name: IconName,
+    size: Pixels,
+    color: Option<Hsla>,
+    selected: bool,
+    own: OwnColours,
+}
+
+impl WidgetIcon {
+    /// How an icon of several colours is drawn: in its greys, at an
+    /// opacity.
+    #[cfg(feature = "widgets")]
+    pub(crate) fn own_colours(mut self, own: OwnColours) -> Self {
+        self.own = own;
+        self
+    }
+
+    /// The colour a mask of one colour is drawn in; by default the window's
+    /// text colour, as gpui-component's `Icon`. An icon of several colours
+    /// keeps its own.
+    #[must_use]
+    pub fn text_color(mut self, color: impl Into<Hsla>) -> Self {
+        self.color = Some(color.into());
+        self
+    }
+
+    /// Whether the icon stands on a selected row: an icon whose style sheet
+    /// the theme colours is loaded with the selection's colours
+    /// ([`IconColors::selected`]).
+    #[must_use]
+    pub fn selected(mut self, selected: bool) -> Self {
+        self.selected = selected;
+        self
+    }
+}
+
+impl RenderOnce for WidgetIcon {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let handle = cx
+            .try_global::<InstalledWidgetIcons>()
+            .map(|installed| installed.0.clone());
+        let drawing = handle.and_then(|handle| handle.drawing(&self, window, cx));
+        let color = self.color.unwrap_or_else(|| window.text_style().color);
+        match drawing {
+            None => {
+                let icon = gpui_component::Icon::new(self.name)
+                    .size(self.size)
+                    .flex_shrink_0();
+                match self.color {
+                    Some(color) => icon.text_color(color).into_any_element(),
+                    None => icon.into_any_element(),
+                }
+            }
+            Some(Drawing::Mask(path)) => svg()
+                .path(path)
+                .size(self.size)
+                .flex_shrink_0()
+                .text_color(color)
+                .into_any_element(),
+            Some(Drawing::Image(image)) => {
+                let image = img(ImageSource::Render(image))
+                    .size(self.size)
+                    .flex_shrink_0();
+                match self.own.opacity {
+                    Some(opacity) => image.opacity(opacity).into_any_element(),
+                    None => image.into_any_element(),
+                }
+            }
+            Some(Drawing::Nothing) => div().size(self.size).flex_shrink_0().into_any_element(),
+        }
+    }
 }
 
 /// An application's asset source that serves a [`WidgetIcons`] handle's icons
@@ -1104,9 +1646,11 @@ impl<A: AssetSource> AssetSource for WidgetIconAssets<A> {
                     .bytes
                     .get(path)
                     .or_else(|| tables.dark.bytes.get(path))
-            });
+            })
+            .cloned()
+            .or_else(|| self.shared.drawn().bytes.get(path).cloned());
         match served {
-            Some(bytes) => Ok(Some(bytes.clone())),
+            Some(bytes) => Ok(Some(bytes)),
             None => self.inner.load(path),
         }
     }
@@ -1163,7 +1707,7 @@ mod tests {
         }
     }
 
-    /// Whether every one of the 106 paths is `NotMine` and resolves to
+    /// Whether every one of the 107 paths is `NotMine` and resolves to
     /// itself.
     #[cfg(any(feature = "lucide-icons", feature = "material-icons"))]
     fn nothing_served(icons: &WidgetIcons, cx: &App) -> bool {
@@ -1180,9 +1724,50 @@ mod tests {
         );
     }
 
+    /// A name drawn at scale 1, at 2 and at 1 again keeps both drawings, as
+    /// two windows at those scales do; a table no longer served gives up
+    /// its drawings and its masks' bytes (the G11 G10 review, item 4).
+    #[cfg(all(feature = "lucide-icons", feature = "material-icons"))]
+    #[gpui::test]
+    fn drawings_stay_per_scale_and_go_with_their_table(cx: &mut TestAppContext) {
+        let (icons, _assets) = cx.update(installed);
+        cx.update(|cx| icons.set_theme_icons(ThemeIcons::new(IconSet::Lucide, None, None), cx));
+        let window = cx.add_empty_window();
+        let draw = |window: &mut gpui::VisualTestContext, scale: f32| {
+            window.simulate_scale_factor_change(scale);
+            window.update(|window, cx| {
+                icons.drawing(
+                    &WidgetIcons::icon(IconName::Check, gpui::px(16.)),
+                    window,
+                    cx,
+                )
+            })
+        };
+        let first = draw(window, 1.0);
+        assert!(matches!(first, Some(Drawing::Mask(_))), "Lucide's mask");
+        assert!(draw(window, 2.0).is_some(), "at 2");
+        let again = draw(window, 1.0);
+        assert!(
+            matches!((&first, &again), (Some(Drawing::Mask(a)), Some(Drawing::Mask(b))) if a == b),
+            "the same drawing at 1"
+        );
+        assert_eq!(icons.shared.drawn().drawings.len(), 2, "both scales kept");
+        window.update(|_, cx| {
+            icons.set_theme_icons(ThemeIcons::new(IconSet::Material, None, None), cx)
+        });
+        assert!(draw(window, 1.0).is_some(), "Material's");
+        let drawn = icons.shared.drawn();
+        assert_eq!(drawn.drawings.len(), 1, "Lucide's drawings gone");
+        assert!(
+            drawn.bytes.keys().all(|path| !path.contains("/lucide/")),
+            "Lucide's mask bytes freed: {:?}",
+            drawn.bytes.keys().collect::<Vec<_>>()
+        );
+    }
+
     #[cfg(feature = "lucide-icons")]
     #[gpui::test]
-    fn a_path_outside_the_106_is_not_mine(cx: &mut TestAppContext) {
+    fn a_path_outside_the_107_is_not_mine(cx: &mut TestAppContext) {
         cx.update(|cx| {
             let (icons, _assets) = installed(cx);
             icons.set_theme_icons(ThemeIcons::new(IconSet::Lucide, None, None), cx);
@@ -1207,7 +1792,7 @@ mod tests {
             assert_eq!(serving(&icons), Some((IconSet::Lucide, false)));
             assert_eq!(
                 icons.lookup("icons/check.svg", cx),
-                IconAnswer::Draw("native-theme-gpui/lucide/check.svg".into())
+                IconAnswer::Draw("native-theme-gpui/0/lucide/16/check.svg".into())
             );
         });
     }
@@ -1227,7 +1812,7 @@ mod tests {
                     continue;
                 }
                 let file = path.strip_prefix("icons/").unwrap();
-                let served = SharedString::from(format!("native-theme-gpui/lucide/{file}"));
+                let served = SharedString::from(format!("native-theme-gpui/0/lucide/16/{file}"));
                 assert_eq!(resolved(&path, cx), served, "{path}");
                 let name = super::super::lucide_name_for_gpui_icon(icon.clone()).unwrap();
                 let Some(IconData::Svg(bytes)) =
@@ -1238,7 +1823,7 @@ mod tests {
                 assert_eq!(assets.load(&served).ok().flatten(), Some(bytes), "{path}");
                 drawn += 1;
             }
-            assert_eq!(drawn, 105);
+            assert_eq!(drawn, 106);
             assert_eq!(
                 assets.load(EMPTY_PATH).ok().flatten(),
                 Some(Cow::Borrowed(EMPTY_SVG))
@@ -1287,13 +1872,13 @@ mod tests {
             assert!(matches!(lucide, Some(IconData::Svg(_))), "{lucide:?}");
             assert_eq!(
                 assets
-                    .load("native-theme-gpui/lucide/check.svg")
+                    .load("native-theme-gpui/0/lucide/16/check.svg")
                     .ok()
                     .flatten()
                     .map(IconData::Svg),
                 lucide
             );
-            let unserved = "native-theme-gpui/material/check.svg";
+            let unserved = "native-theme-gpui/0/material/16/check.svg";
             let inner = text(Assets.load(unserved));
             assert!(inner.is_err(), "{inner:?}");
             assert_eq!(text(assets.load(unserved)), inner);
@@ -1433,6 +2018,8 @@ mod tests {
     /// `breeze` and `breeze-dark`, Adwaita's `Adwaita` and Windows 11's
     /// `segoe-fluent` in both.
     #[test]
+    /// A theme tells its set, its scheme's icon theme and its roles'
+    /// colours (493).
     fn a_next_theme_tells_its_set_and_its_schemes_icon_theme() {
         use native_theme::{Preset, Theme, ThemeContext};
         for (preset, set, light, dark) in [
@@ -1454,9 +2041,17 @@ mod tests {
                 (Scheme::Light, ThemeContext::light(), light),
                 (Scheme::Dark, ThemeContext::dark(), dark),
             ] {
+                let r = Theme::preset(preset).resolve(&ctx);
                 assert_eq!(
-                    ThemeIcons::from(&Theme::preset(preset).resolve(&ctx)),
-                    ThemeIcons::for_mode(set, mode, Some(theme)),
+                    ThemeIcons::from(&r),
+                    ThemeIcons::told(
+                        set,
+                        mode,
+                        Told {
+                            theme: Some(theme.to_string()),
+                            colors: Some(IconColors::from_theme(&r)),
+                        }
+                    ),
                     "{preset:?} {mode:?}"
                 );
             }
@@ -1475,11 +2070,11 @@ mod tests {
         });
     }
 
-    /// The floor's names outside the 106 are listed in `unknown_essentials`,
-    /// not judged. No `IconName` outside the 106 exists to give the handle
-    /// (gpui-component 0.10.0), so the handle is given all 106 and lists none;
+    /// The floor's names outside the 107 are listed in `unknown_essentials`,
+    /// not judged. No `IconName` outside the 107 exists to give the handle
+    /// (gpui-component 1.0.0), so the handle is given all 107 and lists none;
     /// a variant upstream adds, given as an essential, shows there. The same
-    /// rule, given a path outside the 106, lists it.
+    /// rule, given a path outside the 107, lists it.
     #[cfg(feature = "lucide-icons")]
     #[gpui::test]
     fn a_floor_name_outside_the_tables_is_listed(cx: &mut TestAppContext) {
@@ -1497,9 +2092,11 @@ mod tests {
             set: IconSet::Lucide,
             light: ModeKey::NoIconTheme,
             dark: ModeKey::NoIconTheme,
+            light_colors: None,
+            dark_colors: None,
         };
         let newer = SharedString::from("icons/newer.svg");
-        let served = serve(&key, std::slice::from_ref(&newer), &Cache::default());
+        let served = serve(&key, std::slice::from_ref(&newer), &Cache::default(), 0);
         let tables = served.serving.tables.expect("Lucide is loaded");
         assert_eq!(tables.unknown_essentials, vec![newer]);
     }
@@ -1537,8 +2134,10 @@ mod tests {
             set: IconSet::Freedesktop,
             light: ModeKey::Theme("light-a".into()),
             dark: ModeKey::DetectionFailed,
+            light_colors: None,
+            dark_colors: None,
         };
-        let served = serve(&key, &essentials(), &Cache::default());
+        let served = serve(&key, &essentials(), &Cache::default(), 0);
         assert_eq!(served.loaded, 1, "light-a's table, not the failed mode's");
         let tables = loaded(&served)?;
         let all = paths(GPUI_ICON_NAMES);
@@ -1553,8 +2152,10 @@ mod tests {
             set: IconSet::Freedesktop,
             light: ModeKey::DetectionFailed,
             dark: ModeKey::DetectionFailed,
+            light_colors: None,
+            dark_colors: None,
         };
-        let served = serve(&key, &essentials(), &Cache::default());
+        let served = serve(&key, &essentials(), &Cache::default(), 0);
         assert_eq!(served.loaded, 0);
         let tables = loaded(&served)?;
         assert!(tables.light_icons.gave_nothing && tables.dark_icons.gave_nothing);
@@ -1635,6 +2236,8 @@ mod tests {
                 set: IconSet::Freedesktop,
                 light: ModeKey::Theme(light.into()),
                 dark: ModeKey::Theme(dark.into()),
+                light_colors: None,
+                dark_colors: None,
             }
         }
 
@@ -1644,7 +2247,7 @@ mod tests {
                 "icons::widget::tests::freedesktop::a_set_without_an_essential_is_not_served";
             if crate::icon_fixture::in_child() {
                 let key = key("no-plus", "no-plus");
-                let served = serve(&key, &essentials(), &Cache::default());
+                let served = serve(&key, &essentials(), &Cache::default(), 0);
                 let plus = SharedString::from("icons/plus.svg");
                 let tables = loaded(&served)?;
                 for mode in [&tables.light_icons, &tables.dark_icons] {
@@ -1671,7 +2274,7 @@ mod tests {
                 "icons::widget::tests::freedesktop::an_empty_floor_serves_what_the_set_gives";
             if crate::icon_fixture::in_child() {
                 let key = key("no-plus", "no-plus");
-                let mut served = serve(&key, &essentials(), &Cache::default());
+                let mut served = serve(&key, &essentials(), &Cache::default(), 0);
                 assert!(!served_tables(loaded(&served)?));
                 served.serving = served.serving.judged(&[]);
                 assert!(served_tables(loaded(&served)?));
@@ -1682,7 +2285,7 @@ mod tests {
                 );
                 assert_eq!(
                     answer(&state, "icons/minus.svg", false),
-                    IconAnswer::Draw("native-theme-gpui/freedesktop/no-plus/minus.svg".into())
+                    IconAnswer::Draw("native-theme-gpui/0/freedesktop/no-plus/16/minus.svg".into())
                 );
                 return Ok(());
             }
@@ -1701,6 +2304,7 @@ mod tests {
                     &key("not-installed", "not-installed"),
                     &essentials(),
                     &Cache::default(),
+                    0,
                 );
                 let tables = loaded(&served)?;
                 assert!(tables.light_icons.gave_nothing && tables.dark_icons.gave_nothing);
@@ -1717,9 +2321,11 @@ mod tests {
         fn the_resolver_follows_the_mode(cx: &mut TestAppContext) {
             const NAME: &str = "icons::widget::tests::freedesktop::the_resolver_follows_the_mode";
             let close = SharedString::from("icons/window-close.svg");
+            // light-a is the handle's first load, dark-a its second.
             let served = |theme: &str| {
+                let load = usize::from(theme == "dark-a");
                 SharedString::from(format!(
-                    "native-theme-gpui/freedesktop/{theme}/window-close.svg"
+                    "native-theme-gpui/{load}/freedesktop/{theme}/16/window-close.svg"
                 ))
             };
             if crate::icon_fixture::in_child() {
@@ -1795,11 +2401,13 @@ mod tests {
                 "icons::widget::tests::freedesktop::a_freedesktop_path_names_its_theme";
             if crate::icon_fixture::in_child() {
                 let key = key("named", "named");
-                let served = serve(&key, &essentials(), &Cache::default());
+                let served = serve(&key, &essentials(), &Cache::default(), 0);
                 let state = serving_state(&key, served, essentials());
                 assert_eq!(
                     answer(&state, "icons/window-close.svg", false),
-                    IconAnswer::Draw("native-theme-gpui/freedesktop/named/window-close.svg".into())
+                    IconAnswer::Draw(
+                        "native-theme-gpui/0/freedesktop/named/16/window-close.svg".into()
+                    )
                 );
                 return Ok(());
             }
@@ -1809,16 +2417,271 @@ mod tests {
             Ok(())
         }
 
+        /// An installed handle, its asset source, told `icons` with no
+        /// essential icon, so a set that gives anything is served.
+        fn served_handle(icons: ThemeIcons, cx: &mut App) -> (WidgetIcons, WidgetIconAssets<()>) {
+            gpui_kit::init(cx);
+            let handle = WidgetIcons::new();
+            let assets = handle.assets(());
+            handle.install(cx);
+            handle.set_essentials(Vec::new(), cx);
+            handle.set_theme_icons(icons, cx);
+            (handle, assets)
+        }
+
+        /// The drawing `handle` gives `name` at `size` in a window of `cx`.
+        fn drawing_of(
+            handle: &WidgetIcons,
+            name: IconName,
+            size: f32,
+            cx: &mut gpui::VisualTestContext,
+        ) -> Option<Drawing> {
+            cx.update(|window, cx| {
+                handle.drawing(&WidgetIcons::icon(name, gpui::px(size)), window, cx)
+            })
+        }
+
+        /// Two squares, of two colours (test data).
+        const TWO_COLOURS: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="#ff0000" d="M1 1h6v14H1z"/><path fill="#0000ff" d="M9 1h6v14H9z"/></svg>"##;
+
+        /// One square, of one colour (test data).
+        const ONE_COLOUR: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="#000000" d="M1 1h14v14H1z"/></svg>"##;
+
+        /// One name looked up at 16, 22 and 32 in a theme of a fixed
+        /// directory for each (L48): three served paths, each naming its
+        /// size, each the bytes of its directory's file.
+        #[gpui::test]
+        fn one_name_is_served_at_16_22_and_32(cx: &mut TestAppContext) {
+            const NAME: &str =
+                "icons::widget::tests::freedesktop::one_name_is_served_at_16_22_and_32";
+            let file = |size: u32| svg("sized", &format!("dialog-ok-{size}"));
+            if crate::icon_fixture::in_child() {
+                let (handle, assets) = cx.update(|cx| {
+                    served_handle(
+                        ThemeIcons::new(IconSet::Freedesktop, Some("sized"), Some("sized")),
+                        cx,
+                    )
+                });
+                let window = cx.add_empty_window();
+                for size in [16, 22, 32] {
+                    let drawing = drawing_of(&handle, IconName::Check, size as f32, window);
+                    let Some(Drawing::Mask(path)) = drawing else {
+                        panic!("{size}: a mask");
+                    };
+                    assert!(path.contains(&format!("/{size}/")), "{path}");
+                    assert_eq!(
+                        assets.load(&path).ok().flatten().as_deref(),
+                        Some(file(size).as_bytes()),
+                        "{size}"
+                    );
+                }
+                return;
+            }
+            let files: Vec<(u32, String)> = [16, 22, 32]
+                .into_iter()
+                .map(|size| (size, file(size)))
+                .collect();
+            crate::icon_fixture::run(NAME, Child::kde("sized"), |icons| {
+                let files: Vec<(u32, &str, &[u8])> = files
+                    .iter()
+                    .map(|(size, svg)| (*size, "dialog-ok.svg", svg.as_bytes()))
+                    .collect();
+                crate::icon_fixture::write_fixed_theme(icons, "sized", &files)
+            })
+            .unwrap();
+        }
+
+        /// A name the theme has in several colours only (L46): the
+        /// resolver's answer is empty, the report names it, and
+        /// [`WidgetIcons::icon`] draws it as an image.
+        #[gpui::test]
+        fn an_icon_of_several_colours_is_an_image(cx: &mut TestAppContext) {
+            const NAME: &str =
+                "icons::widget::tests::freedesktop::an_icon_of_several_colours_is_an_image";
+            if crate::icon_fixture::in_child() {
+                let (handle, _assets) = cx.update(|cx| {
+                    served_handle(
+                        ThemeIcons::new(IconSet::Freedesktop, Some("multi"), Some("multi")),
+                        cx,
+                    )
+                });
+                let circle_x = SharedString::from("icons/circle-x.svg");
+                cx.update(|cx| {
+                    assert_eq!(
+                        handle.lookup(&circle_x, cx),
+                        IconAnswer::Empty(EMPTY_PATH.into())
+                    );
+                });
+                let WidgetIconsReport::Loaded(set) = handle.report() else {
+                    panic!("loaded: {:?}", handle.report());
+                };
+                for mode in [&set.light, &set.dark] {
+                    assert_eq!(mode.several_colours, vec![circle_x.clone()]);
+                }
+                let window = cx.add_empty_window();
+                let drawing = drawing_of(&handle, IconName::CircleX, 16.0, window);
+                assert!(matches!(drawing, Some(Drawing::Image(_))), "an image");
+                return;
+            }
+            crate::icon_fixture::run(NAME, Child::kde("multi"), |icons| {
+                crate::icon_fixture::write_scalable_theme(
+                    icons,
+                    "multi",
+                    &[("dialog-error", TWO_COLOURS), ("dialog-ok", ONE_COLOUR)],
+                )
+            })
+            .unwrap();
+        }
+
+        /// The mask route takes a name's `-symbolic` form, of one colour,
+        /// where the theme has it beside one of several colours (L46).
+        #[gpui::test]
+        fn the_mask_answer_takes_the_symbolic_file(cx: &mut TestAppContext) {
+            const NAME: &str =
+                "icons::widget::tests::freedesktop::the_mask_answer_takes_the_symbolic_file";
+            if crate::icon_fixture::in_child() {
+                let (handle, assets) = cx.update(|cx| {
+                    served_handle(
+                        ThemeIcons::new(IconSet::Freedesktop, Some("both"), Some("both")),
+                        cx,
+                    )
+                });
+                let answer = cx.update(|cx| handle.lookup("icons/circle-x.svg", cx));
+                let IconAnswer::Draw(path) = answer else {
+                    panic!("drawn: {answer:?}");
+                };
+                assert_eq!(
+                    assets.load(&path).ok().flatten().as_deref(),
+                    Some(ONE_COLOUR.as_bytes())
+                );
+                return;
+            }
+            crate::icon_fixture::run(NAME, Child::kde("both"), |icons| {
+                crate::icon_fixture::write_scalable_theme(
+                    icons,
+                    "both",
+                    &[
+                        ("dialog-error", TWO_COLOURS),
+                        ("dialog-error-symbolic", ONE_COLOUR),
+                    ],
+                )
+            })
+            .unwrap();
+        }
+
+        /// A Breeze-like icon, in a theme that follows the colour scheme,
+        /// is served in the theme's colours (493): told a theme whose text
+        /// colour is #123456, its `ColorScheme-Text` rule says so.
+        #[gpui::test]
+        fn breeze_like_icon_takes_the_schemes_colours(cx: &mut TestAppContext) {
+            const NAME: &str =
+                "icons::widget::tests::freedesktop::breeze_like_icon_takes_the_schemes_colours";
+            const BREEZE_LIKE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><defs><style type="text/css" id="current-color-scheme">.ColorScheme-Text { color:#232629; }</style></defs><path style="fill:currentColor" d="M2 2h12v12H2z" class="ColorScheme-Text"/></svg>"#;
+            if crate::icon_fixture::in_child() {
+                let mut r = native_theme::Theme::preset(native_theme::Preset::KdeBreeze)
+                    .resolve(&native_theme::ThemeContext::light());
+                r.icons.set = IconSet::Freedesktop;
+                r.icons.theme = Some("follows".into());
+                r.colors.window.foreground =
+                    Some(native_theme::Color::from_srgb8(0x12, 0x34, 0x56, 0xff));
+                let (handle, assets) = cx.update(|cx| served_handle(ThemeIcons::from(&r), cx));
+                let answer = cx.update(|cx| {
+                    GpuiTheme::change(GpuiThemeMode::Light, None, cx);
+                    handle.lookup("icons/check.svg", cx)
+                });
+                let IconAnswer::Draw(path) = answer else {
+                    panic!("drawn: {answer:?}");
+                };
+                let bytes = assets.load(&path).ok().flatten().unwrap_or_default();
+                let text = String::from_utf8_lossy(&bytes);
+                assert!(text.contains("color:#123456"), "{text}");
+                assert!(!text.contains("#232629"), "{text}");
+                return;
+            }
+            crate::icon_fixture::run(NAME, Child::kde("follows"), |icons| {
+                crate::icon_fixture::write_scalable_theme(
+                    icons,
+                    "follows",
+                    &[("dialog-ok", BREEZE_LIKE)],
+                )?;
+                let index = icons.join("follows/index.theme");
+                let text = std::fs::read_to_string(&index)?;
+                std::fs::write(
+                    &index,
+                    text.replacen(
+                        "[Icon Theme]\n",
+                        "[Icon Theme]\nFollowsColorScheme=true\n",
+                        1,
+                    ),
+                )
+            })
+            .unwrap();
+        }
+
+        /// A theme on disk whose icon changes, its `index.theme` touched,
+        /// is drawn anew at the next theme told (4626, L50): the served
+        /// path differs and the asset source serves the new bytes.
+        #[gpui::test]
+        fn a_changed_theme_is_drawn_anew_after_reload(cx: &mut TestAppContext) {
+            const NAME: &str =
+                "icons::widget::tests::freedesktop::a_changed_theme_is_drawn_anew_after_reload";
+            let icons = ThemeIcons::new(IconSet::Freedesktop, Some("changing"), Some("changing"));
+            if crate::icon_fixture::in_child() {
+                let (handle, assets) = cx.update(|cx| served_handle(icons.clone(), cx));
+                let answer = |cx: &mut TestAppContext| {
+                    cx.update(|cx| match handle.lookup("icons/check.svg", cx) {
+                        IconAnswer::Draw(path) => path,
+                        other => panic!("drawn: {other:?}"),
+                    })
+                };
+                let before = answer(cx);
+                let Some(dir) = crate::icon_fixture::icons_dir() else {
+                    panic!("the fixture's icons");
+                };
+                let theme = dir.join("changing");
+                std::fs::write(theme.join("scalable/dialog-ok.svg"), ONE_COLOUR).unwrap();
+                // A time apart from the load's, whatever the file system's
+                // resolution.
+                let later = std::time::SystemTime::now() + std::time::Duration::from_secs(10);
+                std::fs::File::options()
+                    .write(true)
+                    .open(theme.join("index.theme"))
+                    .and_then(|index| index.set_modified(later))
+                    .unwrap();
+                cx.update(|cx| tell_installed(icons.clone(), cx));
+                let after = answer(cx);
+                assert_ne!(before, after, "a new path");
+                assert_eq!(
+                    assets.load(&after).ok().flatten().as_deref(),
+                    Some(ONE_COLOUR.as_bytes())
+                );
+                return;
+            }
+            crate::icon_fixture::run(NAME, Child::kde("changing"), |dir| {
+                crate::icon_fixture::write_scalable_theme(
+                    dir,
+                    "changing",
+                    &[("dialog-ok", &svg("changing", "dialog-ok"))],
+                )
+            })
+            .unwrap();
+        }
+
         #[test]
         fn a_mode_switch_loads_only_the_new_icon_theme() -> Result<(), Box<dyn std::error::Error>> {
             const NAME: &str =
                 "icons::widget::tests::freedesktop::a_mode_switch_loads_only_the_new_icon_theme";
             if crate::icon_fixture::in_child() {
-                let first = serve(&key("light-a", "light-a"), &essentials(), &Cache::default());
+                let first = serve(
+                    &key("light-a", "light-a"),
+                    &essentials(),
+                    &Cache::default(),
+                    0,
+                );
                 assert_eq!(first.loaded, 1);
-                let second = serve(&key("light-a", "dark-a"), &essentials(), &first.cache);
+                let second = serve(&key("light-a", "dark-a"), &essentials(), &first.cache, 1);
                 assert_eq!(second.loaded, 1);
-                let third = serve(&key("light-a", "light-a"), &essentials(), &second.cache);
+                let third = serve(&key("light-a", "light-a"), &essentials(), &second.cache, 2);
                 assert_eq!(third.loaded, 0);
                 assert!(served_tables(loaded(&third)?));
                 return Ok(());

@@ -1,0 +1,244 @@
+//! The line a focus indicator of kind `FocusKind::Underline` draws under a
+//! text box (native-theme `FocusKind::Underline`): a focused tab's under its
+//! label (kde-more.md K164), an expander's under its title (K201).
+
+use std::cell::Cell;
+use std::rc::Rc;
+
+use gpui::{
+    App, Bounds, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Styled,
+    Window, canvas, div, point, px, size,
+};
+use native_theme::{
+    FocusIndicator, FocusKind, FocusTrigger, PartStated, PartStyle, ResolvedTheme, Stroke,
+    WidgetState, fade_states,
+};
+
+use super::frame::{Clocks, Runs};
+use super::{RingHomes, focus_state, part_focus};
+
+/// Where an underline's text box is kept between its layout and its paint.
+pub(super) type TextBox = Rc<Cell<Option<Bounds<Pixels>>>>;
+
+/// A focus underline as a theme states it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Underline {
+    /// The stroke's colour.
+    color: Hsla,
+    /// The stroke's width: positive and finite.
+    width: f32,
+    /// How far below the box's lower edge the line's centre lies: finite.
+    offset: f32,
+}
+
+impl Underline {
+    /// The line `f` states: `None` where it is no underline, or its stroke
+    /// is none, per side, or of a width that is not positive, or its width or
+    /// offset is not finite.
+    pub(super) fn of(f: &FocusIndicator) -> Option<Self> {
+        if f.kind != FocusKind::Underline {
+            return None;
+        }
+        let Stroke::Uniform { width, color, .. } = f.stroke else {
+            return None;
+        };
+        (width.is_finite() && width > 0.0 && f.offset.is_finite()).then(|| Self {
+            color: crate::hsla(color),
+            width,
+            offset: f.offset,
+        })
+    }
+
+    /// The line a part draws while it has the focus, `by_key` whether the
+    /// focus followed a key press: the underline [`part_focus`] picks for
+    /// the part `part` gives at the focused state and `at`, where the theme
+    /// shows it for that focus (an unstated trigger is the control's own,
+    /// keyboard only, as its ring's).
+    pub(super) fn shown(
+        r: &ResolvedTheme,
+        by_key: bool,
+        at: WidgetState,
+        homes: RingHomes,
+        part: impl FnOnce(&ResolvedTheme, WidgetState) -> native_theme::PartStyle,
+    ) -> Option<Self> {
+        let part = part(r, focus_state(by_key) | at);
+        let (f, _) = part_focus(r, &part, homes)?;
+        let line = Self::of(f)?;
+        (by_key || !keyboard_only(f)).then_some(line)
+    }
+
+    /// The line [`Self::shown`] gives, its colour by how far it has come or
+    /// gone where the part states a fade for its focus (native-theme's
+    /// shared specification §2.5, R13): `focus` is whether the part has the
+    /// focus now and by a key, `at` the rest of its state, and `clocks` the
+    /// fades' progress, kept from frame to frame and to be read in each one.
+    /// `None` where there is nothing to draw.
+    pub(super) fn fading(
+        r: &ResolvedTheme,
+        (focus, at): (Option<bool>, WidgetState),
+        homes: RingHomes,
+        part: impl Fn(&ResolvedTheme, WidgetState) -> PartStyle,
+        clocks: &Clocks,
+        window: &mut Window,
+        cx: &App,
+    ) -> Option<Self> {
+        let state = focus.map_or(WidgetState::NONE, focus_state) | at;
+        let now = part(r, state);
+        let states = now.stated_fades().and_then(|fades| {
+            let runs = Runs::of(fades);
+            let drawn = clocks.sample(&runs, state, None, window, cx);
+            fade_states(runs.fades(), state, PartStated::FOCUS, &drawn)
+        });
+        // Leaving, the line is the one it was drawn as: the focused part's.
+        let held = part(r, focus_state(focus != Some(false)) | at);
+        let (f, _) = part_focus(r, &held, homes)?;
+        let line = Self::of(f)?;
+        let shows = if keyboard_only(f) {
+            WidgetState::FOCUS_VISIBLE
+        } else {
+            WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE
+        };
+        let states = states.unwrap_or_else(|| vec![(state, 1.0)]);
+        let lined = |state: WidgetState| state.intersects(shows);
+        if !states.iter().any(|(state, _)| lined(*state)) {
+            return None;
+        }
+        let share: f32 = states
+            .into_iter()
+            .filter(|(state, _)| lined(*state))
+            .map(|(_, weight)| weight)
+            .sum();
+        Some(Self {
+            color: line.color.opacity(share),
+            ..line
+        })
+    }
+
+    /// The rectangle the line fills, in logical pixels of the window, under
+    /// `text`, the text's box in the window, clipped to `widget`, the
+    /// widget's box in the window, at `scale` device pixels to the logical
+    /// one; `None` where the clip leaves nothing (native-theme
+    /// `FocusKind::Underline`). The box's edges move outward to whole
+    /// logical pixels; the line is `width` thick, its centre `offset` below
+    /// the box, and reaches `width / 2` past the box on either side. Each
+    /// edge of the line and of the clip is multiplied by the scale and
+    /// rounded to a whole device pixel, halves up.
+    pub(super) fn rect(
+        self,
+        text: Bounds<Pixels>,
+        widget: Bounds<Pixels>,
+        scale: f32,
+    ) -> Option<Bounds<Pixels>> {
+        let device = |logical: f32| (logical * scale + 0.5).floor();
+        let half = self.width / 2.0;
+        let left = f32::from(text.left()).floor() - half;
+        let right = f32::from(text.right()).ceil() + half;
+        let centre = f32::from(text.bottom()).ceil() + self.offset;
+        let line = [centre - half, right, centre + half, left].map(device);
+        let clip = [widget.top(), widget.right(), widget.bottom(), widget.left()]
+            .map(|edge| device(f32::from(edge)));
+        let [top, right, bottom, left] = [
+            line[0].max(clip[0]),
+            line[1].min(clip[1]),
+            line[2].min(clip[2]),
+            line[3].max(clip[3]),
+        ];
+        (scale > 0.0 && right > left && bottom > top).then(|| {
+            Bounds::new(
+                point(px(left / scale), px(top / scale)),
+                size(px((right - left) / scale), px((bottom - top) / scale)),
+            )
+        })
+    }
+
+    /// An absolute box over the widget, as large as its box, that paints the
+    /// line under the text box `text` keeps ([`text_box`]), clipped to the
+    /// widget's box. `border` is the widget's border, top, right, bottom,
+    /// left, which an absolute child is laid inside of.
+    pub(super) fn painter(self, text: TextBox, border: [Pixels; 4]) -> impl IntoElement {
+        self.painter_of(text, border, None)
+    }
+
+    /// [`painter`](Self::painter) for a text box centred in its room, as a
+    /// tab's label's (native-theme `FocusKind::Underline`; Breeze's,
+    /// kde-more.md K252): the line is laid under a box of the text's size
+    /// centred in the widget's box inset by `room`, top, right, bottom,
+    /// left, not under the place the text was drawn at, which its baseline
+    /// moves.
+    pub(super) fn centred_painter(
+        self,
+        text: TextBox,
+        border: [Pixels; 4],
+        room: [Pixels; 4],
+    ) -> impl IntoElement {
+        self.painter_of(text, border, Some(room))
+    }
+
+    fn painter_of(
+        self,
+        text: TextBox,
+        border: [Pixels; 4],
+        room: Option<[Pixels; 4]>,
+    ) -> impl IntoElement {
+        canvas(
+            |_, _, _| (),
+            move |widget, (), window: &mut Window, _| {
+                let Some(boxed) = text.get() else {
+                    return;
+                };
+                let boxed = match room {
+                    Some([top, right, bottom, left]) => {
+                        let centred = |start: Pixels,
+                                       end: Pixels,
+                                       room_start: Pixels,
+                                       room_end: Pixels,
+                                       size: Pixels| {
+                            let from = f32::from(start) + f32::from(room_start);
+                            let room = f32::from(end) - f32::from(room_end) - from;
+                            from + (room - f32::from(size)) / 2.0
+                        };
+                        let x =
+                            centred(widget.left(), widget.right(), left, right, boxed.size.width);
+                        let y = centred(
+                            widget.top(),
+                            widget.bottom(),
+                            top,
+                            bottom,
+                            boxed.size.height,
+                        );
+                        Bounds::new(point(px(x), px(y)), boxed.size)
+                    }
+                    None => boxed,
+                };
+                if let Some(rect) = self.rect(boxed, widget, window.scale_factor()) {
+                    window.paint_quad(gpui::fill(rect, self.color));
+                }
+            },
+        )
+        .absolute()
+        .top(px(-f32::from(border[0])))
+        .right(px(-f32::from(border[1])))
+        .bottom(px(-f32::from(border[2])))
+        .left(px(-f32::from(border[3])))
+    }
+}
+
+/// Whether `f` is drawn for a focus that followed a key press alone: an
+/// unstated trigger is the control's own, keyboard only.
+fn keyboard_only(f: &FocusIndicator) -> bool {
+    f.trigger
+        .is_none_or(|trigger| trigger == FocusTrigger::KeyboardOnly)
+}
+
+/// An absolute box over a text, as large as it, which keeps the text's box
+/// in `text` for an [`Underline::painter`], under the debug selector
+/// `selector`.
+pub(super) fn text_box(text: TextBox, selector: &'static str) -> impl IntoElement {
+    div()
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+        .debug_selector(move || selector.into())
+        .child(canvas(move |bounds, _, _| text.set(Some(bounds)), |_, (), _, _| {}).size_full())
+}

@@ -1,0 +1,352 @@
+//! The expander (0.8.3 spec, the gpui part, G10): its title row's height at
+//! three text scales, no line under kde-breeze, the arrow on its side in
+//! both directions, and a click that asks an item open.
+
+use std::collections::HashMap;
+
+use native_theme::{ArrowSide, WidgetState};
+
+use super::*;
+
+/// Where an [`Expander`]'s parts were laid out, by part.
+type Laid = Rc<RefCell<HashMap<Part, Bounds<Pixels>>>>;
+
+/// An observer that keeps each part's bounds in `laid`.
+fn keeping(laid: &Laid) -> PartBounds {
+    let laid = laid.clone();
+    Rc::new(move |part, bounds, _, _| {
+        laid.borrow_mut().insert(part, bounds);
+    })
+}
+
+/// An expander of two items, the first open, reporting its parts to `laid`
+/// and its toggles to `toggled`.
+fn two_items(laid: &Laid, toggled: &Rc<RefCell<Vec<(usize, bool)>>>) -> Build {
+    let (laid, toggled) = (laid.clone(), toggled.clone());
+    Box::new(move |_, _| {
+        let toggled = toggled.clone();
+        Expander::new("expander")
+            .parts(keeping(&laid))
+            .on_toggle(move |ix, open, _, _| toggled.borrow_mut().push((ix, open)))
+            .item(
+                ExpanderItem::new("Details")
+                    .open(true)
+                    .child("Expanded content"),
+            )
+            .item(ExpanderItem::new("More").child("More content"))
+            .into_any_element()
+    })
+}
+
+/// The bounds `laid` holds for `part`; a zero box where it holds none,
+/// which the callers' assertions then fail on.
+fn laid_at(laid: &Laid, part: Part) -> Bounds<Pixels> {
+    laid.borrow().get(&part).copied().unwrap_or_default()
+}
+
+/// The title row grows with its text: at text scales 1, 1.5 and 2.25 under
+/// kde-breeze, which states the header at least 20 tall and padded 2 above
+/// and below (kde.md D24), the row is its title's line and 4, and at least
+/// 20; at scale 1 with KDE's default font that is 22.
+#[gpui::test]
+fn the_header_grows_with_the_text(cx: &mut TestAppContext) {
+    for scale in [1.0, 1.5, 2.25] {
+        let ctx = ThemeContext::light().with_text_scale(scale);
+        let r = preset_resolved(Preset::KdeBreeze, &ctx);
+        let header = r.expander.header(WidgetState::NONE);
+        assert_eq!(header.min_size[1], Some(20.0), "kde-breeze's header height");
+        assert_eq!(
+            [header.padding.top, header.padding.bottom],
+            [2.0, 2.0],
+            "kde-breeze's header padding"
+        );
+        let laid: Laid = Rc::default();
+        let toggled = Rc::default();
+        let cx = window_with_preset_resolved(cx, &r, two_items(&laid, &toggled));
+        redraw(cx);
+        let row = laid_at(&laid, Part::ExpanderHeader(0));
+        let title = laid_at(&laid, Part::ExpanderTitle(0));
+        let (row, line) = (f32::from(row.size.height), f32::from(title.size.height));
+        assert!(line > 0.0, "{scale}: no title was laid out");
+        let want = (line + 4.0).max(20.0);
+        assert!(
+            (row - want).abs() <= 0.5,
+            "{scale}: the row is {row}, its title's line {line}: not the line and 4, at least 20"
+        );
+        if scale == 1.0 {
+            assert!(
+                (row - 22.0).abs() <= 0.5,
+                "the row at scale 1 is {row}, not kde.md D24's 22"
+            );
+        }
+    }
+}
+
+/// kde-breeze states the container's stroke and `frame_enabled` false:
+/// the expander paints no line, neither round its items nor between them.
+#[gpui::test]
+fn no_line_under_kde_breeze(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(
+        r.expander.frame_enabled,
+        Some(false),
+        "the case this covers"
+    );
+    let laid: Laid = Rc::default();
+    let toggled = Rc::default();
+    let cx = window_with_preset_resolved(cx, &r, two_items(&laid, &toggled));
+    redraw(cx);
+    let first = laid_at(&laid, Part::ExpanderItem(0));
+    let second = laid_at(&laid, Part::ExpanderItem(1));
+    assert!(first.size.height > px(0.0) && second.size.height > px(0.0));
+    let around = first.union(&second);
+    let lines: Vec<gpui::Quad> = cx.update(|window, _| {
+        let scale = window.scale_factor();
+        let around = around.scale(scale);
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| q.bounds.intersects(&around))
+            .filter(|q| {
+                let w = &q.border_widths;
+                [w.top, w.right, w.bottom, w.left]
+                    .into_iter()
+                    .any(|w| w > gpui::ScaledPixels::from(0.0))
+            })
+            .collect()
+    });
+    assert!(lines.is_empty(), "lines painted: {lines:?}");
+}
+
+/// The arrow stands on the side the theme states: before its title where
+/// it leads (kde-breeze), after it where it trails, the start and the end
+/// swapped right to left.
+#[gpui::test]
+fn the_arrow_stands_at_its_side(cx: &mut TestAppContext) {
+    for side in [ArrowSide::Leading, ArrowSide::Trailing] {
+        for rtl in [false, true] {
+            let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+            r.expander.arrow_side = Some(side);
+            cx.update(|cx| {
+                let direction = if rtl {
+                    gpui_base::LayoutDirection::Rtl
+                } else {
+                    gpui_base::LayoutDirection::Ltr
+                };
+                direction.set_global(cx);
+            });
+            let laid: Laid = Rc::default();
+            let toggled = Rc::default();
+            let cx = window_with_preset_resolved(cx, &r, two_items(&laid, &toggled));
+            redraw(cx);
+            let arrow = laid_at(&laid, Part::ExpanderArrow(1));
+            let title = laid_at(&laid, Part::ExpanderTitle(1));
+            assert!(
+                arrow.size.width > px(0.0) && title.size.width > px(0.0),
+                "{side:?}, rtl {rtl}: the arrow {arrow:?} or the title {title:?} was not laid out"
+            );
+            let left_of_title = arrow.right() <= title.left();
+            let right_of_title = arrow.left() >= title.right();
+            let before = side == ArrowSide::Leading;
+            assert!(
+                if before != rtl {
+                    left_of_title
+                } else {
+                    right_of_title
+                },
+                "{side:?}, rtl {rtl}: the arrow at {arrow:?}, the title at {title:?}"
+            );
+        }
+    }
+    cx.update(|cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
+}
+
+/// kde-breeze's arrow is the theme's mark: `marks.arrow` at
+/// `expander.arrow`'s size and line (kde-more.md K42), coloured as stated
+/// at rest and hovered.
+#[test]
+fn kde_breezes_arrow_is_its_mark() {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let look = ExpanderLook::of(&r).map(|look| {
+        (
+            look.mark.is_some(),
+            look.arrow_size,
+            look.arrow_stroke,
+            look.arrow.is_some(),
+            look.arrow_hovered.is_some(),
+        )
+    });
+    assert_eq!(look, Ok((true, Some(10.0), Some(1.0), true, true)));
+}
+
+/// A click on a closed item's title row asks it open, and on the open
+/// one's asks it closed.
+#[gpui::test]
+fn a_click_on_a_title_row_asks_its_item_to_turn(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let laid: Laid = Rc::default();
+    let toggled: Rc<RefCell<Vec<(usize, bool)>>> = Rc::default();
+    let cx = window_with_preset_resolved(cx, &r, two_items(&laid, &toggled));
+    redraw(cx);
+    let more = laid_at(&laid, Part::ExpanderTitle(1));
+    let details = laid_at(&laid, Part::ExpanderTitle(0));
+    cx.simulate_click(more.center(), Modifiers::default());
+    cx.simulate_click(details.center(), Modifiers::default());
+    assert_eq!(*toggled.borrow(), vec![(1, true), (0, false)]);
+}
+
+/// Each title row is a Tab stop, and Space and Enter turn the focused one,
+/// as KDE's KCollapsibleGroupBox (the G11 G10 review, item 2). The focus is
+/// moved as Tab moves it in a `Root`, which binds Tab to
+/// `Window::focus_next` (gpui-base `root.rs`); the harness has no `Root`.
+#[gpui::test]
+fn tab_then_space_or_enter_turns_the_focused_item(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let laid: Laid = Rc::default();
+    let toggled: Rc<RefCell<Vec<(usize, bool)>>> = Rc::default();
+    let cx = window_with_preset_resolved(cx, &r, two_items(&laid, &toggled));
+    redraw(cx);
+    focus_next(cx);
+    redraw(cx);
+    activate_key(cx, "space");
+    focus_next(cx);
+    redraw(cx);
+    activate_key(cx, "enter");
+    assert_eq!(*toggled.borrow(), vec![(0, false), (1, true)]);
+}
+
+/// The focused title row draws the ring the theme states for it, and none
+/// under kde-breeze, whose indicator is the line under the title
+/// (K201), drawn, so nothing is reported. The ring is stated for any focus,
+/// so the test needs no key to move it.
+#[gpui::test]
+fn the_focused_title_draws_its_own_ring(cx: &mut TestAppContext) {
+    use native_theme::{
+        ExpanderRule, FocusIndicator, FocusKind, FocusTrigger, PartPatch, Stroke, ThemePatch,
+    };
+    let breeze = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(ExpanderLook::ring_unmapped(&breeze), None);
+    let ring = std::sync::Arc::new(FocusIndicator::new(
+        FocusKind::Ring,
+        Stroke::uniform(2.0, OUTER),
+        Stroke::None,
+        1.0,
+        None,
+        Some(FocusTrigger::Always),
+    ));
+    let mut own = breeze.clone();
+    own.apply_patch(
+        &ThemePatch::new().expander(ExpanderRule::new().header(PartPatch::new().focus(Some(ring)))),
+    );
+    assert_eq!(ExpanderLook::ring_unmapped(&own), None);
+    for (r, rings) in [(&breeze, false), (&own, true)] {
+        let laid: Laid = Rc::default();
+        let toggled = Rc::default();
+        let cx = window_with_preset_resolved(cx, r, two_items(&laid, &toggled));
+        redraw(cx);
+        assert!(
+            cx.debug_bounds(FOCUS_RING_SELECTOR).is_none(),
+            "no ring before the focus"
+        );
+        focus_next(cx);
+        redraw(cx);
+        let ring = cx.debug_bounds(FOCUS_RING_SELECTOR);
+        assert_eq!(ring.is_some(), rings, "a ring with the focus: {ring:?}");
+        if let Some(ring) = ring {
+            let row = laid_at(&laid, Part::ExpanderHeader(0));
+            assert!(
+                ring.contains(&row.center()),
+                "the ring {ring:?} lies round the first row {row:?}"
+            );
+        }
+    }
+}
+
+/// K201: under kde-breeze, light and dark, a title row focused without a key
+/// draws no line, keyboard only; focused after a key it draws the line
+/// `expander.header(FOCUS_VISIBLE).focus` states under its title (design run
+/// 9 ruling 5): the title's box each edge moved out to a whole logical
+/// pixel, the line `stroke.width` thick, its centre `offset` below the box,
+/// reaching half the width past it on either side, each edge times the scale
+/// rounded to a whole device pixel, halves up, and clipped to the item's box
+/// so rounded.
+#[gpui::test]
+fn a_keyboard_focused_title_draws_the_line_under_it(cx: &mut TestAppContext) {
+    use super::scene_read::scene_quads;
+    use crate::widgets::expander::EXPANDER_FOCUS_UNDERLINE_SELECTOR;
+    use gpui::ScaledPixels;
+    use native_theme::{FocusKind, Stroke};
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let r = preset_resolved(Preset::KdeBreeze, &ctx);
+        let header = r.expander.header(WidgetState::FOCUS_VISIBLE);
+        let indicator =
+            crate::widgets::part_focus(&r, &header, crate::widgets::RingHomes::EXPANDER)
+                .map(|(f, _)| (f.kind, f.stroke.clone(), f.offset));
+        let Some((FocusKind::Underline, Stroke::Uniform { width, color, .. }, offset)) = indicator
+        else {
+            panic!("kde-breeze states the title's underline (K201): {indicator:?}");
+        };
+        let color = crate::hsla(color);
+        let laid: Laid = Rc::default();
+        let toggled = Rc::default();
+        let cx = window_with_preset_resolved(cx, &r, two_items(&laid, &toggled));
+        redraw(cx);
+        focus_next(cx);
+        redraw(cx);
+        assert!(
+            cx.debug_bounds(EXPANDER_FOCUS_UNDERLINE_SELECTOR).is_none(),
+            "{:?}: no line without a key",
+            ctx.scheme
+        );
+        cx.update(|window, cx| window.blur(cx));
+        redraw(cx);
+        // The harness binds no Tab: the key is pressed, and the focus moved
+        // as the key would move it.
+        cx.simulate_keystrokes("tab");
+        focus_next(cx);
+        redraw(cx);
+        assert!(
+            cx.debug_bounds(FOCUS_RING_SELECTOR).is_none(),
+            "{:?}: the line in place of a ring",
+            ctx.scheme
+        );
+        let title = bounds(cx, EXPANDER_FOCUS_UNDERLINE_SELECTOR);
+        let row = laid_at(&laid, Part::ExpanderHeader(0));
+        assert!(row.contains(&title.center()), "the first item's title");
+        let item = laid_at(&laid, Part::ExpanderItem(0));
+        let (scale, quads) = cx.update(|window, _| (window.scale_factor(), scene_quads(window)));
+        let device = |logical: f32| (logical * scale + 0.5).floor();
+        let centre = f32::from(title.bottom()).ceil() + offset;
+        let want = Bounds::from_corners(
+            point(
+                ScaledPixels(
+                    device(f32::from(title.left()).floor() - width / 2.)
+                        .max(device(f32::from(item.left()))),
+                ),
+                ScaledPixels(device(centre - width / 2.).max(device(f32::from(item.top())))),
+            ),
+            point(
+                ScaledPixels(
+                    device(f32::from(title.right()).ceil() + width / 2.)
+                        .min(device(f32::from(item.right()))),
+                ),
+                ScaledPixels(device(centre + width / 2.).min(device(f32::from(item.bottom())))),
+            ),
+        );
+        assert!(
+            want.size.width.0 > 0. && want.size.height.0 > 0.,
+            "the clip leaves the line: {want:?}"
+        );
+        let item = item.scale(scale);
+        let lines: Vec<_> = quads
+            .iter()
+            .filter(|q| q.background.as_solid() == Some(color) && q.bounds.intersects(&item))
+            .map(|q| q.bounds)
+            .collect();
+        assert_eq!(
+            lines,
+            [want],
+            "{:?}: one line, placed as the model says",
+            ctx.scheme
+        );
+    }
+}

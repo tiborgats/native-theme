@@ -2,22 +2,25 @@
 
 use gpui_component::theme::Theme;
 use native_theme::{ResolvedTheme as NtTheme, WidgetState};
-use native_theme_gpui::{fill_of, state_fill_of, state_text_color_of, text_color_of};
+use native_theme_gpui::{fill_of, text_color_of};
+#[cfg(not(feature = "widgets"))]
+use native_theme_gpui::{state_fill_of, state_text_color_of};
 
+#[cfg(not(feature = "widgets"))]
+use super::chrome::{HoverText, hovered_menu_edge_unmapped, pressed_menu_edge};
+#[cfg(not(feature = "widgets"))]
+use super::state_stroke_color_of;
 use super::{
     WidgetInfo, buttons,
-    chrome::{
-        HoverText, ThemedEntrance, dialog_surface, hovered_menu_edge_unmapped, popup_menu,
-        pressed_menu_edge, sheet_surface,
-    },
-    claim, edge_claim, px_text, state_stroke_color_of, stated_claim, stroke_color_of,
-    stroke_width_of,
+    chrome::{ThemedEntrance, dialog_surface, popup_menu, sheet_surface},
+    claim, edge_claim, px_text, stated_claim, stroke_color_of, stroke_width_of,
 };
-use crate::demo::{
-    ButtonKind, ButtonState, FrameFrom, MenuRowsLook, MenuRowsParts, Overlay, SAMPLE_MENU,
-    SheetSide,
-};
-use crate::support::{SampleIcon, drawn_fill, drawn_state_fill};
+#[cfg(not(feature = "widgets"))]
+use crate::demo::{ButtonKind, FrameFrom, MenuRowsLook, MenuRowsParts};
+use crate::demo::{ButtonState, Overlay, SAMPLE_MENU, SheetSide};
+use crate::support::SampleIcon;
+#[cfg(not(feature = "widgets"))]
+use crate::support::{drawn_fill, drawn_state_fill};
 
 /// The page's Button that opens `overlay`, refined by `geometry::button`
 /// from `native` where given; its geometry line is recorded by
@@ -35,6 +38,17 @@ pub fn trigger(t: &Theme, overlay: Overlay, native: Option<&NtTheme>) -> WidgetI
     .instance(
         "opens",
         match overlay {
+            Overlay::Dialog if cfg!(feature = "widgets") => {
+                "the Dialog, through widgets::open_dialog (native-theme-gpui/widgets/overlay.rs, open_dialog), which reports itself once open"
+            }
+            Overlay::Sheet(side) if cfg!(feature = "widgets") => match side {
+                SheetSide::Right => {
+                    "a Sheet at the window's right edge, through widgets::open_sheet with Placement::Right (native-theme-gpui/widgets/overlay/sheet.rs, open_sheet), which reports itself once open"
+                }
+                SheetSide::Bottom => {
+                    "a Sheet at the window's bottom edge, through widgets::open_sheet with Placement::Bottom (native-theme-gpui/widgets/overlay/sheet.rs, open_sheet), which reports itself once open"
+                }
+            },
             Overlay::Dialog => {
                 "the Dialog, through WindowExt::open_dialog (window_ext.rs, WindowExt::open_dialog), which reports itself once open"
             }
@@ -123,7 +137,7 @@ pub fn dialog(
         )
         .instance(
             "closes",
-            "from its Close Button or the close button in its corner, on Escape, or on a click on the backdrop 34px or more below the window's top -- TITLE_BAR_HEIGHT, whether or not a title bar is drawn there (title_bar.rs:20; dialog/dialog.rs:795; gpui-base/dialog.rs:641). Under client-side decorations upstream anchors the dialog's host and backdrop inside window_paddings, the inset of the client decoration's shadow (gpui-component/dialog/dialog.rs:783-789)",
+            "from its Close Button or the close button in its corner, on Escape, or on a click on the backdrop 34px or more below the window's top -- TITLE_BAR_HEIGHT, whether or not a title bar is drawn there (title_bar.rs:21; dialog/dialog.rs:802; gpui-base/dialog.rs:667). Under client-side decorations upstream anchors the dialog's host and backdrop inside window_paddings, the inset of the client decoration's shadow (gpui-component/dialog/dialog.rs:790-796)",
         )
         .instance(
             "focus",
@@ -138,6 +152,7 @@ pub fn dialog(
 /// The Button in the footer of the page's Dialog, which closes it, refined by
 /// `geometry::button` from `native` where given; its geometry line is
 /// recorded where `demo::confirm_dialog` makes the refinement.
+#[cfg(not(feature = "widgets"))]
 pub fn dialog_close(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
     buttons::button(
         t,
@@ -192,7 +207,7 @@ pub fn alert_dialog(
         "confirm button",
         "button_danger",
         t.button_danger,
-        "gpui-component/button/button.rs:1060",
+        "gpui-component/button/button.rs:1109",
     ))
     .not_themeable(
         "surface",
@@ -269,20 +284,20 @@ fn popover_surface(info: WidgetInfo, t: &Theme, native: Option<&NtTheme>) -> Wid
             "bg",
             "popover",
             t.popover,
-            "gpui-component/styled.rs:190",
+            "gpui-component/styled.rs:192",
         ))
         .color(claim(
             "text",
             "popover_foreground",
             t.popover_foreground,
-            "gpui-component/styled.rs:191",
+            "gpui-component/styled.rs:193",
         ))
-        // POPOVER_RING_INK, a literal 0.1 (styled.rs:28).
+        // POPOVER_RING_INK, a literal 0.1 (styled.rs:30).
         .color(claim(
             "edge ring, at 10%",
             "foreground",
             t.foreground.alpha(0.1),
-            "gpui-component/styled.rs:37",
+            "gpui-component/styled.rs:39",
         ))
         .color(claim(
             "secondary text",
@@ -391,14 +406,18 @@ pub fn hover_card(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
         )
 }
 
-/// What the page's two menus hold, as `SAMPLE_MENU` lists it.
-fn menu_items() -> String {
+/// What the page's two menus hold, as `SAMPLE_MENU` lists it, the danger
+/// item made by `danger_by`.
+fn menu_items(danger_by: &str) -> String {
     let (first, last, danger) = SAMPLE_MENU;
     format!(
-        "{}, a separator, then {last}, a second separator, then {danger}, a danger item (gpui-component/menu/popup_menu.rs, PopupMenuItem::danger); each runs gpui::NoAction, so choosing one only closes the menu",
+        "{}, a separator, then {last}, a second separator, then {danger}, a danger item ({danger_by}); each runs gpui::NoAction, so choosing one only closes the menu",
         first.join(", ")
     )
 }
+
+/// What makes a `PopupMenu`'s danger item.
+const POPUP_DANGER: &str = "gpui-component/menu/popup_menu.rs, PopupMenuItem::danger";
 
 /// What the page's two menus paint for their danger item, `SAMPLE_MENU`'s
 /// third part, over what every `PopupMenu` paints.
@@ -421,8 +440,53 @@ fn danger_item(info: WidgetInfo, t: &Theme) -> WidgetInfo {
     )
 }
 
+/// The page's context menu, `native_theme_gpui::widgets::ContextMenuExt`'s,
+/// which its area reports.
+#[cfg(feature = "widgets")]
+pub fn context_menu(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
+    let info = WidgetInfo::new("Context menu")
+        .variant("native_theme_gpui::widgets::ContextMenuExt")
+        .color(claim("area bg", "secondary", t.secondary, "showcase"))
+        .color(claim(
+            "area text",
+            "muted_foreground",
+            t.muted_foreground,
+            "showcase",
+        ))
+        .color(claim("area frame", "border", t.border, "showcase"));
+    super::chrome::widget_menu(info, t, native, true)
+        .instance(
+            "trigger",
+            "right-click, at the pointer; Shift+F10 (ShowContextMenu) opens it at the top start corner of a trigger that holds the focus, and the showcase's area takes no focus (widgets/menu.rs, NativeContextMenu)",
+        )
+        .instance(
+            "trait",
+            "ContextMenuExt::native_context_menu, on any element (widgets/menu.rs, ContextMenuExt)",
+        )
+        .instance(
+            "area",
+            "the showcase's own frame, not a widget of gpui-component's: secondary, edged with Theme::border at the platform's border line width and rounded with Theme::radius",
+        )
+        .not_themeable(
+            "area padding",
+            format!(
+                "{} inside the area, CONTEXT_AREA_PADDING, the showcase's own choice rather than a platform's, as the theme states no such area (unstated-sizes spec §3.1)",
+                super::rems_text(crate::demo::CONTEXT_AREA_PADDING, t)
+            ),
+        )
+        .instance(
+            "opens",
+            "with its top-left corner at the pointer, its top-right corner right to left, kept inside the window (widgets/menu.rs, popup_at)",
+        )
+        .instance(
+            "items",
+            menu_items("native-theme-gpui/widgets/menu.rs, MenuItem::danger"),
+        )
+}
+
 /// The page's ContextMenu, which its area reports.
-pub fn context_menu(t: &Theme) -> WidgetInfo {
+#[cfg(not(feature = "widgets"))]
+pub fn context_menu(t: &Theme, _: Option<&NtTheme>) -> WidgetInfo {
     let info = WidgetInfo::new("ContextMenu")
         .color(claim("area bg", "secondary", t.secondary, "showcase"))
         .color(claim(
@@ -460,7 +524,7 @@ pub fn context_menu(t: &Theme) -> WidgetInfo {
             "opens",
             "with its top-left corner at the pointer where the area was right-clicked (menu/context_menu.rs, ContextMenu)",
         )
-        .instance("items", menu_items())
+        .instance("items", menu_items(POPUP_DANGER))
         .instance(
             "unreported",
             "the menu shows no info of its own: PopupMenu builds its items itself (menu/popup_menu.rs, PopupMenu::render_item) on a layer above the page, where nothing of the showcase's can wrap them, so the area reports the menu",
@@ -471,6 +535,17 @@ pub fn context_menu(t: &Theme) -> WidgetInfo {
 /// reports. Its geometry line is recorded where `demo::dropdown_menu`
 /// applies `geometry::button` to the Button.
 pub fn dropdown_menu(t: &Theme) -> WidgetInfo {
+    let info = dropdown_popup_menu(t);
+    #[cfg(feature = "widgets")]
+    let info = info.instance(
+        "sample",
+        "gpui-component's PopupMenu, as the Buttons page's DropdownButton opens, which an application still meets wherever another crate's API returns one (a TableDelegate's context menu, the dock's menus); the showcase's other menus are native_theme_gpui::widgets::Menu's",
+    );
+    info
+}
+
+/// [`dropdown_menu`]'s lines every build gives.
+fn dropdown_popup_menu(t: &Theme) -> WidgetInfo {
     danger_item(
         popup_menu(
             WidgetInfo::new("PopupMenu").variant("Button::dropdown_menu"),
@@ -482,10 +557,56 @@ pub fn dropdown_menu(t: &Theme) -> WidgetInfo {
         "trigger",
         "a Default Button reading Click for Menu, which reports the menu: a click opens it, anchored at its top-left corner (menu/dropdown_menu.rs, DropdownMenu::dropdown_menu), and the Button is drawn selected while it is open (gpui-component/popover.rs, Popover::trigger). Its own colours are a Default Button's, which the Buttons page's Default Button states",
     )
-    .instance("items", menu_items())
+    .instance("items", menu_items(POPUP_DANGER))
     .instance(
         "unreported",
         "the menu shows no info of its own: PopupMenu builds its items itself (menu/popup_menu.rs, PopupMenu::render_item) on a layer above the page, where nothing of the showcase's can wrap them, so the Button reports the menu",
+    )
+}
+
+/// The menu rows an application lays among its own elements, `rows` as
+/// `(id, icon, label)`: a `native_theme_gpui::widgets::Menu` laid in place
+/// (`demo::menu_rows`), in the installed 0.8.0 theme `native`'s menu.
+#[cfg(feature = "widgets")]
+pub fn menu_rows(
+    t: &Theme,
+    native: Option<&NtTheme>,
+    rows: &[(&'static str, SampleIcon, &'static str)],
+) -> WidgetInfo {
+    let icons: Vec<String> = rows
+        .iter()
+        .map(|(_, icon, label)| format!("{label}: {}", icon.note("its label alone")))
+        .collect();
+    super::chrome::widget_menu(
+        WidgetInfo::new("Menu rows").variant("native_theme_gpui::widgets::Menu::inline"),
+        t,
+        native,
+        false,
+    )
+    .instance(
+        "laid",
+        "in place among the page's elements (Menu::inline): it takes the focus only when a row is pressed, a press outside it does not close it, the pointer leaving a row takes its highlight away, and a row chosen runs its action with the menu left open",
+    )
+    .instance(
+        "width",
+        "220px, MENU_ROWS_WIDTH, the showcase's own choice, as the model states no menu width",
+    )
+    .instance(
+        "rows",
+        format!(
+            "{}; each runs gpui::NoAction",
+            rows.iter()
+                .map(|(_, _, label)| *label)
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+    )
+    .instance(
+        "icons",
+        format!(
+            "the chosen icon theme's, at menu.icon(state)'s size and colour where the theme states them (MenuItem::icon_drawn): {}",
+            icons.join("; ")
+        ),
     )
 }
 
@@ -496,6 +617,7 @@ pub fn dropdown_menu(t: &Theme) -> WidgetInfo {
 /// at its home, each it leaves unstated at the showcase's own token for it
 /// alone (0.8.0 spec §10, rule 0). Its geometry lines are recorded where
 /// `demo::menu_rows` applies the builders.
+#[cfg(not(feature = "widgets"))]
 pub fn menu_row(
     t: &Theme,
     native: Option<&NtTheme>,
@@ -558,6 +680,7 @@ pub fn menu_row(
 
 /// Where the menu rows' hovered text is from, for `parts`
 /// (`demo::menu_hover_of`).
+#[cfg(not(feature = "widgets"))]
 fn hover_text_from(parts: &MenuRowsParts) -> HoverText {
     match (
         state_text_color_of(&parts.hovered_label).is_some(),
@@ -573,6 +696,7 @@ fn hover_text_from(parts: &MenuRowsParts) -> HoverText {
 /// `r` give (`demo::MenuRowsLook`), claims and says, property by property:
 /// a colour `r` states at its home, read there, else the showcase's own
 /// token's.
+#[cfg(not(feature = "widgets"))]
 fn menu_row_look(
     info: WidgetInfo,
     t: &Theme,
@@ -779,4 +903,136 @@ fn menu_row_look(
             "square: the theme states no value gpui can take at menu.item(NONE).corners, and the rows are drawn square, as with no native theme",
         ),
     }
+}
+
+/// The page's Dialog as `widgets::open_dialog` draws it under `r` with
+/// `look`, its icon `icon`; its info target is its body.
+#[cfg(feature = "widgets")]
+pub fn drawn_dialog(
+    t: &Theme,
+    r: &NtTheme,
+    look: &native_theme_gpui::widgets::DialogLook,
+    icon: &SampleIcon,
+) -> WidgetInfo {
+    WidgetInfo::new("Dialog")
+        .variant("Confirm Action")
+        .colors(stated_claim(
+            "fill",
+            "dialog.panel.fill",
+            fill_of(&r.dialog.panel, "dialog.panel.fill"),
+            "showcase",
+        ))
+        .colors(edge_claim(
+            "edge",
+            "dialog.panel.stroke.color",
+            stroke_color_of(&r.dialog.panel),
+            stroke_width_of(&r.dialog.panel),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "title",
+            "dialog.title.color",
+            text_color_of(&r.dialog.title),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "text",
+            "dialog.body.color",
+            text_color_of(&r.dialog.body),
+            "showcase",
+        ))
+        .color(claim("backdrop", "overlay", t.overlay, "showcase"))
+        .config("drawn by", "native_theme_gpui::widgets::open_dialog, on gpui-base's Dialog: gpui-component's own opens with the same title, body and buttons in a window whose Root is older than the theme, and under a theme that states what gpui cannot draw (native-theme-gpui/widgets/overlay.rs)")
+        .config("title font", super::drawn_font(&r.dialog.title,super::LINE_AT_THE_MULTIPLIER))
+        .config("text font", super::drawn_font(&r.dialog.body,super::LINE_AT_THE_MULTIPLIER))
+        .config(
+            "placement",
+            if look.centred {
+                "in the middle of the window, as dialog.placement states, on a whole logical pixel with an odd spare pixel left of it and above it, as Kirigami places its panel; the title beside the close button likewise, its odd pixel above (kde-more.md K269)"
+            } else {
+                "a tenth of the window down, as gpui-component's: the theme states no dialog.placement"
+            },
+        )
+        .config(
+            "width",
+            if look.width_from_content {
+                "as wide as its title, its body and its buttons need: dialog.width_from_content"
+            } else {
+                "gpui-component's 448px, within dialog.panel's least and greatest width: the theme does not state dialog.width_from_content"
+            },
+        )
+        .config(
+            "window margin",
+            match look.window_margin {
+                Some(margin) => format!("at least {}px, dialog.window_margin", px_text(margin)),
+                None => "gpui-component's, its lg spacing: the theme states no dialog.window_margin".to_string(),
+            },
+        )
+        .config(
+            "buttons",
+            format!(
+                "{} first, {}px apart (dialog.button_order, dialog.button_gap){}",
+                if look.accept_first { "OK" } else { "Cancel" },
+                px_text(look.button_gap),
+                if look.button_icons {
+                    ", with the icon theme's dialog-ok and dialog-cancel where it has them (dialog.button_icons)"
+                } else {
+                    ""
+                }
+            ),
+        )
+        .config(
+            "area line",
+            match look.area_line {
+                Some((_, width)) => format!("{}px under the title's row and above the buttons' while the body scrolls: dialog.area_line", px_text(width)),
+                None => "none: the theme states no dialog.area_line".to_string(),
+            },
+        )
+        .config("motion", "dialog.entrance over dialog.entrance_distance by dialog.entrance_transition, and backwards by dialog.exit_transition; gpui-component's slide where no entrance is stated (native-theme-gpui/widgets/overlay.rs, DialogLook)")
+        .instance("icon", icon.note("the body is the text alone"))
+        .instance(
+            "closes",
+            "from OK, Cancel or its close button, on Escape, or where the pointer is pressed and released outside it",
+        )
+}
+
+/// The page's Sheet at the window's `side` edge as `widgets::open_sheet`
+/// draws it under `r`; its info target is its body.
+#[cfg(feature = "widgets")]
+pub fn drawn_sheet(t: &Theme, r: &NtTheme, side: SheetSide) -> WidgetInfo {
+    WidgetInfo::new("Sheet")
+        .variant(side.name())
+        .colors(stated_claim(
+            "fill",
+            "card.container(NONE).fill",
+            fill_of(
+                &r.card.container(WidgetState::NONE),
+                "card.container(NONE).fill",
+            ),
+            "showcase",
+        ))
+        .colors(edge_claim(
+            "edge",
+            "card.container(NONE).stroke.color",
+            stroke_color_of(&r.card.container(WidgetState::NONE)),
+            stroke_width_of(&r.card.container(WidgetState::NONE)),
+            "showcase",
+        ))
+        .color(claim("backdrop", "overlay", t.overlay, "showcase"))
+        .config("drawn by", "native_theme_gpui::widgets::open_sheet, on gpui-base's Sheet: card.container with its shadows along the whole edge (native-theme-gpui/widgets/overlay/sheet.rs)")
+        .not_themeable(
+            "motion",
+            "gpui-component's slide in over 0.15s, and gone at once: native-theme states no sheet",
+        )
+        .instance(
+            "size",
+            match side {
+                SheetSide::Right => "350px wide, gpui-component's own: native-theme states no sheet, and the showcase sets none",
+                SheetSide::Bottom => "350px high, gpui-component's own: native-theme states no sheet, and the showcase sets none",
+            },
+        )
+        .instance(
+            "closes",
+            "from its close button, on Escape, or on a press outside it",
+        )
 }

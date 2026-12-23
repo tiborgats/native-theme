@@ -2,6 +2,8 @@
 
 use gpui::{Context, IntoElement, ParentElement, Styled, Window, prelude::*};
 use gpui_component::{IconName, Placement, WindowExt, h_flex};
+#[cfg(feature = "widgets")]
+use native_theme_gpui::widgets;
 
 use crate::app::Showcase;
 use crate::demo::{self, Overlay, SheetSide};
@@ -21,16 +23,74 @@ const MENU_ROWS: [(&str, IconName, &str); 3] = [
     ("overlays-menu-row-delete", IconName::Delete, "Delete"),
 ];
 
+/// Opens the page's Dialog, the connector's.
+#[cfg(feature = "widgets")]
+fn open_dialog_with(
+    window: &mut Window,
+    cx: &mut gpui::App,
+    f: impl Fn(widgets::Dialog, &mut Window, &mut gpui::App) -> widgets::Dialog + 'static,
+) {
+    demo::tell_unshown(widgets::open_dialog(window, cx, f));
+}
+
+/// Opens one of the page's Sheets, the connector's.
+#[cfg(feature = "widgets")]
+fn open_sheet_with(
+    placement: Placement,
+    window: &mut Window,
+    cx: &mut gpui::App,
+    f: impl Fn(widgets::Sheet, &mut Window, &mut gpui::App) -> widgets::Sheet + 'static,
+) {
+    demo::tell_unshown(widgets::open_sheet(placement, window, cx, f));
+}
+
+/// Without `widgets` the page's Dialog is gpui-component's.
+#[cfg(not(feature = "widgets"))]
+fn open_dialog_with(
+    window: &mut Window,
+    cx: &mut gpui::App,
+    f: impl Fn(
+        gpui_component::dialog::Dialog,
+        &mut Window,
+        &mut gpui::App,
+    ) -> gpui_component::dialog::Dialog
+    + 'static,
+) {
+    window.open_dialog(cx, f);
+}
+
+/// Without `widgets` the page's Sheets are gpui-component's.
+#[cfg(not(feature = "widgets"))]
+fn open_sheet_with(
+    placement: Placement,
+    window: &mut Window,
+    cx: &mut gpui::App,
+    f: impl Fn(
+        gpui_component::sheet::Sheet,
+        &mut Window,
+        &mut gpui::App,
+    ) -> gpui_component::sheet::Sheet
+    + 'static,
+) {
+    window.open_sheet_at(placement, cx, f);
+}
+
 impl Showcase {
     // -----------------------------------------------------------------------
     // Page: Overlays
     // -----------------------------------------------------------------------
     pub(crate) fn render_overlays_page(
         &self,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + InteractiveElement {
         let ui = &self.info_ui;
+        let menu_rows = demo::menu_rows(
+            ui,
+            window,
+            cx,
+            &MENU_ROWS.map(|(id, icon, label)| (id, self.sample_icon(icon), label)),
+        );
         let widget_gap = metric(cx, native_theme_gpui::geometry::widget_gap);
         // A dialog's icon is read as each frame builds it
         // (`Showcase::dialog_icons`), and is the one it opened with only
@@ -41,7 +101,7 @@ impl Showcase {
                 this.sample_icon(IconName::CircleX),
                 this.dialog_icons.clone(),
             );
-            window.open_dialog(cx, move |dialog, _window, cx| {
+            open_dialog_with(window, cx, move |dialog, _window, cx| {
                 let icon = icons
                     .get()
                     .map_or_else(|| opened.clone(), |icons| icons.dialog.clone());
@@ -79,7 +139,7 @@ impl Showcase {
         });
         let open_sheet_right = cx.listener(|this, _ev, window, cx| {
             let ui = this.info_ui.clone();
-            window.open_sheet(cx, move |sheet, _window, cx| {
+            open_sheet_with(Placement::Right, window, cx, move |sheet, _window, cx| {
                 demo::sheet(
                     &ui,
                     cx,
@@ -92,7 +152,7 @@ impl Showcase {
         });
         let open_sheet_bottom = cx.listener(|this, _ev, window, cx| {
             let ui = this.info_ui.clone();
-            window.open_sheet_at(Placement::Bottom, cx, move |sheet, _window, cx| {
+            open_sheet_with(Placement::Bottom, window, cx, move |sheet, _window, cx| {
                 demo::sheet(
                     &ui,
                     cx,
@@ -205,10 +265,26 @@ impl Showcase {
                 "overlays-heading-menu-rows",
                 "Menu rows (drawn by the application)",
             ))
-            .child(demo::menu_rows(
-                ui,
-                cx,
-                &MENU_ROWS.map(|(id, icon, label)| (id, self.sample_icon(icon), label)),
-            ))
+            .child(menu_rows)
+            .map(|page| self.part_frames_section(page, cx))
+    }
+
+    /// The part frames and marks `widgets` draws (G1), under their heading.
+    #[cfg(feature = "widgets")]
+    fn part_frames_section<E: ParentElement>(&self, page: E, cx: &mut Context<Self>) -> E {
+        let ui = &self.info_ui;
+        page.child(demo::heading(
+            ui,
+            cx,
+            "overlays-heading-part-frames",
+            "Part frames and marks (widgets::PartFrame, widgets::Mark)",
+        ))
+        .child(crate::frames::part_frames(ui, cx))
+    }
+
+    /// Without `widgets` there is no part frame to show.
+    #[cfg(not(feature = "widgets"))]
+    fn part_frames_section<E: ParentElement>(&self, page: E, _: &mut Context<Self>) -> E {
+        page
     }
 }

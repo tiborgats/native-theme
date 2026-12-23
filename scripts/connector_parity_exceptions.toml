@@ -77,6 +77,12 @@ kind = "absent"
 reason = "the atlas's role styles are immutable `Arc`s, so the preferences are a build input, not an in-place rescale: the application resolves its two themes again for the new context and builds the atlas anew (`ThemeAtlas::next_builder`, `NextBuilder::build`), whose text sizes the resolve has scaled (src/atlas.rs, `ThemeAtlas::accessibility`'s doc)"
 
 [[exception]]
+connector = ["iced", "egui"]
+name = "set_motion_preference"
+kind = "absent"
+reason = "gpui holds one reduced-motion flag for the whole application, which `apply` sets from the theme's context, so an application's own choice needs a place where the next `apply` keeps it (connectors/native-theme-gpui/src/lib.rs, `set_motion_preference`'s doc); iced and egui hold none: the application's choice is the `motion` of the context it resolves the theme for, which iced's widgets and egui's atlas read (connectors/native-theme-iced/README.md, `reduce_motion`; connectors/native-theme-egui/README.md, `context.motion`)"
+
+[[exception]]
 connector = ["gpui", "egui"]
 name = "theme_changes"
 kind = "absent"
@@ -283,7 +289,19 @@ reason = "egui's takes the `Context`, the provider and an `IconKey`: the key car
 
 [[exception]]
 connector = ["iced", "egui"]
-name = ["icons::icon_name", "icons::lucide_name_for_gpui_icon", "icons::material_name_for_gpui_icon", "icons::freedesktop_name_for_gpui_icon", "icons::freedesktop_name_candidates", "icons::bundled_icon_to_image_source", "icons::load_gpui_icon"]
+name = "icons::themed_icon_to_image_source"
+kind = "absent"
+reason = "gpui's hands back gpui's own `ImageSource`, loaded in the theme's icon set and icon theme and coloured by its scheme (connectors/native-theme-gpui/src/icons.rs, `themed_icon_to_image_source`'s doc); egui loads the same through `custom_icon_to_image_source`, whose `IconKey` carries the set, the icon theme and the tint, and iced has one conversion per handle type (`custom_icon_to_image_handle`, `custom_icon_to_svg_handle`) and no `ImageSource`"
+
+[[exception]]
+connector = ["iced", "egui"]
+name = "icons::themed_role_to_image_source"
+kind = "absent"
+reason = "as `icons::themed_icon_to_image_source`, it hands back gpui's own `ImageSource` (connectors/native-theme-gpui/src/icons.rs, `themed_role_to_image_source`'s doc); an iced or egui application walks the same names with the core's `FreedesktopLoader::new(role)` and takes the icon through the connector's own conversion"
+
+[[exception]]
+connector = ["iced", "egui"]
+name = ["icons::icon_name","icons::lucide_name_for_gpui_icon", "icons::material_name_for_gpui_icon", "icons::freedesktop_name_for_gpui_icon", "icons::freedesktop_name_candidates", "icons::bundled_icon_to_image_source", "icons::load_gpui_icon", "icons::load_gpui_icon_with_scheme"]
 kind = "absent"
 reason = "they translate gpui-component's `IconName`, the icon vocabulary its widgets draw (`Icon::new`); iced and egui have no icon vocabulary of their own, so a bundled icon is an `IconData` like any other and takes the same call (the egui spec §4.7, mod `icons`)"
 
@@ -581,3 +599,9 @@ connector = "egui"
 name = "expander_icon"
 kind = "undecided"
 reason = "passes the theme on whole to `expander_arrow` (src/mapping.rs), the arrow colour the icon paints in"
+
+[[exception]]
+connector = ["iced", "egui"]
+name = "root_text"
+kind = "absent"
+reason = "gpui-base's `Root` is a styled element whose text style every text of the window inherits, so the body's weight and slant are set on it (connectors/native-theme-gpui/src/mapping.rs, `root_text`'s doc); egui and iced have no such root element: egui takes the body's face through `font_definitions`, iced through the font each widget is given"

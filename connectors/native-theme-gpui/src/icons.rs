@@ -12,54 +12,71 @@
 //! | [`to_image_source`] | Convert [`IconData`] → [`ImageSource`] with optional color/size |
 //! | [`into_image_source`] | Consuming variant of [`to_image_source`] (an RGBA icon's buffer is not copied) |
 //! | [`custom_icon_to_image_source`] | Load + convert via [`IconProvider`] |
+//! | [`themed_icon_to_image_source`] | Load + convert via [`IconProvider`] as a resolved theme draws it, its icons' style sheets in the theme's colours |
+//! | [`themed_role_to_image_source`] | The same for an [`IconRole`], from a freedesktop theme the first it has of the role's names |
 //! | [`bundled_icon_to_image_source`] | Convert [`IconName`] + [`native_theme::icons::IconSet`] → [`ImageSource`] in one call |
 //! | [`bundled_svg_to_image_source`] | Convert raw SVG bytes → [`ImageSource`] with optional color/size |
 //! | [`animated_frames_to_image_sources`] | Convert animation frames → [`AnimatedImageSources`] |
 //! | [`animated_frames_to_image_sources_for`] | Convert an icon set's animation frames → [`AnimatedImageSources`], coloured as the set is |
 //! | [`with_spin_animation`] | Wrap an SVG element with spin animation |
 //! | [`load_gpui_icon`] | Look up gpui-component's [`IconName`] in an icon set by the connector's tables, as the widgets' own icons are served |
+//! | [`load_gpui_icon_with_scheme`] | [`load_gpui_icon`], a freedesktop icon's style sheet in a theme's colours |
 //! | [`mask_drawable`] | Whether gpui's one-colour mask carries an icon |
 //! | `WidgetIcons` | Serve gpui-component's widgets the theme's icons (feature `svg-rasterize`) |
 //!
 //! # Role icons
 //!
-//! An icon by its role, in the theme's icon set and text colour:
-//! an `IconRole` is an `IconProvider`, so
-//! [`load_custom_icon_in`] loads it
-//! from the set the theme names (a freedesktop icon from that scheme's icon
-//! theme) and colours it, a freedesktop icon only where its foreground is
-//! left to the caller (a symbolic icon, a `currentColor` the icon sets no
-//! colour for), so a full-colour one keeps its own palette; [`to_image_source`]
-//! then converts it, given no colour of its own. An icon the set does not
-//! have is `None`; nothing is substituted. [`icon_name`] is another thing: the
-//! [`IconName`] of gpui-component's bundled Lucide glyph, drawn in the
-//! theme's set instead where an installed `WidgetIcons` handle serves it.
+//! An icon by its role, in the theme's icon set and colours: an `IconRole`
+//! is an `IconProvider`, so [`themed_icon_to_image_source`] loads it from
+//! the set the theme names (a freedesktop icon from that scheme's icon
+//! theme), writes the theme's colours into a freedesktop icon's
+//! `current-color-scheme` style sheet (Breeze's icons in the user's colour
+//! scheme), and colours an icon in the theme's text colour only where its
+//! foreground is left to the caller (a symbolic icon, a `currentColor` the
+//! icon sets no colour for), so a full-colour one keeps its own palette. An
+//! icon the set does not have is `None`; nothing is substituted.
+//! [`icon_name`] is another thing: the [`IconName`] of gpui-component's
+//! bundled Lucide glyph, drawn in the theme's set instead where an
+//! installed `WidgetIcons` handle serves it.
 //!
 //! ```no_run
 //! use gpui_kit::{Styled, img, px};
-//! use native_theme_gpui::icons::to_image_source;
+//! use native_theme_gpui::icons::themed_icon_to_image_source;
 //! use native_theme_gpui::native_theme::ResolvedTheme;
-//! use native_theme_gpui::native_theme::icons::{IconRole, load_custom_icon_in};
+//! use native_theme_gpui::native_theme::icons::IconRole;
 //!
 //! # fn f(window: &gpui_kit::Window, resolved: &ResolvedTheme) {
-//! let Some(fg) = resolved.colors.window.foreground else {
-//!     return;
-//! };
 //! let Some(logical) = resolved.icons.sizes.toolbar else {
 //!     return;
 //! };
 //! let physical = (logical * window.scale_factor()).round() as u32;
-//! let icon = load_custom_icon_in(
+//! if let Some(source) =
+//!     themed_icon_to_image_source(resolved, &IconRole::ActionCopy, Some(physical))
+//! {
+//!     let icon = img(source).size(px(logical));
+//! }
+//! # }
+//! ```
+//!
+//! An icon on a selected row is loaded with the selection's colours, as
+//! KDE's own loader loads it:
+//!
+//! ```no_run
+//! use native_theme_gpui::icons::into_image_source;
+//! use native_theme_gpui::native_theme::ResolvedTheme;
+//! use native_theme_gpui::native_theme::icons::{IconColors, IconRole, load_custom_icon_with_scheme};
+//!
+//! # fn f(resolved: &ResolvedTheme, physical: u32) {
+//! let colors = IconColors::from_theme(resolved).selected();
+//! let icon = load_custom_icon_with_scheme(
 //!     &IconRole::ActionCopy,
 //!     resolved.icons.set,
 //!     resolved.icons.theme.as_deref(),
-//!     Some(fg),
+//!     Some(colors),
+//!     Some(resolved.colors.selection.foreground),
 //!     Some(physical),
 //! );
-//! // `None`: the load has coloured the icon already.
-//! if let Some(source) = icon.and_then(|data| to_image_source(&data, None, Some(physical))) {
-//!     let icon = img(source).size(px(logical));
-//! }
+//! let source = icon.and_then(|data| into_image_source(data, None, Some(physical)));
 //! # }
 //! ```
 //!
@@ -70,9 +87,9 @@
 //! image gpui draws from as it stands, in the frame that asks for it. The
 //! alternative, `ImageSource::Image`, hands gpui encoded bytes and is decoded
 //! in the background, so an element holding one paints nothing the first time
-//! it comes up (gpui-pre `src/elements/img.rs:530-549`) -- an animation
-//! flickers its way through its first pass, one blank frame at a time. Since
-//! gpui-pre 0.3.16 and GPUI Fast 0.1.22 gpui frees a [`gpui::RenderImage`]'s
+//! it comes up (gpui `src/elements/img.rs:537-556`) -- an animation
+//! flickers its way through its first pass, one blank frame at a time. On
+//! official GPUI 0.3.0 and GPUI Fast 0.1.23 gpui frees a [`gpui::RenderImage`]'s
 //! tiles in the window's sprite atlas once its last handle is dropped and no
 //! frame paints it (`src/window.rs`, `WindowImageAtlasCache`); one the caller
 //! keeps holds them until it is handed to `App::drop_image`, or until gpui
@@ -107,8 +124,9 @@ use gpui::{
 use gpui_component::IconName;
 use native_theme::icons::IconSet;
 use native_theme::icons::{
-    AnimatedIcon, IconData, IconProvider, IconRole, colorize_monochrome_svg, fill_current_color,
-    load_custom_icon_in, load_icon,
+    AnimatedIcon, FreedesktopLoader, IconColors, IconData, IconProvider, IconRole,
+    colorize_monochrome_svg, fill_current_color, load_custom_icon_in, load_custom_icon_with_scheme,
+    load_icon,
 };
 use std::borrow::Cow;
 use std::num::NonZeroU32;
@@ -117,12 +135,14 @@ use std::time::Duration;
 
 #[cfg(feature = "svg-rasterize")]
 mod widget;
+#[cfg(feature = "widgets")]
+pub(crate) use widget::OwnColours;
 #[cfg(feature = "svg-rasterize")]
 pub(crate) use widget::tell_installed;
 #[cfg(feature = "svg-rasterize")]
 pub use widget::{
-    ESSENTIAL_ICONS, IconAnswer, LoadedSet, ModeIcons, ThemeIcons, WidgetIconAssets, WidgetIcons,
-    WidgetIconsReport,
+    ESSENTIAL_ICONS, IconAnswer, LoadedSet, ModeIcons, ThemeIcons, WidgetIcon, WidgetIconAssets,
+    WidgetIcons, WidgetIconsReport,
 };
 
 /// Converted animation frames with timing metadata.
@@ -159,10 +179,10 @@ impl std::fmt::Debug for AnimatedImageSources {
 ///
 /// # Coverage
 ///
-/// Maps 31 of the 42 `IconRole` variants to `IconName`. The 11 unmapped roles
+/// Maps 35 of the 46 `IconRole` variants to `IconName`. The 11 unmapped roles
 /// (Shield, ActionSave, ActionPaste, ActionCut, ActionEdit, ActionPrint,
 /// NavHome, TrashFull, DialogQuestion, Help, Lock) have no corresponding icon
-/// in gpui-component 0.10.0.
+/// in gpui-component 1.0.0.
 ///
 /// # Examples
 ///
@@ -184,6 +204,12 @@ pub fn icon_name(role: IconRole) -> Option<IconName> {
         IconRole::DialogError => IconName::CircleX,
         IconRole::DialogInfo => IconName::Info,
         IconRole::DialogSuccess => IconName::CircleCheck,
+
+        // Message: what `Alert` draws for each kind
+        IconRole::MessageInfo => IconName::Info,
+        IconRole::MessageWarning => IconName::TriangleAlert,
+        IconRole::MessageError => IconName::CircleX,
+        IconRole::MessageSuccess => IconName::CircleCheck,
 
         // Window Controls
         IconRole::WindowClose => IconName::WindowClose,
@@ -240,7 +266,7 @@ pub fn icon_name(role: IconRole) -> Option<IconName> {
 /// Returns the kebab-case Lucide name for use with
 /// [`native_theme::icons::LucideLoader::new`].
 ///
-/// Covers all 106 gpui-component 0.10.0 `IconName` variants; a newer variant
+/// Covers all 107 gpui-component 1.0.0 `IconName` variants; a newer variant
 /// returns `None`. Returns `None` where Lucide has no equivalent (today only
 /// `StarFill`, `docs/archive/todo_v0.5.8_gpui-component-0.6-spec.md`
 /// §10.2); every `Some` is Lucide's own file name (`LucideLoader::new(name)`
@@ -355,13 +381,15 @@ pub fn lucide_name_for_gpui_icon(icon: IconName) -> Option<&'static str> {
         IconName::Undo2 => "undo-2",
         IconName::User => "user",
         IconName::WindowClose => "x",
-        IconName::WindowMaximize => "maximize",
+        IconName::WindowMaximize => "square",
         IconName::WindowMinimize => "minus",
-        IconName::WindowRestore => "minimize-2",
+        IconName::WindowRestore => "copy",
+        IconName::WholeWord => "whole-word",
         // An `IconName` newer than this table (upstream adds icons in patch
         // releases) draws nothing from this set rather than another set's
-        // glyph. The test module's `variant_name` is the match without a
-        // wildcard that makes the dependency canary report the newcomer.
+        // glyph. The dependency canary, the test module's
+        // `all_icon_names_are_the_icons_gpui_kit_assets_ships`, reports the
+        // newcomer.
         #[allow(unreachable_patterns)]
         _ => return None,
     })
@@ -372,7 +400,7 @@ pub fn lucide_name_for_gpui_icon(icon: IconName) -> Option<&'static str> {
 /// Returns the snake_case Material Symbols name for use with
 /// [`native_theme::icons::MaterialLoader`].
 ///
-/// Covers all 106 gpui-component 0.10.0 `IconName` variants; a newer variant
+/// Covers all 107 gpui-component 1.0.0 `IconName` variants; a newer variant
 /// returns `None`. Returns `None` where Material Symbols has no equivalent
 /// (today only `StarOff`); every `Some` is a bundled Material Symbols Outlined
 /// 24px file.
@@ -500,10 +528,12 @@ pub fn material_name_for_gpui_icon(icon: IconName) -> Option<&'static str> {
         IconName::WindowMaximize => "open_in_full",
         IconName::WindowMinimize => "minimize",
         IconName::WindowRestore => "close_fullscreen",
+        IconName::WholeWord => "match_word",
         // An `IconName` newer than this table (upstream adds icons in patch
         // releases) draws nothing from this set rather than another set's
-        // glyph. The test module's `variant_name` is the match without a
-        // wildcard that makes the dependency canary report the newcomer.
+        // glyph. The dependency canary, the test module's
+        // `all_icon_names_are_the_icons_gpui_kit_assets_ships`, reports the
+        // newcomer.
         #[allow(unreachable_patterns)]
         _ => return None,
     })
@@ -526,7 +556,7 @@ pub fn material_name_for_gpui_icon(icon: IconName) -> Option<&'static str> {
 /// (Adwaita) name, every other desktop the Breeze name; where the two
 /// conventions agree the DE is ignored.
 ///
-/// Returns `None` for an `IconName` newer than gpui-component 0.10.0, as
+/// Returns `None` for an `IconName` newer than gpui-component 1.0.0, as
 /// [`freedesktop_name_candidates`] returns no name for it.
 #[cfg(target_os = "linux")]
 #[deprecated(
@@ -587,7 +617,7 @@ pub fn freedesktop_name_for_gpui_icon(
 /// - `close`: same concept, minor visual difference
 /// - `approximate`: best available match, different metaphor
 ///
-/// Covers all 106 gpui-component 0.10.0 `IconName` variants; a newer variant
+/// Covers all 107 gpui-component 1.0.0 `IconName` variants; a newer variant
 /// returns an empty slice. Every variant has a name today, some only as a
 /// labelled `close` or `approximate` substitute: `StarOff` and `HeartOff`
 /// both take `non-starred`, the "not starred / not favourite" state.
@@ -652,6 +682,8 @@ pub fn freedesktop_name_candidates(icon: IconName) -> &'static [&'static str] {
         IconName::WindowMaximize => &["window-maximize"], // exact
         IconName::WindowMinimize => &["window-minimize"], // exact
         IconName::WindowRestore => &["window-restore"], // exact
+        // approximate: no whole-word icon in Breeze or Adwaita; letters over a line, as Lucide's and Material's glyphs draw letters over a bracket
+        IconName::WholeWord => &["format-text-underline"],
 
         // --- Icons where KDE and GNOME both have names but they differ:
         // Breeze's first, then GTK's ---
@@ -709,8 +741,9 @@ pub fn freedesktop_name_candidates(icon: IconName) -> &'static [&'static str] {
         IconName::ThumbsUp => &["approved", "checkbox-checked"],        // approximate
         // An `IconName` newer than this table (upstream adds icons in patch
         // releases) draws nothing from this set rather than another set's
-        // glyph. The test module's `variant_name` is the match without a
-        // wildcard that makes the dependency canary report the newcomer.
+        // glyph. The dependency canary, the test module's
+        // `all_icon_names_are_the_icons_gpui_kit_assets_ships`, reports the
+        // newcomer.
         #[allow(unreachable_patterns)]
         _ => &[],
     }
@@ -751,11 +784,11 @@ const SVG_RASTERIZE_SIZE: u32 = 48;
 /// of the feature: the source is an
 /// `ImageSource::Image(Image::from_bytes(ImageFormat::Svg, bytes))` holding
 /// the SVG bytes, colorized first when `color` is `Some`, and gpui decodes it
-/// with its own resvg (gpui-pre `src/platform.rs:3504-3507`). That costs two
+/// with its own resvg (gpui `src/platform.rs:3761-3764`). That costs two
 /// things. gpui decodes it in the background, so an element holding it paints
-/// nothing the first time it comes up (gpui-pre `src/elements/img.rs:530-549`).
+/// nothing the first time it comes up (gpui `src/elements/img.rs:537-556`).
 /// And gpui chooses the raster size, twice the SVG's own size
-/// (`src/svg_renderer.rs:81, 200-206`), so `size` has no effect. The bytes are
+/// (`src/svg_renderer.rs:84, 258-264`), so `size` has no effect. The bytes are
 /// not parsed here, so a corrupt SVG yields `Some` and paints nothing. RGBA
 /// icons are unaffected.
 ///
@@ -763,8 +796,8 @@ const SVG_RASTERIZE_SIZE: u32 = 48;
 ///
 /// With `svg-rasterize`, and for RGBA icons always, the returned source
 /// carries a decoded [`gpui::RenderImage`], which takes a tile in each
-/// window's sprite atlas from the first frame that draws it. Since gpui-pre
-/// 0.3.16 and GPUI Fast 0.1.22 gpui frees an image's tiles once its last
+/// window's sprite atlas from the first frame that draws it. On official GPUI
+/// 0.3.0 and GPUI Fast 0.1.23 gpui frees an image's tiles once its last
 /// handle is dropped and no frame paints it (`src/window.rs`,
 /// `WindowImageAtlasCache`). Where a handle is kept, `App::drop_image` /
 /// `Window::drop_image` frees them: at once where no frame paints the image,
@@ -773,7 +806,7 @@ const SVG_RASTERIZE_SIZE: u32 = 48;
 /// and keeps a replaced source should hand it to `drop_image`. Without
 /// `svg-rasterize`, an SVG icon's source is an `ImageSource::Image`, which
 /// gpui decodes through its own asset cache
-/// (`window.use_asset`, gpui-pre `src/elements/img.rs:546`): the caller holds
+/// (`window.use_asset`, gpui `src/elements/img.rs:553`): the caller holds
 /// no `RenderImage` to hand to `drop_image`.
 ///
 /// # Examples
@@ -871,6 +904,105 @@ pub fn custom_icon_to_image_source(
 ) -> Option<ImageSource> {
     let data = load_custom_icon_in(provider, icon_set, icon_theme, color.map(to_rgba), size)?;
     into_image_source(data, None, size)
+}
+
+/// Load a provider's icon (a role's, an application's own) as the theme `r`
+/// draws it, and convert it to a gpui [`ImageSource`]: from `r`'s icon set
+/// and icon theme (`icons.set`, `icons.theme`), a freedesktop icon's
+/// `current-color-scheme` style sheet in `r`'s colours
+/// ([`IconColors::from_theme`], shared spec §3.4: Breeze's icons in the
+/// user's colour scheme, as KDE's own loader draws them), and an icon that
+/// leaves its foreground to the caller in `r`'s text colour
+/// (`colors.window.foreground`), at `size` as
+/// [`custom_icon_to_image_source`] takes it. [`custom_icon_to_image_source`]
+/// stays, and cannot know the theme.
+///
+/// An icon on a selected row takes the colours of
+/// [`IconColors::selected`]: load it through the core's
+/// [`load_custom_icon_with_scheme`] with
+/// `Some(IconColors::from_theme(r).selected())`, then convert it with
+/// [`into_image_source`].
+///
+/// An [`IconRole`] is a provider too, which gives the first of its
+/// freedesktop names alone; [`themed_role_to_image_source`] goes on to the
+/// others.
+///
+/// Returns `None` where the set has no icon for the provider, or the
+/// conversion fails.
+#[must_use]
+pub fn themed_icon_to_image_source(
+    r: &native_theme::ResolvedTheme,
+    provider: &(impl IconProvider + ?Sized),
+    size: Option<u32>,
+) -> Option<ImageSource> {
+    into_image_source(themed_icon_data(r, provider, size)?, None, size)
+}
+
+/// `role`'s icon as a resolved theme draws it, as
+/// [`themed_icon_to_image_source`] draws a provider's, and from a
+/// freedesktop icon theme the first it has of the role's names
+/// ([`IconRole`]'s freedesktop names, in the core's order): an information
+/// message's `emblem-information`, else `dialog-information`.
+///
+/// Returns `None` where the set has no icon for the role, or the conversion
+/// fails.
+#[must_use]
+pub fn themed_role_to_image_source(
+    r: &native_theme::ResolvedTheme,
+    role: IconRole,
+    size: Option<u32>,
+) -> Option<ImageSource> {
+    into_image_source(themed_role_data(r, role, size)?, None, size)
+}
+
+/// [`themed_icon_to_image_source`]'s icon before its conversion.
+pub(crate) fn themed_icon_data(
+    r: &native_theme::ResolvedTheme,
+    provider: &(impl IconProvider + ?Sized),
+    size: Option<u32>,
+) -> Option<IconData> {
+    load_custom_icon_with_scheme(
+        provider,
+        r.icons.set,
+        r.icons.theme.as_deref(),
+        Some(IconColors::from_theme(r)),
+        r.colors.window.foreground,
+        size,
+    )
+}
+
+/// [`themed_role_to_image_source`]'s icon before its conversion.
+pub(crate) fn themed_role_data(
+    r: &native_theme::ResolvedTheme,
+    role: IconRole,
+    size: Option<u32>,
+) -> Option<IconData> {
+    if r.icons.set != IconSet::Freedesktop {
+        return themed_icon_data(r, &role, size);
+    }
+    let color = r.colors.window.foreground;
+    let loader = FreedesktopLoader::new(role)
+        .color_opt(color)
+        .scheme_colors(IconColors::from_theme(r));
+    let loader = match size {
+        Some(size) => loader.size(size),
+        None => loader,
+    };
+    let data = match r.icons.theme.as_deref() {
+        Some(theme) => loader.theme(theme),
+        None => loader,
+    }
+    .load()?;
+    Some(match (data, color) {
+        (IconData::Svg(svg), Some(color)) => {
+            let filled = match fill_current_color(&svg, color) {
+                Cow::Owned(filled) => Some(filled),
+                Cow::Borrowed(_) => None,
+            };
+            IconData::Svg(filled.map_or(svg, Cow::Owned))
+        }
+        (data, _) => data,
+    })
 }
 
 /// Load a gpui-component icon from a bundled icon set and convert to an [`ImageSource`].
@@ -1104,7 +1236,7 @@ fn frames_to_image_sources(
 ///
 /// The period is a [`NonZeroU32`], as the icon data's is: gpui divides the
 /// elapsed time by it, and a zero period would make the rotation NaN, which
-/// a debug build asserts against (gpui-pre `src/elements/animation.rs`,
+/// a debug build asserts against (gpui `src/elements/animation.rs`,
 /// `AnimationElement::request_layout`). A zero does not compile:
 ///
 /// ```compile_fail,E0308
@@ -1158,9 +1290,9 @@ fn svg_to_render_source(svg_bytes: &[u8], size: u32) -> Option<ImageSource> {
 /// Hand SVG bytes to gpui as an undecoded [`ImageSource::Image`].
 ///
 /// Without `svg-rasterize` this crate has no rasterizer of its own; gpui
-/// decodes `ImageFormat::Svg` itself (gpui-pre `src/platform.rs:3504-3507`),
+/// decodes `ImageFormat::Svg` itself (gpui `src/platform.rs:3761-3764`),
 /// in the background and at twice the SVG's own size
-/// (`src/svg_renderer.rs:81, 200-206`), so `size` is not used. The bytes are
+/// (`src/svg_renderer.rs:84, 258-264`), so `size` is not used. The bytes are
 /// not parsed here: this returns `Some` for any input, and an SVG gpui cannot
 /// parse paints nothing.
 #[cfg(not(feature = "svg-rasterize"))]
@@ -1177,20 +1309,20 @@ fn svg_to_render_source(svg_bytes: &[u8], _size: u32) -> Option<ImageSource> {
 /// `ImageSource::Render` is answered from the value itself, in the frame that
 /// asks for it; `ImageSource::Image` goes through `window.use_asset`, which
 /// returns nothing until a background decode finishes, so an element holding
-/// one paints nothing the first time it comes up (gpui-pre
-/// `src/elements/img.rs:530-549`). An icon this connector has already
+/// one paints nothing the first time it comes up (gpui
+/// `src/elements/img.rs:537-556`). An icon this connector has already
 /// rasterized has no reason to be encoded only for gpui to decode it again.
 ///
 /// The pixels are converted the way gpui's own decoder converts them: it turns
 /// the decoded image into RGBA8 and then swaps each pixel's first and third
-/// byte, leaving a BGRA buffer, and premultiplies nothing (gpui-pre
-/// `src/platform.rs:3373-3387`, the `RenderImage` it builds at `:3512`).
+/// byte, leaving a BGRA buffer, and premultiplies nothing (gpui
+/// `src/platform.rs:3603-3617`, the `RenderImage` it builds at `:3769`).
 ///
 /// Returns `None` for zero dimensions, for a buffer whose length is not
 /// `width × height × 4`, and for dimensions whose product overflows.
 ///
 /// A [`RenderImage`] takes a tile in each window's sprite atlas from the first
-/// frame that draws it. Since gpui-pre 0.3.16 and GPUI Fast 0.1.22 gpui frees
+/// frame that draws it. On official GPUI 0.3.0 and GPUI Fast 0.1.23 gpui frees
 /// an image's tiles once its last handle is dropped and no frame paints it
 /// (`src/window.rs`, `WindowImageAtlasCache`). Where a handle is kept,
 /// `App::drop_image` / `Window::drop_image` frees them, as gpui's own image
@@ -1234,7 +1366,7 @@ fn to_rgba(color: Hsla) -> native_theme::Color {
 
 /// What a caller of [`load_gpui_icon`] can draw. `Mask`: only an icon a mask
 /// of one colour carries as it is, which is how gpui draws an SVG by its path
-/// (gpui-pre `src/svg_renderer.rs`, `render_alpha_mask`), so the lookup passes
+/// (gpui `src/svg_renderer.rs`, `render_alpha_mask`), so the lookup passes
 /// over an icon in several colours and a raster for the next one the set's
 /// order comes to. `Any`: any icon the set has, for a caller that draws an
 /// image in its own colours too.
@@ -1282,8 +1414,10 @@ pub struct GpuiIcon {
 /// is served. The result's [`GpuiIcon::mask`] is the judgement.
 ///
 /// This is the lookup the `WidgetIcons` handle serves gpui-component's widgets
-/// from, with `Some(16)`, no colour and `IconUse::Mask`; an application's own
-/// icons for the same names take their size and colour. Under SF Symbols and
+/// from, with `Some(16)`, no colour and `IconUse::Mask`, a freedesktop icon's
+/// style sheet in the told theme's colours (`IconColors::from_theme`), and
+/// `WidgetIcons::icon` at the size it draws at; an application's own icons
+/// for the same names take their size and colour. Under SF Symbols and
 /// Segoe Fluent the connector has no table from a name to an icon, so there is
 /// none. Without `svg-rasterize` no SVG is judged, and `IconUse::Mask` finds
 /// none.
@@ -1296,8 +1430,29 @@ pub fn load_gpui_icon(
     color: Option<native_theme::Color>,
     usage: IconUse,
 ) -> Option<GpuiIcon> {
+    load_gpui_icon_with_scheme(icon, set, icon_theme, size, color, None, usage)
+}
+
+/// [`load_gpui_icon`], with `scheme_colors` written into a freedesktop
+/// icon's `current-color-scheme` style sheet where they are `Some`
+/// ([`FreedesktopLoader::scheme_colors`](native_theme::icons::FreedesktopLoader::scheme_colors),
+/// shared spec §3.4); the bundled sets have no style sheets. Give it
+/// `Some(IconColors::from_theme(r))` to draw a name as the theme `r` draws
+/// its icons, in its scheme's colours whichever of a theme's light and dark
+/// icon themes the files come from, as [`themed_icon_to_image_source`] and
+/// the `WidgetIcons` handle load theirs.
+#[must_use]
+pub fn load_gpui_icon_with_scheme(
+    icon: IconName,
+    set: IconSet,
+    icon_theme: Option<&str>,
+    size: Option<u32>,
+    color: Option<native_theme::Color>,
+    scheme_colors: Option<IconColors>,
+    usage: IconUse,
+) -> Option<GpuiIcon> {
     #[cfg(not(target_os = "linux"))]
-    let _ = (icon_theme, size, color);
+    let _ = (icon_theme, size, color, scheme_colors);
     let bundled = |data: Option<IconData>| {
         let data = data?;
         let mask = mask_drawable(&data);
@@ -1320,6 +1475,9 @@ pub fn load_gpui_icon(
             }
             if let Some(theme) = icon_theme {
                 loader = loader.theme(theme);
+            }
+            if let Some(colors) = scheme_colors {
+                loader = loader.scheme_colors(colors);
             }
             match usage {
                 IconUse::Any => {
@@ -1490,11 +1648,13 @@ mod tests {
     use crate::icon_fixture::Child;
 
     /// Every `IconName`, once. The macro writes the list and, from the same
-    /// identifiers, a `match` with no wildcard arm, so a variant upstream adds
-    /// stops this test module compiling — which is how the dependency canary
-    /// reports it — while the library's tables, which end in a wildcard, keep
-    /// building for applications. A variant listed twice is an unreachable
-    /// pattern, which `clippy -D warnings` rejects.
+    /// identifiers, `variant_name`, whose `match` needs a wildcard arm, as
+    /// `IconName` is `#[non_exhaustive]`; so a variant upstream adds is
+    /// reported by the dependency canary,
+    /// `all_icon_names_are_the_icons_gpui_kit_assets_ships`, while the
+    /// library's tables, which end in a wildcard, keep building for
+    /// applications. A variant listed twice is an unreachable pattern, which
+    /// `clippy -D warnings` rejects.
     macro_rules! all_icon_names {
         ($($variant:ident),* $(,)?) => {
             pub(super) const ALL_ICON_NAMES: &[IconName] = &[$(IconName::$variant),*];
@@ -1504,6 +1664,7 @@ mod tests {
             pub(super) fn variant_name(icon: &IconName) -> &'static str {
                 match icon {
                     $(IconName::$variant => stringify!($variant),)*
+                    _ => "a variant this list lacks",
                 }
             }
         };
@@ -1615,6 +1776,7 @@ mod tests {
         WindowMaximize,
         WindowMinimize,
         WindowRestore,
+        WholeWord,
     );
 
     fn same_variant(a: &IconName, b: &IconName) -> bool {
@@ -1631,6 +1793,23 @@ mod tests {
     )];
     const MATERIAL_NONE_ALLOWED: &[(IconName, &str)] =
         &[(IconName::StarOff, "Material Symbols has no star-off glyph")];
+
+    #[test]
+    fn whole_word_maps_in_every_table() {
+        assert_eq!(
+            lucide_name_for_gpui_icon(IconName::WholeWord),
+            Some("whole-word")
+        );
+        assert_eq!(
+            material_name_for_gpui_icon(IconName::WholeWord),
+            Some("match_word")
+        );
+        #[cfg(target_os = "linux")]
+        assert_eq!(
+            freedesktop_name_candidates(IconName::WholeWord),
+            &["format-text-underline"]
+        );
+    }
 
     #[test]
     fn mic_and_square_map_to_the_sets_own_glyphs() {
@@ -1714,11 +1893,11 @@ mod tests {
         );
         assert_eq!(
             lucide_name_for_gpui_icon(IconName::WindowMaximize),
-            Some("maximize")
+            Some("square")
         );
         assert_eq!(
             lucide_name_for_gpui_icon(IconName::WindowRestore),
-            Some("minimize-2")
+            Some("copy")
         );
         assert_eq!(lucide_name_for_gpui_icon(IconName::StarFill), None);
         assert_eq!(material_name_for_gpui_icon(IconName::StarOff), None);
@@ -1855,32 +2034,92 @@ mod tests {
     }
 
     #[test]
-    fn icon_name_maps_exactly_31_roles() {
+    fn icon_name_maps_exactly_35_roles() {
         let some_count = IconRole::ALL
             .iter()
             .filter(|r| icon_name(**r).is_some())
             .count();
         assert_eq!(
-            some_count, 31,
-            "Expected exactly 31 mappings, got {some_count}"
+            some_count, 35,
+            "Expected exactly 35 mappings, got {some_count}"
         );
     }
 
     // The count the README, the table docs and the showcase's gallery state.
-    // `variant_name` already stops this module compiling when upstream adds a
-    // variant; this fails when the list changes, as the reminder to update
-    // those counts.
+    // `all_icon_names_are_the_icons_gpui_kit_assets_ships` reports a variant
+    // upstream adds; this fails when the list changes, as the reminder to
+    // update those counts.
     #[test]
     fn all_icon_names_count_matches_gpui_component() {
         assert_eq!(
             ALL_ICON_NAMES.len(),
-            106,
+            107,
             "ALL_ICON_NAMES count changed (got {}) -- update the list",
             ALL_ICON_NAMES.len()
         );
     }
 
-    // Issue 45: data-driven icon mapping regression tests covering all 31 Some() mappings.
+    /// The dependency canary: `ALL_ICON_NAMES` is the icon list gpui-kit-assets
+    /// ships, its `default-icons.txt`, from which gpui-component makes
+    /// `IconName` and each variant's path (gpui-component 1.0.0 `src/icon.rs`,
+    /// `component_icon_names`). The list is read from the package `cargo
+    /// metadata` resolves, so a compatibility run on a newer release fails
+    /// here, naming each icon of the list no entry has and each entry the list
+    /// lacks.
+    #[test]
+    fn all_icon_names_are_the_icons_gpui_kit_assets_ships() {
+        use gpui_component::IconNamed as _;
+        let out = std::process::Command::new(env!("CARGO"))
+            .args(["metadata", "--format-version", "1"])
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .output()
+            .expect("cargo metadata runs");
+        assert!(
+            out.status.success(),
+            "cargo metadata failed: {:?}",
+            out.status
+        );
+        let meta: serde_json::Value =
+            serde_json::from_slice(&out.stdout).expect("metadata is JSON");
+        let manifests: Vec<&str> = meta["packages"]
+            .as_array()
+            .expect("cargo metadata lists packages")
+            .iter()
+            .filter(|p| p["name"] == "gpui-kit-assets")
+            .filter_map(|p| p["manifest_path"].as_str())
+            .collect();
+        let [manifest] = manifests.as_slice() else {
+            panic!("not one gpui-kit-assets in the cargo metadata: {manifests:?}");
+        };
+        let list = std::path::Path::new(manifest).with_file_name("default-icons.txt");
+        let text = std::fs::read_to_string(&list)
+            .unwrap_or_else(|e| panic!("{} does not read: {e}", list.display()));
+        let shipped: std::collections::BTreeSet<&str> =
+            text.lines().filter(|line| !line.is_empty()).collect();
+        assert!(!shipped.is_empty(), "{} lists no icon", list.display());
+        let ours: Vec<(String, &str)> = ALL_ICON_NAMES
+            .iter()
+            .map(|icon| (icon.clone().path().to_string(), variant_name(icon)))
+            .collect();
+        let without_entry: Vec<&str> = shipped
+            .iter()
+            .copied()
+            .filter(|path| !ours.iter().any(|(ours, _)| ours == path))
+            .collect();
+        let not_shipped: Vec<String> = ours
+            .iter()
+            .filter(|(path, _)| !shipped.contains(path.as_str()))
+            .map(|(path, variant)| format!("{variant} ({path})"))
+            .collect();
+        assert!(
+            without_entry.is_empty() && not_shipped.is_empty(),
+            "ALL_ICON_NAMES is not {}: icons of the list with no entry {without_entry:?}; \
+             entries the list lacks {not_shipped:?}",
+            list.display()
+        );
+    }
+
+    // Issue 45: data-driven icon mapping regression tests covering all 35 Some() mappings.
     // Uses matches!() since IconName doesn't implement PartialEq.
     #[test]
     fn icon_name_data_driven() {
@@ -1904,6 +2143,23 @@ mod tests {
         ));
         assert!(matches!(
             icon_name(IconRole::DialogSuccess),
+            Some(IconName::CircleCheck)
+        ));
+        // Message: `Alert`'s icon of each kind
+        assert!(matches!(
+            icon_name(IconRole::MessageInfo),
+            Some(IconName::Info)
+        ));
+        assert!(matches!(
+            icon_name(IconRole::MessageWarning),
+            Some(IconName::TriangleAlert)
+        ));
+        assert!(matches!(
+            icon_name(IconRole::MessageError),
+            Some(IconName::CircleX)
+        ));
+        assert!(matches!(
+            icon_name(IconRole::MessageSuccess),
             Some(IconName::CircleCheck)
         ));
         // Window Controls
@@ -2024,7 +2280,7 @@ mod tests {
     /// The decoded image behind a source, or a failure naming the variant that
     /// came instead. `ImageSource::Image` is the one that blinks: gpui decodes
     /// it through `window.use_asset` and the element paints nothing until that
-    /// finishes (gpui-pre `src/elements/img.rs:530-549`).
+    /// finishes (gpui `src/elements/img.rs:537-556`).
     fn rendered(source: ImageSource) -> std::sync::Arc<gpui::RenderImage> {
         match source {
             ImageSource::Render(image) => image,
@@ -2067,7 +2323,7 @@ mod tests {
         assert_eq!(image.frame_count(), 1);
         // A `RenderImage` holds BGRA, which is what gpui's own decoder leaves
         // behind: it converts to RGBA8 and then swaps each pixel's first and
-        // third byte (gpui-pre `src/platform.rs:3382-3385`).
+        // third byte (gpui `src/platform.rs:3612-3615`).
         assert_eq!(
             image.as_bytes(0),
             Some(
@@ -2206,7 +2462,7 @@ mod tests {
         assert!(rgba_to_render_source(2, 2, rgba).is_none());
     }
 
-    /// The HSL conversion gpui-pre does (`src/color.rs:194-221`), by hand:
+    /// The HSL conversion official GPUI does (`src/color.rs:194-221`), by hand:
     /// h 0, s 1, l 0.5 has chroma 1 and m 0, so (1, 0, 0); h 0.5 (sector 3,
     /// `(m, x + m, c + m)`), s 1, l 0.25 has chroma 0.5, x 0.5 and m 0, so
     /// (0, 0.5, 0.5), and 0.5 × 255 = 127.5 rounds to 128. The alpha goes:
@@ -3707,6 +3963,11 @@ mod freedesktop_mapping_tests {
         ),
         (IconName::ThumbsDown, "rating-unrated", "process-stop"),
         (IconName::ThumbsUp, "approved", "checkbox-checked"),
+        (
+            IconName::WholeWord,
+            "format-text-underline",
+            "format-text-underline",
+        ),
     ];
 
     /// The theme a fixture icon came from and the name it has there, as the
@@ -3967,6 +4228,70 @@ mod freedesktop_mapping_tests {
                     (24, "go-down.svg", sized(24).as_bytes()),
                 ],
             )
+        })?;
+        Ok(())
+    }
+
+    /// A name loaded with kde-breeze's colours, light and dark: the
+    /// fixture's `go-down`, white in its style sheet as Breeze Dark's icons
+    /// are, takes each scheme's text colour, as the role icons and the
+    /// widget icons are loaded (the showcase's gallery drew it white on the
+    /// light theme); with no colours it stays as the file is.
+    #[cfg(feature = "system-icons")]
+    #[test]
+    fn a_name_loaded_with_the_scheme_takes_its_colours() -> Result<(), Box<dyn std::error::Error>> {
+        const NAME: &str =
+            "icons::freedesktop_mapping_tests::a_name_loaded_with_the_scheme_takes_its_colours";
+        const SHEET: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><style id="current-color-scheme">.ColorScheme-Text { color:#fcfcfc; }</style><path class="ColorScheme-Text" fill="currentColor" d="M2 2h12v12H2z"/></svg>"#;
+        if crate::icon_fixture::in_child() {
+            use native_theme::icons::IconColors;
+            use native_theme::{Preset, Theme, ThemeContext};
+            let load = |colors: Option<IconColors>| {
+                load_gpui_icon_with_scheme(
+                    IconName::ChevronDown,
+                    IconSet::Freedesktop,
+                    Some("dark-sheet"),
+                    Some(16),
+                    None,
+                    colors,
+                    IconUse::Any,
+                )
+                .map(|found| found.data)
+            };
+            assert_eq!(
+                load(None),
+                Some(IconData::Svg(Cow::Borrowed(SHEET.as_bytes()))),
+                "with no colours, as the file is"
+            );
+            for (scheme, ctx) in [
+                ("light", ThemeContext::light()),
+                ("dark", ThemeContext::dark()),
+            ] {
+                let r = Theme::preset(Preset::KdeBreeze).resolve(&ctx);
+                let colors = IconColors::from_theme(&r);
+                let text = colors.text.ok_or("kde-breeze states the window's text")?;
+                let [red, green, blue, _] = text.to_srgb8();
+                let want =
+                    format!(".ColorScheme-Text {{ color:#{red:02x}{green:02x}{blue:02x}; }}");
+                let svg = match load(Some(colors)) {
+                    Some(IconData::Svg(svg)) => String::from_utf8_lossy(&svg).into_owned(),
+                    _ => String::new(),
+                };
+                assert!(svg.contains(&want), "{scheme}: {want} in {svg}");
+            }
+            return Ok(());
+        }
+        crate::icon_fixture::run(NAME, Child::kde("dark-sheet"), |icons| {
+            // A theme that follows the colour scheme, as Breeze's
+            // `index.theme` says (`FollowsColorScheme=true`).
+            let theme = icons.join("dark-sheet");
+            std::fs::create_dir_all(theme.join("scalable"))?;
+            std::fs::write(
+                theme.join("index.theme"),
+                "[Icon Theme]\nName=dark-sheet\nFollowsColorScheme=true\nDirectories=scalable\n\n\
+                 [scalable]\nSize=16\nType=Scalable\nMinSize=8\nMaxSize=512\n",
+            )?;
+            std::fs::write(theme.join("scalable/go-down.svg"), SHEET)
         })?;
         Ok(())
     }
