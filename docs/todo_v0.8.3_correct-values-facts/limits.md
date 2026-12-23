@@ -419,15 +419,6 @@ for the showcase's Basic list and `table::Table`.
 | egui-widgets README, Limits; showcase-egui, the Basic list | A list's Home, End, Page Up and Page Down where the row they would reach is disabled | F | KDE's list does nothing, even with enabled rows on the way (kde-more.md K275 (2), (3)), while KDE's table goes to the nearest enabled row short of it. The list's is taken for a KDE defect and not copied: both views go to the nearest enabled row short of the key's target | egui | - | NEW | K275 (2), (3); the tests `page_and_corner_keys_stop_short_of_a_disabled_row` (table) and `the_lists_disabled_row_is_passed_over_and_kept_out` (showcase) | - |
 | egui-widgets README, Limits | A table taking the focus while its first row is disabled | F | KDE's table makes no cell current, and Down, Up and Space then do nothing, so the keyboard reaches no row (kde-more.md K275 (2)); KDE's list makes its first enabled row current. The table's is taken for a KDE defect and not copied: the table makes the first enabled row's first cell current, unselected, and with none current a moving key makes it current and selected | egui | - | NEW | K275 (2), K277; the test `the_focus_passes_a_disabled_first_row` | - |
 
-## The KDE batch's measurements, core (2026-12-23)
-
-Not read from a comment: what the measuring batch of 2026-12-23 left of the indicator's rule (kde-more.md K319; the
-batch's triage, L-2).
-
-| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
-|---|---|---|---|---|---|---|---|---|
-| style.rs, `indicator_passes`; the connectors' check box and radio | The check box's and radio's line while the check fade runs, at scale 1.25 | M | K208's rule (`indicator_passes`) holds at scales 1, 1.5 and 2 and on a disabled box within 2 steps, and misses by 9 to 17 steps at 1.25 during the fade (K319). The settled looks at 1.25 and other fractional scales are not measured; the cause is not known | native-theme, connectors | S | NEW | K319 (`batch_a2a6_m41frac.py`, `out_a2a6_m41frac_summary.txt`); the settled looks at 1.25 and one more fractional scale settle whether it is the fade or the scale | 0.8.3 |
-
 ## Counts
 
 The second row of design run 13 is sized by part, so it stands in no size column; the row of iced's shadow at a box's
@@ -436,12 +427,12 @@ edge is not sized.
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
 | E | 134 | 83 | 32 | 32 | 13 |
-| M | 36 | 29 | 24 | 4 | 1 |
+| M | 35 | 28 | 23 | 4 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 22 | 19 | 0 | 0 | 0 |
 | D | 21 | 9 | 0 | 0 | 0 |
 | F | 34 | 12 | 0 | 1 | 0 |
-| all | 252 | 152 | 56 | 37 | 14 |
+| all | 251 | 151 | 55 | 37 | 14 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector
