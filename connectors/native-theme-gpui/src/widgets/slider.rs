@@ -687,22 +687,61 @@ fn fading_thumb(
     state: WidgetState,
     size: Pixels,
 ) -> Option<PartFrame> {
-    let radius = f32::from(size) / 2.;
-    let part = move |r: &native_theme::ResolvedTheme, state| {
-        use native_theme::{Corners, PartStated};
-        let mut part = r.slider.thumb(state);
-        if !part.stated.contains(PartStated::CORNERS) {
-            // The radius itself: a pill's is one no shade is computed at
-            // (`shadows_fit`).
-            part.corners = Corners::uniform(radius);
-            part.stated |= PartStated::CORNERS;
-        }
-        part
-    };
+    let part = move |r: &native_theme::ResolvedTheme, state| thumb_part(r, state, size);
     let fading = Fading::of(r, state, part)?;
     let parts = FrameParts::pointed(state, |state| part(r, state));
     let frame = PartFrame::answering("thumb", &parts, "slider.thumb").ok()?;
     Some(frame.fading(Some(fading.holding_hover())))
+}
+
+/// `slider.thumb` at `state`, gpui-component's circle `size` across where
+/// the theme states no corners.
+fn thumb_part(
+    r: &native_theme::ResolvedTheme,
+    state: WidgetState,
+    size: Pixels,
+) -> native_theme::PartStyle {
+    use native_theme::{Corners, PartStated};
+    let mut part = r.slider.thumb(state);
+    if !part.stated.contains(PartStated::CORNERS) {
+        // The radius itself: a pill's is one no shade is computed at
+        // (`shadows_fit`).
+        part.corners = Corners::uniform(f32::from(size) / 2.);
+        part.stated |= PartStated::CORNERS;
+    }
+    part
+}
+
+/// The thumb drawn as its part, its fill ending under its line where the
+/// line's alignment says (kde-more.md K215: Breeze's at the line's centre):
+/// enabled, by the fades the theme states for it ([`fading_thumb`]), else
+/// answering the pointer over the part's `transition`; disabled, the part
+/// at `DISABLED`. `None` where the theme states no line at rest, the thumb
+/// then taking gpui-component's ring ([`SliderLook::outline`]).
+fn framed_thumb(
+    r: &native_theme::ResolvedTheme,
+    state: WidgetState,
+    size: Pixels,
+    disabled: bool,
+) -> Option<PartFrame> {
+    use native_theme::PartStated;
+    if !disabled && let Some(frame) = fading_thumb(r, state, size) {
+        return Some(frame);
+    }
+    if !r
+        .slider
+        .thumb(WidgetState::NONE)
+        .stated
+        .contains(PartStated::STROKE)
+    {
+        return None;
+    }
+    if disabled {
+        let part = thumb_part(r, WidgetState::DISABLED, size);
+        return PartFrame::new(&part, "slider.thumb(DISABLED)").ok();
+    }
+    let parts = FrameParts::pointed(state, |state| thumb_part(r, state, size));
+    PartFrame::answering("thumb", &parts, "slider.thumb").ok()
 }
 
 /// The rail, or its filled part, as `part` draws it: `colour`, the look's,
@@ -726,7 +765,7 @@ fn groove(
 
 /// A thumb of `state` at `position` of the travel along `axis`, from its
 /// start edge, the range's start thumb if `start`: `framed` where it is
-/// drawn by its fades; else the thumb's colour inside its outline, centred
+/// drawn as its part ([`framed_thumb`]); else the thumb's colour inside its outline, centred
 /// across the rail. The outline is `outline`'s, in its focus colour where
 /// `focused` and its hover colour under the pointer (the thumb's own hover
 /// colour where the outline has none), where the theme states one; else
@@ -899,9 +938,7 @@ impl RenderOnce for Slider {
         });
         let framed = |state: WidgetState| {
             let ThemeSource::Next(r) = ThemeSource::of(cx)?;
-            (!disabled)
-                .then(|| fading_thumb(r, state, look.thumb))
-                .flatten()
+            framed_thumb(r, state, look.thumb, disabled)
         };
         let end_frame = framed(seen.map_or(WidgetState::NONE, super::focus_state));
         let start_frame = framed(WidgetState::NONE);

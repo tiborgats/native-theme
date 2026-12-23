@@ -220,6 +220,45 @@ fn a_sliders_groove_and_its_filled_part_have_their_lines(cx: &mut TestAppContext
     }
 }
 
+/// The thumb's fill ends at its line's centre line, as Breeze's handle's
+/// (kde-more.md K215: drawn under the whole line, the disabled handle's
+/// #e2e2e2 line over its #f0f0f0 fill is 11 steps off on 34 corner pixels
+/// at 1 in light, 0 at the centre line), disabled and enabled; kde-breeze
+/// states the thumb's line at rest and no fades for a disabled one.
+#[gpui::test]
+fn a_sliders_thumb_ends_its_fill_under_its_line(cx: &mut TestAppContext) {
+    for ctx in contexts() {
+        let r = preset_resolved(Preset::KdeBreeze, &ctx);
+        for disabled in [true, false] {
+            let state = cx
+                .update(|cx| cx.new(|_| gpui_base::slider::SliderState::new().default_value(50.)));
+            let cx = breeze(cx, &ctx, move || {
+                div()
+                    .w(px(200.))
+                    .child(Slider::new(&state).disabled(disabled))
+                    .into_any_element()
+            });
+            let at = crate::widgets::checked_disabled(false, disabled);
+            let part = r.slider.thumb(at);
+            if disabled && ctx.scheme == native_theme::Scheme::Light {
+                assert_eq!(
+                    (
+                        fill_of(&part, "part").ok().flatten().map(|c| c.to_rgb()),
+                        stroke_sides_of(&part, "part")
+                            .ok()
+                            .and_then(|sides| sides[0])
+                            .map(|(colour, _)| colour.to_rgb()),
+                    ),
+                    (Some(gpui::rgb(0xf0f0f0)), Some(gpui::rgb(0xe2e2e2))),
+                    "K215's disabled handle"
+                );
+            }
+            let what = format!("{:?} {at:?}", ctx.scheme);
+            ends_as_stated(cx, "native-slider-thumb", &part, &what);
+        }
+    }
+}
+
 /// kde-breeze's selected tab with its top side's line all round: kde-breeze
 /// states none at its bottom, a tab open to its page (K249), which a
 /// [`PartFrame`](crate::widgets::PartFrame) does not draw beside round
