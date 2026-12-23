@@ -684,6 +684,195 @@ fn from_right_to_left_below_one_a_titles_line_is_cut_to_its_title() -> TestResul
     Ok(())
 }
 
+/// Review V, minor 1: [`from_right_to_left_below_one_a_titles_line_is_cut_to_its_title`] drawn,
+/// at both of K454's places and its every scale: a table laid from right to left with the
+/// line between its titles at c (169, the table at window x 10; 172, at 13) draws it at 1 and,
+/// below 1, one device column at floor(s × c) only where the fraction of s × c is under a half:
+/// none at 0.5 and 0.75 at 169, at 0.8 and 0.9 at 172; at 0.7 and 0.6 at both.
+#[test]
+fn from_right_to_left_a_drawn_tables_titles_line_follows_k454() -> TestResult {
+    use native_theme_egui::native_theme::{Direction, MotionPreference};
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let between = reads::fill_of(&r.list.header_separator(q(S::NONE, false)), "test")?
+        .ok_or("the separator's fill")?;
+    let room = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(400.0, 300.0));
+    let column = tables::Column::initial(80.0);
+    let drawn = |ctx: &egui::Context, at: egui::Rect| {
+        let mut out = None;
+        for _ in 0..3 {
+            let mut titles = [egui::Rect::NOTHING; 2];
+            let o = pass(ctx, idle(), |ui| {
+                ui.scope_builder(egui::UiBuilder::new().max_rect(at), |ui| {
+                    Table::new(ui).show(|builder, look| {
+                        look.columns(builder, [column, column])
+                            .header(look.header_height(), |mut row| {
+                                look.each_col(&mut row, 2, |row, i| {
+                                    let text = ["Name", "Size"].get(i).copied().unwrap_or_default();
+                                    if let Some(title) = titles.get_mut(i) {
+                                        *title = look.title(row, text, None).rect;
+                                    }
+                                });
+                            })
+                            .body(|mut body| {
+                                let lines = look.body(&mut body);
+                                body.row(look.row_height(), |row| {
+                                    lines.row(row, false, |row| {
+                                        look.each_col(row, 2, |row, _| {
+                                            row.col(|ui| {
+                                                ui.label("cell");
+                                            });
+                                        });
+                                    });
+                                });
+                            });
+                    });
+                });
+            });
+            out = Some((o, titles));
+        }
+        out.ok_or("a pass")
+    };
+    for (c, absent) in [(169.0_f32, [0.5_f32, 0.75]), (172.0, [0.8, 0.9])] {
+        for s in [1.0_f32, 0.9, 0.8, 0.75, 0.7, 0.6, 0.5] {
+            let ctx = installed_atlas(&atlas_of(&theme, |t| {
+                t.with_direction(Direction::Rtl)
+                    .with_motion(MotionPreference::Reduced)
+            }));
+            ctx.set_pixels_per_point(s);
+            let (_, [first, second]) = drawn(&ctx, room)?;
+            assert!(second.right() <= first.left(), "{s}: right to left");
+            // the line stands in the column between the two titles, on the second's right edge
+            let mut to = egui::vec2(c - second.right(), 0.0);
+            let mut got = drawn(&ctx, room.translate(to))?;
+            let mut seen = Vec::new();
+            for _ in 0..4 {
+                let right = got.1[1].right();
+                seen.push(right);
+                if right == c {
+                    break;
+                }
+                to.x += c - right;
+                got = drawn(&ctx, room.translate(to))?;
+            }
+            let (out, [_, second]) = got;
+            assert_eq!(second.right(), c, "c {c}, {s}: the line's column {seen:?}");
+            let colour = if s < 1.0 {
+                between.gamma_multiply(s)
+            } else {
+                between
+            };
+            let lines: Vec<f32> = rects(&out)
+                .iter()
+                .filter(|d| d.fill == colour && (d.rect.left() - c).abs() < 2.0)
+                .map(|d| (d.rect.left() * s).round())
+                .collect();
+            let want: Vec<f32> = if s < 1.0 && absent.contains(&s) {
+                Vec::new()
+            } else {
+                vec![(s * c).floor()]
+            };
+            assert_eq!(lines, want, "c {c}, {s}");
+        }
+    }
+    Ok(())
+}
+
+/// The ruling on the body against the header (3a): below scale 1, at a place egui's scroll area
+/// moves the body's content off by part of a device pixel, the table draws its body in the
+/// header's frame: a selected row's fill begins at the first title's left edge, its top below the
+/// header and its line by the rows above it; the grid's upright lines lie on floor(s × (X +
+/// 0.5)), X each title's right edge, the last's the line at the far edge (the measured amendments
+/// 2, item 1; K152, K256), not on the columns egui laid the cells at.
+#[test]
+fn below_one_the_body_is_drawn_in_the_headers_frame() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let unfocused = S::SELECTED.union(S::UNFOCUSED_VIEW);
+    let selected = reads::fill_of(&r.list.highlight(q(unfocused, false)), "test")?
+        .ok_or("a selected row's fill")?;
+    let s = 0.8_f32;
+    let scale = native_theme_egui::pixels::device_scale(s);
+    let ctx = installed_still(&theme);
+    ctx.set_pixels_per_point(s);
+    let mut rule = None;
+    let _ = pass(&ctx, idle(), |ui| {
+        ui.native_scope(Role::List, RoleVariant::Normal, |ui| {
+            rule = Some(ui.visuals().table.header_stroke.width);
+        });
+    });
+    let rule = rule.ok_or("the list scope")?;
+    let drawn = |by: f32| {
+        let mut out = None;
+        for _ in 0..3 {
+            let mut d = Drawn::default();
+            let o = pass(&ctx, idle(), |ui| {
+                let room = ui
+                    .available_rect_before_wrap()
+                    .translate(egui::vec2(by, by));
+                ui.scope_builder(egui::UiBuilder::new().max_rect(room), |ui| {
+                    table(Table::new(ui).focused(false), None, Some(2), &mut d);
+                });
+            });
+            out = Some((o, d));
+        }
+        out
+    };
+    // egui's rounding of a place to a device pixel, as the fills are snapped
+    let device = |x: f32| f64::from((x * s).round());
+    let column = |x: f32| (scale * (f64::from(x) + 0.5)).floor();
+    // the places where the body's own would differ from the frame's
+    let mut apart = 0;
+    for tenths in 0..20_u8 {
+        let (out, d) = drawn(f32::from(tenths) / 10.0).ok_or("a pass")?;
+        let titles: Vec<egui::Rect> = d.titles.iter().map(|t| t.rect).collect();
+        let rows: Vec<egui::Rect> = d.rows.iter().map(|t| t.rect).collect();
+        let (first, last) = (
+            titles.first().ok_or("a title")?,
+            titles.last().ok_or("a title")?,
+        );
+        let top = first.bottom() + rule;
+        let row = rows.first().ok_or("a row")?;
+        let shift = egui::vec2(row.left() - first.left(), row.top() - top);
+        let case = format!("{tenths} tenths, shift {shift:?}");
+        let fill = rects(&out)
+            .into_iter()
+            .find(|drawn| drawn.fill == selected)
+            .ok_or("the selected row's fill")?
+            .rect;
+        let two = rows.get(2).ok_or("row 2")?.translate(-shift);
+        let edges =
+            |rect: egui::Rect| [rect.left(), rect.right(), rect.top(), rect.bottom()].map(device);
+        let want = [first.left(), last.right(), two.top(), two.bottom()].map(device);
+        assert_eq!(edges(fill), want, "{case}: the selected row's fill");
+        let want = vec![column(first.right()), column(last.right())];
+        let mut lines: Vec<f64> = rects(&out)
+            .into_iter()
+            .filter(|drawn| {
+                let width = f64::from(drawn.rect.width()) * scale;
+                (width - 1.0).abs() < 1e-3 && drawn.rect.bottom() > top + 1.0
+            })
+            .map(|drawn| (f64::from(drawn.rect.left()) * scale).round())
+            .collect();
+        lines.sort_by(f64::total_cmp);
+        lines.dedup();
+        assert_eq!(lines, want, "{case}: the grid's upright lines");
+        let own = vec![
+            column(first.right() + shift.x),
+            column(last.right() + shift.x),
+        ];
+        let own_fill = edges(fill.translate(shift));
+        if own != want || own_fill != edges(fill) {
+            apart += 1;
+        }
+    }
+    assert!(
+        apart > 0,
+        "no place where egui's body stands off the header's frame"
+    );
+    Ok(())
+}
+
 /// kde-more.md K308 (M31): a selected row leaves the grid as it is: every pixel the grid's line
 /// paints round row 2 and between its cells, #c4c8cc light and #1c1f21 dark, is that colour
 /// with the row selected too, in a focused view and in one without the focus, while the
@@ -5165,6 +5354,7 @@ fn a_line_at_the_last_columns_far_edge_is_the_themes() {
             } else {
                 (first.right(), last.right())
             };
+            // a line thinner than a device pixel is one device column, a filled rectangle
             let upright: Vec<f32> = shapes
                 .iter()
                 .filter_map(|shape| match shape {
@@ -5174,6 +5364,13 @@ fn a_line_at_the_last_columns_far_edge_is_the_themes() {
                             && points[0].y < body.bottom() - 1.0 =>
                     {
                         Some(points[0].x)
+                    }
+                    egui::Shape::Rect(drawn)
+                        if drawn.rect.width() <= 1.0
+                            && drawn.rect.bottom() > body.top() + 1.0
+                            && drawn.rect.top() < body.bottom() - 1.0 =>
+                    {
+                        Some(drawn.rect.center().x)
                     }
                     _ => None,
                 })
@@ -5882,20 +6079,23 @@ fn escape_on_a_table_in_a_dialog_closes_the_dialog() -> TestResult {
 /// never a blend: the row holding its centre, a centre on the edge going to the upper row
 /// (Base #ffffff, AlternateBase #f7f7f7, a selected row #c2e0f5). With the grid on the line is
 /// one device row, the one holding the centre of the point row above the edge,
-/// floor((edge − 0.5) × scale), in the colour KDE's reads there over Base: at 0.75 #d3d6d9, at
-/// 0.6 #dcdee1. egui lays the table from a whole device pixel, so its edges fall on whole device
-/// pixels and halves at 0.75 and on whole ones at 0.6 (30-point rows of 18 pixels), and the line
-/// lies over Base at both (KDE's #d9dbde over AlternateBase, at edges two tenths past a pixel at
-/// 0.6, does not arise).
+/// floor((edge − 0.5) × scale), in the colour KDE's reads there over the row above: at 0.75
+/// #d3d6d9 over Base, at 0.6 #dcdee1 over Base and #d9dbde over AlternateBase. The edges are the
+/// table's frame's, the header's, where the table draws its rows (`body_shift`): the body's
+/// top at rest below the header and its line, each row's edge as far from it as egui laid it.
 #[test]
 fn below_one_the_rows_meet_on_whole_device_rows() -> TestResult {
     let hex = |s: &str| egui::Color32::from_hex(s).map_err(|e| format!("{s}: {e:?}"));
     let (base, alternate, selected) = (hex("#ffffff")?, hex("#f7f7f7")?, hex("#c2e0f5")?);
     let fills = [base, alternate, base, selected];
-    let lines = [(0.75, base, hex("#d3d6d9")?), (0.6, base, hex("#dcdee1")?)];
+    let lines = [
+        (0.75, base, hex("#d3d6d9")?),
+        (0.6, base, hex("#dcdee1")?),
+        (0.6, alternate, hex("#d9dbde")?),
+    ];
     // the device row an edge at device `d` cuts, and whether it goes to the row above
     let cut = |d: f32| (d.floor(), d - d.floor() >= 0.5);
-    let mut used = [false; 2];
+    let mut used = [false; 3];
     for grid in [false, true] {
         for s in [0.75_f32, 0.6] {
             let theme = NtTheme::preset(Preset::KdeBreeze)
@@ -5916,7 +6116,17 @@ fn below_one_the_rows_meet_on_whole_device_rows() -> TestResult {
                 }));
             }
             let picture = super::pixels::Picture::of(&ctx, out.ok_or("a pass")?.shapes);
-            let rows: Vec<egui::Rect> = d.rows.iter().map(|r| r.rect).collect();
+            let mut rule = None;
+            let _ = pass(&ctx, idle(), |ui| {
+                ui.native_scope(Role::List, RoleVariant::Normal, |ui| {
+                    rule = Some(ui.visuals().table.header_stroke.width);
+                });
+            });
+            let rule = rule.ok_or("the list scope")?;
+            let header = d.titles.first().ok_or("a title")?.rect;
+            let first = d.rows.first().ok_or("a row")?.rect;
+            let shift = egui::vec2(0.0, first.top() - (header.bottom() + rule));
+            let rows: Vec<egui::Rect> = d.rows.iter().map(|r| r.rect.translate(-shift)).collect();
             let x = rows.first().ok_or("a row")?.left() + 60.0;
             let pixel = |k: f32| picture.at(base, egui::pos2(x, (k + 0.5) / s));
             let case = format!("grid {grid}, {s}");
@@ -5955,6 +6165,6 @@ fn below_one_the_rows_meet_on_whole_device_rows() -> TestResult {
             }
         }
     }
-    assert_eq!(used, [true; 2], "each reading of the line met");
+    assert_eq!(used, [true; 3], "each reading of the line met");
     Ok(())
 }

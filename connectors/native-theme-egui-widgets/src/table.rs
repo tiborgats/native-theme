@@ -1250,6 +1250,7 @@ fn show_themed<R>(
             header: Cell::new(None),
             lines: RefCell::new(Vec::new()),
             bar: Cell::new(0.0),
+            shift: Cell::new(egui::Vec2::ZERO),
             column,
             rtl,
             shifted,
@@ -1359,11 +1360,11 @@ fn show_themed<R>(
                     && !laid.widths.is_empty()
                     && bottom > laid.top
                     && (rtl || !sizes.last_resizes(laid.widths.len()));
+                let ppp = ui.pixels_per_point();
                 if far_line {
-                    ui.painter().with_clip_rect(laid.clip).line_segment(
-                        [egui::pos2(far, laid.top), egui::pos2(far, bottom)],
-                        look.column,
-                    );
+                    let rows = egui::Rangef::new(laid.top, bottom);
+                    let line = grid_line(far, rows, look.column, true, ppp);
+                    ui.painter().with_clip_rect(laid.clip).add(line);
                 }
                 // with `TableBuilder::edge_margin` off the edge cells' margins stick out of it
                 let first = if far_line {
@@ -1405,11 +1406,12 @@ fn show_themed<R>(
         pressed |= header_pressed;
         // the view's empty room under its last row takes the focus as its header does, the
         // current item kept (kde-more.md K271 (1), K276 (5))
+        // where egui laid the rows, which it tests the pointer against
         let rows_end = look
             .pending
             .borrow()
             .iter()
-            .map(|row| row.rect.bottom())
+            .map(|row| row.rect.bottom() + look.shift.get().y)
             .fold(
                 look.header.get().map_or(inside.top(), |h| h.bottom()),
                 f32::max,
@@ -1692,6 +1694,86 @@ pub(crate) fn in_title(columns: (f64, f64), within: egui::Rangef, pixels_per_poi
     let device = |x: f32| (scale * f64::from(x) + 0.5).floor();
     (!within.min.is_finite() || columns.0 >= device(within.min))
         && (!within.max.is_finite() || columns.1 <= device(within.max))
+}
+
+/// How far egui's scroll area laid the body's content off the table's frame this pass, and the
+/// table `Ui` egui_extras lays the table in, as it was made (`Table::body`, `new_table_ui`), from
+/// `ui`, a `Ui` of the body: a rectangle of the body less the shift is that rectangle in the
+/// frame, the header's, which stands where the table is laid, as KDE draws a widget from the
+/// window's origin (kde-more.md K426, K454). The area puts its content on device pixels
+/// (egui-0.38.0 `src/containers/scroll_area.rs`, `ScrollArea::begin`, `round_to_pixels` then
+/// `round_ui`), the header in the table `Ui` stays where laid: across, the shift is the
+/// content's left less the table `Ui`'s; down, the content stands on device row m and the body's
+/// top at rest, below the `header` (`Some` in a themed table; the titles' row of
+/// [`Look::title`] and the line under it, else the table `Ui`'s top), on the row k the area
+/// rounds it to, so the body is scrolled up by k − m whole device pixels and the frame's content
+/// origin stands that much above the body's top at rest. No shift in egui's own look, or where
+/// no scroll area holds `ui`, the table `Ui` then `ui`'s own rectangle.
+fn body_shift(
+    ui: &egui::Ui,
+    header: Option<Option<(egui::Rect, f32)>>,
+) -> (egui::Vec2, egui::Rect) {
+    let mut stack = ui.stack().iter();
+    let area = stack.find(|frame| frame.kind() == Some(egui::UiKind::ScrollArea));
+    let Some((content, table)) =
+        area.and_then(|area| Some((area.max_rect, area.parent.as_ref()?.max_rect)))
+    else {
+        return (egui::Vec2::ZERO, ui.max_rect());
+    };
+    let Some(header) = header else {
+        return (egui::Vec2::ZERO, table);
+    };
+    let s = ui.pixels_per_point();
+    let rest = header.map_or(table.top(), |(header, line)| header.bottom() + line);
+    // the rows egui's own `round_to_pixels` gives, in `f32`, halves away from zero
+    let k = f64::from((rest * s).round());
+    let m = f64::from((content.top() * s).round());
+    let origin = f64::from(rest) - (k - m) / f64::from(s);
+    let down = f64::from(content.top()) - origin;
+    (
+        egui::vec2(content.left() - table.left(), down as f32),
+        table,
+    )
+}
+
+/// A line of the body's grid in the table's frame, its middle at `c`, `stroke` wide, along
+/// `along`, upright between two columns or `upright` false between two rows: one thinner than a
+/// device pixel one device column or row at the floor of the scale times `c`, the middle of the
+/// logical pixel a line one wide stands on (rule PEN, kde-more.md K152; the measured amendments
+/// 2, item 1), along the device pixels the rows or columns cover (CHILD, K409), at its share of
+/// the colour; else egui's line, at `c` in the frame.
+fn grid_line(
+    c: f32,
+    along: egui::Rangef,
+    stroke: egui::Stroke,
+    upright: bool,
+    pixels_per_point: f32,
+) -> egui::Shape {
+    let plain = || {
+        if upright {
+            egui::Shape::vline(c, along, stroke)
+        } else {
+            egui::Shape::hline(along, c, stroke)
+        }
+    };
+    let Some(pen) = ThinPen::at(c, stroke.width, pixels_per_point) else {
+        return plain();
+    };
+    let span = native_theme_egui::pixels::device_span(along.min, along.span(), pixels_per_point);
+    let device = span.and_then(|span| {
+        let (x, y) = if upright {
+            (pen.across(), span)
+        } else {
+            (span, pen.across())
+        };
+        DeviceBox::new(x, y, pixels_per_point).to_rect()
+    });
+    match device {
+        Some(line) => {
+            egui::Shape::rect_filled(line, egui::CornerRadius::ZERO, pen.color(stroke.color))
+        }
+        None => plain(),
+    }
 }
 
 /// Whether the header `header` a pass drew ended short of the right edge of its table `table`,
@@ -2170,6 +2252,9 @@ pub struct Look {
     lines: RefCell<Vec<(egui::Rect, egui::Color32, egui::Rangef)>>,
     /// The room the vertical bar takes beside the body.
     bar: Cell<f32>,
+    /// How far egui's scroll area laid the body's content off the table's frame this pass
+    /// ([`body_shift`]): a body rectangle less it is that rectangle in the frame.
+    shift: Cell<egui::Vec2>,
     /// The scope's line between two columns, which `body` gives the rows back where the
     /// header's share is the line between two titles.
     column: egui::Stroke,
@@ -2344,7 +2429,7 @@ struct Titled {
 
 /// A body row whose fills wait for the table's rectangle: its reserved shape, its cells'
 /// rectangle as this pass laid them ([`laid_cells`]), the query of its parts, and whether it is
-/// striped, selected and hovered.
+/// striped, selected and hovered; its rectangles in the table's frame ([`body_shift`]).
 struct Pending {
     slot: egui::layers::ShapeIdx,
     /// The shape drawn just before the row's, and the next drawn after it: where the row has one,
@@ -2355,6 +2440,8 @@ struct Pending {
         Option<egui::layers::ShapeIdx>,
         Option<egui::layers::ShapeIdx>,
     ),
+    /// The next shape drawn after the row's own, its cells' and their contents.
+    end: egui::layers::ShapeIdx,
     rect: egui::Rect,
     query: ListQuery,
     /// Where the row holds the current item of a focused view, the query of `list.item_focus`
@@ -2400,6 +2487,7 @@ impl Look {
             header: Cell::new(None),
             lines: RefCell::new(Vec::new()),
             bar: Cell::new(0.0),
+            shift: Cell::new(egui::Vec2::ZERO),
             column: v.table.column_stroke,
             rtl: false,
             shifted: false,
@@ -3014,7 +3102,9 @@ impl Look {
     }
 
     /// The body's [`Rows`], called once, before the first row: gives the rows the scope's line
-    /// between two columns and the cells the scope's hovered and active strokes back, and in a
+    /// between two columns back, in a themed table set in the table's frame, the header's, across
+    /// each row of [`Rows::row`] as the rows' fills ([`Look::finish_rows`]), and the cells the
+    /// scope's hovered and active strokes, and in a
     /// disabled view or one without the focus letters a selected row in `list.item_label`'s colour
     /// of `SELECTED` with `DISABLED` and `UNFOCUSED_VIEW`.
     pub fn body<'l>(&'l self, body: &mut TableBody<'_>) -> Rows<'l> {
@@ -3027,22 +3117,27 @@ impl Look {
         let ui = body.ui_mut();
         self.body_top
             .set(Some(ui.cursor().top() - self.inside.top()));
+        // the table's frame, the header's, which every number the table takes of the body is
+        // worked in ([`Shift`]), and the table `Ui` egui_extras lays it in, as made
+        let header = self
+            .themed
+            .as_ref()
+            .map(|themed| self.header.get().map(|h| (h, themed.header_line)));
+        let (shift, table) = body_shift(ui, header);
+        self.shift.set(shift);
         // with `TableBuilder::edge_margin` off the edge cells' margins stick out of the room
-        let room = ui.max_rect();
-        let sticks_out = room.left() < self.inside.left() - 0.5;
-        let out = if sticks_out {
-            f32::from(ui.visuals().table.cell_margin.right)
-        } else {
-            0.0
-        };
-        let bar = (self.inside.right() + out - room.right()).max(0.0);
+        let sticks_out = table.left() < self.inside.left() - 0.5;
+        // the vertical bar's room: what egui's scroll area cuts from the body's clip at the
+        // right for it (`ScrollArea::begin`, `current_bar_use`), the table `Ui`'s clip less the
+        // body's, neither rounded
+        let bar = (self.measure.clip_rect().right() - ui.clip_rect().right()).max(0.0);
         self.bar.set(bar);
         if let Some((widths, left)) = laid {
             let margin = ui.visuals().table.cell_margin.sum().x;
             self.laid.replace(Some(resize::Laid {
                 widths,
-                left,
-                top: ui.cursor().top(),
+                left: left - shift.x,
+                top: ui.cursor().top() - shift.y,
                 clip: ui.clip_rect(),
                 margin,
                 out: if sticks_out { margin } else { 0.0 },
@@ -3104,16 +3199,20 @@ impl Look {
 
     /// The fills of the rows drawn this pass, in the slots they reserved, each row's cells cut
     /// to `table`, the table's own rectangle, as egui_extras trims the edge cells' fills with
-    /// `TableBuilder::edge_margin` off (`StripLayout::add`); where given, each across `view` too,
-    /// and the lines egui_extras draws in the gaps above and below them (`TableStyle::row_stroke`,
-    /// `StripLayout::add_row_line`), told by where they lie, across `view`, each one's clip
-    /// widened to it: a row it lays without [`Rows::row`] keeps its own after another, as a plain
-    /// table in a cell does.
+    /// `TableBuilder::edge_margin` off (`StripLayout::add`); where given, each across `view` too;
+    /// the lines egui_extras draws between two columns in the row's cells and those in the gaps
+    /// above and below the row (`TableStyle::row_stroke`, `StripLayout::add_row_line`), told by
+    /// where they lie, set again in the table's frame ([`grid_line`]), where given across `view`,
+    /// each one's clip widened to it: a row it lays without [`Rows::row`] keeps its own after
+    /// another, as a plain table in a cell does. All in the table's frame ([`body_shift`]).
     fn finish_rows(&self, r: &ResolvedTheme, table: egui::Rect, view: Option<egui::Rangef>) {
         let Some(painter) = self.body_painter.take() else {
             return;
         };
         let layer = painter.layer_id();
+        let shift = self.shift.get();
+        let ppp = painter.pixels_per_point();
+        let mut done = Vec::new();
         for row in self.pending.take() {
             let mut rect = row.rect;
             if let Some(view) = view {
@@ -3122,18 +3221,38 @@ impl Look {
             }
             let shapes = self.row_shapes(r, &row, rect.intersect(table));
             painter.set(row.slot, egui::Shape::Vec(shapes));
-            let Some(view) = view else {
-                continue;
-            };
             // the gap above the row ends at its top; the one below begins at its bottom, which a
-            // clipped cell taller than the row lays further down
-            let top = row.rect.top();
+            // clipped cell taller than the row lays further down: as egui laid them
+            let top = row.rect.top() + shift.y;
+            let bottom = row.rect.bottom() + shift.y;
             let (above, below) = row.around;
             let lines = [above.map(|at| (at, true)), below.map(|at| (at, false))];
             painter.ctx().graphics_mut(|graphics| {
                 let list = graphics.entry(layer);
-                list.mutate_shape(row.slot, |drawn| widen(&mut drawn.clip_rect, view));
+                if let Some(view) = view {
+                    list.mutate_shape(row.slot, |drawn| widen(&mut drawn.clip_rect, view));
+                }
+                // the lines between two columns egui_extras draws in the row's cells, before
+                // their contents, where the column before is not resizable to them
+                // (`StripLayout::add`): upright, in the scope's line, across the row
+                for at in row.slot.0 + 1..row.end.0 {
+                    list.mutate_shape(egui::layers::ShapeIdx(at), |drawn| {
+                        let egui::Shape::LineSegment { points, stroke } = &drawn.shape else {
+                            return;
+                        };
+                        let ([from, to], stroke) = (*points, *stroke);
+                        let across_row = (from.y - top).abs() < 0.5 && (to.y - bottom).abs() < 0.5;
+                        if from.x == to.x && stroke == self.column && across_row {
+                            let rows = row.rect.y_range();
+                            drawn.shape = grid_line(from.x - shift.x, rows, stroke, true, ppp);
+                        }
+                    });
+                }
+                // a line between two rows is the one's below and the other's above: set once
                 for (at, is_above) in lines.into_iter().flatten() {
+                    if done.contains(&at.0) {
+                        continue;
+                    }
                     list.mutate_shape(at, |drawn| {
                         let egui::Shape::LineSegment { points, stroke } = &drawn.shape else {
                             return;
@@ -3143,11 +3262,17 @@ impl Look {
                         let in_gap = if is_above {
                             y >= top - stroke.width - 0.5 && y <= top + 0.5
                         } else {
-                            y > top + 0.5 && y <= row.rect.bottom() + stroke.width + 0.5
+                            y > top + 0.5 && y <= bottom + stroke.width + 0.5
                         };
                         if from.y == to.y && from.x != to.x && in_gap {
-                            drawn.shape = egui::Shape::hline(view, y, stroke);
-                            widen(&mut drawn.clip_rect, view);
+                            let across = view.unwrap_or_else(|| {
+                                egui::Rangef::new(from.x - shift.x, to.x - shift.x)
+                            });
+                            drawn.shape = grid_line(y - shift.y, across, stroke, false, ppp);
+                            if let Some(view) = view {
+                                widen(&mut drawn.clip_rect, view);
+                            }
+                            done.push(at.0);
                         }
                     });
                 }
@@ -3609,16 +3734,19 @@ impl Rows<'_> {
             let cell_state = if under { state } else { row_state };
             (query(cell_state.union(flags), striped), cell)
         });
-        let below = self
-            .row_lines
-            .then(|| ctx.graphics_mut(|graphics| graphics.entry(layer).next_idx()));
+        let end = ctx.graphics_mut(|graphics| graphics.entry(layer).next_idx());
+        let below = self.row_lines.then_some(end);
+        // drawn in the table's frame ([`body_shift`]), where the pointer is tested against the
+        // cells as egui laid them
+        let shift = self.look.shift.get();
         self.look.pending.borrow_mut().push(Pending {
             slot,
             around: (above, below),
-            rect: laid,
+            end,
+            rect: laid.translate(-shift),
             query: query(row_state, striped),
-            current,
-            hovered_cell: hovered_cell.map(|cell| (query(state, striped), cell)),
+            current: current.map(|(q, cell)| (q, cell.translate(-shift))),
+            hovered_cell: hovered_cell.map(|cell| (query(state, striped), cell.translate(-shift))),
             striped,
             selected,
             // egui's own fill under the pointer is an enabled row's
