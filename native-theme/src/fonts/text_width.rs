@@ -590,6 +590,55 @@ pub fn qt_strip_mnemonics(text: &str) -> Cow<'_, str> {
     Cow::Owned(shown)
 }
 
+/// Every character a label marks with `&`, each with its byte range in the shown text
+/// ([`qt_strip_mnemonics`]), in the label's order: `&&` marks nothing and shows `&`, a `&` at the
+/// end marks nothing, a `&` before a space marks the space (kde-more.md K599 to K602).
+fn qt_mnemonic_marks(text: &str) -> Vec<(char, Range<usize>)> {
+    let mut marks = Vec::new();
+    let mut shown = String::with_capacity(text.len());
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        if c == '&' {
+            match chars.next() {
+                Some('&') => shown.push('&'),
+                Some(next) => {
+                    let start = shown.len();
+                    shown.push(next);
+                    marks.push((next, start..shown.len()));
+                }
+                None => {}
+            }
+        } else {
+            shown.push(c);
+        }
+    }
+    marks
+}
+
+/// A label's mnemonic as Qt reads it: the first character the label marks with `&` and its byte
+/// range in the shown text ([`qt_strip_mnemonics`]), `None` where it marks none. A label with
+/// several marks takes the first as its key (K599: `&Fi&le` opens with Alt+F, Alt+L does nothing;
+/// in `N&e&w` e triggers it, w does nothing); `&&` is a literal `&` and marks nothing (K602: `A&&B`
+/// has no key, `&&&Copy` marks the C); a `&` at the end marks nothing (K601); a `&` before a space
+/// marks the space, whose key is Space (K600). The mark keeps its case: the key matches it in
+/// either case (K603), an accented or a non-Latin letter as any other (K604).
+#[must_use]
+pub fn qt_mnemonic(text: &str) -> Option<(char, Range<usize>)> {
+    qt_mnemonic_marks(text).into_iter().next()
+}
+
+/// The byte ranges in a label's shown text ([`qt_strip_mnemonics`]) of every character it marks
+/// with `&`, each underlined where the line shows, the first the key (K599: `&Fi&le` underlines
+/// the F and the l, `N&e&w` the e and the w; `Go& Home` the space, K600). Empty where the label
+/// marks none.
+#[must_use]
+pub fn qt_mnemonic_underlines(text: &str) -> Vec<Range<usize>> {
+    qt_mnemonic_marks(text)
+        .into_iter()
+        .map(|(_, range)| range)
+        .collect()
+}
+
 /// Whether Qt counts `c` as white space at a line's end, after which it adds no overhang to a
 /// text's natural width ([`qt_natural_width`], K263): U+0009, U+000B, U+000C, U+000D and U+0085,
 /// and every character of Unicode general category Zs (space separator) or Zp (paragraph
@@ -2416,5 +2465,113 @@ mod tests {
         assert!(matches!(qt_strip_mnemonics("Wolf"), Cow::Borrowed("Wolf")));
         assert_eq!(qt_strip_mnemonics("&Datei && Öffnen&"), "Datei & Öffnen");
         assert_eq!(qt_strip_mnemonics("&&&"), "&");
+    }
+
+    /// Every label of probe Q17 (kde-more.md K599 to K604, K616 to K626): its key and its
+    /// underlines, each range in the text `qt_strip_mnemonics` shows and holding the marked
+    /// character.
+    #[test]
+    fn a_label_s_mnemonic_is_its_first_mark() {
+        /// A label, the text shown, its key and the starts and ends of its underlines.
+        type Label = (
+            &'static str,
+            &'static str,
+            Option<char>,
+            &'static [(usize, usize)],
+        );
+        let labels: [Label; 21] = [
+            ("&Fi&le", "File", Some('F'), &[(0, 1), (2, 3)]),
+            ("N&e&w", "New", Some('e'), &[(1, 2), (2, 3)]),
+            ("Go& Home", "Go Home", Some(' '), &[(2, 3)]),
+            ("Sp& ace", "Sp ace", Some(' '), &[(2, 3)]),
+            ("End&", "End", None, &[]),
+            ("Last&", "Last", None, &[]),
+            ("A&&B", "A&B", None, &[]),
+            ("&&&Copy", "&Copy", Some('C'), &[(1, 2)]),
+            ("&save", "save", Some('s'), &[(0, 1)]),
+            ("x&Y", "xY", Some('Y'), &[(1, 2)]),
+            ("&edit", "edit", Some('e'), &[(0, 1)]),
+            ("&Édition", "Édition", Some('É'), &[(0, 2)]),
+            ("&Öffnen", "Öffnen", Some('Ö'), &[(0, 2)]),
+            ("&файл", "файл", Some('ф'), &[(0, 2)]),
+            ("Gro&up", "Group", Some('u'), &[(3, 4)]),
+            ("&Name:", "Name:", Some('N'), &[(0, 1)]),
+            ("&Checkable", "Checkable", Some('C'), &[(0, 1)]),
+            ("&Tabs", "Tabs", Some('T'), &[(0, 1)]),
+            ("&Wrap", "Wrap", Some('W'), &[(0, 1)]),
+            ("Fi&le", "File", Some('l'), &[(2, 3)]),
+            ("New", "New", None, &[]),
+        ];
+        for (label, shown, key, underlines) in labels {
+            let underlines: Vec<Range<usize>> =
+                underlines.iter().map(|&(start, end)| start..end).collect();
+            assert_eq!(qt_strip_mnemonics(label), shown, "{label}");
+            let mnemonic = qt_mnemonic(label);
+            assert_eq!(mnemonic.as_ref().map(|(c, _)| *c), key, "{label}");
+            assert_eq!(
+                mnemonic.map(|(_, range)| range),
+                underlines.first().cloned(),
+                "{label}"
+            );
+            assert_eq!(qt_mnemonic_underlines(label), underlines, "{label}");
+            for range in &underlines {
+                let marked = shown.get(range.clone()).and_then(|s| s.chars().next());
+                assert!(
+                    qt_mnemonic_marks(label)
+                        .iter()
+                        .any(|(c, r)| r == range && Some(*c) == marked),
+                    "{label} {range:?}"
+                );
+            }
+        }
+        let others = [
+            "&Paste",
+            "&Zoom",
+            "&Undo",
+            "&Redo",
+            "&File",
+            "&Open",
+            "&Close",
+            "&Help",
+            "&About",
+            "&Save",
+            "&Send",
+            "S&how",
+            "&Format",
+            "&Favorites",
+            "&Bold",
+            "&New",
+            "&Print",
+            "&Delete",
+            "&Duplicate",
+            "&Tools",
+            "&Xray",
+            "&Empty",
+            "&Handbook",
+            "&Apply",
+            "&Red",
+            "&Green",
+            "&Keep",
+            "&Pretty",
+            "&Mute",
+            "&Mirror",
+            "&Find",
+            "&Visible",
+            "&Other",
+            "&Hidden",
+            "&Visual",
+            "&View",
+            "&Edit",
+        ];
+        for label in others {
+            let shown = qt_strip_mnemonics(label);
+            let (key, range) = qt_mnemonic(label).unwrap_or((' ', 0..0));
+            assert_eq!(
+                shown.get(range).and_then(|s| s.chars().next()),
+                Some(key),
+                "{label}"
+            );
+            assert_eq!(qt_mnemonic_underlines(label).len(), 1, "{label}");
+        }
     }
 }
