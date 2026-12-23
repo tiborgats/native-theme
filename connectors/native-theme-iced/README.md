@@ -160,7 +160,12 @@ look. `container_status`, `checkbox_status` and `progress_bar_status` take a
 `StatusRole` (`Accent`, `Secondary`, `Success`, `Warning`, `Danger`), iced's
 status classes in the theme's colours: the role's fill, and on it the
 role's text where the theme states it, else the text iced pairs with the
-fill. `button_background` is iced's `button::background`, the flat button's
+fill; `container_status`'s box takes the theme's corners and line, a
+status's `message.container` of its kind's (`Danger` the `Error` kind's),
+the accent's and the secondary role's `card.container(NONE)`'s, iced's
+own container's, square and no line, where the theme states them not,
+and returns `Unmapped` for a line or corners iced cannot draw.
+`button_background` is iced's `button::background`, the flat button's
 look over the window's colour.
 
 | Closure shape | Functions | Passed to |

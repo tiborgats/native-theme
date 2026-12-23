@@ -20342,7 +20342,10 @@ fn status_classes(state: &State) -> Element<'_, Message> {
     let boxes = row(STATUS_ROLES.map(|(role, name)| {
         container(text(name).body(next))
             .padding(gap.widget)
-            .style(native_theme_iced::styles::container_status(next, role))
+            .themed_style(
+                native_theme_iced::styles::container_status(next, role),
+                |boxed, style| boxed.style(style),
+            )
             .into()
     }))
     .spacing(gap.widget);
@@ -20410,15 +20413,37 @@ fn status_classes_info(state: &State) -> String {
     let next = state.shown();
     let mut colours = Vec::new();
     for (role, name) in STATUS_ROLES {
+        let (part, home) = match role {
+            styles::StatusRole::Success => (
+                next.message.container(StatusKind::Success),
+                "message.container(NONE; variant=Success)",
+            ),
+            styles::StatusRole::Warning => (
+                next.message.container(StatusKind::Warning),
+                "message.container(NONE; variant=Warning)",
+            ),
+            styles::StatusRole::Danger => (
+                next.message.container(StatusKind::Error),
+                "message.container(NONE; variant=Error)",
+            ),
+            _ => (
+                next.card.container(WidgetState::NONE),
+                "card.container(NONE)",
+            ),
+        };
         colours.extend(status_paints(
             state,
             &format!("styles::container_status({name})"),
-            Ok(statusless(styles::container_status(next, role))),
+            styles::container_status(next, role).map(statusless),
             ICED_CONTAINER,
             container_inks,
             (),
-            &[("bg", "background"), ("text", "text_color")],
-            "",
+            &[
+                ("bg", "background"),
+                ("border", "border"),
+                ("text", "text_color"),
+            ],
+            &stroke_zero(&part, home),
         ));
         colours.extend(status_paints(
             state,
@@ -20479,7 +20504,9 @@ fn status_classes_info(state: &State) -> String {
         &colours,
         &[(
             "geometry",
-            "a status box in iced's own, border::rounded(2) and no line \
+            "a status box in the theme's corners and line, a status's \
+             message.container of its kind's, the accent's and the secondary \
+             role's card.container(NONE)'s, square and no line where unstated \
              (styles::container_status); a box, a bar and a button in their \
              class's own",
         )],
@@ -43680,7 +43707,7 @@ mod tests {
             ];
             return match class {
                 "container_status" => at(
-                    Ok(statusless(styles::container_status(r, role))),
+                    styles::container_status(r, role).map(statusless),
                     &[()],
                     container_inks,
                     call,

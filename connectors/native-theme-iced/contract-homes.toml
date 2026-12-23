@@ -851,6 +851,8 @@ moves = [
   { row = "crate::widgets::part_box (card.container(NONE))" },
   { row = "styles::aw::card.border_color", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
   { row = "styles::container_card.border" },
+  { row = "styles::container_status(Accent).border" },
+  { row = "styles::container_status(Secondary).border" },
 ]
 
 [homes."checkbox.checkmark(CHECKED).color"]
@@ -1217,6 +1219,7 @@ moves = [
   { row = "styles::checkbox_status(Accent).background", statuses = ["Active { is_checked: true }", "Hovered { is_checked: true }"] },
   { row = "styles::checkbox_status(Accent).border", statuses = ["Active { is_checked: true }", "Hovered { is_checked: true }"] },
   { row = "styles::container_status(Accent).background" },
+  { row = "styles::container_status(Accent).border", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::pane_grid.hovered_region.background" },
   { row = "styles::pane_grid.hovered_region.border" },
   { row = "styles::pick_list.border", statuses = ["Opened { is_hovered: false }"], except = ["kde-breeze/light", "kde-breeze/dark"] },
@@ -1549,6 +1552,7 @@ moves = [
   { row = "styles::checkbox_status(Secondary).background", statuses = ["Active { is_checked: true }", "Hovered { is_checked: true }"] },
   { row = "styles::checkbox_status(Secondary).border", statuses = ["Active { is_checked: true }", "Hovered { is_checked: true }"] },
   { row = "styles::container_status(Secondary).background" },
+  { row = "styles::container_status(Secondary).border", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::progress_bar_status(Secondary).bar" },
 ]
 
@@ -2421,6 +2425,21 @@ moves = [
   { row = "crate::widgets::menu (title, pressed)" },
   { row = "crate::widgets::menu (title, pressed, its menu open)" },
   { row = "crate::widgets::menu (title, rest, its menu open)" },
+]
+
+[homes."message.container(NONE; variant=Error).stroke.color"]
+moves = [
+  { row = "styles::container_status(Danger).border" },
+]
+
+[homes."message.container(NONE; variant=Success).stroke.color"]
+moves = [
+  { row = "styles::container_status(Success).border" },
+]
+
+[homes."message.container(NONE; variant=Warning).stroke.color"]
+moves = [
+  { row = "styles::container_status(Warning).border" },
 ]
 
 [homes."popover.panel.fill"]
@@ -5602,11 +5621,17 @@ homes = ["card.container(NONE).fill", "card.container(NONE).stroke.color"]
 [rows."styles::container_status(Accent).background"]
 homes = ["colors.accent.fill"]
 
+[rows."styles::container_status(Accent).border"]
+homes = ["card.container(NONE).stroke.color", "colors.accent.fill"]
+
 [rows."styles::container_status(Accent).text_color"]
 homes = ["colors.accent.foreground"]
 
 [rows."styles::container_status(Danger).background"]
 homes = ["colors.error.fill"]
+
+[rows."styles::container_status(Danger).border"]
+homes = ["message.container(NONE; variant=Error).stroke.color"]
 
 [rows."styles::container_status(Danger).text_color"]
 homes = ["colors.error.fill", "colors.error.foreground"]
@@ -5614,17 +5639,26 @@ homes = ["colors.error.fill", "colors.error.foreground"]
 [rows."styles::container_status(Secondary).background"]
 homes = ["colors.window.foreground_muted"]
 
+[rows."styles::container_status(Secondary).border"]
+homes = ["card.container(NONE).stroke.color", "colors.window.foreground_muted"]
+
 [rows."styles::container_status(Secondary).text_color"]
 homes = ["colors.window.background"]
 
 [rows."styles::container_status(Success).background"]
 homes = ["colors.success.fill"]
 
+[rows."styles::container_status(Success).border"]
+homes = ["message.container(NONE; variant=Success).stroke.color"]
+
 [rows."styles::container_status(Success).text_color"]
 homes = ["colors.success.fill", "colors.success.foreground"]
 
 [rows."styles::container_status(Warning).background"]
 homes = ["colors.warning.fill"]
+
+[rows."styles::container_status(Warning).border"]
+homes = ["message.container(NONE; variant=Warning).stroke.color"]
 
 [rows."styles::container_status(Warning).text_color"]
 homes = ["colors.warning.fill", "colors.warning.foreground"]

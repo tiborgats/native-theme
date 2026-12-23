@@ -64,8 +64,12 @@ const CONTRACT_HOMES: &str = include_str!("../../contract-homes.toml");
 /// current item's fill and line, `sidebar.item_focus(FOCUSED)`'s, which
 /// `widgets::SideBar` reads since 0.8.3 (K278), and a disabled current
 /// row's fill and line, `list.item_focus(FOCUSED|DISABLED)`'s, which the
-/// showcases list on the Basic list's disabled row since 0.8.3 (K275 (5)).
-const HOMES_LISTED: usize = 367;
+/// showcases list on the Basic list's disabled row since 0.8.3 (K275 (5)),
+/// and the line of a message's box of each status kind,
+/// `message.container(NONE; variant=<kind>).stroke.color`, which
+/// `styles::container_status` draws round the success, warning and danger
+/// classes since 0.8.3.
+const HOMES_LISTED: usize = 370;
 
 /// The command that rewrites `contract-homes.toml`, which
 /// `every_colour_home_moves_a_row_or_is_named` names when the file is stale.
@@ -1769,7 +1773,7 @@ impl Reading {
             x.style(
                 s,
                 &format!("styles::container_status({name})"),
-                Ok(statusless(styles::container_status(r, role))),
+                styles::container_status(r, role).map(statusless),
                 &[()],
                 container_texts,
             );
