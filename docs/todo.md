@@ -5168,13 +5168,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       and K278 measured Control with Space, a click and the moving keys on such an item, not Enter or Space;
       probe P14 measures them. Crate: gpui; size S; checked: `sidebar.rs` `Sidebar` doc, its `keys`; release
       in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, design run 15: Whether a press on them takes the focus as on KDatePicker's
-      arrow buttons is not known) gpui's date field, the month's and the year's arrows: Whether a press on
-      them takes the focus as on KDatePicker's arrow buttons is not known. K268 and K272 measured the arrows'
-      look; whether KDatePicker's auto-raised tool buttons take the focus on a press was not read. Crate:
-      gpui; size S; checked: `date_field.rs` `turn`; release in the sorting: 0.8.3. Measured since:
-      kde-more.md K330 (51a324c7c), the press gives no widget the focus, which confirms gpui's code; the row's
-      "not known" closes by the design triage (§3.2 item 12), decided, not built yet.
 ### Limits: connectors/native-theme-egui/README.md and the crate's mapping document
 
 - [ ] [error 0.8.3] (limits L59) egui README, Limits: A menu's shortcut keeps one colour hovered, pressed and

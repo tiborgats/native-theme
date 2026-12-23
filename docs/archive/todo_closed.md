@@ -3485,6 +3485,19 @@ and many have since drifted, as the archive's [README](README.md) warns.
       step_sort`); tests `a_reorder_moves_the_current_item_with_its_item`,
       `a_reorder_moves_the_current_cell_and_its_selection`, `a_sort_keeps_the_current_cell_on_its_row`.
 
+- [x] [measure 0.8.3] (limits, design run 15: Whether a press on them takes the focus as on KDatePicker's
+      arrow buttons is not known) gpui's date field, the month's and the year's arrows: Whether a press on
+      them takes the focus as on KDatePicker's arrow buttons is not known. K268 and K272 measured the arrows'
+      look; whether KDatePicker's auto-raised tool buttons take the focus on a press was not read. Crate:
+      gpui; size S; checked: `date_field.rs` `turn`; release in the sorting: 0.8.3. Measured since:
+      kde-more.md K330 (51a324c7c), the press gives no widget the focus, which confirms gpui's code; the row's
+      "not known" closes by the design triage (§3.2 item 12), decided, not built yet.
+  *Closed 2026-12-23, fixed (e67009e1c):* K330 measured it: a press on the
+      picker's arrows, month and year gives no widget the focus, the release gives it to the day table. The
+      press on the top row gave the calendar's focus trap the focus; `navigation` now leaves it where it was,
+      and the release focuses the grid as before. Test:
+      `an_arrows_press_keeps_the_focus_and_its_release_gives_it_to_the_grid` (seen failing).
+
 ## Post-1.0 / Deferred
 
 ### Change notification
