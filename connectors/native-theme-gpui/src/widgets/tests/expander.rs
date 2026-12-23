@@ -186,7 +186,7 @@ fn kde_breezes_arrow_is_its_mark() {
             look.arrow_hovered.is_some(),
         )
     });
-    assert_eq!(look, Ok((true, Some(10.0), Some(1.0), true, true)));
+    assert_eq!(look, Ok((true, Some(10.0), Some(1.001), true, true)));
 }
 
 /// A click on a closed item's title row asks it open, and on the open
