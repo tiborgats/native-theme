@@ -11,7 +11,8 @@
 #         ❌ description    (0.5s)       — hard failure (exits; with
 #                                          --keep-going the run goes on)
 #   * A warning, never a failure: a semver break of a version that is not a
-#     patch version (`semver-checks`; a patch version's fails), the
+#     patch version (`semver-checks` and `check_api_compat.py`; a patch
+#     version's fails), the
 #     outdated dependencies (or a `cargo outdated` that failed), TODO/FIXME
 #     comments, a tag the version already has, a cross-target check whose
 #     target or linker is missing (skipped), the showcases in CI's runner
@@ -1747,6 +1748,8 @@ run_check "showcase parity: element list and exceptions" \
     python3 scripts/check_showcase_parity.py --check-list
 run_check "showcase parity: comparator self-test" \
     python3 scripts/check_showcase_parity.py --self-test
+run_check "API types: self-test" \
+    python3 -I scripts/check_api_compat.py --self-test
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Section: data documents
@@ -1966,6 +1969,17 @@ fi
 # decision (the bump, or the change undone), not a code fix. A missing tool is
 # not soft: the checks did not run, so it fails in the Environment section
 # with its install command.
+#
+# The tool (0.51) does not compare a parameter's or a public field's type (it
+# passed native-theme-iced's `at_least` taking `[Option<f32>; 2]` for
+# `iced::Size`), so scripts/check_api_compat.py follows each crate's run: it
+# compares the two rustdoc JSON files the run left under target/semver-checks
+# (the release's and the working tree's, the same features), by public path,
+# and reports every item gone and every signature, field type, variant,
+# constant, alias, trait item or trait implementation changed. Same rule: a
+# report fails a patch version and warns otherwise. It builds and fetches
+# nothing. Its self-test runs in every mode, beside the showcase-parity
+# comparator's.
 # ─────────────────────────────────────────────────────────────────────────────
 print_section "Semver checks"
 if [[ $COMMIT_MODE ]]; then
@@ -1989,8 +2003,12 @@ else
             <<<"$WORKSPACE_METADATA")
         if [[ $semver_version =~ ^[0-9]+\.[0-9]+\.([0-9]+)$ && ${BASH_REMATCH[1]} != 0 ]]; then
             run_check "semver-checks ($crate, patch version $semver_version)" cargo semver-checks check-release -p "$crate" ${semver_features[@]+"${semver_features[@]}"}
+            run_check "API types ($crate, patch version $semver_version)" \
+                python3 -I scripts/check_api_compat.py "$crate" "$semver_version"
         else
             run_check_soft "semver-checks ($crate)" cargo semver-checks check-release -p "$crate" ${semver_features[@]+"${semver_features[@]}"}
+            run_check_soft "API types ($crate)" \
+                python3 -I scripts/check_api_compat.py "$crate" "$semver_version"
         fi
     done
 fi

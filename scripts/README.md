@@ -340,7 +340,7 @@ showcases with the default features, of `native-theme-gpui` and its showcase
 on GPUI Fast, and of the iced showcase with `iced_aw`; not in `--quick`),
 widget coverage, connector parity, the README versions, the showcase-parity comparator's static modes, the
 data documents' five checks, docs and the archive index, then the docs.rs emulation,
-packaging, `cargo semver-checks`, `cargo audit`, `cargo outdated`, and the
+packaging, `cargo semver-checks` with `check_api_compat.py` after each crate's run (below), `cargo audit`, `cargo outdated`, and the
 visual-asset and compatibility stamp checks, all release-only but `cargo audit`. Prints one line per check and a summary;
 exits 1 on a hard failure. With `--keep-going` (in any mode) a hard failure does
 not end the run: every step runs, each failure is printed where it happens and
@@ -853,6 +853,45 @@ Requires Python 3 and the nightly toolchain with the crates' docs.rs targets
 
 ```sh
 python3 scripts/check_docsrs.py native-theme
+```
+
+## check_api_compat.py
+
+Compares a crate's public API with its last release by type, after
+`cargo semver-checks check-release -p <crate>` ran on the same tree:
+`cargo-semver-checks` 0.51 does not compare a parameter's or a public field's
+type (it passed `native_theme_iced::at_least` taking `[Option<f32>; 2]` where
+0.8.2 took `iced::Size`, and `native_theme_gpui::widgets::TabLook`'s
+`padding_left` turning `Option<Pixels>`; this check reports both). It reads the
+two rustdoc JSON files that run left under `target/semver-checks/`: the cached
+release (`cache/<crate>-<version>-…json`, the newest not above the working
+tree's version whose feature request, read from its `.metadata.json`, is the
+working tree's for the features the release has) and the working tree's (the
+newest `local-<crate>-<version>-…/target/doc/<crate>.json`). It builds and
+fetches nothing. Of every item a user can name through public modules and
+public re-exports, under that path (not `#[doc(hidden)]`), it compares a
+function's and a method's parameter types (not their names), return type and
+generics, a public field's type, an enum variant's kind and fields, a
+constant's, a static's and a type alias's type, a trait's generics, bounds and
+items and the traits a type implements, with their arguments; a type's path
+counts by its last segment. It prints `GONE` or `CHANGED` with the old and the
+new form for each item of the release that differs; an addition is never
+reported. What `cargo-semver-checks` checks itself (a struct's private fields,
+`#[non_exhaustive]`, `const`, `unsafe`, the auto traits) it does not.
+
+`check_release.sh`'s full run runs it after each crate's semver step, with
+that step's rule: it fails a patch version and warns otherwise; its
+`--self-test` (a changed parameter type, a changed field type and a removed
+variant reported; a type's path spelt otherwise, a renamed parameter, a type
+moved into a private module and re-exported, a `#[doc(hidden)]` item gone and
+an added variant not) runs in every mode. Exits 0 when nothing is gone or
+changed, 1 when anything is, 2 when an input is missing or unreadable or the
+two files are of different rustdoc JSON format versions. Requires Python 3.11
+(`tomllib`).
+
+```sh
+python3 -I scripts/check_api_compat.py native-theme 0.8.3
+python3 -I scripts/check_api_compat.py --self-test
 ```
 
 ## check_widget_coverage.py
