@@ -5768,14 +5768,16 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `an_unmeasured_artificial_bold_or_slant_is_marked`; Run: K535's probe with a face of 601 to 699 (a
       variable font's named instance, or one installed for it), a Thin or ExtraLight face, and an ExtraBold
       face at 900; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: The double-click distance at its corner and the drag distance off
-      the horizontal) motion.rs, `UiTimings::double_click_distance_px`, `drag_threshold_px`: K541 read a
-      double click at (4, 4), (3, 4), (0, 5) and (5, 0) and none at (0, 6) and (6, 0); (5, 5), (5, 6) and
-      (6, 1) were not run, so a limit per axis is the fit, not proved at the corner. K544 read the drag's
-      start for horizontal moves only; K542 read scale 2 for horizontal moves only. Crate: native-theme;
-      size S; checked: K541, K542, K544, the docs of both fields; Run: K541's case `dist diag` at (5, 5),
-      (5, 6), (6, 1) and (1, 6); K544's case `drag` with moves (7, 7), (8, 8), (0, 11) and (11, 0) at the
-      default 10; K542's at scale 2 vertically; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: The double-click distance at its corner and the drag distance at
+      scale 2) motion.rs, `UiTimings::double_click_distance_px`, `drag_threshold_px`: K541 read a double
+      click at (4, 4), (3, 4), (0, 5) and (5, 0) and none at (0, 6) and (6, 0); (5, 5), (5, 6) and (6, 1)
+      were not run, so a limit per axis is the fit, not proved at the corner. K565 and K566 read the drag's
+      start off the horizontal at scale 1 (the Manhattan length from the press point, strictly greater), so
+      logical or device pixels at scale 2 was not read; K542 read scale 2 for horizontal moves only. Crate:
+      native-theme; size S; checked: K541, K542, K544, K565, K566, the docs of both fields; Run: K541's case
+      `dist diag` at (5, 5), (5, 6), (6, 1) and (1, 6); K565's `q14_drag.py list` at `QT_SCALE_FACTOR=2`
+      with moves (6, 6), (5, 5) and (11, 0) at the default 10; K542's at scale 2 vertically; release in the
+      sorting: 0.8.3.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: `QT_DBL_CLICK_DIST` below 0 or above 12 is stated as read, its
       effect on input unmeasured) reader/kde.rs, `qt_double_click_distance`: K545 and K561 read Qt's
       distance as -3 for "-3", 1000 for "1000" and the ends of an `i32` as written, and the reader states
