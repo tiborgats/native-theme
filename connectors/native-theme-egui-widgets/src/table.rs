@@ -116,9 +116,10 @@ impl<'a> Table<'a> {
     /// K285, K297, K298: one row and a block, below and above the view; where the rows are
     /// not equally high, the place of the row as many further down as were removed before it;
     /// several changes told in one pass, not measured, each read against the rows the changes
-    /// before it left, the place by the last removal that took the current row). egui keeps the cells' `item_spacing` between that place and the view's edge, where KDE
-    /// stands at the row's own edge. Untold, the current item keeps its row's number, and none is current
-    /// where the rows end before it ([`Table::row_count`]).
+    /// before it left, the place by the last removal that took the current row); the view's
+    /// edge stands at that place's own edge, as KDE's, where egui would keep the cells'
+    /// `item_spacing` between them (kde-more.md K298). Untold, the current item keeps its row's
+    /// number, and none is current where the rows end before it ([`Table::row_count`]).
     pub fn rows_removed(mut self, at: usize, count: usize) -> Self {
         self.changes.push(Change::Removed { at, count });
         self
@@ -392,6 +393,27 @@ struct Cursor {
     /// Whether egui's focus goes to the current cell once a pass lays it, the view's own stop
     /// holding it until then.
     follow: bool,
+    /// The lowest and the highest `TableRow::index` the body laid, by their places, which rows
+    /// inserted or removed after the pass do not move.
+    laid: Option<(usize, usize)>,
+    /// The row the body scrolls to ([`Reveal`]) that a pass was to lay and did not: the next
+    /// pass scrolls to it.
+    reveal: Option<usize>,
+}
+
+/// How the body scrolls to a row, as little as shows it, the row's edge at the view's as KDE's
+/// (kde-more.md K298), where egui keeps the cells' `item_spacing.y` between a row it scrolls to
+/// and the view's edge (egui-0.38.0 `src/containers/scroll_area.rs`, `Prepared::end`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Reveal {
+    /// A row the last pass laid, which this one lays too: the table asks for it as it lays it,
+    /// its rectangle moved by that spacing into the view ([`scroll_to_row`]).
+    Laid(usize),
+    /// A row beyond those the last pass laid: egui_extras scrolls to it
+    /// (`TableBuilder::scroll_to_row`), its edge to the view's top where it lies above them and
+    /// to its bottom where below, and the table scrolls the body back by that spacing
+    /// ([`Look::body`]); with no row laid, as egui_extras alone scrolls.
+    Beyond(usize, Option<egui::Align>),
 }
 
 /// What a key does to a view's current item (kde-more.md K271, K273, K274, K275, K277).
@@ -878,7 +900,20 @@ fn show_themed<R>(
         held.is_some() && row_now.is_some() && (cursor.follow || stepped || gained && by_key);
     let shown_row = row_now
         .filter(|_| stepped)
-        .map(|row| row.saturating_add(ahead));
+        .map(|row| row.saturating_add(ahead))
+        .or(kept.reveal.filter(|_| !replaced && !gone));
+    let reveal = shown_row.map(|row| match kept.laid {
+        Some((first, last)) if (first..=last).contains(&row) => Reveal::Laid(row),
+        Some((first, _)) => {
+            let edge = if row < first {
+                egui::Align::TOP
+            } else {
+                egui::Align::BOTTOM
+            };
+            Reveal::Beyond(row, Some(edge))
+        }
+        None => Reveal::Beyond(row, None),
+    });
     // ringed while the view holds the focus in an active window, with `FOCUS_VISIBLE` where a
     // key gave it
     let ring = (focused && ui.is_enabled() && ctx.input(|i| i.focused)).then_some(by_key);
@@ -1101,6 +1136,15 @@ fn show_themed<R>(
             disabled_pressed: Cell::new(false),
             key_clicks: RefCell::new(Vec::new()),
             current_dead: Cell::new(false),
+            reveal: Cell::new(match reveal {
+                Some(Reveal::Laid(row)) => Some(row),
+                _ => None,
+            }),
+            // where the body does not scroll, its scroll area takes the target and no delta
+            reveal_edge: Cell::new(match reveal {
+                Some(Reveal::Beyond(_, edge)) if given.vscroll != Some(false) => edge,
+                _ => None,
+            }),
         };
         let bars = ScrollBars::begin(ui);
         let first = ctx.graphics_mut(|graphics| graphics.entry(ui.layer_id()).next_idx());
@@ -1119,8 +1163,8 @@ fn show_themed<R>(
             if turned {
                 builder.reset();
             }
-            if let Some(row) = shown_row {
-                builder = builder.scroll_to_row(row, None);
+            if let Some(Reveal::Beyond(row, edge)) = reveal {
+                builder = builder.scroll_to_row(row, edge);
             }
             add(builder, &look)
         });
@@ -1223,6 +1267,7 @@ fn show_themed<R>(
         pressed |= any_pressed && empty.height() > 0.0 && ui.rect_contains_pointer(empty);
         let mut left = look.cursor.get();
         left.pressed = pressed || look.row_pressed.get();
+        left.reveal = look.reveal.get();
         ctx.data_mut(|d| d.insert_temp(cursor_id, left));
         // the disabled rows: those this pass laid as it laid them, the others as earlier passes
         // left them, none once the rows are replaced
@@ -1935,6 +1980,12 @@ pub struct Look {
     /// Whether the current item lies in a disabled row of an enabled view this pass, whose cell
     /// takes no focus.
     current_dead: Cell<bool>,
+    /// The row the body scrolls to this pass, as it lays it, until it is laid
+    /// ([`Reveal::Laid`]).
+    reveal: Cell<Option<usize>>,
+    /// The edge of the view egui_extras scrolls a row to this pass, where the table takes back
+    /// the spacing egui keeps there ([`Reveal::Beyond`]).
+    reveal_edge: Cell<Option<egui::Align>>,
 }
 
 /// The indices `0..count` in the order a row's cells are laid: from right to left (`rtl`) the
@@ -2093,6 +2144,8 @@ impl Look {
             disabled_pressed: Cell::new(false),
             key_clicks: RefCell::new(Vec::new()),
             current_dead: Cell::new(false),
+            reveal: Cell::new(None),
+            reveal_edge: Cell::new(None),
         }
     }
 
@@ -2665,6 +2718,15 @@ impl Look {
             ui.visuals_mut().selection.stroke.color = colour;
         }
         self.body_painter.replace(Some(ui.painter().clone()));
+        // egui_extras scrolls a row beyond those laid to the view's edge but the spacing egui
+        // keeps there ([`Reveal::Beyond`]), which the body is scrolled back by: from the top
+        // edge further down, from the bottom edge further up
+        let spacing = ui.spacing().item_spacing.y;
+        match self.reveal_edge.take() {
+            Some(egui::Align::TOP) => ui.scroll_with_delta(egui::vec2(0.0, -spacing)),
+            Some(egui::Align::BOTTOM) => ui.scroll_with_delta(egui::vec2(0.0, spacing)),
+            _ => {}
+        }
         let at = egui::Rect::from_min_size(ui.cursor().min, egui::Vec2::ZERO);
         let layer = ui.layer_id();
         let start = ui
@@ -2673,6 +2735,7 @@ impl Look {
         Rows {
             start,
             row_lines: !ui.visuals().table.row_stroke.is_empty(),
+            scroll: (spacing, ui.style().scroll_animation),
             look: self,
             painter: ui.painter().clone(),
             disabled: !ui.is_enabled(),
@@ -2866,6 +2929,9 @@ pub struct Rows<'l> {
     /// Whether egui_extras draws a line in the gap between two rows: not where the body's
     /// `TableStyle::row_stroke` is empty (`StripLayout::add_row_line`).
     row_lines: bool,
+    /// The body's `item_spacing.y`, which egui keeps between a row it scrolls to and the view's
+    /// edge, and its `Style::scroll_animation`, as egui_extras scrolls.
+    scroll: (f32, egui::style::ScrollAnimation),
 }
 
 impl Rows<'_> {
@@ -2934,8 +3000,9 @@ impl Rows<'_> {
     /// reports a click (`Response::clicked`), as egui's own widgets report Space, a disabled one
     /// none, and the application selects it alone as it selects a clicked row (a row selected
     /// already too, K276 (6)), and turns its selection over where Ctrl is held
-    /// ([`Rows::clicked_with_ctrl`]); the body scrolls to the current row only as far as shows it
-    /// (`TableBuilder::scroll_to_row`), and egui's focus goes to the current cell. In a body that
+    /// ([`Rows::clicked_with_ctrl`]); the body scrolls to the current row only as far as shows it,
+    /// the row's edge at the view's as KDE's view stands (kde-more.md K298), where egui would keep
+    /// the cells' `item_spacing` between them, and egui's focus goes to the current cell. In a body that
     /// lays the rows in view alone, the row reports the click and its cell takes the focus in the
     /// first pass that lays it, the view holding the focus until then, as it does where the cell
     /// that held it is scrolled out of the rows laid or its rows are replaced. The last row is
@@ -3069,6 +3136,10 @@ impl Rows<'_> {
         }
         let dead = disabled && !self.disabled;
         let (current, cells) = self.track(index, &response, (before, laid), (pressed, dead));
+        if self.look.reveal.get() == Some(index) {
+            self.look.reveal.set(None);
+            scroll_to_row(&response, laid, self.painter.clip_rect(), self.scroll);
+        }
         // a press on a disabled row of an enabled view gives the view the focus and leaves the
         // current item and the selection as they were, none current where none was (kde-more.md
         // K274 (6), K276 (3))
@@ -3179,6 +3250,9 @@ impl Rows<'_> {
         let rects = cells.iter().map(|&(_, rect)| rect).collect();
         let mut cursor = self.look.cursor.get();
         cursor.rows = cursor.rows.max(index.saturating_add(1));
+        cursor.laid = Some(cursor.laid.map_or((index, index), |(first, last)| {
+            (first.min(index), last.max(index))
+        }));
         cursor.columns = cursor.columns.max(cells.len());
         // a row wholly in view up and down, whatever of it the view shows across (kde-more.md
         // K274 (1)): a table wider than its view pages as one that fits it
@@ -3236,6 +3310,32 @@ impl Rows<'_> {
         }
         (Some(rect), rects)
     }
+}
+
+/// Asks the scroll area round the body to show `rect`, the row of `response`, as little as shows
+/// it, its edge at the edge of the view `view` as KDE's view stands (kde-more.md K298), as egui
+/// asks for a rectangle in view (`Ui::scroll_to_rect` without an alignment): up where the row
+/// begins above the view and ends above its bottom, down where it ends below the view and begins
+/// below its top, else not at all. egui keeps `spacing`, its content's `item_spacing.y`, between
+/// the rectangle and the view's edge it scrolls it to (egui-0.38.0
+/// `src/containers/scroll_area.rs`, `Prepared::end`): the rectangle asked is moved by as much
+/// into the view.
+fn scroll_to_row(
+    response: &egui::Response,
+    rect: egui::Rect,
+    view: egui::Rect,
+    (spacing, animation): (f32, egui::style::ScrollAnimation),
+) {
+    let (edge, by) = if rect.top() < view.top() && rect.bottom() < view.bottom() {
+        (egui::Align::TOP, spacing)
+    } else if rect.bottom() > view.bottom() && rect.top() > view.top() {
+        (egui::Align::BOTTOM, -spacing)
+    } else {
+        return;
+    };
+    let mut asked = response.clone();
+    asked.rect = rect.translate(egui::vec2(0.0, by));
+    asked.scroll_to_me_animation(Some(edge), animation);
 }
 
 /// The cell of `cells` across from `x`, or the nearest one across where `x` lies between two.

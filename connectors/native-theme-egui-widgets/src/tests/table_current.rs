@@ -1707,18 +1707,91 @@ fn a_removal_above_the_view_leaves_the_new_row_one_above_it() -> TestResult {
         );
         let view = *window.view.borrow();
         let top = window.cell(3, 0)?.top();
-        // egui's `scroll_to_rect` keeps the cells' `item_spacing.y`, which egui_extras gives the
-        // body's scroll area, between the row and the view's edge, where KDE's view stands at
-        // the row itself: so much of the new current row shows
+        // the view stands at row 3's own edge, as KDE's, though egui keeps the cells'
+        // `item_spacing.y` between a row it scrolls to and the view's edge
         let margin = window.ctx.global_style().spacing.item_spacing.y;
+        assert!(margin > 0.5, "a spacing to keep out: {margin}");
         assert!(
-            (top - view.top() - margin).abs() < 0.5,
-            "lazy {lazy}: the view from {margin} above row 3, at {top} in {view:?}"
+            (top - view.top()).abs() < 0.5,
+            "lazy {lazy}: the view from row 3, at {top} in {view:?}"
         );
         let row_2 = window.cell(2, 0).map(|cell| cell.bottom());
         assert!(
-            row_2.is_err() || row_2.is_ok_and(|bottom| bottom <= view.top() + margin + 0.5),
-            "lazy {lazy}: row 2 above the view but the margin"
+            row_2.is_err() || row_2.is_ok_and(|bottom| bottom <= view.top() + 0.5),
+            "lazy {lazy}: no part of row 2 in view"
+        );
+    }
+    Ok(())
+}
+
+/// kde-more.md K298 (the current row below the view removed: the view scrolled down until the
+/// place the new current row held stands at its bottom, no part of a row past it in view): a
+/// key's move below the view, Down onto the row under the last in view, scrolls until that row's
+/// bottom stands at the view's own bottom edge, though egui keeps the cells' `item_spacing.y`
+/// between a row it scrolls to and the view's edge; then, the view scrolled back to its top, that
+/// row removed, the view scrolls down until the place the new current row held before the
+/// removal, the next row's, ends at its bottom alike; in a body that lays every row and in one
+/// that lays the rows in view alone.
+#[test]
+fn a_scroll_to_a_row_ends_at_the_views_edge() -> TestResult {
+    use egui::Key;
+    for lazy in [false, true] {
+        let mut window = Window::of(16, lazy);
+        window.height.set(166.0);
+        window.settle(idle());
+        let margin = window.ctx.global_style().spacing.item_spacing.y;
+        assert!(margin > 0.5, "a spacing to keep out: {margin}");
+        let below = (0..16).find(|&row| !window.in_view(row).unwrap_or(false));
+        let Some(below) = below.filter(|&row| row > 1) else {
+            return Err(format!("lazy {lazy}: no row below the view").into());
+        };
+        // the last row wholly in view current, Down onto the one under it
+        window.click_cell(below - 1, 0, false)?;
+        window.key(Key::ArrowDown);
+        window.rest();
+        assert_eq!(window.selected(), Some(below), "lazy {lazy}: Down");
+        let view = *window.view.borrow();
+        let bottom = window.cell(below, 0)?.bottom();
+        assert!(
+            (bottom - view.bottom()).abs() < 0.5,
+            "lazy {lazy}: Down: row {below} ends at {bottom} in {view:?}"
+        );
+        let next = window.cell(below + 1, 0).map(|cell| cell.top());
+        assert!(
+            next.is_err() || next.is_ok_and(|top| top >= view.bottom() - 0.5),
+            "lazy {lazy}: Down: no part of row {} in view",
+            below + 1
+        );
+        // the view scrolled back to its top, the current row below it, removed, the next one
+        // current: the view scrolls down as far as shows its place, the next row's, at its
+        // bottom
+        let stride = window.cell(1, 0)?.top() - window.cell(0, 0)?.top();
+        window.wheel(-16.0 * stride);
+        assert!(window.in_view(0)?, "lazy {lazy}: scrolled back to row 0");
+        assert!(
+            !window.in_view(below).unwrap_or(false),
+            "lazy {lazy}: row {below} below the view"
+        );
+        window.change(false, below, 1);
+        window.rest();
+        assert_eq!(
+            window.selected(),
+            Some(below),
+            "lazy {lazy}: the old row {} chosen",
+            below + 1
+        );
+        let view = *window.view.borrow();
+        let bottom = window.cell(below + 1, 0)?.bottom();
+        assert!(
+            (bottom - view.bottom()).abs() < 0.5,
+            "lazy {lazy}: removed: row {} ends at {bottom} in {view:?}",
+            below + 1
+        );
+        let next = window.cell(below + 2, 0).map(|cell| cell.top());
+        assert!(
+            next.is_err() || next.is_ok_and(|top| top >= view.bottom() - 0.5),
+            "lazy {lazy}: removed: no part of row {} in view",
+            below + 2
         );
     }
     Ok(())
