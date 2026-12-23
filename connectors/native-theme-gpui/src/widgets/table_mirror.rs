@@ -1385,11 +1385,12 @@ impl<S: TableSource> TableMirror<S> {
             (StripRow::Row(_), TableSelection::Column(_)) => true,
             _ => false,
         };
+        let fill = strip.look.fill.get(usize::from(selected)).copied();
         let cell = div()
             .absolute()
             .top_0()
             .w(width)
-            .map(|cell| match strip.look.fill[usize::from(selected)] {
+            .map(|cell| match fill.flatten() {
                 Some(fill) => cell.bg(fill),
                 None => cell.bg(head),
             })

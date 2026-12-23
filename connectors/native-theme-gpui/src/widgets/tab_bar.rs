@@ -538,9 +538,9 @@ fn qt_selected_tab(
     let fill = native_theme::qt_raster_source8(qt_colour(look.active), 1.0)?;
     let ink = native_theme::qt_raster_source8(qt_colour(look.border), 1.0)?;
     let device_at = |v: Pixels| (f(v) * s).round() as i64;
-    let rows = (device_at(tab.top()) - 1).max(clip.top)..=clip.bottom;
-    let columns =
-        (device_at(tab.left()) - 1).max(clip.left)..=(device_at(tab.right()) + 1).min(clip.right);
+    let rows = device_at(tab.top()).saturating_sub(1).max(clip.top)..=clip.bottom;
+    let columns = device_at(tab.left()).saturating_sub(1).max(clip.left)
+        ..=device_at(tab.right()).saturating_add(1).min(clip.right);
     let to_hsla = |[r, g, b]: [u8; 3]| -> Hsla {
         gpui::Rgba {
             r: f32::from(r) / 255.0,
@@ -562,7 +562,10 @@ fn qt_selected_tab(
     let quad_of = |y: i64, from: i64, to: i64, colour: [u8; 3]| {
         let at = |v: i64| px((v as f64 / s) as f32);
         (
-            Bounds::from_corners(point(at(from), at(y)), point(at(to), at(y + 1))),
+            Bounds::from_corners(
+                point(at(from), at(y)),
+                point(at(to), at(y.saturating_add(1))),
+            ),
             to_hsla(colour),
         )
     };
@@ -599,14 +602,14 @@ fn paint_qt_selected_tab(tab: Bounds<Pixels>, look: &TabLook, window: &mut Windo
     let clip = native_theme::DevicePixels::new(
         device_at(mask.left()),
         device_at(mask.top()),
-        device_at(mask.right()) - 1,
-        device_at(mask.bottom()) - 1,
+        device_at(mask.right()).saturating_sub(1),
+        device_at(mask.bottom()).saturating_sub(1),
     );
     let device = native_theme::DevicePixels::new(
         0,
         0,
-        device_at(viewport.width) - 1,
-        device_at(viewport.height) - 1,
+        device_at(viewport.width).saturating_sub(1),
+        device_at(viewport.height).saturating_sub(1),
     );
     match qt_selected_tab(tab, look, scale, device, clip) {
         Some(quads) => {
