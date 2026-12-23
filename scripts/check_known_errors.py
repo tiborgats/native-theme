@@ -38,7 +38,11 @@ that is written down), `[unknown]` (what no run could give) or `[wish]`. An
 entry made from a row of the sorted fact files names it after its class:
 `(backlog 604)`, `(limits L59)`, `(exceptions 182)` (the row's first column:
 for limits.md its id, the row's line in the file at `04b7a6339`, the commit
-that added the specification). A closed entry keeps the tags it had, so in
+that added the specification), and a row of limits.md without an id by its
+name (see "Rows"), `(limits, design run 4: Lines of a paragraph)`, `(limits,
+2026-12-22: An outer shadow)`: the name ends at the `)` that closes the `(`,
+so it may hold parentheses that pair, and a line break in it reads as one
+space. A closed entry keeps the tags it had, so in
 `docs/archive/todo_closed.md` the row is read after any leading tags
 (`[1.0] (backlog 255)`).
 
@@ -78,14 +82,20 @@ text that is not empty, except:
   `scheme` states it.
 
 A row of limits.md without an id stands in a table with no id column under a
-`##` heading that names its design run, `(design run N, <date>)`. It is named
-`limits, design run N: <text>`, where N is that heading's number and <text>
-is the start of the row's `limit` cell as written (backticks included), the
-whole cell or ending before a character that is no letter or digit, and is
-the start of no other `limit` cell of that heading's tables. `docs/todo.md`
-cannot name such a row (its rows are `(limits LN)`), so the class rule under
-"What fails" does not count it. A row without an id under another heading
-has no name.
+`##` heading that ends in a parenthesis with its date, `(…, YYYY-MM-DD)` or
+`(YYYY-MM-DD)`. Under a heading that names its design run, `(design run N,
+<date>)`, it is named `limits, design run N: <text>`, N that heading's
+number; under any other such heading `limits, YYYY-MM-DD: <text>`, the
+heading's date, which groups the rows of every heading of that date that
+names no design run. <text> is the start of the row's `limit` cell as
+written (backticks included), the whole cell or ending before a character
+that is no letter or digit, and is the start of no other `limit` cell of its
+group (the design run's, or the date's). Every such row has one name: a
+table with no id column under a heading of neither form, or two rows of one
+name, is an input the check cannot read.
+
+A release cell `closed when …` (the condition of a row whose entry is
+`[toolkit]`) holds no release, as `-` does.
 
 What fails
 ----------
@@ -106,9 +116,9 @@ version`, or `--version`), also fails where:
 - a row of the sorted fact files of class E, M, U or V (the classes the
   sorting gave an entry) has no open entry and no closed line that names it,
   whatever its release, so an entry added since the last release cannot go
-  either. Not counted: a row of limits.md whose `already in` names another
-  row (its entry is that row's), a row of limits.md without an id (no entry
-  can name it, see "Rows"), and a V row of exceptions.md (it names the
+  either; a row of limits.md without an id counts as well, named as "Rows"
+  says. Not counted: a row of limits.md whose `already in` names another
+  row (its entry is that row's), and a V row of exceptions.md (it names the
   value row of a fact file that ends it, which the list above holds);
 - the CHANGELOG entry `## [V]` of a release that corrects presets does not
   state, as "N values … no platform source", the number of values its
@@ -178,7 +188,6 @@ DONE = re.compile(r"^- \[x\] ?(.*)$")
 CLASS = re.compile(r"^\[(?:(?P<kind>error|measure) (?P<release>\d+\.\d+\.\d+)|(?P<plain>toolkit|unknown|wish))\]")
 MARKER = re.compile(r"^\((?P<row>backlog \d+|limits L\d+|exceptions \d+)\)")
 LEADING_TAGS = re.compile(r"^(?:\[[^\]\n]*\]\s*)*")
-LEADING_MARKER = re.compile(r"^\((?:backlog \d+|limits L\d+|exceptions \d+)\)\s*")
 ENTRY_END = re.compile(r"^(?:- |#|---)")
 HEADING = re.compile(r"^(#{2,6})\s+(.*)$")
 CELL_SPLIT = re.compile(r"(?<!\\)\|")
@@ -191,7 +200,9 @@ STATED_COUNT = re.compile(r"\b(\d+) values?\b(?:(?!\b\d+ values?\b|\.\s)[^\n])*?
 LIMIT_ID = re.compile(r"^L\d+$")
 # The heading over limits.md's rows without an id, and their names (see "Rows").
 DESIGN_RUN = re.compile(r"\(design run (\d+),")
-BY_TEXT = re.compile(r"^limits, design run \d+: \S")
+HEADING_DATE = re.compile(r"\((?:[^()]*, )?(\d{4}-\d{2}-\d{2})\)\s*$")
+BY_TEXT = re.compile(r"^limits, (?:design run \d+|\d{4}-\d{2}-\d{2}): \S")
+CLOSED_WHEN = re.compile(r"^closed when\b")
 # The classes of the sorted rows that the sorting gave an entry.
 SORTED_CLASSES = ("E", "M", "U", "V")
 
@@ -255,7 +266,7 @@ def tables(text: str):
 
 def parse_releases(cell: str, where: str) -> tuple[str, ...]:
     cell = clean(cell)
-    if cell in ("-", ""):
+    if cell in ("-", "") or CLOSED_WHEN.match(cell):
         return ()
     out = []
     for part in cell.split("+"):
@@ -317,10 +328,15 @@ def parse_facts(files: dict[str, str]) -> dict[str, Row]:
                 if not LIMIT_ID.match(clean(cells[0])):
                     raise InputError(f"{where}: id `{clean(cells[0])}` is not L and a number")
                 row_name = f"limits {clean(cells[0])}"
-            elif name == "limits.md" and header[:2] == ["file, heading", "limit"] and (run := DESIGN_RUN.search(section)):
+            elif name == "limits.md" and header[:2] == ["file, heading", "limit"]:
                 # A short row fails the cell count below.
                 limit = cells[1].strip() if len(cells) > 1 else ""
-                row_name = f"limits, design run {run.group(1)}: {limit}"
+                if run := DESIGN_RUN.search(section):
+                    row_name = f"limits, design run {run.group(1)}: {limit}"
+                elif date := HEADING_DATE.search(section):
+                    row_name = f"limits, {date.group(1)}: {limit}"
+                else:
+                    raise InputError(f"{where}: a row without an id under `## {section}`, which names no design run or date")
                 by_text = True
             elif name == "exceptions.md" and header[0] == "line" and header[1] in ("widget", "keys (first, count)"):
                 row_name = f"exceptions {clean(cells[0])}"
@@ -407,9 +423,38 @@ def entry_blocks(text: str, start: re.Pattern):
         i += 1
 
 
+def leading_marker(text: str) -> tuple[str | None, int]:
+    """The row `text` names at its start, `(backlog 604)` or a limits row's
+    name (see "The classes"), and where the text after it and its spaces
+    starts; `(None, 0)` where it names none. A `(limits, ` that no `)`
+    closes gives the rest of the text, which names no row."""
+    m = MARKER.match(text)
+    if m:
+        end = m.end()
+    elif text.startswith("(limits, "):
+        depth = 0
+        end = 0
+        for i, ch in enumerate(text):
+            depth += {"(": 1, ")": -1}.get(ch, 0)
+            if depth == 0:
+                end = i + 1
+                break
+        if not end:
+            # No `)` closes it: what follows is no name of a row (a form error).
+            return " ".join(text[1:].split()), 0
+    else:
+        return None, 0
+    row = " ".join(text[1 : end - 1].split())
+    if not (MARKER.match(text) or BY_TEXT.match(row)):
+        return None, 0
+    while end < len(text) and text[end].isspace():
+        end += 1
+    return row, end
+
+
 def body_of(after_box: str) -> str:
     rest = LEADING_TAGS.sub("", after_box)
-    rest = LEADING_MARKER.sub("", rest)
+    rest = rest[leading_marker(rest)[1] :]
     return " ".join(rest.split())
 
 
@@ -427,9 +472,7 @@ def parse_entries(text: str, start: re.Pattern = OPEN) -> list[Entry]:
         if c:
             entry.cls = c.group("kind") or c.group("plain")
             entry.release = c.group("release")
-        mk = MARKER.match(LEADING_TAGS.sub("", after, count=1))
-        if mk:
-            entry.marker = mk.group("row")
+        entry.marker = leading_marker(LEADING_TAGS.sub("", after, count=1))[0]
         entry.body = body_of(after)
         entry.key = key_of(entry.body)
         out.append(entry)
@@ -443,8 +486,21 @@ def form_errors_todo(entries: list[Entry], rows: dict[str, Row]) -> list[str]:
         if e.cls is None:
             errors.append(f"{TODO}:{e.line}: an open entry without a class: {first[:100]}")
         if e.marker is not None and e.marker not in rows:
-            errors.append(f"{TODO}:{e.line}: ({e.marker}) names no row of the fact files")
+            why = row_named(e.marker, rows)[1] if BY_TEXT.match(e.marker) else None
+            errors.append(f"{TODO}:{e.line}: ({e.marker}) names no row of the fact files" + (f": {why}" if why else ""))
     return errors
+
+
+def resolve_markers(entries: list[Entry], rows: dict[str, Row]) -> list[Entry]:
+    """`entries`, each naming a limits row without an id by the start of its
+    name given that row's whole name, where the start is of one row (see
+    "Rows"); a start of none or of several is kept, and is a form error."""
+    for e in entries:
+        if e.marker is not None and e.marker not in rows:
+            found, _ = row_named(e.marker, rows)
+            if found:
+                e.marker = found
+    return entries
 
 
 # ── docs/value-findings.toml ──────────────────────────────────────────────
@@ -650,8 +706,8 @@ def load(repo: Repo) -> Inputs:
         raise InputError(f"{EXCEPTIONS}: not TOML: {err}") from err
     return Inputs(
         rows=rows,
-        entries=parse_entries(todo or ""),
-        closed=parse_entries(closed or "", DONE),
+        entries=resolve_markers(parse_entries(todo or ""), rows),
+        closed=resolve_markers(parse_entries(closed or "", DONE), rows),
         findings=parse_findings(repo.read(FINDINGS), rows),
         exceptions=exc,
         fact_dir=dirs[0],
@@ -774,7 +830,7 @@ def release_check(
     # Rows of the sorted fact files with neither an open entry nor a closed line.
     named = {e.marker for e in inputs.entries + inputs.closed if e.marker}
     for row in inputs.rows.values():
-        if row.cls in SORTED_CLASSES and not row.elsewhere and not row.by_text and row.name not in named:
+        if row.cls in SORTED_CLASSES and not row.elsewhere and row.name not in named:
             r.failures.append(
                 f"sorted row {row.name} (class {row.cls}, {row.file}) has no open entry and no line in {CLOSED}"
             )
@@ -962,6 +1018,14 @@ SELF_LIMITS = """# l
 | file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
 |---|---|---|---|---|---|---|---|---|
 | f | No run named | E | w | c | S | NEW | h | closed when it is |
+| f | A box (not a circle) is square | U | w | c | - | NEW | h | - |
+
+## Another reading of that day (review, 2026-12-16)
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| f | No run here either | E | w | c | S | NEW | h | 0.8.4 |
+| f | Counted elsewhere | E | w | c | S | L4 | h | 0.8.3 |
 """
 SELF_EXCEPTIONS = """# e
 ## The groups
@@ -993,6 +1057,11 @@ SELF_TODO = """# t
 - [ ] [error 0.8.3] (exceptions 148) An exception's entry.
 - [ ] [error 0.8.4] (limits L4) A limit's entry.
 - [ ] [wish] Zeta had its opening words reworded a little later, the rest of it staying as it was before.
+- [ ] [error 0.8.4] (limits, design run 4: Hint style medium is
+      not followed) A limit without an id, its name broken over two lines.
+- [ ] [toolkit] (limits, design run 4: Hint style full) The toolkit's, after a trial.
+- [ ] [toolkit] (limits, 2026-12-16: A box (not a circle) is square) A name that holds a pair of parentheses.
+- [ ] [error 0.8.4] (limits, 2026-12-16: No run here) A dated heading's row by the start of its name.
 """
 SELF_CLOSED_OLD = "# c\n"
 SELF_CLOSED = """# c
@@ -1003,6 +1072,8 @@ SELF_CLOSED = """# c
   *Closed 2026-12-15 in abc1234:* fixed.
 - [x] [1.0] (backlog 40) Four's entry, closed before the classes, under its old tag.
   *Closed 2026-12-15 in abc1234:* fixed.
+- [x] [error 0.8.3] (limits, 2026-12-16: No run named) A dated heading's row, closed.
+  *Closed 2026-12-23, fixed (abc1234):* the test `a_test`.
 """
 SELF_EXC_TOML = """[gpui]
 Thing = "a reason"
@@ -1022,8 +1093,8 @@ def self_inputs(todo: str, closed: str, findings: str | None) -> Inputs:
     rows = parse_facts(files)
     return Inputs(
         rows=rows,
-        entries=parse_entries(todo),
-        closed=parse_entries(closed, DONE),
+        entries=resolve_markers(parse_entries(todo), rows),
+        closed=resolve_markers(parse_entries(closed, DONE), rows),
         findings=parse_findings(findings, rows),
         exceptions=tomllib.loads(SELF_EXC_TOML),
         fact_dir="docs/x",
@@ -1077,7 +1148,7 @@ def self_test() -> int:
     expect(
         "sorted rows whose entry is another row's",
         sorted(r.name for r in rows.values() if r.elsewhere),
-        ["exceptions 160", "limits L7", "limits L9"],
+        ["exceptions 160", "limits L7", "limits L9", "limits, 2026-12-16: Counted elsewhere"],
     )
     expect("an exception's key", exception_key(rows["exceptions 30"]), "gpui Thing")
     for label, bad in (
@@ -1154,15 +1225,30 @@ def self_test() -> int:
         if not parse_findings(head + text + "\n", rows).errors:
             failures.append(f"{label}: accepted")
 
-    # limits.md's rows without an id, named by their design run and text.
+    # limits.md's rows without an id, named by their design run or date and text.
     expect(
         "the rows without an id",
         sorted(r.name for r in rows.values() if r.by_text),
         [
+            "limits, 2026-12-16: A box (not a circle) is square",
+            "limits, 2026-12-16: Counted elsewhere",
+            "limits, 2026-12-16: No run here either",
+            "limits, 2026-12-16: No run named",
             "limits, design run 4: Hint style full is the toolkit's",
             "limits, design run 4: Hint style medium is not followed until a `scale` is told",
         ],
     )
+    expect("a `closed when` release is none", rows["limits, 2026-12-16: No run named"].releases, ())
+    expect("a row without an id whose entry is another row's", rows["limits, 2026-12-16: Counted elsewhere"].elsewhere, True)
+    for label, bad in (
+        ("a row without an id under a heading of no run and no date", {**files, "limits.md": SELF_LIMITS.replace("## A later reading (2026-12-16)", "## A later reading")}),
+        ("two rows without an id of one name", {**files, "limits.md": SELF_LIMITS.replace("| f | No run here either |", "| f | No run named |")}),
+    ):
+        try:
+            parse_facts(bad)
+            failures.append(f"{label}: accepted")
+        except InputError:
+            pass
     for label, name, want_row in (
         ("the whole text", "limits, design run 4: Hint style full is the toolkit's", "limits, design run 4: Hint style full is the toolkit's"),
         ("the text's start", "limits, design run 4: Hint style medium is not followed", "limits, design run 4: Hint style medium is not followed until a `scale` is told"),
@@ -1170,6 +1256,10 @@ def self_test() -> int:
         ("a start of two rows", "limits, design run 4: Hint style", None),
         ("another run's number", "limits, design run 5: Hint style full", None),
         ("a heading without a run", "limits, design run 4: No run named", None),
+        ("a dated heading's row", "limits, 2026-12-16: No run named", "limits, 2026-12-16: No run named"),
+        ("a start in the date's group across its headings", "limits, 2026-12-16: No run here", "limits, 2026-12-16: No run here either"),
+        ("a start of two rows of the date", "limits, 2026-12-16: No run", None),
+        ("another date", "limits, 2026-12-15: No run named", None),
     ):
         expect(f"a row without an id: {label}", row_named(name, rows)[0], want_row)
         not_taken = f"[[not_taken]]\nrow = \"{name}\"\nreason = \"r\"\n"
@@ -1217,12 +1307,52 @@ def self_test() -> int:
     ):
         expect(label, stated_changelog_count(f"## [0.8.3]\n\n- {text}\n", "0.8.3"), (True, want_count))
 
-    def fails(todo: str, version: str, start: str, changelog_text: str = changelog) -> int:
+    def fails(todo: str, version: str, start: str, changelog_text: str = changelog, closed: str = SELF_CLOSED) -> int:
         got = release_check(
-            self_inputs(todo, SELF_CLOSED, None), version, "v0.8.2", SELF_TODO, SELF_CLOSED_OLD, builders,
+            self_inputs(todo, closed, None), version, "v0.8.2", SELF_TODO, SELF_CLOSED_OLD, builders,
             changelog_text, lambda t: 2,
         )
         return sum(f.startswith(start) for f in got.failures)
+
+    # A row of limits.md without an id counts as any sorted row: an open
+    # entry or a closed line names it by its name or its name's start.
+    medium = "sorted row limits, design run 4: Hint style medium is not followed until a `scale` is told "
+    no_medium = SELF_TODO.replace(
+        "- [ ] [error 0.8.4] (limits, design run 4: Hint style medium is\n"
+        "      not followed) A limit without an id, its name broken over two lines.\n",
+        "",
+    )
+    expect("an E row without an id and no entry", fails(no_medium, "0.8.2", medium), 1)
+    expect("an E row without an id and its open entry", fails(SELF_TODO, "0.8.2", medium), 0)
+    named = "sorted row limits, 2026-12-16: No run named "
+    unclosed = SELF_CLOSED.replace("(limits, 2026-12-16: No run named)", "(limits L4)")
+    expect("an E row without an id and its closed line", fails(SELF_TODO, "0.8.2", named), 0)
+    expect("an E row without an id, its closed line gone", fails(SELF_TODO, "0.8.2", named, closed=unclosed), 1)
+    expect(
+        "a U row without an id and no entry",
+        fails(SELF_TODO.replace("(limits, design run 4: Hint style full)", "(limits L4)"), "0.8.2", "sorted row limits, design run 4: Hint style full"),
+        1,
+    )
+    expect("a row without an id whose entry is another row's is not counted", fails(SELF_TODO, "0.8.2", "sorted row limits, 2026-12-16: Counted"), 0)
+    marked = {e.marker: e for e in self_inputs(SELF_TODO, SELF_CLOSED, None).entries if e.marker and e.marker.startswith("limits, ")}
+    expect(
+        "the names of the open entries, made whole",
+        sorted(marked),
+        [
+            "limits, 2026-12-16: A box (not a circle) is square",
+            "limits, 2026-12-16: No run here either",
+            "limits, design run 4: Hint style full is the toolkit's",
+            "limits, design run 4: Hint style medium is not followed until a `scale` is told",
+        ],
+    )
+    expect("a name's parentheses are not the entry's text", marked["limits, 2026-12-16: A box (not a circle) is square"].key, "A name that holds a pair of parentheses.")
+    expect("a name over two lines is not the entry's text", marked["limits, design run 4: Hint style medium is not followed until a `scale` is told"].key, "A limit without an id, its name broken over two lines.")
+    for label, line in (
+        ("a start of two rows", "- [ ] [wish] (limits, design run 4: Hint style) Two rows.\n"),
+        ("a name of no row", "- [ ] [wish] (limits, 2026-12-16: Nothing of the kind) None.\n"),
+        ("a name of an unclosed parenthesis", "- [ ] [wish] (limits, 2026-12-16: A box (not a circle is square) None.\n"),
+    ):
+        expect(f"form: {label}", len(form(self_inputs(SELF_TODO + line, SELF_CLOSED, None))), 1)
 
     gone = SELF_TODO.replace("- [ ] [error 0.8.3] (exceptions 148) An exception's entry.\n", "")
     expect("a sorted row's entry deleted since the last release", fails(gone, "0.8.3", "sorted row exceptions 148 "), 1)
