@@ -1,11 +1,11 @@
 # native-theme
 
-[![License: (MIT OR Apache-2.0 OR 0BSD) AND Apache-2.0](https://img.shields.io/badge/license-%28MIT%20%7C%20Apache--2.0%20%7C%200BSD%29%20AND%20Apache--2.0-blue.svg)](#license)
+[![License: (MIT OR Apache-2.0 OR 0BSD) AND Apache-2.0 AND OFL-1.1 AND Unicode-3.0](https://img.shields.io/badge/license-%28MIT%20%7C%20Apache--2.0%20%7C%200BSD%29%20AND%20Apache--2.0%20AND%20OFL--1.1%20AND%20Unicode--3.0-blue.svg)](#license)
 
 Cross-platform theme model for Rust GUI toolkits: semantic colour roles,
-typography, icons, layout metrics, timings, focus ring, caret, window chrome,
-and 33 widgets queried by state, variant, size, surface, position, or
-orientation.
+typography, icons, layout metrics, timings, motion tokens, focus ring, caret,
+elevations, the shapes of the check marks and arrows, window chrome, and 33
+widgets queried by state, variant, size, surface, position, or orientation.
 
 [How it fits](#how-it-fits) · [Quick start](#quick-start) · [Core concepts](#core-concepts) · [Platform readers](#platform-readers) · [Common recipes](#common-recipes) · [Icon sets](#icon-sets) · [Feature flags](#feature-flags)
 
@@ -77,13 +77,14 @@ No feature flags are required to build bundled presets or palettes; enable
 - **`ThemeContext`** — the rendering context a theme is resolved for: colour
   scheme (light/dark), contrast level, motion preference, reduced transparency,
   bold text, button shapes, differentiate without colour, window activity, text
-  scale, and reading direction. Build one with `ThemeContext::light()`,
-  `::dark()`, and `.with_*` methods; a theme read from the OS carries the
-  system's context via `Theme::context()`.
+  scale, reading direction, and the display's scale. Build one with
+  `ThemeContext::light()`, `::dark()`, and `.with_*` methods; a theme read
+  from the OS carries the system's context via `Theme::context()`.
 - **`ResolvedTheme`** — returned by `theme.resolve(&ctx)` (or
   `theme.resolve_current()`). Holds `colors`, `typography` (already scaled by
   `ctx.text_scale`), `icons`, `layout`, `timings`, `motion_tokens`,
-  `focus_ring`, `caret`, `elevations`, `window`, and the 33 widgets.
+  `focus_ring`, `caret`, `elevations`, `marks` (the check marks and arrows),
+  `window`, and the 33 widgets.
 - **Widget part queries** — stateful widgets are queried by state, variant,
   size, surface, position, or orientation:
   `resolved.button.body(WidgetState::HOVER)`,
@@ -125,7 +126,7 @@ value.
 
 | Platform | Feature | Reads | Preset |
 |---|---|---|---|
-| KDE Plasma | `kde` | `kdeglobals` (plus portal accent when `portal` is enabled) | `kde-breeze` |
+| KDE Plasma | `kde` | `kdeglobals`, the colour scheme files, `kwinrc`'s window border size and fontconfig's hint style (plus portal accent when `portal` is enabled) | `kde-breeze` |
 | GNOME, Budgie | `portal` | XDG Desktop Portal settings and `gsettings` | `adwaita` |
 | macOS 11+ | `macos` | `NSColor` (light & dark appearances), `NSFont`, scroller style, accessibility options | `macos-monterey` (< 26; verified on 12 to 15), `macos-tahoe` (26+) |
 | Windows | `windows` | `UISettings`, system metrics, system fonts, caret blink time | `windows-11` |
@@ -279,7 +280,10 @@ platform loaders (`system-icons`, which also enables `material-icons`):
 (Windows). `resolved.icons` reports the resolved theme's icon set, freedesktop
 theme name, and standard sizes (`icons.sizes`). `FreedesktopLoader` loads SVG
 and PNG files: an icon a theme has only as `.xpm` is not found. Breeze has
-none: breeze-icons 6.33.0 ships only SVG files.
+none: breeze-icons 6.33.0 ships only SVG files. With
+`FreedesktopLoader::scheme_colors(IconColors::from_theme(&resolved))` an icon
+of an icon theme that follows the colour scheme, as Breeze does, loads in the
+resolved theme's colours, as KDE's icon loader colours it.
 
 ```rust,no_run
 use native_theme::icons::{FreedesktopLoader, IconRole, MaterialLoader};
@@ -333,7 +337,7 @@ Connectors provide playback helpers (see the `native-theme-gpui` and
 | `material-icons` / `lucide-icons` | no | Bundled Material Symbols and Lucide SVG icon sets |
 | `svg-rasterize` | no | Rasterize SVG icons to RGBA via `resvg` |
 | `system-fonts` | no | Resolve platform typeface bytes via `fontdb` (`fonts::system_face`) and Core Text on macOS |
-| `text-width` | no | The widths KDE's Qt gives a shaped text, `QFontMetrics::boundingRect` (`fonts::qt_bounding_width`) and the natural width a tab and a tool button size their label by (`fonts::qt_natural_width`, with `fonts::qt_strip_mnemonics`, the character the overhang is read by `fonts::qt_text_end`, the white space Qt adds none after `fonts::qt_is_space` and the space's advance `fonts::qt_space_advance`; `fonts::TextWidthFace` for a face that measures more than one text; `fonts::qt_shaping_language` the language Qt shapes in), from the face's tables via `ttf-parser` |
+| `text-width` | no | The widths KDE's Qt gives a shaped text, `QFontMetrics::boundingRect` (`fonts::qt_bounding_width`) and the natural width a tab and a tool button size their label by (`fonts::qt_natural_width`, with `fonts::qt_strip_mnemonics`, the character the overhang is read by `fonts::qt_text_end`, the white space Qt adds none after `fonts::qt_is_space` and the space's advance `fonts::qt_space_advance`; `fonts::TextWidthFace` for a face that measures more than one text; `fonts::qt_shaping_language` the language Qt shapes in), from the face's tables via `ttf-parser`, and the characters' Unicode general categories via `unicode-general-category` |
 
 OS-specific dependencies are target-gated — enabling `native` on macOS pulls
 only macOS dependencies. The default build has a single unconditional dependency
@@ -363,8 +367,12 @@ Licensed under any of
 at your option.
 
 This crate also includes two modules ported from Apache-2.0 sources (Material
-dynamic colour roles and Android's font-scale converter; see [`NOTICE`](NOTICE)),
-so its Cargo license expression is `(MIT OR Apache-2.0 OR 0BSD) AND Apache-2.0`.
+dynamic colour roles and Android's font-scale converter), data made from the
+Unicode CLDR under the Unicode License v3 (Qt's locale tables, which give the
+language a text is shaped in; [`LICENSE-UNICODE`](LICENSE-UNICODE)) and a test
+font under the SIL Open Font License 1.1 (`tests/fixtures/fonts/`), each noted
+in [`NOTICE`](NOTICE), so its Cargo license expression is
+`(MIT OR Apache-2.0 OR 0BSD) AND Apache-2.0 AND OFL-1.1 AND Unicode-3.0`.
 
 Unless you explicitly state otherwise, any contribution intentionally submitted
 for inclusion in the work by you, as defined in the Apache-2.0 license, shall
