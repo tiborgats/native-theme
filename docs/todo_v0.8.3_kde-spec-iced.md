@@ -195,7 +195,8 @@ for:* nothing. K1 to K3, K7, K8 and K11 to K14 are values. T3 (O1, O2) first. **
 pub fn button_flat(r, checked: bool) -> Mapped<impl Fn(&Theme, button::Status) -> button::Style + ..>;
 pub fn link(r, visited: bool) -> Mapped<impl Fn(&Theme, button::Status) -> button::Style + ..>;
 pub fn button_background(r) -> ..;  // as iced's `button::background`
-pub fn checkbox_status(r, status: StatusRole) -> ..;      // and progress_bar_status, container_status
+pub fn checkbox_status(r, status: StatusRole) -> ..;      // and progress_bar_status
+pub fn container_status(r, role: StatusRole) -> Mapped<impl Fn(&Theme) -> container::Style + ..>;
 pub enum StatusRole { Accent, Secondary, Success, Warning, Danger }   // non-exhaustive
 // widgets
 pub fn popover(r, content) -> Mapped<El>;   // and status_bar, tool_bar, card, dialog
@@ -206,7 +207,11 @@ pub fn close_button(r, on_press: M) -> Mapped<Option<El>>;
   application says. `button_link` stays, as `link(r, false)`.
 - The boxes are `part_box` of the part (`popover.panel`, `status_bar.bar`, `toolbar.bar`, `card.container`, `dialog.panel`)
   with its padding and text colour. The status bar's line is so drawn at the top alone (B19). The tooltip's box is I15's.
-- The status classes take the widget's own geometry (for `container_status` iced's `rounded(2)`, no line) and `colors.accent`, `.success`, `.warning`, `.error`: fill, and the text on it.
+- The status classes take the widget's own geometry and `colors.accent`, `.success`, `.warning`, `.error`: fill, and the text on it.
+  `container_status`'s box takes the theme's corners and line: `Success`, `Warning` and `Danger` those of `message.container` of
+  their kind (`Danger` the `Error` kind's), `Accent` and `Secondary` those of `card.container(NONE)`; iced's own container's,
+  square and no line, where the theme states them not, and `Unmapped` where they are stated in a form iced cannot draw; never
+  iced's `rounded(2)` (iced round 26, 6727b861e; limits L163 closed in 3b80debcb).
   `Secondary` is `colors.window.foreground_muted` with `colors.window.background` on it. `container::rounded_box` becomes `card`.
   For a message or a badge the README names `styles::aw::badge` and the parts `message` and `badge`, which put no text on a solid
   status colour.
