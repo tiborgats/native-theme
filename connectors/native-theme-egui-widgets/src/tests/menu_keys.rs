@@ -438,3 +438,181 @@ fn a_menu_of_disabled_rows_is_passed_through() -> TestResult {
     assert_eq!(bar.shown(), FILE);
     Ok(())
 }
+
+/// File's menu with its submenu open.
+const FILE_RECENT: [&str; 6] = ["Open", "One", "Two", "Recent", "line", "Quit"];
+
+/// Probe Q15, the keys in a menu a click opened (K573 to K578, K580), each run from File's
+/// menu just opened with no row in focus, each key followed by the menu shown, its highlighted
+/// rows and the row the key ran: Down and Up go to the first and the last row, round the ends,
+/// past the separator and the disabled row, and leave a submenu closed (K573); Home and End go
+/// to the first and the last row, Page Up and Page Down only from a row (K574); Right and Left
+/// with no row in focus go to the next menu (K575); Right and Return on a submenu's row open it
+/// with its first row in focus, Space does not, Left in it closes it alone (K576); Return runs
+/// the row and closes every menu, with no row in focus it puts the focus on the first, Space
+/// runs nothing (K577); Escape closes one menu at a time (K578); a letter does nothing (K580).
+#[test]
+fn the_keys_of_a_menu_a_click_opened_are_qmenu_s() -> TestResult {
+    use Key::{
+        ArrowDown as D, ArrowLeft as L, ArrowRight as R, ArrowUp as U, End, Enter, Escape, Home,
+        PageDown, PageUp, Space,
+    };
+    type Step = (
+        Key,
+        &'static [&'static str],
+        &'static [&'static str],
+        &'static [&'static str],
+    );
+    const F: &[&str] = &FILE;
+    const S: &[&str] = &FILE_RECENT;
+    const E: &[&str] = &EDIT;
+    const NONE: &[&str] = &[];
+    let runs: [(&str, &[Step]); 16] = [
+        (
+            "Down",
+            &[
+                (D, F, &["Open"], NONE),
+                (D, F, &["Recent"], NONE),
+                (D, F, &["Quit"], NONE),
+                (D, F, &["Open"], NONE),
+            ],
+        ),
+        (
+            "Up",
+            &[
+                (U, F, &["Quit"], NONE),
+                (U, F, &["Recent"], NONE),
+                (U, F, &["Open"], NONE),
+                (U, F, &["Quit"], NONE),
+            ],
+        ),
+        (
+            "disabled",
+            &[
+                (R, E, &["Cut"], NONE),
+                (D, E, &["Paste"], NONE),
+                (D, E, &["Cut"], NONE),
+                (U, E, &["Paste"], NONE),
+                (U, E, &["Cut"], NONE),
+            ],
+        ),
+        ("Left", &[(L, &["Zoom"], &["Zoom"], NONE)]),
+        (
+            "Home and End",
+            &[(End, F, &["Quit"], NONE), (Home, F, &["Open"], NONE)],
+        ),
+        (
+            "pages",
+            &[(PageDown, F, NONE, NONE), (PageUp, F, NONE, NONE)],
+        ),
+        (
+            "from a row",
+            &[
+                (D, F, &["Open"], NONE),
+                (D, F, &["Recent"], NONE),
+                (Home, F, &["Open"], NONE),
+                (End, F, &["Quit"], NONE),
+                (PageUp, F, &["Open"], NONE),
+                (PageDown, F, &["Quit"], NONE),
+            ],
+        ),
+        (
+            "submenu",
+            &[
+                (D, F, &["Open"], NONE),
+                (D, F, &["Recent"], NONE),
+                (R, S, &["One", "Recent"], NONE),
+                (D, S, &["Two", "Recent"], NONE),
+                (D, S, &["One", "Recent"], NONE),
+                (End, S, &["Two", "Recent"], NONE),
+                (PageUp, S, &["One", "Recent"], NONE),
+                (L, F, &["Recent"], NONE),
+            ],
+        ),
+        (
+            "out of a submenu",
+            &[
+                (D, F, &["Open"], NONE),
+                (D, F, &["Recent"], NONE),
+                (R, S, &["One", "Recent"], NONE),
+                (R, E, &["Cut"], NONE),
+            ],
+        ),
+        (
+            "Return on a submenu",
+            &[
+                (D, F, &["Open"], NONE),
+                (D, F, &["Recent"], NONE),
+                (Space, F, &["Recent"], NONE),
+                (Enter, S, &["One", "Recent"], NONE),
+                (Space, S, &["One", "Recent"], NONE),
+                (Enter, NONE, NONE, &["One"]),
+                (R, NONE, NONE, NONE),
+            ],
+        ),
+        (
+            "Return",
+            &[
+                (D, F, &["Open"], NONE),
+                (Space, F, &["Open"], NONE),
+                (Enter, NONE, NONE, &["Open"]),
+                (D, NONE, NONE, NONE),
+            ],
+        ),
+        (
+            "Return on none",
+            &[(Enter, F, &["Open"], NONE), (Enter, NONE, NONE, &["Open"])],
+        ),
+        (
+            "Escape",
+            &[(Escape, NONE, NONE, NONE), (R, NONE, NONE, NONE)],
+        ),
+        (
+            "Escape on a row",
+            &[(D, F, &["Open"], NONE), (Escape, NONE, NONE, NONE)],
+        ),
+        (
+            "Escape in a submenu",
+            &[
+                (D, F, &["Open"], NONE),
+                (D, F, &["Recent"], NONE),
+                (R, S, &["One", "Recent"], NONE),
+                (Escape, F, &["Recent"], NONE),
+                (D, F, &["Quit"], NONE),
+                (Escape, NONE, NONE, NONE),
+                (R, NONE, NONE, NONE),
+            ],
+        ),
+        (
+            "letters",
+            &[
+                (Key::O, F, NONE, NONE),
+                (D, F, &["Open"], NONE),
+                (Key::Q, F, &["Open"], NONE),
+                (Key::R, F, &["Open"], NONE),
+            ],
+        ),
+    ];
+    for preset in [Preset::KdeBreeze, Preset::Adwaita] {
+        for (run, steps) in runs {
+            let bar = Bar::new(&NtTheme::preset(preset));
+            bar.open(0);
+            for (n, &(key, shown, lit, ran)) in steps.iter().enumerate() {
+                let mut events = pressed(key).events;
+                if matches!(key, Key::O | Key::Q | Key::R) {
+                    events.push(egui::Event::Text(format!("{key:?}").to_lowercase()));
+                }
+                let _ = bar.step(events);
+                for _ in 0..3 {
+                    let _ = bar.step(vec![]);
+                }
+                let out = bar.step(vec![]);
+                let what = format!("{preset:?}, {run}, step {n}: {key:?}");
+                assert_eq!(bar.shown(), shown, "{what}: shown");
+                assert_eq!(bar.lit(&out), lit, "{what}: lit");
+                assert_eq!(bar.ran.take(), ran, "{what}: ran");
+            }
+        }
+    }
+    Ok(())
+}

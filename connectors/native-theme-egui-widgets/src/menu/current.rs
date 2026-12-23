@@ -4,7 +4,9 @@
 //! one for the focus, and its Left and Right leave no menu of a bar
 //! (egui-0.38.0 `src/containers/menu.rs`, `MenuState::handle_keyboard`).
 
-use native_theme_egui::egui::containers::menu::{MenuState, find_menu_root};
+use native_theme_egui::egui::containers::menu::{
+    MenuState, SubMenu as EguiSubMenu, find_menu_root,
+};
 use native_theme_egui::egui::{self, Id, Key};
 use native_theme_egui::native_theme::WidgetState;
 
@@ -123,6 +125,13 @@ pub(super) fn state(
             submenu,
         });
     });
+    if !ui.is_sizing_pass() {
+        menu_keys(ui, menu, now);
+        if ui.memory(|m| m.has_focus(id)) && pressed(ui, Key::Space) {
+            // QMenu's Space activates nothing (K576, K577); egui clicks a focused row on it
+            ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Space));
+        }
+    }
     if !ui.is_sizing_pass() && first(ctx, menu, now) {
         ctx.memory_mut(|m| m.request_focus(id));
     }
@@ -151,6 +160,133 @@ pub(super) fn state(
         return state.difference(WidgetState::HOVER);
     }
     state
+}
+
+/// Where the menus whose keys a pass has taken are kept.
+fn handled_key() -> Id {
+    Id::unique("native_theme_egui_widgets::menu::handled")
+}
+
+/// The keys of a `QMenu` that egui's menus lack, taken once a pass for `menu` by its first row
+/// that can be chosen, before any of its rows meets the pass's input; the rows are the pass
+/// before's (probe Q15). Home and End move the focus to its first and its last row, where a row
+/// of it has the focus or none has and no submenu of it is open (K574); Page Up and Page Down
+/// do so only from a row of it (K574: menus shorter than a page). Return with no row in focus
+/// puts the focus on the first and runs nothing (K577). Escape in a submenu with no submenu of
+/// its own open closes it alone, its row in the menu below keeping the focus (K578: egui closes
+/// every menu of the chain).
+fn menu_keys(ui: &egui::Ui, menu: Id, now: u64) {
+    let ctx = ui.ctx();
+    let first_time = ctx.data_mut(|d| {
+        let handled = d.get_temp_mut_or_default::<(u64, Vec<Id>)>(handled_key());
+        if handled.0 != now {
+            *handled = (now, Vec::new());
+        }
+        let first_time = !handled.1.contains(&menu);
+        if first_time {
+            handled.1.push(menu);
+        }
+        first_time
+    });
+    if !first_time {
+        return;
+    }
+    let drawn = Drawn::of(ctx);
+    let rows: Vec<Id> = drawn
+        .last_rows
+        .iter()
+        .filter(|row| row.menu == menu)
+        .map(|row| row.row)
+        .collect();
+    let focused = ui.memory(|m| m.focused());
+    let on_row = focused.is_some_and(|id| rows.contains(&id));
+    let deepest = MenuState::from_id(ctx, menu, |state| state.open_item).is_none();
+    let free = deepest && focused.is_none_or(|id| drawn.title(id));
+    let (first, last) = (rows.first().copied(), rows.last().copied());
+    let to = if pressed(ui, Key::Home) && (on_row || free) {
+        Some((Key::Home, first))
+    } else if pressed(ui, Key::End) && (on_row || free) {
+        Some((Key::End, last))
+    } else if pressed(ui, Key::PageUp) && on_row {
+        Some((Key::PageUp, first))
+    } else if pressed(ui, Key::PageDown) && on_row {
+        Some((Key::PageDown, last))
+    } else if pressed(ui, Key::Enter) && free {
+        Some((Key::Enter, first))
+    } else {
+        None
+    };
+    if let Some((key, row)) = to {
+        ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key));
+        if let Some(row) = row {
+            ctx.memory_mut(|m| m.request_focus(row));
+        }
+        return;
+    }
+    let parent = drawn
+        .rows
+        .iter()
+        .chain(&drawn.last_rows)
+        .find(|row| row.submenu && EguiSubMenu::id_from_widget_id(row.row) == menu)
+        .copied();
+    if let Some(parent) = parent.filter(|_| deepest && pressed(ui, Key::Escape)) {
+        ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape));
+        MenuState::from_id(ctx, parent.menu, |state| state.open_item = None);
+        ctx.data_mut(|d| d.insert_temp(closed_key(menu), now));
+        ctx.memory_mut(|m| m.request_focus(parent.row));
+        ctx.request_repaint();
+    }
+}
+
+/// Where the pass Escape closed the submenu `sub` in is kept.
+fn closed_key(sub: Id) -> Id {
+    sub.with("native_theme_egui_widgets::menu::closed_by_key")
+}
+
+/// Whether Escape closed the submenu `sub` in this pass ([`menu_keys`]): it is not held open
+/// for the pointer then.
+pub(super) fn closed_by_key(ctx: &egui::Context, sub: Id) -> bool {
+    let now = ctx.cumulative_pass_nr();
+    ctx.data(|d| d.get_temp::<u64>(closed_key(sub))) == Some(now)
+}
+
+/// Whether the primary button is pressed in this pass on the part of the bar at `bar` no title
+/// covers, as the titles were drawn in this pass or the one before: a left press there puts out
+/// a lit title with no entries, a right press does not (K570, K571).
+pub(super) fn pressed_on_bar(ui: &egui::Ui, bar: egui::Rect) -> bool {
+    ui.input(|i| {
+        i.pointer
+            .press_origin()
+            .filter(|_| i.pointer.primary_pressed())
+    })
+    .is_some_and(|at| on_bar(ui, bar, at))
+}
+
+/// Whether the secondary button clicked in this pass on the part of the bar at `bar` no title
+/// covers, and no other button clicked: egui closes an open menu at it, which a right press
+/// there leaves open (K572).
+pub(super) fn right_clicked_on_bar(ui: &egui::Ui, bar: egui::Rect) -> bool {
+    ui.input(|i| {
+        let pointer = &i.pointer;
+        let right = pointer.button_clicked(egui::PointerButton::Secondary)
+            && !pointer.button_clicked(egui::PointerButton::Primary)
+            && !pointer.button_clicked(egui::PointerButton::Middle);
+        pointer.interact_pos().filter(|_| right)
+    })
+    .is_some_and(|at| on_bar(ui, bar, at))
+}
+
+/// Whether `at` is on the bar at `bar` and on none of its titles, as they were drawn in this
+/// pass or the one before.
+fn on_bar(ui: &egui::Ui, bar: egui::Rect, at: egui::Pos2) -> bool {
+    let drawn = Drawn::of(ui.ctx());
+    let on_title = drawn
+        .titles
+        .iter()
+        .chain(&drawn.last_titles)
+        .filter_map(|id| ui.ctx().read_response(*id))
+        .any(|title| title.rect.contains(at));
+    bar.contains(at) && !on_title
 }
 
 /// Whether no widget has the focus but a row of a menu or a title of a bar.
@@ -375,8 +511,14 @@ impl Bar {
     }
 
     /// Opens the menu next to the open one `popup` on the side of `way`, round the end, its
-    /// first row to take the focus.
+    /// first row to take the focus; the key taken from the pass's input, so that the menu it
+    /// opens, laid after it in the same pass, does not go on with it (K575).
     pub(super) fn go(self, ui: &egui::Ui, popup: Id, way: Way) {
+        let key = match way {
+            Way::Left => Key::ArrowLeft,
+            Way::Right => Key::ArrowRight,
+        };
+        ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key));
         let titles = self.titles(ui, way);
         let after = titles.iter().skip_while(|(id, _)| *id != popup).nth(1);
         if let Some((next, _)) = after.or(titles.first()).filter(|(id, _)| *id != popup) {

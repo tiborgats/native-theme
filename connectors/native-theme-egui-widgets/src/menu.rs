@@ -113,8 +113,10 @@ impl<'a> Row<'a> {
 /// Its accessibility role is `MenuItem`, `MenuItemCheckBox` where checkable and `MenuItemRadio`
 /// where one of a group, with its state. A disabled item is drawn in a disabled `Ui`: it takes
 /// no click and no focus. egui fades it by `Visuals::disabled_alpha`, once, a part apart for
-/// which the theme states another colour or opacity than at rest, which is drawn as stated. With no atlas installed it is egui's own: a `Button`, a `Checkbox` or
-/// a `RadioButton`.
+/// which the theme states another colour or opacity than at rest, which is drawn as stated.
+/// Return on it clicks it and closes every menu of its chain, and Space does nothing, as a
+/// `QMenu`'s (K577; egui clicks on both and keeps the menu open). With no atlas installed it is
+/// egui's own: a `Button`, a `Checkbox` or a `RadioButton`.
 #[must_use = "You should put this widget in a ui with `ui.add(widget);`"]
 pub struct Item<'a> {
     row: Row<'a>,
@@ -178,7 +180,14 @@ impl<'a> Item<'a> {
 
 impl egui::Widget for Item<'_> {
     fn ui(self, ui: &mut egui::Ui) -> egui::Response {
-        draw(ui, self.row, false, false)
+        let response = draw(ui, self.row, false, false);
+        // Return runs a row and closes every menu of its chain, as a `QMenu`'s (K577); egui
+        // closes a menu at a click of the pointer alone
+        let by_key = response.clicked() && !response.clicked_by(egui::PointerButton::Primary);
+        if by_key && ThemeAtlas::from_ctx(ui.ctx()).is_some() {
+            ui.close();
+        }
+        response
     }
 }
 
@@ -195,7 +204,9 @@ impl egui::Widget for Item<'_> {
 /// but not while the submenu waits to close, as a menu has one highlighted row (K225).
 /// egui opens a submenu as soon as the pointer is on its row; this one waits
 /// `timings.menu_hover_open_ms` there, and opens at once for a click, a key that opens a submenu
-/// (Right, Left from right to left, Enter and Space), or where it is open.
+/// (Right, Left from right to left, and Enter), or where it is open; Space and an arrow that
+/// focuses its row open nothing, and Escape in it closes it alone, as a `QMenu`'s (K573, K576,
+/// K578: egui opens it on both and closes every menu on Escape).
 /// egui closes it as soon as the pointer is on another row and does not move towards it, and keeps
 /// it while the pointer is out of the menu; this one stays open `timings.menu_hover_close_ms` from
 /// where the pointer left its row or the submenu, wherever it goes, until another submenu opens in
@@ -243,26 +254,29 @@ impl<'a> SubMenu<'a> {
             handed.interact_rect = handed.interact_rect.translate(egui::vec2(0.0, down + lift));
         }
         let rested = hovered_long_enough(ui, &response, r.timings.menu_hover_open_ms);
-        // a click and a key that opens a submenu (Right, Left from right to left, Enter and
-        // Space) are egui's in the pass they come in; the focus the moving pointer brings opens
-        // nothing before the wait, nor does another key
+        // a click and a key that opens a submenu (Right, Left from right to left, and Return)
+        // are egui's in the pass they come in; the focus the moving pointer or an arrow brings
+        // opens nothing (K573: Down onto the row leaves its submenu closed), nor does another
+        // key (K576: Space)
         let into = if r.context.direction == Direction::Rtl {
             egui::Key::ArrowLeft
         } else {
             egui::Key::ArrowRight
         };
-        let keyed = native_theme_egui::focus_by_key(ui.ctx(), response.id)
-            || ui.input(|i| {
-                i.events.iter().any(|event| {
-                    matches!(
-                        event,
-                        egui::Event::Key { key, pressed: true, .. }
-                            if [into, egui::Key::Enter, egui::Key::Space].contains(key)
-                    )
-                })
-            });
+        let keyed = ui.input(|i| {
+            i.events.iter().any(|event| {
+                matches!(
+                    event,
+                    egui::Event::Key { key, pressed: true, .. }
+                        if [into, egui::Key::Enter].contains(key)
+                )
+            })
+        });
         let (clicked, focused) = (response.clicked(), response.has_focus() && keyed);
-        let mut call = open || clicked || focused || rested;
+        // egui opens a closed submenu whose row the arrows have focused; with the pointer off
+        // the row nothing else can open it in this pass
+        let arrowed = response.has_focus() && !on_row(ui, &response);
+        let mut call = open || clicked || focused || (rested && !arrowed);
         let mut next = false;
         if !open {
             ui.data_mut(|d| d.remove::<Pointer>(left_key(sub)));
@@ -281,7 +295,7 @@ impl<'a> SubMenu<'a> {
         if next && focused && close_left(ui) {
             ui.ctx().request_repaint();
         }
-        if let Some(ms) = closes {
+        if let Some(ms) = closes.filter(|_| !current::closed_by_key(ui.ctx(), sub)) {
             keep_open(ui, &response, sub, inner.as_ref().map(|i| &i.response), ms);
         }
         (response, inner)
@@ -450,7 +464,11 @@ fn hovered_long_enough(ui: &egui::Ui, response: &egui::Response, ms: Option<u32>
 ///
 /// Right on a plain row of its menu, or of a submenu in it, opens the menu of the title at its
 /// right, Left on a row of the menu itself the one at its left, round the bar's ends, with the
-/// first row that can be chosen in focus, as a `QMenuBar`'s.
+/// first row that can be chosen in focus, as a `QMenuBar`'s; with no row in focus they go to
+/// the next title alike (K575). In its menu Home and End go to the first and the last row that
+/// can be chosen, Page Up and Page Down from a row too, and Return with no row in focus to the
+/// first (K574, K577). On the bar's empty part a right press leaves its open menu open (K572),
+/// where egui closes a menu at a click of any button.
 #[must_use = "You should show this title with `BarTitle::show`"]
 pub struct BarTitle<'a> {
     atoms: egui::Atoms<'a>,
@@ -475,6 +493,7 @@ impl<'a> BarTitle<'a> {
             return MenuButton::new(self.atoms).ui(ui, add);
         };
         let atoms = self.atoms;
+        let bar_rect = ui.min_rect();
         ui.scope(|ui| {
             let last = ui.ctx().read_response(ui.next_auto_id());
             let bar = Bar::of(ui);
@@ -504,9 +523,16 @@ impl<'a> BarTitle<'a> {
                 .map(|last| egui::Popup::default_response_id(&last))
                 .filter(|_| open)
                 .and_then(|popup| Bar::way(ui, popup, rtl));
+            let right = open && current::right_clicked_on_bar(ui, bar_rect);
             let (response, inner) =
                 text::settled(ui, Some(&words), |ui| MenuButton::new(atoms).ui(ui, add));
             let popup = egui::Popup::default_response_id(&response);
+            if right && !egui::Popup::is_id_open(ui.ctx(), popup) {
+                // a right press on the bar's empty part leaves the menu open (K572)
+                egui::Popup::open_id(ui.ctx(), popup);
+                ui.ctx()
+                    .request_discard("a menu kept open at a right press on its bar");
+            }
             bar.title(ui, (response.id, popup), response.rect, response.enabled());
             if let Some(way) = way {
                 bar.go(ui, popup, way);
@@ -535,6 +561,7 @@ impl<'a> BarTitle<'a> {
             return MenuButton::new(self.atoms).ui(ui, |_| ()).0;
         };
         let atoms = self.atoms;
+        let bar_rect = ui.min_rect();
         ui.scope(|ui| {
             let last = ui.ctx().read_response(ui.next_auto_id());
             let bar = Bar::of(ui);
@@ -560,6 +587,11 @@ impl<'a> BarTitle<'a> {
             } else if response.clicked() {
                 let keys = this(lit).is_some_and(|(_, keys)| keys);
                 lit = Some((response.id, keys));
+            } else if this(lit).is_some()
+                && !response.contains_pointer()
+                && current::pressed_on_bar(ui, bar_rect)
+            {
+                lit = None;
             }
             if lit.is_some_and(|(title, keys)| title == response.id && keys && takes) {
                 if ui.input(|i| i.key_pressed(egui::Key::Escape)) {

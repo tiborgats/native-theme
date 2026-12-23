@@ -519,6 +519,166 @@ fn a_title_with_no_entries_lights_and_holds_the_bar() -> TestResult {
     Ok(())
 }
 
+/// Probe Q15 (K570 to K572), the bar of [`a_title_with_no_entries_lights_and_holds_the_bar`]:
+/// View lit by a click or by the pointer come from File's menu stays lit with the pointer on
+/// the bar's empty part; a left press there puts it out, a right press does not. Help's menu,
+/// opened by the pointer crossing Help from lit View, stays open on the empty part, where a right
+/// press leaves it open (egui closes it) and a left press closes it.
+#[test]
+fn a_press_on_the_bars_empty_part() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let open = native_theme_egui::fill_of(&r.menu_bar.item(WidgetState::OPEN), "menu_bar.item")?
+        .ok_or("no open fill")?;
+    let press = |at: egui::Pos2, button: egui::PointerButton| {
+        [true, false].map(|pressed| {
+            vec![
+                egui::Event::PointerMoved(at),
+                egui::Event::PointerButton {
+                    pos: at,
+                    button,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ]
+        })
+    };
+    let click = |at: egui::Pos2| press(at, egui::PointerButton::Primary);
+    for from_file in [false, true] {
+        for button in [egui::PointerButton::Primary, egui::PointerButton::Secondary] {
+            let what = format!("from File {from_file}, {button:?}");
+            let ctx = installed(&theme);
+            let shown = RefCell::new(Vec::new());
+            let titles = RefCell::new(Vec::new());
+            let add = |ui: &mut egui::Ui| {
+                shown.borrow_mut().clear();
+                let style =
+                    native_theme_egui::role_modifier(ui, Role::Menu, RoleVariant::Normal).unwrap();
+                let bar = egui::MenuBar::new().config(MenuConfig::new().style(style));
+                let inner = bar.ui(ui, |ui| {
+                    let file = BarTitle::new("File").show(ui, |ui| {
+                        shown.borrow_mut().push("File");
+                        ui.add(Item::new("Open"));
+                    });
+                    let view = BarTitle::new("View").empty(ui);
+                    let help = BarTitle::new("Help").show(ui, |ui| {
+                        shown.borrow_mut().push("Help");
+                        ui.add(Item::new("About"));
+                    });
+                    *titles.borrow_mut() = vec![file.0.rect, view.rect, help.0.rect];
+                    view
+                });
+                ui.add_space(100.0);
+                inner.inner
+            };
+            let clock = Cell::new(0.0);
+            let step = |events: Vec<egui::Event>| {
+                clock.set(clock.get() + 0.25);
+                let (out, _) = response(&ctx, at_with(clock.get(), events), add);
+                out
+            };
+            let _ = step(Vec::new());
+            let _ = step(Vec::new());
+            let [file, view, help] =
+                <[egui::Rect; 3]>::try_from(titles.borrow().clone()).map_err(|_| "three titles")?;
+            let empty = egui::pos2(help.right() + 150.0, view.center().y);
+            let lit = |out: &egui::FullOutput| fill_over(out, view).is_some_and(|s| s.fill == open);
+            if from_file {
+                for events in click(file.center()) {
+                    let _ = step(events);
+                }
+                let _ = step(Vec::new());
+                let _ = step(moved(view.center()));
+                let _ = step(Vec::new());
+            } else {
+                for events in click(view.center()) {
+                    let _ = step(events);
+                }
+            }
+            let _ = step(moved(empty));
+            let out = step(Vec::new());
+            assert!(
+                lit(&out) && shown.borrow().is_empty(),
+                "{what}: lit on the empty part"
+            );
+            for events in press(empty, button) {
+                let _ = step(events);
+            }
+            let out = step(Vec::new());
+            let left = button == egui::PointerButton::Primary;
+            assert_eq!(lit(&out), !left, "{what}: lit after the press");
+            assert!(shown.borrow().is_empty(), "{what}: nothing opens");
+        }
+        // the pointer across Help to the empty part
+        let ctx = installed(&theme);
+        let shown = RefCell::new(Vec::new());
+        let titles = RefCell::new(Vec::new());
+        let add = |ui: &mut egui::Ui| {
+            shown.borrow_mut().clear();
+            let style =
+                native_theme_egui::role_modifier(ui, Role::Menu, RoleVariant::Normal).unwrap();
+            let bar = egui::MenuBar::new().config(MenuConfig::new().style(style));
+            bar.ui(ui, |ui| {
+                let file = BarTitle::new("File").show(ui, |ui| {
+                    shown.borrow_mut().push("File");
+                    ui.add(Item::new("Open"));
+                });
+                let view = BarTitle::new("View").empty(ui);
+                let help = BarTitle::new("Help").show(ui, |ui| {
+                    shown.borrow_mut().push("Help");
+                    ui.add(Item::new("About"));
+                });
+                *titles.borrow_mut() = vec![file.0.rect, view.rect, help.0.rect];
+            });
+            ui.add_space(100.0);
+        };
+        let clock = Cell::new(0.0);
+        let step = |events: Vec<egui::Event>| {
+            clock.set(clock.get() + 0.25);
+            pass(&ctx, at_with(clock.get(), events), add)
+        };
+        let _ = step(Vec::new());
+        let _ = step(Vec::new());
+        let [file, view, help] =
+            <[egui::Rect; 3]>::try_from(titles.borrow().clone()).map_err(|_| "three titles")?;
+        let empty = egui::pos2(help.right() + 150.0, view.center().y);
+        if from_file {
+            for events in click(file.center()) {
+                let _ = step(events);
+            }
+            let _ = step(Vec::new());
+        }
+        for events in click(view.center()).into_iter().filter(|_| !from_file) {
+            let _ = step(events);
+        }
+        let _ = step(moved(view.center()));
+        let _ = step(moved(help.center()));
+        let _ = step(Vec::new());
+        assert_eq!(*shown.borrow(), ["Help"], "{from_file}: Help's menu opens");
+        let _ = step(moved(empty));
+        let _ = step(Vec::new());
+        assert_eq!(
+            *shown.borrow(),
+            ["Help"],
+            "{from_file}: open on the empty part"
+        );
+        for events in press(empty, egui::PointerButton::Secondary) {
+            let _ = step(events);
+        }
+        let _ = step(Vec::new());
+        assert_eq!(*shown.borrow(), ["Help"], "{from_file}: a right press");
+        for events in click(empty) {
+            let _ = step(events);
+        }
+        let _ = step(Vec::new());
+        assert!(
+            shown.borrow().is_empty(),
+            "{from_file}: a left press closes it"
+        );
+    }
+    Ok(())
+}
+
 /// Probe Q14 (K567, K568), the bar of [`a_title_with_no_entries_lights_and_holds_the_bar`]:
 /// View lit by a click takes no key, Left, Right, Up, Down, Enter, Space and Escape leaving it
 /// lit with nothing open; lit by the pointer come onto it from File's menu, or back from Help's,
@@ -931,7 +1091,8 @@ fn a_submenu_waits_its_hover_delay() {
 }
 
 /// Only a key that opens a submenu opens it before its hover delay, on the row the pointer has
-/// lit and focused: Down and a letter do not, Right (Left from right to left), Enter and Space do.
+/// lit and focused: Down, a letter and Space do not (K576), Right (Left from right to left) and
+/// Enter do.
 #[test]
 fn only_a_key_that_opens_a_submenu_opens_it_early() {
     let key = |key: egui::Key| egui::Event::Key {
@@ -955,7 +1116,7 @@ fn only_a_key_that_opens_a_submenu_opens_it_early() {
             (back, false),
             (into, true),
             (egui::Key::Enter, true),
-            (egui::Key::Space, true),
+            (egui::Key::Space, false),
         ] {
             let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
             let sub = RefCell::new(None);
