@@ -342,9 +342,79 @@ fn the_tabs_line_is_the_measured_one_at_scale_2(_: &mut TestAppContext) {
     .expect("kde-breeze states the tab's underline");
     let tab = Bounds::new(point(px(0.), px(0.)), gpui::size(px(255.), px(30.)));
     let label = Bounds::new(point(px(114.5), px(6.)), gpui::size(px(26.), px(18.)));
-    let rect = line.rect(label, tab, 2.).expect("the clip leaves the line");
+    let (rect, share) = line.rect(label, tab, 2.).expect("the clip leaves the line");
     let device = [rect.left(), rect.right(), rect.top(), rect.bottom()].map(|v| f32::from(v) * 2.);
     assert_eq!(device, [227., 283., 51., 53.], "columns, then rows");
+    assert_eq!(share, 1.0, "the whole colour");
+}
+
+/// Below scale 1 kde-breeze's tab line is one device row at the scale's
+/// share of its colour, on floor(s × c), c its row at scale 1 (kde-more.md
+/// K252's rows 24, 25, 26, 28, 31 and 32 give 18, 18, 19, 21, 23, 24 at 0.75
+/// and 12, 12, 13, 14, 15, 16 at 0.5; K164's 26 gives 18 at 0.7 and 15 at
+/// 0.6), from column floor(s × L) to floor(s × R) (K341's box 26 to 54: 19
+/// to 40, 13 to 27, 18 to 37, 15 to 32), cut to the widget's device box
+/// (K341 right to left at the bar's end: a box 500 to 560 at 0.9 gives 450
+/// to 503); rulings 'below scale 1', parts 1 and 2. Today's rule drew the
+/// whole colour, and at 0.5 no row.
+#[gpui::test]
+fn below_scale_one_the_tabs_line_is_one_device_row_at_the_scale(_: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let line = crate::widgets::underline::Underline::shown(
+        &r,
+        true,
+        WidgetState::SELECTED,
+        crate::widgets::RingHomes::TAB,
+        |r, s| r.tab.tab(s),
+    )
+    .expect("kde-breeze states the tab's underline");
+    let tab = Bounds::new(point(px(0.), px(0.)), gpui::size(px(560.), px(60.)));
+    let label_at = |top: f32| Bounds::new(point(px(26.), px(top)), gpui::size(px(28.), px(18.)));
+    let (at_one, _) = line.rect(label_at(6.), tab, 1.).expect("the line at 1");
+    let below_label = f32::from(at_one.top()) - 6.0;
+    let device = |rect: Bounds<Pixels>, scale: f32| {
+        [rect.left(), rect.right(), rect.top(), rect.bottom()]
+            .map(|v| (f32::from(v) * scale).round())
+    };
+    let ends = [
+        (0.75, 19., 41.),
+        (0.5, 13., 28.),
+        (0.7, 18., 38.),
+        (0.6, 15., 33.),
+    ];
+    for (row, rows) in [
+        (24., [18., 12.]),
+        (25., [18., 12.]),
+        (26., [19., 13.]),
+        (28., [21., 14.]),
+        (31., [23., 15.]),
+        (32., [24., 16.]),
+    ] {
+        let label = label_at(row - below_label);
+        let (one, _) = line.rect(label, tab, 1.).expect("the line at 1");
+        assert_eq!(f32::from(one.top()), row, "the row at 1");
+        let mut expected = vec![(0.75, rows[0]), (0.5, rows[1])];
+        if row == 26. {
+            expected.extend([(0.7, 18.), (0.6, 15.)]);
+        }
+        for (scale, at) in expected {
+            let (rect, share) = line.rect(label, tab, scale).expect("a row inside the tab");
+            let (_, first, after) = ends
+                .into_iter()
+                .find(|(s, _, _)| *s == scale)
+                .expect("the ends at the scale");
+            assert_eq!(
+                device(rect, scale),
+                [first, after, at, at + 1.],
+                "row {row} at {scale}: columns, then rows"
+            );
+            assert_eq!(share, scale, "row {row} at {scale}: the share");
+        }
+    }
+    let end = Bounds::new(point(px(500.), px(6.)), gpui::size(px(60.), px(18.)));
+    let (rect, _) = line.rect(end, tab, 0.9).expect("the line at the bar's end");
+    let [left, right, ..] = device(rect, 0.9);
+    assert_eq!((left, right - 1.), (450., 503.), "K341 at the bar's end");
 }
 
 /// kde-more.md K252 at every measured size and at scales 1, 1.25, 1.5 and

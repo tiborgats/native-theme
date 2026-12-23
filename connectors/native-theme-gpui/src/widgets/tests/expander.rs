@@ -350,3 +350,79 @@ fn a_keyboard_focused_title_draws_the_line_under_it(cx: &mut TestAppContext) {
         );
     }
 }
+
+/// K201 below scale 1 (kde-more.md K201; rulings 'below scale 1', part 2
+/// section 4, and its second amendment, item 3): the line under a focused
+/// title is one device row at the scale's share of its colour, on the item's
+/// device top plus floor(22 s) where the item is open (19, 16 and 11 at 0.9,
+/// 0.75 and 0.5), and where it is closed only where that row lies inside
+/// the item's device box, which gpui lays on whole device pixels: at 0.9
+/// row 19 of its 20, at 0.5 none, the row its bottom. At 0.75 gpui lays the
+/// header 20 high, not Qt's 22, and the line follows the header it lays.
+#[gpui::test]
+fn below_scale_one_the_titles_line_is_one_device_row_inside_the_item(cx: &mut TestAppContext) {
+    use super::scene_read::scene_quads;
+    use native_theme::Stroke;
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let header = r.expander.header(WidgetState::FOCUS_VISIBLE);
+    let indicator = crate::widgets::part_focus(&r, &header, crate::widgets::RingHomes::EXPANDER)
+        .map(|(f, _)| f.stroke.clone());
+    let Some(Stroke::Uniform { color, width, .. }) = indicator else {
+        panic!("kde-breeze states the title's underline (K201): {indicator:?}");
+    };
+    assert_eq!(width, 1.0, "K201's pen");
+    let color = crate::hsla(color);
+    for (scale, open_row) in [(0.9_f32, 19.0_f32), (0.5, 11.), (0.75, 16.)] {
+        for (ix, tabs) in [(0, 1), (1, 2)] {
+            let laid: Laid = Rc::default();
+            let toggled = Rc::default();
+            let cx = window_with_preset_resolved(cx, &r, two_items(&laid, &toggled));
+            cx.simulate_scale_factor_change(scale);
+            redraw(cx);
+            for _ in 0..tabs {
+                cx.simulate_keystrokes("tab");
+                focus_next(cx);
+            }
+            redraw(cx);
+            let item = laid_at(&laid, Part::ExpanderItem(ix));
+            let quads = cx.update(|window, _| scene_quads(window));
+            let shared = Hsla {
+                a: color.a * scale,
+                ..color
+            };
+            let rows: Vec<(f32, f32)> = quads
+                .iter()
+                .filter(|q| q.background.as_solid() == Some(shared))
+                .map(|q| (q.bounds.top().0.round(), q.bounds.bottom().0.round()))
+                .collect();
+            let [top, bottom] = [item.top(), item.bottom()].map(|v| (f32::from(v) * scale).round());
+            let header = laid_at(&laid, Part::ExpanderHeader(ix));
+            if scale == 0.75 {
+                // gpui lays the header 20 high here, where Qt's is 22: its
+                // own layout's rounding (limits, the layout's class U row).
+                assert_eq!(f32::from(header.size.height), 20.0, "gpui's header");
+                assert!(
+                    rows.len() == usize::from(ix == 0)
+                        && rows.iter().all(|&(at, _)| at >= top && at < bottom),
+                    "item {ix} at {scale}: one row inside the open item, {rows:?}"
+                );
+                continue;
+            }
+            let row = top + open_row;
+            let want = if row < bottom {
+                vec![(row, row + 1.)]
+            } else {
+                Vec::new()
+            };
+            assert_eq!(
+                rows, want,
+                "item {ix} at {scale}: the item's device rows {top} to {bottom}"
+            );
+            assert_eq!(
+                rows.len(),
+                usize::from(ix == 0 || scale == 0.9),
+                "the open item holds its line, the closed one at 0.9 alone, at {scale}"
+            );
+        }
+    }
+}

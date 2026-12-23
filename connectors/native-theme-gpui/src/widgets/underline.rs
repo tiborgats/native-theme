@@ -14,7 +14,7 @@ use native_theme::{
     WidgetState, fade_states,
 };
 
-use super::frame::{Clocks, Runs};
+use super::frame::{Clocks, Runs, device_scale, thin_pen};
 use super::{RingHomes, focus_state, part_focus};
 
 /// Where an underline's text box is kept between its layout and its paint.
@@ -123,20 +123,55 @@ impl Underline {
     /// the box, and reaches `width / 2` past the box on either side. Each
     /// edge of the line and of the clip is multiplied by the scale and
     /// rounded to a whole device pixel, halves up.
+    ///
+    /// A line narrower than a device pixel (below scale 1) is drawn as Qt
+    /// draws a pen: one device row on floor(scale × c), c the logical row
+    /// the line lies on at scale 1 (the widget's top and the line's place
+    /// below it, rounded as at scale 1), at the share `width × scale` of its
+    /// colour ([`thin_pen`]), from column floor(scale × L) to floor(scale ×
+    /// R), L and R the box's columns at scale 1, cut to the widget's device
+    /// box: none where that row lies outside it (kde-more.md K164, K201,
+    /// K252, K341; rulings 'below scale 1', parts 1 and 2: floor(26 s) in 8
+    /// of 8 readings a scale). The second of the pair is the share of the
+    /// colour the line is drawn at, 1 above.
     pub(super) fn rect(
         self,
         text: Bounds<Pixels>,
         widget: Bounds<Pixels>,
         scale: f32,
-    ) -> Option<Bounds<Pixels>> {
+    ) -> Option<(Bounds<Pixels>, f32)> {
         let device = |logical: f32| (logical * scale + 0.5).floor();
         let half = self.width / 2.0;
-        let left = f32::from(text.left()).floor() - half;
-        let right = f32::from(text.right()).ceil() + half;
+        let (from, to) = (
+            f32::from(text.left()).floor(),
+            f32::from(text.right()).ceil(),
+        );
+        let (left, right) = (from - half, to + half);
         let centre = f32::from(text.bottom()).ceil() + self.offset;
-        let line = [centre - half, right, centre + half, left].map(device);
         let clip = [widget.top(), widget.right(), widget.bottom(), widget.left()]
             .map(|edge| device(f32::from(edge)));
+        // The line's row at scale 1 counted from the widget's top, which
+        // gpui lays on a whole device pixel, not a whole logical one.
+        let top = f32::from(widget.top());
+        let below = (f32::from(text.bottom()) - top).ceil() + self.offset - half;
+        let at_one = top + (below + 0.5).floor();
+        if let Some(pen) = thin_pen(0.0, at_one, self.width, scale) {
+            let s = device_scale(scale);
+            let row = (s * f64::from(at_one)).floor();
+            let first = (s * f64::from(from)).floor();
+            let after = (s * f64::from(to)).floor() + 1.0;
+            let clip = clip.map(f64::from);
+            let (left, right) = (first.max(clip[3]), after.min(clip[1]));
+            let inside = row >= clip[0] && row < clip[2] && right > left;
+            return inside.then(|| {
+                let at = |device: f64| px((device / s) as f32);
+                (
+                    Bounds::from_corners(point(at(left), at(row)), point(at(right), at(row + 1.0))),
+                    pen.share,
+                )
+            });
+        }
+        let line = [centre - half, right, centre + half, left].map(device);
         let [top, right, bottom, left] = [
             line[0].max(clip[0]),
             line[1].min(clip[1]),
@@ -144,9 +179,12 @@ impl Underline {
             line[3].max(clip[3]),
         ];
         (scale > 0.0 && right > left && bottom > top).then(|| {
-            Bounds::new(
-                point(px(left / scale), px(top / scale)),
-                size(px((right - left) / scale), px((bottom - top) / scale)),
+            (
+                Bounds::new(
+                    point(px(left / scale), px(top / scale)),
+                    size(px((right - left) / scale), px((bottom - top) / scale)),
+                ),
+                1.0,
             )
         })
     }
@@ -210,8 +248,12 @@ impl Underline {
                     }
                     None => boxed,
                 };
-                if let Some(rect) = self.rect(boxed, widget, window.scale_factor()) {
-                    window.paint_quad(gpui::fill(rect, self.color));
+                if let Some((rect, share)) = self.rect(boxed, widget, window.scale_factor()) {
+                    let color = Hsla {
+                        a: self.color.a * share,
+                        ..self.color
+                    };
+                    window.paint_quad(gpui::fill(rect, color));
                 }
             },
         )
