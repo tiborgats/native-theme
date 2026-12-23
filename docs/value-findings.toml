@@ -10132,7 +10132,7 @@ row = "KDE K206"
 reason = "no field: a held slider thumb or scroll bar handle keeps HOVER (the handle HOVER_WITHIN too) until the release, wherever the pointer is; this is the state a connector sets (S §2.5, R13's states), not a value of the theme; measured c7-open q9_held.py (out_q9_{light,test}_x1); the look after a release off the part is K238's, below, which corrects that run's 'keeps it after the release'"
 
 [[not_taken]]
-row = "limits, design run 9: A stock `ScrollArea` and a stock `DragValue` keep egui's look"
+row = "limits, design run 6: A stock `ScrollArea` and a stock `DragValue` keep egui's look"
 reason = "no value of kde-breeze: a stock egui::ScrollArea outside native_scroll draws egui's own handle and a stock DragValue is egui's number widget; the connector's own bar and spin box take the entries KDE K199 and K203 (design run 9, ruling 12)"
 
 [[entry]]
@@ -11212,11 +11212,11 @@ value = "none"
 source = "kde-more.md K210: checked and pressed, no shadow: renderButtonFrame draws the shadow only where not flat, down or checked (breezehelper.cpp, breeze v6.8.4); measured light, kde-measure/run10-pre/ g7_m2.py, out_m2_g7_light_x1_r{1,2,3}: checked_down's shadow pixel (20, 33) is the window's #eff0f1, #d1d2d3 under the unchecked button; in dark the probe is a pixel of the fill, so dark is from the source"
 
 [[not_taken]]
-row = "limits, design run 5: A push button's label of several lines at a font whose text line is odd"
+row = "limits, design run 5: Its label's box is not rounded up to an even height and width"
 reason = "no value of kde-breeze left out: at its default font the text line is even (18), where nothing differs; at a font with an odd line Qt rounds the box of all the label's lines up to even, which button.even_label_box states (entry KDE K180; core C15, design run 15, Q4) (limits.md, design run 5; kde-more.md K180)"
 
 [[not_taken]]
-row = "limits, design run 6: The year selector's frame is not measured"
+row = "limits, design run 6: The year selector is drawn in `menu.panel`'s frame"
 reason = "no value left out: the frame is measured since (kde-more.md K241: a raised box of square corners, light, middle and dark lines of 1, 2 and 1, no shadow) and stated: entries KDE K241 (calendar.year_popup, calendar.year_bevel, calendar.year_field_chars; core C15, design run 15, Q7) (limits.md, design run 6)"
 
 [[not_taken]]
@@ -14830,7 +14830,7 @@ row = "limits, design run 4: Hint style medium or full at scale 1 is not followe
 reason = "no value of kde-breeze left out: the preset states the unhinted line unless the context tells a display scale of 1 and the system's hint style is medium or full (ThemeContext::display_scale, core C15, design run 15, Q2), then Qt's whole metrics: Noto Sans 13.5 pt 24 with a gap of 1, Hack 10 pt 15 (entry KDE K245, held by its test); the preset alone states the unhinted lines (entries KDE D37 and the headings' line heights) (limits.md, design run 4; kde-more.md K173, K245)"
 
 [[not_taken]]
-row = "limits, design run 4: A face with a line gap Qt takes (OS/2's typo line gap with `USE_TYPO_METRICS`)"
+row = "limits, design run 4: Lines of a paragraph follow at the line height alone"
 reason = "no value of kde-breeze left out: its faces, Noto Sans and Hack, have no gap Qt takes, so every line_gap it states is 0 (entries KDE K175); a face with a gap read through the reader gets P - L (TextStyle::line_gap, core C15, design run 15, Q3) (limits.md, design run 4; kde-more.md K175)"
 
 [[not_taken]]

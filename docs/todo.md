@@ -4954,6 +4954,12 @@ evidence, read at the commits its file names. A row of class U is an `[error]` u
 - [ ] [error 0.8.3] (limits L49) gpui README, Widget icons: The Markdown task box's mark does not go through
       the resolver. The mark is the toolkit's under every set. Crate: gpui; size M; checked: README. Goes with
       the check mark of every platform, backlog.md 191; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits L238) gpui README, Widgets, Disabled views: A disabled `List`, `Tree` or
+      `DataTable` still scrolls by the wheel. gpui-component's views have no disabled state; a disabled
+      `ViewFrame` takes their presses and the focus, not the wheel. Whether a disabled Qt view lets the wheel
+      scroll it was not read. Crate: gpui; size S; checked: Read: qtbase `QWidget::event` and
+      `QAbstractScrollArea::wheelEvent` for a disabled widget; then, if Qt ignores it, the `ViewFrame` takes
+      the wheel too; release in the sorting: 0.8.3.
 ### Limits: connectors/native-theme-egui/README.md and the crate's mapping document
 
 - [ ] [error 0.8.3] (limits L59) egui README, Limits: A menu's shortcut keeps one colour hovered, pressed and
