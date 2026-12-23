@@ -7,7 +7,9 @@
 /// [`super::TableParts::cell`] ring while the view has the focus and the
 /// item is unselected (kde-more.md K267). It behaves as a Qt item view's
 /// current index in a view that selects one item (kde-more.md K271, K273 to
-/// K276, measured on `QListWidget` and `QTableWidget` under Breeze):
+/// K276, measured on `QListWidget` and `QTableWidget` under Breeze, the same
+/// on `QListView` and `QTableView` over a model (KA1-1), and at scale 2, in
+/// light and right to left (KA1-24)):
 ///
 /// - the view taking the focus with no current item, by Tab, Shift+Tab, a
 ///   program or the window's activation, makes the first enabled row's
