@@ -28,7 +28,7 @@ use super::rows::{
     Current, FOCUS_STATES, FrameLook, Keys, Move, RowPaint, RowSet, STATES, Waited, distinct,
     double_click, ends_a_wait, focus_frame, focus_homes, focus_index, index_of, is_control_space,
     is_disabled, is_press, is_release, is_space, keeps_press, keeps_release, key_move, key_of,
-    moved_to, paint_ring, scrolls, span_of, toggled, view_key,
+    moved_to, paint_ring, press_button, scrolls, span_of, toggled, view_key,
 };
 use super::scroll::{
     DISABLED_VIEW, Scroll, ScrollLook, asked, offset_of, operate_disabled, reaches_disabled,
@@ -787,7 +787,9 @@ where
 /// after it, the table scrolls the least that shows the current cell's row
 /// whole, as KDE's views do (kde-more.md K303, K348), so a change of the
 /// rows made before that moment is followed to its new place, also one
-/// wholly out of view; a press while the wait runs starts it anew, and any
+/// wholly out of view; a press while the wait runs starts it anew, but a
+/// second press of the same button on the same cell, a double click, ends
+/// it with nothing shown (probe Q1, KQ-1.2), and any
 /// key the focused table receives, Tab, which it keeps, and one that
 /// changes nothing too, or any change of its scroll ends it with nothing
 /// shown (kde-more.md K362, K363); the focus leaving the table (the
@@ -2054,7 +2056,10 @@ where
         if let Some((row, column)) = pressed_cell {
             state.current.set(row);
             state.column = column;
-            state.current.press(self.look.double_click.is_some());
+            let timed = self.look.double_click.is_some();
+            state
+                .current
+                .press((row, column), press_button(event), timed);
             shell.request_redraw();
         }
         let held = state.focus.field && state.focus.window && !shell.is_event_captured();

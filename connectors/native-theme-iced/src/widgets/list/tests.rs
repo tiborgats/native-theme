@@ -609,6 +609,44 @@ fn a_page_is_the_rows_in_view_less_one() -> TestResult {
     Ok(())
 }
 
+/// Probe Q1, KQ-1.9: a page from a list of 12 rows of 24 in a view 156
+/// high (6.5 rows) scrolled 7 px, part of row 0: Page Down reaches the row
+/// a whole-row scroll gives, the whole rows less one (from row 0 row 5,
+/// from 1 row 6, from 3 row 8), and the list then scrolls the least that
+/// shows it whole (7 kept for row 5 at 113 to 137, 12 for row 6); Page Up
+/// from rows 1 and 3 reaches row 0, scrolled to 0; Page Up on the cut top
+/// row 0 moves nothing and scrolls nothing, the row left cut.
+#[test]
+fn a_page_from_a_list_scrolled_part_of_a_row() -> TestResult {
+    let r = kde();
+    let away = mouse::Cursor::Unavailable;
+    for (from, named, to, scrolled) in [
+        (0, key::Named::PageDown, Some(5), 7.0),
+        (1, key::Named::PageDown, Some(6), 12.0),
+        (3, key::Named::PageDown, Some(8), 8.0 * 24.0 + 24.0 - 156.0),
+        (1, key::Named::PageUp, Some(0), 0.0),
+        (3, key::Named::PageUp, Some(0), 0.0),
+        (0, key::Named::PageUp, None, 7.0),
+    ] {
+        let what = format!("{named:?} from row {from}");
+        let (mut window, chosen) = rows_of(&r, 12, Some(from), Length::Fixed(160.0))?;
+        let (list, _) = nodes(&window);
+        let _ = send(&mut window, wheel_by(-7.0), at(list.center()));
+        let _ = window.redraw_at(Instant::now());
+        assert_eq!(scrolled_y(&window)?, 7.0, "{what}: before");
+        window.focus(ID);
+        let key = key_event(keyboard::Key::Named(named), None, false);
+        let _ = send(&mut window, key, away);
+        assert_eq!(
+            *chosen.borrow(),
+            to.into_iter().collect::<Vec<_>>(),
+            "{what}"
+        );
+        assert_eq!(scrolled_y(&window)?, scrolled, "{what}: after");
+    }
+    Ok(())
+}
+
 /// Page Down and Page Up go a page from the chosen row, else to the last
 /// and the first; the row is scrolled into view. In a view 96 high, four
 /// rows, a page is three (K275 (3)).
@@ -1011,7 +1049,9 @@ fn from_no_current_row_a_key_chooses_the_first() -> TestResult {
 /// K293 (M20): given the focus by a press under its rows, a list with no
 /// current row takes Left and Right, with Control and without (K349), as
 /// the other keys: each makes the first row current and
-/// chooses it; with a row current they are left to what is round the list.
+/// chooses it; with a row current the list keeps them, with Control and
+/// without, and nothing changes: the row, its choice, the focus and the
+/// scroll (probe Q1, KQ-1.5: 64 of 64 steps).
 #[test]
 fn from_no_current_row_left_and_right_choose_the_first() -> TestResult {
     let r = kde_dark(Direction::Ltr);
@@ -1023,10 +1063,39 @@ fn from_no_current_row_left_and_right_choose_the_first() -> TestResult {
             assert!(send(&mut window, key, away), "{named:?}, {what}");
             assert_eq!(*chosen.borrow(), vec![0], "{named:?}, {what}");
         }
-        let (mut window, chosen) = rows_of(&r, 3, Some(1), Length::Fill)?;
-        window.focus(ID);
-        assert!(!send(&mut window, plain, away), "{named:?}, a row current");
-        assert!(chosen.borrow().is_empty(), "{named:?}, a row current");
+        for (key, what) in [(plain.clone(), "plain"), (control_key(named), "Control")] {
+            let (mut window, chosen) = rows_of(&r, 3, Some(1), Length::Fill)?;
+            window.focus(ID);
+            assert!(send(&mut window, key, away), "{named:?}, {what}: kept");
+            assert!(chosen.borrow().is_empty(), "{named:?}, {what}: chosen");
+            assert_eq!(window.focused(), Some(widget::Id::new(ID)), "{what}");
+            assert_eq!(scrolled_y(&window)?, 0.0, "{named:?}, {what}: scrolled");
+        }
+    }
+    Ok(())
+}
+
+/// The wheel over a disabled list goes on to what is round it and the list
+/// does not scroll, as over a disabled Qt view (probe Q1, KQ-1.7); an
+/// enabled list scrolls and keeps it.
+#[test]
+fn a_disabled_lists_wheel_goes_on_to_what_is_round_it() -> TestResult {
+    let r = kde();
+    for enabled in [true, false] {
+        let list = List::new(
+            &r,
+            (0..12).map(|_| ListRow::new(label("Row"))),
+            None,
+            |_| (),
+        )?
+        .height(Length::Fixed(100.0))
+        .enabled(enabled);
+        let mut window = Window::new(list.into(), SIZE)?;
+        let center = window.node.bounds().center();
+        let captured = send(&mut window, wheel_by(-30.0), at(center));
+        let _ = window.redraw_at(Instant::now());
+        assert_eq!(captured, enabled, "enabled {enabled}: kept");
+        assert_eq!(scrolled_y(&window)? > 0.0, enabled, "enabled {enabled}");
     }
     Ok(())
 }
@@ -2745,8 +2814,9 @@ fn click_row(window: &mut Window<'_>, i: usize) -> TestResult {
 /// row 6, shown in part, chooses it and scrolls nothing; one double-click
 /// interval later (`timings.double_click_ms`, kde-breeze's 400 ms, K83),
 /// counted from the first frame after the press, the view scrolls the
-/// least that shows it whole, and not a frame before. A press while the
-/// wait runs starts it anew. Rows inserted above the current row before
+/// least that shows it whole, and not a frame before. A press on another
+/// row while the wait runs starts it anew; a second press on the same row,
+/// a double click, ends it with nothing shown (probe Q1, KQ-1.2). Rows inserted above the current row before
 /// the end, which move it out of view, scroll nothing then, and at the end
 /// the view follows it to its new place (K303); rows inserted after the
 /// end scroll nothing. A theme that states no interval never scrolls at
@@ -2807,17 +2877,38 @@ fn a_press_shows_the_current_row_one_double_click_later() -> TestResult {
         "a frame asked for after the end"
     );
 
-    let mut window = Window::new(list(&r, &keys, Some(6))?, SIZE)?;
+    // KQ-1.2 "firstup": the first press on row 5, wholly shown, the
+    // second on row 6 while the wait runs.
+    let mut window = Window::new(list(&r, &keys, Some(5))?, SIZE)?;
+    let _ = window.redraw_at(start);
+    click_row(&mut window, 5)?;
     let _ = window.redraw_at(start);
     click_row(&mut window, 6)?;
-    let _ = window.redraw_at(start);
-    click_row(&mut window, 6)?;
+    window.rebuild(list(&r, &keys, Some(6))?);
     let again = start + before_end;
     let _ = window.redraw_at(again);
     let _ = window.redraw_at(start + interval);
     assert_eq!(scrolled_y(&window)?, 0.0, "the wait started anew");
     let _ = window.redraw_at(again + interval);
     assert_eq!(scrolled_y(&window)?, needed, "at the second end");
+
+    // A double click on row 6 ends the wait: nothing is shown, then or
+    // later (KQ-1.2: up to 2.4 s after the second press).
+    let mut window = Window::new(list(&r, &keys, Some(6))?, SIZE)?;
+    let _ = window.redraw_at(start);
+    click_row(&mut window, 6)?;
+    let _ = window.redraw_at(start);
+    click_row(&mut window, 6)?;
+    for when in [before_end, interval, interval + interval, interval * 6] {
+        let _ = window.redraw_at(start + when);
+        assert_eq!(scrolled_y(&window)?, 0.0, "a double click, at {when:?}");
+    }
+    // A press after the double click starts a wait again.
+    click_row(&mut window, 6)?;
+    let late = start + interval * 7;
+    let _ = window.redraw_at(late);
+    let _ = window.redraw_at(late + interval);
+    assert_eq!(scrolled_y(&window)?, needed, "a press after it");
 
     let mut window = Window::new(list(&r, &keys, None)?, SIZE)?;
     let _ = window.redraw_at(start);

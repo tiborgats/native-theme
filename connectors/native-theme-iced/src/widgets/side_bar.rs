@@ -161,7 +161,7 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
             ),
             rtl: r.context.direction == Direction::Rtl,
             keys: Keys::SideBar,
-            double_click: None,
+            double_click: super::rows::double_click(r),
         },
         margin,
         padding,
@@ -206,17 +206,21 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
 /// A press on a row chooses it and gives the side bar the focus, as an
 /// item view takes it, as a press on its scroll bar does, of the left
 /// button or another, as a [`super::List`]'s; a right or
-/// middle press as a list's ([`super::List`]; kde-more.md K300, measured on
-/// a list, not on the page list), going on to what is round the side bar
+/// middle press as a list's ([`super::List`]; kde-more.md K300; on KDE's
+/// page list probe Q1, KQ-1.4), going on to what is round the side bar
 /// after it (the middle one's going on: not measured), and outside the
-/// side bar taking no focus away from it; a press scrolls
-/// nothing, then or later: the wait after which a list or a table shows
-/// its current row whole (kde-more.md K303, K348) was measured on a list
-/// and a table, not on the page list, and a side bar starts none; while it
-/// holds the focus Up, Down, Home and End choose the row above, below, the
-/// first and the last, on every press, repeats too, and scroll it into
-/// view; Page Up and Page Down go on to what is round it (KDE's page list's
-/// page keys not measured, K278). The focus shows as the panel's focused look and as
+/// side bar taking no focus away from it; a press under the rows takes the
+/// focus and chooses nothing (KQ-1.4). A press scrolls nothing; one
+/// double-click interval (`timings.double_click_ms`) later, counted from
+/// the first frame iced draws after it, the side bar scrolls the least
+/// that shows the chosen row then whole, as a list does and KDE's page
+/// list (kde-more.md K303, K348; KQ-1.3), a key, a change of its scroll or
+/// a double click ending that wait as a list's do (KQ-1.1, KQ-1.2). While
+/// it holds the focus Up, Down, Home and End choose the row above, below,
+/// the first and the last, and Page Up and Page Down the row a page up or
+/// down, a page being the whole rows the panel shows less one, as a
+/// list's, with Control as without (KQ-1.6: 5 rows of 26 in a view 161
+/// high), on every press, repeats too, and scroll it into view. The focus shows as the panel's focused look and as
 /// `sidebar.container(FOCUSED)`'s ring round the panel where the theme
 /// states one, else the theme's `focus_ring` (none on KDE, whose item views
 /// draw none).

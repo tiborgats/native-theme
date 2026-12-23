@@ -228,6 +228,9 @@ pub(crate) struct Current {
     /// The wait a press on a row started ([`Self::press`]): when it ends,
     /// none until the first frame after the press.
     wait: Option<Option<Instant>>,
+    /// The place (row and column) and the button (none for a finger) of
+    /// the press that started the wait ([`Self::press`]).
+    pressed: Option<((usize, usize), Option<mouse::Button>)>,
     /// Whether a Tab the view left to what is round it came while the wait
     /// ran: the wait ends at the next frame where the view still holds the
     /// focus then ([`Ending::AtTheFrame`]).
@@ -321,14 +324,25 @@ impl Current {
         self.row.is_none()
     }
 
-    /// A press on an enabled row, the theme stating a double-click interval
-    /// where `timed`: the press scrolls nothing and starts a wait, anew
-    /// where one runs, at whose end the row current then is shown whole, as
-    /// KDE's list and table views do (kde-more.md K303, K348; the ruling on
-    /// the probes, R1, as K362 amends it). Counted from the first frame
-    /// after the press.
-    pub(crate) fn press(&mut self, timed: bool) {
-        self.wait = timed.then_some(None);
+    /// A press on an enabled row at `place` (its row and column) by
+    /// `button` (none for a finger), the theme stating a double-click
+    /// interval where `timed`: the press scrolls nothing and starts a wait,
+    /// anew where one runs, at whose end the row current then is shown
+    /// whole, as KDE's list and table views and its page list do
+    /// (kde-more.md K303, K348; the ruling on the probes, R1, as K362
+    /// amends it; probe Q1, KQ-1.1, KQ-1.3). Counted from the first frame
+    /// after the press. A press of the same button at the same place while
+    /// the wait runs is a double click: it ends the wait with nothing shown
+    /// and starts none (KQ-1.2).
+    pub(crate) fn press(
+        &mut self,
+        place: (usize, usize),
+        button: Option<mouse::Button>,
+        timed: bool,
+    ) {
+        let double = self.wait.is_some() && self.pressed == Some((place, button));
+        self.wait = (timed && !double).then_some(None);
+        self.pressed = (!double).then_some((place, button));
         self.tabbed = false;
     }
 
@@ -527,6 +541,14 @@ pub(crate) fn is_press(event: &Event) -> bool {
             mouse::Button::Left | mouse::Button::Right | mouse::Button::Middle
         )) | Event::Touch(touch::Event::FingerPressed { .. })
     )
+}
+
+/// The button `event` presses, where it presses one: none for a finger.
+pub(crate) fn press_button(event: &Event) -> Option<mouse::Button> {
+    match event {
+        Event::Mouse(mouse::Event::ButtonPressed(button)) => Some(*button),
+        _ => None,
+    }
 }
 
 /// How `event` ends the wait a press started ([`Current::press`]), where it
@@ -1196,8 +1218,9 @@ pub(crate) fn view_key(event: &Event) -> Option<(keyboard::key::Named, bool)> {
 }
 
 /// The press of Left or Right in `event`, repeats too, and whether Control
-/// is held with it, as [`view_key`] gives a key, which a list takes only
-/// while no row is current (K293, K349; with a row current not measured).
+/// is held with it, as [`view_key`] gives a key, which a list follows only
+/// while no row is current (K293, K349), and with one current keeps,
+/// changing nothing (probe Q1, KQ-1.5).
 pub(crate) fn side_key(event: &Event) -> Option<(keyboard::key::Named, bool)> {
     use keyboard::key::Named;
     match event {
@@ -1214,8 +1237,8 @@ pub(crate) fn side_key(event: &Event) -> Option<(keyboard::key::Named, bool)> {
 /// `selected` among the rows at `rows`, shown in a view `page` high whose
 /// rows end in a grid line `grid` wide, for a view answering `keys`: the
 /// one above, below, the first, the last, or a page up or down: in a list
-/// as many rows as the view holds whole, counted from the selected row,
-/// less one (kde-more.md K275 (3)); in a table the row that holds the point
+/// and a side bar as many rows as the view holds whole, counted from the
+/// selected row, less one (kde-more.md K275 (3); KQ-1.6); in a table the row that holds the point
 /// one view's height above the selected row's last pixel row, its visual
 /// rectangle less the grid line, or below its top, else the first or the
 /// last (qtableview.cpp `moveCursor`, `MovePageUp`, `MovePageDown` and
@@ -1232,7 +1255,6 @@ pub(crate) fn key_target(
     use keyboard::key::Named;
     let last = rows.len().checked_sub(1)?;
     let chosen = selected.filter(|at| *at <= last);
-    let list = keys != Keys::SideBar;
     if keys == Keys::Table
         && !control
         && let (Named::Home | Named::End, Some(at)) = (key, chosen)
@@ -1240,12 +1262,9 @@ pub(crate) fn key_target(
         return Some(at);
     }
     let paged = matches!(key, Named::PageUp | Named::PageDown);
-    if paged && !list {
-        return None;
-    }
     let Some(at) = chosen else {
         return match key {
-            Named::End if !list => Some(last),
+            Named::End if keys == Keys::SideBar => Some(last),
             _ => Some(0),
         };
     };
@@ -1253,9 +1272,11 @@ pub(crate) fn key_target(
         rows.iter()
             .position(|row| row.y <= y && y < row.y + row.height)
     };
-    if keys == Keys::List && paged {
+    if keys != Keys::Table && paged {
         // A list's page is the whole rows a view holds less one, counted
-        // from the current row (kde-more.md K275 (3)).
+        // from the current row (kde-more.md K275 (3)), and a side bar's as
+        // KDE's page list's (probe Q1, KQ-1.6: 5 rows of 26 in a view 161
+        // high, 1 of 60).
         let (page, row) = (page?, rows.get(at)?);
         let fits = |top: f32, bottom: f32| bottom - top <= page;
         return Some(if key == Named::PageUp {
@@ -1544,10 +1565,9 @@ where
         }
         if let Some(row) = pressed {
             state.current.set(row);
-            if list {
-                state.current.press(self.look.double_click.is_some());
-                shell.request_redraw();
-            }
+            let timed = self.look.double_click.is_some();
+            state.current.press((row, 0), press_button(event), timed);
+            shell.request_redraw();
         }
         let side_bar = self.look.keys == Keys::SideBar;
         if side_bar && let Some(row) = pressed {
@@ -1600,10 +1620,13 @@ where
             }
         }
         // Left and Right make the first row current in a list with none
-        // current; a list with a current row leaves them to what is round
-        // it.
-        let none_current = list && self.current(state).is_none();
-        let side = side_key(event).filter(|_| none_current);
+        // current; a list with a current row keeps them and does nothing,
+        // with Control too (probe Q1, KQ-1.5).
+        let side = side_key(event).filter(|_| list && held);
+        if side.is_some() && self.current(state).is_some() {
+            shell.capture_event();
+        }
+        let side = side.filter(|_| !shell.is_event_captured());
         if let Some(named) = view_key(event).or(side).filter(|_| held) {
             let page = layout
                 .children()

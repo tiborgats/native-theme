@@ -355,9 +355,11 @@ fn a_press_chooses_and_keys_move_the_selection() -> TestResult {
 }
 
 /// A press of the right or the middle button on a row acts as a list's
-/// (kde-more.md K300, measured on a list, not on the page list): it chooses
-/// the row and gives the side bar the focus, and goes on to what is round
-/// the side bar.
+/// and as KDE's page list's (kde-more.md K300; probe Q1, KQ-1.4): it
+/// chooses the row and gives the side bar the focus at the press, its
+/// release changing nothing, and goes on to what is round the side bar;
+/// under the rows a press of any of the three gives the focus and keeps the
+/// chosen row.
 #[test]
 fn the_right_and_middle_buttons_press_as_a_lists() -> TestResult {
     let r = kde();
@@ -374,47 +376,159 @@ fn the_right_and_middle_buttons_press_as_a_lists() -> TestResult {
         assert_eq!(*chosen.borrow(), vec![0], "{button:?}");
         assert_eq!(window.focused(), Some(widget::Id::new(ID)), "{button:?}");
     }
+    for button in [
+        mouse::Button::Left,
+        mouse::Button::Right,
+        mouse::Button::Middle,
+    ] {
+        let (mut window, chosen) = three(&r, 1)?;
+        let (bar, nodes) = nodes(&window);
+        let last = nodes.last().ok_or("no row")?.bounds();
+        let under = Point::new(last.center_x(), last.y + last.height + 10.0);
+        assert!(under.y < bar.y + bar.height, "room under the rows");
+        let pressed = Event::Mouse(mouse::Event::ButtonPressed(button));
+        let _ = send(&mut window, pressed, at(under));
+        let released = Event::Mouse(mouse::Event::ButtonReleased(button));
+        let _ = send(&mut window, released, at(under));
+        assert!(chosen.borrow().is_empty(), "{button:?}: under the rows");
+        assert_eq!(window.focused(), Some(widget::Id::new(ID)), "{button:?}");
+    }
     Ok(())
 }
 
 /// A press on a row the panel shows in part chooses it and scrolls
-/// nothing, then or later: the wait a list's and a table's press start
-/// (K348, R1) was measured on a list and a table, not on a side bar (the
-/// ruling on the probes P1 to P8, section 2.1), and a side bar starts none.
+/// nothing; one double-click interval later the side bar scrolls the least
+/// that shows it whole, as KDE's page list does (probe Q1, KQ-1.3: 477 to
+/// 529 ms after the press at 400, as a list's), and not a frame before; a
+/// second press on the same row, a double click, ends that wait with
+/// nothing shown (KQ-1.2).
 #[test]
-fn a_press_on_a_row_shown_in_part_scrolls_nothing_later() -> TestResult {
+fn a_press_on_a_row_shown_in_part_shows_it_one_double_click_later() -> TestResult {
     let r = kde();
     let ms = r.timings.double_click_ms.ok_or("no interval")?;
     let interval = iced_core::time::Duration::from_millis(u64::from(ms));
-    let (mut window, chosen) = twenty(&r)?;
+    let tick = iced_core::time::Duration::from_millis(1);
     let start = iced_core::time::Instant::now();
-    let _ = window.redraw_at(start);
-    let (bar, nodes) = nodes(&window);
-    let [_, _, bottom, _] = side_bar_look(&r, true)?.view.inset;
-    let foot = bar.y + bar.height - bottom;
-    let (i, row) = (nodes.iter().map(Layout::bounds).enumerate())
-        .find(|(_, row)| row.y < foot && row.y + row.height > foot)
-        .ok_or("no row shown in part")?;
-    let point = Point::new(row.center_x(), row.y + 1.0);
-    let _ = send(
-        &mut window,
-        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
-        at(point),
-    );
-    let _ = send(
-        &mut window,
-        Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
-        at(point),
-    );
-    assert_eq!(*chosen.borrow(), vec![i]);
     let offset = |window: &Window<'_>| {
         (window.tree.children.first())
             .and_then(crate::widgets::scroll::offset_of)
             .map(|offset| offset.y)
     };
-    for when in [start, start + interval, start + interval + interval] {
-        let _ = window.redraw_at(when);
-        assert_eq!(offset(&window), Some(0.0), "{when:?}");
+    for double in [false, true] {
+        let (mut window, chosen) = twenty(&r)?;
+        let _ = window.redraw_at(start);
+        let (bar, nodes) = nodes(&window);
+        let [_, _, bottom, _] = side_bar_look(&r, true)?.view.inset;
+        let foot = bar.y + bar.height - bottom;
+        let (i, row) = (nodes.iter().map(Layout::bounds).enumerate())
+            .find(|(_, row)| row.y < foot && row.y + row.height > foot)
+            .ok_or("no row shown in part")?;
+        let needed = row.y + row.height - foot;
+        let point = Point::new(row.center_x(), row.y + 1.0);
+        let presses = if double { 2 } else { 1 };
+        for _ in 0..presses {
+            let _ = send(
+                &mut window,
+                Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+                at(point),
+            );
+            let _ = send(
+                &mut window,
+                Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+                at(point),
+            );
+        }
+        assert_eq!(*chosen.borrow(), vec![i; presses]);
+        let rows: Vec<_> = (0..20).map(|_| ListRow::new(label("Row"))).collect();
+        window.rebuild(
+            SideBar::new(&r, rows, i, |_| ())?
+                .id(widget::Id::new(ID))
+                .into(),
+        );
+        let _ = window.redraw_at(start);
+        assert_eq!(offset(&window), Some(0.0), "{double}: at the press");
+        let _ = window.redraw_at(start + interval - tick);
+        assert_eq!(offset(&window), Some(0.0), "{double}: just before the end");
+        let _ = window.redraw_at(start + interval);
+        let want = if double { 0.0 } else { needed };
+        assert_eq!(offset(&window), Some(want), "{double}: at the end");
+        let _ = window.redraw_at(start + interval + interval);
+        assert_eq!(offset(&window), Some(want), "{double}: later");
+    }
+    Ok(())
+}
+
+/// Page Down and Page Up choose the row a page down or up, a page being
+/// the whole rows the panel shows less one, as a list's, and the side bar
+/// scrolls the least that shows it whole; Control changes nothing (probe
+/// Q1, KQ-1.6: FlatList 0, 5, 10, 11 and back 6, 1, 0 in a view of 6.2
+/// rows, the scroll the least that shows each).
+#[test]
+fn page_keys_move_by_the_whole_rows_shown_less_one() -> TestResult {
+    let r = kde();
+    let chosen: Chosen = Rc::default();
+    let bar = |at: usize| -> crate::Mapped<El<'static>> {
+        let push = Rc::clone(&chosen);
+        let rows: Vec<_> = (0..20).map(|_| ListRow::new(label("Row"))).collect();
+        let bar = SideBar::new(&r, rows, at, move |i| push.borrow_mut().push(i))?;
+        Ok(bar.id(widget::Id::new(ID)).into())
+    };
+    let offset = |window: &Window<'_>| {
+        (window.tree.children.first())
+            .and_then(crate::widgets::scroll::offset_of)
+            .map(|offset| offset.y)
+    };
+    for control in [false, true] {
+        chosen.borrow_mut().clear();
+        let mut window = Window::new(bar(0)?, SIZE)?;
+        window.focus(ID);
+        let (bounds, nodes) = nodes(&window);
+        let rows: Vec<Rectangle> = nodes.iter().map(Layout::bounds).collect();
+        let [top, _, bottom, _] = side_bar_look(&r, true)?.view.inset;
+        let (head, foot) = (bounds.y + top, bounds.y + bounds.height - bottom);
+        let first = rows.first().ok_or("no row")?;
+        let pitch = rows.get(1).ok_or("no row 1")?.y - first.y;
+        let shown = ((foot - head) / pitch).floor() as usize;
+        assert!(shown >= 2 && rows.len() > 2 * shown, "{shown} rows shown");
+        let page = shown.saturating_sub(1);
+        let modifiers = if control {
+            keyboard::Modifiers::CTRL
+        } else {
+            keyboard::Modifiers::default()
+        };
+        let key = |named| {
+            crate::widgets::drop_down::tests::held_key(
+                keyboard::Key::Named(named),
+                None,
+                false,
+                modifiers,
+            )
+        };
+        let (mut at, mut scrolled) = (0_usize, 0.0_f32);
+        let mut want = vec![];
+        for named in [
+            key::Named::PageDown,
+            key::Named::PageDown,
+            key::Named::PageUp,
+            key::Named::PageUp,
+        ] {
+            assert!(send(&mut window, key(named), mouse::Cursor::Unavailable));
+            at = if named == key::Named::PageDown {
+                at.saturating_add(page).min(rows.len().saturating_sub(1))
+            } else {
+                at.saturating_sub(page)
+            };
+            want.push(at);
+            let row = rows.get(at).ok_or("no row")?;
+            scrolled = scrolled
+                .max(row.y + row.height - foot)
+                .min(row.y - head)
+                .max(0.0);
+            assert_eq!(offset(&window), Some(scrolled), "{named:?} to {at}");
+            window.rebuild(bar(at)?);
+        }
+        assert_eq!(*chosen.borrow(), want, "Control {control}");
+        assert_eq!(window.focused(), Some(widget::Id::new(ID)));
     }
     Ok(())
 }

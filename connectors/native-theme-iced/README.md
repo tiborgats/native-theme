@@ -398,13 +398,14 @@ let controls: Column<'_, Message> = column![
   label `sidebar.icon_text_gap` after it, section headings between the rows
   (`section`), `sidebar.width` wide where stated. A press chooses a row and
   takes the focus, as a press on its scroll bar does; a right or middle
-  press as a list's (K300, measured on a list, not on the page list): it
-  chooses the row and goes on to what is round the bar (the middle one's
-  going on: not measured). A press scrolls nothing, then or later: the wait after
-  which a list or a table shows its current row whole (K303, K348) was
-  measured on those, not on the page list. Up, Down, Home and End move the selection and scroll it
-  into view; Page Up and Page Down go on to what is round the bar (KDE's
-  page list's page keys not measured, K278). Rows past the panel's end scroll in the crate's scroll area,
+  press as a list's, as KDE's page list's (K300, KQ-1.4): it chooses the
+  row and goes on to what is round the bar (the middle one's going on: not
+  measured); under the rows it takes the focus and chooses nothing. A
+  press scrolls nothing; one double-click interval later the bar shows the
+  chosen row whole, as a list does (KQ-1.3). Up, Down, Home and End move
+  the selection and scroll it into view; Page Up and Page Down by the
+  whole rows the bar shows less one, as a list's, with Control too
+  (KQ-1.6). Rows past the panel's end scroll in the crate's scroll area,
   inside the panel's line and padding. The rows are
   drawn unfocused while the bar lacks the focus, and the panel draws no
   focus ring where the theme states none (kde-breeze). While the bar holds
@@ -456,8 +457,8 @@ let controls: Column<'_, Message> = column![
   `ContextMenu` keeps the
   right press from the view it wraps, which then chooses no row. With no
   row current a list's Left and Right choose the first row as Up and Down
-  do (K293, K349); with a row current they go on to what is round the
-  list (not measured). With
+  do (K293, K349); with a row current the list keeps them and does
+  nothing, with Control too (KQ-1.5). With
   `ListRow::key` (a table's `Table::row_keys`) the current row moves with
   its row where rows are added or removed before it, stays where they are
   added or removed after it, and where its own row is removed the first

@@ -821,6 +821,51 @@ fn page_down_reaches_the_row_partly_in_view() -> TestResult {
     Ok(())
 }
 
+/// Probe Q1, KQ-1.9: a page from a table of 12 rows of 30 in a view 166
+/// high scrolled 7 px, part of row 0: Page Down reaches the row a whole-row
+/// scroll gives, `floor(166 / 30)` = 5 rows on (from row 0 row 5, from 1
+/// row 6, from 3 row 8), and the table then scrolls the least that shows
+/// it whole (14, 44, 104); Page Up from rows 1 and 3 reaches row 0,
+/// scrolled to 0; Page Up on the cut top row 0 moves nothing and scrolls
+/// nothing, the row left cut.
+#[test]
+fn a_page_from_a_table_scrolled_part_of_a_row() -> TestResult {
+    let r = kde();
+    let spec = |height, selected| Spec {
+        rows: 12,
+        height: Length::Fixed(height),
+        selected: Some(selected),
+        ..Spec::default()
+    };
+    let (window, _) = table_of(&r, spec(200.0, 0))?;
+    let view = view_of(Layout::new(&window.node)).ok_or("no view")?;
+    let height = 200.0 + 166.0 - view.height;
+    let away = mouse::Cursor::Unavailable;
+    for (from, named, to, scrolled) in [
+        (0, key::Named::PageDown, Some(5), 14.0),
+        (1, key::Named::PageDown, Some(6), 44.0),
+        (3, key::Named::PageDown, Some(8), 104.0),
+        (1, key::Named::PageUp, Some(0), 0.0),
+        (3, key::Named::PageUp, Some(0), 0.0),
+        (0, key::Named::PageUp, None, 7.0),
+    ] {
+        let what = format!("{named:?} from row {from}");
+        let (mut window, log) = table_of(&r, spec(height, from))?;
+        let view = view_of(Layout::new(&window.node)).ok_or("no view")?;
+        assert!((view.height - 166.0).abs() < 0.01, "{view:?}");
+        let _ = send(&mut window, wheel_by(-7.0), at(view.center()));
+        let _ = window.redraw_at(iced_core::time::Instant::now());
+        assert_eq!(scrolled_y(&window)?, 7.0, "{what}: before");
+        window.focus(ID);
+        log.borrow_mut().clear();
+        let _ = send(&mut window, plain_key(named), away);
+        let want: Vec<Sent> = to.into_iter().map(Sent::Row).collect();
+        assert_eq!(*log.borrow(), want, "{what}");
+        assert_eq!(scrolled_y(&window)?, scrolled, "{what}: after");
+    }
+    Ok(())
+}
+
 /// Page Up as `QTableView::moveCursor` takes it with the grid shown: the
 /// selected row's visual rectangle is a row less its grid line, so from
 /// row 20 of rows 30 high in a view 299 high it lands on row 10, where a
