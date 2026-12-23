@@ -2397,11 +2397,11 @@ where
             }
             paint_list_row(
                 renderer,
-                (bounds, &paint.look),
+                bounds,
                 clip,
                 frame,
                 look.inner_radius,
-                &paint.look,
+                (&paint.look, None),
             );
             let color = paint.look.text().map_or(style.text_color, ink);
             let mut parts = node.children();
@@ -2435,11 +2435,11 @@ where
                 });
                 paint_list_row(
                     renderer,
-                    (item, &paint.look),
+                    item,
                     clip,
                     frame,
                     look.inner_radius,
-                    focus,
+                    (&paint.look, Some(focus)),
                 );
             }
         }

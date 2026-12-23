@@ -337,9 +337,10 @@ pub(crate) fn paint_cell<Renderer: iced_core::Renderer>(
     paint_row_in(renderer, (row, row, true), view, frame, inner_radius, look);
 }
 
-/// [`paint_row`] of a list's or a side bar's item, its painting cut below
-/// scale 1 to the item inset by the margins of `row_look`, the row's own
-/// highlight ([`RowLook::highlight_box`]), on the sides it states them:
+/// [`paint_row`] of a list's or a side bar's item in `look`, or in `focus`
+/// where given (the item's focus frame), its painting cut below scale 1 to
+/// the item inset by the margins of `look`, the row's own highlight
+/// ([`RowLook::highlight_box`]), on the sides it states them:
 /// KDE's `QListView` clips there to the item's rect less 1 on each side,
 /// snapped to device pixels (probe G9, KG-9.1: K267's focus rectangle;
 /// KG-9.2: K310's hover box), which is kde-breeze's highlight box, its
@@ -348,20 +349,20 @@ pub(crate) fn paint_cell<Renderer: iced_core::Renderer>(
 /// cell's to the cell's rect (KG-8.1).
 pub(crate) fn paint_list_row<Renderer: iced_core::Renderer>(
     renderer: &mut Renderer,
-    (row, row_look): (Rectangle, &RowLook),
+    row: Rectangle,
     view: Rectangle,
     frame: Rectangle,
     inner_radius: f32,
-    look: &RowLook,
+    (look, focus): (&RowLook, Option<&RowLook>),
 ) {
-    let clip = row_look.highlight_box(row);
+    let clip = look.highlight_box(row);
     paint_row_in(
         renderer,
         (row, clip, false),
         view,
         frame,
         inner_radius,
-        look,
+        focus.unwrap_or(look),
     );
 }
 

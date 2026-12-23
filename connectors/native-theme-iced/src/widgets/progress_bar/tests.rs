@@ -425,6 +425,34 @@ fn kde_breezes_stripes_move_under_every_motion() -> TestResult {
     Ok(())
 }
 
+/// A period of 0 stands still also where the stripes ignore the motion
+/// preference: under reduced and no motion kde-breeze's bar with
+/// `indeterminate_period_ms` 0 asks no redraw and keeps its stripes where
+/// they are.
+#[test]
+fn a_period_of_zero_stands_still_under_every_motion() -> TestResult {
+    for motion in [MotionPreference::Reduced, MotionPreference::None] {
+        let mut r = native_theme::Theme::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::light().with_motion(motion));
+        assert_eq!(r.progress_bar.indeterminate_ignores_motion, Some(true));
+        r.progress_bar.indeterminate_period_ms = Some(0);
+        let (mut window, second) = busy_of(&r)?;
+        let at_0 = filled(&mut window, 0, second);
+        assert_eq!(
+            window.asked,
+            window::RedrawRequest::Wait,
+            "{motion:?}: no step asked for"
+        );
+        assert!(!at_0.is_empty(), "{motion:?}: the stripes are drawn");
+        assert_eq!(
+            filled(&mut window, 400, second),
+            at_0,
+            "{motion:?}: standing still"
+        );
+    }
+    Ok(())
+}
+
 /// Under reduced motion where the theme does not state that the stripes
 /// ignore it, and disabled (both stripes one colour, K223), the busy bar
 /// stands still and asks no redraw; still, the reduced one keeps its

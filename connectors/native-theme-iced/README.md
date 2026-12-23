@@ -672,11 +672,12 @@ let controls: Column<'_, Message> = column![
   right-to-left theme. The bar of an unknown value (`None`) is filled whole, in
   the stripes the theme states (`progress_bar.indeterminate_stripes`), moving
   one pair in `progress_bar.indeterminate_period_ms` in reading direction a
-  whole physical pixel at a time; they stand still under reduced or no
+  whole physical pixel at a time. They stand still under reduced or no
   motion unless the theme states they move whatever the motion is
-  (`progress_bar.indeterminate_ignores_motion`, kde-breeze's), where the
-  period is unstated or 0 and while the bar is out of view, and
-  disabled it looks as Breeze's, whose stripes are then one colour.
+  (`progress_bar.indeterminate_ignores_motion`, kde-breeze's). They stand
+  still under every motion preference too where the period is unstated or
+  0, and while the bar is out of view. Disabled, the bar looks as
+  Breeze's, whose stripes are then one colour.
 - `Spinner` (feature `spinner`, default) — the theme's busy icon turning, the
   icon set's animated loading indicator, or a rotating arc (see
   [Animated spinners](#animated-spinners)).
