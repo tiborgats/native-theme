@@ -384,11 +384,50 @@ fn only_a_zero_animation_factor_means_no_motion() {
         motion("[KDE]\nAnimationDurationFactor= 0.0 \n"),
         MotionPreference::None
     );
-    for factor in ["0.5", "1", "-1", "inf", "NaN", "none", ""] {
+    for factor in ["-1", "-0.5"] {
+        let content = format!("[KDE]\nAnimationDurationFactor={factor}\n");
+        assert_eq!(motion(&content), MotionPreference::None, "{factor}");
+    }
+    for factor in ["0.5", "1", "inf", "-inf", "NaN", "none", ""] {
         let content = format!("[KDE]\nAnimationDurationFactor={factor}\n");
         assert_eq!(motion(&content), MotionPreference::Full, "{factor}");
     }
     assert_eq!(motion(""), MotionPreference::Full);
+}
+
+/// Probe Q7 (KQ-7.3): a factor below 0 Breeze takes as 0, no fade: the reader reads it as 0 and
+/// reports it; a factor written empty or not a number is reported as before and states nothing,
+/// as Breeze takes it as no key.
+#[test]
+fn a_negative_animation_factor_is_read_as_zero() {
+    for factor in ["-1", "-0.5"] {
+        let overrides = overrides_from_kdeglobals(
+            &parsed(&format!("[KDE]\nAnimationDurationFactor={factor}\n")),
+            None,
+            None,
+        );
+        assert_eq!(overrides.animation_scale, Some(0.0), "{factor}");
+        assert_eq!(
+            overrides
+                .diagnostics
+                .iter()
+                .map(|entry| entry.message.clone())
+                .collect::<Vec<_>>(),
+            [format!(
+                "[KDE] AnimationDurationFactor \"{factor}\" is below 0, which Breeze takes as 0 \
+                 (KQ-7.3); it is read as 0"
+            )]
+        );
+    }
+    for factor in ["", "abc"] {
+        let overrides = overrides_from_kdeglobals(
+            &parsed(&format!("[KDE]\nAnimationDurationFactor={factor}\n")),
+            None,
+            None,
+        );
+        assert_eq!(overrides.animation_scale, None, "{factor}");
+        assert_eq!(overrides.diagnostics.len(), 1, "{factor}");
+    }
 }
 
 #[test]
@@ -922,29 +961,172 @@ fn fonts_as_qt_reads_them() {
 /// Two faces of Noto Sans by their style names, Regular at 400 and Light at
 /// 300, as [`crate::fonts::face_by_style_name`] finds them.
 fn noto_sans_faces() -> Vec<crate::fonts::NamedFace> {
-    [("Regular", 400), ("Light", 300)]
-        .into_iter()
-        .map(|(name, weight)| crate::fonts::NamedFace {
-            families: vec!["Noto Sans".to_owned()],
-            style_name: name.to_owned(),
-            own_names: Vec::new(),
-            weight,
-            style: FontStyle::Normal,
-            width: 5,
-        })
-        .collect()
+    [
+        ("Regular", 400, FontStyle::Normal),
+        ("Light", 300, FontStyle::Normal),
+        ("Medium", 500, FontStyle::Normal),
+        ("Bold", 700, FontStyle::Normal),
+        ("Italic", 400, FontStyle::Italic),
+    ]
+    .into_iter()
+    .map(|(name, weight, style)| crate::fonts::NamedFace {
+        families: vec!["Noto Sans".to_owned()],
+        style_name: name.to_owned(),
+        own_names: Vec::new(),
+        weight,
+        style,
+        width: 5,
+    })
+    .collect()
 }
 
-/// The UI font of a kdeglobals whose `[General] font` is `font`, with the
+/// The overrides of a kdeglobals whose `[General] font` is `font`, with the
 /// faces of [`noto_sans_faces`] looked up by style name ([`name_faces`]).
-fn ui_font_with_named_faces(font: &str) -> Option<OsFont> {
+fn with_named_faces(font: &str) -> SystemOverrides {
     let ini = parsed(&format!("[General]\nfont={font}\n"));
     let mut overrides = overrides_from_kdeglobals(&ini, None, None);
     let faces = noto_sans_faces();
     name_faces(&ini, &mut overrides, &|family: &str, name: &str| {
         crate::fonts::face_named(&faces, family, name).cloned()
     });
-    overrides.ui_font
+    overrides
+}
+
+/// The UI font of [`with_named_faces`].
+fn ui_font_with_named_faces(font: &str) -> Option<OsFont> {
+    with_named_faces(font).ui_font
+}
+
+/// The messages of the diagnostics of [`with_named_faces`] from `source`.
+fn named_face_reports(font: &str, source: &str) -> Vec<String> {
+    with_named_faces(font)
+        .diagnostics
+        .into_iter()
+        .filter(|entry| entry.source == source)
+        .map(|entry| entry.message)
+        .collect()
+}
+
+/// The design ruling on the class (d) items, item 2 (KQ-2.6): a string that asks weight 700 of
+/// the face "Regular" or "Light" is drawn by Qt as that face emboldened; the font states the
+/// face's weight, and the reader reports what Qt adds. A weight the face has is not reported.
+#[test]
+fn an_artificial_bold_is_reported() {
+    for (name, weight) in [("Regular", 400), ("Light", 300)] {
+        let font = format!("Noto Sans,10,-1,5,700,0,0,0,0,0,0,0,0,0,0,1,{name}");
+        assert_eq!(
+            ui_font_with_named_faces(&font).and_then(|font| font.weight),
+            Some(weight)
+        );
+        assert_eq!(
+            named_face_reports(&font, FONT_FACE_SOURCE),
+            [format!(
+                "[General] font: Qt draws Noto Sans \"{name}\", weight {weight}, emboldened \
+                 artificially, as the string asks weight 700; the font states the face as it is \
+                 (KQ-2.6)"
+            )]
+        );
+    }
+    assert_eq!(
+        named_face_reports(
+            "Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,Regular",
+            FONT_FACE_SOURCE
+        ),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        named_face_reports(
+            "Noto Sans,10,-1,5,600,0,0,0,0,0,0,0,0,0,0,1,Light",
+            FONT_FACE_SOURCE
+        ),
+        Vec::<String>::new()
+    );
+}
+
+/// The ruling's item 2 (KQ-2.6): a string whose italic field asks a slant of an upright named
+/// face is drawn by Qt as that face slanted; the font states the face's upright style, and the
+/// reader reports the slant.
+#[test]
+fn an_artificial_slant_is_reported() {
+    let font = "Noto Sans,10,-1,5,400,1,0,0,0,0,0,0,0,0,0,1,Regular";
+    assert_eq!(
+        ui_font_with_named_faces(font).and_then(|font| font.style),
+        Some(FontStyle::Normal)
+    );
+    assert_eq!(
+        named_face_reports(font, FONT_FACE_SOURCE),
+        [
+            "[General] font: Qt draws Noto Sans \"Regular\", weight 400, slanted artificially, \
+             as the string asks italic; the font states the face as it is (KQ-2.6)"
+        ]
+    );
+}
+
+/// The review of core round 28, minor 1, after probe Q7 (KQ-7.10 to KQ-7.12): weight 700 over a
+/// lighter face, Medium too, is the measured artificial bold; 500 to 699 over Regular, 600 over
+/// Light and Medium draw the face plain, and the italic field over the Italic face adds no
+/// slant: nothing reported. A weight above 700 and oblique, which no probe read, are reported as
+/// the ruling's rule, marked not measured. Weight 700 over "Bold" asks nothing the face lacks.
+#[test]
+fn an_unmeasured_artificial_bold_or_slant_is_marked() {
+    for (asked, name, weight) in [(900, "Bold", 700), (800, "Regular", 400)] {
+        assert_eq!(
+            named_face_reports(
+                &format!("Noto Sans,10,-1,5,{asked},0,0,0,0,0,0,0,0,0,0,1,{name}"),
+                FONT_FACE_SOURCE
+            ),
+            [format!(
+                "[General] font: Qt draws Noto Sans \"{name}\", weight {weight}, emboldened \
+                 artificially, as the string asks weight {asked} (not measured: KQ-2.6 and \
+                 KQ-7.11 read weight 700); the font states the face as it is (KQ-2.6)"
+            )]
+        );
+    }
+    assert_eq!(
+        named_face_reports(
+            "Noto Sans,10,-1,5,700,0,0,0,0,0,0,0,0,0,0,1,Medium",
+            FONT_FACE_SOURCE
+        ),
+        [
+            "[General] font: Qt draws Noto Sans \"Medium\", weight 500, emboldened artificially, \
+             as the string asks weight 700; the font states the face as it is (KQ-2.6)"
+        ]
+    );
+    for (asked, italic, name) in [
+        (500, 0, "Regular"),
+        (650, 0, "Regular"),
+        (699, 0, "Regular"),
+        (600, 0, "Light"),
+        (600, 0, "Medium"),
+        (400, 1, "Italic"),
+    ] {
+        assert_eq!(
+            named_face_reports(
+                &format!("Noto Sans,10,-1,5,{asked},{italic},0,0,0,0,0,0,0,0,0,1,{name}"),
+                FONT_FACE_SOURCE
+            ),
+            Vec::<String>::new(),
+            "{asked} {name}"
+        );
+    }
+    assert_eq!(
+        named_face_reports(
+            "Noto Sans,10,-1,5,400,2,0,0,0,0,0,0,0,0,0,1,Regular",
+            FONT_FACE_SOURCE
+        ),
+        [
+            "[General] font: Qt draws Noto Sans \"Regular\", weight 400, slanted artificially, \
+             as the string asks oblique (not measured); the font states the face as it is \
+             (KQ-2.6)"
+        ]
+    );
+    assert_eq!(
+        named_face_reports(
+            "Noto Sans,10,-1,5,700,0,0,0,0,0,0,0,0,0,0,1,Bold",
+            FONT_FACE_SOURCE
+        ),
+        Vec::<String>::new()
+    );
 }
 
 /// S §3.3 (backlog 1090, kde-more.md K100): a string's style name names the face Qt draws,
@@ -2070,6 +2252,234 @@ fn kwinrc_s_border_size_is_read() {
         (None, Some(Arc::from("Large")))
     );
     assert_eq!(read("[Windows]\nBorderSize=None\n"), (None, None));
+}
+
+/// The four settings [`breeze_style`] lays from `breezerc`, with kdeglobals `kdeglobals`, and the
+/// messages of its reports.
+#[allow(
+    clippy::type_complexity,
+    reason = "the four settings in the order of the reader's fields, beside the reports"
+)]
+fn breeze_settings(
+    breezerc: &str,
+    kdeglobals: &str,
+) -> (
+    (Option<bool>, Option<u32>, Option<bool>, Option<u32>),
+    Vec<String>,
+) {
+    let mut overrides = SystemOverrides::default();
+    breeze_style(&parsed(breezerc), &parsed(kdeglobals), &mut overrides);
+    (
+        (
+            overrides.kde_style_animations_enabled,
+            overrides.kde_style_animations_duration_ms,
+            overrides.kde_progress_bar_animated,
+            overrides.kde_progress_bar_busy_step_ms,
+        ),
+        overrides
+            .diagnostics
+            .into_iter()
+            .map(|entry| format!("{}: {}", entry.source, entry.message))
+            .collect(),
+    )
+}
+
+/// Probe Q5 (KQ-5.1, KQ-5.7): `breezerc`'s `[Style]` `AnimationsEnabled`, `AnimationsDuration`,
+/// `ProgressBarAnimated` and `ProgressBarBusyStepDuration`, as written, each `None` where absent;
+/// `AnimationsDuration` not where kdeglobals states `[KDE] AnimationDurationFactor` as a number,
+/// below 0 too (KQ-5.11), and read where the factor is written empty or not a number, which Breeze
+/// takes as no key (KQ-7.3).
+#[test]
+fn breezerc_s_animations_and_busy_bar_are_read() {
+    let all = "[Style]\nAnimationsEnabled=false\nAnimationsDuration=400\nAnimationSteps=5\n\
+               ProgressBarAnimated=false\nProgressBarBusyStepDuration=1600\n";
+    assert_eq!(
+        breeze_settings(all, ""),
+        (
+            (Some(false), Some(400), Some(false), Some(1600)),
+            Vec::new()
+        )
+    );
+    for (factor, duration) in [
+        ("1", None),
+        ("0.5", None),
+        ("0", None),
+        ("-1", None),
+        ("fast", Some(400)),
+        ("", Some(400)),
+    ] {
+        let kdeglobals = format!("[KDE]\nAnimationDurationFactor={factor}\n");
+        assert_eq!(
+            breeze_settings(all, &kdeglobals).0,
+            (Some(false), duration, Some(false), Some(1600)),
+            "{factor}"
+        );
+    }
+    assert_eq!(
+        breeze_settings(
+            "[Style]\nAnimationsDuration= 50 \nProgressBarAnimated=yes\n",
+            ""
+        ),
+        ((None, Some(50), Some(true), None), Vec::new())
+    );
+    assert_eq!(
+        breeze_settings("[Common]\nAnimationsDuration=400\n", ""),
+        ((None, None, None, None), Vec::new())
+    );
+}
+
+/// A `breezerc` value the reader does not read as written is reported: a value that is no whole
+/// number or beyond KConfig's 32-bit integer states nothing; a boolean outside KConfig's words is
+/// read as true, as KConfig reads it.
+#[test]
+fn breezerc_s_values_not_read_as_written_are_reported() {
+    let (settings, reports) = breeze_settings(
+        "[Style]\nAnimationsEnabled=maybe\nAnimationsDuration=100ms\n",
+        "",
+    );
+    assert_eq!(settings, (Some(true), None, None, None));
+    assert_eq!(
+        reports,
+        [
+            "breezerc: [Style] AnimationsEnabled \"maybe\" is none of false, no, off, 0 nor their \
+             counterparts true, yes, on, 1; it is read as true, as KConfig reads every value but \
+             the four false words",
+            "breezerc: [Style] AnimationsDuration \"100ms\" is not a whole number; it is not read",
+        ]
+    );
+    let below = "is below -2147483648, beyond KConfig's 32-bit integer; it is not read";
+    let past = "is past 2147483647, beyond KConfig's 32-bit integer; it is not read";
+    for (value, why) in [
+        ("-2147483649", below),
+        ("-99999999999999999999", below),
+        ("2147483648", past),
+        ("99999999999999999999", past),
+        ("+99999999999999999999", past),
+        ("-", "is not a whole number; it is not read"),
+    ] {
+        let (settings, reports) = breeze_settings(
+            &format!("[Style]\nProgressBarBusyStepDuration={value}\n"),
+            "",
+        );
+        assert_eq!(
+            (settings.3, reports),
+            (
+                None,
+                vec![format!(
+                    "breezerc: [Style] ProgressBarBusyStepDuration \"{value}\" {why}"
+                )]
+            ),
+            "{value}"
+        );
+    }
+}
+
+/// Probe Q7 (KQ-7.6, KQ-7.7): Breeze's own odd durations, read as Breeze takes them.
+/// `AnimationsDuration` 0 no fade, 1 the end at the first frame, both as written, and any
+/// negative value a 250 ms fade; `ProgressBarBusyStepDuration` 0 the stripes still, 1 still too
+/// (read as 0), any negative value 250 ms a period. A value read otherwise than written is
+/// reported.
+#[test]
+fn breezerc_s_odd_durations_are_read_as_breeze_takes_them() {
+    let fade = "is below 0, which Breeze fades in 250 ms (KQ-7.6); it is read as 250";
+    for (value, read, report) in [
+        ("0", 0, None),
+        ("1", 1, None),
+        ("-1", 250, Some(fade)),
+        ("-50", 250, Some(fade)),
+        ("-1000", 250, Some(fade)),
+    ] {
+        let (settings, reports) =
+            breeze_settings(&format!("[Style]\nAnimationsDuration={value}\n"), "");
+        let want: Vec<String> = report
+            .map(|why| format!("breezerc: [Style] AnimationsDuration \"{value}\" {why}"))
+            .into_iter()
+            .collect();
+        assert_eq!((settings.1, reports), (Some(read), want), "{value}");
+    }
+    let still = "is 1 ms, which Breeze shows standing still (KQ-7.7); it is read as 0";
+    let period = "is below 0, with which Breeze moves the stripes one period in 250 ms (KQ-7.7); \
+                  it is read as 250";
+    for (value, read, report) in [
+        ("0", 0, None),
+        ("1", 0, Some(still)),
+        ("2", 2, None),
+        ("-1", 250, Some(period)),
+        ("-100", 250, Some(period)),
+        ("-1000", 250, Some(period)),
+    ] {
+        let (settings, reports) = breeze_settings(
+            &format!("[Style]\nProgressBarBusyStepDuration={value}\n"),
+            "",
+        );
+        let want: Vec<String> = report
+            .map(|why| format!("breezerc: [Style] ProgressBarBusyStepDuration \"{value}\" {why}"))
+            .into_iter()
+            .collect();
+        assert_eq!((settings.3, reports), (Some(read), want), "{value}");
+    }
+}
+
+/// `AnimationSteps` and the reports of [`breeze_style`] from `breezerc`, with kdeglobals
+/// `kdeglobals`.
+fn breeze_steps_read(breezerc: &str, kdeglobals: &str) -> (Option<u16>, Vec<String>) {
+    let mut overrides = SystemOverrides::default();
+    breeze_style(&parsed(breezerc), &parsed(kdeglobals), &mut overrides);
+    (
+        overrides.kde_style_animation_steps,
+        overrides
+            .diagnostics
+            .into_iter()
+            .map(|entry| entry.message)
+            .collect(),
+    )
+}
+
+/// Probe Q7 (KQ-7.8): `breezerc`'s `[Style] AnimationSteps` is read as written from 1 to 65535,
+/// whatever the factor (5 steps at the factor 0.5 too); not above 0 or past 65535 it is reported
+/// and not read.
+#[test]
+fn breezerc_s_animation_steps_are_read() {
+    for kdeglobals in ["", "[KDE]\nAnimationDurationFactor=0.5\n"] {
+        for (value, read) in [
+            ("5", 5),
+            ("10", 10),
+            ("20", 20),
+            (" 1 ", 1),
+            ("65535", 65535),
+        ] {
+            assert_eq!(
+                breeze_steps_read(&format!("[Style]\nAnimationSteps={value}\n"), kdeglobals),
+                (Some(read), Vec::new()),
+                "{value} {kdeglobals:?}"
+            );
+        }
+    }
+    for (value, why) in [
+        (
+            "0",
+            "is not above 0, a step count whose effect was not measured; it is not read",
+        ),
+        (
+            "-5",
+            "is not above 0, a step count whose effect was not measured; it is not read",
+        ),
+        (
+            "65536",
+            "is past 65535, more steps than the model's `Timing::Steps` holds; it is not read",
+        ),
+        ("five", "is not a whole number; it is not read"),
+    ] {
+        assert_eq!(
+            breeze_steps_read(&format!("[Style]\nAnimationSteps={value}\n"), ""),
+            (
+                None,
+                vec![format!("[Style] AnimationSteps \"{value}\" {why}")]
+            ),
+            "{value}"
+        );
+    }
+    assert_eq!(breeze_steps_read("", ""), (None, Vec::new()));
 }
 
 /// A data folder of the test's own, removed when dropped.

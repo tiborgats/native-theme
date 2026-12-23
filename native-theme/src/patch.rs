@@ -1221,6 +1221,7 @@ widget_patch! {
         opt {
             indeterminate_period_ms: u32 => none,
             indeterminate_stripes: ProgressStripes => stripes,
+            indeterminate_ignores_motion: bool => none,
             label_gap: f32 => size,
             label_end_inset: f32 => size,
         }
