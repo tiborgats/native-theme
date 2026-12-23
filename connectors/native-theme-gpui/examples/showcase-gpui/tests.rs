@@ -15167,9 +15167,11 @@ fn the_markdown_link_is_lettered_in_link_hover_under_the_pointer(base: &mut Test
 /// The Markdown's footnote reference, the number its paragraph between the
 /// code block and the table ends with, is lettered in `link`, the colour of
 /// the link it is (gpui-base text/format/markdown.rs, the footnote reference's
-/// `LinkMark`): of the glyphs below the code block's fill (`muted`) and above
-/// the table head's (`table_head`), exactly one is in `link`. Read in the
-/// GPUI Fast form, which paints glyphs under [`PaintedGlyphs`].
+/// `LinkMark`): of the glyphs below the code block's fill (`muted`, the widest
+/// fill in it, where a theme fills the inline code above in `muted` too, as
+/// adwaita does) and above the table head's (`table_head`), exactly one is in
+/// `link`. Read in the GPUI Fast form, which paints glyphs under
+/// [`PaintedGlyphs`].
 #[cfg(feature = "gpui-fast")]
 #[gpui::test]
 fn the_markdown_footnote_reference_is_lettered_in_link(base: &mut TestAppContext) {
@@ -15187,7 +15189,7 @@ fn the_markdown_footnote_reference_is_lettered_in_link(base: &mut TestAppContext
     });
     let code_block = quads_filled_in(&mut cx, MARKDOWN, code)
         .into_iter()
-        .min_by(|a, b| a.top().0.total_cmp(&b.top().0));
+        .max_by(|a, b| a.size.width.0.total_cmp(&b.size.width.0));
     let table_head = code_block.and_then(|code_block| {
         quads_filled_in(&mut cx, MARKDOWN, head)
             .into_iter()
