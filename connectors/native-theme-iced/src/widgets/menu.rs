@@ -975,7 +975,9 @@ impl<Message> EntryWidget<Message> {
                     height: items.height + above + below,
                     ..items
                 };
-                renderer.with_layer(*viewport, |renderer| paint_part(renderer, panel, look));
+                renderer.with_layer(*viewport, |renderer| {
+                    crate::scale::with_widget(panel, || paint_part(renderer, panel, look));
+                });
             }
             return;
         }
@@ -1000,7 +1002,9 @@ impl<Message> EntryWidget<Message> {
             width: first.width + self.look.inset[0] + self.look.inset[1],
             height: expected + above + below,
         };
-        renderer.with_layer(*viewport, |renderer| paint_part(renderer, panel, look));
+        renderer.with_layer(*viewport, |renderer| {
+            crate::scale::with_widget(panel, || paint_part(renderer, panel, look));
+        });
     }
 
     /// A separator's line in its item's box `item`: inside its margins,
@@ -1101,7 +1105,8 @@ impl<Message> EntryWidget<Message> {
         let look = &*self.look;
         let clip = viewport.intersection(&item).unwrap_or(item);
         if let Some(part) = look.rows.get(i) {
-            paint_part(renderer, item, part);
+            // QMenu clips each item's painting to its rect.
+            crate::scale::with_widget(item, || paint_part(renderer, item, part));
         }
         let pick = |colors: &[Option<Color>; 4]| colors.get(i).copied().flatten();
         let color = pick(&look.labels).map_or(text_color, ink);

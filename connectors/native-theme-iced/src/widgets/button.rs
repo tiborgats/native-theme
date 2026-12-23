@@ -1615,16 +1615,18 @@ where
             ..state.focus
         };
         let bounds = layout.bounds().shrink(self.margin);
-        paint_part(
-            renderer,
-            bounds,
-            &faded_look(
-                self.look.fades.as_ref(),
-                &state.fades,
-                self.flags(status, focus),
-                |flags| self.body(theme, flags),
-            ),
-        );
+        crate::scale::with_widget(layout.bounds(), || {
+            paint_part(
+                renderer,
+                bounds,
+                &faded_look(
+                    self.look.fades.as_ref(),
+                    &state.fades,
+                    self.flags(status, focus),
+                    |flags| self.body(theme, flags),
+                ),
+            );
+        });
         let over = matches!(status, Status::Hovered | Status::Pressed);
         let [at_rest, when_over] = self.own_colors;
         let own_colors = if over { when_over } else { at_rest };

@@ -1039,7 +1039,9 @@ where
                     fill(renderer, covered, scrim);
                 }
                 renderer.with_translation(Vector::new(0.0, shift), |renderer| {
-                    paint_part(renderer, bounds, &self.look.panel);
+                    crate::scale::with_widget(bounds, || {
+                        paint_part(renderer, bounds, &self.look.panel);
+                    });
                     let style = renderer::Style {
                         text_color: ink(self.look.panel.text.unwrap_or(style.text_color)),
                     };

@@ -1396,10 +1396,14 @@ where
                 let Some(bar) = bar else {
                     continue;
                 };
-                part(renderer, bar.groove, &bar_look.track);
-                if let Some(thumb) = look.thumb(bar_look, at, fades) {
-                    part(renderer, bar.handle, &thumb);
-                }
+                // The scroll bar is a widget of its own, which KDE clips
+                // its painting to.
+                crate::scale::with_widget(bar.groove, || {
+                    part(renderer, bar.groove, &bar_look.track);
+                    if let Some(thumb) = look.thumb(bar_look, at, fades) {
+                        part(renderer, bar.handle, &thumb);
+                    }
+                });
             }
             if let (Some(corner), Some(fill)) = (bars.corner, v_look.track.fill()) {
                 let (frame, radius) = self

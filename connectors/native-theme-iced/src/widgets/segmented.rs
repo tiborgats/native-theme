@@ -814,6 +814,8 @@ where
         let Some(state) = state_of::<State>(tree) else {
             return;
         };
+        // What the control paints is cut to its box below scale 1 (CHILD).
+        let _widget = crate::scale::widget_drawn(layout.bounds());
         let flags = self.flags(state, layout, cursor);
         let count = self.labels.len();
         let disabled = usize::from(!self.enabled);

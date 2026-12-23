@@ -2248,7 +2248,7 @@ where
     ) {
         let bounds = layout.bounds();
         if viewport.intersects(&painted_bounds(bounds, &self.look)) {
-            paint_part(renderer, bounds, &self.look);
+            crate::scale::with_widget(bounds, || paint_part(renderer, bounds, &self.look));
         }
         let style = renderer::Style {
             text_color: self.look.text.map_or(style.text_color, ink),

@@ -13,7 +13,7 @@ type El = Element<'static, (), Theme, iced::Renderer>;
 
 /// The renderer the pixels are read from: `ICED_TEST_BACKEND`'s
 /// (`tiny-skia` or `wgpu`), tiny-skia where it names none.
-fn renderer() -> iced::Renderer {
+pub(crate) fn renderer() -> iced::Renderer {
     let backend = std::env::var("ICED_TEST_BACKEND").unwrap_or_else(|_| "tiny-skia".to_owned());
     renderer_of(&backend).unwrap_or_else(|| panic!("no {backend} renderer"))
 }
@@ -1325,15 +1325,13 @@ fn rgb(rgb: u32) -> ModelColor {
 /// Below scale 1 a frame's line is Qt's antialiased pen (probe P21c, model
 /// T, kde-more.md K388 and K390): a band one device pixel wide at alpha
 /// scale, centred half a logical pixel inside the frame's edge, each device pixel
-/// taking scale × the part of it the band covers, laid over the fill, which
-/// reaches the edge under an inside line: the list's frame (kde.md D42) and
-/// its focus frame (kde-more.md K162) at their left and right edges, a tool
-/// button's hovered frame (K266) at its top and bottom, the calendar's
-/// button (K328) at its left and right, each pixel within 4 steps of KDE's
-/// at 0.9, 0.8, 0.75, 0.7, 0.6 and 0.5: within 3 but at K162's right edge
-/// at 0.75 and 0.6, where T on the half pixel is 4 off (T itself is 1 to
-/// 1.8 steps from Qt's pen, K388, and that edge's best place was
-/// 199.484, K390).
+/// taking scale × the part of it the band covers, drawn with the fill, which
+/// ends at the pen's centre, as one colour (probe G7, KG-7.1): the list's
+/// frame (kde.md D42) and its focus frame (kde-more.md K162) at their left
+/// and right edges, a tool button's hovered frame (K266) at its top and
+/// bottom, the calendar's button (K328) at its left and right, each pixel
+/// within 3 steps of KDE's at 0.9, 0.8, 0.75, 0.7, 0.6 and 0.5 ([`frame_steps`];
+/// T itself is 1 to 1.8 steps from Qt's pen, K388).
 #[test]
 fn a_frame_below_a_pixel_is_qts_antialiased_pen() -> Mapped<()> {
     let list = Rectangle::new(Point::ORIGIN, Size::new(200.0, 160.0));
@@ -2112,6 +2110,43 @@ fn the_side_bars_line_below_a_pixel_is_qts_pen_in_its_column() -> Mapped<()> {
     Ok(())
 }
 
+/// Below scale 1 a button's shadow, a ring of Qt's pen grown down by its
+/// offset into the margin, is cut to the widget's device span (rule CHILD;
+/// review 29, S1): kde-breeze's button shadow (black at 0.125, 1 down, no
+/// blur) under a body 10 high in a widget 11 high at 0.75 lays the ring's
+/// band to device 8.375, past the span's end on r(8.25) = 8: row 8 keeps
+/// the ground where the widget is stated, and takes about 0.035 of black
+/// where it is not.
+#[test]
+fn a_shadow_ring_below_a_pixel_is_cut_to_its_widgets_span() -> Mapped<()> {
+    let mut part = PartStyle::default();
+    part.fill = Paint::Solid(rgb(0xfcfcfc));
+    part.stroke = Stroke::uniform_aligned(1.0, rgb(0xd1d1d2), StrokeAlign::Inside);
+    part.shadows = Some(Arc::from([ShadowLayer {
+        color: ModelColor::new(0.0, 0.0, 0.0, 0.125),
+        offset_x: 0.0,
+        offset_y: 1.0,
+        blur: 0.0,
+        spread: 0.0,
+        inset: false,
+    }]));
+    part.stated = PartStated::FILL | PartStated::STROKE | PartStated::SHADOWS;
+    let look = Look::of(&part, "test", None)?;
+    let widget = Rectangle::new(Point::new(9.0, 0.0), Size::new(62.0, 11.0));
+    let body = Rectangle::new(Point::new(10.0, 0.0), Size::new(60.0, 10.0));
+    let red = |widget: Option<Rectangle>| {
+        let (rgba, wide) = part_shot(&look, body, widget, 0.75, 0xffffff);
+        rgba.get((8 * wide + 30) * 4).copied()
+    };
+    assert_eq!(red(Some(widget)), Some(255), "cut at the span's end");
+    assert!(
+        red(None).is_some_and(|red| red < 250),
+        "uncut, the ring shows on row 8: {:?}",
+        red(None)
+    );
+    Ok(())
+}
+
 /// A header's bottom line below scale 1 is a pen line on its middle, not
 /// cut to its own pixel (K404: a `QTreeView` header's bottom line on
 /// floor(s × 189.5), 94 at 0.5, alpha about s): a black line 1 wide on the
@@ -2440,15 +2475,17 @@ fn edge_part(edge: &FrameEdge, width: f32) -> PartStyle {
 }
 
 /// How many steps a channel a pixel of `edge` may be off KDE's at `scale`:
-/// 3, but 4 at K162's right edge at 0.75 and 0.6, whose best place P21c
-/// puts at 199.484, where T on the half pixel is 4 off (K390), and at its
-/// left edge under kde-breeze dark at 0.8, where T's exact cover gives
-/// blue 176.1 and KDE 173 (#3284ad) while Qt's own pen on the half pixel
-/// in P21c's emulation is 0 off: the rest is Qt's rasteriser.
+/// 3, but 4 at K162's left edge under kde-breeze dark at 0.8, where T's
+/// exact cover gives blue 176.1 and KDE 173 (#3284ad) while Qt's own pen
+/// on the half pixel in P21c's emulation is 0 off: how Qt's antialiased pen
+/// covers that pixel is not modelled (limits.md, iced below scale 1, the
+/// class M row of Qt's pen coverage).
 fn frame_steps(edge: &FrameEdge, scale: f32) -> u8 {
-    let held = (edge.name == "K162, right" && (scale == 0.75 || scale == 0.6))
-        || (edge.name == "K162 dark, left" && scale == 0.8);
-    if held { 4 } else { 3 }
+    if edge.name == "K162 dark, left" && scale == 0.8 {
+        4
+    } else {
+        3
+    }
 }
 
 /// Each pixel of `edges` iced draws further from KDE's than

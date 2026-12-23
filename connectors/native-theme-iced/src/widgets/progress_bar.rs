@@ -516,6 +516,8 @@ where
         cursor: mouse::Cursor,
         viewport: &Rectangle,
     ) {
+        // What the bar paints is cut to its box below scale 1 (CHILD).
+        let _widget = crate::scale::widget_drawn(layout.bounds());
         let look = self.look();
         let mut parts = layout.children();
         let Some(bounds) = parts.next().map(|groove| groove.bounds()) else {

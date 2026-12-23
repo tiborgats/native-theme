@@ -1108,17 +1108,19 @@ where
                     .map_or_else(|| look.container.clone(), |look| look.container)
             },
         );
-        paint_part(renderer, layout.bounds(), &container);
         let bounds = indicator.bounds();
-        draw_indicator(
-            renderer,
-            bounds,
-            (&self.look, self.control),
-            (shown, &state.indicator),
-            |state| self.look_at(state),
-            style.text_color,
-            viewport,
-        );
+        crate::scale::with_widget(layout.bounds(), || {
+            paint_part(renderer, layout.bounds(), &container);
+            draw_indicator(
+                renderer,
+                bounds,
+                (&self.look, self.control),
+                (shown, &state.indicator),
+                |state| self.look_at(state),
+                style.text_color,
+                viewport,
+            );
+        });
         if let (Some(child), Some(label)) = (tree.children.first(), layout.children().nth(1)) {
             self.label.as_widget().draw(
                 child,

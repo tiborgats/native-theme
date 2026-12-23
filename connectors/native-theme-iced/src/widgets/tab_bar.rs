@@ -1234,6 +1234,8 @@ where
         };
         let look = self.look();
         let count = self.labels.len();
+        // What the bar paints is cut to its box below scale 1 (CHILD).
+        let _widget = crate::scale::widget_drawn(layout.bounds());
         paint_part(renderer, layout.bounds(), &look.bar);
         // As the last frame's update saw the pointer, whose state the fades
         // are at.

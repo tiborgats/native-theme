@@ -1570,7 +1570,9 @@ where
         let window = Rectangle::with_size(self.window.get());
         renderer.with_layer(window, |renderer| {
             with_opacity(self.opacity, || {
-                paint_part(renderer, bounds, &self.look.panel);
+                crate::scale::with_widget(bounds, || {
+                    paint_part(renderer, bounds, &self.look.panel);
+                });
                 if let Some(area) = layout.children().next() {
                     let style = renderer::Style {
                         text_color: ink(style.text_color),

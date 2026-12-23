@@ -2280,20 +2280,27 @@ where
                             ..section
                         };
                         part.paint(renderer, drawn, clip, frame, look.inner_radius);
+                        // The line is placed where the window shows it, the
+                        // header scrolled with the cells: its pixels are
+                        // the window's.
+                        let shown = Rectangle {
+                            x: section.x - scrolled,
+                            ..section
+                        };
                         if let Some((color, width)) = look.section_line
                             && (i.saturating_add(1) < count || rest.is_some())
-                            && let Some((x, wide, at)) = section_line_at(
-                                section,
-                                width,
-                                look.rtl,
-                                i.saturating_add(1) < count,
-                            )
+                            && let Some((x, wide, at)) =
+                                section_line_at(shown, width, look.rtl, i.saturating_add(1) < count)
                         {
                             let line = Rectangle::new(
                                 Point::new(x, section.y),
                                 Size::new(wide, section.height),
                             );
                             let (line, color) = pen_drawn(line, true, at, color);
+                            let line = Rectangle {
+                                x: line.x + scrolled,
+                                ..line
+                            };
                             fill_inside(renderer, line, clip, frame, look.inner_radius, color);
                         }
                         let text = paint.text.map_or(style.text_color, ink);

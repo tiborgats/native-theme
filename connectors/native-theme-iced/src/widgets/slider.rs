@@ -844,6 +844,8 @@ where
         _cursor: mouse::Cursor,
         _viewport: &Rectangle,
     ) {
+        // What the slider paints is cut to its box below scale 1 (CHILD).
+        let _widget = crate::scale::widget_drawn(layout.bounds());
         let (Some(state), Some(look), Some(geometry)) = (
             state_of::<State>(tree),
             self.look(),

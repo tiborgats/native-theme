@@ -268,3 +268,35 @@ fn an_unstated_group_box_draws_as_the_feature_gives_it() -> TestResult {
     }
     Ok(())
 }
+
+/// Below scale 1 a container `part_box` draws is cut to its own device
+/// span (rule CHILD; review 29, S1): kde-breeze's group box without a
+/// title, its line 1 wide `Center` with no margin, at x 21 at 0.75 lays
+/// T's band on 15.625 to 16.625 where the span starts on r(15.75) = 16, so
+/// column 15 keeps the window's white and column 16 holds the line.
+#[test]
+fn a_containers_pen_below_a_pixel_is_cut_to_its_span() -> TestResult {
+    let content = Space::new()
+        .width(Length::Fixed(60.0))
+        .height(Length::Fixed(40.0));
+    let boxed: El<'_> = group_box(&kde(), WidgetState::NONE, None, content)?;
+    let framed = iced_widget::container(boxed).padding(21.0);
+    let scale = 0.75;
+    let mut window = Window::new(
+        crate::widgets::window_scale(Some(scale), framed),
+        Size::new(160.0, 120.0),
+    )?;
+    let shot = window.shot(scale);
+    let row = (scale * 45.0) as u32;
+    assert_eq!(
+        window.pixel(&shot, scale, 15, row),
+        Some([255; 3]),
+        "column 15"
+    );
+    assert_ne!(
+        window.pixel(&shot, scale, 16, row),
+        Some([255; 3]),
+        "column 16"
+    );
+    Ok(())
+}

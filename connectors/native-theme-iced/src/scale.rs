@@ -204,18 +204,30 @@ pub(crate) fn with<T: Copy + 'static, R>(
     value: T,
     draw: impl FnOnce() -> R,
 ) -> R {
-    /// Puts the value it holds back when dropped.
-    struct Restore<T: Copy + 'static>(&'static LocalKey<Cell<T>>, T);
-
-    impl<T: Copy + 'static> Drop for Restore<T> {
-        fn drop(&mut self) {
-            let _ = self.0.try_with(|cell| cell.set(self.1));
-        }
-    }
-
-    let _restore =
-        (cell.try_with(|cell| cell.replace(value)).ok()).map(|before| Restore(cell, before));
+    let _restore = set(cell, value);
     draw()
+}
+
+/// Puts the value it holds back in its cell when dropped.
+pub(crate) struct Restore<T: Copy + 'static>(&'static LocalKey<Cell<T>>, T);
+
+impl<T: Copy + 'static> Drop for Restore<T> {
+    fn drop(&mut self) {
+        let _ = self.0.try_with(|cell| cell.set(self.1));
+    }
+}
+
+/// `value` in `cell` until what this returns is dropped, the value before
+/// put back then; nothing where the thread's `cell` is already gone.
+fn set<T: Copy + 'static>(cell: &'static LocalKey<Cell<T>>, value: T) -> Option<Restore<T>> {
+    (cell.try_with(|cell| cell.replace(value)).ok()).map(|before| Restore(cell, before))
+}
+
+/// [`with_widget`] for the rest of a painter's `draw`: `bounds` stated as
+/// the widget's box until what this returns is dropped.
+#[must_use = "the box is stated only while what this returns is kept"]
+pub(crate) fn widget_drawn(bounds: Rectangle) -> Option<Restore<Option<Rectangle>>> {
+    set(&WIDGET, Some(bounds))
 }
 
 /// The windows whose scale may have changed, as an iced [`Subscription`]:

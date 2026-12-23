@@ -631,6 +631,45 @@ fn the_sort_arrow_below_a_pixel_keeps_its_logical_box() -> TestResult {
     Ok(())
 }
 
+/// Below scale 1 a header scrolled with the cells keeps its lines on the
+/// window's pixels (review 29, minor 4): two sections 200 wide scrolled to
+/// their end (104) at 0.7 put the line after the first, on its last column
+/// 201, at window 97, on floor(0.7 × 97) = 67 alone; the column beside it
+/// holds the header's fill as the one two further does.
+#[test]
+fn a_scrolled_headers_line_below_a_pixel_lies_on_a_window_pixel() -> TestResult {
+    let r = kde();
+    let columns = vec![
+        Column::new(label("Name")).width(Length::Fixed(200.0)),
+        Column::new(label("Size")).width(Length::Fixed(200.0)),
+    ];
+    let rows = (0..3).map(|_| vec![label("Cell"), label("Cell")]).collect();
+    let table: El<'static> = Table::new(&r, columns, rows, None, |_| ())?.into();
+    let scale = 0.7_f32;
+    let mut window = Window::new(crate::widgets::window_scale(Some(scale), table), SIZE)?;
+    let (table, headers, _) = nodes(&window);
+    let first = *headers.first().ok_or("no header")?;
+    let _ = send(
+        &mut window,
+        Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Pixels { x: -150.0, y: 0.0 },
+        }),
+        at(table.center()),
+    );
+    let scrolled = state_of::<State>(&window.tree).map(|state| state.scrolled);
+    assert_eq!(scrolled, Some(104.0));
+    let x = first.x + first.width - 1.0 - 104.0;
+    assert_eq!(x, 97.0);
+    let shot = window.shot(scale);
+    let y = (scale * first.center_y()) as u32;
+    let pixel = |x: u32| window.pixel(&shot, scale, x, y).unwrap_or_default();
+    let off = |a: [u8; 3], b: [u8; 3]| a.iter().zip(b).map(|(a, b)| a.abs_diff(b)).max();
+    let ground = pixel(70);
+    assert!(off(pixel(67), ground) > Some(8), "the line on 67");
+    assert!(off(pixel(68), ground) <= Some(1), "nothing of it on 68");
+    Ok(())
+}
+
 /// The headers follow the cells' horizontal scroll: after the wheel moves
 /// the cells left, a press where the first header stood sorts by a later
 /// column.
