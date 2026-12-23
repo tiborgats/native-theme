@@ -2235,6 +2235,7 @@
     "button_gap": 8.0,
     "button_order": "primary_right",
     "button_roles": null,
+    "default_button": null,
     "button_align": null,
     "entrance": null,
     "entrance_distance": null,

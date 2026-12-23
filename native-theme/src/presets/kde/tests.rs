@@ -6993,6 +6993,15 @@ fn a_dialog_s_buttons_stand_at_the_row_s_end() {
     }
 }
 
+/// KP-P20.3: Kirigami's dialog has no default button: none is drawn apart or takes the focus as
+/// the dialog opens, and Return and Enter press none.
+#[test]
+fn a_dialog_has_no_default_button() {
+    for theme in both_schemes() {
+        assert_eq!(theme.dialog.default_button, Some(DialogDefaultButton::None));
+    }
+}
+
 /// The places of an application's buttons in kde-breeze's dialog row, `roles` in the
 /// application's order, as indices into it.
 fn kde_places(dialog: &DialogWidget, roles: &[DialogButtonRole]) -> Option<Vec<usize>> {

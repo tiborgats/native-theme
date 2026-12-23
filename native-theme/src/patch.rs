@@ -18,8 +18,8 @@ use super::error::Error;
 use super::geometry::{CornerRadius, Corners, Cursor, Edges, ShadowLayer, Stroke, Transform};
 use super::layout::LayoutMetrics;
 use super::layout::{
-    ArrowSide, DialogButtonAlign, DialogButtonOrder, DialogButtonRole, DialogPlacement, LabelSide,
-    MenuCheckStyle, TabIndicatorSide, TitleAlign,
+    ArrowSide, DialogButtonAlign, DialogButtonOrder, DialogButtonRole, DialogDefaultButton,
+    DialogPlacement, LabelSide, MenuCheckStyle, TabIndicatorSide, TitleAlign,
 };
 use super::marks::{MarkShape, Marks};
 use super::motion::{DialogEntranceStyle, Timing, TooltipCharTime, Transition, UiTimings};
@@ -1515,6 +1515,7 @@ widget_patch! {
         opt {
             button_order: DialogButtonOrder => none,
             button_roles: Arc<[DialogButtonRole]> => distinct_roles,
+            default_button: DialogDefaultButton => none,
             button_align: DialogButtonAlign => none,
             entrance: DialogEntranceStyle => none,
             entrance_distance: f32 => size,
@@ -1779,6 +1780,7 @@ finite_without_numbers!(
     LabelSide,
     DialogButtonOrder,
     DialogButtonRole,
+    DialogDefaultButton,
     DialogButtonAlign,
     DialogEntranceStyle,
     DialogPlacement,

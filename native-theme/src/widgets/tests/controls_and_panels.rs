@@ -345,6 +345,7 @@ fn the_unstated_controls_and_panels_state_nothing() {
     assert_eq!(theme.switch.show_state_glyphs, None);
     assert_eq!(theme.switch.disabled_opacity, None);
     assert_eq!(dialog.button_order, None);
+    assert_eq!(dialog.default_button, None);
     assert_eq!(dialog.entrance, None);
     assert!(theme.combo_box.is_native() && theme.segmented_control.is_native());
     assert_eq!(theme.combo_box.arrow_area_width, None);

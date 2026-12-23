@@ -4,17 +4,14 @@ use std::sync::Arc;
 
 use super::WidgetOrigin;
 use crate::geometry::{Edges, Stroke};
-use crate::layout::{DialogButtonAlign, DialogButtonOrder, DialogButtonRole, DialogPlacement};
+use crate::layout::{
+    DialogButtonAlign, DialogButtonOrder, DialogButtonRole, DialogDefaultButton, DialogPlacement,
+};
 use crate::motion::{DialogEntranceStyle, Transition};
 use crate::style::{IconStyle, PartStyle, TextStyle};
 
 /// A dialog window. Its size limits are `panel.min_size` and
 /// `panel.max_size`.
-///
-/// No field names a default button. kde-breeze's dialog, Kirigami's drawn in
-/// the window, has none: no button is drawn as the default, Return and Enter
-/// press no button, and Escape rejects the dialog and closes it (KDE KP-P20.3);
-/// a connector draws none there.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
@@ -34,6 +31,9 @@ pub struct DialogWidget {
     /// row, from its leading end in the reading direction; `None` where no
     /// source states it. A role is named at most once.
     pub button_roles: Option<Arc<[DialogButtonRole]>>,
+    /// Which button is the dialog's default one, drawn apart and pressed by
+    /// Return and Enter, or that none is; `None` where no source states it.
+    pub default_button: Option<DialogDefaultButton>,
     /// Where the button row's buttons stand along the footer: at its
     /// leading end, centred, or at its trailing end; `None` where no source
     /// states it.
@@ -120,6 +120,7 @@ impl DialogWidget {
             button_gap,
             button_order,
             button_roles: None,
+            default_button: None,
             button_align: None,
             entrance,
             entrance_distance: None,

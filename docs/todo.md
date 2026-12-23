@@ -2671,13 +2671,14 @@ reviews/design-probes-p1p8.md, the figures in the row. Read at the egui lane's h
       (native-theme-egui-widgets' `dialog.rs`), which stays the two-button form; the buttons in the order `DialogWidget::button_places` gives (the application's own where it gives `None`), at
       the end `dialog.button_align` names (`DialogButtonAlign`; kde-breeze `End`; `None` keeping today's trailing
       end), `button_gap` apart, mirrored right to left (KP-P20.2); the pressed button told by the application's
-      index. kde-breeze's dialog has no default button (KP-P20.3; `DialogWidget`'s doc, no field): none drawn apart,
-      Return and Enter press nothing, Escape rejects and closes. Shown: the showcase's dialog demo with a row of more
+      index. The default button: draw what `dialog.default_button` states (`DialogDefaultButton`, core round 26); kde-breeze states `None` (KP-P20.3): none drawn apart,
+      Return and Enter press nothing, Escape rejects and closes; a theme's `Role`, the first of the application's
+      buttons of that role drawn as the default and pressed by Return and Enter. Shown: the showcase's dialog demo with a row of more
       than two roles (Help, OK, Apply, Cancel), its Widget Info line, compared side by side. Tests in a footer of
       inner width W and padding p (`footer_padding`, 8 for kde-breeze), boxes 84 x 34, gap 6: the i-th button from
       the trailing end at x = W - p - 84 - 90 i, right to left x' = W - x - w with the same widths (KP-P20.1,
       KP-P20.2). Decided: reviews/design-dialog-buttons-l2.md §1.4, amended after P20 (one block, Action last, no
-      default button). Lane: egui; no file of the crate reads `button_roles`, `button_places` or `button_align` (the core's
+      default button). Lane: egui; no file of the crate reads `button_roles`, `button_places`, `button_align` or `default_button` (the core's
       part built in core round 25).
 - [ ] [error 0.8.3] (KDE K325) egui, where a centred text starts across (KP-3): the labels the widgets place
       themselves start at the core's pen (`fonts::qt_centred_pen_x`, built in the core, cfb16ab59), a button
@@ -3053,15 +3054,16 @@ connectors/native-theme-gpui/README.md*.
       (`widgets/overlay.rs`), which stays the two-button form; the buttons in the order `DialogWidget::button_places` gives (the application's own where it gives `None`), at
       the end `dialog.button_align` names (`DialogButtonAlign`; kde-breeze `End`; `None` keeping today's trailing
       end), `button_gap` apart, mirrored right to left (KP-P20.2); the pressed button told by the application's
-      index. kde-breeze's dialog has no default button (KP-P20.3; `DialogWidget`'s doc, no field): none drawn apart,
-      Return and Enter press nothing, Escape rejects and closes. Shown: the showcase's dialog demo with a row of more
+      index. The default button: draw what `dialog.default_button` states (`DialogDefaultButton`, core round 26); kde-breeze states `None` (KP-P20.3): none drawn apart,
+      Return and Enter press nothing, Escape rejects and closes; a theme's `Role`, the first of the application's
+      buttons of that role drawn as the default and pressed by Return and Enter. Shown: the showcase's dialog demo with a row of more
       than two roles (Help, OK, Apply, Cancel), its Widget Info line, compared side by side. Tests in a footer of
       inner width W and padding p (`footer_padding`, 8 for kde-breeze), boxes 84 x 34, gap 6: the i-th button from
       the trailing end at x = W - p - 84 - 90 i, right to left x' = W - x - w with the same widths (KP-P20.1,
       KP-P20.2). Decided: reviews/design-dialog-buttons-l2.md §1.4, amended after P20 (one block, Action last, no
       default button). To check, not asserted: where gpui-component's own dialog opens in place of ours, who lays its footer; if
       upstream does, a limits row of class U naming it. Lane: gpui; no file of the crate reads `button_roles`,
-      `button_places` or `button_align` (the core's part built in core round 25).
+      `button_places`, `button_align` or `default_button` (the core's part built in core round 25).
 - [ ] [error 0.8.3] (KDE K325) gpui, where a centred text starts across (KP-3): the labels the widgets centre
       themselves start at the core's pen, a logical value (`fonts::qt_centred_pen_x`, built in the core,
       cfb16ab59); a push button with an icon and a tool button with text beside its icon, where gpui lays them
@@ -4765,13 +4767,14 @@ iced's parts of those rows is built.
       (`widgets/dialog.rs`), which stays, as `dialog_button_order()` does; the buttons in the order `DialogWidget::button_places` gives (the application's own where it gives `None`), at
       the end `dialog.button_align` names (`DialogButtonAlign`; kde-breeze `End`; `None` keeping today's trailing
       end), `button_gap` apart, mirrored right to left (KP-P20.2); the pressed button told by the application's
-      index. kde-breeze's dialog has no default button (KP-P20.3; `DialogWidget`'s doc, no field): none drawn apart,
-      Return and Enter press nothing, Escape rejects and closes. Shown: the showcase's dialog demo with a row of more
+      index. The default button: draw what `dialog.default_button` states (`DialogDefaultButton`, core round 26); kde-breeze states `None` (KP-P20.3): none drawn apart,
+      Return and Enter press nothing, Escape rejects and closes; a theme's `Role`, the first of the application's
+      buttons of that role drawn as the default and pressed by Return and Enter. Shown: the showcase's dialog demo with a row of more
       than two roles (Help, OK, Apply, Cancel), its Widget Info line, compared side by side. Tests in a footer of
       inner width W and padding p (`footer_padding`, 8 for kde-breeze), boxes 84 x 34, gap 6: the i-th button from
       the trailing end at x = W - p - 84 - 90 i, right to left x' = W - x - w with the same widths (KP-P20.1,
       KP-P20.2). Decided: reviews/design-dialog-buttons-l2.md §1.4, amended after P20 (one block, Action last, no
-      default button). Lane: iced; no file of the crate reads `button_roles`, `button_places` or `button_align` (the core's part
+      default button). Lane: iced; no file of the crate reads `button_roles`, `button_places`, `button_align` or `default_button` (the core's part
       built in core round 25).
 - [ ] [error 0.8.3] (KDE K325) iced, where a centred text starts across (KP-3): the labels the widgets place
       themselves start at the core's pen (`fonts::qt_centred_pen_x`, built in the core, cfb16ab59), a button

@@ -235,8 +235,8 @@ use crate::color::Color;
 use crate::geometry::{CornerRadius, Corners, Edges, ShadowLayer, Stroke, StrokeAlign, StrokeSide};
 use crate::icons::{IconSizes, IconThemeSpec, gray, lightened};
 use crate::layout::{
-    ArrowSide, DialogButtonAlign, DialogButtonOrder, DialogButtonRole, DialogPlacement, LabelSide,
-    LayoutMetrics, MenuCheckStyle, TabIndicatorSide, TitleAlign,
+    ArrowSide, DialogButtonAlign, DialogButtonOrder, DialogButtonRole, DialogDefaultButton,
+    DialogPlacement, LabelSide, LayoutMetrics, MenuCheckStyle, TabIndicatorSide, TitleAlign,
 };
 use crate::marks::{MarkShape, Marks};
 use crate::motion::{
@@ -3463,6 +3463,14 @@ const DIALOG_BUTTON_ROLES: [DialogButtonRole; 9] = [
     DialogButtonRole::Reject,
     DialogButtonRole::Action,
 ];
+
+/// A dialog's default button.
+// `dialog.default_button`: kde-more.md K66, KP-P20.3: Kirigami's dialog and PromptDialog,
+// measured in 24 cases (Qt 6.12.1, `batch_p20_kdialog.py`): no button `highlighted` or drawn
+// apart, the focus on no button as the dialog opens, Return and Enter press no button (also after
+// Tab has focused one), Escape rejects and closes. A plain Qt Widgets QDialog makes its first
+// AcceptRole button the default (KP-P19.4): not this dialog, not taken
+const DIALOG_DEFAULT_BUTTON: DialogDefaultButton = DialogDefaultButton::None;
 
 /// How a dialog appears.
 // `dialog.entrance`: platform-facts.md (§2.22): Kirigami.Dialog fades in while rising 2 grid
@@ -10856,6 +10864,7 @@ fn dialog(
     dialog.window_margin = Some(DIALOG_WINDOW_MARGIN);
     dialog.button_align = Some(DIALOG_BUTTON_ALIGN);
     dialog.button_roles = Some(Arc::from(DIALOG_BUTTON_ROLES));
+    dialog.default_button = Some(DIALOG_DEFAULT_BUTTON);
     // kde-more.md K189: `implicitWidth` the widest of the content, the header and the footer with
     // the paddings (Dialog.qml at kirigami v6.33.0)
     dialog.width_from_content = Some(true);

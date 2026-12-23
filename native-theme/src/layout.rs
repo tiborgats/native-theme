@@ -91,6 +91,23 @@ pub enum DialogButtonRole {
     Reject,
 }
 
+/// Which button of a dialog's button row is its default one: the button
+/// drawn apart, which Return and Enter press.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum DialogDefaultButton {
+    /// No default button: none is drawn apart, and Return and Enter press
+    /// no button.
+    None,
+    /// The first of the application's buttons of this role, in its order.
+    Role(DialogButtonRole),
+}
+
 /// Where a dialog's buttons stand along its footer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]

@@ -6,7 +6,8 @@ use crate::geometry::{
     StrokeSide, Transform,
 };
 use crate::layout::{
-    DialogButtonAlign, DialogButtonRole, DialogPlacement, LabelSide, MenuCheckStyle, TitleAlign,
+    DialogButtonAlign, DialogButtonRole, DialogDefaultButton, DialogPlacement, LabelSide,
+    MenuCheckStyle, TitleAlign,
 };
 use crate::marks::MarkShape;
 use crate::motion::{Timing, TooltipCharTime, Transition};
@@ -1170,6 +1171,7 @@ tick_length_above_only = 5.0
 [widgets.dialog]
 button_align = "center"
 button_roles = ["reject", "apply", "accept", "action"]
+default_button = { role = "accept" }
 entrance_distance = 8.0
 entrance_transition = { duration_ms = 250, delay_ms = 0, timing = "quad_in_out" }
 button_icons = false
@@ -1413,6 +1415,10 @@ fn every_new_key_reads_and_applies() -> TestResult {
                 DialogButtonRole::Action,
             ][..]
         )
+    );
+    assert_eq!(
+        dialog.default_button,
+        Some(DialogDefaultButton::Role(DialogButtonRole::Accept))
     );
     assert_eq!(dialog.header_padding, Some(Edges::new(1.0, 2.0, 3.0, 4.0)));
     assert_eq!(dialog.footer_padding, Some(Edges::new(4.0, 3.0, 2.0, 1.0)));
@@ -1672,6 +1678,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(dialog.button_icons);
     differs_from_base!(dialog.button_align);
     differs_from_base!(dialog.button_roles);
+    differs_from_base!(dialog.default_button);
     differs_from_base!(dialog.header_padding);
     differs_from_base!(dialog.footer_padding);
     differs_from_base!(dialog.area_line);
@@ -1808,6 +1815,32 @@ fn a_dialog_s_placement_reads_and_applies() -> TestResult {
     let patch = ThemePatch::from_toml("[widgets.dialog]\nplacement = \"centered\"\n")?;
     let text = toml::to_string(&patch)?;
     assert_eq!(ThemePatch::from_toml(&text)?, patch, "{text}");
+    Ok(())
+}
+
+/// A dialog with no default button, read onto a base that leaves it
+/// unstated; an unknown role is refused.
+#[test]
+fn a_dialog_without_a_default_button_reads_and_applies() -> TestResult {
+    const NONE: &str = "name = \"no default\"\nbase = \"adwaita\"\n\n[widgets.dialog]\ndefault_button = \"none\"\n";
+    assert_eq!(
+        Theme::preset(Preset::Adwaita)
+            .resolve_current()
+            .dialog
+            .default_button,
+        None
+    );
+    let resolved = Theme::from_toml(NONE)?.resolve_current();
+    assert_eq!(
+        resolved.dialog.default_button,
+        Some(DialogDefaultButton::None)
+    );
+    let patch = ThemePatch::from_toml("[widgets.dialog]\ndefault_button = \"none\"\n")?;
+    let text = toml::to_string(&patch)?;
+    assert_eq!(ThemePatch::from_toml(&text)?, patch, "{text}");
+    assert!(
+        ThemePatch::from_toml("[widgets.dialog]\ndefault_button = { role = \"ok\" }\n").is_err()
+    );
     Ok(())
 }
 
