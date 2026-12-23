@@ -789,6 +789,21 @@ pub struct FaceLineMetrics {
     /// strike's at its size. The strikes may be none. `None` where Qt takes
     /// the tables' values.
     pub freetype_strikes: Option<Arc<[StrikeLineMetrics]>>,
+    /// `Some` where the face's bitmaps are in colour (a `CBLC` table): Qt
+    /// keeps FreeType's metrics there, the ascent and the descent of the
+    /// strike of the smallest size that is at least the asked one, else of
+    /// the largest, each scaled by `floor(64 × px / (ascent + descent)) / 64`,
+    /// and no leading (kde-more.md K321 and K352, measured on six faces at 9
+    /// to 24 px, strikes with gaps between their sizes among them). Taken only
+    /// where the strikes' sizes rise strictly, each ascent and descent summing
+    /// above 0; two strikes of one size were not measured, nor a table listing
+    /// its strikes out of order, a strike of two sizes or one whose ascender
+    /// is not above 0 or whose descender is above 0, which the reader refuses
+    /// with the cause. A real colour face
+    /// of several strikes, and strikes held as PNG in one, were not measured
+    /// either and are read by the same rule (Noto Color Emoji, one PNG strike,
+    /// follows it). `None` for every other face.
+    pub color_strikes: Option<Arc<[StrikeLineMetrics]>>,
 }
 
 /// The vertical metrics of an embedded bitmap strike, in whole pixels.
@@ -826,6 +841,7 @@ impl FaceLineMetrics {
             descent,
             line_gap: 0,
             freetype_strikes: None,
+            color_strikes: None,
         }
     }
 
@@ -843,6 +859,29 @@ impl FaceLineMetrics {
         self.freetype_strikes = Some(strikes.into());
         self
     }
+
+    /// These line metrics as those of a face with colour bitmaps, whose
+    /// strikes are `strikes`, in order of size.
+    #[must_use]
+    pub fn with_color_strikes(mut self, strikes: impl Into<Arc<[StrikeLineMetrics]>>) -> Self {
+        self.color_strikes = Some(strikes.into());
+        self
+    }
+}
+
+/// Whether `strikes` are some, their sizes rising strictly, each with an
+/// ascent above 0 and a descent of 0 or more, as the KDE reader takes a
+/// `CBLC` table's: the colour strikes whose line is known at every size
+/// ([`FaceLineMetrics::color_strikes`]). Two strikes of one size were not
+/// measured (kde-more.md K321, K352).
+pub(crate) fn usable_color_strikes(strikes: &[StrikeLineMetrics]) -> bool {
+    !strikes.is_empty()
+        && strikes
+            .iter()
+            .all(|strike| strike.ascent > 0 && strike.descent >= 0)
+        && strikes
+            .windows(2)
+            .all(|pair| matches!(pair, [low, high] if low.ppem < high.ppem))
 }
 
 /// Windows' accent shades.

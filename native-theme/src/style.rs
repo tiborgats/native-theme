@@ -497,6 +497,17 @@ pub enum IndicatorFill {
 /// be left out as a repetition. The check mark or the dot is drawn over the
 /// last pass.
 ///
+/// Where it was measured against KDE (kde-more.md K208, K319, K351): the
+/// settled unchecked look at scales 1, 1.25, 1.5, 1.75 and 2, 0 steps over
+/// the whole indicator; the settled checked look at the same scales, 0 steps
+/// on the line's columns of the probe's row; the line while the check fade
+/// runs within 1 8-bit step at 1.25 and 1.75 and within 1 at 1.5 but for one
+/// column of 3; at scales 1 and 2 within 1 step on the check box's line and 3
+/// on the radio button's; on a disabled box at scale 1 within 2, its fade the
+/// enabled box's. K351 compared KDE with this rule as its probe draws it, not
+/// with this function's output. Not measured: a disabled box at a fractional
+/// scale.
+///
 /// `check` is `Some((flag, c))` exactly while the indicator's check
 /// transition runs between the state without `flag` (`CHECKED` or
 /// `INDETERMINATE`) and the state with it, `c` the transition's curve of its
@@ -1003,6 +1014,11 @@ pub struct TextStyle {
     /// top in the window, `T` the box's top in the field and `F` its height,
     /// rounded once in the window as above: see
     /// [`InputWidget::text_box_height`](crate::widgets::InputWidget::text_box_height).
+    ///
+    /// Across the box, where KDE's Qt starts the pen of a centred text is
+    /// `fonts::qt_centred_pen_x` (behind the `text-width` feature), in
+    /// logical pixels as here; for the other platforms no rule across is
+    /// stated.
     ///
     /// [`TextProp::CentreBaseline`]: crate::TextProp::CentreBaseline
     pub centre_baseline: Option<f32>,

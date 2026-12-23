@@ -7,7 +7,7 @@ See also:
 
 - [CHANGELOG.md](CHANGELOG.md) — what has already shipped
 - [`docs/archive/`](docs/archive/) — detailed design docs and phase notes from completed milestones
-- [`docs/todo.md`](docs/todo.md) — the backlog: every open item, tagged by milestone (`[0.8.x]`, `[v0.7.x]`, `[1.0]`, `[post-1.0]`, `[upstream]`)
+- [`docs/todo.md`](docs/todo.md) — the backlog: every open item, with its class (`[error 0.8.4]`, `[measure 0.8.4]`, `[toolkit]`, `[unknown]`, `[wish]`)
 
 ## v0.6.0 — egui connector
 
@@ -318,6 +318,56 @@ and a superscript in Markdown, a revealed setting, a tooltip that names each
 icon-only toggle), its Widget Info read again at 0.13.0, and its Sankey chart
 draws its links in the chart.
 
+## v0.8.3 — KDE, and GPUI Kit 1.0.0
+
+**Delivered:** the first of the three releases that fix every known error
+(below): what was wrong in an application under `kde-breeze`, and in the
+connectors under every preset. kde-breeze states the values of Breeze,
+Kirigami and KWin as their sources give them, measured on Breeze where no
+source does (the fact files' `kde.md` and `kde-more.md`): the shadows of the
+menus, the window, the push buttons, the slider's handle, the segmented
+control, the popover, the dialog and the card; the check and half-checked
+marks and the arrows (`ResolvedTheme::marks`); a fade for each state flag
+and the motion tokens, under the user's animation speed; an inactive window's
+colours and lighter shadow; the frame round the current item of a list, a
+table and a side bar; a tool button's icon lightened under the pointer; and
+the margins and paddings of the push button, the combo box and the tab as Qt
+lays them. Six widgets are new, the group box, the inline message, the tag,
+the badge, the breadcrumb and the calendar, 33 in all. The KDE reader reads
+the colour scheme files (with Plasma's automatic switch of global themes, the
+other global theme's too), `kwinrc`'s window border size and fontconfig's hint
+style; Breeze's icons load in the scheme's colours
+(`FreedesktopLoader::scheme_colors`); the `text-width` feature measures a text
+as KDE's Qt does (`fonts::qt_bounding_width`, `fonts::qt_natural_width`); and
+`ThemeContext::display_scale` gives the display's scale, by which kde-breeze
+lays its text lines as Qt does.
+
+The connectors draw them. The egui connector draws the theme's fades,
+shadows, lines on some sides of a frame only, scroll bars and tooltip, and
+the egui widgets crate gains a push and tool button, a check box, a range slider and tick marks, a
+spin box, a dialog, menus, a side bar, a table (feature `tables`) and a date
+picker (feature `datepicker`). The iced connector gives a `List` and a
+`Table` a current item, keys and disabled rows as KDE's views have them,
+places tool bar items as Qt and dialogs as Kirigami place them, and sizes
+tabs, drop-downs and buttons as Qt does. The gpui connector lays a table
+right to left (`widgets::TablePlace`, `TableMirror`), keeps a view's current
+item apart from its selection (`widgets::CurrentItem`), places tool bar items
+as Qt does (`widgets::ToolbarItem`), sizes and places dialogs, tabs,
+drop-downs and buttons as Qt and Kirigami do, and gains a pagination and a
+date field drawn from the theme (`widgets::Pagination`, `widgets::DateField`).
+
+The gpui connector builds against GPUI Kit 1.0.0 and requires gpui-component,
+gpui-base and gpui-kit 1.0.0, on official GPUI 0.3.0 by default (the feature
+keeps the name `gpui-pre`) or, with `gpui-fast`, on GPUI Fast 0.1.23; Rust
+1.100.0 as before ([rationale](docs/todo_v0.8.3_gpui-kit-1.0.0-rationale.md),
+[spec](docs/todo_v0.8.3_gpui-kit-1.0.0-spec.md),
+[plan](docs/todo_v0.8.3_gpui-kit-1.0.0-plan.md)).
+
+A release check stops a release while an error or a measurement of
+[`docs/todo.md`](docs/todo.md) for its version or an earlier one is open
+(`scripts/check_known_errors.py`, run by `scripts/check_release.sh`, the
+release script and the publish workflow).
+
 ## Model completeness: what native-theme does not carry
 
 native-theme is to carry everything a platform draws visibly. The gap map lists,
@@ -333,11 +383,11 @@ materials, transitions and motion tokens, states and their combinations, four
 variant axes, control sizes, surfaces, per-corner and continuous corners,
 complex strokes and paints, and the window's chrome. What it does not have yet
 is the data: a preset states a value only where a source gives it, so many of
-these places are empty in every bundled preset (no preset states a motion
-token, no platform's shadow geometry has a source), and filling them is the
-work of the 0.8.x releases, one measured or cited step at a time. The model
-has no flavor and no density axis (KDE Kirigami, Material 3 Expressive, compact
-or touch density) and no control beyond its 27 widgets; each comes with its
+these places are empty in the bundled presets (motion tokens and the shadows
+of most parts are stated by kde-breeze alone, since 0.8.3), and filling them is the work
+of the 0.8.x releases, one measured or cited step at a time. The model has no
+flavor and no density axis (KDE Kirigami, Material 3 Expressive, compact or
+touch density) and no control beyond its 33 widgets; each comes with its
 data.
 
 The gap map and the model-completeness documents written for the first,
@@ -359,7 +409,7 @@ steps above.
 v0.5.9 ships most of it, and v0.7.0 adds `styles::button_toggle`,
 `pane_grid`, `expander_frame`, `segment_separator`, `dialog`, `toolbar`,
 `toolbar_rule` and `application`. `native_theme_iced::styles`
-(feature `widgets`, on by default) has 36 style functions, closures built
+(feature `widgets`, on by default) has 43 style functions, closures built
 from the resolved theme. Twenty-one replace iced's own: every `Style` field —
 colours, border radius and width included — of the button (neutral, primary,
 danger, success, warning and link classes), text input, text editor,
@@ -378,8 +428,14 @@ configuration, its widths and embedding,
 `expander_frame` style the containers and buttons the showcase builds those
 widgets from, and `styles::dialog`, `toolbar` and `toolbar_rule` style the
 containers an application draws a dialog and a toolbar in, which iced 0.14
-has no widget for. `styles::aw` (feature `iced_aw`) gives `iced_aw`'s card,
-menu bar, tab bar, sidebar, selection list and spinner the same. Padding, which
+has no widget for. 0.8.3 adds seven: `button_background`, which replaces
+iced's `button::background`, `button_flat`, the platform's flat button,
+`link`, a link visited or not, `pane`, a pane's own fill, and
+`container_status`, `checkbox_status` and `progress_bar_status`, iced's
+primary, secondary, success, warning and danger classes in the theme's
+colours (`StatusRole`). `styles::aw` (feature
+`iced_aw`) gives `iced_aw`'s card, menu bar, tab bar, sidebar, selection list,
+spinner, badge, labelled frame and date, colour and time pickers the same. Padding, which
 iced takes through each widget's builder rather than its `Style`, comes from
 `button_padding`, `input_padding`, `text_area_padding`, `combo_box_padding`,
 each keeping iced's own default for a side the theme does not state, and, for
@@ -391,11 +447,9 @@ upstream lines that show it, in the connector's mapping contract.
 
 **What remains** of the plan:
 
-- replacements for the iced classes it lists that still paint from the
-  palette: `button::background`, `checkbox::{secondary, success, danger}`,
-  `progress_bar::{secondary, success, warning, danger}`,
-  `container::{rounded_box, dark, primary, secondary, success, warning,
-  danger}`. `container::bordered_box` and `button::subtle` stay iced's on
+- a replacement for `container::dark`, the iced class it lists that still
+  paints from the palette (0.8.3's `button_background` and status classes
+  replace the others). `container::bordered_box` and `button::subtle` stay iced's on
   purpose: they paint `background.weakest`, a colour iced derives and no
   platform states. `styles::pane_grid` leaves its `hovered_region`, the
   highlight under a pane dragged over another, iced's too: the model states
@@ -403,13 +457,14 @@ upstream lines that show it, in the connector's mapping contract.
 - helpers for the sizes iced takes through widget builders
   (`Checkbox::size`, `ProgressBar::girth`, a rule's thickness; a switch's
   and a radio's sizes already come through `switch` and `radio`), which an application reads from the `ResolvedTheme` itself
-  today, and a helper that sets iced's `Settings` default font and text size
-  from the theme's font;
-- shadows: since 0.8.0 the model carries shadow layers; the menu, the
-  segmented control's track and the expander's frame cast the first outset
-  layer a theme states (iced's `Shadow` is one outset shadow), and the other
-  styles keep iced's own `shadow`. No bundled preset states a platform's
-  shadow geometry yet.
+  today (since 0.8.3 `settings`, feature `system-fonts`, gives iced's
+  `Settings` the theme's body font and text size);
+- shadows on iced's own widgets: the menu, the segmented control's track and
+  the expander's frame cast the first outset layer a theme states, without
+  its spread (iced's `Shadow` is one outset shadow), and the other styles keep
+  iced's own `shadow`. Since 0.8.3 the crate's own widgets and `part_box` draw
+  every layer, inset ones and spread included, and kde-breeze states Breeze's
+  shadows.
 
 Detailed design: [`docs/todo_iced-full-theme-geometry.md`](docs/todo_iced-full-theme-geometry.md).
 
@@ -464,36 +519,21 @@ each, framed as theming flexibility:
 
 Gap analysis with citations: [`docs/todo_gpui-full-theme.md`](docs/todo_gpui-full-theme.md).
 
-## Next: v0.8.3 to v0.8.5 — every known error fixed
+## Next: v0.8.4 and v0.8.5 — every known error fixed
 
-0.8.2 shows wrong values and has drawing errors that are on record. The next three releases fix all of
-them, what most users meet first. Each has its specification and its plan; why, by which
+0.8.2 shows wrong values and has drawing errors that are on record. 0.8.3 and the next two releases
+fix all of them, what most users meet first. Each has its specification and its plan; why, by which
 rules and in which order is in the
 [rationale](docs/todo_v0.8.3_correct-values-rationale.md), and every single error, with its source
 and its release, in the [fact files](docs/todo_v0.8.3_correct-values-facts/).
 
 | release | fixes | specification | plan | status |
 |---|---|---|---|---|
-| **v0.8.3 — KDE** | what is wrong in an application under `kde-breeze`, shared connector code included | [spec](docs/todo_v0.8.3_kde-spec.md), with a part for [gpui](docs/todo_v0.8.3_kde-spec-gpui.md), [egui](docs/todo_v0.8.3_kde-spec-egui.md) and [iced](docs/todo_v0.8.3_kde-spec-iced.md) | [plan](docs/todo_v0.8.3_kde-plan.md) | planned, next |
-| **v0.8.4 — the other desktops** | GNOME, Windows and macOS, a preset for macOS 27; what is wrong only in showcases, documents and scripts | [spec](docs/todo_v0.8.4_desktops-spec.md) | [plan](docs/todo_v0.8.4_desktops-plan.md) | planned |
+| **v0.8.3 — KDE** | what is wrong in an application under `kde-breeze`, shared connector code included | [spec](docs/todo_v0.8.3_kde-spec.md), with a part for [gpui](docs/todo_v0.8.3_kde-spec-gpui.md), [egui](docs/todo_v0.8.3_kde-spec-egui.md) and [iced](docs/todo_v0.8.3_kde-spec-iced.md) | [plan](docs/todo_v0.8.3_kde-plan.md) | delivered (above) |
+| **v0.8.4 — the other desktops** | GNOME, Windows and macOS, a preset for macOS 27; what is wrong only in showcases, documents and scripts | [spec](docs/todo_v0.8.4_desktops-spec.md) | [plan](docs/todo_v0.8.4_desktops-plan.md) | planned, next |
 | **v0.8.5 — iOS and Android** | `ios-13`, `material-3` on Compose 1.5.0, a preset for iOS 26, the user's settings read on both systems | [spec](docs/todo_v0.8.5_phones-spec.md) | [plan](docs/todo_v0.8.5_phones-plan.md) | planned |
 
 Until v0.8.5 is out, the presets a release has not reached yet keep the errors 0.8.2 has.
-
-### v0.8.3 — KDE
-
-- The preset's values as Breeze, Kirigami and KWin draw them, set beside Breeze's own pixels; the
-  values that depend on the colour scheme follow the user's.
-- Breeze's icons recoloured with the user's scheme, a background window recoloured where the
-  scheme asks for it, the font rendering and the animation speed KDE's user chose.
-- Shadows with their real shape, check marks, arrows, durations: stated by the preset and drawn by the
-  three connectors.
-- In the connectors, what shows under every preset: gpui's buttons, menus and fields, egui's menus and
-  tables, iced's keyboard focus, tabs and drop-downs.
-- A release check that stops a release while an error of its list is open.
-- The gpui connector on GPUI Kit 1.0.0, on official GPUI 0.3.0 by default and GPUI Fast 0.1.23, its new parts themed
-  and shown in the showcase: [rationale](docs/todo_v0.8.3_gpui-kit-1.0.0-rationale.md),
-  [spec](docs/todo_v0.8.3_gpui-kit-1.0.0-spec.md), [plan](docs/todo_v0.8.3_gpui-kit-1.0.0-plan.md).
 
 ### v0.8.4 — the other desktops
 
@@ -511,8 +551,8 @@ Until v0.8.5 is out, the presets a release has not reached yet keep the errors 0
 
 ### After that
 
-Wishes, of which [`docs/todo.md`](docs/todo.md) has the list: nothing that ships is wrong without them.
-Items tagged `[1.0]` there are settled before 1.0.
+Wishes, the entries of [`docs/todo.md`](docs/todo.md) of the class `[wish]`: nothing that ships is
+wrong without them.
 
 ## Beyond v0.8
 

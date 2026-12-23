@@ -67,7 +67,9 @@ const UNNAMED_SCHEME: &str = "KDE";
 /// `fonts::face_by_style_name`) and each font's face's line metrics
 /// ([`measure_faces`], [`system_line_metrics`]). An icon theme whose `index.theme` is
 /// not found states no sizes. No read fails: what cannot be read is not
-/// stated, and a font without its face's line metrics is reported.
+/// stated, and a font without its face's line metrics is reported, as is a
+/// kdeglobals value the reader does not read as written
+/// ([`double_click_interval`], [`unread_values`]).
 #[cfg_attr(not(feature = "portal"), allow(unused_variables))]
 pub(crate) fn read(with_portal_accent: bool) -> Result<SystemSnapshot, Error> {
     let ini = read_kdeglobals().unwrap_or_else(create_kde_parser);
@@ -171,7 +173,9 @@ pub(crate) fn context_from_kdeglobals(ini: &Ini) -> ThemeContext {
 /// effects form the entry of `color_schemes` for `(scheme, Contrast::Normal)`,
 /// which is left out where the file states none of them. The motion
 /// preference that `[KDE] AnimationDurationFactor = 0` means is the
-/// snapshot's context ([`context_from_kdeglobals`]).
+/// snapshot's context ([`context_from_kdeglobals`]). A stated value the
+/// reader does not read as written is reported in `diagnostics`
+/// ([`double_click_interval`], [`unread_values`]).
 // `allow`, not `expect`, for the reason given on `context_from_kdeglobals`.
 #[cfg_attr(
     not(test),
@@ -190,6 +194,11 @@ pub(crate) fn overrides_from_kdeglobals(
     let icon_theme = icon_theme(ini).map(Arc::from);
     // The sizes are the named theme's: without a theme they are dropped with it.
     let icon_sizes = icon_sizes.filter(|_| icon_theme.is_some());
+    let (double_click_ms, mut diagnostics) = match double_click_interval(ini) {
+        Ok(interval) => (interval, Vec::new()),
+        Err(diagnostic) => (None, vec![diagnostic]),
+    };
+    diagnostics.extend(unread_values(ini));
     SystemOverrides {
         color_schemes: stated(colors)
             .map(|colors| ((scheme, Contrast::Normal), colors))
@@ -214,6 +223,8 @@ pub(crate) fn overrides_from_kdeglobals(
         icon_sizes,
         // A non-finite factor refused.
         animation_scale: animation_duration_factor(ini).filter(|value| value.is_finite()),
+        double_click_ms,
+        diagnostics,
         ..caret_blink(ini)
     }
 }
@@ -539,6 +550,231 @@ fn scheme(ini: &Ini) -> Scheme {
 fn animation_duration_factor(ini: &Ini) -> Option<f32> {
     ini.get("KDE", "AnimationDurationFactor")
         .and_then(|value| value.trim().parse::<f32>().ok())
+}
+
+/// The double-click interval `ini` states, `[KDE] DoubleClickInterval` in
+/// milliseconds, which Plasma's platform theme hands to Qt (kde-more.md K361,
+/// measured: the key absent 400, `250` 250, `900` 900 in
+/// `QStyleHints.mouseDoubleClickInterval()`; K83 names the key's source). No
+/// key states nothing (the preset's 400 applies). A whole number from 0 to
+/// 2147483647, a sign `+` and spaces around it allowed, is read as written,
+/// as Qt reads it (K361, P20: 0, 1, 100000, 2147483647, `+250`, ` 250` and
+/// `250 `). Any other value states nothing and is reported: one that is no
+/// whole number, which Qt takes as no key (`250ms`, `2.5e2` and `0x10` gave
+/// 400); a negative one, which Qt holds as it is (`-1` gave -1), an interval
+/// whose effect was not measured; and one past 2147483647, which Qt wraps
+/// into its 32-bit integer (2147483648 gave -2147483648, 4294967546 gave
+/// 250).
+fn double_click_interval(ini: &Ini) -> Result<Option<u32>, DiagnosticEntry> {
+    let Some(value) = ini.get("KDE", "DoubleClickInterval") else {
+        return Ok(None);
+    };
+    let why = match value.trim().parse::<i64>() {
+        Ok(ms) => match u32::try_from(ms) {
+            Ok(ms) if i32::try_from(ms).is_ok() => return Ok(Some(ms)),
+            _ if ms < 0 => {
+                "is negative, which Qt holds as an interval whose effect was not measured"
+            }
+            _ => "is past 2147483647, which Qt wraps into its 32-bit integer",
+        },
+        Err(_) => "is not a whole number of milliseconds",
+    };
+    Err(DiagnosticEntry::new(
+        KDEGLOBALS_SOURCE,
+        format!("[KDE] DoubleClickInterval {value:?} {why}; the double-click interval is not read"),
+    ))
+}
+
+/// The source of the diagnostics of a kdeglobals setting the reader cannot
+/// read ([`double_click_interval`], [`unread_values`]).
+const KDEGLOBALS_SOURCE: &str = "kdeglobals";
+
+/// How the reader reads a kdeglobals value, each kind as the read that takes
+/// it parses it.
+#[derive(Clone, Copy)]
+enum ValueKind {
+    /// A whole number in an `i32`, trimmed (`CursorBlinkRate`,
+    /// `kde::caret_blink`; `contrast`, [`os_colors`]).
+    Whole32,
+    /// A whole number in an `i64`, trimmed (an effect, [`state_effects`]).
+    Whole64,
+    /// A finite `f32`, trimmed ([`animation_duration_factor`], an effect's
+    /// amount, [`state_effects`]).
+    Finite32,
+    /// A finite `f64`, trimmed (`frameContrast`, [`os_colors`]).
+    Finite64,
+    /// Red, green and blue, each 0 to 255, comma-separated
+    /// (`kde::parse_rgb`, [`color`]).
+    Colour,
+    /// A KConfig boolean ([`kconfig_bool`]).
+    Bool,
+    /// A `QFont` string that states a font ([`font`]).
+    Font,
+    /// One of the words, trimmed, or empty, which states nothing
+    /// ([`text_rendering`]).
+    OneOf(&'static [&'static str]),
+}
+
+/// The four words KConfig reads as false, the last four, and their
+/// counterparts: KConfig knows only the false ones ([`kconfig_bool`] reads
+/// every other value as true); a value outside the eight is reported.
+const KCONFIG_BOOL_WORDS: [&str; 8] = ["true", "yes", "on", "1", "false", "no", "off", "0"];
+
+impl ValueKind {
+    /// Why the reader cannot read `value` as this kind, with what it does
+    /// then; `None` where it reads it.
+    fn refusal(self, value: &str) -> Option<String> {
+        let trimmed = value.trim();
+        let reads = match self {
+            Self::Whole32 => trimmed.parse::<i32>().is_ok(),
+            Self::Whole64 => trimmed.parse::<i64>().is_ok(),
+            Self::Finite32 => trimmed.parse::<f32>().is_ok_and(f32::is_finite),
+            Self::Finite64 => trimmed.parse::<f64>().is_ok_and(f64::is_finite),
+            Self::Colour => crate::kde::parse_rgb(value).is_some(),
+            Self::Bool => KCONFIG_BOOL_WORDS
+                .iter()
+                .any(|word| trimmed.eq_ignore_ascii_case(word)),
+            Self::Font => qfont_from_string(value)
+                .as_ref()
+                .and_then(font_of)
+                .is_some(),
+            Self::OneOf(words) => trimmed.is_empty() || words.contains(&trimmed),
+        };
+        if reads {
+            return None;
+        }
+        Some(match self {
+            Self::Whole32 => {
+                "is not a whole number from -2147483648 to 2147483647; it is not read".to_owned()
+            }
+            Self::Whole64 => "is not a whole number; it is not read".to_owned(),
+            Self::Finite32 | Self::Finite64 => "is not a finite number; it is not read".to_owned(),
+            Self::Colour => "is not a colour the reader reads (red, green and blue, each 0 to \
+                             255, comma-separated); it is not read"
+                .to_owned(),
+            Self::Bool => "is none of false, no, off, 0 nor their counterparts true, yes, on, \
+                           1; it is read as true, as KConfig reads every value but the four \
+                           false words"
+                .to_owned(),
+            Self::Font => "is not a QFont string that states a font; it is not read".to_owned(),
+            Self::OneOf(words) => format!("is not one of {}; it is not read", words.join(", ")),
+        })
+    }
+}
+
+/// The diagnostics of the values `ini` states that the reader does not read
+/// as written: each key [`overrides_from_kdeglobals`] reads, but
+/// `DoubleClickInterval` ([`double_click_interval`]), whose value is not of
+/// its kind ([`ValueKind`]), one entry each, in the order of the list; `[WM]`'s
+/// title bar colours where KWin takes the title bars from it
+/// ([`title_bar_source`]), and `[General] AccentColor` where the automatic
+/// switch is on ([`other_look_and_feel`]), as the reader reads them only then.
+/// A key the file does not state, and a string the reader takes as written
+/// (a theme's or a scheme's name), is not checked.
+fn unread_values(ini: &Ini) -> Vec<DiagnosticEntry> {
+    const HINT_STYLES: &[&str] = &["hintnone", "hintslight", "hintmedium", "hintfull"];
+    const SUBPIXEL_ORDERS: &[&str] = &["none", "rgb", "bgr", "vrgb", "vbgr"];
+    const EFFECT_KEYS: [(&str, ValueKind); 8] = [
+        ("Enable", ValueKind::Bool),
+        ("IntensityEffect", ValueKind::Whole64),
+        ("IntensityAmount", ValueKind::Finite32),
+        ("ColorEffect", ValueKind::Whole64),
+        ("ColorAmount", ValueKind::Finite32),
+        ("Color", ValueKind::Colour),
+        ("ContrastEffect", ValueKind::Whole64),
+        ("ContrastAmount", ValueKind::Finite32),
+    ];
+    let mut keys: Vec<(&str, &str, ValueKind)> = vec![
+        ("KDE", "CursorBlinkRate", ValueKind::Whole32),
+        ("KDE", "AnimationDurationFactor", ValueKind::Finite32),
+        ("KDE", "contrast", ValueKind::Whole32),
+        ("KDE", "frameContrast", ValueKind::Finite64),
+        ("KDE", "AutomaticLookAndFeel", ValueKind::Bool),
+        ("General", "XftAntialias", ValueKind::Bool),
+        ("General", "XftHintStyle", ValueKind::OneOf(HINT_STYLES)),
+        ("General", "XftSubPixel", ValueKind::OneOf(SUBPIXEL_ORDERS)),
+        ("General", "font", ValueKind::Font),
+        ("General", "fixed", ValueKind::Font),
+        ("General", "smallestReadableFont", ValueKind::Font),
+        ("General", "menuFont", ValueKind::Font),
+        ("General", "toolBarFont", ValueKind::Font),
+        ("WM", "activeFont", ValueKind::Font),
+        ("WM", "frame", ValueKind::Colour),
+        ("WM", "inactiveFrame", ValueKind::Colour),
+        (
+            "ColorEffects:Inactive",
+            "ChangeSelectionColor",
+            ValueKind::Bool,
+        ),
+    ];
+    const PAIR: &[&str] = &["BackgroundNormal", "ForegroundNormal"];
+    const DECORATIONS: &[&str] = &[
+        "BackgroundNormal",
+        "ForegroundNormal",
+        "ForegroundInactive",
+        "BackgroundAlternate",
+        "DecorationFocus",
+        "DecorationHover",
+    ];
+    for (section, set_keys) in [
+        (WINDOW, DECORATIONS),
+        (
+            WINDOW,
+            &[
+                "ForegroundNegative",
+                "ForegroundNeutral",
+                "ForegroundPositive",
+                "ForegroundActive",
+            ][..],
+        ),
+        ("Colors:View", DECORATIONS),
+        ("Colors:View", &["ForegroundLink", "ForegroundVisited"][..]),
+        (HEADER, PAIR),
+        (HEADER_INACTIVE, PAIR),
+        ("Colors:Tooltip", PAIR),
+        ("Colors:Button", PAIR),
+        ("Colors:Button", &["DecorationHover"][..]),
+        ("Colors:Selection", PAIR),
+    ] {
+        keys.extend(
+            set_keys
+                .iter()
+                .map(|key| (section, *key, ValueKind::Colour)),
+        );
+    }
+    if title_bar_source(ini) == TitleBarSource::Window {
+        keys.extend(
+            PAIR.iter()
+                .map(|key| (WINDOW_INACTIVE, *key, ValueKind::Colour)),
+        );
+    }
+    for section in ["ColorEffects:Inactive", "ColorEffects:Disabled"] {
+        keys.extend(EFFECT_KEYS.map(|(key, kind)| (section, key, kind)));
+    }
+    if title_bar_source(ini) == TitleBarSource::Wm {
+        keys.extend(
+            [
+                "activeBackground",
+                "activeForeground",
+                "inactiveBackground",
+                "inactiveForeground",
+            ]
+            .map(|key| ("WM", key, ValueKind::Colour)),
+        );
+    }
+    if other_look_and_feel(ini).is_some() {
+        keys.push(("General", "AccentColor", ValueKind::Colour));
+    }
+    keys.into_iter()
+        .filter_map(|(section, key, kind)| {
+            let value = ini.get(section, key)?;
+            let why = kind.refusal(&value)?;
+            Some(DiagnosticEntry::new(
+                KDEGLOBALS_SOURCE,
+                format!("[{section}] {key} {value:?} {why}"),
+            ))
+        })
+        .collect()
 }
 
 /// The font rendering `ini` states in `[General]`, where Plasma's font
@@ -1202,26 +1438,54 @@ fn system_line_metrics(
 enum EmbeddedBitmaps {
     /// None.
     Absent,
-    /// An `EBLC` table's, with these strikes.
+    /// An `EBLC` table's, or a `bloc` table's beside `bdat`, with these
+    /// strikes.
     Strikes(Vec<StrikeLineMetrics>),
-    /// A `CBLC` or `bdat` table's, for which what FreeType does was not
-    /// measured.
-    Unmeasured,
+    /// A `CBLC` table's, with these strikes, in order of size
+    /// ([`cblc_strikes`]).
+    ColorStrikes(Vec<StrikeLineMetrics>),
+    /// Of a kind for which what FreeType does was not measured: the cause.
+    Unmeasured(&'static str),
 }
 
 /// The embedded bitmaps of a face whose tables `table` gives, which it has
 /// as Qt tells them: an `EBLC`, `CBLC` or `bdat` table that is not empty
 /// (`QFontEngine::initializeHeightMetrics` at qtbase v6.12.1 tests
 /// `!getSfntTable(…).isEmpty()`), so a table of no bytes counts as absent.
+/// A `CBLC` table's strikes, beside an `EBLC` table or not, where the table
+/// lists them in rising order of size and each is of the kind measured
+/// ([`cblc_strikes`]); a `bdat` table's from its `bloc` table, read as an
+/// `EBLC` table, where the face has no `EBLC` table (kde-more.md K321 and
+/// K352, measured: each as the face's line, the `bdat` face's as the same
+/// face's with `EBLC` and `EBDT`, `CBLC` strikes with gaps between their
+/// sizes too). Not measured, so of none: a `CBLC` table with no strike, with
+/// a strike of two sizes, of an ascender not above 0 or a descender above 0,
+/// with two strikes of one size, its strikes out of order, or fewer whole
+/// records than it counts; a `bdat` table without `bloc` or beside `EBLC`.
+/// A real colour face of several strikes,
+/// and PNG strikes in one, were not measured and are read by the same rule
+/// (FaceLineMetrics::color_strikes).
 #[cfg(any(test, feature = "system-fonts"))]
 fn embedded_bitmaps<'a>(table: impl Fn(&[u8; 4]) -> Option<&'a [u8]>) -> EmbeddedBitmaps {
     let stated = |tag| table(tag).filter(|bytes| !bytes.is_empty());
-    if stated(b"CBLC").or_else(|| stated(b"bdat")).is_some() {
-        return EmbeddedBitmaps::Unmeasured;
+    if let Some(cblc) = stated(b"CBLC") {
+        return cblc_strikes(cblc).map_or_else(EmbeddedBitmaps::Unmeasured, |strikes| {
+            EmbeddedBitmaps::ColorStrikes(strikes)
+        });
     }
-    stated(b"EBLC").map_or(EmbeddedBitmaps::Absent, |eblc| {
-        EmbeddedBitmaps::Strikes(eblc_strikes(eblc))
-    })
+    match (stated(b"bdat"), stated(b"EBLC")) {
+        (Some(_), Some(_)) => EmbeddedBitmaps::Unmeasured(
+            "the face has embedded bitmaps in a `bdat` and an `EBLC` table",
+        ),
+        (Some(_), None) => stated(b"bloc").map_or(
+            EmbeddedBitmaps::Unmeasured(
+                "the face has embedded bitmaps in a `bdat` table without `bloc`",
+            ),
+            |bloc| EmbeddedBitmaps::Strikes(eblc_strikes(bloc)),
+        ),
+        (None, Some(eblc)) => EmbeddedBitmaps::Strikes(eblc_strikes(eblc)),
+        (None, None) => EmbeddedBitmaps::Absent,
+    }
 }
 
 /// The horizontal line metrics of the strikes of an `EBLC` table that have
@@ -1233,29 +1497,88 @@ fn embedded_bitmaps<'a>(table: impl Fn(&[u8; 4]) -> Option<&'a [u8]>) -> Embedde
 /// A record the table does not hold whole ends the list.
 #[cfg(any(test, feature = "system-fonts"))]
 fn eblc_strikes(eblc: &[u8]) -> Vec<StrikeLineMetrics> {
-    const HEADER: usize = 8;
-    const RECORD: usize = 48;
-    let count = eblc
-        .get(4..8)
-        .and_then(|bytes| bytes.try_into().ok())
-        .map(u32::from_be_bytes)
-        .and_then(|count| usize::try_from(count).ok());
-    let records = eblc
-        .get(HEADER..)
-        .into_iter()
-        .flat_map(|records| records.as_chunks::<RECORD>().0);
-    count
-        .map(|count| records.take(count))
+    bitmap_size_records(eblc)
         .into_iter()
         .flatten()
-        .filter_map(|record| {
-            let signed = |at: usize| record.get(at).map(|byte| i32::from(byte.cast_signed()));
-            let (ascender, descender) = (signed(16)?, signed(17)?);
-            let (ppem_x, ppem_y) = (*record.get(44)?, *record.get(45)?);
-            (ppem_x == ppem_y && ascender > descender)
-                .then(|| StrikeLineMetrics::new(ppem_x, ascender, descender.saturating_neg()))
+        .map_while(|record| record)
+        .filter(|&(ascender, descender, ppem_x, ppem_y)| ppem_x == ppem_y && ascender > descender)
+        .map(|(ascender, descender, ppem, _)| {
+            StrikeLineMetrics::new(ppem, ascender, descender.saturating_neg())
         })
         .collect()
+}
+
+/// The strikes of a `CBLC` table (laid out as an `EBLC` table's, [`eblc_strikes`]), each
+/// record as it stands: the ones kde-more.md K321 and K352 measured, every strike of one size
+/// in both directions, its ascender above 0 and its descender below 0 (a descender of 0 is read
+/// by the same rule, not measured: every measured one is -1 to -27), their sizes rising
+/// strictly in the table's own order, and every record the table counts held whole. Else the
+/// cause: a table that counts no strike, or holds fewer whole records than it counts; a strike
+/// of two sizes, or with an ascender or a descender of the other sign; two strikes of one size,
+/// or strikes out of order. A strike that is dropped changes which strike FreeType takes at the
+/// sizes below it, so none is.
+#[cfg(any(test, feature = "system-fonts"))]
+fn cblc_strikes(cblc: &[u8]) -> Result<Vec<StrikeLineMetrics>, &'static str> {
+    const NONE: &str = "the face has colour bitmaps with no strike";
+    let records = bitmap_size_records(cblc).ok_or(NONE)?;
+    let mut strikes: Vec<StrikeLineMetrics> = Vec::new();
+    for record in records {
+        let (ascender, descender, ppem_x, ppem_y) = record
+            .ok_or("the face has colour bitmaps whose table holds fewer strikes than it counts")?;
+        if ppem_x != ppem_y {
+            return Err("the face has colour bitmaps with a strike of two sizes");
+        }
+        if ascender <= 0 || descender > 0 {
+            return Err(
+                "the face has colour bitmaps with a strike whose ascender is not above 0 or \
+                 whose descender is above 0",
+            );
+        }
+        match strikes.last() {
+            Some(last) if last.ppem == ppem_x => {
+                return Err("the face has colour bitmaps with two strikes of one size");
+            }
+            Some(last) if last.ppem > ppem_x => {
+                return Err("the face has colour bitmaps whose strikes are not in order of size");
+            }
+            _ => {}
+        }
+        strikes.push(StrikeLineMetrics::new(
+            ppem_x,
+            ascender,
+            descender.saturating_neg(),
+        ));
+    }
+    if strikes.is_empty() {
+        return Err(NONE);
+    }
+    Ok(strikes)
+}
+
+/// The `BitmapSize` records an `EBLC` (or `CBLC`, `bloc`) table counts, each its horizontal
+/// `ascender` and `descender` (at 16 and 17) and its `ppemX` and `ppemY` (at 44 and 45), or
+/// `None` for each the table does not hold whole, so the list is as long as the count; `None`
+/// where the table holds no count (OpenType, "EBLC": the number of strikes at 4, then from 8
+/// one record of 48 bytes each).
+#[cfg(any(test, feature = "system-fonts"))]
+fn bitmap_size_records(table: &[u8]) -> Option<impl Iterator<Item = Option<(i32, i32, u8, u8)>>> {
+    const HEADER: usize = 8;
+    const RECORD: usize = 48;
+    let count = table
+        .get(4..8)
+        .and_then(|bytes| bytes.try_into().ok())
+        .map(u32::from_be_bytes)?;
+    let mut whole = table
+        .get(HEADER..)
+        .unwrap_or_default()
+        .as_chunks::<RECORD>()
+        .0
+        .iter();
+    Some((0..count).map(move |_| {
+        let record = whole.next()?;
+        let signed = |at: usize| record.get(at).map(|byte| i32::from(byte.cast_signed()));
+        Some((signed(16)?, signed(17)?, *record.get(44)?, *record.get(45)?))
+    }))
 }
 
 /// A face's line metrics from its `head`, `hhea` and OS/2 tables, as Qt
@@ -1268,11 +1591,15 @@ fn eblc_strikes(eblc: &[u8]) -> Vec<StrikeLineMetrics> {
 /// is the one beside the pair taken, `hhea`'s `lineGap` or OS/2's
 /// `sTypoLineGap`, and 0 with the win pair. A face with embedded bitmaps
 /// (`bitmaps`) keeps FreeType's own metrics in Qt: there `hhea`'s values
-/// with the strikes of its `EBLC` table, where OS/2 has no
-/// `USE_TYPO_METRICS` (design run 15, Q1, measured on three such faces). Else
-/// the cause there are none: bitmaps of the kinds that were not measured,
-/// neither table with a pair (FreeType's metrics again), a pair that sums to
-/// 0 or less, and no units per em in `head`, or 0.
+/// with the strikes of its `EBLC` (or `bloc`) table (design run 15, Q1,
+/// measured on three such faces); OS/2's typo values and typo line gap in
+/// their place where `fsSelection` has `USE_TYPO_METRICS` or `hhea`'s
+/// ascender and descender are 0 and 0 (kde-more.md K321, measured); and
+/// with colour strikes, the pair Qt takes from the tables with the strikes,
+/// whose line replaces theirs ([`super::FaceLineMetrics::color_strikes`],
+/// K321). Else the cause there are none: bitmaps of the kinds that were not
+/// measured, such a face with no typo pair to take, neither table with a
+/// pair, a pair that sums to 0 or less, and no units per em in `head`, or 0.
 #[cfg(any(test, feature = "system-fonts"))]
 fn qt_line_metrics(
     head: Option<&[u8]>,
@@ -1297,25 +1624,35 @@ fn qt_line_metrics(
         let descender = signed(t, 6)?;
         pair(signed(t, 4)?, descender.saturating_neg(), signed(t, 8)?)
     });
-    let from_os2 = os2.filter(|t| t.len() >= 78).and_then(|t| {
+    let whole_os2 = os2.filter(|t| t.len() >= 78);
+    let from_typo = whole_os2.and_then(|t| {
+        let descender = signed(t, 70)?;
+        pair(signed(t, 68)?, descender.saturating_neg(), signed(t, 72)?)
+    });
+    let from_os2 = whole_os2.and_then(|t| {
         if uses_typo(t) {
-            let descender = signed(t, 70)?;
-            pair(signed(t, 68)?, descender.saturating_neg(), signed(t, 72)?)
+            from_typo.clone()
         } else {
             pair(i32::from(be_u16(t, 74)?), i32::from(be_u16(t, 76)?), 0)
         }
     });
+    let hhea_zero = hhea
+        .filter(|t| t.len() >= 10)
+        .is_some_and(|t| signed(t, 4) == Some(0) && signed(t, 6) == Some(0));
     let taken = match bitmaps {
         EmbeddedBitmaps::Absent => from_os2.or(from_hhea),
-        EmbeddedBitmaps::Strikes(_) if os2.is_some_and(uses_typo) => {
-            return Err("the face has embedded bitmaps and takes OS/2's typo metrics");
-        }
+        EmbeddedBitmaps::Strikes(strikes) if os2.is_some_and(uses_typo) || hhea_zero => Some(
+            from_typo
+                .ok_or("the face has embedded bitmaps and no typo pair FreeType can take")?
+                .with_freetype_strikes(strikes.as_slice()),
+        ),
         EmbeddedBitmaps::Strikes(strikes) => {
             from_hhea.map(|metrics| metrics.with_freetype_strikes(strikes.as_slice()))
         }
-        EmbeddedBitmaps::Unmeasured => {
-            return Err("the face has embedded bitmaps in a `CBLC` or `bdat` table");
-        }
+        EmbeddedBitmaps::ColorStrikes(strikes) => from_os2
+            .or(from_hhea)
+            .map(|metrics| metrics.with_color_strikes(strikes.as_slice())),
+        EmbeddedBitmaps::Unmeasured(cause) => return Err(cause),
     };
     taken
         .filter(|metrics| metrics.ascent.saturating_add(metrics.descent) > 0)

@@ -4,6 +4,8 @@
 //! strings in Noto Sans and 25 002 in Fira Mono), its natural width,
 //! `QFontMetrics::size(Qt::TextShowMnemonic, text).width()` (K257; 64 692 widths in Noto Sans and
 //! 8 100 in Fira Mono), and the space's advance, `QFontMetrics::horizontalAdvance(u' ')` (K258).
+//! Both widths were also measured in Adwaita Sans, a face with variation axes, at its default
+//! instance (M45, K323: [`TextWidthFace::at_default_instance`]).
 //!
 //! All lengths are integers in 1/64 px (26.6 fixed point), each step rounded as FreeType and
 //! HarfBuzz round it.
@@ -14,11 +16,13 @@ mod gsub;
 
 use std::borrow::Cow;
 use std::fmt;
+use std::ops::Range;
 use std::sync::{Arc, OnceLock};
 
 use ttf_parser::{Face, GlyphId, Tag};
 use unicode_general_category::{GeneralCategory, get_general_category};
 
+use crate::FontStyle;
 use autofit::Coverage;
 use glyf::{Load, Outlines};
 
@@ -104,13 +108,23 @@ pub fn units_per_em(face: &[u8], index: u32) -> Option<u16> {
 /// Two adjustments the shaper made to one glyph's advance come here as one sum, rounded once,
 /// where HarfBuzz rounds each: at most 1/64 px apart, and met in none of the measured texts.
 ///
+/// The text is taken as one item: Qt boxes a text item by item, and a text it splits into
+/// several (of more than one script, or holding a run of another direction) is
+/// [`qt_bounding_width_items`]'s, whose rule this is for one item. A text holding a bidi control
+/// is such a text: Qt lays out U+200F as an item of its own, the space glyph at no advance, and
+/// the characters after it in another, so that "a", U+200F, "b" in Noto Sans Regular is 13, 14
+/// and 20 px wide at 12, 13 and 18 px, which the three items give and one item does not (M45,
+/// K323); other bidi controls than U+200F and U+200E were not measured.
+///
 /// `None` where the rule cannot be followed: a face that does not parse, whose table
 /// directory's tags do not rise strictly (FreeType and the reader here could find different
-/// tables in it), has no `glyf` and `loca` tables (an outline the measurement did not cover),
-/// or has variation axes (`fvar`: FreeType's varied outlines and advances are rounded in steps
-/// this does not follow, and whether it reads a face as varied at all depends on how Qt opens
-/// it); a size that does not round to a positive number of pixels FreeType can hold (an
-/// `FT_UShort`) or a `scale` that is not a positive number; a glyph `0` (`.notdef`, a character
+/// tables in it), has no `glyf` and `loca` tables (an outline the measurement did not cover: in
+/// Source Han Sans CN, a CFF face, the rule misses Qt's width by 1 px in 6 of 15, K323), or
+/// has variation axes (`fvar`: FreeType's varied outlines and advances are rounded in steps this
+/// does not follow, and whether it reads a face as varied at all depends on how Qt opens it; a
+/// face drawn at its default instance is [`TextWidthFace::at_default_instance`]'s); a size that
+/// does not round to a positive number of pixels FreeType can hold (an `FT_UShort`) or a `scale`
+/// that is not a positive number; a glyph `0` (`.notdef`, a character
 /// the face lacks) or an id beyond the face's glyphs; a glyph with an advance whose advance is
 /// not in `hmtx`, whose outline FreeType would read differently or refuse (a `loca` entry
 /// missing, running backwards or past `glyf`'s end; glyph data that does not read; a component
@@ -139,6 +153,222 @@ pub fn qt_bounding_width(
     TextWidthFace::new(face, index)?.qt_bounding_width(size_px, scale, glyphs)
 }
 
+/// The width of a shaped text KDE's Qt lays out as several items,
+/// `QFontMetrics::boundingRect(text).width()`, in whole pixels (K251, K323; M45).
+///
+/// Qt boxes a text item by item: each item's own width is [`qt_bounding_width`]'s rule on its
+/// glyphs alone, its pens counted from its start (the pen of its first glyph) and rounded up to
+/// a whole pixel from there, its right end less its left end, not rounded; the text's width is
+/// the greatest of each item's start plus its own width, rounded to a whole pixel, halves up
+/// (measured: Qt's float rect, `QFontMetricsF::boundingRect`, exactly that for 42 texts of
+/// Latin, Greek and Cyrillic in Noto Sans Regular, Bold and Italic at 12, 13 and 18 px, 378 of
+/// 378 at each of scales 1 and 1.25, from Qt's own pens and glyph boxes; "Echo Ελλάδα" is 77 px
+/// at 13 px where one item gives 76, and 67 in Italic at 12 px where one item gives 68). The
+/// greatest, not the last item's: in 10 of those widths at each scale an earlier item reaches
+/// further.
+///
+/// `items` are the text's items in visual order, each its glyphs as the shaper laid them out in
+/// the face at `index` in `face`, in visual order, in font units; `size_px` and `scale` as for
+/// [`qt_bounding_width`]. [`qt_text_items`] gives the items of a text where Qt's split was
+/// measured, and `None` elsewhere. The caller shapes each item alone, as Qt does, so that no
+/// kerning pair spans two items, and gives U+200F and U+200E the space glyph at no advance, as
+/// Qt lays them out. Not measured: right-to-left text, other bidi controls, and a text that falls
+/// back to another face for a character (each run of a face is an item of another face, which
+/// this does not take). An item of no glyph with an advance adds nothing; a text of none is `0`
+/// wide.
+///
+/// `None` where [`qt_bounding_width`] would refuse the face, the size, the `scale` or a glyph of
+/// any item; a sum beyond `i64` or a width beyond `u32`. This reads the face anew on each call: a
+/// caller measuring more than one text in a face keeps a [`TextWidthFace`] for it.
+#[must_use]
+pub fn qt_bounding_width_items<I: IntoIterator<Item = ShapedGlyph>>(
+    face: &[u8],
+    index: u32,
+    size_px: f32,
+    scale: f32,
+    items: impl IntoIterator<Item = I>,
+) -> Option<u32> {
+    TextWidthFace::new(face, index)?.qt_bounding_width_items(size_px, scale, items)
+}
+
+/// The items KDE's Qt lays a text out in, as [`qt_bounding_width_items`] takes them: each a
+/// range of bytes of `text`, in the text's order, which for the texts this answers is the
+/// visual order (M45, K323).
+///
+/// Only what Qt was measured to split: the letters of Latin, Greek and Cyrillic (Latin's in
+/// U+0041 to U+005A, U+0061 to U+007A, U+00C0 to U+02AF and U+1E00 to U+1EFF; Greek's in U+0370
+/// to U+03FF but Coptic's U+03E2 to U+03EF and U+0374, and in U+1F00 to U+1FFF, and U+0384;
+/// Cyrillic's in U+0400 to U+052F), a new item where the script of the letters changes; the
+/// space U+0020, the digits and the punctuation of ASCII join the item before them, those at the
+/// text's start the item of its first letter (measured between two scripts: the space, `! ( ) ,
+/// .` and the digits 1 and 2; that split gave Qt's widths, 378 of 378 at each of scales 1 and
+/// 1.25, where joining them to the item after them or making them an item of their own missed, in
+/// `'Echo, Ελλάδα!'`, `'Ελλάδα (Echo)'`, `'12 Ελλάδα'` and `'Ελλάδα 12'` among others; the rest
+/// of ASCII's punctuation is taken by its class); the symbols `$ + < = > ^ | ~` and U+2026 in a
+/// text of one item (K251, `tests/fixtures/qt-bounding-width.txt`: each of its 1198 texts, of one
+/// script at most, one item); a combining mark of U+0300 to U+036F joins the item before it
+/// (K251's Fira Mono fixture, `tests/fixtures/qt-bounding-width-fira.txt`: 167 of its texts, each
+/// of one script, hold such a mark with a letter after it, each, taken as one item, as wide as Qt
+/// measured it: a mark does not split a script's item; that it joins the item before it where the
+/// script changes after it is the rule, not measured); a modifier
+/// letter of U+02B0 to U+02FF joins a Latin item (measured: "f", U+02B9, one item; Latin or of no
+/// script, it would join one either way); U+200E splits nothing, joining the item it stands in;
+/// and U+200F, after an item that holds a letter, is an item of its own, the characters after it
+/// a new one (`'a\u{200f}b'`, `'a\u{200e}b\u{200f}'`, `'ab\u{200f}cd'`, `'Wolf\u{200f} Wolf'`,
+/// `'Echo\u{200f}Ελλάδα'`). A text of no letter is one item; a text of no character none.
+///
+/// `None` for what was not measured: a character of any other script (kana and Han among them),
+/// another symbol, space or digit; a symbol in a text of more than one item; a bidi control other
+/// than U+200E and U+200F; a mark or a U+200E where no item stands before it (at the text's
+/// start, or after a U+200F); a U+200F whose item before it holds no letter (at the text's start,
+/// or after a space, digit or punctuation alone); a modifier letter in an item not Latin; after a
+/// U+200F, before the next letter, any character but U+0020 (`'a\u{200f}1b'`, `'a\u{200f}-b'`);
+/// and a U+0020 after a U+200F where the letter after it is of another script than the item
+/// before the U+200F, or where no letter follows it (`'Echo\u{200f} Ελλάδα'`).
+///
+/// Two things the caller does that this does not see: each item is shaped alone, as Qt shapes it,
+/// so that no kerning pair spans two items (shaping the whole text and cutting its glyphs at the
+/// items' bounds carries an adjustment across a cut); and U+200F and U+200E are given the space
+/// glyph at no advance, as Qt lays them out (the measured fixture's glyphs,
+/// `tests/fixtures/qt-bounding-width-items.txt`): a shaper that gives either an advance, or its own
+/// glyph, makes an item Qt does not.
+#[must_use]
+pub fn qt_text_items(text: &str) -> Option<Vec<Range<usize>>> {
+    let mut items = Vec::new();
+    let mut open: Option<(usize, Option<Script>)> = None;
+    let mut after_rtl_mark: Option<Option<Script>> = None;
+    let mut symbol = false;
+    for (at, c) in text.char_indices() {
+        let kind = ItemChar::of(c)?;
+        if matches!(kind, ItemChar::Symbol) {
+            symbol = true;
+        }
+        match kind {
+            ItemChar::Letter(script) => {
+                match open {
+                    Some((start, Some(own))) if own != script => {
+                        items.push(start..at);
+                        open = Some((at, Some(script)));
+                    }
+                    Some((_, Some(_))) => {}
+                    Some((start, None)) => {
+                        if after_rtl_mark.is_some_and(|before| before != Some(script)) {
+                            return None;
+                        }
+                        open = Some((start, Some(script)));
+                    }
+                    None => open = Some((at, Some(script))),
+                }
+                after_rtl_mark = None;
+            }
+            ItemChar::Neutral | ItemChar::Symbol => {
+                if after_rtl_mark.is_some() && c != ' ' {
+                    return None;
+                }
+                if open.is_none() {
+                    open = Some((at, None));
+                }
+            }
+            ItemChar::Joining => {
+                if after_rtl_mark.is_some() {
+                    return None;
+                }
+                open?;
+            }
+            ItemChar::Modifier => {
+                if !matches!(open, Some((_, Some(Script::Latin)))) {
+                    return None;
+                }
+            }
+            ItemChar::RightToLeftMark => {
+                let (start, script) = open.take()?;
+                script?;
+                items.push(start..at);
+                items.push(at..at.checked_add(c.len_utf8())?);
+                after_rtl_mark = Some(script);
+            }
+        }
+    }
+    if let Some((start, script)) = open {
+        if script.is_none() && after_rtl_mark.is_some() {
+            return None;
+        }
+        items.push(start..text.len());
+    }
+    if symbol && items.len() > 1 {
+        return None;
+    }
+    Some(items)
+}
+
+/// The scripts whose letters [`qt_text_items`] tells apart.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Script {
+    Latin,
+    Greek,
+    Cyrillic,
+}
+
+/// What a character is to [`qt_text_items`].
+enum ItemChar {
+    /// A letter of a script, or U+0384.
+    Letter(Script),
+    /// The space U+0020, an ASCII digit or ASCII punctuation.
+    Neutral,
+    /// A symbol K251 measured inside a text of one item: `$ + < = > ^ | ~` and U+2026.
+    Symbol,
+    /// A combining mark of U+0300 to U+036F, or U+200E.
+    Joining,
+    /// A modifier letter of U+02B0 to U+02FF.
+    Modifier,
+    /// U+200F.
+    RightToLeftMark,
+}
+
+impl ItemChar {
+    /// `c`'s kind, `None` for a character [`qt_text_items`] was not measured on.
+    fn of(c: char) -> Option<Self> {
+        let letter = matches!(
+            get_general_category(c),
+            GeneralCategory::UppercaseLetter
+                | GeneralCategory::LowercaseLetter
+                | GeneralCategory::TitlecaseLetter
+                | GeneralCategory::ModifierLetter
+                | GeneralCategory::OtherLetter
+        );
+        Some(match c {
+            '\u{200e}' | '\u{300}'..='\u{36f}' => Self::Joining,
+            '\u{200f}' => Self::RightToLeftMark,
+            ' ' | '0'..='9' => Self::Neutral,
+            '$' | '+' | '<' | '=' | '>' | '^' | '|' | '~' | '\u{2026}' => Self::Symbol,
+            '\u{384}' => Self::Letter(Script::Greek),
+            _ if c.is_ascii_punctuation()
+                && matches!(
+                    get_general_category(c),
+                    GeneralCategory::ConnectorPunctuation
+                        | GeneralCategory::DashPunctuation
+                        | GeneralCategory::OpenPunctuation
+                        | GeneralCategory::ClosePunctuation
+                        | GeneralCategory::InitialPunctuation
+                        | GeneralCategory::FinalPunctuation
+                        | GeneralCategory::OtherPunctuation
+                ) =>
+            {
+                Self::Neutral
+            }
+            _ if !letter => return None,
+            'A'..='Z' | 'a'..='z' | '\u{c0}'..='\u{2af}' | '\u{1e00}'..='\u{1eff}' => {
+                Self::Letter(Script::Latin)
+            }
+            '\u{2b0}'..='\u{2ff}' => Self::Modifier,
+            '\u{374}' | '\u{3e2}'..='\u{3ef}' => return None,
+            '\u{370}'..='\u{3ff}' | '\u{1f00}'..='\u{1fff}' => Self::Letter(Script::Greek),
+            '\u{400}'..='\u{52f}' => Self::Letter(Script::Cyrillic),
+            _ => return None,
+        })
+    }
+}
+
 /// The natural width KDE's Qt gives a shaped text, `QFontMetrics::size(Qt::TextShowMnemonic,
 /// text).width()`, in whole pixels (K257): the width by which a tab and a text-only tool button
 /// size their label (a tab `max(80, W + 16)` wide under Breeze, a text-only tool button
@@ -150,7 +380,10 @@ pub fn qt_bounding_width(
 /// The text is taken as Qt lays out one line of one script, left to right: a text that holds,
 /// before its end, a tab, a form feed, a carriage return, a line break or a line or paragraph
 /// separator (which this does not see), mixes scripts, runs right to left or falls back to
-/// another face for a character is not what was measured.
+/// another face for a character is not what was measured. A bidi control before the end adds no
+/// advance where the shaper gives its glyph none, as Qt gives U+200F the space glyph at no
+/// advance: so "a", U+200F, "b" in Noto Sans Regular is Qt's 15, 16 and 22 px at 12, 13 and 18
+/// px (M45, K323); a text that ends in one is refused (general category Cf, below).
 ///
 /// `last` is how the text ends, which Qt reads from the text, not the glyphs (K263): the first
 /// character of the text's last cluster, the characters the shaper made the last glyphs of (with
@@ -188,8 +421,10 @@ pub fn qt_bounding_width(
 /// the glyphs before it are not boxed, and their filing does not matter.
 ///
 /// `None` where [`qt_bounding_width`] refuses the face, the size or the `scale`, or a glyph of
-/// the text for any reason but its filing; at a `scale` of `1`, as above; a sum beyond `i64` or a
-/// width beyond `u32`. Whatever the glyphs, where `last` is U+0009 or U+000D, whose width the
+/// the text for any reason but its filing (a CFF face among them: in Source Han Sans CN this rule
+/// gave Qt's width in 15 of 15, K323, but its overhang is the last glyph's box, which
+/// [`qt_bounding_width`] misses there in 6 of 15); at a `scale` of `1`, as above; a sum beyond
+/// `i64` or a width beyond `u32`. Whatever the glyphs, where `last` is U+0009 or U+000D, whose width the
 /// glyphs do not show; U+000C or U+2029, which Qt gives no width, where the glyphs do not show
 /// which glyph is theirs (a mark the shaper joined to them may follow it); of general category Cf
 /// (U+00AD, U+200B, U+200C, U+2060, U+FEFF, U+180E among them), by its category: Qt holds the
@@ -234,6 +469,102 @@ pub fn qt_natural_width(
 #[must_use]
 pub fn qt_space_advance(face: &[u8], index: u32, size_px: f32, space: u16) -> Option<u32> {
     TextWidthFace::new(face, index)?.qt_space_advance(size_px, space)
+}
+
+/// The advance of a shaped text as KDE's Qt gives it, `QFontMetricsF::horizontalAdvance(text)`,
+/// in 1/64 logical px, not rounded to a pixel (K350): the sum [`qt_natural_width`] takes before
+/// it adds the overhang, each glyph's own advance scaled as FreeType scales it (its linear
+/// advance, cut to 1/64 px) with the shaper's adjustment; a glyph of no advance (a mark) adds
+/// nothing. The pen of a centred text stands on it ([`qt_centred_pen_x`]). It is the logical
+/// advance, the same at every device-pixel ratio (Qt reads the design metrics where it hints
+/// light or not at all), not the advance of the font at the device size; Noto Sans at 9 pt
+/// (12 px) gives "H" 569, "Ok" 1009, "Apply" 2023 and "First" 1557.
+///
+/// `glyphs` and `size_px` as for [`qt_bounding_width`]. `None` where [`qt_bounding_width`]
+/// refuses the face or the size, or would refuse a glyph of the text at a ratio other than `1`;
+/// a sum beyond `u32` or below 0.
+#[must_use]
+pub fn qt_advance(
+    face: &[u8],
+    index: u32,
+    size_px: f32,
+    glyphs: impl IntoIterator<Item = ShapedGlyph>,
+) -> Option<u32> {
+    TextWidthFace::new(face, index)?.qt_advance(size_px, glyphs)
+}
+
+/// Where KDE's Qt starts the pen of a line of text it centres across a box, in logical px:
+/// `box_x + floor((width × 64 − advance) / 2) / 64`, `box_x` and `width` the box's left edge and
+/// width in logical px, `advance` the text's logical advance in 1/64 px ([`qt_advance`])
+/// (`qt_format_text`'s `xoff`; kde-more.md K188, K325, K350, measured 2026-12-23 at scales 1,
+/// 1.25, 1.5 and 2, 280 of 280 at each: Noto Sans 7 to 14 pt and Hack 9 and 10 pt in a `QLabel`
+/// centred, a `QPushButton` without an icon and a `QTabBar` tab).
+///
+/// The lengths are logical: a connector multiplies the pen by the scale. It takes neither the
+/// floor in device pixels (219 of 280 at 1.25, 245 at 1.5, up to 95 px of a text differing) nor
+/// the advance of the font at the device size. The floor lies below what a pixel shows: the
+/// centre not floored, `box_x + (width − advance / 64) / 2`, draws the same pixels. A text wider
+/// than its box starts left of it, the floor taken toward minus infinity (`qt_centred_pen_x(0.0,
+/// 10.0, 1001)` is −2.828125): not measured, none of the 280 texts being wider. A `width` that is
+/// not a number gives a pen that is not one.
+#[must_use]
+pub fn qt_centred_pen_x(box_x: f32, width: f32, advance: u32) -> f32 {
+    let offset = ((f64::from(width) * 64.0 - f64::from(advance)) / 2.0).floor() / 64.0;
+    (f64::from(box_x) + offset) as f32
+}
+
+/// Where KDE's Qt lays the icon and starts the pen of a `QPushButton` with an icon and a text,
+/// each from the button's left edge, in logical px (K350): the content `icon + gap + Te` wide is
+/// centred on whole pixels, `icon_x = floor((width − icon − gap − Te) / 2)`, `Te` the text's
+/// natural width `natural_width` ([`qt_natural_width`]) made even upwards, and the text is
+/// centred in the `Te` wide rect `gap` right of the icon as [`qt_centred_pen_x`] centres it:
+/// `pen = icon_x + icon + gap + floor((Te × 64 − advance) / 2) / 64`, `advance` the text's
+/// logical advance in 1/64 px ([`qt_advance`]). The pair is `(icon_x, pen)`.
+///
+/// Measured 2026-12-23 with a 16 px icon and a gap of 4, left to right, in buttons 80 to 83 and
+/// 100 wide: 200 of 200 at scales 1, 1.25, 1.5 and 2 (Noto Sans 7 to 14 pt, Hack 9 and 10 pt);
+/// other icon sizes and gaps, and right to left, not measured. So whether Qt makes `Te` even or
+/// the whole content `icon + gap + natural_width`, which agree where `icon + gap` is even as
+/// `16 + 4` is, is not known where it is odd: this makes `Te` even. A text wider than the button
+/// starts its content left of it, as [`qt_centred_pen_x`] says (not measured). The lengths are
+/// logical, as for
+/// [`qt_centred_pen_x`]; the icon lies on whole device pixels, its run starting at
+/// `floor(icon_x × s + 0.5)` at the scale `s`. Lengths that are not numbers give positions that
+/// are not.
+#[must_use]
+pub fn qt_push_button_with_icon_x(
+    width: f32,
+    icon: f32,
+    gap: f32,
+    natural_width: u32,
+    advance: u32,
+) -> (f32, f32) {
+    let text = f64::from(natural_width) + f64::from(natural_width % 2);
+    let (icon, gap) = (f64::from(icon), f64::from(gap));
+    let icon_x = ((f64::from(width) - (icon + gap + text)) / 2.0).floor();
+    let centred = ((text * 64.0 - f64::from(advance)) / 2.0).floor() / 64.0;
+    (icon_x as f32, (icon_x + icon + gap + centred) as f32)
+}
+
+/// Where KDE's Qt lays the icon and starts the pen of a `QToolButton` with its text beside its
+/// icon (`Qt::ToolButtonTextBesideIcon`, not auto-raised), each from the button's left edge, in
+/// logical px (K350): the content `icon + gap + natural_width` wide is centred on whole pixels,
+/// `icon_x = floor((width − icon − gap − natural_width) / 2)`, `natural_width` the text's natural
+/// width ([`qt_natural_width`]), and the pen starts `gap` right of the icon, on a whole pixel:
+/// `pen = icon_x + icon + gap`, the text not centred by its advance. The pair is `(icon_x, pen)`.
+///
+/// Measured 2026-12-23 as [`qt_push_button_with_icon_x`] was, 200 of 200 at each of the four
+/// scales, with the same bounds and the same icon on whole device pixels.
+#[must_use]
+pub fn qt_tool_button_with_icon_x(
+    width: f32,
+    icon: f32,
+    gap: f32,
+    natural_width: u32,
+) -> (f32, f32) {
+    let (icon, gap) = (f64::from(icon), f64::from(gap));
+    let icon_x = ((f64::from(width) - (icon + gap + f64::from(natural_width))) / 2.0).floor();
+    (icon_x as f32, (icon_x + icon + gap) as f32)
 }
 
 /// The text Qt shows of a label written with mnemonics, as `Qt::TextShowMnemonic` lays it out
@@ -377,9 +708,51 @@ const _: () = {
 impl<D: AsRef<[u8]>> TextWidthFace<D> {
     /// The face at `index` in `data`; `None` where [`qt_bounding_width`] can measure no text in
     /// it: a face that does not parse, whose table directory's tags do not rise strictly, has
-    /// no `glyf` and `loca` tables, or has variation axes.
+    /// no `glyf` and `loca` tables (a CFF face among them, [`qt_bounding_width`] says why), or
+    /// has variation axes (a face drawn at its default instance is
+    /// [`TextWidthFace::at_default_instance`]'s).
     #[must_use]
     pub fn new(data: D, index: u32) -> Option<Self> {
+        Self::read(data, index, |face| {
+            face.raw_face().table(Tag::from_bytes(b"fvar")).is_none()
+        })
+    }
+
+    /// The face at `index` in `data`, variation axes (`fvar`) or not, for a caller that draws it
+    /// at its default instance, every axis at its default (M45, K323 measured both rules
+    /// in Adwaita Sans Regular there, 15 of 15 widths each at scales 1 and 1.25): `weight`,
+    /// `width` (a width class, 1 to 9, normal 5) and `style` are the font the caller asks for,
+    /// and are to be the face's own. Taken only with the axes the measured face has (Adwaita Sans
+    /// Regular: `wght` 100 to 900 by default 400, `opsz` 14 to 32 by default 14): `None` where
+    /// [`TextWidthFace::new`] would refuse the face for any reason but its axes, where the face
+    /// has no `OS/2` table, where `weight`, `width` or `style` is not its `OS/2` table's
+    /// (`usWeightClass`, `usWidthClass`, 1 to 9, the italic and oblique bits of `fsSelection`),
+    /// where its `wght` axis stands by default at another weight than `weight`, where its `opsz`
+    /// axis stands by default elsewhere than at its least value, where it has any other axis, or
+    /// where it has an `fvar` table ttf-parser does not read. The advances and bearings are
+    /// `hmtx`'s as written, never varied by `HVAR`; `avar` is not read (a conforming one maps
+    /// each default to itself).
+    ///
+    /// What this cannot see is the instance the caller draws: it answers for a toolkit that draws
+    /// the face at its default instance, and the caller answers for that. K323's sizes, 9 to
+    /// 13.5 pt, all lie below the measured `opsz`'s least value 14, so whether Qt varies the face
+    /// by an optical size above it was not measured.
+    #[must_use]
+    pub fn at_default_instance(
+        data: D,
+        index: u32,
+        weight: u16,
+        width: u16,
+        style: FontStyle,
+    ) -> Option<Self> {
+        Self::read(data, index, |face| {
+            default_instance_is(face, weight, width, style)
+        })
+    }
+
+    /// The face at `index` in `data` where its table directory and outlines are the rules' and
+    /// `taken` takes it.
+    fn read(data: D, index: u32, taken: impl FnOnce(&Face<'_>) -> bool) -> Option<Self> {
         let face = Face::parse(data.as_ref(), index).ok()?;
         // FreeType finds a table by a scan of the directory, the first record of a tag winning
         // (FreeType 2.15.0 `ttload.c` `tt_face_lookup_table`, `tt_face_load_font_dir`), and
@@ -393,7 +766,7 @@ impl<D: AsRef<[u8]>> TextWidthFace<D> {
         {
             return None;
         }
-        if face.raw_face().table(Tag::from_bytes(b"fvar")).is_some() {
+        if !taken(&face) {
             return None;
         }
         Outlines::new(&face)?;
@@ -413,7 +786,43 @@ impl<D: AsRef<[u8]>> TextWidthFace<D> {
         scale: f32,
         glyphs: impl IntoIterator<Item = ShapedGlyph>,
     ) -> Option<u32> {
+        self.qt_bounding_width_items(size_px, scale, [glyphs])
+    }
+
+    /// The width of a shaped text of several items in this face as KDE's Qt gives it:
+    /// [`qt_bounding_width_items`]'s rule, its arguments and its `None`s but the face's.
+    #[must_use]
+    pub fn qt_bounding_width_items<I: IntoIterator<Item = ShapedGlyph>>(
+        &self,
+        size_px: f32,
+        scale: f32,
+        items: impl IntoIterator<Item = I>,
+    ) -> Option<u32> {
         let text = AtSize::new(self.data.as_ref(), self.index, size_px, load(scale)?)?;
+        let (mut pen, mut widest) = (0_i64, None::<i64>);
+        for item in items {
+            let (advance, width) = self.item_width(&text, item)?;
+            if let Some(width) = width {
+                let end = pen.checked_add(width)?;
+                widest = Some(widest.map_or(end, |widest| widest.max(end)));
+            }
+            pen = pen.checked_add(advance)?;
+        }
+        let Some(widest) = widest else {
+            return Some(0);
+        };
+        let width = widest.checked_add(HALF_PIXEL)?.checked_div_euclid(PIXEL)?;
+        u32::try_from(width).ok()
+    }
+
+    /// The advance of one item of a text and its own width by K251's rule, its pens counted
+    /// from its start, in 1/64 px, not rounded; its width `None` where it has no glyph with an
+    /// advance.
+    fn item_width(
+        &self,
+        text: &AtSize<'_>,
+        glyphs: impl IntoIterator<Item = ShapedGlyph>,
+    ) -> Option<(i64, Option<i64>)> {
         let (mut pen, mut left, mut right) = (0_i64, None::<i64>, 0_i64);
         for glyph in glyphs {
             text.known(glyph.glyph_id)?;
@@ -423,7 +832,7 @@ impl<D: AsRef<[u8]>> TextWidthFace<D> {
             }
             let read = text.read(glyph)?;
             if read.advance != 0 {
-                if !self.hinted_as_latin(&text, glyph.glyph_id) {
+                if !self.hinted_as_latin(text, glyph.glyph_id) {
                     return None;
                 }
                 let (low, high) = whole_pixels(read.extent)?;
@@ -435,14 +844,11 @@ impl<D: AsRef<[u8]>> TextWidthFace<D> {
             }
             pen = pen.checked_add(read.advance)?;
         }
-        let Some(left) = left else {
-            return Some(0);
+        let width = match left {
+            Some(left) => Some(right.checked_sub(left)?),
+            None => None,
         };
-        let width = right
-            .checked_sub(left)?
-            .checked_add(HALF_PIXEL)?
-            .checked_div_euclid(PIXEL)?;
-        u32::try_from(width).ok()
+        Some((pen, width))
     }
 
     /// The natural width of a shaped text in this face as KDE's Qt gives it:
@@ -456,17 +862,8 @@ impl<D: AsRef<[u8]>> TextWidthFace<D> {
         last: Option<char>,
     ) -> Option<u32> {
         let text = AtSize::new(self.data.as_ref(), self.index, size_px, load(scale)?)?;
-        let (mut sum, mut end) = (0_i64, End::Nothing);
-        for glyph in glyphs {
-            text.known(glyph.glyph_id)?;
-            if glyph.x_advance == 0 {
-                end = End::Mark;
-                continue;
-            }
-            let read = text.read(glyph)?;
-            sum = sum.checked_add(read.advance)?;
-            end = End::Glyph(glyph.glyph_id, read);
-        }
+        let mut end = End::Nothing;
+        let sum = text.advance(glyphs, |glyph| end = glyph)?;
         let overhang = match (end, last) {
             (_, Some(last)) if end_unknown(last) => return None,
             (End::Nothing, _) => 0,
@@ -500,6 +897,19 @@ impl<D: AsRef<[u8]>> TextWidthFace<D> {
         u32::try_from(round_pixel(text.scale.advance(own)?)?).ok()
     }
 
+    /// The advance of a shaped text in this face as KDE's Qt gives it: [`qt_advance`]'s rule,
+    /// its arguments and its `None`s but the face's.
+    #[must_use]
+    pub fn qt_advance(
+        &self,
+        size_px: f32,
+        glyphs: impl IntoIterator<Item = ShapedGlyph>,
+    ) -> Option<u32> {
+        // the load decides how an outline is scaled, not whether it reads
+        let text = AtSize::new(self.data.as_ref(), self.index, size_px, Load::Scaled)?;
+        u32::try_from(text.advance(glyphs, |_| {})?).ok()
+    }
+
     /// Whether `glyph` is boxed as the rule boxes it where `text` is loaded: at a device-pixel
     /// ratio of `1`, where the auto-hinter files it under a Latin script for certain.
     fn hinted_as_latin(&self, text: &AtSize<'_>, glyph: u16) -> bool {
@@ -509,6 +919,57 @@ impl<D: AsRef<[u8]>> TextWidthFace<D> {
                 .get_or_init(|| Coverage::new(&text.face))
                 .latin(glyph, text.face.raw_face().table(Tag::from_bytes(b"GSUB")))
     }
+}
+
+/// Whether `face`'s default instance is the font of `weight`, `width` (a width class) and
+/// `style` ([`TextWidthFace::at_default_instance`]).
+fn default_instance_is(face: &Face<'_>, weight: u16, width: u16, style: FontStyle) -> bool {
+    let (Some(os2), Some(table)) = (
+        face.tables().os2,
+        face.raw_face().table(Tag::from_bytes(b"OS/2")),
+    ) else {
+        return false;
+    };
+    // `usWeightClass` and `usWidthClass` as written: ttf-parser reads a width class out of
+    // 1 to 9 as normal
+    let class = |at: usize| {
+        table
+            .get(at..at.saturating_add(2))
+            .and_then(|bytes| <[u8; 2]>::try_from(bytes).ok())
+            .map(u16::from_be_bytes)
+    };
+    let own_style = match os2.style() {
+        ttf_parser::Style::Normal => FontStyle::Normal,
+        ttf_parser::Style::Italic => FontStyle::Italic,
+        ttf_parser::Style::Oblique => FontStyle::Oblique,
+    };
+    if class(4) != Some(weight) || class(6) != Some(width) || own_style != style {
+        return false;
+    }
+    if usize::from(width)
+        .checked_sub(1)
+        .and_then(|class| super::WIDTH_CLASS_PERCENT.get(class))
+        .is_none()
+    {
+        return false;
+    }
+    if face.raw_face().table(Tag::from_bytes(b"fvar")).is_some() && face.tables().fvar.is_none() {
+        return false;
+    }
+    // the axes of the measured face, Adwaita Sans Regular: `opsz` 14 to 32, by default 14, and
+    // `wght` 100 to 900, by default 400 (`tests/fixtures/qt-width-adwaita.txt`)
+    face.variation_axes().into_iter().all(|axis| {
+        let default = f64::from(axis.def_value);
+        #[allow(
+            clippy::float_cmp,
+            reason = "an axis's default is a 16.16 number, exact here"
+        )]
+        match &axis.tag.to_bytes() {
+            b"wght" => default == f64::from(weight),
+            b"opsz" => axis.def_value == axis.min_value,
+            _ => false,
+        }
+    })
 }
 
 /// A face read for the texts of one pixel size at one device-pixel ratio.
@@ -556,6 +1017,28 @@ impl<'a> AtSize<'a> {
         })
     }
 
+    /// The sum of the advances of `glyphs` in 1/64 px, each glyph's own advance scaled with the
+    /// shaper's adjustment, a mark adding nothing; `each` is given each glyph in turn, as what
+    /// the text would end in there. `None` where a glyph is refused or the sum leaves `i64`.
+    fn advance(
+        &self,
+        glyphs: impl IntoIterator<Item = ShapedGlyph>,
+        mut each: impl FnMut(End),
+    ) -> Option<i64> {
+        let mut sum = 0_i64;
+        for glyph in glyphs {
+            self.known(glyph.glyph_id)?;
+            if glyph.x_advance == 0 {
+                each(End::Mark);
+                continue;
+            }
+            let read = self.read(glyph)?;
+            sum = sum.checked_add(read.advance)?;
+            each(End::Glyph(glyph.glyph_id, read));
+        }
+        Some(sum)
+    }
+
     /// `Some` for a glyph of the face other than glyph `0`.
     fn known(&self, glyph: u16) -> Option<()> {
         (glyph != 0 && glyph < self.face.number_of_glyphs()).then_some(())
@@ -572,16 +1055,18 @@ impl<'a> AtSize<'a> {
     /// The difference of the glyph whose advance it takes is that glyph's as loaded, its offset
     /// as a component not in it (`load_truetype_glyph`), so where its bearing is the `xMin` of
     /// its contours nothing moves the outline, whatever the offset.
+    /// The advance and the bearing are `hmtx`'s as written, never varied by `HVAR`: the rules
+    /// read a face at its default instance.
     fn own(&self, glyph: u16) -> Option<(i64, Option<(i64, i64)>)> {
-        let own = self.face.glyph_hor_advance(GlyphId(glyph))?;
+        let hmtx = self.face.tables().hmtx?;
+        let own = hmtx.advance(GlyphId(glyph))?;
         let outline = self.outlines.glyph(glyph, self.load, self.scale.x_scale)?;
-        if outline.metrics != glyph && self.face.glyph_hor_advance(GlyphId(outline.metrics))? != own
-        {
+        if outline.metrics != glyph && hmtx.advance(GlyphId(outline.metrics))? != own {
             return None;
         }
         if outline.extent.is_some() {
             for read in [glyph, outline.metrics] {
-                let bearing = self.face.glyph_hor_side_bearing(GlyphId(read))?;
+                let bearing = hmtx.side_bearing(GlyphId(read))?;
                 if self.outlines.x_min(read) != Some(bearing) {
                     return None;
                 }
@@ -818,6 +1303,176 @@ mod tests {
         assert_eq!(pixel_size(65_536.0), None);
     }
 
+    /// Each item boxed from its own start (M45): Fira Mono's "H" at 12 px is 460/64 px wide
+    /// (7.1875) and boxed 0..7, so "HH" as one item is 8 + 7 = 15 wide, and as two 7.1875 + 7,
+    /// 14; a later item that reaches less far (a space, boxed at its pen) leaves the width the
+    /// earlier one's; items of no glyph with an advance are `0` wide, and a glyph refused in any
+    /// item refuses the text.
+    #[test]
+    fn each_item_is_boxed_from_its_own_start() {
+        let face = fira_mono();
+        for scale in [1.0, 1.25] {
+            let items = |items: &[&[ShapedGlyph]]| {
+                qt_bounding_width_items(
+                    &face,
+                    0,
+                    12.0,
+                    scale,
+                    items.iter().map(|item| item.iter().copied()),
+                )
+            };
+            assert_eq!(qt_bounding_width(&face, 0, 12.0, scale, [H, H]), Some(15));
+            assert_eq!(items(&[&[H, H]]), Some(15));
+            assert_eq!(items(&[&[H], &[H]]), Some(14));
+            assert_eq!(items(&[&[H, H], &[SPACE]]), Some(15));
+            assert_eq!(items(&[]), Some(0));
+            assert_eq!(items(&[&[], &[ACUTE]]), Some(0));
+            let unknown = ShapedGlyph { glyph_id: 0, ..H };
+            assert_eq!(items(&[&[H], &[unknown]]), None);
+        }
+    }
+
+    /// An item whose glyph is boxed off its pen (the review of round 23's fonts, should 3):
+    /// Fira Mono's period (glyph 987, its control box 203..396 units, 2.436..4.752 px at 12 px)
+    /// is boxed 2..5, so its item, started at the pen 460/64 px (7.1875) after "H", is 5 − 2 = 3
+    /// wide and "H", "." as two items 7.1875 + 3, 10; as one item the period's pen is rounded up
+    /// to 8, and the width 8 + 5 = 13; the pen plus the box's right end, 12, would miss.
+    #[test]
+    fn an_item_s_own_width_is_its_box_from_its_left_end() {
+        const PERIOD: ShapedGlyph = ShapedGlyph {
+            glyph_id: 987,
+            x_advance: 600,
+            x_offset: 0,
+        };
+        let face = fira_mono();
+        let parsed = Face::parse(&face, 0).expect("Fira Mono");
+        let period = parsed.glyph_bounding_box(GlyphId(987)).expect("an outline");
+        assert_eq!((period.x_min, period.x_max), (203, 396));
+        assert_eq!(parsed.glyph_hor_advance(GlyphId(987)), Some(600));
+        for scale in [1.0, 1.25] {
+            let items = |items: &[&[ShapedGlyph]]| {
+                qt_bounding_width_items(
+                    &face,
+                    0,
+                    12.0,
+                    scale,
+                    items.iter().map(|item| item.iter().copied()),
+                )
+            };
+            assert_eq!(items(&[&[H], &[PERIOD]]), Some(10), "{scale}");
+            assert_eq!(items(&[&[H, PERIOD]]), Some(13), "{scale}");
+        }
+    }
+
+    /// The items of the texts Qt's split was measured on (M45, K323; K251's symbols in a text of
+    /// one item) and `None` for what it was not: other scripts, symbols and bidi controls, a symbol
+    /// in a text of two items, a mark or a control with no item before it, a U+200F after no
+    /// letter, a modifier letter outside a Latin item, any character but a space after U+200F
+    /// before the next letter, and a space after U+200F before another script or the text's end
+    /// (the review of round 24, M1: the eight texts UAX #9 would split otherwise or nothing
+    /// measured covers).
+    #[test]
+    fn a_text_s_items_are_qt_s_where_they_were_measured() {
+        let split = |text: &str| {
+            qt_text_items(text).map(|items| {
+                items
+                    .into_iter()
+                    .map(|range| text.get(range).expect("a char boundary").to_owned())
+                    .collect::<Vec<_>>()
+            })
+        };
+        let some = |parts: &[&str]| Some(parts.iter().map(|&part| part.to_owned()).collect());
+        assert_eq!(split(""), some(&[]));
+        assert_eq!(split("12, (3)"), some(&["12, (3)"]));
+        assert_eq!(split("Echo"), some(&["Echo"]));
+        assert_eq!(split(" Echo Ελλάδα"), some(&[" Echo ", "Ελλάδα"]));
+        assert_eq!(split("Echo, Ελλάδα!"), some(&["Echo, ", "Ελλάδα!"]));
+        assert_eq!(split("x Ελ x Ελ"), some(&["x ", "Ελ ", "x ", "Ελ"]));
+        assert_eq!(split("12 Ελλάδα"), some(&["12 Ελλάδα"]));
+        assert_eq!(
+            split("Echo\u{301} Привет"),
+            some(&["Echo\u{301} ", "Привет"])
+        );
+        assert_eq!(split("f\u{2b9}"), some(&["f\u{2b9}"]));
+        assert_eq!(split("f\u{384}"), some(&["f", "\u{384}"]));
+        assert_eq!(split("ϝf"), some(&["ϝ", "f"]));
+        assert_eq!(
+            split("a\u{200e}b\u{200f}"),
+            some(&["a\u{200e}b", "\u{200f}"])
+        );
+        assert_eq!(
+            split("Wolf\u{200f} Wolf"),
+            some(&["Wolf", "\u{200f}", " Wolf"])
+        );
+        assert_eq!(
+            split("Echo\u{200f}Ελλάδα"),
+            some(&["Echo", "\u{200f}", "Ελλάδα"])
+        );
+        assert_eq!(split("ab\u{200f}cd"), some(&["ab", "\u{200f}", "cd"]));
+        assert_eq!(split("a$b"), some(&["a$b"]));
+        assert_eq!(split("Custom…"), some(&["Custom…"]));
+        assert_eq!(split("<=> ^|~ +"), some(&["<=> ^|~ +"]));
+        for text in [
+            "かな",
+            "漢字",
+            "a漢",
+            "a`b",
+            "a$Ελ",
+            "Ελ a…",
+            "a\u{200f}b$",
+            "a\u{200f}1b",
+            "Wolf\u{200f} 12 Wolf",
+            "a\u{200f}-b",
+            "a\u{200f}%1b",
+            "1\u{200f}a",
+            " \u{200f}",
+            "(\u{200f}a",
+            "12\u{200f}Ελ",
+            "a\u{a0}b",
+            "a\u{663}",
+            "a\u{202b}b",
+            "a\u{2067}b",
+            "a\u{61c}b",
+            "\u{301}a",
+            "\u{200e}a",
+            "\u{200f}a",
+            "a\u{200f}\u{200f}b",
+            "a\u{200f}\u{301}b",
+            "\u{3b1}\u{2b9}",
+            "\u{2b9}a",
+            "\u{3e3}",
+            "\u{374}",
+            "\u{37e}",
+            "\u{d7}",
+            "Echo\u{200f} Ελλάδα",
+            "Echo\u{200f} ",
+            "Echo\u{200f} \u{200f}",
+            "1\u{200f} a",
+            "a\u{200f} \u{200e}b",
+            "a\u{200f} \u{301}b",
+        ] {
+            assert_eq!(qt_text_items(text), None, "{text:?}");
+        }
+    }
+
+    /// K251 measured each text of `tests/fixtures/qt-bounding-width.txt` as one item (Noto Sans,
+    /// `boundingRect` of the whole text): each is one item here too, its symbols among them.
+    #[test]
+    fn each_text_k251_measured_is_one_item() {
+        let fixture = include_str!("../../tests/fixtures/qt-bounding-width.txt");
+        let texts: Vec<&str> = fixture
+            .lines()
+            .filter(|line| !line.starts_with('#') && !line.starts_with("face\t"))
+            .filter_map(|line| line.rsplit('\t').next())
+            .collect();
+        assert_eq!(texts.len(), 2396);
+        for text in texts {
+            let one = qt_text_items(text)
+                .is_some_and(|items| items.len() == 1 && items.first() == Some(&(0..text.len())));
+            assert!(one, "{text:?}");
+        }
+    }
+
     /// RESULT.md's worked example in K251, "Echo" in Noto Sans Regular at 10 pt (13 px): pens
     /// 0, 7.2188, 13.4531 and 21.4844 px, whole-pixel boxes E 1..7, c 0..6, h 1..7, o 0..8, so
     /// the right end 22 + 8 and the left end 0 + 1, a width of 29 where its advance is 29.34.
@@ -1022,6 +1677,83 @@ mod tests {
         // `fvar` sorts where `fpgm` stood, between `cvt ` and `gasp`
         face[directory..directory + 4].copy_from_slice(b"fvar");
         assert_eq!(qt_bounding_width(&face, 0, 13.0, 1.0, [H]), None);
+    }
+
+    /// Fira Mono Medium (`usWeightClass` 500, `usWidthClass` 5, upright) with an `fvar` table of
+    /// the one axis `tag` of the least, default and greatest values `values`, written where its
+    /// `fpgm` stood (the directory's eighth record, between `cvt ` and `gasp`).
+    fn fira_mono_with_axis(tag: &[u8; 4], values: [f64; 3]) -> Vec<u8> {
+        let mut face = fira_mono();
+        let (at, length) = table(&face, b"fpgm");
+        let fixed = |value: f64| ((value * 65_536.0) as i32).to_be_bytes();
+        let mut fvar = Vec::new();
+        for value in [1_u16, 0, 16, 2, 1, 20, 0, 8] {
+            fvar.extend(value.to_be_bytes());
+        }
+        fvar.extend(tag);
+        for value in values {
+            fvar.extend(fixed(value));
+        }
+        fvar.extend([0; 4]);
+        assert!(fvar.len() <= length);
+        face[at..at + fvar.len()].copy_from_slice(&fvar);
+        let directory = 12 + 16 * 7;
+        assert_eq!(&face[directory..directory + 4], b"fpgm");
+        face[directory..directory + 4].copy_from_slice(b"fvar");
+        let fvar_length = u32::try_from(fvar.len()).unwrap();
+        face[directory + 12..directory + 16].copy_from_slice(&fvar_length.to_be_bytes());
+        face
+    }
+
+    /// A face with variation axes is read for a caller that draws its default instance (M45,
+    /// K323), where the weight, width and slant asked are its own and its axes are the measured
+    /// face's, `wght` at the weight asked by default and `opsz` at its least value: then it
+    /// measures as the face without axes; any other axis or default is `None`, and so is an
+    /// `fvar` that does not read (here the `fpgm` renamed). A static face is read so too, for its
+    /// own weight, width and slant.
+    #[test]
+    fn a_variable_face_is_read_at_its_default_instance_alone() {
+        let plain = fira_mono();
+        let at = |face: &[u8], weight, width, style| {
+            TextWidthFace::at_default_instance(face, 0, weight, width, style)
+                .map(|kept| kept.qt_bounding_width(13.0, 1.25, [H, H]))
+        };
+        let width = qt_bounding_width(&plain, 0, 13.0, 1.25, [H, H]);
+        assert!(width.is_some());
+        assert_eq!(at(&plain, 500, 5, FontStyle::Normal), Some(width));
+        for (weight, width, style) in [
+            (400, 5, FontStyle::Normal),
+            (500, 4, FontStyle::Normal),
+            (500, 5, FontStyle::Italic),
+            (500, 5, FontStyle::Oblique),
+            (500, 0, FontStyle::Normal),
+        ] {
+            assert_eq!(at(&plain, weight, width, style), None, "{weight} {width}");
+        }
+        for (tag, values, taken) in [
+            (b"wght", [100.0, 500.0, 900.0], true),
+            (b"wght", [100.0, 400.0, 900.0], false),
+            (b"opsz", [14.0, 14.0, 32.0], true),
+            (b"opsz", [6.0, 14.0, 32.0], false),
+            (b"wdth", [75.0, 100.0, 125.0], false),
+            (b"ital", [0.0, 0.0, 1.0], false),
+            (b"slnt", [-10.0, 0.0, 0.0], false),
+            (b"GRAD", [-50.0, 0.0, 50.0], false),
+        ] {
+            let face = fira_mono_with_axis(tag, values);
+            assert!(TextWidthFace::new(&face[..], 0).is_none());
+            assert_eq!(qt_bounding_width(&face, 0, 13.0, 1.25, [H, H]), None);
+            let expected = taken.then_some(width);
+            assert_eq!(
+                at(&face, 500, 5, FontStyle::Normal),
+                expected,
+                "{tag:?} {values:?}"
+            );
+        }
+        let mut unread = fira_mono();
+        let directory = 12 + 16 * 7;
+        unread[directory..directory + 4].copy_from_slice(b"fvar");
+        assert_eq!(at(&unread, 500, 5, FontStyle::Normal), None);
     }
 
     /// A face whose table directory's tags do not rise strictly is `None`, as FreeType finds a
@@ -1501,6 +2233,20 @@ mod tests {
         assert_eq!(round_pixel(96), Some(2));
         assert_eq!(round_pixel(-32), Some(0));
         assert_eq!(round_pixel(-33), Some(-1));
+    }
+
+    /// A text wider than its box starts left of it, the floor taken toward minus infinity:
+    /// `(640 − 1001) / 2` is −180.5, so −181/64 px (not measured).
+    #[test]
+    fn a_text_wider_than_its_box_starts_left_of_it() {
+        assert_eq!(qt_centred_pen_x(0.0, 10.0, 1001), -2.828_125);
+        assert_eq!(qt_centred_pen_x(5.0, 10.0, 1001), 2.171_875);
+        // 16 + 4 + 31, made even 32, in 40: floor(-12 / 2) = -6, the pen
+        // floor((32 x 64 - 1984) / 2) / 64 = 0.5 right of -6 + 16 + 4
+        assert_eq!(
+            qt_push_button_with_icon_x(40.0, 16.0, 4.0, 31, 1984),
+            (-6.0, 14.5)
+        );
     }
 
     /// A text that ends in a mark is refused, its overhang not measured; a mark before the end

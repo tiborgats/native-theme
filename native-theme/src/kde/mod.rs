@@ -137,7 +137,8 @@ pub(crate) fn kdeglobals_reduce_motion() -> bool {
 /// and halved, the caret shown and hidden half the cycle each (qtbase 6.12.0
 /// `src/widgets/widgets/qwidgetlinecontrol.cpp:1497-1509`), so both
 /// durations are 100 to 1000; a rate of 0 or less states a caret that does
-/// not blink (`caret_blink_off` 0 alone). Text that is not an `i32`, or no
+/// not blink (`caret_blink_off` 0 alone). Text that is not an `i32` (which
+/// the KDE reader reports, `reader::kde`'s `unread_values`), or no
 /// key, states nothing, and the preset's 500 / 500 applies, which is Qt's at
 /// the unset rate's default of 1000. Qt's caret never stops blinking: no
 /// time-out is written. The settings returned state the caret's fields

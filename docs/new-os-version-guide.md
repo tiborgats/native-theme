@@ -101,16 +101,22 @@ For a new OS version:
 
 ## KDE (Breeze)
 
-**Source:** `breezemetrics.h` from the KDE Breeze repository
-(<https://invent.kde.org/plasma/breeze>)
+**Source:** the KDE Breeze repository (<https://invent.kde.org/plasma/breeze>):
+`breezemetrics.h`, `breezestyle.cpp`, `breezehelper.cpp` and its shadow
+helpers; Kirigami, qqc2-desktop-style, KWin and KColorScheme for what Qt
+Quick, the window and the colour scheme draw; and Breeze drawn offscreen and
+measured where no source states a value (`docs/evidence/breeze-offscreen/`,
+the fact files `kde.md` and `kde-more.md`, which name each repository's tag)
 
 **Files to update:**
 
 - `native-theme/src/presets/kde.rs` -- the `kde-breeze` builder, which states
-  Breeze's metrics and colours, each citing its source (`breezemetrics.h`,
-  `breezehelper.cpp`, the `.colors` files)
+  Breeze's metrics, colours, shadows, marks and fades, each citing its source
+  (`breezemetrics.h`, `breezestyle.cpp`, `breezehelper.cpp`, the `.colors`
+  files, Kirigami's and KWin's files, or a measurement)
 - `native-theme/src/kde/` and `native-theme/src/reader/kde.rs` -- the KDE
-  reader: the `kdeglobals` reads, and what the reader hands the builder
+  reader: `kdeglobals`, the colour scheme files, `kwinrc`'s window border
+  size and fontconfig's hint style, and what the reader hands the builder
   (rarely changes between versions)
 
 **What to look for:**
@@ -131,8 +137,9 @@ For a new OS version:
 **Process:**
 
 1. Clone or pull the latest Breeze source from <https://invent.kde.org/plasma/breeze>.
-2. Compare the new `kstyle/breezemetrics.h` with the values `presets/kde.rs`
-   cites from it.
+2. Compare the new `kstyle/breezemetrics.h`, and each other file
+   `presets/kde.rs` cites, with the values it cites from them; a value
+   measured on Breeze is measured again on the new release.
 3. Update each changed value in the builder, with its `docs/platform-facts.md`
    row updated first and cited.
 4. Run the tests: `cargo test -p native-theme --features kde,serde`; update the
