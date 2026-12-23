@@ -2417,6 +2417,20 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       neighbours (2026-12-09)*). Left: what GNOME, Windows and macOS do, by a reading or a recording per platform;
       their presets' `tooltip.glides` follows. iOS and Material are 0.8.5's.
 
+### Model: a popup's device position (2026-12-24)
+
+- [ ] [measure 0.8.4] (KDE K558) The other desktops' popup placement at a fractional scale
+      (`layout.popup_placement`, `PopupPlacement`). KDE's is built: Qt lays a popup at its global logical position
+      times the scale, rounded halves up (K558 on X11, K559 on Wayland under KWin), `GlobalRounded` in
+      `presets/kde.rs` (core round 41). Left: how GTK 4 (X11 and Wayland), WinUI and AppKit turn a popup's
+      position into device pixels beside a window at a fractional device position, as probe Q13 placed them;
+      their presets' `layout.popup_placement` follows, `None` until then. Crate: native-theme; size S; checked:
+      kde-more.md K558, K559, the test `a_patch_states_the_popup_placement`; release in the sorting: 0.8.4.
+- [ ] [measure 0.8.5] (KDE K558) iOS's and Material's popup placement at a fractional scale, as the 0.8.4 entry
+      above for the desktops: UIKit's and Compose's popups beside a window or view at a fractional device
+      position; `ios-13`'s and `material`'s `layout.popup_placement` follows, `None` until then. Crate:
+      native-theme; size S; checked: kde-more.md K558, K559; release in the sorting: 0.8.5.
+
 ### KDE: the batch measurement's rows the core still builds (2026-12-23)
 
 Rows of `docs/todo_v0.8.3_correct-values-facts/kde-more.md` whose verdict says "decided, not built yet", each

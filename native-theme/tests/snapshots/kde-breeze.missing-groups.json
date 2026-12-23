@@ -237,7 +237,8 @@
     "scroll_chaining": true,
     "overscroll": false,
     "cursor_size_px": null,
-    "cursor_theme": null
+    "cursor_theme": null,
+    "popup_placement": "global_rounded"
   },
   "timings": {
     "tooltip_show_ms": 700,
