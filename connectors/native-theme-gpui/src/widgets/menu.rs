@@ -2700,7 +2700,12 @@ impl BarMenu {
 /// the menu before and after it, wrapping, its first row highlighted; Up,
 /// Down, Enter and Space do nothing; Escape lets it go (K568). With a
 /// field focused before, the field keeps the keys and the title stays lit
-/// (K568).
+/// (K568). With nothing focused before, Left or Right from an open menu
+/// gives the bar the focus, which Escape then leaves with it, idle: no key
+/// opens a menu, but a title a click lights then takes Left and Right as
+/// one lit by the pointer, and so it does after two clicks on a title with
+/// the bar focused (probe Q18, draft rows KQ-18.6 to KQ-18.8). Right to
+/// left Right goes to the title right of it on the screen (KQ-18.2).
 ///
 /// A menu built from a `gpui::Menu` ([`MenuBar::new`]) cannot say that a
 /// row is checkable and off, so it shows a box only on checked rows; give a
@@ -2836,9 +2841,15 @@ impl MenuBar {
             return;
         }
         // The bar's own focus came from a menu: the focus before it stays
-        // the one handed back.
-        if self.open.is_none() && !self.focus.is_focused(window) {
-            self.restore = window.focused(cx);
+        // the one handed back, or the bar's own where none was (a second
+        // click on the title leaves the bar holding it, probe Q18, draft
+        // row KQ-18.8).
+        if self.open.is_none() {
+            if !self.focus.is_focused(window) {
+                self.restore = window.focused(cx);
+            } else if self.restore.is_none() {
+                self.restore = Some(self.focus.clone());
+            }
         }
         let restore = self.restore.clone();
         let parts = self.parts.clone();
@@ -2905,8 +2916,15 @@ impl MenuBar {
         }
     }
 
-    /// Opens the menu next to `from`, wrapping.
+    /// Opens the menu next to `from`, wrapping. With nothing focused before
+    /// the menus opened, the bar takes the focus to be handed back: after
+    /// such a step Escape leaves the bar holding it, idle, and a title a
+    /// click lights then takes the bar's keys (probe Q18, draft rows
+    /// KQ-18.1, KQ-18.6, KQ-18.7).
     fn step(&mut self, from: usize, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.restore.is_none() {
+            self.restore = Some(self.focus.clone());
+        }
         let count = self.menus.len();
         let next = if forward {
             from.saturating_add(1).checked_rem(count)

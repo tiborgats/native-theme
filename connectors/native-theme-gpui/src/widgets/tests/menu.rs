@@ -1930,7 +1930,8 @@ fn the_highlight_goes_with_the_pointer(cx: &mut TestAppContext) {
 /// S5 of the G9 review (`QMenu::keyPressEvent`): in a submenu, the key
 /// towards the next menu asks the bar for it on a row without a submenu,
 /// and the one back closes the submenu alone (K576); right to left Left
-/// and Right swap.
+/// and Right swap (not measured in a submenu; probe Q18's KQ-18.2 read the
+/// bar's titles alone).
 #[gpui::test]
 fn right_in_a_submenu_asks_for_the_bars_next_menu(base: &mut TestAppContext) {
     for rtl in [false, true] {
@@ -2899,7 +2900,9 @@ fn a_menu_closes_as_the_pointer_reaches_an_empty_title(cx: &mut TestAppContext) 
 /// Right the next menu round the bar; Up, Down, Enter and Space do nothing.
 /// With an element focused before, no key reaches the bar. A title lit by a
 /// click takes no key, with nothing focused too (K567). Right to left Left
-/// and Right swap, as the titles' order does.
+/// and Right swap, as the titles' order does: Right goes to the title right
+/// of it on the screen (probe Q18, draft row KQ-18.2, from a click-opened
+/// menu; from a hover-lit title not measured right to left).
 #[gpui::test]
 fn the_keys_on_a_lit_empty_title(cx: &mut TestAppContext) {
     let r = kde();
@@ -2979,6 +2982,86 @@ fn the_keys_on_a_lit_empty_title(cx: &mut TestAppContext) {
                 "{how}, {focused}, {keys:?}: View is not lit"
             );
         }
+    }
+}
+
+/// Probe Q18 (draft rows KQ-18.6 to KQ-18.8, not yet numbered), nothing
+/// focused before, left to right and right to left: after Left from File's
+/// click-opened menu to Help's, Escape closes it, nothing lit, and the bar
+/// keeps the focus idle: Left, Right, Down and Enter open nothing. View lit
+/// by a click then takes the keys: Down and Enter do nothing, Right and
+/// Left open the menu after and before it with its first row highlighted
+/// (Right the title right of it on the screen, KQ-18.2), Escape lets View
+/// go. Two clicks on File with the bar focused open and close its menu, and
+/// the bar keeps the focus: a click on View then takes Right again.
+#[gpui::test]
+fn with_the_bar_focused_a_clicked_empty_title_takes_the_keys(cx: &mut TestAppContext) {
+    let r = kde();
+    let open_fill = fill(&r.menu_bar.item(WidgetState::OPEN), "menu_bar.item(OPEN)");
+    for rtl in [false, true] {
+        let mut app = cx.clone();
+        set_direction(&mut app, rtl);
+        let (cx, bar, _) = empty_title_stage(&mut app);
+        cx.update(|window, cx| window.blur(cx));
+        let (file, view) = (
+            bounds(cx, "native-menu-title-0"),
+            bounds(cx, "native-menu-title-1"),
+        );
+        let open = |cx: &mut VisualTestContext| {
+            bar.read_with(cx, |b, cx| {
+                b.open_menu()
+                    .map(|(ix, menu)| (ix, menu.read(cx).highlighted()))
+            })
+        };
+        let click = |cx: &mut VisualTestContext, at: Bounds<Pixels>| {
+            cx.simulate_mouse_move(centre(at), None, Modifiers::default());
+            cx.simulate_click(centre(at), Modifiers::default());
+            cx.simulate_mouse_move(off_the_bar(), None, Modifiers::default());
+            redraw(cx);
+        };
+        let key = |cx: &mut VisualTestContext, key: &str| {
+            activate_key(cx, key);
+            redraw(cx);
+        };
+        click(cx, file);
+        assert_eq!(open(cx), Some((0, None)), "{rtl}: File's menu by a click");
+        key(cx, mirrored("left", rtl));
+        assert_eq!(open(cx), Some((2, Some(0))), "{rtl}: Left to Help's menu");
+        key(cx, "escape");
+        assert_eq!(open(cx), None, "{rtl}: Escape left a menu open");
+        for k in ["left", "right", "down", "enter"] {
+            key(cx, k);
+            assert_eq!(open(cx), None, "{rtl}, {k} on the idle bar: a menu opened");
+            assert!(!filled(cx, view, open_fill), "{rtl}, {k}: View lit");
+        }
+        for (step, want) in [("right", 2), ("left", 0)] {
+            click(cx, view);
+            assert!(filled(cx, view, open_fill), "{rtl}: the click lit no View");
+            for k in ["down", "enter"] {
+                key(cx, k);
+                assert_eq!(open(cx), None, "{rtl}, {k} on the lit View: a menu opened");
+            }
+            key(cx, mirrored(step, rtl));
+            assert_eq!(
+                open(cx),
+                Some((want, Some(0))),
+                "{rtl}, {step} from the clicked View"
+            );
+            key(cx, "escape");
+        }
+        click(cx, view);
+        key(cx, "escape");
+        assert!(!filled(cx, view, open_fill), "{rtl}: Escape left View lit");
+        click(cx, file);
+        click(cx, file);
+        assert_eq!(open(cx), None, "{rtl}: the second click left File open");
+        click(cx, view);
+        key(cx, mirrored("right", rtl));
+        assert_eq!(
+            open(cx),
+            Some((2, Some(0))),
+            "{rtl}: after two clicks on File the bar lost the focus"
+        );
     }
 }
 
@@ -3072,7 +3155,9 @@ fn mirrored(key: &'static str, rtl: bool) -> &'static str {
 /// focused before, Right lights View, whose menu has no rows, with nothing
 /// open; Right again opens Help's menu, its first row highlighted, and
 /// Right again File's, wrapping; Left goes round the other way, View lit in
-/// its turn. Right to left the two keys swap, as the titles' order does.
+/// its turn. Right to left the two keys swap, as the titles' order does
+/// (probe Q18, draft row KQ-18.2: Right to the title right of it on the
+/// screen, wrapping, the empty one lit in its turn).
 #[gpui::test]
 fn the_arrows_walk_the_titles_and_light_the_empty_one(cx: &mut TestAppContext) {
     let r = kde();
