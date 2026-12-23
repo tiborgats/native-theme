@@ -6048,7 +6048,6 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
                 // `QFontMetrics::height()`, the font height
                 (font_height_px(&ui_face, typography.body.size_px), None),
                 Some(field_text_box_px(&ui_face, typography.body.size_px)),
-                helper_text(&typography.body),
                 motion,
             ),
             c,
@@ -6068,9 +6067,6 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
                 (line, Some(gap))
             },
             None,
-            // `text_area.helper_text` font: not measured (kde-more.md K333 measured
-            // `FormTextFieldDelegate` alone, not `FormTextAreaDelegate`), so unstated
-            TextStyle::default(),
             motion,
         ),
         link: link(c, &colors, &typography),
@@ -7032,12 +7028,14 @@ fn corners(layout: &LayoutMetrics) -> PartProp {
     PartProp::Corners(Corners::uniform(layout.corner_radius))
 }
 
-/// `input.helper_text`'s font: kde-more.md K333 (measured 2026-12-23, light and dark, scale 1): a
-/// kirigami-addons `FormTextFieldDelegate`'s description is a `Label` in the body font, Noto Sans
-/// 10 pt, 18 high, not smaller; its family, size, weight, slant and line are the body's, and so is
-/// its baseline, 5 below the centre of its 18 high box (K333's pixel rows, light and dark: the
-/// stem of its 'H' ends on the box's 14th row, the body's 5.046875 rounded). A Qt Quick `Text`
-/// takes no leading (kde-more.md K324): its line gap is 0.
+/// The helper text's font of `input` and `text_area`: kde-more.md K333 (measured 2026-12-23, light
+/// and dark, scale 1): a kirigami-addons `FormTextFieldDelegate`'s description is a `Label` in the
+/// body font, Noto Sans 10 pt, 18 high, not smaller; its family, size, weight, slant and line are
+/// the body's, and so is its baseline, 5 below the centre of its 18 high box (K333's pixel rows,
+/// light and dark: the stem of its 'H' ends on the box's 14th row, the body's 5.046875 rounded).
+/// A `FormTextAreaDelegate`'s description is the same, pixel for pixel (KP-6 (p1p8-rows.md),
+/// measured 2026-12-23: 0 of 6768 px differ at scale 1, light and dark, 0 of 27072 at 2). A Qt
+/// Quick `Text` takes no leading (kde-more.md K324): its line gap is 0.
 fn helper_text(body: &TextStyle) -> TextStyle {
     TextStyle {
         family: body.family.clone(),
@@ -8697,11 +8695,11 @@ fn window(
 /// text (0.7.2: `input.disabled_opacity` is `defaults.disabled_opacity` where
 /// unstated). Its text is laid at the line height and the line gap of `line`,
 /// a single-line field's without one, in the `text_box` of
-/// [`field_text_box_px`] where it has one. Its helper text is `helper` in the
-/// window's inactive text colour.
+/// [`field_text_box_px`] where it has one. Its helper text is the body
+/// font's ([`helper_text`]) in the window's inactive text colour.
 #[allow(
     clippy::too_many_arguments,
-    reason = "the two fields differ in padding, least height, text line, text box and helper text"
+    reason = "the two fields differ in padding, least height, text line and text box"
 )]
 fn input(
     c: &SchemeColors,
@@ -8712,7 +8710,6 @@ fn input(
     min_height: Option<f32>,
     line: (f32, Option<f32>),
     text_box: Option<(f32, f32)>,
-    helper: TextStyle,
     motion: Motion,
 ) -> InputWidget {
     let field = RuleBuilder::with_exclusive(PartStyle::default(), DISABLED_HOVER)
@@ -8777,7 +8774,7 @@ fn input(
     // `disabledTextColor`, the Window set's ForegroundInactive, from the Disabled group in a
     // disabled field, the colour of a disabled segment's label (FormTextFieldDelegate.qml at
     // kirigami-addons v1.16.2; plasmadesktoptheme.cpp `syncColors` at kirigami v6.33.0)
-    let helper_text = RuleBuilder::new(helper)
+    let helper_text = RuleBuilder::new(helper_text(&typography.body))
         .base([TextProp::Color(c.window_foreground_muted)])
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
