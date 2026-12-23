@@ -237,7 +237,7 @@ fn enter_on_a_side_bar_goes_on_to_the_default_button() -> TestResult {
     let activated = Cell::new(None);
     let bar = Cell::new(None);
     let show = |ctx: &egui::Context| {
-        let _ = Dialog::new(egui::Id::new("pages dialog"))
+        let _ = Dialog::new(egui::Id::unique("pages dialog"))
             .open(true)
             .default_button(Choice::Accept)
             .show(
