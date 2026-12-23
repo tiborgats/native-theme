@@ -222,10 +222,10 @@ fn on_device_rows(b: Bounds<Pixels>, scale: f32) -> Bounds<Pixels> {
 /// the line's row whole where floor(scale × the line's middle + 0.5) − 1
 /// reaches it, else at `scale` of its alpha, both counted from `origin`, the
 /// panel's top, as KDE's popup is a window of its own. Below 0.5 the line
-/// lies one row above that and the ground under it is whole (probe P21d,
-/// KP-21d.9: 156 of 156 readings at 0.4, 0.3 and 0.2, every one with the
-/// table's top 37 from its window's, where scale × the line's middle is a
-/// whole row; no other top was read).
+/// lies on ceil(scale × its middle) − 1 ([`names_line_pen`]) and the ground
+/// under it is whole (probe P21d, KP-21d.9: 156 of 156 readings at 0.4, 0.3
+/// and 0.2, the table's top 37 from its window's, where scale × the line's
+/// middle is a whole row; probe F2, 72 of 72 with other tops).
 pub(super) struct NamesRows {
     /// The ground's whole rows, their top and bottom in the window.
     pub(super) ground: (f32, f32),
@@ -240,21 +240,13 @@ impl NamesRows {
     /// `scale`; `None` at 1 and above.
     pub(super) fn of(row: Bounds<Pixels>, origin: f32, scale: f32) -> Option<Self> {
         let middle = f32::from(names_line(row).center().y) - origin;
-        let pen = thin_pen(origin, middle, NAMES_LINE, scale)?;
+        let line = names_line_pen(origin, middle, scale)?;
         let device = device_scale(scale);
         let at = |rows: f64| origin + (rows / device) as f32;
         let top = f64::from(f32::from(row.top()) - origin);
         let first = (device * top + 0.5).floor();
         let filled = (device * f64::from(middle) + 0.5).floor();
-        let mut lies = (device * f64::from(middle)).floor();
-        if device < 0.5 {
-            lies -= 1.0;
-        }
-        let line = ThinPen {
-            start: at(lies),
-            end: at(lies + 1.0),
-            ..pen
-        };
+        let lies = (device * f64::from(line.start - origin)).round();
         let covered = filled > lies;
         let end = if covered { line.end } else { line.start };
         Some(Self {
@@ -263,6 +255,28 @@ impl NamesRows {
             covered,
         })
     }
+}
+
+/// The names' line, its middle `middle` below `origin`, the panel's top, at
+/// `scale`: [`thin_pen`]'s row, floor(scale × middle), and below 0.5
+/// ceil(scale × middle) − 1, where KDE's table is a device row lower than
+/// the sum of its rows and the line lies a row above where scale × middle
+/// is whole (probe F2: 72 of 72 readings on the line's own row at 0.4, 0.3
+/// and 0.2, tops 1 to 3 from the window's; the ruling on scales below 1, its
+/// third amendment, item 2); `None` where [`thin_pen`] gives none.
+fn names_line_pen(origin: f32, middle: f32, scale: f32) -> Option<ThinPen> {
+    let pen = thin_pen(origin, middle, NAMES_LINE, scale)?;
+    let device = device_scale(scale);
+    if device >= 0.5 {
+        return Some(pen);
+    }
+    let lies = (device * f64::from(middle)).ceil() - 1.0;
+    let at = |rows: f64| origin + (rows / device) as f32;
+    Some(ThinPen {
+        start: at(lies),
+        end: at(lies + 1.0),
+        ..pen
+    })
 }
 
 /// What a [`DateField`] writes and reads a date by: the application's
@@ -1797,7 +1811,7 @@ fn grid(
                             let thin = origin.and_then(|origin| {
                                 let origin = f32::from(origin.y);
                                 let middle = f32::from(bounds.center().y) - origin;
-                                thin_pen(origin, middle, NAMES_LINE, scale)
+                                names_line_pen(origin, middle, scale)
                             });
                             let (at, line) = match thin {
                                 Some(pen) => {

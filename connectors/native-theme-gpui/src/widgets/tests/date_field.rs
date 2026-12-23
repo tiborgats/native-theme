@@ -551,6 +551,35 @@ fn below_scale_one_the_names_row_ends_and_lies_where_kdes_does() {
     );
 }
 
+/// Below 0.5 the line under the names lies on ceil(s × c) − 1, c = the table's
+/// top + 23 (probe F2, KF-2.1 and KF-2.2: the table at 37 + dy, dy 0 to 3; the
+/// recorded line's device y 23.94, 24.34, 25.14 at 0.4, 17.96, 18.26, 18.86 at
+/// 0.3 and 11.97, 12.17, 12.57 at 0.2 for dy 0, 1 and 3, its row the floor; dy 2
+/// by the form, which fits all 72 readings on the line's own row). The rule
+/// before it, floor(s × c) − 1, missed every dy but 0.
+#[test]
+fn below_half_scale_the_names_line_lies_where_kdes_does() {
+    use crate::widgets::date_field::NamesRows;
+    use crate::widgets::frame::device_scale;
+    for (scale, rows) in [
+        (0.4_f32, [23., 24., 24., 25.]),
+        (0.3, [17., 18., 18., 18.]),
+        (0.2, [11., 12., 12., 12.]),
+    ] {
+        for (dy, row) in rows.into_iter().enumerate() {
+            let top = 37. + dy as f32;
+            let names = Bounds::new(gpui::point(px(0.), px(top)), gpui::size(px(300.), px(24.)));
+            let rows = NamesRows::of(names, 0.0, scale).expect("below 1");
+            let device = |y: f32| (f64::from(y) * device_scale(scale)).round();
+            assert_eq!(
+                (device(rows.line.start), device(rows.line.end)),
+                (row, row + 1.0),
+                "dy {dy} at {scale}"
+            );
+        }
+    }
+}
+
 /// At 0.75 the line under the names is one device row at three quarters of its
 /// colour, on the row its middle falls in counted from the panel's top, as KDE's
 /// (K356; KP-18c, KP-18d), where gpui's rule above 1 laid no row or a whole one.
