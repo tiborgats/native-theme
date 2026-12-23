@@ -1,4 +1,4 @@
-# Where Qt starts the pen of a centred text and lays a button's icon (KP-3), the replay of native-theme's
+# Where Qt starts the pen of a centred text and lays a button's icon (kde-more.md K350), the replay of native-theme's
 # fonts::qt_advance, qt_centred_pen_x, qt_push_button_with_icon_x and qt_tool_button_with_icon_x (tests/text_width.rs).
 # Measured 2026-12-23: Qt 6.12.1 (PySide6), offscreen Breeze, light, scales 1, 1.25, 1.5 and 2, Noto Sans and Hack as
 # fontconfig gives them (the probe did not record their `head` revision): probe P3's batch_p3_m47.py, its outputs out_p3_m47_light_x{1,1.25,1.5,2}_{plain,icon}.txt

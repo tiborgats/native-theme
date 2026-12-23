@@ -5,7 +5,7 @@
 //! `QFontMetrics::size(Qt::TextShowMnemonic, text).width()` (K257; 64 692 widths in Noto Sans and
 //! 8 100 in Fira Mono), and the space's advance, `QFontMetrics::horizontalAdvance(u' ')` (K258).
 //! Both widths were also measured in Adwaita Sans, a face with variation axes, at its default
-//! instance (M45, KA2-20: [`TextWidthFace::at_default_instance`]).
+//! instance (M45, K323: [`TextWidthFace::at_default_instance`]).
 //!
 //! All lengths are integers in 1/64 px (26.6 fixed point), each step rounded as FreeType and
 //! HarfBuzz round it.
@@ -114,12 +114,12 @@ pub fn units_per_em(face: &[u8], index: u32) -> Option<u16> {
 /// is such a text: Qt lays out U+200F as an item of its own, the space glyph at no advance, and
 /// the characters after it in another, so that "a", U+200F, "b" in Noto Sans Regular is 13, 14
 /// and 20 px wide at 12, 13 and 18 px, which the three items give and one item does not (M45,
-/// KA2-20); other bidi controls than U+200F and U+200E were not measured.
+/// K323); other bidi controls than U+200F and U+200E were not measured.
 ///
 /// `None` where the rule cannot be followed: a face that does not parse, whose table
 /// directory's tags do not rise strictly (FreeType and the reader here could find different
 /// tables in it), has no `glyf` and `loca` tables (an outline the measurement did not cover: in
-/// Source Han Sans CN, a CFF face, the rule misses Qt's width by 1 px in 6 of 15, KA2-20), or
+/// Source Han Sans CN, a CFF face, the rule misses Qt's width by 1 px in 6 of 15, K323), or
 /// has variation axes (`fvar`: FreeType's varied outlines and advances are rounded in steps this
 /// does not follow, and whether it reads a face as varied at all depends on how Qt opens it; a
 /// face drawn at its default instance is [`TextWidthFace::at_default_instance`]'s); a size that
@@ -154,7 +154,7 @@ pub fn qt_bounding_width(
 }
 
 /// The width of a shaped text KDE's Qt lays out as several items,
-/// `QFontMetrics::boundingRect(text).width()`, in whole pixels (K251, K323; M45, KA2-20).
+/// `QFontMetrics::boundingRect(text).width()`, in whole pixels (K251, K323; M45).
 ///
 /// Qt boxes a text item by item: each item's own width is [`qt_bounding_width`]'s rule on its
 /// glyphs alone, its pens counted from its start (the pen of its first glyph) and rounded up to
@@ -193,7 +193,7 @@ pub fn qt_bounding_width_items<I: IntoIterator<Item = ShapedGlyph>>(
 
 /// The items KDE's Qt lays a text out in, as [`qt_bounding_width_items`] takes them: each a
 /// range of bytes of `text`, in the text's order, which for the texts this answers is the
-/// visual order (M45, KA2-20; K323).
+/// visual order (M45, K323).
 ///
 /// Only what Qt was measured to split: the letters of Latin, Greek and Cyrillic (Latin's in
 /// U+0041 to U+005A, U+0061 to U+007A, U+00C0 to U+02AF and U+1E00 to U+1EFF; Greek's in U+0370
@@ -383,7 +383,7 @@ impl ItemChar {
 /// another face for a character is not what was measured. A bidi control before the end adds no
 /// advance where the shaper gives its glyph none, as Qt gives U+200F the space glyph at no
 /// advance: so "a", U+200F, "b" in Noto Sans Regular is Qt's 15, 16 and 22 px at 12, 13 and 18
-/// px (M45, KA2-20); a text that ends in one is refused (general category Cf, below).
+/// px (M45, K323); a text that ends in one is refused (general category Cf, below).
 ///
 /// `last` is how the text ends, which Qt reads from the text, not the glyphs (K263): the first
 /// character of the text's last cluster, the characters the shaper made the last glyphs of (with
@@ -422,7 +422,7 @@ impl ItemChar {
 ///
 /// `None` where [`qt_bounding_width`] refuses the face, the size or the `scale`, or a glyph of
 /// the text for any reason but its filing (a CFF face among them: in Source Han Sans CN this rule
-/// gave Qt's width in 15 of 15, KA2-20, but its overhang is the last glyph's box, which
+/// gave Qt's width in 15 of 15, K323, but its overhang is the last glyph's box, which
 /// [`qt_bounding_width`] misses there in 6 of 15); at a `scale` of `1`, as above; a sum beyond
 /// `i64` or a width beyond `u32`. Whatever the glyphs, where `last` is U+0009 or U+000D, whose width the
 /// glyphs do not show; U+000C or U+2029, which Qt gives no width, where the glyphs do not show
@@ -472,7 +472,7 @@ pub fn qt_space_advance(face: &[u8], index: u32, size_px: f32, space: u16) -> Op
 }
 
 /// The advance of a shaped text as KDE's Qt gives it, `QFontMetricsF::horizontalAdvance(text)`,
-/// in 1/64 logical px, not rounded to a pixel (KP-3): the sum [`qt_natural_width`] takes before
+/// in 1/64 logical px, not rounded to a pixel (K350): the sum [`qt_natural_width`] takes before
 /// it adds the overhang, each glyph's own advance scaled as FreeType scales it (its linear
 /// advance, cut to 1/64 px) with the shaper's adjustment; a glyph of no advance (a mark) adds
 /// nothing. The pen of a centred text stands on it ([`qt_centred_pen_x`]). It is the logical
@@ -496,7 +496,7 @@ pub fn qt_advance(
 /// Where KDE's Qt starts the pen of a line of text it centres across a box, in logical px:
 /// `box_x + floor((width × 64 − advance) / 2) / 64`, `box_x` and `width` the box's left edge and
 /// width in logical px, `advance` the text's logical advance in 1/64 px ([`qt_advance`])
-/// (`qt_format_text`'s `xoff`; kde-more.md K188, K325; KP-3, measured 2026-12-23 at scales 1,
+/// (`qt_format_text`'s `xoff`; kde-more.md K188, K325, K350, measured 2026-12-23 at scales 1,
 /// 1.25, 1.5 and 2, 280 of 280 at each: Noto Sans 7 to 14 pt and Hack 9 and 10 pt in a `QLabel`
 /// centred, a `QPushButton` without an icon and a `QTabBar` tab).
 ///
@@ -514,7 +514,7 @@ pub fn qt_centred_pen_x(box_x: f32, width: f32, advance: u32) -> f32 {
 }
 
 /// Where KDE's Qt lays the icon and starts the pen of a `QPushButton` with an icon and a text,
-/// each from the button's left edge, in logical px (KP-3): the content `icon + gap + Te` wide is
+/// each from the button's left edge, in logical px (K350): the content `icon + gap + Te` wide is
 /// centred on whole pixels, `icon_x = floor((width − icon − gap − Te) / 2)`, `Te` the text's
 /// natural width `natural_width` ([`qt_natural_width`]) made even upwards, and the text is
 /// centred in the `Te` wide rect `gap` right of the icon as [`qt_centred_pen_x`] centres it:
@@ -548,7 +548,7 @@ pub fn qt_push_button_with_icon_x(
 
 /// Where KDE's Qt lays the icon and starts the pen of a `QToolButton` with its text beside its
 /// icon (`Qt::ToolButtonTextBesideIcon`, not auto-raised), each from the button's left edge, in
-/// logical px (KP-3): the content `icon + gap + natural_width` wide is centred on whole pixels,
+/// logical px (K350): the content `icon + gap + natural_width` wide is centred on whole pixels,
 /// `icon_x = floor((width − icon − gap − natural_width) / 2)`, `natural_width` the text's natural
 /// width ([`qt_natural_width`]), and the pen starts `gap` right of the icon, on a whole pixel:
 /// `pen = icon_x + icon + gap`, the text not centred by its advance. The pair is `(icon_x, pen)`.
@@ -719,7 +719,7 @@ impl<D: AsRef<[u8]>> TextWidthFace<D> {
     }
 
     /// The face at `index` in `data`, variation axes (`fvar`) or not, for a caller that draws it
-    /// at its default instance, every axis at its default (M45, K323: KA2-20 measured both rules
+    /// at its default instance, every axis at its default (M45, K323 measured both rules
     /// in Adwaita Sans Regular there, 15 of 15 widths each at scales 1 and 1.25): `weight`,
     /// `width` (a width class, 1 to 9, normal 5) and `style` are the font the caller asks for,
     /// and are to be the face's own. Taken only with the axes the measured face has (Adwaita Sans
@@ -734,7 +734,7 @@ impl<D: AsRef<[u8]>> TextWidthFace<D> {
     /// each default to itself).
     ///
     /// What this cannot see is the instance the caller draws: it answers for a toolkit that draws
-    /// the face at its default instance, and the caller answers for that. KA2-20's sizes, 9 to
+    /// the face at its default instance, and the caller answers for that. K323's sizes, 9 to
     /// 13.5 pt, all lie below the measured `opsz`'s least value 14, so whether Qt varies the face
     /// by an optical size above it was not measured.
     #[must_use]
@@ -1364,7 +1364,7 @@ mod tests {
         }
     }
 
-    /// The items of the texts Qt's split was measured on (M45, KA2-20; K251's symbols in a text of
+    /// The items of the texts Qt's split was measured on (M45, K323; K251's symbols in a text of
     /// one item) and `None` for what it was not: other scripts, symbols and bidi controls, a symbol
     /// in a text of two items, a mark or a control with no item before it, a U+200F after no
     /// letter, a modifier letter outside a Latin item, any character but a space after U+200F

@@ -3442,16 +3442,16 @@ const DIALOG_BUTTON_ORDER: DialogButtonOrder = DialogButtonOrder::PrimaryLeft;
 // (qplatformdialoghelper.cpp `KdeLayout`; qdialogbuttonbox.cpp `layoutButtons`; breezestyle.cpp
 // `styleHint`, `SH_MessageBox_CenterButtons` false; DialogButtonBox.qml: right); Kirigami's dialog
 // measured with up to eleven buttons, every one in one block at the right end, 8 from the panel's
-// edge, and at the left end right to left, an exact mirror (KP-P20.1, KP-P20.2)
+// edge, and at the left end right to left, an exact mirror (K375, K376)
 const DIALOG_BUTTON_ALIGN: DialogButtonAlign = DialogButtonAlign::End;
 
 /// The order of the roles of a dialog's buttons along their row.
-// `dialog.button_roles`: kde-more.md K66, KP-P20.1, KP-P20.4: Kirigami's dialog, measured with
+// `dialog.button_roles`: kde-more.md K66, K375, K378: Kirigami's dialog, measured with
 // every standard button (Qt 6.12.1, `batch_p20_kdialog.py`): Help, Reset and Restore Defaults,
 // Yes, No, OK and Save, Apply, Discard, Close and Cancel, by the roles the dialog reports for them
 // (helpRequested, reset, accepted, rejected, applied, discarded), in one block; an action of the
 // application's own after every standard button. Qt Widgets' QDialogButtonBox sets Help and Reset
-// apart at the other end and puts Action before Accept (KP-P19.1): not this dialog, not taken
+// apart at the other end and puts Action before Accept (K371): not this dialog, not taken
 const DIALOG_BUTTON_ROLES: [DialogButtonRole; 9] = [
     DialogButtonRole::Help,
     DialogButtonRole::Reset,
@@ -3465,11 +3465,11 @@ const DIALOG_BUTTON_ROLES: [DialogButtonRole; 9] = [
 ];
 
 /// A dialog's default button.
-// `dialog.default_button`: kde-more.md K66, KP-P20.3: Kirigami's dialog and PromptDialog,
+// `dialog.default_button`: kde-more.md K66, K377: Kirigami's dialog and PromptDialog,
 // measured in 24 cases (Qt 6.12.1, `batch_p20_kdialog.py`): no button `highlighted` or drawn
 // apart, the focus on no button as the dialog opens, Return and Enter press no button (also after
 // Tab has focused one), Escape rejects and closes. A plain Qt Widgets QDialog makes its first
-// AcceptRole button the default (KP-P19.4): not this dialog, not taken
+// AcceptRole button the default (K374): not this dialog, not taken
 const DIALOG_DEFAULT_BUTTON: DialogDefaultButton = DialogDefaultButton::None;
 
 /// How a dialog appears.
@@ -6680,7 +6680,7 @@ fn freetype_metrics(
 /// The colour strike FreeType takes at `px` pixels per em of `strikes`, in
 /// order of size ([`FaceLineMetrics::color_strikes`]): the first whose size
 /// is at least `px`, else the last; `None` where there are none (kde-more.md
-/// K321 and KP-5, measured on faces of one strike, of six, and of two and
+/// K321 and K352, measured on faces of one strike, of six, and of two and
 /// three with gaps between their sizes: 16 of 16 sizes in each).
 fn color_strike_at(strikes: &[StrikeLineMetrics], px: f32) -> Option<StrikeLineMetrics> {
     strikes
@@ -6695,7 +6695,7 @@ fn color_strike_at(strikes: &[StrikeLineMetrics], px: f32) -> Option<StrikeLineM
 /// each times `floor(64 × px / (ascent + descent))`, and no leading
 /// (kde-more.md K321, measured: Noto Color Emoji, one strike of 109 px per em
 /// whose ascent and descent are 101 and 27, and a face of six strikes, at 9
-/// to 24 px, `kde-measure/k266-k267/out_a2a6_m43_table_x1.txt`; KP-5: the
+/// to 24 px, `kde-measure/k266-k267/out_a2a6_m43_table_x1.txt`; K352: the
 /// divisor the strike's ascent plus descent also where it is neither its size
 /// nor 128; at the default hint style, none, alone). A real colour face of
 /// several strikes, and PNG strikes in one, were not measured; the same rule
@@ -7269,7 +7269,7 @@ fn corners(layout: &LayoutMetrics) -> PartProp {
 /// body font, Noto Sans 10 pt, 18 high, not smaller; its family, size, weight, slant and line are
 /// the body's, and so is its baseline, 5 below the centre of its 18 high box (K333's pixel rows,
 /// light and dark: the stem of its 'H' ends on the box's 14th row, the body's 5.046875 rounded).
-/// A `FormTextAreaDelegate`'s description is the same, pixel for pixel (KP-6 (p1p8-rows.md),
+/// A `FormTextAreaDelegate`'s description is the same, pixel for pixel (kde-more.md K353,
 /// measured 2026-12-23: 0 of 6768 px differ at scale 1, light and dark, 0 of 27072 at 2). A Qt
 /// Quick `Text` takes no leading (kde-more.md K324): its line gap is 0.
 fn helper_text(body: &TextStyle) -> TextStyle {
@@ -10808,7 +10808,7 @@ fn switch(
 /// of level 1, the UI font × 1.35 at normal weight (K136), the body in the
 /// UI font (0.7.2: `dialog.body_font` is `defaults.font` where unstated);
 /// KStyle's message box icon size; the buttons' gap, order, roles' order and
-/// place, no default button (KP-P20.1 to KP-P20.4), and
+/// place, no default button (K375 to K378), and
 /// Kirigami's entrance, 36 px upwards in [`KIRIGAMI_TRANSITION`] (K62), none
 /// under `motion` collapsed (spec §6, resolution step 2).
 fn dialog(

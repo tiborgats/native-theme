@@ -28,7 +28,7 @@
 //! - 300 of those strings in the repository's Fira Mono Medium at the same sizes and scales
 //!   (`tests/fixtures/qt-natural-width-fira.txt`), which need no system font.
 //!
-//! The replay of KP-3's measurement (`tests/fixtures/qt-pen-x.txt`): `fonts::qt_advance` against
+//! The replay of K350's measurement (`tests/fixtures/qt-pen-x.txt`): `fonts::qt_advance` against
 //! the advances Qt gave four texts in Noto Sans at 7 to 14 pt, in the system's face where it is
 //! K251's; `fonts::qt_centred_pen_x`, `fonts::qt_push_button_with_icon_x` and
 //! `fonts::qt_tool_button_with_icon_x` against where Qt started the pen and laid the icon in 2720
@@ -36,7 +36,7 @@
 //! font.
 //!
 //! The glyphs and their advances are Qt's shaper's, kept in the fixtures, so no shaper runs
-//! here; KP-3's "Ok", which no fixture shapes, is laid from the face's own advances.
+//! here; K350's "Ok", which no fixture shapes, is laid from the face's own advances.
 
 #![allow(
     clippy::unwrap_used,
@@ -320,7 +320,7 @@ const ITEMS: &str = include_str!("fixtures/qt-bounding-width-items.txt");
 const ITEMS_SCALES: [f32; 2] = [1.0, 1.25];
 
 /// Every row of the items fixture at each of its three sizes and two scales, as Qt measured it,
-/// its glyphs split into Qt's items (M45, KA2-20): K323's strings of one face, "Echo Ελλάδα" 77
+/// its glyphs split into Qt's items (M45, K323): its strings of one face, "Echo Ελλάδα" 77
 /// at 13 px and 67 in Italic at 12 px among them, and texts of Latin, Greek and Cyrillic and with
 /// a U+200F; the same glyphs as one item miss where Qt split the text.
 #[test]
@@ -419,11 +419,11 @@ fn every_measured_text_is_split_into_qt_s_items() {
     assert_eq!(glyph_for_glyph, 148);
 }
 
-/// A bidi control in a text (M45, KA2-20): "a", U+200F, "b" in Noto Sans Regular is 13, 14 and
+/// A bidi control in a text (M45, K323): "a", U+200F, "b" in Noto Sans Regular is 13, 14 and
 /// 20 px wide at 12, 13 and 18 px, at scales 1 and 1.25, as Qt measured it: Qt lays U+200F out as
 /// an item of its own, the space glyph at no advance, and "b" in a third, each item boxed from its
 /// own start, which `fonts::qt_bounding_width_items` gives and one item does not. Its natural
-/// width, 15, 16 and 22 as Qt measured it (KA2-20's `out_a2a6_m45_x1.txt` and `_x1.25.txt`), is
+/// width, 15, 16 and 22 as Qt measured it (K323's `out_a2a6_m45_x1.txt` and `_x1.25.txt`), is
 /// `fonts::qt_natural_width`'s of the same glyphs, the control's adding no advance.
 #[test]
 fn a_right_to_left_mark_is_an_item_of_its_own() {
@@ -465,7 +465,7 @@ const ADWAITA: &str = include_str!("fixtures/qt-width-adwaita.txt");
 /// The scales the Adwaita Sans fixture was measured at, each giving its six widths.
 const ADWAITA_SCALES: [f32; 2] = [1.0, 1.25];
 
-/// KA2-20's 15 figures in Adwaita Sans Regular, a face with variation axes (`fvar`) drawn at its
+/// K323's 15 figures in Adwaita Sans Regular, a face with variation axes (`fvar`) drawn at its
 /// default instance (M45, K323): its five strings at 12, 13 and 18 px, each at scales 1 and 1.25,
 /// both widths as Qt measured them (`tests/fixtures/qt-width-adwaita.txt`), in a face read by
 /// `TextWidthFace::at_default_instance` for its own weight, width and slant; `TextWidthFace::new`
@@ -537,7 +537,7 @@ fn adwaita_sans_at_its_default_instance_is_as_wide_as_qt_measures_it() {
         misses.len()
     );
     assert_eq!(count, 30);
-    println!("KA2-20 replay: Adwaita Sans at its default instance: {count} of {count} as Qt");
+    println!("K323 replay: Adwaita Sans at its default instance: {count} of {count} as Qt");
 }
 
 /// Every row of the Fira Mono fixture at each of its three scales and three sizes, as Qt
@@ -1000,12 +1000,12 @@ fn pen_lines(kind: &str) -> Vec<Vec<&'static str>> {
         .collect()
 }
 
-/// KP-3's advances (`QFontMetricsF::horizontalAdvance` x 64) of "H", "Ok", "Apply" and "First"
+/// K350's advances (`QFontMetricsF::horizontalAdvance` x 64) of "H", "Ok", "Apply" and "First"
 /// in Noto Sans Regular at 7, 9, 10, 10.5, 11, 12, 13.5 and 14 pt, as Qt gave them, and their
 /// natural widths as K257's rule gives them, in the system's face where it is K251's. "Ok", which
 /// no fixture shapes, is laid from the face's own glyphs and advances, no pair adjusted.
 #[test]
-fn kp3_s_advances_are_qt_s() {
+fn k350_s_advances_are_qt_s() {
     let texts = pen_lines("advance");
     assert_eq!(texts.len(), 40);
     let nine: Vec<&str> = texts
@@ -1063,18 +1063,18 @@ fn kp3_s_advances_are_qt_s() {
         count += 1;
     }
     assert_eq!(count, 32);
-    println!("KP-3 replay: Noto Sans: {count} of {count} advances as Qt");
+    println!("K350 replay: Noto Sans: {count} of {count} advances as Qt");
 }
 
-/// KP-3's 2720 controls at scales 1, 1.25, 1.5 and 2, from Qt's advances and natural widths: the
+/// K350's 2720 controls at scales 1, 1.25, 1.5 and 2, from Qt's advances and natural widths: the
 /// pen of a centred text (`QLabel`, `QPushButton`, a `QTabBar` tab) and of a `QPushButton` and a
 /// `QToolButton` with a 16 px icon 4 from the text, and that icon's first device column,
 /// `floor(icon_x × s + 0.5)`. The fixture's ranges are the pens, in whole 1/64 device px, that
 /// draw the control's very pixels: at 1 and 2, where the rule's pen falls on such a step, it lies
 /// in the range; at 1.25 and 1.5 it falls between two steps and lies in the range or less than one
-/// step below it (KP-3 drew the rule's own pen there: the control's pixels in each case).
+/// step below it (K350 drew the rule's own pen there: the control's pixels in each case).
 #[test]
-fn kp3_s_pens_and_icons_are_qt_s() {
+fn k350_s_pens_and_icons_are_qt_s() {
     let texts: std::collections::HashMap<(&str, &str, &str), (u32, u32)> = pen_lines("advance")
         .into_iter()
         .map(|fields| {
@@ -1131,7 +1131,7 @@ fn kp3_s_pens_and_icons_are_qt_s() {
         cases.len()
     );
     println!(
-        "KP-3 replay: {} of {} pens and icons as Qt",
+        "K350 replay: {} of {} pens and icons as Qt",
         cases.len(),
         cases.len()
     );

@@ -793,7 +793,7 @@ pub struct FaceLineMetrics {
     /// keeps FreeType's metrics there, the ascent and the descent of the
     /// strike of the smallest size that is at least the asked one, else of
     /// the largest, each scaled by `floor(64 × px / (ascent + descent)) / 64`,
-    /// and no leading (kde-more.md K321 and KP-5, measured on six faces at 9
+    /// and no leading (kde-more.md K321 and K352, measured on six faces at 9
     /// to 24 px, strikes with gaps between their sizes among them). Taken only
     /// where the strikes' sizes rise strictly, each ascent and descent summing
     /// above 0; two strikes of one size were not measured, nor a table listing
@@ -873,7 +873,7 @@ impl FaceLineMetrics {
 /// ascent above 0 and a descent of 0 or more, as the KDE reader takes a
 /// `CBLC` table's: the colour strikes whose line is known at every size
 /// ([`FaceLineMetrics::color_strikes`]). Two strikes of one size were not
-/// measured (kde-more.md K321, KP-5).
+/// measured (kde-more.md K321, K352).
 pub(crate) fn usable_color_strikes(strikes: &[StrikeLineMetrics]) -> bool {
     !strikes.is_empty()
         && strikes

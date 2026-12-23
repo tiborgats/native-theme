@@ -1,11 +1,11 @@
 # Qt's QFontMetrics::boundingRect(text).width() (K251) and size(Qt::TextShowMnemonic, text).width() (K257) in
-# Adwaita Sans Regular, a face with variation axes (fvar) drawn at its default instance (KA2-20:
-# docs/todo_v0.8.3_correct-values-facts/kde-more.md, M45, K323); the replay of native-theme's
+# Adwaita Sans Regular, a face with variation axes (fvar) drawn at its default instance
+# (docs/todo_v0.8.3_correct-values-facts/kde-more.md, M45, K323); the replay of native-theme's
 # fonts::TextWidthFace::at_default_instance (tests/text_width.rs).
 # Measured 2026-12-23: Qt 6.12.1 (PySide6), offscreen Breeze 6.8.4, hinting preference default, scales 1 and 1.25,
-# the face as fontconfig gives it, at 9, 10 and 13.5 pt (pixel sizes 12, 13 and 18 at 96 dpi): KA2-20's strings in
+# the face as fontconfig gives it, at 9, 10 and 13.5 pt (pixel sizes 12, 13 and 18 at 96 dpi): K323's strings in
 # Adwaita Sans (k266-k267/batch_a2a6_m45.py), run again to add Qt's glyph ids (k266-k267/m45-core-replay/
-# m45_glyphs.py, qt-width-faces.txt); every width the same at both scales and as KA2-20 gave it.
+# m45_glyphs.py, qt-width-faces.txt); every width the same at both scales and as K323 gave it.
 # Columns, tab-separated: the face; Qt's boundingRect width in px at 12, 13 and 18 px; Qt's size width in px at 12,
 # 13 and 18 px; the shaped glyphs in visual order, space-separated, each glyph id,x_advance,x_offset in font units
 # (Qt's glyph ids; the advance is the hmtx advance plus the GPOS pair adjustment, which reproduced Qt's pen

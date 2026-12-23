@@ -668,13 +668,13 @@ fn faces_with_embedded_bitmaps_lay_k321_s_lines() {
     }
 }
 
-/// KP-5 (measured, `kde-measure/k266-k267/out_p5_m43cblc_x1.txt`, 9 to 24 px, in 1/64 px): at a
+/// K352 (measured, `kde-measure/k266-k267/out_p5_m43cblc_x1.txt`, 9 to 24 px, in 1/64 px): at a
 /// size between two colour strikes FreeType takes the smallest strike of a larger size, and
 /// divides by the strike's ascent plus descent: the faces of strikes 11 and 16, of 11, 13 and 16,
 /// and of all six with 11's and 16's changed (the reader's
 /// `colour_strikes_with_gaps_between_their_sizes_are_read`) lay every row of their tables.
 #[test]
-fn colour_strikes_with_gaps_lay_kp5_s_lines() {
+fn colour_strikes_with_gaps_lay_k352_s_lines() {
     let strike = |(ppem, ascent, descent)| StrikeLineMetrics::new(ppem, ascent, descent);
     let new_sung = [
         (11, 9, 2),
@@ -771,7 +771,7 @@ fn colour_strikes_with_gaps_lay_kp5_s_lines() {
 /// Colour strikes of a kind not measured are not taken: the face is the preset's (`face_of`), as
 /// for a face the reader cannot read: none, two of one size, out of order, one whose ascent and
 /// descent sum to 0, or one whose ascent is not above 0 or whose descent is below 0 though they
-/// sum to more, as the reader refuses a `CBLC` table's (kde-more.md K321, KP-5; the fonts review
+/// sum to more, as the reader refuses a `CBLC` table's (kde-more.md K321, K352; the fonts review
 /// of round 23, minor 2).
 #[test]
 fn colour_strikes_not_measured_are_not_taken() {
@@ -1527,7 +1527,7 @@ fn a_tab_s_label_stands_8_from_its_sides_at_rest_and_selected() -> TestResult {
 /// plain one's frame is that less 2, drawn 1 inside it, which the field states by its line, its
 /// padding round the label's line and its least height, and by its margin of 1 on every side
 /// (K250: the visible frame the widget less 1 at each side); an editable one's frame is the whole
-/// widget, `edit_height`. K314 (KA2-11, measured 2026-12-23 at 9 to 14 pt, plain and editable): an
+/// widget, `edit_height`. K314 (measured 2026-12-23 at 9 to 14 pt, plain and editable): an
 /// item's icon counts as the font's height does, max(ceil(height) + 2, 20, icon + 2) + 12; a 16 px
 /// icon, KDE's default, changes nothing, a 22 px one gives 36, 36, 36, 36, 36, 39, 40 at 9, 10,
 /// 10.5, 11, 12, 13.5 and 14 pt, the content the taller of the line and the icon
@@ -6964,7 +6964,7 @@ fn kirigami_s_dialog_has_its_header_and_footer() {
 }
 
 /// kde-more.md K66: KDE's dialog buttons stand at the row's right end, never centred, OK left of
-/// Cancel; in Kirigami's dialog every role in one block (KP-P20.1, KP-P20.4).
+/// Cancel; in Kirigami's dialog every role in one block (K375, K378).
 #[test]
 fn a_dialog_s_buttons_stand_at_the_row_s_end() {
     use DialogButtonRole::{Accept, Action, Apply, Destructive, Help, No, Reject, Reset, Yes};
@@ -6993,7 +6993,7 @@ fn a_dialog_s_buttons_stand_at_the_row_s_end() {
     }
 }
 
-/// KP-P20.3: Kirigami's dialog has no default button: none is drawn apart or takes the focus as
+/// K377: Kirigami's dialog has no default button: none is drawn apart or takes the focus as
 /// the dialog opens, and Return and Enter press none.
 #[test]
 fn a_dialog_has_no_default_button() {
@@ -7008,14 +7008,14 @@ fn kde_places(dialog: &DialogWidget, roles: &[DialogButtonRole]) -> Option<Vec<u
     dialog.button_places(roles).map(|places| places.main)
 }
 
-/// KP-P20.1, KP-P20.4: Kirigami's dialog, every button in one block in the order Help, Reset,
+/// K375, K378: Kirigami's dialog, every button in one block in the order Help, Reset,
 /// Yes, No, the accepting buttons, Apply, Discard, the rejecting buttons, then the application's
 /// own actions. Each case as P20 measured it, given in another order than the row's: Ok+Cancel;
 /// Ok+Cancel+Apply (OK, Apply, Cancel); Help+Ok+Cancel; Reset+Ok+Cancel+Apply; Yes+No+Cancel;
 /// Save+Discard+Cancel; Ok+Cancel with an action (OK, Cancel, Action); Cancel+Apply+Ok+Help+Reset
 /// (Help, Reset, OK, Apply, Cancel, no group apart). Inside one role the application's order, as
-/// Qt Widgets' button box keeps the order of adding (KP-P19.1: Save+Ok+Cancel and Ok+Save+Cancel
-/// keep theirs); Kirigami's own order there is fixed (OK before Save, KP-P20.1), not a role's.
+/// Qt Widgets' button box keeps the order of adding (K371: Save+Ok+Cancel and Ok+Save+Cancel
+/// keep theirs); Kirigami's own order there is fixed (OK before Save, K375), not a role's.
 #[test]
 fn a_dialog_s_buttons_take_kirigami_s_places_by_role() {
     use DialogButtonRole::{Accept, Action, Apply, Destructive, Help, No, Reject, Reset, Yes};
@@ -8999,7 +8999,7 @@ fn a_hovered_disabled_row_shows_k275_s_pixels() -> TestResult {
 /// the body font, Noto Sans 10 pt, 18 high, in every state, its baseline 5
 /// below its box's centre, the body's 5.046875 rounded (K333, measured), with
 /// no leading, as Qt Quick lays it (K324); a text area's is the same, pixel for
-/// pixel (KP-6 (p1p8-rows.md), measured).
+/// pixel (kde-more.md K353, measured).
 #[test]
 fn the_helper_text_is_the_window_s_inactive_text() {
     for (theme, [rest, disabled]) in both_schemes()
@@ -9031,7 +9031,7 @@ fn the_helper_text_is_the_window_s_inactive_text() {
             assert_eq!(
                 theme.text_area.helper_text(state),
                 text,
-                "KP-6 {scheme:?} {state:?}"
+                "K353 {scheme:?} {state:?}"
             );
         }
     }
@@ -10428,12 +10428,12 @@ fn a_derived_indicator_s_frame_follows_its_state_s_role() {
     }
 }
 
-/// kde-more.md K317 (KA2-14, measured 2026-12-23, light and dark, scale 1), light / dark, each
+/// kde-more.md K317 (measured 2026-12-23, light and dark, scale 1), light / dark, each
 /// exactly. In a background window the unchecked box and radio button are as in an
 /// active window, and under the pointer a checked or partly checked one's line is
 /// DecorationFocus, #3daee9. Disabled, active or not, under the pointer or not: unchecked filled
 /// #f0f0f0 / #272a2e in a line #d6d7d9 / #2d3033, the radio button's ring the box's line (P20-b,
-/// KP-P20.5: a pixel the ring covers wholly, at scales 2 and 3, reads #d6d7d9 / #2d3033
+/// K379: a pixel the ring covers wholly, at scales 2 and 3, reads #d6d7d9 / #2d3033
 /// disabled and #c6c8c9 / #4c4e51 at rest; K317's #d7d8da at scale 1 is the ring's partly covered
 /// edge, `out_p20_radio_{light,dark}_x{1,2,3}.txt`); checked
 /// and partly checked the Disabled Highlight's line #e3e5e7 / #1f2124 and fill #eceded / #24272b,
@@ -10536,7 +10536,7 @@ fn an_indicator_in_a_background_window_and_disabled_is_as_measured() {
     }
 }
 
-/// kde-more.md K318 (KA2-15, measured 2026-12-23, light and dark, scales 1 and 2): unchecking, the
+/// kde-more.md K318 (measured 2026-12-23, light and dark, scales 1 and 2): unchecking, the
 /// mark is gone in the first frame while the box's fill fades out, settled at 103 to 118 ms. The
 /// box's transition, 100 ms in ten steps, runs both ways, checked and not; the mark states no fade
 /// of its own (unstated: the theme says nothing of how it comes and goes, so this does not show

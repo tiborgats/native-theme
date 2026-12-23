@@ -1,5 +1,5 @@
 # Qt's QFontMetrics::boundingRect(text).width() (K251) of texts Qt lays out as several items, and K323's strings of one
-# face (kde-more.md, M45, KA2-20), in Noto Sans Regular, Bold and Italic; the replay of native-theme's
+# face (kde-more.md, M45), in Noto Sans Regular, Bold and Italic; the replay of native-theme's
 # fonts::qt_bounding_width_items (tests/text_width.rs).
 # Measured 2026-12-23: Qt 6.12.1 (PySide6), offscreen Breeze 6.8.4, hinting preference default, scales 1 and 1.25,
 # the faces as fontconfig gives them, at 9, 10 and 13.5 pt (pixel sizes 12, 13 and 18 at 96 dpi), every text in

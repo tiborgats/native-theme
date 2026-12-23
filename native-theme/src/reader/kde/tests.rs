@@ -1290,7 +1290,7 @@ fn bitmap_faces_of_the_kinds_k321_measured_give_their_line_metrics() -> TestResu
 /// of two sizes or one whose ascender is not above 0 or whose descender is above 0 (a flat one
 /// among others too), with two strikes of one size (where one of them would be dropped from an
 /// `EBLC` table too), with its strikes out of order, or holding fewer whole records than it
-/// counts (KP-5): a strike left out would change the strike taken at the sizes below it.
+/// counts (K352): a strike left out would change the strike taken at the sizes below it.
 #[test]
 fn an_unmeasured_bitmap_face_gives_no_line_metrics() -> TestResult {
     const NO_TYPO: &str = "the face has embedded bitmaps and no typo pair FreeType can take";
@@ -1369,11 +1369,11 @@ fn an_unmeasured_bitmap_face_gives_no_line_metrics() -> TestResult {
     Ok(())
 }
 
-/// KP-5 (measured, `kde-measure/k266-k267/out_p5_m43cblc_x1.txt`): `CBLC` tables whose strikes
+/// K352 (measured, `kde-measure/k266-k267/out_p5_m43cblc_x1.txt`): `CBLC` tables whose strikes
 /// leave gaps between their sizes give their strikes, as a table of consecutive strikes does:
 /// AR PL New Sung's strikes kept at 11 and 16 (9, -2; 13, -3), at 11, 13 and 16, and all six
 /// with 11's ascender and descender 8 and -1 and 16's 15 and -5. The preset's test
-/// `colour_strikes_with_gaps_lay_kp5_s_lines` lays KP-5's figures from them. The same strikes
+/// `colour_strikes_with_gaps_lay_k352_s_lines` lays K352's figures from them. The same strikes
 /// out of order were not measured, and are refused.
 #[test]
 fn colour_strikes_with_gaps_between_their_sizes_are_read() -> TestResult {
@@ -1960,7 +1960,7 @@ fn breeze_s_own_scheme_through_the_reader_is_the_preset() {
     }
 }
 
-/// kde-more.md K343 (KA7-18, measured 2026-12-23, scales 1 and 2): Breeze's own schemes with
+/// kde-more.md K343 (measured 2026-12-23, scales 1 and 2): Breeze's own schemes with
 /// `[ColorEffects:Inactive] Enable=true` (the probe's `cfg-lightie` and `cfg-darkie`, each its
 /// scheme's file with that line alone changed): an inactive window's tool bar follows the effected
 /// Inactive group, light / dark: its ground #ecedee / #222528, the auto-raised button's icon

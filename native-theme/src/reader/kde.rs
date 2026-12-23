@@ -1456,7 +1456,7 @@ enum EmbeddedBitmaps {
 /// lists them in rising order of size and each is of the kind measured
 /// ([`cblc_strikes`]); a `bdat` table's from its `bloc` table, read as an
 /// `EBLC` table, where the face has no `EBLC` table (kde-more.md K321 and
-/// KP-5, measured: each as the face's line, the `bdat` face's as the same
+/// K352, measured: each as the face's line, the `bdat` face's as the same
 /// face's with `EBLC` and `EBDT`, `CBLC` strikes with gaps between their
 /// sizes too). Not measured, so of none: a `CBLC` table with no strike, with
 /// a strike of two sizes, of an ascender not above 0 or a descender above 0,
@@ -1509,7 +1509,7 @@ fn eblc_strikes(eblc: &[u8]) -> Vec<StrikeLineMetrics> {
 }
 
 /// The strikes of a `CBLC` table (laid out as an `EBLC` table's, [`eblc_strikes`]), each
-/// record as it stands: the ones kde-more.md K321 and KP-5 measured, every strike of one size
+/// record as it stands: the ones kde-more.md K321 and K352 measured, every strike of one size
 /// in both directions, its ascender above 0 and its descender below 0 (a descender of 0 is read
 /// by the same rule, not measured: every measured one is -1 to -27), their sizes rising
 /// strictly in the table's own order, and every record the table counts held whole. Else the

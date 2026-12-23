@@ -10663,15 +10663,15 @@ reason = "no value of kde-breeze: the Qt Quick Button of org.kde.desktop (presse
 
 [[not_taken]]
 row = "KDE K66"
-reason = "no value of kde-breeze: Qt Widgets' QDialogButtonBox in a dialog with a window of its own (KP-P19.1 to KP-P19.3, batch_p19_buttons.py, out_p19_*): Help and Reset set apart at the left end after a free space, Action before Accept, the plain QDialog's layout margins 10 and KPageDialog's box inset 4, the dialog's least width 200, and the fixed order inside a role that QDialogButtonBox(flags) gives, are not the dialog the preset states: dialog is Kirigami's, drawn in the window (docs/todo_v0.8.3_kde-spec.md §3.1), whose footer holds every button in one block, Action last (KP-P20.1, KP-P20.4); inside one role the application's order holds (DialogWidget::button_places)"
+reason = "no value of kde-breeze: Qt Widgets' QDialogButtonBox in a dialog with a window of its own (K371 to K373, batch_p19_buttons.py, out_p19_*): Help and Reset set apart at the left end after a free space, Action before Accept, the plain QDialog's layout margins 10 and KPageDialog's box inset 4, the dialog's least width 200, and the fixed order inside a role that QDialogButtonBox(flags) gives, are not the dialog the preset states: dialog is Kirigami's, drawn in the window (docs/todo_v0.8.3_kde-spec.md §3.1), whose footer holds every button in one block, Action last (K375, K378); inside one role the application's order holds (DialogWidget::button_places)"
 
 [[not_taken]]
 row = "KDE K66"
-reason = "no value of kde-breeze: the default button of Qt Widgets' dialogs (KP-P19.4: a plain QDialog's first Accept-role button, none without one; KPageDialog's focused first button; KP-17: Return presses it) is not the dialog the preset states: Kirigami's dialog has none, no button drawn apart, Return and Enter press nothing, Escape rejects and closes (KP-P20.3, batch_p20_kdialog.py [keys], [grab]); dialog.default_button states it (DialogDefaultButton::None)"
+reason = "no value of kde-breeze: the default button of Qt Widgets' dialogs (K374: a plain QDialog's first Accept-role button, none without one; KPageDialog's focused first button; K364: Return presses it) is not the dialog the preset states: Kirigami's dialog has none, no button drawn apart, Return and Enter press nothing, Escape rejects and closes (K377, batch_p20_kdialog.py [keys], [grab]); dialog.default_button states it (DialogDefaultButton::None)"
 
 [[not_taken]]
 row = "KDE K66"
-reason = "no field: Kirigami's dialog takes its standard buttons as a set of flags, with no order they were added in, and keeps a fixed order inside one role (OK before Save, Close before Cancel, Reset before Defaults; KP-P20.1, batch_p20_kdialog.py); a role alone does not tell OK from Save, so DialogWidget::button_places keeps the application's order inside a role, as Qt Widgets' button box keeps the order the buttons were added in (KP-P19.1), and the application gives Kirigami's order"
+reason = "no field: Kirigami's dialog takes its standard buttons as a set of flags, with no order they were added in, and keeps a fixed order inside one role (OK before Save, Close before Cancel, Reset before Defaults; K375, batch_p20_kdialog.py); a role alone does not tell OK from Save, so DialogWidget::button_places keeps the application's order inside a role, as Qt Widgets' button box keeps the order the buttons were added in (K371), and the application gives Kirigami's order"
 
 
 # core C10 and C11 (2026-12-16): the held check box, the checked button's shadow, the hover line over the line, the colour
@@ -14483,7 +14483,7 @@ preset = "kde-breeze"
 scheme = "light"
 at = "text_area.helper_text(NONE).size_px"
 value = 13.0
-source = "KP-6 (scratch-keep p1p8-rows.md, measured 2026-12-23): FormTextAreaDelegate's description is FormTextFieldDelegate's pixel for pixel (0 of 6768 px differ at scale 1, 0 of 27072 at 2), the body font, Noto Sans 10 pt (kde-more.md K333)"
+source = "kde-more.md K353 (measured 2026-12-23): FormTextAreaDelegate's description is FormTextFieldDelegate's pixel for pixel (0 of 6768 px differ at scale 1, 0 of 27072 at 2), the body font, Noto Sans 10 pt (kde-more.md K333)"
 
 [[entry]]
 row = "KDE K333"
@@ -14492,7 +14492,7 @@ preset = "kde-breeze"
 scheme = "light"
 at = "text_area.helper_text(NONE).line_height"
 value = 18.0
-source = "KP-6 (scratch-keep p1p8-rows.md, measured 2026-12-23): FormTextAreaDelegate's description is 18 high, FormTextFieldDelegate's pixel for pixel (kde-more.md K333)"
+source = "kde-more.md K353 (measured 2026-12-23): FormTextAreaDelegate's description is 18 high, FormTextFieldDelegate's pixel for pixel (kde-more.md K333)"
 
 [[entry]]
 row = "KDE K333"
@@ -14501,7 +14501,7 @@ preset = "kde-breeze"
 scheme = "dark"
 at = "text_area.helper_text(NONE).size_px"
 value = 13.0
-source = "KP-6 (scratch-keep p1p8-rows.md, measured 2026-12-23): FormTextAreaDelegate's description is FormTextFieldDelegate's pixel for pixel (0 of 6768 px differ at scale 1, 0 of 27072 at 2), the body font, Noto Sans 10 pt (kde-more.md K333)"
+source = "kde-more.md K353 (measured 2026-12-23): FormTextAreaDelegate's description is FormTextFieldDelegate's pixel for pixel (0 of 6768 px differ at scale 1, 0 of 27072 at 2), the body font, Noto Sans 10 pt (kde-more.md K333)"
 
 [[entry]]
 row = "KDE K333"
@@ -14510,7 +14510,7 @@ preset = "kde-breeze"
 scheme = "dark"
 at = "text_area.helper_text(NONE).line_height"
 value = 18.0
-source = "KP-6 (scratch-keep p1p8-rows.md, measured 2026-12-23): FormTextAreaDelegate's description is 18 high, FormTextFieldDelegate's pixel for pixel (kde-more.md K333)"
+source = "kde-more.md K353 (measured 2026-12-23): FormTextAreaDelegate's description is 18 high, FormTextFieldDelegate's pixel for pixel (kde-more.md K333)"
 
 [[entry]]
 row = "KDE K236"
@@ -16534,7 +16534,7 @@ preset = "kde-breeze"
 scheme = "light"
 at = "dialog.button_roles"
 value = ["help", "reset", "yes", "no", "accept", "apply", "destructive", "reject", "action"]
-source = "kde-more.md K66, KP-P20.1, KP-P20.4: Kirigami's dialog (Kirigami.Dialog, PromptDialog; Qt 6.12.1, batch_p20_kdialog.py, out_p20_kdialog_*) with every standard button: Help, Reset and Defaults, Yes, No, OK and Save, Apply, Discard, Close and Cancel, in one block, by the roles the dialog reports (helpRequested, reset, accepted, rejected, applied, discarded); customFooterActions after every standard button in the declared order (the application's action); the left group and Action before Accept are Qt Widgets' QDialogButtonBox (KP-P19.1), not this dialog's"
+source = "kde-more.md K66, K375, K378: Kirigami's dialog (Kirigami.Dialog, PromptDialog; Qt 6.12.1, batch_p20_kdialog.py, out_p20_kdialog_*) with every standard button: Help, Reset and Defaults, Yes, No, OK and Save, Apply, Discard, Close and Cancel, in one block, by the roles the dialog reports (helpRequested, reset, accepted, rejected, applied, discarded); customFooterActions after every standard button in the declared order (the application's action); the left group and Action before Accept are Qt Widgets' QDialogButtonBox (K371), not this dialog's"
 
 [[entry]]
 row = "KDE K66"
@@ -16543,7 +16543,7 @@ preset = "kde-breeze"
 scheme = "dark"
 at = "dialog.button_roles"
 value = ["help", "reset", "yes", "no", "accept", "apply", "destructive", "reject", "action"]
-source = "kde-more.md K66, KP-P20.1, KP-P20.4: Kirigami's dialog (Kirigami.Dialog, PromptDialog; Qt 6.12.1, batch_p20_kdialog.py, out_p20_kdialog_*) with every standard button: Help, Reset and Defaults, Yes, No, OK and Save, Apply, Discard, Close and Cancel, in one block, by the roles the dialog reports (helpRequested, reset, accepted, rejected, applied, discarded); customFooterActions after every standard button in the declared order (the application's action); the left group and Action before Accept are Qt Widgets' QDialogButtonBox (KP-P19.1), not this dialog's"
+source = "kde-more.md K66, K375, K378: Kirigami's dialog (Kirigami.Dialog, PromptDialog; Qt 6.12.1, batch_p20_kdialog.py, out_p20_kdialog_*) with every standard button: Help, Reset and Defaults, Yes, No, OK and Save, Apply, Discard, Close and Cancel, in one block, by the roles the dialog reports (helpRequested, reset, accepted, rejected, applied, discarded); customFooterActions after every standard button in the declared order (the application's action); the left group and Action before Accept are Qt Widgets' QDialogButtonBox (K371), not this dialog's"
 
 [[entry]]
 row = "KDE K66"
@@ -16552,7 +16552,7 @@ preset = "kde-breeze"
 scheme = "light"
 at = "dialog.default_button"
 value = "none"
-source = "kde-more.md K66, KP-P20.3: Kirigami's dialog (Kirigami.Dialog, PromptDialog; Qt 6.12.1, batch_p20_kdialog.py [keys], [grab], out_p20_kdialog_light_x1_grab_keys.txt, out_p20_kdialog_light_x1_prompt_keys_grab.txt), 24 cases: no button highlighted or drawn apart (166 of 166 button grabs the same frame and fill), the focus on no button after open, Return and Enter press nothing (also after Tab has focused a button), Escape rejects and closes; a plain Qt Widgets QDialog's first AcceptRole default (KP-P19.4) is not this dialog's"
+source = "kde-more.md K66, K377: Kirigami's dialog (Kirigami.Dialog, PromptDialog; Qt 6.12.1, batch_p20_kdialog.py [keys], [grab], out_p20_kdialog_light_x1_grab_keys.txt, out_p20_kdialog_light_x1_prompt_keys_grab.txt), 24 cases: no button highlighted or drawn apart (166 of 166 button grabs the same frame and fill), the focus on no button after open, Return and Enter press nothing (also after Tab has focused a button), Escape rejects and closes; a plain Qt Widgets QDialog's first AcceptRole default (K374) is not this dialog's"
 
 [[entry]]
 row = "KDE K66"
@@ -16561,7 +16561,7 @@ preset = "kde-breeze"
 scheme = "dark"
 at = "dialog.default_button"
 value = "none"
-source = "kde-more.md K66, KP-P20.3: Kirigami's dialog (Kirigami.Dialog, PromptDialog; Qt 6.12.1, batch_p20_kdialog.py [keys], [grab], out_p20_kdialog_light_x1_grab_keys.txt, out_p20_kdialog_light_x1_prompt_keys_grab.txt), 24 cases measured in the light scheme: no button highlighted or drawn apart, the focus on no button after open, Return and Enter press nothing, Escape rejects and closes; which button is the default is no colour, so the scheme changes nothing; a plain Qt Widgets QDialog's first AcceptRole default (KP-P19.4) is not this dialog's"
+source = "kde-more.md K66, K377: Kirigami's dialog (Kirigami.Dialog, PromptDialog; Qt 6.12.1, batch_p20_kdialog.py [keys], [grab], out_p20_kdialog_light_x1_grab_keys.txt, out_p20_kdialog_light_x1_prompt_keys_grab.txt), 24 cases measured in the light scheme: no button highlighted or drawn apart, the focus on no button after open, Return and Enter press nothing, Escape rejects and closes; which button is the default is no colour, so the scheme changes nothing; a plain Qt Widgets QDialog's first AcceptRole default (K374) is not this dialog's"
 
 [[entry]]
 row = "KDE K66"
@@ -16570,7 +16570,7 @@ preset = "kde-breeze"
 scheme = "light"
 at = "dialog.button_align"
 value = "end"
-source = "kde-more.md K66: the buttons stand at the row's right end, never centred (SH_MessageBox_CenterButtons false; qplatformdialoghelper.cpp KdeLayout; qdialogbuttonbox.cpp layoutButtons; breezestyle.cpp styleHint; DialogButtonBox.qml: right); Kirigami's dialog, the preset's, measured with up to eleven buttons: every one in one block at the right end, 8 from the panel's edge, gap 6, and right to left an exact mirror at the left end (KP-P20.1, KP-P20.2: batch_p20_kdialog.py, out_p20_kdialog_*); Qt Widgets' Help and Reset at the left end (KP-P19.1) are not this dialog's"
+source = "kde-more.md K66: the buttons stand at the row's right end, never centred (SH_MessageBox_CenterButtons false; qplatformdialoghelper.cpp KdeLayout; qdialogbuttonbox.cpp layoutButtons; breezestyle.cpp styleHint; DialogButtonBox.qml: right); Kirigami's dialog, the preset's, measured with up to eleven buttons: every one in one block at the right end, 8 from the panel's edge, gap 6, and right to left an exact mirror at the left end (K375, K376: batch_p20_kdialog.py, out_p20_kdialog_*); Qt Widgets' Help and Reset at the left end (K371) are not this dialog's"
 
 [[entry]]
 row = "KDE K66"
@@ -16579,7 +16579,7 @@ preset = "kde-breeze"
 scheme = "dark"
 at = "dialog.button_align"
 value = "end"
-source = "kde-more.md K66: the buttons stand at the row's right end, never centred (SH_MessageBox_CenterButtons false; qplatformdialoghelper.cpp KdeLayout; qdialogbuttonbox.cpp layoutButtons; breezestyle.cpp styleHint; DialogButtonBox.qml: right); Kirigami's dialog, the preset's, measured with up to eleven buttons: every one in one block at the right end, 8 from the panel's edge, gap 6, and right to left an exact mirror at the left end (KP-P20.1, KP-P20.2: batch_p20_kdialog.py, out_p20_kdialog_*); Qt Widgets' Help and Reset at the left end (KP-P19.1) are not this dialog's"
+source = "kde-more.md K66: the buttons stand at the row's right end, never centred (SH_MessageBox_CenterButtons false; qplatformdialoghelper.cpp KdeLayout; qdialogbuttonbox.cpp layoutButtons; breezestyle.cpp styleHint; DialogButtonBox.qml: right); Kirigami's dialog, the preset's, measured with up to eleven buttons: every one in one block at the right end, 8 from the panel's edge, gap 6, and right to left an exact mirror at the left end (K375, K376: batch_p20_kdialog.py, out_p20_kdialog_*); Qt Widgets' Help and Reset at the left end (K371) are not this dialog's"
 
 [[entry]]
 row = "KDE K66"
