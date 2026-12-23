@@ -4510,6 +4510,43 @@ fn right_to_left_a_section_is_drawn_one_column_right() -> TestResult {
         near(px(&window, &shot, second.x + 1.0, y), hovered, 2.0),
         "and starts one column right"
     );
+    assert!(
+        near(px(&window, &shot, second.x - 1.0, y), rest, 2.0),
+        "the column left of its line the rest's, at rest"
+    );
+    assert!(
+        !near(px(&window, &shot, second.x, y), hovered, 2.0),
+        "its laid-out left column its line, not its fill"
+    );
+    Ok(())
+}
+
+/// From right to left with no rest, the column left of the sections, drawn
+/// one column right, is the header's fill alone, no bottom line under it
+/// (KG-10.1: `QHeaderView` fills the strip with `fillRect (0, 0, W, 30)`
+/// before its sections, no line).
+#[test]
+fn right_to_left_with_no_rest_the_first_column_is_the_fill_alone() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
+    let spec = Spec {
+        stretch_last: true,
+        ..Spec::default()
+    };
+    let (mut window, _) = table_of(&r, spec)?;
+    let (_, headers, _) = nodes(&window);
+    let last = *headers.last().ok_or("no header")?;
+    let ground = fill(&r.list.header(q(WidgetState::NONE)))?;
+    let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+    let foot = last.y + last.height - 1.0;
+    assert!(
+        near(px(&window, &shot, last.x, foot), ground, 2.0),
+        "the first column's foot in the fill"
+    );
+    assert!(
+        !near(px(&window, &shot, last.x + 2.0, foot), ground, 2.0),
+        "the section's bottom line beside it"
+    );
     Ok(())
 }
 
@@ -4628,28 +4665,41 @@ fn where_a_headers_line_crosses_its_bottom_line_the_pixel_is_drawn_once() -> Tes
                 )
             };
             let bottom = scale * (first.y + first.height);
-            let on_line = bottom - scale;
+            // The bottom line's device rows: the last at 1, the two above
+            // the last at 2.
+            let on_lines = if scale > 1.0 {
+                vec![bottom - 3.0, bottom - 2.0]
+            } else {
+                vec![bottom - 1.0]
+            };
+            let above = bottom - 2.0 * scale - 1.0;
             let what = |at: &str| format!("{direction:?} at {scale}: {at}");
             assert!(
-                near(pixel(inner, on_line - 2.0), line, 2.0),
+                near(pixel(inner, above), line, 2.0),
                 "{}",
                 what("the inner line above the bottom line")
             );
             assert!(
-                near(pixel(inner, on_line), line, 2.0),
-                "{}",
-                what("the inner line on the bottom line, once")
-            );
-            assert!(
-                near(pixel(outer, on_line - 2.0), line, 2.0),
+                near(pixel(outer, above), line, 2.0),
                 "{}",
                 what("the rest's line above the bottom line")
             );
-            assert!(
-                near(pixel(outer, on_line), rest_line, 2.0),
-                "{}",
-                what("the rest's bottom line alone under the rest's line")
-            );
+            for on_line in on_lines {
+                assert!(
+                    near(pixel(inner, on_line), line, 2.0),
+                    "{}",
+                    what(&format!(
+                        "the inner line on the bottom line's row {on_line}, once"
+                    ))
+                );
+                assert!(
+                    near(pixel(outer, on_line), rest_line, 2.0),
+                    "{}",
+                    what(&format!(
+                        "the rest's bottom line alone under the rest's line on {on_line}"
+                    ))
+                );
+            }
             if scale > 1.0 {
                 for x in [inner, outer] {
                     assert!(

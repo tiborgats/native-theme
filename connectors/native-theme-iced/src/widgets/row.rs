@@ -319,7 +319,22 @@ pub(crate) fn paint_row<Renderer: iced_core::Renderer>(
     inner_radius: f32,
     look: &RowLook,
 ) {
-    paint_row_in(renderer, (row, row), view, frame, inner_radius, look);
+    paint_row_in(renderer, (row, row, false), view, frame, inner_radius, look);
+}
+
+/// [`paint_row`] of a table's cell or the rest of its row, `row` its rect:
+/// below scale 1 a fill that reaches the cell's side fills the device rows
+/// and columns of its span whole, as each device row of a row's fill is
+/// wholly one row's (probe Q6, KQ-6.9; [`crate::scale::with_item`]).
+pub(crate) fn paint_cell<Renderer: iced_core::Renderer>(
+    renderer: &mut Renderer,
+    row: Rectangle,
+    view: Rectangle,
+    frame: Rectangle,
+    inner_radius: f32,
+    look: &RowLook,
+) {
+    paint_row_in(renderer, (row, row, true), view, frame, inner_radius, look);
 }
 
 /// [`paint_row`] of a list's or a side bar's item, whose painting KDE's
@@ -336,21 +351,29 @@ pub(crate) fn paint_list_row<Renderer: iced_core::Renderer>(
     look: &RowLook,
 ) {
     let clip = row.shrink(1.0);
-    paint_row_in(renderer, (row, clip), view, frame, inner_radius, look);
+    paint_row_in(
+        renderer,
+        (row, clip, false),
+        view,
+        frame,
+        inner_radius,
+        look,
+    );
 }
 
 /// [`paint_row`] of `row`, its painting cut below scale 1 to the device
-/// span of `clip` (rule CHILD).
+/// span of `clip` (rule CHILD), `clip` an item's rect where `item` says so
+/// ([`crate::scale::with_item`]).
 fn paint_row_in<Renderer: iced_core::Renderer>(
     renderer: &mut Renderer,
-    (row, clip): (Rectangle, Rectangle),
+    (row, clip, item): (Rectangle, Rectangle, bool),
     view: Rectangle,
     frame: Rectangle,
     inner_radius: f32,
     look: &RowLook,
 ) {
     let highlight = look.highlight_box(row);
-    crate::scale::with_widget(clip, || {
+    let draw = || {
         if look.corners {
             if highlight.intersection(&view).is_some() {
                 paint_part(renderer, highlight, &look.look);
@@ -358,7 +381,12 @@ fn paint_row_in<Renderer: iced_core::Renderer>(
             return;
         }
         paint_fitted(renderer, highlight, view, frame, inner_radius, &look.look);
-    });
+    };
+    if item {
+        crate::scale::with_item(clip, draw);
+    } else {
+        crate::scale::with_widget(clip, draw);
+    }
 }
 
 /// A part drawn in a framed view beside its rows' highlights: a row's own

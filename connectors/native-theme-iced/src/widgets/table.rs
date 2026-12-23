@@ -24,7 +24,7 @@ use native_theme::{
 use super::drop_down::{Reveal, moved};
 use super::list::{focus_states, frame_room, row_states as cell_row_states, row_under};
 use super::mark::{MarkPaint, Turn, Unwritten, Written};
-use super::row::{Fitted, RowLook, fill_inside, inside, paint_row};
+use super::row::{Fitted, RowLook, fill_inside, inside, paint_cell, paint_row};
 use super::rows::{
     Candidate, Current, FOCUS_STATES, FrameLook, Keys, Move, RowPaint, RowSet, STATES, Waited,
     distinct, double_click, ends_a_wait, focus_frame, focus_homes, focus_index, index_of,
@@ -164,9 +164,12 @@ fn section_line_at(
 /// device column bare (K163: 199 and 399; KG-10.1: 143 and 337); the rest
 /// does not (K163: from 599). Else `part` itself and no line.
 fn halved_bottom(part: &Fitted, drawn: Rectangle) -> (Cow<'_, Fitted>, Option<(Rectangle, Color)>) {
+    if !part.look.bottom_line_width().is_some_and(left_by_half) {
+        return (Cow::Borrowed(part), None);
+    }
     let (look, line) = part.look.clone().without_bottom_line();
     match line {
-        Some((width, color)) if left_by_half(width) => {
+        Some((width, color)) => {
             let half = width / 2.0;
             let line = Rectangle {
                 x: drawn.x - half,
@@ -2332,18 +2335,30 @@ where
             renderer.with_layer(strip, |renderer| {
                 renderer.with_translation(Vector::new(-scrolled, 0.0), |renderer| {
                     // Right to left with no rest, the column left of the
-                    // sections drawn one column right: `QHeaderView` fills
-                    // the whole strip before its sections (KG-10.1).
-                    let first_column = Rectangle {
-                        width: MIRRORED_ONE_RIGHT,
-                        ..whole
+                    // sections drawn one column right in the fill alone:
+                    // `QHeaderView` fills the whole strip before its
+                    // sections, no line (KG-10.1: `fillRect (0, 0, W, 30)`).
+                    let rest_line = match rest {
+                        Some(rest) => {
+                            let (part, line) = halved_bottom(&look.rest, rest);
+                            part.paint(renderer, rest, clip, frame, look.inner_radius);
+                            line
+                        }
+                        None if look.rtl => {
+                            let first_column = Rectangle {
+                                width: MIRRORED_ONE_RIGHT,
+                                ..whole
+                            };
+                            let (fill, _) = look.rest.look.clone().without_bottom_line();
+                            let fill = Fitted {
+                                look: fill,
+                                corners: look.rest.corners,
+                            };
+                            fill.paint(renderer, first_column, clip, frame, look.inner_radius);
+                            None
+                        }
+                        None => None,
                     };
-                    let ground = rest.or_else(|| look.rtl.then_some(first_column));
-                    let rest_line = ground.and_then(|rest| {
-                        let (part, line) = halved_bottom(&look.rest, rest);
-                        part.paint(renderer, rest, clip, frame, look.inner_radius);
-                        line
-                    });
                     for (i, ((header, child), node)) in self
                         .headers
                         .iter()
@@ -2595,7 +2610,7 @@ impl<Message, Renderer> Body<'_, Message, Renderer> {
         if let Some(under) = &paint.under {
             under.paint(renderer, inside, clip, frame, look.inner_radius);
         }
-        paint_row(
+        paint_cell(
             renderer,
             inside,
             clip,
@@ -2926,7 +2941,7 @@ where
                 if let Some(under) = &paint.under {
                     under.paint(renderer, inside, clip, frame, look.inner_radius);
                 }
-                paint_row(
+                paint_cell(
                     renderer,
                     inside,
                     clip,
