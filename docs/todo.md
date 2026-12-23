@@ -6053,20 +6053,27 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       4, L on row 4 again, 100 ms apart: which press is a double click; (2) L on row 3, R on the part-shown
       row 5 within the interval: does row 5 scroll whole one wait after the right press; release in the
       sorting: 0.8.3.
-- [ ] [error 0.8.3] (limits, 2026-12-23: The selected tab's fill runs under its whole line) gpui's
-      `widgets::TabBar`: KDE draws the current tab as one path with a pen and a brush (probe G1, K440), its
-      fill ending at the pen's centre line; where `PartFrame` cannot draw the selected tab's line (kde-breeze's,
-      K249) or the tab curves out at its feet, the connector paints a quad with its border, filled under the
-      whole line. The way: the fill as `PartFrame::fill_ends` ends it, by the line's alignment. Crate: gpui;
-      size S; checked: `tab_bar.rs`; the review of gpui round 15, S4; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (limits, 2026-12-23: Below 1 no band of the current tab's outline lies on the bar's last
-      device row, and the focus line is drawn at 0.2) gpui's `widgets::TabBar`: KDE's current tab is one
-      antialiased rounded path, pen #c6c8c9 / #4c4e51, brush #eff0f1, whose bottom side lies at h + s² +
-      0.4995, below the bar; below 1 its band falls on the bar's last device row (0.4, 13.5 pt, row 32:
-      #e8eaea light, #272a2d dark under tab 0; K440). gpui's current tab has no bottom side, so nothing of
-      its outline reaches that row; at 0.2, 13.5 pt KDE draws no focus line (K441), the connector one row
-      at the share s. Crate: gpui; size M; checked: probe G1 (`kde-measure/batch/g-rows.md`), `tab_bar.rs`,
-      `underline.rs` `Underline::rect`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (limits, 2026-12-23: At 1 and above the selected tab's fill runs under its whole line)
+      gpui's `widgets::TabBar`: KDE draws the current tab as one path with a pen and a brush (probe G1,
+      K440), its fill ending at the pen's centre line, as the connector lays it below 1; at 1 and above, where
+      `PartFrame` cannot draw the selected tab's line (kde-breeze's, K249) or the tab curves out at its feet,
+      the connector paints a quad with its border, filled under the whole line, which shows only through a
+      translucent line (kde-breeze's is opaque; the other presets' not read). The way: the fill as
+      `PartFrame::fill_ends` ends it, by the line's alignment. Crate: gpui; size S; checked: `tab_bar.rs`;
+      the review of gpui round 15, S4; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: Below 1 the focus line is drawn at 0.2) gpui's
+      `widgets::TabBar`: at 0.2, 13.5 pt KDE draws no focus line over the bar's last row (K441), the
+      connector one row at the share s, as KDE does in 71 of 72 readings; no model explains the one. Crate:
+      gpui; size M; checked: probe G1 (`kde-measure/batch/g-rows.md`), `underline.rs` `Underline::rect`; Run:
+      G1's focused bars at 0.2 at each font, the focus line's row; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (limits, 2026-12-23: kde-breeze states the selected tab's line 1 wide, Breeze's pen 1.001
+      rounded) native-theme's kde-breeze `TAB_BORDER_WIDTH`: Breeze draws the current tab with
+      `PenWidth::Frame` 1.001 (platform-facts.md §2.11); below 1 Qt's thin drawer places the line by its path,
+      half the pen inside the tab and its foot at the tab's height + s² + 1 less half the pen (K440), so a
+      connector laying it by the stated 1 puts it 0.0005 off: at 0.5 a step of 255 on the bar's last row
+      (gpui's test `below_scale_one_the_current_tabs_foot_is_qts_pen`). Crate: native-theme; size S; checked:
+      K440, the gpui test, core's `breeze_s_current_tab_below_scale_1_is_g1_s_recording`; release in the
+      sorting: 0.8.3.
 - [ ] [error 0.8.3] (limits, 2026-12-23: Below 1 the names' ground is one block and its line one row of one
       alpha, where KDE paints each cell apart) gpui's `widgets::DateField`: KDE's date table paints each cell
       of the names' row as an aliased rectangle under a transform moved to s × (x0 + X), its fill and its

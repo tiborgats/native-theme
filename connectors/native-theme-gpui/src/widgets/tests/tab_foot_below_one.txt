@@ -1,0 +1,75 @@
+# Probe G1 (K440): Breeze's tab bar at 10 pt below scale 1, drawn without its base line, tab 0 current and
+# unfocused: the bar's place and its tab rects, and the last four device rows of the window. Lines copied unchanged
+# from native-theme's tests/fixtures/qt-thin-pen-g1.txt (itself copied from the probe's outputs), at the scales whose
+# device rows the bar's place and height (y 50, h 30) fill whole: 0.2, 0.4, 0.5, 0.6 and 0.8. Read by the gpui
+# connector's test `below_scale_one_the_current_tabs_foot_is_qts_pen`.
+[light_x0.2] qt 6.12.1 | style breeze | Window #eff0f1 | Highlight #3daee9 | font Noto Sans 10.0
+[light_x0.2] == 10 pt, drawBase False: bar in the window L(x 10, y 50, w 766, h 30); tabRects L(x 0, y 0, w 255, h 30); L(x 255, y 0, w 256, h 30); L(x 511, y 0, w 255, h 30); font height 18; host 785 x 90
+[light_x0.2]    tab 0 current, unfocused (hasFocus False): grab 153 x 6 dpr 0.2; logical h 30 -> s h = 6
+[light_x0.2]       window row 13 (bar device rows 10..16): 0-1 #eff0f1, 2 #eaeced, 3-24 #eff0f1, 25 #9d9fa1, 26 #babcbd, 27 #bec0c2, 28 #a5a6a8, 29 #b5b6b8, 30-51 #eff0f1, 52 #e6e8e9, 53-73 #c7c8c9, 74 #9a9c9e, 75 #8c8e90, 76 #8f9192, 77 #939496, 78 #9a9b9c, 79 #999b9c, 80 #97999b, 81 #8e8f90, 82 #939496, 83-103 #c7c8c9, 104 #cccdce, 105-126 #c7c8c9, 127 #9c9ea0, 128 #97999b, 129 #8f9193, 130 #9fa1a3, 131 #9ea0a1, 132 #939496, 133-154 #c7c8c9, 155-156 #eff0f1
+[light_x0.2]       window row 14 (bar device rows 10..16): 0-1 #eff0f1, 2 #eaeced, 3-27 #eff0f1, 28 #edeeef, 29 #eeeff0, 30-51 #eff0f1, 52 #e6e8e9, 53-73 #c7c8c9, 74 #c5c6c7, 75 #c7c8c9, 76 #c5c6c7, 77 #c6c7c8, 78-103 #c7c8c9, 104 #cccdce, 105-154 #c7c8c9, 155-156 #eff0f1
+[light_x0.2]       window row 15 (bar device rows 10..16): 0-1 #eff0f1, 2 #e7e9ea, 3-51 #ecedee, 52 #e4e6e6, 53-103 #c7c8c9, 104 #cccdce, 105-154 #c7c8c9, 155-156 #eff0f1
+[light_x0.2]       window row 16 (bar device rows 10..16): 0-156 #eff0f1
+[light_x0.4] qt 6.12.1 | style breeze | Window #eff0f1 | Highlight #3daee9 | font Noto Sans 10.0
+[light_x0.4] == 10 pt, drawBase False: bar in the window L(x 10, y 50, w 766, h 30); tabRects L(x 0, y 0, w 255, h 30); L(x 255, y 0, w 256, h 30); L(x 511, y 0, w 255, h 30); font height 18; host 785 x 90
+[light_x0.4]    tab 0 current, unfocused (hasFocus False): grab 306 x 12 dpr 0.4; logical h 30 -> s h = 12
+[light_x0.4]       window row 29 (bar device rows 20..32): 2-3 #eff0f1, 4 #e3e5e6, 5-104 #eff0f1, 105 #dedfe0, 106-207 #c7c8c9, 208 #cbcbcc, 209-309 #c7c8c9, 310-311 #eff0f1
+[light_x0.4]       window row 30 (bar device rows 20..32): 2-3 #eff0f1, 4 #e3e5e6, 5-104 #eff0f1, 105 #dedfe0, 106-207 #c7c8c9, 208 #cbcbcc, 209-309 #c7c8c9, 310-311 #eff0f1
+[light_x0.4]       window row 31 (bar device rows 20..32): 2-3 #eff0f1, 4 #e1e3e4, 5-104 #ebeced, 105 #dcdedf, 106-207 #c7c8c9, 208 #cbcbcc, 209-309 #c7c8c9, 310-311 #eff0f1
+[light_x0.4]       window row 32 (bar device rows 20..32): 2-311 #eff0f1
+[light_x0.5] qt 6.12.1 | style breeze | Window #eff0f1 | Highlight #3daee9 | font Noto Sans 10.0
+[light_x0.5] == 10 pt, drawBase False: bar in the window L(x 10, y 50, w 766, h 30); tabRects L(x 0, y 0, w 255, h 30); L(x 255, y 0, w 256, h 30); L(x 511, y 0, w 255, h 30); font height 18; host 786 x 90
+[light_x0.5]    tab 0 current, unfocused (hasFocus False): grab 383 x 15 dpr 0.5; logical h 30 -> s h = 15
+[light_x0.5]       window row 37 (bar device rows 25..40): 3-4 #eff0f1, 5 #e0e1e2, 6-130 #eff0f1, 131 #eaebec, 132 #cdcfcf, 133-387 #c7c8c9, 388 #eff0f1
+[light_x0.5]       window row 38 (bar device rows 25..40): 3-4 #eff0f1, 5 #e0e1e2, 6-130 #eff0f1, 131 #eaebec, 132 #cdcfcf, 133-387 #c7c8c9, 388 #eff0f1
+[light_x0.5]       window row 39 (bar device rows 25..40): 3-4 #eff0f1, 5 #dfe0e0, 6-130 #ecedee, 131 #e7e8e9, 132 #cdcfcf, 133-387 #c7c8c9, 388 #eff0f1
+[light_x0.5]       window row 40 (bar device rows 25..40): 3-388 #eff0f1
+[light_x0.6] qt 6.12.1 | style breeze | Window #eff0f1 | Highlight #3daee9 | font Noto Sans 10.0
+[light_x0.6] == 10 pt, drawBase False: bar in the window L(x 10, y 50, w 766, h 30); tabRects L(x 0, y 0, w 255, h 30); L(x 255, y 0, w 256, h 30); L(x 511, y 0, w 255, h 30); font height 18; host 787 x 90
+[light_x0.6]    tab 0 current, unfocused (hasFocus False): grab 460 x 18 dpr 0.6; logical h 30 -> s h = 18
+[light_x0.6]       window row 45 (bar device rows 30..48): 4-5 #eff0f1, 6 #dcddde, 7-157 #eff0f1, 158 #d6d6d8, 159-464 #c7c8c9, 465 #d8d8d9, 466 #eff0f1
+[light_x0.6]       window row 46 (bar device rows 30..48): 4-5 #eff0f1, 6 #dcddde, 7-157 #eff0f1, 158 #d6d6d8, 159-464 #c7c8c9, 465 #d8d8d9, 466 #eff0f1
+[light_x0.6]       window row 47 (bar device rows 30..48): 4-5 #eff0f1, 6 #dcddde, 7-157 #eff0f1, 158 #d6d6d8, 159-464 #c7c8c9, 465 #d8d8d9, 466 #eff0f1
+[light_x0.6]       window row 48 (bar device rows 30..48): 4-466 #eff0f1
+[light_x0.8] qt 6.12.1 | style breeze | Window #eff0f1 | Highlight #3daee9 | font Noto Sans 10.0
+[light_x0.8] == 10 pt, drawBase False: bar in the window L(x 10, y 50, w 766, h 30); tabRects L(x 0, y 0, w 255, h 30); L(x 255, y 0, w 256, h 30); L(x 511, y 0, w 255, h 30); font height 18; host 786 x 90
+[light_x0.8]    tab 0 current, unfocused (hasFocus False): grab 613 x 24 dpr 0.8; logical h 30 -> s h = 24
+[light_x0.8]       window row 61 (bar device rows 40..64): 6-7 #eff0f1, 8 #d1d4d4, 9-210 #eff0f1, 211 #cdced0, 212-619 #c7c8c9, 620 #cfd0d1, 621 #eff0f1
+[light_x0.8]       window row 62 (bar device rows 40..64): 6-7 #eff0f1, 8 #d1d4d4, 9-210 #eff0f1, 211 #cdced0, 212-619 #c7c8c9, 620 #cfd0d1, 621 #eff0f1
+[light_x0.8]       window row 63 (bar device rows 40..64): 6-7 #eff0f1, 8 #d1d4d4, 9-210 #eff0f1, 211 #cdced0, 212-619 #c7c8c9, 620 #cfd0d1, 621 #eff0f1
+[light_x0.8]       window row 64 (bar device rows 40..64): 6-621 #eff0f1
+[dark_x0.2] qt 6.12.1 | style breeze | Window #202326 | Highlight #3daee9 | font Noto Sans 10.0
+[dark_x0.2] == 10 pt, drawBase False: bar in the window L(x 10, y 50, w 766, h 30); tabRects L(x 0, y 0, w 255, h 30); L(x 255, y 0, w 256, h 30); L(x 511, y 0, w 255, h 30); font height 18; host 785 x 90
+[dark_x0.2]    tab 0 current, unfocused (hasFocus False): grab 153 x 6 dpr 0.2; logical h 30 -> s h = 6
+[dark_x0.2]       window row 13 (bar device rows 10..16): 0-1 #202326, 2 #25282c, 3-24 #202326, 25 #787a7c, 26 #585b5d, 27 #535658, 28 #707274, 29 #5f6163, 30-51 #202326, 52 #24282c, 53 #1f2124, 54-73 #1b1d20, 74 #58595b, 75 #6c6d6f, 76 #68696b, 77 #626466, 78-79 #595b5d, 80 #5c5e60, 81 #6a6c6e, 82 #626466, 83-103 #1b1d20, 104 #1c1e21, 105-126 #1b1d20, 127 #555658, 128 #5c5e60, 129 #67696b, 130 #515254, 131 #535557, 132 #626466, 133-154 #1b1d20, 155-156 #202326
+[dark_x0.2]       window row 14 (bar device rows 10..16): 0-1 #202326, 2 #25282c, 3-27 #202326, 28 #222528, 29 #212427, 30-51 #202326, 52 #24282c, 53 #1f2124, 54-73 #1b1d20, 74 #1d1f22, 75 #1b1d20, 76 #1d1f22, 77 #1c1e21, 78-103 #1b1d20, 104 #1c1e21, 105-154 #1b1d20, 155-156 #202326
+[dark_x0.2]       window row 15 (bar device rows 10..16): 0-1 #202326, 2 #272b2f, 3-51 #232629, 52 #272b2e, 53 #1f2124, 54-103 #1b1d20, 104 #1c1e21, 105-154 #1b1d20, 155-156 #202326
+[dark_x0.2]       window row 16 (bar device rows 10..16): 0-156 #202326
+[dark_x0.4] qt 6.12.1 | style breeze | Window #202326 | Highlight #3daee9 | font Noto Sans 10.0
+[dark_x0.4] == 10 pt, drawBase False: bar in the window L(x 10, y 50, w 766, h 30); tabRects L(x 0, y 0, w 255, h 30); L(x 255, y 0, w 256, h 30); L(x 511, y 0, w 255, h 30); font height 18; host 785 x 90
+[dark_x0.4]    tab 0 current, unfocused (hasFocus False): grab 306 x 12 dpr 0.4; logical h 30 -> s h = 12
+[dark_x0.4]       window row 29 (bar device rows 20..32): 2-3 #202326, 4 #2c2e32, 5-104 #202326, 105 #2b2f31, 106 #212326, 107-207 #1b1d20, 208 #1b1d21, 209-309 #1b1d20, 310-311 #202326
+[dark_x0.4]       window row 30 (bar device rows 20..32): 2-3 #202326, 4 #2c2e32, 5-104 #202326, 105 #2b2f31, 106 #212326, 107-207 #1b1d20, 208 #1b1d21, 209-309 #1b1d20, 310-311 #202326
+[dark_x0.4]       window row 31 (bar device rows 20..32): 2-3 #202326, 4 #2f3034, 5-104 #24282a, 105 #2e3133, 106 #212326, 107-207 #1b1d20, 208 #1b1d21, 209-309 #1b1d20, 310-311 #202326
+[dark_x0.4]       window row 32 (bar device rows 20..32): 2-311 #202326
+[dark_x0.5] qt 6.12.1 | style breeze | Window #202326 | Highlight #3daee9 | font Noto Sans 10.0
+[dark_x0.5] == 10 pt, drawBase False: bar in the window L(x 10, y 50, w 766, h 30); tabRects L(x 0, y 0, w 255, h 30); L(x 255, y 0, w 256, h 30); L(x 511, y 0, w 255, h 30); font height 18; host 786 x 90
+[dark_x0.5]    tab 0 current, unfocused (hasFocus False): grab 383 x 15 dpr 0.5; logical h 30 -> s h = 15
+[dark_x0.5]       window row 37 (bar device rows 25..40): 3-4 #202326, 5 #313336, 6-130 #202326, 131 #26282b, 132 #2e3133, 133-387 #1b1d20, 388 #202326
+[dark_x0.5]       window row 38 (bar device rows 25..40): 3-4 #202326, 5 #313336, 6-130 #202326, 131 #26282b, 132 #2e3133, 133-387 #1b1d20, 388 #202326
+[dark_x0.5]       window row 39 (bar device rows 25..40): 3-4 #202326, 5 #333437, 6-130 #232628, 131 #282b2d, 132 #2e3133, 133-387 #1b1d20, 388 #202326
+[dark_x0.5]       window row 40 (bar device rows 25..40): 3-388 #202326
+[dark_x0.6] qt 6.12.1 | style breeze | Window #202326 | Highlight #3daee9 | font Noto Sans 10.0
+[dark_x0.6] == 10 pt, drawBase False: bar in the window L(x 10, y 50, w 766, h 30); tabRects L(x 0, y 0, w 255, h 30); L(x 255, y 0, w 256, h 30); L(x 511, y 0, w 255, h 30); font height 18; host 787 x 90
+[dark_x0.6]    tab 0 current, unfocused (hasFocus False): grab 460 x 18 dpr 0.6; logical h 30 -> s h = 18
+[dark_x0.6]       window row 45 (bar device rows 30..48): 4-5 #202326, 6 #35373a, 7-157 #202326, 158 #35383a, 159 #202325, 160-464 #1b1d20, 465 #1d1f22, 466 #202326
+[dark_x0.6]       window row 46 (bar device rows 30..48): 4-5 #202326, 6 #35373a, 7-157 #202326, 158 #35383a, 159 #202325, 160-464 #1b1d20, 465 #1d1f22, 466 #202326
+[dark_x0.6]       window row 47 (bar device rows 30..48): 4-5 #202326, 6 #35373a, 7-157 #202326, 158 #35383a, 159 #202325, 160-464 #1b1d20, 465 #1d1f22, 466 #202326
+[dark_x0.6]       window row 48 (bar device rows 30..48): 4-466 #202326
+[dark_x0.8] qt 6.12.1 | style breeze | Window #202326 | Highlight #3daee9 | font Noto Sans 10.0
+[dark_x0.8] == 10 pt, drawBase False: bar in the window L(x 10, y 50, w 766, h 30); tabRects L(x 0, y 0, w 255, h 30); L(x 255, y 0, w 256, h 30); L(x 511, y 0, w 255, h 30); font height 18; host 786 x 90
+[dark_x0.8]    tab 0 current, unfocused (hasFocus False): grab 613 x 24 dpr 0.8; logical h 30 -> s h = 24
+[dark_x0.8]       window row 61 (bar device rows 40..64): 6-7 #202326, 8 #3f4245, 9-210 #202326, 211 #3f4144, 212 #1f2124, 213-619 #1b1d20, 620 #1c1e22, 621 #202326
+[dark_x0.8]       window row 62 (bar device rows 40..64): 6-7 #202326, 8 #3f4245, 9-210 #202326, 211 #3f4144, 212 #1f2124, 213-619 #1b1d20, 620 #1c1e22, 621 #202326
+[dark_x0.8]       window row 63 (bar device rows 40..64): 6-7 #202326, 8 #3f4245, 9-210 #202326, 211 #3f4144, 212 #1f2124, 213-619 #1b1d20, 620 #1c1e22, 621 #202326
+[dark_x0.8]       window row 64 (bar device rows 40..64): 6-621 #202326

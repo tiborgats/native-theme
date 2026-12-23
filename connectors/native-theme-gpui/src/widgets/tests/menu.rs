@@ -468,7 +468,7 @@ fn a_submenu_stands_at(cx: &mut TestAppContext, r: &native_theme::ResolvedTheme)
         panic!("the theme states the submenu's offset");
     };
     let left = Rc::new(Cell::new(40.));
-    let (cx, stage) = stage(cx, &r, left.clone());
+    let (cx, stage) = stage(cx, r, left.clone());
     let menu = open(cx, &stage, rows(stage.pinged.clone()));
     activate_key(cx, "end");
     assert_eq!(menu.read_with(cx, |m, _| m.highlighted()), Some(MORE));

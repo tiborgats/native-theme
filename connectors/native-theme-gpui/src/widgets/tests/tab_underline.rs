@@ -1,5 +1,6 @@
 //! The line kde-breeze's focused tab draws under its label (kde-more.md
-//! K164, `FocusKind::Underline`).
+//! K164, `FocusKind::Underline`), and the selected tab's foot below scale 1
+//! (probe G1, K440).
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -960,4 +961,174 @@ fn right_to_left_the_arrows_are_mirrored(cx: &mut TestAppContext) {
         (0, 0),
         "Right selects the previous, right to left"
     );
+}
+
+/// Probe G1's readings this test compares with (`tab_foot_below_one.txt`).
+const TAB_FOOT: &str = include_str!("tab_foot_below_one.txt");
+
+/// A recorded bar's scheme and scale.
+type FootCase = (&'static str, f32);
+
+/// A recorded row: the row, the end of the bar's device rows, the colour
+/// at Qt's quarter column.
+type FootRow = (i64, i64, String);
+
+/// The colour of column `x` in a recorded row's runs (`5-104 #eff0f1, 105
+/// #dedfe0`).
+fn run_colour(runs: &str, x: i64) -> Option<String> {
+    runs.split(", ").find_map(|run| {
+        let (span, colour) = run.trim().split_once(' ')?;
+        let (from, to) = span.split_once('-').unwrap_or((span, span));
+        let (from, to) = (from.parse::<i64>().ok()?, to.parse::<i64>().ok()?);
+        (from..=to).contains(&x).then(|| colour.to_owned())
+    })
+}
+
+/// Probe G1 (K440): below scale 1 the selected tab is Breeze's one
+/// antialiased path, its brush to the line's centre and its line by Qt's
+/// thin drawer, the foot of its path below the bar, so the line's band lies
+/// on the bar's last device row. A kde-breeze bar at (10, 50), 30 high as
+/// Breeze's at 10 pt, light and dark, at the scales where its device rows
+/// are whole (0.2, 0.4, 0.5, 0.6, 0.8): at a column a quarter into the
+/// selected first tab, clear of its sides and its label, the bar's last
+/// three device rows are the colours G1 recorded at Qt's quarter column
+/// (light 0.4: #eff0f1, #eff0f1, #ebeced), the pen's band on the last row
+/// alone, nothing laid below the bar: 28 of 30 exactly, the two last rows
+/// at 0.5 a step off by the theme's rounded line.
+#[gpui::test]
+fn below_scale_one_the_current_tabs_foot_is_qts_pen(base: &mut TestAppContext) {
+    let mut readings = 0;
+    let mut off = Vec::new();
+    let mut scheme_scale: Option<(&str, f32)> = None;
+    let mut by_case: Vec<(FootCase, Vec<FootRow>)> = Vec::new();
+    for line in TAB_FOOT.lines().filter(|l| !l.starts_with('#')) {
+        let tag = line.split(']').next().map(|t| t.trim_start_matches('['));
+        if line.contains("| Window ") {
+            let Some((scheme, scale)) = tag.and_then(|t| t.split_once("_x")) else {
+                panic!("a tag: {line}");
+            };
+            let scale: f32 = scale.parse().expect("a scale");
+            scheme_scale = Some((if scheme == "dark" { "dark" } else { "light" }, scale));
+            continue;
+        }
+        let Some((_, rest)) = line.split_once("window row ") else {
+            continue;
+        };
+        let (row, runs) = rest.split_once(": ").expect("a row's runs");
+        let row: i64 = row
+            .split(' ')
+            .next()
+            .and_then(|r| r.parse().ok())
+            .expect("a row");
+        let bottom: i64 = row_bar_end(line).expect("the bar's device rows");
+        let (scheme, scale) = scheme_scale.expect("a row before its window");
+        let column = (f64::from(scale) * (10.0 + 255.0 / 4.0)).floor() as i64;
+        let colour = run_colour(runs, column).expect("the column's colour");
+        if row < bottom {
+            match by_case
+                .iter_mut()
+                .find(|(case, _)| *case == (scheme, scale))
+            {
+                Some((_, rows)) => rows.push((row, bottom, colour)),
+                None => by_case.push(((scheme, scale), vec![(row, bottom, colour)])),
+            }
+        }
+    }
+    assert_eq!(by_case.len(), 10, "two schemes at five scales");
+    for ((scheme, scale), rows) in by_case {
+        let ctx = if scheme == "dark" {
+            ThemeContext::dark()
+        } else {
+            ThemeContext::light()
+        };
+        let mut app = base.clone();
+        let cx = window_with_resolved(
+            &mut app,
+            Preset::KdeBreeze,
+            ctx.clone(),
+            |_| {},
+            Box::new(|_, _| {
+                div()
+                    .pl(px(10.))
+                    .pt(px(50.))
+                    .w(px(800.))
+                    .child(
+                        TabBar::new("t")
+                            .w_full()
+                            .children(
+                                TAB_NAMES[..3]
+                                    .iter()
+                                    .map(|name| Tab::new(*name).debug_selector(|| (*name).into())),
+                            )
+                            .selected_index(0),
+                    )
+                    .into_any_element()
+            }),
+        );
+        cx.simulate_scale_factor_change(scale);
+        redraw(cx);
+        redraw(cx);
+        let tab = bounds(cx, TAB_NAMES[0]);
+        let s = f64::from(scale);
+        assert_eq!(
+            [tab.top(), tab.bottom()].map(|v| (f64::from(f32::from(v)) * s).round() as i64),
+            [(50.0 * s).round() as i64, (80.0 * s).round() as i64],
+            "{scheme} {scale}: the tab on Breeze's device rows"
+        );
+        let column = (s
+            * (f64::from(f32::from(tab.left())) + f64::from(f32::from(tab.size.width)) / 4.0))
+            .floor() as f32;
+        let r = preset_resolved(Preset::KdeBreeze, &ctx);
+        let bar = crate::colors::hsla_to_hex(
+            crate::widgets::TabLook::of(&r)
+                .map(|look| look.bar)
+                .expect("kde-breeze's tab look"),
+        );
+        for (row, bottom, want) in rows {
+            // The tab's own quads are one device row high; where none lies,
+            // the bar's fill shows.
+            let laid = cx.update(|window, _| {
+                scene_quads(window)
+                    .into_iter()
+                    .filter(|q| {
+                        let b = q.bounds;
+                        (b.size.height.0 - 1.0).abs() < 0.01
+                            && b.origin.x.0 <= column + 0.5
+                            && column + 0.5 < b.origin.x.0 + b.size.width.0
+                            && (b.origin.y.0 - row as f32).abs() < 0.01
+                    })
+                    .filter_map(|q| q.background.as_solid())
+                    .next_back()
+                    .map(crate::colors::hsla_to_hex)
+            });
+            let got = laid.unwrap_or_else(|| bar.clone());
+            if got != want {
+                off.push(format!(
+                    "{scheme} {scale}: row {row} of the bar's rows to {bottom}: {got}, Qt {want}"
+                ));
+            }
+            readings += 1;
+        }
+    }
+    assert_eq!(readings, 30, "three rows of ten bars");
+    // kde-breeze states the tab's line 1 wide, Breeze's 1.001 rounded
+    // (platform-facts.md §2.11): the path's foot lies 0.0005 lower than
+    // Qt's, which at 0.5 moves the line's centre to the next 1/64 of a
+    // device pixel, 31 for Qt's 35 on the last row, a step of 255 off.
+    assert_eq!(
+        off,
+        [
+            "light 0.5: row 39 of the bar's rows to 40: #edeeef, Qt #ecedee",
+            "dark 0.5: row 39 of the bar's rows to 40: #222629, Qt #232628",
+        ],
+        "the readings off Qt's"
+    );
+}
+
+/// The end of the bar's device rows in a recorded row's line (`window row 31
+/// (bar device rows 20..32)`).
+fn row_bar_end(line: &str) -> Option<i64> {
+    let (_, rest) = line.split_once("bar device rows ")?;
+    let (range, _) = rest.split_once(')')?;
+    range.split_once("..")?.1.parse().ok()
 }

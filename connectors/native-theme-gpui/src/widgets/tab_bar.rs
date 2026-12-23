@@ -460,6 +460,184 @@ fn selected_frame(
     super::PartFrame::new(&part, "tab.tab(SELECTED)").ok()
 }
 
+/// Whether the selected tab is laid as Breeze's Qt lays it below scale 1
+/// ([`qt_selected_tab`]): below 1, a line on its left, right and top side
+/// and none on its bottom (kde-more.md K249), over a bar of an opaque fill.
+fn laid_as_qt(look: &TabLook, scale: f32) -> bool {
+    scale < 1.0
+        && look.bar.a >= 1.0
+        && look.border_sides.is_some_and(|[top, right, bottom, left]| {
+            bottom == px(0.) && [top, right, left].iter().all(|w| *w == look.border_width)
+        })
+}
+
+/// The 8-bit colour `c` is drawn in, as the theme stated it.
+fn qt_colour(c: Hsla) -> native_theme::Color {
+    let rgba: gpui::Rgba = c.into();
+    let byte = |v: f32| f32::from(crate::colors::channel_byte(v)) / 255.0;
+    native_theme::Color {
+        r: byte(rgba.r),
+        g: byte(rgba.g),
+        b: byte(rgba.b),
+        a: byte(rgba.a),
+    }
+}
+
+/// The quads, each one device row's run of opaque pixels, of the selected
+/// tab whose outer bounds are `tab`, as Breeze's Qt paints its current tab
+/// below scale 1 (probe G1, K440): one antialiased rounded path, its top
+/// corners `radius` less half the line round, its bottom ones square, half
+/// the line `look.border_width` inside the tab's sides and top, its foot at
+/// the tab's height + s² + 1 less half the line, below the bar; the brush
+/// `look.active` filled by its area over the bar's `look.bar`, to the line's
+/// centre, then the line in `look.border` by Qt's thin line drawer (the
+/// pen's passes, the path run anticlockwise from its top side's left end),
+/// all cut to `clip`, the device pixels of the bar the tab lies in (`device`
+/// the window's). `None` where the line is no thin pen at `scale` or a
+/// colour cannot be laid.
+fn qt_selected_tab(
+    tab: Bounds<Pixels>,
+    look: &TabLook,
+    scale: f32,
+    device: native_theme::DevicePixels,
+    clip: native_theme::DevicePixels,
+) -> Option<Vec<(Bounds<Pixels>, Hsla)>> {
+    use native_theme::{QtBoxPath, QtFillRule, QtPath, QtPenJoin, QtPenLaid};
+    let s = f64::from(scale);
+    let f = |v: Pixels| f64::from(f32::from(v));
+    let line = f(look.border_width);
+    let round = (f(look.radius) - line / 2.0).max(0.0);
+    let foot = f(tab.size.height) + s * s + 1.0 - line / 2.0;
+    let path = QtPath::rounded_box(
+        [
+            f(tab.left()) + line / 2.0,
+            f(tab.top()) + line / 2.0,
+            f(tab.size.width) - line,
+            foot - line / 2.0,
+        ],
+        [[round; 2], [round; 2], [0.0; 2], [0.0; 2]],
+        QtBoxPath::TopAnticlockwise,
+    )?;
+    let QtPenLaid::Thin(pen) = native_theme::qt_pen_path(
+        &path,
+        s,
+        [0.0, 0.0],
+        line,
+        QtPenJoin::default(),
+        device,
+        clip,
+    )?
+    else {
+        return None;
+    };
+    let brush = native_theme::qt_fill_path(&path, QtFillRule::OddEven, s, [0.0, 0.0], clip)?;
+    let ground = {
+        let c = qt_colour(look.bar);
+        [c.r, c.g, c.b].map(crate::colors::channel_byte)
+    };
+    let fill = native_theme::qt_raster_source8(qt_colour(look.active), 1.0)?;
+    let ink = native_theme::qt_raster_source8(qt_colour(look.border), 1.0)?;
+    let device_at = |v: Pixels| (f(v) * s).round() as i64;
+    let rows = (device_at(tab.top()) - 1).max(clip.top)..=clip.bottom;
+    let columns =
+        (device_at(tab.left()) - 1).max(clip.left)..=(device_at(tab.right()) + 1).min(clip.right);
+    let to_hsla = |[r, g, b]: [u8; 3]| -> Hsla {
+        gpui::Rgba {
+            r: f32::from(r) / 255.0,
+            g: f32::from(g) / 255.0,
+            b: f32::from(b) / 255.0,
+            a: 1.0,
+        }
+        .into()
+    };
+    let pixel = |x: i64, y: i64| -> Option<Option<[u8; 3]>> {
+        let passes = pen.at(x, y);
+        let filled = match brush.at(x, y) {
+            Some(cover) if cover > 0 => native_theme::qt_raster_composite(ground, fill, &[cover])?,
+            _ if passes.is_empty() => return Some(None),
+            _ => ground,
+        };
+        native_theme::qt_raster_composite(filled, ink, passes).map(Some)
+    };
+    let quad_of = |y: i64, from: i64, to: i64, colour: [u8; 3]| {
+        let at = |v: i64| px((v as f64 / s) as f32);
+        (
+            Bounds::from_corners(point(at(from), at(y)), point(at(to), at(y + 1))),
+            to_hsla(colour),
+        )
+    };
+    let mut quads = Vec::new();
+    for y in rows {
+        let mut run: Option<(i64, [u8; 3])> = None;
+        for x in columns.clone() {
+            let laid = pixel(x, y)?;
+            match (run, laid) {
+                (Some((_, colour)), Some(now)) if colour == now => {}
+                (Some((from, colour)), _) => {
+                    quads.push(quad_of(y, from, x, colour));
+                    run = laid.map(|now| (x, now));
+                }
+                (None, _) => run = laid.map(|now| (x, now)),
+            }
+        }
+        if let Some((from, colour)) = run {
+            quads.push(quad_of(y, from, columns.end().saturating_add(1), colour));
+        }
+    }
+    Some(quads)
+}
+
+/// Paints the selected tab whose outer bounds are `tab` as Breeze's Qt
+/// does below scale 1 ([`qt_selected_tab`]), cut to the bar's device
+/// pixels, the content mask it is painted under; where it cannot, as a
+/// quad of `look.active` with `look.border` on its sides and top.
+fn paint_qt_selected_tab(tab: Bounds<Pixels>, look: &TabLook, window: &mut Window) {
+    let scale = window.scale_factor();
+    let device_at = |v: Pixels| (f64::from(f32::from(v)) * f64::from(scale)).round() as i64;
+    let mask = window.content_mask().bounds;
+    let viewport = window.viewport_size();
+    let clip = native_theme::DevicePixels::new(
+        device_at(mask.left()),
+        device_at(mask.top()),
+        device_at(mask.right()) - 1,
+        device_at(mask.bottom()) - 1,
+    );
+    let device = native_theme::DevicePixels::new(
+        0,
+        0,
+        device_at(viewport.width) - 1,
+        device_at(viewport.height) - 1,
+    );
+    match qt_selected_tab(tab, look, scale, device, clip) {
+        Some(quads) => {
+            for (bounds, colour) in quads {
+                window.paint_quad(gpui::fill(bounds, colour));
+            }
+        }
+        None => {
+            let line = look.border_width;
+            window.paint_quad(quad(
+                tab,
+                gpui::Corners {
+                    top_left: look.radius,
+                    top_right: look.radius,
+                    bottom_right: px(0.),
+                    bottom_left: px(0.),
+                },
+                look.active,
+                gpui::Edges {
+                    top: line,
+                    right: line,
+                    bottom: px(0.),
+                    left: line,
+                },
+                look.border,
+                BorderStyle::Solid,
+            ));
+        }
+    }
+}
+
 /// Whether the theme's platform keeps the focus of a tab bar on the selected
 /// tab: it states a focus indicator for a selected tab and that an
 /// unselected one has none, as kde-breeze does (`QTabBar::initStyleOption`
@@ -1183,6 +1361,23 @@ impl RenderOnce for TabBar {
                                     .right(edge(right))
                                     .bottom(edge(bottom)),
                             ),
+                            // Below 1, as Breeze's Qt paints it (probe G1,
+                            // K440), its foot's line on the bar's last row.
+                            None if !curves_out && laid_as_qt(&look, scale) => {
+                                tab.border_color(transparent_black()).child(
+                                    canvas(
+                                        |_, _, _| {},
+                                        move |bounds, (), window, _| {
+                                            paint_qt_selected_tab(bounds, &look, window)
+                                        },
+                                    )
+                                    .absolute()
+                                    .top(edge(top))
+                                    .left(edge(left))
+                                    .right(edge(right))
+                                    .bottom(edge(bottom)),
+                                )
+                            }
                             None => tab
                                 .bg(look.active)
                                 .border_color(look.border)
