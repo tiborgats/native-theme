@@ -439,19 +439,44 @@ fn scalars_as_the_0_7_2_reader_parses_them() {
     assert_eq!(blink("[KDE]\nCursorBlinkRate=0\n"), (None, Some(0)));
     assert_eq!(blink("[KDE]\nCursorBlinkRate=fast\n"), (None, None));
 
-    // DoubleClickInterval (kde-more.md K361, K83): read as written; no key states nothing; a
-    // value that is not a whole number of milliseconds states nothing and is reported.
+    // DoubleClickInterval (kde-more.md K361, K83; P20): read as written from 0 to 2147483647, as
+    // Qt reads it; no key states nothing; any other value states nothing and is reported: no
+    // whole number (Qt takes it as no key), negative (Qt holds it), past 2147483647 (Qt wraps it).
     for (content, want) in [
         ("[KDE]\nDoubleClickInterval=250\n", Some(250)),
         ("[KDE]\nDoubleClickInterval=900\n", Some(900)),
         ("[KDE]\nDoubleClickInterval= 400 \n", Some(400)),
+        ("[KDE]\nDoubleClickInterval=+250\n", Some(250)),
+        ("[KDE]\nDoubleClickInterval=0\n", Some(0)),
+        ("[KDE]\nDoubleClickInterval=1\n", Some(1)),
+        ("[KDE]\nDoubleClickInterval=100000\n", Some(100_000)),
+        (
+            "[KDE]\nDoubleClickInterval=2147483647\n",
+            Some(2_147_483_647),
+        ),
         ("[KDE]\nCursorBlinkRate=1000\n", None),
     ] {
         let o = read(content);
         assert_eq!(o.double_click_ms, want, "{content:?}");
         assert!(o.diagnostics.is_empty(), "{content:?}");
     }
-    for value in ["slow", "-250", "250.5", ""] {
+    let (no_number, negative, past) = (
+        "is not a whole number of milliseconds",
+        "is negative, which Qt holds as an interval whose effect was not measured",
+        "is past 2147483647, which Qt wraps into its 32-bit integer",
+    );
+    for (value, why) in [
+        ("slow", no_number),
+        ("250ms", no_number),
+        ("2.5e2", no_number),
+        ("0x10", no_number),
+        ("250.5", no_number),
+        ("", no_number),
+        ("-1", negative),
+        ("-250", negative),
+        ("2147483648", past),
+        ("4294967546", past),
+    ] {
         let o = read(&format!("[KDE]\nDoubleClickInterval={value}\n"));
         assert_eq!(o.double_click_ms, None, "{value:?}");
         assert_eq!(
@@ -459,7 +484,7 @@ fn scalars_as_the_0_7_2_reader_parses_them() {
             [DiagnosticEntry::new(
                 "kdeglobals",
                 format!(
-                    "[KDE] DoubleClickInterval {value:?} is not a whole number of milliseconds; the double-click interval is not read"
+                    "[KDE] DoubleClickInterval {value:?} {why}; the double-click interval is not read"
                 )
             )],
             "{value:?}"
@@ -1193,7 +1218,14 @@ fn colour_strikes_with_gaps_between_their_sizes_are_read() -> TestResult {
     };
     let [s11, s12, s13, s14, s15, s16] = NEW_SUNG_STRIKES;
     let changed = [(8, -1, 11, 11), s12, s13, s14, s15, (15, -5, 16, 16)];
-    for records in [vec![s11, s16], vec![s11, s13, s16], changed.to_vec()] {
+    // a descender of 0 is read by the same rule, not measured (every measured one is -1 to -27)
+    let flat_below = vec![(9, 0, 11, 11)];
+    for records in [
+        vec![s11, s16],
+        vec![s11, s13, s16],
+        changed.to_vec(),
+        flat_below,
+    ] {
         let cblc = eblc_table(&records)?;
         let strikes: Vec<_> = records.into_iter().map(strike).collect();
         assert_eq!(

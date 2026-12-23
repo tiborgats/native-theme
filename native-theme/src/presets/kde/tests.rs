@@ -769,8 +769,10 @@ fn colour_strikes_with_gaps_lay_kp5_s_lines() {
 }
 
 /// Colour strikes of a kind not measured are not taken: the face is the preset's (`face_of`), as
-/// for a face the reader cannot read: none, two of one size, out of order, or one whose ascent
-/// and descent sum to 0 (kde-more.md K321, KP-5).
+/// for a face the reader cannot read: none, two of one size, out of order, one whose ascent and
+/// descent sum to 0, or one whose ascent is not above 0 or whose descent is below 0 though they
+/// sum to more, as the reader refuses a `CBLC` table's (kde-more.md K321, KP-5; the fonts review
+/// of round 23, minor 2).
 #[test]
 fn colour_strikes_not_measured_are_not_taken() {
     let strike = |ppem| StrikeLineMetrics::new(ppem, 9, 2);
@@ -778,6 +780,9 @@ fn colour_strikes_not_measured_are_not_taken() {
         vec![],
         vec![strike(11), strike(11)],
         vec![strike(12), strike(11)],
+        vec![StrikeLineMetrics::new(11, 0, 9)],
+        vec![StrikeLineMetrics::new(11, -2, 9)],
+        vec![StrikeLineMetrics::new(11, 9, -2)],
     ] {
         let metrics = FaceLineMetrics::new(1024, 900, 124).with_color_strikes(strikes.clone());
         assert!(!usable_face(&metrics), "{strikes:?}");
@@ -3434,7 +3439,10 @@ fn a_colour_combo_box_s_list_states_kcolorcombo_s_four_facts() -> TestResult {
 /// `out_kp_*`, light and dark, scales 1 and 2): a colour combo box's row is the list's in a view
 /// with the focus: nothing at rest; under the pointer, pressed or not, Highlight at 0.3 in a line
 /// at 0.8; the current row #3daee9, under the pointer #44bfff, a press adding nothing; corners 5;
-/// over the list's panel each within one step of the measured pixel.
+/// over the list's panel each within one step of the measured pixel, which is Qt's 8-bit
+/// premultiplied raster of the two paints where the test composites them in floats
+/// ([`near_pixel`]; the review of round 23 recomputed the light hover: Qt's raster gives the
+/// measured #bcdff1, the float composite #bddff1).
 #[test]
 fn a_colour_combo_box_s_row_is_highlighted_as_the_list_s() -> TestResult {
     let (hover, pressed, selected) = (
@@ -3639,7 +3647,13 @@ fn outline_color(stroke: &Stroke) -> Option<Color> {
 }
 
 /// Whether each channel of `got` is within one 8-bit step of the measured
-/// pixel `measured`, `0xRRGGBB`.
+/// pixel `measured`, `0xRRGGBB`. The step is for a pixel the probe read
+/// where Qt laid a translucent paint over another through its 8-bit
+/// premultiplied raster, against `got`, the theme's paints composited here
+/// in floats and rounded once (`Color::composite_over`, [`edge`]): the two
+/// round apart by up to a step, and the theme carries the paint, not the
+/// raster's pixel. A caller that compares a colour the theme states itself
+/// names its own reason; exact values are asserted with `assert_eq`.
 fn near_pixel(got: Color, measured: u32) -> bool {
     let [_, r, g, b] = measured.to_be_bytes();
     let [got_r, got_g, got_b, _] = got.to_srgb8();
@@ -3657,9 +3671,11 @@ const UNFOCUSED_HOVER: WidgetState = WidgetState::HOVER.union(WidgetState::UNFOC
 /// `docs/issues/0004_kde-leftovers-rationale.md` (L2) measures the row #ecf5fb /
 /// #16232b and the outline's pixel #cce5f7 / #1a3a4b. The outline's pixel is
 /// exact, the line lying half a pixel in over a half-covered edge pixel (E5).
-/// The fill is within one 8-bit step: Qt composites the Inactive Highlight,
-/// which it holds in 16 bits, at 0.3 in 16 bits, where the builder holds both
-/// in 8 bits; through `kcu_overlay` the stored fill gives #edf6fc against
+/// The fill is within one 8-bit step: Qt's 8-bit premultiplied raster lays
+/// the Inactive Highlight as it holds it (16 bits) at 0.3, where the theme
+/// stores a translucent fill whose raster rounding a paint over the row's own
+/// background cannot hold (the module doc's L2); through `kcu_overlay` the
+/// stored fill gives #edf6fc against
 /// Qt's #ecf5fb in light and #16232b, exact, in dark (this test composites in
 /// floating point, #edf6fc / #16232a;
 /// `docs/evidence/breeze-offscreen/2026-12-01/`).
@@ -6640,7 +6656,8 @@ fn kde_leaves_the_spinner_s_ring_and_the_status_text_unstated() {
 
 /// kde-more.md K244: a disabled spinner is the Window set's Disabled text in the grey of
 /// Kirigami's shader, half opaque: 160.9 and 105.7, on the window #c8c8c9 and #444647 within a
-/// step; a text with a hue of its own (200, 30, 60), whose Disabled colour is #de9ba9, 170.3.
+/// step (the shader's grey and its blend are the GPU's, in 8 bits, where the test composites the
+/// half-opaque grey in floats rounded once); a text with a hue of its own (200, 30, 60), whose Disabled colour is #de9ba9, 170.3.
 #[test]
 fn a_disabled_spinner_is_half_the_grey_of_the_disabled_text() {
     let grey = |theme: &ResolvedTheme| {
@@ -9055,7 +9072,9 @@ fn a_message_is_a_fifth_of_its_status_colour_inside_its_line() {
 /// Kirigami's Chip as a tag: the window's fill in Kirigami's line, corners 5, padding 4 and 7;
 /// hovered, the line DecorationHover; checked, Highlight at 0.2 in Highlight at 0.9; pressed, 0.3
 /// in 0.7, whether checked or not; checked under the pointer, the checked line; the text WindowText
-/// always (kde-more.md K122: controls/private/DefaultChipBackground.qml at kirigami v6.33.0).
+/// always (kde-more.md K122: controls/private/DefaultChipBackground.qml at kirigami v6.33.0). The
+/// composites over the window are within a step of the drawn pixels: Qt Quick's scene graph
+/// blends the translucent fill and line in 8 bits, the test in floats rounded once.
 #[test]
 fn a_tag_s_states_are_kirigami_s_chip() {
     let composites = [
@@ -10198,11 +10217,44 @@ fn a_derived_indicator_s_frame_follows_its_state_s_role() {
     }
 }
 
+/// The pixel the probe read at the left of a radio button's ring, (0, 8): Qt's antialiased
+/// ellipse covers it with the ring's line `line` in part, the rest the ring's fill `fill`. A
+/// share of 0.946 (fitted: each of 0.943 to 0.95 does it) reproduces the four pixels KA2-14 read
+/// there, against the check box's line,
+/// which covers its pixel wholly: enabled #c9cbcc / #4a4c4f for the line #c6c8c9 / #4c4e51 over
+/// #fcfcfc / #292c30; disabled #d7d8da / #2d3033 for #d6d7d9 / #2d3033 over #f0f0f0 / #272a2e
+/// (`out_a2a6_a5_{light,dark}_x1_m39_m41.txt`). So the ring's line is the box's; what a toolkit
+/// shows at the ring's edge is its own antialiasing (the review of round 23, should 2).
+fn ring_edge(line: Color, fill: Color) -> Color {
+    const SHARE: f32 = 0.946;
+    let [lr, lg, lb, _] = line.to_srgb8();
+    let [fr, fg, fb, _] = fill.to_srgb8();
+    let mix = |l: u8, f: u8| (f32::from(l) * SHARE + f32::from(f) * (1.0 - SHARE)).round() as u8;
+    Color::from_srgb8(mix(lr, fr), mix(lg, fg), mix(lb, fb), u8::MAX)
+}
+
+/// The enabled ring's pixel (0, 8), as [`ring_edge`] says: the line at rest over the button's
+/// fill gives what KA2-14 read there, in both schemes.
+#[test]
+fn a_radio_ring_s_edge_pixel_is_its_line_in_part() {
+    for (ctx, line, fill, pixel) in [
+        (ThemeContext::light(), 0xc6c8c9, 0xfcfcfc, 0xc9cbcc),
+        (ThemeContext::dark(), 0x4c4e51, 0x292c30, 0x4a4c4f),
+    ] {
+        let theme = Theme::preset(Preset::KdeBreeze).resolve(&ctx);
+        let rest = theme.radio.indicator(WidgetState::NONE);
+        assert_eq!(outline_color(&rest.stroke), Some(hex(line)));
+        assert_eq!(solid(&rest.fill), Some(hex(fill)));
+        assert_eq!(ring_edge(hex(line), hex(fill)), hex(pixel));
+    }
+}
+
 /// kde-more.md K317 (KA2-14, measured 2026-12-23, light and dark, scale 1), light / dark, each
-/// within one 8-bit step. In a background window the unchecked box and radio button are as in an
+/// exactly. In a background window the unchecked box and radio button are as in an
 /// active window, and under the pointer a checked or partly checked one's line is
 /// DecorationFocus, #3daee9. Disabled, active or not, under the pointer or not: unchecked filled
-/// #f0f0f0 / #272a2e in a line #d6d7d9 / #2d3033 (the radio button's #d7d8da / #2d3033); checked
+/// #f0f0f0 / #272a2e in a line #d6d7d9 / #2d3033 (the pixel the probe read at the radio button's
+/// ring #d7d8da / #2d3033, its line in part, [`ring_edge`]); checked
 /// and partly checked the Disabled Highlight's line #e3e5e7 / #1f2124 and fill #eceded / #24272b,
 /// the mark Disabled Text, #aaabac / #606263. Checked or partly checked in a background window,
 /// the Inactive Highlight's line #c2e0f5 / #1b4155 and its fill at 0.3 over Button #eaf3f9 /
@@ -10225,7 +10277,7 @@ fn an_indicator_in_a_background_window_and_disabled_is_as_measured() {
     };
     let mut misses = Vec::new();
     let mut check = |what: String, got: Option<Color>, want: u32| {
-        if !got.is_some_and(|got| near_pixel(got, want)) {
+        if got != Some(hex(want)) {
             misses.push(format!(
                 "{what}: {:?}, measured {want:06x}",
                 got.map(Color::to_srgb8)
@@ -10271,12 +10323,12 @@ fn an_indicator_in_a_background_window_and_disabled_is_as_measured() {
                         check(at("disabled mark"), Some(glyph.color), mark);
                     }
                     let style = indicator(theme, name, state);
-                    let line = if name == "radio" {
-                        unchecked[2]
-                    } else {
-                        unchecked[1]
-                    };
-                    check(at("disabled unchecked"), outline_color(&style.stroke), line);
+                    let line = outline_color(&style.stroke);
+                    check(at("disabled unchecked"), line, unchecked[1]);
+                    if name == "radio" {
+                        let pixel = line.map(|line| ring_edge(line, hex(unchecked[0])));
+                        check(at("disabled unchecked ring pixel"), pixel, unchecked[2]);
+                    }
                     check(at("disabled unchecked"), solid(&style.fill), unchecked[0]);
                 }
             }
@@ -12078,10 +12130,10 @@ fn fill_share(align: StrokeAlign) -> f32 {
 fn edge(ground: Color, fill: Color, line: Color, share: f32) -> Color {
     line.composite_over(fill.with_alpha(fill.a * share).composite_over(ground))
 }
-
 /// Core C12.4 (design run 13; kde-more.md K167, K172, K217): a translucent line over its fill, the
 /// fill ending where the part's alignment says, gives the measured edge pixels, each within one
-/// step: the scroll bar's handle at rest in a view without the focus, its 1 px line at scale 1 and
+/// step (Qt's 8-bit premultiplied raster of the antialiased fill and line against the float
+/// composite here, [`near_pixel`]): the scroll bar's handle at rest in a view without the focus, its 1 px line at scale 1 and
 /// the outer and the inner device pixel of it at scale 2; a hovered side bar row with and without
 /// the focus; a hovered table cell, half the pen at scale 1 and the whole pen at scale 2 over the
 /// whole fill.
@@ -12369,8 +12421,9 @@ fn steps_apart(a: Color, b: Color) -> u8 {
 
 /// Core C10 (design run 11b, ruling Qa; kde-more.md K211): `checked_fill_alpha` is stated where
 /// that layer gives the stated checked fill: the line's colour without `HOVER`, at 0.3 over the
-/// fill of the state without `CHECKED` and `INDETERMINATE`, is within 1 step of the state's own
-/// fill, in every state the indicator's rules name, light, dark, with an application's accent and
+/// fill of the state without `CHECKED` and `INDETERMINATE`, laid through Qt's 8-bit
+/// premultiplied raster as Breeze lays it (`kcu_overlay`), is the state's own fill exactly (the
+/// review of round 23, should 2: a float composite was within a step of it), in every state the indicator's rules name, light, dark, with an application's accent and
 /// under a scheme whose every role is stated, as the reader states it.
 #[test]
 fn the_checked_layer_over_the_unchecked_fill_is_the_stated_checked_fill() -> TestResult {
@@ -12400,13 +12453,9 @@ fn the_checked_layer_over_the_unchecked_fill_is_the_stated_checked_fill() -> Tes
                 let fill = |state| solid(&part(state).fill).ok_or("no solid fill");
                 let line = outline_color(&part(state.difference(WidgetState::HOVER)).stroke)
                     .ok_or("no uniform line")?;
-                let layered = line.with_alpha(line.a * alpha).composite_over(fill(with)?);
-                assert!(
-                    steps_apart(layered, fill(state)?) <= 1,
-                    "{state:?}: {:?} against {:?}",
-                    layered.to_srgb8(),
-                    fill(state)?.to_srgb8()
-                );
+                let paint = line.with_alpha(line.a * alpha);
+                let layered = eight_bit(kcu_overlay(rgba(fill(with)?), rgba(paint)));
+                assert_eq!(layered, fill(state)?, "{state:?}");
             }
         }
     }

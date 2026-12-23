@@ -146,9 +146,9 @@
 //!   measured #ecf5fb in light, and #16232b, exact, in dark. The step is
 //!   Qt's raster's, not the colour's: Qt's 8-bit premultiplied raster lays the
 //!   Inactive Highlight as it holds it (16 bits) at 0.3 over Base #ffffff to
-//!   #ecf5fb, where the stored fill's alpha, 77 / 255, laid as a translucent
-//!   paint is, gives #edf6fc from the 16-bit colour too (236.51, 245.55,
-//!   251.90; computed); a translucent fill, laid over the row's own
+//!   #ecf5fb, where the stored fill, its alpha 77 / 255, laid as a
+//!   translucent paint is laid, gives #edf6fc from the 16-bit colour too
+//!   (236.51, 245.55, 251.90; computed); a translucent fill, laid over the row's own
 //!   background (Base, or an alternate row's), cannot hold that raster's
 //!   rounding (`docs/evidence/breeze-offscreen/2026-12-01/`).
 //! - `L3`, a selected row under the pointer: `Highlight.lighter(110)`

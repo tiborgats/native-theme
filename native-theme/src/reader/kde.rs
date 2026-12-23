@@ -67,7 +67,8 @@ const UNNAMED_SCHEME: &str = "KDE";
 /// `fonts::face_by_style_name`) and each font's face's line metrics
 /// ([`measure_faces`], [`system_line_metrics`]). An icon theme whose `index.theme` is
 /// not found states no sizes. No read fails: what cannot be read is not
-/// stated, and a font without its face's line metrics is reported.
+/// stated, and a font without its face's line metrics is reported, as is a
+/// kdeglobals value the reader cannot read ([`double_click_interval`]).
 #[cfg_attr(not(feature = "portal"), allow(unused_variables))]
 pub(crate) fn read(with_portal_accent: bool) -> Result<SystemSnapshot, Error> {
     let ini = read_kdeglobals().unwrap_or_else(create_kde_parser);
@@ -551,20 +552,33 @@ fn animation_duration_factor(ini: &Ini) -> Option<f32> {
 /// milliseconds, which Plasma's platform theme hands to Qt (kde-more.md K361,
 /// measured: the key absent 400, `250` 250, `900` 900 in
 /// `QStyleHints.mouseDoubleClickInterval()`; K83 names the key's source). No
-/// key states nothing (the preset's 400 applies); a value that is not a
-/// whole number of milliseconds states nothing either and is reported.
+/// key states nothing (the preset's 400 applies). A whole number from 0 to
+/// 2147483647, a sign `+` and spaces around it allowed, is read as written,
+/// as Qt reads it (K361, P20: 0, 1, 100000, 2147483647, `+250`, ` 250` and
+/// `250 `). Any other value states nothing and is reported: one that is no
+/// whole number, which Qt takes as no key (`250ms`, `2.5e2` and `0x10` gave
+/// 400); a negative one, which Qt holds as it is (`-1` gave -1), an interval
+/// whose effect was not measured; and one past 2147483647, which Qt wraps
+/// into its 32-bit integer (2147483648 gave -2147483648, 4294967546 gave
+/// 250).
 fn double_click_interval(ini: &Ini) -> Result<Option<u32>, DiagnosticEntry> {
     let Some(value) = ini.get("KDE", "DoubleClickInterval") else {
         return Ok(None);
     };
-    value.trim().parse::<u32>().map(Some).map_err(|_| {
-        DiagnosticEntry::new(
-            KDEGLOBALS_SOURCE,
-            format!(
-                "[KDE] DoubleClickInterval {value:?} is not a whole number of milliseconds; the double-click interval is not read"
-            ),
-        )
-    })
+    let why = match value.trim().parse::<i64>() {
+        Ok(ms) => match u32::try_from(ms) {
+            Ok(ms) if i32::try_from(ms).is_ok() => return Ok(Some(ms)),
+            _ if ms < 0 => {
+                "is negative, which Qt holds as an interval whose effect was not measured"
+            }
+            _ => "is past 2147483647, which Qt wraps into its 32-bit integer",
+        },
+        Err(_) => "is not a whole number of milliseconds",
+    };
+    Err(DiagnosticEntry::new(
+        KDEGLOBALS_SOURCE,
+        format!("[KDE] DoubleClickInterval {value:?} {why}; the double-click interval is not read"),
+    ))
 }
 
 /// The source of the diagnostics of a kdeglobals setting the reader cannot
@@ -1304,7 +1318,8 @@ fn eblc_strikes(eblc: &[u8]) -> Vec<StrikeLineMetrics> {
 
 /// The strikes of a `CBLC` table (laid out as an `EBLC` table's, [`eblc_strikes`]), each
 /// record as it stands: the ones kde-more.md K321 and KP-5 measured, every strike of one size
-/// in both directions, its ascender above 0 and its descender 0 or below, their sizes rising
+/// in both directions, its ascender above 0 and its descender below 0 (a descender of 0 is read
+/// by the same rule, not measured: every measured one is -1 to -27), their sizes rising
 /// strictly in the table's own order, and every record the table counts held whole. Else the
 /// cause: a table that counts no strike, or holds fewer whole records than it counts; a strike
 /// of two sizes, or with an ascender or a descender of the other sign; two strikes of one size,

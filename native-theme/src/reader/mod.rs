@@ -870,14 +870,15 @@ impl FaceLineMetrics {
 }
 
 /// Whether `strikes` are some, their sizes rising strictly, each with an
-/// ascent and a descent that sum to more than 0: the colour strikes whose
-/// line is known at every size ([`FaceLineMetrics::color_strikes`]). Two
-/// strikes of one size were not measured (kde-more.md K321, KP-5).
+/// ascent above 0 and a descent of 0 or more, as the KDE reader takes a
+/// `CBLC` table's: the colour strikes whose line is known at every size
+/// ([`FaceLineMetrics::color_strikes`]). Two strikes of one size were not
+/// measured (kde-more.md K321, KP-5).
 pub(crate) fn usable_color_strikes(strikes: &[StrikeLineMetrics]) -> bool {
     !strikes.is_empty()
         && strikes
             .iter()
-            .all(|strike| strike.ascent.saturating_add(strike.descent) > 0)
+            .all(|strike| strike.ascent > 0 && strike.descent >= 0)
         && strikes
             .windows(2)
             .all(|pair| matches!(pair, [low, high] if low.ppem < high.ppem))
