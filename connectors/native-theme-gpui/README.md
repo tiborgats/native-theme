@@ -965,7 +965,7 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   item, and scroll nothing (K289). A press on a row of a `TablePlace`
   table, of any button and with Control or Shift too, scrolls nothing: the
   double-click interval and 100 ms later (`timings.double_click_ms`,
-  `widgets::reveal_wait`, counted from the press, a second press starting
+  `widgets::ScrollSeen::wait`, counted from the press, a second press starting
   it anew; probe Q6, KQ-6.4) the view scrolls the least whole
   rows that show the item then current, wherever a sort, a move, an insert
   or a removal took it, as KDE's views do (kde-more.md K348, K303, K362,

@@ -474,7 +474,7 @@ pub struct TableMirror<S: TableSource> {
 }
 
 /// The wait after a press on a row of a [`TableMirror`] table: the
-/// double-click interval and 100 ms more ([`super::reveal_wait`]), at whose
+/// double-click interval and 100 ms more ([`super::ScrollSeen::wait`]), at whose
 /// end the current cell is scrolled into view, unless a key or a scroll
 /// ended it before.
 struct Wait {
@@ -612,7 +612,7 @@ impl<S: TableSource> TableMirror<S> {
 
     /// Starts the wait after a press on a row anew: the theme's
     /// double-click interval, `timings.double_click_ms`, and 100 ms more
-    /// ([`super::reveal_wait`]), at whose end the current cell is scrolled
+    /// ([`super::ScrollSeen::wait`]), at whose end the current cell is scrolled
     /// into view ([`TableMirror::wait_ended`]); none where the theme states
     /// no interval.
     fn start_wait(table: &mut TableState<Self>, cx: &mut TableCx<'_, S>) {
@@ -624,7 +624,8 @@ impl<S: TableSource> TableMirror<S> {
         let seen = super::ScrollSeen::at(Self::offsets(table));
         table.delegate_mut().wait = interval.map(|ms| Wait {
             _end: cx.spawn(async move |table, cx| {
-                cx.background_executor().timer(super::reveal_wait(ms)).await;
+                let wait = super::ScrollSeen::wait(ms);
+                cx.background_executor().timer(wait).await;
                 // An error is a table gone, and its wait with it.
                 let _ = table.update(cx, Self::wait_ended);
             }),

@@ -557,17 +557,6 @@ impl CurrentItem {
     }
 }
 
-/// How long a view's reveal wait lasts, counted from the press on an item
-/// that starts it, the double-click interval `double_click_ms` given: that
-/// interval and 100 ms more, as KDE's views wait under real input (probe
-/// Q6, KQ-6.4: at 250, 400 and 900 ms the scroll came 333 to 371, 475 to
-/// 527 and 950 to 1052 ms after the press, the same whether the button was
-/// held 40 or 200 ms).
-#[must_use]
-pub fn reveal_wait(double_click_ms: u32) -> std::time::Duration {
-    std::time::Duration::from_millis(u64::from(double_click_ms) + 100)
-}
-
 /// The scroll a view's reveal wait saw drawn last: the wait a press on an
 /// item starts, at whose end the current item is scrolled into view, ends
 /// with nothing scrolled at a scroll during it, by the wheel, a scroll bar
@@ -580,6 +569,17 @@ pub struct ScrollSeen {
 }
 
 impl ScrollSeen {
+    /// How long the reveal wait lasts, counted from the press on an item
+    /// that starts it, the double-click interval `double_click_ms` given:
+    /// that interval and 100 ms more, as KDE's views wait under real input
+    /// (probe Q6, KQ-6.4: at 250, 400 and 900 ms the scroll came 333 to 371,
+    /// 475 to 527 and 950 to 1052 ms after the press, the same whether the
+    /// button was held 40 or 200 ms).
+    #[must_use]
+    pub fn wait(double_click_ms: u32) -> std::time::Duration {
+        std::time::Duration::from_millis(u64::from(double_click_ms) + 100)
+    }
+
     /// The view's scroll offsets `at` the press, where they are known.
     #[must_use]
     pub fn at(at: Option<gpui::Point<gpui::Pixels>>) -> Self {

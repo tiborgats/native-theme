@@ -1874,7 +1874,7 @@ pub(crate) fn list_key(
 
 /// Starts the wait after a press on an enabled row of `list` anew: the
 /// theme's double-click interval (`timings.double_click_ms`) and 100 ms
-/// more (`widgets::reveal_wait`), at
+/// more (`widgets::ScrollSeen::wait`), at
 /// whose end the row then current is scrolled into view as the keys scroll
 /// it, unless a key (`end_list_wait`) or a scroll (`list_drawn`) came in
 /// between, as KDE's views do (kde-more.md K348, K303, K362, K363); none
@@ -1893,7 +1893,7 @@ pub(crate) fn start_list_wait(
     let at = native_theme_gpui::widgets::ScrollSeen::at(Some(list.scroll_handle().offset()));
     list.delegate_mut().wait = interval.map(|ms| {
         let end = cx.spawn_in(window, async move |list, cx| {
-            let wait = native_theme_gpui::widgets::reveal_wait(ms);
+            let wait = native_theme_gpui::widgets::ScrollSeen::wait(ms);
             cx.background_executor().timer(wait).await;
             // An error is a List gone, and its wait with it.
             let _ = list.update_in(cx, |list, window, cx| {
