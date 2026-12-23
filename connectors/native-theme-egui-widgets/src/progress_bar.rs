@@ -63,7 +63,8 @@ const WHOLE: f32 = 100.0;
 /// fill's corners (unstated: the track's, then half the height); then the line that fill states,
 /// where it states one. In a disabled `Ui` the parts are asked with `DISABLED` too, and the second
 /// band is in the stripes' `disabled_color` where stated. The bands move by one pair per `progress_bar.indeterminate_period_ms`,
-/// in the theme's reading direction (`context.direction`), by whole pixels
+/// in the theme's reading direction (`context.direction`), against it where the theme states
+/// `progress_bar.indeterminate_reversed` true (a short Breeze step seen backwards, K532), by whole pixels
 /// (`TextureOptions::NEAREST_REPEAT`). They stand still under reduced motion (unless the theme
 /// states `progress_bar.indeterminate_ignores_motion` true, as kde-breeze, whose stripes go on
 /// at an animation factor of 0, K56, K110), where no period is
@@ -215,9 +216,10 @@ pub(crate) struct Busy {
     /// The time one pair of bands takes to pass, in seconds: `indeterminate_period_ms`;
     /// `None` where it is unstated or 0, and the bands stand still.
     pub(crate) period: Option<f64>,
-    /// Whether the theme reads from right to left (`context.direction`): the bands move
-    /// leftwards then.
-    pub(crate) rtl: bool,
+    /// Whether the bands move leftwards: from right to left (`context.direction`), the other
+    /// way where the theme states them seen moving against the reading direction
+    /// (`indeterminate_reversed`, K532).
+    pub(crate) leftwards: bool,
 }
 
 impl Busy {
@@ -252,19 +254,20 @@ impl Busy {
             second: reads::to_color32(second),
             state,
             period,
-            rtl: r.context.direction == Direction::Rtl,
+            leftwards: (r.context.direction == Direction::Rtl)
+                != (r.progress_bar.indeterminate_reversed == Some(true)),
         })
     }
 
     /// The bands' left `uv` at `time` seconds, while they move: the phase of the pair passed,
-    /// from 0 up to 1, negative from left to right, so that the bands move in the reading
-    /// direction; 0 where they stand still.
+    /// from 0 up to 1, negative where they move rightwards ([`Self::leftwards`]); 0 where they
+    /// stand still.
     fn start(&self, time: f64, moving: bool) -> f32 {
         let phase = match self.period {
             Some(period) if moving => (time / period).rem_euclid(1.0) as f32,
             _ => 0.0,
         };
-        if self.rtl { phase } else { -phase }
+        if self.leftwards { phase } else { -phase }
     }
 }
 

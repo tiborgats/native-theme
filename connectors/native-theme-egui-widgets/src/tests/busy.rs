@@ -99,6 +99,37 @@ fn from_right_to_left_the_uv_moves_the_other_way() -> TestResult {
     Ok(())
 }
 
+/// K532: where the theme states the stripes seen moving against the reading direction
+/// (`progress_bar.indeterminate_reversed` true, a short Breeze step), they move the other way:
+/// at a quarter period the left edge is at +0.25 from left to right and at -0.25 from right to
+/// left; stated false, as kde-breeze at its default step, they keep the reading direction.
+#[test]
+fn stripes_seen_reversed_move_against_the_reading_direction() -> TestResult {
+    let (period, _) = kde_period_and_width()?;
+    let quarter = f64::from(period) / 4000.0;
+    assert_eq!(
+        light(&NtTheme::preset(Preset::KdeBreeze))
+            .progress_bar
+            .indeterminate_reversed,
+        Some(false)
+    );
+    for (reversed, direction, expected) in [
+        (true, Direction::Ltr, 0.25),
+        (true, Direction::Rtl, -0.25),
+        (false, Direction::Ltr, -0.25),
+        (false, Direction::Rtl, 0.25),
+    ] {
+        let theme = patched_theme(
+            Preset::KdeBreeze,
+            &format!("[widgets.progress_bar]\nindeterminate_reversed = {reversed}"),
+        );
+        let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
+        let got = phase(&ctx, quarter)?;
+        assert!(close(got, expected), "{reversed} {direction:?}: {got}");
+    }
+    Ok(())
+}
+
 /// One pass with `ppp` points per pixel; its texture delta kept.
 fn texture_pass(ppp: f32) -> Result<Vec<Arc<egui::ColorImage>>, String> {
     let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
