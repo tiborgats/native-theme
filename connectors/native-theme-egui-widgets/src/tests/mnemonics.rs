@@ -855,6 +855,12 @@ struct TitleBar {
     seen: RefCell<Seen>,
     modifiers: Cell<egui::Modifiers>,
     sent: Cell<egui::Modifiers>,
+    /// The bar not laid at all.
+    hidden: Cell<bool>,
+    /// The bar laid in a disabled `Ui`, disabled whole.
+    disabled: Cell<bool>,
+    /// The text of the pass's typing the bar left for the window.
+    left: RefCell<Vec<String>>,
 }
 
 impl TitleBar {
@@ -867,6 +873,9 @@ impl TitleBar {
             seen: RefCell::new(Seen::default()),
             modifiers: Cell::new(egui::Modifiers::NONE),
             sent: Cell::new(egui::Modifiers::NONE),
+            hidden: Cell::new(false),
+            disabled: Cell::new(false),
+            left: RefCell::new(Vec::new()),
         }
     }
 
@@ -893,33 +902,49 @@ impl TitleBar {
             }
             let style = native_theme_egui::role_modifier(ui, Role::Menu, RoleVariant::Normal)
                 .unwrap_or_default();
+            let (hidden, enabled) = (self.hidden.get(), !self.disabled.get());
             ui.push_id(self.salt.get(), |ui| {
-                egui::MenuBar::new()
-                    .config(MenuConfig::new().style(style))
-                    .ui(ui, |ui| {
-                        for (title, entries) in &self.titles {
-                            let rect = if entries.is_empty() {
-                                BarTitle::mnemonic(*title).empty(ui).rect
-                            } else {
-                                BarTitle::mnemonic(*title)
-                                    .show(ui, |ui| {
-                                        for label in entries {
-                                            let response = ui.add(Item::mnemonic(*label));
-                                            let mut seen = seen.borrow_mut();
-                                            seen.shown.push((title, label, response.id));
-                                            if response.clicked() {
-                                                seen.clicked.push(label);
+                if hidden {
+                    return;
+                }
+                ui.add_enabled_ui(enabled, |ui| {
+                    egui::MenuBar::new()
+                        .config(MenuConfig::new().style(style))
+                        .ui(ui, |ui| {
+                            for (title, entries) in &self.titles {
+                                let rect = if entries.is_empty() {
+                                    BarTitle::mnemonic(*title).empty(ui).rect
+                                } else {
+                                    BarTitle::mnemonic(*title)
+                                        .show(ui, |ui| {
+                                            for label in entries {
+                                                let response = ui.add(Item::mnemonic(*label));
+                                                let mut seen = seen.borrow_mut();
+                                                seen.shown.push((title, label, response.id));
+                                                if response.clicked() {
+                                                    seen.clicked.push(label);
+                                                }
                                             }
-                                        }
-                                    })
-                                    .0
-                                    .rect
-                            };
-                            seen.borrow_mut().titles.push(rect);
-                        }
-                    });
+                                        })
+                                        .0
+                                        .rect
+                                };
+                                seen.borrow_mut().titles.push(rect);
+                            }
+                        });
+                });
             });
             ui.add_space(200.0);
+            let typed = ui.input(|i| {
+                i.events
+                    .iter()
+                    .filter_map(|e| match e {
+                        egui::Event::Text(t) => Some(t.clone()),
+                        _ => None,
+                    })
+                    .collect()
+            });
+            self.left.replace(typed);
         })
     }
 
@@ -1049,6 +1074,48 @@ fn titles_sharing_a_letter_take_it_in_turn_across_closes_and_windows() -> TestRe
             );
             let _ = window.step(key(egui::Key::Escape));
         }
+    }
+    Ok(())
+}
+
+/// K688 to K690, K692: a hidden bar and a bar disabled whole take no letter, the key going on to
+/// the window (its text left, not used up as a disabled title's is), and a bar shown or enabled
+/// again takes its letters at once, the place a letter kept from before dropped: with `&File`
+/// and `&Format` sharing F, Alt+F opens `&File`, and after the bar is hidden or disabled and
+/// back, `&File` again, not `&Format`.
+#[test]
+fn a_hidden_or_disabled_bar_leaves_its_letters_to_the_window() -> TestResult {
+    let window = TitleBar::new(
+        installed(&NtTheme::preset(Preset::KdeBreeze)),
+        vec![("&File", vec!["&New"]), ("&Format", vec!["&Plain"])],
+    );
+    let quiet = || {
+        let _ = window.pass(Vec::new());
+        let _ = window.pass(Vec::new());
+    };
+    quiet();
+    let _ = window.step(typed('f', true, false));
+    assert_eq!(window.menus(), ["&File"], "Alt+F");
+    let _ = window.step(key(egui::Key::Escape));
+    for (what, away) in [("hidden", &window.hidden), ("disabled", &window.disabled)] {
+        away.set(true);
+        quiet();
+        let (modifiers, events) = typed('f', true, false);
+        window.modifiers.set(modifiers);
+        let _ = window.pass(events);
+        assert_eq!(*window.left.borrow(), ["f"], "{what}: Alt+F goes on");
+        window.modifiers.set(egui::Modifiers::NONE);
+        quiet();
+        assert!(window.menus().is_empty(), "{what}: no menu");
+        away.set(false);
+        quiet();
+        let _ = window.step(typed('f', true, false));
+        assert_eq!(
+            window.menus(),
+            ["&File"],
+            "{what}, back: Alt+F from the start"
+        );
+        let _ = window.step(key(egui::Key::Escape));
     }
     Ok(())
 }

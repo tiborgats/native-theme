@@ -585,6 +585,7 @@ impl<'a> BarTitle<'a> {
         };
         let mark = self.marked.as_ref().map(Marked::mark);
         let bar_rect = ui.min_rect();
+        let bar_off = mnemonic::bar_off(ui);
         ui.scope(|ui| {
             let last = ui.ctx().read_response(ui.next_auto_id());
             let bar = Bar::of(ui);
@@ -627,7 +628,7 @@ impl<'a> BarTitle<'a> {
             }
             let popup = egui::Popup::default_response_id(&response);
             let enabled = response.enabled();
-            mnemonic::lay_title(ui.ctx(), bar.id(), popup, mark, (enabled, true));
+            mnemonic::lay_title(ui.ctx(), (bar.id(), bar_off), popup, mark, (enabled, true));
             if right && !egui::Popup::is_id_open(ui.ctx(), popup) {
                 // a right press on the bar's empty part leaves the menu open (K572)
                 egui::Popup::open_id(ui.ctx(), popup);
@@ -665,6 +666,7 @@ impl<'a> BarTitle<'a> {
         };
         let mark = self.marked.as_ref().map(Marked::mark);
         let bar_rect = ui.min_rect();
+        let bar_off = mnemonic::bar_off(ui);
         ui.scope(|ui| {
             let last = ui.ctx().read_response(ui.next_auto_id());
             let bar = Bar::of(ui);
@@ -689,7 +691,7 @@ impl<'a> BarTitle<'a> {
             }
             mnemonic::lay_title(
                 ui.ctx(),
-                bar.id(),
+                (bar.id(), bar_off),
                 response.id,
                 mark,
                 (response.enabled(), false),

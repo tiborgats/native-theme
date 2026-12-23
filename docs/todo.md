@@ -5601,6 +5601,13 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       egui-widgets; size S; checked: core round 41's `qt_mark_kerns`; K670, K674. Sources to read: a probe of a
       label whose mark's pieces sum narrower, its line's columns at scales 1, 1.25 and 2; release in the
       sorting: 0.8.3.
+- [ ] [toolkit] (limits, 2026-12-23: A window's own Alt and letter shortcut does not join a tie with the bar's
+      titles) egui-widgets `menu::mnemonic`, `bar_keys`: in KDE's Qt a window's Alt-letter `QShortcut` is a tie
+      member before the titles (K691; core's `MnemonicControlKind::Shortcut`); egui keeps no list of an
+      application's shortcuts (an application tests its keys itself, `consume_key`, `consume_shortcut`), so
+      the bar takes the letter as if none were there. Crate: egui-widgets; size -; checked: kde-more.md K691,
+      core round 42; egui 0.38.0 `src/input_state/mod.rs`, read; release in the sorting: -. `[toolkit]`: class
+      U with no release, what was tried and what stopped it being the row's own (the rationale's C13).
 - [ ] [toolkit] (limits, 2026-12-23: AltGr and a key reaches the menus' mnemonics as the character it types,
       on X11 and Wayland) egui-widgets `menu::mnemonic`, `typed`: core's `MnemonicKey` keeps keys with AltGr
       held out of the mnemonics (not measured); egui's `Modifiers` has no AltGr and egui-winit hands on the

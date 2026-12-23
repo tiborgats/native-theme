@@ -330,19 +330,22 @@ struct Kept {
 }
 
 /// The items each menu and each bar of a viewport laid in a pass and in the one before, by the
-/// menu's or the bar's id, and which of them are bars.
+/// menu's or the bar's id, and which of them are bars; and every bar the viewport has laid, with
+/// the pass it was laid in last.
 #[derive(Clone, Debug, Default)]
 struct Laid {
     pass: u64,
     this: Pass,
     last: Pass,
+    seen: HashMap<Id, u64>,
 }
 
-/// What [`Laid`] keeps of one pass.
+/// What [`Laid`] keeps of one pass: the bars disabled whole among them.
 #[derive(Clone, Debug, Default)]
 struct Pass {
     items: HashMap<Id, Vec<Kept>>,
     bars: Vec<Id>,
+    disabled: Vec<Id>,
 }
 
 /// Where [`Laid`] is kept: one per viewport, as egui counts passes per viewport
@@ -363,60 +366,88 @@ pub(super) fn lay(
     mark: Option<Option<char>>,
     shape: (bool, bool),
 ) {
-    lay_in(ctx, holder, false, id, mark, shape);
+    lay_in(ctx, (holder, None), id, mark, shape);
 }
 
-/// [`lay`] for the bar `bar`'s title `id`.
+/// Whether the bar a title is added to in `ui` is disabled whole: `ui` is the bar's own and
+/// disabled. A title disabled in a `Ui` of its own inside the bar is that title's state alone.
+pub(super) fn bar_off(ui: &egui::Ui) -> bool {
+    let own = ui.stack().unique_id == egui::containers::menu::find_menu_root(ui).unique_id;
+    own && !ui.is_enabled()
+}
+
+/// [`lay`] for the bar `bar`'s title `id`, the bar disabled whole where `off` ([`bar_off`]).
 pub(super) fn lay_title(
     ctx: &egui::Context,
-    bar: Id,
+    (bar, off): (Id, bool),
     id: Id,
     mark: Option<Option<char>>,
     shape: (bool, bool),
 ) {
-    lay_in(ctx, bar, true, id, mark, shape);
+    lay_in(ctx, (bar, Some(off)), id, mark, shape);
 }
 
+/// Records the item `id` of `holder`, a bar where `bar_off` is `Some` (disabled whole where it
+/// is `true`). A bar laid again after a pass without it, or enabled again, drops every letter's
+/// kept place (K692: presses made while it was hidden do not move the turns).
 fn lay_in(
     ctx: &egui::Context,
-    holder: Id,
-    is_bar: bool,
+    (holder, bar_off): (Id, Option<bool>),
     id: Id,
     mark: Option<Option<char>>,
     (enabled, entries): (bool, bool),
 ) {
     let pass = ctx.cumulative_pass_nr();
     let key = laid_key(ctx);
-    ctx.data_mut(|d| {
+    let back = ctx.data_mut(|d| {
         let laid = d.get_temp_mut_or_default::<Laid>(key);
         if laid.pass != pass {
             laid.pass = pass;
             laid.last = std::mem::take(&mut laid.this);
         }
-        if is_bar && !laid.this.bars.contains(&holder) {
-            laid.this.bars.push(holder);
+        let mut back = false;
+        if let Some(off) = bar_off {
+            if !laid.this.bars.contains(&holder) {
+                laid.this.bars.push(holder);
+                let was_off = laid.last.disabled.contains(&holder);
+                let before = laid.seen.insert(holder, pass);
+                let gone = before.is_some_and(|at| at.saturating_add(1) != pass);
+                back = before.is_some() && (gone || was_off) && !off;
+            }
+            if off && !laid.this.disabled.contains(&holder) {
+                laid.this.disabled.push(holder);
+            }
         }
         let items = laid.this.items.entry(holder).or_default();
-        if items.iter().any(|kept| kept.id == id) {
-            return;
+        if !items.iter().any(|kept| kept.id == id) {
+            items.push(Kept {
+                id,
+                item: MnemonicItem::new(mark.flatten(), enabled, entries),
+                opted: mark.is_some(),
+            });
         }
-        items.push(Kept {
-            id,
-            item: MnemonicItem::new(mark.flatten(), enabled, entries),
-            opted: mark.is_some(),
-        });
+        back
     });
+    if back {
+        ctx.data_mut(|d| d.remove::<HashMap<String, usize>>(last_key()));
+    }
 }
 
 /// What every menu and bar of the viewport laid in the last pass before this one that laid any.
 fn before(ctx: &egui::Context) -> Pass {
     let (pass, key) = (ctx.cumulative_pass_nr(), laid_key(ctx));
     let laid = ctx.data(|d| d.get_temp::<Laid>(key)).unwrap_or_default();
-    if laid.pass == pass {
+    let mut before = if laid.pass == pass {
         laid.last
     } else {
         laid.this
+    };
+    // a bar disabled whole hands the keys no titles: its letters go on (K689, K690), not used
+    // up as a disabled title's are
+    for bar in &before.disabled {
+        before.items.remove(bar);
     }
+    before
 }
 
 /// The items `holder` laid in the pass before, where one of them opted in.
