@@ -352,6 +352,12 @@ impl Look {
         !self.shadows.is_empty()
     }
 
+    /// The look's shadows, shared.
+    #[cfg(feature = "iced_aw")]
+    pub(crate) fn shadows(&self) -> Arc<[ShadowLayer]> {
+        Arc::clone(&self.shadows)
+    }
+
     /// Whether a line is drawn: none where the part states none, one of no
     /// width, or one [`Look::of`] draws as none.
     pub(crate) fn draws_line(&self) -> bool {
@@ -2175,7 +2181,7 @@ fn physical_layers(layers: &[ShadowLayer], scale: f64) -> Vec<shadow::Layer> {
 /// Where [`paint_part`] may draw `look` on `bounds`: the box, grown by each
 /// outer shadow's offset, spread and blur's reach, and a pixel more for the
 /// cells' rounding.
-fn painted_bounds(bounds: Rectangle, look: &Look) -> Rectangle {
+pub(crate) fn painted_bounds(bounds: Rectangle, look: &Look) -> Rectangle {
     let shadow = look
         .shadows
         .iter()

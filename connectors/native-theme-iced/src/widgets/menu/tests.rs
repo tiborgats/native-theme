@@ -1796,7 +1796,8 @@ fn a_reopened_menu_waits_again() -> TestResult {
 /// from the window's edge opens File with every pixel wholly inside its
 /// panel, its line included, as without the shadow (`menu.panel` shadows
 /// patched none), but in the rounded corners, which the shadow shows
-/// through.
+/// through, and on the columns the line's inner edge crosses, which the
+/// two ways of laying the line cover within 5 steps of each other.
 #[test]
 fn the_shadow_leaves_the_panel_alone_at_a_fractional_place() -> TestResult {
     let drawn = |r: &ResolvedTheme| -> Result<(Vec<u8>, Rectangle), String> {
@@ -1851,7 +1852,16 @@ fn the_shadow_leaves_the_panel_alone_at_a_fractional_place() -> TestResult {
                 window.pixel(&with, 1.0, x, y),
                 window.pixel(&without, 1.0, x, y),
             );
-            if a != b {
+            // The columns the line's inner edge crosses: with the shadow
+            // the line is laid as one shape under the fill (the ruling on
+            // the shadow under an inside line), without it as iced's
+            // border, which tiny-skia covers in quarters each its own way.
+            let inner_edge =
+                x == (panel.x + 1.0) as u32 || x == (panel.x + panel.width - 1.0) as u32;
+            let off = a
+                .zip(b)
+                .and_then(|(a, b)| a.iter().zip(b).map(|(a, b)| a.abs_diff(b)).max());
+            if a != b && !(inner_edge && off <= Some(5)) {
                 differ.push((x, y, a, b));
             }
         }
@@ -2162,6 +2172,118 @@ fn menus_are_mirrored_from_right_to_left() -> TestResult {
         assert!(
             turned * 20 < same,
             "{preset:?}: {turned} pixels off the mirror, {same} changed"
+        );
+    }
+    Ok(())
+}
+
+/// [`shot`] of `window` drawn at `scale`, its overlay too; below 1 as
+/// [`Window::shot`] takes it, a shot as many physical pixels as the window
+/// has logical ones cut back to the window's.
+fn shot_at(window: &mut Window<'_>, scale: f32) -> Vec<u8> {
+    let viewport = Rectangle::with_size(window.size);
+    let cursor = mouse::Cursor::Unavailable;
+    window.renderer.reset(viewport);
+    let style = renderer::Style {
+        text_color: Color::BLACK,
+    };
+    with_scale(Some(scale), || {
+        window.element.as_widget().draw(
+            &window.tree,
+            &mut window.renderer,
+            &Theme::Light,
+            &style,
+            Layout::new(&window.node),
+            cursor,
+            &viewport,
+        );
+        if let Some(mut overlay) = window.element.as_widget_mut().overlay(
+            &mut window.tree,
+            Layout::new(&window.node),
+            &window.renderer,
+            &viewport,
+            Vector::ZERO,
+        ) {
+            let node = overlay
+                .as_overlay_mut()
+                .layout(&window.renderer, window.size);
+            window.renderer.with_layer(viewport, |renderer| {
+                overlay.as_overlay().draw(
+                    renderer,
+                    &Theme::Light,
+                    &style,
+                    Layout::new(&node),
+                    cursor,
+                );
+            });
+        }
+    });
+    let physical = Size::new(
+        (window.size.width * scale).round() as u32,
+        (window.size.height * scale).round() as u32,
+    );
+    let full = Size::new(
+        physical.width.max(window.size.width.ceil() as u32),
+        physical.height.max(window.size.height.ceil() as u32),
+    );
+    let shot = window.renderer.screenshot(full, scale, Color::WHITE);
+    let (stride, width) = (full.width as usize * 4, physical.width as usize * 4);
+    shot.chunks(stride)
+        .take(physical.height as usize)
+        .flat_map(|row| row.iter().take(width).copied())
+        .collect()
+}
+
+/// Below scale 1 a bar's open menu is a window of its own in KDE, laid by
+/// rule WIN: its panel from the device pixel r(s × x), r(s × width) device
+/// pixels wide (K132-cont), its line on the first and the last of them
+/// alike; at 0.75 from x 20.8, s × x 15.6, the panel lies on 16 to 146
+/// (174 wide is 131), where at its logical place the left line would lie
+/// across 15 and 16 and the right one across 145 and 146.
+#[test]
+fn below_one_a_bars_menu_is_laid_as_a_window() -> TestResult {
+    let r = kde();
+    let element = bar(
+        &r,
+        vec![(title("File"), file_rows(&r)), (title("View"), Vec::new())],
+    )?;
+    let mut window = Window::new(
+        iced_widget::container(element)
+            .padding(Padding {
+                left: 20.8,
+                ..Padding::new(20.0)
+            })
+            .into(),
+        SIZE,
+    )?;
+    let file = *titles(&window).first().ok_or("no title")?;
+    let _ = click(&mut window, file.center());
+    let menu = open(&mut window).into_iter().next().ok_or("not open")?;
+    let scale = 0.75_f32;
+    let _ = shot_at(&mut window, scale);
+    let shot = shot_at(&mut window, scale);
+    let s = crate::scale::device_scale(scale);
+    let first = (s * f64::from(menu.items.x) + 0.5).floor() as u32;
+    let wide = (s * f64::from(menu.items.width) + 0.5).floor() as u32;
+    assert_eq!((first, wide), (16, 131), "the panel {:?}", menu.items);
+    let row = (s * f64::from(menu.items.center_y())) as u32;
+    let at = |x: u32| window.pixel(&shot, scale, x, row).ok_or("no pixel");
+    let last = first + wide - 1;
+    let (left, right) = (at(first)?, at(last)?);
+    let fill = at(first + 3)?;
+    let differ = |a: [u8; 3], b: [u8; 3]| a.iter().zip(b).map(|(a, b)| a.abs_diff(b)).max();
+    assert!(
+        differ(left, right) <= Some(1),
+        "the line on {first} {left:?} and {last} {right:?}"
+    );
+    assert!(
+        differ(left, fill) > Some(10),
+        "the line {left:?}, the fill {fill:?}"
+    );
+    for beside in [first - 1, last + 1] {
+        assert!(
+            differ(at(beside)?, left) > Some(10),
+            "{beside} not the line"
         );
     }
     Ok(())

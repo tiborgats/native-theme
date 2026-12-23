@@ -10,6 +10,7 @@
 use std::cell::{Cell, RefCell};
 use std::marker::PhantomData;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Duration;
 
 use iced_aw::menu::{Item, Menu, MenuBar};
@@ -18,8 +19,9 @@ use iced_core::text::{self, Paragraph as _};
 use iced_core::time::Instant;
 use iced_core::widget::{self, Tree, tree};
 use iced_core::{
-    Clipboard, Color, Element, Event, Length, Padding, Pixels, Point, Rectangle, Shell, Size,
-    Theme, Vector, Widget, alignment, image, mouse, overlay, renderer, svg, touch, window,
+    Background, Border, Clipboard, Color, Element, Event, Length, Padding, Pixels, Point,
+    Rectangle, Shell, Size, Theme, Vector, Widget, alignment, image, mouse, overlay, renderer, svg,
+    touch, window,
 };
 use native_theme::{
     Corners, Direction, IconStated, MenuCheckStyle, PartStated, PartStyle, ResolvedTheme,
@@ -377,6 +379,9 @@ pub(crate) struct MenuLook {
     /// The panel's shadows and corners alone, which the last entry of a
     /// whole menu paints; `None` where the theme states no shadow.
     shadow: Option<Look>,
+    /// What `iced_aw`'s style reads from the theme: a bar's menu paints its
+    /// panel's fill and line as that style gives them ([`bar`]).
+    source: crate::toolkit::styles::aw::MenuSource,
     submenu_offset: Option<[f32; 2]>,
     /// The context's direction is right to left: a row's parts stand from
     /// its right edge, and a bar's first title is at its right.
@@ -567,6 +572,7 @@ pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
         separator,
         section,
         shadow,
+        source,
         submenu_offset: m.submenu_offset,
         rtl,
     })
@@ -946,13 +952,12 @@ impl<Message> EntryWidget<Message> {
         })
     }
 
-    /// The panel's shadow round the whole menu, in a layer of its own.
-    /// In a bar's menu the first entry drawn paints it round the panel the
-    /// bar's overlay read from `iced_aw`'s layout ([`Record`]), sliced and
-    /// scrolled too. A menu of [`panel`] in an application's bar, which
-    /// knows no more than its entries, has its last entry paint it where
-    /// every entry was drawn whole at its place: a menu `iced_aw` cuts to
-    /// a slice draws none there.
+    /// The panel's shadow round the whole menu of [`panel`] in an
+    /// application's bar, in a layer of its own: that menu knows no more
+    /// than its entries, so its last entry paints it where every entry was
+    /// drawn whole at its place, and a menu `iced_aw` cuts to a slice draws
+    /// none there. A bar's menu paints its whole panel, the shadow with it,
+    /// as its first entry is drawn ([`Record`]).
     fn paint_shadow<Renderer: iced_core::Renderer>(
         &self,
         renderer: &mut Renderer,
@@ -962,23 +967,7 @@ impl<Message> EntryWidget<Message> {
             return;
         };
         let shared = self.shared.borrow();
-        if let Some(spots) = &shared.spots {
-            let items = spots
-                .borrow_mut()
-                .panels
-                .get_mut(shared.depth)
-                .and_then(Option::take);
-            if let Some(items) = items {
-                let [above, below] = shared.pad;
-                let panel = Rectangle {
-                    y: items.y - above,
-                    height: items.height + above + below,
-                    ..items
-                };
-                renderer.with_layer(*viewport, |renderer| {
-                    crate::scale::with_widget(panel, || paint_part(renderer, panel, look));
-                });
-            }
+        if shared.spots.is_some() {
             return;
         }
         if self.index != shared.texts.len().saturating_sub(1) {
@@ -1401,7 +1390,9 @@ where
         viewport: &Rectangle,
     ) {
         let item = self.item(layout.bounds());
-        {
+        // In a bar's menu: the entries' box and the panel `iced_aw` laid,
+        // and whether this entry is the first of its menu drawn.
+        let laid = {
             let mut shared = self.shared.borrow_mut();
             if self.index == 0 {
                 shared.drawn.iter_mut().for_each(|drawn| *drawn = None);
@@ -1424,30 +1415,31 @@ where
                 }
                 record.items.push((item, shared.depth));
                 let [above, below] = shared.pad;
-                let panel = record
-                    .panels
-                    .get(shared.depth)
-                    .copied()
-                    .flatten()
-                    .map(|items| Rectangle {
-                        y: items.y - above,
-                        height: items.height + above + below,
-                        ..items
-                    });
+                let items = record.panels.get(shared.depth).copied().flatten();
+                let panel = items.map(|items| Rectangle {
+                    y: items.y - above,
+                    height: items.height + above + below,
+                    ..items
+                });
                 if record.menus.len() <= shared.depth {
                     record.menus.resize(shared.depth.saturating_add(1), None);
                 }
+                let mut first = false;
                 if let Some(slot) = record.menus.get_mut(shared.depth)
                     && slot.is_none()
                 {
                     *slot = panel;
+                    first = panel.is_some();
                 }
+                items.zip(panel).map(|(items, panel)| (items, panel, first))
+            } else {
+                None
             }
-        }
+        };
         let look = &*self.look;
         let clip = viewport.intersection(&item).unwrap_or(item);
         let rule = || iced_widget::rule::default(theme).color;
-        match &self.drawn {
+        let content = |renderer: &mut Renderer| match &self.drawn {
             Drawn::Row { .. } => {
                 // A row under a deeper menu that lies over it is not under
                 // the pointer there.
@@ -1518,8 +1510,46 @@ where
                     ink(color),
                 );
             }
+        };
+        let Some((items, panel, first)) = laid else {
+            content(renderer);
+            self.paint_shadow(renderer, viewport);
+            return;
+        };
+        // A bar's menu is a window of its own in KDE, laid by rule WIN:
+        // its panel, which `iced_aw` paints none of ([`bar`]'s style), at
+        // the window's box, painted by the first entry drawn in a layer of
+        // its own, and each entry in one after it, moved with the panel, as
+        // `iced_aw` cuts them to the entries' box.
+        let window = crate::scale::on_window(panel, crate::scale::current());
+        let moved = Vector::new(window.x - panel.x, window.y - panel.y);
+        if first {
+            let style = crate::toolkit::styles::aw::menu_from(&look.source)(
+                theme,
+                iced_aw::style::Status::Active,
+            );
+            let shadows = (look.shadow.as_ref()).map_or_else(|| Arc::from([]), Look::shadows);
+            let drawn = Look::of_style(
+                Some(style.menu_background),
+                style.menu_border,
+                shadows,
+                crate::LineAlign::Inside,
+            );
+            // Cut to what it paints alone: a bar's menu reaches over the
+            // bar, out of the viewport `iced_aw` hands its entries.
+            let reach = crate::paint::painted_bounds(window, &drawn);
+            renderer.with_layer(reach, |renderer| {
+                crate::scale::with_widget(window, || paint_part(renderer, window, &drawn));
+            });
         }
-        self.paint_shadow(renderer, viewport);
+        let cut = Rectangle {
+            x: items.x + moved.x,
+            y: items.y + moved.y,
+            ..items
+        };
+        renderer.with_layer(cut, |renderer| {
+            renderer.with_translation(moved, content);
+        });
     }
 
     fn mouse_interaction(
@@ -1863,7 +1893,14 @@ where
             menu_of(&look, entries, Some(top), (0, Some(&spots))),
         ));
     }
-    let bar = MenuBar::new(roots).style(style(r)?);
+    let style = style(r)?;
+    // The menus paint their panels themselves, as KDE lays a window.
+    let style = move |theme: &Theme, status| iced_aw::style::menu_bar::Style {
+        menu_background: Background::Color(Color::TRANSPARENT),
+        menu_border: Border::default(),
+        ..style(theme, status)
+    };
+    let bar = MenuBar::new(roots).style(style);
     let wait = |ms: Option<u32>| ms.map(|ms| Duration::from_millis(u64::from(ms)));
     Ok(Element::new(Titles {
         content: bar.into(),
