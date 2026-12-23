@@ -15,7 +15,7 @@ mod glyf;
 mod gsub;
 mod mnemonic_line;
 
-pub use mnemonic_line::{MnemonicLineHost, QtMnemonicLine, qt_mnemonic_line};
+pub use mnemonic_line::{MnemonicLineHost, QtMnemonicLine, qt_line_ascent, qt_mnemonic_line};
 
 use std::fmt;
 use std::ops::Range;
