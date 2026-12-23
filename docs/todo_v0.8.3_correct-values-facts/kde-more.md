@@ -3092,9 +3092,10 @@ each identical line for line.
   measured ties of any size and kind, the check box and the checked radio button tied and beside a title, the turns
   after a title's, K660 to K666; probe Q22 controls with two titles, a disabled title, radio buttons of two groups, tabs
   of two tab widgets and Alt+letter in another title's open menu, K675 to K683; probe Q23 the active entry above,
-  between or below a letter's sharers in an open menu, K684 to K687). Still `None` in
+  between or below a letter's sharers in an open menu, K684 to K687; probe Q24 the bar hidden, disabled and shown
+  again, and a window's shortcut on Alt and a letter, K688 to K692). Still `None` in
   `fonts::mnemonic_in_window`: a disabled title whose menu holds no entries, a tie whose last press is not one of its
-  sharers; in `mnemonic_in_open_menu`: Alt and Shift with a letter, several enabled entries sharing a letter where the
+  sharers, a window's shortcut beside another control marking its letter or disabled; in `mnemonic_in_open_menu`: Alt and Shift with a letter, several enabled entries sharing a letter where the
   active entry is a disabled entry marking it, Alt with a letter several entries, a disabled entry, both an entry and a title, or
   neither mark, Alt with a letter one title alone marks whose menu holds no entries.
 
@@ -3537,3 +3538,52 @@ Both contexts and both runs identical:
 | KQ-23.2 | K685 |
 | KQ-23.3 | K686 |
 | KQ-23.4 | K687 |
+
+## 44. Probe Q24: Alt and a letter with the menu bar hidden, disabled, and shown again after a hide
+
+Measured 2026-12-24 (kept output files written 00:22:17 to 00:34:57 CET, file times), Qt 6.12.1, PySide6 6.12.1, the
+style `breeze`, `QT_QPA_PLATFORMTHEME=kde`, xdotool 4.20260303.1; black box only, no Qt, KDE or FreeType source read
+(D10). Run as Q23 (section 43): nice 19, idle I/O, `env -i` inside its own `dbus-run-session`, private HOME and XDG
+folders under `q24/`, a private Xvfb :90 (2400 x 1600 x 24, **no window manager**), real XTest input by xdotool; Q17's
+dark kdeglobals, Noto Sans 10, breezerc absent (mode default), **dark, scale 1 only**. Every `err_*` file empty, every
+probe exit 0 (72 processes: 36 scenarios, each run twice); run 1 and run 2 agree line for line in all 36
+(`summary.txt`). Rows K688 to K692, the probe's KQ-24.1 to KQ-24.5 in that order (`kde-measure/batch/q24-rows.md`).
+
+**Set-up.** Files in `kde-measure/q24/` (runner `q24_xrun.sh`, probe `q24.py` case `scn`, run script `runA.sh`,
+`summarize.py`, `summary.txt`; outputs `out_q24_scn_<bar>:<variant>:<focus>_dark_x1_default[_run2].txt`; captures
+`img/q24_*`). A `QMainWindow` (600 x 400 at 100, 100), its bar from `menuBar()` (`isNativeMenuBar()` False at start in
+all 36), a `&Find` `QPushButton` and a `QLineEdit` below it, a `QShortcut(QKeySequence("Alt+E"), window)`
+(`WindowShortcut`). Bars: **lit** `&File` [`&New`, `&Open`], `&Edit`, `&Help` (Edit and Help without entries); **ent**
+the same with `&Edit` [`&Undo`] and `&Help` [`&About`]. The focus on the button or on the line edit. Keys, each followed
+by 400 ms and a state record: Alt+F, Esc, Esc, Alt+F, Esc, Esc, Alt+E, Esc, Esc, Alt+E, Esc, Esc, Alt+H, Esc, Esc.
+Variants: `shown`; `hide`; `setvis` (`setVisible(False)`); `native` (`setNativeMenuBar(False)` then `hide()`);
+`disabled` (`setEnabled(False)`); `reshow` (`hide()`, 600 ms, `show()`, the keys at once); `reshow_late` (800 ms after
+`show()`); `reshow_used` (`hide()`, the key list hidden, `show()`, the list again at once); `reshow_h` (as `reshow`,
+Alt+H first).
+
+| # | element | property | the value the source gives | source | the crate today | verdict | visible effect |
+|---|---|---|---|---|---|---|---|
+| K688 | `menu_bar` hidden by `menuBar().hide()` (QMainWindow, bar `&File` [`&New`, `&Open`], `&Edit`, `&Help`, with and without entries in Edit / Help), a `&Find` push button and a window `QShortcut` Alt+E; focus on the button or on a line edit | Alt+letter of a title | **The hidden bar takes no letter.** Every press (Alt+F twice, Alt+E twice, Alt+H): **no menu opens, `activeAction` stays None, no `Shortcut` event reaches the `QMenuBar`**, `isVisible` False. **Alt+F: one `Shortcut` `Alt+F`, not ambiguous, to `button-Find`; Find `clicked` each press; the focus does not move** (stays in the line edit when it was there). **Alt+E: one `Shortcut` `Alt+E`, not ambiguous, to the QShortcut; `activated` each press.** **Alt+H (Help's letter, no other owner): no `Shortcut` event; the h press is a `KeyPress` 0x48 text "h" with Alt to the focus widget: the line edit types "h" and takes it (the press goes no further); from the button it goes on to `central` and the window, unused.** The Alt press itself is a `KeyPress` 0x1000023 to the focus widget and on up to the window in every scenario. Escape: a key press to the focus widget and its parents, nothing changes | measured, `out_q24_scn_{lit,ent}:hide:{button,field}_*` (4 scenarios x 2 runs) (probe Q24; beside K622, K624; slice core, 1, 2) | `fonts::mnemonic_in_window`, `fonts::mnemonic_on_closed_bar`, core round 42: a hidden bar is passed with no titles (both docs say so): the button's letter `Control(_, Click)` each press, Help's `PassOn`, the window's shortcut, `MnemonicControlKind::Shortcut` (new), `MnemonicEffect::Activate` (new) each press; test `a_hidden_or_disabled_bar_leaves_its_letters_to_the_window` | **new**: a hidden bar's titles leave the tie (as a hidden control's do, K624), so the control sharing their letter acts at once | the button sharing File's letter clicks at once; the shortcut sharing Edit's fires at once; Alt+Help types a letter |
+| K689 | the same bar hidden by `menuBar().setVisible(False)`, and by `setNativeMenuBar(False)` then `hide()` | the same keys | **Identical to K688 line for line** (both ways, both bars, both focus targets, both runs). `isNativeMenuBar()` read **False before any call** in every scenario of this setup (Xvfb, a private session bus, no global-menu service), so the `setNativeMenuBar(False)` variant changes nothing here; a bar that starts native (True) was not measured | measured, `out_q24_scn_{lit,ent}:{setvis,native}:{button,field}_*` (8 scenarios x 2 runs); `summary.txt` comparison (probe Q24; beside K688; slice core, 1) | as K688 (the three ways one hidden bar); a bar that starts native not measured; test `a_hidden_or_disabled_bar_leaves_its_letters_to_the_window` | **new** | - |
+| K690 | the whole `menu_bar` disabled by `menuBar().setEnabled(False)` (shown) | the same keys; the titles' pixels | **Keys: as with the bar hidden (K688)**: Alt+F clicks Find (not ambiguous, focus unchanged), Alt+E `activated` on the QShortcut, Alt+H types "h" into the line edit; **no `Shortcut` event reaches the bar, `activeAction` stays None, no menu**; unlike one disabled title (K609 / K680: the `Shortcut` to the bar and the title lit). **Pixels: disabling redraws the titles** (against the enabled rest grab: `&File` 109 px, `&Edit` 132, `&Help` 146 differ; the commonest colour after the background in the three rects (lit bar, run 2 captures) #fcfcfc enabled, **#6d6f72 disabled**, background #292c30 both). **Alt held** on the disabled bar draws each title's underline: 12, 14, 18 px, **#6a6c6f and #2c2f33 (two rows, half each)**, the colours K609 gave a disabled title. **No key changes a title's pixels** (0 px after each of the 15 steps, against the disabled rest grab) | measured, `out_q24_scn_{lit,ent}:disabled:{button,field}_*` (4 scenarios x 2 runs), `img/q24_*_{enabled,disabled,disabled_althold}_*.png` (probe Q24; beside K609, K680, K622; slice core, 1, 2) | as K688, core round 42: a disabled bar is passed with no titles, not as titles each disabled (each would take the press, `DisabledTitle`, K609; the test shows the two differ); `fonts::mnemonic_line_shown`'s doc: a disabled bar's titles show the line as enabled ones, in a disabled title's colours (the connector draws them); test `a_hidden_or_disabled_bar_leaves_its_letters_to_the_window` | **new**: a disabled bar leaves the tie like a hidden one, and is drawn disabled; the underline with Alt held is K609's | the titles grey out; their letters do nothing visible; the button and shortcut sharing them act at once |
+| K691 | `menu_bar` shown (control; never hidden) in the same window | the same keys | **Alt+F is a tie of `&Find` and File (K622)**: press 1: `Shortcut` `Alt+F` ambiguous to `button-Find`, **the focus moves to Find** (from the line edit too), nothing clicked, no menu; press 2 (after Escape twice): ambiguous to the `QMenuBar`, **File's menu opens, `&New` active**, `activeAction` File (File's rect 1214 px, accent #3daee9); Escape goes to the menu and closes it. **Alt+E is a tie of the QShortcut and Edit**: press 1 ambiguous to the QShortcut, **`activatedAmbiguously`** (not `activated`); press 2 ambiguous to the bar: **ent** Edit's menu opens (`&Undo` active); **lit** (Edit empty) Edit is lit with no menu (1298 px) and stays lit through Escape twice (K653). **Alt+H: not ambiguous, to the bar**: ent opens Help (`&About` active); lit lights Help (1464 px), kept through Escape. Each tie began with its non-bar owner, also when another key's tie had just ended on the bar | measured, `out_q24_scn_{lit,ent}:shown:{button,field}_*` (4 scenarios x 2 runs) (probe Q24; beside K621, K622, K653, K654; slice core, 1, 2) | core round 42: `MnemonicControlKind::Shortcut`, a control in the order made: alone `MnemonicEffect::Activate`, on its turn `MnemonicEffect::ActivateAmbiguously` (new), the focus kept, the controls' turns before the titles'; a shortcut beside another control marking its letter, or disabled or not shown, `None` (not measured); test `a_hidden_or_disabled_bar_leaves_its_letters_to_the_window` | **confirms K622** and K653; **new**: a window `QShortcut` is a tie member like a control (`activatedAmbiguously` on its turn) | - |
+| K692 | `menu_bar` hidden by `hide()`, then shown again by `show()` | Alt+letter at once after `show()`, after 800 ms, after presses made while hidden | **The bar takes its letters at once**: `reshow` (no wait), `reshow_late` (800 ms) and the shown part of `reshow_used` give **every step equal to the control K691**, line for line (the line edit's "h" from the hidden part aside); `reshow_h`: **the first press after `show()`, Alt+H, opens Help** (ent, `&About` active) / lights Help (lit), not ambiguous, then the list as the control. **Presses while hidden do not move the turns**: in `reshow_used` the hidden part equals K688 (Find clicked twice, QShortcut activated twice), and after `show()` Alt+F's first press still goes to Find, the second to the bar. Titles' pixels after the whole list equal those before the hide, except a title left lit (lit bar: Help, 1464 px) | measured, `out_q24_scn_{lit,ent}:{reshow,reshow_late,reshow_used,reshow_h}:{button,field}_*` (16 scenarios x 2 runs) (probe Q24; beside K688, K691; slice core, 1) | the doc of `fonts::mnemonic_in_window`, core round 42: shown again the bar takes its letters at once; the caller drops a `last` kept from presses made while it was hidden (kept, the bar's turn would come first); whether a turn moved before the hide survives it not measured; test `a_hidden_or_disabled_bar_leaves_its_letters_to_the_window` | **new** | - |
+
+**Not measured** (the probe's list), answered `None` by `fonts::mnemonic_in_window` or named in its doc:
+
+- Dark, scale 1, default mode only; X11 on Xvfb with no window manager; Wayland not measured.
+- A bar that starts native (`isNativeMenuBar()` True, a global-menu service present).
+- A press delivered before the first event-loop pass after `show()`.
+- The bar's own pixels outside the title rects with the bar disabled.
+- A window's shortcut sharing its letter with another control, two shortcuts on one letter, a disabled shortcut
+  (`None`); whether a tie's turn moved before the bar was hidden survives the hide.
+
+### Section 44's rows by their draft numbers
+
+| draft | row |
+|---|---|
+| KQ-24.1 | K688 |
+| KQ-24.2 | K689 |
+| KQ-24.3 | K690 |
+| KQ-24.4 | K691 |
+| KQ-24.5 | K692 |
