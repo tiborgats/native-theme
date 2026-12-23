@@ -198,11 +198,11 @@ impl UnderlineLook {
     /// scale and rounded to a whole device pixel, halves up, and divided by
     /// it again (spec §2.6, `TabWidget::tab` focus; design run 9, ruling 5).
     /// A line narrower than a device pixel is one device row at its share of
-    /// the colour's alpha, [`thin_pen`]'s, its last column the one that
-    /// holds the box's right edge (probe P18's fit for the tab's line, K341:
-    /// 400 of 400 at scales 2, 1, 0.75 and 0.5, where it is the rule above
-    /// at 1 and 2). `None` where nothing of it falls inside the clip, or the
-    /// scale is not finite and above 0.
+    /// the colour's alpha, [`thin_pen`]'s, from the column that holds the
+    /// box's left edge to the one that holds its right edge (probes P18 and
+    /// P21d, K252 and K341, at every scale from 0.9 to 0.2). `None` where
+    /// nothing of it falls inside the clip, or the scale is not finite and
+    /// above 0.
     pub(crate) fn line(
         &self,
         text: Rectangle,
@@ -215,21 +215,24 @@ impl UnderlineLook {
         let device = |logical: f32| (logical * scale + 0.5).floor();
         let half = self.width / 2.0;
         let centre = text.y + text.height + self.offset;
-        let (top, bottom, right, color) = match thin_pen(self.width, centre, scale) {
+        let on = |logical: f32| (f64::from(scale) * f64::from(logical)).floor() as f32;
+        let (top, bottom, left, right, color) = match thin_pen(self.width, centre, scale) {
             Some((row, share)) => (
                 row as f32,
                 row as f32 + 1.0,
-                (f64::from(scale) * f64::from(text.x + text.width)).floor() as f32 + 1.0,
+                on(text.x),
+                on(text.x + text.width) + 1.0,
                 self.color.scale_alpha(share),
             ),
             None => (
                 device(centre - half),
                 device(centre + half),
+                device(text.x - half),
                 device(text.x + text.width + half),
                 self.color,
             ),
         };
-        let left = device(text.x - half).max(device(clip.x));
+        let left = left.max(device(clip.x));
         let right = right.min(device(clip.x + clip.width));
         let top = top.max(device(clip.y));
         let bottom = bottom.min(device(clip.y + clip.height));
@@ -742,6 +745,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use iced_core::Point;
     use iced_core::widget::Widget;
     use native_theme::{FocusTrigger, Preset, ResolvedTheme, Stroke, ThemeContext};
 
@@ -1536,5 +1540,118 @@ mod tests {
             assert_eq!(painted(&element, &tree, &node), rings, "{keys:?}");
         }
         Ok(())
+    }
+
+    /// A 1 px underline in #3daee9, its centre line `offset` below `text`.
+    fn underline(offset: f32) -> UnderlineLook {
+        UnderlineLook {
+            color: Color::from_rgb8(0x3d, 0xae, 0xe9),
+            width: 1.0,
+            offset,
+            keyboard_only: false,
+        }
+    }
+
+    /// The device row and the first and last device columns of `line`'s
+    /// rectangle at `scale`, and its colour's alpha.
+    fn device(line: (Rectangle, Color), scale: f32) -> (i32, i32, i32, f32) {
+        let (bounds, color) = line;
+        let at = |logical: f32| (logical * scale).round() as i32;
+        let (top, bottom) = (at(bounds.y), at(bounds.y + bounds.height));
+        assert_eq!(bottom - top, 1, "one device row: {bounds:?}");
+        (top, at(bounds.x), at(bounds.x + bounds.width) - 1, color.a)
+    }
+
+    /// Below scale 1 the focus underline is one device row on
+    /// floor(scale × centre) at alpha scale (rule A of the ruling on scales
+    /// below 1; probes P18 and P21c): the tab's line of kde-more.md K252,
+    /// its centres 24, 25, 26, 28, 31 and 32 on rows 18, 18, 19, 21, 23, 24
+    /// at 0.75 and 12, 12, 13, 14, 15, 16 at 0.5. It runs from the column
+    /// holding the box's left edge to the one holding its right edge (P21d,
+    /// K341): "First" of K164 (box 26 to 54) on 19 to 40 at 0.75 and 13 to
+    /// 27 at 0.5; at 1 and 2 as before, 26 to 54 and 51 to 108 on whole
+    /// rows. In #3daee9 over the window's #eff0f1 it shows #6abeeb at 0.75
+    /// and #96cfed at 0.5, P18's pixels.
+    #[test]
+    fn an_underline_below_a_pixel_is_one_row_at_its_share() {
+        let clip = Rectangle::new(Point::ORIGIN, Size::new(300.0, 60.0));
+        let text =
+            |bottom: f32| Rectangle::new(Point::new(26.0, bottom - 14.0), Size::new(28.0, 14.0));
+        for (centre, rows) in [
+            (24.0, (18, 12)),
+            (25.0, (18, 12)),
+            (26.0, (19, 13)),
+            (28.0, (21, 14)),
+            (31.0, (23, 15)),
+            (32.0, (24, 16)),
+        ] {
+            for (scale, row) in [(0.75, rows.0), (0.5, rows.1)] {
+                let line = underline(3.0).line(text(centre - 3.0), clip, scale);
+                let (top, ..) = device(line.unwrap_or_default(), scale);
+                assert_eq!(top, row, "centre {centre} at {scale}");
+            }
+        }
+        let first = text(23.0);
+        for (scale, want) in [(0.75, (19, 19, 40, 0.75)), (0.5, (13, 13, 27, 0.5))] {
+            let line = underline(3.0).line(first, clip, scale).unwrap_or_default();
+            assert_eq!(device(line, scale), want, "at {scale}");
+        }
+        let line = underline(3.0).line(first, clip, 1.0).unwrap_or_default();
+        assert_eq!(
+            line.0,
+            Rectangle::new(Point::new(26.0, 26.0), Size::new(29.0, 1.0))
+        );
+        assert_eq!(line.1.a, 1.0);
+        let line = underline(3.0).line(first, clip, 2.0).unwrap_or_default();
+        assert_eq!(
+            line.0,
+            Rectangle::new(Point::new(25.5, 25.5), Size::new(29.0, 1.0))
+        );
+        let ground = [0xef_u8, 0xf0, 0xf1].map(f32::from);
+        let line = [0x3d_u8, 0xae, 0xe9].map(f32::from);
+        for (scale, want) in [(0.75, [0x6a_u8, 0xbe, 0xeb]), (0.5, [0x96, 0xcf, 0xed])] {
+            let mixed = line
+                .iter()
+                .zip(ground)
+                .map(|(line, ground)| line * scale + ground * (1.0 - scale));
+            for (got, want) in mixed.zip(want) {
+                assert!(
+                    (got - f32::from(want)).abs() <= 1.0,
+                    "at {scale}: {got} for {want}"
+                );
+            }
+        }
+    }
+
+    /// The expander's focus line below 1 (kde-more.md K201; probes P18 and
+    /// P21c): a title's box 24 to 109 wide and 2 to 20 high, the line's
+    /// centre 2 below it, row 16 and columns 18 to 81 at 0.75 and row 11,
+    /// columns 12 to 54 at 0.5, where the rounding of each edge left no
+    /// row; collapsed, the header 22 high, the clip leaves it at 0.9, 0.8,
+    /// 0.75, 0.4 and 0.3 and takes it at 0.7, 0.6, 0.5 and 0.2, as KDE.
+    #[test]
+    fn the_expanders_line_below_a_pixel_is_cut_by_the_header_as_kdes() {
+        let title = Rectangle::new(Point::new(24.0, 2.0), Size::new(85.0, 18.0));
+        let open = Rectangle::new(Point::ORIGIN, Size::new(300.0, 100.0));
+        let line = underline(2.0);
+        for (scale, want) in [(0.75, (16, 18, 81, 0.75)), (0.5, (11, 12, 54, 0.5))] {
+            let drawn = line.line(title, open, scale).unwrap_or_default();
+            assert_eq!(device(drawn, scale), want, "at {scale}");
+        }
+        let header = Rectangle::new(Point::ORIGIN, Size::new(300.0, 22.0));
+        for (scale, shown) in [
+            (0.9, true),
+            (0.8, true),
+            (0.75, true),
+            (0.7, false),
+            (0.6, false),
+            (0.5, false),
+            (0.4, true),
+            (0.3, true),
+            (0.2, false),
+        ] {
+            let drawn = line.line(title, header, scale);
+            assert_eq!(drawn.is_some(), shown, "collapsed at {scale}: {drawn:?}");
+        }
     }
 }

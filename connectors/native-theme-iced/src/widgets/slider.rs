@@ -22,7 +22,7 @@ use super::text_field::{state_mut, state_of};
 use crate::fade::{FadedPart, Fades};
 use crate::focus_ring::{Focus, RingLook, key_or_pointer};
 use crate::opacity::ink;
-use crate::paint::{Look, paint_part, pen_line};
+use crate::paint::{Look, paint_part, thin_pen};
 use crate::toolkit::styles::faded_as_one;
 use crate::{Mapped, RingHomes, fill_of, part_ring_look, to_color};
 
@@ -914,9 +914,10 @@ where
         };
         // A mark the slider's edge would cut is drawn as far as the edge. A
         // mark narrower than a pixel is drawn on the pixel that holds the
-        // centre of the line it is at scale 1, at its share (`pen_line`;
-        // probe P18: K130's marks at 7, 34, 61 at 0.75 and 5, 23, 41 at
-        // 0.5).
+        // whole logical pixel it starts on at scale 1, at its share
+        // (`thin_pen` at the coordinate Qt draws it at; probes P18 and P21c:
+        // K130's marks at 10, 46 and 82 on 7, 34, 61 at 0.75 and 5, 23, 41
+        // at 0.5).
         let mark = |at: f32, over: f32, long: f32| {
             let from = over.max(0.0);
             let length = (over + long).min(geometry.across) - from;
@@ -934,16 +935,23 @@ where
             };
             let mut line = bounds;
             let whole = (centre - (look.tick_thickness / 2.0).floor()).round();
+            let thin = thin_pen(look.tick_thickness, whole, scale);
+            let at = |pixel: f64| (pixel / f64::from(scale)) as f32;
             if geometry.vertical {
                 bounds.y = start(centre);
-                line.y = whole;
+                if let Some((pixel, _)) = thin {
+                    line.y = at(pixel);
+                    line.height = 1.0 / scale;
+                }
             } else {
                 bounds.x = start(centre);
-                line.x = whole;
+                if let Some((pixel, _)) = thin {
+                    line.x = at(pixel);
+                    line.width = 1.0 / scale;
+                }
             }
-            let thin = pen_line(line, !geometry.vertical, scale);
             (length > 0.0).then_some(match thin {
-                Some((line, share)) => (line, Some(share)),
+                Some((_, share)) => (line, Some(share)),
                 None => (bounds, None),
             })
         };

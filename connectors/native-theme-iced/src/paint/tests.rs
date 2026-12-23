@@ -1119,6 +1119,113 @@ fn no_quad_reaches_outside_the_box() {
     }
 }
 
+/// Rule A of the ruling on scales below 1 (probes P18 and P21c): a pen line
+/// 1 wide is one device pixel on floor(scale × c) at alpha scale, c the
+/// coordinate it is drawn at, at every scale from 0.9 to 0.2, also where
+/// no pixel's centre lies within it: the tab's focus line of K252 (c 24,
+/// 25, 26, 28, 31, 32 on 18, 18, 19, 21, 23, 24 at 0.75 and 12, 12, 13, 14,
+/// 15, 16 at 0.5), K152's grid (101.5 on 76 and 50, 122.5 on 91 and 61),
+/// K201's line (22 on 16 and 11), K130's marks (10, 46, 82 on 7, 34, 61
+/// and 5, 23, 41). At 1 and 2 nothing changes. A table's grid line, 1 wide
+/// on its cell's last column, is that pixel at its share, also in a scroll
+/// area moved by a pixel, and Mid #c4c8cc over white shows P18's #d3d6d9
+/// at 0.75 and #e2e4e6 at 0.5 (K152, K239).
+#[test]
+fn a_pen_line_below_a_pixel_lies_on_the_pixel_that_holds_it() {
+    let rows = |c: f32, scale: f32| thin_pen(1.0, c, scale).map(|(row, _)| row);
+    for (c, at_three_quarters, at_half) in [
+        (24.0, 18.0, 12.0),
+        (25.0, 18.0, 12.0),
+        (26.0, 19.0, 13.0),
+        (28.0, 21.0, 14.0),
+        (31.0, 23.0, 15.0),
+        (32.0, 24.0, 16.0),
+        (101.5, 76.0, 50.0),
+        (122.5, 91.0, 61.0),
+        (22.0, 16.0, 11.0),
+        (10.0, 7.0, 5.0),
+        (46.0, 34.0, 23.0),
+        (82.0, 61.0, 41.0),
+    ] {
+        assert_eq!(rows(c, 0.75), Some(at_three_quarters), "{c} at 0.75");
+        assert_eq!(rows(c, 0.5), Some(at_half), "{c} at 0.5");
+        for scale in [1.0, 2.0] {
+            assert_eq!(rows(c, scale), None, "{c} at {scale}");
+        }
+    }
+    for scale in [0.9_f32, 0.8, 0.7, 0.6, 0.4, 0.3, 0.2] {
+        let (row, share) = thin_pen(1.0, 26.0, scale).unwrap_or_default();
+        assert_eq!(row, (f64::from(scale) * 26.0).floor(), "at {scale}");
+        assert_eq!(share, scale, "at {scale}");
+    }
+    let grid = Rectangle::new(Point::new(101.0, 0.0), Size::new(1.0, 30.0));
+    for (scale, column) in [(0.75_f32, 76.0_f32), (0.5, 50.0)] {
+        let (line, share) = pen_line(grid, true, scale).unwrap_or_default();
+        assert_eq!((line.x * scale).round(), column, "at {scale}");
+        assert_eq!((line.width * scale).round(), 1.0, "at {scale}");
+        assert_eq!((line.y, line.height, share), (0.0, 30.0, scale));
+        let foot = Rectangle::new(Point::new(0.0, 30.0), Size::new(80.0, 1.0));
+        let (moved, _) =
+            crate::scale::with_scrolled(1.0, || pen_line(foot, false, scale)).unwrap_or_default();
+        let window = (f64::from(scale) * 30.5 - f64::from(scale)).floor() as f32;
+        assert_eq!(
+            ((moved.y - 1.0) * scale).round(),
+            window,
+            "scrolled at {scale}"
+        );
+        let mid = [0xc4_u8, 0xc8, 0xcc].map(f32::from);
+        let want = if scale == 0.75 {
+            [0xd3_u8, 0xd6, 0xd9]
+        } else {
+            [0xe2, 0xe4, 0xe6]
+        };
+        for (mid, want) in mid.iter().zip(want) {
+            let got = mid * share + 255.0 * (1.0 - share);
+            assert!(
+                (got - f32::from(want)).abs() <= 1.0,
+                "at {scale}: {got} for {want}"
+            );
+        }
+    }
+}
+
+/// The open tab's line 1 wide below scale 1, along the top or the bottom
+/// of a tab 3 to 27 down: one device row on floor(scale × c), c its centre
+/// (3.5 on 2 and 1, 26.5 on 19 and 13), at alpha scale (rule A).
+#[test]
+fn a_tab_line_below_a_pixel_is_one_row_at_its_share() {
+    use crate::tab_indicator::{IndicatorLook, indicator_line};
+    use iced_core::alignment::Vertical;
+    for (align, rows) in [
+        (Vertical::Top, (2.0, 1.0)),
+        (Vertical::Bottom, (19.0, 13.0)),
+    ] {
+        let look = IndicatorLook {
+            color: Color::from_rgb8(0x3d, 0xae, 0xe9),
+            width: 1.0,
+            align,
+            radius: Radius::default(),
+        };
+        for (scale, row) in [(0.75_f32, rows.0), (0.5, rows.1)] {
+            let strip = iced_widget::container(indicator_line(look)).padding(3.0);
+            let quads = recorded(window_scale(Some(scale), strip), Size::new(100.0, 30.0));
+            let [(line, Background::Color(color))] = quads.as_slice() else {
+                panic!("one quad at {scale}: {quads:?}")
+            };
+            assert_eq!((line.bounds.y * scale).round(), row, "{align:?} at {scale}");
+            assert_eq!(
+                (line.bounds.height * scale).round(),
+                1.0,
+                "{align:?} at {scale}"
+            );
+            assert!(
+                (color.a - scale).abs() < 1e-6,
+                "{align:?} at {scale}: {color:?}"
+            );
+        }
+    }
+}
+
 /// A line narrower than a device pixel is drawn one device pixel wide, its
 /// alpha times its share of that pixel (design run 13), the fill ending by
 /// the width stated.

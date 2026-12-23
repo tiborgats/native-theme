@@ -378,6 +378,50 @@ fn a_mark_under_each_value_at_the_handles_centre() -> TestResult {
     Ok(())
 }
 
+/// Below scale 1 a 1 px mark is one device column on floor(scale × x), x
+/// the logical column it is drawn on, at alpha scale (rule A; probes P18
+/// and P21c, kde-more.md K130): a slider 380 long, its marks at 10, 46 and
+/// 82, on columns 7, 34, 61 at 0.75 and 5, 23, 41 at 0.5, drawn.
+#[test]
+fn marks_below_a_pixel_lie_on_the_pixel_that_holds_them() -> TestResult {
+    let r = kde();
+    let seen = Rc::new(Cell::new(5.0));
+    let groove = r
+        .slider
+        .track(StyleQuery::new(WidgetState::NONE).orientation(Orientation::Horizontal))
+        .min_size[1]
+        .ok_or("no groove")?;
+    let thumb = r.slider.thumb(WidgetState::NONE);
+    let space = thumb.min_size[1].ok_or("no handle")? + thumb.margin.top + thumb.margin.bottom;
+    let tick = r
+        .slider
+        .tick(StyleQuery::new(WidgetState::NONE).orientation(Orientation::Horizontal));
+    let middle = space / 2.0 + groove / 2.0 + tick.margin.top + r.slider.tick_length / 2.0;
+    let passed = fill(&r.slider.tick(WidgetState::CHECKED))?;
+    for (scale, columns) in [(0.75_f32, [7_u32, 34, 61]), (0.5, [5, 23, 41])] {
+        let ours = slider(&r, 5.0, &seen)?.ticks([0.0, 1.0, 2.0], TickSide::Below);
+        let size = Size::new(380.0, 80.0);
+        let mut window = Window::new(
+            crate::widgets::window_scale(Some(scale), Element::from(ours)),
+            size,
+        )?;
+        redraw(&mut window, mouse::Cursor::Unavailable);
+        let shot = window.shot(scale);
+        let row = (middle * scale) as u32;
+        let marked: Vec<u32> = (0..(size.width * scale) as u32 / 2)
+            .filter(|&x| {
+                near(
+                    window.pixel(&shot, scale, x, row),
+                    over(Color::WHITE, passed.scale_alpha(scale)),
+                    2.0,
+                )
+            })
+            .collect();
+        assert_eq!(marked, columns, "at {scale}");
+    }
+    Ok(())
+}
+
 /// Marks above the groove grow the slider as much as marks below, both
 /// sides grow it on both, and a value outside the range or not finite is
 /// left out: no mark, the slider as without marks.
