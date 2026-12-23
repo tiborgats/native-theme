@@ -6114,6 +6114,15 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `QHeaderView` waits for a distance before a section resizes was not read. Crate: gpui; size -; checked:
       gpui 0.3.0 and gpui-fast 0.1.24 `src/elements/div.rs`; release in the sorting: -. `[toolkit]`: class U
       with no release: the distance is a constant of gpui's element.
+- [ ] [toolkit] (limits, 2026-12-23: A popup lies at the window's device origin plus its own offset rounded,
+      where KDE's lies at its global logical place times the scale rounded) gpui, a popup's device place: a
+      Qt popup's device origin is r(s × g), g its whole global logical place (probe Q13, KQ-13.4 on X11,
+      KQ-13.5 on KWin Wayland); W + r(s × (g − w)) misses wherever the two differ. Official GPUI draws the
+      connector's popups inside the window, GPUI Fast on X11 on a window of their own at the window's device
+      origin plus r(s × the place in the window): both that form; GPUI Fast on Wayland hands the compositor a
+      whole logical offset, KDE's form. Crate: gpui; size -; checked: gpui 0.3.0 `deferred`, gpui-fast-linux
+      0.1.24 `fast/popup_host/x11.rs`, `fast/popup_host/wayland.rs`; release in the sorting: -. `[toolkit]`:
+      class U with no release: the popup's screen place is the engine's.
 
 ### Showcase exceptions: the parity groups
 
