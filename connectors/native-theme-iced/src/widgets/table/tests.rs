@@ -488,7 +488,8 @@ fn a_disabled_table_asks_every_part_so() -> TestResult {
 }
 
 /// A selected row's cells are each filled to their corners, square, the
-/// grid between them (K152).
+/// grid between them and under the row unchanged, no line of their own
+/// (K152; kde-more.md K308, M31).
 #[test]
 fn a_selected_row_is_square_and_covers_its_cells() -> TestResult {
     let r = kde();
@@ -510,6 +511,8 @@ fn a_selected_row_is_square_and_covers_its_cells() -> TestResult {
         }
         let line = (cell.x + cell.width - 1.0, cell.center_y());
         assert!(near(px(&window, &shot, line.0, line.1), grid, 2.0));
+        let under = (cell.center_x(), cell.y + cell.height - 1.0);
+        assert!(near(px(&window, &shot, under.0, under.1), grid, 2.0));
     }
     Ok(())
 }
@@ -1317,8 +1320,9 @@ fn a_press_on_the_bar_gives_the_table_the_focus() -> TestResult {
     Ok(())
 }
 
-/// A press on a cell chooses its row and gives the table the focus; then
-/// the keys move the selection as a list's.
+/// A press on a cell chooses its row and gives the table the focus, the
+/// press alone, before its release, as KDE's (kde-more.md K300); then the
+/// keys move the selection as a list's.
 #[test]
 fn a_press_selects_and_keys_move() -> TestResult {
     let r = kde();
@@ -2877,6 +2881,32 @@ fn a_reorder_moves_the_current_row_and_scrolls_nothing() -> TestResult {
         let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
         assert!(send(&mut window, down, away), "{what}: Down");
         assert_eq!(*log.borrow(), vec![Sent::Row(moved + 1)], "{what}: Down");
+    }
+    Ok(())
+}
+
+/// kde-more.md K292 (M19): Up from a current row disabled later goes to the
+/// nearest enabled row above, chosen, from a chosen and an unchosen start:
+/// row 5 current, then disabled: Up chooses row 4; with row 4 disabled too,
+/// row 3; Down chooses row 6.
+#[test]
+fn up_from_a_disabled_current_row_goes_to_the_nearest_enabled_above() -> TestResult {
+    let r = kde();
+    let away = mouse::Cursor::Unavailable;
+    let keys: Vec<u32> = (0..12).collect();
+    for (named, off, want) in [
+        (key::Named::ArrowUp, &[5_usize][..], 4_usize),
+        (key::Named::ArrowUp, &[4, 5][..], 3),
+        (key::Named::ArrowDown, &[5][..], 6),
+    ] {
+        for cleared in [false, true] {
+            let what = format!("{named:?} past {off:?}, cleared: {cleared}");
+            let (mut window, _) = current_at(&r, (&keys, &[]), (5, 0), cleared)?;
+            let log = rebuilt(&mut window, &r, keyed(&keys, off, None))?;
+            let key = key_event(keyboard::Key::Named(named), None, false);
+            assert!(send(&mut window, key, away), "{what}");
+            assert_eq!(*log.borrow(), vec![Sent::Row(want)], "{what}");
+        }
     }
     Ok(())
 }

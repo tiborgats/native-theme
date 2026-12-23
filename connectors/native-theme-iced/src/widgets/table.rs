@@ -716,7 +716,8 @@ where
 ///
 /// The table chooses rows, as a KDE table selecting rows does (K274). A
 /// press on a cell chooses its row, makes the cell current and gives the
-/// table the focus; with Control, on a cell of the chosen row, the current
+/// table the focus, at the press, before its release (kde-more.md K300);
+/// with Control, on a cell of the chosen row, the current
 /// one or another, it sends [`Table::on_deselect`]'s message, the cell
 /// pressed made current (K271, K274 (2)). A press of any mouse button on
 /// the headers gives it the focus and nothing else: the current cell and
@@ -857,7 +858,8 @@ where
     /// holds the focus by `list.item_focus` asked with `DISABLED` too, and
     /// Space and Control with Space on it choose nothing (K275 (5)); Up,
     /// Down and Tab go on from it, and Left, Right, Home and End do nothing
-    /// (K275 (5), K277; Up not measured). A control in it takes no press,
+    /// (K275 (5), K277; K292: Up to the nearest enabled row above). A
+    /// control in it takes no press,
     /// no key and no focus, and
     /// one that held the focus loses it. An index past the last row is left
     /// out.

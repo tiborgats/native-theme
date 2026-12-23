@@ -707,7 +707,8 @@ impl<'a, Message, Renderer> ListRow<'a, Message, Renderer> {
     /// with `HOVER` under the pointer; the view's frame is asked as the
     /// view is (kde-more.md K275 (1): KDE's disabled row keeps the view's
     /// ground, with no line, its text in the disabled colour, grey under
-    /// the pointer, never drawn selected; its icon not measured). A press
+    /// the pointer, never drawn selected; its icon Qt's `Disabled` mode,
+    /// K304, the grey of K224 with its alpha halved). A press
     /// on it chooses nothing and makes no row current: it gives the view
     /// the focus, and the current row stays as it was (K274 (6), (7), K276
     /// (3)). Up and Down pass over it to the row beyond; Home, End, Page Up
@@ -719,7 +720,8 @@ impl<'a, Message, Renderer> ListRow<'a, Message, Renderer> {
     /// while the view holds the focus by `list.item_focus` asked with
     /// `DISABLED` too, and Space and Control with Space on it choose
     /// nothing (K275 (5)); the other keys go on from it (K275 (5), K277: a
-    /// list's Down, Home, End and page keys; Up not measured). A side bar's
+    /// list's Down, Home, End and page keys; K292: Up to the nearest
+    /// enabled row above). A side bar's
     /// disabled
     /// row is drawn and passed over alike (not measured). A control in it
     /// takes no press, no key and no focus, and one that held the focus

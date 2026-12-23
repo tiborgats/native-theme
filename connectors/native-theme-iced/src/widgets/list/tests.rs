@@ -254,6 +254,47 @@ fn hovered_and_selected_rows_are_outlined() -> TestResult {
     Ok(())
 }
 
+/// kde-more.md K310 (M33), scale 2: in kde-breeze dark, a list without the
+/// focus, the pointer on row 1, the hover box stands 1 logical px (2
+/// device px) inside the row, its line 2 device px #1a3849 to #1a3b4d,
+/// its fill #16232b, each within 2 a channel; device column 1 is the
+/// view's ground #141618.
+#[test]
+fn the_hover_at_scale_2_is_breezes() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let scale = 2.0_f32;
+    let (mut window, _) = rows_of(&r, 3, None, Length::Fill)?;
+    let row = nodes(&window).1.get(1).ok_or("no row")?.bounds();
+    let cursor = at(row.center());
+    let moved = Event::Mouse(mouse::Event::CursorMoved {
+        position: row.center(),
+    });
+    let _ = send(&mut window, moved, cursor);
+    let shot = window.shot_under(scale, cursor);
+    let device = Point::new(row.x * scale, row.center_y() * scale);
+    let (x, y) = (device.x.round() as u32, device.y as u32);
+    let column = |dx: u32| window.pixel(&shot, scale, x + dx, y);
+    let line = |got: Option<[u8; 3]>| {
+        apart(got, Some([0x1a, 0x38, 0x49])) <= 2 || apart(got, Some([0x1a, 0x3b, 0x4d])) <= 2
+    };
+    assert!(
+        apart(column(1), Some([0x14, 0x16, 0x18])) <= 2,
+        "{:?}",
+        column(1)
+    );
+    assert!(
+        line(column(2)) && line(column(3)),
+        "{:?}",
+        [column(2), column(3)]
+    );
+    assert!(
+        apart(column(6), Some([0x16, 0x23, 0x2b])) <= 2,
+        "{:?}",
+        column(6)
+    );
+    Ok(())
+}
+
 /// Without the focus the selected row is `list.highlight(SELECTED |
 /// UNFOCUSED_VIEW)`; with it, `list.highlight(SELECTED)` (L2), and the
 /// frame's line turns `list.container(FOCUSED)`'s (K162).
@@ -417,7 +458,8 @@ fn the_frames_focus_fade_starts_from_the_hovered_line() -> TestResult {
     )
 }
 
-/// A press on a row chooses it and gives the list the focus.
+/// A press on a row chooses it and gives the list the focus, the press
+/// alone, before its release, as KDE's (kde-more.md K300).
 #[test]
 fn a_press_selects_and_takes_the_focus() -> TestResult {
     let r = kde();
@@ -1875,6 +1917,39 @@ fn keys_from_a_disabled_current_row_go_to_their_targets() -> TestResult {
     Ok(())
 }
 
+/// kde-more.md K292 (M19): Up from a current row disabled later goes to the
+/// nearest enabled row above, chosen, from a chosen and an unchosen start:
+/// row 5 current, then disabled: Up chooses row 4; with row 4 disabled too,
+/// row 3; Down chooses row 6.
+#[test]
+fn up_from_a_disabled_current_row_goes_to_the_nearest_enabled_above() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let away = mouse::Cursor::Unavailable;
+    let keys: Vec<u32> = (0..12).collect();
+    for (named, off, want) in [
+        (key::Named::ArrowUp, &[5_u32][..], 4_usize),
+        (key::Named::ArrowUp, &[4, 5][..], 3),
+        (key::Named::ArrowDown, &[5][..], 6),
+    ] {
+        for cleared in [false, true] {
+            let what = format!("{named:?} past {off:?}, cleared: {cleared}");
+            let chosen: Chosen = Rc::default();
+            let list = |off: &[u32], selected| keyed(&r, (&keys, off, true), selected, &chosen);
+            let mut window = Window::new(list(&[], Some(5))?, SIZE)?;
+            tab_in(&mut window);
+            if cleared {
+                let _ = send(&mut window, control_space(), away);
+            }
+            window.rebuild(list(off, None)?);
+            chosen.borrow_mut().clear();
+            let key = key_event(keyboard::Key::Named(named), None, false);
+            assert!(send(&mut window, key, away), "{what}");
+            assert_eq!(*chosen.borrow(), vec![want], "{what}");
+        }
+    }
+    Ok(())
+}
+
 /// The ruling's B11 on keys: where two rows have one key, or a row has
 /// none, the current row keeps its number as without keys: row 2, current
 /// and unchosen, stays ringed at row 2 where rows come in before it.
@@ -2255,6 +2330,42 @@ fn a_disabled_row_is_drawn_as_a_disabled_lists() -> TestResult {
         return Err("three lists".into());
     };
     assert_same_ink(off, disabled, enabled)
+}
+
+/// kde-more.md K304 (M27): the icon of a disabled row is the icon in Qt's
+/// `Disabled` mode, whose farthest colour, a themed icon's full ink at
+/// rest, is #88898a on dark's #141618 and #929292 on light's #ffffff
+/// (K224's grey with its alpha halved): row 1 of three, disabled, a 16 px
+/// square in the text's colour, its centre within 1 a channel.
+#[test]
+fn a_disabled_rows_icon_is_qts_disabled_icon() -> TestResult {
+    for (what, context, ground, want) in [
+        (
+            "dark",
+            ThemeContext::dark(),
+            [0x14, 0x16, 0x18],
+            [0x88, 0x89, 0x8a],
+        ),
+        ("light", ThemeContext::light(), [0xff; 3], [0x92; 3]),
+    ] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&context);
+        let rows = (0..3).map(|i| {
+            ListRow::new(label("Icon"))
+                .icon(Icon::in_text_color(square()))
+                .enabled(i != 1)
+        });
+        let list = List::new(&r, rows, None, |_| ())?;
+        let mut window = Window::new(list.into(), SIZE)?;
+        let row = *nodes(&window).1.get(1).ok_or("no row")?;
+        let icon = row.children().last().ok_or("no icon")?.bounds();
+        let row = row.bounds();
+        let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+        let got = px(&window, &shot, row.x + 3.0, row.center_y());
+        assert!(apart(got, Some(ground)) <= 1, "{what}: the ground {got:?}");
+        let got = px(&window, &shot, icon.center_x(), icon.center_y());
+        assert!(apart(got, Some(want)) <= 1, "{what}: the icon {got:?}");
+    }
+    Ok(())
 }
 
 /// The largest difference of a channel between two pixels.

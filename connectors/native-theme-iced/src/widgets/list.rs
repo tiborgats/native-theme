@@ -250,8 +250,9 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
 /// and rounded by its corners where stated: the row, which with an icon
 /// begins the row's leading padding before the label, the icon outside it.
 ///
-/// A press on a row chooses it and gives the list the focus, as a press on
-/// the scroll bar gives it, of the right or the middle button as of the
+/// A press on a row chooses it and gives the list the focus, at the press,
+/// before its release (kde-more.md K300), as a press on the scroll bar
+/// gives it, of the right or the middle button as of the
 /// left, on a row and on no row (kde-more.md K293, K300), which then goes
 /// on to what is round the list, as KDE's view sends its context menu event
 /// after the right one (a press of another button outside the list leaves
