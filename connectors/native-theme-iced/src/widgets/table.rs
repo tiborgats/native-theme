@@ -864,11 +864,13 @@ where
     }
 
     /// The rows' keys, one a row in the rows' order, which tell the table
-    /// that rows were added or removed: where there is one for every row
-    /// and no two are equal, the table finds its current row again by its
-    /// key when its rows change, as a KDE table's current cell moves with
-    /// its row where rows are added or removed before it and stays where
-    /// they are added or removed after it (kde-more.md K275 (7)). Where the
+    /// that rows were added, removed or reordered: where there is one for
+    /// every row and no two are equal, the table finds its current row again
+    /// by its key when its rows change, as a KDE table's current cell moves
+    /// with its row where rows are added or removed before it and stays
+    /// where they are added or removed after it (kde-more.md K275 (7)), and
+    /// follows its row through a sort or a move, its choice kept and nothing
+    /// scrolled (K289). Where the
     /// current cell's own row is gone and other rows are kept, the first row
     /// not disabled after it, else, where no row follows, the new last row,
     /// is made current, in the same column, and, where the application

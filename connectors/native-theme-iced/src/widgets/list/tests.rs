@@ -1797,7 +1797,7 @@ fn keys_not_one_a_row_keep_the_current_rows_number() -> TestResult {
     Ok(())
 }
 
-/// With keys a reorder (not measured) keeps the current row on its row:
+/// With keys a reorder keeps the current row on its row (K289):
 /// row 2, current and unchosen, is ringed at row 1 where the keys turn
 /// round, and Down then chooses row 2.
 #[test]

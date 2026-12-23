@@ -2797,6 +2797,63 @@ fn a_current_row_removed_outside_the_view_scrolls_to_its_successors_old_place() 
     Ok(())
 }
 
+/// M14, kde-more.md K289: a reorder moves the current row with its item,
+/// its choice as it was, and scrolls nothing. In a table of 12 rows whose
+/// view holds 5, the keys turned round: row 2 current and chosen, the view
+/// at row 0, stands at row 9, below the view; row 8 current and unchosen,
+/// the view at row 6, stands at row 3, above it. The view stays where it
+/// was, nothing is sent, and Down then chooses the row after the new place.
+#[test]
+fn a_reorder_moves_the_current_row_and_scrolls_nothing() -> TestResult {
+    let r = kde();
+    let now = iced_core::time::Instant::now;
+    let away = mouse::Cursor::Unavailable;
+    let keys: Vec<u32> = (0..12).collect();
+    let turned: Vec<u32> = keys.iter().rev().copied().collect();
+    let (window, _) = table_of(&r, keyed(&keys, &[], None))?;
+    let (table, _, rows) = nodes(&window);
+    let cell_at = |i: usize| {
+        rows.get(i)
+            .and_then(|row| row.first())
+            .copied()
+            .ok_or("no row")
+    };
+    let pitch = cell_at(1)?.y - cell_at(0)?.y;
+    let view = view_of(Layout::new(&window.node)).ok_or("no view")?;
+    let high = Length::Fixed(5.0 * pitch + table.height - view.height);
+    let spec = |keys: &[u32], selected| Spec {
+        height: high,
+        ..keyed(keys, &[], selected)
+    };
+    for (current, top, chosen, moved) in [(2_usize, 0.0_f32, true, 9_usize), (8, 6.0, false, 3)] {
+        let what = format!("row {current}, chosen: {chosen}, the view at row {top}");
+        let (mut window, _) = table_of(&r, spec(&keys, Some(current)))?;
+        tab_in(&mut window);
+        if !chosen {
+            let _ = send(&mut window, control_space(), away);
+            let _ = rebuilt(&mut window, &r, spec(&keys, None))?;
+        }
+        let (bounds, _, _) = nodes(&window);
+        let wheel = Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Pixels {
+                x: 0.0,
+                y: -top * pitch,
+            },
+        });
+        let _ = send(&mut window, wheel, at(bounds.center()));
+        let _ = window.redraw_at(now());
+        assert_eq!(scrolled_y(&window)?, top * pitch, "{what}: before");
+        let log = rebuilt(&mut window, &r, spec(&turned, chosen.then_some(moved)))?;
+        let _ = window.redraw_at(now());
+        assert!(log.borrow().is_empty(), "{what}: {:?}", log.borrow());
+        assert_eq!(scrolled_y(&window)?, top * pitch, "{what}: after");
+        let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
+        assert!(send(&mut window, down, away), "{what}: Down");
+        assert_eq!(*log.borrow(), vec![Sent::Row(moved + 1)], "{what}: Down");
+    }
+    Ok(())
+}
+
 /// The review's S2 (T1, K274 (1)): where the current cell (3, 2) is lost
 /// with its rows, replaced with keys or cut short without them, the
 /// window's activation makes (0, 0) current, ringed, and Down then makes
@@ -2859,7 +2916,7 @@ fn keys_not_one_a_row_keep_the_current_rows_number() -> TestResult {
     Ok(())
 }
 
-/// With keys a reorder (not measured) keeps the current cell on its row:
+/// With keys a reorder keeps the current cell on its row (K289):
 /// (2, 2), its row's choice cleared, is ringed at (1, 2) where the keys
 /// turn round, and Down then chooses row 2.
 #[test]

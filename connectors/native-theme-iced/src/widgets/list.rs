@@ -240,8 +240,8 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
 /// the focus with none current (K271, K273 (2), K274 (6)), and with a row
 /// current keeps it, chosen or not (K276 (3) to (5)). Where the rows change, the current
 /// row is found again by its key where the rows have keys
-/// ([`ListRow::key`], K275 (7), K277), and keeps its number where they have
-/// none, none being current where that lies past the last row. While the
+/// ([`ListRow::key`], K275 (7), K277; through a sort or a move too, K289),
+/// and keeps its number where they have none, none being current where that lies past the last row. While the
 /// list holds
 /// the focus its current row is asked `list.item_focus` with its
 /// highlight's flags and `FOCUSED`, `FOCUS_VISIBLE` too where a key gave

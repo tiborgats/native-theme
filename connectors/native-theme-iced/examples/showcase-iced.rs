@@ -16466,8 +16466,10 @@ fn basic_list(state: &State) -> Element<'_, Message> {
 /// columns, Name and Size, that share the width inside its frame, over
 /// [`BASIC_TABLE_ROWS`]; its titles in `list.header_label(NONE)`'s size,
 /// line box and font, its cells in `list.item_label(NONE)`'s. A click on a
-/// header sorts by its column ([`Message::BasicTableSorted`]). A line
-/// naming the home where the connector maps no table of the theme.
+/// header sorts by its column ([`Message::BasicTableSorted`]); each row's
+/// key is its place in [`BASIC_TABLE_ROWS`], so the current row follows its
+/// item through a sort, as KDE's does (kde-more.md K289). A line naming the
+/// home where the connector maps no table of the theme.
 fn basic_table(state: &State) -> Element<'_, Message> {
     use native_theme_iced::widgets::{Column, Sort, Table};
     let r = state.shown();
@@ -16510,6 +16512,7 @@ fn basic_table(state: &State) -> Element<'_, Message> {
         Ok(table) => table
             .on_sort(Message::BasicTableSorted)
             .on_deselect(Message::BasicTableDeselected)
+            .row_keys((0..BASIC_TABLE_ROWS.len()).map(at))
             .id("basic-table"),
         Err(unmapped) => {
             return text(format!("The table is not drawn: {unmapped}"))

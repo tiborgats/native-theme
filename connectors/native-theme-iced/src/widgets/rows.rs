@@ -196,8 +196,9 @@ enum Found {
 /// Where every row has a key and no two are equal, the current row is
 /// found again by its key when the rows change, as Qt's current index
 /// moves with its item where rows are inserted or removed before it and
-/// stays where they are inserted or removed after it (K275 (7); a reorder
-/// was not measured); where its own row is removed, the first row not
+/// stays where they are inserted or removed after it (K275 (7)), and
+/// follows its item through a sort or a move, nothing scrolled (K289);
+/// where its own row is removed, the first row not
 /// disabled after it is made current and chosen, and where no row follows
 /// it the new last row (K275 (7), K277; where every row after it is
 /// disabled, the nearest before it, not measured; several rows removed at
@@ -635,12 +636,13 @@ impl<'a, Message, Renderer> ListRow<'a, Message, Renderer> {
         }
     }
 
-    /// The row's key, which tells a [`super::List`] that rows were added or
-    /// removed: where every row of the list has one and no two are equal,
-    /// the list finds its current row again by its key when its rows
-    /// change, as a KDE list's current row moves with its item where rows
-    /// are added or removed before it and stays where they are added or
-    /// removed after it (kde-more.md K275 (7)). Where the current row's own
+    /// The row's key, which tells a [`super::List`] that rows were added,
+    /// removed or reordered: where every row of the list has one and no two
+    /// are equal, the list finds its current row again by its key when its
+    /// rows change, as a KDE list's current row moves with its item where
+    /// rows are added or removed before it and stays where they are added or
+    /// removed after it (kde-more.md K275 (7)), and follows its item through
+    /// a sort or a move, its choice kept and nothing scrolled (K289). Where the current row's own
     /// row is gone and other rows are kept, the first row not disabled
     /// after it, else, where no row follows, the new last row, is made
     /// current and, where the application names no chosen row, chosen and

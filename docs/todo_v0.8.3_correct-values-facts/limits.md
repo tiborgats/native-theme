@@ -419,6 +419,15 @@ for the showcase's Basic list and `table::Table`.
 | egui-widgets README, Limits; showcase-egui, the Basic list | A list's Home, End, Page Up and Page Down where the row they would reach is disabled | F | KDE's list does nothing, even with enabled rows on the way (kde-more.md K275 (2), (3)), while KDE's table goes to the nearest enabled row short of it. The list's is taken for a KDE defect and not copied: both views go to the nearest enabled row short of the key's target | egui | - | NEW | K275 (2), (3); the tests `page_and_corner_keys_stop_short_of_a_disabled_row` (table) and `the_lists_disabled_row_is_passed_over_and_kept_out` (showcase) | - |
 | egui-widgets README, Limits | A table taking the focus while its first row is disabled | F | KDE's table makes no cell current, and Down, Up and Space then do nothing, so the keyboard reaches no row (kde-more.md K275 (2)); KDE's list makes its first enabled row current. The table's is taken for a KDE defect and not copied: the table makes the first enabled row's first cell current, unselected, and with none current a moving key makes it current and selected | egui | - | NEW | K275 (2), K277; the test `the_focus_passes_a_disabled_first_row` | - |
 
+## The iced list, table and side bar (2026-12-23)
+
+Not read from a comment: the design triage of the batch measurement (its §5) for iced's `widgets::List`, `widgets::Table`
+and `widgets::SideBar`.
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| native-theme-iced README.md, *Limits*, A change of the rows right after a click | A sort, a move or an insert by the application does not scroll the view | M | In KDE the same change made within about half a second of a click scrolls the current item into view; 100 ms later in one run, or after a key, it does not, and two runs of one case differed (kde-more.md K303). The window's length is not measured, so no duration is stated and the scroll is not copied; the stable rule, no scroll, is K289's and K285's | iced | S | kde-more.md K303 | the test `a_reorder_moves_the_current_row_and_scrolls_nothing` (table); Run: the design triage's probe P1, a click on a part-shown row, then a sort after 0 to 700 ms, the double-click interval changed | 0.8.3 |
+
 ## Counts
 
 The second row of design run 13 is sized by part, so it stands in no size column; the row of iced's shadow at a box's
@@ -427,12 +436,12 @@ edge is not sized.
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
 | E | 142 | 91 | 37 | 34 | 14 |
-| M | 35 | 28 | 23 | 4 | 1 |
+| M | 36 | 28 | 23 | 4 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 22 | 19 | 0 | 0 | 0 |
 | D | 13 | 1 | 0 | 0 | 0 |
 | F | 34 | 12 | 0 | 1 | 0 |
-| all | 251 | 151 | 60 | 39 | 15 |
+| all | 252 | 151 | 60 | 39 | 15 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

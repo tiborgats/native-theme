@@ -1322,10 +1322,19 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   painted side's width and colour, which `focus_ring_width` gives too.
 - **A view's current row after its rows change:** without row keys a
   `widgets::List` or `widgets::Table` is told only its rows as they are
-  now: its current row keeps its number where rows are added, removed or
-  replaced (KDE's moves with its item and is dropped where the rows are
-  replaced, kde-more.md K275 (7), K273 (5)); with `ListRow::key` or
+  now: its current row keeps its number where rows are added, removed,
+  reordered or replaced (KDE's current item follows its item through a
+  removal, an insert, a sort and a move, its selection state kept and the
+  view not scrolled, and is dropped where the rows are replaced,
+  kde-more.md K275 (7), K289, K273 (5)); with `ListRow::key` or
   `Table::row_keys` it does as KDE's.
+- **A change of the rows right after a click:** a sort, a move or an
+  insert by the application does not scroll a `widgets::List` or
+  `widgets::Table` (kde-more.md K289, K285). In KDE the same change made
+  within about half a second of a click scrolls the current item into
+  view; 100 ms later in one run, or after a key, it does not, and two runs
+  of one case differed (K303). The window's length is not measured, so no
+  duration is stated and the scroll is not copied.
 - **Keys onto a disabled row:** a list's Home, End, Page Up and Page Down
   where the row they would reach is disabled: KDE's list does nothing,
   even with enabled rows on the way (kde-more.md K275 (2), (3)), while
