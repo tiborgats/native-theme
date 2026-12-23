@@ -571,17 +571,30 @@ impl<S: TableSource> TableMirror<S> {
     /// Whether `at` lies on the strip component lays the body's vertical
     /// scroll bar in, over the rows' far end, `Scrollbar::width()` wide at
     /// the body's right (`TableState::render_vertical_scrollbar`), where the
-    /// body has rows to scroll: a press there is the bar's.
+    /// body has rows to scroll, or on the one it lays the sideways bar in,
+    /// as high at the table's bottom, where the columns are wider than the
+    /// table: a press there is the bar's.
     fn on_the_bar(table: &TableState<Self>, at: gpui::Point<Pixels>) -> bool {
         let Ok(scroll) = table.vertical_scroll_handle.0.try_borrow() else {
             return false;
         };
         let body = scroll.base_handle.bounds();
+        let width = f32::from(gpui_base::Scrollbar::width());
         let right = f32::from(body.right());
-        let strip = right - f32::from(gpui_base::Scrollbar::width());
-        scroll.base_handle.max_offset().y > px(0.)
-            && (strip..right).contains(&f32::from(at.x))
-            && (body.top()..body.bottom()).contains(&at.y)
+        let down = scroll.base_handle.max_offset().y > px(0.)
+            && (right - width..right).contains(&f32::from(at.x))
+            && (body.top()..body.bottom()).contains(&at.y);
+        // The sideways bar, laid over the table's bottom, the body's, as
+        // wide as the columns that scroll sideways
+        // (`TableState::render_horizontal_scrollbar`), where they are wider
+        // than the table.
+        let side = &table.horizontal_scroll_handle;
+        let wide = side.bounds();
+        let bottom = f32::from(body.bottom());
+        let across = side.max_offset().x > px(0.)
+            && (bottom - width..bottom).contains(&f32::from(at.y))
+            && (wide.left()..wide.right()).contains(&at.x);
+        down || across
     }
 
     /// The table's scroll offsets, sideways and its body's.
@@ -1732,8 +1745,9 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
         }
         // A press anywhere on a disabled row, its header, its bottom line and
         // the room past its last cell too, is the mirror's, taken before
-        // component's row and row header take it: all but one on the
-        // vertical scroll bar laid over the row's far end, which is the bar's.
+        // component's row and row header take it: all but one on a scroll
+        // bar laid over the row, at its far end or along the table's
+        // bottom, which is the bar's.
         let table = cx.entity().downgrade();
         row.capture_any_mouse_down(move |event, window, cx| {
             let taken = table.update(cx, |table, cx| {

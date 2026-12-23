@@ -2649,7 +2649,7 @@ fn rows_window_in(
     let cx = window_with(
         cx,
         Some((Preset::KdeBreeze, context)),
-        rows_build(disabled, (rows, height), held.clone()),
+        rows_build(disabled, (rows, height), px(400.), held.clone()),
     );
     let state = held.borrow().clone().expect("the table was drawn");
     cx.update(|window, _| window.activate_window());
@@ -2666,7 +2666,8 @@ fn rows_window_under<'a>(
 ) -> (&'a mut VisualTestContext, PartedState) {
     cx.update(|cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
     let held: Rc<RefCell<Option<PartedState>>> = Rc::default();
-    let cx = window_with_preset_resolved(cx, r, rows_build(None, (rows, height), held.clone()));
+    let build = rows_build(None, (rows, height), px(400.), held.clone());
+    let cx = window_with_preset_resolved(cx, r, build);
     let state = held.borrow().clone().expect("the table was drawn");
     cx.update(|window, _| window.activate_window());
     cx.run_until_parked();
@@ -2674,10 +2675,12 @@ fn rows_window_under<'a>(
     (cx, state)
 }
 
-/// What [`rows_window_in`] draws, its table's state told in `kept`.
+/// What [`rows_window_in`] draws, its table's state told in `kept`, in a
+/// room `width` wide.
 fn rows_build(
     disabled: Option<usize>,
     (rows, height): (Option<usize>, Pixels),
+    width: Pixels,
     kept: Rc<RefCell<Option<PartedState>>>,
 ) -> Build {
     Box::new(move |window, cx| {
@@ -2701,7 +2704,7 @@ fn rows_build(
             .read(cx)
             .clone();
         div()
-            .w(px(400.))
+            .w(width)
             .h(height)
             .child(TablePlace::new(&state, &parts, table, cx))
             .child(
@@ -3563,6 +3566,55 @@ fn a_press_on_a_disabled_rows_header_or_line_changes_nothing(base: &mut TestAppC
         assert!(
             body_of(cx, &state).2 > before.1,
             "cells {cells}: the bar's press over the disabled row scrolled"
+        );
+    }
+}
+
+/// Review 15, S2: in a table whose columns are wider than it, a press on
+/// the sideways scroll bar, which component lays over the table's bottom
+/// (`TableState::render_horizontal_scrollbar`), over a disabled row is the
+/// bar's: the columns scroll, as one over an enabled row.
+#[gpui::test]
+fn a_press_on_the_sideways_bar_over_a_disabled_row_is_the_bars(base: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    for disabled in [false, true] {
+        let mut app = base.clone();
+        app.update(|cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
+        let held: Rc<RefCell<Option<PartedState>>> = Rc::default();
+        let build = rows_build(None, (Some(12), px(200.)), px(150.), held.clone());
+        let cx = window_with_preset_resolved(&mut app, &r, build);
+        let state = held.borrow().clone().expect("the table was drawn");
+        cx.update(|window, _| window.activate_window());
+        cx.run_until_parked();
+        redraw(cx);
+        let (high, _, _) = body_of(cx, &state);
+        let (wide, body, scrolls) = cx.update(|_, cx| {
+            let table = state.read(cx);
+            let side = &table.horizontal_scroll_handle;
+            let body = table.vertical_scroll_handle.0.borrow().base_handle.bounds();
+            (side.bounds(), body, side.max_offset().x > px(0.))
+        });
+        assert!(scrolls, "the columns are wider than the table");
+        let y = body.bottom() - gpui_base::Scrollbar::width() / 2.;
+        let row = (f32::from(y - body.top()) / high).floor() as usize;
+        if disabled {
+            state.update(cx, |table, cx| {
+                table.delegate_mut().source_mut().disabled = Some(row);
+                cx.notify();
+            });
+            redraw(cx);
+        }
+        let before = cx.update(|_, cx| state.read(cx).horizontal_scroll_handle.offset().x);
+        // Past the handle, a little over half the track long, and off the
+        // vertical bar at the right.
+        let along = gpui::point(wide.left() + wide.size.width * 0.66, y);
+        cx.simulate_mouse_down(along, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_up(along, MouseButton::Left, Modifiers::none());
+        redraw(cx);
+        let after = cx.update(|_, cx| state.read(cx).horizontal_scroll_handle.offset().x);
+        assert_ne!(
+            after, before,
+            "disabled {disabled}: the press on the bar over row {row} scrolled sideways"
         );
     }
 }
