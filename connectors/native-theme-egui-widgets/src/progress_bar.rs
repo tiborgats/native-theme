@@ -17,8 +17,6 @@ use crate::{reads, scope, text};
 
 /// The home of the busy bar's first bands.
 const BUSY_FILL_HOME: &str = "progress_bar.fill(INDETERMINATE).fill";
-/// The home of the busy bar's period.
-const PERIOD_HOME: &str = "progress_bar.indeterminate_period_ms";
 /// The whole bar in percent.
 const WHOLE: f32 = 100.0;
 
@@ -226,21 +224,16 @@ impl Busy {
     }
 
     /// [`Self::of`], with a [`Note::Unmapped`] in `unmapped` at `progress_bar.fill
-    /// (INDETERMINATE).fill` where it is stated as gradients alone, and at
-    /// `progress_bar.indeterminate_period_ms` where the stripes are stated and the period is 0:
-    /// no motion can be drawn in no time.
+    /// (INDETERMINATE).fill` where it is stated as gradients alone. A period of 0 is the
+    /// theme's "the stripes stand still" (Breeze's `ProgressBarAnimated` off, KQ-5.4), drawn as
+    /// it states.
     fn read(r: &NtResolvedTheme, enabled: bool, unmapped: &mut Vec<Note>) -> Option<Self> {
         let stripes = r.progress_bar.indeterminate_stripes?;
-        let period = match r.progress_bar.indeterminate_period_ms {
-            Some(0) => {
-                let note = Note::unmapped(PERIOD_HOME);
-                if !unmapped.contains(&note) {
-                    unmapped.push(note);
-                }
-                None
-            }
-            period => period.map(|ms| Duration::from_millis(u64::from(ms)).as_secs_f64()),
-        };
+        let period = r
+            .progress_bar
+            .indeterminate_period_ms
+            .filter(|ms| *ms > 0)
+            .map(|ms| Duration::from_millis(u64::from(ms)).as_secs_f64());
         let (state, second) = if enabled {
             (WidgetState::INDETERMINATE, stripes.color)
         } else {

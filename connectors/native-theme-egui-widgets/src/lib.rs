@@ -237,7 +237,7 @@ pub use scope::row_room;
 /// widgets draw egui's own in place of, and a line of fewer than two points or a value that is
 /// not finite, left out ([`marks::shape`]). The busy [`progress_bar::ProgressBar`] notes
 /// `progress_bar.fill(INDETERMINATE).fill` stated as gradients alone, where it draws egui's own
-/// bar, and an `indeterminate_period_ms` of 0, where its stripes stand still; a
+/// bar (a period of 0 is the theme's own still stripes, not noted); a
 /// [`spinner::Spinner`] that is an icon a `spinner.period_ms` of 0, where it stands still. A part's
 /// `transition`, or one of its `fades`, whose timing draws no curve is noted, and a part's
 /// `fades` that name a property other than its fill and line: there the look changes at once. A
