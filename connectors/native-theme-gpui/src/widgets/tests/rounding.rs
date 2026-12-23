@@ -211,14 +211,25 @@ pub(super) mod baselines {
 
     type Content = fn(&mut Window, &mut App) -> AnyElement;
 
-    /// How high the box of `content` is under `r` at each of [`SCALES`], in
+    /// [`drawn_at`] each of [`SCALES`].
+    fn drawn(
+        base: &mut TestAppContext,
+        r: &ResolvedTheme,
+        colour: gpui::Hsla,
+        content: Content,
+    ) -> Vec<(f32, Vec<f32>)> {
+        drawn_at(base, r, colour, content, &SCALES)
+    }
+
+    /// How high the box of `content` is under `r` at each of `scales`, in
     /// logical pixels, and the device rows its glyphs are in, from its top.
     #[cfg(feature = "gpui-fast")]
-    fn drawn(
+    fn drawn_at(
         base: &mut TestAppContext,
         r: &ResolvedTheme,
         _: gpui::Hsla,
         content: Content,
+        scales: &[f32],
     ) -> Vec<(f32, Vec<f32>)> {
         let mut app = TestAppContext::build_with_text_system(
             base.dispatcher.clone(),
@@ -247,17 +258,18 @@ pub(super) mod baselines {
                 .map(|(glyph, _)| glyph.origin.y.0 - f32::from(at.top()) * scale);
             (f32::from(at.size.height), rows.collect())
         };
-        SCALES.map(at_scale).to_vec()
+        scales.iter().copied().map(at_scale).collect()
     }
 
     /// The same, the glyphs told by their `colour`, which nothing else in the
     /// box has; empty without a GPU adapter.
     #[cfg(not(feature = "gpui-fast"))]
-    fn drawn(
+    fn drawn_at(
         _: &mut TestAppContext,
         r: &ResolvedTheme,
         colour: gpui::Hsla,
         content: Content,
+        scales: &[f32],
     ) -> Vec<(f32, Vec<f32>)> {
         use gpui_component::ElementExt as _;
         use std::cell::Cell;
@@ -314,7 +326,7 @@ pub(super) mod baselines {
                 .map(|(_, y, _)| y as f32 - f32::from(at.top()) * scale);
             (f32::from(at.size.height), rows.collect())
         };
-        SCALES.map(at_scale).to_vec()
+        scales.iter().copied().map(at_scale).collect()
     }
 
     /// The rows of the glyph `build` draws alone in its box, its text in the
@@ -823,7 +835,9 @@ pub(super) mod baselines {
     /// A single-line field's baselines beside Qt's (kde-more.md K240): the
     /// text stands in a box `input.text_box_height` high whose top is on a
     /// whole logical pixel, its baseline `centre_baseline` below that box's
-    /// middle, then scaled and rounded; asserted at every scale.
+    /// middle, then scaled and rounded; asserted at every scale, and below 1
+    /// at 0.75 and 0.5, where K240 holds too (K403: 360 of 360 with the
+    /// pointer away; the ruling on scales below 1, part 2).
     fn fields_on_qts(base: &mut TestAppContext, shown: Shown, build: Content) {
         let mut off = Vec::new();
         let mut read = 0;
@@ -835,8 +849,9 @@ pub(super) mod baselines {
             };
             let offset = text.centre_baseline.expect("the theme states the offset");
             let text_box = r.input.text_box_height.expect("the theme states the box");
-            let drawn = drawn(base, &r, crate::to_hsla(text.color), build);
-            for (scale, (high, mut drawn)) in SCALES.into_iter().zip(drawn) {
+            let scales = [SCALES.as_slice(), &[0.75, 0.5]].concat();
+            let drawn = drawn_at(base, &r, crate::to_hsla(text.color), build, &scales);
+            for (scale, (high, mut drawn)) in scales.into_iter().zip(drawn) {
                 drawn.dedup();
                 read += 1;
                 let high = high.round();
