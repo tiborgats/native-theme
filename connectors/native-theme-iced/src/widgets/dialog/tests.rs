@@ -1527,6 +1527,27 @@ fn return_in_a_line_field_submits_then_accepts() -> TestResult {
     Ok(())
 }
 
+/// Review 38, minor 4: Enter with a modifier K585 and K586 did not measure
+/// (Alt, Ctrl and Shift together) is iced's field's own, as before the
+/// connector passed Enter on: it sends the submit and keeps the key, so
+/// the dialog presses no button.
+#[test]
+fn an_unmeasured_enter_stays_iceds_fields() -> TestResult {
+    use keyboard::Modifiers;
+    for modifiers in [Modifiers::ALT, Modifiers::CTRL | Modifiers::SHIFT] {
+        let mut app = App::new(kde(), Content::Form);
+        app.stays = true;
+        let mut stage = Stage::of(app, submitting)?;
+        stage.frame(0)?;
+        stage.frame(1000)?;
+        stage.focus("field")?;
+        stage.send(&[enter(false, modifiers)])?;
+        stage.frame(1010)?;
+        assert_eq!(stage.log(), [Msg::Submitted], "{modifiers:?}");
+    }
+    Ok(())
+}
+
 /// K585: Ctrl+Return and Ctrl+keypad Enter press the accepting button from
 /// a line field and from a text area, which gets no new line; Ctrl+Return
 /// reaches no control, so the line field sends no submit, while

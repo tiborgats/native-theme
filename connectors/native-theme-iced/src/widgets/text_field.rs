@@ -913,18 +913,28 @@ where
         }
         // iced's field keeps Enter where it submits; Qt's sends
         // `returnPressed` and passes the key on, to a dialog that then
-        // presses its default button (K234, K586).
+        // presses its default button (K234, K586), with Shift too (K586)
+        // and with Ctrl on the keypad's Enter (K585); Ctrl+Return reaches
+        // the field not at all, the dialog's shortcut taking it (K585). Every
+        // other modifier with Enter was not measured: iced's field has it.
         if let Event::Keyboard(keyboard::Event::KeyPressed {
             key: keyboard::Key::Named(keyboard::key::Named::Enter),
+            modifiers,
+            location,
             ..
         }) = event
             && input_of::<Renderer::Paragraph>(tree).is_some_and(|(focused, _)| focused)
             && state_of::<State<Renderer::Paragraph>>(tree).is_some_and(|state| !state.composing)
         {
-            if let Some(message) = &self.on_submit {
-                shell.publish(message.clone());
+            let plain = modifiers.is_empty() || *modifiers == keyboard::Modifiers::SHIFT;
+            let ctrl = *modifiers == keyboard::Modifiers::CTRL;
+            let numpad = *location == keyboard::Location::Numpad;
+            if plain || ctrl {
+                if let Some(message) = self.on_submit.as_ref().filter(|_| plain || numpad) {
+                    shell.publish(message.clone());
+                }
+                return;
             }
-            return;
         }
         let Some(child) = tree.children.first_mut() else {
             return;
