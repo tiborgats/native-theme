@@ -2438,7 +2438,10 @@ holds the options weighed and the tests asked for. Core built all three in 995fc
       at factor 0 (K110). Core's part is built (995fcf7d9): `ProgressBarWidget::indeterminate_ignores_motion`,
       kde-breeze `Some(true)` cited K56 and K110, every other bundled preset `None`; the KDE specification
       §2.5's sentence replaced (test `only_kde_breeze_states_the_busy_bar_s_motion_and_the_full_screen_title_bar`,
-      `a_busy_bar_s_motion_is_read_written_and_checked`). Left: gpui (`widgets/progress.rs`), egui-widgets
+      `a_busy_bar_s_motion_is_read_written_and_checked`). gpui's part is built (`widgets/progress.rs`
+      `Stripes::ignores_motion`, the stripes run on the clock where gpui's animations stand still; tests
+      `kde_breezes_stripes_move_under_reduced_motion`, `the_stripes_are_14_wide_and_still_under_reduced_motion`).
+      Left: egui-widgets
       (`progress_bar.rs`) and iced (`widgets/progress_bar.rs`) keep the stripes' period where the field is
       `Some(true)`, under `None` and under `Reduced`, one test each, and their READMEs' sentences on still
       stripes get the exception. Lanes: gpui, egui and iced; limits L218 names it.

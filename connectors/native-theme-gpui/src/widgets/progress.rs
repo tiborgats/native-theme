@@ -310,7 +310,9 @@ impl ProgressBar {
 
     /// Whether the bar is indeterminate. The value is then ignored: the
     /// theme's stripes move over the bar where it states them, and stand
-    /// still under reduced motion and where the theme's period is 0; else the fill, in the theme's colours and
+    /// still where the theme's period is 0, and under reduced motion unless
+    /// the theme states `indeterminate_ignores_motion` (kde-breeze's, K56,
+    /// K110); else the fill, in the theme's colours and
     /// radius, sweeps across the track once a second on gpui-component's own
     /// motion (progress/progress.rs:154-165), and stands still in the middle
     /// of the track under reduced motion (`App::reduce_motion`, :166-169). It
@@ -406,7 +408,22 @@ impl RenderOnce for ProgressBar {
         // motion, or as wide as the value from the start edge.
         let indicator = if let Some(stripes) = stripes {
             let radius = look.radius;
-            let still = cx.reduce_motion();
+            let reduced = cx.reduce_motion();
+            let still = reduced && !stripes.ignores_motion;
+            // gpui's animations stand still under reduced motion; stripes
+            // that move whatever the motion run on the clock, from the
+            // first frame that drew them.
+            let clocked = (reduced && !still)
+                .then(|| {
+                    let now = cx.background_executor().now();
+                    let since =
+                        window.use_keyed_state((self.id.clone(), "stripes-start"), cx, |_, _| now);
+                    stripes.period.map(|period| {
+                        let elapsed = now.saturating_duration_since(*since.read(cx));
+                        (elapsed.as_secs_f64() / period.as_secs_f64()).fract() as f32
+                    })
+                })
+                .flatten();
             let painted = move |shift: f32| {
                 gpui::canvas(
                     |_, _, _| {},
@@ -429,9 +446,13 @@ impl RenderOnce for ProgressBar {
                         .as_ref()
                         .map(|o| part_bounds(Part::Fill, o, px(0.))),
                 );
-            match stripes.period.filter(|_| !still) {
-                None => striped.child(painted(0.)).into_any_element(),
-                Some(period) => striped
+            match (clocked, stripes.period.filter(|_| !still)) {
+                (Some(shift), _) => {
+                    window.request_animation_frame();
+                    striped.child(painted(shift)).into_any_element()
+                }
+                (None, None) => striped.child(painted(0.)).into_any_element(),
+                (None, Some(period)) => striped
                     .with_animation(
                         "native-theme-progress-stripes",
                         Animation::new(period).repeat(),
@@ -594,14 +615,19 @@ fn value_motion(r: &native_theme::ResolvedTheme) -> Option<Option<super::frame::
 /// clipped to its rounded box, the first in
 /// `progress_bar.fill(INDETERMINATE)`'s fill, every second in the stripes'
 /// colour, moving one pair in reading direction each
-/// `indeterminate_period_ms`, linearly and without end; still under reduced
-/// motion and at a period of 0.
+/// `indeterminate_period_ms`, linearly and without end; still at a period
+/// of 0, and under reduced motion unless the theme says they move whatever
+/// the motion preference (`indeterminate_ignores_motion`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Stripes {
     width: Pixels,
     colours: [Hsla; 2],
     /// `None` where they stand still.
     period: Option<Duration>,
+    /// Whether they move under reduced motion too:
+    /// `progress_bar.indeterminate_ignores_motion` stated `true`, as Breeze's
+    /// stripes go on with its animations off (kde-more.md K56, K110).
+    ignores_motion: bool,
 }
 
 impl Stripes {
@@ -633,6 +659,7 @@ impl Stripes {
             width,
             colours: [first, crate::hsla(second)],
             period,
+            ignores_motion: p.indeterminate_ignores_motion == Some(true),
         })
     }
 

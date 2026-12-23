@@ -60,13 +60,20 @@ fn second_strips(cx: &mut VisualTestContext, ms: u64) -> Vec<(f32, f32)> {
 
 /// K56: under reduced motion the bar is the first colour with every second
 /// band of 14 in the stripes' colour, from 14 on, the last cut by the
-/// bar's end; and it stands still.
+/// bar's end; and where the theme does not state that they move whatever
+/// the motion (`indeterminate_ignores_motion` unstated), it stands still.
 #[gpui::test]
 fn the_stripes_are_14_wide_and_still_under_reduced_motion(cx: &mut TestAppContext) {
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
     let stripes = r.progress_bar.indeterminate_stripes;
     assert_eq!(stripes.map(|s| s.width), Some(14.), "K56's width");
-    let cx = striped_window(cx);
+    let cx = window_with_resolved(
+        cx,
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        |r| r.progress_bar.indeterminate_ignores_motion = None,
+        Box::new(|_, _| ProgressBar::new("p").loading(true).into_any_element()),
+    );
     cx.update(|_, cx| cx.set_reduce_motion(true));
     let width = f32::from(bounds(cx, "native-progress").size.width);
     let strips = second_strips(cx, 0);
@@ -114,6 +121,36 @@ fn the_stripes_move_one_pair_per_period(cx: &mut TestAppContext) {
             let moved = (b - a).rem_euclid(28.);
             (moved - 14.).abs() < 0.5
         }),
+        "14 on in 400 ms: {first:?} then {later:?}"
+    );
+}
+
+/// Item 19 of the ruling on the class (d) items: kde-breeze's stripes go on
+/// under reduced motion, as Breeze's with its animations off (K56, K110,
+/// `indeterminate_ignores_motion` stated `true`): 14 in 400 ms.
+#[gpui::test]
+fn kde_breezes_stripes_move_under_reduced_motion(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(
+        r.progress_bar.indeterminate_ignores_motion,
+        Some(true),
+        "kde-breeze states it"
+    );
+    let cx = striped_window(cx);
+    cx.update(|_, cx| cx.set_reduce_motion(true));
+    let first = second_strips(cx, 0);
+    let later = second_strips(cx, 400);
+    let start = |strips: &[(f32, f32)]| {
+        strips
+            .iter()
+            .find(|(from, to)| to - from > 13.99)
+            .map(|(from, _)| *from)
+    };
+    let moved = start(&first)
+        .zip(start(&later))
+        .map(|(a, b)| (b - a).rem_euclid(28.));
+    assert!(
+        moved.is_some_and(|moved| (moved - 14.).abs() < 0.5),
         "14 on in 400 ms: {first:?} then {later:?}"
     );
 }
