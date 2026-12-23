@@ -156,40 +156,107 @@ pub(super) fn mark_of(label: &str) -> Option<char> {
     any(target_os = "linux", target_os = "freebsd")
 ))]
 pub(super) fn line_under(label: &str, host: MnemonicLineHost, cx: &App) -> Option<AnyElement> {
-    let ThemeSource::Next(r) = ThemeSource::of(cx)?;
-    let mode = r.typography.mnemonic_underline;
-    if !mnemonic_line_shown(mode, true) {
-        return None;
+    let marked = Marked::of(label, line_mode(cx))?;
+    let text = StyledText::new(marked.shown.clone());
+    let laid = (text.layout().clone(), text.into_any_element(), false);
+    Some(Underlined::new(marked, host, laid).into_any_element())
+}
+
+/// The installed theme's mnemonic mode (`typography.mnemonic_underline`),
+/// as [`lined`] takes it; `None` without a theme.
+pub(super) fn line_mode(cx: &App) -> Option<Option<native_theme::MnemonicUnderline>> {
+    ThemeSource::of(cx).map(|ThemeSource::Next(r)| r.typography.mnemonic_underline)
+}
+
+/// A control's label `text`, the element that lays the shown text of
+/// `label` ([`shown`]) in `shaped` and centres it in its own box where
+/// `centred` (`paragraph::laid`), with the line under its mark as
+/// [`line_under`] draws a menu's (its host `MnemonicLineHost::Control`,
+/// K667 to K669, K674) under the theme's mode `mode` ([`line_mode`]);
+/// `text` alone in [`line_under`]'s cases of `None`.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+pub(super) fn lined(
+    label: &str,
+    (text, shaped, centred): (AnyElement, TextLayout, bool),
+    mode: Option<Option<MnemonicUnderline>>,
+) -> AnyElement {
+    match Marked::of(label, mode) {
+        Some(marked) => Underlined::new(marked, MnemonicLineHost::Control, (shaped, text, centred))
+            .into_any_element(),
+        None => text,
     }
-    let [mark] = <[Range<usize>; 1]>::try_from(qt_mnemonic_underlines(label)).ok()?;
-    let pieces = qt_mnemonic_pieces(label)?;
-    let shown = SharedString::from(qt_strip_mnemonics(label).into_owned());
-    if shown.contains('\n') {
-        return None;
-    }
-    let text = StyledText::new(shown.clone());
-    Some(
-        Underlined {
-            shaped: text.layout().clone(),
-            text: text.into_any_element(),
+}
+
+/// A control's label `text` ([`lined`] where the system's faces are read):
+/// no line is drawn without them.
+#[cfg(not(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+)))]
+pub(super) fn lined(
+    _: &str,
+    (text, _, _): (gpui::AnyElement, gpui::TextLayout, bool),
+    _: Option<Option<native_theme::MnemonicUnderline>>,
+) -> gpui::AnyElement {
+    text
+}
+
+/// What a label read with mnemonics shows and marks, for the line under
+/// its mark: the theme's mode, where one shows a line, the shown text of
+/// one line, the one marked character's bytes in it and the pieces KDE's
+/// Qt draws it in while the line shows.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+struct Marked {
+    shown: SharedString,
+    mark: Range<usize>,
+    pieces: Vec<Range<usize>>,
+    mode: Option<MnemonicUnderline>,
+}
+
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+impl Marked {
+    /// `label` as [`line_under`] reads it under the theme's mode `mode`
+    /// ([`line_mode`]); `None` in its cases.
+    fn of(label: &str, mode: Option<Option<MnemonicUnderline>>) -> Option<Self> {
+        let mode = mode?;
+        if !mnemonic_line_shown(mode, true) {
+            return None;
+        }
+        let [mark] = <[Range<usize>; 1]>::try_from(qt_mnemonic_underlines(label)).ok()?;
+        let pieces = qt_mnemonic_pieces(label)?;
+        let shown = SharedString::from(qt_strip_mnemonics(label).into_owned());
+        if shown.contains('\n') {
+            return None;
+        }
+        Some(Self {
             shown,
             mark,
             pieces,
-            host,
             mode,
-        }
-        .into_any_element(),
-    )
+        })
+    }
 }
 
-/// A label's text and the line under its mark ([`line_under`]).
+/// A label's text and the line under its mark ([`line_under`], [`lined`]).
 #[cfg(all(
     feature = "system-fonts",
     any(target_os = "linux", target_os = "freebsd")
 ))]
 struct Underlined {
+    /// The element that lays the label's text in `shaped` and paints it.
     text: AnyElement,
     shaped: TextLayout,
+    /// Whether `text` centres the line in its box itself.
+    centred: bool,
     /// The label as shown.
     shown: SharedString,
     /// The marked character's bytes in the shown text.
@@ -242,7 +309,7 @@ impl gpui::Element for Underlined {
         &mut self,
         _: Option<&gpui::GlobalElementId>,
         _: Option<&gpui::InspectorElementId>,
-        bounds: Bounds<Pixels>,
+        _: Bounds<Pixels>,
         _: &mut (),
         _: &mut (),
         window: &mut Window,
@@ -256,7 +323,7 @@ impl gpui::Element for Underlined {
             }
         });
         if mnemonic_line_shown(self.mode, alt) {
-            self.paint_line(bounds, window);
+            self.paint_line(window);
         }
     }
 }
@@ -266,7 +333,54 @@ impl gpui::Element for Underlined {
     any(target_os = "linux", target_os = "freebsd")
 ))]
 impl Underlined {
-    /// Paints the line under the mark of the text laid in `bounds`, the band
+    /// `marked`'s text, laid by `text` in `shaped` and centred in its box by
+    /// it where `centred`, with the line under its mark in `host`.
+    fn new(
+        marked: Marked,
+        host: MnemonicLineHost,
+        (shaped, text, centred): (TextLayout, AnyElement, bool),
+    ) -> Self {
+        let Marked {
+            shown,
+            mark,
+            pieces,
+            mode,
+        } = marked;
+        Self {
+            text,
+            shaped,
+            centred,
+            shown,
+            mark,
+            pieces,
+            host,
+            mode,
+        }
+    }
+
+    /// The left edge and the top of the line box gpui paints the laid text
+    /// `laid` in: the place its text element was prepainted at, the line
+    /// moved along it as gpui aligns it in that box (text_system/line.rs,
+    /// `aligned_origin_x`, in its order of operations), by the text's own
+    /// centring where `centred`, else by the style's alignment.
+    fn origin(&self, laid: &gpui::LineLayout, window: &Window) -> (f32, f32) {
+        let at = self.shaped.bounds();
+        let align = if self.centred {
+            gpui::TextAlign::Center
+        } else {
+            window.text_style().text_align
+        };
+        let [left, top, room, width] =
+            [at.left(), at.top(), at.size.width, laid.width].map(f32::from);
+        let left = match align {
+            gpui::TextAlign::Left => left,
+            gpui::TextAlign::Center => (left + left + room - width) / 2.0,
+            gpui::TextAlign::Right => left + room - width,
+        };
+        (left, top)
+    }
+
+    /// Paints the line under the mark of the laid text, the band
     /// from core's rule (`fonts::qt_mnemonic_line`): on Qt's unrounded
     /// baseline (K673), the line box gpui centres in the line (its ascent
     /// and descent, text_system/line.rs `paint_line`) lowered by Qt's ascent
@@ -284,7 +398,7 @@ impl Underlined {
     /// in more than one face; where whether the mark kerns cannot be told
     /// (`bounding::mark_kerns`); and where the core does not say which
     /// columns to paint or how to cut.
-    fn paint_line(&self, bounds: Bounds<Pixels>, window: &mut Window) {
+    fn paint_line(&self, window: &mut Window) {
         let Some(line) = self.shaped.line_layouts().first().cloned() else {
             return;
         };
@@ -317,9 +431,8 @@ impl Underlined {
         else {
             return;
         };
-        let [left, top, width, high, ascent, descent] = [
-            bounds.left(),
-            bounds.top(),
+        let (left, top) = self.origin(laid, window);
+        let [width, high, ascent, descent] = [
             laid.width,
             self.shaped.line_height(),
             laid.ascent,

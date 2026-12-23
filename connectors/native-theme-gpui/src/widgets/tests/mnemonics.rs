@@ -366,9 +366,12 @@ fn line_rows(cx: &mut VisualTestContext, label: Bounds<Pixels>) -> (Vec<Band>, V
                 .into_iter()
                 // Under the metrics of gpui's test text system gpui lays
                 // the baseline near the label box's foot, and the line
-                // under it may lie below the box: up to a box's height.
+                // under it may lie below the box: up to a box's height. The
+                // band starts at the integer part of the label's left edge
+                // (K669), at a scale of 2 a device pixel left of a box on a
+                // half pixel.
                 .filter(|q| {
-                    b.origin.x <= q.bounds.origin.x
+                    f32::from(label.left()).floor() * s <= q.bounds.origin.x.0
                         && q.bounds.origin.x + q.bounds.size.width <= b.origin.x + b.size.width
                         && b.origin.y <= q.bounds.origin.y
                         && q.bounds.origin.y + q.bounds.size.height
@@ -498,6 +501,86 @@ fn the_mnemonic_line_shows_while_alt_is_held(base: &mut TestAppContext) {
             "{scale}: K639: the entry's line from the label's left edge"
         );
         assert!(r > l, "{scale}: the entry's line has no width");
+    }
+}
+
+/// K627, K667 to K669, K674: under kde-breeze, in its 10 pt Noto Sans, the
+/// line under the mark of a push button's, a check box's, a radio button's
+/// and a tab's label read with mnemonics shows only while Alt is held, one
+/// solid band (a control's is not antialiased), one device row at a scale
+/// of 1 and two at a scale of 2, inside the label's box; a check box's,
+/// a radio button's and a tab's from the label's left edge, their marks
+/// the first character (K639); a push button's text is centred in its even
+/// box (K180), its line inside it. Skipped as
+/// [`the_mnemonic_line_shows_while_alt_is_held`] is.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+#[gpui::test]
+fn a_controls_mnemonic_line_shows_while_alt_is_held(base: &mut TestAppContext) {
+    use crate::widgets::bounding::tests::noto_sans;
+    if let Err(reason) = noto_sans() {
+        println!("Noto Sans figures skipped: {reason}");
+        return;
+    }
+    type Make = fn() -> AnyElement;
+    let controls: [(&str, &'static str, bool, Make); 4] = [
+        ("button", "go-label", false, || {
+            Button::new("go")
+                .label("&Go")
+                .mnemonics()
+                .into_any_element()
+        }),
+        ("check box", "native-checkbox-label", true, || {
+            Checkbox::new("wrap")
+                .label("&Wrap")
+                .mnemonics()
+                .into_any_element()
+        }),
+        ("radio button", "native-checkbox-label", true, || {
+            Radio::new("red")
+                .label("&Red")
+                .mnemonics()
+                .into_any_element()
+        }),
+        ("tab", "alpha-label", true, || {
+            TabBar::new("tabs")
+                .mnemonics()
+                .child(Tab::new("&Alpha").debug_selector(|| "alpha".into()))
+                .child(Tab::new("&Beta"))
+                .into_any_element()
+        }),
+    ];
+    for scale in [1.0_f32, 2.0] {
+        for (name, selector, from_left, make) in controls {
+            let mut app = TestAppContext::build_with_text_system(
+                base.dispatcher.clone(),
+                None,
+                std::sync::Arc::new(FontsTold::default()),
+            );
+            let (cx, _) = stage(&mut app, &kde(), move |_, _| make());
+            cx.simulate_scale_factor_change(scale);
+            redraw(cx);
+            let label = bounds(cx, selector);
+            let (rows, after) = line_rows(cx, label);
+            assert!(
+                after.is_empty(),
+                "{scale} {name}: a line after Alt: {after:?}"
+            );
+            let [([l, top, r, bottom], a)] = rows[..] else {
+                panic!("{scale} {name}: K674: the line is not one quad: {rows:?}");
+            };
+            assert_eq!(a, 1.0, "{scale} {name}: the line not solid");
+            assert_eq!(bottom - top, scale, "{scale} {name}: K669: the line's rows");
+            let edge = f32::from(label.left()).floor() * scale;
+            if from_left {
+                assert_eq!(l, edge, "{scale} {name}: K639: from the label's left edge");
+            } else {
+                assert!(l >= edge, "{scale} {name}: the line left of the label");
+            }
+            assert!(r > l, "{scale} {name}: the line has no width");
+        }
     }
 }
 

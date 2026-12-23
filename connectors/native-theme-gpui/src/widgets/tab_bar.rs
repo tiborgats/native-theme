@@ -1109,17 +1109,20 @@ struct Shown {
 
 impl RenderOnce for TabBar {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let marks: Vec<Option<char>> = if self.mnemonics {
+        // Each tab's mark, and its label as written where it marks one, for
+        // the line under the mark.
+        let (marks, written): (Vec<Option<char>>, Vec<Option<SharedString>>) = if self.mnemonics {
             self.tabs
                 .iter_mut()
                 .map(|tab| {
                     let mark = super::mnemonic::mark_of(&tab.label);
+                    let written = mark.map(|_| tab.label.clone());
                     tab.label = super::mnemonic::shown(&tab.label, true);
-                    mark
+                    (mark, written)
                 })
-                .collect()
+                .unzip()
         } else {
-            Vec::new()
+            (Vec::new(), Vec::new())
         };
         let disabled = self.disabled;
         let state = if disabled {
@@ -1335,7 +1338,9 @@ impl RenderOnce for TabBar {
         // The selected tab's outer bounds, recorded while the frame is laid
         // out, for the flares painted after the tabs.
         let selected_bounds = Rc::new(Cell::new(None));
+        let line_mode = super::mnemonic::line_mode(cx);
         let tabs = self.tabs.into_iter().enumerate().map(|(ix, tab)| {
+            let written = written.get(ix).cloned().flatten();
             let on_click = self.on_click.clone();
             let scroll = scroll.clone();
             let is_selected = ix == selected;
@@ -1539,11 +1544,29 @@ impl RenderOnce for TabBar {
                         .when_some(tab.selector.clone(), |label, selector| {
                             label.debug_selector(move || format!("{selector}-label"))
                         })
-                        .map(|label| match below_top {
-                            Some(below_top) => {
+                        .map(|label| match (below_top, written) {
+                            (Some(below_top), Some(written)) => {
+                                let text = OnQtRow::new(tab.label, edge_of, below_top);
+                                let shaped = text.shaped.clone();
+                                label.child(super::mnemonic::lined(
+                                    &written,
+                                    (text.into_any_element(), shaped, false),
+                                    line_mode,
+                                ))
+                            }
+                            (Some(below_top), None) => {
                                 label.child(OnQtRow::new(tab.label, edge_of, below_top))
                             }
-                            None => label.child(tab.label),
+                            (None, Some(written)) => {
+                                let text = gpui::StyledText::new(tab.label);
+                                let shaped = text.layout().clone();
+                                label.child(super::mnemonic::lined(
+                                    &written,
+                                    (text.into_any_element(), shaped, false),
+                                    line_mode,
+                                ))
+                            }
+                            (None, None) => label.child(tab.label),
                         })
                         .when(line.is_some(), |label| {
                             label.relative().child(super::underline::text_box(

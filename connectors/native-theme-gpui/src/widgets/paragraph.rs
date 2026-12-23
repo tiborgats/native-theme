@@ -11,7 +11,7 @@
 use gpui::{
     AnyElement, App, AvailableSpace, Bounds, Display, Element, ElementId, FlexDirection,
     GlobalElementId, InspectorElementId, IntoElement, LayoutId, Pixels, SharedString, Size, Style,
-    StyledText, TextAlign, TextStyleRefinement, Window, point, px,
+    StyledText, TextAlign, TextLayout, TextStyleRefinement, Window, point, px,
 };
 use native_theme::TextStyle;
 
@@ -35,6 +35,25 @@ pub(super) fn even_paragraph(text: SharedString, gap: Option<Pixels>) -> AnyElem
     let mut paragraph = Paragraph::new(text, gap.unwrap_or_default());
     paragraph.even = true;
     paragraph.into_any_element()
+}
+
+/// [`paragraph`], or [`even_paragraph`] where `even`, as the element that
+/// lays `text` and the layout it lays it in, and whether it centres the text
+/// in its box itself.
+pub(super) fn laid(
+    text: SharedString,
+    gap: Option<Pixels>,
+    even: bool,
+) -> (AnyElement, TextLayout, bool) {
+    if !even && gap.is_none() {
+        let text = StyledText::new(text);
+        let shaped = text.layout().clone();
+        return (text.into_any_element(), shaped, false);
+    }
+    let mut paragraph = Paragraph::new(text, gap.unwrap_or_default());
+    paragraph.even = even;
+    let shaped = paragraph.styled.layout().clone();
+    (paragraph.into_any_element(), shaped, even)
 }
 
 /// A text whose lines are `gap` apart, less than 0 where they overlap.

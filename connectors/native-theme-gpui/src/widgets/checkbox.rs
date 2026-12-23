@@ -499,6 +499,9 @@ pub(super) struct Parts {
     /// Whether it reads its label with mnemonics (`Checkbox::mnemonics`,
     /// `Radio::mnemonics`).
     mnemonics: bool,
+    /// Its label as written where it marked a character, for the line
+    /// under the mark.
+    written: Option<SharedString>,
 }
 
 impl Parts {
@@ -519,6 +522,7 @@ impl Parts {
             tab_index: 0,
             style: StyleRefinement::default(),
             mnemonics: false,
+            written: None,
         }
     }
 
@@ -530,7 +534,22 @@ impl Parts {
         }
         let label = self.label.take()?;
         self.label = Some(super::mnemonic::shown(&label, true));
-        super::mnemonic::mark_of(&label)
+        let mark = super::mnemonic::mark_of(&label);
+        self.written = mark.map(|_| label);
+        mark
+    }
+
+    /// Its label as shown, its lines `line_gap` apart, with the line under
+    /// its mark where it reads mnemonics (`mnemonic::lined`).
+    fn label_text(&self, label: SharedString, line_gap: Option<Pixels>, cx: &App) -> AnyElement {
+        match &self.written {
+            Some(written) => super::mnemonic::lined(
+                written,
+                super::paragraph::laid(label, line_gap, false),
+                super::mnemonic::line_mode(cx),
+            ),
+            None => super::paragraph::paragraph(label, line_gap),
+        }
     }
 
     /// Offers the control, a radio button where `round`, to its window's
@@ -1671,7 +1690,7 @@ fn indicator_and_label(
             text.relative()
                 .text_color(look.label)
                 .debug_selector(|| "native-checkbox-label".into())
-                .child(super::paragraph::paragraph(label, line_gap))
+                .child(parts.label_text(label, line_gap, cx))
                 .children(observer.map(|o| part_bounds(Part::Label, o, px(0.))))
                 .into_any_element()
         });
@@ -1710,7 +1729,7 @@ fn indicator_and_label(
         text.relative()
             .text_color(look.label)
             .debug_selector(|| "native-checkbox-label".into())
-            .child(super::paragraph::paragraph(label, line_gap))
+            .child(parts.label_text(label, line_gap, cx))
             .children(observer.map(|o| part_bounds(Part::Label, o, px(0.))))
             .into_any_element()
     });
