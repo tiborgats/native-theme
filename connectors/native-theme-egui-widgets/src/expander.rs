@@ -516,7 +516,15 @@ fn focus_line(
     let rect = parts.get("frame").unwrap_or_else(|| header.union(body));
     let one_row = 0.5 * title.height() < ui.text_style_height(&egui::TextStyle::Button);
     let label = r.expander.header_label(WidgetState::NONE);
-    let text = focus_line::text_box(&label, title, one_row);
+    // one row of a stated line height is centred on the header, where the header lays the
+    // title, not on egui's galley, which grows below 1 by egui's rounding of its rows: the line
+    // keeps its row at scale 1, floor(s × (y + 22)) in a header 22 high at y (K416)
+    let at = if one_row && label.stated.contains(TextStated::LINE_HEIGHT) {
+        egui::Rect::from_x_y_ranges(title.x_range(), header.y_range())
+    } else {
+        title
+    };
+    let text = focus_line::text_box(&label, at, one_row);
     let part = |state| r.expander.header(state);
     let state = look::pass_state(ui, id);
     focus_line::shape(

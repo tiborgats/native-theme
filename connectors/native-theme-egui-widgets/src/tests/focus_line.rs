@@ -48,14 +48,15 @@ fn expander(open: bool) -> impl FnMut(&mut egui::Ui) -> egui::Response {
     }
 }
 
-/// The title's box of the expander `header` whose label's line is `line` high: its edges moved
-/// out to whole pixels.
+/// The title's box of the expander `header` whose label's line is `line` high: across the
+/// title, centred on the header, where the header lays it, its edges moved out to whole pixels.
 fn title_box(header: &egui::Response, line: f32) -> Result<egui::Rect, &'static str> {
     let title = Parts::of(header)
         .and_then(|parts| parts.get("title"))
         .ok_or("a title")?;
     let size = egui::vec2(title.width(), line);
-    let at = egui::Rect::from_center_size(title.center(), size);
+    let centre = egui::pos2(title.center().x, header.rect.center().y);
+    let at = egui::Rect::from_center_size(centre, size);
     Ok(egui::Rect::from_min_max(at.min.floor(), at.max.ceil()))
 }
 
@@ -377,11 +378,10 @@ fn below_one_a_labels_focus_line_shows_where_its_row_is_the_controls_last() -> T
 /// lays it: below 1 its line is one device row, `floor(s × c)` with `c` its row at scale 1, from
 /// the column that holds the title box's left edge to the one that holds its right, at alpha s;
 /// an open expander shows it at every scale, a closed one, whose box is the header, only where
-/// that row is inside the header's device span (CHILD). The figures of KDE's header 22 high are
-/// `mapping_tests.rs`'s, on `focus_underline_rect` itself. This encodes egui's place, not KDE's
-/// figures: the header is 20 high, kde-breeze's stated height, so a closed expander shows no
-/// line below 1, where KDE's 22 high one shows it at 0.9 and 0.8 at y 50 (K416; limits,
-/// 2026-12-23: The expander's header is kde-breeze's stated 20 high, KDE's 22).
+/// that row is inside the header's device span (CHILD). The header is 22 high, kde-breeze's
+/// height by the default font, the title's line box centred on it, so a closed expander at y 50
+/// shows the line on KDE's rows in the window: 64 at 0.9, 57 at 0.8, none at 1 and 0.75 to 0.5
+/// (K416).
 #[test]
 fn below_one_an_expanders_line_shows_where_its_row_is_in_the_box() -> TestResult {
     let theme = NtTheme::preset(Preset::KdeBreeze);
@@ -409,6 +409,19 @@ fn below_one_an_expanders_line_shows_where_its_row_is_in_the_box() -> TestResult
             let shown = (open || row < end)
                 .then(|| [row, device(title.left()), device(title.right()) + 1.0]);
             assert_eq!(drawn, Vec::from_iter(shown), "{case}");
+            // K416's readings in the window, the box at y 50
+            let k416: [(f32, Option<f32>); 7] = [
+                (1.0, None),
+                (0.9, Some(64.0)),
+                (0.8, Some(57.0)),
+                (0.75, None),
+                (0.7, None),
+                (0.6, None),
+                (0.5, None),
+            ];
+            if let Some((_, want)) = k416.iter().find(|(s, _)| *s == ppp && !open && top == 50.0) {
+                assert_eq!(drawn.first().map(|[row, ..]| *row), *want, "{case}: K416");
+            }
         }
     }
     Ok(())

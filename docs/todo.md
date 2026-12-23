@@ -5544,7 +5544,10 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       where KDE's shows it at 0.9 and 0.8 at y 50 (K416). Tried: egui's header at the taller of the stated
       height and the title's line box with its padding; it breaks
       `the_header_is_its_stated_height_by_the_row_rule`, which holds egui to gpui's height. Build: the value or
-      the rule, in core and the connectors together. Crate: core, egui-widgets, gpui; size S; checked: K201,
+      the rule, in core and the connectors together. Since core round 32 kde-breeze states it by the font (22
+      at the default): egui lays it so and shows the closed expander's line at K416's rows (the test
+      `below_one_an_expanders_line_shows_where_its_row_is_in_the_box`); gpui not checked here. Crate: core,
+      egui-widgets, gpui; size S; checked: K201,
       K416; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (limits, 2026-12-23: Below 0.8 a focused check box shows its label's line where KDE's shows
       none) egui-widgets `CheckBox`: KDE's check box at y 50 shows the line on floor(s (y + 22)) at 0.9 and 0.8
