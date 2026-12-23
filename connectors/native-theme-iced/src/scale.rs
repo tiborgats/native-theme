@@ -11,8 +11,8 @@ use iced_core::layout::{self, Layout};
 use iced_core::widget::operation::Focusable;
 use iced_core::widget::{Id, Operation, Tree, tree};
 use iced_core::{
-    Clipboard, Element, Event, Length, Point, Rectangle, Shell, Size, Theme, Vector, mouse,
-    overlay, renderer, window,
+    Clipboard, Element, Event, Length, Point, Rectangle, Shell, Size, Theme, Vector, keyboard,
+    mouse, overlay, renderer, window,
 };
 use iced_futures::Subscription;
 
@@ -33,6 +33,9 @@ thread_local! {
     /// Whether a [`window_scale`] round the widgets taking an event now
     /// leaves the focus with one of them ([`one_focus`]).
     static ONE_FOCUS: Cell<bool> = const { Cell::new(false) };
+    /// Whether a widget round which the innermost [`window_scale`] takes a
+    /// key press now held the keyboard focus before it ([`focus_held`]).
+    static FOCUS_HELD: Cell<Option<bool>> = const { Cell::new(None) };
     /// The box of the KDE widget whose parts are being painted, where its
     /// painter states one ([`with_widget`]).
     static WIDGET: Cell<Option<Rectangle>> = const { Cell::new(None) };
@@ -99,6 +102,14 @@ pub(crate) fn frame_column() -> bool {
 /// focus the widget took unheard would leave two widgets with it.
 pub(crate) fn keeps_one_focus() -> bool {
     ONE_FOCUS.with(Cell::get)
+}
+
+/// Whether a widget held iced's keyboard focus before the key press the
+/// widgets round which the innermost [`window_scale`] takes it now (iced's
+/// own text input among them): `None` where no [`window_scale`] wraps them
+/// or the event is no key press.
+pub(crate) fn focus_held() -> Option<bool> {
+    FOCUS_HELD.with(Cell::get)
 }
 
 /// The scale the innermost [`window_scale`] drawing or taking an event now
@@ -598,6 +609,15 @@ where
         viewport: &Rectangle,
     ) {
         let scale = self.scale;
+        let held =
+            matches!(event, Event::Keyboard(keyboard::Event::KeyPressed { .. })).then(|| {
+                let mut focused = Focused::default();
+                self.content
+                    .as_widget_mut()
+                    .operate(tree, layout, renderer, &mut focused);
+                focused.0.contains(&true)
+            });
+        let _held = set(&FOCUS_HELD, held);
         let mut content = (&mut self.content, tree);
         let left = one_focus(
             &mut content,

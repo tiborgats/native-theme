@@ -2811,6 +2811,11 @@ struct Wait {
     keyed: Option<Keyed>,
     switch: Option<usize>,
     focus: bool,
+    /// Whether another widget held the keyboard focus at the last key
+    /// press the bar took, as a [`crate::window_scale`] round the window
+    /// found ([`crate::scale::focus_held`]); a key moving the bar then
+    /// gives it no focus (KQ-W-4).
+    others: bool,
     /// Each letter an Alt+letter opened or lit a title with, in lower
     /// case, and that title, in the bar's order: the letter's next press
     /// takes the next title sharing it, whatever letters came between
@@ -2826,11 +2831,12 @@ struct Wait {
 }
 
 impl Wait {
-    /// A wait with nothing open, the bar's keyboard focus, its letters'
-    /// last titles and Alt's state kept.
+    /// A wait with nothing open, the bar's keyboard focus and another
+    /// widget's, its letters' last titles and Alt's state kept.
     fn kept(&self) -> Self {
         Self {
             focus: self.focus,
+            others: self.others,
             letters: self.letters.clone(),
             alt: self.alt,
             ..Self::default()
@@ -3063,7 +3069,11 @@ where
     /// Opens the title `target` as a key moved the bar to it (K575,
     /// K629, K630): the menus open close and `target`'s opens with its
     /// first row current, or, where it has no entries, it is lit with none
-    /// open; the bar then holds the keyboard focus. `iced_aw` opens a title
+    /// open; the bar then holds the keyboard focus, but where another widget
+    /// held it at the last key press the bar took ([`Wait::others`], KQ-W-4,
+    /// K634: the bar takes no focus from a line edit; without a
+    /// [`crate::window_scale`] round the window the bar cannot know and
+    /// takes it). `iced_aw` opens a title
     /// at a click alone, so the bar is handed the pointer off itself, which
     /// closes its menus, and a click on `target` (iced_aw 0.14.1
     /// `MenuBar::update`), its messages none of the application's.
@@ -3124,7 +3134,7 @@ where
             *wait = Wait {
                 title: Some(target),
                 menued: true,
-                focus: true,
+                focus: wait.focus || !wait.others,
                 keyed: current.map(|current| Keyed {
                     chain: Vec::new(),
                     current: Some(current),
@@ -3202,7 +3212,7 @@ where
                 }
                 let lights = matches!(action, Some(MnemonicAction::LightTitle(_)));
                 if let Some(wait) = state_mut::<Wait>(tree) {
-                    wait.focus = focus || (lit.is_some() && !lights);
+                    wait.focus = focus || (lit.is_some() && !lights && !wait.others);
                     set_last(&mut wait.letters, letter, index);
                     if lights {
                         wait.menued = false;
@@ -3324,6 +3334,9 @@ where
     ) {
         if !self.enabled && !reaches_disabled(event) {
             return;
+        }
+        if let (Some(held), Some(wait)) = (crate::scale::focus_held(), state_mut::<Wait>(tree)) {
+            wait.others = held;
         }
         if let Some(target) = state_mut::<Wait>(tree).and_then(|wait| wait.switch.take()) {
             self.switch(tree, target, layout, renderer, clipboard, shell, viewport);

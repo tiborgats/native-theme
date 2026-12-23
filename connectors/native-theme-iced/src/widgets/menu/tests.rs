@@ -3022,6 +3022,57 @@ fn an_idle_focused_bar_passes_its_keys_on() -> TestResult {
     Ok(())
 }
 
+/// KQ-W-4, K634 (review 39 S2): in a window a [`crate::window_scale`]
+/// wraps, a bar that a key moved from a focused text field takes no
+/// focus: Alt+F, Right and Escape leave it without it, so a further Escape
+/// is the field's and goes on; without the field the same keys leave the
+/// bar with the focus and the further Escape stops there (KQ-W-1).
+#[test]
+fn a_bar_moved_from_a_focused_field_takes_no_focus() -> TestResult {
+    use iced_core::keyboard::Modifiers;
+    use iced_core::keyboard::key::Named;
+    for with_field in [true, false] {
+        let r = kde();
+        let row = |label: &'static str| Entry::mnemonic(&r, label).on_press_maybe(Some(()));
+        let element = mnemonic_bar(
+            &r,
+            vec![("&File", vec![row("&New")]), ("&Edit", vec![row("&Undo")])],
+        )
+        .map_err(|e| format!("{e:?}"))?;
+        let field = iced_widget::text_input("", "")
+            .on_input(|_| ())
+            .width(200.0);
+        let column = iced_widget::column![element, field].spacing(40.0);
+        let element = crate::window_scale(Some(1.0), framed(column, None));
+        let mut window = Window::new(element, SIZE)?;
+        let file = titles(&window).first().ok_or("no File")?.center();
+        if with_field {
+            let _ = click(&mut window, Point::new(file.x + 20.0, file.y + 55.0));
+        }
+        let _ = typed_at(&mut window, letter("f", Modifiers::ALT), file);
+        assert_eq!(
+            open_title(&window)?,
+            Some(0),
+            "{with_field}: Alt+F opens File"
+        );
+        let _ = key_at(&mut window, Named::ArrowRight, file);
+        let _ = shot(&mut window, at(file));
+        assert_eq!(
+            open_title(&window)?,
+            Some(1),
+            "{with_field}: Right opens Edit"
+        );
+        let _ = key_at(&mut window, Named::Escape, file);
+        assert_eq!(open_title(&window)?, None, "{with_field}: Escape closes");
+        assert_eq!(
+            bar_focus(&window)?,
+            !with_field,
+            "{with_field}: the bar's focus"
+        );
+    }
+    Ok(())
+}
+
 /// K580: with no mnemonics a letter in an open menu does nothing: the
 /// current row stays and nothing is triggered.
 #[test]
