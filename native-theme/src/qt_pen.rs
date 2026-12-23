@@ -6,15 +6,16 @@
 //! engine (qtbase, LGPL-3.0): when its thin line drawer takes a pen and how it scales each
 //! pass, and that drawer's passes for straight lines and for cubic curves cut into straight
 //! pieces (the composite description's Appendix A); the drawer's rough clip of a line to the
-//! device and its arithmetic at negative and very large coordinates (the path fill
-//! description's second part, 2.1, 9.1 and 9.2); and from the probes' recordings of Breeze
+//! device, its ends on open lines and a `drawLine` of no length, and its arithmetic at
+//! negative and very large coordinates (the path fill description's second part, 2.1, 2.3, 9.1
+//! and 9.2); and from the probes' recordings of Breeze
 //! under Qt 6.12.1 (H4 (a), G1, P21c) and the descriptions' vectors alone. No code taken from
 //! Qt.
 
 use std::collections::BTreeMap;
 
 use crate::Color;
-use crate::qt_path::{QtBoxPath, QtPath, QtPathCoverage, QtPathElement};
+use crate::qt_path::{QtBoxPath, QtPath, QtPathCoverage, QtPathElement, QtPenJoin};
 use crate::qt_rect::DevicePixels;
 
 /// One pass of the thin pen: the pixel and the coverage, of 255, it is laid at.
@@ -156,9 +157,9 @@ impl QtPenLaid {
 /// The pen `width` logical pixels wide along `path` as Qt 6.12.1's raster engine lays it at
 /// `scale`, the one call for every scale: [`qt_thin_pen_path`] where `width × scale` is at
 /// most 1, [`crate::qt_wide_pen_path`] above, with the same arguments (`device` the thin
-/// drawer's alone) and `QPen`'s default ends on both sides of that switch
-/// ([`QtPenCap::Square`], the wide pen's). The brush under it is [`crate::qt_fill_path`] of
-/// the same path; a box's path is [`QtPath::rounded_box`].
+/// drawer's alone, `join` the wide pen's: the thin drawer has none) and `QPen`'s default ends
+/// on both sides of that switch ([`QtPenCap::Square`], the wide pen's). The brush under it is
+/// [`crate::qt_fill_path`] of the same path; a box's path is [`QtPath::rounded_box`].
 ///
 /// `None` where the function it takes is.
 #[must_use]
@@ -167,6 +168,7 @@ pub fn qt_pen_path(
     scale: f64,
     offset: [f64; 2],
     width: f64,
+    join: QtPenJoin,
     device: DevicePixels,
     clip: DevicePixels,
 ) -> Option<QtPenLaid> {
@@ -174,7 +176,7 @@ pub fn qt_pen_path(
         return None;
     }
     if width * scale > 1.0 {
-        crate::qt_wide_pen_path(path, scale, offset, width, clip).map(QtPenLaid::Wide)
+        crate::qt_wide_pen_path(path, scale, offset, width, join, clip).map(QtPenLaid::Wide)
     } else {
         qt_thin_pen_path(path, scale, offset, width, QtPenCap::Square, device, clip)
             .map(QtPenLaid::Thin)
@@ -330,6 +332,54 @@ pub fn qt_thin_pen_box(
     qt_thin_pen_path(&path, scale, offset, width, QtPenCap::Square, device, clip)
 }
 
+/// The thin pen's passes for `drawLine` from `from` to `to` (logical pixels): the open path of
+/// that one line ([`qt_thin_pen_path`], its ends `cap`'s), but where the two ends map to one
+/// device point, one pass of 255 (the width then applied) at the pixel holding that point,
+/// without ends (the path fill description's second part, 2.3).
+///
+/// `None` where [`qt_thin_pen_path`] is.
+#[must_use]
+#[allow(clippy::too_many_arguments)]
+pub fn qt_thin_pen_line(
+    from: [f64; 2],
+    to: [f64; 2],
+    scale: f64,
+    offset: [f64; 2],
+    width: f64,
+    cap: QtPenCap,
+    device: DevicePixels,
+    clip: DevicePixels,
+) -> Option<QtThinPen> {
+    let mut path = QtPath::new();
+    path.move_to(from);
+    path.line_to(to);
+    let pen = qt_thin_pen_path(&path, scale, offset, width, cap, device, clip)?;
+    let map = |v: f64, d: f64| scale.mul_add(v, d);
+    let (a, b) = (
+        [map(from[0], offset[0]), map(from[1], offset[1])],
+        [map(to[0], offset[0]), map(to[1], offset[1])],
+    );
+    if a != b {
+        return Some(pen);
+    }
+    let factor = if width == 0.0 {
+        256
+    } else {
+        (256.0 * (width * scale)).floor().clamp(0.0, 256.0) as u64
+    };
+    let (x, y) = (a[0].floor(), a[1].floor());
+    let mut passes = Vec::new();
+    if x.abs() < FIXED_LIMIT && y.abs() < FIXED_LIMIT && clip.contains(x as i64, y as i64) {
+        let coverage = u8::try_from(255_u64.checked_mul(factor)? / 256).ok()?;
+        passes.push(QtPenPass {
+            x: x as i64,
+            y: y as i64,
+            coverage,
+        });
+    }
+    Some(QtThinPen::new(passes))
+}
+
 /// How many times a cubic may be cut in two, each half once more.
 const CUT_LEVELS: u32 = 6;
 
@@ -343,7 +393,7 @@ type Point = [f64; 2];
 /// drawer's line clip cuts it: in x, then in y, the first end moved first and the second
 /// moved along the line through the first's new place; `None` where it drops the line (a
 /// coordinate not finite, or both ends beyond one bound).
-fn rough_clip(from: Point, to: Point, bounds: [f64; 4]) -> Option<(Point, Point)> {
+pub(crate) fn rough_clip(from: Point, to: Point, bounds: [f64; 4]) -> Option<(Point, Point)> {
     let [mut x1, mut y1] = from;
     let [mut x2, mut y2] = to;
     if ![x1, y1, x2, y2].iter().all(|v| v.is_finite()) {

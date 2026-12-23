@@ -171,7 +171,7 @@ fn draw(
         return Err(format!("no transform: {transform}").into());
     };
     Ok(match pen {
-        Some(width) => qt_wide_pen_path(path, s, [dx, dy], width, CLIP),
+        Some(width) => qt_wide_pen_path(path, s, [dx, dy], width, QtPenJoin::Bevel, CLIP),
         None => qt_fill_path(path, rule, s, [dx, dy], CLIP),
     })
 }
@@ -280,7 +280,10 @@ fn p22_corner_boxes_are_qts() -> TestResult {
             let fill = qt_fill_path(path, QtFillRule::OddEven, s, [0.0; 2], CLIP)
                 .ok_or(format!("no fill: {key}"))?;
             let stroke = if penned {
-                Some(qt_wide_pen_path(path, s, [0.0; 2], 1.001, CLIP).ok_or("no pen")?)
+                Some(
+                    qt_wide_pen_path(path, s, [0.0; 2], 1.001, QtPenJoin::Bevel, CLIP)
+                        .ok_or("no pen")?,
+                )
             } else {
                 None
             };
@@ -639,7 +642,7 @@ fn c3_the_outline_is_as_computed() -> TestResult {
         match which {
             "input" => assert_eq!(path.elements(), &want[..]),
             "outline" => {
-                let got = outline(path.elements(), 1.001).ok_or("no outline")?;
+                let got = outline(path.elements(), 1.001, QtPenJoin::Bevel).ok_or("no outline")?;
                 let points = |elements: &[QtPathElement]| -> Vec<Point> {
                     elements
                         .iter()
@@ -869,7 +872,9 @@ fn what_is_not_covered_is_none() -> TestResult {
         "beyond the clip's margin"
     );
     assert!(fill(&path, 1.0, [1e30, 0.0]).is_none(), "beyond 26.6");
-    let pen = |scale: f64, width: f64| qt_wide_pen_path(&path, scale, [0.0; 2], width, CLIP);
+    let pen = |scale: f64, width: f64| {
+        qt_wide_pen_path(&path, scale, [0.0; 2], width, QtPenJoin::Bevel, CLIP)
+    };
     assert!(pen(1.0, 1.0).is_none(), "width × scale 1: the thin pen");
     assert!(pen(0.9, 1.001).is_none(), "the thin pen below 1");
     assert!(pen(2.0, 0.0).is_none(), "a cosmetic pen");
@@ -936,7 +941,7 @@ fn negative_device_positions_are_qt_s() -> TestResult {
 #[test]
 fn the_bounds_a_drawing_stops_at() -> TestResult {
     let corner = |r: f64| QtPath::rounded_rect([2.0, 2.0, 10.0, 10.0], [r, r]).ok_or("path");
-    let pen = |path: &QtPath| qt_wide_pen_path(path, 1.0, [0.0; 2], 1.001, CLIP);
+    let pen = |path: &QtPath| qt_wide_pen_path(path, 1.0, [0.0; 2], 1.001, QtPenJoin::Bevel, CLIP);
     assert!(pen(&corner(0.04)?).is_none(), "a piece too small to offset");
     assert!(pen(&corner(0.06)?).is_some());
     let square = polygon(&[[1.0, 1.0], [3.0, 1.0], [3.0, 3.0], [1.0, 3.0]]);
@@ -1004,6 +1009,7 @@ fn a_bevel_passes_its_point_on_either_condition() {
     let join = |next: Line| {
         let mut stroker = Stroker {
             half: 1.0,
+            joint: Join::Bevel,
             tolerance: 0.25,
             out: Vec::new(),
             last: [10.0, 0.0],
@@ -1074,7 +1080,7 @@ fn a_box_with_a_radius_per_corner() -> TestResult {
     let cut = qt_fill_path(&tab, QtFillRule::OddEven, 1.0, [0.0; 2], clip).ok_or("None")?;
     assert_eq!(cut.pixels, clip);
     assert_eq!(cut.at(15, 7), Some(255));
-    let pen = qt_wide_pen_path(&tab, 2.0, [0.0; 2], 1.0, CLIP).ok_or("pen")?;
+    let pen = qt_wide_pen_path(&tab, 2.0, [0.0; 2], 1.0, QtPenJoin::Bevel, CLIP).ok_or("pen")?;
     assert_eq!(
         pen.at(80, 30),
         Some(255),
@@ -1160,7 +1166,7 @@ fn a_box_s_orders_fill_alike() -> TestResult {
             Some(top_fill),
             "scale {scale}: the other way round"
         );
-        let pen = |path| qt_wide_pen_path(path, scale, [0.3, 0.6], 2.0, CLIP);
+        let pen = |path| qt_wide_pen_path(path, scale, [0.3, 0.6], 2.0, QtPenJoin::Bevel, CLIP);
         assert_eq!(pen(&left), pen(&top), "scale {scale}");
     }
     let pill = |order| {
@@ -1272,7 +1278,8 @@ fn section_s_s_drawings_are_qts() -> TestResult {
                     .ok_or(format!("no fill: {line}"))
             };
             let pen = |width| {
-                qt_wide_pen_path(&path, s, [dx, dy], width, clip).ok_or(format!("no pen: {line}"))
+                qt_wide_pen_path(&path, s, [dx, dy], width, QtPenJoin::Bevel, clip)
+                    .ok_or(format!("no pen: {line}"))
             };
             let laid = if let Some(rest) = what.strip_prefix("brush and pen width ") {
                 let width = number(rest.split(',').next().ok_or("no width")?)?;

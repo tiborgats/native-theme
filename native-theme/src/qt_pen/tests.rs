@@ -643,7 +643,8 @@ fn open_thin_paths_lay_qt_s_ends() -> TestResult {
         let pen = match cap {
             "square" => {
                 squares += 1;
-                qt_pen_path(&path, s, [0.0; 2], width, image, image).ok_or("no pen")?
+                qt_pen_path(&path, s, [0.0; 2], width, QtPenJoin::Bevel, image, image)
+                    .ok_or("no pen")?
             }
             "flat" => QtPenLaid::Thin(
                 qt_thin_pen_path(&path, s, [0.0; 2], width, QtPenCap::Flat, image, image)
@@ -872,11 +873,22 @@ fn one_pen_call_serves_every_scale() -> TestResult {
         QtBoxPath::TopClockwise,
     )
     .ok_or("no path")?;
-    let thin = qt_pen_path(&path, 0.5, [0.0; 2], 1.001, DEVICE, DEVICE).ok_or("no pen")?;
+    let pen = |scale: f64, width: f64| {
+        qt_pen_path(
+            &path,
+            scale,
+            [0.0; 2],
+            width,
+            QtPenJoin::Bevel,
+            DEVICE,
+            DEVICE,
+        )
+    };
+    let thin = pen(0.5, 1.001).ok_or("no pen")?;
     let QtPenLaid::Thin(passes) = &thin else {
         return Err("the thin drawer below 1".into());
     };
-    let wide = qt_pen_path(&path, 1.0, [0.0; 2], 1.001, DEVICE, DEVICE).ok_or("no pen")?;
+    let wide = pen(1.0, 1.001).ok_or("no pen")?;
     let QtPenLaid::Wide(outline) = &wide else {
         return Err("the wide pen at 1".into());
     };
@@ -891,7 +903,7 @@ fn one_pen_call_serves_every_scale() -> TestResult {
             qt_raster_composite([255; 3], black, &one)
         );
     }
-    assert!(qt_pen_path(&path, f64::INFINITY, [0.0; 2], 1.0, DEVICE, DEVICE).is_none());
+    assert!(pen(f64::INFINITY, 1.0).is_none());
     Ok(())
 }
 
@@ -905,7 +917,17 @@ fn the_pen_switches_above_a_product_of_1() -> TestResult {
         QtBoxPath::TopClockwise,
     )
     .ok_or("no path")?;
-    let pen = |width: f64| qt_pen_path(&path, 0.5, [0.0; 2], width, DEVICE, DEVICE);
+    let pen = |width: f64| {
+        qt_pen_path(
+            &path,
+            0.5,
+            [0.0; 2],
+            width,
+            QtPenJoin::Bevel,
+            DEVICE,
+            DEVICE,
+        )
+    };
     assert!(matches!(pen(2.0), Some(QtPenLaid::Thin(_))));
     assert!(matches!(pen(2.0_f64.next_up()), Some(QtPenLaid::Wide(_))));
     Ok(())

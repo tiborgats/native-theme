@@ -7,7 +7,9 @@
 //! their paths, how a path's cubics are flattened and its points mapped to 26.6 fixed point, the
 //! antialiasing rasteriser's integer cell arithmetic, and the stroker's outline of a pen with
 //! SquareCap and BevelJoin; and from that description's vector table
-//! (`tests/vectors/qt_path_fill.txt`) alone. No code taken from Qt.
+//! (`tests/vectors/qt_path_fill.txt`) alone. The mitre join ([`QtPenJoin`]) and the clips
+//! ([`qt_clip_rect`], [`qt_clip_coverage`]) follow its second part (sections 4 and 5.1) and that
+//! part's vectors (`tests/vectors/qt_path_fill_2.txt`). No code taken from Qt.
 //!
 //! Qt's antialiasing rasteriser is, by its header, derived from FreeType's `ftgrays.c` and
 //! licensed "FTL OR GPL-2.0-only". The description states its behaviour as arithmetic; neither
@@ -525,12 +527,63 @@ impl QtPathCoverage {
         self.values.get(usize::try_from(index).ok()?)
     }
 
+    /// The box of the pixels laid above 0, `pixels` cut to them: the bounding box Qt takes for
+    /// a clip of this coverage (the second part's 4.3); empty where none is.
+    #[must_use]
+    pub fn covered(&self) -> DevicePixels {
+        let p = self.pixels;
+        let mut found: Option<DevicePixels> = None;
+        for y in p.top..=p.bottom {
+            for x in p.left..=p.right {
+                if self.at(x, y).is_some_and(|v| v > 0) {
+                    found = Some(found.map_or(DevicePixels::new(x, y, x, y), |b| {
+                        DevicePixels::new(b.left.min(x), b.top, b.right.max(x), y)
+                    }));
+                }
+            }
+        }
+        found.unwrap_or(DevicePixels::new(0, 0, -1, -1))
+    }
+
     /// No pixel laid.
-    fn empty() -> Self {
+    pub(crate) fn empty() -> Self {
         Self {
             pixels: DevicePixels::new(0, 0, -1, -1),
             values: Vec::new(),
         }
+    }
+
+    /// Every pixel of `pixels` laid at 0; `None` past [`MAX_PIXELS`] or the memory.
+    pub(crate) fn zeroed(pixels: DevicePixels) -> Option<Self> {
+        if pixels.is_empty() {
+            return Some(Self::empty());
+        }
+        let width = pixels.right.checked_sub(pixels.left)?.checked_add(1)?;
+        let height = pixels.bottom.checked_sub(pixels.top)?.checked_add(1)?;
+        let size = usize::try_from(width.checked_mul(height)?).ok()?;
+        if size > MAX_PIXELS {
+            return None;
+        }
+        let mut values = Vec::new();
+        values.try_reserve_exact(size).ok()?;
+        values.resize(size, 0);
+        Some(Self { pixels, values })
+    }
+
+    /// The pixel at column `x`, row `y` laid at `coverage`; `None` outside
+    /// [`QtPathCoverage::pixels`].
+    pub(crate) fn set(&mut self, x: i64, y: i64, coverage: u8) -> Option<()> {
+        let p = self.pixels;
+        if !p.contains(x, y) {
+            return None;
+        }
+        let width = p.right.checked_sub(p.left)?.checked_add(1)?;
+        let index = y
+            .checked_sub(p.top)?
+            .checked_mul(width)?
+            .checked_add(x.checked_sub(p.left)?)?;
+        *self.values.get_mut(usize::try_from(index).ok()?)? = coverage;
+        Some(())
     }
 }
 
@@ -542,7 +595,7 @@ impl QtPathCoverage {
 /// pass at this coverage, before a pen's.
 ///
 /// This is Qt's route for `drawPath`, `drawRoundedRect` (radii above 0) and `drawEllipse`;
-/// not for `drawRect` and `fillRect`, whose antialiased brush takes another route. A
+/// not for `drawRect` and `fillRect`, whose brush takes another route ([`crate::qt_fill_rect`]). A
 /// [`QtPath::rounded_box`] with every radius 0 is a rectangle `drawPath` fills this way, which
 /// `drawRect` does not.
 ///
@@ -566,13 +619,29 @@ pub fn qt_fill_path(
     fill(path.elements(), rule, scale, offset, clip)
 }
 
+/// The join of a wide pen's segments, `Qt::PenJoinStyle` ([`qt_wide_pen_path`]); the thin
+/// drawer has none.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[non_exhaustive]
+pub enum QtPenJoin {
+    /// `Qt::BevelJoin`, `QPen`'s default.
+    #[default]
+    Bevel,
+    /// `Qt::MiterJoin` with the pen's mitre limit (`QPen`'s default 2): the offset sides drawn
+    /// on to where they meet, cut square where that lies more than the pen's width times the
+    /// limit from the side's end (the path fill description's second part, 5.1).
+    Miter(f64),
+}
+
 /// The coverage Qt 6.12.1's raster engine lays for an antialiased solid pen `width` logical
-/// pixels wide, not cosmetic, with its default SquareCap and BevelJoin, along `path` under
-/// `QTransform(scale, 0, 0, scale, offset[0], offset[1])`, cut to the device pixels `clip`,
-/// where `width × scale` is above 1: the stroker's outline of the path (each side offset by
-/// half the width, cubics offset as cubics, bevels at the joins, square caps at an open
-/// subpath's ends), filled as [`qt_fill_path`] fills a path, by [`QtFillRule::Winding`]. The
-/// colour is the caller's: one pass at this coverage, after the brush's.
+/// pixels wide, not cosmetic, with its default SquareCap and the join `join`, along `path`
+/// under `QTransform(scale, 0, 0, scale, offset[0], offset[1])`, cut to the device pixels
+/// `clip`, where `width × scale` is above 1: the stroker's outline of the path (each side
+/// offset by half the width, cubics offset as cubics, the joins between segments and at a
+/// closed subpath's start, square caps at an open subpath's ends), filled as [`qt_fill_path`]
+/// fills a path, by [`QtFillRule::Winding`]. The colour is the caller's: one pass at this
+/// coverage, after the brush's. `drawPolyline` is an open subpath of lines; `drawPolygon` the
+/// same closed by a line back to its first point.
 ///
 /// A subpath is closed where its last point is its first; Qt's "explicitly open" and
 /// "implicitly closed" hints, which `drawPath`, `drawRoundedRect` and `drawEllipse` do not set,
@@ -582,25 +651,106 @@ pub fn qt_fill_path(
 /// 6.5) and its tolerance below 0.25 (pens wider than 4) are checked on Qt's drawings of
 /// section S (ellipses 16 by 4 and 16 by 2 with a pen of 2, circles with pens of 6 to 12, a
 /// rounded rectangle with pens of 6 and 10: every pixel exact); the other vectors split no
-/// curve.
+/// curve. The mitre join is checked on Qt's drawings of section MJ of the second part's vectors
+/// (chevrons, open polylines and closed polygons, pens of 1.001 to 3 at scales 1 to 3, mitres
+/// within and beyond the limit: every pixel near a vertex exact).
 ///
 /// `None` where `width × scale` is 1 or less (Qt's thin line drawer lays such a pen,
 /// [`crate::qt_thin_pen_path`]; [`crate::qt_pen_path`] takes either), a width not above 0, a
-/// piece of a cubic too small to offset as the description covers (its points within a tenth
-/// of the half width on both axes), and every case where [`qt_fill_path`] is `None`.
+/// mitre limit that is not finite, a piece of a cubic too small to offset as the description
+/// covers (its points within a tenth of the half width on both axes), and every case where
+/// [`qt_fill_path`] is `None`.
 #[must_use]
 pub fn qt_wide_pen_path(
     path: &QtPath,
     scale: f64,
     offset: [f64; 2],
     width: f64,
+    join: QtPenJoin,
     clip: DevicePixels,
 ) -> Option<QtPathCoverage> {
     if !width.is_finite() || !scale.is_finite() || width <= 0.0 || width * scale <= 1.0 {
         return None;
     }
-    let outline = outline(path.elements(), width)?;
+    if let QtPenJoin::Miter(limit) = join
+        && !(width * limit).is_finite()
+    {
+        return None;
+    }
+    let outline = outline(path.elements(), width, join)?;
     fill(&outline, QtFillRule::Winding, scale, offset, clip)
+}
+
+/// The clip `QPainter::setClipPath(path)` takes, in device pixels, for a `path` that is a plain
+/// rectangle, under `QTransform(scale, 0, 0, scale, offset[0], offset[1])` on the device's
+/// pixels `device` (the path fill description's second part, 4.1): a move and three lines (a
+/// fourth back to the start allowed) round a rectangle clockwise on the screen from its top
+/// left corner. Its corners mapped (as every route maps a point, F1) and each rounded half away
+/// from zero, the clip holds the pixels from the smaller up to, not including, the larger, cut
+/// to `device`; no pixel is partly inside, so a drawing under it keeps its passes there and
+/// drops those outside. Empty where the rounded corners share a column or a row. Qt takes it so
+/// where it replaces the clip, or intersects one of rectangles (the caller's: it meets the
+/// system's clip rectangles); any other clip path is antialiased, its coverage
+/// [`qt_fill_path`]'s by the path's own rule, a drawing's coverage under it
+/// [`qt_clip_coverage`].
+///
+/// `None` where `path` is not such a rectangle or a value is not finite.
+#[must_use]
+pub fn qt_clip_rect(
+    path: &QtPath,
+    scale: f64,
+    offset: [f64; 2],
+    device: DevicePixels,
+) -> Option<DevicePixels> {
+    use QtPathElement::{LineTo, MoveTo};
+    let corners = match *path.elements() {
+        [MoveTo(p0), LineTo(p1), LineTo(p2), LineTo(p3)] => [p0, p1, p2, p3],
+        [MoveTo(p0), LineTo(p1), LineTo(p2), LineTo(p3), LineTo(p4)] if p4 == p0 => {
+            [p0, p1, p2, p3]
+        }
+        _ => return None,
+    };
+    let [p0, p1, p2, p3] = corners;
+    let square = p0[0] == p3[0] && p1[0] == p2[0] && p0[1] == p1[1] && p2[1] == p3[1];
+    if !square || !(p0[0] < p2[0] && p0[1] < p2[1]) {
+        return None;
+    }
+    if !finite(&[scale, offset[0], offset[1]]) {
+        return None;
+    }
+    let [x, y] = p0;
+    let (w, h) = (p2[0] - x, p2[1] - y);
+    let round = |v: f64, d: f64| scale.mul_add(v, d).round();
+    let (a, b) = (round(x, offset[0]), round(x + w, offset[0]));
+    let (c, d) = (round(y, offset[1]), round(y + h, offset[1]));
+    if !finite(&[a, b, c, d]) {
+        return None;
+    }
+    let within = |v: f64, low: i64, high: i64| v.max(low as f64).min(high as f64) as i64;
+    let (far_x, far_y) = (device.right.checked_add(1)?, device.bottom.checked_add(1)?);
+    let (left, right) = (
+        within(a.min(b), device.left, far_x),
+        within(a.max(b), device.left, far_x),
+    );
+    let (top, bottom) = (
+        within(c.min(d), device.top, far_y),
+        within(c.max(d), device.top, far_y),
+    );
+    if left == right || top == bottom {
+        return Some(DevicePixels::new(0, 0, -1, -1));
+    }
+    Some(DevicePixels::new(left, top, right - 1, bottom - 1))
+}
+
+/// A coverage `coverage` under a clip's coverage `clip`, both of 255, as Qt's raster takes it
+/// (the path fill description's second part, 4.2 and 4.3): ⌊(x + ⌊x / 256⌋ + 128) / 256⌋ of
+/// x = `coverage` × `clip`. Under a clip of 255 (inside a rectangle) a coverage is itself. A
+/// drawing's coverage is a fill's, a rectangle's ([`crate::qt_fill_rect`]) or a thin pen's
+/// pass, its width already applied; two clips meet the same way.
+#[must_use]
+pub fn qt_clip_coverage(coverage: u8, clip: u8) -> u8 {
+    let x = u32::from(coverage) * u32::from(clip);
+    (x.saturating_add(x >> 8).saturating_add(128) >> 8).min(255) as u8
 }
 
 /// Whether every value is finite.
@@ -1061,17 +1211,25 @@ impl Line {
 
     /// Whether the two lines cross within both.
     fn crosses_within(self, other: Self) -> bool {
+        self.intersect(other).is_some_and(|(_, within)| within)
+    }
+
+    /// Where the two lines, drawn on without end, cross, and whether within both; `None` where
+    /// they are parallel or the arithmetic leaves the finite doubles.
+    fn intersect(self, other: Self) -> Option<(Point, bool)> {
         let a = sub(self.b, self.a);
         let b = sub(other.a, other.b);
         let c = sub(self.a, other.a);
         let denominator = a[1] * b[0] - a[0] * b[1];
         if denominator == 0.0 || !denominator.is_finite() {
-            return false;
+            return None;
         }
         let q = 1.0 / denominator;
         let na = (b[1] * c[0] - b[0] * c[1]) * q;
         let nb = (a[0] * c[1] - a[1] * c[0]) * q;
-        (0.0..=1.0).contains(&na) && (0.0..=1.0).contains(&nb)
+        let at = [self.a[0] + a[0] * na, self.a[1] + a[1] * na];
+        let within = (0.0..=1.0).contains(&na) && (0.0..=1.0).contains(&nb);
+        Some((at, within))
     }
 }
 
@@ -1091,10 +1249,13 @@ impl Segment {
 }
 
 /// How a join closes the gap between two offset lines.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Join {
     /// BevelJoin.
     Bevel,
+    /// MiterJoin, the mitre at most this long from the offset line's end (the pen's width
+    /// times its mitre limit).
+    Miter(f64),
     /// SquareCap.
     Square,
 }
@@ -1113,6 +1274,8 @@ enum Shifted {
 struct Stroker {
     /// Half the pen's width.
     half: f64,
+    /// The join between segments and at a closed subpath's start.
+    joint: Join,
     /// The curve tolerance, in single precision.
     tolerance: f32,
     /// The outline.
@@ -1131,10 +1294,15 @@ struct Side {
 
 /// The outline of a pen `width` wide along `elements`, in logical pixels; `None` where the
 /// first element is not a move or an offset piece is outside the description.
-fn outline(elements: &[QtPathElement], width: f64) -> Option<Vec<QtPathElement>> {
+fn outline(elements: &[QtPathElement], width: f64, join: QtPenJoin) -> Option<Vec<QtPathElement>> {
     let tolerance = (1.0 / width).clamp(0.00025, 0.25) as f32;
+    let joint = match join {
+        QtPenJoin::Bevel => Join::Bevel,
+        QtPenJoin::Miter(limit) => Join::Miter(width * limit),
+    };
     let mut stroker = Stroker {
         half: width / 2.0,
+        joint,
         tolerance,
         out: Vec::new(),
         last: [0.0; 2],
@@ -1280,7 +1448,7 @@ impl Stroker {
                 }
                 start_tangent = Some(tangent);
             } else {
-                self.join(p, tangent, Join::Bevel);
+                self.join(p, tangent, self.joint);
             }
             if cubics.is_empty() {
                 self.emit_line(tangent.b);
@@ -1292,7 +1460,7 @@ impl Stroker {
         }
         let closed = point_feq(p, first_point);
         if closed && let Some(tangent) = start_tangent {
-            self.join(p, tangent, Join::Bevel);
+            self.join(p, tangent, self.joint);
         }
         Some(Side {
             closed,
@@ -1314,6 +1482,25 @@ impl Stroker {
                     self.emit_line(focal);
                 }
                 self.emit_line(next.a);
+            }
+            Join::Miter(limit) => {
+                let phi = Line { a: b1, b: next.a }.angle_to(previous);
+                let crossing = previous.intersect(next);
+                if crossing.is_some_and(|(_, within)| within) || (phi > 90.0 && !feq(phi, 90.0)) {
+                    self.emit_line(focal);
+                    self.emit_line(next.a);
+                } else if let Some((at, _)) = crossing
+                    && (at[0] - b1[0]).hypot(at[1] - b1[1]) <= limit
+                {
+                    self.emit_line(at);
+                    self.emit_line(next.a);
+                } else {
+                    let first = add(previous.with_length(limit).b, sub(b1, b2));
+                    let ahead = next.with_length(limit).b;
+                    self.emit_line(first);
+                    self.emit_line(sub(next.a, sub(ahead, next.a)));
+                    self.emit_line(next.a);
+                }
             }
             Join::Square => {
                 let g = sub(b1, b2);
@@ -1479,3 +1666,6 @@ fn close_enough(original: [Point; 4], offset: [Point; 4], half: f64, tolerance: 
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod part_two_tests;
