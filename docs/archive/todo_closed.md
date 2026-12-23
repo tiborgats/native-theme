@@ -3761,6 +3761,20 @@ and many have since drifted, as the archive's [README](README.md) warns.
 
 ### Closed items from Limits: several crates (rows of limits.md without an id)
 
+- [x] [error 0.8.3] (limits, design run 15: A list's page is the rows the view fits whole, and Page Up on
+      a cut top row scrolls it whole) gpui's tables and lists, a page from a view scrolled part of a row: KDE's
+      table moves floor(viewport / row height) rows, as the connector does, its list its whole rows less one
+      (5 of 6.5), then the view scrolls the least that shows the new row whole; Page Up on the cut top row
+      moves nothing and leaves it cut (probe Q1, KQ-1.9). The connector's list pages by the rows the view
+      fits whole, and its Page Up on the cut top row scrolls it into view. Crate: gpui; size S; checked:
+      probe Q1 (`kde-measure/batch/q1-rows.md`); `widgets/current_item.rs` `CurrentItem`; `table_mirror.rs`
+      `TableMirror::key`; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, no longer true (f8ae719eb):* the connector already does as KDE: `CurrentItem` pages a
+      list by the whole rows the view fits less one (`CurrentItem::key_skipping`'s page), and a page key that
+      reaches no other row is `CurrentAct::Nothing`, which scrolls nothing; the tests
+      `a_page_from_a_view_scrolled_part_of_a_row_is_kq_1_9s` (the table, KQ-1.9's rows from a view scrolled 7
+      px) and `a_lists_page_from_a_cut_top_row_is_kq_1_9s` (the showcase's list) show it.
+
 - [x] [error 0.8.3] (limits, design run 15: A press on a row of a table scrolls nothing) gpui's tables, the
       scroll after a press on a row: a press on a row scrolls nothing; the double-click interval
       (`timings.double_click_ms`) and 100 ms after the press (probe Q6, KQ-6.4: at 250, 400 and 900 ms) the
