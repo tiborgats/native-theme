@@ -3335,6 +3335,77 @@ fn an_open_menu_s_letters_trigger_and_open_as_kdes() -> TestResult {
     Ok(())
 }
 
+/// K638 (review 38 must-fix 3): a centred title drawn in pieces wider than
+/// its unsplit text is centred on the drawn width: `&Tools` in its 52-wide
+/// title starts at 10.2031 with Alt up (unsplit 31.5938) and at 9.75 with
+/// Alt held (drawn 32.5); one aligned to its start keeps its start, one
+/// aligned to its end its end.
+#[test]
+fn a_centred_title_in_pieces_is_centred_on_its_drawn_width() {
+    let (x, unsplit, drawn) = (10.2031, 52.0 - 2.0 * 10.2031, 32.5);
+    assert!((Place::Centre.start(x, unsplit, drawn) - 9.75).abs() < 1e-4);
+    assert_eq!(Place::Start.start(x, unsplit, drawn), x);
+    assert!((Place::End.start(x, unsplit, drawn) + drawn - (x + unsplit)).abs() < 1e-4);
+}
+
+/// K637, K638, K615 (review 38 should-fix 3): a mark that breaks a kerned
+/// pair (`&AV`, `T&o`) redraws the glyphs beside it while the line shows,
+/// the title's box as wide as at rest; `&New` (Ne not kerned) changes its
+/// line's row alone.
+#[test]
+fn a_mark_in_a_kerned_pair_splits_the_title() -> TestResult {
+    use iced_core::keyboard::Modifiers;
+    let r = in_mode(kde(), Some(native_theme::MnemonicUnderline::WhileAltHeld));
+    let row = |label: &'static str| Entry::mnemonic(&r, label).on_press_maybe(Some(()));
+    let element = mnemonic_bar(
+        &r,
+        vec![
+            ("&AV", vec![row("&One")]),
+            ("T&o", vec![row("&Two")]),
+            ("&New", vec![row("&Six")]),
+        ],
+    )
+    .map_err(|e| format!("{e:?}"))?;
+    let mut window = Window::new(framed(element, None), SIZE)?;
+    let boxes = titles(&window);
+    let rest = shot(&mut window, mouse::Cursor::Unavailable);
+    let _ = send(
+        &mut window,
+        Event::Keyboard(iced_core::keyboard::Event::ModifiersChanged(Modifiers::ALT)),
+        mouse::Cursor::Unavailable,
+    );
+    let held = shot(&mut window, mouse::Cursor::Unavailable);
+    assert_eq!(titles(&window), boxes, "the titles' boxes stay");
+    let look = menu_look(&r)?;
+    let size = look.label.size(&window.renderer);
+    let changed_rows = |title: Rectangle| -> Vec<u32> {
+        ((title.y as u32)..((title.y + title.height) as u32))
+            .filter(|y| {
+                ((title.x as u32)..((title.x + title.width) as u32))
+                    .any(|x| window.pixel(&rest, 1.0, x, *y) != window.pixel(&held, 1.0, x, *y))
+            })
+            .collect()
+    };
+    let [av, to, new] = boxes[..] else {
+        return Err("three titles".into());
+    };
+    let new_rows = changed_rows(new);
+    assert_eq!(
+        new_rows.len(),
+        1,
+        "&New: its line's row alone: {new_rows:?}"
+    );
+    for (title, name) in [(av, "&AV"), (to, "T&o")] {
+        let rows = changed_rows(title);
+        let glyph_rows = rows.iter().filter(|y| !new_rows.contains(y)).count();
+        assert!(
+            glyph_rows as f32 > size / 2.0,
+            "{name}: the glyphs redrawn, rows {rows:?}"
+        );
+    }
+    Ok(())
+}
+
 /// K593 (review 38 must-fix 2): under `WhileAltHeld` the line shows for as
 /// long as Alt is held, a view between making the bar anew: the bar made
 /// anew and diffed into the same tree draws the line as before it, and

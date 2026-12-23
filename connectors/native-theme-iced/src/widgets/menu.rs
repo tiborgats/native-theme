@@ -373,16 +373,20 @@ impl TextLook {
         );
     }
 
-    /// `content`, which `marks` marks, as [`Self::draw`] lays it from
-    /// `at.x`, or ending where it ends from `at.x` where `from_right`; with
-    /// its marked characters underlined where `line`. While the line shows
-    /// Qt draws the text in the pieces [`Marks::pieces`] holds, each shaped
-    /// by itself, from the start the unsplit text keeps (kde-more.md K637,
-    /// K638), and a right-to-left text's pieces from the right (K640); the
-    /// line lies under the marked piece, from the whole pixel its start
-    /// lies in to the one its end lies in (K639). A label marking several
-    /// characters, whose pieces were not measured, is drawn unsplit, each
-    /// marked character underlined where the unsplit text lays it.
+    /// `content`, which `marks` marks, laid out as [`Self::draw`] lays it
+    /// from `at.x` and placed in that room by `place`; with its marked
+    /// characters underlined where `line`. While the line shows Qt draws the
+    /// text in the pieces [`Marks::pieces`] holds, each shaped by itself,
+    /// wider than the unsplit text where the mark breaks a kerned pair
+    /// (kde-more.md K637, K638): a label aligned to its start keeps the
+    /// start, one aligned to its end the end, and a centred one is centred
+    /// on the drawn width (K638: `&Tools` 0.45 further left). A text whose
+    /// first strong letter is written right to left lays its pieces from
+    /// the right (K640); the line lies under the marked piece, from the
+    /// whole pixel its start lies in to the one its end lies in (K639). A
+    /// label marking several characters, whose pieces were not measured,
+    /// is drawn unsplit, each marked character underlined where the unsplit
+    /// text lays it.
     #[allow(clippy::too_many_arguments)]
     fn draw_marked<Renderer: text::Renderer<Font = iced_core::Font>>(
         &self,
@@ -390,18 +394,24 @@ impl TextLook {
         (content, marks): (&str, &Marks),
         line: bool,
         at: Point,
-        from_right: bool,
+        place: Place,
         color: Color,
         clip: Rectangle,
     ) {
-        let unsplit = self.width(renderer, content);
-        let backwards = content.chars().any(right_to_left);
+        let backwards = content
+            .chars()
+            .find(|c| c.is_alphabetic())
+            .is_some_and(right_to_left);
         let pieces = match &marks.pieces {
             Some(pieces) if line => pieces,
             _ => {
                 self.draw(renderer, content, at, color, clip);
                 if line {
-                    let whole = unsplit;
+                    let whole = if backwards {
+                        self.width(renderer, content)
+                    } else {
+                        0.0
+                    };
                     for marked in &marks.lines {
                         let before = content.get(..marked.start).unwrap_or_default();
                         let through = content.get(..marked.end).unwrap_or_default();
@@ -422,11 +432,11 @@ impl TextLook {
             .map(|piece| self.width(renderer, content.get(piece.clone()).unwrap_or_default()))
             .collect();
         let drawn: f32 = widths.iter().sum();
-        let mut x = if from_right {
-            at.x + unsplit - drawn
-        } else {
-            at.x
+        let unsplit = match place {
+            Place::Start => drawn,
+            Place::End | Place::Centre => self.width(renderer, content),
         };
+        let mut x = place.start(at.x, unsplit, drawn);
         let mut order: Vec<usize> = (0..pieces.len()).collect();
         if backwards {
             order.reverse();
@@ -484,6 +494,30 @@ impl TextLook {
                 color,
             );
         });
+    }
+}
+
+/// Where a marked label drawn in pieces lies in the room its unsplit text
+/// is laid out in ([`TextLook::draw_marked`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Place {
+    /// Aligned to its start on the left: it keeps its left edge.
+    Start,
+    /// Aligned to its start on the right: it keeps its right edge.
+    End,
+    /// Centred: on the width it is drawn at (K638).
+    Centre,
+}
+
+impl Place {
+    /// Where pieces drawn `drawn` wide start in the room from `x` that the
+    /// unsplit text, `unsplit` wide, is laid out in.
+    fn start(self, x: f32, unsplit: f32, drawn: f32) -> f32 {
+        match self {
+            Self::Start => x,
+            Self::End => x + unsplit - drawn,
+            Self::Centre => x - (drawn - unsplit) / 2.0,
+        }
     }
 }
 
@@ -1461,8 +1495,9 @@ impl<Message> EntryWidget<Message> {
                 let alt =
                     (self.shared.borrow().spots.as_ref()).is_some_and(|spots| spots.borrow().alt);
                 let line = native_theme::fonts::mnemonic_line_shown(look.mnemonic, alt);
+                let place = if look.rtl { Place::End } else { Place::Start };
                 look.label
-                    .draw_marked(renderer, (label, marks), line, at, look.rtl, color, clip);
+                    .draw_marked(renderer, (label, marks), line, at, place, color, clip);
             }
             None => look.label.draw(renderer, label, at, color, clip),
         }
@@ -2294,7 +2329,6 @@ where
                 marks: read,
                 mode,
                 spots: Rc::clone(&spots),
-                rtl: r.context.direction == Direction::Rtl,
             };
             (Element::new(title), entries)
         })
@@ -2357,16 +2391,14 @@ where
 /// unsplit text (kde-more.md K638), in the colour its button hands it,
 /// its marked characters underlined where the theme's mode `mode` and Alt
 /// held say (`fonts::mnemonic_line_shown`, K593 to K595), Alt as the bar
-/// records it.
+/// records it. While the line shows, the pieces Qt draws it in are
+/// centred on the width they are drawn at, in either direction (K638).
 struct MarkedTitle {
     text: TextLook,
     shown: String,
     marks: Marks,
     mode: Option<native_theme::MnemonicUnderline>,
     spots: Spots,
-    /// The bar is right to left: the label keeps its right edge, its
-    /// start, while the line shows (K638).
-    rtl: bool,
 }
 
 impl<Message, Renderer> Widget<Message, Theme, Renderer> for MarkedTitle
@@ -2406,7 +2438,7 @@ where
             (&self.shown, &self.marks),
             line,
             Point::new(bounds.x, bounds.center_y()),
-            self.rtl,
+            Place::Centre,
             style.text_color,
             *viewport,
         );
