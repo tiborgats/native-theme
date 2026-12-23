@@ -2688,11 +2688,12 @@ fn next_current(entries: &[KeyEntry], from: Option<usize>, down: bool) -> Option
     };
     (1..=count)
         .filter_map(|step| {
-            if down {
-                from.checked_add(step).map(|at| at % count)
+            let ahead = if down {
+                Some(step)
             } else {
-                from.checked_add(count - step).map(|at| at % count)
-            }
+                count.checked_sub(step)
+            };
+            from.checked_add(ahead?)?.checked_rem(count)
         })
         .find(|at| entries.get(*at).is_some_and(|entry| entry.enabled))
 }
@@ -3508,13 +3509,8 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
         };
         let count = self.keys.len();
         let walk = |right: bool| {
-            if right {
-                title.checked_add(1).map(|at| at % count.max(1))
-            } else {
-                title
-                    .checked_add(count.saturating_sub(1))
-                    .map(|at| at % count.max(1))
-            }
+            let ahead = if right { 1 } else { count.saturating_sub(1) };
+            title.checked_add(ahead)?.checked_rem(count)
         };
         let open = open_menus(layout).iter().flatten().count();
         if open == 0 {
