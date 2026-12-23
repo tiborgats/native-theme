@@ -571,6 +571,66 @@ fn a_sorted_title_makes_room_for_the_arrow() -> TestResult {
     Ok(())
 }
 
+/// Below scale 1 the sort arrow keeps its logical box, drawn at s × its
+/// place, not snapped (K163 below 1, K401: in a section 100 wide its ink
+/// lies in the device columns of s × [83, 95) of the section, at 0.9 to
+/// 0.5), and the separator after the section lies on floor(s × its column)
+/// (K401: floor(s × 99) of the section; KF-5.1).
+#[test]
+fn the_sort_arrow_below_a_pixel_keeps_its_logical_box() -> TestResult {
+    let r = kde();
+    for scale in [0.9_f32, 0.8, 0.75, 0.7, 0.6, 0.5] {
+        let columns = vec![
+            Column::new(label("Name"))
+                .width(Length::Fixed(100.0))
+                .sort(Some(Sort::Ascending)),
+            Column::new(label("Size")).width(Length::Fixed(100.0)),
+        ];
+        let rows = (0..3).map(|_| vec![label("Cell"), label("Cell")]).collect();
+        let table: El<'static> = Table::new(&r, columns, rows, None, |_| ())?.into();
+        let element = crate::widgets::window_scale(Some(scale), table);
+        let mut window = Window::new(element, SIZE)?;
+        let (_, headers, _) = nodes(&window);
+        let section = *headers.first().ok_or("no header")?;
+        let shot = window.shot(scale);
+        let s = f64::from(scale);
+        let device = |logical: f32| s * f64::from(logical);
+        let row = device(section.center_y()) as u32;
+        let ground_at = device(section.x + 70.0) as u32;
+        let ground = window
+            .pixel(&shot, scale, ground_at, row)
+            .ok_or("no ground")?;
+        let differs = |pixel: [u8; 3]| pixel.iter().zip(ground).any(|(a, b)| a.abs_diff(b) > 8);
+        let (first, end) = (
+            device(section.x + 83.0).floor() as u32,
+            device(section.x + 95.0).ceil() as u32,
+        );
+        let separator = device(section.x + section.width - 1.0).floor() as u32;
+        // The section's rows above its bottom line's.
+        let top = device(section.y).ceil() as u32;
+        let bottom = device(section.y + section.height - 1.0).floor() as u32;
+        let mut inked = false;
+        for x in ground_at..separator {
+            for y in top..bottom {
+                let pixel = window.pixel(&shot, scale, x, y).ok_or("no pixel")?;
+                if differs(pixel) {
+                    inked = true;
+                    assert!(
+                        (first..end).contains(&x),
+                        "at {scale}: ink at {x}, {y}, out of {first}..{end}"
+                    );
+                }
+            }
+        }
+        assert!(inked, "at {scale}: no arrow");
+        let line = window
+            .pixel(&shot, scale, separator, row)
+            .ok_or("no line")?;
+        assert!(differs(line), "at {scale}: no separator on {separator}");
+    }
+    Ok(())
+}
+
 /// The headers follow the cells' horizontal scroll: after the wheel moves
 /// the cells left, a press where the first header stood sorts by a later
 /// column.

@@ -106,15 +106,17 @@ pub(crate) fn baseline_row(
 }
 
 /// A field's text and its placeholder stand on the rows Qt puts them on
-/// (K240), at every height and scale: the text box's top on a whole logical
-/// pixel, the baseline rounded at the window's scale.
+/// (K240), at every height and scale, below 1 too (K403: 360 of 360 at 0.75
+/// and 0.5): the text box's top on a whole logical pixel, the baseline
+/// rounded at the window's scale.
 #[test]
 fn a_field_s_texts_stand_on_qt_s_rows() -> TestResult {
+    let mut misses = Vec::new();
     for size in [12.0_f32, 14.0, 18.0] {
         let r = theme(size);
         let face = Metrics::of(size);
         for height in [30.0_f32, 31.0, 34.0, 35.0] {
-            for scale in SCALES {
+            for scale in SCALES.into_iter().chain([0.75, 0.5]) {
                 for value in ["H", ""] {
                     let own = TextField::new(&r, "H", value)?
                         .on_input(|_| ())
@@ -138,15 +140,17 @@ fn a_field_s_texts_stand_on_qt_s_rows() -> TestResult {
                     } else {
                         top + face.ascent
                     };
-                    assert_eq!(
-                        row,
-                        (scale * baseline + 0.5).floor() as u32,
-                        "{size} px in {height} at {scale}, {value:?}"
-                    );
+                    let want = (scale * baseline + 0.5).floor() as u32;
+                    if row != want {
+                        misses.push(format!(
+                            "{size} px in {height} at {scale}, {value:?}: {row}, Qt {want}"
+                        ));
+                    }
                 }
             }
         }
     }
+    assert!(misses.is_empty(), "{misses:#?}");
     Ok(())
 }
 

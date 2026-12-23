@@ -235,7 +235,24 @@ impl<'a> Window<'a> {
             (self.size.width * scale).round() as u32,
             (self.size.height * scale).round() as u32,
         );
-        self.renderer.screenshot(physical, scale, Color::WHITE)
+        // iced_tiny_skia 0.14.1's `screenshot` draws only the damage
+        // `Rectangle::with_size` of the physical size, which it takes as
+        // logical: below scale 1 a corner of the window. A shot as many
+        // physical pixels as the window has logical ones covers it all, cut
+        // back to the window's.
+        let full = Size::new(
+            physical.width.max(self.size.width.ceil() as u32),
+            physical.height.max(self.size.height.ceil() as u32),
+        );
+        let shot = self.renderer.screenshot(full, scale, Color::WHITE);
+        if full == physical {
+            return shot;
+        }
+        let (stride, width) = (full.width as usize * 4, physical.width as usize * 4);
+        shot.chunks(stride)
+            .take(physical.height as usize)
+            .flat_map(|row| row.iter().take(width).copied())
+            .collect()
     }
 
     /// The pixel at `(x, y)` physical of `shot`, red, green and blue.
