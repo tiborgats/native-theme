@@ -450,12 +450,15 @@ const FILE_RECENT: [&str; 6] = ["Open", "One", "Two", "Recent", "line", "Quit"];
 /// with no row in focus go to the next menu (K575); Right and Return on a submenu's row open it
 /// with its first row in focus, Space does not, Left in it closes it alone (K576); Return runs
 /// the row and closes every menu, with no row in focus it puts the focus on the first, Space
-/// runs nothing (K577); Escape closes one menu at a time (K578); a letter does nothing (K580).
+/// runs nothing (K577); Escape closes one menu at a time (K578); Alt alone (`ModifiersChanged`
+/// and its press in one pass, its release and `ModifiersChanged` in the next) keeps the menus and the row in
+/// focus, and the next Down moves on, in the menu and in a submenu (K579); a letter does nothing
+/// (K580).
 #[test]
 fn the_keys_of_a_menu_a_click_opened_are_qmenu_s() -> TestResult {
     use Key::{
-        ArrowDown as D, ArrowLeft as L, ArrowRight as R, ArrowUp as U, End, Enter, Escape, Home,
-        PageDown, PageUp, Space,
+        AltLeft as Alt, ArrowDown as D, ArrowLeft as L, ArrowRight as R, ArrowUp as U, End, Enter,
+        Escape, Home, PageDown, PageUp, Space,
     };
     type Step = (
         Key,
@@ -467,7 +470,7 @@ fn the_keys_of_a_menu_a_click_opened_are_qmenu_s() -> TestResult {
     const S: &[&str] = &FILE_RECENT;
     const E: &[&str] = &EDIT;
     const NONE: &[&str] = &[];
-    let runs: [(&str, &[Step]); 16] = [
+    let runs: [(&str, &[Step]); 19] = [
         (
             "Down",
             &[
@@ -583,6 +586,25 @@ fn the_keys_of_a_menu_a_click_opened_are_qmenu_s() -> TestResult {
                 (R, NONE, NONE, NONE),
             ],
         ),
+        ("Alt", &[(Alt, F, NONE, NONE), (D, F, &["Open"], NONE)]),
+        (
+            "Alt on a row",
+            &[
+                (D, F, &["Open"], NONE),
+                (Alt, F, &["Open"], NONE),
+                (D, F, &["Recent"], NONE),
+            ],
+        ),
+        (
+            "Alt in a submenu",
+            &[
+                (D, F, &["Open"], NONE),
+                (D, F, &["Recent"], NONE),
+                (R, S, &["One", "Recent"], NONE),
+                (Alt, S, &["One", "Recent"], NONE),
+                (D, S, &["Two", "Recent"], NONE),
+            ],
+        ),
         (
             "letters",
             &[
@@ -598,7 +620,23 @@ fn the_keys_of_a_menu_a_click_opened_are_qmenu_s() -> TestResult {
             let bar = Bar::new(&NtTheme::preset(preset));
             bar.open(0);
             for (n, &(key, shown, lit, ran)) in steps.iter().enumerate() {
-                let mut events = pressed(key).events;
+                let alt = |pressed, modifiers| egui::Event::Key {
+                    key,
+                    physical_key: Some(key),
+                    pressed,
+                    repeat: false,
+                    modifiers,
+                };
+                let (held, free) = (egui::Modifiers::ALT, egui::Modifiers::NONE);
+                if key == Alt {
+                    let changed = egui::Event::ModifiersChanged(held);
+                    let _ = bar.step(vec![changed, alt(true, held)]);
+                }
+                let mut events = if key == Alt {
+                    vec![alt(false, free), egui::Event::ModifiersChanged(free)]
+                } else {
+                    pressed(key).events
+                };
                 if matches!(key, Key::O | Key::Q | Key::R) {
                     events.push(egui::Event::Text(format!("{key:?}").to_lowercase()));
                 }
