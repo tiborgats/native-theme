@@ -377,6 +377,7 @@ Not read from a comment: the limits that design run 15 leaves (kde-more.md K180,
 | gpui's tables, Control and a press where the application turned modifier clicks off | A `TablePlace` table's Control and a press turn the row over also where the application set `TableState::select_on_modifier_click(false)` | U | The setting is a private field of gpui-component's `TableState`, which the crate cannot read; K274 (2) measured Qt's Control and a press | gpui | - | NEW | gpui-component 1.0.0 `table/state.rs` `select_on_modifier_click`; `table_mirror.rs` `TableMirror::cell_pressed` | - |
 | gpui's tables, a press with Shift | In a `TablePlace` table that selects rows a press with Shift was gpui-component's: it selected the row and made the row's first cell current, not the cell pressed, unless the current cell was in that row already | D | - | gpui | - | NEW | KA1-4 (K282) measured it: in SingleSelection a press with Shift acts as a plain press, also with no item current; a `TablePlace` table that selects rows now takes it as one without Shift (`table_mirror.rs` `TableMirror::cell_pressed`, `a_row_tables_press_with_shift_is_a_plain_press`); in a table that selects cells a press with Shift stays gpui-component's, not measured | - |
 | gpui's side bar, a key that cannot move | Up, Down, Home and End on `widgets::Sidebar`'s current item left unselected by Control with Space drew it selected again also where they could not move: Up and Home on the first item, Down and End on the last | D | - | gpui | - | NEW | KA1-23 (K301) measured it: in KDE's page list such a key leaves the item current and unselected, the page unchanged; the side bar's keys now keep it unselected where they do not move (`sidebar.rs` `Sidebar`, `a_focused_sidebars_current_item_is_framed`) | - |
+| gpui's side bar, Enter and Space on an unselected current item | Enter and Space on the current item that Control left unselected draw it selected again, as a click on it does | M | KA1-23 (K301) and K278 measured Control with Space, a click and the moving keys on such an item, not Enter or Space; probe P14 measures them | gpui | S | NEW | `sidebar.rs` `Sidebar` doc, its `keys` | 0.8.3 |
 | the gpui showcase built without `widgets`, the Basic list's disabled row | The List's own keys move a row at a time and stop at the disabled third row | U | gpui-component's `List` selects every row its keys and presses reach, whatever `ListItem::disabled` says (`list/list.rs`, `render_list_item`, `select_item`); the showcase refuses the disabled row and puts the List back on the row chosen before, but cannot make the List's keys step over it. With `widgets` the crate's `CurrentItem` moves the keys past it | showcases | - | NEW | gpui-component 1.0.0 `list/list.rs` read; `support.rs` `SampleListDelegate::set_selected_index` | - |
 | gpui's date field, the month's and the year's arrows | Whether a press on them takes the focus as on KDatePicker's arrow buttons is not known | M | K268 and K272 measured the arrows' look; whether KDatePicker's auto-raised tool buttons take the focus on a press was not read | gpui | S | NEW | `date_field.rs` `turn` | 0.8.3 |
 
@@ -433,12 +434,12 @@ edge is not sized.
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
 | E | 142 | 91 | 37 | 34 | 14 |
-| M | 33 | 26 | 21 | 4 | 1 |
+| M | 34 | 27 | 22 | 4 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 26 | 23 | 0 | 0 | 0 |
 | D | 17 | 5 | 0 | 0 | 0 |
 | F | 34 | 12 | 0 | 1 | 0 |
-| all | 257 | 157 | 58 | 39 | 15 |
+| all | 258 | 158 | 59 | 39 | 15 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

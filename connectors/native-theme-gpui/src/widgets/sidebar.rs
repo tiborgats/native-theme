@@ -132,7 +132,9 @@ struct Section {
 /// choice unchanged, as KDE's does (K278); the next key that moves, click
 /// or Control with Space or a press on it, or the application choosing
 /// another item, draws it selected again, and a key that cannot move
-/// leaves it unselected (KA1-23). Control with Space on a current item that is
+/// leaves it unselected (KA1-23). Enter and Space on such an unselected
+/// current item draw it selected again, as a click on it does: not
+/// measured, the crate's own (probe P14). Control with Space on a current item that is
 /// not chosen chooses it. After a key the current item has the theme's
 /// focus ring where the theme states one for `sidebar.container`; a click
 /// takes it away until the next key. The current item goes back to the
