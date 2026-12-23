@@ -2610,3 +2610,359 @@ fn laid_as_a_window(element: El<'_>) -> TestResult {
     }
     Ok(())
 }
+
+/// Q15 and Q18's bar (K573 to K580, KQ-18.1): File (New, Recent with a
+/// submenu of One and Two, Close; where `sd`, a separator and a disabled
+/// row before Close), Edit (Undo, Redo), View (no entries), Help
+/// (Handbook, About); every row that opens no submenu publishes.
+fn q15_bar(r: &ResolvedTheme, sd: bool) -> Result<(Window<'static>, Vec<Rectangle>), String> {
+    let row = |label: &'static str| Entry::new(r, label).on_press_maybe(Some(()));
+    let recent = Entry::new(r, "Recent").submenu(vec![row("One"), row("Two")]);
+    let mut file = vec![row("New"), recent];
+    if sd {
+        file.push(separator(r));
+        file.push(Entry::new(r, "Disabled"));
+    }
+    file.push(row("Close"));
+    let element = bar(
+        r,
+        vec![
+            (title("File"), file),
+            (title("Edit"), vec![row("Undo"), row("Redo")]),
+            (title("View"), Vec::new()),
+            (title("Help"), vec![row("Handbook"), row("About")]),
+        ],
+    )
+    .map_err(|e| format!("{e:?}"))?;
+    let window = Window::new(framed(element, None), SIZE).map_err(|e| e.to_string())?;
+    let titles = titles(&window);
+    if titles.len() != 4 {
+        return Err(format!("{} titles", titles.len()));
+    }
+    Ok((window, titles))
+}
+
+/// What the keys lead in the bar ([`Keyed`]).
+fn keyed(window: &Window<'_>) -> Result<Option<Keyed>, &'static str> {
+    fn find(tree: &Tree) -> Option<Option<Keyed>> {
+        if tree.tag == tree::Tag::of::<Wait>() {
+            return Some(tree.state.downcast_ref::<Wait>().keyed.clone());
+        }
+        tree.children.iter().find_map(find)
+    }
+    find(&window.tree).ok_or("no bar")
+}
+
+/// The current row of the deepest open menu, and the rows the open
+/// submenus opened from.
+fn current(window: &Window<'_>) -> Result<(Vec<usize>, Option<usize>), &'static str> {
+    Ok(keyed(window)?.map_or((Vec::new(), None), |keyed| (keyed.chain, keyed.current)))
+}
+
+/// `key` pressed with the pointer at `point`, then a frame drawn, as the
+/// runtime draws one after each: how many messages the key published.
+fn key_at(window: &mut Window<'_>, key: iced_core::keyboard::key::Named, point: Point) -> usize {
+    let event = crate::widgets::drop_down::tests::key_event(
+        iced_core::keyboard::Key::Named(key),
+        None,
+        false,
+    );
+    let (_, told) = send_told(window, event, at(point));
+    let _ = send(
+        window,
+        Event::Window(window::Event::RedrawRequested(
+            iced_core::time::Instant::now(),
+        )),
+        at(point),
+    );
+    let _ = shot(window, at(point));
+    told
+}
+
+/// File's menu opened by a click on its title, drawn, the pointer left on
+/// the title.
+fn file_clicked(sd: bool) -> Result<(Window<'static>, Vec<Rectangle>, Point), String> {
+    let (mut window, titles) = q15_bar(&kde(), sd)?;
+    let file = titles.first().ok_or("no File")?.center();
+    let _ = click(&mut window, file);
+    let _ = shot(&mut window, at(file));
+    Ok((window, titles, file))
+}
+
+/// K573: from a click-opened menu with no row current, Down goes to the
+/// first row and on, round from the last to the first, Up to the last and
+/// back, round from the first; a separator and a disabled row are never
+/// current; Recent becomes current without its submenu opening. The
+/// current row is the one drawn highlighted.
+#[test]
+fn down_and_up_walk_the_rows_round_as_kdes() -> TestResult {
+    use iced_core::keyboard::key::Named;
+    let cases: [(bool, Named, [usize; 5]); 4] = [
+        (false, Named::ArrowDown, [0, 1, 2, 0, 1]),
+        (false, Named::ArrowUp, [2, 1, 0, 2, 1]),
+        (true, Named::ArrowDown, [0, 1, 4, 0, 1]),
+        (true, Named::ArrowUp, [4, 1, 0, 4, 1]),
+    ];
+    for (sd, key, walk) in cases {
+        let (mut window, _, file) = file_clicked(sd)?;
+        assert_eq!(
+            current(&window)?,
+            (Vec::new(), None),
+            "none current at first"
+        );
+        for want in walk {
+            assert_eq!(key_at(&mut window, key, file), 0);
+            assert_eq!(
+                current(&window)?,
+                (Vec::new(), Some(want)),
+                "sd {sd}, {key:?}"
+            );
+            assert_eq!(open(&mut window).len(), 1, "no submenu opens");
+        }
+    }
+    let (mut window, _, file) = file_clicked(false)?;
+    let _ = key_at(&mut window, Named::ArrowDown, file);
+    let menu = open(&mut window).into_iter().next().ok_or("no menu")?;
+    let [new, recent, ..] = menu.rows[..] else {
+        return Err("no rows".into());
+    };
+    let pixel = |window: &mut Window<'_>, row: Rectangle| {
+        let shot = shot(window, at(file));
+        window.pixel(&shot, 1.0, (row.x + 4.0) as u32, (row.y + 2.0) as u32)
+    };
+    let (lit, rest) = (pixel(&mut window, new), pixel(&mut window, recent));
+    assert_ne!(lit, rest, "New drawn current");
+    let _ = key_at(&mut window, Named::ArrowDown, file);
+    assert_eq!(pixel(&mut window, recent), lit, "Recent drawn current");
+    assert_eq!(pixel(&mut window, new), rest, "New at rest");
+    Ok(())
+}
+
+/// K574: with no row current End goes to the last and Home to the first,
+/// and Page Up and Page Down change nothing; from a current row Page Up
+/// goes to the first and Page Down to the last; the separator and the
+/// disabled row are not in the way.
+#[test]
+fn home_end_and_the_page_keys_as_kdes() -> TestResult {
+    use iced_core::keyboard::key::Named;
+    for sd in [false, true] {
+        let last = if sd { 4 } else { 2 };
+        let (mut window, _, file) = file_clicked(sd)?;
+        for key in [Named::PageDown, Named::PageUp] {
+            let _ = key_at(&mut window, key, file);
+            assert_eq!(current(&window)?.1, None, "sd {sd}, {key:?} from none");
+        }
+        let _ = key_at(&mut window, Named::End, file);
+        assert_eq!(current(&window)?.1, Some(last), "sd {sd}: End");
+        let _ = key_at(&mut window, Named::Home, file);
+        assert_eq!(current(&window)?.1, Some(0), "sd {sd}: Home");
+        let _ = key_at(&mut window, Named::PageDown, file);
+        assert_eq!(current(&window)?.1, Some(last), "sd {sd}: Page Down");
+        let _ = key_at(&mut window, Named::PageUp, file);
+        assert_eq!(current(&window)?.1, Some(0), "sd {sd}: Page Up");
+    }
+    Ok(())
+}
+
+/// K576 to K578: Right on Recent opens its submenu at once with One
+/// current, Recent still current in File's menu; Down and Up walk the
+/// submenu round; Left closes it alone, Recent current; Return on Recent
+/// opens it with One current, triggering nothing, and Return on One
+/// triggers it and closes every menu, the bar cleared. Escape with the
+/// submenu open closes it alone, Recent current; a second closes File's
+/// menu and clears the bar. Return with no row current makes New current;
+/// Space does nothing, on New nor on One.
+#[test]
+fn the_submenu_keys_return_space_and_escape_as_kdes() -> TestResult {
+    use iced_core::keyboard::key::Named;
+    let (mut window, _, file) = file_clicked(false)?;
+    assert_eq!(key_at(&mut window, Named::Enter, file), 0);
+    assert_eq!(
+        current(&window)?,
+        (Vec::new(), Some(0)),
+        "Return makes New current"
+    );
+    assert_eq!(open(&mut window).len(), 1);
+    let space = crate::widgets::drop_down::tests::key_event(
+        iced_core::keyboard::Key::Named(Named::Space),
+        Some(" "),
+        false,
+    );
+    assert_eq!(
+        send_told(&mut window, space.clone(), at(file)).1,
+        0,
+        "Space on New"
+    );
+    assert_eq!(open(&mut window).len(), 1);
+    let _ = key_at(&mut window, Named::ArrowDown, file);
+    assert_eq!(key_at(&mut window, Named::ArrowRight, file), 0);
+    assert_eq!(open(&mut window).len(), 2, "Right opens Recent's submenu");
+    assert_eq!(current(&window)?, (vec![1], Some(0)), "One current");
+    for (key, want) in [
+        (Named::ArrowDown, 1),
+        (Named::ArrowDown, 0),
+        (Named::ArrowUp, 1),
+    ] {
+        let _ = key_at(&mut window, key, file);
+        assert_eq!(current(&window)?, (vec![1], Some(want)), "{key:?}");
+    }
+    assert_eq!(send_told(&mut window, space, at(file)).1, 0, "Space on Two");
+    let _ = key_at(&mut window, Named::ArrowLeft, file);
+    assert_eq!(open(&mut window).len(), 1, "Left closes the submenu");
+    assert_eq!(current(&window)?, (Vec::new(), Some(1)), "Recent current");
+    let _ = key_at(&mut window, Named::Enter, file);
+    assert_eq!(open(&mut window).len(), 2, "Return opens it");
+    assert_eq!(current(&window)?, (vec![1], Some(0)));
+    let _ = key_at(&mut window, Named::Escape, file);
+    assert_eq!(
+        open(&mut window).len(),
+        1,
+        "Escape closes the submenu alone"
+    );
+    assert_eq!(current(&window)?, (Vec::new(), Some(1)));
+    let _ = key_at(&mut window, Named::ArrowRight, file);
+    assert_eq!(
+        key_at(&mut window, Named::Enter, file),
+        1,
+        "Return triggers One"
+    );
+    assert_eq!(open(&mut window).len(), 0, "every menu closed");
+    assert_eq!(open_title(&window)?, None, "the bar cleared");
+
+    let (mut window, _, file) = file_clicked(false)?;
+    let _ = key_at(&mut window, Named::ArrowDown, file);
+    assert_eq!(
+        key_at(&mut window, Named::Enter, file),
+        1,
+        "Return triggers New"
+    );
+    assert_eq!(open_title(&window)?, None, "the bar cleared");
+
+    let (mut window, _, file) = file_clicked(false)?;
+    let _ = key_at(&mut window, Named::ArrowDown, file);
+    let _ = key_at(&mut window, Named::Escape, file);
+    assert_eq!(open(&mut window).len(), 0, "Escape closes File's menu");
+    assert_eq!(open_title(&window)?, None, "the bar cleared");
+    Ok(())
+}
+
+/// K575, KQ-18.1: from a click-opened menu Right opens the next title's
+/// menu with its first row current, the empty View lit with none open in
+/// its turn, round from Help to File; Left the other way, round from File
+/// to Help; Right on a plain row of the submenu goes to the next title.
+#[test]
+fn right_and_left_walk_the_titles_round_as_kdes() -> TestResult {
+    use iced_core::keyboard::key::Named;
+    let (mut window, _, file) = file_clicked(false)?;
+    for (title, menus, first) in [
+        (1, 1, Some(0)),
+        (2, 0, None),
+        (3, 1, Some(0)),
+        (0, 1, Some(0)),
+        (1, 1, Some(0)),
+    ] {
+        let _ = key_at(&mut window, Named::ArrowRight, file);
+        assert_eq!(open_title(&window)?, Some(title), "Right to {title}");
+        assert_eq!(open(&mut window).len(), menus, "Right to {title}");
+        assert_eq!(current(&window)?, (Vec::new(), first), "Right to {title}");
+    }
+    let (mut window, _, file) = file_clicked(false)?;
+    for (title, menus) in [(3, 1), (2, 0), (1, 1), (0, 1), (3, 1)] {
+        let _ = key_at(&mut window, Named::ArrowLeft, file);
+        assert_eq!(open_title(&window)?, Some(title), "Left to {title}");
+        assert_eq!(open(&mut window).len(), menus, "Left to {title}");
+    }
+    let (mut window, _, file) = file_clicked(false)?;
+    for key in [Named::ArrowDown, Named::ArrowDown, Named::ArrowRight] {
+        let _ = key_at(&mut window, key, file);
+    }
+    assert_eq!(open(&mut window).len(), 2, "One current in the submenu");
+    let _ = key_at(&mut window, Named::ArrowRight, file);
+    assert_eq!(open_title(&window)?, Some(1), "Right on One goes to Edit");
+    assert_eq!(open(&mut window).len(), 1);
+    Ok(())
+}
+
+/// KQ-18.2: right to left the titles stand File, Edit, View, Help from the
+/// right edge, and Right goes to the title on the screen's right, Left to
+/// the one on its left: from File, Right goes round to Help at the left
+/// edge, Left to Edit.
+#[test]
+fn right_to_left_the_arrows_follow_the_screen() -> TestResult {
+    use iced_core::keyboard::key::Named;
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(native_theme::Direction::Rtl));
+    for (key, want) in [(Named::ArrowRight, 0), (Named::ArrowLeft, 2)] {
+        let (mut window, titles) = q15_bar(&r, false)?;
+        let [help, .., file] = titles[..] else {
+            return Err("no titles".into());
+        };
+        assert!(help.x < file.x, "File at the right");
+        let _ = click(&mut window, file.center());
+        let _ = shot(&mut window, at(file.center()));
+        assert_eq!(open_title(&window)?, Some(3), "File open");
+        let _ = key_at(&mut window, key, file.center());
+        assert_eq!(open_title(&window)?, Some(want), "{key:?}");
+        assert_eq!(current(&window)?, (Vec::new(), Some(0)), "{key:?}");
+    }
+    Ok(())
+}
+
+/// KQ-18.3 and K567: View lit by a click with the bar not holding the
+/// keyboard focus takes no key: Right and Left leave it lit. KQ-18.6 and
+/// KQ-18.7: after a key moved the bar from File's menu to Edit's and Escape
+/// closed it, the bar holds the focus with nothing lit, and View lit by a
+/// click then takes Right, to Help's menu with Handbook current.
+#[test]
+fn a_clicked_empty_title_takes_the_arrows_where_the_bar_holds_the_focus() -> TestResult {
+    use iced_core::keyboard::key::Named;
+    let (mut window, titles) = q15_bar(&kde(), false)?;
+    let [file, _, view, _] = titles[..] else {
+        return Err("no titles".into());
+    };
+    let _ = click(&mut window, view.center());
+    for key in [Named::ArrowRight, Named::ArrowLeft] {
+        let _ = key_at(&mut window, key, view.center());
+        assert_eq!(open_title(&window)?, Some(2), "{key:?}: View still lit");
+    }
+
+    let (mut window, _) = q15_bar(&kde(), false)?;
+    let _ = click(&mut window, file.center());
+    let _ = shot(&mut window, at(file.center()));
+    let _ = key_at(&mut window, Named::ArrowRight, file.center());
+    assert_eq!(open_title(&window)?, Some(1), "Edit's menu");
+    let _ = key_at(&mut window, Named::Escape, file.center());
+    assert_eq!(open_title(&window)?, None, "nothing lit");
+    let _ = key_at(&mut window, Named::ArrowRight, file.center());
+    assert_eq!(open_title(&window)?, None, "an idle bar opens nothing");
+    let _ = click(&mut window, view.center());
+    assert_eq!(open_title(&window)?, Some(2), "View lit");
+    let _ = key_at(&mut window, Named::ArrowDown, view.center());
+    assert_eq!(open_title(&window)?, Some(2), "Down does nothing");
+    let _ = key_at(&mut window, Named::ArrowRight, view.center());
+    assert_eq!(open_title(&window)?, Some(3), "Right to Help");
+    assert_eq!(current(&window)?, (Vec::new(), Some(0)), "Handbook current");
+    Ok(())
+}
+
+/// K580: with no mnemonics a letter in an open menu does nothing: the
+/// current row stays and nothing is triggered.
+#[test]
+fn a_letter_without_mnemonics_does_nothing() -> TestResult {
+    use iced_core::keyboard::key::Named;
+    let (mut window, _, file) = file_clicked(false)?;
+    let _ = key_at(&mut window, Named::ArrowDown, file);
+    for letter in ["c", "n", "r", "x"] {
+        let event = crate::widgets::drop_down::tests::key_event(
+            iced_core::keyboard::Key::Character(letter.into()),
+            Some(letter),
+            false,
+        );
+        let (captured, told) = send_told(&mut window, event, at(file));
+        assert!(captured, "{letter}: the menu's");
+        assert_eq!(told, 0, "{letter}");
+        assert_eq!(current(&window)?, (Vec::new(), Some(0)), "{letter}");
+        assert_eq!(open(&mut window).len(), 1, "{letter}");
+    }
+    Ok(())
+}

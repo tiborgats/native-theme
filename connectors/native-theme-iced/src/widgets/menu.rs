@@ -632,9 +632,13 @@ struct Shared {
 /// it. And which row opened each open submenu, by its menu's depth, while
 /// the overlay asks for it ([`Delayed::opener`]), and of the frame being
 /// drawn the depth of the deepest open menu under the pointer and the row
-/// whose submenu waits to close.
+/// whose submenu waits to close. And the row the keys made current in each
+/// open menu, by depth, while the keys lead ([`Keyed`]), and the row a key
+/// triggers, by its menu's depth and its index.
 #[derive(Debug, Default)]
 struct Record {
+    keyed: Option<Vec<Option<usize>>>,
+    trigger: Option<(usize, usize)>,
     rows: Vec<Spot>,
     panels: Vec<Option<Rectangle>>,
     menus: Vec<Option<Rectangle>>,
@@ -656,7 +660,8 @@ type Spots = Rc<RefCell<Record>>;
 /// A row as drawn: its bounds as `iced_aw` laid it out, which tells one
 /// row from another and is where `iced_aw` hands the pointer, its box as
 /// drawn, which the pointer is tested against, the depth of its menu,
-/// whether it opens a submenu and whether it publishes a message.
+/// whether it opens a submenu and whether it publishes a message; and its
+/// index among its menu's entries and whether a key can make it current.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Spot {
     bounds: Rectangle,
@@ -664,6 +669,8 @@ struct Spot {
     depth: usize,
     submenu: bool,
     acts: bool,
+    index: usize,
+    enabled: bool,
 }
 
 /// An entry's item box as `iced_aw` laid it out and as drawn, and the depth
@@ -1424,6 +1431,25 @@ where
         let Some(state) = state_mut::<RowState>(tree) else {
             return;
         };
+        // A key triggers this row ([`Delayed::key`]) on the redraw the bar's
+        // overlay hands every open menu's rows.
+        if let Some(spots) = &spots {
+            let fired = {
+                let mut record = spots.borrow_mut();
+                let fired = record.trigger == Some((depth, self.index));
+                if fired {
+                    record.trigger = None;
+                }
+                fired
+            };
+            if fired {
+                if enabled && let Some(message) = on_press {
+                    shell.publish(message.clone());
+                    spots.borrow_mut().acted = true;
+                }
+                return;
+            }
+        }
         // `iced_aw` hands a redraw of the row whose submenu is open the
         // pointer at that row's centre as it laid the row out; a bar hands
         // its menus the pointer where the row drawn under it is laid out
@@ -1545,6 +1571,8 @@ where
                         depth: shared.depth,
                         submenu: *submenu,
                         acts: on_press.is_some() && !*submenu,
+                        index: self.index,
+                        enabled: on_press.is_some() || *submenu,
                     });
                 }
                 let item = self.item(laid);
@@ -1591,7 +1619,26 @@ where
                 } else {
                     cursor
                 };
-                if let Some(row) = state_of::<RowState>(tree) {
+                // While the keys lead, the row they made current in each
+                // open menu is the highlighted one, wherever the pointer is,
+                // as `QMenu`'s one current action ([`Keyed`]).
+                let keyed = {
+                    let shared = self.shared.borrow();
+                    let depth = shared.depth;
+                    shared.spots.as_ref().and_then(|spots| {
+                        let record = spots.borrow();
+                        let levels = record.keyed.as_ref()?;
+                        Some(levels.get(depth).copied().flatten() == Some(self.index))
+                    })
+                };
+                if let Some(current) = keyed {
+                    let i = match (self.enabled(), current) {
+                        (false, _) => 3,
+                        (true, true) => 1,
+                        (true, false) => 0,
+                    };
+                    self.draw_row(renderer, i, item, style.text_color, viewport);
+                } else if let Some(row) = state_of::<RowState>(tree) {
                     let elsewhere = self.elsewhere(laid, cursor);
                     let over = cursor.is_over(self.shown(laid_item));
                     let i = self.state(row, over, elsewhere);
@@ -2016,9 +2063,11 @@ where
     let [top, _] = look.vertical;
     let mut roots = Vec::with_capacity(menus.len());
     let mut empty = Vec::with_capacity(menus.len());
+    let mut keys = Vec::with_capacity(menus.len());
     for (index, (title, entries)) in from_start(menus, look.rtl).into_iter().enumerate() {
         let title = title_button(r, &look, (index, &open), title, true)?;
         empty.push(entries.is_empty());
+        keys.push(key_entries(&entries));
         // A title with no entries opens no menu: `iced_aw` cannot lay one
         // out (`Menu::layout` indexes its first entry).
         roots.push(if entries.is_empty() {
@@ -2034,6 +2083,7 @@ where
         content: bar.into(),
         open,
         empty,
+        keys: keys.into(),
         spots,
         delay: wait(r.timings.menu_hover_open_ms),
         close: wait(r.timings.menu_hover_close_ms),
@@ -2109,6 +2159,7 @@ where
         content: bar.into(),
         open: pointed,
         empty: Vec::new(),
+        keys: Rc::from([]),
         spots: Spots::default(),
         delay: None,
         close: None,
@@ -2143,6 +2194,8 @@ struct Titles<'a, Message, Renderer> {
     open: Rc<Cell<Option<usize>>>,
     /// Whether each title, from the bar's left edge, has no entries.
     empty: Vec<bool>,
+    /// What each title's entries are to the keys, from the bar's left edge.
+    keys: Rc<[Vec<KeyEntry>]>,
     spots: Spots,
     delay: Option<Duration>,
     close: Option<Duration>,
@@ -2156,15 +2209,85 @@ struct Titles<'a, Message, Renderer> {
 /// of the menu the left button went down in. With it the title whose menu
 /// is open, which a bar built anew while it is open takes from here, and
 /// whether a menu has opened since the bar opened, which gives the bar the
-/// keys (K555 to K557).
+/// keys (K555 to K557). And what the keys lead ([`Keyed`]), the title a
+/// key moves to, which the bar opens at the next event it is handed
+/// ([`Titles::switch`]), and whether the bar holds the keyboard focus, which
+/// a key or the pointer moving it from one title to another gives it and a
+/// press off the closed bar takes (KQ-18.6, KQ-18.7, K557).
 #[derive(Debug, Default)]
 struct Wait {
     title: Option<usize>,
     menued: bool,
+    keyed: Option<Keyed>,
+    switch: Option<usize>,
+    focus: bool,
     resting: Option<(Rectangle, Option<Instant>)>,
     released: Option<(Rectangle, usize)>,
     left: Option<Closing>,
     pressed: Option<usize>,
+}
+
+/// What a key meets of one entry of a bar's menu: whether a key can make it
+/// current (a row that publishes a message or opens a submenu; not a
+/// separator, a heading or a disabled row: K573), whether it publishes one,
+/// and its submenu's entries.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct KeyEntry {
+    enabled: bool,
+    acts: bool,
+    submenu: Vec<KeyEntry>,
+}
+
+/// What each entry of `entries` is to the keys.
+fn key_entries<Message, Renderer>(entries: &[Entry<'_, Message, Renderer>]) -> Vec<KeyEntry> {
+    entries
+        .iter()
+        .map(|entry| match &entry.kind {
+            Kind::Row(row) => KeyEntry {
+                enabled: row.on_press.is_some() || !row.submenu.is_empty(),
+                acts: row.on_press.is_some() && row.submenu.is_empty(),
+                submenu: key_entries(&row.submenu),
+            },
+            Kind::Separator | Kind::Section(_) => KeyEntry::default(),
+        })
+        .collect()
+}
+
+/// The open menus as the keys lead them, as KDE's (K573 to K578): the row
+/// each open submenu opened from, by its menu's depth, and the current row
+/// of the deepest menu, none before a key made one current.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Keyed {
+    chain: Vec<usize>,
+    current: Option<usize>,
+}
+
+/// The first of `entries` a key can make current.
+fn first_current(entries: &[KeyEntry]) -> Option<usize> {
+    entries.iter().position(|entry| entry.enabled)
+}
+
+/// The entry a key can make current next after `from` in `entries`, or
+/// before it (`down` false), round from the last to the first (K573: Down
+/// and Up wrap); the first or the last where none is current.
+fn next_current(entries: &[KeyEntry], from: Option<usize>, down: bool) -> Option<usize> {
+    let count = entries.len();
+    let Some(from) = from else {
+        return if down {
+            first_current(entries)
+        } else {
+            entries.iter().rposition(|entry| entry.enabled)
+        };
+    };
+    (1..=count)
+        .filter_map(|step| {
+            if down {
+                from.checked_add(step).map(|at| at % count)
+            } else {
+                from.checked_add(count - step).map(|at| at % count)
+            }
+        })
+        .find(|at| entries.get(*at).is_some_and(|entry| entry.enabled))
 }
 
 /// An open submenu that waits to close: the row it opened from, the depth of
@@ -2238,6 +2361,85 @@ fn title_among(titles: Option<Layout<'_>>, cursor: mouse::Cursor) -> Option<usiz
     titles?
         .children()
         .position(|title| cursor.is_over(title.bounds()))
+}
+
+impl<Message, Renderer> Titles<'_, Message, Renderer>
+where
+    Renderer: iced_core::Renderer,
+{
+    /// Opens the title `target` as a key moved the bar to it (K575,
+    /// KQ-18.1, KQ-18.2): the menus open close and `target`'s opens with its
+    /// first row current, or, where it has no entries, it is lit with none
+    /// open; the bar then holds the keyboard focus. `iced_aw` opens a title
+    /// at a click alone, so the bar is handed the pointer off itself, which
+    /// closes its menus, and a click on `target` (iced_aw 0.14.1
+    /// `MenuBar::update`), its messages none of the application's.
+    #[allow(clippy::too_many_arguments)]
+    fn switch(
+        &mut self,
+        tree: &mut Tree,
+        target: usize,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        viewport: &Rectangle,
+    ) {
+        let Some(title) = layout
+            .children()
+            .next()
+            .and_then(|titles| titles.children().nth(target))
+            .map(|title| title.bounds().center())
+        else {
+            return;
+        };
+        let Some(child) = tree.children.first_mut() else {
+            return;
+        };
+        let bounds = layout.bounds();
+        let off = Point::new(bounds.x, bounds.y + bounds.height);
+        let mut none = Vec::new();
+        let mut quiet = Shell::new(&mut none);
+        let content = self.content.as_widget_mut();
+        for (event, at) in [
+            (
+                Event::Mouse(mouse::Event::CursorMoved { position: off }),
+                off,
+            ),
+            (
+                Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+                title,
+            ),
+            (
+                Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+                title,
+            ),
+        ] {
+            let cursor = mouse::Cursor::Available(at);
+            content.update(
+                child, &event, layout, cursor, renderer, clipboard, &mut quiet, viewport,
+            );
+        }
+        shell.invalidate_layout();
+        shell.request_redraw();
+        self.open.set(Some(target));
+        let current = self
+            .keys
+            .get(target)
+            .and_then(|entries| first_current(entries));
+        if let Some(wait) = state_mut::<Wait>(tree) {
+            *wait = Wait {
+                title: Some(target),
+                menued: true,
+                focus: true,
+                keyed: current.map(|current| Keyed {
+                    chain: Vec::new(),
+                    current: Some(current),
+                }),
+                ..Wait::default()
+            };
+        }
+    }
 }
 
 impl<Message, Renderer> Widget<Message, Theme, Renderer> for Titles<'_, Message, Renderer>
@@ -2339,6 +2541,18 @@ where
         if !self.enabled && !reaches_disabled(event) {
             return;
         }
+        if let Some(target) = state_mut::<Wait>(tree).and_then(|wait| wait.switch.take()) {
+            self.switch(tree, target, layout, renderer, clipboard, shell, viewport);
+        }
+        let closed_focus_lost = matches!(
+            event,
+            Event::Mouse(mouse::Event::ButtonPressed(_))
+                | Event::Touch(touch::Event::FingerPressed { .. })
+        ) && self.open.get().is_none()
+            && !cursor.is_over(layout.bounds());
+        if closed_focus_lost && let Some(wait) = state_mut::<Wait>(tree) {
+            wait.focus = false;
+        }
         let Some(child) = tree.children.first_mut() else {
             return;
         };
@@ -2359,7 +2573,7 @@ where
                 .overlay(child, layout, renderer, viewport, Vector::ZERO)
                 .is_some();
         if held {
-            let menued = state_of::<Wait>(tree).is_some_and(|wait| wait.menued);
+            let menued = state_of::<Wait>(tree).is_some_and(|wait| wait.menued || wait.focus);
             let Some(child) = tree.children.first_mut() else {
                 return;
             };
@@ -2436,10 +2650,16 @@ where
         };
         if open != was {
             self.open.set(open);
+            // The pointer moving the bar from one title to another gives it
+            // the keyboard focus (K557, K568).
+            let moved = was.is_some()
+                && open.is_some()
+                && matches!(event, Event::Mouse(mouse::Event::CursorMoved { .. }));
             if let Some(wait) = state_mut::<Wait>(tree) {
                 *wait = Wait {
                     title: open,
                     menued: bar_open && (wait.menued || open.is_some_and(|title| !empty(title))),
+                    focus: wait.focus || moved,
                     ..Wait::default()
                 };
             }
@@ -2493,6 +2713,7 @@ where
                     close: self.close,
                     title: self.open.get(),
                     open: Rc::clone(&self.open),
+                    keys: Rc::clone(&self.keys),
                     wait,
                 }))),
                 None => Some(inner),
@@ -2552,10 +2773,306 @@ struct Delayed<'b, Message, Renderer> {
     title: Option<usize>,
     /// The bar's open title, which a close here clears.
     open: Rc<Cell<Option<usize>>>,
+    /// What each title's entries are to the keys ([`Titles::keys`]).
+    keys: Rc<[Vec<KeyEntry>]>,
     wait: &'b mut Wait,
 }
 
 impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
+    /// Closes every open menu and clears the bar: `iced_aw` closes its menus
+    /// on a resize (iced_aw 0.14.1 `src/widget/menu/menu_bar_overlay.rs`,
+    /// `update`), the one way to close them from outside. The bar keeps the
+    /// keyboard focus where it held it (KQ-18.6).
+    fn close_all(
+        &mut self,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+    ) {
+        let resized = Event::Window(window::Event::Resized(layout.bounds().size()));
+        self.inner
+            .as_overlay_mut()
+            .update(&resized, layout, cursor, renderer, clipboard, shell);
+        *self.wait = Wait {
+            focus: self.wait.focus,
+            ..Wait::default()
+        };
+        self.open.set(None);
+        shell.request_redraw();
+        shell.capture_event();
+    }
+
+    /// The entries of the menu the open submenus `chain` lead to from the
+    /// open title's.
+    fn entries(&self, chain: &[usize]) -> Option<&[KeyEntry]> {
+        let mut entries = self.keys.get(self.title?)?.as_slice();
+        for at in chain {
+            entries = entries.get(*at)?.submenu.as_slice();
+        }
+        Some(entries)
+    }
+
+    /// The row at `index` of the open menu at `depth`, as `iced_aw` laid it
+    /// out, as last drawn ([`Record::rows`]).
+    fn row(&self, depth: usize, index: usize) -> Option<Rectangle> {
+        let record = self.spots.borrow();
+        let spot = record
+            .rows
+            .iter()
+            .find(|spot| spot.depth == depth && spot.index == index)?;
+        Some(spot.bounds)
+    }
+
+    /// What the keys lead of the `open` menus: as last led, where the menus
+    /// are the same; else from the menus as the pointer left them, each
+    /// submenu's row ([`Self::opener`]), and the row under the pointer in
+    /// the deepest menu as the current one. None where a row is not found.
+    fn keyed_now(
+        &mut self,
+        open: usize,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+    ) -> Option<Keyed> {
+        let deepest = open.checked_sub(1)?;
+        if let Some(keyed) = &self.wait.keyed
+            && keyed.chain.len() == deepest
+        {
+            return Some(keyed.clone());
+        }
+        let mut chain = Vec::with_capacity(deepest);
+        for depth in 0..deepest {
+            let opener = self.opener(depth, layout, renderer, clipboard)?;
+            let record = self.spots.borrow();
+            let spot =
+                (record.rows.iter()).find(|spot| spot.depth == depth && spot.bounds == opener)?;
+            chain.push(spot.index);
+        }
+        let current = cursor.position().and_then(|point| {
+            let record = self.spots.borrow();
+            record
+                .rows
+                .iter()
+                .find(|spot| spot.depth == deepest && spot.enabled && spot.shown.contains(point))
+                .map(|spot| spot.index)
+        });
+        Some(Keyed { chain, current })
+    }
+
+    /// Hands the open menus the pointer moved to `point`, laid out, its
+    /// messages none of the application's: `iced_aw` opens and closes
+    /// submenus by the pointer alone.
+    fn move_inner(
+        &mut self,
+        point: Point,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+    ) {
+        let mut none = Vec::new();
+        let mut quiet = Shell::new(&mut none);
+        self.inner.as_overlay_mut().update(
+            &Event::Mouse(mouse::Event::CursorMoved { position: point }),
+            layout,
+            mouse::Cursor::Available(point),
+            renderer,
+            clipboard,
+            &mut quiet,
+        );
+        self.wait.resting = None;
+        self.wait.left = None;
+        self.wait.released = None;
+        shell.invalidate_layout();
+        shell.request_redraw();
+    }
+
+    /// Closes the deepest open menu, a submenu, as Left and Escape close it
+    /// (K576, K578): the pointer is handed to its parent menu beside it,
+    /// where no row opens a submenu and no line from the submenu's row to
+    /// it crosses ([`Left::aside`]). Whether it closed.
+    fn close_deepest(
+        &mut self,
+        depth: usize,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+    ) -> bool {
+        let menus = open_menus(layout);
+        let Some(parent_depth) = depth.checked_sub(1) else {
+            return false;
+        };
+        let (Some(parent), Some(submenu)) = (
+            menus.get(parent_depth).copied().flatten(),
+            menus.get(depth).copied().flatten(),
+        ) else {
+            return false;
+        };
+        let Some(y) = self.beside(parent, parent_depth) else {
+            return false;
+        };
+        let rightward = submenu.center_x() >= parent.center_x();
+        let point = Point::new(far_side(parent, rightward), y);
+        self.move_inner(point, layout, renderer, clipboard, shell);
+        true
+    }
+
+    /// Takes a key pressed while the bar is open, as KDE's menus take it:
+    /// whether it took it. In an open menu (K573 to K580): Down and Up move
+    /// the current row to the next one a key can make current, round at the
+    /// ends, from none to the first or the last; Home and End to the first
+    /// and the last; Page Up and Page Down the same from a current row, and
+    /// nothing from none; Return and Enter trigger the current row and close
+    /// every menu, open its submenu with the first row current, and make the
+    /// first row current where none is; the arrow towards a submenu opens
+    /// the current row's, the other closes the deepest submenu, its row then
+    /// current; Escape closes the deepest submenu; Right and Left elsewhere
+    /// move the bar to the next title on the screen's right or left, round
+    /// at the ends (KQ-18.2); Space and every other plain key do nothing.
+    /// On a title with no entries lit with none open, Right and Left move the
+    /// bar where it holds the keys (K568, KQ-18.7), and no other key is
+    /// taken. Escape with no submenu open is the bar's close.
+    #[allow(clippy::too_many_arguments)]
+    fn key(
+        &mut self,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+    ) -> bool {
+        use keyboard::key::Named;
+        let Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) = event else {
+            return false;
+        };
+        let Some(title) = self.title else {
+            return false;
+        };
+        if !modifiers.is_empty() {
+            return false;
+        }
+        let named = match key {
+            keyboard::Key::Named(named) => Some(*named),
+            _ => None,
+        };
+        let count = self.keys.len();
+        let walk = |right: bool| {
+            if right {
+                title.checked_add(1).map(|at| at % count.max(1))
+            } else {
+                title
+                    .checked_add(count.saturating_sub(1))
+                    .map(|at| at % count.max(1))
+            }
+        };
+        let open = open_menus(layout).iter().flatten().count();
+        if open == 0 {
+            let holds = self.wait.menued || self.wait.focus;
+            return match named {
+                Some(Named::ArrowRight | Named::ArrowLeft) if holds => {
+                    self.wait.switch = walk(named == Some(Named::ArrowRight));
+                    self.wait.keyed = None;
+                    shell.request_redraw();
+                    shell.capture_event();
+                    true
+                }
+                _ => false,
+            };
+        }
+        let deepest = open.saturating_sub(1);
+        if named == Some(Named::Escape) && deepest == 0 {
+            return false;
+        }
+        let Some(mut keyed) = self.keyed_now(open, layout, cursor, renderer, clipboard) else {
+            shell.capture_event();
+            return true;
+        };
+        let Some(entries) = self.entries(&keyed.chain).map(<[KeyEntry]>::to_vec) else {
+            shell.capture_event();
+            return true;
+        };
+        let current = keyed.current;
+        let at = |index: Option<usize>| index.and_then(|index| entries.get(index));
+        let into = if self.look.rtl {
+            Named::ArrowLeft
+        } else {
+            Named::ArrowRight
+        };
+        let opens = at(current).is_some_and(|entry| entry.enabled && !entry.submenu.is_empty());
+        match named {
+            Some(Named::ArrowDown) => keyed.current = next_current(&entries, current, true),
+            Some(Named::ArrowUp) => keyed.current = next_current(&entries, current, false),
+            Some(Named::Home) => keyed.current = first_current(&entries),
+            Some(Named::End) => keyed.current = next_current(&entries, None, false),
+            Some(Named::PageUp) if current.is_some() => keyed.current = first_current(&entries),
+            Some(Named::PageDown) if current.is_some() => {
+                keyed.current = next_current(&entries, None, false);
+            }
+            Some(Named::Enter) if current.is_none() => keyed.current = first_current(&entries),
+            Some(Named::Enter) if at(current).is_some_and(|entry| entry.acts) => {
+                if let Some(index) = current {
+                    self.spots.borrow_mut().trigger = Some((deepest, index));
+                    self.inner.as_overlay_mut().update(
+                        &Event::Window(window::Event::RedrawRequested(Instant::now())),
+                        layout,
+                        mouse::Cursor::Unavailable,
+                        renderer,
+                        clipboard,
+                        shell,
+                    );
+                    let acted = {
+                        let mut record = self.spots.borrow_mut();
+                        record.trigger = None;
+                        std::mem::take(&mut record.acted)
+                    };
+                    if acted {
+                        self.close_all(layout, cursor, renderer, clipboard, shell);
+                        return true;
+                    }
+                }
+            }
+            Some(key) if (key == Named::Enter || key == into) && opens => {
+                if let (Some(index), Some(row)) =
+                    (current, current.and_then(|at| self.row(deepest, at)))
+                {
+                    self.move_inner(row.center(), layout, renderer, clipboard, shell);
+                    let first = at(current).and_then(|entry| first_current(&entry.submenu));
+                    keyed.chain.push(index);
+                    keyed.current = first;
+                }
+            }
+            Some(Named::Escape) => {
+                if self.close_deepest(deepest, layout, renderer, clipboard, shell) {
+                    keyed.current = keyed.chain.pop();
+                }
+            }
+            Some(key @ (Named::ArrowLeft | Named::ArrowRight)) if key != into && deepest > 0 => {
+                if self.close_deepest(deepest, layout, renderer, clipboard, shell) {
+                    keyed.current = keyed.chain.pop();
+                }
+            }
+            Some(key @ (Named::ArrowLeft | Named::ArrowRight)) => {
+                self.wait.switch = walk(key == Named::ArrowRight);
+                self.wait.keyed = None;
+                shell.request_redraw();
+                shell.capture_event();
+                return true;
+            }
+            _ => {}
+        }
+        if self.wait.keyed.as_ref() != Some(&keyed) {
+            shell.request_redraw();
+        }
+        self.wait.keyed = Some(keyed);
+        shell.capture_event();
+        true
+    }
+
     /// What `event` does as the release of the left button, as
     /// `QMenu::mouseReleaseEvent` and `QMenuPrivate::mouseEventTaken`
     /// (qtbase v6.12.1 `src/widgets/widgets/qmenu.cpp`) have it. The press
@@ -2993,6 +3510,11 @@ where
             record.rows.clear();
             record.items.clear();
             record.waiting = self.wait.left.map(|left| left.opener);
+            record.keyed = (self.wait.keyed.as_ref()).map(|keyed| {
+                (keyed.chain.iter().copied().map(Some))
+                    .chain([keyed.current])
+                    .collect()
+            });
             record.panels = open_menus(layout);
             let laid: Vec<_> = (record.panels.iter().enumerate())
                 .map(|(depth, items)| {
@@ -3039,6 +3561,22 @@ where
         clipboard: &mut dyn Clipboard,
         shell: &mut Shell<'_, Message>,
     ) {
+        // A title a key moved the bar to opens at the next event the bar is
+        // handed ([`Titles::switch`]); a key before it is lost.
+        if self.wait.switch.is_some() {
+            if matches!(event, Event::Keyboard(keyboard::Event::KeyPressed { .. })) {
+                shell.capture_event();
+            }
+            return;
+        }
+        // The pointer, moved, pressed or scrolled, leads again.
+        let pointer = matches!(event, Event::Mouse(_) | Event::Touch(_));
+        if pointer && self.wait.keyed.take().is_some() {
+            shell.request_redraw();
+        }
+        if self.key(event, layout, cursor, renderer, clipboard, shell) {
+            return;
+        }
         let release = self.release(event, cursor);
         // A press of any button, or of a finger, outside every open menu and
         // the bar closes the menus, as `QMenu::mousePressEvent` hides them up to the bar
@@ -3064,14 +3602,19 @@ where
             })
         ) && open_menus(layout).iter().flatten().count() == 1;
         if pressed_outside || escaped {
-            let resized = Event::Window(window::Event::Resized(layout.bounds().size()));
-            self.inner
-                .as_overlay_mut()
-                .update(&resized, layout, cursor, renderer, clipboard, shell);
-            *self.wait = Wait::default();
-            self.open.set(None);
-            shell.request_redraw();
-            shell.capture_event();
+            self.close_all(layout, cursor, renderer, clipboard, shell);
+            return;
+        }
+        // While the keys lead, the pointer at rest opens and closes nothing.
+        if self.wait.keyed.is_some() {
+            self.inner.as_overlay_mut().update(
+                event,
+                layout,
+                mouse::Cursor::Unavailable,
+                renderer,
+                clipboard,
+                shell,
+            );
             return;
         }
         {
