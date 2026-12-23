@@ -3439,10 +3439,12 @@ fn a_colour_combo_box_s_list_states_kcolorcombo_s_four_facts() -> TestResult {
 /// `out_kp_*`, light and dark, scales 1 and 2): a colour combo box's row is the list's in a view
 /// with the focus: nothing at rest; under the pointer, pressed or not, Highlight at 0.3 in a line
 /// at 0.8; the current row #3daee9, under the pointer #44bfff, a press adding nothing; corners 5;
-/// over the list's panel each within one step of the measured pixel, which is Qt's 8-bit
-/// premultiplied raster of the two paints where the test composites them in floats
-/// ([`near_pixel`]; the review of round 23 recomputed the light hover: Qt's raster gives the
-/// measured #bcdff1, the float composite #bddff1).
+/// over the list's panel each within one step of the measured pixel, which is Qt's raster of the
+/// two paints where the test composites them in floats ([`near_pixel`]). Not exact either way:
+/// laid through `kcu_overlay` (8-bit premultiplied) the light hover's fill gives #bce0f1 against
+/// the measured #bcdff1 (round 24), where the review of round 23 computed Qt's raster as the
+/// measured #bcdff1 and the float composite as #bddff1; which raster step Qt takes there is not
+/// settled.
 #[test]
 fn a_colour_combo_box_s_row_is_highlighted_as_the_list_s() -> TestResult {
     let (hover, pressed, selected) = (
