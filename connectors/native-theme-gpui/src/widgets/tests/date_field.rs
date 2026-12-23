@@ -317,17 +317,101 @@ fn two_fields_in_one_parent_open_on_their_own(cx: &mut TestAppContext) {
 }
 
 /// The right end of the names' row KDE's date table gives its ground and
-/// line at scale 1: the row's, or a pixel before it where
-/// `names_short_at_scale_one` says so of the row's width and its left edge
-/// from the panel's outer left (K265, K269).
-fn names_end_at_one(cx: &mut VisualTestContext) -> Pixels {
+/// line at `scale`, in device pixels of the window: `names_end_column` of
+/// the row's width and its left edge from the panel's outer left (K334).
+fn names_end_at(cx: &mut VisualTestContext, scale: f32) -> f32 {
     let names = bounds(cx, "native-calendar-names");
     let panel = bounds(cx, "date-calendar");
     let rtl = cx.update(|_, cx| gpui_base::LayoutDirection::global(cx).is_rtl());
     let width = f64::from(f32::from(names.size.width));
     let x0 = f64::from(f32::from(names.left() - panel.left()));
-    let short = crate::widgets::date_field::names_short_at_scale_one(width, x0, rtl);
-    names.right() - if short { px(1.) } else { px(0.) }
+    let end = crate::widgets::date_field::names_end_column(width, x0, rtl, f64::from(scale));
+    f32::from(panel.left()) * scale + end as f32
+}
+
+/// The same at scale 1, in logical pixels: the row's right end, or a pixel
+/// before it (K265, K269).
+fn names_end_at_one(cx: &mut VisualTestContext) -> Pixels {
+    px(names_end_at(cx, 1.0))
+}
+
+/// K334 (1): the last device column KDE's date table paints the names'
+/// ground and line in, against `names_end_column`, at every reading of
+/// scales 1 (dark), 1.25, 1.5 and 2 (light), both ways.
+#[test]
+fn the_names_end_follows_k334_at_every_scale() {
+    use crate::widgets::date_field::names_end_column;
+    // (scale, right to left, width, x0, the last device column)
+    let ltr = |scale: f64, lasts: [f64; 13]| {
+        let cases = [
+            (285.0, 0.0),
+            (286.0, 0.0),
+            (291.0, 0.0),
+            (298.0, 0.0),
+            (300.0, 0.0),
+            (284.0, 240.0),
+            (286.0, 10.0),
+            (286.0, 11.0),
+            (289.0, 8.0),
+            (289.0, 9.0),
+            (284.0, 0.0),
+            (287.0, 0.0),
+            (290.0, 0.0),
+        ];
+        cases
+            .into_iter()
+            .zip(lasts)
+            .map(move |((w, x0), last)| (scale, false, w, x0, last))
+    };
+    let rtl = |scale: f64, lasts: [f64; 6]| {
+        let widths = [286.0, 293.0, 285.0, 284.0, 287.0, 290.0];
+        widths
+            .into_iter()
+            .zip(lasts)
+            .map(move |(w, last)| (scale, true, w, 0.0, last))
+    };
+    let rows = ltr(
+        1.0,
+        [
+            284.0, 285.0, 289.0, 296.0, 298.0, 523.0, 295.0, 295.0, 296.0, 296.0, 282.0, 286.0,
+            289.0,
+        ],
+    )
+    .chain(rtl(1.0, [284.0, 291.0, 284.0, 283.0, 286.0, 289.0]))
+    .chain(ltr(
+        1.25,
+        [
+            355.0, 356.0, 362.0, 371.0, 373.0, 653.0, 368.0, 370.0, 370.0, 371.0, 353.0, 357.0,
+            361.0,
+        ],
+    ))
+    .chain(rtl(1.25, [356.0, 365.0, 355.0, 353.0, 357.0, 361.0]))
+    .chain(ltr(
+        1.5,
+        [
+            426.0, 427.0, 435.0, 445.0, 448.0, 784.0, 442.0, 444.0, 444.0, 445.0, 424.0, 429.0,
+            433.0,
+        ],
+    ))
+    .chain(rtl(1.5, [427.0, 438.0, 426.0, 424.0, 429.0, 433.0]))
+    .chain(ltr(
+        2.0,
+        [
+            568.0, 570.0, 580.0, 594.0, 598.0, 1046.0, 590.0, 592.0, 592.0, 594.0, 566.0, 572.0,
+            578.0,
+        ],
+    ))
+    .chain(rtl(2.0, [570.0, 584.0, 568.0, 566.0, 572.0, 578.0]));
+    let mut count = 0;
+    for (scale, rtl, width, x0, last) in rows {
+        count += 1;
+        assert_eq!(
+            names_end_column(width, x0, rtl, scale),
+            last + 1.0,
+            "{width} wide at {x0}, scale {scale}, right to left {rtl}"
+        );
+    }
+    assert_eq!(count, 76, "every reading");
 }
 
 /// K265 (1) and K269 (1): at scale 1 KDE's date table ends the names'
@@ -335,7 +419,9 @@ fn names_end_at_one(cx: &mut VisualTestContext) -> Pixels {
 /// edges, and at the others runs them to it; every scale-1 row measured.
 #[test]
 fn the_names_end_at_scale_one_follows_k265_and_k269() {
-    use crate::widgets::date_field::names_short_at_scale_one;
+    use crate::widgets::date_field::names_end_column;
+    let names_short_at_scale_one =
+        |width: f64, x0: f64, rtl: bool| names_end_column(width, x0, rtl, 1.0) < x0 + width;
     // (width, x0, right to left, short)
     let rows = [
         // K265
@@ -447,8 +533,8 @@ fn the_names_row_is_the_windows_over_a_line(cx: &mut TestAppContext) {
 /// K242: the line under the names is a pen of 1 centred one above the
 /// names' row's bottom, on the device rows whose centre lies within it (one
 /// or two above scale 1, by where the row lies); it and the names' ground
-/// end one device pixel before the row's right end above scale 1 and where
-/// KDE's do at 1 ([`names_end_at_one`]), the ground at the line's lower
+/// end where KDE's do at every scale ([`names_end_at`], K334), the ground at
+/// the line's lower
 /// edge, the rows below it the view's ground (K265, K269); the names
 /// and the numbers are centred in their cell less one at the right and the
 /// bottom, across to half a device pixel and down to one.
@@ -477,11 +563,7 @@ fn the_names_line_and_the_text_follow_kdes_cell_less_one(cx: &mut TestAppContext
         let top = f32::from(names.top());
         let first = (scale * (top + 22.5) - 0.5).floor() + 1.0;
         let last = (scale * (top + 23.5) - 0.5).floor();
-        let right = if scale == 1.0 {
-            f32::from(names_end_at_one(cx))
-        } else {
-            (f32::from(names.right()) * scale).round() - 1.0
-        };
+        let right = names_end_at(cx, scale).round();
         let drawn = on(line);
         assert!(drawn.is_some(), "at {scale}: no line");
         let Some(drawn) = drawn else { return };
@@ -1055,6 +1137,37 @@ fn the_arrows_go_a_month(cx: &mut TestAppContext) {
     assert!(field.is_open(cx));
 }
 
+/// K330: a press on an arrow gives no control the focus, and its release
+/// gives it to the grid, from the date line as from the grid.
+#[gpui::test]
+fn an_arrows_press_keeps_the_focus_and_its_release_gives_it_to_the_grid(cx: &mut TestAppContext) {
+    let r = kde();
+    let (cx, field) = opened(cx, Some(&r), DateLocale::default());
+    let grid = cx.update(|_, cx| field.state.read(cx).grid_focus().clone());
+    // From the date line, then from the grid, which the first release
+    // focused.
+    for (from, arrow) in [
+        (Some("native-date-line"), "native-month-on"),
+        (None, "native-month-back"),
+    ] {
+        if let Some(from) = from {
+            click(cx, from);
+        }
+        let from = from.unwrap_or("the grid");
+        let before = cx.update(|window, cx| window.focused(cx));
+        assert!(before.is_some(), "{from} took no focus");
+        let at = bounds(cx, arrow).center();
+        cx.simulate_mouse_down(at, gpui::MouseButton::Left, Modifiers::default());
+        let pressed = cx.update(|window, cx| window.focused(cx));
+        assert_eq!(pressed, before, "{arrow} pressed from {from}");
+        cx.simulate_mouse_up(at, gpui::MouseButton::Left, Modifiers::default());
+        assert!(
+            cx.update(|window, _| grid.is_focused(window)),
+            "{arrow} released from {from}: the grid has no focus"
+        );
+    }
+}
+
 /// The bottom row: a typed date is taken by Enter and closes the calendar,
 /// what is none is left; a week goes to its day of the same name.
 #[gpui::test]
@@ -1586,6 +1699,32 @@ mod text {
         all(cx, name, link, true);
         press(cx, "n");
         all(cx, name, label(&r, WidgetState::SELECTED), true);
+    }
+
+    /// A Sunday that is today keeps the holiday colour and is bold, chosen
+    /// or not, as KDE's (kde-more.md K326: #800000, bold, on the chosen
+    /// fill too).
+    #[gpui::test]
+    fn a_sunday_that_is_today_is_bold_in_the_holiday_colour(base: &mut TestAppContext) {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = preset_resolved(Preset::KdeBreeze, &ctx);
+            let holiday = crate::hsla(r.calendar.holiday.expect("kde-breeze states it"));
+            let mut app = painted(base);
+            let (cx, field) = opened(&mut app, Some(&r), DateLocale::default());
+            cx.update(|_, cx| {
+                field.state.update(cx, |s, cx| {
+                    s.set_today(|| date(2020, 12, 13));
+                    cx.notify();
+                });
+            });
+            redraw(cx);
+            all(cx, "native-day-2020-12-13", holiday, true);
+            for _ in 0..3 {
+                press(cx, "left");
+            }
+            assert_eq!(field.at(cx), Some(date(2020, 12, 13)));
+            all(cx, "native-day-2020-12-13", holiday, true);
+        }
     }
 }
 

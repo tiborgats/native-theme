@@ -131,46 +131,39 @@ fn short_by_a_device_pixel(b: Bounds<Pixels>, scale: f32) -> Bounds<Pixels> {
     Bounds::from_corners(b.origin, gpui::point(px(right.max(left)), b.bottom()))
 }
 
-/// Whether at scale 1 KDE's date table ends the names' ground and line a
-/// pixel before its right end, in a table `width` wide whose left edge is
-/// `x0` from its window's (kde-more.md K265, K269). It draws each name's
-/// cell less one with a pen one pixel wide, which Qt's cosmetic stroker
-/// ends at the floor of the right cell's x plus the cell less one, a sum
-/// of doubles, the table's last pixel but where the sum falls a rounding
-/// error short of it: left to right the right cell's x is the cell added
-/// six times, right to left six times the cell (qtbase v6.12.1
-/// `qcosmeticstroker.cpp`; reviews/design-device-pixel-rules.md §1).
-pub(super) fn names_short_at_scale_one(width: f64, x0: f64, rtl: bool) -> bool {
+/// The device column after the last one KDE's date table paints the names'
+/// ground and line in, counted from its window's left edge, at `scale`, in
+/// a table `width` wide whose left edge is `x0` from its window's: column j
+/// is painted where j + 0.5 <= scale × E, E the right cell's x plus the
+/// cell less half a pixel, a sum of doubles, the right cell's x the table's
+/// left plus, left to right, the cell added six times, right to left six
+/// times the cell (kde-more.md K334 (1): 76 of 76 readings at 1, 1.25, 1.5
+/// and 2 both ways, and K265's and K269's at 1; the rule's one miss is
+/// K269's at 3, a floating tie). The table's last column or one before it.
+pub(super) fn names_end_column(width: f64, x0: f64, rtl: bool, scale: f64) -> f64 {
     let cell = width / 7.0;
-    let less = cell - 1.0;
     let at = if rtl {
         6.0 * cell
     } else {
         (0..6).fold(0.0, |at, _| at + cell)
     };
-    less + (at + x0) < x0 + width - 1.0
+    (scale * (x0 + at + cell - 0.5) - 0.5).floor() + 1.0
 }
 
 /// `b`, the names' ground or their line as wide as the table, with its
-/// right end where KDE's date table ends them, in a panel whose outer left
-/// edge is `panel`: above scale 1 a device pixel before its own, a pen of
-/// one logical pixel centred on the cell less one ending half a logical
-/// pixel before it (K242, K265, K269: one device pixel short at 1.25, 1.5, 2
-/// and 3); at scale 1 a pixel before it where
-/// [`names_short_at_scale_one`] says so, the table's left edge counted from
-/// the panel's, as KDE's popup is a window of its own; where the panel's
-/// edge is not known, short.
+/// right end where KDE's date table ends them ([`names_end_column`]), in a
+/// panel whose outer left edge is `panel`, the table's left edge counted
+/// from the panel's, as KDE's popup is a window of its own; where the
+/// panel's edge is not known, a device pixel before its own.
 fn names_end(b: Bounds<Pixels>, panel: Option<Pixels>, rtl: bool, scale: f32) -> Bounds<Pixels> {
-    let whole = (scale - 1.0).abs() < f32::EPSILON;
-    match panel.filter(|_| whole) {
+    match panel {
         Some(panel) => {
             let width = f64::from(f32::from(b.size.width));
             let x0 = f64::from(f32::from(b.left()) - f32::from(panel));
-            if names_short_at_scale_one(width, x0, rtl) {
-                short_by_a_device_pixel(b, scale)
-            } else {
-                b
-            }
+            let end = names_end_column(width, x0, rtl, f64::from(scale));
+            let right = f32::from(panel) + (end / f64::from(scale)) as f32;
+            let right = right.min(f32::from(b.right())).max(f32::from(b.left()));
+            Bounds::from_corners(b.origin, gpui::point(px(right), b.bottom()))
         }
         None => short_by_a_device_pixel(b, scale),
     }
@@ -556,6 +549,12 @@ impl DateFieldState {
     #[cfg(all(test, feature = "gpui-fast"))]
     pub(super) fn set_today(&mut self, today: fn() -> Date) {
         self.today = today;
+    }
+
+    /// The grid's focus, in a test.
+    #[cfg(test)]
+    pub(super) fn grid_focus(&self) -> &FocusHandle {
+        &self.grid
     }
 
     /// The first date from `date` on, or back where not `forward`, that the
@@ -1564,6 +1563,13 @@ fn navigation(
         .items_center()
         .justify_center()
         .gap(px(GROUP_GAP))
+        // A press on an arrow, the month or the year gives no control the
+        // focus, as KDatePicker's (kde-more.md K330); without this the
+        // calendar's focus trap would take it, as the buttons refuse it. A
+        // control in the row that takes the focus has taken it before.
+        .on_mouse_down(gpui::MouseButton::Left, |_, window, _| {
+            window.prevent_default();
+        })
         .child(group().children(year_back).children(month_back))
         .child(group().child(month).child(year))
         .child(group().children(month_on).children(year_on))
