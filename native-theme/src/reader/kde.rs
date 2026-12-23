@@ -104,10 +104,20 @@ pub(crate) fn read(with_portal_accent: bool) -> Result<SystemSnapshot, Error> {
     if let Some(breezerc) = read_breezerc() {
         breeze_style(&breezerc, &ini, &mut snapshot.overrides);
     }
+    let set = |name: &str| std::env::var_os(name).is_some_and(|value| !value.is_empty());
     lay_session(
         &mut snapshot.overrides,
         crate::detect::session_type().as_deref(),
+        set("WAYLAND_DISPLAY"),
+        set("DISPLAY"),
     );
+    snapshot.overrides.double_click_distance_px = qt_double_click_distance(
+        std::env::var_os(QT_DBL_CLICK_DIST).as_deref(),
+    )
+    .unwrap_or_else(|diagnostic| {
+        snapshot.overrides.diagnostics.push(diagnostic);
+        None
+    });
     let data_dirs = data_dirs();
     let in_use = ini
         .get("General", "ColorScheme")
@@ -629,7 +639,8 @@ fn double_click_interval(ini: &Ini) -> Result<Option<u32>, DiagnosticEntry> {
 /// StartDragDist` in logical pixels, which Plasma's platform theme hands to
 /// Qt (probe Q8, K521, measured: `QStyleHints.startDragDistance()` 2, 5
 /// and 12 at the key's 2, 5 and 12, and 10 with no key; no other key tried
-/// changed it). No key states nothing (the preset's 10 applies). A whole
+/// changed it; K544, measured: 0, 20 and 100 read as written, a list's drag
+/// starting at a move of 1, 21 and 101 px). No key states nothing (the preset's 10 applies). A whole
 /// number from 0 to 2147483647, spaces around it allowed, is read as written,
 /// as KConfig reads a whole number ([`double_click_interval`]). Any other
 /// value states nothing and is reported: one that is no whole number, and a
@@ -651,6 +662,44 @@ fn start_drag_distance(ini: &Ini) -> Result<Option<f32>, DiagnosticEntry> {
         format!("[KDE] StartDragDist {value:?} {why}; the drag distance is not read"),
     ))
 }
+
+/// The environment variable that sets Qt's double-click distance, in logical
+/// pixels (kde-more.md K543, measured: Qt reads `mouseDoubleClickDistance` 12
+/// and 2 at 12 and 2 under Plasma's platform theme, and real presses follow
+/// it; no kdeglobals or `kcminputrc` key tried changes it).
+const QT_DBL_CLICK_DIST: &str = "QT_DBL_CLICK_DIST";
+
+/// The double-click distance `value` of [`QT_DBL_CLICK_DIST`] states: a whole
+/// number from 0 to 2147483647, as written, in logical pixels. Not set
+/// states nothing (the preset's 5 applies). Any other value states nothing
+/// and is reported: one that is no whole number, or past 2147483647, or not
+/// Unicode, whose effect was not measured.
+fn qt_double_click_distance(
+    value: Option<&std::ffi::OsStr>,
+) -> Result<Option<f32>, DiagnosticEntry> {
+    let Some(value) = value else {
+        return Ok(None);
+    };
+    if let Some(px) = value
+        .to_str()
+        .and_then(|text| text.parse::<u32>().ok())
+        .and_then(|px| i32::try_from(px).ok())
+    {
+        return Ok(Some(f64::from(px) as f32));
+    }
+    Err(DiagnosticEntry::new(
+        ENVIRONMENT_SOURCE,
+        format!(
+            "${QT_DBL_CLICK_DIST} {value:?} is not a whole number of pixels from 0 to \
+             2147483647, a distance whose effect was not measured; the double-click distance is \
+             not read"
+        ),
+    ))
+}
+
+/// The source of the diagnostics of an environment variable the reader cannot
+/// read ([`qt_double_click_distance`]).
+const ENVIRONMENT_SOURCE: &str = "environment";
 
 /// The source of the diagnostics of a kdeglobals setting the reader cannot
 /// read ([`double_click_interval`], [`start_drag_distance`], [`unread_values`]).
@@ -1302,10 +1351,19 @@ const SESSION_SOURCE: &str = "session type";
 /// The running session's type `session_type` (`$XDG_SESSION_TYPE`,
 /// [`crate::detect::session_type`]) laid into `overrides`: `x11` and
 /// `wayland` as `kde_x11_session`, where Qt and KWin Wayland place a
-/// submenu differently (K481 to K483). Another type, or none, states
-/// nothing and is reported: the preset then places a submenu as KWin
-/// Wayland does.
-fn lay_session(overrides: &mut SystemOverrides, session_type: Option<&str>) {
+/// submenu differently (K481 to K483). Where the type is `tty` (logind's
+/// for a session started from a console, `startx` among them) or not set,
+/// the displays the session reaches decide: a Wayland display
+/// (`wayland_display`, `$WAYLAND_DISPLAY` set) as `wayland`, else an X
+/// display (`x_display`, `$DISPLAY` set) as `x11`. Another type, or none
+/// with no display, states nothing and is reported: the preset then places
+/// a submenu as KWin Wayland does.
+fn lay_session(
+    overrides: &mut SystemOverrides,
+    session_type: Option<&str>,
+    wayland_display: bool,
+    x_display: bool,
+) {
     let unknown = match session_type {
         Some("x11") => {
             overrides.kde_x11_session = Some(true);
@@ -1315,8 +1373,18 @@ fn lay_session(overrides: &mut SystemOverrides, session_type: Option<&str>) {
             overrides.kde_x11_session = Some(false);
             return;
         }
-        Some(other) => format!("$XDG_SESSION_TYPE {other:?} is neither x11 nor wayland"),
-        None => "$XDG_SESSION_TYPE is not set".to_owned(),
+        Some(other) if other != "tty" => {
+            format!("$XDG_SESSION_TYPE {other:?} is neither x11 nor wayland")
+        }
+        _ if wayland_display || x_display => {
+            overrides.kde_x11_session = Some(!wayland_display);
+            return;
+        }
+        Some(other) => format!(
+            "$XDG_SESSION_TYPE {other:?} is neither x11 nor wayland, and neither \
+             $WAYLAND_DISPLAY nor $DISPLAY is set"
+        ),
+        None => "$XDG_SESSION_TYPE is not set, nor $WAYLAND_DISPLAY or $DISPLAY".to_owned(),
     };
     overrides.diagnostics.push(DiagnosticEntry::new(
         SESSION_SOURCE,
@@ -1603,6 +1671,13 @@ const EMBOLDENED_FACES_READ: std::ops::RangeInclusive<u16> = 300..=600;
 #[cfg(any(test, feature = "system-fonts"))]
 const UNMEASURED_FACE: &str = " (not measured: faces of weight 300 to 600 were read)";
 
+/// The mark of a heavier weight asked of a face heavier than Bold
+/// ([`with_named_face`]): K535 read the Bold face, 700, drawn plain at 800 and
+/// 900; over a face of 701 to 899 nothing was read.
+#[cfg(any(test, feature = "system-fonts"))]
+const UNMEASURED_HEAVY_FACE: &str =
+    " (not measured: the Bold face, 700, was read plain at 800 and 900; no heavier face was read)";
+
 /// `font`, read from `fields`, with the weight (bounded to CSS 100..=900 as
 /// [`font_of`] bounds it), style and width of the face of its family whose
 /// style name is exactly the string's, where the string has one and
@@ -1618,7 +1693,8 @@ const UNMEASURED_FACE: &str = " (not measured: faces of weight 300 to 600 were r
 /// 800 and 900; the italic and the oblique field the same slant over an
 /// upright face, and no second slant over an Italic one). An artificial bold
 /// over a face outside [`EMBOLDENED_FACES_READ`], which no probe read, is
-/// reported marked not measured.
+/// reported marked not measured, and so is a weight asked above a face of 701
+/// to 899, of which no probe read one.
 #[cfg(any(test, feature = "system-fonts"))]
 fn with_named_face(
     mut font: OsFont,
@@ -1646,6 +1722,14 @@ fn with_named_face(
             } else {
                 UNMEASURED_FACE
             }
+        ));
+    }
+    if let Some(asked) = font
+        .weight
+        .filter(|asked| *asked > weight && weight > QFONT_BOLD_WEIGHT)
+    {
+        added.push(format!(
+            "perhaps emboldened artificially, as the string asks weight {asked}{UNMEASURED_HEAVY_FACE}"
         ));
     }
     if let Some(asked) = font

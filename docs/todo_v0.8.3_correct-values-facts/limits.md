@@ -564,7 +564,15 @@ M rows of core round 29 above (class D now), and what Q9 lists as not measured w
 |---|---|---|---|---|---|---|---|---|
 | native-theme src/presets/kde.rs, `breeze_steps` | breezerc's `AnimationSteps` on the digitized fades no probe read | M | K516 and K524 to K527 read the key on a check box's, a field's and a slider handle's fades and a push button's leaving hover and focus line, dark, at scale 1; the preset lays it on every digitized fade (`CONTROL_TRANSITION`'s uses, K49), also a scroll bar's handle, a list's header, a tool button and a spin box's arrows, which no probe read with the key (q9-rows' "Not measured") | native-theme | S | NEW | K516, K524 to K527; the test `breeze_s_digitized_animations_take_breezerc_s_steps`; Run: K524's probe on a scroll bar's handle, a header section, a tool button and a spin box's arrow at `AnimationSteps=5` | 0.8.3 |
 | native-theme src/presets/kde.rs, `seen_busy_motion` | A busy bar's short step durations at a real display's frame rate | M | K532 read Qt Widgets' busy bar at step durations 2 to 30 ms on the offscreen platform, its paints every 15 to 17 ms: the stripes move 28 × 16 / d px a frame, seen as the nearer pair's move; the preset states the period and the direction so seen at 16 ms frames (`BUSY_FRAME_MS`; 5 ms seen as 80 ms, 17 as 272 backwards). A real display's frame rate, which the fold depends on, and Qt Quick's bar at such durations were not read (q9-rows' "Not measured") | native-theme | S | NEW | K532; the test `a_short_busy_step_is_seen_folded_by_breeze_s_frames`; Run: K532's probe on a Plasma session's display (and one of another refresh rate) at 5, 17 and 30 ms, and K531's Qt Quick bar at 5 and 17 ms | 0.8.3 |
-| native-theme src/reader/kde.rs, `with_named_face` | Qt's artificial bold over a face of 601 to 699 or below 300 | M | K480, K518, K519 and K533 to K535 read Qt's artificial bold over faces of 300, 400, 500 and 600; no installed face lies between 601 and 699, and none below 300 was run. The reader reports the bold over such a face by the same rule, marked not measured (`EMBOLDENED_FACES_READ`) | native-theme | S | NEW | K533 to K535; the test `an_unmeasured_artificial_bold_or_slant_is_marked`; Run: K535's probe with a face of 601 to 699 (a variable font's named instance, or one installed for it) and a Thin or ExtraLight face | 0.8.3 |
+| native-theme src/reader/kde.rs, `with_named_face` | Qt's artificial bold over a face of 601 to 699, of 701 to 899 or below 300 | M | K480, K518, K519 and K533 to K535 read Qt's artificial bold over faces of 300, 400, 500 and 600 and the Bold face, 700, plain at 800 and 900; no installed face lies between 601 and 699, and none below 300 or of 701 to 899 was run. The reader reports the bold over such a face by the same rule, marked not measured (`EMBOLDENED_FACES_READ`), and a weight asked above a face of 701 to 899 as perhaps emboldened, marked not measured (`UNMEASURED_HEAVY_FACE`, core round 32) | native-theme | S | NEW | K533 to K535; the test `an_unmeasured_artificial_bold_or_slant_is_marked`; Run: K535's probe with a face of 601 to 699 (a variable font's named instance, or one installed for it), a Thin or ExtraLight face, and an ExtraBold face at 900 | 0.8.3 |
+
+## Probe Q10's answers (core round 32, 2026-12-23)
+
+What core round 32 built from probe Q10 (`kde-measure/batch/q10-rows.md`; K537 to K544): the double-click distance per axis, in logical pixels, and `QT_DBL_CLICK_DIST` read into it (K541 to K543); the drag starting at a move greater than the distance, `StartDragDist` 0, 20 and 100 read as written (K544). What Q10 lists as not measured where the model states a value on it:
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| native-theme src/motion.rs, `UiTimings::double_click_distance_px`, `drag_threshold_px` | The double-click distance at its corner and the drag distance off the horizontal | M | K541 read a double click at (4, 4), (3, 4), (0, 5) and (5, 0) and none at (0, 6) and (6, 0); (5, 5), (5, 6) and (6, 1) were not run, so a limit per axis is the fit, not proved at the corner. K544 read the drag's start for horizontal moves only, so whether a diagonal move is measured per axis, along the axes summed or in a straight line was not read; K542 read scale 2 for horizontal moves only. The fields' docs state a limit per axis and a move greater than the distance | native-theme | S | NEW | K541, K542, K544; the docs of both fields; Run: K541's case `dist diag` at (5, 5), (5, 6), (6, 1) and (1, 6); K544's case `drag` with moves (7, 7), (8, 8), (0, 11) and (11, 0) at the default 10; K542's at scale 2 vertically | 0.8.3 |
 
 ## Counts
 
@@ -575,12 +583,12 @@ it goes with, so it stands in no size column either.
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
 | E | 121 | 70 | 25 | 26 | 13 |
-| M | 33 | 26 | 23 | 2 | 1 |
+| M | 34 | 27 | 24 | 2 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 32 | 29 | 0 | 0 | 0 |
 | D | 60 | 47 | 0 | 0 | 0 |
 | F | 37 | 15 | 0 | 1 | 0 |
-| all | 288 | 187 | 48 | 29 | 14 |
+| all | 289 | 188 | 49 | 29 | 14 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

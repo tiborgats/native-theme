@@ -132,14 +132,19 @@ pub struct UiTimings {
     pub tooltip_linger_ms: Option<u32>,
     /// The double-click interval, in milliseconds.
     pub double_click_ms: Option<u32>,
-    /// The distance a press must move to start a drag, in logical pixels.
+    /// The distance a press must move to start a drag, in logical pixels: a
+    /// move greater than this distance starts one, a move of this distance
+    /// does not (measured on KDE: a move of 1 px starts a drag at 0).
     pub drag_threshold_px: Option<f32>,
     /// How far the pointer may move between the two presses of a double
-    /// click, in logical pixels: a second press at most this far from the
-    /// first, within [`double_click_ms`](Self::double_click_ms), is a double
-    /// click, one farther a click of its own. `None` where no source states
-    /// it: the toolkit's own. Of the bundled presets only `kde-breeze` states
-    /// it: Qt's 5 px, measured on KDE, which no setting changes.
+    /// click, on each axis, in logical pixels: a second press at most this
+    /// far from the first horizontally and at most this far vertically,
+    /// within [`double_click_ms`](Self::double_click_ms), is a double click,
+    /// one farther on either axis a click of its own. `None` where no source
+    /// states it: the toolkit's own. Of the bundled presets only `kde-breeze`
+    /// states it: Qt's 5 px, measured on KDE, which none of the kdeglobals
+    /// and `kcminputrc` keys tried changes; the KDE reader reads Qt's
+    /// `QT_DBL_CLICK_DIST`, which does.
     pub double_click_distance_px: Option<f32>,
     /// The delay before an overlay scroll bar hides, in milliseconds.
     pub scrollbar_auto_hide_ms: Option<u32>,

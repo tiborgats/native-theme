@@ -438,31 +438,46 @@ fn a_negative_animation_factor_is_read_as_zero() {
 /// is reported.
 #[test]
 fn the_session_type_tells_where_a_submenu_opens() {
-    for (session, x11) in [(Some("x11"), Some(true)), (Some("wayland"), Some(false))] {
+    for (session, displays, x11) in [
+        (Some("x11"), [false, false], Some(true)),
+        (Some("wayland"), [false, false], Some(false)),
+        (Some("x11"), [true, false], Some(true)),
+        (Some("wayland"), [false, true], Some(false)),
+        // A `startx` session: logind's `tty`, the X display decides.
+        (Some("tty"), [false, true], Some(true)),
+        (None, [false, true], Some(true)),
+        (Some("tty"), [true, false], Some(false)),
+        (None, [true, true], Some(false)),
+    ] {
         let mut overrides = SystemOverrides::default();
-        lay_session(&mut overrides, session);
-        assert_eq!(overrides.kde_x11_session, x11, "{session:?}");
-        assert!(overrides.diagnostics.is_empty(), "{session:?}");
+        let [wayland, x] = displays;
+        lay_session(&mut overrides, session, wayland, x);
+        assert_eq!(overrides.kde_x11_session, x11, "{session:?} {displays:?}");
+        assert!(overrides.diagnostics.is_empty(), "{session:?} {displays:?}");
     }
-    for (session, message) in [
+    for (session, displays, message) in [
         (
             None,
-            "$XDG_SESSION_TYPE is not set: a submenu opens where KWin Wayland places it \
-             (measured)",
+            [false, false],
+            "$XDG_SESSION_TYPE is not set, nor $WAYLAND_DISPLAY or $DISPLAY: a submenu opens \
+             where KWin Wayland places it (measured)",
         ),
         (
             Some("tty"),
-            "$XDG_SESSION_TYPE \"tty\" is neither x11 nor wayland: a submenu opens where KWin \
-             Wayland places it (measured)",
+            [false, false],
+            "$XDG_SESSION_TYPE \"tty\" is neither x11 nor wayland, and neither $WAYLAND_DISPLAY \
+             nor $DISPLAY is set: a submenu opens where KWin Wayland places it (measured)",
         ),
         (
             Some("X11"),
+            [false, true],
             "$XDG_SESSION_TYPE \"X11\" is neither x11 nor wayland: a submenu opens where KWin \
              Wayland places it (measured)",
         ),
     ] {
         let mut overrides = SystemOverrides::default();
-        lay_session(&mut overrides, session);
+        let [wayland, x] = displays;
+        lay_session(&mut overrides, session, wayland, x);
         assert_eq!(overrides.kde_x11_session, None, "{session:?}");
         assert_eq!(
             overrides.diagnostics,
@@ -470,6 +485,54 @@ fn the_session_type_tells_where_a_submenu_opens() {
             "{session:?}"
         );
     }
+}
+
+/// Probe Q10 (K543): `QT_DBL_CLICK_DIST` sets Qt's double-click distance under Plasma, read as
+/// a whole number of logical pixels; not set states nothing (the preset's 5); any other value
+/// states nothing and is reported.
+#[test]
+fn qt_s_double_click_distance_variable_is_read() {
+    use std::ffi::OsStr;
+    for (value, want) in [
+        (None, None),
+        (Some("12"), Some(12.0)),
+        (Some("2"), Some(2.0)),
+        (Some("0"), Some(0.0)),
+        (Some("2147483647"), Some(2_147_483_647.0)),
+    ] {
+        assert_eq!(
+            qt_double_click_distance(value.map(OsStr::new)),
+            Ok(want),
+            "{value:?}"
+        );
+    }
+    for value in ["-1", "far", " 5", "5.5", "", "2147483648"] {
+        assert_eq!(
+            qt_double_click_distance(Some(OsStr::new(value))),
+            Err(DiagnosticEntry::new(
+                ENVIRONMENT_SOURCE,
+                format!(
+                    "$QT_DBL_CLICK_DIST {value:?} is not a whole number of pixels from 0 to \
+                     2147483647, a distance whose effect was not measured; the double-click \
+                     distance is not read"
+                )
+            )),
+            "{value:?}"
+        );
+    }
+    let resolved = |distance: Option<f32>| {
+        let overrides = SystemOverrides {
+            double_click_distance_px: distance,
+            ..SystemOverrides::default()
+        };
+        crate::preset::Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(overrides)
+            .resolve(&ThemeContext::light())
+            .timings
+            .double_click_distance_px
+    };
+    assert_eq!(resolved(Some(12.0)), Some(12.0));
+    assert_eq!(resolved(None), Some(5.0));
 }
 
 #[test]
@@ -1062,6 +1125,7 @@ fn noto_sans_faces() -> Vec<crate::fonts::NamedFace> {
         ("Italic", 400, FontStyle::Italic),
         ("ExtraLight", 200, FontStyle::Normal),
         ("Book", 650, FontStyle::Normal),
+        ("ExtraBold", 800, FontStyle::Normal),
     ]
     .into_iter()
     .map(|(name, weight, style)| crate::fonts::NamedFace {
@@ -1217,6 +1281,25 @@ fn an_unmeasured_artificial_bold_or_slant_is_marked() {
             "[General] font: Qt draws Noto Sans \"Regular\", weight 400, slanted artificially, \
              as the string asks oblique; the font states the face as it is (K480)"
         ]
+    );
+    assert_eq!(
+        named_face_reports(
+            "Noto Sans,10,-1,5,900,0,0,0,0,0,0,0,0,0,0,1,ExtraBold",
+            FONT_FACE_SOURCE
+        ),
+        [
+            "[General] font: Qt draws Noto Sans \"ExtraBold\", weight 800, perhaps emboldened \
+             artificially, as the string asks weight 900 (not measured: the Bold face, 700, was \
+             read plain at 800 and 900; no heavier face was read); the font states the face as \
+             it is (K480)"
+        ]
+    );
+    assert_eq!(
+        named_face_reports(
+            "Noto Sans,10,-1,5,800,0,0,0,0,0,0,0,0,0,0,1,ExtraBold",
+            FONT_FACE_SOURCE
+        ),
+        Vec::<String>::new()
     );
 }
 

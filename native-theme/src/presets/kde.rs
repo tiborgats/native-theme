@@ -2333,15 +2333,20 @@ const DOUBLE_CLICK_MS: u32 = 400;
 
 /// The distance a press moves to start a drag where the desktop states none.
 // `timings.drag_threshold_px`: kde-more.md K83: 10 px (khintssettings.cpp at plasma-integration
-// v6.8.4); probe Q8 (K521, measured): `startDragDistance` 10 with no `[KDE] StartDragDist`
+// v6.8.4); probe Q8 (K521, measured): `startDragDistance` 10 with no `[KDE] StartDragDist`;
+// probe Q10 (K544, measured): a list's drag starts at a move greater than the distance, 11 px at 10
 const DRAG_THRESHOLD_PX: f32 = 10.0;
 
-/// How far the pointer may move between the presses of a double click.
+/// How far the pointer may move between the presses of a double click, on
+/// each axis, where `QT_DBL_CLICK_DIST` states none.
 // `timings.double_click_distance_px`: probe Q8 (K522, K523, measured): Qt's
 // `mouseDoubleClickDistance` reads 5 under Plasma's platform theme with no key and under each of
 // `[KDE] DoubleClickDistance`, `DoubleClickDist`, `StartDragDist`, `StartDragDistance` and
 // `DndBehavior` at 2, 5 and 12, and no Plasma `.kcfg` names a double-click distance; real presses
-// on a list row 200 ms apart: a double click up to 5 px apart (25 of 25), none from 6 px (0 of 20)
+// on a list row 200 ms apart: a double click up to 5 px apart (25 of 25), none from 6 px (0 of 20);
+// probe Q10 (K541 to K543, measured): a limit per axis ((4, 4) and (0, 5) a double click, (0, 6)
+// and (6, 0) none), in logical pixels (10 device px at scale 2, 11 none), no `kcminputrc` key tried
+// changes it, `QT_DBL_CLICK_DIST` does (the reader's)
 const DOUBLE_CLICK_DISTANCE_PX: f32 = 5.0;
 
 /// The steps Breeze shows its control animations in, where `breezerc` states
@@ -3086,7 +3091,8 @@ fn seen_busy_motion(step_ms: u32) -> (u32, bool) {
     } else {
         (behind, true)
     };
-    // `frame × step / moved` ms, rounded: at most `step_ms` (from 32 ms up `moved` is 16).
+    // `frame × step / moved` ms, rounded: at most 16 × 31 below 32 ms, `step_ms` from 32 up
+    // (where `moved` is 16).
     let period = frame
         .saturating_mul(step)
         .saturating_mul(2)
@@ -6418,7 +6424,9 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             drag_threshold_px: system
                 .and_then(|s| s.drag_threshold_px)
                 .or(Some(DRAG_THRESHOLD_PX)),
-            double_click_distance_px: Some(DOUBLE_CLICK_DISTANCE_PX),
+            double_click_distance_px: system
+                .and_then(|s| s.double_click_distance_px)
+                .or(Some(DOUBLE_CLICK_DISTANCE_PX)),
             scrollbar_auto_hide_ms: None,
             menu_hover_open_ms: Some(MENU_HOVER_OPEN_MS),
             menu_hover_close_ms: Some(MENU_HOVER_CLOSE_MS),

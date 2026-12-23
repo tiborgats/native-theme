@@ -2568,8 +2568,9 @@ mod tests {
         Ok(())
     }
 
-    /// Probe Q8 (K522, K523): the double-click distance is Qt's fixed 5 px on KDE, which no
-    /// setting changes; no other bundled preset states one.
+    /// Probes Q8 and Q10 (K522, K523, K541 to K543): the double-click distance is Qt's 5 px on
+    /// KDE where `QT_DBL_CLICK_DIST` states none, which none of the kdeglobals and `kcminputrc`
+    /// keys tried changes; no other bundled preset states one.
     #[test]
     fn only_kde_breeze_states_the_double_click_distance() {
         for preset in Preset::ALL {

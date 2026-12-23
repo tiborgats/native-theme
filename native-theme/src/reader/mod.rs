@@ -157,6 +157,10 @@ pub struct SystemOverrides {
     /// The distance a press must move to start a drag, in logical pixels
     /// (KDE `[KDE] StartDragDist`).
     pub drag_threshold_px: Option<f32>,
+    /// How far the pointer may move between the two presses of a double
+    /// click, on each axis, in logical pixels (Qt's `QT_DBL_CLICK_DIST`
+    /// under KDE).
+    pub double_click_distance_px: Option<f32>,
     /// The title bar's buttons (GNOME's `button-layout`, KDE's `kwinrc`).
     pub caption_layout: Option<CaptionLayout>, // GNOME button-layout / KDE kwinrc
     /// KDE `kwinrc` `[org.kde.kdecoration2] BorderSizeAuto`, as written;

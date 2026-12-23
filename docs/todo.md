@@ -5759,14 +5759,23 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `a_short_busy_step_is_seen_folded_by_breeze_s_frames`; Run: K532's probe on a Plasma session's
       display (and one of another refresh rate) at 5, 17 and 30 ms, and K531's Qt Quick bar at 5 and 17
       ms; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: Qt's artificial bold over a face of 601 to 699 or below 300)
-      reader/kde.rs, `with_named_face`: K480, K518, K519 and K533 to K535 read the bold over
-      faces of 300, 400, 500 and 600; no installed face lies between 601 and 699, and none below 300 was
-      run. The reader reports the bold over such a face by the same rule, marked not measured. Crate:
-      native-theme; size S; checked: K533 to K535, the test
+- [ ] [measure 0.8.3] (limits, 2026-12-23: Qt's artificial bold over a face of 601 to 699, of 701 to 899 or
+      below 300) reader/kde.rs, `with_named_face`: K480, K518, K519 and K533 to K535 read the bold over
+      faces of 300, 400, 500 and 600 and the Bold face plain at 800 and 900; no installed face lies between
+      601 and 699, and none below 300 or of 701 to 899 was run. The reader reports the bold over such a face
+      by the same rule, marked not measured, and a weight asked above a face of 701 to 899 as perhaps
+      emboldened, marked not measured. Crate: native-theme; size S; checked: K533 to K535, the test
       `an_unmeasured_artificial_bold_or_slant_is_marked`; Run: K535's probe with a face of 601 to 699 (a
-      variable font's named instance, or one installed for it) and a Thin or ExtraLight face; release in the
-      sorting: 0.8.3.
+      variable font's named instance, or one installed for it), a Thin or ExtraLight face, and an ExtraBold
+      face at 900; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: The double-click distance at its corner and the drag distance off
+      the horizontal) motion.rs, `UiTimings::double_click_distance_px`, `drag_threshold_px`: K541 read a
+      double click at (4, 4), (3, 4), (0, 5) and (5, 0) and none at (0, 6) and (6, 0); (5, 5), (5, 6) and
+      (6, 1) were not run, so a limit per axis is the fit, not proved at the corner. K544 read the drag's
+      start for horizontal moves only; K542 read scale 2 for horizontal moves only. Crate: native-theme;
+      size S; checked: K541, K542, K544, the docs of both fields; Run: K541's case `dist diag` at (5, 5),
+      (5, 6), (6, 1) and (1, 6); K544's case `drag` with moves (7, 7), (8, 8), (0, 11) and (11, 0) at the
+      default 10; K542's at scale 2 vertically; release in the sorting: 0.8.3.
 ### Limits: Comments of the readers, watchers and icon code
 
 - [ ] [measure 0.8.4] (limits L230) macos.rs, colours: A pattern colour cannot be converted. Whether any
