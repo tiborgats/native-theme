@@ -1099,10 +1099,10 @@ impl<S: TableSource> TableMirror<S> {
     /// cell, or its row, it moves to and scrolls it into view
     /// ([`TableMirror::reveal`]), a page being the rows of the body the
     /// viewport holds whole from a row's top, the frozen rows left out
-    /// (kde-more.md K274 (1): 5 at 5.72 rows in view). Qt scrolls by whole
-    /// rows, so a page from a view scrolled part of a row is not measured:
-    /// the same count is taken. What the key asked: [`CurrentAct::Leave`] where the table does not
-    /// take it.
+    /// (kde-more.md K274 (1): 5 at 5.72 rows in view), the same count from a
+    /// view scrolled part of a row, where Page Up on the cut top row moves
+    /// nothing and scrolls nothing (probe Q1, KQ-1.9). What the key asked:
+    /// [`CurrentAct::Leave`] where the table does not take it.
     pub(super) fn key(
         table: &mut TableState<Self>,
         key: CurrentKey,

@@ -4023,6 +4023,59 @@ fn the_wait_goes_on_past_a_key_the_table_does_not_keep(base: &mut TestAppContext
     }
 }
 
+/// Probe Q1 (KQ-1.9: a per-pixel `QTableView` of 12 rows, its viewport
+/// 166 for rows 30 high, 5.53 rows, scrolled 7 px): a page from a view
+/// scrolled part of a row is floor(5.53) = 5 rows as from a whole-row
+/// scroll: from the cut top row 0 Page Down reaches 5, then 10; from row 1,
+/// 6; from row 3, 8; Page Up from rows 1 and 3, 0; Page Up on the cut top
+/// row 0 moves nothing and leaves it cut, 7 px scrolled.
+#[gpui::test]
+fn a_page_from_a_view_scrolled_part_of_a_row_is_kq_1_9s(base: &mut TestAppContext) {
+    use gpui_component::table::TableSelection::Row;
+    let mut app = base.clone();
+    let (cx, state) = rows_window_in(&mut app, None, ThemeContext::light(), (Some(12), px(200.)));
+    let (high, view, _) = body_of(cx, &state);
+    assert!(high > 0.0, "the rows were laid");
+    let height = px(200.0 - view + 5.53 * high);
+    for (downs, keys) in [
+        (0, &[("pagedown", 5), ("pagedown", 10)][..]),
+        (0, &[("pageup", 0)][..]),
+        (1, &[("pagedown", 6)][..]),
+        (1, &[("pageup", 0)][..]),
+        (3, &[("pagedown", 8)][..]),
+        (3, &[("pageup", 0)][..]),
+    ] {
+        let mut app = base.clone();
+        let (cx, state) = rows_window_in(&mut app, None, ThemeContext::light(), (Some(12), height));
+        cx.update(|window, cx| gpui::Focusable::focus_handle(state.read(cx), cx).focus(window, cx));
+        for _ in 0..downs {
+            cx.simulate_keystrokes("down");
+        }
+        cx.update(|_, cx| {
+            let scroll = state.read(cx).vertical_scroll_handle.0.borrow();
+            scroll.base_handle.set_offset(gpui::point(px(0.), px(-7.)));
+        });
+        assert_eq!(
+            body_of(cx, &state).2,
+            7.0,
+            "from row {downs}: scrolled 7 px"
+        );
+        for &(key, row) in keys {
+            cx.simulate_keystrokes(key);
+            let (at, selection, _) = shown_rows(cx, &state);
+            let want = if row == downs && downs == 0 {
+                (Some((0, 0)), gpui_component::table::TableSelection::None)
+            } else {
+                (Some((row, 0)), Row(row))
+            };
+            assert_eq!((at, selection), want, "{key} from row {downs}");
+            if row == downs {
+                assert_eq!(body_of(cx, &state).2, 7.0, "{key}: the cut row left cut");
+            }
+        }
+    }
+}
+
 /// K274 (1): 12 rows in a viewport of 5.72 rows' height, row 5 partly in
 /// view: Page Down from (0, 0) goes to (5, 0), the rows wholly in view,
 /// and scrolls by one row, the least that shows it whole; Down onto the

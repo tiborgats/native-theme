@@ -10629,6 +10629,71 @@ fn a_double_click_on_a_list_row_shows_nothing(base: &mut TestAppContext) {
     }
 }
 
+/// Probe Q1 (KQ-1.9: a per-pixel `QListView` scrolled 7 px): Page Up on
+/// the cut top row moves nothing and leaves it cut, and Page Down from it
+/// moves by the whole rows the view fits less one, as from a whole-row
+/// scroll (5 of 6.5 rows there), short of the disabled third row.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn a_lists_page_from_a_cut_top_row_is_kq_1_9s(app: &mut TestAppContext) {
+    let (showcase, mut cx) = cut_basic_list(app);
+    let list = read(&mut cx, &showcase, |this, _| this.basic_list.clone());
+    cx.update(|window, cx| list.read(cx).focus_handle(cx).focus(window, cx));
+    cx.run_until_parked();
+    draw(&mut cx);
+    let state = |cx: &mut VisualTestContext| {
+        read(cx, &showcase, |this, cx| {
+            let list = this.basic_list.read(cx);
+            (
+                list.delegate().current.get().map(|(row, _)| row),
+                list.selected_index().map(|ix| ix.row),
+            )
+        })
+    };
+    cx.simulate_keystrokes("home");
+    read(&mut cx, &showcase, |this, cx| {
+        let handle = this.basic_list.read(cx).scroll_handle().clone();
+        handle.set_offset(gpui::point(px(0.), px(-5.)));
+    });
+    cx.run_until_parked();
+    draw(&mut cx);
+    assert_eq!(state(&mut cx), (Some(0), Some(0)), "home");
+    assert_eq!(
+        basic_list_offset(&mut cx, &showcase),
+        -5.0,
+        "the top row cut"
+    );
+    cx.simulate_keystrokes("pageup");
+    cx.run_until_parked();
+    draw(&mut cx);
+    assert_eq!(state(&mut cx), (Some(0), Some(0)), "pageup");
+    assert_eq!(
+        basic_list_offset(&mut cx, &showcase),
+        -5.0,
+        "the cut row left cut"
+    );
+    let whole = read(&mut cx, &showcase, |this, cx| {
+        use gpui_base::ScrollbarHandle as _;
+        let handle = this.basic_list.read(cx).scroll_handle().clone();
+        let high = f32::from(handle.content_size().height) / 8.0;
+        let view = f32::from(handle.bounds().size.height);
+        (view / high + 1e-3).floor()
+    });
+    assert!(whole >= 2.0, "{whole} rows in view");
+    let page = (whole as usize).saturating_sub(1).max(1);
+    let down = match page {
+        2 => 1,
+        row => row.min(7),
+    };
+    cx.simulate_keystrokes("pagedown");
+    draw(&mut cx);
+    assert_eq!(
+        state(&mut cx),
+        (Some(down), Some(down)),
+        "pagedown by {page}"
+    );
+}
+
 /// What comes between a press on the Basic List's cut first row and the
 /// end of its wait.
 #[cfg(feature = "widgets")]
