@@ -21,9 +21,11 @@ enum Near {
     /// At most this many points from it on each axis: the theme's double-click distance.
     Axes(f32),
     /// Less than this many points from it as a straight line: egui's
-    /// `InputOptions::max_click_dist`, as egui pairs clicks (egui 0.38.0
+    /// `InputOptions::max_click_dist` and the comparison egui pairs clicks by (egui 0.38.0
     /// `src/input_state/mod.rs`, `PointerState::click_count`), where the theme states no
-    /// distance, or one that is negative or not finite (reported where the atlas is built).
+    /// distance, or one that is negative or not finite (reported where the atlas is built). Not
+    /// egui's rule: egui measures from the last click's release and its time, these from the
+    /// press before.
     Straight(f32),
 }
 

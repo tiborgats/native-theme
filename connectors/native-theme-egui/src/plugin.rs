@@ -981,17 +981,23 @@ impl NativeThemePlugin {
 
 /// Whether a move of the pass `input` begins lies farther than `distance` across plus down from
 /// the press it follows, as KDE's drag starts (K565, K566): the press held from the viewport's
-/// last pass (`PointerState::press_origin`) or one of the pass, up to its release.
+/// last pass (`PointerState::press_origin`) or one of the pass, up to its release. Only a move
+/// before any release of the pass counts: the distance the plugin sets holds for the whole pass,
+/// and a press released before such a move, its own moves within the distance across plus down,
+/// keeps its click by egui's straight distance; the later press then starts its drag in the next
+/// pass that moves it.
 fn moves_past(ctx: &Context, input: &egui::RawInput, distance: f32) -> bool {
     let mut origin = ctx.input_for(input.viewport_id, |i| i.pointer.press_origin());
     let mut past = false;
+    let mut released = false;
     for event in &input.events {
         match *event {
             egui::Event::PointerButton { pos, pressed, .. } => {
                 origin = pressed.then_some(pos);
+                released |= !pressed;
             }
             egui::Event::PointerMoved(pos) => {
-                if let Some(at) = origin {
+                if let Some(at) = origin.filter(|_| !released) {
                     past |= (pos.x - at.x).abs() + (pos.y - at.y).abs() > distance;
                 }
             }

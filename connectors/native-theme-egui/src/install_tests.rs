@@ -7184,6 +7184,43 @@ fn a_drag_starts_past_the_distance_across_plus_down() -> TestResult {
     Ok(())
 }
 
+/// Review AA, minor 2: in one pass a press moved within the distance across plus down ((3, 7)
+/// at kde-breeze's 10, 7.62 as a straight line) and released, then a press moved past it: the
+/// first press keeps its click, the pass's distance the theme's.
+#[test]
+fn a_press_released_before_a_drag_in_its_pass_keeps_its_click() -> TestResult {
+    let ctx = egui::Context::default();
+    preset_atlas(Preset::KdeBreeze)?.install(&ctx);
+    let mut run = |time: f64, events: Vec<egui::Event>| {
+        let (mut seen, mut inside) = (None, f32::NAN);
+        let input = egui::RawInput {
+            events,
+            ..at_time(time)
+        };
+        let _ = pass(&ctx, input, |ui| {
+            inside = ui.ctx().options(|o| o.input_options.max_click_dist);
+            let size = egui::vec2(200.0, 40.0);
+            seen = Some(ui.allocate_response(size, egui::Sense::click_and_drag()));
+        });
+        (seen, inside)
+    };
+    let (first, _) = run(0.0, Vec::new());
+    let from = first.ok_or("the widget laid")?.rect.center();
+    let within = from + egui::vec2(3.0, 7.0);
+    let mut events = press_events(PressBy::Mouse, from, true);
+    events.push(egui::Event::PointerMoved(within));
+    events.extend(press_events(PressBy::Mouse, within, false));
+    events.extend(press_events(PressBy::Mouse, from, true));
+    events.push(egui::Event::PointerMoved(from + egui::vec2(12.0, 0.0)));
+    let (response, inside) = run(0.1, events);
+    assert!(
+        response.ok_or("the widget laid")?.clicked(),
+        "the first press clicks"
+    );
+    assert_eq!(inside, 10.0, "the theme's distance");
+    Ok(())
+}
+
 /// A drag distance that is negative or not finite is none: the application's own governs the
 /// pass, and the atlas reports it (`Note::ValueSanitised`).
 #[test]
