@@ -554,6 +554,44 @@ fn the_grid_follows_grid_shown(cx: &mut TestAppContext) {
     }
 }
 
+/// K308: a selected row leaves the grid as it is, focused and not: its cells
+/// keep their lines in `list.grid_color` down their right edges and along
+/// the row, and no border of another colour lies on them.
+#[gpui::test]
+fn a_selected_row_leaves_the_grid_line_as_it_is(cx: &mut TestAppContext) {
+    for focused in [true, false] {
+        let options = PartedOptions {
+            selected_row: Some(1),
+            focused,
+            ..PartedOptions::default()
+        };
+        let (r, cx) = parted_window(cx, |_| {}, options);
+        let grid = crate::hsla(r.list.grid_color);
+        for name in PARTED_CELLS[1] {
+            let cell = bounds(cx, name);
+            assert!(right_line(cx, cell, grid), "focused {focused}: down {name}");
+            assert!(
+                lower_line(cx, cell, grid),
+                "focused {focused}: along {name}"
+            );
+            let others: Vec<_> = quads_within(cx, whole_cell(cell))
+                .into_iter()
+                .filter(|q| q.border_color != grid)
+                .filter(|q| {
+                    let w = q.border_widths;
+                    q.border_color.a > 0.0
+                        && [w.top, w.right, w.bottom, w.left].iter().any(|w| w.0 > 0.0)
+                })
+                .map(|q| (q.bounds, q.border_color))
+                .collect();
+            assert!(
+                others.is_empty(),
+                "focused {focused}: {name} lined {others:?}"
+            );
+        }
+    }
+}
+
 /// Stripes where `list.alternate_rows` is stated `true` alone: not under
 /// kde-breeze (K76), nor where it is unstated.
 #[test]
