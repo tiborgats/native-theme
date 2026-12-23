@@ -629,7 +629,13 @@ type TabClick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// a key press: a click draws none, and clears a keyboard ring on another
 /// tab, since it moves the focus; where it says `FocusTrigger::Always` (ios),
 /// a click focuses and rings the tab. The strip scrolls the tab the focus
-/// moves to into view.
+/// moves to into view. Where the indicator is an underline, it spans the
+/// label's text box and half a pixel more on each side, centred in the tab's
+/// box inset by the label's room, as KDE's in its text rect (kde-more.md
+/// K164, confirmed by K341). A
+/// tab here has no close button and its label is never elided, so neither
+/// of the cases K341 measured besides arises: the text rect a close button
+/// narrows, and the line KDE draws past an elided label into the next tab.
 ///
 /// Right to left ([`LayoutDirection::global`]), the tabs run from the
 /// bar's right edge, each one's `border.padding` sides mirrored and the
