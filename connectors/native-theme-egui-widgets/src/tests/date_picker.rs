@@ -889,8 +889,8 @@ impl Reading {
 /// ground under it in every column, and the rows wholly ground; the columns on a tie of Qt's
 /// doubles too (K386, KF-1.4, K387, P21d), where the fill is Qt's (`native_theme::qt_aliased_rect`); but the
 /// line's columns at 0.2 the head of `date_picker/names.txt` names `?`, the names' ink. The
-/// rows are as high as the calendar lays them under kde-breeze ([`row_height`]), which is KDE's
-/// table's seventh in every reading.
+/// rows are as high as the calendar lays them under kde-breeze in the probes' window
+/// ([`row_height`], [`PROBES_WINDOW`]), which is KDE's table's seventh in every reading.
 #[test]
 fn below_one_the_names_row_lays_kdes_cells() -> TestResult {
     let row = breeze_row()?;
@@ -898,7 +898,7 @@ fn below_one_the_names_row_lays_kdes_cells() -> TestResult {
     let (mut read, mut columns) = (0, 0);
     for (line, _) in readings(Kind::Below) {
         let r = Reading::of(line);
-        let height = row_height(r.scale, row);
+        let height = row_height(r.scale, row, PROBES_WINDOW);
         if height != r.height {
             wrong.push(format!("{line}: rows {height} high, not {}", r.height));
         }
@@ -962,6 +962,82 @@ fn below_one_the_names_row_lays_kdes_cells() -> TestResult {
     Ok(())
 }
 
+/// The logical height of the window the probes read KDE's table in, a picker over a button
+/// (`batch_a7a12_a7.py`'s host; KQ-4.5): every reading's table is [`row_height`]'s in it.
+const PROBES_WINDOW: f64 = 291.0;
+
+/// Below scale 1 KDE's table is seven rows of h + 6 and what its window gains or loses by its
+/// round trip to whole device pixels ([`row_height`]): the eleven readings of the 10 pt table
+/// in the probes' window (KQ-4.5: 167 at 0.2, 0.3 and 0.4, 169 at 0.5 and 0.6, 168 at 0.7,
+/// 0.75, 0.8, 0.9, 1, 1.25 and 1.5), the picker as a window of its own, 237 high, at the 16
+/// scales read below 1, and the 8, 9, 11, 12 and 14 pt tables in the probes' windows of
+/// their fonts at 0.5, 0.75, 1 and 2 (`q4-rows.md`, KQ-4.1 to KQ-4.5).
+#[test]
+fn kdes_table_takes_its_windows_rounding() {
+    let table = |scale: f64, row: f32, window: f64| 7.0 * row_height(scale, row, window);
+    let mut wrong = Vec::new();
+    let mut check = |case: &str, scale: f64, row: f32, window: f64, want: f64| {
+        let got = table(scale, row, window);
+        if (got - want).abs() > 1e-9 {
+            wrong.push(format!("{case} at {scale}: {got}, not {want}"));
+        }
+    };
+    for (scale, want) in [
+        (0.2, 167.0),
+        (0.3, 167.0),
+        (0.4, 167.0),
+        (0.5, 169.0),
+        (0.6, 169.0),
+        (0.7, 168.0),
+        (0.75, 168.0),
+        (0.8, 168.0),
+        (0.9, 168.0),
+        (1.0, 168.0),
+        (1.25, 168.0),
+        (1.5, 168.0),
+    ] {
+        check(
+            "10 pt, the probes' window",
+            scale,
+            24.0,
+            PROBES_WINDOW,
+            want,
+        );
+    }
+    for (scale, want) in [
+        (0.2, 166.0),
+        (0.25, 167.0),
+        (0.3, 168.0),
+        (0.35, 168.0),
+        (0.4, 169.0),
+        (0.45, 169.0),
+        (0.5, 169.0),
+        (0.55, 167.0),
+        (0.6, 168.0),
+        (0.65, 168.0),
+        (0.7, 168.0),
+        (0.75, 168.0),
+        (0.8, 169.0),
+        (0.85, 167.0),
+        (0.9, 168.0),
+        (0.95, 168.0),
+    ] {
+        check("10 pt, the picker alone", scale, 24.0, 237.0, want);
+    }
+    for (points, row, window, wants) in [
+        ("8 pt", 21.0, 264.0, [147.0, 147.0, 147.0, 147.0]),
+        ("9 pt", 22.0, 274.0, [154.0, 155.0, 154.0, 154.0]),
+        ("11 pt", 26.0, 313.0, [183.0, 182.0, 182.0, 182.0]),
+        ("12 pt", 28.0, 330.0, [196.0, 197.0, 196.0, 196.0]),
+        ("14 pt", 32.0, 370.0, [224.0, 225.0, 224.0, 224.0]),
+    ] {
+        for (scale, want) in [0.5, 0.75, 1.0, 2.0].into_iter().zip(wants) {
+            check(points, scale, row, window, want);
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 /// The height of the rows the calendar lays its days in at scale 1 under kde-breeze.
 fn breeze_row() -> Result<f32, String> {
     let picker = Picker::of(installed_still(&breeze()), TODAY, |picker| picker);
@@ -971,7 +1047,7 @@ fn breeze_row() -> Result<f32, String> {
 
 /// The sixteen columns of the review of round 2 (`reviews/egui-cal-2-review.md`, item 1) that
 /// Qt's fill decides by the rows' height: at the height the calendar lays below 1 under
-/// kde-breeze ([`row_height`]) each holds what KDE's holds in every reading of it, and at the
+/// kde-breeze in the probes' window ([`row_height`], [`PROBES_WINDOW`]) each holds what KDE's holds in every reading of it, and at the
 /// calendar's own rows of 1 none does: 0.5 W 294 at x0 0, 2, 4, 6 and 8, columns 20 to 24,
 /// both ways; 0.3 W 296 at 0, column 88, the ground and the line, both ways; 0.5 right to left
 /// W 286 at 0, column 142, and W 292 at 0, column 145.
@@ -1021,7 +1097,10 @@ fn the_rows_height_decides_kdes_tie_columns() -> TestResult {
                 let layers = names_below_one(scale, width, left, r.top, height, rtl);
                 laid(&layers, column, read.row)[if line { 2 } else { 1 }]
             };
-            let (kdes, own) = (share(row_height(scale, row)), share(f64::from(row)));
+            let (kdes, own) = (
+                share(row_height(scale, row, PROBES_WINDOW)),
+                share(f64::from(row)),
+            );
             if (kdes - want[0]).abs() > 0.02 || (own - want[0]).abs() <= 0.02 {
                 wrong.push(format!(
                     "{case}: {kdes:.3} at KDE's height, {own:.3} at {row}, KDE {want:?}"
@@ -1036,8 +1115,9 @@ fn the_rows_height_decides_kdes_tie_columns() -> TestResult {
 /// Below scale 1 the calendar paints its names' row as the layers of [`names_below_one`] say,
 /// in their order, each on its whole device pixels from the popup panel's corner, in the names'
 /// ground or the line at the layer's alpha, for the table it lays out, its rows as high as
-/// [`row_height`] says, both ways, at scales from 0.9 to 0.3; and what the layers leave of the
-/// row is the view's ground.
+/// [`row_height`] says in the popup that holds them, its height with the rows at their own
+/// (KQ-4.2), both ways, at scales from 0.9 to 0.3; and what the layers leave of the row is the
+/// view's ground.
 #[test]
 fn below_one_the_calendar_paints_the_names_layers() -> TestResult {
     use native_theme_egui::native_theme::MotionPreference;
@@ -1077,7 +1157,10 @@ fn below_one_the_calendar_paints_the_names_layers() -> TestResult {
                 .min_by(|a, b| a.area().total_cmp(&b.area()))
                 .ok_or(format!("no panel at {ppp}, {rtl}"))?;
             let scale: f64 = ppp.to_string().parse()?;
-            let height = row_height(scale, at_one);
+            // the popup's height with its rows at their own height, the window's that holds the
+            // table (KQ-4.2)
+            let window = panel.height() + 7.0 * (at_one - monday.height());
+            let height = row_height(scale, at_one, f64::from(window));
             if (f64::from(monday.height()) - height).abs() > 1e-4 {
                 wrong.push(format!(
                     "{rtl} at {ppp}: rows {monday:?}, not {height} high"

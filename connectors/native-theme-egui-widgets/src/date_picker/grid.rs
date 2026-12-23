@@ -27,32 +27,24 @@ const BOLD: u16 = 700;
 /// The pen of the line under the names, in logical pixels, which a cell's contents leave free at
 /// its right and bottom (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K242).
 const PEN: f32 = 1.0;
-/// The scales below 1 at which the probes read the height of KDE's table (`KDateTable` in its
-/// popup at its own size, Qt 6.12.1, Breeze 6.8.4 at its default font; kde-more.md K382 to
-/// K387, K400: each reading's table, the H of `src/tests/date_picker/names.txt`), and that
-/// height in logical pixels in the same order ([`KDE_TABLES`]).
-const KDE_SCALES: [f64; 9] = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.75, 0.8, 0.9];
-/// KDE's table at each of [`KDE_SCALES`].
-const KDE_TABLES: [u8; 9] = [167, 167, 167, 169, 169, 168, 168, 168, 168];
-/// KDE's table at 1, 1.25 and 1.5, the same font: seven rows 24 high (the probes' outputs at
-/// those scales, `out_p10_ends_*_x1*`).
-const KDE_TABLE_AT_ONE: u8 = 168;
-
-/// The height of each row of the grid at the scale `scale`, the theme's rows being `row` high:
-/// below 1, where the probes read KDE's table at that scale and the theme's rows are as high as
-/// KDE's at 1 ([`KDE_TABLE_AT_ONE`]), a seventh of KDE's table there; else `row`. At a scale
-/// the probes did not read, or with rows of another height, KDE's table was not measured.
-pub(crate) fn row_height(scale: f64, row: f32) -> f64 {
-    let rows = (WEEKS + 1) as f64;
-    let own = f64::from(row);
-    if own * rows != f64::from(KDE_TABLE_AT_ONE) {
-        return own;
+/// The height of each row of the grid at the scale `scale`, the theme's rows being `row` high,
+/// in a popup `window` high where its table is at its own height, as Qt lays `KDateTable` (probe
+/// Q4, KQ-4.1 to KQ-4.4, 264 runs at 22 scales and six fonts): the table's own height is its
+/// seven rows, 7 (h + 6) with h the font's height, which the theme's rows are (kde-breeze's
+/// `calendar.cell_min_height`); the window that holds it is round(s × window) device pixels
+/// high, so round(device / s) logical, both rounded half up; the table takes all that the
+/// window has over or under `window`, and its rows each a seventh of it. At 1 and above `row`:
+/// there the table is its own height in every run (KQ-4.3), the round trip giving Qt's whole
+/// logical window back, where egui's popup, laid on whole device pixels, need not be whole
+/// logical pixels high.
+pub(crate) fn row_height(scale: f64, row: f32, window: f64) -> f64 {
+    if scale >= 1.0 {
+        return f64::from(row);
     }
-    KDE_SCALES
-        .iter()
-        .zip(KDE_TABLES)
-        .find(|(at, _)| **at == scale)
-        .map_or(own, |(_, table)| f64::from(table) / rows)
+    let rows = (WEEKS + 1) as f64;
+    let device = (scale * window).round();
+    let laid = (device / scale).round();
+    (rows * f64::from(row) + laid - window) / rows
 }
 
 /// The cells of a names' row `width` wide, each one's place from the table's left edge, column
@@ -397,6 +389,10 @@ pub(super) struct Look {
     refused: Option<(Highlight, Highlight)>,
     margin: Margin,
     row: f32,
+    /// Whether the theme states the rows' height (`calendar.cell_min_height`), KDE's
+    /// `KDateTable`'s, whose table takes what its window gains or loses below scale 1
+    /// ([`row_height`]).
+    stated_row: bool,
     extra: Option<f32>,
     rtl: bool,
 }
@@ -516,6 +512,7 @@ impl Look {
             refused,
             margin,
             row: stated_row.map_or(own_row, |row| row.max(line)),
+            stated_row: stated_row.is_some(),
             extra: r
                 .and_then(|r| r.calendar.cell_extra_width)
                 .and_then(scope::length),
@@ -538,6 +535,21 @@ impl Look {
         egui::vec2(column.max(self.day.size(ui, "88").x), self.row)
     }
 
+    /// The grid's own height, its seven rows at their height.
+    pub(super) fn height(&self) -> f32 {
+        WEEKS.saturating_add(1) as f32 * self.row
+    }
+
+    /// The height of each row at `pixels_per_point` in a popup `window` high where the grid is
+    /// at its own height: where the theme states the rows' height, Qt's ([`row_height`]);
+    /// else, or before the popup's height is known, the rows' own.
+    fn row_height(&self, pixels_per_point: f32, window: Option<f32>) -> f64 {
+        match window.filter(|_| self.stated_row) {
+            Some(window) => row_height(device_scale(pixels_per_point), self.row, f64::from(window)),
+            None => f64::from(self.row),
+        }
+    }
+
     /// The colour of `date`'s text in the month of `shown`, `known` telling the days that can be
     /// chosen.
     fn color(&self, date: Date, shown: Date, today: Option<Date>, known: bool) -> egui::Color32 {
@@ -557,7 +569,7 @@ impl Look {
 
     /// The row of names over `rect`, the first column's day `first`, the days `free` in the
     /// holiday colour.
-    fn paint_names(&self, ui: &egui::Ui, rect: egui::Rect, month: &Month<'_>) {
+    fn paint_names(&self, ui: &egui::Ui, rect: egui::Rect, month: &Month<'_>, height: f64) {
         let painter = ui.painter();
         let none = egui::CornerRadius::ZERO;
         // what the names' ground and the line leave of the row is the view's ground, as the
@@ -578,7 +590,6 @@ impl Look {
         let mut line = None;
         if scale < 1.0 {
             let top = f64::from(rect.top().round() - panel.y.round());
-            let height = row_height(scale, self.row);
             for layer in names_below_one(scale, width, left, top, height, self.rtl) {
                 let place = egui::Rect::from_min_max(
                     egui::pos2(
@@ -727,18 +738,19 @@ pub(super) enum Act {
     Accept(Date),
 }
 
-/// The grid `id` of `month`, as wide as `width`.
+/// The grid `id` of `month`, as wide as `width`, in a popup `window` high where the grid is at
+/// its own height ([`Look::height`]).
 pub(super) fn show(
     ui: &mut egui::Ui,
     id: egui::Id,
     look: &Look,
     month: &Month<'_>,
-    width: f32,
+    (width, window): (f32, Option<f32>),
 ) -> Option<Act> {
     let mut act = keys(ui, id, month);
     let rows = WEEKS.saturating_add(1) as f32;
-    // below scale 1 the rows of KDE's table where the probes read it
-    let height = row_height(device_scale(ui.pixels_per_point()), look.row) as f32;
+    let exact = look.row_height(ui.pixels_per_point(), window);
+    let height = exact as f32;
     let (_, rect) = ui.allocate_space(egui::vec2(width, rows * height));
     let grid = ui.interact(rect, id, egui::Sense::focusable_noninteractive());
     let _ = ui.ctx().accesskit_node_builder(id, |node| {
@@ -765,7 +777,7 @@ pub(super) fn show(
     let days = egui::Rect::from_min_max(row(1).min, rect.max);
     ui.painter()
         .rect_filled(days, egui::CornerRadius::ZERO, look.ground);
-    look.paint_names(ui, row(0), month);
+    look.paint_names(ui, row(0), month, exact);
     let dates = dates(month.shown, month.first);
     for (week, dates) in dates.chunks(COLUMNS).enumerate() {
         for (column, date) in dates.iter().enumerate() {

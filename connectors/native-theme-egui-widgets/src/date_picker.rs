@@ -275,6 +275,11 @@ struct State {
     /// The drop-down of the weeks.
     weeks: Option<egui::Id>,
     widths: Widths,
+    /// What the popup holds besides the days' grid: its height less the grid's, in the pass
+    /// before; `None` before the popup was laid.
+    around: Option<f32>,
+    /// The height the days' grid took in this pass.
+    table: f32,
     /// The pass that last showed the button.
     pass: u64,
 }
@@ -441,6 +446,13 @@ impl DatePickerButton<'_> {
             parts.show(ui, shown, fresh, state)
         });
         let inner = inner?;
+        // the popup's height with its grid at the grid's own height is the window's that holds
+        // KDE's table (KQ-4.2)
+        let around = inner.response.rect.height() - state.table;
+        if state.around != Some(around) {
+            state.around = Some(around);
+            ctx.request_discard("the date picker's popup took another height");
+        }
         let elsewhere = inner.response.clicked_elsewhere();
         let escaped = ctx.input(|i| i.key_pressed(egui::Key::Escape));
         let left = !fresh && !covered && (elsewhere || escaped);
@@ -494,7 +506,11 @@ impl Parts<'_, '_> {
             words: &*picker.format,
         };
         let mut taken = None;
-        match grid::show(ui, grid, &self.look, &month, width) {
+        let window = state.around.map(|around| around + self.look.height());
+        let top = ui.cursor().top();
+        let act = grid::show(ui, grid, &self.look, &month, (width, window));
+        state.table = ui.cursor().top() - top;
+        match act {
             Some(Act::Move(to)) => date = to,
             Some(Act::Accept(day)) => taken = Some(day),
             None => {}

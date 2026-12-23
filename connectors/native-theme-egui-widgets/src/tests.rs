@@ -2825,31 +2825,19 @@ fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
 
 /// The literals T6 allows only as the value of one named constant, each with its file, in that
 /// order: the advances of an "x" an empty drop-down takes (`combo_box::EMPTY_TEXT`), the
-/// calendar's gap, twelve months, bold weight, seven days and six weeks, and the scales below 1
-/// at which the probes read KDE's table, its heights there and at 1 (`date_picker`), Qt's mitre
-/// limit (`marks::MITRE_LIMIT`), egui's separator room
+/// calendar's gap, twelve months, bold weight, seven days and six weeks (`date_picker`), Qt's
+/// mitre limit (`marks::MITRE_LIMIT`), egui's separator room
 /// (`menu::EGUI_SEPARATOR_SPACING`), egui's least width of a progress bar
 /// (`progress_bar::EGUI_PROGRESS_BAR_FLOOR`), the percent in a whole (`progress_bar::WHOLE`),
 /// the spin box's ten steps (`spin_box::PAGE`), the reach from zero from which it reads group
 /// separators (`spin_box::numbers::GROUPED_FROM`), and egui_extras' allowance for a column
 /// narrower than its cells used (`table::resize::MAX_SHRINKAGE_PER_FRAME`).
-const NAMED_LITERALS: [(&str, &str, &str); 16] = [
+const NAMED_LITERALS: [(&str, &str, &str); 13] = [
     ("combo_box.rs", "EMPTY_TEXT: f32", "7.0"),
     ("date_picker.rs", "GROUP_GAP: f32", "6.0"),
     ("date_picker.rs", "MONTHS: usize", "12"),
     ("date_picker/grid.rs", "BOLD: u16", "700"),
     ("date_picker/grid.rs", "COLUMNS: usize", "7"),
-    (
-        "date_picker/grid.rs",
-        "KDE_SCALES: [f64; 9]",
-        "[0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.75, 0.8, 0.9]",
-    ),
-    (
-        "date_picker/grid.rs",
-        "KDE_TABLES: [u8; 9]",
-        "[167, 167, 167, 169, 169, 168, 168, 168, 168]",
-    ),
-    ("date_picker/grid.rs", "KDE_TABLE_AT_ONE: u8", "168"),
     ("date_picker/grid.rs", "WEEKS: usize", "6"),
     ("marks.rs", "MITRE_LIMIT: f32", "2.0"),
     ("menu.rs", "EGUI_SEPARATOR_SPACING: f32", "6.0"),
