@@ -11,6 +11,27 @@
 //! and 9.2); and from the probes' recordings of Breeze
 //! under Qt 6.12.1 (H4 (a), G1, P21c) and the descriptions' vectors alone. No code taken from
 //! Qt.
+//!
+//! # A frame in Qt's order
+//!
+//! A Breeze frame is one `drawRoundedRect` (its path [`QtPath::rounded_box`] in
+//! [`QtBoxPath::TopClockwise`], or [`QtPath::rounded_rect`]) with a brush and a pen, and Qt lays
+//! it so, as section G of the path fill description's second part checks on every listed pixel
+//! of G9's and G7's grabs:
+//!
+//! 1. the clip: the system's rectangles met with a painter clip path, which is whole pixels where
+//!    it is a rectangle ([`crate::qt_clip_rect`]); the rasterisers take the clip's bounding box;
+//! 2. the brush, one pass of [`crate::qt_fill_path`]'s coverage (a rectangle's by
+//!    [`crate::qt_fill_rect`]);
+//! 3. the pen, its passes in the path's order ([`qt_pen_path`], either drawer by the scale);
+//! 4. each pass under a clip path that is not a rectangle scaled by its coverage
+//!    ([`crate::qt_clip_coverage`]); a colour of alpha 0 ([`qt_raster_source8`] all zeros) lays
+//!    nothing;
+//! 5. over an opaque ground, each pass in turn in its own colour ([`qt_raster_composite`]).
+//!
+//! The crate gives these steps and no call that does all five: a connector that hands its
+//! toolkit translucent layers needs the brush's and the pen's coverages apart, and one that knows
+//! its ground lays the passes itself.
 
 use std::collections::BTreeMap;
 
