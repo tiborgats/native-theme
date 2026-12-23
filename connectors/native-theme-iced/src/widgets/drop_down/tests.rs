@@ -2389,8 +2389,9 @@ fn a_room_narrower_than_the_padding_is_reported_where_no_column_is_known() -> Te
 /// (K132-cont: 150 wide is 113 device pixels at 0.75), where a child's span
 /// would end one short at 0.75 from x 9 (r(s × x + s × width) = 119).
 /// At 0.5 Qt's pen on the panel's first and last pixel is 2 steps from the
-/// shadow beside it, so there the pixels beside the line differ from it by
-/// more than 1 step, elsewhere by more than 4.
+/// shadow beside it, so there the pixels outside the line differ from it by
+/// more than 1 step; those inside it, and at the other scales those outside
+/// it, by more than 4.
 #[test]
 fn below_one_the_lists_panel_is_laid_as_a_window() -> TestResult {
     let r = kde();
@@ -2421,8 +2422,13 @@ fn below_one_the_lists_panel_is_laid_as_a_window() -> TestResult {
             near(at(last), line, 1.0),
             "at {scale}: the line on {first} and {last}"
         );
-        let apart = if scale > 0.5 { 4.0 } else { 1.0 };
-        for beside in [first - 1, first + 1, last - 1, last + 1] {
+        let outside = if scale > 0.5 { 4.0 } else { 1.0 };
+        for (beside, apart) in [
+            (first - 1, outside),
+            (first + 1, 4.0),
+            (last - 1, 4.0),
+            (last + 1, outside),
+        ] {
             assert!(
                 !near(at(beside), line, apart),
                 "at {scale}: {beside} not the line: {:?}, the line {line:?}",
