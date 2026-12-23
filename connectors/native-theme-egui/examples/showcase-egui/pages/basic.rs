@@ -2233,7 +2233,8 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
     // a key chose selected and given egui's focus, egui's own move of the focus by an arrow
     // called off
     let keyed = if state.basic_list_focused {
-        list_keys(ui, &mut state.basic_list_current, state.basic_list_page)
+        let page = state.basic_list_page;
+        list_keys(ui, &mut state.basic_list_current, page, LIST_DISABLED)
     } else {
         None
     };
@@ -2493,10 +2494,10 @@ fn show_whole(ui: &egui::Ui, rect: egui::Rect) {
     ui.scroll_with_delta_animation(egui::vec2(0.0, delta), ui.style().scroll_animation);
 }
 
-/// The nearest row to `target` that is not the list's disabled row, from `target` back toward
+/// The nearest row to `target` that is not the disabled row `dead`, from `target` back toward
 /// `from`, `from` left out; none where there is none.
-fn short_of(target: usize, from: usize) -> Option<usize> {
-    let enabled = |row: &usize| *row != LIST_DISABLED;
+fn short_of(target: usize, from: usize, dead: usize) -> Option<usize> {
+    let enabled = |row: &usize| *row != dead;
     if target > from {
         (from.saturating_add(1)..=target).rev().find(enabled)
     } else {
@@ -2514,14 +2515,21 @@ fn short_of(target: usize, from: usize) -> Option<usize> {
 /// each choosing the row it leaves current; with Ctrl each key reaches the row it reaches
 /// without and turns that row's selection over, as a row-selecting table does (the design
 /// ruling's T6): Ctrl+Space on the current row (kde-more.md K273 (4)), Ctrl+Down and Ctrl+Up
-/// onto another row, which they select (K277), and Ctrl with PageDown, PageUp, Home or End, not
-/// measured in a list, by the same rule; at an edge a key changes nothing. With no current item
-/// every moving key makes the first row that is not disabled current and chooses it (K277), Left
-/// and Right too, with Ctrl (K293) and without (not measured, by the same rule), and Space and
-/// Ctrl+Space do nothing. The keys act in the order they were pressed; one with Alt or
-/// the Mac's Command held is left to the application; Shift, not measured, is ignored. The row
-/// the last key chose, and whether Ctrl was held for it.
-fn list_keys(ui: &egui::Ui, current: &mut Option<usize>, page: usize) -> Option<(usize, bool)> {
+/// onto another row, which they select (K277), and Ctrl with PageDown, PageUp, Home or End onto
+/// another row, not measured in a list, by the same rule; at an edge a key changes nothing. With
+/// no current item every moving key makes the first row that is not disabled current and chooses
+/// it (K277), Left and Right too, with Ctrl (K293) and without, and Ctrl+PageUp and Ctrl+PageDown
+/// as the plain ones (the probe row KP-2: the second row where the first is disabled), and Space
+/// and Ctrl+Space do nothing. The keys act in the order they were pressed; one with Alt or the
+/// Mac's Command held is left to the application; Shift, not measured, is ignored. `dead` is the
+/// list's disabled row ([`LIST_DISABLED`]). The row the last key chose, and whether Ctrl was held
+/// for it.
+pub(crate) fn list_keys(
+    ui: &egui::Ui,
+    current: &mut Option<usize>,
+    page: usize,
+    dead: usize,
+) -> Option<(usize, bool)> {
     use egui::Key;
     let last = LIST_ROWS.saturating_sub(1);
     // Left and Right only with no current item: they then make the first row current
@@ -2555,7 +2563,7 @@ fn list_keys(ui: &egui::Ui, current: &mut Option<usize>, page: usize) -> Option<
         ui.memory_mut(|memory| memory.move_focus(egui::FocusDirection::None));
     }
     let mut chosen = None;
-    let enabled = |row: &usize| *row != LIST_DISABLED;
+    let enabled = |row: &usize| *row != dead;
     let page = page.max(1);
     for (key, ctrl) in keys {
         let to = match (*current, key) {
@@ -2563,10 +2571,10 @@ fn list_keys(ui: &egui::Ui, current: &mut Option<usize>, page: usize) -> Option<
             (None, _) => (0..=last).find(enabled),
             (Some(row), Key::ArrowDown) => (row.saturating_add(1)..=last).find(enabled),
             (Some(row), Key::ArrowUp) => (0..row).rev().find(enabled),
-            (Some(row), Key::PageDown) => short_of(row.saturating_add(page).min(last), row),
-            (Some(row), Key::PageUp) => short_of(row.saturating_sub(page), row),
-            (Some(row), Key::Home) => short_of(0, row),
-            (Some(row), Key::End) => short_of(last, row),
+            (Some(row), Key::PageDown) => short_of(row.saturating_add(page).min(last), row, dead),
+            (Some(row), Key::PageUp) => short_of(row.saturating_sub(page), row, dead),
+            (Some(row), Key::Home) => short_of(0, row, dead),
+            (Some(row), Key::End) => short_of(last, row, dead),
             (Some(row), _) => Some(row).filter(enabled),
         };
         let Some(to) = to else {

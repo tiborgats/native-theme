@@ -3358,6 +3358,50 @@ fn the_lists_left_right_and_other_presses_act_as_measured() -> Result<(), String
     Ok(())
 }
 
+/// The design ruling on probes P1 to P8, P2 (the probe row KP-2): with no current item, Left,
+/// Right, Ctrl+PageUp, Ctrl+PageDown, PageUp, PageDown, Down and Ctrl+Down each make the first row
+/// that is not disabled current and choose it, row 0 where it is enabled, row 1 where it is the
+/// disabled one, Ctrl reported with the Ctrl keys (the showcase's own list has its third row
+/// disabled, so `list_keys` is run with the first disabled too).
+#[test]
+fn the_lists_eight_keys_with_no_current_item_choose_the_first_enabled_row() {
+    use egui::{Key, Modifiers};
+    let ctx = egui::Context::default();
+    for (dead, first) in [(crate::pages::basic::LIST_DISABLED, 0), (0, 1)] {
+        assert_ne!(dead, first, "the first enabled row is not the disabled one");
+        for (held, key) in [
+            (Modifiers::NONE, Key::ArrowLeft),
+            (Modifiers::NONE, Key::ArrowRight),
+            (Modifiers::CTRL, Key::PageUp),
+            (Modifiers::CTRL, Key::PageDown),
+            (Modifiers::NONE, Key::PageUp),
+            (Modifiers::NONE, Key::PageDown),
+            (Modifiers::NONE, Key::ArrowDown),
+            (Modifiers::CTRL, Key::ArrowDown),
+        ] {
+            let mut input = egui::RawInput::default();
+            input.events.push(egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: held,
+            });
+            let mut current = None;
+            let mut chosen = None;
+            let mut out = ctx.run_ui(input, |ui| {
+                chosen = crate::pages::basic::list_keys(ui, &mut current, 2, dead);
+            });
+            out.textures_delta.clear();
+            assert_eq!(
+                (current, chosen),
+                (Some(first), Some((first, held.ctrl))),
+                "row {dead} disabled, {held:?} {key:?}"
+            );
+        }
+    }
+}
+
 /// [`open_page`], then `preset` installed through the Theme row's path (`App::install`), on any
 /// platform: `--theme` takes this platform's presets alone (`cli::theme_key`). The mode is
 /// `theme`'s first, as the side panel's mode row sets it: an install sets the mode's theme
