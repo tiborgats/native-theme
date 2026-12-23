@@ -259,6 +259,69 @@ fn a_sliders_thumb_ends_its_fill_under_its_line(cx: &mut TestAppContext) {
     }
 }
 
+/// A theme that states the thumb's line, as kde-breeze does, and fades a
+/// disabled slider by `slider.disabled_opacity` below 1, fades the thumb
+/// drawn as its part with the rest: its fill and its line over the filled
+/// rail, faded over the window, as the rail and its fill are.
+#[gpui::test]
+fn a_disabled_framed_thumb_fades_with_the_slider(cx: &mut TestAppContext) {
+    let opacity = 0.5;
+    let edit = move |r: &mut native_theme::ResolvedTheme| r.slider.disabled_opacity = Some(opacity);
+    for ctx in contexts() {
+        let mut r = preset_resolved(Preset::KdeBreeze, &ctx);
+        edit(&mut r);
+        let state =
+            cx.update(|cx| cx.new(|_| gpui_base::slider::SliderState::new().default_value(50.)));
+        let s = state.clone();
+        let cx = window_with_resolved(
+            cx,
+            Preset::KdeBreeze,
+            ctx.clone(),
+            edit,
+            Box::new(move |_, _| {
+                div()
+                    .w(px(200.))
+                    .child(Slider::new(&s).disabled(true))
+                    .into_any_element()
+            }),
+        );
+        redraw(cx);
+        let look = SliderLook::of(&r, true).expect("kde-breeze's slider");
+        let ground = ground_of(&r).expect("kde-breeze states the window's background");
+        assert_eq!(look.opacity, opacity);
+        let under = over(over(ground, look.track), look.fill);
+        let part = r.slider.thumb(WidgetState::DISABLED);
+        let fill = fill_of(&part, "part").ok().flatten();
+        let line = stroke_sides_of(&part, "part")
+            .ok()
+            .and_then(|sides| sides[0]);
+        let (Some(fill), Some((line, _))) = (fill, line) else {
+            panic!("kde-breeze states the disabled thumb's fill and line");
+        };
+        let (fill, line) = (
+            faded(ground, under, fill, opacity),
+            faded(ground, under, line, opacity),
+        );
+        let thumb = bounds(cx, "native-slider-thumb");
+        let quads = super::button::quads_within(cx, thumb);
+        let what = format!("{:?}", ctx.scheme);
+        assert!(
+            quads.iter().any(|q| q
+                .background
+                .as_solid()
+                .is_some_and(|c| super::button::same(c, fill))),
+            "{what}: the fill faded: {quads:?}"
+        );
+        assert!(
+            quads
+                .iter()
+                .any(|q| q.border_widths.top.0 > 0. && super::button::same(q.border_color, line)),
+            "{what}: the line faded: {quads:?}"
+        );
+        drop(state);
+    }
+}
+
 /// kde-breeze's selected tab with its top side's line all round: kde-breeze
 /// states none at its bottom, a tab open to its page (K249), which a
 /// [`PartFrame`](crate::widgets::PartFrame) does not draw beside round

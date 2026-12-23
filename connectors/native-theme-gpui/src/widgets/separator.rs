@@ -6,7 +6,7 @@ use gpui::{
 };
 use gpui_component::StyledExt as _;
 
-use super::frame::thin_pen;
+use super::table_parts::thin_share;
 use super::{ThemeSource, finite, length};
 use crate::{Mapped, hsla};
 
@@ -114,9 +114,7 @@ impl RenderOnce for Separator {
         let scale = window.scale_factor();
         let device_pixel = px(1.0 / scale);
         let thickness = look.width.max(device_pixel);
-        let color = thin_pen(0.0, 0.0, f32::from(look.width), scale)
-            .filter(|_| scale < 1.0)
-            .map_or(look.color, |pen| pen.colour(look.color));
+        let color = thin_share(look.color, f32::from(look.width), scale);
         let line = div().flex_none().bg(color);
         match self.axis {
             Axis::Horizontal => line.w_full().h(thickness),

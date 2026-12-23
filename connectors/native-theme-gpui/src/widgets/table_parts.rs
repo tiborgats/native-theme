@@ -1032,11 +1032,9 @@ impl RenderOnce for TableCell {
 /// last logical column, the empty area's beyond the last section on floor(s
 /// × x), x its first, the last section drawing none, 28 of 28; kde-more.md
 /// K163; probe F5, the ruling on scales below 1, its third amendment, item
-/// 5; probe H, KH-2.1); else `colour`.
+/// 5; probe H, KH-2.1) and a `Separator` (K239); else `colour`.
 pub(super) fn thin_share(colour: Hsla, width: f32, scale: f32) -> Hsla {
-    thin_pen(0.0, 0.0, width, scale)
-        .filter(|_| scale < 1.0)
-        .map_or(colour, |pen| pen.colour(colour))
+    thin_pen(0.0, 0.0, width, scale).map_or(colour, |pen| pen.colour(colour))
 }
 
 /// Below scale 1, right to left, the device column a section's separator
@@ -1075,7 +1073,7 @@ pub(super) fn grid_line(whole: Bounds<Pixels>, rtl: bool, scale: f32) -> (Bounds
     } else {
         f32::from(whole.right()) - GRID_LINE
     };
-    match thin_pen(0.0, column + GRID_LINE / 2.0, GRID_LINE, scale).filter(|_| scale < 1.0) {
+    match thin_pen(0.0, column + GRID_LINE / 2.0, GRID_LINE, scale) {
         Some(pen) => {
             let s = device_scale(scale);
             let at = (s * f64::from(column + GRID_LINE / 2.0)).floor();

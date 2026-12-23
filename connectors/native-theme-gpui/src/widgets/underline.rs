@@ -157,12 +157,11 @@ impl Underline {
         // over: rounded up from a thousandth below.
         let below = (f32::from(text.bottom()) - top - 1e-3).ceil() + self.offset - half;
         let down = (below + 0.5).floor();
-        if let Some(pen) = thin_pen(0.0, top + down, self.width, scale) {
+        // From the widget's top, whose device row the `f32` top times the
+        // scale can fall just short of.
+        if let Some(pen) = thin_pen(top, down, self.width, scale) {
             let s = device_scale(scale);
-            // floor(s × (top + down)) with s × top whole: the top in `f32`
-            // is the device row over the scale, which times the scale again
-            // can fall just short of the whole row.
-            let row = (s * f64::from(top)).round() + (s * f64::from(down)).floor();
+            let row = (s * f64::from(pen.start)).round();
             let first = (s * f64::from(from)).floor();
             let after = (s * f64::from(to)).floor() + 1.0;
             let clip = clip.map(f64::from);

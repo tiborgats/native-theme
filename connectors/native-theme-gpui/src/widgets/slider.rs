@@ -707,7 +707,7 @@ pub(super) fn mark_pen(
     vertical: bool,
     scale: f32,
 ) -> (Bounds<Pixels>, f32) {
-    let Some(pen) = super::frame::thin_pen(0.0, 0.0, 1.0, scale).filter(|_| scale < 1.0) else {
+    let Some(pen) = super::frame::thin_pen(0.0, 0.0, 1.0, scale) else {
         return (laid, 1.0);
     };
     let s = super::frame::device_scale(scale);
@@ -778,13 +778,16 @@ fn thumb_part(
 /// line's alignment says (kde-more.md K215: Breeze's at the line's centre):
 /// enabled, by the fades the theme states for it ([`fading_thumb`]), else
 /// answering the pointer over the part's `transition`; disabled, the part
-/// at `DISABLED`. `None` where the theme states no line at rest, the thumb
+/// at `DISABLED`, its fill and line in what `fade` makes of them, the
+/// slider's fade over its filled rail ([`SliderLook::faded_over`]). `None`
+/// where the theme states no line at rest, the thumb
 /// then taking gpui-component's ring ([`SliderLook::outline`]).
 fn framed_thumb(
     r: &native_theme::ResolvedTheme,
     state: WidgetState,
     size: Pixels,
     disabled: bool,
+    fade: impl Fn(Hsla) -> Hsla,
 ) -> Option<PartFrame> {
     use native_theme::PartStated;
     if !disabled && let Some(frame) = fading_thumb(r, state, size) {
@@ -800,7 +803,12 @@ fn framed_thumb(
     }
     if disabled {
         let part = thumb_part(r, WidgetState::DISABLED, size);
-        return PartFrame::new(&part, "slider.thumb(DISABLED)").ok();
+        let home = "slider.thumb(DISABLED)";
+        let frame = PartFrame::new(&part, home).ok()?.lined(&fade);
+        return match crate::fill_of(&part, home) {
+            Ok(Some(fill)) => Some(frame.filled([fade(fill); 3])),
+            _ => Some(frame),
+        };
     }
     let parts = FrameParts::pointed(state, |state| thumb_part(r, state, size));
     PartFrame::answering("thumb", &parts, "slider.thumb").ok()
@@ -1000,7 +1008,7 @@ impl RenderOnce for Slider {
         });
         let framed = |state: WidgetState| {
             let ThemeSource::Next(r) = ThemeSource::of(cx)?;
-            framed_thumb(r, state, look.thumb, disabled)
+            framed_thumb(r, state, look.thumb, disabled, fill_line)
         };
         let end_frame = framed(seen.map_or(WidgetState::NONE, super::focus_state));
         let start_frame = framed(WidgetState::NONE);

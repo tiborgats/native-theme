@@ -348,6 +348,32 @@ fn the_tabs_line_is_the_measured_one_at_scale_2(_: &mut TestAppContext) {
     assert_eq!(share, 1.0, "the whole colour");
 }
 
+/// The pen rule below scale 1 is the one rule of every thin line: an
+/// underline narrower than a device pixel above scale 1, 0.5 wide at 1.5,
+/// is drawn at its whole colour on the device rows its edges round to, as a
+/// separator or a grid line is (rulings 'below scale 1', rule A); below 1
+/// at the pen's share.
+#[test]
+fn an_underline_narrower_than_a_device_pixel_above_scale_one_is_drawn_whole() {
+    use native_theme::{Color, FocusIndicator};
+    let thin = FocusIndicator::new(
+        FocusKind::Underline,
+        Stroke::uniform(0.5, Color::new(0.1, 0.2, 0.9, 1.0)),
+        Stroke::None,
+        2.25,
+        None,
+        None,
+    );
+    let line = crate::widgets::underline::Underline::of(&thin).expect("an underline");
+    let tab = Bounds::new(point(px(0.), px(0.)), gpui::size(px(80.), px(30.)));
+    let label = Bounds::new(point(px(20.), px(6.)), gpui::size(px(26.), px(18.)));
+    let (rect, share) = line.rect(label, tab, 1.5).expect("the line");
+    let rows = [rect.top(), rect.bottom()].map(|v| f32::from(v) * 1.5);
+    assert_eq!((rows, share), ([39., 40.], 1.0), "26 to 26.5 at 1.5");
+    let (_, share) = line.rect(label, tab, 0.75).expect("the line below 1");
+    assert_eq!(share, 0.375, "below 1 the pen's share");
+}
+
 /// Below scale 1 kde-breeze's tab line is one device row at the scale's
 /// share of its colour, on floor(s × c), c its row at scale 1 (kde-more.md
 /// K252's rows 24, 25, 26, 28, 31 and 32 give 18, 18, 19, 21, 23, 24 at 0.75

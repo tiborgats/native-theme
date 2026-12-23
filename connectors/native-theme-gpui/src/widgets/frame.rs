@@ -1348,21 +1348,22 @@ impl ThinPen {
 
 /// A straight line a pen `width` wide draws at `scale` (a grid line, a
 /// separator, a focus or accent underline, a slider's mark, the calendar's
-/// line) where the pen is narrower than a device pixel, `width × scale < 1`,
-/// as KDE's Qt draws one there: one device pixel thick, on the device row or
-/// column `floor(scale × centre)`, computed in doubles, `centre` the pen's
+/// line) below scale 1 where the pen is narrower than a device pixel,
+/// `width × scale < 1`, the one rule of every such site, as KDE's Qt draws
+/// one there: one device pixel thick, on the device row or column
+/// `floor(scale × centre)`, computed in doubles, `centre` the pen's
 /// middle across the line in logical pixels from `origin` (the window's, a
 /// popup's panel's for a line in a popup), its colour at `width × scale` of
 /// its alpha; drawn also where the device pixels whose middles the pen covers
 /// are none (the ruling on scales below 1, rule A: probe P18 at 0.75 and 0.5,
 /// kde-more.md K252 32 of 32 a scale, K152, K164, K201, K239; the calendar's
 /// line K356, 440 of 440 at 0.9 to 0.5). `None` where the pen is a device
-/// pixel or wider, or draws nothing: a site then draws its line as it does.
-/// The pixel's edges are whole device pixels from `origin`, which gpui's
+/// pixel or wider, or draws nothing, and at scale 1 and above: a site then
+/// draws its line as it does. The pixel's edges are whole device pixels from `origin`, which gpui's
 /// snapping ([`snapped`]) leaves where they are.
 pub(crate) fn thin_pen(origin: f32, centre: f32, width: f32, scale: f32) -> Option<ThinPen> {
     let share = width * scale;
-    if !(share > 0.0 && share < 1.0) {
+    if !(scale < 1.0 && share > 0.0 && share < 1.0) {
         return None;
     }
     let scale = device_scale(scale);
