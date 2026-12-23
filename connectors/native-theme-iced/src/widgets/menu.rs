@@ -20,8 +20,8 @@ use iced_core::time::Instant;
 use iced_core::widget::{self, Tree, tree};
 use iced_core::{
     Background, Border, Clipboard, Color, Element, Event, Length, Padding, Pixels, Point,
-    Rectangle, Shell, Size, Theme, Vector, Widget, alignment, image, mouse, overlay, renderer, svg,
-    touch, window,
+    Rectangle, Shell, Size, Theme, Vector, Widget, alignment, image, keyboard, mouse, overlay,
+    renderer, svg, touch, window,
 };
 use native_theme::{
     Corners, Direction, IconStated, MenuCheckStyle, PartStated, PartStyle, ResolvedTheme,
@@ -1970,7 +1970,10 @@ fn title_style(
 /// widget that follows it by the bar's own rules and tells the titles
 /// through a cell they share. A click in an open menu on none of its
 /// items closes the menus, as Qt's menu does. A title with no entries
-/// opens no menu, which `iced_aw` cannot lay out.
+/// opens no menu, which `iced_aw` cannot lay out, and is lit as an open
+/// title until another title's menu opens or, once a menu has opened since
+/// the bar opened, Escape clears the bar, as KDE's (K555 to K557). Escape closes a title's open menu and clears the
+/// bar (K556).
 ///
 /// From right to left the first title is the rightmost and the rows are
 /// mirrored, a submenu's arrow pointing left. `iced_aw` opens a menu and
@@ -2125,9 +2128,12 @@ where
 /// `src/widget/menu/common.rs`), and a move onto the bar off every title
 /// makes none the open one, as `iced_aw` then closes the menu: the title
 /// drawn open is the one whose menu is shown, or one with no entries
-/// (`empty`), which opens no menu. `iced_aw` keeps the bar open with no
-/// menu then, after a click or a move onto such a title or off the titles,
-/// and a press off the bar closes it. Its
+/// (`empty`), which opens no menu. Such a title, clicked or reached from an
+/// open menu, holds the bar open with no menu as KDE's bar does (K555 to
+/// K557): a press or a click on it, a press off the bar and the pointer
+/// leaving the bar leave it lit, the pointer onto another title opens that
+/// title's menu, and Escape clears the bar once a menu has opened since
+/// the bar opened. Its
 /// open menus wait `timings.menu_hover_open_ms` before they open a submenu
 /// under the pointer and `timings.menu_hover_close_ms` before they close
 /// one it left ([`Delayed`]). Where not `enabled` it opens nothing, and the
@@ -2148,10 +2154,13 @@ struct Titles<'a, Message, Renderer> {
 /// and the redraw at which it got there, the submenu row last let open,
 /// with its menu's depth, the open submenu the pointer left, and the depth
 /// of the menu the left button went down in. With it the title whose menu
-/// is open, which a bar built anew while it is open takes from here.
+/// is open, which a bar built anew while it is open takes from here, and
+/// whether a menu has opened since the bar opened, which gives the bar the
+/// keys (K555 to K557).
 #[derive(Debug, Default)]
 struct Wait {
     title: Option<usize>,
+    menued: bool,
     resting: Option<(Rectangle, Option<Instant>)>,
     released: Option<(Rectangle, usize)>,
     left: Option<Closing>,
@@ -2334,10 +2343,69 @@ where
             return;
         };
         let content = self.content.as_widget_mut();
-        content.update(
-            child, event, layout, cursor, renderer, clipboard, shell, viewport,
-        );
         let pointed = || title_at(layout, cursor);
+        let was = self.open.get();
+        let empty = |title: usize| self.empty.get(title).copied().unwrap_or(false);
+        // A title with no entries drawn open holds the bar open with no menu,
+        // as KDE's bar holds it (K555 to K557): a move off the bar, a press
+        // or a click on that title leave it lit, which `iced_aw` would close
+        // (iced_aw 0.14.1 `MenuBar::update`); a press off the bar reaches no
+        // bar. Escape clears it where a menu has opened since the bar opened,
+        // which gave the bar the keys, through the move off the bar
+        // `iced_aw` closes it at; else it leaves it, as the bar's.
+        let held = self.enabled
+            && was.is_some_and(empty)
+            && content
+                .overlay(child, layout, renderer, viewport, Vector::ZERO)
+                .is_some();
+        if held {
+            let menued = state_of::<Wait>(tree).is_some_and(|wait| wait.menued);
+            let Some(child) = tree.children.first_mut() else {
+                return;
+            };
+            match event {
+                Event::Mouse(mouse::Event::CursorMoved { .. })
+                    if !cursor.is_over(layout.bounds()) =>
+                {
+                    return;
+                }
+                Event::Mouse(
+                    mouse::Event::ButtonPressed(mouse::Button::Left)
+                    | mouse::Event::ButtonReleased(mouse::Button::Left),
+                ) if pointed() == was => {
+                    shell.capture_event();
+                    return;
+                }
+                Event::Keyboard(keyboard::Event::KeyPressed {
+                    key: keyboard::Key::Named(keyboard::key::Named::Escape),
+                    ..
+                }) if menued => {
+                    let bounds = layout.bounds();
+                    let off = Point::new(bounds.x, bounds.y + bounds.height);
+                    content.update(
+                        child,
+                        &Event::Mouse(mouse::Event::CursorMoved { position: off }),
+                        layout,
+                        mouse::Cursor::Available(off),
+                        renderer,
+                        clipboard,
+                        shell,
+                        viewport,
+                    );
+                    shell.capture_event();
+                }
+                _ => content.update(
+                    child, event, layout, cursor, renderer, clipboard, shell, viewport,
+                ),
+            }
+        } else {
+            content.update(
+                child, event, layout, cursor, renderer, clipboard, shell, viewport,
+            );
+        }
+        let Some(child) = tree.children.first_mut() else {
+            return;
+        };
         if !self.enabled {
             // The title under the pointer, which the next draw records.
             if pointed() != self.open.get() {
@@ -2350,33 +2418,6 @@ where
                 .overlay(child, layout, renderer, viewport, Vector::ZERO)
                 .is_some()
         };
-        let was = self.open.get();
-        let empty = |title: usize| self.empty.get(title).copied().unwrap_or(false);
-        let pressed_at = match event {
-            Event::Mouse(mouse::Event::ButtonPressed(_)) => cursor.position(),
-            Event::Touch(touch::Event::FingerPressed { position, .. }) => Some(*position),
-            _ => None,
-        };
-        // A press off the bar while it is open with no menu, no title drawn
-        // open or one with no entries: `iced_aw` closes such a bar on a
-        // pointer move off it alone (iced_aw 0.14.1 `MenuBar::update`), and
-        // its overlay takes no press then (`MenuBarOverlay::update`).
-        if let Some(point) = pressed_at.filter(|point| !layout.bounds().contains(*point))
-            && was.is_none_or(empty)
-            && is_open(content, child)
-        {
-            let moved = Event::Mouse(mouse::Event::CursorMoved { position: point });
-            content.update(
-                child,
-                &moved,
-                layout,
-                mouse::Cursor::Available(point),
-                renderer,
-                clipboard,
-                shell,
-                viewport,
-            );
-        }
         let bar_open = is_open(content, child);
         let open = match event {
             _ if !bar_open => None,
@@ -2398,6 +2439,7 @@ where
             if let Some(wait) = state_mut::<Wait>(tree) {
                 *wait = Wait {
                     title: open,
+                    menued: bar_open && (wait.menued || open.is_some_and(|title| !empty(title))),
                     ..Wait::default()
                 };
             }
@@ -2450,6 +2492,7 @@ where
                     delay: self.delay,
                     close: self.close,
                     title: self.open.get(),
+                    open: Rc::clone(&self.open),
                     wait,
                 }))),
                 None => Some(inner),
@@ -2507,6 +2550,8 @@ struct Delayed<'b, Message, Renderer> {
     close: Option<Duration>,
     /// The title whose menu is open.
     title: Option<usize>,
+    /// The bar's open title, which a close here clears.
+    open: Rc<Cell<Option<usize>>>,
     wait: &'b mut Wait,
 }
 
@@ -2999,8 +3044,8 @@ where
         // the bar closes the menus, as `QMenu::mousePressEvent` hides them up to the bar
         // (qtbase v6.12.1 `src/widgets/widgets/qmenu.cpp`,
         // `hideUpToMenuBar`); the press goes no further. A bar open with no
-        // menu, after a click on a title with no entries, the bar closes
-        // itself ([`Titles`]).
+        // menu, its title one with no entries, stays open as KDE's (K555 to
+        // K557; [`Titles`]).
         let pressed_outside = matches!(
             event,
             Event::Mouse(mouse::Event::ButtonPressed(_))
@@ -3008,12 +3053,24 @@ where
         ) && cursor.position().is_some()
             && open_menus(layout).iter().any(Option::is_some)
             && self.off_menus(layout, cursor);
-        if pressed_outside {
+        // Escape with a title's menu open, no submenu, closes it and clears
+        // the bar, as KDE's (K556). What it does with a submenu open is not
+        // measured: there it reaches `iced_aw`, which takes no key.
+        let escaped = matches!(
+            event,
+            Event::Keyboard(keyboard::Event::KeyPressed {
+                key: keyboard::Key::Named(keyboard::key::Named::Escape),
+                ..
+            })
+        ) && open_menus(layout).iter().flatten().count() == 1;
+        if pressed_outside || escaped {
             let resized = Event::Window(window::Event::Resized(layout.bounds().size()));
             self.inner
                 .as_overlay_mut()
                 .update(&resized, layout, cursor, renderer, clipboard, shell);
-            self.wait.pressed = None;
+            *self.wait = Wait::default();
+            self.open.set(None);
+            shell.request_redraw();
             shell.capture_event();
             return;
         }

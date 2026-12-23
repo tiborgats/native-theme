@@ -2335,51 +2335,110 @@ fn open_title(window: &Window<'_>) -> Result<Option<usize>, &'static str> {
     find(&window.tree).ok_or("no bar")
 }
 
-/// A title with no entries opens no menu, at a click and on a hover after
-/// another title's menu opened: `iced_aw` cannot lay out a menu with no
-/// entries (`Menu::layout` indexes its first entry), and [`panel`] gives
-/// none. A click on it while the bar is closed opens the bar with no menu,
-/// that title drawn open, and a press off the bar closes it; a hover on it
-/// while File's menu is open closes File's menu, as `iced_aw` closes a menu
-/// the pointer leaves for the bar, and draws View open, and a press off the
-/// bar closes the bar then too.
-#[test]
-fn an_empty_menu_is_not_opened() -> TestResult {
-    let r = kde();
-    assert!(panel::<(), iced::Renderer>(&r, Vec::new())?.is_none());
-    let rows = vec![Entry::new(&r, "Open").on_press_maybe(Some(()))];
-    let element = bar(&r, vec![(title("File"), rows), (title("View"), Vec::new())])?;
-    let mut window = Window::new(framed(element, None), SIZE)?;
+/// The bar of File (one row) and View (no entries), and their titles.
+fn file_and_view(r: &ResolvedTheme) -> Result<(Window<'static>, Rectangle, Rectangle), String> {
+    let rows = vec![Entry::new(r, "Open").on_press_maybe(Some(()))];
+    let element = bar(r, vec![(title("File"), rows), (title("View"), Vec::new())])
+        .map_err(|e| format!("{e:?}"))?;
+    let window = Window::new(framed(element, None), SIZE).map_err(|e| e.to_string())?;
     let [file, view] = titles(&window)[..] else {
         return Err("not two titles".into());
     };
+    Ok((window, file, view))
+}
+
+/// A press of the left button at `point`, with no release.
+fn press_at(window: &mut Window<'_>, point: Point) {
+    let _ = send(
+        window,
+        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+        at(point),
+    );
+}
+
+/// Escape pressed with the pointer at `point`.
+fn escape(window: &mut Window<'_>, point: Point) {
+    let _ = send(
+        window,
+        crate::widgets::drop_down::tests::key_event(
+            iced_core::keyboard::Key::Named(iced_core::keyboard::key::Named::Escape),
+            None,
+            false,
+        ),
+        at(point),
+    );
+}
+
+/// The colour of `title` drawn now, the pointer away.
+fn title_pixel(window: &mut Window<'_>, title: Rectangle) -> Result<[u8; 3], String> {
+    let shot = shot(window, mouse::Cursor::Unavailable);
+    window
+        .pixel(&shot, 1.0, (title.x + 3.0) as u32, title.center_y() as u32)
+        .ok_or_else(|| "no pixel".to_owned())
+}
+
+/// A click on a title with no entries opens nothing and lights the title
+/// as an open one, and it stays lit, as KDE's bar (K555, K556): `iced_aw`
+/// cannot lay out a menu with no entries (`Menu::layout` indexes its first
+/// entry), and [`panel`] gives none. A second click on it, a press off the
+/// bar, the pointer leaving the bar and Escape (the bar has no keys yet)
+/// leave it lit; the pointer onto File opens File's menu with no click,
+/// File lit as View was, and Escape then closes it and clears the bar.
+#[test]
+fn an_empty_title_clicked_stays_lit_as_kdes() -> TestResult {
+    let r = kde();
+    assert!(panel::<(), iced::Renderer>(&r, Vec::new())?.is_none());
+    let (mut window, file, view) = file_and_view(&r)?;
     let off = Point::new(SIZE.width - 10.0, SIZE.height - 10.0);
-    let press_off = |window: &mut Window<'_>| {
-        let _ = send(
-            window,
-            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
-            at(off),
-        );
-    };
+    let at_rest = title_pixel(&mut window, view)?;
     let _ = click(&mut window, view.center());
     assert_eq!(open(&mut window).len(), 0, "the empty title's menu");
     assert_eq!(open_title(&window)?, Some(1), "View drawn open");
-    let _ = shot_at(&mut window, 1.0);
-    press_off(&mut window);
-    assert_eq!(open_title(&window)?, None, "closed by a press off the bar");
+    let lit = title_pixel(&mut window, view)?;
+    assert_ne!(lit, at_rest, "View lit");
+    let _ = click(&mut window, view.center());
+    assert_eq!(open_title(&window)?, Some(1), "after a second click");
+    press_at(&mut window, off);
+    assert_eq!(open_title(&window)?, Some(1), "after a press off the bar");
+    hover(&mut window, off);
+    assert_eq!(open_title(&window)?, Some(1), "with the pointer gone");
+    escape(&mut window, off);
+    assert_eq!(open_title(&window)?, Some(1), "after Escape");
+    assert_eq!(title_pixel(&mut window, view)?, lit, "View still lit");
+    hover(&mut window, file.center());
+    assert_eq!(open(&mut window).len(), 1, "File's menu at the hover");
+    assert_eq!(open_title(&window)?, Some(0), "File drawn open");
+    assert_eq!(title_pixel(&mut window, file)?, lit, "File lit as View");
+    escape(&mut window, file.center());
+    assert_eq!(open(&mut window).len(), 0, "File's menu after Escape");
+    assert_eq!(open_title(&window)?, None, "the bar cleared");
+    Ok(())
+}
+
+/// With File's menu open, the pointer onto View, which has no entries,
+/// closes File's menu at once, lights View and opens nothing; a press off
+/// the bar, on View, and the pointer leaving change nothing, and Escape
+/// clears the bar, as KDE's (K557).
+#[test]
+fn an_empty_title_hovered_from_an_open_menu_closes_it() -> TestResult {
+    let r = kde();
+    let (mut window, file, view) = file_and_view(&r)?;
+    let off = Point::new(SIZE.width - 10.0, SIZE.height - 10.0);
     let _ = click(&mut window, file.center());
     assert_eq!(open(&mut window).len(), 1, "File's menu");
-    assert_eq!(open_title(&window)?, Some(0), "File drawn open");
+    let lit = title_pixel(&mut window, file)?;
     hover(&mut window, view.center());
-    let _ = shot_at(&mut window, 1.0);
     assert_eq!(open(&mut window).len(), 0, "no menu after the hover");
-    assert_eq!(
-        open_title(&window)?,
-        Some(1),
-        "View drawn open after the hover"
-    );
-    press_off(&mut window);
-    assert_eq!(open_title(&window)?, None, "closed by a press off the bar");
+    assert_eq!(open_title(&window)?, Some(1), "View drawn open");
+    assert_eq!(title_pixel(&mut window, view)?, lit, "View lit as File was");
+    for point in [off, view.center()] {
+        press_at(&mut window, point);
+        assert_eq!(open_title(&window)?, Some(1), "after a press at {point:?}");
+    }
+    hover(&mut window, off);
+    assert_eq!(open_title(&window)?, Some(1), "with the pointer gone");
+    escape(&mut window, off);
+    assert_eq!(open_title(&window)?, None, "the bar cleared");
     Ok(())
 }
 

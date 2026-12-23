@@ -5527,13 +5527,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `below_one_an_own_bars_menu_is_laid_as_a_window`, `below_one_the_pointer_meets_the_rows_as_drawn`,
       `below_one_a_pointer_opens_the_submenu_of_the_row_drawn_under_it`; release in the sorting: closed when
       `iced_aw` lays its menus on device pixels. Entered as the row's own `[toolkit]`.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: What KDE shows for a menu bar's title with no entries is not measured)
-      native-theme-iced src/widgets/menu.rs, `bar`, `Titles`: `iced_aw` cannot lay out a menu with no entries, so
-      `menu::bar` opens none for such a title and `menu::panel` gives none; the bar follows `iced_aw`: a click on
-      the title opens the bar with no menu, the title drawn open, a move onto it from an open menu closes that
-      menu and draws it open, a press off the bar closes the bar (review 34, S1). Measure on KDE whether
-      `QMenuBar` highlights such a title, opens an empty popup or neither, and what a press then does (a probe;
-      clean room). Crate: iced; size S; checked: review 34, S1 and minor 4; the test `an_empty_menu_is_not_opened`.
 - [ ] [error 0.8.3] (limits, 2026-12-23: Under kde-breeze a hovered Primary button's fill is the toolkit's own)
       native-theme src/presets/kde.rs, the Primary button's rule: the rule states the fill at rest and means
       it to stay in every state but the disabled one, but states none on HOVER, so `from_state` reports the
