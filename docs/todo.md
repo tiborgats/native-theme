@@ -5309,16 +5309,17 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `from_right_to_left_columns_sized_after_the_first_pass_keep_the_right_edge`,
       `a_table_told_of_a_scroll_area_it_is_not_in_scrolls_none`; release in the sorting: -. `[toolkit]`: class
       U with no release, what was tried and what stopped it being the row's own (the rationale's C13).
-- [ ] [measure 0.8.3] (limits, 2026-12-22: Below scale 1 the names' ground and the line under them end)
-      egui-widgets, `date_picker`, the names' ground and line: Below scale 1 the names' ground and the line
-      under them end where the rule for the stroker puts them, which no measurement backs. KDE's ends were
-      measured at scales 1, 1.25, 2 and 3 (K242, K265, K269), never below 1. At exactly 1 the calendar follows
-      KDE's sum of the cells (`short_at_one`); at every other scale, below 1 too, it ends them half a pen
-      inside the table's right edge on the device pixel nearest (design-device-pixel-rules §1), which may be
-      one device pixel off KDE's there. Crate: egui; size S; checked: K265, K269 (scales measured); the test
-      `the_names_ground_and_line_end_where_kdes_do` at 0.75; release in the sorting: -. Entered for 0.8.3, the
-      KDE release: what a measurement must settle is settled before its release (the rationale's C14).
-      kde-more.md K334 (51a324c7c) measured the names' ground and line at 1, 1.25, 1.5 and 2, not below 1.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: Below scale 1 at a scale the probes did not read, or with rows of
+      another height) egui-widgets, `date_picker`, the names' row: Below scale 1 at a scale the probes did not
+      read, or with rows of another height, the calendar's rows are laid at egui's row height, not at the height
+      of KDE's table. Where the probes read it (167 at 0.2 to 0.4, 169 at 0.5 and 0.6, 168 at 0.7 to 0.9, for
+      rows 24 high at 1 as KDE's), the calendar lays its rows at KDE's table height (193e595bb, `row_height`).
+      At any other scale below 1, and under a theme whose rows are not 24 high (another font or text scale),
+      KDE's table was not measured; the pen's lower row, the line, the fill's last row and the tie columns
+      follow the calendar's own height (at the scales read, rows of 24 give 16 tie columns other than KDE's).
+      Crate: egui; size S; checked: the reviews of round 1 (minor 4) and round 2 (item 1), test
+      `below_one_the_names_row_lays_kdes_cells`; release in the sorting: 0.8.3. Entered for 0.8.3, the KDE
+      release: what a measurement must settle is settled before its release (the rationale's C14).
 - [ ] [measure 0.8.3] (limits, 2026-12-23: A press on a row scrolls the current item whole one double-click
       interval later) egui-widgets README, Limits; showcase-egui, the Basic list: A press on a row scrolls
       the current item whole one double-click interval later, by a rule partly not measured. Measured by

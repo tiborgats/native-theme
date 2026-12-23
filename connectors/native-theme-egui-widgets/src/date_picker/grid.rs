@@ -6,7 +6,8 @@ use jiff::civil::{Date, Weekday};
 
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    Direction, ListWidget, PartStyle, ResolvedTheme, TextStated, TextStyle, WidgetState,
+    DevicePixels, Direction, ListWidget, PartStyle, ResolvedTheme, TextStated, TextStyle,
+    WidgetState, qt_aliased_rect,
 };
 use native_theme_egui::{Note, ThemeAtlas, padding_of, register_focus_shape, to_color32};
 
@@ -25,40 +26,250 @@ const BOLD: u16 = 700;
 /// The pen of the line under the names, in logical pixels, which a cell's contents leave free at
 /// its right and bottom (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K242).
 const PEN: f32 = 1.0;
+/// The scales below 1 at which the probes read the height of KDE's table (`KDateTable` in its
+/// popup at its own size, Qt 6.12.1, Breeze 6.8.4 at its default font; kde-more.md K382 to
+/// K387, K400: each reading's table, the H of `src/tests/date_picker/names.txt`), and that
+/// height in logical pixels in the same order ([`KDE_TABLES`]).
+const KDE_SCALES: [f64; 9] = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.75, 0.8, 0.9];
+/// KDE's table at each of [`KDE_SCALES`].
+const KDE_TABLES: [u8; 9] = [167, 167, 167, 169, 169, 168, 168, 168, 168];
+/// KDE's table at 1, 1.25 and 1.5, the same font: seven rows 24 high (the probes' outputs at
+/// those scales, `out_p10_ends_*_x1*`).
+const KDE_TABLE_AT_ONE: u8 = 168;
 
-/// Whether at scale 1 the names' ground and line end one device pixel before the right edge of
-/// a table `width` wide whose left edge stands `left` inside the popup's panel, as KDE's
-/// `KDateTable::paintCell` draws them (kde-more.md K265, K269): its pen round the right cell's
-/// edge less [`PEN`] ends where Qt's line drawer at one device pixel a pen floors a sum of
-/// doubles, the cell added six times one at a time from left to right and six cells in one
-/// product from right to left, which falls one rounding short of the table's last column at
-/// some widths and places (design-device-pixel-rules §1).
-pub(crate) fn short_at_one(width: f64, left: f64, rtl: bool) -> bool {
-    let columns = COLUMNS as f64;
-    let cell = width / columns;
-    let less = cell - f64::from(PEN);
-    let right_cell = if rtl {
-        (columns - 1.0) * cell
-    } else {
-        let mut at = 0.0;
-        for _ in 1..COLUMNS {
-            at += cell;
-        }
-        at
-    };
-    less + (right_cell + left) < left + width - 1.0
+/// The height of each row of the grid at the scale `scale`, the theme's rows being `row` high:
+/// below 1, where the probes read KDE's table at that scale and the theme's rows are as high as
+/// KDE's at 1 ([`KDE_TABLE_AT_ONE`]), a seventh of KDE's table there; else `row`. At a scale
+/// the probes did not read, or with rows of another height, KDE's table was not measured.
+pub(crate) fn row_height(scale: f64, row: f32) -> f64 {
+    let rows = (WEEKS + 1) as f64;
+    let own = f64::from(row);
+    if own * rows != f64::from(KDE_TABLE_AT_ONE) {
+        return own;
+    }
+    KDE_SCALES
+        .iter()
+        .zip(KDE_TABLES)
+        .find(|(at, _)| **at == scale)
+        .map_or(own, |(_, table)| f64::from(table) / rows)
 }
 
-/// The left edge of the popup's panel `ui` is in: the outermost frame round it, its content's
-/// room less its inner margin and line, or where there is none, the layer's own left edge.
-fn panel_left(ui: &egui::Ui) -> f32 {
-    let (mut panel, mut layer) = (None, ui.max_rect().left());
+/// The cells of a names' row `width` wide, each one's place from the table's left edge, column
+/// by column from the leading side, the order KDE paints them in, and the cell's width: from
+/// left to right the cell added once more for each column, from right to left six cells in one
+/// product for the right one, the cell taken off once for each column after it and the left one
+/// at 0 (kde-more.md K384: Qt's own doubles, recorded).
+fn cells(width: f64, rtl: bool) -> ([f64; COLUMNS], f64) {
+    let cell = width / COLUMNS as f64;
+    let mut places = [0.0; COLUMNS];
+    if rtl {
+        let mut at = (COLUMNS as f64 - 1.0) * cell;
+        for place in &mut places {
+            *place = at;
+            at -= cell;
+        }
+        if let Some(left) = places.last_mut() {
+            *left = 0.0;
+        }
+    } else {
+        let mut at = 0.0;
+        for place in &mut places {
+            *place = at;
+            at += cell;
+        }
+    }
+    (places, cell)
+}
+
+/// The last device column the names' ground and line paint at a scale `scale` of 1 or more,
+/// counted from the popup panel's left edge, in a table `width` wide whose left edge stands
+/// `left` inside the panel: column j is painted where j + 0.5 <= s × E, E = ((x0 + S) + c) −
+/// 0.5, c the cell and S the right cell's place (kde-more.md K334: every reading at 1, 1.25,
+/// 1.5 and 2, both ways, K356, K357).
+pub(crate) fn names_last_from_one(scale: f64, width: f64, left: f64, rtl: bool) -> f64 {
+    let (places, cell) = cells(width, rtl);
+    let right = places.iter().copied().fold(0.0, f64::max);
+    let edge = ((left + right) + cell) - 0.5;
+    (scale * edge - 0.5).floor()
+}
+
+/// What a layer of the names' row below scale 1 is laid in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Ink {
+    /// The names' ground, the window's.
+    Ground,
+    /// The line under the names.
+    Line,
+}
+
+/// A box of whole device pixels of the names' row below scale 1, counted from the popup panel's
+/// corner: the columns `left` to `right` and the rows `top` to `bottom`, both ends included,
+/// laid in `ink` at `alpha` over what is under it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Layer {
+    pub(crate) left: f64,
+    pub(crate) right: f64,
+    pub(crate) top: f64,
+    pub(crate) bottom: f64,
+    pub(crate) ink: Ink,
+    pub(crate) alpha: f64,
+}
+
+/// `floor(v + 0.5)`.
+fn nearest(v: f64) -> f64 {
+    (v + 0.5).floor()
+}
+
+/// The names' row at a scale `scale` below 1 of a table `width` wide whose corner stands `left`
+/// and `top` inside the popup's panel, its rows `height` high ([`row_height`]), as Qt lays
+/// KDE's recorded paint commands there (kde-more.md K383 to K387,
+/// reviews/design-below-scale-1-part2 §5), in the order it lays them. Each cell is a rectangle
+/// c − 1 by h − 1 under a transform of scale s moved to l = s × (x0 + X), t = s × top, so that
+/// its far edges are r = fma(s, c − 1, l) and b = fma(s, h − 1, t), painted as Qt's raster
+/// engine paints it ([`qt_aliased_rect`]): a fill of the ground, clipped to the table, about
+/// the columns from floor(l + 0.5) to floor(r − 0.5) and the rows from floor(t + 0.5) to
+/// floor(b − 0.5), a column on a tie of Qt's doubles taken as KDE's build of Qt takes it
+/// (K386); a pen of one device pixel round it on floor(l), floor(r), floor(t) and floor(b), at
+/// the pen's coverage c / 255, c = trunc(255 × trunc(256 s) / 256); and the line under the
+/// names at that coverage on the pen's lower row from floor(l) to floor(r). Everything is cut
+/// to the table's device columns, from r(s × x0) to r(fma(s, W, s × x0)) − 1 (a child widget's
+/// span, K409 with the fused sum of the ruling's part 2 §1), and to its rows from r(s × top) to
+/// r(fma(s, 7h, s × top)) − 1, r(v) being floor(v + 0.5). So the ground and the line end on the
+/// right cell's floor(r), cut to the table (K383; at 0.4 to 0.2, where the cut decides, K400),
+/// and below 0.5, in KDE's table 167 high, the line lies on ceil(s × (top + 23)) − 1 (the draft
+/// rows KF-2.1, KF-2.2).
+pub(crate) fn names_below_one(
+    scale: f64,
+    width: f64,
+    left: f64,
+    top: f64,
+    height: f64,
+    rtl: bool,
+) -> Vec<Layer> {
+    let (places, cell) = cells(width, rtl);
+    let (first, last) = (
+        nearest(scale * left),
+        nearest(scale.mul_add(width, scale * left)) - 1.0,
+    );
+    let upper = scale * top;
+    let lower = scale.mul_add(height - f64::from(PEN), upper);
+    let rows = (WEEKS + 1) as f64;
+    let table = DevicePixels::new(
+        first as i64,
+        nearest(upper) as i64,
+        last as i64,
+        (nearest(scale.mul_add(rows * height, upper)) - 1.0) as i64,
+    );
+    let mut layers = Vec::new();
+    let mut lay = |left: f64, right: f64, top: f64, bottom: f64, ink: Ink, alpha: f64| {
+        let (left, right, top) = (left.max(first), right.min(last), top.max(nearest(upper)));
+        if left <= right && top <= bottom {
+            layers.push(Layer {
+                left,
+                right,
+                top,
+                bottom,
+                ink,
+                alpha,
+            });
+        }
+    };
+    for place in places {
+        let near = scale * (left + place);
+        let far = scale.mul_add(cell - f64::from(PEN), near);
+        let size = [cell - f64::from(PEN), height - f64::from(PEN)];
+        let painted = qt_aliased_rect(scale, [near, upper], size, true, Some(table), None);
+        match painted {
+            Some(painted) => {
+                if let Some(fill) = painted.fill {
+                    lay(
+                        fill.left as f64,
+                        fill.right as f64,
+                        fill.top as f64,
+                        fill.bottom as f64,
+                        Ink::Ground,
+                        1.0,
+                    );
+                }
+            }
+            None => lay(
+                nearest(near),
+                (far - 0.5).floor(),
+                nearest(upper),
+                (lower - 0.5).floor(),
+                Ink::Ground,
+                1.0,
+            ),
+        }
+        // the pen's outline and coverage as Qt's raster engine strokes them; where it gives
+        // none, Qt's aliased pen as measured, alpha s on floor(l), floor(r), floor(t) and
+        // floor(b) (K389)
+        let (outline, alpha) = match painted.and_then(|painted| painted.pen) {
+            Some(pen) => {
+                let o = pen.outline;
+                let outline = [o.left, o.right, o.top, o.bottom].map(|v| v as f64);
+                (outline, f64::from(pen.coverage) / f64::from(u8::MAX))
+            }
+            None => ([near, far, upper, lower].map(f64::floor), scale),
+        };
+        let [pen_left, pen_right, pen_top, pen_bottom] = outline;
+        lay(pen_left, pen_right, pen_top, pen_top, Ink::Ground, alpha);
+        lay(
+            pen_left,
+            pen_right,
+            pen_bottom,
+            pen_bottom,
+            Ink::Ground,
+            alpha,
+        );
+        for side in [pen_left, pen_right] {
+            lay(
+                side,
+                side,
+                pen_top + 1.0,
+                pen_bottom - 1.0,
+                Ink::Ground,
+                alpha,
+            );
+        }
+        lay(
+            pen_left,
+            pen_right,
+            pen_bottom,
+            pen_bottom,
+            Ink::Line,
+            alpha,
+        );
+    }
+    layers
+}
+
+/// `pixels_per_point` as the decimal the platform states, which Qt holds as a double: the
+/// shortest that gives back egui's `f32` (0.9, not 0.89999997615814209). At a product such as
+/// 0.9 × 60 the two lie on either side of a whole device pixel.
+// merge: the same as the egui lane's `native_theme_egui::pixels::device_scale`, and the table's
+// span cut in `names_below_one` as its `device_span`; one at the merge.
+fn stated_scale(pixels_per_point: f32) -> f64 {
+    match pixels_per_point.to_string().parse::<f64>() {
+        Ok(stated) => stated,
+        Err(_) => f64::from(pixels_per_point),
+    }
+}
+
+/// The corner of the popup's panel `ui` is in: the outermost frame round it, its content's room
+/// less its inner margin and line, or where there is none, the layer's own corner.
+fn panel_corner(ui: &egui::Ui) -> egui::Pos2 {
+    let (mut panel, mut layer) = (None, ui.max_rect().min);
     for stack in ui.stack().iter() {
         if stack.kind() == Some(egui::UiKind::Frame) {
             let frame = stack.frame();
-            panel = Some(stack.max_rect.left() - frame.inner_margin.leftf() - frame.stroke.width);
+            let (margin, line) = (frame.inner_margin, frame.stroke.width);
+            panel = Some(egui::pos2(
+                stack.max_rect.left() - margin.leftf() - line,
+                stack.max_rect.top() - margin.topf() - line,
+            ));
         }
-        layer = stack.max_rect.left();
+        layer = stack.max_rect.min;
     }
     panel.unwrap_or(layer)
 }
@@ -361,35 +572,57 @@ impl Look {
         // days' (K265: the table's Base)
         painter.rect_filled(rect, none, self.ground);
         let ppp = ui.pixels_per_point();
-        // a pen round the middle of the row's last-but-one line: the rows of pixels whose middle
-        // it covers, its lower edge included
-        let on_pixel = |at: f32| (at * ppp + 0.5).floor() / ppp;
-        // the ground and the line end where the pen round the right edge less one ends, half a
-        // pen inside the table's physical right edge, both ways: at every scale but 1 on the
-        // device pixel nearest, one before the edge where it is whole (K242, K265, K269; below 1
-        // no measurement covers it, and the rule for the stroker stands); at exactly 1 one
-        // device pixel before it where Qt's sum falls short ([`short_at_one`]); never short of
-        // its left edge
-        let mut short = rect;
-        if ppp != 1.0 {
-            short.max.x = on_pixel(rect.right() - 0.5 * PEN);
-        } else if short_at_one(
-            // the table's whole pixels, as Qt's are, not the sums' rounding of its cells
-            f64::from(rect.right().round() - rect.left().round()),
-            f64::from(rect.left().round() - panel_left(ui).round()),
-            self.rtl,
-        ) {
-            short.max.x -= 1.0 / ppp;
-        }
-        let (middle, half) = (rect.bottom() - PEN, 0.5 * PEN);
-        let line = egui::Rect::from_min_max(
-            egui::pos2(short.left(), on_pixel(middle - half)),
-            egui::pos2(short.right(), on_pixel(middle + half)),
+        let scale = stated_scale(ppp);
+        let panel = panel_corner(ui);
+        // the panel's corner on a whole device pixel, as egui lays a popup's, and the table's
+        // whole logical pixels from it, as Qt's are, not the sums' rounding of its cells
+        let origin = (
+            (f64::from(panel.x) * scale).round(),
+            (f64::from(panel.y) * scale).round(),
         );
-        // the names' ground down to the line's lower edge (K265: at scale 2 the device row under
-        // the line is the view's)
-        let ground = egui::Rect::from_min_max(short.min, egui::pos2(short.right(), line.bottom()));
-        painter.rect_filled(ground, none, self.names_ground);
+        let width = f64::from(rect.right().round() - rect.left().round());
+        let left = f64::from(rect.left().round() - panel.x.round());
+        let to_points = |device: f64| (device / scale) as f32;
+        let mut line = None;
+        if scale < 1.0 {
+            let top = f64::from(rect.top().round() - panel.y.round());
+            let height = row_height(scale, self.row);
+            for layer in names_below_one(scale, width, left, top, height, self.rtl) {
+                let place = egui::Rect::from_min_max(
+                    egui::pos2(
+                        to_points(origin.0 + layer.left),
+                        to_points(origin.1 + layer.top),
+                    ),
+                    egui::pos2(
+                        to_points(origin.0 + layer.right + 1.0),
+                        to_points(origin.1 + layer.bottom + 1.0),
+                    ),
+                );
+                let ink = match layer.ink {
+                    Ink::Ground => self.names_ground,
+                    Ink::Line => self.names_line,
+                };
+                painter.rect_filled(place, none, ink.gamma_multiply(layer.alpha as f32));
+            }
+        } else {
+            // a pen round the middle of the row's last-but-one line: the rows of pixels whose
+            // middle it covers, its lower edge included
+            let on_pixel = |at: f32| (at * ppp + 0.5).floor() / ppp;
+            // the ground and the line end on KDE's last column ([`names_last_from_one`]), never
+            // short of the table's left edge
+            let last = names_last_from_one(scale, width, left, self.rtl);
+            let right = to_points(origin.0 + last + 1.0).max(rect.left());
+            let (middle, half) = (rect.bottom() - PEN, 0.5 * PEN);
+            let pen = egui::Rect::from_min_max(
+                egui::pos2(rect.left(), on_pixel(middle - half)),
+                egui::pos2(right, on_pixel(middle + half)),
+            );
+            // the names' ground down to the line's lower edge (K265: at scale 2 the device row
+            // under the line is the view's)
+            let ground = egui::Rect::from_min_max(rect.min, egui::pos2(right, pen.bottom()));
+            painter.rect_filled(ground, none, self.names_ground);
+            line = Some(pen);
+        }
         for (column, day) in month.first.cycle_forward().take(COLUMNS).enumerate() {
             let at = usize::try_from(day.to_monday_zero_offset()).ok();
             let Some(name) = at.and_then(|at| month.names.get(at)) else {
@@ -401,7 +634,9 @@ impl Look {
             };
             self.names.paint(ui, self.column(rect, column), name, color);
         }
-        painter.rect_filled(line, none, self.names_line);
+        if let Some(line) = line {
+            painter.rect_filled(line, none, self.names_line);
+        }
     }
 
     /// The column `column` of the row `rect`, counted from the leading side.
@@ -510,7 +745,9 @@ pub(super) fn show(
 ) -> Option<Act> {
     let mut act = keys(ui, id, month);
     let rows = WEEKS.saturating_add(1) as f32;
-    let (_, rect) = ui.allocate_space(egui::vec2(width, rows * look.row));
+    // below scale 1 the rows of KDE's table where the probes read it
+    let height = row_height(stated_scale(ui.pixels_per_point()), look.row) as f32;
+    let (_, rect) = ui.allocate_space(egui::vec2(width, rows * height));
     let grid = ui.interact(rect, id, egui::Sense::focusable_noninteractive());
     let _ = ui.ctx().accesskit_node_builder(id, |node| {
         node.set_role(egui::accesskit::Role::Grid);
@@ -525,16 +762,18 @@ pub(super) fn show(
         ui.memory_mut(|m| m.set_focus_lock_filter(id, arrows));
     }
     let row = |n: usize| {
-        let top = rect.top() + n as f32 * look.row;
+        let top = rect.top() + n as f32 * height;
         egui::Rect::from_min_max(
             egui::pos2(rect.left(), top),
-            egui::pos2(rect.right(), top + look.row),
+            egui::pos2(rect.right(), top + height),
         )
     };
-    look.paint_names(ui, row(0), month);
+    // the days' ground under the names' row, whose cells' lower pen below scale 1 can reach the
+    // first device row the days' ground holds
     let days = egui::Rect::from_min_max(row(1).min, rect.max);
     ui.painter()
         .rect_filled(days, egui::CornerRadius::ZERO, look.ground);
+    look.paint_names(ui, row(0), month);
     let dates = dates(month.shown, month.first);
     for (week, dates) in dates.chunks(COLUMNS).enumerate() {
         for (column, date) in dates.iter().enumerate() {
