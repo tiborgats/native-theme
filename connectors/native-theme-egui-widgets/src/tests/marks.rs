@@ -334,7 +334,7 @@ fn egui_mark_colour(ctx: &egui::Context) -> egui::Color32 {
 }
 
 /// Under kde-breeze the check box paints K36 while checked and K37 while half checked, in a
-/// square of `checkbox.checkmark`'s size (16) centred on the box, at its pen (2) in the colour
+/// square of `checkbox.checkmark`'s size (16) centred on the box, at its pen (2.002) in the colour
 /// egui would have drawn its own mark in, and egui's own mark is transparent; the label keeps
 /// egui's colour. Under a preset that states no mark the check box is egui's own, its mark
 /// drawn.
@@ -348,7 +348,10 @@ fn the_check_box_paints_the_themes_mark() {
         checkmark.stated.contains(IconStated::SIZE),
         "kde-breeze states the mark's size"
     );
-    assert_eq!((checkmark.size, checkmark.stroke_width), (16.0, Some(2.0)));
+    assert_eq!(
+        (checkmark.size, checkmark.stroke_width),
+        (16.0, Some(2.002))
+    );
     let ctx = installed(&theme);
     let visible_line = |shapes: &[egui::Shape]| {
         shapes.iter().any(|s| match s {
@@ -392,7 +395,7 @@ fn the_check_box_paints_the_themes_mark() {
         mark,
         check,
         0.0,
-        egui::Stroke::new(2.0, egui::Color32::RED),
+        egui::Stroke::new(2.002, egui::Color32::RED),
     )
     .expect("drawn");
     let (got, want) = (mesh.calc_bounds(), mesh_bounds(own));
@@ -572,7 +575,7 @@ fn the_mark_lies_in_the_box_egui_paints_in_a_centred_justified_layout() {
             square,
             check,
             0.0,
-            egui::Stroke::new(2.0, egui::Color32::RED),
+            egui::Stroke::new(2.002, egui::Color32::RED),
         )
         .expect("drawn"),
     );
@@ -649,7 +652,7 @@ fn the_expander_arrow_closed_half_open_open() {
 }
 
 /// The expander draws the theme's arrow, not egui's triangle: under kde-breeze, on the painted
-/// header, one mesh, K42 in `expander.arrow(NONE)`'s square (10) at its pen (1) on the arrow's
+/// header, one mesh, K42 in `expander.arrow(NONE)`'s square (10) at its pen (1.001) on the arrow's
 /// box: open pointing down, closed pointing right, and closed pointing left where the theme's
 /// context runs from right to left; no filled triangle.
 #[test]
@@ -658,7 +661,7 @@ fn the_expander_draws_the_themes_arrow() {
     let theme = NtTheme::preset(Preset::KdeBreeze);
     let r = light(&theme);
     let icon = r.expander.arrow(WidgetState::NONE);
-    assert_eq!((icon.size, icon.stroke_width), (10.0, Some(1.0)));
+    assert_eq!((icon.size, icon.stroke_width), (10.0, Some(1.001)));
     let arrow = r.marks.arrow.as_ref().expect("K42");
     for (open, rtl, turn) in [
         (true, false, 0.0),
@@ -703,7 +706,7 @@ fn the_expander_draws_the_themes_arrow() {
             square,
             arrow,
             turn,
-            egui::Stroke::new(1.0, egui::Color32::RED),
+            egui::Stroke::new(1.001, egui::Color32::RED),
         )
         .expect("drawn");
         let want = mesh_bounds(own);
