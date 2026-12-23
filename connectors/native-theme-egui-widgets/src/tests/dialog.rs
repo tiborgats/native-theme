@@ -805,14 +805,20 @@ impl egui::load::ImageLoader for Square {
 
 /// K67, K136: the icons by name. The close button has `window-close-symbolic` at rest and
 /// `window-close` under the pointer, which is also the icon of its role where the theme has no
-/// symbolic one; OK and Cancel have `dialog-ok` and `dialog-cancel`, or none. The icon theme is
-/// a fixture in a child process; an image with no loader, as here, is drawn as its name.
+/// symbolic one; OK and Cancel have `dialog-ok` and `dialog-cancel`, or none, which in Breeze's
+/// form are loaded white and tinted in light and in dark. The icon themes (kde-breeze's `breeze`
+/// and `breeze-dark`) are fixtures in a child process; an image with no loader, as here, is
+/// drawn as its name.
 #[cfg(all(target_os = "linux", feature = "system-icons"))]
 #[test]
 fn the_icons_are_found_by_name() -> TestResult {
-    use native_theme_test_fixtures::{Child, in_child, run, write_scalable_theme};
+    use native_theme_test_fixtures::{
+        Child, follow_color_scheme, in_child, run, write_scalable_theme,
+    };
     const NAME: &str = "tests::dialog::the_icons_are_found_by_name";
     const ICON: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M0 0h16v16H0z"/></svg>"#;
+    // one colour as Breeze writes it, its stylesheet's `ColorScheme-Text` class
+    const BREEZE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><style id="current-color-scheme">.ColorScheme-Text { color:#010203; }</style><path class="ColorScheme-Text" style="fill:currentColor" d="M2 8l4 4 8-8z"/></svg>"#;
     fn icons(shown: &Frame) -> Vec<String> {
         flat(&shown.out.shapes)
             .iter()
@@ -840,41 +846,19 @@ fn the_icons_are_found_by_name() -> TestResult {
             let row = ["dialog-ok", "dialog-cancel"];
             assert_eq!(rest, ["window-close-symbolic", row[0], row[1]]);
             assert_eq!(hot, ["window-close", row[0], row[1]]);
-            // round O's report: the icon of one colour is white, for its button to tint
-            stage.ctx.add_image_loader(std::sync::Arc::new(Square));
-            let shown = stage.pass(1000.0, vec![]);
-            for name in ["Yes", "No"] {
-                let button = shown.button(name)?;
-                let mut tints = Vec::new();
-                for shape in flat(&shown.out.shapes) {
-                    let egui::Shape::Rect(shape) = shape else {
-                        continue;
-                    };
-                    let Some(brush) = shape.brush.as_ref() else {
-                        continue;
-                    };
-                    if !button.contains_rect(shape.rect) {
-                        continue;
-                    }
-                    tints.push(shape.fill);
-                    let manager = stage.ctx.tex_manager();
-                    let meta = manager.read().meta(brush.fill_texture_id).cloned();
-                    let uri = meta.ok_or("the image's texture")?.name;
-                    let bytes = stage.ctx.try_load_bytes(&uri).map_err(|e| e.to_string())?;
-                    let egui::load::BytesPoll::Ready { bytes, .. } = bytes else {
-                        return Err(format!("{uri}: no bytes").into());
-                    };
-                    let svg = String::from_utf8_lossy(&bytes);
-                    assert!(svg.contains("fill=\"#ffffff\""), "{name}: {svg}");
-                }
-                assert_eq!(tints.len(), 1, "{name}: one picture");
-                assert!(
-                    tints
-                        .iter()
-                        .all(|t| *t != egui::Color32::WHITE && t.a() > 0),
-                    "{name}: tinted, {tints:?}"
-                );
+            // round O's report: the icon of one colour is white, for its button to tint, in
+            // Breeze's form (its stylesheet's `ColorScheme-Text`) in light and in dark, where
+            // the tint follows the scheme (review P, should 3)
+            let mut by_scheme = Vec::new();
+            for scheme in [egui::Theme::Light, egui::Theme::Dark] {
+                let stage = Stage::of(&theme);
+                stage.ctx.set_theme(scheme);
+                stage.ctx.add_image_loader(std::sync::Arc::new(Square));
+                let _ = stage.settled();
+                let shown = stage.pass(1000.0, vec![]);
+                by_scheme.push(yes_and_no(&stage, &shown, scheme)?);
             }
+            assert_ne!(by_scheme[0], by_scheme[1], "the tint follows the scheme");
         } else {
             let role = native_theme_egui::native_theme::icons::IconRole::WindowClose;
             assert_eq!(rest, [role.name()]);
@@ -883,21 +867,71 @@ fn the_icons_are_found_by_name() -> TestResult {
         return Ok(());
     }
     run(NAME, Child::kde("breeze"), |icons| {
-        write_scalable_theme(
-            icons,
-            "breeze",
-            &[
-                ("window-close-symbolic", ICON),
-                ("window-close", ICON),
-                ("dialog-ok", ICON),
-                ("dialog-cancel", ICON),
-            ],
-        )
+        for name in ["breeze", "breeze-dark"] {
+            write_scalable_theme(
+                icons,
+                name,
+                &[
+                    ("window-close-symbolic", ICON),
+                    ("window-close", ICON),
+                    ("dialog-ok", BREEZE),
+                    ("dialog-cancel", BREEZE),
+                ],
+            )?;
+            follow_color_scheme(icons, name)?;
+        }
+        Ok(())
     })?;
     run(NAME, Child::kde("breeze"), |icons| {
         write_scalable_theme(icons, "breeze", &[("window-close", ICON)])
     })?;
     Ok(())
+}
+
+/// The tints of the pictures on the buttons Yes and No of `shown`, a pass of `stage` in
+/// `scheme`, each one picture loaded white and tinted in another colour.
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
+fn yes_and_no(
+    stage: &Stage,
+    shown: &Frame,
+    scheme: egui::Theme,
+) -> Result<Vec<egui::Color32>, Box<dyn std::error::Error>> {
+    let mut all = Vec::new();
+    for name in ["Yes", "No"] {
+        let button = shown.button(name)?;
+        let mut tints = Vec::new();
+        for shape in flat(&shown.out.shapes) {
+            let egui::Shape::Rect(shape) = shape else {
+                continue;
+            };
+            let Some(brush) = shape.brush.as_ref() else {
+                continue;
+            };
+            if !button.contains_rect(shape.rect) {
+                continue;
+            }
+            tints.push(shape.fill);
+            let manager = stage.ctx.tex_manager();
+            let meta = manager.read().meta(brush.fill_texture_id).cloned();
+            let uri = meta.ok_or("the image's texture")?.name;
+            let bytes = stage.ctx.try_load_bytes(&uri).map_err(|e| e.to_string())?;
+            let egui::load::BytesPoll::Ready { bytes, .. } = bytes else {
+                return Err(format!("{uri}: no bytes").into());
+            };
+            let svg = String::from_utf8_lossy(&bytes);
+            assert!(svg.contains("#ffffff"), "{scheme:?} {name}: {svg}");
+            assert!(!svg.contains("currentColor"), "{scheme:?} {name}: {svg}");
+        }
+        assert_eq!(tints.len(), 1, "{scheme:?} {name}: one picture");
+        assert!(
+            tints
+                .iter()
+                .all(|t| *t != egui::Color32::WHITE && t.a() > 0),
+            "{scheme:?} {name}: tinted, {tints:?}"
+        );
+        all.extend(tints);
+    }
+    Ok(all)
 }
 
 /// A press on a button answers with it, in the order the theme states: K66 for KDE, the primary

@@ -44,8 +44,10 @@ struct Window {
     changes: RefCell<Vec<(bool, usize, usize)>>,
     /// The body's view's height.
     height: Cell<f32>,
-    /// Whether the columns are resizable, each 80 points wide at first.
+    /// Whether the columns are resizable, each [`Window::width`] wide at first.
     resizable: Cell<bool>,
+    /// Each column's width, 80 points unless a test widens them.
+    width: Cell<f32>,
     /// The body's view, as the last pass clipped it.
     view: RefCell<egui::Rect>,
     out: egui::FullOutput,
@@ -94,6 +96,7 @@ impl Window {
             changes: RefCell::new(Vec::new()),
             height: Cell::new(220.0),
             resizable: Cell::new(false),
+            width: Cell::new(80.0),
             view: RefCell::new(egui::Rect::NOTHING),
             out: egui::FullOutput::default(),
         };
@@ -111,10 +114,18 @@ impl Window {
     /// `count` rows inserted at `at` (`inserted`) or removed from `at` on, told the table in the
     /// next pass, the data's key kept.
     fn change(&mut self, inserted: bool, at: usize, count: usize) {
-        let (rows, key) = self.data.get();
-        let rows = if inserted { rows + count } else { rows - count };
+        self.changes_at_once(&[(inserted, at, count)]);
+    }
+
+    /// The `changes` of [`Window::change`] made one after another and told the table in one
+    /// pass, in their order.
+    fn changes_at_once(&mut self, changes: &[(bool, usize, usize)]) {
+        let (mut rows, key) = self.data.get();
+        for &(inserted, at, count) in changes {
+            rows = if inserted { rows + count } else { rows - count };
+            self.changes.borrow_mut().push((inserted, at, count));
+        }
         self.data.set((rows, key));
-        self.changes.borrow_mut().push((inserted, at, count));
         self.settle(idle());
     }
 
@@ -138,10 +149,11 @@ impl Window {
         let (count, key) = self.data.get();
         let changes = self.changes.take();
         let height = self.height.get();
+        let width = self.width.get();
         let column = if self.resizable.get() {
-            tables::Column::initial(80.0).resizable(true)
+            tables::Column::initial(width).resizable(true)
         } else {
-            tables::Column::exact(80.0)
+            tables::Column::exact(width)
         };
         self.out = pass(&self.ctx, input, |ui| {
             self.buttons.borrow_mut().push(ui.button("before"));
@@ -1531,5 +1543,75 @@ fn several_selected_a_ctrl_move_keeps_them() -> TestResult {
     assert_eq!(window.ringed()?, [(2, 0)], "the ring on row 2");
     window.key(Key::ArrowDown);
     assert_eq!(*window.several.borrow(), [3].into(), "Down: row 3 alone");
+    Ok(())
+}
+
+/// Review P, must 1, the ruling's E4: the current last row removed and two rows inserted in its
+/// place, told in one pass, make the row before it current and chosen, and the insert after it
+/// leaves it there.
+#[test]
+fn a_removal_then_an_insert_in_one_pass_keep_the_row_before() -> TestResult {
+    let mut window = Window::of(10, false);
+    window.height.set(400.0);
+    window.settle(idle());
+    window.click_cell(9, 0, false)?;
+    window.changes_at_once(&[(false, 9, 1), (true, 9, 2)]);
+    assert!(window.table_focused(), "the focus kept");
+    assert_eq!(window.selected(), Some(8), "the row before chosen");
+    assert_eq!(window.current()?, [(8, 0)]);
+    Ok(())
+}
+
+/// Review P, must 2, K274 (1): a page is the rows wholly in view up and down also where the
+/// columns are wider than the view: PageDown from the first cell chooses (5, 0).
+#[test]
+fn a_table_wider_than_its_view_pages_by_its_rows() -> TestResult {
+    use egui::Key;
+    let mut window = Window::of(12, false);
+    window.height.set(166.0);
+    window.width.set(5000.0);
+    window.settle(idle());
+    let view = *window.view.borrow();
+    let row = window.cell(0, COLUMNS - 1)?;
+    assert!(row.right() > view.right(), "wider: {row:?} {view:?}");
+    window.focus_button(0)?;
+    window.key(Key::Tab);
+    window.key(Key::PageDown);
+    window.rest();
+    assert_eq!(window.selected(), Some(5), "PageDown");
+    Ok(())
+}
+
+/// Review P, should 1 and minor 3, K275 (2), K277: where the wrap would reach a disabled row, Tab
+/// and Shift+Tab leave the table for the widget after and before it, with Ctrl held too, the
+/// current cell and the selection kept.
+#[test]
+fn tab_and_ctrl_tab_leave_both_ways_at_a_disabled_end() -> TestResult {
+    use egui::{Key, Modifiers};
+    let ctrl_shift = Modifiers::CTRL | Modifiers::SHIFT;
+    for (disabled, from, modifiers, button) in [
+        (0, (11, 2), Modifiers::NONE, 1),
+        (0, (11, 2), Modifiers::CTRL, 1),
+        (11, (0, 0), Modifiers::SHIFT, 0),
+        (11, (0, 0), ctrl_shift, 0),
+    ] {
+        let mut window = Window::of(12, false);
+        window.height.set(400.0);
+        window.disabled.replace(vec![disabled]);
+        window.settle(idle());
+        window.click_cell(from.0, from.1, false)?;
+        window.key_with(modifiers, Key::Tab);
+        let case = format!("row {disabled} disabled, {modifiers:?}");
+        let want = window.buttons.borrow().get(button).map(|b| b.id);
+        assert_eq!(window.ctx.memory(|m| m.focused()), want, "{case}: left");
+        assert_eq!(
+            window.selected(),
+            Some(from.0),
+            "{case}: the selection kept"
+        );
+        window.focus_button(0)?;
+        window.key(Key::Tab);
+        assert_eq!(window.current()?, [from], "{case}: the current cell kept");
+    }
     Ok(())
 }

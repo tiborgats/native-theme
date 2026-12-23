@@ -3096,6 +3096,54 @@ fn the_lists_keys_skip_alt_and_keep_their_order() -> Result<(), String> {
     Ok(())
 }
 
+/// Review P, should 2, the ruling's L4 and T6: in the Basic list Ctrl with Home, End, PageDown and
+/// PageUp (not measured in a list) reaches the row the key reaches without it and turns that row
+/// over: another row is selected, the selected row deselected; at an edge nothing changes.
+#[test]
+fn the_lists_control_keys_turn_the_target_row_over() -> Result<(), String> {
+    use crate::pages::basic::LIST_ROWS;
+    use egui::Key;
+    let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
+    let at = harness.state().registry.places()["basic.list.row_2"].center();
+    harness.hover_at(at);
+    harness.step();
+    for pressed in [true, false] {
+        harness.event(egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        harness.step();
+    }
+    harness.run_steps(SETTLE);
+    let selected = |harness: &Harness<'static, App>| harness.state().demo_state.basic_list;
+    let current = |harness: &Harness<'static, App>| harness.state().demo_state.basic_list_current;
+    assert_eq!(selected(&harness), Some(1), "the click");
+    let last = LIST_ROWS - 1;
+    // three rows in view: a page is two; row 2 is disabled
+    for (key, row) in [
+        (Key::End, last),
+        (Key::End, last),
+        (Key::Home, 0),
+        (Key::PageDown, 1),
+        (Key::PageUp, 0),
+        (Key::PageDown, 1),
+    ] {
+        harness.key_press_modifiers(egui::Modifiers::CTRL, key);
+        harness.run_steps(SETTLE);
+        assert_eq!(selected(&harness), Some(row), "Ctrl+{key:?}");
+        assert_eq!(current(&harness), Some(row), "Ctrl+{key:?}");
+    }
+    harness.state_mut().demo_state.basic_list = Some(0);
+    harness.run_steps(SETTLE);
+    harness.key_press_modifiers(egui::Modifiers::CTRL, Key::Home);
+    harness.run_steps(SETTLE);
+    assert_eq!(selected(&harness), None, "Ctrl+Home onto the selected row");
+    assert_eq!(current(&harness), Some(0), "Ctrl+Home");
+    Ok(())
+}
+
 /// The Basic list's disabled third row (the ruling on disabled rows, B1, B3, B9, F1, L4;
 /// kde-more.md K275, K276, K277): drawn in `list.highlight(DISABLED | HOVER)` under the pointer
 /// and never selected, though the application names it; Down and Up pass over it, Ctrl+Down and

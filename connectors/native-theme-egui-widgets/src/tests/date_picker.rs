@@ -888,8 +888,10 @@ fn chosen_and_hovered_are_the_focused_looks_without_focus() -> TestResult {
 
 /// An image loader for the tests, which have no SVG loader: every image a white square of the
 /// size asked, so that the tint a button gives it is what is drawn.
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
 struct Blank;
 
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
 impl egui::load::ImageLoader for Blank {
     fn id(&self) -> &'static str {
         "native_theme_egui_widgets::tests::Blank"
@@ -916,12 +918,50 @@ impl egui::load::ImageLoader for Blank {
     }
 }
 
+/// An icon of one colour as Breeze writes one: its stylesheet's `ColorScheme-Text` class, which
+/// a theme that follows the colour scheme is loaded in the scheme's text colour by.
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
+const ONE_COLOUR: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><style id="current-color-scheme">.ColorScheme-Text { color:#010203; }</style><path class="ColorScheme-Text" style="fill:currentColor" d="M10 3 5 8l5 5z"/></svg>"#;
+
+/// An icon of two colours as Breeze's `go-jump-today` is: one part `ColorScheme-Text`, one
+/// `ColorScheme-PositiveText`.
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
+const TWO_COLOURS: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><style id="current-color-scheme">.ColorScheme-Text { color:#010203; } .ColorScheme-PositiveText { color:#040506; }</style><path class="ColorScheme-Text" style="fill:currentColor" d="M2 2h12v3H2z"/><path class="ColorScheme-PositiveText" style="fill:currentColor" d="M2 7h12v7H2z"/></svg>"#;
+
+/// kde-breeze's icon themes, `breeze` (light) and `breeze-dark` (dark), as fixtures that follow
+/// the colour scheme: the navigation's arrows in one colour and `go-jump-today` in two, each in
+/// Breeze's stylesheet form, so no test reads the host's icons.
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
+fn breeze_icons(icons: &std::path::Path) -> std::io::Result<()> {
+    use native_theme_test_fixtures::{follow_color_scheme, write_scalable_theme};
+    let named = [
+        ("arrow-left", ONE_COLOUR),
+        ("arrow-left-double", ONE_COLOUR),
+        ("arrow-right", ONE_COLOUR),
+        ("arrow-right-double", ONE_COLOUR),
+        ("go-jump-today", TWO_COLOURS),
+    ];
+    for name in ["breeze", "breeze-dark"] {
+        write_scalable_theme(icons, name, &named)?;
+        follow_color_scheme(icons, name)?;
+    }
+    Ok(())
+}
+
 /// K272: the six navigation buttons are auto-raised tool buttons, under kde-breeze light: at
 /// rest no line and no fill, the arrows' icons #232629; under the pointer a 1 px line in the
 /// selection colour, #3daee9, and the arrows' icons lightened, #595d61; pressed a fill too, the
-/// icons still lightened; the month's and the year's text #232629 throughout.
+/// icons still lightened; the month's and the year's text #232629 throughout. The icon themes
+/// are fixtures in a child process ([`breeze_icons`]).
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
 #[test]
 fn the_navigation_buttons_are_tool_buttons() -> TestResult {
+    use native_theme_test_fixtures::{Child, in_child, run};
+    const NAME: &str = "tests::date_picker::the_navigation_buttons_are_tool_buttons";
+    if !in_child() {
+        run(NAME, Child::kde("breeze"), breeze_icons)?;
+        return Ok(());
+    }
     let theme = breeze();
     let r = light(&theme);
     let hovered = r.toolbar.button(WidgetState::HOVER);
@@ -1040,15 +1080,40 @@ fn the_navigation_buttons_are_tool_buttons() -> TestResult {
     Ok(())
 }
 
-/// Review O, must 1: no white picture is drawn untinted on the Today button, where it would not
-/// show on kde-breeze light's button. Breeze's `go-jump-today` is drawn in two colours (its
-/// `ColorScheme-Text` and its `ColorScheme-PositiveText` parts), so it keeps its own colours,
-/// the scheme's, and the button does not tint it.
+/// Review O, must 1, review P, should 3: no white picture is drawn untinted on the Today button,
+/// where it would not show on kde-breeze light's button. Breeze's `go-jump-today` is drawn in
+/// two colours (its `ColorScheme-Text` and its `ColorScheme-PositiveText` parts), so it keeps
+/// its own colours, the scheme's (its text part #232629 in light, #fcfcfc in dark), and the
+/// button does not tint it; in both schemes. The icon themes are fixtures in a child process
+/// ([`breeze_icons`]).
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
 #[test]
 fn the_today_button_draws_no_white_picture_untinted() -> TestResult {
+    use native_theme_test_fixtures::{Child, in_child, run};
+    const NAME: &str = "tests::date_picker::the_today_button_draws_no_white_picture_untinted";
+    if !in_child() {
+        run(NAME, Child::kde("breeze"), breeze_icons)?;
+        return Ok(());
+    }
+    for scheme in SCHEMES {
+        today_in(scheme)?;
+    }
+    Ok(())
+}
+
+/// [`the_today_button_draws_no_white_picture_untinted`] under kde-breeze in `scheme`.
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
+fn today_in(scheme: egui::Theme) -> TestResult {
     let theme = breeze();
+    let text = resolved(&theme, scheme)
+        .colors
+        .window
+        .foreground
+        .ok_or("the text")?;
+    let [r, g, b, _] = text.to_srgb8();
+    let rule = format!(".ColorScheme-Text {{ color:#{r:02x}{g:02x}{b:02x}; }}");
     let ctx = installed_still(&theme);
-    ctx.set_theme(egui::Theme::Light);
+    ctx.set_theme(scheme);
     ctx.add_image_loader(std::sync::Arc::new(Blank));
     let picker = Picker::of(ctx, TODAY, |picker| picker);
     let place = picker.named("Select the current day")?;
@@ -1075,11 +1140,18 @@ fn the_today_button_draws_no_white_picture_untinted() -> TestResult {
             return Err(format!("{uri}: no bytes").into());
         };
         let svg = String::from_utf8_lossy(&bytes);
-        assert!(!svg.contains("fill:#ffffff"), "{svg}");
-        assert!(svg.contains("ColorScheme-PositiveText"), "{svg}");
-        assert!(svg.contains("color:#232629"), "light's text: {svg}");
+        assert!(!svg.contains("fill:#ffffff"), "{scheme:?}: {svg}");
+        assert!(
+            svg.contains("fill:currentColor"),
+            "{scheme:?}: its own colours, {svg}"
+        );
+        assert!(
+            svg.contains("ColorScheme-PositiveText"),
+            "{scheme:?}: {svg}"
+        );
+        assert!(svg.contains(&rule), "{scheme:?}: {rule} in {svg}");
     }
-    assert_eq!(tints, [egui::Color32::WHITE], "untinted");
+    assert_eq!(tints, [egui::Color32::WHITE], "{scheme:?}: untinted");
     Ok(())
 }
 

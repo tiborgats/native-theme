@@ -2411,10 +2411,10 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                         ui.ctx().request_repaint();
                     }
                     // one page: the rows wholly in view less one (kde-more.md K275 (3))
-                    let view = area.inner_rect;
+                    let view = area.inner_rect.expand(laid_off(ui));
                     let whole = rows_drawn
                         .iter()
-                        .filter(|row| view.expand(0.5).contains_rect(row.rect))
+                        .filter(|row| view.contains_rect(row.rect))
                         .count();
                     state.basic_list_page = whole.saturating_sub(1);
                     bar = scroll_bar(ui, r, &area, room, track.y_range());
@@ -2457,13 +2457,15 @@ fn short_of(target: usize, from: usize) -> Option<usize> {
 /// (3)), Home and End to the first and the last row, each where that row is disabled to the
 /// nearest one short of it that is not (KDE's list does nothing there, a defect not copied: the
 /// connector README's Limits); Space keeps it, on a disabled row choosing nothing (K275 (5)),
-/// each choosing the row it leaves current, and Ctrl+Space turns the current row's selection
-/// over (kde-more.md K273 (4)); Ctrl+Down and Ctrl+Up move as Down and Up and choose the row
-/// (K277); at an edge a key changes nothing. With no current item every moving key makes the
-/// first row that is not disabled current and chooses it (K277), and Space and Ctrl+Space do
-/// nothing. The keys act in the order they were pressed; one with Alt or the Mac's Command held
-/// is left to the application, as Ctrl with PageDown, PageUp, Home or End, not measured; Shift,
-/// not measured, is ignored. The row the last key chose, and whether Ctrl+Space chose it.
+/// each choosing the row it leaves current; with Ctrl each key reaches the row it reaches
+/// without and turns that row's selection over, as a row-selecting table does (the design
+/// ruling's T6): Ctrl+Space on the current row (kde-more.md K273 (4)), Ctrl+Down and Ctrl+Up
+/// onto another row, which they select (K277), and Ctrl with PageDown, PageUp, Home or End, not
+/// measured in a list, by the same rule; at an edge a key changes nothing. With no current item
+/// every moving key makes the first row that is not disabled current and chooses it (K277), and
+/// Space and Ctrl+Space do nothing. The keys act in the order they were pressed; one with Alt or
+/// the Mac's Command held is left to the application; Shift, not measured, is ignored. The row
+/// the last key chose, and whether Ctrl was held for it.
 fn list_keys(ui: &egui::Ui, current: &mut Option<usize>, page: usize) -> Option<(usize, bool)> {
     use egui::Key;
     let last = LIST_ROWS.saturating_sub(1);
@@ -2473,8 +2475,7 @@ fn list_keys(ui: &egui::Ui, current: &mut Option<usize>, page: usize) -> Option<
             Key::ArrowDown | Key::ArrowUp | Key::PageDown | Key::PageUp | Key::Home | Key::End
         );
         let free = !modifiers.alt && !modifiers.mac_cmd;
-        let with_ctrl = matches!(key, Key::Space | Key::ArrowDown | Key::ArrowUp);
-        free && (key == Key::Space || moving) && (!modifiers.ctrl || with_ctrl)
+        free && (key == Key::Space || moving)
     };
     let keys = ui.input_mut(|i| {
         let mut keys = Vec::new();
@@ -2516,7 +2517,7 @@ fn list_keys(ui: &egui::Ui, current: &mut Option<usize>, page: usize) -> Option<
         };
         if key == Key::Space || Some(to) != *current {
             *current = Some(to);
-            chosen = Some((to, ctrl && key == Key::Space));
+            chosen = Some((to, ctrl));
         }
     }
     chosen
@@ -2584,6 +2585,16 @@ fn scroll_bar(
     Some((groove, thumb))
 }
 
+/// How far an edge the list's scroll area lays may stand from where it is meant to: the area lays
+/// the rows out on whole pixels and then on egui's layout grid
+/// (`egui/src/containers/scroll_area.rs:797-803`; `emath/src/gui_rounding.rs:58-70`), which moves
+/// each edge by at most half a pixel and half a grid step from the frame's inside: half a point
+/// under a 0.5 pt line at one pixel per point. A row is far taller, and a solid bar's groove far
+/// wider, than that.
+fn laid_off(ui: &egui::Ui) -> f32 {
+    0.5 / ui.pixels_per_point() + 0.5 * egui::emath::GUI_ROUNDING
+}
+
 /// What the list's view, `ui`'s clip, shows of `b`, a box across a row, rounded by `inner`, the
 /// frame's inner radius, at each corner where it meets a corner of `edges`, the frame's inside,
 /// square elsewhere; `None` where the view shows none of it.
@@ -2600,12 +2611,7 @@ fn in_view(
     if !shown.is_positive() {
         return None;
     }
-    // The scroll area lays the rows out on whole pixels and then on egui's layout grid
-    // (`egui/src/containers/scroll_area.rs:797-803`; `emath/src/gui_rounding.rs:58-70`), which
-    // moves each edge by at most half a pixel and half a grid step from the frame's inside: half
-    // a point under a 0.5 pt line at one pixel per point. A row is far taller, and a solid bar's
-    // groove far wider, than that.
-    let off = 0.5 / ui.pixels_per_point() + 0.5 * egui::emath::GUI_ROUNDING;
+    let off = laid_off(ui);
     let meets = |a: f32, b: f32| (a - b).abs() <= off;
     let top = meets(shown.top(), edges.top());
     let bottom = meets(shown.bottom(), edges.bottom());

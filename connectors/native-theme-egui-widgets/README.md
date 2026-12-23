@@ -288,10 +288,14 @@ next enabled row, PageDown and PageUp a page of the rows wholly in view,
 Ctrl+Home and Ctrl+End to the first and the last row, each stopping short of a
 disabled row it would reach, Home, End, Left and Right along the row as the
 screen shows it, Tab and Shift+Tab along the rows past a disabled row (the
-focus goes on to the next widget where the wrap would reach a disabled row),
-Space and Ctrl+Space. A row a key chooses reports a click; the application
-selects it as it selects a clicked row, and turns its selection over where
-`Rows::clicked_with_ctrl` says Ctrl was held, as for a Ctrl+click;
+focus goes on to the next widget where the wrap would reach a disabled row;
+past two or more disabled rows side by side, and Shift+Tab's wrap onto a
+disabled last row, not measured, by the same rule), Space and Ctrl+Space. A
+row a key chooses reports a click; the application selects it as it selects a
+clicked row, and turns its selection over where `Rows::clicked_with_ctrl` says
+Ctrl was held, as for a Ctrl+click: with Ctrl every key reaches the cell it
+reaches without it and turns that cell's row over (K277; with Page Up and Page
+Down not measured);
 `Rows::clicked_by_key` tells a key's click from a press for an application
 that selects several rows. Rows the application inserts or removes are told
 with `Table::rows_inserted` and `Table::rows_removed` in the next pass: the
