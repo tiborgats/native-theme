@@ -29,7 +29,8 @@ use super::rows::{
     Candidate, Current, FOCUS_STATES, FrameLook, Keys, Move, RowPaint, RowSet, STATES, Waited,
     distinct, double_click, ends_a_wait, focus_frame, focus_homes, focus_index, index_of,
     is_control_space, is_disabled, is_press, is_release, is_space, keeps_press, keeps_release,
-    key_move, key_of, moved_to, paint_ring, press_button, scrolls, span_of, toggled, view_key,
+    key_move, key_of, moved_to, paint_ring, press_button, reveal_wait, scrolls, span_of, toggled,
+    view_key,
 };
 use super::scroll::{
     DISABLED_VIEW, Scroll, ScrollLook, asked, offset_of, operate_disabled, reaches_disabled,
@@ -408,10 +409,13 @@ pub(crate) struct TableLook {
     pub(crate) ring: (Option<RingLook>, Option<RingLook>),
     /// The context's direction is right to left: the columns are mirrored.
     pub(crate) rtl: bool,
-    /// How long after a press on a cell the row current then is shown
-    /// whole: `timings.double_click_ms`, none where the theme states none
-    /// ([`Current::press`]).
+    /// The double-click interval of a press on a cell:
+    /// `timings.double_click_ms`, none where the theme states none.
     pub(crate) double_click: Option<Duration>,
+    /// How long after a press on a cell the row current then is shown
+    /// whole ([`reveal_wait`], [`Current::press`]); none where the theme
+    /// states none.
+    pub(crate) reveal_wait: Option<Duration>,
 }
 
 /// The [`TableLook`] of `r`, every part drawn asked with `DISABLED` too
@@ -616,6 +620,7 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         ),
         rtl: r.context.direction == Direction::Rtl,
         double_click: double_click(r),
+        reveal_wait: reveal_wait(r),
     })
 }
 
@@ -2143,7 +2148,7 @@ where
         } else if let Some((row, column)) = pressed_cell {
             state.current.set(row);
             state.column = column;
-            let timed = self.look.double_click.is_some();
+            let timed = self.look.double_click.is_some() && self.look.reveal_wait.is_some();
             let point = cursor.position();
             (state.current).press((row, column), press_button(event), point, timed);
             shell.request_redraw();
@@ -2192,8 +2197,8 @@ where
             state.shown = Some(shown);
             let held = (focus.field && focus.window, over);
             self.look.frame.frame(&mut state.frame, held, *now, shell);
-            match self.look.double_click {
-                Some(interval) => match state.current.waited(*now, interval, held.0) {
+            match self.look.double_click.zip(self.look.reveal_wait) {
+                Some(times) => match state.current.waited(*now, times, held.0) {
                     Some(Waited::Until(end)) => shell.request_redraw_at(end),
                     Some(Waited::Ended) => {
                         ended = self.current(state).map(|(row, _)| (row, None));

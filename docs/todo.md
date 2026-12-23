@@ -2441,7 +2441,8 @@ holds the options weighed and the tests asked for. Core built all three in 995fc
       `a_busy_bar_s_motion_is_read_written_and_checked`). Left: gpui (`widgets/progress.rs`), egui-widgets
       (`progress_bar.rs`) and iced (`widgets/progress_bar.rs`) keep the stripes' period where the field is
       `Some(true)`, under `None` and under `Reduced`, one test each, and their READMEs' sentences on still
-      stripes get the exception. Lanes: gpui, egui and iced; limits L218 names it.
+      stripes get the exception. Lanes: gpui, egui and iced; limits L218 names it. Built in iced (test
+      `kde_breezes_stripes_move_under_every_motion`, README's sentence).
 
 ## Toolkit Connectors
 
@@ -6005,10 +6006,12 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       sorting: 0.8.3.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: Every theme that states the double-click interval gets Qt's 5 px
       double-click distance and its 100 ms past the interval) iced `rows.rs`: the 5 px (KQ-6.6) and the
-      100 ms (KQ-6.4) are Qt's, stated by no theme and no core field; the connector applies them wherever
-      `timings.double_click_ms` is stated, of the presets kde-breeze alone. Not measured: whether KDE's
-      settings change the 5 px; other platforms' distance and wait. Crate: iced; size S; checked: probe Q6,
-      review 31 S3. Run: the double-click distance under changed KDE settings; release in the sorting: 0.8.3.
+      100 ms (KQ-6.4) are Qt's, stated by no theme; the wait comes from core's
+      `UiTimings::row_reveal_wait_ms` (core round 29), the distance from the connector's constant until core
+      round 30's accessor; both apply wherever `timings.double_click_ms` is stated, of the presets kde-breeze
+      alone. Probe Q8 found no KDE setting that changes the 5 px. Not measured: other platforms' distance and
+      wait. Crate: iced; size S; checked: probe Q6, probe Q8, review 31 S3. Run: the double-click distance
+      under changed KDE settings; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: A list's, a table's and a drop-down's row taller than the view is
       scrolled to its bottom) iced `Reveal`: probe Q6 read only KDE's page list, which scrolls a row taller
       than its view to the row's top (KQ-6.7, KQ-6.8), as the side bar does; a `QListView`'s, a

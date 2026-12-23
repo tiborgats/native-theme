@@ -79,9 +79,11 @@ pub(crate) fn progress_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<Prog
                 _ => stripes.color,
             };
             let second = busy.clone().with_fill(to_color(color));
+            let moves = bar.indeterminate_ignores_motion == Some(true)
+                || r.context.motion == MotionPreference::Full;
             let period = bar
                 .indeterminate_period_ms
-                .filter(|ms| *ms > 0 && r.context.motion == MotionPreference::Full)
+                .filter(|ms| *ms > 0 && moves)
                 .map(|ms| Duration::from_millis(u64::from(ms)));
             (second.fill() != busy.fill()).then_some(Stripes {
                 width: stripes.width,
@@ -123,7 +125,9 @@ pub(crate) fn progress_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<Prog
 /// (their `disabled_color` in a disabled bar, where stated), moving one
 /// pair in `progress_bar.indeterminate_period_ms` in reading direction, a
 /// whole physical pixel at a time. They stand still where the period is
-/// unstated or 0, under reduced motion and while the bar is out of view;
+/// unstated or 0, while the bar is out of view, and under reduced or no
+/// motion unless the theme states they move whatever the motion is
+/// (`progress_bar.indeterminate_ignores_motion`, kde-breeze's: K56, K110);
 /// where both colours are the same (Breeze's disabled bar, K223) the bar is
 /// that fill alone.
 ///

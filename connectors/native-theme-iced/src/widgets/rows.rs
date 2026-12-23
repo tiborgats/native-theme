@@ -239,12 +239,6 @@ pub(crate) struct Current {
     tabbed: bool,
 }
 
-/// How much longer than the double-click interval the wait a press on a
-/// row starts runs: KDE's view scrolls the row whole interval + 100 ms
-/// after the press, on a coarse timer (probe Q6, KQ-6.4: 333 to 371 ms at
-/// 250, 475 to 527 at 400, 950 to 1052 at 900, real input).
-const WAIT_PAST_INTERVAL: Duration = Duration::from_millis(100);
-
 /// How far, in logical pixels, a second press may lie from the first for
 /// a double click: Qt's `mouseDoubleClickDistance`, 5 (probe Q6, KQ-6.6:
 /// 4 and 5 px to the right a double click, 6 to 20 none; moves across x
@@ -457,10 +451,11 @@ impl Current {
     }
 
     /// The wait [`Self::press`] started, at a frame drawn at `now`, the
-    /// theme's double-click interval `interval`, the view holding the
-    /// focus where `focused`: [`Waited::Until`] the next frame it needs,
-    /// at the interval's end ([`Self::double_candidate`]) or at the wait's,
-    /// interval + [`WAIT_PAST_INTERVAL`] after the press;
+    /// theme's double-click interval `interval` and its wait `wait`
+    /// ([`reveal_wait`]), the view holding the focus where `focused`:
+    /// [`Waited::Until`] the next frame it needs, at the interval's end
+    /// ([`Self::double_candidate`]) or at the wait's, `wait` after the
+    /// press;
     /// [`Waited::Ended`] once at the frame where the wait has ended; none
     /// where neither runs, or where a Tab the view left to what is round it
     /// came since the last frame and the view still holds the focus, which
@@ -469,7 +464,7 @@ impl Current {
     pub(crate) fn waited(
         &mut self,
         now: Instant,
-        interval: Duration,
+        (interval, wait): (Duration, Duration),
         focused: bool,
     ) -> Option<Waited> {
         self.frame = Some(now);
@@ -479,7 +474,7 @@ impl Current {
         let press = self.pressed.as_mut()?;
         let at = *press.at.get_or_insert(now);
         let double_end = at.checked_add(interval)?;
-        let end = double_end.checked_add(WAIT_PAST_INTERVAL)?;
+        let end = at.checked_add(wait)?;
         if self.wait && now >= end {
             self.wait = false;
             return Some(Waited::Ended);
@@ -1111,17 +1106,27 @@ pub(crate) struct RowsLook {
     pub(crate) rtl: bool,
     /// The keys the view answers.
     pub(crate) keys: Keys,
-    /// How long after a press on a row the row current then is shown
-    /// whole ([`Current::press`]): `timings.double_click_ms`; none where
-    /// the theme states none, and in a side bar (not measured there).
+    /// The double-click interval of a press on a row:
+    /// `timings.double_click_ms`; none where the theme states none.
     pub(crate) double_click: Option<Duration>,
+    /// How long after a press on a row the row current then is shown
+    /// whole ([`reveal_wait`]); none where the theme states none.
+    pub(crate) reveal_wait: Option<Duration>,
 }
 
-/// `timings.double_click_ms` of `r`, where stated: how long after a press
-/// on a row a list or a table shows the row current then whole
-/// ([`Current::press`]).
+/// `timings.double_click_ms` of `r`, where stated: the double-click
+/// interval of a press on a row.
 pub(crate) fn double_click(r: &ResolvedTheme) -> Option<Duration> {
     (r.timings.double_click_ms).map(|ms| Duration::from_millis(u64::from(ms)))
+}
+
+/// How long after a press on a row a list or a table shows the row current
+/// then whole ([`Current::press`]): `UiTimings::row_reveal_wait_ms` of `r`
+/// (KDE's interval + 100 ms, probe Q6, KQ-6.4); none where it gives none.
+pub(crate) fn reveal_wait(r: &ResolvedTheme) -> Option<Duration> {
+    r.timings
+        .row_reveal_wait_ms()
+        .map(|ms| Duration::from_millis(u64::from(ms)))
 }
 
 /// A view of `rows` and `headers` drawn in `look`: the frame round a
@@ -1693,7 +1698,7 @@ where
             shell.request_redraw();
         } else if let Some(row) = pressed {
             state.current.set(row);
-            let timed = self.look.double_click.is_some();
+            let timed = self.look.double_click.is_some() && self.look.reveal_wait.is_some();
             let point = cursor.position();
             state
                 .current
@@ -1821,8 +1826,8 @@ where
         if let Event::Window(window::Event::RedrawRequested(now)) = event {
             let shown = (focus.field && focus.window, over);
             self.look.frame.frame(&mut state.fades, shown, *now, shell);
-            match self.look.double_click {
-                Some(interval) => match state.current.waited(*now, interval, shown.0) {
+            match self.look.double_click.zip(self.look.reveal_wait) {
+                Some(times) => match state.current.waited(*now, times, shown.0) {
                     Some(Waited::Until(end)) => shell.request_redraw_at(end),
                     Some(Waited::Ended) => ended = self.current(state).map(|row| (row, None)),
                     None => {}

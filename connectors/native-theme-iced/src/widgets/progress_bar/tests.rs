@@ -404,13 +404,36 @@ fn right_to_left_the_stripes_move_to_the_left() -> TestResult {
     Ok(())
 }
 
-/// Under reduced motion, and disabled (both stripes one colour, K223), the
-/// busy bar stands still and asks no redraw; still, the reduced one keeps
-/// its stripes.
+/// kde-breeze's busy bar moves whatever the motion preference is
+/// (`progress_bar.indeterminate_ignores_motion`, K56, K110: the stripes
+/// still move at `AnimationDurationFactor` 0): under reduced and no motion
+/// they move a band in half the period as under full motion.
+#[test]
+fn kde_breezes_stripes_move_under_every_motion() -> TestResult {
+    for motion in [MotionPreference::Reduced, MotionPreference::None] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::light().with_motion(motion));
+        assert_eq!(r.progress_bar.indeterminate_ignores_motion, Some(true));
+        let (mut window, second) = busy_of(&r)?;
+        let at_0 = filled(&mut window, 0, second);
+        assert!(
+            matches!(window.asked, window::RedrawRequest::At(_)),
+            "{motion:?}: the next step asked for"
+        );
+        assert_ne!(filled(&mut window, 400, second), at_0, "{motion:?}: moved");
+    }
+    Ok(())
+}
+
+/// Under reduced motion where the theme does not state that the stripes
+/// ignore it, and disabled (both stripes one colour, K223), the busy bar
+/// stands still and asks no redraw; still, the reduced one keeps its
+/// stripes.
 #[test]
 fn still_stripes_ask_no_redraw() -> TestResult {
-    let reduced = native_theme::Theme::preset(Preset::KdeBreeze)
+    let mut reduced = native_theme::Theme::preset(Preset::KdeBreeze)
         .resolve(&ThemeContext::light().with_motion(MotionPreference::Reduced));
+    reduced.progress_bar.indeterminate_ignores_motion = None;
     let (mut window, second) = busy_of(&reduced)?;
     let at_0 = filled(&mut window, 0, second);
     assert_eq!(window.asked, window::RedrawRequest::Wait, "reduced motion");
