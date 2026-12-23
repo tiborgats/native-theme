@@ -2,21 +2,25 @@
 //! real input (probe Q6, `kde-measure/batch/q6-rows.md`).
 
 use native_theme_egui::egui;
-
-/// How long after the double-click interval the wait a press on a row starts ends: Qt's coarse
-/// timer of the interval and 100 ms, started at the press (KQ-6.4: 333 to 371 ms at 250, 475
-/// to 527 at 400, 950 to 1052 at 900).
-const REVEAL_AFTER_INTERVAL: f64 = 0.1;
+use native_theme_egui::native_theme::UiTimings;
 
 /// How far, in points, a second press may lie from the first and still make a double click
 /// (KQ-6.6: `QStyle`'s `mouseDoubleClickDistance` 5; 4 and 5 px to the right a double click,
 /// 6 px and more none).
 const DOUBLE_CLICK_DISTANCE: f32 = 5.0;
 
-/// When the wait a press at `press` starts ends, the double-click interval `interval` seconds
-/// long: interval + 100 ms after the press (KQ-6.4).
-pub(crate) fn reveal_at(press: f64, interval: f64) -> f64 {
-    press + interval + REVEAL_AFTER_INTERVAL
+/// How long, in seconds, the wait a press on a row starts lasts: the theme's
+/// [`UiTimings::row_reveal_wait_ms`], the double-click interval and 100 ms (KQ-6.4); none where
+/// the theme states no interval.
+pub(crate) fn reveal_wait(timings: &UiTimings) -> Option<f64> {
+    timings
+        .row_reveal_wait_ms()
+        .map(|ms| std::time::Duration::from_millis(ms.into()).as_secs_f64())
+}
+
+/// When the wait a press at `press` starts ends, `wait` seconds long ([`reveal_wait`]).
+pub(crate) fn reveal_at(press: f64, wait: f64) -> f64 {
+    press + wait
 }
 
 /// A left press of a double click's first: the row it went down on, when and where.

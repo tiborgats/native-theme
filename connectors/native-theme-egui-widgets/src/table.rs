@@ -1017,9 +1017,9 @@ fn show_themed<R>(
     cursor.follow =
         held.is_some() && row_now.is_some() && (cursor.follow || stepped || gained && by_key);
     // a press on a row scrolls nothing; the double-click interval and 100 ms after it
-    // (`timings.double_click_ms`, counted from the press, each press on a row starting it anew:
-    // [`Rows::row`]; KQ-6.4) the body scrolls to the item current then, as little as shows it, as a key's
-    // choice, as KDE's views do (kde-more.md K303, K348); a key the view receives or a scroll
+    // (`timings.row_reveal_wait_ms()`, counted from the press, each press on a row starting it
+    // anew: [`Rows::row`]; KQ-6.4) the body scrolls to the item current then, as little as shows
+    // it, as a key's choice, as KDE's views do (kde-more.md K303, K348); a key the view receives or a scroll
     // of the body ends it with no scroll, rows inserted or removed do not (K362, K363)
     let now = ctx.input(|i| i.time);
     let kept_wait = kept.wait.filter(|_| !keyed_on);
@@ -1273,6 +1273,7 @@ fn show_themed<R>(
                 .timings
                 .double_click_ms
                 .map(|ms| std::time::Duration::from_millis(ms.into()).as_secs_f64()),
+            reveal_wait: views::reveal_wait(&r.timings),
             body_top: Cell::new(None),
             ring,
             row_pressed: Cell::new(false),
@@ -2231,9 +2232,12 @@ pub struct Look {
     /// Whether the current item lies in a disabled row of an enabled view this pass, whose cell
     /// takes no focus.
     current_dead: Cell<bool>,
-    /// The theme's double-click interval in seconds (`timings.double_click_ms`), the wait a press
-    /// on a row starts ([`Cursor::wait`]); none where it states none.
+    /// The theme's double-click interval in seconds (`timings.double_click_ms`); none where it
+    /// states none.
     double_click: Option<f64>,
+    /// How long the wait a press on a row starts lasts, in seconds ([`Cursor::wait`],
+    /// [`views::reveal_wait`]); none where the theme states no interval.
+    reveal_wait: Option<f64>,
     /// How far the body's rows begin below the table's room this pass ([`Cursor::scrolled`]).
     body_top: Cell<Option<f32>>,
     /// The row made current this pass where rows told removed took the current one
@@ -2410,6 +2414,7 @@ impl Look {
             key_clicks: RefCell::new(Vec::new()),
             current_dead: Cell::new(false),
             double_click: None,
+            reveal_wait: None,
             body_top: Cell::new(None),
             by_removal: None,
             by_press: Cell::new(None),
@@ -3762,9 +3767,9 @@ impl Rows<'_> {
             if went_down {
                 cursor.wait = self
                     .look
-                    .double_click
+                    .reveal_wait
                     .filter(|_| !cursor.second)
-                    .map(|interval| views::reveal_at(at, interval));
+                    .map(|wait| views::reveal_at(at, wait));
             }
             self.look.row_pressed.set(true);
         }

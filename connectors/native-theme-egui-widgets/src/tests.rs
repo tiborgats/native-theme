@@ -2834,7 +2834,7 @@ fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
 /// narrower than its cells used (`table::resize::MAX_SHRINKAGE_PER_FRAME`), and the wait's
 /// time after the double-click interval and a double click's reach that probe Q6 read
 /// (`views`).
-const NAMED_LITERALS: [(&str, &str, &str); 15] = [
+const NAMED_LITERALS: [(&str, &str, &str); 14] = [
     ("combo_box.rs", "EMPTY_TEXT: f32", "7.0"),
     ("date_picker.rs", "GROUP_GAP: f32", "6.0"),
     ("date_picker.rs", "MONTHS: usize", "12"),
@@ -2849,7 +2849,6 @@ const NAMED_LITERALS: [(&str, &str, &str); 15] = [
     ("spin_box/numbers.rs", "GROUPED_FROM: f64", "1000.0"),
     ("table/resize.rs", "MAX_SHRINKAGE_PER_FRAME: f32", "8.0"),
     ("views.rs", "DOUBLE_CLICK_DISTANCE: f32", "5.0"),
-    ("views.rs", "REVEAL_AFTER_INTERVAL: f64", "0.1"),
 ];
 
 // ---- T7: the Tier P promotions are still justified --------------------------------------------

@@ -235,8 +235,8 @@ impl<'a> Sidebar<'a> {
             .flatten()
             .filter(|&at| Some(at) == chosen);
         // a press on an item scrolls nothing; the double-click interval and 100 ms after it
-        // (`timings.double_click_ms`, counted from the press, each press on an item starting it
-        // anew; KQ-6.4) the side bar scrolls the least that shows the item current then whole,
+        // (`timings.row_reveal_wait_ms()`, counted from the press, each press on an item
+        // starting it anew; KQ-6.4) the side bar scrolls the least that shows the item current then whole,
         // as a list's does, KDE's page list too (kde-more.md K303, K348; KQ-1.3); a double
         // click's second press, a key the side bar receives or a scroll of its view ends the wait
         // with no scroll (K362, K363; KQ-1.2)
@@ -245,6 +245,7 @@ impl<'a> Sidebar<'a> {
         let interval = r
             .and_then(|r| r.timings.double_click_ms)
             .map(|ms| std::time::Duration::from_millis(ms.into()).as_secs_f64());
+        let reveal = r.and_then(|r| views::reveal_wait(&r.timings));
         let now = ui.input(|i| i.time);
         let keyed = ui.memory(|m| m.has_focus(id))
             && ui.input(|i| {
@@ -312,7 +313,7 @@ impl<'a> Sidebar<'a> {
         };
         let rect = laid.rect();
         ui.data_mut(|d| d.insert_temp(page_id, laid.page(ui.clip_rect().height())));
-        wait.after(ui, &laid, interval);
+        wait.after(ui, &laid, interval, reveal);
         ui.data_mut(|d| d.insert_temp(wait_id, wait));
         // a press of any button on an item chooses it and takes the focus at once, as KDE's page
         // list changes its page at the press, the release adding nothing (KQ-1.3, KQ-1.4); egui
@@ -466,10 +467,10 @@ struct Wait {
 impl Wait {
     /// After the rows `laid`: a scroll of the scroll area they lie in ends the wait, a move of
     /// the rows by the layout round them or by the window not; a press of any button on an item
-    /// starts it anew, ending `interval` and 100 ms after the press ([`views::reveal_at`]), but
-    /// a double click's second ([`views::Press::second`], the interval egui's own where the
-    /// theme states none) ends it.
-    fn after(&mut self, ui: &egui::Ui, laid: &Laid, interval: Option<f64>) {
+    /// starts it anew, ending `reveal` after the press ([`views::reveal_at`]), but a double
+    /// click's second ([`views::Press::second`], within `interval`, egui's own where the theme
+    /// states none) ends it.
+    fn after(&mut self, ui: &egui::Ui, laid: &Laid, interval: Option<f64>, reveal: Option<f64>) {
         let scrolled = scroll_offset(ui);
         let moved = self
             .scrolled
@@ -504,9 +505,9 @@ impl Wait {
                 });
             }
             self.second = second;
-            self.end = interval
+            self.end = reveal
                 .filter(|_| !second)
-                .map(|interval| views::reveal_at(press, interval));
+                .map(|wait| views::reveal_at(press, wait));
         }
         if let Some(end) = self.end {
             ui.ctx()

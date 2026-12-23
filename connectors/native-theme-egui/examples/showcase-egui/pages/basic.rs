@@ -70,12 +70,8 @@ pub(crate) const LIST_ROWS: usize = 8;
 pub(crate) const LIST_VISIBLE: usize = 3;
 /// The list's disabled row, its third (`basic.list.row_3`), as in the gpui and iced showcases.
 pub(crate) const LIST_DISABLED: usize = 2;
-/// How long after the double-click interval KDE's views end the wait a press on a row begins,
-/// in seconds (probe Q6, KQ-6.4: 333 to 371 ms after the press at an interval of 250, 475 to
-/// 527 at 400, 950 to 1052 at 900), and how far from a double click's first press its second
-/// may be, in points (KQ-6.6: 5 pixels a double click, 6 two clicks, read at scale 1), as the
-/// widgets crate's table.
-const REVEAL_AFTER_INTERVAL: f64 = 0.1;
+/// How far from a double click's first press its second may be, in points (KQ-6.6: 5 pixels a
+/// double click, 6 two clicks, read at scale 1), as the widgets crate's table.
 const DOUBLE_CLICK_DISTANCE: f32 = 5.0;
 
 /// The text area's text, three lines.
@@ -2323,12 +2319,12 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
         }
     }
     // a press on a row scrolls nothing; the double-click interval and 100 ms after it
-    // (`timings.double_click_ms`, counted from the press, each press on a row starting it anew;
-    // KQ-6.4) the list scrolls the least that shows the row current then whole, as KDE's views
-    // do (kde-more.md K303, K348); none where the theme states no interval
-    let interval = r
-        .and_then(|r| r.timings.double_click_ms)
-        .map(|ms| std::time::Duration::from_millis(ms.into()).as_secs_f64());
+    // (`timings.row_reveal_wait_ms()`, counted from the press, each press on a row starting it
+    // anew; KQ-6.4) the list scrolls the least that shows the row current then whole, as KDE's
+    // views do (kde-more.md K303, K348); none where the theme states no interval
+    let seconds = |ms: u32| std::time::Duration::from_millis(ms.into()).as_secs_f64();
+    let interval = r.and_then(|r| r.timings.double_click_ms).map(seconds);
+    let reveal = r.and_then(|r| r.timings.row_reveal_wait_ms()).map(seconds);
     let (now, went_down, press_time, press_at) = ui.input(|i| {
         let pointer = &i.pointer;
         (
@@ -2481,10 +2477,9 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                                         // the wait ends interval + 100 ms after the press
                                         // (KQ-6.4); a double click's second press ends it
                                         // with no scroll (KQ-1.2, KQ-6.2)
-                                        state.basic_list_wait =
-                                            interval.filter(|_| !second).map(|interval| {
-                                                press_time + interval + REVEAL_AFTER_INTERVAL
-                                            });
+                                        state.basic_list_wait = reveal
+                                            .filter(|_| !second)
+                                            .map(|wait| press_time + wait);
                                     }
                                     // the second press leaves the current row where it is,
                                     // where a key moved it since the first too (KQ-6.5)
