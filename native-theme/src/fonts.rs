@@ -24,7 +24,9 @@
 //! of a centred text, and `qt_push_button_with_icon_x` and
 //! `qt_tool_button_with_icon_x` lay a button's icon and text;
 //! `TextWidthFace` keeps a face read for them, and `qt_shaping_language` is the
-//! language Qt shapes in.
+//! language Qt shapes in. `mnemonic_on_closed_bar` and `mnemonic_in_open_menu` say what a key
+//! does to a menu bar and its menus whose labels carry mnemonics, and `mnemonic_line_shown`
+//! whether a mnemonic's line shows, as KDE's Qt does (compiled unconditionally).
 
 use crate::FontStyle;
 
@@ -33,11 +35,16 @@ use crate::FontStyle;
     all(feature = "system-fonts", target_os = "linux", feature = "kde")
 ))]
 mod fc_languages;
+mod mnemonics;
 #[cfg(feature = "text-width")]
 mod shaping_language;
 #[cfg(feature = "text-width")]
 mod text_width;
 
+pub use mnemonics::{
+    MnemonicAction, MnemonicItem, MnemonicKey, mnemonic_in_open_menu, mnemonic_line_shown,
+    mnemonic_on_closed_bar,
+};
 #[cfg(feature = "text-width")]
 pub use shaping_language::qt_shaping_language;
 #[cfg(feature = "text-width")]
