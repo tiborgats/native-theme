@@ -2239,7 +2239,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
     // so one that goes down is a set holding one the last did not, and a release, a modifier let
     // go while another stays held too, ends nothing (the R1 rule: a release not measured, taken
     // as ending nothing)
-    let modifiers_id = egui::Id::new("basic/list/modifiers");
+    let modifiers_id = egui::Id::unique("basic/list/modifiers");
     let before = ui.data(|d| d.get_temp::<egui::Modifiers>(modifiers_id));
     let now = ui.input(|i| i.modifiers);
     ui.data_mut(|d| d.insert_temp(modifiers_id, now));
@@ -2279,7 +2279,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
     // the list is one stop of the Tab key, as KDE's (review S, question (b)): a Tab or a
     // Shift+Tab from a row goes on from the list's last enabled row or its first, as the last
     // pass laid them, past the other rows, each of which egui counts as a stop
-    let stops_id = egui::Id::new("basic/list/stops");
+    let stops_id = egui::Id::unique("basic/list/stops");
     if state.basic_list_focused {
         let tab = ui.input(|i| {
             i.events.iter().find_map(|event| match event {

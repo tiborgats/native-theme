@@ -61,9 +61,12 @@ struct Window {
     /// application telling its data's length and laying a filtered part of it.
     shown: Cell<Option<usize>>,
     /// `Look::chosen_by_press` and `Look::pressed_row` in the last pass.
-    by_press: Cell<(Option<usize>, Option<(usize, egui::PointerButton)>)>,
+    by_press: Cell<ByPress>,
     out: egui::FullOutput,
 }
+
+/// `Look::chosen_by_press` and `Look::pressed_row` of one pass.
+type ByPress = (Option<usize>, Option<(usize, egui::PointerButton)>);
 
 impl Window {
     fn new() -> Self {
