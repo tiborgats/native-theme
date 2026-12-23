@@ -27,12 +27,22 @@ pub fn device_scale(pixels_per_point: f32) -> f64 {
 /// end not included; `None` where a value is not finite or the scale not positive.
 #[must_use]
 pub fn device_span(start: f32, length: f32, pixels_per_point: f32) -> Option<(f64, f64)> {
-    let s = device_scale(pixels_per_point);
-    let (x, w) = (f64::from(start), f64::from(length));
+    device_span_at(
+        f64::from(start),
+        f64::from(length),
+        device_scale(pixels_per_point),
+    )
+}
+
+/// [`device_span`] at `scale`, the scale as stated ([`device_scale`]), of a child widget at
+/// `start`, `length` long, in logical pixels from an origin on a whole device pixel.
+#[must_use]
+pub fn device_span_at(start: f64, length: f64, scale: f64) -> Option<(f64, f64)> {
+    let (s, x, w) = (scale, start, length);
     if !(s.is_finite() && s > 0.0 && x.is_finite() && w.is_finite()) {
         return None;
     }
-    let first = s.mul_add(x, 0.5).floor();
+    let first = (s * x + 0.5).floor();
     let end = (s.mul_add(w, s * x) + 0.5).floor();
     Some((first, end.max(first)))
 }

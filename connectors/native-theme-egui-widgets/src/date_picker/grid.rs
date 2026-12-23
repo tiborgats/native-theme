@@ -9,6 +9,7 @@ use native_theme_egui::native_theme::{
     DevicePixels, Direction, ListWidget, PartStyle, ResolvedTheme, TextStated, TextStyle,
     WidgetState, qt_aliased_rect,
 };
+use native_theme_egui::pixels::{device_scale, device_span_at};
 use native_theme_egui::{Note, ThemeAtlas, padding_of, register_focus_shape, to_color32};
 
 use crate::highlight::Highlight;
@@ -147,22 +148,25 @@ pub(crate) fn names_below_one(
     rtl: bool,
 ) -> Vec<Layer> {
     let (places, cell) = cells(width, rtl);
-    let (first, last) = (
-        nearest(scale * left),
-        nearest(scale.mul_add(width, scale * left)) - 1.0,
-    );
+    let rows = (WEEKS + 1) as f64;
+    let (Some((first, end)), Some((top_row, bottom_end))) = (
+        device_span_at(left, width, scale),
+        device_span_at(top, rows * height, scale),
+    ) else {
+        return Vec::new();
+    };
+    let last = end - 1.0;
     let upper = scale * top;
     let lower = scale.mul_add(height - f64::from(PEN), upper);
-    let rows = (WEEKS + 1) as f64;
     let table = DevicePixels::new(
         first as i64,
-        nearest(upper) as i64,
+        top_row as i64,
         last as i64,
-        (nearest(scale.mul_add(rows * height, upper)) - 1.0) as i64,
+        (bottom_end - 1.0) as i64,
     );
     let mut layers = Vec::new();
     let mut lay = |left: f64, right: f64, top: f64, bottom: f64, ink: Ink, alpha: f64| {
-        let (left, right, top) = (left.max(first), right.min(last), top.max(nearest(upper)));
+        let (left, right, top) = (left.max(first), right.min(last), top.max(top_row));
         if left <= right && top <= bottom {
             layers.push(Layer {
                 left,
@@ -242,18 +246,6 @@ pub(crate) fn names_below_one(
         );
     }
     layers
-}
-
-/// `pixels_per_point` as the decimal the platform states, which Qt holds as a double: the
-/// shortest that gives back egui's `f32` (0.9, not 0.89999997615814209). At a product such as
-/// 0.9 × 60 the two lie on either side of a whole device pixel.
-// merge: the same as the egui lane's `native_theme_egui::pixels::device_scale`, and the table's
-// span cut in `names_below_one` as its `device_span`; one at the merge.
-fn stated_scale(pixels_per_point: f32) -> f64 {
-    match pixels_per_point.to_string().parse::<f64>() {
-        Ok(stated) => stated,
-        Err(_) => f64::from(pixels_per_point),
-    }
 }
 
 /// The corner of the popup's panel `ui` is in: the outermost frame round it, its content's room
@@ -572,7 +564,7 @@ impl Look {
         // days' (K265: the table's Base)
         painter.rect_filled(rect, none, self.ground);
         let ppp = ui.pixels_per_point();
-        let scale = stated_scale(ppp);
+        let scale = device_scale(ppp);
         let panel = panel_corner(ui);
         // the panel's corner on a whole device pixel, as egui lays a popup's, and the table's
         // whole logical pixels from it, as Qt's are, not the sums' rounding of its cells
@@ -746,7 +738,7 @@ pub(super) fn show(
     let mut act = keys(ui, id, month);
     let rows = WEEKS.saturating_add(1) as f32;
     // below scale 1 the rows of KDE's table where the probes read it
-    let height = row_height(stated_scale(ui.pixels_per_point()), look.row) as f32;
+    let height = row_height(device_scale(ui.pixels_per_point()), look.row) as f32;
     let (_, rect) = ui.allocate_space(egui::vec2(width, rows * height));
     let grid = ui.interact(rect, id, egui::Sense::focusable_noninteractive());
     let _ = ui.ctx().accesskit_node_builder(id, |node| {
