@@ -100,9 +100,10 @@ fn count(window: &Window<'_>, shot: &[u8], color: Color) -> usize {
 /// at the centre line, a Button's body of every kind, its fill and line, is
 /// the box [`crate::part_box`] draws for its part at the same state on the
 /// same bounds, at rest, hovered, pressed, disabled and with the key's
-/// focus, in both schemes: a plain one's at rest the fill 0.5 in with corners 4.5,
-/// the line 1 wide on the box with corners 5, in #d1d1d2 light and #535659
-/// dark.
+/// focus, in both schemes: a plain one's at rest the fill at the line's
+/// centre, 0.5015 in, with corners 4.5 (probe FP: P22's path radius, the
+/// outline's 5.0015 less the inset), the line 1.001 wide on the box with
+/// corners 5.0015, in #d1d1d2 light and #535659 dark.
 #[test]
 fn a_buttons_fill_ends_where_its_parts_line_lies() -> TestResult {
     use crate::paint::tests::Recorder;
@@ -169,17 +170,28 @@ fn a_buttons_fill_ends_where_its_parts_line_lies() -> TestResult {
                 let (Some((line, _)), Some((fill, _))) = (line, fill) else {
                     continue;
                 };
+                // The centre line where the part states it (probe FP:
+                // 0.5015 under the 1.001 pen), else half the line in.
                 let width = line.border.width;
+                let centre = part.stroke_inset.unwrap_or(width / 2.0);
                 let inset = match line_align_of(&part, "button.body(..)")? {
                     LineAlign::Inside => 0.0,
-                    LineAlign::Center => width / 2.0,
-                    LineAlign::Outside => width,
+                    LineAlign::Center => centre,
+                    LineAlign::Outside => centre + width / 2.0,
                 };
                 let want = Rectangle::new(
                     Point::new(bounds.x + inset, bounds.y + inset),
                     Size::new(bounds.width - 2.0 * inset, bounds.height - 2.0 * inset),
                 );
-                assert_eq!(fill.bounds, want, "{at}: the fill {inset} in");
+                let near = |a: f32, b: f32| (a - b).abs() <= 1e-4;
+                assert!(
+                    near(fill.bounds.x, want.x)
+                        && near(fill.bounds.y, want.y)
+                        && near(fill.bounds.width, want.width)
+                        && near(fill.bounds.height, want.height),
+                    "{at}: the fill {inset} in: {:?}, not {want:?}",
+                    fill.bounds
+                );
                 if !checked.contains(&kind) {
                     checked.push(kind);
                 }
@@ -192,21 +204,24 @@ fn a_buttons_fill_ends_where_its_parts_line_lies() -> TestResult {
             &Theme::Light,
             WidgetState::NONE,
         ));
-        let inner = Rectangle::new(Point::new(10.5, 10.5), Size::new(99.0, 29.0));
+        let near = |a: f32, b: f32| (a - b).abs() <= 1e-4;
         assert!(
-            rest.iter().any(|(quad, fill)| quad.bounds == inner
+            rest.iter().any(|(quad, fill)| near(quad.bounds.x, 10.5015)
+                && near(quad.bounds.y, 10.5015)
+                && near(quad.bounds.width, 100.0 - 2.0 * 0.5015)
+                && near(quad.bounds.height, 30.0 - 2.0 * 0.5015)
                 && quad.border.radius == 4.5.into()
                 && matches!(fill, iced_core::Background::Color(c) if c.a == 1.0)),
-            "{:?}: the fill 0.5 in: {rest:?}",
+            "{:?}: the fill 0.5015 in",
             context.scheme
         );
         assert!(
             rest.iter().any(|(quad, _)| quad.bounds == bounds
-                && quad.border.width == 1.0
-                && quad.border.radius == 5.0.into()
+                && quad.border.width == 1.001
+                && quad.border.radius == 5.0015.into()
                 && rgb8(quad.border.color) == line
                 && quad.border.color.a == 1.0),
-            "{:?}: the line on the box: {rest:?}",
+            "{:?}: the line on the box",
             context.scheme
         );
     }
@@ -2397,7 +2412,7 @@ fn every_preset_maps_a_push_button_margin_as_the_kinds_buttons() -> TestResult {
 /// gives each kind its own body's: the plain body 2 and 60 x 20, the
 /// primary 3 and 70 x 24, the destructive 4 and 80 x 28, the default
 /// button 5 and 90 x 32, the link 6 and 100 x 36, each padding inside
-/// kde-breeze's 1 px line, the link's too, whose own stroke is none: a
+/// kde-breeze's 1.001 px line, the link's too, whose own stroke is none: a
 /// flat look never changes the size, and a link takes the plain body's
 /// line where it draws none at rest.
 #[test]
@@ -2414,7 +2429,15 @@ fn each_kind_pads_and_floors_its_content_as_its_body() -> TestResult {
                 .zip([padding.x(), padding.y()])
                 .map(|(min, pad)| min.map(|min| (min - pad).max(0.0)))
                 .collect::<Vec<_>>();
-            if padding != ours.padding || floor != content {
+            // The floor's two sums of the 1.001 pen's paddings may round
+            // apart in the last bit of an f32.
+            let same = |a: Option<f32>, b: Option<f32>| match (a, b) {
+                (Some(a), Some(b)) => (a - b).abs() <= 1e-4,
+                (a, b) => a == b,
+            };
+            let floors_agree =
+                floor.len() == content.len() && floor.iter().zip(content).all(|(a, b)| same(*a, b));
+            if padding != ours.padding || !floors_agree {
                 wrong.push(format!(
                     "{what}, {kind:?}: {padding:?} and {content:?}, the button's {:?} and \
                      {floor:?}",
@@ -2453,6 +2476,13 @@ fn each_kind_pads_and_floors_its_content_as_its_body() -> TestResult {
         .resolve(&ThemeContext::light());
     check("patched", &patched)?;
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    // kde-breeze's frame pen, 1.001 (probe FP).
+    let native_theme::Stroke::Uniform { width: line, .. } =
+        patched.button.body(WidgetState::NONE).stroke
+    else {
+        return Err("kde-breeze's body states one line".into());
+    };
+    assert_eq!(line, 1.001);
     for (kind, (pad, width, height)) in [
         (ButtonKind::Plain, (2.0, 60.0, 20.0)),
         (ButtonKind::Success, (2.0, 60.0, 20.0)),
@@ -2461,16 +2491,17 @@ fn each_kind_pads_and_floors_its_content_as_its_body() -> TestResult {
         (ButtonKind::Default, (5.0, 90.0, 32.0)),
         (ButtonKind::Link, (6.0, 100.0, 36.0)),
     ] {
-        let padding = Padding::new(pad + 1.0);
+        let padding = Padding::new(pad + line);
         assert_eq!(
             button_kind_padding(&patched, kind),
             padding,
             "patched, {kind:?}"
         );
-        assert_eq!(
-            button_kind_content_min_size(&patched, kind),
-            [Some(width - padding.x()), Some(height - padding.y())],
-            "patched, {kind:?}"
+        let [w, h] = button_kind_content_min_size(&patched, kind);
+        let near = |got: Option<f32>, want: f32| got.is_some_and(|got| (got - want).abs() <= 1e-4);
+        assert!(
+            near(w, width - padding.x()) && near(h, height - padding.y()),
+            "patched, {kind:?}: {w:?} x {h:?}"
         );
     }
     Ok(())

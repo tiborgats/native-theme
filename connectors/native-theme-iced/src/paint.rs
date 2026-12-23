@@ -35,6 +35,9 @@ pub(crate) struct Look {
     radii: [f32; 4],
     /// The stroke; `None` where there is none to draw.
     line: Option<Lines>,
+    /// How far inside the edge the stroke's centre line lies
+    /// (`PartStyle::stroke_inset`); `None`: half its width.
+    inset: Option<f32>,
     /// The shadows, front to back.
     shadows: Arc<[ShadowLayer]>,
     /// The colour of the content's text; `None` where the part states none.
@@ -100,6 +103,7 @@ impl Look {
             fill: fill_of(part, home)?,
             radii,
             line,
+            inset: stroke_inset_of(part, home)?,
             shadows: shadows_of(part, home)?,
             text: text.and_then(text_color_of),
             given: false,
@@ -156,12 +160,12 @@ impl Look {
                 [if color.a < 1.0 {
                     *width
                 } else {
-                    under_line(*width, *align)
+                    under_line(*width, *align, self.inset)
                 }; 4]
             }
-            Some(Lines::Uniform { align, .. } | Lines::Sides { align, .. }) => {
-                self.line_sides().map(|width| under_line(width, *align))
-            }
+            Some(Lines::Uniform { align, .. } | Lines::Sides { align, .. }) => self
+                .line_sides()
+                .map(|width| under_line(width, *align, self.inset)),
             None => [0.0; 4],
         }
     }
@@ -191,10 +195,18 @@ impl Look {
             },
             radii: [r.top_left, r.top_right, r.bottom_right, r.bottom_left],
             line,
+            inset: None,
             shadows,
             text: None,
             given: true,
         }
+    }
+
+    /// This look with its stroke's centre line `inset` inside the edge
+    /// (`PartStyle::stroke_inset`; `None`: half its width): a style
+    /// function's answer drawn for the part that states it.
+    pub(crate) fn with_inset(self, inset: Option<f32>) -> Self {
+        Self { inset, ..self }
     }
 
     /// The fill; `None` where the part states none.
@@ -480,6 +492,26 @@ impl Look {
     }
 }
 
+/// How far inside its edge `part` states its stroke's centre line lies
+/// (`PartStyle::stroke_inset`); `None` where it states none, the line's
+/// centre then half its width in.
+///
+/// # Errors
+///
+/// [`Unmapped`] at `home` where the stated inset is not finite or is below
+/// 0, which core refuses.
+pub(crate) fn stroke_inset_of(part: &PartStyle, home: &'static str) -> Mapped<Option<f32>> {
+    let inset = part
+        .stated
+        .contains(PartStated::STROKE_INSET)
+        .then_some(part.stroke_inset)
+        .flatten();
+    if inset.is_some_and(|inset| !(inset.is_finite() && inset >= 0.0)) {
+        return Err(Unmapped(home));
+    }
+    Ok(inset)
+}
+
 /// A line's width and colour on each side, top, right, bottom, left (a side
 /// drawn where both hold), and its alignment.
 fn sides_of(line: &Lines) -> ([f32; 4], [Option<Color>; 4], LineAlign) {
@@ -713,12 +745,14 @@ fn lines(stroke: &Stroke, home: &'static str) -> Mapped<Option<Lines>> {
 /// alignment, which says how far the fill runs under it
 /// (`docs/archive/v0.8.0-spec.md` §2, "Fill and stroke"): under the whole
 /// stroke at `Inside`, to its centre line at `Center`, to its inner edge
-/// at `Outside`.
-fn under_line(width: f32, align: LineAlign) -> f32 {
+/// at `Outside`; its centre line `inset` inside the edge where the part
+/// states it (`PartStyle::stroke_inset`), else half its width in.
+fn under_line(width: f32, align: LineAlign, inset: Option<f32>) -> f32 {
+    let centre = inset.unwrap_or(width / 2.0);
     match align {
         LineAlign::Inside => 0.0,
-        LineAlign::Center => width / 2.0,
-        LineAlign::Outside => width,
+        LineAlign::Center => centre,
+        LineAlign::Outside => centre + width / 2.0,
     }
 }
 
@@ -820,6 +854,14 @@ fn paint_part_in<Renderer: iced_core::Renderer>(
     // shadows' cut-out follows the drawn fill.
     let half = bounds.width.min(bounds.height).max(0.0) / 2.0;
     let radii = look.radii.map(|r| r.min(half).max(0.0));
+    // Each radius of the path Qt draws, which Qt cuts on each axis to half
+    // the side it rounds ([`shadow::Qt`]; `CornerRadius`'s doc: Breeze's
+    // scroll bar thumb 4.5005 on its 8 wide box); one past half of both
+    // sides is a pill's, its ends round.
+    let longer = bounds.width.max(bounds.height).max(0.0) / 2.0;
+    let path_radii = look
+        .radii
+        .map(|r| if r >= longer { half } else { r.max(0.0) });
     let fill = look.fill.filter(|fill| fill.a > 0.0);
     let (inner, outer): (Vec<ShadowLayer>, Vec<ShadowLayer>) =
         look.shadows.iter().partition(|layer| layer.inset);
@@ -846,7 +888,7 @@ fn paint_part_in<Renderer: iced_core::Renderer>(
         && !one_shape
         && inner.is_empty()
         && !crate::scale::scene_graph()
-        && let Some(inset) = pen_inset(*width, *align)
+        && let Some(inset) = pen_inset(*width, *align, look.inset)
         && look.fill_insets().iter().all(|under| *under <= inset)
         && outer.iter().all(|layer| {
             layer.blur == 0.0
@@ -863,12 +905,18 @@ fn paint_part_in<Renderer: iced_core::Renderer>(
                 ..bounds
             };
             let shade = to_color(layer.color);
-            match qt_line(ring, radii, (*width, *align), shade, scale) {
+            match qt_line(ring, path_radii, (*width, *align, look.inset), shade, scale) {
                 Some(ring) => passes.push(ring.pen),
                 None => whole = false,
             }
         }
-        match qt_line(bounds, radii, (*width, *align), *color, scale) {
+        match qt_line(
+            bounds,
+            path_radii,
+            (*width, *align, look.inset),
+            *color,
+            scale,
+        ) {
             Some(line) => {
                 if let Some(fill) = fill {
                     passes.push(qt_fill(line.centre, fill, scale));
@@ -929,7 +977,8 @@ fn paint_part_in<Renderer: iced_core::Renderer>(
     // an inside line, 2026-12-23, test A), which Qt's pen over its brush on
     // a pixel both cover in part is not. Below 1 a line Qt's pen draws is
     // the pen, the fill's colour too, as Qt strokes the path it fills.
-    let pen_below = |width: f32, align: LineAlign| below && pen_inset(width, align).is_some();
+    let pen_below =
+        |width: f32, align: LineAlign| below && pen_inset(width, align, look.inset).is_some();
     if stated && (laid_as_one.is_none() || below) && !crate::scale::scene_graph() {
         let line = match &look.line {
             Some(Lines::Uniform {
@@ -950,9 +999,9 @@ fn paint_part_in<Renderer: iced_core::Renderer>(
             && qt_part(
                 renderer,
                 bounds,
-                radii,
+                path_radii,
                 fill.map(|fill| (fill, insets)),
-                line,
+                (line, look.inset),
                 true,
                 scale,
             )
@@ -980,9 +1029,9 @@ fn paint_part_in<Renderer: iced_core::Renderer>(
         && qt_part(
             renderer,
             bounds,
-            radii,
+            path_radii,
             fill.map(|fill| (fill, insets)),
-            line,
+            (line, look.inset),
             false,
             scale,
         )
@@ -992,15 +1041,15 @@ fn paint_part_in<Renderer: iced_core::Renderer>(
             && !qt_part(
                 renderer,
                 bounds,
-                radii,
+                path_radii,
                 None,
-                Some((width, color, align)),
+                (Some((width, color, align)), look.inset),
                 true,
                 scale,
             )
             && let Some(line) = &look.line
         {
-            stroke(renderer, bounds, radii, line, 1.0);
+            stroke(renderer, bounds, radii, (line, look.inset), 1.0);
         }
         return false;
     }
@@ -1010,7 +1059,7 @@ fn paint_part_in<Renderer: iced_core::Renderer>(
             renderer,
             bounds,
             fill.map(|fill| (fill, insets)),
-            line,
+            (line, look.inset),
             scale,
         ) {
             return false;
@@ -1123,7 +1172,7 @@ fn paint_part_in<Renderer: iced_core::Renderer>(
     // An inner layer leaves the edge's pixels clear, whatever lies over it.
     shadows(renderer, bounds, radii, &inner, Over::default());
     if let Some(line) = look.line.as_ref().filter(|_| !one_shape) {
-        stroke(renderer, bounds, radii, line, 1.0);
+        stroke(renderer, bounds, radii, (line, look.inset), 1.0);
     }
     false
 }
@@ -1497,14 +1546,15 @@ fn lined_cuts(bounds: Rectangle, depths: [f32; 4], drawn: [bool; 4]) -> Vec<Rect
         .collect()
 }
 
-/// The stroke `line` of a part on `bounds` with corners of `radii`, over
+/// The stroke `line` of a part on `bounds` with corners of `radii`, its
+/// centre line `inset` inside the edge where the part states it, over
 /// what is drawn, its alphas times `opacity`: a band of its width along the
 /// inside of the edge, whatever its alignment ([`under_line`]).
 fn stroke<Renderer: iced_core::Renderer>(
     renderer: &mut Renderer,
     bounds: Rectangle,
     radii: [f32; 4],
-    line: &Lines,
+    (line, inset): (&Lines, Option<f32>),
     opacity: f32,
 ) {
     let scale = crate::scale::current();
@@ -1517,7 +1567,7 @@ fn stroke<Renderer: iced_core::Renderer>(
             renderer,
             bounds,
             radii,
-            (*width, *align),
+            (*width, *align, inset),
             (color.scale_alpha(opacity), None),
             scale,
         ) => {}
@@ -1567,7 +1617,7 @@ fn own_part<Renderer: iced_core::Renderer>(
     renderer: &mut Renderer,
     bounds: Rectangle,
     fill: Option<(Color, [f32; 4])>,
-    line: Option<&Lines>,
+    (line, inset): (Option<&Lines>, Option<f32>),
     scale: f32,
 ) -> bool {
     let mut passes = Vec::with_capacity(5);
@@ -1595,7 +1645,8 @@ fn own_part<Renderer: iced_core::Renderer>(
                     qt: None,
                 });
             } else {
-                let Some(line) = qt_line(bounds, [0.0; 4], (*width, *align), *color, scale) else {
+                let Some(line) = qt_line(bounds, [0.0; 4], (*width, *align, inset), *color, scale)
+                else {
                     return false;
                 };
                 passes.push(line.pen);
@@ -1685,12 +1736,16 @@ fn qt_fill(path: Shape, color: Color, scale: f32) -> shadow::Pass {
 /// ([`shadow::draw_own`]): a pen's thin drawer lays a pixel where a
 /// corner's pieces meet the sides twice.
 fn reach(path: &Shape, by: f64, margin: f64) -> Shape {
+    let half = (path.right - path.left)
+        .min(path.bottom - path.top)
+        .max(0.0)
+        / 2.0;
     Shape {
         left: path.left - by,
         top: path.top - by,
         right: path.right + by,
         bottom: path.bottom + by,
-        radii: path.radii.map(|radius| {
+        radii: path.radii.map(|radius| radius.min(half)).map(|radius| {
             if radius + by > 0.0 {
                 radius + by + margin
             } else {
@@ -1709,31 +1764,33 @@ struct QtLine {
     inset: Option<f32>,
 }
 
-/// The line `width` wide in `color`, aligned `align`, along the inside of
-/// the edge of `bounds`, its corners of `radii`, at `scale`, as Qt's pen
-/// draws it ([`native_theme::qt_pen_path`]): below scale 1, a line
-/// [`pen_inset`] has a pen for is Qt's 1 px pen with its centre that far
-/// inside the edge, its radii less by as much, `QPen`'s bevel join (probe
-/// P21c, K388 and K390: kde.md D42, kde-more.md K162, K266, K328, K172;
-/// K217; probe G1); at every scale a line of Breeze's frame pen
-/// ([`FRAME_PEN`]) so too (probe P22: K215's button, the pen on its
-/// centre line); every other line a pen its own width wide along the
-/// middle of the band [`stroke`] lays, mitred, so that its square corners
-/// are the band's. `None` where the box is too small for the pen's path.
+/// The line `width` wide in `color`, aligned `align`, its centre line
+/// `stated` inside the edge where the part states it
+/// (`PartStyle::stroke_inset`), along the inside of the edge of `bounds`,
+/// its corners of `radii`, at `scale`, as Qt's pen draws it
+/// ([`native_theme::qt_pen_path`]): below scale 1, a line [`pen_inset`]
+/// has a pen for is Qt's 1 px pen with its centre that far inside the edge,
+/// its radii less by as much, `QPen`'s bevel join (probe P21c, K388 and
+/// K390: kde.md D42, kde-more.md K162, K266, K328, K172; K217; probe G1);
+/// at every scale a line of Breeze's frame pen ([`FRAME_PEN`]) so too
+/// (probe P22: K215's button, the pen on its centre line; probe FP); every
+/// other line a pen its own width wide along the band's centre line,
+/// mitred, so that its square corners are the band's. `None` where the box
+/// is too small for the pen's path.
 fn qt_line(
     bounds: Rectangle,
     radii: [f32; 4],
-    (width, align): (f32, LineAlign),
+    (width, align, stated): (f32, LineAlign, Option<f32>),
     color: Color,
     scale: f32,
 ) -> Option<QtLine> {
     let below = scale > 0.0 && scale < 1.0;
-    let qt_pen = pen_inset(width, align).filter(|inset| *inset > 0.0 || below);
+    let qt_pen = pen_inset(width, align, stated).filter(|inset| *inset > 0.0 || below);
     let (inset, pen, mitre) = match qt_pen {
         // The half pen on the edge (K217) is half of the pen Qt draws.
         Some(inset) if inset > 0.0 => (inset, width, false),
         Some(inset) => (inset, width + width, false),
-        None => (width / 2.0, width, true),
+        None => (stated.unwrap_or(width / 2.0), width, true),
     };
     if !(width > 0.0 && bounds.width >= inset + inset && bounds.height >= inset + inset) {
         return None;
@@ -1760,32 +1817,23 @@ fn qt_line(
     // no reading moves its pen.
     let s = device_scale(scale);
     let edge = physical(bounds, radii, scale);
+    // The pen's path and its corners `inset` inside the edge: a recorded
+    // path's radius the part's less its stated inset (probe FP: K215's
+    // button 5.0015 − 0.5015 = 4.5, probe P22), each cut to half the side it
+    // rounds on its own axis where the path is drawn ([`shadow::Qt`]).
     let by = f64::from(inset) * s;
-    // Breeze's frame pen lays its corners at the frame's radius less half
-    // the pen's whole pixels, 4.5 on a radius of 5 under the 1.001 pen
-    // (frameRadius, presets/kde.rs `TOOLBAR_BUTTON_CORNER_RADIUS`; probe
-    // P22's button), its sides half the pen in.
-    let rounded_by = match qt_pen {
-        Some(inset) if inset > 0.0 => f64::from(pen.trunc() / 2.0) * s,
-        _ => by,
-    };
     let (left, top, right, bottom) = (
         edge.left + by,
         edge.top + by,
         edge.right - by,
         edge.bottom - by,
     );
-    // Qt cuts a radius to half the side it rounds (`QtPath::rounded_box`:
-    // Breeze's thumb 3.4995 across, the slider handle's circle 16.999).
-    let half = (right - left).min(bottom - top).max(0.0) / 2.0;
     let centre = Shape {
         left,
         top,
         right,
         bottom,
-        radii: edge
-            .radii
-            .map(|radius| (radius - rounded_by).clamp(0.0, half)),
+        radii: edge.radii.map(|radius| (radius - by).max(0.0)),
     };
     let width = f64::from(pen) * s;
     Some(QtLine {
@@ -1945,8 +1993,9 @@ pub(crate) fn qt_polylines<Renderer: iced_core::Renderer>(
 
 /// Draws a part on `bounds` with corners of `radii`, its fill `fill` and
 /// how far in it ends on each side (top, right, bottom, left), and over it
-/// its line `line` of one width and colour all round, where the window's
-/// scale is stated, as Qt's raster engine paints them: the brush on its
+/// its line `line` of one width and colour all round, its centre line the
+/// stated inset inside the edge where the part states one, where the
+/// window's scale is stated, as Qt's raster engine paints them: the brush on its
 /// path ([`native_theme::qt_fill_path`]), on the pen's centre line where
 /// the fill ends there as a Breeze frame's brush does (P22, K215's button),
 /// below scale 1 where it ends at or inside it (probe G7, K448), and the
@@ -1961,16 +2010,18 @@ fn qt_part<Renderer: iced_core::Renderer>(
     bounds: Rectangle,
     radii: [f32; 4],
     fill: Option<(Color, [f32; 4])>,
-    line: Option<(f32, Color, LineAlign)>,
+    (line, inset): (Option<(f32, Color, LineAlign)>, Option<f32>),
     pen: bool,
     scale: f32,
 ) -> bool {
     let mut passes = Vec::with_capacity(2);
     let line = match line {
-        Some((width, color, align)) => match qt_line(bounds, radii, (width, align), color, scale) {
-            Some(line) => Some(line),
-            None => return false,
-        },
+        Some((width, color, align)) => {
+            match qt_line(bounds, radii, (width, align, inset), color, scale) {
+                Some(line) => Some(line),
+                None => return false,
+            }
+        }
         None => None,
     };
     if let Some((color, insets)) = fill {
@@ -2038,16 +2089,23 @@ const FRAME_PEN: f32 = 1.001;
 
 /// How far inside a part's edge the centre of Qt's 1 px pen lies that draws
 /// its line `width` wide aligned `align`, where model T is measured for it:
-/// half the line for a line 1 wide up to Breeze's frame pen ([`FRAME_PEN`])
-/// (probe P21c, K388: a frame; probe G7, K448: the thumb's path at 7.5005
-/// on a thumb from 7), on the edge for a line 0.5 wide inside it, half the
-/// pen, the other half clipped away (K217: a hovered cell, #9bd5f3 at 0.75
-/// and #a9dbf5 at 0.5 on a whole edge, s / 2 of the pen). `None` for any
+/// for a line 1 wide up to Breeze's frame pen ([`FRAME_PEN`]) where the
+/// part states it (`PartStyle::stroke_inset`: probe FP's recorded paths,
+/// 0.5005 for a frame of 1, 0.5015 for a button's 1.001), else half the
+/// line (probe P21c, K388: a frame; probe G7, K448: the thumb's path at
+/// 7.5005 on a thumb from 7); on the edge for a line 0.5 wide inside it,
+/// half the pen, the other half clipped away (K217: a hovered cell,
+/// #9bd5f3 at 0.75 and #a9dbf5 at 0.5 on a whole edge, s / 2 of the pen;
+/// probe FP2: the pen of 1 centred on the cell's edge, clipped to the cell,
+/// the band core states as the line 0.5 wide 0.25 in). `None` for any
 /// other line.
-fn pen_inset(width: f32, align: LineAlign) -> Option<f32> {
+fn pen_inset(width: f32, align: LineAlign, inset: Option<f32>) -> Option<f32> {
     if (1.0 - f32::EPSILON..=FRAME_PEN + f32::EPSILON).contains(&width) {
-        Some(width / 2.0)
-    } else if (width - 0.5).abs() < f32::EPSILON && align == LineAlign::Inside {
+        Some(inset.unwrap_or(width / 2.0))
+    } else if (width - 0.5).abs() < f32::EPSILON
+        && align == LineAlign::Inside
+        && inset.is_none_or(|inset| (inset - width / 2.0).abs() < f32::EPSILON)
+    {
         Some(0.0)
     } else {
         None
@@ -2073,14 +2131,16 @@ fn pen_ring<Renderer: iced_core::Renderer>(
     renderer: &mut Renderer,
     bounds: Rectangle,
     radii: [f32; 4],
-    (width, align): (f32, LineAlign),
+    (width, align, inset): (f32, LineAlign, Option<f32>),
     (color, fill): (Color, Option<Color>),
     scale: f32,
 ) -> bool {
-    if pen_inset(width, align).is_none() || !(scale.is_finite() && scale > 0.0 && scale < 1.0) {
+    if pen_inset(width, align, inset).is_none()
+        || !(scale.is_finite() && scale > 0.0 && scale < 1.0)
+    {
         return false;
     }
-    match qt_line(bounds, radii, (width, align), color, scale) {
+    match qt_line(bounds, radii, (width, align, inset), color, scale) {
         Some(line) => {
             let mut passes = Vec::with_capacity(2);
             if let Some(fill) = fill {
@@ -2245,7 +2305,7 @@ pub(crate) fn paint_indicator<Renderer: iced_core::Renderer>(
                 bounds,
                 radii,
                 fill.map(|fill| (fill, drawn.fill_insets())),
-                line,
+                (line, drawn.inset),
                 true,
                 crate::scale::current(),
             )
@@ -2256,7 +2316,7 @@ pub(crate) fn paint_indicator<Renderer: iced_core::Renderer>(
             body(renderer, bounds, radii, drawn.fill_insets(), fill);
         }
         if let Some(line) = &drawn.line {
-            stroke(renderer, bounds, radii, line, pass.opacity);
+            stroke(renderer, bounds, radii, (line, drawn.inset), pass.opacity);
         }
     }
 }
@@ -2333,7 +2393,7 @@ fn pen_sides(
     if !(scale.is_finite() && scale > 0.0 && scale < 1.0)
         || drawn
             .clone()
-            .any(|(width, _)| pen_inset(*width, LineAlign::Inside) != Some(0.5))
+            .any(|(width, _)| pen_inset(*width, LineAlign::Inside, None) != Some(0.5))
     {
         return None;
     }

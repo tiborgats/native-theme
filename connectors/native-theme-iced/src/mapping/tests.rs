@@ -771,7 +771,13 @@ fn a_chevron_of_no_stated_size_widens_nothing_and_sizes_no_handle() -> TestResul
     let unwidened = super::combo_box_padding_with(&r, None)?;
     let margin = crate::arrow_column_margin(column, chevron);
     assert!(margin > 0.0);
-    assert_eq!(widened, unwidened.right(unwidened.right + margin));
+    // The widened side counts from `combo_box.arrow_inset` (K250's 1), the
+    // unwidened one from the field's own padding and 1.001 line.
+    let inset = r
+        .combo_box
+        .arrow_inset
+        .ok_or("kde-breeze states the arrow's inset")?;
+    assert_eq!(widened, unwidened.right(inset + margin));
     assert_eq!(size(crate::handle_at::<()>(None)), Some(None));
     assert_eq!(
         size(super::pick_list_handle::<()>(&r)),
@@ -1574,7 +1580,12 @@ fn combo_box_padding_centres_the_chevron_in_its_column() -> TestResult {
         (r.combo_box.arrow_area_width, super::chevron_size(&r)),
         (Some(20.0), Some(10.0))
     );
+    assert_eq!(r.combo_box.arrow_inset, Some(1.0));
     assert_eq!(super::combo_box_padding(&r)?.right, 1.0 + 5.0);
+    // K250: the arrow's centre 12 from the widget's edge, the field 1
+    // (its margin) inside it.
+    let margin = field.margin.right;
+    assert_eq!(margin + 1.0 + 5.0 + 10.0 / 2.0, 12.0);
     Ok(())
 }
 

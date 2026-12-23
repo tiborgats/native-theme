@@ -348,9 +348,18 @@ impl Qt {
             return qt_fill_rect(rect, QtRectCall::DrawRect, scale, [0.0, 0.0], true, clip)
                 .map(QtCover::Fill);
         }
+        // Each radius cut to half the side it rounds on its own axis, as
+        // `drawRoundedRect` cuts it (`native_theme::CornerRadius`: Breeze's
+        // scroll bar thumb 3.4995 across and 4.0 along the bar).
+        let [_, _, wide, high] = rect;
         let line = QtPath::rounded_box(
             rect,
-            path.radii.map(|radius| [radius / scale; 2]),
+            path.radii.map(|radius| {
+                [
+                    (radius / scale).min(wide / 2.0),
+                    (radius / scale).min(high / 2.0),
+                ]
+            }),
             QtBoxPath::TopClockwise,
         )?;
         match self {

@@ -853,8 +853,9 @@ fn click_lands_on_letter_after_scrolling() -> TestResult {
 /// `input.field`'s line at the centre line, and a TextField's box, its fill
 /// and line, is the box [`crate::part_box`] draws for `input.field` at the
 /// same state on the same bounds, at rest, hovered, with the focus, with
-/// the focus and hovered, and disabled, in both schemes; the fill ends half
-/// the line's width inside the box.
+/// the focus and hovered, and disabled, in both schemes; the fill ends at
+/// the line's centre, its stated `stroke_inset` inside the box (probe FP:
+/// 0.5005, K215).
 #[test]
 fn a_fields_fill_ends_where_its_parts_line_lies() -> TestResult {
     use crate::paint::tests::Recorder;
@@ -890,8 +891,9 @@ fn a_fields_fill_ends_where_its_parts_line_lies() -> TestResult {
                 .iter()
                 .find(|(quad, _)| quad.border.width > 0.0)
                 .ok_or("no line")?;
-            let half = line.0.border.width / 2.0;
-            assert_eq!(fill.0.bounds.x, bounds.x + half, "{at}");
+            let inset = part.stroke_inset.unwrap_or(line.0.border.width / 2.0);
+            assert_eq!(part.stroke_inset, Some(0.5005), "{at}: probe FP's path");
+            assert_eq!(fill.0.bounds.x, bounds.x + inset, "{at}");
         }
     }
     Ok(())

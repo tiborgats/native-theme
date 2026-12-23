@@ -5071,3 +5071,20 @@ platform (`native-theme/src/watch/`).
       `a_dark_frame_below_a_pixel_is_qts_antialiased_pen`; release in the sorting: 0.8.3.
   *Closed 2026-12-23, fixed:* `pen_ring` lays core's `qt_pen_path` passes (the ruling on probe G1's pen, P1);
       K162 dark at 0.8 is 2 steps off, every frame test edge within 3; the row is D.
+
+- [x] [error 0.8.3] (limits, 2026-12-23: A frame's 1 px line lies 0.5 inside its edge where Breeze's frame pen lies 0.5005 inside)
+      native-theme-iced src/paint.rs, `qt_line`, and native-theme's kde-breeze preset: Breeze draws a frame's
+      outline with `PenWidth::Frame` 1.001, its centre 0.5005 inside the edge; kde-breeze states it 1 px, so
+      the connector hands core's thin drawer a centre 0.5 inside, and below 1 a right or bottom edge moves to
+      the next 1/64 step (K266's bottom at 0.75: row 26 23 of 255 where KDE's is 26; K328's right 3 steps,
+      K162's right 2). With Breeze's pen the connector draws KDE's pixels (test
+      `breezes_frame_pen_is_drawn_where_qt_draws_it`). Closed when core states 1.001 for the frames' outlines
+      (core round 38 did so for the tab's line, the slider's thumb, the progress border, the grooves and the
+      arrows; the outlines wait for a design ruling) and the frame tests run with 1.001, `frame_steps` at T's
+      figures or better. Crate: iced, native-theme; size S; checked: P21c (K388, K390); review 36 M1; release
+      in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (core round 39, merged at 9ddba2321; iced round 39):* kde-breeze records each
+      frame's pen and path (`PartStyle::stroke_inset`, probe FP: `list.container` 1 at 0.5005, `button.body` and
+      `toolbar.button` 1.001 at 0.5015) and iced lays the pen there; the frame tests run at the recorded pens,
+      every edge within 1 step but D42 dark left at 0.8 (2), K266's row 26 at 0.75 KDE's 17 steps, K328's
+      right KDE's red (test `breezes_frame_pen_is_drawn_where_qt_draws_it`); the row is D.

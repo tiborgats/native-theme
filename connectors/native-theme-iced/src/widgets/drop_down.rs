@@ -151,6 +151,11 @@ pub(crate) struct DropDownLook {
     /// `combo_box.edit_arrow_inset`, where stated and not negative: the
     /// editable box's arrow column's distance from its trailing edge.
     pub(crate) edit_inset: Option<f32>,
+    /// `combo_box.arrow_inset`, where stated and not negative: a plain
+    /// field's arrow column's distance from its trailing edge (K250: the
+    /// arrow's centre 12 from the edge), and the field's trailing padding
+    /// where stated, which the label's room then ends before the column.
+    pub(crate) arrow_inset: Option<(f32, Option<f32>)>,
     /// `marks.arrow` written at `combo_box.chevron(NONE)`'s size and
     /// stroke, pointing down; `None` where either is unstated or cannot be
     /// written.
@@ -458,6 +463,17 @@ pub(crate) fn drop_down_look(r: &ResolvedTheme) -> Mapped<DropDownLook> {
         edit_inset: c
             .edit_arrow_inset
             .filter(|inset| inset.is_finite() && *inset >= 0.0),
+        arrow_inset: c
+            .arrow_inset
+            .filter(|inset| inset.is_finite() && *inset >= 0.0)
+            .map(|inset| {
+                let (trailing, pad) = if r.context.direction == Direction::Rtl {
+                    (PartStated::PADDING_LEFT, field.padding.left)
+                } else {
+                    (PartStated::PADDING_RIGHT, field.padding.right)
+                };
+                (inset, field.stated.contains(trailing).then_some(pad))
+            }),
         arrow,
         arrow_size: Some(chevron.size).filter(|size| {
             chevron.stated.contains(IconStated::SIZE) && size.is_finite() && *size > 0.0
@@ -2306,10 +2322,16 @@ where
             (true, Some(color), _) | (false, _, Some(color)) => ink(color),
             _ => style.text_color,
         };
+        // The label's room ends the field's stated trailing padding before
+        // a column `combo_box.arrow_inset` places, else at the column.
+        let (lead, trail) = match self.look.arrow_inset {
+            Some((_, Some(pad))) => (column.x - pad, column.x + column.width + pad),
+            _ => (column.x, column.x + column.width),
+        };
         let (from, to) = if self.look.rtl {
-            (column.x + column.width, bounds.x + bounds.width - pad.right)
+            (trail, bounds.x + bounds.width - pad.right)
         } else {
-            (bounds.x + pad.left, column.x)
+            (bounds.x + pad.left, lead)
         };
         let room = Rectangle {
             x: from,

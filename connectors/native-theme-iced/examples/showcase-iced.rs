@@ -44894,11 +44894,12 @@ mod tests {
     /// Issue #4's leftovers, E1 (docs/issues/0004_kde-leftovers-rationale.md):
     /// under kde-breeze a hovered menu row is outlined in Breeze's
     /// `focusOutlineColor()`, #399acc light and #5abaec dark, 1 px wide and
-    /// rounded 5 as its highlight (kde.md B11), filled
+    /// rounded as its highlight (kde.md B11), 5.0005: probe FP's path radius
+    /// 4.5, 0.5005 inside the row, filled
     /// `menu.item(HOVER).fill`; E2: a
     /// pressed one is filled `menu.item(PRESSED).fill`, Breeze's #3daee9,
     /// lettered #ffffff light and #fcfcfc dark, and outlined in its fill's
-    /// colour, 1 px wide and rounded 5, as the 0.8.0 preset's `PRESSED`
+    /// colour, 1 px wide and rounded 5.0005, as the 0.8.0 preset's `PRESSED`
     /// rule states it (Breeze keeps the item's frame and draws its edge in
     /// the fill's colour, `native-theme/src/presets/kde.rs`, `menu`)
     /// and the pressed row is asked with `PRESSED` alone; at rest and
@@ -44927,7 +44928,7 @@ mod tests {
             let border = hovered.border;
             if color_to_hex(border.color) != outline
                 || border.width != 1.0
-                || border.radius != iced::border::Radius::new(5.0)
+                || border.radius != iced::border::Radius::new(5.0005)
             {
                 failures.push(format!("{label}: the hovered row's border is {border:?}"));
             }
@@ -44945,7 +44946,7 @@ mod tests {
                 || color_to_hex(pressed.text_color) != pressed_text
                 || color_to_hex(pressed.border.color) != "#3daee9"
                 || pressed.border.width != 1.0
-                || pressed.border.radius != iced::border::Radius::new(5.0)
+                || pressed.border.radius != iced::border::Radius::new(5.0005)
             {
                 failures.push(format!("{label}: the pressed row is {pressed:?}"));
             }

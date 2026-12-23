@@ -1870,9 +1870,15 @@ fn the_shadow_leaves_the_panel_alone_at_a_fractional_place() -> TestResult {
     let panel = kde_panel(items);
     let mut differ = Vec::new();
     // Each pixel wholly inside the panel and clear of its rounded corners
-    // (kde-breeze's 5, K1).
+    // (kde-breeze's 5.0005: the path's 4.5 and its 0.5005 inset, K1).
+    let native_theme::CornerRadius::Uniform(radius) =
+        r.menu.panel(WidgetState::NONE).corners.radius
+    else {
+        return Err("kde-breeze's menu states one radius".into());
+    };
+    assert_eq!(radius, 5.0005);
     let corner =
-        |at: f32, from: f32, length: f32| at < from + 5.0 || at + 1.0 > from + length - 5.0;
+        |at: f32, from: f32, length: f32| at < from + radius || at + 1.0 > from + length - radius;
     for y in (panel.y.ceil() as u32)..(panel.y + panel.height).floor() as u32 {
         for x in (panel.x.ceil() as u32)..(panel.x + panel.width).floor() as u32 {
             if corner(x as f32, panel.x, panel.width) && corner(y as f32, panel.y, panel.height) {

@@ -277,6 +277,9 @@ pub(crate) struct StateLook {
     /// an opaque one ([`Look::of_style`]): the part's own at the state,
     /// `Inside` where it states no line iced's border can draw.
     pub(crate) align: LineAlign,
+    /// How far inside the edge the body's line's centre lies, where the
+    /// part states it (`PartStyle::stroke_inset`).
+    pub(crate) inset: Option<f32>,
     /// The icon's paint: in the label's colour where the theme states none,
     /// at iced's own opacity where it states none.
     pub(crate) icon: MarkPaint,
@@ -319,6 +322,7 @@ impl ButtonLook {
             shadows: Arc::from([]),
             focus_line: None,
             align: LineAlign::Inside,
+            inset: None,
             icon: MarkPaint::default(),
         };
         Self {
@@ -549,6 +553,7 @@ pub(crate) fn button_look(r: &ResolvedTheme, kind: ButtonKind) -> Mapped<ButtonL
             shadows: shadows_of(&body, homes.shadows)?,
             focus_line,
             align: line_align_of(&body, homes.body)?,
+            inset: crate::paint::stroke_inset_of(&body, homes.body)?,
             icon: MarkPaint::of(&source.icon(r, flags)),
         })
     };
@@ -1266,6 +1271,7 @@ fn body_look(
     }
     let shadows = look.map_or_else(|| Arc::from([]), |look| Arc::clone(&look.shadows));
     Look::of_style(drawn.background, border, shadows, align)
+        .with_inset(look.and_then(|look| look.inset))
 }
 
 /// The status iced's button is drawn in for a body at `state`.

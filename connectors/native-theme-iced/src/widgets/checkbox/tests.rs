@@ -1258,19 +1258,30 @@ fn indicator_pixels(
 #[test]
 fn a_checked_indicators_line_is_laid_twice() -> TestResult {
     use native_theme::{CheckboxRule, Paint, PartPatch, RadioRule, Stroke, ThemePatch};
-    let part = || {
+    let r = kde();
+    // The black line is as wide as the theme's own (the 1.001 pen), so its
+    // centre lies where the theme's does (`stroke_inset`, else half it).
+    let width = |part: native_theme::PartStyle| match part.stroke {
+        Stroke::Uniform { width, .. } => Ok(width),
+        _ => Err("a uniform line"),
+    };
+    let part = |width: f32| {
         PartPatch::new()
             .fill(Paint::Solid(native_theme::Color::WHITE))
-            .stroke(Stroke::uniform(1.0, native_theme::Color::BLACK))
+            .stroke(Stroke::uniform(width, native_theme::Color::BLACK))
     };
     let black = native_theme::Theme::preset(Preset::KdeBreeze)
         .with_patch(
             ThemePatch::new()
-                .checkbox(CheckboxRule::new().indicator(part()))
-                .radio(RadioRule::new().indicator(part())),
+                .checkbox(
+                    CheckboxRule::new()
+                        .indicator(part(width(r.checkbox.indicator(WidgetState::NONE))?)),
+                )
+                .radio(
+                    RadioRule::new().indicator(part(width(r.radio.indicator(WidgetState::NONE))?)),
+                ),
         )
         .resolve(&ThemeContext::light());
-    let r = kde();
     let mut single = kde();
     single.checkbox.checked_fill_alpha = None;
     single.radio.checked_fill_alpha = None;

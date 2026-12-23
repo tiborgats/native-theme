@@ -287,14 +287,22 @@ const BOX_STATES: [(WidgetState, &str); 5] = [
 
 /// Where `input.field`'s line lies at each of [`BOX_STATES`], which says
 /// where the field's fill ends under an opaque one: kde-breeze's at the
-/// pen's centre line (kde-more.md K215).
+/// pen's centre line (kde-more.md K215), and how far inside the edge that
+/// centre lies where the part states it (`PartStyle::stroke_inset`: probe
+/// FP's 0.5005).
 ///
 /// # Errors
 ///
-/// [`Unmapped`] where the theme states an alignment iced has no form for.
-fn box_aligns(r: &ResolvedTheme) -> Mapped<[LineAlign; 5]> {
-    let [rest, hover, focus, both, disabled] =
-        BOX_STATES.map(|(state, home)| line_align_of(&r.input.field(state), home));
+/// [`Unmapped`] where the theme states an alignment iced has no form for,
+/// or an inset core refuses.
+fn box_aligns(r: &ResolvedTheme) -> Mapped<[(LineAlign, Option<f32>); 5]> {
+    let [rest, hover, focus, both, disabled] = BOX_STATES.map(|(state, home)| {
+        let field = r.input.field(state);
+        Ok((
+            line_align_of(&field, home)?,
+            crate::paint::stroke_inset_of(&field, home)?,
+        ))
+    });
     Ok([rest?, hover?, focus?, both?, disabled?])
 }
 
@@ -304,7 +312,7 @@ fn box_aligns(r: &ResolvedTheme) -> Mapped<[LineAlign; 5]> {
 pub(crate) fn box_look(
     style: &StyleFn<'_>,
     fades: &FieldFades,
-    aligns: &[LineAlign; 5],
+    aligns: &[(LineAlign, Option<f32>); 5],
     theme: &Theme,
     progress: &Fades,
     state: WidgetState,
@@ -312,13 +320,16 @@ pub(crate) fn box_look(
     let none: Arc<[ShadowLayer]> = Arc::from([]);
     fades.look(progress, state, |x| {
         let own = style(theme, field_status(x));
-        let align = box_align(aligns, x);
-        Look::of_style(Some(own.background), own.border, Arc::clone(&none), align)
+        let (align, inset) = box_align(aligns, x);
+        Look::of_style(Some(own.background), own.border, Arc::clone(&none), align).with_inset(inset)
     })
 }
 
 /// Of `aligns` ([`box_aligns`]), the one at `state`.
-fn box_align(aligns: &[LineAlign; 5], state: WidgetState) -> LineAlign {
+fn box_align(
+    aligns: &[(LineAlign, Option<f32>); 5],
+    state: WidgetState,
+) -> (LineAlign, Option<f32>) {
     let [rest, hover, focus, both, disabled] = *aligns;
     match field_status(state) {
         Status::Active => rest,
@@ -409,8 +420,9 @@ where
     on_submit: Option<Message>,
     style: StyleFn<'a>,
     fades: FieldFades,
-    /// Where the field's line lies at each state iced paints it at.
-    aligns: [LineAlign; 5],
+    /// Where the field's line lies at each state iced paints it at, and
+    /// its centre's inset where the part states it.
+    aligns: [(LineAlign, Option<f32>); 5],
     look: TextLook,
     /// Where the text and the placeholder stand, where the theme says.
     place: Option<FieldText>,

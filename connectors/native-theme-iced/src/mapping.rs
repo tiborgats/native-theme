@@ -1166,7 +1166,10 @@ pub fn text_area_padding(r: &ResolvedTheme) -> Mapped<iced_core::Padding> {
 /// the right side is widened by half the column the chevron
 /// (`combo_box.chevron(NONE).size`) leaves in
 /// `combo_box.arrow_area_width`, where the theme states the column, the
-/// right side and the chevron's size.
+/// right side and the chevron's size; the column then lies
+/// `combo_box.arrow_inset` from the field's trailing edge where stated
+/// (kde-breeze's 1, K250: the arrow's centre 12 from the edge), in place of
+/// the side's own padding and line.
 ///
 /// Requires the `widgets` feature (on by default).
 ///
@@ -1192,9 +1195,12 @@ fn combo_box_padding_with(r: &ResolvedTheme, chevron: Option<f32>) -> Mapped<ice
             c.arrow_area_width,
             chevron,
         ) {
-            (true, Some(column), Some(chevron)) => {
-                pad.right(pad.right + crate::arrow_column_margin(column, chevron))
-            }
+            (true, Some(column), Some(chevron)) => pad.right(
+                c.arrow_inset
+                    .filter(|inset| inset.is_finite() && *inset >= 0.0)
+                    .unwrap_or(pad.right)
+                    + crate::arrow_column_margin(column, chevron),
+            ),
             _ => pad,
         },
     )

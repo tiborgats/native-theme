@@ -582,6 +582,9 @@ pub(crate) struct MenuLook {
     /// The panel's shadows and corners alone, which the panel is painted
     /// with ([`paint_panel`]); `None` where the theme states no shadow.
     shadow: Option<Look>,
+    /// How far inside the panel's edge its line's centre lies, where the
+    /// theme states it (`PartStyle::stroke_inset`).
+    panel_inset: Option<f32>,
     /// What `iced_aw`'s style reads from the theme: a menu paints its
     /// panel's fill and line as that style gives them ([`paint_panel`]).
     source: crate::toolkit::styles::aw::MenuSource,
@@ -778,6 +781,10 @@ pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
         separator,
         section,
         shadow,
+        panel_inset: crate::paint::stroke_inset_of(
+            &m.panel(WidgetState::NONE),
+            "menu.panel(NONE).stroke_inset",
+        )?,
         source,
         submenu_offset: m.submenu_offset,
         rtl,
@@ -955,7 +962,8 @@ fn paint_panel<Renderer: iced_core::Renderer>(
         style.menu_border,
         shadows,
         crate::LineAlign::Inside,
-    );
+    )
+    .with_inset(look.panel_inset);
     let reach = crate::paint::painted_bounds(window, &drawn);
     renderer.with_layer(reach, |renderer| {
         crate::scale::with_widget(window, || paint_part(renderer, window, &drawn));

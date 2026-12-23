@@ -914,14 +914,27 @@ fn an_indicators_partly_covered_pixels_are_breezes() -> Result<(), Box<dyn std::
             let Background::Color(fill) = background else {
                 return Err("a gradient".into());
             };
+            // Breeze's frame pen, 1.001 (probe FP).
+            let native_theme::Stroke::Uniform { width, .. } = part.stroke else {
+                return Err(format!("no uniform line: {row}").into());
+            };
+            assert_eq!(width, 1.001, "{row}");
             if fill.a > 0.0 {
-                assert_eq!(quad.bounds, grown(edge, [-0.5; 4]), "the fill's: {row}");
+                // The fill ends at the line's centre: the radio's stated
+                // 0.5 (probe FP), else half the check box's 1.001 pen.
+                let centre = part.stroke_inset.unwrap_or(width / 2.0);
+                assert_eq!(
+                    (radio, centre),
+                    (radio, if radio { 0.5 } else { 0.5005 }),
+                    "{row}"
+                );
+                assert_eq!(quad.bounds, grown(edge, [-centre; 4]), "the fill's: {row}");
                 assert_eq!(quad.border.width, 0.0, "a line with the fill: {row}");
                 lay(*fill, shape);
             }
             if quad.border.width > 0.0 {
                 assert_eq!(quad.bounds, edge, "the line's: {row}");
-                assert_eq!(quad.border.width, 1.0, "{row}");
+                assert_eq!(quad.border.width, width, "{row}");
                 lay(quad.border.color, line);
             }
         }
@@ -1503,7 +1516,7 @@ fn a_frame_below_a_pixel_is_qts_antialiased_pen() -> Mapped<()> {
             ],
         },
     ];
-    let misses = frame_misses(&edges, |edge| edge_part(edge, 1.0))?;
+    let misses = frame_misses(&edges, recorded_part)?;
     assert!(misses.is_empty(), "{misses:#?}");
     Ok(())
 }
@@ -1679,8 +1692,48 @@ fn a_dark_frame_below_a_pixel_is_qts_antialiased_pen() -> Mapped<()> {
             ],
         ),
     ];
-    let misses = frame_misses(&edges, |edge| edge_part(edge, 1.0))?;
+    let misses = frame_misses(&edges, recorded_part)?;
     assert!(misses.is_empty(), "{misses:#?}");
+    Ok(())
+}
+
+/// A part stating its line's centre 0.5 inside its edge under a pen 1.001
+/// wide (`PartStyle::stroke_inset`, the groove's: design-pen-inset.md §6,
+/// iced 4) lays the pen's path 0.5 × s inside the edge at each scale, its
+/// radius R − 0.5, and the pen its own 1.001; unstated, half the pen,
+/// 0.5005.
+#[test]
+fn a_stated_inset_places_the_pens_path() -> Result<(), Box<dyn std::error::Error>> {
+    let bounds = Rectangle::new(Point::new(10.0, 20.0), Size::new(40.0, 30.0));
+    let color = Color::from_rgb(0.2, 0.3, 0.4);
+    for scale in [1.0_f32, 1.5, 2.0, 0.75] {
+        for (stated, inset) in [(Some(0.5_f32), 0.5_f64), (None, f64::from(FRAME_PEN / 2.0))] {
+            let line = qt_line(
+                bounds,
+                [5.0; 4],
+                (FRAME_PEN, LineAlign::Center, stated),
+                color,
+                scale,
+            )
+            .ok_or("no line")?;
+            let s = device_scale(scale);
+            let by = inset * s;
+            let at = format!("{stated:?} at {scale}");
+            let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
+            let centre = &line.centre;
+            assert!(near(centre.left, 10.0 * s + by), "{at}");
+            assert!(near(centre.top, 20.0 * s + by), "{at}");
+            assert!(near(centre.right, 50.0 * s - by), "{at}");
+            assert!(near(centre.bottom, 50.0 * s - by), "{at}");
+            for radius in centre.radii {
+                assert!(near(radius, 5.0 * s - by), "{at}: {radius}");
+            }
+            let Some(shadow::Qt::Pen { width, .. }) = line.pen.qt else {
+                return Err(format!("{at}: no pen").into());
+            };
+            assert_eq!(width, f64::from(FRAME_PEN), "{at}");
+        }
+    }
     Ok(())
 }
 
@@ -1704,21 +1757,32 @@ fn a_pill_under_breezes_frame_pen_is_laid_by_core() {
             let line = Some((FRAME_PEN, color, LineAlign::Center));
             let mut recorder = Recorder::default();
             assert!(
-                qt_part(&mut recorder, bounds, [radius; 4], None, line, true, scale),
+                qt_part(
+                    &mut recorder,
+                    bounds,
+                    [radius; 4],
+                    None,
+                    (line, None),
+                    true,
+                    scale
+                ),
                 "{name} at {scale}"
             );
         }
     }
 }
 
-/// Breeze's own frame pen ([`FRAME_PEN`], `PenWidth::Frame`, its centre
-/// 0.5005 inside the edge), handed to core's thin drawer as it is, not on
-/// the cells' grid: the edges a 1 px line misses by 3 steps, the tool
+/// Breeze's own frame pens as kde-breeze records them ([`recorded_pen`]:
+/// probe FP), handed to core's thin drawer as they are, not on the cells'
+/// grid: the edges a 1 px line half a pixel in misses by 3 steps, the tool
 /// button's hovered frame (K266) at its bottom and the calendar's button
 /// (K328) at its right, light and dark, each pixel within 1 step of KDE's
-/// at 0.9 to 0.5. At 0.75 K266's row 26 is 26 of 255, 17 steps of the 161
-/// from the bar to the line in the red, as KDE's; on the grid its path's
-/// 27.374625 moved to 27.375 and the row to 23, 14 steps.
+/// at 0.9 to 0.5; and in the red KDE's own figures (design-pen-inset.md
+/// §6): K266's row 26 at 0.75 26 of 255, 17 of the 161 steps from the bar
+/// to the line, as KDE's (a 1 px line half a pixel in gives 14); K328's
+/// right at 0.75 columns 19 and 20 0x9a and 0xbf, at 0.5 columns 12 and 13
+/// 0xd8 and 0xad; K162's right at 0.75 column 149 0x7c, and at 0.5 column
+/// 99 0xb4, 1 step from KDE's 0xb3, on the pixel the brush covers in part.
 #[test]
 fn breezes_frame_pen_is_drawn_where_qt_draws_it() -> Mapped<()> {
     let tool = Rectangle::new(Point::new(0.0, 9.0), Size::new(60.0, 28.0));
@@ -1815,8 +1879,70 @@ fn breezes_frame_pen_is_drawn_where_qt_draws_it() -> Mapped<()> {
             ],
         ),
     ];
-    let misses = frame_misses(&edges, |edge| edge_part(edge, FRAME_PEN))?;
+    let misses = frame_misses(&edges, recorded_part)?;
     assert!(misses.is_empty(), "{misses:#?}");
+    // KDE's figures in the red, light (P21c): (edge, scale, pixel, red).
+    let list = Rectangle::new(Point::ORIGIN, Size::new(200.0, 160.0));
+    let mut k162 = edge("K162, right", 0xeff0f1, list, 80.0, true, &[]);
+    k162.fill = Some(0xffffff);
+    k162.whole = true;
+    let figures = [
+        (
+            edge("K266, bottom", 0xdee0e2, tool, 30.0, false, &[]),
+            0.75,
+            26,
+            0xcd,
+        ),
+        (
+            edge("K328, right", 0xeff0f1, calendar, 15.0, true, &[]),
+            0.75,
+            19,
+            0x9a,
+        ),
+        (
+            edge("K328, right", 0xeff0f1, calendar, 15.0, true, &[]),
+            0.75,
+            20,
+            0xbf,
+        ),
+        (
+            edge("K328, right", 0xeff0f1, calendar, 15.0, true, &[]),
+            0.5,
+            12,
+            0xd8,
+        ),
+        (
+            edge("K328, right", 0xeff0f1, calendar, 15.0, true, &[]),
+            0.5,
+            13,
+            0xad,
+        ),
+        (k162, 0.75, 149, 0x7c),
+    ];
+    let red = |edge: &FrameEdge, scale: f32, at: usize| -> Mapped<Option<u8>> {
+        let look = Look::of(&recorded_part(edge), "test", None)?;
+        let widget = edge.whole.then_some(edge.bounds);
+        let (rgba, wide) = part_shot(&look, edge.bounds, widget, scale, edge.ground);
+        let across = (edge.across * scale).floor() as usize;
+        let (x, y) = if edge.upright {
+            (at, across)
+        } else {
+            (across, at)
+        };
+        Ok(rgba.get((y * wide + x) * 4).copied())
+    };
+    for (edge, scale, at, want) in &figures {
+        assert_eq!(
+            red(edge, *scale, *at)?,
+            Some(*want),
+            "{} at {scale}, {at}",
+            edge.name
+        );
+    }
+    let mut k162 = edge("K162, right", 0xeff0f1, list, 80.0, true, &[]);
+    k162.fill = Some(0xffffff);
+    k162.whole = true;
+    assert_eq!(red(&k162, 0.5, 99)?, Some(0xb4), "K162 at 0.5: KDE's 0xb3");
     Ok(())
 }
 
@@ -2600,11 +2726,40 @@ type Read = &'static [(f32, &'static [(u32, u32)])];
 /// The part of `edge`: its line `width` wide in its colour at its alpha,
 /// aligned as it says, over its fill if it has one.
 fn edge_part(edge: &FrameEdge, width: f32) -> PartStyle {
+    edge_part_at(edge, width, None)
+}
+
+/// The pen kde-breeze records for P21c's frame `edge` (probe FP,
+/// design-pen-inset.md §4.2): the list's frame (D42) and its focus frame
+/// (K162), `list.container`'s pen 1 with its centre 0.5005 inside the edge;
+/// the tool button's hovered frame (K266) and the calendar's button (K328),
+/// `toolbar.button`'s and `button.body`'s 1.001 at 0.5015.
+fn recorded_pen(edge: &FrameEdge) -> (f32, Option<f32>) {
+    if edge.name.starts_with("K266") || edge.name.starts_with("K328") {
+        (FRAME_PEN, Some(0.5015))
+    } else {
+        (1.0, Some(0.5005))
+    }
+}
+
+/// [`edge_part`] at the pen kde-breeze records for it ([`recorded_pen`]).
+fn recorded_part(edge: &FrameEdge) -> PartStyle {
+    let (width, inset) = recorded_pen(edge);
+    edge_part_at(edge, width, inset)
+}
+
+/// [`edge_part`] with its line's centre `inset` inside the edge, where
+/// given (`PartStyle::stroke_inset`).
+fn edge_part_at(edge: &FrameEdge, width: f32, inset: Option<f32>) -> PartStyle {
     let line = rgb(edge.line);
     let line = ModelColor::new(line.r, line.g, line.b, edge.alpha);
     let mut part = PartStyle::default();
     part.stroke = Stroke::uniform_aligned(width, line, edge.align);
     part.stated = PartStated::STROKE;
+    if let Some(inset) = inset {
+        part.stroke_inset = Some(inset);
+        part.stated |= PartStated::STROKE_INSET;
+    }
     if let Some(fill) = edge.fill {
         part.fill = Paint::Solid(rgb(fill));
         part.stated |= PartStated::FILL;
@@ -2616,24 +2771,18 @@ fn edge_part(edge: &FrameEdge, width: f32) -> PartStyle {
 /// its scales: each edge's worst as Qt's pen and brush lay it (core's
 /// `qt_pen_path` and `qt_fill_path`), no edge worse than under model T's
 /// band (worst T, read on the same edges with T's band laid as cells: K162
-/// dark left 4, K266 top 3, K328 left 3, the others as here) but the
-/// bottom of K266's frame, 3 where T was 2: at 0.75 its row 26, which the
-/// pen (device 27 to 27.75) does not cross, is in KDE's red 17 of the 161
-/// steps from the bar to the line, in iced's 14. That is the 1 px line
-/// these tests state, kde-breeze's stated width, its centre 0.5 inside
-/// the edge, where Breeze draws its frame pen 1.001 wide 0.5005 inside:
-/// core's thin drawer gives that row 26 of 255 on Breeze's path, 17 steps,
-/// and so does iced ([`breezes_frame_pen_is_drawn_where_qt_draws_it`]),
-/// the calendar button's right side then within 1 step too. What is left
-/// lies on pixels the brush covers in part or not at all, a translucent
-/// cell iced's renderer blends over a ground the painter does not know
-/// (the ruling on probe G1's pen, section 5, what stays): up to 2 steps at
-/// K162.
+/// dark left 4, K266 top 3, K328 left 3). P21c's frames drawn at the pens
+/// kde-breeze records for them ([`recorded_pen`]) are each within 1 step,
+/// K266's bottom and K328's right too, which a 1 px line half a pixel in
+/// misses by 3; but the dark list frame's left at 0.8, 2 in the green on
+/// the pixel the brush covers in part, a translucent cell iced's renderer
+/// blends over a ground the painter does not know (the ruling on probe
+/// G1's pen, section 5, what stays). The figures of K167 and K172 are
+/// those of their own lines.
 fn frame_steps(edge: &FrameEdge, _scale: f32) -> u8 {
     match edge.name {
-        "K266, bottom" | "K266 dark, bottom" | "K328, right" | "K328 dark, right" => 3,
-        "K162, right" | "K162 dark, right" | "D42 dark, left" | "K167 dark" | "K172, left"
-        | "K172, right" | "K172 dark, left" | "K172 dark, right" => 2,
+        "D42 dark, left" | "K167 dark" | "K172, left" | "K172, right" | "K172 dark, left"
+        | "K172 dark, right" => 2,
         _ => 1,
     }
 }
@@ -2669,7 +2818,7 @@ fn frame_misses(
                     .max();
                 if got.len() != 3 || off.is_none_or(|off| off > frame_steps(edge, scale)) {
                     misses.push(format!(
-                        "{} at {scale}, pixel {at}: {got:02x?}, KDE {want:02x?}",
+                        "{} at {scale}, pixel {at}: {got:02x?}, KDE {want:02x?}, {off:?} steps",
                         edge.name
                     ));
                 }
