@@ -380,6 +380,7 @@ fn the_arrow_takes_kde_breezes_measured_colours() -> TestResult {
     let ours = combo_box(&r, &all, "", &typed, &picked)?;
     let look = drop_down_look(&r)?;
     let column_width = look.column.ok_or("no arrow column")?;
+    let ours = crate::widgets::window_scale(Some(1.0), ours);
     let mut window = Window::new(framed(ours, None), SIZE)?;
     window.focus(ID);
     let at = field(&window).ok_or("no field")?;
@@ -401,15 +402,31 @@ fn the_arrow_takes_kde_breezes_measured_colours() -> TestResult {
 /// K160's arrow ink at rest, light, scale 1, Breeze's 1.001 pen as Qt lays
 /// it: over the field's #ffffff the pixels at 85 % of #424447 or more span
 /// 10 by 5, the full colour (within 3 %) only on the two bottom ones, and
-/// the faint fringe round them 12 by 7.
+/// the faint fringe round them 12 by 7, centred across the column (K160:
+/// 5 columns from each of its sides) and its rows' middle half a pixel
+/// below the column's. Where no [`crate::widgets::window_scale`] states the
+/// scale, the arrow is the svg's: its ink 8 by 4.
 #[test]
 fn the_arrows_ink_is_k160s() -> TestResult {
+    for stated in [true, false] {
+        arrow_ink(stated)?;
+    }
+    Ok(())
+}
+
+/// [`the_arrows_ink_is_k160s`], the scale stated or not.
+fn arrow_ink(stated: bool) -> TestResult {
     let r = kde();
     let all = fruit();
     let (typed, picked) = (Picked::default(), Picked::default());
     let ours = combo_box(&r, &all, "", &typed, &picked)?;
     let look = drop_down_look(&r)?;
     let column_width = look.column.ok_or("no arrow column")?;
+    let ours = if stated {
+        crate::widgets::window_scale(Some(1.0), ours)
+    } else {
+        ours.into()
+    };
     let mut window = Window::new(framed(ours, None), SIZE)?;
     let at = field(&window).ok_or("no field")?;
     let column = Rectangle {
@@ -450,7 +467,24 @@ fn the_arrows_ink_is_k160s() -> TestResult {
     let fringe = round.and_then(|round| span(0.02, round));
     let size =
         |found: Option<([u32; 4], u32)>| found.map(|([l, t, r, b], _)| (r - l + 1, b - t + 1));
+    if !stated {
+        assert_eq!(size(strong), Some((8, 4)), "the svg's");
+        return Ok(());
+    }
     assert_eq!(size(strong), Some((10, 5)), "strong");
+    let [left, top, right, bottom] = strong.ok_or("no ink")?.0;
+    let [left, top, right, bottom] = [left, top, right, bottom].map(|v| v as f32);
+    let arrows = look.edit_column_in(at, column_width);
+    assert_eq!(
+        left - arrows.x,
+        arrows.x + arrows.width - 1.0 - right,
+        "centred across {arrows:?}"
+    );
+    assert_eq!(
+        (top + bottom + 1.0) / 2.0,
+        arrows.center_y() + 0.5,
+        "the rows' middle in {arrows:?}"
+    );
     assert_eq!(size(fringe), Some((12, 7)), "fringe");
     assert_eq!(full.map(|(_, count)| count), Some(2), "full");
     assert_eq!(

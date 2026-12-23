@@ -250,8 +250,9 @@ impl Written {
     /// alike and a line a pixel wide stays sharp. Both renderers drop
     /// `Svg::color`'s alpha (iced_wgpu 0.14.0 `src/image/vector.rs`,
     /// iced_tiny_skia 0.14.1 `src/vector.rs`), so a translucent colour's
-    /// alpha goes into the opacity. Lines with square ends drawn whole are
-    /// laid as Qt's pen lays them ([`crate::paint::qt_polylines`]), centred
+    /// alpha goes into the opacity. Lines with square ends drawn whole, where
+    /// [`crate::scale::window_scale`] states the scale, are laid as Qt's pen
+    /// lays them ([`crate::paint::qt_polylines`]), centred
     /// on that square at their own size: tiny-skia strokes a line wider
     /// than a pixel, Breeze's 1.001 arrow pen among them, as a filled path,
     /// lighter on the slopes than Qt's (K160).
@@ -269,6 +270,7 @@ impl Written {
         let own = Svg::new(self.handle.clone());
         let opacity = opacity.unwrap_or(own.opacity);
         if self.whole
+            && crate::scale::stated().is_some()
             && let MarkShape::Lines {
                 lines,
                 round_ends: false,

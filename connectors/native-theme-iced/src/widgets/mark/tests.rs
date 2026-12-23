@@ -467,9 +467,10 @@ fn expander_arrow_draws_its_colour_or_the_one_handed_down() -> TestResult {
     );
     for (hovered, want) in [(false, rest.color), (true, hover.color)] {
         let arrow: El<'static> = expander_arrow(&r, false, hovered)?;
-        let element = iced_widget::container(arrow).padding(PAD);
+        // The arrow as Qt's pen lays it, where the scale is stated.
+        let element = window_scale(Some(1.0), iced_widget::container(arrow).padding(PAD));
         let side = rest.size + 2.0 * PAD;
-        let mut window = Window::new(element.into(), Size::new(side, side))?;
+        let mut window = Window::new(element, Size::new(side, side))?;
         let shot = window.shot(1.0);
         let want = to_color(want);
         let want = [want.r, want.g, want.b].map(|c| (c * 255.0).round());
@@ -516,7 +517,7 @@ fn number_input_draws_two_arrows_and_no_letter() -> TestResult {
     let input = NumberInput::new(&10_i32, 0..=10, |_| ()).padding(8.0);
     let element: El<'static> = number_arrows(&r, input)?;
     let mut window = Window::new(
-        iced_widget::container(element).padding(PAD).into(),
+        window_scale(Some(1.0), iced_widget::container(element).padding(PAD)),
         Size::new(240.0, 60.0),
     )?;
     let shot = window.shot(1.0);

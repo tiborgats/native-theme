@@ -376,7 +376,8 @@ fn the_arrows_stand_in_the_column_in_their_colours() -> TestResult {
     let [rest, hovered, disabled] = [colors.enabled, colors.hovered, colors.disabled]
         .map(|c| c.ok_or("kde-breeze states the arrow's colour"));
     let (rest, hovered, disabled) = (rest?, hovered?, disabled?);
-    let mut app = App::new(&r, 99, 0..=100, |field| field.width(84.0))?;
+    // The arrows as Qt's pen lays them, where the scale is stated.
+    let mut app = App::scaled(&r, 99, 0..=100, |field| field.width(84.0))?;
     let [up, down] = app.arrows();
     assert_eq!(
         up,
