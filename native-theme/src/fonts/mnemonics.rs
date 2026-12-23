@@ -319,7 +319,9 @@ fn title_action(titles: &[MnemonicItem], index: usize) -> MnemonicAction {
 /// they were made, its menu bar's titles `titles` (empty in a dialog), `last` what this letter's
 /// previous press went to ([`MnemonicAction::target`]; `None` at the first press; a press whose
 /// action has no target, an Alt+letter press while a menu was open among them, leaves it as it
-/// was, K654, K675). The same in a dialog as in a main window (K625, K644: a button box's `&OK`
+/// was, K654, K675). A `last` that is not one of the letter's sharers now (one kept from another
+/// window or bar, or from before the controls changed) is answered `None`, though a tie is
+/// there: the caller drops it and asks again with `None`, the first press. The same in a dialog as in a main window (K625, K644: a button box's `&OK`
 /// and `&Cancel` take Alt+O and Alt+C; K677, K678), and right to left (K641).
 ///
 /// - Alt alone: nothing (K171; K593: only the line shows while held).
@@ -421,7 +423,9 @@ pub fn mnemonic_in_window(
 
 /// What `key` does to a menu bar whose menus are all closed, its titles `titles`, in a window
 /// without other controls; `last` the title this letter's previous press went to, kept as it was
-/// after a press whose action has no target ([`MnemonicAction::target`]). As
+/// after a press whose action has no target ([`MnemonicAction::target`]); a `last` that is not
+/// one of the letter's sharers now (one kept from another bar) is answered `None` where titles
+/// tie, and the caller drops it and asks again with `None`. As
 /// [`mnemonic_in_window`] with no controls: Alt alone nothing (K171, K593); Alt and a letter one
 /// enabled title marks opens its menu (K590), or lights it where its menu holds no entries (K653),
 /// several the next after `last`, wrapping (K605, K654, K683); a disabled title takes the press
@@ -452,8 +456,9 @@ pub fn mnemonic_on_closed_bar(
 ///   `&Delete`).
 /// - A letter, without Alt, several enabled entries mark: the next of them after the active entry
 ///   becomes active, nothing triggered, wrapping over them, the first where none is active
-///   (K606, K643); where that entry opens a submenu, the submenu opens too, its first entry
-///   active (K642: `&Recent` beside `Re&load`).
+///   (K606, K643) or where the active entry is none of them and lies above them all (K642: b, b
+///   with `&Alpha` active steps `&Beta`, `&Bravo`); where that entry opens a submenu, the
+///   submenu opens too, its first entry active (K642: `&Recent` beside `Re&load`).
 /// - A letter, without Alt, no enabled entry marks: nothing, the menu stays open: a letter no
 ///   entry marks, another title's (K580: o, marked only in the submenu, and h, the Help title's;
 ///   K642: a parent menu's letter in a submenu), a disabled entry's (K608).
@@ -468,7 +473,7 @@ pub fn mnemonic_on_closed_bar(
 /// - A letter, with Shift or not, works alike for capital and lower-case marks, accented ones too
 ///   (K645, K656).
 /// - `None`, not measured: several enabled entries sharing the letter where the active entry is
-///   not one of them; Alt and Shift with a letter; Alt with a letter several entries, a disabled
+///   none of them and lies below one of them; Alt and Shift with a letter; Alt with a letter several entries, a disabled
 ///   entry, both an entry and a title, or neither mark; Alt with a letter one title alone marks
 ///   whose menu holds no entries.
 #[must_use]
@@ -514,7 +519,10 @@ pub fn mnemonic_in_open_menu(
         [] => Some(MnemonicAction::Nothing),
         [index] => open_or_trigger(entries, *index),
         sharers => {
-            let next = next_after(sharers, active)?;
+            // an active entry above every sharer: the first of them (K642: b with `&Alpha`
+            // active makes `&Beta` active); one between or below them was not measured
+            let above = active.filter(|active| sharers.iter().all(|sharer| active < sharer));
+            let next = next_after(sharers, active.filter(|_| above.is_none()))?;
             let opens = entries.get(next).is_some_and(|entry| entry.has_submenu);
             Some(if opens {
                 MnemonicAction::OpenSubmenu(next)
@@ -944,6 +952,13 @@ mod tests {
                 "{key:?}"
             );
         }
+        // b, b, b, b from `&Alpha` active, none of b's sharers: Beta, Bravo, Beta, Bravo
+        let mut active = Some(0);
+        for want in [1, 2, 1, 2] {
+            let pressed = mnemonic_in_open_menu(&recent, &titles(), active, plain('b'));
+            assert_eq!(pressed, Some(MnemonicAction::Activate(want)), "{active:?}");
+            active = Some(want);
+        }
     }
 
     /// K643: a context menu, the window's bar holding File: p and Alt+p trigger Paste, Shift+p
@@ -1131,6 +1146,11 @@ mod tests {
         let disabled = [entry('O').disabled()];
         assert_eq!(
             mnemonic_in_open_menu(&shared, &[], Some(2), plain('o')),
+            None
+        );
+        let around = [entry('O'), entry('X'), entry('O')];
+        assert_eq!(
+            mnemonic_in_open_menu(&around, &[], Some(1), plain('o')),
             None
         );
         assert_eq!(mnemonic_in_open_menu(&shared, &[], None, alt('o')), None);

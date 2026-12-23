@@ -2126,45 +2126,29 @@ fn qt_line_metrics(
     os2: Option<&[u8]>,
     bitmaps: &EmbeddedBitmaps,
 ) -> Result<super::FaceLineMetrics, &'static str> {
-    /// `fsSelection`'s `USE_TYPO_METRICS` bit.
-    const USE_TYPO_METRICS: u16 = 0x80;
-    let uses_typo = |os2: &[u8]| be_u16(os2, 62).is_some_and(|flags| flags & USE_TYPO_METRICS != 0);
+    use crate::fonts::qt_line_pair::{
+        LinePair, be_u16, hhea_is_zero, hhea_pair, os2_pair, outline_pair, typo_pair, uses_typo,
+    };
     let units_per_em = head
         .and_then(|head| be_u16(head, 18))
         .filter(|units| *units > 0)
         .ok_or("the face states no units per em")?;
-    let pair = |ascent: i32, descent: i32, line_gap: i32| {
-        (ascent != 0 || descent != 0).then(|| {
-            super::FaceLineMetrics::new(units_per_em, ascent, descent).with_line_gap(line_gap)
-        })
+    let metrics = |pair: LinePair| {
+        super::FaceLineMetrics::new(units_per_em, pair.ascent, pair.descent)
+            .with_line_gap(pair.line_gap)
     };
-    let signed = |table: &[u8], at: usize| be_i16(table, at).map(i32::from);
-    let from_hhea = hhea.filter(|t| t.len() >= 10).and_then(|t| {
-        let descender = signed(t, 6)?;
-        pair(signed(t, 4)?, descender.saturating_neg(), signed(t, 8)?)
-    });
-    let whole_os2 = os2.filter(|t| t.len() >= 78);
-    let from_typo = whole_os2.and_then(|t| {
-        let descender = signed(t, 70)?;
-        pair(signed(t, 68)?, descender.saturating_neg(), signed(t, 72)?)
-    });
-    let from_os2 = whole_os2.and_then(|t| {
-        if uses_typo(t) {
-            from_typo.clone()
-        } else {
-            pair(i32::from(be_u16(t, 74)?), i32::from(be_u16(t, 76)?), 0)
-        }
-    });
-    let hhea_zero = hhea
-        .filter(|t| t.len() >= 10)
-        .is_some_and(|t| signed(t, 4) == Some(0) && signed(t, 6) == Some(0));
+    let from_hhea = hhea_pair(hhea).map(metrics);
+    let from_typo = typo_pair(os2).map(metrics);
+    let from_os2 = os2_pair(os2).map(metrics);
     let taken = match bitmaps {
-        EmbeddedBitmaps::Absent => from_os2.or(from_hhea),
-        EmbeddedBitmaps::Strikes(strikes) if os2.is_some_and(uses_typo) || hhea_zero => Some(
-            from_typo
-                .ok_or("the face has embedded bitmaps and no typo pair FreeType can take")?
-                .with_freetype_strikes(strikes.as_slice()),
-        ),
+        EmbeddedBitmaps::Absent => outline_pair(hhea, os2).map(metrics),
+        EmbeddedBitmaps::Strikes(strikes) if os2.is_some_and(uses_typo) || hhea_is_zero(hhea) => {
+            Some(
+                from_typo
+                    .ok_or("the face has embedded bitmaps and no typo pair FreeType can take")?
+                    .with_freetype_strikes(strikes.as_slice()),
+            )
+        }
         EmbeddedBitmaps::Strikes(strikes) => {
             from_hhea.map(|metrics| metrics.with_freetype_strikes(strikes.as_slice()))
         }
@@ -2176,19 +2160,6 @@ fn qt_line_metrics(
     taken
         .filter(|metrics| metrics.ascent.saturating_add(metrics.descent) > 0)
         .ok_or("the face's tables state no ascent and descent")
-}
-
-/// The big-endian `u16` at `at` in `table`.
-#[cfg(any(test, feature = "system-fonts"))]
-fn be_u16(table: &[u8], at: usize) -> Option<u16> {
-    let bytes = table.get(at..at.checked_add(2)?)?;
-    Some(u16::from_be_bytes(bytes.try_into().ok()?))
-}
-
-/// The big-endian `i16` at `at` in `table`.
-#[cfg(any(test, feature = "system-fonts"))]
-fn be_i16(table: &[u8], at: usize) -> Option<i16> {
-    be_u16(table, at).map(|value| i16::from_be_bytes(value.to_be_bytes()))
 }
 
 /// The font of the fields `QFont::fromString` set, `None` where it states

@@ -22,7 +22,8 @@
 //! `qt_advance` a text's advance, on which `qt_centred_pen_x` starts the pen
 //! of a centred text, and `qt_push_button_with_icon_x` and
 //! `qt_tool_button_with_icon_x` lay a button's icon and text;
-//! `qt_mnemonic_line` places a mnemonic's line under the piece `qt_mnemonic_pieces` splits off;
+//! `qt_mnemonic_line` places a mnemonic's line under the piece `qt_mnemonic_pieces` splits off,
+//! below the baseline `qt_line_ascent` gives from the line box's top;
 //! `TextWidthFace` keeps a face read for them, and `qt_shaping_language` is the
 //! language Qt shapes in. Compiled unconditionally: [`qt_strip_mnemonics`] the
 //! text Qt shows of a label with mnemonics, [`qt_mnemonic`] its key,
@@ -44,6 +45,15 @@ use crate::FontStyle;
 mod fc_languages;
 mod mnemonic_label;
 mod mnemonics;
+#[cfg(any(
+    feature = "text-width",
+    all(
+        target_os = "linux",
+        feature = "kde",
+        any(test, feature = "system-fonts")
+    )
+))]
+pub(crate) mod qt_line_pair;
 #[cfg(feature = "text-width")]
 mod shaping_language;
 #[cfg(feature = "text-width")]
@@ -62,8 +72,8 @@ pub use shaping_language::qt_shaping_language;
 #[cfg(feature = "text-width")]
 pub use text_width::{
     MnemonicLineHost, QtMnemonicLine, ShapedGlyph, TextWidthFace, qt_advance, qt_bounding_width,
-    qt_bounding_width_items, qt_centred_pen_x, qt_is_space, qt_mnemonic_line, qt_natural_width,
-    qt_push_button_with_icon_x, qt_space_advance, qt_text_end, qt_text_items,
+    qt_bounding_width_items, qt_centred_pen_x, qt_is_space, qt_line_ascent, qt_mnemonic_line,
+    qt_natural_width, qt_push_button_with_icon_x, qt_space_advance, qt_text_end, qt_text_items,
     qt_tool_button_with_icon_x, units_per_em,
 };
 

@@ -1,17 +1,22 @@
 # Probe QU (kde-more.md K667 to K673): the mnemonic's line Qt 6.12.1 drew under Breeze, dark scheme,
 # MnemonicsMode=MN_ALWAYS, at QT_SCALE_FACTOR 1, 1.25, 1.5 and 2. Written from the probe's output files
-# (kde-measure/qu/out_qu_sweep_*, out_qu_wid_*, out_qu_kern_* and its analysis) by the work folder's
+# (kde-measure/qu/out_qu_sweep_*, out_qu_wid_* and out_qu_kern_*) by the work folder's
 # kde-measure/qu/core40_fixture.py; do not edit.
 #
 # face<TAB>name<TAB>unitsPerEm<TAB>post.underlinePosition<TAB>post.underlineThickness: each face's tables as
 #   QRawFont::fontTable gave them.
-# figures<TAB>face<TAB>px<TAB>underlinePos<TAB>lineWidth<TAB>descent: QFontMetricsF's, in 1/64 px.
+# figures<TAB>face<TAB>px<TAB>underlinePos<TAB>lineWidth<TAB>descent<TAB>ascent: QFontMetricsF's, in 1/64 px.
 # line<TAB>what<TAB>scale<TAB>face<TAB>px<TAB>host<TAB>baseline<TAB>start<TAB>end<TAB>label start<TAB>label end<TAB>rows:
 #   the baseline (logical, unrounded) and the marked piece's pen start and end (logical), in 1/64 px; host title
-#   (antialiased), entry or control; the label rect's edges the line is cut at (logical px, '-' none); each
-#   device row the line painted as row:coverage:first..last column, or -:first..last where only the columns
-#   were read. sweep = QPainter::drawText('&H') into a QImage (x 2); widget = a menu bar's titles, a menu's
-#   entries, a push button and a check box grabbed from the screen; kern = labels whose marked letter kerns.
+#   (antialiased), entry or control; the label rect's edges the line is cut at (logical px, '-' none): a widget
+#   title's where the split moved its glyphs (rows above the device baseline changed between the plain and the
+#   marked grab), a kern label's where its pieces' advances sum to more than the unsplit text's; each device row
+#   the line painted as row:coverage:first..last column, or -:first..last where only the columns were read, or
+#   row:-:first..last where the probe read the columns that changed in a row its own rule picked (coverage 0.2
+#   or more: the columns are measured, the row is not evidence). sweep = QPainter::drawText('&H') into a QImage
+#   (x 2) from the top named, its baseline the top plus the ascent; widget = a menu bar's titles, a menu's entries,
+#   a push button and a check box grabbed from the screen; kern = labels whose marked letter kerns, and their
+#   unkerned twins.
 face	noto-sans	1000	-100	50
 face	dejavu-sans	2048	-40	90
 face	liberation-sans	2048	-67	150
@@ -19,251 +24,251 @@ face	hack	2048	-220	90
 face	cantarell	1000	-100	50
 face	adwaita-sans	2048	-348	140
 face	liberation-serif	2048	-123	100
-figures	adwaita-sans	8	88	64	123
-figures	adwaita-sans	9	99	64	138
-figures	adwaita-sans	10	109	64	154
-figures	adwaita-sans	11	120	64	169
-figures	adwaita-sans	12	131	64	185
-figures	adwaita-sans	13	142	64	200
-figures	adwaita-sans	14	153	64	216
-figures	adwaita-sans	15	163	66	231
-figures	adwaita-sans	16	174	70	247
-figures	adwaita-sans	17	185	74	262
-figures	adwaita-sans	18	196	79	277
-figures	adwaita-sans	19	207	83	293
-figures	adwaita-sans	20	217	88	308
-figures	adwaita-sans	21	228	92	324
-figures	adwaita-sans	22	239	96	339
-figures	adwaita-sans	23	250	101	355
-figures	adwaita-sans	24	262	105	370
-figures	adwaita-sans	25	273	109	385
-figures	adwaita-sans	26	283	114	401
-figures	adwaita-sans	27	294	118	416
-figures	adwaita-sans	28	305	123	432
-figures	adwaita-sans	29	316	127	447
-figures	adwaita-sans	31	337	136	478
-figures	adwaita-sans	32	348	140	494
-figures	adwaita-sans	33	359	144	509
-figures	adwaita-sans	35	381	153	540
-figures	adwaita-sans	36	391	158	555
-figures	adwaita-sans	37	402	162	571
-figures	adwaita-sans	39	424	171	602
-figures	adwaita-sans	40	436	175	617
-figures	adwaita-sans	41	447	179	632
-figures	adwaita-sans	43	468	188	663
-figures	adwaita-sans	48	522	210	741
-figures	adwaita-sans	53	576	232	818
-figures	adwaita-sans	64	696	280	988
-figures	cantarell	8	51	64	111
-figures	cantarell	9	58	64	124
-figures	cantarell	10	64	64	138
-figures	cantarell	11	71	64	152
-figures	cantarell	12	77	64	166
-figures	cantarell	13	83	64	180
-figures	cantarell	14	90	64	194
-figures	cantarell	15	96	64	208
-figures	cantarell	16	103	64	222
-figures	cantarell	17	109	64	236
-figures	cantarell	18	115	64	249
-figures	cantarell	19	122	64	263
-figures	cantarell	20	128	64	277
-figures	cantarell	21	135	67	291
-figures	cantarell	22	141	70	305
-figures	cantarell	23	147	74	319
-figures	cantarell	24	154	77	333
-figures	cantarell	25	160	80	347
-figures	cantarell	26	167	83	361
-figures	cantarell	27	173	86	374
-figures	cantarell	28	179	90	388
-figures	cantarell	29	186	93	402
-figures	cantarell	31	199	99	430
-figures	cantarell	32	205	102	444
-figures	cantarell	33	211	106	458
-figures	cantarell	35	224	112	486
-figures	cantarell	36	231	115	499
-figures	cantarell	37	237	118	513
-figures	cantarell	39	250	125	541
-figures	cantarell	40	256	128	555
-figures	cantarell	41	263	131	569
-figures	cantarell	43	275	138	597
-figures	cantarell	48	307	154	666
-figures	cantarell	53	339	170	736
-figures	cantarell	64	410	205	888
-figures	dejavu-sans	8	10	64	120
-figures	dejavu-sans	9	12	64	135
-figures	dejavu-sans	10	13	64	150
-figures	dejavu-sans	11	14	64	166
-figures	dejavu-sans	12	15	64	181
-figures	dejavu-sans	13	17	64	196
-figures	dejavu-sans	14	18	64	211
-figures	dejavu-sans	15	19	64	226
-figures	dejavu-sans	16	21	64	241
-figures	dejavu-sans	17	21	64	256
-figures	dejavu-sans	18	23	64	271
-figures	dejavu-sans	19	24	64	286
-figures	dejavu-sans	20	25	64	301
-figures	dejavu-sans	21	27	64	316
-figures	dejavu-sans	22	27	64	332
-figures	dejavu-sans	23	29	65	347
-figures	dejavu-sans	24	30	68	362
-figures	dejavu-sans	25	31	70	377
-figures	dejavu-sans	26	33	73	392
-figures	dejavu-sans	27	34	76	407
-figures	dejavu-sans	28	35	79	422
-figures	dejavu-sans	29	36	82	437
-figures	dejavu-sans	31	39	87	467
-figures	dejavu-sans	32	40	90	483
-figures	dejavu-sans	33	42	93	498
-figures	dejavu-sans	35	44	98	528
-figures	dejavu-sans	36	46	101	543
-figures	dejavu-sans	37	46	104	558
-figures	dejavu-sans	39	49	110	588
-figures	dejavu-sans	40	50	113	603
-figures	dejavu-sans	41	52	115	618
-figures	dejavu-sans	43	54	121	649
-figures	dejavu-sans	48	61	135	724
-figures	dejavu-sans	53	67	149	799
-figures	dejavu-sans	64	80	180	966
-figures	hack	8	55	64	120
-figures	hack	9	63	64	135
-figures	hack	10	69	64	150
-figures	hack	11	76	64	166
-figures	hack	12	82	64	181
-figures	hack	13	90	64	196
-figures	hack	14	97	64	211
-figures	hack	15	103	64	226
-figures	hack	16	111	64	241
-figures	hack	17	117	64	256
-figures	hack	18	124	64	271
-figures	hack	19	131	64	286
-figures	hack	20	138	64	301
-figures	hack	21	145	64	316
-figures	hack	22	151	64	332
-figures	hack	23	158	65	347
-figures	hack	24	165	68	362
-figures	hack	25	172	70	377
-figures	hack	26	179	73	392
-figures	hack	27	186	76	407
-figures	hack	28	193	79	422
-figures	hack	29	199	82	437
-figures	hack	31	214	87	467
-figures	hack	32	220	90	483
-figures	hack	33	227	93	498
-figures	hack	35	241	98	528
-figures	hack	36	248	101	543
-figures	hack	37	254	104	558
-figures	hack	39	268	110	588
-figures	hack	40	275	113	603
-figures	hack	41	283	115	618
-figures	hack	43	296	121	649
-figures	hack	48	331	135	724
-figures	hack	53	365	149	799
-figures	hack	64	440	180	966
-figures	liberation-sans	8	17	64	108
-figures	liberation-sans	9	19	64	122
-figures	liberation-sans	10	21	64	135
-figures	liberation-sans	11	23	64	149
-figures	liberation-sans	12	25	64	162
-figures	liberation-sans	13	28	64	176
-figures	liberation-sans	14	29	66	189
-figures	liberation-sans	15	32	70	203
-figures	liberation-sans	16	34	75	217
-figures	liberation-sans	17	35	80	230
-figures	liberation-sans	18	38	84	244
-figures	liberation-sans	19	40	89	257
-figures	liberation-sans	20	42	94	271
-figures	liberation-sans	21	44	98	284
-figures	liberation-sans	22	47	103	298
-figures	liberation-sans	23	48	108	311
-figures	liberation-sans	24	51	113	325
-figures	liberation-sans	25	53	117	339
-figures	liberation-sans	26	54	122	352
-figures	liberation-sans	27	57	127	366
-figures	liberation-sans	28	59	131	379
-figures	liberation-sans	29	61	136	393
-figures	liberation-sans	31	66	145	420
-figures	liberation-sans	32	67	150	434
-figures	liberation-sans	33	69	155	447
-figures	liberation-sans	35	73	164	474
-figures	liberation-sans	36	76	169	488
-figures	liberation-sans	37	78	173	501
-figures	liberation-sans	39	82	183	528
-figures	liberation-sans	40	84	188	542
-figures	liberation-sans	41	86	192	556
-figures	liberation-sans	43	90	202	583
-figures	liberation-sans	48	101	225	651
-figures	liberation-sans	53	111	248	718
-figures	liberation-sans	64	134	300	868
-figures	liberation-serif	8	31	64	110
-figures	liberation-serif	9	35	64	124
-figures	liberation-serif	10	39	64	138
-figures	liberation-serif	11	42	64	152
-figures	liberation-serif	12	46	64	166
-figures	liberation-serif	13	50	64	179
-figures	liberation-serif	14	54	64	193
-figures	liberation-serif	15	58	64	207
-figures	liberation-serif	16	62	64	221
-figures	liberation-serif	17	66	64	235
-figures	liberation-serif	18	69	64	249
-figures	liberation-serif	19	74	64	263
-figures	liberation-serif	20	77	64	276
-figures	liberation-serif	21	81	66	290
-figures	liberation-serif	22	85	69	304
-figures	liberation-serif	23	88	72	318
-figures	liberation-serif	24	93	75	332
-figures	liberation-serif	25	96	78	346
-figures	liberation-serif	26	101	81	359
-figures	liberation-serif	27	104	84	373
-figures	liberation-serif	28	107	88	387
-figures	liberation-serif	29	112	91	401
-figures	liberation-serif	31	120	97	429
-figures	liberation-serif	32	123	100	443
-figures	liberation-serif	33	127	103	456
-figures	liberation-serif	35	135	109	484
-figures	liberation-serif	36	139	113	498
-figures	liberation-serif	37	142	116	512
-figures	liberation-serif	39	150	122	539
-figures	liberation-serif	40	154	125	553
-figures	liberation-serif	41	158	128	567
-figures	liberation-serif	43	165	134	595
-figures	liberation-serif	48	185	150	664
-figures	liberation-serif	53	204	166	733
-figures	liberation-serif	64	246	200	886
-figures	noto-sans	8	51	64	150
-figures	noto-sans	9	58	64	168
-figures	noto-sans	10	64	64	187
-figures	noto-sans	11	71	64	206
-figures	noto-sans	12	77	64	225
-figures	noto-sans	13	83	64	243
-figures	noto-sans	14	90	64	262
-figures	noto-sans	15	96	64	281
-figures	noto-sans	16	103	64	300
-figures	noto-sans	17	109	64	318
-figures	noto-sans	18	115	64	337
-figures	noto-sans	19	122	64	356
-figures	noto-sans	20	128	64	375
-figures	noto-sans	21	135	67	393
-figures	noto-sans	22	141	70	412
-figures	noto-sans	23	147	74	431
-figures	noto-sans	24	154	77	450
-figures	noto-sans	25	160	80	468
-figures	noto-sans	26	167	83	487
-figures	noto-sans	27	173	86	506
-figures	noto-sans	28	179	90	525
-figures	noto-sans	29	186	93	543
-figures	noto-sans	31	199	99	581
-figures	noto-sans	32	205	102	600
-figures	noto-sans	33	211	106	618
-figures	noto-sans	35	224	112	656
-figures	noto-sans	36	231	115	675
-figures	noto-sans	37	237	118	693
-figures	noto-sans	39	250	125	731
-figures	noto-sans	40	256	128	750
-figures	noto-sans	41	263	131	768
-figures	noto-sans	43	275	138	806
-figures	noto-sans	48	307	154	900
-figures	noto-sans	53	339	170	993
-figures	noto-sans	64	410	205	1200
+figures	adwaita-sans	8	88	64	123	496
+figures	adwaita-sans	9	99	64	138	558
+figures	adwaita-sans	10	109	64	154	620
+figures	adwaita-sans	11	120	64	169	682
+figures	adwaita-sans	12	131	64	185	744
+figures	adwaita-sans	13	142	64	200	806
+figures	adwaita-sans	14	153	64	216	868
+figures	adwaita-sans	15	163	66	231	930
+figures	adwaita-sans	16	174	70	247	992
+figures	adwaita-sans	17	185	74	262	1054
+figures	adwaita-sans	18	196	79	277	1116
+figures	adwaita-sans	19	207	83	293	1178
+figures	adwaita-sans	20	217	88	308	1240
+figures	adwaita-sans	21	228	92	324	1302
+figures	adwaita-sans	22	239	96	339	1364
+figures	adwaita-sans	23	250	101	355	1426
+figures	adwaita-sans	24	262	105	370	1488
+figures	adwaita-sans	25	273	109	385	1550
+figures	adwaita-sans	26	283	114	401	1612
+figures	adwaita-sans	27	294	118	416	1674
+figures	adwaita-sans	28	305	123	432	1736
+figures	adwaita-sans	29	316	127	447	1798
+figures	adwaita-sans	31	337	136	478	1922
+figures	adwaita-sans	32	348	140	494	1984
+figures	adwaita-sans	33	359	144	509	2046
+figures	adwaita-sans	35	381	153	540	2170
+figures	adwaita-sans	36	391	158	555	2232
+figures	adwaita-sans	37	402	162	571	2294
+figures	adwaita-sans	39	424	171	602	2418
+figures	adwaita-sans	40	436	175	617	2480
+figures	adwaita-sans	41	447	179	632	2542
+figures	adwaita-sans	43	468	188	663	2666
+figures	adwaita-sans	48	522	210	741	2976
+figures	adwaita-sans	53	576	232	818	3286
+figures	adwaita-sans	64	696	280	988	3968
+figures	cantarell	8	51	64	111	503
+figures	cantarell	9	58	64	124	566
+figures	cantarell	10	64	64	138	629
+figures	cantarell	11	71	64	152	692
+figures	cantarell	12	77	64	166	754
+figures	cantarell	13	83	64	180	817
+figures	cantarell	14	90	64	194	880
+figures	cantarell	15	96	64	208	943
+figures	cantarell	16	103	64	222	1006
+figures	cantarell	17	109	64	236	1069
+figures	cantarell	18	115	64	249	1132
+figures	cantarell	19	122	64	263	1195
+figures	cantarell	20	128	64	277	1258
+figures	cantarell	21	135	67	291	1321
+figures	cantarell	22	141	70	305	1384
+figures	cantarell	23	147	74	319	1446
+figures	cantarell	24	154	77	333	1509
+figures	cantarell	25	160	80	347	1572
+figures	cantarell	26	167	83	361	1635
+figures	cantarell	27	173	86	374	1698
+figures	cantarell	28	179	90	388	1761
+figures	cantarell	29	186	93	402	1824
+figures	cantarell	31	199	99	430	1950
+figures	cantarell	32	205	102	444	2013
+figures	cantarell	33	211	106	458	2076
+figures	cantarell	35	224	112	486	2201
+figures	cantarell	36	231	115	499	2264
+figures	cantarell	37	237	118	513	2327
+figures	cantarell	39	250	125	541	2453
+figures	cantarell	40	256	128	555	2516
+figures	cantarell	41	263	131	569	2579
+figures	cantarell	43	275	138	597	2705
+figures	cantarell	48	307	154	666	3019
+figures	cantarell	53	339	170	736	3334
+figures	cantarell	64	410	205	888	4026
+figures	dejavu-sans	8	10	64	120	475
+figures	dejavu-sans	9	12	64	135	534
+figures	dejavu-sans	10	13	64	150	594
+figures	dejavu-sans	11	14	64	166	653
+figures	dejavu-sans	12	15	64	181	712
+figures	dejavu-sans	13	17	64	196	772
+figures	dejavu-sans	14	18	64	211	831
+figures	dejavu-sans	15	19	64	226	891
+figures	dejavu-sans	16	21	64	241	950
+figures	dejavu-sans	17	21	64	256	1009
+figures	dejavu-sans	18	23	64	271	1069
+figures	dejavu-sans	19	24	64	286	1128
+figures	dejavu-sans	20	25	64	301	1188
+figures	dejavu-sans	21	27	64	316	1247
+figures	dejavu-sans	22	27	64	332	1306
+figures	dejavu-sans	23	29	65	347	1366
+figures	dejavu-sans	24	30	68	362	1425
+figures	dejavu-sans	25	31	70	377	1485
+figures	dejavu-sans	26	33	73	392	1544
+figures	dejavu-sans	27	34	76	407	1603
+figures	dejavu-sans	28	35	79	422	1663
+figures	dejavu-sans	29	36	82	437	1722
+figures	dejavu-sans	31	39	87	467	1841
+figures	dejavu-sans	32	40	90	483	1901
+figures	dejavu-sans	33	42	93	498	1960
+figures	dejavu-sans	35	44	98	528	2079
+figures	dejavu-sans	36	46	101	543	2138
+figures	dejavu-sans	37	46	104	558	2198
+figures	dejavu-sans	39	49	110	588	2316
+figures	dejavu-sans	40	50	113	603	2376
+figures	dejavu-sans	41	52	115	618	2435
+figures	dejavu-sans	43	54	121	649	2554
+figures	dejavu-sans	48	61	135	724	2851
+figures	dejavu-sans	53	67	149	799	3148
+figures	dejavu-sans	64	80	180	966	3802
+figures	hack	8	55	64	120	475
+figures	hack	9	63	64	135	534
+figures	hack	10	69	64	150	594
+figures	hack	11	76	64	166	653
+figures	hack	12	82	64	181	712
+figures	hack	13	90	64	196	772
+figures	hack	14	97	64	211	831
+figures	hack	15	103	64	226	891
+figures	hack	16	111	64	241	950
+figures	hack	17	117	64	256	1009
+figures	hack	18	124	64	271	1069
+figures	hack	19	131	64	286	1128
+figures	hack	20	138	64	301	1188
+figures	hack	21	145	64	316	1247
+figures	hack	22	151	64	332	1306
+figures	hack	23	158	65	347	1366
+figures	hack	24	165	68	362	1425
+figures	hack	25	172	70	377	1485
+figures	hack	26	179	73	392	1544
+figures	hack	27	186	76	407	1603
+figures	hack	28	193	79	422	1663
+figures	hack	29	199	82	437	1722
+figures	hack	31	214	87	467	1841
+figures	hack	32	220	90	483	1901
+figures	hack	33	227	93	498	1960
+figures	hack	35	241	98	528	2079
+figures	hack	36	248	101	543	2138
+figures	hack	37	254	104	558	2198
+figures	hack	39	268	110	588	2316
+figures	hack	40	275	113	603	2376
+figures	hack	41	283	115	618	2435
+figures	hack	43	296	121	649	2554
+figures	hack	48	331	135	724	2851
+figures	hack	53	365	149	799	3148
+figures	hack	64	440	180	966	3802
+figures	liberation-sans	8	17	64	108	463
+figures	liberation-sans	9	19	64	122	521
+figures	liberation-sans	10	21	64	135	579
+figures	liberation-sans	11	23	64	149	637
+figures	liberation-sans	12	25	64	162	695
+figures	liberation-sans	13	28	64	176	753
+figures	liberation-sans	14	29	66	189	811
+figures	liberation-sans	15	32	70	203	869
+figures	liberation-sans	16	34	75	217	927
+figures	liberation-sans	17	35	80	230	984
+figures	liberation-sans	18	38	84	244	1042
+figures	liberation-sans	19	40	89	257	1100
+figures	liberation-sans	20	42	94	271	1158
+figures	liberation-sans	21	44	98	284	1216
+figures	liberation-sans	22	47	103	298	1274
+figures	liberation-sans	23	48	108	311	1332
+figures	liberation-sans	24	51	113	325	1390
+figures	liberation-sans	25	53	117	339	1448
+figures	liberation-sans	26	54	122	352	1506
+figures	liberation-sans	27	57	127	366	1564
+figures	liberation-sans	28	59	131	379	1622
+figures	liberation-sans	29	61	136	393	1680
+figures	liberation-sans	31	66	145	420	1796
+figures	liberation-sans	32	67	150	434	1854
+figures	liberation-sans	33	69	155	447	1911
+figures	liberation-sans	35	73	164	474	2027
+figures	liberation-sans	36	76	169	488	2085
+figures	liberation-sans	37	78	173	501	2143
+figures	liberation-sans	39	82	183	528	2259
+figures	liberation-sans	40	84	188	542	2317
+figures	liberation-sans	41	86	192	556	2375
+figures	liberation-sans	43	90	202	583	2491
+figures	liberation-sans	48	101	225	651	2781
+figures	liberation-sans	53	111	248	718	3070
+figures	liberation-sans	64	134	300	868	3708
+figures	liberation-serif	8	31	64	110	456
+figures	liberation-serif	9	35	64	124	513
+figures	liberation-serif	10	39	64	138	570
+figures	liberation-serif	11	42	64	152	627
+figures	liberation-serif	12	46	64	166	684
+figures	liberation-serif	13	50	64	179	741
+figures	liberation-serif	14	54	64	193	798
+figures	liberation-serif	15	58	64	207	855
+figures	liberation-serif	16	62	64	221	912
+figures	liberation-serif	17	66	64	235	969
+figures	liberation-serif	18	69	64	249	1026
+figures	liberation-serif	19	74	64	263	1083
+figures	liberation-serif	20	77	64	276	1140
+figures	liberation-serif	21	81	66	290	1197
+figures	liberation-serif	22	85	69	304	1254
+figures	liberation-serif	23	88	72	318	1311
+figures	liberation-serif	24	93	75	332	1368
+figures	liberation-serif	25	96	78	346	1425
+figures	liberation-serif	26	101	81	359	1482
+figures	liberation-serif	27	104	84	373	1539
+figures	liberation-serif	28	107	88	387	1596
+figures	liberation-serif	29	112	91	401	1653
+figures	liberation-serif	31	120	97	429	1767
+figures	liberation-serif	32	123	100	443	1825
+figures	liberation-serif	33	127	103	456	1882
+figures	liberation-serif	35	135	109	484	1996
+figures	liberation-serif	36	139	113	498	2053
+figures	liberation-serif	37	142	116	512	2110
+figures	liberation-serif	39	150	122	539	2224
+figures	liberation-serif	40	154	125	553	2281
+figures	liberation-serif	41	158	128	567	2338
+figures	liberation-serif	43	165	134	595	2452
+figures	liberation-serif	48	185	150	664	2737
+figures	liberation-serif	53	204	166	733	3022
+figures	liberation-serif	64	246	200	886	3650
+figures	noto-sans	8	51	64	150	547
+figures	noto-sans	9	58	64	168	615
+figures	noto-sans	10	64	64	187	684
+figures	noto-sans	11	71	64	206	752
+figures	noto-sans	12	77	64	225	820
+figures	noto-sans	13	83	64	243	889
+figures	noto-sans	14	90	64	262	957
+figures	noto-sans	15	96	64	281	1026
+figures	noto-sans	16	103	64	300	1094
+figures	noto-sans	17	109	64	318	1163
+figures	noto-sans	18	115	64	337	1231
+figures	noto-sans	19	122	64	356	1299
+figures	noto-sans	20	128	64	375	1368
+figures	noto-sans	21	135	67	393	1436
+figures	noto-sans	22	141	70	412	1505
+figures	noto-sans	23	147	74	431	1573
+figures	noto-sans	24	154	77	450	1641
+figures	noto-sans	25	160	80	468	1710
+figures	noto-sans	26	167	83	487	1778
+figures	noto-sans	27	173	86	506	1847
+figures	noto-sans	28	179	90	525	1915
+figures	noto-sans	29	186	93	543	1984
+figures	noto-sans	31	199	99	581	2120
+figures	noto-sans	32	205	102	600	2189
+figures	noto-sans	33	211	106	618	2257
+figures	noto-sans	35	224	112	656	2394
+figures	noto-sans	36	231	115	675	2462
+figures	noto-sans	37	237	118	693	2531
+figures	noto-sans	39	250	125	731	2668
+figures	noto-sans	40	256	128	750	2736
+figures	noto-sans	41	263	131	768	2805
+figures	noto-sans	43	275	138	806	2941
+figures	noto-sans	48	307	154	900	3283
+figures	noto-sans	53	339	170	993	3626
+figures	noto-sans	64	410	205	1200	4378
 line	sweep noto-sans 6.0pt top 0.0	1	noto-sans	8	entry	547	128	507	-	-	10:1.000:2..6
 line	sweep noto-sans 6.0pt top 0.0	1	noto-sans	8	title	547	128	507	-	-	9:0.451:2..6,10:0.549:2..6
 line	sweep noto-sans 6.0pt top 0.25	1	noto-sans	8	entry	563	128	507	-	-	10:1.000:2..6
@@ -10280,15 +10285,147 @@ line	widget checkbox O	2	liberation-sans	13	control	12640	14080	14727	-	-	397:1.
 line	widget menu N	2	liberation-sans	13	entry	20672	46080	46680	-	-	648:1.000:1440..1457,649:1.000:1440..1457
 line	widget menu O	2	liberation-sans	13	entry	22528	46080	46727	-	-	706:1.000:1440..1459,707:1.000:1440..1459
 line	widget menu C	2	liberation-sans	13	entry	24384	46080	46680	-	-	764:1.000:1440..1457,765:1.000:1440..1457
-line	kern check box T&o, o	1	dejavu-sans	13	control	11424	15996	16505	-	256	-:249..255
-line	kern check box T&o, o	1.25	dejavu-sans	13	control	11424	15996	16505	-	256	-:311..319
-line	kern check box T&o, o	2	dejavu-sans	13	control	11424	15996	16505	-	256	-:498..511
-line	kern menu entry T&o, o	1	dejavu-sans	13	entry	22496	46588	47097	-	734	-:727..733
-line	kern menu entry T&o, o	1.25	dejavu-sans	13	entry	22496	46588	47097	-	734	-:909..917
-line	kern menu entry T&o, o	2	dejavu-sans	13	entry	22496	46588	47097	-	734	-:1454..1467
-line	kern title &To, T	1	dejavu-sans	13	title	7584	6979	7487	110	-	-:110..115
-line	kern title &To, T	1.25	dejavu-sans	13	title	7584	6979	7487	110	-	-:138..144
-line	kern title &To, T	2	dejavu-sans	13	title	7584	6979	7487	110	-	-:220..231
-line	kern title &To, T	1	noto-sans	13	title	7683	7037	7499	110	-	-:110..116
-line	kern title &To, T	1.25	noto-sans	13	title	7683	7037	7499	110	-	-:138..146
-line	kern title &To, T	2	noto-sans	13	title	7683	7037	7499	110	-	-:220..233
+line	kern titles To T	1	noto-sans	13	title	7683	7037	7499	110	-	122:-:110..116
+line	kern titles To o	1	noto-sans	13	title	7683	9739	10242	145	-	122:-:152..159
+line	kern titles AV A	1	noto-sans	13	title	7683	11517	12048	180	-	122:-:180..187
+line	kern titles AV V	1	noto-sans	13	title	7683	14352	14851	216	-	122:-:224..231
+line	kern titles Wa W	1	noto-sans	13	title	7683	16148	16921	252	-	122:-:252..263
+line	kern titles Wa a	1	noto-sans	13	title	7683	19481	19947	292	-	122:-:304..310
+line	kern titles New e	1	noto-sans	13	title	7683	21931	22400	332	-	122:-:342..349
+line	kern titles File F	1	noto-sans	13	title	7683	24392	24823	-	-	122:-:381..386
+line	kern check To T	1	noto-sans	13	control	11523	8320	8782	-	145	182:-:130..136
+line	kern check To o	1	noto-sans	13	control	11523	15950	16453	-	257	182:-:249..256
+line	kern check AV A	1	noto-sans	13	control	11523	22656	23187	-	370	182:-:354..361
+line	kern check AV V	1	noto-sans	13	control	11523	30291	30790	-	481	182:-:473..480
+line	kern check Wa W	1	noto-sans	13	control	11523	36928	37701	-	597	182:-:577..588
+line	kern check Wa a	1	noto-sans	13	control	11523	44869	45335	-	709	182:-:701..707
+line	kern check New e	1	noto-sans	13	control	11523	51896	52365	-	829	182:-:810..817
+line	kern check File F	1	noto-sans	13	control	11523	58368	58799	-	-	182:-:912..917
+line	kern menu To T	1	noto-sans	13	entry	27075	46080	46542	-	735	425:-:720..726
+line	kern menu To o	1	noto-sans	13	entry	28931	46542	47045	-	735	454:-:727..734
+line	kern menu AV A	1	noto-sans	13	entry	30787	46080	46611	-	736	483:-:720..727
+line	kern menu AV V	1	noto-sans	13	entry	32643	46611	47110	-	736	512:-:728..735
+line	kern menu Wa W	1	noto-sans	13	entry	34499	46080	46853	-	740	541:-:720..731
+line	kern menu Wa a	1	noto-sans	13	entry	36355	46853	47319	-	740	570:-:732..738
+line	kern menu New e	1	noto-sans	13	entry	38211	46712	47181	-	748	599:-:729..736
+line	kern menu File F	1	noto-sans	13	entry	40067	46080	46511	-	-	628:-:720..725
+line	kern titles To T	1	dejavu-sans	13	title	7584	6979	7487	110	-	119:-:110..115,120:-:110..115
+line	kern titles To o	1	dejavu-sans	13	title	7584	9663	10172	144	-	119:-:150..157,120:-:150..157
+line	kern titles AV A	1	dejavu-sans	13	title	7584	11367	11936	178	-	119:-:178..185,120:-:178..185
+line	kern titles AV V	1	dejavu-sans	13	title	7584	14304	14873	215	-	119:-:223..231,120:-:223..231
+line	kern titles Wa W	1	dejavu-sans	13	title	7584	16102	16924	252	-	119:-:252..263,120:-:252..263
+line	kern titles Wa a	1	dejavu-sans	13	title	7584	19484	19993	292	-	119:-:304..311,120:-:304..311
+line	kern titles New e	1	dejavu-sans	13	title	7584	21891	22402	-	-	119:-:342..349,120:-:342..349
+line	kern titles File F	1	dejavu-sans	13	title	7584	24362	24840	381	-	119:-:381..387,120:-:381..387
+line	kern check To T	1	dejavu-sans	13	control	11424	8320	8828	-	144	180:-:130..136
+line	kern check To o	1	dejavu-sans	13	control	11424	15996	16505	-	256	180:-:249..255
+line	kern check AV A	1	dejavu-sans	13	control	11424	22656	23225	-	371	180:-:354..361
+line	kern check AV V	1	dejavu-sans	13	control	11424	30329	30898	-	482	180:-:473..481
+line	kern check Wa W	1	dejavu-sans	13	control	11424	36928	37750	-	597	180:-:577..588
+line	kern check Wa a	1	dejavu-sans	13	control	11424	44918	45427	-	709	180:-:701..708
+line	kern check New e	1	dejavu-sans	13	control	11424	51886	52397	-	-	180:-:810..817
+line	kern check File F	1	dejavu-sans	13	control	11424	58368	58846	-	934	180:-:912..918
+line	kern menu To T	1	dejavu-sans	13	entry	27040	46080	46588	-	734	424:-:720..726
+line	kern menu To o	1	dejavu-sans	13	entry	28896	46588	47097	-	734	453:-:727..733
+line	kern menu AV A	1	dejavu-sans	13	entry	30752	46080	46649	-	737	482:-:720..727
+line	kern menu AV V	1	dejavu-sans	13	entry	32608	46649	47218	-	737	511:-:728..736
+line	kern menu Wa W	1	dejavu-sans	13	entry	34464	46080	46902	-	740	540:-:720..731
+line	kern menu Wa a	1	dejavu-sans	13	entry	36320	46902	47411	-	740	569:-:732..739
+line	kern menu New e	1	dejavu-sans	13	entry	38176	46702	47213	-	-	598:-:729..736
+line	kern menu File F	1	dejavu-sans	13	entry	40032	46080	46558	-	742	627:-:720..726
+line	kern titles To T	1.25	noto-sans	13	title	7683	7037	7499	110	-	152:-:138..146,153:-:138..146
+line	kern titles To o	1.25	noto-sans	13	title	7683	9739	10242	145	-	152:-:190..199,153:-:190..199
+line	kern titles AV A	1.25	noto-sans	13	title	7683	11517	12048	180	-	152:-:225..234,153:-:225..234
+line	kern titles AV V	1.25	noto-sans	13	title	7683	14352	14851	216	-	152:-:280..289,153:-:280..289
+line	kern titles Wa W	1.25	noto-sans	13	title	7683	16148	16921	252	-	152:-:315..329,153:-:315..329
+line	kern titles Wa a	1.25	noto-sans	13	title	7683	19481	19947	292	-	152:-:380..388,153:-:380..388
+line	kern titles New e	1.25	noto-sans	13	title	7683	21931	22400	332	-	152:-:427..437,153:-:427..437
+line	kern titles File F	1.25	noto-sans	13	title	7683	24392	24823	-	-	152:-:476..483,153:-:476..483
+line	kern check To T	1.25	noto-sans	13	control	11523	8320	8782	-	145	228:-:163..170
+line	kern check To o	1.25	noto-sans	13	control	11523	15950	16453	-	257	228:-:311..320
+line	kern check AV A	1.25	noto-sans	13	control	11523	22656	23187	-	370	228:-:443..452
+line	kern check AV V	1.25	noto-sans	13	control	11523	30291	30790	-	481	228:-:591..600
+line	kern check Wa W	1.25	noto-sans	13	control	11523	36928	37701	-	597	228:-:721..735
+line	kern check Wa a	1.25	noto-sans	13	control	11523	44869	45335	-	709	228:-:876..884
+line	kern check New e	1.25	noto-sans	13	control	11523	51896	52365	-	829	228:-:1013..1022
+line	kern check File F	1.25	noto-sans	13	control	11523	58368	58799	-	-	228:-:1140..1147
+line	kern menu To T	1.25	noto-sans	13	entry	27075	46080	46542	-	735	531:-:900..908,532:-:900..908
+line	kern menu To o	1.25	noto-sans	13	entry	28931	46542	47045	-	735	568:-:909..918
+line	kern menu AV A	1.25	noto-sans	13	entry	30787	46080	46611	-	736	604:-:900..909
+line	kern menu AV V	1.25	noto-sans	13	entry	32643	46611	47110	-	736	640:-:910..919
+line	kern menu Wa W	1.25	noto-sans	13	entry	34499	46080	46853	-	740	676:-:900..914,677:-:900..914
+line	kern menu Wa a	1.25	noto-sans	13	entry	36355	46853	47319	-	740	713:-:915..923
+line	kern menu New e	1.25	noto-sans	13	entry	38211	46712	47181	-	748	749:-:911..920
+line	kern menu File F	1.25	noto-sans	13	entry	40067	46080	46511	-	-	785:-:900..907
+line	kern titles To T	1.25	dejavu-sans	13	title	7584	6979	7487	110	-	149:-:138..144,150:-:138..144
+line	kern titles To o	1.25	dejavu-sans	13	title	7584	9663	10172	144	-	149:-:187..197,150:-:187..197
+line	kern titles AV A	1.25	dejavu-sans	13	title	7584	11367	11936	178	-	149:-:223..232,150:-:223..232
+line	kern titles AV V	1.25	dejavu-sans	13	title	7584	14304	14873	215	-	149:-:278..289,150:-:278..289
+line	kern titles Wa W	1.25	dejavu-sans	13	title	7584	16102	16924	252	-	149:-:315..329,150:-:315..329
+line	kern titles Wa a	1.25	dejavu-sans	13	title	7584	19484	19993	292	-	149:-:380..389,150:-:380..389
+line	kern titles New e	1.25	dejavu-sans	13	title	7584	21891	22402	-	-	149:-:427..437,150:-:427..437
+line	kern titles File F	1.25	dejavu-sans	13	title	7584	24362	24840	381	-	149:-:476..484,150:-:476..484
+line	kern check To T	1.25	dejavu-sans	13	control	11424	8320	8828	-	144	224:-:163..170,225:-:163..170
+line	kern check To o	1.25	dejavu-sans	13	control	11424	15996	16505	-	256	224:-:311..319,225:-:311..319
+line	kern check AV A	1.25	dejavu-sans	13	control	11424	22656	23225	-	371	224:-:443..452,225:-:443..452
+line	kern check AV V	1.25	dejavu-sans	13	control	11424	30329	30898	-	482	224:-:591..602,225:-:591..602
+line	kern check Wa W	1.25	dejavu-sans	13	control	11424	36928	37750	-	597	224:-:721..735,225:-:721..735
+line	kern check Wa a	1.25	dejavu-sans	13	control	11424	44918	45427	-	709	224:-:876..885,225:-:876..885
+line	kern check New e	1.25	dejavu-sans	13	control	11424	51886	52397	-	-	224:-:1013..1022,225:-:1013..1022
+line	kern check File F	1.25	dejavu-sans	13	control	11424	58368	58846	-	934	224:-:1140..1148,225:-:1140..1148
+line	kern menu To T	1.25	dejavu-sans	13	entry	27040	46080	46588	-	734	529:-:900..908,530:-:900..908
+line	kern menu To o	1.25	dejavu-sans	13	entry	28896	46588	47097	-	734	566:-:909..917
+line	kern menu AV A	1.25	dejavu-sans	13	entry	30752	46080	46649	-	737	602:-:900..909
+line	kern menu AV V	1.25	dejavu-sans	13	entry	32608	46649	47218	-	737	638:-:910..920
+line	kern menu Wa W	1.25	dejavu-sans	13	entry	34464	46080	46902	-	740	674:-:900..914,675:-:900..914
+line	kern menu Wa a	1.25	dejavu-sans	13	entry	36320	46902	47411	-	740	711:-:915..924
+line	kern menu New e	1.25	dejavu-sans	13	entry	38176	46702	47213	-	-	747:-:911..920
+line	kern menu File F	1.25	dejavu-sans	13	entry	40032	46080	46558	-	742	783:-:900..908
+line	kern titles To T	2	noto-sans	13	title	7683	7037	7499	110	-	244:-:220..233,245:-:220..233
+line	kern titles To o	2	noto-sans	13	title	7683	9739	10242	145	-	244:-:304..319,245:-:304..319
+line	kern titles AV A	2	noto-sans	13	title	7683	11517	12048	180	-	244:-:360..375,245:-:360..375
+line	kern titles AV V	2	noto-sans	13	title	7683	14352	14851	216	-	244:-:448..463,245:-:448..463
+line	kern titles Wa W	2	noto-sans	13	title	7683	16148	16921	252	-	244:-:504..527,245:-:504..527
+line	kern titles Wa a	2	noto-sans	13	title	7683	19481	19947	292	-	244:-:608..621,245:-:608..621
+line	kern titles New e	2	noto-sans	13	title	7683	21931	22400	332	-	244:-:684..699,245:-:684..699
+line	kern titles File F	2	noto-sans	13	title	7683	24392	24823	-	-	244:-:762..773,245:-:762..773
+line	kern check To T	2	noto-sans	13	control	11523	8320	8782	-	145	364:-:260..273,365:-:260..273
+line	kern check To o	2	noto-sans	13	control	11523	15950	16453	-	257	364:-:498..513,365:-:498..513
+line	kern check AV A	2	noto-sans	13	control	11523	22656	23187	-	370	364:-:708..723,365:-:708..723
+line	kern check AV V	2	noto-sans	13	control	11523	30291	30790	-	481	364:-:946..961,365:-:946..961
+line	kern check Wa W	2	noto-sans	13	control	11523	36928	37701	-	597	364:-:1154..1177,365:-:1154..1177
+line	kern check Wa a	2	noto-sans	13	control	11523	44869	45335	-	709	364:-:1402..1415,365:-:1402..1415
+line	kern check New e	2	noto-sans	13	control	11523	51896	52365	-	829	364:-:1620..1635,365:-:1620..1635
+line	kern check File F	2	noto-sans	13	control	11523	58368	58799	-	-	364:-:1824..1835,365:-:1824..1835
+line	kern menu To T	2	noto-sans	13	entry	27075	46080	46542	-	735	850:-:1440..1453,851:-:1440..1453
+line	kern menu To o	2	noto-sans	13	entry	28931	46542	47045	-	735	908:-:1454..1469,909:-:1454..1469
+line	kern menu AV A	2	noto-sans	13	entry	30787	46080	46611	-	736	966:-:1440..1455,967:-:1440..1455
+line	kern menu AV V	2	noto-sans	13	entry	32643	46611	47110	-	736	1024:-:1456..1471,1025:-:1456..1471
+line	kern menu Wa W	2	noto-sans	13	entry	34499	46080	46853	-	740	1082:-:1440..1463,1083:-:1440..1463
+line	kern menu Wa a	2	noto-sans	13	entry	36355	46853	47319	-	740	1140:-:1464..1477,1141:-:1464..1477
+line	kern menu New e	2	noto-sans	13	entry	38211	46712	47181	-	748	1198:-:1458..1473,1199:-:1458..1473
+line	kern menu File F	2	noto-sans	13	entry	40067	46080	46511	-	-	1256:-:1440..1451,1257:-:1440..1451
+line	kern titles To T	2	dejavu-sans	13	title	7584	6979	7487	110	-	239:-:220..231,240:-:220..231
+line	kern titles To o	2	dejavu-sans	13	title	7584	9663	10172	144	-	239:-:300..315,240:-:300..315
+line	kern titles AV A	2	dejavu-sans	13	title	7584	11367	11936	178	-	239:-:356..371,240:-:356..371
+line	kern titles AV V	2	dejavu-sans	13	title	7584	14304	14873	215	-	239:-:446..463,240:-:446..463
+line	kern titles Wa W	2	dejavu-sans	13	title	7584	16102	16924	252	-	239:-:504..527,240:-:504..527
+line	kern titles Wa a	2	dejavu-sans	13	title	7584	19484	19993	292	-	239:-:608..623,240:-:608..623
+line	kern titles New e	2	dejavu-sans	13	title	7584	21891	22402	-	-	239:-:684..699,240:-:684..699
+line	kern titles File F	2	dejavu-sans	13	title	7584	24362	24840	381	-	239:-:762..775,240:-:762..775
+line	kern check To T	2	dejavu-sans	13	control	11424	8320	8828	-	144	359:-:260..273,360:-:260..273
+line	kern check To o	2	dejavu-sans	13	control	11424	15996	16505	-	256	359:-:498..511,360:-:498..511
+line	kern check AV A	2	dejavu-sans	13	control	11424	22656	23225	-	371	359:-:708..723,360:-:708..723
+line	kern check AV V	2	dejavu-sans	13	control	11424	30329	30898	-	482	359:-:946..963,360:-:946..963
+line	kern check Wa W	2	dejavu-sans	13	control	11424	36928	37750	-	597	359:-:1154..1177,360:-:1154..1177
+line	kern check Wa a	2	dejavu-sans	13	control	11424	44918	45427	-	709	359:-:1402..1417,360:-:1402..1417
+line	kern check New e	2	dejavu-sans	13	control	11424	51886	52397	-	-	359:-:1620..1635,360:-:1620..1635
+line	kern check File F	2	dejavu-sans	13	control	11424	58368	58846	-	934	359:-:1824..1837,360:-:1824..1837
+line	kern menu To T	2	dejavu-sans	13	entry	27040	46080	46588	-	734	847:-:1440..1453,848:-:1440..1453
+line	kern menu To o	2	dejavu-sans	13	entry	28896	46588	47097	-	734	905:-:1454..1467,906:-:1454..1467
+line	kern menu AV A	2	dejavu-sans	13	entry	30752	46080	46649	-	737	963:-:1440..1455,964:-:1440..1455
+line	kern menu AV V	2	dejavu-sans	13	entry	32608	46649	47218	-	737	1021:-:1456..1473,1022:-:1456..1473
+line	kern menu Wa W	2	dejavu-sans	13	entry	34464	46080	46902	-	740	1079:-:1440..1463,1080:-:1440..1463
+line	kern menu Wa a	2	dejavu-sans	13	entry	36320	46902	47411	-	740	1137:-:1464..1479,1138:-:1464..1479
+line	kern menu New e	2	dejavu-sans	13	entry	38176	46702	47213	-	-	1195:-:1458..1473,1196:-:1458..1473
+line	kern menu File F	2	dejavu-sans	13	entry	40032	46080	46558	-	742	1253:-:1440..1453,1254:-:1440..1453
