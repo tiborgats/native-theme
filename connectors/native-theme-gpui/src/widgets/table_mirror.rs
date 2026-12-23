@@ -471,6 +471,8 @@ pub struct TableMirror<S: TableSource> {
     laid: Cell<usize>,
     /// The wait a press on a row started ([`TableMirror::cell_pressed`]).
     wait: Option<Wait>,
+    /// The last press on a cell that was not the second of a double click.
+    last_press: Option<super::current_item::PressSeen>,
 }
 
 /// The wait after a press on a row of a [`TableMirror`] table: the
@@ -506,6 +508,7 @@ impl<S: TableSource> TableMirror<S> {
             focused: false,
             laid: Cell::new(0),
             wait: None,
+            last_press: None,
         }
     }
 
@@ -616,13 +619,8 @@ impl<S: TableSource> TableMirror<S> {
     /// into view ([`TableMirror::wait_ended`]); none where the theme states
     /// no interval.
     fn start_wait(table: &mut TableState<Self>, cx: &mut TableCx<'_, S>) {
-        use crate::ActiveNativeTheme as _;
-        let interval = cx
-            .native_theme()
-            .and_then(|theme| theme.resolved(cx))
-            .and_then(|r| r.timings.double_click_ms);
         let seen = super::ScrollSeen::at(Self::offsets(table));
-        table.delegate_mut().wait = interval.map(|ms| Wait {
+        table.delegate_mut().wait = Self::interval(cx).map(|ms| Wait {
             _end: cx.spawn(async move |table, cx| {
                 let wait = super::ScrollSeen::wait(ms);
                 cx.background_executor().timer(wait).await;
@@ -631,6 +629,14 @@ impl<S: TableSource> TableMirror<S> {
             }),
             seen,
         });
+    }
+
+    /// The theme's double-click interval, `timings.double_click_ms`.
+    fn interval(cx: &App) -> Option<u32> {
+        use crate::ActiveNativeTheme as _;
+        cx.native_theme()
+            .and_then(|theme| theme.resolved(cx))
+            .and_then(|r| r.timings.double_click_ms)
     }
 
     /// The end of the wait a press started: the least whole rows that show
@@ -859,18 +865,30 @@ impl<S: TableSource> TableMirror<S> {
     /// focus, as Qt's view does on the press, with Shift as without
     /// (K282): with Control it turns the cell's row over, unselected where
     /// it was selected (K274 (2)), else selected; without, it selects the
-    /// row, and a second press tells `TableEvent::DoubleClickedRow`. In a
+    /// row. In a
     /// table that selects cells, Control and a press on the selected cell
     /// unselect it and make it current (K271 (3)); any other press selects
     /// the cell and makes it current, with Shift as without (not measured
     /// in such a table), on the selected cell, where the table shows no row
-    /// headers and selects rows too, its row, and a second press tells
-    /// `TableEvent::DoubleClickedCell`, as component's own click on a cell;
+    /// headers and selects rows too, its row;
     /// a column that opts out of selection (`Column::selectable`) keeps
     /// component's press, which selects nothing there.
     ///
+    /// A second press that makes a double click with the first
+    /// ([`super::current_item::PressSeen::doubled`]: the same button on
+    /// the same cell, less than the theme's double-click interval after the
+    /// first press, within 5 px of it; gpui's own count where the theme
+    /// states no interval) changes neither the current cell nor the
+    /// selection, ends the wait with nothing scrolled and starts none, and
+    /// of the left button tells `TableEvent::DoubleClickedRow`, or
+    /// `TableEvent::DoubleClickedCell` in a table that selects cells, as
+    /// KDE's views do (probe Q6, KQ-6.2: the part-shown row stays so; KQ-6.5:
+    /// after a key moved the current row, the row the key left current); a
+    /// second press on another cell is a press on it (KQ-6.3).
+    ///
     /// The press scrolls nothing: it starts the wait of one double-click
-    /// interval ([`TableMirror::start_wait`]), a press during it starting it
+    /// interval and 100 ms ([`TableMirror::start_wait`]), a press during it
+    /// that makes no double click starting it
     /// anew, at whose end the least whole rows show the cell then current,
     /// as KDE's views scroll after a click (kde-more.md K348, K303, K362).
     /// Any key the table receives with the focus, one that changes nothing
@@ -885,8 +903,9 @@ impl<S: TableSource> TableMirror<S> {
     /// starts it, with Control or Shift too (K363); a press on a disabled
     /// row or below the rows starts none; a key's release, Control's after
     /// Control and a press too, ends nothing, a modifier pressed alone ends
-    /// it (probe G4, KG-4.1: 5 of 5). Not measured: an interval other than
-    /// 400 ms; a press on an enabled row's
+    /// it (probe G4, KG-4.1: 5 of 5); the same at intervals of 250 and
+    /// 900 ms (probe Q1, KQ-1.1, KQ-1.2). Not measured: a press on an
+    /// enabled row's
     /// header in a cell-selecting table, which is component's: it selects
     /// the row and scrolls it into view at once, with no wait (Qt's row
     /// headers are a widget of their own, `QHeaderView`, not read); a press
@@ -918,6 +937,34 @@ impl<S: TableSource> TableMirror<S> {
         if cells && !mirror.source.column(col, cx).selectable {
             return false;
         }
+        let laid = mirror.column_at(col, cx);
+        let seen = super::current_item::PressSeen::new(
+            cx.background_executor().now(),
+            press.position,
+            press.button,
+            (row, col),
+        );
+        let before = table.delegate_mut().last_press.take();
+        let double = match Self::interval(cx) {
+            Some(ms) => seen.doubled(before, ms),
+            None => press.click_count == 2,
+        };
+        table.focus_handle(cx).focus(window, cx);
+        if double {
+            // A double click changes neither the current cell nor the
+            // selection and ends the wait (probe Q6, KQ-6.2, KQ-6.5).
+            table.delegate_mut().wait = None;
+            if left {
+                cx.emit(if cells {
+                    TableEvent::DoubleClickedCell(row, laid)
+                } else {
+                    TableEvent::DoubleClickedRow(row)
+                });
+            }
+            return true;
+        }
+        table.delegate_mut().last_press = Some(seen);
+        let mirror = table.delegate();
         let count = mirror.source.columns_count(cx);
         let chosen = match table.selection() {
             TableSelection::Row(r) => !cells && r == row,
@@ -925,25 +972,13 @@ impl<S: TableSource> TableMirror<S> {
             _ => false,
         };
         mirror.with_current(|current| current.chosen(row, col));
-        let laid = mirror.column_at(col, cx);
         let plain = !(control || modifiers.shift);
-        let double = left && press.click_count == 2;
         if control && chosen {
             table.clear_selection(cx);
-        } else if !cells
-            || (chosen && plain && !double && !table.row_header && table.row_selectable)
-        {
+        } else if !cells || (chosen && plain && !table.row_header && table.row_selectable) {
             table.set_selected_row(row, cx);
         } else {
             table.set_selected_cell(row, laid, cx);
-        }
-        table.focus_handle(cx).focus(window, cx);
-        if double {
-            cx.emit(if cells {
-                TableEvent::DoubleClickedCell(row, laid)
-            } else {
-                TableEvent::DoubleClickedRow(row)
-            });
         }
         Self::start_wait(table, cx);
         true

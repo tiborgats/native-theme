@@ -3154,10 +3154,12 @@ fn a_pressed_row_is_shown_whole_the_interval_and_100_ms_later(base: &mut TestApp
             "{what}: at 500 ms {down}, rows {high} high"
         );
     }
+    // A second press the interval after the first makes no double click
+    // (probe Q6, KQ-6.1) and starts the wait anew.
     let mut app = base.clone();
     let (cx, state, high) = waiting_window(base, &mut app, &r);
     press_row_five(cx, high, MouseButton::Left, Modifiers::none());
-    wait_ms(cx, 300);
+    wait_ms(cx, 400);
     press_row_five(cx, high, MouseButton::Left, Modifiers::none());
     wait_ms(cx, 300);
     assert_eq!(
@@ -3172,6 +3174,94 @@ fn a_pressed_row_is_shown_whole_the_interval_and_100_ms_later(base: &mut TestApp
     assert!(
         (down - high).abs() < 0.5,
         "500 ms after the second press: {down}"
+    );
+}
+
+/// Probe Q6 (KQ-6.1 to KQ-6.3, KQ-6.5, KQ-6.6) and probe Q1 (KQ-1.2), at
+/// kde-breeze's 400 ms: a second press on the part-shown row 5, 399 ms
+/// after the first at the same point or 5 px to its right, is a double
+/// click: the row stays part-shown 2 s later, current and selected, and
+/// `TableEvent::DoubleClickedRow(5)` is told; 6 px to its right it is a
+/// press, whose wait shows the row whole 500 ms after it and not 499. A
+/// second press 3 px from the first across the boundary of rows 4 and 5,
+/// 200 ms later, is a press on row 5, the wait from it. After Down moved
+/// the current row from 2 to 3, a second press on row 2 is a double click
+/// that leaves row 3 current and selected.
+#[gpui::test]
+fn a_double_click_ends_the_wait_with_nothing_shown(base: &mut TestAppContext) {
+    use gpui_component::table::TableSelection::Row;
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(r.timings.double_click_ms, Some(400), "precondition");
+    let press = |cx: &mut VisualTestContext, at: gpui::Point<Pixels>| {
+        cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+        redraw(cx);
+    };
+    for (dx, double) in [(0.0, true), (5.0, true), (6.0, false)] {
+        let mut app = base.clone();
+        let (cx, state, high) = waiting_window(base, &mut app, &r);
+        let doubles: Rc<RefCell<Vec<usize>>> = Rc::default();
+        let told = doubles.clone();
+        cx.update(|_, cx| {
+            cx.subscribe(&state, move |_, event: &TableEvent, _| {
+                if let TableEvent::DoubleClickedRow(row) = event {
+                    told.borrow_mut().push(*row);
+                }
+            })
+            .detach();
+        });
+        let first = centre(bounds(cx, parted_cell(0, 1)));
+        let at = gpui::point(first.x, first.y + px(5.0 * high));
+        press(cx, at);
+        wait_ms(cx, 399);
+        press(cx, gpui::point(at.x + px(dx), at.y));
+        let (current, selection, _) = shown_rows(cx, &state);
+        assert_eq!((current, selection), (Some((5, 1)), Row(5)), "{dx} px");
+        if double {
+            wait_ms(cx, 2000);
+            assert_eq!(body_of(cx, &state).2, 0.0, "{dx} px: a double click");
+            assert_eq!(*doubles.borrow(), [5], "{dx} px: told");
+        } else {
+            wait_ms(cx, 499);
+            assert_eq!(body_of(cx, &state).2, 0.0, "{dx} px: 499 ms after");
+            wait_ms(cx, 1);
+            let down = body_of(cx, &state).2;
+            assert!((down - high).abs() < 0.5, "{dx} px: 500 ms after: {down}");
+            assert!(doubles.borrow().is_empty(), "{dx} px: none told");
+        }
+    }
+    let mut app = base.clone();
+    let (cx, state, high) = waiting_window(base, &mut app, &r);
+    let first = centre(bounds(cx, parted_cell(0, 1)));
+    let edge = first.y - px(high / 2.0) + px(5.0 * high);
+    press(cx, gpui::point(first.x, edge - px(2.0)));
+    assert_eq!(shown_rows(cx, &state).0, Some((4, 1)), "row 4 pressed");
+    wait_ms(cx, 200);
+    press(cx, gpui::point(first.x, edge + px(1.0)));
+    let (current, selection, _) = shown_rows(cx, &state);
+    assert_eq!(
+        (current, selection),
+        (Some((5, 1)), Row(5)),
+        "row 5 pressed"
+    );
+    wait_ms(cx, 499);
+    assert_eq!(body_of(cx, &state).2, 0.0, "499 ms after the second press");
+    wait_ms(cx, 1);
+    let down = body_of(cx, &state).2;
+    assert!((down - high).abs() < 0.5, "500 ms after it: {down}");
+    let mut app = base.clone();
+    let (cx, state, high) = waiting_window(base, &mut app, &r);
+    let row_two = gpui::point(first.x, first.y + px(2.0 * high));
+    press(cx, row_two);
+    cx.simulate_keystrokes("down");
+    assert_eq!(shown_rows(cx, &state).0, Some((3, 1)), "Down");
+    wait_ms(cx, 200);
+    press(cx, row_two);
+    let (current, selection, _) = shown_rows(cx, &state);
+    assert_eq!(
+        (current, selection),
+        (Some((3, 1)), Row(3)),
+        "a double click after a key"
     );
 }
 

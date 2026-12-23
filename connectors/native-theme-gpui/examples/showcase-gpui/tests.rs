@@ -10569,6 +10569,66 @@ fn a_pressed_list_row_is_shown_whole_the_interval_and_100_ms_later(base: &mut Te
     }
 }
 
+/// Probe Q6 (KQ-6.1, KQ-6.2, KQ-6.6), probe Q1 (KQ-1.2): with the Basic
+/// List's first row cut at the top, a second press on it 399 ms after the
+/// first, at the same point or 5 px to its right, is a double click: the
+/// row stays cut 2 s later, current and selected; 6 px to its right, or
+/// 400 ms after the first, it is a press, whose wait shows the row whole
+/// 500 ms after it and not 499.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn a_double_click_on_a_list_row_shows_nothing(base: &mut TestAppContext) {
+    for (gap, dx, double) in [
+        (399, 0.0, true),
+        (399, 5.0, true),
+        (399, 6.0, false),
+        (400, 0.0, false),
+    ] {
+        let what = format!("{gap} ms, {dx} px");
+        let mut app = base.clone();
+        let (showcase, mut cx) = cut_basic_list(&mut app);
+        let offset = |cx: &mut VisualTestContext| {
+            read(cx, &showcase, |this, cx| {
+                f32::from(this.basic_list.read(cx).scroll_handle().offset().y)
+            })
+        };
+        let wait = |cx: &mut VisualTestContext, ms: u64| {
+            cx.executor()
+                .advance_clock(std::time::Duration::from_millis(ms));
+            cx.run_until_parked();
+            draw(cx);
+        };
+        let press = |cx: &mut VisualTestContext, at: gpui::Point<Pixels>| {
+            cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+            cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
+            cx.run_until_parked();
+            draw(cx);
+        };
+        let row = bounds_of(&mut cx, "basic-list-row-0");
+        let at = gpui::point(row.center().x, row.bottom() - px(3.));
+        press(&mut cx, at);
+        wait(&mut cx, gap);
+        press(&mut cx, gpui::point(at.x + px(dx), at.y));
+        let chosen = read(&mut cx, &showcase, |this, cx| {
+            let list = this.basic_list.read(cx);
+            (
+                list.delegate().current.get().map(|(row, _)| row),
+                list.selected_index().map(|ix| ix.row),
+            )
+        });
+        assert_eq!(chosen, (Some(0), Some(0)), "{what}");
+        if double {
+            wait(&mut cx, 2000);
+            assert_eq!(offset(&mut cx), -5.0, "{what}: a double click");
+        } else {
+            wait(&mut cx, 499);
+            assert_eq!(offset(&mut cx), -5.0, "{what}: 499 ms after");
+            wait(&mut cx, 1);
+            assert_eq!(offset(&mut cx), 0.0, "{what}: 500 ms after");
+        }
+    }
+}
+
 /// What comes between a press on the Basic List's cut first row and the
 /// end of its wait.
 #[cfg(feature = "widgets")]

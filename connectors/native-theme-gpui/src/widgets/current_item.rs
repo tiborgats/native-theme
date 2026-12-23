@@ -614,6 +614,67 @@ impl ScrollSeen {
     }
 }
 
+/// How far from the first press a second may lie, in logical pixels along
+/// each axis, and still make a double click: Qt's
+/// `mouseDoubleClickDistance` under KDE, 5 (probe Q6, KQ-6.6: a second
+/// press 4 or 5 px to the right a double click, 6 to 20 px none; only
+/// horizontal moves were measured), the distance gpui's Linux platform
+/// counts its own clicks by on each axis (gpui_platform_linux
+/// `DOUBLE_CLICK_DISTANCE`).
+const DOUBLE_CLICK_DISTANCE: f32 = 5.0;
+
+/// A press on an item of a view, kept to tell whether the next press makes
+/// a double click with it ([`PressSeen::doubled`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct PressSeen {
+    at: std::time::Instant,
+    position: gpui::Point<gpui::Pixels>,
+    button: gpui::MouseButton,
+    item: (usize, usize),
+}
+
+impl PressSeen {
+    /// A press of `button` at `position` on `item`, at `at`.
+    pub(crate) fn new(
+        at: std::time::Instant,
+        position: gpui::Point<gpui::Pixels>,
+        button: gpui::MouseButton,
+        item: (usize, usize),
+    ) -> Self {
+        Self {
+            at,
+            position,
+            button,
+            item,
+        }
+    }
+
+    /// Whether `self`, the press after `before`, makes a double click with
+    /// it, the double-click interval `interval_ms` given: the same button,
+    /// pressed less than the interval after the first press, the releases
+    /// playing no part, within [`DOUBLE_CLICK_DISTANCE`] of it and on the
+    /// same item, as KDE's views tell a double click under real input
+    /// (probe Q6: KQ-6.1, every second press under the interval a double
+    /// click and none at it or above, at 250, 400 and 900 ms; KQ-6.6; KQ-6.3,
+    /// a second press on the neighbouring row 3 px away a press on that row;
+    /// KQ-6.5, the same row after a key moved the current item a double
+    /// click). A press after a double click is a first press again.
+    pub(crate) fn doubled(self, before: Option<Self>, interval_ms: u32) -> bool {
+        let Some(before) = before else {
+            return false;
+        };
+        let near = |a: gpui::Pixels, b: gpui::Pixels| {
+            (f32::from(a) - f32::from(b)).abs() <= DOUBLE_CLICK_DISTANCE
+        };
+        self.button == before.button
+            && self.item == before.item
+            && self.at.saturating_duration_since(before.at)
+                < std::time::Duration::from_millis(u64::from(interval_ms))
+            && near(self.position.x, before.position.x)
+            && near(self.position.y, before.position.y)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

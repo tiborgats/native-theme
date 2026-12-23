@@ -1809,6 +1809,10 @@ pub(crate) struct SampleListDelegate {
     /// timer, and the List's scroll it saw drawn last (`list_drawn`).
     #[cfg(feature = "widgets")]
     pub(crate) wait: Option<(gpui::Task<()>, native_theme_gpui::widgets::ScrollSeen)>,
+    /// The last press on an enabled row that was not the second of a
+    /// double click (`ListPress::doubled`).
+    #[cfg(feature = "widgets")]
+    pub(crate) last_press: Option<ListPress>,
     /// Escape on the focused List with a row selected: the List clears its
     /// selection as it goes on (`ListState::on_action_cancel`), which the
     /// delegate keeps and puts back (`cancel`), the current row as it was,
@@ -1872,6 +1876,56 @@ pub(crate) fn list_key(
     cx.notify();
 }
 
+/// How far from the first press a second may lie, in logical pixels along
+/// each axis, and still make a double click: Qt's
+/// `mouseDoubleClickDistance` under KDE, 5 (probe Q6, KQ-6.6), as the
+/// connector's table counts it.
+#[cfg(feature = "widgets")]
+const DOUBLE_CLICK_DISTANCE: f32 = 5.0;
+
+/// A press on a row of a List, kept to tell whether the next press makes a
+/// double click with it.
+#[cfg(feature = "widgets")]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct ListPress {
+    pub(crate) at: std::time::Instant,
+    pub(crate) position: gpui::Point<gpui::Pixels>,
+    pub(crate) button: gpui::MouseButton,
+    pub(crate) row: usize,
+}
+
+#[cfg(feature = "widgets")]
+impl ListPress {
+    /// Whether `self`, the press after `before`, makes a double click with
+    /// it, the double-click interval `interval_ms` given: the same button
+    /// on the same row, less than the interval after the first press, the
+    /// releases playing no part, within `DOUBLE_CLICK_DISTANCE` of it, as
+    /// KDE's views tell one (probe Q6, KQ-6.1, KQ-6.3, KQ-6.5, KQ-6.6).
+    pub(crate) fn doubled(self, before: Option<Self>, interval_ms: u32) -> bool {
+        let Some(before) = before else {
+            return false;
+        };
+        let near = |a: gpui::Pixels, b: gpui::Pixels| {
+            (f32::from(a) - f32::from(b)).abs() <= DOUBLE_CLICK_DISTANCE
+        };
+        self.button == before.button
+            && self.row == before.row
+            && self.at.saturating_duration_since(before.at)
+                < std::time::Duration::from_millis(u64::from(interval_ms))
+            && near(self.position.x, before.position.x)
+            && near(self.position.y, before.position.y)
+    }
+}
+
+/// The theme's double-click interval, `timings.double_click_ms`.
+#[cfg(feature = "widgets")]
+pub(crate) fn list_interval(cx: &App) -> Option<u32> {
+    use native_theme_gpui::ActiveNativeTheme as _;
+    cx.native_theme()
+        .and_then(|theme| theme.resolved(cx))
+        .and_then(|r| r.timings.double_click_ms)
+}
+
 /// Starts the wait after a press on an enabled row of `list` anew: the
 /// theme's double-click interval (`timings.double_click_ms`) and 100 ms
 /// more (`widgets::ScrollSeen::wait`), at
@@ -1885,11 +1939,7 @@ pub(crate) fn start_list_wait(
     window: &mut Window,
     cx: &mut Context<ListState<SampleListDelegate>>,
 ) {
-    use native_theme_gpui::ActiveNativeTheme as _;
-    let interval = cx
-        .native_theme()
-        .and_then(|theme| theme.resolved(cx))
-        .and_then(|r| r.timings.double_click_ms);
+    let interval = list_interval(cx);
     let at = native_theme_gpui::widgets::ScrollSeen::at(Some(list.scroll_handle().offset()));
     list.delegate_mut().wait = interval.map(|ms| {
         let end = cx.spawn_in(window, async move |list, cx| {
@@ -1993,7 +2043,8 @@ impl ListDelegate for SampleListDelegate {
         // Control too as Control and a left press (K300's rule; Control with
         // another button not measured). A press of any button on an
         // enabled row scrolls nothing at once: it starts the wait after
-        // which the current row is shown (`start_list_wait`).
+        // which the current row is shown (`start_list_wait`), unless it
+        // makes a double click with the press before (`ListPress::doubled`).
         #[cfg(feature = "widgets")]
         let row = {
             let focused = _window.is_window_active()
@@ -2012,8 +2063,31 @@ impl ListDelegate for SampleListDelegate {
                     move |event: &gpui::MouseDownEvent, window: &mut Window, cx: &mut App| {
                         let left = event.button == gpui::MouseButton::Left;
                         let control = event.modifiers.secondary(cx);
+                        let seen = ListPress {
+                            at: cx.background_executor().now(),
+                            position: event.position,
+                            button: event.button,
+                            row: at,
+                        };
+                        let interval = list_interval(cx);
                         list.update(cx, |list, cx| {
+                            // A double click changes neither the current row
+                            // nor the selection, ends the wait with nothing
+                            // shown and starts none (probe Q6, KQ-6.2,
+                            // KQ-6.5).
+                            let before = list.delegate_mut().last_press.take();
+                            let double = match interval {
+                                Some(ms) => seen.doubled(before, ms),
+                                None => event.click_count == 2,
+                            };
+                            if double && !disabled {
+                                end_list_wait(list);
+                                list.focus(window, cx);
+                                cx.notify();
+                                return true;
+                            }
                             if !disabled {
+                                list.delegate_mut().last_press = Some(seen);
                                 start_list_wait(list, window, cx);
                             }
                             let chosen = list.selected_index().map(|ix| ix.row) == Some(at);
