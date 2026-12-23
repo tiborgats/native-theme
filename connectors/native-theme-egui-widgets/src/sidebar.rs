@@ -85,10 +85,10 @@ enum Entry<'a> {
 #[non_exhaustive]
 pub struct SidebarResponse {
     /// The item chosen in this pass, by its place among the items (the sections not counted): one
-    /// clicked, or one Up, Down, Home or End moved to (none where it cannot move), or the current
-    /// one at Space or Ctrl+Space where it is not shown selected; none at the Ctrl+Space or
-    /// Ctrl+click that deselects the selected item, nor at a Space on the selected one
-    /// ([`Sidebar`]).
+    /// a button went down on (left, right or middle, at the press), or one Up, Down, Home or End
+    /// moved to (none where it cannot move), or the current one at Space or Ctrl+Space where it is
+    /// not shown selected; none at the Ctrl+Space or Ctrl+press that deselects the selected item,
+    /// nor at a Space on the selected one ([`Sidebar`]).
     pub chosen: Option<usize>,
     /// The current item, where Enter or Return was pressed on it in this pass, by its place as
     /// [`Self::chosen`]: it is activated, and nothing is chosen or deselected (kde-more.md
@@ -152,20 +152,23 @@ pub struct SidebarResponse {
 ///   Up and Down reach the first; a key that cannot move, Up or Home on the first item, Down or
 ///   End on the last, changes nothing, as in KDE's page list (K301); Ctrl+Space as below. The
 ///   current item is the selected one, else, where the application took the selection away, the
-///   one current before, or the one last clicked or chosen. A focus ring surrounds the side bar
+///   one current before, or the one last pressed or chosen. A focus ring surrounds the side bar
 ///   unless `sidebar.container` states none.
+/// - *Presses:* a press of the left, the right or the middle button on an item answers it as
+///   chosen and gives the side bar the focus in the pass the button goes down in, as KDE's page
+///   list changes its page at the press (KQ-1.3, KQ-1.4); the release adds nothing.
 /// - *The current item* not selected, while the side bar holds the focus in an active window, is
 ///   ringed by `sidebar.item_focus` asked with the item's flags and `FOCUSED`, `FOCUS_VISIBLE`
 ///   too where a key gave the focus: its fill and line round the item's rectangle, from the
 ///   text's leading margin and padding on in an item with an icon, inset by its margin and
 ///   rounded by its corners (kde-more.md K278: under kde-breeze dark a 1 px #23262a line; in
 ///   light none shows).
-/// - *Deselected:* Ctrl+Space, or a Ctrl+click on the current item, where it is the selected
+/// - *Deselected:* Ctrl+Space, or a Ctrl+press on the current item, where it is the selected
 ///   one, deselects it as KDE's page list does (kde-more.md K278): it stays current and is drawn
 ///   without `SELECTED`, so ringed as above, and nothing is chosen, the application's page kept;
 ///   the side bar keeps that itself, the item still selected in the application's terms. The
 ///   next key that chooses (Space, a second Ctrl+Space too; not Enter or Return, which activate
-///   it, K360), the next click on an item (a Ctrl+click
+///   it, K360), the next press on an item (a Ctrl+press
 ///   too), or the application choosing another item selects again; a key that cannot move
 ///   leaves it deselected (K301).
 ///
@@ -223,20 +226,20 @@ impl<'a> Sidebar<'a> {
             .flatten();
         let chosen = selected.iter().position(|s| *s);
         let current = chosen.or(kept).filter(|&at| at < selected.len());
-        // the selected item the user deselected (Ctrl+Space, a Ctrl+click on it), kept current
-        // and drawn unselected while the application's page stays, until the next key or click
+        // the selected item the user deselected (Ctrl+Space, a Ctrl+press on it), kept current
+        // and drawn unselected while the application's page stays, until the next key or press
         // chooses, or the application chooses another item (kde-more.md K278)
         let deselected_id = id.with("deselected");
         let mut deselected = ui
             .data(|d| d.get_temp::<Option<usize>>(deselected_id))
             .flatten()
             .filter(|&at| Some(at) == chosen);
-        // a press on an item scrolls nothing; one double-click interval after it
+        // a press on an item scrolls nothing; the double-click interval and 100 ms after it
         // (`timings.double_click_ms`, counted from the press, each press on an item starting it
-        // anew) the side bar scrolls the least that shows the item current then whole, as a
-        // list's does, KDE's page list too (kde-more.md K303, K348; KQ-1.3); a double click's
-        // second press, a key the side bar receives or a scroll that moves it ends the wait with
-        // no scroll (K362, K363; KQ-1.2)
+        // anew; KQ-6.4) the side bar scrolls the least that shows the item current then whole,
+        // as a list's does, KDE's page list too (kde-more.md K303, K348; KQ-1.3); a double
+        // click's second press, a key the side bar receives or a scroll of its view ends the wait
+        // with no scroll (K362, K363; KQ-1.2)
         let wait_id = id.with("wait");
         let mut wait: Wait = ui.data(|d| d.get_temp(wait_id)).unwrap_or_default();
         let interval = r
@@ -309,29 +312,35 @@ impl<'a> Sidebar<'a> {
         };
         let rect = laid.rect();
         ui.data_mut(|d| d.insert_temp(page_id, laid.page(ui.clip_rect().height())));
-        wait.after(ui, (&laid, rect), interval);
+        wait.after(ui, &laid, interval);
         ui.data_mut(|d| d.insert_temp(wait_id, wait));
-        let clicked = laid.clicked;
+        // a press of any button on an item chooses it and takes the focus at once, as KDE's page
+        // list changes its page at the press, the release adding nothing (KQ-1.3, KQ-1.4); egui
+        // takes the focus from a widget at a click it does not hover, as the side bar's own
+        // response under its rows, so the click's end on an item keeps it; a double click's
+        // second press chooses nothing, leaves the current item where it is, where a key moved
+        // it since the first too, and toggles nothing (KQ-6.5, KG-6.2)
         let response = ui.interact(rect, id, egui::Sense::focusable_noninteractive());
-        if clicked.is_some() {
+        if laid.pressed.or(laid.released).is_some() {
             response.request_focus();
         }
-        // a Ctrl+click on the selected current item deselects it, the page kept; another click
+        let pressed = laid.pressed.filter(|_| !wait.second);
+        // a Ctrl+press on the selected current item deselects it, the page kept; another press
         // chooses, and selects again
-        let mut clicked = clicked;
+        let mut pressed = pressed;
         let ctrl = ui.input(|i| i.modifiers.ctrl);
-        if ctrl && clicked.is_some() && clicked == current && current == chosen {
+        if ctrl && pressed.is_some() && pressed == current && current == chosen {
             if deselected.is_none() {
-                deselected = clicked;
-                clicked = None;
+                deselected = pressed;
+                pressed = None;
             }
             ui.ctx().request_repaint();
         }
-        if clicked.is_some() {
+        if pressed.is_some() {
             deselected = None;
         }
         ui.data_mut(|d| d.insert_temp(deselected_id, deselected));
-        let current = clicked.or(moved).or(current);
+        let current = pressed.or(moved).or(current);
         ui.data_mut(|d| d.insert_temp(current_id, current));
         if response.has_focus() {
             let arrows = egui::EventFilter {
@@ -352,7 +361,7 @@ impl<'a> Sidebar<'a> {
             node.set_role(egui::accesskit::Role::List);
         });
         SidebarResponse {
-            chosen: clicked.or(moved),
+            chosen: pressed.or(moved),
             activated,
             response,
         }
@@ -447,24 +456,29 @@ struct Wait {
     end: Option<f64>,
     /// The last left press on an item that was not a double click's second.
     last_press: Option<views::Press>,
-    /// How far the rows began above the top of the view they are shown in, the pass before.
+    /// Whether the last press on an item was a double click's second, which chooses nothing
+    /// (KQ-6.5, KG-6.2), kept until the next press.
+    second: bool,
+    /// How far the scroll area round the rows was scrolled the pass before ([`scroll_offset`]).
     scrolled: Option<f32>,
 }
 
 impl Wait {
-    /// After the rows `laid` at `rect`: a scroll of the rows ends the wait; a press of any
-    /// button on an item starts it anew, ending `interval` and 100 ms after the press
-    /// ([`views::reveal_at`]), but a double click's second ([`views::Press::second`], the
-    /// interval egui's own where the theme states none) ends it.
-    fn after(&mut self, ui: &egui::Ui, (laid, rect): (&Laid, egui::Rect), interval: Option<f64>) {
-        let scrolled = ui.clip_rect().top() - rect.top();
+    /// After the rows `laid`: a scroll of the scroll area they lie in ends the wait, a move of
+    /// the rows by the layout round them or by the window not; a press of any button on an item
+    /// starts it anew, ending `interval` and 100 ms after the press ([`views::reveal_at`]), but
+    /// a double click's second ([`views::Press::second`], the interval egui's own where the
+    /// theme states none) ends it.
+    fn after(&mut self, ui: &egui::Ui, laid: &Laid, interval: Option<f64>) {
+        let scrolled = scroll_offset(ui);
         let moved = self
             .scrolled
-            .is_some_and(|before| (before - scrolled).abs() > 0.0);
+            .zip(scrolled)
+            .is_some_and(|(before, now)| (before - now).abs() > 0.0);
         if moved {
             self.end = None;
         }
-        self.scrolled = Some(scrolled);
+        self.scrolled = scrolled;
         let (now, press, origin, left) = ui.input(|i| {
             let pointer = &i.pointer;
             (
@@ -489,6 +503,7 @@ impl Wait {
                     at,
                 });
             }
+            self.second = second;
             self.end = interval
                 .filter(|_| !second)
                 .map(|interval| views::reveal_at(press, interval));
@@ -500,13 +515,23 @@ impl Wait {
     }
 }
 
+/// How far the nearest scroll area round `ui` is scrolled down: its view's top less its
+/// contents' top, as egui laid them this pass; `None` outside a scroll area.
+fn scroll_offset(ui: &egui::Ui) -> Option<f32> {
+    let stack = ui.stack();
+    let area = stack
+        .iter()
+        .find(|frame| frame.kind() == Some(egui::UiKind::ScrollArea))?;
+    Some(ui.clip_rect().top() - area.max_rect.top())
+}
+
 /// What a pass laid of a side bar's rows.
 #[derive(Debug, Default)]
 struct Laid {
     /// The rows' rectangle, sections too.
     rect: Option<egui::Rect>,
-    /// The item clicked.
-    clicked: Option<usize>,
+    /// The item a click of any button ended on in this pass.
+    released: Option<usize>,
     /// The item a press of any button went down on in this pass.
     pressed: Option<usize>,
     /// Each item's rectangle, in their order.
@@ -521,8 +546,8 @@ impl Laid {
 
     /// The item `index`, answered by `response`, scrolled into view where it is the one `shown`.
     fn item(&mut self, index: usize, response: &egui::Response, shown: Option<usize>) {
-        if response.clicked() {
-            self.clicked = Some(index);
+        if response.clicked() || response.secondary_clicked() || response.middle_clicked() {
+            self.released = Some(index);
         }
         let went_down = response.ctx.input(|i| i.pointer.any_pressed());
         if went_down && response.is_pointer_button_down_on() {

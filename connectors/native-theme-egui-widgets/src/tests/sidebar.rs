@@ -332,20 +332,53 @@ fn the_sidebar_is_walked_by_arrows_and_is_one_tab_stop() -> TestResult {
     Ok(())
 }
 
-/// A click on a row chooses it and focuses the side bar.
+/// A press of `button` at `pos`, `pressed` or let go.
+fn press_of(button: egui::PointerButton, pos: egui::Pos2, pressed: bool) -> egui::RawInput {
+    egui::RawInput {
+        events: vec![
+            egui::Event::PointerMoved(pos),
+            egui::Event::PointerButton {
+                pos,
+                button,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ],
+        focused: true,
+        ..Default::default()
+    }
+}
+
+/// KQ-1.3, KQ-1.4: KDE's page list changes its page at the press, of the left, the right or the
+/// middle button, and takes the focus there; the release chooses nothing more.
 #[test]
-fn a_click_chooses_a_row() -> TestResult {
-    for ctx in [installed(&NtTheme::preset(Preset::KdeBreeze)), bare()] {
-        let _ = bar(&ctx, idle(), Some(0), true);
-        let (out, _, _, _) = bar(&ctx, idle(), Some(0), true);
-        // egui's own rows have ids of their own: the text says where the row is
-        let text = painted_text(&out, "Display")?;
-        let at = text.pos + 0.5 * text.galley.size();
-        let _ = bar(&ctx, pointer(at, true), Some(0), true);
-        let (_, shown, _, _) = bar(&ctx, pointer(at, false), Some(0), true);
-        assert_eq!(shown.chosen, Some(2));
-        let (_, shown, _, _) = bar(&ctx, idle(), Some(2), true);
-        assert!(shown.response.has_focus());
+fn a_press_of_any_button_chooses_a_row_at_once() -> TestResult {
+    use egui::PointerButton::{Middle, Primary, Secondary};
+    for button in [Primary, Secondary, Middle] {
+        for ctx in [installed(&NtTheme::preset(Preset::KdeBreeze)), bare()] {
+            let _ = bar(&ctx, idle(), Some(0), true);
+            let (out, _, _, _) = bar(&ctx, idle(), Some(0), true);
+            // egui's own rows have ids of their own: the text says where the row is
+            let text = painted_text(&out, "Display")?;
+            let at = text.pos + 0.5 * text.galley.size();
+            let (_, shown, _, _) = bar(&ctx, press_of(button, at, true), Some(0), true);
+            assert_eq!(shown.chosen, Some(2), "{button:?}: chosen at the press");
+            let (_, shown, _, _) = bar(&ctx, idle(), Some(2), true);
+            assert!(
+                shown.response.has_focus(),
+                "{button:?}: focused at the press"
+            );
+            let (_, shown, _, _) = bar(&ctx, press_of(button, at, false), Some(2), true);
+            assert_eq!(
+                shown.chosen, None,
+                "{button:?}: the release chooses nothing"
+            );
+            let (_, shown, _, _) = bar(&ctx, idle(), Some(2), true);
+            assert!(
+                shown.response.has_focus(),
+                "{button:?}: the focus kept after the release"
+            );
+        }
     }
     Ok(())
 }
@@ -937,13 +970,13 @@ fn deselected_by_ctrl_space(selected: usize) -> (egui::Context, Vec<egui::Rect>)
     (ctx, rows)
 }
 
-/// The ruling's Addendum 2, K278: Ctrl+Space, or a Ctrl+click on the selected current item,
+/// The ruling's Addendum 2, K278: Ctrl+Space, or a Ctrl+press on the selected current item,
 /// deselects it in the side bar alone: nothing chosen, the application's selection kept, the
 /// item drawn unselected and ringed in `sidebar.item_focus` (#23262a under kde-breeze dark);
-/// the next key or click chooses and selects again, as does the application choosing another
+/// the next key or press chooses and selects again, as does the application choosing another
 /// item.
 #[test]
-fn ctrl_space_and_ctrl_click_deselect_the_current_item() -> TestResult {
+fn ctrl_space_and_ctrl_press_deselect_the_current_item() -> TestResult {
     let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
     ctx.set_theme(egui::Theme::Dark);
     let ringed = |out: &egui::FullOutput, row: egui::Rect| ringed(&ctx, out, row);
@@ -963,11 +996,12 @@ fn ctrl_space_and_ctrl_click_deselect_the_current_item() -> TestResult {
     assert!(!ringed(&out, row), "selected again");
 
     let at = row.center();
-    let _ = bar(&ctx, with_ctrl(pointer(at, true)), Some(1), true);
+    let (_, shown, _, _) = bar(&ctx, with_ctrl(pointer(at, true)), Some(1), true);
+    assert_eq!(shown.chosen, None, "the Ctrl+press chooses nothing");
     let (_, shown, _, _) = bar(&ctx, with_ctrl(pointer(at, false)), Some(1), true);
-    assert_eq!(shown.chosen, None, "the Ctrl+click chooses nothing");
+    assert_eq!(shown.chosen, None, "nor its release");
     let (out, _, _, _) = bar(&ctx, plain(), Some(1), true);
-    assert!(ringed(&out, row), "Ctrl+click: ringed");
+    assert!(ringed(&out, row), "Ctrl+press: ringed");
     let (_, shown, _, _) = bar(&ctx, pressed(egui::Key::ArrowDown), Some(1), true);
     assert_eq!(shown.chosen, Some(2), "Down chooses the next");
 
@@ -1023,25 +1057,75 @@ fn enter_activates_and_space_selects_the_deselected_item() -> TestResult {
     Ok(())
 }
 
-/// K278: a click on the item Ctrl+Space deselected chooses it and selects it again, a plain one
-/// and a Ctrl+click alike (review Q, minor 2): drawn in `sidebar.item(SELECTED | HOVER)` again,
-/// under the pointer, its ring gone (review R, minor 3).
+/// K278: a press on the item Ctrl+Space deselected chooses it and selects it again, a plain one
+/// and a Ctrl+press alike (review Q, minor 2; KQ-1.3: at the press): drawn in
+/// `sidebar.item(SELECTED | HOVER)` again, under the pointer, its ring gone (review R, minor 3).
 #[test]
-fn a_click_on_the_deselected_item_selects_it_again() -> TestResult {
+fn a_press_on_the_deselected_item_selects_it_again() -> TestResult {
     let r = resolved(egui::Theme::Dark);
     for ctrl in [false, true] {
         let (ctx, rows) = deselected_by_ctrl_space(1);
         let held = |input| if ctrl { with_ctrl(input) } else { input };
         let at = rows[1].center();
-        let _ = bar(&ctx, held(pointer(at, true)), Some(1), true);
+        let (_, shown, _, _) = bar(&ctx, held(pointer(at, true)), Some(1), true);
+        assert_eq!(shown.chosen, Some(1), "Ctrl {ctrl}: the press chooses it");
         let (_, shown, _, _) = bar(&ctx, held(pointer(at, false)), Some(1), true);
-        assert_eq!(shown.chosen, Some(1), "Ctrl {ctrl}: the click chooses it");
+        assert_eq!(shown.chosen, None, "Ctrl {ctrl}: the release adds nothing");
         let (out, _, _, _) = bar(&ctx, plain(), Some(1), true);
         assert!(!ringed(&ctx, &out, rows[1]), "Ctrl {ctrl}: selected again");
         // the pointer still over it
         let q = WidgetState::SELECTED | WidgetState::HOVER;
         row_look(&out, &r, (rows[1], PAGES[1]), q)?;
     }
+    Ok(())
+}
+
+/// KQ-6.5: a double click's second press, after a key moved the current item off the pressed
+/// one, chooses nothing and leaves the current item where the key put it: a press on Display,
+/// Down to Sound, a press on Display again within the interval; Up then reaches Display, not
+/// Network.
+#[test]
+fn a_double_clicks_second_press_after_a_key_leaves_the_current_item() -> TestResult {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let _ = bar(&ctx, idle(), Some(0), true);
+    let (_, _, rows, _) = bar(&ctx, idle(), Some(0), true);
+    let at = rows[2].center();
+    let (_, shown, _, _) = bar(&ctx, pointer(at, true), Some(0), true);
+    assert_eq!(shown.chosen, Some(2), "the first press chooses Display");
+    let _ = bar(&ctx, pointer(at, false), Some(2), true);
+    let (_, shown, _, _) = bar(&ctx, pressed(egui::Key::ArrowDown), Some(2), true);
+    assert_eq!(shown.chosen, Some(3), "Down chooses Sound");
+    let (_, shown, _, _) = bar(&ctx, pointer(at, true), Some(3), true);
+    assert_eq!(shown.chosen, None, "the second press chooses nothing");
+    let (_, shown, _, _) = bar(&ctx, pointer(at, false), Some(3), true);
+    assert_eq!(shown.chosen, None, "nor its release");
+    let (_, shown, _, _) = bar(&ctx, pressed(egui::Key::ArrowUp), Some(3), true);
+    assert_eq!(
+        shown.chosen,
+        Some(2),
+        "Sound still current: Up reaches Display"
+    );
+    Ok(())
+}
+
+/// KG-6.2: a Ctrl double click on the selected item deselects it once: the second press toggles
+/// nothing, the item still drawn unselected and ringed.
+#[test]
+fn a_ctrl_double_click_leaves_the_item_deselected() -> TestResult {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    ctx.set_theme(egui::Theme::Dark);
+    let _ = bar(&ctx, idle(), Some(1), true);
+    let (_, _, rows, _) = bar(&ctx, idle(), Some(1), true);
+    let at = rows[1].center();
+    for press in 0..2 {
+        let (_, shown, _, _) = bar(&ctx, with_ctrl(pointer(at, true)), Some(1), true);
+        assert_eq!(shown.chosen, None, "press {press}: nothing chosen");
+        let (_, shown, _, _) = bar(&ctx, with_ctrl(pointer(at, false)), Some(1), true);
+        assert_eq!(shown.chosen, None, "release {press}: nothing chosen");
+    }
+    let (out, shown, _, _) = bar(&ctx, plain(), Some(1), true);
+    assert!(shown.response.has_focus(), "the focus taken");
+    assert!(ringed(&ctx, &out, rows[1]), "still deselected, ringed");
     Ok(())
 }
 
@@ -1054,14 +1138,28 @@ fn long_bar(
     (count, selected): (usize, Option<usize>),
     view: f32,
 ) -> (SidebarResponse, Vec<egui::Rect>, egui::Rect) {
+    long_bar_under(ctx, input, (count, selected), view, 0.0)
+}
+
+/// [`long_bar`], a space `above` high laid over the side bar in the scroll area and one as high
+/// over the scroll area.
+fn long_bar_under(
+    ctx: &egui::Context,
+    input: egui::RawInput,
+    (count, selected): (usize, Option<usize>),
+    view: f32,
+    above: f32,
+) -> (SidebarResponse, Vec<egui::Rect>, egui::Rect) {
     let mut got = None;
     let _ = pass(ctx, input, |ui| {
         ui.set_max_width(200.0);
+        ui.add_space(above);
         let area = egui::ScrollArea::vertical()
             .max_height(view)
             .min_scrolled_height(view)
             .auto_shrink(false)
             .show(ui, |ui| {
+                ui.add_space(above);
                 let mut side = Sidebar::new("pages");
                 for i in 0..count {
                     side =
@@ -1177,7 +1275,8 @@ fn the_sidebar_pages_by_its_whole_items_less_one() -> TestResult {
 /// `timings.double_click_ms`, 400: 500 ms) the view scrolls the least that shows it whole, as
 /// KDE's page list does; a double click, its second press 5 points from the first, ends the
 /// wait with no scroll (KQ-1.2, KQ-6.6), and so does a key; a second press 6 points off is no
-/// double click and starts the wait anew from itself.
+/// double click and starts the wait anew from itself; a move of the rows by the layout above
+/// them and above their scroll area, no scroll, ends no wait (review V, minor 2).
 #[test]
 fn a_press_on_a_sidebar_item_shows_it_whole_after_the_wait() -> TestResult {
     for (end, whole_after) in [
@@ -1185,6 +1284,7 @@ fn a_press_on_a_sidebar_item_shows_it_whole_after_the_wait() -> TestResult {
         ("double", false),
         ("key", false),
         ("far", true),
+        ("moved", true),
     ] {
         let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
         let (_, rows, _) = long_bar(&ctx, at(0.0), (12, Some(0)), 1000.0);
@@ -1192,11 +1292,13 @@ fn a_press_on_a_sidebar_item_shows_it_whole_after_the_wait() -> TestResult {
         let view = 3.5 * stride;
         let time = std::cell::Cell::new(0.0);
         let selected = std::cell::Cell::new(Some(0));
+        let above = std::cell::Cell::new(0.0);
         let run = |input: egui::RawInput| {
             time.set(time.get() + 1.0 / 30.0);
             let mut input = input;
             input.time = Some(time.get());
-            let (shown, rows, area) = long_bar(&ctx, input, (12, selected.get()), view);
+            let at = (12, selected.get());
+            let (shown, rows, area) = long_bar_under(&ctx, input, at, view, above.get());
             if shown.chosen.is_some() {
                 selected.set(shown.chosen);
             }
@@ -1224,13 +1326,14 @@ fn a_press_on_a_sidebar_item_shows_it_whole_after_the_wait() -> TestResult {
             "key" => {
                 let _ = run(pressed(egui::Key::Space));
             }
+            "moved" => above.set(6.0),
             _ => {}
         }
         assert_eq!(selected.get(), Some(3), "{end}: the fourth item chosen");
         while time.get() + 1.0 / 30.0 < pressed_at + 0.5 {
             let (rows, _) = run(idle());
             assert!(
-                (rows[3].top() - part.top()).abs() < 0.01,
+                (rows[3].top() - part.top() - 2.0 * above.get()).abs() < 0.01,
                 "{end}: no scroll before the wait's end"
             );
         }
