@@ -5877,6 +5877,15 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       its outline reaches that row; at 0.2, 13.5 pt KDE draws no focus line (KG-1.2), the connector one row
       at the share s. Crate: gpui; size M; checked: probe G1 (`kde-measure/batch/g-rows.md`), `tab_bar.rs`,
       `underline.rs` `Underline::rect`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (limits, 2026-12-23: Below 1 the names' ground is one block and its line one row of one
+      alpha, where KDE paints each cell apart) gpui's `widgets::DateField`: KDE's date table paints each cell
+      of the names' row as an aliased rectangle under a transform moved to s × (x0 + X), its fill and its
+      pen of one device pixel at Qt's coverage (K366, K368, K383 to K387), so the ground and the line change
+      at each seam; the connector lays one block and one row (`NamesRows`), and the 23 readings where both
+      builds of Qt agree and the fused edge model misses are wrong too. The way: each cell through the
+      core's `native_theme::qt_aliased_rect`, as the egui calendar's `names_below_one`. Crate: gpui; size M;
+      checked: the review of gpui round 15, S1; the ruling on scales below 1, part 2 §5, its third
+      amendment, item 1; release in the sorting: 0.8.3.
 - [ ] [toolkit] (limits, 2026-12-23: The title's ink lies on whole device rows, where KDE places it
       continuously) gpui's `widgets::Dialog` below 1: KDE places K269's title ink at s × its logical place,
       unsnapped (KG-3.1: first ink row ceil(s Y + a), last floor(s Y + b), one interval of a and b per scale);
