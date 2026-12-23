@@ -5493,7 +5493,8 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       A key ends it as it goes down, its release does not (K444, probe G4). Measured by probes Q1 and
       Q6 and built: the wait ends the interval and 100 ms after the press (K503), a side bar's too as
       KDE's page list (K466); a left double click, its second press on the same row less than the
-      interval after the first and within 5 points of it on each axis (K541, K542), with no press of
+      interval after the first and within 5 points of it on each axis (kde-breeze's
+      `timings.double_click_distance_px`, which the views read; K541, K542), with no press of
       another button between (K537), ends it with no scroll and leaves the current item where it is
       (K465, K500 to K505); a right or a middle double click leaves it running (K552). Not
       measured: Qt's coarse timer's 5 % either way, not copied; the side bar counts a scroll from one device

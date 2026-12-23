@@ -2320,8 +2320,8 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
     // anew; K503) the list scrolls the least that shows the row current then whole, as KDE's
     // views do (kde-more.md K303, K348); none where the theme states no interval
     let seconds = |ms: u32| std::time::Duration::from_millis(ms.into()).as_secs_f64();
-    let interval = r.and_then(|r| r.timings.double_click_ms).map(seconds);
-    let reveal = r.and_then(|r| r.timings.row_reveal_wait_ms()).map(seconds);
+    let timings = r.map(|r| r.timings).unwrap_or_default();
+    let reveal = timings.row_reveal_wait_ms().map(seconds);
     let (now, went_down, press_time) = ui.input(|i| {
         let pointer = &i.pointer;
         (
@@ -2330,11 +2330,10 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
             pointer.press_start_time().unwrap_or(i.time),
         )
     });
-    // every press of the pass paired with the one before within the theme's interval (egui's
-    // own where it states none), as the table's (`views::Presses`)
-    let double_click =
-        interval.unwrap_or_else(|| ui.ctx().options(|o| o.input_options.max_double_click_delay));
-    state.basic_list_presses.take(ui.ctx(), double_click);
+    // every press of the pass paired with the one before by the theme's double-click interval
+    // and distance (egui's own rule where it states them not), as the table's
+    // (`views::Presses`)
+    state.basic_list_presses.take(ui.ctx(), &timings);
     // so does a scroll of the list that moves it (K362, K363: a wheel, the scroll bar's
     // handle dragged or its groove pressed, the application's scroll; not a press on the
     // handle that moves nothing), below; the focus leaving the list does not
@@ -2447,10 +2446,12 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                                 let clicked = row.clicked()
                                     || row.secondary_clicked()
                                     || row.middle_clicked();
-                                if row.is_pointer_button_down_on() {
+                                // a press and its release in one pass (a tap, a slow frame)
+                                // leave no button held on the row, egui telling a click of it
+                                if row.is_pointer_button_down_on() || (went_down && clicked) {
                                     // a double click's second press: of the same button on
                                     // the same row, less than the interval after the first
-                                    // and within 5 points of it on each axis (K500, K502,
+                                    // and within the distance of it on each axis (K500, K502,
                                     // K505, K541, K542; K549 to K553)
                                     if went_down {
                                         state.basic_list_presses.on(i);

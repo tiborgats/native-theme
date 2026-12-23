@@ -287,7 +287,7 @@ under the rows or the scroll bar keeps the current item and the selection. A
 right or a middle click reports a click on a row the application does not show
 selected, which it then selects alone, and none on a selected row, one of
 several too, the selection kept and the row current (K300, K380; the middle
-button not measured, as the right). A row's click comes at the release, as
+button's press as the right's, KQ-14.3, on a selected row not measured). A row's click comes at the release, as
 egui reads a click and a double click from one flag it sets there; KDE's table
 selects the row at the press itself (K300) and sends its context menu event at
 a right press (K380): `Look::chosen_by_press` tells the row a press chose
@@ -346,8 +346,9 @@ then whole (K303, K348, K503); any key the view receives, a scroll of the
 view or a double click in between ends that wait with no scroll, the focus
 leaving and rows inserted or removed do not (K362, K363, K465; the Limits
 below). A double click's second press is one of the same button on the same
-row less than the interval after the first and within 5 points of it on each
-axis, with no press of another button between and the first no double click's
+row less than the interval after the first and within the theme's double-click
+distance of it on each axis (`timings.double_click_distance_px`, kde-breeze's 5
+points; any distance where the theme states none, as egui's), with no press of another button between and the first no double click's
 second itself; a left one leaves the current item where it is, where a key
 moved it since the first too, a right or a middle one the wait running, and
 `Look::double_clicked` tells each (K500 to K505, K537, K541, K542; probe
@@ -443,8 +444,8 @@ egui_extras' own `TableBuilder::striped`.
   scrolls it again by the wheel, a press or a drag; an application's scroll in
   that time is not told apart from it. A left double click ends it with no
   scroll, a right or a middle one leaves it running; its second press is one
-  of the same button within 5 points of the first on each axis (K505, K541,
-  K542), with no press of another button between (K537). Not measured:
+  of the same button within the theme's double-click distance of the first on
+  each axis (kde-breeze's 5 points, K505, K541, K542), with no press of another button between (K537). Not measured:
   other intervals than 250, 400 and 900 ms (K503: Qt's coarse timer, 5 %
   either way, which egui's exact end does not copy); a scroll put back within
   one egui pass is not seen. A key ends it as it goes

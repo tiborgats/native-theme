@@ -2831,10 +2831,8 @@ fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
 /// (`progress_bar::EGUI_PROGRESS_BAR_FLOOR`), the percent in a whole (`progress_bar::WHOLE`),
 /// the spin box's ten steps (`spin_box::PAGE`), the reach from zero from which it reads group
 /// separators (`spin_box::numbers::GROUPED_FROM`), egui_extras' allowance for a column
-/// narrower than its cells used (`table::resize::MAX_SHRINKAGE_PER_FRAME`), and a double
-/// click's reach on each axis that probes Q6 and Q10 read (`views::DOUBLE_CLICK_DISTANCE`, K505,
-/// K541, K542).
-const NAMED_LITERALS: [(&str, &str, &str); 14] = [
+/// narrower than its cells used (`table::resize::MAX_SHRINKAGE_PER_FRAME`).
+const NAMED_LITERALS: [(&str, &str, &str); 13] = [
     ("combo_box.rs", "EMPTY_TEXT: f32", "7.0"),
     ("date_picker.rs", "GROUP_GAP: f32", "6.0"),
     ("date_picker.rs", "MONTHS: usize", "12"),
@@ -2848,7 +2846,6 @@ const NAMED_LITERALS: [(&str, &str, &str); 14] = [
     ("spin_box.rs", "PAGE: f64", "10.0"),
     ("spin_box/numbers.rs", "GROUPED_FROM: f64", "1000.0"),
     ("table/resize.rs", "MAX_SHRINKAGE_PER_FRAME: f32", "8.0"),
-    ("views.rs", "DOUBLE_CLICK_DISTANCE: f32", "5.0"),
 ];
 
 // ---- T7: the Tier P promotions are still justified --------------------------------------------

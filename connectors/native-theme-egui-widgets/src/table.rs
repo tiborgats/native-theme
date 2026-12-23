@@ -1238,14 +1238,10 @@ fn show_themed<R>(
         if before_room.is_some() && ui.clip_rect().left() < room.left() {
             ctx.request_discard("a table laid ahead of its area's scroll");
         }
-        // every press of the pass, paired with the one before within the theme's double-click
-        // interval (`timings.double_click_ms`), egui's own where it states none
-        let delay = ctx.options(|o| o.input_options.max_double_click_delay);
-        let interval = r.timings.double_click_ms.map_or(delay, |ms| {
-            std::time::Duration::from_millis(ms.into()).as_secs_f64()
-        });
+        // every press of the pass, paired with the one before by the theme's double-click
+        // interval and distance (`views::Presses::take`)
         let mut presses = cursor.presses;
-        presses.take(&ctx, interval);
+        presses.take(&ctx, &r.timings);
         let look = Look {
             measure: ui.painter().clone(),
             own_font: egui::FontSelection::Default.resolve(ui.style()),
@@ -2723,7 +2719,7 @@ impl Look {
     /// ([`Response::clicked`](egui::Response::clicked)) comes at the release, as egui reads a
     /// click and a double click from one flag it sets there: a press of the left button, or of
     /// the right or the middle one on a row the application does not show selected (K380;
-    /// the middle button not measured, as the right). A left press without Ctrl or Shift on a
+    /// the middle button as the right, KQ-14.3). A left press without Ctrl or Shift on a
     /// row the application shows selected, one of several too, chooses nothing here and keeps
     /// the selection; its release on the row chooses it ([`Look::chosen_by_release`]); the
     /// second press of a double click, a press of the same button on the same row less than the
@@ -2764,7 +2760,8 @@ impl Look {
     /// read once the body is laid, as a `QTableWidget` tells `doubleClicked` (K552): the
     /// second press of the same button on the same row, less than the theme's double-click
     /// interval (`timings.double_click_ms`, egui's own where it states none) after the first
-    /// and within 5 points of it on each axis (K505, K541, K542), with no press of another
+    /// and within its double-click distance of it on each axis (`timings.double_click_distance_px`,
+    /// kde-breeze's 5 points, K505, K541, K542; any where it states none), with no press of another
     /// button between (K537) and the first no double click's second itself; a right or a
     /// middle one too, which leaves the wait the first press started running. A press on a
     /// disabled row is paired as any other, spending the pair, but makes nothing current or
@@ -3541,7 +3538,8 @@ impl Rows<'_> {
     /// it began between two, with any button, and a right or a middle click on an enabled row
     /// the application does not show selected reports a click as a left one, the application
     /// selecting the row alone, on a selected row, one of several too, none, the selection kept
-    /// (K300, K380; the middle button not measured, as the right; with Ctrl, not measured,
+    /// (K300, K380; the middle button's press as the right's, KQ-14.3, on a selected row not
+    /// measured; with Ctrl, not measured,
     /// as a Ctrl+click), its own right click kept for a context menu; the view taking
     /// the focus otherwise (a Tab or Shift+Tab into it, a widget of it focused by the program,
     /// the window activated) with none current makes the
@@ -3716,8 +3714,8 @@ impl Rows<'_> {
         // a right or a middle click on an enabled row the application does not show selected
         // chooses it as a left one, the press having made its cell current, as a table's in KDE
         // (kde-more.md K300, K293's rule); on a selected row, one of several too, it chooses
-        // nothing, the selection kept and the row current (K380; the middle button not
-        // measured, as the right); its own click stays, for the application's context menu; not
+        // nothing, the selection kept and the row current (K380; the middle button's press as
+        // the right's, KQ-14.3, on a selected row not measured); its own click stays, for the application's context menu; not
         // the release of a double click's second press, which chooses nothing (KQ-13.6): told
         // after this pass's press, which a release in the same pass follows
         let other = response.secondary_clicked() || response.middle_clicked();
@@ -3906,8 +3904,9 @@ impl Rows<'_> {
     /// a double click's second press of any button on the row, which changes nothing more, a
     /// key's move since the first press kept (K460, K502, K504, KQ-13.6;
     /// [`views::Presses::double_on`]: the same button, on the same row, less than the
-    /// double-click interval after the first and within 5 points of it on each axis, the theme's
-    /// `timings.double_click_ms`, egui's own where it states none). A double click's second of
+    /// double-click interval after the first and within its double-click distance of it on each
+    /// axis, the theme's `timings.double_click_ms` and `double_click_distance_px`, egui's own
+    /// rule where it states them not). A double click's second of
     /// any button is told ([`Look::double_clicked`]); a right or a middle one leaves the wait the
     /// first press started running (K552).
     fn pressed(&self, index: usize, button: egui::PointerButton, selected: bool) -> bool {

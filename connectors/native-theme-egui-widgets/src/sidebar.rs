@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    Direction, IconStated, PartStated, ResolvedTheme, TextStated, TextStyle, WidgetState,
+    Direction, IconStated, PartStated, ResolvedTheme, TextStated, TextStyle, UiTimings, WidgetState,
 };
 use native_theme_egui::{Note, Role, ThemeAtlas, focus_by_key, padding_of, register_focus_shape};
 
@@ -101,8 +101,8 @@ pub struct SidebarResponse {
     /// The item a double click's second press went down on in this pass, by its place as
     /// [`Self::chosen`], and its button, as KDE's page list tells `doubleClicked` (K552):
     /// the second press of the same button on the same item, less than the
-    /// theme's double-click interval after the first and within 5 points of it on each axis
-    /// (K505, K541, K542), with no press of another button between (K537), the first no double
+    /// theme's double-click interval after the first and within its double-click distance of
+    /// it on each axis (kde-breeze's 5 points, K505, K541, K542), with no press of another button between (K537), the first no double
     /// click's second itself; a right or a middle one too, which chooses nothing either and
     /// leaves the wait the first press started running. egui's own `Response::double_clicked` keeps egui's rule.
     pub double_clicked: Option<(usize, egui::PointerButton)>,
@@ -261,10 +261,8 @@ impl<'a> Sidebar<'a> {
         // with no scroll (K362, K363; K465)
         let wait_id = id.with("wait");
         let mut wait: Wait = ui.data(|d| d.get_temp(wait_id)).unwrap_or_default();
-        let interval = r
-            .and_then(|r| r.timings.double_click_ms)
-            .map(|ms| std::time::Duration::from_millis(ms.into()).as_secs_f64());
-        let reveal = r.and_then(|r| views::reveal_wait(&r.timings));
+        let timings = r.map(|r| r.timings).unwrap_or_default();
+        let reveal = views::reveal_wait(&timings);
         let now = ui.input(|i| i.time);
         let keyed = ui.memory(|m| m.has_focus(id))
             && ui.input(|i| {
@@ -332,7 +330,7 @@ impl<'a> Sidebar<'a> {
         };
         let rect = laid.rect();
         ui.data_mut(|d| d.insert_temp(page_id, laid.page(ui.clip_rect().height())));
-        wait.after(ui, &laid, interval, reveal);
+        wait.after(ui, &laid, &timings, reveal);
         ui.data_mut(|d| d.insert_temp(wait_id, wait));
         // a press of any button on an item chooses it and takes the focus at once, as KDE's page
         // list changes its page at the press, the release adding nothing (K466, K467); egui
@@ -517,9 +515,6 @@ struct Wait {
     end: Option<f64>,
     /// The presses the side bar has seen, paired as Qt pairs them ([`views::Presses`]).
     presses: views::Presses,
-    /// Whether the last press on an item was a left double click's second, which ends the wait
-    /// with no scroll (K465), kept until the next press.
-    second: bool,
     /// The item a double click's second press of any button went down on this pass, and the
     /// button ([`SidebarResponse::double_clicked`]).
     doubled: Option<(usize, egui::PointerButton)>,
@@ -532,12 +527,12 @@ impl Wait {
     /// After the rows `laid`: a scroll of the scroll area they lie in ends the wait, a move of
     /// the rows by the layout round them or by the window not; a press of any button on an item
     /// starts it anew, ending `reveal` after the press ([`views::reveal_at`]), but a left double
-    /// click's second ([`views::Presses::double_on`], within `interval`, egui's own where the
-    /// theme states none) ends it, and a right or a middle one's leaves the first's running
+    /// click's second ([`views::Presses::double_on`], paired by the theme's `timings`) ends it
+    /// with no scroll (K465), and a right or a middle one's leaves the first's running
     /// (K552). The scroll is counted from the press, and only from a whole device
     /// pixel on: egui rounds the scroll area's contents to device pixels, so a move of the area
     /// by part of a pixel shifts the offset read by up to half a pixel either way.
-    fn after(&mut self, ui: &egui::Ui, laid: &Laid, interval: Option<f64>, reveal: Option<f64>) {
+    fn after(&mut self, ui: &egui::Ui, laid: &Laid, timings: &UiTimings, reveal: Option<f64>) {
         let scrolled = scroll_offset(ui);
         let pixel = 1.0 / ui.ctx().pixels_per_point();
         let moved = self
@@ -547,19 +542,17 @@ impl Wait {
         if moved {
             self.end = None;
         }
-        let delay = ui.ctx().options(|o| o.input_options.max_double_click_delay);
-        let double = interval.unwrap_or(delay);
-        self.presses.take(ui.ctx(), double);
+        self.presses.take(ui.ctx(), timings);
         let (now, press) = ui.input(|i| (i.time, i.pointer.press_start_time().unwrap_or(i.time)));
         self.doubled = None;
         if let Some(index) = laid.pressed {
             self.presses.on(index);
             let button = self.presses.double_on(index);
             self.doubled = button.map(|button| (index, button));
-            self.second = button == Some(egui::PointerButton::Primary);
-            if button.is_none() || self.second {
+            let second = button == Some(egui::PointerButton::Primary);
+            if button.is_none() || second {
                 self.end = reveal
-                    .filter(|_| !self.second)
+                    .filter(|_| !second)
                     .map(|wait| views::reveal_at(press, wait));
                 self.scrolled = scrolled;
             }

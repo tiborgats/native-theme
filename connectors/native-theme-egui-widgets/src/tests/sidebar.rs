@@ -1294,6 +1294,45 @@ fn presses_pair_per_button_and_per_axis() -> TestResult {
     Ok(())
 }
 
+/// `views::Presses` pairs by the theme's `timings.double_click_distance_px` (kde-breeze's
+/// 5, K505, K541, K542): a stated 2 pairs a second press 2 across and 2 down and not one 3
+/// across; at 0 only one on the same point (K546); and one stated nowhere pairs a press 40
+/// points off, as egui pairs clicks by their times alone.
+#[test]
+fn presses_pair_within_the_themes_distance() {
+    use crate::views::Presses;
+    let pairs = |distance: Option<f32>, off: egui::Vec2| {
+        let mut timings = native_theme_egui::native_theme::UiTimings::default();
+        timings.double_click_ms = Some(400);
+        timings.double_click_distance_px = distance;
+        let ctx = egui::Context::default();
+        let mut presses = Presses::default();
+        let at = egui::pos2(50.0, 50.0);
+        let mut doubled = None;
+        for (time, pos) in [(1.0, at), (1.1, at + off)] {
+            let input = egui::RawInput {
+                time: Some(time),
+                ..press_of(egui::PointerButton::Primary, pos, true)
+            };
+            let _ = pass(&ctx, input, |ui| {
+                presses.take(ui.ctx(), &timings);
+                presses.on(0);
+                doubled = presses.double_on(0);
+            });
+        }
+        doubled.is_some()
+    };
+    assert!(pairs(Some(2.0), egui::vec2(2.0, 2.0)), "2 across, 2 down");
+    assert!(!pairs(Some(2.0), egui::vec2(3.0, 0.0)), "3 across");
+    assert!(!pairs(Some(2.0), egui::vec2(0.0, 3.0)), "3 down");
+    assert!(pairs(Some(0.0), egui::Vec2::ZERO), "0: the same point");
+    assert!(!pairs(Some(0.0), egui::vec2(1.0, 0.0)), "0: a point off");
+    assert!(
+        pairs(None, egui::vec2(40.0, 40.0)),
+        "none stated: any distance"
+    );
+}
+
 /// Review X, should 3: a double click's second press chooses nothing, of the right and the
 /// middle button as of the left, as KDE's view tells no press at a right or a middle
 /// double-click press (K552); the first press chooses, and the press after the pair again.
