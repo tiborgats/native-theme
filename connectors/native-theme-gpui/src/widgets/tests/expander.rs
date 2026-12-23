@@ -369,10 +369,9 @@ fn a_keyboard_focused_title_draws_the_line_under_it(cx: &mut TestAppContext) {
 /// 0.75 and 0.5), and where it is closed only where that row lies inside
 /// the item's device box, which gpui lays on whole device pixels: at 0.9
 /// row 19 of its 20, at 0.5 none, the row its bottom. At 0.75 gpui lays the
-/// header 20 high, not Qt's 22, and the line follows the header it lays: on
-/// the open item's row 15, KDE's 16, and none on the closed item, which
-/// gpui lays 15 device rows high and KDE draws on its row 16 (the layout's
-/// class U row in limits).
+/// header, 22 as kde-breeze states it, 16 device rows high, where Qt's is
+/// 16.5, and the line follows the header it lays: on the item's row 15,
+/// open or closed, KDE's 16 (the layout's class U row in limits).
 #[gpui::test]
 fn below_scale_one_the_titles_line_is_one_device_row_inside_the_item(cx: &mut TestAppContext) {
     use super::scene_read::scene_quads;
@@ -412,20 +411,22 @@ fn below_scale_one_the_titles_line_is_one_device_row_inside_the_item(cx: &mut Te
             let [top, bottom] = [item.top(), item.bottom()].map(|v| (f32::from(v) * scale).round());
             let header = laid_at(&laid, Part::ExpanderHeader(ix));
             if scale == 0.75 {
-                // gpui lays the header 20 high here, where Qt's is 22: its
-                // own layout's rounding (limits, the layout's class U row).
-                assert_eq!(f32::from(header.size.height), 20.0, "gpui's header");
-                // The open item's line on row 15 of the header gpui lays,
-                // KDE's 16; the closed item, 15 device rows high where Qt's
-                // is 16 or 17, holds none, where KDE draws it on row 16.
-                let want = if ix == 0 {
-                    vec![(top + 15., top + 16.)]
-                } else {
-                    Vec::new()
-                };
+                // gpui lays the header 16 device rows high here, where Qt's
+                // 22 is 16.5: its own layout's rounding (limits, the
+                // layout's class U row).
+                assert_eq!(
+                    (f32::from(header.size.height) * scale).round(),
+                    16.0,
+                    "gpui's header"
+                );
+                // The line on row 15 of the header gpui lays, open or
+                // closed, KDE's 16.
                 assert_eq!(
                     (rows, bottom - top),
-                    (want, if ix == 0 { 40. } else { 15. }),
+                    (
+                        vec![(top + 15., top + 16.)],
+                        if ix == 0 { 41. } else { 16. }
+                    ),
                     "item {ix} at {scale}: gpui's line and item"
                 );
                 continue;
