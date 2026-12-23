@@ -622,6 +622,61 @@ fn the_radio_dot_shrinks_and_fades_together() {
     }
 }
 
+/// kde-more.md K319 (1), M41: a disabled box fades as an enabled one: checked, its fill is the
+/// unchecked one's in the first frame, half-way 50 ms on and the checked one's at 100 ms, from
+/// `DISABLED` to `DISABLED | CHECKED`; unchecked, it fades back the same way, the check box's
+/// mark gone in the first frame (K318). The radio button the same.
+#[test]
+fn a_disabled_box_fades_as_an_enabled_one() {
+    fn fades<A: FnMut(&mut egui::Ui) -> egui::Response>(
+        theme: &NtTheme,
+        shown: &Cell<Check>,
+        add: A,
+        [off, on]: [egui::Color32; 2],
+        what: &str,
+    ) {
+        let r = light(theme);
+        let mut scene = Scene::new(theme, add);
+        assert_eq!(shot(&mut scene, &r, 0.0, vec![]).fill(), off, "{what}");
+        shown.set(Check::On);
+        for (ms, c) in [(10.0, 0.0), (60.0, 0.5), (110.0, 1.0)] {
+            let drawn = shot(&mut scene, &r, ms, vec![]);
+            let want = off.part_way(&on, c);
+            assert!(apart(drawn.fill(), want) <= 2, "{what}, checking, {ms}");
+        }
+        shown.set(Check::Off);
+        for (ms, c) in [(200.0, 1.0), (250.0, 0.5), (300.0, 0.0)] {
+            let drawn = shot(&mut scene, &r, ms, vec![]);
+            let want = off.part_way(&on, c);
+            assert!(apart(drawn.fill(), want) <= 2, "{what}, unchecking, {ms}");
+            if what == "check box" {
+                assert!(drawn.mark().is_none(), "{what}, unchecking, {ms}");
+            }
+        }
+    }
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let states = [S::DISABLED, S::DISABLED | S::CHECKED];
+    let boxes = states.map(|state| fill(&r.checkbox.indicator(state)));
+    let radios = states.map(|state| fill(&r.radio.indicator(state)));
+    assert_ne!(boxes[0], boxes[1]);
+    assert_ne!(radios[0], radios[1]);
+    let shown = Cell::new(Check::Off);
+    let mut add = check_box(&shown);
+    let disabled = |ui: &mut egui::Ui| {
+        ui.disable();
+        add(ui)
+    };
+    fades(&theme, &shown, disabled, boxes, "check box");
+    let shown = Cell::new(Check::Off);
+    let mut add = radio(&shown);
+    let disabled = |ui: &mut egui::Ui| {
+        ui.disable();
+        add(ui)
+    };
+    fades(&theme, &shown, disabled, radios, "radio button");
+}
+
 /// K186: the hover line fades in over 100 ms and is gone in the first frame after the pointer;
 /// K196: back within them it goes on from where the hidden fade stands. A press darkens the box
 /// in the first frame. The radio button the same.

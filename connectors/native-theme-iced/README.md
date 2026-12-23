@@ -1398,7 +1398,10 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   iced draws its own, while an input method's preedit stands where iced
   reports it, aligned by the empty value (iced_widget 0.14.2
   `src/text_input.rs`, `input_method`), and iced's preedit state is private,
-  so the two can stand apart. `focus_ring` supports `Ring` indicators only
+  so the two can stand apart. Composed text is drawn by iced_winit in a layer
+  of its own with a 2 px line at its foot, a fixed height with no setting,
+  where KDE's line is the font's underline thickness, at least 1 px.
+  `focus_ring` supports `Ring` indicators only
   (`Fill`/`Underline` return `Unmapped`), and draws a ring one width and
   colour all round: a per-side ring stroke that `Stroke::prevailing` does not
   reduce, a line on one edge among them, is drawn all round in its widest

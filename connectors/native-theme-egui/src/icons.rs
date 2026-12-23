@@ -958,7 +958,7 @@ fn in_filter(icon: &IconData, filtered: Filtered) -> Option<IconData> {
         apply(&raster)
     });
     #[cfg(not(feature = "svg-rasterize"))]
-    let Filtered { side: _, .. } = filtered;
+    let Filtered { .. } = filtered;
     made
 }
 

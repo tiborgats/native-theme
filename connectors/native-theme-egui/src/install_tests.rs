@@ -7061,3 +7061,109 @@ fn a_chosen_row_of_an_open_list_is_lettered_as_the_list_states() -> TestResult {
     assert_ne!(base, lettered, "the base's selected text is not the list's");
     Ok(())
 }
+
+/// The trial the fill-extent `[toolkit]` entry names (limits, design run 13; review S, should
+/// 6): a plugin's output hook after the install plugin's splits each rectangle drawn with
+/// `StrokeKind::Inside`, a fill and a line, into a fill out to the line's centre and the line
+/// alone, as Breeze fills (K215). On one widget, egui's own `Button` under kde-breeze, the fill
+/// then reaches the line's centre; but a rectangle the application paints with the same
+/// corners, fill and line is the same `RectShape` but for its place, and the hook splits it
+/// too: the shapes a pass hands the hook carry no mark of the widget that drew them.
+#[test]
+fn an_output_hook_split_of_the_fill_reaches_the_applications_rectangles_too() -> TestResult {
+    use egui::epaint::StrokeKind;
+    struct Split;
+    impl egui::Plugin for Split {
+        fn debug_name(&self) -> &'static str {
+            "the fill-extent trial"
+        }
+
+        fn output_hook(&mut self, _ctx: &egui::Context, output: &mut egui::FullOutput) {
+            fn split(shape: &mut egui::Shape) {
+                match shape {
+                    egui::Shape::Vec(inner) => inner.iter_mut().for_each(split),
+                    egui::Shape::Rect(drawn)
+                        if drawn.stroke_kind == StrokeKind::Inside
+                            && drawn.stroke.width > 0.0
+                            && drawn.fill.a() > 0 =>
+                    {
+                        let half = drawn.stroke.width / 2.0;
+                        let mut fill = drawn.clone();
+                        fill.rect = drawn.rect.shrink(half);
+                        fill.stroke = egui::Stroke::NONE;
+                        let mut line = drawn.clone();
+                        line.fill = egui::Color32::TRANSPARENT;
+                        *shape = egui::Shape::Vec(vec![fill.into(), line.into()]);
+                    }
+                    _ => {}
+                }
+            }
+            for clipped in &mut output.shapes {
+                split(&mut clipped.shape);
+            }
+        }
+    }
+    fn rects(shape: &egui::Shape, out: &mut Vec<RectShape>) {
+        match shape {
+            egui::Shape::Vec(inner) => inner.iter().for_each(|s| rects(s, out)),
+            egui::Shape::Rect(drawn) => out.push(drawn.clone()),
+            _ => {}
+        }
+    }
+    let shown = |outputs: &Outputs| {
+        let mut out = Vec::new();
+        for shapes in outputs.take() {
+            for clipped in shapes {
+                rects(&clipped.shape, &mut out);
+            }
+        }
+        out
+    };
+    // the button's own rectangle, as egui draws it
+    let (ctx, _atlas, outputs) = shadow_harness()?;
+    let mut place = None;
+    let _ = pass(&ctx, at_time(0.0), |ui| {
+        place = Some(ui.button("OK").rect);
+    });
+    let place = place.ok_or("the pass ran")?;
+    let button = shown(&outputs)
+        .into_iter()
+        .find(|r| r.rect == place && r.stroke.width > 0.0)
+        .ok_or("no rectangle of the button's")?;
+    assert_eq!(
+        button.stroke_kind,
+        StrokeKind::Inside,
+        "egui draws it inside"
+    );
+    // the same pass with the split, and the application's rectangle of the button's look below
+    let ctx = bare_context();
+    preset_atlas(Preset::KdeBreeze)?.install(&ctx);
+    ctx.add_plugin(Split);
+    let after = Outputs::default();
+    ctx.add_plugin(after.clone());
+    let below = egui::vec2(0.0, 100.0);
+    let _ = pass(&ctx, at_time(0.0), |ui| {
+        let _ = ui.button("OK");
+        let mut own = button.clone();
+        own.rect = own.rect.translate(below);
+        let _ = ui.painter().add(own);
+    });
+    let seen = shown(&after);
+    let half = button.stroke.width / 2.0;
+    for (whose, rect) in [
+        ("the button", place),
+        ("the application", place.translate(below)),
+    ] {
+        assert!(
+            seen.iter().any(|r| r.rect == rect.shrink(half)
+                && r.stroke.width == 0.0
+                && r.fill == button.fill),
+            "{whose}: the fill to the line's centre"
+        );
+        assert!(
+            !seen.iter().any(|r| r.rect == rect && r.fill.a() > 0),
+            "{whose}: no fill left inside the line"
+        );
+    }
+    Ok(())
+}

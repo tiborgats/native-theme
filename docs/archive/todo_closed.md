@@ -1304,6 +1304,131 @@ and many have since drifted, as the archive's [README](README.md) warns.
       is gone, and the Rust builder carries no such date. no `presets/*.toml` in the tree; no "verified on" in
       `presets/*.rs`
 
+### Closed items from Checkbox: a checked checkbox's hover appearance
+
+- [x] [measure 0.8.3] (backlog 55) Research a checked checkbox's hover appearance on each platform in
+      `docs/platform-facts.md` **first**, cited to authoritative sources, then
+      add a `checkbox` checked-hover `soft_option` to the theme model.
+      `CheckboxTheme` (`native-theme/src/model/widgets/mod.rs:178-249`) has one
+      `hover_background` (`:230-232`), with no checked counterpart. All 16
+      presets that state colours state it, in both modes (the four `*-live`
+      presets, removed since in M1-T4-01, carried geometry only), yet §2.5
+      of platform-facts has no hover row at all, so none of those 32 values
+      is sourced there, and
+      only `windows-11` says what its value is: "Fluent checkbox hover fill"
+      (`native-theme/src/presets/windows-11.toml` `[light.checkbox] hover_background`), without saying for
+      which box state. Native toolkits do style the checked box under the
+      pointer as a state of its own: WinUI3
+      gives `CheckBoxCheckBackgroundFillCheckedPointerOver` =
+      `AccentFillColorSecondaryBrush` against `AccentFillColorDefaultBrush` at
+      rest, in both the `Default` (dark) and `Light` dictionaries
+      ([CheckBox_themeresources.xaml:57-58](https://github.com/microsoft/microsoft-ui-xaml/blob/2b8c7757ef2dd57234d5d7c3016d136c59a24bad/controls/dev/CommonStyles/CheckBox_themeresources.xaml#L57-L58),
+      [:233-234](https://github.com/microsoft/microsoft-ui-xaml/blob/2b8c7757ef2dd57234d5d7c3016d136c59a24bad/controls/dev/CommonStyles/CheckBox_themeresources.xaml#L233-L234)),
+      and libadwaita lays a `color-mix(in srgb, currentColor 10%, transparent)`
+      image over a `:checked` check on `:hover`
+      ([_checks.scss:52-58](https://gitlab.gnome.org/GNOME/libadwaita/-/blob/1.10.0/src/stylesheet/widgets/_checks.scss#L52-58)).
+      KDE Breeze (its source at tree `be6e137e`, which is an l10n commit, so
+      the tree is cited, not a change) marks hover on the checked and the
+      unchecked box alike, and not with a fill: `Style::drawIndicatorCheckBoxPrimitive` passes
+      `mouseOver` to `Helper::renderCheckBox`, which then draws a rounded
+      outline in `focusColor(palette)` (a neutral-highlight colour where the
+      widget asks for one) with no brush, whatever the check state
+      ([breezestyle.cpp:4900-4938](https://invent.kde.org/plasma/breeze/-/blob/be6e137e169e246e67e9a9958d5a4f97bfa69e2e/kstyle/breezestyle.cpp#L4900-4938),
+      [breezehelper.cpp:897-908](https://invent.kde.org/plasma/breeze/-/blob/be6e137e169e246e67e9a9958d5a4f97bfa69e2e/kstyle/breezehelper.cpp#L897-908)),
+      so what Breeze needs is a hover *border* colour, which `CheckboxTheme`
+      has no field for either. Still to research: which Breeze release that
+      code shipped in and what `focusColor` resolves to in the Breeze colour
+      schemes, whether an AppKit checkbox has a hover state at all, the
+      resolved colour of each Fluent brush in light and dark, whether
+      `windows-11`'s stated `hover_background` is
+      `CheckBoxCheckBackgroundFillUncheckedPointerOver`
+      (`ControlAltFillColorTertiaryBrush`, `CheckBox_themeresources.xaml:54`,
+      and `CheckBox_themeresources.xaml:230` in `Light`), and which state each of the other presets'
+      stated values describes. Until the field exists the
+      iced connector (`connectors/native-theme-iced/src/styles.rs:544-547`)
+      and the egui connector (its rationale's Q-8, §8) show the plain checked box on
+      hover, copying the base state (C16); the new field then becomes the
+      value they show, with that copy as its `None` fallback.
+      M8 T15 (2026-10-17): §2.5 has a `hover_background` row now, with each
+      platform's checked and unchecked hover: WinUI 3
+      `CheckBoxCheckBackgroundFillCheckedPointerOver` =
+      `AccentFillColorSecondary` (the accent at 0.9) against
+      `ControlAltFillColorTertiary` unchecked (CheckBox_themeresources.xaml:234,
+      :230 at 8463f45); libadwaita a `currentColor` 10 % layer over a checked
+      box and a 20 % ring on an unchecked one; Breeze no fill, a
+      `DecorationFocus` ring either way; M3 a state layer around the box;
+      macOS ❓. The model field is still the one.
+      M8 T21 fix round 1 (2026-10-17): the question whether `windows-11`'s
+      stated `hover_background` is `ControlAltFillColorTertiary` is also *M6
+      close (2026-10-16): items carried to M7, M8, M9a and the presets*,
+      "Presets (windows-11): the checkbox's hover fill", which *Presets:
+      values the M8 T15 platform-facts rows disagree with* links, and *Hover
+      fills: a layer or a replacement*'s fix round 1 line.
+      *0.7.2 (2026-11-18):* KDE's hover outline is `checkbox.hover_border_color` since
+      0.7.2; this entry stays for the checked box's hover fill of the other platforms.
+  *Closed 2026-12-23, fixed for KDE (the ruling on the class (d) items, reviews/design-d-items.md, item 1):* K111
+      (and K166): Breeze's hover draws one more 1 px line in DecorationFocus over the resting one and keeps the
+      fill, for a checked box as for an unchecked one; `presets/kde.rs` `indicator` states the hover rule after the
+      checked rule, and the three connectors test it (gpui
+      `a_checked_box_under_the_pointer_changes_its_line_not_its_fill`, egui-widgets
+      `a_hovered_checked_items_box_is_the_hovered_checked_indicator`, iced `checked_hover_takes_hover_check`). What
+      is left, the other desktops' checked hover, stands in docs/todo.md as `[measure 0.8.4] (backlog 55)`.
+
+### KDE fonts: Qt 6's `styleName`, field 16
+
+- [x] [measure 0.8.3] (backlog 1090) Research (M4 T11 ruling, 2026-10-12): a Qt 6 font string can carry a
+      `styleName` in field 16, which the KDE reader's parser ignores
+      (`parse_qt_font_with_weight`, `native-theme/src/kde/fonts.rs:65`).
+      Unverified: whether a set `styleName` overrides fields 4 and 5 (weight
+      and style) in Qt's font matching; read `qfont.cpp` at a pinned Qt tag. If
+      it does, a KDE font with a `styleName` renders another weight than the
+      reader reports. No user report.
+  *Closed 2026-12-23, fixed (the ruling on the class (d) items, reviews/design-d-items.md, item 2):* K99 to K101,
+      and the probe's KQ-2.6 in a `QLabel`: the style name wins the face, whatever weight and style the string's
+      fields hold. 084705d74 makes the reader take the face the name names (`reader/kde.rs` `name_faces`,
+      `with_named_face`; tests `a_style_name_names_the_face_s_weight`, `a_style_name_no_face_has_keeps_the_fields`,
+      `the_style_name_is_matched_with_its_case`). What is left: where the string's weight field asks for 700 or more
+      over a lighter named face, or its style field for italic over an upright one, Qt emboldens or slants that face
+      artificially, which the reader drops without a word; the ruling gives core the report of it, with its limits
+      row (class U), written with that build.
+
+### Closed items from platform-facts: a misspelled word's mark
+
+- [x] [measure 0.8.3] (backlog 2502) gpui-component 0.12.0 checks an `Input`'s spelling with a checker the
+      application gives (gpui-base 0.12.0 `src/input/base/spelling.rs:72-85`) and
+      marks a misspelled word as it marks an error diagnostic: a wavy underline 1px
+      thick, both literals (gpui-base 0.12.0 `src/input/base/element.rs:39-57`,
+      `diagnostic_highlight_style`, called for the misspellings at `:3362-3369`), in
+      the editor's error colour, which gpui-component takes from the highlight scheme's
+      `status.error` (`src/input/input.rs:713-718`) and, where the scheme states none,
+      from the theme's `red` (`src/highlighter/registry.rs:360-362`). So the gpui
+      showcase's spell-checked Input draws the mark in the connector's danger colour
+      (`info::inputs::with_spelling`, 55f67f2f7). The model states no look for a
+      misspelled word, neither the underline's colour nor its wave nor its thickness,
+      and `docs/platform-facts.md` has no row for it. Which mark each platform draws is
+      a platform fact nobody has gathered: gather it, with its sources, then add a model
+      field for it, which the connector maps where gpui-component can take it.
+  *Closed 2026-12-23, fixed for KDE (the ruling on the class (d) items, reviews/design-d-items.md, item 3):* K95,
+      K96: a wave in the font's underline thickness, Sonnet's #ff0000 in Qt Widgets; `colors.spelling_error` in
+      `presets/kde.rs` (7a066f977), in which gpui's `widgets::TextField` draws the wave (`widgets/text_field.rs`).
+      egui 0.38.1 and iced 0.14 have no spell checker: a capability those connectors do not offer. What is left, the
+      other desktops' mark, stands in docs/todo.md as `[measure 0.8.4] (backlog 2502)`.
+
+### Closed items from Model: a tooltip that moves between neighbours (2026-12-09)
+
+- [x] [measure 0.8.3] (backlog 2540) gpui-base 0.13.0 adds `TooltipDefaults::with_move_transition`
+      (`src/tooltip.rs`), for a tooltip that moves between neighbouring controls. The
+      model states no rule for such a move, and no platform fact was read for it; the
+      gpui connector installs the tooltip's show delay and leaves this setting to the
+      application. Gather what each platform does, then decide whether the model
+      states it; once it does, `with_move_transition` is the gpui connector's route.
+      Found in the GPUI Kit 0.13.0 move (0.8.2).
+  *Closed 2026-12-23, fixed for KDE (the ruling on the class (d) items, reviews/design-d-items.md, item 4):* K97:
+      Breeze's tooltip jumps to the neighbour; `tooltip.glides` `Some(false)` in `presets/kde.rs` (7a066f977), which
+      the gpui connector hands to gpui-base's `TooltipDefaults::with_move_transition` (`lib.rs`); egui's and iced's
+      tooltips jump by themselves. What is left, the other desktops' move, stands in docs/todo.md as `[measure
+      0.8.4] (backlog 2540)`.
+
 
 
 
@@ -1434,6 +1559,24 @@ and many have since drifted, as the archive's [README](README.md) warns.
   *Closed 2026-12-15, no longer true (backlog.md, the sorting of 2026-12-13):* Fixed upstream: egui now hides
       the frame and keeps its margin. egui 0.38.0 theme/default_style.rs (`painted_frame.invisible()`),
       widgets/button.rs; our use: egui showcase `demo::ghost`
+- [x] [measure 0.8.3] (backlog 2589) **egui 0.37's rubber band, for the facts.** egui 0.37 gives a scroll
+      area momentum and overscroll, `spacing.scroll.kinetic` (`decay_time` 0.5,
+      `stop_distance` 0.5, `rubber_band` true; `egui-0.37.0/src/style.rs:851-884`).
+      The connector leaves them at egui's values and records them in
+      `connectors/native-theme-egui/mapping.toml` as unwritten, "input behaviour, no
+      native leaf": no platform fact says what any platform does with momentum or
+      overscroll, under reduced motion or otherwise, and the model has no leaf for
+      either. The rubber band is visible. Gather the facts; then decide between
+      writing `decay_time` 0 and `rubber_band` false under reduced motion, as the
+      connector already writes `scroll_animation`, and a model leaf for momentum
+      scrolling (`docs/archive/todo_v0.7.2_egui-0.37-rationale.md`, E4).
+  *Closed 2026-12-23, fixed for KDE (the ruling on the class (d) items, reviews/design-d-items.md, item 5):* K79,
+      K80: no overshoot by wheel or touch pad; `layout.overscroll` `Some(false)` in `presets/kde.rs` (7a066f977),
+      which the egui connector writes to `spacing.scroll.kinetic.rubber_band` (`style/base.rs`); under reduced
+      motion it writes `decay_time` 0 and `rubber_band` false (`style::finish`; K110). egui's run-out after a touch
+      drag, by a time constant where Qt Quick's flick slows at a constant 1500 px/s² (K80), has no field:
+      limits.md's row of 2026-12-23, class U, with its `[toolkit]` entry. What is left, the other desktops' bounce
+      and momentum, stands in docs/todo.md as `[measure 0.8.4] (backlog 2589)`.
 
 ### Closed items from native-theme-gpui connector
 
@@ -2136,6 +2279,101 @@ and many have since drifted, as the archive's [README](README.md) warns.
   *Closed 2026-12-15, no longer true (backlog.md, the sorting of 2026-12-13):* Fixed by our builder: the cells
       take the platform's text size through the row height. gpui mapping/geometry.rs `data_table_size`;
       showcase test on its row height
+- [x] [measure 0.8.3] (backlog 4741) PR: let a scroll container keep the wheel to itself. gpui dispatches
+      `ScrollWheelEvent` in the bubble phase to every scroller whose hitbox is
+      under the pointer and stops at none of them (gpui-pre-0.3.5
+      `src/elements/div.rs`, `Interactivity::paint_scroll_listener`, and
+      `HitboxId::should_handle_scroll`, `src/window.rs:810-812`), so a wheel
+      turned inside a nested widget scrolls the page behind it by the same
+      delta. None of gpui-component's scrolling widgets takes itself out of
+      that list: `List`/`ListState` (`src/list/list.rs`, `render_items`),
+      `Tree` (`src/tree.rs`, `RenderOnce for Tree`) and the `Scrollable`
+      wrapper (`src/scroll/scrollable.rs`, `RenderOnce for Scrollable<E>`)
+      render plain `div()`s with no `occlude`, which upstream uses only for
+      overlays (`src/popover.rs:282`, `src/dialog/dialog.rs:572`). A consumer
+      can work around it — `.occlude()` on the element that holds the
+      scroller, which is what the gpui showcase now does — at the price of
+      blocking hover and tooltips for everything behind that box; a consumer
+      cannot get scroll chaining (the page moving on once the inner scroller
+      reaches its end), because nothing reports that end to the ancestor.
+      G3 T5 (2026-10-22): gpui-component 0.8.0 wraps each of its scrolling
+      widgets in gpui-base's `ScrollBounce` (`src/scroll/scrollable.rs:188`,
+      `src/list/list.rs:603`, `src/tree.rs:127`, `src/table/state.rs:2727`,
+      `src/diff/mod.rs:557`, `src/message_scroller.rs:383`,
+      `src/setting/page.rs:233`, `src/sidebar/mod.rs:455`,
+      `src/command/state.rs:1033`), which keeps the wheel: in the capture
+      phase the innermost area under the pointer that can scroll claims it
+      and stops its propagation (gpui-base 0.8.0 `src/scroll_bounce.rs:248-270`,
+      `:556-610`); gpui-base's editor claims it in the capture phase too, and
+      scrolls and stops it in the bubble phase, before the page's listener
+      (`src/input/base/element.rs:478-495`, `src/input/base/state.rs:2706-2776`).
+      So none of the gpui showcase's eight scroll `.occlude()`s remains (the
+      DataTable, List, Tree, MessageScroller, Scrollable Area, Settings frame,
+      code Editor and Diff), each removed alone behind
+      `a_nested_scroller_keeps_the_wheel_to_itself` on both cores. The
+      Settings frame was GPUI's own `overflow_y_scroll` div, but the Settings
+      fills it, so the frame never scrolled (its dead `overflow_y_scroll` went
+      in G3 T6); what does is the Settings' page
+      list, wrapped at `setting/page.rs:233`. The occlusions covered whole demo
+      boxes, so the page now also scrolls over a box's parts that do not
+      scroll (its padding and border, the Settings' heading, sidebar search
+      field and resize handle) and over an inner area whose content fits, as
+      native toolkits do. Still open: scroll chaining (at its end the inner
+      area keeps the wheel, and stretches where bounce is on, on macOS, iOS
+      and Android, gpui-base `src/scroll_bounce.rs:170-178`, instead of
+      handing over, upstream's test
+      `the_innermost_area_takes_the_whole_gesture`, `src/scroll_bounce.rs:970`),
+      and GPUI's own `overflow_*_scroll` divs, whose listener still moves
+      every scroller under the pointer, so a nested one still needs
+      `.occlude()` (the test failed, on both cores, when tried on 2026-10-22
+      with the Scrollable Area's viewport made such a div and not occluded).
+      *GPUI Kit 0.8.1 (2026-10-27, G4):* still open as G3 T5 left it. gpui-component
+      0.8.1 wraps its scrolling widgets in gpui-base's `ScrollBounce` at
+      `src/scroll/scrollable.rs:209`, `src/list/list.rs:611`,
+      `src/table/state.rs:2799`, `src/diff/mod.rs:573` and `src/command/state.rs:1034`
+      (0.8.0 `:188`, `:603`, `:2727`, `:557`, `:1033`; `tree.rs`,
+      `message_scroller.rs`, `setting/page.rs` and `sidebar/mod.rs` keep their lines).
+      gpui-base 0.8.1's claim is `src/scroll_bounce.rs:248-270` and `:556-617`, its
+      bounce default `:170-178` and upstream's test
+      `the_innermost_area_takes_the_whole_gesture` `:1006`; the editor claims the
+      wheel at `src/input/base/element.rs:496-513` and scrolls and stops it at
+      `src/input/base/state.rs:2842-2912`. gpui-pre 0.3.10 calls the wheel event
+      `ScrollEvent`; its `overflow_*_scroll` listener (`src/elements/div.rs:3383`, the
+      bubble-phase listener `:3398-3399`) still moves every scroller under the pointer
+      and stops none (`HitboxId::should_handle_scroll`, `src/window.rs:829`). The
+      overlays' `occlude`s are gpui-component 0.8.1 `src/popover.rs:306`, `:353` and
+      `src/dialog/dialog.rs:725`, `:789`, `:881`; the `:282` and `:572` above named
+      other lines at 0.8.0.
+      *GPUI Kit 0.9.1 (2026-11-17):* still so; gpui-component 0.9.1 wraps its scrolling
+      widgets in gpui-base's `ScrollBounce` at `src/scroll/scrollable.rs:209`,
+      `src/list/list.rs:611`, `src/tree.rs:127`, `src/table/state.rs:2929`,
+      `src/diff/mod.rs:621`, `src/message_scroller.rs:413`, `src/setting/page.rs:291`,
+      `src/sidebar/mod.rs:455` and `src/command/state.rs:1039`, and the overlays'
+      `occlude`s are `src/popover.rs:306`, `:353` and `src/dialog/dialog.rs:725`,
+      `:789`, `:882`. gpui-base 0.9.1's claim is `src/scroll_bounce.rs:248-270` and
+      `:556-620`, its bounce default `:170-178` and upstream's test
+      `the_innermost_area_takes_the_whole_gesture` `:1009`; the editor claims the wheel
+      at `src/input/base/element.rs:770-786` and scrolls and stops it at
+      `src/input/base/state.rs:2919-2991`. Two cases the entry does not mention: a
+      horizontal area whose content fits passes a swipe that moves vertically to its
+      parent (`src/scrollable_mask.rs:553-561`), and sideways packets keep the
+      overscroll stream alive (`src/scroll_bounce.rs:575-577`). gpui-pre 0.3.12's
+      `overflow_*_scroll` listener (`src/elements/div.rs:3385`, the bubble-phase
+      listener `:3400-3401`) still moves every scroller under the pointer and stops none
+      (`HitboxId::should_handle_scroll`, `src/window.rs:822`).
+      *GPUI Kit 0.13.0 (2026-12-09):* changed in part: gpui-base 0.13.0's `ScrollBounce`
+      records a `ScrollKey` for a `VirtualListScrollHandle`, so the area that scrolls a
+      virtual list keeps the wheel inside a scrolling page
+      (`src/scroll_bounce.rs:146-167`, `:262-289`; release notes #4363). No scroll chaining was found: upstream's test
+      `the_innermost_area_takes_the_whole_gesture` is still there (`:1023`). gpui-pre
+      0.3.16's `HitboxId::should_handle_scroll` is `src/window.rs:838`.
+  *Closed 2026-12-23, fixed for KDE (the ruling on the class (d) items, reviews/design-d-items.md, item 9):* K127:
+      Qt Widgets hands the wheel on at an area's end at once; `layout.scroll_chaining` `Some(true)` in
+      `presets/kde.rs` (7a066f977), read by gpui's `widgets::WheelChain` (tests
+      `the_wheel_at_an_inner_end_moves_the_page`, `with_no_chaining_the_page_stays_at_an_inner_end`), egui's
+      `scroll.rs` and iced's `widgets/scroll.rs`. By the ruling's reading gpui-base 1.0.0 hands the wheel on itself
+      too, so the upstream request is no longer needed. What is left, the other desktops' wheel, stands in
+      docs/todo.md as `[measure 0.8.4] (backlog 4741)`.
 
 ### Closed items from native-theme-iced: the same audit (found 2026-09-20, fixed in v0.5.9)
 
@@ -2886,6 +3124,25 @@ and many have since drifted, as the archive's [README](README.md) warns.
   *Closed 2026-12-15, no longer true (backlog.md, the sorting of 2026-12-13):* The entry itself ends with "The
       audit ... is complete"; what it found stands in entries of its own. Entry text. The 485 notes there
       today were not read again.
+- [x] [measure 0.8.3] (backlog 4148) **Model the widgets the panels keep apologising for.** Alert, Tag, Kbd
+      and Breadcrumb all turn out to have the *same* answer: each is `Styled`
+      and applies the caller's refinement after its own paddings
+      (`alert.rs:204`, `tag.rs:266`, `kbd.rs:253`, `breadcrumb.rs:175`), so
+      upstream is not the obstacle — native-theme simply states no such
+      widget, so there is nothing to carry. `Badge` is the exception, and an
+      earlier version of this item listed it wrongly: its refinement lands on
+      the wrapper around the badged element (`badge.rs:116`), and the pill is
+      an absolute child built after it, so a badge model would also need an
+      upstream receiver. Worth checking
+      `platform-facts.md` for what the four platforms state about each before
+      deciding; several (a KDE/Adwaita "tag" or "badge") may have no platform
+      source at all, which would be the honest reason not to model them.
+  *Closed 2026-12-23, fixed for KDE (the ruling on the class (d) items, reviews/design-d-items.md, item 8):* K117 to
+      K126: the model's `message`, `tag`, `badge` and `breadcrumb` widgets (72e9a8795) with kde-breeze's values,
+      drawn by the gpui connector's `widgets::{Message, Tag, Badge, Breadcrumb}`; the egui and iced READMEs say
+      their toolkits have no such widget (iced maps `iced_aw`'s badge). KDE has no key cap (K124): a shortcut is
+      plain text, as gpui's `widgets::Menu` draws it. limits.md's L177 is class D since. What is left, the other
+      desktops' controls, stands in docs/todo.md as `[measure 0.8.4] (backlog 4148)`.
 
 ### Connectors: `native` and `watch` passthrough features in gpui and egui
 
@@ -3331,6 +3588,61 @@ and many have since drifted, as the archive's [README](README.md) warns.
 
 ## Limits and showcase exceptions (sorted 2026-12-13)
 
+### Closed items from Limits: connectors/native-theme-gpui/README.md
+
+- [x] [measure 0.8.3] (limits L43) gpui README, Limits: Scroll bounce is the toolkit's, by build target.
+      Whether Windows and GNOME stretch or light up at the end of a scrolled area was never read. Crate: gpui,
+      docs; size S; checked: Sources to read: WinUI `ScrollPresenter` overpan, GTK `GtkScrolledWindow`
+      overshoot, Qt's `QScroller`; no machine needed. egui's half is backlog.md 2589; release in the sorting:
+      0.8.3+0.8.4.
+  *Closed 2026-12-23, fixed for KDE (the ruling on the class (d) items, reviews/design-d-items.md, item 5):* K79,
+      K80: no bounce by wheel or touch pad; `layout.overscroll` `Some(false)` in `presets/kde.rs` (7a066f977),
+      followed by gpui's `widgets::scroll_area` and `widgets::WheelChain` (`widgets/scroll_bar.rs`); elsewhere
+      gpui-base bounces on macOS, iOS and Android only (the gpui README's *Scroll bounce and the wheel's chain*).
+      The row is class D. What is left, Windows' and GNOME's, stands in docs/todo.md as `[measure 0.8.4] (limits
+      L43)`.
+
+### Closed items from Limits: connectors/native-theme-egui/README.md and the crate's mapping document
+
+- [x] [measure 0.8.3] (limits L96) egui mapping document, `[unwritten]`: The fade at a scrolled area's edges.
+      egui draws it on every platform; no platform fact records one. Crate: egui, docs; size S; checked:
+      mapping.toml: "no platform fact records a scroll-edge fade". Sources to read: libadwaita
+      `_scrolling.scss` (undershoot), WinUI, Kirigami; macOS 26 needs a capture (`tools/os-probe`, CI);
+      release in the sorting: 0.8.3+0.8.4.
+  *Closed 2026-12-23, fixed for KDE (the ruling on the class (d) items, reviews/design-d-items.md, item 14):* K91:
+      no fade at a scrolled area's edge in Qt Widgets, qqc2 or Kirigami; `layout.scroll_edge_fade` `Some(false)` in
+      `presets/kde.rs` (7a066f977), which the egui connector writes as `spacing.scroll.fade.strength` 0 (README;
+      mapping.toml `layout.scroll_edge_fade`); gpui-base, gpui-component and iced draw no such fade. The row is
+      class D. What is left, the other desktops' fade, stands in docs/todo.md as `[measure 0.8.4] (limits L96)`.
+
+- [x] [measure 0.8.3] (limits L97) egui mapping document, `[unwritten]`: The underline of text being composed
+      (input methods). egui's own colour and width; what the platforms draw was never read. Crate: egui, docs;
+      size S; checked: mapping.toml; matters for Chinese, Japanese and Korean input. Sources to read: Qt, GTK,
+      WinUI; AppKit needs a Mac with an input method in use, which CI cannot give; release in the sorting:
+      0.8.3+0.8.4.
+  *Closed 2026-12-23, fixed for KDE (the ruling on the class (d) items, reviews/design-d-items.md, item 15):* K92 to
+      K94: one solid line in the text's colour, the font's underline thickness rounded, at least 1 px;
+      `typography.composition_underline` in `presets/kde.rs` (7a066f977), which the egui connector maps to both
+      strokes of `visuals.ime_composition` (README; mapping.toml). gpui and iced draw their toolkit's fixed line:
+      limits.md's two rows of 2026-12-23, class U, each with its `[toolkit]` entry. The row is class D. What is
+      left, the other desktops' line, stands in docs/todo.md as `[measure 0.8.4] (limits L97)`.
+
+### Closed items from Limits: README.md, native-theme/README.md, native-theme-build and the crates' first pages
+
+- [x] [measure 0.8.3] (limits L151) native-theme README, Platform readers: KDE's colours apply to the scheme
+      in use and to normal contrast only; the other scheme is Breeze's. An application that switches by itself
+      gets Breeze's colours in the other scheme. Whether Plasma names the user's scheme for the other time of
+      day was not read. Crate: native-theme; size M; checked: Source to read: plasma-workspace's settings for
+      the automatic light and dark theme; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (the ruling on the class (d) items, reviews/design-d-items.md, item 16):* K102 to K104,
+      decided in the KDE specification §3.3 (L151): where `AutomaticLookAndFeel` is on, the other scheme's colours
+      come from the day's or the night's global theme, with the user's accent laid in; with it off the two keys say
+      what would be used, not what the user chose, and the other scheme stays Breeze's. 5765d9b99 (`reader/kde.rs`
+      `other_look_and_feel`, `look_and_feel_files`; tests
+      `with_automatic_switching_the_other_scheme_is_the_other_global_theme_s`,
+      `without_it_the_other_scheme_stays_breeze_s`, `the_accent_is_laid_into_the_other_scheme`); native-theme's
+      README, *Platform readers*, says so. The row is class D.
+
 ### Closed items from Limits: several crates (rows of limits.md without an id)
 
 - [x] [measure 0.8.3] (limits, design run 15: With no current item a table's Tab) gpui's tables and lists, keys with no
@@ -3433,6 +3745,27 @@ and many have since drifted, as the archive's [README](README.md) warns.
       `every_line_lies_inside_its_part_over_the_fill_its_align_says`), iced (811114ea7,
       `a_parts_fill_ends_where_its_line_is_aligned`).
 
+- [x] [error 0.8.3] (limits, design run 13: A part a toolkit's own widget draws ends its fill where the
+      toolkit does) the connectors' toolkit-drawn parts: A part a toolkit's own widget draws ends its fill
+      where the toolkit does. Under an opaque line the corner pixels it covers partly differ from Breeze. Fill
+      under the whole line (gpui's quad, iced on tiny-skia): a button up to 20 steps on 56 px, a slider's
+      handle 37 on 96, a selected row 83 on 64, a pressed menu item 71 on 64, a field 7 on 40, a panel on its
+      window 9 on 40, on a contrasting ground 112 on 60. Fill to the line's inner edge (egui's rect, iced on
+      wgpu): 19 on 44, 35 on 73, 64 on 52, 56 on 52, 5 on 28, 7 on 18, 69 on 52 (the worst step and the most
+      pixels over 2 steps in any of the four runs). Under a translucent line the contract's one colour is
+      exact at scale 1 and one tone for Breeze's two at scale 2, about half the first way's figure (a hovered
+      scroll bar handle about 40 of 79; computed, not measured). Each connector lists the parts its own
+      painters do not reach. Crate: connectors; size by part; checked: design run 13
+      (`kde-measure/fill-extent/` `out_summary.txt`, the ways `inside` and `outside`); release in the sorting:
+      0.8.3. The connectors' own painters end the fill where `align` says (the row above, closed); the parts a
+      toolkit's own widget draws keep the toolkit's end: gpui's and iced's READMEs (*Limits*) list them with
+      K215's figures, egui's says egui ends a fill at the stroke's inner edge.
+  *Closed 2026-12-23, listed:* each connector's README lists the parts its toolkit's own widgets draw, with
+      K215's figures: gpui's and iced's (*Limits*), egui's (*Limits*, *Strokes & borders*: a button, a
+      slider's handle, a selected row, a pressed menu item, a text field, a panel). egui's are the toolkit's:
+      no egui setting moves where its own widgets end a fill, the `[toolkit]` entry (limits, design run 13:
+      Round the parts egui's own widgets draw the fill ends at the line's inner edge).
+
 - [x] [error 0.8.3] (limits, design run 15: The selected tab has a line under it) the connectors' tab bars:
       The selected tab has a line under it, or the toolkit's own outline, and an accent line with square ends.
       Breeze's selected tab is open at its bottom: a line on three sides, the upper corners 5, the lower
@@ -3483,6 +3816,103 @@ and many have since drifted, as the archive's [README](README.md) warns.
       `the_year_opens_in_a_raised_box`); iced has no month view of its own: it draws `iced_aw` 0.14.1's
       `DatePicker`, whose year has no field to draw, and that stays as limits.md's `[toolkit]` row of
       2026-12-22 (`iced_aw`'s calendar has no year field) with its own open `[toolkit]` entry.
+
+- [x] [toolkit] (limits L239) egui-widgets README, Limits: A table's row pressed is chosen at the release,
+      not at the press. KDE's table makes the row current and selected at the press itself (K300); the table
+      makes its cell current at the press and reports the click at the release, as egui does: egui reads a
+      click and a double click from one flag it sets at the release (`Flags::CLICKED`), so a click reported
+      at the press would be reported twice or take the double click away; so with a right press: KDE's view
+      sends its context menu event at the press (KP-P20.6), egui's `Response::context_menu` opens at the right
+      click, which egui reports at the release. Crate: egui-widgets; size -; checked: K300, KP-P20.6; egui
+      0.38.0 `src/response.rs` (read: `Response::clicked_by`, `Response::double_clicked_by`),
+      `src/containers/popup.rs` (read: `Popup::context_menu`); release in the sorting: -. `[toolkit]`: class U with no release, what
+      was tried and what stopped it being the row's own (the rationale's C13).
+  *Closed 2026-12-23, fixed (2e191c057):* `table::Look::chosen_by_press` tells the row a press chose in the
+      pass it went down in, for an application that selects at the press as KDE's table (K300), and
+      `Look::pressed_row` the row and the button, for a context menu opened at the press as KDE's view sends
+      its event (KP-P20.6); the row's click stays at the release, as egui's; test
+      `a_press_tells_its_row_at_the_press`; limits.md L239 class D.
+
+- [x] [error 0.8.3] (limits L68) egui README, Limits: An open menu-bar title is filled only where the
+      application swaps the colour. A title does not look open while its menu shows. Crate: egui; size S;
+      checked: the showcase does it (`menu_bar_modifier`, its own swap); a menu-bar button of our own; release
+      in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (a50bb3536):* `native-theme-egui-widgets`' `menu::BarTitle` draws a menu-bar title
+      open while its menu shows (test `a_title_is_open_in_the_pass_its_menu_shows`); egui's own `MenuButton`, which
+      has no open state, stays as mapping.toml says; limits.md L68 class D, as gpui's L17.
+- [x] [error 0.8.3] (limits L69) egui README, Limits: A pressed menu item keeps the hover look. Breeze's
+      opaque pressed item does not show. Crate: egui; size M; checked: mapping.toml `menu.item(PRESSED).fill`.
+      Way round: an item of our own that paints from the pointer, not from the focus; release in the sorting:
+      0.8.3.
+  *Closed 2026-12-23, fixed (a50bb3536):* `native-theme-egui-widgets`' `menu::Item` draws the pressed item from
+      the pointer, not the focus (tests `menu_item_states_take_each_look`,
+      `arrow_keys_never_show_the_pressed_fill`); egui's own entry keeps the hover look, as mapping.toml says;
+      limits.md L69 class D, as gpui's L17.
+- [x] [error 0.8.3] (limits L70) egui README, Limits: A menu item has one padding for both sides. Shortcuts
+      and submenu arrows end at the left side's distance from the right edge. Crate: egui; size S; checked:
+      README *Menus*; goes with the item above; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (a50bb3536):* `native-theme-egui-widgets`' `menu::Item` takes the theme's two paddings
+      (test `a_row_with_8_and_20_padding_ends_20_from_the_edge`); egui's own entry has one `button_padding.x`, as
+      mapping.toml says; limits.md L70 class D, as gpui's L17.
+- [x] [error 0.8.3] (limits L72) egui README, Key base-style mappings: Every `Window`, `Modal`, tooltip and
+      `ComboBox` list is filled in the menu's colour unless the application frames it. A plain `on_hover_text`
+      tooltip has the menu's colour, outline and shadow, not the tooltip's. Crate: egui; size M; checked:
+      README table, row `menu.panel(NONE).fill`; style/roles.rs has `Surface::Tooltip`, which an application
+      must hand over itself. Way round: a tooltip call of our own in the extension trait; release in the
+      sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (e814c03f2):* `native_tooltip` and `on_native_hover_text` frame a tooltip as the theme
+      states (test `the_tooltip_is_framed_as_stated`); egui's plain `on_hover_text` fills from `window_fill`, as the
+      README's table says; limits.md L72 class D, as gpui's L17.
+- [x] [error 0.8.3] (limits L73) egui README, Limits: `Window` and `Modal` only fade in. The stated entrance
+      (`scale_fade` on GNOME, Windows and Material, `fade_rise` on KDE) is not played. Crate: egui; size M;
+      checked: snapshots dialog.entrance; mapping.toml. The speeds are backlog.md 3815. Way round, not tried:
+      the area moved or scaled by a transform of its layer; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (e3a8774c6):* `native-theme-egui-widgets`' `dialog::Dialog` and, for a `Window`,
+      `ui.native_entrance()` play the stated entrance (test `the_dialog_rises_and_fades_in`); egui's `Area` alone
+      only fades in, as the README's *Limits* says; limits.md L73 class D, as gpui's L17.
+- [x] [error 0.8.3] (limits L77) egui README, Limits, Tables: Titles' colour and font, a hovered or pressed
+      header's fill, the line between two titles, a narrower side padding. A table header is lettered and
+      filled in the body's look unless the application draws each title. Crate: egui; size L; checked: README
+      *Not drawn from the theme*. A header and a row of our own (the showcase draws both), shared with the row
+      below; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (7b4c8ccc2):* `native-theme-egui-widgets`' `table::Table` draws the titles, their
+      sections, lines and padding from the theme; a bare `TableBuilder`'s stay as the README's *Tables* lists;
+      limits.md L77 class D, as gpui's L17.
+- [x] [error 0.8.3] (limits L78) egui README, Limits, Tables: A pressed row, a hovered row's outline, a
+      hovered selected row, the highlight's margin and corners, an unfocused view's selection. Breeze's
+      outline and the paler selection of a background view do not show, and highlights run square to the edge.
+      Crate: egui; size M; checked: the same; kde.md D38, macos.md 110 and gnome.md 1.7 give values that will
+      not be seen; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (7b4c8ccc2):* `native-theme-egui-widgets`' `table::Table` draws every row state, the
+      highlight's margin and corners and an unfocused view's selection; a bare `TableBuilder`'s stay as the README's
+      *Tables* lists; limits.md L78 class D, as gpui's L17.
+- [x] [error 0.8.3] (limits L79) egui README, Limits, Tables: The line under the header shows what is behind
+      the table; a resize line takes the widgets' stroke. A dragged or hovered column line has a button's
+      colour. Crate: egui; size S; checked: README *Drawn differently*; goes with the header above; release in
+      the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (7b4c8ccc2):* `native-theme-egui-widgets`' `table::Table` draws the line under the
+      header and the column lines from the theme; a bare `TableBuilder`'s stay as the README's *Drawn differently*
+      says; limits.md L79 class D, as gpui's L17.
+- [x] [error 0.8.3] (limits L81) egui README, Limits: The date picker's calendar keeps egui's look. The
+      showcase shows it unthemed. Crate: egui; size M; checked: showcase pages/inputs.rs, `DatePickerButton
+      (the base style)`. Way round: the list's style set inside its popup, or a calendar of our own; release
+      in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (381b60b75):* `native-theme-egui-widgets`' `date_picker::DatePickerButton` (feature
+      `datepicker`) draws the theme's calendar; egui_extras' keeps egui's look, as the README says; limits.md L81
+      class D, as gpui's L17.
+- [x] [error 0.8.3] (limits L83) egui README, Limits: A selected `Button` has one fill and label in every
+      state. A push button that is on does not answer the pointer; for a tool button the application has to
+      ask per frame. Crate: egui; size M; checked: README *Buttons*; as gpui's selected Button. Way round: a
+      button of our own in the widgets crate; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (151b4f58d):* `native-theme-egui-widgets`' `Button` draws a button that is on, and a
+      tool button, in each state's look (test `a_button_that_is_on_takes_each_states_look`); egui's own selected
+      `Button` keeps one, as the README's *Buttons* says; limits.md L83 class D, as gpui's L17.
+- [x] [error 0.8.3] (limits L93) egui mapping document: A checked tool button's hovered outline. Breeze's blue
+      outline does not show on a tool button that is on. Crate: egui; size S; checked: snapshot kde-breeze
+      toolbar.button HOVER, CHECKED: #3daee9; goes with the button above; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (151b4f58d):* `native-theme-egui-widgets`' `Button` draws a checked tool button's
+      hovered outline (test `a_button_that_is_on_takes_each_states_look`); egui's own does not, as mapping.toml
+      says; limits.md L93 class D, as gpui's L17.
 
 - [x] [error 0.8.3] (limits, design run 4: Lines of a paragraph follow at the line height alone) the
       connectors' labels and text areas: Lines of a paragraph follow at the line height alone. In a face with
@@ -3535,6 +3965,57 @@ and many have since drifted, as the archive's [README](README.md) warns.
       `checkbox_status`, `progress_bar_status` and `button_background` already took `checkbox`'s,
       `progress_bar`'s and the flat button's geometry. `container::dark` stays iced's: a fixed #111111 that
       no platform states (iced_widget 0.14.2 `container.rs`, `dark`), as `bordered_box`.
+
+- [x] [measure 0.8.3] (limits L175) Upstream receivers: One grace time keeps a tooltip visible and shows the
+      next at once. What the platforms do between two tooltips was never read; the model has fields for both
+      times, no preset was looked up. Crate: gpui, native-theme, docs; size S; checked: gpui-base 0.13.0
+      tooltip.rs (`grace_period` 300 ms). Sources to read: Qt `QToolTip`, GTK, WinUI `ToolTipService`; AppKit
+      by a recording (`tools/os-probe`). Beside backlog.md 2540; release in the sorting: 0.8.3+0.8.4.
+  *Closed 2026-12-23, fixed for KDE (the ruling on the class (d) items, reviews/design-d-items.md, item 17):* K82,
+      K98: the tooltip stays 300 ms after the pointer leaves, and within 2000 ms the next shows after 20 ms;
+      `timings.tooltip_linger_ms` and `tooltip_reshow_delay_ms` in `presets/kde.rs` (7a066f977), read by the three
+      connectors (gpui `mapping.rs`, `widgets/tooltip/host.rs`; egui `tooltip.rs`; iced `widgets/tooltip.rs`).
+      gpui's row "gpui-component's tooltips and ours do not know of each other" stays as it is. The row is class D.
+      What is left, the other desktops' times, stands in docs/todo.md as `[measure 0.8.4] (limits L175)`.
+
+### Closed items from Limits: Comments of the presets
+
+- [x] [measure 0.8.3] (limits L214) All builders, module text: A maximized or full-screen window is drawn as a
+      normal one. A window frame of our own would keep round corners and an outline when maximized. Crate:
+      native-theme, gpui; size M; checked: Sources to read: libadwaita `_window.scss` (maximized, tiled),
+      KWin's Breeze decoration, WinUI. The model asks for the state (`WindowState`), no preset answers;
+      release in the sorting: 0.8.3+0.8.4.
+  *Closed 2026-12-23, fixed for KDE in part (the ruling on the class (d) items, reviews/design-d-items.md, item
+      18):* K105, K106: a maximized window has no corners, line or shadow, a tiled one square corners with its line
+      and shadow; `WindowState`, `frame_maximized` and `title_bar_maximized` (180baafd2) and `chrome.tiled`, a
+      `TiledFrame` (613575e0f), in `presets/kde.rs`. No connector draws a top-level window's decoration. Left for
+      KDE: K107's full-screen window has no title bar, which the model cannot say yet; the ruling gives core a field
+      for it (item 18). The row is class D. What is left, the other desktops' frames, stands in docs/todo.md as
+      `[measure 0.8.4] (limits L214)`.
+
+- [x] [measure 0.8.3] (limits L218) All builders, module text: Reduced motion changes nothing. What each
+      platform does with "reduce" was not read. Crate: native-theme, connectors; size S; checked: Sources to
+      read: libadwaita, WinUI, Apple's guideline. Goes with the motion tokens, backlog.md 3815; release in the
+      sorting: 0.8.3+0.8.4+0.8.5.
+  *Closed 2026-12-23, fixed for KDE (the ruling on the class (d) items, reviews/design-d-items.md, item 19):* K109,
+      K110, built as the KDE specification §2.5 says: the reader reads `AnimationDurationFactor` 0 as
+      `MotionPreference::None` (test `only_a_zero_animation_factor_means_no_motion`), which sets every stated
+      transition to 0, and each connector animates nothing for a user who asked for less motion. One difference §2.5
+      decided knowingly: the busy bar's stripes stand still, where Breeze's go on (K56, K110); the ruling makes it a
+      known error and gives core and the three connectors its fix (item 19). The row is class D. What is left, the
+      other desktops' "reduce", stands in docs/todo.md as `[measure 0.8.4] (limits L218)`.
+
+### Closed items from Limits: Comments of the readers, watchers and icon code
+
+- [x] [measure 0.8.3] (limits L232) freedesktop.rs: An icon a theme has only as XPM is not found. Whether a
+      theme in use has such icons was not counted. Crate: native-theme; size S; checked: Run: count them in
+      the icon themes installed here (Breeze, Adwaita, Papirus and others); outside this task's reading
+      permission; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, nothing wrong for Breeze (the ruling on the class (d) items, reviews/design-d-items.md, item
+      20):* K137: breeze-icons 6.33.0 has no XPM file. The KDE specification §3.3 closed it: an icon theme that has
+      some gets them reported as not found, as today, and native-theme's README says so. The row is class F. What is
+      left, the count over the other installed icon themes, decides whether the loader learns XPM for the other
+      desktops' themes, 0.8.4's: it stands in docs/todo.md as `[measure 0.8.4] (limits L232)`.
 
 ## Post-1.0 / Deferred
 
@@ -4118,7 +4599,49 @@ platform (`native-theme/src/watch/`).
       presets state the pressed fill. button.body PRESSED in all 14 snapshots; gpui colors.rs
       `assign_secondary`. macos-monterey's checked fill is the entry at 5863
 
+- [x] [measure 0.8.3] (limits, 2026-12-22: Below scale 1 the names' ground and the line under them end)
+      egui-widgets, `date_picker`, the names' ground and line: Below scale 1 the names' ground and the line
+      under them end where the rule for the stroker puts them, which no measurement backs. KDE's ends were
+      measured at scales 1, 1.25, 2 and 3 (K242, K265, K269), never below 1. At exactly 1 the calendar follows
+      KDE's sum of the cells (`short_at_one`); at every other scale, below 1 too, it ends them half a pen
+      inside the table's right edge on the device pixel nearest (design-device-pixel-rules §1), which may be
+      one device pixel off KDE's there. Crate: egui; size S; checked: K265, K269 (scales measured); the test
+      `the_names_ground_and_line_end_where_kdes_do` at 0.75; release in the sorting: -. Entered for 0.8.3, the
+      KDE release: what a measurement must settle is settled before its release (the rationale's C14).
+      kde-more.md K334 (51a324c7c) measured the names' ground and line at 1, 1.25, 1.5 and 2, not below 1.
+  *Closed 2026-12-23, fixed (the ruling on scales below 1, part 2 §5, and its amendment 3):* 2a65f75fb: at 1 and
+      above the end is K334's (column j while j + 0.5 <= s × E), in place of `short_at_one` and the stroker's
+      rule; below 1 the row is Qt's layout of KDE's recorded cells (K382 to K387, K400), each cell's fill at
+      alpha 1 and its pen and line at alpha s on their device pixels, the table's span cut, and below 0.5 the
+      line on ceil(s × (top + 23)) − 1 (KF-2.1, KF-2.2). Tests `from_one_up_the_names_end_on_kdes_last_column`
+      (160 tables at 1 to 2), `below_one_the_names_row_lays_kdes_cells` (638 readings at 0.9 to 0.2, 250,024
+      columns), `below_half_the_line_lies_on_kdes_row` (72), `below_one_the_calendar_paints_the_names_layers`.
+      What is left: limits.md's rows of 2026-12-23 (the tie columns, class F and M). Since fd166c7f3 the pen
+      and the line are laid at the coverage Qt blends them at, c / 255 with c = trunc(255 × trunc(256 s) /
+      256), not at s (test `below_one_the_pen_and_line_blend_as_qts`), and since 193e595bb the line below 0.5
+      lies on ceil(s × (top + 23)) − 1 by KDE's table 167 high, which the calendar lays its rows at.
 
+- [x] [measure 0.8.3] (limits, 2026-12-23: Below scale 1 a seam column on a tie of Qt's doubles where both builds
+      of Qt agree) egui-widgets, `date_picker`, the names' ground and line: Below scale 1 a seam column on a tie
+      of Qt's doubles where both builds of Qt agree is not where the fused model puts it. In 23 readings (12
+      listed in limits.md's row, at 0.7 and 0.75) both builds give one ground share and the fused model another
+      (KF-1.4 in kde-measure/batch/f1f5-rows.md, to be numbered). A clean-room description of Qt's aliased fill
+      is being made; one port in native-theme follows, beside `indicator_passes`, and the calendar then calls
+      it. Crate: egui, native-theme; size M; checked: KF-1.4; the columns are `?` in the fixture of
+      `below_one_the_names_row_lays_kdes_cells`, not compared; release in the sorting: 0.8.3. Entered for
+      0.8.3, the KDE release: what a measurement must settle is settled before its release (the rationale's
+      C14).
+  *Closed 2026-12-23, fixed (the clean room's description of Qt's aliased fill, D10):* cd748f248 adds
+      `native_theme::qt_aliased_rect`, the port (all 93 vectors exact, the 16 unfused ones not returned, test
+      `every_vector_is_qts`); 8861ea2d4 fills each names' cell through it. Every tie column KDE read is exact
+      at KDE's table height, which the calendar lays its rows at below 1 where the probes read it (193e595bb,
+      `row_height`; at rows of 24 the review of round 2 found sixteen columns wrong, test
+      `the_rows_height_decides_kdes_tie_columns`): the 23 readings where both builds agree, the 26 where the
+      fused edge model gave PyPI's build's value, K387's six check cases and P21d's 0.3 296@0 column 88; the
+      fixture's 28 `?` tie columns hold the probes' readings, and P10's 108 readings at 0.5 and 0.75 are
+      added. Test `below_one_the_names_row_lays_kdes_cells`: 692 readings, 260,326 columns (before 638 and
+      250,024); with the edge model 31 columns wrong. What is left: limits.md's class M row of the scales and
+      the rows' heights below 1 the probes did not read.
 
 - [x] [measure 0.8.3] (limits, 2026-12-23: A side bar's right or middle press acts as a list's) iced's
       `SideBar`: A side bar's right or middle press acts as a list's: it chooses the row and gives the focus,

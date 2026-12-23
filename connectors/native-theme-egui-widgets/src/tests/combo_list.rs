@@ -324,3 +324,63 @@ fn the_list_is_framed_as_stated() -> TestResult {
     }
     Ok(())
 }
+
+/// kde-more.md K304 (M27): the picture of a disabled row is Qt's `Disabled` icon, the icon's
+/// ink in greys at half its alpha, whose farthest colour, a themed icon's full ink at rest, is
+/// #88898a on dark's #141618 and #929292 on light's #ffffff, within 1 a channel: a disabled
+/// [`combo_box::row`] given its picture in `list.item_icon(DISABLED)`'s ink, the greys the
+/// caller loads (`native_theme::icons::gray_icon`), draws it at that icon's opacity once,
+/// with egui's own fade of a disabled `Ui` not laid over it again.
+#[test]
+fn a_disabled_rows_picture_is_qts_disabled_icon() -> TestResult {
+    use super::pixels::Picture;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    for (scheme, context, ground, want) in [
+        (
+            egui::Theme::Dark,
+            ThemeContext::dark(),
+            [0x14, 0x16, 0x18],
+            [0x88, 0x89, 0x8a],
+        ),
+        (
+            egui::Theme::Light,
+            ThemeContext::light(),
+            [0xff; 3],
+            [0x92; 3],
+        ),
+    ] {
+        let r = theme.resolve(&context);
+        let ink = crate::reads::icon_ink(&r.list.item_icon(WidgetState::DISABLED))
+            .ok_or("kde-breeze states no disabled row icon's colour")?;
+        let ctx = installed(&theme);
+        ctx.set_theme(scheme);
+        let ground = egui::Color32::from_rgb(ground[0], ground[1], ground[2]);
+        let mut drawn = None;
+        let out = pass(&ctx, idle(), |ui| {
+            egui::Frame::new().fill(ground).show(ui, |ui| {
+                ui.add_enabled_ui(false, |ui| {
+                    let picture = egui::Image::new(egui::load::SizedTexture::new(
+                        egui::TextureId::default(),
+                        egui::vec2(16.0, 16.0),
+                    ))
+                    .tint(ink);
+                    drawn = Some(combo_box::row(ui, false, (picture, "Icon")));
+                });
+            });
+        });
+        let row = drawn.ok_or("the pass ran")?;
+        let image = rects(&out)
+            .into_iter()
+            .find(|s| s.brush.is_some() && row.rect.contains_rect(s.rect))
+            .ok_or("no picture in the row")?;
+        let got = Picture::of(&ctx, out.shapes).at(ground, image.rect.center());
+        let apart = [got.r(), got.g(), got.b()]
+            .iter()
+            .zip(want)
+            .map(|(a, b)| a.abs_diff(b))
+            .max()
+            .unwrap_or(u8::MAX);
+        assert!(apart <= 1, "{scheme:?}: the picture {got:?}, ink {ink:?}");
+    }
+    Ok(())
+}
