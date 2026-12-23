@@ -1930,8 +1930,8 @@ fn the_highlight_goes_with_the_pointer(cx: &mut TestAppContext) {
 /// S5 of the G9 review (`QMenu::keyPressEvent`): in a submenu, the key
 /// towards the next menu asks the bar for it on a row without a submenu,
 /// and the one back closes the submenu alone (K576); right to left Left
-/// and Right swap (not measured in a submenu; probe Q18's KQ-18.2 read the
-/// bar's titles alone).
+/// and Right swap (not measured in a submenu; K630 read the bar's titles
+/// alone).
 #[gpui::test]
 fn right_in_a_submenu_asks_for_the_bars_next_menu(base: &mut TestAppContext) {
     for rtl in [false, true] {
@@ -2901,8 +2901,8 @@ fn a_menu_closes_as_the_pointer_reaches_an_empty_title(cx: &mut TestAppContext) 
 /// With an element focused before, no key reaches the bar. A title lit by a
 /// click takes no key, with nothing focused too (K567). Right to left Left
 /// and Right swap, as the titles' order does: Right goes to the title right
-/// of it on the screen (probe Q18, draft row KQ-18.2, from a click-opened
-/// menu; from a hover-lit title not measured right to left).
+/// of it on the screen (K630, from a click-opened menu; from a hover-lit
+/// title not measured right to left).
 #[gpui::test]
 fn the_keys_on_a_lit_empty_title(cx: &mut TestAppContext) {
     let r = kde();
@@ -2985,13 +2985,13 @@ fn the_keys_on_a_lit_empty_title(cx: &mut TestAppContext) {
     }
 }
 
-/// Probe Q18 (draft rows KQ-18.6 to KQ-18.8, not yet numbered), nothing
+/// K634 to K636, nothing
 /// focused before, left to right and right to left: after Left from File's
 /// click-opened menu to Help's, Escape closes it, nothing lit, and the bar
 /// keeps the focus idle: Left, Right, Down and Enter open nothing. View lit
 /// by a click then takes the keys: Down and Enter do nothing, Right and
 /// Left open the menu after and before it with its first row highlighted
-/// (Right the title right of it on the screen, KQ-18.2), Escape lets View
+/// (Right the title right of it on the screen, K630), Escape lets View
 /// go. Two clicks on File with the bar focused open and close its menu, and
 /// the bar keeps the focus: a click on View then takes Right again.
 #[gpui::test]
@@ -3156,7 +3156,7 @@ fn mirrored(key: &'static str, rtl: bool) -> &'static str {
 /// open; Right again opens Help's menu, its first row highlighted, and
 /// Right again File's, wrapping; Left goes round the other way, View lit in
 /// its turn. Right to left the two keys swap, as the titles' order does
-/// (probe Q18, draft row KQ-18.2: Right to the title right of it on the
+/// (K630: Right to the title right of it on the
 /// screen, wrapping, the empty one lit in its turn).
 #[gpui::test]
 fn the_arrows_walk_the_titles_and_light_the_empty_one(cx: &mut TestAppContext) {

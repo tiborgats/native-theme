@@ -2704,8 +2704,8 @@ impl BarMenu {
 /// gives the bar the focus, which Escape then leaves with it, idle: no key
 /// opens a menu, but a title a click lights then takes Left and Right as
 /// one lit by the pointer, and so it does after two clicks on a title with
-/// the bar focused (probe Q18, draft rows KQ-18.6 to KQ-18.8). Right to
-/// left Right goes to the title right of it on the screen (KQ-18.2).
+/// the bar focused (kde-more.md K634 to K636). Right to left Right goes to
+/// the title right of it on the screen (K630).
 ///
 /// A menu built from a `gpui::Menu` ([`MenuBar::new`]) cannot say that a
 /// row is checkable and off, so it shows a box only on checked rows; give a
@@ -2842,8 +2842,7 @@ impl MenuBar {
         }
         // The bar's own focus came from a menu: the focus before it stays
         // the one handed back, or the bar's own where none was (a second
-        // click on the title leaves the bar holding it, probe Q18, draft
-        // row KQ-18.8).
+        // click on the title leaves the bar holding it, K636).
         if self.open.is_none() {
             if !self.focus.is_focused(window) {
                 self.restore = window.focused(cx);
@@ -2919,8 +2918,7 @@ impl MenuBar {
     /// Opens the menu next to `from`, wrapping. With nothing focused before
     /// the menus opened, the bar takes the focus to be handed back: after
     /// such a step Escape leaves the bar holding it, idle, and a title a
-    /// click lights then takes the bar's keys (probe Q18, draft rows
-    /// KQ-18.1, KQ-18.6, KQ-18.7).
+    /// click lights then takes the bar's keys (K629, K634, K635).
     fn step(&mut self, from: usize, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
         if self.restore.is_none() {
             self.restore = Some(self.focus.clone());
