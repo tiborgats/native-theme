@@ -7602,8 +7602,8 @@ fn list_with_bars(
     let pressed = state.downgrade();
     // Any key the List receives with the focus, a lone modifier pressed too,
     // ends the wait a press started (`support::end_list_wait`, kde-more.md
-    // K363); a modifier let go of, as after a Control+click, does not: a
-    // release is not measured.
+    // K363); a modifier let go of, as after a Control+click, does not
+    // (probe G4, KG-4.1: 5 of 5 releases left the wait running).
     let (typed, typed_alone) = (state.downgrade(), state.downgrade());
     let (focus, alone_focus) = (state.focus_handle(cx), state.focus_handle(cx));
     let held = std::rc::Rc::new(std::cell::Cell::new(gpui::Modifiers::none()));
@@ -7634,8 +7634,9 @@ fn list_with_bars(
         // K381), where the List clears its selection
         // (`ListState::on_action_cancel`); the delegate keeps it
         // (`SampleListDelegate::escaping`), and Escape goes on to what holds
-        // the List, as the List lets it: a dialog round it closes. Escape on
-        // a view inside a dialog is not measured on KDE.
+        // the List, as the List lets it: a dialog round it closes, as KDE's
+        // does (probe G5, KG-5.1: 27 of 27, the current row and the
+        // selection kept).
         .capture_action(move |_: &gpui_base::actions::Cancel, window, cx| {
             if !escape_focus.contains_focused(window, cx) {
                 return;

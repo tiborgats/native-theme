@@ -2683,38 +2683,48 @@ fn rows_build(
     width: Pixels,
     kept: Rc<RefCell<Option<PartedState>>>,
 ) -> Build {
-    Box::new(move |window, cx| {
-        let parts = TableParts::of(cx, gpui_component::Size::default());
-        let source_parts = parts.clone();
-        let state = window.use_keyed_state("rows", cx, |window, cx| {
-            let source = PartedThree {
-                parts: source_parts,
-                sorted: false,
-                selected: None,
-                weights: Rc::default(),
-                disabled,
-                rows,
-            };
-            TableMirror::state(source, window, cx)
-        });
-        *kept.borrow_mut() = Some(state.clone());
-        let table = TableMirror::data_table(&state, cx);
-        let after = window
-            .use_keyed_state("after", cx, |_, cx| cx.focus_handle())
-            .read(cx)
-            .clone();
-        div()
-            .w(width)
-            .h(height)
-            .child(TablePlace::new(&state, &parts, table, cx))
-            .child(
-                div()
-                    .absolute()
-                    .size(px(1.))
-                    .track_focus(&after.tab_stop(true)),
-            )
-            .into_any_element()
-    })
+    Box::new(move |window, cx| rows_element(disabled, (rows, height), width, &kept, window, cx))
+}
+
+/// What [`rows_build`] draws, in any element's window.
+fn rows_element(
+    disabled: Option<usize>,
+    (rows, height): (Option<usize>, Pixels),
+    width: Pixels,
+    kept: &Rc<RefCell<Option<PartedState>>>,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let parts = TableParts::of(cx, gpui_component::Size::default());
+    let source_parts = parts.clone();
+    let state = window.use_keyed_state("rows", cx, |window, cx| {
+        let source = PartedThree {
+            parts: source_parts,
+            sorted: false,
+            selected: None,
+            weights: Rc::default(),
+            disabled,
+            rows,
+        };
+        TableMirror::state(source, window, cx)
+    });
+    *kept.borrow_mut() = Some(state.clone());
+    let table = TableMirror::data_table(&state, cx);
+    let after = window
+        .use_keyed_state("after", cx, |_, cx| cx.focus_handle())
+        .read(cx)
+        .clone();
+    div()
+        .w(width)
+        .h(height)
+        .child(TablePlace::new(&state, &parts, table, cx))
+        .child(
+            div()
+                .absolute()
+                .size(px(1.))
+                .track_focus(&after.tab_stop(true)),
+        )
+        .into_any_element()
 }
 
 /// What a row table shows: its current cell, its selection and whether
@@ -3350,6 +3360,70 @@ fn escape_changes_nothing_in_a_focused_table(base: &mut TestAppContext) {
                 cx.update(|window, cx| state.read(cx).focus_handle(cx).is_focused(window));
             assert!(focused, "cells {cells}: Escape {time} kept the focus");
         }
+    }
+}
+
+/// Probe G5 (KG-5.1, 27 of 27): Escape on a focused table inside a dialog,
+/// a row or a cell selected, closes the dialog, its current cell and its
+/// selection as they were (K381), where the mirror kept Escape from
+/// component's table, which clears the selection, and so from the dialog.
+#[gpui::test]
+fn escape_on_a_table_in_a_dialog_closes_the_dialog(base: &mut TestAppContext) {
+    use crate::widgets::{Shown, open_dialog};
+    use gpui_component::table::TableSelection::{Cell as Chosen, Row};
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    for (cells, selected) in [(false, Row(2)), (true, Chosen(2, 1))] {
+        let mut app = base.clone();
+        let applied = app.update(|cx| {
+            gpui_component::init(cx);
+            gpui_base::LayoutDirection::Ltr.set_global(cx);
+            crate::apply(&r, cx)
+        });
+        assert_eq!(applied, Ok(()), "the theme maps");
+        let handle = app.add_window(|window, cx| {
+            let page = cx.new(|_| Harness {
+                build: Box::new(|_, _| div().into_any_element()),
+            });
+            gpui_component::Root::new(page, window, cx)
+        });
+        let cx = &mut VisualTestContext::from_window(handle.into(), &app);
+        cx.simulate_resize(gpui::size(px(1000.), px(800.)));
+        redraw(cx);
+        let held: Rc<RefCell<Option<PartedState>>> = Rc::default();
+        let closed = Rc::new(Cell::new(false));
+        let shown = cx.update(|window, cx| {
+            let (held, closed) = (held.clone(), closed.clone());
+            open_dialog(window, cx, move |dialog, window, cx| {
+                let closed = closed.clone();
+                let rows = (Some(12), px(200.));
+                dialog
+                    .title("Title")
+                    .child(rows_element(None, rows, px(400.), &held, window, cx))
+                    .on_close(move |_, _| closed.set(true))
+            })
+        });
+        assert!(matches!(shown, Shown::Ours), "the crate's dialog");
+        cx.run_until_parked();
+        redraw(cx);
+        let state = held.borrow().clone().expect("the table was drawn");
+        state.update(cx, |table, _| table.cell_selectable = cells);
+        redraw(cx);
+        let at = centre(bounds(cx, parted_cell(2, 1)));
+        cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+        redraw(cx);
+        let before = shown_rows(cx, &state);
+        assert_eq!(
+            (before.0, before.1),
+            (Some((2, 1)), selected),
+            "cells {cells}"
+        );
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        redraw(cx);
+        assert!(closed.get(), "cells {cells}: Escape closed the dialog");
+        let after = cx.update(|_, cx| state.read(cx).selection());
+        assert_eq!(after, selected, "cells {cells}: the selection kept");
     }
 }
 

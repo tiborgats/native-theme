@@ -310,6 +310,9 @@ struct OnCurrent {
     /// Whether the table selects anything.
     chosen: Rc<dyn Fn(&App) -> bool>,
     focus: FocusHandle,
+    /// A node of the room's beside the table, which Escape is passed on
+    /// from to what holds the room, past component's table.
+    beside: FocusHandle,
 }
 
 /// A [`TablePlace`]'s table drawn at a scale.
@@ -379,6 +382,7 @@ impl TablePlace {
                         .is_some_and(|table| table.read(cx).selection() != TableSelection::None)
                 }),
                 focus: table_state.focus_handle(cx),
+                beside: cx.focus_handle(),
             }
         });
         let (ends, row_selected) = if moves {
@@ -463,7 +467,9 @@ impl TablePlace {
 /// the table the focus. Escape changes neither the current cell nor the
 /// selection, and the table keeps the focus, as KDE's views do
 /// (kde-more.md K381), where component's table clears its selection
-/// (`TableState::action_cancel`); with nothing selected it goes on as
+/// (`TableState::action_cancel`) and keeps the key: it is passed on to what
+/// holds the room from a node beside the table, so a dialog round it
+/// closes (probe G5, KG-5.1: 27 of 27); with nothing selected it goes on as
 /// component lets it.
 fn current_keys(room: gpui::Div, current: OnCurrent) -> gpui::Div {
     use gpui_base::actions::{
@@ -476,13 +482,17 @@ fn current_keys(room: gpui::Div, current: OnCurrent) -> gpui::Div {
         focus,
         typed,
         chosen,
+        beside,
         ..
     } = current;
     let pressed_focus = focus.clone();
     let cancel_focus = focus.clone();
+    // Escape passed on from beside the table, which the room lets go.
+    let (passing, pass_from) = (Rc::new(Cell::new(false)), beside.clone());
     // Any key the table receives with the focus, a lone modifier pressed
     // too, ends the wait a press started (kde-more.md K363); a modifier let
-    // go of, as after a Control+click, does not: a release is not measured.
+    // go of, as after a Control+click, does not (probe G4, KG-4.1: 5 of 5
+    // releases left the wait running).
     let (typed_focus, typed_alone) = (focus.clone(), typed.clone());
     let changed_focus = focus.clone();
     let held = Rc::new(Cell::new(gpui::Modifiers::none()));
@@ -524,9 +534,14 @@ fn current_keys(room: gpui::Div, current: OnCurrent) -> gpui::Div {
         .capture_action(move |_: &SelectPageUp, window, cx| page_up(window, cx))
         .capture_action(move |_: &SelectPageDown, window, cx| page_down(window, cx))
         .capture_action(move |_: &Cancel, window, cx| {
-            if cancel_focus.is_focused(window) && chosen(cx) {
-                cx.stop_propagation();
+            if passing.get() || !cancel_focus.is_focused(window) || !chosen(cx) {
+                return;
             }
+            passing.set(true);
+            pass_from.dispatch_action(&Cancel, window, cx);
+            passing.set(false);
+            // After the dispatch, which starts with the propagation on.
+            cx.stop_propagation();
         })
         .capture_key_down(move |event: &KeyDownEvent, window, cx| {
             // A Tab ends the wait where the table keeps the focus
@@ -557,6 +572,7 @@ fn current_keys(room: gpui::Div, current: OnCurrent) -> gpui::Div {
                 pressed_focus.focus(window, cx);
             }
         })
+        .child(div().absolute().size_0().track_focus(&beside))
 }
 
 /// Whether `now` holds a modifier `before` did not: a modifier pressed, not
