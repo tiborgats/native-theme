@@ -5864,15 +5864,19 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       platform does with "reduce" was not read. Crate: native-theme, connectors; size S; checked: Sources to
       read: libadwaita, WinUI, Apple's guideline. Goes with the motion tokens, backlog.md 3815; release in the
       sorting: 0.8.3+0.8.4+0.8.5.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: A plain list's hovered line at its rounded corners)
-      presets/kde/tests.rs, `a_hovered_disabled_row_shows_k275_s_pixels`: K306's list readings #e5e7e9
-      (light, at (5, 95)) and #1d2124 (dark, at (5, 76) and (4, 77)) are corner pixels of the rounded hover
-      box, the brush over 165 or 166 of 255 of the pixel and the pen over 223 or 220 (KH-4.1). The straight
-      sides are laid exactly (the test); at a corner Qt's pixel is not one layer of the pen's coverage by the
-      straight sides' 8-bit arithmetic (KH-4.1: the 67 pen steps of 186 it misses are all at the corners),
-      and no test asserts a corner pixel. Clean room: Qt's compositing, whose description is to settle it.
-      Crate: native-theme; size S; checked: KH-4.1 (`out_h4_list_{dark,light}_x1.txt`, `out_h4_fit.txt`);
-      release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (limits, 2026-12-23: A plain list's hovered line at its rounded corners) the
+      connectors' rounded edges: K306's list readings #e5e7e9 (light, at (5, 95)) and #1d2124 (dark, at
+      (5, 76) and (4, 77)) are corner pixels of the rounded hover box (KH-4.1). Qt's thin line drawer cuts a
+      corner's curve into straight pieces and composites each on its own, so a pixel two pieces meet takes
+      two passes in 8-bit steps (220 then 23 at (5, 95), 25 then 216 at (5, 76)), not one at the pen's
+      coverage: the clean room's description of Qt 6.12.1's compositing, Appendix A, gives all 328 pen pixels
+      of probe H4 (a). The core states the colours and lays the straight sides exactly through Qt's kernel
+      (presets/kde/tests.rs, `a_hovered_disabled_row_shows_k275_s_pixels`); each connector's renderer draws
+      the corner pixels. Goes with limits.md's rows "On `tiny-skia` the pixels a box's edge crosses are
+      covered in quarters" (iced's cover cells) and "A part a toolkit's own widget draws ends its fill where
+      the toolkit does" (gpui's and egui's rounded edges). Crate: gpui, egui, iced; size with those rows;
+      checked: KH-4.1 (`out_h4_list_{dark,light}_x1.txt`, `out_h4_fit.txt`), the description's section 4
+      and Appendix A; release in the sorting: 0.8.3.
 ### Limits: Comments of the readers, watchers and icon code
 
 - [ ] [measure 0.8.4] (limits L230) macos.rs, colours: A pattern colour cannot be converted. Whether any
