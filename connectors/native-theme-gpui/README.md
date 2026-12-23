@@ -1045,7 +1045,11 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   application's own round the table in its box. Right to left the mirror resizes a column from its left edge,
   pins a column fixed at the start at the right, and its `TableParts` draw a
   section's separator at its left edge and its content one pixel right of
-  its column, as Breeze does; Home and End move to the first and the last
+  its column, as Breeze does, and the empty area's on the column past its
+  edge against the sections (KG-10.1); below scale 1 a section's separator
+  is drawn at every scale, where KDE's clip leaves it out at some, which
+  depend on the section's logical place that gpui's layout rounds away
+  (KG-10.1: 4 of 12 readings); Home and End move to the first and the last
   column, at the right and the left. Left to right `TablePlace` ends the
   rows at the last column only where the theme says so
   (`list.rows_end_at_last_column`), else the table takes the room; right to

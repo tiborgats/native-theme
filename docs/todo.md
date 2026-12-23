@@ -6052,6 +6052,15 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       gpui; size -; checked: gpui 0.3.0 and GPUI Fast 0.1.23 `Window::paint_glyph`, `SUBPIXEL_VARIANTS_Y`;
       the test `below_one_gpui_places_a_glyph_on_a_whole_device_row`; release in the sorting: -. `[toolkit]`:
       class U with no release, what was tried and what stopped it being the row's own (the rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-23: Below 1 the line between two header sections is drawn at every scale,
+      where KDE leaves it out at some) gpui's tables right to left below 1: KDE draws a section's separator
+      on floor(s × c) only where the fraction of s × c is below one half, c the section's rect's logical
+      left edge in the window (KG-10.1: absent in 4 of 12 readings, 0.5 and 0.75 with the header at x 10,
+      0.8 and 0.9 at 13); gpui rounds every stated length to device pixels before layout, so the logical
+      place is lost and the line is drawn at every scale. Crate: gpui; size -; checked: gpui 0.3.0
+      `taffy.rs`; the tests `the_header_separators_lie_as_breezes_in_both_directions`,
+      `right_to_left_the_header_lines_are_kg_10_1s`; release in the sorting: -. `[toolkit]`: class U with no
+      release, what was tried and what stopped it being the row's own (the rationale's C13).
 
 ### Showcase exceptions: the parity groups
 

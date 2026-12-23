@@ -1037,27 +1037,29 @@ pub(super) fn thin_share(colour: Hsla, width: f32, scale: f32) -> Hsla {
     thin_pen(0.0, 0.0, width, scale).map_or(colour, |pen| pen.colour(colour))
 }
 
-/// Below scale 1, right to left, the device column a section's separator
-/// lies on in its whole box `whole`, as `QHeaderView` draws it under Breeze:
-/// at the section's rect, one logical pixel right of its place, a pen on
-/// floor(s × c), c that rect's left edge, clipped to the rect snapped to
-/// device pixels, so drawn only where the fraction of s × c is below one
-/// half (probe G10, KG-10.1: 14 of 14 readings at 1 to 0.5; the ruling on
-/// scales below 1, its fourth amendment). gpui lays the box on a whole
-/// device pixel, so c's fraction is the scale's: a line at 0.4 and below,
-/// none from 0.5 up. `None` where there is none.
-pub(super) fn rtl_section_line(whole: Bounds<Pixels>, scale: f32) -> Option<Bounds<Pixels>> {
+/// Where its pen is thinner than a device pixel, right to left, the device
+/// column a section's separator lies on in its whole box `whole`, as
+/// `QHeaderView` draws it under Breeze: at the section's rect, one logical
+/// pixel right of its place, a pen on floor(s × c), c that rect's left
+/// edge (probe G10, KG-10.1; the ruling on scales below 1, its fourth
+/// amendment). KDE clips the pen to the rect snapped to device pixels, so
+/// draws it only where the fraction of s × c is below one half, the
+/// section's logical place deciding: 8 of KG-10.1's 12 readings below 1
+/// (none at 0.5 and 0.75 with the table at window x 10, at 0.8 and 0.9 at
+/// 13). gpui rounds every length to device pixels before it lays the box
+/// out (gpui 0.3.0 `taffy.rs`, "Pre-layout metric snapping"), so that place
+/// is not known to it: the line is drawn at every scale, on floor(s × c)
+/// from gpui's whole device pixel, the section's first device column
+/// (limits, 'gpui's tables right to left below 1, a section's separator').
+pub(super) fn rtl_section_line(whole: Bounds<Pixels>, scale: f32) -> Bounds<Pixels> {
     let s = device_scale(scale);
     let left = (s * f64::from(f32::from(whole.left()))).round();
-    let at = left + s * f64::from(RTL_SECTION_SHIFT);
-    if at - at.floor() >= 0.5 {
-        return None;
-    }
+    let at = (left + s * f64::from(RTL_SECTION_SHIFT)).floor();
     let x = |device: f64| px((device / s) as f32);
-    Some(Bounds::from_corners(
-        gpui::point(x(at.floor()), whole.top()),
-        gpui::point(x(at.floor() + 1.0), whole.bottom()),
-    ))
+    Bounds::from_corners(
+        gpui::point(x(at), whole.top()),
+        gpui::point(x(at + 1.0), whole.bottom()),
+    )
 }
 
 /// The grid's line down a cell's whole box `whole`, on its last logical
@@ -1454,13 +1456,12 @@ impl RenderOnce for HeadCell {
             .filter(|_| !self.last)
             .map(|(fill, width)| {
                 let fill = thin_share(fill, f32::from(width), scale);
-                if rtl && scale < 1.0 {
+                if rtl && thin_pen(0.0, 0.0, f32::from(width), scale).is_some() {
                     return canvas(
                         |_, _, _| {},
                         move |bounds, (), window, _| {
-                            if let Some(line) = rtl_section_line(bounds, window.scale_factor()) {
-                                window.paint_quad(gpui::fill(line, fill));
-                            }
+                            let line = rtl_section_line(bounds, window.scale_factor());
+                            window.paint_quad(gpui::fill(line, fill));
                         },
                     )
                     .absolute()

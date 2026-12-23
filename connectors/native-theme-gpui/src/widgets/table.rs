@@ -666,12 +666,22 @@ impl RenderOnce for TablePlace {
                             }
                             let fill =
                                 super::table_parts::thin_share(fill, f32::from(width), scale);
-                            let width = width.max(px(1.0 / scale));
+                            // Right to left `QHeaderView` lays the empty
+                            // area's rect one pixel wider, its sections one
+                            // pixel right, and Breeze's aliased line lies at
+                            // its last column, centred on the area's edge
+                            // against the sections: column 71 of the probe's
+                            // header at 1, device columns 141 and 142 at 2
+                            // (probe G10, KG-10.1), on floor(s × x) below 1.
                             let left = if rtl {
-                                f32::from(bounds.right()) - f32::from(width)
+                                let s = super::frame::device_scale(scale);
+                                let edge = (s * f64::from(f32::from(bounds.right()))).round();
+                                let half = (s * f64::from(f32::from(width)) / 2.0).floor();
+                                ((edge - half) / s) as f32
                             } else {
                                 f32::from(bounds.left())
                             };
+                            let width = width.max(px(1.0 / scale));
                             let line = Bounds::new(
                                 gpui::point(px(left), bounds.top()),
                                 gpui::size(width, bounds.size.height),
@@ -687,7 +697,11 @@ impl RenderOnce for TablePlace {
                     .relative()
                     .size_full()
                     .children(rest.map(|rest| rest.size_full()))
-                    .children(separator)
+                    .children(separator.map(|line| {
+                        // Over the header's sections, which are painted in
+                        // layers of their own.
+                        Layered::new(div().absolute().inset_0().child(line))
+                    }))
                     .into_any_element()
             }
             // component's header row: its fill and its line below
@@ -741,7 +755,9 @@ impl RenderOnce for TablePlace {
                 if !placed {
                     room.child(boxed)
                 } else if rtl {
-                    room.child(empty).child(boxed)
+                    // Laid at the left but painted after the box: its line
+                    // lies on the box's first column (KG-10.1).
+                    room.flex_row_reverse().child(boxed).child(empty)
                 } else {
                     room.child(boxed).child(empty)
                 }

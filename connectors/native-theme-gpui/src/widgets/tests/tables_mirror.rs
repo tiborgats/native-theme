@@ -382,12 +382,14 @@ fn left_to_right_a_columns_told_index_is_its_own(cx: &mut TestAppContext) {
 /// edge against them, unclipped. Left to right a section's on its last
 /// column, the empty area's on its first (x 101 and 199 in the probe's
 /// header: no double line after the last section). Right to left the
-/// empty area's on its last column, and a section's on its rect one pixel
-/// right of its place clipped to that rect, so below 1 drawn on floor(s ×
-/// c) only where the fraction of s × c is below one half: on gpui's whole
-/// device pixels at 0.4 and 0.3, at none of 0.75 and 0.5. Below 1 each at the
-/// scale's share of its colour, the empty area's too (review 15, M3: it was
-/// drawn whole).
+/// empty area's on the column past its edge against the sections, as
+/// `QHeaderView` lays its rect one pixel wider, and a section's on its rect
+/// one pixel
+/// right of its place, below 1 on the section's first device column at
+/// every scale, where KDE's clip leaves it out at some (limits, 'gpui's
+/// tables right to left below 1, a section's separator'). Below 1 each at
+/// the scale's share of its colour, the empty area's too (review 15, M3:
+/// it was drawn whole).
 #[gpui::test]
 fn the_header_separators_lie_as_breezes_in_both_directions(base: &mut TestAppContext) {
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
@@ -413,7 +415,7 @@ fn the_header_separators_lie_as_breezes_in_both_directions(base: &mut TestAppCon
             let device = |x: Pixels| (f32::from(x) * scale).round();
             let share = if scale < 1.0 { scale } else { 1.0 };
             let mut want = vec![if rtl {
-                device(area.right()) - 1.0
+                device(area.right())
             } else {
                 device(area.left())
             }];
@@ -422,7 +424,7 @@ fn the_header_separators_lie_as_breezes_in_both_directions(base: &mut TestAppCon
                     want.push(device(head.right()) - 1.0);
                 } else if scale >= 1.0 {
                     want.push(device(head.left()) + scale);
-                } else if scale < 0.5 {
+                } else {
                     want.push(device(head.left()));
                 }
             }
@@ -458,6 +460,138 @@ fn the_header_separators_lie_as_breezes_in_both_directions(base: &mut TestAppCon
             }
         }
     }
+}
+
+/// Probe G10's header (KG-10.1): two sections, 102 and 97 wide, in a header
+/// 260 wide at window x 10.
+struct GTen {
+    parts: TableParts,
+}
+
+impl TableSource for GTen {
+    fn columns_count(&self, _: &App) -> usize {
+        2
+    }
+
+    fn rows_count(&self, _: &App) -> usize {
+        1
+    }
+
+    fn column(&self, col_ix: usize, _: &App) -> Column {
+        let width = if col_ix == 0 { 102. } else { 97. };
+        Column::new(format!("g{col_ix}"), format!("Section {col_ix}")).width(px(width))
+    }
+
+    fn render_header(
+        &mut self,
+        _: &mut Window,
+        _: &mut TableCx<'_, Self>,
+    ) -> gpui::Stateful<gpui::Div> {
+        self.parts.header(div().id("header"))
+    }
+
+    fn render_th(
+        &mut self,
+        col_ix: usize,
+        _: &mut Window,
+        _: &mut TableCx<'_, Self>,
+    ) -> impl IntoElement {
+        self.parts
+            .head_cell(col_ix, div().child(format!("Section {col_ix}")))
+            .last(col_ix == 1)
+    }
+
+    fn render_td(
+        &mut self,
+        _: usize,
+        col_ix: usize,
+        _: &mut Window,
+        _: &mut TableCx<'_, Self>,
+    ) -> impl IntoElement {
+        self.parts
+            .cell(div().size_full().child(format!("{col_ix}")), false)
+    }
+}
+
+/// Probe G10, KG-10.1, at scale 1, by the probe's own figures: right to
+/// left, sections 102 and 97 wide in a header 260 wide at window x 10, the
+/// empty area's line on column 71 and the line between the sections on
+/// column 169, and none other.
+#[gpui::test]
+fn right_to_left_the_header_lines_are_kg_10_1s(cx: &mut TestAppContext) {
+    cx.update(|cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |window, cx| {
+            let parts = TableParts::of(cx, gpui_component::Size::default());
+            let source_parts = parts.clone();
+            let state = window.use_keyed_state("g-ten", cx, |window, cx| {
+                TableMirror::state(
+                    GTen {
+                        parts: source_parts,
+                    },
+                    window,
+                    cx,
+                )
+            });
+            let table = TableMirror::data_table(&state, cx);
+            let place = TablePlace::new(&state, &parts, table, cx).bordered(false);
+            div()
+                .pl(px(10.))
+                .child(
+                    div()
+                        .debug_selector(|| ROOM.into())
+                        .w(px(260.))
+                        .h(px(200.))
+                        .child(TableLayer::new(place)),
+                )
+                .into_any_element()
+        }),
+    );
+    cx.simulate_scale_factor_change(1.0);
+    redraw(cx);
+    redraw(cx);
+    let room = bounds(cx, ROOM);
+    assert_eq!(
+        (room.left(), room.size.width),
+        (px(10.), px(260.)),
+        "the header's place"
+    );
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let Ok(Some(separator)) = crate::fill_of(
+        &r.list.header_separator(table_at(WidgetState::NONE)),
+        "list.header_separator",
+    ) else {
+        panic!("kde-breeze states the header's separator");
+    };
+    let middle = (room.top() + px(5.)).scale(1.0);
+    let mut got: Vec<f32> = cx.update(|window, _| {
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| q.bounds.top() <= middle && q.bounds.bottom() >= middle)
+            .filter(|q| q.bounds.size.height > q.bounds.size.width)
+            .filter_map(|q| {
+                let c = q.background.as_solid()?;
+                ((c.h, c.s, c.l) == (separator.h, separator.s, separator.l))
+                    .then_some(q.bounds.left().0.round())
+            })
+            .collect()
+    });
+    got.sort_by(f32::total_cmp);
+    assert_eq!(got, [71., 169.], "the lines' columns");
+    // Nothing is painted over the empty area's line, which lies on the
+    // first column of the box beside it.
+    let last = cx.update(|window, _| {
+        let at = gpui::point(px(71.5), room.top() + px(5.)).scale(1.0);
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| q.bounds.contains(&at))
+            .filter_map(|q| q.background.as_solid())
+            .filter(|c| c.a > 0.0)
+            .last()
+    });
+    assert_eq!(last, Some(separator), "the line on top");
 }
 
 /// The ruling's test 1 (K246): right to left in a room wider than the
@@ -2376,10 +2510,13 @@ fn right_to_left_a_header_section_is_mirrored_one_pixel_in(base: &mut TestAppCon
         Vec::<Pixels>::new(),
         "a separator on the last column"
     );
+    // Centred on the area's edge against the sections (KG-10.1), so half
+    // past it at the window's scale 2.
     let area = bounds(cx, "native-table-place-rest");
+    let reach = Bounds::from_corners(area.origin, point(area.right() + width, area.bottom()));
     assert_eq!(
-        lines_in(cx, area, title.center().y, separator),
-        vec![area.right() - width],
+        lines_in(cx, reach, title.center().y, separator),
+        vec![area.right() - width / 2.],
         "the empty area's separator"
     );
     assert_eq!(
