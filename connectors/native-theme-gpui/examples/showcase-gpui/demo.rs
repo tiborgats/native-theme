@@ -7608,9 +7608,23 @@ fn list_with_bars(
     let (focus, alone_focus) = (state.focus_handle(cx), state.focus_handle(cx));
     let held = std::rc::Rc::new(std::cell::Cell::new(gpui::Modifiers::none()));
     let pressed_held = held.clone();
+    // Painted after the List, whose layout has then clamped its scroll: a
+    // scroll since the wait last saw it ends the wait
+    // (`support::list_drawn`).
+    let drawn = state.downgrade();
+    let seen = gpui::canvas(
+        |_, _, _| {},
+        move |_, (), window, cx| {
+            let scale = window.scale_factor();
+            let _ = drawn.update(cx, |list, _| crate::support::list_drawn(list, scale));
+        },
+    )
+    .absolute()
+    .size_0();
     div()
         .size_full()
         .child(bars)
+        .child(seen)
         .capture_key_down(move |event: &gpui::KeyDownEvent, window, cx| {
             // Tab and Shift+Tab take the focus out of the List, the
             // window's keys, not the List's; Ctrl+Tab is the List's.

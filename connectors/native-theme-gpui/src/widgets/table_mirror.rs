@@ -479,9 +479,8 @@ pub struct TableMirror<S: TableSource> {
 struct Wait {
     /// The timer that ends it; dropped, it ends nothing.
     _end: gpui::Task<()>,
-    /// The table's scroll offsets it last saw drawn, none until the frame
-    /// after a change of the rows.
-    seen: Option<gpui::Point<Pixels>>,
+    /// The table's scroll offsets it last saw drawn.
+    seen: super::ScrollSeen,
 }
 
 impl<S: TableSource> TableMirror<S> {
@@ -620,7 +619,7 @@ impl<S: TableSource> TableMirror<S> {
             .native_theme()
             .and_then(|theme| theme.resolved(cx))
             .and_then(|r| r.timings.double_click_ms);
-        let seen = Self::offsets(table);
+        let seen = super::ScrollSeen::at(Self::offsets(table));
         table.delegate_mut().wait = interval.map(|ms| Wait {
             _end: cx.spawn(async move |table, cx| {
                 let interval = std::time::Duration::from_millis(u64::from(ms));
@@ -663,32 +662,22 @@ impl<S: TableSource> TableMirror<S> {
     /// inserted or removed during the wait do not end it).
     fn rows_changed(table: &mut TableState<Self>) {
         if let Some(wait) = table.delegate_mut().wait.as_mut() {
-            wait.seen = None;
+            wait.seen.forget();
         }
     }
 
     /// The table drawn at `scale`, its [`super::TablePlace`] painted: a
-    /// scroll since the wait last saw it drawn, by the wheel, a scroll bar
-    /// or the application, ends the wait with no scroll at its end
-    /// (kde-more.md K362; a scroll put back before the next frame is not
-    /// seen). A scroll is a move of half a device pixel or more: a press on
-    /// a scroll bar's handle that does not move it sets the offset again
-    /// from the handle's place, a few bits off, and ends nothing (K363).
+    /// scroll since the wait last saw it drawn ends the wait with no scroll
+    /// at its end ([`super::ScrollSeen::drawn`]).
     pub(super) fn drawn_scrolled(table: &mut TableState<Self>, scale: f32) {
         let now = Self::offsets(table);
-        let Some(wait) = table.delegate_mut().wait.as_mut() else {
-            return;
-        };
-        let moved = |seen: gpui::Point<Pixels>| {
-            now.is_none_or(|now| {
-                let off = |a: Pixels, b: Pixels| (f32::from(a) - f32::from(b)).abs() * scale >= 0.5;
-                off(now.x, seen.x) || off(now.y, seen.y)
-            })
-        };
-        match wait.seen {
-            Some(seen) if moved(seen) => table.delegate_mut().wait = None,
-            Some(_) => {}
-            None => wait.seen = now,
+        let scrolled = table
+            .delegate_mut()
+            .wait
+            .as_mut()
+            .is_some_and(|wait| wait.seen.drawn(now, scale));
+        if scrolled {
+            table.delegate_mut().wait = None;
         }
     }
 

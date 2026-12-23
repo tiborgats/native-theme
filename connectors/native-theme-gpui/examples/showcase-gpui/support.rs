@@ -1806,9 +1806,9 @@ pub(crate) struct SampleListDelegate {
     #[cfg(feature = "widgets")]
     pub(crate) current: native_theme_gpui::widgets::CurrentItem,
     /// The wait a press on an enabled row started (`start_list_wait`): its
-    /// timer, and the List's scroll offset at the press.
+    /// timer, and the List's scroll it saw drawn last (`list_drawn`).
     #[cfg(feature = "widgets")]
-    pub(crate) wait: Option<(gpui::Task<()>, gpui::Point<gpui::Pixels>)>,
+    pub(crate) wait: Option<(gpui::Task<()>, native_theme_gpui::widgets::ScrollSeen)>,
     /// Escape on the focused List with a row selected: the List clears its
     /// selection as it goes on (`ListState::on_action_cancel`), which the
     /// delegate keeps and puts back (`cancel`), the current row as it was,
@@ -1875,10 +1875,9 @@ pub(crate) fn list_key(
 /// Starts the wait after a press on an enabled row of `list` anew: one
 /// double-click interval of the theme's (`timings.double_click_ms`), at
 /// whose end the row then current is scrolled into view as the keys scroll
-/// it, unless a key (`end_list_wait`) or a scroll came in between, as
-/// KDE's views do (kde-more.md K348, K303, K362, K363); none where the
-/// theme states no interval. The scroll is read at the end, so one put
-/// back before it is not seen.
+/// it, unless a key (`end_list_wait`) or a scroll (`list_drawn`) came in
+/// between, as KDE's views do (kde-more.md K348, K303, K362, K363); none
+/// where the theme states no interval.
 #[cfg(feature = "widgets")]
 pub(crate) fn start_list_wait(
     list: &mut ListState<SampleListDelegate>,
@@ -1890,29 +1889,17 @@ pub(crate) fn start_list_wait(
         .native_theme()
         .and_then(|theme| theme.resolved(cx))
         .and_then(|r| r.timings.double_click_ms);
-    let at = list.scroll_handle().offset();
+    let at = native_theme_gpui::widgets::ScrollSeen::at(Some(list.scroll_handle().offset()));
     list.delegate_mut().wait = interval.map(|ms| {
         let end = cx.spawn_in(window, async move |list, cx| {
             let interval = std::time::Duration::from_millis(u64::from(ms));
             cx.background_executor().timer(interval).await;
             // An error is a List gone, and its wait with it.
             let _ = list.update_in(cx, |list, window, cx| {
-                let Some((_, at)) = list.delegate_mut().wait.take() else {
-                    return;
-                };
-                let current = list.delegate().current.get();
-                // A move under half a device pixel is no scroll: a press on
-                // the scroll bar's handle sets the offset again from the
-                // handle's place, a few bits off (K363).
-                let now = list.scroll_handle().offset();
-                let scale = window.scale_factor();
-                let off = |a: gpui::Pixels, b: gpui::Pixels| {
-                    (f32::from(a) - f32::from(b)).abs() * scale >= 0.5
-                };
-                if off(now.x, at.x) || off(now.y, at.y) {
+                if list.delegate_mut().wait.take().is_none() {
                     return;
                 }
-                if let Some((row, _)) = current {
+                if let Some((row, _)) = list.delegate().current.get() {
                     let ix = IndexPath::default().row(row);
                     list.scroll_to_item(ix, gpui::ScrollStrategy::Nearest, window, cx);
                     cx.notify();
@@ -1921,6 +1908,22 @@ pub(crate) fn start_list_wait(
         });
         (end, at)
     });
+}
+
+/// The List drawn at `scale`: a scroll since its wait last saw it drawn
+/// ends the wait with nothing scrolled at its end, by the table's rule
+/// (`widgets::ScrollSeen::drawn`).
+#[cfg(feature = "widgets")]
+pub(crate) fn list_drawn(list: &mut ListState<SampleListDelegate>, scale: f32) {
+    let now = Some(list.scroll_handle().offset());
+    let scrolled = list
+        .delegate_mut()
+        .wait
+        .as_mut()
+        .is_some_and(|(_, seen)| seen.drawn(now, scale));
+    if scrolled {
+        list.delegate_mut().wait = None;
+    }
 }
 
 /// A key the List received with the focus: it ends the wait a press

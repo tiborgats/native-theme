@@ -1261,7 +1261,7 @@ mod table_mirror;
 mod table_parts;
 mod view_frame;
 
-pub use current_item::{CurrentAct, CurrentItem, CurrentKey, CurrentView};
+pub use current_item::{CurrentAct, CurrentItem, CurrentKey, CurrentView, ScrollSeen};
 pub use list_row::ListRow;
 #[cfg(test)]
 pub(crate) use list_row::ListRowLook;

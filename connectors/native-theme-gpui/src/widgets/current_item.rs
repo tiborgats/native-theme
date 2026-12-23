@@ -557,6 +557,52 @@ impl CurrentItem {
     }
 }
 
+/// The scroll a view's reveal wait saw drawn last: the wait a press on an
+/// item starts, at whose end the current item is scrolled into view, ends
+/// with nothing scrolled at a scroll during it, by the wheel, a scroll bar
+/// or the application (kde-more.md K362), which the view tells it frame by
+/// frame ([`ScrollSeen::drawn`]); a scroll put back before the next frame
+/// is not seen.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ScrollSeen {
+    seen: Option<gpui::Point<gpui::Pixels>>,
+}
+
+impl ScrollSeen {
+    /// The view's scroll offsets `at` the press, where they are known.
+    #[must_use]
+    pub fn at(at: Option<gpui::Point<gpui::Pixels>>) -> Self {
+        Self { seen: at }
+    }
+
+    /// The view's scroll offsets `now`, none where they cannot be read, as
+    /// the view is drawn at `scale`: whether it scrolled since it was last
+    /// drawn, which ends the wait. A scroll is a move of half a device pixel
+    /// or more: a press on a scroll bar's handle that does not move it sets
+    /// the offset again from the handle's place, a few bits off, and ends
+    /// nothing (K363). Where nothing was seen yet ([`ScrollSeen::forget`]),
+    /// `now` is taken as where the view stands.
+    pub fn drawn(&mut self, now: Option<gpui::Point<gpui::Pixels>>, scale: f32) -> bool {
+        let Some(seen) = self.seen else {
+            self.seen = now;
+            return false;
+        };
+        now.is_none_or(|now| {
+            let off = |a: gpui::Pixels, b: gpui::Pixels| {
+                (f32::from(a) - f32::from(b)).abs() * scale >= 0.5
+            };
+            off(now.x, seen.x) || off(now.y, seen.y)
+        })
+    }
+
+    /// A change of the view's items: the scroll the change makes is taken
+    /// as where the next frame stands (K362: items inserted or removed
+    /// during the wait do not end it).
+    pub fn forget(&mut self) {
+        self.seen = None;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

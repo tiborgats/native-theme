@@ -10578,6 +10578,7 @@ enum ListWaitBetween {
     ControlLetGo,
     ShiftAlone,
     Wheel,
+    WheelBack,
 }
 
 /// The Basic List under kde-breeze, scrolled 5 px so its first row is cut
@@ -10608,16 +10609,18 @@ fn basic_list_offset(cx: &mut VisualTestContext, showcase: &Entity<Showcase>) ->
 
 /// K362, K363: a right, a middle and a Control press on the Basic List's
 /// cut first row start the wait as a left one does, and Control let go of
-/// after its press ends nothing (a key's release is not measured, and ends
-/// nothing until it is): one double-click interval later the row is shown
-/// whole. Shift pressed alone during the wait ends it as a key does, and a
-/// wheel's scroll ends it too, the List left where the wheel put it.
+/// after its press ends nothing (probe G4, KG-4.1: 5 of 5 releases left the
+/// wait running): one double-click interval later the row is shown whole.
+/// Shift pressed alone during the wait ends it as a key does, and a wheel's
+/// scroll ends it too, the List left where the wheel put it, one put back
+/// by the wheel a frame later as well, as the table's wait sees every
+/// frame (review 14, minor 2).
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn the_lists_wait_starts_at_any_press_and_ends_at_a_modifier_pressed_or_a_scroll(
     base: &mut TestAppContext,
 ) {
-    use ListWaitBetween::{ControlLetGo, Nothing, ShiftAlone, Wheel};
+    use ListWaitBetween::{ControlLetGo, Nothing, ShiftAlone, Wheel, WheelBack};
     let control = Modifiers {
         control: true,
         ..Modifiers::default()
@@ -10628,6 +10631,7 @@ fn the_lists_wait_starts_at_any_press_and_ends_at_a_modifier_pressed_or_a_scroll
         (MouseButton::Left, control, ControlLetGo),
         (MouseButton::Left, Modifiers::default(), ShiftAlone),
         (MouseButton::Left, Modifiers::default(), Wheel),
+        (MouseButton::Left, Modifiers::default(), WheelBack),
     ] {
         let what = format!("{button:?}, {modifiers:?}, {between:?}");
         let mut app = base.clone();
@@ -10648,6 +10652,15 @@ fn the_lists_wait_starts_at_any_press_and_ends_at_a_modifier_pressed_or_a_scroll
             -5.0,
             "{what}: the press scrolls nothing"
         );
+        let wheel = |cx: &mut VisualTestContext, down: f32| {
+            cx.simulate_event(gpui::ScrollEvent {
+                position: list,
+                delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.), px(down))),
+                modifiers: Modifiers::default(),
+                touch_phase: gpui::TouchPhase::Moved,
+                source: gpui::ScrollSource::Pointer,
+            })
+        };
         match between {
             Nothing => {}
             ControlLetGo => cx.simulate_modifiers_change(Modifiers::default()),
@@ -10655,13 +10668,17 @@ fn the_lists_wait_starts_at_any_press_and_ends_at_a_modifier_pressed_or_a_scroll
                 cx.simulate_modifiers_change(Modifiers::shift());
                 cx.simulate_modifiers_change(Modifiers::default());
             }
-            Wheel => cx.simulate_event(gpui::ScrollEvent {
-                position: list,
-                delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.), px(-3.))),
-                modifiers: Modifiers::default(),
-                touch_phase: gpui::TouchPhase::Moved,
-                source: gpui::ScrollSource::Pointer,
-            }),
+            Wheel => wheel(cx, -3.),
+            WheelBack => {
+                wheel(cx, -3.);
+                cx.run_until_parked();
+                draw(cx);
+                assert!(
+                    basic_list_offset(cx, &showcase) < -5.5,
+                    "{what}: the wheel scrolled"
+                );
+                wheel(cx, 3.);
+            }
         }
         cx.run_until_parked();
         draw(cx);
@@ -10673,7 +10690,10 @@ fn the_lists_wait_starts_at_any_press_and_ends_at_a_modifier_pressed_or_a_scroll
             .advance_clock(std::time::Duration::from_millis(400));
         cx.run_until_parked();
         draw(cx);
-        let ends = matches!(between, ShiftAlone | Wheel);
+        if between == WheelBack {
+            assert_eq!(before, -5.0, "{what}: the wheel put the List back");
+        }
+        let ends = matches!(between, ShiftAlone | Wheel | WheelBack);
         let want = if ends { before } else { 0.0 };
         assert_eq!(
             basic_list_offset(cx, &showcase),
