@@ -5537,6 +5537,14 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       fill. Crate: egui-widgets; size S; checked: KQ-6.9 (probe Q6); the test
       `below_one_the_rows_meet_on_whole_device_rows`. Sources to read: a probe of the tint at other scales,
       dark, a list view and the view with the focus; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: Below scale 1 a label's text row is laid on whole device pixels, its
+      height not read from KDE) egui-widgets `check_box::CheckBox`, egui's `Label`: below 1 egui's text row grows
+      on whole device pixels (22.66 at 0.75 for 22 at 1), moving the control's last device row and so the
+      focus line's (the [error 0.8.3] entry "Below 0.8 a focused check box shows its label's line"); KDE's text
+      row below 1 is in no K row. Crate: egui-widgets; size S; checked: K205, K417; the test
+      `below_one_a_labels_focus_line_shows_where_its_row_is_the_controls_last`. Sources to read: a probe of a
+      `QCheckBox`'s and a `QLineEdit`'s text box (device rows, the control's height) at 0.9 to 0.5, light, at a
+      window y as K417's 50; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: A hovered cell on a selected row of a view without the focus is
       not measured) egui-widgets `table::Table`: KQ-2.4 read a selected row's hovered cell (#44bfff, the
       row's other cells #3daee9) in a focused table alone; egui asks that cell `SELECTED`, `HOVER` and
