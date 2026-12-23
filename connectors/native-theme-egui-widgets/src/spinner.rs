@@ -60,7 +60,7 @@ const EGUI_STROKE: f32 = 3.0;
 /// twice a cycle, which a still frame catches as a dot.
 ///
 /// Each of them comes from nothing over `spinner.fade` where it is first shown, and goes back to
-/// nothing over it where it is stopped ([`Self::running`]); where the theme states no fade, at
+/// nothing over it where it is stopped ([`Spinner::running`]); where the theme states no fade, at
 /// once. Under the atlas's reduced motion it is whole at once and stands still, upright or on
 /// its first frame. An icon is an SVG or RGBA image: an application draws SVGs with the image
 /// loaders it installs (`egui_extras::install_image_loaders`), as for every icon of the
@@ -74,28 +74,50 @@ const EGUI_STROKE: f32 = 3.0;
 ///
 /// With no atlas installed, or a non-finite spinner size, falls back to
 /// `egui::Spinner`.
+///
+/// Built as `Spinner {}`, [`Spinner::new`] or `Spinner::default()`, it is running and knows no
+/// salt; [`Spinner::running`] and [`Spinner::id_salt`] give the [`Configured`] spinner that
+/// keeps what it is asked.
 #[must_use = "You should put this widget in a ui with `ui.add(widget);`"]
-#[derive(Clone, Copy, Debug)]
-pub struct Spinner {
-    running: bool,
-    id_salt: Option<egui::IdSalt>,
-}
-
-impl Default for Spinner {
-    fn default() -> Self {
-        Self::new()
-    }
-}
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Spinner {}
 
 impl Spinner {
     /// A spinner.
     pub fn new() -> Self {
+        Self {}
+    }
+
+    /// The spinner known by `salt` ([`Configured::id_salt`]).
+    pub fn id_salt(self, salt: impl egui::AsIdSalt) -> Configured {
+        Configured::from(self).id_salt(salt)
+    }
+
+    /// The spinner running or stopped ([`Configured::running`]).
+    pub fn running(self, running: bool) -> Configured {
+        Configured::from(self).running(running)
+    }
+}
+
+/// A [`Spinner`] with what it is asked: whether it runs, and what its fade knows it by. Drawn
+/// as the [`Spinner`] is.
+#[must_use = "You should put this widget in a ui with `ui.add(widget);`"]
+#[derive(Clone, Copy, Debug)]
+pub struct Configured {
+    running: bool,
+    id_salt: Option<egui::IdSalt>,
+}
+
+impl From<Spinner> for Configured {
+    fn from(Spinner {}: Spinner) -> Self {
         Self {
             running: true,
             id_salt: None,
         }
     }
+}
 
+impl Configured {
     /// What `spinner.fade` knows this spinner by from pass to pass, beside the `Ui` it is in
     /// (`egui::Ui::scope_id`). Without one it is its place among the unsalted spinners of every `Ui` of
     /// that id -- all the rows of one parent have the same --, so widgets that come and go above it
@@ -249,6 +271,12 @@ impl Paint {
 }
 
 impl egui::Widget for Spinner {
+    fn ui(self, ui: &mut egui::Ui) -> egui::Response {
+        ui.add(Configured::from(self))
+    }
+}
+
+impl egui::Widget for Configured {
     fn ui(self, ui: &mut egui::Ui) -> egui::Response {
         let text = ui.visuals().text_color();
         match Paint::of(ui.ctx(), ui.is_enabled(), text) {

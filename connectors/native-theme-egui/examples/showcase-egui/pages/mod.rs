@@ -96,6 +96,21 @@ pub(crate) struct DemoState {
     pub basic_list_focused: bool,
     /// Whether the pointer went down on the Basic list in the last pass.
     pub basic_list_pressed: bool,
+    /// When the wait a press on a row of the Basic list started ends, in egui's time: the first
+    /// pass at or after it scrolls the current row into view (kde-more.md K303,
+    /// K348); a key the list receives or a scroll of the list ends it with no scroll (K362,
+    /// K363).
+    pub basic_list_wait: Option<f64>,
+    /// The Basic list's scroll offset as the last pass left it: a change while the wait runs is
+    /// a scroll, which ends it (K362).
+    pub basic_list_offset: Option<f32>,
+    /// The Basic list's scroll offset where the last move half a device pixel or more left it,
+    /// or the wait's press: slower moves add up from it (review T, should 7).
+    pub basic_list_moved_from: Option<f32>,
+    /// Whether the Basic list was moving as the wait began and has moved, or egui has smoothed
+    /// a wheel's notch, in every pass since, no wheel, press or drag of the user's in between:
+    /// that scroll ends no wait (review S, question (a)).
+    pub basic_list_coasting: bool,
     /// One page of the Basic list as the last pass laid it: its rows wholly in view less one
     /// (kde-more.md K275 (3)).
     pub basic_list_page: usize,
@@ -180,6 +195,10 @@ impl Default for DemoState {
             basic_list_current: None,
             basic_list_focused: false,
             basic_list_pressed: false,
+            basic_list_wait: None,
+            basic_list_offset: None,
+            basic_list_moved_from: None,
+            basic_list_coasting: false,
             basic_list_page: 0,
             basic_number: basic::NUMBER,
             basic_focused: "Focused".to_string(),

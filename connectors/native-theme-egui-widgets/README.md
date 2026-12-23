@@ -105,7 +105,7 @@ is transparent; a stroke stated as `Stroke::None` is no outline.
 | `menu::separator`, `menu::section` | `menu.separator` fill, height and margin, at `DISABLED` in a disabled menu; `menu.section_label` colour and size | `Ui::separator`; `Ui::weak` text |
 | `expander::Expander` | `expander.arrow_side`, `arrow_gap`, `content_indent`, `frame_enabled`, header padding, `marks.arrow` in the arrow's size, pen and colour, container fill, stroke colour & shadows, the header's outer shadows; above a text scale of 1, the title's line box; from right to left (`context.direction`) the header mirrored, as KCollapsibleGroupBox's, the body still indented from the left; the focus line `expander.header` states under its title | none of the four layout fields stated: `egui::CollapsingHeader` in `Role::Expander`, its icon the theme's arrow; no `marks.arrow`: a chevron |
 | `group_box::group_box` | `Surface::GroupBox`'s frame (`group_box.container`, its colours at `DISABLED` too), `group_box.title` at rest and `DISABLED`, `group_box.title_align`, `group_box.title_padding`, `context.direction` | nothing stated: `Ui::group` with the title as a label; no `title_align`: the leading side; no `title_padding`: the first line inside the container's padding, egui's item spacing under it |
-| `sidebar::Sidebar` | `sidebar.item` fill, line and corners at rest, `HOVER`, `PRESSED`, `SELECTED`, `FOCUS_VISIBLE`, `UNFOCUSED_VIEW` and `DISABLED`, its margin, padding and least height at rest; `sidebar.item_label` of the state, `sidebar.item_icon`'s size and colour, `sidebar.icon_inset`, `icon_text_gap`, `icon_room`, `item_gap`, `sidebar.section_header` (else `item_label`); `sidebar.item_focus` of the item's state with `FOCUSED` (and `FOCUS_VISIBLE` where a key gave the focus) round the current item where the application left it unselected, while the side bar holds the focus (kde-breeze dark: a 1 px #23262a line from past the icon, K278); `sidebar.container`'s `Focus(None)` for no ring round it; `context.direction`. The side bar's own fill and line are its panel's: show it in a `Panel` framed by `Surface::Panel`, not resizable where the line is to keep its colour under the pointer | nothing stated, or a length stated as no finite length: egui's selectable `Button` per row; no margin, least height or icon room: none; no padding: egui's `button_padding`; no icon size, icon gap or row gap: egui's `icon_width`, `icon_spacing`, `item_spacing`; no `icon_inset`: the padding |
+| `sidebar::Sidebar` | `sidebar.item` fill, line and corners at rest, `HOVER`, `PRESSED`, `SELECTED`, `FOCUS_VISIBLE`, `UNFOCUSED_VIEW` and `DISABLED`, its margin, padding and least height at rest; `sidebar.item_label` of the state, `sidebar.item_icon`'s size and colour, `sidebar.icon_inset`, `icon_text_gap`, `icon_room`, `item_gap`, `sidebar.section_header` (else `item_label`); `sidebar.item_focus` of the item's state with `FOCUSED` (and `FOCUS_VISIBLE` where a key gave the focus) round the current item where the application left it unselected or Ctrl+Space or a Ctrl+click deselected it (the side bar's own state, the page kept, until the next key or click chooses), while the side bar holds the focus (kde-breeze dark: a 1 px #23262a line from past the icon, K278); `sidebar.container`'s `Focus(None)` for no ring round it; `context.direction`. The side bar's own fill and line are its panel's: show it in a `Panel` framed by `Surface::Panel`, not resizable where the line is to keep its colour under the pointer | nothing stated, or a length stated as no finite length: egui's selectable `Button` per row; no margin, least height or icon room: none; no padding: egui's `button_padding`; no icon size, icon gap or row gap: egui's `icon_width`, `icon_spacing`, `item_spacing`; no `icon_inset`: the padding |
 | `spin_box::SpinBox` | `input.field`'s frame as `connector::input_frame` draws it, with its fades and least height; `input.text`'s line and baseline, `input.text_box_height`; `input.step_column`, `input.step_arrow`'s size, pen, colour and fades at `HOVER`, `PRESSED` and `DISABLED`, `marks.arrow`; `timings.spin_repeat_delay_ms` and `spin_repeat_interval_ms`, `input.wheel_steps`; `context.direction` | no `step_column`: a column an icon wide inside egui's padding; no `step_arrow` colour: the text's; no `marks.arrow`: a chevron; no repeat times: one step a press; no `wheel_steps`: the wheel is the page's |
 | `tab::label_on_row`, `tab::least_width`, `tab::label` | `tab.label`'s size and `centre_baseline` in the tab's state (`SELECTED`, `DISABLED`); `tab.tab(NONE).min_size[0]` and the scope's padding, the label's natural width (`native_theme_egui::fonts::natural_width`, K257) | no `centre_baseline`: egui's own place; no least width: the label and the padding; no natural width (a face or text the rule does not reach): egui's laid width |
 | `date_picker::DatePickerButton` | `menu.panel` through `Role::Menu`; `calendar.title`, `calendar.cell_min_height`, `calendar.cell_extra_width`, `calendar.highlight_margin`, `calendar.holiday`, `calendar.refused_day_fill` and `refused_day_hover_fill` under a day that cannot be chosen; `calendar.year_popup`'s fill, corners and padding, `calendar.year_bevel`, `calendar.year_field_chars` and `input.text_box_height` for the year's box; `list.item_label` at rest, `SELECTED` and `DISABLED`, `list.highlight` at `HOVER` and `SELECTED`; `link.label(VISITED)` for today; `colors.window` under the days' names, `colors.view` under the days; `button.icon(NONE)`'s size, else `marks.arrow`; the arrows and the month's and year's names tool buttons, `toolbar.button` and `toolbar.button_icon`'s colour of each state, the icon lightened where the theme draws it so (K272); `context.direction` | egui's body text, selection and hover fills, hyperlink and weak text colours; no `highlight_margin`: `list.highlight`'s margin; no `cell_min_height`: the list row's height; no `refused_day_fill`: no fill, and `list.item_label(DISABLED)`'s text; no `year_bevel`: the theme's field in `menu.panel` |
@@ -282,22 +282,65 @@ The table keeps a current item, a cell, as a row-selecting `QTableWidget`
 does (K271, K273 to K277): a press on a cell makes it current; the focus with
 none current makes the first enabled row's first cell current, unselected; a
 press on a disabled row, a header section or the handle between two, the room
-under the rows or the scroll bar keeps the current item and the selection.
+under the rows or the scroll bar keeps the current item and the selection. A
+right or a middle click reports a click on a row the application does not show
+selected, which it then selects alone, and none on a selected row, one of
+several too, the selection kept and the row current (K300, K380; the middle
+button not measured, as the right). A row's click comes at the release, as
+egui reads a click and a double click from one flag it sets there; KDE's table
+selects the row at the press itself (K300) and sends its context menu event at
+a right press (K380): `Look::chosen_by_press` tells the row a press chose
+in the pass it went down in, for an application that selects there (and passes
+over the row's click only where it is the pointer's,
+`response.clicked_by(egui::PointerButton::Primary)`, so that a key's and an
+assistive technology's click still choose; a left press without Ctrl on a
+selected row, one of several too, keeps the selection and
+`Look::chosen_by_release` tells the row at its release, to be selected alone,
+and the second press of a double click chooses nothing, KG-6), and
+`Look::pressed_row` the row and the button, for a context menu opened at the
+press, where egui's `Response::context_menu` opens at the release. Escape
+leaves the view the focus, the
+current item and the selection (K381), where egui would take the focus; in a
+`Dialog` the key still reaches the dialog, which closes (KG-5.1).
 While the view holds the focus the table takes the keys: Down and Up to the
 next enabled row, PageDown and PageUp a page of the rows wholly in view,
 Ctrl+Home and Ctrl+End to the first and the last row, each stopping short of a
 disabled row it would reach, Home, End, Left and Right along the row as the
 screen shows it, Tab and Shift+Tab along the rows past a disabled row (the
-focus goes on to the next widget where the wrap would reach a disabled row),
-Space and Ctrl+Space. A row a key chooses reports a click; the application
-selects it as it selects a clicked row, and turns its selection over where
-`Rows::clicked_with_ctrl` says Ctrl was held, as for a Ctrl+click;
+focus goes on to the next widget where the wrap would reach a disabled row;
+past two or more disabled rows side by side, and at a wrap onto a disabled
+last or first row alike, K291), Space and Ctrl+Space. A
+row a key chooses reports a click; the application selects it as it selects a
+clicked row, and turns its selection over where `Rows::clicked_with_ctrl` says
+Ctrl was held, as for a Ctrl+click: with Ctrl every key reaches the cell it
+reaches without it and turns that cell's row over (K277; with Page Up and Page
+Down K290); Shift with another key than Tab acts as the key alone (K282);
 `Rows::clicked_by_key` tells a key's click from a press for an application
 that selects several rows. Rows the application inserts or removes are told
 with `Table::rows_inserted` and `Table::rows_removed` in the next pass: the
 current item moves with its row, and where its row is removed the next
-enabled row is current and chosen. Rows replaced (`Table::rows_key`) leave
-none current. The `table` module's documentation (`Rows::row`) states each
+enabled row is current and chosen in the same pass, laid or not, in a
+disabled view too (`Look::chosen_by_removal`, K288), where every row after
+it is disabled the nearest enabled row before it, and where no enabled row is
+left the disabled row just before it, current and chosen by none (K287). Where the current row is
+removed, the row made current in its place is chosen, and the view scrolls the
+least that shows wholly the place that row itself held before the removal (the
+first row after the removed rows, or the row before them where none follows),
+none where that place is wholly in view, then as far as the rows left allow,
+as KDE's views do (K275 (7), K285, K297, K298, K354). The new current row then
+stands as many rows above that place as were removed before it: it can lie out
+of view above, by one row for one removed above the view, by n for n, and also
+where the current row lay below the view and at least as many rows were removed
+before it as the view shows whole. Several changes told in one pass are not
+measured. Rows the application reorders, by a sort or a move, are told with
+`Table::rows_reordered`: the current item moves with its row, nothing is
+chosen, and nothing scrolls (K289). Rows replaced (`Table::rows_key`) leave
+none current. A press on a
+row scrolls nothing; one double-click interval (`timings.double_click_ms`)
+after it the view scrolls the least that shows the item current then whole
+(K303, K348); any key the view receives or a scroll of the view in between
+ends that wait with no scroll, the focus leaving and rows inserted or removed
+do not (K362, K363; the Limits below). The `table` module's documentation (`Rows::row`) states each
 rule and what was not measured.
 
 In a disabled `Ui` every part is asked with `DISABLED`, the grid's lines drawn
@@ -367,6 +410,32 @@ egui_extras' own `TableBuilder::striped`.
   they are laid through `Look::each_col`.
 - A disabled row of a table that senses clicks is still a stop of the Tab key:
   egui_extras gives the cells of all rows one `Sense`.
+- A press on a row of a list or a table scrolls nothing; one double-click
+  interval (`timings.double_click_ms`) after the press the view scrolls the
+  least that shows the current item whole, as KDE's views do (K348, K303): so a
+  pressed part-shown row is shown whole then, and a sort, a move or an insert
+  made before that moment is followed by the scroll to the item's new place,
+  also one wholly out of view. Measured (K362, K363): the interval counts
+  from the press; a press of any button on a row starts it, with Ctrl or Shift
+  too, on the current row too, a second press anew; one on a disabled row,
+  under the rows or on no row does not. Any key the view receives while it
+  holds the focus ends it with no scroll at its end, one that changes nothing
+  too (F5, a lone Shift, a letter), the table's Tab among them; so does any
+  scroll of the view that moves it (a wheel, the scroll bar's handle dragged or
+  its groove pressed, the application's, one put back). The focus leaving the
+  view (the list's Tab out, the application, another window), a press on the
+  handle that moves nothing and rows inserted or removed do not, nor a scroll
+  still moving at the press (egui smooths a wheel's notch over a tenth of a
+  second, and may animate a scroll) until the view stands still or the user
+  scrolls it again by the wheel, a press or a drag; an application's scroll in
+  that time is not told apart from it. Not measured:
+  a side bar's rows (they start no wait), other intervals than 400 ms, whether
+  the 57 to 147 ms the scroll came after the interval in the offscreen run; a
+  scroll put back within one egui pass is not seen. A key ends it as it goes
+  down; its release ends nothing (KG-4: Ctrl, Shift or a letter let go 120 to
+  305 ms after the press, the scroll still came), a modifier let go while
+  another stays held neither. A theme that states no interval: no wait, and a
+  press scrolls nothing.
 - A list's Home, End, Page Up and Page Down where the row they would reach is
   disabled: KDE's list does nothing, even with enabled rows on the way
   (kde-more.md K275 (2), (3)), while KDE's table goes to the nearest enabled row

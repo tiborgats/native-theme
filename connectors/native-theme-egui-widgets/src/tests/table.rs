@@ -604,6 +604,175 @@ fn every_row_state_has_its_highlight() -> TestResult {
     Ok(())
 }
 
+/// The ruling on scales below 1, PEN, under kde-breeze: below scale 1 the line between two titles
+/// is one device column at the floor of the scale times the column it has at scale 1, one
+/// device pixel wide, in the separator's colour at the scale's share (`QHeaderView`'s inner
+/// separator, the measured amendments 3, F5: K163's separator at 99 on 89, 79, 74, 69, 59, 49
+/// at 0.9 to 0.5).
+#[test]
+fn below_one_the_line_between_two_titles_is_one_device_column() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let between = reads::fill_of(&r.list.header_separator(q(S::NONE, false)), "test")?
+        .ok_or("the separator's fill")?;
+    let column = |s: f64, c: f64| (s * c).floor();
+    assert_eq!(
+        [0.9, 0.8, 0.75, 0.7, 0.6, 0.5].map(|s| column(s, 99.0)),
+        [89.0, 79.0, 74.0, 69.0, 59.0, 49.0],
+        "K163"
+    );
+    let at_one = {
+        let ctx = installed_still(&theme);
+        drawn_at(&ctx, idle(), true, None).0
+    };
+    let separators: Vec<f32> = rects(&at_one)
+        .iter()
+        .filter(|s| s.fill == between)
+        .map(|s| s.rect.left())
+        .collect();
+    assert!(!separators.is_empty(), "a separator at 1");
+    for s in [0.9_f32, 0.8, 0.75, 0.7, 0.6, 0.5] {
+        let ctx = installed_still(&theme);
+        ctx.set_pixels_per_point(s);
+        let (out, _) = drawn_at(&ctx, idle(), true, None);
+        let stated = s.to_string().parse::<f64>()?;
+        let lines: Vec<(f64, f64)> = rects(&out)
+            .iter()
+            .filter(|d| d.fill == between.gamma_multiply(s))
+            .map(|d| {
+                let left = (f64::from(d.rect.left()) * stated).round();
+                let wide = (f64::from(d.rect.width()) * stated).round();
+                (left, wide)
+            })
+            .collect();
+        let want: Vec<(f64, f64)> = separators
+            .iter()
+            .map(|x| (column(stated, f64::from(*x)), 1.0))
+            .collect();
+        assert_eq!(lines, want, "{s}");
+    }
+    Ok(())
+}
+
+/// kde-more.md K308 (M31): a selected row leaves the grid as it is: every pixel the grid's line
+/// paints round row 2 and between its cells, #c4c8cc light and #1c1f21 dark, is that colour
+/// with the row selected too, in a focused view and in one without the focus, while the
+/// highlight fills the cells' pixels inside the lines (within 1 a channel: the line above the
+/// row, where the highlight's antialiased edge ends, is sampled a hair off the pixel's centre).
+#[test]
+fn a_selected_row_leaves_the_grid_as_it_is() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    for (scheme, context, want) in [
+        (
+            egui::Theme::Light,
+            ThemeContext::light(),
+            egui::Color32::from_rgb(0xc4, 0xc8, 0xcc),
+        ),
+        (
+            egui::Theme::Dark,
+            ThemeContext::dark(),
+            egui::Color32::from_rgb(0x1c, 0x1f, 0x21),
+        ),
+    ] {
+        let r = theme.resolve(&context);
+        let grid = native_theme_egui::to_color32(r.list.grid_color);
+        assert_eq!(grid, want, "{scheme:?}");
+        for focused in [true, false] {
+            let picture = |selected: Option<usize>| {
+                let ctx = installed_still(&theme);
+                ctx.set_theme(scheme);
+                let (out, d) = drawn_at(&ctx, idle(), focused, selected);
+                let row = d.rows.get(2).map(|row| row.rect);
+                (super::pixels::Picture::of(&ctx, out.shapes), row)
+            };
+            let (plain, row) = picture(None);
+            let (chosen, _) = picture(Some(2));
+            let row = row.ok_or("row 2")?;
+            let ground = egui::Color32::TRANSPARENT;
+            let round = row.expand2(egui::vec2(0.0, 1.0));
+            let lines: Vec<_> = plain
+                .centres(round)
+                .into_iter()
+                .filter(|&p| plain.at(ground, p) == grid)
+                .collect();
+            let across = lines.iter().filter(|p| row.y_range().contains(p.y)).count();
+            let under = lines.iter().filter(|p| p.y > row.bottom()).count();
+            assert!(
+                across as f32 >= row.height() - 1.0 && under as f32 >= row.width() - 2.0,
+                "{scheme:?}, focused {focused}: {across} across, {under} under"
+            );
+            for p in lines {
+                let got = chosen.at(ground, p);
+                assert!(
+                    super::pixels::apart(got, grid) <= 1,
+                    "{scheme:?}, focused {focused}: {got:?} at {p:?}"
+                );
+            }
+            let state = if focused {
+                S::SELECTED
+            } else {
+                S::SELECTED | S::UNFOCUSED_VIEW
+            };
+            let lit = reads::fill_of(&r.list.highlight(q(state, false)), "test")?
+                .ok_or("a selected row's fill")?;
+            let inside = egui::pos2(row.left() + 4.0, row.center().y);
+            assert_eq!(chosen.at(ground, inside), lit, "{scheme:?}, {focused}");
+        }
+    }
+    Ok(())
+}
+
+/// kde-more.md K310 (M33), scale 2: in a table without the focus the hover is the hovered
+/// cell's alone, its line 1 device pixel on the cell's edge, #1a3b4d dark and #cae4f6 light,
+/// its fill #16232b and #ecf5fb inside it, each within 2 a channel; the row's other cell keeps
+/// the view's ground, #141618 dark (K304) and #ffffff light.
+#[test]
+fn the_hover_at_scale_2_is_breezes() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    for (scheme, line, fill) in [
+        (egui::Theme::Dark, [0x1a, 0x3b, 0x4d], [0x16, 0x23, 0x2b]),
+        (egui::Theme::Light, [0xca, 0xe4, 0xf6], [0xec, 0xf5, 0xfb]),
+    ] {
+        let [line, fill] = [line, fill].map(|[r, g, b]| egui::Color32::from_rgb(r, g, b));
+        let ctx = installed_still(&theme);
+        ctx.set_theme(scheme);
+        ctx.set_pixels_per_point(2.0);
+        let (_, d) = drawn_at(&ctx, idle(), false, None);
+        let row = d.rows.get(1).ok_or("row 1")?.rect;
+        let at = egui::pos2(row.left() + 20.0, row.center().y);
+        let hover = egui::RawInput {
+            events: vec![egui::Event::PointerMoved(at)],
+            focused: true,
+            ..Default::default()
+        };
+        let _ = drawn_at(&ctx, hover.clone(), false, None);
+        let (out, _) = drawn_at(&ctx, hover, false, None);
+        let cell = rects(&out)
+            .into_iter()
+            .find(|s| s.rect.contains(at) && s.rect.width() < 0.75 * row.width())
+            .map(|s| s.rect)
+            .ok_or("no hovered cell")?;
+        let picture = super::pixels::Picture::of(&ctx, out.shapes);
+        let ground = egui::Color32::TRANSPARENT;
+        let y = row.center().y + 0.25;
+        let px = |x: f32| picture.at(ground, egui::pos2(x, y));
+        let near = |got: egui::Color32, want: egui::Color32| super::pixels::apart(got, want) <= 2;
+        let edge = px(cell.left() + 0.25);
+        assert!(near(edge, line), "{scheme:?}: the line {edge:?}");
+        for x in [0.75, 1.25, 10.0] {
+            let inside = px(cell.left() + x);
+            assert!(near(inside, fill), "{scheme:?}: the fill {inside:?} at {x}");
+        }
+        let view = match scheme {
+            egui::Theme::Dark => egui::Color32::from_rgb(0x14, 0x16, 0x18),
+            egui::Theme::Light => egui::Color32::WHITE,
+        };
+        let other = px(cell.right() + 20.0);
+        assert!(near(other, view), "{scheme:?}: the other cell {other:?}");
+    }
+    Ok(())
+}
+
 /// The colour `text` is painted in.
 fn lettered(out: &egui::FullOutput, text: &str) -> Result<egui::Color32, String> {
     let t = painted_text(out, text)?;
@@ -5541,5 +5710,97 @@ fn with_rows_across_a_clipped_cell_taller_than_its_row_keeps_the_line_below() ->
         }),
         "{lines:?}, across {wide:?}"
     );
+    Ok(())
+}
+
+/// KG-5.1: Escape on a table that holds the focus inside a dialog reaches the dialog, which
+/// closes, where in a window it leaves the view the focus (K381).
+#[test]
+fn escape_on_a_table_in_a_dialog_closes_the_dialog() -> TestResult {
+    use crate::dialog::{Dialog, buttons};
+    let ctx = installed_still(&NtTheme::preset(Preset::KdeBreeze));
+    let closed = std::cell::Cell::new(0);
+    let held = std::cell::Cell::new(false);
+    let step = |events: Vec<egui::Event>| {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(900.0, 700.0),
+            )),
+            focused: true,
+            events,
+            ..Default::default()
+        };
+        let _ = pass(&ctx, input, |ui| {
+            let dialog = Dialog::new(egui::Id::unique("form"))
+                .title("Form")
+                .open(closed.get() == 0)
+                .on_close(|| closed.set(closed.get() + 1));
+            let _ = dialog.show(
+                ui.ctx(),
+                |ui| {
+                    held.set(false);
+                    Table::new(ui).row_count(4).show(|builder, look| {
+                        let builder = builder
+                            .sense(egui::Sense::click())
+                            .min_scrolled_height(160.0)
+                            .max_scroll_height(160.0);
+                        look.columns(builder, [tables::Column::exact(120.0); 2])
+                            .header(look.header_height(), |mut row| {
+                                let _ = look.title(&mut row, "Name", None);
+                                let _ = look.title(&mut row, "Size", None);
+                            })
+                            .body(|mut body| {
+                                let rows: Rows<'_> = look.body(&mut body);
+                                let height = look.row_height();
+                                for n in 0..4 {
+                                    body.row(height, |laid| {
+                                        let shown = rows.row(laid, n == 1, |r| {
+                                            let _ = r.col(|ui| {
+                                                let _ = ui.label(format!("{n}"));
+                                            });
+                                            let _ = r.col(|ui| {
+                                                let _ = ui.label("1");
+                                            });
+                                        });
+                                        if shown.has_focus() {
+                                            held.set(true);
+                                        }
+                                    });
+                                }
+                            });
+                    });
+                },
+                |ui| {
+                    let _ = buttons(ui, "OK", "Cancel");
+                },
+            );
+        });
+    };
+    let key = |key: egui::Key| {
+        let strike = |pressed| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        step(vec![strike(true)]);
+        step(vec![strike(false)]);
+        (0..3).for_each(|_| step(Vec::new()));
+    };
+    (0..4).for_each(|_| step(Vec::new()));
+    for _ in 0..6 {
+        if held.get() {
+            break;
+        }
+        key(egui::Key::Tab);
+    }
+    assert!(held.get(), "a Tab gave a row of the table the focus");
+    key(egui::Key::ArrowDown);
+    assert!(held.get(), "the Down kept it in the table");
+    assert_eq!(closed.get(), 0, "open before the Escape");
+    key(egui::Key::Escape);
+    assert_eq!(closed.get(), 1, "Escape closed the dialog");
     Ok(())
 }

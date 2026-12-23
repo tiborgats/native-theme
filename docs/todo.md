@@ -5473,53 +5473,10 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       global one makes `to_theme` fail). Windows' focused field is marked by a 2 px line at its lower edge;
       egui cannot take that mark from the theme. Crate: egui; size M; checked: windows.md D22 is the value.
       The plugin paints the ring itself, so it can paint a line; release in the sorting: 0.8.4.
-- [ ] [error 0.8.3] (limits L68) egui README, Limits: An open menu-bar title is filled only where the
-      application swaps the colour. A title does not look open while its menu shows. Crate: egui; size S;
-      checked: the showcase does it (`menu_bar_modifier`, its own swap); a menu-bar button of our own; release
-      in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (limits L69) egui README, Limits: A pressed menu item keeps the hover look. Breeze's
-      opaque pressed item does not show. Crate: egui; size M; checked: mapping.toml `menu.item(PRESSED).fill`.
-      Way round: an item of our own that paints from the pointer, not from the focus; release in the sorting:
-      0.8.3.
-- [ ] [error 0.8.3] (limits L70) egui README, Limits: A menu item has one padding for both sides. Shortcuts
-      and submenu arrows end at the left side's distance from the right edge. Crate: egui; size S; checked:
-      README *Menus*; goes with the item above; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (limits L72) egui README, Key base-style mappings: Every `Window`, `Modal`, tooltip and
-      `ComboBox` list is filled in the menu's colour unless the application frames it. A plain `on_hover_text`
-      tooltip has the menu's colour, outline and shadow, not the tooltip's. Crate: egui; size M; checked:
-      README table, row `menu.panel(NONE).fill`; style/roles.rs has `Surface::Tooltip`, which an application
-      must hand over itself. Way round: a tooltip call of our own in the extension trait; release in the
-      sorting: 0.8.3.
-- [ ] [error 0.8.3] (limits L73) egui README, Limits: `Window` and `Modal` only fade in. The stated entrance
-      (`scale_fade` on GNOME, Windows and Material, `fade_rise` on KDE) is not played. Crate: egui; size M;
-      checked: snapshots dialog.entrance; mapping.toml. The speeds are backlog.md 3815. Way round, not tried:
-      the area moved or scaled by a transform of its layer; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (limits L74) egui README, Limits; egui-widgets README, Limits: A slider draws no tick
       marks. Every preset but none states the marks' length, and no connector draws a mark. Crate:
       egui-widgets, gpui, iced; size M; checked: snapshots slider.tick_length in all seven; no reader of it in
       the three connectors. A setting of our own sliders; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (limits L77) egui README, Limits, Tables: Titles' colour and font, a hovered or pressed
-      header's fill, the line between two titles, a narrower side padding. A table header is lettered and
-      filled in the body's look unless the application draws each title. Crate: egui; size L; checked: README
-      *Not drawn from the theme*. A header and a row of our own (the showcase draws both), shared with the row
-      below; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (limits L78) egui README, Limits, Tables: A pressed row, a hovered row's outline, a
-      hovered selected row, the highlight's margin and corners, an unfocused view's selection. Breeze's
-      outline and the paler selection of a background view do not show, and highlights run square to the edge.
-      Crate: egui; size M; checked: the same; kde.md D38, macos.md 110 and gnome.md 1.7 give values that will
-      not be seen; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (limits L79) egui README, Limits, Tables: The line under the header shows what is behind
-      the table; a resize line takes the widgets' stroke. A dragged or hovered column line has a button's
-      colour. Crate: egui; size S; checked: README *Drawn differently*; goes with the header above; release in
-      the sorting: 0.8.3.
-- [ ] [error 0.8.3] (limits L81) egui README, Limits: The date picker's calendar keeps egui's look. The
-      showcase shows it unthemed. Crate: egui; size M; checked: showcase pages/inputs.rs, `DatePickerButton
-      (the base style)`. Way round: the list's style set inside its popup, or a calendar of our own; release
-      in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (limits L83) egui README, Limits: A selected `Button` has one fill and label in every
-      state. A push button that is on does not answer the pointer; for a tool button the application has to
-      ask per frame. Crate: egui; size M; checked: README *Buttons*; as gpui's selected Button. Way round: a
-      button of our own in the widgets crate; release in the sorting: 0.8.3.
 - [ ] [error 0.8.4] (limits L84) egui README, Limits: A button's image has the label's colour; the application
       loads the icon per state. Icons do not follow the stated colour by themselves. Crate: egui; size S;
       checked: README *Buttons*; goes with the button above; release in the sorting: 0.8.4.
@@ -5536,9 +5493,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       stops after 10 s, Windows' after about 4 (windows.md D37); egui's blinks on. Crate: egui; size S;
       checked: snapshot adwaita caret.blink_timeout_ms 10000; mapping.toml. Way round, not tried: the plugin
       switches the blink off after the time; release in the sorting: 0.8.4.
-- [ ] [error 0.8.3] (limits L93) egui mapping document: A checked tool button's hovered outline. Breeze's blue
-      outline does not show on a tool button that is on. Crate: egui; size S; checked: snapshot kde-breeze
-      toolbar.button HOVER, CHECKED: #3daee9; goes with the button above; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (limits L96) egui mapping document, `[unwritten]`: The fade at a scrolled area's edges.
       egui draws it on every platform; no platform fact records one. Crate: egui, docs; size S; checked:
       mapping.toml: "no platform fact records a scroll-edge fade". Sources to read: libadwaita
@@ -5611,16 +5565,54 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `from_right_to_left_columns_sized_after_the_first_pass_keep_the_right_edge`,
       `a_table_told_of_a_scroll_area_it_is_not_in_scrolls_none`; release in the sorting: -. `[toolkit]`: class
       U with no release, what was tried and what stopped it being the row's own (the rationale's C13).
-- [ ] [measure 0.8.3] (limits, 2026-12-22: Below scale 1 the names' ground and the line under them end)
-      egui-widgets, `date_picker`, the names' ground and line: Below scale 1 the names' ground and the line
-      under them end where the rule for the stroker puts them, which no measurement backs. KDE's ends were
-      measured at scales 1, 1.25, 2 and 3 (K242, K265, K269), never below 1. At exactly 1 the calendar follows
-      KDE's sum of the cells (`short_at_one`); at every other scale, below 1 too, it ends them half a pen
-      inside the table's right edge on the device pixel nearest (design-device-pixel-rules §1), which may be
-      one device pixel off KDE's there. Crate: egui; size S; checked: K265, K269 (scales measured); the test
-      `the_names_ground_and_line_end_where_kdes_do` at 0.75; release in the sorting: -. Entered for 0.8.3, the
-      KDE release: what a measurement must settle is settled before its release (the rationale's C14).
-      kde-more.md K334 (51a324c7c) measured the names' ground and line at 1, 1.25, 1.5 and 2, not below 1.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: Below scale 1 at a scale the probes did not read, or with rows of
+      another height) egui-widgets, `date_picker`, the names' row: Below scale 1 at a scale the probes did not
+      read, or with rows of another height, the calendar's rows are laid at egui's row height, not at the height
+      of KDE's table. Where the probes read it (167 at 0.2 to 0.4, 169 at 0.5 and 0.6, 168 at 0.7 to 0.9, for
+      rows 24 high at 1 as KDE's), the calendar lays its rows at KDE's table height (193e595bb, `row_height`).
+      At any other scale below 1, and under a theme whose rows are not 24 high (another font or text scale),
+      KDE's table was not measured; the pen's lower row, the line, the fill's last row and the tie columns
+      follow the calendar's own height (at the scales read, rows of 24 give 16 tie columns other than KDE's).
+      Crate: egui; size S; checked: the reviews of round 1 (minor 4) and round 2 (item 1), test
+      `below_one_the_names_row_lays_kdes_cells`; release in the sorting: 0.8.3. Entered for 0.8.3, the KDE
+      release: what a measurement must settle is settled before its release (the rationale's C14).
+- [ ] [measure 0.8.3] (limits, 2026-12-23: A press on a row scrolls the current item whole one double-click
+      interval later) egui-widgets README, Limits; showcase-egui, the Basic list: A press on a row scrolls
+      the current item whole one double-click interval later, by a rule partly not measured. Measured by
+      probes P1b and P17 (KP-16, KP-17) and built: counted from the press; a press of any button on a row
+      starting it, with Ctrl or Shift too, on the current row too, a second press anew, one on a disabled
+      row, under the rows or on no row not; any key the view receives while it holds the focus (one that
+      changes nothing too) or any scroll of the view that moves it ending it with no scroll at its end; the
+      focus leaving, a press on the scroll bar's handle that moves nothing and rows inserted or removed not.
+      A key ends it as it goes down, its release does not (KG-4.1, probe G4). Not measured: a side bar's
+      rows (no wait); other intervals than 400 ms; the 57 to 147 ms the scroll came after the interval
+      offscreen. Crate: egui-widgets, egui; size S; checked: K303, KP-1, KP-16, KP-17, KG-4.1; the tests
+      `a_press_shows_its_row_whole_one_double_click_interval_later`,
+      `a_key_during_the_wait_ends_it_with_no_scroll`, `a_scroll_during_the_wait_ends_it_with_no_scroll`,
+      `any_key_ends_the_wait_and_the_focus_leaving_does_not`, `a_right_press_starts_the_wait`,
+      `a_press_on_the_basic_list_shows_its_row_whole_one_double_click_interval_later`,
+      `a_wheel_or_a_key_during_the_basic_lists_wait_ends_it`. Sources to read: a probe of the three not
+      measured; release in the sorting: 0.8.3.
+- [ ] [toolkit] (limits, 2026-12-23: An application's scroll of the body while a scroll from before the press
+      still moves it ends no wait) egui-widgets README, Limits; showcase-egui, the Basic list: KDE's view ends
+      the wait at any scroll that moves it, the application's too (K362); the list and the table end it at none
+      that was moving as the wait began (egui's smoothing of a wheel's notch, an animated scroll) until the body
+      stands still or the user scrolls it again, so an application's scroll in those passes is taken for the
+      moving one. Crate: egui-widgets, egui; size -; checked: egui 0.38.0 `scroll_area::State` (`offset_target`,
+      `vel` private), `PassState::scroll_target` behind the `pub(crate)` `Context::pass_state`, egui_extras'
+      `TableBuilder` (no read of `scroll_to_row` or `vertical_scroll_offset`), read; the tests
+      `a_scroll_moving_at_the_press_ends_no_wait_in_the_basic_list`,
+      `a_scroll_during_the_wait_ends_it_with_no_scroll`; release in the sorting: -. `[toolkit]`: class U with no
+      release, what was tried and what stopped it being the row's own (the rationale's C13). Way round, not
+      tried: a call by which the application tells the table of its own scroll.
+- [ ] [error 0.8.3] (limits, 2026-12-23: The drop-down's field shows text alone) egui-widgets,
+      `combo_box::ComboBox::selected_text`: KDE's combo box shows the item's icon beside its text and grows
+      with it as with the font, a 22 px icon 36 high (K314, M37); egui's own `ComboBox::selected_text` takes
+      atoms, an image among them, but the crate's drop-down takes a `WidgetText` and lays its frame, arrow and
+      height by the text's galley. Build: an image beside the selected text, the field's height by the core's
+      `ComboBoxWidget::edit_height_for` and `height_for` (v0.8.3-core 07418c417) once merged. Crate:
+      egui-widgets; size M; checked: K314; egui 0.38.0 `containers/combo_box.rs` `selected_text`; release in
+      the sorting: 0.8.3.
 ### Limits: connectors/native-theme-iced/README.md and the connector's contract
 
 - [ ] [error 0.8.3] (limits L117) iced README, Limits: iced has no popover and no status bar. The connector
@@ -5966,6 +5958,26 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `control`; design run 11b M4: the fade; the mechanism in Qt is not established; release in the sorting:
       -. `[toolkit]`: class U with no release, what was tried and what stopped it being the row's own (the
       rationale's C13).
+- [ ] [toolkit] (limits, design run 13: Round the parts egui's own widgets draw the fill ends at the line's
+      inner edge) egui README, Limits (Strokes & borders): Round the parts egui's own widgets draw the fill
+      ends at the line's inner edge. Breeze fills to the line's centre (K215); egui's own widgets stop at its
+      inner edge (a button, a slider's handle, a selected row, a pressed menu item, a text field, a panel),
+      the figures design run 13 gives for egui's rect. egui 0.38.0 builds every frame's shape with
+      `StrokeKind::Inside` (`containers/frame.rs`, `Frame::paint`; `widgets/checkbox.rs`,
+      `widgets/slider_core.rs` and `ui.rs` the same), epaint 0.38.0 fills such a rect's path with the line
+      laid inside it (`tessellator.rs`, `tessellate_rect`), and egui's `Style` has no stroke kind (`style/`),
+      so no setting the connector writes moves the fill. Tried: a plugin's output hook after the install
+      plugin's splits each rectangle drawn `Inside` with a fill and a line into a fill to the line's centre
+      and the line alone; on egui's own `Button` under kde-breeze the fill then reaches the centre, but a
+      rectangle the application paints with the same corners, fill and line is the same `RectShape` but for
+      its place and is split too: the shapes carry no mark of the widget that drew them (the test
+      `an_output_hook_split_of_the_fill_reaches_the_applications_rectangles_too`). Not tried: a split of only
+      the rectangles that lie on a widget's rectangle of the pass (egui's `this_pass.widgets`); a rectangle the
+      application paints on a widget's place would still be split, and a frame's rectangle need not be its
+      widget's (the review of egui round T, minor 3). Crate: egui; size -;
+      checked: egui 0.38.0 `containers/frame.rs` and `style/`, epaint 0.38.0 `tessellator.rs` read; the
+      output-hook trial; release in the sorting: -. `[toolkit]`: class U with no release, what was tried
+      and what stopped it being the row's own (the rationale's C13).
 - [ ] [error 0.8.3] (limits, design run 13: A part a toolkit's own widget draws ends its fill where the
       toolkit does) the connectors' toolkit-drawn parts: A part a toolkit's own widget draws ends its fill
       where the toolkit does. Under an opaque line the corner pixels it covers partly differ from Breeze. Fill
