@@ -1434,6 +1434,19 @@ and many have since drifted, as the archive's [README](README.md) warns.
   *Closed 2026-12-15, no longer true (backlog.md, the sorting of 2026-12-13):* Fixed upstream: egui now hides
       the frame and keeps its margin. egui 0.38.0 theme/default_style.rs (`painted_frame.invisible()`),
       widgets/button.rs; our use: egui showcase `demo::ghost`
+- [x] [measure 0.8.3] (backlog 2600) **egui 0.37's submenu gap, for the facts.** A submenu opens egui's
+      2.0 points from its menu's frame (`MenuConfig::submenu_gap`, new in 0.37): a
+      field of the menu's configuration, not of the `Style`, so the mapping has no
+      row for it, and no theme value reaches it (the connector's README says so). No
+      platform fact gives a submenu's offset from its menu, and the model has no
+      leaf for it. Gather it, then a model leaf (E4).
+  *Closed 2026-12-23, measured (2e61d502a):* probe Q3 (KQ-3.1 to KQ-3.3) measured a `QMenu` submenu under
+      Breeze at scale 1: under KWin Wayland it overlaps its menu by 4 px, its top edge level with the item
+      that opened it; on X11 by 5 px, its first item level with the item; confirming K84 and K85. The
+      model's leaf is `menu.submenu_offset`, which native-theme-egui-widgets' `menu::SubMenu` takes
+      (`MenuConfig::submenu_gap`, the handed response moved down); the test
+      `a_submenu_lies_where_each_session_places_kdes` lays both sessions' figures. kde-breeze's own value,
+      neither session's, is the entry "kde-breeze's submenu place is neither session's" in `docs/todo.md`.
 
 ### Closed items from native-theme-gpui connector
 

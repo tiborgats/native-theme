@@ -2559,12 +2559,15 @@ Connectors*).
       writing `decay_time` 0 and `rubber_band` false under reduced motion, as the
       connector already writes `scroll_animation`, and a model leaf for momentum
       scrolling (`docs/archive/todo_v0.7.2_egui-0.37-rationale.md`, E4).
-- [ ] [measure 0.8.3] (backlog 2600) **egui 0.37's submenu gap, for the facts.** A submenu opens egui's
-      2.0 points from its menu's frame (`MenuConfig::submenu_gap`, new in 0.37): a
-      field of the menu's configuration, not of the `Style`, so the mapping has no
-      row for it, and no theme value reaches it (the connector's README says so). No
-      platform fact gives a submenu's offset from its menu, and the model has no
-      leaf for it. Gather it, then a model leaf (E4).
+- [ ] [error 0.8.3] (limits, 2026-12-23: kde-breeze's submenu place is neither session's) kde-breeze
+      states `menu.submenu_offset` [-4, -4] (`presets/kde.rs` `MENU_SUBMENU_OFFSET`): Wayland's overlap of 4
+      with X11's vertical place. Probe Q3 measured a `QMenu` under Breeze at scale 1: under KWin Wayland
+      [-4, 0] (an overlap of 4, the submenu's top level with the item, its first item 4 px lower), on X11
+      [-5, -4] (an overlap of 5, its first item level with the item) (KQ-3.1 to KQ-3.3; K84, K85). The
+      preset states one session's, the KDE reader the running session's (`$XDG_SESSION_TYPE`); the
+      connectors take the value as stated (egui: `menu::SubMenu`, test
+      `a_submenu_lies_where_each_session_places_kdes`). Crate: core; size S; checked: KQ-3.1 to KQ-3.3;
+      release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (backlog 2606) **A range counterpart in native-theme-egui-widgets.** egui 0.37's
       `RangeSlider` paints its handles through egui's own slider code
       (`slider_core::paint_handle`), so at rest its knobs take the rail's colour, the

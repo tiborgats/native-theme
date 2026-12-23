@@ -69,7 +69,7 @@ line in this file at `04b7a6339`, the commit that added `todo_v0.8.3_kde-spec.md
 | L68 | egui README, Limits | An open menu-bar title is filled only where the application swaps the colour | D | - | egui | - | NEW | `native-theme-egui-widgets`' `menu::BarTitle` draws the title open while its menu shows (test `a_title_is_open_in_the_pass_its_menu_shows`); egui's own `MenuButton` has no open state (mapping.toml `menu_bar.item(OPEN).fill`) | - |
 | L69 | egui README, Limits | A pressed menu item keeps the hover look | D | - | egui | - | NEW | `native-theme-egui-widgets`' `menu::Item` draws the pressed item from the pointer, not the focus (tests `menu_item_states_take_each_look`, `arrow_keys_never_show_the_pressed_fill`); egui's own menu entry keeps the hover look (mapping.toml `menu.item(PRESSED).fill`) | - |
 | L70 | egui README, Limits | A menu item has one padding for both sides | D | - | egui | - | NEW | `native-theme-egui-widgets`' `menu::Item` takes the theme's two paddings (test `a_row_with_8_and_20_padding_ends_20_from_the_edge`); egui's own entry has one `button_padding.x` (mapping.toml `menu.item(NONE).padding.right`) | - |
-| L71 | egui README, Limits | A submenu opens 2 points from its menu | M | - | egui, docs | M | backlog.md 2600 | the entry | 0.8.3+0.8.4+0.8.5 |
+| L71 | egui README, Limits | A submenu opens 2 points from its menu | D | - | egui, docs | - | backlog.md 2600 | `native-theme-egui-widgets`' `menu::SubMenu` stands the submenu at `menu.submenu_offset` (tests `the_submenu_lies_4_inside_its_menu_level_with_its_item`, `a_submenu_lies_where_each_session_places_kdes`); probe Q3 measured KDE's place in both sessions (KQ-3.1 to KQ-3.3, K84, K85); kde-breeze's value is the row "kde-breeze's submenu place is neither session's" | - |
 | L72 | egui README, Key base-style mappings | Every `Window`, `Modal`, tooltip and `ComboBox` list is filled in the menu's colour unless the application frames it | D | - | egui | - | NEW | `native_tooltip` and `on_native_hover_text` frame a tooltip as the theme states (test `the_tooltip_is_framed_as_stated`); egui's plain `on_hover_text` fills from `window_fill` (README table, row `menu.panel(NONE).fill`) | - |
 | L73 | egui README, Limits | `Window` and `Modal` only fade in | D | - | egui | - | NEW | `native-theme-egui-widgets`' `dialog::Dialog` and, for a `Window`, `ui.native_entrance()` play the stated entrance (test `the_dialog_rises_and_fades_in`); egui's `Area` only fades in (README *Limits*, mapping.toml `dialog.entrance`) | - |
 | L74 | egui README, Limits; egui-widgets README, Limits | A slider draws no tick marks | E | Every preset but none states the marks' length, and no connector draws a mark | egui-widgets, gpui, iced | M | NEW | snapshots slider.tick_length in all seven; no reader of it in the three connectors. A setting of our own sliders | 0.8.3 |
@@ -473,6 +473,14 @@ the fill's end and the shadow under an inside line (reviews/design-fill-end-shad
 |---|---|---|---|---|---|---|---|---|
 | native-theme-iced README.md, *Limits*, Strokes, corners, fills, shadows | On `tiny-skia` the pixels a box's edge crosses are covered in quarters | E | tiny-skia 0.11.4, which iced_tiny_skia 0.14.1 draws with, anti-aliases a path by 4 samples a pixel on each axis (`scan/path_aa.rs`, `SUPERSAMPLE_SHIFT` 2), so a pixel an edge crosses is mixed by its cover taken to a quarter of the pixel on each axis, not by its area: a fill's edge that covers 7/8 of a pixel over white is drawn 110 where 85.25 is right, the figure of a cover of 3/4, and the hovered Primary button, its edges at 1/8, 3/8 and 5/8 of a pixel, misses the 8x truth by a mean of 19.8 steps of 255 on its edge at scales 1, 1.25 and 1.5. A straight side on a whole logical pixel lies on a quarter of a physical one at 1.25, 1.5, 1.75 and 2, where that rule is exact (computed from the sample grid, not drawn); a round corner's arc crosses its pixels at every cover. The way that is in the connector's reach and not tried: the edge's pixels drawn as cells of their computed cover on whole pixels, as the shadow's cells are (`shadow.rs` `Grid::of`), which both renderers draw as given | iced | L | NEW | reviews/iced-44-looks-truth.md (38 looks, 3 scales, 3 offsets, each against its drawing at 8 times the scale averaged); tiny-skia 0.11.4 `src/scan/path_aa.rs` (read); iced_tiny_skia 0.14.1 `engine.rs` (`anti_alias: true` on every quad's path); not drawn on `wgpu`, not at real part sizes, not against Breeze | 0.8.3 |
 
+## kde-breeze's submenu place (2026-12-23)
+
+Not read from a comment: probe Q3 (kde-measure batch q3-rows.md), the measurement of backlog 2600 and L71.
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| native-theme src/presets/kde.rs, `MENU_SUBMENU_OFFSET` | kde-breeze's submenu place is neither session's | E | kde-breeze states `menu.submenu_offset` [-4, -4], Wayland's overlap with X11's vertical place. A `QMenu` under Breeze at scale 1 opens its submenu under KWin Wayland at [-4, 0] (an overlap of 4, its top edge level with the item, its first item 4 px lower) and on X11 at [-5, -4] (an overlap of 5, its first item level with the item); the preset states one session's, the KDE reader the running session's (`$XDG_SESSION_TYPE`) | core | S | NEW | KQ-3.1 to KQ-3.3 (K84, K85); the connectors take the value as stated: egui's test `a_submenu_lies_where_each_session_places_kdes` lays both | 0.8.3 |
+
 ## Counts
 
 The second row of design run 13 is sized by part, so it stands in no size column; the row of iced's shadow at a box's
@@ -480,13 +488,13 @@ edge is not sized.
 
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
-| E | 131 | 80 | 33 | 28 | 14 |
-| M | 39 | 31 | 26 | 4 | 1 |
+| E | 132 | 81 | 34 | 28 | 14 |
+| M | 38 | 31 | 26 | 4 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 28 | 25 | 0 | 0 | 0 |
-| D | 29 | 17 | 0 | 0 | 0 |
+| D | 30 | 17 | 0 | 0 | 0 |
 | F | 34 | 12 | 0 | 1 | 0 |
-| all | 266 | 165 | 59 | 33 | 15 |
+| all | 267 | 166 | 60 | 33 | 15 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector
