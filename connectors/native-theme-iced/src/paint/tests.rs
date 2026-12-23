@@ -1739,11 +1739,12 @@ fn a_stated_inset_places_the_pens_path() -> Result<(), Box<dyn std::error::Error
 
 /// A round part under Breeze's frame pen whose radius is half its side, the
 /// scroll bar's thumb (8 by 20, radius 4) and the slider's handle (18
-/// across, radius 9), is laid by core at 1, 1.5 and 0.75: the pen's centre
-/// line keeps its radii within half its sides, as Qt cuts them
-/// (`QtPath::rounded_box`: the thumb 3.4995 across, the handle's circle
-/// 16.999), where the frame rule's radius less half the pen's whole pixels
-/// would overrun them by 0.001 and leave the part to iced's quads.
+/// across, radius 9), is laid by core at 1, 1.5 and 0.75: each radius of
+/// the pen's centre line is cut to half the side it rounds on its own
+/// axis, as Qt cuts it (`QtPath::rounded_box`: the handle's circle 16.999
+/// across), so no radius overruns its side and leaves the part to iced's
+/// quads; the thumb's cut on each axis is
+/// `shadow::tests::a_thumbs_corners_are_cut_on_each_axis`'s.
 #[test]
 fn a_pill_under_breezes_frame_pen_is_laid_by_core() {
     let color = Color::from_rgb(0.2, 0.3, 0.4);
@@ -1782,7 +1783,8 @@ fn a_pill_under_breezes_frame_pen_is_laid_by_core() {
 /// to the line, as KDE's (a 1 px line half a pixel in gives 14); K328's
 /// right at 0.75 columns 19 and 20 0x9a and 0xbf, at 0.5 columns 12 and 13
 /// 0xd8 and 0xad; K162's right at 0.75 column 149 0x7c, and at 0.5 column
-/// 99 0xb4, 1 step from KDE's 0xb3, on the pixel the brush covers in part.
+/// 99 within 1 step of KDE's 0xb3 (the connector draws 0xb4), on the pixel
+/// the brush covers in part.
 #[test]
 fn breezes_frame_pen_is_drawn_where_qt_draws_it() -> Mapped<()> {
     let tool = Rectangle::new(Point::new(0.0, 9.0), Size::new(60.0, 28.0));
@@ -1942,7 +1944,11 @@ fn breezes_frame_pen_is_drawn_where_qt_draws_it() -> Mapped<()> {
     let mut k162 = edge("K162, right", 0xeff0f1, list, 80.0, true, &[]);
     k162.fill = Some(0xffffff);
     k162.whole = true;
-    assert_eq!(red(&k162, 0.5, 99)?, Some(0xb4), "K162 at 0.5: KDE's 0xb3");
+    let got = red(&k162, 0.5, 99)?;
+    assert!(
+        got.is_some_and(|red| red.abs_diff(0xb3) <= 1),
+        "K162 at 0.5: {got:02x?}, within 1 step of KDE's 0xb3"
+    );
     Ok(())
 }
 

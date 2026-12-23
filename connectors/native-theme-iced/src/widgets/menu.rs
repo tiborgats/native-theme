@@ -644,13 +644,14 @@ fn draw_qt_line<Renderer: iced_core::Renderer>(
     if line.antialiased {
         let (left, right) = (line.left.floor(), line.right.ceil());
         let bottom = line.top + line.height;
-        let mut row = line.top.floor();
-        while row < bottom {
+        // Whole rows counted apart from the band's `f32`s, which a row far
+        // down a long view could no longer step by one.
+        for row in (line.top.floor() as i64)..(bottom.ceil() as i64) {
+            let row = row as f32;
             let cover = (row + 1.0).min(bottom) - row.max(line.top);
             if cover > 0.0 {
                 quads.push((quad(left, row, right - left, 1.0), color.scale_alpha(cover)));
             }
-            row += 1.0;
         }
     } else if let (Some(rows), Some(columns)) = (line.aliased_rows(), line.aliased_columns()) {
         let (top, left) = (rows.start as f32, columns.start as f32);

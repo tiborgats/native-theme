@@ -4,6 +4,54 @@ use native_theme_test_fixtures::shadow as reference;
 
 use super::*;
 
+/// Review 39 S4: kde-breeze's scroll bar thumb under Breeze's frame pen,
+/// 8 wide with corners of 4.5005 and the pen's path 0.5005 in (probe FP:
+/// the pen 1.001), is laid with each corner cut on its own axis, as
+/// `drawRoundedRect` cuts it: 3.4995 across and 4.0 along the bar, every
+/// pixel as core's pen along `QtPath::rounded_box` with those radii and not
+/// as along corners cut to 3.4995 both ways.
+#[test]
+fn a_thumbs_corners_are_cut_on_each_axis() {
+    let path = Shape {
+        left: 10.5005,
+        top: 10.5005,
+        right: 17.4995,
+        bottom: 49.4995,
+        radii: [4.0; 4],
+    };
+    let pen = 1.001;
+    let qt = Qt::Pen {
+        path,
+        scale: 1.0,
+        width: pen,
+        mitre: false,
+    };
+    let clip = DevicePixels::new(6, 6, 22, 54);
+    let device = DevicePixels::new(2, 2, 26, 58);
+    let along = |radii: [f64; 2]| {
+        let rect = [
+            path.left,
+            path.top,
+            span(path.left, path.right),
+            span(path.top, path.bottom),
+        ];
+        let line = QtPath::rounded_box(rect, [radii; 4], QtBoxPath::TopClockwise)?;
+        qt_pen_path(&line, 1.0, [0.0, 0.0], pen, QtPenJoin::Bevel, device, clip).map(QtCover::Pen)
+    };
+    let shares = |cover: &QtCover| -> Vec<f64> {
+        (clip.top..=clip.bottom)
+            .flat_map(|y| (clip.left..=clip.right).map(move |x| (x, y)))
+            .map(|(x, y)| cover.share(x as i32, y as i32))
+            .collect()
+    };
+    let laid = qt.laid(clip).map(|cover| shares(&cover));
+    let cut = along([3.4995, 4.0]).map(|cover| shares(&cover));
+    let both = along([3.4995, 3.4995]).map(|cover| shares(&cover));
+    assert!(laid.is_some(), "core lays the thumb");
+    assert_eq!(laid, cut, "3.4995 across, 4.0 along");
+    assert_ne!(laid, both, "not 3.4995 both ways");
+}
+
 /// A part's box and shadows in logical pixels.
 #[derive(Clone, Debug)]
 pub(crate) struct Case {

@@ -807,8 +807,8 @@ let controls: Column<'_, Message> = column![
   takes the window's client origin on the screen in physical pixels too,
   where the application knows it (a window without decorations: iced's
   `window::position` times `window::scale_factor`, again at each
-  `window::Event::Moved`): below scale 1 a drop-down's list, a menu and a
-  dialog then lie on the physical pixel KDE places them on under X11:
+  `window::Event::Moved`): below scale 1 a drop-down's list and a menu
+  then lie on the physical pixel KDE places them on under X11:
 
 ```rust,no_run
 use iced::widget::{Space, container};

@@ -399,7 +399,8 @@ where
 
 /// [`window_scale`] of a window whose client area's first device pixel on
 /// the screen is `origin`, in physical pixels, where the application knows
-/// it: below scale 1 a popup or a dialog the connector lays then lies at
+/// it: below scale 1 a popup the connector lays (a drop-down's list, a
+/// menu) then lies at
 /// the device pixel r(s × g), r(v) = floor(v + 0.5), g its place on the
 /// screen in logical pixels from the window's held as Qt holds it,
 /// r(origin / s), as KDE places a popup on X11 (kde-more.md K558: 24 of 24
