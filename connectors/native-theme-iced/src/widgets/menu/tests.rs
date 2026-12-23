@@ -3335,6 +3335,42 @@ fn an_open_menu_s_letters_trigger_and_open_as_kdes() -> TestResult {
     Ok(())
 }
 
+/// K593 (review 38 must-fix 2): under `WhileAltHeld` the line shows for as
+/// long as Alt is held, a view between making the bar anew: the bar made
+/// anew and diffed into the same tree draws the line as before it, and
+/// Alt released then draws as at rest.
+#[test]
+fn the_line_outlives_a_view_while_alt_is_held() -> TestResult {
+    use iced_core::keyboard::Modifiers;
+    let r = in_mode(kde(), Some(native_theme::MnemonicUnderline::WhileAltHeld));
+    let make = || -> Result<El<'static>, String> {
+        let row = |label: &'static str| Entry::mnemonic(&r, label).on_press_maybe(Some(()));
+        let element =
+            mnemonic_bar(&r, vec![("&File", vec![row("&New")])]).map_err(|e| format!("{e:?}"))?;
+        Ok(framed(element, None))
+    };
+    let modifiers = |window: &mut Window<'_>, held: Modifiers| {
+        let _ = send(
+            window,
+            Event::Keyboard(iced_core::keyboard::Event::ModifiersChanged(held)),
+            mouse::Cursor::Unavailable,
+        );
+    };
+    let mut window = Window::new(make()?, SIZE)?;
+    let rest = shot(&mut window, mouse::Cursor::Unavailable);
+    modifiers(&mut window, Modifiers::ALT);
+    let held = shot(&mut window, mouse::Cursor::Unavailable);
+    assert!(held != rest, "Alt held draws File's line");
+    window.rebuild(make()?);
+    let rebuilt = shot(&mut window, mouse::Cursor::Unavailable);
+    assert!(rebuilt == held, "the bar made anew keeps the line");
+    modifiers(&mut window, Modifiers::default());
+    window.rebuild(make()?);
+    let after = shot(&mut window, mouse::Cursor::Unavailable);
+    assert!(after == rest, "Alt released: as at rest");
+    Ok(())
+}
+
 /// K642: in Recent's open submenu the parent menu's letters (`n` New, `o`
 /// Open, `l` Re&load) do nothing, and `b` with Alpha current, which
 /// `fonts::mnemonic_in_open_menu` does not answer (Beta and Bravo share it,

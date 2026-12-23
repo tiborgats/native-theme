@@ -2586,6 +2586,9 @@ struct Wait {
     /// takes the next title sharing it, whatever letters came between
     /// (kde-more.md K605).
     letters: Vec<(char, usize)>,
+    /// Whether Alt is held, which a bar made anew at a view hands its
+    /// [`Record`] (kde-more.md K593: the line shows while Alt is held).
+    alt: bool,
     resting: Option<(Rectangle, Option<Instant>)>,
     released: Option<(Rectangle, usize)>,
     left: Option<Closing>,
@@ -2593,12 +2596,13 @@ struct Wait {
 }
 
 impl Wait {
-    /// A wait with nothing open, the bar's keyboard focus and its letters'
-    /// last titles kept.
+    /// A wait with nothing open, the bar's keyboard focus, its letters'
+    /// last titles and Alt's state kept.
     fn kept(&self) -> Self {
         Self {
             focus: self.focus,
             letters: self.letters.clone(),
+            alt: self.alt,
             ..Self::default()
         }
     }
@@ -2999,6 +3003,7 @@ where
     fn diff(&self, tree: &mut Tree) {
         if let Some(wait) = state_mut::<Wait>(tree) {
             self.open.set(wait.title);
+            self.spots.borrow_mut().alt = wait.alt;
         }
         tree.diff_children(std::slice::from_ref(&self.content));
     }
@@ -3084,6 +3089,9 @@ where
             wait.focus = false;
         }
         if let Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) = event {
+            if let Some(wait) = state_mut::<Wait>(tree) {
+                wait.alt = modifiers.alt();
+            }
             let mut record = self.spots.borrow_mut();
             if record.alt != modifiers.alt() {
                 record.alt = modifiers.alt();
@@ -4205,6 +4213,7 @@ where
         // Alt held shows the mnemonics' line under `WhileAltHeld`; the open
         // menus may take the change before the bar sees it.
         if let Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) = event {
+            self.wait.alt = modifiers.alt();
             let mut record = self.spots.borrow_mut();
             if record.alt != modifiers.alt() {
                 record.alt = modifiers.alt();
