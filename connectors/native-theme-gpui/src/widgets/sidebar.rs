@@ -447,6 +447,81 @@ struct Walk {
     among: (Option<usize>, usize),
 }
 
+/// The wait after a press on an item, at whose end the current item is
+/// scrolled into view ([`press_on_item`]).
+#[derive(Default)]
+struct Wait {
+    /// The timer that ends it; dropped, it ends nothing.
+    end: Option<gpui::Task<()>>,
+    /// The scroll offsets it last saw drawn.
+    seen: super::ScrollSeen,
+    /// The last press on an item that was not the second of a double click.
+    last: Option<super::current_item::PressSeen>,
+    /// The current item as the sidebar was last drawn.
+    current: Option<usize>,
+}
+
+/// A left press `event` on the item `ix`: it scrolls nothing; the theme's
+/// double-click interval and 100 ms later ([`super::ScrollSeen::wait`],
+/// counted from the press) the item then current is scrolled the least
+/// that shows it whole, as KDE's page list does (probe Q1, KQ-1.3: 477 to
+/// 530 ms after the press at 400, both faces), unless a key the sidebar
+/// receives or a scroll ends the wait first; a second press anew. A second
+/// press that makes a double click with the first
+/// ([`super::current_item::PressSeen::doubled`]) ends the wait with nothing
+/// scrolled and starts none (KQ-1.2, KQ-6.2, measured in a list). None
+/// where the theme states no interval.
+fn press_on_item(
+    (wait, scroll, places): (&gpui::Entity<Wait>, &ScrollHandle, &Places),
+    ix: usize,
+    event: &gpui::MouseDownEvent,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    use crate::ActiveNativeTheme as _;
+    let Some(interval) = cx
+        .native_theme()
+        .and_then(|theme| theme.resolved(cx))
+        .and_then(|r| r.timings.double_click_ms)
+    else {
+        return;
+    };
+    let seen = super::current_item::PressSeen::new(
+        cx.background_executor().now(),
+        event.position,
+        event.button,
+        (ix, 0),
+    );
+    let before = wait.update(cx, |wait, _| wait.last.take());
+    if seen.doubled(before, interval) {
+        wait.update(cx, |wait, _| wait.end = None);
+        return;
+    }
+    let at = super::ScrollSeen::at(Some(scroll.offset()));
+    let (ended, scroll, places) = (wait.downgrade(), scroll.clone(), places.clone());
+    let end = window.spawn(cx, async move |cx| {
+        cx.background_executor()
+            .timer(super::ScrollSeen::wait(interval))
+            .await;
+        // An error is a window gone, and the wait with it.
+        let _ = cx.update(|window, cx| {
+            let Ok(Some(current)) = ended.update(cx, |wait, _| wait.end.take().and(wait.current))
+            else {
+                return;
+            };
+            if let Some(place) = places.borrow().get(current) {
+                reveal(&scroll, *place);
+            }
+            window.refresh();
+        });
+    });
+    wait.update(cx, |wait, _| {
+        wait.last = Some(seen);
+        wait.end = Some(end);
+        wait.seen = at;
+    });
+}
+
 /// Control with Space or with a press on the current item `current`,
 /// `chosen` the application's chosen item, `by_key` where a key: the
 /// chosen item is left current and unselected, the application's choice
@@ -556,12 +631,24 @@ impl RenderOnce for Sidebar {
             walk.update(cx, |walk, _| *walk = at);
         }
         let current = at.current.or(chosen).unwrap_or_default();
+        let wait = window.use_keyed_state((id.clone(), "wait"), cx, |_, _| Wait::default());
+        // A scroll since the press ends the wait with nothing scrolled.
+        let now = Some(scroll.offset());
+        let scale = window.scale_factor();
+        wait.update(cx, |wait, _| {
+            wait.current = (count > 0).then_some(current);
+            if wait.end.is_some() && wait.seen.drawn(now, scale) {
+                wait.end = None;
+            }
+        });
         let shown = focused && at.shown.unwrap_or(by_key);
         let row = RowContext {
             id: &id,
             look: &look,
             focus: &focus,
             walk: &walk,
+            wait: &wait,
+            scroll: &scroll,
             places: &places,
             focused,
             disabled,
@@ -597,7 +684,11 @@ impl RenderOnce for Sidebar {
         }
         let keys = {
             let (walk, scroll, places) = (walk.clone(), scroll.clone(), places.clone());
+            let wait = wait.clone();
             move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
+                // Any key the sidebar receives ends the wait a press
+                // started, with nothing scrolled (kde-more.md K363).
+                wait.update(cx, |wait, _| wait.end = None);
                 let modifiers = event.keystroke.modifiers;
                 let key = event.keystroke.key.as_str();
                 if count == 0 {
@@ -746,6 +837,8 @@ struct RowContext<'a> {
     look: &'a Look,
     focus: &'a FocusHandle,
     walk: &'a gpui::Entity<Walk>,
+    wait: &'a gpui::Entity<Wait>,
+    scroll: &'a ScrollHandle,
     places: &'a Places,
     /// Whether the sidebar has the focus.
     focused: bool,
@@ -918,6 +1011,7 @@ impl RowContext<'_> {
         .left_0()
         .size_full();
         let (walk, focus) = (self.walk.clone(), self.focus.clone());
+        let pressed = (self.wait.clone(), self.scroll.clone(), self.places.clone());
         let handler = item.on_click;
         let (at, chosen) = self.at;
         div()
@@ -941,7 +1035,11 @@ impl RowContext<'_> {
             .pl(px(left))
             .gap(self.look.icon_gap)
             .when(!disabled, |row| {
-                row.on_click(move |event, window, cx| {
+                row.on_mouse_down(gpui::MouseButton::Left, move |event, window, cx| {
+                    let (wait, scroll, places) = &pressed;
+                    press_on_item((wait, scroll, places), ix, event, window, cx);
+                })
+                .on_click(move |event, window, cx| {
                     window.focus(&focus, cx);
                     let modifiers = event.modifiers();
                     if ix == at && modifiers.secondary(cx) && modifiers.number_of_modifiers() == 1 {

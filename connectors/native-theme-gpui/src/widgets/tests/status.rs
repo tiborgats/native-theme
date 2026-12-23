@@ -963,6 +963,115 @@ fn the_sidebar_is_walked_by_arrows_and_is_one_tab_stop(cx: &mut TestAppContext) 
     assert_eq!(chosen.borrow().len(), 3, "the focus is past the sidebar");
 }
 
+/// A sidebar of twelve items in a window 200 high, the last part-shown
+/// item `ix`'s bounds and the sidebar's.
+fn long_sidebar(cx: &mut VisualTestContext) -> (&'static str, Bounds<Pixels>, Bounds<Pixels>) {
+    const LONG: [&str; 12] = [
+        "native-sidebar-item-0",
+        "native-sidebar-item-1",
+        "native-sidebar-item-2",
+        "native-sidebar-item-3",
+        "native-sidebar-item-4",
+        "native-sidebar-item-5",
+        "native-sidebar-item-6",
+        "native-sidebar-item-7",
+        "native-sidebar-item-8",
+        "native-sidebar-item-9",
+        "native-sidebar-item-10",
+        "native-sidebar-item-11",
+    ];
+    let side = bounds(cx, "side");
+    let name = LONG
+        .into_iter()
+        .find(|name| {
+            let row = bounds(cx, name);
+            row.top() < side.bottom() && row.bottom() > side.bottom()
+        })
+        .expect("a part-shown item");
+    (name, bounds(cx, name), side)
+}
+
+/// Probe Q1 (KQ-1.3): a press on the part-shown item chooses it and
+/// scrolls nothing; kde-breeze's double-click interval (400 ms, K83) and
+/// 100 ms later, 500 ms (KDE: 477 to 530 ms), the item is shown whole by
+/// the least scroll, nothing just before; a key the sidebar receives in
+/// between ends the wait with nothing scrolled, a second press 399 ms
+/// after the first at the same point, a double click, too (KQ-1.2), and a
+/// scroll by the wheel (K362).
+#[gpui::test]
+fn a_pressed_sidebar_item_is_shown_whole_the_interval_and_100_ms_later(base: &mut TestAppContext) {
+    let r = kde(&ThemeContext::light());
+    assert_eq!(r.timings.double_click_ms, Some(400), "precondition");
+    let build = || -> Build {
+        Box::new(|_, _| {
+            let side = (0..12).fold(Sidebar::new("side"), |side, ix| {
+                side.item(SidebarItem::new(format!("Item {ix}")))
+            });
+            div().size(px(200.)).flex().child(side).into_any_element()
+        })
+    };
+    let wait = |cx: &mut VisualTestContext, ms: u64| {
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(ms));
+        cx.run_until_parked();
+        redraw(cx);
+    };
+    for ending in ["none", "key", "double", "wheel"] {
+        let mut app = base.clone();
+        let cx = window_with_preset_resolved(&mut app, &r, build());
+        settle(cx);
+        let (name, row, side) = long_sidebar(cx);
+        let at = point(row.center().x, row.top() + px(4.));
+        let press = |cx: &mut VisualTestContext| {
+            cx.simulate_mouse_down(at, gpui::MouseButton::Left, Modifiers::none());
+            cx.simulate_mouse_up(at, gpui::MouseButton::Left, Modifiers::none());
+            redraw(cx);
+        };
+        press(cx);
+        assert_eq!(bounds(cx, name), row, "{ending}: the press scrolls nothing");
+        match ending {
+            "key" => {
+                wait(cx, 200);
+                cx.simulate_keystrokes("x");
+            }
+            "double" => {
+                wait(cx, 399);
+                press(cx);
+            }
+            "wheel" => {
+                wait(cx, 200);
+                cx.simulate_event(gpui::ScrollEvent {
+                    position: at,
+                    delta: gpui::ScrollDelta::Pixels(point(px(0.), px(-5.))),
+                    modifiers: Modifiers::default(),
+                    touch_phase: gpui::TouchPhase::Moved,
+                    source: gpui::ScrollSource::Pointer,
+                });
+                redraw(cx);
+                wait(cx, 1601);
+                let moved = row.top() - px(5.);
+                assert_eq!(bounds(cx, name).top(), moved, "wheel: nothing more");
+                continue;
+            }
+            _ => {
+                wait(cx, 499);
+                assert_eq!(bounds(cx, name), row, "just before the wait's end");
+                wait(cx, 1);
+                let shown = bounds(cx, name);
+                assert_eq!(shown.bottom(), side.bottom(), "shown whole at 500 ms");
+                assert!(shown.top() < row.top(), "scrolled");
+                continue;
+            }
+        }
+        wait(cx, 1601);
+        assert_eq!(
+            bounds(cx, name),
+            row,
+            "{ending}: the wait ended with nothing scrolled"
+        );
+    }
+}
+
 /// While the sidebar has the focus its current, unselected item is framed
 /// by `sidebar.item_focus`, in dark #23262a 1 px, 1 inside the item's top
 /// and bottom and 2 inside its trailing side, its leading line 24 past the
