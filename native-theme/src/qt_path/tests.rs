@@ -1184,11 +1184,10 @@ fn a_box_s_orders_fill_alike() -> TestResult {
 /// G1's current tab as R2 (its fill at 0.3) and R19 (its wide pen at 1) record it, built by
 /// [`QtPath::rounded_box`] from the tab's rectangle (0.5005 to 254.5 by 0.5005 to its foot),
 /// its top corners of 4.5 and its foot square, run anticlockwise from its top side's left end
-/// ([`QtBoxPath::TopAnticlockwise`]): every pixel of the fill's four corner boxes is Qt's, and
-/// every pixel of the pen's but two, one step off, which the record's elements as printed
-/// (252.485 where the box's control point is 252.48528) give exactly
-/// (`recorded_paths_are_qts`); whether R's images were drawn from the printed elements is not
-/// stated in the table. In the clockwise order the fill is not Qt's.
+/// ([`QtBoxPath::TopAnticlockwise`]): every pixel of the fill's and the pen's four corner boxes
+/// is Qt's, R2 and R19 drawn by Qt from the box's elements at full precision (drawn from the
+/// elements printed to 6 digits, 252.485 for 252.48528, two of the pen's pixels are one step
+/// higher). In the clockwise order the fill is not Qt's.
 #[test]
 fn g1_s_tab_built_by_the_box_constructor_is_qt_s() -> TestResult {
     let tab = |foot: f64, order| {
@@ -1224,14 +1223,7 @@ fn g1_s_tab_built_by_the_box_constructor_is_qt_s() -> TestResult {
         let fill_wrong = wrong.iter().filter(|w| w.starts_with("R2 ")).count();
         assert_eq!(fill_wrong == 0, exact, "{order:?}: {wrong:#?}");
         if exact {
-            assert_eq!(
-                wrong,
-                [
-                    "R19 (261, 51): Some(85), Qt 86",
-                    "R19 (262, 51): Some(218), Qt 219"
-                ],
-                "the pen's two pixels where the printed elements (252.485) and the box differ"
-            );
+            assert!(wrong.is_empty(), "{order:?}: {wrong:#?}");
         }
     }
     Ok(())
