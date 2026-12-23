@@ -10695,6 +10695,100 @@ fn list_presses_pair_only_with_the_press_just_before(base: &mut TestAppContext) 
     }
 }
 
+/// A List in a view lower than its rows, as [`a_row_taller_than_the_view_is_shown_from_its_top`].
+#[cfg(feature = "widgets")]
+struct ShortList(Entity<gpui_component::list::ListState<crate::support::SampleListDelegate>>);
+
+#[cfg(feature = "widgets")]
+impl gpui::Render for ShortList {
+    fn render(&mut self, _: &mut gpui::Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
+        gpui::div()
+            .w(px(260.))
+            .h(px(12.))
+            .child(gpui_component::list::List::new(&self.0))
+    }
+}
+
+/// Probe Q10 (KQ-10.4): the showcase's List in a view lower than a row: a
+/// key that reaches a row below, one whose row covers the view and one
+/// that reaches a row whose top lies above the view show the row with its
+/// top at the view's top, as Qt reveals a row taller than its view, where
+/// gpui-base's list would bring a row below to the view's bottom.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn a_row_taller_than_the_view_is_shown_from_its_top(cx: &mut TestAppContext) {
+    use crate::support::{SampleListDelegate, list_key};
+    use native_theme_gpui::widgets::CurrentKey;
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        crate::app::init(cx);
+    });
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        let delegate = SampleListDelegate {
+            ui: cx.new(|_| InfoRegistry::new()),
+            id_prefix: "short-list-row",
+            items: (1..=6)
+                .map(|n| gpui::SharedString::from(format!("Item {n}")))
+                .collect(),
+            selected: None,
+            focus: None,
+            current: Default::default(),
+            wait: None,
+            escaping: false,
+            last_press: (None, None),
+            disabled: None,
+        };
+        ShortList(cx.new(|cx| gpui_component::list::ListState::new(delegate, window, cx)))
+    });
+    draw(cx);
+    let list = cx.update(|_, cx| view.read(cx).0.clone());
+    let read = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| {
+            let handle = list.read(cx).scroll_handle().clone();
+            (
+                f32::from(handle.content_size().height) / 6.0,
+                f32::from(handle.bounds().size.height),
+                -f32::from(handle.offset().y),
+            )
+        })
+    };
+    let (high, shown, _) = read(cx);
+    assert!(
+        shown > 0.0 && high > shown,
+        "precondition: {shown} in view, rows {high} high"
+    );
+    // (where the view stands, in rows, the key, the row it reaches).
+    for (at, key, row) in [
+        (0.0, CurrentKey::Down, 1),
+        (1.0, CurrentKey::Down, 2),
+        (3.5, CurrentKey::Down, 3),
+        (2.2, CurrentKey::Up, 2),
+    ] {
+        cx.update(|_, cx| {
+            list.read(cx)
+                .scroll_handle()
+                .set_offset(gpui::point(px(0.), px(-at * high)))
+        });
+        draw(cx);
+        list.update_in(cx, |list, window, cx| {
+            if list.delegate().current.get().is_none() {
+                list.delegate_mut().current.chosen(0, 0);
+            }
+            list_key(list, key, window, cx);
+        });
+        cx.run_until_parked();
+        draw(cx);
+        let current = cx.update(|_, cx| list.read(cx).delegate().current.get());
+        assert_eq!(current, Some((row, 0)), "{key:?} from {at}");
+        let (_, _, scrolled) = read(cx);
+        assert!(
+            (scrolled - row as f32 * high).abs() < 0.5,
+            "{key:?} from {at}: scrolled {scrolled}, row {row}'s top {}",
+            row as f32 * high
+        );
+    }
+}
+
 /// Probe Q1 (K472: a per-pixel `QListView` scrolled 7 px): Page Up on
 /// the cut top row moves nothing and leaves it cut, and Page Down from it
 /// moves by the whole rows the view fits less one, as from a whole-row

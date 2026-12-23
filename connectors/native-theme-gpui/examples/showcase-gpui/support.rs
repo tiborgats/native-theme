@@ -1868,13 +1868,12 @@ pub(crate) fn list_key(
         CurrentAct::Select(row, _) => {
             let ix = IndexPath::default().row(row);
             list.set_selected_index(Some(ix), window, cx);
-            list.scroll_to_item(ix, gpui::ScrollStrategy::Nearest, window, cx);
+            show_list_row(list, row, window, cx);
         }
         CurrentAct::Unselect => list.set_selected_index(None, window, cx),
         CurrentAct::MovedUnselect(row, _) => {
             list.set_selected_index(None, window, cx);
-            let ix = IndexPath::default().row(row);
-            list.scroll_to_item(ix, gpui::ScrollStrategy::Nearest, window, cx);
+            show_list_row(list, row, window, cx);
         }
         CurrentAct::Nothing | CurrentAct::Leave { .. } => {}
     }
@@ -1929,8 +1928,7 @@ pub(crate) fn start_list_wait(
                     return;
                 }
                 if let Some((row, _)) = list.delegate().current.get() {
-                    let ix = IndexPath::default().row(row);
-                    list.scroll_to_item(ix, gpui::ScrollStrategy::Nearest, window, cx);
+                    show_list_row(list, row, window, cx);
                     cx.notify();
                 }
             });
@@ -1971,6 +1969,36 @@ pub(crate) fn modifier_added(before: gpui::Modifiers, now: gpui::Modifiers) -> b
         || (now.shift && !before.shift)
         || (now.platform && !before.platform)
         || (now.function && !before.function)
+}
+
+/// Scrolls `list` the least that shows `row` whole, as the keys scroll it;
+/// a row taller than the view stands with its top at the view's top, from
+/// above, from below and where it covers the view, as Qt reveals one
+/// (probe Q10, KQ-10.4), where gpui-base's list would bring a row below
+/// the view to the view's bottom, its top cut (`VirtualList`'s nearest
+/// edge).
+#[cfg(feature = "widgets")]
+fn show_list_row(
+    list: &mut ListState<SampleListDelegate>,
+    row: usize,
+    window: &mut Window,
+    cx: &mut Context<ListState<SampleListDelegate>>,
+) {
+    use gpui_base::ScrollbarHandle as _;
+    let rows = list.delegate().items.len();
+    let handle = list.scroll_handle();
+    let content = f32::from(handle.content_size().height);
+    let view = f32::from(handle.bounds().size.height);
+    let high = if rows > 0 { content / rows as f32 } else { 0.0 };
+    if high > view && view > 0.0 && high.is_finite() {
+        let base = handle.base_handle();
+        let at = base.offset();
+        base.set_offset(gpui::point(at.x, px(-(row as f32) * high)));
+        cx.notify();
+        return;
+    }
+    let ix = IndexPath::default().row(row);
+    list.scroll_to_item(ix, gpui::ScrollStrategy::Nearest, window, cx);
 }
 
 /// How many of `list`'s `rows`, as high as each other, its view holds

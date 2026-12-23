@@ -4615,6 +4615,64 @@ fn a_removed_current_rows_successor_out_of_view_is_scrolled_to_its_old_place(
     }
 }
 
+/// Probe Q10 (KQ-10.4): rows taller than the view, 0.6 of a row in view: a
+/// key that reaches a row below shows it with its top at the view's top,
+/// its bottom cut; so does one that reaches a row whose top lies above the
+/// view and whose bottom is in it, and one whose row covers the view with
+/// both edges cut, as Qt reveals a row taller than its view.
+#[gpui::test]
+fn a_row_taller_than_the_view_is_shown_from_its_top(base: &mut TestAppContext) {
+    use gpui_component::table::TableSelection::Row;
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let mut first = base.clone();
+    let (cx, state) = rows_window_under(&mut first, &r, (Some(12), px(200.)));
+    let (high, view, _) = body_of(cx, &state);
+    assert!(high > 0.0, "the rows were laid");
+    let height = px(200.0 - view + 0.6 * high);
+    let mut app = base.clone();
+    let (cx, state) = rows_window_under(&mut app, &r, (Some(12), height));
+    let (_, view, _) = body_of(cx, &state);
+    assert!(
+        view < high,
+        "precondition: {view} in view, rows {high} high"
+    );
+    cx.update(|window, cx| gpui::Focusable::focus_handle(state.read(cx), cx).focus(window, cx));
+    let scroll_to = |cx: &mut VisualTestContext, rows: f32| {
+        cx.update(|_, cx| {
+            state
+                .read(cx)
+                .vertical_scroll_handle
+                .0
+                .borrow()
+                .base_handle
+                .set_offset(point(px(0.), px(-rows * high)))
+        });
+        redraw(cx);
+    };
+    // (where the view stands, in rows, the key, the row it reaches).
+    for (at, key, row) in [
+        (0.0, "down", 1),
+        (1.0, "down", 2),
+        (3.5, "down", 3),
+        (2.2, "up", 2),
+    ] {
+        scroll_to(cx, at);
+        cx.simulate_keystrokes(key);
+        let (current, selection, _) = shown_rows(cx, &state);
+        assert_eq!(
+            (current, selection),
+            (Some((row, 0)), Row(row)),
+            "{key} from {at}"
+        );
+        let (_, _, scrolled) = body_of(cx, &state);
+        assert!(
+            (scrolled - row as f32 * high).abs() < 0.5,
+            "{key} from {at}: scrolled {scrolled}, row {row}'s top {}",
+            row as f32 * high
+        );
+    }
+}
+
 /// K354's blocks: 40 rows in a viewport of 5.53 rows' height (K354's table),
 /// a block of rows removed with the current row in it: the body scrolls the
 /// least whole rows that show the new current row's own old row (the first

@@ -959,7 +959,9 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   views do (K274 (1), K296), so in a view the wheel left at part of a row a
   row below the view is brought to a whole row's top, where KDE's
   per-pixel view scrolls the least pixels (K354: 84 where whole rows give
-  96 in a list, 134 where they give 150 in a table).
+  96 in a list, 134 where they give 150 in a table). A row taller than
+  the view is shown from its top, from above, from below and where it
+  covers the view, as Qt shows one (probe Q10, KQ-10.4).
   `CurrentItem::reordered` and `TableMirror::rows_reordered`, told
   of a sort or a move, keep the current item and its selection on their
   item, and scroll nothing (K289). A press on a row of a `TablePlace`
