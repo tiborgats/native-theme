@@ -5095,3 +5095,13 @@ platform (`native-theme/src/watch/`).
       `below_scale_one_the_current_tabs_foot_is_qts_pen`: G1's 10 pt bars at 0.2 to 0.8, light and dark, 28 of
       30 readings exact, the two at 0.5 a step off by kde-breeze's line stated 1 wide (limits.md's row on
       `TAB_BORDER_WIDTH`). What is left: the focus line at 0.2 (limits.md's class M row).
+- [x] [error 0.8.3] (limits, 2026-12-23: Below 1 the names' ground was one block and its line one row of one
+      alpha, where KDE paints each cell apart) gpui's `widgets::DateField`: KDE's date table paints each cell of
+      the names' row as an aliased rectangle under a transform moved to s × (x0 + X), its fill and its pen of one
+      device pixel at Qt's coverage (K366, K368, K383 to K387).
+  *Closed 2026-12-23, fixed:* e0273a5c0 lays each cell through `native_theme::qt_aliased_rect` (`names_below_one`,
+      the egui calendar's rule), in rows as high as KDE's table where the probes read it (`names_row_height`);
+      tests `below_scale_one_the_names_row_ends_and_lies_where_kdes_does` (987 of 987 cases of
+      `names_row_below_one.txt`), `below_half_scale_the_names_line_lies_where_kdes_does`,
+      `below_scale_one_the_names_row_is_painted_as_its_cells`; the seam columns by the egui calendar's test of the
+      same rule. What is left: the calendar's own rows stay 24 high below 1, as gpui lays them.
