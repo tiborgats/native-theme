@@ -3302,7 +3302,7 @@ fn the_lists_disabled_row_is_passed_over_and_kept_out() -> Result<(), String> {
     Ok(())
 }
 
-/// KA1-15, KA1-22 (the design triage's M20): with no current item in the Basic list, Left and
+/// kde-more.md K293, K300 (the design triage's M20): with no current item in the Basic list, Left and
 /// Right, with Ctrl and without, make the first row current and select it; a right or a middle
 /// press on a row makes it current and selects it, as a left one does.
 #[test]

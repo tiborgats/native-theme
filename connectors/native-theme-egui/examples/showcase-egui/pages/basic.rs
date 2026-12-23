@@ -2335,7 +2335,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                                 }
                                 // a press on a row gives the list the focus, as the table's does,
                                 // and makes it current; a right or a middle one as a left one
-                                // (KA1-15, KA1-22)
+                                // (kde-more.md K293, K300)
                                 let clicked = row.clicked()
                                     || row.secondary_clicked()
                                     || row.middle_clicked();
@@ -2467,7 +2467,7 @@ fn short_of(target: usize, from: usize) -> Option<usize> {
 /// onto another row, which they select (K277), and Ctrl with PageDown, PageUp, Home or End, not
 /// measured in a list, by the same rule; at an edge a key changes nothing. With no current item
 /// every moving key makes the first row that is not disabled current and chooses it (K277), Left
-/// and Right too, with Ctrl (KA1-15) and without (not measured, by the same rule), and Space and
+/// and Right too, with Ctrl (K293) and without (not measured, by the same rule), and Space and
 /// Ctrl+Space do nothing. The keys act in the order they were pressed; one with Alt or
 /// the Mac's Command held is left to the application; Shift, not measured, is ignored. The row
 /// the last key chose, and whether Ctrl was held for it.
