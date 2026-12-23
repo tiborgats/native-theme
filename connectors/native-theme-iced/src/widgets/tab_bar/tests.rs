@@ -184,14 +184,17 @@ fn the_bar_is_as_tall_as_breeze_states() -> TestResult {
 
 /// A tab's label stands its padding in from the selected tab's line's inner
 /// edge, under every preset (S §2), in every tab, so the selected tab's box
-/// is the resting one's: under kde-breeze the padding 7 and the line 1, the
-/// label 8 from the tab's edge (K252); under windows-11 the padding 8 and
+/// is the resting one's: under kde-breeze the padding 6.999 and the line
+/// 1.001, the label 8 from the tab's edge (K252, K440); under windows-11 the padding 8 and
 /// the line 1, 9 from it. The label's room is its width, rounded up to a
 /// whole pixel where the theme lays text on whole pixels (kde-breeze), the
 /// label centred in it.
 #[test]
 fn a_tabs_label_stands_its_padding_in_from_the_sides() -> TestResult {
-    for (preset, stated, side) in [(Preset::KdeBreeze, 7.0, 8.0), (Preset::Windows11, 8.0, 9.0)] {
+    for (preset, stated, side) in [
+        (Preset::KdeBreeze, 6.999, 8.0),
+        (Preset::Windows11, 8.0, 9.0),
+    ] {
         let r = native_theme::Theme::preset(preset).resolve(&ThemeContext::light());
         let padding = &r.tab.tab(WidgetState::NONE).padding;
         assert_eq!([padding.left, padding.right], [stated; 2], "{preset:?}");
@@ -258,7 +261,8 @@ fn shrink_width_is_the_laid_out_width() -> TestResult {
 fn the_selected_tab_is_rounded_on_top_only() -> TestResult {
     let blue = native_theme::Color::rgb(0.0, 0.0, 1.0);
     let part = native_theme::PartPatch::new()
-        .stroke(Stroke::uniform(1.0, blue))
+        // the preset's own pen (K440), so the tab stays on whole pixels
+        .stroke(Stroke::uniform(1.001, blue))
         .corners(native_theme::Corners::uniform(5.0));
     let rule = native_theme::TabRule::new()
         .states(WidgetState::SELECTED)
