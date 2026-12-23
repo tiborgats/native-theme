@@ -51,7 +51,8 @@ fn system(accent: Option<Color>) -> SystemOverrides {
 /// button's pen; pressed the toolbar's pressed fill in a Highlight pen; checked
 /// and disabled the Disabled group's ButtonText at FLAT_CHECKED_ALPHA in the
 /// mix of the Disabled Button and ButtonText (breezehelper.cpp:665-712 at
-/// breeze 6.8.2), #a8a9aa / #6d6f72 at 0x20 (platform-facts.md §2.1.6).
+/// breeze 6.8.2), #a8a9aa / #6d6f72 at 0x20 (platform-facts.md §2.1.6), as Qt's raster lays it
+/// ([`raster_fill`]).
 #[test]
 fn a_flat_button_draws_breeze_s_flat_frame() {
     let pen = |stroke: &Stroke| match stroke {
@@ -59,8 +60,8 @@ fn a_flat_button_draws_breeze_s_flat_frame() {
         _ => None,
     };
     for (ctx, c, disabled_checked) in [
-        (ThemeContext::light(), LIGHT, 0xa8a9_aa20),
-        (ThemeContext::dark(), DARK, 0x6d6f_7220),
+        (ThemeContext::light(), LIGHT, 0xa8a9aa),
+        (ThemeContext::dark(), DARK, 0x6d6f72),
     ] {
         let theme = Theme::preset(Preset::KdeBreeze).resolve(&ctx);
         let of = |state: WidgetState| {
@@ -92,7 +93,7 @@ fn a_flat_button_draws_breeze_s_flat_frame() {
         assert_eq!(
             of(checked | disabled),
             (
-                Paint::Solid(srgb8(disabled_checked)),
+                Paint::Solid(raster_at(hex(disabled_checked), FLAT_CHECKED_ALPHA)),
                 Some(mix(
                     c.button_disabled_background,
                     c.button_disabled_foreground,
@@ -363,6 +364,50 @@ fn a_pixel_ui_font_keeps_its_unit_in_the_headings() {
     );
 }
 
+/// kde-more.md K334 (4), K255, KQ-2.1, KQ-2.2 (measured): a dialog's title, Kirigami's level-1
+/// heading, and the headline, its level-2 heading, are laid at Kirigami's pixel sizes and as
+/// high as Kirigami's at bodies of 7, 8, 9, 10, 11, 12, 13.5 and 14 pt, each heading at the
+/// nearest half point of 1.35 and 1.2 times the body ([`heading_size`]): level 1's 10.8 pt laid
+/// as 11, 15 px, and 16.2 as 16, 21 px, where the product's own 14 and 22 px are 20 and 30 high;
+/// level 2's 10.8 pt at 9 pt as 11, 15 px, where the product's 14 px is 1 px off.
+#[test]
+fn the_dialog_s_title_is_as_high_as_kirigami_s() {
+    // the body; level 1's pixel size and height; level 2's
+    for (pt, [title_px, high], [headline_px, headline_high]) in [
+        (7.0, [13.0, 18.0], [11.0, 15.0]),
+        (8.0, [15.0, 21.0], [13.0, 18.0]),
+        (9.0, [16.0, 22.0], [15.0, 21.0]),
+        (10.0, [18.0, 25.0], [16.0, 22.0]),
+        (11.0, [20.0, 28.0], [17.0, 24.0]),
+        (12.0, [21.0, 29.0], [19.0, 26.0]),
+        (13.5, [24.0, 33.0], [21.0, 29.0]),
+        (14.0, [25.0, 35.0], [23.0, 32.0]),
+    ] {
+        let theme = light_with(SystemOverrides {
+            ui_font: Some(OsFont::new(
+                Some(Arc::from(FONT_FAMILY)),
+                Some(FontSize::Pt(pt)),
+                None,
+                None,
+                None,
+            )),
+            ..SystemOverrides::default()
+        });
+        assert_eq!(theme.dialog.title.line_height, high, "{pt} pt");
+        let laid = |style: Option<&TextStyle>| style.map(|t| [t.size_px, t.line_height]);
+        assert_eq!(
+            laid(theme.typography.title1.as_ref()),
+            Some([title_px, high]),
+            "{pt} pt"
+        );
+        assert_eq!(
+            laid(theme.typography.headline.as_ref()),
+            Some([headline_px, headline_high]),
+            "{pt} pt"
+        );
+    }
+}
+
 /// The face of `metrics`.
 fn face(metrics: &FaceLineMetrics) -> Face {
     Face {
@@ -525,10 +570,279 @@ fn a_face_with_embedded_bitmaps_has_freetype_s_metrics() {
     }
 }
 
+/// kde-more.md K321 (measured, `kde-measure/k266-k267/out_a2a6_m43_table_x1.txt`, 9 to 24 px, in
+/// 1/64 px): the line metrics the reader gives the bitmap faces of the kinds measured
+/// (`bitmap_faces_of_the_kinds_k321_measured_give_their_line_metrics`) lay every row of each
+/// face's table: ascent, descent, leading, their sum (the line spacing) and the text line. The
+/// face with `USE_TYPO_METRICS` and the one with `hhea` 0 and 0 have one table, as the `bdat`
+/// face and the unpatched one have. Of Noto Color Emoji the text line is not compared: the probe's
+/// text lies higher than the face's own line spacing at every size, as a line holding a fallback
+/// face's glyphs does (limits.md, design run 15: a line that holds glyphs of a fallback face).
+#[test]
+fn faces_with_embedded_bitmaps_lay_k321_s_lines() {
+    let strikes = [
+        (11, 9, 2),
+        (12, 10, 2),
+        (13, 10, 3),
+        (14, 11, 3),
+        (15, 12, 3),
+        (16, 13, 3),
+    ]
+    .map(|(ppem, ascent, descent)| StrikeLineMetrics::new(ppem, ascent, descent));
+    let typo = [
+        (512, 128, 0, 10),
+        (576, 128, 0, 11),
+        (576, 128, 0, 11),
+        (640, 128, 0, 12),
+        (640, 192, 0, 13),
+        (704, 192, 0, 14),
+        (768, 192, 0, 15),
+        (832, 192, 0, 16),
+        (960, 192, 0, 18),
+        (1024, 192, 0, 19),
+        (1088, 192, 0, 20),
+        (1152, 192, 64, 21),
+        (1216, 192, 64, 22),
+        (1280, 192, 64, 23),
+        (1344, 192, 64, 24),
+        (1408, 192, 64, 25),
+    ];
+    let bdat = [
+        (512, 128, -64, 10),
+        (576, 128, -64, 11),
+        (576, 128, -64, 11),
+        (640, 128, -64, 12),
+        (640, 192, -64, 13),
+        (704, 192, -64, 14),
+        (768, 192, -64, 15),
+        (832, 192, -64, 16),
+        (960, 192, 0, 18),
+        (1024, 192, 0, 19),
+        (1088, 192, 0, 20),
+        (1152, 256, -64, 22),
+        (1216, 256, -64, 23),
+        (1280, 256, -64, 24),
+        (1344, 256, -64, 25),
+        (1408, 256, -64, 26),
+    ];
+    let cblc = [
+        (468, 104, 0, 9),
+        (522, 116, 0, 10),
+        (576, 128, 0, 11),
+        (640, 128, 0, 12),
+        (640, 192, 0, 13),
+        (704, 192, 0, 14),
+        (768, 192, 0, 15),
+        (832, 192, 0, 16),
+        (884, 204, 0, 17),
+        (936, 216, 0, 18),
+        (988, 228, 0, 19),
+        (1040, 240, 0, 20),
+        (1092, 252, 0, 21),
+        (1144, 264, 0, 22),
+        (1196, 276, 0, 23),
+        (1248, 288, 0, 24),
+    ];
+    let emoji = [
+        (404, 108, 0),
+        (505, 135, 0),
+        (505, 135, 0),
+        (606, 162, 0),
+        (606, 162, 0),
+        (707, 189, 0),
+        (707, 189, 0),
+        (808, 216, 0),
+        (808, 216, 0),
+        (909, 243, 0),
+        (909, 243, 0),
+        (1010, 270, 0),
+        (1010, 270, 0),
+        (1111, 297, 0),
+        (1111, 297, 0),
+        (1212, 324, 0),
+    ]
+    .map(|(ascent, descent, leading)| (ascent, descent, leading, None));
+    let line = |rows: [(i32, i32, i32, i32); 16]| {
+        rows.map(|(ascent, descent, leading, line)| (ascent, descent, leading, Some(line)))
+    };
+    let typo_face = FaceLineMetrics::new(1024, 900, 124)
+        .with_line_gap(80)
+        .with_freetype_strikes(strikes);
+    for (name, metrics, rows) in [
+        ("typo", typo_face.clone(), line(typo)),
+        ("hhea0", typo_face, line(typo)),
+        (
+            "bdat",
+            FaceLineMetrics::new(1024, 900, 159)
+                .with_line_gap(6)
+                .with_freetype_strikes(strikes),
+            line(bdat),
+        ),
+        (
+            "cblc",
+            FaceLineMetrics::new(1024, 900, 124).with_color_strikes(strikes),
+            line(cblc),
+        ),
+        (
+            "Noto Color Emoji",
+            FaceLineMetrics::new(2048, 1900, 500)
+                .with_color_strikes([StrikeLineMetrics::new(109, 101, 27)]),
+            emoji,
+        ),
+    ] {
+        let face = Face {
+            metrics,
+            whole_metrics: false,
+        };
+        assert!(usable_face(&face.metrics), "{name}");
+        for (px, (ascent, descent, leading, line)) in (9_u8..=24).map(f32::from).zip(rows) {
+            let found = qt_metrics(&face, px);
+            assert_eq!(
+                found,
+                QtMetrics {
+                    ascent: f64::from(ascent),
+                    descent: f64::from(descent),
+                    leading: f64::from(leading),
+                },
+                "{name} {px}"
+            );
+            if let Some(line) = line {
+                assert_eq!(text_line_px(&face, px), line as f32, "{name} {px}");
+            }
+        }
+    }
+}
+
+/// K352 (measured, `kde-measure/k266-k267/out_p5_m43cblc_x1.txt`, 9 to 24 px, in 1/64 px): at a
+/// size between two colour strikes FreeType takes the smallest strike of a larger size, and
+/// divides by the strike's ascent plus descent: the faces of strikes 11 and 16, of 11, 13 and 16,
+/// and of all six with 11's and 16's changed (the reader's
+/// `colour_strikes_with_gaps_between_their_sizes_are_read`) lay every row of their tables.
+#[test]
+fn colour_strikes_with_gaps_lay_k352_s_lines() {
+    let strike = |(ppem, ascent, descent)| StrikeLineMetrics::new(ppem, ascent, descent);
+    let new_sung = [
+        (11, 9, 2),
+        (12, 10, 2),
+        (13, 10, 3),
+        (14, 11, 3),
+        (15, 12, 3),
+        (16, 13, 3),
+    ];
+    let [s11, s12, s13, s14, s15, s16] = new_sung.map(strike);
+    let gap = [
+        (468, 104, 9),
+        (522, 116, 10),
+        (576, 128, 11),
+        (624, 144, 12),
+        (676, 156, 13),
+        (728, 168, 14),
+        (780, 180, 15),
+        (832, 192, 16),
+        (884, 204, 17),
+        (936, 216, 18),
+        (988, 228, 19),
+        (1040, 240, 20),
+        (1092, 252, 21),
+        (1144, 264, 22),
+        (1196, 276, 23),
+        (1248, 288, 24),
+    ];
+    let gap3 = [
+        (468, 104, 9),
+        (522, 116, 10),
+        (576, 128, 11),
+        (590, 177, 12),
+        (640, 192, 13),
+        (728, 168, 14),
+        (780, 180, 15),
+        (832, 192, 16),
+        (884, 204, 17),
+        (936, 216, 18),
+        (988, 228, 19),
+        (1040, 240, 20),
+        (1092, 252, 21),
+        (1144, 264, 22),
+        (1196, 276, 23),
+        (1248, 288, 24),
+    ];
+    let changed = [
+        (512, 64, 9),
+        (568, 71, 10),
+        (624, 78, 11),
+        (640, 128, 12),
+        (640, 192, 13),
+        (704, 192, 14),
+        (768, 192, 15),
+        (765, 255, 16),
+        (810, 270, 17),
+        (855, 285, 18),
+        (900, 300, 19),
+        (960, 320, 20),
+        (1005, 335, 21),
+        (1050, 350, 22),
+        (1095, 365, 23),
+        (1140, 380, 24),
+    ];
+    for (name, strikes, rows) in [
+        ("cblcgap", vec![s11, s16], gap),
+        ("cblcgap3", vec![s11, s13, s16], gap3),
+        (
+            "cblcad",
+            vec![strike((11, 8, 1)), s12, s13, s14, s15, strike((16, 15, 5))],
+            changed,
+        ),
+    ] {
+        let face = Face {
+            metrics: FaceLineMetrics::new(1024, 900, 124).with_color_strikes(strikes),
+            whole_metrics: false,
+        };
+        assert!(usable_face(&face.metrics), "{name}");
+        for (px, (ascent, descent, line)) in (9_u8..=24).map(f32::from).zip(rows) {
+            assert_eq!(
+                qt_metrics(&face, px),
+                QtMetrics {
+                    ascent: f64::from(ascent),
+                    descent: f64::from(descent),
+                    leading: 0.0,
+                },
+                "{name} {px}"
+            );
+            assert_eq!(text_line_px(&face, px), line as f32, "{name} {px}");
+        }
+    }
+}
+
+/// Colour strikes of a kind not measured are not taken: the face is the preset's (`face_of`), as
+/// for a face the reader cannot read: none, two of one size, out of order, one whose ascent and
+/// descent sum to 0, or one whose ascent is not above 0 or whose descent is below 0 though they
+/// sum to more, as the reader refuses a `CBLC` table's (kde-more.md K321, K352; the fonts review
+/// of round 23, minor 2).
+#[test]
+fn colour_strikes_not_measured_are_not_taken() {
+    let strike = |ppem| StrikeLineMetrics::new(ppem, 9, 2);
+    for strikes in [
+        vec![],
+        vec![strike(11), strike(11)],
+        vec![strike(12), strike(11)],
+        vec![StrikeLineMetrics::new(11, 0, 9)],
+        vec![StrikeLineMetrics::new(11, -2, 9)],
+        vec![StrikeLineMetrics::new(11, 9, -2)],
+    ] {
+        let metrics = FaceLineMetrics::new(1024, 900, 124).with_color_strikes(strikes.clone());
+        assert!(!usable_face(&metrics), "{strikes:?}");
+    }
+    let zero =
+        FaceLineMetrics::new(1024, 900, 124).with_color_strikes([StrikeLineMetrics::new(11, 0, 0)]);
+    assert!(!usable_face(&zero));
+}
+
 /// Design run 15, Q2: the lines are laid by whole metrics where the hint style is medium or full
 /// and the context tells a display's scale of 1; unhinted at every other scale, at one that is
 /// not told, and at any other hint style (measured: Noto Sans 18 px and Hack 13 px in
-/// `out_fcfull_x1.txt`, `out_fcmedium_x1.txt` and `out_fcfull_x2.txt`).
+/// `out_fcfull_x1.txt`, `out_fcmedium_x1.txt` and `out_fcfull_x2.txt`; and kde-more.md K322: medium
+/// and full give the same figures, Hack hinted at 9 to 14 pt, 10 pt 15 high, at scale 2 medium
+/// unhinted).
 #[test]
 fn medium_and_full_hinting_lay_whole_lines_at_scale_1() -> TestResult {
     let resolved = |hinting: FontHinting, scale: Option<f32>| {
@@ -1258,21 +1572,25 @@ fn a_tab_s_label_stands_8_from_its_sides_at_rest_and_selected() -> TestResult {
 /// plain one's frame is that less 2, drawn 1 inside it, which the field states by its line, its
 /// padding round the label's line and its least height, and by its margin of 1 on every side
 /// (K250: the visible frame the widget less 1 at each side); an editable one's frame is the whole
-/// widget, `edit_height`.
+/// widget, `edit_height`. K314 (measured 2026-12-23 at 9 to 14 pt, plain and editable): an
+/// item's icon counts as the font's height does, max(ceil(height) + 2, 20, icon + 2) + 12; a 16 px
+/// icon, KDE's default, changes nothing, a 22 px one gives 36, 36, 36, 36, 36, 39, 40 at 9, 10,
+/// 10.5, 11, 12, 13.5 and 14 pt, the content the taller of the line and the icon
+/// (`ComboBoxWidget::height_for`, `ComboBoxWidget::edit_height_for`).
 #[test]
 fn a_combo_box_grows_with_the_font_as_k254() -> TestResult {
     let readings = [
-        (7.0, 13.0, 32.0),
-        (8.0, 15.0, 32.0),
-        (9.0, 17.0, 32.0),
-        (10.0, 18.0, 32.0),
-        (10.5, 20.0, 34.0),
-        (11.0, 21.0, 35.0),
-        (12.0, 22.0, 36.0),
-        (13.5, 25.0, 39.0),
-        (14.0, 26.0, 40.0),
+        (7.0, 13.0, 32.0, None),
+        (8.0, 15.0, 32.0, None),
+        (9.0, 17.0, 32.0, Some(36.0)),
+        (10.0, 18.0, 32.0, Some(36.0)),
+        (10.5, 20.0, 34.0, Some(36.0)),
+        (11.0, 21.0, 35.0, Some(36.0)),
+        (12.0, 22.0, 36.0, Some(36.0)),
+        (13.5, 25.0, 39.0, Some(39.0)),
+        (14.0, 26.0, 40.0, Some(40.0)),
     ];
-    for (points, text_line, high) in readings {
+    for (points, text_line, high, with_22) in readings {
         let theme = ui_at_points(points);
         let combo_box = &theme.combo_box;
         let line = combo_box.label(WidgetState::NONE).line_height;
@@ -1294,6 +1612,23 @@ fn a_combo_box_grows_with_the_font_as_k254() -> TestResult {
             Some(high),
             "{points} pt: the editable frame"
         );
+        let none = WidgetState::NONE;
+        assert_eq!(combo_box.height_for(none, line), high, "{points} pt");
+        assert_eq!(combo_box.edit_height_for(line), Some(high), "{points} pt");
+        if let Some(with_22) = with_22 {
+            // K314 measured the 16 px icon from 9 pt, where the line is already taller than 16:
+            // this row is the plain row, as K314 found it
+            let (plain_16, edit_16) = (
+                combo_box.height_for(none, line.max(16.0)),
+                combo_box.edit_height_for(line.max(16.0)),
+            );
+            assert_eq!((plain_16, edit_16), (high, Some(high)), "{points} pt, 16");
+            let (plain_22, edit_22) = (
+                combo_box.height_for(none, line.max(22.0)),
+                combo_box.edit_height_for(line.max(22.0)),
+            );
+            assert_eq!((plain_22, edit_22), (with_22, Some(with_22)), "{points} pt");
+        }
         // The field's margin is not an editable box's: its frame is the whole widget, as high
         // and, for the same text, as wide as a plain box with its margin (K250: the text + 38).
         let room = combo_box.text_end_room.ok_or("no room after the text")?;
@@ -1336,7 +1671,7 @@ fn the_selected_tab_is_open_at_its_bottom() -> TestResult {
             for side in [&sides.left, &sides.right, &sides.top] {
                 assert_eq!(side.width, 1.0, "{state:?}");
                 let drawn = solid(&side.paint).ok_or("no solid paint")?;
-                assert!(near_pixel(drawn, line), "{state:?}: {:?}", drawn.to_srgb8());
+                assert_eq!(rgb8(drawn), line, "{state:?}");
             }
             assert_eq!(sides.bottom, StrokeSide::default(), "{state:?}");
             assert_eq!(sides.align, StrokeAlign::Center, "{state:?}");
@@ -3149,7 +3484,12 @@ fn a_colour_combo_box_s_list_states_kcolorcombo_s_four_facts() -> TestResult {
 /// `out_kp_*`, light and dark, scales 1 and 2): a colour combo box's row is the list's in a view
 /// with the focus: nothing at rest; under the pointer, pressed or not, Highlight at 0.3 in a line
 /// at 0.8; the current row #3daee9, under the pointer #44bfff, a press adding nothing; corners 5;
-/// over the list's panel each within one step of the measured pixel.
+/// both paints as Qt's raster lays them ([`raster_fill`]: the 8-bit premultiplied sources (18, 52,
+/// 70) at 77 and (49, 139, 186) at 204, held unrounded), so over the list's panel the fill, and the
+/// line over that pixel, composited here in floats and rounded once, are the measured pixels
+/// exactly. Held in 8 bits (#3daee94d, #3daee9cc) they were one step off (#bde0f1 against
+/// #bcdff1); `kcu_overlay` of the 8-bit colour at its 8-bit alpha gave #bce0f1, Qt's raster of a
+/// paint whose alpha is 77 / 255, not 0.3.
 #[test]
 fn a_colour_combo_box_s_row_is_highlighted_as_the_list_s() -> TestResult {
     let (hover, pressed, selected) = (
@@ -3171,13 +3511,25 @@ fn a_colour_combo_box_s_row_is_highlighted_as_the_list_s() -> TestResult {
             let row = look(state);
             let fill = solid(&row.fill).ok_or("no fill")?;
             let line = outline_color(&row.stroke).ok_or("no line")?;
-            assert_eq!(fill.to_srgb8(), srgb8(0x3dae_e94d).to_srgb8(), "{state:?}");
-            assert_eq!(line.to_srgb8(), srgb8(0x3dae_e9cc).to_srgb8(), "{state:?}");
+            assert_eq!(fill.to_premultiplied_srgb8(), [18, 52, 70, 77], "{state:?}");
+            assert_eq!(
+                line.to_premultiplied_srgb8(),
+                [49, 139, 186, 204],
+                "{state:?}"
+            );
             assert_eq!(row.corners, Corners::uniform(5.0), "{state:?}");
             let filled = fill.composite_over(hex(panel));
-            assert!(near_pixel(filled, hovered_fill), "{scheme:?} {filled:?}");
-            let lined = line.composite_over(filled);
-            assert!(near_pixel(lined, hovered_line), "{scheme:?} {lined:?}");
+            assert_eq!(
+                filled.to_srgb8(),
+                hex(hovered_fill).to_srgb8(),
+                "{scheme:?} {filled:?}"
+            );
+            let lined = line.composite_over(hex(hovered_fill));
+            assert_eq!(
+                lined.to_srgb8(),
+                hex(hovered_line).to_srgb8(),
+                "{scheme:?} {lined:?}"
+            );
         }
         for (state, color) in [
             (selected, 0x3daee9),
@@ -3353,16 +3705,6 @@ fn outline_color(stroke: &Stroke) -> Option<Color> {
     }
 }
 
-/// Whether each channel of `got` is within one 8-bit step of the measured
-/// pixel `measured`, `0xRRGGBB`.
-fn near_pixel(got: Color, measured: u32) -> bool {
-    let [_, r, g, b] = measured.to_be_bytes();
-    let [got_r, got_g, got_b, _] = got.to_srgb8();
-    [(r, got_r), (g, got_g), (b, got_b)]
-        .iter()
-        .all(|(m, g)| m.abs_diff(*g) <= 1)
-}
-
 const UNFOCUSED_HOVER: WidgetState = WidgetState::HOVER.union(WidgetState::UNFOCUSED_VIEW);
 
 /// `L2`, a hovered row in a view without the focus, is derived: E5's hover
@@ -3370,27 +3712,29 @@ const UNFOCUSED_HOVER: WidgetState = WidgetState::HOVER.union(WidgetState::UNFOC
 /// Highlight, the inactive selection #c2e0f5 / #1b4155
 /// (`selection_inactive_background`: platform-facts.md (§2.1.3)).
 /// `docs/issues/0004_kde-leftovers-rationale.md` (L2) measures the row #ecf5fb /
-/// #16232b and the outline's pixel #cce5f7 / #1a3a4b. The outline's pixel is
-/// exact, the line lying half a pixel in over a half-covered edge pixel (E5).
-/// The fill is within one 8-bit step: Qt composites the Inactive Highlight,
-/// which it holds in 16 bits, at 0.3 in 16 bits, where the builder holds both
-/// in 8 bits; through `kcu_overlay` the stored fill gives #edf6fc against
-/// Qt's #ecf5fb in light and #16232b, exact, in dark (this test composites in
-/// floating point, #edf6fc / #16232a;
-/// `docs/evidence/breeze-offscreen/2026-12-01/`).
+/// #16232b and the outline's pixel #cce5f7 / #1a3a4b. Both paints are the
+/// Inactive Highlight as Qt holds it (16 bits) as Qt's raster lays it, held
+/// unrounded ([`raster_fill`]; the module doc's L2;
+/// `docs/evidence/breeze-offscreen/2026-12-01/`): the fill at 0.3, the 8-bit
+/// premultiplied source (58, 67, 73) / (8, 20, 26) at 77, its pixel exact;
+/// the outline at 0.8, the source (155, 179, 196) / (22, 52, 68) at 204, its
+/// pixel exact, the line lying half a pixel in over a half-covered edge
+/// pixel (E5), composited in floating point and in Qt's 8-bit steps alike.
 #[test]
 fn a_hovered_row_in_a_view_without_the_focus_is_drawn_from_the_inactive_group() -> TestResult {
     let [light, dark] = both_schemes();
-    for (theme, inactive_highlight, row_pixel, edge_pixel) in [
+    for (theme, line_source, source, row_pixel, edge_pixel) in [
         (
             light,
-            Color::from_srgb8(0xc2, 0xe0, 0xf5, 0xff),
+            [155, 179, 196, 204],
+            [58, 67, 73, 77],
             0x00ec_f5fb,
             [0xcc, 0xe5, 0xf7, 0xff],
         ),
         (
             dark,
-            Color::from_srgb8(0x1b, 0x41, 0x55, 0xff),
+            [22, 52, 68, 204],
+            [8, 20, 26, 77],
             0x0016_232b,
             [0x1a, 0x3a, 0x4b, 0xff],
         ),
@@ -3399,19 +3743,18 @@ fn a_hovered_row_in_a_view_without_the_focus_is_drawn_from_the_inactive_group() 
         let row = theme.list.highlight(ListQuery::new(UNFOCUSED_HOVER));
         let fill = solid(&row.fill).ok_or("no fill")?;
         let stroke = outline_color(&row.stroke).ok_or("no outline")?;
-        assert_eq!(
-            fill.to_srgb8(),
-            inactive_highlight.with_alpha(0.3).to_srgb8(),
-            "{scheme:?}"
-        );
-        assert_eq!(
-            stroke.to_srgb8(),
-            inactive_highlight.with_alpha(0.8).to_srgb8(),
-            "{scheme:?}"
-        );
+        assert_eq!(fill.to_premultiplied_srgb8(), source, "{scheme:?}");
+        assert_eq!(stroke.to_premultiplied_srgb8(), line_source, "{scheme:?}");
         let view = theme.colors.view.background.ok_or("no view background")?;
-        assert!(
-            near_pixel(fill.composite_over(view), row_pixel),
+        let [r, g, b, _] = edge_pixel;
+        assert_eq!(
+            edge8(rgb8(view), fill, stroke, HALF, 255),
+            u32::from_be_bytes([0, r, g, b]),
+            "{scheme:?} in 8-bit steps"
+        );
+        assert_eq!(
+            fill.composite_over(view).to_srgb8(),
+            hex(row_pixel).to_srgb8(),
             "{scheme:?} {fill:?}"
         );
         let half_covered = fill.with_alpha(fill.a * 0.5).composite_over(view);
@@ -3419,6 +3762,53 @@ fn a_hovered_row_in_a_view_without_the_focus_is_drawn_from_the_inactive_group() 
             stroke.composite_over(half_covered).to_srgb8(),
             edge_pixel,
             "{scheme:?} {stroke:?}"
+        );
+    }
+    Ok(())
+}
+
+/// A focused view's hovered row, Highlight at 0.3, as Qt's raster lays it
+/// ([`raster_fill`]: the 8-bit premultiplied source (18, 52, 70) at 77, held
+/// unrounded): over Base and over an alternate row, composited here in
+/// floating point and rounded once, the measured pixels exact, #c4e6f8 /
+/// #204357 and #bee0f2 / #264a5e (kde.md U21;
+/// `docs/issues/0004_kde-hand-overrides-rationale.md`); the side bar's
+/// hovered item the same fill.
+#[test]
+fn a_focused_view_s_hovered_row_is_qt_s_raster_pixel() -> TestResult {
+    for (theme, [base_px, alternate_px]) in both_schemes()
+        .into_iter()
+        .zip([[0xc4e6f8, 0xbee0f2], [0x204357, 0x264a5e]])
+    {
+        let scheme = theme.context.scheme;
+        for (alternate, measured) in [(false, base_px), (true, alternate_px)] {
+            let query = ListQuery::new(WidgetState::HOVER).alternate(alternate);
+            let fill = solid(&theme.list.highlight(query).fill).ok_or("no fill")?;
+            assert_eq!(fill.to_premultiplied_srgb8(), [18, 52, 70, 77]);
+            let ground = solid(
+                &theme
+                    .list
+                    .row(ListQuery::new(WidgetState::NONE).alternate(alternate))
+                    .fill,
+            )
+            .or(theme.colors.view.background)
+            .ok_or("no ground")?;
+            assert_eq!(
+                fill.composite_over(ground).to_srgb8(),
+                hex(measured).to_srgb8(),
+                "{scheme:?} alternate {alternate}"
+            );
+        }
+        let item = theme.sidebar.item(WidgetState::HOVER);
+        assert_eq!(
+            solid(&item.fill),
+            solid(
+                &theme
+                    .list
+                    .highlight(ListQuery::new(WidgetState::HOVER))
+                    .fill
+            ),
+            "{scheme:?}"
         );
     }
     Ok(())
@@ -3456,8 +3846,8 @@ fn a_hovered_row_without_the_focus_is_over_the_hovered_row_and_under_the_selecti
 }
 
 /// `L2` on a colour scheme other than Breeze's: the hovered row of a view
-/// without the focus takes that scheme's inactive selection colour at 0.3 and
-/// at 0.8 (E5). The file states no inactive selection; KColorScheme builds it
+/// without the focus takes that scheme's inactive selection colour at 0.3, as
+/// Qt's raster lays it, and at 0.8 (E5). The file states no inactive selection; KColorScheme builds it
 /// from the file's Window and Selection colours, and 0.7.2's KDE reader gives
 /// #6d3b0e on this file (`selection_inactive_background`).
 #[cfg(all(target_os = "linux", feature = "kde"))]
@@ -3478,7 +3868,10 @@ fn a_hovered_row_without_the_focus_follows_the_system_s_inactive_selection() -> 
     let row = theme.list.highlight(ListQuery::new(UNFOCUSED_HOVER));
     let fill = solid(&row.fill).ok_or("no fill")?;
     let stroke = outline_color(&row.stroke).ok_or("no outline")?;
-    assert_eq!(fill.to_srgb8(), inactive.with_alpha(0.3).to_srgb8());
+    // The fill is Qt's raster source of that colour as Qt holds it (16 bits) at 0.3, the same
+    // source as the 8-bit #6d3b0e's.
+    assert_eq!(fill.to_premultiplied_srgb8(), [33, 18, 4, 77]);
+    assert_eq!(fill, raster(inactive));
     assert_eq!(stroke.to_srgb8(), inactive.with_alpha(0.8).to_srgb8());
     // `S3` on the same file: the plain handle's fill, derived, in a view without the focus; in
     // the view that has it, derived from the file's Window background #31363b and View
@@ -3828,7 +4221,7 @@ fn the_handle_and_the_frame_take_the_measured_roles() {
     let pen = |color| {
         Stroke::uniform_aligned(
             SCROLLBAR_HANDLE_PEN_WIDTH,
-            translucent(color, FRAME_CONTRAST_DEFAULT as f32),
+            raster_at(color, FRAME_CONTRAST_DEFAULT as f32),
             StrokeAlign::Center,
         )
     };
@@ -3883,7 +4276,7 @@ fn the_handle_s_states_under_a_system_with_distinct_decorations() {
     let pen = |color| {
         Stroke::uniform_aligned(
             SCROLLBAR_HANDLE_PEN_WIDTH,
-            translucent(color, FRAME_CONTRAST_DEFAULT as f32),
+            raster_at(color, FRAME_CONTRAST_DEFAULT as f32),
             StrokeAlign::Center,
         )
     };
@@ -4270,13 +4663,15 @@ fn a_hovered_selected_row_is_the_selection_lighter_110() {
 /// L2), so its selected row has the inactive selection's fill, #c2e0f5 /
 /// #1b4155 (`selection_inactive_background`: platform-facts.md (§2.1.3)), and
 /// text, `colors.selection`'s unfocused pair, no hover outline, and under the
-/// pointer that fill `lighter(110)` (`L3`; derived, not measured).
+/// pointer the Inactive Highlight `lighter(110)` in Qt's 16 bits, #d8efff /
+/// #1e485e (`L3`; kde-more.md K307, measured; the 8-bit #1b4155 gives
+/// #1e475d).
 #[test]
 fn a_selected_row_in_a_view_without_the_focus_takes_the_inactive_selection() -> TestResult {
     let [light, dark] = both_schemes();
-    for (theme, inactive) in [
-        (light, [0xc2, 0xe0, 0xf5, 0xff]),
-        (dark, [0x1b, 0x41, 0x55, 0xff]),
+    for (theme, inactive, hovered) in [
+        (light, [0xc2, 0xe0, 0xf5, 0xff], 0xd8efff),
+        (dark, [0x1b, 0x41, 0x55, 0xff], 0x1e485e),
     ] {
         let scheme = theme.context.scheme;
         let selection = theme.colors.selection;
@@ -4298,7 +4693,7 @@ fn a_selected_row_in_a_view_without_the_focus_takes_the_inactive_selection() -> 
                     .list
                     .highlight(query(UNFOCUSED_SELECTED.union(WidgetState::HOVER)))
                     .fill,
-                Paint::Solid(lighter(background, LIST_SELECTED_HOVER_LIGHTER)),
+                Paint::Solid(hex(hovered)),
                 "{scheme:?}"
             );
             assert_eq!(
@@ -4317,14 +4712,15 @@ fn a_selected_row_in_a_view_without_the_focus_takes_the_inactive_selection() -> 
 }
 
 /// `S1`, the groove's line along its inner edge: `Text` at alpha
-/// frameContrast, #23262933 / #fcfcfc33, 1 px, inside the groove, on its top
+/// frameContrast, #232629 / #fcfcfc at 0.2 as Qt's raster lays it
+/// ([`raster_fill`]), 1 px, inside the groove, on its top
 /// row when horizontal in both directions, on its left column when vertical
 /// from left to right and on its right column from right to left
 /// (`Style::drawScrollBarComplexControl`, breezestyle.cpp:8213-8232 at breeze
 /// f0b1d75; `QStyle::alignedRect`, qstyle.cpp:2180-2212 at qtbase v6.11.0).
 #[test]
 fn the_groove_s_line_is_on_the_bar_s_own_side_for_each_orientation_and_direction() {
-    for (scheme, text) in [(Scheme::Light, 0x2326_2933), (Scheme::Dark, 0xfcfc_fc33)] {
+    for (scheme, text) in [(Scheme::Light, 0x232629), (Scheme::Dark, 0xfcfcfc)] {
         for direction in [Direction::Ltr, Direction::Rtl] {
             let ctx = ThemeContext::default()
                 .with_scheme(scheme)
@@ -4332,7 +4728,7 @@ fn the_groove_s_line_is_on_the_bar_s_own_side_for_each_orientation_and_direction
             let theme = Theme::preset(Preset::KdeBreeze).resolve(&ctx);
             let line = StrokeSide {
                 width: 1.0,
-                paint: Paint::Solid(srgb8(text)),
+                paint: Paint::Solid(raster_at(hex(text), FRAME_CONTRAST_DEFAULT as f32)),
             };
             let (left, right) = match direction {
                 Direction::Ltr => (line.clone(), StrokeSide::default()),
@@ -4375,18 +4771,25 @@ fn the_groove_s_line_is_on_the_bar_s_own_side_for_each_orientation_and_direction
 /// handle at columns 7..14, nothing outside), the fill ending at the pen's
 /// centre line (kde-more.md K215), in the handle's own colour at
 /// alpha frameContrast (`Helper::renderScrollBarHandle`, breezehelper.cpp:1274-1287, and
-/// `scrollBarHandleColor`, :277-303 at breeze f0b1d75): WindowText,
-/// #23262933 / #fcfcfc33, in a view without the focus, with the pointer on
-/// the bar too; DecorationFocus, #3daee933, in the view that has it;
-/// DecorationHover, #3daee933, hovered and pressed in every view.
+/// `scrollBarHandleColor`, :277-303 at breeze f0b1d75), as Qt's raster lays it
+/// ([`raster_fill`]): WindowText, #232629 / #fcfcfc at 0.2, in a view without
+/// the focus, with the pointer on the bar too; DecorationFocus, #3daee9 at
+/// 0.2, in the view that has it; DecorationHover, #3daee9 at 0.2, hovered
+/// and pressed in every view.
 #[test]
 fn the_handle_s_outline_is_its_own_colour_at_frame_contrast() {
     let [light, dark] = both_schemes();
-    for (theme, text) in [(light, 0x2326_2933), (dark, 0xfcfc_fc33)] {
+    for (theme, text) in [(light, 0x232629), (dark, 0xfcfcfc)] {
         let scheme = theme.context.scheme;
-        let pen = |rgba| Stroke::uniform_aligned(1.001, srgb8(rgba), StrokeAlign::Center);
+        let pen = |rgb| {
+            Stroke::uniform_aligned(
+                1.001,
+                raster_at(hex(rgb), FRAME_CONTRAST_DEFAULT as f32),
+                StrokeAlign::Center,
+            )
+        };
         let stroke = |state| theme.scrollbar.thumb(state).stroke;
-        assert_eq!(stroke(WidgetState::NONE), pen(0x3dae_e933), "{scheme:?}");
+        assert_eq!(stroke(WidgetState::NONE), pen(0x3daee9), "{scheme:?}");
         for state in [WidgetState::UNFOCUSED_VIEW, BAR_HOVER_UNFOCUSED] {
             assert_eq!(stroke(state), pen(text), "{scheme:?} {state:?}");
         }
@@ -4394,7 +4797,7 @@ fn the_handle_s_outline_is_its_own_colour_at_frame_contrast() {
             for view in [WidgetState::NONE, WidgetState::UNFOCUSED_VIEW] {
                 assert_eq!(
                     stroke(state.union(view)),
-                    pen(0x3dae_e933),
+                    pen(0x3daee9),
                     "{scheme:?} {state:?} {view:?}"
                 );
             }
@@ -4809,6 +5212,93 @@ fn hex(rgb: u32) -> Color {
     Color::from_srgb8(r, g, b, u8::MAX)
 }
 
+/// `c` at Blend_Value as Qt's raster lays it ([`raster_fill`]).
+fn raster(c: Color) -> Color {
+    raster_at(c, BLEND_VALUE)
+}
+
+/// `c` at `alpha` as Qt's raster lays it, as [`raster`].
+fn raster_at(c: Color, alpha: f32) -> Color {
+    raster_fill(rgba(c), alpha)
+}
+
+/// The 8-bit opaque pixel `0xRRGGBB` of `c`.
+fn rgb8(c: Color) -> u32 {
+    let [r, g, b, _] = c.to_srgb8();
+    u32::from_be_bytes([0, r, g, b])
+}
+
+/// `x · k / 255` as `kcu_overlay`'s raster rounds it (`bytemul`).
+fn bytemul8(x: u32, k: u32) -> u32 {
+    let p = x * k;
+    (p + (p >> 8) + 128) >> 8
+}
+
+/// The 8-bit premultiplied source of the stated paint `c`, `(s, sa)`: a paint
+/// stated as Qt's raster source ([`raster_fill`]) gives its own source back.
+fn source8(c: Color) -> ([u32; 3], u32) {
+    let sa = (c.a * 255.0).round() as u32;
+    (
+        [c.r, c.g, c.b].map(|x| (x * c.a * 255.0).round() as u32),
+        sa,
+    )
+}
+
+/// The coverage of a pixel a paint covers half of, in 255ths: 128, fitted to
+/// the measured pixels (K219's, K275's, C12.4's half-covered lines), not read
+/// from Qt; a table's half pen on the bottom and right side fits 127 (K275,
+/// K306), and a list's line there a pen over 252 ([`a_hovered_disabled_row_shows_k275_s_pixels`]).
+const HALF: u32 = 128;
+
+/// The 8-bit pixel `0xRRGGBB` of `paint` laid source-over on the opaque
+/// pixel `ground` over `coverage` of 255 of the pixel, as Qt's 8-bit
+/// premultiplied raster lays a paint: its source scaled by the coverage, each
+/// channel `s + bytemul(ground, 255 - sa)`, the result in 8 bits.
+fn lay8(ground: u32, paint: Color, coverage: u32) -> u32 {
+    if coverage == 0 {
+        return ground;
+    }
+    let (s, sa) = source8(paint);
+    let (s, sa) = if coverage == 255 {
+        (s, sa)
+    } else {
+        (s.map(|x| bytemul8(x, coverage)), bytemul8(sa, coverage))
+    };
+    let [_, r, g, b] = ground.to_be_bytes();
+    let [sr, sg, sb] = s;
+    let channel = |d: u8, s: u32| (s + bytemul8(u32::from(d), 255 - sa)) as u8;
+    u32::from_be_bytes([0, channel(r, sr), channel(g, sg), channel(b, sb)])
+}
+
+/// A pixel of `ground` at a part's edge in Qt's 8-bit raster: `fill` over
+/// `fill_coverage` of it, then `line` over `line_coverage` of it, each
+/// landing in 8 bits ([`lay8`]).
+fn edge8(ground: u32, fill: Color, line: Color, fill_coverage: u32, line_coverage: u32) -> u32 {
+    lay8(lay8(ground, fill, fill_coverage), line, line_coverage)
+}
+
+/// A disabled message's fill: the status line Qt holds as `line` at
+/// [`STATUS_FILL_ALPHA`] laid through Qt's raster over the Disabled Window,
+/// `window` under the effects `fx` (`status_disabled_look`).
+fn message_layer(line: [u16; 4], window: Color, fx: &KdeStateEffects) -> Color {
+    let [r, g, b, _] = line.map(|channel| f32::from(channel) / f32::from(u16::MAX));
+    eight_bit(kcu_overlay(
+        disabled_q(window, window, KdeRoleKind::Background, fx),
+        [r, g, b, STATUS_FILL_ALPHA],
+    ))
+}
+
+/// The coverage, in 255ths, of a pixel under a 1 px line that the part's fill
+/// covers, by where the fill ends: whole inside, half on the centre line,
+/// none outside.
+fn fill_coverage(align: StrokeAlign) -> u32 {
+    match align {
+        StrokeAlign::Inside => 255,
+        StrokeAlign::Center => HALF,
+        StrokeAlign::Outside => 0,
+    }
+}
+
 /// A light palette whose every slot has a colour of its own.
 fn distinct_palette() -> Palette {
     Palette {
@@ -4889,6 +5379,11 @@ const KEPT: &[Field] = &[
     ("group_box_disabled", |c| c.group_box_disabled),
     ("placeholder_disabled", |c| c.placeholder_disabled),
     ("progress_fill_disabled", |c| c.progress_fill_disabled),
+    ("progress_disabled_frame", |c| c.progress_disabled_frame),
+    ("tag_disabled_checked", |c| c.tag_disabled_checked),
+    ("tag_disabled_checked_frame", |c| {
+        c.tag_disabled_checked_frame
+    }),
     ("card_border_disabled", |c| c.card_border_disabled),
     ("card_shade_disabled", |c| c.card_shade_disabled),
     ("checkbox_pressed", |c| c.checkbox_pressed),
@@ -4951,10 +5446,10 @@ fn s_3_2_under_the_palette(p: &Palette) -> Vec<(&'static str, Color)> {
             "segment_disabled_foreground",
             disabled(p.foreground_muted, window, foreground, &fx),
         ),
-        ("sidebar_hover", translucent(p.selection_bg, BLEND_VALUE)),
+        ("sidebar_hover", raster(p.selection_bg)),
         (
             "sidebar_hover_frame",
-            translucent(p.selection_bg, LIST_HOVER_OUTLINE_ALPHA),
+            raster_at(p.selection_bg, LIST_HOVER_OUTLINE_ALPHA),
         ),
         (
             "view_disabled_background",
@@ -4964,10 +5459,7 @@ fn s_3_2_under_the_palette(p: &Palette) -> Vec<(&'static str, Color)> {
             "view_disabled_foreground",
             disabled(text, p.view_bg, foreground, &fx),
         ),
-        (
-            "card_shade",
-            darker(p.view_bg.with_alpha(CARD_SHADE_ALPHA), CARD_SHADE_DARKER),
-        ),
+        ("card_shade", card_shade_of(held(rgba(p.view_bg)))),
         (
             "checkbox_checked_pressed",
             overlay(
@@ -5066,8 +5558,8 @@ fn an_explicit_accent_moves_only_what_reads_its_settings() {
     let (_, accent, selection, ..) = MEASURED_ACCENT_RUN[0];
     let (accent, selection) = (hex(accent), hex(selection));
     let c = layered(LIGHT, None, Some(accent));
-    assert_eq!(c.menu_hover, translucent(accent, BLEND_VALUE));
-    assert_eq!(c.tab_hover, translucent(accent, TAB_HOVER_ALPHA));
+    assert_eq!(c.menu_hover, raster(accent));
+    assert_eq!(c.tab_hover, raster_at(accent, TAB_HOVER_ALPHA));
     assert_eq!(
         c.button_pressed,
         mix(LIGHT.button_background, selection, PRESSED_BUTTON_MIX)
@@ -5090,10 +5582,10 @@ fn an_explicit_accent_moves_only_what_reads_its_settings() {
         assert_eq!(decoration, accent);
     }
     assert_eq!(c.link_pressed, darker(c.link, LINK_PRESSED_DARKER));
-    assert_eq!(c.sidebar_hover, translucent(selection, BLEND_VALUE));
+    assert_eq!(c.sidebar_hover, raster(selection));
     assert_eq!(
         c.sidebar_hover_frame,
-        translucent(selection, LIST_HOVER_OUTLINE_ALPHA)
+        raster_at(selection, LIST_HOVER_OUTLINE_ALPHA)
     );
     assert_eq!(
         c.segment_disabled_selected_frame,
@@ -5105,6 +5597,35 @@ fn an_explicit_accent_moves_only_what_reads_its_settings() {
         )
     );
     assert_eq!(c.caret, None);
+    // kde-more.md K317: the checked box's fills in a background window read the accent's
+    // Inactive Highlight as Qt holds it, over Breeze's Button (the review of round 23, must 1)
+    const { assert!(LIGHT.change_selection_color) };
+    let highlight = inactive_selection_q(
+        LIGHT.window_background,
+        LIGHT.window_background,
+        selection,
+        KdeRoleKind::Background,
+        true,
+    );
+    assert_eq!(
+        c.checkbox_checked_inactive,
+        checked_fill_q(rgba(LIGHT.button_background), highlight)
+    );
+    assert_ne!(c.checkbox_checked_inactive, LIGHT.checkbox_checked_inactive);
+    assert_eq!(
+        c.checkbox_checked_pressed_inactive,
+        checked_fill_q(
+            rgba(darker(LIGHT.button_background, CHECK_PRESSED_DARKER)),
+            highlight
+        )
+    );
+    // the same figures as the review of round 24 recomputed them apart from these kernels
+    assert_eq!(c.checkbox_checked_inactive, hex(0xfaf2e2));
+    assert_eq!(c.checkbox_checked_pressed_inactive, hex(0xeae2d2));
+    assert_ne!(
+        c.checkbox_checked_pressed_inactive,
+        LIGHT.checkbox_checked_pressed_inactive
+    );
     assert_eq!(
         c.scrollbar_thumb_focused,
         Some(overlay(
@@ -5122,6 +5643,60 @@ fn an_explicit_accent_moves_only_what_reads_its_settings() {
         ))
     );
     assert_eq!(moved(&c, &LIGHT), Vec::<&str>::new());
+}
+
+/// A layer that lays the Button alone moves the checked box's fills in a background window, which
+/// read it (kde-more.md K317; the review of round 23, must 1): over the Button laid, from the
+/// Inactive Highlight of the Window and the Highlight in force, where the selection changes
+/// colour and where it does not.
+#[test]
+fn the_checked_fills_in_a_background_window_follow_a_laid_button() {
+    let button = hex(0xd0d4d8);
+    for change in [true, false] {
+        let mut c = LIGHT;
+        c.change_selection_color = change;
+        let in_force = |value: Color| Laid {
+            value: Some(value),
+            laid: false,
+        };
+        let s = Settings {
+            window_bg: in_force(c.window_background),
+            highlight: in_force(c.selection_background),
+            button_bg: Laid::stated(Some(button)),
+            ..Settings::default()
+        };
+        derive_enabled(&mut c, &s, Recompute::WhereAnInputIsLaid);
+        let (own, window) = if change {
+            (LIGHT.window_background, LIGHT.window_background)
+        } else {
+            (LIGHT.selection_background, LIGHT.selection_background)
+        };
+        let highlight = inactive_selection_q(
+            own,
+            window,
+            LIGHT.selection_background,
+            KdeRoleKind::Background,
+            change,
+        );
+        assert_eq!(
+            c.checkbox_checked_inactive,
+            checked_fill_q(rgba(button), highlight),
+            "{change}"
+        );
+        assert_eq!(
+            c.checkbox_checked_pressed_inactive,
+            checked_fill_q(rgba(darker(button, CHECK_PRESSED_DARKER)), highlight),
+            "{change}"
+        );
+        assert_ne!(
+            c.checkbox_checked_inactive, LIGHT.checkbox_checked_inactive,
+            "{change}"
+        );
+        assert_eq!(
+            c.selection_unfocused_background, LIGHT.selection_unfocused_background,
+            "{change}: the Highlight not laid"
+        );
+    }
 }
 
 /// Of the Disabled group, the hovered line of each set and the information colour follow an
@@ -5160,13 +5735,19 @@ fn an_explicit_accent_moves_the_disabled_colours_that_read_it() {
             held(status),
             f64::from(STATUS_FILL_ALPHA),
         );
-        for part in [
-            theme.message.container(information),
-            theme.badge.container(information),
+        let [r, g, b, a] = ground.map(to_8bit);
+        for (part, fill) in [
+            (
+                theme.message.container(information),
+                message_layer(held(status), window, fx),
+            ),
+            (
+                theme.badge.container(information),
+                Color::from_srgb8(r, g, b, a),
+            ),
         ] {
             assert_eq!(outline_color(&part.stroke), Some(eight_bit(status)));
-            let [r, g, b, a] = ground.map(to_8bit);
-            assert_eq!(solid(&part.fill), Some(Color::from_srgb8(r, g, b, a)));
+            assert_eq!(solid(&part.fill), Some(fill));
         }
     }
 }
@@ -5415,6 +5996,7 @@ fn a_palette_recolours_the_button_set_and_the_alternate_rows() {
             "list_grid_disabled",
             "list_selected_disabled_hover",
             "placeholder_disabled",
+            "progress_disabled_frame",
             "progress_fill_disabled",
             "refused_day_hover",
             "scrollbar_thumb_disabled",
@@ -5425,6 +6007,8 @@ fn a_palette_recolours_the_button_set_and_the_alternate_rows() {
             "switch_frame",
             "switch_off",
             "tab_disabled",
+            "tag_disabled_checked",
+            "tag_disabled_checked_frame",
             "toolbar_button_checked",
             "window_alternate",
         ]
@@ -5655,6 +6239,11 @@ fn derivations_on_breeze_s_own_settings() {
         ("decoration_hover_disabled", |c| c.decoration_hover_disabled),
         ("placeholder_disabled", |c| c.placeholder_disabled),
         ("progress_fill_disabled", |c| c.progress_fill_disabled),
+        ("progress_disabled_frame", |c| c.progress_disabled_frame),
+        ("tag_disabled_checked", |c| c.tag_disabled_checked),
+        ("tag_disabled_checked_frame", |c| {
+            c.tag_disabled_checked_frame
+        }),
         ("card_border_disabled", |c| c.card_border_disabled),
         ("card_shade_disabled", |c| c.card_shade_disabled),
         ("segment_disabled_selected", |c| c.segment_disabled_selected),
@@ -5670,6 +6259,13 @@ fn derivations_on_breeze_s_own_settings() {
         ("card_shade", |c| c.card_shade),
         ("checkbox_pressed", |c| c.checkbox_pressed),
         ("checkbox_checked_pressed", |c| c.checkbox_checked_pressed),
+        ("checkbox_checked_inactive", |c| c.checkbox_checked_inactive),
+        ("checkbox_checked_pressed_inactive", |c| {
+            c.checkbox_checked_pressed_inactive
+        }),
+        ("list_selected_unfocused_hover", |c| {
+            c.list_selected_unfocused_hover
+        }),
         ("focus_ring", |c| c.focus_ring),
         ("selection_unfocused_background", |c| {
             c.selection_unfocused_background
@@ -5689,6 +6285,14 @@ fn derivations_on_breeze_s_own_settings() {
         ("window_dark", |c| c.window_dark),
         ("list_row_hover", |c| c.list_row_hover),
         ("list_row_hover_frame", |c| c.list_row_hover_frame),
+        ("list_row_unfocused_hover", |c| c.list_row_unfocused_hover),
+        ("list_row_unfocused_hover_frame", |c| {
+            c.list_row_unfocused_hover_frame
+        }),
+        ("list_row_disabled_hover", |c| c.list_row_disabled_hover),
+        ("list_row_disabled_hover_frame", |c| {
+            c.list_row_disabled_hover_frame
+        }),
         ("list_header_hover", |c| c.list_header_hover),
         ("list_header_pressed", |c| c.list_header_pressed),
         ("list_header_separator", |c| c.list_header_separator),
@@ -6080,7 +6684,8 @@ fn black(offset_y: f32, blur: f32, alpha: f32) -> ShadowLayer {
 /// (K14; kde-more.md K141).
 #[test]
 fn kirigami_s_shadows_are_one_fitted_layer_each() {
-    for (theme, shade) in both_schemes().iter().zip([0xe8e8_e899, 0x1214_1699]) {
+    const SHADES: [Color; 2] = [premultiplied8(0x8b8b_8b99), premultiplied8(0x0b0c_0d99)];
+    for (theme, shade) in both_schemes().iter().zip(SHADES) {
         assert_eq!(
             theme.popover.panel.shadows.as_deref(),
             Some(&[black(4.0, 4.2, 0.3)][..])
@@ -6094,7 +6699,7 @@ fn kirigami_s_shadows_are_one_fitted_layer_each() {
             ShadowLayer {
                 offset_y: 1.0,
                 blur: 0.0,
-                color: srgb8(shade),
+                color: shade,
                 ..black(0.0, 0.0, 0.0)
             },
         ];
@@ -6119,7 +6724,8 @@ fn every_arrow_has_breeze_s_one_pixel_pen() {
 
 /// kde-more.md K160 (measured): an editable combo box's arrow is #424447 / #dbdbdc at rest and
 /// with the focus, Highlight with the pointer on it, the Disabled group's Text unmixed where the
-/// box is disabled, the pointer on it or not; 10 in size like the other box's.
+/// box is disabled, the pointer on it or not; 10 in size like the other box's. Pressed with the
+/// pointer on it, as hovered (K313, measured: no pixel apart).
 #[test]
 fn an_editable_combo_box_s_arrow_is_breeze_s() {
     for (theme, rest, disabled) in both_schemes()
@@ -6136,6 +6742,11 @@ fn an_editable_combo_box_s_arrow_is_breeze_s() {
         assert_eq!(
             arrow(hover.union(WidgetState::FOCUSED)).color,
             hex(0x3daee9)
+        );
+        assert_eq!(
+            arrow(hover.union(WidgetState::PRESSED)),
+            arrow(hover),
+            "K313"
         );
         for state in [WidgetState::DISABLED, WidgetState::DISABLED.union(hover)] {
             assert_eq!(arrow(state).color, hex(disabled));
@@ -6195,13 +6806,16 @@ fn a_disabled_slider_has_no_value_part() {
     }
 }
 
-/// The line round a filled groove is Highlight at the system's `frameContrast` (kde.md B2, B3).
+/// The line round a filled groove is Highlight at the system's `frameContrast` (kde.md B2, B3),
+/// and a disabled progress bar's the Disabled Highlight at it (K223), also where the system
+/// states no Window colour (the strict review of core round 26).
 #[test]
 fn the_filled_groove_s_line_follows_frame_contrast() {
     let theme = light_with(system_with(|os| os.kde_frame_contrast = Some(0.4)));
     for part in [
         theme.slider.active_track(WidgetState::NONE),
         theme.progress_bar.fill(WidgetState::NONE),
+        theme.progress_bar.fill(WidgetState::DISABLED),
     ] {
         let alpha = outline_color(&part.stroke).map(|color| color.to_srgb8()[3]);
         assert_eq!(alpha, Some(102));
@@ -6260,7 +6874,8 @@ fn kde_leaves_the_spinner_s_ring_and_the_status_text_unstated() {
 
 /// kde-more.md K244: a disabled spinner is the Window set's Disabled text in the grey of
 /// Kirigami's shader, half opaque: 160.9 and 105.7, on the window #c8c8c9 and #444647 within a
-/// step; a text with a hue of its own (200, 30, 60), whose Disabled colour is #de9ba9, 170.3.
+/// step (the shader's grey and its blend are the GPU's, in 8 bits, where the test composites the
+/// half-opaque grey in floats rounded once); a text with a hue of its own (200, 30, 60), whose Disabled colour is #de9ba9, 170.3.
 #[test]
 fn a_disabled_spinner_is_half_the_grey_of_the_disabled_text() {
     let grey = |theme: &ResolvedTheme| {
@@ -6477,6 +7092,128 @@ fn kirigami_s_dialog_has_its_header_and_footer() {
     }
 }
 
+/// kde-more.md K66: KDE's dialog buttons stand at the row's right end, never centred, OK left of
+/// Cancel; in Kirigami's dialog every role in one block (K375, K378).
+#[test]
+fn a_dialog_s_buttons_stand_at_the_row_s_end() {
+    use DialogButtonRole::{Accept, Action, Apply, Destructive, Help, No, Reject, Reset, Yes};
+    for theme in both_schemes() {
+        assert_eq!(theme.dialog.button_align, Some(DialogButtonAlign::End));
+        assert_eq!(
+            theme.dialog.button_order,
+            Some(DialogButtonOrder::PrimaryLeft)
+        );
+        assert_eq!(
+            theme.dialog.button_roles.as_deref(),
+            Some(
+                &[
+                    Help,
+                    Reset,
+                    Yes,
+                    No,
+                    Accept,
+                    Apply,
+                    Destructive,
+                    Reject,
+                    Action
+                ][..]
+            )
+        );
+    }
+}
+
+/// K377: Kirigami's dialog has no default button: none is drawn apart or takes the focus as
+/// the dialog opens, and Return and Enter press none.
+#[test]
+fn a_dialog_has_no_default_button() {
+    for theme in both_schemes() {
+        assert_eq!(theme.dialog.default_button, Some(DialogDefaultButton::None));
+    }
+}
+
+/// The places of an application's buttons in kde-breeze's dialog row, `roles` in the
+/// application's order, as indices into it.
+fn kde_places(dialog: &DialogWidget, roles: &[DialogButtonRole]) -> Option<Vec<usize>> {
+    dialog.button_places(roles).map(|places| places.main)
+}
+
+/// K375, K378: Kirigami's dialog, every button in one block in the order Help, Reset,
+/// Yes, No, the accepting buttons, Apply, Discard, the rejecting buttons, then the application's
+/// own actions. Each case as P20 measured it, given in another order than the row's: Ok+Cancel;
+/// Ok+Cancel+Apply (OK, Apply, Cancel); Help+Ok+Cancel; Reset+Ok+Cancel+Apply; Yes+No+Cancel;
+/// Save+Discard+Cancel; Ok+Cancel with an action (OK, Cancel, Action); Cancel+Apply+Ok+Help+Reset
+/// (Help, Reset, OK, Apply, Cancel, no group apart). Inside one role the application's order, as
+/// Qt Widgets' button box keeps the order of adding (K371: Save+Ok+Cancel and Ok+Save+Cancel
+/// keep theirs); Kirigami's own order there is fixed (OK before Save, K375), not a role's.
+#[test]
+fn a_dialog_s_buttons_take_kirigami_s_places_by_role() {
+    use DialogButtonRole::{Accept, Action, Apply, Destructive, Help, No, Reject, Reset, Yes};
+    let theme = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let dialog = &theme.dialog;
+    for (roles, places) in [
+        (&[Reject, Accept][..], &[1, 0][..]),
+        (&[Reject, Apply, Accept], &[2, 1, 0]),
+        (&[Reject, Accept, Help], &[2, 1, 0]),
+        (&[Apply, Reject, Accept, Reset], &[3, 2, 0, 1]),
+        (&[Reject, No, Yes], &[2, 1, 0]),
+        (&[Reject, Destructive, Accept], &[2, 1, 0]),
+        (&[Action, Reject, Accept], &[2, 1, 0]),
+        (&[Reject, Apply, Accept, Help, Reset], &[3, 4, 2, 1, 0]),
+        (&[Accept, Accept, Reject], &[0, 1, 2]),
+        (&[Reject, Accept, Accept], &[1, 2, 0]),
+        (
+            &[
+                Action,
+                Reject,
+                Destructive,
+                Apply,
+                Accept,
+                No,
+                Yes,
+                Reset,
+                Help,
+            ],
+            &[8, 7, 6, 5, 4, 3, 2, 1, 0],
+        ),
+        (&[], &[]),
+    ] {
+        assert_eq!(
+            kde_places(dialog, roles).as_deref(),
+            Some(places),
+            "{roles:?}"
+        );
+    }
+}
+
+/// A 0.8.2 theme's `button_order = "primary_right"` over kde-breeze still puts Cancel before OK:
+/// the accepting and the rejecting role change places in `button_roles`, the others stay (the
+/// ruling's §1.3: Ok+Cancel gives Cancel, OK; Ok+Apply+Cancel gives Cancel, Apply, OK).
+#[test]
+fn a_patched_button_order_swaps_accept_and_reject_in_the_roles() {
+    use crate::patch::{DialogPatch, ThemePatch, WidgetPatchMap};
+    use DialogButtonRole::{Accept, Apply, Help, Reject};
+    let patch = ThemePatch::new().widget_rules(
+        WidgetPatchMap::new()
+            .dialog(DialogPatch::new().button_order(DialogButtonOrder::PrimaryRight)),
+    );
+    let theme = Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    let dialog = &theme.dialog;
+    assert_eq!(
+        kde_places(dialog, &[Accept, Reject]).as_deref(),
+        Some(&[1, 0][..])
+    );
+    assert_eq!(
+        kde_places(dialog, &[Accept, Apply, Reject]).as_deref(),
+        Some(&[2, 1, 0][..])
+    );
+    assert_eq!(
+        kde_places(dialog, &[Accept, Help, Reject]).as_deref(),
+        Some(&[1, 2, 0][..])
+    );
+}
+
 /// kde-more.md K255 (measured): the header's and the footer's paddings count from the panel's
 /// outer edge, its 1 px line inside them: a header 51 high with its close button (a tool button
 /// box of 34, K149), 8 above and 9 below it, the footer 50 high round its 34 high buttons, both
@@ -6652,7 +7389,8 @@ fn a_combo_box_s_list_is_the_menu_s_panel_without_padding() {
 }
 
 /// The hovered row of a combo box's list and its current row, which the keyboard moves, are
-/// Highlight at 0.3 in an opaque 1 px line of Highlight, corners 5, pressed or not; at rest it
+/// Highlight at 0.3, as Qt's raster lays it ([`raster_fill`]), in an opaque 1 px line of
+/// Highlight, corners 5, pressed or not; at rest it
 /// draws nothing (kde-more.md K132, K143: breezestyle.cpp `ComboBoxItemDelegate::paint` on
 /// `State_Selected` at breeze v6.8.4).
 #[test]
@@ -6666,7 +7404,7 @@ fn a_combo_box_s_hovered_row_has_an_opaque_highlight_line() {
             let row = theme.combo_box.item(state);
             assert_eq!(
                 row.fill,
-                Paint::Solid(translucent(c.selection_background, BLEND_VALUE)),
+                Paint::Solid(raster(c.selection_background)),
                 "{state:?}"
             );
             assert_eq!(
@@ -6684,12 +7422,14 @@ fn a_combo_box_s_hovered_row_has_an_opaque_highlight_line() {
 
 /// The pixels of a disabled row in a combo box's open list (kde-more.md K219, `out_m4_*`): the
 /// panel, the text, the Disabled group's Highlight, and under the pointer a colour row's highlight
-/// in it, its fill, its line at scale 1 and the line's outer and inner device pixel at scale 2.
+/// in it, its fill, its line's premultiplied source, its line at scale 1 and the line's outer and
+/// inner device pixel at scale 2.
 struct DisabledRow {
     panel: u32,
     text: u32,
     highlight: u32,
     fill: u32,
+    line_source: [u8; 4],
     line: u32,
     outer: u32,
     inner: u32,
@@ -6698,8 +7438,11 @@ struct DisabledRow {
 /// A disabled row of a combo box's list is lettered in the Disabled Text in every state; a plain
 /// one draws no highlight in any, which it states, and a colour combo box's, a list's row, draws
 /// under the pointer the hovered row's highlight in the Disabled group's Highlight, held the same,
-/// in a view with or without the focus, each pixel the measured one within a step (kde-more.md
-/// K219).
+/// in a view with or without the focus, both paints as Qt's raster lays them ([`raster_fill`]):
+/// the fill at 0.3, its pixel the measured one exactly; the line at 0.8, the Disabled Highlight as
+/// Qt holds it (16 bits), the source (182, 183, 185) / (24, 27, 29) at 204, its three pixels the
+/// measured ones exactly, laid in Qt's 8-bit steps, the fill over half the line's pixel
+/// ([`edge8`]) (kde-more.md K219).
 #[test]
 fn a_disabled_row_s_look_is_breeze_s() -> TestResult {
     let disabled = WidgetState::DISABLED;
@@ -6710,6 +7453,7 @@ fn a_disabled_row_s_look_is_breeze_s() -> TestResult {
             text: 0xaaabac,
             highlight: 0xe3e5e7,
             fill: 0xeef0f0,
+            line_source: [182, 183, 185, 204],
             line: 0xe6e8ea,
             outer: 0xe7e8ea,
             inner: 0xe6e7e9,
@@ -6719,6 +7463,7 @@ fn a_disabled_row_s_look_is_breeze_s() -> TestResult {
             text: 0x606263,
             highlight: 0x1f2124,
             fill: 0x1d2023,
+            line_source: [24, 27, 29, 204],
             line: 0x1e2124,
             outer: 0x1e2124,
             inner: 0x1e2124,
@@ -6767,23 +7512,27 @@ fn a_disabled_row_s_look_is_breeze_s() -> TestResult {
         let fill = solid(&row.fill).ok_or("no solid fill")?;
         let line = outline_color(&row.stroke).ok_or("no uniform line")?;
         let align = uniform_align(&row.stroke).ok_or("no uniform line")?;
-        assert_eq!(fill, translucent(hex(want.highlight), 0.3), "{scheme:?}");
-        assert_eq!(line, translucent(hex(want.highlight), 0.8), "{scheme:?}");
+        assert_eq!(fill, raster(hex(want.highlight)), "{scheme:?}");
+        assert_eq!(
+            line.to_premultiplied_srgb8(),
+            want.line_source,
+            "{scheme:?}"
+        );
         let panel = hex(want.panel);
-        for (name, got, want) in [
-            ("fill", fill.composite_over(panel), want.fill),
-            (
-                "line",
-                edge(panel, fill, line, fill_share(align)),
-                want.line,
-            ),
-            ("outer", edge(panel, fill, line, 0.0), want.outer),
-            ("inner", edge(panel, fill, line, 1.0), want.inner),
+        assert_eq!(
+            fill.composite_over(panel).to_srgb8(),
+            hex(want.fill).to_srgb8(),
+            "{scheme:?} fill"
+        );
+        let edge = |coverage| edge8(want.panel, fill, line, coverage, 255);
+        for (name, got, measured) in [
+            ("line", edge(fill_coverage(align)), want.line),
+            ("outer", edge(0), want.outer),
+            ("inner", edge(255), want.inner),
         ] {
-            assert!(
-                near_pixel(got, want),
-                "{scheme:?} {name}: {:?}, measured {want:06x}",
-                got.to_srgb8()
+            assert_eq!(
+                got, measured,
+                "{scheme:?} {name}: {got:06x}, measured {measured:06x}"
             );
         }
     }
@@ -6805,7 +7554,9 @@ fn side_color(stroke: &Stroke) -> Option<Color> {
 
 /// A disabled view, tab bar, menu bar and group box are drawn from the Disabled colour group, each
 /// colour the measured one (kde-more.md K222: `out_m1_*`, `out_m2_*`, light then dark): the solid
-/// fills, lines and texts exactly, a translucent line over its ground within a step.
+/// fills, lines and texts exactly; a translucent line, as Qt's raster lays it ([`raster_fill`]),
+/// over its ground exactly too, laid in Qt's 8-bit steps, a handle's fill over half of its line's
+/// pixel ([`edge8`]).
 #[test]
 fn a_disabled_view_is_drawn_in_the_measured_colours() -> TestResult {
     let disabled = WidgetState::DISABLED;
@@ -6989,36 +7740,42 @@ fn a_disabled_view_is_drawn_in_the_measured_colours() -> TestResult {
                 "{scheme:?} {name}: {want:06x}"
             );
         }
-        let base = hex([0xf3f3f3, 0x131517][at]);
-        let button = hex([0xf0f0f0, 0x272a2e][at]);
-        let handle = |state, share: f32| {
+        let base = [0xf3f3f3, 0x131517][at];
+        let button = [0xf0f0f0, 0x272a2e][at];
+        let handle = |state, coverage: u32| {
             let thumb = theme.scrollbar.thumb(state);
             let fill = solid(&thumb.fill)?;
-            Some(edge(base, fill, outline_color(&thumb.stroke)?, share))
+            Some(edge8(
+                base,
+                fill,
+                outline_color(&thumb.stroke)?,
+                coverage,
+                255,
+            ))
         };
         let centre = uniform_align(&theme.scrollbar.thumb(disabled).stroke)
-            .map(fill_share)
+            .map(fill_coverage)
             .ok_or("no uniform line")?;
         let drawn = [
             (
                 "list.header line",
-                side_color(&list.header(disabled).stroke).map(|c| c.composite_over(button)),
+                side_color(&list.header(disabled).stroke).map(|c| lay8(button, c, 255)),
                 [0xe0e0e1, 0x34373b],
             ),
             (
                 "list.header_separator",
-                fill(list.header_separator(disabled)).map(|c| c.composite_over(button)),
+                fill(list.header_separator(disabled)).map(|c| lay8(button, c, 255)),
                 [0xe0e0e1, 0x34373b],
             ),
             (
                 "list.header_rest line",
-                side_color(&list.header_rest(disabled).stroke).map(|c| c.composite_over(button)),
+                side_color(&list.header_rest(disabled).stroke).map(|c| lay8(button, c, 255)),
                 [0xe9e9e9, 0x2e3134],
             ),
             (
                 "scrollbar.track line",
                 side_color(&theme.scrollbar.track(vertical(disabled)).stroke)
-                    .map(|c| c.composite_over(base)),
+                    .map(|c| lay8(base, c, 255)),
                 [0xe4e4e4, 0x222526],
             ),
             (
@@ -7028,12 +7785,12 @@ fn a_disabled_view_is_drawn_in_the_measured_colours() -> TestResult {
             ),
             (
                 "scrollbar.thumb line, outer",
-                handle(disabled, 0.0),
+                handle(disabled, 0),
                 [0xe2e2e3, 0x242628],
             ),
             (
                 "scrollbar.thumb line, inner",
-                handle(disabled, 1.0),
+                handle(disabled, 255),
                 [0xccced0, 0x383a3d],
             ),
             (
@@ -7043,17 +7800,16 @@ fn a_disabled_view_is_drawn_in_the_measured_colours() -> TestResult {
             ),
             (
                 "scrollbar.thumb line, the pointer on the bar, inner",
-                handle(on_bar, 1.0),
+                handle(on_bar, 255),
                 [0xc8cacc, 0x3c3e41],
             ),
         ];
         for (name, got, want) in drawn {
             let got = got.ok_or(name)?;
             let want = want.get(at).copied().ok_or("a scheme without a value")?;
-            assert!(
-                near_pixel(got, want),
-                "{scheme:?} {name}: {:?}, measured {want:06x}",
-                got.to_srgb8()
+            assert_eq!(
+                got, want,
+                "{scheme:?} {name}: {got:06x}, measured {want:06x}"
             );
         }
         // Nothing is drawn behind a disabled menu title, and a disabled unselected tab has no line.
@@ -7227,7 +7983,7 @@ fn a_disabled_view_follows_the_scheme() {
                 [r, g, b, alpha],
             ))
         };
-        let pen = |color: Color| translucent(color, contrast as f32);
+        let pen = |color: Color| raster_at(color, contrast as f32);
         for (name, got, want) in [
             (
                 "list",
@@ -7448,7 +8204,7 @@ fn flat(state: WidgetState) -> ButtonQuery {
 /// A disabled button, switch, field, progress bar, menu row, segment, expander, splitter, tag,
 /// message, badge, card and breadcrumb are drawn from the Disabled colour group, each colour the
 /// measured one (kde-more.md K223, light then dark): the solid ones exactly, a translucent one over
-/// its ground within a step.
+/// its ground exactly too, laid in Qt's 8-bit steps ([`lay8`]).
 #[test]
 fn a_disabled_part_is_drawn_in_the_measured_colours() -> TestResult {
     let disabled = WidgetState::DISABLED;
@@ -7588,8 +8344,8 @@ fn a_disabled_part_is_drawn_in_the_measured_colours() -> TestResult {
                 [0xa3daf5, 0x21485d],
             ),
         ];
-        // The message lays the status colour over the window as a layer of its own, a step from the
-        // badge's blend in places: its measured fill within a step.
+        // The message lays the status colour over the window as a layer of its own through Qt's
+        // raster, a step from the badge's blend in places: its measured fill exactly.
         for (kind, message, badge, edge, text) in [
             (
                 StatusKind::Information,
@@ -7623,7 +8379,18 @@ fn a_disabled_part_is_drawn_in_the_measured_colours() -> TestResult {
             let query = StatusQuery::from(kind).state(disabled);
             let drawn = fill(theme.message.container(query)).ok_or("no message fill")?;
             let want = message.get(at).copied().ok_or("a scheme without a value")?;
-            assert!(near_pixel(drawn, want), "{scheme:?} {kind:?}: {drawn:?}");
+            // The dark error message's red is measured 43 and laid 44 through Qt's raster: the
+            // line's red 93 at 0.2 is the source 19, over the Disabled Window's 31 (30.5 as Qt
+            // holds it) 19 + bytemul(31, 204) = 44. Real arithmetic over the held 30.5 gives 43.0,
+            // but over the light Disabled Window's 227.1 the light error's red 227.48, 227, where
+            // 228 is measured and the raster lays 228: no one arithmetic gives the eight (the limits
+            // row of the KDE preset's pixels a step apart, core round 26).
+            let step = if at == 1 && kind == StatusKind::Error {
+                0x01_0000
+            } else {
+                0
+            };
+            assert_eq!(rgb8(drawn), want + step, "{scheme:?} {kind:?}: {drawn:?}");
             exact.extend([
                 ("message line", line(theme.message.container(query)), edge),
                 (
@@ -7644,10 +8411,16 @@ fn a_disabled_part_is_drawn_in_the_measured_colours() -> TestResult {
                 "{scheme:?} {name}: {want:06x}"
             );
         }
-        let window = theme.colors.window.background.ok_or("no window")?;
-        let tools = solid(&theme.toolbar.bar(WidgetState::NONE).fill).ok_or("no bar")?;
-        let groove = hex([0xd9dcdd, 0x2a2b2e][at]);
-        let progress = hex([0xe3e4e6, 0x1e2124][at]);
+        let window = rgb8(theme.colors.window.background.ok_or("no window")?);
+        let tools = rgb8(solid(&theme.toolbar.bar(WidgetState::NONE).fill).ok_or("no bar")?);
+        // A line on a bar's edge lies over the edge's pixel, the bar's opaque fill over half of
+        // the pixel below it: the groove over the window, the progress over the groove's line.
+        let groove = lay8(window, hex([0xd9dcdd, 0x2a2b2e][at]), HALF);
+        let progress = lay8(
+            [0xd6d8da, 0x333438][at],
+            hex([0xe3e4e6, 0x1e2124][at]),
+            HALF,
+        );
         let chip = tag.container(disabled | checked);
         let chip_fill = solid(&chip.fill).ok_or("no tag fill")?;
         for (name, got, ground, want) in [
@@ -7679,29 +8452,28 @@ fn a_disabled_part_is_drawn_in_the_measured_colours() -> TestResult {
             (
                 "groove line",
                 line(bar.track(disabled)),
-                groove.mix_srgb(window, 0.5),
+                groove,
                 [0xd6d8da, 0x333438],
             ),
             (
                 "progress line",
                 line(bar.fill(disabled)),
-                progress.mix_srgb(hex([0xd6d8da, 0x333438][at]), 0.5),
+                progress,
                 [0xdee0e1, 0x26292c],
             ),
         ] {
-            let got = got.ok_or(name)?.composite_over(ground);
+            let got = lay8(ground, got.ok_or(name)?, 255);
             let want = want.get(at).copied().ok_or("a scheme without a value")?;
-            assert!(
-                near_pixel(got, want),
-                "{scheme:?} {name}: {:?}, measured {want:06x}",
-                got.to_srgb8()
+            assert_eq!(
+                got, want,
+                "{scheme:?} {name}: {got:06x}, measured {want:06x}"
             );
         }
         // The card's second shadow, the row under the card.
         let card = theme.card.container(disabled).shadows.ok_or("no shadow")?;
         let under = card.last().ok_or("no second shadow")?.color;
         let want = [0xe5e5e5, 0x17191b][at];
-        assert!(near_pixel(under.composite_over(window), want), "{under:?}");
+        assert_eq!(lay8(window, under, 255), want, "{under:?}");
         // Nothing is drawn under the pointer on a disabled tool button, menu row and path part.
         assert_eq!(tool(hover).fill, Paint::None);
         assert_eq!(line(tool(hover)).map(|c| c.a), Some(0.0));
@@ -7823,6 +8595,15 @@ fn a_disabled_part_follows_the_scheme() {
             (
                 "message",
                 solid(&theme.message.container(error).fill),
+                Some(message_layer(
+                    held(disabled_q(i.error, window_bg, foreground, fx)),
+                    window_bg,
+                    fx,
+                )),
+            ),
+            (
+                "badge",
+                solid(&theme.badge.container(error).fill),
                 Some(eight_bit(
                     fifth.map(|channel| f32::from(channel) / f32::from(u16::MAX)),
                 )),
@@ -7943,10 +8724,14 @@ fn a_disabled_message_follows_a_scheme_without_status_colours() {
             f64::from(STATUS_FILL_ALPHA),
         );
         let text = disabled(hex(0x204060), window, KdeRoleKind::Foreground, &fx);
+        let layer = message_layer(held(line), window, &fx);
         for theme in [&active, &inactive] {
-            for part in [theme.message.container(query), theme.badge.container(query)] {
-                let [r, g, b, a] = ground.map(to_8bit);
-                assert_eq!(solid(&part.fill), Some(Color::from_srgb8(r, g, b, a)));
+            let [r, g, b, a] = ground.map(to_8bit);
+            for (part, fill) in [
+                (theme.message.container(query), layer),
+                (theme.badge.container(query), Color::from_srgb8(r, g, b, a)),
+            ] {
+                assert_eq!(solid(&part.fill), Some(fill));
                 assert_eq!(outline_color(&part.stroke), Some(eight_bit(line)));
             }
             assert_eq!(
@@ -8275,7 +9060,8 @@ fn a_segment_is_at_least_square() {
 }
 
 /// The header's row beyond its last section keeps the header's fill and has
-/// a paler line of its own (kde-more.md K227, measured).
+/// a paler line of its own, ButtonText at 0.1 as Qt's raster lays it
+/// ([`raster_fill`]), its pixel the measured one exactly (kde-more.md K227).
 #[test]
 fn the_header_s_rest_has_a_paler_line() -> TestResult {
     for (theme, [fill, line]) in both_schemes()
@@ -8290,14 +9076,9 @@ fn the_header_s_rest_has_a_paler_line() -> TestResult {
             return Err("no line on one side".into());
         };
         assert_eq!(sides.bottom.width, 1.0);
-        let drawn = side_color(&rest.stroke)
-            .ok_or("no line on one side")?
-            .composite_over(hex(fill));
-        assert!(
-            near_pixel(drawn, line),
-            "{scheme:?}: {:?}",
-            drawn.to_srgb8()
-        );
+        let drawn = side_color(&rest.stroke).ok_or("no line on one side")?;
+        assert_eq!(lay8(fill, drawn, 255), line, "{scheme:?}");
+        assert_eq!(rgb8(drawn.composite_over(hex(fill))), line, "{scheme:?}");
     }
     Ok(())
 }
@@ -8325,64 +9106,144 @@ fn one_rule_draws_both_kinds_of_disabled_rows() {
             assert_eq!(shown, look(hovered | WidgetState::UNFOCUSED_VIEW));
             assert_eq!(
                 solid(&shown.0),
-                Some(translucent(c.disabled_highlight, BLEND_VALUE)),
+                Some(c.list_row_disabled_hover),
                 "{variant:?}"
             );
         }
     }
 }
 
-/// The pointer on a disabled row of an enabled view, focused or not, shows the
-/// measured pixels over the view's Base, each within a step (kde-more.md K275
-/// (1)): the hovered row's fill and line in a list, `[light, dark]`, and the
-/// hovered cell's fill and half pen in a table, each line's measured pixels.
+/// The pointer on a row of a list, focused or not, and on a disabled row of an
+/// enabled view shows the measured pixels over the view's Base (kde-more.md
+/// K275 (1)) and over a disabled alternate row (K306): the hovered row's fill,
+/// laid as Qt's raster lays it ([`raster_fill`]), and its line, each paint as
+/// Qt's raster lays it, laid in Qt's 8-bit steps ([`edge8`]). A list's 1 px
+/// line on a straight side: the fill over 128 of 255 of the pixel and the pen
+/// over 255 on the top and left side, over 252 on the bottom and right side,
+/// and the pen over 3 on the pixel inside the bottom and right side, whose fill
+/// is whole; a table's half pen: the half-covered layer at 128 on the top and
+/// left side and at 127 on the bottom and right side. The coverages are fits
+/// to the kept grabs (`kde-measure/k266-k267/img/k275_list_hover_*`,
+/// `a2_m29_list_hover_*`; the strict review of core round 26, the only ones of
+/// 0 to 255 that give every reading; probe H4 (a), KH-4.1, which replays the
+/// list's line to the pixel), not read from Qt. K306's list readings #e5e7e9
+/// and #1d2124 are corner pixels (KH-4.1); its straight sides read #e4e6e8 and
+/// #1e2124.
 #[test]
 fn a_hovered_disabled_row_shows_k275_s_pixels() -> TestResult {
-    let hovered = WidgetState::DISABLED | WidgetState::HOVER;
-    for (theme, (fill_px, list_px, table_px)) in both_schemes().iter().zip([
-        (0xf6f7f7, &[0xe8e9eb][..], &[0xeff0f1, 0xefeff0][..]),
+    let (hover, disabled, unfocused) = (
+        WidgetState::HOVER,
+        WidgetState::DISABLED,
+        WidgetState::UNFOCUSED_VIEW,
+    );
+    // a list's row: the fill, the top and left side, the bottom and right side, the pixel inside it
+    type Lines = [(WidgetState, [u32; 4]); 4];
+    // a table's half pen: (the reading, the coverage of the half-covered layer)
+    type Halves = [(u32, u32); 2];
+    // a disabled alternate row: its fill, a list's row over it, a table's half pen over it
+    type Alternate = (u32, [u32; 4], Halves);
+    let light: (Lines, Halves, Alternate) = (
+        [
+            (disabled | hover, [0xf6f7f7, 0xe8e9eb, 0xe8e9eb, 0xf6f7f7]),
+            (
+                disabled | hover | unfocused,
+                [0xf6f7f7, 0xe8e9eb, 0xe8e9eb, 0xf6f7f7],
+            ),
+            (hover | unfocused, [0xecf5fb, 0xcce5f7, 0xcce5f7, 0xecf5fb]),
+            (hover, [0xc4e6f8, 0x5ebbec, 0x5fbbec, 0xc3e6f8]),
+        ],
+        [(0xeff0f1, 128), (0xefeff0, 127)],
         (
-            0x17191c,
-            &[0x1c2022, 0x1d2022][..],
-            &[0x1a1c1f, 0x1a1d20][..],
+            0xebebeb,
+            [0xe8e9e9, 0xe5e6e8, 0xe4e6e8, 0xe8e9e9],
+            [(0xe6e8e9, 128), (0xe6e7e8, 127)],
         ),
-    ]) {
+    );
+    let dark: (Lines, Halves, Alternate) = (
+        [
+            (disabled | hover, [0x17191c, 0x1c2022, 0x1d2022, 0x17191c]),
+            (
+                disabled | hover | unfocused,
+                [0x17191c, 0x1c2022, 0x1d2022, 0x17191c],
+            ),
+            (hover | unfocused, [0x16232b, 0x1a3a4b, 0x1a394a, 0x16242c]),
+            (hover, [0x204357, 0x3694c5, 0x3592c3, 0x214458]),
+        ],
+        [(0x1a1d20, 128), (0x1a1c1f, 127)],
+        (
+            0x1c1e20,
+            [0x1d1f21, 0x1e2124, 0x1e2124, 0x1d1f21],
+            [(0x1d2123, 128), (0x1d2022, 127)],
+        ),
+    );
+    let looks = |part: &PartStyle| -> Result<(Color, Color, StrokeAlign, f32), &'static str> {
+        Ok((
+            solid(&part.fill).ok_or("no solid fill")?,
+            outline_color(&part.stroke).ok_or("no uniform line")?,
+            uniform_align(&part.stroke).ok_or("no uniform line")?,
+            uniform_width(&part.stroke).ok_or("no uniform line")?,
+        ))
+    };
+    let list_pixels = |part: &PartStyle, ground: u32| -> Result<[u32; 4], &'static str> {
+        let (fill, line, align, width) = looks(part)?;
+        if fill_coverage(align) != HALF || width < 1.0 {
+            return Err("not a whole pen on the fill's edge");
+        }
+        Ok([
+            lay8(ground, fill, 255),
+            edge8(ground, fill, line, HALF, 255),
+            edge8(ground, fill, line, HALF, 252),
+            edge8(ground, fill, line, 255, 3),
+        ])
+    };
+    let half_pen = |part: &PartStyle, ground: u32, half: u32| -> Result<u32, &'static str> {
+        let (fill, line, align, width) = looks(part)?;
+        let fill_part = match fill_coverage(align) {
+            HALF => half,
+            whole_or_none => whole_or_none,
+        };
+        let line_part = if width < 1.0 { half } else { 255 };
+        Ok(edge8(ground, fill, line, fill_part, line_part))
+    };
+    let list = |state| ListQuery::from(ListVariant::Plain).state(state);
+    let table = |state| ListQuery::from(ListVariant::Table).state(state);
+    for (theme, (lines, halves, (row_px, row_lines, row_halves))) in
+        both_schemes().iter().zip([light, dark])
+    {
         let scheme = theme.context.scheme;
-        let base = theme.colors.view.background.ok_or("no view")?;
-        for state in [hovered, hovered | WidgetState::UNFOCUSED_VIEW] {
-            for (variant, measured) in [
-                (ListVariant::Plain, list_px),
-                (ListVariant::Table, table_px),
-            ] {
-                let part = theme.list.highlight(ListQuery::from(variant).state(state));
-                let fill = solid(&part.fill).ok_or("no solid fill")?;
-                let line = outline_color(&part.stroke).ok_or("no uniform line")?;
-                let align = uniform_align(&part.stroke).ok_or("no uniform line")?;
-                let width = uniform_width(&part.stroke).ok_or("no uniform line")?;
-                let pen = line.with_alpha(line.a * width.min(1.0));
-                let pixel = fill.composite_over(base);
-                assert!(
-                    near_pixel(pixel, fill_px),
-                    "{scheme:?} {variant:?} {state:?} fill: {:?}, measured {fill_px:06x}",
-                    pixel.to_srgb8()
-                );
-                let pixel = edge(base, fill, pen, fill_share(align));
-                for &want in measured {
-                    assert!(
-                        near_pixel(pixel, want),
-                        "{scheme:?} {variant:?} {state:?} line: {:?}, measured {want:06x}",
-                        pixel.to_srgb8()
-                    );
-                }
+        let base = rgb8(theme.colors.view.background.ok_or("no view")?);
+        for (state, measured) in lines {
+            let pixels = list_pixels(&theme.list.highlight(list(state)), base)?;
+            assert_eq!(pixels, measured, "{scheme:?} {state:?}: {pixels:06x?}");
+        }
+        for state in [disabled | hover, disabled | hover | unfocused] {
+            let part = theme.list.highlight(table(state));
+            let (fill, ..) = looks(&part)?;
+            assert_eq!(lay8(base, fill, 255), lines[0].1[0], "{scheme:?} {state:?}");
+            for (measured, half) in halves {
+                let pixel = half_pen(&part, base, half)?;
+                assert_eq!(pixel, measured, "{scheme:?} {state:?} {half}: {pixel:06x}");
             }
+        }
+        let row = theme.list.row(ListQuery::new(disabled).alternate(true));
+        let row = rgb8(solid(&row.fill).ok_or("no alternate row")?);
+        assert_eq!(row, row_px, "{scheme:?}");
+        let pixels = list_pixels(&theme.list.highlight(list(disabled | hover)), row)?;
+        assert_eq!(pixels, row_lines, "{scheme:?} alternate: {pixels:06x?}");
+        for (measured, half) in row_halves {
+            let pixel = half_pen(&theme.list.highlight(table(disabled | hover)), row, half)?;
+            assert_eq!(pixel, measured, "{scheme:?} alternate {half}: {pixel:06x}");
         }
     }
     Ok(())
 }
 
 /// A field's helper text is the window's inactive text, the Disabled group's
-/// in a disabled field; its size is not measured and stays unstated
-/// (kde-more.md K229, measured).
+/// in a disabled field (kde-more.md K229, measured); a single-line field's is
+/// the body font, Noto Sans 10 pt, 18 high, in every state, its baseline 5
+/// below its box's centre, the body's 5.046875 rounded (K333, measured), with
+/// no leading, as Qt Quick lays it (K324); a text area's is the same, pixel for
+/// pixel (kde-more.md K353, measured).
 #[test]
 fn the_helper_text_is_the_window_s_inactive_text() {
     for (theme, [rest, disabled]) in both_schemes()
@@ -8390,17 +9251,32 @@ fn the_helper_text_is_the_window_s_inactive_text() {
         .zip([[0x707d8a, 0xb8bfc5], [0xa1a9b1, 0x4a4e53]])
     {
         let scheme = theme.context.scheme;
-        for input in [&theme.input, &theme.text_area] {
-            for (state, want) in [
-                (WidgetState::NONE, rest),
-                (WidgetState::FOCUSED, rest),
-                (WidgetState::DISABLED, disabled),
-                (WidgetState::DISABLED | WidgetState::HOVER, disabled),
-            ] {
-                let text = input.helper_text(state);
-                assert_eq!(text.color, hex(want), "{scheme:?} {state:?}");
-                assert!(!text.stated.contains(TextStated::SIZE_PX), "{state:?}");
-            }
+        let body = &theme.typography.body;
+        for (state, want) in [
+            (WidgetState::NONE, rest),
+            (WidgetState::FOCUSED, rest),
+            (WidgetState::DISABLED, disabled),
+            (WidgetState::DISABLED | WidgetState::HOVER, disabled),
+        ] {
+            let text = theme.input.helper_text(state);
+            assert_eq!(text.color, hex(want), "{scheme:?} {state:?}");
+            assert!(text.stated.contains(TextStated::SIZE_PX), "{state:?}");
+            assert_eq!(
+                (&*text.family, text.size_px, text.weight, text.line_height),
+                ("Noto Sans", body.size_px, 400, 18.0),
+                "{scheme:?} {state:?}"
+            );
+            assert_eq!(body.defined_size, Some(FontSize::Pt(10.0)));
+            assert!(text.stated.contains(TextStated::LINE_HEIGHT));
+            assert_eq!(
+                (text.line_gap, text.centre_baseline),
+                (Some(0.0), Some(5.046875))
+            );
+            assert_eq!(
+                theme.text_area.helper_text(state),
+                text,
+                "K353 {scheme:?} {state:?}"
+            );
         }
     }
 }
@@ -8644,22 +9520,20 @@ fn a_message_is_a_fifth_of_its_status_colour_inside_its_line() {
 /// Kirigami's Chip as a tag: the window's fill in Kirigami's line, corners 5, padding 4 and 7;
 /// hovered, the line DecorationHover; checked, Highlight at 0.2 in Highlight at 0.9; pressed, 0.3
 /// in 0.7, whether checked or not; checked under the pointer, the checked line; the text WindowText
-/// always (kde-more.md K122: controls/private/DefaultChipBackground.qml at kirigami v6.33.0).
+/// always (kde-more.md K122: controls/private/DefaultChipBackground.qml at kirigami v6.33.0). The
+/// probes drew Qt Quick on its software scene graph, which paints through QPainter's raster: the
+/// fill and the line, Highlight at the QML's alphas as Qt's raster lays it ([`raster_fill`]),
+/// laid over the window in Qt's 8-bit steps ([`lay8`]), are the 8 pixels read
+/// (`kde-measure/fill-extent/out_rect_probe.txt`, `disabled-sweep/out_m3_{light,dark}_x1.txt`;
+/// the strict review of core round 26), not K122's computed comparison values.
 #[test]
-fn a_tag_s_states_are_kirigami_s_chip() {
-    let composites = [
-        (0xcbe3_efff, 0x4fb5_eaff, 0xbadc_efff, 0x72c2_ebff),
-        (0x263f_4dff, 0x3aa0_d6ff, 0x294d_60ff, 0x3484_aeff),
+fn a_tag_s_states_are_kirigami_s_chip() -> TestResult {
+    let measured = [
+        (0xcbe3f0, 0x4eb5ea, 0xb9dcee, 0x72c2eb),
+        (0x263f4d, 0x3aa0d6, 0x284c61, 0x3584ae),
     ];
-    let near = |got: Color, want: u32| {
-        let want = srgb8(want).to_srgb8();
-        got.to_srgb8()
-            .iter()
-            .zip(want)
-            .all(|(g, w)| g.abs_diff(w) <= 1)
-    };
     for ((theme, c), (checked, checked_line, pressed, pressed_line)) in
-        both_schemes().iter().zip([LIGHT, DARK]).zip(composites)
+        both_schemes().iter().zip([LIGHT, DARK]).zip(measured)
     {
         let tag = &theme.tag;
         assert!(tag.is_native());
@@ -8672,27 +9546,36 @@ fn a_tag_s_states_are_kirigami_s_chip() {
         let hovered = tag.container(WidgetState::HOVER);
         assert_eq!(hovered.fill, rest.fill);
         assert_eq!(hovered.stroke, line(c.decoration_hover));
-        let colours = |state: WidgetState| {
-            let part = tag.container(state);
-            let fill = match part.fill {
-                Paint::Solid(fill) => fill,
-                _ => Color::default(),
-            };
-            let line = match part.stroke {
-                Stroke::Uniform { color, .. } => color,
-                _ => Color::default(),
-            };
+        let highlight = c.selection_background;
+        let [checked_alpha, checked_line_alpha] = TAG_CHECKED_ALPHA;
+        let [pressed_alpha, pressed_line_alpha] = TAG_PRESSED_ALPHA;
+        let window = rgb8(c.window_background);
+        for (state, paint, alpha, measured) in [
+            (WidgetState::CHECKED, "fill", checked_alpha, checked),
             (
-                over(fill, c.window_background),
-                over(line, c.window_background),
-            )
-        };
-        let (fill, line) = colours(WidgetState::CHECKED);
-        assert!(near(fill, checked), "{fill:?}");
-        assert!(near(line, checked_line), "{line:?}");
-        let (fill, line) = colours(WidgetState::PRESSED);
-        assert!(near(fill, pressed), "{fill:?}");
-        assert!(near(line, pressed_line), "{line:?}");
+                WidgetState::CHECKED,
+                "line",
+                checked_line_alpha,
+                checked_line,
+            ),
+            (WidgetState::PRESSED, "fill", pressed_alpha, pressed),
+            (
+                WidgetState::PRESSED,
+                "line",
+                pressed_line_alpha,
+                pressed_line,
+            ),
+        ] {
+            let part = tag.container(state);
+            let drawn = match paint {
+                "fill" => solid(&part.fill),
+                _ => outline_color(&part.stroke),
+            }
+            .ok_or("no solid paint")?;
+            assert_eq!(drawn, raster_at(highlight, alpha), "{state:?} {paint}");
+            let pixel = lay8(window, drawn, 255);
+            assert_eq!(pixel, measured, "{state:?} {paint}: {pixel:06x}");
+        }
         assert_eq!(
             tag.container(WidgetState::CHECKED | WidgetState::PRESSED),
             tag.container(WidgetState::PRESSED)
@@ -8711,6 +9594,43 @@ fn a_tag_s_states_are_kirigami_s_chip() {
             assert_eq!(tag.label(state).color, c.window_foreground, "{state:?}");
         }
     }
+    Ok(())
+}
+
+/// A tool button's pressed and checked fills, Highlight at Blend_Value and ButtonText at
+/// `FLAT_CHECKED_ALPHA` as Qt's raster lays them ([`raster_fill`]), laid in Qt's 8-bit steps
+/// ([`lay8`]) over the bar's ground, the Header set's #dee0e2 / #292c30 in an active window and its
+/// Inactive #eff0f1 / #202326 in an inactive one, are the pixels measured (kde-more.md K268, K278,
+/// K343); the focus ring of a check box and a radio button (K139) over Window is K196's pixel.
+#[test]
+fn the_see_through_fills_over_their_ground_are_breeze_s_pixels() -> TestResult {
+    // the bar's grounds, active and inactive; the pressed and the checked fill over each; the ring
+    type Measured = ([u32; 2], [[u32; 2]; 2], u32);
+    let measured: [Measured; 2] = [
+        (
+            [0xdee0e2, 0xeff0f1],
+            [[0xadd0e4, 0xc6c9cb], [0xb9dcee, 0xd5d7d8]],
+            0xb9dcee,
+        ),
+        (
+            [0x292c30, 0x202326],
+            [[0x2f5368, 0x44464a], [0x284c61, 0x3c3f41]],
+            0x284c61,
+        ),
+    ];
+    for (theme, (grounds, fills, ring)) in both_schemes().iter().zip(measured) {
+        let scheme = theme.context.scheme;
+        let fill = |state| solid(&theme.toolbar.button(state).fill).ok_or("no solid fill");
+        let paints = [fill(WidgetState::PRESSED)?, fill(WidgetState::CHECKED)?];
+        for (ground, fills) in grounds.into_iter().zip(fills) {
+            let pixels = paints.map(|paint| lay8(ground, paint, 255));
+            assert_eq!(pixels, fills, "{scheme:?} {ground:06x}: {pixels:06x?}");
+        }
+        let window = rgb8(theme.colors.window.background.ok_or("no window")?);
+        let pixel = lay8(window, theme.colors.focus_ring, 255);
+        assert_eq!(pixel, ring, "{scheme:?} focus ring: {pixel:06x}");
+    }
+    Ok(())
 }
 
 /// Kirigami's Badge: a pill in the message's line and fill, padding 3 and 7 inside the line; the
@@ -9455,6 +10375,11 @@ fn a_scheme_unlike_breeze_moves_every_derived_colour() {
         ("decoration_hover_disabled", |c| c.decoration_hover_disabled),
         ("placeholder_disabled", |c| c.placeholder_disabled),
         ("progress_fill_disabled", |c| c.progress_fill_disabled),
+        ("progress_disabled_frame", |c| c.progress_disabled_frame),
+        ("tag_disabled_checked", |c| c.tag_disabled_checked),
+        ("tag_disabled_checked_frame", |c| {
+            c.tag_disabled_checked_frame
+        }),
         ("card_border_disabled", |c| c.card_border_disabled),
         ("card_shade_disabled", |c| c.card_shade_disabled),
         ("segment_disabled_selected", |c| c.segment_disabled_selected),
@@ -9470,6 +10395,21 @@ fn a_scheme_unlike_breeze_moves_every_derived_colour() {
         ("card_shade", |c| c.card_shade),
         ("checkbox_pressed", |c| c.checkbox_pressed),
         ("checkbox_checked_pressed", |c| c.checkbox_checked_pressed),
+        ("checkbox_checked_inactive", |c| c.checkbox_checked_inactive),
+        ("checkbox_checked_pressed_inactive", |c| {
+            c.checkbox_checked_pressed_inactive
+        }),
+        ("list_selected_unfocused_hover", |c| {
+            c.list_selected_unfocused_hover
+        }),
+        ("list_row_unfocused_hover", |c| c.list_row_unfocused_hover),
+        ("list_row_unfocused_hover_frame", |c| {
+            c.list_row_unfocused_hover_frame
+        }),
+        ("list_row_disabled_hover", |c| c.list_row_disabled_hover),
+        ("list_row_disabled_hover_frame", |c| {
+            c.list_row_disabled_hover_frame
+        }),
         ("window_alternate", |c| c.window_alternate),
         ("button_decoration_hover", |c| c.button_decoration_hover),
         ("window_decoration_focus", |c| c.window_decoration_focus),
@@ -9777,6 +10717,143 @@ fn a_derived_indicator_s_frame_follows_its_state_s_role() {
             Paint::Solid(c.checkbox_pressed),
             "{name}"
         );
+    }
+}
+
+/// kde-more.md K317 (measured 2026-12-23, light and dark, scale 1), light / dark, each
+/// exactly. In a background window the unchecked box and radio button are as in an
+/// active window, and under the pointer a checked or partly checked one's line is
+/// DecorationFocus, #3daee9. Disabled, active or not, under the pointer or not: unchecked filled
+/// #f0f0f0 / #272a2e in a line #d6d7d9 / #2d3033, the radio button's ring the box's line (P20-b,
+/// K379: a pixel the ring covers wholly, at scales 2 and 3, reads #d6d7d9 / #2d3033
+/// disabled and #c6c8c9 / #4c4e51 at rest; K317's #d7d8da at scale 1 is the ring's partly covered
+/// edge, `out_p20_radio_{light,dark}_x{1,2,3}.txt`); checked
+/// and partly checked the Disabled Highlight's line #e3e5e7 / #1f2124 and fill #eceded / #24272b,
+/// the mark Disabled Text, #aaabac / #606263. Checked or partly checked in a background window,
+/// the Inactive Highlight's line #c2e0f5 / #1b4155 and its fill at 0.3 over Button #eaf3f9 /
+/// #25333c, the fill under the pointer too (`out_a2a6_a5_{light,dark}_x1_m39_m41.txt`).
+#[test]
+fn an_indicator_in_a_background_window_and_disabled_is_as_measured() {
+    let both = |active: bool| {
+        [ThemeContext::light(), ThemeContext::dark()]
+            .map(|ctx| Theme::preset(Preset::KdeBreeze).resolve(&ctx.with_window_active(active)))
+    };
+    let (active, inactive) = (both(true), both(false));
+    let checks = [
+        ("checkbox", WidgetState::CHECKED),
+        ("checkbox", WidgetState::INDETERMINATE),
+        ("radio", WidgetState::CHECKED),
+    ];
+    let indicator = |theme: &ResolvedTheme, name: &str, state: WidgetState| match name {
+        "radio" => theme.radio.indicator(state),
+        _ => theme.checkbox.indicator(state),
+    };
+    let mut misses = Vec::new();
+    let mut check = |what: String, got: Option<Color>, want: u32| {
+        if got != Some(hex(want)) {
+            misses.push(format!(
+                "{what}: {:?}, measured {want:06x}",
+                got.map(Color::to_srgb8)
+            ));
+        }
+    };
+    let schemes = [
+        (
+            [0xf0f0f0, 0xd6d7d9],
+            [0xe3e5e7, 0xeceded, 0xaaabac],
+            [0xc2e0f5, 0xeaf3f9],
+        ),
+        (
+            [0x272a2e, 0x2d3033],
+            [0x1f2124, 0x24272b, 0x606263],
+            [0x1b4155, 0x25333c],
+        ),
+    ];
+    for (i, (unchecked, [d_line, d_fill, mark], [i_line, i_fill])) in
+        schemes.into_iter().enumerate()
+    {
+        let (on, off) = (&active[i], &inactive[i]);
+        for (name, checked) in checks {
+            let at = |state| format!("{i} {name} {checked:?} {state:?}");
+            let hovered = indicator(off, name, checked | WidgetState::HOVER);
+            check(
+                at("inactive hover"),
+                outline_color(&hovered.stroke),
+                0x3daee9,
+            );
+            check(at("inactive hover"), solid(&hovered.fill), i_fill);
+            let rest = indicator(off, name, checked);
+            check(at("inactive"), outline_color(&rest.stroke), i_line);
+            check(at("inactive"), solid(&rest.fill), i_fill);
+            for theme in [on, off] {
+                for hover in [WidgetState::NONE, WidgetState::HOVER] {
+                    let state = WidgetState::DISABLED | hover;
+                    let style = indicator(theme, name, checked | state);
+                    check(at("disabled"), outline_color(&style.stroke), d_line);
+                    check(at("disabled"), solid(&style.fill), d_fill);
+                    if name == "checkbox" {
+                        let glyph = theme.checkbox.checkmark(checked | state);
+                        check(at("disabled mark"), Some(glyph.color), mark);
+                    }
+                    let style = indicator(theme, name, state);
+                    let line = outline_color(&style.stroke);
+                    check(at("disabled unchecked"), line, unchecked[1]);
+                    check(at("disabled unchecked"), solid(&style.fill), unchecked[0]);
+                }
+            }
+            let plain = |theme: &ResolvedTheme| indicator(theme, name, WidgetState::NONE);
+            assert_eq!(plain(on), plain(off), "{i} {name}: unchecked");
+        }
+    }
+    assert!(misses.is_empty(), "{misses:#?}");
+    // The fill in a background window exactly, from the Inactive Highlight as Qt holds it (16
+    // bits): measured at rest, pressed computed by the same rule (not measured).
+    for (theme, rest, pressed) in [
+        (&inactive[0], 0xeaf3f9, 0xdae3e9),
+        (&inactive[1], 0x25333c, 0x223039),
+    ] {
+        for (name, checked) in checks {
+            for (state, want) in [
+                (checked, rest),
+                (checked | WidgetState::HOVER, rest),
+                (checked | WidgetState::PRESSED | WidgetState::HOVER, pressed),
+            ] {
+                assert_eq!(
+                    indicator(theme, name, state).fill,
+                    Paint::Solid(hex(want)),
+                    "{name} {state:?}"
+                );
+            }
+        }
+    }
+}
+
+/// kde-more.md K318 (measured 2026-12-23, light and dark, scales 1 and 2): unchecking, the
+/// mark is gone in the first frame while the box's fill fades out, settled at 103 to 118 ms. The
+/// box's transition, 100 ms in ten steps, runs both ways, checked and not; the mark states no fade
+/// of its own (unstated: the theme says nothing of how it comes and goes, so this does not show
+/// it gone at once).
+#[test]
+fn unchecking_drops_the_mark_at_once_and_fades_the_fill() {
+    for theme in both_schemes() {
+        let box_ = |state| theme.checkbox.indicator(state).transition;
+        let want = Some(Transition {
+            duration_ms: 100,
+            delay_ms: 0,
+            timing: Timing::Steps(10),
+        });
+        for state in [WidgetState::NONE, WidgetState::CHECKED] {
+            assert_eq!(box_(state), want, "{state:?}");
+        }
+        for state in [
+            WidgetState::NONE,
+            WidgetState::CHECKED,
+            WidgetState::INDETERMINATE,
+        ] {
+            let mark = theme.checkbox.checkmark(state);
+            assert_eq!(mark.fades, None, "{state:?}");
+            assert!(!mark.stated.contains(IconStated::FADES), "{state:?}");
+        }
     }
 }
 
@@ -11021,10 +12098,17 @@ fn a_tab_s_hover_and_focus_fades_are_separate_restarting_entries() -> TestResult
 /// Core C8b (kde-measure/c8b, `cfg-sets`: DecorationHover #00ff00 in the View set, #ff00ff in the
 /// Button set, #ffa000 in the Window set): the spin box's arrows, the editable combo box's arrow
 /// and the scroll bar's handle hover in the View set's DecorationHover, Breeze's hoverColor():
-/// the arrows #00ff00, the hovered handle #77f878, at the bar's factor 0.7 the corner that
-/// explains 549 of 551 readings, #9bf59d.
+/// the arrows #00ff00, the hovered handle #77f878 exactly. At the bar's factor 0.7 the handle is
+/// the View set's colour laid as the focused handle at that factor ([`scrollbar_focused_handle_alpha`],
+/// measured on Breeze's colours and a scheme of its own), #9cf59d: the probe's #9bf59d is not a
+/// pixel but the corner its fit of the fade's readings computed, #00ff00 at 0.35 over #eff0f1 in
+/// floating point (239 · 0.65 = 155.35), which explains 549 of 551 readings within its tolerance
+/// (`kde-measure/c8b/out_m3_sets.txt`); Qt lays 0.7 and the half in two 16-bit steps, the source
+/// alpha 89, so the red is bytemul(239, 166) = 156. No steady reading of that pixel exists (the
+/// run's steady readings are #cbcdcd, #bcbebf and #77f878): #9cf59d is the model's own value, its
+/// arithmetic checked, not a measurement.
 #[test]
-fn the_arrows_and_the_handle_hover_in_the_view_set_s_colour() {
+fn the_arrows_and_the_handle_hover_in_the_view_set_s_colour() -> TestResult {
     let mut system = hover_roles_system();
     for (_, os) in &mut system.color_schemes {
         os.kde_button_decoration_hover = Some(hex(0xff00ff));
@@ -11038,16 +12122,14 @@ fn the_arrows_and_the_handle_hover_in_the_view_set_s_colour() {
         view_hover
     );
     let u = WidgetState::UNFOCUSED_VIEW;
-    for (state, measured) in [
+    for (state, pixel) in [
         (WidgetState::HOVER | WidgetState::HOVER_WITHIN | u, 0x77f878),
-        (WidgetState::HOVER | u, 0x9bf59d),
+        (WidgetState::HOVER | u, 0x9cf59d),
     ] {
-        let fill = solid(&theme.scrollbar.thumb(state).fill);
-        assert!(
-            fill.is_some_and(|fill| near_pixel(fill, measured)),
-            "{state:?} {fill:?}"
-        );
+        let fill = solid(&theme.scrollbar.thumb(state).fill).ok_or("no fill")?;
+        assert_eq!(rgb8(fill), pixel, "{state:?} {fill:?}");
     }
+    Ok(())
 }
 
 /// Design run 9, ruling 2 (kde-more.md K203): a spin box's arrow at the bound under the pointer
@@ -11508,27 +12590,13 @@ fn a_table_cell_s_hover_line_is_half_the_pen() {
         assert!(dead.is_empty(), "{dead:?}");
     }
 }
-
-/// The share of a pixel under a 1 px line that the part's fill covers, by where the fill ends.
-fn fill_share(align: StrokeAlign) -> f32 {
-    match align {
-        StrokeAlign::Inside => 1.0,
-        StrokeAlign::Center => 0.5,
-        StrokeAlign::Outside => 0.0,
-    }
-}
-
-/// A pixel of `ground` under `line`, `share` of it covered by `fill`.
-fn edge(ground: Color, fill: Color, line: Color, share: f32) -> Color {
-    line.composite_over(fill.with_alpha(fill.a * share).composite_over(ground))
-}
-
 /// Core C12.4 (design run 13; kde-more.md K167, K172, K217): a translucent line over its fill, the
-/// fill ending where the part's alignment says, gives the measured edge pixels, each within one
-/// step: the scroll bar's handle at rest in a view without the focus, its 1 px line at scale 1 and
-/// the outer and the inner device pixel of it at scale 2; a hovered side bar row with and without
-/// the focus; a hovered table cell, half the pen at scale 1 and the whole pen at scale 2 over the
-/// whole fill.
+/// fill ending where the part's alignment says, gives the measured edge pixels exactly, each paint
+/// as Qt's raster lays it ([`raster_fill`]) laid in Qt's 8-bit steps, a paint over half a pixel
+/// at a coverage of 128 of 255 ([`edge8`], [`HALF`]): the scroll bar's handle at rest in a view
+/// without the focus, its 1 px line at scale 1 and the outer and the inner device pixel of it at
+/// scale 2; a hovered side bar row with and without the focus; a hovered table cell, half the pen
+/// at scale 1 and the whole pen at scale 2 over the whole fill.
 #[test]
 fn translucent_lines_show_the_measured_edge_pixels() -> TestResult {
     let unfocused = WidgetState::UNFOCUSED_VIEW;
@@ -11548,45 +12616,33 @@ fn translucent_lines_show_the_measured_edge_pixels() -> TestResult {
         .map(|(theme, (handle, focused, not_focused))| (theme, handle, focused, not_focused))
     {
         let scheme = theme.context.scheme;
-        let window = theme.colors.window.background.ok_or("no window")?;
+        let window = rgb8(theme.colors.window.background.ok_or("no window")?);
         let (fill, line, align) = looks(&theme.scrollbar.thumb(unfocused))?;
-        for (share, measured) in [fill_share(align), 0.0, 1.0].into_iter().zip(handle) {
-            let pixel = edge(window, fill, line, share);
-            assert!(
-                near_pixel(pixel, measured),
-                "{scheme:?} {share}: {:?} against {measured:06x}",
-                pixel.to_srgb8()
-            );
+        for (coverage, measured) in [fill_coverage(align), 0, 255].into_iter().zip(handle) {
+            let pixel = edge8(window, fill, line, coverage, 255);
+            assert_eq!(pixel, measured, "{scheme:?} {coverage}: {pixel:06x}");
         }
-        let base = theme.colors.view.background.ok_or("no view")?;
+        let base = rgb8(theme.colors.view.background.ok_or("no view")?);
         for (state, measured) in [
             (WidgetState::HOVER, focused),
             (WidgetState::HOVER | unfocused, not_focused),
         ] {
             let (fill, line, align) = looks(&theme.sidebar.item(state))?;
-            let pixel = edge(base, fill, line, fill_share(align));
-            assert!(
-                near_pixel(pixel, measured),
-                "{scheme:?} {state:?}: {:?} against {measured:06x}",
-                pixel.to_srgb8()
-            );
+            let pixel = edge8(base, fill, line, fill_coverage(align), 255);
+            assert_eq!(pixel, measured, "{scheme:?} {state:?}: {pixel:06x}");
         }
     }
     let [light, _] = both_schemes();
-    let base = light.colors.view.background.ok_or("no view")?;
+    let base = rgb8(light.colors.view.background.ok_or("no view")?);
     let cell = light
         .list
         .highlight(ListQuery::from(ListVariant::Table).state(WidgetState::HOVER));
     let (fill, line, align) = looks(&cell)?;
     let width = uniform_width(&cell.stroke).ok_or("no uniform line")?;
-    for (covered, measured) in [(width, 0x8fd0f2), (1.0, 0x58b9ec)] {
-        let pen = line.with_alpha(line.a * covered);
-        let pixel = edge(base, fill, pen, fill_share(align));
-        assert!(
-            near_pixel(pixel, measured),
-            "{covered}: {:?} against {measured:06x}",
-            pixel.to_srgb8()
-        );
+    assert_eq!(width, 0.5);
+    for (covered, measured) in [(HALF, 0x8fd0f2), (255, 0x58b9ec)] {
+        let pixel = edge8(base, fill, line, fill_coverage(align), covered);
+        assert_eq!(pixel, measured, "{covered}: {pixel:06x}");
     }
     Ok(())
 }
@@ -11614,6 +12670,54 @@ fn passes_pixel(
             }
         };
         pixel = lay(line_sum(part, &pass.line)?, pass.opacity * line, pixel);
+    }
+    Ok(pixel)
+}
+
+/// The 8-bit pixel `0xRRGGBB` of the opaque `paint` laid over the whole
+/// opaque pixel `ground` at a painter opacity of 0.5, as Qt's raster lays it:
+/// `bytemul(s, 127) + bytemul(d, 128)` per channel, measured on 1,681 of
+/// 1,681 grey pairs (probe H4 (c), KH-4.3), not read from Qt.
+fn opacity_half8(ground: u32, paint: Color) -> u32 {
+    let [_, r, g, b] = ground.to_be_bytes();
+    let [pr, pg, pb, _] = paint.to_srgb8();
+    let channel = |d: u8, s: u8| (bytemul8(u32::from(s), 127) + bytemul8(u32::from(d), 128)) as u8;
+    u32::from_be_bytes([0, channel(r, pr), channel(g, pg), channel(b, pb)])
+}
+
+/// A pixel of `window` after `passes` as Qt's raster lays them, each pass
+/// landing in 8 bits one after the other (probe H4 (c), KH-4.3): each pass's
+/// fill over `fill_coverage` of 255 of the pixel at its alpha times the
+/// pass's opacity ([`lay8`]), then its line over the whole pixel, at
+/// opacity 1 by [`lay8`], at 0.5 by [`opacity_half8`]. A line at another
+/// opacity, or a see-through line under one, was not measured: an error.
+fn passes_pixel8(
+    part: PartAt<'_>,
+    passes: &[IndicatorPass],
+    window: u32,
+    fill_coverage: u32,
+) -> Result<u32, &'static str> {
+    let mut pixel = window;
+    for pass in passes {
+        let fill = match &pass.fill {
+            None => None,
+            Some(IndicatorFill::Looks(states)) => Some((fill_sum(part, states)?, 1.0)),
+            Some(IndicatorFill::LineColor { states, alpha }) => {
+                Some((line_sum(part, states)?, *alpha))
+            }
+        };
+        if let Some((color, alpha)) = fill {
+            let paint = color.with_alpha(color.a * alpha * pass.opacity);
+            pixel = lay8(pixel, paint, fill_coverage);
+        }
+        let line = line_sum(part, &pass.line)?;
+        pixel = if pass.opacity == 1.0 {
+            lay8(pixel, line, 255)
+        } else if pass.opacity == 0.5 && line.a == 1.0 {
+            opacity_half8(pixel, line)
+        } else {
+            return Err("a line at an opacity not measured");
+        };
     }
     Ok(pixel)
 }
@@ -11670,7 +12774,12 @@ fn an_indicator_s_line_while_checked_under_the_pointer_is_breeze_s() -> TestResu
 /// `out_g2_summary.txt`): on a pixel the line covers whole, while the check fades without the
 /// pointer, the passes give the unchecked line `P` mixed towards the checked line `H` by
 /// `(1 - c) c 0.3` times the layer's share of the pixel: `P` on the line's outer half, the whole
-/// tint on its inner half, their mean on a 1 px line at scale 1; at `c` 0.5 the pixels measured.
+/// tint on its inner half, their mean on a 1 px line at scale 1, within 1 step at every tenth of
+/// `c`. At `c` 0.5 the passes laid as Qt's raster lays them ([`passes_pixel8`]: each pass landing
+/// in 8 bits, a fill over half the pixel at 128 of 255, the line at opacity 0.5 by
+/// [`opacity_half8`]; probe H4 (c), KH-4.3, whose recorded frame replays to the dark 1 px line's
+/// #4c5257) give every measured pixel exactly, light and dark; in real arithmetic the mean of the
+/// halves gave the dark line's red 75, and [`lay8`] for the line at 0.5 gave 75 too.
 #[test]
 fn an_indicator_s_whole_line_pixels_while_the_check_fades_are_breeze_s() -> TestResult {
     let (checked, partial) = (WidgetState::CHECKED, WidgetState::INDETERMINATE);
@@ -11701,7 +12810,10 @@ fn an_indicator_s_whole_line_pixels_while_the_check_fades_are_breeze_s() -> Test
                 for tenth in 0..=10_u8 {
                     let c = f32::from(tenth) / 10.0;
                     let passes = indicator_passes(fades, state, Some((flag, c)), &[], alpha, over);
-                    for (share, measured) in [0.0, 1.0, 0.5].into_iter().zip(measured) {
+                    for ((share, coverage), measured) in [(0.0, 0), (1.0, 255), (0.5, HALF)]
+                        .into_iter()
+                        .zip(measured)
+                    {
                         let pixel = passes_pixel(part, &passes, window, [share, 1.0])?;
                         let want = line.mix_srgb(on, (1.0 - c) * c * 0.3 * share);
                         assert!(
@@ -11710,11 +12822,13 @@ fn an_indicator_s_whole_line_pixels_while_the_check_fades_are_breeze_s() -> Test
                             pixel.to_srgb8(),
                             want.to_srgb8()
                         );
-                        assert!(
-                            tenth != 5 || near_pixel(pixel, measured),
-                            "{state:?} {share}: {:?} against {measured:06x}",
-                            pixel.to_srgb8()
-                        );
+                        if tenth == 5 {
+                            let laid = passes_pixel8(part, &passes, rgb8(window), coverage)?;
+                            assert_eq!(
+                                laid, measured,
+                                "{state:?} {share}: {laid:06x} against {measured:06x}"
+                            );
+                        }
                     }
                 }
             }
@@ -11813,8 +12927,9 @@ fn steps_apart(a: Color, b: Color) -> u8 {
 
 /// Core C10 (design run 11b, ruling Qa; kde-more.md K211): `checked_fill_alpha` is stated where
 /// that layer gives the stated checked fill: the line's colour without `HOVER`, at 0.3 over the
-/// fill of the state without `CHECKED` and `INDETERMINATE`, is within 1 step of the state's own
-/// fill, in every state the indicator's rules name, light, dark, with an application's accent and
+/// fill of the state without `CHECKED` and `INDETERMINATE`, laid through Qt's 8-bit
+/// premultiplied raster as Breeze lays it (`kcu_overlay`), is the state's own fill exactly (the
+/// review of round 23, should 2: a float composite was within a step of it), in every state the indicator's rules name, light, dark, with an application's accent and
 /// under a scheme whose every role is stated, as the reader states it.
 #[test]
 fn the_checked_layer_over_the_unchecked_fill_is_the_stated_checked_fill() -> TestResult {
@@ -11844,13 +12959,9 @@ fn the_checked_layer_over_the_unchecked_fill_is_the_stated_checked_fill() -> Tes
                 let fill = |state| solid(&part(state).fill).ok_or("no solid fill");
                 let line = outline_color(&part(state.difference(WidgetState::HOVER)).stroke)
                     .ok_or("no uniform line")?;
-                let layered = line.with_alpha(line.a * alpha).composite_over(fill(with)?);
-                assert!(
-                    steps_apart(layered, fill(state)?) <= 1,
-                    "{state:?}: {:?} against {:?}",
-                    layered.to_srgb8(),
-                    fill(state)?.to_srgb8()
-                );
+                let paint = line.with_alpha(line.a * alpha);
+                let layered = eight_bit(kcu_overlay(rgba(fill(with)?), rgba(paint)));
+                assert_eq!(layered, fill(state)?, "{state:?}");
             }
         }
     }

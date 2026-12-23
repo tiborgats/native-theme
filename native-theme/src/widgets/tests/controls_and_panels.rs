@@ -4,10 +4,11 @@
 
 use super::*;
 use crate::geometry::Edges;
-use crate::layout::{ArrowSide, DialogButtonOrder, LabelSide, TitleAlign};
+use crate::layout::{ArrowSide, DialogButtonOrder, DialogButtonRole, LabelSide, TitleAlign};
 use crate::motion::DialogEntranceStyle;
 use crate::query::StatusQuery;
 use crate::roles::StatusKind;
+use std::sync::Arc;
 
 #[test]
 fn switch_getters_evaluate_their_rule_sets() {
@@ -248,6 +249,68 @@ fn dialog_holds_its_parts_and_metrics() {
     assert_eq!(dialog.entrance, Some(DialogEntranceStyle::FadeRise));
 }
 
+/// `button_places`: by `button_roles` where it names every role in use, the application's order
+/// inside one role; `button_order` swapping Accept and Reject where the two disagree; by
+/// `button_order` alone for accepting and rejecting buttons where `button_roles` is unstated or
+/// leaves a role in use out; else `None`.
+#[test]
+fn a_dialog_s_buttons_take_their_places_by_role() {
+    use DialogButtonRole::{Accept, Apply, Destructive, Help, Reject};
+    let mut dialog = DialogWidget::unstated(WidgetOrigin::Native);
+    let places = |dialog: &DialogWidget, roles: &[DialogButtonRole]| {
+        dialog.button_places(roles).map(|places| places.main)
+    };
+    assert_eq!(places(&dialog, &[Accept, Reject]), None);
+    assert_eq!(places(&dialog, &[]), None);
+    dialog.button_order = Some(DialogButtonOrder::PrimaryRight);
+    assert_eq!(places(&dialog, &[Accept, Reject]), Some(vec![1, 0]));
+    assert_eq!(
+        places(&dialog, &[Reject, Accept, Reject]),
+        Some(vec![0, 2, 1])
+    );
+    assert_eq!(places(&dialog, &[Accept, Apply, Reject]), None);
+    assert_eq!(places(&dialog, &[]), Some(vec![]));
+    dialog.button_roles = Some(Arc::from([Help, Reject, Apply, Accept]));
+    assert_eq!(
+        places(&dialog, &[Accept, Apply, Help, Reject]),
+        Some(vec![2, 3, 1, 0])
+    );
+    assert_eq!(places(&dialog, &[Accept, Destructive, Reject]), None);
+    dialog.button_order = Some(DialogButtonOrder::PrimaryLeft);
+    assert_eq!(
+        places(&dialog, &[Accept, Apply, Help, Reject]),
+        Some(vec![2, 0, 1, 3])
+    );
+    assert_eq!(places(&dialog, &[Reject, Accept]), Some(vec![1, 0]));
+    dialog.button_order = None;
+    assert_eq!(
+        places(&dialog, &[Accept, Apply, Help, Reject]),
+        Some(vec![2, 3, 1, 0])
+    );
+    assert_eq!(places(&dialog, &[Accept, Destructive]), None);
+    dialog.button_roles = Some(Arc::from([Apply, Help]));
+    dialog.button_order = Some(DialogButtonOrder::PrimaryLeft);
+    assert_eq!(places(&dialog, &[Help, Apply]), Some(vec![1, 0]));
+    assert_eq!(places(&dialog, &[Reject, Accept]), Some(vec![1, 0]));
+}
+
+/// adwaita states no `button_roles`: an accepting and a rejecting button stand by its
+/// `button_order`, Cancel before OK; with an Apply button no source places them (`None`).
+#[test]
+fn adwaita_places_only_an_accepting_and_a_rejecting_button() {
+    use DialogButtonRole::{Accept, Apply, Reject};
+    let theme = crate::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let dialog = &theme.dialog;
+    assert_eq!(dialog.button_roles, None);
+    assert_eq!(
+        dialog
+            .button_places(&[Accept, Reject])
+            .map(|places| places.main),
+        Some(vec![1, 0])
+    );
+    assert_eq!(dialog.button_places(&[Accept, Apply, Reject]), None);
+}
+
 /// A widget with nothing stated states nothing at rest or in a state.
 #[test]
 fn the_unstated_controls_and_panels_state_nothing() {
@@ -282,6 +345,7 @@ fn the_unstated_controls_and_panels_state_nothing() {
     assert_eq!(theme.switch.show_state_glyphs, None);
     assert_eq!(theme.switch.disabled_opacity, None);
     assert_eq!(dialog.button_order, None);
+    assert_eq!(dialog.default_button, None);
     assert_eq!(dialog.entrance, None);
     assert!(theme.combo_box.is_native() && theme.segmented_control.is_native());
     assert_eq!(theme.combo_box.arrow_area_width, None);

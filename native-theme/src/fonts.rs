@@ -13,11 +13,16 @@
 //! one it has no face of — on Linux and the other fontconfig platforms,
 //! fontconfig's best match, which `system_face` then finds by name.
 //! Behind the `text-width` feature, `qt_bounding_width` gives the width KDE's
-//! Qt gives a text a toolkit's shaper laid out, from the face's own tables,
+//! Qt gives a text a toolkit's shaper laid out, from the face's own tables
+//! (`qt_bounding_width_items` for a text Qt lays out as several items, which
+//! `qt_text_items` gives),
 //! `qt_natural_width` the natural width a tab and a tool button size their
 //! label by, `qt_space_advance` the space's advance and `qt_strip_mnemonics`
 //! the text Qt shows of a label with mnemonics, `qt_text_end` how such a text
 //! ends and `qt_is_space` the white space Qt adds no overhang after;
+//! `qt_advance` a text's advance, on which `qt_centred_pen_x` starts the pen
+//! of a centred text, and `qt_push_button_with_icon_x` and
+//! `qt_tool_button_with_icon_x` lay a button's icon and text;
 //! `TextWidthFace` keeps a face read for them, and `qt_shaping_language` is the
 //! language Qt shapes in.
 
@@ -37,8 +42,9 @@ mod text_width;
 pub use shaping_language::qt_shaping_language;
 #[cfg(feature = "text-width")]
 pub use text_width::{
-    ShapedGlyph, TextWidthFace, qt_bounding_width, qt_is_space, qt_natural_width, qt_space_advance,
-    qt_strip_mnemonics, qt_text_end, units_per_em,
+    ShapedGlyph, TextWidthFace, qt_advance, qt_bounding_width, qt_bounding_width_items,
+    qt_centred_pen_x, qt_is_space, qt_natural_width, qt_push_button_with_icon_x, qt_space_advance,
+    qt_strip_mnemonics, qt_text_end, qt_text_items, qt_tool_button_with_icon_x, units_per_em,
 };
 
 /// What [`select_face`] knows about one candidate face.
@@ -698,6 +704,7 @@ fn fvar_instances(fvar: &[u8]) -> Option<(Vec<VariationAxis>, Vec<NamedInstance>
 /// `src/attribute.rs` `Stretch` holds the same).
 #[cfg(any(
     test,
+    feature = "text-width",
     all(feature = "system-fonts", target_os = "linux", feature = "kde")
 ))]
 const WIDTH_CLASS_PERCENT: [f64; 9] = [50.0, 62.5, 75.0, 87.5, 100.0, 112.5, 125.0, 150.0, 200.0];

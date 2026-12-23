@@ -4,7 +4,7 @@ use super::{
     IconRules, PartRules, TextRules, WidgetOrigin, unstated_icon, unstated_part, unstated_text,
 };
 use crate::color::Color;
-use crate::geometry::Edges;
+use crate::geometry::{Edges, Stroke};
 use crate::motion::Transition;
 use crate::query::StyleQuery;
 use crate::style::{IconStyle, PartStyle, TextStyle};
@@ -237,12 +237,45 @@ impl ComboBoxWidget {
         }
     }
 
-    /// The editable field's height for a label of the text line `line`,
-    /// where the preset derives it from that line
-    /// ([`edit_height_from_line`](Self::edit_height_from_line)).
-    pub(crate) fn edit_height_for(&self, line: f32) -> Option<f32> {
+    /// The editable field's height, in logical pixels, for a field whose
+    /// content is `content` high: the taller of its label's text line and
+    /// the icon its item shows beside the label, if any (kde-more.md K314:
+    /// KDE's combo box grows with the icon as with the font; the icon's size
+    /// is the application's, KDE's default the small icon size, 16). It is
+    /// [`edit_height`](Self::edit_height) where the content is the label's
+    /// line alone. `None` where the preset does not derive the height from
+    /// the line: the caller then uses [`edit_height`](Self::edit_height).
+    /// Under kde-breeze the larger of 32 and the content plus 14: 36 with a
+    /// 22 px icon at 9 to 12 pt. A `content` that is not a number gives the
+    /// least height, 32 under kde-breeze.
+    #[must_use]
+    pub fn edit_height_for(&self, content: f32) -> Option<f32> {
         self.edit_height_from_line
-            .map(|[least, room]| least.max(line + room))
+            .map(|[least, room]| least.max(content + room))
+    }
+
+    /// The plain combo box's height, in logical pixels, its field's margin
+    /// included, for a field whose content is `content` high: the taller of
+    /// its label's text line and the icon its item shows beside the label,
+    /// if any (kde-more.md K314). The field of [`field`](Self::field) for
+    /// `query` is its stroke's top and bottom widths, its padding above and
+    /// below and the content, or its least height where that is more, and
+    /// its margin stands round it. Under kde-breeze 32 at 10 pt and below,
+    /// 36 with a 22 px icon at 9 to 12 pt; a 16 px icon, KDE's default,
+    /// changes nothing. A `content` that is not a number gives the field's
+    /// least height with its margin, or not a number where the field states
+    /// no least height.
+    #[must_use]
+    pub fn height_for(&self, query: impl Into<StyleQuery>, content: f32) -> f32 {
+        let field = self.field(query);
+        let (top, bottom) = match &field.stroke {
+            Stroke::None => (0.0, 0.0),
+            Stroke::Uniform { width, .. } => (*width, *width),
+            Stroke::Complex(sides) => (sides.top.width, sides.bottom.width),
+        };
+        let drawn = top + field.padding.top + content + field.padding.bottom + bottom;
+        let frame = field.min_size[1].map_or(drawn, |least| drawn.max(least));
+        field.margin.top + frame + field.margin.bottom
     }
 
     /// A combo box that states nothing: every part's base style empty, no
@@ -264,7 +297,10 @@ impl ComboBoxWidget {
         self.origin == WidgetOrigin::Native
     }
 
-    /// The field's style for `query`.
+    /// The field's style for `query`. Its least height (`min_size[1]`) is the
+    /// least of the frame; the frame grows past it with its content, the
+    /// taller of the label's text line and the item's icon, as
+    /// [`height_for`](Self::height_for) gives it.
     #[must_use]
     pub fn field(&self, query: impl Into<StyleQuery>) -> PartStyle {
         self.field.eval(&query.into())
