@@ -6114,6 +6114,13 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       whole logical offset, KDE's form. Crate: gpui; size -; checked: gpui 0.3.0 `deferred`, gpui-fast-linux
       0.1.24 `fast/popup_host/x11.rs`, `fast/popup_host/wayland.rs`; release in the sorting: -. `[toolkit]`:
       class U with no release: the popup's screen place is the engine's.
+- [ ] [toolkit] (limits, 2026-12-23: Shift with Enter ends the paragraph, where KDE's breaks the line inside it)
+      gpui, Shift with Enter in a text area: in a `QPlainTextEdit` and a `QTextEdit` Shift with Return breaks the
+      line inside the paragraph, the block count staying 1, where Enter starts a new one (probe Q16, KQ-16.4);
+      gpui-base's text area holds no paragraphs and inserts the same line end for both. Whether the two differ
+      in what is drawn or in the text the application reads was not measured. Crate: gpui; size -; checked:
+      gpui-base 1.0.0 `input/base/state.rs`, `enter`; release in the sorting: -. `[toolkit]`: class U with no
+      release: the text area's model is gpui-base's.
 
 ### Showcase exceptions: the parity groups
 

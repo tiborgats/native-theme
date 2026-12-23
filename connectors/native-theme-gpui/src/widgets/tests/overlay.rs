@@ -776,6 +776,67 @@ fn enter_in_a_dialogs_text_area_breaks_the_line(cx: &mut TestAppContext) {
     }
 }
 
+/// Probe Q16 (KQ-16.4 to KQ-16.6): in a dialog, Control with Enter in a
+/// text area or a text field accepts the dialog through its accepting
+/// button and leaves the text as it was; Shift with Enter breaks a text
+/// area's line and leaves a text field's dialog open, accepting nothing.
+#[gpui::test]
+fn control_enter_accepts_a_dialog_from_its_text(cx: &mut TestAppContext) {
+    use crate::widgets::TextField;
+    use gpui_component::input::{Input, InputState, Textarea, TextareaState};
+
+    for (area, key, text, accepted) in [
+        (true, "ctrl-enter", "hello", true),
+        (true, "shift-enter", "hello\n", false),
+        (false, "ctrl-enter", "hello", true),
+        (false, "shift-enter", "hello", false),
+    ] {
+        let mut app = cx.clone();
+        let (mut cx, _) = themed(&mut app, &kde());
+        let cx = &mut cx;
+        let log: Rc<RefCell<Vec<&str>>> = Rc::default();
+        let said = log.clone();
+        let ok = move || {
+            let said = said.clone();
+            DialogButton::new("OK").on_click(move |_, _| {
+                said.borrow_mut().push("ok");
+                true
+            })
+        };
+        let held: Rc<dyn Fn(&App) -> gpui::SharedString> = if area {
+            let state = cx.update(|window, cx| {
+                cx.new(|cx| TextareaState::new(window, cx).default_value("hello"))
+            });
+            let field = state.clone();
+            open(cx, move |dialog| {
+                dialog
+                    .child(TextField::area(&field, Textarea::new(&field)))
+                    .buttons(ok(), cancel())
+            });
+            Rc::new(move |cx| state.read(cx).value())
+        } else {
+            let state = cx.update(|window, cx| {
+                cx.new(|cx| InputState::new(window, cx).default_value("hello"))
+            });
+            let field = state.clone();
+            open(cx, move |dialog| {
+                dialog
+                    .child(TextField::input(&field, Input::new(&field)))
+                    .buttons(ok(), cancel())
+            });
+            Rc::new(move |cx| state.read(cx).value())
+        };
+        settle(cx);
+        press(cx, "ctrl-end");
+        press(cx, key);
+        let words = std::mem::take(&mut *log.borrow_mut());
+        let what = format!("area {area}, {key}");
+        assert_eq!(words.is_empty(), !accepted, "{what}: {words:?}");
+        assert_eq!(shown(cx, "native-dialog-0"), !accepted, "{what}");
+        assert_eq!(cx.update(|_, cx| held(cx)), text, "{what}");
+    }
+}
+
 /// A text field (K264's `QLineEdit`, "hello world") or a text area (its
 /// `QPlainTextEdit` and `QTextEdit`, a second line too), with K264's
 /// selection, characters 2 to 7, or its cursor at 3 and nothing selected:

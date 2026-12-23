@@ -527,6 +527,14 @@ Not read from a comment: probe Q13 (`kde-measure/batch/q13-rows.md`, KQ-13.4, KQ
 |---|---|---|---|---|---|---|---|---|
 | gpui, a popup's device place | A popup lies at the window's device origin plus its own offset rounded, where KDE's lies at its global logical place times the scale rounded | U | KQ-13.4 (X11, 0.75 and 1.25, the window off the origin) and KQ-13.5 (KWin Wayland, the window at a fractional logical place): a Qt popup's device origin is r(s × g), r(v) = floor(v + 0.5), g its global logical place, whole (on X11 the window's own logical place is r(W / s) of its device place W; on Wayland g is the window's place w plus the popup's whole offset); W + r(s × (g − w)) misses in each of the 12 X11 popups where the two differ, and on Wayland wherever they differ and no half decides. gpui shows the connector's popups (a combo's list, a menu, the date picker, a tooltip) as `deferred` layers: with official GPUI inside the window, laid in window coordinates, so on the screen at the window's device origin plus the layer's place rounded, the form that misses; with GPUI Fast on X11 on a window of their own at the window's device origin plus r(s × the place in the window) (gpui-fast-linux 0.1.24 `fast/popup_host/x11.rs` `present`), the same form; with GPUI Fast on Wayland as an `xdg_popup` at the place in the window rounded to a whole logical pixel (`fast/popup_host/wayland.rs`), which the compositor lays at r(s × p) as KDE's (KQ-13.5) where gpui's place in the window is whole. The connector lays no popup's screen place and knows no window's device place; gpui's test window cannot be moved, and no platform shows its popups there | gpui | - | NEW | gpui 0.3.0 `deferred` (in the window); gpui-fast-linux 0.1.24 `fast/popup_host/x11.rs`, `fast/popup_host/wayland.rs`; KQ-13.4, KQ-13.5 | - |
 
+## gpui, probe Q16's keys in a dialog's text (2026-12-23)
+
+Not read from a comment: probe Q16 (`kde-measure/batch/q16-rows.md`, KQ-16.4) against gpui-base's text area.
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| gpui, Shift with Enter in a text area | Shift with Enter ends the paragraph, where KDE's breaks the line inside it | U | KQ-16.4: in a `QPlainTextEdit` and a `QTextEdit` Enter and keypad Enter start a new paragraph ("hello\n", two blocks) and Shift with Return breaks the line inside the paragraph (the block count stays 1); the dialog stays open in both. gpui-base's text area holds no paragraphs: Shift with Enter and Enter both insert the same line end (`input/base/state.rs`, `enter`, with `submit_on_enter` off), so the two are one there (the test `control_enter_accepts_a_dialog_from_its_text`: "hello\n" after Shift with Enter, the dialog open). Whether KDE's line break and its paragraph differ in what is drawn, or in the text the application reads, was not measured | gpui | - | NEW | gpui-base 1.0.0 `input/base/state.rs`, `enter`; KQ-16.4 | - |
+
 ## kde-breeze's submenu place (2026-12-23)
 
 Not read from a comment: probe Q3 (kde-measure batch q3-rows.md), the measurement of backlog 2600 and L71.
@@ -630,10 +638,10 @@ it goes with, so it stands in no size column either.
 | E | 122 | 71 | 27 | 27 | 13 |
 | M | 37 | 30 | 25 | 3 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
-| U | 42 | 39 | 0 | 0 | 0 |
+| U | 43 | 40 | 0 | 0 | 0 |
 | D | 67 | 54 | 0 | 0 | 0 |
 | F | 39 | 17 | 0 | 1 | 0 |
-| all | 312 | 211 | 52 | 31 | 14 |
+| all | 313 | 212 | 52 | 31 | 14 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

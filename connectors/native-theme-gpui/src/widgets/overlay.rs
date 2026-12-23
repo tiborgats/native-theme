@@ -1119,9 +1119,11 @@ impl DialogLayer {
             most,
         }
         .drawn(window, cx)?;
+        keys::claim(cx);
         let panel = div()
             .id(key)
             .debug_selector(move || format!("native-dialog-{depth}"))
+            .key_context(keys::DIALOG)
             .tab_group()
             .flex_none()
             .relative()
