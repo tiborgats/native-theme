@@ -3641,6 +3641,56 @@ fn alt_and_a_titles_letter_opens_its_menu(base: &mut TestAppContext) {
     }
 }
 
+/// K653, K654: Alt and the letter of a title whose menu holds no entries
+/// lights it as a click does, opens no menu and leaves the focus where it
+/// was; Alt and the letter again leaves it lit. Sharing its letter with a
+/// title that has entries, it takes its turn: Edit opens, then, after
+/// Escape, Empty is lit, then Edit opens again.
+#[gpui::test]
+fn alt_and_an_empty_titles_letter_lights_it(base: &mut TestAppContext) {
+    let r = kde();
+    let open_fill = fill(&r.menu_bar.item(WidgetState::OPEN), "menu_bar.item(OPEN)");
+    let mut app = base.new_app();
+    let (cx, bar, anchor) = bar_stage_of(&mut app, |bar| {
+        bar.menu("&File", |b| b.item(MenuItem::new("&New")))
+            .menu("&Empty", |b| b)
+            .menu("&Help", |b| b.item(MenuItem::new("&About")))
+            .mnemonics()
+    });
+    let empty = bounds(cx, "native-menu-title-1");
+    let lit = |cx: &mut VisualTestContext, what: &str| {
+        assert_eq!(opened(cx, &bar), None, "{what}: a menu opened");
+        assert!(filled(cx, empty, open_fill), "{what}: Empty is not lit");
+        let focus = anchor.clone();
+        cx.update(|window, _| assert!(focus.is_focused(window), "{what}: the focus moved"));
+    };
+    key(cx, "alt-e");
+    lit(cx, "K653: Alt+E");
+    key(cx, "alt-e");
+    lit(cx, "K653: Alt+E again");
+    key(cx, "alt-h");
+    assert_eq!(opened(cx, &bar), Some((2, Some(0), None)), "K653: Alt+H");
+
+    let mut app = base.new_app();
+    let (cx, bar, _) = bar_stage_of(&mut app, |bar| {
+        bar.menu("&Edit", |b| b.item(MenuItem::new("&Undo")))
+            .menu("&Empty", |b| b)
+            .mnemonics()
+    });
+    let empty = bounds(cx, "native-menu-title-1");
+    for press in 0..2 {
+        key(cx, "alt-e");
+        assert_eq!(opened(cx, &bar), Some((0, Some(0), None)), "K654: {press}");
+        key(cx, "escape");
+        key(cx, "alt-e");
+        assert_eq!(opened(cx, &bar), None, "K654: {press}: a menu opened");
+        assert!(
+            filled(cx, empty, open_fill),
+            "K654: {press}: Empty is not lit"
+        );
+    }
+}
+
 /// K580, K591, K603, K606, K607, K608: in a menu Alt+letter opened, a
 /// letter triggers the row that marks it and closes every menu, whichever
 /// row is highlighted, Shift and Alt with it too; a submenu's row opens its

@@ -2929,7 +2929,9 @@ impl MenuBar {
     /// (`typography.mnemonic_underline`), Alt with a title's letter opens its
     /// menu with its first row highlighted, wherever the focus is in the
     /// window, unless a popup or a dialog has it (kde-more.md K171, K590,
-    /// K605; `native_theme::fonts::mnemonic_on_closed_bar`), and the open
+    /// K605; `native_theme::fonts::mnemonic_on_closed_bar`), or lights a
+    /// title whose menu has no rows, the focus staying where it is (K653,
+    /// K654), and the open
     /// menus take their rows' letters ([`MenuBuilder::mnemonics`]). Without
     /// it a label shows as written, `&` included.
     #[must_use]
@@ -2997,6 +2999,11 @@ impl MenuBar {
             Some(MnemonicAction::OpenTitle(ix)) => {
                 self.last_mnemonic = letter.map(|letter| (letter, ix));
                 self.open(ix, true, window, cx);
+                true
+            }
+            Some(MnemonicAction::LightTitle(ix)) => {
+                self.last_mnemonic = letter.map(|letter| (letter, ix));
+                self.light(ix, window, cx);
                 true
             }
             Some(MnemonicAction::Nothing) => true,
