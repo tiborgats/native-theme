@@ -1447,6 +1447,23 @@ and many have since drifted, as the archive's [README](README.md) warns.
       (`MenuConfig::submenu_gap`, the handed response moved down); the test
       `a_submenu_lies_where_each_session_places_kdes` lays both sessions' figures. kde-breeze's own value,
       neither session's, is the entry "kde-breeze's submenu place is neither session's" in `docs/todo.md`.
+- [x] [measure 0.8.3] (limits, 2026-12-23: Below scale 1 at a scale the probes did not read, or with rows of
+      another height) egui-widgets, `date_picker`, the names' row: Below scale 1 at a scale the probes did not
+      read, or with rows of another height, the calendar's rows are laid at egui's row height, not at the height
+      of KDE's table. Where the probes read it (167 at 0.2 to 0.4, 169 at 0.5 and 0.6, 168 at 0.7 to 0.9, for
+      rows 24 high at 1 as KDE's), the calendar lays its rows at KDE's table height (193e595bb, `row_height`).
+      At any other scale below 1, and under a theme whose rows are not 24 high (another font or text scale),
+      KDE's table was not measured; the pen's lower row, the line, the fill's last row and the tie columns
+      follow the calendar's own height (at the scales read, rows of 24 give 16 tie columns other than KDE's).
+      Crate: egui; size S; checked: the reviews of round 1 (minor 4) and round 2 (item 1), test
+      `below_one_the_names_row_lays_kdes_cells`; release in the sorting: 0.8.3. Entered for 0.8.3, the KDE
+      release: what a measurement must settle is settled before its release (the rationale's C14).
+  *Closed 2026-12-23, measured (a6665d16a):* probe Q4 (KQ-4.1 to KQ-4.5, 264 runs at 22 scales and six
+      fonts) found the rule: KDE's table is its hint 7 (h + 6) plus what its window gains or loses by the round
+      trip round(round(s Wh) / s), half up; the per-scale readings were the probes' window's (Wh 291).
+      `date_picker::row_height` lays it where the theme states the rows' height, Wh the popup's height with the
+      grid at its own; tests `kdes_table_takes_its_windows_rounding` and
+      `below_one_the_calendar_paints_the_names_layers`.
 
 ### Closed items from native-theme-gpui connector
 
