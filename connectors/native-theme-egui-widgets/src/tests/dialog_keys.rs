@@ -227,6 +227,61 @@ fn enter_presses_the_focused_or_the_default_button() -> TestResult {
     Ok(())
 }
 
+/// Probe Q16 (K584 to K586), the dialog of [`enter_presses_the_focused_or_the_default_button`]
+/// with Yes its default button: in its field of many lines Return adds a line and Shift+Return
+/// a line break, the dialog staying open, and Ctrl+Return accepts it with no line added; in its
+/// field of one line Return and Ctrl+Return accept it, and Shift+Return does not. egui has no
+/// key of the keypad's Enter apart from Return (`Key::Enter` stands for both).
+#[test]
+fn return_with_shift_or_ctrl_in_a_dialogs_field() -> TestResult {
+    use Choice::Accept;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let (none, shift, ctrl) = (
+        egui::Modifiers::NONE,
+        egui::Modifiers::SHIFT,
+        // Ctrl as egui-winit reports it off a Mac
+        egui::Modifiers::CTRL | egui::Modifiers::COMMAND,
+    );
+    let cases: [(At, egui::Modifiers, &str, &[Choice]); 6] = [
+        (At::Lines, none, "\n", &[]),
+        (At::Lines, shift, "\n", &[]),
+        (At::Lines, ctrl, "", &[Accept]),
+        (At::Line, none, "", &[Accept]),
+        (At::Line, shift, "", &[]),
+        (At::Line, ctrl, "", &[Accept]),
+    ];
+    for (at, modifiers, typed, choices) in cases {
+        let ctx = installed(&theme);
+        let form = Form::default();
+        form.open.set(true);
+        form.default.set(Some(Accept));
+        let mut last = run(&ctx, 0.0, vec![], |ui| form.show(ui.ctx()));
+        for ms in [10.0, 500.0] {
+            last = run(&ctx, ms, vec![], |ui| form.show(ui.ctx()));
+        }
+        focus(&ctx, &form, at, &last)?;
+        let strike = [true, false].map(|pressed| egui::Event::Key {
+            key: ENTER,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers,
+        });
+        let _ = run(&ctx, 1020.0, strike.to_vec(), |ui| form.show(ui.ctx()));
+        let _ = run(&ctx, 1030.0, vec![], |ui| form.show(ui.ctx()));
+        let _ = run(&ctx, 1040.0, vec![], |ui| form.show(ui.ctx()));
+        let case = format!("{at:?}, {modifiers:?}");
+        let field = if at == At::Lines {
+            &form.lines
+        } else {
+            &form.line
+        };
+        assert_eq!(*field.borrow(), typed, "{case}: the field");
+        assert_eq!(*form.choices.borrow(), choices, "{case}: the choices");
+    }
+    Ok(())
+}
+
 /// kde-more.md K364 (P17's `KPageDialog`), review S's minor 4: Enter on a side bar
 /// that holds the focus in a dialog activates its current item and goes on to the dialog's
 /// default button, which accepts the dialog once.

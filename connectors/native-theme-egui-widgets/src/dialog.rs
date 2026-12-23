@@ -84,8 +84,10 @@ use width::{Needs, Width};
 /// **Enter.** In a dialog Enter clicks the push button ([`Button`] but for
 /// [`ButtonKind::Tool`]) that has the focus. An Enter that no widget takes, from a check box or a
 /// field of one line say, presses the default button ([`Self::default_button`]), if the dialog
-/// has one. An Enter that opened the dialog, also again on its way out, or is held since before
-/// it did, does neither, and nothing to egui's own widgets in it, until it is let go.
+/// has one; Ctrl+Enter (Command+Enter on a Mac) presses it too from a text field of one line or
+/// of many, which adds no line, as KDE's dialog accepts through its default button's shortcut
+/// (K585, K586). An Enter that opened the dialog, also again on its way out, or is held since
+/// before it did, does neither, and nothing to egui's own widgets in it, until it is let go.
 ///
 /// With no atlas installed it is egui's `Modal` with the title in egui's heading style.
 #[must_use = "You should call `.show(..)`"]

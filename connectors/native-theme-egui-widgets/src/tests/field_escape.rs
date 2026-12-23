@@ -203,7 +203,7 @@ fn escape_in_a_dialogs_number_closes_it_and_sets_the_typed_value() -> TestResult
 
 /// One Escape with the focus in a dialog's single-line or multi-line field closes the dialog,
 /// the field keeping its focus, text and selection in that pass, as KDE's dialog closes at the
-/// key its field ignores (K264).
+/// key its field ignores (K264; probe Q16, K581 and K582, with real keys on X11).
 #[test]
 fn escape_in_a_dialogs_field_closes_the_dialog_at_once() -> TestResult {
     for multiline in [false, true] {

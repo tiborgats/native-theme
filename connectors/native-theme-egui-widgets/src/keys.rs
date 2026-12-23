@@ -60,13 +60,21 @@ impl Passed {
 /// with no modifier and no repeat (`QDialog::keyPressEvent`); whether there was one. A focused
 /// widget that senses clicks has used it (egui clicks it on Enter, and a field of many lines
 /// takes it), unless it let it pass on ([`add`], [`passing_enter`]); a field of one line has
-/// given the focus up by then.
+/// given the focus up by then. Ctrl+Enter (Command+Enter on a Mac) is taken too where a text
+/// field of one line or of many has the focus or no widget has, which adds no line: KDE's
+/// dialog accepts at it through its default button's shortcut (K585, K586).
 pub(crate) fn take_enter(ctx: &egui::Context) -> bool {
     // reading the focused widget's response at a click beside it takes its focus
     if !ctx.input(|i| i.key_pressed(egui::Key::Enter)) {
         return false;
     }
     let now = Passed::now(ctx);
+    let field = now
+        .id
+        .is_none_or(|id| egui::TextEdit::load_state(ctx, id).is_some());
+    if field && take_enter_with(ctx, |m| m.matches_exact(egui::Modifiers::COMMAND)) {
+        return true;
+    }
     let used = now
         .id
         .and_then(|id| ctx.read_response(id))
@@ -75,6 +83,12 @@ pub(crate) fn take_enter(ctx: &egui::Context) -> bool {
     if used {
         return false;
     }
+    take_enter_with(ctx, |m| !m.any())
+}
+
+/// Takes this pass's presses of Enter with no repeat whose modifiers `with` accepts out of the
+/// input of `ctx`; whether there was one.
+fn take_enter_with(ctx: &egui::Context, with: impl Fn(&egui::Modifiers) -> bool) -> bool {
     ctx.input_mut(|i| {
         let before = i.events.len();
         i.events.retain(|event| {
@@ -86,7 +100,7 @@ pub(crate) fn take_enter(ctx: &egui::Context) -> bool {
                     repeat: false,
                     modifiers,
                     ..
-                } if !modifiers.any()
+                } if with(modifiers)
             )
         });
         i.events.len() < before
