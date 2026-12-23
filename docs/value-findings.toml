@@ -597,8 +597,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "expander.header(NONE).min_size[1]"
-value = 20.0
-source = "kde.md U86: at least CheckBox_Size 20 (kcollapsiblegroupbox.cpp:313, breezestyle.cpp:3313)"
+value = 22.0
+source = "kde.md U86: at least CheckBox_Size 20, content + 2 x 2, 22 at the default font (kcollapsiblegroupbox.cpp:313, breezestyle.cpp:3310, :3313); kde-more.md K201, measured: the header 22 high with the default font's title (line 18); the connectors' row rule lays the stated height at a text scale of 1, so the default font's 22 is stated (as entry KDE D24)"
 
 [[entry]]
 row = "KDE U86"
@@ -606,8 +606,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "expander.header(NONE).min_size[1]"
-value = 20.0
-source = "kde.md U86: at least CheckBox_Size 20 (kcollapsiblegroupbox.cpp:313, breezestyle.cpp:3313)"
+value = 22.0
+source = "kde.md U86: at least CheckBox_Size 20, content + 2 x 2, 22 at the default font (kcollapsiblegroupbox.cpp:313, breezestyle.cpp:3310, :3313); kde-more.md K201, measured: the header 22 high with the default font's title (line 18); the connectors' row rule lays the stated height at a text scale of 1, so the default font's 22 is stated (as entry KDE D24)"
 
 [[entry]]
 row = "KDE U86"
