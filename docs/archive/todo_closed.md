@@ -3778,6 +3778,22 @@ and many have since drifted, as the archive's [README](README.md) warns.
 
 ### Closed items from Limits: several crates (rows of limits.md without an id)
 
+- [x] [error 0.8.3] (limits, 2026-12-23: Below scale 1 a dialog's panel lies at its logical place and size)
+      native-theme-iced src/widgets/dialog.rs, the panel: Below scale 1 a dialog's panel lies at its logical
+      place and size, not as KDE lays a window. KDE's dialog is a window of its own: by rule WIN its device box
+      starts at r(s × X) and is r(s × L) device pixels wide and high, the window's logical size r(r(s L) / s),
+      the panel at Math.round((parent − dialog) / 2), its fill from ceil(s (x + 1)), ceil(s (y + 1)) (K269
+      (3), P21f's 48 cases). The drop-down's list is laid by WIN (`scale::on_window`). Crate: iced; size M;
+      checked: the ruling on scales below 1, part 2, sections 1 and 3 (WIN for overlays: build); K269 (3);
+      release in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed in 67d8927eb:* below scale 1 the dialog stands in the window's overlay, the
+      window's logical size as KDE lays a window, r(r(s v) / s), at Math.round((overlay − panel) / 2), drawn
+      at s × that place, its border as Qt Quick draws a rectangle's (the line's area over each pixel), so its
+      fill starts on ceil(s (x + 1)), ceil(s (y + 1)) as K412's 48 cases; the test
+      `below_one_the_panel_stands_in_the_overlay_as_kirigamis` (0.75, 0.6, 0.5; K269 (3)'s #dadddf, #e7e8ea,
+      #f3f4f4). Kirigami's dialog is an item of the overlay, not a window of its own: WIN laid on its box
+      would put the fill a device pixel off at 0.5 (x 305: 154 against 153), so WIN is the overlay's alone.
+
 - [x] [measure 0.8.3] (limits, design run 6: The calendar is measured at scale 1 only) style.rs,
       `TextStyle::centre_baseline`; widgets/calendar.rs: The calendar is measured at scale 1 only, the
       baseline rule at other scales on one control. K187's sizes and places are not measured at other scales

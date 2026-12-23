@@ -5509,19 +5509,11 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       ceil(s Y + a) and its last floor(s Y + b), at 0.8 a in (3.8, 4] and b in [15.4, 15.6), 11 or 12 rows
       high. iced's renderer draws each glyph's origin on a whole device row (cosmic-text 0.15.0
       `LayoutGlyph::physical`, iced_tiny_skia 0.14.1 `draw`), so the ink is 11 rows wherever it stands; the
-      trial at 0.8 puts it within a row of KDE's, 6 of 10 places one row off. Crate: iced; size -; checked:
+      trial at 0.8 puts it within a row of KDE's, 5 of 10 places one row off. Crate: iced; size -; checked:
       probe G3 (KG-3.1); K269 (4); the test `at_four_fifths_the_titles_ink_lies_within_a_row_of_kdes`;
       not tried: the title laid unsnapped, which by those sources the renderer rounds as the connector's
       baseline does; release in the sorting: closed when iced's renderer places glyphs off the device
       rows. Entered as the row's own `[toolkit]`.
-- [ ] [error 0.8.3] (limits, 2026-12-23: Below scale 1 a dialog's panel lies at its logical place and size)
-      native-theme-iced src/widgets/dialog.rs, the panel: Below scale 1 a dialog's panel lies at its logical
-      place and size, not as KDE lays a window. KDE's dialog is a window of its own: by rule WIN its device box
-      starts at r(s × X) and is r(s × L) device pixels wide and high, the window's logical size r(r(s L) / s),
-      the panel at Math.round((parent − dialog) / 2), its fill from ceil(s (x + 1)), ceil(s (y + 1)) (K269
-      (3), P21f's 48 cases). The drop-down's list is laid by WIN (`scale::on_window`). Crate: iced; size M;
-      checked: the ruling on scales below 1, part 2, sections 1 and 3 (WIN for overlays: build); K269 (3);
-      release in the sorting: 0.8.3.
 - [ ] [toolkit] (limits, 2026-12-23: Below scale 1 a menu's panel lies where `iced_aw` lays it)
       native-theme-iced src/widgets/menu.rs, the panel: `[toolkit]`: Below scale 1 a menu's panel lies where
       `iced_aw` lays it, not as KDE lays a window. KDE's menu is a window of its own, laid by rule WIN (r(s ×
