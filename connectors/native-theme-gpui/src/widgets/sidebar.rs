@@ -551,12 +551,32 @@ fn turn_over(
 type Places = Rc<RefCell<Vec<Bounds<Pixels>>>>;
 
 /// Scrolls `handle` by as much as brings `place` into its view.
+/// The rows Page Up and Page Down move in a view `view` high of rows `row`
+/// high, as KDE's page list moves them: the whole rows it shows less one,
+/// so none with one whole row and a part, and one with less than one whole
+/// row or exactly one (probe Q1, KQ-1.6: 6.19 rows, 5; probe Q6, KQ-6.7 and
+/// KQ-6.8, both faces).
+fn page_rows(view: f32, row: f32) -> usize {
+    if row <= 0.0 || view <= 0.0 {
+        return 0;
+    }
+    let shown = view / row;
+    let whole = shown.floor();
+    if whole < 1.0 || shown == 1.0 {
+        return 1;
+    }
+    (whole - 1.0) as usize
+}
+
 fn reveal(handle: &ScrollHandle, place: Bounds<Pixels>) {
     let view = handle.bounds();
     let at = handle.offset();
     let (top, bottom) = (f32::from(place.top()), f32::from(place.bottom()));
     let (view_top, view_bottom) = (f32::from(view.top()), f32::from(view.bottom()));
-    let down = if top < view_top {
+    // An item taller than the view stands with its top at the view's top
+    // (probe Q6, KQ-6.7, KQ-6.8).
+    let taller = bottom - top > view_bottom - view_top;
+    let down = if top < view_top || taller {
         view_top - top
     } else if bottom > view_bottom {
         view_bottom - bottom
@@ -712,14 +732,45 @@ impl RenderOnce for Sidebar {
                     }
                     return;
                 }
-                if modifiers.modified() {
+                // Page Up and Page Down, Left and Right are the same with
+                // Control as without (probe Q1, KQ-1.5, KQ-1.6).
+                let control = modifiers.secondary(cx) && modifiers.number_of_modifiers() == 1;
+                let either = matches!(key, "pageup" | "pagedown" | "left" | "right");
+                if modifiers.modified() && !(either && control) {
                     return;
                 }
+                // The rows a page moves, from the view's height and the
+                // current item's, none before the item was laid.
+                let page = || {
+                    let view = f32::from(scroll.bounds().size.height);
+                    let row = places
+                        .borrow()
+                        .get(current)
+                        .map(|b| f32::from(b.size.height));
+                    row.map(|row| page_rows(view, row))
+                };
                 let target = match key {
                     "up" => current.saturating_sub(1),
                     "down" => current.saturating_add(1).min(count.saturating_sub(1)),
                     "home" => 0,
                     "end" => count.saturating_sub(1),
+                    "pageup" | "pagedown" => {
+                        let Some(page) = page() else {
+                            cx.stop_propagation();
+                            return;
+                        };
+                        if key == "pageup" {
+                            current.saturating_sub(page)
+                        } else {
+                            current.saturating_add(page).min(count.saturating_sub(1))
+                        }
+                    }
+                    // A list with a current item keeps Left and Right and
+                    // does nothing with them (probe Q1, KQ-1.5: 64 of 64).
+                    "left" | "right" => {
+                        cx.stop_propagation();
+                        return;
+                    }
                     "enter" | "space" => {
                         // Enter goes on to what holds the side bar, a
                         // dialog's default button (kde-more.md K363).
@@ -1092,6 +1143,30 @@ impl RowContext<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// KDE's page list's Page Down and Page Up, the viewports and rows
+    /// measured: FlatList rows 26 high (probe Q1, KQ-1.6: 161, 5 rows;
+    /// probe Q6, KQ-6.7: 22 and 24 one, 27 to 40 none, 61 one), List face
+    /// rows 60 high (KQ-6.8: 40 and 60 one, 90 none, 150 one).
+    #[test]
+    fn a_page_is_the_whole_rows_shown_less_one_as_kdes_page_list() {
+        for (view, row, rows) in [
+            (161.0, 26.0, 5),
+            (22.0, 26.0, 1),
+            (24.0, 26.0, 1),
+            (27.0, 26.0, 0),
+            (29.0, 26.0, 0),
+            (32.0, 26.0, 0),
+            (40.0, 26.0, 0),
+            (61.0, 26.0, 1),
+            (40.0, 60.0, 1),
+            (60.0, 60.0, 1),
+            (90.0, 60.0, 0),
+            (150.0, 60.0, 1),
+        ] {
+            assert_eq!(page_rows(view, row), rows, "{view} high, rows {row}");
+        }
+    }
 
     /// The line is on the edge away from the window's side, in both reading
     /// directions.

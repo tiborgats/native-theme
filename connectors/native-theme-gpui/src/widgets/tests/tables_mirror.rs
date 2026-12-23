@@ -588,8 +588,7 @@ fn right_to_left_the_header_lines_are_kg_10_1s(cx: &mut TestAppContext) {
             .into_iter()
             .filter(|q| q.bounds.contains(&at))
             .filter_map(|q| q.background.as_solid())
-            .filter(|c| c.a > 0.0)
-            .last()
+            .rfind(|c| c.a > 0.0)
     });
     assert_eq!(last, Some(separator), "the line on top");
 }

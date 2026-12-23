@@ -1072,6 +1072,86 @@ fn a_pressed_sidebar_item_is_shown_whole_the_interval_and_100_ms_later(base: &mu
     }
 }
 
+/// KDE's page list takes Page Up and Page Down, with Control the same, and
+/// moves its current page by the whole rows it shows less one, choosing it
+/// (probe Q1, KQ-1.6: 0, 5, 10, 11 and back 6, 1, 0 in 6.19 rows); Left
+/// and Right, with Control or without, do nothing and go nowhere else, the
+/// focus kept (KQ-1.5), where a key the sidebar does not take goes on.
+#[gpui::test]
+fn the_sidebar_pages_as_kdes_page_list_and_keeps_left_and_right(cx: &mut TestAppContext) {
+    let r = kde(&ThemeContext::light());
+    let chosen = Chosen::default();
+    let heard: Rc<RefCell<Vec<String>>> = Rc::default();
+    let build: Build = {
+        let (chosen, heard) = (chosen.clone(), heard.clone());
+        Box::new(move |_, _| {
+            let side = (0..12).fold(Sidebar::new("side"), |side, ix| {
+                let chosen = chosen.clone();
+                side.item(
+                    SidebarItem::new(format!("Item {ix}"))
+                        .on_click(move |_, _, _| chosen.borrow_mut().push(ix)),
+                )
+            });
+            let heard = heard.clone();
+            div()
+                .size(px(200.))
+                .flex()
+                .on_key_down(move |event: &gpui::KeyDownEvent, _, _| {
+                    heard.borrow_mut().push(event.keystroke.key.clone());
+                })
+                .child(side)
+                .into_any_element()
+        })
+    };
+    let cx = window_with_preset_resolved(cx, &r, build);
+    settle(cx);
+    let (side, first) = (bounds(cx, "side"), bounds(cx, ITEMS[0]));
+    let shown = f32::from(side.bottom() - first.top()) / f32::from(first.size.height);
+    assert!(shown > 3.0, "precondition: {shown} rows shown");
+    let page = shown.floor() as usize - 1;
+    cx.simulate_keystrokes("tab");
+    focus_next(cx);
+    settle(cx);
+    let focused = cx.update(|window, cx| window.focused(cx));
+    let mut at = 0;
+    for key in [
+        "pagedown",
+        "ctrl-pagedown",
+        "pagedown",
+        "pageup",
+        "ctrl-pageup",
+        "pageup",
+    ] {
+        let to = if key.ends_with("down") {
+            (at + page).min(11)
+        } else {
+            at - page.min(at)
+        };
+        activate_key(cx, key);
+        settle(cx);
+        let told = chosen.borrow_mut().pop();
+        assert_eq!(told, (to != at).then_some(to), "{key} from {at}");
+        at = to;
+    }
+    for key in ["left", "right", "ctrl-left", "ctrl-right"] {
+        activate_key(cx, key);
+        settle(cx);
+        assert!(chosen.borrow().is_empty(), "{key} chose nothing");
+        assert!(
+            heard.borrow().is_empty(),
+            "{key} went on: {:?}",
+            heard.borrow()
+        );
+        assert_eq!(cx.update(|window, cx| window.focused(cx)), focused, "{key}");
+    }
+    activate_key(cx, "x");
+    assert_eq!(
+        *heard.borrow(),
+        ["x"],
+        "a key the sidebar does not take goes on"
+    );
+}
+
 /// While the sidebar has the focus its current, unselected item is framed
 /// by `sidebar.item_focus`, in dark #23262a 1 px, 1 inside the item's top
 /// and bottom and 2 inside its trailing side, its leading line 24 past the
