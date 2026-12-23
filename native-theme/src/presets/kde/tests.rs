@@ -5336,6 +5336,9 @@ fn breeze_s_animations_follow_breezerc_and_the_factor() {
         (with(Some(false), None, Some(0.5)), 0, 100),
         (with(None, Some(400), Some(0.5)), 50, 100),
         (with(None, Some(400), Some(1.0)), 100, 200),
+        // A scale the motion does not take, below 0 or not a number, sets nothing aside.
+        (with(None, Some(400), Some(-1.0)), 400, 200),
+        (with(None, Some(400), Some(f32::NAN)), 400, 200),
     ] {
         let label = format!("{overrides:?}");
         assert_eq!(

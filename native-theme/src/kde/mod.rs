@@ -121,11 +121,12 @@ pub(crate) fn read_kdeglobals() -> Option<configparser::ini::Ini> {
 }
 
 /// Whether `ini` asks for reduced motion: `[KDE] AnimationDurationFactor`
-/// is 0 or a finite number below it, which Breeze takes as 0 (KQ-7.3).
+/// is 0 or below, which Breeze and Qt Quick take as 0 (KQ-7.3, KQ-9.5;
+/// `-inf`, which no probe read, as -1).
 pub(crate) fn reduce_motion(ini: &configparser::ini::Ini) -> bool {
     ini.get("KDE", "AnimationDurationFactor")
         .and_then(|value| value.trim().parse::<f32>().ok())
-        .is_some_and(|factor| factor.is_finite() && factor <= 0.0)
+        .is_some_and(|factor| factor <= 0.0)
 }
 
 /// [`reduce_motion`] of kdeglobals ([`read_kdeglobals`]), as the KDE reader

@@ -373,22 +373,25 @@ fn every_fixture_gives_its_context_and_snapshot() -> TestResult {
     Ok(())
 }
 
+/// A factor of 0 or below means no motion (KQ-7.3, KQ-9.5; `-inf` as -1), for the reader's
+/// context and for `detect_reduced_motion`'s `kde::reduce_motion` alike.
 #[test]
-fn only_a_zero_animation_factor_means_no_motion() {
-    let motion = |content: &str| context_from_kdeglobals(&parsed(content)).motion;
-    assert_eq!(
-        motion("[KDE]\nAnimationDurationFactor=0\n"),
-        MotionPreference::None
-    );
-    assert_eq!(
-        motion("[KDE]\nAnimationDurationFactor= 0.0 \n"),
-        MotionPreference::None
-    );
-    for factor in ["-1", "-0.5"] {
+fn a_zero_or_negative_animation_factor_means_no_motion() {
+    let motion = |content: &str| {
+        let ini = parsed(content);
+        let motion = context_from_kdeglobals(&ini).motion;
+        assert_eq!(
+            crate::kde::reduce_motion(&ini),
+            motion == MotionPreference::None,
+            "{content:?}"
+        );
+        motion
+    };
+    for factor in ["0", " 0.0 ", "-1", "-0.5", "-inf"] {
         let content = format!("[KDE]\nAnimationDurationFactor={factor}\n");
         assert_eq!(motion(&content), MotionPreference::None, "{factor}");
     }
-    for factor in ["0.5", "1", "inf", "-inf", "NaN", "none", ""] {
+    for factor in ["0.5", "1", "inf", "NaN", "none", ""] {
         let content = format!("[KDE]\nAnimationDurationFactor={factor}\n");
         assert_eq!(motion(&content), MotionPreference::Full, "{factor}");
     }
@@ -415,7 +418,7 @@ fn a_negative_animation_factor_is_read_as_zero() {
                 .collect::<Vec<_>>(),
             [format!(
                 "[KDE] AnimationDurationFactor \"{factor}\" is below 0, which Breeze takes as 0 \
-                 (KQ-7.3); it is read as 0"
+                 (measured); it is read as 0"
             )]
         );
     }
@@ -445,17 +448,17 @@ fn the_session_type_tells_where_a_submenu_opens() {
         (
             None,
             "$XDG_SESSION_TYPE is not set: a submenu opens where KWin Wayland places it \
-             (KQ-3.1, KQ-3.2)",
+             (measured)",
         ),
         (
             Some("tty"),
             "$XDG_SESSION_TYPE \"tty\" is neither x11 nor wayland: a submenu opens where KWin \
-             Wayland places it (KQ-3.1, KQ-3.2)",
+             Wayland places it (measured)",
         ),
         (
             Some("X11"),
             "$XDG_SESSION_TYPE \"X11\" is neither x11 nor wayland: a submenu opens where KWin \
-             Wayland places it (KQ-3.1, KQ-3.2)",
+             Wayland places it (measured)",
         ),
     ] {
         let mut overrides = SystemOverrides::default();
@@ -2420,7 +2423,7 @@ fn breezerc_s_values_not_read_as_written_are_reported() {
 /// reported.
 #[test]
 fn breezerc_s_odd_durations_are_read_as_breeze_takes_them() {
-    let fade = "is below 0, which Breeze fades in 250 ms (KQ-7.6); it is read as 250";
+    let fade = "is below 0, which Breeze fades in 250 ms (measured); it is read as 250";
     for (value, read, report) in [
         ("0", 0, None),
         ("1", 1, None),

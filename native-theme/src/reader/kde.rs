@@ -557,19 +557,19 @@ fn scheme(ini: &Ini) -> Scheme {
 }
 
 /// `[KDE] AnimationDurationFactor` as the 0.7.2 reader parses it
-/// (`kde::reduce_motion`), a value below 0 as 0, as Breeze takes it (KQ-7.3:
-/// -1 and -0.5 end a fade at once, as 0 and 0.0 do); `None` for a value
-/// written empty or not a number, which Breeze takes as no key (KQ-7.3: 100
-/// ms, the factor 1).
+/// (`kde::reduce_motion`), a value below 0 as 0, as Breeze and Qt Quick take
+/// it (KQ-7.3, KQ-9.5: -1 and -0.5 end a fade at once, as 0 and 0.0 do;
+/// `-inf`, which no probe read, as -1); `None` for a value written empty or
+/// not a number, which Breeze takes as no key (KQ-7.3: 100 ms, the factor 1).
 fn animation_duration_factor(ini: &Ini) -> Option<f32> {
     ini.get("KDE", "AnimationDurationFactor")
         .and_then(|value| value.trim().parse::<f32>().ok())
         .map(|factor| if below_zero(factor) { 0.0 } else { factor })
 }
 
-/// Whether `factor` is a finite number below 0.
+/// Whether `factor` is below 0, `-inf` too (not NaN).
 fn below_zero(factor: f32) -> bool {
-    factor.is_finite() && factor < 0.0
+    factor < 0.0
 }
 
 /// The report of a `[KDE] AnimationDurationFactor` below 0, which the reader
@@ -581,7 +581,7 @@ fn negative_factor_report(ini: &Ini) -> Option<DiagnosticEntry> {
             KDEGLOBALS_SOURCE,
             format!(
                 "[KDE] AnimationDurationFactor {value:?} is below 0, which Breeze takes as 0 \
-                     (KQ-7.3); it is read as 0"
+                     (measured); it is read as 0"
             ),
         )
     })
@@ -1288,7 +1288,7 @@ fn lay_session(overrides: &mut SystemOverrides, session_type: Option<&str>) {
     };
     overrides.diagnostics.push(DiagnosticEntry::new(
         SESSION_SOURCE,
-        format!("{unknown}: a submenu opens where KWin Wayland places it (KQ-3.1, KQ-3.2)"),
+        format!("{unknown}: a submenu opens where KWin Wayland places it (measured)"),
     ));
 }
 
@@ -1357,7 +1357,7 @@ fn animations_ms(ms: i32) -> (Option<u32>, Option<&'static str>) {
         Ok(ms) => (Some(ms), None),
         Err(_) => (
             Some(BREEZE_NEGATIVE_MS),
-            Some("is below 0, which Breeze fades in 250 ms (KQ-7.6); it is read as 250"),
+            Some("is below 0, which Breeze fades in 250 ms (measured); it is read as 250"),
         ),
     }
 }

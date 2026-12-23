@@ -684,7 +684,7 @@ fn detect_is_dark_inner() -> bool {
 /// reads.
 ///
 /// - **Linux:** by the desktop the reader is chosen by. KDE (with the `kde`
-///   feature): `kdeglobals`' `[KDE] AnimationDurationFactor` is 0. GNOME and
+///   feature): `kdeglobals`' `[KDE] AnimationDurationFactor` is 0 or below. GNOME and
 ///   Budgie: the portal's `reduced-motion` (with the `portal` feature, 2-second
 ///   deadline), else `gsettings get org.gnome.desktop.interface enable-animations`
 ///   is `false` (2-second timeout). Other desktops, and KDE without the `kde`

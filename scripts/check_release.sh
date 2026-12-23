@@ -351,6 +351,13 @@ _run_check_impl() {
 
     if [ "$status" -eq 0 ]; then
         print_ok "$description" "$elapsed"
+        # A check that passes may still say what it could not check (the API
+        # types' comparison of a type by its last segment alone): its
+        # `warning:` lines are shown and counted, not dropped with the rest.
+        local warning
+        while IFS= read -r warning; do
+            print_warn "$description: $warning"
+        done < <(grep '^warning:' <<<"$output" || true)
         step_passed "$description" "$cache_key" "$@"
     else
         step_failed "$description"

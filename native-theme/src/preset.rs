@@ -2528,9 +2528,10 @@ mod tests {
 
     /// The row reveal wait is KDE's measured rule (KQ-6.4), stated wherever the double-click
     /// interval is: of the bundled presets only kde-breeze states the interval, 400 ms (K83),
-    /// and so the wait, 500 ms.
+    /// and so the wait, 500 ms. Another preset does not take the interval a reader's overrides
+    /// carry, so KDE's rule reaches no other platform's theme.
     #[test]
-    fn only_kde_breeze_states_the_row_reveal_wait() {
+    fn only_kde_breeze_states_the_row_reveal_wait() -> Result<(), Box<dyn std::error::Error>> {
         for preset in Preset::ALL {
             for ctx in [ThemeContext::light(), ThemeContext::dark()] {
                 let t = Theme::preset(*preset).resolve(&ctx);
@@ -2546,6 +2547,18 @@ mod tests {
                 );
             }
         }
+        let overrides = SystemOverrides {
+            double_click_ms: Some(250),
+            ..SystemOverrides::default()
+        };
+        let snapshot = SystemSnapshot::new(Preset::Adwaita, ThemeContext::light(), overrides);
+        let t =
+            Theme::from_read(Ok(SystemRead::from(snapshot)), None)?.resolve(&ThemeContext::light());
+        assert_eq!(
+            (t.timings.double_click_ms, t.timings.row_reveal_wait_ms()),
+            (None, None)
+        );
+        Ok(())
     }
 
     #[test]

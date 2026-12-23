@@ -7390,8 +7390,12 @@ fn breeze_ms(system: Option<&SystemOverrides>) -> u32 {
     if system.and_then(|s| s.kde_style_animations_enabled) == Some(false) {
         return 0;
     }
+    // Only a scale `helpers::motion` takes, finite and not below 0, sets the duration aside.
     system
-        .filter(|s| s.animation_scale.is_none())
+        .filter(|s| {
+            !s.animation_scale
+                .is_some_and(|scale| scale.is_finite() && scale >= 0.0)
+        })
         .and_then(|s| s.kde_style_animations_duration_ms)
         .unwrap_or(CONTROL_TRANSITION.duration_ms)
 }
@@ -7404,6 +7408,7 @@ fn breeze_ms(system: Option<&SystemOverrides>) -> u32 {
 fn breeze_steps(system: Option<&SystemOverrides>) -> u16 {
     system
         .and_then(|s| s.kde_style_animation_steps)
+        .filter(|steps| *steps > 0)
         .unwrap_or(ANIMATION_STEPS)
 }
 

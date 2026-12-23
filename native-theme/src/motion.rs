@@ -179,8 +179,9 @@ impl UiTimings {
     ///
     /// `None` where [`double_click_ms`](Self::double_click_ms) is not stated:
     /// the toolkit's own rule. Of the bundled presets only `kde-breeze` states
-    /// the interval; no other platform's wait was measured, so a theme file
-    /// that states the interval for another platform takes KDE's rule.
+    /// the interval, and no theme file can state it; no other platform's wait
+    /// was measured, so an application that writes the interval into another
+    /// platform's timings itself takes KDE's rule.
     #[must_use]
     pub fn row_reveal_wait_ms(&self) -> Option<u32> {
         self.double_click_ms
