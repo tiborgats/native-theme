@@ -5288,6 +5288,29 @@ fn breeze_s_digitized_animations_take_breezerc_s_steps() {
     }
 }
 
+/// Probe Q3 (KQ-3.1 to KQ-3.3; K84, K85): a submenu opens where the session places it. Under
+/// KWin Wayland, Plasma 6.8's only session and so the place without a reader, it overlaps its
+/// menu by 4 px, its top edge level with the item's; on X11 by 5 px, its first item level with
+/// the item, the panel 4 px higher.
+#[test]
+fn a_submenu_opens_where_the_session_places_it() {
+    for (x11, offset) in [
+        (None, [-4.0, 0.0]),
+        (Some(false), [-4.0, 0.0]),
+        (Some(true), [-5.0, -4.0]),
+    ] {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let theme = Theme::preset(Preset::KdeBreeze)
+                .with_system_overrides(SystemOverrides {
+                    kde_x11_session: x11,
+                    ..SystemOverrides::default()
+                })
+                .resolve(&ctx);
+            assert_eq!(theme.menu.submenu_offset, Some(offset), "{x11:?}");
+        }
+    }
+}
+
 /// Probe Q5 (KQ-5.9 to KQ-5.11, measured on a tab's hover fade): Breeze's animations last
 /// `breezerc`'s `AnimationsDuration` where kdeglobals states no factor (the reader then gives it),
 /// and 100 ms times the factor where it does (the reader then does not); `AnimationsEnabled`
@@ -7169,7 +7192,7 @@ fn breeze_s_marks_and_menu_checks() {
         ));
         assert_eq!(theme.menu.check_style, Some(MenuCheckStyle::Indicator));
         assert_eq!(theme.menu.check_column, Some([6.0, 19.0]));
-        assert_eq!(theme.menu.submenu_offset, Some([-4.0, -4.0]));
+        assert_eq!(theme.menu.submenu_offset, Some([-4.0, 0.0]));
         assert_eq!(theme.menu.section_label.weight, 700);
         assert_eq!(
             theme.menu.section_label.color,

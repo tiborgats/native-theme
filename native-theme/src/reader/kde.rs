@@ -64,7 +64,7 @@ const UNNAMED_SCHEME: &str = "KDE";
 /// `kwinrc` as KConfig cascades it (`kde::read_kwinrc`), its window border
 /// size ([`decoration_border_size`]); `breezerc` as KConfig cascades it
 /// (`kde::read_breezerc`), Breeze's animations and busy bars
-/// ([`breeze_style`]); fontconfig's hint style for the UI
+/// ([`breeze_style`]); the session's type ([`lay_session`]); fontconfig's hint style for the UI
 /// font ([`fontconfig_hinting`]); with `system-fonts`, the system font
 /// database's face of each font string's style name ([`name_faces`],
 /// `fonts::face_by_style_name`) and each font's face's line metrics
@@ -104,6 +104,10 @@ pub(crate) fn read(with_portal_accent: bool) -> Result<SystemSnapshot, Error> {
     if let Some(breezerc) = read_breezerc() {
         breeze_style(&breezerc, &ini, &mut snapshot.overrides);
     }
+    lay_session(
+        &mut snapshot.overrides,
+        crate::detect::session_type().as_deref(),
+    );
     let data_dirs = data_dirs();
     let in_use = ini
         .get("General", "ColorScheme")
@@ -1257,6 +1261,35 @@ pub(crate) fn decoration_border_size(kwinrc: &Ini) -> (Option<bool>, Option<Arc<
             .get(GROUP, "BorderSize")
             .map(|value| Arc::from(value.trim())),
     )
+}
+
+/// The source of the diagnostic of a session type the reader does not know
+/// ([`lay_session`]).
+const SESSION_SOURCE: &str = "session type";
+
+/// The running session's type `session_type` (`$XDG_SESSION_TYPE`,
+/// [`crate::detect::session_type`]) laid into `overrides`: `x11` and
+/// `wayland` as `kde_x11_session`, where Qt and KWin Wayland place a
+/// submenu differently (KQ-3.1 to KQ-3.3). Another type, or none, states
+/// nothing and is reported: the preset then places a submenu as KWin
+/// Wayland does.
+fn lay_session(overrides: &mut SystemOverrides, session_type: Option<&str>) {
+    let unknown = match session_type {
+        Some("x11") => {
+            overrides.kde_x11_session = Some(true);
+            return;
+        }
+        Some("wayland") => {
+            overrides.kde_x11_session = Some(false);
+            return;
+        }
+        Some(other) => format!("$XDG_SESSION_TYPE {other:?} is neither x11 nor wayland"),
+        None => "$XDG_SESSION_TYPE is not set".to_owned(),
+    };
+    overrides.diagnostics.push(DiagnosticEntry::new(
+        SESSION_SOURCE,
+        format!("{unknown}: a submenu opens where KWin Wayland places it (KQ-3.1, KQ-3.2)"),
+    ));
 }
 
 /// The group of `breezerc` that holds Breeze's settings (breeze.kcfg at

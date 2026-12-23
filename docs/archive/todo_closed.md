@@ -4225,6 +4225,23 @@ and many have since drifted, as the archive's [README](README.md) warns.
       #4a5155 at scale 1, #c7c9ca / #4b4d50 and #bdc7cb / #4b555c at scale 2
       (`an_indicator_s_whole_line_pixels_while_the_check_fades_are_breeze_s`, `passes_pixel8_at`). The
       model was right; limits.md's row is class D.
+- [x] [error 0.8.3] (limits, 2026-12-23: kde-breeze's submenu place is neither session's) kde-breeze
+      states `menu.submenu_offset` [-4, -4] (`presets/kde.rs` `MENU_SUBMENU_OFFSET`): Wayland's overlap of 4
+      with X11's vertical place. Probe Q3 measured a `QMenu` under Breeze at scale 1: under KWin Wayland
+      [-4, 0] (an overlap of 4, the submenu's top level with the item, its first item 4 px lower), on X11
+      [-5, -4] (an overlap of 5, its first item level with the item) (KQ-3.1 to KQ-3.3; K84, K85). The
+      preset states one session's, the KDE reader the running session's (`$XDG_SESSION_TYPE`); the
+      connectors take the value as stated (egui: `menu::SubMenu`, test
+      `a_submenu_lies_where_each_session_places_kdes`). Crate: core; size S; checked: KQ-3.1 to KQ-3.3;
+      release in the sorting: 0.8.3.
+  *Closed 2026-12-23, built (core round 30):* the KDE reader reads `$XDG_SESSION_TYPE` through
+      `detect::session_type`, the GNOME reader's, into `SystemOverrides::kde_x11_session` (`x11` true,
+      `wayland` false; another type or none states nothing and is reported, source "session type";
+      `reader/kde.rs` `lay_session`, test `the_session_type_tells_where_a_submenu_opens`). kde-breeze states
+      X11's [-5, -4] on an X11 session (`MENU_SUBMENU_OFFSET_X11`) and KWin Wayland's [-4, 0] otherwise
+      (`MENU_SUBMENU_OFFSET`, `submenu_offset`; test `a_submenu_opens_where_the_session_places_it`): Plasma
+      6.8, the version the preset follows, starts no X11 session (docs/issues/0004_kde-hand-overrides-rationale.md
+      §4.1), so Wayland's place is the one without a reader. limits.md's row is class D.
 
 ### Closed items from Limits: Comments of the readers, watchers and icon code
 

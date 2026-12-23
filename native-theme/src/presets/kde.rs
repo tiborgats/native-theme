@@ -3240,12 +3240,35 @@ const MENU_CHECK_STYLE: MenuCheckStyle = MenuCheckStyle::Indicator;
 // breezemetrics.h `MenuItem_*`, `CheckBox_Size` at breeze v6.8.4)
 const MENU_CHECK_COLUMN: [f32; 2] = [6.0, 19.0];
 
-/// Where a submenu opens: over its menu's edge, its first item level with
-/// the item.
-// `menu.submenu_offset`: kde-more.md K84, K85; S §2.6: an overlap of 4 (Wayland; 5 on X11), the
-// panel 4 higher than the item (qmenu.cpp `QMenu::internalDelayedPopup` at qtbase v6.12.1;
+/// Where a submenu opens under KWin Wayland: 4 px over its menu's edge, its
+/// top edge level with the item's, so its first item 4 px lower. Plasma 6.8
+/// starts no X11 session (`docs/issues/0004_kde-hand-overrides-rationale.md`
+/// §4.1: plasma-workspace v6.8.2 has no X11 session start-up), so this is
+/// the place without a reader, and where the reader read no session type.
+// `menu.submenu_offset`: kde-more.md K84, K85; probe Q3, KQ-3.1, KQ-3.2 (measured, KWin 6.8.4,
+// Qt 6.12.1): the positioner anchored at the item's rectangle with no offset, KWin's configure
+// at the item's right edge and top (qwaylandxdgshell.cpp `createPositioner` at qtbase v6.12.1;
 // breezestyle.cpp `pixelMetric`, `PM_MenuHMargin` 4, at breeze v6.8.4)
-const MENU_SUBMENU_OFFSET: [f32; 2] = [-4.0, -4.0];
+const MENU_SUBMENU_OFFSET: [f32; 2] = [-4.0, 0.0];
+
+/// Where a submenu opens on X11: 5 px over its menu's edge, Qt's `right()`
+/// being the item's last pixel, its first item level with the item, so the
+/// panel 4 px higher.
+// `menu.submenu_offset`: kde-more.md K84, K85; probe Q3, KQ-3.3 (measured, Xvfb, Qt 6.12.1)
+// (qmenu.cpp `QMenu::internalDelayedPopup` at qtbase v6.12.1; breezestyle.cpp `pixelMetric`,
+// `PM_MenuHMargin` 4, at breeze v6.8.4)
+const MENU_SUBMENU_OFFSET_X11: [f32; 2] = [-5.0, -4.0];
+
+/// Where a submenu opens in the session the reader read
+/// (`SystemOverrides::kde_x11_session`): X11's place on an X11 session, else
+/// KWin Wayland's.
+fn submenu_offset(system: Option<&SystemOverrides>) -> [f32; 2] {
+    if system.and_then(|s| s.kde_x11_session) == Some(true) {
+        MENU_SUBMENU_OFFSET_X11
+    } else {
+        MENU_SUBMENU_OFFSET
+    }
+}
 
 /// The alpha of a menu section's text.
 // `menu.section_label`: kde-more.md K89: bold, the text colour at 0.7 (breezestyle.cpp
@@ -6454,6 +6477,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             icon_size(|s| s.small, MENU_ICON_SIZE),
             ctx.direction,
             motion,
+            submenu_offset(system),
         ),
         menu_bar: menu_bar(c, &colors, ctx.window_active),
         sidebar: sidebar(
@@ -9926,15 +9950,16 @@ fn spinner(c: &SchemeColors, motion: KdeMotion) -> SpinnerWidget {
 /// group's arrow colour on a disabled one (kde-more.md K43), Breeze's 1 px pen
 /// (K42); separators in `separatorColor()` with Breeze's room round them
 /// ([`MENU_SEPARATOR_MARGIN`]); a checkable item shows the whole check box or
-/// radio button in its column (K40, K41); a submenu overlaps its menu (K84,
-/// K85); a section's text is bold at 0.7 (K89), laid at `section_line`, the
+/// radio button in its column (K40, K41); a submenu overlaps its menu at
+/// `submenu_offset`, the session's place ([`submenu_offset`]; K84, K85,
+/// KQ-3.1 to KQ-3.3); a section's text is bold at 0.7 (K89), laid at `section_line`, the
 /// height of the menu font's bold face (K184), and centred by `section_face`,
 /// that bold face (K188). Items change at once (kde-more.md K51). The item's
 /// padding is on the physical sides of `direction`.
 #[allow(
     clippy::too_many_arguments,
     reason = "the section's line is the menu font's height and its face the bold one, which the \
-              font's style does not hold"
+              font's style does not hold; the submenu's place is the session's"
 )]
 fn menu(
     c: &SchemeColors,
@@ -9947,6 +9972,7 @@ fn menu(
     icon_size: f32,
     direction: Direction,
     motion: KdeMotion,
+    submenu_offset: [f32; 2],
 ) -> MenuWidget {
     let panel = RuleBuilder::new(PartStyle::default())
         // `menu.panel` stroke: kde.md D30, D1, U27: `frameOutlineColor`, the mix of Window and
@@ -10098,7 +10124,7 @@ fn menu(
     );
     menu.check_style = Some(MENU_CHECK_STYLE);
     menu.check_column = Some(MENU_CHECK_COLUMN);
-    menu.submenu_offset = Some(MENU_SUBMENU_OFFSET);
+    menu.submenu_offset = Some(submenu_offset);
     menu.section = Some(MENU_SECTION);
     menu.arrow_column = Some(MENU_ARROW_COLUMN);
     menu.label_inset = Some(MENU_LABEL_INSET);

@@ -5290,8 +5290,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "menu.submenu_offset"
-value = [-4.0, -4.0]
-source = "kde-more.md K84, K85 and S §2.6: the submenu overlaps its menu by 4 (Wayland's value; 5 on X11, computed in the row), its first item level with the item (4 px higher than the item)"
+value = [-4.0, 0.0]
+source = "kde-more.md K84, K85; probe Q3, KQ-3.1, KQ-3.2 (measured, KWin 6.8.4): under KWin Wayland the submenu overlaps its menu by 4, its top edge level with the item's (its first item 4 px lower); Plasma 6.8 starts no X11 session, so this is the place without a reader (on X11, KQ-3.3: an overlap of 5, its first item level with the item, [-5, -4], which the reader's session type gives)"
 
 [[entry]]
 row = "KDE K84"
@@ -5299,8 +5299,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "menu.submenu_offset"
-value = [-4.0, -4.0]
-source = "kde-more.md K84, K85 and S §2.6: the submenu overlaps its menu by 4 (Wayland's value; 5 on X11, computed in the row), its first item level with the item (4 px higher than the item)"
+value = [-4.0, 0.0]
+source = "kde-more.md K84, K85; probe Q3, KQ-3.1, KQ-3.2 (measured, KWin 6.8.4): under KWin Wayland the submenu overlaps its menu by 4, its top edge level with the item's (its first item 4 px lower); Plasma 6.8 starts no X11 session, so this is the place without a reader (on X11, KQ-3.3: an overlap of 5, its first item level with the item, [-5, -4], which the reader's session type gives)"
 
 [[entry]]
 row = "KDE K85"
@@ -5308,8 +5308,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "menu.submenu_offset[1]"
-value = -4.0
-source = "kde-more.md K85: the panel starts 4 px higher than the item (X11 and Qt Quick; S §2.6)"
+value = 0.0
+source = "kde-more.md K85; probe Q3, KQ-3.2 (measured): under KWin Wayland the panel's top edge is level with the item's (X11 and Qt Quick: 4 px higher, KQ-3.3)"
 
 [[entry]]
 row = "KDE K85"
@@ -5317,8 +5317,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "menu.submenu_offset[1]"
-value = -4.0
-source = "kde-more.md K85: the panel starts 4 px higher than the item (X11 and Qt Quick; S §2.6)"
+value = 0.0
+source = "kde-more.md K85; probe Q3, KQ-3.2 (measured): under KWin Wayland the panel's top edge is level with the item's (X11 and Qt Quick: 4 px higher, KQ-3.3)"
 
 [[entry]]
 row = "KDE K86"

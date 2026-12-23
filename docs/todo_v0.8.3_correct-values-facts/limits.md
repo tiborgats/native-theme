@@ -484,6 +484,14 @@ the fill's end and the shadow under an inside line (reviews/design-fill-end-shad
 |---|---|---|---|---|---|---|---|---|
 | native-theme-iced README.md, *Limits*, Strokes, corners, fills, shadows | On `tiny-skia` the pixels a box's edge crosses are covered in quarters | E | tiny-skia 0.11.4, which iced_tiny_skia 0.14.1 draws with, anti-aliases a path by 4 samples a pixel on each axis (`scan/path_aa.rs`, `SUPERSAMPLE_SHIFT` 2), so a pixel an edge crosses is mixed by its cover taken to a quarter of the pixel on each axis, not by its area: a fill's edge that covers 7/8 of a pixel over white is drawn 110 where 85.25 is right, the figure of a cover of 3/4, and the hovered Primary button, its edges at 1/8, 3/8 and 5/8 of a pixel, misses the 8x truth by a mean of 19.8 steps of 255 on its edge at scales 1, 1.25 and 1.5. A straight side on a whole logical pixel lies on a quarter of a physical one at 1.25, 1.5, 1.75 and 2, where that rule is exact (computed from the sample grid, not drawn); a round corner's arc crosses its pixels at every cover. The way that is in the connector's reach and not tried: the edge's pixels drawn as cells of their computed cover on whole pixels, as the shadow's cells are (`shadow.rs` `Grid::of`), which both renderers draw as given | iced | L | NEW | reviews/iced-44-looks-truth.md (38 looks, 3 scales, 3 offsets, each against its drawing at 8 times the scale averaged); tiny-skia 0.11.4 `src/scan/path_aa.rs` (read); iced_tiny_skia 0.14.1 `engine.rs` (`anti_alias: true` on every quad's path); not drawn on `wgpu`, not at real part sizes, not against Breeze | 0.8.3 |
 
+## kde-breeze's submenu place (2026-12-23)
+
+Not read from a comment: probe Q3 (kde-measure batch q3-rows.md), the measurement of backlog 2600 and L71.
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| native-theme src/presets/kde.rs, `MENU_SUBMENU_OFFSET` | kde-breeze's submenu place is neither session's | D | kde-breeze stated `menu.submenu_offset` [-4, -4], Wayland's overlap with X11's vertical place. A `QMenu` under Breeze at scale 1 opens its submenu under KWin Wayland at [-4, 0] (an overlap of 4, its top edge level with the item, its first item 4 px lower) and on X11 at [-5, -4] (an overlap of 5, its first item level with the item) | native-theme | - | NEW | core round 30: the KDE reader reads the session's type from `$XDG_SESSION_TYPE` (`detect::session_type`, shared with the GNOME reader) into `SystemOverrides::kde_x11_session`, another type or none reported (`reader/kde.rs` `lay_session`); kde-breeze states [-5, -4] on X11 (`MENU_SUBMENU_OFFSET_X11`) and [-4, 0] otherwise (`MENU_SUBMENU_OFFSET`, `submenu_offset`): Plasma 6.8, the preset's version, starts no X11 session (docs/issues/0004_kde-hand-overrides-rationale.md §4.1), so Wayland's is the place without a reader. KQ-3.1 to KQ-3.3 (K84, K85); the tests `a_submenu_opens_where_the_session_places_it`, `the_session_type_tells_where_a_submenu_opens` | - |
+
 ## The ruling on the class (d) items (2026-12-23)
 
 What items 5 and 15 of the work folder's reviews/design-d-items.md leave where the toolkit draws it (the ruling's
@@ -558,9 +566,9 @@ it goes with, so it stands in no size column either.
 | M | 35 | 28 | 25 | 2 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 32 | 29 | 0 | 0 | 0 |
-| D | 54 | 41 | 0 | 0 | 0 |
+| D | 55 | 42 | 0 | 0 | 0 |
 | F | 37 | 15 | 0 | 1 | 0 |
-| all | 284 | 183 | 50 | 29 | 14 |
+| all | 285 | 184 | 50 | 29 | 14 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

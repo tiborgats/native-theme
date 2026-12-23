@@ -430,6 +430,45 @@ fn a_negative_animation_factor_is_read_as_zero() {
     }
 }
 
+/// Probe Q3 (KQ-3.1 to KQ-3.3): KWin Wayland and X11 place a submenu differently, so the reader
+/// carries which of the two the session is; any other session type, or none, states nothing and
+/// is reported.
+#[test]
+fn the_session_type_tells_where_a_submenu_opens() {
+    for (session, x11) in [(Some("x11"), Some(true)), (Some("wayland"), Some(false))] {
+        let mut overrides = SystemOverrides::default();
+        lay_session(&mut overrides, session);
+        assert_eq!(overrides.kde_x11_session, x11, "{session:?}");
+        assert!(overrides.diagnostics.is_empty(), "{session:?}");
+    }
+    for (session, message) in [
+        (
+            None,
+            "$XDG_SESSION_TYPE is not set: a submenu opens where KWin Wayland places it \
+             (KQ-3.1, KQ-3.2)",
+        ),
+        (
+            Some("tty"),
+            "$XDG_SESSION_TYPE \"tty\" is neither x11 nor wayland: a submenu opens where KWin \
+             Wayland places it (KQ-3.1, KQ-3.2)",
+        ),
+        (
+            Some("X11"),
+            "$XDG_SESSION_TYPE \"X11\" is neither x11 nor wayland: a submenu opens where KWin \
+             Wayland places it (KQ-3.1, KQ-3.2)",
+        ),
+    ] {
+        let mut overrides = SystemOverrides::default();
+        lay_session(&mut overrides, session);
+        assert_eq!(overrides.kde_x11_session, None, "{session:?}");
+        assert_eq!(
+            overrides.diagnostics,
+            [DiagnosticEntry::new(SESSION_SOURCE, message.to_owned())],
+            "{session:?}"
+        );
+    }
+}
+
 #[test]
 fn the_portal_accent_is_the_scheme_independent_accent() {
     let got = overrides_from_kdeglobals(

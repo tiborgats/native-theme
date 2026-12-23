@@ -161,6 +161,11 @@ pub struct SystemOverrides {
     /// KDE `kwinrc` `[org.kde.kdecoration2] BorderSize`, as written (KWin's
     /// size names, such as `Normal`, `None`, `NoSides`); `None` where absent.
     pub kde_decoration_border_size: Option<Arc<str>>,
+    /// KDE: whether the session is an X11 one (`$XDG_SESSION_TYPE` `x11`),
+    /// `Some(false)` on a Wayland one (`wayland`); `None` where unset or
+    /// another. X11 and KWin Wayland place a submenu differently
+    /// (`menu.submenu_offset`).
+    pub kde_x11_session: Option<bool>,
     /// The user's scroller style (macOS `NSScroller.preferredScrollerStyle`,
     /// GNOME's overlay-scrolling setting); overrides the preset's
     /// `scrollbar.overlay_mode`.
