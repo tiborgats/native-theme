@@ -22,6 +22,7 @@
 //! `qt_advance` a text's advance, on which `qt_centred_pen_x` starts the pen
 //! of a centred text, and `qt_push_button_with_icon_x` and
 //! `qt_tool_button_with_icon_x` lay a button's icon and text;
+//! `qt_mnemonic_line` places a mnemonic's line under the piece `qt_mnemonic_pieces` splits off;
 //! `TextWidthFace` keeps a face read for them, and `qt_shaping_language` is the
 //! language Qt shapes in. Compiled unconditionally: [`qt_strip_mnemonics`] the
 //! text Qt shows of a label with mnemonics, [`qt_mnemonic`] its key,
@@ -30,9 +31,9 @@
 //! [`mnemonic_in_open_menu`] say what a key does to a menu bar and its menus whose
 //! labels carry mnemonics, [`mnemonic_in_window`] what Alt and a letter do to a
 //! window's controls and its menu bar, [`menu_bar_key_on_lit_title`] what the arrows,
-//! Return and Escape do to a title a click lit, [`mnemonic_keys_active`] whether a
-//! theme's mnemonics take keys at all and [`mnemonic_line_shown`] whether a
-//! mnemonic's line shows, as KDE's Qt does.
+//! Return and Escape do to a title a click or its Alt+letter lit,
+//! [`mnemonic_keys_active`] whether a theme's mnemonics take keys at all and
+//! [`mnemonic_line_shown`] whether a mnemonic's line shows, as KDE's Qt does.
 
 use crate::FontStyle;
 
@@ -60,9 +61,10 @@ pub use mnemonics::{
 pub use shaping_language::qt_shaping_language;
 #[cfg(feature = "text-width")]
 pub use text_width::{
-    ShapedGlyph, TextWidthFace, qt_advance, qt_bounding_width, qt_bounding_width_items,
-    qt_centred_pen_x, qt_is_space, qt_natural_width, qt_push_button_with_icon_x, qt_space_advance,
-    qt_text_end, qt_text_items, qt_tool_button_with_icon_x, units_per_em,
+    MnemonicLineHost, QtMnemonicLine, ShapedGlyph, TextWidthFace, qt_advance, qt_bounding_width,
+    qt_bounding_width_items, qt_centred_pen_x, qt_is_space, qt_mnemonic_line, qt_natural_width,
+    qt_push_button_with_icon_x, qt_space_advance, qt_text_end, qt_text_items,
+    qt_tool_button_with_icon_x, units_per_em,
 };
 
 /// What [`select_face`] knows about one candidate face.
