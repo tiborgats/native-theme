@@ -363,6 +363,41 @@ fn a_pixel_ui_font_keeps_its_unit_in_the_headings() {
     );
 }
 
+/// kde-more.md K334 (4), K255 (measured): a dialog's title, Kirigami's level-1 heading, is as
+/// high as Kirigami's at bodies of 7, 8, 9, 10, 11, 12, 13.5 and 14 pt, the heading at the
+/// nearest half point of 1.35 times the body ([`title1_size`]): 10.8 pt laid as 11, 15 px, and
+/// 16.2 as 16, 21 px, where the product's own 14 and 22 px are 20 and 30 high.
+#[test]
+fn the_dialog_s_title_is_as_high_as_kirigami_s() {
+    for (pt, high) in [
+        (7.0, 18.0),
+        (8.0, 21.0),
+        (9.0, 22.0),
+        (10.0, 25.0),
+        (11.0, 28.0),
+        (12.0, 29.0),
+        (13.5, 33.0),
+        (14.0, 35.0),
+    ] {
+        let theme = light_with(SystemOverrides {
+            ui_font: Some(OsFont::new(
+                Some(Arc::from(FONT_FAMILY)),
+                Some(FontSize::Pt(pt)),
+                None,
+                None,
+                None,
+            )),
+            ..SystemOverrides::default()
+        });
+        assert_eq!(theme.dialog.title.line_height, high, "{pt} pt");
+        assert_eq!(
+            theme.typography.title1.as_ref().map(|t| t.line_height),
+            Some(high),
+            "{pt} pt"
+        );
+    }
+}
+
 /// The face of `metrics`.
 fn face(metrics: &FaceLineMetrics) -> Face {
     Face {

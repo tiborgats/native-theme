@@ -3363,6 +3363,26 @@ and many have since drifted, as the archive's [README](README.md) warns.
       `scalars_as_the_0_7_2_reader_parses_them`, which also resolves kde-breeze over the read). The
       reader fixture `high-dpi.ini` holds `DoubleClickInterval=250`, value-findings' entry KDE K361.
       backlog 5892's sentence on the slot says so.
+- [x] [error 0.8.3] (KDE K334) The dialog title's height, `dialog.title`'s `line_height` under
+      kde-breeze, is not the height of Kirigami's title K334 (4) measured at two of its seven fonts: 20 at
+      8 pt where K334 measured 21, 30 at 12 pt where it measured 29 (7 pt 18, 9 pt 22, 11 pt 28, 13.5 pt
+      33 and 14 pt 35 agree). The preset copies `typography.title1`'s line (`dialog`), Kirigami's heading
+      of the body's size × 1.35 (`HEADING_LEVEL_1_FACTOR`), laid as a Qt Widgets text line:
+      `text_scale_entry` takes `font_px` (Qt's whole pixel size, `qt_whole_px`: 10.8 pt = 14.4 px → 14,
+      16.2 pt = 21.6 px → 22) and `text_line_px` (ascent + descent in Qt's 1/64 px, rounded up, K173);
+      Kirigami's `Heading` is a Qt Quick `Text`. The egui dialog lays its title at that stated line
+      (`dialog::title_label`), so its title beside the close button stands by K334's rule for the height
+      the theme gives (the test `the_title_beside_the_close_button_stands_by_kdes_rule`). Lane: core (the
+      cause is the theme's value, not the connector's); checked: K334 (4), the egui dialog's test at
+      K334's seven fonts.
+  *Closed 2026-12-23, fixed (core round 26, before the entry, 4d6bca48e on v0.8.3-egui, reached the
+      core's tree):* `presets/kde.rs` `title1_size` lays Kirigami's level-1 heading at the nearest half point of
+      1.35 times the body (`TITLE1_STEPS_PER_PT`), a fit to the measured heights, not read from Kirigami:
+      10.8 pt is laid as 11 (15 px, 21 high) and 16.2 as 16 (21 px, 29 high), and all eight measured
+      heights hold, K334 (4)'s seven and K255's 25 at 10 pt (test
+      `the_dialog_s_title_is_as_high_as_kirigami_s`, `typography.title1` and `dialog.title`). The level-2 heading
+      (`typography.headline`) keeps 1.2 times the body unrounded: none was measured; the entry
+      `[measure 0.8.3] (KDE K334)` asks for it.
 
 ## Limits and showcase exceptions (sorted 2026-12-13)
 

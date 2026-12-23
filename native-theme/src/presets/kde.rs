@@ -6669,6 +6669,28 @@ fn scaled(size: FontSize, factor: f32) -> FontSize {
     }
 }
 
+/// The steps of a point in which Kirigami's level-1 `Heading` is laid, a half
+/// point each ([`title1_size`]): a fit to kde-more.md K334 (4) and K255's
+/// measured title heights, not read from Kirigami.
+const TITLE1_STEPS_PER_PT: f32 = 2.0;
+
+/// Kirigami's level-1 `Heading` over the body font's size `size`: its point
+/// size times [`HEADING_LEVEL_1_FACTOR`], at the nearest half point
+/// ([`TITLE1_STEPS_PER_PT`]). The half point is a fit to the measured
+/// heights, not read from Kirigami: of the title at bodies of 7, 8, 9, 11, 12,
+/// 13.5 and 14 pt, 18, 21, 22, 28, 29, 33 and 35 high (kde-more.md K334 (4)),
+/// and 25 at 10 pt (K255), each Qt's text line ([`text_line_px`]) at the half
+/// point's whole pixel size, where the product itself gives 20 at 8 pt and 30
+/// at 12 pt (10.8 and 16.2 pt, 14 and 22 px, where the half point's 11 and
+/// 16 pt are 15 and 21 px). A size in pixels is scaled alone (none was
+/// measured).
+fn title1_size(size: FontSize) -> FontSize {
+    match scaled(size, HEADING_LEVEL_1_FACTOR) {
+        FontSize::Pt(pt) => FontSize::Pt((pt * TITLE1_STEPS_PER_PT).round() / TITLE1_STEPS_PER_PT),
+        px => px,
+    }
+}
+
 /// Qt's rounding of a font's pixel size: to hundredths, then to a whole
 /// number, halves up (0.7.2's `qt_whole_px`, `src/resolve/validate_helpers.rs`;
 /// `QFontDatabasePrivate::load`, qtbase v6.12.0 qfontdatabase.cpp:2865-2869).
@@ -7068,7 +7090,7 @@ fn text_scale_entry(size: FontSize, weight: u16, face: &Face, units: FontUnits) 
 /// where unstated: `resolve_defaults_internal`). The caption takes the
 /// caption font's size and weight; where the UI font's size is given, the
 /// headline and the first title are Kirigami's headings of it
-/// ([`HEADING_LEVEL_2_FACTOR`], [`HEADING_LEVEL_1_FACTOR`],
+/// ([`HEADING_LEVEL_2_FACTOR`]; [`title1_size`],
 /// [`HEADING_WEIGHT`]). Every style states Qt's text line at its size
 /// (kde-more.md K173, [`text_line_px`]): the body, the headings and the
 /// caption, which are drawn in the UI font's family, of the UI font's face,
@@ -7094,8 +7116,8 @@ fn typography(
         text,
         units,
     );
-    let heading = |factor: f32, (size, weight): (f32, u16)| match ui_size {
-        Some(ui_size) => text_scale_entry(scaled(ui_size, factor), HEADING_WEIGHT, &ui_face, units),
+    let heading = |of_ui: Option<FontSize>, (size, weight): (f32, u16)| match of_ui {
+        Some(of_ui) => text_scale_entry(of_ui, HEADING_WEIGHT, &ui_face, units),
         None => text_scale_entry(FontSize::Pt(size), weight, &ui_face, units),
     };
     let caption = system.and_then(|s| s.caption_font.as_ref());
@@ -7112,14 +7134,14 @@ fn typography(
     Typography {
         display: None,
         title1: Some(heading(
-            HEADING_LEVEL_1_FACTOR,
+            ui_size.map(title1_size),
             (TITLE1_SIZE_PT, TITLE1_WEIGHT),
         )),
         title2: None,
         title3: None,
         title4: None,
         headline: Some(heading(
-            HEADING_LEVEL_2_FACTOR,
+            ui_size.map(|size| scaled(size, HEADING_LEVEL_2_FACTOR)),
             (HEADLINE_SIZE_PT, HEADLINE_WEIGHT),
         )),
         body,
