@@ -2883,6 +2883,76 @@ fn a_removed_current_rows_successor_is_shown_where_it_was(base: &mut TestAppCont
     );
 }
 
+/// KA1-20, KA1-19: where the removed current row lay outside the view, the
+/// scroll goes to the place its successor held before the removal, clamped
+/// to the rows left: 12 rows in a viewport of 5.72 rows' height, row 2
+/// current and selected with row 6 on top, row 2 removed: the old row 3 at
+/// the top, a scroll to 3, the new current row 2 one row above the view;
+/// row 9 current on top of the view with row 10 disabled, row 9 removed:
+/// the old row 11 shown whole at the bottom would be a scroll to 7, clamped
+/// to the 11 rows left, the new current row 10 in view. Not measured, the
+/// same formula: a view scrolled part of a row (KA1-18), 1.5 rows with row
+/// 1 current and removed, its successor's old place in view whole, so no
+/// scroll, the new current row 1 half above the view.
+#[gpui::test]
+fn a_removed_current_rows_successor_out_of_view_is_scrolled_to_its_old_place(
+    base: &mut TestAppContext,
+) {
+    use gpui_component::table::TableSelection::Row;
+    let mut app = base.clone();
+    let (cx, state) = rows_window_in(&mut app, None, ThemeContext::light(), (Some(12), px(200.)));
+    let (high, view, _) = body_of(cx, &state);
+    assert!(high > 0.0, "the rows were laid");
+    let height = px(200.0 - view + 5.72 * high);
+    for (disabled, (downs, start), top, want, after) in [
+        (None, (2, 2), 6.0, (Some((2, 0)), Row(2)), Some(3.0)),
+        (Some(10), (9, 9), 0.0, (Some((10, 0)), Row(10)), None),
+        (None, (1, 1), 1.5, (Some((1, 0)), Row(1)), Some(1.5)),
+    ] {
+        let mut app = base.clone();
+        let (cx, state) = rows_window_in(
+            &mut app,
+            disabled,
+            ThemeContext::light(),
+            (Some(12), height),
+        );
+        cx.update(|window, cx| gpui::Focusable::focus_handle(state.read(cx), cx).focus(window, cx));
+        for _ in 0..downs {
+            cx.simulate_keystrokes("down");
+        }
+        cx.update(|_, cx| {
+            state
+                .read(cx)
+                .vertical_scroll_handle
+                .0
+                .borrow()
+                .base_handle
+                .set_offset(point(px(0.), px(-top * high)))
+        });
+        let (at, selection, _) = shown_rows(cx, &state);
+        assert_eq!((at, selection), (Some((start, 0)), Row(start)), "before");
+        let (_, _, before) = body_of(cx, &state);
+        assert!(
+            (before - top * high).abs() < 0.5,
+            "row {start}: scrolled {before}, rows {high} high"
+        );
+        state.update(cx, |table, cx| {
+            let source = table.delegate_mut().source_mut();
+            source.rows = Some(11);
+            source.disabled = disabled.map(|row| row - 1);
+            TableMirror::rows_removed(table, start, 1, cx);
+        });
+        let (at, selection, _) = shown_rows(cx, &state);
+        assert_eq!((at, selection), want, "row {start} removed");
+        let (_, view, scrolled) = body_of(cx, &state);
+        let want = after.map_or(11.0 * high - view, |rows| rows * high);
+        assert!(
+            (scrolled - want).abs() < 0.5,
+            "row {start} removed, row {disabled:?} disabled: scrolled {scrolled}, not {want}, rows {high} high"
+        );
+    }
+}
+
 /// The whole box of the cell whose content is tagged `cell`, component's
 /// padding round it.
 fn whole_cell(cx: &mut VisualTestContext, cell: &'static str) -> Bounds<Pixels> {

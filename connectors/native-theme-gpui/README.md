@@ -930,8 +930,10 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   (K274 to K277); `CurrentItem::removed_skipping` and `inserted` keep the
   current item with its row, and `TableMirror::rows_inserted` and
   `rows_removed` the table's selection too, a removed current row's
-  successor shown whole at the place it held before the removal, by the
-  least whole rows (K275 (7), K277 (M5)). Two of KDE's
+  successor's old place scrolled into view whole by the least whole rows,
+  clamped to the rows left, so a successor that was above the view stands
+  one row above it, as in KDE's views (K275 (7), K277 (M5), KA1-19,
+  KA1-20). Two of KDE's
   measured results are taken for defects and not copied (the design
   ruling's D1 and D2). A list's Home, End, Page Up and Page Down where the
   row they would reach is disabled: KDE's list does nothing, even with
