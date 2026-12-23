@@ -27847,9 +27847,10 @@ mod tests {
             None => panic!("no preset of this platform resolves to another background"),
         };
 
-        let size = state.shown().combo_box.label(WidgetState::NONE).size_px;
-        let pad = drop_down_padding(state.shown());
-        let messages = drive(state, |ui| pick_option(ui, probes::THEME, nth, size, pad));
+        // The connector's drop-down by its keys, as the colour mode's: its
+        // rows' height is the theme's, which no fixed line foretells under
+        // every preset the test may start on (adwaita on CI's runner).
+        let messages = drive(state, |ui| pick_ours(ui, probes::THEME, nth, None));
         assert!(
             matches!(messages.as_slice(), [Message::ThemeSelected(ThemeChoice::Preset(name))] if *name == preset),
             "theme preset: {messages:?}"
