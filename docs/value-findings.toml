@@ -14468,18 +14468,18 @@ row = "KDE K229"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
-at = "input.helper_text(NONE).size_px"
+at = "text_area.helper_text(NONE).size_px"
 value = "unstated"
-source = "kde-more.md K229: its size was not measured"
+source = "kde-more.md K229: its size was not measured; K333 measured the text field's (FormTextFieldDelegate), not the text area's (FormTextAreaDelegate)"
 
 [[entry]]
 row = "KDE K229"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
-at = "input.helper_text(NONE).size_px"
+at = "text_area.helper_text(NONE).size_px"
 value = "unstated"
-source = "kde-more.md K229: its size was not measured"
+source = "kde-more.md K229: its size was not measured; K333 measured the text field's (FormTextFieldDelegate), not the text area's (FormTextAreaDelegate)"
 
 [[entry]]
 row = "KDE K236"
@@ -20796,3 +20796,90 @@ scheme = "dark"
 at = "list.header(NONE).stroke.right.paint"
 value = "none"
 source = "kde.md B22: the header's 1 px line on the bottom edge only, the section's own last row, in list_header_separator's colour; padding top 6, bottom 5, left 6, right 6 from the line's inner edge: 6 + 18 + 6 = 30 at Noto Sans 10 (qheaderview.cpp QHeaderView::sectionSizeFromContents at qtbase v6.10.1; breezestyle.cpp headerSectionSizeFromContents, drawHeaderSectionControl, breezemetrics.h Header_MarginWidth 6 at breeze v6.8.4); measured 2026-12-15 on the same sheet: box 30 high, line row #d1d2d2 / #535558; the preset's line #232629 / #fcfcfc at 0.2 (0x33) over the header's fill #fcfcfc / #292c30 gives (208.6, 209.2, 209.8) / (83.2, 85.6, 88.8), within one 8-bit step (computed)"
+
+# kde-more.md section 24, the measuring batch of 2026-12-23 (K279 to K347): the rows whose verdict says WRONG or
+# UNSTATED, and K341's KDE defect
+
+[[not_taken]]
+row = "KDE K288"
+reason = "no field: a disabled view acting as an enabled one when its current row is removed (the successor made current, selected and scrolled into view) is behaviour, the connectors' (triage §2.7)"
+
+[[not_taken]]
+row = "KDE K289"
+reason = "no field: the current item and its selection following their item through a sort or a reorder, with no scroll, is behaviour, each connector's by its own channel (triage §2.3)"
+
+[[not_taken]]
+row = "KDE K293"
+reason = "no field: with the view focused and no item current, which keys make the first enabled row current and selected, and that a right or middle press acts as a left one, are behaviour, the connectors' (triage §2.4)"
+
+[[not_taken]]
+row = "KDE K294"
+reason = "no field: Control with an arrow, Home or End selecting the cell it reaches in a table that selects single cells is behaviour, the connectors' (triage §2.5)"
+
+[[not_taken]]
+row = "KDE K295"
+reason = "no field: a view of no rows passing Tab on is behaviour, the connectors' (triage §2.6)"
+
+[[not_taken]]
+row = "KDE K298"
+reason = "no field: where the view scrolls when the current row is removed outside it (one formula above and below the view) is behaviour, the connectors' (triage §2.1)"
+
+[[not_taken]]
+row = "KDE K301"
+reason = "no field: a key that cannot move leaving the page list's row current and unselected, the page unchanged, is behaviour, the connectors' (triage §1)"
+
+[[not_taken]]
+row = "KDE K314"
+reason = "no field: the item's icon is an argument, not a value of the theme: ComboBoxWidget::edit_height_for and height_for take the content's height, the taller of the label's line and the icon (36 with a 22 px icon at 9 to 12 pt, held by the test a_combo_box_grows_with_the_font_as_k254); the editable box's height at the body font is the entry KDE K254, the plain box's least height the entry KDE U80"
+
+[[not_taken]]
+row = "KDE K321"
+reason = "no value of kde-breeze: the line metrics of a system face with embedded bitmaps are the KDE reader's rule on the face it reads (the KDE reader), not a value of the preset, whose own faces are Noto Sans and Hack (triage §2.11); the kinds that stay refused are limits row L-3"
+
+[[not_taken]]
+row = "KDE K325"
+reason = "no field: where a centred text starts across, box x + floor((W x 64 - A) / 2) / 64, is a rule computed from the font and the box, not a value of the theme; triage §2.15 puts it in the core beside the width rules after probe P3, and where a toolkit rounds the pen below the widget in limits row L-5"
+
+[[entry]]
+row = "KDE K333"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "input.helper_text(NONE).size_px"
+value = 13.0
+source = "kde-more.md K333 (measured 2026-12-23): FormTextFieldDelegate's description drawn in the body font, Noto Sans 10 pt, the whole-pixel size 13 (kde.md D37)"
+
+[[entry]]
+row = "KDE K333"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "input.helper_text(NONE).size_px"
+value = 13.0
+source = "kde-more.md K333 (measured 2026-12-23): FormTextFieldDelegate's description drawn in the body font, Noto Sans 10 pt, the whole-pixel size 13 (kde.md D37)"
+
+[[entry]]
+row = "KDE K333"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "input.helper_text(NONE).line_height"
+value = 18.0
+source = "kde-more.md K333 (measured 2026-12-23): the description's line is the body's, 18 at 10 pt (kde.md D37), with no leading (K324: Qt Quick's Text takes none)"
+
+[[entry]]
+row = "KDE K333"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "input.helper_text(NONE).line_height"
+value = 18.0
+source = "kde-more.md K333 (measured 2026-12-23): the description's line is the body's, 18 at 10 pt (kde.md D37), with no leading (K324: Qt Quick's Text takes none)"
+
+[[not_taken]]
+row = "KDE K333"
+reason = "partly: text_area.helper_text's font is not measured (K333 measured FormTextFieldDelegate alone, not FormTextAreaDelegate; probe P6), so it stays unstated; the colour is the entries KDE K229"
+
+[[not_taken]]
+row = "KDE K341"
+reason = "partly: the focus line past an elided label, under the close button and into the next tab, is a KDE defect, not copied (D3, as K265's; triage §2.18, limits row L-6): the line spans the text that is drawn; the line's width under a label that fits is the entries KDE K164"
