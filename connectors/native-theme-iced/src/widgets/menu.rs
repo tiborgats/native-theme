@@ -4,12 +4,14 @@
 //! panel. The rows, separators and headings are the crate's own: each row
 //! draws `menu.item`, `menu.item_label`, `menu.shortcut`, `menu.icon` and
 //! `menu.submenu_arrow` in its state (at rest, hovered, pressed, disabled),
-//! a check box or radio button where it is checkable, and the last entry of
-//! a whole menu paints the panel's shadow (spec I9).
+//! a check box or radio button where it is checkable, and the first entry
+//! drawn of a menu paints the panel, its shadow with it (spec I9).
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::marker::PhantomData;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Duration;
 
 use iced_aw::menu::{Item, Menu, MenuBar};
@@ -18,8 +20,12 @@ use iced_core::text::{self, Paragraph as _};
 use iced_core::time::Instant;
 use iced_core::widget::{self, Tree, tree};
 use iced_core::{
-    Clipboard, Color, Element, Event, Length, Padding, Pixels, Point, Rectangle, Shell, Size,
-    Theme, Vector, Widget, alignment, image, mouse, overlay, renderer, svg, touch, window,
+    Background, Border, Clipboard, Color, Element, Event, Length, Padding, Pixels, Point,
+    Rectangle, Shell, Size, Theme, Vector, Widget, alignment, image, keyboard, mouse, overlay,
+    renderer, svg, touch, window,
+};
+use native_theme::fonts::{
+    MnemonicAction, MnemonicItem, MnemonicKey, MnemonicLineHost, QtMnemonicLine,
 };
 use native_theme::{
     Corners, Direction, IconStated, MenuCheckStyle, PartStated, PartStyle, ResolvedTheme,
@@ -34,7 +40,7 @@ use super::mark::{MarkPaint, Turn, Written};
 use super::scroll::reaches_disabled;
 use super::text_field::{state_mut, state_of};
 use crate::opacity::ink;
-use crate::paint::{Look, paint_part};
+use crate::paint::{Look, PenAt, paint_part, pen_drawn};
 use crate::toolkit::styles::in_state;
 use crate::{Mapped, padding_of, radius_of, state_fill_of, state_text_color_of, text_color_of};
 
@@ -95,6 +101,7 @@ enum Kind<'a, Message, Renderer> {
 
 struct Row<'a, Message, Renderer> {
     label: String,
+    marks: Option<Marks>,
     icon: Option<Icon>,
     shortcut: Option<String>,
     check: Option<CheckKind>,
@@ -102,7 +109,53 @@ struct Row<'a, Message, Renderer> {
     submenu: Vec<Entry<'a, Message, Renderer>>,
 }
 
+/// What a label read as KDE's Qt reads it marks ([`Entry::mnemonic`],
+/// [`mnemonic_bar`]): its key, the byte ranges of the characters it
+/// underlines in the text it shows, and the pieces Qt draws that text in
+/// while the line shows, `None` where it marks several, whose pieces were
+/// not measured (`native_theme::fonts`, kde-more.md K599 to K602, K637).
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Marks {
+    key: Option<char>,
+    lines: Vec<std::ops::Range<usize>>,
+    pieces: Option<Vec<std::ops::Range<usize>>>,
+}
+
+impl Marks {
+    /// The text `label` shows and what it marks.
+    fn read(label: &str) -> (String, Self) {
+        use native_theme::fonts;
+        (
+            fonts::qt_strip_mnemonics(label).into_owned(),
+            Self {
+                key: fonts::qt_mnemonic(label).map(|(key, _)| key),
+                lines: fonts::qt_mnemonic_underlines(label),
+                pieces: fonts::qt_mnemonic_pieces(label),
+            },
+        )
+    }
+}
+
 impl<Message, Renderer> Entry<'_, Message, Renderer> {
+    /// A row showing `label` read as KDE's Qt reads a label with
+    /// mnemonics, as [`Self::new`] otherwise: `&x` marks x, the first mark
+    /// its key, and `&&` is a literal `&`; the marks are not shown
+    /// (kde-more.md K257, K599 to K602). Where the theme states a mnemonic
+    /// mode (`typography.mnemonic_underline`) the marked characters are
+    /// underlined as it says and, in a [`mnemonic_bar`]'s or a [`bar`]'s
+    /// open menu, the key triggers the row, or opens its submenu with the
+    /// submenu's first row current (K580, K591, K642); where it states
+    /// none, no line shows and no key reacts.
+    #[must_use]
+    pub fn mnemonic(r: &ResolvedTheme, label: &str) -> Self {
+        let (shown, marks) = Marks::read(label);
+        let mut entry = Self::new(r, &shown);
+        if let Kind::Row(row) = &mut entry.kind {
+            row.marks = Some(marks);
+        }
+        entry
+    }
+
     /// A row showing `label` on one line, for a menu of the theme `_r`
     /// ([`panel`] reads the theme): disabled until
     /// [`Self::on_press_maybe`] gives it a message or [`Self::submenu`] a
@@ -112,6 +165,7 @@ impl<Message, Renderer> Entry<'_, Message, Renderer> {
         Self {
             kind: Kind::Row(Row {
                 label: label.to_owned(),
+                marks: None,
                 icon: None,
                 shortcut: None,
                 check: None,
@@ -292,6 +346,34 @@ impl TextLook {
         .min_width()
     }
 
+    /// The middle [`Self::draw`] centres the label on so that it stands
+    /// where KDE's Qt lays a menu entry's: Breeze centres the text line in
+    /// the entry inside its padding by whole pixels, the odd pixel above
+    /// the line in the room the stated paddings leave (kde-more.md K181),
+    /// and `qt_format_text` lays the line box in that line, its offset cut
+    /// to 1/64 px, the unrounded baseline the line box's top plus the
+    /// face's ascent (K188, K173, `fonts::qt_line_ascent`): the ascent being
+    /// whole 1/64 px, that is half the line plus `centre_baseline` below the
+    /// line's top, cut to 1/64 px. QU's entries
+    /// (`native-theme/tests/fixtures/qt-mnemonic-line.txt`) have their
+    /// baselines so: Noto Sans 13 px 14.046875 below the line's top
+    /// (20675/64 in its window), 12 px 13.140625, 15 px 16.3125. `top` is
+    /// the top of the room the entry's stated paddings leave, `room` its
+    /// height. `None` where the style states no baseline: the label is then
+    /// centred in the entry.
+    fn entry_middle<Renderer: text::Renderer>(
+        &self,
+        renderer: &Renderer,
+        top: f32,
+        room: f32,
+    ) -> Option<f32> {
+        let below = self.baseline?.below_middle();
+        let line = self.line(self.size(renderer));
+        let line_top = top + ((room - line) / 2.0).ceil();
+        let baseline = line_top + ((line / 2.0 + below) * 64.0).floor() / 64.0;
+        Some(baseline - below)
+    }
+
     /// `content` on one line centred on `at.y`, from `at.x`.
     fn draw<Renderer: text::Renderer<Font = iced_core::Font>>(
         &self,
@@ -321,6 +403,400 @@ impl TextLook {
             clip,
         );
     }
+
+    /// `content`, which `marks` marks, laid out as [`Self::draw`] lays it
+    /// from `at.x` and placed in that room by `place`; with its marked
+    /// characters underlined where `line` names the label's host
+    /// ([`Self::underline`]). While the line shows Qt draws the
+    /// text in the pieces [`Marks::pieces`] holds, each shaped by itself,
+    /// wider than the unsplit text where the mark breaks a kerned pair
+    /// (kde-more.md K637, K638): a label aligned to its start keeps the
+    /// start, one aligned to its end the end, and a centred one is centred
+    /// on the drawn width (K638: `&Tools` 0.45 further left). A text whose
+    /// first strong letter is written right to left lays its pieces from
+    /// the right (K640); the line lies under the marked piece where KDE's
+    /// Qt lays it ([`Self::underline`]: K667 to K671), cut at the label's
+    /// rect where the pieces are drawn wider than it (K670). A
+    /// label marking several characters, whose pieces were not measured,
+    /// is drawn unsplit, each marked character underlined where the unsplit
+    /// text lays it.
+    #[allow(clippy::too_many_arguments)]
+    fn draw_marked<Renderer: text::Renderer<Font = iced_core::Font>>(
+        &self,
+        renderer: &mut Renderer,
+        (content, marks): (&str, &Marks),
+        line: Option<MnemonicLineHost>,
+        at: Point,
+        place: Place,
+        color: Color,
+        clip: Rectangle,
+    ) {
+        let backwards = content
+            .chars()
+            .find(|c| c.is_alphabetic())
+            .is_some_and(right_to_left);
+        let pieces = match &marks.pieces {
+            Some(pieces) if line.is_some() => pieces,
+            _ => {
+                self.draw(renderer, content, at, color, clip);
+                if let Some(host) = line {
+                    let whole = if backwards {
+                        self.width(renderer, content)
+                    } else {
+                        0.0
+                    };
+                    for marked in &marks.lines {
+                        let before = content.get(..marked.start).unwrap_or_default();
+                        let through = content.get(..marked.end).unwrap_or_default();
+                        let [start, end] = [before, through].map(|text| self.width(renderer, text));
+                        let (from, to) = if backwards {
+                            (at.x + whole - end, at.x + whole - start)
+                        } else {
+                            (at.x + start, at.x + end)
+                        };
+                        let text = content.get(marked.clone()).unwrap_or_default();
+                        let under = Under {
+                            text,
+                            pen: (from, to),
+                            middle: at.y,
+                            host,
+                            label: None,
+                        };
+                        self.underline(renderer, under, color, clip);
+                    }
+                }
+                return;
+            }
+        };
+        let widths: Vec<f32> = pieces
+            .iter()
+            .map(|piece| self.width(renderer, content.get(piece.clone()).unwrap_or_default()))
+            .collect();
+        let drawn: f32 = widths.iter().sum();
+        let unsplit = self.width(renderer, content);
+        // Where the mark kerns, the pieces drawn wider than the unsplit
+        // label by more than the float noise of summing (core's
+        // `fonts::qt_mark_kerns`: half a font unit), Qt cuts the line at the
+        // label's rect (K670): a title's at its left edge, an entry's at its
+        // right, its laid-out width rounded up to a whole pixel, as a title's
+        // content rect ends; an entry aligned to its right end was not
+        // measured.
+        let kerns = line.is_some() && {
+            let size = self.size(renderer);
+            let (height, font) = (self.line(size), self.font(renderer));
+            let key = Found::key(content, font, &[size, height, drawn, unsplit]);
+            let kerns = found(&KERNS, key, || {
+                let paragraph =
+                    Renderer::Paragraph::with_text(line_text(content, size, height, font));
+                super::drop_down::bounding::mark_kerns(&paragraph, drawn, unsplit)
+            });
+            kerns == Some(true)
+        };
+        let label = kerns
+            .then_some(match place {
+                Place::Centre => Some((at.x, at.x + unsplit.ceil())),
+                Place::Start => Some((at.x, at.x + unsplit.ceil())),
+                Place::End => None,
+            })
+            .flatten();
+        let mut x = place.start(at.x, unsplit, drawn);
+        let mut order: Vec<usize> = (0..pieces.len()).collect();
+        if backwards {
+            order.reverse();
+        }
+        for index in order {
+            let (Some(piece), Some(width)) = (pieces.get(index), widths.get(index)) else {
+                continue;
+            };
+            let text = content.get(piece.clone()).unwrap_or_default();
+            self.draw(renderer, text, Point::new(x, at.y), color, clip);
+            if let (Some(host), true) = (line, marks.lines.first() == Some(piece)) {
+                let under = Under {
+                    text,
+                    pen: (x, x + width),
+                    middle: at.y,
+                    host,
+                    label,
+                };
+                self.underline(renderer, under, color, clip);
+            }
+            x += width;
+        }
+    }
+
+    /// A mnemonic's line under the marked piece `under` describes, in
+    /// `color`: where KDE's Qt draws it ([`qt_line_of`]) where the theme
+    /// states the label's baseline and the face can be read; else from the
+    /// whole pixel the piece's start lies in to the one its end lies in
+    /// (kde-more.md K639), one pixel high where iced's own underline lies
+    /// (iced_widget 0.14.2 `src/text/rich.rs`, `draw`: the line's top a
+    /// size and half the leading below the line box's top, less 0.08 of the
+    /// size), on the whole pixel row nearest it, the model stating no place
+    /// for it without the baseline.
+    fn underline<Renderer: text::Renderer<Font = iced_core::Font>>(
+        &self,
+        renderer: &mut Renderer,
+        under: Under<'_>,
+        color: Color,
+        clip: Rectangle,
+    ) {
+        if let Some((line, scale)) = self.qt_line_of(renderer, &under) {
+            draw_qt_line(renderer, (line, scale), color, clip);
+            return;
+        }
+        let Under {
+            pen: (from, to),
+            middle: centre,
+            ..
+        } = under;
+        let size = self.size(renderer);
+        let line = self.line(size);
+        let top = line_top(self.baseline, centre, line) + size + (line - size) / 2.0 - size * 0.08;
+        let scale = crate::scale::stated();
+        let whole = |x: f32| scale.map_or(x.floor(), |scale| (x * scale).floor() / scale);
+        let row = |y: f32| scale.map_or(y.round(), |scale| (y * scale).round() / scale);
+        let (from, to, top) = (whole(from), whole(to), row(top));
+        let bounds = Rectangle {
+            x: from,
+            y: top,
+            width: (to - from).max(0.0),
+            height: 1.0,
+        };
+        renderer.with_layer(clip, |renderer| {
+            renderer.fill_quad(
+                renderer::Quad {
+                    bounds,
+                    ..renderer::Quad::default()
+                },
+                color,
+            );
+        });
+    }
+
+    /// Where KDE's Qt draws the line `under` describes
+    /// ([`native_theme::fonts::qt_mnemonic_line`], kde-more.md K667 to
+    /// K673), and the scale it is drawn at: in the face iced draws the
+    /// marked piece in, at its size, on the label's unrounded baseline (the
+    /// middle less a scroll area's offset plus the style's
+    /// `centre_baseline`), at the scale a [`crate::window_scale`] states,
+    /// cut to the label's rect where the mark kerns (K670; a cut of a kind
+    /// that was not measured leaves the line whole). `None` where the theme
+    /// states no baseline, no scale is stated, the face cannot be read, or
+    /// the core gives none. Found once for a piece at a place
+    /// ([`found`]), not shaped and read again at every frame.
+    fn qt_line_of<Renderer: text::Renderer<Font = iced_core::Font>>(
+        &self,
+        renderer: &Renderer,
+        under: &Under<'_>,
+    ) -> Option<(QtMnemonicLine, f32)> {
+        let baseline = self.baseline?;
+        let scale = crate::scale::stated()?;
+        let size = self.size(renderer);
+        let (height, font) = (self.line(size), self.font(renderer));
+        let at = under.middle - crate::scale::scrolled() + baseline.below_middle();
+        let (from, to) = under.pen;
+        let (start, end) = under.label.unwrap_or((f32::NAN, f32::NAN));
+        let figures = [size, height, scale, at, from, to, start, end];
+        let mut key = Found::key(under.text, font, &figures);
+        key.host = Some(under.host);
+        let line = found(&LINES, key, || {
+            let paragraph =
+                Renderer::Paragraph::with_text(line_text(under.text, size, height, font));
+            let line = super::drop_down::bounding::mnemonic_line(
+                &paragraph,
+                scale,
+                under.host,
+                at,
+                from..to,
+            )?;
+            Some(match under.label {
+                Some((start, end)) => line
+                    .cut_to_label(start * scale, end * scale)
+                    .unwrap_or(line),
+                None => line,
+            })
+        })?;
+        Some((line, scale))
+    }
+}
+
+/// What decides what [`found`] keeps: a text, its font, the figures it was
+/// found from, as their bits, the label's host where it matters, and the
+/// fonts loaded then.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct Found {
+    text: String,
+    font: iced_core::Font,
+    figures: Vec<u32>,
+    host: Option<MnemonicLineHost>,
+    fonts: super::drop_down::bounding::Fonts,
+}
+
+impl Found {
+    /// The key of `text` in `font` from `figures`, no host.
+    fn key(text: &str, font: iced_core::Font, figures: &[f32]) -> Self {
+        Self {
+            text: text.to_owned(),
+            font,
+            figures: figures.iter().map(|figure| figure.to_bits()).collect(),
+            host: None,
+            fonts: super::drop_down::bounding::fonts_loaded(),
+        }
+    }
+}
+
+/// How many results each of [`found`]'s stores holds before it starts
+/// anew: what a window's open menus and bar show at once and then some.
+const FOUND_KEPT: usize = 256;
+
+thread_local! {
+    /// The mnemonic lines [`TextLook::qt_line_of`] found.
+    static LINES: RefCell<HashMap<Found, Option<QtMnemonicLine>>> =
+        RefCell::new(HashMap::new());
+    /// Whether a marked label's mark kerns, as [`TextLook::draw_marked`]
+    /// found it.
+    static KERNS: RefCell<HashMap<Found, Option<bool>>> = RefCell::new(HashMap::new());
+}
+
+/// What `store` holds for `key`, else what `find` finds, kept there: a
+/// piece is shaped and its face read once, not at every frame. A store
+/// that holds [`FOUND_KEPT`] results is emptied first.
+fn found<T: Clone + 'static>(
+    store: &'static std::thread::LocalKey<RefCell<HashMap<Found, T>>>,
+    key: Found,
+    find: impl FnOnce() -> T,
+) -> T {
+    let kept = store
+        .try_with(|store| store.try_borrow().ok()?.get(&key).cloned())
+        .ok()
+        .flatten();
+    if let Some(kept) = kept {
+        return kept;
+    }
+    let value = find();
+    let _ = store.try_with(|store| {
+        if let Ok(mut store) = store.try_borrow_mut() {
+            if store.len() >= FOUND_KEPT {
+                store.clear();
+            }
+            store.insert(key, value.clone());
+        }
+    });
+    value
+}
+
+/// A marked piece a mnemonic's line lies under ([`TextLook::underline`]).
+struct Under<'a> {
+    /// The piece's text.
+    text: &'a str,
+    /// The pen's start and end of the piece, in logical pixels.
+    pen: (f32, f32),
+    /// The middle of the label's line the text is centred on.
+    middle: f32,
+    /// What the label belongs to.
+    host: MnemonicLineHost,
+    /// The label's rect, left and right, where the pieces are drawn wider
+    /// than it and Qt's cut of the line is measured.
+    label: Option<(f32, f32)>,
+}
+
+/// Draws `line` ([`TextLook::qt_line_of`]) at `scale` in `color`: an
+/// antialiased band row by row over every column it overlaps, each device
+/// row in `color` at the band's cover of it; else solid on the rows and
+/// columns Qt paints. A scroll area's offset is added back.
+fn draw_qt_line<Renderer: iced_core::Renderer>(
+    renderer: &mut Renderer,
+    (line, scale): (QtMnemonicLine, f32),
+    color: Color,
+    clip: Rectangle,
+) {
+    let scrolled = crate::scale::scrolled();
+    let quad = |left: f32, top: f32, width: f32, height: f32| renderer::Quad {
+        bounds: Rectangle {
+            x: left / scale,
+            y: top / scale + scrolled,
+            width: width / scale,
+            height: height / scale,
+        },
+        ..renderer::Quad::default()
+    };
+    let mut quads = Vec::new();
+    if line.antialiased {
+        let (left, right) = (line.left.floor(), line.right.ceil());
+        let bottom = line.top + line.height;
+        // Whole rows counted apart from the band's `f32`s, which a row far
+        // down a long view could no longer step by one.
+        for row in (line.top.floor() as i64)..(bottom.ceil() as i64) {
+            let row = row as f32;
+            let cover = (row + 1.0).min(bottom) - row.max(line.top);
+            if cover > 0.0 {
+                quads.push((quad(left, row, right - left, 1.0), color.scale_alpha(cover)));
+            }
+        }
+    } else if let (Some(rows), Some(columns)) = (
+        line.aliased_rows(),
+        line.aliased_columns().or_else(|| certain_columns(&line)),
+    ) {
+        let (top, left) = (rows.start as f32, columns.start as f32);
+        let high = rows.end as f32 - top;
+        let wide = columns.end as f32 - left;
+        if high > 0.0 && wide > 0.0 {
+            quads.push((quad(left, top, wide, high), color));
+        }
+    }
+    renderer.with_layer(clip, |renderer| {
+        for (quad, color) in quads {
+            renderer.fill_quad(quad, color);
+        }
+    });
+}
+
+/// The device columns an aliased `line` is painted on with certainty where
+/// core leaves its columns open (`QtMnemonicLine::aliased_columns`: its left
+/// edge on a half pixel, the line thicker than a pixel, K669): by core's own
+/// rule, those whose centre lies right of the left edge and not right of
+/// the right, which leaves out the column the left edge halves, the one
+/// K669 saw both painted and not.
+fn certain_columns(line: &QtMnemonicLine) -> Option<std::ops::Range<i64>> {
+    let column = |edge: f32| {
+        let floor = (f64::from(edge) - 0.5).floor();
+        (floor.is_finite() && floor.abs() < f64::from(i32::MAX))
+            .then(|| (floor as i64).checked_add(1))
+            .flatten()
+    };
+    let (first, end) = (column(line.left)?, column(line.right)?);
+    (!line.antialiased && first < end).then_some(first..end)
+}
+
+/// Where a marked label drawn in pieces lies in the room its unsplit text
+/// is laid out in ([`TextLook::draw_marked`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Place {
+    /// Aligned to its start on the left: it keeps its left edge.
+    Start,
+    /// Aligned to its start on the right: it keeps its right edge.
+    End,
+    /// Centred: on the width it is drawn at (K638).
+    Centre,
+}
+
+impl Place {
+    /// Where pieces drawn `drawn` wide start in the room from `x` that the
+    /// unsplit text, `unsplit` wide, is laid out in.
+    fn start(self, x: f32, unsplit: f32, drawn: f32) -> f32 {
+        match self {
+            Self::Start => x,
+            Self::End => x + unsplit - drawn,
+            Self::Centre => x - (drawn - unsplit) / 2.0,
+        }
+    }
+}
+
+/// Whether `c` is a letter written right to left: Hebrew's and Arabic's
+/// blocks and their presentation forms (Unicode's blocks U+0590 to U+08FF,
+/// U+FB1D to U+FDFF, U+FE70 to U+FEFF).
+fn right_to_left(c: char) -> bool {
+    matches!(c, '\u{0590}'..='\u{08FF}' | '\u{FB1D}'..='\u{FDFF}' | '\u{FE70}'..='\u{FEFF}')
 }
 
 /// A row's states, by index: at rest, hovered, pressed (asked alone: a
@@ -374,13 +850,25 @@ pub(crate) struct MenuLook {
     pub(crate) vertical: [f32; 2],
     separator: SeparatorLook,
     section: SectionLook,
-    /// The panel's shadows and corners alone, which the last entry of a
-    /// whole menu paints; `None` where the theme states no shadow.
+    /// The panel's shadows and corners alone, which the panel is painted
+    /// with ([`paint_panel`]); `None` where the theme states no shadow.
     shadow: Option<Look>,
+    /// How far inside the panel's edge its line's centre lies, where the
+    /// theme states it (`PartStyle::stroke_inset`).
+    panel_inset: Option<f32>,
+    /// What `iced_aw`'s style reads from the theme: a menu paints its
+    /// panel's fill and line as that style gives them ([`paint_panel`]).
+    source: crate::toolkit::styles::aw::MenuSource,
     submenu_offset: Option<[f32; 2]>,
     /// The context's direction is right to left: a row's parts stand from
     /// its right edge, and a bar's first title is at its right.
     rtl: bool,
+    /// When a mnemonic's line shows, `typography.mnemonic_underline`;
+    /// mnemonics take no key where unstated.
+    mnemonic: Option<native_theme::MnemonicUnderline>,
+    /// `layout.popup_placement`: how a menu, a window of its own, is put on
+    /// the device grid ([`crate::scale::on_window`]).
+    popup_placement: Option<native_theme::PopupPlacement>,
 }
 
 /// A separator's look: its line's colour and height and its margins, top,
@@ -567,8 +1055,15 @@ pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
         separator,
         section,
         shadow,
+        panel_inset: crate::paint::stroke_inset_of(
+            &m.panel(WidgetState::NONE),
+            "menu.panel(NONE).stroke_inset",
+        )?,
+        source,
         submenu_offset: m.submenu_offset,
         rtl,
+        mnemonic: r.typography.mnemonic_underline,
+        popup_placement: r.layout.popup_placement,
     })
 }
 
@@ -584,7 +1079,8 @@ enum Texts {
 }
 
 /// What the entries of one menu share: what they are, the menu's width,
-/// each entry's height as laid out and its bounds as last drawn.
+/// each entry's height as laid out, and the entry drawn last with how far
+/// the panel laid as a window moved and widened the rows ([`Shift`]).
 struct Shared {
     texts: Vec<Texts>,
     icons: bool,
@@ -592,34 +1088,55 @@ struct Shared {
     submenus: bool,
     width: Option<f32>,
     heights: Vec<f32>,
-    drawn: Vec<Option<Rectangle>>,
+    /// The index of the entry drawn last and the foot of its node: an
+    /// entry that is not the next one, laid out at or below that foot, is
+    /// the first of a frame, as a menu draws its entries top down and one
+    /// after another; so is the next one where a scroll moved the slice
+    /// drawn past the last frame's, as it lies above that foot then.
+    last: Option<(usize, f32)>,
+    /// The rows' move and widening as last drawn, which a press and the
+    /// pointer are tested against; none before a draw.
+    shift: Option<Shift>,
     /// How many menus lie above this one: 0 for a title's.
     depth: usize,
     /// The padding `iced_aw` gives the menu above and below its entries.
     pad: [f32; 2],
+    /// The room above the first entry inside its node
+    /// ([`MenuLook::submenu_top`]).
+    lead: f32,
     /// Where a bar's rows record themselves as drawn, for its wait
     /// ([`Delayed`]), and where the bar records the menu's entries' box.
     spots: Option<Spots>,
 }
 
 /// What a bar's open menus record as they are drawn: each row, each
-/// open menu's entries' box as `iced_aw` laid it out, by depth, which the
-/// first of its entries drawn takes to paint the panel's shadow, each open
-/// menu's panel, by depth, and each entry's item box with its menu's
-/// depth; and what the bar's overlay tells the rows of a press and a
-/// release ([`Delayed`]): which press is the last, whether the button is
-/// still down, the depth of the menu whose row under the pointer acts on
-/// the release being handed on, and whether a row acted on it. And which
-/// row opened each open submenu, by its menu's depth, while the overlay
-/// asks for it ([`Delayed::opener`]), and of the frame being drawn the depth
-/// of the deepest open menu under the pointer and the row whose submenu
-/// waits to close.
+/// open menu's entries' box as `iced_aw` laid it out, by depth, each open
+/// menu's panel as drawn, laid as a window, by depth, and how far that
+/// moved it from where `iced_aw` laid it, whether the menu's panel is
+/// painted yet in the frame, and each entry's item box as laid out and as
+/// drawn, with its menu's depth; and what the bar's overlay tells the rows
+/// of a press and a release ([`Delayed`]): which press is the last, whether
+/// the button is still down, the depth of the menu whose row under the
+/// pointer acts on the release being handed on, and whether a row acted on
+/// it. And which row opened each open submenu, by its menu's depth, while
+/// the overlay asks for it ([`Delayed::opener`]), and of the frame being
+/// drawn the depth of the deepest open menu under the pointer and the row
+/// whose submenu waits to close. And the row the keys made current in each
+/// open menu, by depth, while the keys lead ([`Keyed`]), and the row a key
+/// triggers, by its menu's depth and its index.
 #[derive(Debug, Default)]
 struct Record {
+    /// Whether Alt is held, which shows a mnemonic's line under
+    /// `MnemonicUnderline::WhileAltHeld` (kde-more.md K593).
+    alt: bool,
+    keyed: Option<Vec<Option<usize>>>,
+    trigger: Option<(usize, usize)>,
     rows: Vec<Spot>,
     panels: Vec<Option<Rectangle>>,
     menus: Vec<Option<Rectangle>>,
-    items: Vec<(Rectangle, usize)>,
+    moves: Vec<Option<Shift>>,
+    painted: Vec<bool>,
+    items: Vec<Placed>,
     press: u64,
     down: bool,
     release: Option<usize>,
@@ -632,14 +1149,104 @@ struct Record {
 /// A bar's [`Record`], shared by its menus and its overlay.
 type Spots = Rc<RefCell<Record>>;
 
-/// A row as drawn: its bounds, the depth of its menu, whether it opens
-/// a submenu and whether it publishes a message.
+/// A row as drawn: its bounds as `iced_aw` laid it out, which tells one
+/// row from another and is where `iced_aw` hands the pointer, its box as
+/// drawn, which the pointer is tested against, the depth of its menu,
+/// whether it opens a submenu and whether it publishes a message; and its
+/// index among its menu's entries and whether a key can make it current.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Spot {
     bounds: Rectangle,
+    shown: Rectangle,
     depth: usize,
     submenu: bool,
     acts: bool,
+    index: usize,
+    enabled: bool,
+}
+
+/// An entry's item box as `iced_aw` laid it out and as drawn, and the depth
+/// of its menu.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Placed {
+    laid: Rectangle,
+    shown: Rectangle,
+    depth: usize,
+}
+
+/// How far a menu's panel laid as a window (rule WIN) moved its rows from
+/// where `iced_aw` laid them, and how much wider it drew them, so that they
+/// span the panel inside its side padding and line.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Shift {
+    moved: Vector,
+    wider: f32,
+}
+
+impl Shift {
+    /// The panel `window` as drawn of the panel `panel` laid out.
+    fn of(panel: Rectangle, window: Rectangle) -> Self {
+        Self {
+            moved: Vector::new(window.x - panel.x, window.y - panel.y),
+            wider: window.width - panel.width,
+        }
+    }
+
+    /// `laid`, a box of the menu as laid out, as drawn: moved, and as much
+    /// wider as the panel.
+    fn shown(self, laid: Rectangle) -> Rectangle {
+        Rectangle {
+            x: laid.x + self.moved.x,
+            y: laid.y + self.moved.y,
+            width: laid.width + self.wider,
+            height: laid.height,
+        }
+    }
+}
+
+/// The panel round a menu's entries' box `items`, `pad` above and below
+/// them as `iced_aw` pads it, and that panel as the theme's `placement`
+/// lays a window at the scale stated now ([`crate::scale::on_window`]).
+fn panel_of(
+    items: Rectangle,
+    [above, below]: [f32; 2],
+    placement: Option<native_theme::PopupPlacement>,
+) -> (Rectangle, Rectangle) {
+    let panel = Rectangle {
+        y: items.y - above,
+        height: items.height + above + below,
+        ..items
+    };
+    (
+        panel,
+        crate::scale::on_window(panel, crate::scale::current(), placement),
+    )
+}
+
+/// The panel of a menu of `look` on `window`, its fill and line as
+/// `iced_aw`'s style gives them and the theme's shadow, in a layer cut to
+/// what it paints: a menu reaches out of the viewport `iced_aw` hands its
+/// entries, over the bar.
+fn paint_panel<Renderer: iced_core::Renderer>(
+    renderer: &mut Renderer,
+    theme: &Theme,
+    look: &MenuLook,
+    window: Rectangle,
+) {
+    let style =
+        crate::toolkit::styles::aw::menu_from(&look.source)(theme, iced_aw::style::Status::Active);
+    let shadows = (look.shadow.as_ref()).map_or_else(|| Arc::from([]), Look::shadows);
+    let drawn = Look::of_style(
+        Some(style.menu_background),
+        style.menu_border,
+        shadows,
+        crate::LineAlign::Inside,
+    )
+    .with_inset(look.panel_inset);
+    let reach = crate::paint::painted_bounds(window, &drawn);
+    renderer.with_layer(reach, |renderer| {
+        crate::scale::with_widget(window, || paint_part(renderer, window, &drawn));
+    });
 }
 
 /// Where a row's parts stand, from the item's leading edge.
@@ -661,6 +1268,23 @@ impl MenuLook {
 
     /// The left edge of a part `width` wide that starts `from` the leading
     /// edge of `item`.
+    /// The middle a row's text in `style` is centred on in the row `item`:
+    /// where KDE's Qt lays it between the row's paddings
+    /// ([`TextLook::entry_middle`]) where the style states its baseline,
+    /// else the row's middle.
+    fn text_middle<Renderer: text::Renderer>(
+        &self,
+        renderer: &Renderer,
+        style: &TextLook,
+        item: Rectangle,
+    ) -> f32 {
+        let top = item.y + self.padding.top;
+        let room = item.height - self.padding.top - self.padding.bottom;
+        style
+            .entry_middle(renderer, top, room)
+            .unwrap_or(item.center_y())
+    }
+
     fn part_x(&self, item: Rectangle, from: f32, width: f32) -> f32 {
         if self.rtl {
             item.x + item.width - from - width
@@ -682,6 +1306,19 @@ impl MenuLook {
             Some([_, y]) if y.is_finite() && top + y >= 0.0 => (-y, top + y),
             _ => (top, 0.0),
         }
+    }
+
+    /// The padding `iced_aw` gives a menu `depth` menus below a title's above
+    /// and below its entries, and the room above its first entry inside that
+    /// entry's node ([`Self::submenu_top`]).
+    fn pads(&self, depth: usize) -> ([f32; 2], f32) {
+        let [top, bottom] = self.vertical;
+        let (above, lead) = if depth > 0 {
+            self.submenu_top()
+        } else {
+            (top, 0.0)
+        };
+        ([above, bottom], lead)
     }
 
     /// The row's height for a line `line` tall: `menu.item(NONE)`'s
@@ -825,6 +1462,7 @@ impl MenuLook {
 enum Drawn<Message> {
     Row {
         label: String,
+        marks: Option<Marks>,
         icon: Option<Icon>,
         shortcut: Option<String>,
         check: Option<CheckKind>,
@@ -919,11 +1557,29 @@ impl<Message> EntryWidget<Message> {
         }
     }
 
+    /// `laid`, a box of the menu as laid out, as last drawn ([`Shift`]);
+    /// as laid out before a draw.
+    fn shown(&self, laid: Rectangle) -> Rectangle {
+        match self.shared.borrow().shift {
+            Some(shift) => shift.shown(laid),
+            None => laid,
+        }
+    }
+
+    /// The box of `laid` the pointer an event brings is tested against: as
+    /// laid out in a bar's menu (`in_bar`), whose overlay hands the menus
+    /// the pointer moved back where `iced_aw` laid out what is drawn under
+    /// it ([`Delayed::back`]); as drawn elsewhere ([`Self::shown`]).
+    fn met(&self, laid: Rectangle, in_bar: bool) -> Rectangle {
+        if in_bar { laid } else { self.shown(laid) }
+    }
+
     /// Whether `cursor` is in the menu and off this entry, laid out at
-    /// `bounds`, or the submenu open from it waits to close.
+    /// `bounds`, or the submenu open from it waits to close: the entry and
+    /// the menu as drawn.
     fn elsewhere(&self, bounds: Rectangle, cursor: mouse::Cursor) -> bool {
         let own = self.own(bounds);
-        if cursor.is_over(own) {
+        if cursor.is_over(self.shown(own)) {
             return false;
         }
         let shared = self.shared.borrow();
@@ -939,68 +1595,31 @@ impl<Message> EntryWidget<Message> {
             .split_at_checked(self.index)
             .unwrap_or_default();
         let (above, below) = (heights(above), heights(rest.get(1..).unwrap_or_default()));
-        cursor.is_over(Rectangle {
+        let menu = Rectangle {
             y: own.y - above,
             height: above + own.height + below,
             ..own
-        })
+        };
+        cursor.is_over(shared.shift.map_or(menu, |shift| shift.shown(menu)))
     }
 
-    /// The panel's shadow round the whole menu, in a layer of its own.
-    /// In a bar's menu the first entry drawn paints it round the panel the
-    /// bar's overlay read from `iced_aw`'s layout ([`Record`]), sliced and
-    /// scrolled too. A menu of [`panel`] in an application's bar, which
-    /// knows no more than its entries, has its last entry paint it where
-    /// every entry was drawn whole at its place: a menu `iced_aw` cuts to
-    /// a slice draws none there.
-    fn paint_shadow<Renderer: iced_core::Renderer>(
-        &self,
-        renderer: &mut Renderer,
-        viewport: &Rectangle,
-    ) {
-        let Some(look) = &self.look.shadow else {
-            return;
-        };
+    /// The panel and the panel as drawn, laid as a window, of the menu of
+    /// [`panel`] in an application's bar, from this entry laid out at
+    /// `bounds`: that menu knows its entries alone, so its box is the
+    /// entries' heights above and below this one, whichever of them
+    /// `iced_aw` draws of a menu it cuts to a slice, padded as `iced_aw`
+    /// pads it.
+    fn own_panel(&self, bounds: Rectangle) -> (Rectangle, Rectangle) {
         let shared = self.shared.borrow();
-        if let Some(spots) = &shared.spots {
-            let items = spots
-                .borrow_mut()
-                .panels
-                .get_mut(shared.depth)
-                .and_then(Option::take);
-            if let Some(items) = items {
-                let [above, below] = shared.pad;
-                let panel = Rectangle {
-                    y: items.y - above,
-                    height: items.height + above + below,
-                    ..items
-                };
-                renderer.with_layer(*viewport, |renderer| paint_part(renderer, panel, look));
-            }
-            return;
-        }
-        if self.index != shared.texts.len().saturating_sub(1) {
-            return;
-        }
-        let Some(Some(first)) = shared.drawn.first() else {
-            return;
+        let sum = |entries: &[f32]| -> f32 { entries.iter().sum() };
+        let above = sum(shared.heights.get(..self.index).unwrap_or_default());
+        let own = self.own(bounds);
+        let items = Rectangle {
+            y: own.y - shared.lead - above,
+            height: shared.lead + sum(&shared.heights),
+            ..bounds
         };
-        let mut expected = 0.0;
-        for (drawn, height) in shared.drawn.iter().zip(&shared.heights) {
-            match drawn {
-                Some(drawn) if (drawn.y - (first.y + expected)).abs() <= 0.5 => {}
-                _ => return,
-            }
-            expected += height;
-        }
-        let [above, below] = self.look.vertical;
-        let panel = Rectangle {
-            x: first.x - self.look.inset[0],
-            y: first.y - above,
-            width: first.width + self.look.inset[0] + self.look.inset[1],
-            height: expected + above + below,
-        };
-        renderer.with_layer(*viewport, |renderer| paint_part(renderer, panel, look));
+        panel_of(items, shared.pad, self.look.popup_placement)
     }
 
     /// A separator's line in its item's box `item`: inside its margins,
@@ -1055,7 +1674,7 @@ impl<Message> EntryWidget<Message> {
             (
                 Rectangle {
                     x,
-                    y: item.center_y() - line / 2.0,
+                    y: look.text_middle(renderer, style, item) - line / 2.0,
                     width: style.width(renderer, content),
                     height: line,
                 },
@@ -1089,6 +1708,7 @@ impl<Message> EntryWidget<Message> {
     {
         let Drawn::Row {
             label,
+            marks,
             icon,
             shortcut,
             check,
@@ -1101,7 +1721,8 @@ impl<Message> EntryWidget<Message> {
         let look = &*self.look;
         let clip = viewport.intersection(&item).unwrap_or(item);
         if let Some(part) = look.rows.get(i) {
-            paint_part(renderer, item, part);
+            // QMenu clips each item's painting to its rect.
+            crate::scale::with_widget(item, || paint_part(renderer, item, part));
         }
         let pick = |colors: &[Option<Color>; 4]| colors.get(i).copied().flatten();
         let color = pick(&look.labels).map_or(text_color, ink);
@@ -1172,18 +1793,26 @@ impl<Message> EntryWidget<Message> {
         } else {
             0.0
         };
-        look.label.draw(
-            renderer,
-            label,
-            Point::new(look.part_x(item, columns.text, width), centre),
-            color,
-            clip,
-        );
+        let [label_middle, shortcut_middle] =
+            [&look.label, &look.shortcut].map(|text| look.text_middle(renderer, text, item));
+        let at = Point::new(look.part_x(item, columns.text, width), label_middle);
+        match marks {
+            Some(marks) => {
+                let alt =
+                    (self.shared.borrow().spots.as_ref()).is_some_and(|spots| spots.borrow().alt);
+                let line = native_theme::fonts::mnemonic_line_shown(look.mnemonic, alt);
+                let place = if look.rtl { Place::End } else { Place::Start };
+                let line = line.then_some(MnemonicLineHost::MenuEntry);
+                look.label
+                    .draw_marked(renderer, (label, marks), line, at, place, color, clip);
+            }
+            None => look.label.draw(renderer, label, at, color, clip),
+        }
         if let Some(shortcut) = shortcut {
             look.shortcut.draw(
                 renderer,
                 shortcut,
-                Point::new(self.shortcut_x(renderer, item, shortcut), centre),
+                Point::new(self.shortcut_x(renderer, item, shortcut), shortcut_middle),
                 pick(&look.shortcuts).map_or(color, ink),
                 clip,
             );
@@ -1326,11 +1955,35 @@ where
         let Some(state) = state_mut::<RowState>(tree) else {
             return;
         };
-        let over = cursor.is_over(bounds);
+        // A key triggers this row ([`Delayed::key`]) on the redraw the bar's
+        // overlay hands every open menu's rows.
+        if let Some(spots) = &spots {
+            let fired = {
+                let mut record = spots.borrow_mut();
+                let fired = record.trigger == Some((depth, self.index));
+                if fired {
+                    record.trigger = None;
+                }
+                fired
+            };
+            if fired {
+                if enabled && let Some(message) = on_press {
+                    shell.publish(message.clone());
+                    spots.borrow_mut().acted = true;
+                }
+                return;
+            }
+        }
+        // `iced_aw` hands a redraw of the row whose submenu is open the
+        // pointer at that row's centre as it laid the row out; a bar hands
+        // its menus the pointer where the row drawn under it is laid out
+        // ([`Delayed::back`]), and the menu of [`panel`] in an application's
+        // bar is on a row where the row is drawn.
+        let over = cursor.is_over(self.met(bounds, spots.is_some()));
         if let Some(spots) = &spots
             && let Some(openers) = &mut spots.borrow_mut().openers
         {
-            if over {
+            if cursor.is_over(bounds) {
                 openers.push((depth, self.own(layout.bounds())));
             }
             return;
@@ -1395,54 +2048,89 @@ where
         cursor: mouse::Cursor,
         viewport: &Rectangle,
     ) {
-        let item = self.item(layout.bounds());
-        {
+        // KDE's menu is a window of its own, laid by rule WIN: its panel,
+        // which `iced_aw` paints none of ([`style`]), at the window's box,
+        // painted by the first entry drawn in a frame in a layer of its own,
+        // and each entry in one after it, moved with the panel and as much
+        // wider, as `iced_aw` cuts them to the entries' box. A bar's menu
+        // takes its entries' box from the overlay's layout ([`Record`]), the
+        // menu of [`panel`] in an application's bar from its entries.
+        let laid = layout.bounds();
+        let own_panel = self.own_panel(laid);
+        let placed = {
             let mut shared = self.shared.borrow_mut();
-            if self.index == 0 {
-                shared.drawn.iter_mut().for_each(|drawn| *drawn = None);
-            }
-            if let Some(slot) = shared.drawn.get_mut(self.index) {
-                *slot = Some(item);
-            }
-            if let Some(spots) = &shared.spots {
+            let first_of_own = !shared.last.is_some_and(|(last, foot)| {
+                last.checked_add(1) == Some(self.index) && laid.y > foot - crate::scale::WHOLE
+            });
+            shared.last = Some((self.index, laid.y + laid.height));
+            let spots = shared.spots.clone();
+            let placed = match &spots {
+                Some(spots) => {
+                    let mut record = spots.borrow_mut();
+                    let items = record.panels.get(shared.depth).copied().flatten();
+                    items.map(|items| {
+                        let (panel, window) =
+                            panel_of(items, shared.pad, self.look.popup_placement);
+                        let first = record
+                            .painted
+                            .get_mut(shared.depth)
+                            .is_some_and(|painted| !std::mem::replace(painted, true));
+                        (panel, window, first)
+                    })
+                }
+                None => Some((own_panel.0, own_panel.1, first_of_own)),
+            };
+            let shift = placed.map(|(panel, window, _)| Shift::of(panel, window));
+            shared.shift = shift;
+            let shown = |laid: Rectangle| shift.map_or(laid, |shift| shift.shown(laid));
+            if let Some(spots) = &spots {
                 let mut record = spots.borrow_mut();
                 if let Drawn::Row {
                     submenu, on_press, ..
                 } = &self.drawn
                 {
+                    let own = self.own(laid);
                     record.rows.push(Spot {
-                        bounds: self.own(layout.bounds()),
+                        bounds: own,
+                        shown: shown(own),
                         depth: shared.depth,
                         submenu: *submenu,
                         acts: on_press.is_some() && !*submenu,
+                        index: self.index,
+                        enabled: on_press.is_some() || *submenu,
                     });
                 }
-                record.items.push((item, shared.depth));
-                let [above, below] = shared.pad;
-                let panel = record
-                    .panels
-                    .get(shared.depth)
-                    .copied()
-                    .flatten()
-                    .map(|items| Rectangle {
-                        y: items.y - above,
-                        height: items.height + above + below,
-                        ..items
-                    });
-                if record.menus.len() <= shared.depth {
-                    record.menus.resize(shared.depth.saturating_add(1), None);
-                }
-                if let Some(slot) = record.menus.get_mut(shared.depth)
-                    && slot.is_none()
-                {
-                    *slot = panel;
-                }
+                let item = self.item(laid);
+                record.items.push(Placed {
+                    laid: item,
+                    shown: shown(item),
+                    depth: shared.depth,
+                });
             }
-        }
+            let [above, below] = shared.pad;
+            placed.map(|(panel, window, first)| {
+                let items = Rectangle {
+                    y: panel.y + above,
+                    height: (panel.height - above - below).max(0.0),
+                    ..panel
+                };
+                (Shift::of(panel, window), window, items, first)
+            })
+        };
+        let laid_item = self.item(laid);
+        // The item as drawn, before it is moved with the panel: as much
+        // wider as the panel.
+        let item = match placed {
+            Some((shift, ..)) => Rectangle {
+                width: laid_item.width + shift.wider,
+                ..laid_item
+            },
+            None => laid_item,
+        };
         let look = &*self.look;
         let clip = viewport.intersection(&item).unwrap_or(item);
         let rule = || iced_widget::rule::default(theme).color;
-        match &self.drawn {
+        let content = |renderer: &mut Renderer| match &self.drawn {
             Drawn::Row { .. } => {
                 // A row under a deeper menu that lies over it is not under
                 // the pointer there.
@@ -1456,19 +2144,45 @@ where
                 } else {
                     cursor
                 };
-                if let Some(row) = state_of::<RowState>(tree) {
-                    let elsewhere = self.elsewhere(layout.bounds(), cursor);
-                    let i = self.state(row, cursor.is_over(item), elsewhere);
+                // While the keys lead, the row they made current in each
+                // open menu is the highlighted one, wherever the pointer is,
+                // as `QMenu`'s one current action ([`Keyed`]).
+                let keyed = {
+                    let shared = self.shared.borrow();
+                    let depth = shared.depth;
+                    shared.spots.as_ref().and_then(|spots| {
+                        let record = spots.borrow();
+                        let levels = record.keyed.as_ref()?;
+                        Some(levels.get(depth).copied().flatten() == Some(self.index))
+                    })
+                };
+                if let Some(current) = keyed {
+                    let i = match (self.enabled(), current) {
+                        (false, _) => 3,
+                        (true, true) => 1,
+                        (true, false) => 0,
+                    };
+                    self.draw_row(renderer, i, item, style.text_color, viewport);
+                } else if let Some(row) = state_of::<RowState>(tree) {
+                    let elsewhere = self.elsewhere(laid, cursor);
+                    let over = cursor.is_over(self.shown(laid_item));
+                    let i = self.state(row, over, elsewhere);
                     self.draw_row(renderer, i, item, style.text_color, viewport);
                 }
             }
             Drawn::Separator => {
+                let (bounds, color) = pen_drawn(
+                    self.separator_line(item),
+                    false,
+                    PenAt::Drawn,
+                    look.separator.fill.unwrap_or_else(rule),
+                );
                 renderer.fill_quad(
                     renderer::Quad {
-                        bounds: self.separator_line(item),
+                        bounds,
                         ..renderer::Quad::default()
                     },
-                    ink(look.separator.fill.unwrap_or_else(rule)),
+                    ink(color),
                 );
             }
             Drawn::Section(label) => {
@@ -1488,21 +2202,36 @@ where
                 let from = width + s.gap;
                 let long = (inner.width - from).max(0.0);
                 let line = look.separator.line;
+                let (bounds, color) = pen_drawn(
+                    Rectangle {
+                        x: look.part_x(inner, from, long),
+                        y: centre - line / 2.0,
+                        width: long,
+                        height: line,
+                    },
+                    false,
+                    PenAt::Drawn,
+                    look.separator.fill.unwrap_or_else(rule),
+                );
                 renderer.fill_quad(
                     renderer::Quad {
-                        bounds: Rectangle {
-                            x: look.part_x(inner, from, long),
-                            y: centre - line / 2.0,
-                            width: long,
-                            height: line,
-                        },
+                        bounds,
                         ..renderer::Quad::default()
                     },
-                    ink(look.separator.fill.unwrap_or_else(rule)),
+                    ink(color),
                 );
             }
+        };
+        let Some((shift, window, items, first)) = placed else {
+            content(renderer);
+            return;
+        };
+        if first {
+            paint_panel(renderer, theme, look, window);
         }
-        self.paint_shadow(renderer, viewport);
+        renderer.with_layer(shift.shown(items), |renderer| {
+            renderer.with_translation(shift.moved, content);
+        });
     }
 
     fn mouse_interaction(
@@ -1520,7 +2249,8 @@ where
                 ..
             }
         );
-        if pressable && cursor.is_over(self.item(layout.bounds())) {
+        let in_bar = self.shared.borrow().spots.is_some();
+        if pressable && cursor.is_over(self.met(self.item(layout.bounds()), in_bar)) {
             mouse::Interaction::Pointer
         } else {
             mouse::Interaction::default()
@@ -1562,12 +2292,7 @@ where
         })
     };
     let count = texts.len();
-    let [top, bottom] = look.vertical;
-    let (pad_top, lead) = if depth > 0 {
-        look.submenu_top()
-    } else {
-        (top, 0.0)
-    };
+    let ([pad_top, bottom], lead) = look.pads(depth);
     let shared = Rc::new(RefCell::new(Shared {
         icons: rows().any(|row| row.icon.is_some()),
         checks: rows().any(|row| row.check.is_some()),
@@ -1575,9 +2300,11 @@ where
         texts,
         width: None,
         heights: vec![0.0; count],
-        drawn: vec![None; count],
+        last: None,
+        shift: None,
         depth,
         pad: [pad_top, bottom],
+        lead,
         spots: spots.cloned(),
     }));
     let submenu_offset = look.submenu_offset.map(|[x, _]| x);
@@ -1591,6 +2318,7 @@ where
                     (
                         Drawn::Row {
                             label: row.label,
+                            marks: row.marks,
                             icon: row.icon,
                             shortcut: row.shortcut,
                             check: row.check,
@@ -1661,9 +2389,17 @@ where
 /// padding and line is drawn as that much, since `iced_aw` keeps the first
 /// row no higher than the row that opened it. An application that hangs
 /// the menu under a row of
-/// its own sets [`Menu::offset`] on what it gets. Pair it with [`style`]:
-/// `crate::styles::aw::menu` draws `iced_aw`'s one shadow under the
-/// theme's, which the rows paint.
+/// its own sets [`Menu::offset`] on what it gets. Pair it with [`style`],
+/// under which `iced_aw` paints no panel: the first entry drawn paints it,
+/// its fill, line and shadow, from the entries' heights, and below scale 1
+/// lays it as KDE lays a window, the entries moved with it (rule WIN). The
+/// bar keeps `iced_aw`'s default `DrawPath::FakeHovering`: under
+/// `DrawPath::Backdrop` the panel the first entry paints lies over the
+/// backdrop `iced_aw` draws under the row whose submenu is open. No
+/// entries give no menu (`None`): give such a title `Item::new`, as
+/// `iced_aw` cannot lay out a menu with none (iced_aw 0.14.1
+/// `Menu::layout` indexes its first entry), and [`bar`] opens no menu for
+/// it.
 ///
 /// # Errors
 ///
@@ -1672,7 +2408,7 @@ where
 pub fn panel<'a, Message, Renderer>(
     r: &ResolvedTheme,
     entries: Vec<Entry<'a, Message, Renderer>>,
-) -> Mapped<Menu<'a, Message, Theme, Renderer>>
+) -> Mapped<Option<Menu<'a, Message, Theme, Renderer>>>
 where
     Message: Clone + 'a,
     Renderer: text::Renderer<Font = iced_core::Font>
@@ -1682,12 +2418,13 @@ where
 {
     let look = Rc::new(menu_look(r)?);
     let [top, _] = look.vertical;
-    Ok(menu_of(&look, entries, Some(top), (0, None)))
+    Ok((!entries.is_empty()).then(|| menu_of(&look, entries, Some(top), (0, None))))
 }
 
-/// The `MenuBar` style to pair with [`panel`]: `crate::styles::aw::menu`'s,
-/// without `iced_aw`'s shadow under a panel whose shadow the theme states,
-/// which the rows paint.
+/// The `MenuBar` style to pair with [`panel`]: `crate::styles::aw::menu`'s
+/// with no panel, which the menu's entries paint ([`panel`]): no fill, no
+/// line, and no `iced_aw` shadow under a panel whose shadow the theme
+/// states.
 ///
 /// # Errors
 ///
@@ -1702,7 +2439,14 @@ pub fn style(
     if menu_look(r)?.shadow.is_some() {
         source.shadow = Some(iced_core::Shadow::default());
     }
-    Ok(crate::toolkit::styles::aw::menu_from(&source))
+    let style = crate::toolkit::styles::aw::menu_from(&source);
+    Ok(
+        move |theme: &Theme, status| iced_aw::style::menu_bar::Style {
+            menu_background: Background::Color(Color::TRANSPARENT),
+            menu_border: Border::default(),
+            ..style(theme, status)
+        },
+    )
 }
 
 /// The style of a menu bar's title `index`: no fill at rest, its label
@@ -1798,7 +2542,11 @@ fn title_style(
 /// `iced_aw` keeps its open title to itself, so the bar is wrapped in a
 /// widget that follows it by the bar's own rules and tells the titles
 /// through a cell they share. A click in an open menu on none of its
-/// items closes the menus, as Qt's menu does.
+/// items closes the menus, as Qt's menu does. A title with no entries
+/// opens no menu, which `iced_aw` cannot lay out, and is lit as an open
+/// title until another title's menu opens or, once a menu has opened since
+/// the bar opened, Escape clears the bar, as KDE's (K555 to K557). Escape closes a title's open menu and clears the
+/// bar (K556).
 ///
 /// From right to left the first title is the rightmost and the rows are
 /// mirrored, a submenu's arrow pointing left. `iced_aw` opens a menu and
@@ -1820,13 +2568,88 @@ where
         + image::Renderer<Handle = image::Handle>
         + 'a,
 {
-    bar_recording(r, menus, Spots::default())
+    bar_recording(r, menus, Vec::new(), Spots::default())
 }
 
-/// [`bar`], its open menus recording themselves in `spots`.
+/// A menu bar as [`bar`] makes it, each title shown from a label read as
+/// KDE's Qt reads a label with mnemonics, in `menu.item_label(NONE)`'s
+/// text: `&x` marks x, the first mark its key, and `&&` is a literal `&`;
+/// the marks are not shown (kde-more.md K257, K599 to K602). Its entries
+/// read theirs where [`Entry::mnemonic`] made them.
+///
+/// Where the theme states a mnemonic mode (`typography.mnemonic_underline`:
+/// KDE's `[Style] MnemonicsMode`), the marked characters of the titles and
+/// of the open menus' rows are underlined while Alt is held, always or
+/// never, as it says (K593 to K595), and the keys work under each mode
+/// (K595): Alt and a title's letter opens its menu with its first row
+/// current, titles sharing the letter in turn (K171, K590, K605); in an
+/// open menu a row's letter, with Alt or not, triggers it and closes every
+/// menu, or opens its submenu with the submenu's first row current, and
+/// rows sharing a letter become current in turn (K580, K591, K606, K607,
+/// K642); a letter no enabled row marks, another title's among them, does
+/// nothing (K580, K608); Alt alone does nothing but show the line (K171,
+/// K593). What each key does is `native_theme::fonts`' mnemonic functions'.
+/// Where the theme states no mode, no line shows and no key reacts. The
+/// application writes the `&`s, as in Qt: the connector chooses no letter
+/// itself, as KDE's application framework does (K588, K589).
+///
+/// # Errors
+///
+/// As [`bar`].
+pub fn mnemonic_bar<'a, Message, Renderer>(
+    r: &ResolvedTheme,
+    menus: Vec<(&str, Vec<Entry<'a, Message, Renderer>>)>,
+) -> Mapped<Element<'a, Message, Theme, Renderer>>
+where
+    Message: Clone + 'a,
+    Renderer: text::Renderer<Font = iced_core::Font>
+        + svg::Renderer
+        + image::Renderer<Handle = image::Handle>
+        + 'a,
+{
+    mnemonic_bar_recording(r, menus, Spots::default())
+}
+
+/// [`mnemonic_bar`], its open menus recording themselves in `spots`.
+fn mnemonic_bar_recording<'a, Message, Renderer>(
+    r: &ResolvedTheme,
+    menus: Vec<(&str, Vec<Entry<'a, Message, Renderer>>)>,
+    spots: Spots,
+) -> Mapped<Element<'a, Message, Theme, Renderer>>
+where
+    Message: Clone + 'a,
+    Renderer: text::Renderer<Font = iced_core::Font>
+        + svg::Renderer
+        + image::Renderer<Handle = image::Handle>
+        + 'a,
+{
+    let text = TextLook::of(r, &r.menu.item_label(WidgetState::NONE));
+    let mode = r.typography.mnemonic_underline;
+    let mut marks = Vec::with_capacity(menus.len());
+    let menus = menus
+        .into_iter()
+        .map(|(label, entries)| {
+            let (shown, read) = Marks::read(label);
+            marks.push(read.key);
+            let title = MarkedTitle {
+                text,
+                shown,
+                marks: read,
+                mode,
+                spots: Rc::clone(&spots),
+            };
+            (Element::new(title), entries)
+        })
+        .collect();
+    bar_recording(r, menus, marks, spots)
+}
+
+/// [`bar`], its titles marking `marks` in the bar's order (none where
+/// empty), its open menus recording themselves in `spots`.
 fn bar_recording<'a, Message, Renderer>(
     r: &ResolvedTheme,
     menus: Vec<Titled<'a, Message, Renderer>>,
+    marks: Vec<Option<char>>,
     spots: Spots,
 ) -> Mapped<Element<'a, Message, Theme, Renderer>>
 where
@@ -1840,22 +2663,104 @@ where
     let open = Rc::new(Cell::new(None));
     let [top, _] = look.vertical;
     let mut roots = Vec::with_capacity(menus.len());
+    let mut empty = Vec::with_capacity(menus.len());
+    let mut keys = Vec::with_capacity(menus.len());
+    let marks = from_start(marks, look.rtl);
     for (index, (title, entries)) in from_start(menus, look.rtl).into_iter().enumerate() {
-        roots.push(Item::with_menu(
-            title_button(r, &look, (index, &open), title, true)?,
-            menu_of(&look, entries, Some(top), (0, Some(&spots))),
-        ));
+        let title = title_button(r, &look, (index, &open), title, true)?;
+        empty.push(entries.is_empty());
+        keys.push(key_entries(&entries));
+        // A title with no entries opens no menu: `iced_aw` cannot lay one
+        // out (`Menu::layout` indexes its first entry).
+        roots.push(if entries.is_empty() {
+            Item::new(title)
+        } else {
+            Item::with_menu(title, menu_of(&look, entries, Some(top), (0, Some(&spots))))
+        });
     }
+    // The menus paint their panels themselves, as KDE lays a window.
     let bar = MenuBar::new(roots).style(style(r)?);
     let wait = |ms: Option<u32>| ms.map(|ms| Duration::from_millis(u64::from(ms)));
     Ok(Element::new(Titles {
         content: bar.into(),
         open,
+        empty,
+        keys: keys.into(),
+        marks: marks.into(),
         spots,
         delay: wait(r.timings.menu_hover_open_ms),
         close: wait(r.timings.menu_hover_close_ms),
         enabled: true,
+        look: Some(look),
     }))
+}
+
+/// A [`mnemonic_bar`]'s title: the text its label shows, laid out as the
+/// unsplit text (kde-more.md K638), in the colour its button hands it,
+/// its marked characters underlined where the theme's mode `mode` and Alt
+/// held say (`fonts::mnemonic_line_shown`, K593 to K595), Alt as the bar
+/// records it. While the line shows, the pieces Qt draws it in are
+/// centred on the width they are drawn at, in either direction (K638).
+struct MarkedTitle {
+    text: TextLook,
+    shown: String,
+    marks: Marks,
+    mode: Option<native_theme::MnemonicUnderline>,
+    spots: Spots,
+}
+
+impl<Message, Renderer> Widget<Message, Theme, Renderer> for MarkedTitle
+where
+    Renderer: text::Renderer<Font = iced_core::Font>,
+{
+    fn size(&self) -> Size<Length> {
+        Size::new(Length::Shrink, Length::Shrink)
+    }
+
+    fn layout(
+        &mut self,
+        _tree: &mut Tree,
+        renderer: &Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        let size = self.text.size(renderer);
+        let laid = Size::new(self.text.width(renderer, &self.shown), self.text.line(size));
+        layout::Node::new(limits.resolve(Length::Shrink, Length::Shrink, laid))
+    }
+
+    fn draw(
+        &self,
+        _tree: &Tree,
+        renderer: &mut Renderer,
+        _theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        _cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        let bounds = layout.bounds();
+        let alt = self.spots.borrow().alt;
+        let line = native_theme::fonts::mnemonic_line_shown(self.mode, alt);
+        self.text.draw_marked(
+            renderer,
+            (&self.shown, &self.marks),
+            line.then_some(MnemonicLineHost::MenuBarTitle),
+            Point::new(bounds.x, bounds.center_y()),
+            Place::Centre,
+            style.text_color,
+            *viewport,
+        );
+    }
+
+    fn operate(
+        &mut self,
+        _tree: &mut Tree,
+        layout: Layout<'_>,
+        _renderer: &Renderer,
+        operation: &mut dyn iced_core::widget::Operation,
+    ) {
+        operation.text(None, layout.bounds(), &self.shown);
+    }
 }
 
 /// A bar's `titles` as they stand from its left edge: the first one last in
@@ -1885,8 +2790,7 @@ where
 {
     let padding = stated_sides(&r.menu_bar.item(WidgetState::NONE), look.padding);
     let style = title_style(r, index, Rc::clone(open))?;
-    Button::of_style(style, padding, title, enabled)
-        .lines_of(|flags| r.menu_bar.item(flags), "menu_bar.item(..)")
+    Ok(Button::of_style(style, padding, title, enabled))
 }
 
 /// A disabled menu bar of `titles`, laid out as [`bar`]: the bar in
@@ -1925,10 +2829,14 @@ where
     Ok(Element::new(Titles {
         content: bar.into(),
         open: pointed,
+        empty: Vec::new(),
+        keys: Rc::from([]),
+        marks: Rc::from([]),
         spots: Spots::default(),
         delay: None,
         close: None,
         enabled: false,
+        look: None,
     }))
 }
 
@@ -1940,32 +2848,252 @@ where
 /// open while it has an overlay; the release that opens it, and a pointer
 /// move over the bar while it is open, make the title under the pointer
 /// the open one (`menu_bar.rs`, `try_open_menu` in
-/// `src/widget/menu/common.rs`). Its open menus wait
-/// `timings.menu_hover_open_ms` before they open a submenu under the pointer
-/// and `timings.menu_hover_close_ms` before they close one it left
-/// ([`Delayed`]). Where not `enabled` it opens nothing, and the cell holds
-/// the title under the pointer as drawn.
+/// `src/widget/menu/common.rs`), and a move onto the bar off every title
+/// makes none the open one, as `iced_aw` then closes the menu: the title
+/// drawn open is the one whose menu is shown, or one with no entries
+/// (`empty`), which opens no menu. Such a title, clicked or reached from an
+/// open menu, holds the bar open with no menu as KDE's bar does (K555 to
+/// K557): a press or a click on it, a press off the bar and the pointer
+/// leaving the bar leave it lit, the pointer onto another title opens that
+/// title's menu, and Escape clears the bar once a menu has opened since
+/// the bar opened. Its
+/// open menus wait `timings.menu_hover_open_ms` before they open a submenu
+/// under the pointer and `timings.menu_hover_close_ms` before they close
+/// one it left ([`Delayed`]). Where not `enabled` it opens nothing, and the
+/// cell holds the title under the pointer as drawn.
 struct Titles<'a, Message, Renderer> {
     content: Element<'a, Message, Theme, Renderer>,
     open: Rc<Cell<Option<usize>>>,
+    /// Whether each title, from the bar's left edge, has no entries.
+    empty: Vec<bool>,
+    /// What each title's entries are to the keys, from the bar's left edge.
+    keys: Rc<[Vec<KeyEntry>]>,
+    /// Each title's mnemonic ([`mnemonic_bar`]), from the bar's left edge.
+    marks: Rc<[Option<char>]>,
     spots: Spots,
     delay: Option<Duration>,
     close: Option<Duration>,
     enabled: bool,
+    look: Option<Rc<MenuLook>>,
+}
+
+/// A bar's titles as the mnemonics see them, in the bar's order (its
+/// first title the rightmost where `rtl`), from `marks` and `keys` as they
+/// stand from its left edge.
+fn title_items(marks: &[Option<char>], keys: &[Vec<KeyEntry>], rtl: bool) -> Vec<MnemonicItem> {
+    let items = keys
+        .iter()
+        .enumerate()
+        .map(|(index, entries)| {
+            let mark = marks.get(index).copied().flatten();
+            MnemonicItem::new(mark, true, !entries.is_empty())
+        })
+        .collect();
+    from_start(items, rtl)
+}
+
+/// The title at `index` in a bar of `count` titles in the bar's order, as
+/// it stands from the bar's left edge, or the other way: the same index
+/// left to right, mirrored right to left.
+fn bar_order(index: usize, count: usize, rtl: bool) -> Option<usize> {
+    if rtl {
+        count.checked_sub(1)?.checked_sub(index)
+    } else {
+        Some(index)
+    }
 }
 
 /// The wait of a bar's open menus: the submenu row the pointer rests on
 /// and the redraw at which it got there, the submenu row last let open,
 /// with its menu's depth, the open submenu the pointer left, and the depth
 /// of the menu the left button went down in. With it the title whose menu
-/// is open, which a bar built anew while it is open takes from here.
+/// is open, which a bar built anew while it is open takes from here, and
+/// whether a menu has opened since the bar opened, which gives the bar the
+/// keys (K555 to K557). And what the keys lead ([`Keyed`]), the title a
+/// key moves to, which the bar opens at the next event it is handed
+/// ([`Titles::switch`]), and whether the bar holds the keyboard focus, which
+/// a key or the pointer moving it from one title to another gives it and a
+/// press off the closed bar takes (K634, K635, K557).
 #[derive(Debug, Default)]
 struct Wait {
     title: Option<usize>,
+    menued: bool,
+    keyed: Option<Keyed>,
+    switch: Option<usize>,
+    focus: bool,
+    /// Whether another widget held the keyboard focus at the last key
+    /// press the bar took, as a [`crate::window_scale`] round the window
+    /// found ([`crate::scale::focus_held`]); a key moving the bar then
+    /// gives it no focus (KQ-W-4).
+    others: bool,
+    /// Whether Alt is held, which a bar made anew at a view hands its
+    /// [`Record`] (kde-more.md K593: the line shows while Alt is held).
+    alt: bool,
     resting: Option<(Rectangle, Option<Instant>)>,
     released: Option<(Rectangle, usize)>,
     left: Option<Closing>,
     pressed: Option<usize>,
+}
+
+impl Wait {
+    /// A wait with nothing open, the bar's keyboard focus and another
+    /// widget's and Alt's state kept.
+    fn kept(&self) -> Self {
+        Self {
+            focus: self.focus,
+            others: self.others,
+            alt: self.alt,
+            ..Self::default()
+        }
+    }
+}
+
+thread_local! {
+    /// Each letter an Alt+letter last opened or lit a title with in any bar
+    /// of the thread, in lower case, and that title, in its bar's order:
+    /// the letter's next press takes the next title sharing it, whatever
+    /// letters came between, and a bar made anew, in a new window too,
+    /// takes the letter's turn on from there where that title shares the
+    /// letter in it, as a new window's first Alt+F in the same process opens
+    /// the title after the one the last Alt+F opened (kde-more.md K605). One
+    /// state for the process's bars, as K605 measured; two windows' bars
+    /// sharing it at once was not measured.
+    static LAST_TITLES: RefCell<Vec<(char, usize)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// `letter`'s last title in `letters`.
+fn last_of(letters: &[(char, usize)], letter: char) -> Option<usize> {
+    letters
+        .iter()
+        .find(|(each, _)| *each == letter)
+        .map(|&(_, title)| title)
+}
+
+/// `letters` with `letter`'s last title `title`.
+fn set_last(letters: &mut Vec<(char, usize)>, letter: char, title: usize) {
+    match letters.iter_mut().find(|(each, _)| *each == letter) {
+        Some(last) => last.1 = title,
+        None => letters.push((letter, title)),
+    }
+}
+
+/// The title `letter`'s Alt+letter last opened or lit in any bar of the
+/// thread ([`LAST_TITLES`]), where it is one of `titles` that marks
+/// `letter`: a bar's titles may change between its views, and a title that
+/// does not mark the letter is dropped, not handed to core, which would
+/// answer nothing and leave the letter dead.
+fn last_title(titles: &[MnemonicItem], letter: char) -> Option<usize> {
+    let marks = |last: &usize| {
+        titles
+            .get(*last)
+            .and_then(|title| title.mark)
+            .is_some_and(|mark| mark.to_lowercase().eq(letter.to_lowercase()))
+    };
+    LAST_TITLES
+        .with(|letters| last_of(&letters.try_borrow().ok()?, letter))
+        .filter(marks)
+}
+
+/// What a key meets of one entry of a bar's menu: whether a key can make it
+/// current (a row that publishes a message or opens a submenu; not a
+/// separator, a heading or a disabled row: K573), whether it publishes one,
+/// its mnemonic ([`Entry::mnemonic`]) and its submenu's entries.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct KeyEntry {
+    enabled: bool,
+    acts: bool,
+    mark: Option<char>,
+    submenu: Vec<KeyEntry>,
+}
+
+impl KeyEntry {
+    /// The entry as the mnemonics see it.
+    fn item(&self) -> MnemonicItem {
+        MnemonicItem::new(self.mark, self.enabled, !self.submenu.is_empty())
+    }
+}
+
+/// What each entry of `entries` is to the keys.
+fn key_entries<Message, Renderer>(entries: &[Entry<'_, Message, Renderer>]) -> Vec<KeyEntry> {
+    entries
+        .iter()
+        .map(|entry| match &entry.kind {
+            Kind::Row(row) => KeyEntry {
+                enabled: row.on_press.is_some() || !row.submenu.is_empty(),
+                acts: row.on_press.is_some() && row.submenu.is_empty(),
+                mark: row.marks.as_ref().and_then(|marks| marks.key),
+                submenu: key_entries(&row.submenu),
+            },
+            Kind::Separator | Kind::Section(_) => KeyEntry::default(),
+        })
+        .collect()
+}
+
+/// What a key pressed with `modifiers` is to the mnemonics: Alt alone, or
+/// the character it types with Alt and Shift held or not (Space types a
+/// space: K600); `None` with Ctrl or the logo key held, which were not
+/// measured as mnemonic keys (`native_theme::fonts::MnemonicKey`), and for
+/// every other key. The character is the one `modified` types, the key
+/// with Shift and AltGr applied: iced_winit 0.14.1 hands `key` without
+/// them and no AltGr flag, so AltGr+o, `ó` on a Polish layout, is no `o`
+/// (review 38, S1); Alt does not change it.
+fn mnemonic_key(
+    key: &keyboard::Key,
+    modified: &keyboard::Key,
+    modifiers: keyboard::Modifiers,
+) -> Option<MnemonicKey> {
+    if modifiers.control() || modifiers.logo() {
+        return None;
+    }
+    let ch = match (key, modified) {
+        (keyboard::Key::Named(keyboard::key::Named::Alt), _) => return Some(MnemonicKey::Alt),
+        (keyboard::Key::Named(keyboard::key::Named::Space), _) => ' ',
+        (keyboard::Key::Character(_), keyboard::Key::Character(text)) => text.chars().next()?,
+        _ => return None,
+    };
+    Some(MnemonicKey::Char {
+        ch,
+        alt: modifiers.alt(),
+        shift: modifiers.shift(),
+    })
+}
+
+/// The open menus as the keys lead them, as KDE's (K573 to K578): the row
+/// each open submenu opened from, by its menu's depth, and the current row
+/// of the deepest menu, none before a key made one current.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Keyed {
+    chain: Vec<usize>,
+    current: Option<usize>,
+}
+
+/// The first of `entries` a key can make current.
+fn first_current(entries: &[KeyEntry]) -> Option<usize> {
+    entries.iter().position(|entry| entry.enabled)
+}
+
+/// The entry a key can make current next after `from` in `entries`, or
+/// before it (`down` false), round from the last to the first (K573: Down
+/// and Up wrap); the first or the last where none is current.
+fn next_current(entries: &[KeyEntry], from: Option<usize>, down: bool) -> Option<usize> {
+    let count = entries.len();
+    let Some(from) = from else {
+        return if down {
+            first_current(entries)
+        } else {
+            entries.iter().rposition(|entry| entry.enabled)
+        };
+    };
+    (1..=count)
+        .filter_map(|step| {
+            let ahead = if down {
+                Some(step)
+            } else {
+                count.checked_sub(step)
+            };
+            from.checked_add(ahead?)?.checked_rem(count)
+        })
+        .find(|at| entries.get(*at).is_some_and(|entry| entry.enabled))
 }
 
 /// An open submenu that waits to close: the row it opened from, the depth of
@@ -2041,6 +3169,173 @@ fn title_among(titles: Option<Layout<'_>>, cursor: mouse::Cursor) -> Option<usiz
         .position(|title| cursor.is_over(title.bounds()))
 }
 
+impl<Message, Renderer> Titles<'_, Message, Renderer>
+where
+    Renderer: iced_core::Renderer,
+{
+    /// Opens the title `target` as a key moved the bar to it (K575,
+    /// K629, K630): the menus open close and `target`'s opens with its
+    /// first row current, or, where it has no entries, it is lit with none
+    /// open; the bar then holds the keyboard focus, but where another widget
+    /// held it at the last key press the bar took ([`Wait::others`], KQ-W-4,
+    /// K634: the bar takes no focus from a line edit; without a
+    /// [`crate::window_scale`] round the window the bar cannot know and
+    /// takes it). `iced_aw` opens a title
+    /// at a click alone, so the bar is handed the pointer off itself, which
+    /// closes its menus, and a click on `target` (iced_aw 0.14.1
+    /// `MenuBar::update`), its messages none of the application's.
+    #[allow(clippy::too_many_arguments)]
+    fn switch(
+        &mut self,
+        tree: &mut Tree,
+        target: usize,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        viewport: &Rectangle,
+    ) {
+        let Some(title) = layout
+            .children()
+            .next()
+            .and_then(|titles| titles.children().nth(target))
+            .map(|title| title.bounds().center())
+        else {
+            return;
+        };
+        let Some(child) = tree.children.first_mut() else {
+            return;
+        };
+        let bounds = layout.bounds();
+        let off = Point::new(bounds.x, bounds.y + bounds.height);
+        let mut none = Vec::new();
+        let mut quiet = Shell::new(&mut none);
+        let content = self.content.as_widget_mut();
+        for (event, at) in [
+            (
+                Event::Mouse(mouse::Event::CursorMoved { position: off }),
+                off,
+            ),
+            (
+                Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+                title,
+            ),
+            (
+                Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+                title,
+            ),
+        ] {
+            let cursor = mouse::Cursor::Available(at);
+            content.update(
+                child, &event, layout, cursor, renderer, clipboard, &mut quiet, viewport,
+            );
+        }
+        shell.invalidate_layout();
+        shell.request_redraw();
+        self.open.set(Some(target));
+        let current = self
+            .keys
+            .get(target)
+            .and_then(|entries| first_current(entries));
+        if let Some(wait) = state_mut::<Wait>(tree) {
+            *wait = Wait {
+                title: Some(target),
+                menued: true,
+                focus: wait.focus || !wait.others,
+                keyed: current.map(|current| Keyed {
+                    chain: Vec::new(),
+                    current: Some(current),
+                }),
+                ..wait.kept()
+            };
+        }
+    }
+
+    /// Takes Alt and a letter pressed while every menu is closed, a title
+    /// with no entries lit or not, where the theme's mnemonics take keys:
+    /// whether it took it. What it does is
+    /// `native_theme::fonts::mnemonic_on_closed_bar`'s: the title the letter
+    /// marks opens with its first row current (K171, K590, K599), or, where
+    /// it has no entries, is lit with none open as a click lights it, the
+    /// bar not taking the keyboard focus (K653); titles sharing it in turn,
+    /// the lit ones among them (K605, K654); Alt alone, a disabled title's
+    /// letter and a letter no title marks open nothing, and the key goes on.
+    /// A title a mnemonic opens from a lit one gives the bar the keyboard
+    /// focus (K610 (6)); from a bar with none lit it leaves the focus as it
+    /// was: which it holds then was not measured.
+    #[allow(clippy::too_many_arguments)]
+    fn mnemonic(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        viewport: &Rectangle,
+    ) -> bool {
+        let Event::Keyboard(keyboard::Event::KeyPressed {
+            key,
+            modified_key,
+            modifiers,
+            ..
+        }) = event
+        else {
+            return false;
+        };
+        let Some(look) = self.look.as_ref().map(Rc::clone) else {
+            return false;
+        };
+        let lit = self.open.get();
+        let menu_open = lit.is_some_and(|title| !self.empty.get(title).copied().unwrap_or(false));
+        if !self.enabled || menu_open || !native_theme::fonts::mnemonic_keys_active(look.mnemonic) {
+            return false;
+        }
+        let Some(key @ MnemonicKey::Char { ch, alt: true, .. }) =
+            mnemonic_key(key, modified_key, *modifiers)
+        else {
+            return false;
+        };
+        let letter: char = ch.to_lowercase().next().unwrap_or(ch);
+        let Some(wait) = state_of::<Wait>(tree) else {
+            return false;
+        };
+        let focus = wait.focus;
+        let titles = title_items(&self.marks, &self.keys, look.rtl);
+        let last = last_title(&titles, letter);
+        let action = native_theme::fonts::mnemonic_on_closed_bar(&titles, key, last);
+        match action {
+            Some(MnemonicAction::OpenTitle(index) | MnemonicAction::LightTitle(index)) => {
+                let Some(target) = bar_order(index, titles.len(), look.rtl) else {
+                    return false;
+                };
+                if lit != Some(target) {
+                    self.switch(tree, target, layout, renderer, clipboard, shell, viewport);
+                }
+                let lights = matches!(action, Some(MnemonicAction::LightTitle(_)));
+                if let Some(wait) = state_mut::<Wait>(tree) {
+                    wait.focus = focus || (lit.is_some() && !lights && !wait.others);
+                    if lights {
+                        wait.menued = false;
+                    }
+                }
+                LAST_TITLES.with(|letters| {
+                    if let Ok(mut letters) = letters.try_borrow_mut() {
+                        set_last(&mut letters, letter, index);
+                    }
+                });
+                shell.capture_event();
+                true
+            }
+            Some(MnemonicAction::Nothing) => {
+                shell.capture_event();
+                true
+            }
+            _ => false,
+        }
+    }
+}
+
 impl<Message, Renderer> Widget<Message, Theme, Renderer> for Titles<'_, Message, Renderer>
 where
     Renderer: iced_core::Renderer,
@@ -2068,6 +3363,7 @@ where
     fn diff(&self, tree: &mut Tree) {
         if let Some(wait) = state_mut::<Wait>(tree) {
             self.open.set(wait.title);
+            self.spots.borrow_mut().alt = wait.alt;
         }
         tree.diff_children(std::slice::from_ref(&self.content));
     }
@@ -2140,14 +3436,114 @@ where
         if !self.enabled && !reaches_disabled(event) {
             return;
         }
+        if let (Some(held), Some(wait)) = (crate::scale::focus_held(), state_mut::<Wait>(tree)) {
+            wait.others = held;
+        }
+        if let Some(target) = state_mut::<Wait>(tree).and_then(|wait| wait.switch.take()) {
+            self.switch(tree, target, layout, renderer, clipboard, shell, viewport);
+        }
+        let closed_focus_lost = matches!(
+            event,
+            Event::Mouse(mouse::Event::ButtonPressed(_))
+                | Event::Touch(touch::Event::FingerPressed { .. })
+        ) && self.open.get().is_none()
+            && !cursor.is_over(layout.bounds());
+        if closed_focus_lost && let Some(wait) = state_mut::<Wait>(tree) {
+            wait.focus = false;
+        }
+        if let Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) = event {
+            if let Some(wait) = state_mut::<Wait>(tree) {
+                wait.alt = modifiers.alt();
+            }
+            let mut record = self.spots.borrow_mut();
+            if record.alt != modifiers.alt() {
+                record.alt = modifiers.alt();
+                shell.request_redraw();
+            }
+        }
+        if self.mnemonic(tree, event, layout, renderer, clipboard, shell, viewport) {
+            return;
+        }
+        // A closed bar that holds the keyboard focus (K634) keeps a further
+        // Escape, nothing changing (KQ-W-1); its other keys go on (KQ-W-2).
+        if let Event::Keyboard(keyboard::Event::KeyPressed {
+            key: keyboard::Key::Named(keyboard::key::Named::Escape),
+            ..
+        }) = event
+            && self.enabled
+            && self.open.get().is_none()
+            && state_of::<Wait>(tree).is_some_and(|wait| wait.focus)
+        {
+            shell.capture_event();
+            return;
+        }
         let Some(child) = tree.children.first_mut() else {
             return;
         };
         let content = self.content.as_widget_mut();
-        content.update(
-            child, event, layout, cursor, renderer, clipboard, shell, viewport,
-        );
         let pointed = || title_at(layout, cursor);
+        let was = self.open.get();
+        let empty = |title: usize| self.empty.get(title).copied().unwrap_or(false);
+        // A title with no entries drawn open holds the bar open with no menu,
+        // as KDE's bar holds it (K555 to K557): a move off the bar, a press
+        // or a click on that title leave it lit, which `iced_aw` would close
+        // (iced_aw 0.14.1 `MenuBar::update`); a press off the bar reaches no
+        // bar. Escape clears it where a menu has opened since the bar opened,
+        // which gave the bar the keys, through the move off the bar
+        // `iced_aw` closes it at; else it leaves it, as the bar's.
+        let held = self.enabled
+            && was.is_some_and(empty)
+            && content
+                .overlay(child, layout, renderer, viewport, Vector::ZERO)
+                .is_some();
+        if held {
+            let menued = state_of::<Wait>(tree).is_some_and(|wait| wait.menued || wait.focus);
+            let Some(child) = tree.children.first_mut() else {
+                return;
+            };
+            match event {
+                Event::Mouse(mouse::Event::CursorMoved { .. })
+                    if !cursor.is_over(layout.bounds()) =>
+                {
+                    return;
+                }
+                Event::Mouse(
+                    mouse::Event::ButtonPressed(mouse::Button::Left)
+                    | mouse::Event::ButtonReleased(mouse::Button::Left),
+                ) if pointed() == was => {
+                    shell.capture_event();
+                    return;
+                }
+                Event::Keyboard(keyboard::Event::KeyPressed {
+                    key: keyboard::Key::Named(keyboard::key::Named::Escape),
+                    ..
+                }) if menued => {
+                    let bounds = layout.bounds();
+                    let off = Point::new(bounds.x, bounds.y + bounds.height);
+                    content.update(
+                        child,
+                        &Event::Mouse(mouse::Event::CursorMoved { position: off }),
+                        layout,
+                        mouse::Cursor::Available(off),
+                        renderer,
+                        clipboard,
+                        shell,
+                        viewport,
+                    );
+                    shell.capture_event();
+                }
+                _ => content.update(
+                    child, event, layout, cursor, renderer, clipboard, shell, viewport,
+                ),
+            }
+        } else {
+            content.update(
+                child, event, layout, cursor, renderer, clipboard, shell, viewport,
+            );
+        }
+        let Some(child) = tree.children.first_mut() else {
+            return;
+        };
         if !self.enabled {
             // The title under the pointer, which the next draw records.
             if pointed() != self.open.get() {
@@ -2155,24 +3551,40 @@ where
             }
             return;
         }
-        let bar_open = content
-            .overlay(child, layout, renderer, viewport, Vector::ZERO)
-            .is_some();
-        let was = self.open.get();
+        let is_open = |content: &mut dyn Widget<Message, Theme, Renderer>, child: &mut Tree| {
+            content
+                .overlay(child, layout, renderer, viewport, Vector::ZERO)
+                .is_some()
+        };
+        let bar_open = is_open(content, child);
         let open = match event {
             _ if !bar_open => None,
             Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) if was.is_none() => {
                 pointed()
             }
-            Event::Mouse(mouse::Event::CursorMoved { .. }) => pointed().or(was),
+            // On the bar off every title `iced_aw` closes the open menu, the
+            // bar among the boxes a pointer leaves a menu for (iced_aw 0.14.1
+            // `Menu::update`), and opens none.
+            Event::Mouse(mouse::Event::CursorMoved { .. }) => match pointed() {
+                Some(title) => Some(title),
+                None if cursor.is_over(layout.bounds()) => None,
+                None => was,
+            },
             _ => was,
         };
         if open != was {
             self.open.set(open);
+            // The pointer moving the bar from one title to another gives it
+            // the keyboard focus (K557, K568).
+            let moved = was.is_some()
+                && open.is_some()
+                && matches!(event, Event::Mouse(mouse::Event::CursorMoved { .. }));
             if let Some(wait) = state_mut::<Wait>(tree) {
                 *wait = Wait {
                     title: open,
-                    ..Wait::default()
+                    menued: bar_open && (wait.menued || open.is_some_and(|title| !empty(title))),
+                    focus: wait.focus || moved,
+                    ..wait.kept()
                 };
             }
             shell.request_redraw();
@@ -2215,19 +3627,23 @@ where
             self.content
                 .as_widget_mut()
                 .overlay(child, layout, renderer, viewport, translation)?;
-        match state {
-            tree::State::Some(state) => match state.downcast_mut::<Wait>() {
+        match (state, &self.look) {
+            (tree::State::Some(state), Some(look)) => match state.downcast_mut::<Wait>() {
                 Some(wait) => Some(overlay::Element::new(Box::new(Delayed {
                     inner,
+                    look: Rc::clone(look),
                     spots: Rc::clone(&self.spots),
                     delay: self.delay,
                     close: self.close,
                     title: self.open.get(),
+                    open: Rc::clone(&self.open),
+                    keys: Rc::clone(&self.keys),
+                    marks: Rc::clone(&self.marks),
                     wait,
                 }))),
                 None => Some(inner),
             },
-            tree::State::None => Some(inner),
+            _ => Some(inner),
         }
     }
 }
@@ -2266,20 +3682,435 @@ enum Release {
 /// menu's items (beside them in the panel's side padding or line, above a
 /// submenu's first row, in the panel's top or bottom padding) closes them
 /// without acting, and a press in one menu released in another does
-/// nothing. Each draw starts the bar's [`Record`] anew: the rows drawn,
-/// each open menu's entries' box from the overlay's layout, and the panels
-/// and items its entries record.
+/// nothing. Each draw starts the bar's [`Record`] anew: each open menu's
+/// entries' box from the overlay's layout, its panel laid as a window and
+/// how far that moved it, and the rows and items its entries record, each
+/// as laid out and as drawn. The pointer is tested against the boxes as
+/// drawn; `iced_aw`, which opens the submenus by its own layout, is handed
+/// it where `iced_aw` laid the row drawn under it.
 struct Delayed<'b, Message, Renderer> {
     inner: overlay::Element<'b, Message, Theme, Renderer>,
+    look: Rc<MenuLook>,
     spots: Spots,
     delay: Option<Duration>,
     close: Option<Duration>,
     /// The title whose menu is open.
     title: Option<usize>,
+    /// The bar's open title, which a close here clears.
+    open: Rc<Cell<Option<usize>>>,
+    /// What each title's entries are to the keys ([`Titles::keys`]).
+    keys: Rc<[Vec<KeyEntry>]>,
+    /// Each title's mnemonic ([`Titles::marks`]).
+    marks: Rc<[Option<char>]>,
     wait: &'b mut Wait,
 }
 
 impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
+    /// Closes every open menu and clears the bar: `iced_aw` closes its menus
+    /// on a resize (iced_aw 0.14.1 `src/widget/menu/menu_bar_overlay.rs`,
+    /// `update`), the one way to close them from outside. The bar keeps the
+    /// keyboard focus where it held it (K634), and its last mnemonic's
+    /// place among the titles sharing a letter (K654).
+    fn close_all(
+        &mut self,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+    ) {
+        let resized = Event::Window(window::Event::Resized(layout.bounds().size()));
+        self.inner
+            .as_overlay_mut()
+            .update(&resized, layout, cursor, renderer, clipboard, shell);
+        *self.wait = self.wait.kept();
+        self.open.set(None);
+        shell.request_redraw();
+        shell.capture_event();
+    }
+
+    /// The entries of the menu the open submenus `chain` lead to from the
+    /// open title's.
+    fn entries(&self, chain: &[usize]) -> Option<&[KeyEntry]> {
+        let mut entries = self.keys.get(self.title?)?.as_slice();
+        for at in chain {
+            entries = entries.get(*at)?.submenu.as_slice();
+        }
+        Some(entries)
+    }
+
+    /// The row at `index` of the open menu at `depth`, as `iced_aw` laid it
+    /// out, as last drawn ([`Record::rows`]).
+    fn row(&self, depth: usize, index: usize) -> Option<Rectangle> {
+        let record = self.spots.borrow();
+        let spot = record
+            .rows
+            .iter()
+            .find(|spot| spot.depth == depth && spot.index == index)?;
+        Some(spot.bounds)
+    }
+
+    /// What the keys lead of the `open` menus: as last led, where the menus
+    /// are the same; else from the menus as the pointer left them, each
+    /// submenu's row ([`Self::opener`]), and the row under the pointer in
+    /// the deepest menu as the current one. None where a row is not found.
+    fn keyed_now(
+        &mut self,
+        open: usize,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+    ) -> Option<Keyed> {
+        let deepest = open.checked_sub(1)?;
+        if let Some(keyed) = &self.wait.keyed
+            && keyed.chain.len() == deepest
+        {
+            return Some(keyed.clone());
+        }
+        let mut chain = Vec::with_capacity(deepest);
+        for depth in 0..deepest {
+            let opener = self.opener(depth, layout, renderer, clipboard)?;
+            let record = self.spots.borrow();
+            let spot =
+                (record.rows.iter()).find(|spot| spot.depth == depth && spot.bounds == opener)?;
+            chain.push(spot.index);
+        }
+        let current = cursor.position().and_then(|point| {
+            let record = self.spots.borrow();
+            record
+                .rows
+                .iter()
+                .find(|spot| spot.depth == deepest && spot.enabled && spot.shown.contains(point))
+                .map(|spot| spot.index)
+        });
+        Some(Keyed { chain, current })
+    }
+
+    /// Hands the open menus the pointer moved to `point`, laid out, its
+    /// messages none of the application's: `iced_aw` opens and closes
+    /// submenus by the pointer alone.
+    fn move_inner(
+        &mut self,
+        point: Point,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+    ) {
+        let mut none = Vec::new();
+        let mut quiet = Shell::new(&mut none);
+        self.inner.as_overlay_mut().update(
+            &Event::Mouse(mouse::Event::CursorMoved { position: point }),
+            layout,
+            mouse::Cursor::Available(point),
+            renderer,
+            clipboard,
+            &mut quiet,
+        );
+        self.wait.resting = None;
+        self.wait.left = None;
+        self.wait.released = None;
+        shell.invalidate_layout();
+        shell.request_redraw();
+    }
+
+    /// Triggers the row at `index` of the open menu at `depth`, as Return
+    /// or its mnemonic triggers it (K577, K580): the row publishes its
+    /// message at a redraw the open menus are handed, and every menu
+    /// closes. Whether it published.
+    fn trigger(
+        &mut self,
+        (depth, index): (usize, usize),
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+    ) -> bool {
+        self.spots.borrow_mut().trigger = Some((depth, index));
+        self.inner.as_overlay_mut().update(
+            &Event::Window(window::Event::RedrawRequested(Instant::now())),
+            layout,
+            mouse::Cursor::Unavailable,
+            renderer,
+            clipboard,
+            shell,
+        );
+        let acted = {
+            let mut record = self.spots.borrow_mut();
+            record.trigger = None;
+            std::mem::take(&mut record.acted)
+        };
+        if acted {
+            self.close_all(layout, cursor, renderer, clipboard, shell);
+        }
+        acted
+    }
+
+    /// Opens the submenu of the row at `index` of `entries`, the open menu
+    /// at `depth`, its first row current, as Right, Return or its mnemonic
+    /// opens it (K576, K580, K642): the pointer is handed to the row, laid
+    /// out as last drawn ([`Self::row`]), which opens it at once.
+    fn open_submenu(
+        &mut self,
+        keyed: &mut Keyed,
+        (entries, depth, index): (&[KeyEntry], usize, usize),
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+    ) {
+        let Some(row) = self.row(depth, index) else {
+            return;
+        };
+        self.move_inner(row.center(), layout, renderer, clipboard, shell);
+        keyed.chain.push(index);
+        keyed.current = entries
+            .get(index)
+            .and_then(|entry| first_current(&entry.submenu));
+    }
+
+    /// Closes the deepest open menu, a submenu, as Left and Escape close it
+    /// (K576, K578): the pointer is handed to its parent menu beside it,
+    /// where no row opens a submenu and no line from the submenu's row to
+    /// it crosses ([`Left::aside`]). Whether it closed.
+    fn close_deepest(
+        &mut self,
+        depth: usize,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+    ) -> bool {
+        let menus = open_menus(layout);
+        let Some(parent_depth) = depth.checked_sub(1) else {
+            return false;
+        };
+        let (Some(parent), Some(submenu)) = (
+            menus.get(parent_depth).copied().flatten(),
+            menus.get(depth).copied().flatten(),
+        ) else {
+            return false;
+        };
+        let Some(y) = self.beside(parent, parent_depth) else {
+            return false;
+        };
+        let rightward = submenu.center_x() >= parent.center_x();
+        let point = Point::new(far_side(parent, rightward), y);
+        self.move_inner(point, layout, renderer, clipboard, shell);
+        true
+    }
+
+    /// Takes a key pressed while the bar is open, as KDE's menus take it:
+    /// whether it took it. In an open menu (K573 to K580): Down and Up move
+    /// the current row to the next one a key can make current, round at the
+    /// ends, from none to the first or the last; Home and End to the first
+    /// and the last; Page Up and Page Down the same from a current row, and
+    /// nothing from none; Return and Enter trigger the current row and close
+    /// every menu, open its submenu with the first row current, and make the
+    /// first row current where none is; the arrow towards a submenu opens
+    /// the current row's, the other closes the deepest submenu, its row then
+    /// current; Escape closes the deepest submenu; Right and Left elsewhere
+    /// move the bar to the next title on the screen's right or left, round
+    /// at the ends (K630); Space and every other plain key do nothing.
+    /// On a title with no entries lit with none open, Right and Left move the
+    /// bar where it holds the keys (K568, K635), and no other key is
+    /// taken. Escape with no submenu open is the bar's close.
+    #[allow(clippy::too_many_arguments)]
+    fn key(
+        &mut self,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+    ) -> bool {
+        use keyboard::key::Named;
+        use native_theme::fonts::{self, BarKey, MenuBarAction};
+        let Event::Keyboard(keyboard::Event::KeyPressed {
+            key,
+            modified_key,
+            modifiers,
+            ..
+        }) = event
+        else {
+            return false;
+        };
+        let Some(title) = self.title else {
+            return false;
+        };
+        let letter = mnemonic_key(key, modified_key, *modifiers)
+            .filter(|key| matches!(key, MnemonicKey::Char { .. }))
+            .filter(|_| fonts::mnemonic_keys_active(self.look.mnemonic));
+        if !modifiers.is_empty() && letter.is_none() {
+            return false;
+        }
+        let named = match key {
+            keyboard::Key::Named(named) if modifiers.is_empty() => Some(*named),
+            _ => None,
+        };
+        let count = self.keys.len();
+        let walk = |right: bool| {
+            let ahead = if right { 1 } else { count.saturating_sub(1) };
+            title.checked_add(ahead)?.checked_rem(count)
+        };
+        let open = open_menus(layout).iter().flatten().count();
+        if open == 0 {
+            // A title lit with no menu open, as K635 measures it
+            // (`fonts::menu_bar_key_on_lit_title`), the titles from the
+            // bar's left edge, so that Right is the next on the screen's
+            // right in either direction.
+            let bar_key = match named {
+                Some(Named::ArrowLeft) => BarKey::Left,
+                Some(Named::ArrowRight) => BarKey::Right,
+                Some(Named::ArrowDown) => BarKey::Down,
+                Some(Named::Enter) => BarKey::Return,
+                Some(Named::Escape) => BarKey::Escape,
+                _ => return false,
+            };
+            let holds = self.wait.menued || self.wait.focus;
+            let titles = title_items(&self.marks, &self.keys, false);
+            return match fonts::menu_bar_key_on_lit_title(
+                &titles,
+                title,
+                holds,
+                Direction::Ltr,
+                bar_key,
+            ) {
+                Some(MenuBarAction::OpenTitle(next)) => {
+                    self.wait.switch = Some(next);
+                    self.wait.keyed = None;
+                    shell.request_redraw();
+                    shell.capture_event();
+                    true
+                }
+                Some(MenuBarAction::Unlight) => {
+                    self.close_all(layout, cursor, renderer, clipboard, shell);
+                    true
+                }
+                _ => false,
+            };
+        }
+        let deepest = open.saturating_sub(1);
+        if named == Some(Named::Escape) && deepest == 0 {
+            return false;
+        }
+        let Some(mut keyed) = self.keyed_now(open, layout, cursor, renderer, clipboard) else {
+            shell.capture_event();
+            return true;
+        };
+        let Some(entries) = self.entries(&keyed.chain).map(<[KeyEntry]>::to_vec) else {
+            shell.capture_event();
+            return true;
+        };
+        let current = keyed.current;
+        let at = |index: Option<usize>| index.and_then(|index| entries.get(index));
+        let into = if self.look.rtl {
+            Named::ArrowLeft
+        } else {
+            Named::ArrowRight
+        };
+        let opens = at(current).is_some_and(|entry| entry.enabled && !entry.submenu.is_empty());
+        match named {
+            Some(Named::ArrowDown) => keyed.current = next_current(&entries, current, true),
+            Some(Named::ArrowUp) => keyed.current = next_current(&entries, current, false),
+            Some(Named::Home) => keyed.current = first_current(&entries),
+            Some(Named::End) => keyed.current = next_current(&entries, None, false),
+            Some(Named::PageUp) if current.is_some() => keyed.current = first_current(&entries),
+            Some(Named::PageDown) if current.is_some() => {
+                keyed.current = next_current(&entries, None, false);
+            }
+            Some(Named::Enter) if current.is_none() => keyed.current = first_current(&entries),
+            Some(Named::Enter) if at(current).is_some_and(|entry| entry.acts) => {
+                if let Some(index) = current
+                    && self.trigger((deepest, index), layout, cursor, renderer, clipboard, shell)
+                {
+                    return true;
+                }
+            }
+            Some(key) if (key == Named::Enter || key == into) && opens => {
+                if let Some(index) = current {
+                    self.open_submenu(
+                        &mut keyed,
+                        (&entries, deepest, index),
+                        layout,
+                        renderer,
+                        clipboard,
+                        shell,
+                    );
+                }
+            }
+            Some(Named::Escape) => {
+                if self.close_deepest(deepest, layout, renderer, clipboard, shell) {
+                    keyed.current = keyed.chain.pop();
+                }
+            }
+            Some(key @ (Named::ArrowLeft | Named::ArrowRight)) if key != into && deepest > 0 => {
+                if self.close_deepest(deepest, layout, renderer, clipboard, shell) {
+                    keyed.current = keyed.chain.pop();
+                }
+            }
+            Some(key @ (Named::ArrowLeft | Named::ArrowRight)) => {
+                self.wait.switch = walk(key == Named::ArrowRight);
+                self.wait.keyed = None;
+                shell.request_redraw();
+                shell.capture_event();
+                return true;
+            }
+            // A letter the open menu's mnemonics take, as
+            // `fonts::mnemonic_in_open_menu` has it (K580, K591, K606 to
+            // K608, K642); one it does not take goes on past the menu to the
+            // window, not to a focused field (K605, K682), where a
+            // `window_scale` wraps the bar ([`crate::scale::pass_by_menu`]),
+            // and is used up where none does; every other key does nothing
+            // in an open menu.
+            _ => {
+                if let Some(letter) = letter {
+                    let items: Vec<MnemonicItem> = entries.iter().map(KeyEntry::item).collect();
+                    let titles = title_items(&self.marks, &self.keys, self.look.rtl);
+                    match fonts::mnemonic_in_open_menu(&items, &titles, current, letter) {
+                        Some(MnemonicAction::Trigger(index)) => {
+                            if self.trigger(
+                                (deepest, index),
+                                layout,
+                                cursor,
+                                renderer,
+                                clipboard,
+                                shell,
+                            ) {
+                                return true;
+                            }
+                        }
+                        Some(MnemonicAction::OpenSubmenu(index)) => {
+                            keyed.current = Some(index);
+                            self.open_submenu(
+                                &mut keyed,
+                                (&entries, deepest, index),
+                                layout,
+                                renderer,
+                                clipboard,
+                                shell,
+                            );
+                        }
+                        Some(MnemonicAction::Activate(index)) => keyed.current = Some(index),
+                        Some(MnemonicAction::PassOn) if crate::scale::pass_by_menu(event) => {
+                            return true;
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+        if self.wait.keyed.as_ref() != Some(&keyed) {
+            shell.request_redraw();
+        }
+        self.wait.keyed = Some(keyed);
+        shell.capture_event();
+        true
+    }
+
     /// What `event` does as the release of the left button, as
     /// `QMenu::mouseReleaseEvent` and `QMenuPrivate::mouseEventTaken`
     /// (qtbase v6.12.1 `src/widgets/widgets/qmenu.cpp`) have it. The press
@@ -2333,11 +4164,11 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
                 let on_item = record
                     .items
                     .iter()
-                    .any(|(item, at)| *at == menu && item.contains(point));
+                    .any(|item| item.depth == menu && item.shown.contains(point));
                 let acts = record
                     .rows
                     .iter()
-                    .any(|spot| spot.depth == menu && spot.acts && spot.bounds.contains(point));
+                    .any(|spot| spot.depth == menu && spot.acts && spot.shown.contains(point));
                 match (on_item, acts) {
                     (false, _) => Release::Close,
                     (true, true) => Release::Act(menu),
@@ -2412,12 +4243,18 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
         let menu = open(depth)?;
         let submenu = open(depth.checked_add(1)?)?;
         let opener = self.opener(depth, layout, renderer, clipboard)?;
+        let shift = self.spots.borrow().moves.get(depth).copied().flatten();
+        let shown = shift.map_or(opener, |shift| shift.shown(opener));
         let y = match inside {
-            Some((_, point)) if opener.contains(point) => {
+            Some((_, point)) if shown.contains(point) => {
                 self.wait.released = Some((opener, depth));
                 return None;
             }
-            Some((_, point)) => Some(point.y),
+            // At the row drawn under the pointer, where `iced_aw` laid it.
+            Some((_, point)) => Some(match shift {
+                Some(shift) => point.y - shift.moved.y,
+                None => point.y,
+            }),
             None => self.beside(menu, depth),
         };
         let rightward = submenu.center_x() >= menu.center_x();
@@ -2445,7 +4282,8 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
     /// else an entry that opens none.
     fn beside(&self, menu: Rectangle, depth: usize) -> Option<f32> {
         let record = self.spots.borrow();
-        let panel = record.menus.get(depth).copied().flatten()?;
+        let (pad, _) = self.look.pads(depth);
+        let (panel, _) = panel_of(menu, pad, self.look.popup_placement);
         let foot = menu.y + menu.height;
         let below = panel.y + panel.height;
         if panel.y < menu.y {
@@ -2463,8 +4301,8 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
         record
             .items
             .iter()
-            .filter(|(_, at)| *at == depth)
-            .map(|(item, _)| item.center_y())
+            .filter(|item| item.depth == depth)
+            .map(|item| item.laid.center_y())
             .find(|y| !opens(*y))
     }
 
@@ -2494,30 +4332,31 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
             None => None,
         };
         let held = self.holds(event, cursor, shell);
+        let laid = self.back(cursor);
         let Some((close, left)) = left else {
             self.wait.left = None;
             let away = self.close.is_some() && self.off_menus(layout, cursor);
             return if held || away {
                 mouse::Cursor::Unavailable
             } else {
-                cursor
+                laid
             };
         };
         let on = |area: Rectangle| cursor.is_over(area);
         let opens = {
             let record = self.spots.borrow();
-            let spot = record.rows.iter().rev().find(|spot| on(spot.bounds));
+            let spot = record.rows.iter().rev().find(|spot| on(spot.shown));
             spot.is_some_and(|spot| spot.submenu)
         };
-        let aside = left.aside.map_or(cursor, mouse::Cursor::Available);
+        let aside = left.aside.map_or(laid, mouse::Cursor::Available);
         match event {
             Event::Mouse(mouse::Event::ButtonPressed(_))
-            | Event::Touch(touch::Event::FingerPressed { .. }) => cursor,
+            | Event::Touch(touch::Event::FingerPressed { .. }) => laid,
             Event::Mouse(mouse::Event::ButtonReleased(_)) if left.outside => {
                 if self.off_menus(layout, cursor) {
                     mouse::Cursor::Unavailable
                 } else {
-                    cursor
+                    laid
                 }
             }
             Event::Mouse(mouse::Event::ButtonReleased(_)) => {
@@ -2525,13 +4364,13 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
                 let item = record
                     .items
                     .iter()
-                    .find(|(item, depth)| *depth == left.depth && on(*item));
+                    .find(|item| item.depth == left.depth && on(item.shown));
                 match item {
-                    Some((item, _)) => left.aside.map_or(cursor, |aside| {
-                        let x = far_side(*item, left.rightward);
+                    Some(item) => left.aside.map_or(laid, |aside| {
+                        let x = far_side(item.laid, left.rightward);
                         mouse::Cursor::Available(Point::new(x, aside.y))
                     }),
-                    None => cursor,
+                    None => laid,
                 }
             }
             _ => {
@@ -2544,6 +4383,32 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
                 }
             }
         }
+    }
+
+    /// `cursor` where `iced_aw` laid out what is drawn under it: in the
+    /// deepest open menu as drawn ([`Record::menus`]), moved back by that
+    /// menu's move and no farther right than its entries' box as laid out,
+    /// whose rows are drawn as much wider as the panel laid as a window;
+    /// elsewhere, and before a draw has recorded the menus, as it is. So
+    /// `iced_aw` opens the submenu of the row drawn under the pointer, and
+    /// a row of a bar's menu meets it where it is laid out.
+    fn back(&self, cursor: mouse::Cursor) -> mouse::Cursor {
+        let Some(point) = cursor.position() else {
+            return cursor;
+        };
+        let record = self.spots.borrow();
+        let deepest =
+            (record.menus.iter()).rposition(|menu| menu.is_some_and(|menu| menu.contains(point)));
+        let laid = deepest.and_then(|depth| {
+            let shift = record.moves.get(depth).copied().flatten()?;
+            let items = record.panels.get(depth).copied().flatten()?;
+            let right = (items.x + items.width).next_down();
+            Some(Point::new(
+                (point.x - shift.moved.x).min(right),
+                point.y - shift.moved.y,
+            ))
+        });
+        laid.map_or(cursor, mouse::Cursor::Available)
     }
 
     /// Whether the submenu the pointer `left` is still to stay: until the
@@ -2602,7 +4467,7 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
                 .rows
                 .iter()
                 .rev()
-                .find(|spot| spot.bounds.contains(point))
+                .find(|spot| spot.shown.contains(point))
                 .copied()
         });
         let Some(spot) = spot else {
@@ -2681,14 +4546,34 @@ where
         {
             let mut record = self.spots.borrow_mut();
             record.rows.clear();
-            record.menus.clear();
             record.items.clear();
             record.waiting = self.wait.left.map(|left| left.opener);
+            record.keyed = (self.wait.keyed.as_ref()).map(|keyed| {
+                (keyed.chain.iter().copied().map(Some))
+                    .chain([keyed.current])
+                    .collect()
+            });
             record.panels = open_menus(layout);
-            record.pointed = record
-                .panels
+            let laid: Vec<_> = (record.panels.iter().enumerate())
+                .map(|(depth, items)| {
+                    items.map(|items| {
+                        let (panel, window) =
+                            panel_of(items, self.look.pads(depth).0, self.look.popup_placement);
+                        (items, window, Shift::of(panel, window))
+                    })
+                })
+                .collect();
+            record.menus = laid
                 .iter()
-                .rposition(|menu| menu.is_some_and(|menu| cursor.is_over(menu)));
+                .map(|laid| laid.map(|(_, window, _)| window))
+                .collect();
+            record.moves = (laid.iter())
+                .map(|laid| laid.map(|(_, _, shift)| shift))
+                .collect();
+            record.painted = vec![false; laid.len()];
+            record.pointed = laid.iter().rposition(|laid| {
+                laid.is_some_and(|(items, _, shift)| cursor.is_over(shift.shown(items)))
+            });
         }
         self.inner
             .as_overlay()
@@ -2715,24 +4600,70 @@ where
         clipboard: &mut dyn Clipboard,
         shell: &mut Shell<'_, Message>,
     ) {
+        // Alt held shows the mnemonics' line under `WhileAltHeld`; the open
+        // menus may take the change before the bar sees it.
+        if let Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) = event {
+            self.wait.alt = modifiers.alt();
+            let mut record = self.spots.borrow_mut();
+            if record.alt != modifiers.alt() {
+                record.alt = modifiers.alt();
+                shell.request_redraw();
+            }
+        }
+        // A title a key moved the bar to opens at the next event the bar is
+        // handed ([`Titles::switch`]); a key before it is lost.
+        if self.wait.switch.is_some() {
+            if matches!(event, Event::Keyboard(keyboard::Event::KeyPressed { .. })) {
+                shell.capture_event();
+            }
+            return;
+        }
+        // The pointer, moved, pressed or scrolled, leads again.
+        let pointer = matches!(event, Event::Mouse(_) | Event::Touch(_));
+        if pointer && self.wait.keyed.take().is_some() {
+            shell.request_redraw();
+        }
+        if self.key(event, layout, cursor, renderer, clipboard, shell) {
+            return;
+        }
         let release = self.release(event, cursor);
         // A press of any button, or of a finger, outside every open menu and
         // the bar closes the menus, as `QMenu::mousePressEvent` hides them up to the bar
         // (qtbase v6.12.1 `src/widgets/widgets/qmenu.cpp`,
-        // `hideUpToMenuBar`); the press goes no further.
+        // `hideUpToMenuBar`); the press goes no further. A bar open with no
+        // menu, its title one with no entries, stays open as KDE's (K555 to
+        // K557; [`Titles`]).
         let pressed_outside = matches!(
             event,
             Event::Mouse(mouse::Event::ButtonPressed(_))
                 | Event::Touch(touch::Event::FingerPressed { .. })
         ) && cursor.position().is_some()
+            && open_menus(layout).iter().any(Option::is_some)
             && self.off_menus(layout, cursor);
-        if pressed_outside {
-            let resized = Event::Window(window::Event::Resized(layout.bounds().size()));
-            self.inner
-                .as_overlay_mut()
-                .update(&resized, layout, cursor, renderer, clipboard, shell);
-            self.wait.pressed = None;
-            shell.capture_event();
+        // Escape with a title's menu open, no submenu, closes it and clears
+        // the bar, as KDE's (K556). What it does with a submenu open is not
+        // measured: there it reaches `iced_aw`, which takes no key.
+        let escaped = matches!(
+            event,
+            Event::Keyboard(keyboard::Event::KeyPressed {
+                key: keyboard::Key::Named(keyboard::key::Named::Escape),
+                ..
+            })
+        ) && open_menus(layout).iter().flatten().count() == 1;
+        if pressed_outside || escaped {
+            self.close_all(layout, cursor, renderer, clipboard, shell);
+            return;
+        }
+        // While the keys lead, the pointer at rest opens and closes nothing.
+        if self.wait.keyed.is_some() {
+            self.inner.as_overlay_mut().update(
+                event,
+                layout,
+                mouse::Cursor::Unavailable,
+                renderer,
+                clipboard,
+                shell,
+            );
             return;
         }
         {
@@ -2792,7 +4723,7 @@ where
     ) -> mouse::Interaction {
         self.inner
             .as_overlay()
-            .mouse_interaction(layout, cursor, renderer)
+            .mouse_interaction(layout, self.back(cursor), renderer)
     }
 
     fn overlay<'c>(

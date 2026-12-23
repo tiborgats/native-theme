@@ -79,14 +79,17 @@ pub(crate) fn progress_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<Prog
                 _ => stripes.color,
             };
             let second = busy.clone().with_fill(to_color(color));
+            let moves = bar.indeterminate_ignores_motion == Some(true)
+                || r.context.motion == MotionPreference::Full;
             let period = bar
                 .indeterminate_period_ms
-                .filter(|ms| *ms > 0 && r.context.motion == MotionPreference::Full)
+                .filter(|ms| *ms > 0 && moves)
                 .map(|ms| Duration::from_millis(u64::from(ms)));
             (second.fill() != busy.fill()).then_some(Stripes {
                 width: stripes.width,
                 second,
                 period,
+                reversed: bar.indeterminate_reversed == Some(true),
             })
         }
         None => None,
@@ -121,9 +124,13 @@ pub(crate) fn progress_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<Prog
 /// `progress_bar.indeterminate_stripes`, as Breeze draws it (K56): bands of
 /// the stripes' width, in turn in that look and in the stripes' colour
 /// (their `disabled_color` in a disabled bar, where stated), moving one
-/// pair in `progress_bar.indeterminate_period_ms` in reading direction, a
-/// whole physical pixel at a time. They stand still where the period is
-/// unstated or 0, under reduced motion and while the bar is out of view;
+/// pair in `progress_bar.indeterminate_period_ms` in reading direction, or
+/// against it where the theme states `progress_bar.indeterminate_reversed`
+/// (kde-breeze's at a busy step duration whose move a frame is past half a
+/// pair: K532), a whole physical pixel at a time. They stand still where the period is
+/// unstated or 0, while the bar is out of view, and under reduced or no
+/// motion unless the theme states they move whatever the motion is
+/// (`progress_bar.indeterminate_ignores_motion`, kde-breeze's: K56, K110);
 /// where both colours are the same (Breeze's disabled bar, K223) the bar is
 /// that fill alone.
 ///
@@ -239,6 +246,9 @@ pub(crate) struct Stripes {
     second: Look,
     /// The time one pair takes to pass; `None` where they stand still.
     period: Option<Duration>,
+    /// They move against the reading direction
+    /// (`progress_bar.indeterminate_reversed`).
+    reversed: bool,
 }
 
 /// What a bar keeps between frames.
@@ -516,6 +526,8 @@ where
         cursor: mouse::Cursor,
         viewport: &Rectangle,
     ) {
+        // What the bar paints is cut to its box below scale 1 (CHILD).
+        let _widget = crate::scale::widget_drawn(layout.bounds());
         let look = self.look();
         let mut parts = layout.children();
         let Some(bounds) = parts.next().map(|groove| groove.bounds()) else {
@@ -554,10 +566,17 @@ where
                 ) => {
                     let pair = pair_of(stripes.width, crate::scale::current());
                     let steps = steps_in(now.saturating_duration_since(*start), period, pair);
-                    steps
+                    let step = steps
                         .checked_rem(u128::from(pair))
                         .and_then(|step| u32::try_from(step).ok())
-                        .unwrap_or_default()
+                        .unwrap_or_default();
+                    if stripes.reversed {
+                        pair.saturating_sub(step)
+                            .checked_rem(pair)
+                            .unwrap_or_default()
+                    } else {
+                        step
+                    }
                 }
                 _ => 0,
             };

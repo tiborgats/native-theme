@@ -10,6 +10,7 @@ use native_theme::{Preset, Stroke, ThemeContext};
 use super::*;
 use crate::widgets::Icon;
 use crate::widgets::drop_down::tests::{key_event, near, over, send, send_told};
+use crate::widgets::list::tests::{clicked_in_turn, press_at, release_at, wait_of};
 use crate::widgets::scroll::scroll_look;
 use crate::widgets::text_field::tests::{El, Swatch, TestResult, Window, kde};
 
@@ -355,9 +356,13 @@ fn a_press_chooses_and_keys_move_the_selection() -> TestResult {
 }
 
 /// A press of the right or the middle button on a row acts as a list's
-/// (kde-more.md K300, measured on a list, not on the page list): it chooses
-/// the row and gives the side bar the focus, and goes on to what is round
-/// the side bar.
+/// and as KDE's page list's (kde-more.md K300; probe Q1, K467): it
+/// chooses the row and gives the side bar the focus at the press, its
+/// release changing nothing, and goes on to what is round the side bar;
+/// under the rows and on the frame's column beside them, which are no item
+/// (probe Q10, K538), a press of any of the three gives the focus and
+/// changes nothing else: the chosen row stays chosen and current, so Down
+/// chooses the next (K539).
 #[test]
 fn the_right_and_middle_buttons_press_as_a_lists() -> TestResult {
     let r = kde();
@@ -374,47 +379,413 @@ fn the_right_and_middle_buttons_press_as_a_lists() -> TestResult {
         assert_eq!(*chosen.borrow(), vec![0], "{button:?}");
         assert_eq!(window.focused(), Some(widget::Id::new(ID)), "{button:?}");
     }
+    let down = crate::widgets::drop_down::tests::held_key(
+        keyboard::Key::Named(key::Named::ArrowDown),
+        None,
+        false,
+        keyboard::Modifiers::default(),
+    );
+    for button in [
+        mouse::Button::Left,
+        mouse::Button::Right,
+        mouse::Button::Middle,
+    ] {
+        for place in ["under the rows", "on the frame's column"] {
+            let what = format!("{button:?}, {place}");
+            let (mut window, chosen) = three(&r, 1)?;
+            let (bar, nodes) = nodes(&window);
+            let last = nodes.last().ok_or("no row")?.bounds();
+            let first = nodes.first().ok_or("no row")?.bounds();
+            let point = if place == "under the rows" {
+                Point::new(last.center_x(), last.y + last.height + 10.0)
+            } else {
+                Point::new(bar.x + bar.width - 0.5, first.center_y())
+            };
+            assert!(bar.contains(point), "{what}: in the side bar");
+            assert!(
+                !nodes.iter().any(|row| row.bounds().contains(point)),
+                "{what}: on no row"
+            );
+            let pressed = Event::Mouse(mouse::Event::ButtonPressed(button));
+            let _ = send(&mut window, pressed, at(point));
+            let released = Event::Mouse(mouse::Event::ButtonReleased(button));
+            let _ = send(&mut window, released, at(point));
+            assert!(chosen.borrow().is_empty(), "{what}");
+            assert_eq!(window.focused(), Some(widget::Id::new(ID)), "{what}");
+            assert!(send(&mut window, down.clone(), mouse::Cursor::Unavailable));
+            assert_eq!(*chosen.borrow(), vec![2], "{what}: Down from row 1");
+        }
+    }
     Ok(())
 }
 
 /// A press on a row the panel shows in part chooses it and scrolls
-/// nothing, then or later: the wait a list's and a table's press start
-/// (KP-1, R1) was measured on a list and a table, not on a side bar (the
-/// ruling on the probes P1 to P8, section 2.1), and a side bar starts none.
+/// nothing; the double-click interval and 100 ms later the side bar
+/// scrolls the least that shows it whole, as KDE's page list does (probe
+/// Q1, K466: 477 to 529 ms after the press at 400, as a list's; probe
+/// Q6, K503), and not a frame before; a second press on the same row, a
+/// double click, ends that wait with nothing shown and sends nothing
+/// (K465, K501).
 #[test]
-fn a_press_on_a_row_shown_in_part_scrolls_nothing_later() -> TestResult {
+fn a_press_on_a_row_shown_in_part_shows_it_one_double_click_later() -> TestResult {
     let r = kde();
     let ms = r.timings.double_click_ms.ok_or("no interval")?;
-    let interval = iced_core::time::Duration::from_millis(u64::from(ms));
-    let (mut window, chosen) = twenty(&r)?;
+    let wait = wait_of(iced_core::time::Duration::from_millis(u64::from(ms)));
+    let tick = iced_core::time::Duration::from_millis(1);
     let start = iced_core::time::Instant::now();
-    let _ = window.redraw_at(start);
-    let (bar, nodes) = nodes(&window);
-    let [_, _, bottom, _] = side_bar_look(&r, true)?.view.inset;
-    let foot = bar.y + bar.height - bottom;
-    let (i, row) = (nodes.iter().map(Layout::bounds).enumerate())
-        .find(|(_, row)| row.y < foot && row.y + row.height > foot)
-        .ok_or("no row shown in part")?;
-    let point = Point::new(row.center_x(), row.y + 1.0);
-    let _ = send(
-        &mut window,
-        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
-        at(point),
-    );
-    let _ = send(
-        &mut window,
-        Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
-        at(point),
-    );
-    assert_eq!(*chosen.borrow(), vec![i]);
     let offset = |window: &Window<'_>| {
         (window.tree.children.first())
             .and_then(crate::widgets::scroll::offset_of)
             .map(|offset| offset.y)
     };
-    for when in [start, start + interval, start + interval + interval] {
-        let _ = window.redraw_at(when);
-        assert_eq!(offset(&window), Some(0.0), "{when:?}");
+    for double in [false, true] {
+        let (mut window, chosen) = twenty(&r)?;
+        let _ = window.redraw_at(start);
+        let (bar, nodes) = nodes(&window);
+        let [_, _, bottom, _] = side_bar_look(&r, true)?.view.inset;
+        let foot = bar.y + bar.height - bottom;
+        let (i, row) = (nodes.iter().map(Layout::bounds).enumerate())
+            .find(|(_, row)| row.y < foot && row.y + row.height > foot)
+            .ok_or("no row shown in part")?;
+        let needed = row.y + row.height - foot;
+        let point = Point::new(row.center_x(), row.y + 1.0);
+        let presses = if double { 2 } else { 1 };
+        for _ in 0..presses {
+            let _ = send(
+                &mut window,
+                Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+                at(point),
+            );
+            let _ = send(
+                &mut window,
+                Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+                at(point),
+            );
+        }
+        assert_eq!(*chosen.borrow(), vec![i], "{double}");
+        let rows: Vec<_> = (0..20).map(|_| ListRow::new(label("Row"))).collect();
+        window.rebuild(
+            SideBar::new(&r, rows, i, |_| ())?
+                .id(widget::Id::new(ID))
+                .into(),
+        );
+        let _ = window.redraw_at(start);
+        assert_eq!(offset(&window), Some(0.0), "{double}: at the press");
+        let _ = window.redraw_at(start + wait - tick);
+        assert_eq!(offset(&window), Some(0.0), "{double}: just before the end");
+        let _ = window.redraw_at(start + wait);
+        let want = if double { 0.0 } else { needed };
+        assert_eq!(offset(&window), Some(want), "{double}: at the end");
+        let _ = window.redraw_at(start + wait + wait);
+        assert_eq!(offset(&window), Some(want), "{double}: later");
+    }
+    Ok(())
+}
+
+/// Probe Q11 (amendment 7) on the side bar, KDE's page list, its row i
+/// shown in part, presses 100 ms apart within 3 px of each other, the
+/// application told of each choice before the next press, as a side bar's
+/// current row is its chosen one: K549: left on row i - 1, left on row
+/// i (a double-click press on another row: a plain press there), left on
+/// row i again: a plain press, the row shown a wait after it and not
+/// before; K552: right twice (middle twice) on row i: the second
+/// chooses nothing and leaves the first press's wait running.
+#[test]
+fn presses_pair_as_qts_in_the_side_bar() -> TestResult {
+    let r = kde();
+    let ms = r.timings.double_click_ms.ok_or("no interval")?;
+    let wait = wait_of(iced_core::time::Duration::from_millis(u64::from(ms)));
+    let tick = iced_core::time::Duration::from_millis(1);
+    let gap = iced_core::time::Duration::from_millis(100);
+    let start = iced_core::time::Instant::now();
+    let offset = |window: &Window<'_>| {
+        (window.tree.children.first())
+            .and_then(crate::widgets::scroll::offset_of)
+            .map(|offset| offset.y)
+    };
+    let made = || -> Result<_, Box<dyn std::error::Error>> {
+        let (mut window, chosen) = twenty(&r)?;
+        let _ = window.redraw_at(start);
+        Ok((window, chosen))
+    };
+    // The clicks, the side bar built again after each with the last row
+    // chosen: the time of the last.
+    let told = |window: &mut Window<'static>,
+                chosen: &Chosen,
+                clicks: &[(Point, mouse::Button)]|
+     -> Result<iced_core::time::Instant, Box<dyn std::error::Error>> {
+        let mut last = start;
+        for click in clicks {
+            let (when, _) = clicked_in_turn(window, (last, gap), &[*click]);
+            last = when;
+            // Row 0, [`twenty`]'s chosen row, while none was sent.
+            let selected = chosen.borrow().last().copied().unwrap_or_default();
+            let push = Rc::clone(chosen);
+            let rows = (0..20).map(|_| ListRow::new(label("Row")));
+            window.rebuild(
+                SideBar::new(&r, rows, selected, move |i| push.borrow_mut().push(i))?
+                    .id(widget::Id::new(ID))
+                    .into(),
+            );
+            let _ = window.redraw_at(last);
+        }
+        Ok(last)
+    };
+    let (window, _) = made()?;
+    let (bar, rows) = nodes(&window);
+    let [_, _, bottom, _] = side_bar_look(&r, true)?.view.inset;
+    let foot = bar.y + bar.height - bottom;
+    let (i, row) = (rows.iter().map(Layout::bounds).enumerate())
+        .find(|(_, row)| row.y < foot && row.y + row.height > foot)
+        .ok_or("no row shown in part")?;
+    let needed = row.y + row.height - foot;
+    let (above, on) = (
+        Point::new(row.center_x(), row.y - 2.0),
+        Point::new(row.center_x(), row.y + 1.0),
+    );
+    let (left, right, middle) = (
+        mouse::Button::Left,
+        mouse::Button::Right,
+        mouse::Button::Middle,
+    );
+
+    let (mut window, chosen) = made()?;
+    let clicks = [(above, left), (on, left), (on, left)];
+    let last = told(&mut window, &chosen, &clicks)?;
+    assert_eq!(*chosen.borrow(), vec![i - 1, i], "K549");
+    let _ = window.redraw_at(last + wait - tick);
+    assert_eq!(offset(&window), Some(0.0), "K549: before the third's wait");
+    let _ = window.redraw_at(last + wait);
+    assert_eq!(offset(&window), Some(needed), "K549: the third's wait");
+
+    for button in [right, middle] {
+        let (mut window, chosen) = made()?;
+        let first = start + gap;
+        let clicks = [(on, button), (on, button)];
+        let _ = told(&mut window, &chosen, &clicks)?;
+        assert_eq!(*chosen.borrow(), vec![i], "K552, {button:?}");
+        let _ = window.redraw_at(first + wait - tick);
+        assert_eq!(offset(&window), Some(0.0), "K552, {button:?}: before");
+        let _ = window.redraw_at(first + wait);
+        assert_eq!(
+            offset(&window),
+            Some(needed),
+            "K552, {button:?}: the first press's wait runs on"
+        );
+    }
+    Ok(())
+}
+
+/// Probe Q14 (K562, K563) on KDE's page list, with the left, the
+/// middle and the right button alike, presses about 100 ms apart: a press
+/// on row 1, Down, a second press on row 1 within the double-click
+/// interval: the second is a double click and changes nothing, row 2
+/// stays chosen; Down from row 0, then two presses on row 3: the first
+/// chooses row 3, the second changes nothing.
+#[test]
+fn a_key_between_two_presses_leaves_the_keys_row_chosen() -> TestResult {
+    let r = kde();
+    let gap = iced_core::time::Duration::from_millis(100);
+    let start = iced_core::time::Instant::now();
+    let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, true);
+    for button in [
+        mouse::Button::Left,
+        mouse::Button::Middle,
+        mouse::Button::Right,
+    ] {
+        for (presses, want) in [([1, 1], vec![1, 2]), ([3, 3], vec![1, 3])] {
+            let what = format!("{button:?}, {presses:?}");
+            let (mut window, chosen) = twenty(&r)?;
+            let _ = window.redraw_at(start);
+            let (_, rows) = nodes(&window);
+            let centre = |i: usize| -> Result<Point, String> {
+                Ok(rows.get(i).ok_or(format!("no row {i}"))?.bounds().center())
+            };
+            let points = [centre(presses[0])?, centre(presses[1])?];
+            let rebuilt = |window: &mut Window<'static>| -> TestResult {
+                let selected = chosen.borrow().last().copied().unwrap_or_default();
+                let push = Rc::clone(&chosen);
+                let rows = (0..20).map(|_| ListRow::new(label("Row")));
+                window.rebuild(
+                    SideBar::new(&r, rows, selected, move |i| push.borrow_mut().push(i))?
+                        .id(widget::Id::new(ID))
+                        .into(),
+                );
+                Ok(())
+            };
+            let click = |window: &mut Window<'static>, point: Point| {
+                let pressed = Event::Mouse(mouse::Event::ButtonPressed(button));
+                let _ = send(window, pressed, at(point));
+                let released = Event::Mouse(mouse::Event::ButtonReleased(button));
+                let _ = send(window, released, at(point));
+            };
+            let mut when = start;
+            if presses[0] == 1 {
+                click(&mut window, points[0]);
+                rebuilt(&mut window)?;
+                when += gap;
+                let _ = window.redraw_at(when);
+            } else {
+                window.focus(ID);
+            }
+            assert!(
+                send(&mut window, down.clone(), mouse::Cursor::Unavailable),
+                "{what}: Down"
+            );
+            rebuilt(&mut window)?;
+            when += gap;
+            let _ = window.redraw_at(when);
+            if presses[0] == 3 {
+                click(&mut window, points[0]);
+                rebuilt(&mut window)?;
+                when += gap;
+                let _ = window.redraw_at(when);
+            }
+            click(&mut window, points[1]);
+            rebuilt(&mut window)?;
+            let _ = window.redraw_at(when + gap);
+            assert_eq!(*chosen.borrow(), want, "{what}");
+        }
+    }
+    Ok(())
+}
+
+/// Page Down and Page Up choose the row a page down or up, a page being
+/// the whole rows the panel shows less one, as a list's, and the side bar
+/// scrolls the least that shows it whole; Control changes nothing (probe
+/// Q1, K469: FlatList 0, 5, 10, 11 and back 6, 1, 0 in a view of 6.2
+/// rows, the scroll the least that shows each).
+#[test]
+fn page_keys_move_by_the_whole_rows_shown_less_one() -> TestResult {
+    let r = kde();
+    let chosen: Chosen = Rc::default();
+    let bar = |at: usize| -> crate::Mapped<El<'static>> {
+        let push = Rc::clone(&chosen);
+        let rows: Vec<_> = (0..20).map(|_| ListRow::new(label("Row"))).collect();
+        let bar = SideBar::new(&r, rows, at, move |i| push.borrow_mut().push(i))?;
+        Ok(bar.id(widget::Id::new(ID)).into())
+    };
+    let offset = |window: &Window<'_>| {
+        (window.tree.children.first())
+            .and_then(crate::widgets::scroll::offset_of)
+            .map(|offset| offset.y)
+    };
+    for control in [false, true] {
+        chosen.borrow_mut().clear();
+        let mut window = Window::new(bar(0)?, SIZE)?;
+        window.focus(ID);
+        let (bounds, nodes) = nodes(&window);
+        let rows: Vec<Rectangle> = nodes.iter().map(Layout::bounds).collect();
+        let [top, _, bottom, _] = side_bar_look(&r, true)?.view.inset;
+        let (head, foot) = (bounds.y + top, bounds.y + bounds.height - bottom);
+        let first = rows.first().ok_or("no row")?;
+        let pitch = rows.get(1).ok_or("no row 1")?.y - first.y;
+        let shown = ((foot - head) / pitch).floor() as usize;
+        assert!(shown >= 2 && rows.len() > 2 * shown, "{shown} rows shown");
+        let page = shown.saturating_sub(1);
+        let modifiers = if control {
+            keyboard::Modifiers::CTRL
+        } else {
+            keyboard::Modifiers::default()
+        };
+        let key = |named| {
+            crate::widgets::drop_down::tests::held_key(
+                keyboard::Key::Named(named),
+                None,
+                false,
+                modifiers,
+            )
+        };
+        let (mut at, mut scrolled) = (0_usize, 0.0_f32);
+        let mut want = vec![];
+        for named in [
+            key::Named::PageDown,
+            key::Named::PageDown,
+            key::Named::PageUp,
+            key::Named::PageUp,
+        ] {
+            assert!(send(&mut window, key(named), mouse::Cursor::Unavailable));
+            at = if named == key::Named::PageDown {
+                at.saturating_add(page).min(rows.len().saturating_sub(1))
+            } else {
+                at.saturating_sub(page)
+            };
+            want.push(at);
+            let row = rows.get(at).ok_or("no row")?;
+            scrolled = scrolled
+                .max(row.y + row.height - foot)
+                .min(row.y - head)
+                .max(0.0);
+            assert_eq!(offset(&window), Some(scrolled), "{named:?} to {at}");
+            window.rebuild(bar(at)?);
+        }
+        assert_eq!(*chosen.borrow(), want, "Control {control}");
+        assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    }
+    Ok(())
+}
+
+/// Probe Q6, K506, K507: a side bar showing less than one whole row,
+/// or exactly one, moves one row at Page Down and Page Up, the row's top
+/// scrolled to the view's top; one whole row and a part, nothing; two whole
+/// rows and a part, one row. Control changes nothing.
+#[test]
+fn a_short_side_bars_page_keys_move_one_row_or_none() -> TestResult {
+    let r = kde();
+    let chosen: Chosen = Rc::default();
+    let bar = |at: usize| -> crate::Mapped<El<'static>> {
+        let push = Rc::clone(&chosen);
+        let rows: Vec<_> = (0..20).map(|_| ListRow::new(label("Row"))).collect();
+        let bar = SideBar::new(&r, rows, at, move |i| push.borrow_mut().push(i))?;
+        Ok(bar.id(widget::Id::new(ID)).into())
+    };
+    let offset = |window: &Window<'_>| {
+        (window.tree.children.first())
+            .and_then(crate::widgets::scroll::offset_of)
+            .map(|offset| offset.y)
+    };
+    let window = Window::new(bar(5)?, SIZE)?;
+    let (bounds, nodes) = nodes(&window);
+    let rows: Vec<Rectangle> = nodes.iter().map(Layout::bounds).collect();
+    let [top, _, bottom, _] = side_bar_look(&r, true)?.view.inset;
+    let head = bounds.y + top;
+    let rest = SIZE.height - (bounds.height - top - bottom);
+    let high = rows.first().ok_or("no row")?.height;
+    for (rows_shown, moves) in [(0.6, true), (1.0, true), (1.5, false), (2.5, true)] {
+        for control in [false, true] {
+            let what = format!("{rows_shown} rows shown, Control {control}");
+            chosen.borrow_mut().clear();
+            let size = Size::new(SIZE.width, rest + rows_shown * high);
+            let mut window = Window::new(bar(5)?, size)?;
+            window.focus(ID);
+            let modifiers = if control {
+                keyboard::Modifiers::CTRL
+            } else {
+                keyboard::Modifiers::default()
+            };
+            let key = |named| {
+                crate::widgets::drop_down::tests::held_key(
+                    keyboard::Key::Named(named),
+                    None,
+                    false,
+                    modifiers,
+                )
+            };
+            let mut want = vec![];
+            for (named, to) in [(key::Named::PageDown, 6), (key::Named::PageUp, 5)] {
+                assert!(send(&mut window, key(named), mouse::Cursor::Unavailable));
+                if moves {
+                    want.push(to);
+                    if rows_shown <= 1.0 {
+                        let row = rows.get(to).ok_or("no row")?;
+                        let scrolled = Some(row.y - head);
+                        assert_eq!(offset(&window), scrolled, "{what}: {named:?}");
+                    }
+                    window.rebuild(bar(to)?);
+                }
+            }
+            assert_eq!(*chosen.borrow(), want, "{what}");
+        }
     }
     Ok(())
 }
@@ -854,9 +1225,11 @@ fn control(held: bool) -> Event {
     Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers))
 }
 
-/// A click on row `i` of `window`: how many messages it sent.
+/// A click on row `i` of `window`, a while after the last, so that it makes
+/// no double click: how many messages it sent.
 fn click(window: &mut Window<'_>, i: usize) -> Result<usize, Box<dyn std::error::Error>> {
     let row = nodes(window).1.get(i).ok_or("no row")?.bounds();
+    window.a_while_later();
     let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
     let release = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
     let (_, published) = send_told(window, press, at(row.center()));
@@ -868,8 +1241,13 @@ fn click(window: &mut Window<'_>, i: usize) -> Result<usize, Box<dyn std::error:
 /// Ctrl+Space leaves the chosen row current and unselected and sends
 /// nothing, the page unchanged: the row is drawn unselected and framed by
 /// `sidebar.item_focus` in #23262a at K278's place; a second Ctrl+Space
-/// selects it again. A Ctrl+click on the chosen row does the same, and a
-/// plain click on it selects it again, sending nothing either.
+/// selects it again. A Ctrl+click on the chosen row does the same at its
+/// release, the row selected while the press is held (KDE's page list
+/// chooses one row: SingleSelection, probe Q11, K554), and a plain
+/// click on it selects it again, sending nothing either. A Ctrl+click
+/// released on another row leaves the row selected. A Control double
+/// click on the chosen row leaves it unselected, the first release
+/// turning it off, the double click's press and release nothing (K554).
 #[test]
 fn control_space_and_control_click_deselect_the_chosen_row() -> TestResult {
     let away = mouse::Cursor::Unavailable;
@@ -885,15 +1263,42 @@ fn control_space_and_control_click_deselect_the_chosen_row() -> TestResult {
     assert!(!framed(&mut window, 0)?, "a second Ctrl+Space");
     assert_eq!(inside(&mut window, 0)?, selected, "selected again");
 
+    let left = mouse::Button::Left;
+    let centre = |window: &Window<'_>, i: usize| -> Result<Point, Box<dyn std::error::Error>> {
+        Ok(nodes(window).1.get(i).ok_or("no row")?.bounds().center())
+    };
     let mut window = Window::new(icons(1, &chosen)?, SIZE)?;
     let _ = send(&mut window, control(true), away);
-    assert_eq!(click(&mut window, 1)?, 0, "Ctrl+click on the chosen row");
+    window.a_while_later();
+    let one = centre(&window, 1)?;
+    assert_eq!(press_at(&mut window, one, left), 0, "Ctrl+press");
     assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    assert!(!framed(&mut window, 1)?, "Ctrl+press: selected");
+    assert_eq!(release_at(&mut window, one, left), 0, "its release");
     assert!(framed(&mut window, 1)?, "Ctrl+click: framed");
     let _ = send(&mut window, control(false), away);
     assert_eq!(click(&mut window, 1)?, 0, "a plain click on it");
     assert!(!framed(&mut window, 1)?, "a plain click: selected again");
     assert!(chosen.borrow().is_empty(), "nothing sent");
+
+    let mut window = Window::new(icons(1, &chosen)?, SIZE)?;
+    window.focus(ID);
+    let _ = send(&mut window, control(true), away);
+    window.a_while_later();
+    let two = centre(&window, 2)?;
+    let _ = press_at(&mut window, one, left);
+    let _ = release_at(&mut window, two, left);
+    assert!(!framed(&mut window, 1)?, "released on row 2: selected");
+
+    let mut window = Window::new(icons(1, &chosen)?, SIZE)?;
+    window.focus(ID);
+    let _ = send(&mut window, control(true), away);
+    let start = iced_core::time::Instant::now();
+    let gap = iced_core::time::Duration::from_millis(200);
+    let (_, sent) = clicked_in_turn(&mut window, (start, gap), &[(one, left), (one, left)]);
+    assert_eq!(sent, vec![[0, 0], [0, 0]], "K554: nothing sent");
+    assert!(framed(&mut window, 1)?, "K554: unselected");
+    assert!(chosen.borrow().is_empty(), "K554: nothing chosen");
     Ok(())
 }
 
@@ -902,7 +1307,7 @@ fn control_space_and_control_click_deselect_the_chosen_row() -> TestResult {
 /// the application has not yet changed, the reached row drawn selected,
 /// as is the deselected row once chosen again; a change of the chosen row
 /// by the application selects too, and so does plain Space, sending the
-/// same row's choice (KP-14). A key that cannot move leaves the row
+/// same row's choice (K360). A key that cannot move leaves the row
 /// unselected and sends
 /// nothing: Up, Home or Page Up on the first row, Down or End on the
 /// last, each twice (K301).
@@ -962,9 +1367,9 @@ fn a_deselected_row_is_selected_again_by_a_key_or_a_new_choice() -> TestResult {
     Ok(())
 }
 
-/// KP-14: on the current row Ctrl+Space left unselected, Enter, the
+/// K360: on the current row Ctrl+Space left unselected, Enter, the
 /// keypad's Enter and Return leave it unselected and send nothing, the
-/// page unchanged; they go on to what is round the side bar (KP-17: to the
+/// page unchanged; they go on to what is round the side bar (K364: to the
 /// dialog's default button), which sends no activation of its own; Space selects it again and sends its choice,
 /// the same page, and a second Space does nothing.
 #[test]

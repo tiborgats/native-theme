@@ -404,13 +404,90 @@ fn right_to_left_the_stripes_move_to_the_left() -> TestResult {
     Ok(())
 }
 
-/// Under reduced motion, and disabled (both stripes one colour, K223), the
-/// busy bar stands still and asks no redraw; still, the reduced one keeps
-/// its stripes.
+/// Where the theme states `progress_bar.indeterminate_reversed` the bands
+/// move against the reading direction (K532): 200 ms on (a quarter of the
+/// period, 7 pixels) a left-to-right bar's bands stand 7 further left.
+#[test]
+fn reversed_stripes_move_against_the_reading_direction() -> TestResult {
+    let mut backwards = kde();
+    backwards.progress_bar.indeterminate_reversed = Some(true);
+    let (mut back, second) = busy_of(&backwards)?;
+    let last = WIDTH as u32 - 1;
+    let inner = |columns: Vec<u32>| -> Vec<u32> {
+        columns
+            .into_iter()
+            .filter(|x| (30..last - 30).contains(x))
+            .collect()
+    };
+    let before = filled(&mut back, 0, second);
+    let after = filled(&mut back, 200, second);
+    let moved: Vec<u32> = before
+        .iter()
+        .filter_map(|x| x.checked_sub(7))
+        .filter(|x| (30..last - 30).contains(x))
+        .collect();
+    assert_eq!(moved, inner(after), "a quarter of a pair to the left");
+    Ok(())
+}
+
+/// kde-breeze's busy bar moves whatever the motion preference is
+/// (`progress_bar.indeterminate_ignores_motion`, K56, K110: the stripes
+/// still move at `AnimationDurationFactor` 0): under reduced and no motion
+/// they move a band in half the period as under full motion.
+#[test]
+fn kde_breezes_stripes_move_under_every_motion() -> TestResult {
+    for motion in [MotionPreference::Reduced, MotionPreference::None] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::light().with_motion(motion));
+        assert_eq!(r.progress_bar.indeterminate_ignores_motion, Some(true));
+        let (mut window, second) = busy_of(&r)?;
+        let at_0 = filled(&mut window, 0, second);
+        assert!(
+            matches!(window.asked, window::RedrawRequest::At(_)),
+            "{motion:?}: the next step asked for"
+        );
+        assert_ne!(filled(&mut window, 400, second), at_0, "{motion:?}: moved");
+    }
+    Ok(())
+}
+
+/// A period of 0 stands still also where the stripes ignore the motion
+/// preference: under reduced and no motion kde-breeze's bar with
+/// `indeterminate_period_ms` 0 asks no redraw and keeps its stripes where
+/// they are.
+#[test]
+fn a_period_of_zero_stands_still_under_every_motion() -> TestResult {
+    for motion in [MotionPreference::Reduced, MotionPreference::None] {
+        let mut r = native_theme::Theme::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::light().with_motion(motion));
+        assert_eq!(r.progress_bar.indeterminate_ignores_motion, Some(true));
+        r.progress_bar.indeterminate_period_ms = Some(0);
+        let (mut window, second) = busy_of(&r)?;
+        let at_0 = filled(&mut window, 0, second);
+        assert_eq!(
+            window.asked,
+            window::RedrawRequest::Wait,
+            "{motion:?}: no step asked for"
+        );
+        assert!(!at_0.is_empty(), "{motion:?}: the stripes are drawn");
+        assert_eq!(
+            filled(&mut window, 400, second),
+            at_0,
+            "{motion:?}: standing still"
+        );
+    }
+    Ok(())
+}
+
+/// Under reduced motion where the theme does not state that the stripes
+/// ignore it, and disabled (both stripes one colour, K223), the busy bar
+/// stands still and asks no redraw; still, the reduced one keeps its
+/// stripes.
 #[test]
 fn still_stripes_ask_no_redraw() -> TestResult {
-    let reduced = native_theme::Theme::preset(Preset::KdeBreeze)
+    let mut reduced = native_theme::Theme::preset(Preset::KdeBreeze)
         .resolve(&ThemeContext::light().with_motion(MotionPreference::Reduced));
+    reduced.progress_bar.indeterminate_ignores_motion = None;
     let (mut window, second) = busy_of(&reduced)?;
     let at_0 = filled(&mut window, 0, second);
     assert_eq!(window.asked, window::RedrawRequest::Wait, "reduced motion");

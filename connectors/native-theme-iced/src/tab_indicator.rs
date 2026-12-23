@@ -9,6 +9,7 @@ use iced_core::widget::Tree;
 use iced_core::{Border, Color, Element, Length, Rectangle, Size, Theme, Widget, mouse};
 
 use crate::opacity::ink;
+use crate::paint::{PenAt, pen_line};
 use crate::scale;
 
 /// The line [`crate::tab_indicator_line()`] draws: its colour, its
@@ -29,7 +30,8 @@ impl IndicatorLook {
     /// the line's thickness, as Breeze fills its strip from the tab's frame:
     /// the tab's whole shape, shown by whole rows of physical pixels alone,
     /// the row the line ends in at its share of it. iced holds the radius of
-    /// a quad as thin as the line to half of that.
+    /// a quad as thin as the line to half of that. A line narrower than a
+    /// physical pixel is the one row [`pen_line`] puts it on, at its share.
     pub(crate) fn draw<Renderer: iced_core::Renderer>(
         &self,
         renderer: &mut Renderer,
@@ -46,22 +48,28 @@ impl IndicatorLook {
             radius: self.radius,
             ..Border::default()
         };
+        let y = match self.align {
+            Vertical::Bottom => tab.y + tab.height - self.width,
+            _ => tab.y,
+        };
+        let straight = Rectangle {
+            y,
+            height: self.width,
+            ..tab
+        };
+        let scale = scale::current();
+        let thin = pen_line(straight, false, PenAt::Drawn, scale);
         if self.align == Vertical::Bottom || 2.0 * top_left.max(top_right) <= self.width {
-            let y = match self.align {
-                Vertical::Bottom => tab.y + tab.height - self.width,
-                _ => tab.y,
-            };
-            let bounds = Rectangle {
-                y,
-                height: self.width,
-                ..tab
+            let (bounds, color) = match thin {
+                Some((bounds, share)) => (bounds, self.color.scale_alpha(share)),
+                None => (straight, self.color),
             };
             let line = Quad {
                 bounds,
                 border,
                 ..Quad::default()
             };
-            renderer.fill_quad(line, ink(self.color));
+            renderer.fill_quad(line, ink(color));
             return;
         }
         let shape = Quad {
@@ -70,7 +78,14 @@ impl IndicatorLook {
             snap: false,
             ..Quad::default()
         };
-        let scale = scale::current();
+        if let Some((band, share)) = thin {
+            if let Some(band) = band.intersection(view) {
+                renderer.with_layer(band, |renderer| {
+                    renderer.fill_quad(shape, ink(self.color.scale_alpha(share)));
+                });
+            }
+            return;
+        }
         let thick = self.width * scale;
         let rows = thick.floor();
         let mut cut = |y: f32, height: f32, share: f32| {

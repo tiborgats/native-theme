@@ -109,7 +109,7 @@ pub use spinner::Spinner;
 #[cfg(feature = "watch")]
 pub use watch::theme_changes;
 #[cfg(feature = "widgets")]
-pub use widgets::{window_scale, window_scale_changes};
+pub use widgets::{window_scale, window_scale_at, window_scale_changes};
 
 // The source crate, re-exported as the egui connector does, so an
 // application reaches the rest of native-theme's API
@@ -799,21 +799,30 @@ where
         ..style(theme, status)
     });
     // Laid out whether selected or not, so the radio keeps its place in the
-    // widget tree, and its state, as the selection changes.
-    let mark = container(iced_widget::Space::new())
-        .width(dot)
-        .height(dot)
-        .style(move |_| container::Style {
-            background: is_selected.then_some(iced_core::Background::Color(colour)),
-            border: iced_core::border::rounded(dot / 2.0),
-            ..container::Style::default()
-        });
+    // widget tree, and its state, as the selection changes; drawn by the
+    // painter, on its device span below scale 1 as every part.
+    let mark = paint::look_box(
+        dot_look(is_selected.then_some(colour), dot),
+        iced_widget::Space::new().width(dot).height(dot),
+    );
     let seat = container(mark)
         .width(width)
         .height(iced_core::Length::Fill)
         .align_x(iced_core::alignment::Horizontal::Center)
         .align_y(iced_core::alignment::Vertical::Center);
     iced_widget::Stack::new().push(radio).push(seat).into()
+}
+
+/// A [`radio()`]'s dot `dot` wide in `colour`, none where `None`, as the
+/// painter draws it.
+#[cfg(feature = "widgets")]
+pub(crate) fn dot_look(colour: Option<iced_core::Color>, dot: f32) -> paint::Look {
+    paint::Look::of_style(
+        colour.map(iced_core::Background::Color),
+        iced_core::border::rounded(dot / 2.0),
+        std::sync::Arc::from([]),
+        LineAlign::Inside,
+    )
 }
 
 /// [`pick_list_handle()`] at `size`, or at the size iced gives

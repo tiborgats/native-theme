@@ -4,6 +4,54 @@ use native_theme_test_fixtures::shadow as reference;
 
 use super::*;
 
+/// Review 39 S4: kde-breeze's scroll bar thumb under Breeze's frame pen,
+/// 8 wide with corners of 4.5005 and the pen's path 0.5005 in (probe FP:
+/// the pen 1.001), is laid with each corner cut on its own axis, as
+/// `drawRoundedRect` cuts it: 3.4995 across and 4.0 along the bar, every
+/// pixel as core's pen along `QtPath::rounded_box` with those radii and not
+/// as along corners cut to 3.4995 both ways.
+#[test]
+fn a_thumbs_corners_are_cut_on_each_axis() {
+    let path = Shape {
+        left: 10.5005,
+        top: 10.5005,
+        right: 17.4995,
+        bottom: 49.4995,
+        radii: [4.0; 4],
+    };
+    let pen = 1.001;
+    let qt = Qt::Pen {
+        path,
+        scale: 1.0,
+        width: pen,
+        mitre: false,
+    };
+    let clip = DevicePixels::new(6, 6, 22, 54);
+    let device = DevicePixels::new(2, 2, 26, 58);
+    let along = |radii: [f64; 2]| {
+        let rect = [
+            path.left,
+            path.top,
+            span(path.left, path.right),
+            span(path.top, path.bottom),
+        ];
+        let line = QtPath::rounded_box(rect, [radii; 4], QtBoxPath::TopClockwise)?;
+        qt_pen_path(&line, 1.0, [0.0, 0.0], pen, QtPenJoin::Bevel, device, clip).map(QtCover::Pen)
+    };
+    let shares = |cover: &QtCover| -> Vec<f64> {
+        (clip.top..=clip.bottom)
+            .flat_map(|y| (clip.left..=clip.right).map(move |x| (x, y)))
+            .map(|(x, y)| cover.share(x as i32, y as i32))
+            .collect()
+    };
+    let laid = qt.laid(clip).map(|cover| shares(&cover));
+    let cut = along([3.4995, 4.0]).map(|cover| shares(&cover));
+    let both = along([3.4995, 3.4995]).map(|cover| shares(&cover));
+    assert!(laid.is_some(), "core lays the thumb");
+    assert_eq!(laid, cut, "3.4995 across, 4.0 along");
+    assert_ne!(laid, both, "not 3.4995 both ways");
+}
+
 /// A part's box and shadows in logical pixels.
 #[derive(Clone, Debug)]
 pub(crate) struct Case {
@@ -819,4 +867,99 @@ fn blurs_on_each_side_of_fine_meet_the_reference() {
         worst * 255.0
     );
     assert!(worst * 255.0 < 0.01, "{worst}");
+}
+
+/// A square part's fill and its line on each side, or a ring round it, at
+/// places across physical pixels: the cells [`draw_own`] lays out, nine-slice
+/// or whole, hold each pixel once, in the colour of every pass laid source
+/// over on those before it by the share of the pixel it covers, each pixel
+/// computed on its own; nothing beyond the shapes.
+#[test]
+fn own_cells_equal_each_pixel_laid_alone() {
+    let rect = |left: f64, top: f64, right: f64, bottom: f64| Shape {
+        left,
+        top,
+        right,
+        bottom,
+        radii: [0.0; 4],
+    };
+    let (fill, line) = ([0.94, 0.94, 0.95, 1.0], [0.4, 0.5, 0.6, 0.7]);
+    let mut cases: Vec<Vec<Pass>> = Vec::new();
+    for (x, y, w, h, band) in [
+        (12.375, 7.625, 40.25, 21.75, 1.25),
+        (3.0, 4.0, 30.0, 10.0, 2.0),
+        (5.5, 5.25, 3.5, 2.75, 1.5),
+        (0.625, 0.625, 61.125, 30.125, 0.75),
+    ] {
+        let outer = rect(x, y, x + w, y + h);
+        let inner = rect(x + band, y + band, x + w - band, y + h - band);
+        cases.push(vec![
+            Pass {
+                shape: inner,
+                hole: None,
+                rgba: fill,
+                qt: None,
+            },
+            Pass {
+                shape: outer,
+                hole: Some(inner),
+                rgba: line,
+                qt: None,
+            },
+        ]);
+        let sides = [
+            rect(x, y, x + w, y + band),
+            rect(x + w - band, y + band, x + w, y + h - band),
+            rect(x, y + h - band, x + w, y + h),
+            rect(x, y + band, x + band, y + h - band),
+        ];
+        let mut passes = vec![Pass {
+            shape: outer,
+            hole: None,
+            rgba: fill,
+            qt: None,
+        }];
+        passes.extend(sides.map(|shape| Pass {
+            shape,
+            hole: None,
+            rgba: line,
+            qt: None,
+        }));
+        cases.push(passes);
+    }
+    for passes in &cases {
+        let mut laid: HashMap<(i32, i32), Rgba> = HashMap::new();
+        let mut twice = Vec::new();
+        let drawn = draw_own(passes, |cells| {
+            for y in cells.y..cells.y + cells.height {
+                for x in cells.x..cells.x + cells.width {
+                    if laid.insert((x, y), cells.rgba).is_some() {
+                        twice.push((x, y));
+                    }
+                }
+            }
+        });
+        assert_eq!(drawn, Ok(()));
+        assert!(twice.is_empty(), "laid twice: {twice:?}");
+        let mut wrong = Vec::new();
+        for y in -2..40 {
+            for x in -2..80 {
+                let (px, py) = (f64::from(x), f64::from(y));
+                let mut under = [0.0; 4];
+                for pass in passes {
+                    let on = pass.laid(px, py);
+                    let open = 1.0 - on[3];
+                    for (under, on) in under.iter_mut().zip(on) {
+                        *under = on + *under * open;
+                    }
+                }
+                let want = rounded(under);
+                let got = laid.get(&(x, y)).copied().unwrap_or(CLEAR);
+                if got != want {
+                    wrong.push((x, y, got, want));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{:?}", &wrong[..wrong.len().min(6)]);
+    }
 }

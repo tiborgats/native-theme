@@ -2054,7 +2054,7 @@ moves = [
 [homes."list.header_separator(NONE).fill"]
 leaves = ["list.header_separator_color"]
 moves = [
-  { row = "crate::widgets::Table (section line)" },
+  { row = "crate::widgets::Table (header, plain, rest)" },
 ]
 
 [homes."list.highlight(HOVER).fill"]
@@ -5041,13 +5041,10 @@ homes = ["list.header(HOVER).fill"]
 homes = ["list.header(HOVER).fill", "list.header(PRESSED).fill"]
 
 [rows."crate::widgets::Table (header, plain, rest)"]
-homes = ["list.header(NONE).fill", "list.header_label(NONE).color"]
+homes = ["list.header(NONE).fill", "list.header_label(NONE).color", "list.header_separator(NONE).fill"]
 
 [rows."crate::widgets::Table (ring)"]
 homes = ["focus_ring.stroke.color"]
-
-[rows."crate::widgets::Table (section line)"]
-homes = ["list.header_separator(NONE).fill"]
 
 [rows."crate::widgets::TextField, TextArea (background window's selected text, colors.text_selection read before colors.selection)"]
 homes = ["colors.selection.unfocused_foreground", "colors.text_selection.unfocused_foreground"]

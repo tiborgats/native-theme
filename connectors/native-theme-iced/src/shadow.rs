@@ -36,6 +36,11 @@ use std::collections::HashMap;
 use std::f64::consts::{FRAC_1_SQRT_2, PI};
 use std::sync::Arc;
 
+use native_theme::{
+    DevicePixels, QtBoxPath, QtFillRule, QtPath, QtPathCoverage, QtPenJoin, QtPenLaid, QtRectCall,
+    qt_fill_path, qt_fill_rect, qt_pen_path, qt_raster_composite, qt_raster_source8,
+};
+
 /// How far from a pixel, in standard deviations of the blur, the formula
 /// still looks: the Gaussian's share beyond is `Φ(−5)`, 2.9e-7, far below
 /// one step of 255.
@@ -70,6 +75,10 @@ pub(crate) type Rgba = [u8; 4];
 
 /// A cell nothing is drawn in.
 pub(crate) const CLEAR: Rgba = [0; 4];
+
+/// A shape's two runs along one axis, each from where to where
+/// ([`Shape::runs`]).
+type Runs = [(f64, f64); 2];
 
 /// One shadow, in physical pixels, as the model's `ShadowLayer` states it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -229,6 +238,454 @@ pub(crate) fn draw(
     Ok(())
 }
 
+/// A shape a part draws itself, in physical pixels: `shape` less `hole`,
+/// in `rgba` (straight, each 0 to 1); where `qt` says so, laid as Qt's
+/// raster engine lays that drawing, `shape` then only the reach of what it
+/// lays.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Pass {
+    pub shape: Shape,
+    pub hole: Option<Shape>,
+    pub rgba: [f64; 4],
+    pub qt: Option<Qt>,
+}
+
+/// A drawing Qt 6.12.1's raster engine lays along the path of a box with
+/// rounded corners ([`native_theme::QtPath::rounded_box`] in
+/// `drawRoundedRect`'s order) at `scale` physical pixels per logical one,
+/// its box in physical pixels: the coverages core gives for it in place of
+/// a shape's area.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Qt {
+    /// The brush on the path ([`native_theme::qt_fill_path`], odd-even).
+    Fill { path: Shape, scale: f64 },
+    /// A pen `width` logical pixels wide along the path
+    /// ([`native_theme::qt_pen_path`]): its joins mitred at `QPen`'s limit
+    /// 2 where `mitre`, so that a square corner is whole, else bevelled, as
+    /// `QPen`'s default join.
+    Pen {
+        path: Shape,
+        scale: f64,
+        width: f64,
+        mitre: bool,
+    },
+}
+
+impl Qt {
+    /// The path's box.
+    fn path(&self) -> &Shape {
+        match self {
+            Self::Fill { path, .. } | Self::Pen { path, .. } => path,
+        }
+    }
+
+    /// The same drawing along `path`.
+    fn along(self, path: Shape) -> Self {
+        match self {
+            Self::Fill { scale, .. } => Self::Fill { path, scale },
+            Self::Pen {
+                scale,
+                width,
+                mitre,
+                ..
+            } => Self::Pen {
+                path,
+                scale,
+                width,
+                mitre,
+            },
+        }
+    }
+
+    /// Each number as its bits, onto `key`, the path's right and bottom
+    /// edges less `width` and `height`.
+    fn push(&self, key: &mut Vec<u64>, width: f64, height: f64) {
+        let path = self.path();
+        let (kind, scale, pen, mitre) = match self {
+            Self::Fill { scale, .. } => (1, *scale, 0.0, false),
+            Self::Pen {
+                scale,
+                width,
+                mitre,
+                ..
+            } => (2, *scale, *width, *mitre),
+        };
+        key.push(kind);
+        key.extend(
+            [
+                path.left,
+                path.top,
+                path.right - width,
+                path.bottom - height,
+                scale,
+                pen,
+            ]
+            .map(f64::to_bits),
+        );
+        key.extend(path.radii.map(f64::to_bits));
+        key.push(u64::from(mitre));
+    }
+
+    /// What core lays for it over the pixels `clip`; `None` where core
+    /// gives nothing (a path it does not take). Core is handed the path in
+    /// logical pixels and the scale, as Qt flattens a curve on its logical
+    /// points (probe P22: the button's corners at 1.5 to 2 drawn from the
+    /// physical path 5 and 6 steps off Qt's, from the logical one none),
+    /// each edge the logical place whose product with the scale is the
+    /// physical one where there is such a place. A brush on a box with no
+    /// rounded corner takes Qt's rectangle route ([`qt_fill_rect`]), as
+    /// `drawRect`, `fillRect` and `drawRoundedRect` with a radius of 0 lay
+    /// it under Breeze's antialiased painter, not a path's.
+    fn laid(&self, clip: DevicePixels) -> Option<QtCover> {
+        let path = self.path();
+        let scale = match self {
+            Self::Fill { scale, .. } | Self::Pen { scale, .. } => *scale,
+        };
+        let [left, top, right, bottom] =
+            [path.left, path.top, path.right, path.bottom].map(|v| logical(v, scale));
+        let rect = [left, top, span(left, right), span(top, bottom)];
+        if matches!(self, Self::Fill { .. }) && path.radii == [0.0; 4] {
+            return qt_fill_rect(rect, QtRectCall::DrawRect, scale, [0.0, 0.0], true, clip)
+                .map(QtCover::Fill);
+        }
+        // Each radius cut to half the side it rounds on its own axis, as
+        // `drawRoundedRect` cuts it (`native_theme::CornerRadius`: Breeze's
+        // scroll bar thumb 3.4995 across and 4.0 along the bar).
+        let [_, _, wide, high] = rect;
+        let line = QtPath::rounded_box(
+            rect,
+            path.radii.map(|radius| {
+                [
+                    (radius / scale).min(wide / 2.0),
+                    (radius / scale).min(high / 2.0),
+                ]
+            }),
+            QtBoxPath::TopClockwise,
+        )?;
+        match self {
+            Self::Fill { .. } => {
+                qt_fill_path(&line, QtFillRule::OddEven, scale, [0.0, 0.0], clip).map(QtCover::Fill)
+            }
+            Self::Pen { width, mitre, .. } => {
+                let join = if *mitre {
+                    QtPenJoin::Miter(2.0)
+                } else {
+                    QtPenJoin::Bevel
+                };
+                // A device wider than the clip, so that no line of the pen
+                // is cut where the window's edge would not cut it.
+                let device = DevicePixels::new(
+                    clip.left.saturating_sub(4),
+                    clip.top.saturating_sub(4),
+                    clip.right.saturating_add(4),
+                    clip.bottom.saturating_add(4),
+                );
+                qt_pen_path(&line, scale, [0.0, 0.0], *width, join, device, clip).map(QtCover::Pen)
+            }
+        }
+    }
+}
+
+/// The logical place of the physical `device` at `scale`: of the quotient
+/// and its two neighbours the one whose product with `scale` is `device`,
+/// so that a physical edge on one of Qt's 1/64 steps stays on it; the
+/// quotient where none is.
+fn logical(device: f64, scale: f64) -> f64 {
+    let quotient = device / scale;
+    [quotient, quotient.next_down(), quotient.next_up()]
+        .into_iter()
+        .find(|place| place * scale == device)
+        .unwrap_or(quotient)
+}
+
+/// The length from `from` to `to` that `from` plus it gives `to`, as
+/// `QRectF` takes its far edge as its edge plus its length; the difference
+/// where none of it and its two neighbours does.
+fn span(from: f64, to: f64) -> f64 {
+    let difference = to - from;
+    [difference, difference.next_down(), difference.next_up()]
+        .into_iter()
+        .find(|length| from + length == to)
+        .unwrap_or(difference)
+}
+
+/// What core lays for a [`Qt`] drawing.
+enum QtCover {
+    Fill(QtPathCoverage),
+    Pen(QtPenLaid),
+}
+
+impl QtCover {
+    /// The share of the pixel `(x, y)` its passes there cover, folded into
+    /// one coverage; nothing where it lays nothing.
+    fn share(&self, x: i32, y: i32) -> f64 {
+        let (x, y) = (i64::from(x), i64::from(y));
+        match self {
+            Self::Fill(cover) => cover.at(x, y).iter().map(|c| f64::from(*c) / 255.0).sum(),
+            Self::Pen(pen) => f64::from(pen.coverage(x, y)) / 255.0,
+        }
+    }
+
+    /// Whether one of its passes at the pixel `(x, y)` covers all of it, so
+    /// that an opaque colour laid in them leaves nothing of what was there.
+    fn whole(&self, x: i32, y: i32) -> bool {
+        let (x, y) = (i64::from(x), i64::from(y));
+        match self {
+            Self::Fill(cover) => cover.at(x, y) == Some(u8::MAX),
+            Self::Pen(pen) => pen.at(x, y).contains(&u8::MAX),
+        }
+    }
+
+    /// The opaque `ground` at the pixel `(x, y)` after `source` is laid in
+    /// its passes there, in Qt's 8-bit arithmetic.
+    fn composite(&self, ground: [u8; 3], source: [u8; 4], x: i32, y: i32) -> Option<[u8; 3]> {
+        let (x, y) = (i64::from(x), i64::from(y));
+        match self {
+            Self::Fill(cover) => qt_raster_composite(ground, source, cover.at(x, y).as_slice()),
+            Self::Pen(pen) => pen.composite(ground, source, x, y),
+        }
+    }
+}
+
+impl Pass {
+    /// Its shapes, the hole where it holds an area.
+    fn shapes(&self) -> impl Iterator<Item = &Shape> {
+        std::iter::once(&self.shape).chain(self.hole.iter().filter(|hole| !hole.is_empty()))
+    }
+
+    /// Its shapes moved by `(x, y)`.
+    fn moved(&self, (x, y): (f64, f64)) -> Self {
+        let moved = |shape: &Shape| shape.moved(x, y);
+        Self {
+            shape: moved(&self.shape),
+            hole: self.hole.as_ref().map(moved),
+            qt: self.qt.map(|qt| qt.along(moved(qt.path()))),
+            ..*self
+        }
+    }
+
+    /// Its shapes within a canvas `width` by `height` with each edge that
+    /// belongs to the far side ([`Shape::runs`]) moved by `dx` and `dy`.
+    fn stretched(&self, (width, height): (f64, f64), (dx, dy): (f64, f64)) -> Self {
+        let stretched = |shape: &Shape| {
+            let ([left, right], [top, bottom]) = shape.runs();
+            let by = |run: (f64, f64), far: f64, d: f64| if run.0 + run.1 > far { d } else { 0.0 };
+            Shape {
+                left: shape.left + by(left, width, dx),
+                top: shape.top + by(top, height, dy),
+                right: shape.right + by(right, width, dx),
+                bottom: shape.bottom + by(bottom, height, dy),
+                radii: shape.radii,
+            }
+        };
+        Self {
+            shape: stretched(&self.shape),
+            hole: self.hole.as_ref().map(stretched),
+            qt: self.qt.map(|qt| qt.along(stretched(qt.path()))),
+            ..*self
+        }
+    }
+
+    /// The share of the pixel square from `(x, y)` to `(x + 1, y + 1)` the
+    /// shape covers and the hole leaves.
+    fn covered(&self, x: f64, y: f64) -> f64 {
+        let covered = self.shape.covered(x, y);
+        match &self.hole {
+            Some(hole) if !hole.is_empty() => (covered - hole.covered(x, y)).max(0.0),
+            _ => covered,
+        }
+    }
+
+    /// What it lays on the pixel square from `(x, y)`: its colour at the
+    /// share of the square it covers, premultiplied.
+    fn laid(&self, x: f64, y: f64) -> [f64; 4] {
+        let [r, g, b, alpha] = self.rgba;
+        let a = alpha * self.covered(x, y);
+        [r * a, g * a, b * a, a]
+    }
+
+    /// Each number as its bits, onto `key`, the right and bottom edges less
+    /// `width` and `height`.
+    fn push(&self, key: &mut Vec<u64>, width: f64, height: f64) {
+        for shape in std::iter::once(&self.shape).chain(&self.hole) {
+            key.extend(
+                [
+                    shape.left,
+                    shape.top,
+                    shape.right - width,
+                    shape.bottom - height,
+                ]
+                .map(f64::to_bits),
+            );
+            key.extend(shape.radii.map(f64::to_bits));
+        }
+        key.push(u64::from(self.hole.is_some()));
+        key.extend(self.rgba.map(f64::to_bits));
+        match &self.qt {
+            Some(qt) => qt.push(key, width, height),
+            None => key.push(0),
+        }
+    }
+}
+
+/// The cells of `passes`, the shapes a part draws itself (its fill, its
+/// line), each laid over those before it, each rectangle handed to `emit`:
+/// each pixel one colour, each pass's colour at the share of the pixel its
+/// shape covers, its exact area ([`Shape::covered`]), as Qt's antialiased
+/// fill covers a straight side (the trial of the ruling on a box's edge
+/// pixels on iced's renderers: within 1 step of Qt's at 1.1, where iced's
+/// quad on tiny-skia misses it by 17), laid source over on the ones before
+/// it. A pass Qt's raster engine lays ([`Pass::qt`]) covers each pixel by
+/// the coverage core gives for its drawing, and where the pixel is already
+/// opaque under it (an opaque brush over the whole pixel before it) it is
+/// laid on that colour in Qt's 8-bit arithmetic
+/// ([`native_theme::qt_raster_composite`]), which is Qt's colour there. The
+/// radii are first fitted to the shapes, and their edges put on the grid
+/// [`draw`] puts a box's on; a drawing's path is handed to core as it is,
+/// as Qt converts it to its own 1/64 grid: on [`GRID`] Breeze's frame pen
+/// 0.5005 inside a box's edge (K266's bottom at 0.75, 27.374625) would
+/// move onto that grid's next step and lose a row's coverage (26 of 255
+/// to 23). A nine-slice as the
+/// shadows' cells: the corners and one row or column of each strip
+/// computed, the centre one cell stretched over what lies between the
+/// strips; a shape too small for strips computed whole.
+///
+/// # Errors
+///
+/// [`TooLarge`] where the cells would take more than [`CACHE_BOUND`]
+/// bytes, or where core lays nothing for a drawing's path: nothing is
+/// drawn.
+pub(crate) fn draw_own(passes: &[Pass], mut emit: impl FnMut(&Cells)) -> Result<(), TooLarge> {
+    let on_grid = |shape: &Shape| {
+        Shape {
+            left: on_grid(shape.left),
+            top: on_grid(shape.top),
+            right: on_grid(shape.right),
+            bottom: on_grid(shape.bottom),
+            radii: shape.radii,
+        }
+        .fitted()
+    };
+    let passes: Vec<Pass> = passes
+        .iter()
+        .filter(|pass| !pass.shape.is_empty() && pass.rgba[3] > 0.0)
+        .map(|pass| Pass {
+            shape: on_grid(&pass.shape),
+            hole: pass.hole.as_ref().map(on_grid),
+            rgba: pass.rgba,
+            qt: pass.qt,
+        })
+        .collect();
+    let Some(first) = passes.first() else {
+        return Ok(());
+    };
+    let mut edges = [
+        first.shape.left,
+        first.shape.top,
+        first.shape.right,
+        first.shape.bottom,
+    ];
+    for shape in passes.iter().flat_map(Pass::shapes) {
+        edges = [
+            edges[0].min(shape.left),
+            edges[1].min(shape.top),
+            edges[2].max(shape.right),
+            edges[3].max(shape.bottom),
+        ];
+    }
+    let floors = edges.map(f64::floor);
+    // `as` saturates a shape that far out, which is not drawn anyway.
+    let anchors = floors.map(|floor| floor as i32);
+    let (width, height) = (floors[2] - floors[0], floors[3] - floors[1]);
+    let own: Vec<Pass> = passes
+        .iter()
+        .map(|pass| pass.moved((-floors[0], -floors[1])))
+        .collect();
+    let cuts = own_cuts(&own, width, height).filter(|[cl, ct, cr, cb]| {
+        f64::from(*cl) < width + f64::from(*cr) && f64::from(*ct) < height + f64::from(*cb)
+    });
+    let mut key = Vec::with_capacity(own.len().saturating_mul(18).saturating_add(2));
+    let slices = match cuts {
+        Some(cuts) => {
+            key.push(2);
+            for pass in &own {
+                pass.push(&mut key, width, height);
+            }
+            cached(key, || own_nine(&own, (width, height), cuts))
+        }
+        None => {
+            key.push(3);
+            for pass in &own {
+                pass.push(&mut key, 0.0, 0.0);
+            }
+            cached(key, || {
+                let grid = Grid::own(&own)?;
+                Some(Slices::Whole(grid.joined(
+                    (grid.left, grid.right),
+                    (grid.top, grid.bottom),
+                    (0, 0),
+                )))
+            })
+        }
+    };
+    slices.ok_or(TooLarge)?.lay_out(anchors, &mut emit);
+    Ok(())
+}
+
+/// The strips' cut lines of `passes`, whose shapes' floored left and top
+/// lie at 0 and floored right and bottom at `width` and `height`, as
+/// [`Nine::cuts`] states them: the strips begin where no edge across them
+/// and no rounded corner of a shape reaches, each run of a shape
+/// ([`Shape::runs`]) on the side of the canvas's middle it lies on. `None`
+/// where a number is not finite.
+fn own_cuts(passes: &[Pass], width: f64, height: f64) -> Option<[i32; 4]> {
+    let (mut left, mut top, mut right, mut bottom) = (0.0_f64, 0.0_f64, width, height);
+    for shape in passes.iter().flat_map(Pass::shapes) {
+        let (across, down) = shape.runs();
+        for (from, to) in across {
+            if from + to > width {
+                right = right.min(from);
+            } else {
+                left = left.max(to);
+            }
+        }
+        for (from, to) in down {
+            if from + to > height {
+                bottom = bottom.min(from);
+            } else {
+                top = top.max(to);
+            }
+        }
+    }
+    let cuts = [
+        left.ceil(),
+        top.ceil(),
+        right.floor() - width,
+        bottom.floor() - height,
+    ];
+    cuts.iter()
+        .all(|v| v.is_finite())
+        .then(|| cuts.map(|v| v as i32))
+}
+
+/// The nine-slice of `passes`, whose shapes' floored left and top lie at 0
+/// and floored right and bottom at `size`, computed on the smallest such
+/// shapes whose strips are one pixel long, with the strips' cut lines
+/// `cuts`; `None` where its canvas is too large ([`Grid::own`]).
+fn own_nine(passes: &[Pass], (width, height): (f64, f64), cuts: [i32; 4]) -> Option<Slices> {
+    let [cl, ct, cr, cb] = cuts;
+    let fr = cl.saturating_add(1).saturating_sub(cr);
+    let fb = ct.saturating_add(1).saturating_sub(cb);
+    let grow = (f64::from(fr) - width, f64::from(fb) - height);
+    let least: Vec<Pass> = passes
+        .iter()
+        .map(|pass| pass.stretched((width, height), grow))
+        .collect();
+    let grid = Grid::own(&least)?;
+    let centre = grid.at(cl, ct);
+    Some(Slices::Nine(sliced(&grid, cuts, (fr, fb), centre)))
+}
+
 /// Whether the shadows `layers` of a box with corners of `radii` fit
 /// [`CACHE_BOUND`] at any size of the box: the canvas of the least box
 /// whose strips are one pixel long, with its corners' tables, which a
@@ -313,6 +770,8 @@ struct Nine {
     left: Vec<Run>,
     /// The right strip's columns, from the floored right.
     right: Vec<Run>,
+    /// What lies between the strips; clear for a shadow.
+    centre: Rgba,
 }
 
 /// Rows or columns `from..to` of one colour across a strip.
@@ -370,6 +829,15 @@ impl Slices {
                             rgba: run.rgba,
                         });
                     }
+                }
+                if nine.centre != CLEAR {
+                    emit(&Cells {
+                        x: x0,
+                        y: y0,
+                        width: x1.saturating_sub(x0),
+                        height: y1.saturating_sub(y0),
+                        rgba: nine.centre,
+                    });
                 }
             }
         }
@@ -461,6 +929,15 @@ fn nine_slice(
         radii,
     };
     let grid = Grid::of(&part, layers, over)?;
+    Some(Slices::Nine(sliced(&grid, cuts, (fr, fb), CLEAR)))
+}
+
+/// The nine-slice of `grid`, the canvas of the smallest box whose strips
+/// are one pixel long, its floored right and bottom `fr` and `fb`, with
+/// the strips' cut lines `cuts`, and `centre` over what lies between the
+/// strips.
+fn sliced(grid: &Grid, cuts: [i32; 4], (fr, fb): (i32, i32), centre: Rgba) -> Nine {
+    let [cl, ct, ..] = cuts;
     let (x_after, y_after) = (cl.saturating_add(1), ct.saturating_add(1));
     let corners = [
         grid.joined((grid.left, cl), (grid.top, ct), (0, 0)),
@@ -474,14 +951,15 @@ fn nine_slice(
     let row = |from: i32, to: i32, shift: i32| {
         runs((from..to).map(|x| (x.saturating_sub(shift), grid.at(x, ct))))
     };
-    Some(Slices::Nine(Nine {
+    Nine {
         cuts,
         corners,
         top: column(grid.top, ct, 0),
         bottom: column(y_after, grid.bottom, fb),
         left: row(grid.left, cl, 0),
         right: row(x_after, grid.right, fr),
-    }))
+        centre,
+    }
 }
 
 /// Every cell of `part`'s shadows under what it lays `over` them, from its
@@ -704,6 +1182,97 @@ impl Grid {
             right,
             bottom,
             width: columns.len(),
+            cells,
+        })
+    }
+
+    /// The cells of `passes`, whose shapes' floored left and top lie at 0,
+    /// each laid source over on those before it, over the canvas their
+    /// shapes reach; `None` where they would take more than [`CACHE_BOUND`]
+    /// bytes.
+    fn own(passes: &[Pass]) -> Option<Self> {
+        let reach = |edge: fn(&Shape) -> f64| {
+            passes
+                .iter()
+                .map(|pass| edge(&pass.shape).ceil())
+                .fold(0.0, f64::max)
+        };
+        let (x1, y1) = (reach(|shape| shape.right), reach(|shape| shape.bottom));
+        let bytes = x1.max(0.0) * y1.max(0.0) * size_of::<Rgba>() as f64;
+        // Not a number where a number is not finite, which fits no bound.
+        if bytes.is_nan() || bytes > CACHE_BOUND as f64 {
+            return None;
+        }
+        let (right, bottom) = (x1 as i32, y1 as i32);
+        let width = usize::try_from(right).ok()?;
+        let clip = DevicePixels::new(
+            0,
+            0,
+            i64::from(right).saturating_sub(1),
+            i64::from(bottom).saturating_sub(1),
+        );
+        let mut covers = Vec::with_capacity(passes.len());
+        for pass in passes {
+            covers.push(match &pass.qt {
+                Some(qt) => Some(qt.laid(clip)?),
+                None => None,
+            });
+        }
+        let model = |[r, g, b, a]: [f64; 4]| {
+            let color = native_theme::Color::new(r as f32, g as f32, b as f32, a as f32);
+            qt_raster_source8(color, 1.0)
+        };
+        let mut cells = Vec::with_capacity(width.saturating_mul(usize::try_from(bottom).ok()?));
+        for y in 0..bottom {
+            for x in 0..right {
+                let (fx, fy) = (f64::from(x), f64::from(y));
+                let mut under = [0.0; 4];
+                // The pixel's colour in Qt's 8 bits, where a drawing of Qt's
+                // has made it opaque.
+                let mut known: Option<[u8; 3]> = None;
+                for (pass, cover) in passes.iter().zip(&covers) {
+                    let laid = match cover {
+                        Some(cover) => {
+                            let [r, g, b, alpha] = pass.rgba;
+                            let a = alpha * cover.share(x, y);
+                            known = match known {
+                                Some(ground) => model(pass.rgba)
+                                    .and_then(|source| cover.composite(ground, source, x, y)),
+                                None if alpha >= 1.0 && cover.whole(x, y) => model(pass.rgba)
+                                    .and_then(|source| cover.composite([0; 3], source, x, y)),
+                                None => None,
+                            };
+                            [r * a, g * a, b * a, a]
+                        }
+                        None => {
+                            let laid = pass.laid(fx, fy);
+                            if laid[3] > 0.0 {
+                                known = None;
+                            }
+                            laid
+                        }
+                    };
+                    let open = 1.0 - laid[3];
+                    for (under, laid) in under.iter_mut().zip(laid) {
+                        *under = laid + *under * open;
+                    }
+                    if let Some(rgb) = known {
+                        let [r, g, b] = rgb.map(|v| f64::from(v) / 255.0);
+                        under = [r, g, b, 1.0];
+                    }
+                }
+                cells.push(match known {
+                    Some([r, g, b]) => [r, g, b, 255],
+                    None => rounded(under),
+                });
+            }
+        }
+        Some(Self {
+            left: 0,
+            top: 0,
+            right,
+            bottom,
+            width,
             cells,
         })
     }
@@ -1000,6 +1569,25 @@ impl Shape {
         }
     }
 
+    /// The runs across which the shape changes along x, then along y: from
+    /// its left edge to where its left corners end and from where its right
+    /// corners begin to its right edge; from its top edge to where its top
+    /// corners end and from where its bottom corners begin to its bottom
+    /// edge.
+    fn runs(&self) -> (Runs, Runs) {
+        let [tl, tr, br, bl] = self.radii;
+        (
+            [
+                (self.left, self.left + tl.max(bl)),
+                (self.right - tr.max(br), self.right),
+            ],
+            [
+                (self.top, self.top + tl.max(tr)),
+                (self.bottom - br.max(bl), self.bottom),
+            ],
+        )
+    }
+
     /// The four corners, from the top left clockwise.
     fn corners(&self) -> [Corner; 4] {
         let [tl, tr, br, bl] = self.radii;
@@ -1015,7 +1603,7 @@ impl Shape {
     /// shape covers: its share of the square's column times its share of
     /// the square's row, less what the rounded corners cut off, each summed
     /// with no blur.
-    fn covered(&self, x: f64, y: f64) -> f64 {
+    pub(crate) fn covered(&self, x: f64, y: f64) -> f64 {
         let (cx, cy) = (x + 0.5, y + 0.5);
         let along = pixel_share(0.0, cx, self.left, self.right)
             * pixel_share(0.0, cy, self.top, self.bottom);

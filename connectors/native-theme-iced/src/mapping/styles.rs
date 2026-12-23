@@ -2215,6 +2215,10 @@ fn segmented_source(r: &ResolvedTheme) -> Mapped<SegmentedSource> {
 /// its stroke laid over the group by its alignment, and the track's shadow
 /// as `shadow` gives it.
 ///
+/// Below scale 1 iced lays a container's ground where it puts its quad, not
+/// on KDE's device span; [`crate::widgets::Segmented`] draws the track
+/// through the connector's painter, on the span.
+///
 /// # Errors
 ///
 /// [`super::Unmapped`] where the theme states no window background, or
@@ -2237,6 +2241,10 @@ pub fn segmented_control(
 /// `container::Style::default()`'s. A separator width of 0 is no line: the
 /// consumer adds none. `disabled` fades it with the control, as
 /// [`segmented_control`] says.
+///
+/// Below scale 1 iced lays a container's ground where it puts its quad, not
+/// on KDE's device span; [`crate::widgets::Segmented`] draws its separators
+/// itself, each a line placed as Qt's pen.
 ///
 /// # Errors
 ///
@@ -2360,6 +2368,10 @@ pub fn expander(
 /// `text_color` is `None`, iced's own, the label of whatever the expander
 /// sits in, and `snap` comes from `container::Style::default()`; the
 /// container's shadow is as `shadow` gives it where the frame is drawn.
+///
+/// Below scale 1 iced lays a container's ground where it puts its quad, not
+/// on KDE's device span; [`crate::part_box`] of `expander.container(NONE)`
+/// draws the frame through the connector's painter, on the span.
 ///
 /// # Errors
 ///
@@ -2494,6 +2506,11 @@ pub fn pane_grid(
 /// the grid stands on the splitter's line colour, which shows wherever a
 /// pane leaves it bare.
 ///
+/// Below scale 1 iced lays a pane's fill where it puts its quad, not on
+/// KDE's device span; a pane's content in [`crate::part_box`] of the
+/// window's frame, with no `Content::style`, is drawn through the
+/// connector's painter, on the span.
+///
 /// # Errors
 ///
 /// [`super::Unmapped`] where the theme states the frame's fill in a form
@@ -2524,6 +2541,10 @@ pub fn pane(
 /// no fill, the inherited text colour, no line and square corners) where the
 /// theme leaves it unstated (spec §10, rule 0).
 ///
+/// Below scale 1 iced lays a container's ground where it puts its quad, not
+/// on KDE's device span; [`crate::widgets::Tooltip`] draws the tip through
+/// the connector's painter.
+///
 /// # Errors
 ///
 /// [`super::Unmapped`] where the panel's fill or border is stated in a form
@@ -2552,6 +2573,10 @@ pub fn tooltip(
 /// The card's fill and border, each iced's
 /// own container's where the theme states none (the table of homes,
 /// `card.border.*`: `unstated_if_unset`; spec §10, rule 0).
+///
+/// Below scale 1 iced lays a container's ground where it puts its quad, not
+/// on KDE's device span; [`crate::widgets::card`] draws the card through
+/// the connector's painter, on the span.
 ///
 /// # Errors
 ///
@@ -2650,6 +2675,10 @@ impl RoleColors {
 /// message's box of its own, its icon and its text, or a badge, read the
 /// theme's parts `message` and `badge` instead.
 ///
+/// Below scale 1 iced lays a container's ground where it puts its quad, not
+/// on KDE's device span; [`crate::part_box`] of the part draws it through
+/// the connector's painter, on the span.
+///
 /// # Errors
 ///
 /// [`super::Unmapped`] where the part's line or corners are stated in a
@@ -2746,6 +2775,10 @@ pub fn progress_bar_status(
 /// panel's border, each iced's own container's where the theme leaves it
 /// unstated (spec §10, rule 0).
 ///
+/// Below scale 1 iced lays a container's ground where it puts its quad, not
+/// on KDE's device span; [`crate::widgets::dialog`] draws the dialog
+/// through the connector's painter, laid as KDE lays a window.
+///
 /// # Errors
 ///
 /// [`super::Unmapped`] where the panel's fill or border is stated in a form
@@ -2779,6 +2812,10 @@ pub fn dialog(
 /// The bar's fill and the button label's colour,
 /// each iced's own container's where the theme leaves it unstated (spec
 /// §10, rule 0).
+///
+/// Below scale 1 iced lays a container's ground where it puts its quad, not
+/// on KDE's device span; [`crate::widgets::tool_bar`] draws the bar through
+/// the connector's painter, on the span.
 ///
 /// # Errors
 ///

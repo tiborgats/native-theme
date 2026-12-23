@@ -1216,6 +1216,25 @@ impl Tab {
         }
     }
 
+    /// [`Tab::label`] with its mnemonic marked by Qt's `&` by hand, as a
+    /// KDE application marks its menu's entries, one letter the View menu's
+    /// entries do not share, the egui showcase's where the page is the same.
+    fn marked_label(self) -> &'static str {
+        match self {
+            Tab::Basic => "&Basic",
+            Tab::Buttons => "B&uttons",
+            Tab::Inputs => "&Inputs",
+            Tab::Selection => "&Selection",
+            Tab::Range => "&Range",
+            Tab::Display => "&Display",
+            Tab::Layout => "&Layout",
+            Tab::Graphics => "&Graphics",
+            Tab::Extra => "&Extra widgets (iced_aw)",
+            Tab::Icons => "Ico&ns",
+            Tab::ThemeMap => "Theme &Map",
+        }
+    }
+
     /// The tab `--tab` names: the one whose [`Tab::flag`] it is
     /// (`cli::page_key`, whose error lists every tab's).
     fn named(name: &str) -> Result<Tab, String> {
@@ -6562,8 +6581,10 @@ fn icon_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, Messag
 }
 
 /// The menu-bar row (showcase-layout S8), the gpui showcase's menus with the same items,
-/// separators and key bindings, in the connector's menu bar
-/// (`native_theme_iced::widgets::menu::bar`), on the installed 0.8.0 theme:
+/// separators and key bindings, in the connector's menu bar with mnemonics
+/// (`native_theme_iced::widgets::menu::mnemonic_bar`, `Entry::mnemonic`:
+/// `&File`, `&Quit` and the rest, as a KDE application writes them), on
+/// the installed 0.8.0 theme:
 /// its titles in `menu.item_label(NONE)`, each a row of the theme's menus
 /// that the connector draws in its state, its shortcut and its separators,
 /// the open menu's panel framed and shadowed as the theme states. The Theme
@@ -6580,7 +6601,7 @@ fn menu_bar(state: &State) -> Element<'_, Message> {
     let r = state.shown();
     let font = r.menu.item_label(WidgetState::NONE);
     let entry = |label: &str, key: Option<&str>, action: Message| {
-        let entry = Entry::new(r, label).on_press_maybe(Some(action));
+        let entry = Entry::mnemonic(r, label).on_press_maybe(Some(action));
         match key {
             Some(key) => entry.shortcut(&binding(key)),
             None => entry,
@@ -6592,70 +6613,68 @@ fn menu_bar(state: &State) -> Element<'_, Message> {
         entry(label, key, action).id(iced::widget::Id::new(id))
     };
     let separator = |id: &'static str| menu::separator(r).id(iced::widget::Id::new(id));
-    let title =
-        |label: &'static str| -> Element<'_, Message> { TextLine::new(r, &font, label).into() };
 
     let mut pages: Vec<_> = Tab::ALL
         .iter()
-        .map(|&tab| entry(tab.label(), None, Message::TabSelected(tab)))
+        .map(|&tab| entry(tab.marked_label(), None, Message::TabSelected(tab)))
         .collect();
     pages.push(menu::separator(r));
     pages.push(entry(
-        "Toggle Side Panel",
+        "Toggle Side &Panel",
         Some("B"),
         Message::ToggleSidePanel,
     ));
     pages.push(entry(
-        "Command Palette",
+        "Comm&and Palette",
         Some("K"),
         Message::Open(Overlay::CommandPalette),
     ));
 
-    let bar = menu::bar(
+    let bar = menu::mnemonic_bar(
         r,
         vec![
-            (title("File"), vec![entry("Quit", Some("Q"), Message::Quit)]),
-            (title("View"), pages),
+            ("&File", vec![entry("&Quit", Some("Q"), Message::Quit)]),
+            ("&View", pages),
             (
-                title("Theme"),
+                "&Theme",
                 vec![
                     theme_row(
                         "chrome.menu.theme.reload",
-                        "Reload System Theme",
+                        "&Reload System Theme",
                         None,
                         Message::ReloadSystemTheme,
                     ),
                     separator("chrome.menu.theme.separator_1"),
                     theme_row(
                         "chrome.menu.theme.system",
-                        "System",
+                        "&System",
                         None,
                         Message::ColorModeSelected(AppColorMode::System),
                     ),
                     theme_row(
                         "chrome.menu.theme.light",
-                        "Light",
+                        "&Light",
                         None,
                         Message::ColorModeSelected(AppColorMode::Light),
                     ),
                     theme_row(
                         "chrome.menu.theme.dark",
-                        "Dark",
+                        "&Dark",
                         None,
                         Message::ColorModeSelected(AppColorMode::Dark),
                     ),
                     separator("chrome.menu.theme.separator_2"),
                     theme_row(
                         "chrome.menu.theme.preferences",
-                        "Preferences…",
+                        "&Preferences…",
                         Some(","),
                         Message::Open(Overlay::Preferences),
                     ),
                 ],
             ),
             (
-                title("Help"),
-                vec![entry("About", None, Message::Open(Overlay::About))],
+                "&Help",
+                vec![entry("&About", None, Message::Open(Overlay::About))],
             ),
         ],
     );
@@ -6704,9 +6723,9 @@ fn menu_bar(state: &State) -> Element<'_, Message> {
 }
 
 /// The padding of a window menu's panel round its entries, as the
-/// connector's `widgets::menu::panel` gives it to `iced_aw`'s `Menu`, which
-/// fills and frames the panel that far out from them (`pad_rectangle`,
-/// iced_aw 0.14.1 `src/widget/menu/menu_tree.rs`): above and below the
+/// connector's `widgets::menu::panel` gives it to `iced_aw`'s `Menu`, whose
+/// entries paint the panel that far out from them, where `iced_aw` would
+/// (`pad_rectangle`, iced_aw 0.14.1 `src/widget/menu/menu_tree.rs`): above and below the
 /// panel's top and bottom padding inside its line ([`menu_popup_padding`]),
 /// none at the sides, where each entry holds the panel's side padding and
 /// line itself.
@@ -7933,7 +7952,12 @@ fn page_menu(state: &State) -> Element<'_, Message> {
         }
     };
     let window = drawn_fill(&r.window.frame(native_theme::WindowState::default()));
-    MenuBar::new(vec![Item::with_menu(caret, panel)])
+    // Every page is a row, so the menu has entries.
+    let item = match panel {
+        Some(panel) => Item::with_menu(caret, panel),
+        None => Item::new(caret),
+    };
+    MenuBar::new(vec![item])
         .style(move |theme: &Theme, status| {
             let style = style(theme, status);
             iced_aw::style::menu_bar::Style {
@@ -44886,14 +44910,38 @@ mod tests {
         }
     }
 
+    /// The View menu's entries, hand-marked (the coordinator's cross-lane
+    /// check 3): each page's marked label strips to its page label, and the
+    /// View menu's entries mark one letter each, none shared.
+    #[test]
+    fn the_view_menu_marks_one_letter_per_entry() {
+        use native_theme::fonts::{qt_mnemonic, qt_strip_mnemonics};
+        let mut labels: Vec<&str> = Tab::ALL.iter().map(|tab| tab.marked_label()).collect();
+        for tab in Tab::ALL {
+            assert_eq!(qt_strip_mnemonics(tab.marked_label()), tab.label());
+        }
+        labels.extend(["Toggle Side &Panel", "Comm&and Palette"]);
+        let mut letters: Vec<char> = Vec::new();
+        for label in labels {
+            let letter = qt_mnemonic(label).map(|(mark, _)| mark.to_ascii_lowercase());
+            assert!(letter.is_some(), "{label} marks no letter");
+            assert!(
+                letter.is_none_or(|letter| !letters.contains(&letter)),
+                "{label} shares its letter"
+            );
+            letters.extend(letter);
+        }
+    }
+
     /// Issue #4's leftovers, E1 (docs/issues/0004_kde-leftovers-rationale.md):
     /// under kde-breeze a hovered menu row is outlined in Breeze's
     /// `focusOutlineColor()`, #399acc light and #5abaec dark, 1 px wide and
-    /// rounded 5 as its highlight (kde.md B11), filled
+    /// rounded as its highlight (kde.md B11), 5.0005: probe FP's path radius
+    /// 4.5, 0.5005 inside the row, filled
     /// `menu.item(HOVER).fill`; E2: a
     /// pressed one is filled `menu.item(PRESSED).fill`, Breeze's #3daee9,
     /// lettered #ffffff light and #fcfcfc dark, and outlined in its fill's
-    /// colour, 1 px wide and rounded 5, as the 0.8.0 preset's `PRESSED`
+    /// colour, 1 px wide and rounded 5.0005, as the 0.8.0 preset's `PRESSED`
     /// rule states it (Breeze keeps the item's frame and draws its edge in
     /// the fill's colour, `native-theme/src/presets/kde.rs`, `menu`)
     /// and the pressed row is asked with `PRESSED` alone; at rest and
@@ -44922,7 +44970,7 @@ mod tests {
             let border = hovered.border;
             if color_to_hex(border.color) != outline
                 || border.width != 1.0
-                || border.radius != iced::border::Radius::new(5.0)
+                || border.radius != iced::border::Radius::new(5.0005)
             {
                 failures.push(format!("{label}: the hovered row's border is {border:?}"));
             }
@@ -44940,7 +44988,7 @@ mod tests {
                 || color_to_hex(pressed.text_color) != pressed_text
                 || color_to_hex(pressed.border.color) != "#3daee9"
                 || pressed.border.width != 1.0
-                || pressed.border.radius != iced::border::Radius::new(5.0)
+                || pressed.border.radius != iced::border::Radius::new(5.0005)
             {
                 failures.push(format!("{label}: the pressed row is {pressed:?}"));
             }
@@ -45441,9 +45489,10 @@ mod tests {
 
     /// Issue #4's leftovers, E5: under kde-breeze a hovered row of the
     /// command palette, whose button draws its own fill, is outlined by its
-    /// button: #3daee9cc over the #3daee94d hover fill at half its alpha, as
-    /// the fill ends at the line's middle (K215), 1 px wide. Under adwaita,
-    /// which states no outline, it has none.
+    /// button: the theme's #3daee9 line at Breeze's 0.8, its colour laid as
+    /// Qt's raster source, over the #3daee94d hover fill at half its alpha,
+    /// as the fill ends at the line's middle (K215), 1 px wide. Under
+    /// adwaita, which states no outline, it has none.
     #[test]
     fn a_hovered_palette_row_is_outlined_as_the_list_states() {
         let mut failures = Vec::new();
@@ -45473,13 +45522,30 @@ mod tests {
             if preset == "kde-breeze" && want.map(|b| b.width) != Some(1.0) {
                 failures.push(format!("{label}: the outline is {want:?}"));
             }
+            // The line and the fill are the theme's: core lays Breeze's
+            // #3daee9 at 0.8 as Qt's raster source lays it.
+            let line = match lit.stroke.prevailing() {
+                Stroke::Uniform { color, .. } => Some(color),
+                _ => None,
+            };
+            let accent = native_theme::Color::from_srgb8(0x3d, 0xae, 0xe9, 0xff);
+            let alpha = 0.8;
+            let near = |a: f32, b: f32| (a - b).abs() <= 1.0 / 255.0;
+            if preset == "kde-breeze"
+                && !line.is_some_and(|c| {
+                    near(c.r, accent.r)
+                        && near(c.g, accent.g)
+                        && near(c.b, accent.b)
+                        && near(c.a, alpha)
+                })
+            {
+                failures.push(format!("{label}: the outline's line is {line:?}"));
+            }
             if preset == "kde-breeze"
                 && want.map(|b| b.color)
-                    != Some(styles::composite_over(
-                        iced_colour(native_theme::Color::from_srgb8(0x3d, 0xae, 0xe9, 0xcc)),
-                        iced_colour(native_theme::Color::from_srgb8(0x3d, 0xae, 0xe9, 0x4d))
-                            .scale_alpha(0.5),
-                    ))
+                    != line.map(|line| {
+                        styles::composite_over(iced_colour(line), hover.scale_alpha(0.5))
+                    })
             {
                 failures.push(format!("{label}: the outline is {want:?}"));
             }

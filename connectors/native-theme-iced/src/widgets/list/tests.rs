@@ -6,7 +6,9 @@ use iced_core::layout::Layout;
 use iced_core::text::LineHeight;
 use iced_core::time::{Duration, Instant};
 use iced_core::window::RedrawRequest;
-use iced_core::{Color, Element, Event, Pixels, Point, Rectangle, Size, Theme, keyboard, mouse};
+use iced_core::{
+    Color, Element, Event, Pixels, Point, Rectangle, Size, Theme, Vector, keyboard, mouse,
+};
 use native_theme::{ListRule, MotionPreference, Preset, ThemeContext};
 
 use super::*;
@@ -294,6 +296,87 @@ fn the_hover_at_scale_2_is_breezes() -> TestResult {
         "{:?}",
         column(6)
     );
+    Ok(())
+}
+
+/// Probe G9 (K451): below scale 1 KDE's list clips a row's hover box to
+/// the item's rect less 1 on each side, snapped to device pixels: at 0.5 a
+/// hovered row whose top device row holds the logical pixel above the
+/// clip's top draws nothing there, the view's ground #141618 showing (in
+/// kde-breeze dark, the view without the focus), and its hover box on the
+/// device row the clip starts on.
+#[test]
+fn below_one_a_rows_hover_box_is_cut_to_the_row_less_one() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let scale = 0.5_f32;
+    let rows: Vec<_> = (0..3).map(|_| ListRow::new(label("Row"))).collect();
+    let list = List::new(&r, rows, None, |_| ())?.id(widget::Id::new(ID));
+    let element: Element<'static, (), Theme, iced::Renderer> = list.into();
+    let element = crate::widgets::window_scale(Some(scale), element);
+    let mut window = Window::new(element, SIZE)?;
+    let rows: Vec<Rectangle> = nodes(&window).1.iter().map(|row| row.bounds()).collect();
+    let device = |y: f32| (f64::from(scale) * f64::from(y)).round() as u32;
+    // Past the first row, whose top device row the frame's line takes.
+    let row = (rows.iter().skip(1))
+        .find(|row| device(row.y + 1.0) > device(row.y))
+        .ok_or("no row whose clip starts a device row lower")?;
+    let cursor = at(row.center());
+    let moved = Event::Mouse(mouse::Event::CursorMoved {
+        position: row.center(),
+    });
+    let _ = send(&mut window, moved, cursor);
+    let shot = window.shot_under(scale, cursor);
+    let x = (row.center_x() * scale) as u32;
+    let ground = Some([0x14, 0x16, 0x18]);
+    let top = window.pixel(&shot, scale, x, device(row.y));
+    assert!(apart(top, ground) <= 2, "the row's top device row: {top:?}");
+    let first = window.pixel(&shot, scale, x, device(row.y + 1.0));
+    assert!(
+        apart(first, ground) > 2,
+        "the clip's first device row: {first:?}"
+    );
+    Ok(())
+}
+
+/// The cut of probe G9 is the row's highlight box, the theme's highlight
+/// margins: adwaita's list highlight states none, so below scale 1 its
+/// selected row's fill reaches the device row the row's top lies in, where
+/// kde-breeze's (margin 1) leaves the view's ground.
+#[test]
+fn below_one_a_highlight_without_margins_is_not_cut() -> TestResult {
+    let mut tried = 0;
+    for (scale, selected) in [0.5_f32, 0.75, 0.6]
+        .into_iter()
+        .flat_map(|scale| (1..3).map(move |selected| (scale, selected)))
+    {
+        let device = |y: f32| (f64::from(scale) * f64::from(y)).round() as u32;
+        let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+        let ground = fill(&r.list.container(WidgetState::NONE))?;
+        let chosen = fill(
+            &r.list
+                .highlight(WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW),
+        )?;
+        assert_ne!(ground, chosen);
+        let rows: Vec<_> = (0..3).map(|_| ListRow::new(label("Row"))).collect();
+        let list = List::new(&r, rows, Some(selected), |_| ())?.id(widget::Id::new(ID));
+        let element: Element<'static, (), Theme, iced::Renderer> = list.into();
+        let element = crate::widgets::window_scale(Some(scale), element);
+        let mut window = Window::new(element, SIZE)?;
+        let row = nodes(&window).1.get(selected).ok_or("no row")?.bounds();
+        // A row whose clip less 1 would start a device row lower.
+        if device(row.y + 1.0) == device(row.y) {
+            continue;
+        }
+        tried += 1;
+        let shot = window.shot(scale);
+        let x = (row.center_x() * scale) as u32;
+        let top = window.pixel(&shot, scale, x, device(row.y));
+        assert!(
+            !near(top, ground, 2.0),
+            "at {scale}, row {selected}'s top device row: {top:?}"
+        );
+    }
+    assert!(tried > 0, "no row to try");
     Ok(())
 }
 
@@ -606,6 +689,44 @@ fn a_page_is_the_rows_in_view_less_one() -> TestResult {
     let area = window.tree.children.first().ok_or("no area")?;
     let offset = crate::widgets::scroll::offset_of(area).ok_or("no scroll")?;
     assert_eq!(offset.y, 0.0, "row 5 already in view");
+    Ok(())
+}
+
+/// Probe Q1, K472: a page from a list of 12 rows of 24 in a view 156
+/// high (6.5 rows) scrolled 7 px, part of row 0: Page Down reaches the row
+/// a whole-row scroll gives, the whole rows less one (from row 0 row 5,
+/// from 1 row 6, from 3 row 8), and the list then scrolls the least that
+/// shows it whole (7 kept for row 5 at 113 to 137, 12 for row 6); Page Up
+/// from rows 1 and 3 reaches row 0, scrolled to 0; Page Up on the cut top
+/// row 0 moves nothing and scrolls nothing, the row left cut.
+#[test]
+fn a_page_from_a_list_scrolled_part_of_a_row() -> TestResult {
+    let r = kde();
+    let away = mouse::Cursor::Unavailable;
+    for (from, named, to, scrolled) in [
+        (0, key::Named::PageDown, Some(5), 7.0),
+        (1, key::Named::PageDown, Some(6), 12.0),
+        (3, key::Named::PageDown, Some(8), 8.0 * 24.0 + 24.0 - 156.0),
+        (1, key::Named::PageUp, Some(0), 0.0),
+        (3, key::Named::PageUp, Some(0), 0.0),
+        (0, key::Named::PageUp, None, 7.0),
+    ] {
+        let what = format!("{named:?} from row {from}");
+        let (mut window, chosen) = rows_of(&r, 12, Some(from), Length::Fixed(160.0))?;
+        let (list, _) = nodes(&window);
+        let _ = send(&mut window, wheel_by(-7.0), at(list.center()));
+        let _ = window.redraw_at(Instant::now());
+        assert_eq!(scrolled_y(&window)?, 7.0, "{what}: before");
+        window.focus(ID);
+        let key = key_event(keyboard::Key::Named(named), None, false);
+        let _ = send(&mut window, key, away);
+        assert_eq!(
+            *chosen.borrow(),
+            to.into_iter().collect::<Vec<_>>(),
+            "{what}"
+        );
+        assert_eq!(scrolled_y(&window)?, scrolled, "{what}: after");
+    }
     Ok(())
 }
 
@@ -1009,9 +1130,11 @@ fn from_no_current_row_a_key_chooses_the_first() -> TestResult {
 }
 
 /// K293 (M20): given the focus by a press under its rows, a list with no
-/// current row takes Left and Right, with Control and without (KP-2), as
+/// current row takes Left and Right, with Control and without (K349), as
 /// the other keys: each makes the first row current and
-/// chooses it; with a row current they are left to what is round the list.
+/// chooses it; with a row current the list keeps them, with Control and
+/// without, and nothing changes: the row, its choice, the focus and the
+/// scroll (probe Q1, K468: 64 of 64 steps).
 #[test]
 fn from_no_current_row_left_and_right_choose_the_first() -> TestResult {
     let r = kde_dark(Direction::Ltr);
@@ -1023,10 +1146,39 @@ fn from_no_current_row_left_and_right_choose_the_first() -> TestResult {
             assert!(send(&mut window, key, away), "{named:?}, {what}");
             assert_eq!(*chosen.borrow(), vec![0], "{named:?}, {what}");
         }
-        let (mut window, chosen) = rows_of(&r, 3, Some(1), Length::Fill)?;
-        window.focus(ID);
-        assert!(!send(&mut window, plain, away), "{named:?}, a row current");
-        assert!(chosen.borrow().is_empty(), "{named:?}, a row current");
+        for (key, what) in [(plain.clone(), "plain"), (control_key(named), "Control")] {
+            let (mut window, chosen) = rows_of(&r, 3, Some(1), Length::Fill)?;
+            window.focus(ID);
+            assert!(send(&mut window, key, away), "{named:?}, {what}: kept");
+            assert!(chosen.borrow().is_empty(), "{named:?}, {what}: chosen");
+            assert_eq!(window.focused(), Some(widget::Id::new(ID)), "{what}");
+            assert_eq!(scrolled_y(&window)?, 0.0, "{named:?}, {what}: scrolled");
+        }
+    }
+    Ok(())
+}
+
+/// The wheel over a disabled list goes on to what is round it and the list
+/// does not scroll, as over a disabled Qt view (probe Q1, K470); an
+/// enabled list scrolls and keeps it.
+#[test]
+fn a_disabled_lists_wheel_goes_on_to_what_is_round_it() -> TestResult {
+    let r = kde();
+    for enabled in [true, false] {
+        let list = List::new(
+            &r,
+            (0..12).map(|_| ListRow::new(label("Row"))),
+            None,
+            |_| (),
+        )?
+        .height(Length::Fixed(100.0))
+        .enabled(enabled);
+        let mut window = Window::new(list.into(), SIZE)?;
+        let center = window.node.bounds().center();
+        let captured = send(&mut window, wheel_by(-30.0), at(center));
+        let _ = window.redraw_at(Instant::now());
+        assert_eq!(captured, enabled, "enabled {enabled}: kept");
+        assert_eq!(scrolled_y(&window)? > 0.0, enabled, "enabled {enabled}");
     }
     Ok(())
 }
@@ -1128,7 +1280,7 @@ fn a_mouse_area_round_a_list_has_its_right_press() -> TestResult {
     Ok(())
 }
 
-/// KP-P20.6, for a list of one choice: a right press on the chosen row
+/// K380, for a list of one choice: a right press on the chosen row
 /// leaves the choice and makes the row current; one on another row makes
 /// it current and chooses it alone; the release changes nothing and the
 /// list keeps the focus. A middle press is taken as the right one (not
@@ -1166,8 +1318,9 @@ fn a_right_press_on_the_chosen_row_keeps_the_choice() -> TestResult {
     Ok(())
 }
 
-/// KP-P20.7: Escape on a focused list, twice, leaves it the focus, its
-/// current row and its choice.
+/// K381: Escape on a focused list, twice, leaves it the focus, its
+/// current row and its choice, and the list never keeps it, so a dialog
+/// round it closes (probe G5, K445: 27 of 27).
 #[test]
 fn escape_leaves_a_list_as_it_is() -> TestResult {
     let r = kde_dark(Direction::Ltr);
@@ -1176,7 +1329,7 @@ fn escape_leaves_a_list_as_it_is() -> TestResult {
     tab_in(&mut window);
     let escape = key_event(keyboard::Key::Named(key::Named::Escape), None, false);
     for _ in 0..2 {
-        let _ = send(&mut window, escape.clone(), away);
+        assert!(!send(&mut window, escape.clone(), away), "Escape kept");
         assert!(
             chosen.borrow().is_empty(),
             "Escape chose {:?}",
@@ -1473,12 +1626,13 @@ fn control_space_toggles_the_current_rows_choice() -> TestResult {
     Ok(())
 }
 
-/// K271 (3): Ctrl+click on the chosen row sends the cleared choice and
-/// leaves it current, ringed once the application clears it, also where
-/// the application builds its view again between the press of Ctrl and the
-/// click; with Ctrl released a click on another row chooses it, and a
-/// plain click on the chosen row sends nothing. Without `on_deselect`
-/// Ctrl+click on the chosen row sends nothing.
+/// K271 (3): Ctrl+click on the chosen row sends the cleared choice at its
+/// release (K447: the list chooses one row, SingleSelection), not at its
+/// press, and leaves it current, ringed once the application clears it,
+/// also where the application builds its view again between the press of
+/// Ctrl and the click; with Ctrl released a click on another row chooses
+/// it, at the press, and a plain click on the chosen row sends nothing.
+/// Without `on_deselect` Ctrl+click on the chosen row sends nothing.
 #[test]
 fn control_click_on_the_chosen_row_clears_the_choice() -> TestResult {
     let r = kde_dark(Direction::Ltr);
@@ -1491,34 +1645,36 @@ fn control_click_on_the_chosen_row_clears_the_choice() -> TestResult {
         };
         Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers))
     };
-    let release = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
-    let click = |window: &mut Window<'_>, i: usize| -> Result<usize, Box<dyn std::error::Error>> {
-        let row = nodes(window).1.get(i).ok_or("no row")?.bounds();
-        let (_, published) = send_told(window, press(), at(row.center()));
-        let _ = send(window, release.clone(), at(row.center()));
-        Ok(published)
-    };
+    let left = mouse::Button::Left;
+    let click =
+        |window: &mut Window<'_>, i: usize| -> Result<[usize; 2], Box<dyn std::error::Error>> {
+            let row = nodes(window).1.get(i).ok_or("no row")?.bounds();
+            window.a_while_later();
+            let pressed = press_at(window, row.center(), left);
+            Ok([pressed, release_at(window, row.center(), left)])
+        };
     for rebuilt in [false, true] {
         chosen.borrow_mut().clear();
         let mut window = Window::new(deselecting(&r, 3, Some(2), &chosen, true)?, SIZE)?;
-        assert_eq!(click(&mut window, 2)?, 0, "a plain click on the chosen row");
+        let plain = click(&mut window, 2)?;
+        assert_eq!(plain, [0, 0], "a plain click on the chosen row");
         let _ = send(&mut window, control(true), mouse::Cursor::Unavailable);
         if rebuilt {
             window.rebuild(deselecting(&r, 3, Some(2), &chosen, true)?);
         }
         let what = format!("Ctrl+click on the chosen row, rebuilt {rebuilt}");
-        assert_eq!(click(&mut window, 2)?, 1, "{what}");
+        assert_eq!(click(&mut window, 2)?, [0, 1], "{what}");
         assert!(chosen.borrow().is_empty(), "{what}: nothing chosen");
         window.rebuild(deselecting(&r, 3, None, &chosen, true)?);
         assert_eq!(window.focused(), Some(widget::Id::new(ID)));
         assert!(ringed_row(&mut window, 2)?, "{what}: current, ringed");
         let _ = send(&mut window, control(false), mouse::Cursor::Unavailable);
-        assert_eq!(click(&mut window, 1)?, 1, "a click on another row");
+        assert_eq!(click(&mut window, 1)?, [1, 0], "a click on another row");
         assert_eq!(*chosen.borrow(), vec![1], "chosen");
     }
     let mut window = Window::new(deselecting(&r, 3, Some(2), &chosen, false)?, SIZE)?;
     let _ = send(&mut window, control(true), mouse::Cursor::Unavailable);
-    assert_eq!(click(&mut window, 2)?, 0, "without on_deselect");
+    assert_eq!(click(&mut window, 2)?, [0, 0], "without on_deselect");
     Ok(())
 }
 
@@ -2319,7 +2475,7 @@ fn from_no_current_row_a_key_skips_a_disabled_first_row() -> TestResult {
     Ok(())
 }
 
-/// KP-2 (the ruling on the probes P1 to P8, section 2.2): with no row
+/// K349 (the ruling on the probes P1 to P8, section 2.2): with no row
 /// current, Left, Right, Ctrl+Page Up, Ctrl+Page Down, Page Up, Page Down,
 /// Down and Ctrl+Down each make the first enabled row current and choose
 /// it: row 0, and row 1 where row 0 is disabled.
@@ -2638,7 +2794,7 @@ fn a_control_in_a_row_disabled_later_loses_the_focus() -> TestResult {
     Ok(())
 }
 
-/// KP-7: where a block of rows holding the current row is removed, the view
+/// K354: where a block of rows holding the current row is removed, the view
 /// scrolls the least that shows wholly the place the new current row
 /// itself held before the removal, none where it was wholly shown, then as
 /// far as the rows left allow. In a list of 40 rows whose view holds 6, the
@@ -2733,32 +2889,55 @@ fn six_and_a_half(r: &ResolvedTheme) -> Result<Length, Box<dyn std::error::Error
 /// the row's top, which is in view where any of it is in a view at the
 /// rows' top, as the view is scrolled now.
 fn click_row(window: &mut Window<'_>, i: usize) -> TestResult {
+    click_row_with(window, i, Vector::ZERO, mouse::Button::Left)
+}
+
+/// [`click_row`] by `button`, moved by `by` logical pixels from the row's
+/// middle at its top.
+fn click_row_with(
+    window: &mut Window<'_>,
+    i: usize,
+    by: Vector,
+    button: mouse::Button,
+) -> TestResult {
     let row = nodes(window).1.get(i).ok_or("no row")?.bounds();
-    let point = Point::new(row.center_x(), row.y - scrolled_y(window)? + 1.0);
-    let _ = send(window, press(), at(point));
-    let release = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
+    let point = Point::new(row.center_x(), row.y - scrolled_y(window)? + 1.0) + by;
+    let press = Event::Mouse(mouse::Event::ButtonPressed(button));
+    let _ = send(window, press, at(point));
+    let release = Event::Mouse(mouse::Event::ButtonReleased(button));
     let _ = send(window, release, at(point));
     Ok(())
 }
 
-/// KP-1, R1 (the ruling on the probes P1 to P8, section 2.1): a press on
-/// row 6, shown in part, chooses it and scrolls nothing; one double-click
-/// interval later (`timings.double_click_ms`, kde-breeze's 400 ms, K83),
-/// counted from the first frame after the press, the view scrolls the
-/// least that shows it whole, and not a frame before. A press while the
-/// wait runs starts it anew. Rows inserted above the current row before
-/// the end, which move it out of view, scroll nothing then, and at the end
-/// the view follows it to its new place (K303); rows inserted after the
-/// end scroll nothing. A theme that states no interval never scrolls at
-/// a press. Once the press is drawn, the list asks iced for the frame at
-/// the end, and for no timed frame after it.
+/// The wait a press on a row starts: the double-click interval `interval`
+/// and 100 ms (probe Q6, K503: 475 to 527 ms at 400).
+pub(crate) fn wait_of(interval: Duration) -> Duration {
+    interval + Duration::from_millis(100)
+}
+
+/// K348, R1 (the ruling on the probes P1 to P8, section 2.1): a press on
+/// row 6, shown in part, chooses it and scrolls nothing; the double-click
+/// interval and 100 ms later (`timings.double_click_ms`, kde-breeze's
+/// 400 ms, K83; probe Q6, K503), counted from the first frame after the
+/// press, the view scrolls the least that shows it whole, and not a frame
+/// before. A press on another row while the wait runs starts it anew; a
+/// second press on the same row less than the interval after the first,
+/// a double click, ends it with nothing shown (probe Q1, K465; K500,
+/// K501). Rows inserted above the current row before the end, which
+/// move it out of view, scroll nothing then, and at the end the view
+/// follows it to its new place (K303); rows inserted after the end scroll
+/// nothing. A theme that states no interval never scrolls at a press. Once
+/// the press is drawn, the list asks iced for the frame at the interval's
+/// end, where a second press stops making a double click, then for the
+/// frame at the wait's, and for no timed frame after it.
 #[test]
 fn a_press_shows_the_current_row_one_double_click_later() -> TestResult {
     let r = kde_dark(Direction::Ltr);
     let ms = r.timings.double_click_ms.ok_or("no interval")?;
-    let interval = Duration::from_millis(u64::from(ms));
+    let double = Duration::from_millis(u64::from(ms));
+    let wait = wait_of(double);
     let tick = Duration::from_millis(1);
-    let before_end = interval.checked_sub(tick).ok_or("no interval")?;
+    let before_end = wait.checked_sub(tick).ok_or("no interval")?;
     let high = six_and_a_half(&r)?;
     let keys: Vec<u32> = (0..12).collect();
     let chosen: Chosen = Rc::default();
@@ -2777,47 +2956,77 @@ fn a_press_shows_the_current_row_one_double_click_later() -> TestResult {
     window.rebuild(list(&r, &keys, Some(6))?);
     let _ = window.redraw_at(start);
     assert_eq!(scrolled_y(&window)?, 0.0, "at the press");
+    let _ = window.redraw_at(start + double);
+    assert_eq!(scrolled_y(&window)?, 0.0, "at the interval's end");
     let _ = window.redraw_at(start + before_end);
     assert_eq!(scrolled_y(&window)?, 0.0, "just before the end");
-    let _ = window.redraw_at(start + interval);
+    let _ = window.redraw_at(start + wait);
     assert_eq!(scrolled_y(&window)?, needed, "at the end");
 
-    // With no fade asking for every frame, the frame at the end is the one
-    // the list asks for once the press is drawn, and none after it.
+    // With no fade asking for every frame, the frames at the interval's end
+    // and at the wait's are the ones the list asks for once the press is
+    // drawn, and none after them.
     let still = native_theme::Theme::preset(Preset::KdeBreeze)
         .resolve(&ThemeContext::dark().with_motion(MotionPreference::None));
     let mut window = Window::new(list(&still, &keys, None)?, SIZE)?;
     let _ = window.redraw_at(start);
     click_row(&mut window, 6)?;
     window.rebuild(list(&still, &keys, Some(6))?);
-    let end = RedrawRequest::At(start + interval);
+    let double_end = RedrawRequest::At(start + double);
+    let end = RedrawRequest::At(start + wait);
     // The first frame draws the press's own change and asks for the next.
     let first = window.redraw_at(start);
     assert_eq!(first.asked, RedrawRequest::NextFrame, "the press's frame");
     let next = window.redraw_at(start + tick);
-    assert_eq!(next.asked, end, "the end asked for at the next frame");
+    assert_eq!(
+        next.asked, double_end,
+        "the interval's end at the next frame"
+    );
+    let then = window.redraw_at(start + double);
+    assert_eq!(then.asked, end, "the end asked for at the interval's");
     let last = window.redraw_at(start + before_end);
     assert_eq!(last.asked, end, "the end asked for just before it");
-    let _ = window.redraw_at(start + interval);
+    let _ = window.redraw_at(start + wait);
     assert_eq!(scrolled_y(&window)?, needed, "at the end, still");
-    let after = window.redraw_at(start + interval + tick);
+    let after = window.redraw_at(start + wait + tick);
     assert_eq!(
         after.asked,
         RedrawRequest::Wait,
         "a frame asked for after the end"
     );
 
+    // K465 "firstup": the first press on row 5, wholly shown, the
+    // second on row 6 while the wait runs.
+    let mut window = Window::new(list(&r, &keys, Some(5))?, SIZE)?;
+    let _ = window.redraw_at(start);
+    click_row(&mut window, 5)?;
+    let _ = window.redraw_at(start);
+    click_row(&mut window, 6)?;
+    window.rebuild(list(&r, &keys, Some(6))?);
+    let again = start + before_end;
+    let _ = window.redraw_at(again);
+    let _ = window.redraw_at(start + wait);
+    assert_eq!(scrolled_y(&window)?, 0.0, "the wait started anew");
+    let _ = window.redraw_at(again + wait);
+    assert_eq!(scrolled_y(&window)?, needed, "at the second end");
+
+    // A double click on row 6 ends the wait: nothing is shown, then or
+    // later (K465: up to 2.4 s after the second press).
     let mut window = Window::new(list(&r, &keys, Some(6))?, SIZE)?;
     let _ = window.redraw_at(start);
     click_row(&mut window, 6)?;
     let _ = window.redraw_at(start);
     click_row(&mut window, 6)?;
-    let again = start + before_end;
-    let _ = window.redraw_at(again);
-    let _ = window.redraw_at(start + interval);
-    assert_eq!(scrolled_y(&window)?, 0.0, "the wait started anew");
-    let _ = window.redraw_at(again + interval);
-    assert_eq!(scrolled_y(&window)?, needed, "at the second end");
+    for when in [before_end, wait, wait + wait, wait * 6] {
+        let _ = window.redraw_at(start + when);
+        assert_eq!(scrolled_y(&window)?, 0.0, "a double click, at {when:?}");
+    }
+    // A press after the double click starts a wait again.
+    click_row(&mut window, 6)?;
+    let late = start + wait * 7;
+    let _ = window.redraw_at(late);
+    let _ = window.redraw_at(late + wait);
+    assert_eq!(scrolled_y(&window)?, needed, "a press after it");
 
     let mut window = Window::new(list(&r, &keys, None)?, SIZE)?;
     let _ = window.redraw_at(start);
@@ -2828,13 +3037,13 @@ fn a_press_shows_the_current_row_one_double_click_later() -> TestResult {
     window.rebuild(list(&r, &inserted, Some(10))?);
     let _ = window.redraw_at(start + tick);
     assert_eq!(scrolled_y(&window)?, 0.0, "at the insert");
-    let _ = window.redraw_at(start + interval);
+    let _ = window.redraw_at(start + wait);
     let followed = needed_for(&window, 10)?;
     assert!(followed > 0.0, "row 10 below the view at the end");
     assert_eq!(scrolled_y(&window)?, followed, "followed at the end");
     let more: Vec<u32> = (200..203).chain(inserted.iter().copied()).collect();
     window.rebuild(list(&r, &more, Some(13))?);
-    let _ = window.redraw_at(start + interval + interval);
+    let _ = window.redraw_at(start + wait + wait);
     assert_eq!(scrolled_y(&window)?, followed, "an insert after the end");
 
     let mut plain = r.clone();
@@ -2843,10 +3052,419 @@ fn a_press_shows_the_current_row_one_double_click_later() -> TestResult {
     let _ = window.redraw_at(start);
     click_row(&mut window, 6)?;
     window.rebuild(list(&plain, &keys, Some(6))?);
-    for when in [start, start + interval, start + interval + interval] {
+    for when in [start, start + wait, start + wait + wait] {
         let _ = window.redraw_at(when);
     }
     assert_eq!(scrolled_y(&window)?, 0.0, "no interval stated");
+    Ok(())
+}
+
+/// A second press makes a double click within the theme's
+/// `timings.double_click_distance_px` of the first along each axis (12:
+/// 12 px right one, 13 none), and where the theme states none within iced's
+/// own click's distance, less than 6 px away (4 right and 4 down one, 5 and
+/// 4 none, 5 down one).
+#[test]
+fn the_double_click_distance_is_the_themes() -> TestResult {
+    let mut r = kde_dark(Direction::Ltr);
+    let ms = r.timings.double_click_ms.ok_or("no interval")?;
+    let wait = wait_of(Duration::from_millis(u64::from(ms)));
+    let tick = Duration::from_millis(1);
+    let high = six_and_a_half(&r)?;
+    let keys: Vec<u32> = (0..12).collect();
+    let chosen: Chosen = Rc::default();
+    let start = Instant::now();
+    // The theme's distance; how far right and down the second press lies;
+    // whether it makes a double click: per axis where stated, iced's own
+    // click's less than 6 px where not.
+    for (distance, (dx, dy), doubles) in [
+        (Some(12.0), (12.0, 0.0), true),
+        (Some(12.0), (13.0, 0.0), false),
+        (None, (4.0, 4.0), true),
+        (None, (5.0, 4.0), false),
+        (None, (0.0, 5.0), true),
+    ] {
+        let what = format!("{distance:?}: {dx} px right, {dy} down");
+        r.timings.double_click_distance_px = distance;
+        let list = keyed_list(&r, (&keys, &[], true), Some(6), &chosen)?;
+        let mut window = Window::new(list.height(high).into(), SIZE)?;
+        let _ = window.redraw_at(start);
+        let needed = needed_for(&window, 6)?;
+        click_row(&mut window, 6)?;
+        let _ = window.redraw_at(start);
+        let second = start + tick;
+        let _ = window.redraw_at(second);
+        click_row_with(&mut window, 6, Vector::new(dx, dy), mouse::Button::Left)?;
+        let _ = window.redraw_at(second);
+        let _ = window.redraw_at(second + wait);
+        let want = if doubles { 0.0 } else { needed };
+        assert_eq!(scrolled_y(&window)?, want, "{what}");
+    }
+    Ok(())
+}
+
+/// Probe Q6: a second press on row 6, shown in part, makes a double click
+/// with the first where it comes less than the double-click interval after
+/// it (K500: at the interval none) and within 5 logical pixels of it
+/// along each axis (K505: 5 px a double click, 6 none; probe Q10,
+/// K541: 4 right and 4 down one, 6 down none); one that makes none chooses
+/// nothing new and starts the wait anew from itself, at whose end the row
+/// is shown (K501), and a double click sends nothing and shows nothing.
+/// A key that moves the current row during the wait ends it, and a second
+/// press on the first press's row within the interval is a double click
+/// still: the current row stays where the key put it, nothing is sent and
+/// no wait starts (K504).
+#[test]
+fn a_second_press_is_a_double_click_within_the_interval_and_five_pixels() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let ms = r.timings.double_click_ms.ok_or("no interval")?;
+    let double = Duration::from_millis(u64::from(ms));
+    let wait = wait_of(double);
+    let tick = Duration::from_millis(1);
+    let high = six_and_a_half(&r)?;
+    let keys: Vec<u32> = (0..12).collect();
+    let chosen: Chosen = Rc::default();
+    let list = |keys: &[u32], selected| -> Mapped<El<'static>> {
+        let list = keyed_list(&r, (keys, &[], true), selected, &chosen)?;
+        Ok(list.height(high).into())
+    };
+    let start = Instant::now();
+    // The second press: how long after the first press's frame, how far
+    // right and down of the first; whether it makes a double click.
+    for (after, (dx, dy), doubles) in [
+        (double - tick, (0.0, 0.0), true),
+        (double, (0.0, 0.0), false),
+        (tick, (5.0, 0.0), true),
+        (tick, (6.0, 0.0), false),
+        (tick, (4.0, 4.0), true),
+        (tick, (0.0, 5.0), true),
+        (tick, (0.0, 6.0), false),
+    ] {
+        let what = format!("{after:?} later, {dx} px right, {dy} down");
+        chosen.borrow_mut().clear();
+        let mut window = Window::new(list(&keys, Some(6))?, SIZE)?;
+        let _ = window.redraw_at(start);
+        let needed = needed_for(&window, 6)?;
+        assert!(needed > 0.0, "row 6 shown in part");
+        click_row(&mut window, 6)?;
+        let _ = window.redraw_at(start);
+        let second = start + after;
+        let _ = window.redraw_at(second);
+        click_row_with(&mut window, 6, Vector::new(dx, dy), mouse::Button::Left)?;
+        let _ = window.redraw_at(second);
+        assert!(chosen.borrow().is_empty(), "{what}: nothing sent");
+        let _ = window.redraw_at(second + wait - tick);
+        assert_eq!(scrolled_y(&window)?, 0.0, "{what}: before the end");
+        let _ = window.redraw_at(second + wait);
+        let want = if doubles { 0.0 } else { needed };
+        assert_eq!(scrolled_y(&window)?, want, "{what}: at the end");
+    }
+
+    let up = key_event(keyboard::Key::Named(key::Named::ArrowUp), None, false);
+    let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
+    chosen.borrow_mut().clear();
+    let mut window = Window::new(list(&keys, None)?, SIZE)?;
+    let _ = window.redraw_at(start);
+    click_row(&mut window, 6)?;
+    window.rebuild(list(&keys, Some(6))?);
+    let _ = window.redraw_at(start);
+    assert!(send(&mut window, up.clone(), mouse::Cursor::Unavailable));
+    window.rebuild(list(&keys, Some(5))?);
+    let _ = window.redraw_at(start + tick);
+    assert_eq!(*chosen.borrow(), vec![6, 5], "the press, then Up");
+    click_row(&mut window, 6)?;
+    assert_eq!(
+        *chosen.borrow(),
+        vec![6, 5],
+        "the double click sends nothing"
+    );
+    for when in [double, wait, wait + wait] {
+        let _ = window.redraw_at(start + when);
+        assert_eq!(scrolled_y(&window)?, 0.0, "after Up, at {when:?}");
+    }
+    assert!(send(&mut window, down, mouse::Cursor::Unavailable));
+    assert_eq!(*chosen.borrow(), vec![6, 5, 6], "row 5 current: Down to 6");
+    Ok(())
+}
+
+/// Probe Q10, K540: a row taller than the view is shown with its top
+/// at the view's top, by a key from above (Down from row 3 to row 4, 300
+/// high in a view 6.5 rows high), from below (Up from row 5) and where it
+/// covers the view (Down from row 3 again, the view scrolled into row 4).
+#[test]
+fn a_row_taller_than_the_view_is_shown_from_its_top() -> TestResult {
+    let r = kde();
+    let high = six_and_a_half(&r)?;
+    let rows = || -> Vec<ListRow<'static, (), iced::Renderer>> {
+        (0..8)
+            .map(|i| {
+                let label = iced_widget::container(label("Row"));
+                let label: El<'static> = if i == 4 { label.height(300.0) } else { label }.into();
+                ListRow::new(label)
+            })
+            .collect()
+    };
+    let key = |named| key_event(keyboard::Key::Named(named), None, false);
+    let row_top = |window: &Window<'_>| -> Result<f32, Box<dyn std::error::Error>> {
+        let (_, rows) = nodes(window);
+        let first = rows.first().ok_or("no row")?.bounds().y;
+        Ok(rows.get(4).ok_or("no row")?.bounds().y - first)
+    };
+    for (from, named, scrolled) in [
+        (3, key::Named::ArrowDown, None),
+        (5, key::Named::ArrowUp, None),
+        (3, key::Named::ArrowDown, Some(30.0)),
+    ] {
+        let (mut window, _) = list_of(&r, rows(), Some(from), high)?;
+        window.focus(ID);
+        let top = row_top(&window)?;
+        let start = match scrolled {
+            Some(into) => top + into,
+            None if from > 4 => needed_for(&window, from)?,
+            None => 0.0,
+        };
+        window.operate(&mut ScrollTo(start));
+        assert_eq!(scrolled_y(&window)?, start, "from row {from}: set up");
+        assert!(send(&mut window, key(named), mouse::Cursor::Unavailable));
+        assert_eq!(
+            scrolled_y(&window)?,
+            top,
+            "from row {from}, scrolled {start}: the row's top at the view's"
+        );
+    }
+    Ok(())
+}
+
+/// A press by `button` at `point`: the messages sent.
+pub(crate) fn press_at(window: &mut Window<'_>, point: Point, button: mouse::Button) -> usize {
+    let press = Event::Mouse(mouse::Event::ButtonPressed(button));
+    send_told(window, press, at(point)).1
+}
+
+/// A release of `button` at `point`: the messages sent.
+pub(crate) fn release_at(window: &mut Window<'_>, point: Point, button: mouse::Button) -> usize {
+    let release = Event::Mouse(mouse::Event::ButtonReleased(button));
+    send_told(window, release, at(point)).1
+}
+
+/// Clicks at the given points by the given buttons, the first `gap` after
+/// `start` and each `gap` after the last, the window drawn at each: the
+/// time of the last and the messages each press and each release sent.
+pub(crate) fn clicked_in_turn(
+    window: &mut Window<'_>,
+    (start, gap): (Instant, Duration),
+    clicks: &[(Point, mouse::Button)],
+) -> (Instant, Vec<[usize; 2]>) {
+    let mut when = start;
+    let mut sent = Vec::new();
+    for (point, button) in clicks {
+        when += gap;
+        let _ = window.redraw_at(when);
+        let pressed = press_at(window, *point, *button);
+        let released = release_at(window, *point, *button);
+        sent.push([pressed, released]);
+        let _ = window.redraw_at(when);
+    }
+    (when, sent)
+}
+
+/// Probe Q11 (amendment 7): presses pair as Qt pairs them, whatever row
+/// they fall on, a pair spent by its double-click press, and the view
+/// acts on a double-click press by its button and row. In a list 6.5 rows
+/// high, no row chosen (the application not told of choices, so each
+/// plain press on a row chooses it anew), presses 100 ms apart, within 3
+/// px of each other:
+/// K549: left on row 5, left on row 6 (a double-click press on another
+/// row: a plain press there), left on row 6 again: a plain press, the wait
+/// started anew by it; K550: left on row 5, left on a disabled row 6
+/// (a double-click press doing nothing), left on row 5: a plain press;
+/// K552: right twice (middle twice) on row 6: the second chooses
+/// nothing and leaves the first press's wait running; K553: right on
+/// row 3, left twice on row 6: the second left a double click, ending the
+/// wait the first left started; K554: Control and two left presses on
+/// the chosen row 5: nothing at the first press, its choice cleared at the
+/// first release (the list chooses one row: SingleSelection), nothing at
+/// the second press, the double click's, nor at its release; and a Control
+/// press on row 5 released on row 3 clears nothing. The cases K550 and
+/// K553 pass on amendment 6's pairing too (`pressed_elsewhere`, review
+/// 33): they pin what it did.
+#[test]
+fn presses_pair_as_qts_and_the_view_acts_by_button_and_row() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let ms = r.timings.double_click_ms.ok_or("no interval")?;
+    let wait = wait_of(Duration::from_millis(u64::from(ms)));
+    let tick = Duration::from_millis(1);
+    let gap = Duration::from_millis(100);
+    let high = six_and_a_half(&r)?;
+    let keys: Vec<u32> = (0..12).collect();
+    let chosen: Chosen = Rc::default();
+    let start = Instant::now();
+    let list = |off: &[u32], selected| -> Result<Window<'static>, Box<dyn std::error::Error>> {
+        chosen.borrow_mut().clear();
+        let list = keyed_list(&r, (&keys, off, true), selected, &chosen)?;
+        let mut window = Window::new(list.height(high).into(), SIZE)?;
+        let _ = window.redraw_at(start);
+        Ok(window)
+    };
+    let (left, right, middle) = (
+        mouse::Button::Left,
+        mouse::Button::Right,
+        mouse::Button::Middle,
+    );
+    let run = |window: &mut Window<'_>, clicks: &[(Point, mouse::Button)]| {
+        clicked_in_turn(window, (start, gap), clicks)
+    };
+    let window = list(&[], None)?;
+    let row_top = |i: usize| -> Result<f32, Box<dyn std::error::Error>> {
+        Ok(nodes(&window).1.get(i).ok_or("no row")?.bounds().y)
+    };
+    let x = nodes(&window)
+        .1
+        .first()
+        .ok_or("no row")?
+        .bounds()
+        .center_x();
+    // Row 5 at 2 above row 6's top, row 6 at 1 below it: 3 px apart.
+    let (five, six) = (
+        Point::new(x, row_top(6)? - 2.0),
+        Point::new(x, row_top(6)? + 1.0),
+    );
+    let three = Point::new(x, row_top(3)? + 1.0);
+    let needed = needed_for(&window, 6)?;
+    assert!(needed > 0.0, "row 6 shown in part");
+
+    let mut window = list(&[], None)?;
+    let (last, _) = run(&mut window, &[(five, left), (six, left), (six, left)]);
+    assert_eq!(*chosen.borrow(), vec![5, 6, 6], "K549: the third plain");
+    let _ = window.redraw_at(last + wait - tick);
+    assert_eq!(scrolled_y(&window)?, 0.0, "K549: before the third's wait");
+    let _ = window.redraw_at(last + wait);
+    assert_eq!(scrolled_y(&window)?, needed, "K549: the third's wait");
+
+    let mut window = list(&[6], None)?;
+    let (_, sent) = run(&mut window, &[(five, left), (six, left), (five, left)]);
+    assert_eq!(*chosen.borrow(), vec![5, 5], "K550: the third plain");
+    assert_eq!(
+        sent.get(1),
+        Some(&[0, 0]),
+        "K550: the disabled row: nothing"
+    );
+
+    for button in [right, middle] {
+        let mut window = list(&[], None)?;
+        let first = start + gap;
+        let _ = run(&mut window, &[(six, button), (six, button)]);
+        assert_eq!(*chosen.borrow(), vec![6], "K552, {button:?}");
+        let _ = window.redraw_at(first + wait - tick);
+        assert_eq!(scrolled_y(&window)?, 0.0, "K552, {button:?}: before");
+        let _ = window.redraw_at(first + wait);
+        assert_eq!(
+            scrolled_y(&window)?,
+            needed,
+            "K552, {button:?}: the first press's wait runs on"
+        );
+    }
+
+    let mut window = list(&[], None)?;
+    let (last, _) = run(&mut window, &[(three, right), (six, left), (six, left)]);
+    assert_eq!(
+        *chosen.borrow(),
+        vec![3, 6],
+        "K553: the second left a double click"
+    );
+    for when in [last - gap + wait, last + wait] {
+        let _ = window.redraw_at(when);
+        assert_eq!(scrolled_y(&window)?, 0.0, "K553: no wait at {when:?}");
+    }
+
+    let control = keyboard::Event::ModifiersChanged(keyboard::Modifiers::CTRL);
+    let mut window = list(&[], Some(5))?;
+    let _ = send(&mut window, Event::Keyboard(control.clone()), at(five));
+    let (_, sent) = run(&mut window, &[(five, left), (five, left)]);
+    assert_eq!(
+        sent,
+        vec![[0, 1], [0, 0]],
+        "K554: cleared at the first release alone"
+    );
+    assert!(chosen.borrow().is_empty(), "K554: nothing chosen");
+
+    let mut window = list(&[], Some(5))?;
+    let _ = send(&mut window, Event::Keyboard(control), at(five));
+    let _ = window.redraw_at(start + gap);
+    assert_eq!(press_at(&mut window, five, left), 0, "Control, row 5");
+    assert_eq!(release_at(&mut window, three, left), 0, "released on row 3");
+    assert!(chosen.borrow().is_empty(), "nothing chosen");
+    Ok(())
+}
+
+/// Probe Q10, K537: left, right, left (and left, middle, left) at one
+/// point on row 6, shown in part, each 100 ms after the last, well within
+/// the interval, make no double click: each press is a press on the row
+/// and starts the wait anew, and the row is shown a wait after the third.
+/// A left press on the scroll bar between, which moves nothing, makes none
+/// either: no press may come between.
+#[test]
+fn a_press_between_makes_no_double_click() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let ms = r.timings.double_click_ms.ok_or("no interval")?;
+    let wait = wait_of(Duration::from_millis(u64::from(ms)));
+    let tick = Duration::from_millis(1);
+    let gap = Duration::from_millis(100);
+    let high = six_and_a_half(&r)?;
+    let keys: Vec<u32> = (0..12).collect();
+    let chosen: Chosen = Rc::default();
+    let start = Instant::now();
+    // The press between: by another button on the row, or on the bar.
+    for between in [
+        Some(mouse::Button::Right),
+        Some(mouse::Button::Middle),
+        None,
+    ] {
+        chosen.borrow_mut().clear();
+        let list = keyed_list(&r, (&keys, &[], true), Some(6), &chosen)?;
+        let mut window = Window::new(list.height(high).into(), SIZE)?;
+        let _ = window.redraw_at(start);
+        let needed = needed_for(&window, 6)?;
+        assert!(needed > 0.0, "row 6 shown in part");
+        let mut when = start;
+        for (i, by) in [
+            Some(mouse::Button::Left),
+            between,
+            Some(mouse::Button::Left),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            when += gap;
+            let _ = window.redraw_at(when);
+            match by {
+                Some(button) => click_row_with(&mut window, 6, Vector::ZERO, button)?,
+                None => {
+                    // The handle's middle column, near its top (as in
+                    // `a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not`).
+                    let (bounds, _) = nodes(&window);
+                    let point = Point::new(bounds.x + bounds.width - 10.0, bounds.y + 20.0);
+                    let moved = Event::Mouse(mouse::Event::CursorMoved { position: point });
+                    let _ = send(&mut window, moved, at(point));
+                    assert!(send(&mut window, press(), at(point)), "the bar takes it");
+                    let release = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
+                    let _ = send(&mut window, release, at(point));
+                    assert_eq!(scrolled_y(&window)?, 0.0, "press {i}: on the bar");
+                }
+            }
+            let _ = window.redraw_at(when);
+        }
+        let at = when;
+        assert!(chosen.borrow().is_empty(), "{between:?}: nothing sent");
+        let _ = window.redraw_at(at + wait - tick);
+        assert_eq!(scrolled_y(&window)?, 0.0, "{between:?}: before the end");
+        let _ = window.redraw_at(at + wait);
+        assert_eq!(
+            scrolled_y(&window)?,
+            needed,
+            "{between:?}: shown a wait after the third press"
+        );
+    }
     Ok(())
 }
 
@@ -2882,7 +3500,7 @@ pub(crate) fn wheel_by(y: f32) -> Event {
     })
 }
 
-/// KP-16, KP-17: any key the focused list receives, one that changes
+/// K362, K363: any key the focused list receives, one that changes
 /// nothing too (F5, a lone Shift, a Tab the list leaves to what is round
 /// it while nothing takes the focus away before the next frame), or a
 /// change of its scroll during the wait a press started (the wheel, a drag
@@ -2891,7 +3509,9 @@ pub(crate) fn wheel_by(y: f32) -> Event {
 /// and the row current at the end is shown whole, though wholly out of
 /// view; nor does the focus leaving (Tab, which the list leaves to what is
 /// round it, then the focus taken away before the next frame), a key sent
-/// while another widget holds the focus, a press and release on the scroll
+/// while another widget holds the focus, a key's release alone (probe G4,
+/// K444: Control, Shift and 'z' released during the wait, the scroll still
+/// at its end, 5 of 5), a press and release on the scroll
 /// bar's handle that moves nothing (the view scrolled by the wheel before
 /// the row's press), nor `scroll_to` the place the view is at. A right
 /// press on a row starts the wait as a left one. Row 2 pressed, in view;
@@ -2904,7 +3524,7 @@ pub(crate) fn wheel_by(y: f32) -> Event {
 fn a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not() -> TestResult {
     let r = kde_dark(Direction::Ltr);
     let ms = r.timings.double_click_ms.ok_or("no interval")?;
-    let interval = Duration::from_millis(u64::from(ms));
+    let wait = wait_of(Duration::from_millis(u64::from(ms)));
     let tick = Duration::from_millis(1);
     let high = six_and_a_half(&r)?;
     let keys: Vec<u32> = (0..12).collect();
@@ -2937,6 +3557,7 @@ fn a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not() -> TestResul
         "F5",
         "F5 elsewhere",
         "Shift",
+        "release",
         "drag",
         "scroll_to",
         "scroll_to the same",
@@ -2987,6 +3608,19 @@ fn a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not() -> TestResul
             }
             "F5" => {
                 let _ = send(&mut window, named(key::Named::F5), away);
+                2
+            }
+            "release" => {
+                for released in [key::Named::Control, key::Named::Shift] {
+                    let release = Event::Keyboard(keyboard::Event::KeyReleased {
+                        key: keyboard::Key::Named(released),
+                        modified_key: keyboard::Key::Named(released),
+                        physical_key: key::Physical::Unidentified(key::NativeCode::Unidentified),
+                        location: keyboard::Location::Standard,
+                        modifiers: keyboard::Modifiers::empty(),
+                    });
+                    let _ = send(&mut window, release, away);
+                }
                 2
             }
             "F5 elsewhere" => {
@@ -3042,7 +3676,11 @@ fn a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not() -> TestResul
                     let _ = send(&mut window, moved(point), at(point));
                     point
                 } else {
-                    point
+                    // A move across the bar alone moves nothing (review 27,
+                    // S1).
+                    let across = Point::new(point.x + 3.0, point.y);
+                    let _ = send(&mut window, moved(across), at(across));
+                    across
                 };
                 let release = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
                 let _ = send(&mut window, release, at(end));
@@ -3057,7 +3695,7 @@ fn a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not() -> TestResul
         window.rebuild(list(&inserted, Some(current + 8))?);
         let _ = window.redraw_at(start + tick + tick);
         assert_eq!(scrolled_y(&window)?, before, "{between}: at the insert");
-        let _ = window.redraw_at(start + interval);
+        let _ = window.redraw_at(start + wait);
         let want = if !ending.contains(&between) {
             let needed = needed_for(&window, current + 8)?;
             assert!(needed > before, "the current row out of view below");
@@ -3091,7 +3729,7 @@ fn a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not() -> TestResul
     let more: Vec<u32> = (100..108).chain(fewer.iter().copied()).collect();
     window.rebuild(list(&more, Some(18))?);
     let _ = window.redraw_at(start + tick + tick);
-    let _ = window.redraw_at(start + interval);
+    let _ = window.redraw_at(start + wait);
     let needed = needed_for(&window, 18)?;
     assert!(needed > at_end, "row 18 below the view");
     assert_eq!(scrolled_y(&window)?, needed, "removed rows: at the end");
@@ -3101,7 +3739,7 @@ fn a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not() -> TestResul
 /// R1, the end of the wait a press started: where the frame it ends at
 /// also shows the row made current in place of the removed current row
 /// at the place that held (K277 (M5)), the view shows that place, and then
-/// the row current at the end where it stands now (KP-16: a change of the
+/// the row current at the end where it stands now (K362: a change of the
 /// rows ends no wait). Row 2 pressed in view; on the end's
 /// frame row 2 is removed and ten rows are put above the others, so its
 /// successor stands at row 12, below the view. A switch to a theme that
@@ -3111,7 +3749,7 @@ fn a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not() -> TestResul
 fn a_waits_end_shows_the_row_current_then_after_a_removals_place() -> TestResult {
     let r = kde_dark(Direction::Ltr);
     let ms = r.timings.double_click_ms.ok_or("no interval")?;
-    let interval = Duration::from_millis(u64::from(ms));
+    let wait = wait_of(Duration::from_millis(u64::from(ms)));
     let high = six_and_a_half(&r)?;
     let keys: Vec<u32> = (0..12).collect();
     let chosen: Chosen = Rc::default();
@@ -3130,7 +3768,7 @@ fn a_waits_end_shows_the_row_current_then_after_a_removals_place() -> TestResult
         .chain(keys.iter().copied().filter(|k| *k != 2))
         .collect();
     window.rebuild(list(&r, &moved, None)?);
-    let _ = window.redraw_at(start + interval);
+    let _ = window.redraw_at(start + wait);
     assert_eq!(chosen.borrow().last(), Some(&12), "the successor chosen");
     let needed = needed_for(&window, 12)?;
     assert!(needed > 0.0, "row 12 below the view");
@@ -3152,7 +3790,7 @@ fn a_waits_end_shows_the_row_current_then_after_a_removals_place() -> TestResult
     window.rebuild(list(&plain, &keys, Some(6))?);
     let _ = window.redraw_at(start + Duration::from_millis(1));
     window.rebuild(list(&r, &keys, Some(6))?);
-    for when in [start + interval, start + interval + interval] {
+    for when in [start + wait, start + wait + wait] {
         let _ = window.redraw_at(when);
     }
     assert_eq!(scrolled_y(&window)?, 0.0, "the wait ended with no interval");

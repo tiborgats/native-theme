@@ -1806,20 +1806,40 @@ fn a_list_filtered_while_open_keeps_its_current_row() -> TestResult {
 
 /// The arrow is `marks.arrow` written at `combo_box.chevron`'s size,
 /// centred in the arrow's column at the field's end, in the chevron's
-/// colour: its darkest pixel in the column is that colour, and the label's
-/// room before the column holds none of it where nothing is chosen.
+/// colour: its darkest pixel in the column is that colour. Under
+/// kde-breeze the column's centre is 12 from the widget's trailing edge,
+/// 11 from the visible field's (K250), in both directions.
 #[test]
 fn the_arrow_is_drawn_in_its_column() -> TestResult {
-    let r = kde();
-    let look = drop_down_look(&r)?;
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::light().with_direction(direction));
+        the_arrow_is_drawn_in_its_column_in(&r, direction)?;
+    }
+    Ok(())
+}
+
+fn the_arrow_is_drawn_in_its_column_in(r: &ResolvedTheme, direction: Direction) -> TestResult {
+    let look = drop_down_look(r)?;
     assert!(look.arrow.is_some(), "kde-breeze's arrow is not written");
     let all = options(4);
     let picked = Picked::default();
-    let mut window = Window::new(framed(drop_down(&r, &all, None, &picked)?, None), SIZE)?;
-    let at = field(&window).ok_or("no field")?;
+    let mut window = Window::new(framed(drop_down(r, &all, None, &picked)?, None), SIZE)?;
+    let widget = field(&window).ok_or("no field")?;
+    let at = drawn_field(&window, r).ok_or("no drawn field")?;
     let size = look.text_size.ok_or("no size")?;
     let width = look.column(size);
-    let column_x = at.x + at.width - look.padding.right - width;
+    let column = look.column_in(at, size);
+    let centre = column.x + width / 2.0;
+    let from_edge = match direction {
+        Direction::Rtl => centre - widget.x,
+        _ => widget.x + widget.width - centre,
+    };
+    assert_eq!(
+        from_edge, 12.0,
+        "{direction:?}: the arrow's centre from the widget's edge (K250)"
+    );
+    let column_x = column.x;
     let pixels = shot(&mut window);
     let darkest = |x0: f32, x1: f32| {
         let mut darkest: Option<[u8; 3]> = None;
@@ -1965,7 +1985,7 @@ pub(crate) fn noto_sans(
 }
 
 /// [`noto_sans`] in the family `family`.
-fn shaped_in(
+pub(crate) fn shaped_in(
     text: &str,
     family: &'static str,
 ) -> Result<(Paragraph, Vec<String>), Box<dyn std::error::Error>> {
@@ -2016,6 +2036,17 @@ pub(crate) fn not_static_regular(
     text: &str,
     asked: &'static str,
 ) -> Result<Option<String>, Box<dyn std::error::Error>> {
+    not_drawn_in(text, asked, asked)
+}
+
+/// Why `text` asked in the family `asked` is not drawn in a static
+/// Regular face of the family `drawn` (a fallback face where the two
+/// differ); `None` where it is.
+pub(crate) fn not_drawn_in(
+    text: &str,
+    asked: &'static str,
+    drawn: &'static str,
+) -> Result<Option<String>, Box<dyn std::error::Error>> {
     use iced_widget::graphics::text as graphics;
     use iced_widget::graphics::text::cosmic_text::skrifa::string::StringId;
     use iced_widget::graphics::text::cosmic_text::skrifa::{FontRef, MetadataProvider as _};
@@ -2043,9 +2074,9 @@ pub(crate) fn not_static_regular(
     let family = named(StringId::FAMILY_NAME);
     let style = named(StringId::SUBFAMILY_NAME);
     let axes = face.axes().len();
-    let fits = family.as_deref() == Some(asked) && style.as_deref() == Some("Regular");
+    let fits = family.as_deref() == Some(drawn) && style.as_deref() == Some("Regular");
     Ok((!fits || axes > 0).then(|| {
-        format!("the face is {family:?} {style:?} with {axes} axes, not static {asked} Regular")
+        format!("the face is {family:?} {style:?} with {axes} axes, not static {drawn} Regular")
     }))
 }
 
@@ -2380,6 +2411,61 @@ fn a_room_narrower_than_the_padding_is_reported_where_no_column_is_known() -> Te
         );
         look.text_end_room = Some(trailing);
         assert_eq!(room_after_text(&look), Ok(()), "{direction:?}");
+    }
+    Ok(())
+}
+
+/// Below scale 1 the open list's panel is a window of its own, laid by rule
+/// WIN: from the device pixel r(s × x), r(s × width) device pixels wide
+/// (K132-cont: 150 wide is 113 device pixels at 0.75), where a child's span
+/// would end one short at 0.75 from x 9 (r(s × x + s × width) = 119).
+/// At 0.5 Qt's pen on the panel's first and last pixel is 2 steps from the
+/// shadow beside it, so there the pixels outside the line differ from it by
+/// more than 1 step; those inside it, and at the other scales those outside
+/// it, by more than 4.
+#[test]
+fn below_one_the_lists_panel_is_laid_as_a_window() -> TestResult {
+    let r = kde();
+    let all = options(3);
+    let picked = Picked::default();
+    let element: El<'_> =
+        iced_widget::container(drop_down(&r, &all, None, &picked)?.width(Length::Fixed(150.0)))
+            .padding(9.0)
+            .into();
+    let mut window = Window::new(element, SIZE)?;
+    let at = drawn_field(&window, &r).ok_or("no field")?;
+    let _ = press(&mut window, at.center());
+    let (panel, _) = list(&mut window).ok_or("no list after a press")?;
+    assert_eq!((panel.x, panel.width), (9.0, 150.0));
+    let _ = shot(&mut window);
+    for (scale, wide) in [(0.75_f32, 113_u32), (0.6, 90), (0.5, 75)] {
+        let shot = crate::scale::with_scale(Some(scale), || {
+            drawn_at(&mut window, mouse::Cursor::Unavailable, scale)
+        });
+        let first = (scale * panel.x + 0.5).floor() as u32;
+        let row = (scale * (panel.y + panel.height - 5.0)) as u32;
+        let at = |x: u32| window.pixel(&shot, scale, x, row);
+        let line = at(first)
+            .map(|[r, g, b]| Color::from_rgb8(r, g, b))
+            .ok_or("no pixel")?;
+        let last = first + wide - 1;
+        assert!(
+            near(at(last), line, 1.0),
+            "at {scale}: the line on {first} and {last}"
+        );
+        let outside = if scale > 0.5 { 4.0 } else { 1.0 };
+        for (beside, apart) in [
+            (first - 1, outside),
+            (first + 1, 4.0),
+            (last - 1, 4.0),
+            (last + 1, outside),
+        ] {
+            assert!(
+                !near(at(beside), line, apart),
+                "at {scale}: {beside} not the line: {:?}, the line {line:?}",
+                at(beside)
+            );
+        }
     }
     Ok(())
 }

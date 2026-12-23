@@ -8,7 +8,7 @@ use native_theme::{ListRule, MotionPreference, Preset, ThemeContext};
 
 use super::*;
 use crate::widgets::drop_down::tests::{key_event, near, over, send, send_told};
-use crate::widgets::list::tests::{ScrollTo, assert_kept_in_the_corners, wheel_by};
+use crate::widgets::list::tests::{ScrollTo, assert_kept_in_the_corners, wait_of, wheel_by};
 use crate::widgets::text_field::tests::{
     El, Swatch, TestResult, Timed, Window, assert_between,
     assert_focus_fades_from_the_hovered_line, kde, lined,
@@ -383,6 +383,60 @@ fn an_enabled_rows_hover_covers_its_cell_alone() -> TestResult {
     Ok(())
 }
 
+/// Probe Q2 (K478, K479) in kde-breeze's row-selecting table, inside
+/// the hovered cell: on an unselected row K217's fill over the cell
+/// (#c4e6f8 / #204357), on the selected row its fill turned #44bfff in both
+/// schemes, the row's other cells kept #3daee9; disabled, a hover drawn
+/// all the same, #eeefef / #16191b on an unselected cell, #fafcfe /
+/// #222528 on the selected one.
+#[test]
+fn a_hovered_cell_is_drawn_as_probe_q2_reads_it() -> TestResult {
+    let rgb = |c: u32| Color::from_rgb8((c >> 16) as u8, (c >> 8) as u8, c as u8);
+    for (ctx, unselected, selected, off, off_selected) in [
+        (
+            ThemeContext::light(),
+            0xc4e6f8,
+            0x44bfff,
+            0xeeefef,
+            0xfafcfe,
+        ),
+        (ThemeContext::dark(), 0x204357, 0x44bfff, 0x16191b, 0x222528),
+    ] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ctx);
+        for enabled in [true, false] {
+            let spec = Spec {
+                selected: Some(1),
+                enabled,
+                ..three_columns()
+            };
+            let (mut window, _) = table_of(&r, spec)?;
+            window.focus(ID);
+            let (_, _, rows) = nodes(&window);
+            for (row, want) in [
+                (0, if enabled { unselected } else { off }),
+                (1, if enabled { selected } else { off_selected }),
+            ] {
+                let cells = rows.get(row).ok_or("no row")?;
+                let (Some(first), Some(second)) = (cells.first(), cells.get(1)) else {
+                    return Err("no cells".into());
+                };
+                let shot = shot_at(&mut window, at(first.center()));
+                let got = px(&window, &shot, first.x + 3.0, first.y + 3.0);
+                assert!(
+                    near(got, rgb(want), 1.0),
+                    "{:?}, enabled {enabled}, row {row}: {got:02x?}, not {want:06x}",
+                    r.scheme()
+                );
+                if enabled && row == 1 {
+                    let beside = px(&window, &shot, second.x + 3.0, second.y + 3.0);
+                    assert!(near(beside, rgb(0x3daee9), 1.0), "beside: {beside:02x?}");
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Each part of a disabled table is the theme's answer with `DISABLED`
 /// (kde-breeze, K222): the headers, their lines and titles, the cells, their
 /// labels and the grid, hovered and selected ones too; it answers no press
@@ -571,6 +625,105 @@ fn a_sorted_title_makes_room_for_the_arrow() -> TestResult {
     Ok(())
 }
 
+/// Below scale 1 the sort arrow keeps its logical box, drawn at s × its
+/// place, not snapped (K163 below 1, K401: in a section 100 wide its ink
+/// lies in the device columns of s × [83, 95) of the section, at 0.9 to
+/// 0.5), and the separator after the section lies on floor(s × its column)
+/// (K401: floor(s × 99) of the section; K429).
+#[test]
+fn the_sort_arrow_below_a_pixel_keeps_its_logical_box() -> TestResult {
+    let r = kde();
+    for scale in [0.9_f32, 0.8, 0.75, 0.7, 0.6, 0.5] {
+        let columns = vec![
+            Column::new(label("Name"))
+                .width(Length::Fixed(100.0))
+                .sort(Some(Sort::Ascending)),
+            Column::new(label("Size")).width(Length::Fixed(100.0)),
+        ];
+        let rows = (0..3).map(|_| vec![label("Cell"), label("Cell")]).collect();
+        let table: El<'static> = Table::new(&r, columns, rows, None, |_| ())?.into();
+        let element = crate::widgets::window_scale(Some(scale), table);
+        let mut window = Window::new(element, SIZE)?;
+        let (_, headers, _) = nodes(&window);
+        let section = *headers.first().ok_or("no header")?;
+        let shot = window.shot(scale);
+        let s = f64::from(scale);
+        let device = |logical: f32| s * f64::from(logical);
+        let row = device(section.center_y()) as u32;
+        let ground_at = device(section.x + 70.0) as u32;
+        let ground = window
+            .pixel(&shot, scale, ground_at, row)
+            .ok_or("no ground")?;
+        let differs = |pixel: [u8; 3]| pixel.iter().zip(ground).any(|(a, b)| a.abs_diff(b) > 8);
+        let (first, end) = (
+            device(section.x + 83.0).floor() as u32,
+            device(section.x + 95.0).ceil() as u32,
+        );
+        let separator = device(section.x + section.width - 1.0).floor() as u32;
+        // The section's rows above its bottom line's.
+        let top = device(section.y).ceil() as u32;
+        let bottom = device(section.y + section.height - 1.0).floor() as u32;
+        let mut inked = false;
+        for x in ground_at..separator {
+            for y in top..bottom {
+                let pixel = window.pixel(&shot, scale, x, y).ok_or("no pixel")?;
+                if differs(pixel) {
+                    inked = true;
+                    assert!(
+                        (first..end).contains(&x),
+                        "at {scale}: ink at {x}, {y}, out of {first}..{end}"
+                    );
+                }
+            }
+        }
+        assert!(inked, "at {scale}: no arrow");
+        let line = window
+            .pixel(&shot, scale, separator, row)
+            .ok_or("no line")?;
+        assert!(differs(line), "at {scale}: no separator on {separator}");
+    }
+    Ok(())
+}
+
+/// Below scale 1 a header scrolled with the cells keeps its lines on the
+/// window's pixels (review 29, minor 4): two sections 200 wide scrolled to
+/// their end (104) at 0.7 put the line after the first, on its last column
+/// 201, at window 97, on floor(0.7 × 97) = 67 alone; the column beside it
+/// holds the header's fill as the one two further does.
+#[test]
+fn a_scrolled_headers_line_below_a_pixel_lies_on_a_window_pixel() -> TestResult {
+    let r = kde();
+    let columns = vec![
+        Column::new(label("Name")).width(Length::Fixed(200.0)),
+        Column::new(label("Size")).width(Length::Fixed(200.0)),
+    ];
+    let rows = (0..3).map(|_| vec![label("Cell"), label("Cell")]).collect();
+    let table: El<'static> = Table::new(&r, columns, rows, None, |_| ())?.into();
+    let scale = 0.7_f32;
+    let mut window = Window::new(crate::widgets::window_scale(Some(scale), table), SIZE)?;
+    let (table, headers, _) = nodes(&window);
+    let first = *headers.first().ok_or("no header")?;
+    let _ = send(
+        &mut window,
+        Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Pixels { x: -150.0, y: 0.0 },
+        }),
+        at(table.center()),
+    );
+    let scrolled = state_of::<State>(&window.tree).map(|state| state.scrolled);
+    assert_eq!(scrolled, Some(104.0));
+    let x = first.x + first.width - 1.0 - 104.0;
+    assert_eq!(x, 97.0);
+    let shot = window.shot(scale);
+    let y = (scale * first.center_y()) as u32;
+    let pixel = |x: u32| window.pixel(&shot, scale, x, y).unwrap_or_default();
+    let off = |a: [u8; 3], b: [u8; 3]| a.iter().zip(b).map(|(a, b)| a.abs_diff(b)).max();
+    let ground = pixel(70);
+    assert!(off(pixel(67), ground) > Some(8), "the line on 67");
+    assert!(off(pixel(68), ground) <= Some(1), "nothing of it on 68");
+    Ok(())
+}
+
 /// The headers follow the cells' horizontal scroll: after the wheel moves
 /// the cells left, a press where the first header stood sorts by a later
 /// column.
@@ -719,6 +872,51 @@ fn page_down_reaches_the_row_partly_in_view() -> TestResult {
     let area = window.tree.children.get(2).ok_or("no area")?;
     let offset = offset_of(area).ok_or("no scroll")?;
     assert!((offset.y - needed).abs() < 0.01, "{offset:?} for {needed}");
+    Ok(())
+}
+
+/// Probe Q1, K472: a page from a table of 12 rows of 30 in a view 166
+/// high scrolled 7 px, part of row 0: Page Down reaches the row a whole-row
+/// scroll gives, `floor(166 / 30)` = 5 rows on (from row 0 row 5, from 1
+/// row 6, from 3 row 8), and the table then scrolls the least that shows
+/// it whole (14, 44, 104); Page Up from rows 1 and 3 reaches row 0,
+/// scrolled to 0; Page Up on the cut top row 0 moves nothing and scrolls
+/// nothing, the row left cut.
+#[test]
+fn a_page_from_a_table_scrolled_part_of_a_row() -> TestResult {
+    let r = kde();
+    let spec = |height, selected| Spec {
+        rows: 12,
+        height: Length::Fixed(height),
+        selected: Some(selected),
+        ..Spec::default()
+    };
+    let (window, _) = table_of(&r, spec(200.0, 0))?;
+    let view = view_of(Layout::new(&window.node)).ok_or("no view")?;
+    let height = 200.0 + 166.0 - view.height;
+    let away = mouse::Cursor::Unavailable;
+    for (from, named, to, scrolled) in [
+        (0, key::Named::PageDown, Some(5), 14.0),
+        (1, key::Named::PageDown, Some(6), 44.0),
+        (3, key::Named::PageDown, Some(8), 104.0),
+        (1, key::Named::PageUp, Some(0), 0.0),
+        (3, key::Named::PageUp, Some(0), 0.0),
+        (0, key::Named::PageUp, None, 7.0),
+    ] {
+        let what = format!("{named:?} from row {from}");
+        let (mut window, log) = table_of(&r, spec(height, from))?;
+        let view = view_of(Layout::new(&window.node)).ok_or("no view")?;
+        assert!((view.height - 166.0).abs() < 0.01, "{view:?}");
+        let _ = send(&mut window, wheel_by(-7.0), at(view.center()));
+        let _ = window.redraw_at(iced_core::time::Instant::now());
+        assert_eq!(scrolled_y(&window)?, 7.0, "{what}: before");
+        window.focus(ID);
+        log.borrow_mut().clear();
+        let _ = send(&mut window, plain_key(named), away);
+        let want: Vec<Sent> = to.into_iter().map(Sent::Row).collect();
+        assert_eq!(*log.borrow(), want, "{what}");
+        assert_eq!(scrolled_y(&window)?, scrolled, "{what}: after");
+    }
     Ok(())
 }
 
@@ -1454,8 +1652,10 @@ fn rows_and_grid_end_at_the_columns_both_ways() -> TestResult {
         let selected = fill(&r.list.highlight(q(WidgetState::SELECTED)))?;
         let rest_fill = fill(&r.list.header_rest(q(WidgetState::NONE)))?;
         assert_eq!(rest_fill, fill(&r.list.header(q(WidgetState::NONE)))?);
+        // The line after the last section is the rest's own, over its fill
+        // (K458; K454).
         let section_line = over(
-            fill(&r.list.header(q(WidgetState::SELECTED)))?,
+            rest_fill,
             fill(&r.list.header_separator(q(WidgetState::NONE)))?,
         );
         let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
@@ -1465,8 +1665,9 @@ fn rows_and_grid_end_at_the_columns_both_ways() -> TestResult {
         let (trailing, rest) = if rtl {
             (last.x, Some((view.x, last.x)))
         } else {
+            // The rest's own line on its first column (K458).
             (
-                last.x + last.width - 1.0,
+                last.x + last.width,
                 Some((last.x + last.width, view.x + view.width)),
             )
         };
@@ -1718,9 +1919,10 @@ fn rows_run_across_the_view_where_the_theme_says_so() -> TestResult {
 }
 
 /// The headers' rest does not hang on how much of the table is shown: a
-/// kde-breeze table whose shown part ends on its last section's trailing
-/// pixel, as where an outer scrollable's edge falls there, still draws that
-/// section's trailing separator, left to right and right to left.
+/// kde-breeze table whose shown part ends on the line after its last
+/// section, the rest's first column (K458), as where an outer
+/// scrollable's edge falls there, still draws that line, left to right and
+/// right to left.
 #[test]
 fn the_last_sections_separator_is_drawn_at_the_shown_parts_edge() -> TestResult {
     for direction in [Direction::Ltr, Direction::Rtl] {
@@ -1747,8 +1949,8 @@ fn the_last_sections_separator_is_drawn_at_the_shown_parts_edge() -> TestResult 
         } else {
             let x = last.x + last.width;
             (
-                x - 1.0,
-                Rectangle::new(Point::ORIGIN, Size::new(x, SIZE.height)),
+                x,
+                Rectangle::new(Point::ORIGIN, Size::new(x + 1.0, SIZE.height)),
             )
         };
         let shot = shot_in(&mut window, mouse::Cursor::Unavailable, shown);
@@ -2049,7 +2251,7 @@ fn down_after_tab_chooses_the_second_row() -> TestResult {
     Ok(())
 }
 
-/// KP-P20.6, for a table that chooses one row: a right press on a cell of
+/// K380, for a table that chooses one row: a right press on a cell of
 /// the chosen row leaves the choice and makes the cell current; one on
 /// another row makes it current and chooses it alone; the release changes
 /// nothing and the table keeps the focus. A middle press is taken as the
@@ -2095,8 +2297,9 @@ fn a_right_press_on_the_chosen_row_keeps_the_choice() -> TestResult {
     Ok(())
 }
 
-/// KP-P20.7: Escape on a focused table, twice, leaves it the focus, its
-/// current cell and its choice.
+/// K381: Escape on a focused table, twice, leaves it the focus, its
+/// current cell and its choice, and the table never keeps it, so a dialog
+/// round it closes (probe G5, K445: 27 of 27).
 #[test]
 fn escape_leaves_a_table_as_it_is() -> TestResult {
     let r = kde();
@@ -2110,7 +2313,7 @@ fn escape_leaves_a_table_as_it_is() -> TestResult {
     tab_in(&mut window);
     let escape = key_event(keyboard::Key::Named(key::Named::Escape), None, false);
     for _ in 0..2 {
-        let _ = send(&mut window, escape.clone(), away);
+        assert!(!send(&mut window, escape.clone(), away), "Escape kept");
         assert!(log.borrow().is_empty(), "Escape sent {:?}", log.borrow());
         assert_eq!(window.focused(), Some(widget::Id::new(ID)));
     }
@@ -2415,13 +2618,18 @@ fn the_ring_goes_round_the_current_cell_of_an_unselected_row() -> TestResult {
         assert_eq!(column_of(&window), Some(2), "{what}: Right");
         assert_eq!(rung(&mut window)?, [false; 3], "{what}: Right");
         let _ = send(&mut window, control(keyboard::Modifiers::CTRL), away);
+        window.a_while_later();
         let point = cell(pressed_column)?.center();
         assert_eq!(
             send_told(&mut window, press(), at(point)),
-            (true, 1),
+            (true, 0),
             "{what}"
         );
-        let _ = send(&mut window, release(), at(point));
+        assert_eq!(
+            send_told(&mut window, release(), at(point)).1,
+            1,
+            "{what}: the release"
+        );
         let _ = send(&mut window, control(keyboard::Modifiers::default()), away);
         let _ = rebuilt(&mut window, &r, spec(None))?;
         let want: Vec<bool> = (0..3).map(|column| column == pressed_column).collect();
@@ -2490,9 +2698,11 @@ fn control_space_toggles_the_current_rows_choice() -> TestResult {
 }
 
 /// K271 (3), K274: Ctrl+click on a cell of the chosen row sends the
-/// cleared choice and makes the cell current, also where the application
-/// builds its view again between the press of Ctrl and the click;
-/// Ctrl+click on another row's cell chooses its row; without
+/// cleared choice at its release, nothing at its press (K447: the table
+/// chooses one row, SingleSelection), and makes the cell current at the
+/// press, also where the application builds its view again between the
+/// press of Ctrl and the click; released on another row it clears
+/// nothing; Ctrl+click on another row's cell chooses its row; without
 /// `on_deselect` Ctrl+click on the chosen row sends nothing.
 #[test]
 fn control_click_on_the_chosen_row_clears_the_choice() -> TestResult {
@@ -2518,13 +2728,22 @@ fn control_click_on_the_chosen_row_clears_the_choice() -> TestResult {
         };
         let what = format!("on_deselect {deselect}, rebuilt {again}");
         let (taken, published) = send_told(&mut window, press(), at(cell(1)?));
-        let _ = send(&mut window, release(), at(cell(1)?));
         assert!(taken, "{what}");
-        assert_eq!(published, usize::from(deselect), "{what}");
-        assert!(log.borrow().is_empty(), "{what}");
+        assert_eq!(published, 0, "{what}: at the press");
         assert_eq!(column_of(&window), Some(2), "{what}");
+        let (_, published) = send_told(&mut window, release(), at(cell(1)?));
+        assert_eq!(published, usize::from(deselect), "{what}: at the release");
+        assert!(log.borrow().is_empty(), "{what}");
         let _ = send(&mut window, press(), at(cell(2)?));
         assert_eq!(*log.borrow(), vec![Sent::Row(2)], "{what}");
+        let _ = send(&mut window, release(), at(cell(2)?));
+        let log = rebuilt(&mut window, &r, spec())?;
+        window.a_while_later();
+        let (_, published) = send_told(&mut window, press(), at(cell(1)?));
+        assert_eq!(published, 0, "{what}: pressed again");
+        let (_, published) = send_told(&mut window, release(), at(cell(0)?));
+        assert_eq!(published, 0, "{what}: released on row 0");
+        assert!(log.borrow().is_empty(), "{what}: released on row 0");
     }
     Ok(())
 }
@@ -2636,7 +2855,7 @@ fn replaced_rows_have_no_current_cell() -> TestResult {
     Ok(())
 }
 
-/// KP-8: replaced rows keep the scroll, and the cell made current when the
+/// K355: replaced rows keep the scroll, and the cell made current when the
 /// focus comes back is not scrolled into view. In a table of 12 rows whose
 /// view holds 5, the view at row 1, row 2 current: the rows replaced, the
 /// view stays at row 1 and nothing is sent; the focus taken away and given
@@ -2955,7 +3174,7 @@ fn a_current_row_removed_outside_the_view_scrolls_to_its_successors_old_place() 
     Ok(())
 }
 
-/// KP-7: where a block of rows holding the current row is removed, the view
+/// K354: where a block of rows holding the current row is removed, the view
 /// scrolls the least that shows wholly the place the new current row
 /// itself held before the removal, none where it was wholly shown, then as
 /// far as the rows left allow. In a table of 40 rows whose view holds 5,
@@ -3028,21 +3247,23 @@ fn a_removed_block_scrolls_to_the_new_current_rows_old_place() -> TestResult {
     Ok(())
 }
 
-/// KP-1, R1 (the ruling on the probes P1 to P8, section 2.1): in a table
+/// K348, R1 (the ruling on the probes P1 to P8, section 2.1): in a table
 /// of 12 rows whose view holds 5.5, a press on the cell of row 5 shown in
-/// part chooses its row and scrolls nothing; one double-click interval
-/// later (`timings.double_click_ms`, kde-breeze's 400 ms, K83), counted
-/// from the first frame after the press, the view scrolls the least that
-/// shows the row whole, and not a frame before. A theme that states no
-/// interval never scrolls at a press, and a switch to one ends a wait.
-/// Once the press is drawn, the table asks iced for the frame at the end,
+/// part chooses its row and scrolls nothing; the double-click interval and
+/// 100 ms later (`timings.double_click_ms`, kde-breeze's 400 ms, K83;
+/// probe Q6, K503), counted from the first frame after the press, the
+/// view scrolls the least that shows the row whole, and not a frame
+/// before. A theme that states no interval never scrolls at a press, and a
+/// switch to one ends a wait. Once the press is drawn, the table asks iced
+/// for the frame at the interval's end, then for the frame at the wait's,
 /// and for no timed frame after it.
 #[test]
 fn a_press_shows_the_current_row_one_double_click_later() -> TestResult {
     let r = kde();
     let ms = r.timings.double_click_ms.ok_or("no interval")?;
-    let interval = iced_core::time::Duration::from_millis(u64::from(ms));
-    let before_end = interval
+    let double = iced_core::time::Duration::from_millis(u64::from(ms));
+    let wait = wait_of(double);
+    let before_end = wait
         .checked_sub(iced_core::time::Duration::from_millis(1))
         .ok_or("no interval")?;
     let keys: Vec<u32> = (0..12).collect();
@@ -3081,7 +3302,7 @@ fn a_press_shows_the_current_row_one_double_click_later() -> TestResult {
         assert_eq!(scrolled_y(&window)?, 0.0, "timed {timed}: at the press");
         let _ = window.redraw_at(start + before_end);
         assert_eq!(scrolled_y(&window)?, 0.0, "timed {timed}: before the end");
-        let _ = window.redraw_at(start + interval);
+        let _ = window.redraw_at(start + wait);
         let want = if timed { needed } else { 0.0 };
         assert_eq!(scrolled_y(&window)?, want, "timed {timed}: at the end");
     }
@@ -3100,7 +3321,7 @@ fn a_press_shows_the_current_row_one_double_click_later() -> TestResult {
     let _ = send(&mut window, press(), at(point));
     let _ = send(&mut window, release(), at(point));
     let _ = rebuilt(&mut window, &still, spec(&keys, Some(5)))?;
-    let end = window::RedrawRequest::At(start + interval);
+    let end = window::RedrawRequest::At(start + wait);
     let first = window.redraw_at(start);
     assert_eq!(
         first.asked,
@@ -3108,12 +3329,18 @@ fn a_press_shows_the_current_row_one_double_click_later() -> TestResult {
         "the press's frame"
     );
     let next = window.redraw_at(start + tick);
-    assert_eq!(next.asked, end, "the end asked for at the next frame");
+    let double_end = window::RedrawRequest::At(start + double);
+    assert_eq!(
+        next.asked, double_end,
+        "the interval's end at the next frame"
+    );
+    let then = window.redraw_at(start + double);
+    assert_eq!(then.asked, end, "the end asked for at the interval's");
     let last = window.redraw_at(start + before_end);
     assert_eq!(last.asked, end, "the end asked for just before it");
-    let _ = window.redraw_at(start + interval);
+    let _ = window.redraw_at(start + wait);
     assert!(scrolled_y(&window)? > 0.0, "shown at the end, still");
-    let after = window.redraw_at(start + interval + tick);
+    let after = window.redraw_at(start + wait + tick);
     assert_eq!(
         after.asked,
         window::RedrawRequest::Wait,
@@ -3131,14 +3358,127 @@ fn a_press_shows_the_current_row_one_double_click_later() -> TestResult {
     let _ = rebuilt(&mut window, &plain, spec(&keys, Some(5)))?;
     let _ = window.redraw_at(start + tick);
     let _ = rebuilt(&mut window, &r, spec(&keys, Some(5)))?;
-    for when in [start + interval, start + interval + interval] {
+    for when in [start + wait, start + wait + wait] {
         let _ = window.redraw_at(when);
     }
     assert_eq!(scrolled_y(&window)?, 0.0, "the wait ended with no interval");
+
+    // A second press on the cell less than the interval after the first, a
+    // double click, sends nothing and shows nothing (probe Q6, K500,
+    // K501).
+    let (mut window, log) = table_of(&r, spec(&keys, None))?;
+    let _ = window.redraw_at(start);
+    for _ in 0..2 {
+        let _ = send(&mut window, press(), at(point));
+        let _ = send(&mut window, release(), at(point));
+        let _ = window.redraw_at(start);
+    }
+    assert_eq!(*log.borrow(), vec![Sent::Row(5)], "a double click");
+    for when in [start + wait, start + wait + wait] {
+        let _ = window.redraw_at(when);
+    }
+    assert_eq!(scrolled_y(&window)?, 0.0, "a double click: nothing shown");
     Ok(())
 }
 
-/// KP-16, KP-17: any key the focused table receives (Down, F5 and a lone
+/// Probe Q11 (amendment 7) on the table, as on the list: in a view of 5.5
+/// rows, row 5 shown in part, presses 100 ms apart within 3 px of each
+/// other, the application not told of choices, so each plain press on a
+/// row chooses it anew: K549: left on row 4, left on row 5 (a
+/// double-click press on another row: a plain press there), left on row 5
+/// again: a plain press, row 5 shown a wait after it and not before;
+/// K552: right twice (middle twice) on row 5: the second chooses
+/// nothing and leaves the first press's wait running; K554: Control and
+/// two left presses on the chosen row 2: nothing at the first press, its
+/// choice cleared at the first release, nothing at the double click's
+/// press and release.
+#[test]
+fn presses_pair_as_qts_in_the_table() -> TestResult {
+    use crate::widgets::list::tests::clicked_in_turn;
+    let r = kde();
+    let ms = r.timings.double_click_ms.ok_or("no interval")?;
+    let wait = wait_of(iced_core::time::Duration::from_millis(u64::from(ms)));
+    let tick = iced_core::time::Duration::from_millis(1);
+    let gap = iced_core::time::Duration::from_millis(100);
+    let start = iced_core::time::Instant::now();
+    let keys: Vec<u32> = (0..12).collect();
+    let (window, _) = table_of(&r, keyed(&keys, &[], None))?;
+    let (table, _, rows) = nodes(&window);
+    let cell_at = |rows: &[Vec<Rectangle>], i: usize| {
+        rows.get(i)
+            .and_then(|row| row.first())
+            .copied()
+            .ok_or("no row")
+    };
+    let pitch = cell_at(&rows, 1)?.y - cell_at(&rows, 0)?.y;
+    let view = view_of(Layout::new(&window.node)).ok_or("no view")?;
+    let high = Length::Fixed(5.5 * pitch + table.height - view.height);
+    let spec = |selected| Spec {
+        height: high,
+        ..keyed(&keys, &[], selected)
+    };
+    let made = |selected| -> Result<(Window<'static>, Log), Box<dyn std::error::Error>> {
+        let (mut window, log) = table_of(&r, spec(selected))?;
+        let _ = window.redraw_at(start);
+        Ok((window, log))
+    };
+    let (window, _) = made(None)?;
+    let (_, _, rows) = nodes(&window);
+    let five = cell_at(&rows, 5)?;
+    let view = view_of(Layout::new(&window.node)).ok_or("no view")?;
+    let needed = five.y + five.height - (view.y + view.height);
+    assert!(needed > 0.0, "row 5 shown in part");
+    let (four, on) = (
+        Point::new(five.center_x(), five.y - 2.0),
+        Point::new(five.center_x(), five.y + 1.0),
+    );
+    let two = cell_at(&rows, 2)?.center();
+    let (left, right, middle) = (
+        mouse::Button::Left,
+        mouse::Button::Right,
+        mouse::Button::Middle,
+    );
+
+    let (mut window, log) = made(None)?;
+    let clicks = [(four, left), (on, left), (on, left)];
+    let (last, _) = clicked_in_turn(&mut window, (start, gap), &clicks);
+    let want = vec![Sent::Row(4), Sent::Row(5), Sent::Row(5)];
+    assert_eq!(*log.borrow(), want, "K549: the third plain");
+    let _ = window.redraw_at(last + wait - tick);
+    assert_eq!(scrolled_y(&window)?, 0.0, "K549: before the third's wait");
+    let _ = window.redraw_at(last + wait);
+    assert_eq!(scrolled_y(&window)?, needed, "K549: the third's wait");
+
+    for button in [right, middle] {
+        let (mut window, log) = made(None)?;
+        let first = start + gap;
+        let clicks = [(on, button), (on, button)];
+        let _ = clicked_in_turn(&mut window, (start, gap), &clicks);
+        assert_eq!(*log.borrow(), vec![Sent::Row(5)], "K552, {button:?}");
+        let _ = window.redraw_at(first + wait - tick);
+        assert_eq!(scrolled_y(&window)?, 0.0, "K552, {button:?}: before");
+        let _ = window.redraw_at(first + wait);
+        assert_eq!(
+            scrolled_y(&window)?,
+            needed,
+            "K552, {button:?}: the first press's wait runs on"
+        );
+    }
+
+    let (mut window, log) = made(Some(2))?;
+    let control = Event::Keyboard(keyboard::Event::ModifiersChanged(keyboard::Modifiers::CTRL));
+    let _ = send(&mut window, control, at(two));
+    let (_, sent) = clicked_in_turn(&mut window, (start, gap), &[(two, left), (two, left)]);
+    assert_eq!(
+        sent,
+        vec![[0, 1], [0, 0]],
+        "K554: cleared at the first release alone"
+    );
+    assert!(log.borrow().is_empty(), "K554: nothing chosen");
+    Ok(())
+}
+
+/// K362, K363: any key the focused table receives (Down, F5 and a lone
 /// Shift, which change nothing, and Tab, which the table keeps) or a
 /// change of its scroll during the wait a press started (the wheel, a drag
 /// of the handle, a press on the groove below it, the application's
@@ -3158,7 +3498,7 @@ fn a_press_shows_the_current_row_one_double_click_later() -> TestResult {
 fn a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not() -> TestResult {
     let r = kde();
     let ms = r.timings.double_click_ms.ok_or("no interval")?;
-    let interval = iced_core::time::Duration::from_millis(u64::from(ms));
+    let wait = wait_of(iced_core::time::Duration::from_millis(u64::from(ms)));
     let tick = iced_core::time::Duration::from_millis(1);
     let keys: Vec<u32> = (0..12).collect();
     let inserted: Vec<u32> = (100..108).chain(keys.iter().copied()).collect();
@@ -3285,6 +3625,10 @@ fn a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not() -> TestResul
                 match between {
                     "handle" => {
                         assert_eq!(scrolled_y(&window)?, first, "the press moves nothing");
+                        // A move across the bar alone moves nothing
+                        // (review 27, S1).
+                        let across = Point::new(point.x + 3.0, point.y);
+                        let _ = send(&mut window, moved(across), at(across));
                     }
                     "groove" => {
                         assert!(scrolled_y(&window)? > 0.0, "the groove's press scrolls");
@@ -3318,7 +3662,7 @@ fn a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not() -> TestResul
         let _ = rebuilt(&mut window, &r, spec(&inserted, Some(current + 8)))?;
         let _ = window.redraw_at(start + tick + tick);
         assert_eq!(scrolled_y(&window)?, before, "{between}: at the insert");
-        let _ = window.redraw_at(start + interval);
+        let _ = window.redraw_at(start + wait);
         let after = scrolled_y(&window)?;
         if matches!(
             between,
@@ -3356,12 +3700,101 @@ fn a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not() -> TestResul
     let more: Vec<u32> = (100..108).chain(fewer.iter().copied()).collect();
     let _ = rebuilt(&mut window, &r, spec(&more, Some(18)))?;
     let _ = window.redraw_at(start + tick + tick);
-    let _ = window.redraw_at(start + interval);
+    let _ = window.redraw_at(start + wait);
     let after = scrolled_y(&window)?;
     assert!(
         after > at_end,
         "removed rows: row 18 shown at the end: {after}"
     );
+    Ok(())
+}
+
+/// K363 at a disabled wrap (the review of iced round 26): a Tab the table
+/// leaves to what is round it, from the last cell of row 10 with rows 11
+/// and 0 to 3 disabled (K275 (2)), ends the wait a press on that cell
+/// started at the next frame where the table still holds the focus then,
+/// and nothing is shown at the wait's end; where the focus was taken away
+/// before that frame the wait runs on, and the row current at its end,
+/// moved out of view below by eight rows put above the others, is shown
+/// whole. A view of 5.5 rows, scrolled to the rows' end before the press.
+#[test]
+fn a_tab_the_table_leaves_at_a_disabled_wrap_ends_the_wait_at_the_next_frame() -> TestResult {
+    let r = kde();
+    let ms = r.timings.double_click_ms.ok_or("no interval")?;
+    let wait = wait_of(iced_core::time::Duration::from_millis(u64::from(ms)));
+    let tick = iced_core::time::Duration::from_millis(1);
+    let keys: Vec<u32> = (0..12).collect();
+    let off = [0, 1, 2, 3, 11];
+    let inserted: Vec<u32> = (100..108).chain(keys.iter().copied()).collect();
+    let moved_off: Vec<usize> = off.iter().map(|row| row + 8).collect();
+    let (window, _) = table_of(&r, keyed(&keys, &off, None))?;
+    let (table, _, rows) = nodes(&window);
+    let first_cell = |rows: &[Vec<Rectangle>], i: usize| {
+        rows.get(i)
+            .and_then(|row| row.first())
+            .copied()
+            .ok_or("no row")
+    };
+    let pitch = first_cell(&rows, 1)?.y - first_cell(&rows, 0)?.y;
+    let view = view_of(Layout::new(&window.node)).ok_or("no view")?;
+    let high = Length::Fixed(5.5 * pitch + table.height - view.height);
+    let spec = |keys: &[u32], off: &[usize], selected| Spec {
+        height: high,
+        ..keyed(keys, off, selected)
+    };
+    let start = iced_core::time::Instant::now();
+    let away = mouse::Cursor::Unavailable;
+    for kept in [true, false] {
+        let (mut window, _) = table_of(&r, spec(&keys, &off, None))?;
+        let _ = window.redraw_at(start);
+        let area = (Layout::new(&window.node).children().last())
+            .map(|area| area.bounds())
+            .ok_or("no area")?;
+        let _ = send(&mut window, wheel_by(-1000.0), at(area.center()));
+        let _ = window.redraw_at(start);
+        let at_end = scrolled_y(&window)?;
+        assert!(at_end > 0.0, "the view at the rows' end");
+        let (_, _, rows) = nodes(&window);
+        let cell = rows
+            .get(10)
+            .and_then(|row| row.last())
+            .copied()
+            .ok_or("no cell")?;
+        let point = Point::new(cell.center_x(), cell.center_y() - at_end);
+        let _ = send(&mut window, press(), at(point));
+        let _ = send(&mut window, release(), at(point));
+        let _ = rebuilt(&mut window, &r, spec(&keys, &off, Some(10)))?;
+        let _ = window.redraw_at(start);
+        assert_eq!(column_of(&window), Some(2), "the last cell current");
+        let tab = tab_with(keyboard::Modifiers::default());
+        assert_eq!(send_told(&mut window, tab, away), (false, 0), "Tab left");
+        if kept {
+            assert_eq!(
+                window.focused(),
+                Some(widget::Id::new(ID)),
+                "the focus kept"
+            );
+        } else {
+            window.operate_chained(focusable::unfocus());
+            assert_eq!(window.focused(), None, "the focus away");
+        }
+        let _ = window.redraw_at(start + tick);
+        let before = scrolled_y(&window)?;
+        assert_eq!(before, at_end, "kept {kept}: nothing scrolled");
+        let _ = rebuilt(&mut window, &r, spec(&inserted, &moved_off, Some(18)))?;
+        let _ = window.redraw_at(start + tick + tick);
+        assert_eq!(scrolled_y(&window)?, before, "kept {kept}: at the insert");
+        let _ = window.redraw_at(start + wait);
+        let after = scrolled_y(&window)?;
+        if kept {
+            assert_eq!(after, before, "the focus kept: nothing shown at the end");
+        } else {
+            assert!(
+                after > before,
+                "the focus away: row 18 shown at the end: {after}"
+            );
+        }
+    }
     Ok(())
 }
 
@@ -3371,7 +3804,7 @@ fn a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not() -> TestResul
 /// at row 0, stands at row 9, below the view; row 8 current and unchosen,
 /// the view at row 6, stands at row 3, above it. The view stays where it
 /// was, nothing is sent, and Down then chooses the row after the new place.
-/// While the wait a press on a row started runs (KP-1, R1), the reorder
+/// While the wait a press on a row started runs (K348, R1), the reorder
 /// scrolls nothing either, and at the wait's end, one double-click interval
 /// after the press, the view shows the row at its new place whole (K303):
 /// row 2 pressed in a view at row 0 and moved to row 9, below the view.
@@ -3425,7 +3858,7 @@ fn a_reorder_moves_the_current_row_and_scrolls_nothing() -> TestResult {
     }
 
     let ms = r.timings.double_click_ms.ok_or("no interval")?;
-    let interval = iced_core::time::Duration::from_millis(u64::from(ms));
+    let wait = wait_of(iced_core::time::Duration::from_millis(u64::from(ms)));
     let start = now();
     let (mut window, _) = table_of(&r, spec(&keys, None))?;
     let _ = window.redraw_at(start);
@@ -3437,7 +3870,7 @@ fn a_reorder_moves_the_current_row_and_scrolls_nothing() -> TestResult {
     let log = rebuilt(&mut window, &r, spec(&turned, Some(9)))?;
     let _ = window.redraw_at(start);
     assert_eq!(scrolled_y(&window)?, 0.0, "a wait running: at the reorder");
-    let _ = window.redraw_at(start + interval);
+    let _ = window.redraw_at(start + wait);
     let (_, _, rows) = nodes(&window);
     let row = *rows.get(9).and_then(|row| row.first()).ok_or("no row")?;
     let view = view_of(Layout::new(&window.node)).ok_or("no view")?;
@@ -4139,4 +4572,495 @@ fn a_control_in_a_row_disabled_later_loses_the_focus() -> TestResult {
     window.rebuild(view(Vec::new())?);
     assert_eq!(shown(&mut window), InputMethodShown::Disabled, "again");
     Ok(())
+}
+
+/// From right to left a header's separators lie where `QHeaderView` draws
+/// them (probe G10, K454): sections 102 and 97 wide in a header 260
+/// wide at window x 10 and 13, mirrored to 158 and 61 in it; the line
+/// between them on 159 (169 at 10 at scale 1), below 1 on floor(s × 169)
+/// and floor(s × 172) except where that column lies left of the rect's
+/// device span (0.5 and 0.75 at 10, 0.8 and 0.9 at 13), the last
+/// section's on 61 (71 at 10) at every scale to 1; at 2 each half a
+/// logical pixel left, cut to the rect: the outer on device 141 to 142,
+/// the inner on 338 alone (at 10).
+#[test]
+fn a_headers_separators_from_right_to_left_lie_where_qheaderview_draws_them() {
+    let device = |x: f32, scale: f32| (f64::from(scale) * f64::from(x)).floor() as i32;
+    for (at, gone) in [(10.0_f32, [0.75_f32, 0.5]), (13.0, [0.9, 0.8])] {
+        let first = Rectangle::new(Point::new(at + 158.0, 0.0), Size::new(102.0, 30.0));
+        let second = Rectangle::new(Point::new(at + 61.0, 0.0), Size::new(97.0, 30.0));
+        for scale in [1.0_f32, 0.9, 0.8, 0.75, 0.7, 0.6, 0.5] {
+            crate::scale::with_scale(Some(scale), || {
+                let inner = section_line_at(first, 1.0, true, true);
+                if gone.contains(&scale) {
+                    assert_eq!(inner, None, "at {at}, {scale}");
+                } else {
+                    let (x, width, pen) = inner.unwrap_or((f32::NAN, 0.0, PenAt::Middle));
+                    assert_eq!((width, pen), (1.0, PenAt::Drawn), "at {at}, {scale}");
+                    assert_eq!(
+                        device(x, scale),
+                        device(at + 159.0, scale),
+                        "at {at}, {scale}"
+                    );
+                }
+                let outer = section_line_at(second, 1.0, true, false);
+                assert_eq!(
+                    outer,
+                    Some((at + 61.0, 1.0, PenAt::Drawn)),
+                    "at {at}, {scale}"
+                );
+            });
+        }
+    }
+    let first = Rectangle::new(Point::new(168.0, 0.0), Size::new(102.0, 30.0));
+    let second = Rectangle::new(Point::new(71.0, 0.0), Size::new(97.0, 30.0));
+    crate::scale::with_scale(Some(2.0), || {
+        let device = |(x, width, _): (f32, f32, PenAt)| (2.0 * x, 2.0 * (x + width));
+        assert_eq!(
+            section_line_at(second, 1.0, true, false).map(device),
+            Some((141.0, 143.0)),
+            "the outer line at 2"
+        );
+        assert_eq!(
+            section_line_at(first, 1.0, true, true).map(device),
+            Some((338.0, 339.0)),
+            "the inner line at 2"
+        );
+    });
+}
+
+/// K152: a hovered section's separator and bottom line are
+/// `list.header_separator(HOVER)` and `list.header(HOVER)`'s line over that
+/// section's own fill, #b2c5ce light and #566a76 dark (measured), the
+/// resting section's beside it over the resting fill.
+#[test]
+fn a_hovered_sections_lines_lie_over_its_own_fill() -> TestResult {
+    for (context, measured) in [
+        (ThemeContext::light(), Color::from_rgb8(0xb2, 0xc5, 0xce)),
+        (ThemeContext::dark(), Color::from_rgb8(0x56, 0x6a, 0x76)),
+    ] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&context);
+        let spec = Spec {
+            widths: vec![Length::Fixed(100.0), Length::Fixed(100.0)],
+            ..Spec::default()
+        };
+        let (mut window, _) = table_of(&r, spec)?;
+        let (_, headers, _) = nodes(&window);
+        let (first, second) = (
+            *headers.first().ok_or("no header")?,
+            *headers.get(1).ok_or("no second header")?,
+        );
+        let hovered = WidgetState::HOVER;
+        let separator = over(
+            fill(&r.list.header(q(hovered)))?,
+            fill(&r.list.header_separator(q(hovered)))?,
+        );
+        let rest = over(
+            fill(&r.list.header(q(WidgetState::NONE)))?,
+            fill(&r.list.header_separator(q(WidgetState::NONE)))?,
+        );
+        let [red, green, blue, _] = separator.into_rgba8();
+        assert!(near(Some([red, green, blue]), measured, 2.0));
+        let shot = shot_at(&mut window, at(first.center()));
+        let (y, foot) = (first.center_y(), first.y + first.height - 1.0);
+        let last = first.x + first.width - 1.0;
+        assert!(
+            near(px(&window, &shot, last, y), measured, 2.0),
+            "{context:?}: the hovered section's separator"
+        );
+        assert!(
+            near(px(&window, &shot, first.center_x(), foot), measured, 2.0),
+            "{context:?}: the hovered section's bottom line"
+        );
+        assert!(
+            near(px(&window, &shot, second.center_x(), foot), rest, 2.0),
+            "{context:?}: the resting section's bottom line"
+        );
+    }
+    Ok(())
+}
+
+/// A theme whose hovered header states a separator of its own: the hovered
+/// first section's line between it and the second is that colour, and the
+/// line after the hovered last section, the empty rest's own (F5, K429),
+/// keeps the rest's resting colour.
+#[test]
+fn a_hovered_sections_separator_is_its_states_and_the_rests_line_the_rests() -> TestResult {
+    let red = native_theme::Paint::solid(native_theme::Color::rgb(1.0, 0.0, 0.0));
+    let rule = ListRule::new()
+        .states(WidgetState::HOVER)
+        .header_separator(native_theme::PartPatch::new().fill(red));
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(native_theme::ThemePatch::new().list(rule))
+        .resolve(&ThemeContext::light());
+    let resting = over(
+        fill(&r.list.header(q(WidgetState::NONE)))?,
+        fill(&r.list.header_separator(q(WidgetState::NONE)))?,
+    );
+    let spec = Spec {
+        widths: vec![Length::Fixed(100.0), Length::Fixed(100.0)],
+        ..Spec::default()
+    };
+    let (mut window, _) = table_of(&r, spec)?;
+    let (_, headers, _) = nodes(&window);
+    let (first, second) = (
+        *headers.first().ok_or("no header")?,
+        *headers.get(1).ok_or("no second header")?,
+    );
+    let y = first.center_y();
+    let between = first.x + first.width - 1.0;
+    let after = second.x + second.width;
+    let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+    assert!(
+        near(px(&window, &shot, after, y), resting, 2.0),
+        "at rest, the line after the last section"
+    );
+    let shot = shot_at(&mut window, at(first.center()));
+    assert!(
+        near(
+            px(&window, &shot, between, y),
+            Color::from_rgb(1.0, 0.0, 0.0),
+            2.0
+        ),
+        "the hovered first section's separator"
+    );
+    let shot = shot_at(&mut window, at(second.center()));
+    assert!(
+        near(px(&window, &shot, after, y), resting, 2.0),
+        "the line after the hovered last section"
+    );
+    Ok(())
+}
+
+/// From right to left `QHeaderView` draws each section's rect one column
+/// right of its mirrored place, at W − position − size + 1, and the empty
+/// rest up to it (probe G10, K454: sections 102 and 97 in a header 260
+/// wide, the first drawn from 159, the rest (0, 0, 62, 30)): the hovered
+/// first section's fill starts one column right of its laid-out left edge,
+/// the column there keeps the second section's.
+#[test]
+fn right_to_left_a_section_is_drawn_one_column_right() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
+    let spec = Spec {
+        widths: vec![Length::Fixed(102.0), Length::Fixed(97.0)],
+        ..Spec::default()
+    };
+    let (mut window, _) = table_of(&r, spec)?;
+    let (_, headers, _) = nodes(&window);
+    let (first, second) = (
+        *headers.first().ok_or("no header")?,
+        *headers.get(1).ok_or("no second header")?,
+    );
+    assert!(second.x < first.x, "mirrored");
+    let hovered = fill(&r.list.header(q(WidgetState::HOVER)))?;
+    let rest = fill(&r.list.header(q(WidgetState::NONE)))?;
+    assert_ne!(hovered, rest);
+    let shot = shot_at(&mut window, at(first.center()));
+    let y = first.center_y();
+    assert!(
+        near(px(&window, &shot, first.x + 2.0, y), hovered, 2.0),
+        "the hovered fill inside"
+    );
+    assert!(
+        near(px(&window, &shot, first.x - 1.0, y), rest, 2.0),
+        "the second section's fill on the column left of the first's line"
+    );
+    assert!(
+        near(px(&window, &shot, first.x, y), rest, 2.0),
+        "the first's laid-out left column the second section's, at rest"
+    );
+    let shot = shot_at(&mut window, at(second.center()));
+    assert!(
+        near(px(&window, &shot, second.x + second.width, y), hovered, 2.0),
+        "the second section, hovered, reaches one column into the first's place"
+    );
+    assert!(
+        near(px(&window, &shot, second.x + 1.0, y), hovered, 2.0),
+        "and starts one column right"
+    );
+    assert!(
+        near(px(&window, &shot, second.x - 1.0, y), rest, 2.0),
+        "the column left of its line the rest's, at rest"
+    );
+    assert!(
+        !near(px(&window, &shot, second.x, y), hovered, 2.0),
+        "its laid-out left column its line, not its fill"
+    );
+    Ok(())
+}
+
+/// From right to left with no rest, the column left of the sections, drawn
+/// one column right, is the header's fill alone from below the frame's
+/// rounded corner to the strip's foot, at 1 and at 2 (both its device
+/// columns), not the frame's ground and no bottom line under it (K454, a
+/// table without a frame: `QHeaderView` fills the strip with
+/// `fillRect (0, 0, W, 30)` before its sections, no line; review 30, minor
+/// 2).
+#[test]
+fn right_to_left_with_no_rest_the_first_column_is_the_fill_alone() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
+    let ground = fill(&r.list.header(q(WidgetState::NONE)))?;
+    let frame = over(Color::WHITE, fill(&r.list.container(q(WidgetState::NONE)))?);
+    let bytes = |c: Color| [c.r, c.g, c.b].map(|c| (c * 255.0).round() as u8);
+    assert!(
+        !near(Some(bytes(frame)), ground, 1.0),
+        "the test tells the two apart"
+    );
+    for scale in [1.0_f32, 2.0] {
+        let columns: Vec<_> = (0..2)
+            .map(|i| {
+                Column::new(label(if i == 0 { "Name" } else { "Size" })).width(Length::Fixed(100.0))
+            })
+            .collect();
+        let rows = (0..3).map(|_| vec![label("Cell"), label("Cell")]).collect();
+        let table: El<'static> = Table::new(&r, columns, rows, None, |_| ())?
+            .stretch_last(true)
+            .into();
+        let mut window = Window::new(crate::widgets::window_scale(Some(scale), table), SIZE)?;
+        let (_, headers, _) = nodes(&window);
+        let last = *headers.last().ok_or("no header")?;
+        let shot = window.shot(scale);
+        let pixel = |x: f32, y: f32| window.pixel(&shot, scale, x as u32, y as u32);
+        let (top, foot) = (scale * last.y, scale * (last.y + last.height));
+        for column in (0..scale as u32).map(|i| scale * last.x + i as f32) {
+            for row in ((top + scale) as u32..foot as u32).map(|row| row as f32) {
+                let got = pixel(column, row);
+                assert!(
+                    near(got, ground, 1.0),
+                    "at {scale}, ({column}, {row}): {got:?}, not the fill"
+                );
+            }
+        }
+        let beside = scale * (last.x + 1.0);
+        assert!(
+            !(top as u32..foot as u32).all(|row| near(pixel(beside, row as f32), ground, 1.0)),
+            "at {scale}: the section's bottom line beside it"
+        );
+    }
+    Ok(())
+}
+
+/// At 2 the header's bottom line lies half a logical pixel up, on the two
+/// device rows above the header's last, cut to each section, whose last
+/// device column it leaves bare, in both directions (K163 left to right:
+/// rows 57 and 58 of a header 30 high, row 59 bare, columns 199 and 399
+/// bare; K454 right to left: rows 97 and 98 of one ending at 50, the
+/// sections drawn one column right, columns 143 and 337 bare).
+#[test]
+fn at_two_the_headers_bottom_line_lies_half_a_pixel_up_cut_to_each_section() -> TestResult {
+    let scale = 2.0_f32;
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::light().with_direction(direction));
+        let header = r.list.header(q(WidgetState::NONE));
+        let (_, line) = Look::of(&header, "list.header", None)?.without_bottom_line();
+        let (width, line) = line.ok_or("no bottom line")?;
+        assert_eq!(width, 1.0);
+        let ground = fill(&header)?;
+        let line = over(ground, line);
+        let columns: Vec<_> = (0..2)
+            .map(|i| {
+                Column::new(label(if i == 0 { "Name" } else { "Size" })).width(Length::Fixed(100.0))
+            })
+            .collect();
+        let rows = (0..3).map(|_| vec![label("Cell"), label("Cell")]).collect();
+        let table: El<'static> = Table::new(&r, columns, rows, None, |_| ())?.into();
+        let mut window = Window::new(crate::widgets::window_scale(Some(scale), table), SIZE)?;
+        let (_, headers, _) = nodes(&window);
+        let shot = window.shot(scale);
+        let pixel = |x: f32, y: f32| window.pixel(&shot, scale, x as u32, y as u32);
+        let shift = if direction == Direction::Rtl {
+            1.0
+        } else {
+            0.0
+        };
+        for (i, section) in headers.iter().enumerate() {
+            let what = format!("{direction:?}, section {i}");
+            let bottom = scale * (section.y + section.height);
+            let inside = scale * (section.x + shift + 20.0);
+            for row in [bottom - 3.0, bottom - 2.0] {
+                assert!(
+                    near(pixel(inside, row), line, 2.0),
+                    "{what}: the line on {row}"
+                );
+            }
+            for row in [bottom - 4.0, bottom - 1.0] {
+                assert!(near(pixel(inside, row), ground, 2.0), "{what}: {row} bare");
+            }
+            let end = scale * (section.x + shift + section.width);
+            // The last column of a section with another after it: left to
+            // right the first, right to left the second, left of the first.
+            // Left to right the separator covers the columns before it.
+            if i + usize::from(direction == Direction::Ltr) == 1 {
+                assert!(
+                    direction == Direction::Ltr || near(pixel(end - 2.0, bottom - 2.0), line, 2.0),
+                    "{what}: the line on the column before the last"
+                );
+                assert!(
+                    !near(pixel(end - 1.0, bottom - 2.0), line, 2.0),
+                    "{what}: the last column bare"
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+/// At 1 and 2, in both directions, a header's line ends where the bottom
+/// line under it starts: where the two cross the pixel is the line's colour
+/// once, and on the rest's line the rest's own paler bottom line alone; at
+/// 2 the device row under both bare (K163 left to right: at 1 column 99
+/// rows 0 to 29 #d1d2d2, column 300 row 29 #e6e6e6; at 2 column 198 rows 0
+/// to 58 #d1d2d2, row 59 bare, column 599 rows 57 and 58 #e6e6e6; K454
+/// right to left: at 1 column 169 row 49 #d1d2d2, 71 #e6e6e6; at 2 column
+/// 338 rows 97 and 98 #d1d2d2, 141 and 142 #e6e6e6, row 99 bare).
+#[test]
+fn where_a_headers_line_crosses_its_bottom_line_the_pixel_is_drawn_once() -> TestResult {
+    for scale in [1.0_f32, 2.0] {
+        for direction in [Direction::Ltr, Direction::Rtl] {
+            let r = native_theme::Theme::preset(Preset::KdeBreeze)
+                .resolve(&ThemeContext::light().with_direction(direction));
+            let ground = fill(&r.list.header(q(WidgetState::NONE)))?;
+            let line = over(
+                ground,
+                fill(&r.list.header_separator(q(WidgetState::NONE)))?,
+            );
+            let rest = r.list.header_rest(q(WidgetState::NONE));
+            let (_, rest_line) = Look::of(&rest, "list.header_rest", None)?.without_bottom_line();
+            let (_, rest_line) = rest_line.ok_or("no bottom line on the rest")?;
+            let rest_line = over(fill(&rest)?, rest_line);
+            let columns: Vec<_> = (0..2)
+                .map(|i| {
+                    Column::new(label(if i == 0 { "Name" } else { "Size" }))
+                        .width(Length::Fixed(100.0))
+                })
+                .collect();
+            let rows = (0..3).map(|_| vec![label("Cell"), label("Cell")]).collect();
+            let table: El<'static> = Table::new(&r, columns, rows, None, |_| ())?.into();
+            let mut window = Window::new(crate::widgets::window_scale(Some(scale), table), SIZE)?;
+            let (_, headers, _) = nodes(&window);
+            let (first, second) = (
+                *headers.first().ok_or("no header")?,
+                *headers.get(1).ok_or("no second header")?,
+            );
+            let shot = window.shot(scale);
+            let pixel = |x: f32, y: f32| window.pixel(&shot, scale, x as u32, y as u32);
+            // The device column of each line, as the readings place it.
+            let (inner, outer) = if direction == Direction::Rtl {
+                (scale * (first.x + 1.0), scale * second.x - (scale - 1.0))
+            } else {
+                (
+                    scale * (first.x + first.width) - scale,
+                    scale * (second.x + second.width) - (scale - 1.0),
+                )
+            };
+            let bottom = scale * (first.y + first.height);
+            // The bottom line's device rows: the last at 1, the two above
+            // the last at 2.
+            let on_lines = if scale > 1.0 {
+                vec![bottom - 3.0, bottom - 2.0]
+            } else {
+                vec![bottom - 1.0]
+            };
+            let above = bottom - 2.0 * scale - 1.0;
+            let what = |at: &str| format!("{direction:?} at {scale}: {at}");
+            assert!(
+                near(pixel(inner, above), line, 2.0),
+                "{}",
+                what("the inner line above the bottom line")
+            );
+            assert!(
+                near(pixel(outer, above), line, 2.0),
+                "{}",
+                what("the rest's line above the bottom line")
+            );
+            for on_line in on_lines {
+                assert!(
+                    near(pixel(inner, on_line), line, 2.0),
+                    "{}",
+                    what(&format!(
+                        "the inner line on the bottom line's row {on_line}, once"
+                    ))
+                );
+                assert!(
+                    near(pixel(outer, on_line), rest_line, 2.0),
+                    "{}",
+                    what(&format!(
+                        "the rest's bottom line alone under the rest's line on {on_line}"
+                    ))
+                );
+            }
+            if scale > 1.0 {
+                for x in [inner, outer] {
+                    assert!(
+                        near(pixel(x, bottom - 1.0), ground, 2.0),
+                        "{}",
+                        what(&format!("column {x} on the last row bare"))
+                    );
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Left to right the line between two sections lies on the first's last
+/// column, cut to its rect, and the line after the last section on the
+/// header's empty rest's first column, at scale 1 and above as below it
+/// (probe F5, K429; probe H2, K458: sections 102 and 97 from 10 give
+/// 111 and 209, from 13 114 and 212). The cut removes the inner line only
+/// where the fraction of s × its column and s add up to less than one half
+/// (arithmetic from K458's clip: at 0.2 the line of the section from 10
+/// on floor(22.2) lies right of the section's span, which ends on 22).
+#[test]
+fn a_headers_separators_from_left_to_right_lie_where_qheaderview_draws_them() {
+    for (at, inner, outer) in [(10.0_f32, 111.0, 209.0), (13.0, 114.0, 212.0)] {
+        let first = Rectangle::new(Point::new(at, 0.0), Size::new(102.0, 30.0));
+        let second = Rectangle::new(Point::new(at + 102.0, 0.0), Size::new(97.0, 30.0));
+        for scale in [1.0_f32, 1.25] {
+            crate::scale::with_scale(Some(scale), || {
+                assert_eq!(
+                    section_line_at(first, 1.0, false, true),
+                    Some((inner, 1.0, PenAt::Drawn)),
+                    "at {at}, {scale}"
+                );
+                assert_eq!(
+                    section_line_at(second, 1.0, false, false),
+                    Some((outer, 1.0, PenAt::Drawn)),
+                    "at {at}, {scale}"
+                );
+            });
+        }
+    }
+    // K163 at 2: sections of 100 from 0, the lines on device 197 to 198 and
+    // 397 to 398, the rest's after the third on 599 to 600.
+    crate::scale::with_scale(Some(2.0), || {
+        let device = |(x, width, _): (f32, f32, PenAt)| (2.0 * x, 2.0 * (x + width));
+        for (i, (from, to)) in [(197.0, 199.0), (397.0, 399.0)].into_iter().enumerate() {
+            let section = Rectangle::new(Point::new(100.0 * i as f32, 0.0), Size::new(100.0, 30.0));
+            assert_eq!(
+                section_line_at(section, 1.0, false, true).map(device),
+                Some((from, to)),
+                "the line after section {i} at 2"
+            );
+        }
+        let last = Rectangle::new(Point::new(200.0, 0.0), Size::new(100.0, 30.0));
+        assert_eq!(
+            section_line_at(last, 1.0, false, false).map(device),
+            Some((599.0, 601.0)),
+            "the rest's line at 2"
+        );
+    });
+    let first = Rectangle::new(Point::new(10.0, 0.0), Size::new(102.0, 30.0));
+    for (scale, shown) in [(0.3_f32, true), (0.2, false)] {
+        crate::scale::with_scale(Some(scale), || {
+            assert_eq!(
+                section_line_at(first, 1.0, false, true).is_some(),
+                shown,
+                "at {scale}"
+            );
+        });
+    }
 }

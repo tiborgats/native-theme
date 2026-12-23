@@ -118,6 +118,9 @@ pub(crate) struct ListLook {
     /// The context's direction is right to left: the rows' texts stand at
     /// the right.
     pub(crate) rtl: bool,
+    /// `layout.popup_placement`: how the open list, a window of its own, is
+    /// put on the device grid ([`crate::scale::on_window`]).
+    pub(crate) popup_placement: Option<native_theme::PopupPlacement>,
 }
 
 /// What a [`DropDown`] or a [`super::ComboBox`] draws, read once from the
@@ -151,6 +154,11 @@ pub(crate) struct DropDownLook {
     /// `combo_box.edit_arrow_inset`, where stated and not negative: the
     /// editable box's arrow column's distance from its trailing edge.
     pub(crate) edit_inset: Option<f32>,
+    /// `combo_box.arrow_inset`, where stated and not negative: a plain
+    /// field's arrow column's distance from its trailing edge (K250: the
+    /// arrow's centre 12 from the edge), and the field's trailing padding
+    /// where stated, which the label's room then ends before the column.
+    pub(crate) arrow_inset: Option<(f32, Option<f32>)>,
     /// `marks.arrow` written at `combo_box.chevron(NONE)`'s size and
     /// stroke, pointing down; `None` where either is unstated or cannot be
     /// written.
@@ -458,6 +466,17 @@ pub(crate) fn drop_down_look(r: &ResolvedTheme) -> Mapped<DropDownLook> {
         edit_inset: c
             .edit_arrow_inset
             .filter(|inset| inset.is_finite() && *inset >= 0.0),
+        arrow_inset: c
+            .arrow_inset
+            .filter(|inset| inset.is_finite() && *inset >= 0.0)
+            .map(|inset| {
+                let (trailing, pad) = if r.context.direction == Direction::Rtl {
+                    (PartStated::PADDING_LEFT, field.padding.left)
+                } else {
+                    (PartStated::PADDING_RIGHT, field.padding.right)
+                };
+                (inset, field.stated.contains(trailing).then_some(pad))
+            }),
         arrow,
         arrow_size: Some(chevron.size).filter(|size| {
             chevron.stated.contains(IconStated::SIZE) && size.is_finite() && *size > 0.0
@@ -612,6 +631,7 @@ fn list_look(r: &ResolvedTheme) -> Mapped<ListLook> {
         scroll: scroll_look(r, WidgetState::NONE)?,
         comings: Comings::list(r),
         rtl: r.context.direction == Direction::Rtl,
+        popup_placement: r.layout.popup_placement,
     })
 }
 
@@ -663,15 +683,20 @@ impl DropDownLook {
         }
     }
 
-    /// The arrow's column in the field `bounds`, for text `size` large: the
-    /// field's padding from its trailing edge, as high as the field.
+    /// The arrow's column in the field `bounds`, for text `size` large:
+    /// `combo_box.arrow_inset` from its trailing edge, where stated; else
+    /// the field's padding from it; as high as the field.
     pub(crate) fn column_in(&self, bounds: Rectangle, size: f32) -> Rectangle {
         let width = self.column(size);
+        let (left, right) = match self.arrow_inset {
+            Some((inset, _)) => (inset, inset),
+            None => (self.padding.left, self.padding.right),
+        };
         Rectangle {
             x: if self.rtl {
-                bounds.x + self.padding.left
+                bounds.x + left
             } else {
-                bounds.x + bounds.width - self.padding.right - width
+                bounds.x + bounds.width - right - width
             },
             width,
             ..bounds
@@ -1149,7 +1174,10 @@ where
 }
 
 /// Scrolls the first scroll area it meets so that the span from `top` to
-/// `bottom` of its content is in view.
+/// `bottom` of its content is in view, by the least, a span taller than the
+/// view at its top, from above, from below and where it covers the view
+/// (probe Q10, K540: KDE's list, table and combo box's popup, per item
+/// and per pixel; probe Q6, K506, K507: its page list).
 pub(crate) struct Reveal {
     pub(crate) top: f32,
     pub(crate) bottom: f32,
@@ -1178,7 +1206,7 @@ impl Operation for Reveal {
         let to = if self.top < translation.y {
             Some(self.top)
         } else if self.bottom > translation.y + bounds.height {
-            Some(self.bottom - bounds.height)
+            Some((self.bottom - bounds.height).min(self.top))
         } else {
             None
         };
@@ -1519,7 +1547,12 @@ where
             None => self.texts.len(),
         };
         let height = self.height * rows as f32 + pad.top + pad.bottom;
-        let panel = place(room, Size::new(width, height), bounds);
+        // A popup is a window of its own, what is in it laid in its size.
+        let panel = crate::scale::on_window(
+            place(room, Size::new(width, height), bounds),
+            crate::scale::current(),
+            self.look.popup_placement,
+        );
         let inner = Size::new(
             (panel.width - pad.left - pad.right).max(0.0),
             (panel.height - pad.top - pad.bottom).max(0.0),
@@ -1570,7 +1603,9 @@ where
         let window = Rectangle::with_size(self.window.get());
         renderer.with_layer(window, |renderer| {
             with_opacity(self.opacity, || {
-                paint_part(renderer, bounds, &self.look.panel);
+                crate::scale::with_widget(bounds, || {
+                    paint_part(renderer, bounds, &self.look.panel);
+                });
                 if let Some(area) = layout.children().next() {
                     let style = renderer::Style {
                         text_color: ink(style.text_color),
@@ -2285,7 +2320,9 @@ where
         else {
             return;
         };
-        paint_part(renderer, bounds, &look.field);
+        crate::scale::with_widget(layout.bounds(), || {
+            paint_part(renderer, bounds, &look.field);
+        });
         let size = self.size(renderer);
         let line = self.look.line_box(size);
         let pad = self.look.padding;
@@ -2295,10 +2332,16 @@ where
             (true, Some(color), _) | (false, _, Some(color)) => ink(color),
             _ => style.text_color,
         };
+        // The label's room ends the field's stated trailing padding before
+        // a column `combo_box.arrow_inset` places, else at the column.
+        let (lead, trail) = match self.look.arrow_inset {
+            Some((_, Some(pad))) => (column.x - pad, column.x + column.width + pad),
+            _ => (column.x, column.x + column.width),
+        };
         let (from, to) = if self.look.rtl {
-            (column.x + column.width, bounds.x + bounds.width - pad.right)
+            (trail, bounds.x + bounds.width - pad.right)
         } else {
-            (bounds.x + pad.left, column.x)
+            (bounds.x + pad.left, lead)
         };
         let room = Rectangle {
             x: from,

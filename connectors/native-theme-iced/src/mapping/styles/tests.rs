@@ -1709,7 +1709,11 @@ fn a_scroller_is_outlined_and_rounded_as_stated_else_iceds_own() -> TestResult {
             .scroller
             .border;
         if rest.stated.contains(PartStated::CORNERS) {
-            assert_eq!(border.radius, crate::toolkit::styles::pill(), "{preset:?}");
+            // kde-breeze's 4.5005, probe FP2's thumb path (cut on each axis
+            // where Qt's path is drawn), the others' pills.
+            let stated =
+                crate::mapping::borders::corner_radii(&rest.corners, "scrollbar.thumb(NONE)")?;
+            assert_eq!(border.radius, stated, "{preset:?}");
         } else {
             assert_eq!(border.radius, own.radius, "{preset:?}");
         }

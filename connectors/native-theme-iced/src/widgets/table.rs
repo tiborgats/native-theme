@@ -1,6 +1,7 @@
 //! [`Table`]: the platform's table view, a framed grid of cells under a row
 //! of column headers, of which one row may be chosen.
 
+use std::borrow::Cow;
 use std::cell::Cell;
 use std::hash::Hash;
 use std::rc::Rc;
@@ -23,12 +24,13 @@ use native_theme::{
 use super::drop_down::{Reveal, moved};
 use super::list::{focus_states, frame_room, row_states as cell_row_states, row_under};
 use super::mark::{MarkPaint, Turn, Unwritten, Written};
-use super::row::{Fitted, RowLook, fill_inside, inside, paint_row};
+use super::row::{Fitted, RowLook, fill_inside, inside, paint_cell, paint_row};
 use super::rows::{
-    Current, FOCUS_STATES, FrameLook, Keys, Move, RowPaint, RowSet, STATES, Waited, distinct,
-    double_click, ends_a_wait, focus_frame, focus_homes, focus_index, index_of, is_control_space,
-    is_disabled, is_press, is_release, is_space, keeps_press, keeps_release, key_move, key_of,
-    moved_to, paint_ring, scrolls, span_of, toggled, view_key,
+    Candidate, Current, FOCUS_STATES, FrameLook, Keys, Move, RowPaint, RowSet, STATES, Waited,
+    distinct, double_click, double_ends_the_wait, ends_a_wait, focus_frame, focus_homes,
+    focus_index, index_of, is_control_space, is_disabled, is_press, is_release, is_space,
+    keeps_press, keeps_release, key_move, key_of, moved_to, paint_ring, press_button, reveal_wait,
+    scrolls, span_of, toggled, view_key,
 };
 use super::scroll::{
     DISABLED_VIEW, Scroll, ScrollLook, asked, offset_of, operate_disabled, reaches_disabled,
@@ -39,7 +41,8 @@ use super::text_line::TextLine;
 use crate::fade::{FadedPart, Fades, frame_parts};
 use crate::focus_ring::{Focus, RingLook, key_or_pointer};
 use crate::opacity::ink;
-use crate::paint::{Look, paint_part};
+use crate::paint::{Look, PenAt, paint_part, pen_drawn, thin_pen};
+use crate::scale::{device_scale, span};
 use crate::{Mapped, RingHomes, Unmapped, fill_of, part_ring_look, text_color_of};
 
 /// iced's own table's grid line, each way: its `Table::new` sets
@@ -79,6 +82,135 @@ const HEADER_FLAGS: [WidgetState; 3] = [
     WidgetState::HOVER,
     WidgetState::PRESSED,
 ];
+
+/// How far right of its mirrored place `QHeaderView` draws a section from
+/// right to left, its rect at W − position − size + 1 (probe G10, K454:
+/// 14 of 14 readings).
+const MIRRORED_ONE_RIGHT: f32 = 1.0;
+
+/// Whether a header's line `width` wide lies half its width left of and
+/// above its place at the scale drawn at now: above 1, where half of it is
+/// a whole number of device pixels, as Qt's aliased line of a logical
+/// pixel covers device [2x − 1, 2x + 1) at 2 (K163 left to right, K454
+/// right to left: the separators, the line after the last section and the
+/// bottom line). Not read at any other scale above 1.
+fn left_by_half(width: f32) -> bool {
+    let scale = crate::scale::current();
+    let half = device_scale(scale) * f64::from(width) / 2.0;
+    scale > 1.0 && half > 0.0 && half.fract() == 0.0
+}
+
+/// Where the line `width` wide of the header's section `section` stands,
+/// how wide it is drawn, and which coordinate of it the pen places
+/// ([`PenAt`]), `inner` where a section follows it. Left to right on the
+/// section's last column, cut to the section's rect, so below scale 1 only
+/// where the column the pen takes lies in the section's device span
+/// (`span`: none where the fraction of s × place and s add up to less than
+/// one half, which happens only below 0.5), and after the last section the
+/// header's empty rest's own line on the rest's first column, uncut (probe
+/// F5, K429; probe H2, K458: section 0's line cut to its rect, the
+/// rest's at x 199, 209 and 212 at scale 1). Right to left as
+/// `QHeaderView` draws it (probe G10, K454): a section with one after it
+/// on the left column of its rect, one column right of its mirrored place,
+/// cut to that rect, below scale 1 only where the column the pen takes lies
+/// in the rect's device span (the fraction of s × place below one half);
+/// the last section's on the column left of its rect, the header's empty
+/// rest's last, uncut. In both directions, where half the line is a whole
+/// number of device pixels ([`left_by_half`]), Qt's aliased line lies half
+/// its width left of its column, cut to the rect as above (at 2: K163, left
+/// to right, sections from 0 of 100, the lines on device 197 to 198 and 397
+/// to 398, the rest's on 599 to 600; K454, right to left, the outer line
+/// on 141 to 142, the inner cut to 338). `None` where the line is cut away.
+fn section_line_at(
+    section: Rectangle,
+    width: f32,
+    rtl: bool,
+    inner: bool,
+) -> Option<(f32, f32, PenAt)> {
+    let scale = crate::scale::current();
+    let left_by_half = left_by_half(width);
+    let shown = |x: f32, from: f32, to: f32| match thin_pen(width, x, scale) {
+        Some((pixel, _)) if scale < 1.0 => {
+            let (first, end) = span(from, to - from, scale);
+            (pixel >= first && pixel < end).then_some((x, width, PenAt::Drawn))
+        }
+        _ => Some((x, width, PenAt::Drawn)),
+    };
+    let right = section.x + section.width;
+    match (rtl, inner) {
+        (false, true) if left_by_half => Some((right - width - width / 2.0, width, PenAt::Drawn)),
+        (false, true) => shown(right - width, section.x, right),
+        (false, false) if left_by_half => Some((right - width / 2.0, width, PenAt::Drawn)),
+        (false, false) => Some((right, width, PenAt::Drawn)),
+        (true, false) if left_by_half => Some((section.x - width / 2.0, width, PenAt::Drawn)),
+        (true, false) => Some((section.x, width, PenAt::Drawn)),
+        (true, true) => {
+            let x = section.x + MIRRORED_ONE_RIGHT;
+            if left_by_half {
+                Some((x, width / 2.0, PenAt::Drawn))
+            } else {
+                shown(x, x, right + MIRRORED_ONE_RIGHT)
+            }
+        }
+    }
+}
+
+/// `part` as a header's section or its empty rest on `drawn` paints it, and
+/// its bottom line apart where [`left_by_half`] holds for it: the part
+/// without that line, and the line half its width up and left of its place,
+/// [w / 2 left of `drawn`'s left, its right less w / 2) by [its bottom less
+/// 3w / 2, its bottom less w / 2), uncut (K163 at 2: device rows 57 and 58
+/// of a header 30 high, row 59 bare; K454 right to left: rows 97 and 98
+/// of one at 70). A section cuts it to its rect, which leaves its last
+/// device column bare (K163: 199 and 399; K454: 143 and 337); the rest
+/// does not (K163: from 599). Else `part` itself and no line.
+fn halved_bottom(part: &Fitted, drawn: Rectangle) -> (Cow<'_, Fitted>, Option<(Rectangle, Color)>) {
+    if !part.look.bottom_line_width().is_some_and(left_by_half) {
+        return (Cow::Borrowed(part), None);
+    }
+    let (look, line) = part.look.clone().without_bottom_line();
+    match line {
+        Some((width, color)) => {
+            let half = width / 2.0;
+            let line = Rectangle {
+                x: drawn.x - half,
+                y: drawn.y + drawn.height - width - half,
+                width: drawn.width,
+                height: width,
+            };
+            let part = Fitted {
+                look,
+                corners: part.corners,
+            };
+            (Cow::Owned(part), Some((line, color)))
+        }
+        _ => (Cow::Borrowed(part), None),
+    }
+}
+
+/// How far above the bottom of `part`, a header's section or its empty rest,
+/// its bottom line starts at the scale drawn at now ([`halved_bottom`]),
+/// which is where a header's line over it ends: at 1 and above, where the
+/// two cross, `QHeaderView`'s pixel is the line's colour once, and on the
+/// rest's line the rest's own paler bottom line alone (K163 left to right:
+/// at 1 column 99 rows 0 to 29 #d1d2d2, column 300 row 29 #e6e6e6; at 2
+/// column 198 rows 0 to 58 #d1d2d2, row 59 bare, column 599 rows 57 and 58
+/// #e6e6e6; K454 the same right to left at 1 and 2). 0 without a bottom
+/// line, and below 1, where KDE's antialiased lines add where they cross
+/// (K454 at 0.75: column 53 on row 36 #cecfcf, the rest's line #ececec
+/// beside it and the separator #dbdcdc above it).
+fn above_bottom_line(part: &Fitted) -> f32 {
+    match part.look.bottom_line_width() {
+        Some(width) if crate::scale::current() >= 1.0 => {
+            if left_by_half(width) {
+                width + width / 2.0
+            } else {
+                width
+            }
+        }
+        _ => 0.0,
+    }
+}
 
 /// The state of a header over a selected cell or not, in the pointer's
 /// state `pointer`.
@@ -143,6 +275,27 @@ const DISABLED_HEADER_HOMES: [&str; 6] = [
     "list.header(SELECTED|PRESSED|HOVER|DISABLED; table)",
 ];
 
+/// The homes of `list.header_separator`'s fill in the states of
+/// [`header_states`], in their order.
+const SEPARATOR_HOMES: [&str; 6] = [
+    "list.header_separator(NONE; table).fill",
+    "list.header_separator(HOVER; table).fill",
+    "list.header_separator(PRESSED|HOVER; table).fill",
+    "list.header_separator(SELECTED; table).fill",
+    "list.header_separator(SELECTED|HOVER; table).fill",
+    "list.header_separator(SELECTED|PRESSED|HOVER; table).fill",
+];
+
+/// [`SEPARATOR_HOMES`] in a disabled table.
+const DISABLED_SEPARATOR_HOMES: [&str; 6] = [
+    "list.header_separator(DISABLED; table).fill",
+    "list.header_separator(HOVER|DISABLED; table).fill",
+    "list.header_separator(PRESSED|HOVER|DISABLED; table).fill",
+    "list.header_separator(SELECTED|DISABLED; table).fill",
+    "list.header_separator(SELECTED|HOVER|DISABLED; table).fill",
+    "list.header_separator(SELECTED|PRESSED|HOVER|DISABLED; table).fill",
+];
+
 /// The states a column header is read in, in the order of
 /// [`TableLook::headers`], each with its flags and a name for the
 /// contract's rows.
@@ -184,13 +337,16 @@ fn header_index(selected: bool, pointer: usize) -> Option<usize> {
         .checked_add(pointer)
 }
 
-/// What a column header draws in one state: its part, its title's colour
-/// and its sort arrow's paint.
+/// What a column header draws in one state: its part, its title's colour,
+/// its sort arrow's paint and the line on its last column,
+/// `list.header_separator`'s fill in that state where stated (K152: over a
+/// hovered section's own fill).
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct HeaderPaint {
     pub(crate) part: Fitted,
     pub(crate) text: Option<Color>,
     pub(crate) arrow: MarkPaint,
+    pub(crate) line: Option<Color>,
 }
 
 /// A sorted column's arrows, written once, for an ascending and a
@@ -259,9 +415,9 @@ pub(crate) struct TableLook {
     pub(crate) header_line: f32,
     /// `list.header(NONE).min_size[1]`, where stated.
     pub(crate) min_header: Option<f32>,
-    /// The line between two titles: `list.header_separator(NONE)`'s fill,
-    /// where stated, `separator.thickness` wide.
-    pub(crate) section_line: Option<(Color, f32)>,
+    /// The width of the line between two titles, each section's in its own
+    /// state's colour ([`HeaderPaint::line`]): `separator.thickness`.
+    pub(crate) section_line: f32,
     /// The headers' row beyond the last section: `list.header_rest`, the
     /// header's fill and stroke at rest where it states none.
     pub(crate) rest: Fitted,
@@ -277,10 +433,17 @@ pub(crate) struct TableLook {
     pub(crate) ring: (Option<RingLook>, Option<RingLook>),
     /// The context's direction is right to left: the columns are mirrored.
     pub(crate) rtl: bool,
-    /// How long after a press on a cell the row current then is shown
-    /// whole: `timings.double_click_ms`, none where the theme states none
-    /// ([`Current::press`]).
+    /// The double-click interval of a press on a cell:
+    /// `timings.double_click_ms`, none where the theme states none.
     pub(crate) double_click: Option<Duration>,
+    /// How far a second press may lie from the first along each axis for a
+    /// double click: `timings.double_click_distance_px`
+    /// ([`Candidate::near`]).
+    pub(crate) double_distance: Option<f32>,
+    /// How long after a press on a cell the row current then is shown
+    /// whole ([`reveal_wait`], [`Current::press`]); none where the theme
+    /// states none.
+    pub(crate) reveal_wait: Option<Duration>,
 }
 
 /// The [`TableLook`] of `r`, every part drawn asked with `DISABLED` too
@@ -299,10 +462,14 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
     let l = &r.list;
     let always = asked(enabled);
     let q = |flags: WidgetState| table_query(flags, false);
-    let (frame_homes, header_homes) = if enabled {
-        (FRAME_HOMES, HEADER_HOMES)
+    let (frame_homes, header_homes, separator_homes) = if enabled {
+        (FRAME_HOMES, HEADER_HOMES, SEPARATOR_HOMES)
     } else {
-        (DISABLED_FRAME_HOMES, DISABLED_HEADER_HOMES)
+        (
+            DISABLED_FRAME_HOMES,
+            DISABLED_HEADER_HOMES,
+            DISABLED_SEPARATOR_HOMES,
+        )
     };
     let frame = FrameLook::of(
         r,
@@ -381,13 +548,14 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         .collect::<Mapped<Vec<_>>>()?;
     let headers = header_states()
         .into_iter()
-        .zip(header_homes)
-        .map(|((flags, _), home)| {
+        .zip(header_homes.into_iter().zip(separator_homes))
+        .map(|((flags, _), (home, separator_home))| {
             let flags = flags | always;
             Ok(HeaderPaint {
                 part: Fitted::of(&l.header(q(flags)), home)?,
                 text: text_color_of(&l.header_label(q(flags))),
                 arrow: MarkPaint::of(&l.sort_arrow(q(flags))),
+                line: fill_of(&l.header_separator(q(flags)), separator_home)?,
             })
         })
         .collect::<Mapped<Vec<_>>>()?;
@@ -418,14 +586,6 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
             })
         }
     };
-    let (separator, separator_home) = (
-        l.header_separator(q(always)),
-        if enabled {
-            "list.header_separator(NONE).fill"
-        } else {
-            "list.header_separator(DISABLED).fill"
-        },
-    );
     let grid_color = l
         .grid_color_disabled
         .filter(|_| !enabled)
@@ -466,8 +626,7 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         },
         header_line: line_bottom,
         min_header: header.min_size[1],
-        section_line: fill_of(&separator, separator_home)?
-            .map(|color| (color, r.separator.thickness)),
+        section_line: r.separator.thickness,
         rest: Fitted::of(
             &header_rest(l, q(always)),
             if enabled {
@@ -485,6 +644,8 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         ),
         rtl: r.context.direction == Direction::Rtl,
         double_click: double_click(r),
+        double_distance: r.timings.double_click_distance_px,
+        reveal_wait: reveal_wait(r),
     })
 }
 
@@ -681,8 +842,9 @@ where
 /// the header's trailing padding and centred down it above its bottom line;
 /// up for an ascending sort where `list.ascending_arrow_up` is `Some(true)`,
 /// down where `Some(false)`, none where unstated. A line in
-/// `list.header_separator(NONE)`'s fill, `separator.thickness` wide, stands
-/// on each header's last column but the last one's. A header is at least
+/// `list.header_separator`'s fill in the header's own state, over its fill,
+/// `separator.thickness` wide, stands on each header's last column but the
+/// last one's. A header is at least
 /// `list.header(NONE).min_size[1]` high where stated, else its title and
 /// padding. A click on a header, pressed and released on the same section,
 /// sends [`Table::on_sort`]'s message (`QHeaderView::mouseReleaseEvent`
@@ -726,19 +888,22 @@ where
 /// The press scrolls nothing; one double-click interval later
 /// (`timings.double_click_ms`), counted from the first frame iced draws
 /// after it, the table scrolls the least that shows the current cell's row
-/// whole, as KDE's views do (kde-more.md K303, KP-1), so a change of the
+/// whole, as KDE's views do (kde-more.md K303, K348), so a change of the
 /// rows made before that moment is followed to its new place, also one
-/// wholly out of view; a press while the wait runs starts it anew, and any
+/// wholly out of view; a press while the wait runs starts it anew, but a
+/// second press of the same button on the same cell, a double click, ends
+/// it with nothing shown (probe Q1, K465), and any
 /// key the focused table receives, Tab, which it keeps, and one that
 /// changes nothing too, or any change of its scroll ends it with nothing
-/// shown (kde-more.md KP-16, KP-17); the focus leaving the table (the
+/// shown (kde-more.md K362, K363); the focus leaving the table (the
 /// application's, the window's) and a press on a bar's handle that moves
 /// nothing do not, and where the theme states no
 /// interval a press scrolls nothing and a wait ends (what is not measured:
 /// the README's *Limits*).
 /// With Control, on a cell of the chosen row, the current
-/// one or another, it sends [`Table::on_deselect`]'s message, the cell
-/// pressed made current (K271, K274 (2)). A press of any mouse button on
+/// one or another, it sends [`Table::on_deselect`]'s message at its release
+/// on that row, the cell pressed made current (K271, K274 (2); at the
+/// release, as KDE's views of one chosen row have it, K447). A press of any mouse button on
 /// the headers gives it the focus and nothing else: the current cell and
 /// the choice stay as they were, and with none current none is made
 /// current (K274 (3), K276 (1)). While the table holds the focus the keys
@@ -905,7 +1070,7 @@ where
     /// first row after the removed rows, or the row before them where none
     /// follows), none where that place is wholly in view, then as far as the
     /// rows left allow, as KDE's views do (K275 (7), K285, K297, K298,
-    /// KP-7). The new current row then stands as many rows above that place
+    /// K354). The new current row then stands as many rows above that place
     /// as were removed before it: it can lie out of view above, by one row
     /// for one removed above the view, by n for n, and also where the
     /// current row lay below the view and at least as many rows were
@@ -1024,6 +1189,11 @@ struct Shared {
     /// The row and the column of the cell the last press fell on, which the
     /// panel takes as the current cell.
     pressed_cell: Cell<Option<(usize, usize)>>,
+    /// The press a second one makes a double click with now
+    /// ([`Current::double_candidate`]).
+    double: Cell<Option<Candidate>>,
+    /// Whether the last press made a double click, on no cell then.
+    doubled: Cell<bool>,
     /// The current cell's row and column while the table holds the focus at
     /// the last draw, with whether a key gave it.
     current: Cell<Option<(usize, usize, bool)>>,
@@ -1810,7 +1980,7 @@ where
                 operate_disabled(operation, operate);
             }
         });
-        // The application's scroll ends a wait (KP-16); a change of the
+        // The application's scroll ends a wait (K362); a change of the
         // rows, which holds the view to them, does not.
         if tree.children.get_mut(count).is_some_and(take_operated)
             && let Some(state) = state_mut::<State>(tree)
@@ -1864,6 +2034,11 @@ where
             .focused
             .set(state.focus.field && state.focus.window);
         self.shared.hit.set(false);
+        self.shared.doubled.set(false);
+        let candidate = state
+            .current
+            .double_candidate(self.look.double_click, self.look.double_distance);
+        (self.shared.double).set(candidate.filter(|first| first.pairs(event, cursor.position())));
         self.shared.modifiers.set(state.modifiers);
         let hovered = self.header_at(layout, cursor, scrolled);
         let on_header = self
@@ -1908,7 +2083,7 @@ where
         let Some(state) = state_mut::<State>(tree) else {
             return;
         };
-        // The user's scroll ends a wait (KP-16).
+        // The user's scroll ends a wait (K362).
         if moved_by_user {
             state.current.unwait();
         }
@@ -1916,6 +2091,7 @@ where
         let mut reveal = None;
         let mut ended = None;
         let pressed_cell = self.shared.pressed_cell.take();
+        let doubled = self.shared.doubled.get();
         // A press that gives the focus on no cell: on the header, which in a
         // table choosing rows makes no cell current (K274 (3)), under the
         // rows or on a scroll bar (K273 (2)).
@@ -1931,7 +2107,7 @@ where
                 } else if !over {
                     state.focus.unfocus();
                 } else if self.shared.hit.get() || !shell.is_event_captured() {
-                    empty_press = pressed_cell.is_none();
+                    empty_press = pressed_cell.is_none() && !doubled;
                     state.focus.focus();
                     shell.capture_event();
                 }
@@ -1942,7 +2118,7 @@ where
             // leave its focus (not measured).
             _ if !on_header && is_press(event) => {
                 if over && (self.shared.hit.get() || !shell.is_event_captured()) {
-                    empty_press = pressed_cell.is_none();
+                    empty_press = pressed_cell.is_none() && !doubled;
                     state.focus.focus();
                 }
             }
@@ -1987,16 +2163,37 @@ where
             // (M5), the ruling's Addendum 2), where the application names
             // no chosen row and no cell is pressed, in a disabled table too
             // (K288).
-            if pressed_cell.is_none() && !self.selected.is_some_and(|chosen| rows.enabled(chosen)) {
+            if pressed_cell.is_none()
+                && !doubled
+                && !self.selected.is_some_and(|chosen| rows.enabled(chosen))
+            {
                 shell.publish((self.on_select)(row));
                 reveal = Some((row, was));
             }
         }
-        if let Some((row, column)) = pressed_cell {
+        if doubled {
+            if double_ends_the_wait(event) {
+                state.current.double_clicked();
+            }
+            shell.request_redraw();
+        } else if let Some((row, column)) = pressed_cell {
             state.current.set(row);
             state.column = column;
-            state.current.press(self.look.double_click.is_some());
+            let timed = self.look.double_click.is_some() && self.look.reveal_wait.is_some();
+            state.current.press(timed);
             shell.request_redraw();
+        }
+        if is_press(event) {
+            let first = self.shared.double.get();
+            let place = match first {
+                Some(first) if doubled => first.place,
+                _ => pressed_cell,
+            };
+            let button = press_button(event);
+            (state.current).pressed_any(place, button, cursor.position(), first.is_some());
+            if self.look.double_click.is_some() {
+                shell.request_redraw();
+            }
         }
         let held = state.focus.field && state.focus.window && !shell.is_event_captured();
         let step = if held {
@@ -2042,8 +2239,8 @@ where
             state.shown = Some(shown);
             let held = (focus.field && focus.window, over);
             self.look.frame.frame(&mut state.frame, held, *now, shell);
-            match self.look.double_click {
-                Some(interval) => match state.current.waited(*now, interval, held.0) {
+            match self.look.double_click.zip(self.look.reveal_wait) {
+                Some(times) => match state.current.waited(*now, times, held.0) {
                     Some(Waited::Until(end)) => shell.request_redraw_at(end),
                     Some(Waited::Ended) => {
                         ended = self.current(state).map(|(row, _)| (row, None));
@@ -2138,11 +2335,13 @@ where
                 .filter(|_| focused)
                 .map(|(row, column)| (row, column, state.focus.by_key)),
         );
-        paint_part(
-            renderer,
-            bounds,
-            &look.frame.look(&state.frame, focused, state.over),
-        );
+        crate::scale::with_widget(bounds, || {
+            paint_part(
+                renderer,
+                bounds,
+                &look.frame.look(&state.frame, focused, state.over),
+            );
+        });
         let count = self.headers.len();
         let frame = inside(bounds, look.frame.rest().line_sides());
         if let (Some(child), Some(area)) = (tree.children.get(count), layout.children().last()) {
@@ -2172,14 +2371,41 @@ where
             let moved = cursor.position().map_or(cursor, |p| {
                 mouse::Cursor::Available(Point::new(p.x + scrolled, p.y))
             });
-            // The rest of the whole strip, not of the part shown.
-            let rest = self.rest(layout, whole);
+            // The rest of the whole strip, not of the part shown; right to
+            // left one column wider, to where the sections are drawn
+            // (K454: the empty area (0, 0, 62, 30) before a section
+            // mirrored to 61).
+            let rest = self.rest(layout, whole).map(|rest| Rectangle {
+                width: rest.width + if look.rtl { MIRRORED_ONE_RIGHT } else { 0.0 },
+                ..rest
+            });
             renderer.with_layer(strip, |renderer| {
                 renderer.with_translation(Vector::new(-scrolled, 0.0), |renderer| {
-                    if let Some(rest) = rest {
-                        look.rest
-                            .paint(renderer, rest, clip, frame, look.inner_radius);
-                    }
+                    // Right to left with no rest, the column left of the
+                    // sections drawn one column right in the fill alone:
+                    // `QHeaderView` fills the whole strip before its
+                    // sections, no line (K454: `fillRect (0, 0, W, 30)`).
+                    let rest_line = match rest {
+                        Some(rest) => {
+                            let (part, line) = halved_bottom(&look.rest, rest);
+                            part.paint(renderer, rest, clip, frame, look.inner_radius);
+                            line
+                        }
+                        None if look.rtl => {
+                            let first_column = Rectangle {
+                                width: MIRRORED_ONE_RIGHT,
+                                ..whole
+                            };
+                            let (fill, _) = look.rest.look.clone().without_bottom_line();
+                            let fill = Fitted {
+                                look: fill,
+                                corners: look.rest.corners,
+                            };
+                            fill.paint(renderer, first_column, clip, frame, look.inner_radius);
+                            None
+                        }
+                        None => None,
+                    };
                     for (i, ((header, child), node)) in self
                         .headers
                         .iter()
@@ -2205,32 +2431,68 @@ where
                             },
                             _ => &paint.part,
                         };
-                        part.paint(renderer, section, clip, frame, look.inner_radius);
-                        if let Some((color, width)) = look.section_line
-                            && (i.saturating_add(1) < count || rest.is_some())
+                        // `QHeaderView` draws a section right to left one
+                        // column right of its mirrored place (K454).
+                        let shift = if look.rtl { MIRRORED_ONE_RIGHT } else { 0.0 };
+                        let drawn = Rectangle {
+                            x: section.x + shift,
+                            ..section
+                        };
+                        let inner = i.saturating_add(1) < count;
+                        // The line between two sections stands over the
+                        // first's bottom line, the one after the last over
+                        // the rest's.
+                        let foot = above_bottom_line(if inner { part } else { &look.rest });
+                        let (part, bottom) = halved_bottom(part, drawn);
+                        part.paint(renderer, drawn, clip, frame, look.inner_radius);
+                        if let Some((line, color)) = bottom
+                            && let Some(line) = line.intersection(&drawn)
                         {
-                            let x = if look.rtl {
-                                section.x
-                            } else {
-                                section.x + section.width - width
-                            };
+                            fill_inside(renderer, line, clip, frame, look.inner_radius, color);
+                        }
+                        // The line is placed where the window shows it, the
+                        // header scrolled with the cells: its pixels are
+                        // the window's.
+                        let shown = Rectangle {
+                            x: section.x - scrolled,
+                            ..section
+                        };
+                        // The line after the last section is the empty
+                        // rest's own, in the rest's state (F5, K429).
+                        let color = if inner {
+                            paint.line
+                        } else {
+                            look.headers.first().and_then(|rest| rest.line)
+                        };
+                        if let Some(color) = color
+                            && (inner || rest.is_some())
+                            && let Some((x, wide, at)) =
+                                section_line_at(shown, look.section_line, look.rtl, inner)
+                        {
                             let line = Rectangle::new(
                                 Point::new(x, section.y),
-                                Size::new(width, section.height),
+                                Size::new(wide, (section.height - foot).max(0.0)),
                             );
+                            let (line, color) = pen_drawn(line, true, at, color);
+                            let line = Rectangle {
+                                x: line.x + scrolled,
+                                ..line
+                            };
                             fill_inside(renderer, line, clip, frame, look.inner_radius, color);
                         }
                         let text = paint.text.map_or(style.text_color, ink);
                         if let Some(title) = node.children().next() {
-                            header.as_widget().draw(
-                                child,
-                                renderer,
-                                theme,
-                                &renderer::Style { text_color: text },
-                                title,
-                                moved,
-                                &clip,
-                            );
+                            renderer.with_translation(Vector::new(shift, 0.0), |renderer| {
+                                header.as_widget().draw(
+                                    child,
+                                    renderer,
+                                    theme,
+                                    &renderer::Style { text_color: text },
+                                    title,
+                                    moved,
+                                    &clip,
+                                );
+                            });
                         }
                         let arrow = match (self.sorts.get(i).copied().flatten(), &look.arrows) {
                             (Some(Sort::Ascending), Some(arrows)) => Some(&arrows.ascending),
@@ -2241,7 +2503,7 @@ where
                             let hp = look.header_padding;
                             let half = arrow.size / 2.0;
                             let x = if look.rtl {
-                                section.x + hp.left + half
+                                drawn.x + hp.left + half
                             } else {
                                 section.x + section.width - hp.right - half
                             };
@@ -2254,6 +2516,12 @@ where
                                 clip,
                             );
                         }
+                    }
+                    // Over the line after the last section, as KDE draws the
+                    // rest's bottom line (K163: device 599 and 600 on rows
+                    // 57 and 58 at 2).
+                    if let Some((line, color)) = rest_line {
+                        fill_inside(renderer, line, clip, frame, look.inner_radius, color);
                     }
                 });
             });
@@ -2320,10 +2588,12 @@ struct Body<'a, Message, Renderer> {
 /// A cell's row and column.
 type CellAt = (usize, usize);
 
-/// The body's own state: the cell the pointer holds pressed, and what was
-/// shown at the last redraw.
+/// The body's own state: the cell the pointer holds pressed, the chosen row
+/// a Control press fell on, whose choice its release on that row clears,
+/// and what was shown at the last redraw.
 struct BodyState {
     pressed: Option<(usize, usize)>,
+    toggles: Option<usize>,
     shown: Option<(Option<CellAt>, Option<CellAt>)>,
 }
 
@@ -2396,7 +2666,7 @@ impl<Message, Renderer> Body<'_, Message, Renderer> {
         if let Some(under) = &paint.under {
             under.paint(renderer, inside, clip, frame, look.inner_radius);
         }
-        paint_row(
+        paint_cell(
             renderer,
             inside,
             clip,
@@ -2409,14 +2679,8 @@ impl<Message, Renderer> Body<'_, Message, Renderer> {
                 Point::new(rest.x, rest.y + rest.height - line),
                 Size::new(rest.width, line),
             );
-            fill_inside(
-                renderer,
-                foot,
-                clip,
-                frame,
-                look.inner_radius,
-                look.grid_color,
-            );
+            let (foot, color) = pen_drawn(foot, false, PenAt::Middle, look.grid_color);
+            fill_inside(renderer, foot, clip, frame, look.inner_radius, color);
         }
     }
 }
@@ -2432,6 +2696,7 @@ where
     fn state(&self) -> tree::State {
         tree::State::new(BodyState {
             pressed: None,
+            toggles: None,
             shown: None,
         })
     }
@@ -2626,19 +2891,34 @@ where
         };
         if !self.shared.enabled {
             state.pressed = None;
+            state.toggles = None;
         } else if !shell.is_event_captured() {
             if is_press(event) {
-                if let Some((r, c)) = hit {
+                let double = (hit.zip(self.shared.double.get()))
+                    .is_some_and(|(cell, first)| first.takes(cell));
+                state.toggles = None;
+                if let Some(cell) = hit.filter(|_| double) {
+                    // A double click: the current cell and the choice stay
+                    // where they are (probe Q6, K501, K504).
+                    state.pressed = Some(cell);
+                    self.shared.hit.set(true);
+                    self.shared.doubled.set(true);
+                    if keeps_press(event) {
+                        shell.capture_event();
+                    }
+                } else if let Some((r, c)) = hit {
                     state.pressed = Some((r, c));
                     self.shared.pressed_cell.set(Some((r, c)));
                     let control = self.shared.modifiers.get().control();
                     if Some(r) != self.selected {
                         shell.publish((self.on_select)(r));
-                    } else if control && let Some(deselect) = &self.on_deselect {
-                        // Ctrl+click clears the chosen row's choice and
-                        // leaves the cell current (K271 (3)).
-                        shell.publish(deselect());
                     }
+                    // Ctrl+click clears the chosen row's choice and leaves
+                    // the cell current (K271 (3)), at the release on the
+                    // row, as KDE's views of one chosen row do
+                    // (SingleSelection: probe G6, K447; probe Q11, K554),
+                    // as iced's do not.
+                    state.toggles = (control && Some(r) == self.selected).then_some(r);
                     self.shared.hit.set(true);
                     if keeps_press(event) {
                         shell.capture_event();
@@ -2646,6 +2926,12 @@ where
                 }
             } else if is_release(event) && state.pressed.is_some() {
                 state.pressed = None;
+                let released = hit.map(|(r, _)| r);
+                if state.toggles.take().is_some_and(|r| released == Some(r))
+                    && let Some(deselect) = &self.on_deselect
+                {
+                    shell.publish(deselect());
+                }
                 if keeps_release(event) {
                     shell.capture_event();
                 }
@@ -2720,7 +3006,7 @@ where
                 if let Some(under) = &paint.under {
                     under.paint(renderer, inside, clip, frame, look.inner_radius);
                 }
-                paint_row(
+                paint_cell(
                     renderer,
                     inside,
                     clip,
@@ -2761,15 +3047,10 @@ where
                         Point::new(cell.x, cell.y + cell.height - line),
                         Size::new(cell.width, line),
                     );
-                    for bounds in far.into_iter().chain([bottom]) {
-                        fill_inside(
-                            renderer,
-                            bounds,
-                            clip,
-                            frame,
-                            look.inner_radius,
-                            look.grid_color,
-                        );
+                    let far = far.map(|far| pen_drawn(far, true, PenAt::Middle, look.grid_color));
+                    let bottom = pen_drawn(bottom, false, PenAt::Middle, look.grid_color);
+                    for (bounds, color) in far.into_iter().chain([bottom]) {
+                        fill_inside(renderer, bounds, clip, frame, look.inner_radius, color);
                     }
                 }
             }

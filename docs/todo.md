@@ -2461,7 +2461,8 @@ holds the options weighed and the tests asked for. Core built all three in 995fc
       `progress_bar.rs`, test `the_busy_bar_stands_still_under_reduced_motion`, README). Left: gpui
       (`widgets/progress.rs`) and iced (`widgets/progress_bar.rs`) keep the stripes' period where the field is
       `Some(true)`, under `None` and under `Reduced`, one test each, and their READMEs' sentences on still
-      stripes get the exception. Lanes: gpui and iced; limits L218 names it.
+      stripes get the exception. Lanes: gpui and iced; limits L218 names it. Built in iced (test
+      `kde_breezes_stripes_move_under_every_motion`, README's sentence); gpui's part is left.
 
 ## Toolkit Connectors
 
@@ -5625,6 +5626,115 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `below_one_a_scrolled_body_moves_its_rows_by_whole_device_pixels`. Sources to read: a probe of K152's table
       scrolled by 1 to 5 logical pixels at 0.9 to 0.5, the grid rows' device places against floor(s × (Y − v +
       0.5)) from the window's origin and against the rigid form; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (limits, 2026-12-23: Below scale 1 the tab bar's last device row holds what iced's bar
+      draws there) native-theme-iced src/widgets/tab_bar.rs, the bar's last row: Below scale 1 the tab bar's
+      last device row holds what iced's bar draws there, not the current tab's outline. Probe G1 (K440)
+      recorded it: the current tab is one antialiased rounded path down to y h + s² + 0.4995, below the bar, so
+      below 1 its pen's band falls on the bar's last device row (0.4, 13.5 pt, row 32 under tab 0: #e8eaea
+      light, #272a2d dark), and the base line is an aliased line at y = h cut by the bar's clip; the focus line
+      there is U + s (Highlight − U) over that pixel (K441, 71 of 72). The connector draws neither the tab's
+      outline below the bar nor the base line so. Crate: iced; size M; checked: probe G1, `out_g1_tabbase_*`,
+      `out_g1_tab1.txt` (K440, K441); K252; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: Above scale 1 a header's lines lie half a logical pixel up and left
+      at 2 alone) native-theme-iced src/widgets/table.rs, `section_line_at`, `halved_bottom`: K163 (left to
+      right) and probe G10 (K454, right to left) read `QHeaderView` at 2: Qt's aliased 1 px line covers
+      device [2x − 1, 2x + 1), so each separator lies half a logical pixel left of its column (K163: 197 to 198
+      and 397 to 398, the rest's line 599 to 600; K454: 141 to 142 for 71, the inner one cut to 338) and
+      the bottom line half a logical pixel up, cut to each section (K163: rows 57 and 58, columns 199 and 399
+      bare; K454: rows 97 and 98, columns 143 and 337 bare); the connector draws so in both directions
+      where half the line is a whole number of physical pixels, at 4 too, unread. At 1.25, 1.5, 1.75 and 3 no
+      reading places the lines. Run: F5's and G10's set-up at 1.25, 1.5, 1.75, 3 and 4, both directions.
+      Crate: iced; size S; checked: K163; probe G10 (K454); the tests
+      `a_headers_separators_from_left_to_right_lie_where_qheaderview_draws_them`,
+      `a_headers_separators_from_right_to_left_lie_where_qheaderview_draws_them`,
+      `at_two_the_headers_bottom_line_lies_half_a_pixel_up_cut_to_each_section`; release in the sorting:
+      0.8.3.
+- [ ] [toolkit] (limits, 2026-12-23: At 0.8 a dialog's title's ink lies on whole device rows)
+      native-theme-iced src/widgets/dialog.rs, the title: `[toolkit]`: At 0.8 a dialog's title's ink lies on
+      whole device rows. Probe G3 (K443): KDE places the heading's ink continuously, its first row
+      ceil(s Y + a) and its last floor(s Y + b), at 0.8 a in (3.8, 4] and b in [15.4, 15.6), 11 or 12 rows
+      high. iced's renderer draws each glyph's origin on a whole device row (cosmic-text 0.15.0
+      `LayoutGlyph::physical`, iced_tiny_skia 0.14.1 `draw`), so the ink is 11 rows wherever it stands; the
+      trial at 0.8 puts it within a row of KDE's, 5 of 10 places one row off. Crate: iced; size -; checked:
+      probe G3 (K443); K269 (4); the test `at_four_fifths_the_titles_ink_lies_within_a_row_of_kdes`;
+      not tried: the title laid unsnapped, which by those sources the renderer rounds as the connector's
+      baseline does; release in the sorting: closed when iced's renderer places glyphs off the device
+      rows. Entered as the row's own `[toolkit]`.
+- [ ] [toolkit] (limits, 2026-12-23: Below scale 1 the submenu a pointer opens in the menu of `menu::panel` in an application's own `MenuBar` follows where `iced_aw` laid the rows)
+      native-theme-iced src/widgets/menu.rs, `EntryWidget`, `panel`: `[toolkit]`: Below scale 1 the submenu a
+      pointer opens in the menu of `menu::panel` in an application's own `MenuBar` follows where `iced_aw` laid
+      the rows, less than a device pixel off where they are drawn. The crate lays its menus as KDE lays a window
+      (rule WIN), the bar's and, since review 33 M1, that menu with `menu::style`, the rows moved with the panel
+      and as much wider, their hover, press and release tested where they are drawn (review 33 S1); `iced_aw`
+      opens a submenu by its own layout of the rows. A bar's menus are fixed (review 34 S2): its overlay hands
+      `iced_aw` the pointer where the row drawn under it is laid out (`Delayed::back`); no widget of the
+      connector stands between an application's own bar and its menus. Crate: iced; size -; checked: the ruling
+      on scales below 1, part 2, section 3; review 32, S1; review 33, M1 and S1; review 34, S2; the tests
+      `below_one_an_own_bars_menu_is_laid_as_a_window`, `below_one_the_pointer_meets_the_rows_as_drawn`,
+      `below_one_a_pointer_opens_the_submenu_of_the_row_drawn_under_it`; release in the sorting: closed when
+      `iced_aw` lays its menus on device pixels. Entered as the row's own `[toolkit]`.
+- [ ] [error 0.8.3] (limits, 2026-12-23: A fading part whose fill and line are not laid as one set of cells shows its fill under its line)
+      native-theme-iced src/paint.rs, `paint_part_in`: a part with an inner shadow is laid as cells in three
+      layers (fill, shadow, line), each at a fade's opacity, so a fading line shows the faded fill under it,
+      where Qt fades the widget's one picture; the parts that fall back to iced's quads (a per-side line round
+      its corners, a part with round corners Qt Quick's scene graph draws, a line with round corners laid as
+      one with its fill under an outer shadow at 1 and above, a box too small for its pen's path, cells too
+      large to lay) keep the one-quad fade, not cut to the span below 1. Crate: iced; size M; checked: review
+      of round 35, S3; review 36, S3; the ruling on B2 below scale 1, condition 4 and section 3.4; release in
+      the sorting: 0.8.3.
+- [ ] [toolkit] (limits, 2026-12-23: Below scale 1 the ground of iced's own `container` under a `styles::*` container style lies where iced puts its quad, not on KDE's device span)
+      native-theme-iced src/mapping/styles.rs, the container styles: `[toolkit]`: below scale 1 iced's container
+      fills its quad at s × its bounds, antialiased on tiny-skia (0.75, x 10: column 7 a blend), on wgpu with
+      `crisp` round(v + 0.001), one device pixel past KDE's span at a tie (0.7, x 12, 13 wide: 8..18 against
+      8..17); no field of `container::Style` places the quad. The connector's own widgets draw those surfaces on
+      the span (`widgets::tool_bar`, `status_bar`, `card`, `dialog`, `Tooltip`, `Segmented`, `part_box`). Crate:
+      iced; size -; checked: the ruling on B2 below scale 1 and the grounds iced draws itself, section 4.2; the
+      test `a_container_styles_ground_lies_where_iced_puts_its_quad`; release in the sorting: closed when iced
+      places a container's quad on the device span KDE lays a child widget on. Entered as the row's own
+      `[toolkit]`.
+- [ ] [toolkit] (limits, 2026-12-23: With a focused text field the bar takes the keys on a lit title)
+      native-theme-iced src/widgets/menu.rs, `Titles`, `Delayed`: `[toolkit]`: the bar's keys are KDE's (iced
+      round 38: K573 to K580, K629 to K635); with a focused text field KDE gives the bar no key on a title a
+      move lit and two Escapes leave it lit (K568, K629); a widget of iced is handed no focus of another
+      (iced_core 0.14.0 `Widget::update`), so the connector's bar takes them where it holds the keyboard focus.
+      Crate: iced; size -; checked: probes Q14 and Q18; the tests
+      `a_clicked_empty_title_takes_the_arrows_where_the_bar_holds_the_focus` and
+      `right_and_left_walk_the_titles_round_as_kdes`; release in the sorting: closed when iced tells a widget
+      whether another holds the focus. Entered as the row's own `[toolkit]`.
+- [ ] [toolkit] (limits, 2026-12-23: Below a drag threshold of 15, iced's pane grid holds back a drag KDE starts)
+      native-theme-iced src/widgets.rs, `pane_grid_lines`; `pane_drag::DragAfter`: `[toolkit]`: KDE starts a
+      drag where |dx| + |dy| from the press is more than `timings.drag_threshold_px` (K565, K566: (5, 5) none,
+      (6, 6) one, at 10); iced's `PaneGrid` drags past a private `DRAG_DEADBAND_DISTANCE` of 10 in a straight
+      line (iced_widget 0.14.2 `src/pane_grid.rs`). The connector's grid holds a picked pane's moves back until
+      |dx| + |dy| passes the stated threshold (iced round 38), KDE's above 14.14; at 14 or less, kde-breeze's
+      10 among them, (6, 6) still starts no drag. Crate: iced; size -; checked: probe Q14; the test
+      `a_pane_drags_past_the_themes_threshold`; iced_widget 0.14.2 and iced_aw 0.14.1 searched for a drag
+      distance; release in the sorting: closed when iced's pane grid takes its drag distance from the
+      application. Entered as the row's own `[toolkit]`.
+- [ ] [toolkit] (limits, 2026-12-23: At a scale other than 1 a popup (a drop-down's list, a menu) of a decorated window, or of any window under Wayland, may lie a device pixel off where KDE places it)
+      native-theme-iced src/scale.rs, `on_window`, `window_scale_at`: `[toolkit]`: on X11 KDE places a popup at
+      the device pixel r(s × g), g its place on the screen with the window held at r(W / s), W the client
+      area's device origin (K558); iced 0.14 gives only the outer position (iced_winit 0.14.1
+      `window::position`, winit's `outer_position`; under KWin 6.8.4 a decorated window's frame is 36 X pixels
+      above the client, KQ-W-5 to KQ-W-7), so the connector knows W only where the application states it
+      through `window_scale_at`, for a window without decorations; under Wayland the compositor places popups
+      (K559). Ask iced for the client area's (inner) position. Crate: iced; size -; checked: K558, K559,
+      KQ-W-5 to KQ-W-7; the test `a_popup_lies_where_kdes_does_beside_a_window_at_a_stated_origin`; release in
+      the sorting: closed when iced gives a window's inner position.
+- [ ] [toolkit] (limits, 2026-12-23: Without a `window_scale` round the bar, a key a bar's open menu does not take is used up, not passed on to the window)
+      native-theme-iced `widgets::menu`, `scale::pass_by_menu`: `[toolkit]`: KDE's open menu of a menu bar passes a
+      key it does not take on to the bar and the window, not to the focused widget (core's `PassOn`: K580, K605,
+      K608, K682); iced 0.14 hands an uncaptured overlay event to every widget, a focused `text_input` typing it,
+      so the connector passes it on only where a `window_scale` wraps the window's widgets and keeps it from them;
+      elsewhere the menu uses it up. Ask iced for a way to send an event past the widgets to the application.
+      Crate: iced; size -; checked: the tests `a_key_a_bar_s_open_menu_does_not_take_goes_on_to_the_window`,
+      `a_title_s_alt_letter_in_an_open_menu_reaches_not_the_application`; release in the sorting: closed when
+      iced can send an event to the application alone.
+- [ ] [error 0.8.3] (limits, 2026-12-23: A menu of `panel` takes no mnemonic and no key)
+      native-theme-iced `widgets::menu::panel`: KDE's context menu takes letters as a bar's menu (K643) and its
+      keys move its current row (K573 to K578); a `panel` in an application's own `iced_aw` bar or context menu
+      is not wrapped by the connector's bar, so no key reaches its rows. Crate: iced; size M; checked: probe
+      Q19 (K643); `Titles` and `Delayed` wrap `bar` and `mnemonic_bar` alone; release in the sorting: 0.8.3.
 ### Limits: connectors/native-theme-iced/README.md and the connector's contract
 
 - [ ] [error 0.8.3] (limits L117) iced README, Limits: iced has no popover and no status bar. The connector
@@ -5728,8 +5838,10 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       the line over the pixel the edge crosses one after the other, each by its own cover (iced_tiny_skia
       0.14.1 `engine.rs` `draw_quad`), and a widget cannot hand it two translucent shapes as one, so the
       shadow's cell there is held at opaque where `a(1 - c) > (1 - f c)(1 - l c)`: with kde-breeze's dark card
-      shadow under an opaque inside line over a fill of 0.5, 1 step at a cover of 0.5 (drawn), under 2 at a
-      round corner (computed, not measured). No shipped preset draws such a part. Over an opaque fill it is
+      shadow under an opaque inside line over a fill of 0.5, 1 step at a cover of 0.5 (drawn); at a round
+      corner at most `(f + a - 1)² / (4 f)` of the shadow's contrast, `f` the fill's alpha: about 1.5 steps
+      at 0.5, 13 at 0.8, 18 at 0.9, 23 as `f` nears 1 (`a` about 0.61; computed, not drawn or measured). No
+      shipped preset draws such a part. Over an opaque fill it is
       fixed (closed in docs/archive/todo_closed.md). Crate: iced; size -; checked: tests
       `a_shadow_ends_with_the_box_under_a_translucent_line` (A and B) and
       `an_opaque_fill_under_an_inside_line_takes_the_whole_shadow`; tried: the fill ended inside the line (a
@@ -6075,10 +6187,15 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       (`kde-measure/fill-extent/` `out_summary.txt`, the ways `inside` and `outside`); release in the sorting:
       0.8.3. The connectors' own painters end the fill where `align` says (the row above, closed); the parts a
       toolkit's own widget draws keep the toolkit's end: gpui's and iced's READMEs (*Limits*) list them with
-      K215's figures, egui's says egui ends a fill at the stroke's inner edge. iced's `widgets::Button`, its
-      segments, a menu bar's title and an expander's header are closed: they end the fill under an opaque
-      line where the theme's part lays the line (the ruling on the fill's end, 2026-12-23, item 2; test
-      `a_buttons_fill_ends_where_its_parts_line_lies`, `a_segments_fill_ends_at_its_lines_inner_edge`).
+      K215's figures, egui's says egui ends a fill at the stroke's inner edge. iced's `widgets::Button` is
+      closed: it ends the fill under an opaque line where the theme's part lays the line (the ruling on the
+      fill's end, 2026-12-23, item 2; test `a_buttons_fill_ends_where_its_parts_line_lies`), and so is
+      `widgets::TextField`, which paints its box itself (iced round 28, item 3; K215 states `input.field`'s
+      fill at the pen's centre line; test `a_fields_fill_ends_where_its_parts_line_lies`); `TextArea` and the
+      number field keep iced's end. iced's segments
+      of a theme that states `segment_gap` are the crate's own parts and end it where `align` says (a guard:
+      `a_segments_fill_ends_at_its_lines_inner_edge`); those of a theme without one, a menu bar's title and
+      an expander's header draw no line (review 27, S2).
 - [ ] [measure 0.8.4] (limits, design run 15: Ctrl with an arrow key and Page Up or Down step 10) the
       connectors' number field, its keys and focus: Ctrl with an arrow key and Page Up or Down step 10, a step
       selects the whole number, and a press on an arrow gives the field the focus, under every theme. These
@@ -6116,36 +6233,48 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `validateAndInterpret` (qtbase v6.12.1), as `prep/number-field-qt-validator.md` describes it; release in
       the sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it being the row's
       own (the rationale's C13).
-- [ ] [measure 0.8.3] (limits, 2026-12-23: A press on a row of a list or a table scrolls nothing) the
-      connectors' lists and tables, the scroll after a press: A press on a row scrolls nothing; one
-      double-click interval (`timings.double_click_ms`) after it the view shows the current item whole, as
-      KDE's views do (K348, K303). Measured since by probes P1b and P17 (K362, K363): counted from the
-      press, anew at a second press, started by any press on a row (left with or without Control or Shift,
-      right, middle; the current row's too) and by none on a disabled row or under the rows; any key the
-      focused view receives, one that changes nothing too, or any change of its scroll ends the wait with
-      nothing shown; a change of the rows, the focus leaving the view and a press on the handle that moves
-      nothing do not. Not measured: a side bar's rows (no wait), what ends the wait at other intervals than
-      400 ms, a key's press against its release. Crate: iced (built: the list's and the table's wait, tests
+- [ ] [measure 0.8.3] (limits, 2026-12-23: A press on a row of a list, a table or a side bar scrolls nothing)
+      the connectors' lists and tables, the scroll after a press: A press on a row scrolls nothing; the
+      double-click interval (`timings.double_click_ms`) and 100 ms after it the view shows the current item
+      whole, as KDE's views do (K348, K303, K503). Measured by probes P1b and P17 (K362, K363): counted
+      from the press, started by any press on a row (left with or without Control or Shift, right, middle;
+      the current row's too) and by none on a disabled row or under the rows; any key the focused view
+      receives, one that changes nothing too, or any change of its scroll ends the wait with nothing shown;
+      a change of the rows, the focus leaving the view and a press on the handle that moves nothing do not.
+      Probe Q1: the same at 250 and 900 ms (K464), KDE's page list waits as a list (K466). Probe Q6
+      (real input), built: the wait is interval + 100 ms from the press (K503); a second press of the same
+      button on the same row less than the interval after the first and within 5 px of it is a double click
+      (K500, K505), which ends the wait with nothing shown, starts none and leaves the current row and
+      the choice as they are, also after a key moved the current row (K501, K504); a second press on
+      another row starts the wait anew (K502). Probe Q10, built (537d2bf5e): a press of another button
+      between is no double click, each press a press on the row (K537); the 5 px count along each axis
+      (K541, K542). Probe Q11, built: presses pair whatever they fall on, the pair spent by its
+      double-click press (K549, K550); a right or middle double click leaves the first press's wait
+      running (K552); Control and a double click on the chosen row clear its choice at the first release,
+      as KDE's views of one chosen row do, the double click changing nothing (K554, K447). A key's release ends none (probe G4, K444). Not measured: a second press on
+      another cell of a table's row and one with Control or Shift held; a fourth press, left then right
+      orders, a right or middle double press on two rows; two taps of a finger. Crate: iced (built: the list's, the table's and the side bar's wait
+      and double click, tests
       `a_press_shows_the_current_row_one_double_click_later`,
-      `a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not`); size S; checked: K348, K362,
-      K363, the ruling on the probes P1 to P8 (§2.1, §5). Run: K363's set-up on a page list's rows, at
-      another interval, and with a key held past the end; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: A side bar's right or middle press acts as a list's) iced's
-      `SideBar`: A side bar's right or middle press acts as a list's: it chooses the row and gives the focus,
-      not kept from what is round the bar (K293, K300, measured on a list); KDE's page list's right and middle
-      presses no K row records. Crate: iced; size S; checked: the review of iced round 24, S2; test
-      `the_right_and_middle_buttons_press_as_a_lists`. Run: K278's page list, a right and a middle press on an
-      item and under the items; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: A list with a row current leaves Left and Right to what is round
-      it) iced's `List`: K293 and K349 measured Left and Right, with Control and without, on a list with no
-      item current; with an item current no K row records what they do. Crate: iced; size S; checked: test
-      `from_no_current_row_left_and_right_choose_the_first`. Run: K293's list with row 1 current, Left, Right,
-      Ctrl+Left and Ctrl+Right; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: A side bar leaves Page Up and Page Down to what is round it)
-      iced's `SideBar`: K278 measured the page list's focus, Tab, Ctrl+Space and Ctrl+click, not its page
-      keys; the side bar answers Up, Down, Home and End alone. Crate: iced; size S; checked: `key_target`.
-      Run: K278's page list of more items than it shows, Page Up and Page Down; release in the sorting:
-      0.8.3.
+      `a_second_press_is_a_double_click_within_the_interval_and_five_pixels`,
+      `a_press_between_makes_no_double_click`,
+      `presses_pair_as_qts_and_the_view_acts_by_button_and_row`,
+      `presses_pair_as_qts_in_the_table`, `presses_pair_as_qts_in_the_side_bar`,
+      `control_click_on_the_chosen_row_clears_the_choice`,
+      `control_space_and_control_click_deselect_the_chosen_row`,
+      `a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not`,
+      `a_press_on_a_row_shown_in_part_shows_it_one_double_click_later`); size S; checked: K348, K362, K363,
+      the ruling on the probes P1 to P8 (§2.1, §5), probes Q1, Q6, Q10 and Q11. Run: a second press on
+      another cell of a table's row, with Control or Shift, a fourth press, left then right orders, a right or
+      middle double press on two rows, and two taps of a finger; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: Below scale 1 a selected row's edge device row is the selected
+      fill) iced README, Limits, Below scale 1: KDE's table at 0.75 and 0.6 fills the device row holding the
+      edge between two rows wholly with the row holding its centre (K508), as the connector now does, but
+      a selected row's edge device row reads a lighter tint than its fill (#c5e2f5 at 0.75, #c7e2f5 at 0.6,
+      against #c2e0f5), no coverage blend, which the connector does not draw: no formula fits two readings.
+      Not measured: other scales, dark, the focus on the table. Crate: iced; size S; checked: probe Q6
+      (K508), the test `two_rows_parts_below_a_pixel_share_no_pixel`. Run: the selected row's edge rows at
+      0.9, 0.8, 0.7 and 0.5, light and dark; release in the sorting: 0.8.3.
 
 ### Showcase exceptions: the parity groups
 

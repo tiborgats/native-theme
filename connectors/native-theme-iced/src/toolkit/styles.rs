@@ -2883,9 +2883,11 @@ pub(crate) fn pane_from(
     }
 }
 
-/// The fill under a pane grid, for [`crate::widgets::pane_grid_lines`]:
-/// `line` where the gaps between its panes are drawn as lines; nothing,
-/// as iced draws no split at rest, where `None`.
+/// The fill under a pane grid as a container's style, for the contract's
+/// walk of [`crate::widgets::pane_grid_lines`]: `line` where the gaps
+/// between its panes are drawn as lines; nothing, as iced draws no split at
+/// rest, where `None`.
+#[cfg(all(test, feature = "iced_aw"))]
 pub(crate) fn pane_grid_lines_from(
     line: Option<Color>,
 ) -> impl Fn(&Theme) -> iced_widget::container::Style + Clone + use<> {

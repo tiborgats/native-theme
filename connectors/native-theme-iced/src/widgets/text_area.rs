@@ -325,7 +325,9 @@ fn focused(tree: &Tree) -> bool {
 ///
 /// Escape is left to the area's parent, as Qt's text edits leave it: the
 /// area keeps the focus, its text, cursor and selection, and a
-/// [`super::Dialog`] round it closes at the first press.
+/// [`super::Dialog`] round it closes at the first press. Enter, Return and
+/// Shift+Return start a line; Ctrl+Enter is left to the parent too, a
+/// dialog that it accepts.
 ///
 /// An application's own highlighter and these colours exclude each other:
 /// with its own, the area is iced's `TextEditor` in
@@ -388,11 +390,17 @@ where
         // the key to their parent, a dialog that it closes, and keep the
         // focus, the text, the cursor and the selection (K264, measured on
         // Breeze 6.8.4, Qt 6.12.1). No binding takes the key, so iced
-        // passes it on.
+        // passes it on. iced's area also starts a line at Ctrl+Enter; Qt's
+        // passes Ctrl+keypad Enter on, and a dialog takes Ctrl+Return before
+        // it, to press its default button (K585).
         let editor = TextEditor::new(content)
             .key_binding(|press| {
-                text_editor::Binding::from_key_press(press)
-                    .filter(|binding| !matches!(binding, text_editor::Binding::Unfocus))
+                let ctrl = press.modifiers.control();
+                text_editor::Binding::from_key_press(press).filter(|binding| match binding {
+                    text_editor::Binding::Unfocus => false,
+                    text_editor::Binding::Enter => !ctrl,
+                    _ => true,
+                })
             })
             .style(move |theme, status| {
                 let own = style(theme, status);

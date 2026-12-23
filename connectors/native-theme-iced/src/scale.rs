@@ -4,17 +4,18 @@
 //! hands it in through [`window_scale`], which [`window_scale_changes`]
 //! tells it when to ask again.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::thread::LocalKey;
 
 use iced_core::layout::{self, Layout};
 use iced_core::widget::operation::Focusable;
 use iced_core::widget::{Id, Operation, Tree, tree};
 use iced_core::{
-    Clipboard, Element, Event, Length, Rectangle, Shell, Size, Theme, Vector, mouse, overlay,
-    renderer, window,
+    Clipboard, Element, Event, Length, Point, Rectangle, Shell, Size, Theme, Vector, keyboard,
+    mouse, overlay, renderer, window,
 };
 use iced_futures::Subscription;
+use native_theme::PopupPlacement;
 
 /// The scale drawn at where no [`window_scale`] states one: the spec's I1
 /// ("unwrapped, `None`, non-finite or not above 0: drawn as for scale 1").
@@ -33,6 +34,74 @@ thread_local! {
     /// Whether a [`window_scale`] round the widgets taking an event now
     /// leaves the focus with one of them ([`one_focus`]).
     static ONE_FOCUS: Cell<bool> = const { Cell::new(false) };
+    /// Whether a widget round which the innermost [`window_scale`] takes a
+    /// key press now held the keyboard focus before it ([`focus_held`]).
+    static FOCUS_HELD: Cell<Option<bool>> = const { Cell::new(None) };
+    /// Whether an overlay of a [`window_scale`]'s content takes an event
+    /// now ([`pass_by_menu`]).
+    static IN_OVERLAY: Cell<bool> = const { Cell::new(false) };
+    /// The key presses an open menu of a menu bar passed on past itself and
+    /// the window's widgets, oldest first ([`pass_by_menu`]).
+    static PASSED: RefCell<Vec<Event>> = const { RefCell::new(Vec::new()) };
+    /// The box of the KDE widget whose parts are being painted, where its
+    /// painter states one ([`with_widget`]).
+    static WIDGET: Cell<Option<Rectangle>> = const { Cell::new(None) };
+    /// Whether that box is an item view's row or cell ([`with_item`]).
+    static ITEM: Cell<bool> = const { Cell::new(false) };
+    /// The last scale [`device_scale`] was asked for and its decimal.
+    static DECIMAL: Cell<(f32, f64)> = const { Cell::new((1.0, 1.0)) };
+    /// Whether the frame being painted is a view's whose line lies in a
+    /// column of its own beside the view's child ([`with_frame_column`]).
+    static FRAME_COLUMN: Cell<bool> = const { Cell::new(false) };
+    /// Whether the part being painted is one Qt Quick's scene graph draws
+    /// ([`with_scene_graph`]).
+    static SCENE_GRAPH: Cell<bool> = const { Cell::new(false) };
+    /// The room the innermost [`window_scale`] laying out now is given, the
+    /// window's where it wraps the window's view ([`window_size`]).
+    static WINDOW: Cell<Option<Size>> = const { Cell::new(None) };
+    /// The device origin of the window's client area on the screen, as the
+    /// innermost [`window_scale_at`] states it ([`origin`]).
+    static ORIGIN: Cell<Option<Point>> = const { Cell::new(None) };
+}
+
+/// The room the innermost [`window_scale`] laying out its content or an
+/// overlay of it now is given: the window's logical size where it wraps the
+/// window's view, as the documentation of [`window_scale`] has it.
+pub(crate) fn window_size() -> Option<Size> {
+    WINDOW
+        .with(Cell::get)
+        .filter(|size| size.width.is_finite() && size.height.is_finite())
+}
+
+/// `draw` of a part Qt Quick's scene graph draws in KDE (a Kirigami item's
+/// background), restored after it as [`with_scale`] does: below scale 1 its
+/// line is a box's edge at s × its logical place, each physical pixel at the
+/// part of it the line covers, not Qt's 1 px pen, and nothing clips it to a
+/// widget's span (kde-more.md K269 (3), K412: the dialog's 1 px border one
+/// partial physical pixel at 0.75, #e7e8ea where it covers half of it, the
+/// fill from ceil(s (x + 1)) in 48 of 48 cases).
+pub(crate) fn with_scene_graph<R>(draw: impl FnOnce() -> R) -> R {
+    with(&WIDGET, None, || with(&SCENE_GRAPH, true, draw))
+}
+
+/// Whether a [`with_scene_graph`] holds now.
+pub(crate) fn scene_graph() -> bool {
+    SCENE_GRAPH.with(Cell::get)
+}
+
+/// `draw` of a frame whose per-side line lies in a column of its own,
+/// outside the view's child, restored after it as [`with_scale`] does:
+/// K167's page list, whose frame is its last logical column beside its
+/// viewport (probe G9, K452), so below scale 1 the line is cut to that
+/// column's device span. Every other per-side line is a pen line on its
+/// middle (K404: a header's bottom line on floor(s × 189.5)).
+pub(crate) fn with_frame_column<R>(draw: impl FnOnce() -> R) -> R {
+    with(&FRAME_COLUMN, true, draw)
+}
+
+/// Whether a [`with_frame_column`] holds now.
+pub(crate) fn frame_column() -> bool {
+    FRAME_COLUMN.with(Cell::get)
 }
 
 /// Whether a [`window_scale`] round the widget taking an event now takes
@@ -40,6 +109,56 @@ thread_local! {
 /// focus the widget took unheard would leave two widgets with it.
 pub(crate) fn keeps_one_focus() -> bool {
     ONE_FOCUS.with(Cell::get)
+}
+
+/// Whether a widget held iced's keyboard focus before the key press the
+/// widgets round which the innermost [`window_scale`] takes it now (iced's
+/// own text input among them): `None` where no [`window_scale`] wraps them
+/// or the event is no key press.
+pub(crate) fn focus_held() -> Option<bool> {
+    FOCUS_HELD.with(Cell::get)
+}
+
+/// Sends the key press `event`, which an open menu of a menu bar does not
+/// take, on past the menu to the window, a window's shortcut there taking
+/// it, as KDE's (core's `MnemonicAction::PassOn` from
+/// `fonts::mnemonic_in_open_menu`: K605, K682, its focused field staying
+/// empty): the menu leaves it uncaptured and the [`window_scale`] its
+/// overlay is of hands it to none of its widgets, so no focused field types
+/// it and no other widget takes it. False, sent nowhere, where the menu is
+/// no overlay of a [`window_scale`]'s content: the caller then uses it up.
+pub(crate) fn pass_by_menu(event: &Event) -> bool {
+    if !IN_OVERLAY.with(Cell::get) {
+        return false;
+    }
+    PASSED
+        .try_with(|passed| match passed.try_borrow_mut() {
+            Ok(mut passed) => {
+                passed.push(event.clone());
+                true
+            }
+            Err(_) => false,
+        })
+        .unwrap_or(false)
+}
+
+/// Whether an open menu passed the key press `event` on past the window's
+/// widgets ([`pass_by_menu`]), forgetting it and every press passed before
+/// it: iced hands a batch's events to the overlays before the widgets, in
+/// order, and each one the menu left uncaptured to the widgets.
+fn passed_by_menu(event: &Event) -> bool {
+    PASSED
+        .try_with(|passed| match passed.try_borrow_mut() {
+            Ok(mut passed) => match passed.iter().position(|held| held == event) {
+                Some(at) => {
+                    passed.drain(..=at);
+                    true
+                }
+                None => false,
+            },
+            Err(_) => false,
+        })
+        .unwrap_or(false)
 }
 
 /// The scale the innermost [`window_scale`] drawing or taking an event now
@@ -54,6 +173,145 @@ pub(crate) fn stated() -> Option<f32> {
 /// [`UNSTATED`].
 pub(crate) fn current() -> f32 {
     stated().unwrap_or(UNSTATED)
+}
+
+/// `scale` as the double the platform states it: the shortest decimal that
+/// gives back the `f32` (0.9, not 0.89999997615814209), which Qt holds as a
+/// double. A rule of whole device pixels taken from KDE needs it: floor(s ×
+/// c) by the `f32`'s own value lies a pixel low for 39 of the whole c below
+/// 400 at 0.9 (10, 20, 30, ...) and 32 at 0.7 (the ruling on scales below
+/// 1, part 2, section 2; K130's mark at 10 on 8 at 0.9, KDE 9).
+/// The decimal is worked out once for each scale in turn: the last one
+/// asked for is kept.
+pub(crate) fn device_scale(scale: f32) -> f64 {
+    let (kept, decimal) = DECIMAL.with(Cell::get);
+    if kept.to_bits() == scale.to_bits() {
+        return decimal;
+    }
+    let decimal = match scale.to_string().parse::<f64>() {
+        Ok(stated) => stated,
+        Err(_) => f64::from(scale),
+    };
+    DECIMAL.with(|cell| cell.set((scale, decimal)));
+    decimal
+}
+
+/// `draw` with `bounds` stated as the box of the KDE widget whose parts it
+/// paints, in the coordinates it draws in, restored after it as
+/// [`with_scale`] does: below scale 1 the part painter cuts a part's fill
+/// and its pen to that box's device span ([`on_span`]), as KDE clips a
+/// widget's painting, or an item view's cell's, to it (rule CHILD; K217,
+/// K413). A widget whose part fills its whole box states it; one whose
+/// part lies inside its box (a combo box's margin) states the box.
+pub(crate) fn with_widget<R>(bounds: Rectangle, draw: impl FnOnce() -> R) -> R {
+    with(&ITEM, false, || with(&WIDGET, Some(bounds), draw))
+}
+
+/// [`with_widget`] of an item view's row or cell, `bounds` its rect: a fill
+/// that reaches its side fills the device rows and columns of its span
+/// whole (probe Q6, K508).
+pub(crate) fn with_item<R>(bounds: Rectangle, draw: impl FnOnce() -> R) -> R {
+    with(&ITEM, true, || with(&WIDGET, Some(bounds), draw))
+}
+
+/// The box [`with_widget`] states now, where one does.
+pub(crate) fn widget() -> Option<Rectangle> {
+    WIDGET.with(Cell::get)
+}
+
+/// Whether the box [`widget`] gives is an item's ([`with_item`]).
+pub(crate) fn item() -> bool {
+    ITEM.with(Cell::get)
+}
+
+/// `bounds`, in the window less the scroll areas' move along y
+/// ([`scrolled`]), cut to its device span at `scale` below 1 ([`span`]) on
+/// both axes, the move put back: what KDE paints of a widget there, a
+/// child's painting clipped to it (rule CHILD). `bounds` itself at 1 and
+/// above, or where the scale is not finite and above 0.
+pub(crate) fn on_span(bounds: Rectangle, scale: f32) -> Rectangle {
+    if !(scale.is_finite() && scale > 0.0 && scale < 1.0) {
+        return bounds;
+    }
+    let moved = scrolled();
+    let s = device_scale(scale);
+    let (left, right) = span(bounds.x, bounds.width, scale);
+    let (top, bottom) = span(bounds.y - moved, bounds.height, scale);
+    let logical = |v: f64| (v / s) as f32;
+    let (x, y) = (logical(left), logical(top) + moved);
+    Rectangle {
+        x,
+        y,
+        width: (logical(right) - logical(left)).max(0.0),
+        height: (logical(bottom) - logical(top)).max(0.0),
+    }
+}
+
+/// `bounds`, a popup's (a drop-down's list, a menu), as the theme's
+/// `layout.popup_placement` lays a window of its own at `scale`. Under
+/// [`PopupPlacement::GlobalRounded`] (kde-breeze: kde-more.md K558, K559;
+/// rule WIN, the ruling on scales below 1, part 2, section 1; K132-cont:
+/// 150 wide is 113 device pixels at 0.75, 151 high 91 at 0.6 and 76 at
+/// 0.5; K558: 380 x 241 is 475 x 301 at 1.25): from the device pixel
+/// r(s × x) on, r(s × width) device pixels wide, the same along y,
+/// r(v) = floor(v + 0.5), s the stated decimal ([`device_scale`]); where a
+/// [`window_scale_at`] states the window's device origin W, the place is
+/// r(s × g) less W, g = r(W / s) + x the place on the screen as Qt holds
+/// it (K558: 24 of 24 placements at 0.75 and 1.25). A window is not
+/// scrolled. `bounds` itself where the theme states no placement, or where
+/// the scale is not finite and above 0.
+pub(crate) fn on_window(
+    bounds: Rectangle,
+    scale: f32,
+    placement: Option<PopupPlacement>,
+) -> Rectangle {
+    if !matches!(placement, Some(PopupPlacement::GlobalRounded))
+        || !(scale.is_finite() && scale > 0.0)
+    {
+        return bounds;
+    }
+    let s = device_scale(scale);
+    let r = |v: f64| (v + 0.5).floor();
+    let device = |v: f32| r(s * f64::from(v));
+    let on_screen = |v: f32, origin: f64| r(s * (r(origin / s) + f64::from(v))) - origin;
+    let (x, y) = match origin() {
+        Some((ox, oy)) => (on_screen(bounds.x, ox), on_screen(bounds.y, oy)),
+        None => (device(bounds.x), device(bounds.y)),
+    };
+    let logical = |v: f64| (v / s) as f32;
+    Rectangle {
+        x: logical(x),
+        y: logical(y),
+        width: logical(device(bounds.width)),
+        height: logical(device(bounds.height)),
+    }
+}
+
+/// The logical length of a window `length` long at `scale` below 1 as KDE
+/// lays it (rule WIN): r(r(s × `length`) / s), r(v) = floor(v + 0.5), s
+/// the stated decimal ([`device_scale`]), the size of a Kirigami window's
+/// overlay a dialog is placed in (kde-more.md K412: 801 is 802 at 0.6 and
+/// 0.5, 799 is 798 at 0.6 and 800 at 0.5); `length` itself at 1 and above,
+/// or where the scale is not finite and above 0.
+pub(crate) fn window_length(length: f32, scale: f32) -> f32 {
+    if !(scale.is_finite() && scale > 0.0 && scale < 1.0) {
+        return length;
+    }
+    let s = device_scale(scale);
+    let device = (s * f64::from(length) + 0.5).floor();
+    (device / s + 0.5).floor() as f32
+}
+
+/// A widget's device span along one axis at `scale` below 1, as KDE lays a
+/// child widget there (rule CHILD, the ruling on scales below 1, part 2,
+/// sections 1 and 4; probe P21f, 768 of 768 readings): from the device
+/// pixel r(s × `at`) to r(fma(s, `length`, s × `at`)), that end not in it,
+/// `at` and `length` logical from the window's origin, s the stated decimal
+/// ([`device_scale`]), halves away from zero.
+pub(crate) fn span(at: f32, length: f32, scale: f32) -> (f64, f64) {
+    let s = device_scale(scale);
+    let first = s * f64::from(at);
+    (first.round(), s.mul_add(f64::from(length), first).round())
 }
 
 /// `draw` with the scale `scale` stated, the one stated before restored
@@ -109,18 +367,30 @@ pub(crate) fn with<T: Copy + 'static, R>(
     value: T,
     draw: impl FnOnce() -> R,
 ) -> R {
-    /// Puts the value it holds back when dropped.
-    struct Restore<T: Copy + 'static>(&'static LocalKey<Cell<T>>, T);
-
-    impl<T: Copy + 'static> Drop for Restore<T> {
-        fn drop(&mut self) {
-            let _ = self.0.try_with(|cell| cell.set(self.1));
-        }
-    }
-
-    let _restore =
-        (cell.try_with(|cell| cell.replace(value)).ok()).map(|before| Restore(cell, before));
+    let _restore = set(cell, value);
     draw()
+}
+
+/// Puts the value it holds back in its cell when dropped.
+pub(crate) struct Restore<T: Copy + 'static>(&'static LocalKey<Cell<T>>, T);
+
+impl<T: Copy + 'static> Drop for Restore<T> {
+    fn drop(&mut self) {
+        let _ = self.0.try_with(|cell| cell.set(self.1));
+    }
+}
+
+/// `value` in `cell` until what this returns is dropped, the value before
+/// put back then; nothing where the thread's `cell` is already gone.
+fn set<T: Copy + 'static>(cell: &'static LocalKey<Cell<T>>, value: T) -> Option<Restore<T>> {
+    (cell.try_with(|cell| cell.replace(value)).ok()).map(|before| Restore(cell, before))
+}
+
+/// [`with_widget`] for the rest of a painter's `draw`: `bounds` stated as
+/// the widget's box until what this returns is dropped.
+#[must_use = "the box is stated only while what this returns is kept"]
+pub(crate) fn widget_drawn(bounds: Rectangle) -> Option<Restore<Option<Rectangle>>> {
+    set(&WIDGET, Some(bounds))
 }
 
 /// The windows whose scale may have changed, as an iced [`Subscription`]:
@@ -182,10 +452,66 @@ where
     Message: 'a,
     Renderer: iced_core::Renderer + 'a,
 {
+    window_scale_at(scale, None, content)
+}
+
+/// [`window_scale`] of a window whose client area's first device pixel on
+/// the screen is `origin`, in physical pixels, where the application knows
+/// it: below scale 1 a popup the connector lays (a drop-down's list, a
+/// menu) then lies at
+/// the device pixel r(s × g), r(v) = floor(v + 0.5), g its place on the
+/// screen in logical pixels from the window's held as Qt holds it,
+/// r(origin / s), as KDE places a popup on X11 (kde-more.md K558: 24 of 24
+/// placements), where with `origin` unknown it lies r(s × its offset) from
+/// the window's origin, a device pixel off KDE's where the two roundings
+/// differ. iced gives a window's outer position only (`window::position`,
+/// `window::Event::Moved`: winit's `outer_position`), the frame's under a
+/// window manager that decorates the window; the client's is that only
+/// where the window has no frame, as a window without decorations, and
+/// is that position times the window's scale factor
+/// (`window::scale_factor`) there. Under Wayland the compositor places a
+/// window and its popups and tells the client neither (K559): `None`.
+pub fn window_scale_at<'a, Message, Renderer>(
+    scale: Option<f32>,
+    origin: Option<Point>,
+    content: impl Into<Element<'a, Message, Theme, Renderer>>,
+) -> Element<'a, Message, Theme, Renderer>
+where
+    Message: 'a,
+    Renderer: iced_core::Renderer + 'a,
+{
     Element::new(WindowScale {
-        scale,
+        scale: Stated { scale, origin },
         content: content.into(),
     })
+}
+
+/// What a [`window_scale_at`] states: the window's scale and its client
+/// area's device origin on the screen.
+#[derive(Clone, Copy, Debug)]
+struct Stated {
+    scale: Option<f32>,
+    origin: Option<Point>,
+}
+
+/// `draw` with `stated` stated, as [`with_scale`] states the scale.
+fn with_stated<R>(stated: Stated, draw: impl FnOnce() -> R) -> R {
+    with(&ORIGIN, stated.origin, || with_scale(stated.scale, draw))
+}
+
+/// The device pixel the client area of the window being laid out, drawn or
+/// taking an event now starts at on the screen, where its
+/// [`window_scale_at`] states one, finite and rounded to whole pixels.
+fn origin() -> Option<(f64, f64)> {
+    ORIGIN
+        .with(Cell::get)
+        .filter(|at| at.x.is_finite() && at.y.is_finite())
+        .map(|at| {
+            (
+                (f64::from(at.x) + 0.5).floor(),
+                (f64::from(at.y) + 0.5).floor(),
+            )
+        })
 }
 
 /// Whether each widget that can hold the keyboard focus holds it, in the
@@ -255,7 +581,7 @@ fn one_focus<W>(
 
 /// The widget [`window_scale`] returns.
 struct WindowScale<'a, Message, Renderer> {
-    scale: Option<f32>,
+    scale: Stated,
     content: Element<'a, Message, Theme, Renderer>,
 }
 
@@ -294,8 +620,10 @@ where
         renderer: &Renderer,
         limits: &layout::Limits,
     ) -> layout::Node {
-        with_scale(self.scale, || {
-            self.content.as_widget_mut().layout(tree, renderer, limits)
+        with(&WINDOW, Some(limits.max()), || {
+            with_stated(self.scale, || {
+                self.content.as_widget_mut().layout(tree, renderer, limits)
+            })
         })
     }
 
@@ -309,7 +637,7 @@ where
         cursor: mouse::Cursor,
         viewport: &Rectangle,
     ) {
-        with_scale(self.scale, || {
+        with_stated(self.scale, || {
             self.content
                 .as_widget()
                 .draw(tree, renderer, theme, style, layout, cursor, viewport);
@@ -340,6 +668,18 @@ where
         viewport: &Rectangle,
     ) {
         let scale = self.scale;
+        let key = matches!(event, Event::Keyboard(keyboard::Event::KeyPressed { .. }));
+        if key && passed_by_menu(event) {
+            return;
+        }
+        let held = key.then(|| {
+            let mut focused = Focused::default();
+            self.content
+                .as_widget_mut()
+                .operate(tree, layout, renderer, &mut focused);
+            focused.0.contains(&true)
+        });
+        let _held = set(&FOCUS_HELD, held);
         let mut content = (&mut self.content, tree);
         let left = one_focus(
             &mut content,
@@ -350,7 +690,7 @@ where
                     .operate(tree, layout, renderer, operation);
             },
             |(content, tree)| {
-                with_scale(scale, || {
+                with_stated(scale, || {
                     content.as_widget_mut().update(
                         tree, event, layout, cursor, renderer, clipboard, shell, viewport,
                     );
@@ -393,7 +733,7 @@ where
 
 /// `content`, an overlay, drawn with `scale` stated.
 fn scaled<'a, Message, Renderer>(
-    scale: Option<f32>,
+    scale: Stated,
     content: overlay::Element<'a, Message, Theme, Renderer>,
 ) -> overlay::Element<'a, Message, Theme, Renderer>
 where
@@ -405,7 +745,7 @@ where
 
 /// An overlay of [`window_scale`]'s content.
 struct ScaledOverlay<'a, Message, Renderer> {
-    scale: Option<f32>,
+    scale: Stated,
     content: overlay::Element<'a, Message, Theme, Renderer>,
 }
 
@@ -415,8 +755,10 @@ where
     Renderer: iced_core::Renderer,
 {
     fn layout(&mut self, renderer: &Renderer, bounds: Size) -> layout::Node {
-        with_scale(self.scale, || {
-            self.content.as_overlay_mut().layout(renderer, bounds)
+        with(&WINDOW, Some(bounds), || {
+            with_stated(self.scale, || {
+                self.content.as_overlay_mut().layout(renderer, bounds)
+            })
         })
     }
 
@@ -428,7 +770,7 @@ where
         layout: Layout<'_>,
         cursor: mouse::Cursor,
     ) {
-        with_scale(self.scale, || {
+        with_stated(self.scale, || {
             self.content
                 .as_overlay()
                 .draw(renderer, theme, style, layout, cursor);
@@ -460,10 +802,12 @@ where
                     .operate(layout, renderer, operation);
             },
             |content| {
-                with_scale(scale, || {
-                    content
-                        .as_overlay_mut()
-                        .update(event, layout, cursor, renderer, clipboard, shell);
+                with(&IN_OVERLAY, true, || {
+                    with_stated(scale, || {
+                        content
+                            .as_overlay_mut()
+                            .update(event, layout, cursor, renderer, clipboard, shell);
+                    });
                 });
             },
         );
@@ -552,5 +896,125 @@ mod tests {
         let _ = element.as_widget_mut().layout(&mut tree, &(), &limits);
         assert_eq!(seen.get(), Some(1.25));
         assert_eq!(stated(), None);
+    }
+
+    /// K558 (X11, no window manager, 0.75): beside a window at the device
+    /// pixel (76, 50), held by Qt at (101, 67), a combo box's popup 10 from
+    /// the window's left lies on device column 83, 7 from the window's
+    /// (r(0.75 × 111)), not 8 (r(0.75 × 10)); beside one at (78, 49), held
+    /// at (104, 65), a button's menu 82 down lies on row 110, 61 down
+    /// (r(0.75 × 147)), not 62. Where no origin is stated it lies r(s × its
+    /// offset) on. At 1.25 beside a window at (128, 83), held at (102, 66),
+    /// the combo box's popup lies on device column 140, 12 in (r(1.25 ×
+    /// 112)), not 13 (r(1.25 × 10)), and the button's menu on row 185, 102
+    /// down, a popup of 380 x 241 is 475 x 301 (K558); at 1 a fractional
+    /// place is rounded. All under kde-breeze's
+    /// `PopupPlacement::GlobalRounded`.
+    #[test]
+    fn a_popup_lies_where_kdes_does_beside_a_window_at_a_stated_origin() {
+        let scale = 0.75_f32;
+        let at = |origin: Option<Point>, bounds: Rectangle, scale: f32| {
+            with(&ORIGIN, origin, || {
+                on_window(bounds, scale, Some(PopupPlacement::GlobalRounded))
+            })
+        };
+        let combo = Rectangle::new(Point::new(10.0, 42.0), Size::new(87.0, 124.0));
+        let button = Rectangle::new(Point::new(10.0, 82.0), Size::new(87.0, 124.0));
+        let device = |v: f32| (v * scale).round();
+        let placed = at(Some(Point::new(76.0, 50.0)), combo, scale);
+        assert_eq!(device(placed.x), 7.0);
+        let placed = at(Some(Point::new(78.0, 49.0)), button, scale);
+        assert_eq!(device(placed.y), 61.0);
+        assert_eq!(device(placed.height), 93.0, "r(0.75 × 124)");
+        assert_eq!(device(at(None, combo, scale).x), 8.0);
+        assert_eq!(device(at(None, button, scale).y), 62.0);
+        let large = 1.25_f32;
+        let device = |v: f32| (v * large).round();
+        let combo = Rectangle::new(Point::new(10.0, 42.0), Size::new(380.0, 241.0));
+        let placed = at(Some(Point::new(128.0, 83.0)), combo, large);
+        assert_eq!(device(placed.x), 12.0, "K558 B128,83: X 140");
+        assert_eq!(device(at(None, combo, large).x), 13.0, "r(1.25 × 10)");
+        assert_eq!(
+            (device(placed.width), device(placed.height)),
+            (475.0, 301.0),
+            "K558: 380 x 241 at 1.25"
+        );
+        let placed = at(Some(Point::new(128.0, 83.0)), button, large);
+        assert_eq!(device(placed.y), 102.0, "K558 B128,83: button row 185");
+        let fraction = Rectangle::new(Point::new(10.4, 42.6), Size::new(87.0, 124.0));
+        let placed = at(None, fraction, 1.0);
+        assert_eq!((placed.x, placed.y), (10.0, 43.0), "at 1: rounded");
+        assert_eq!(origin(), None);
+    }
+
+    /// A theme that states no popup placement (every preset but
+    /// kde-breeze) leaves a popup where iced lays it, at every scale and
+    /// with an origin stated: no KDE rounding under another platform.
+    #[test]
+    fn a_popup_is_iced_s_where_the_theme_states_no_placement() {
+        let r = native_theme::Theme::preset(native_theme::Preset::Adwaita)
+            .resolve(&native_theme::ThemeContext::light());
+        assert_eq!(r.layout.popup_placement, None);
+        let kde = native_theme::Theme::preset(native_theme::Preset::KdeBreeze)
+            .resolve(&native_theme::ThemeContext::light());
+        assert_eq!(
+            kde.layout.popup_placement,
+            Some(PopupPlacement::GlobalRounded)
+        );
+        let bounds = Rectangle::new(Point::new(10.4, 42.6), Size::new(87.3, 124.0));
+        for scale in [0.75_f32, 1.0, 1.25] {
+            for origin in [None, Some(Point::new(76.0, 50.0))] {
+                let placed = with(&ORIGIN, origin, || {
+                    on_window(bounds, scale, r.layout.popup_placement)
+                });
+                assert_eq!(placed, bounds, "{scale}, {origin:?}");
+            }
+        }
+    }
+
+    /// A widget inside a [`window_scale_at`] is laid out with its origin
+    /// stated, rounded to whole device pixels, which is no longer stated
+    /// after it.
+    #[test]
+    fn a_window_scale_at_states_its_origin() {
+        struct Origin(Rc<Cell<Option<(f64, f64)>>>);
+        impl<Message, Renderer> iced_core::Widget<Message, Theme, Renderer> for Origin
+        where
+            Renderer: iced_core::Renderer,
+        {
+            fn size(&self) -> Size<Length> {
+                Size::new(Length::Shrink, Length::Shrink)
+            }
+
+            fn layout(
+                &mut self,
+                _tree: &mut Tree,
+                _renderer: &Renderer,
+                _limits: &layout::Limits,
+            ) -> layout::Node {
+                self.0.set(origin());
+                layout::Node::new(Size::ZERO)
+            }
+
+            fn draw(
+                &self,
+                _tree: &Tree,
+                _renderer: &mut Renderer,
+                _theme: &Theme,
+                _style: &renderer::Style,
+                _layout: Layout<'_>,
+                _cursor: mouse::Cursor,
+                _viewport: &Rectangle,
+            ) {
+            }
+        }
+        let seen = Rc::new(Cell::new(None));
+        let probe: Element<'_, (), Theme, ()> = Element::new(Origin(Rc::clone(&seen)));
+        let mut element = window_scale_at(Some(0.75), Some(Point::new(76.2, 49.8)), probe);
+        let mut tree = Tree::new(&element);
+        let limits = layout::Limits::new(Size::ZERO, Size::new(10.0, 10.0));
+        let _ = element.as_widget_mut().layout(&mut tree, &(), &limits);
+        assert_eq!(seen.get(), Some((76.0, 50.0)));
+        assert_eq!(origin(), None);
     }
 }

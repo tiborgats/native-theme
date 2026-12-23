@@ -3820,6 +3820,48 @@ and many have since drifted, as the archive's [README](README.md) warns.
 
 ### Closed items from Limits: several crates (rows of limits.md without an id)
 
+- [x] [error 0.8.3] (limits, 2026-12-23: Below scale 1 a dialog's panel lies at its logical place and size)
+      native-theme-iced src/widgets/dialog.rs, the panel: Below scale 1 a dialog's panel lies at its logical
+      place and size, not as KDE lays a window. KDE's dialog is a window of its own: by rule WIN its device box
+      starts at r(s × X) and is r(s × L) device pixels wide and high, the window's logical size r(r(s L) / s),
+      the panel at Math.round((parent − dialog) / 2), its fill from ceil(s (x + 1)), ceil(s (y + 1)) (K269
+      (3), P21f's 48 cases). The drop-down's list is laid by WIN (`scale::on_window`). Crate: iced; size M;
+      checked: the ruling on scales below 1, part 2, sections 1 and 3 (WIN for overlays: build); K269 (3);
+      release in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed in 67d8927eb:* below scale 1 the dialog stands in the window's overlay, the
+      window's logical size as KDE lays a window, r(r(s v) / s), at Math.round((overlay − panel) / 2), drawn
+      at s × that place, its border as Qt Quick draws a rectangle's (the line's area over each pixel), so its
+      fill starts on ceil(s (x + 1)), ceil(s (y + 1)) as K412's 48 cases; the test
+      `below_one_the_panel_stands_in_the_overlay_as_kirigamis` (0.75, 0.6, 0.5; K269 (3)'s #dadddf, #e7e8ea,
+      #f3f4f4). Kirigami's dialog is an item of the overlay, not a window of its own: WIN laid on its box
+      would put the fill a device pixel off at 0.5 (x 305: 154 against 153), so WIN is the overlay's alone.
+- [x] [measure 0.8.3] (limits, 2026-12-23: A list's, a table's and a drop-down's row taller than the view is
+      scrolled to its bottom) iced `Reveal`: probe Q6 read only KDE's page list, which scrolls a row taller
+      than its view to the row's top (KQ-6.7, KQ-6.8), as the side bar does; a `QListView`'s, a
+      `QTableView`'s and a combo box's popup's taller row was not read, and the connector kept scrolling
+      them by the least, a taller row to its bottom. Crate: iced; size S; checked: probe Q6, review 31 S2.
+      Run: a list, a table and a combo box's popup each with a row taller than the view, the row made
+      current by a key from above and from below, light, scale 1; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, measured by probe Q10 and fixed in 537d2bf5e:* KDE's list, table and combo box's
+      popup show a row taller than the view with its top at the view's top, from above, from below and
+      where it covers the view, per item and per pixel (KQ-10.4); the connector does so in every view, the
+      test `a_row_taller_than_the_view_is_shown_from_its_top`.
+
+- [x] [measure 0.8.3] (limits, design run 6: The calendar is measured at scale 1 only) style.rs,
+      `TextStyle::centre_baseline`; widgets/calendar.rs: The calendar is measured at scale 1 only, the
+      baseline rule at other scales on one control. K187's sizes and places are not measured at other scales
+      (all sizes logical); from right to left its places and keys are (K235). K188's formula is measured at
+      scales 1, 1.25 and 2 on a plain combo box (K240). Crate: native-theme, connectors; size S; checked:
+      K187, K188: `kde-measure/design-run-6/` holds scale 1 only, left to right; release in the sorting:
+      0.8.3. Since: kde-more.md K327 (51a324c7c) confirms K242's sizes and baselines at 1.25, 1.5 and 2 and
+      right to left at 1 and 2; right to left at 1.25 and 1.5 is not measured (K327's verdict).
+  *Closed 2026-12-23, nothing wrong:* K357 (probe P11) measured the rest, right to left at 1.25 and 1.5,
+      light and dark: every part mirrors (x' = 284 - x - w logical, the arrows' icons swapped), the line and
+      the names' ground end at device column 353 (1.25) and 424 (1.5) both ways as K334's rule gives, and 7
+      of 7 baselines sit on K242's 23-high rule both ways; probe Q2 (KQ-2.3) repeated it byte for byte. The
+      calendar's sizes, places and baselines are now measured at every scale named and both ways, the same
+      logical ones as at 1. The row is class F.
+
 - [x] [measure 0.8.3] (limits, design run 15: With no current item a table's Tab) gpui's tables and lists, keys with no
       current item, and a right press: With no current item Tab, Control and Tab, and Control with Left or
       Right make the first cell current (Control and Tab in a table that selects cells, and Control with Left
@@ -4994,3 +5036,136 @@ platform (`native-theme/src/watch/`).
       added. Test `below_one_the_names_row_lays_kdes_cells`: 692 readings, 260,326 columns (before 638 and
       250,024); with the edge model 31 columns wrong. What is left: limits.md's class M row of the scales and
       the rows' heights below 1 the probes did not read.
+
+- [x] [error 0.8.3] (limits, 2026-12-23: Below scale 1 a list row's hover box and a list's focus rect are
+      cut to the row's span) native-theme-iced src/paint.rs, `pen_ring`: Below scale 1 a list row's hover box
+      and a list's focus rect are cut to the row's span, not to the item's rect. Probe G9 recorded what KDE
+      draws: each frame at a fixed logical place, its pen and fill cut by the painter's clip snapped to device
+      pixels. A row's hover box (KG-9.2, K310) is cut to the item's rect, from the box's left edge to the
+      viewport's right, where the connector cuts it to the row's whole width: at 0.9 the pixel left of the box
+      shows the pen KDE leaves out. The focus rect (KG-9.1, K267) is cut to the item's rect less 1; its light
+      pen is Base, so it shows only dark. K167's side line (KG-9.3) is drawn as KDE does; K316 is Qt Quick's,
+      which the connector does not follow (its combo box is K254's). Crate: iced; size S; checked: probe G9,
+      `out_g9_fit.txt` (KG-9.1, KG-9.2); P21c's `out_p21c_frames.txt` (K391); release in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (f15f8edd4):* a list's and a side bar's row highlight (K310's hover box) and
+      focus rect (K267) are cut below scale 1 to the item's rect less 1 on each side, snapped, as KDE's
+      `QListView` clips them (KG-9.1, KG-9.2); a table's cells keep the cell's rect (KG-8.1). Test
+      `below_one_a_rows_hover_box_is_cut_to_the_row_less_one`.
+
+- [x] [measure 0.8.3] (limits, 2026-12-23: A side bar's right or middle press acts as a list's) iced's
+      `SideBar`: A side bar's right or middle press acts as a list's: it chooses the row and gives the focus,
+      not kept from what is round the bar (K293, K300, measured on a list); KDE's page list's right and middle
+      presses no K row records. Crate: iced; size S; checked: the review of iced round 24, S2; test
+      `the_right_and_middle_buttons_press_as_a_lists`. Run: K278's page list, a right and a middle press on an
+      item and under the items; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (318cf1084):* measured by probe Q1 (KQ-1.4): KDE's page list's right and middle
+      presses act as the left one on a row, and under the rows take the focus and keep the current row; the
+      side bar does so (test `the_right_and_middle_buttons_press_as_a_lists`, on a row and under the rows).
+
+- [x] [measure 0.8.3] (limits, 2026-12-23: A list with a row current leaves Left and Right to what is round
+      it) iced's `List`: K293 and K349 measured Left and Right, with Control and without, on a list with no
+      item current; with an item current no K row records what they do. Crate: iced; size S; checked: test
+      `from_no_current_row_left_and_right_choose_the_first`. Run: K293's list with row 1 current, Left, Right,
+      Ctrl+Left and Ctrl+Right; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (318cf1084):* measured by probe Q1 (KQ-1.5): with a row current Left, Right and
+      their Control forms change nothing and the list keeps the focus; the list now keeps them (test
+      `from_no_current_row_left_and_right_choose_the_first`).
+
+- [x] [measure 0.8.3] (limits, 2026-12-23: A side bar leaves Page Up and Page Down to what is round it)
+      iced's `SideBar`: K278 measured the page list's focus, Tab, Ctrl+Space and Ctrl+click, not its page
+      keys; the side bar answers Up, Down, Home and End alone. Crate: iced; size S; checked: `key_target`.
+      Run: K278's page list of more items than it shows, Page Up and Page Down; release in the sorting:
+      0.8.3.
+  *Closed 2026-12-23, fixed (318cf1084):* measured by probe Q1 (KQ-1.6): KDE's page list moves its page by
+      the whole rows it shows less one, Control changing nothing; the side bar now does so (test
+      `page_keys_move_by_the_whole_rows_shown_less_one`).
+
+- [x] [measure 0.8.3] (limits, 2026-12-23: Every theme that states the double-click interval gets Qt's 5 px
+      double-click distance and its 100 ms past the interval) iced `rows.rs`: the 5 px (K505) and the
+      100 ms (K503) are Qt's, stated by no theme; the wait comes from core's
+      `UiTimings::row_reveal_wait_ms` (core round 29), the distance from the connector's constant until core
+      round 30's accessor; both apply wherever `timings.double_click_ms` is stated, of the presets kde-breeze
+      alone. The 5 px count along each axis, in logical pixels (probe Q10, K541, K542; built
+      537d2bf5e). None of the five kdeglobals keys probe Q8 tried changes the 5 px (K522), nor the four
+      `kcminputrc` keys probe Q10 tried; `QT_DBL_CLICK_DIST` does (K543). Not measured: other platforms'
+      distance and wait. Crate: iced; size S; checked: probe Q6, probe Q8, probe Q10, review 31 S3, review 32
+      S2. Run: the double-click distance and the wait on the other platforms; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed:* the distance is the theme's `timings.double_click_distance_px` (core round 30),
+      kde-breeze's 5, per axis in logical pixels, iced's own click's where a theme states none; the wait is
+      `row_reveal_wait_ms`; the row is D (test `the_double_click_distance_is_the_themes`).
+
+- [x] [error 0.8.3] (limits, 2026-12-23: Under kde-breeze a hovered Primary button's fill is the toolkit's own)
+      native-theme src/presets/kde.rs, the Primary button's rule: the rule states the fill at rest and means
+      it to stay in every state but the disabled one, but states none on HOVER, so `from_state` reports the
+      hovered fill unstated and iced draws its own accent, #008fd2, where the theme's fill is #3daee9.
+      Fix in core: kde-breeze rules for `variant=Primary` on HOVER, and on PRESSED where the plain PRESSED
+      rule's fill wins (check what `from_state` reports there). Crate: native-theme; size S; checked: iced
+      round 32, B4; review 32, S3; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (core rounds 30 to 34, merged at 2dd215ea5):* kde-breeze states the Primary
+      fill on HOVER and PRESSED; iced paints it (test `kde_breezes_primary_button_keeps_its_fill_hovered_and_pressed`);
+      the row is D.
+
+- [x] [measure 0.8.3] (limits, 2026-12-23: Below scale 1 Qt's antialiased pen covers a pixel as model T's
+      band does) native-theme-iced src/paint.rs, `pen_ring`: T is 1 to 1.8 steps from Qt's pen (K388); at
+      K162's left edge under kde-breeze dark at 0.8 it gives blue 176.1 where KDE draws 173 and Qt's own pen
+      in P21c's emulation 0 off, so that test holds 4 steps there. Clean room: Qt's antialiased pen coverage,
+      then that edge's pixel by it. Crate: iced; size S; checked: P21c (K388, K390); the test
+      `a_dark_frame_below_a_pixel_is_qts_antialiased_pen`; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed:* `pen_ring` lays core's `qt_pen_path` passes (the ruling on probe G1's pen, P1);
+      K162 dark at 0.8 is 2 steps off, every frame test edge within 3; the row is D.
+
+- [x] [error 0.8.3] (limits, 2026-12-23: A frame's 1 px line lies 0.5 inside its edge where Breeze's frame pen lies 0.5005 inside)
+      native-theme-iced src/paint.rs, `qt_line`, and native-theme's kde-breeze preset: Breeze draws a frame's
+      outline with `PenWidth::Frame` 1.001, its centre 0.5005 inside the edge; kde-breeze states it 1 px, so
+      the connector hands core's thin drawer a centre 0.5 inside, and below 1 a right or bottom edge moves to
+      the next 1/64 step (K266's bottom at 0.75: row 26 23 of 255 where KDE's is 26; K328's right 3 steps,
+      K162's right 2). With Breeze's pen the connector draws KDE's pixels (test
+      `breezes_frame_pen_is_drawn_where_qt_draws_it`). Closed when core states 1.001 for the frames' outlines
+      (core round 38 did so for the tab's line, the slider's thumb, the progress border, the grooves and the
+      arrows; the outlines wait for a design ruling) and the frame tests run with 1.001, `frame_steps` at T's
+      figures or better. Crate: iced, native-theme; size S; checked: P21c (K388, K390); review 36 M1; release
+      in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (core round 39, merged at 9ddba2321; iced round 39):* kde-breeze records each
+      frame's pen and path (`PartStyle::stroke_inset`, probe FP: `list.container` 1 at 0.5005, `button.body` and
+      `toolbar.button` 1.001 at 0.5015) and iced lays the pen there; the frame tests run at the recorded pens,
+      every edge within 1 step but D42 dark left at 0.8 (2), K266's row 26 at 0.75 KDE's 17 steps, K328's
+      right KDE's red (test `breezes_frame_pen_is_drawn_where_qt_draws_it`); the row is D.
+
+- [x] [error 0.8.3] (limits, 2026-12-23: A mnemonic's line lies where iced's own underline lies, one row)
+      native-theme-iced `widgets::menu`, `TextLook::underline`: Qt draws the line with a 1.0 pen at the
+      baseline + 2.5 under Noto Sans (+ 1.5 under DejaVu Sans), antialiased under a title (two rows, K612),
+      not under an entry (one row, K613) (K639, K640); the model states no place, pen or antialiasing for it,
+      so the connector draws one solid row where iced's `Span::underline` lies. Crate: native-theme, iced; size
+      S; checked: probe Q19 (K639, K640), K597, K612, K613; the test `the_line_follows_the_mode_and_alt`;
+      release in the sorting: 0.8.3 (the underline datum, core's, then the lanes').
+  *Closed 2026-12-23, fixed (core round 40, merged at 01e1d67c6; iced round 39):* the connector draws the line
+      core's `fonts::qt_mnemonic_line` gives in the marked piece's own face where a `window_scale` states the
+      scale and the style its `centre_baseline` (tests `the_line_lies_where_kdes_qt_lays_it`,
+      `a_fallback_faces_line_lies_by_its_own_figures`); the row is D; an entry's label a row low against K613
+      is a row of its own.
+
+- [x] [error 0.8.3] (limits, 2026-12-23: An entry's letters stand a row lower in the 29 px entry than KDE's)
+      native-theme-iced `widgets::menu`, an entry's label: under kde-breeze, Noto Sans 10, scale 1, `&New`'s
+      ink starts on row 11 of its entry where K613 records KDE's on row 10, and its mnemonic's line, laid on
+      the label's baseline, on row 22 where KDE's is 21 (rows 43 and 44 against 42 and 43 at 2); the line lies
+      11 rows under the ink's first as KDE's, so the label's baseline in the entry differs. Trace the entry's
+      place of its label (its middle, `menu.item_label`'s `centre_baseline`) against K613's entry rect. Crate:
+      iced; size S; checked: the test `the_line_lies_where_kdes_qt_lays_it` (iced round 39) against K613;
+      release in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (iced round 40, 056ce09b3):* an entry's text line is centred between its paddings by
+      whole pixels, the odd pixel above it (K181), its baseline the line's top plus half the line plus
+      `centre_baseline` cut to 1/64 px (K188, QU's entry baselines); `&New`'s ink from row 10, its line on row 21
+      (42 and 43 at 2), as K613's (test `the_line_lies_where_kdes_qt_lays_it`); the row is D.
+
+- [x] [error 0.8.3] (limits, 2026-12-23: Above scale 1 a popup (a drop-down's list, a menu) lies where iced puts it, not on KDE's device pixel)
+      native-theme-iced `scale::on_window`: K558 measured KDE's X11 popups at 1.25 too, placed at r(s × g) (g the
+      whole-number place on the screen, the window held at r(W / s)) and sized r(s × size); the connector applies
+      rule WIN below scale 1 only, so at 1.25 iced lays a popup at s × its logical place, a pixel off KDE's where
+      the roundings differ (B127,84 button y 186; B128,83 combo and button x 140, y 185). Decide whether rule WIN
+      holds above 1 and apply it (the place where `window_scale_at` states the origin follows from K558). Crate:
+      iced; size S; checked: K558 (`out_q13_place_p_light_x1.25.txt`); release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (iced round 40, c75b99d85):* under a theme whose `layout.popup_placement` is
+      `GlobalRounded` (kde-breeze, core round 41) `on_window` places and sizes a popup on KDE's device pixels at
+      every scale (K558 at 1.25: B128,83 combo x 140, button y 185); other themes keep iced's place (tests
+      `a_popup_lies_where_kdes_does_beside_a_window_at_a_stated_origin`,
+      `a_popup_is_iced_s_where_the_theme_states_no_placement`); the row is D.

@@ -200,6 +200,14 @@ impl<'a> Window<'a> {
         }
     }
 
+    /// Two frames a minute apart, from now on: a press before them makes no
+    /// double click with the next one (`rows::Current::double_candidate`).
+    pub(crate) fn a_while_later(&mut self) {
+        let now = Instant::now();
+        let _ = self.redraw_at(now);
+        let _ = self.redraw_at(now + Duration::from_secs(60));
+    }
+
     pub(crate) fn redraw_at(&mut self, now: Instant) -> Handled {
         self.frame(now, mouse::Cursor::Unavailable)
     }
@@ -235,7 +243,24 @@ impl<'a> Window<'a> {
             (self.size.width * scale).round() as u32,
             (self.size.height * scale).round() as u32,
         );
-        self.renderer.screenshot(physical, scale, Color::WHITE)
+        // iced_tiny_skia 0.14.1's `screenshot` draws only the damage
+        // `Rectangle::with_size` of the physical size, which it takes as
+        // logical: below scale 1 a corner of the window. A shot as many
+        // physical pixels as the window has logical ones covers it all, cut
+        // back to the window's.
+        let full = Size::new(
+            physical.width.max(self.size.width.ceil() as u32),
+            physical.height.max(self.size.height.ceil() as u32),
+        );
+        let shot = self.renderer.screenshot(full, scale, Color::WHITE);
+        if full == physical {
+            return shot;
+        }
+        let (stride, width) = (full.width as usize * 4, physical.width as usize * 4);
+        shot.chunks(stride)
+            .take(physical.height as usize)
+            .flat_map(|row| row.iter().take(width).copied())
+            .collect()
     }
 
     /// The pixel at `(x, y)` physical of `shot`, red, green and blue.
@@ -819,6 +844,57 @@ fn click_lands_on_letter_after_scrolling() -> TestResult {
         window.operate(&mut text_operation::move_cursor_to_end(widget::Id::new(ID)));
         // Clicks this close are a double click to iced: wait one out.
         std::thread::sleep(Duration::from_millis(400));
+    }
+    Ok(())
+}
+
+/// The fill's end under the field's opaque line (round 28, item 3, by the
+/// ruling on the fill's end; kde-more.md K215): kde-breeze lays
+/// `input.field`'s line at the centre line, and a TextField's box, its fill
+/// and line, is the box [`crate::part_box`] draws for `input.field` at the
+/// same state on the same bounds, at rest, hovered, with the focus, with
+/// the focus and hovered, and disabled, in both schemes; the fill ends at
+/// the line's centre, its stated `stroke_inset` inside the box (probe FP:
+/// 0.5005, K215).
+#[test]
+fn a_fields_fill_ends_where_its_parts_line_lies() -> TestResult {
+    use crate::paint::tests::Recorder;
+    let bounds = Rectangle::new(Point::new(10.0, 10.0), Size::new(150.0, 30.0));
+    let painted = |look: &Look| {
+        let mut recorder = Recorder::default();
+        paint_part(&mut recorder, bounds, look);
+        recorder.0
+    };
+    for context in [ThemeContext::light(), ThemeContext::dark()] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&context);
+        let field: TextField<'_, (), iced::Renderer> = TextField::new(&r, "", "")?;
+        for (state, home) in BOX_STATES {
+            let at = format!("{:?} {state:?}", context.scheme);
+            let part = r.input.field(state);
+            assert_eq!(line_align_of(&part, home)?, LineAlign::Center, "{at}");
+            let ours = box_look(
+                &field.style,
+                &field.fades,
+                &field.aligns,
+                &Theme::Light,
+                &Fades::default(),
+                state,
+            );
+            let theirs = Look::of(&part, "input.field(..)", None)?;
+            let quads = painted(&ours);
+            assert_eq!(quads, painted(&theirs), "{at}");
+            let fill = quads
+                .iter()
+                .find(|(quad, _)| quad.border.width == 0.0)
+                .ok_or("no fill")?;
+            let line = quads
+                .iter()
+                .find(|(quad, _)| quad.border.width > 0.0)
+                .ok_or("no line")?;
+            let inset = part.stroke_inset.unwrap_or(line.0.border.width / 2.0);
+            assert_eq!(part.stroke_inset, Some(0.5005), "{at}: probe FP's path");
+            assert_eq!(fill.0.bounds.x, bounds.x + inset, "{at}");
+        }
     }
     Ok(())
 }

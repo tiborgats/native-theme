@@ -319,14 +319,79 @@ pub(crate) fn paint_row<Renderer: iced_core::Renderer>(
     inner_radius: f32,
     look: &RowLook,
 ) {
+    paint_row_in(renderer, (row, row, false), view, frame, inner_radius, look);
+}
+
+/// [`paint_row`] of a table's cell or the rest of its row, `row` its rect:
+/// below scale 1 a fill that reaches the cell's side fills the device rows
+/// and columns of its span whole, as each device row of a row's fill is
+/// wholly one row's (probe Q6, K508; [`crate::scale::with_item`]).
+pub(crate) fn paint_cell<Renderer: iced_core::Renderer>(
+    renderer: &mut Renderer,
+    row: Rectangle,
+    view: Rectangle,
+    frame: Rectangle,
+    inner_radius: f32,
+    look: &RowLook,
+) {
+    paint_row_in(renderer, (row, row, true), view, frame, inner_radius, look);
+}
+
+/// [`paint_row`] of a list's or a side bar's item in `look`, or in `focus`
+/// where given (the item's focus frame), its painting cut below scale 1 to
+/// the item inset by the margins of `look`, the row's own highlight
+/// ([`RowLook::highlight_box`]), on the sides it states them:
+/// KDE's `QListView` clips there to the item's rect less 1 on each side,
+/// snapped to device pixels (probe G9, K450: K267's focus rectangle;
+/// K451: K310's hover box), which is kde-breeze's highlight box, its
+/// margin 1 on every side (kde-more.md K150, kde.md U37); a theme whose
+/// highlight states no margin is cut to the item's rect. A table clips a
+/// cell's to the cell's rect (K449).
+pub(crate) fn paint_list_row<Renderer: iced_core::Renderer>(
+    renderer: &mut Renderer,
+    row: Rectangle,
+    view: Rectangle,
+    frame: Rectangle,
+    inner_radius: f32,
+    (look, focus): (&RowLook, Option<&RowLook>),
+) {
+    let clip = look.highlight_box(row);
+    paint_row_in(
+        renderer,
+        (row, clip, false),
+        view,
+        frame,
+        inner_radius,
+        focus.unwrap_or(look),
+    );
+}
+
+/// [`paint_row`] of `row`, its painting cut below scale 1 to the device
+/// span of `clip` (rule CHILD), `clip` an item's rect where `item` says so
+/// ([`crate::scale::with_item`]).
+fn paint_row_in<Renderer: iced_core::Renderer>(
+    renderer: &mut Renderer,
+    (row, clip, item): (Rectangle, Rectangle, bool),
+    view: Rectangle,
+    frame: Rectangle,
+    inner_radius: f32,
+    look: &RowLook,
+) {
     let highlight = look.highlight_box(row);
-    if look.corners {
-        if highlight.intersection(&view).is_some() {
-            paint_part(renderer, highlight, &look.look);
+    let draw = || {
+        if look.corners {
+            if highlight.intersection(&view).is_some() {
+                paint_part(renderer, highlight, &look.look);
+            }
+            return;
         }
-        return;
+        paint_fitted(renderer, highlight, view, frame, inner_radius, &look.look);
+    };
+    if item {
+        crate::scale::with_item(clip, draw);
+    } else {
+        crate::scale::with_widget(clip, draw);
     }
-    paint_fitted(renderer, highlight, view, frame, inner_radius, &look.look);
 }
 
 /// A part drawn in a framed view beside its rows' highlights: a row's own
@@ -353,7 +418,11 @@ impl Fitted {
     }
 
     /// Paints the part on `bounds` by its own corners where it states them,
-    /// else as [`paint_fitted`] does.
+    /// else as [`paint_fitted`] does, below scale 1 cut to the device span of
+    /// `bounds`, as an item view clips each item's painting to its rect and
+    /// `QHeaderView` each section's (rule CHILD; K217; K454): two rows'
+    /// stripes then never share a pixel, each device row wholly one row's
+    /// (probe Q6, K508).
     pub(crate) fn paint<Renderer: iced_core::Renderer>(
         &self,
         renderer: &mut Renderer,
@@ -362,11 +431,13 @@ impl Fitted {
         frame: Rectangle,
         inner_radius: f32,
     ) {
-        if self.corners {
-            paint_part(renderer, bounds, &self.look);
-        } else {
-            paint_fitted(renderer, bounds, view, frame, inner_radius, &self.look);
-        }
+        crate::scale::with_item(bounds, || {
+            if self.corners {
+                paint_part(renderer, bounds, &self.look);
+            } else {
+                paint_fitted(renderer, bounds, view, frame, inner_radius, &self.look);
+            }
+        });
     }
 }
 

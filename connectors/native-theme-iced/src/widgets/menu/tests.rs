@@ -373,9 +373,11 @@ fn a_cut_row_gives_way_to_the_next() -> TestResult {
         submenus: true,
         width: None,
         heights: vec![20.0; 3],
-        drawn: Vec::new(),
+        last: None,
+        shift: None,
         depth: 0,
         pad: [0.0; 2],
+        lead: 0.0,
         spots: None,
     };
     let entry: EntryWidget<()> = EntryWidget {
@@ -392,31 +394,63 @@ fn a_cut_row_gives_way_to_the_next() -> TestResult {
     Ok(())
 }
 
-/// A submenu lies over its parent by 4 (`submenu_offset`, K84) and its
-/// panel's top 4 above the row that opened it (K85): its first row level
-/// with that row.
+/// A submenu opens where kde-breeze places it in the session the reader
+/// read (`submenu_offset`, K84, K85; probe Q3): under KWin Wayland, and
+/// where no session was read, over its parent by 4 with its panel's top
+/// level with the row that opened it (K481, K482); on X11 over its parent
+/// by 5 with its panel's top 4 above that row, its first row level with it
+/// (K483).
 #[test]
-fn submenu_overlaps_four_and_aligns_its_first_row() -> TestResult {
-    let r = kde();
-    let look = menu_look(&r)?;
-    let entries = vec![
-        Entry::new(&r, "Open").on_press_maybe(Some(())),
-        Entry::new(&r, "Recent").submenu(vec![
-            Entry::new(&r, "one").on_press_maybe(Some(())),
-            Entry::new(&r, "two").on_press_maybe(Some(())),
-        ]),
-    ];
-    let mut window = bar_of(&r, entries)?;
-    let file = *titles(&window).first().ok_or("no title")?;
-    let _ = click(&mut window, file.center());
-    let parent = open(&mut window).into_iter().next().ok_or("not open")?;
-    let recent = *parent.rows.get(1).ok_or("no row")?;
-    let _ = shot(&mut window, mouse::Cursor::Unavailable);
-    let _ = click(&mut window, recent.center());
-    let menus = open(&mut window);
-    let sub = menus.get(1).ok_or("the submenu is not open")?;
-    assert_eq!(sub.items.x, parent.items.x + parent.items.width - 4.0);
-    assert_eq!(sub.items.y - look.vertical[0], recent.y - 4.0);
+fn submenu_opens_where_the_session_places_it() -> TestResult {
+    for (x11, over, up) in [
+        (None, 4.0, 0.0),
+        (Some(false), 4.0, 0.0),
+        (Some(true), 5.0, 4.0),
+    ] {
+        let mut system = native_theme::SystemOverrides::default();
+        system.kde_x11_session = x11;
+        let r = native_theme::Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(system)
+            .resolve(&ThemeContext::light());
+        let look = menu_look(&r)?;
+        let entries = vec![
+            Entry::new(&r, "Open").on_press_maybe(Some(())),
+            Entry::new(&r, "Recent").submenu(vec![
+                Entry::new(&r, "one").on_press_maybe(Some(())),
+                Entry::new(&r, "two").on_press_maybe(Some(())),
+            ]),
+        ];
+        let mut window = bar_of(&r, entries)?;
+        let file = *titles(&window).first().ok_or("no title")?;
+        let _ = click(&mut window, file.center());
+        let parent = open(&mut window).into_iter().next().ok_or("not open")?;
+        let recent = *parent.rows.get(1).ok_or("no row")?;
+        let _ = shot(&mut window, mouse::Cursor::Unavailable);
+        let _ = click(&mut window, recent.center());
+        let menus = open(&mut window);
+        let sub = menus.get(1).ok_or("the submenu is not open")?;
+        let what = format!("{x11:?}");
+        assert_eq!(
+            sub.items.x,
+            parent.items.x + parent.items.width - over,
+            "{what}"
+        );
+        // The first row's label: the panel's top, its padding and line, 4,
+        // and its text line's middle in the row below (K181: the 18 high
+        // line 5 below the row's top).
+        let one = operated(&mut window)?
+            .texts
+            .iter()
+            .find(|(_, text)| text == "one")
+            .map(|(bounds, _)| *bounds)
+            .ok_or("no text one")?;
+        let lead = look.vertical[0];
+        assert_eq!(
+            one.center_y(),
+            recent.y - up + lead + 5.0 + 18.0 / 2.0,
+            "{what}"
+        );
+    }
     Ok(())
 }
 
@@ -1103,7 +1137,9 @@ fn an_operation_finds_entries_by_id() -> TestResult {
     assert_eq!(text("Quit")?.x, quit.x + 16.0);
     let shortcut = text("Ctrl+Q")?;
     assert!((shortcut.x + shortcut.width - (quit.x + quit.width - 27.0)).abs() < 0.01);
-    assert_eq!(shortcut.center_y(), quit.center_y());
+    assert_eq!(shortcut.center_y(), text("Quit")?.center_y());
+    // K181: the 18 high text line 5 below the 29 high row's top.
+    assert_eq!(text("Quit")?.center_y(), quit_row.y + 5.0 + 18.0 / 2.0);
     Ok(())
 }
 
@@ -1630,8 +1666,8 @@ fn a_submenu_lies_its_second_offset_below_its_row() -> TestResult {
         let top = recent.y + drawn;
         assert_eq!(
             one.center_y(),
-            top + 4.0 + 29.0 / 2.0,
-            "{stated}: the first row's middle, row {first:?}"
+            top + 4.0 + 5.0 + 18.0 / 2.0,
+            "{stated}: the first row's text line's middle (K181), row {first:?}"
         );
         let pixels = shot(&mut window, mouse::Cursor::Unavailable);
         let x = (sub.items.x + sub.items.width - 20.0) as u32;
@@ -1727,6 +1763,7 @@ fn an_open_menu_records_one_frame_of_rows() -> TestResult {
     let element = bar_recording(
         &r,
         vec![(title("File"), file_rows(&r)), (title("View"), Vec::new())],
+        Vec::new(),
         Rc::clone(&spots),
     )?;
     let mut window = Window::new(framed(element, None), SIZE)?;
@@ -1796,7 +1833,8 @@ fn a_reopened_menu_waits_again() -> TestResult {
 /// from the window's edge opens File with every pixel wholly inside its
 /// panel, its line included, as without the shadow (`menu.panel` shadows
 /// patched none), but in the rounded corners, which the shadow shows
-/// through.
+/// through, and on the columns the line's inner edge crosses, which the
+/// two ways of laying the line cover within 5 steps of each other.
 #[test]
 fn the_shadow_leaves_the_panel_alone_at_a_fractional_place() -> TestResult {
     let drawn = |r: &ResolvedTheme| -> Result<(Vec<u8>, Rectangle), String> {
@@ -1839,9 +1877,15 @@ fn the_shadow_leaves_the_panel_alone_at_a_fractional_place() -> TestResult {
     let panel = kde_panel(items);
     let mut differ = Vec::new();
     // Each pixel wholly inside the panel and clear of its rounded corners
-    // (kde-breeze's 5, K1).
+    // (kde-breeze's 5.0005: the path's 4.5 and its 0.5005 inset, K1).
+    let native_theme::CornerRadius::Uniform(radius) =
+        r.menu.panel(WidgetState::NONE).corners.radius
+    else {
+        return Err("kde-breeze's menu states one radius".into());
+    };
+    assert_eq!(radius, 5.0005);
     let corner =
-        |at: f32, from: f32, length: f32| at < from + 5.0 || at + 1.0 > from + length - 5.0;
+        |at: f32, from: f32, length: f32| at < from + radius || at + 1.0 > from + length - radius;
     for y in (panel.y.ceil() as u32)..(panel.y + panel.height).floor() as u32 {
         for x in (panel.x.ceil() as u32)..(panel.x + panel.width).floor() as u32 {
             if corner(x as f32, panel.x, panel.width) && corner(y as f32, panel.y, panel.height) {
@@ -1851,7 +1895,16 @@ fn the_shadow_leaves_the_panel_alone_at_a_fractional_place() -> TestResult {
                 window.pixel(&with, 1.0, x, y),
                 window.pixel(&without, 1.0, x, y),
             );
-            if a != b {
+            // The columns the line's inner edge crosses: with the shadow
+            // the line is laid as one shape under the fill (the ruling on
+            // the shadow under an inside line), without it as iced's
+            // border, which tiny-skia covers in quarters each its own way.
+            let inner_edge =
+                x == (panel.x + 1.0) as u32 || x == (panel.x + panel.width - 1.0) as u32;
+            let off = a
+                .zip(b)
+                .and_then(|(a, b)| a.iter().zip(b).map(|(a, b)| a.abs_diff(b)).max());
+            if a != b && !(inner_edge && off <= Some(5)) {
                 differ.push((x, y, a, b));
             }
         }
@@ -2164,5 +2217,2170 @@ fn menus_are_mirrored_from_right_to_left() -> TestResult {
             "{preset:?}: {turned} pixels off the mirror, {same} changed"
         );
     }
+    Ok(())
+}
+
+/// [`shot`] of `window` drawn at `scale`, its overlay too; below 1 as
+/// [`Window::shot`] takes it, a shot as many physical pixels as the window
+/// has logical ones cut back to the window's.
+fn shot_at(window: &mut Window<'_>, scale: f32) -> Vec<u8> {
+    let viewport = Rectangle::with_size(window.size);
+    let cursor = mouse::Cursor::Unavailable;
+    window.renderer.reset(viewport);
+    let style = renderer::Style {
+        text_color: Color::BLACK,
+    };
+    with_scale(Some(scale), || {
+        window.element.as_widget().draw(
+            &window.tree,
+            &mut window.renderer,
+            &Theme::Light,
+            &style,
+            Layout::new(&window.node),
+            cursor,
+            &viewport,
+        );
+        if let Some(mut overlay) = window.element.as_widget_mut().overlay(
+            &mut window.tree,
+            Layout::new(&window.node),
+            &window.renderer,
+            &viewport,
+            Vector::ZERO,
+        ) {
+            let node = overlay
+                .as_overlay_mut()
+                .layout(&window.renderer, window.size);
+            window.renderer.with_layer(viewport, |renderer| {
+                overlay.as_overlay().draw(
+                    renderer,
+                    &Theme::Light,
+                    &style,
+                    Layout::new(&node),
+                    cursor,
+                );
+            });
+        }
+    });
+    let physical = Size::new(
+        (window.size.width * scale).round() as u32,
+        (window.size.height * scale).round() as u32,
+    );
+    let full = Size::new(
+        physical.width.max(window.size.width.ceil() as u32),
+        physical.height.max(window.size.height.ceil() as u32),
+    );
+    let shot = window.renderer.screenshot(full, scale, Color::WHITE);
+    let (stride, width) = (full.width as usize * 4, physical.width as usize * 4);
+    shot.chunks(stride)
+        .take(physical.height as usize)
+        .flat_map(|row| row.iter().take(width).copied())
+        .collect()
+}
+
+/// Below scale 1 a bar's open menu is a window of its own in KDE, laid by
+/// rule WIN: its panel from the device pixel r(s × x), r(s × width) device
+/// pixels wide (K132-cont), its line on the first and the last of them
+/// alike; at 0.75 from x 20.8, s × x 15.6, the panel lies on 16 to 146
+/// (174 wide is 131), where at its logical place the left line would lie
+/// across 15 and 16 and the right one across 145 and 146.
+#[test]
+fn below_one_a_bars_menu_is_laid_as_a_window() -> TestResult {
+    let r = kde();
+    let element = bar(
+        &r,
+        vec![(title("File"), file_rows(&r)), (title("View"), Vec::new())],
+    )?;
+    laid_as_a_window(element)
+}
+
+/// Below scale 1 the menu of [`panel`] in an application's own `MenuBar`,
+/// paired with [`style`], is laid as a window as a bar's is: `iced_aw`
+/// paints no panel, and the first entry drawn paints it, its box from the
+/// entries' heights, at 0.75 from x 20.8 on 16 to 146.
+#[test]
+fn below_one_an_own_bars_menu_is_laid_as_a_window() -> TestResult {
+    let r = kde();
+    let file = Item::with_menu(
+        iced_widget::button(title("File")).on_press(()),
+        panel(&r, file_rows(&r))?.ok_or("no menu")?,
+    );
+    let element: El<'_> = MenuBar::new(vec![file]).style(style(&r)?).into();
+    laid_as_a_window(element)
+}
+
+/// Below scale 1 the rows of a bar's menu are where they are drawn, moved
+/// with the panel laid as a window: the pointer between where `iced_aw`
+/// laid Quit's foot and where it is drawn lights Quit, as drawn, and a
+/// click there acts on Quit, not on the disabled row `iced_aw` laid there.
+#[test]
+fn below_one_the_pointer_meets_the_rows_as_drawn() -> TestResult {
+    let r = kde();
+    let look = menu_look(&r)?;
+    let scale = 0.75_f32;
+    let s = crate::scale::device_scale(scale);
+    for top in [20.0_f32, 21.0, 22.0, 23.0] {
+        let element = bar(&r, vec![(title("File"), file_rows(&r))])?;
+        let mut window = Window::new(
+            iced_widget::container(element)
+                .padding(Padding {
+                    top,
+                    ..Padding::new(20.0)
+                })
+                .into(),
+            SIZE,
+        )?;
+        let file = *titles(&window).first().ok_or("no title")?;
+        let _ = click(&mut window, file.center());
+        let menu = open(&mut window).into_iter().next().ok_or("not open")?;
+        let panel = menu.items.y - look.vertical[0];
+        let moved = ((s * f64::from(panel) + 0.5).floor() / s) as f32 - panel;
+        if moved < 0.3 {
+            continue;
+        }
+        let quit = *menu.rows.get(3).ok_or("no row")?;
+        let open_row = *menu.rows.first().ok_or("no row")?;
+        let foot = quit.y + quit.height;
+        let point = Point::new(quit.center_x(), foot + moved / 2.0);
+        hover(&mut window, point);
+        let _ = shot_at(&mut window, scale);
+        hover(&mut window, point);
+        let shot = shot_at(&mut window, scale);
+        let device = |v: f32| (s * f64::from(v)) as u32;
+        let x = device(quit.center_x() - 30.0);
+        let lit = window
+            .pixel(&shot, scale, x, device(quit.center_y() + moved))
+            .ok_or("no pixel")?;
+        let rest = window
+            .pixel(&shot, scale, x, device(open_row.center_y() + moved))
+            .ok_or("no pixel")?;
+        let differ = lit.iter().zip(rest).map(|(a, b)| a.abs_diff(b)).max();
+        assert!(
+            differ > Some(10),
+            "Quit {lit:?} not lit as Open at rest {rest:?}"
+        );
+        assert_eq!(click(&mut window, point), 1, "the click acts on Quit");
+        return Ok(());
+    }
+    Err("no padding moves the panel down".into())
+}
+
+/// The title a bar draws open: `None` while the bar is closed; `Err` where
+/// the window holds no enabled bar.
+fn open_title(window: &Window<'_>) -> Result<Option<usize>, &'static str> {
+    fn find(tree: &Tree) -> Option<Option<usize>> {
+        if tree.tag == tree::Tag::of::<Wait>() {
+            return Some(tree.state.downcast_ref::<Wait>().title);
+        }
+        tree.children.iter().find_map(find)
+    }
+    find(&window.tree).ok_or("no bar")
+}
+
+/// Whether the bar holds the keyboard focus ([`Wait`]).
+fn bar_focus(window: &Window<'_>) -> Result<bool, &'static str> {
+    fn find(tree: &Tree) -> Option<bool> {
+        if tree.tag == tree::Tag::of::<Wait>() {
+            return tree.state.downcast_ref::<Wait>().focus.into();
+        }
+        tree.children.iter().find_map(find)
+    }
+    find(&window.tree).ok_or("no bar")
+}
+
+/// The bar of File (one row) and View (no entries), and their titles.
+fn file_and_view(r: &ResolvedTheme) -> Result<(Window<'static>, Rectangle, Rectangle), String> {
+    let rows = vec![Entry::new(r, "Open").on_press_maybe(Some(()))];
+    let element = bar(r, vec![(title("File"), rows), (title("View"), Vec::new())])
+        .map_err(|e| format!("{e:?}"))?;
+    let window = Window::new(framed(element, None), SIZE).map_err(|e| e.to_string())?;
+    let [file, view] = titles(&window)[..] else {
+        return Err("not two titles".into());
+    };
+    Ok((window, file, view))
+}
+
+/// A press of the left button at `point`, with no release.
+fn press_at(window: &mut Window<'_>, point: Point) {
+    let _ = send(
+        window,
+        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+        at(point),
+    );
+}
+
+/// Escape pressed with the pointer at `point`.
+fn escape(window: &mut Window<'_>, point: Point) {
+    let _ = send(
+        window,
+        crate::widgets::drop_down::tests::key_event(
+            iced_core::keyboard::Key::Named(iced_core::keyboard::key::Named::Escape),
+            None,
+            false,
+        ),
+        at(point),
+    );
+}
+
+/// The colour of `title` drawn now, the pointer away.
+fn title_pixel(window: &mut Window<'_>, title: Rectangle) -> Result<[u8; 3], String> {
+    let shot = shot(window, mouse::Cursor::Unavailable);
+    window
+        .pixel(&shot, 1.0, (title.x + 3.0) as u32, title.center_y() as u32)
+        .ok_or_else(|| "no pixel".to_owned())
+}
+
+/// A click on a title with no entries opens nothing and lights the title
+/// as an open one, and it stays lit, as KDE's bar (K555, K556): `iced_aw`
+/// cannot lay out a menu with no entries (`Menu::layout` indexes its first
+/// entry), and [`panel`] gives none. A second click on it, a press off the
+/// bar, the pointer leaving the bar and Escape (the bar has no keys yet)
+/// leave it lit; the pointer onto File opens File's menu with no click,
+/// File lit as View was, and Escape then closes it and clears the bar.
+#[test]
+fn an_empty_title_clicked_stays_lit_as_kdes() -> TestResult {
+    let r = kde();
+    assert!(panel::<(), iced::Renderer>(&r, Vec::new())?.is_none());
+    let (mut window, file, view) = file_and_view(&r)?;
+    let off = Point::new(SIZE.width - 10.0, SIZE.height - 10.0);
+    let at_rest = title_pixel(&mut window, view)?;
+    let _ = click(&mut window, view.center());
+    assert_eq!(open(&mut window).len(), 0, "the empty title's menu");
+    assert_eq!(open_title(&window)?, Some(1), "View drawn open");
+    let lit = title_pixel(&mut window, view)?;
+    assert_ne!(lit, at_rest, "View lit");
+    let _ = click(&mut window, view.center());
+    assert_eq!(open_title(&window)?, Some(1), "after a second click");
+    press_at(&mut window, off);
+    assert_eq!(open_title(&window)?, Some(1), "after a press off the bar");
+    hover(&mut window, off);
+    assert_eq!(open_title(&window)?, Some(1), "with the pointer gone");
+    escape(&mut window, off);
+    assert_eq!(open_title(&window)?, Some(1), "after Escape");
+    assert_eq!(title_pixel(&mut window, view)?, lit, "View still lit");
+    hover(&mut window, file.center());
+    assert_eq!(open(&mut window).len(), 1, "File's menu at the hover");
+    assert_eq!(open_title(&window)?, Some(0), "File drawn open");
+    assert_eq!(title_pixel(&mut window, file)?, lit, "File lit as View");
+    escape(&mut window, file.center());
+    assert_eq!(open(&mut window).len(), 0, "File's menu after Escape");
+    assert_eq!(open_title(&window)?, None, "the bar cleared");
+    Ok(())
+}
+
+/// With File's menu open, the pointer onto View, which has no entries,
+/// closes File's menu at once, lights View and opens nothing; a press off
+/// the bar, on View, and the pointer leaving change nothing, and Escape
+/// clears the bar, as KDE's (K557).
+#[test]
+fn an_empty_title_hovered_from_an_open_menu_closes_it() -> TestResult {
+    let r = kde();
+    let (mut window, file, view) = file_and_view(&r)?;
+    let off = Point::new(SIZE.width - 10.0, SIZE.height - 10.0);
+    let _ = click(&mut window, file.center());
+    assert_eq!(open(&mut window).len(), 1, "File's menu");
+    let lit = title_pixel(&mut window, file)?;
+    hover(&mut window, view.center());
+    assert_eq!(open(&mut window).len(), 0, "no menu after the hover");
+    assert_eq!(open_title(&window)?, Some(1), "View drawn open");
+    assert_eq!(title_pixel(&mut window, view)?, lit, "View lit as File was");
+    for point in [off, view.center()] {
+        press_at(&mut window, point);
+        assert_eq!(open_title(&window)?, Some(1), "after a press at {point:?}");
+    }
+    hover(&mut window, off);
+    assert_eq!(open_title(&window)?, Some(1), "with the pointer gone");
+    escape(&mut window, off);
+    assert_eq!(open_title(&window)?, None, "the bar cleared");
+    Ok(())
+}
+
+/// Below scale 1 the submenu a pointer opens in a bar's menu is that of the
+/// row drawn under it: on the strip between where `iced_aw` laid Old's
+/// foot and where Old is drawn, moved with the panel laid as a window, a
+/// click opens Old's submenu of two rows, not that of Recent, of one row,
+/// which `iced_aw` laid there.
+#[test]
+fn below_one_a_pointer_opens_the_submenu_of_the_row_drawn_under_it() -> TestResult {
+    let r = kde();
+    let look = menu_look(&r)?;
+    let scale = 0.75_f32;
+    let s = crate::scale::device_scale(scale);
+    let row = |label: &str| Entry::new(&r, label).on_press_maybe(Some(()));
+    for top in [20.0_f32, 21.0, 22.0, 23.0] {
+        let rows = vec![
+            row("Open"),
+            Entry::new(&r, "Old").submenu(vec![row("a"), row("b")]),
+            Entry::new(&r, "Recent").submenu(vec![row("c")]),
+            row("Quit"),
+        ];
+        let element = bar(&r, vec![(title("File"), rows)])?;
+        let mut window = Window::new(
+            iced_widget::container(element)
+                .padding(Padding {
+                    top,
+                    ..Padding::new(20.0)
+                })
+                .into(),
+            SIZE,
+        )?;
+        let file = *titles(&window).first().ok_or("no title")?;
+        let _ = click(&mut window, file.center());
+        let menu = open(&mut window).into_iter().next().ok_or("not open")?;
+        let panel = menu.items.y - look.vertical[0];
+        let moved = ((s * f64::from(panel) + 0.5).floor() / s) as f32 - panel;
+        if moved < 0.3 {
+            continue;
+        }
+        let old = *menu.rows.get(1).ok_or("no row")?;
+        let point = Point::new(old.center_x(), old.y + old.height + moved / 2.0);
+        let _ = shot_at(&mut window, scale);
+        let _ = click(&mut window, point);
+        let menus = open(&mut window);
+        let sub = menus.get(1).ok_or("no submenu open")?;
+        assert_eq!(sub.rows.len(), 2, "Old's submenu, not Recent's");
+        return Ok(());
+    }
+    Err("no padding moves the panel down".into())
+}
+
+/// The menu of [`panel`] in an application's bar, taller than the window,
+/// scrolled past all it drew in one step: its panel is painted in the next
+/// frame too, its line on the column left of which the window's ground
+/// lies.
+#[test]
+fn a_panel_scrolled_past_its_last_frame_is_painted() -> TestResult {
+    let r = kde();
+    let rows = (0..40)
+        .map(|i| Entry::new(&r, &format!("Row {i}")).on_press_maybe(Some(())))
+        .collect();
+    let file = Item::with_menu(
+        iced_widget::button(title("File")).on_press(()),
+        panel(&r, rows)?.ok_or("no menu")?,
+    );
+    let element = MenuBar::new(vec![file]).style(style(&r)?);
+    let padded = iced_widget::container(element).padding(20.0);
+    let mut window = Window::new(padded.into(), SIZE)?;
+    let file = *titles(&window).first().ok_or("no title")?;
+    let _ = click(&mut window, file.center());
+    let menu = open(&mut window).into_iter().next().ok_or("not open")?;
+    assert!(menu.items.height > 2.0 * SIZE.height, "{:?}", menu.items);
+    assert!(menu.items.x >= 1.0, "{:?}", menu.items);
+    let _ = shot_at(&mut window, 1.0);
+    let over = Point::new(menu.items.center_x(), SIZE.height / 2.0);
+    let _ = send(
+        &mut window,
+        Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Lines { x: 0.0, y: -100.0 },
+        }),
+        at(over),
+    );
+    let shot = shot_at(&mut window, 1.0);
+    let x = menu.items.x as u32;
+    let y = (SIZE.height / 2.0) as u32;
+    let line = window.pixel(&shot, 1.0, x, y).ok_or("no pixel")?;
+    let ground = window.pixel(&shot, 1.0, x - 1, y).ok_or("no pixel")?;
+    let differ = line.iter().zip(ground).map(|(a, b)| a.abs_diff(b)).max();
+    assert!(
+        differ > Some(10),
+        "the line {line:?} as the ground {ground:?}: no panel"
+    );
+    Ok(())
+}
+
+/// The bar `element`, in a window 20.8 in from the left, its first title's
+/// menu open, drawn at 0.75: the panel lies on the device columns 16 to
+/// 146, its line on the first and the last of them alike, neither beside
+/// them (more than 2 steps from the line's pixel: the shadow beside it is
+/// 10 lighter than Qt's pen on the panel's column under kde-breeze).
+fn laid_as_a_window(element: El<'_>) -> TestResult {
+    let mut window = Window::new(
+        iced_widget::container(element)
+            .padding(Padding {
+                left: 20.8,
+                ..Padding::new(20.0)
+            })
+            .into(),
+        SIZE,
+    )?;
+    let file = *titles(&window).first().ok_or("no title")?;
+    let _ = click(&mut window, file.center());
+    let menu = open(&mut window).into_iter().next().ok_or("not open")?;
+    let scale = 0.75_f32;
+    let _ = shot_at(&mut window, scale);
+    let shot = shot_at(&mut window, scale);
+    let s = crate::scale::device_scale(scale);
+    let first = (s * f64::from(menu.items.x) + 0.5).floor() as u32;
+    let wide = (s * f64::from(menu.items.width) + 0.5).floor() as u32;
+    assert_eq!((first, wide), (16, 131), "the panel {:?}", menu.items);
+    let row = (s * f64::from(menu.items.center_y())) as u32;
+    let at = |x: u32| window.pixel(&shot, scale, x, row).ok_or("no pixel");
+    let last = first + wide - 1;
+    let (left, right) = (at(first)?, at(last)?);
+    let fill = at(first + 3)?;
+    let differ = |a: [u8; 3], b: [u8; 3]| a.iter().zip(b).map(|(a, b)| a.abs_diff(b)).max();
+    assert!(
+        differ(left, right) <= Some(1),
+        "the line on {first} {left:?} and {last} {right:?}"
+    );
+    assert!(
+        differ(left, fill) > Some(10),
+        "the line {left:?}, the fill {fill:?}"
+    );
+    for beside in [first - 1, last + 1] {
+        let beside_px = at(beside)?;
+        assert!(
+            differ(beside_px, left) > Some(2),
+            "{beside} {beside_px:?} as the line {left:?}"
+        );
+    }
+    Ok(())
+}
+
+/// Q15 and Q18's bar (K573 to K580, K629): File (New, Recent with a
+/// submenu of One and Two, Close; where `sd`, a separator and a disabled
+/// row before Close), Edit (Undo, Redo), View (no entries), Help
+/// (Handbook, About); every row that opens no submenu publishes.
+fn q15_bar(r: &ResolvedTheme, sd: bool) -> Result<(Window<'static>, Vec<Rectangle>), String> {
+    let row = |label: &'static str| Entry::new(r, label).on_press_maybe(Some(()));
+    let recent = Entry::new(r, "Recent").submenu(vec![row("One"), row("Two")]);
+    let mut file = vec![row("New"), recent];
+    if sd {
+        file.push(separator(r));
+        file.push(Entry::new(r, "Disabled"));
+    }
+    file.push(row("Close"));
+    let element = bar(
+        r,
+        vec![
+            (title("File"), file),
+            (title("Edit"), vec![row("Undo"), row("Redo")]),
+            (title("View"), Vec::new()),
+            (title("Help"), vec![row("Handbook"), row("About")]),
+        ],
+    )
+    .map_err(|e| format!("{e:?}"))?;
+    let window = Window::new(framed(element, None), SIZE).map_err(|e| e.to_string())?;
+    let titles = titles(&window);
+    if titles.len() != 4 {
+        return Err(format!("{} titles", titles.len()));
+    }
+    Ok((window, titles))
+}
+
+/// What the keys lead in the bar ([`Keyed`]).
+fn keyed(window: &Window<'_>) -> Result<Option<Keyed>, &'static str> {
+    fn find(tree: &Tree) -> Option<Option<Keyed>> {
+        if tree.tag == tree::Tag::of::<Wait>() {
+            return Some(tree.state.downcast_ref::<Wait>().keyed.clone());
+        }
+        tree.children.iter().find_map(find)
+    }
+    find(&window.tree).ok_or("no bar")
+}
+
+/// The current row of the deepest open menu, and the rows the open
+/// submenus opened from.
+fn current(window: &Window<'_>) -> Result<(Vec<usize>, Option<usize>), &'static str> {
+    Ok(keyed(window)?.map_or((Vec::new(), None), |keyed| (keyed.chain, keyed.current)))
+}
+
+/// `key` pressed with the pointer at `point`, then a frame drawn, as the
+/// runtime draws one after each: how many messages the key published.
+fn key_at(window: &mut Window<'_>, key: iced_core::keyboard::key::Named, point: Point) -> usize {
+    let event = crate::widgets::drop_down::tests::key_event(
+        iced_core::keyboard::Key::Named(key),
+        None,
+        false,
+    );
+    typed_at(window, event, point)
+}
+
+/// `event`, a key's, with the pointer at `point`, then a frame drawn: how
+/// many messages it published.
+fn typed_at(window: &mut Window<'_>, event: Event, point: Point) -> usize {
+    let (_, told) = send_told(window, event, at(point));
+    let _ = send(
+        window,
+        Event::Window(window::Event::RedrawRequested(
+            iced_core::time::Instant::now(),
+        )),
+        at(point),
+    );
+    let _ = shot(window, at(point));
+    told
+}
+
+/// File's menu opened by a click on its title, drawn, the pointer left on
+/// the title.
+fn file_clicked(sd: bool) -> Result<(Window<'static>, Vec<Rectangle>, Point), String> {
+    let (mut window, titles) = q15_bar(&kde(), sd)?;
+    let file = titles.first().ok_or("no File")?.center();
+    let _ = click(&mut window, file);
+    let _ = shot(&mut window, at(file));
+    Ok((window, titles, file))
+}
+
+/// K573: from a click-opened menu with no row current, Down goes to the
+/// first row and on, round from the last to the first, Up to the last and
+/// back, round from the first; a separator and a disabled row are never
+/// current; Recent becomes current without its submenu opening. The
+/// current row is the one drawn highlighted.
+#[test]
+fn down_and_up_walk_the_rows_round_as_kdes() -> TestResult {
+    use iced_core::keyboard::key::Named;
+    let cases: [(bool, Named, [usize; 5]); 4] = [
+        (false, Named::ArrowDown, [0, 1, 2, 0, 1]),
+        (false, Named::ArrowUp, [2, 1, 0, 2, 1]),
+        (true, Named::ArrowDown, [0, 1, 4, 0, 1]),
+        (true, Named::ArrowUp, [4, 1, 0, 4, 1]),
+    ];
+    for (sd, key, walk) in cases {
+        let (mut window, _, file) = file_clicked(sd)?;
+        assert_eq!(
+            current(&window)?,
+            (Vec::new(), None),
+            "none current at first"
+        );
+        for want in walk {
+            assert_eq!(key_at(&mut window, key, file), 0);
+            assert_eq!(
+                current(&window)?,
+                (Vec::new(), Some(want)),
+                "sd {sd}, {key:?}"
+            );
+            assert_eq!(open(&mut window).len(), 1, "no submenu opens");
+        }
+    }
+    let (mut window, _, file) = file_clicked(false)?;
+    let _ = key_at(&mut window, Named::ArrowDown, file);
+    let menu = open(&mut window).into_iter().next().ok_or("no menu")?;
+    let [new, recent, ..] = menu.rows[..] else {
+        return Err("no rows".into());
+    };
+    let pixel = |window: &mut Window<'_>, row: Rectangle| {
+        let shot = shot(window, at(file));
+        window.pixel(&shot, 1.0, (row.x + 4.0) as u32, (row.y + 2.0) as u32)
+    };
+    let (lit, rest) = (pixel(&mut window, new), pixel(&mut window, recent));
+    assert_ne!(lit, rest, "New drawn current");
+    let _ = key_at(&mut window, Named::ArrowDown, file);
+    assert_eq!(pixel(&mut window, recent), lit, "Recent drawn current");
+    assert_eq!(pixel(&mut window, new), rest, "New at rest");
+    Ok(())
+}
+
+/// K574: with no row current End goes to the last and Home to the first,
+/// and Page Up and Page Down change nothing; from a current row Page Up
+/// goes to the first and Page Down to the last; the separator and the
+/// disabled row are not in the way.
+#[test]
+fn home_end_and_the_page_keys_as_kdes() -> TestResult {
+    use iced_core::keyboard::key::Named;
+    for sd in [false, true] {
+        let last = if sd { 4 } else { 2 };
+        let (mut window, _, file) = file_clicked(sd)?;
+        for key in [Named::PageDown, Named::PageUp] {
+            let _ = key_at(&mut window, key, file);
+            assert_eq!(current(&window)?.1, None, "sd {sd}, {key:?} from none");
+        }
+        let _ = key_at(&mut window, Named::End, file);
+        assert_eq!(current(&window)?.1, Some(last), "sd {sd}: End");
+        let _ = key_at(&mut window, Named::Home, file);
+        assert_eq!(current(&window)?.1, Some(0), "sd {sd}: Home");
+        let _ = key_at(&mut window, Named::PageDown, file);
+        assert_eq!(current(&window)?.1, Some(last), "sd {sd}: Page Down");
+        let _ = key_at(&mut window, Named::PageUp, file);
+        assert_eq!(current(&window)?.1, Some(0), "sd {sd}: Page Up");
+    }
+    Ok(())
+}
+
+/// K576 to K578: Right on Recent opens its submenu at once with One
+/// current, Recent still current in File's menu; Down and Up walk the
+/// submenu round; Left closes it alone, Recent current; Return on Recent
+/// opens it with One current, triggering nothing, and Return on One
+/// triggers it and closes every menu, the bar cleared. Escape with the
+/// submenu open closes it alone, Recent current; a second closes File's
+/// menu and clears the bar. Return with no row current makes New current;
+/// Space does nothing, on New nor on One.
+#[test]
+fn the_submenu_keys_return_space_and_escape_as_kdes() -> TestResult {
+    use iced_core::keyboard::key::Named;
+    let (mut window, _, file) = file_clicked(false)?;
+    assert_eq!(key_at(&mut window, Named::Enter, file), 0);
+    assert_eq!(
+        current(&window)?,
+        (Vec::new(), Some(0)),
+        "Return makes New current"
+    );
+    assert_eq!(open(&mut window).len(), 1);
+    let space = crate::widgets::drop_down::tests::key_event(
+        iced_core::keyboard::Key::Named(Named::Space),
+        Some(" "),
+        false,
+    );
+    assert_eq!(
+        send_told(&mut window, space.clone(), at(file)).1,
+        0,
+        "Space on New"
+    );
+    assert_eq!(open(&mut window).len(), 1);
+    let _ = key_at(&mut window, Named::ArrowDown, file);
+    assert_eq!(key_at(&mut window, Named::ArrowRight, file), 0);
+    assert_eq!(open(&mut window).len(), 2, "Right opens Recent's submenu");
+    assert_eq!(current(&window)?, (vec![1], Some(0)), "One current");
+    for (key, want) in [
+        (Named::ArrowDown, 1),
+        (Named::ArrowDown, 0),
+        (Named::ArrowUp, 1),
+    ] {
+        let _ = key_at(&mut window, key, file);
+        assert_eq!(current(&window)?, (vec![1], Some(want)), "{key:?}");
+    }
+    assert_eq!(send_told(&mut window, space, at(file)).1, 0, "Space on Two");
+    let _ = key_at(&mut window, Named::ArrowLeft, file);
+    assert_eq!(open(&mut window).len(), 1, "Left closes the submenu");
+    assert_eq!(current(&window)?, (Vec::new(), Some(1)), "Recent current");
+    let _ = key_at(&mut window, Named::Enter, file);
+    assert_eq!(open(&mut window).len(), 2, "Return opens it");
+    assert_eq!(current(&window)?, (vec![1], Some(0)));
+    let _ = key_at(&mut window, Named::Escape, file);
+    assert_eq!(
+        open(&mut window).len(),
+        1,
+        "Escape closes the submenu alone"
+    );
+    assert_eq!(current(&window)?, (Vec::new(), Some(1)));
+    let _ = key_at(&mut window, Named::ArrowRight, file);
+    assert_eq!(
+        key_at(&mut window, Named::Enter, file),
+        1,
+        "Return triggers One"
+    );
+    assert_eq!(open(&mut window).len(), 0, "every menu closed");
+    assert_eq!(open_title(&window)?, None, "the bar cleared");
+
+    let (mut window, _, file) = file_clicked(false)?;
+    let _ = key_at(&mut window, Named::ArrowDown, file);
+    assert_eq!(
+        key_at(&mut window, Named::Enter, file),
+        1,
+        "Return triggers New"
+    );
+    assert_eq!(open_title(&window)?, None, "the bar cleared");
+
+    let (mut window, _, file) = file_clicked(false)?;
+    let _ = key_at(&mut window, Named::ArrowDown, file);
+    let _ = key_at(&mut window, Named::Escape, file);
+    assert_eq!(open(&mut window).len(), 0, "Escape closes File's menu");
+    assert_eq!(open_title(&window)?, None, "the bar cleared");
+    Ok(())
+}
+
+/// K575, K629: from a click-opened menu Right opens the next title's
+/// menu with its first row current, the empty View lit with none open in
+/// its turn, round from Help to File; Left the other way, round from File
+/// to Help; Right on a plain row of the submenu goes to the next title.
+#[test]
+fn right_and_left_walk_the_titles_round_as_kdes() -> TestResult {
+    use iced_core::keyboard::key::Named;
+    let (mut window, _, file) = file_clicked(false)?;
+    for (title, menus, first) in [
+        (1, 1, Some(0)),
+        (2, 0, None),
+        (3, 1, Some(0)),
+        (0, 1, Some(0)),
+        (1, 1, Some(0)),
+    ] {
+        let _ = key_at(&mut window, Named::ArrowRight, file);
+        assert_eq!(open_title(&window)?, Some(title), "Right to {title}");
+        assert_eq!(open(&mut window).len(), menus, "Right to {title}");
+        assert_eq!(current(&window)?, (Vec::new(), first), "Right to {title}");
+    }
+    let (mut window, _, file) = file_clicked(false)?;
+    for (title, menus) in [(3, 1), (2, 0), (1, 1), (0, 1), (3, 1)] {
+        let _ = key_at(&mut window, Named::ArrowLeft, file);
+        assert_eq!(open_title(&window)?, Some(title), "Left to {title}");
+        assert_eq!(open(&mut window).len(), menus, "Left to {title}");
+    }
+    let (mut window, _, file) = file_clicked(false)?;
+    for key in [Named::ArrowDown, Named::ArrowDown, Named::ArrowRight] {
+        let _ = key_at(&mut window, key, file);
+    }
+    assert_eq!(open(&mut window).len(), 2, "One current in the submenu");
+    let _ = key_at(&mut window, Named::ArrowRight, file);
+    assert_eq!(open_title(&window)?, Some(1), "Right on One goes to Edit");
+    assert_eq!(open(&mut window).len(), 1);
+    Ok(())
+}
+
+/// K630: right to left the titles stand File, Edit, View, Help from the
+/// right edge, and Right goes to the title on the screen's right, Left to
+/// the one on its left: from File, Right goes round to Help at the left
+/// edge, Left to Edit.
+#[test]
+fn right_to_left_the_arrows_follow_the_screen() -> TestResult {
+    use iced_core::keyboard::key::Named;
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(native_theme::Direction::Rtl));
+    for (key, want) in [(Named::ArrowRight, 0), (Named::ArrowLeft, 2)] {
+        let (mut window, titles) = q15_bar(&r, false)?;
+        let [help, .., file] = titles[..] else {
+            return Err("no titles".into());
+        };
+        assert!(help.x < file.x, "File at the right");
+        let _ = click(&mut window, file.center());
+        let _ = shot(&mut window, at(file.center()));
+        assert_eq!(open_title(&window)?, Some(3), "File open");
+        let _ = key_at(&mut window, key, file.center());
+        assert_eq!(open_title(&window)?, Some(want), "{key:?}");
+        assert_eq!(current(&window)?, (Vec::new(), Some(0)), "{key:?}");
+    }
+    Ok(())
+}
+
+/// K631 and K567: View lit by a click with the bar not holding the
+/// keyboard focus takes no key: Right and Left leave it lit. K634 and
+/// K635: after a key moved the bar from File's menu to Edit's and Escape
+/// closed it, the bar holds the focus with nothing lit, and View lit by a
+/// click then takes Right, to Help's menu with Handbook current.
+#[test]
+fn a_clicked_empty_title_takes_the_arrows_where_the_bar_holds_the_focus() -> TestResult {
+    use iced_core::keyboard::key::Named;
+    let (mut window, titles) = q15_bar(&kde(), false)?;
+    let [file, _, view, _] = titles[..] else {
+        return Err("no titles".into());
+    };
+    let _ = click(&mut window, view.center());
+    for key in [Named::ArrowRight, Named::ArrowLeft] {
+        let _ = key_at(&mut window, key, view.center());
+        assert_eq!(open_title(&window)?, Some(2), "{key:?}: View still lit");
+    }
+
+    let (mut window, _) = q15_bar(&kde(), false)?;
+    let _ = click(&mut window, file.center());
+    let _ = shot(&mut window, at(file.center()));
+    let _ = key_at(&mut window, Named::ArrowRight, file.center());
+    assert_eq!(open_title(&window)?, Some(1), "Edit's menu");
+    let _ = key_at(&mut window, Named::Escape, file.center());
+    assert_eq!(open_title(&window)?, None, "nothing lit");
+    let _ = key_at(&mut window, Named::ArrowRight, file.center());
+    assert_eq!(open_title(&window)?, None, "an idle bar opens nothing");
+    let _ = click(&mut window, view.center());
+    assert_eq!(open_title(&window)?, Some(2), "View lit");
+    let _ = key_at(&mut window, Named::ArrowDown, view.center());
+    assert_eq!(open_title(&window)?, Some(2), "Down does nothing");
+    let _ = key_at(&mut window, Named::ArrowRight, view.center());
+    assert_eq!(open_title(&window)?, Some(3), "Right to Help");
+    assert_eq!(current(&window)?, (Vec::new(), Some(0)), "Handbook current");
+    Ok(())
+}
+
+/// KQ-W-1 to KQ-W-3, on K634's idle bar that holds the keyboard focus, a
+/// key having moved it from File's menu to Edit's and Escape closed it: a
+/// further Escape stops there, captured, nothing lit; then Left, Right,
+/// Down and Return each go on, not captured, nothing opening or lit; Alt
+/// alone lights nothing, and Right and Down after it go on likewise.
+#[test]
+fn an_idle_focused_bar_passes_its_keys_on() -> TestResult {
+    use iced_core::keyboard::key::Named;
+    let (mut window, titles) = q15_bar(&kde(), false)?;
+    let file = titles.first().ok_or("no File")?.center();
+    let _ = click(&mut window, file);
+    let _ = shot(&mut window, at(file));
+    let _ = key_at(&mut window, Named::ArrowRight, file);
+    let _ = key_at(&mut window, Named::Escape, file);
+    assert_eq!(open_title(&window)?, None, "K634: nothing lit");
+    let named = |key: Named| {
+        crate::widgets::drop_down::tests::key_event(
+            iced_core::keyboard::Key::Named(key),
+            None,
+            false,
+        )
+    };
+    let (captured, _) = send_told(&mut window, named(Named::Escape), at(file));
+    assert!(captured, "KQ-W-1: the further Escape stops at the bar");
+    assert_eq!(open_title(&window)?, None, "KQ-W-1: nothing lit");
+    for key in [
+        Named::ArrowLeft,
+        Named::ArrowRight,
+        Named::ArrowDown,
+        Named::Enter,
+    ] {
+        let (captured, _) = send_told(&mut window, named(key), at(file));
+        assert!(!captured, "KQ-W-2: {key:?} goes on");
+        assert_eq!(open_title(&window)?, None, "KQ-W-2: {key:?} opens nothing");
+        assert!(open(&mut window).is_empty(), "KQ-W-2: {key:?}: no menu");
+    }
+    let _ = key_at(&mut window, Named::Alt, file);
+    assert_eq!(open_title(&window)?, None, "KQ-W-3: Alt lights nothing");
+    for key in [Named::ArrowRight, Named::ArrowDown] {
+        let (captured, _) = send_told(&mut window, named(key), at(file));
+        assert!(!captured, "KQ-W-3: {key:?} after Alt goes on");
+        assert_eq!(open_title(&window)?, None, "KQ-W-3: {key:?} opens nothing");
+    }
+    Ok(())
+}
+
+/// KQ-W-4, K634 (review 39 S2): in a window a [`crate::window_scale`]
+/// wraps, a bar that a key moved from a focused text field takes no
+/// focus: Alt+F, Right and Escape leave it without it, so a further Escape
+/// is the field's and goes on; without the field the same keys leave the
+/// bar with the focus and the further Escape stops there (KQ-W-1).
+#[test]
+fn a_bar_moved_from_a_focused_field_takes_no_focus() -> TestResult {
+    use iced_core::keyboard::Modifiers;
+    use iced_core::keyboard::key::Named;
+    for with_field in [true, false] {
+        let r = kde();
+        let row = |label: &'static str| Entry::mnemonic(&r, label).on_press_maybe(Some(()));
+        let element = mnemonic_bar(
+            &r,
+            vec![("&File", vec![row("&New")]), ("&Edit", vec![row("&Undo")])],
+        )
+        .map_err(|e| format!("{e:?}"))?;
+        let field = iced_widget::text_input("", "")
+            .on_input(|_| ())
+            .width(200.0);
+        let column = iced_widget::column![element, field].spacing(40.0);
+        let element = crate::window_scale(Some(1.0), framed(column, None));
+        let mut window = Window::new(element, SIZE)?;
+        let file = titles(&window).first().ok_or("no File")?.center();
+        if with_field {
+            let _ = click(&mut window, Point::new(file.x + 20.0, file.y + 55.0));
+        }
+        let _ = typed_at(&mut window, letter("f", Modifiers::ALT), file);
+        assert_eq!(
+            open_title(&window)?,
+            Some(0),
+            "{with_field}: Alt+F opens File"
+        );
+        let _ = key_at(&mut window, Named::ArrowRight, file);
+        let _ = shot(&mut window, at(file));
+        assert_eq!(
+            open_title(&window)?,
+            Some(1),
+            "{with_field}: Right opens Edit"
+        );
+        let _ = key_at(&mut window, Named::Escape, file);
+        assert_eq!(open_title(&window)?, None, "{with_field}: Escape closes");
+        assert_eq!(
+            bar_focus(&window)?,
+            !with_field,
+            "{with_field}: the bar's focus"
+        );
+    }
+    Ok(())
+}
+
+/// K605, K682, K580, K608 (core round 41's `PassOn`): in a window a
+/// [`crate::window_scale`] wraps, a key `File`'s open menu does not take,
+/// Alt+H for the Help title, Alt+E for `&Edit`, a plain `h`, an `x` no
+/// entry marks, goes on past the menu to the window, uncaptured, so a
+/// window's shortcut may take it, and not to the focused field, which
+/// types nothing; the menu stays open with its current row. Once Escape
+/// has closed the menu the field, focused all along, types `x`.
+#[test]
+fn a_key_a_bar_s_open_menu_does_not_take_goes_on_to_the_window() -> TestResult {
+    use iced_core::keyboard::Modifiers;
+    use iced_core::keyboard::key::Named;
+    let r = kde();
+    let row = |label: &'static str| Entry::mnemonic(&r, label).on_press_maybe(Some(()));
+    let element = mnemonic_bar(
+        &r,
+        vec![
+            ("&File", vec![row("&New"), row("&Open")]),
+            ("&Edit", vec![row("&Undo")]),
+            ("&Help", vec![row("&About")]),
+        ],
+    )
+    .map_err(|e| format!("{e:?}"))?;
+    let field = iced_widget::text_input("", "")
+        .on_input(|_| ())
+        .width(200.0);
+    let column = iced_widget::column![element, field].spacing(40.0);
+    let element = crate::window_scale(Some(1.0), framed(column, None));
+    let mut window = Window::new(element, SIZE)?;
+    let file = titles(&window).first().ok_or("no File")?.center();
+    let _ = click(&mut window, Point::new(file.x + 20.0, file.y + 55.0));
+    let _ = typed_at(&mut window, letter("f", Modifiers::ALT), file);
+    let _ = shot(&mut window, at(file));
+    assert_eq!(open_title(&window)?, Some(0), "Alt+F opens File");
+    let before = current(&window)?;
+    for (key, modifiers) in [
+        ("h", Modifiers::ALT),
+        ("e", Modifiers::ALT),
+        ("h", Modifiers::empty()),
+        ("x", Modifiers::empty()),
+    ] {
+        let (captured, told) = send_told(&mut window, letter(key, modifiers), at(file));
+        assert!(!captured, "{key} {modifiers:?}: goes on to the window");
+        assert_eq!(told, 0, "{key} {modifiers:?}: the field types nothing");
+        assert_eq!(
+            open_title(&window)?,
+            Some(0),
+            "{key} {modifiers:?}: File open"
+        );
+        assert_eq!(current(&window)?, before, "{key} {modifiers:?}");
+    }
+    let _ = key_at(&mut window, Named::Escape, file);
+    assert_eq!(open_title(&window)?, None, "Escape closes");
+    let (_, told) = send_told(&mut window, letter("x", Modifiers::empty()), at(file));
+    assert_eq!(told, 1, "the focused field types x");
+    Ok(())
+}
+
+/// K580: with no mnemonics a letter in an open menu does nothing: the
+/// current row stays and nothing is triggered.
+#[test]
+fn a_letter_without_mnemonics_does_nothing() -> TestResult {
+    use iced_core::keyboard::key::Named;
+    let (mut window, _, file) = file_clicked(false)?;
+    let _ = key_at(&mut window, Named::ArrowDown, file);
+    for letter in ["c", "n", "r", "x"] {
+        let event = crate::widgets::drop_down::tests::key_event(
+            iced_core::keyboard::Key::Character(letter.into()),
+            Some(letter),
+            false,
+        );
+        let (captured, told) = send_told(&mut window, event, at(file));
+        assert!(captured, "{letter}: the menu's");
+        assert_eq!(told, 0, "{letter}");
+        assert_eq!(current(&window)?, (Vec::new(), Some(0)), "{letter}");
+        assert_eq!(open(&mut window).len(), 1, "{letter}");
+    }
+    Ok(())
+}
+
+/// Probe Q19's bar S1 (kde-more.md K642), every label read with
+/// mnemonics: `&File` (`&New`, `&Recent` with a submenu of `&Alpha`,
+/// `&Beta`, `&Bravo` and `&Gamma`, `&Open`, `Re&load`), `&Edit` (`&Undo`),
+/// `&View` (no entries), `&Help` (`&About`); every row that opens no
+/// submenu publishes.
+fn s1_bar(r: &ResolvedTheme) -> Result<(Window<'static>, Vec<Rectangle>), String> {
+    let row = |label: &'static str| Entry::mnemonic(r, label).on_press_maybe(Some(()));
+    let recent = Entry::mnemonic(r, "&Recent").submenu(vec![
+        row("&Alpha"),
+        row("&Beta"),
+        row("&Bravo"),
+        row("&Gamma"),
+    ]);
+    let element = mnemonic_bar(
+        r,
+        vec![
+            (
+                "&File",
+                vec![row("&New"), recent, row("&Open"), row("Re&load")],
+            ),
+            ("&Edit", vec![row("&Undo")]),
+            ("&View", Vec::new()),
+            ("&Help", vec![row("&About")]),
+        ],
+    )
+    .map_err(|e| format!("{e:?}"))?;
+    let window = Window::new(framed(element, None), SIZE).map_err(|e| e.to_string())?;
+    let titles = titles(&window);
+    if titles.len() != 4 {
+        return Err(format!("{} titles", titles.len()));
+    }
+    Ok((window, titles))
+}
+
+/// `letter`'s press with `modifiers` held.
+fn letter(letter: &str, modifiers: iced_core::keyboard::Modifiers) -> Event {
+    crate::widgets::drop_down::tests::held_key(
+        iced_core::keyboard::Key::Character(letter.into()),
+        Some(letter),
+        false,
+        modifiers,
+    )
+}
+
+/// Review 38, S1: a key's character is the one it types with Shift and
+/// AltGr applied (`modified_key`), so AltGr+o on a Polish layout, `ó`, is
+/// no `o` and opens no `&Open` in an open menu; Alt and Shift with the
+/// letter keep it (K603, K607).
+#[test]
+fn altgr_types_its_own_character() -> TestResult {
+    use iced_core::keyboard::{Key, Modifiers};
+    let o = Key::Character("o".into());
+    assert_eq!(
+        mnemonic_key(&o, &Key::Character("ó".into()), Modifiers::empty()),
+        Some(MnemonicKey::Char {
+            ch: 'ó',
+            alt: false,
+            shift: false,
+        })
+    );
+    assert_eq!(
+        mnemonic_key(
+            &o,
+            &Key::Character("O".into()),
+            Modifiers::SHIFT | Modifiers::ALT
+        ),
+        Some(MnemonicKey::Char {
+            ch: 'O',
+            alt: true,
+            shift: true,
+        })
+    );
+    let r = in_mode(kde(), Some(native_theme::MnemonicUnderline::Always));
+    let row = |label: &'static str| Entry::mnemonic(&r, label).on_press_maybe(Some(()));
+    let element = mnemonic_bar(&r, vec![("&File", vec![row("&New"), row("&Open")])])
+        .map_err(|e| format!("{e:?}"))?;
+    let mut window = Window::new(framed(element, None), SIZE)?;
+    let file = *titles(&window).first().ok_or("no File")?;
+    let _ = click(&mut window, file.center());
+    let altgr = Event::Keyboard(iced_core::keyboard::Event::KeyPressed {
+        key: o.clone(),
+        modified_key: Key::Character("ó".into()),
+        physical_key: iced_core::keyboard::key::Physical::Unidentified(
+            iced_core::keyboard::key::NativeCode::Unidentified,
+        ),
+        location: iced_core::keyboard::Location::Standard,
+        modifiers: Modifiers::empty(),
+        text: Some("ó".into()),
+        repeat: false,
+    });
+    let (_, told) = send_told(&mut window, altgr, mouse::Cursor::Unavailable);
+    assert_eq!(told, 0, "AltGr+o triggers nothing");
+    let (_, told) = send_told(
+        &mut window,
+        letter("o", Modifiers::empty()),
+        mouse::Cursor::Unavailable,
+    );
+    assert_eq!(told, 1, "o triggers &Open");
+    Ok(())
+}
+
+/// K608 (review 38, S3): a disabled entry's letter is no sharer: in an
+/// open menu `d` triggers `&Duplicate` at once beside a disabled `&Delete`
+/// above it, as the only enabled entry marking the letter, and the menu
+/// closes.
+#[test]
+fn a_disabled_sharer_leaves_the_letter_to_the_enabled_entry() -> TestResult {
+    use iced_core::keyboard::Modifiers;
+    let r = in_mode(kde(), Some(native_theme::MnemonicUnderline::Always));
+    let element = mnemonic_bar(
+        &r,
+        vec![(
+            "&Edit",
+            vec![
+                Entry::mnemonic(&r, "&Delete"),
+                Entry::mnemonic(&r, "&Duplicate").on_press_maybe(Some(())),
+            ],
+        )],
+    )
+    .map_err(|e| format!("{e:?}"))?;
+    let mut window = Window::new(framed(element, None), SIZE)?;
+    let edit = *titles(&window).first().ok_or("no Edit")?;
+    let _ = click(&mut window, edit.center());
+    assert_eq!(open(&mut window).len(), 1, "Edit's menu is open");
+    let (_, told) = send_told(
+        &mut window,
+        letter("d", Modifiers::empty()),
+        mouse::Cursor::Unavailable,
+    );
+    assert_eq!(told, 1, "d triggers &Duplicate");
+    assert!(open(&mut window).is_empty(), "the menu closes");
+    Ok(())
+}
+
+/// `theme` with the mnemonic mode `mode`.
+fn in_mode(
+    mut theme: ResolvedTheme,
+    mode: Option<native_theme::MnemonicUnderline>,
+) -> ResolvedTheme {
+    theme.typography.mnemonic_underline = mode;
+    theme
+}
+
+/// K171, K590, K599, K605: on a closed bar Alt and a title's letter opens
+/// its menu with its first row current, in either case; a plain letter,
+/// Alt alone and Alt and Shift with the letter open nothing (K603). The
+/// keys work under every mode, `Never` too (K595), and under none where the
+/// theme states no mode.
+#[test]
+fn alt_and_a_title_s_letter_opens_its_menu_its_first_row_current() -> TestResult {
+    use iced_core::keyboard::Modifiers;
+    use iced_core::keyboard::key::Named;
+    use native_theme::MnemonicUnderline;
+    let off = Point::new(300.0, 300.0);
+    for mode in [
+        MnemonicUnderline::WhileAltHeld,
+        MnemonicUnderline::Always,
+        MnemonicUnderline::Never,
+    ] {
+        let (mut window, _) = s1_bar(&in_mode(kde(), Some(mode)))?;
+        for (key, title) in [("f", 0), ("E", 1), ("h", 3)] {
+            assert_eq!(typed_at(&mut window, letter(key, Modifiers::ALT), off), 0);
+            assert_eq!(open_title(&window)?, Some(title), "{mode:?}: Alt+{key}");
+            assert_eq!(open(&mut window).len(), 1, "{mode:?}: Alt+{key}");
+            assert_eq!(
+                current(&window)?,
+                (Vec::new(), Some(0)),
+                "{mode:?}: Alt+{key}"
+            );
+            let _ = key_at(&mut window, Named::Escape, off);
+            assert_eq!(
+                open_title(&window)?,
+                None,
+                "{mode:?}: Escape after Alt+{key}"
+            );
+        }
+        for (event, what) in [
+            (letter("f", Modifiers::default()), "f"),
+            (
+                letter("f", Modifiers::ALT | Modifiers::SHIFT),
+                "Alt+Shift+F",
+            ),
+            (
+                crate::widgets::drop_down::tests::held_key(
+                    iced_core::keyboard::Key::Named(Named::Alt),
+                    None,
+                    false,
+                    Modifiers::ALT,
+                ),
+                "Alt",
+            ),
+        ] {
+            let _ = typed_at(&mut window, event, off);
+            assert_eq!(open_title(&window)?, None, "{mode:?}: {what}");
+        }
+    }
+    let (mut window, _) = s1_bar(&in_mode(kde(), None))?;
+    let _ = typed_at(&mut window, letter("f", Modifiers::ALT), off);
+    assert_eq!(open_title(&window)?, None, "no mode, no key");
+    Ok(())
+}
+
+/// K605 (review 38 must-fix 1): titles sharing a letter take its Alt+letter
+/// in turn in the bar's order, round, with Escape closing each menu
+/// between: File, Format, Favorites, File; Alt+F again while one is open
+/// does nothing.
+#[test]
+fn titles_sharing_a_letter_open_in_turn_over_escape() -> TestResult {
+    use iced_core::keyboard::Modifiers;
+    use iced_core::keyboard::key::Named;
+    let off = Point::new(300.0, 300.0);
+    let r = kde();
+    let row = |label: &'static str| Entry::mnemonic(&r, label).on_press_maybe(Some(()));
+    let element = mnemonic_bar(
+        &r,
+        vec![
+            ("&File", vec![row("&New")]),
+            ("&Format", vec![row("&Bold")]),
+            ("&Favorites", vec![row("&Add")]),
+        ],
+    )
+    .map_err(|e| format!("{e:?}"))?;
+    let mut window = Window::new(framed(element, None), SIZE)?;
+    for want in [0, 1, 2, 0] {
+        let _ = typed_at(&mut window, letter("f", Modifiers::ALT), off);
+        assert_eq!(open_title(&window)?, Some(want), "Alt+F");
+        assert_eq!(open(&mut window).len(), 1, "Alt+F: {want}'s menu");
+        let _ = typed_at(&mut window, letter("f", Modifiers::ALT), off);
+        assert_eq!(open_title(&window)?, Some(want), "Alt+F with it open");
+        let _ = key_at(&mut window, Named::Escape, off);
+        assert_eq!(open_title(&window)?, None, "Escape");
+    }
+    Ok(())
+}
+
+/// K605: the turn is the letter's own, another letter's Alt+letter between
+/// keeping it (`&File`, `&Edit`, `&Format`: Alt+F File, Alt+E Edit, Alt+F
+/// Format, Alt+F File), and it goes on in a bar made anew in a new window
+/// of the same process: there the first Alt+F opens Format, after File.
+#[test]
+fn a_letter_s_turn_is_its_own_and_outlives_the_window() -> TestResult {
+    use iced_core::keyboard::Modifiers;
+    use iced_core::keyboard::key::Named;
+    let off = Point::new(300.0, 300.0);
+    let r = kde();
+    let make = || -> Result<Window<'static>, String> {
+        let row = |label: &'static str| Entry::mnemonic(&r, label).on_press_maybe(Some(()));
+        let element = mnemonic_bar(
+            &r,
+            vec![
+                ("&File", vec![row("&New")]),
+                ("&Edit", vec![row("&Undo")]),
+                ("&Format", vec![row("&Bold")]),
+            ],
+        )
+        .map_err(|e| format!("{e:?}"))?;
+        Window::new(framed(element, None), SIZE)
+    };
+    let mut window = make()?;
+    for (key, want) in [("f", 0), ("e", 1), ("f", 2), ("f", 0)] {
+        let _ = typed_at(&mut window, letter(key, Modifiers::ALT), off);
+        assert_eq!(open_title(&window)?, Some(want), "Alt+{key}");
+        let _ = key_at(&mut window, Named::Escape, off);
+    }
+    let mut window = make()?;
+    let _ = typed_at(&mut window, letter("f", Modifiers::ALT), off);
+    assert_eq!(
+        open_title(&window)?,
+        Some(2),
+        "a new window: Format after File"
+    );
+    let _ = key_at(&mut window, Named::Escape, off);
+    let _ = typed_at(&mut window, letter("f", Modifiers::ALT), off);
+    assert_eq!(open_title(&window)?, Some(0), "then File");
+    Ok(())
+}
+
+/// K605, the egui review's cross-lane check 1: a letter's last title from
+/// another bar that is no sharer of it in a bar made anew (`&Format`, the
+/// third title, where the new bar's third is `&Help`) is dropped, not
+/// handed to core, which would answer nothing and leave the letter dead:
+/// the new bar's first Alt+F opens File, the next Find.
+#[test]
+fn a_stale_last_title_leaves_the_letter_alive() -> TestResult {
+    use iced_core::keyboard::Modifiers;
+    use iced_core::keyboard::key::Named;
+    let off = Point::new(300.0, 300.0);
+    let r = kde();
+    let make = |titles: [&'static str; 3]| -> Result<Window<'static>, String> {
+        let row = |label: &'static str| Entry::mnemonic(&r, label).on_press_maybe(Some(()));
+        let menus = titles
+            .iter()
+            .map(|title| (*title, vec![row("&New")]))
+            .collect();
+        let element = mnemonic_bar(&r, menus).map_err(|e| format!("{e:?}"))?;
+        Window::new(framed(element, None), SIZE)
+    };
+    let mut window = make(["&File", "&Edit", "&Format"])?;
+    for want in [0, 2] {
+        let _ = typed_at(&mut window, letter("f", Modifiers::ALT), off);
+        assert_eq!(open_title(&window)?, Some(want), "Alt+F");
+        let _ = key_at(&mut window, Named::Escape, off);
+    }
+    let mut window = make(["&File", "&Find", "&Help"])?;
+    for want in [0, 1] {
+        let _ = typed_at(&mut window, letter("f", Modifiers::ALT), off);
+        assert_eq!(open_title(&window)?, Some(want), "Alt+F in the new bar");
+        let _ = key_at(&mut window, Named::Escape, off);
+    }
+    Ok(())
+}
+
+/// K653: Alt and the letter of `&View`, whose menu holds no entries, lights
+/// it with no menu open, drawn as a click lights it, and the bar does not
+/// take the keyboard focus: Down, Left, Right and Escape twice leave it
+/// lit, Alt+V again keeps it lit, and Alt+H opens Help with About current.
+/// K654: a letter `&Edit` and the empty `&Empty` share takes them in turn,
+/// the cycle's place kept over Escape: Edit's menu with Undo current (the
+/// letter again doing nothing while it is open), Escape, Empty lit, then
+/// Edit's menu again, Escape, Empty lit.
+#[test]
+fn alt_and_an_empty_title_s_letter_lights_it_the_focus_kept() -> TestResult {
+    use iced_core::keyboard::Modifiers;
+    use iced_core::keyboard::key::Named;
+    let off = Point::new(300.0, 300.0);
+    let alt = |key: &str| letter(key, Modifiers::ALT);
+    let (mut window, titles) = s1_bar(&kde())?;
+    let view = *titles.get(2).ok_or("no View")?;
+    let at_rest = title_pixel(&mut window, view)?;
+    let _ = typed_at(&mut window, alt("v"), off);
+    assert_eq!(open_title(&window)?, Some(2), "Alt+V lights View");
+    assert_eq!(open(&mut window).len(), 0, "no menu");
+    let lit = title_pixel(&mut window, view)?;
+    assert_ne!(lit, at_rest, "View drawn lit");
+    for key in [
+        Named::ArrowDown,
+        Named::ArrowLeft,
+        Named::ArrowRight,
+        Named::Escape,
+        Named::Escape,
+    ] {
+        let _ = key_at(&mut window, key, off);
+        assert_eq!(open_title(&window)?, Some(2), "{key:?}: still lit");
+        assert_eq!(open(&mut window).len(), 0, "{key:?}: no menu");
+    }
+    let _ = typed_at(&mut window, alt("v"), off);
+    assert_eq!(open_title(&window)?, Some(2), "Alt+V again: still lit");
+    assert_eq!(open(&mut window).len(), 0, "Alt+V again: no menu");
+    let _ = typed_at(&mut window, alt("h"), off);
+    assert_eq!(open_title(&window)?, Some(3), "Alt+H opens Help");
+    assert_eq!(current(&window)?, (Vec::new(), Some(0)), "About current");
+
+    let (mut clicked, _) = s1_bar(&kde())?;
+    let _ = click(&mut clicked, view.center());
+    assert_eq!(
+        title_pixel(&mut clicked, view)?,
+        lit,
+        "as a click lights it"
+    );
+    // K610 (6), review 38 must-fix 4: from View lit by a click, Alt+H opens
+    // Help, About current, and the bar then holds the keyboard focus.
+    assert!(
+        !bar_focus(&clicked)?,
+        "a click lights View, the focus not moved"
+    );
+    let _ = typed_at(&mut clicked, alt("h"), off);
+    assert_eq!(open_title(&clicked)?, Some(3), "clicked: Alt+H opens Help");
+    assert_eq!(current(&clicked)?, (Vec::new(), Some(0)), "clicked: About");
+    assert!(bar_focus(&clicked)?, "clicked: the bar holds the focus");
+
+    let r = kde();
+    let row = |label: &'static str| Entry::mnemonic(&r, label).on_press_maybe(Some(()));
+    let element = mnemonic_bar(
+        &r,
+        vec![
+            ("&Edit", vec![row("&Undo"), row("&Redo")]),
+            ("&Empty", Vec::new()),
+            ("&Help", vec![row("&About")]),
+        ],
+    )
+    .map_err(|e| format!("{e:?}"))?;
+    let mut window = Window::new(framed(element, None), SIZE)?;
+    let _ = typed_at(&mut window, alt("e"), off);
+    assert_eq!(open_title(&window)?, Some(0), "Edit's menu");
+    assert_eq!(current(&window)?, (Vec::new(), Some(0)), "Undo current");
+    let _ = typed_at(&mut window, alt("e"), off);
+    assert_eq!(
+        open_title(&window)?,
+        Some(0),
+        "Alt+E in Edit's menu: nothing"
+    );
+    assert_eq!(open(&mut window).len(), 1, "Edit's menu stays");
+    for (step, want, menus) in [
+        ("Empty lit", 1, 0),
+        ("Edit again", 0, 1),
+        ("Empty again", 1, 0),
+    ] {
+        if menus == 0 {
+            let _ = key_at(&mut window, Named::Escape, off);
+        }
+        let _ = typed_at(&mut window, alt("e"), off);
+        assert_eq!(open_title(&window)?, Some(want), "{step}");
+        assert_eq!(open(&mut window).len(), menus, "{step}");
+    }
+    Ok(())
+}
+
+/// K580, K591, K606 to K608, K642: in File's open menu a row's letter
+/// triggers it and closes every menu, with Alt too (K607); `r` opens
+/// Recent's submenu with Alpha current, nothing triggered; in it, Beta
+/// made current by Down, `b` makes Bravo current, then Beta, round,
+/// nothing triggered (K606); `h`, the
+/// Help title's, and Alt+H do nothing (K580); `a` triggers Alpha. `l`
+/// triggers `Re&load`. Where the theme states no mode, no letter does
+/// anything.
+#[test]
+fn an_open_menu_s_letters_trigger_and_open_as_kdes() -> TestResult {
+    use iced_core::keyboard::Modifiers;
+    let plain = Modifiers::default();
+    let opened = |r: &ResolvedTheme| -> Result<(Window<'static>, Point), String> {
+        let (mut window, titles) = s1_bar(r)?;
+        let file = titles.first().ok_or("no File")?.center();
+        let _ = click(&mut window, file);
+        let _ = shot(&mut window, at(file));
+        Ok((window, file))
+    };
+    for (key, modifiers) in [
+        ("o", plain),
+        ("O", Modifiers::SHIFT),
+        ("o", Modifiers::ALT),
+        ("l", plain),
+    ] {
+        let (mut window, file) = opened(&kde())?;
+        assert_eq!(
+            typed_at(&mut window, letter(key, modifiers), file),
+            1,
+            "{key} {modifiers:?}"
+        );
+        assert_eq!(
+            open_title(&window)?,
+            None,
+            "{key} {modifiers:?} closes every menu"
+        );
+    }
+    let (mut window, file) = opened(&kde())?;
+    assert_eq!(typed_at(&mut window, letter("r", plain), file), 0);
+    assert_eq!(open(&mut window).len(), 2, "r opens Recent's submenu");
+    assert_eq!(current(&window)?, (vec![1], Some(0)), "Alpha current");
+    let _ = key_at(
+        &mut window,
+        iced_core::keyboard::key::Named::ArrowDown,
+        file,
+    );
+    for want in [2, 1, 2, 1] {
+        assert_eq!(typed_at(&mut window, letter("b", plain), file), 0);
+        assert_eq!(current(&window)?, (vec![1], Some(want)), "b");
+    }
+    for (key, modifiers) in [("h", plain), ("h", Modifiers::ALT), ("z", plain)] {
+        assert_eq!(typed_at(&mut window, letter(key, modifiers), file), 0);
+        assert_eq!(current(&window)?, (vec![1], Some(1)), "{key} {modifiers:?}");
+        assert_eq!(open(&mut window).len(), 2, "{key} {modifiers:?}");
+    }
+    assert_eq!(
+        typed_at(&mut window, letter("a", plain), file),
+        1,
+        "a triggers Alpha"
+    );
+    assert_eq!(open_title(&window)?, None);
+
+    let (mut window, file) = opened(&in_mode(kde(), None))?;
+    assert_eq!(typed_at(&mut window, letter("o", plain), file), 0);
+    assert_eq!(open(&mut window).len(), 1, "no mode: o does nothing");
+    Ok(())
+}
+
+/// K638 (review 38 must-fix 3): a centred title drawn in pieces wider than
+/// its unsplit text is centred on the drawn width: `&Tools` in its 52-wide
+/// title starts at 10.2031 with Alt up (unsplit 31.5938) and at 9.75 with
+/// Alt held (drawn 32.5); one aligned to its start keeps its start, one
+/// aligned to its end its end.
+#[test]
+fn a_centred_title_in_pieces_is_centred_on_its_drawn_width() {
+    let (x, unsplit, drawn) = (10.2031, 52.0 - 2.0 * 10.2031, 32.5);
+    assert!((Place::Centre.start(x, unsplit, drawn) - 9.75).abs() < 1e-4);
+    assert_eq!(Place::Start.start(x, unsplit, drawn), x);
+    assert!((Place::End.start(x, unsplit, drawn) + drawn - (x + unsplit)).abs() < 1e-4);
+}
+
+/// K637, K638, K615 (review 38 should-fix 3): a mark that breaks a kerned
+/// pair (`&AV`, `T&o`) redraws the glyphs beside it while the line shows,
+/// the title's box as wide as at rest; `&New` (Ne not kerned) changes its
+/// line's row alone.
+#[test]
+fn a_mark_in_a_kerned_pair_splits_the_title() -> TestResult {
+    use iced_core::keyboard::Modifiers;
+    let r = in_mode(kde(), Some(native_theme::MnemonicUnderline::WhileAltHeld));
+    let row = |label: &'static str| Entry::mnemonic(&r, label).on_press_maybe(Some(()));
+    let element = mnemonic_bar(
+        &r,
+        vec![
+            ("&AV", vec![row("&One")]),
+            ("T&o", vec![row("&Two")]),
+            ("&New", vec![row("&Six")]),
+        ],
+    )
+    .map_err(|e| format!("{e:?}"))?;
+    let mut window = Window::new(framed(element, None), SIZE)?;
+    let boxes = titles(&window);
+    let rest = shot(&mut window, mouse::Cursor::Unavailable);
+    let _ = send(
+        &mut window,
+        Event::Keyboard(iced_core::keyboard::Event::ModifiersChanged(Modifiers::ALT)),
+        mouse::Cursor::Unavailable,
+    );
+    let held = shot(&mut window, mouse::Cursor::Unavailable);
+    assert_eq!(titles(&window), boxes, "the titles' boxes stay");
+    let look = menu_look(&r)?;
+    let size = look.label.size(&window.renderer);
+    let changed_rows = |title: Rectangle| -> Vec<u32> {
+        ((title.y as u32)..((title.y + title.height) as u32))
+            .filter(|y| {
+                ((title.x as u32)..((title.x + title.width) as u32))
+                    .any(|x| window.pixel(&rest, 1.0, x, *y) != window.pixel(&held, 1.0, x, *y))
+            })
+            .collect()
+    };
+    let [av, to, new] = boxes[..] else {
+        return Err("three titles".into());
+    };
+    let new_rows = changed_rows(new);
+    assert_eq!(
+        new_rows.len(),
+        1,
+        "&New: its line's row alone: {new_rows:?}"
+    );
+    for (title, name) in [(av, "&AV"), (to, "T&o")] {
+        let rows = changed_rows(title);
+        let glyph_rows = rows.iter().filter(|y| !new_rows.contains(y)).count();
+        assert!(
+            glyph_rows as f32 > size / 2.0,
+            "{name}: the glyphs redrawn, rows {rows:?}"
+        );
+    }
+    Ok(())
+}
+
+/// K593 (review 38 must-fix 2): under `WhileAltHeld` the line shows for as
+/// long as Alt is held, a view between making the bar anew: the bar made
+/// anew and diffed into the same tree draws the line as before it, and
+/// Alt released then draws as at rest.
+#[test]
+fn the_line_outlives_a_view_while_alt_is_held() -> TestResult {
+    use iced_core::keyboard::Modifiers;
+    let r = in_mode(kde(), Some(native_theme::MnemonicUnderline::WhileAltHeld));
+    let make = || -> Result<El<'static>, String> {
+        let row = |label: &'static str| Entry::mnemonic(&r, label).on_press_maybe(Some(()));
+        let element =
+            mnemonic_bar(&r, vec![("&File", vec![row("&New")])]).map_err(|e| format!("{e:?}"))?;
+        Ok(framed(element, None))
+    };
+    let modifiers = |window: &mut Window<'_>, held: Modifiers| {
+        let _ = send(
+            window,
+            Event::Keyboard(iced_core::keyboard::Event::ModifiersChanged(held)),
+            mouse::Cursor::Unavailable,
+        );
+    };
+    let mut window = Window::new(make()?, SIZE)?;
+    let rest = shot(&mut window, mouse::Cursor::Unavailable);
+    modifiers(&mut window, Modifiers::ALT);
+    let held = shot(&mut window, mouse::Cursor::Unavailable);
+    assert!(held != rest, "Alt held draws File's line");
+    window.rebuild(make()?);
+    let rebuilt = shot(&mut window, mouse::Cursor::Unavailable);
+    assert!(rebuilt == held, "the bar made anew keeps the line");
+    modifiers(&mut window, Modifiers::default());
+    window.rebuild(make()?);
+    let after = shot(&mut window, mouse::Cursor::Unavailable);
+    assert!(after == rest, "Alt released: as at rest");
+    Ok(())
+}
+
+/// K642: in Recent's open submenu the parent menu's letters (`n` New, `o`
+/// Open, `l` Re&load) do nothing, both menus open, Alpha current, nothing
+/// triggered; then `b`, `b` with Alpha current, above both sharers, step
+/// Beta, then Bravo, in the submenu alone, nothing triggered.
+#[test]
+fn a_key_a_submenu_leaves_reaches_no_parent() -> TestResult {
+    let plain = iced_core::keyboard::Modifiers::default();
+    let (mut window, titles) = s1_bar(&kde())?;
+    let file = titles.first().ok_or("no File")?.center();
+    let _ = click(&mut window, file);
+    let _ = shot(&mut window, at(file));
+    let _ = typed_at(&mut window, letter("r", plain), file);
+    assert_eq!(current(&window)?, (vec![1], Some(0)), "Alpha current");
+    for (key, want) in [("n", 0), ("o", 0), ("l", 0), ("b", 1), ("b", 2)] {
+        assert_eq!(typed_at(&mut window, letter(key, plain), file), 0, "{key}");
+        assert_eq!(open(&mut window).len(), 2, "{key}: both menus open");
+        assert_eq!(current(&window)?, (vec![1], Some(want)), "{key}");
+    }
+    Ok(())
+}
+
+/// K580, K642 (the egui review's cross-lane check 2): Alt and a bar
+/// title's letter, Alt+H for Help, in File's open menu and in Recent's
+/// open submenu, takes nothing there, nothing triggered, every menu kept
+/// open; in a window no [`crate::window_scale`] wraps, the key cannot be
+/// kept from a focused field on its way to the window, so it is used up:
+/// captured ([`a_key_a_bar_s_open_menu_does_not_take_goes_on_to_the_window`]
+/// has it go on).
+#[test]
+fn a_title_s_alt_letter_in_an_open_menu_reaches_not_the_application() -> TestResult {
+    use iced_core::keyboard::Modifiers;
+    let (mut window, titles) = s1_bar(&kde())?;
+    let file = titles.first().ok_or("no File")?.center();
+    let _ = click(&mut window, file);
+    let _ = shot(&mut window, at(file));
+    for (menus, before) in [(1, None), (2, Some("r"))] {
+        if let Some(key) = before {
+            let _ = typed_at(&mut window, letter(key, Modifiers::empty()), file);
+        }
+        assert_eq!(open(&mut window).len(), menus, "{menus} menus open");
+        let (captured, told) = send_told(&mut window, letter("h", Modifiers::ALT), at(file));
+        assert!(captured, "{menus} menus: Alt+H captured");
+        assert_eq!(told, 0, "{menus} menus: nothing triggered");
+        assert_eq!(open(&mut window).len(), menus, "{menus} menus stay open");
+    }
+    Ok(())
+}
+
+/// Ruling 2 of the mnemonics design: a row [`Entry::new`] makes shows its
+/// label as written, `&` included, and its letter does nothing; one
+/// [`Entry::mnemonic`] makes shows the label with its marks stripped and
+/// `&&` as `&` (K257, K602).
+#[test]
+fn only_the_opt_in_reads_a_label_s_marks() -> TestResult {
+    let r = kde();
+    let rows = vec![
+        Entry::new(&r, "&Open").on_press_maybe(Some(())),
+        Entry::mnemonic(&r, "&Save && Close").on_press_maybe(Some(())),
+    ];
+    let element = bar(&r, vec![(title("File"), rows)]).map_err(|e| format!("{e:?}"))?;
+    let mut window = Window::new(framed(element, None), SIZE)?;
+    let file = titles(&window).first().ok_or("no File")?.center();
+    let _ = click(&mut window, file);
+    let _ = shot(&mut window, at(file));
+    let texts: Vec<String> = operated(&mut window)?
+        .texts
+        .into_iter()
+        .map(|(_, text)| text)
+        .collect();
+    assert!(texts.iter().any(|text| text == "&Open"), "{texts:?}");
+    assert!(texts.iter().any(|text| text == "Save & Close"), "{texts:?}");
+    let plain = iced_core::keyboard::Modifiers::default();
+    assert_eq!(
+        typed_at(&mut window, letter("o", plain), file),
+        0,
+        "&Open's o"
+    );
+    assert_eq!(open(&mut window).len(), 1);
+    assert_eq!(
+        typed_at(&mut window, letter("s", plain), file),
+        1,
+        "Save's s"
+    );
+    Ok(())
+}
+
+/// K612, K613, K667 to K671: under kde-breeze in a window whose scale
+/// [`crate::window_scale`] states, a mnemonic's line lies where core's
+/// `qt_mnemonic_line` lays KDE's under Noto Sans 10: `&File`'s title line
+/// on the closed bar antialiased on rows 22 and 23 of the title at scale 1
+/// (44 to 46 at 2), the text's colour over the bar's #dee0e2 at K671's
+/// 0.953 and 0.047, from column 10 to 15 of the title (20 to 31 at 2);
+/// `&New`'s entry line one
+/// solid row (two at 2) in the label's #232629, from column 16 to 24 of the
+/// entry (32 to 49 at 2), on the entry's row 21 (42 and 43 at 2). The
+/// letters' ink stands where KDE's does: the title's from row 11 of the
+/// title (K612), the entry's from row 10 of the 29 high entry (K613), at
+/// scale 1. Skipped where the face is not static Noto Sans Regular.
+#[test]
+fn the_line_lies_where_kdes_qt_lays_it() -> TestResult {
+    use native_theme::MnemonicUnderline;
+    if let Some(reason) = crate::widgets::drop_down::tests::not_static_noto_sans()? {
+        println!("skipped: {reason}");
+        return Ok(());
+    }
+    let mut wrong = Vec::new();
+    for (scale, title_rows, title_cols, entry_rows, entry_cols) in [
+        (1.0_f32, 22..24_u32, 10..16_u32, 21..22_u32, 16..25_u32),
+        (2.0, 44..47, 20..32, 42..44, 32..50),
+    ] {
+        let mut shots = Vec::new();
+        for mode in [MnemonicUnderline::Always, MnemonicUnderline::Never] {
+            let r = in_mode(kde(), Some(mode));
+            let row = |label: &'static str| Entry::mnemonic(&r, label).on_press_maybe(Some(()));
+            let element = mnemonic_bar(&r, vec![("&File", vec![row("&New")])])
+                .map_err(|e| format!("{e:?}"))?;
+            let element = crate::window_scale(Some(scale), framed(element, None));
+            let mut window = Window::new(element, SIZE)?;
+            let file = *titles(&window).first().ok_or("no File")?;
+            let closed = shot_at(&mut window, scale);
+            let _ = click(&mut window, file.center());
+            let found = operated(&mut window)?;
+            let (label, _) = found
+                .texts
+                .iter()
+                .find(|(_, text)| text == "New")
+                .ok_or("no New")?;
+            let entry = found
+                .boxes
+                .iter()
+                .map(|(_, b)| *b)
+                .find(|b| b.height == 29.0 && b.contains(label.center()))
+                .ok_or("no 29 high entry round New")?;
+            let picture = shot_at(&mut window, scale);
+            shots.push(((closed, picture), file, entry, window));
+        }
+        let [
+            ((closed, lined), file, entry, window),
+            ((closed_bare, bare), ..),
+        ] = &shots[..]
+        else {
+            return Err("two modes".into());
+        };
+        let pixel = |shot: &[u8], x: u32, y: u32| window.pixel(shot, scale, x, y);
+        // The pixels that differ below the letters' ink, in device pixels
+        // of `rect`, from its row `below`.
+        let lines = |(lined, bare): (&[u8], &[u8]), rect: &Rectangle, below: u32| {
+            let (x0, y0) = ((rect.x * scale) as u32, (rect.y * scale) as u32);
+            let (w, h) = ((rect.width * scale) as u32, (rect.height * scale) as u32);
+            let mut rows = Vec::new();
+            let mut cols = Vec::new();
+            for y in below..h {
+                for x in 0..w {
+                    if pixel(lined, x0 + x, y0 + y) != pixel(bare, x0 + x, y0 + y) {
+                        rows.push(y);
+                        cols.push(x);
+                    }
+                }
+            }
+            rows.dedup();
+            cols.sort_unstable();
+            cols.dedup();
+            (rows, cols)
+        };
+        let below = (20.0 * scale) as u32;
+        let (rows, cols) = lines((closed, closed_bare), file, below);
+        if rows != title_rows.clone().collect::<Vec<_>>()
+            || cols != title_cols.clone().collect::<Vec<_>>()
+        {
+            wrong.push(format!("{scale}: title rows {rows:?}, columns {cols:?}"));
+        }
+        if scale == 1.0 {
+            let x = (file.x as u32) + title_cols.start + 1;
+            let y = file.y as u32;
+            // K671: the title's text over the bar at 0.953 and 0.047, the
+            // text's colour its letters' darkest ink here.
+            let ink = (y..y + 20)
+                .flat_map(|row| {
+                    (file.x as u32..(file.x + file.width) as u32).map(move |x| (x, row))
+                })
+                .filter_map(|(x, row)| pixel(closed, x, row))
+                .min_by_key(|p| p.iter().map(|v| u32::from(*v)).sum::<u32>())
+                .ok_or("no ink")?;
+            let ground = pixel(closed_bare, x, y + 22).ok_or("no ground")?;
+            assert!(near(ground, [0xde, 0xe0, 0xe2]), "the bar {ground:02x?}");
+            let over = |cover: f32| {
+                [0, 1, 2].map(|i| {
+                    let (t, g) = (f32::from(ink[i]), f32::from(ground[i]));
+                    (g + (t - g) * cover).round() as u8
+                })
+            };
+            let got = [pixel(closed, x, y + 22), pixel(closed, x, y + 23)];
+            let want = [over(0.953), over(0.047)];
+            let off = got.iter().zip(&want).any(|(got, want)| match got {
+                Some(got) => !near(*got, *want),
+                None => true,
+            });
+            if off {
+                wrong.push(format!(
+                    "1: title rows {got:02x?}, the ink {ink:02x?} at K671's cover {want:02x?}"
+                ));
+            }
+        }
+        // The first device row of `rect` in `shot` with a pixel in the
+        // marked letter's `columns` whose red lies within a quarter of the
+        // way from the darkest ink's to the ground's, the rect's top left
+        // pixel: K612 and K613 name a fainter row above the ink rows apart,
+        // and the letters' (F, N) cap height is what they read.
+        let first_ink = |shot: &[u8], rect: &Rectangle, columns: std::ops::Range<u32>| {
+            let (x0, y0) = ((rect.x * scale) as u32, (rect.y * scale) as u32);
+            let h = (rect.height * scale) as u32;
+            let red = |x: u32, y: u32| pixel(shot, x0 + x, y0 + y).map(|p| i32::from(p[0]));
+            let ground = red(0, 0)?;
+            let darkest = (0..h)
+                .flat_map(|y| columns.clone().filter_map(move |x| red(x, y)))
+                .min()?;
+            let near = darkest + (ground - darkest) / 4;
+            (0..h).find(|y| {
+                columns
+                    .clone()
+                    .any(|x| red(x, *y).is_some_and(|r| r <= near))
+            })
+        };
+        let (x0, y0) = ((entry.x * scale) as u32, (entry.y * scale) as u32);
+        let ink = first_ink(bare, entry, entry_cols.clone()).ok_or("no ink in the entry")?;
+        let title_ink =
+            first_ink(closed_bare, file, title_cols.clone()).ok_or("no ink in the title")?;
+        if scale == 1.0 && (ink, title_ink) != (10, 11) {
+            wrong.push(format!(
+                "1: ink from entry row {ink} (K613 10), title row {title_ink} (K612 11)"
+            ));
+        }
+        let (rows, cols) = lines((lined, bare), entry, (19.0 * scale) as u32);
+        let first = rows.first().copied().unwrap_or_default();
+        if rows != entry_rows.clone().collect::<Vec<_>>()
+            || cols != entry_cols.clone().collect::<Vec<_>>()
+        {
+            wrong.push(format!(
+                "{scale}: entry rows {rows:?} (ink from {ink}), columns {cols:?}"
+            ));
+        }
+        let x = x0 + entry_cols.start + 1;
+        let got = pixel(lined, x, y0 + first);
+        if got.is_none_or(|got| !near(got, [0x23, 0x26, 0x29])) {
+            wrong.push(format!("{scale}: entry line {got:02x?}, KDE #232629"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
+/// K640, K667: a Hebrew entry, drawn in the face Qt falls back to, DejaVu
+/// Sans (`underlinePosition` 0.2656 against Noto Sans' 1.2969), has its
+/// line one row higher in its entry than a Latin entry's at scale 1 (rows
+/// 20 and 21), two at scale 2 (40 and 41 against 42 and 43), each where
+/// core's `qt_mnemonic_line` lays it in its piece's own face. Skipped where
+/// the Latin face is not static Noto Sans Regular or the Hebrew one not
+/// static DejaVu Sans Regular.
+#[test]
+fn a_fallback_faces_line_lies_by_its_own_figures() -> TestResult {
+    use crate::widgets::drop_down::tests::{not_drawn_in, not_static_noto_sans};
+    use native_theme::MnemonicUnderline;
+    if let Some(reason) = not_static_noto_sans()? {
+        println!("skipped: {reason}");
+        return Ok(());
+    }
+    if let Some(reason) = not_drawn_in("פתח", "Noto Sans", "DejaVu Sans")? {
+        println!("skipped: {reason}");
+        return Ok(());
+    }
+    for (scale, higher) in [(1.0_f32, 1_u32), (2.0, 2)] {
+        let mut shots = Vec::new();
+        for mode in [MnemonicUnderline::Always, MnemonicUnderline::Never] {
+            let r = in_mode(kde(), Some(mode));
+            let row = |label: &'static str| Entry::mnemonic(&r, label).on_press_maybe(Some(()));
+            let element = mnemonic_bar(&r, vec![("&File", vec![row("&New"), row("&פתח")])])
+                .map_err(|e| format!("{e:?}"))?;
+            let element = crate::window_scale(Some(scale), framed(element, None));
+            let mut window = Window::new(element, SIZE)?;
+            let file = *titles(&window).first().ok_or("no File")?;
+            let _ = click(&mut window, file.center());
+            let found = operated(&mut window)?;
+            let entry = |text: &str| -> Result<Rectangle, String> {
+                let (label, _) = found
+                    .texts
+                    .iter()
+                    .find(|(_, shown)| shown == text)
+                    .ok_or(format!("no {text}"))?;
+                found
+                    .boxes
+                    .iter()
+                    .map(|(_, b)| *b)
+                    .find(|b| b.height == 29.0 && b.contains(label.center()))
+                    .ok_or(format!("no entry round {text}"))
+            };
+            let entries = [entry("New")?, entry("פתח")?];
+            let picture = shot_at(&mut window, scale);
+            shots.push((picture, entries, window));
+        }
+        let [(lined, entries, window), (bare, ..)] = &shots[..] else {
+            return Err("two modes".into());
+        };
+        // The device rows of `entry` below its letters that the line
+        // changes, counted from its top.
+        let rows = |entry: &Rectangle| {
+            let (x0, y0) = ((entry.x * scale) as u32, (entry.y * scale) as u32);
+            let (w, h) = ((entry.width * scale) as u32, (entry.height * scale) as u32);
+            ((17.0 * scale) as u32..h)
+                .filter(|y| {
+                    (0..w).any(|x| {
+                        window.pixel(lined, scale, x0 + x, y0 + y)
+                            != window.pixel(bare, scale, x0 + x, y0 + y)
+                    })
+                })
+                .collect::<Vec<u32>>()
+        };
+        let [latin, hebrew] = entries.map(|entry| rows(&entry));
+        let lifted: Vec<u32> = latin.iter().map(|row| row - higher).collect();
+        assert!(!latin.is_empty(), "{scale}: no line under New");
+        assert_eq!(
+            hebrew, lifted,
+            "{scale}: פתח's rows against New's {latin:?}"
+        );
+    }
+    Ok(())
+}
+
+/// K640, K667, with the face passed explicitly where the window's fallback
+/// is another than KDE's Qt's: the line the connector reads from the face
+/// a piece is shaped in (`bounding::mnemonic_line`) under `פתח` shaped in
+/// DejaVu Sans lies one row above `&New`'s in Noto Sans at scale 1 and two
+/// at 2, on one entry baseline, QU's 20675/64 (its Noto Sans entry line on
+/// row 325, 650 and 651 at 2). Skipped where Noto Sans is not installed as
+/// static Regular or DejaVu Sans does not draw the `פ`.
+#[test]
+fn a_fallback_faces_line_lies_by_its_own_figures_in_the_face_passed() -> TestResult {
+    use crate::widgets::drop_down::bounding::mnemonic_line;
+    use crate::widgets::drop_down::tests::{not_static_noto_sans, shaped_in};
+    if let Some(reason) = not_static_noto_sans()? {
+        println!("skipped: {reason}");
+        return Ok(());
+    }
+    let baseline = 20675.0 / 64.0;
+    let (latin, _) = shaped_in("N", "Noto Sans")?;
+    let (hebrew, families) = shaped_in("פ", "DejaVu Sans")?;
+    // DejaVu Sans names its regular face "Book"; it has no variation axes.
+    if families.iter().any(|family| family != "DejaVu Sans") || families.is_empty() {
+        println!("skipped: פ drawn in {families:?}, not DejaVu Sans");
+        return Ok(());
+    }
+    for (scale, noto, higher) in [(1.0_f32, 325..326_i64, 1_i64), (2.0, 650..652, 2)] {
+        let rows = |paragraph: &<iced::Renderer as text::Renderer>::Paragraph| {
+            mnemonic_line(
+                paragraph,
+                scale,
+                MnemonicLineHost::MenuEntry,
+                baseline,
+                720.0..729.0,
+            )
+            .and_then(|line| line.aliased_rows())
+        };
+        let (latin, hebrew) = (rows(&latin), rows(&hebrew));
+        assert_eq!(latin, Some(noto.clone()), "{scale}: New's line, QU's rows");
+        assert_eq!(
+            hebrew,
+            Some(noto.start - higher..noto.end - higher),
+            "{scale}: פתח's line in DejaVu Sans"
+        );
+    }
+    Ok(())
+}
+
+/// Review 39 minor 5, K669: where core leaves an aliased line's columns open
+/// (its left edge on a half pixel), the line is drawn on core's rows over
+/// the columns its rule gives with certainty, not on iced's own underline
+/// row: from 137.5 to 150.25, columns 138 to 149, the halved column 137
+/// left out; off the half pixel the same rule gives core's own columns.
+#[test]
+fn an_open_columns_line_is_drawn_on_the_certain_columns() -> TestResult {
+    use crate::widgets::drop_down::bounding::mnemonic_line;
+    use crate::widgets::drop_down::tests::{not_static_noto_sans, shaped_in};
+    if let Some(reason) = not_static_noto_sans()? {
+        println!("skipped: {reason}");
+        return Ok(());
+    }
+    let (latin, _) = shaped_in("N", "Noto Sans")?;
+    let mut line = mnemonic_line(
+        &latin,
+        1.25,
+        MnemonicLineHost::MenuEntry,
+        20675.0 / 64.0,
+        720.0..729.0,
+    )
+    .ok_or("no line")?;
+    assert!(!line.antialiased, "an entry's line is aliased");
+    (line.left, line.right) = (137.5, 150.25);
+    assert_eq!(certain_columns(&line), Some(138..150), "137.5 to 150.25");
+    (line.left, line.right) = (137.3, 150.25);
+    assert_eq!(
+        certain_columns(&line),
+        line.aliased_columns(),
+        "core's rule off the half"
+    );
+    assert_eq!(certain_columns(&line), Some(137..150));
+    Ok(())
+}
+
+/// K670 (review 39 S3): under kde-breeze in DejaVu Sans 10 at scale 1, a
+/// label whose mark kerns has its line cut at the label's rect: `&View`'s
+/// title band from the title's content edge, column 10 (QU's DejaVu Sans
+/// `&View`: from the label's start, 198, where the re-centred piece starts
+/// left of it), and `T&o`'s entry line ending at the label's start plus its
+/// laid-out width rounded up, 16 + 14 (QU: 720 + 14 = 734, the `o`'s pen
+/// running to 735.9). Skipped where the font is not DejaVu Sans.
+#[test]
+fn a_kerned_marks_line_is_cut_at_the_label() -> TestResult {
+    use native_theme::{FontSize, MnemonicUnderline, OsFont, SystemOverrides};
+    let dejavu = || {
+        let mut system = SystemOverrides::default();
+        system.ui_font = Some(OsFont::new(
+            Some("DejaVu Sans".into()),
+            Some(FontSize::Pt(10.0)),
+            None,
+            None,
+            None,
+        ));
+        native_theme::Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(system)
+            .resolve(&ThemeContext::light())
+    };
+    let (_, families) = crate::widgets::drop_down::tests::shaped_in("View To", "DejaVu Sans")?;
+    if families.is_empty() || families.iter().any(|family| family != "DejaVu Sans") {
+        println!("skipped: drawn in {families:?}, not DejaVu Sans");
+        return Ok(());
+    }
+    let scale = 1.0_f32;
+    let mut shots = Vec::new();
+    for mode in [MnemonicUnderline::Always, MnemonicUnderline::Never] {
+        let r = in_mode(dejavu(), Some(mode));
+        if r.menu
+            .item_label(WidgetState::NONE)
+            .centre_baseline
+            .is_none()
+        {
+            return Err("kde-breeze in DejaVu Sans states no centre_baseline".into());
+        }
+        let row = |label: &'static str| Entry::mnemonic(&r, label).on_press_maybe(Some(()));
+        let element =
+            mnemonic_bar(&r, vec![("&View", vec![row("T&o")])]).map_err(|e| format!("{e:?}"))?;
+        let element = crate::window_scale(Some(scale), framed(element, None));
+        let mut window = Window::new(element, SIZE)?;
+        let view = *titles(&window).first().ok_or("no View")?;
+        let closed = shot_at(&mut window, scale);
+        let _ = click(&mut window, view.center());
+        let found = operated(&mut window)?;
+        let (label, _) = found
+            .texts
+            .iter()
+            .find(|(_, text)| text == "To")
+            .ok_or("no To")?;
+        let entry = found
+            .boxes
+            .iter()
+            .map(|(_, b)| *b)
+            .filter(|b| b.contains(label.center()) && b.height < 40.0)
+            .min_by(|a, b| a.width.total_cmp(&b.width))
+            .ok_or("no entry round To")?;
+        let open = shot_at(&mut window, scale);
+        shots.push(((closed, open), view, entry, window));
+    }
+    let [
+        ((closed, lined), view, entry, window),
+        ((closed_bare, bare), ..),
+    ] = &shots[..]
+    else {
+        return Err("two modes".into());
+    };
+    let pixel = |shot: &[u8], x: u32, y: u32| window.pixel(shot, scale, x, y);
+    // The columns of `rect` below its row `below` that differ.
+    let columns = |(lined, bare): (&[u8], &[u8]), rect: &Rectangle, below: u32| {
+        let (x0, y0) = (rect.x as u32, rect.y as u32);
+        let mut cols: Vec<u32> = (0..rect.width as u32)
+            .filter(|x| {
+                (below..rect.height as u32)
+                    .any(|y| pixel(lined, x0 + x, y0 + y) != pixel(bare, x0 + x, y0 + y))
+            })
+            .collect();
+        cols.dedup();
+        cols
+    };
+    // From row 20 on: above it the split moves the glyphs themselves.
+    let title = columns((closed, closed_bare), view, 20);
+    let under = columns((lined, bare), entry, 20);
+    assert_eq!(
+        title.first(),
+        Some(&10),
+        "&View's band from the content edge: {title:?}"
+    );
+    assert_eq!(under.last(), Some(&29), "T&o's line to 16 + 14: {under:?}");
+    Ok(())
+}
+
+/// Review 39 S1, K670: whether a mark kerns is core's `qt_mark_kerns` on
+/// the face the label is shaped in, not an exact comparison of two float
+/// sums: Noto Sans `&File`'s pieces, `F` and `ile`, sum to the unsplit
+/// width within half a unit, not kerned; DejaVu Sans `T&o`'s exceed it,
+/// kerned. Skipped where a face is not installed.
+#[test]
+fn a_mark_kerns_by_core_s_rule() -> TestResult {
+    use crate::widgets::drop_down::bounding::mark_kerns;
+    use crate::widgets::drop_down::tests::{not_static_noto_sans, shaped_in};
+    use iced_core::text::Paragraph as _;
+    if let Some(reason) = not_static_noto_sans()? {
+        println!("skipped: {reason}");
+        return Ok(());
+    }
+    let kerns = |family: &'static str, pieces: &[&str], whole: &str| -> Result<_, String> {
+        let width = |text: &str| -> Result<(f32, Vec<String>), String> {
+            let (paragraph, families) = shaped_in(text, family).map_err(|e| e.to_string())?;
+            Ok((paragraph.min_width(), families))
+        };
+        let mut drawn = 0.0;
+        for piece in pieces {
+            drawn += width(piece)?.0;
+        }
+        let (paragraph, families) = shaped_in(whole, family).map_err(|e| e.to_string())?;
+        if families.iter().any(|drawn_in| drawn_in != family) {
+            return Ok(None);
+        }
+        Ok(Some(mark_kerns(&paragraph, drawn, paragraph.min_width())))
+    };
+    assert_eq!(
+        kerns("Noto Sans", &["F", "ile"], "File")?,
+        Some(Some(false)),
+        "&File"
+    );
+    match kerns("DejaVu Sans", &["T", "o"], "To")? {
+        Some(kerned) => assert_eq!(kerned, Some(true), "T&o"),
+        None => println!("skipped T&o: DejaVu Sans not installed"),
+    }
+    Ok(())
+}
+
+/// K593 to K595, K597, K613, K639: an entry's line shows while Alt is held
+/// under `WhileAltHeld`, always under `Always` and never under `Never`; it
+/// is one row in the label's colour under the marked letter alone, from
+/// the whole pixel the label starts in to the one the letter's advance
+/// ends in, and the line row is where the connector lays it
+/// ([`TextLook::underline`]). A title's line shows and hides with it.
+#[test]
+fn the_line_follows_the_mode_and_alt() -> TestResult {
+    use iced_core::keyboard::Modifiers;
+    use native_theme::MnemonicUnderline;
+    let alt = |window: &mut Window<'_>, held: bool| {
+        let modifiers = if held {
+            Modifiers::ALT
+        } else {
+            Modifiers::default()
+        };
+        let _ = send(
+            window,
+            Event::Keyboard(iced_core::keyboard::Event::ModifiersChanged(modifiers)),
+            mouse::Cursor::Unavailable,
+        );
+    };
+    let mut shots = Vec::new();
+    for mode in [
+        MnemonicUnderline::WhileAltHeld,
+        MnemonicUnderline::Always,
+        MnemonicUnderline::Never,
+    ] {
+        let r = in_mode(kde(), Some(mode));
+        let row = |label: &'static str| Entry::mnemonic(&r, label).on_press_maybe(Some(()));
+        let element = mnemonic_bar(&r, vec![("&File", vec![row("&New"), row("&Open")])])
+            .map_err(|e| format!("{e:?}"))?;
+        let mut window = Window::new(framed(element, None), SIZE)?;
+        let file = *titles(&window).first().ok_or("no File")?;
+        let _ = click(&mut window, file.center());
+        let rest = shot(&mut window, mouse::Cursor::Unavailable);
+        alt(&mut window, true);
+        let held = shot(&mut window, mouse::Cursor::Unavailable);
+        alt(&mut window, false);
+        let after = shot(&mut window, mouse::Cursor::Unavailable);
+        assert!(rest == after, "{mode:?}: Alt released draws as at rest");
+        let found = operated(&mut window)?;
+        let (label, _) = found
+            .texts
+            .iter()
+            .find(|(_, text)| text == "New")
+            .ok_or("no New")?;
+        let look = menu_look(&r)?;
+        let text = look.label;
+        let size = text.size(&window.renderer);
+        let line = text.line(size);
+        let row = line_top(text.baseline, label.center_y(), line) + size + (line - size) / 2.0
+            - size * 0.08;
+        let y = row.round() as u32;
+        let start = label.x.floor() as u32;
+        let end = (label.x + text.width(&window.renderer, "N")).floor() as u32;
+        shots.push((mode, rest, held, [y, start, end], file, window));
+    }
+    let [
+        (_, bare, lined, [y, start, end], file, window),
+        (_, always, always_held, ..),
+        (_, never, never_held, ..),
+    ] = &shots[..]
+    else {
+        return Err("three modes".into());
+    };
+    assert!(bare != lined, "WhileAltHeld: Alt held draws the line");
+    assert!(
+        always == lined,
+        "Always: at rest as WhileAltHeld with Alt held (K614)"
+    );
+    assert!(always_held == lined, "Always: Alt changes nothing");
+    assert!(never == bare, "Never: no line at rest");
+    assert!(never_held == bare, "Never: no line with Alt held (K595)");
+    let pixel = |shot: &[u8], x: u32, y: u32| window.pixel(shot, 1.0, x, y);
+    let differing: Vec<u32> = (0..window.size.width as u32)
+        .filter(|x| pixel(bare, *x, *y) != pixel(lined, *x, *y))
+        .collect();
+    assert_eq!(
+        differing,
+        (*start..*end).collect::<Vec<_>>(),
+        "New's line on row {y}: from the label's pixel to the N's end"
+    );
+    let ink = pixel(lined, *start, *y).ok_or("no pixel")?;
+    let ground = pixel(bare, *start, *y).ok_or("no pixel")?;
+    let dark = |c: [u8; 3]| c.iter().map(|v| u32::from(*v)).sum::<u32>();
+    assert!(
+        dark(ink) + 300 < dark(ground),
+        "the line {ink:?} on {ground:?}"
+    );
+    for row in [*y - 1, *y + 1] {
+        assert_eq!(
+            pixel(bare, *start, row),
+            pixel(lined, *start, row),
+            "one row: {row}"
+        );
+    }
+    let title_rows = (file.y as u32)..((file.y + file.height) as u32);
+    let title_cols = (file.x as u32)..((file.x + file.width) as u32);
+    assert!(
+        title_rows.into_iter().any(|y| title_cols
+            .clone()
+            .any(|x| pixel(bare, x, y) != pixel(lined, x, y))),
+        "File's title draws its line"
+    );
     Ok(())
 }

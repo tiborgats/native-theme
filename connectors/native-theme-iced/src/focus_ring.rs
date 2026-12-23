@@ -23,6 +23,8 @@ use iced_core::{
 use native_theme::WidgetState;
 
 use crate::opacity::ink;
+use crate::paint::thin_pen;
+use crate::scale::{device_scale, span};
 
 /// The focus ring a focused field is drawn with, as the theme states it:
 /// what [`crate::focus_ring_with`] draws, read from the 0.8.0 model's
@@ -190,47 +192,101 @@ pub(crate) struct UnderlineLook {
 impl UnderlineLook {
     /// The rectangle the line fills under `text`, a text's box in the
     /// window's logical coordinates, at the window's `scale`, clipped to
-    /// `clip`, the widget's rectangle in the window: the line `width` thick,
-    /// its centre line `offset` below the box's lower edge, reaching
-    /// `width / 2` beyond the box's left and right edges; each of its four
-    /// edges, and each of the clip's, multiplied by the scale and rounded to
-    /// a whole device pixel, halves up, and divided by it again (spec §2.6,
-    /// `TabWidget::tab` focus; design run 9, ruling 5). `None` where nothing
-    /// of it falls inside the clip, or the scale is not finite and above 0.
-    pub(crate) fn rect(&self, text: Rectangle, clip: Rectangle, scale: f32) -> Option<Rectangle> {
+    /// `clip`, the widget's rectangle in the window, and its colour: the
+    /// line `width` thick, its centre line `offset` below the box's lower
+    /// edge, reaching `width / 2` beyond the box's left and right edges;
+    /// each of its four edges, and each of the clip's, multiplied by the
+    /// scale and rounded to a whole device pixel, halves up, and divided by
+    /// it again (spec §2.6, `TabWidget::tab` focus; design run 9, ruling 5).
+    /// A line narrower than a device pixel is one device row at its share of
+    /// the colour's alpha, [`thin_pen`]'s, from the column that holds the
+    /// box's left edge to the one that holds its right edge (probes P18 and
+    /// P21d, K252 and K341, at every scale from 0.9 to 0.2), its row the
+    /// line's at scale 1. Below scale 1 the clip is the widget's device span
+    /// ([`span`]): the line shows only where its row lies in it (K201, K205,
+    /// and K341's end at the bar's edge). `None` where nothing of it falls
+    /// inside the clip, or the scale is not finite and above 0.
+    pub(crate) fn line(
+        &self,
+        text: Rectangle,
+        clip: Rectangle,
+        scale: f32,
+    ) -> Option<(Rectangle, Color)> {
         if !(scale.is_finite() && scale > 0.0) {
             return None;
         }
+        // Rows from the window's origin: what a scroll area has moved its
+        // content by off, and put back on the rectangle.
+        let moved = crate::scale::scrolled();
+        let (text, clip) = (
+            Rectangle {
+                y: text.y - moved,
+                ..text
+            },
+            Rectangle {
+                y: clip.y - moved,
+                ..clip
+            },
+        );
         let device = |logical: f32| (logical * scale + 0.5).floor();
         let half = self.width / 2.0;
         let centre = text.y + text.height + self.offset;
-        let left = device(text.x - half).max(device(clip.x));
-        let right = device(text.x + text.width + half).min(device(clip.x + clip.width));
-        let top = device(centre - half).max(device(clip.y));
-        let bottom = device(centre + half).min(device(clip.y + clip.height));
-        (right > left && bottom > top).then(|| Rectangle {
-            x: left / scale,
-            y: top / scale,
-            width: (right - left) / scale,
-            height: (bottom - top) / scale,
+        let on = |logical: f32| (device_scale(scale) * f64::from(logical)).floor() as f32;
+        let row = (centre - half + 0.5).floor();
+        let (top, bottom, left, right, color) = match thin_pen(self.width, row, scale) {
+            Some((row, share)) => (
+                row as f32,
+                row as f32 + 1.0,
+                on(text.x),
+                on(text.x + text.width) + 1.0,
+                self.color.scale_alpha(share),
+            ),
+            None => (
+                device(centre - half),
+                device(centre + half),
+                device(text.x - half),
+                device(text.x + text.width + half),
+                self.color,
+            ),
+        };
+        let ((first, last), (upper, lower)) = if scale < 1.0 {
+            let (first, last) = span(clip.x, clip.width, scale);
+            let (upper, lower) = span(clip.y, clip.height, scale);
+            ((first as f32, last as f32), (upper as f32, lower as f32))
+        } else {
+            (
+                (device(clip.x), device(clip.x + clip.width)),
+                (device(clip.y), device(clip.y + clip.height)),
+            )
+        };
+        let (left, right) = (left.max(first), right.min(last));
+        let (top, bottom) = (top.max(upper), bottom.min(lower));
+        (right > left && bottom > top).then(|| {
+            let bounds = Rectangle {
+                x: left / scale,
+                y: top / scale + moved,
+                width: (right - left) / scale,
+                height: (bottom - top) / scale,
+            };
+            (bounds, color)
         })
     }
 
-    /// The quad that fills [`rect`](Self::rect), in the line's colour at
-    /// the opacity drawn at now.
+    /// The quad that fills [`line`](Self::line), in its colour at the
+    /// opacity drawn at now.
     pub(crate) fn quad(
         &self,
         text: Rectangle,
         clip: Rectangle,
         scale: f32,
     ) -> Option<(Quad, Background)> {
-        self.rect(text, clip, scale).map(|bounds| {
+        self.line(text, clip, scale).map(|(bounds, color)| {
             (
                 Quad {
                     bounds,
                     ..Quad::default()
                 },
-                Background::Color(ink(self.color)),
+                Background::Color(ink(color)),
             )
         })
     }
@@ -714,6 +770,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use iced_core::Point;
     use iced_core::widget::Widget;
     use native_theme::{FocusTrigger, Preset, ResolvedTheme, Stroke, ThemeContext};
 
@@ -1508,5 +1565,198 @@ mod tests {
             assert_eq!(painted(&element, &tree, &node), rings, "{keys:?}");
         }
         Ok(())
+    }
+
+    /// A 1 px underline in #3daee9, its centre line `offset` below `text`.
+    fn underline(offset: f32) -> UnderlineLook {
+        UnderlineLook {
+            color: Color::from_rgb8(0x3d, 0xae, 0xe9),
+            width: 1.0,
+            offset,
+            keyboard_only: false,
+        }
+    }
+
+    /// The device row and the first and last device columns of `line`'s
+    /// rectangle at `scale`, and its colour's alpha.
+    fn device(line: (Rectangle, Color), scale: f32) -> (i32, i32, i32, f32) {
+        let (bounds, color) = line;
+        let at = |logical: f32| (logical * scale).round() as i32;
+        let (top, bottom) = (at(bounds.y), at(bounds.y + bounds.height));
+        assert_eq!(bottom - top, 1, "one device row: {bounds:?}");
+        (top, at(bounds.x), at(bounds.x + bounds.width) - 1, color.a)
+    }
+
+    /// Below scale 1 the focus underline is one device row on
+    /// floor(scale × centre) at alpha scale (rule A of the ruling on scales
+    /// below 1; probes P18 and P21c): the tab's line of kde-more.md K252,
+    /// its centres 24, 25, 26, 28, 31 and 32 on rows 18, 18, 19, 21, 23, 24
+    /// at 0.75 and 12, 12, 13, 14, 15, 16 at 0.5. It runs from the column
+    /// holding the box's left edge to the one holding its right edge (P21d,
+    /// K341): "First" of K164 (box 26 to 54) on 19 to 40 at 0.75 and 13 to
+    /// 27 at 0.5, 18 to 37 at 0.7, 15 to 32 at 0.6; a box 500 to 560 at a
+    /// bar's end 560 on 450 to 503 at 0.9, cut by the bar's span (K341 right
+    /// to left; part 2, section 4); at 1 and 2 as before, 26 to 54 and 51 to 108 on whole
+    /// rows. In #3daee9 over the window's #eff0f1 it shows #6abeeb at 0.75
+    /// and #96cfed at 0.5, P18's pixels.
+    #[test]
+    fn an_underline_below_a_pixel_is_one_row_at_its_share() {
+        let clip = Rectangle::new(Point::ORIGIN, Size::new(300.0, 60.0));
+        let text =
+            |bottom: f32| Rectangle::new(Point::new(26.0, bottom - 14.0), Size::new(28.0, 14.0));
+        for (centre, rows) in [
+            (24.0, (18, 12)),
+            (25.0, (18, 12)),
+            (26.0, (19, 13)),
+            (28.0, (21, 14)),
+            (31.0, (23, 15)),
+            (32.0, (24, 16)),
+        ] {
+            for (scale, row) in [(0.75, rows.0), (0.5, rows.1)] {
+                let line = underline(3.0).line(text(centre - 3.0), clip, scale);
+                let (top, ..) = device(line.unwrap_or_default(), scale);
+                assert_eq!(top, row, "centre {centre} at {scale}");
+            }
+        }
+        let first = text(23.0);
+        for (scale, want) in [
+            (0.75, (19, 19, 40, 0.75)),
+            (0.7, (18, 18, 37, 0.7)),
+            (0.6, (15, 15, 32, 0.6)),
+            (0.5, (13, 13, 27, 0.5)),
+        ] {
+            let line = underline(3.0).line(first, clip, scale).unwrap_or_default();
+            assert_eq!(device(line, scale), want, "at {scale}");
+        }
+        let bar = Rectangle::new(Point::ORIGIN, Size::new(560.0, 60.0));
+        let last = Rectangle::new(Point::new(500.0, 9.0), Size::new(60.0, 14.0));
+        let line = underline(3.0).line(last, bar, 0.9).unwrap_or_default();
+        let (_, from, to, _) = device(line, 0.9);
+        assert_eq!((from, to), (450, 503), "K341 at the bar's end");
+        let line = underline(3.0).line(first, clip, 1.0).unwrap_or_default();
+        assert_eq!(
+            line.0,
+            Rectangle::new(Point::new(26.0, 26.0), Size::new(29.0, 1.0))
+        );
+        assert_eq!(line.1.a, 1.0);
+        let line = underline(3.0).line(first, clip, 2.0).unwrap_or_default();
+        assert_eq!(
+            line.0,
+            Rectangle::new(Point::new(25.5, 25.5), Size::new(29.0, 1.0))
+        );
+        let ground = [0xef_u8, 0xf0, 0xf1].map(f32::from);
+        let line = [0x3d_u8, 0xae, 0xe9].map(f32::from);
+        for (scale, want) in [(0.75, [0x6a_u8, 0xbe, 0xeb]), (0.5, [0x96, 0xcf, 0xed])] {
+            let mixed = line
+                .iter()
+                .zip(ground)
+                .map(|(line, ground)| line * scale + ground * (1.0 - scale));
+            for (got, want) in mixed.zip(want) {
+                assert!(
+                    (got - f32::from(want)).abs() <= 1.0,
+                    "at {scale}: {got} for {want}"
+                );
+            }
+        }
+    }
+
+    /// The expander's focus line below 1 (kde-more.md K201; probes P18 and
+    /// P21c): a title's box 24 to 109 wide and 2 to 20 high, the line's
+    /// centre 2 below it, row 16 and columns 18 to 81 at 0.75 and row 11,
+    /// columns 12 to 54 at 0.5, where the rounding of each edge left no
+    /// row, and on floor(22 × scale) at every scale; collapsed, the header
+    /// 22 high, the line on floor(scale × (top + 22)) shows only where that
+    /// row lies in the widget's device span (the ruling on scales below 1,
+    /// part 2, section 4: K201 and K205): at the top, rows 19, 17, 16 at
+    /// 0.9, 0.8, 0.75, 8 at 0.4 (columns 9 to 43, #a8d6ee over #eff0f1; the
+    /// second amendment, F10) and 6 at 0.3, none at 0.7, 0.6, 0.5, 0.2; a
+    /// check box's 22 high at 50, rows 64 at 0.9 and 57 at 0.8, none at
+    /// 0.75, 0.7, 0.6, 0.5.
+    #[test]
+    fn the_expanders_line_below_a_pixel_is_cut_by_the_header_as_kdes() {
+        let title = Rectangle::new(Point::new(24.0, 2.0), Size::new(85.0, 18.0));
+        let open = Rectangle::new(Point::ORIGIN, Size::new(300.0, 100.0));
+        let line = underline(2.0);
+        for (scale, want) in [(0.75, (16, 18, 81, 0.75)), (0.5, (11, 12, 54, 0.5))] {
+            let drawn = line.line(title, open, scale).unwrap_or_default();
+            assert_eq!(device(drawn, scale), want, "at {scale}");
+        }
+        let scales = [0.9_f32, 0.8, 0.75, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2];
+        for (scale, row) in scales.into_iter().zip([19, 17, 16, 15, 13, 11, 8, 6, 4]) {
+            let drawn = line.line(title, open, scale).unwrap_or_default();
+            assert_eq!(device(drawn, scale).0, row, "expanded at {scale}");
+        }
+        let header = Rectangle::new(Point::ORIGIN, Size::new(300.0, 22.0));
+        let check = Rectangle::new(Point::new(0.0, 50.0), Size::new(300.0, 22.0));
+        let label = Rectangle::new(Point::new(24.0, 52.0), Size::new(85.0, 18.0));
+        let at_top = [
+            Some(19),
+            Some(17),
+            Some(16),
+            None,
+            None,
+            None,
+            Some(8),
+            Some(6),
+            None,
+        ];
+        let at_fifty = [Some(64), Some(57), None, None, None, None];
+        let drawn = line.line(title, header, 0.4).unwrap_or_default();
+        assert_eq!(device(drawn, 0.4), (8, 9, 43, 0.4), "collapsed at 0.4");
+        let ground = [0xef_u8, 0xf0, 0xf1].map(f32::from);
+        let mixed = [0x3d_u8, 0xae, 0xe9]
+            .map(f32::from)
+            .iter()
+            .zip(ground)
+            .map(|(line, ground)| line * 0.4 + ground * 0.6)
+            .zip([0xa8_u8, 0xd6, 0xee])
+            .all(|(got, want)| (got - f32::from(want)).abs() <= 1.0);
+        assert!(mixed, "#a8d6ee at 0.4");
+        for (i, scale) in scales.into_iter().enumerate() {
+            let row = |text, clip| {
+                line.line(text, clip, scale)
+                    .map(|drawn| device(drawn, scale).0)
+            };
+            assert_eq!(row(title, header), at_top[i], "collapsed at {scale}");
+            if let Some(want) = at_fifty.get(i) {
+                assert_eq!(row(label, check), *want, "a check box at {scale}");
+            }
+        }
+    }
+
+    /// The expander's line of [`the_expanders_line_below_a_pixel_is_cut_by_the_header_as_kdes`]
+    /// in a scroll area that has moved its content up by 13: its rows from
+    /// the window's origin are those of the expander at the top, on whole
+    /// device rows, 16 expanded and collapsed at 0.75, and none collapsed
+    /// at 0.7.
+    #[test]
+    fn an_underline_in_a_scroll_area_lies_on_the_windows_rows() {
+        let moved = 13.0;
+        let down = |r: Rectangle| Rectangle {
+            y: r.y + moved,
+            ..r
+        };
+        let title = down(Rectangle::new(Point::new(24.0, 2.0), Size::new(85.0, 18.0)));
+        let open = down(Rectangle::new(Point::ORIGIN, Size::new(300.0, 100.0)));
+        let header = down(Rectangle::new(Point::ORIGIN, Size::new(300.0, 22.0)));
+        let line = underline(2.0);
+        let (scale, hidden) = (0.75_f32, 0.7_f32);
+        let on_row = |clip: Rectangle| {
+            let drawn = line.line(title, clip, scale).unwrap_or_default().0;
+            let row = (drawn.y - moved) * scale;
+            assert!(
+                (row - 16.0).abs() < 1e-3,
+                "row {row} at {scale} in {clip:?}"
+            );
+        };
+        crate::scale::with_scrolled(moved, || {
+            on_row(open);
+            on_row(header);
+            assert_eq!(
+                line.line(title, header, hidden),
+                None,
+                "collapsed at {hidden}"
+            );
+        });
     }
 }

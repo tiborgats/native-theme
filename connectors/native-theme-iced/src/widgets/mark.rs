@@ -182,6 +182,8 @@ pub(crate) struct Written {
     shape: MarkShape,
     stroke: Option<f32>,
     turn: Turn,
+    /// Whether its lines are drawn along their whole length.
+    whole: bool,
 }
 
 impl Written {
@@ -214,6 +216,7 @@ impl Written {
             shape: shape.clone(),
             stroke,
             turn,
+            whole: true,
         })
     }
 
@@ -233,6 +236,7 @@ impl Written {
         match svg_along(&self.shape, self.size, self.stroke, self.turn, share) {
             Ok(svg) => Self {
                 handle: svg::Handle::from_memory(svg.into_bytes()),
+                whole: false,
                 ..whole
             },
             Err(_) => whole,
@@ -246,7 +250,12 @@ impl Written {
     /// alike and a line a pixel wide stays sharp. Both renderers drop
     /// `Svg::color`'s alpha (iced_wgpu 0.14.0 `src/image/vector.rs`,
     /// iced_tiny_skia 0.14.1 `src/vector.rs`), so a translucent colour's
-    /// alpha goes into the opacity.
+    /// alpha goes into the opacity. Lines with square ends drawn whole, where
+    /// [`crate::scale::window_scale`] states the scale, are laid as Qt's pen
+    /// lays them ([`crate::paint::qt_polylines`]), centred
+    /// on that square at their own size: tiny-skia strokes a line wider
+    /// than a pixel, Breeze's 1.001 arrow pen among them, as a filled path,
+    /// lighter on the slopes than Qt's (K160).
     pub(crate) fn draw<Renderer: svg::Renderer>(
         &self,
         renderer: &mut Renderer,
@@ -260,6 +269,35 @@ impl Written {
         let bounds = on_pixels(centre, side, scale);
         let own = Svg::new(self.handle.clone());
         let opacity = opacity.unwrap_or(own.opacity);
+        if self.whole
+            && crate::scale::stated().is_some()
+            && let MarkShape::Lines {
+                lines,
+                round_ends: false,
+            } = &self.shape
+            && let Some(width) = self.stroke.filter(|width| length(*width))
+        {
+            let lines: Vec<Vec<[f32; 2]>> = lines
+                .iter()
+                .map(|line| {
+                    line.iter()
+                        .filter(|p| p.iter().all(|v| v.is_finite()))
+                        .map(|p| self.turn.point(*p).map(|v| v * self.size))
+                        .collect()
+                })
+                .collect();
+            let origin = Point::new(
+                bounds.x + (bounds.width - self.size) / 2.0,
+                bounds.y + (bounds.height - self.size) / 2.0,
+            );
+            let ink = Color {
+                a: (opacity * color.a).clamp(0.0, 1.0),
+                ..color
+            };
+            if crate::paint::qt_polylines(renderer, origin, &lines, width, ink, clip) {
+                return;
+            }
+        }
         let svg = own
             .color(Color { a: 1.0, ..color })
             .opacity(opacity * color.a.clamp(0.0, 1.0));

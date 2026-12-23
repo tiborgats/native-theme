@@ -277,6 +277,9 @@ pub(crate) struct StateLook {
     /// an opaque one ([`Look::of_style`]): the part's own at the state,
     /// `Inside` where it states no line iced's border can draw.
     pub(crate) align: LineAlign,
+    /// How far inside the edge the body's line's centre lies, where the
+    /// part states it (`PartStyle::stroke_inset`).
+    pub(crate) inset: Option<f32>,
     /// The icon's paint: in the label's colour where the theme states none,
     /// at iced's own opacity where it states none.
     pub(crate) icon: MarkPaint,
@@ -319,6 +322,7 @@ impl ButtonLook {
             shadows: Arc::from([]),
             focus_line: None,
             align: LineAlign::Inside,
+            inset: None,
             icon: MarkPaint::default(),
         };
         Self {
@@ -549,6 +553,7 @@ pub(crate) fn button_look(r: &ResolvedTheme, kind: ButtonKind) -> Mapped<ButtonL
             shadows: shadows_of(&body, homes.shadows)?,
             focus_line,
             align: line_align_of(&body, homes.body)?,
+            inset: crate::paint::stroke_inset_of(&body, homes.body)?,
             icon: MarkPaint::of(&source.icon(r, flags)),
         })
     };
@@ -1023,33 +1028,6 @@ where
         }
     }
 
-    /// This button of [`Self::of_style`] with its fill ending under an
-    /// opaque line where the line of the part `part` gives at each state
-    /// lies ([`line_align_of`]): at rest, hovered, pressed and disabled.
-    ///
-    /// # Errors
-    ///
-    /// [`crate::Unmapped`] at `home` where the part states an alignment
-    /// iced has no form for.
-    pub(crate) fn lines_of(
-        mut self,
-        part: impl Fn(WidgetState) -> PartStyle,
-        home: &'static str,
-    ) -> Mapped<Self> {
-        let flags = [
-            WidgetState::NONE,
-            WidgetState::HOVER,
-            WidgetState::PRESSED,
-            WidgetState::DISABLED,
-        ];
-        for states in &mut self.look.states {
-            for (state, flags) in states.iter_mut().zip(flags) {
-                state.align = line_align_of(&part(flags), home)?;
-            }
-        }
-        Ok(self)
-    }
-
     /// The header of the platform's own expander, drawn by `style` (the
     /// header's, [`crate::styles::expander`]): `arrow` and `title` in one
     /// row as wide and high as the header's room, `gap` apart and centred
@@ -1111,8 +1089,7 @@ where
             ),
             title,
             true,
-        )
-        .lines_of(|flags| r.expander.header(flags), "expander.header(..)")?;
+        );
         button.enabled = None;
         button.look.rings = rings;
         button.look.underline = underline;
@@ -1294,6 +1271,7 @@ fn body_look(
     }
     let shadows = look.map_or_else(|| Arc::from([]), |look| Arc::clone(&look.shadows));
     Look::of_style(drawn.background, border, shadows, align)
+        .with_inset(look.and_then(|look| look.inset))
 }
 
 /// The status iced's button is drawn in for a body at `state`.
@@ -1643,16 +1621,18 @@ where
             ..state.focus
         };
         let bounds = layout.bounds().shrink(self.margin);
-        paint_part(
-            renderer,
-            bounds,
-            &faded_look(
-                self.look.fades.as_ref(),
-                &state.fades,
-                self.flags(status, focus),
-                |flags| self.body(theme, flags),
-            ),
-        );
+        crate::scale::with_widget(layout.bounds(), || {
+            paint_part(
+                renderer,
+                bounds,
+                &faded_look(
+                    self.look.fades.as_ref(),
+                    &state.fades,
+                    self.flags(status, focus),
+                    |flags| self.body(theme, flags),
+                ),
+            );
+        });
         let over = matches!(status, Status::Hovered | Status::Pressed);
         let [at_rest, when_over] = self.own_colors;
         let own_colors = if over { when_over } else { at_rest };

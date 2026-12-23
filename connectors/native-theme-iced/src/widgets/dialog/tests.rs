@@ -27,8 +27,9 @@ enum Msg {
     Typed(String),
     Submitted,
     Picked(String),
-    /// An edit, move or scroll in the text area.
-    Edited,
+    /// An edit, move or scroll in the text area, which the application
+    /// performs.
+    Edited(iced_widget::text_editor::Action),
     /// A number the number field sent.
     Number(i32),
 }
@@ -94,7 +95,8 @@ impl App {
             Msg::Ok | Msg::Cancel | Msg::Away => self.open = self.stays,
             Msg::Typed(text) => self.typed.clone_from(text),
             Msg::Number(number) => self.number = *number,
-            Msg::Inner | Msg::Submitted | Msg::Picked(_) | Msg::Edited => {}
+            Msg::Edited(action) => self.area.perform(action.clone()),
+            Msg::Inner | Msg::Submitted | Msg::Picked(_) => {}
         }
         self.log.push(message);
     }
@@ -144,7 +146,7 @@ impl App {
                 .into()
             }
             Content::Area => TextArea::new(r, &self.area)?
-                .on_action(|_| Msg::Edited)
+                .on_action(Msg::Edited)
                 .id("area")
                 .width(120.0)
                 .height(Length::Fixed(60.0))
@@ -894,6 +896,40 @@ fn placed(
     window: Size,
     scale: f32,
 ) -> Result<(Rectangle, Rectangle), Box<dyn std::error::Error>> {
+    let (_, panel, title) = placed_in(content, window, scale)?;
+    Ok((panel, title))
+}
+
+/// [`placed`] with the window it is open in.
+fn placed_in(
+    content: f32,
+    window: Size,
+    scale: f32,
+) -> Result<
+    (
+        crate::widgets::text_field::tests::Window<'static>,
+        Rectangle,
+        Rectangle,
+    ),
+    Box<dyn std::error::Error>,
+> {
+    placed_inset(content, window, scale, None)
+}
+
+/// [`placed_in`], the dialog `inset` in from the window's sides where given.
+fn placed_inset(
+    content: f32,
+    window: Size,
+    scale: f32,
+    inset: Option<f32>,
+) -> Result<
+    (
+        crate::widgets::text_field::tests::Window<'static>,
+        Rectangle,
+        Rectangle,
+    ),
+    Box<dyn std::error::Error>,
+> {
     use crate::widgets::text_field::tests::Window;
     let r = kde();
     let button = |kind, label| -> Mapped<Button<'static, (), iced::Renderer>> {
@@ -909,13 +945,64 @@ fn placed(
         ])
         .on_dismiss(())
         .open(true);
-    let window = Window::new(crate::widgets::window_scale(Some(scale), dialog), window)?;
-    let panel = Layout::new(&window.node)
-        .children()
-        .nth(1)
-        .ok_or("no panel")?;
-    let title = panel.children().nth(1).ok_or("no title")?;
-    Ok((panel.bounds(), title.bounds()))
+    let element: Element<'static, (), Theme, iced::Renderer> = match inset {
+        Some(inset) => container(dialog).padding(inset).into(),
+        None => dialog.into(),
+    };
+    let window = Window::new(crate::widgets::window_scale(Some(scale), element), window)?;
+    let root = Layout::new(&window.node);
+    let dialog = match inset {
+        Some(_) => root.children().next().ok_or("no dialog")?,
+        None => root,
+    };
+    let panel = dialog.children().nth(1).ok_or("no panel")?;
+    let (panel, title) = (panel.bounds(), panel.children().nth(1).ok_or("no title")?);
+    let title = title.bounds();
+    Ok((window, panel, title))
+}
+
+/// Probe G3 (K443): at 0.8 KDE places the title's ink continuously, its
+/// first row (threshold 60) ceil(s Y + a) and its last floor(s Y + b), a in
+/// (3.8, 4] and b in [15.4, 15.6) (3.9 and 15.5 taken), 11 or 12 rows;
+/// iced's renderer draws each glyph's origin on a whole device row, so the
+/// title's ink is 11 rows wherever it stands and lies within a row of
+/// KDE's: the first row KDE's or one lower, the last KDE's or one higher
+/// (the trial for the class U row, the title's box top taken for KDE's Y).
+#[test]
+fn at_four_fifths_the_titles_ink_lies_within_a_row_of_kdes() -> TestResult {
+    let scale = 0.8_f32;
+    let mut off = 0;
+    for height in 300..310 {
+        let size = Size::new(400.0, height as f32);
+        let (mut window, panel, title) = placed_in(101.0, size, scale)?;
+        let now = Instant::now();
+        let _ = window.redraw_at(now);
+        let _ = window.redraw_at(now + Duration::from_secs(2));
+        let shot = window.shot(scale);
+        let (x0, x1) = ((title.x * scale) as u32, ((title.x + 60.0) * scale) as u32);
+        let first = ((panel.y + 2.0) * scale) as u32;
+        let end = ((title.y + title.height + 4.0) * scale) as u32;
+        let rows: Vec<u32> = (first..end)
+            .filter(|y| {
+                (x0..x1).any(|x| {
+                    (window.pixel(&shot, scale, x, *y))
+                        .is_some_and(|p| p.iter().any(|c| 255 - *c >= 60))
+                })
+            })
+            .collect();
+        let sy = crate::scale::device_scale(scale) * f64::from(title.y);
+        let (top, last) = ((sy + 3.9).ceil() as u32, (sy + 15.5).floor() as u32);
+        let (Some(&ink_top), Some(&ink_last)) = (rows.first(), rows.last()) else {
+            return Err(format!("{height}: no ink").into());
+        };
+        let what = format!("{height}: ink {ink_top}..{ink_last}, KDE {top}..{last}");
+        assert_eq!(ink_last - ink_top, 10, "{what}");
+        assert!((top..=top + 1).contains(&ink_top), "{what}");
+        assert!((last - 1..=last).contains(&ink_last), "{what}");
+        off += usize::from(ink_top != top || ink_last != last);
+    }
+    assert_eq!(off, 5, "places off by a row of 10");
+    Ok(())
 }
 
 /// Kirigami's dialog stands at `Math.round((window − panel) / 2)` each way,
@@ -945,6 +1032,129 @@ fn the_panel_and_its_title_stand_as_kirigamis() -> TestResult {
         }
     }
     assert_eq!(odd, [true; 2], "an odd room each way");
+    Ok(())
+}
+
+/// Below scale 1 Kirigami's dialog stands in the window's overlay, which is
+/// the window's logical size as KDE lays a window (rule WIN): r(r(s × v) /
+/// s), r(v) = floor(v + 0.5), 801 is 802 at 0.6 and 0.5, 799 is 798 at 0.6
+/// and 800 at 0.5; the panel at `Math.round((overlay − panel) / 2)` in it,
+/// and drawn at s × that place, its fill from the device column ceil(s (x +
+/// 1)) and the device row ceil(s (y + 1)) (kde-more.md K412, K269 (3);
+/// `out_p21f_k269_place.txt`, 48 of 48: at 0.75 x 304 and 305 fill from 229
+/// and 230, at 0.5 x 305 from 153), the pixel before it the 1 px border
+/// (#ced1d4 at 1) over the part of it the border covers and the fill over
+/// the rest, as Qt Quick draws a rectangle's border (K269 (3) at 0.75:
+/// #dadddf, #e7e8ea and #f3f4f4 where it covers three quarters, half and a
+/// quarter of it, over the fill #ffffff).
+#[test]
+fn below_one_the_panel_stands_in_the_overlay_as_kirigamis() -> TestResult {
+    for (scale, window, overlay) in [
+        (0.6_f32, (801.0_f32, 601.0_f32), (802.0_f32, 602.0_f32)),
+        (0.6, (799.0, 599.0), (798.0, 598.0)),
+        (0.5, (801.0, 601.0), (802.0, 602.0)),
+        (0.5, (799.0, 599.0), (800.0, 600.0)),
+        (0.75, (800.0, 600.0), (800.0, 600.0)),
+        (0.75, (801.0, 601.0), (801.0, 601.0)),
+        (0.75, (799.0, 599.0), (799.0, 599.0)),
+    ] {
+        let (mut window, panel, _) = placed_in(101.0, Size::new(window.0, window.1), scale)?;
+        let what = format!("{overlay:?} at {scale}: {panel:?}");
+        for (at, room, size) in [
+            (panel.x, overlay.0, panel.width),
+            (panel.y, overlay.1, panel.height),
+        ] {
+            assert_eq!(at, ((room - size) / 2.0 + 0.5).floor(), "{what}");
+        }
+        let now = Instant::now();
+        let _ = window.redraw_at(now);
+        let _ = window.redraw_at(now + Duration::from_secs(2));
+        let shot = window.shot(scale);
+        let s = crate::scale::device_scale(scale);
+        let device = |v: f32| (s * f64::from(v)).floor() as u32;
+        let (middle_x, middle_y) = (
+            device(panel.x + panel.width / 2.0),
+            device(panel.y + panel.height / 2.0),
+        );
+        let fill = window
+            .pixel(&shot, scale, middle_x, middle_y)
+            .ok_or("no pixel")?;
+        for (v, along_x) in [(panel.x, true), (panel.y, false)] {
+            let end = s * f64::from(v + 1.0);
+            let first = (end - 1e-9).ceil();
+            // The pixel before the fill's first: the border over its part
+            // `share` of it, the fill over the rest, where the panel holds
+            // it whole.
+            let (before, share) = (first - 1.0, end - (first - 1.0));
+            let at = |i: f64| {
+                let i = i as u32;
+                if along_x {
+                    window.pixel(&shot, scale, i, middle_y)
+                } else {
+                    window.pixel(&shot, scale, middle_x, i)
+                }
+            };
+            let off = |p: Option<[u8; 3]>, want: [f64; 3]| {
+                p.map_or(f64::MAX, |p| {
+                    (p.iter().zip(want))
+                        .map(|(got, want)| (f64::from(*got) - want).abs())
+                        .fold(0.0, f64::max)
+                })
+            };
+            let whole = fill.map(f64::from);
+            let way = if along_x { "column" } else { "row" };
+            assert!(
+                off(at(first), whole) <= 1.0,
+                "{what}: the fill on {way} {first}: {:?}",
+                at(first)
+            );
+            if share < 1.0 - 1e-9 && s * f64::from(v) <= before + 1e-9 {
+                let line = [0xce_u8, 0xd1, 0xd4].map(f64::from);
+                let mut mixed = whole;
+                for (mixed, line) in mixed.iter_mut().zip(line) {
+                    *mixed = line * share + *mixed * (1.0 - share);
+                }
+                // tiny-skia covers the pixel in quarters (the class E row
+                // on tiny-skia's quarters): a share off them an eighth of
+                // the step from the line to the fill off at most.
+                let quarters = (share * 4.0 - (share * 4.0).round()).abs() < 1e-6;
+                let step = (whole[0] - line[0]).abs();
+                let held = if quarters { 2.0 } else { step / 8.0 + 1.0 };
+                assert!(
+                    off(at(before), mixed) <= held,
+                    "{what}: {way} {before} at the border's share {share}: {:?} for {mixed:?}",
+                    at(before)
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Below scale 1 only the window's room is laid as KDE lays a window: a
+/// dialog 20 in from the sides of a window 841 × 641 (839 × 639) has the
+/// room 801 × 601 (799 × 599), which at 0.6 would be 802 × 602 (798 × 598)
+/// as a window, and stands in its middle as given, 20 in from the window's,
+/// for a content 101 and 102 high and wide, so that the room left is even
+/// in some.
+#[test]
+fn below_one_a_smaller_room_is_taken_as_it_is() -> TestResult {
+    let (scale, inset) = (0.6_f32, 20.0_f32);
+    let mut even = false;
+    for window in [Size::new(841.0, 641.0), Size::new(839.0, 639.0)] {
+        for content in [101.0, 102.0] {
+            let (_, panel, _) = placed_inset(content, window, scale, Some(inset))?;
+            let what = format!("{window:?}, {content}: {panel:?}");
+            for (at, room, size) in [
+                (panel.x, window.width - 2.0 * inset, panel.width),
+                (panel.y, window.height - 2.0 * inset, panel.height),
+            ] {
+                even |= (room - size) % 2.0 == 0.0;
+                assert_eq!(at, inset + ((room - size) / 2.0 + 0.5).floor(), "{what}");
+            }
+        }
+    }
+    assert!(even, "an even room left");
     Ok(())
 }
 
@@ -1228,41 +1438,242 @@ fn enter_goes_to_the_control_first() -> TestResult {
     stage.key(Named::Enter)?;
     stage.frame(1050)?;
     assert_eq!(stage.log(), [Msg::Ok], "a field that takes no Enter");
-    let modified = held_key(
-        keyboard::Key::Named(Named::Enter),
-        None,
-        false,
-        keyboard::Modifiers::CTRL,
-    );
-    stage.send(&[modified])?;
-    stage.frame(1060)?;
-    assert_eq!(stage.log(), []);
+    for modifiers in [keyboard::Modifiers::SHIFT, keyboard::Modifiers::ALT] {
+        let modified = held_key(keyboard::Key::Named(Named::Enter), None, false, modifiers);
+        stage.send(&[modified])?;
+        stage.frame(1060)?;
+        assert_eq!(stage.log(), [], "{modifiers:?}");
+    }
     Ok(())
 }
 
-/// A field that takes Enter for itself keeps it from the dialog.
+/// The press of Enter, Return or the keypad's (`keypad`), with `modifiers`.
+fn enter(keypad: bool, modifiers: keyboard::Modifiers) -> Event {
+    let (code, location) = if keypad {
+        (keyboard::key::Code::NumpadEnter, keyboard::Location::Numpad)
+    } else {
+        (keyboard::key::Code::Enter, keyboard::Location::Standard)
+    };
+    Event::Keyboard(keyboard::Event::KeyPressed {
+        key: keyboard::Key::Named(Named::Enter),
+        modified_key: keyboard::Key::Named(Named::Enter),
+        physical_key: keyboard::key::Physical::Code(code),
+        location,
+        modifiers,
+        text: None,
+        repeat: false,
+    })
+}
+
+/// A dialog whose content is a field that submits, `id` "field", over the
+/// window of `app`, with OK and Cancel.
+fn submitting(app: &App) -> Mapped<View<'_>> {
+    let r = &app.r;
+    let field = TextField::new(r, "", &app.typed)?
+        .width(120.0)
+        .on_input(Msg::Typed)
+        .on_submit(Msg::Submitted)
+        .id("field");
+    let button = |kind, label, message, id| {
+        Mapped::Ok(
+            Button::new(r, kind, text(label))?
+                .on_press_maybe(Some(message))
+                .id(id),
+        )
+    };
+    Ok(Dialog::new(r, app.window()?, field)?
+        .footer([
+            button(ButtonKind::Default, "OK", Msg::Ok, "ok")?,
+            button(ButtonKind::Plain, "Cancel", Msg::Cancel, "cancel")?,
+        ])
+        .on_dismiss(Msg::Away)
+        .open(app.open)
+        .into())
+}
+
+/// K586 and K234: Return and the keypad's Enter in a dialog's line field
+/// send its submit, then press the accepting button; Shift+Return sends the
+/// submit alone, and the dialog stays.
 #[test]
-fn a_field_that_submits_keeps_enter() -> TestResult {
-    fn form(app: &App) -> Mapped<View<'_>> {
-        let r = &app.r;
-        let field = TextField::new(r, "", &app.typed)?
-            .width(120.0)
-            .on_input(Msg::Typed)
-            .on_submit(Msg::Submitted)
-            .id("field");
-        let ok = Button::new(r, ButtonKind::Default, text("OK"))?.on_press_maybe(Some(Msg::Ok));
-        Ok(Dialog::new(r, app.window()?, field)?
-            .footer([ok])
-            .open(app.open)
-            .into())
+fn return_in_a_line_field_submits_then_accepts() -> TestResult {
+    let cases = [
+        ("Return", false, keyboard::Modifiers::empty(), true),
+        ("keypad Enter", true, keyboard::Modifiers::empty(), true),
+        ("Shift+Return", false, keyboard::Modifiers::SHIFT, false),
+        (
+            "Shift+keypad Enter",
+            true,
+            keyboard::Modifiers::SHIFT,
+            false,
+        ),
+    ];
+    for (what, keypad, modifiers, accepts) in cases {
+        let mut app = App::new(kde(), Content::Form);
+        app.stays = true;
+        let mut stage = Stage::of(app, submitting)?;
+        stage.frame(0)?;
+        stage.frame(1000)?;
+        stage.focus("field")?;
+        stage.send(&[enter(keypad, modifiers)])?;
+        stage.frame(1010)?;
+        let want: &[Msg] = if accepts {
+            &[Msg::Submitted, Msg::Ok]
+        } else {
+            &[Msg::Submitted]
+        };
+        assert_eq!(stage.log(), want, "{what}");
+        assert_eq!(stage.focused()?, ids(["field"]), "{what}");
     }
-    let mut stage = Stage::of(App::new(kde(), Content::Form), form)?;
-    stage.frame(0)?;
-    stage.frame(1000)?;
-    stage.focus("field")?;
-    stage.key(Named::Enter)?;
-    stage.frame(1010)?;
-    assert_eq!(stage.log(), [Msg::Submitted]);
+    Ok(())
+}
+
+/// Review 38, minor 4: Enter with a modifier K585 and K586 did not measure
+/// (Alt, Ctrl and Shift together) is iced's field's own, as before the
+/// connector passed Enter on: it sends the submit and keeps the key, so
+/// the dialog presses no button.
+#[test]
+fn an_unmeasured_enter_stays_iceds_fields() -> TestResult {
+    use keyboard::Modifiers;
+    for modifiers in [Modifiers::ALT, Modifiers::CTRL | Modifiers::SHIFT] {
+        let mut app = App::new(kde(), Content::Form);
+        app.stays = true;
+        let mut stage = Stage::of(app, submitting)?;
+        stage.frame(0)?;
+        stage.frame(1000)?;
+        stage.focus("field")?;
+        stage.send(&[enter(false, modifiers)])?;
+        stage.frame(1010)?;
+        assert_eq!(stage.log(), [Msg::Submitted], "{modifiers:?}");
+    }
+    Ok(())
+}
+
+/// K585: Ctrl+Return and Ctrl+keypad Enter press the accepting button from
+/// a line field and from a text area, which gets no new line; Ctrl+Return
+/// reaches no control, so the line field sends no submit, while
+/// Ctrl+keypad Enter goes to the field first, which sends it.
+#[test]
+fn ctrl_return_accepts_from_every_field() -> TestResult {
+    let ctrl = keyboard::Modifiers::CTRL;
+    for (keypad, submits) in [(false, false), (true, true)] {
+        let mut app = App::new(kde(), Content::Form);
+        app.stays = true;
+        let mut stage = Stage::of(app, submitting)?;
+        stage.frame(0)?;
+        stage.frame(1000)?;
+        stage.focus("field")?;
+        stage.send(&[typed("x")])?;
+        let _ = stage.log();
+        stage.send(&[enter(keypad, ctrl)])?;
+        stage.frame(1010)?;
+        let want: &[Msg] = if submits {
+            &[Msg::Submitted, Msg::Ok]
+        } else {
+            &[Msg::Ok]
+        };
+        assert_eq!(stage.log(), want, "the line field, keypad {keypad}");
+
+        let mut app = App::new(kde(), Content::Area);
+        app.stays = true;
+        let mut stage = Stage::settled(app)?;
+        assert_eq!(stage.focused()?, ids(["area"]), "precondition");
+        let before = stage.app.area.text();
+        stage.send(&[enter(keypad, ctrl)])?;
+        stage.frame(1010)?;
+        assert_eq!(stage.log(), [Msg::Ok], "the area, keypad {keypad}");
+        assert_eq!(
+            stage.app.area.text(),
+            before,
+            "keypad {keypad}: no new line"
+        );
+    }
+    Ok(())
+}
+
+/// K584: Return, the keypad's Enter and Shift+Return in a dialog's text
+/// area are the area's, a new line at the caret, twice for two presses
+/// ("hello" becomes "hello\n", then "hello\n\n"); the dialog stays open and
+/// no button is pressed. Qt tells Shift+Return's line break from a new
+/// paragraph, which a plain text reads alike; iced's area has no paragraphs.
+#[test]
+fn return_in_a_text_area_starts_a_line() -> TestResult {
+    let cases = [
+        ("Return", false, keyboard::Modifiers::empty()),
+        ("keypad Enter", true, keyboard::Modifiers::empty()),
+        ("Shift+Return", false, keyboard::Modifiers::SHIFT),
+    ];
+    for (what, keypad, modifiers) in cases {
+        let mut app = App::new(kde(), Content::Area);
+        app.area = iced_widget::text_editor::Content::with_text("hello");
+        let mut stage = Stage::settled(app)?;
+        stage
+            .app
+            .area
+            .perform(iced_widget::text_editor::Action::Move(
+                iced_widget::text_editor::Motion::DocumentEnd,
+            ));
+        for (press, text) in [(1, "hello\n"), (2, "hello\n\n")] {
+            stage.send(&[enter(keypad, modifiers)])?;
+            stage.frame(1000 + press * 10)?;
+            assert!(
+                stage.log().iter().all(|msg| matches!(msg, Msg::Edited(_))),
+                "{what}, press {press}: the area's alone"
+            );
+            assert_eq!(stage.app.area.text(), text, "{what}, press {press}");
+            assert!(stage.app.open, "{what}, press {press}");
+        }
+    }
+    Ok(())
+}
+
+/// K582: Escape with the focus in a dialog's line field closes the dialog
+/// at the first press, the field empty, its caret at 3, or characters 2 to
+/// 7 selected; the field keeps the focus, its text, caret and selection.
+#[test]
+fn escape_in_a_line_field_dismisses_at_once() -> TestResult {
+    let field = || widget::Id::new("field");
+    type Place = fn(widget::Id) -> Box<dyn Operation>;
+    let cases: [(&str, &str, Place, &str); 3] = [
+        (
+            "empty",
+            "",
+            |id| Box::new(operation::text_input::move_cursor_to_end::<()>(id)),
+            "X",
+        ),
+        (
+            "the caret at 3",
+            "hello world",
+            |id| Box::new(operation::text_input::move_cursor_to::<()>(id, 3)),
+            "helXlo world",
+        ),
+        (
+            "2 to 7 selected",
+            "hello world",
+            |id| Box::new(operation::text_input::select_range::<()>(id, 2, 7)),
+            "heXorld",
+        ),
+    ];
+    for (what, text, place, typed_after) in cases {
+        let mut app = App::new(kde(), Content::Form);
+        app.stays = true;
+        text.clone_into(&mut app.typed);
+        let mut stage = Stage::settled(app)?;
+        stage.focus("field")?;
+        stage.operate(place(field()))?;
+        stage.key(Named::Escape)?;
+        assert_eq!(stage.log(), [Msg::Away], "{what}");
+        assert_eq!(
+            stage.focused()?,
+            ids(["field"]),
+            "{what}: the field keeps it"
+        );
+        stage.send(&[typed("X")])?;
+        assert_eq!(
+            stage.log(),
+            [Msg::Typed(typed_after.to_owned())],
+            "{what}: the caret and selection kept"
+        );
+    }
     Ok(())
 }
 

@@ -22,7 +22,8 @@ use super::text_field::{state_mut, state_of};
 use crate::fade::{FadedPart, Fades};
 use crate::focus_ring::{Focus, RingLook, key_or_pointer};
 use crate::opacity::ink;
-use crate::paint::{Look, paint_part};
+use crate::paint::{Look, paint_part, thin_pen};
+use crate::scale::{device_scale, span};
 use crate::toolkit::styles::faded_as_one;
 use crate::{Mapped, RingHomes, fill_of, part_ring_look, to_color};
 
@@ -843,6 +844,8 @@ where
         _cursor: mouse::Cursor,
         _viewport: &Rectangle,
     ) {
+        // What the slider paints is cut to its box below scale 1 (CHILD).
+        let _widget = crate::scale::widget_drawn(layout.bounds());
         let (Some(state), Some(look), Some(geometry)) = (
             state_of::<State>(tree),
             self.look(),
@@ -886,17 +889,6 @@ where
         let Some(centre) = self.position(&geometry, value) else {
             return;
         };
-        let groove = (geometry.centre - look.groove / 2.0, look.groove);
-        paint_part(
-            renderer,
-            geometry.rect((0.0, geometry.length()), groove),
-            &parts.track,
-        );
-        paint_part(
-            renderer,
-            geometry.rect((0.0, centre), groove),
-            &parts.active_track,
-        );
         let (values, side) = &self.ticks;
         let scale = crate::scale::current();
         // A mark starts on a whole pixel along the slider, so that a line
@@ -912,7 +904,24 @@ where
                 centre - look.tick_thickness / 2.0
             }
         };
-        // A mark the slider's edge would cut is drawn as far as the edge.
+        // A mark the slider's edge would cut is drawn as far as the edge. A
+        // mark narrower than a pixel is drawn on the pixel that holds the
+        // whole logical pixel it starts on at scale 1, at its share
+        // (`thin_pen` at the coordinate Qt draws it at; probes P18 and P21c:
+        // K130's marks at 10, 46 and 82 on 7, 34, 61 at 0.75 and 5, 23, 41
+        // at 0.5). Across the slider such a mark below scale 1 takes the
+        // device pixels from floor(s × u0) to floor(s × u1), u0 and u1 the
+        // first and the last pixel it covers at scale 1 in the window, cut
+        // to the slider's device span ([`span`]), as Qt's aliased line of
+        // pen 1 between its recorded ends (probe F4, K428: 852 of 852
+        // readings at the end away from the groove; the third amendment on
+        // scales below 1, item 4).
+        let moved = crate::scale::scrolled();
+        let (along_moved, across_moved) = if geometry.vertical {
+            (moved, 0.0)
+        } else {
+            (0.0, moved)
+        };
         let mark = |at: f32, over: f32, long: f32| {
             let from = over.max(0.0);
             let length = (over + long).min(geometry.across) - from;
@@ -921,16 +930,56 @@ where
                 (from, length),
             );
             let b = geometry.bounds;
-            if geometry.vertical {
-                bounds.y = start(b.y + b.height - at);
+            let centre = if geometry.vertical {
+                b.y + b.height - at
+            } else if geometry.rtl {
+                b.x + b.width - at
             } else {
-                bounds.x = start(if geometry.rtl {
-                    b.x + b.width - at
+                b.x + at
+            };
+            let mut line = bounds;
+            let whole = (centre - along_moved - (look.tick_thickness / 2.0).floor()).round();
+            let thin = thin_pen(look.tick_thickness, whole, scale);
+            let s = device_scale(scale);
+            let at = |pixel: f64| (pixel / s) as f32;
+            let across = thin.filter(|_| scale < 1.0).map(|_| {
+                let (edge, extent) = if geometry.vertical {
+                    (b.x, b.width)
                 } else {
-                    b.x + at
-                });
+                    (b.y - across_moved, b.height)
+                };
+                let (first, end) = span(edge, extent, scale);
+                let pixel = |u: f32| (s * f64::from(edge + u)).floor();
+                let first = pixel(over).max(first);
+                let end = (pixel(over + long - 1.0) + 1.0).min(end);
+                (at(first) + across_moved, at((end - first).max(0.0)))
+            });
+            if geometry.vertical {
+                bounds.y = start(centre);
+                if let Some((pixel, _)) = thin {
+                    line.y = at(pixel) + along_moved;
+                    line.height = 1.0 / scale;
+                }
+                if let Some((x, wide)) = across {
+                    line.x = x;
+                    line.width = wide;
+                }
+            } else {
+                bounds.x = start(centre);
+                if let Some((pixel, _)) = thin {
+                    line.x = at(pixel);
+                    line.width = 1.0 / scale;
+                }
+                if let Some((y, high)) = across {
+                    line.y = y;
+                    line.height = high;
+                }
             }
-            (length > 0.0).then_some(bounds)
+            let shown = across.map_or(length, |(_, extent)| extent);
+            (shown > 0.0).then_some(match thin {
+                Some((_, share)) => (line, Some(share)),
+                None => (bounds, None),
+            })
         };
         let toward = look.groove / 2.0 + look.tick_margin[0];
         let above = if *side == TickSide::Above {
@@ -954,7 +1003,11 @@ where
                 continue;
             };
             for (shown, over, long) in sides {
-                if let Some(bounds) = mark(at, over, long).filter(|_| shown) {
+                if let Some((bounds, share)) = mark(at, over, long).filter(|_| shown) {
+                    let color = match share {
+                        Some(share) => color.scale_alpha(share),
+                        None => color,
+                    };
                     renderer.fill_quad(
                         Quad {
                             bounds,
@@ -966,6 +1019,19 @@ where
                 }
             }
         }
+        // The groove over the marks, as Breeze draws it: below scale 1 a
+        // mark's end at the groove may fall in the groove's rows (K428).
+        let groove = (geometry.centre - look.groove / 2.0, look.groove);
+        paint_part(
+            renderer,
+            geometry.rect((0.0, geometry.length()), groove),
+            &parts.track,
+        );
+        paint_part(
+            renderer,
+            geometry.rect((0.0, centre), groove),
+            &parts.active_track,
+        );
         let Some(handle_bounds) = self.handle(&geometry) else {
             return;
         };

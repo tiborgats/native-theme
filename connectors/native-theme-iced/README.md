@@ -317,8 +317,9 @@ let controls: Column<'_, Message> = column![
   button in `menu.check_column` (the mark alone where `menu.check_style`
   says so), its text at `menu.label_inset` in a menu with no icon, the
   arrow centred in `menu.arrow_column`; every row is as wide as the
-  widest, the panel's padding and line round them, and the last entry
-  paints the panel's shadow. `bar` draws its titles in `menu_bar.item` and
+  widest, the panel's padding and line round them, and the first entry
+  drawn paints the panel, its fill, line and shadow (`iced_aw` paints none
+  under `style`). `bar` draws its titles in `menu_bar.item` and
   `item_label`, the open one as such while the pointer is away, none a Tab
   stop, and waits `timings.menu_hover_open_ms` before it opens a submenu
   under the pointer and `timings.menu_hover_close_ms` before it closes one
@@ -327,7 +328,21 @@ let controls: Column<'_, Message> = column![
   the one whose submenu is open, but none while that submenu waits to close. `bar_disabled`
   draws a disabled bar: its titles in the disabled look, no menus. `panel` alone lies under its title's foot; pair it
   with `style`, as `styles::aw::menu` keeps `iced_aw`'s shadow under the
-  theme's. `Entry::id` names an entry to an operation.
+  theme's. `Entry::id` names an entry to an operation. A bar's keys are
+  KDE's: in an open menu Down, Up, Home, End, Page Up and Page Down move
+  the current row, Return triggers it or opens its submenu, the arrows
+  open and close submenus and move to the next title, Escape closes one
+  menu.
+- Mnemonics (opt-in): `widgets::menu::mnemonic_bar` takes its titles and
+  `Entry::mnemonic` a row's label as Qt reads them, `&File` marking the F
+  and `&&` a literal `&`; the marks are not shown. Where the theme states
+  a mnemonic mode (`typography.mnemonic_underline`, kde-breeze from
+  Breeze's `MnemonicsMode`) the marked letters are underlined while Alt is
+  held, always or never as it says, and the keys work under each mode:
+  Alt and a title's letter opens its menu with its first row current, and
+  in an open menu a row's letter triggers it or opens its submenu. Where
+  it states none, no line shows and no key reacts. Without the opt-in a
+  label shows its `&` as written.
 - `widgets::DropDown::swatches` — a colour combo box: each option with a
   colour is a box of it, in the field and in its row, where and as round as
   `combo_box.swatch` states. Its rows then take a list's highlight at rest,
@@ -398,21 +413,27 @@ let controls: Column<'_, Message> = column![
   label `sidebar.icon_text_gap` after it, section headings between the rows
   (`section`), `sidebar.width` wide where stated. A press chooses a row and
   takes the focus, as a press on its scroll bar does; a right or middle
-  press as a list's (K300, measured on a list, not on the page list): it
-  chooses the row and goes on to what is round the bar (the middle one's
-  going on: not measured). A press scrolls nothing, then or later: the wait after
-  which a list or a table shows its current row whole (K303, K348) was
-  measured on those, not on the page list. Up, Down, Home and End move the selection and scroll it
-  into view; Page Up and Page Down go on to what is round the bar (KDE's
-  page list's page keys not measured, K278). Rows past the panel's end scroll in the crate's scroll area,
-  inside the panel's line and padding. The rows are
+  press as a list's, as KDE's page list's (K300, K467): it chooses the
+  row and goes on to what is round the bar (the middle one's going on: not
+  measured); under the rows and on its frame's column it takes the focus
+  and changes nothing else (K538, K539). A
+  press scrolls nothing; the double-click interval and 100 ms later the
+  bar shows the chosen row whole, as a list does (K466, K503). Up,
+  Down, Home and End move the selection and scroll it into view; Page Up
+  and Page Down by the whole rows the bar shows less one, as a list's,
+  with Control too (K469), one row where the bar shows no more than one
+  whole row, its top at the bar's top, none where it shows one and a part
+  (K506, K507). Rows past the panel's end scroll in the crate's
+  scroll area, inside the panel's line and padding. The rows are
   drawn unfocused while the bar lacks the focus, and the panel draws no
   focus ring where the theme states none (kde-breeze). While the bar holds
   the focus its current row, the chosen one, is framed by
   `sidebar.item_focus` as a list's current row is by `list.item_focus`, in
   the row's state, `DISABLED` too on a disabled row; kde-breeze frames an
   unselected current row alone (K278). Ctrl+Space or a Ctrl+click on the
-  chosen row leaves it chosen and unselected, the page unchanged and no
+  chosen row, at its release on the row (a list's and a table's
+  `on_deselect` too, as KDE's views of one chosen row, K447), leaves it
+  chosen and unselected, the page unchanged and no
   message sent, as KDE's page list does (K278): the bar keeps that state
   itself and frames the row, in dark a #23262a line, its leading side 24
   from the row's edge past a 16 px icon; a second Ctrl+Space or Ctrl+click,
@@ -452,12 +473,13 @@ let controls: Column<'_, Message> = column![
   changes nothing (kde-more.md K293, K300, K380; the middle one's going
   on: not measured; a press of another button outside the view takes no
   focus away from it: not measured). Escape leaves a focused list or table
-  the focus, its current row and its choice (K381). `iced_aw`'s
+  the focus, its current row and its choice (K381), and goes on to what is
+  round it, so a dialog round it closes (K445). `iced_aw`'s
   `ContextMenu` keeps the
   right press from the view it wraps, which then chooses no row. With no
   row current a list's Left and Right choose the first row as Up and Down
-  do (K293, K349); with a row current they go on to what is round the
-  list (not measured). With
+  do (K293, K349); with a row current the list keeps them and does
+  nothing, with Control too (K468). With
   `ListRow::key` (a table's `Table::row_keys`) the current row moves with
   its row where rows are added or removed before it, stays where they are
   added or removed after it, and where its own row is removed the first
@@ -493,7 +515,9 @@ let controls: Column<'_, Message> = column![
   keys chooses as without (K277, K290). A press
   chooses a row and takes the focus, and a press on the scroll bar takes
   the focus too, as on a Qt view (the table's likewise); Up, Down, Home, End, Page Up and Page
-  Down move the selection from the current row and scroll it into view, a
+  Down move the selection from the current row and scroll it into view
+  (a row taller than the view, here and in a side bar and a drop-down's
+  list, with its top at the view's top: probe Q10, K540), a
   key that stays on the current row choosing nothing, and with no row
   current each chooses the first row (the table's first cell); Space
   chooses the current row (K271). Control with Space toggles the current
@@ -668,9 +692,12 @@ let controls: Column<'_, Message> = column![
   right-to-left theme. The bar of an unknown value (`None`) is filled whole, in
   the stripes the theme states (`progress_bar.indeterminate_stripes`), moving
   one pair in `progress_bar.indeterminate_period_ms` in reading direction a
-  whole physical pixel at a time; they stand still under reduced motion,
-  where the period is unstated or 0 and while the bar is out of view, and
-  disabled it looks as Breeze's, whose stripes are then one colour.
+  whole physical pixel at a time. They stand still under reduced or no
+  motion unless the theme states they move whatever the motion is
+  (`progress_bar.indeterminate_ignores_motion`, kde-breeze's). They stand
+  still under every motion preference too where the period is unstated or
+  0, and while the bar is out of view. Disabled, the bar looks as
+  Breeze's, whose stripes are then one colour.
 - `Spinner` (feature `spinner`, default) — the theme's busy icon turning, the
   icon set's animated loading indicator, or a rotating arc (see
   [Animated spinners](#animated-spinners)).
@@ -776,7 +803,12 @@ let controls: Column<'_, Message> = column![
   same scale (`ThemeContext::display_scale`), anew at each change: KDE lays
   its text lines by it where it hints fonts medium or full, and
   `close_button` and `dialog_button_icon` look their icons up at the
-  display's pixels by it (at scale 1 where it is unset):
+  display's pixels by it (at scale 1 where it is unset). `window_scale_at`
+  takes the window's client origin on the screen in physical pixels too,
+  where the application knows it (a window without decorations: iced's
+  `window::position` times `window::scale_factor`, again at each
+  `window::Event::Moved`): below scale 1 a drop-down's list and a menu
+  then lie on the physical pixel KDE places them on under X11:
 
 ```rust,no_run
 use iced::widget::{Space, container};
@@ -1230,6 +1262,17 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   has no custom window title-bar colour (only a light/dark window flag).
   `styles::dialog` and `styles::toolbar` style app-built containers with
   iced's one border and one shadow.
+- **Mnemonics:** the connector gives no automatic mnemonics: the
+  application writes `&` in a label as in Qt. KDE applications get theirs
+  from KXmlGui's automatic choice of letters, which is KDE's application
+  framework's, not Qt's widgets' or the Breeze style's. A mnemonic's line
+  lies where iced's own underline lies, one pixel row: the model states no
+  place for it, and Qt's (2.5 pixels below the baseline under Noto Sans)
+  is the face's; Qt antialiases a title's line over two rows. A menu of
+  `widgets::menu::panel` in the application's own bar or context menu
+  takes no key. With a focused text field KDE's bar takes no key on a
+  title a click lit; iced tells a widget nothing of another's focus, so
+  the bar takes them where it holds the keyboard focus.
 - **A dialog's entrance:** a `ScaleFade` is drawn as a fade, as no theme
   states the size it starts from.
 - **The caret after a dialog:** iced's focus puts a text input's caret at the
@@ -1274,15 +1317,18 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   more); and a part's line inside its box whatever its `StrokeAlign`, over a
   fill that is a shape of its own and ends where the alignment says: under
   the whole line, at its centre line or at its inner edge.
-  `widgets::Button`, the segments, a menu bar's title and an expander's
-  header, which draw their style function's answer, end it under an opaque
-  line where the theme's part lays the line at that state (kde-breeze's
-  button at the centre line, K215; its segment at the inner edge, K216),
-  and at a translucent line's inner edge; a style function of the
-  application's own, with no part of the theme behind it, is filled under
-  the whole of an opaque line. The other parts end their fill where iced
-  does: those iced's own widgets and `iced_aw`'s draw, `widgets::TextField`
-  and `TextArea` among them, at the line's inner edge on `wgpu` and under
+  `widgets::Button` and `widgets::TextField`, which draw their style
+  function's answer, end it under an opaque line where the theme's part
+  lays the line at that state (kde-breeze's button and field at the centre
+  line, K215), and at a translucent
+  line's inner edge; a style function of the application's own, with no
+  part of the theme behind it, is filled under the whole of an opaque line.
+  The segments of a theme that states `segment_gap` are parts of the
+  crate's own and end it where `align` says (kde-breeze's at the inner
+  edge, K216); those of a theme without one, a menu bar's title and an
+  expander's header draw no line. The other parts end their fill where iced
+  does: those iced's own widgets and `iced_aw`'s draw, `widgets::TextArea`
+  and the number field among them, at the line's inner edge on `wgpu` and under
   the whole line on `tiny-skia`. Under an opaque line that shows
   on the pixels the line covers partly, the rim of a round corner, where
   Breeze shows what lies behind the part (kde-more.md K215). With the fill
@@ -1300,8 +1346,11 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   shadow, as iced lays the fill and the line over it each by its own cover:
   it holds an opaque one, with kde-breeze's dark card shadow under an
   opaque inside line over a fill of 0.5 1 step of 255 too light at a cover
-  of 0.5 and under 2 at a round corner (computed, not measured; no shipped
-  preset draws such a part).
+  of 0.5 (drawn). At a round corner, where the cover takes every value, it
+  misses by at most `(f + a - 1)² / (4 f)` of the shadow's contrast, `f`
+  the fill's alpha and `a` the shadow's: with that shadow (`a` about 0.61)
+  about 1.5 steps at `f` 0.5, 13 at 0.8, 18 at 0.9 and 23 as `f` nears 1
+  (computed, not drawn or measured; no shipped preset draws such a part).
   It needs the window's scale (`window_scale`): a tree not wrapped, or a scale
   of `None`, draws as at scale 1, which at 1.25 and 2 misses by up to 25
   steps (KDE's shadows, measured). In a scrolled `scrollable` its shadow
@@ -1330,6 +1379,66 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   on a whole logical pixel stays there, as a KDE widget's do: at a
   fractional scale (1.25: x = 81 is 101.25) it lies across a physical pixel
   and is drawn there anti-aliased, its line over two pixels at their shares.
+- **Below scale 1:** a line narrower than a physical pixel is drawn as
+  KDE's Qt draws it there: a straight line (a focus underline, the tab's
+  line, a separator, the grid, a slider's mark) on the one physical pixel
+  that holds the place it is drawn at (a grid line's middle, a header's
+  bottom line's middle) at its share of the colour, a slider's
+  mark across the slider from the pixel that holds its first pixel at
+  scale 1 to the one that holds its last, under the groove, and a frame's
+  line as Qt's antialiased pen, a band one physical pixel wide half a
+  logical pixel inside the edge, over the fill up to the pen's centre in
+  one colour, a shadow without blur (the combo box's, a button's) a ring
+  of that pen under it; what a widget draws (its frame, fill, shadow, focus
+  line and marks, each row's and header section's) is cut by its physical
+  span, taken from the window's origin, and a side bar's frame line by its
+  own column's; a row's or a cell's fill fills each physical row of its
+  span whole, never a blend with the next row's (K508), where KDE's
+  selected row's edge rows read a lighter tint (#c5e2f5 at 0.75, #c7e2f5
+  at 0.6, against #c2e0f5) that the connector does not draw. A list
+  row's hover box and a list's focus rect are cut to the row inset by
+  the row highlight's own margins, under kde-breeze (its margin 1) the
+  row's rect less 1 on each side, as KDE's (probe G9, K450, K451),
+  under a theme whose highlight states no margin the row's rect; on a
+  tab bar's last row KDE draws the current tab's outline and its base
+  line, the connector neither; a dialog's title at 0.8 is not placed as
+  KDE places its ink. The ground of iced's own container under a
+  `styles::*` container style (the tool bar's, a card's, a dialog's, a
+  tooltip's, a pane's) lies where iced puts its quad, not on the span:
+  blended across the edge pixel on tiny-skia, on wgpu one pixel longer
+  where KDE's rounding of a half falls short (0.7, x 12, 13 wide: KDE
+  8..17, iced 8..18); the connector's own widgets (`widgets::tool_bar`,
+  `status_bar`, `card`, `dialog`, `Tooltip`, `Segmented`, and `part_box`
+  for any part) draw those surfaces on the span. A drop-down's open list, a window of its own in
+  KDE, starts on the physical pixel nearest its place from the window's
+  origin, where KDE on X11 rounds its place on the screen (K558) and is
+  a pixel off it where the two roundings differ, unless the application
+  states the window's client origin through `window_scale_at` (a window
+  without decorations: iced gives only a window's outer position; under
+  Wayland nothing gives it), and is as many
+  physical pixels wide and high as nearest its size, what is in it laid
+  in that box (K132-cont: 150 wide is 113 physical pixels at 0.75); a
+  dialog stands in the middle of the window's size as KDE lays a window
+  (801 is 802 at 0.6) where it covers the window, `window_scale`'s room,
+  and in the middle of a smaller room as given, its border drawn as Qt Quick draws a rectangle's,
+  over the part of each pixel it covers (K412, K269 (3)); a menu of
+  `widgets::menu::bar`, and one of `widgets::menu::panel` in an
+  application's own `MenuBar` styled by `widgets::menu::style`, is laid as
+  the drop-down's list, its rows moved with its panel and as much wider,
+  the pointer meeting them where they are drawn, and a bar's menus open
+  the submenu of the row drawn under the pointer; in the menu of
+  `widgets::menu::panel` in an application's own bar, which row's submenu
+  the pointer opens follows where `iced_aw` laid the rows, less than a
+  physical pixel off. The line after a header's last section is the
+  header's empty rest's own, on its first column, at every scale. From
+  right to left a header's sections, their titles and arrows, are drawn
+  one column right of their mirrored place, as `QHeaderView` draws them,
+  the line between two cut to the section (below 1 shown only where its
+  column lies in the section's physical span). At 2, in both directions,
+  the separators lie half a logical pixel left of their column and the
+  bottom line half a logical pixel up, cut to each section, as KDE draws
+  them there; at 1.25, 1.5, 1.75 and 3 no reading places them, and they
+  stay on their columns and rows.
 - **Focus & interaction:** iced's own `Button` and sliders do not take keyboard
   focus, and iced's sliders have no disabled state and draw no tick marks, so
   the theme's focused line and ring reach only `widgets::Button`, and the
@@ -1383,14 +1492,15 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   kde-more.md K275 (7), K289, K273 (5)); with `ListRow::key` or
   `Table::row_keys` it does as KDE's.
 - **The scroll after a press on a row:** a press on a row of a
-  `widgets::List` or a `widgets::Table` scrolls nothing; one double-click
-  interval (`timings.double_click_ms`) after the press the view scrolls
-  the least that shows the current row whole, as KDE's views do
-  (kde-more.md K348, K303): so a pressed row shown in part is shown whole
-  then, and a sort, a move or an insert made before that moment is
-  followed by the scroll to the row's new place, also one wholly out of
-  view. A second press starts the wait anew, a press on the current row
-  and one with Control or Shift or of the right or middle button start
+  `widgets::List`, a `widgets::Table` or a `widgets::SideBar` scrolls
+  nothing; the double-click interval (`timings.double_click_ms`) and
+  100 ms after the press the view scrolls the least that shows the
+  current row whole, as KDE's views do (kde-more.md K348, K303; probe
+  Q6, K503: 475 to 527 ms at 400, on a coarse timer): so a pressed row
+  shown in part is shown whole then, and a sort, a move or an insert made
+  before that moment is followed by the scroll to the row's new place,
+  also one wholly out of view. A press on the current row and one with
+  Control or Shift or of the right or middle button start
   it, a press on a disabled row or under the rows starts none; any key
   the focused view receives, also one that changes nothing (F5, a lone
   Shift), and any change of its scroll (the wheel, a drag of the handle,
@@ -1403,14 +1513,39 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   the focus. A table keeps Tab, which so ends it; a Tab a list leaves to
   what is round it ends it at the next frame where the list still holds
   the focus then (iced moves the focus on Tab only where the application
-  does). KDE counts the interval from the press; the connector counts
+  does). An application that moves it through a subscription gets that
+  message in a later turn of iced's loop (iced_winit 0.14.0 `src/lib.rs`),
+  so a frame drawn before it (with iced's `unconditional-rendering`, or for
+  another widget's animation) ends the wait though the focus then leaves
+  the list. KDE counts the interval from the press; the connector counts
   from the first frame iced draws after the press, as iced's mouse events
-  carry no time. Not measured: a side bar's rows (no wait); what ends the
-  wait at other intervals than 400 ms; whether KDE ends it at a key's
-  press or its release (the connector at the press); the 57 to 147 ms
-  the scroll came after the interval in the offscreen run. A theme that states no interval: no
-  wait, and a press scrolls nothing; a change to such a theme ends a
-  wait.
+  carry no time, and tells a double click by a frame it draws at the
+  interval's end. Presses pair as Qt pairs them, whatever they fall on
+  (probe Q11): a press of the same button as the last press anywhere,
+  less than the interval after it and within the theme's
+  `timings.double_click_distance_px` of it along each axis (kde-breeze's
+  5 logical pixels; where a theme states none, less than iced's own click
+  distance, 6, away), is a double-click press, unless the last was one itself
+  (K500, K505, K537, K541, K549, K550). A double-click
+  press of the left button on the row (a table's cell) the last fell on
+  is a double click: it ends the wait with nothing shown, starts none,
+  and leaves the current row and the choice as they are, also where a key
+  moved the current row during the wait (K501, K504, K553); one of
+  the right or the middle button there changes nothing and leaves the
+  first press's wait running (K552); one on another row is a press
+  there (K502, K549), and one on a disabled row does nothing. Any
+  other press on a row is a press and starts the wait anew (K502,
+  K537). KDE's view also tells the application of a double click and
+  of a click on a disabled row at its release (K551, K552); the
+  connector's views have no such message. The 100 ms past the interval
+  are Qt's: every theme that states the interval gets them
+  (`UiTimings::row_reveal_wait_ms`), of the presets kde-breeze alone. A key's press ends the
+  wait, its release does not (K444). Not measured: a second press on another
+  cell of a table's row (the connector takes it for a press) and one with
+  Control or Shift held; two taps of a finger on
+  one row (the connector takes them for a double click). A theme that
+  states no interval: no wait, and a press scrolls nothing; a change to
+  such a theme ends a wait.
 - **Keys onto a disabled row:** a list's Home, End, Page Up and Page Down
   where the row they would reach is disabled: KDE's list does nothing,
   even with enabled rows on the way (kde-more.md K275 (2), (3)), while
