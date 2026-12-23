@@ -5135,19 +5135,33 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       then lies from Qt's was not measured. Crate: gpui; size -; checked: `widgets/bounding.rs` read; release
       in the sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it being the
       row's own (the rationale's C13).
-- [ ] [measure 0.8.3] (limits, design run 15: Control with Page Up and Page Down) gpui's tables and lists,
-      disabled rows and Control keys beyond K274 to K277: Control with Page Up and Page Down, and a list's
-      Control with Home and End, select the row they reach alone, as the measured Control keys that reach
-      another row do (K277); Tab past two or more disabled rows side by side steps over them all, and
-      Shift+Tab with the last row disabled leaves the table; where every row after a removed current row is
-      disabled the nearest enabled row before it is made current. K274 to K277 measured the rest of the
-      disabled rows and the Control keys (the design ruling on disabled rows, its N rules); these cases follow
-      the measured rules and are said "not measured" in the crate's docs. Crate: gpui; size S; checked:
-      `widgets/current_item.rs`, `CurrentItem`, `CurrentItem::key_skipping` and
-      `CurrentItem::removed_skipping` docs; release in the sorting: 0.8.3. Measured since (51a324c7c):
-      kde-more.md K290 (Control with the page keys, the list's Control with Home and End) and K291 (Tab and
-      Shift+Tab beside several disabled rows) MATCH, the crate's docs to say so (decided, not built yet); the
-      case of a removed current row with only disabled rows after it was not looked up here.
+- [ ] [measure 0.8.3] (limits, design run 15: A page from a view scrolled part of a row) gpui's tables and
+      lists, pages and hovers beyond K217, K275 (1) and K296: A page from a view scrolled part of a row is the
+      rows the view fits whole; a selected row of a `TablePlace` table hovers by the cell, as an unselected
+      one; in a disabled view a row under the pointer is filled and outlined whole. KDE's default views scroll
+      by whole items, so a view scrolled part of a row does not arise there (K296); KP-7 measured removals in
+      a per-pixel view, not pages; K217 and K275 (1) measured the hover of unselected cells in an enabled
+      view. The row's other cases are measured since (K285, K287, K290, K291, KP-7) and follow the crate's
+      rules. Crate: gpui; size S; checked: `widgets/current_item.rs` `CurrentItem` docs; `table_mirror.rs`
+      `TableMirror::key`; `table_parts.rs` `TableParts::row`; release in the sorting: 0.8.3.
+- [ ] [toolkit] (limits, design run 15: A row below the view is brought to a whole row's top) gpui's tables, a
+      row scrolled into view where the wheel left the view at part of a row: A row below the view is brought
+      to a whole row's top, where KDE's per-pixel view scrolls the least pixels. The mirror scrolls a row into
+      view by whole rows, as KDE's default views do (K274 (1), K296); gpui-component's list scrolls by pixels
+      under the wheel, so a view can stand at part of a row, which KDE's default view never does (KP-7: 96
+      where KDE's per-pixel list scrolls to 84, 150 for its table's 134). Crate: gpui; size -; checked:
+      `table_mirror.rs` `TableMirror::reveal`; KP-7; the design ruling on probes P1 to P8, G-1; release in the
+      sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it being the row's own
+      (the rationale's C13).
+- [ ] [toolkit] (limits, design run 15: The last row stands at the view's bottom) gpui's tables, a scroll that
+      reaches the end of the rows: The last row stands at the view's bottom, where KDE's view stops at the
+      rows left less the whole rows it shows. KDE leaves the fraction blank below the last row (KA1-20: 6 for
+      11 rows at 5.72 in view; KP-7: 17 and 25); gpui's `uniform_list` clamps its pixel offset to the content
+      less the viewport (gpui 0.3.0 `elements/uniform_list`, `max_scroll_offset`), so 5.28, 16.47 and 24.47
+      rows. Crate: gpui; size -; checked: gpui 0.3.0 `uniform_list` read; the tests
+      `a_removed_current_rows_successor_out_of_view_is_scrolled_to_its_old_place`,
+      `a_removed_block_scrolls_to_the_new_current_rows_old_place`; release in the sorting: -. `[toolkit]`:
+      class U with no release, what was tried and what stopped it being the row's own (the rationale's C13).
 - [ ] [measure 0.8.3] (limits, design run 15: Whether a press on them takes the focus as on KDatePicker's
       arrow buttons is not known) gpui's date field, the month's and the year's arrows: Whether a press on
       them takes the focus as on KDatePicker's arrow buttons is not known. K268 and K272 measured the arrows'

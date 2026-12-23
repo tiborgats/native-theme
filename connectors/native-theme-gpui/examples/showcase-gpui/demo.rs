@@ -7567,8 +7567,9 @@ pub(crate) fn editor_scroll_bar(
 /// own handle in place of gpui-base's (`widgets::ScrollBars`), its current
 /// row moved by the keys as a Qt view's (`support::list_key`, kde-more.md
 /// K271, K275, K277): the List's Up and Down, Home, End, Page Up, Page
-/// Down and Space, each with Control too, and Control with Left or Right,
-/// which with no current row choose the first (KA1-15); a press in it of
+/// Down and Space, each with Control too, and Left and Right with Control
+/// or without, which with no current row choose the first (KA1-15, KP-2)
+/// and with one do nothing; a press in it of
 /// any button on no enabled row, on the empty part, a scroll bar or a
 /// disabled row, keeps the current row and makes none current where none
 /// is, as it gives the List the focus.
@@ -7617,6 +7618,8 @@ fn list_with_bars(
                 ("pagedown", false) => CurrentKey::PageDown,
                 ("space", false) => CurrentKey::Space,
                 ("space", true) => CurrentKey::ControlSpace,
+                ("left", false) => CurrentKey::Left,
+                ("right", false) => CurrentKey::Right,
                 ("up", true) => CurrentKey::ControlUp,
                 ("down", true) => CurrentKey::ControlDown,
                 ("left", true) => CurrentKey::ControlLeft,

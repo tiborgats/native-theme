@@ -601,17 +601,24 @@ impl<S: TableSource> TableMirror<S> {
     /// before the current cell's row move it up with its item, and the
     /// selected row or cell after them too, as [`TableMirror::rows_inserted`]
     /// moves it; a selected row removed is selected no more. The current
-    /// cell's own row removed, the first enabled row after them, where none
-    /// follows the new last row, is current in the same column, selected,
-    /// and the body scrolled the least whole rows that show the place it
-    /// held before the removal whole, none where that place was in view
-    /// whole, clamped to the rows left (kde-more.md K275 (7), K277 (M5),
-    /// KA1-19, KA1-20; [`super::CurrentItem::removed_skipping`]): where it
-    /// held a place above the view, that place goes to the top, and the
-    /// row, moved up, stands one row above the view, as in KDE's views.
-    /// Not measured: several rows removed at once, which the same rules
-    /// are applied to; a view scrolled part of a row (KA1-18), where the
-    /// place in view whole leaves the row moved up partly above it.
+    /// cell's own row removed, the row made current in its place is chosen
+    /// ([`super::CurrentItem::removed_skipping`]), selected, in the same
+    /// column, and the body scrolls the least whole rows that show wholly
+    /// the place that row itself held before the removal (the first row
+    /// after the removed rows, or the row before them where none follows),
+    /// none where that place is wholly in view, then as far as the rows
+    /// left allow, as KDE's views do (kde-more.md K275 (7), K285, K297,
+    /// K298, KP-7). The new current row then stands as many rows above that
+    /// place as were removed before it: it can lie out of view above, by
+    /// one row for one removed above the view, by n for n, and also where
+    /// the current row lay below the view and at least as many rows were
+    /// removed before it as the view shows whole. Two differences, gpui's
+    /// list's (limits.md): at the end it stands the last row at the view's
+    /// bottom, where KDE's view stops at the rows left less the whole rows
+    /// it shows; and in a view the wheel left at part of a row, a place
+    /// below the view is brought to a whole row's top, where KDE's
+    /// per-pixel view scrolls the least pixels (KP-7's table at rows 30
+    /// high, from 124: 150 for KDE's 134).
     pub fn rows_removed(
         table: &mut TableState<Self>,
         row: usize,
@@ -706,8 +713,10 @@ impl<S: TableSource> TableMirror<S> {
     /// `press` on the cell at `row` and `col` (the application's) of
     /// `table`; whether it is taken, the table's own press of the left
     /// button then left out. A press of the right or the middle button acts
-    /// as one of the left, and goes on to the table, whose context menu a
-    /// right press opens (kde-more.md KA1-15, KA1-22). A press on a
+    /// as one of the left, with Control too (Control with another button
+    /// not measured), and goes on to the table, which in a table that
+    /// selects rows opens its context menu for the row at a right press
+    /// (kde-more.md KA1-15, KA1-22). A press on a
     /// disabled row gives the table the focus and changes neither the
     /// current cell nor the selection (kde-more.md K274 (6), K276 (3)). In a
     /// table that selects rows a press makes its cell current with the

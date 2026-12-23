@@ -1304,7 +1304,8 @@ fn with_no_current_cell_tab_and_control_keys_select_the_first(base: &mut TestApp
 /// current and selects its row, a right press still telling component's
 /// table its row for the context menu; on a disabled row it changes
 /// nothing; in a table that selects cells it makes the cell current and
-/// selects it.
+/// selects it. Below the rows it gives the focus and makes nothing current,
+/// and Down then selects the first cell or row (K293).
 #[gpui::test]
 fn a_right_or_middle_press_chooses_as_a_left_one(base: &mut TestAppContext) {
     use gpui_component::table::TableSelection::{Cell, Row};
@@ -1350,6 +1351,40 @@ fn a_right_or_middle_press_chooses_as_a_left_one(base: &mut TestAppContext) {
             (Some((2, 1)), Cell(2, 1), false),
             "{button:?} in a table that selects cells"
         );
+
+        // KA1-15 (K293): a right or a middle press below the rows gives the
+        // focus and makes nothing current; Down then selects the first.
+        for cells in [true, false] {
+            let mut app = base.clone();
+            let held = Held::default();
+            let room = Room {
+                cells,
+                rtl: false,
+                ..Room::placed(400.)
+            };
+            let cx = mirror_window(&mut app, room, held.clone());
+            cx.update(|window, _| window.activate_window());
+            cx.run_until_parked();
+            let room = bounds(cx, ROOM);
+            let below = gpui::point(room.left() + px(40.), room.bottom() - px(10.));
+            cx.simulate_mouse_down(below, button, Modifiers::none());
+            cx.simulate_mouse_up(below, button, Modifiers::none());
+            redraw(cx);
+            let what = format!("{button:?} below the rows, cells {cells}");
+            assert_eq!(mirrors_current(cx, &held), None, "{what}");
+            let state = state_of(&held);
+            assert!(
+                cx.update(|window, cx| {
+                    gpui::Focusable::focus_handle(state.read(cx), cx).is_focused(window)
+                }),
+                "{what}: the focus"
+            );
+            cx.simulate_keystrokes("down");
+            redraw(cx);
+            assert_eq!(mirrors_current(cx, &held), Some((0, 0)), "{what}: Down");
+            let selection = if cells { Cell(0, 0) } else { Row(0) };
+            assert_eq!(selection_of(cx, &held), selection, "{what}: Down");
+        }
     }
 }
 
@@ -3194,12 +3229,16 @@ fn a_removed_current_rows_successor_is_shown_where_it_was(base: &mut TestAppCont
 /// to the rows left: 12 rows in a viewport of 5.72 rows' height, row 2
 /// current and selected with row 6 on top, row 2 removed: the old row 3 at
 /// the top, a scroll to 3, the new current row 2 one row above the view;
-/// row 9 current on top of the view with row 10 disabled, row 9 removed:
-/// the old row 11 shown whole at the bottom would be a scroll to 7, clamped
-/// to the 11 rows left, the new current row 10 in view. Not measured, the
-/// same formula: a view scrolled part of a row (KA1-18), 1.5 rows with row
-/// 1 current and removed, its successor's old place in view whole, so no
-/// scroll, the new current row 1 half above the view.
+/// row 9 current with the view at its top (scrolled to 0) and row 10
+/// disabled, row 9 removed: the old row 11 shown whole at the bottom would
+/// be a scroll to 7, clamped to the 11 rows left, the new current row 10 in
+/// view. That clamp stands the last row at the view's bottom, 11 − 5.72
+/// rows down, where KDE's view stops at 6, the rows left less the whole
+/// rows it shows (KA1-20; limits.md, gpui's tables, the end of the rows).
+/// A view scrolled part of a row, 1.5 rows with row 1 current and removed:
+/// its successor's old place in view whole, so no scroll, the new current
+/// row 1 half above the view, as KP-7's per-pixel view keeps 202 with row
+/// 8 cut 10 px at the top.
 #[gpui::test]
 fn a_removed_current_rows_successor_out_of_view_is_scrolled_to_its_old_place(
     base: &mut TestAppContext,
@@ -3255,6 +3294,87 @@ fn a_removed_current_rows_successor_out_of_view_is_scrolled_to_its_old_place(
         assert!(
             (scrolled - want).abs() < 0.5,
             "row {start} removed, row {disabled:?} disabled: scrolled {scrolled}, not {want}, rows {high} high"
+        );
+    }
+}
+
+/// KP-7's blocks: 40 rows in a viewport of 5.53 rows' height (KP-7's table),
+/// a block of rows removed with the current row in it: the body scrolls the
+/// least whole rows that show the new current row's own old row (the first
+/// after the block) whole, kept where it is, then as far as the rows left
+/// allow. Row 5 current with row 20 on top: rows 5 to 14 removed, a scroll
+/// to 15, the new current row 5 ten rows above the view; rows 3 to 12, 13;
+/// rows 5 to 22, the old row 23 in view, kept, then the end of the 22 rows
+/// left. Row 5 current with row 34 on top, rows 5 to 14: 15. Row 25 current
+/// with row 0 on top: rows 25 to 34, a scroll to 31, then the end of the
+/// 30 rows left, the new current row 25 in view; rows 20 to 29, a scroll to
+/// 26, then the end, the new current row 20 above the view. At the end
+/// gpui's list stands the last row at the view's bottom, 16.47 and 24.47
+/// rows down, where KDE's view stops at the rows left less the whole rows
+/// it shows, 17 and 25 (KP-7; limits.md, gpui's tables, the end of the
+/// rows).
+#[gpui::test]
+fn a_removed_block_scrolls_to_the_new_current_rows_old_place(base: &mut TestAppContext) {
+    use gpui_component::table::TableSelection::Row;
+    let mut app = base.clone();
+    let (cx, state) = rows_window_in(&mut app, None, ThemeContext::light(), (Some(12), px(200.)));
+    let (high, view, _) = body_of(cx, &state);
+    assert!(high > 0.0, "the rows were laid");
+    let height = px(200.0 - view + 5.53 * high);
+    // The rows left; at the end gpui's list stands the last row at the
+    // view's bottom.
+    let end = |rows: f32| rows - 5.53;
+    for (current, top, (start, count), now, scrolled) in [
+        (5, 20.0, (5, 10), 5, 15.0),
+        (5, 20.0, (3, 10), 3, 13.0),
+        (5, 20.0, (5, 18), 5, end(22.0)),
+        (5, 34.0, (5, 10), 5, 15.0),
+        (25, 0.0, (25, 10), 25, end(30.0)),
+        (25, 0.0, (20, 10), 20, end(30.0)),
+    ] {
+        let mut app = base.clone();
+        let (cx, state) = rows_window_in(&mut app, None, ThemeContext::light(), (Some(40), height));
+        cx.update(|window, cx| gpui::Focusable::focus_handle(state.read(cx), cx).focus(window, cx));
+        state.update(cx, |table, cx| table.set_selected_row(current, cx));
+        redraw(cx);
+        cx.update(|_, cx| {
+            state
+                .read(cx)
+                .vertical_scroll_handle
+                .0
+                .borrow()
+                .base_handle
+                .set_offset(point(px(0.), px(-top * high)))
+        });
+        let (at, _, _) = shown_rows(cx, &state);
+        assert_eq!(at, Some((current, 0)), "row {current} current");
+        state.update(cx, |table, cx| {
+            table.delegate_mut().source_mut().rows = Some(40 - count);
+            TableMirror::rows_removed(table, start, count, cx);
+        });
+        let what = format!(
+            "rows {start} to {} removed, row {current} current",
+            start + count - 1
+        );
+        let (at, selection, _) = shown_rows(cx, &state);
+        assert_eq!((at, selection), (Some((now, 0)), Row(now)), "{what}");
+        redraw(cx);
+        let down = cx.update(|_, cx| {
+            -f32::from(
+                state
+                    .read(cx)
+                    .vertical_scroll_handle
+                    .0
+                    .borrow()
+                    .base_handle
+                    .offset()
+                    .y,
+            )
+        });
+        assert!(
+            (down - scrolled * high).abs() < 0.5,
+            "{what}: scrolled {down}, not {}, rows {high} high",
+            scrolled * high
         );
     }
 }

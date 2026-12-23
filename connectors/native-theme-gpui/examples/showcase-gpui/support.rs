@@ -1906,7 +1906,9 @@ impl ListDelegate for SampleListDelegate {
         // (K271 (3)); a press on the disabled row gives the List the focus
         // and changes nothing else (K274 (6), K276 (3)). A right or a middle
         // press on an enabled row chooses it as a left one, the List keeping
-        // its own right press for its context menu (KA1-15, KA1-22).
+        // its own right press for its context menu (KA1-15, KA1-22), with
+        // Control too as Control and a left press (K300's rule; Control with
+        // another button not measured).
         #[cfg(feature = "widgets")]
         let row = {
             let focused = _window.is_window_active()
@@ -1924,8 +1926,15 @@ impl ListDelegate for SampleListDelegate {
                 .on_press(Rc::new(
                     move |event: &gpui::MouseDownEvent, window: &mut Window, cx: &mut App| {
                         let left = event.button == gpui::MouseButton::Left;
-                        let control = left && event.modifiers.secondary(cx);
+                        let control = event.modifiers.secondary(cx);
                         list.update(cx, |list, cx| {
+                            let chosen = list.selected_index().map(|ix| ix.row) == Some(at);
+                            if !left && control && chosen && !disabled {
+                                list.set_selected_index(None, window, cx);
+                                list.focus(window, cx);
+                                cx.notify();
+                                return false;
+                            }
                             if !left && !disabled {
                                 let ix = IndexPath::default().row(at);
                                 list.set_selected_index(Some(ix), window, cx);
@@ -1936,7 +1945,6 @@ impl ListDelegate for SampleListDelegate {
                             if !(left && (control || disabled)) {
                                 return false;
                             }
-                            let chosen = list.selected_index().map(|ix| ix.row) == Some(at);
                             if chosen && !disabled {
                                 list.set_selected_index(None, window, cx);
                             }

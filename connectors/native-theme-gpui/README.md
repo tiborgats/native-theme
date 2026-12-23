@@ -934,11 +934,28 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   rows gives the focus and keeps the current cell and the selection
   (K274 to K277); `CurrentItem::removed_skipping` and `inserted` keep the
   current item with its row, and `TableMirror::rows_inserted` and
-  `rows_removed` the table's selection too, a removed current row's
-  successor's old place scrolled into view whole by the least whole rows,
-  clamped to the rows left, so a successor that was above the view stands
-  one row above it, as in KDE's views (K275 (7), K277 (M5), KA1-19,
-  KA1-20); `CurrentItem::reordered` and `TableMirror::rows_reordered`, told
+  `rows_removed` the table's selection too. Where the current row is
+  removed, the row made current in its place is chosen, and the view
+  scrolls the least that shows wholly the place that row itself held
+  before the removal (the first row after the removed rows, or the row
+  before them where none follows), none where that place is wholly in
+  view, then as far as the rows left allow, as KDE's views do (K275 (7),
+  K285, K297, K298, KP-7). The new current row then stands as many rows
+  above that place as were removed before it: it can lie out of view
+  above, by one row for one removed above the view, by n for n, and also
+  where the current row lay below the view and at least as many rows were
+  removed before it as the view shows whole. With every row left disabled
+  the row before the removed ones is current, unselected (K287). Two
+  differences are gpui's list's, below the widget: where a scroll reaches
+  the end, gpui stands the last row at the view's bottom, where KDE's view
+  stops at the rows left less the whole rows it shows and leaves the
+  fraction blank below (KA1-20: 5.28 rows for 6; End and Page Down alike);
+  and the mirror scrolls a row into view by whole rows, as KDE's default
+  views do (K274 (1), K296), so in a view the wheel left at part of a row a
+  row below the view is brought to a whole row's top, where KDE's
+  per-pixel view scrolls the least pixels (KP-7: 84 where whole rows give
+  96 in a list, 134 where they give 150 in a table).
+  `CurrentItem::reordered` and `TableMirror::rows_reordered`, told
   of a sort or a move, keep the current item and its selection on their
   item, and scroll nothing (K289). Two of KDE's
   measured results are taken for defects and not copied (the design

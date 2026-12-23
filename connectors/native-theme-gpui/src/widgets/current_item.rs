@@ -27,14 +27,16 @@
 /// - the keys ([`CurrentItem::key_skipping`]) move it and select the item
 ///   they move to, or do nothing where the item would not change; with no
 ///   current item every key that moves, a table's Tab and Shift+Tab with
-///   or without Control, and a list's Control with Left or Right, make the
-///   first enabled row's first item current and selected (KA1-15), and
+///   or without Control, and a list's Left and Right with or without
+///   Control, make the first enabled row's first item current and
+///   selected (KA1-15, KP-2), and
 ///   Space does nothing; Up and Down step
 ///   over disabled rows, and Home, End and the page keys go to the nearest
 ///   enabled row short of their target; a table's Tab and Shift+Tab step
 ///   over disabled rows and wrap to the far end's own cell, and leave the
 ///   table where that cell's row is disabled, or where the table has no
-///   rows ([`CurrentAct::Leave`]); from
+///   rows ([`CurrentAct::Leave`]), or none enabled (not measured, the
+///   crate's own, by those two rules); from
 ///   a disabled current row a table's Left, Right, Home and End, Space and
 ///   Control and Space do nothing;
 /// - rows inserted or removed before it move it with its item
@@ -63,11 +65,13 @@
 /// the last enabled row's last cell (KA1-16, from a selected and an
 /// unselected cell).
 ///
-/// Not measured, and so the connector's own, by the rules above: Control
-/// with Page Up and Page Down, and a list's Control with Home and End; Tab
-/// past two or more disabled rows side by side, and Shift+Tab with the last
-/// row disabled; the row taken where every row after a removed current row
-/// is disabled; several rows removed at once.
+/// Measured too, and following the rules above: Control with Page Up and
+/// Page Down, and a list's Control with Home and End (kde-more.md K290);
+/// Tab past two or more disabled rows side by side, and Shift+Tab with the
+/// last row disabled (K291); the row taken where every row after a removed
+/// current row is disabled (K287); several rows removed at once (K285,
+/// KP-7); with no current item a list's plain Left and Right and its
+/// Control with Page Up and Page Down (KP-2).
 ///
 /// Its place is a row and a column, the column the application's own; a
 /// list's is always column 0.
@@ -331,12 +335,15 @@ impl CurrentItem {
     /// enabled row after the removed ones is current in the same column
     /// and is to be selected ([`CurrentAct::Select`]), and where no row
     /// follows the new last row, as KDE's view does (kde-more.md K275 (7),
-    /// K277), and shown by the least whole rows that show it whole at the
-    /// place it held before the removal, which KDE's views scroll to (K277
-    /// (M5); [`super::TableMirror::rows_removed`] does it for its table).
-    /// Not measured: several rows removed at once, which these rules are
-    /// applied to; where every row after them is disabled, the nearest
-    /// enabled row before them is taken; with none enabled none is current.
+    /// K277), and the place that row itself held before the removal is
+    /// shown whole by the least whole rows, which KDE's views scroll to
+    /// (K277 (M5), K297, K298, KP-7; [`super::TableMirror::rows_removed`]
+    /// does it for its table). Several rows removed at once follow the same
+    /// rules (K285, KP-7). Where every row after them is disabled, the
+    /// nearest enabled row before them is taken (K287); with none enabled
+    /// the row before them is current, unselected, and nothing scrolls
+    /// (K287), with none before them the row after them (not measured, the
+    /// crate's own).
     pub fn removed_skipping(
         &mut self,
         row: usize,
@@ -359,11 +366,18 @@ impl CurrentItem {
         let next = (row..rows)
             .find(enabled)
             .or_else(|| (0..row.min(rows)).rev().find(enabled));
-        self.at = next.map(|next| (next, col));
-        match next {
-            Some(next) => CurrentAct::Select(next, col),
-            None => CurrentAct::Nothing,
+        if let Some(next) = next {
+            self.at = Some((next, col));
+            return CurrentAct::Select(next, col);
         }
+        // No enabled row left: the row before them, disabled, current and
+        // unselected (K287); with none before, the row after them (not
+        // measured, the crate's own).
+        let before = row.min(rows).checked_sub(1);
+        self.at = before
+            .or_else(|| (row < rows).then_some(row))
+            .map(|at| (at, col));
+        CurrentAct::Nothing
     }
 
     /// [`CurrentItem::key_skipping`] with every row enabled.
@@ -421,15 +435,28 @@ impl CurrentItem {
         }
         let motion = key.motion(view);
         let Some((row, col)) = at else {
-            // A list's Control with Left or Right moves nothing, but with no
-            // current item starts at the first, as the moving keys (KA1-15).
+            // A list's Left and Right, with Control or without, move
+            // nothing, but with no current item start at the first, as the
+            // moving keys (KA1-15, KP-2).
             let starts = motion.is_some()
-                || matches!(key, CurrentKey::ControlLeft | CurrentKey::ControlRight);
+                || matches!(
+                    key,
+                    CurrentKey::Left
+                        | CurrentKey::Right
+                        | CurrentKey::ControlLeft
+                        | CurrentKey::ControlRight
+                );
             if !starts {
                 return CurrentAct::Nothing;
             }
             let Some(first) = (0..view.rows).find(|&row| !disabled(row)) else {
-                return CurrentAct::Nothing;
+                // Every row disabled: a table's Tab leaves, as onto a
+                // disabled row (K275 (2)) and from a table of no rows
+                // (KA1-17); not measured, the crate's own.
+                return match key {
+                    CurrentKey::Tab { back, .. } if view.table => CurrentAct::Leave { back },
+                    _ => CurrentAct::Nothing,
+                };
             };
             self.at = Some((first, 0));
             self.held_off = false;
@@ -964,6 +991,22 @@ mod tests {
         assert_eq!(item.get(), Some((5, 1)), "no row after it");
         assert_eq!(item.removed(0, 6, 0), CurrentAct::Nothing);
         assert_eq!(item.get(), None, "no row left");
+        // K287: rows 0 to 4 and 6 to 11 disabled, row 5 removed: row 4,
+        // disabled, current and unselected; rows 6 to 11 disabled, row 4.
+        let mut item = CurrentItem::default();
+        item.chosen(5, 1);
+        assert_eq!(
+            item.removed_skipping(5, 1, 11, |_| true),
+            CurrentAct::Nothing
+        );
+        assert_eq!(item.get(), Some((4, 1)), "every row left disabled");
+        let mut item = CurrentItem::default();
+        item.chosen(5, 1);
+        assert_eq!(
+            item.removed_skipping(5, 1, 11, |row| row >= 5),
+            CurrentAct::Select(4, 1),
+            "every row after it disabled"
+        );
     }
 
     /// KA1-11 (K289): a reorder moves the current item with its item, the
@@ -1146,15 +1189,20 @@ mod tests {
         assert_eq!(item.key(CurrentKey::Down, LIST), CurrentAct::Select(0, 0));
     }
 
-    /// KA1-15: with no current item a list's Control with Left or Right
-    /// makes its first enabled row current and selects it, and a table's
-    /// Tab, Shift+Tab and Control with either selects the first enabled
-    /// row's cell in column 0; a list's Control with Left or Right from a
-    /// current row does nothing.
+    /// KA1-15, KP-2: with no current item a list's Left and Right, with
+    /// Control or without, make its first enabled row current and select
+    /// it, and a table's Tab, Shift+Tab and Control with either selects the
+    /// first enabled row's cell in column 0; a list's Left and Right from a
+    /// current row do nothing.
     #[test]
     fn with_no_current_item_control_and_tab_select_the_first() {
         let off = |row| row == 0;
-        for key in [CurrentKey::ControlLeft, CurrentKey::ControlRight] {
+        for key in [
+            CurrentKey::ControlLeft,
+            CurrentKey::ControlRight,
+            CurrentKey::Left,
+            CurrentKey::Right,
+        ] {
             let mut item = CurrentItem::default();
             assert_eq!(
                 item.key_skipping(key, LIST, off),
@@ -1185,7 +1233,8 @@ mod tests {
 
     /// KA1-17: a table of no rows does not take Tab or Shift+Tab, with or
     /// without Control: the focus goes on to the next widget or the one
-    /// before; its other keys do nothing.
+    /// before, and so where every row is disabled (not measured, the
+    /// crate's own); its other keys do nothing.
     #[test]
     fn a_table_of_no_rows_lets_tab_leave() {
         let empty = CurrentView { rows: 0, ..TABLE };
@@ -1197,6 +1246,16 @@ mod tests {
                 CurrentAct::Leave { back },
                 "back {back}, select {select}"
             );
+        }
+        for (back, select) in [(false, true), (true, true), (false, false), (true, false)] {
+            let mut item = CurrentItem::default();
+            item.seen_skipping(true, 5, |_| true);
+            assert_eq!(
+                item.key_skipping(CurrentKey::Tab { back, select }, TABLE, |_| true),
+                CurrentAct::Leave { back },
+                "every row disabled: back {back}, select {select}"
+            );
+            assert_eq!(item.get(), None);
         }
         let mut item = CurrentItem::default();
         assert_eq!(item.key(CurrentKey::Down, empty), CurrentAct::Nothing);

@@ -8,8 +8,8 @@ use std::rc::Rc;
 use gpui::{
     AnyElement, App, Bounds, Edges, Element, ElementId, Entity, FocusHandle, Focusable as _,
     Global, GlobalElementId, InspectorElementId, InteractiveElement as _, IntoElement,
-    KeyDownEvent, LayoutId, ParentElement as _, Pixels, RenderOnce, Styled as _, Window, canvas,
-    div, prelude::FluentBuilder as _, px,
+    KeyDownEvent, LayoutId, MouseButton, MouseDownEvent, ParentElement as _, Pixels, RenderOnce,
+    Styled as _, Window, canvas, div, prelude::FluentBuilder as _, px,
 };
 use gpui_component::table::{DataTable, TableDelegate as _, TableSelection, TableState};
 use gpui_component::{ActiveTheme as _, h_flex};
@@ -449,6 +449,7 @@ fn current_keys(room: gpui::Div, current: OnCurrent) -> gpui::Div {
         pressed,
         focus,
     } = current;
+    let pressed_focus = focus.clone();
     let act: KeyIn = Rc::new(move |key, window, cx| {
         if !focus.is_focused(window) {
             return;
@@ -490,7 +491,15 @@ fn current_keys(room: gpui::Div, current: OnCurrent) -> gpui::Div {
                 act(key, window, cx);
             }
         })
-        .capture_any_mouse_down(move |_, _, cx| pressed(cx))
+        .capture_any_mouse_down(move |event: &MouseDownEvent, window, cx| {
+            pressed(cx);
+            // A right press gives the focus as a left one (KA1-15):
+            // component's context menu stops it before gpui passes the
+            // focus (`menu/context_menu.rs`, its `MouseDownEvent` listener).
+            if event.button == MouseButton::Right {
+                pressed_focus.focus(window, cx);
+            }
+        })
 }
 
 /// The key of the current cell's that `event` is, beside component's
