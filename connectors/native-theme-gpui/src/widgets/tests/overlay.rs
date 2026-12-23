@@ -752,43 +752,56 @@ fn cancel() -> DialogButton {
     DialogButton::new("Cancel")
 }
 
-/// Enter in a text area in a dialog is the text's: it breaks the line and
-/// accepts nothing.
+/// Keypad Enter as gpui names it on Linux, the name of its key symbol less
+/// `kp_` (`gpui_platform_linux` and `gpui-fast-linux`, `linux/platform.rs`,
+/// `keystroke_from_xkb`): Return's name, so every binding of Return is
+/// keypad Enter's too, as KDE treats the two alike (K584 to K586).
+const KEYPAD_ENTER: &str = "enter";
+
+/// Enter and keypad Enter in a text area in a dialog are the text's: they
+/// break the line and accept nothing (K584).
 #[gpui::test]
-fn enter_in_a_dialogs_text_area_breaks_the_line(cx: &mut TestAppContext) {
+fn enter_in_a_dialogs_text_area_breaks_the_line(base: &mut TestAppContext) {
     use crate::widgets::TextField;
     use gpui_component::input::{Textarea, TextareaState};
 
-    let (mut cx, _) = themed(cx, &kde());
-    let cx = &mut cx;
-    let text = cx.update(|window, cx| cx.new(|cx| TextareaState::new(window, cx)));
-    let field = text.clone();
-    open(cx, move |dialog| {
-        dialog
-            .child(TextField::area(&field, Textarea::new(&field)))
-            .buttons(DialogButton::new("OK"), cancel())
-    });
-    settle(cx);
-    for lines in ["\n", "\n\n"] {
-        press(cx, "enter");
-        assert!(shown(cx, "native-dialog-0"));
-        assert_eq!(cx.update(|_, cx| text.read(cx).value()), lines);
+    for key in ["enter", KEYPAD_ENTER] {
+        let mut app = base.clone();
+        let (mut cx, _) = themed(&mut app, &kde());
+        let cx = &mut cx;
+        let text = cx.update(|window, cx| cx.new(|cx| TextareaState::new(window, cx)));
+        let field = text.clone();
+        open(cx, move |dialog| {
+            dialog
+                .child(TextField::area(&field, Textarea::new(&field)))
+                .buttons(DialogButton::new("OK"), cancel())
+        });
+        settle(cx);
+        for lines in ["\n", "\n\n"] {
+            press(cx, key);
+            assert!(shown(cx, "native-dialog-0"), "{key}");
+            assert_eq!(cx.update(|_, cx| text.read(cx).value()), lines, "{key}");
+        }
     }
 }
 
-/// Probe Q16 (KQ-16.4 to KQ-16.6): in a dialog, Control with Enter in a
-/// text area or a text field accepts the dialog through its accepting
-/// button and leaves the text as it was; Shift with Enter breaks a text
-/// area's line and leaves a text field's dialog open, accepting nothing.
+/// Probe Q16 (KQ-16.4 to KQ-16.6): in a dialog, Control with Enter or with
+/// keypad Enter (K585) in a text area or a text field accepts the dialog
+/// through its accepting button and leaves the text as it was; Shift with
+/// Enter breaks a text area's line and leaves a text field's dialog open,
+/// accepting nothing.
 #[gpui::test]
 fn control_enter_accepts_a_dialog_from_its_text(cx: &mut TestAppContext) {
     use crate::widgets::TextField;
     use gpui_component::input::{Input, InputState, Textarea, TextareaState};
 
+    let keypad = format!("ctrl-{KEYPAD_ENTER}");
     for (area, key, text, accepted) in [
         (true, "ctrl-enter", "hello", true),
+        (true, keypad.as_str(), "hello", true),
         (true, "shift-enter", "hello\n", false),
         (false, "ctrl-enter", "hello", true),
+        (false, keypad.as_str(), "hello", true),
         (false, "shift-enter", "hello", false),
     ] {
         let mut app = cx.clone();
@@ -835,6 +848,54 @@ fn control_enter_accepts_a_dialog_from_its_text(cx: &mut TestAppContext) {
         assert_eq!(shown(cx, "native-dialog-0"), !accepted, "{what}");
         assert_eq!(cx.update(|_, cx| held(cx)), text, "{what}");
     }
+}
+
+/// K583: in a dialog, an editor's open completion list, gpui-component's
+/// completion menu, takes the first Escape, which closes the list only and
+/// keeps the text; the second Escape closes the dialog.
+#[gpui::test]
+fn escape_closes_a_dialogs_completion_list_first(cx: &mut TestAppContext) {
+    use crate::widgets::CodeEditor;
+    use gpui_component::input::{Editor, EditorState};
+
+    let (mut cx, _) = themed(cx, &kde());
+    let cx = &mut cx;
+    let state =
+        cx.update(|window, cx| cx.new(|cx| EditorState::new(window, cx).default_value("al")));
+    let editor = state.clone();
+    open(cx, move |dialog| {
+        dialog
+            .child(CodeEditor::new(&editor, Editor::new(&editor)).height(px(200.)))
+            .buttons(DialogButton::new("OK"), cancel())
+    });
+    settle(cx);
+    cx.update(|window, cx| state.update(cx, |state, cx| state.focus(window, cx)));
+    press(cx, "ctrl-end");
+    let items = ["alpha", "alpine", "alps"].map(|label| lsp_types::CompletionItem {
+        label: label.into(),
+        ..Default::default()
+    });
+    cx.update(|_, cx| {
+        state.update(cx, |state, cx| {
+            state.present_completion_items(0, "al", items.to_vec(), cx)
+        })
+    });
+    settle(cx);
+    let listed =
+        |cx: &mut VisualTestContext| cx.update(|_, cx| state.read(cx).completion_menu_state().open);
+    assert!(listed(cx), "the list is open");
+    press(cx, "escape");
+    assert!(!listed(cx), "the first Escape closes the list");
+    assert!(
+        shown(cx, "native-dialog-0"),
+        "the first Escape leaves the dialog open"
+    );
+    assert_eq!(cx.update(|_, cx| state.read(cx).value()), "al");
+    press(cx, "escape");
+    assert!(
+        !shown(cx, "native-dialog-0"),
+        "the second Escape closes the dialog"
+    );
 }
 
 /// A text field (K264's `QLineEdit`, "hello world") or a text area (its
