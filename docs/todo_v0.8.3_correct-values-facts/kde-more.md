@@ -3079,14 +3079,18 @@ each identical line for line.
 - K615: the kerning link is a correlation over the labels measured (probe Q19 settled it, K637).
 - Submenus and their entries' marks, context menus, tool buttons, `QDialogButtonBox` standard buttons, combo boxes
   (probe Q19 measured submenus, context menus and button boxes: K642 to K644).
-- A group box whose first child is disabled or absent; a buddy that is disabled or hidden.
+- A group box whose first child is disabled or absent; a buddy that is disabled or hidden (probe Q20 measured them,
+  K652, K657, K658).
 - The underline at scales other than 1 and 2 and in bold text.
 - Not measured either, and answered `None` by `fonts::mnemonic_in_window` and `mnemonic_in_open_menu`: Alt and Shift with
   a letter in an open menu; Alt with a letter several entries, a disabled entry, both an entry and a title, or neither
   mark there; a tie whose active entry or last press is not one of its sharers; a disabled title sharing its letter; a
   control and a title sharing a letter past their first two presses or with more sharers; a marked title whose menu
   holds no entries; a tie among controls that are not all push buttons or check boxes; a control other than a push
-  button sharing its letter with a title.
+  button sharing its letter with a title (probe Q20 measured the empty title, K653 to K655, two controls of other
+  kinds, K647 to K652, and every kind but the check box beside a title, K651; still `None`: a tie of three or more
+  controls not all push buttons or check boxes, a check box or a checked radio button tied with another kind or beside
+  a title).
 
 ### Section 36's rows by their draft numbers
 
@@ -3224,3 +3228,75 @@ and Cancel. K645: Shift with a capital on a control (Alt+Shift+É on a button).
 | KQ-19.8 | K644 |
 | KQ-19.9 | K645 |
 | KQ-19.10 | K646 |
+
+## 39. Probe Q20: the mnemonics' cases the round-39 review found unmeasured: ties among other kinds, a control and a title, an empty title, Shift with a non-ASCII capital, group box children and label buddies, a disabled first entry
+
+Measured 2026-12-23 (output files last written 20:48:46 to 21:07:51 CET), Qt 6.12.1, PySide6 6.12.1, the style
+`breeze`, `QT_QPA_PLATFORMTHEME=kde`, xdotool 4.20260303.1; black box only, no Qt or KDE source read (D10). Run as Q17
+and Q19 (sections 36, 38): nice 19, idle I/O, `env -i` inside its own `dbus-run-session`, private HOME and XDG folders
+under `q20/`, a private Xvfb :95 (2400 x 1600 x 24, **no window manager**), real XTest input by xdotool; Q17's dark
+kdeglobals, Noto Sans 10, breezerc absent (mode default), **dark, scale 1 only**: the keys do not depend on the scheme,
+the scale or the mode (K595, K646). Every `err_*` file empty, every probe exit 0. Rows K647 to K659, the probe's
+KQ-20.1 to KQ-20.13 in that order (`kde-measure/batch/q20-rows.md`).
+
+**Set-up.** Files in `kde-measure/q20/` (runner `q20_xrun.sh`, probe `q20.py` with the cases `tie`, `edge`, `menu`,
+`emptypic`, `shift`; run scripts `runA.sh` to `runD.sh`; `summarize.py`; outputs
+`out_q20_<case>_<scenario>_dark_x1_default[_run2].txt`, pictures `img/q20_empty_*`). A `QLineEdit` first, focused at the
+start, then the scenario's controls in creation order (also their layout order); `win` a `QMainWindow` with a non-native
+menu bar, `dlg` a `QDialog` opened from one, no bar; one scenario per process for every tie (K621: a cycle's place
+survives a new window in one process). A turn is one Alt+letter press of an ambiguous shortcut. Repeats: 65 pairs of
+runs, 64 identical step by step, the one difference an input failure (a press that reached Qt as key 0); every `dlg`
+scenario as its `win` twin.
+
+| # | element | property | the value the source gives | source | the crate today | verdict | visible effect |
+|---|---|---|---|---|---|---|---|
+| K647 | `radio` (`QRadioButton`) sharing a mark | Alt+letter in a tie: radio + radio, radio + button (both creation orders) | **Every press is ambiguous; the turns follow creation order, wrapping; a radio's turn gives it the focus and does not check it** (both radios stay unchecked over three presses). `&Green`, `&Gold`: focus Green, Gold, Green. `&Green` then `&Go`: Green, Go, Green; `&Go` then `&Green`: Go, Green, Go. The button's turn: focus only, not clicked (as K621). Same in the dialog | measured, `out_q20_tie_{win,dlg}:{radio_radio,radio_button,button_radio}_*` (win twice); with K618, K621 | `fonts::mnemonic_in_window`: `Control(i, Focus)` on a radio button's turn in a pair (`turn_effect`) | **new**: alone a radio is checked and focused (K618), in a tie only focused | a shared letter moves the focus to the radio without selecting it |
+| K648 | `label` (`QLabel`) with a buddy, sharing a mark | Alt+letter in a tie: label + button (both orders), label + label | **The label's turn focuses its buddy** (the `Shortcut` reaches the label, the buddy line edit takes the focus), as alone (K620). `&Gap:` then `&Go`: buddy of Gap, Go, buddy of Gap; `&Go` then `&Gap:`: Go, buddy, Go; `&Gap:`, `&Grid:`: Gap's buddy, Grid's buddy, Gap's buddy. Nothing clicked. Same in the dialog | measured, `out_q20_tie_{win,dlg}:{label_button,button_label,label_label}_*`; with K620, K621 | `Control(i, FocusBuddy)` on the label's turn in a pair | **new** | - |
+| K649 | `tab` (a `QTabWidget`'s tab title) sharing a mark | Alt+letter in a tie: tab + button (both orders; the tab current or not), tab + tab in one tab bar (one current or neither) | **The tab's turn makes it current (`currentChanged`) and moves no focus** (as alone, K624); on its turn a tab that is already current changes nothing. `&Gamma` (not current) then `&Go`: tab 1 (focus stays in the field), Go focused, Gamma's turn (already current: nothing, the focus stays on Go). `&Go` then `&Gamma`: Go, Gamma current (focus on Go), Go. `&Gamma` current then `&Go`: nothing, Go, nothing. **Two tabs of one tab bar** (`&Gamma`, `&Gold`, current `Start`): Gamma current, Gold current, Gamma current (the focus stays in the field; every `Shortcut` to the one `QTabBar`, ambiguous); Gamma current at the start: nothing, Gold, Gamma. Same in the dialog | measured, `out_q20_tie_{win,dlg}:{tab_button,button_tab,tabcur_button,tab_tab,tabcur_tab}_*`; with K621, K624 | `Control(i, ShowTab)`; the current tab's turn `Control(i, MnemonicEffect::Nothing)` | **new** | a shared letter can switch tabs without moving the focus |
+| K650 | `group_box` (`QGroupBox`), not checkable and checkable, sharing a mark | Alt+letter in a tie with a button (both orders) | **Not checkable: its turn focuses its first child** (the line edit inside), as alone (K619). **Checkable and checked: its turn toggles it (`toggled(False)`, then `toggled(True)` on its next turn) and focuses the group box** (as alone, K619): the one kind here that **acts** on an ambiguous turn. `&Gamma` (checkable) then `&Go`: unchecked + focused, Go focused, checked + focused; `&Go` then `&Gamma`: Go, unchecked + focused, Go. Same in the dialog | measured, `out_q20_tie_{win,dlg}:{group_button,button_group,cgroup_button,button_cgroup}_*`; with K619, K621 | `Control(i, FocusFirstChild)`; a checkable one `Control(i, ToggleAndFocus)` | **new**: unlike a button, check box (K621) and radio (K647), a checkable group box toggles on its turn | a shared letter can toggle a checkable group box |
+| K651 | a radio, label, tab, group box or checkable group box sharing a mark with a `menu_bar` title (QMainWindow) | Alt+letter three times, then Escape twice | **As K622 for every kind: press 1 is the control's turn (its tie effect: radio focused, not checked; label's buddy focused; tab made current, focus stays; group box's child focused; checkable group box toggled and focused); press 2 opens the title's menu (`&Go`, first entry `&Back` active; the `Shortcut` to the `QMenuBar`); press 3, with the menu open: nothing** (no `Shortcut`; the key goes into the menu, which has no G entry, and it stays open). Escape closes it; the focus stays where press 1 put it. The button baseline (`&Go` button with `&Go` title) reproduces K622 in this harness | measured, `out_q20_tie_win:{radio,label,tab,tabcur,group,cgroup,button}_title_*` (twice); with K622, K605 | the control's turn, then `OpenTitle`; with the menu open, Alt+letter `Nothing` (`mnemonic_in_open_menu`); not a check box or a checked radio button (`None`) | **new** for these kinds; **confirms K622** | - |
+| K652 | a label whose buddy is disabled or hidden; a group box whose first child is disabled, or with no child; a label with no buddy; each sharing a mark with a button | Alt+letter in a tie, three presses | **They keep their place in the tie** (every press ambiguous), **and their turn does nothing**: label (buddy disabled or hidden) then `&Go`: nothing (focus stays in the field), Go focused, nothing (focus stays on Go); group box with a disabled first child, and an empty group box, the same; `&Go` then the empty group box: Go, nothing, Go. **A label without a buddy has no shortcut**: with `&Go` the press is not ambiguous and **clicks Go every time** (focus stays in the field; as K623's disabled control). Same in the dialog | measured, `out_q20_tie_{win,dlg}:{lblbd_button,lblbh_button,gbfd_button,gbempty_button,button_gbempty,lblnb_button}_*`; with K620, K621, K623 | the turn's `FocusBuddy` / `FocusFirstChild`, the connector finding nothing to focus (the effects' docs) | **new**: an owner that acts on nothing still ties (unlike a disabled or hidden control, K623, K624) | a turn can pass with no visible change |
+| K653 | `menu_bar` title with no entries (`&Empty`, bar `&File` [`&New`, `&Open`], `&Empty`, `&Help` [`&About`]; the focus in a line edit) | Alt+letter; the keys after it | **Alt+E lights the title and opens no menu**: `activeAction` `&Empty`, no popup, the `Shortcut` `Alt+E` to the `QMenuBar`; **the title's pixels equal those after a click on it** (1751 px of its rect 141..199 x 100..129 differ from rest, the accent #3daee9 fill; 0 px between Alt+E and the click; the other titles unchanged); **the focus stays in the line edit** (the bar does not take it). After it: Down, Left, Right and Escape (twice) go to the line edit and change nothing (still lit; unlike K610's click-and-Right route, where the bar had the focus and Right moved on); a plain n types "n" into the line edit; **Alt+E again: still lit**, nothing more; **Alt+H opens Help (`&About` active)**. A click on `&Empty` gives the same lit state (K556) | measured, `out_q20_menu_E1_*` (twice), `out_q20_emptypic_dark_x1_default.txt`, `img/q20_empty_{rest,altE,click}_*`; with K556, K609, K610 | `MnemonicAction::LightTitle`; the bar not focused (`menu_bar_key_on_lit_title`) | **new**: answers the review's M2; unlike a disabled title (K609: `activeAction` set, pixels unchanged) the empty title is drawn lit | the title highlights with no menu and keeps the highlight |
+| K654 | an empty title sharing its mark with a title that has entries, and with a button | Alt+letter repeated, with and without Escape between | **The empty title takes its turn like any title (K605)**: bar `&Edit` [`&Undo`, `&Redo`], `&Empty`, `&Help`: Alt+E opens Edit (Undo active, ambiguous); further Alt+E with the menu open: nothing (as K605); Escape, Alt+E: **Empty lit, no menu**; Alt+E: Edit opens again; Escape, Alt+E: Empty lit (the cycle's place survives Escape). Bar order reversed (`&Empty` first): Empty lit, Edit opens; Escape; Empty lit, Edit opens. **With a button `&Erase`** (bar `&File`, `&Empty`): Erase focused, Empty lit (no menu, focus stays on Erase), Erase again (no menu opened, so the turns go on) | measured, `out_q20_menu_{E2_altE3,E2_cycle,E5_cycle,E3_altE3_button}_*` (twice); with K605, K622 | titles' turns `OpenTitle` / `LightTitle`; a push button's turn again after a lit title | **new** | - |
+| K655 | `menu_bar` title whose only entry is disabled (`&Void` [`&Nothing` disabled]) | Alt+letter; Down; the entry's letter | **Alt+V opens its menu with no entry active**; Down: nothing; n (the disabled entry's letter): nothing (K608); Escape closes | measured, `out_q20_menu_E4_altV_*` (twice); with K608, K609 | `OpenTitle`, no entry active (its doc) | **new** | an open menu with nothing highlighted |
+| K656 | `menu` entries with non-ASCII marks, Shift held explicitly (`keydown Shift_L`, key, `keyup Shift_L`) | upper-case marks `&Öffnen`, `&Édition`, `&Close`; lower-case-only marks `&öffnen`, `&édition`, `&close`; click-opened menu and Alt+M-opened | **Every press triggers its entry**, both label sets: Shift + Odiaeresis or odiaeresis arrives as key 0xd6 text **'Ö'** with Shift (modifiers 0x2000000) and triggers `&Öffnen` / `&öffnen`; Shift + Eacute or eacute arrives as 'É' and triggers `&Édition` / `&édition`; Shift + C or c arrives as 'C' and triggers `&Close` / `&close`. Without Shift the same keysyms arrive as 'ö' / 'é' and trigger the same entries. In the Alt+M-opened menu (first entry active) Shift + Eacute triggers `&Édition` / `&édition` | measured, `out_q20_shift_all_dark_x1_default{,_run2}.txt` (one input failure in run2, see Repeats); with K603, K604, K645 | `mnemonic_in_open_menu`: `Trigger` for either case of the mark | **confirms K645** (Q19), now also for lower-case marks and a keyboard-opened menu; answers the review's S3: Shift with a non-ASCII capital is measured | case and Shift never matter in an open menu |
+| K657 | `group_box` (`QGroupBox`) children | Alt+letter, twice, alone | **Not checkable** (the group box itself `NoFocus`): first child a disabled line edit, second an enabled one: **nothing focused, the second not tried** (the `Shortcut` reaches the group box, the key is used up: nothing typed); only a disabled child: nothing; **no child: nothing**; only a `QLabel` (`NoFocus`): nothing; a `QLabel` then a line edit: **the line edit**; a **hidden** line edit then a visible one: **the visible one**; a push button (no mark) then a line edit: **the push button** (focused, not clicked). **Checkable** (the group box `StrongFocus`): with no child, with a disabled first child, with only a `QLabel`: **toggles and focuses the group box** every time. Same in the dialog | measured, `out_q20_edge_{win,dlg}:{gb_*,cgb_*}_*` (win twice); with K619 | `MnemonicEffect::FocusFirstChild`'s doc (the connector picks the child) | **new**: answers the review's S4 for group boxes: the first child in order that is visible and takes the focus; a disabled one in front blocks it (it is not skipped) | Alt+letter can do nothing at all on a group box |
+| K658 | `label` (`QLabel`) buddy states | Alt+letter, twice, alone | Buddy **disabled**: nothing (the `Shortcut` reaches the label, the key is used up, the focus stays in the field); buddy **hidden**: nothing, the same; buddy a `QLabel` (**not focusable**): nothing, the same; enabled buddy: focused (K620); **no buddy: no shortcut**, the letter is typed into the field ("g", "gg"; confirms K620's `&Keep`). Same in the dialog | measured, `out_q20_edge_{win,dlg}:lbl_*` (win twice); with K620 | `MnemonicEffect::FocusBuddy`'s doc; a label without a buddy is no control (`MnemonicControlKind::Label`) | **new**: answers the review's S4 for buddies | - |
+| K659 | `menu` whose first entry is disabled, hidden or a separator; submenus likewise | which entry becomes active | **The first enabled, visible entry**: `&File` [`&New` disabled, `&Open`, `&Close`]: Alt+F → Open active (Down then Close; click then Down → Open, as K608); [`&New`, `&Old` disabled, `&Open`]: Open; [`&New` hidden, `&Open`, `&Close`]: Open; [separator, `&New`, `&Open`]: New; Right from `&Edit`'s menu to File [`&New` disabled, `&Open`]: Open. **All disabled** [`&New`, `&Open` disabled]: the menu opens, **none active**; Down: nothing. Submenu `&Recent` [`&Alpha` disabled, `&Beta`, `&Gamma`]: r (menu opened by Alt+F or by a click), Alt+R, and Down, Right all open it with **Beta active**; `&Recent` [`&Alpha`, `&Beta` both disabled]: r opens it with **none active**. Escape closes the submenu only (K642) | measured, `out_q20_menu_D*` (twice); with K599, K608, K642 | `OpenTitle`'s and `OpenSubmenu`'s docs (the connector picks the entry) | **new**: answers the review's minor 2 | - |
+
+**Not measured** (the probe's list):
+
+- All rows: dark, scale 1, default mode only (the brief); light, scale 2, `MN_ALWAYS` / `MN_NEVER` not run. X11 on Xvfb
+  with no window manager (KWin X11 and Wayland not run); Qt Widgets only.
+- Tie order: creation order and layout order were the same in every window; which one decides when they differ (or
+  the tab order) was not separated. Ties of three or more owners of these kinds, a check box tied with these kinds, two
+  tabs in different tab widgets, and a radio that is already checked in a tie were not tried.
+- K651: the third press was tried with a menu that holds no entry with the letter; a menu holding one was not.
+- K652: a label whose buddy is not focusable, a group box with only a `QLabel`, and a hidden-first-child group box
+  were tried alone (K657, K658), not in a tie.
+- K653: Alt+letter on the empty title was tried with the focus in a line edit only (not with no focus widget, nor
+  after the bar got the focus by K610's route); pixels taken for that one state (rest, after Alt+E, after a click).
+- K656: Shift with a non-ASCII capital on a control (Alt+Shift+É on a button), in a context menu and in a submenu
+  not tried.
+- K657 / K658: nested containers inside a group box, a buddy of another kind (a combo box, a group box) and the
+  underline pictures of these owners were not taken.
+- K659: a disabled first entry reached by Left (wrapping) and a disabled submenu action (the `&Recent` entry itself
+  disabled) were not tried.
+
+### Section 39's rows by their draft numbers
+
+| draft | row |
+|---|---|
+| KQ-20.1 | K647 |
+| KQ-20.2 | K648 |
+| KQ-20.3 | K649 |
+| KQ-20.4 | K650 |
+| KQ-20.5 | K651 |
+| KQ-20.6 | K652 |
+| KQ-20.7 | K653 |
+| KQ-20.8 | K654 |
+| KQ-20.9 | K655 |
+| KQ-20.10 | K656 |
+| KQ-20.11 | K657 |
+| KQ-20.12 | K658 |
+| KQ-20.13 | K659 |
