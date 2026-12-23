@@ -4629,6 +4629,24 @@ value = true
 source = "kde-more.md K56 and K110: only ProgressBarAnimated stops the stripes, and they still move at AnimationDurationFactor 0; the ruling on the class (d) items, item 19"
 
 [[entry]]
+row = "KDE K56"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "progress_bar.indeterminate_reversed"
+value = false
+source = "kde-more.md K56: the stripes move in reading direction; probe Q9 (KQ-9.9, measured): backwards only where a step duration below 32 ms moves them past half a pair a frame, not at the default 800 ms"
+
+[[entry]]
+row = "KDE K56"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "progress_bar.indeterminate_reversed"
+value = false
+source = "kde-more.md K56: the stripes move in reading direction; probe Q9 (KQ-9.9, measured): backwards only where a step duration below 32 ms moves them past half a pair a frame, not at the default 800 ms"
+
+[[entry]]
 row = "KDE K58"
 release = "0.8.3"
 preset = "kde-breeze"

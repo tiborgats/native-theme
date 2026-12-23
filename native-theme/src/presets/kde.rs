@@ -2341,7 +2341,8 @@ const DRAG_THRESHOLD_PX: f32 = 10.0;
 // kde-more.md K49: breeze.kcfg `AnimationSteps` 10, `AnimationData::digitize` (`floor(value *
 // steps) / steps`) (breezeanimationdata.h at breeze v6.8.4; measured, design run 8 and 9: 0.1,
 // 0.3, 0.5, 0.6, 0.8, 1 at Qt's 16.7 ms tick, and back the same); KQ-7.8 (measured): the key
-// sets them, 5, 10 and 20 on a check box's and a field's fades
+// sets them, 5, 10 and 20 on a check box's and a field's fades; KQ-9.1, KQ-9.2 (measured): on a
+// push button's leaving fades too, the falling value rounded down, fitted to the recorded frames
 const ANIMATION_STEPS: u16 = 10;
 
 /// Breeze's animation of its Qt Widgets controls: 100 ms, linear, shown in
@@ -3029,21 +3030,65 @@ const PROGRESS_BAR_PADDING_VERTICAL: f32 = 0.0;
 // one 28 px period
 const PROGRESS_BUSY_PERIOD_MS: u32 = 800;
 
-/// The time a busy bar's stripes take to move one period: `breezerc`'s
+/// The time between two moves of a busy bar's stripes: Breeze moves them
+/// once an animation tick.
+// KQ-9.9 (measured, the offscreen platform): 178 to 196 paints in 3 s, every 15 to 17 ms, a mean
+// of 15.98 to 16.00 ms, at every step duration, the stripes' place changing only at those ticks
+const BUSY_FRAME_MS: u32 = 16;
+
+/// The period a busy bar's stripes are seen to move in, and whether against
+/// the reading direction ([`busy_motion`]): `breezerc`'s
 /// `[Style] ProgressBarBusyStepDuration` where the reader read it (KQ-5.2:
-/// 400, 800 and 1600 ms measured; 0 or 1 the stripes standing still, below 0
-/// 250 ms, as the reader reads them, KQ-7.7), else
-/// [`PROGRESS_BUSY_PERIOD_MS`]; 0, the stripes standing still, where its
+/// 400, 800 and 1600 ms measured; below 0 250 ms, as the reader reads it,
+/// KQ-7.7), else [`PROGRESS_BUSY_PERIOD_MS`], seen at [`BUSY_FRAME_MS`]
+/// ([`seen_busy_motion`]); 0, the stripes standing still, where its
 /// `ProgressBarAnimated` is false (KQ-5.4), with a factor too (KQ-7.9).
 /// Neither `AnimationDurationFactor` nor `AnimationsEnabled` changes it
-/// (KQ-5.6, KQ-5.7).
-fn busy_period_ms(system: Option<&SystemOverrides>) -> u32 {
+/// (KQ-5.6, KQ-5.7), in Qt Quick's busy bar either (KQ-9.8).
+fn busy_motion(system: Option<&SystemOverrides>) -> (u32, bool) {
     if system.and_then(|s| s.kde_progress_bar_animated) == Some(false) {
-        return 0;
+        return (0, false);
     }
-    system
-        .and_then(|s| s.kde_progress_bar_busy_step_ms)
-        .unwrap_or(PROGRESS_BUSY_PERIOD_MS)
+    seen_busy_motion(
+        system
+            .and_then(|s| s.kde_progress_bar_busy_step_ms)
+            .unwrap_or(PROGRESS_BUSY_PERIOD_MS),
+    )
+}
+
+/// The period a busy bar's stripes are seen to move in, in milliseconds per
+/// stripe pair, and whether against the reading direction, where Breeze
+/// moves them one pair in `step_ms` and shows them once a frame of
+/// [`BUSY_FRAME_MS`] (KQ-9.9, measured: every step duration is taken as
+/// written, and the stripes move 28 × 16 / `step_ms` px a frame, seen as the
+/// nearer of the pairs, a move wrapped into (−14, 14] px; 0 a frame stands
+/// them still). So from 32 ms up the period is `step_ms` itself; below it
+/// the move a frame is folded: 1, 2, 4, 8 and 16 ms stand still, 5 ms is
+/// seen as 80 ms, 15 as 240, 17 as 272 backwards, 30 as 34 backwards (half a
+/// pair a frame, a flicker). 0 stands them still.
+fn seen_busy_motion(step_ms: u32) -> (u32, bool) {
+    let frame = u64::from(BUSY_FRAME_MS);
+    let step = u64::from(step_ms);
+    let Some(ahead) = frame.checked_rem(step) else {
+        return (0, false);
+    };
+    let behind = step.saturating_sub(ahead);
+    let (moved, reversed) = if ahead.saturating_mul(2) <= step {
+        (ahead, false)
+    } else {
+        (behind, true)
+    };
+    // `frame × step / moved` ms, rounded: at most `step_ms` (from 32 ms up `moved` is 16).
+    let period = frame
+        .saturating_mul(step)
+        .saturating_mul(2)
+        .saturating_add(moved)
+        .checked_div(moved.saturating_mul(2))
+        .and_then(|period| u32::try_from(period).ok());
+    match period {
+        Some(period) => (period, reversed),
+        None => (0, false),
+    }
 }
 
 /// Whether a busy bar's stripes move whatever the motion preference is.
@@ -6377,7 +6422,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             MotionTokens {
                 fast: Some(Transition {
                     duration_ms: motion.breeze_ms,
-                    timing: Timing::Steps(motion.breeze_steps),
+                    timing: motion.breeze_steps,
                     ..CONTROL_TRANSITION
                 }),
                 standard: Some(KIRIGAMI_TRANSITION),
@@ -6536,7 +6581,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         ),
         link: link(c, &colors, &typography),
         slider: slider(c, &colors, motion),
-        progress_bar: progress_bar(c, &typography, busy_period_ms(system)),
+        progress_bar: progress_bar(c, &typography, busy_motion(system)),
         splitter: splitter(c),
         separator: separator(c, &layout),
         spinner: spinner(c, motion),
@@ -7366,12 +7411,12 @@ fn selected_tab_line(color: Color) -> PartProp {
 /// `motion` (spec §6, resolution step 2), and Breeze's own animations of its
 /// Qt Widgets controls and tab bars ([`CONTROL_TRANSITION`],
 /// [`TAB_BAR_TRANSITION`]) in `breeze_ms` before it ([`breeze_ms`]), the
-/// controls' digitized ones in `breeze_steps` ([`breeze_steps`]).
+/// controls' digitized ones on the curve `breeze_steps` ([`breeze_steps`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct KdeMotion {
     motion: Motion,
     breeze_ms: u32,
-    breeze_steps: u16,
+    breeze_steps: Timing,
 }
 
 /// The duration of Breeze's animations of its Qt Widgets controls and tab
@@ -7400,16 +7445,20 @@ fn breeze_ms(system: Option<&SystemOverrides>) -> u32 {
         .unwrap_or(CONTROL_TRANSITION.duration_ms)
 }
 
-/// The steps Breeze shows its digitized control animations in: `breezerc`'s
+/// The curve of Breeze's digitized control animations: `breezerc`'s
 /// `[Style] AnimationSteps` where the reader read it, whatever the factor
-/// (KQ-7.8: a check box's and a field's fades in multiples of 1 / steps at 5,
-/// 10 and 20 steps, at the factor 1 and 0.5, their duration unchanged); else
-/// [`ANIMATION_STEPS`]. A tab bar's two animations are not digitized (K49).
-fn breeze_steps(system: Option<&SystemOverrides>) -> u16 {
-    system
-        .and_then(|s| s.kde_style_animation_steps)
-        .filter(|steps| *steps > 0)
-        .unwrap_or(ANIMATION_STEPS)
+/// (KQ-7.8, KQ-9.1, KQ-9.4: a check box's, a field's and a slider handle's
+/// fades and a push button's leaving hover and focus line in multiples of 1 /
+/// steps at 5, 10 and 20 steps, at the factor 1 and 0.5, their duration
+/// unchanged; KQ-9.3: 1 one jump), linear where it is 0 (KQ-9.3: 0, -3 and -5
+/// not digitized); else [`ANIMATION_STEPS`]. A tab bar's two animations are
+/// not digitized (K49).
+fn breeze_steps(system: Option<&SystemOverrides>) -> Timing {
+    match system.and_then(|s| s.kde_style_animation_steps) {
+        Some(0) => Timing::Linear,
+        Some(steps) => Timing::Steps(steps),
+        None => Timing::Steps(ANIMATION_STEPS),
+    }
 }
 
 /// A part's transition, `t` under `motion` (spec §6, resolution step 2):
@@ -7423,7 +7472,7 @@ fn fade(t: Transition, motion: KdeMotion) -> PartProp {
 /// its steps, then under the motion ([`KdeMotion`]).
 fn breeze_transition(t: Transition, motion: KdeMotion) -> Transition {
     let timing = match t.timing {
-        Timing::Steps(_) => Timing::Steps(motion.breeze_steps),
+        Timing::Steps(_) => motion.breeze_steps,
         timing => timing,
     };
     transition(
@@ -9736,12 +9785,12 @@ fn slider(c: &SchemeColors, roles: &ColorRoles, motion: KdeMotion) -> SliderWidg
 /// the groove with one path of a translucent pen and a brush on the rectangle
 /// inset by half a pixel (`Helper::renderProgressBarGroove`,
 /// breezehelper.cpp at breeze v6.8.4).
-/// Busy, Breeze's stripes move one pair in `busy_period_ms`
-/// ([`busy_period_ms`]).
+/// Busy, Breeze's stripes are seen to move one pair in `busy_period_ms`,
+/// against the reading direction where `busy_reversed` ([`busy_motion`]).
 fn progress_bar(
     c: &SchemeColors,
     typography: &Typography,
-    busy_period_ms: u32,
+    (busy_period_ms, busy_reversed): (u32, bool),
 ) -> ProgressBarWidget {
     let track = RuleBuilder::new(PartStyle::default())
         .base([
@@ -9833,6 +9882,9 @@ fn progress_bar(
     stripes.disabled_color = Some(c.disabled_highlight);
     bar.indeterminate_stripes = Some(stripes);
     bar.indeterminate_ignores_motion = Some(PROGRESS_BUSY_IGNORES_MOTION);
+    // kde-more.md K56: in the reading direction; KQ-9.9 (measured): backwards where a frame's move
+    // is past half a pair ([`seen_busy_motion`])
+    bar.indeterminate_reversed = Some(busy_reversed);
     // `progress_bar.label`: kde-more.md K237 (measured): the general font in Text, the Disabled
     // Text in a disabled bar (breezestyle.cpp `drawProgressBarLabelControl` at breeze v6.8.4)
     bar.label = RuleBuilder::new(label(&typography.body, Some(c.view_foreground)))

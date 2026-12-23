@@ -2583,6 +2583,7 @@
       "disabled_color": "#2f3338"
     },
     "indeterminate_ignores_motion": true,
+    "indeterminate_reversed": false,
     "label_gap": 4.0,
     "label_end_inset": 2.0,
     "track": {

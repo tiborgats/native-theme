@@ -9,7 +9,8 @@
 //!
 //! - `kdeglobals`: the colours, fonts, icon theme, accessibility flags and caret blink rate.
 //! - `kdedefaults/kdeglobals`: the defaults Plasma keeps beneath the user's
-//!   file, read under it as KConfig cascades them.
+//!   file, read under it as KConfig cascades them, where `$XDG_CONFIG_DIRS`
+//!   names the folder, as Plasma's session does.
 //! - `kwinrc`: the window decoration's border size (`[org.kde.kdecoration2]`).
 //! - `kdedefaults/kwinrc`: the defaults beneath the user's `kwinrc`, read
 //!   under it as kdeglobals' are.
@@ -221,9 +222,9 @@ fn kdeglobals_files() -> Vec<std::path::PathBuf> {
 }
 
 /// `kwinrc` as KConfig reads it: the `kwinrc` files cascaded as kdeglobals
-/// is ([`kconfig_files_pure`]: the config dirs, `kdedefaults`, then the
-/// user's file in the user's config directory); `None` when none of them can
-/// be read.
+/// is ([`kconfig_files_pure`]: the config dirs, `kdedefaults` where they name
+/// it, then the user's file in the user's config directory); `None` when
+/// none of them can be read.
 pub(crate) fn read_kwinrc() -> Option<configparser::ini::Ini> {
     read_kconfig_files(&kconfig_files_pure(
         "kwinrc",
@@ -236,8 +237,10 @@ pub(crate) fn read_kwinrc() -> Option<configparser::ini::Ini> {
 /// `kwinrc`; `None` when none of the files can be read. Breeze names the file
 /// (`kcfgfile name="breezerc"` in breeze.kcfg at breeze v6.8.4) and reads it
 /// from the user's config directory (KQ-5.1, measured); the files beneath it
-/// are KConfig's cascade of every file ([`kconfig_files_pure`]), which was
-/// not measured for `breezerc`.
+/// are KConfig's cascade of every file ([`kconfig_files_pure`]; KQ-7.5,
+/// KQ-9.7, measured: a key in a config dir's `breezerc` alone is read, the
+/// user's wins over it, and a `kdedefaults/breezerc` no config dir names is
+/// not read).
 pub(crate) fn read_breezerc() -> Option<configparser::ini::Ini> {
     read_kconfig_files(&kconfig_files_pure(
         "breezerc",
@@ -257,10 +260,12 @@ pub(crate) fn read_breezerc() -> Option<configparser::ini::Ini> {
 /// none is left (qtbase `src/corelib/io/qstandardpaths_unix.cpp:370-389`,
 /// `:403-413` at 512d45ad). Plasma puts `kdedefaults` beside the user's file
 /// first in `$XDG_CONFIG_DIRS` (plasma-workspace
-/// `startkde/startplasma.cpp:419-426` at 8bd4f86a); it is added there when
-/// `config_dirs` lacks it, for a process started outside Plasma's session;
-/// without a `user_file` there is no `kdedefaults` either. Every KConfig file
-/// of the user's settings, `kwinrc` too, is found so.
+/// `startkde/startplasma.cpp:419-426` at 8bd4f86a), and it is read only
+/// where `config_dirs` names it, as KConfig reads it (KQ-9.7, measured with
+/// `breezerc` and kdeglobals: a `kdedefaults` folder no path names is not
+/// read; the user's file wins over a config dir's, and a key the user's file
+/// lacks is taken from a config dir's). Every KConfig file of the user's
+/// settings, `kwinrc` and `breezerc` too, is found so.
 fn kconfig_files_pure(
     name: &str,
     config_dirs: Option<&str>,
@@ -279,14 +284,6 @@ fn kconfig_files_pure(
     }
     if dirs.is_empty() {
         dirs.push(std::path::PathBuf::from("/etc/xdg"));
-    }
-    if let Some(defaults) = user_file
-        .as_deref()
-        .and_then(std::path::Path::parent)
-        .map(|dir| dir.join("kdedefaults"))
-        && !dirs.contains(&defaults)
-    {
-        dirs.insert(0, defaults);
     }
     let mut files: Vec<std::path::PathBuf> = dirs.iter().rev().map(|dir| dir.join(name)).collect();
     if let Some(user_file) = user_file
@@ -580,12 +577,12 @@ mod tests {
     }
 
     /// `kwinrc` cascades as kdeglobals does, `kdedefaults` beside the user's
-    /// file.
+    /// file where the config dirs name it, as Plasma's session does.
     #[test]
     fn kwinrc_files_cascade_as_kdeglobals() {
         let files = kconfig_files_pure(
             "kwinrc",
-            Some("/etc/xdg"),
+            Some("/home/u/.config/kdedefaults:/etc/xdg"),
             Some("/home/u/.config/kwinrc".into()),
         );
         assert_eq!(
@@ -615,14 +612,11 @@ mod tests {
     }
 
     /// Without `$XDG_CONFIG_DIRS`, or with only relative entries, the config
-    /// dirs are `/etc/xdg`, and `kdedefaults` is read as Plasma adds it.
+    /// dirs are `/etc/xdg`; `kdedefaults`, which no path names, is not read
+    /// (KQ-9.7).
     #[test]
-    fn kdeglobals_files_default_to_etc_xdg_and_kdedefaults() {
-        let expected = paths(&[
-            "/etc/xdg/kdeglobals",
-            "/home/u/.config/kdedefaults/kdeglobals",
-            "/home/u/.config/kdeglobals",
-        ]);
+    fn kdeglobals_files_default_to_etc_xdg() {
+        let expected = paths(&["/etc/xdg/kdeglobals", "/home/u/.config/kdeglobals"]);
         for config_dirs in [None, Some(""), Some("relative:")] {
             let files =
                 kdeglobals_files_pure(config_dirs, Some("/home/u/.config/kdeglobals".into()));
@@ -641,7 +635,6 @@ mod tests {
             paths(&[
                 "/opt/b/kdeglobals",
                 "/opt/a/kdeglobals",
-                "/home/u/.config/kdedefaults/kdeglobals",
                 "/home/u/.config/kdeglobals",
             ])
         );
@@ -662,7 +655,8 @@ mod tests {
     }
 
     /// A ColorScheme set only in `kdedefaults/kdeglobals`, as Plasma 6 writes
-    /// it, names the theme; each file overrides the keys of the ones before.
+    /// it, names the theme where the config dirs name the folder, as Plasma's
+    /// session does; each file overrides the keys of the ones before.
     #[test]
     fn the_scheme_name_and_icon_theme_cascade_from_kdedefaults()
     -> Result<(), Box<dyn std::error::Error>> {
@@ -680,10 +674,12 @@ mod tests {
             dir.join("kdeglobals"),
             "[Colors:Window]\nBackgroundNormal=49,54,59\n",
         )?;
-        let files = kdeglobals_files_pure(
-            Some(dir.join("xdg").to_str().ok_or("a UTF-8 path")?),
-            Some(dir.join("kdeglobals")),
+        let config_dirs = format!(
+            "{}:{}",
+            dir.join("kdedefaults").to_str().ok_or("a UTF-8 path")?,
+            dir.join("xdg").to_str().ok_or("a UTF-8 path")?
         );
+        let files = kdeglobals_files_pure(Some(&config_dirs), Some(dir.join("kdeglobals")));
         let ini = read_kconfig_files(&files).ok_or("the files are readable")?;
         assert_eq!(
             ini.get("General", "ColorScheme").as_deref(),
@@ -692,6 +688,57 @@ mod tests {
         assert!(reduce_motion(&ini));
         assert_eq!(window_background_is_dark(&ini), Some(true));
         assert_eq!(icon_theme(&ini).as_deref(), Some("breeze-dark"));
+        Ok(())
+    }
+
+    /// Probe Q9 (KQ-9.7): the user's `breezerc` and kdeglobals win over a
+    /// config dir's, a key a config dir's file alone holds is read, and a
+    /// `kdedefaults` folder the config dirs do not name is not read.
+    #[test]
+    fn the_user_s_file_wins_and_an_unnamed_kdedefaults_is_not_read()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let dir = temp_config_dir("folders");
+        std::fs::create_dir_all(dir.join("xdg"))?;
+        let xdg = dir.join("xdg");
+        let config_dirs = xdg.to_str().ok_or("a UTF-8 path")?;
+        std::fs::write(xdg.join("breezerc"), "[Style]\nAnimationsDuration=400\n")?;
+        std::fs::write(dir.join("breezerc"), "[Style]\nAnimationsDuration=200\n")?;
+        std::fs::write(
+            dir.join("kdedefaults/breezerc"),
+            "[Style]\nAnimationSteps=5\n",
+        )?;
+        std::fs::write(xdg.join("kdeglobals"), "[KDE]\nAnimationDurationFactor=2\n")?;
+        std::fs::write(
+            dir.join("kdeglobals"),
+            "[KDE]\nAnimationDurationFactor=0.5\n",
+        )?;
+        let read = |name: &str| {
+            read_kconfig_files(&kconfig_files_pure(
+                name,
+                Some(config_dirs),
+                Some(dir.join(name)),
+            ))
+            .ok_or("the files are readable")
+        };
+        let breezerc = read("breezerc")?;
+        assert_eq!(
+            breezerc.get("Style", "AnimationsDuration").as_deref(),
+            Some("200")
+        );
+        assert_eq!(breezerc.get("Style", "AnimationSteps"), None);
+        assert_eq!(
+            read("kdeglobals")?
+                .get("KDE", "AnimationDurationFactor")
+                .as_deref(),
+            Some("0.5")
+        );
+        std::fs::write(dir.join("kdeglobals"), "[General]\n")?;
+        assert_eq!(
+            read("kdeglobals")?
+                .get("KDE", "AnimationDurationFactor")
+                .as_deref(),
+            Some("2")
+        );
         Ok(())
     }
 

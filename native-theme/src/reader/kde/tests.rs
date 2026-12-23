@@ -1000,15 +1000,20 @@ fn fonts_as_qt_reads_them() {
     );
 }
 
-/// Two faces of Noto Sans by their style names, Regular at 400 and Light at
-/// 300, as [`crate::fonts::face_by_style_name`] finds them.
+/// Faces of Noto Sans by their style names, as [`crate::fonts::face_by_style_name`] finds them:
+/// Regular at 400, Light at 300, Medium, Bold, Italic, and, for the weights no probe read an
+/// artificial bold over, an "ExtraLight" at 200 and a "Book" at 650 (Noto Sans has no such
+/// face: the test's own).
 fn noto_sans_faces() -> Vec<crate::fonts::NamedFace> {
     [
         ("Regular", 400, FontStyle::Normal),
         ("Light", 300, FontStyle::Normal),
         ("Medium", 500, FontStyle::Normal),
+        ("SemiBold", 600, FontStyle::Normal),
         ("Bold", 700, FontStyle::Normal),
         ("Italic", 400, FontStyle::Italic),
+        ("ExtraLight", 200, FontStyle::Normal),
+        ("Book", 650, FontStyle::Normal),
     ]
     .into_iter()
     .map(|(name, weight, style)| crate::fonts::NamedFace {
@@ -1104,14 +1109,23 @@ fn an_artificial_slant_is_reported() {
     );
 }
 
-/// The review of core round 28, minor 1, after probe Q7 (KQ-7.10 to KQ-7.12): weight 700 over a
-/// lighter face, Medium too, is the measured artificial bold; 500 to 699 over Regular, 600 over
-/// Light and Medium draw the face plain, and the italic field over the Italic face adds no
-/// slant: nothing reported. A weight above 700 and oblique, which no probe read, are reported as
-/// the ruling's rule, marked not measured. Weight 700 over "Bold" asks nothing the face lacks.
+/// Probes Q7 and Q9 (KQ-7.10 to KQ-7.12, KQ-9.10 to KQ-9.12): weight 700, 800 or 900 over a face
+/// below 700, Light, Regular, Medium and SemiBold measured, is one artificial bold; 500 to 699
+/// over Regular, 600 over Light and Medium draw the face plain, 800 and 900 over Bold the Bold
+/// face plain, and the italic or oblique field over the Italic face adds no slant: nothing
+/// reported. Oblique over an upright face is italic's slant. An artificial bold over a face of a
+/// weight no probe read it over (200, 650) is marked not measured.
 #[test]
 fn an_unmeasured_artificial_bold_or_slant_is_marked() {
-    for (asked, name, weight) in [(900, "Bold", 700), (800, "Regular", 400)] {
+    let unread = " (not measured: faces of weight 300 to 600 were read)";
+    for (asked, name, weight, mark) in [
+        (700, "Medium", 500, ""),
+        (700, "SemiBold", 600, ""),
+        (800, "Regular", 400, ""),
+        (900, "Regular", 400, ""),
+        (700, "ExtraLight", 200, unread),
+        (900, "Book", 650, unread),
+    ] {
         assert_eq!(
             named_face_reports(
                 &format!("Noto Sans,10,-1,5,{asked},0,0,0,0,0,0,0,0,0,0,1,{name}"),
@@ -1119,28 +1133,23 @@ fn an_unmeasured_artificial_bold_or_slant_is_marked() {
             ),
             [format!(
                 "[General] font: Qt draws Noto Sans \"{name}\", weight {weight}, emboldened \
-                 artificially, as the string asks weight {asked} (not measured: KQ-2.6 and \
-                 KQ-7.11 read weight 700); the font states the face as it is (KQ-2.6)"
-            )]
+                 artificially, as the string asks weight {asked}{mark}; the font states the face \
+                 as it is (KQ-2.6)"
+            )],
+            "{asked} {name}"
         );
     }
-    assert_eq!(
-        named_face_reports(
-            "Noto Sans,10,-1,5,700,0,0,0,0,0,0,0,0,0,0,1,Medium",
-            FONT_FACE_SOURCE
-        ),
-        [
-            "[General] font: Qt draws Noto Sans \"Medium\", weight 500, emboldened artificially, \
-             as the string asks weight 700; the font states the face as it is (KQ-2.6)"
-        ]
-    );
     for (asked, italic, name) in [
         (500, 0, "Regular"),
         (650, 0, "Regular"),
         (699, 0, "Regular"),
         (600, 0, "Light"),
         (600, 0, "Medium"),
+        (700, 0, "Bold"),
+        (800, 0, "Bold"),
+        (900, 0, "Bold"),
         (400, 1, "Italic"),
+        (400, 2, "Italic"),
     ] {
         assert_eq!(
             named_face_reports(
@@ -1148,7 +1157,7 @@ fn an_unmeasured_artificial_bold_or_slant_is_marked() {
                 FONT_FACE_SOURCE
             ),
             Vec::<String>::new(),
-            "{asked} {name}"
+            "{asked} {italic} {name}"
         );
     }
     assert_eq!(
@@ -1158,16 +1167,8 @@ fn an_unmeasured_artificial_bold_or_slant_is_marked() {
         ),
         [
             "[General] font: Qt draws Noto Sans \"Regular\", weight 400, slanted artificially, \
-             as the string asks oblique (not measured); the font states the face as it is \
-             (KQ-2.6)"
+             as the string asks oblique; the font states the face as it is (KQ-2.6)"
         ]
-    );
-    assert_eq!(
-        named_face_reports(
-            "Noto Sans,10,-1,5,700,0,0,0,0,0,0,0,0,0,0,1,Bold",
-            FONT_FACE_SOURCE
-        ),
-        Vec::<String>::new()
     );
 }
 
@@ -2418,8 +2419,9 @@ fn breezerc_s_values_not_read_as_written_are_reported() {
 
 /// Probe Q7 (KQ-7.6, KQ-7.7): Breeze's own odd durations, read as Breeze takes them.
 /// `AnimationsDuration` 0 no fade, 1 the end at the first frame, both as written, and any
-/// negative value a 250 ms fade; `ProgressBarBusyStepDuration` 0 the stripes still, 1 still too
-/// (read as 0), any negative value 250 ms a period. A value read otherwise than written is
+/// negative value a 250 ms fade; `ProgressBarBusyStepDuration` 0 the stripes still, 1 and the
+/// other short periods as written (probe Q9, KQ-9.9: the preset folds them as Breeze's frames
+/// show them), any negative value 250 ms a period. A value read otherwise than written is
 /// reported.
 #[test]
 fn breezerc_s_odd_durations_are_read_as_breeze_takes_them() {
@@ -2439,13 +2441,13 @@ fn breezerc_s_odd_durations_are_read_as_breeze_takes_them() {
             .collect();
         assert_eq!((settings.1, reports), (Some(read), want), "{value}");
     }
-    let still = "is 1 ms, which Breeze shows standing still (KQ-7.7); it is read as 0";
-    let period = "is below 0, with which Breeze moves the stripes one period in 250 ms (KQ-7.7); \
-                  it is read as 250";
+    let period = "is below 0, with which Breeze moves the stripes one period in 250 ms \
+                  (measured); it is read as 250";
     for (value, read, report) in [
         ("0", 0, None),
-        ("1", 0, Some(still)),
+        ("1", 1, None),
         ("2", 2, None),
+        ("17", 17, None),
         ("-1", 250, Some(period)),
         ("-100", 250, Some(period)),
         ("-1000", 250, Some(period)),
@@ -2477,9 +2479,10 @@ fn breeze_steps_read(breezerc: &str, kdeglobals: &str) -> (Option<u16>, Vec<Stri
     )
 }
 
-/// Probe Q7 (KQ-7.8): `breezerc`'s `[Style] AnimationSteps` is read as written from 1 to 65535,
-/// whatever the factor (5 steps at the factor 0.5 too); not above 0 or past 65535 it is reported
-/// and not read.
+/// Probes Q7 and Q9 (KQ-7.8, KQ-9.3): `breezerc`'s `[Style] AnimationSteps` is read as written
+/// from 0 to 65535, whatever the factor (5 steps at the factor 0.5 too), 0 not digitized; below 0
+/// it is read as 0, as Breeze shows it, and reported; past 65535 or not a number (`abc`, which
+/// Breeze takes as no key) it is reported and not read.
 #[test]
 fn breezerc_s_animation_steps_are_read() {
     for kdeglobals in ["", "[KDE]\nAnimationDurationFactor=0.5\n"] {
@@ -2488,6 +2491,7 @@ fn breezerc_s_animation_steps_are_read() {
             ("10", 10),
             ("20", 20),
             (" 1 ", 1),
+            ("0", 0),
             ("65535", 65535),
         ] {
             assert_eq!(
@@ -2497,25 +2501,22 @@ fn breezerc_s_animation_steps_are_read() {
             );
         }
     }
-    for (value, why) in [
-        (
-            "0",
-            "is not above 0, a step count whose effect was not measured; it is not read",
-        ),
-        (
-            "-5",
-            "is not above 0, a step count whose effect was not measured; it is not read",
-        ),
+    let below = "is below 0, which Breeze does not digitize, as 0 (measured); it is read as 0";
+    for (value, read, why) in [
+        ("-3", Some(0), below),
+        ("-5", Some(0), below),
         (
             "65536",
+            None,
             "is past 65535, more steps than the model's `Timing::Steps` holds; it is not read",
         ),
-        ("five", "is not a whole number; it is not read"),
+        ("five", None, "is not a whole number; it is not read"),
+        ("abc", None, "is not a whole number; it is not read"),
     ] {
         assert_eq!(
             breeze_steps_read(&format!("[Style]\nAnimationSteps={value}\n"), ""),
             (
-                None,
+                read,
                 vec![format!("[Style] AnimationSteps \"{value}\" {why}")]
             ),
             "{value}"

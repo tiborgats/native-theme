@@ -5207,7 +5207,7 @@ fn no_motion_or_an_animation_scale_of_0_removes_the_dialog_s_entrance() {
 const FULL_MOTION: KdeMotion = KdeMotion {
     motion: Motion::Scaled(1.0),
     breeze_ms: 100,
-    breeze_steps: ANIMATION_STEPS,
+    breeze_steps: Timing::Steps(ANIMATION_STEPS),
 };
 
 /// The durations of a kde-breeze theme's animations under `overrides`: Breeze's own (`motion_tokens.fast`,
@@ -5263,23 +5263,26 @@ fn timings(overrides: SystemOverrides) -> [(Option<Timing>, u32); 4] {
     ]
 }
 
-/// Probe Q7 (KQ-7.8, measured on a check box's and a field's fades): Breeze's digitized
-/// animations take `breezerc`'s `AnimationSteps` (5, 10, 20), their duration unchanged, at the
-/// factor 0.5 too; a tab bar's two stay linear (K49).
+/// Probes Q7 and Q9 (KQ-7.8, KQ-9.1 to KQ-9.4, measured on a check box's, a field's, a slider
+/// handle's and a push button's fades): Breeze's digitized animations take `breezerc`'s
+/// `AnimationSteps` (1, 5, 10, 20), their duration unchanged, at the factor 0.5 too, and are
+/// linear where it is 0, as the reader reads 0 and below; a tab bar's two stay linear (K49).
 #[test]
 fn breeze_s_digitized_animations_take_breezerc_s_steps() {
     for (steps, scale, shown, ms) in [
-        (None, None, 10, 100),
-        (Some(5), None, 5, 100),
-        (Some(20), None, 20, 100),
-        (Some(5), Some(0.5), 5, 50),
+        (None, None, Timing::Steps(10), 100),
+        (Some(5), None, Timing::Steps(5), 100),
+        (Some(20), None, Timing::Steps(20), 100),
+        (Some(1), None, Timing::Steps(1), 100),
+        (Some(0), None, Timing::Linear, 100),
+        (Some(5), Some(0.5), Timing::Steps(5), 50),
     ] {
         let overrides = SystemOverrides {
             kde_style_animation_steps: steps,
             animation_scale: scale,
             ..SystemOverrides::default()
         };
-        let stepped = (Some(Timing::Steps(shown)), ms);
+        let stepped = (Some(shown), ms);
         assert_eq!(
             timings(overrides),
             [stepped, stepped, (Some(Timing::Linear), ms), stepped],
@@ -5371,6 +5374,47 @@ fn the_busy_bar_s_period_follows_breezerc() {
             durations(overrides),
             ([100; 4], 200, Some(period)),
             "{label}"
+        );
+    }
+}
+
+/// Probe Q9 (KQ-9.9, measured on Qt Widgets' busy bar, its paints every 15 to 17 ms): Breeze
+/// takes every step duration as written and moves the stripes 28 × 16 / d px a frame, which is
+/// seen as the nearer pair's move, wrapped into (−14, 14] px. The seven readings: 2, 8 and 16 ms
+/// still, 5 ms rightwards at about 80 ms a pair (seen 80 to 85), 15 ms rightwards (fitted 240.0),
+/// 17 ms leftwards (fitted 272.2), 30 ms half a pair a frame, leftwards at 34 ms (fitted 34.3);
+/// from 32 ms up the period is d, rightwards; 0 and 1 still (KQ-7.7).
+#[test]
+fn a_short_busy_step_is_seen_folded_by_breeze_s_frames() {
+    for (step, period, reversed) in [
+        (2, 0, false),
+        (5, 80, false),
+        (8, 0, false),
+        (15, 240, false),
+        (16, 0, false),
+        (17, 272, true),
+        (30, 34, true),
+        (0, 0, false),
+        (1, 0, false),
+        (32, 32, false),
+        (33, 33, false),
+        (250, 250, false),
+        (800, 800, false),
+        (u32::MAX, u32::MAX, false),
+    ] {
+        let theme = Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(SystemOverrides {
+                kde_progress_bar_busy_step_ms: Some(step),
+                ..SystemOverrides::default()
+            })
+            .resolve(&ThemeContext::dark());
+        assert_eq!(
+            (
+                theme.progress_bar.indeterminate_period_ms,
+                theme.progress_bar.indeterminate_reversed
+            ),
+            (Some(period), Some(reversed)),
+            "{step}"
         );
     }
 }

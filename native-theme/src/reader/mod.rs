@@ -132,16 +132,19 @@ pub struct SystemOverrides {
     /// as a number, which then sets them alone.
     pub kde_style_animations_duration_ms: Option<u32>,
     /// KDE `breezerc` `[Style] AnimationSteps`, as written: the steps
-    /// Breeze shows its digitized control animations in (not a tab bar's);
-    /// `None` where absent.
+    /// Breeze shows its digitized control animations in (not a tab bar's),
+    /// 0 where Breeze does not digitize them, a linear fade (a negative value
+    /// as 0, as Breeze shows it); `None` where absent.
     pub kde_style_animation_steps: Option<u16>,
     /// KDE `breezerc` `[Style] ProgressBarAnimated`, as written; `None`
     /// where absent. `false` stands a busy bar's stripes still.
     pub kde_progress_bar_animated: Option<bool>,
     /// KDE `breezerc` `[Style] ProgressBarBusyStepDuration`, in
     /// milliseconds, the time a busy bar's stripes take to move one period
-    /// (0 standing still, which Breeze shows for 1 too; a negative value as
-    /// the 250 ms Breeze takes for it); `None` where absent.
+    /// (0 standing still; a negative value as the 250 ms Breeze takes for
+    /// it); `None` where absent. Below 32 ms Breeze's frames fold the motion
+    /// seen (`kde-breeze`'s `progress_bar.indeterminate_period_ms` and
+    /// `indeterminate_reversed`).
     pub kde_progress_bar_busy_step_ms: Option<u32>,
     /// How long the caret shows in a blink, in milliseconds.
     pub caret_blink_on_ms: Option<u32>,

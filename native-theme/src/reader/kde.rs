@@ -1363,39 +1363,37 @@ fn animations_ms(ms: i32) -> (Option<u32>, Option<&'static str>) {
 }
 
 /// `ProgressBarBusyStepDuration` stated as the whole number `ms`, and why it
-/// is not read as written: from 2 up as written (KQ-5.2: 400 to 1600); 0 as
-/// 0, the stripes standing still (KQ-7.7); 1 as 0 too, as Breeze shows it
-/// (KQ-7.7: still, repainted every 16 ms); below 0 as [`BREEZE_NEGATIVE_MS`].
+/// is not read as written: from 0 up as written (KQ-5.2: 400 to 1600; KQ-7.7:
+/// 0 the stripes standing still; KQ-9.9: 2 to 30, the period Breeze moves
+/// them in, which its 16 ms frames fold, as the preset shows them); below 0
+/// as [`BREEZE_NEGATIVE_MS`].
 fn busy_step_ms(ms: i32) -> (Option<u32>, Option<&'static str>) {
     match u32::try_from(ms) {
-        Ok(1) => (
-            Some(0),
-            Some("is 1 ms, which Breeze shows standing still (KQ-7.7); it is read as 0"),
-        ),
         Ok(ms) => (Some(ms), None),
         Err(_) => (
             Some(BREEZE_NEGATIVE_MS),
             Some(
-                "is below 0, with which Breeze moves the stripes one period in 250 ms (KQ-7.7); \
-                 it is read as 250",
+                "is below 0, with which Breeze moves the stripes one period in 250 ms \
+                 (measured); it is read as 250",
             ),
         ),
     }
 }
 
 /// `AnimationSteps` stated as the whole number `steps`, and why it is not
-/// read: from 1 to 65535 as written (KQ-7.8: 5, 10 and 20 measured, the
-/// fade's progress shown in multiples of 1 / steps); not above 0, whose
-/// effect was not measured, and past 65535, more than `Timing::Steps` holds,
-/// not read.
+/// read as written: from 0 to 65535 as written (KQ-7.8, KQ-9.1: 5, 10 and 20
+/// measured, the fade's progress shown in multiples of 1 / steps; KQ-9.3: 1
+/// one jump, 0 not digitized, a linear fade); below 0 as 0, as Breeze shows
+/// it (KQ-9.3: -3 and -5 not digitized); past 65535, more than
+/// `Timing::Steps` holds, not read.
 fn animation_steps(steps: i32) -> (Option<u16>, Option<&'static str>) {
     match u16::try_from(steps) {
-        Ok(steps) if steps > 0 => (Some(steps), None),
-        _ if steps <= 0 => (
-            None,
-            Some("is not above 0, a step count whose effect was not measured; it is not read"),
+        Ok(steps) => (Some(steps), None),
+        Err(_) if steps < 0 => (
+            Some(0),
+            Some("is below 0, which Breeze does not digitize, as 0 (measured); it is read as 0"),
         ),
-        _ => (
+        Err(_) => (
             None,
             Some(
                 "is past 65535, more steps than the model's `Timing::Steps` holds; it is not read",
@@ -1562,10 +1560,16 @@ fn name_faces(
 #[cfg(any(test, feature = "system-fonts"))]
 const FONT_FACE_SOURCE: &str = "font face";
 
-/// The mark of an artificial bold at a weight above 700, which KQ-2.6 and
-/// KQ-7.11 did not read: they read weight 700 alone ([`with_named_face`]).
+/// The weights of the faces Qt's artificial bold was read over: Light,
+/// Regular, Medium and SemiBold (KQ-2.6, KQ-7.10, KQ-7.11, KQ-9.12; no face
+/// of 601 to 699 was installed, none below 300 run).
 #[cfg(any(test, feature = "system-fonts"))]
-const UNMEASURED_FACE: &str = " (not measured: KQ-2.6 and KQ-7.11 read weight 700)";
+const EMBOLDENED_FACES_READ: std::ops::RangeInclusive<u16> = 300..=600;
+
+/// The mark of an artificial bold over a face of a weight outside
+/// [`EMBOLDENED_FACES_READ`] ([`with_named_face`]).
+#[cfg(any(test, feature = "system-fonts"))]
+const UNMEASURED_FACE: &str = " (not measured: faces of weight 300 to 600 were read)";
 
 /// `font`, read from `fields`, with the weight (bounded to CSS 100..=900 as
 /// [`font_of`] bounds it), style and width of the face of its family whose
@@ -1573,13 +1577,16 @@ const UNMEASURED_FACE: &str = " (not measured: KQ-2.6 and KQ-7.11 read weight 70
 /// `face` finds such a face: Qt draws that face whatever weight and style
 /// the string holds (kde-more.md K100, K101; S §3.3, backlog 1090). Else
 /// `font` as it is. Beside it, what Qt adds to that face that the font
-/// cannot state: where the string asks a weight of 700 or more of a lighter
-/// face, Qt emboldens the face artificially, and where it asks italic or
-/// oblique of an upright face, Qt slants it (KQ-2.6, KQ-7.10 to KQ-7.12,
-/// measured: weight 700 over Light, Regular and Medium, nothing at 500 to 699,
-/// the italic field over an upright face, and no second slant over an Italic
-/// one). A weight asked above 700 and an oblique slant, which no probe read,
-/// are reported as such: the ruling's rule, not measured.
+/// cannot state: where the string asks a weight of 700 or more of a face
+/// below 700, Qt emboldens the face artificially, one fixed step whatever
+/// the weight asked, and where it asks italic or oblique of an upright face,
+/// Qt slants it, oblique as italic (KQ-2.6, KQ-7.10 to KQ-7.12, KQ-9.10 to
+/// KQ-9.12, measured: 700, 800 and 900 the same pixels over Regular, 700 over
+/// Light, Medium and SemiBold, nothing at 500 to 699, the Bold face plain at
+/// 800 and 900; the italic and the oblique field the same slant over an
+/// upright face, and no second slant over an Italic one). An artificial bold
+/// over a face outside [`EMBOLDENED_FACES_READ`], which no probe read, is
+/// reported marked not measured.
 #[cfg(any(test, feature = "system-fonts"))]
 fn with_named_face(
     mut font: OsFont,
@@ -1598,11 +1605,11 @@ fn with_named_face(
     let mut added = Vec::new();
     if let Some(asked) = font
         .weight
-        .filter(|asked| *asked >= QFONT_BOLD_WEIGHT && *asked > weight)
+        .filter(|asked| *asked >= QFONT_BOLD_WEIGHT && weight < QFONT_BOLD_WEIGHT)
     {
         added.push(format!(
             "emboldened artificially, as the string asks weight {asked}{}",
-            if asked == QFONT_BOLD_WEIGHT {
+            if EMBOLDENED_FACES_READ.contains(&weight) {
                 ""
             } else {
                 UNMEASURED_FACE
@@ -1616,7 +1623,7 @@ fn with_named_face(
         let asked = if asked == FontStyle::Italic {
             "italic"
         } else {
-            "oblique (not measured)"
+            "oblique"
         };
         added.push(format!("slanted artificially, as the string asks {asked}"));
     }

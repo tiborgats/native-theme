@@ -1331,6 +1331,7 @@
     "indeterminate_period_ms": null,
     "indeterminate_stripes": null,
     "indeterminate_ignores_motion": null,
+    "indeterminate_reversed": null,
     "label_gap": null,
     "label_end_inset": null,
     "track": {
