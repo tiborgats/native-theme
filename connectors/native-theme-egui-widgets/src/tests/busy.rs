@@ -204,20 +204,36 @@ fn a_disabled_busy_bar_is_in_its_own_colours() -> TestResult {
 }
 
 /// Under reduced motion, and under none, the bands stand still at phase 0 and ask for no
-/// repaint; with full motion they ask for the pass at which they next move by one texel: a pair
-/// of bands, twice the stated width in physical pixels at one pixel per point, passes in the
-/// stated period.
+/// repaint, where the theme leaves `indeterminate_ignores_motion` unstated or states it false;
+/// with full motion, and under every preference where it states it true (kde-breeze's, K56,
+/// K110: Breeze's stripes go on at an animation factor of 0), they ask for the pass at which
+/// they next move by one texel: a pair of bands, twice the stated width in physical pixels at
+/// one pixel per point, passes in the stated period.
 #[test]
 fn the_busy_bar_stands_still_under_reduced_motion() -> TestResult {
-    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let breeze = NtTheme::preset(Preset::KdeBreeze);
+    assert_eq!(
+        light(&breeze).progress_bar.indeterminate_ignores_motion,
+        Some(true),
+        "kde-breeze states it"
+    );
     let (period_ms, width) = kde_period_and_width()?;
     let step = f64::from(period_ms) / 1000.0 / f64::from(width + width);
     let next = ((0.3 / step).floor() + 1.0) * step - 0.3;
-    for (motion, moves) in [
-        (MotionPreference::Full, true),
-        (MotionPreference::Reduced, false),
-        (MotionPreference::None, false),
+    for (ignores, motion, moves) in [
+        (Some(true), MotionPreference::Full, true),
+        (Some(true), MotionPreference::Reduced, true),
+        (Some(true), MotionPreference::None, true),
+        (None, MotionPreference::Full, true),
+        (None, MotionPreference::Reduced, false),
+        (None, MotionPreference::None, false),
+        (Some(false), MotionPreference::Reduced, false),
+        (Some(false), MotionPreference::None, false),
     ] {
+        let theme = breeze
+            .clone()
+            .with_transform(move |r| r.progress_bar.indeterminate_ignores_motion = ignores);
+        let case = (ignores, motion);
         let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_motion(motion)));
         // egui repaints its first passes itself (the fonts, the first layout).
         for time in [0.0, 0.05, 0.1] {
@@ -228,15 +244,15 @@ fn the_busy_bar_stands_still_under_reduced_motion() -> TestResult {
         if moves {
             assert!(
                 delay > std::time::Duration::ZERO && (delay.as_secs_f64() - next).abs() < 1e-4,
-                "{motion:?}: {delay:?}, the next step in {next} s"
+                "{case:?}: {delay:?}, the next step in {next} s"
             );
         } else {
             assert!(
                 delay > std::time::Duration::from_secs(1),
-                "{motion:?}: {delay:?}"
+                "{case:?}: {delay:?}"
             );
-            assert!(close(phase(&ctx, 0.3)?, 0.0), "{motion:?}");
-            assert!(close(phase(&ctx, 0.5)?, 0.0), "{motion:?}");
+            assert!(close(phase(&ctx, 0.3)?, 0.0), "{case:?}");
+            assert!(close(phase(&ctx, 0.5)?, 0.0), "{case:?}");
         }
     }
     Ok(())

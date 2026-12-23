@@ -64,7 +64,9 @@ const WHOLE: f32 = 100.0;
 /// where it states one. In a disabled `Ui` the parts are asked with `DISABLED` too, and the second
 /// band is in the stripes' `disabled_color` where stated. The bands move by one pair per `progress_bar.indeterminate_period_ms`,
 /// in the theme's reading direction (`context.direction`), by whole pixels
-/// (`TextureOptions::NEAREST_REPEAT`). They stand still under reduced motion, where no period is
+/// (`TextureOptions::NEAREST_REPEAT`). They stand still under reduced motion (unless the theme
+/// states `progress_bar.indeterminate_ignores_motion` true, as kde-breeze, whose stripes go on
+/// at an animation factor of 0, K56, K110), where no period is
 /// stated, and where it is 0, the theme's "the stripes stand still" (Breeze's
 /// `ProgressBarAnimated` off, K492), drawn at their first place with no note. egui's `ProgressBar` has no
 /// such picture: its `animate` pulses the fill and turns an arc at its end
@@ -301,9 +303,13 @@ fn busy(ui: &mut egui::Ui, desired_width: Option<f32>) -> egui::Response {
             .accesskit_node_builder(response.id, |node| node.clear_numeric_value());
         return response;
     };
+    // still under reduced motion and under none, unless the theme states that the stripes move
+    // whatever the motion preference is (`indeterminate_ignores_motion`: Breeze's go on at an
+    // animation factor of 0, K56, K110)
     let still = atlas
         .as_ref()
-        .is_some_and(|a| a.accessibility().reduce_motion);
+        .is_some_and(|a| a.accessibility().reduce_motion)
+        && r.progress_bar.indeterminate_ignores_motion != Some(true);
     let track = r.progress_bar.track(look.state);
     let fill = r.progress_bar.fill(look.state);
     let bar = Bar::at(r, look.state);
