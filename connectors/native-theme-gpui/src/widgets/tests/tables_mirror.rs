@@ -57,8 +57,8 @@ impl TableSource for Three {
     }
 
     fn column(&self, col_ix: usize, _: &App) -> Column {
-        let column =
-            Column::new(format!("c{col_ix}"), format!("Column {col_ix}")).width(px(WIDTHS[col_ix]));
+        let width = self.room.widths.get(col_ix).copied().unwrap_or_default();
+        let column = Column::new(format!("c{col_ix}"), format!("Column {col_ix}")).width(px(width));
         let column = if self.room.sortable {
             column.sortable()
         } else {
@@ -234,6 +234,8 @@ struct Room {
     unthemed: bool,
     /// [`TableSource::row_headers`].
     strip: bool,
+    /// The columns' widths, [`WIDTHS`] unless a test says otherwise.
+    widths: [f32; 3],
 }
 
 impl Room {
@@ -257,6 +259,7 @@ impl Room {
             rtl: true,
             unthemed: false,
             strip: true,
+            widths: WIDTHS,
         }
     }
 }
@@ -424,18 +427,28 @@ fn the_header_separators_lie_as_breezes_in_both_directions(base: &mut TestAppCon
             let area = bounds(cx, "native-table-place-rest");
             let device = |x: Pixels| (f32::from(x) * scale).round();
             let share = if scale < 1.0 { scale } else { 1.0 };
+            // The box is as wide as gpui lays the columns, halves toward
+            // zero; right to left the empty area's line stays where the
+            // columns' unrounded sum, rounded up, puts the box's edge.
+            let rounded = WIDTHS.map(|w| ((w * scale).abs() - 0.5).ceil());
+            let laid: f32 = rounded.iter().sum();
+            let shift = (WIDTHS.iter().sum::<f32>() * scale).ceil() - laid;
             let mut want = vec![if rtl {
-                device(area.right())
+                device(area.right()) - shift
             } else {
                 device(area.left())
             }];
-            for head in &heads[..2] {
+            for (col, head) in heads[..2].iter().enumerate() {
                 if !rtl {
                     want.push(device(head.right()) - 1.0);
                 } else if scale >= 1.0 {
                     want.push(device(head.left()) + scale);
                 } else {
-                    want.push(device(head.left()));
+                    // The section's first device column: the box's edge
+                    // and the sections after it in the application's
+                    // order, which stand left of it, as gpui lays them.
+                    let after: f32 = rounded.iter().skip(col + 1).sum();
+                    want.push(device(area.right()) + after);
                 }
             }
             want.sort_by(f32::total_cmp);
@@ -531,38 +544,45 @@ impl TableSource for GTen {
 /// Below 1, the probe's twelve readings (0.5 to 0.9, at 10 and 13): both
 /// lines at every scale, where KDE leaves the sections' out at 0.5 and
 /// 0.75 at 10 and at 0.8 and 0.9 at 13 (limits, 'gpui's tables right to
-/// left below 1, a section's separator'), on the device columns gpui lays
-/// its boxes at, recorded here as gpui draws them: the empty area's on
+/// left below 1, a section's separator'), recorded here as gpui draws
+/// them, the box as wide as gpui lays the sections: the empty area's on
 /// KDE's column in 9 of 12, one left of it at 0.5 and 0.8 at 13 and 0.75
-/// at 10; the sections' one or two device columns left of KDE's in the 8
-/// readings where KDE draws it: one in 6, two at 0.5 at 13 and 0.9 at 10.
+/// at 10; the sections' on KDE's column in 5 of the 8 readings where KDE
+/// draws it, one device column left of it at 0.5 at 13, 0.8 at 10 and 0.9
+/// at 10.
 #[gpui::test]
 fn right_to_left_the_header_lines_are_k454s(base: &mut TestAppContext) {
     // (scale, header at x, KDE's columns as read, gpui's columns).
     let readings: [(f32, f32, &[f32], [f32; 2]); 14] = [
         (1.0, 10.0, &[71., 169.], [71., 169.]),
         (1.0, 13.0, &[74., 172.], [74., 172.]),
-        (0.5, 10.0, &[35.], [35., 83.]),
-        (0.5, 13.0, &[37., 86.], [36., 84.]),
-        (0.6, 10.0, &[42., 101.], [42., 100.]),
-        (0.6, 13.0, &[44., 103.], [44., 102.]),
-        (0.75, 10.0, &[53.], [52., 125.]),
-        (0.75, 13.0, &[55., 129.], [55., 128.]),
-        (0.7, 10.0, &[49., 118.], [49., 117.]),
-        (0.7, 13.0, &[51., 120.], [51., 119.]),
+        (0.5, 10.0, &[35.], [35., 84.]),
+        (0.5, 13.0, &[37., 86.], [36., 85.]),
+        (0.6, 10.0, &[42., 101.], [42., 101.]),
+        (0.6, 13.0, &[44., 103.], [44., 103.]),
+        (0.75, 10.0, &[53.], [52., 126.]),
+        (0.75, 13.0, &[55., 129.], [55., 129.]),
+        (0.7, 10.0, &[49., 118.], [49., 118.]),
+        (0.7, 13.0, &[51., 120.], [51., 120.]),
         (0.8, 10.0, &[56., 135.], [56., 134.]),
         (0.8, 13.0, &[59.], [58., 136.]),
-        (0.9, 10.0, &[63., 152.], [63., 150.]),
-        (0.9, 13.0, &[66.], [66., 153.]),
+        (0.9, 10.0, &[63., 152.], [63., 151.]),
+        (0.9, 13.0, &[66.], [66., 154.]),
     ];
+    let mut off = Vec::new();
     for (scale, at, kde, gpui) in readings {
         let mut app = base.clone();
         let got = g_ten_columns(&mut app, at, scale);
-        assert_eq!(got, gpui, "{scale} at {at}, KDE {kde:?}");
+        if got != gpui {
+            off.push(format!(
+                "{scale} at {at}: {got:?}, recorded {gpui:?}, KDE {kde:?}"
+            ));
+        }
         if scale >= 1.0 {
             assert_eq!(got, kde, "{scale} at {at}: as KDE");
         }
     }
+    assert_eq!(off, Vec::<String>::new(), "gpui's columns");
     let mut app = base.clone();
     assert_eq!(
         g_ten_columns(&mut app, 10.0, 2.0),
@@ -823,6 +843,37 @@ fn a_bordered_place_keeps_the_tables_rounded_line(base: &mut TestAppContext) {
                 head(cx, last),
             );
         }
+    }
+}
+
+/// Review 19 of the gpui lane, M1: the box is as wide as gpui lays the
+/// columns, each on whole device pixels: three columns 104 wide at 0.9 lay
+/// 94 device pixels each, so the box is 282, where the sum rounded up,
+/// ceil(280.8), left the table one device pixel to scroll; in both
+/// directions.
+#[gpui::test]
+fn the_box_holds_the_columns_as_gpui_lays_them(base: &mut TestAppContext) {
+    for rtl in [false, true] {
+        let room = Room {
+            rtl,
+            widths: [104.; 3],
+            ..Room::placed(400.)
+        };
+        let held = Held::default();
+        let mut app = base.clone();
+        let cx = mirror_window(&mut app, room, held.clone());
+        cx.simulate_scale_factor_change(0.9);
+        redraw(cx);
+        redraw(cx);
+        let state = held.borrow().clone().expect("the table was drawn");
+        let most = cx.update(|_, cx| state.read(cx).horizontal_scroll_handle.max_offset());
+        assert_eq!(most.x, px(0.), "rtl {rtl}: the columns scroll");
+        let place = bounds(cx, "native-table-place-box");
+        assert_eq!(
+            (f32::from(place.size.width) * 0.9).round(),
+            282.0,
+            "rtl {rtl}: the box {place:?}"
+        );
     }
 }
 

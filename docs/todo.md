@@ -6098,14 +6098,15 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       on floor(s × c) only where the fraction of s × c is below one half, c the section's rect's logical
       left edge in the window (K454: absent in 4 of 12 readings, 0.5 and 0.75 with the header at x 10,
       0.8 and 0.9 at 13); gpui rounds every stated length to device pixels before layout, so the logical
-      place is lost and the line is drawn at every scale, one or two device columns left of KDE's where
-      KDE draws it (one in 6 of those 8 readings, two at 0.5 at 13 and 0.9 at 10): the window offset, the
-      section's width and `TablePlace`'s box, its width rounded up to a whole device pixel, each laid on whole
-      device pixels, 1.5 and 1.2 device pixels in the two, under 1 in the six; a box as wide as gpui's
-      rounded columns would take the two to one (computed, not built); the empty area's line on KDE's column
-      in 9 of the 12, one left in 3 (the columns gpui lays, recorded in the test). Crate: gpui; size -; checked: gpui 0.3.0
+      place is lost and the line is drawn at every scale; where KDE draws it, on KDE's column in 5 of those 8
+      readings and one device column left of it in 3 (0.5 at 13, 0.8 and 0.9 at 10): the window offset and
+      the section's width, each laid on whole device pixels. `TablePlace`'s box is as wide as gpui lays the
+      columns (built, review 19 of the gpui lane, M1); the empty area's line, drawn where the columns'
+      unrounded sum rounded up puts the area's edge, on KDE's column in 9 of the 12, one left in 3 (the
+      columns gpui lays, recorded in the test). Crate: gpui; size -; checked: gpui 0.3.0
       `taffy.rs`; the tests `the_header_separators_lie_as_breezes_in_both_directions`,
-      `right_to_left_the_header_lines_are_k454s`; release in the sorting: -. `[toolkit]`: class U with no
+      `right_to_left_the_header_lines_are_k454s`, `the_box_holds_the_columns_as_gpui_lays_them`; release in
+      the sorting: -. `[toolkit]`: class U with no
       release, what was tried and what stopped it being the row's own (the rationale's C13).
 - [ ] [toolkit] (limits, 2026-12-23: A drag starts at a straight-line move of more than 2 logical px from
       the press, where KDE's starts at \|dx\| + \|dy\| from the press more than `timings.drag_threshold_px`

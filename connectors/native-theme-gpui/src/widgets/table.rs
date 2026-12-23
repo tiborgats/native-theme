@@ -223,8 +223,8 @@ impl Element for Layered {
 /// the last column whatever the theme says (README Limits).
 ///
 /// Where the columns are wider than the room the box is the room, and the
-/// table scrolls. The box's width is the columns' rounded up to a whole
-/// device pixel, with a cell-selecting table's strip of row headers
+/// table scrolls. The box's width is the columns' as gpui lays each on
+/// whole device pixels, with a cell-selecting table's strip of row headers
 /// (`TableState::cell_selectable`, [`TableSource::row_headers`]), which
 /// the mirror draws at the side the application's first column stands,
 /// right to left at the right (kde-more.md K246), component's own kept off
@@ -282,7 +282,8 @@ pub struct TablePlace {
     ends: bool,
     /// Whether a row is selected.
     row: bool,
-    columns: Pixels,
+    /// The columns' widths, in the application's order.
+    columns: Vec<Pixels>,
     /// The cell padding of a cell-selecting table's row headers, where it
     /// shows them.
     row_header: Option<Edges<Pixels>>,
@@ -430,13 +431,9 @@ impl TablePlace {
         // follow a drag of component's handle on every move and a fit as it
         // happens; the mirror's kept widths only where the table has not
         // laid every column yet.
-        let laid: Option<f32> = (0..mirror.source().columns_count(cx))
-            .map(|col| table_state.col_width(col).map(f32::from))
-            .sum();
-        let columns = match laid {
-            Some(width) => px(width),
-            None => mirror.columns_width(cx),
-        };
+        let count = mirror.source().columns_count(cx);
+        let laid: Option<Vec<Pixels>> = (0..count).map(|col| table_state.col_width(col)).collect();
+        let columns = laid.unwrap_or_else(|| (0..count).map(|col| mirror.width(col, cx)).collect());
         Self {
             rtl,
             placed,
@@ -662,9 +659,21 @@ impl RenderOnce for TablePlace {
         } else {
             0.0
         };
-        let width = px((((f32::from(columns) + f32::from(strip)) * scale).ceil()
-            + 2.0 * line * scale)
-            / scale);
+        // gpui lays each column, and the strip, on whole device pixels,
+        // halves toward zero (gpui 0.3.0 and GPUI Fast `util.rs`
+        // `round_to_device_pixel`), so the box is as wide as those, and the
+        // table has nothing to scroll where its columns fit.
+        let device = |logical: Pixels| {
+            let v = f32::from(logical) * scale;
+            (v.abs() - 0.5).ceil().copysign(v)
+        };
+        let laid = columns.iter().copied().map(device).sum::<f32>() + device(strip);
+        let width = px((laid + 2.0 * line * scale) / scale);
+        // Right to left the empty area's line stays where the columns'
+        // unrounded sum, rounded up, puts the box's edge: KDE's column in 9
+        // of K454's 12 readings (review 19 of the gpui lane, M1).
+        let sum = columns.iter().copied().map(f32::from).sum::<f32>() + f32::from(strip);
+        let shift = (sum * scale).ceil() - laid;
         corner.set(bordered.then(|| px((f32::from(cx.theme().radius) - 1.0).max(0.0))));
         let table = table(bordered);
         let theme = cx.theme();
@@ -689,14 +698,20 @@ impl RenderOnce for TablePlace {
                             // against the sections: column 71 of the probe's
                             // header at 1, device columns 141 and 142 at 2
                             // (probe G10, K454). Below 1 on the device
-                            // column gpui lays the area's edge at, where
-                            // KDE draws floor(s × x): KDE's column in 9 of
-                            // K454's 12 readings, one left of it in 3
-                            // (limits, 'gpui's tables right to left below
-                            // 1, a section's separator').
+                            // column the columns' unrounded sum, rounded
+                            // up, puts the area's edge at, `shift` left of
+                            // the box's, where KDE draws floor(s × x): KDE's
+                            // column in 9 of K454's 12 readings, one left of
+                            // it in 3 (limits, 'gpui's tables right to left
+                            // below 1, a section's separator').
                             let left = if rtl {
                                 let s = super::frame::device_scale(scale);
-                                let edge = (s * f64::from(f32::from(bounds.right()))).round();
+                                let edge = s
+                                    .mul_add(
+                                        f64::from(f32::from(bounds.right())),
+                                        -f64::from(shift),
+                                    )
+                                    .round();
                                 let half = (s * f64::from(f32::from(width)) / 2.0).floor();
                                 ((edge - half) / s) as f32
                             } else {

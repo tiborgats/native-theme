@@ -1505,7 +1505,7 @@ impl<S: TableSource> TableMirror<S> {
 
     /// The application's column `col`'s width: a resize's, else the
     /// source's.
-    fn width(&self, col: usize, cx: &App) -> Pixels {
+    pub(super) fn width(&self, col: usize, cx: &App) -> Pixels {
         self.widths
             .get(col)
             .copied()
