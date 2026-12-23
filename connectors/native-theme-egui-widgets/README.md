@@ -441,12 +441,13 @@ egui_extras' own `TableBuilder::striped`.
   still moving at the press (egui smooths a wheel's notch over a tenth of a
   second, and may animate a scroll) until the view stands still or the user
   scrolls it again by the wheel, a press or a drag; an application's scroll in
-  that time is not told apart from it. Not measured:
+  that time is not told apart from it. A left double click ends it with no
+  scroll, a right or a middle one leaves it running; its second press is one
+  of the same button within 5 points of the first on each axis (K505, K541,
+  K542), with no press of another button between (K537). Not measured:
   other intervals than 250, 400 and 900 ms (K503: Qt's coarse timer, 5 %
-  either way, which egui's exact end does not copy), a double click's reach on
-  a slant (only moves across were measured; egui's
-  takes it as a straight line); a scroll put back within one egui pass is not
-  seen. A key ends it as it goes
+  either way, which egui's exact end does not copy); a scroll put back within
+  one egui pass is not seen. A key ends it as it goes
   down; its release ends nothing (K444: Ctrl, Shift or a letter let go 120 to
   305 ms after the press, the scroll still came), a modifier let go while
   another stays held neither. A theme that states no interval: no wait, and a

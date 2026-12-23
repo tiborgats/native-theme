@@ -99,12 +99,12 @@ pub struct SidebarResponse {
     /// its dialog's default button (K364).
     pub activated: Option<usize>,
     /// The item a double click's second press went down on in this pass, by its place as
-    /// [`Self::chosen`], and its button, as KDE's page list tells `doubleClicked` (probe Q11,
-    /// cases t3 to t5): the second press of the same button on the same item, less than the
+    /// [`Self::chosen`], and its button, as KDE's page list tells `doubleClicked` (probe Q11):
+    /// the second press of the same button on the same item, less than the
     /// theme's double-click interval after the first and within 5 points of it on each axis
     /// (K505, K541, K542), with no press of another button between (K537), the first no double
-    /// click's second itself; a right or a middle one too, which leaves the wait the first press
-    /// started running. egui's own `Response::double_clicked` keeps egui's rule.
+    /// click's second itself; a right or a middle one too, which chooses nothing either and
+    /// leaves the wait the first press started running. egui's own `Response::double_clicked` keeps egui's rule.
     pub double_clicked: Option<(usize, egui::PointerButton)>,
     /// The whole side bar, which holds the keyboard focus.
     pub response: egui::Response,
@@ -167,7 +167,8 @@ pub struct SidebarResponse {
 /// - *Presses:* a press of the left, the right or the middle button on an item answers it as
 ///   chosen and gives the side bar the focus in the pass the button goes down in, as KDE's page
 ///   list changes its page at the press (K466, K467); the release adds nothing; a double click's
-///   second press chooses nothing (K504, K447) and is told in
+///   second press, of any of the three buttons, chooses nothing (K504, K447; probe Q11) and is
+///   told in
 ///   [`SidebarResponse::double_clicked`]. A press and its release in one pass (a tap) are a
 ///   press; an assistive technology's click chooses as a press does. A press on the side bar
 ///   where no item lies, a section's heading or the room between and under the items, gives it
@@ -180,8 +181,8 @@ pub struct SidebarResponse {
 ///   light none shows).
 /// - *Deselected:* Ctrl+Space, or a Ctrl+click on the current item, where it is the selected
 ///   one, deselects it as KDE's page list does (kde-more.md K278), the click at its release on
-///   the item, its press changing nothing, as a view that selects one item (K447; probe Q11,
-///   case t5, amendment 7, D), a double click's second press and its release nothing: it stays
+///   the item, its press changing nothing, as a view that selects one item (K447; probe Q11),
+///   a double click's second press and its release nothing: it stays
 ///   current and is drawn
 ///   without `SELECTED`, so ringed as above, and nothing is chosen, the application's page kept;
 ///   the side bar keeps that itself, the item still selected in the application's terms. The
@@ -352,7 +353,12 @@ impl<'a> Sidebar<'a> {
             response.request_focus();
         }
         // an assistive technology's click, with no press behind it, chooses as a press does
-        let pressed = laid.pressed.filter(|_| !wait.second).or(laid.accessed);
+        // a double click's second press of any button chooses nothing, as KDE's view tells no
+        // press at a right or a middle double-click press either (probe Q11)
+        let pressed = laid
+            .pressed
+            .filter(|_| wait.doubled.is_none())
+            .or(laid.accessed);
         // a Ctrl+press on the selected current item changes nothing, and its release on the
         // same item deselects it, the page kept, as a view that selects one item does (K447;
         // probe Q11, case t5, amendment 7, D); a double click's second press and its release
@@ -511,8 +517,8 @@ struct Wait {
     end: Option<f64>,
     /// The presses the side bar has seen, paired as Qt pairs them ([`views::Presses`]).
     presses: views::Presses,
-    /// Whether the last press on an item was a left double click's second, which chooses
-    /// nothing (K504, K447), kept until the next press.
+    /// Whether the last press on an item was a left double click's second, which ends the wait
+    /// with no scroll (K465), kept until the next press.
     second: bool,
     /// The item a double click's second press of any button went down on this pass, and the
     /// button ([`SidebarResponse::double_clicked`]).

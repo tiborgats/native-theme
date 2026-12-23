@@ -2710,16 +2710,16 @@ impl Look {
     }
 
     /// The enabled row a double click's second press went down on this pass, and its button,
-    /// read once the body is laid, as a `QTableWidget` tells `doubleClicked` (probe Q11, cases
-    /// t3 to t5): the second press of the same button on the same row, less than the theme's
-    /// double-click interval (`timings.double_click_ms`, egui's own where it states none) after
-    /// the first and within 5 points of it on each axis (K505, K541, K542), with no press of
-    /// another button between (K537) and the first no double click's second itself; a right
-    /// or a middle one too, which leaves the wait the first press started running (case t3). A
-    /// press on a disabled row is paired as any other, spending the pair (case t2), but makes
-    /// nothing current or selected and tells nothing; the click a `QTableWidget` tells at its
-    /// release (case t2x) the table does not tell either, as egui reports no click of a widget
-    /// in a disabled `Ui`. egui's own `Response::double_clicked` keeps egui's rule. `None` in
+    /// read once the body is laid, as a `QTableWidget` tells `doubleClicked` (probe Q11): the
+    /// second press of the same button on the same row, less than the theme's double-click
+    /// interval (`timings.double_click_ms`, egui's own where it states none) after the first
+    /// and within 5 points of it on each axis (K505, K541, K542), with no press of another
+    /// button between (K537) and the first no double click's second itself; a right or a
+    /// middle one too, which leaves the wait the first press started running. A press on a
+    /// disabled row is paired as any other, spending the pair, but makes nothing current or
+    /// selected and tells nothing; the click a `QTableWidget` tells at its release the table
+    /// does not tell either, as egui reports no click of a widget in a disabled `Ui` (probe
+    /// Q11). egui's own `Response::double_clicked` keeps egui's rule. `None` in
     /// every other pass and without an atlas.
     #[must_use]
     pub fn double_clicked(&self) -> Option<(usize, egui::PointerButton)> {
@@ -3816,8 +3816,8 @@ impl Rows<'_> {
     }
 
     /// Whether `response`'s click this pass is the release of a left double click's second
-    /// press, which chooses nothing and turns nothing over (K446, K447, K504; probe Q11, case
-    /// t5, amendment 7, D): egui reports it as a click as any other, and an application that
+    /// press, which chooses nothing and turns nothing over (K446, K447, K504; probe Q11): egui
+    /// reports it as a click as any other, and an application that
     /// selects at the click passes over it, so that a Ctrl double click on the selected row of a
     /// view that selects one row leaves it deselected, as the first click left it.
     pub fn clicked_by_double(&self, response: &egui::Response) -> bool {

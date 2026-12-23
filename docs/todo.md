@@ -5459,10 +5459,11 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       focus leaving, a press on the scroll bar's handle that moves nothing and rows inserted or removed not.
       A key ends it as it goes down, its release does not (K444, probe G4). Measured by probes Q1 and
       Q6 and built: the wait ends the interval and 100 ms after the press (K503), a side bar's too as
-      KDE's page list (K466); a double click, its second press on the same row less than the interval
-      after the first and within 5 points of it, ends it with no scroll and leaves the current item where
-      it is (K465, K500 to K505). Not measured: a double click's reach on a slant (only moves
-      across); Qt's coarse timer's 5 % either way, not copied; the side bar counts a scroll from one device
+      KDE's page list (K466); a left double click, its second press on the same row less than the
+      interval after the first and within 5 points of it on each axis (K541, K542), with no press of
+      another button between (K537), ends it with no scroll and leaves the current item where it is
+      (K465, K500 to K505); a right or a middle double click leaves it running (probe Q11). Not
+      measured: Qt's coarse timer's 5 % either way, not copied; the side bar counts a scroll from one device
       pixel on and reads the nearest scroll area round it, also one that scrolls across alone. Crate:
       egui-widgets, egui; size S; checked: K303, K348, K362, K363, K444, K465, K466, K500 to K505;
       the tests `a_double_clicks_second_press_after_a_key_leaves_the_current_item`,
@@ -5556,6 +5557,14 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `below_one_a_scrolled_body_moves_its_rows_by_whole_device_pixels`. Sources to read: a probe of K152's table
       scrolled by 1 to 5 logical pixels at 0.9 to 0.5, the grid rows' device places against floor(s × (Y − v +
       0.5)) from the window's origin and against the rigid form; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: A right or a middle double click's second press after a key moved
+      the current item leaves it where the key put it, not measured) egui-widgets `sidebar::Sidebar`: a
+      double click's second press of any button chooses nothing, as KDE's view tells no press at a right or a
+      middle one (probe Q11), so it leaves the current item where a key moved it since the first press, as
+      K504 measured for a left one; KDE's page list with a key between and a right or a middle double click
+      was not read. Crate: egui-widgets; size S; checked: probe Q11, K504; the test
+      `a_double_click_of_any_button_chooses_nothing_on_the_side_bar`. Sources to read: K504's case with the
+      right and the middle button, on the page list; release in the sorting: 0.8.3.
 ### Limits: connectors/native-theme-iced/README.md and the connector's contract
 
 - [ ] [error 0.8.3] (limits L117) iced README, Limits: iced has no popover and no status bar. The connector

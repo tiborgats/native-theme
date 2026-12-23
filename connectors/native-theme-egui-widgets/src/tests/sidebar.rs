@@ -1260,6 +1260,65 @@ fn a_double_click_of_any_button_is_told() -> TestResult {
     Ok(())
 }
 
+/// K537, K541, K542: a press of another button between two left presses breaks the pair (left,
+/// right, left on one point within the interval is no double click), and the second press may
+/// lie 5 points off on each axis, not along a straight line: 4 across and 4 down pairs, 6 down
+/// or 6 across does not.
+#[test]
+fn presses_pair_per_button_and_per_axis() -> TestResult {
+    use egui::PointerButton::{Primary, Secondary};
+    let told = |presses: &[(egui::PointerButton, egui::Vec2)]| {
+        let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+        let _ = bar(&ctx, idle(), Some(0), true);
+        let (_, _, rows, _) = bar(&ctx, idle(), Some(0), true);
+        let at = rows[2].center();
+        let mut told = Vec::new();
+        for &(button, off) in presses {
+            for pressed in [true, false] {
+                let (_, shown, _, _) =
+                    bar(&ctx, press_of(button, at + off, pressed), Some(2), true);
+                told.extend(shown.double_clicked);
+            }
+        }
+        told
+    };
+    let none = egui::Vec2::ZERO;
+    let three = [(Primary, none), (Secondary, none), (Primary, none)];
+    assert_eq!(told(&three), [], "left, right, left: no double click");
+    let slant = [(Primary, none), (Primary, egui::vec2(4.0, 4.0))];
+    assert_eq!(told(&slant), [(2, Primary)], "4 across and 4 down pairs");
+    for off in [egui::vec2(0.0, 6.0), egui::vec2(6.0, 0.0)] {
+        let apart = [(Primary, none), (Primary, off)];
+        assert_eq!(told(&apart), [], "{off:?}: no double click");
+    }
+    Ok(())
+}
+
+/// Review X, should 3: a double click's second press chooses nothing, of the right and the
+/// middle button as of the left, as KDE's view tells no press at a right or a middle
+/// double-click press (probe Q11); the first press chooses, and the press after the pair again.
+#[test]
+fn a_double_click_of_any_button_chooses_nothing_on_the_side_bar() -> TestResult {
+    use egui::PointerButton::{Middle, Primary, Secondary};
+    for button in [Primary, Secondary, Middle] {
+        let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+        let _ = bar(&ctx, idle(), Some(0), true);
+        let (_, _, rows, _) = bar(&ctx, idle(), Some(0), true);
+        let at = rows[2].center();
+        let mut chosen = Vec::new();
+        for pressed in [true, false, true, false, true] {
+            let (_, shown, _, _) = bar(&ctx, press_of(button, at, pressed), Some(0), true);
+            chosen.push(shown.chosen);
+        }
+        assert_eq!(
+            chosen,
+            [Some(2), None, None, None, Some(2)],
+            "{button:?}: the second press chooses nothing, the third chooses"
+        );
+    }
+    Ok(())
+}
+
 /// A press in a pass egui discards and runs again (`Context::request_discard`, as a page that
 /// lays a new `Grid` asks) stays taken: egui runs the pass again with no events, and the next
 /// press on the same item is the double click's second.
@@ -1571,6 +1630,9 @@ fn a_press_on_a_sidebar_item_shows_it_whole_after_the_wait() -> TestResult {
         ("double", false, (0.0, 1.0)),
         ("key", false, (0.0, 1.0)),
         ("far", true, (0.0, 1.0)),
+        ("slant", false, (0.0, 1.0)),
+        ("up", true, (0.0, 1.0)),
+        ("buttons", true, (0.0, 1.0)),
         ("moved", true, (6.0, 1.0)),
         ("moved", true, (6.3, 1.0)),
         ("moved", true, (6.0, 1.25)),
@@ -1604,14 +1666,30 @@ fn a_press_on_a_sidebar_item_shows_it_whole_after_the_wait() -> TestResult {
         let mut pressed_at = time.get();
         let _ = run(pointer(point, false));
         match end {
-            "double" | "far" => {
-                let off = if end == "far" { 6.0 } else { 5.0 };
-                let second = point + egui::vec2(off, 0.0);
+            // within 5 points on each axis a double click (K505, K541, K542): 5 across, 4
+            // across and 4 up; 6 across or 6 up a press of its own, its wait anew
+            "double" | "far" | "slant" | "up" => {
+                let off = match end {
+                    "far" => egui::vec2(6.0, 0.0),
+                    "slant" => egui::vec2(4.0, -4.0),
+                    "up" => egui::vec2(0.0, -6.0),
+                    _ => egui::vec2(5.0, 0.0),
+                };
+                let second = point + off;
                 let _ = run(pointer(second, true));
-                if end == "far" {
+                if end == "far" || end == "up" {
                     pressed_at = time.get();
                 }
                 let _ = run(pointer(second, false));
+            }
+            // K537: left, right, left within the interval on one point is no double click,
+            // each press starting the wait anew
+            "buttons" => {
+                for button in [egui::PointerButton::Secondary, egui::PointerButton::Primary] {
+                    let _ = run(press_of(button, point, true));
+                    pressed_at = time.get();
+                    let _ = run(press_of(button, point, false));
+                }
             }
             "key" => {
                 let _ = run(pressed(egui::Key::Space));
