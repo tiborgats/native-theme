@@ -20,8 +20,15 @@
 //! - 300 of those strings in the repository's Fira Mono Medium at the same sizes and scales
 //!   (`tests/fixtures/qt-natural-width-fira.txt`), which need no system font.
 //!
+//! The replay of KP-3's measurement (`tests/fixtures/qt-pen-x.txt`): `fonts::qt_advance` against
+//! the advances Qt gave four texts in Noto Sans at 7 to 14 pt, in the system's face where it is
+//! K251's; `fonts::qt_centred_pen_x`, `fonts::qt_push_button_with_icon_x` and
+//! `fonts::qt_tool_button_with_icon_x` against where Qt started the pen and laid the icon in 2720
+//! controls at scales 1, 1.25, 1.5 and 2, from Qt's advances and natural widths, which need no
+//! font.
+//!
 //! The glyphs and their advances are Qt's shaper's, kept in the fixtures, so no shaper runs
-//! here.
+//! here; KP-3's "Ok", which no fixture shapes, is laid from the face's own advances.
 
 #![allow(
     clippy::unwrap_used,
@@ -33,8 +40,9 @@
 
 use native_theme::FontStyle;
 use native_theme::fonts::{
-    ShapedGlyph, SystemFace, TextWidthFace, qt_bounding_width, qt_natural_width, qt_space_advance,
-    qt_strip_mnemonics, qt_text_end, system_face,
+    ShapedGlyph, SystemFace, TextWidthFace, qt_advance, qt_bounding_width, qt_centred_pen_x,
+    qt_natural_width, qt_push_button_with_icon_x, qt_space_advance, qt_strip_mnemonics,
+    qt_text_end, qt_tool_button_with_icon_x, system_face,
 };
 
 /// The start of the line a Noto Sans replay prints where it skips, which
@@ -688,4 +696,151 @@ fn mnemonics_are_stripped_as_qt_shows_them() {
         assert_eq!(row.glyphs.len(), glyphs, "{text:?}");
         assert_eq!(qt_strip_mnemonics(text).chars().count(), glyphs, "{text:?}");
     }
+}
+
+const PEN: &str = include_str!("fixtures/qt-pen-x.txt");
+
+/// The fields after the kind of each line of the pen fixture of `kind`.
+fn pen_lines(kind: &str) -> Vec<Vec<&'static str>> {
+    PEN.lines()
+        .filter_map(|line| line.strip_prefix(kind)?.strip_prefix('\t'))
+        .map(|line| line.split('\t').collect())
+        .collect()
+}
+
+/// KP-3's advances (`QFontMetricsF::horizontalAdvance` x 64) of "H", "Ok", "Apply" and "First"
+/// in Noto Sans Regular at 7, 9, 10, 10.5, 11, 12, 13.5 and 14 pt, as Qt gave them, and their
+/// natural widths as K257's rule gives them, in the system's face where it is K251's. "Ok", which
+/// no fixture shapes, is laid from the face's own glyphs and advances, no pair adjusted.
+#[test]
+fn kp3_s_advances_are_qt_s() {
+    let texts = pen_lines("advance");
+    assert_eq!(texts.len(), 40);
+    let nine: Vec<&str> = texts
+        .iter()
+        .filter(|fields| fields[0] == "Noto Sans" && fields[1] == "9")
+        .map(|fields| fields[3])
+        .collect();
+    assert_eq!(nine, ["569", "1009", "2023", "1557"]);
+    let Some(face) = noto_sans("regular") else {
+        return;
+    };
+    let parsed = ttf_parser::Face::parse(&face.data, face.index).expect("the face");
+    let kept = TextWidthFace::new(&face.data, face.index).expect("a face");
+    let natural = rows(NATURAL, 1, NATURAL_POINTS.len());
+    let mut count = 0;
+    for fields in texts.iter().filter(|fields| fields[0] == "Noto Sans") {
+        let (points, text): (f32, &str) = (fields[1].parse().expect("a size"), fields[2]);
+        let (advance, width): (u32, u32) = (
+            fields[3].parse().expect("an advance"),
+            fields[4].parse().expect("a width"),
+        );
+        let glyphs: Vec<ShapedGlyph> = natural
+            .iter()
+            .find(|row| row.fields[0] == "regular" && row.text == text)
+            .map_or_else(
+                || {
+                    text.chars()
+                        .map(|c| {
+                            let id = parsed.glyph_index(c).expect("a glyph");
+                            ShapedGlyph {
+                                glyph_id: id.0,
+                                x_advance: i32::from(
+                                    parsed.glyph_hor_advance(id).expect("an advance"),
+                                ),
+                                x_offset: 0,
+                            }
+                        })
+                        .collect()
+                },
+                |row| row.glyphs.clone(),
+            );
+        let px = pixels(points);
+        assert_eq!(
+            kept.qt_advance(px, glyphs.clone()),
+            Some(advance),
+            "{fields:?}"
+        );
+        assert_eq!(
+            qt_advance(&face.data, face.index, px, glyphs.clone()),
+            Some(advance),
+            "{fields:?}"
+        );
+        let natural_width = kept.qt_natural_width(px, 1.0, glyphs, qt_text_end(text));
+        assert_eq!(natural_width, Some(width), "{fields:?}");
+        count += 1;
+    }
+    assert_eq!(count, 32);
+    println!("KP-3 replay: Noto Sans: {count} of {count} advances as Qt");
+}
+
+/// KP-3's 2720 controls at scales 1, 1.25, 1.5 and 2, from Qt's advances and natural widths: the
+/// pen of a centred text (`QLabel`, `QPushButton`, a `QTabBar` tab) and of a `QPushButton` and a
+/// `QToolButton` with a 16 px icon 4 from the text, and that icon's first device column,
+/// `floor(icon_x × s + 0.5)`. The fixture's ranges are the pens, in whole 1/64 device px, that
+/// draw the control's very pixels: at 1 and 2, where the rule's pen falls on such a step, it lies
+/// in the range; at 1.25 and 1.5 it falls between two steps and lies in the range or less than one
+/// step below it (KP-3 drew the rule's own pen there: the control's pixels in each case).
+#[test]
+fn kp3_s_pens_and_icons_are_qt_s() {
+    let texts: std::collections::HashMap<(&str, &str, &str), (u32, u32)> = pen_lines("advance")
+        .into_iter()
+        .map(|fields| {
+            (
+                (fields[0], fields[1], fields[2]),
+                (
+                    fields[3].parse().expect("an advance"),
+                    fields[4].parse().expect("a width"),
+                ),
+            )
+        })
+        .collect();
+    let cases = pen_lines("case");
+    assert_eq!(cases.len(), 2720);
+    let number = |field: &str| -> f32 { field.parse().expect("a number") };
+    let mut misses = Vec::new();
+    for fields in &cases {
+        let scale = f64::from(number(fields[0]));
+        let (advance, natural) = texts[&(fields[2], fields[3], fields[4])];
+        let (box_x, width) = (number(fields[5]), number(fields[6]));
+        let (icon_x, pen) = match fields[1] {
+            "label" | "push_button" | "tab" => (None, qt_centred_pen_x(box_x, width, advance)),
+            "push_button_icon" => {
+                let (icon_x, pen) = qt_push_button_with_icon_x(width, 16.0, 4.0, natural, advance);
+                (Some(icon_x), pen)
+            }
+            "tool_button_icon" => {
+                let (icon_x, pen) = qt_tool_button_with_icon_x(width, 16.0, 4.0, natural);
+                (Some(icon_x), pen)
+            }
+            other => panic!("a control the fixture does not hold: {other}"),
+        };
+        let device = scale * f64::from(pen) * 64.0;
+        let (first, last) = (f64::from(number(fields[7])), f64::from(number(fields[8])));
+        let inside = if matches!(fields[0], "1" | "2") {
+            first <= device && device <= last
+        } else {
+            first - 1.0 < device && device <= last
+        };
+        if !inside {
+            misses.push(format!("{fields:?}: pen {pen}, {device} / 64 device px"));
+        }
+        if let Some(icon_x) = icon_x {
+            let column = format!("{}", (f64::from(icon_x) * scale + 0.5).floor());
+            if column != fields[9] {
+                misses.push(format!("{fields:?}: icon at {icon_x}, column {column}"));
+            }
+        }
+    }
+    assert!(
+        misses.is_empty(),
+        "{} of {}: {misses:#?}",
+        misses.len(),
+        cases.len()
+    );
+    println!(
+        "KP-3 replay: {} of {} pens and icons as Qt",
+        cases.len(),
+        cases.len()
+    );
 }

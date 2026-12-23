@@ -236,6 +236,96 @@ pub fn qt_space_advance(face: &[u8], index: u32, size_px: f32, space: u16) -> Op
     TextWidthFace::new(face, index)?.qt_space_advance(size_px, space)
 }
 
+/// The advance of a shaped text as KDE's Qt gives it, `QFontMetricsF::horizontalAdvance(text)`,
+/// in 1/64 logical px, not rounded to a pixel (KP-3): the sum [`qt_natural_width`] takes before
+/// it adds the overhang, each glyph's own advance scaled as FreeType scales it (its linear
+/// advance, cut to 1/64 px) with the shaper's adjustment; a glyph of no advance (a mark) adds
+/// nothing. The pen of a centred text stands on it ([`qt_centred_pen_x`]). It is the logical
+/// advance, the same at every device-pixel ratio (Qt reads the design metrics where it hints
+/// light or not at all), not the advance of the font at the device size; Noto Sans at 9 pt
+/// (12 px) gives "H" 569, "Ok" 1009, "Apply" 2023 and "First" 1557.
+///
+/// `glyphs` and `size_px` as for [`qt_bounding_width`]. `None` where [`qt_bounding_width`]
+/// refuses the face or the size, or would refuse a glyph of the text at a ratio other than `1`;
+/// a sum beyond `u32` or below 0.
+#[must_use]
+pub fn qt_advance(
+    face: &[u8],
+    index: u32,
+    size_px: f32,
+    glyphs: impl IntoIterator<Item = ShapedGlyph>,
+) -> Option<u32> {
+    TextWidthFace::new(face, index)?.qt_advance(size_px, glyphs)
+}
+
+/// Where KDE's Qt starts the pen of a line of text it centres across a box, in logical px:
+/// `box_x + floor((width × 64 − advance) / 2) / 64`, `box_x` and `width` the box's left edge and
+/// width in logical px, `advance` the text's logical advance in 1/64 px ([`qt_advance`])
+/// (`qt_format_text`'s `xoff`; kde-more.md K188, K325; KP-3, measured 2026-12-23 at scales 1,
+/// 1.25, 1.5 and 2, 280 of 280 at each: Noto Sans 7 to 14 pt and Hack 9 and 10 pt in a `QLabel`
+/// centred, a `QPushButton` without an icon and a `QTabBar` tab).
+///
+/// The lengths are logical: a connector multiplies the pen by the scale. It takes neither the
+/// floor in device pixels (219 of 280 at 1.25, 245 at 1.5, up to 95 px of a text differing) nor
+/// the advance of the font at the device size. The floor lies below what a pixel shows: the
+/// centre not floored, `box_x + (width − advance / 64) / 2`, draws the same pixels. A `width`
+/// that is not a number gives a pen that is not one.
+#[must_use]
+pub fn qt_centred_pen_x(box_x: f32, width: f32, advance: u32) -> f32 {
+    let offset = ((f64::from(width) * 64.0 - f64::from(advance)) / 2.0).floor() / 64.0;
+    (f64::from(box_x) + offset) as f32
+}
+
+/// Where KDE's Qt lays the icon and starts the pen of a `QPushButton` with an icon and a text,
+/// each from the button's left edge, in logical px (KP-3): the content `icon + gap + Te` wide is
+/// centred on whole pixels, `icon_x = floor((width − icon − gap − Te) / 2)`, `Te` the text's
+/// natural width `natural_width` ([`qt_natural_width`]) made even upwards, and the text is
+/// centred in the `Te` wide rect `gap` right of the icon as [`qt_centred_pen_x`] centres it:
+/// `pen = icon_x + icon + gap + floor((Te × 64 − advance) / 2) / 64`, `advance` the text's
+/// logical advance in 1/64 px ([`qt_advance`]). The pair is `(icon_x, pen)`.
+///
+/// Measured 2026-12-23 with a 16 px icon and a gap of 4, left to right, in buttons 80 to 83 and
+/// 100 wide: 200 of 200 at scales 1, 1.25, 1.5 and 2 (Noto Sans 7 to 14 pt, Hack 9 and 10 pt);
+/// other icon sizes and gaps, and right to left, not measured. The lengths are logical, as for
+/// [`qt_centred_pen_x`]; the icon lies on whole device pixels, its run starting at
+/// `floor(icon_x × s + 0.5)` at the scale `s`. Lengths that are not numbers give positions that
+/// are not.
+#[must_use]
+pub fn qt_push_button_with_icon_x(
+    width: f32,
+    icon: f32,
+    gap: f32,
+    natural_width: u32,
+    advance: u32,
+) -> (f32, f32) {
+    let text = f64::from(natural_width) + f64::from(natural_width % 2);
+    let (icon, gap) = (f64::from(icon), f64::from(gap));
+    let icon_x = ((f64::from(width) - (icon + gap + text)) / 2.0).floor();
+    let centred = ((text * 64.0 - f64::from(advance)) / 2.0).floor() / 64.0;
+    (icon_x as f32, (icon_x + icon + gap + centred) as f32)
+}
+
+/// Where KDE's Qt lays the icon and starts the pen of a `QToolButton` with its text beside its
+/// icon (`Qt::ToolButtonTextBesideIcon`, not auto-raised), each from the button's left edge, in
+/// logical px (KP-3): the content `icon + gap + natural_width` wide is centred on whole pixels,
+/// `icon_x = floor((width − icon − gap − natural_width) / 2)`, `natural_width` the text's natural
+/// width ([`qt_natural_width`]), and the pen starts `gap` right of the icon, on a whole pixel:
+/// `pen = icon_x + icon + gap`, the text not centred by its advance. The pair is `(icon_x, pen)`.
+///
+/// Measured 2026-12-23 as [`qt_push_button_with_icon_x`] was, 200 of 200 at each of the four
+/// scales, with the same bounds and the same icon on whole device pixels.
+#[must_use]
+pub fn qt_tool_button_with_icon_x(
+    width: f32,
+    icon: f32,
+    gap: f32,
+    natural_width: u32,
+) -> (f32, f32) {
+    let (icon, gap) = (f64::from(icon), f64::from(gap));
+    let icon_x = ((f64::from(width) - (icon + gap + f64::from(natural_width))) / 2.0).floor();
+    (icon_x as f32, (icon_x + icon + gap) as f32)
+}
+
 /// The text Qt shows of a label written with mnemonics, as `Qt::TextShowMnemonic` lays it out
 /// (K257): each `&` is dropped and the character after it kept, so `&&` gives `&`; a `&` at the
 /// end is dropped. The text a caller shapes for [`qt_natural_width`]; borrowed where it holds no
@@ -498,6 +588,27 @@ impl<D: AsRef<[u8]>> TextWidthFace<D> {
         text.known(space)?;
         let (own, _) = text.own(space)?;
         u32::try_from(round_pixel(text.scale.advance(own)?)?).ok()
+    }
+
+    /// The advance of a shaped text in this face as KDE's Qt gives it: [`qt_advance`]'s rule,
+    /// its arguments and its `None`s but the face's.
+    #[must_use]
+    pub fn qt_advance(
+        &self,
+        size_px: f32,
+        glyphs: impl IntoIterator<Item = ShapedGlyph>,
+    ) -> Option<u32> {
+        // the load decides how an outline is scaled, not whether it reads
+        let text = AtSize::new(self.data.as_ref(), self.index, size_px, Load::Scaled)?;
+        let mut sum = 0_i64;
+        for glyph in glyphs {
+            text.known(glyph.glyph_id)?;
+            if glyph.x_advance == 0 {
+                continue;
+            }
+            sum = sum.checked_add(text.read(glyph)?.advance)?;
+        }
+        u32::try_from(sum).ok()
     }
 
     /// Whether `glyph` is boxed as the rule boxes it where `text` is loaded: at a device-pixel

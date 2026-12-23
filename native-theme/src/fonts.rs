@@ -18,6 +18,9 @@
 //! label by, `qt_space_advance` the space's advance and `qt_strip_mnemonics`
 //! the text Qt shows of a label with mnemonics, `qt_text_end` how such a text
 //! ends and `qt_is_space` the white space Qt adds no overhang after;
+//! `qt_advance` a text's advance, on which `qt_centred_pen_x` starts the pen
+//! of a centred text, and `qt_push_button_with_icon_x` and
+//! `qt_tool_button_with_icon_x` lay a button's icon and text;
 //! `TextWidthFace` keeps a face read for them, and `qt_shaping_language` is the
 //! language Qt shapes in.
 
@@ -37,8 +40,9 @@ mod text_width;
 pub use shaping_language::qt_shaping_language;
 #[cfg(feature = "text-width")]
 pub use text_width::{
-    ShapedGlyph, TextWidthFace, qt_bounding_width, qt_is_space, qt_natural_width, qt_space_advance,
-    qt_strip_mnemonics, qt_text_end, units_per_em,
+    ShapedGlyph, TextWidthFace, qt_advance, qt_bounding_width, qt_centred_pen_x, qt_is_space,
+    qt_natural_width, qt_push_button_with_icon_x, qt_space_advance, qt_strip_mnemonics,
+    qt_text_end, qt_tool_button_with_icon_x, units_per_em,
 };
 
 /// What [`select_face`] knows about one candidate face.
