@@ -169,8 +169,12 @@ impl DialogWidget {
     /// the reading direction.
     ///
     /// - Where [`button_roles`](Self::button_roles) names every role in
-    ///   `roles`: in the order of the roles there, the buttons of one role in
-    ///   the application's order (KDE KP-P19.1, KP-P20.1). Where
+    ///   `roles`: in the order of the roles there (KDE KP-P20.1), the buttons
+    ///   of one role in the application's order, as Qt Widgets' button box
+    ///   keeps the order they were added in (KDE KP-P19.1). Kirigami's dialog
+    ///   takes its standard buttons as a set and keeps a fixed order inside a
+    ///   role (OK before Save, Close before Cancel; KDE KP-P20.1), which a
+    ///   role alone does not tell: the application gives that order. Where
     ///   [`button_order`](Self::button_order) is stated and puts the accepting
     ///   and the rejecting role the other way round, those two change places
     ///   in that order first.

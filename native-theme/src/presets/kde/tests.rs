@@ -7010,11 +7010,12 @@ fn kde_places(dialog: &DialogWidget, roles: &[DialogButtonRole]) -> Option<Vec<u
 
 /// KP-P20.1, KP-P20.4: Kirigami's dialog, every button in one block in the order Help, Reset,
 /// Yes, No, the accepting buttons, Apply, Discard, the rejecting buttons, then the application's
-/// own actions; inside one role the application's order. Each case as P20 measured it, given in
-/// another order than the row's: Ok+Cancel; Ok+Cancel+Apply (OK, Apply, Cancel); Help+Ok+Cancel;
-/// Reset+Ok+Cancel+Apply; Yes+No+Cancel; Save+Discard+Cancel; Ok+Cancel with an action (OK,
-/// Cancel, Action); Cancel+Apply+Ok+Help+Reset (Help, Reset, OK, Apply, Cancel, no group apart);
-/// Save+Ok+Cancel and Ok+Save+Cancel keep the application's order of OK and Save.
+/// own actions. Each case as P20 measured it, given in another order than the row's: Ok+Cancel;
+/// Ok+Cancel+Apply (OK, Apply, Cancel); Help+Ok+Cancel; Reset+Ok+Cancel+Apply; Yes+No+Cancel;
+/// Save+Discard+Cancel; Ok+Cancel with an action (OK, Cancel, Action); Cancel+Apply+Ok+Help+Reset
+/// (Help, Reset, OK, Apply, Cancel, no group apart). Inside one role the application's order, as
+/// Qt Widgets' button box keeps the order of adding (KP-P19.1: Save+Ok+Cancel and Ok+Save+Cancel
+/// keep theirs); Kirigami's own order there is fixed (OK before Save, KP-P20.1), not a role's.
 #[test]
 fn a_dialog_s_buttons_take_kirigami_s_places_by_role() {
     use DialogButtonRole::{Accept, Action, Apply, Destructive, Help, No, Reject, Reset, Yes};
