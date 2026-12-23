@@ -1,0 +1,351 @@
+//! `Tag` (0.8.3 spec, the gpui part, G17): a small labelled box that
+//! answers the pointer, may be checked and may be removed, drawn from
+//! `tag.container` and `tag.label`.
+
+use std::rc::Rc;
+
+use gpui::{
+    AnyElement, App, ClickEvent, ElementId, Hsla, InteractiveElement as _, IntoElement,
+    MouseButton, ParentElement as _, Pixels, RenderOnce, Role, SharedString,
+    StatefulInteractiveElement as _, StyleRefinement, Styled, Window, accesskit, div,
+    prelude::FluentBuilder as _, px,
+};
+use gpui_base::{LayoutDirection, LogicalStyledExt as _};
+use gpui_component::{IconName, Sizable as _, StyledExt as _};
+use native_theme::{PartStyle, ResolvedTheme, WidgetState};
+
+use super::button::{space_held_row, space_hold};
+use super::frame::padding_inside;
+use super::message::flat_tool;
+use super::{
+    BUTTON_ICON_SIZE, FrameParts, LabelFont, OwnTrigger, PartFrame, RingHomes, ThemeSource,
+    focus_seen,
+};
+use crate::Mapped;
+
+/// The padding a tag's theme leaves unstated, top, right, bottom, left:
+/// that of gpui-component's `Tag` at its default size, `py_1` and `px_2p5`
+/// at a rem of 16 px (`tag.rs`, `RenderOnce for Tag`).
+const PADDING: [f32; 4] = [4.0, 10.0, 4.0, 10.0];
+
+/// The space between the text and the remove button. No theme states it:
+/// KDE's, for every theme that states a tag (Kirigami's `smallSpacing`,
+/// kde-more.md K122; controls/Chip.qml at kirigami v6.33.0, `rightPadding`).
+const REMOVE_GAP: Pixels = px(4.);
+
+/// The group the label takes its hovered and pressed colours from.
+const GROUP: &str = "native-tag";
+
+/// The homes of `tag.container`'s own focus indicator.
+const RING: RingHomes = RingHomes {
+    kind: "tag.container(FOCUSED).focus.kind",
+    stroke: "tag.container(FOCUSED).focus.stroke.color",
+    inner_stroke: "tag.container(FOCUSED).focus.inner_stroke.color",
+    corners: "tag.container(FOCUSED).focus.corners",
+    offset: "tag.container(FOCUSED).focus.offset",
+};
+
+type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+
+/// What a tag paints at a state, from `TagWidget`.
+struct Look {
+    parts: FrameParts,
+    /// The box at rest, whose sizes hold in every state.
+    rest: PartStyle,
+    /// The text's colour at the state, hovered and pressed.
+    colours: [Hsla; 3],
+    font: LabelFont,
+    /// `icons.sizes.small`, the remove button's icon's.
+    icon: Option<Pixels>,
+}
+
+impl Look {
+    /// The look at `state`; `held` while a key holds the tag down.
+    fn of(r: &ResolvedTheme, state: WidgetState, held: bool) -> Mapped<Self> {
+        let part = |s: WidgetState| r.tag.container(s);
+        let parts = if held {
+            FrameParts::held(state, part)
+        } else {
+            FrameParts::pointed(state, part)
+        };
+        PartFrame::answering("look", &parts, "tag.container")?;
+        let colour = |s: WidgetState| crate::text_color(&r.tag.label(state | s), "tag.label.color");
+        let pressed = colour(if held {
+            WidgetState::PRESSED
+        } else {
+            WidgetState::HOVER | WidgetState::PRESSED
+        })?;
+        Ok(Self {
+            parts,
+            rest: part(WidgetState::NONE),
+            colours: if held {
+                [pressed; 3]
+            } else {
+                [
+                    colour(WidgetState::NONE)?,
+                    colour(WidgetState::HOVER)?,
+                    pressed,
+                ]
+            },
+            font: LabelFont::of(
+                &r.tag.label(WidgetState::NONE),
+                r.typography.line_height_multiplier,
+                "tag.label",
+            )?,
+            icon: r.icons.sizes.small.and_then(super::length),
+        })
+    }
+}
+
+/// A tag, as a filter's chip: `tag.container` at rest, hovered and pressed
+/// in a [`PartFrame`], at CHECKED while [`selected`](Self::selected), with
+/// its text in `tag.label`. Pressed wins over checked, and checked over
+/// hovered, as the theme's rules say.
+///
+/// On gpui-base's `Button`: with an [`on_click`](Self::on_click) it is a Tab
+/// stop that a click, Enter and Space press; Space holds it down and acts
+/// at its release. With [`on_remove`](Self::on_remove) it ends in a flat
+/// button that takes it away, which presses nothing but itself. Its size is
+/// the resting tag's in every state; where its place is narrower than its
+/// text, the text ends in an ellipsis. Without an `on_click` a screen reader
+/// is told its text, not a button.
+///
+/// gpui-component's `Tag` answers no pointer; `geometry::tag` gives it this
+/// one's resting look. Without a native theme, and where the theme leaves
+/// the tag unstated, this is gpui-component's `Tag`, in its primary look
+/// while selected.
+pub struct Tag {
+    id: ElementId,
+    label: SharedString,
+    selected: Option<bool>,
+    on_click: Option<ClickHandler>,
+    on_remove: Option<ClickHandler>,
+    style: StyleRefinement,
+}
+
+impl Tag {
+    /// A tag named `id`, saying `label`.
+    #[must_use]
+    pub fn new(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            label: label.into(),
+            selected: None,
+            on_click: None,
+            on_remove: None,
+            style: StyleRefinement::default(),
+        }
+    }
+
+    /// Whether it is checked; a screen reader is told either way.
+    #[must_use]
+    pub fn selected(mut self, selected: bool) -> Self {
+        self.selected = Some(selected);
+        self
+    }
+
+    /// What a press does.
+    #[must_use]
+    pub fn on_click(mut self, f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
+        self.on_click = Some(Rc::new(f));
+        self
+    }
+
+    /// Adds a remove button and what a press of it does.
+    #[must_use]
+    pub fn on_remove(mut self, f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
+        self.on_remove = Some(Rc::new(f));
+        self
+    }
+
+    fn fallback(self) -> AnyElement {
+        use gpui_component::button::{Button as Upstream, ButtonVariants as _};
+        let tag = if self.selected == Some(true) {
+            gpui_component::tag::Tag::primary()
+        } else {
+            gpui_component::tag::Tag::secondary()
+        };
+        let id = self.id.clone();
+        let tag = tag
+            .refine_style(&self.style)
+            .child(self.label.clone())
+            .when_some(self.on_remove, |tag, f| {
+                tag.child(
+                    Upstream::new((id, "remove"))
+                        .ghost()
+                        .xsmall()
+                        .icon(IconName::Close)
+                        .accessibility_label("Remove")
+                        .on_click(move |event, window, cx| {
+                            cx.stop_propagation();
+                            f(event, window, cx);
+                        }),
+                )
+            });
+        match self.on_click {
+            None => tag.into_any_element(),
+            Some(f) => gpui_base::Button::new(self.id)
+                .accessibility_label(self.label)
+                .when_some(self.selected, |button, on| button.aria_toggled(toggled(on)))
+                .on_click(move |event, window, cx| f(event, window, cx))
+                .child(tag)
+                .into_any_element(),
+        }
+    }
+}
+
+/// What a screen reader is told of a tag that is `on` or off.
+fn toggled(on: bool) -> accesskit::Toggled {
+    if on {
+        accesskit::Toggled::True
+    } else {
+        accesskit::Toggled::False
+    }
+}
+
+impl Styled for Tag {
+    fn style(&mut self) -> &mut StyleRefinement {
+        &mut self.style
+    }
+}
+
+impl RenderOnce for Tag {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let focus = window
+            .use_keyed_state((self.id.clone(), "focus"), cx, |_, cx| cx.focus_handle())
+            .read(cx)
+            .clone();
+        let pressable = self.on_click.is_some();
+        let focused = pressable && focus.is_focused(window);
+        let seen = focus_seen((self.id.clone(), "focus-visible"), focused, window, cx);
+        let (hold, held) = space_hold((self.id.clone(), "space"), focused, true, window, cx);
+        let checked = if self.selected == Some(true) {
+            WidgetState::CHECKED
+        } else {
+            WidgetState::NONE
+        };
+        let theme = ThemeSource::of(cx);
+        let look = theme.and_then(|t| {
+            t.look(|r| {
+                let shown = seen.map_or(WidgetState::NONE, |by_key| {
+                    super::shown_focus(
+                        r,
+                        by_key,
+                        OwnTrigger::KeyboardOnly,
+                        |r, s| r.tag.container(s | checked),
+                        RING,
+                    )
+                });
+                Look::of(r, checked | shown, held)
+            })
+        });
+        let ring = seen.and_then(|by_key| {
+            theme?.ring(
+                by_key,
+                OwnTrigger::KeyboardOnly,
+                |r, s| r.tag.container(s | checked),
+                RING,
+            )
+        });
+        let Some(look) = look else {
+            return self.fallback();
+        };
+        let Ok(frame) =
+            PartFrame::answering((self.id.clone(), "box"), &look.parts, "tag.container")
+        else {
+            return self.fallback();
+        };
+        let [top, right, bottom, left] = padding_inside(&look.rest, PADDING, "tag.container");
+        let rtl = LayoutDirection::global(cx).is_rtl();
+        let size = look.font.size;
+        let line = look
+            .font
+            .line_height
+            .to_pixels(size.into(), window.rem_size());
+        let high = px(top + bottom + f32::from(line));
+        let removable = self.on_remove.is_some();
+        let remove = self.on_remove.map(|f| {
+            let icon = look
+                .icon
+                .unwrap_or_else(|| BUTTON_ICON_SIZE.to_pixels(window.rem_size()));
+            let id = (self.id.clone(), "remove").into();
+            let button = flat_tool(id, "edit-delete-remove", icon, window, cx)
+                .accessibility_label("Remove")
+                .min_h(px(0.))
+                .size_full()
+                .on_click(move |event, window, cx| f(event, window, cx));
+            div()
+                .flex_none()
+                .size(high)
+                // A press on it is none on the tag round it.
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .child(button)
+        });
+        let end = if remove.is_some() {
+            REMOVE_GAP
+        } else {
+            px(if rtl { left } else { right })
+        };
+        let start = px(if rtl { right } else { left });
+        let [rest, hovered, pressed] = look.colours;
+        let label = look
+            .font
+            .text()
+            .id("label")
+            .debug_selector({
+                let id = self.id.clone();
+                move || format!("{id}-label")
+            })
+            .flex_1()
+            .min_w_0()
+            .truncate()
+            .text_center()
+            .pt(px(top))
+            .pb(px(bottom))
+            .map(|label| {
+                if rtl {
+                    label.pr(start).pl(end)
+                } else {
+                    label.pl(start).pr(end)
+                }
+            })
+            .text_color(rest)
+            .group_hover(GROUP, move |s| s.text_color(hovered))
+            .group_active(GROUP, move |s| s.text_color(pressed))
+            .child(self.label.clone());
+        let frame = frame
+            .flex_grow(1.)
+            .min_w_0()
+            .flex_row_dir(cx)
+            .items_center()
+            .when_some(crate::radius_of(&look.rest), |frame, radius| {
+                frame.rounded(px(radius.max(0.0)))
+            })
+            .child(label)
+            .children(remove);
+        let frame = match ring {
+            Some(ring) => ring.draw(frame, window),
+            None => frame,
+        };
+        let id = self.id.clone();
+        let base = gpui_base::Button::new(self.id)
+            .track_focus(&focus)
+            .focusable(pressable)
+            .when(!pressable, |base| {
+                base.role(if removable { Role::Group } else { Role::Label })
+            })
+            .accessibility_label(self.label)
+            .when_some(self.selected, |base, on| base.aria_toggled(toggled(on)))
+            .when_some(self.on_click, |base, f| {
+                base.on_click(move |event, window, cx| f(event, window, cx))
+            });
+        space_held_row(base, &hold, &focus)
+            .group(GROUP)
+            .min_w_0()
+            .max_w_full()
+            .debug_selector(move || format!("{id}"))
+            .child(frame)
+            .refine_style(&self.style)
+            .into_any_element()
+    }
+}

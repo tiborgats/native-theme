@@ -11,6 +11,10 @@ members = [
     "tools/showcase-support",
 ]
 resolver = "3"
+# The patched copy of gpui_platform_web (zed-industries/gpui issue #565, fixed by
+# PR #567, not yet released) is a path crate, not a member; it goes when a
+# gpui-kit release depends on a fixed gpui_platform_web (tools/vendored/gpui_platform_web/README.md).
+exclude = ["tools/vendored"]
 
 [workspace.package]
 version = "0.8.2"
@@ -32,3 +36,12 @@ opt-level = 2
 
 [profile.dev]
 opt-level = 1
+
+# gpui_platform_web 0.3.0 pins unicode-properties =0.1.3, which egui 0.38's
+# epaint (^0.1.5) cannot share a lock with: zed-industries/gpui issue #565,
+# fixed by PR #567 and not yet released. The copy differs from the crates.io
+# package in that one requirement. The published gpui connector is uploaded
+# without this patch (scripts/publish_gpui_alone.sh). It goes when a gpui-kit
+# release depends on a fixed gpui_platform_web.
+[patch.crates-io]
+gpui_platform_web = { path = "tools/vendored/gpui_platform_web" }

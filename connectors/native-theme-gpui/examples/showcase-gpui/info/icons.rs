@@ -25,7 +25,7 @@ fn name_label(info: WidgetInfo, t: &Theme) -> WidgetInfo {
         "name",
         "foreground",
         t.foreground,
-        "gpui-component/label.rs:246",
+        "gpui-component/label.rs:244",
     ))
 }
 
@@ -34,7 +34,7 @@ fn drawn(info: WidgetInfo, t: &Theme, set: &str, drawn: IconDrawn, fg: Hsla) -> 
     match drawn {
         IconDrawn::Builtin => info
             // No colour of its own: the Icon takes the text colour it
-            // inherits (icon.rs:214, :264), which the showcase sets on its
+            // inherits (icon.rs:253, :303), which the showcase sets on its
             // window.
             .color(claim(
                 "icon, inherited foreground",
@@ -46,7 +46,7 @@ fn drawn(info: WidgetInfo, t: &Theme, set: &str, drawn: IconDrawn, fg: Hsla) -> 
                 "color",
                 "the inherited text colour unless text_color() sets one (icon.rs, Icon::into_svg)",
             )
-            .not_themeable("SVG shapes", "106 in gpui_component::IconName, a compatibility subset: gpui_kit_assets::IconName carries the whole Lucide catalogue (icon.rs, component_icon_names)")
+            .not_themeable("SVG shapes", "107 in gpui_component::IconName, a compatibility subset: gpui_kit_assets::IconName carries the whole Lucide catalogue (icon.rs, component_icon_names)")
             .instance(
                 "size",
                 "Medium: size_4, a rem (icon.rs, Icon::into_svg)",
@@ -113,6 +113,37 @@ fn cell_spacing(t: &Theme) -> String {
         super::rems_text(crate::demo::ICON_CELL_PADDING, t),
         super::rems_text(crate::demo::ICON_CELL_GAP, t)
     )
+}
+
+/// The row of the alerts' four icons drawn by the connector's
+/// `WidgetIcons::icon` at 16, 22 and 32 px (0.8.3 spec, the gpui part, G11:
+/// L46, L48, 493), in the installed theme's icons.
+#[cfg(feature = "svg-rasterize")]
+pub fn widget_icon_row(t: &Theme) -> WidgetInfo {
+    WidgetInfo::new("WidgetIcon")
+        .variant("Info, CircleCheck, TriangleAlert, CircleX at 16, 22 and 32 px")
+        .color(claim(
+            "a mask's colour",
+            "foreground",
+            t.foreground,
+            "gpui-component/root.rs:994",
+        ))
+        .config(
+            "set",
+            "icons.set and icons.theme of the installed theme, as the widget icons are told them (native-theme-gpui/icons/widget.rs, ThemeIcons::from)",
+        )
+        .config(
+            "colours",
+            "a freedesktop icon's current-color-scheme style sheet in colors.window.foreground, colors.window.background, colors.selection.background, colors.selection.foreground, colors.accent.fill, colors.success.standalone, colors.warning.standalone and colors.error.standalone (native-theme/icons.rs, IconColors::from_theme), where the icon theme follows the colour scheme",
+        )
+        .instance(
+            "lookup",
+            "each name looked up at the size it is drawn at, logical, in one colour first and its -symbolic form first: a mask in the text colour; else any icon the set has, rasterized at the size times the window's scale, in its own colours; a raster file on a scaled display looked up again at the device size (native-theme-gpui/icons/widget.rs, WidgetIcons::icon)",
+        )
+        .not_themeable(
+            "sizes",
+            "16, 22 and 32 px: the sizes Breeze's status icons are drawn at, the showcase's choice for the row",
+        )
 }
 
 /// A cell of the Native Theme Icons grid: native-theme's icon for `role` in
@@ -235,7 +266,7 @@ pub fn animated_icon(
         AnimatedKind::Spin { duration_ms } => info
             .variant(format!("{set}, spin"))
             // An SVG element paints every shape in its text colour
-            // (gpui-pre/elements/svg.rs, Svg::paint), which the showcase
+            // (gpui/elements/svg.rs, Svg::paint), which the showcase
             // sets to foreground.
             .color(claim("icon", "foreground", t.foreground, "showcase"))
             .not_themeable(
@@ -245,7 +276,7 @@ pub fn animated_icon(
             .instance(
                 "animation",
                 if reduce_motion {
-                    "none: reduced motion is on, so the icon stands still at its start angle and no frames are drawn for it (native-theme-gpui/icons.rs, with_spin_animation; gpui-pre/elements/animation.rs, AnimationExt)".to_string()
+                    "none: reduced motion is on, so the icon stands still at its start angle and no frames are drawn for it (native-theme-gpui/icons.rs, with_spin_animation; gpui/elements/animation.rs, AnimationExt)".to_string()
                 } else {
                     format!("a full turn every {duration_ms}ms (native-theme-gpui/icons.rs, with_spin_animation); under reduced motion it stands still at its start angle")
                 },
@@ -376,8 +407,8 @@ pub fn icon_size(
     let info = name_label(WidgetInfo::new("Icon").variant(format!("{name} size")), t);
     let info = match drawn {
         ChromeIcon::Builtin(_) | ChromeIcon::Loaded(..) => info
-            // An Icon takes the text colour it inherits (icon.rs:214,
-            // :264), which the showcase sets on its window.
+            // An Icon takes the text colour it inherits (icon.rs:253,
+            // :303), which the showcase sets on its window.
             .color(claim(
                 "icon, inherited foreground",
                 "foreground",

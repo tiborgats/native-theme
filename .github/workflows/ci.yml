@@ -52,15 +52,18 @@ jobs:
       - name: Clippy (gpui connector, gpui-fast, native, watch)
         if: matrix.package == 'native-theme-gpui'
         run: cargo clippy -p native-theme-gpui --all-targets --features gpui-fast,native,watch
-      - name: Clippy (gpui connector, gpui-pre alone)
+      - name: Clippy (gpui connector, official GPUI alone)
         if: matrix.package == 'native-theme-gpui'
         run: cargo clippy -p native-theme-gpui --all-targets --no-default-features --features gpui-pre
+      - name: Clippy (gpui connector, default features but widgets)
+        if: matrix.package == 'native-theme-gpui'
+        run: cargo clippy -p native-theme-gpui --all-targets --no-default-features --features gpui-pre,material-icons,lucide-icons,system-icons,svg-rasterize,system-fonts
       - name: Clippy (iced connector, iced_aw, watch, native)
         if: matrix.package == 'native-theme-iced'
         run: cargo clippy -p native-theme-iced --all-targets --features iced_aw,watch,native
       - name: Clippy (iced connector, the showcase's required features)
         if: matrix.package == 'native-theme-iced'
-        run: cargo clippy -p native-theme-iced --all-targets --no-default-features --features widgets,spinner,system-fonts,advanced-shaping
+        run: cargo clippy -p native-theme-iced --all-targets --no-default-features --features widgets,spinner,system-fonts,advanced-shaping,iced_aw
       - name: Clippy (egui connector, all features)
         if: matrix.package == 'native-theme-egui'
         run: cargo clippy -p native-theme-egui --all-targets --all-features
@@ -132,12 +135,12 @@ jobs:
       - name: Strict panic lints (iced showcase)
         if: matrix.package == 'native-theme-iced'
         run: bash scripts/check_strict_panic.sh -p native-theme-iced --example showcase-iced --features iced_aw,watch,native
-      # The showcase's default build, whose code without iced_aw (the Basic
-      # page's tab strip and number field drawn of iced's own widgets) the
-      # run above never compiles.
-      - name: Strict panic lints (iced showcase, default features)
+      # The showcase's default build with iced_aw, which it requires (its
+      # window menus are `widgets::menu`), whose code without watch and
+      # native the run above never compiles.
+      - name: Strict panic lints (iced showcase, default features, iced_aw)
         if: matrix.package == 'native-theme-iced'
-        run: bash scripts/check_strict_panic.sh -p native-theme-iced --example showcase-iced
+        run: bash scripts/check_strict_panic.sh -p native-theme-iced --example showcase-iced --features iced_aw
       # The showcase's macOS and Windows code (its window capture through the
       # shared crate, the system icon sets, and on macOS the system menu bar),
       # which a Linux run never compiles, under the strict panic lints; with
@@ -150,7 +153,7 @@ jobs:
           for target in x86_64-apple-darwin x86_64-pc-windows-msvc; do
             bash scripts/check_strict_panic.sh --target "$target" -p native-theme-iced --example showcase-iced --features iced_aw
           done
-      # One step per core, so a gpui-pre failure does not hide the GPUI Fast run.
+      # One step per core, so an official GPUI failure does not hide the GPUI Fast run.
       - name: Strict panic lints (gpui connector, native, watch)
         if: matrix.package == 'native-theme-gpui'
         run: bash scripts/check_strict_panic.sh -p native-theme-gpui --lib --features native,watch
@@ -329,7 +332,15 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev libfontconfig1-dev libfreetype-dev
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+      # The runner has no GPU adapter: NT_NO_GPU=1 skips the tests that need
+      # one, the gpui connector's that read a frame back from its headless
+      # renderer (docs/todo_v0.8.3_kde-spec-gpui.md, G1's tests) and the iced
+      # connector's that compares wgpu's pixels with tiny-skia's, and says
+      # why; without it a missing adapter fails them, as on a developer's
+      # machine and in scripts/check_release.sh, which never sets it.
       - run: cargo test -p ${{ matrix.package }}
+        env:
+          NT_NO_GPU: ${{ (matrix.package == 'native-theme-gpui' || matrix.package == 'native-theme-iced') && '1' || '' }}
       # The connector's other two supported configurations, gated by
       # scripts/check_release.sh as well so a release cannot pass on one CI never ran.
       - name: Test the iced connector's other configurations
@@ -337,6 +348,19 @@ jobs:
         run: |
           cargo test -p native-theme-iced --no-default-features
           cargo test -p native-theme-iced --features iced_aw,watch,native
+          cargo test -p native-theme-iced --features iced_aw --example showcase-iced
+        env:
+          NT_NO_GPU: "1"
+      # The showcase requires iced_aw: the runs above without it leave its
+      # tests out unasked, so the one with it is held to listing them; where
+      # it lists none, cargo's own output says why.
+      - name: The iced showcase lists its tests
+        if: matrix.package == 'native-theme-iced'
+        run: |
+          out=$(cargo test -p native-theme-iced --features iced_aw,watch,native --example showcase-iced -- --list 2>&1) || true
+          listed=$(printf '%s\n' "$out" | grep -c ': test$' || true)
+          echo "$listed showcase tests listed"
+          if [ "$listed" -eq 0 ]; then printf '%s\n' "$out"; exit 1; fi
       # The connector's other two supported configurations (spec §11), gated by
       # scripts/check_release.sh as well so a release cannot pass on one CI never ran.
       - name: Test the egui connector's other configurations
@@ -352,20 +376,38 @@ jobs:
           cargo test -p native-theme-egui-widgets --all-features
       # Without `svg-rasterize` the gpui connector hands gpui the SVG itself;
       # the tests for that path compile only without the default features,
-      # so they run with no feature but the engine, `gpui-pre`.
-      - name: Test the gpui connector with gpui-pre alone
+      # so they run with no feature but the engine's, `gpui-pre` (official GPUI).
+      - name: Test the gpui connector with official GPUI alone
         if: matrix.package == 'native-theme-gpui'
         run: cargo test -p native-theme-gpui --lib --no-default-features --features gpui-pre
+      # The default features but `widgets`: the showcase draws its menus itself
+      # there, and no other leg tests that code.
+      - name: Test the gpui connector with the default features but widgets
+        if: matrix.package == 'native-theme-gpui'
+        run: cargo test -p native-theme-gpui --all-targets --no-default-features --features gpui-pre,material-icons,lucide-icons,system-icons,svg-rasterize,system-fonts
+        env:
+          NT_NO_GPU: "1"
       # `on_theme_change`'s tests and the showcase's `watch` code; the tests
       # start no OS watcher.
       - name: Test the gpui connector with native and watch
         if: matrix.package == 'native-theme-gpui'
         run: cargo test -p native-theme-gpui --features native,watch
+        env:
+          NT_NO_GPU: "1"
       # On GPUI Fast, with native and watch. Doctests excluded: each is a
-      # crate of its own that names gpui-pre as `gpui`, not GPUI through gpui-kit.
+      # crate of its own that names official GPUI as `gpui`, not GPUI through gpui-kit.
       - name: Test the gpui connector on GPUI Fast
         if: matrix.package == 'native-theme-gpui'
         run: cargo test -p native-theme-gpui --features gpui-fast,native,watch --all-targets
+        env:
+          NT_NO_GPU: "1"
+      # The showcase's tests that read painted glyphs, which GPUI Fast alone
+      # gives, of the menus and the table it draws without `widgets`.
+      - name: Test the gpui showcase on GPUI Fast with the default features but widgets
+        if: matrix.package == 'native-theme-gpui'
+        run: cargo test -p native-theme-gpui --example showcase-gpui --no-default-features --features gpui-fast,material-icons,lucide-icons,system-icons,svg-rasterize,system-fonts
+        env:
+          NT_NO_GPU: "1"
       # Reads the toolkits' sources through `cargo metadata` and fails when an
       # upstream release adds a widget that no showcase renders or
       # docs/showcase-exceptions.toml excepts. Runs here because this leg already

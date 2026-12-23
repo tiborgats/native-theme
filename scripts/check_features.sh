@@ -27,13 +27,13 @@
 # switching the engine; and the GPUI Fast-only form's tree, `cargo tree -p
 # native-theme-gpui --no-default-features --features gpui-fast -e normal` on
 # Linux, macOS (x86_64 and aarch64) and Windows together, which must hold
-# none of upstream GPUI's engine crates (GPUI_PRE_ENGINE_CRATES; the helper
-# crates such as gpui-pre-util and gpui-pre-sum-tree stay, GPUI Fast depends
-# on them). The claim is made for those three platforms: `--target all`
-# joins every target's conditions and shows gpui-pre through
-# gpui-fast-platform's iOS dependency, a path the connector's tree has on no
-# single target, and an iOS application that brings GPUI Fast's platform
-# crate itself still builds gpui-pre through it.
+# none of the default engine's crates (GPUI_PRE_ENGINE_CRATES: the crates of
+# official GPUI 0.3.0 the default tree holds and the GPUI Fast-only tree does
+# not, by `cargo tree` on those targets; the helper crates such as gpui_util,
+# gpui_sum_tree and gpui-pre-macros stay, GPUI Fast and gpui-kit depend on
+# them). The claim is made for those three platforms. (`--target all` holds
+# none of them either since GPUI Fast 0.1.23, whose iOS platform crate is its
+# own, gpui-fast-ios; measured 2026-12-15.)
 #
 #   scripts/check_features.sh
 #
@@ -80,11 +80,11 @@ engine_feature() {
     esac
 }
 
-# Upstream GPUI's engine crates, none of which the GPUI Fast-only form of
-# native-theme-gpui may depend on (see the header), and the targets its tree
-# is read on.
-GPUI_PRE_ENGINE_CRATES=(gpui-pre gpui-pre-platform gpui-pre-linux gpui-pre-macos gpui-pre-windows
-    gpui-pre-wgpu gpui-pre-scheduler)
+# The default engine's crates (official GPUI 0.3.0), none of which the GPUI
+# Fast-only form of native-theme-gpui may depend on (see the header), and the
+# targets its tree is read on.
+GPUI_PRE_ENGINE_CRATES=(gpui gpui-macros gpui_platform gpui_platform_apple gpui_platform_linux
+    gpui_platform_macos gpui_platform_windows gpui_renderer_d3d11 gpui_renderer_wgpu gpui_scheduler)
 GPUI_FAST_ONLY_TARGETS=(x86_64-unknown-linux-gnu x86_64-apple-darwin aarch64-apple-darwin
     x86_64-pc-windows-msvc)
 
@@ -118,7 +118,7 @@ check() {
 # The GPUI Fast-only form's tree (see the header): fails where it lists one
 # of GPUI_PRE_ENGINE_CRATES or cannot be read.
 gpui_fast_only_tree() {
-    local label="GPUI Fast alone: no gpui-pre engine crate in the tree"
+    local label="GPUI Fast alone: no default engine crate in the tree"
     local tree status=0 found
     local -a target_flags=()
     local target

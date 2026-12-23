@@ -1,0 +1,372 @@
+//! [`TextLine`]: one line of text in a text style of the theme, on the pixel
+//! row the platform puts it on; [`TextLines`], a tooltip's text, which may
+//! take several.
+
+use iced_core::layout::{self, Layout};
+use iced_core::text::paragraph;
+use iced_core::widget::{Operation, Tree, tree};
+use iced_core::{
+    Color, Element, Font, Length, Pixels, Point, Rectangle, Size, Theme, Widget, alignment, mouse,
+    renderer, text,
+};
+use native_theme::{ResolvedTheme, TextStyle};
+
+use super::baseline::{Baseline, NOISE, line_top, paragraph_top};
+use super::drop_down::text_size;
+use super::row::Label;
+use super::{state_mut, state_of};
+use crate::opacity::ink;
+use crate::scale;
+
+/// One line of text in a text style of the theme: the label of a button, a
+/// tab, a segment, a row or a table's header.
+///
+/// ```rust,ignore
+/// use native_theme_iced::widgets::{Button, ButtonKind, TextLine};
+///
+/// let label = resolved.button.label(WidgetState::NONE);
+/// Button::new(&resolved, ButtonKind::Plain, TextLine::new(&resolved, &label, "Save"))?
+/// ```
+///
+/// Its size, line height and font are the style's, each the style leaves
+/// unstated the renderer's own, the line height then
+/// `typography.line_height_multiplier`; without the `system-fonts` feature
+/// the font is the renderer's. Under [`super::window_scale`] its baseline
+/// falls on the row the platform rounds it to, where the style states
+/// `centre_baseline`: `floor(scale x (middle + centre_baseline) + 0.5)`,
+/// `middle` the middle of its box. iced's own `text` cuts where the platform
+/// rounds, so under KDE it stands one pixel higher at some sizes. Elsewhere
+/// the line is centred as iced centres its own.
+///
+/// It is drawn in the text colour round it, so a button's, a tab's or a
+/// row's label takes the colour of each state, unless [`Self::color`] sets
+/// one. Where it is wider than its room it ends in "…", as the platforms
+/// shorten a label, where iced's `text` takes a second line. An operation
+/// reads its whole text, as it reads iced's.
+///
+/// Requires the `widgets` feature (on by default).
+#[derive(Clone, Debug, PartialEq)]
+pub struct TextLine<'a> {
+    content: text::Fragment<'a>,
+    size: Option<f32>,
+    line: text::LineHeight,
+    /// What lies between two lines of a [`TextLines`], where stated.
+    gap: Option<f32>,
+    font: Option<Font>,
+    color: Option<Color>,
+    baseline: Option<Baseline>,
+}
+
+impl<'a> TextLine<'a> {
+    /// `content` in `style`, a text style of the theme `r`.
+    pub fn new(r: &ResolvedTheme, style: &TextStyle, content: impl text::IntoFragment<'a>) -> Self {
+        Self {
+            content: content.into_fragment(),
+            size: text_size(style),
+            line: match crate::stated_line(style) {
+                Some(line) => text::LineHeight::Absolute(line.into()),
+                None => text::LineHeight::Relative(r.typography.line_height_multiplier),
+            },
+            gap: style.line_gap.filter(|gap| gap.is_finite()),
+            #[cfg(feature = "system-fonts")]
+            font: crate::font(style).ok(),
+            #[cfg(not(feature = "system-fonts"))]
+            font: None,
+            color: None,
+            baseline: Baseline::of(style),
+        }
+    }
+
+    /// The text's colour in place of the one round it: a style's own where
+    /// it is [`crate::text_color_of`]'s.
+    #[must_use]
+    pub fn color(self, color: impl Into<Color>) -> Self {
+        self.color_maybe(Some(color))
+    }
+
+    /// [`Self::color`] where there is one, the colour round the text where
+    /// there is none.
+    #[must_use]
+    pub fn color_maybe(mut self, color: Option<impl Into<Color>>) -> Self {
+        self.color = color.map(Into::into);
+        self
+    }
+
+    /// `content` in the style of this one.
+    pub(crate) fn with_content(&self, content: impl text::IntoFragment<'a>) -> Self {
+        Self {
+            content: content.into_fragment(),
+            ..*self
+        }
+    }
+
+    /// This line's text in `style`, in no colour of its own.
+    pub(crate) fn styled(&self, r: &ResolvedTheme, style: &TextStyle) -> Self {
+        Self::new(r, style, self.content.clone())
+    }
+
+    /// How wide and high this line is where nothing cuts it.
+    pub(crate) fn whole_size<Renderer: text::Renderer<Font = Font>>(
+        &self,
+        renderer: &Renderer,
+    ) -> Size {
+        self.size_of(&self.content, renderer)
+    }
+
+    /// `content` as this line is laid.
+    fn line_of<'b, Renderer: text::Renderer<Font = Font>>(
+        &self,
+        content: &'b str,
+        renderer: &Renderer,
+    ) -> text::Text<&'b str, Font> {
+        text::Text {
+            content,
+            bounds: Size::INFINITE,
+            size: match self.size {
+                Some(size) => Pixels(size),
+                None => renderer.default_size(),
+            },
+            line_height: self.line,
+            font: self.font.unwrap_or_else(|| renderer.default_font()),
+            align_x: text::Alignment::Default,
+            align_y: alignment::Vertical::Top,
+            shaping: text::Shaping::Advanced,
+            wrapping: text::Wrapping::None,
+        }
+    }
+
+    /// How wide and high `content` is as this line is laid.
+    pub(crate) fn size_of<Renderer: text::Renderer<Font = Font>>(
+        &self,
+        content: &str,
+        renderer: &Renderer,
+    ) -> Size {
+        let line = self.line_of(content, renderer);
+        text::Paragraph::min_bounds(&<Renderer::Paragraph as text::Paragraph>::with_text(line))
+    }
+
+    /// The colour it is drawn in where the text round it is drawn in
+    /// `around`.
+    fn ink(&self, around: Color) -> Color {
+        self.color.map_or(around, ink)
+    }
+}
+
+impl<Message, Renderer> Widget<Message, Theme, Renderer> for TextLine<'_>
+where
+    Renderer: text::Renderer<Font = Font>,
+{
+    fn tag(&self) -> tree::Tag {
+        tree::Tag::of::<Label<Renderer::Paragraph>>()
+    }
+
+    fn state(&self) -> tree::State {
+        tree::State::new(Label::<Renderer::Paragraph>::default())
+    }
+
+    fn size(&self) -> Size<Length> {
+        Size::new(Length::Shrink, Length::Shrink)
+    }
+
+    fn layout(
+        &mut self,
+        tree: &mut Tree,
+        renderer: &Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        let Some(label) = state_mut::<Label<Renderer::Paragraph>>(tree) else {
+            return layout::Node::new(Size::ZERO);
+        };
+        let room = limits.max().width + NOISE;
+        let _ = label.update(self.line_of(&self.content, renderer), room);
+        let text = text::Paragraph::min_bounds(label.paragraph());
+        layout::Node::new(limits.resolve(Length::Shrink, Length::Shrink, text))
+    }
+
+    fn operate(
+        &mut self,
+        _tree: &mut Tree,
+        layout: Layout<'_>,
+        _renderer: &Renderer,
+        operation: &mut dyn Operation,
+    ) {
+        operation.text(None, layout.bounds(), &self.content);
+    }
+
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut Renderer,
+        _theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        _cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        let Some(label) = state_of::<Label<Renderer::Paragraph>>(tree) else {
+            return;
+        };
+        let bounds = layout.bounds();
+        let paragraph = label.paragraph();
+        // Where not even "…" fits its room, the room cuts it.
+        let view = if text::Paragraph::min_width(paragraph) > bounds.width + NOISE {
+            bounds.intersection(viewport)
+        } else {
+            Some(*viewport)
+        };
+        if let Some(view) = view {
+            let line = text::Paragraph::min_bounds(paragraph).height;
+            let top = line_top(self.baseline, bounds.center_y(), line);
+            let color = self.ink(style.text_color);
+            renderer.fill_paragraph(paragraph, Point::new(bounds.x, top), color, view);
+        }
+    }
+}
+
+impl<'a, Message, Renderer> From<TextLine<'a>> for Element<'a, Message, Theme, Renderer>
+where
+    Message: 'a,
+    Renderer: text::Renderer<Font = Font> + 'a,
+{
+    fn from(line: TextLine<'a>) -> Self {
+        Element::new(line)
+    }
+}
+
+/// A text in the style of the [`TextLine`] it holds on as many lines as its
+/// own line breaks and its room make, as iced's `text` breaks it, each line
+/// on the row the platform puts it on, the style's `line_gap` between two:
+/// `n` lines are `n * line_height + (n - 1) * line_gap` high.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct TextLines<'a>(pub(crate) TextLine<'a>);
+
+impl TextLines<'_> {
+    /// What lies between two lines of a text of `size`, negative where they
+    /// overlap; nothing where that left them no height.
+    fn gap(&self, size: Pixels) -> f32 {
+        let line = self.0.line.to_absolute(size).0;
+        (self.0.gap.filter(|gap| line + gap > 0.0)).unwrap_or_default()
+    }
+}
+
+impl<Message, Renderer> Widget<Message, Theme, Renderer> for TextLines<'_>
+where
+    Renderer: text::Renderer<Font = Font>,
+{
+    fn tag(&self) -> tree::Tag {
+        tree::Tag::of::<paragraph::Plain<Renderer::Paragraph>>()
+    }
+
+    fn state(&self) -> tree::State {
+        tree::State::new(paragraph::Plain::<Renderer::Paragraph>::default())
+    }
+
+    fn size(&self) -> Size<Length> {
+        Size::new(Length::Shrink, Length::Shrink)
+    }
+
+    fn layout(
+        &mut self,
+        tree: &mut Tree,
+        renderer: &Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        let Some(shaped) = state_mut::<paragraph::Plain<Renderer::Paragraph>>(tree) else {
+            return layout::Node::new(Size::ZERO);
+        };
+        let line = self.0.line_of(&self.0.content, renderer);
+        let gap = self.gap(line.size);
+        // The gap is laid in each line's own height and is none after the
+        // last.
+        let pitch = line.line_height.to_absolute(line.size).0 + gap;
+        let _ = shaped.update(text::Text {
+            bounds: limits.max(),
+            line_height: text::LineHeight::Absolute(Pixels(pitch)),
+            wrapping: text::Wrapping::default(),
+            ..line
+        });
+        let Size { width, height } = shaped.min_bounds();
+        let text = Size::new(width, height - gap);
+        layout::Node::new(limits.resolve(Length::Shrink, Length::Shrink, text))
+    }
+
+    fn operate(
+        &mut self,
+        _tree: &mut Tree,
+        layout: Layout<'_>,
+        _renderer: &Renderer,
+        operation: &mut dyn Operation,
+    ) {
+        operation.text(None, layout.bounds(), &self.0.content);
+    }
+
+    /// The whole text once where that puts each line on its row, as at every
+    /// scale that makes the line whole device pixels; else once for each
+    /// line, the others cut off.
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut Renderer,
+        _theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        _cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        use text::Paragraph as _;
+
+        let Some(shaped) = state_of::<paragraph::Plain<Renderer::Paragraph>>(tree) else {
+            return;
+        };
+        let bounds = layout.bounds();
+        let paragraph = shaped.raw();
+        let color = self.0.ink(style.text_color);
+        // From one line to the next, the gap with it.
+        let pitch = paragraph.line_height().to_absolute(paragraph.size()).0;
+        let line = pitch - self.gap(paragraph.size());
+        let count = (paragraph.min_bounds().height / pitch).round() as usize;
+        let above = |i: usize| pitch * i as f32;
+        let middle = |i: usize| bounds.y + above(i) + line / 2.0;
+        let tops: Vec<f32> = (0..count)
+            .map(|i| paragraph_top(self.0.baseline, middle(i), pitch, above(i)))
+            .collect();
+        let Some(first) = tops.first() else {
+            return;
+        };
+        if tops.iter().all(|top| top == first) {
+            let at = Point::new(bounds.x, *first);
+            renderer.fill_paragraph(paragraph, at, color, *viewport);
+            return;
+        }
+        // Between two lines, on the edge of a device pixel: `line_top` is
+        // half of one below it.
+        let cut = |i: usize| line_top(self.0.baseline, middle(i), pitch) - 0.5 / scale::current();
+        let foot = viewport.y + viewport.height;
+        for (i, top) in tops.iter().enumerate() {
+            let next = i.saturating_add(1);
+            let from = if i == 0 { viewport.y } else { cut(i) };
+            let to = if next == count { foot } else { cut(next) };
+            let own = Rectangle {
+                y: from,
+                height: to - from,
+                ..*viewport
+            };
+            if let Some(view) = own.intersection(viewport) {
+                renderer.fill_paragraph(paragraph, Point::new(bounds.x, *top), color, view);
+            }
+        }
+    }
+}
+
+impl<'a, Message, Renderer> From<TextLines<'a>> for Element<'a, Message, Theme, Renderer>
+where
+    Message: 'a,
+    Renderer: text::Renderer<Font = Font> + 'a,
+{
+    fn from(lines: TextLines<'a>) -> Self {
+        Element::new(lines)
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests;

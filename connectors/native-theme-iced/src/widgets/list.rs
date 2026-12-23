@@ -1,0 +1,416 @@
+//! [`List`]: the platform's list view, a framed column of rows of which one
+//! may be chosen.
+
+use std::sync::Arc;
+
+use iced_core::widget;
+use iced_core::{Length, Padding, image, svg, text};
+use native_theme::{Direction, PartStated, ResolvedTheme, WidgetState};
+
+use super::mark::MarkPaint;
+use super::row::{Fitted, RowLook};
+use super::rows::{
+    FOCUS, FOCUS_STATES, FrameLook, Keys, ListRow, RowPaint, RowsLook, RowsView, STATES, VIEW,
+    focus_frame, focus_homes,
+};
+use super::scroll::{DISABLED_VIEW, ScrollLook, asked, scroll_look, scroll_looks};
+use crate::paint::Look;
+use crate::{Mapped, RingHomes, Unmapped, part_ring_look};
+
+/// The pointer's states a list row is read in: at rest, hovered, and
+/// pressed while hovered.
+const POINTER: [WidgetState; 3] = [
+    WidgetState::NONE,
+    WidgetState::HOVER,
+    WidgetState::PRESSED.union(WidgetState::HOVER),
+];
+
+/// The homes of `list.container` in the states of
+/// [`super::rows::FRAME`].
+const FRAME_HOMES: [&str; 4] = [
+    "list.container(NONE)",
+    "list.container(HOVER)",
+    "list.container(FOCUSED)",
+    "list.container(FOCUSED|HOVER)",
+];
+
+/// [`FRAME_HOMES`] of a disabled list, which never holds the focus.
+const DISABLED_FRAME_HOMES: [&str; 4] = [
+    "list.container(DISABLED)",
+    "list.container(HOVER|DISABLED)",
+    "list.container(FOCUSED|DISABLED)",
+    "list.container(FOCUSED|HOVER|DISABLED)",
+];
+
+/// The states a list row is read in, in the order of [`RowsLook::rows`],
+/// each with its flags and a name for the contract's rows.
+pub(crate) fn row_states() -> Vec<(WidgetState, String)> {
+    let mut states = Vec::with_capacity(STATES);
+    for (selected, chosen) in [
+        (WidgetState::NONE, "unselected"),
+        (WidgetState::SELECTED, "selected"),
+    ] {
+        for (pointer, at) in POINTER.iter().zip(["rest", "hovered", "pressed"]) {
+            for (view, held) in VIEW.iter().zip(["", ", unfocused view"]) {
+                states.push((selected | *pointer | *view, format!("{chosen}, {at}{held}")));
+            }
+        }
+    }
+    states
+}
+
+/// The states the current row's frame is read in, in the order of
+/// [`RowsLook::focus`]: a row's own in a view that holds the focus, each
+/// with the focus a pointer gave and one a key gave.
+pub(crate) fn focus_states() -> Vec<WidgetState> {
+    let mut states = Vec::with_capacity(FOCUS_STATES);
+    for selected in [WidgetState::NONE, WidgetState::SELECTED] {
+        for pointer in POINTER {
+            for focus in FOCUS {
+                states.push(selected | pointer | focus);
+            }
+        }
+    }
+    states
+}
+
+/// The look of a row's own part `part` at `home`, where it states a fill
+/// or a line; none where it states neither.
+///
+/// # Errors
+///
+/// [`crate::Unmapped`] at `home` where the part is one iced cannot draw.
+pub(crate) fn row_under(
+    part: &native_theme::PartStyle,
+    home: &'static str,
+) -> Mapped<Option<Fitted>> {
+    if part
+        .stated
+        .intersects(PartStated::FILL | PartStated::STROKE)
+    {
+        Fitted::of(part, home).map(Some)
+    } else {
+        Ok(None)
+    }
+}
+
+/// The frame's line on each side plus its padding where stated, and the
+/// radius of its inside, of a view whose enabled frame at rest is `part`, at
+/// `home`.
+///
+/// # Errors
+///
+/// [`crate::Unmapped`] at `home` where the part is one iced cannot draw.
+pub(crate) fn frame_room(
+    part: &native_theme::PartStyle,
+    home: &'static str,
+) -> Mapped<([f32; 4], f32)> {
+    let rest = Look::of(part, home, None)?;
+    let lines = rest.line_sides();
+    let mut inset = lines;
+    for (side, pad) in inset.iter_mut().zip(crate::padding_of(part)) {
+        *side += pad.unwrap_or_default();
+    }
+    let [line_top, _, _, line_left] = lines;
+    let [radius, _, _, _] = rest.radii();
+    Ok((inset, (radius - line_top.max(line_left)).max(0.0)))
+}
+
+/// What a [`List`] reads of the theme, once, every part drawn asked with
+/// `DISABLED` too where not `enabled`, the current row's frame too, which a
+/// disabled row of an enabled list draws; the room it lays its rows in is
+/// the enabled list's.
+///
+/// # Errors
+///
+/// [`crate::Unmapped`] where the theme states the frame, a row or the
+/// frame's focus in a form iced cannot draw.
+pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
+    let l = &r.list;
+    let always = asked(enabled);
+    let (frame_homes, row_homes, highlight_homes) = if enabled {
+        (
+            FRAME_HOMES,
+            super::rows::row_homes!("list.row", ""),
+            super::rows::row_homes!("list.highlight", ""),
+        )
+    } else {
+        (
+            DISABLED_FRAME_HOMES,
+            super::rows::row_homes!("list.row", "|DISABLED"),
+            super::rows::row_homes!("list.highlight", "|DISABLED"),
+        )
+    };
+    let frame = FrameLook::of(r, frame_homes, "list.container(NONE).fades", |flags| {
+        l.container(flags | always)
+    })?;
+    let (inset, inner_radius) =
+        frame_room(&l.container(WidgetState::NONE), "list.container(NONE)")?;
+    let [radius, _, _, _] = frame.rest().radii();
+    let rows = row_states()
+        .into_iter()
+        .zip(row_homes)
+        .zip(highlight_homes)
+        .map(|(((flags, _), row_home), highlight_home)| {
+            let flags = flags | always;
+            Ok(RowPaint {
+                under: row_under(&l.row(flags), row_home)?,
+                look: RowLook::of(
+                    &l.highlight(flags),
+                    highlight_home,
+                    Some(&l.item_label(flags)),
+                )?,
+                icon: MarkPaint::of(&l.item_icon(flags)),
+            })
+        })
+        .collect::<Mapped<Vec<_>>>()?;
+    let focus_homes = if enabled {
+        focus_homes!("list.item_focus", "")
+    } else {
+        focus_homes!("list.item_focus", "|DISABLED")
+    };
+    let focus = focus_states()
+        .into_iter()
+        .zip(focus_homes)
+        .map(|(flags, home)| focus_frame(&l.item_focus(flags | always), home))
+        .collect::<Mapped<Vec<_>>>()?;
+    let row = l.row(WidgetState::NONE);
+    let ring = |flags: WidgetState| part_ring_look(r, &l.container(flags), RingHomes::LIST, radius);
+    Ok(RowsLook {
+        frame,
+        inset,
+        inner_radius,
+        rows,
+        focus,
+        content: crate::padding_with(&row, 0.0, Padding::ZERO),
+        min_height: row.min_size[1],
+        icon_x: l.icon_inset,
+        icon_size: l.icon_size,
+        icon_gap: l.icon_text_gap.unwrap_or_default(),
+        icon_room: l.icon_room.unwrap_or_default(),
+        gap: 0.0,
+        header: None,
+        ring: (
+            ring(WidgetState::FOCUSED)?,
+            ring(WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE)?,
+        ),
+        rtl: r.context.direction == Direction::Rtl,
+        keys: Keys::List,
+    })
+}
+
+/// The platform's list view: a frame round a column of rows, the one at
+/// `selected` chosen (none where it is `None` or past the last).
+///
+/// The frame is `list.container`, read `FOCUSED` while the list holds the
+/// focus in an active window and `HOVER` while the pointer is over it (a
+/// KDE list's line turns the accent colour with the focus, its hover colour
+/// under the pointer); its ring is `list.container(FOCUSED)`'s where the
+/// theme states one, else the theme's `focus_ring` (none on KDE, whose item
+/// views draw none). The rows lie inside the frame's line and
+/// `list.container`'s padding, in the crate's scroll area
+/// ([`super::scroll()`]), whose bars are drawn as a view's without the focus
+/// while the list lacks it.
+///
+/// Each row is drawn by the crate's row painter: `list.row` in its state
+/// where it states a fill or a line, then `list.highlight` inset by its
+/// margin, rounded by its corners where stated and cut by the view; the
+/// row's state selected, hovered, pressed while hovered and, while the list
+/// lacks the focus or the window is in the background, `UNFOCUSED_VIEW`,
+/// together, so the theme's rules decide. A row's label is drawn in
+/// `list.item_label`'s colour for its state; a text with its own colour
+/// keeps it, and the font and size are the caller's. Its content lies
+/// inside `list.row(NONE)`'s padding (none on a side it leaves unstated),
+/// centred down the row, which is at least `list.row(NONE).min_size[1]`
+/// high where stated. A row's icon ([`ListRow::icon`]) stands
+/// `list.icon_inset` from the row's side where stated (else at the
+/// padding), `list.icon_size` large, its label `list.icon_text_gap` after
+/// it, and the row's content is the higher of the label and the icon plus
+/// `list.icon_room` where stated, drawn in `list.item_icon`'s colour where
+/// stated (else the label's), at its opacity; all mirrored from right to
+/// left.
+///
+/// The current row, the one the keys act on, is the chosen one, else the
+/// one last current: it stays current, unselected, where the application
+/// clears the choice and while the focus is away, as a KDE list keeps it
+/// (K271). Where none is current and the list gains the focus (Tab,
+/// Shift+Tab, the application, the window's activation), the first row not
+/// disabled is made current, unselected (K267, K271, K275 (2)); a press on
+/// no row, under the rows, on the scroll bar or on a disabled row, gives
+/// the focus with none current (K271, K273 (2), K274 (6)), and with a row
+/// current keeps it, chosen or not (K276 (3) to (5)). Where the rows change, the current
+/// row is found again by its key where the rows have keys
+/// ([`ListRow::key`], K275 (7), K277), and keeps its number where they have
+/// none, none being current where that lies past the last row. While the
+/// list holds
+/// the focus its current row is asked `list.item_focus` with its
+/// highlight's flags and `FOCUSED`, `FOCUS_VISIBLE` too where a key gave
+/// the focus, and the fill and line it states are drawn over the row's
+/// highlight, label and icon, in the item's box inset by the part's margin
+/// and rounded by its corners where stated: the row, which with an icon
+/// begins the row's leading padding before the label, the icon outside it.
+///
+/// A press on a row chooses it and gives the list the focus, as a press on
+/// the scroll bar gives it; with Control, on the chosen row, it sends
+/// [`List::on_deselect`]'s message, the row staying current (K271). While
+/// the list holds the focus, Up, Down, Home,
+/// End, Page Up and Page Down choose the row above, below, the first, the
+/// last, or the row a page up or down from the current row, a page being
+/// the whole rows the view holds less one (K275 (3): from row 8 at 6.5
+/// rows in view Page Up to row 3), on every press, repeats too, and scroll
+/// it into view; a key that would stay
+/// on the current row chooses nothing (Up on the first row Tab made
+/// current); with no row current each of them chooses the first. Space
+/// chooses the current row; with none current it is left to what is round
+/// the list (K271). Control with Space chooses the current row, and on the
+/// chosen row sends [`List::on_deselect`]'s message, the row staying
+/// current (K271, K273). Control with Up, Down, Home, End, Page Up or Page
+/// Down chooses as without (K277: Ctrl+Down and Ctrl+Up; the others not
+/// measured in a list). Tab is not the list's: the focus
+/// moves on. A row [`ListRow::enabled`] makes disabled keeps the view's
+/// ground, its parts asked with `DISABLED`, never chosen; a press on it
+/// chooses nothing; Up and Down pass over it, and Home, End, Page Up and
+/// Page Down stop at the nearest row not disabled short of their target
+/// (K274 (7), K275 (2); KDE's list does nothing there, a defect not
+/// copied).
+///
+/// The list fills the width it is given; its height is `height()`, the
+/// rows' by default.
+pub struct List<'a, Message, Renderer> {
+    rows: Vec<ListRow<'a, Message, Renderer>>,
+    selected: Option<usize>,
+    on_select: Box<dyn Fn(usize) -> Message + 'a>,
+    on_deselect: Option<Box<dyn Fn() -> Message + 'a>>,
+    height: Length,
+    id: Option<widget::Id>,
+    look: Arc<RowsLook>,
+    scroll: [ScrollLook; 2],
+    disabled: (Arc<RowsLook>, ScrollLook),
+    enabled: bool,
+}
+
+impl<'a, Message, Renderer> List<'a, Message, Renderer>
+where
+    Message: 'a,
+    Renderer: svg::Renderer + image::Renderer<Handle = image::Handle> + text::Renderer + 'a,
+{
+    /// The list of the theme `r` showing `rows`, the one at `selected`
+    /// chosen; `on_select` makes the message that chooses a row.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Unmapped`] where the theme states the frame, a row, the
+    /// frame's focus or the scroll bar in a form iced cannot draw, and at
+    /// `list.icon_size` or `list.icon_text_gap` where a row has an icon and
+    /// the theme leaves that unstated.
+    pub fn new<R>(
+        r: &ResolvedTheme,
+        rows: impl IntoIterator<Item = R>,
+        selected: Option<usize>,
+        on_select: impl Fn(usize) -> Message + 'a,
+    ) -> Mapped<Self>
+    where
+        R: Into<ListRow<'a, Message, Renderer>>,
+    {
+        let rows: Vec<ListRow<'a, Message, Renderer>> = rows.into_iter().map(Into::into).collect();
+        if rows.iter().any(|row| row.icon.is_some()) {
+            if r.list.icon_size.is_none() {
+                return Err(Unmapped("list.icon_size"));
+            }
+            if r.list.icon_text_gap.is_none() {
+                return Err(Unmapped("list.icon_text_gap"));
+            }
+        }
+        Ok(Self {
+            rows,
+            selected,
+            on_select: Box::new(on_select),
+            on_deselect: None,
+            height: Length::Shrink,
+            id: None,
+            look: Arc::new(list_look(r, true)?),
+            scroll: scroll_looks(r)?,
+            disabled: (
+                Arc::new(list_look(r, false)?),
+                scroll_look(r, DISABLED_VIEW)?,
+            ),
+            enabled: true,
+        })
+    }
+
+    /// Whether the list takes the pointer and the keys. A disabled one asks
+    /// each part it draws, the frame, the rows, their highlights, labels and
+    /// icons and the scroll bars, with `DISABLED` too, its chosen row with
+    /// `SELECTED` and the row under the pointer with `HOVER` as ever; it
+    /// chooses nothing, does not scroll and is no Tab stop, nor is a control
+    /// in it, also where its current row is removed ([`ListRow::key`]; not
+    /// measured).
+    #[must_use]
+    pub fn enabled(mut self, enabled: bool) -> Self {
+        self.enabled = enabled;
+        self
+    }
+
+    /// The list's height: the rows' by default.
+    #[must_use]
+    pub fn height(mut self, height: impl Into<Length>) -> Self {
+        self.height = height.into();
+        self
+    }
+
+    /// The list's id, by which iced's focus operations find it.
+    #[must_use]
+    pub fn id(mut self, id: impl Into<widget::Id>) -> Self {
+        self.id = Some(id.into());
+        self
+    }
+
+    /// The message that clears the choice, which Ctrl+Space on the chosen
+    /// row and Ctrl+click on it send, the row staying current (K271,
+    /// K273). Without it they leave the choice as it is.
+    #[must_use]
+    pub fn on_deselect(mut self, message: Message) -> Self
+    where
+        Message: Clone,
+    {
+        self.on_deselect = Some(Box::new(move || message.clone()));
+        self
+    }
+}
+
+impl<'a, Message, Renderer> From<List<'a, Message, Renderer>>
+    for iced_core::Element<'a, Message, iced_core::Theme, Renderer>
+where
+    Message: 'a,
+    Renderer: svg::Renderer + image::Renderer<Handle = image::Handle> + text::Renderer + 'a,
+{
+    fn from(list: List<'a, Message, Renderer>) -> Self {
+        let off = Arc::clone(&list.disabled.0);
+        let (look, scroll, unfocused) = if list.enabled {
+            let [focused, unfocused] = list.scroll;
+            (list.look, focused, Some(unfocused))
+        } else {
+            let (look, scroll) = list.disabled;
+            (look, scroll, None)
+        };
+        RowsView {
+            look,
+            off,
+            rows: list.rows,
+            headers: Vec::new(),
+            selected: list.selected,
+            on_select: list.on_select,
+            on_deselect: list.on_deselect,
+            width: Length::Fill,
+            height: list.height,
+            id: list.id,
+            scroll,
+            unfocused,
+            enabled: list.enabled,
+        }
+        .into()
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests;

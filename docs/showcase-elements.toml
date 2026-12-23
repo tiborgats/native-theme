@@ -589,9 +589,7 @@ sample = { text = "glyph" }
 id = "chrome.side_panel.settings.theme"
 name = "Drop-down"
 parent = "chrome.side_panel.settings.theme_label"
-# homes: input.selection_background: the selection of a Theme row its toolkit lets one type in
-#          (iced's ComboBox).
-homes = ["combo_box.field(NONE).fill", "combo_box.label(NONE)", "combo_box.label(NONE).color", "combo_box.field(NONE).min_size[1]", "combo_box.field(NONE).min_size[0]", "combo_box.chevron(NONE).size", "combo_box.arrow_area_width", "combo_box.field(HOVER).fill", "combo_box.field(HOVER).stroke.color", "combo_box.field(NONE).stroke.color", "combo_box.field(NONE).corners", "combo_box.field(NONE).stroke.width", "combo_box.field(NONE).shadows", "combo_box.field(NONE).padding.top", "combo_box.field(NONE).padding.right", "combo_box.field(NONE).padding.bottom", "combo_box.field(NONE).padding.left", "colors.text_selection.background", "typography.line_height_multiplier"]
+homes = ["combo_box.field(NONE).fill", "combo_box.label(NONE)", "combo_box.label(NONE).color", "combo_box.field(NONE).min_size[1]", "combo_box.field(NONE).min_size[0]", "combo_box.chevron(NONE).size", "combo_box.arrow_area_width", "combo_box.field(HOVER).fill", "combo_box.field(HOVER).stroke.color", "combo_box.field(NONE).stroke.color", "combo_box.field(NONE).corners", "combo_box.field(NONE).stroke.width", "combo_box.field(NONE).shadows", "combo_box.field(NONE).padding.top", "combo_box.field(NONE).padding.right", "combo_box.field(NONE).padding.bottom", "combo_box.field(NONE).padding.left", "typography.line_height_multiplier"]
 states = ["Normal"]
 sample = { fill = [0.5, 1.0, 0.0, -2.5], border = [0.5, 1.0, 0.0, -0.5], text = { glyph = [0.0, 0.2, 0.6, 0.8] } }
 
@@ -1660,7 +1658,7 @@ sample = { mark = "glyph" }
 # --- Column 3: Number input -------------------------------------------------------------------
 
 # The field and its text only: the step buttons are drawn differently by each toolkit (gpui's
-# NumberInput, iced_aw's NumberInput, egui's DragValue, which has none), so no part of them is
+# NumberInput, iced's NumberField, egui's DragValue, which has none), so no part of them is
 # shared.
 [[element]]
 id = "basic.number_input.heading"
@@ -1851,6 +1849,7 @@ sample = { fill = [0.5, 0.0, 0.0, 2.5], text = { glyph = [0.1, 0.2, 0.9, 0.8] } 
 [[element]]
 id = "basic.segmented.divider_1"
 name = "Segment divider"
+when = "the theme states no segmented_control.segment_gap: with a gap the segments draw their own lines (K19, K25)"
 parent = "basic.segmented.day"
 # homes: the line's colour twice: segmented_control.separator(NONE).fill, which the three draw it
 #          in (model_only_homes), and the frame's, which egui-widgets draws it in where the
@@ -1872,6 +1871,7 @@ sample = { fill = [0.5, 0.0, 0.0, 2.5], text = { glyph = [0.1, 0.2, 0.9, 0.8] } 
 [[element]]
 id = "basic.segmented.divider_2"
 name = "Segment divider"
+when = "the theme states no segmented_control.segment_gap: with a gap the segments draw their own lines (K19, K25)"
 parent = "basic.segmented.week"
 # homes: the line's colour twice: segmented_control.separator(NONE).fill, which the three draw it
 #          in (model_only_homes), and the frame's, which egui-widgets draws it in where the

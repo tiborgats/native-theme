@@ -807,7 +807,8 @@ declare -A CACHE_INPUTS=(
     ["clippy (native-theme, Linux features)"]="@rust:native-theme"
     ["clippy (native-theme-gpui, native, watch)"]="@rust:native-theme-gpui"
     ["clippy (native-theme-gpui, gpui-fast, native, watch)"]="@rust:native-theme-gpui"
-    ["clippy (native-theme-gpui, gpui-pre alone)"]="@rust:native-theme-gpui"
+    ["clippy (native-theme-gpui, official GPUI alone)"]="@rust:native-theme-gpui"
+    ["clippy (native-theme-gpui, default features but widgets)"]="@rust:native-theme-gpui"
     ["clippy (native-theme-iced, iced_aw, watch, native)"]="@rust:native-theme-iced"
     ["clippy (native-theme-iced, the showcase's required features)"]="@rust:native-theme-iced"
     ["clippy (native-theme-egui, all features)"]="@rust:native-theme-egui"
@@ -816,7 +817,7 @@ declare -A CACHE_INPUTS=(
     ["strict-panic (native-theme, no features)"]="@rust:native-theme $STRICT_PANIC_INPUTS"
     ["strict-panic (native-theme-iced, iced_aw, watch, native)"]="@rust:native-theme-iced $STRICT_PANIC_INPUTS"
     ["strict-panic (showcase-iced, iced_aw, watch, native)"]="@rust:native-theme-iced $STRICT_PANIC_INPUTS"
-    ["strict-panic (showcase-iced, default features)"]="@rust:native-theme-iced $STRICT_PANIC_INPUTS"
+    ["strict-panic (showcase-iced, default features, iced_aw)"]="@rust:native-theme-iced $STRICT_PANIC_INPUTS"
     ["strict-panic (native-theme-gpui, native, watch)"]="@rust:native-theme-gpui $STRICT_PANIC_INPUTS"
     ["strict-panic (native-theme-gpui, gpui-fast, native, watch)"]="@rust:native-theme-gpui $STRICT_PANIC_INPUTS"
     ["strict-panic (showcase-gpui, native, watch)"]="@rust:native-theme-gpui $STRICT_PANIC_INPUTS"
@@ -967,8 +968,11 @@ fi
 # ─────────────────────────────────────────────────────────────────────────────
 print_section "Source hygiene"
 
-# TODO/FIXME scan
-TODO_HITS=$(grep -rn --include="*.rs" --exclude-dir=target "TODO\|FIXME" . 2>/dev/null || true)
+# TODO/FIXME scan. tools/vendored is upstream's code as shipped (its own TODO
+# comments included) and goes with the gpui_platform_web copy (the root
+# Cargo.toml's [patch.crates-io]).
+TODO_HITS=$(grep -rn --include="*.rs" --exclude-dir=target "TODO\|FIXME" . 2>/dev/null \
+    | grep -v '^\./tools/vendored/' || true)
 if [ -n "$TODO_HITS" ]; then
     TODO_COUNT=$(printf "%s\n" "$TODO_HITS" | wc -l)
     print_warn "$TODO_COUNT TODO/FIXME comment(s) in source"
@@ -1164,12 +1168,18 @@ done
 # features leave off, with `native` and `watch` as in the loop.
 run_check "clippy (native-theme-gpui, gpui-fast, native, watch)" \
     cargo clippy -p native-theme-gpui --all-targets --features gpui-fast,native,watch -- -D warnings
-# The gpui connector with no feature but its engine, `gpui-pre`, its showcase
-# included: the showcase builds without `widgets` and the bundled icon sets
-# (gpui-component's own widgets, and the connector's separator line drawn by
-# the showcase), and only this run compiles that code.
-run_check "clippy (native-theme-gpui, gpui-pre alone)" \
+# The gpui connector with no feature but its engine, official GPUI (the feature
+# `gpui-pre`), its showcase included: the showcase builds without `widgets` and
+# the bundled icon sets (gpui-component's own widgets, and the connector's
+# separator line drawn by the showcase), and only this run compiles that code.
+run_check "clippy (native-theme-gpui, official GPUI alone)" \
     cargo clippy -p native-theme-gpui --all-targets --no-default-features --features gpui-pre -- -D warnings
+# The gpui connector with its default features but `widgets`: the showcase's own
+# menus and the icon code beside gpui-component's widgets, which the runs above
+# leave out one or the other of.
+GPUI_FEATURES_BUT_WIDGETS="gpui-pre,material-icons,lucide-icons,system-icons,svg-rasterize,system-fonts"
+run_check "clippy (native-theme-gpui, default features but widgets)" \
+    cargo clippy -p native-theme-gpui --all-targets --no-default-features --features "$GPUI_FEATURES_BUT_WIDGETS" -- -D warnings
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Section: strict panic lints (library code and the three showcases)
@@ -1234,12 +1244,13 @@ run_check "strict-panic (native-theme-build)" \
 # `watch.rs` are linted too; nothing in the library is compiled only without one.
 run_check "strict-panic (native-theme-iced, iced_aw, watch, native)" \
     bash scripts/check_strict_panic.sh -p native-theme-iced --lib --features iced_aw,watch,native
-# Its showcase, with the connector's features, and in its default build,
-# whose code without iced_aw the first run never compiles.
+# Its showcase, with the connector's features, and in its default build with
+# iced_aw, which it requires (its window menus are `widgets::menu`), whose
+# code without watch and native the first run never compiles.
 run_check "strict-panic (showcase-iced, iced_aw, watch, native)" \
     bash scripts/check_strict_panic.sh -p native-theme-iced --example showcase-iced --features iced_aw,watch,native
-run_check "strict-panic (showcase-iced, default features)" \
-    bash scripts/check_strict_panic.sh -p native-theme-iced --example showcase-iced
+run_check "strict-panic (showcase-iced, default features, iced_aw)" \
+    bash scripts/check_strict_panic.sh -p native-theme-iced --example showcase-iced --features iced_aw
 # The gpui connector with `native` and `watch` too, so `watch.rs` is linted.
 run_check "strict-panic (native-theme-gpui, native, watch)" \
     bash scripts/check_strict_panic.sh -p native-theme-gpui --lib --features native,watch
@@ -1319,6 +1330,83 @@ k251_replay_ran() {
 }
 run_check "K251 replay ran (native-theme, Linux features)" \
     k251_replay_ran -p native-theme --features "$NT_FEATURES"
+# The iced connector's figures in Noto Sans (K251's widths, K257's and
+# K258's natural widths and spaces, K259's rows, K260's forms, K263's ends
+# of a label, K266's text tool buttons' heights) are checked
+# only where the face iced's font system draws Noto Sans in is static Noto
+# Sans Regular (drop_down::tests::not_static_noto_sans), and otherwise pass
+# with a line "skipped: ... not static Noto Sans Regular" in their captured
+# output. A release is checked with them run: this step runs those tests
+# with their output shown and fails on that line.
+iced_noto_figures_ran() {
+    local output
+    if ! output=$(cargo test -p native-theme-iced --lib -- --nocapture \
+        widgets::drop_down::tests::echo_is_29_wide_as_k251_works_it_out \
+        widgets::drop_down::tests::a_pair_kerned_across_a_word_break_is_measured_as_qt_kerns_it \
+        widgets::drop_down::tests::a_line_of_two_scripts_is_not_measured_by_k251s_rule \
+        widgets::drop_down::tests::k250s_texts_are_as_wide_as_qt_measures_them \
+        widgets::drop_down::bounding::tests::the_shaping_language_chooses_k260s_form \
+        widgets::drop_down::bounding::tests::a_text_is_shaped_in_qts_language \
+        widgets::drop_down::bounding::tests::a_labels_end_is_read_as_qt_reads_it \
+        widgets::button::tests::a_text_tool_button_is_k258s_width_from_7_to_14_pt \
+        widgets::button::tests::a_text_tool_buttons_space_is_k258s_whatever_its_text \
+        widgets::button::tests::k266s_text_tool_buttons_at_other_fonts \
+        widgets::tab_bar::tests::a_tabs_label_is_qts_natural_width_from_7_to_14_pt \
+        widgets::tab_bar::tests::a_tabs_label_stands_on_k259s_row 2>&1); then
+        printf "%s\n" "$output"
+        return 1
+    fi
+    if printf "%s\n" "$output" | grep "not static Noto Sans Regular"; then
+        return 1
+    fi
+    if ! printf "%s\n" "$output" | grep -q "test result: ok. 12 passed"; then
+        printf "%s\n" "$output"
+        return 1
+    fi
+}
+run_check "Noto Sans figures ran (native-theme-iced)" iced_noto_figures_ran
+
+# The gpui connector's K251 check (src/widgets/bounding.rs,
+# `kde_s_texts_are_as_wide_as_qt_measures_them`) asserts K250's widths only
+# where the system's body face is static Noto Sans Regular, as on the
+# measured desktop, and otherwise passes with a line "K251 gpui check
+# skipped: <why>". A release is checked with it asserting: this step runs it
+# with its output shown and fails on that line, and where it did not run.
+# K257's and K258's widths (`natural_widths_and_the_space_are_qts`, a tab's
+# `a_tabs_label_is_qts_natural_width_from_7_to_14_pt`) and K260's shaping
+# language (`the_shaping_language_chooses_k260s_form`) are checked the same
+# way, each on its own line. The modules exist on Linux and FreeBSD alone.
+gpui_font_check_ran() {
+    local test="$1" marker="$2" output
+    if ! output=$(cargo test -p native-theme-gpui --lib -- --nocapture --exact "$test" 2>&1); then
+        printf "%s\n" "$output"
+        return 1
+    fi
+    if printf "%s\n" "$output" | grep "$marker"; then
+        return 1
+    fi
+    if ! printf "%s\n" "$output" | grep -q "test result: ok. 1 passed"; then
+        printf "%s\n" "$output"
+        printf "the test %s did not run\n" "$test"
+        return 1
+    fi
+}
+if [ "$(uname -s)" = "Linux" ]; then
+    run_check "K251 gpui check ran (native-theme-gpui)" gpui_font_check_ran \
+        "widgets::bounding::tests::kde_s_texts_are_as_wide_as_qt_measures_them" \
+        "K251 gpui check skipped:"
+    run_check "K257 gpui check ran (native-theme-gpui)" gpui_font_check_ran \
+        "widgets::bounding::tests::natural_widths_and_the_space_are_qts" \
+        "K257 gpui check skipped:"
+    run_check "K257 gpui tab check ran (native-theme-gpui)" gpui_font_check_ran \
+        "widgets::tests::tab_underline::a_tabs_label_is_qts_natural_width_from_7_to_14_pt" \
+        "K257 gpui tab check skipped:"
+    run_check "K260 gpui check ran (native-theme-gpui)" gpui_font_check_ran \
+        "widgets::bounding::tests::the_shaping_language_chooses_k260s_form" \
+        "K260 gpui check skipped:"
+else
+    print_info "skipped the K251, K257 and K260 gpui checks (native-theme-gpui): their modules are Linux and FreeBSD only"
+fi
 # The freedesktop stem index against freedesktop-icons' unfiltered lookup over
 # the host's installed Breeze and Adwaita themes: `#[ignore]`d for its run time
 # (~30-50 s), so the per-commit subset leaves it to the full run. On a host
@@ -1337,9 +1425,14 @@ else
 fi
 # The loop above runs the gpui connector with its default features, which
 # include `svg-rasterize`; its tests for the SVG path without rasterization only
-# compile without it, so they run with no feature but the engine, `gpui-pre`.
-run_tests "test (native-theme-gpui, gpui-pre alone)" \
+# compile without it, so they run with no feature but the engine, official
+# GPUI (the feature `gpui-pre`).
+run_tests "test (native-theme-gpui, official GPUI alone)" \
     cargo_tests -p native-theme-gpui --lib --no-default-features --features gpui-pre
+# With the default features but `widgets`, the showcase's tests of its own menus
+# included. `--all-targets` leaves the doctests out: the loop above runs them.
+run_tests "test (native-theme-gpui, default features but widgets)" \
+    cargo_tests -p native-theme-gpui --all-targets --no-default-features --features "$GPUI_FEATURES_BUT_WIDGETS"
 # The gpui connector on GPUI Fast, with `native` and `watch` as above: a
 # second GPUI core and platform layer to build, so the per-commit subset
 # leaves it to the full run and CI. `--all-targets` leaves the doctests out:
@@ -1347,40 +1440,55 @@ run_tests "test (native-theme-gpui, gpui-pre alone)" \
 if [[ $COMMIT_MODE ]]; then
     printf "${DIM}test (native-theme-gpui, gpui-fast, native, watch)${NC}\n"
     print_skipped "test (native-theme-gpui, gpui-fast, native, watch)"
+    printf "${DIM}test (gpui showcase, gpui-fast, default features but widgets)${NC}\n"
+    print_skipped "test (gpui showcase, gpui-fast, default features but widgets)"
 else
     run_tests "test (native-theme-gpui, gpui-fast, native, watch)" \
         cargo_tests -p native-theme-gpui --features gpui-fast,native,watch --all-targets
+    # The showcase's tests that read painted glyphs, which GPUI Fast alone
+    # gives, of the menus and the table it draws without `widgets`.
+    run_tests "test (gpui showcase, gpui-fast, default features but widgets)" \
+        cargo_tests -p native-theme-gpui --example showcase-gpui --no-default-features --features "${GPUI_FEATURES_BUT_WIDGETS/gpui-pre/gpui-fast}"
 fi
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Section: iced connector configurations
 #
-# The per-crate loops above run the connector with its default features only.
-# Its other three supported configurations are gated here:
-# `--no-default-features` (no icon or system-font support);
-# `--features iced_aw,watch,native`; and the showcase's required features
-# alone, linted (below). The second is the optional widget set the showcase's
-# `iced_aw` tab renders, `theme_changes()` with its tests and the showcase's
-# `watch` code, and the OS readers. Each is additive, so the one leg covers
-# `iced_aw` alone too. The `watch` tests start no OS watcher, and on Linux the
-# tests read the OS theme with or without `native` (the dev-dependencies turn
-# on native-theme's `linux`), a read that cannot fail there: with no reader it
-# is the platform preset. Same hard class as the connector's default test and
-# clippy checks. .github/workflows/ci.yml runs the same four commands, so no
-# configuration reaches a release that CI never saw.
+# The per-crate loops above run the connector with its default features only,
+# which leave the showcase out (it requires `iced_aw`). Its other supported
+# configurations are gated here: `--no-default-features` (no icon or
+# system-font support), tested; `--features iced_aw,watch,native`, tested,
+# the showcase's tests among them, and held to listing them; the showcase's
+# own tests in its default build, `--features iced_aw`; and the showcase's
+# required features alone, linted (below). `iced_aw,watch,native` is the
+# optional widget set the showcase renders, `theme_changes()` with its tests
+# and the showcase's `watch` code, and the OS readers. The `watch` tests start
+# no OS watcher, and on Linux the tests read the OS theme with or without
+# `native` (the dev-dependencies turn on native-theme's `linux`), a read that
+# cannot fail there: with no reader it is the platform preset. Same hard class
+# as the connector's default test and clippy checks. .github/workflows/ci.yml
+# runs the same test, listing and clippy commands, so no configuration
+# reaches a release that CI never saw.
 # ─────────────────────────────────────────────────────────────────────────────
 print_section "iced connector configurations"
 run_tests "test (native-theme-iced, no features)" \
     cargo_tests -p native-theme-iced --no-default-features
 run_tests "test (native-theme-iced, iced_aw, watch, native)" \
     cargo_tests -p native-theme-iced --features iced_aw,watch,native
+# The showcase requires iced_aw (its window menus are `widgets::menu`): a
+# run without it leaves the showcase out unasked, so the leg above is held
+# to having run the showcase's own tests, counted from its test list.
+run_tests "test (iced showcase, default features, iced_aw)" \
+    cargo_tests -p native-theme-iced --features iced_aw --example showcase-iced
+run_check "test count (iced showcase, iced_aw, watch, native)" \
+    bash -c 'out=$(cargo test -p native-theme-iced --features iced_aw,watch,native --example showcase-iced -- --list 2>&1); listed=$(printf "%s\n" "$out" | grep -c ": test$"); printf "%s showcase tests listed\n" "$listed"; if [ "$listed" -eq 0 ]; then printf "%s\n" "$out"; exit 1; fi'
 run_check "clippy (native-theme-iced, iced_aw, watch, native)" \
     cargo clippy -p native-theme-iced --all-targets --features iced_aw,watch,native -- -D warnings
 # The `Spinner` without the bundled icon sets: the showcase's required
 # features alone, which leave the `material-icons`-gated tests out, so an
 # import only they use warns where no other run sees it.
 run_check "clippy (native-theme-iced, the showcase's required features)" \
-    cargo clippy -p native-theme-iced --all-targets --no-default-features --features widgets,spinner,system-fonts,advanced-shaping -- -D warnings
+    cargo clippy -p native-theme-iced --all-targets --no-default-features --features widgets,spinner,system-fonts,advanced-shaping,iced_aw -- -D warnings
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Section: egui connector configurations
@@ -1423,8 +1531,9 @@ run_check "clippy (native-theme-egui-widgets, all features)" \
 # test binary in that environment (its header gives the evidence for each
 # part). Each showcase in every feature set ci.yml's test-connectors job tests
 # it with: the egui showcase with its defaults, none and all; the iced
-# showcase with its defaults and with iced_aw, watch and native (without
-# default features its required features leave it out); the gpui showcase
+# showcase with its defaults and iced_aw, which it requires, and with
+# iced_aw, watch and native (without default features its required features
+# leave it out); the gpui showcase
 # with its defaults, with native and watch, which add to them, and on GPUI
 # Fast with native and watch. A test leg above builds each but the gpui
 # showcase's defaults, which the tests above leave to the native and watch
@@ -1475,8 +1584,8 @@ else
         scripts/run_in_runner_env.sh test -p native-theme-egui --no-default-features --example showcase-egui
     run_tests "test (egui showcase, all features, runner environment)" \
         scripts/run_in_runner_env.sh test -p native-theme-egui --all-features --example showcase-egui
-    run_tests "test (iced showcase, runner environment)" \
-        scripts/run_in_runner_env.sh test -p native-theme-iced --example showcase-iced
+    run_tests "test (iced showcase, iced_aw, runner environment)" \
+        scripts/run_in_runner_env.sh test -p native-theme-iced --features iced_aw --example showcase-iced
     run_tests "test (iced showcase, iced_aw, watch, native, runner environment)" \
         scripts/run_in_runner_env.sh test -p native-theme-iced --features iced_aw,watch,native --example showcase-iced
     run_tests "test (gpui showcase, runner environment)" \
@@ -1763,8 +1872,15 @@ else
         cargo package -p native-theme -p native-theme-build --allow-dirty --target-dir "$PKG_TARGET"
     run_check "package (native-theme-iced)" \
         cargo package -p native-theme -p native-theme-iced --allow-dirty --target-dir "$PKG_TARGET"
-    run_check "package (native-theme-gpui)" \
-        cargo package -p native-theme -p native-theme-gpui --allow-dirty --target-dir "$PKG_TARGET"
+    # The gpui connector is packaged apart, as crates.io builds it: in a
+    # worktree of HEAD, without the workspace's gpui_platform_web patch and the
+    # egui members (scripts/publish_gpui_alone.sh says why). It goes with the
+    # copy in tools/vendored.
+    run_check "package (native-theme-gpui, alone, at HEAD)" \
+        scripts/publish_gpui_alone.sh --check
+    if [ -n "$(git status --porcelain 2>/dev/null)" ]; then
+        print_warn "uncommitted changes: the gpui connector's package was checked at HEAD"
+    fi
     run_check "package (native-theme-egui)" \
         cargo package -p native-theme -p native-theme-egui --allow-dirty --target-dir "$PKG_TARGET"
     run_check "package (native-theme-egui-widgets)" \
@@ -1913,18 +2029,17 @@ else
     # docs/todo.md ("Dependencies: zbus 6 ..."); the line printed below keeps
     # the exclusion visible. Remove both with the move to zbus 6.
     #
-    # --exclude gpui (native-theme-gpui's name for gpui-pre): gpui-kit,
-    # gpui-base and gpui-component 0.13.0 each require gpui-pre `=0.3.16`
-    # (their Cargo.toml), so raising the connector's requirement to a newer
-    # gpui-pre, as cargo outdated does, has no resolution, and the run failed
-    # and listed nothing (gpui-pre 0.3.13, 2026-11-19). gpui-pre moves with
-    # GPUI Kit, whose own row is compared; remove both when GPUI Kit stops
-    # pinning gpui-pre exactly.
+    # --exclude gpui (official GPUI): gpui-kit, gpui-base and gpui-component
+    # 1.0.0 each require gpui `=0.3.0` (their Cargo.toml), so raising the
+    # connector's requirement to a newer gpui, as cargo outdated does, has no
+    # resolution, and the run failed and listed nothing (then gpui-pre 0.3.13,
+    # 2026-11-19). gpui moves with GPUI Kit, whose own row is compared; remove
+    # both when GPUI Kit stops pinning gpui exactly.
     OUTDATED_OUT=$(cargo outdated --workspace --depth 1 --exclude zbus,gpui 2>&1)
     OUTDATED_STATUS=$?
     set -e
     printf "${DIM}   zbus is not compared: it stays at 5, see docs/todo.md (Dependencies: zbus 6)${NC}\n"
-    printf "${DIM}   gpui-pre is not compared: GPUI Kit 0.13.0 requires it at =0.3.16${NC}\n"
+    printf "${DIM}   gpui is not compared: GPUI Kit 1.0.0 requires it at =0.3.0${NC}\n"
     # A row is outdated when Latest ($4) is a version other than Project ($2).
     # Compat ($3) is `---` when every newer release is semver-incompatible, as
     # each 0.x minor bump is, so it is not the column to read. `--workspace`
@@ -2117,9 +2232,9 @@ elif [ "$FAIL_COUNT" -eq 0 ]; then
     printf "      ${DIM}cargo publish -p native-theme${NC}\n"
     printf "      ${DIM}cargo publish -p native-theme-build${NC}\n"
     printf "      ${DIM}cargo publish -p native-theme-iced${NC}\n"
-    printf "      ${DIM}cargo publish -p native-theme-gpui${NC}\n"
     printf "      ${DIM}cargo publish -p native-theme-egui${NC}\n"
     printf "      ${DIM}cargo publish -p native-theme-egui-widgets${NC}\n"
+    printf "      ${DIM}scripts/publish_gpui_alone.sh v%s${NC}  (the gpui connector, without the workspace's patch)\n" "$CURRENT_VERSION"
     echo
     exit 0
 else

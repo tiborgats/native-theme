@@ -12,19 +12,35 @@ use crate::{
     BUTTONS_PRIMARY, BUTTONS_TEXT, BUTTONS_TOGGLE_STAR, PROBE_CLIPBOARD, probe,
 };
 
-/// The variant row: one Button per variant the showcase builds, as `(id,
-/// label, variant)`.
-const VARIANTS: [(&str, &str, ButtonKind); 10] = [
+/// The variant row: one Button per variant native-theme has that the
+/// showcase builds, as `(id, label, variant)`; under a native theme each the
+/// theme-drawn `widgets::Button`.
+const VARIANTS: [(&str, &str, ButtonKind); 7] = [
+    ("buttons-standard", "Standard", ButtonKind::Default),
     (BUTTONS_PRIMARY, "Primary", ButtonKind::Primary),
     ("buttons-secondary", "Secondary", ButtonKind::Secondary),
-    (BUTTONS_DANGER, "Danger", ButtonKind::Danger),
+    (BUTTONS_DANGER, "Destructive", ButtonKind::Danger),
+    ("buttons-outline", "Outlined", ButtonKind::DefaultOutline),
+    ("buttons-flat", "Flat", ButtonKind::Ghost),
+    ("buttons-link", "Link", ButtonKind::Link),
+];
+
+/// The component row: gpui-component's own Button under every theme,
+/// refined by `geometry::button`, one per variant it has that native-theme
+/// has not and one per connector variant (`variants::*`), as `(id, label,
+/// variant)`.
+const COMPONENT_VARIANTS: [(&str, &str, ButtonKind); 7] = [
     ("buttons-success", "Success", ButtonKind::Success),
     ("buttons-warning", "Warning", ButtonKind::Warning),
     ("buttons-info", "Info", ButtonKind::Info),
-    ("buttons-ghost", "Ghost", ButtonKind::Ghost),
-    ("buttons-link", "Link", ButtonKind::Link),
     (BUTTONS_TEXT, "Text", ButtonKind::Text),
-    ("buttons-outline", "Outline", ButtonKind::PrimaryOutline),
+    (
+        "buttons-primary-outline",
+        "Primary outline",
+        ButtonKind::PrimaryOutline,
+    ),
+    ("buttons-ghost", "Ghost", ButtonKind::Ghost),
+    ("buttons-bordered", "Bordered", ButtonKind::Bordered),
 ];
 
 /// The size row, as `(id, label, size)`.
@@ -87,6 +103,7 @@ impl Showcase {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + InteractiveElement {
         let ui = &self.info_ui;
+        let spinner_icons = self.spinner_icons();
         // Controls side by side, `layout.widget_gap` apart.
         let widget_gap = metric(cx, native_theme_gpui::geometry::widget_gap);
         let row = || with_gap(h_flex(), widget_gap);
@@ -100,12 +117,30 @@ impl Showcase {
         });
         page_root(cx)
             .flex_1()
-            .child(demo::heading(ui, cx, BUTTONS_HEADING_VARIANTS, "Button Variants: eight of upstream's, the connector's ghost_button, and Primary outlined"))
+            .child(demo::heading(ui, cx, BUTTONS_HEADING_VARIANTS, "Button Variants: native-theme's, drawn by the theme"))
             .child(
                 row()
                     .flex_wrap()
                     .children(VARIANTS.map(|(id, label, kind)| {
                         demo::button(
+                            ui,
+                            cx,
+                            DemoButton {
+                                id,
+                                label,
+                                kind,
+                                state: ButtonState::Idle,
+                                icon: None,
+                            },
+                        )
+                    })),
+            )
+            .child(demo::heading(ui, cx, "buttons-heading-component", "gpui-component's Button: its own variants and the connector's ghost_button and bordered_button"))
+            .child(
+                row()
+                    .flex_wrap()
+                    .children(COMPONENT_VARIANTS.map(|(id, label, kind)| {
+                        demo::component_button(
                             ui,
                             cx,
                             DemoButton {
@@ -146,7 +181,7 @@ impl Showcase {
             .child(demo::heading(ui, cx, "buttons-heading-loading", "Loading State"))
             .child(
                 row()
-                    .child(demo::button(
+                    .child(demo::loading_button(
                         ui,
                         cx,
                         DemoButton {
@@ -154,15 +189,19 @@ impl Showcase {
                             label: "Loading...",
                             kind: ButtonKind::Primary,
                             state: ButtonState::Loading,
-                            // `Button` draws its spinner in place of its
-                            // icon (`button/button_icon.rs`): the chosen icon
-                            // theme's loading icon, which the spinner turns.
-                            // Where the widget icons serve the chosen set's
-                            // Loader, the Spinner's own default is already
-                            // that set's, and neither loading Button is given
-                            // a loading icon (`demo::button_turning`).
+                            // gpui-component's `Button` draws its spinner in
+                            // place of its icon (`button/button_icon.rs`):
+                            // the chosen icon theme's loading icon, which the
+                            // spinner turns. Where the widget icons serve the
+                            // chosen set's Loader, the Spinner's own default
+                            // is already that set's, and neither loading
+                            // Button is given a loading icon
+                            // (`demo::button_turning`). The theme-drawn one
+                            // draws the theme's spinner in its icon's place.
                             icon: Some(self.sample_icon(IconName::Loader)),
                         },
+                        None,
+                        &spinner_icons,
                     ))
                     // Without an icon, where one would sit
                     // (`button/button.rs`, `RenderOnce for Button`), turning
@@ -177,7 +216,8 @@ impl Showcase {
                             state: ButtonState::Loading,
                             icon: None,
                         },
-                        self.sample_icon(IconName::Loader),
+                        Some(self.sample_icon(IconName::Loader)),
+                        &spinner_icons,
                     )),
             )
             .child(demo::heading(ui, cx, "buttons-heading-icons", "Buttons with Icons"))

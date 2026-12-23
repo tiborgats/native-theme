@@ -61,10 +61,10 @@ impl Separator {
         }
     }
 
-    /// A line as tall as its container, so in a row whose height comes from its content it
-    /// takes no height unless it, or a box round it, stretches to the row
-    /// (`self_stretch`); gpui-component's own vertical separator is `h_full`
-    /// too (gpui-component 0.13.0 separator.rs:81).
+    /// A line as tall as the row it stands in, whatever the row's alignment
+    /// of its items (`align-self: stretch`, no height of its own); in a
+    /// column it has no height. Without a theme it is gpui-component's own,
+    /// `h_full`, which takes none in a row whose height comes from its content.
     #[must_use]
     pub fn vertical() -> Self {
         Self {
@@ -111,7 +111,7 @@ impl RenderOnce for Separator {
         let line = div().flex_none().bg(look.color);
         match self.axis {
             Axis::Horizontal => line.w_full().h(thickness),
-            Axis::Vertical => line.h_full().w(thickness),
+            Axis::Vertical => line.self_stretch().w(thickness),
         }
         .refine_style(&self.style)
         .debug_selector(|| "native-separator".into())

@@ -4,12 +4,12 @@
 //! (`examples/showcase-gpui/tests.rs`), each including it with `#[path]`,
 //! so a change to how a frame is read is made once.
 //!
-//! On gpui-pre the scene's primitives are `painted_quads()` and
+//! On official GPUI the scene's primitives are `painted_quads()` and
 //! `painted_underlines()`. On GPUI Fast `painted_quads()` (gpui-fast 0.1.15
 //! src/window.rs:3139) reads the scene's own quads only, and since 0.1.10
 //! what a rounded overflow clip holds is painted into a clip-group
-//! `LayerFrame` instead (src/fast/rounded_clip_scene.rs:1-10, :60-75), so
-//! these read `painted_scene()` (src/fast/rounded_clip.rs:232-237) and the
+//! `LayerFrame` instead (src/fast/rounded_clip_scene.rs:1-10, :79-96), so
+//! these read `painted_scene()` (src/fast/rounded_clip.rs:266-271) and the
 //! scene of every frame with `tile_size == 0` (src/fast/layers/scene.rs:80-93,
 //! `LayerContent::scene` :186), clip groups inside clip groups included.
 //! Tiled frames, the composited scroll layers, are not followed: every clip
@@ -29,7 +29,7 @@ use std::collections::{HashMap, HashSet};
 
 /// Every quad the window's last frame painted, on either core (module
 /// docs), each split quad rebuilt from its pieces ([`rebuild_quads`]). On
-/// gpui-pre the order is paint order, a rebuilt quad at its last piece's
+/// official GPUI the order is paint order, a rebuilt quad at its last piece's
 /// place; on GPUI Fast it is not paint order.
 pub(super) fn scene_quads(window: &gpui::Window) -> Vec<gpui::Quad> {
     #[cfg(feature = "gpui-fast")]
@@ -44,6 +44,89 @@ pub(super) fn scene_quads(window: &gpui::Window) -> Vec<gpui::Quad> {
     {
         rebuild_quads(&window.painted_quads())
     }
+}
+
+/// Every quad the window's last frame painted, as [`scene_quads`] reads
+/// them, with the fill of a part that ends under its line put back into the
+/// quad of that line: a line with no fill of its own takes the last quad
+/// with no line painted before it (on GPUI Fast, whose scene is not in paint
+/// order, the last of all) whose four sides lie under the line, so a part is
+/// one quad on its box, filled and outlined, wherever its
+/// `StrokeAlign` ends the fill. Where that is within a device pixel, the band
+/// of the fill's colour over that pixel's share is left out.
+#[allow(dead_code, reason = "the showcase's tests read the quads alone")]
+pub(super) fn part_quads(window: &gpui::Window) -> Vec<gpui::Quad> {
+    let mut quads = scene_quads(window);
+    let shares: Vec<bool> = quads
+        .iter()
+        .map(|band| {
+            let bare = band.background.is_transparent() && band.border_widths.top.0 == 1.0;
+            let of_fill = |fill: &gpui::Quad| {
+                fill.background.as_solid().is_some_and(|fill| {
+                    let same = |a: f32, b: f32| (a - b).abs() < 1e-4;
+                    let line = band.border_color;
+                    same(fill.h, line.h)
+                        && same(fill.s, line.s)
+                        && same(fill.l, line.l)
+                        && line.a < fill.a
+                }) && ends_under(fill, band)
+            };
+            let under_a_line = |line: &gpui::Quad| {
+                line.background.is_transparent()
+                    && line.border_color != band.border_color
+                    && band.bounds.intersect(&line.bounds) == band.bounds
+                    && line.border_widths.top.0 >= 1.0
+            };
+            bare && quads.iter().any(of_fill) && quads.iter().any(under_a_line)
+        })
+        .collect();
+    let mut share = shares.into_iter();
+    quads.retain(|_| share.next() != Some(true));
+    let mut at = 0;
+    while let Some(line) = quads.get(at) {
+        let bare = line.background.is_transparent() && line.border_widths.top.0 > 0.0;
+        let before = if cfg!(feature = "gpui-fast") {
+            quads.len()
+        } else {
+            at
+        };
+        let under = quads
+            .iter()
+            .take(before)
+            .rposition(|fill| bare && ends_under(fill, line));
+        if let Some(under) = under {
+            let background = quads.get(under).map(|fill| fill.background);
+            if let (Some(line), Some(background)) = (quads.get_mut(at), background) {
+                line.background = background;
+            }
+            quads.remove(under);
+            if under < at {
+                at -= 1;
+            }
+        }
+        at += 1;
+    }
+    quads
+}
+
+/// Whether `fill`, a quad with no line, ends inside or at the line of `line`
+/// on each side.
+fn ends_under(fill: &gpui::Quad, line: &gpui::Quad) -> bool {
+    let (f, l, w) = (fill.bounds, line.bounds, line.border_widths);
+    let under = |gap: f32, width: f32| gap > -0.01 && gap < width + 0.01;
+    !fill.background.is_transparent()
+        && [
+            fill.border_widths.top,
+            fill.border_widths.right,
+            fill.border_widths.bottom,
+            fill.border_widths.left,
+        ]
+        .iter()
+        .all(|width| width.0 == 0.0)
+        && under(f.top().0 - l.top().0, w.top.0)
+        && under(l.right().0 - f.right().0, w.right.0)
+        && under(l.bottom().0 - f.bottom().0, w.bottom.0)
+        && under(f.left().0 - l.left().0, w.left.0)
 }
 
 /// Every quad the window's last frame painted, read as [`scene_quads`]
@@ -93,7 +176,6 @@ pub(super) fn scene_underlines(window: &gpui::Window) -> Vec<gpui::Underline> {
 /// glyph empty raster bounds, so nothing is painted for it
 /// (src/platform.rs, `NoopTextSystem::glyph_raster_bounds`).
 #[cfg(feature = "gpui-fast")]
-#[allow(dead_code, reason = "the widget tests read no glyph")]
 pub(super) fn scene_glyphs(
     window: &gpui::Window,
 ) -> Vec<(gpui::Bounds<gpui::ScaledPixels>, gpui::Hsla)> {
@@ -104,8 +186,135 @@ pub(super) fn scene_glyphs(
     glyphs
 }
 
+/// A text system that lays text out as gpui's test one does and gives
+/// every glyph one device pixel to paint: gpui's test one gives every glyph
+/// empty raster bounds, so a frame laid out with it paints no glyph at all
+/// (gpui-fast src/platform.rs, `NoopTextSystem::glyph_raster_bounds`), and a
+/// glyph's colour cannot be read from it ([`scene_glyphs`]). With this one
+/// each glyph is a sprite in its run's colour, at the glyph's origin, and
+/// one of a line set in bold is two device pixels high.
+#[cfg(feature = "gpui-fast")]
+pub(super) struct PaintedGlyphs;
+
+/// The font [`PaintedGlyphs`] gives for every bold one; gpui's test one
+/// gives `FontId(1)` for every font.
+#[cfg(feature = "gpui-fast")]
+const BOLD: gpui::FontId = gpui::FontId(2);
+
+#[cfg(feature = "gpui-fast")]
+impl gpui::PlatformTextSystem for PaintedGlyphs {
+    fn add_fonts(&self, fonts: Vec<std::borrow::Cow<'static, [u8]>>) -> gpui::Result<()> {
+        gpui::NoopTextSystem.add_fonts(fonts)
+    }
+    fn all_font_names(&self) -> Vec<String> {
+        gpui::NoopTextSystem.all_font_names()
+    }
+    fn font_id(&self, descriptor: &gpui::Font) -> gpui::Result<gpui::FontId> {
+        if descriptor.weight >= gpui::FontWeight::BOLD {
+            return Ok(BOLD);
+        }
+        gpui::NoopTextSystem.font_id(descriptor)
+    }
+    fn font_metrics(&self, font_id: gpui::FontId) -> gpui::FontMetrics {
+        gpui::NoopTextSystem.font_metrics(font_id)
+    }
+    fn typographic_bounds(
+        &self,
+        font_id: gpui::FontId,
+        glyph_id: gpui::GlyphId,
+    ) -> gpui::Result<gpui::Bounds<f32>> {
+        gpui::NoopTextSystem.typographic_bounds(font_id, glyph_id)
+    }
+    fn advance(
+        &self,
+        font_id: gpui::FontId,
+        glyph_id: gpui::GlyphId,
+    ) -> gpui::Result<gpui::Size<f32>> {
+        gpui::NoopTextSystem.advance(font_id, glyph_id)
+    }
+    fn glyph_for_char(&self, font_id: gpui::FontId, ch: char) -> Option<gpui::GlyphId> {
+        gpui::NoopTextSystem.glyph_for_char(font_id, ch)
+    }
+    fn glyph_raster_bounds(
+        &self,
+        params: &gpui::RenderGlyphParams,
+    ) -> gpui::Result<gpui::Bounds<gpui::DevicePixels>> {
+        let height = if params.font_id == BOLD { 2 } else { 1 };
+        Ok(gpui::Bounds {
+            origin: gpui::point(gpui::DevicePixels(0), gpui::DevicePixels(0)),
+            size: gpui::size(gpui::DevicePixels(1), gpui::DevicePixels(height)),
+        })
+    }
+    fn rasterize_glyph(
+        &self,
+        _: &gpui::RenderGlyphParams,
+        raster_bounds: gpui::Bounds<gpui::DevicePixels>,
+    ) -> gpui::Result<(gpui::Size<gpui::DevicePixels>, Vec<u8>)> {
+        Ok((raster_bounds.size, vec![u8::MAX]))
+    }
+    fn layout_line(
+        &self,
+        text: &str,
+        font_size: gpui::Pixels,
+        runs: &[gpui::FontRun],
+    ) -> gpui::LineLayout {
+        #[allow(
+            clippy::disallowed_methods,
+            reason = "gpui's no-op test text system, not the Linux or macOS one the ban is for"
+        )]
+        let mut line = gpui::NoopTextSystem.layout_line(text, font_size, runs);
+        if runs.iter().any(|run| run.font_id == BOLD) {
+            line.runs.iter_mut().for_each(|run| run.font_id = BOLD);
+        }
+        line
+    }
+    fn recommended_rendering_mode(
+        &self,
+        font_id: gpui::FontId,
+        font_size: gpui::Pixels,
+    ) -> gpui::TextRenderingMode {
+        gpui::NoopTextSystem.recommended_rendering_mode(font_id, font_size)
+    }
+}
+
+/// The rotation and scale of each monochrome sprite the window's last frame
+/// painted (an SVG icon among them, [`scene_glyphs`]), row-major, read as
+/// [`scene_quads`] reads the quads. GPUI Fast only, as [`scene_glyphs`].
+#[cfg(feature = "gpui-fast")]
+#[allow(dead_code, reason = "the showcase's tests read no turn")]
+pub(super) fn scene_sprite_turns(window: &gpui::Window) -> Vec<[[f32; 2]; 2]> {
+    let mut turns = Vec::new();
+    for_each_clip_group_scene(window.painted_scene(), &mut |scene| {
+        turns.extend(
+            scene
+                .monochrome_sprites
+                .iter()
+                .map(|s| s.transformation.rotation_scale),
+        )
+    });
+    turns
+}
+
+/// The box, in device pixels, and the opacity of each image the window's
+/// last frame painted, read as [`scene_quads`] reads the quads. GPUI Fast
+/// only, as [`scene_glyphs`].
+#[cfg(feature = "gpui-fast")]
+#[allow(dead_code, reason = "the showcase's tests read no image")]
+pub(super) fn scene_images(window: &gpui::Window) -> Vec<(gpui::Bounds<gpui::ScaledPixels>, f32)> {
+    let mut images = Vec::new();
+    for_each_clip_group_scene(window.painted_scene(), &mut |scene| {
+        images.extend(
+            scene
+                .polychrome_sprites
+                .iter()
+                .map(|s| (s.bounds, s.opacity)),
+        )
+    });
+    images
+}
+
 /// Every shadow the window's last frame painted, read as [`scene_quads`]
-/// reads the quads. GPUI Fast only: gpui-pre gives a test no read of its
+/// reads the quads. GPUI Fast only: official GPUI gives a test no read of its
 /// scene's shadows (gpui-pre 0.3.12 src/window.rs has `painted_quads` and
 /// `painted_underlines` alone).
 #[cfg(feature = "gpui-fast")]
@@ -116,6 +325,30 @@ pub(super) fn scene_shadows(window: &gpui::Window) -> Vec<gpui::Shadow> {
         shadows.extend(scene.shadows.iter().cloned())
     });
     shadows
+}
+
+/// Every path the window's last frame painted, read as [`scene_quads`] reads
+/// the quads: the bounds of the pixels each paints, in device pixels, and
+/// its colour where it is one colour. GPUI Fast only: official GPUI gives a
+/// test no read of its scene's paths (gpui 0.3.0 src/window.rs has
+/// `painted_quads` and `painted_underlines` alone). A path's paint is
+/// crate-private on GPUI Fast; `PaintedPath::append_to` hands it out
+/// (gpui-fast 0.1.23 src/scene.rs, `PaintedPath`, `PathPaint`).
+#[cfg(feature = "gpui-fast")]
+#[allow(dead_code, reason = "the widget tests read no path")]
+pub(super) fn scene_paths(
+    window: &gpui::Window,
+) -> Vec<(gpui::Bounds<gpui::ScaledPixels>, Option<gpui::Hsla>)> {
+    let mut paths = Vec::new();
+    for_each_clip_group_scene(window.painted_scene(), &mut |scene| {
+        for path in &scene.paths {
+            let mut paints = Vec::new();
+            path.append_to(&mut paints, &mut Vec::new(), &mut Vec::new());
+            let colour = paints.first().and_then(|paint| paint.color.as_solid());
+            paths.push((path.painted_bounds(), colour));
+        }
+    });
+    paths
 }
 
 /// `scene`, then the scene of each of its clip-group frames, depth first.
@@ -175,7 +408,7 @@ pub(super) fn rebuild_quads(quads: &[gpui::Quad]) -> Vec<gpui::Quad> {
 /// filled one painted over it, or a top edge and a bottom edge painted
 /// apart) are read as one quad: the draw order does not tell them apart,
 /// since on either core the pieces of one quad can carry different orders
-/// (on gpui-pre each takes its own; on GPUI Fast a chart's hover halo was
+/// (on official GPUI each takes its own; on GPUI Fast a chart's hover halo was
 /// read with its five pieces at two orders). A quad whose fill is its opaque
 /// border colour and whose border has fewer than four sides is read with
 /// its interior as a strip: the same pixels, but its widths are not

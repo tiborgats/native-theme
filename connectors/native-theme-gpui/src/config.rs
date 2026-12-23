@@ -2,17 +2,18 @@
 //!
 //! Maps native-theme's resolved font and geometry settings to gpui-component's
 //! `ThemeConfig`, which controls per-theme font family, font size, radius,
-//! shadow settings, and the colours as hex strings: 128 of `ThemeColor`'s 140
+//! shadow settings, and the colours as hex strings: 123 of `ThemeColor`'s 140
 //! fields (see [`theme_color_to_config_colors`]).
 //!
-//! Upstream citations in this module are verified against gpui-component 0.9.1,
-//! gpui-base 0.9.1 and gpui-pre 0.3.12, but where one names its version.
+//! Upstream citations in this module are verified against gpui-component 1.0.0,
+//! gpui-base 1.0.0 and gpui 0.3.0, but where one names its version.
 
 use gpui::SharedString;
-use gpui_component::highlighter::{HighlightTheme, HighlightThemeStyle};
+use gpui_component::highlighter::{HighlightTheme, HighlightThemeStyle, StatusColors};
 use gpui_component::theme::{ThemeConfig, ThemeConfigColors, ThemeMode as GpuiThemeMode};
 
 use crate::colors::{hsla_to_hex, over};
+use crate::{Mapped, Unmapped, hsla, stated};
 
 /// Write the values `s` onto `config`: its fonts, its radii rounded to whole
 /// pixels, `shadow`, and the highlighter style.
@@ -22,7 +23,7 @@ pub(crate) fn apply_config_scalars(config: &mut ThemeConfig, s: &crate::ThemeSca
     // scaled sizes.
     config.font_family = Some(s.font_family.clone());
     config.font_size = Some(s.font_size);
-    config.mono_font_family = Some(s.mono_font_family.clone());
+    config.mono_font_family = s.mono_font_family.clone();
     config.mono_font_size = Some(s.mono_font_size);
 
     config.radius = Some(s.radius.round() as usize);
@@ -30,12 +31,12 @@ pub(crate) fn apply_config_scalars(config: &mut ThemeConfig, s: &crate::ThemeSca
     config.shadow = Some(s.shadow);
     // Stated, not left None: Theme::change keeps the previous theme's window
     // radius for a config without one (gpui-component
-    // src/theme/schema.rs:1117-1119).
+    // src/theme/schema.rs:1126-1128).
     config.window_radius = Some(s.window_radius.round() as usize);
 
     // D41: the highlighter style for this mode. Theme::change installs a
     // config's highlight as highlight_theme only when it is Some
-    // (gpui-component src/theme/schema.rs:1084-1091) and otherwise keeps
+    // (gpui-component src/theme/schema.rs:1093-1100) and otherwise keeps
     // the previous mode's; to_theme installs this same style directly, so
     // both paths agree.
     config.highlight = Some(s.highlight.clone());
@@ -47,36 +48,29 @@ pub(crate) fn apply_config_scalars(config: &mut ThemeConfig, s: &crate::ThemeSca
 /// field fill `fill` over the window's `background`.
 ///
 /// A code editor is an `Input` in code mode, whose root upstream fills with
-/// `Theme::editor_background` (gpui-component `src/input/input.rs:715-717`):
+/// `Theme::editor_background` (gpui-component `src/input/input.rs:847-849`):
 /// the highlight theme's `editor_background`, a fixed `#ffffff` or `#0a0a0a`
 /// in the defaults, else `input_background()`, which is not the platform's
-/// field fill (`src/theme/mod.rs:493-507`). The fill is the field's,
+/// field fill (`src/theme/mod.rs:514-528`). The fill is the field's,
 /// `input.field(NONE).fill`, as
 /// [`geometry::input_fill`](crate::geometry::input_fill) gives a text field.
 /// gpui-base paints the gutter as an overlay above text that scrolls under
 /// it, in `editor_gutter_background` or else the editor's fill, which it
 /// halves in a disabled editor as upstream halves the root's
-/// (gpui-base `src/input/base/element.rs:3832-3836`, `:4045-4051`;
-/// gpui-component `src/input/input.rs:721-725`). A translucent field fill,
+/// (gpui-base `src/input/base/element.rs:4962-4966`, `:5205-5211`;
+/// gpui-component `src/input/input.rs:853-857`). A translucent field fill,
 /// as windows-11 states, would show the text through, so there the gutter is
 /// that fill composited over `window.frame(normal).fill`; an opaque one is
 /// left unset, and the gutter is the editor's fill, halved with it.
 ///
 /// The current line, the line numbers, the invisibles and the syntax colours
-/// stay upstream's scheme: the model states none of them. So do the status
-/// colours the scheme states (gpui-component
-/// `src/theme/default-theme.json:113-128`, `:315-340`): a hint's in both
-/// modes, a warning's in light mode, several backgrounds and borders in dark
-/// mode, and the `created`, `modified` and `deleted` colours gpui-component
-/// 0.9 added. A status colour the scheme leaves unstated falls back to the
-/// `Theme`'s (gpui-component `src/highlighter/registry.rs:358-463`), which
-/// the connector maps from the platform's status colours. `docs/todo.md`
-/// records it, *gpui: the editor's status colours are partly upstream's
-/// scheme*.
+/// stay upstream's scheme: the model states none of them. The status
+/// colours are `status`, [`status_colors_of`]'s.
 pub(crate) fn highlight_style_of(
     fill: gpui::Hsla,
     background: gpui::Hsla,
     mode: GpuiThemeMode,
+    status: StatusColors,
 ) -> HighlightThemeStyle {
     let default = if mode.is_dark() {
         HighlightTheme::default_dark()
@@ -86,7 +80,43 @@ pub(crate) fn highlight_style_of(
     let mut style = default.style.clone();
     style.editor_background = Some(fill);
     style.editor_gutter_background = (fill.a < 1.0).then(|| over(background, fill));
+    style.status = status;
     style
+}
+
+/// The status colours of the code editor and the diff: the theme's error,
+/// warning, information and success (`colors.<role>.standalone`, the text
+/// colour on the window, where stated, else the role's fill); `deleted`,
+/// `modified` and `created` the error's, the warning's and the success's;
+/// `hint` the window's muted text, `colors.window.foreground_muted`, as no
+/// platform has a colour for a hint.
+///
+/// All ten tints and borders are left unset, so upstream derives each from
+/// these colours (gpui-component `src/highlighter/registry.rs`,
+/// `StatusColors`: the window's background blended with the colour, the
+/// border the colour), also those upstream's dark scheme states as fixed
+/// colours. The fields are private, so the value is built from its
+/// serialised form, eight keys of `#rrggbbaa` colours; where that fails the
+/// error is `colors.error.fill`'s.
+pub(crate) fn status_colors_of(r: &native_theme::ResolvedTheme) -> Mapped<StatusColors> {
+    let c = &r.colors;
+    let role = |s: &native_theme::StatusColors| hsla_to_hex(hsla(s.standalone.unwrap_or(s.fill)));
+    let (error, warning, success) = (role(&c.error), role(&c.warning), role(&c.success));
+    let hint = hsla_to_hex(hsla(stated(
+        c.window.foreground_muted,
+        "colors.window.foreground_muted",
+    )?));
+    let keys = serde_json::json!({
+        "error": error,
+        "warning": warning,
+        "info": role(&c.info),
+        "success": success,
+        "hint": hint,
+        "deleted": error,
+        "modified": warning,
+        "created": success,
+    });
+    serde_json::from_value(keys).map_err(|_| Unmapped("colors.error.fill"))
 }
 
 /// Convert the [`gpui_component::theme::ThemeColor`] fields to hex strings in a
@@ -100,10 +130,11 @@ pub(crate) fn highlight_style_of(
 /// `ThemeColor` has 140 fields (gpui-component 0.10.0
 /// `src/theme/theme_color.rs:61-347`) and `ThemeConfigColors` 141: the same
 /// 140 plus `group_box_title_foreground` (`src/theme/schema.rs:375`), which no
-/// `ThemeColor` field feeds. 128 are exported. The 12 base colours (`red`,
+/// `ThemeColor` field feeds. 123 are exported. The 12 base colours (`red`,
 /// `blue`, `green`, `yellow`, `magenta`, `cyan` and their `_light` variants)
-/// are private in `ThemeConfigColors` (`schema.rs:660-694`) and stay `None`,
-/// as does `group_box_title_foreground`.
+/// are private in `ThemeConfigColors` (`schema.rs:663-697`) and stay `None`,
+/// as do `group_box_title_foreground` and `chart_1` to `chart_5`, which the
+/// model does not state.
 pub(crate) fn theme_color_to_config_colors(
     tc: &gpui_component::theme::ThemeColor,
 ) -> ThemeConfigColors {
@@ -111,9 +142,9 @@ pub(crate) fn theme_color_to_config_colors(
 
     // ThemeConfigColors keeps the 12 base-palette fields (red, blue, green,
     // yellow, magenta, cyan and their _light variants) private (gpui-component
-    // src/theme/schema.rs:657-691), so this config cannot carry them and
+    // src/theme/schema.rs:660-694), so this config cannot carry them and
     // Theme::apply_config resets them to ThemeColor::dark()/light() on every
-    // rebuild (:705-713, :1093-1097). `apply`'s observer restores them (D43).
+    // rebuild (:708-716, :1102-1106). `apply`'s observer restores them (D43).
     let mut colors = ThemeConfigColors::default();
     colors.accent = h(tc.accent);
     colors.accent_foreground = h(tc.accent_foreground);
@@ -125,11 +156,10 @@ pub(crate) fn theme_color_to_config_colors(
     // nowhere in gpui-component (no apply_color! arm, no consumer).
     colors.group_box_foreground = h(tc.group_box_foreground);
     colors.caret = h(tc.caret);
-    colors.chart_1 = h(tc.chart_1);
-    colors.chart_2 = h(tc.chart_2);
-    colors.chart_3 = h(tc.chart_3);
-    colors.chart_4 = h(tc.chart_4);
-    colors.chart_5 = h(tc.chart_5);
+    // chart_1 to chart_5: left None, as the model states no chart colour;
+    // `Theme::apply_config` derives them from its own base blue
+    // (gpui-component 1.0.0 `theme/schema.rs`, `ThemeColor::apply_config`),
+    // the colours `colors::assign_charts` takes from it.
     colors.danger = h(tc.danger);
     colors.danger_active = h(tc.danger_active);
     colors.danger_foreground = h(tc.danger_foreground);
@@ -301,12 +331,86 @@ mod tests {
             let mut rest = style.clone();
             rest.editor_background = default.style.editor_background;
             rest.editor_gutter_background = default.style.editor_gutter_background;
+            rest.status = default.style.status.clone();
             assert_eq!(
                 rest, default.style,
-                "dark {dark}: more than the editor's fills"
+                "dark {dark}: more than the editor's fills and the status colours"
             );
         }
         Ok(())
+    }
+
+    /// 5194: the code editor's status colours that `apply` installs are the
+    /// theme's, compared as 8-bit hex (the serialised route quantises):
+    /// error, warning, information and success their standalone text where
+    /// stated, else the fill; deleted, modified and created the error's, the
+    /// warning's and the success's; the hint the window's muted text. Only
+    /// these eight are set, so upstream derives all ten tints and borders
+    /// from them.
+    #[gpui::test]
+    fn the_editor_status_colours_are_the_themes(cx: &mut gpui::TestAppContext) {
+        use gpui_component::ActiveTheme as _;
+        for dark in [false, true] {
+            let r = resolved(Preset::KdeBreeze, dark);
+            let applied = cx.update(|cx| {
+                gpui_component::init(cx);
+                crate::apply(&r, cx)
+            });
+            assert_eq!(applied, Ok(()), "dark {dark}: the theme maps");
+            let c = &r.colors;
+            let role = |s: &native_theme::StatusColors| {
+                hsla_to_hex(crate::hsla(s.standalone.unwrap_or(s.fill)))
+            };
+            let muted = c.window.foreground_muted.map(crate::hsla).map(hsla_to_hex);
+            cx.update(|cx| {
+                let status = cx.theme().highlight_theme.style.status.clone();
+                let got = [
+                    status.error(cx),
+                    status.warning(cx),
+                    status.info(cx),
+                    status.success(cx),
+                    status.deleted(cx),
+                    status.modified(cx),
+                    status.created(cx),
+                ]
+                .map(hsla_to_hex);
+                let want = [
+                    role(&c.error),
+                    role(&c.warning),
+                    role(&c.info),
+                    role(&c.success),
+                    role(&c.error),
+                    role(&c.warning),
+                    role(&c.success),
+                ];
+                assert_eq!(got, want, "dark {dark}");
+                assert_eq!(
+                    Some(hsla_to_hex(status.hint(cx))),
+                    muted,
+                    "dark {dark}: hint"
+                );
+                let set: Vec<String> = serde_json::to_value(&status)
+                    .ok()
+                    .and_then(|v| v.as_object().cloned())
+                    .map(|o| {
+                        o.into_iter()
+                            .filter(|(_, v)| !v.is_null())
+                            .map(|(k, _)| k)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let mut set = set;
+                set.sort();
+                assert_eq!(
+                    set,
+                    [
+                        "created", "deleted", "error", "hint", "info", "modified", "success",
+                        "warning"
+                    ],
+                    "dark {dark}: the tints and borders are upstream's derivation"
+                );
+            });
+        }
     }
 
     /// The config carries the theme's name and mode, its families, its sizes
@@ -351,7 +455,7 @@ mod tests {
 
     /// K4: `Theme::change` reinstalls this config, so it must carry the
     /// native grid colour, or upstream's `border × 0.6` fallback
-    /// (`theme/schema.rs:942`) replaces it.
+    /// (`theme/schema.rs:945`) replaces it.
     #[test]
     fn the_config_carries_the_native_chart_grid() -> Mapped<()> {
         let (theme, config) = config_of(&mocha())?;
@@ -395,10 +499,16 @@ mod tests {
             .filter(|(_, v)| v.is_null())
             .map(|(k, _)| k.as_str())
             .collect();
-        // D43: the 12 private base-palette colours are not exported; and
-        // group_box_title_foreground has no ThemeColor source.
-        let expected_unset =
-            |key: &str| key.starts_with("base.") || key == "group_box.title.foreground";
+        // D43: the 12 private base-palette colours are not exported;
+        // group_box_title_foreground has no ThemeColor source; and the five
+        // series colours are left to gpui-component's derivation.
+        let expected_unset = |key: &str| {
+            key.starts_with("base.")
+                || key == "group_box.title.foreground"
+                || ["chart.1", "chart.2", "chart.3", "chart.4", "chart.5"].contains(&key)
+        };
+        let charts = unset.iter().filter(|k| k.starts_with("chart.")).count();
+        assert_eq!(charts, 5, "the five series colours are unset: {unset:?}");
         let base = unset.iter().filter(|k| k.starts_with("base.")).count();
         assert_eq!(base, 12, "the base palette has 12 keys: {unset:?}");
         let forgotten: Vec<&&str> = unset.iter().filter(|k| !expected_unset(k)).collect();

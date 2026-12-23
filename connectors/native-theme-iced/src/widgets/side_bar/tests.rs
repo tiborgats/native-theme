@@ -1,0 +1,663 @@
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use iced_core::keyboard::key;
+use iced_core::layout::Layout;
+use iced_core::text::LineHeight;
+use iced_core::{Color, Event, Pixels, Point, Rectangle, Size, keyboard, mouse, renderer};
+use native_theme::{Preset, Stroke, ThemeContext};
+
+use super::*;
+use crate::widgets::Icon;
+use crate::widgets::drop_down::tests::{key_event, near, over, send, send_told};
+use crate::widgets::scroll::scroll_look;
+use crate::widgets::text_field::tests::{El, Swatch, TestResult, Window, kde};
+
+const SIZE: Size = Size::new(400.0, 200.0);
+const ID: &str = "side";
+const LABELS: [&str; 3] = ["General", "Appearance", "Advanced"];
+
+type Chosen = Rc<RefCell<Vec<usize>>>;
+
+/// A label of 14 px on a line of 18, as a 10 pt Noto Sans line is.
+fn label(text: &str) -> El<'_> {
+    iced_widget::text(text)
+        .size(Pixels(14.0))
+        .line_height(LineHeight::Absolute(Pixels(18.0)))
+        .into()
+}
+
+/// A 16 px square svg.
+fn square() -> svg::Handle {
+    svg::Handle::from_memory(
+        b"<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16'>\
+          <rect width='16' height='16' fill='black'/></svg>"
+            .as_slice(),
+    )
+}
+
+/// The side bar of `r` of `rows` at the window's top-left corner, the one
+/// at `selected` chosen, each choice pushed to the list returned.
+fn bar_of(
+    r: &ResolvedTheme,
+    rows: Vec<ListRow<'static, (), iced::Renderer>>,
+    selected: usize,
+    width: Option<Length>,
+) -> Result<(Window<'static>, Chosen), Box<dyn std::error::Error>> {
+    let chosen: Chosen = Rc::default();
+    let push = Rc::clone(&chosen);
+    let mut bar = SideBar::new(r, rows, selected, move |i| {
+        push.borrow_mut().push(i);
+    })?
+    .id(widget::Id::new(ID));
+    if let Some(width) = width {
+        bar = bar.width(width);
+    }
+    Ok((Window::new(bar.into(), SIZE)?, chosen))
+}
+
+/// [`bar_of`] of [`LABELS`] with no icons.
+fn three(
+    r: &ResolvedTheme,
+    selected: usize,
+) -> Result<(Window<'static>, Chosen), Box<dyn std::error::Error>> {
+    bar_of(
+        r,
+        LABELS.iter().map(|t| ListRow::new(label(t))).collect(),
+        selected,
+        None,
+    )
+}
+
+/// The side bar's box and each node of its rows and headers.
+fn nodes<'w>(window: &'w Window<'_>) -> (Rectangle, Vec<Layout<'w>>) {
+    let bar = Layout::new(&window.node);
+    (
+        bar.bounds(),
+        content(bar)
+            .map(|rows| rows.children().collect())
+            .unwrap_or_default(),
+    )
+}
+
+/// The pixel at logical `(x, y)` of a scale 1 shot.
+fn px(window: &Window<'_>, shot: &[u8], x: f32, y: f32) -> Option<[u8; 3]> {
+    window.pixel(shot, 1.0, x as u32, y as u32)
+}
+
+fn at(point: Point) -> mouse::Cursor {
+    mouse::Cursor::Available(point)
+}
+
+/// The window drawn at scale 1 over white with the pointer at `cursor`.
+fn shot_at(window: &mut Window<'_>, cursor: mouse::Cursor) -> Vec<u8> {
+    use iced::advanced::renderer::Headless as _;
+    use iced_core::Renderer as _;
+    let viewport = Rectangle::with_size(window.size);
+    window.renderer.reset(viewport);
+    window.element.as_widget().draw(
+        &window.tree,
+        &mut window.renderer,
+        &Theme::Light,
+        &renderer::Style {
+            text_color: Color::BLACK,
+        },
+        Layout::new(&window.node),
+        cursor,
+        &viewport,
+    );
+    let physical = Size::new(window.size.width as u32, window.size.height as u32);
+    window.renderer.screenshot(physical, 1.0, Color::WHITE)
+}
+
+/// A part's colour on the side `pick` takes of its per-side stroke.
+fn side_color(
+    part: &native_theme::PartStyle,
+    pick: impl Fn(&native_theme::StrokeSide) -> bool,
+) -> Option<Color> {
+    match &part.stroke {
+        Stroke::Complex(sides) => [&sides.top, &sides.right, &sides.bottom, &sides.left]
+            .into_iter()
+            .find(|side| pick(side))
+            .and_then(|side| match side.paint {
+                native_theme::Paint::Solid(color) => Some(crate::to_color(color)),
+                _ => None,
+            }),
+        _ => None,
+    }
+}
+
+/// kde-breeze's side bar draws one line, 1 px, on the edge towards the
+/// content, the right one, the left one from right to left, in the frame's
+/// colour, the same with the focus (K167).
+#[test]
+fn the_side_bar_draws_one_line_on_its_content_edge() -> TestResult {
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::light().with_direction(direction));
+        let line = side_color(&r.sidebar.container(WidgetState::NONE), |side| {
+            side.width > 0.0
+        })
+        .ok_or("no line")?;
+        let (mut window, _) = three(&r, 0)?;
+        let (bar, _) = nodes(&window);
+        let (edge, other) = match direction {
+            Direction::Rtl => (bar.x, bar.x + bar.width - 1.0),
+            _ => (bar.x + bar.width - 1.0, bar.x),
+        };
+        let y = bar.y + bar.height - 5.0;
+        for focused in [false, true] {
+            if focused {
+                window.focus(ID);
+            }
+            let shot = window.shot(1.0);
+            assert!(
+                near(px(&window, &shot, edge, y), line, 2.0),
+                "{direction:?}, focused {focused}: the line"
+            );
+            assert!(
+                !near(px(&window, &shot, other, y), line, 2.0),
+                "{direction:?}, focused {focused}: one line"
+            );
+            assert!(
+                !near(px(&window, &shot, bar.center_x(), bar.y), line, 2.0),
+                "{direction:?}, focused {focused}: none on the top"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// kde-breeze's side bar is 300 wide (K116), `width()` sets another, and
+/// a theme that states none gives the widest row's width.
+#[test]
+fn the_side_bar_is_the_stated_width() -> TestResult {
+    let mut r = kde();
+    assert_eq!(r.sidebar.width, Some(300.0));
+    let (window, _) = three(&r, 0)?;
+    assert_eq!(nodes(&window).0.width, 300.0);
+    let (window, _) = bar_of(
+        &r,
+        LABELS.iter().map(|t| ListRow::new(label(t))).collect(),
+        0,
+        Some(Length::Fixed(200.0)),
+    )?;
+    assert_eq!(nodes(&window).0.width, 200.0);
+    r.sidebar.width = None;
+    let (window, _) = three(&r, 0)?;
+    let (bar, rows) = nodes(&window);
+    let widest = rows
+        .iter()
+        .filter_map(|row| row.children().next())
+        .map(|label| label.bounds().x + label.bounds().width)
+        .fold(0.0, f32::max);
+    assert!(bar.width < 300.0, "{}", bar.width);
+    assert!(bar.width >= widest, "{} {widest}", bar.width);
+    Ok(())
+}
+
+/// K167's row in kde-breeze's side bar, 300 wide: a row (0, 0, 299, 26)
+/// with a 16 px icon and a 10 pt label, its fill (1, 1) to (297, 24), the
+/// icon x 5..=20, y 5..=20, the text from x 28; a row with no icon 24
+/// high, its text from x 6; rows touch.
+#[test]
+fn a_row_is_laid_as_breeze_lays_a_page_list_row() -> TestResult {
+    let r = kde();
+    let rows = vec![
+        ListRow::new(label("General")).icon(Icon::in_text_color(square())),
+        ListRow::new(label("Advanced")),
+    ];
+    let (mut window, _) = bar_of(&r, rows, 1, None)?;
+    let (_, nodes) = nodes(&window);
+    let (Some(first), Some(second)) = (nodes.first(), nodes.get(1)) else {
+        return Err("no rows".into());
+    };
+    assert_eq!(
+        first.bounds(),
+        Rectangle::new(Point::ORIGIN, Size::new(299.0, 26.0))
+    );
+    let parts: Vec<Rectangle> = first.children().map(|n| n.bounds()).collect();
+    let (Some(text), Some(icon)) = (parts.first(), parts.get(1)) else {
+        return Err("no label or icon".into());
+    };
+    assert_eq!(
+        *icon,
+        Rectangle::new(Point::new(5.0, 5.0), Size::new(16.0, 16.0))
+    );
+    assert_eq!(text.x, 28.0);
+    assert_eq!(second.bounds().y, 26.0, "rows touch");
+    assert_eq!(second.bounds().height, 24.0);
+    let text = second.children().next().ok_or("no label")?.bounds();
+    assert_eq!(text.x, 6.0);
+    let hovered = crate::fill_of(
+        &r.sidebar
+            .item(WidgetState::HOVER | WidgetState::UNFOCUSED_VIEW),
+        "fill",
+    )?
+    .ok_or("no hover fill")?;
+    let shot = shot_at(&mut window, at(Point::new(150.0, 13.0)));
+    let inside = |x: f32, y: f32| px(&window, &shot, x, y);
+    for (x, y) in [(1.0, 12.0), (297.0, 12.0), (150.0, 1.0), (150.0, 24.0)] {
+        assert!(
+            !near(inside(x, y), Color::WHITE, 2.0),
+            "({x}, {y}) in the fill"
+        );
+    }
+    for (x, y) in [(0.0, 12.0), (298.0, 12.0), (150.0, 0.0), (150.0, 25.0)] {
+        assert_ne!(
+            inside(x, y),
+            inside(150.0, 12.0),
+            "({x}, {y}) outside the fill"
+        );
+    }
+    assert!(hovered.a > 0.0);
+    Ok(())
+}
+
+/// A hovered row is filled and outlined (U21): its inside differs from a
+/// resting row's, and its edge from its inside.
+#[test]
+fn a_hovered_row_is_filled_and_outlined() -> TestResult {
+    let r = kde();
+    let (mut window, _) = three(&r, 0)?;
+    let (_, nodes) = nodes(&window);
+    let row = nodes.get(1).ok_or("no row")?.bounds();
+    let rest = window.shot(1.0);
+    let on = shot_at(&mut window, at(Point::new(row.center_x(), row.center_y())));
+    let middle = (row.x + 3.0, row.center_y());
+    assert_ne!(
+        px(&window, &rest, middle.0, middle.1),
+        px(&window, &on, middle.0, middle.1),
+        "filled"
+    );
+    let edge = (row.x + 1.0, row.center_y());
+    assert_ne!(
+        px(&window, &on, edge.0, edge.1),
+        px(&window, &on, middle.0, middle.1),
+        "outlined"
+    );
+    Ok(())
+}
+
+/// A selected row under the pointer takes `sidebar.item` selected and
+/// hovered together, so the theme's rules decide (3622's side bar half):
+/// in kde-breeze the selection's fill, made lighter as a list's selected
+/// row under the pointer is (the list's L3), never the plain hover look.
+#[test]
+fn a_selected_row_under_the_pointer_follows_the_rules() -> TestResult {
+    let r = kde();
+    let (mut window, _) = three(&r, 1)?;
+    let (_, nodes) = nodes(&window);
+    let row = nodes.get(1).ok_or("no row")?.bounds();
+    let on = shot_at(&mut window, at(Point::new(row.center_x(), row.center_y())));
+    let panel =
+        crate::fill_of(&r.sidebar.container(WidgetState::NONE), "fill")?.ok_or("no panel fill")?;
+    let fill = |flags: WidgetState| -> Result<Color, Box<dyn std::error::Error>> {
+        let top = crate::fill_of(&r.sidebar.item(flags | WidgetState::UNFOCUSED_VIEW), "fill")?
+            .ok_or("no row fill")?;
+        let mix = |a: f32, b: f32| a * top.a + b * (1.0 - top.a);
+        Ok(Color::from_rgb(
+            mix(top.r, panel.r),
+            mix(top.g, panel.g),
+            mix(top.b, panel.b),
+        ))
+    };
+    let want = fill(WidgetState::SELECTED | WidgetState::HOVER)?;
+    let plain = fill(WidgetState::HOVER)?;
+    assert_ne!(want, plain);
+    for (x, y) in [
+        (row.x + 3.0, row.center_y()),
+        (row.x + row.width - 3.0, row.center_y()),
+    ] {
+        let got = px(&window, &on, x, y);
+        assert!(near(got, want, 2.0), "({x}, {y}): {got:?} not {want:?}");
+    }
+    Ok(())
+}
+
+/// A press chooses a row and gives the side bar the focus; then Up, Down,
+/// Home and End choose, on repeats too, and stop at the ends.
+#[test]
+fn a_press_chooses_and_keys_move_the_selection() -> TestResult {
+    let r = kde();
+    let (mut window, chosen) = three(&r, 1)?;
+    let (_, nodes) = nodes(&window);
+    let first = nodes.first().ok_or("no row")?.bounds();
+    let (_, published) = send_told(
+        &mut window,
+        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+        at(first.center()),
+    );
+    assert_eq!(published, 1);
+    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    let key = |named| key_event(keyboard::Key::Named(named), None, true);
+    for named in [
+        key::Named::ArrowUp,
+        key::Named::ArrowDown,
+        key::Named::Home,
+        key::Named::End,
+    ] {
+        assert!(
+            send(&mut window, key(named), mouse::Cursor::Unavailable),
+            "{named:?}"
+        );
+    }
+    assert_eq!(*chosen.borrow(), vec![0, 0, 2, 0, 2]);
+    let (mut window, chosen) = three(&r, 2)?;
+    window.focus(ID);
+    let _ = send(
+        &mut window,
+        key(key::Named::ArrowDown),
+        mouse::Cursor::Unavailable,
+    );
+    assert!(chosen.borrow().is_empty(), "the end");
+    Ok(())
+}
+
+/// Twenty rows of [`label`] in [`SIZE`]'s side bar.
+fn twenty(r: &ResolvedTheme) -> Result<(Window<'static>, Chosen), Box<dyn std::error::Error>> {
+    bar_of(
+        r,
+        (0..20).map(|_| ListRow::new(label("Row"))).collect(),
+        0,
+        None,
+    )
+}
+
+/// Rows past the panel's end scroll (K167): the wheel over them moves them
+/// up, so a press where the first row stood chooses a later one; End, with
+/// the focus, chooses the last row and scrolls it into view at the
+/// panel's foot.
+#[test]
+fn rows_past_the_end_scroll() -> TestResult {
+    let r = kde();
+    let (mut window, chosen) = twenty(&r)?;
+    let (bar, nodes) = nodes(&window);
+    let first = nodes.first().ok_or("no row")?.bounds();
+    let last = nodes.get(19).ok_or("no row 19")?.bounds();
+    assert!(last.y + last.height > bar.height, "the rows overflow");
+    let _ = send(
+        &mut window,
+        Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Pixels { x: 0.0, y: -60.0 },
+        }),
+        at(first.center()),
+    );
+    let _ = send(
+        &mut window,
+        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+        at(first.center()),
+    );
+    let after_wheel = chosen.borrow().last().copied().ok_or("nothing chosen")?;
+    assert!(after_wheel > 0, "a later row: {after_wheel}");
+    let _ = send(
+        &mut window,
+        Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+        at(first.center()),
+    );
+
+    let (mut window, chosen) = twenty(&r)?;
+    window.focus(ID);
+    let end = key_event(keyboard::Key::Named(key::Named::End), None, false);
+    assert!(send(&mut window, end, mouse::Cursor::Unavailable));
+    assert_eq!(*chosen.borrow(), vec![19]);
+    let [_, _, bottom, _] = side_bar_look(&r, true)?.view.inset;
+    let foot = Point::new(first.center_x(), bar.y + bar.height - bottom - 2.0);
+    let _ = send(
+        &mut window,
+        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+        at(foot),
+    );
+    assert_eq!(*chosen.borrow(), vec![19, 19], "the last row at the foot");
+    Ok(())
+}
+
+/// The side bar's scroll bars take a view's look without the focus while
+/// it lacks the focus, as a list's do: it holds both looks, and kde-breeze's
+/// differ.
+#[test]
+fn the_bars_follow_the_side_bars_focus() -> TestResult {
+    let r = kde();
+    let bar: SideBar<'_, (), iced::Renderer> =
+        SideBar::new(&r, vec![ListRow::new(label("Row"))], 0, |_| ())?;
+    let [focused, unfocused] = &bar.scroll;
+    assert_eq!(*focused, scroll_look(&r, WidgetState::NONE)?);
+    assert_eq!(*unfocused, scroll_look(&r, WidgetState::UNFOCUSED_VIEW)?);
+    assert_ne!(focused, unfocused, "kde-breeze's bars differ by the focus");
+    Ok(())
+}
+
+/// A section header lies between the rows it is put between, laid as a row
+/// without an icon, and a press on it chooses nothing.
+#[test]
+fn a_section_header_lies_between_rows() -> TestResult {
+    let r = kde();
+    let chosen: Chosen = Rc::default();
+    let push = Rc::clone(&chosen);
+    let bar = SideBar::new(
+        &r,
+        LABELS.iter().map(|t| ListRow::new(label(t))),
+        0,
+        move |i| push.borrow_mut().push(i),
+    )?
+    .section(1, label("Header"))
+    .id(widget::Id::new(ID));
+    let mut window = Window::new(bar.into(), SIZE)?;
+    let (_, nodes) = nodes(&window);
+    let (Some(first), Some(second), Some(header)) = (nodes.first(), nodes.get(1), nodes.get(3))
+    else {
+        return Err("no rows or header".into());
+    };
+    let (first, second, header) = (first.bounds(), second.bounds(), header.bounds());
+    assert_eq!(header.y, first.y + first.height, "after the first row");
+    assert_eq!(second.y, header.y + header.height, "before the second");
+    let text = nodes
+        .get(3)
+        .and_then(|header| header.children().next())
+        .ok_or("no header label")?
+        .bounds();
+    assert_eq!(text.x, 6.0, "laid as a row without an icon");
+    let _ = send(
+        &mut window,
+        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+        at(header.center()),
+    );
+    assert!(chosen.borrow().is_empty(), "the header chooses nothing");
+    Ok(())
+}
+
+/// Each part of a disabled side bar is the theme's answer with `DISABLED`
+/// (kde-breeze, K222, K224): the panel, the rows, their labels and icons,
+/// a section header's, hovered and selected rows too; it answers no press
+/// and no key and is no Tab stop.
+#[test]
+fn a_disabled_side_bar_asks_every_part_so() -> TestResult {
+    let r = kde();
+    let s = &r.sidebar;
+    let disabled = WidgetState::DISABLED;
+    let layer = |under: Color, part: &native_theme::PartStyle| -> Mapped<Color> {
+        Ok(over(
+            under,
+            crate::fill_of(part, "fill")?.unwrap_or(Color::TRANSPARENT),
+        ))
+    };
+    let chosen: Chosen = Rc::default();
+    let push = Rc::clone(&chosen);
+    let row = || ListRow::new(Element::new(Swatch(16.0))).icon(Icon::in_text_color(square()));
+    let bar = SideBar::new(&r, (0..3).map(|_| row()), 1, move |i| {
+        push.borrow_mut().push(i);
+    })?
+    .section(1, Element::new(Swatch(16.0)))
+    .id(widget::Id::new(ID))
+    .enabled(false);
+    let mut window = Window::new(bar.into(), SIZE)?;
+    let (bounds, rows) = nodes(&window);
+    let rows: Vec<(Rectangle, Vec<Rectangle>)> = rows
+        .iter()
+        .map(|row| (row.bounds(), row.children().map(|n| n.bounds()).collect()))
+        .collect();
+    let first = rows.first().ok_or("no row")?.0.center();
+    let second = rows.get(1).ok_or("no row")?.0.center();
+    for cursor in [mouse::Cursor::Unavailable, at(first), at(second)] {
+        let moved = Event::Mouse(mouse::Event::CursorMoved {
+            position: cursor.position().unwrap_or_default(),
+        });
+        let _ = send(&mut window, moved, cursor);
+        let shot = shot_at(&mut window, cursor);
+        let mut held = disabled;
+        if cursor.is_over(bounds) {
+            held |= WidgetState::HOVER;
+        }
+        let panel = layer(Color::WHITE, &s.container(held))?;
+        let foot = bounds.y + bounds.height - 3.0;
+        let got = px(&window, &shot, bounds.center_x(), foot);
+        assert!(near(got, panel, 1.0), "the panel {held:?}: {got:?}");
+        for (i, (row, parts)) in rows.iter().enumerate() {
+            let (label, icon) = match parts.as_slice() {
+                [label] => (label, None),
+                [label, icon] => (label, Some(icon)),
+                _ => return Err("no label".into()),
+            };
+            let mut flags = disabled | WidgetState::UNFOCUSED_VIEW;
+            if i == 1 {
+                flags |= WidgetState::SELECTED;
+            }
+            if cursor.is_over(*row) {
+                flags |= WidgetState::HOVER;
+            }
+            let (inside, color) = if icon.is_some() {
+                let color = crate::text_color_of(&s.item_label(flags));
+                (layer(panel, &s.item(flags))?, color)
+            } else {
+                let color = crate::text_color_of(&s.section_header(disabled))
+                    .or_else(|| crate::text_color_of(&s.item_label(disabled)));
+                (panel, color)
+            };
+            let color = color.ok_or("no label colour")?;
+            let got = px(&window, &shot, row.x + 3.0, row.center_y());
+            assert!(near(got, inside, 1.0), "row {flags:?}: {got:?}");
+            let got = px(&window, &shot, label.center_x(), label.center_y());
+            assert!(near(got, over(inside, color), 1.0), "label: {got:?}");
+            if let Some(icon) = icon {
+                let paint = MarkPaint::of(&s.item_icon(flags));
+                assert!(paint.gray, "K224: a disabled icon is grey");
+                let drawn = paint.over(color);
+                let drawn = Color {
+                    a: drawn.a * paint.opacity.ok_or("no icon opacity")?,
+                    ..drawn
+                };
+                let got = px(&window, &shot, icon.center_x(), icon.center_y());
+                assert!(near(got, over(inside, drawn), 2.0), "icon: {got:?}");
+            }
+        }
+    }
+    for event in [
+        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+        Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+    ] {
+        assert!(!window.event(event, at(first)).captured);
+    }
+    window.focus(ID);
+    assert_eq!(window.focused(), None);
+    let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
+    assert!(!window.event(down, at(first)).captured);
+    assert!(chosen.borrow().is_empty());
+    Ok(())
+}
+
+/// From right to left a row's icon and label are mirrored: the icon 5 from
+/// the row's right edge, the text ending 28 from it (K167's row mirrored).
+#[test]
+fn a_row_from_right_to_left_is_mirrored() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
+    let rows = vec![ListRow::new(label("General")).icon(Icon::in_text_color(square()))];
+    let (window, _) = bar_of(&r, rows, 0, None)?;
+    let (_, nodes) = nodes(&window);
+    let row = nodes.first().ok_or("no row")?;
+    let bounds = row.bounds();
+    let parts: Vec<Rectangle> = row.children().map(|n| n.bounds()).collect();
+    let (Some(text), Some(icon)) = (parts.first(), parts.get(1)) else {
+        return Err("no label or icon".into());
+    };
+    let right = bounds.x + bounds.width;
+    assert_eq!(right - (icon.x + icon.width), 5.0, "the icon");
+    assert_eq!(right - (text.x + text.width), 28.0, "the text");
+    Ok(())
+}
+
+/// Every frame the side bar reads is `sidebar.item_focus` asked with the
+/// row's flags and `FOCUSED`, `FOCUS_VISIBLE` too for a focus a key gave;
+/// the disabled look, which draws a disabled row of an enabled side bar,
+/// asks each with `DISABLED` too, as a list's (F4).
+#[test]
+fn the_frames_are_asked_with_the_rows_flags() -> TestResult {
+    use crate::widgets::rows::{FOCUS, focus_frame, focus_index};
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+    let s = &r.sidebar;
+    for (enabled, always) in [(true, WidgetState::NONE), (false, WidgetState::DISABLED)] {
+        let look = side_bar_look(&r, enabled)?.view;
+        for (selected, chosen) in [(false, WidgetState::NONE), (true, WidgetState::SELECTED)] {
+            for (pointer, at) in POINTER.iter().enumerate() {
+                for (key, focus) in [false, true].into_iter().zip(FOCUS) {
+                    let i = focus_index(selected, pointer, key).ok_or("index")?;
+                    let want = focus_frame(&s.item_focus(chosen | *at | focus | always), "")?;
+                    assert_eq!(
+                        look.focus.get(i),
+                        Some(&want),
+                        "{enabled} {chosen:?} {at:?} {focus:?}"
+                    );
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// K278, K275 (5): a focused kde-breeze side bar frames its current row,
+/// the chosen one, where it is unselected: a disabled chosen row, drawn
+/// unselected, takes `sidebar.item_focus` asked with `DISABLED`, 1 px
+/// #222528 in dark and #fafcfe in light, its leading line at the row's x 24
+/// past the 16 px icon and its trailing one at x 296 (the page list's
+/// `FlatList` rectangle, x 24 to 296, y 1 to 24 of a row 299 by 26); an
+/// enabled chosen row, selected, takes none, nor does a side bar without
+/// the focus.
+#[test]
+fn the_current_row_is_framed_where_it_is_unselected() -> TestResult {
+    let light = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let dark = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+    let away = mouse::Cursor::Unavailable;
+    let ring = |window: &Window<'_>, shot: &[u8], color| {
+        [(24.0, 12.0), (296.0, 12.0), (150.0, 1.0), (150.0, 24.0)]
+            .into_iter()
+            .all(|(x, y)| near(px(window, shot, x, y), color, 1.0))
+    };
+    for (r, color) in [
+        (dark, Color::from_rgb8(0x22, 0x25, 0x28)),
+        (light, Color::from_rgb8(0xfa, 0xfc, 0xfe)),
+    ] {
+        for (enabled, focused) in [(false, true), (true, true), (false, false)] {
+            let what = format!("{color:?}, row enabled {enabled}, focused {focused}");
+            let rows = vec![
+                ListRow::new(label("General"))
+                    .icon(Icon::in_text_color(square()))
+                    .enabled(enabled),
+                ListRow::new(label("Advanced")),
+            ];
+            let (mut window, _) = bar_of(&r, rows, 0, None)?;
+            if focused {
+                window.focus(ID);
+            }
+            let shot = shot_at(&mut window, away);
+            let framed = ring(&window, &shot, color);
+            assert_eq!(framed, !enabled && focused, "{what}");
+            if !enabled && focused {
+                for (x, y) in [(22.0, 12.0), (150.0, 12.0)] {
+                    let inside = px(&window, &shot, x, y);
+                    assert!(!near(inside, color, 1.0), "{what}: ({x}, {y}) {inside:?}");
+                }
+            }
+        }
+    }
+    Ok(())
+}

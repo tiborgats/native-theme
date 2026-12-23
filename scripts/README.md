@@ -277,10 +277,15 @@ The upstream versions each connector has been verified against, recorded in
   connector's `Cargo.toml`, `src`, `examples` or `tests` — for egui also
   `mapping.toml` and the egui widgets crate's `Cargo.toml` and `src` — have
   uncommitted changes, then runs `cargo update` on the connector's upstream
-  family (gpui-base, gpui-component, gpui-fast, gpui-fast-apple,
-  gpui-fast-d3d11, gpui-fast-linux, gpui-fast-macos, gpui-fast-macros, gpui-fast-platform,
-  gpui-fast-scheduler, gpui-fast-web, gpui-fast-wgpu, gpui-fast-windows,
-  gpui-kit, gpui-kit-assets, gpui-pre; or iced, iced_aw, iced_core,
+  family (official GPUI's crates: gpui, gpui-macros, gpui_derive_refineable,
+  gpui_http_client, gpui_platform, gpui_platform_apple, gpui_platform_linux,
+  gpui_platform_macos, gpui_platform_windows, gpui_refineable,
+  gpui_renderer_d3d11, gpui_renderer_wgpu, gpui_scheduler, gpui_shared_string,
+  gpui_sum_tree, gpui_util; gpui-pre-macros, which GPUI Kit's crates still
+  use; gpui-base, gpui-component, gpui-fast, gpui-fast-apple, gpui-fast-d3d11,
+  gpui-fast-ios, gpui-fast-linux, gpui-fast-macos, gpui-fast-macros,
+  gpui-fast-platform, gpui-fast-scheduler, gpui-fast-web, gpui-fast-wgpu,
+  gpui-fast-windows, gpui-kit, gpui-kit-assets; or iced, iced_aw, iced_core,
   iced_futures, iced_test, iced_widget; or the egui release train — ecolor,
   eframe, egui, egui-wgpu, egui-winit, egui_extras, egui_kittest, emath,
   epaint, epaint_default_fonts, kittest) and
@@ -445,6 +450,10 @@ Requires: git, gh (logged in), jq, curl, cargo
 ./scripts/publish_release.sh --dry-run --title "native-theme v0.8.0 — …" --notes notes.md
 ./scripts/publish_release.sh --title "native-theme v0.8.0 — …" --notes notes.md
 ```
+
+## publish_gpui_alone.sh
+
+`[--check] [<commit>]`: packages (`--check`, in `check_release.sh` and `publish.yml`'s package job) or uploads (`publish.yml`'s last step) `native-theme-gpui` of a commit from a worktree under `target/gpui-alone`, without the workspace's `gpui_platform_web` patch and the egui members, as crates.io builds it; it goes with `tools/vendored`.
 
 ## step_cache.sh
 
@@ -735,7 +744,7 @@ the extra tool. A feature that moves a crate to other dependencies instead of
 adding to them is checked alone but left out of the all-features run, which
 then names every other feature: native-theme-gpui's `gpui-fast`, which
 switches the connector to another GPUI core. native-theme-gpui has an engine
-feature too, `gpui-pre` (without an engine GPUI Kit does not build), and
+feature too, `gpui-pre` (official GPUI; without an engine GPUI Kit does not build), and
 every combination of it names one: "no default features" is
 `--no-default-features --features gpui-pre`, "feature F alone"
 `--no-default-features --features gpui-pre,F` for every other feature, and
@@ -747,15 +756,14 @@ gpui-kit switching the engine), and the GPUI Fast-only form's tree, `cargo
 tree -p native-theme-gpui --no-default-features --features gpui-fast -e
 normal --prefix none` with `--target` `x86_64-unknown-linux-gnu`,
 `x86_64-apple-darwin`, `aarch64-apple-darwin` and `x86_64-pc-windows-msvc`
-together, which fails where it lists one of upstream GPUI's engine crates
-(`gpui-pre`, `gpui-pre-platform`, `gpui-pre-linux`, `gpui-pre-macos`,
-`gpui-pre-windows`, `gpui-pre-wgpu`, `gpui-pre-scheduler`; the helper crates
-such as `gpui-pre-util` stay, GPUI Fast depends on them). The claim
-is made for Linux, macOS and Windows: `--target all` joins every target's
-conditions and shows `gpui-pre` through `gpui-fast-platform`'s iOS
-dependency, a path the connector's tree has on no single target, and an iOS
-application that brings GPUI Fast's platform crate itself still builds
-`gpui-pre` through it. A combination fails when it does not build or when cargo
+together, which fails where it lists one of the default engine's crates,
+official GPUI's (`gpui`, `gpui-macros`, `gpui_platform`, `gpui_platform_apple`,
+`gpui_platform_linux`, `gpui_platform_macos`, `gpui_platform_windows`,
+`gpui_renderer_d3d11`, `gpui_renderer_wgpu`, `gpui_scheduler`; the helper
+crates such as `gpui_util`, `gpui_sum_tree` and `gpui-pre-macros` stay, GPUI
+Fast and gpui-kit depend on them). The claim is made for Linux, macOS and
+Windows; `--target all` holds none of them either since GPUI Fast 0.1.23,
+whose iOS platform crate is its own, `gpui-fast-ios`. A combination fails when it does not build or when cargo
 prints a `warning:` line; cargo caps lints for dependencies, so those come
 from the workspace's own crates, and no `RUSTFLAGS` is set, so the
 dependencies are not rebuilt. Colour is turned off inside the script, and so
@@ -780,7 +788,8 @@ and the rest of the list the script holds, each category explained in its
 header. The arguments are clippy's, before the `--`. `scripts/check_release.sh`
 runs it on every crate's library and on the three showcase examples
 (`-p native-theme-gpui --example showcase-gpui`,
-`-p native-theme-iced --example showcase-iced`,
+`-p native-theme-iced --example showcase-iced --features iced_aw`, as the
+showcase requires,
 `-p native-theme-egui --example showcase-egui`), and `ci.yml`'s clippy job
 runs the same calls, so the lint list lives in this one file.
 
@@ -1026,6 +1035,26 @@ Requires Python 3.11+ (for `tomllib`).
 ```sh
 python3 scripts/check_todo_citations.py
 python3 scripts/check_todo_citations.py --self-test
+```
+
+## check_window_scale_iced.sh
+
+Runs the iced connector's part painter on real windows: builds and runs
+`connectors/native-theme-iced/examples/window-scale.rs`, whose window shows a
+part with KDE's popover shadow (K11) and checks each `iced::window::screenshot`
+against the shadow formula (the scale handed in through `window_scale`, every
+pixel outside the box within one colour step, the inside untouched), under
+Xvfb at `WINIT_X11_SCALE_FACTOR` 1, 1.25 and 2, at 1 with the application's
+own `scale_factor` 1.5, and under a hidden `kwin_wayland --virtual` at 1.25,
+rescaled to 2 by `kscreen-doctor` while the window is open (skipped with a
+message where `kwin_wayland` or `kscreen-doctor` is missing). Every run has a
+display of its own; none opens a window on the desktop. Prints each
+screenshot's line and exits 1 when any run misses.
+
+Requires `xvfb-run` and `jq`.
+
+```sh
+scripts/check_window_scale_iced.sh
 ```
 
 ## check_preset_citations.py

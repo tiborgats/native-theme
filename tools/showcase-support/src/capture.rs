@@ -34,15 +34,15 @@
 //! - egui: winit makes every event loop's process per-monitor aware by
 //!   default (`winit-0.30.13/src/platform_impl/windows/event_loop.rs`,
 //!   `dpi.rs`);
-//! - gpui on gpui-pre (its default, which `screenshots.yml` builds): gpui-pre
-//!   embeds a PerMonitorV2 manifest under its `windows-manifest` feature
+//! - gpui on official GPUI (its default, which `screenshots.yml` builds):
+//!   official GPUI embeds a PerMonitorV2 manifest under its `windows-manifest` feature
 //!   (gpui-pre 0.3.12 `build.rs:32-46`,
 //!   `resources/windows/gpui.manifest.xml:17-18`);
 //! - gpui on GPUI Fast: none is embedded, as gpui-base and gpui-component
 //!   0.10.0 turn on `windows-manifest-provided-by-host` (gpui-fast 0.1.16
 //!   `build.rs:37-38`), so its DPI awareness is whatever the host provides.
 //!
-//! `nudge_content_size`, on macOS, is gpui's alone: gpui-pre's Metal
+//! `nudge_content_size`, on macOS, is gpui's alone: official GPUI's Metal
 //! drawable on a Retina display.
 
 use crate::{Kind, WINDOW_SIZE_PX};
@@ -503,7 +503,7 @@ fn capture_windows(
 /// nudge and then with its opposite. Nothing happens off the main thread or
 /// where the application has no window.
 ///
-/// gpui's alone (the other toolkits need none): gpui-pre initialises the
+/// gpui's alone (the other toolkits need none): official GPUI initialises the
 /// Metal drawable at logical-pixel dimensions, ignoring the Retina backing
 /// scale factor, and sets the device-pixel size only inside the
 /// `setFrameSize:` callback, which returns early when the size is

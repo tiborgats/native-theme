@@ -1,0 +1,501 @@
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use iced_core::keyboard::key;
+use iced_core::text::LineHeight;
+use iced_core::widget::operation::focusable;
+use iced_core::{Pixels, Point};
+use native_theme::{Preset, Stroke, ThemeContext};
+
+use super::*;
+use crate::widgets::drop_down::tests::{framed, key_event, near, send, send_told};
+use crate::widgets::text_field::tests::{El, TestResult, Window, kde};
+
+const SIZE: Size = Size::new(400.0, 120.0);
+const ID: &str = "segments";
+const LABELS: [&str; 3] = ["Day", "Week", "Month"];
+
+type Chosen = Rc<RefCell<Vec<usize>>>;
+
+/// A label of 14 px on a line of 18, as a 10 pt Noto Sans line is (K28).
+fn label(text: &str) -> El<'_> {
+    iced_widget::text(text)
+        .size(Pixels(14.0))
+        .line_height(LineHeight::Absolute(Pixels(18.0)))
+        .into()
+}
+
+/// [`label`] in a box 40 wide, so that the segments' edges fall on whole
+/// pixels and their lines are read whole.
+fn whole(text: &str) -> El<'_> {
+    iced_widget::container(label(text))
+        .width(Length::Fixed(40.0))
+        .into()
+}
+
+/// The control of `r` of [`LABELS`] ([`whole`]), the one at `selected`
+/// chosen, 20 in from the window's corner, each choice pushed to the list
+/// returned.
+fn window_of(
+    r: &ResolvedTheme,
+    selected: usize,
+    enabled: bool,
+) -> Result<(Window<'static>, Chosen), Box<dyn std::error::Error>> {
+    let chosen: Chosen = Rc::default();
+    let push = Rc::clone(&chosen);
+    let control = Segmented::new(
+        r,
+        LABELS.iter().map(|t| whole(t)).collect(),
+        selected,
+        move |i| {
+            push.borrow_mut().push(i);
+        },
+    )?
+    .enabled(enabled)
+    .id(widget::Id::new(ID));
+    Ok((Window::new(framed(control, None), SIZE)?, chosen))
+}
+
+/// The segments' boxes.
+fn segments(window: &Window<'_>) -> Vec<Rectangle> {
+    Layout::new(&window.node)
+        .children()
+        .next()
+        .map(|control| control.children().map(|s| s.bounds()).collect())
+        .unwrap_or_default()
+}
+
+/// A part's uniform line colour.
+fn line_color(part: &native_theme::PartStyle) -> Option<Color> {
+    match &part.stroke {
+        Stroke::Uniform { color, .. } => Some(crate::to_color(*color)),
+        _ => None,
+    }
+}
+
+fn segment_part(
+    r: &ResolvedTheme,
+    flags: WidgetState,
+    at: GroupPosition,
+) -> native_theme::PartStyle {
+    r.segmented_control
+        .segment(StyleQuery::new(flags).position(at))
+}
+
+/// The pixel at logical `(x, y)` of a scale 1 shot.
+fn px(window: &Window<'_>, shot: &[u8], x: f32, y: f32) -> Option<[u8; 3]> {
+    window.pixel(shot, 1.0, x as u32, y as u32)
+}
+
+/// kde-breeze's gap of -1: each segment starts on its neighbour's last
+/// column, which holds one line, the resting segments' (K19, K25).
+#[test]
+fn neighbours_share_one_line() -> TestResult {
+    let r = kde();
+    assert_eq!(r.segmented_control.segment_gap, Some(-1.0));
+    let (mut window, _) = window_of(&r, 3, true)?;
+    let s = segments(&window);
+    let (Some(a), Some(b)) = (s.first(), s.get(1)) else {
+        return Err("no segments".into());
+    };
+    assert_eq!(b.x, a.x + a.width - 1.0, "{a:?} {b:?}");
+    let shot = window.shot(1.0);
+    let line =
+        line_color(&segment_part(&r, WidgetState::NONE, GroupPosition::Middle)).ok_or("no line")?;
+    let y = a.y + a.height / 2.0;
+    assert!(
+        near(px(&window, &shot, b.x, y), line, 2.0),
+        "the shared column"
+    );
+    assert!(
+        !near(px(&window, &shot, b.x + 1.0, y), line, 2.0),
+        "one line, not two"
+    );
+    Ok(())
+}
+
+/// A selected middle segment's highlighted line lies on all four of its
+/// sides, the columns it shares with both neighbours included (K24, K25).
+#[test]
+fn the_blue_line_on_all_four_sides_of_a_middle_segment() -> TestResult {
+    let r = kde();
+    let (mut window, _) = window_of(&r, 1, true)?;
+    let middle = *segments(&window).get(1).ok_or("no segment")?;
+    let shot = window.shot(1.0);
+    let blue = line_color(&segment_part(
+        &r,
+        WidgetState::SELECTED,
+        GroupPosition::Middle,
+    ))
+    .ok_or("no line")?;
+    let rest =
+        line_color(&segment_part(&r, WidgetState::NONE, GroupPosition::Middle)).ok_or("no line")?;
+    assert_ne!(blue, rest, "the selected line is the highlight's");
+    let (left, right) = (middle.x, middle.x + middle.width - 1.0);
+    let (top, bottom) = (middle.y, middle.y + middle.height - 1.0);
+    let (cx, cy) = (middle.center_x(), middle.center_y());
+    for (side, x, y) in [
+        ("left", left, cy),
+        ("right", right, cy),
+        ("top", cx, top),
+        ("bottom", cx, bottom),
+    ] {
+        assert!(
+            near(px(&window, &shot, x, y), blue, 2.0),
+            "{side}: {:?}",
+            px(&window, &shot, x, y)
+        );
+    }
+    Ok(())
+}
+
+/// The first segment selected: drawn after its later neighbour, so the
+/// column they share holds its highlighted line (K25).
+#[test]
+fn highlighted_segments_are_drawn_last() -> TestResult {
+    let r = kde();
+    let (mut window, _) = window_of(&r, 0, true)?;
+    let second = *segments(&window).get(1).ok_or("no segment")?;
+    let shot = window.shot(1.0);
+    let blue = line_color(&segment_part(
+        &r,
+        WidgetState::SELECTED,
+        GroupPosition::First,
+    ))
+    .ok_or("no line")?;
+    assert!(near(
+        px(&window, &shot, second.x, second.center_y()),
+        blue,
+        2.0
+    ));
+    Ok(())
+}
+
+/// K28: a label on a line of 18 in a segment 30 high, its padding 5 inside
+/// a 1 px line; each segment at least as wide as high; the control the
+/// segments' widths less one shared column per neighbour.
+#[test]
+fn width_and_height_of_k28() -> TestResult {
+    let r = kde();
+    assert_eq!(r.segmented_control.segment_at_least_square, Some(true));
+    let (window, _) = window_of(&r, 0, true)?;
+    let s = segments(&window);
+    let control = Layout::new(&window.node)
+        .children()
+        .next()
+        .ok_or("no control")?;
+    let labels: Vec<Rectangle> = control
+        .children()
+        .filter_map(|s| s.children().next().map(|l| l.bounds()))
+        .collect();
+    for (segment, label) in s.iter().zip(&labels) {
+        assert_eq!(segment.height, 30.0, "{segment:?}");
+        assert_eq!(segment.width, (label.width + 12.0).max(30.0), "{segment:?}");
+        assert_eq!(label.center_x(), segment.center_x());
+    }
+    let sum: f32 = s.iter().map(|s| s.width).sum();
+    assert_eq!(control.bounds().width, sum - 2.0);
+    Ok(())
+}
+
+/// Plain text labels, whose advances are fractional: under kde-breeze's
+/// `font_whole_pixels` each label is its advance rounded up, as Qt's font
+/// metrics give it (K180), so every segment's left and right edges lie on
+/// whole pixels from the control's.
+#[test]
+fn segment_edges_lie_on_whole_pixels() -> TestResult {
+    let r = kde();
+    assert_eq!(r.typography.font_whole_pixels, Some(true));
+    let labels = ["Day", "Week", "Month", "Fortnight"]
+        .iter()
+        .map(|t| label(t))
+        .collect();
+    let control = Segmented::new(&r, labels, 0, |_| ())?;
+    let window = Window::new(framed(control, None), SIZE)?;
+    let origin = Layout::new(&window.node)
+        .children()
+        .next()
+        .ok_or("no control")?
+        .bounds();
+    let s = segments(&window);
+    assert_eq!(s.len(), 4);
+    for segment in s {
+        for edge in [segment.x - origin.x, segment.x + segment.width - origin.x] {
+            assert_eq!(edge.fract(), 0.0, "{segment:?} in {origin:?}");
+        }
+    }
+    Ok(())
+}
+
+/// `index_of` finds each state of the table at its place, and no other
+/// flags.
+#[test]
+fn index_of_agrees_with_the_table() {
+    for (i, (flags, name)) in table_states().into_iter().enumerate() {
+        assert_eq!(index_of(flags), Some(i), "{name}");
+    }
+    assert_eq!(index_of(WidgetState::CHECKED), None);
+    assert_eq!(index_of(WidgetState::DISABLED | WidgetState::HOVER), None);
+}
+
+/// A segment narrower than high is square, where the theme says so.
+#[test]
+fn a_one_letter_segment_is_square() -> TestResult {
+    let r = kde();
+    let control = Segmented::new(&r, vec![label("A"), label("B")], 0, |_| ())?;
+    let window = Window::new(framed(control, None), SIZE)?;
+    for segment in segments(&window) {
+        assert_eq!(segment.width, segment.height, "{segment:?}");
+    }
+    Ok(())
+}
+
+/// The first segment's outer corners rounded, a middle one's square; from
+/// right to left the first segment stands right-most, its right corners
+/// rounded (K26).
+#[test]
+fn outer_corners_by_position() -> TestResult {
+    let white = Color::WHITE;
+    let r = kde();
+    let (mut window, _) = window_of(&r, 3, true)?;
+    let s = segments(&window);
+    let (Some(first), Some(middle)) = (s.first(), s.get(1)) else {
+        return Err("no segments".into());
+    };
+    let shot = window.shot(1.0);
+    assert!(near(px(&window, &shot, first.x, first.y), white, 2.0));
+    assert!(!near(
+        px(&window, &shot, middle.x + 1.0, middle.y),
+        white,
+        2.0
+    ));
+    let rtl = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
+    let (mut window, _) = window_of(&rtl, 3, true)?;
+    let s = segments(&window);
+    let (Some(first), Some(last)) = (s.first(), s.last()) else {
+        return Err("no segments".into());
+    };
+    assert!(first.x > last.x, "the first stands right-most: {s:?}");
+    let shot = window.shot(1.0);
+    let right = first.x + first.width - 1.0;
+    assert!(near(px(&window, &shot, right, first.y), white, 2.0));
+    assert!(!near(px(&window, &shot, first.x, first.y), white, 2.0));
+    Ok(())
+}
+
+/// kde-breeze states no ring (K33): a segment focused by key draws nothing
+/// round the control; its highlighted line shows the focus (K24).
+#[test]
+fn kde_draws_no_track_and_no_ring() -> TestResult {
+    let r = kde();
+    let (mut window, _) = window_of(&r, 3, true)?;
+    let _ = send(
+        &mut window,
+        key_event(keyboard::Key::Named(key::Named::Tab), None, false),
+        mouse::Cursor::Unavailable,
+    );
+    window.focus(ID);
+    let s = segments(&window);
+    let first = *s.first().ok_or("no segment")?;
+    let shot = window.shot(1.0);
+    let blue = line_color(&segment_part(
+        &r,
+        WidgetState::FOCUS_VISIBLE,
+        GroupPosition::First,
+    ))
+    .ok_or("no line")?;
+    assert!(near(
+        px(&window, &shot, first.x, first.center_y()),
+        blue,
+        2.0
+    ));
+    let control = Layout::new(&window.node)
+        .children()
+        .next()
+        .ok_or("no control")?
+        .bounds();
+    for (x, y) in [
+        (control.x - 1.0, control.center_y()),
+        (control.x - 2.0, control.center_y()),
+        (control.center_x(), control.y - 1.0),
+        (control.x + control.width, control.center_y()),
+    ] {
+        assert!(
+            near(px(&window, &shot, x, y), Color::WHITE, 2.0),
+            "({x}, {y})"
+        );
+    }
+    Ok(())
+}
+
+/// Every enabled segment is a Tab stop in index order; Space and Select
+/// choose the focused one at the key's release; Enter, Return and the
+/// arrows are not taken; a disabled control takes no focus.
+#[test]
+fn every_segment_a_tab_stop_space_chooses() -> TestResult {
+    let r = kde();
+    let (mut window, chosen) = window_of(&r, 0, true)?;
+    let tab = |window: &mut Window<'_>| {
+        let _ = send(
+            window,
+            key_event(keyboard::Key::Named(key::Named::Tab), None, false),
+            mouse::Cursor::Unavailable,
+        );
+        window.operate_chained(focusable::focus_next::<()>());
+    };
+    tab(&mut window);
+    assert_eq!(window.focused(), Some(widget::Id::new(ID)), "the first");
+    tab(&mut window);
+    let space = key_event(keyboard::Key::Named(key::Named::Space), Some(" "), false);
+    let (captured, told) = send_told(&mut window, space, mouse::Cursor::Unavailable);
+    assert!(captured && told == 0, "Space acts at its release");
+    let release = Event::Keyboard(keyboard::Event::KeyReleased {
+        key: keyboard::Key::Named(key::Named::Space),
+        modified_key: keyboard::Key::Named(key::Named::Space),
+        physical_key: key::Physical::Unidentified(key::NativeCode::Unidentified),
+        location: keyboard::Location::Standard,
+        modifiers: keyboard::Modifiers::default(),
+    });
+    let _ = send(&mut window, release, mouse::Cursor::Unavailable);
+    assert_eq!(
+        *chosen.borrow(),
+        vec![1],
+        "the second segment, focused second"
+    );
+    for named in [
+        key::Named::Enter,
+        key::Named::ArrowRight,
+        key::Named::ArrowLeft,
+    ] {
+        let (captured, told) = send_told(
+            &mut window,
+            key_event(keyboard::Key::Named(named), None, false),
+            mouse::Cursor::Unavailable,
+        );
+        assert!(!captured && told == 0, "{named:?}");
+    }
+    assert_eq!(chosen.borrow().len(), 1);
+    let (mut window, _) = window_of(&r, 0, false)?;
+    tab(&mut window);
+    assert_eq!(window.focused(), None, "disabled: no Tab stop");
+    Ok(())
+}
+
+/// The release of Space.
+fn space_released() -> Event {
+    Event::Keyboard(keyboard::Event::KeyReleased {
+        key: keyboard::Key::Named(key::Named::Space),
+        modified_key: keyboard::Key::Named(key::Named::Space),
+        physical_key: key::Physical::Unidentified(key::NativeCode::Unidentified),
+        location: keyboard::Location::Standard,
+        modifiers: keyboard::Modifiers::default(),
+    })
+}
+
+/// While Space is held on a focused segment it shows its pressed look; its
+/// release chooses it once; Escape, or the focus leaving, while it is held
+/// lets it go unchosen (`QAbstractButton`, all-lanes item 8).
+#[test]
+fn a_held_space_presses_and_escape_or_focus_loss_cancels() -> TestResult {
+    let r = kde();
+    let space = || key_event(keyboard::Key::Named(key::Named::Space), Some(" "), false);
+    let focused = |window: &mut Window<'_>| {
+        let _ = send(
+            window,
+            key_event(keyboard::Key::Named(key::Named::Tab), None, false),
+            mouse::Cursor::Unavailable,
+        );
+        window.focus(ID);
+    };
+    let (mut window, chosen) = window_of(&r, 3, true)?;
+    focused(&mut window);
+    let first = *segments(&window).first().ok_or("no segment")?;
+    let flags = WidgetState::PRESSED | WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE;
+    let pressed = crate::fill_of(
+        &segment_part(&r, flags, GroupPosition::First),
+        "segmented_control.segment(PRESSED).fill",
+    )?
+    .ok_or("no pressed fill")?;
+    let rest = crate::fill_of(
+        &segment_part(&r, WidgetState::NONE, GroupPosition::First),
+        "segmented_control.segment(NONE).fill",
+    )?
+    .ok_or("no fill")?;
+    assert_ne!(pressed, rest);
+    let inside = (first.x + 3.0, first.y + 3.0);
+    let _ = send(&mut window, space(), mouse::Cursor::Unavailable);
+    let shot = window.shot(1.0);
+    assert!(
+        near(px(&window, &shot, inside.0, inside.1), pressed, 2.0),
+        "held"
+    );
+    let _ = send(&mut window, space_released(), mouse::Cursor::Unavailable);
+    assert_eq!(*chosen.borrow(), vec![0], "one choice at the release");
+    let shot = window.shot(1.0);
+    assert!(
+        near(px(&window, &shot, inside.0, inside.1), rest, 2.0),
+        "let go"
+    );
+
+    let _ = send(&mut window, space(), mouse::Cursor::Unavailable);
+    let escape = key_event(keyboard::Key::Named(key::Named::Escape), None, false);
+    assert!(
+        send(&mut window, escape, mouse::Cursor::Unavailable),
+        "Escape taken"
+    );
+    let _ = send(&mut window, space_released(), mouse::Cursor::Unavailable);
+    assert_eq!(chosen.borrow().len(), 1, "Escape cancels");
+
+    let _ = send(&mut window, space(), mouse::Cursor::Unavailable);
+    let _ = send(
+        &mut window,
+        Event::Window(window::Event::Unfocused),
+        mouse::Cursor::Unavailable,
+    );
+    let _ = send(&mut window, space_released(), mouse::Cursor::Unavailable);
+    assert_eq!(chosen.borrow().len(), 1, "the focus leaving cancels");
+    Ok(())
+}
+
+/// A click on a segment chooses it; in the column two segments share, the
+/// later one.
+#[test]
+fn a_click_chooses_the_later_segment_in_a_shared_column() -> TestResult {
+    let r = kde();
+    let (mut window, chosen) = window_of(&r, 0, true)?;
+    let second = *segments(&window).get(1).ok_or("no segment")?;
+    let _ = crate::widgets::drop_down::tests::press(
+        &mut window,
+        Point::new(second.x + 0.5, second.center_y()),
+    );
+    assert_eq!(*chosen.borrow(), vec![1]);
+    Ok(())
+}
+
+/// Without a gap the control is today's: the track's padding and line
+/// round the segments, the separators between them (adwaita).
+#[test]
+fn without_a_gap_the_control_is_as_today() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert_eq!(r.segmented_control.segment_gap, None);
+    let look = segmented_look(&r)?;
+    let (window, _) = window_of(&r, 0, true)?;
+    let s = segments(&window);
+    let control = Layout::new(&window.node)
+        .children()
+        .next()
+        .ok_or("no control")?
+        .bounds();
+    let (Some(first), Some(second)) = (s.first(), s.get(1)) else {
+        return Err("no segments".into());
+    };
+    let frame = look.track.frame;
+    assert_eq!(first.x, control.x + frame.left);
+    assert_eq!(first.y, control.y + frame.top);
+    assert_eq!(second.x, first.x + first.width + look.track.separator);
+    let sum: f32 = s.iter().map(|s| s.width).sum();
+    let gaps = s.len().saturating_sub(1) as f32 * look.track.separator;
+    assert_eq!(control.width, sum + gaps + frame.x());
+    Ok(())
+}

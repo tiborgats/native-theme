@@ -41,6 +41,7 @@
 pub mod shadow;
 pub mod sources;
 
+use std::ffi::OsString;
 use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -114,10 +115,30 @@ impl fmt::Display for ChildFailed {
 
 impl std::error::Error for ChildFailed {}
 
+/// The Vulkan loader's variable for drivers besides those it finds itself.
+const DRIVERS: &str = "VK_ADD_DRIVER_FILES";
+
+/// Where this process's Vulkan drivers are named, as [`DRIVERS`] takes them:
+/// the `vulkan/icd.d` of each system data dir. The loader looks for them in
+/// `XDG_DATA_DIRS`, which in the child holds the fixture alone, so a test
+/// there would find no wgpu renderer. `None` where this process has the
+/// variable already, which the child then inherits.
+fn vulkan_drivers() -> Option<OsString> {
+    if std::env::var_os(DRIVERS).is_some() {
+        return None;
+    }
+    // The XDG Base Directory Specification's value where it is unset.
+    let dirs = std::env::var_os("XDG_DATA_DIRS")
+        .filter(|dirs| !dirs.is_empty())
+        .unwrap_or_else(|| "/usr/local/share:/usr/share".into());
+    std::env::join_paths(std::env::split_paths(&dirs).map(|dir| dir.join("vulkan/icd.d"))).ok()
+}
+
 /// Runs the test `test_path` (its path from the crate root) again in a
 /// `child` process whose icon dirs hold only the icon themes `write` puts in
 /// the icons dir it is given. The fixture's temp dir is named by the process
 /// id, the test path and the desktop, and is removed however the run ends.
+/// The child finds the Vulkan drivers this process finds.
 ///
 /// # Errors
 ///
@@ -164,6 +185,7 @@ pub fn run(
         .env("XDG_CONFIG_HOME", &config)
         .env("XDG_CONFIG_DIRS", root.join("etc/xdg"))
         .env("XDG_CURRENT_DESKTOP", child.desktop)
+        .envs(vulkan_drivers().map(|drivers| (DRIVERS, drivers)))
         .output()?;
     drop(guard);
     let stdout = String::from_utf8_lossy(&output.stdout);

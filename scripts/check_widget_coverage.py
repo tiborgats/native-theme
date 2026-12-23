@@ -93,7 +93,9 @@ is not compiled and so cannot be shown, but it stays in the universe so that
 an exception naming it does not read as stale. An `iced_aw` module is looked
 for in the showcase by the type names `widget.rs` re-exports from it (`Card`,
 `SelectionList`, ...), not by the module name: `styles::aw::card` names the
-module without rendering the widget.
+module without rendering the widget. A type name right after `widgets::` is
+the connector's own widget of that name (`native_theme_iced::widgets::DropDown`),
+not the `iced_aw` one.
 
 egui: the public types drawn by value (`impl Widget for T`, the by-value impl
 only, so the `&mut` and `&` impls of style.rs and introspection.rs do not
@@ -353,6 +355,16 @@ def strip_string_literals(src):
 
 def shows(haystack, name):
     return re.search(r"(?<!\w)" + re.escape(name) + r"(?!\w)", haystack) is not None
+
+
+def shows_aw(haystack, name):
+    # An `iced_aw` type is shown where the showcase names it, never where the
+    # name is the connector's own widget of the same name
+    # (`native_theme_iced::widgets::DropDown`, not iced_aw's `DropDown`).
+    return (
+        re.search(r"(?<!\w)(?<!widgets::)" + re.escape(name) + r"(?!\w)", haystack)
+        is not None
+    )
 
 
 def shows_iced(haystack, name):
@@ -1689,7 +1701,7 @@ def main():
     for section, discovered, universe, showcase, matches in (
         ("gpui", gpui, gpui, gpui_show, shows_in_gpui),
         ("iced_widget", iced, iced, iced_show, shows_iced),
-        ("iced_aw", aw, aw_all, iced_show, shows),
+        ("iced_aw", aw, aw_all, iced_show, shows_aw),
         ("egui", egui, egui, egui_show, shows_in_egui),
         ("egui_ui", egui_ui, egui_ui, egui_show, shows_ui_method),
         ("egui_extras", extras, extras, egui_show, shows_in_egui),

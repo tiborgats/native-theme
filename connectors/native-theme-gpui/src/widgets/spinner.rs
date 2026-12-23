@@ -16,9 +16,11 @@ use gpui::{
 use gpui_base::Progress as BaseProgress;
 use gpui_component::plot::shape::{Arc, ArcData};
 use gpui_component::{Sizable, Size};
+use native_theme::SpinnerKind;
 use native_theme::detect::{system_icon_set, system_icon_theme};
 use native_theme::icons::{
-    AnimatedIcon, IconData, IconSet, MAX_ICON_SIZE, TransformAnimation, load_icon_indicator,
+    AnimatedIcon, IconColors, IconData, IconRole, IconSet, MAX_ICON_SIZE, TransformAnimation,
+    load_custom_icon_with_scheme, load_icon_indicator_with_scheme,
 };
 
 use super::Rgba;
@@ -62,6 +64,19 @@ pub struct SpinnerLook {
     /// `spinner.color`: the arc, and the tint of a monochrome bundled
     /// set's indicator.
     pub color: Hsla,
+    /// `spinner.kind`: what the theme draws its spinner as; `None` where it
+    /// states nothing, and the icon set's indicator or the arc is drawn.
+    pub kind: Option<native_theme::SpinnerKind>,
+    /// `spinner.room` at `Size::Medium`: the square the spinner stands in,
+    /// its icon centred (kde-more.md K69); `None` at the other sizes and
+    /// where the theme states none.
+    pub room: Option<Pixels>,
+    /// The size an icon spinner draws its icon at:
+    /// `spinner.icon_size(diameter)`.
+    pub icon: Pixels,
+    /// `spinner.period_ms`: one turn of an icon spinner, at an even speed;
+    /// `None` where the theme states none.
+    pub period: Option<Duration>,
 }
 
 impl SpinnerLook {
@@ -78,7 +93,7 @@ impl SpinnerLook {
 }
 
 /// The arc's turn: a turn a second, gpui-component's indeterminate period
-/// (progress/progress_circle.rs:186) and egui's `Spinner`'s (egui 0.36.2
+/// (progress/progress_circle.rs:191) and egui's `Spinner`'s (egui 0.36.2
 /// `src/widgets/spinner.rs:48`).
 const ARC_PERIOD: Duration = Duration::from_secs(1);
 
@@ -122,7 +137,7 @@ enum Indicator {
         frame_ms: u32,
     },
     /// One SVG turned a full turn every `duration_ms`. gpui turns an SVG
-    /// element but not an image (gpui-pre elements/svg.rs,
+    /// element but not an image (gpui elements/svg.rs,
     /// `Svg::with_transformation`), and an SVG element paints every shape in
     /// its text colour: it rasterizes the SVG to an alpha mask and draws that
     /// in the colour (gpui-pre 0.3.12 `src/window.rs:5257`, `:5282`).
@@ -140,6 +155,9 @@ struct IndicatorKey {
     colour: [u8; 4],
     /// The raster size, in device pixels.
     size: u32,
+    /// The theme's colours for a KDE icon's colour-scheme classes
+    /// ([`IconColors::from_theme`]); `None` where none are given.
+    scheme: Option<IconColors>,
 }
 
 impl IndicatorKey {
@@ -166,7 +184,15 @@ impl IndicatorKey {
             icon_theme,
             colour,
             size: size.clamp(1, MAX_ICON_SIZE),
+            scheme: None,
         }
+    }
+
+    /// This key with the theme's colours for the icon's colour-scheme
+    /// classes, as KDE draws an icon in its palette.
+    fn in_scheme(mut self, scheme: IconColors) -> Self {
+        self.scheme = Some(scheme);
+        self
     }
 }
 
@@ -178,6 +204,8 @@ impl IndicatorKey {
 #[derive(Default)]
 struct Indicators {
     loaded: HashMap<IndicatorKey, Option<Rc<Indicator>>>,
+    /// The busy icons loaded so far ([`busy_icon`]).
+    busy: HashMap<IndicatorKey, Option<Rc<[u8]>>>,
     /// `system_icon_theme()`'s answer since the native theme was last
     /// installed ([`system_theme`]); `None` until it is asked.
     system_theme: Option<Option<SharedString>>,
@@ -225,7 +253,7 @@ fn system_theme(cx: &mut App) -> Option<SharedString> {
 /// ([`animated_frames_to_image_sources_for`]); a spinning SVG is kept as it
 /// is, as the SVG element draws it as a mask in its text colour.
 fn load(key: &IndicatorKey, colour: Rgba) -> Option<Indicator> {
-    let anim = load_icon_indicator(key.set, key.icon_theme.as_deref())?;
+    let anim = load_icon_indicator_with_scheme(key.set, key.icon_theme.as_deref(), key.scheme)?;
     match &anim {
         AnimatedIcon::Frames(_) => {
             let frames = animated_frames_to_image_sources_for(
@@ -265,6 +293,64 @@ fn indicator(key: IndicatorKey, colour: Rgba, cx: &mut App) -> Option<Rc<Indicat
         .loaded
         .insert(key, loaded.clone());
     loaded
+}
+
+/// `key`'s busy icon (`IconRole::StatusBusy`, Breeze's
+/// `process-working-symbolic`), loaded once per application: the SVG an
+/// icon spinner turns, `None` where the set has no such icon or it is no
+/// SVG (gpui turns an SVG element, not an image).
+fn busy_icon(key: IndicatorKey, cx: &mut App) -> Option<Rc<[u8]>> {
+    if let Some(found) = cx.try_global::<Indicators>().and_then(|c| c.busy.get(&key)) {
+        return found.clone();
+    }
+    let loaded = match load_custom_icon_with_scheme(
+        &IconRole::StatusBusy,
+        key.set,
+        key.icon_theme.as_deref(),
+        key.scheme,
+        None,
+        Some(key.size),
+    ) {
+        Some(IconData::Svg(bytes)) => Some(Rc::<[u8]>::from(bytes.as_ref())),
+        _ => None,
+    };
+    cx.default_global::<Indicators>()
+        .busy
+        .insert(key, loaded.clone());
+    loaded
+}
+
+/// An icon spinner's turn where the theme states no period: gpui-component's
+/// own turned-icon spinner, 0.8 s a turn with `ease_in_out` (gpui-component
+/// 1.0.0 `src/spinner.rs`, `Spinner::new`).
+const COMPONENT_TURN: Duration = Duration::from_millis(800);
+
+/// `icon` (`size` square) turning a turn every `period`, at an even speed,
+/// or, where the theme states no period, as gpui-component's spinner turns
+/// ([`COMPONENT_TURN`]); still under reduced motion.
+fn turning(icon: gpui::Svg, period: Option<Duration>, reduce: bool) -> gpui::AnyElement {
+    let turn = |icon: gpui::Svg, delta: f32| {
+        icon.with_transformation(gpui::Transformation::rotate(gpui::percentage(delta)))
+    };
+    match (reduce, period) {
+        (true, _) => icon.into_any_element(),
+        (false, Some(period)) => icon
+            .with_animation(
+                "native-theme-spinner-turn",
+                Animation::new(period).repeat(),
+                turn,
+            )
+            .into_any_element(),
+        (false, None) => icon
+            .with_animation(
+                "native-theme-spinner-turn",
+                Animation::new(COMPONENT_TURN)
+                    .repeat()
+                    .with_easing(gpui::ease_in_out),
+                turn,
+            )
+            .into_any_element(),
+    }
 }
 
 /// The arc of `look` from `start` to `end` (fractions of the circle).
@@ -342,8 +428,8 @@ enum IconChoice {
 /// in `colors.window.foreground` alone. gpui turns an SVG element but not an
 /// image, whose sprite carries no transformation (gpui-pre 0.3.12
 /// `src/scene.rs:749-758`), and the SVG element draws the icon's alpha
-/// mask in its text colour (`src/svg_renderer.rs:241-250`,
-/// `src/window.rs:5257`, `:5282`), so a spinning icon's own colours are
+/// mask in its text colour (`src/svg_renderer.rs:299-308`,
+/// `src/window.rs:5864`, `:5889`), so a spinning icon's own colours are
 /// lost. Frames play at the indicator's own frame duration, a spinning icon
 /// turns at its own speed, and under reduced motion the first frame stands
 /// still. Name the set with [`icon_set`](Self::icon_set) and, for a
@@ -355,11 +441,27 @@ enum IconChoice {
 /// detection and the theme is installed again ([`apply`]), as
 /// the runtime theme change recipe does.
 ///
+/// **The busy icon where the theme says so.** Where `spinner.kind` is
+/// `Icon` (KDE's, kde-more.md K68) the spinner is the set's busy icon
+/// (`IconRole::StatusBusy`, Breeze's `process-working-symbolic`) from the
+/// same set and icon theme, its colour-scheme classes in the theme's colours
+/// (`IconColors::from_theme`), drawn at `spinner.icon_size(diameter)` and
+/// turned a turn every `spinner.period_ms` at an even speed (where no
+/// period is stated, gpui-component's own spinner's 0.8 s with
+/// `ease_in_out`); under reduced motion it stands still. A set without the
+/// icon, or one whose icon is no SVG, draws the arc.
+///
+/// **The room.** At `Size::Medium`, where `spinner.room` is stated (KDE's
+/// 36, K69, K134), the spinner takes that square with what it draws
+/// centred in it; at the other sizes, and where no room is stated, its
+/// square is the diameter.
+///
 /// **An arc for a set without one** (`SfSymbols`, `SegoeFluent`, an icon
 /// feature that is off, or `icon_set(None)`): `spinner.color` at
 /// `spinner.stroke_width`, its outer edge the Size's diameter across,
 /// sweeping 240° and turning a turn a second; under reduced motion it stands
-/// still.
+/// still. Where the theme states no stroke or least size the crate's
+/// defaults are drawn (gpui-component has no arc).
 ///
 /// At Medium the widget is drawn the same with the
 /// `native-theme-egui-widgets` and iced connectors' spinners. Without a
@@ -428,7 +530,7 @@ impl Sizable for Spinner {
 
 impl RenderOnce for Spinner {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Some((fill, text, look)) = ThemeSource::of(cx).and_then(|t| {
+        let Some((fill, text, look, scheme)) = ThemeSource::of(cx).and_then(|t| {
             t.look(|r| {
                 Ok((
                     rgba(r.spinner.color),
@@ -437,6 +539,7 @@ impl RenderOnce for Spinner {
                         "colors.window.foreground",
                     )?),
                     SpinnerLook::of_size(r, self.size)?,
+                    IconColors::from_theme(r),
                 ))
             })
         }) else {
@@ -449,16 +552,9 @@ impl RenderOnce for Spinner {
             IconChoice::System => (Some(system_icon_set()), None),
             IconChoice::Set(set, theme) => (set, theme),
         };
-        let found = set.and_then(|set| {
-            let colour = indicator_colour(set, fill, text);
-            // Rasterized for the window's pixels: the size is finite and
-            // non-negative (`SpinnerLook::of_size`), and the cast saturates.
-            let size = (f32::from(look.diameter) * window.scale_factor())
-                .ceil()
-                .max(1.) as u32;
-            let key = IndicatorKey::new(set, icon_theme, || system_theme(cx), colour, size);
-            Some((indicator(key, colour, cx)?, colour))
-        });
+        // Rasterized for the window's pixels: the size is finite and
+        // non-negative (`SpinnerLook::of_size`), and the cast saturates.
+        let raster = |side: Pixels| (f32::from(side) * window.scale_factor()).ceil().max(1.) as u32;
         let root = BaseProgress::new(self.id)
             .indeterminate(true)
             .when_some(self.label, |spinner, label| {
@@ -466,21 +562,69 @@ impl RenderOnce for Spinner {
             })
             .relative()
             .flex_none()
-            .size(look.diameter)
+            .flex()
+            .items_center()
+            .justify_center()
+            .size(look.room.unwrap_or(look.diameter))
             .debug_selector(|| "native-spinner".into());
+        let stage = div()
+            .relative()
+            .flex_none()
+            .size(look.diameter)
+            .debug_selector(|| "native-spinner-stage".into());
+        if matches!(look.kind, Some(SpinnerKind::Icon)) {
+            let busy = set.and_then(|set| {
+                let colour = indicator_colour(set, fill, text);
+                let key = IndicatorKey::new(
+                    set,
+                    icon_theme.clone(),
+                    || system_theme(cx),
+                    colour,
+                    raster(look.icon),
+                )
+                .in_scheme(scheme);
+                Some((busy_icon(key, cx)?, colour))
+            });
+            if let Some((bytes, colour)) = busy {
+                let icon = svg().data(&bytes).size_full().text_color(color(colour));
+                return root
+                    .child(
+                        div()
+                            .relative()
+                            .flex_none()
+                            .size(look.icon)
+                            .debug_selector(|| "native-spinner-indicator".into())
+                            .child(turning(icon, look.period, reduce)),
+                    )
+                    .into_any_element();
+            }
+            return arc(root, stage, look, reduce);
+        }
+        let found = set.and_then(|set| {
+            let colour = indicator_colour(set, fill, text);
+            let key = IndicatorKey::new(
+                set,
+                icon_theme,
+                || system_theme(cx),
+                colour,
+                raster(look.diameter),
+            )
+            .in_scheme(scheme);
+            Some((indicator(key, colour, cx)?, colour))
+        });
         match found.as_ref().map(|(ind, colour)| (ind.as_ref(), *colour)) {
             Some((Indicator::Frames { frames, frame_ms }, _)) => {
                 let count = frames.len();
                 if reduce || count < 2 {
-                    return root.child(frame(frames, 0)).into_any_element();
+                    return root.child(stage.child(frame(frames, 0))).into_any_element();
                 }
                 let frames = Rc::clone(frames);
                 let cycle = u64::from(*frame_ms).saturating_mul(count as u64);
-                root.with_animation(
+                root.child(stage.with_animation(
                     "native-theme-spinner-frames",
                     Animation::new(Duration::from_millis(cycle)).repeat(),
-                    move |spinner, delta| spinner.child(frame(&frames, frame_at(delta, count))),
-                )
+                    move |stage, delta| stage.child(frame(&frames, frame_at(delta, count))),
+                ))
                 .into_any_element()
             }
             Some((
@@ -496,32 +640,45 @@ impl RenderOnce for Spinner {
                     .size_full()
                     .debug_selector(|| "native-spinner-indicator".into());
                 if reduce {
-                    return root.child(holder.child(icon)).into_any_element();
+                    return root
+                        .child(stage.child(holder.child(icon)))
+                        .into_any_element();
                 }
-                root.child(holder.child(with_spin_animation(
+                root.child(stage.child(holder.child(with_spin_animation(
                     icon,
                     "native-theme-spinner-spin",
                     *duration_ms,
-                )))
+                ))))
                 .into_any_element()
             }
-            None => {
-                if reduce {
-                    let (start, end) = arc_at(0.);
-                    return root.child(ring(look, start, end)).into_any_element();
-                }
-                root.with_animation(
-                    "native-theme-spinner",
-                    Animation::new(ARC_PERIOD).repeat(),
-                    move |spinner, delta| {
-                        let (start, end) = arc_at(delta);
-                        spinner.child(ring(look, start, end))
-                    },
-                )
-                .into_any_element()
-            }
+            None => arc(root, stage, look, reduce),
         }
     }
+}
+
+/// The arc in `stage`, in `root`: turning a turn every [`ARC_PERIOD`], still
+/// under reduced motion.
+fn arc(
+    root: impl ParentElement + IntoElement,
+    stage: gpui::Div,
+    look: SpinnerLook,
+    reduce: bool,
+) -> gpui::AnyElement {
+    if reduce {
+        let (start, end) = arc_at(0.);
+        return root
+            .child(stage.child(ring(look, start, end)))
+            .into_any_element();
+    }
+    root.child(stage.with_animation(
+        "native-theme-spinner",
+        Animation::new(ARC_PERIOD).repeat(),
+        move |stage, delta| {
+            let (start, end) = arc_at(delta);
+            stage.child(ring(look, start, end))
+        },
+    ))
+    .into_any_element()
 }
 
 impl SpinnerLook {
@@ -536,7 +693,9 @@ impl SpinnerLook {
     }
 
     /// The look of a spinner of `size` of a 0.8.0 theme: `spinner.diameter`,
-    /// `spinner.min_diameter`, `spinner.stroke_width` and `spinner.color`.
+    /// `spinner.min_diameter`, `spinner.stroke_width` and `spinner.color`;
+    /// `spinner.kind`, `spinner.room` (at Medium), the icon's size
+    /// `spinner.icon_size(diameter)` and `spinner.period_ms`.
     ///
     /// # Errors
     ///
@@ -554,10 +713,21 @@ impl SpinnerLook {
                 Size::Medium => medium,
                 Size::Large => px(f32::from(medium) * LARGE_RATIO),
             };
+            let diameter = diameter.max(min);
             Some(Self {
-                diameter: diameter.max(min),
+                diameter,
                 stroke: length(s.stroke_width)?,
                 color: crate::hsla(r.spinner.color),
+                kind: s.kind,
+                room: match (size, s.room) {
+                    (Size::Medium, Some(room)) => Some(length(room)?),
+                    _ => None,
+                },
+                icon: length(s.icon_size(f32::from(diameter)))?,
+                period: s
+                    .period_ms
+                    .filter(|ms| *ms > 0)
+                    .map(|ms| Duration::from_millis(u64::from(ms))),
             })
         };
         finite(look(), "spinner.diameter")
@@ -618,6 +788,10 @@ mod tests {
             diameter: px(diameter),
             stroke: px(stroke),
             color: gpui::black(),
+            kind: None,
+            room: None,
+            icon: px(diameter),
+            period: None,
         };
         assert_eq!(look(4., 6.).path_radius(), px(0.));
         assert_eq!(look(16., 2.).path_radius(), px(7.));

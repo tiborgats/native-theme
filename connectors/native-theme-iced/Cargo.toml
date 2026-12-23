@@ -9,6 +9,8 @@ keywords = ["theme", "iced", "gui", "native", "colors"]
 categories = ["gui", "config"]
 readme = "README.md"
 description = "iced toolkit connector for native-theme: the OS theme or a bundled preset as an iced Theme, per-widget styles and widget metrics"
+# The trials the specification's measurements came from, the repository's own.
+exclude = ["examples/trial-*.rs"]
 
 [package.metadata.docs.rs]
 all-features = true
@@ -29,8 +31,8 @@ default = ["widgets", "spinner", "material-icons", "lucide-icons", "system-icons
 advanced-shaping = ["iced_core/advanced-shaping"]
 
 # Which iced crates this connector covers. Additive, never subtractive.
-widgets = ["dep:iced_widget"]            # enables `styles`, the padding helpers and the widgets (`switch`, `radio`, `focus_ring`, …)
-spinner = ["widgets", "iced_widget/svg", "iced_widget/image", "iced_widget/canvas"]  # enables `Spinner`
+widgets = ["dep:iced_widget", "iced_widget/svg", "iced_widget/image", "svg-rasterize", "native-theme/text-width", "dep:iced_futures", "dep:libm", "dep:num-traits", "dep:unicode-segmentation"]  # enables `styles`, the padding helpers and the widgets (`switch`, `radio`, `focus_ring`, `part_box`, `window_scale`, …)
+spinner = ["widgets", "iced_widget/svg","iced_widget/image", "iced_widget/canvas"]  # enables `Spinner`, which turns an SVG as its pixels
 iced_aw = ["widgets", "dep:iced_aw"]     # enables `styles::aw`
 
 # native-theme's icon sets and SVG rasteriser, passed through.
@@ -38,7 +40,9 @@ material-icons = ["native-theme/material-icons"]
 lucide-icons = ["native-theme/lucide-icons"]
 system-icons = ["native-theme/system-icons"]
 svg-rasterize = ["native-theme/svg-rasterize"]
-system-fonts = ["native-theme/system-fonts"]  # enables `system_font_family` and `font`
+# enables `system_font_family`, `font` and `settings`; `font` files the weights
+# a variable face covers in iced's font database, which iced_widget reaches
+system-fonts = ["native-theme/system-fonts", "dep:iced_widget"]
 
 # The OS readers, off by default as in native-theme: without one,
 # `Theme::from_system()` returns `Error::FeatureDisabled` on KDE, GNOME,
@@ -58,6 +62,14 @@ native-theme.workspace = true
 iced_core = "0.14"
 iced_widget = { version = "0.14", optional = true }
 iced_futures = { version = "0.14", optional = true }
+# `erfc` for the shadows the part painter draws (`widgets`).
+libm = { version = "0.2.16", optional = true }
+# `FromPrimitive`, the bound of a `widgets::Slider`'s value as of iced's own
+# slider (`widgets`).
+num-traits = { version = "0.2.19", optional = true }
+# Word bounds as cosmic-text finds them, for the selected range a
+# `widgets::TextArea` letters in the selection's colour (`widgets`).
+unicode-segmentation = { version = "1.14.0", optional = true }
 iced_aw = { version = "0.14", optional = true, default-features = false, features = [
     "card",
     "menu",
@@ -68,6 +80,12 @@ iced_aw = { version = "0.14", optional = true, default-features = false, feature
     "spinner",
     "selection_list",
     "number_input",
+    "badge",
+    "labeled_frame",
+    "date_picker",
+    "color_picker",
+    "time_picker",
+    "slide_bar",
 ] }
 
 # The showcase calls `styles::*`, which `widgets` gates, `Spinner`, which
@@ -77,10 +95,22 @@ iced_aw = { version = "0.14", optional = true, default-features = false, feature
 # build the example as before; `--no-default-features` skips it, and the
 # `iced_aw` sections inside it are `#[cfg(feature = "iced_aw")]`.
 [[example]]
+# The part painter on a real window, read back against S §4 (spec I1).
+name = "window-scale"
+required-features = ["widgets"]
+
+[[example]]
+# Text lines, hinting and a thin ring on iced's renderers (spec I20).
+name = "trial-text"
+required-features = ["system-fonts"]
+
+[[example]]
 name = "showcase-iced"
-required-features = ["widgets", "spinner", "system-fonts", "advanced-shaping"]
-# The showcase's own `#[cfg(test)]` module (spec §6.2) then runs under a plain
-# `cargo test`, so CI and the dependency canary pick it up unchanged.
+# `iced_aw`: the window's menus are the connector's `widgets::menu`, which
+# opens, closes and places them with `iced_aw`'s `MenuBar`. The showcase's
+# own `#[cfg(test)]` module (spec §6.2) runs under `cargo test` with that
+# feature; scripts/check_release.sh and CI run it so, and check that it ran.
+required-features = ["widgets", "spinner", "system-fonts", "advanced-shaping", "iced_aw"]
 test = true
 
 [dev-dependencies]
@@ -101,7 +131,7 @@ iced = { version = "0.14", features = [
     "markdown",
     "qr_code",
     # `advanced` reaches the font database iced draws text from, which the
-    # showcase reads to build fonts iced can draw (`drawable_font`).
+    # showcase reads to tell which family draws a font (`drawn_in`).
     "advanced",
 ] }
 iced_aw = { version = "0.14", default-features = false, features = [
@@ -114,6 +144,12 @@ iced_aw = { version = "0.14", default-features = false, features = [
     "spinner",
     "selection_list",
     "number_input",
+    "badge",
+    "labeled_frame",
+    "date_picker",
+    "color_picker",
+    "time_picker",
+    "slide_bar",
 ] }
 # The showcase's self-tests (spec §6.2) drive the real `view` headlessly.
 iced_test = "0.14"
@@ -122,6 +158,9 @@ native-theme = { workspace = true, features = [
     "lucide-icons",
     "watch",
     "toml",
+    # `reader_cases()`, the readers' test data, which every public
+    # function must map (spec I2, C10).
+    "__reader-cases",
 ] }
 # Reads back the PNG an `iced_test` snapshot writes (the Spinner's arc test).
 image = { version = "0.25.10", default-features = false, features = ["png"] }

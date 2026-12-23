@@ -1,0 +1,2877 @@
+//! A menu's panel and a menu bar in the theme's look, on `iced_aw`'s
+//! `Menu` and `MenuBar`, which keep opening, closing and placing the menus:
+//! [`panel`] lays out [`Entry`]s, [`bar`] a row of titles, each opening a
+//! panel. The rows, separators and headings are the crate's own: each row
+//! draws `menu.item`, `menu.item_label`, `menu.shortcut`, `menu.icon` and
+//! `menu.submenu_arrow` in its state (at rest, hovered, pressed, disabled),
+//! a check box or radio button where it is checkable, and the last entry of
+//! a whole menu paints the panel's shadow (spec I9).
+
+use std::cell::{Cell, RefCell};
+use std::marker::PhantomData;
+use std::rc::Rc;
+use std::time::Duration;
+
+use iced_aw::menu::{Item, Menu, MenuBar};
+use iced_core::layout::{self, Layout};
+use iced_core::text::{self, Paragraph as _};
+use iced_core::time::Instant;
+use iced_core::widget::{self, Tree, tree};
+use iced_core::{
+    Clipboard, Color, Element, Event, Length, Padding, Pixels, Point, Rectangle, Shell, Size,
+    Theme, Vector, Widget, alignment, image, mouse, overlay, renderer, svg, touch, window,
+};
+use native_theme::{
+    Corners, Direction, IconStated, MenuCheckStyle, PartStated, PartStyle, ResolvedTheme,
+    TextStyle, WidgetState,
+};
+
+use super::baseline::{Baseline, line_top};
+use super::button::{Button, Icon};
+use super::checkbox::{Control, IndicatorFades, ToggleLook, draw_indicator, toggle_look};
+use super::drop_down::{line_text, text_size};
+use super::mark::{MarkPaint, Turn, Written};
+use super::scroll::reaches_disabled;
+use super::text_field::{state_mut, state_of};
+use crate::opacity::ink;
+use crate::paint::{Look, paint_part};
+use crate::toolkit::styles::in_state;
+use crate::{Mapped, padding_of, radius_of, state_fill_of, state_text_color_of, text_color_of};
+
+/// The padding `iced_aw` gives a menu's panel round its rows where the
+/// application sets none: `Padding::new(5.0)` in `Menu::new` (iced_aw
+/// 0.14.1 `src/widget/menu/menu_tree.rs`), which it keeps in no constant.
+const AW_MENU_PADDING: f32 = 5.0;
+
+/// What a checkable row shows: a check box, checked or not, or a radio
+/// button, selected or not.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum CheckKind {
+    /// A check box, checked where `true`.
+    Check(bool),
+    /// A radio button, selected where `true`.
+    Radio(bool),
+}
+
+impl CheckKind {
+    /// The control the mark is of.
+    fn control(self) -> Control {
+        match self {
+            Self::Check(_) => Control::Checkbox,
+            Self::Radio(_) => Control::Radio,
+        }
+    }
+
+    fn checked(self) -> bool {
+        match self {
+            Self::Check(on) | Self::Radio(on) => on,
+        }
+    }
+}
+
+/// One entry of a menu: a row, a separator ([`separator`]) or a heading
+/// ([`section`]).
+pub struct Entry<'a, Message, Renderer> {
+    kind: Kind<'a, Message, Renderer>,
+    id: Option<widget::Id>,
+    renderer: Marker<'a, Renderer>,
+}
+
+/// What [`Entry`] holds of its lifetime and renderer: its submenu's.
+type Marker<'a, Renderer> = PhantomData<(&'a (), fn() -> Renderer)>;
+
+/// A menu bar's menu: its title and its entries.
+type Titled<'a, Message, Renderer> = (
+    Element<'a, Message, Theme, Renderer>,
+    Vec<Entry<'a, Message, Renderer>>,
+);
+
+enum Kind<'a, Message, Renderer> {
+    Row(Row<'a, Message, Renderer>),
+    Separator,
+    Section(String),
+}
+
+struct Row<'a, Message, Renderer> {
+    label: String,
+    icon: Option<Icon>,
+    shortcut: Option<String>,
+    check: Option<CheckKind>,
+    on_press: Option<Message>,
+    submenu: Vec<Entry<'a, Message, Renderer>>,
+}
+
+impl<Message, Renderer> Entry<'_, Message, Renderer> {
+    /// A row showing `label` on one line, for a menu of the theme `_r`
+    /// ([`panel`] reads the theme): disabled until
+    /// [`Self::on_press_maybe`] gives it a message or [`Self::submenu`] a
+    /// menu.
+    #[must_use]
+    pub fn new(_r: &ResolvedTheme, label: &str) -> Self {
+        Self {
+            kind: Kind::Row(Row {
+                label: label.to_owned(),
+                icon: None,
+                shortcut: None,
+                check: None,
+                on_press: None,
+                submenu: Vec::new(),
+            }),
+            id: None,
+            renderer: PhantomData,
+        }
+    }
+
+    /// The entry's id, which an operation over the open menu finds: a
+    /// row's or a heading's box, or a separator's line, as a container of
+    /// that id, and in it a row's label and shortcut, each as a text in
+    /// its line box.
+    #[must_use]
+    pub fn id(mut self, id: widget::Id) -> Self {
+        self.id = Some(id);
+        self
+    }
+
+    /// The row's icon, drawn before its label; every row of a menu one of
+    /// whose rows has an icon keeps the icon's room.
+    #[must_use]
+    pub fn icon(mut self, icon: Icon) -> Self {
+        if let Kind::Row(row) = &mut self.kind {
+            row.icon = Some(icon);
+        }
+        self
+    }
+
+    /// The row's key binding, drawn at its trailing end.
+    #[must_use]
+    pub fn shortcut(mut self, shortcut: &str) -> Self {
+        if let Kind::Row(row) = &mut self.kind {
+            row.shortcut = Some(shortcut.to_owned());
+        }
+        self
+    }
+
+    /// A check box or a radio button on the row, `None` for none.
+    #[must_use]
+    pub fn check(mut self, check: Option<CheckKind>) -> Self {
+        if let Kind::Row(row) = &mut self.kind {
+            row.check = check;
+        }
+        self
+    }
+
+    /// The message a click on the row publishes; `None` leaves a row with
+    /// no submenu disabled.
+    #[must_use]
+    pub fn on_press_maybe(mut self, message: Option<Message>) -> Self {
+        if let Kind::Row(row) = &mut self.kind {
+            row.on_press = message;
+        }
+        self
+    }
+
+    /// The menu the row opens, its arrow drawn at the row's trailing end.
+    #[must_use]
+    pub fn submenu(mut self, entries: Vec<Self>) -> Self {
+        if let Kind::Row(row) = &mut self.kind {
+            row.submenu = entries;
+        }
+        self
+    }
+}
+
+/// A separator between a menu's rows, for a menu of the theme `_r`.
+#[must_use]
+pub fn separator<'a, Message, Renderer>(_r: &ResolvedTheme) -> Entry<'a, Message, Renderer> {
+    Entry {
+        kind: Kind::Separator,
+        id: None,
+        renderer: PhantomData,
+    }
+}
+
+/// A heading of a menu's next rows: `label` in `menu.section_label`, then
+/// the separator's line after it, for a menu of the theme `_r`.
+#[must_use]
+pub fn section<'a, Message, Renderer>(
+    _r: &ResolvedTheme,
+    label: &str,
+) -> Entry<'a, Message, Renderer> {
+    Entry {
+        kind: Kind::Section(label.to_owned()),
+        id: None,
+        renderer: PhantomData,
+    }
+}
+
+/// A text style as a menu draws it: its size, line and font where stated,
+/// the renderer's own where not.
+#[derive(Clone, Copy, Debug)]
+struct TextLook {
+    size: Option<f32>,
+    line: Option<f32>,
+    multiplier: f32,
+    whole_pixels: bool,
+    font: Option<iced_core::Font>,
+    baseline: Option<Baseline>,
+}
+
+impl TextLook {
+    fn of(r: &ResolvedTheme, style: &TextStyle) -> Self {
+        #[cfg(feature = "system-fonts")]
+        let font = crate::font(style).ok();
+        #[cfg(not(feature = "system-fonts"))]
+        let font = None;
+        Self {
+            size: text_size(style),
+            line: crate::stated_line(style),
+            multiplier: r.typography.line_height_multiplier,
+            whole_pixels: r.typography.font_whole_pixels == Some(true),
+            font,
+            baseline: Baseline::of(style),
+        }
+    }
+
+    /// `style`'s look where it states its size, line or face, `base`'s
+    /// where it does not.
+    fn stated_over(r: &ResolvedTheme, style: &TextStyle, base: Self) -> Self {
+        use native_theme::TextStated;
+        let own = Self::of(r, style);
+        let face = TextStated::FAMILY | TextStated::WEIGHT | TextStated::STYLE | TextStated::WIDTH;
+        Self {
+            size: own.size.or(base.size),
+            line: own.line.or(base.line),
+            font: if style.stated.intersects(face) {
+                own.font.or(base.font)
+            } else {
+                base.font
+            },
+            // It belongs to the face and the size.
+            baseline: if style.stated.intersects(face | TextStated::SIZE_PX) {
+                own.baseline
+            } else {
+                base.baseline
+            },
+            ..base
+        }
+    }
+
+    fn size<Renderer: text::Renderer>(&self, renderer: &Renderer) -> f32 {
+        self.size.unwrap_or(renderer.default_size().0)
+    }
+
+    /// The line box: the line the style states, else its size by the
+    /// theme's multiplier, whole where the theme's fonts measure whole.
+    fn line(&self, size: f32) -> f32 {
+        self.line.unwrap_or_else(|| {
+            let line = size * self.multiplier;
+            if self.whole_pixels { line.ceil() } else { line }
+        })
+    }
+
+    fn font<Renderer: text::Renderer<Font = iced_core::Font>>(
+        &self,
+        renderer: &Renderer,
+    ) -> iced_core::Font {
+        self.font.unwrap_or_else(|| renderer.default_font())
+    }
+
+    fn width<Renderer: text::Renderer<Font = iced_core::Font>>(
+        &self,
+        renderer: &Renderer,
+        content: &str,
+    ) -> f32 {
+        let size = self.size(renderer);
+        Renderer::Paragraph::with_text(line_text(
+            content,
+            size,
+            self.line(size),
+            self.font(renderer),
+        ))
+        .min_width()
+    }
+
+    /// `content` on one line centred on `at.y`, from `at.x`.
+    fn draw<Renderer: text::Renderer<Font = iced_core::Font>>(
+        &self,
+        renderer: &mut Renderer,
+        content: &str,
+        at: Point,
+        color: Color,
+        clip: Rectangle,
+    ) {
+        let size = self.size(renderer);
+        let line = self.line(size);
+        let text = line_text(content, size, line, self.font(renderer));
+        renderer.fill_text(
+            text::Text {
+                content: content.to_owned(),
+                bounds: text.bounds,
+                size: text.size,
+                line_height: text.line_height,
+                font: text.font,
+                align_x: text.align_x,
+                align_y: text.align_y,
+                shaping: text.shaping,
+                wrapping: text.wrapping,
+            },
+            Point::new(at.x, line_top(self.baseline, at.y, line)),
+            color,
+            clip,
+        );
+    }
+}
+
+/// A row's states, by index: at rest, hovered, pressed (asked alone: a
+/// query of `HOVER` and `PRESSED` would take a `HOVER` rule's values as
+/// the pressed row's), disabled.
+const STATES: [WidgetState; 4] = [
+    WidgetState::NONE,
+    WidgetState::HOVER,
+    WidgetState::PRESSED,
+    WidgetState::DISABLED,
+];
+
+/// What a menu's entries draw, read once from the theme ([`menu_look`]).
+pub(crate) struct MenuLook {
+    /// The row's part by state ([`STATES`]), rounded by `menu.item`'s
+    /// corners, else `menu.panel(NONE)`'s.
+    rows: [Look; 4],
+    /// The label's, the shortcut's, the icon's and the arrow's colour by
+    /// state, each where stated.
+    labels: [Option<Color>; 4],
+    shortcuts: [Option<Color>; 4],
+    icons: [MarkPaint; 4],
+    arrows: [MarkPaint; 4],
+    label: TextLook,
+    /// The shortcut's text: `menu.shortcut(NONE)`'s size, line and face
+    /// where stated, the label's where not.
+    shortcut: TextLook,
+    /// The row's padding: `menu.item(NONE).padding`'s stated sides, iced's
+    /// button padding on the others.
+    padding: Padding,
+    /// `menu.item(NONE)`'s height (`max_size[1]`) and least height.
+    height: [Option<f32>; 2],
+    text_scale: f32,
+    /// The space between the label and the shortcut, `layout.widget_gap`.
+    gap: Option<f32>,
+    icon_size: Option<f32>,
+    icon_gap: f32,
+    arrow: Option<Written>,
+    arrow_size: Option<f32>,
+    check_style: Option<MenuCheckStyle>,
+    check_column: Option<[f32; 2]>,
+    label_inset: Option<f32>,
+    arrow_column: Option<[f32; 2]>,
+    /// The check box's and the radio button's looks.
+    toggles: (ToggleLook, ToggleLook),
+    /// The panel's side padding and its line, left and right, which each
+    /// entry insets itself by.
+    inset: [f32; 2],
+    /// The panel's top and bottom padding and its line, which `iced_aw`
+    /// pads the panel by.
+    pub(crate) vertical: [f32; 2],
+    separator: SeparatorLook,
+    section: SectionLook,
+    /// The panel's shadows and corners alone, which the last entry of a
+    /// whole menu paints; `None` where the theme states no shadow.
+    shadow: Option<Look>,
+    submenu_offset: Option<[f32; 2]>,
+    /// The context's direction is right to left: a row's parts stand from
+    /// its right edge, and a bar's first title is at its right.
+    rtl: bool,
+}
+
+/// A separator's look: its line's colour and height and its margins, top,
+/// right, bottom and left.
+struct SeparatorLook {
+    fill: Option<Color>,
+    line: f32,
+    margin: [f32; 4],
+}
+
+/// A heading's look.
+struct SectionLook {
+    text: TextLook,
+    color: Option<Color>,
+    /// Inside the item's width, top, right, bottom and left.
+    padding: [f32; 4],
+    min_height: Option<f32>,
+    gap: f32,
+}
+
+/// The sides of `part`'s padding it states, `own`'s on the others.
+fn stated_sides(part: &PartStyle, own: Padding) -> Padding {
+    let [top, right, bottom, left] = padding_of(part);
+    Padding {
+        top: top.unwrap_or(own.top),
+        right: right.unwrap_or(own.right),
+        bottom: bottom.unwrap_or(own.bottom),
+        left: left.unwrap_or(own.left),
+    }
+}
+
+/// The sides of `part`'s margin it states, none on the others.
+fn stated_margin(part: &PartStyle) -> [f32; 4] {
+    let side = |flag: PartStated, value: f32| {
+        if part.stated.contains(flag) && value.is_finite() {
+            value
+        } else {
+            0.0
+        }
+    };
+    [
+        side(PartStated::MARGIN_TOP, part.margin.top),
+        side(PartStated::MARGIN_RIGHT, part.margin.right),
+        side(PartStated::MARGIN_BOTTOM, part.margin.bottom),
+        side(PartStated::MARGIN_LEFT, part.margin.left),
+    ]
+}
+
+/// `iced_aw`'s own menu style at rest, for the values the theme leaves
+/// unstated.
+fn aw_own() -> iced_aw::style::menu_bar::Style {
+    iced_aw::style::menu_bar::primary(&Theme::Light, iced_aw::style::Status::Active)
+}
+
+/// [`MenuLook`] of the theme `r`.
+///
+/// # Errors
+///
+/// [`crate::Unmapped`] where the theme states a part, a check box or a
+/// radio button in a form the painter cannot draw.
+pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
+    let m = &r.menu;
+    let row = |state: WidgetState, home: &'static str| {
+        let mut part = m.item(state);
+        if !part.stated.contains(PartStated::CORNERS)
+            && let Some(radius) = radius_of(&m.panel(WidgetState::NONE))
+        {
+            part.corners = Corners::uniform(radius);
+            part.stated |= PartStated::CORNERS;
+        }
+        Look::of(&part, home, None)
+    };
+    let rows = [
+        row(WidgetState::NONE, "menu.item(NONE)")?,
+        row(WidgetState::HOVER, "menu.item(HOVER)")?,
+        row(WidgetState::PRESSED, "menu.item(PRESSED)")?,
+        row(WidgetState::DISABLED, "menu.item(DISABLED)")?,
+    ];
+    let source = crate::mapping::styles::aw::menu_source(r)?;
+    let own = aw_own();
+    let line = source.frame_width.unwrap_or(own.menu_border.width);
+    let [top, right, bottom, left] = padding_of(&m.panel(WidgetState::NONE));
+    let [p_top, p_right, p_bottom, p_left] = padding_of(&r.popover.panel);
+    let side = |panel: Option<f32>, popup: Option<f32>| match panel.or(popup) {
+        Some(pad) => pad + line,
+        None => AW_MENU_PADDING,
+    };
+    let separator_part = m.separator(WidgetState::NONE);
+    let separator = SeparatorLook {
+        fill: crate::fill_of(&separator_part, "menu.separator(NONE).fill")?,
+        line: separator_part.min_size[1]
+            .filter(|h| h.is_finite() && *h >= 0.0)
+            .unwrap_or(r.separator.thickness),
+        margin: stated_margin(&separator_part),
+    };
+    let item = m.item(WidgetState::NONE);
+    let padding = stated_sides(&item, iced_widget::button::DEFAULT_PADDING);
+    let section = match &m.section {
+        Some(s) => SectionLook {
+            text: TextLook::of(r, &m.section_label),
+            color: text_color_of(&m.section_label),
+            padding: [
+                s.padding.top,
+                s.padding.right,
+                s.padding.bottom,
+                s.padding.left,
+            ],
+            min_height: Some(s.min_height),
+            gap: s.gap,
+        },
+        None => SectionLook {
+            text: TextLook::of(r, &m.section_label),
+            color: text_color_of(&m.section_label),
+            padding: [
+                padding.top,
+                separator.margin[1],
+                padding.bottom,
+                separator.margin[3],
+            ],
+            min_height: item.min_size[1],
+            gap: separator.margin[3],
+        },
+    };
+    let shadow = {
+        let panel = m.panel(WidgetState::NONE);
+        let from = if panel.stated.contains(PartStated::SHADOWS) {
+            Some(panel)
+        } else if r.popover.panel.stated.contains(PartStated::SHADOWS) {
+            Some(r.popover.panel.clone())
+        } else {
+            None
+        };
+        match from {
+            Some(mut part) => {
+                let radius = source
+                    .frame_radius
+                    .unwrap_or(own.menu_border.radius.top_left);
+                part.corners = Corners::uniform(radius);
+                part.stated = PartStated::CORNERS | PartStated::SHADOWS;
+                let look = Look::of(&part, "menu.panel(NONE).shadows", None)?;
+                look.has_shadows().then_some(look)
+            }
+            None => None,
+        }
+    };
+    let icon = m.icon(WidgetState::NONE);
+    let arrow_style = m.submenu_arrow(WidgetState::NONE);
+    let sized =
+        |stated: bool, size: f32| Some(size).filter(|s| stated && s.is_finite() && *s > 0.0);
+    let label = TextLook::of(r, &m.item_label(WidgetState::NONE));
+    let rtl = r.context.direction == Direction::Rtl;
+    Ok(MenuLook {
+        rows,
+        labels: STATES.map(|q| text_color_of(&m.item_label(q))),
+        shortcuts: STATES.map(|q| text_color_of(&m.shortcut(q))),
+        icons: STATES.map(|q| MarkPaint::of(&m.icon(q))),
+        arrows: STATES.map(|q| MarkPaint::of(&m.submenu_arrow(q))),
+        label,
+        shortcut: TextLook::stated_over(r, &m.shortcut(WidgetState::NONE), label),
+        padding,
+        height: [item.max_size[1], item.min_size[1]],
+        text_scale: r.context.text_scale,
+        gap: r.layout.widget_gap,
+        icon_size: sized(icon.stated.contains(IconStated::SIZE), icon.size),
+        icon_gap: m.icon_text_gap,
+        arrow: r.marks.arrow.as_ref().and_then(|shape| {
+            let turn = if rtl { Turn::Left } else { Turn::Right };
+            Written::of(shape, &arrow_style, turn).ok()
+        }),
+        arrow_size: sized(
+            arrow_style.stated.contains(IconStated::SIZE),
+            arrow_style.size,
+        ),
+        check_style: m.check_style,
+        check_column: m.check_column,
+        label_inset: m.label_inset,
+        arrow_column: m.arrow_column,
+        toggles: (
+            toggle_look(r, Control::Checkbox)?,
+            toggle_look(r, Control::Radio)?,
+        ),
+        inset: [side(left, p_left), side(right, p_right)],
+        vertical: [side(top, p_top), side(bottom, p_bottom)],
+        separator,
+        section,
+        shadow,
+        submenu_offset: m.submenu_offset,
+        rtl,
+    })
+}
+
+/// The texts of one entry, which the menu's width is measured from.
+#[derive(Clone, Debug)]
+enum Texts {
+    Row {
+        label: String,
+        shortcut: Option<String>,
+    },
+    Separator,
+    Section(String),
+}
+
+/// What the entries of one menu share: what they are, the menu's width,
+/// each entry's height as laid out and its bounds as last drawn.
+struct Shared {
+    texts: Vec<Texts>,
+    icons: bool,
+    checks: bool,
+    submenus: bool,
+    width: Option<f32>,
+    heights: Vec<f32>,
+    drawn: Vec<Option<Rectangle>>,
+    /// How many menus lie above this one: 0 for a title's.
+    depth: usize,
+    /// The padding `iced_aw` gives the menu above and below its entries.
+    pad: [f32; 2],
+    /// Where a bar's rows record themselves as drawn, for its wait
+    /// ([`Delayed`]), and where the bar records the menu's entries' box.
+    spots: Option<Spots>,
+}
+
+/// What a bar's open menus record as they are drawn: each row, each
+/// open menu's entries' box as `iced_aw` laid it out, by depth, which the
+/// first of its entries drawn takes to paint the panel's shadow, each open
+/// menu's panel, by depth, and each entry's item box with its menu's
+/// depth; and what the bar's overlay tells the rows of a press and a
+/// release ([`Delayed`]): which press is the last, whether the button is
+/// still down, the depth of the menu whose row under the pointer acts on
+/// the release being handed on, and whether a row acted on it. And which
+/// row opened each open submenu, by its menu's depth, while the overlay
+/// asks for it ([`Delayed::opener`]), and of the frame being drawn the depth
+/// of the deepest open menu under the pointer and the row whose submenu
+/// waits to close.
+#[derive(Debug, Default)]
+struct Record {
+    rows: Vec<Spot>,
+    panels: Vec<Option<Rectangle>>,
+    menus: Vec<Option<Rectangle>>,
+    items: Vec<(Rectangle, usize)>,
+    press: u64,
+    down: bool,
+    release: Option<usize>,
+    acted: bool,
+    openers: Option<Vec<(usize, Rectangle)>>,
+    pointed: Option<usize>,
+    waiting: Option<Rectangle>,
+}
+
+/// A bar's [`Record`], shared by its menus and its overlay.
+type Spots = Rc<RefCell<Record>>;
+
+/// A row as drawn: its bounds, the depth of its menu, whether it opens
+/// a submenu and whether it publishes a message.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Spot {
+    bounds: Rectangle,
+    depth: usize,
+    submenu: bool,
+    acts: bool,
+}
+
+/// Where a row's parts stand, from the item's leading edge.
+struct Columns {
+    indicator: f32,
+    icon: f32,
+    text: f32,
+}
+
+impl MenuLook {
+    /// The row's padding at its leading and at its trailing edge.
+    fn sides(&self) -> [f32; 2] {
+        if self.rtl {
+            [self.padding.right, self.padding.left]
+        } else {
+            [self.padding.left, self.padding.right]
+        }
+    }
+
+    /// The left edge of a part `width` wide that starts `from` the leading
+    /// edge of `item`.
+    fn part_x(&self, item: Rectangle, from: f32, width: f32) -> f32 {
+        if self.rtl {
+            item.x + item.width - from - width
+        } else {
+            item.x + from
+        }
+    }
+
+    /// A submenu's padding above its entries, as `iced_aw` pads it, and the
+    /// room above its first entry: its panel `submenu_offset`'s second
+    /// number below the top of the row that opened it, its first row the
+    /// panel's top padding and line below the panel's top. `iced_aw` lays
+    /// a submenu's first entry level with that row, so a number above
+    /// minus the panel's top padding and line, which would lift the first
+    /// row above it, and an unstated one leave the first row there.
+    fn submenu_top(&self) -> (f32, f32) {
+        let [top, _] = self.vertical;
+        match self.submenu_offset {
+            Some([_, y]) if y.is_finite() && top + y >= 0.0 => (-y, top + y),
+            _ => (top, 0.0),
+        }
+    }
+
+    /// The row's height for a line `line` tall: `menu.item(NONE)`'s
+    /// height, exact at a text scale of 1 or less and grown above it to
+    /// hold the line and the padding; else at least its least height,
+    /// grown to the line and padding; else the line and padding.
+    fn row_height(&self, line: f32) -> f32 {
+        let content = line + self.padding.top + self.padding.bottom;
+        let scale = self.text_scale;
+        match self.height {
+            [Some(h), _] if scale.is_finite() && scale > 1.0 => h.max(content.ceil()),
+            [Some(h), _] => h,
+            [None, Some(min)] => min.max(content),
+            [None, None] => content,
+        }
+    }
+
+    /// The side of a checkable row's mark (`check_style` `Mark`) or box.
+    fn check_side(&self) -> f32 {
+        let (check, _) = &self.toggles;
+        match (
+            self.check_style,
+            check.marks.first().and_then(Option::as_ref),
+        ) {
+            (Some(MenuCheckStyle::Mark), Some(mark)) => mark.size,
+            _ => check.size,
+        }
+    }
+
+    fn icon_side<Renderer: text::Renderer>(&self, renderer: &Renderer) -> f32 {
+        self.icon_size.unwrap_or_else(|| self.label.size(renderer))
+    }
+
+    /// The columns of a row of a menu with `icons` and `checks`: the box
+    /// at `check_column`'s first number, and icon and text moved by its
+    /// second; where it is unstated the box at the leading padding and
+    /// icon and text after it and `menu.icon_text_gap`; the text after the
+    /// icon's room where any row has an icon, else at `label_inset`, else
+    /// at the leading padding.
+    fn columns<Renderer: text::Renderer>(
+        &self,
+        renderer: &Renderer,
+        icons: bool,
+        checks: bool,
+    ) -> Columns {
+        let [lead, _] = self.sides();
+        let (indicator, room) = match (checks, self.check_column) {
+            (false, _) => (lead, 0.0),
+            (true, Some([at, width])) => (at, width),
+            (true, None) => (lead, self.check_side() + self.icon_gap),
+        };
+        let text = if icons {
+            lead + self.icon_side(renderer) + self.icon_gap
+        } else {
+            self.label_inset.unwrap_or(lead)
+        };
+        Columns {
+            indicator,
+            icon: lead + room,
+            text: text + room,
+        }
+    }
+
+    fn arrow_side<Renderer: text::Renderer>(&self, renderer: &Renderer) -> f32 {
+        self.arrow
+            .as_ref()
+            .map(|arrow| arrow.size)
+            .or(self.arrow_size)
+            .unwrap_or_else(|| self.label.size(renderer))
+    }
+
+    /// The room a submenu's arrow takes before the trailing padding, with
+    /// `layout.widget_gap` before it: none where the theme states its
+    /// column, which lies over the padding.
+    fn arrow_room<Renderer: text::Renderer>(&self, renderer: &Renderer, submenus: bool) -> f32 {
+        match (submenus, self.arrow_column, self.gap) {
+            (true, None, Some(gap)) => self.arrow_side(renderer) + gap,
+            (true, None, None) => self.arrow_side(renderer),
+            _ => 0.0,
+        }
+    }
+
+    /// The width of the menu's items, inside the panel's side padding and
+    /// line: the widest entry, to the next whole pixel.
+    fn measure<Renderer: text::Renderer<Font = iced_core::Font>>(
+        &self,
+        renderer: &Renderer,
+        shared: &Shared,
+    ) -> f32 {
+        let columns = self.columns(renderer, shared.icons, shared.checks);
+        let [_, trailing] = self.sides();
+        let trail = self.arrow_room(renderer, shared.submenus) + trailing;
+        let widest = shared
+            .texts
+            .iter()
+            .map(|texts| match texts {
+                Texts::Row { label, shortcut } => {
+                    let shortcut = match (shortcut, self.gap) {
+                        (Some(shortcut), Some(gap)) => {
+                            gap + self.shortcut.width(renderer, shortcut)
+                        }
+                        (Some(shortcut), None) => self.shortcut.width(renderer, shortcut),
+                        (None, _) => 0.0,
+                    };
+                    columns.text + self.label.width(renderer, label) + shortcut + trail
+                }
+                Texts::Separator => 0.0,
+                Texts::Section(label) => {
+                    let [_, right, _, left] = self.section.padding;
+                    left + self.section.text.width(renderer, label) + self.section.gap + right
+                }
+            })
+            .fold(0.0, f32::max);
+        widest.ceil()
+    }
+
+    fn entry_height<Renderer: text::Renderer>(&self, renderer: &Renderer, texts: &Texts) -> f32 {
+        match texts {
+            Texts::Row { .. } => {
+                let size = self.label.size(renderer);
+                self.row_height(self.label.line(size))
+            }
+            Texts::Separator => {
+                let [top, _, bottom, _] = self.separator.margin;
+                top + self.separator.line + bottom
+            }
+            Texts::Section(_) => {
+                let size = self.section.text.size(renderer);
+                let [top, _, bottom, _] = self.section.padding;
+                let content = top + self.section.text.line(size) + bottom;
+                match self.section.min_height {
+                    Some(min) => min.max(content),
+                    None => content,
+                }
+            }
+        }
+    }
+}
+
+/// What an entry draws.
+enum Drawn<Message> {
+    Row {
+        label: String,
+        icon: Option<Icon>,
+        shortcut: Option<String>,
+        check: Option<CheckKind>,
+        on_press: Option<Message>,
+        submenu: bool,
+    },
+    Separator,
+    Section(String),
+}
+
+/// One entry of a menu, laid out as wide as the menu's widest, inset by
+/// the panel's side padding and line.
+struct EntryWidget<Message> {
+    index: usize,
+    /// The room above the entry, inside its node, where a submenu's first
+    /// entry stands lower than `iced_aw` lays it ([`MenuLook::submenu_top`]).
+    lead: f32,
+    id: Option<widget::Id>,
+    drawn: Drawn<Message>,
+    look: Rc<MenuLook>,
+    shared: Rc<RefCell<Shared>>,
+}
+
+/// A row's own state; in a bar's menu, the press it was pressed by.
+#[derive(Default)]
+struct RowState {
+    pressed: bool,
+    press: Option<u64>,
+    /// The pointer was over the row at the last redraw request, as
+    /// `iced_aw` hands the row of an open submenu one at its centre.
+    hovered: bool,
+}
+
+impl<Message> EntryWidget<Message> {
+    fn enabled(&self) -> bool {
+        match &self.drawn {
+            Drawn::Row {
+                on_press, submenu, ..
+            } => on_press.is_some() || *submenu,
+            Drawn::Separator | Drawn::Section(_) => false,
+        }
+    }
+
+    /// The entry's box: its node's below the lead.
+    fn own(&self, bounds: Rectangle) -> Rectangle {
+        Rectangle {
+            y: bounds.y + self.lead,
+            height: (bounds.height - self.lead).max(0.0),
+            ..bounds
+        }
+    }
+
+    /// The item's box: the entry's inside the inset.
+    fn item(&self, bounds: Rectangle) -> Rectangle {
+        let [left, right] = self.look.inset;
+        let own = self.own(bounds);
+        Rectangle {
+            x: own.x + left,
+            width: (own.width - left - right).max(0.0),
+            ..own
+        }
+    }
+
+    /// Whether the row under the pointer is held pressed: in a bar's menu
+    /// while the button is down, whichever row it went down on, as
+    /// `QMenu::initStyleOption` (qtbase v6.12.1
+    /// `src/widgets/widgets/qmenu.cpp`) has the current row; alone, where
+    /// the row itself was pressed.
+    fn held(&self, state: &RowState) -> bool {
+        let shared = self.shared.borrow();
+        match &shared.spots {
+            Some(spots) => spots.borrow().down,
+            None => state.pressed,
+        }
+    }
+
+    /// The state's index into [`STATES`]: hovered where the pointer `draw`
+    /// gets is on the row (`over`), or was at the last redraw request and is
+    /// not elsewhere now ([`Self::elsewhere`]): a menu has one highlighted
+    /// row, as `QMenu`'s one `currentAction` is (`QMenu::initStyleOption`,
+    /// qtbase v6.12.1), and the row of an open submenu is at rest while the
+    /// submenu waits to close.
+    fn state(&self, state: &RowState, over: bool, elsewhere: bool) -> usize {
+        if !self.enabled() {
+            3
+        } else if over && self.held(state) {
+            2
+        } else if over || (state.hovered && !elsewhere) {
+            1
+        } else {
+            0
+        }
+    }
+
+    /// Whether `cursor` is in the menu and off this entry, laid out at
+    /// `bounds`, or the submenu open from it waits to close.
+    fn elsewhere(&self, bounds: Rectangle, cursor: mouse::Cursor) -> bool {
+        let own = self.own(bounds);
+        if cursor.is_over(own) {
+            return false;
+        }
+        let shared = self.shared.borrow();
+        if let Some(spots) = &shared.spots {
+            let record = spots.borrow();
+            return record.pointed == Some(shared.depth) || record.waiting == Some(own);
+        }
+        // The entries above end where this one begins and those below begin
+        // where it ends, also where `iced_aw` cuts this one to a slice.
+        let heights = |entries: &[f32]| -> f32 { entries.iter().sum() };
+        let (above, rest) = shared
+            .heights
+            .split_at_checked(self.index)
+            .unwrap_or_default();
+        let (above, below) = (heights(above), heights(rest.get(1..).unwrap_or_default()));
+        cursor.is_over(Rectangle {
+            y: own.y - above,
+            height: above + own.height + below,
+            ..own
+        })
+    }
+
+    /// The panel's shadow round the whole menu, in a layer of its own.
+    /// In a bar's menu the first entry drawn paints it round the panel the
+    /// bar's overlay read from `iced_aw`'s layout ([`Record`]), sliced and
+    /// scrolled too. A menu of [`panel`] in an application's bar, which
+    /// knows no more than its entries, has its last entry paint it where
+    /// every entry was drawn whole at its place: a menu `iced_aw` cuts to
+    /// a slice draws none there.
+    fn paint_shadow<Renderer: iced_core::Renderer>(
+        &self,
+        renderer: &mut Renderer,
+        viewport: &Rectangle,
+    ) {
+        let Some(look) = &self.look.shadow else {
+            return;
+        };
+        let shared = self.shared.borrow();
+        if let Some(spots) = &shared.spots {
+            let items = spots
+                .borrow_mut()
+                .panels
+                .get_mut(shared.depth)
+                .and_then(Option::take);
+            if let Some(items) = items {
+                let [above, below] = shared.pad;
+                let panel = Rectangle {
+                    y: items.y - above,
+                    height: items.height + above + below,
+                    ..items
+                };
+                renderer.with_layer(*viewport, |renderer| paint_part(renderer, panel, look));
+            }
+            return;
+        }
+        if self.index != shared.texts.len().saturating_sub(1) {
+            return;
+        }
+        let Some(Some(first)) = shared.drawn.first() else {
+            return;
+        };
+        let mut expected = 0.0;
+        for (drawn, height) in shared.drawn.iter().zip(&shared.heights) {
+            match drawn {
+                Some(drawn) if (drawn.y - (first.y + expected)).abs() <= 0.5 => {}
+                _ => return,
+            }
+            expected += height;
+        }
+        let [above, below] = self.look.vertical;
+        let panel = Rectangle {
+            x: first.x - self.look.inset[0],
+            y: first.y - above,
+            width: first.width + self.look.inset[0] + self.look.inset[1],
+            height: expected + above + below,
+        };
+        renderer.with_layer(*viewport, |renderer| paint_part(renderer, panel, look));
+    }
+
+    /// A separator's line in its item's box `item`: inside its margins,
+    /// `line` tall.
+    fn separator_line(&self, item: Rectangle) -> Rectangle {
+        let s = &self.look.separator;
+        let [top, right, _, left] = s.margin;
+        Rectangle {
+            x: item.x + left,
+            y: item.y + top,
+            width: (item.width - left - right).max(0.0),
+            height: s.line,
+        }
+    }
+
+    /// Where a row's shortcut starts: flush with the row's trailing padding,
+    /// before the submenu arrow's room.
+    fn shortcut_x<Renderer: text::Renderer<Font = iced_core::Font>>(
+        &self,
+        renderer: &Renderer,
+        item: Rectangle,
+        shortcut: &str,
+    ) -> f32 {
+        let look = &*self.look;
+        let submenu = matches!(self.drawn, Drawn::Row { submenu: true, .. });
+        let [_, trailing] = look.sides();
+        let trail = look.arrow_room(renderer, submenu) + trailing;
+        let width = look.shortcut.width(renderer, shortcut);
+        look.part_x(item, item.width - trail - width, width)
+    }
+
+    /// A row's label and shortcut, each with its line box as drawn.
+    fn texts<Renderer: text::Renderer<Font = iced_core::Font>>(
+        &self,
+        renderer: &Renderer,
+        item: Rectangle,
+    ) -> Vec<(Rectangle, String)> {
+        let Drawn::Row {
+            label, shortcut, ..
+        } = &self.drawn
+        else {
+            return Vec::new();
+        };
+        let look = &*self.look;
+        let (icons, checks) = {
+            let shared = self.shared.borrow();
+            (shared.icons, shared.checks)
+        };
+        let text = look.columns(renderer, icons, checks).text;
+        let boxed = |x: f32, content: &str, style: &TextLook| {
+            let line = style.line(style.size(renderer));
+            (
+                Rectangle {
+                    x,
+                    y: item.center_y() - line / 2.0,
+                    width: style.width(renderer, content),
+                    height: line,
+                },
+                content.to_owned(),
+            )
+        };
+        let x = look.part_x(item, text, look.label.width(renderer, label));
+        let mut texts = vec![boxed(x, label, &look.label)];
+        if let Some(shortcut) = shortcut {
+            texts.push(boxed(
+                self.shortcut_x(renderer, item, shortcut),
+                shortcut,
+                &look.shortcut,
+            ));
+        }
+        texts
+    }
+
+    /// The row in its state `i` of [`STATES`].
+    fn draw_row<Renderer>(
+        &self,
+        renderer: &mut Renderer,
+        i: usize,
+        item: Rectangle,
+        text_color: Color,
+        viewport: &Rectangle,
+    ) where
+        Renderer: text::Renderer<Font = iced_core::Font>
+            + svg::Renderer
+            + image::Renderer<Handle = image::Handle>,
+    {
+        let Drawn::Row {
+            label,
+            icon,
+            shortcut,
+            check,
+            submenu,
+            ..
+        } = &self.drawn
+        else {
+            return;
+        };
+        let look = &*self.look;
+        let clip = viewport.intersection(&item).unwrap_or(item);
+        if let Some(part) = look.rows.get(i) {
+            paint_part(renderer, item, part);
+        }
+        let pick = |colors: &[Option<Color>; 4]| colors.get(i).copied().flatten();
+        let color = pick(&look.labels).map_or(text_color, ink);
+        let centre = item.center_y();
+        let (icons, checks) = {
+            let shared = self.shared.borrow();
+            (shared.icons, shared.checks)
+        };
+        let columns = look.columns(renderer, icons, checks);
+        if let Some(check) = check {
+            let control = check.control();
+            let (boxes, circles) = &look.toggles;
+            let toggle = match control {
+                Control::Checkbox => boxes,
+                Control::Radio => circles,
+            };
+            if look.check_style == Some(MenuCheckStyle::Mark) {
+                let side = look.check_side();
+                if check.checked()
+                    && let Some(mark) = boxes.marks.first().and_then(Option::as_ref)
+                {
+                    let x = look.part_x(item, columns.indicator, side);
+                    let at = Point::new(x + side / 2.0, centre);
+                    mark.draw(renderer, at, color, None, *viewport);
+                }
+            } else {
+                let on = if check.checked() {
+                    WidgetState::CHECKED
+                } else {
+                    WidgetState::NONE
+                };
+                let state = match i {
+                    1 | 2 => on | WidgetState::HOVER,
+                    3 => on | WidgetState::DISABLED,
+                    _ => on,
+                };
+                let at = Rectangle {
+                    x: look.part_x(item, columns.indicator, toggle.size),
+                    y: centre - toggle.size / 2.0,
+                    width: toggle.size,
+                    height: toggle.size,
+                };
+                draw_indicator(
+                    renderer,
+                    at,
+                    (toggle, control),
+                    (state, &IndicatorFades::default()),
+                    |state| toggle.at(state).cloned(),
+                    color,
+                    viewport,
+                );
+            }
+        }
+        if let Some(icon) = icon {
+            let side = look.icon_side(renderer);
+            let at = Rectangle {
+                x: look.part_x(item, columns.icon, side),
+                y: centre - side / 2.0,
+                width: side,
+                height: side,
+            };
+            let paint = look.icons.get(i).copied().unwrap_or_default();
+            let text = (!icon.own_colors).then_some(color);
+            paint.draw_icon(renderer, &icon.handle, text, at, clip);
+        }
+        let width = if look.rtl {
+            look.label.width(renderer, label)
+        } else {
+            0.0
+        };
+        look.label.draw(
+            renderer,
+            label,
+            Point::new(look.part_x(item, columns.text, width), centre),
+            color,
+            clip,
+        );
+        if let Some(shortcut) = shortcut {
+            look.shortcut.draw(
+                renderer,
+                shortcut,
+                Point::new(self.shortcut_x(renderer, item, shortcut), centre),
+                pick(&look.shortcuts).map_or(color, ink),
+                clip,
+            );
+        }
+        if *submenu {
+            let side = look.arrow_side(renderer);
+            let [_, trailing] = look.sides();
+            let from_end = match look.arrow_column {
+                Some([from, width]) => from + width / 2.0,
+                None => trailing + side / 2.0,
+            };
+            let x = look.part_x(item, item.width - from_end, 0.0);
+            let paint = look.arrows.get(i).copied().unwrap_or_default();
+            let arrow_color = paint.over(color);
+            match &look.arrow {
+                Some(arrow) => arrow.draw(
+                    renderer,
+                    Point::new(x, centre),
+                    arrow_color,
+                    paint.opacity,
+                    *viewport,
+                ),
+                None => renderer.fill_text(
+                    text::Text {
+                        content: if look.rtl {
+                            Renderer::SCROLL_LEFT_ICON.to_string()
+                        } else {
+                            Renderer::SCROLL_RIGHT_ICON.to_string()
+                        },
+                        bounds: Size::new(side, side),
+                        size: Pixels(side),
+                        line_height: text::LineHeight::default(),
+                        font: Renderer::ICON_FONT,
+                        align_x: text::Alignment::Center,
+                        align_y: alignment::Vertical::Center,
+                        shaping: text::Shaping::Basic,
+                        wrapping: text::Wrapping::None,
+                    },
+                    Point::new(x, centre),
+                    arrow_color,
+                    clip,
+                ),
+            }
+        }
+    }
+}
+
+impl<Message, Renderer> Widget<Message, Theme, Renderer> for EntryWidget<Message>
+where
+    Message: Clone,
+    Renderer: text::Renderer<Font = iced_core::Font>
+        + svg::Renderer
+        + image::Renderer<Handle = image::Handle>,
+{
+    fn tag(&self) -> tree::Tag {
+        tree::Tag::of::<RowState>()
+    }
+
+    fn state(&self) -> tree::State {
+        tree::State::new(RowState::default())
+    }
+
+    fn size(&self) -> Size<Length> {
+        Size::new(Length::Shrink, Length::Shrink)
+    }
+
+    fn layout(
+        &mut self,
+        _tree: &mut Tree,
+        renderer: &Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        let mut shared = self.shared.borrow_mut();
+        let width = match shared.width {
+            Some(width) if self.index != 0 => width,
+            _ => {
+                let width = self.look.measure(renderer, &shared);
+                shared.width = Some(width);
+                width
+            }
+        };
+        let height = match shared.texts.get(self.index) {
+            Some(texts) => self.look.entry_height(renderer, texts),
+            None => return layout::Node::new(Size::ZERO),
+        };
+        if let Some(slot) = shared.heights.get_mut(self.index) {
+            *slot = height;
+        }
+        let [left, right] = self.look.inset;
+        layout::Node::new(limits.resolve(
+            Length::Shrink,
+            Length::Shrink,
+            Size::new(left + width + right, self.lead + height),
+        ))
+    }
+
+    fn operate(
+        &mut self,
+        _tree: &mut Tree,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        operation: &mut dyn widget::Operation,
+    ) {
+        let item = self.item(layout.bounds());
+        let bounds = match self.drawn {
+            Drawn::Separator => self.separator_line(item),
+            Drawn::Row { .. } | Drawn::Section(_) => item,
+        };
+        operation.container(self.id.as_ref(), bounds);
+        let texts = self.texts(renderer, item);
+        if !texts.is_empty() {
+            operation.traverse(&mut |operation| {
+                for (bounds, content) in &texts {
+                    operation.text(None, *bounds, content);
+                }
+            });
+        }
+    }
+
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        _renderer: &Renderer,
+        _clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        _viewport: &Rectangle,
+    ) {
+        let enabled = self.enabled();
+        let bounds = self.item(layout.bounds());
+        let Drawn::Row { on_press, .. } = &self.drawn else {
+            return;
+        };
+        let (spots, depth) = {
+            let shared = self.shared.borrow();
+            (shared.spots.clone(), shared.depth)
+        };
+        let Some(state) = state_mut::<RowState>(tree) else {
+            return;
+        };
+        let over = cursor.is_over(bounds);
+        if let Some(spots) = &spots
+            && let Some(openers) = &mut spots.borrow_mut().openers
+        {
+            if over {
+                openers.push((depth, self.own(layout.bounds())));
+            }
+            return;
+        }
+        match event {
+            Event::Window(window::Event::RedrawRequested(_)) => state.hovered = over,
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
+            | Event::Touch(touch::Event::FingerPressed { .. }) => {
+                if over && enabled && on_press.is_some() {
+                    state.pressed = true;
+                    state.press = spots.as_ref().map(|spots| spots.borrow().press);
+                    shell.capture_event();
+                    shell.request_redraw();
+                }
+            }
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) if spots.is_some() => {
+                if let Some(spots) = &spots {
+                    let (chosen, held) = {
+                        let record = spots.borrow();
+                        let held =
+                            state.pressed && record.down && Some(record.press) == state.press;
+                        (record.release == Some(depth), held)
+                    };
+                    state.pressed = false;
+                    let acts = over && enabled && (chosen || held);
+                    if acts && let Some(message) = on_press {
+                        shell.publish(message.clone());
+                        spots.borrow_mut().acted = true;
+                    }
+                    if held || acts {
+                        shell.capture_event();
+                        shell.request_redraw();
+                    }
+                }
+            }
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
+            | Event::Touch(touch::Event::FingerLifted { .. }) => {
+                if state.pressed {
+                    state.pressed = false;
+                    if over && let Some(message) = on_press {
+                        shell.publish(message.clone());
+                    }
+                    shell.capture_event();
+                    shell.request_redraw();
+                }
+            }
+            Event::Touch(touch::Event::FingerLost { .. }) => state.pressed = false,
+            Event::Mouse(mouse::Event::CursorMoved { .. }) if over != state.hovered => {
+                shell.request_redraw();
+            }
+            _ => {}
+        }
+    }
+
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        let item = self.item(layout.bounds());
+        {
+            let mut shared = self.shared.borrow_mut();
+            if self.index == 0 {
+                shared.drawn.iter_mut().for_each(|drawn| *drawn = None);
+            }
+            if let Some(slot) = shared.drawn.get_mut(self.index) {
+                *slot = Some(item);
+            }
+            if let Some(spots) = &shared.spots {
+                let mut record = spots.borrow_mut();
+                if let Drawn::Row {
+                    submenu, on_press, ..
+                } = &self.drawn
+                {
+                    record.rows.push(Spot {
+                        bounds: self.own(layout.bounds()),
+                        depth: shared.depth,
+                        submenu: *submenu,
+                        acts: on_press.is_some() && !*submenu,
+                    });
+                }
+                record.items.push((item, shared.depth));
+                let [above, below] = shared.pad;
+                let panel = record
+                    .panels
+                    .get(shared.depth)
+                    .copied()
+                    .flatten()
+                    .map(|items| Rectangle {
+                        y: items.y - above,
+                        height: items.height + above + below,
+                        ..items
+                    });
+                if record.menus.len() <= shared.depth {
+                    record.menus.resize(shared.depth.saturating_add(1), None);
+                }
+                if let Some(slot) = record.menus.get_mut(shared.depth)
+                    && slot.is_none()
+                {
+                    *slot = panel;
+                }
+            }
+        }
+        let look = &*self.look;
+        let clip = viewport.intersection(&item).unwrap_or(item);
+        let rule = || iced_widget::rule::default(theme).color;
+        match &self.drawn {
+            Drawn::Row { .. } => {
+                // A row under a deeper menu that lies over it is not under
+                // the pointer there.
+                let covered = {
+                    let shared = self.shared.borrow();
+                    let pointed = shared.spots.as_ref().and_then(|s| s.borrow().pointed);
+                    pointed.is_some_and(|depth| depth > shared.depth)
+                };
+                let cursor = if covered {
+                    mouse::Cursor::Unavailable
+                } else {
+                    cursor
+                };
+                if let Some(row) = state_of::<RowState>(tree) {
+                    let elsewhere = self.elsewhere(layout.bounds(), cursor);
+                    let i = self.state(row, cursor.is_over(item), elsewhere);
+                    self.draw_row(renderer, i, item, style.text_color, viewport);
+                }
+            }
+            Drawn::Separator => {
+                renderer.fill_quad(
+                    renderer::Quad {
+                        bounds: self.separator_line(item),
+                        ..renderer::Quad::default()
+                    },
+                    ink(look.separator.fill.unwrap_or_else(rule)),
+                );
+            }
+            Drawn::Section(label) => {
+                let s = &look.section;
+                let [top, right, bottom, left] = s.padding;
+                let inner = Rectangle {
+                    x: item.x + left,
+                    y: item.y + top,
+                    width: (item.width - left - right).max(0.0),
+                    height: (item.height - top - bottom).max(0.0),
+                };
+                let centre = inner.center_y();
+                let color = s.color.map_or(style.text_color, ink);
+                let width = s.text.width(renderer, label);
+                let at = Point::new(look.part_x(inner, 0.0, width), centre);
+                s.text.draw(renderer, label, at, color, clip);
+                let from = width + s.gap;
+                let long = (inner.width - from).max(0.0);
+                let line = look.separator.line;
+                renderer.fill_quad(
+                    renderer::Quad {
+                        bounds: Rectangle {
+                            x: look.part_x(inner, from, long),
+                            y: centre - line / 2.0,
+                            width: long,
+                            height: line,
+                        },
+                        ..renderer::Quad::default()
+                    },
+                    ink(look.separator.fill.unwrap_or_else(rule)),
+                );
+            }
+        }
+        self.paint_shadow(renderer, viewport);
+    }
+
+    fn mouse_interaction(
+        &self,
+        _tree: &Tree,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        _viewport: &Rectangle,
+        _renderer: &Renderer,
+    ) -> mouse::Interaction {
+        let pressable = matches!(
+            &self.drawn,
+            Drawn::Row {
+                on_press: Some(_),
+                ..
+            }
+        );
+        if pressable && cursor.is_over(self.item(layout.bounds())) {
+            mouse::Interaction::Pointer
+        } else {
+            mouse::Interaction::default()
+        }
+    }
+}
+
+/// `entries` as one `iced_aw` menu of `look`, `offset` from the item that
+/// opens it where set (`iced_aw`'s own, none, where not), `depth` menus
+/// below a title's, its rows recorded in `spots` as drawn where set.
+fn menu_of<'a, Message, Renderer>(
+    look: &Rc<MenuLook>,
+    entries: Vec<Entry<'a, Message, Renderer>>,
+    offset: Option<f32>,
+    (depth, spots): (usize, Option<&Spots>),
+) -> Menu<'a, Message, Theme, Renderer>
+where
+    Message: Clone + 'a,
+    Renderer: text::Renderer<Font = iced_core::Font>
+        + svg::Renderer
+        + image::Renderer<Handle = image::Handle>
+        + 'a,
+{
+    let texts: Vec<Texts> = entries
+        .iter()
+        .map(|entry| match &entry.kind {
+            Kind::Row(row) => Texts::Row {
+                label: row.label.clone(),
+                shortcut: row.shortcut.clone(),
+            },
+            Kind::Separator => Texts::Separator,
+            Kind::Section(label) => Texts::Section(label.clone()),
+        })
+        .collect();
+    let rows = || {
+        entries.iter().filter_map(|entry| match &entry.kind {
+            Kind::Row(row) => Some(row),
+            Kind::Separator | Kind::Section(_) => None,
+        })
+    };
+    let count = texts.len();
+    let [top, bottom] = look.vertical;
+    let (pad_top, lead) = if depth > 0 {
+        look.submenu_top()
+    } else {
+        (top, 0.0)
+    };
+    let shared = Rc::new(RefCell::new(Shared {
+        icons: rows().any(|row| row.icon.is_some()),
+        checks: rows().any(|row| row.check.is_some()),
+        submenus: rows().any(|row| !row.submenu.is_empty()),
+        texts,
+        width: None,
+        heights: vec![0.0; count],
+        drawn: vec![None; count],
+        depth,
+        pad: [pad_top, bottom],
+        spots: spots.cloned(),
+    }));
+    let submenu_offset = look.submenu_offset.map(|[x, _]| x);
+    let items = entries
+        .into_iter()
+        .enumerate()
+        .map(|(index, entry)| {
+            let (drawn, submenu) = match entry.kind {
+                Kind::Row(row) => {
+                    let submenu = (!row.submenu.is_empty()).then_some(row.submenu);
+                    (
+                        Drawn::Row {
+                            label: row.label,
+                            icon: row.icon,
+                            shortcut: row.shortcut,
+                            check: row.check,
+                            on_press: row.on_press,
+                            submenu: submenu.is_some(),
+                        },
+                        submenu,
+                    )
+                }
+                Kind::Separator => (Drawn::Separator, None),
+                Kind::Section(label) => (Drawn::Section(label), None),
+            };
+            // A click closes the menu on a row that publishes a message
+            // and opens no menu, as Breeze's does, and on nothing else; in
+            // a bar's menus the bar's overlay closes them ([`Delayed`]).
+            let closes = spots.is_none()
+                && matches!(
+                    drawn,
+                    Drawn::Row {
+                        on_press: Some(_),
+                        submenu: false,
+                        ..
+                    }
+                );
+            let widget = Element::new(EntryWidget {
+                index,
+                lead: if index == 0 { lead } else { 0.0 },
+                id: entry.id,
+                drawn,
+                look: Rc::clone(look),
+                shared: Rc::clone(&shared),
+            });
+            match submenu {
+                Some(entries) => Item::with_menu(
+                    widget,
+                    menu_of(
+                        look,
+                        entries,
+                        submenu_offset,
+                        (depth.saturating_add(1), spots),
+                    ),
+                ),
+                None => Item::new(widget),
+            }
+            .close_on_click(closes)
+        })
+        .collect();
+    let menu = Menu::new(items).width(Length::Shrink).padding(Padding {
+        top: pad_top,
+        right: 0.0,
+        bottom,
+        left: 0.0,
+    });
+    match offset {
+        Some(offset) => menu.offset(offset),
+        None => menu,
+    }
+}
+
+/// `entries` as the menu of a title: `iced_aw`'s `Menu`, its entries the
+/// crate's ([`Entry`]), each as wide as the widest, with the panel's side
+/// padding and line inside them and its top and bottom padding and line
+/// `iced_aw`'s padding of the menu; its offset that top padding and line,
+/// so the panel starts at its title's foot. A row's submenu lies
+/// `menu.submenu_offset`'s first number from it (`iced_aw`'s own, none,
+/// where unstated), its panel's top the second number below that row's
+/// top; a number that lifts the panel above the row by more than its top
+/// padding and line is drawn as that much, since `iced_aw` keeps the first
+/// row no higher than the row that opened it. An application that hangs
+/// the menu under a row of
+/// its own sets [`Menu::offset`] on what it gets. Pair it with [`style`]:
+/// `crate::styles::aw::menu` draws `iced_aw`'s one shadow under the
+/// theme's, which the rows paint.
+///
+/// # Errors
+///
+/// [`crate::Unmapped`] where the theme states a part of the menu in a form
+/// the painter cannot draw.
+pub fn panel<'a, Message, Renderer>(
+    r: &ResolvedTheme,
+    entries: Vec<Entry<'a, Message, Renderer>>,
+) -> Mapped<Menu<'a, Message, Theme, Renderer>>
+where
+    Message: Clone + 'a,
+    Renderer: text::Renderer<Font = iced_core::Font>
+        + svg::Renderer
+        + image::Renderer<Handle = image::Handle>
+        + 'a,
+{
+    let look = Rc::new(menu_look(r)?);
+    let [top, _] = look.vertical;
+    Ok(menu_of(&look, entries, Some(top), (0, None)))
+}
+
+/// The `MenuBar` style to pair with [`panel`]: `crate::styles::aw::menu`'s,
+/// without `iced_aw`'s shadow under a panel whose shadow the theme states,
+/// which the rows paint.
+///
+/// # Errors
+///
+/// As `crate::styles::aw::menu`, or where the theme states the menu's
+/// shadow in a form the painter cannot draw.
+pub fn style(
+    r: &ResolvedTheme,
+) -> Mapped<
+    impl Fn(&Theme, iced_aw::style::Status) -> iced_aw::style::menu_bar::Style + Clone + use<>,
+> {
+    let mut source = crate::mapping::styles::aw::menu_source(r)?;
+    if menu_look(r)?.shadow.is_some() {
+        source.shadow = Some(iced_core::Shadow::default());
+    }
+    Ok(crate::toolkit::styles::aw::menu_from(&source))
+}
+
+/// The style of a menu bar's title `index`: no fill at rest, its label
+/// `menu.item_label(NONE).color`; under the pointer
+/// `menu_bar.item(HOVER).fill`, else `menu.item(HOVER).fill`, lettered
+/// `menu_bar.item_label(HOVER).color`, else `menu.item_label(HOVER).color`;
+/// while its menu is open (`open`) or the title is pressed
+/// `menu_bar.item(OPEN).fill`, else the hover fill, lettered
+/// `menu_bar.item_label(OPEN).color`, else `menu.item_label(HOVER).color`;
+/// in a disabled bar `menu_bar.item(DISABLED).fill`, lettered
+/// `menu_bar.item_label(DISABLED).color`, else
+/// `menu.item_label(DISABLED).color`, the title `open` names, there the one
+/// under the pointer, asked with `HOVER` too; rounded by `menu.item(NONE).corners`, else `menu.panel(NONE)`'s; each
+/// property a status leaves unstated iced's own flat button's
+/// (`button::text`).
+fn title_style(
+    r: &ResolvedTheme,
+    index: usize,
+    open: Rc<Cell<Option<usize>>>,
+) -> Mapped<
+    impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<>,
+> {
+    use iced_widget::button::{self, Status};
+    let (m, b) = (&r.menu, &r.menu_bar);
+    let label = text_color_of(&m.item_label(WidgetState::NONE));
+    let hover = state_fill_of(&b.item(WidgetState::HOVER), "menu_bar.item(HOVER).fill")?.or(
+        state_fill_of(&m.item(WidgetState::HOVER), "menu.item(HOVER).fill")?,
+    );
+    let open_fill =
+        state_fill_of(&b.item(WidgetState::OPEN), "menu_bar.item(OPEN).fill")?.or(hover);
+    let menu_lit = state_text_color_of(&m.item_label(WidgetState::HOVER));
+    let hover_label = state_text_color_of(&b.item_label(WidgetState::HOVER)).or(menu_lit);
+    let open_label = state_text_color_of(&b.item_label(WidgetState::OPEN)).or(menu_lit);
+    let disabled = |state: WidgetState, home: &'static str| -> Mapped<_> {
+        let label = state_text_color_of(&b.item_label(state))
+            .or_else(|| state_text_color_of(&m.item_label(WidgetState::DISABLED)));
+        Ok((state_fill_of(&b.item(state), home)?, label))
+    };
+    let disabled = [
+        disabled(WidgetState::DISABLED, "menu_bar.item(DISABLED).fill")?,
+        disabled(
+            WidgetState::DISABLED | WidgetState::HOVER,
+            "menu_bar.item(HOVER|DISABLED).fill",
+        )?,
+    ];
+    let radius =
+        radius_of(&m.item(WidgetState::NONE)).or_else(|| radius_of(&m.panel(WidgetState::NONE)));
+    Ok(move |theme: &Theme, status: Status| {
+        let shown = match status {
+            Status::Disabled => status,
+            _ if open.get() == Some(index) => Status::Pressed,
+            _ => status,
+        };
+        let rest = button::text(theme, Status::Active);
+        let own = button::text(theme, shown);
+        let (fill, text) = match shown {
+            Status::Active => (None, None),
+            Status::Hovered => (hover, hover_label),
+            Status::Pressed => (open_fill, open_label),
+            Status::Disabled if open.get() == Some(index) => disabled[1],
+            Status::Disabled => disabled[0],
+        };
+        button::Style {
+            background: in_state(
+                fill.map(|fill| Some(iced_core::Background::Color(fill))),
+                None,
+                (rest.background, own.background),
+            ),
+            text_color: in_state(
+                text,
+                label.unwrap_or(rest.text_color),
+                (rest.text_color, own.text_color),
+            ),
+            border: match radius {
+                Some(radius) => own.border.rounded(radius),
+                None => own.border,
+            },
+            ..own
+        }
+    })
+}
+
+/// A menu bar of `menus`, each a title and the entries of its menu
+/// ([`panel`]), in `iced_aw`'s `MenuBar` styled by [`style`]: each title
+/// the crate's button in `menu_bar.item` and `.item_label`, padded by
+/// `menu_bar.item(NONE).padding`'s stated sides, else the rows'; no title
+/// is a Tab stop and none looks disabled ([`bar_disabled`] draws a disabled
+/// bar). A submenu opens `timings.menu_hover_open_ms` after the pointer came
+/// to rest on its row, and stays `timings.menu_hover_close_ms` after it went
+/// elsewhere in that row's menu, unless it reached the submenu; each where
+/// stated, else as `iced_aw` has it. The title whose menu is open is
+/// drawn as the bar's current item whether or not the pointer is on it:
+/// `iced_aw` keeps its open title to itself, so the bar is wrapped in a
+/// widget that follows it by the bar's own rules and tells the titles
+/// through a cell they share. A click in an open menu on none of its
+/// items closes the menus, as Qt's menu does.
+///
+/// From right to left the first title is the rightmost and the rows are
+/// mirrored, a submenu's arrow pointing left. `iced_aw` opens a menu and
+/// its submenus towards the window's wider side of the title, so they open
+/// to the left where the bar is in the window's right half.
+///
+/// # Errors
+///
+/// [`crate::Unmapped`] where the theme states a part of the menus or the
+/// titles in a form the painter cannot draw.
+pub fn bar<'a, Message, Renderer>(
+    r: &ResolvedTheme,
+    menus: Vec<Titled<'a, Message, Renderer>>,
+) -> Mapped<Element<'a, Message, Theme, Renderer>>
+where
+    Message: Clone + 'a,
+    Renderer: text::Renderer<Font = iced_core::Font>
+        + svg::Renderer
+        + image::Renderer<Handle = image::Handle>
+        + 'a,
+{
+    bar_recording(r, menus, Spots::default())
+}
+
+/// [`bar`], its open menus recording themselves in `spots`.
+fn bar_recording<'a, Message, Renderer>(
+    r: &ResolvedTheme,
+    menus: Vec<Titled<'a, Message, Renderer>>,
+    spots: Spots,
+) -> Mapped<Element<'a, Message, Theme, Renderer>>
+where
+    Message: Clone + 'a,
+    Renderer: text::Renderer<Font = iced_core::Font>
+        + svg::Renderer
+        + image::Renderer<Handle = image::Handle>
+        + 'a,
+{
+    let look = Rc::new(menu_look(r)?);
+    let open = Rc::new(Cell::new(None));
+    let [top, _] = look.vertical;
+    let mut roots = Vec::with_capacity(menus.len());
+    for (index, (title, entries)) in from_start(menus, look.rtl).into_iter().enumerate() {
+        roots.push(Item::with_menu(
+            title_button(r, &look, (index, &open), title, true)?,
+            menu_of(&look, entries, Some(top), (0, Some(&spots))),
+        ));
+    }
+    let bar = MenuBar::new(roots).style(style(r)?);
+    let wait = |ms: Option<u32>| ms.map(|ms| Duration::from_millis(u64::from(ms)));
+    Ok(Element::new(Titles {
+        content: bar.into(),
+        open,
+        spots,
+        delay: wait(r.timings.menu_hover_open_ms),
+        close: wait(r.timings.menu_hover_close_ms),
+        enabled: true,
+    }))
+}
+
+/// A bar's `titles` as they stand from its left edge: the first one last in
+/// a right-to-left context (`rtl`).
+fn from_start<T>(mut titles: Vec<T>, rtl: bool) -> Vec<T> {
+    if rtl {
+        titles.reverse();
+    }
+    titles
+}
+
+/// A bar's title `title`, the `index`th, which reads the open one in
+/// `open`.
+fn title_button<'a, Message, Renderer>(
+    r: &ResolvedTheme,
+    look: &MenuLook,
+    (index, open): (usize, &Rc<Cell<Option<usize>>>),
+    title: Element<'a, Message, Theme, Renderer>,
+    enabled: bool,
+) -> Mapped<Button<'a, Message, Renderer>>
+where
+    Message: Clone + 'a,
+    Renderer: text::Renderer<Font = iced_core::Font>
+        + svg::Renderer
+        + image::Renderer<Handle = image::Handle>
+        + 'a,
+{
+    let padding = stated_sides(&r.menu_bar.item(WidgetState::NONE), look.padding);
+    let style = title_style(r, index, Rc::clone(open))?;
+    Ok(Button::of_style(style, padding, title, enabled))
+}
+
+/// A disabled menu bar of `titles`, laid out as [`bar`]: the bar in
+/// `menu_bar.bar(DISABLED)`, each title in `menu_bar.item(DISABLED)` and
+/// `.item_label(DISABLED)`, else `menu.item_label(DISABLED)`, with `HOVER`
+/// beside it under the pointer. It opens no menu and takes no press and no
+/// key.
+///
+/// # Errors
+///
+/// As [`bar`].
+pub fn bar_disabled<'a, Message, Renderer>(
+    r: &ResolvedTheme,
+    titles: Vec<Element<'a, Message, Theme, Renderer>>,
+) -> Mapped<Element<'a, Message, Theme, Renderer>>
+where
+    Message: Clone + 'a,
+    Renderer: text::Renderer<Font = iced_core::Font>
+        + svg::Renderer
+        + image::Renderer<Handle = image::Handle>
+        + 'a,
+{
+    let look = menu_look(r)?;
+    let pointed = Rc::new(Cell::new(None));
+    let mut roots = Vec::with_capacity(titles.len());
+    for (index, title) in from_start(titles, look.rtl).into_iter().enumerate() {
+        let title = title_button(r, &look, (index, &pointed), title, false)?;
+        roots.push(Item::new(title));
+    }
+    let mut source = crate::mapping::styles::aw::menu_source(r)?;
+    source.bar = crate::fill_of(
+        &r.menu_bar.bar(WidgetState::DISABLED),
+        "menu_bar.bar(DISABLED).fill",
+    )?;
+    let bar = MenuBar::new(roots).style(crate::toolkit::styles::aw::menu_from(&source));
+    Ok(Element::new(Titles {
+        content: bar.into(),
+        open: pointed,
+        spots: Spots::default(),
+        delay: None,
+        close: None,
+        enabled: false,
+    }))
+}
+
+/// A menu bar that tells its titles which one has its menu open.
+///
+/// `iced_aw`'s `MenuBar` keeps its open title to itself (`MenuBarState` is
+/// private, iced_aw 0.14.1 `src/widget/menu/menu_bar.rs`) and styles only
+/// the fill under it. This follows the bar by the bar's own rules: it is
+/// open while it has an overlay; the release that opens it, and a pointer
+/// move over the bar while it is open, make the title under the pointer
+/// the open one (`menu_bar.rs`, `try_open_menu` in
+/// `src/widget/menu/common.rs`). Its open menus wait
+/// `timings.menu_hover_open_ms` before they open a submenu under the pointer
+/// and `timings.menu_hover_close_ms` before they close one it left
+/// ([`Delayed`]). Where not `enabled` it opens nothing, and the cell holds
+/// the title under the pointer as drawn.
+struct Titles<'a, Message, Renderer> {
+    content: Element<'a, Message, Theme, Renderer>,
+    open: Rc<Cell<Option<usize>>>,
+    spots: Spots,
+    delay: Option<Duration>,
+    close: Option<Duration>,
+    enabled: bool,
+}
+
+/// The wait of a bar's open menus: the submenu row the pointer rests on
+/// and the redraw at which it got there, the submenu row last let open,
+/// with its menu's depth, the open submenu the pointer left, and the depth
+/// of the menu the left button went down in. With it the title whose menu
+/// is open, which a bar built anew while it is open takes from here.
+#[derive(Debug, Default)]
+struct Wait {
+    title: Option<usize>,
+    resting: Option<(Rectangle, Option<Instant>)>,
+    released: Option<(Rectangle, usize)>,
+    left: Option<Closing>,
+    pressed: Option<usize>,
+}
+
+/// An open submenu that waits to close: the row it opened from, the depth of
+/// that row's menu and the redraw that found the pointer gone.
+#[derive(Clone, Copy, Debug)]
+struct Closing {
+    opener: Rectangle,
+    depth: usize,
+    since: Option<Instant>,
+}
+
+/// The state of a disabled bar: none, and no [`Wait`], so that the menus of
+/// a bar that is disabled while one is open are gone with the bar's own
+/// state.
+struct Disabled;
+
+/// The pointer off an open submenu and the row it opened from: that row, its
+/// menu's depth, and a place on that menu's side away from the submenu,
+/// which no line from that row to the submenu crosses (`iced_aw` keeps a
+/// submenu open while the pointer is in the triangle of the last place on
+/// its row and the submenu's near side, `SafeTriangle` in iced_aw 0.14.1
+/// `src/widget/menu/common.rs`). It is at the pointer's height while the
+/// pointer is in the menu, and beside every row that opens a submenu while
+/// it is outside the menus; a menu of such rows alone, with no padding above
+/// or below them, has none.
+struct Left {
+    opener: Rectangle,
+    depth: usize,
+    aside: Option<Point>,
+    /// Whether the submenu lies to the right of the menu.
+    rightward: bool,
+    /// Whether the pointer is in none of the open menus.
+    outside: bool,
+}
+
+/// The `x` in `area` farthest from its right side, or from its left.
+fn far_side(area: Rectangle, from_right: bool) -> f32 {
+    if from_right {
+        area.x
+    } else {
+        (area.x + area.width).next_down()
+    }
+}
+
+/// The boxes `iced_aw` lays the open menus' entries in, outermost first, of
+/// the overlay's `layout`: the bar, its titles, then one node per open menu,
+/// whose second child is that box (iced_aw 0.14.1
+/// `src/widget/menu/menu_bar_overlay.rs`, `layout`; `menu_tree.rs`,
+/// `Menu::layout`).
+fn open_menus(layout: Layout<'_>) -> Vec<Option<Rectangle>> {
+    layout
+        .children()
+        .nth(2)
+        .map(|menus| {
+            menus
+                .children()
+                .map(|menu| menu.children().nth(1).map(|items| items.bounds()))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The title of the bar laid out at `layout` under `cursor`: the bar's
+/// titles are its layout's first child's children.
+fn title_at(layout: Layout<'_>, cursor: mouse::Cursor) -> Option<usize> {
+    title_among(layout.children().next(), cursor)
+}
+
+/// Which of the `titles` laid out is under `cursor`.
+fn title_among(titles: Option<Layout<'_>>, cursor: mouse::Cursor) -> Option<usize> {
+    titles?
+        .children()
+        .position(|title| cursor.is_over(title.bounds()))
+}
+
+impl<Message, Renderer> Widget<Message, Theme, Renderer> for Titles<'_, Message, Renderer>
+where
+    Renderer: iced_core::Renderer,
+{
+    fn tag(&self) -> tree::Tag {
+        if self.enabled {
+            tree::Tag::of::<Wait>()
+        } else {
+            tree::Tag::of::<Disabled>()
+        }
+    }
+
+    fn state(&self) -> tree::State {
+        if self.enabled {
+            tree::State::new(Wait::default())
+        } else {
+            tree::State::new(Disabled)
+        }
+    }
+
+    fn children(&self) -> Vec<Tree> {
+        vec![Tree::new(&self.content)]
+    }
+
+    fn diff(&self, tree: &mut Tree) {
+        if let Some(wait) = state_mut::<Wait>(tree) {
+            self.open.set(wait.title);
+        }
+        tree.diff_children(std::slice::from_ref(&self.content));
+    }
+
+    fn size(&self) -> Size<Length> {
+        self.content.as_widget().size()
+    }
+
+    fn size_hint(&self) -> Size<Length> {
+        self.content.as_widget().size_hint()
+    }
+
+    fn layout(
+        &mut self,
+        tree: &mut Tree,
+        renderer: &Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        match tree.children.first_mut() {
+            Some(child) => self.content.as_widget_mut().layout(child, renderer, limits),
+            None => layout::Node::new(Size::ZERO),
+        }
+    }
+
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        if !self.enabled {
+            self.open.set(title_at(layout, cursor));
+        }
+        if let Some(child) = tree.children.first() {
+            self.content
+                .as_widget()
+                .draw(child, renderer, theme, style, layout, cursor, viewport);
+        }
+    }
+
+    fn operate(
+        &mut self,
+        tree: &mut Tree,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        operation: &mut dyn iced_core::widget::Operation,
+    ) {
+        if let Some(child) = tree.children.first_mut() {
+            self.content
+                .as_widget_mut()
+                .operate(child, layout, renderer, operation);
+        }
+    }
+
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        viewport: &Rectangle,
+    ) {
+        if !self.enabled && !reaches_disabled(event) {
+            return;
+        }
+        let Some(child) = tree.children.first_mut() else {
+            return;
+        };
+        let content = self.content.as_widget_mut();
+        content.update(
+            child, event, layout, cursor, renderer, clipboard, shell, viewport,
+        );
+        let pointed = || title_at(layout, cursor);
+        if !self.enabled {
+            // The title under the pointer, which the next draw records.
+            if pointed() != self.open.get() {
+                shell.request_redraw();
+            }
+            return;
+        }
+        let bar_open = content
+            .overlay(child, layout, renderer, viewport, Vector::ZERO)
+            .is_some();
+        let was = self.open.get();
+        let open = match event {
+            _ if !bar_open => None,
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) if was.is_none() => {
+                pointed()
+            }
+            Event::Mouse(mouse::Event::CursorMoved { .. }) => pointed().or(was),
+            _ => was,
+        };
+        if open != was {
+            self.open.set(open);
+            if let Some(wait) = state_mut::<Wait>(tree) {
+                *wait = Wait {
+                    title: open,
+                    ..Wait::default()
+                };
+            }
+            shell.request_redraw();
+        }
+    }
+
+    fn mouse_interaction(
+        &self,
+        tree: &Tree,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+        renderer: &Renderer,
+    ) -> mouse::Interaction {
+        match tree.children.first() {
+            Some(child) => self
+                .content
+                .as_widget()
+                .mouse_interaction(child, layout, cursor, viewport, renderer),
+            None => mouse::Interaction::None,
+        }
+    }
+
+    fn overlay<'b>(
+        &'b mut self,
+        tree: &'b mut Tree,
+        layout: Layout<'b>,
+        renderer: &Renderer,
+        viewport: &Rectangle,
+        translation: Vector,
+    ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
+        if !self.enabled {
+            return None;
+        }
+        let Tree {
+            state, children, ..
+        } = tree;
+        let child = children.first_mut()?;
+        let inner =
+            self.content
+                .as_widget_mut()
+                .overlay(child, layout, renderer, viewport, translation)?;
+        match state {
+            tree::State::Some(state) => match state.downcast_mut::<Wait>() {
+                Some(wait) => Some(overlay::Element::new(Box::new(Delayed {
+                    inner,
+                    spots: Rc::clone(&self.spots),
+                    delay: self.delay,
+                    close: self.close,
+                    title: self.open.get(),
+                    wait,
+                }))),
+                None => Some(inner),
+            },
+            tree::State::None => Some(inner),
+        }
+    }
+}
+
+/// What a release of the left button does to a bar's open menus
+/// ([`Delayed::release`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Release {
+    /// Nothing: the menus stay open, no row acts.
+    Keep,
+    /// The menus close, no row acts.
+    Close,
+    /// The row under the pointer in the menu at this depth acts, and the
+    /// menus close once a row has acted. A row pressed and released over
+    /// itself acts too, where no draw has recorded the menus yet.
+    Act(usize),
+}
+
+/// A bar's open menus, held back from a submenu row: while the pointer
+/// rests on a row that opens a submenu not yet let open, for less than
+/// `delay`, every event but a press reaches the menus with no pointer
+/// (`iced_aw` then opens and closes nothing: `rec` in iced_aw 0.14.1
+/// `src/widget/menu/menu_bar_overlay.rs`), so the menu open before stays
+/// open. The wait starts at the first redraw after the pointer got there
+/// and ends at a redraw `delay` later, which reaches the menus with the
+/// pointer and opens the submenu; a press opens it at once. With no
+/// `delay` nothing is held. Where `close` is stated, an open submenu whose
+/// row the pointer left stays for `close` in the same way
+/// ([`Delayed::handed`]), wherever the pointer is then, outside the menus
+/// and the window too: the pointer reaching the submenu, or back on its
+/// row, keeps it, a row with a submenu of its own opens that one in its
+/// place after `delay`, and another title of the bar opens its menu at
+/// once. With no `close` it closes as
+/// `iced_aw` has it. A release of the left button acts and closes
+/// the menus as Qt's does ([`Delayed::release`]): a click on none of a
+/// menu's items (beside them in the panel's side padding or line, above a
+/// submenu's first row, in the panel's top or bottom padding) closes them
+/// without acting, and a press in one menu released in another does
+/// nothing. Each draw starts the bar's [`Record`] anew: the rows drawn,
+/// each open menu's entries' box from the overlay's layout, and the panels
+/// and items its entries record.
+struct Delayed<'b, Message, Renderer> {
+    inner: overlay::Element<'b, Message, Theme, Renderer>,
+    spots: Spots,
+    delay: Option<Duration>,
+    close: Option<Duration>,
+    /// The title whose menu is open.
+    title: Option<usize>,
+    wait: &'b mut Wait,
+}
+
+impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
+    /// What `event` does as the release of the left button, as
+    /// `QMenu::mouseReleaseEvent` and `QMenuPrivate::mouseEventTaken`
+    /// (qtbase v6.12.1 `src/widgets/widgets/qmenu.cpp`) have it. The press
+    /// went down in the deepest open menu under the pointer. The release
+    /// goes to the deepest open menu, or to the one the press went down in
+    /// where the pointer is over that one and not over the deepest. A
+    /// release in another menu than the press's does nothing; in the
+    /// press's menu, over an item that publishes a message it acts on that
+    /// item, whichever the press went down on, and closes the menus; over
+    /// no item (the panel's padding and line, outside the menu) it closes
+    /// them without acting; over a separator, a disabled row or a
+    /// submenu's row it does nothing. A release no press in a menu came
+    /// before does nothing. `iced_aw` would close the menus at the release
+    /// after any press on a row that publishes, wherever the release is,
+    /// and on the panel's padding not at all.
+    fn release(&mut self, event: &Event, cursor: mouse::Cursor) -> Release {
+        let record = self.spots.borrow();
+        let inside = |depth: usize, point: Point| {
+            record
+                .menus
+                .get(depth)
+                .copied()
+                .flatten()
+                .is_some_and(|panel| panel.contains(point))
+        };
+        match event {
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
+                self.wait.pressed = cursor.position().and_then(|point| {
+                    (0..record.menus.len())
+                        .rev()
+                        .find(|depth| inside(*depth, point))
+                });
+                Release::Keep
+            }
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => {
+                let (Some(down), Some(point), Some(deepest)) = (
+                    self.wait.pressed.take(),
+                    cursor.position(),
+                    record.menus.iter().rposition(Option::is_some),
+                ) else {
+                    return Release::Keep;
+                };
+                let menu = if !inside(deepest, point) && inside(down, point) {
+                    down
+                } else {
+                    deepest
+                };
+                if menu != down {
+                    return Release::Keep;
+                }
+                let on_item = record
+                    .items
+                    .iter()
+                    .any(|(item, at)| *at == menu && item.contains(point));
+                let acts = record
+                    .rows
+                    .iter()
+                    .any(|spot| spot.depth == menu && spot.acts && spot.bounds.contains(point));
+                match (on_item, acts) {
+                    (false, _) => Release::Close,
+                    (true, true) => Release::Act(menu),
+                    (true, false) => Release::Keep,
+                }
+            }
+            _ => Release::Keep,
+        }
+    }
+
+    /// The row whose submenu is open from the menu at `depth`. `iced_aw`
+    /// keeps it to itself, but hands every entry of a menu with an open
+    /// submenu a redraw with the pointer at that row's centre when the
+    /// deepest menu takes an event without the pointer (`Op::RedrawUpdate`
+    /// in iced_aw 0.14.1 `src/widget/menu/menu_tree.rs`): the entries answer
+    /// such a redraw in [`Record::openers`] and do nothing else on it.
+    fn opener(
+        &mut self,
+        depth: usize,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+    ) -> Option<Rectangle> {
+        self.spots.borrow_mut().openers = Some(Vec::new());
+        let mut messages = Vec::new();
+        self.inner.as_overlay_mut().update(
+            &Event::Window(window::Event::RedrawRequested(Instant::now())),
+            layout,
+            mouse::Cursor::Unavailable,
+            renderer,
+            clipboard,
+            &mut Shell::new(&mut messages),
+        );
+        self.spots
+            .borrow_mut()
+            .openers
+            .take()?
+            .into_iter()
+            .find_map(|(at, row)| (at == depth).then_some(row))
+    }
+
+    /// Where the pointer is while it is off an open submenu and that
+    /// submenu's row, which counts as let open once the pointer is back on
+    /// it: in the row's menu, or in none of the menus, then off the submenu
+    /// already waiting to close, else off the outermost. A pointer on another
+    /// title of the bar is off none, as that title's menu opens.
+    fn left(
+        &mut self,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+    ) -> Option<Left> {
+        let menus = open_menus(layout);
+        let open = |depth: usize| menus.get(depth).copied().flatten();
+        let inside = cursor.position().and_then(|point| {
+            let depth = self
+                .spots
+                .borrow()
+                .menus
+                .iter()
+                .rposition(|menu| menu.is_some_and(|menu| menu.contains(point)))?;
+            Some((depth, point))
+        });
+        let title = title_among(layout.children().nth(1), cursor);
+        let depth = match (inside, self.wait.left) {
+            (Some((depth, _)), _) => depth,
+            (None, _) if title.is_some() && title != self.title => return None,
+            (None, Some(left)) if open(left.depth.saturating_add(1)).is_some() => left.depth,
+            (None, _) => 0,
+        };
+        let menu = open(depth)?;
+        let submenu = open(depth.checked_add(1)?)?;
+        let opener = self.opener(depth, layout, renderer, clipboard)?;
+        let y = match inside {
+            Some((_, point)) if opener.contains(point) => {
+                self.wait.released = Some((opener, depth));
+                return None;
+            }
+            Some((_, point)) => Some(point.y),
+            None => self.beside(menu, depth),
+        };
+        let rightward = submenu.center_x() >= menu.center_x();
+        Some(Left {
+            opener,
+            depth,
+            aside: y.map(|y| Point::new(far_side(menu, rightward), y)),
+            rightward,
+            outside: inside.is_none(),
+        })
+    }
+
+    /// Whether `cursor` is in no open menu and not on the bar: each menu's
+    /// panel as drawn, else, before a draw has recorded them, the box
+    /// `iced_aw` lays its entries in.
+    fn off_menus(&self, layout: Layout<'_>, cursor: mouse::Cursor) -> bool {
+        let over = |menus: &[Option<Rectangle>]| menus.iter().flatten().any(|m| cursor.is_over(*m));
+        let mut parts = layout.children();
+        let on_bar = parts.next().is_some_and(|bar| cursor.is_over(bar.bounds()));
+        !on_bar && !over(&self.spots.borrow().menus) && !over(&open_menus(layout))
+    }
+
+    /// A height in the menu at `depth`, whose entries' box is `menu`, at
+    /// which no row opens a submenu: its padding above or below the entries,
+    /// else an entry that opens none.
+    fn beside(&self, menu: Rectangle, depth: usize) -> Option<f32> {
+        let record = self.spots.borrow();
+        let panel = record.menus.get(depth).copied().flatten()?;
+        let foot = menu.y + menu.height;
+        let below = panel.y + panel.height;
+        if panel.y < menu.y {
+            return Some(f32::midpoint(panel.y, menu.y));
+        }
+        if below > foot {
+            return Some(f32::midpoint(foot, below));
+        }
+        let opens = |y: f32| {
+            record.rows.iter().any(|row| {
+                let end = row.bounds.y + row.bounds.height;
+                row.depth == depth && row.submenu && row.bounds.y <= y && y < end
+            })
+        };
+        record
+            .items
+            .iter()
+            .filter(|(_, at)| *at == depth)
+            .map(|(item, _)| item.center_y())
+            .find(|y| !opens(*y))
+    }
+
+    /// The pointer `event` reaches the menus with: none while it is held
+    /// back ([`Self::holds`], [`Self::closes_later`]). Where the theme
+    /// states how long a left submenu stays, the pointer off its row is
+    /// handed on aside of it ([`Left::aside`]), so that it closes then, or
+    /// another row's submenu opens in its place, and that a release reaches
+    /// the item under the pointer, the submenu closed by it. A press leaves
+    /// it open, and so does a release outside the menus, which reaches the
+    /// bar alone. A pointer off the menus and the bar reaches none of them,
+    /// so the menus stay until a press closes them, as Qt's do, where
+    /// `iced_aw` closes them 50 pixels off.
+    fn handed(
+        &mut self,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+    ) -> mouse::Cursor {
+        let left = match self.close {
+            Some(close) => self
+                .left(layout, cursor, renderer, clipboard)
+                .map(|left| (close, left)),
+            None => None,
+        };
+        let held = self.holds(event, cursor, shell);
+        let Some((close, left)) = left else {
+            self.wait.left = None;
+            let away = self.close.is_some() && self.off_menus(layout, cursor);
+            return if held || away {
+                mouse::Cursor::Unavailable
+            } else {
+                cursor
+            };
+        };
+        let on = |area: Rectangle| cursor.is_over(area);
+        let opens = {
+            let record = self.spots.borrow();
+            let spot = record.rows.iter().rev().find(|spot| on(spot.bounds));
+            spot.is_some_and(|spot| spot.submenu)
+        };
+        let aside = left.aside.map_or(cursor, mouse::Cursor::Available);
+        match event {
+            Event::Mouse(mouse::Event::ButtonPressed(_))
+            | Event::Touch(touch::Event::FingerPressed { .. }) => cursor,
+            Event::Mouse(mouse::Event::ButtonReleased(_)) if left.outside => {
+                if self.off_menus(layout, cursor) {
+                    mouse::Cursor::Unavailable
+                } else {
+                    cursor
+                }
+            }
+            Event::Mouse(mouse::Event::ButtonReleased(_)) => {
+                let record = self.spots.borrow();
+                let item = record
+                    .items
+                    .iter()
+                    .find(|(item, depth)| *depth == left.depth && on(*item));
+                match item {
+                    Some((item, _)) => left.aside.map_or(cursor, |aside| {
+                        let x = far_side(*item, left.rightward);
+                        mouse::Cursor::Available(Point::new(x, aside.y))
+                    }),
+                    None => cursor,
+                }
+            }
+            _ => {
+                let stays = self.closes_later(event, &left, close, shell);
+                let waits = if opens { held } else { stays };
+                if waits {
+                    mouse::Cursor::Unavailable
+                } else {
+                    aside
+                }
+            }
+        }
+    }
+
+    /// Whether the submenu the pointer `left` is still to stay: until the
+    /// first redraw `close` after the one that found the pointer gone.
+    fn closes_later(
+        &mut self,
+        event: &Event,
+        left: &Left,
+        close: Duration,
+        shell: &mut Shell<'_, Message>,
+    ) -> bool {
+        let &Left { opener, depth, .. } = left;
+        let closing = |since| {
+            Some(Closing {
+                opener,
+                depth,
+                since,
+            })
+        };
+        let since = match self.wait.left {
+            Some(left) if left.opener == opener && left.depth == depth => left.since,
+            _ => None,
+        };
+        if let Event::Window(window::Event::RedrawRequested(now)) = event {
+            let start = since.unwrap_or(*now);
+            self.wait.left = closing(Some(start));
+            if now.saturating_duration_since(start) >= close {
+                return false;
+            }
+            if let Some(at) = start.checked_add(close) {
+                shell.request_redraw_at(at);
+            }
+        } else {
+            self.wait.left = closing(since);
+            // The row under the pointer changes at once.
+            if since.is_none() || matches!(event, Event::Mouse(mouse::Event::CursorMoved { .. })) {
+                shell.request_redraw();
+            }
+        }
+        true
+    }
+
+    /// Whether `event` reaches the menus without the pointer.
+    fn holds(
+        &mut self,
+        event: &Event,
+        cursor: mouse::Cursor,
+        shell: &mut Shell<'_, Message>,
+    ) -> bool {
+        let Some(delay) = self.delay else {
+            return false;
+        };
+        let spot = cursor.position().and_then(|point| {
+            self.spots
+                .borrow()
+                .rows
+                .iter()
+                .rev()
+                .find(|spot| spot.bounds.contains(point))
+                .copied()
+        });
+        let Some(spot) = spot else {
+            self.wait.resting = None;
+            return false;
+        };
+        if let Some((bounds, depth)) = self.wait.released
+            && bounds != spot.bounds
+            && spot.depth <= depth
+        {
+            self.wait.released = None;
+        }
+        let released = self.wait.released.map(|(bounds, _)| bounds) == Some(spot.bounds);
+        if !spot.submenu || released {
+            self.wait.resting = None;
+            return false;
+        }
+        let since = match self.wait.resting {
+            Some((bounds, since)) if bounds == spot.bounds => since,
+            _ => None,
+        };
+        let release = (spot.bounds, spot.depth);
+        match event {
+            Event::Mouse(mouse::Event::ButtonPressed(_))
+            | Event::Touch(touch::Event::FingerPressed { .. }) => {
+                self.wait.resting = None;
+                self.wait.released = Some(release);
+                false
+            }
+            Event::Window(window::Event::RedrawRequested(now)) => {
+                let start = match since {
+                    Some(since) if now.saturating_duration_since(since) >= delay => {
+                        self.wait.resting = None;
+                        self.wait.released = Some(release);
+                        return false;
+                    }
+                    Some(since) => since,
+                    None => {
+                        self.wait.resting = Some((spot.bounds, Some(*now)));
+                        *now
+                    }
+                };
+                if let Some(at) = start.checked_add(delay) {
+                    shell.request_redraw_at(at);
+                }
+                true
+            }
+            _ => {
+                if since.is_none() {
+                    self.wait.resting = Some((spot.bounds, None));
+                    shell.request_redraw();
+                }
+                true
+            }
+        }
+    }
+}
+
+impl<Message, Renderer> overlay::Overlay<Message, Theme, Renderer>
+    for Delayed<'_, Message, Renderer>
+where
+    Renderer: iced_core::Renderer,
+{
+    fn layout(&mut self, renderer: &Renderer, bounds: Size) -> layout::Node {
+        self.inner.as_overlay_mut().layout(renderer, bounds)
+    }
+
+    fn draw(
+        &self,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+    ) {
+        {
+            let mut record = self.spots.borrow_mut();
+            record.rows.clear();
+            record.menus.clear();
+            record.items.clear();
+            record.waiting = self.wait.left.map(|left| left.opener);
+            record.panels = open_menus(layout);
+            record.pointed = record
+                .panels
+                .iter()
+                .rposition(|menu| menu.is_some_and(|menu| cursor.is_over(menu)));
+        }
+        self.inner
+            .as_overlay()
+            .draw(renderer, theme, style, layout, cursor);
+    }
+
+    fn operate(
+        &mut self,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        operation: &mut dyn iced_core::widget::Operation,
+    ) {
+        self.inner
+            .as_overlay_mut()
+            .operate(layout, renderer, operation);
+    }
+
+    fn update(
+        &mut self,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+    ) {
+        let release = self.release(event, cursor);
+        // A press of any button, or of a finger, outside every open menu and
+        // the bar closes the menus, as `QMenu::mousePressEvent` hides them up to the bar
+        // (qtbase v6.12.1 `src/widgets/widgets/qmenu.cpp`,
+        // `hideUpToMenuBar`); the press goes no further.
+        let pressed_outside = matches!(
+            event,
+            Event::Mouse(mouse::Event::ButtonPressed(_))
+                | Event::Touch(touch::Event::FingerPressed { .. })
+        ) && cursor.position().is_some()
+            && self.off_menus(layout, cursor);
+        if pressed_outside {
+            let resized = Event::Window(window::Event::Resized(layout.bounds().size()));
+            self.inner
+                .as_overlay_mut()
+                .update(&resized, layout, cursor, renderer, clipboard, shell);
+            self.wait.pressed = None;
+            shell.capture_event();
+            return;
+        }
+        {
+            let mut record = self.spots.borrow_mut();
+            if matches!(
+                event,
+                Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
+                    | Event::Touch(touch::Event::FingerPressed { .. })
+            ) {
+                record.press = record.press.wrapping_add(1);
+                record.down = true;
+                // The row under the pointer is drawn pressed, also where
+                // `iced_aw` hands it no press.
+                shell.request_redraw();
+            }
+            record.release = match release {
+                Release::Act(depth) => Some(depth),
+                Release::Keep | Release::Close => None,
+            };
+        }
+        let cursor = self.handed(event, layout, cursor, renderer, clipboard, shell);
+        self.inner
+            .as_overlay_mut()
+            .update(event, layout, cursor, renderer, clipboard, shell);
+        let acted = {
+            let mut record = self.spots.borrow_mut();
+            record.release = None;
+            if matches!(
+                event,
+                Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
+                    | Event::Touch(
+                        touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. }
+                    )
+            ) {
+                record.down = false;
+                shell.request_redraw();
+            }
+            std::mem::take(&mut record.acted)
+        };
+        if acted || release == Release::Close {
+            // `iced_aw` closes its menus on a resize, once the button is up
+            // (iced_aw 0.14.1 `src/widget/menu/menu_bar_overlay.rs`,
+            // `update`; `menu_bar.rs`, `close`), the one way to close them
+            // from outside.
+            let resized = Event::Window(window::Event::Resized(layout.bounds().size()));
+            self.inner
+                .as_overlay_mut()
+                .update(&resized, layout, cursor, renderer, clipboard, shell);
+        }
+    }
+
+    fn mouse_interaction(
+        &self,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+    ) -> mouse::Interaction {
+        self.inner
+            .as_overlay()
+            .mouse_interaction(layout, cursor, renderer)
+    }
+
+    fn overlay<'c>(
+        &'c mut self,
+        layout: Layout<'c>,
+        renderer: &Renderer,
+    ) -> Option<overlay::Element<'c, Message, Theme, Renderer>> {
+        self.inner.as_overlay_mut().overlay(layout, renderer)
+    }
+
+    fn index(&self) -> f32 {
+        self.inner.as_overlay().index()
+    }
+}
+
+/// What a menu and a bar's titles draw of the theme `r`, each part by name
+/// as text, for the contract's walk: a row's fill and its label's,
+/// shortcut's, icon's and arrow's colours at rest, hovered, pressed and
+/// disabled, the separator, the heading, the shadow, and a title's style
+/// at rest, hovered, with its menu open and disabled.
+#[cfg(test)]
+pub(crate) fn walked(r: &ResolvedTheme) -> Vec<(String, String)> {
+    use iced_widget::button::Status;
+    let mut rows = Vec::new();
+    let mut row = |part: &str, value: String| {
+        rows.push((format!("crate::widgets::menu ({part})"), value));
+    };
+    match menu_look(r) {
+        Err(unmapped) => row("look", unmapped.to_string()),
+        Ok(look) => {
+            for (i, state) in ["rest", "hovered", "pressed", "disabled"]
+                .into_iter()
+                .enumerate()
+            {
+                row(&format!("row, {state}"), format!("{:?}", look.rows.get(i)));
+                row(
+                    &format!("label, {state}"),
+                    format!("{:?}", look.labels.get(i)),
+                );
+                row(
+                    &format!("shortcut, {state}"),
+                    format!("{:?}", look.shortcuts.get(i)),
+                );
+                row(
+                    &format!("icon, {state}"),
+                    format!("{:?}", look.icons.get(i)),
+                );
+                row(
+                    &format!("arrow, {state}"),
+                    format!("{:?}", look.arrows.get(i)),
+                );
+            }
+            let s = &look.separator;
+            row("separator", format!("{:?}", (s.fill, s.line, s.margin)));
+            row("heading", format!("{:?}", look.section.color));
+            row("shadow", format!("{:?}", look.shadow));
+        }
+    }
+    for (status, name) in [
+        (Status::Active, "rest"),
+        (Status::Hovered, "hovered"),
+        (Status::Pressed, "pressed"),
+        (Status::Disabled, "disabled"),
+    ] {
+        let named = if status == Status::Disabled {
+            ", under the pointer"
+        } else {
+            ", its menu open"
+        };
+        for (open, open_name) in [(None, ""), (Some(0), named)] {
+            let style = title_style(r, 0, Rc::new(Cell::new(open)))
+                .map(|style| style(&Theme::Light, status))
+                .map(|style| (style.background, style.text_color));
+            row(&format!("title, {name}{open_name}"), format!("{style:?}"));
+        }
+    }
+    let bar = r.menu_bar.bar(WidgetState::DISABLED);
+    row("bar, disabled", format!("{:?}", crate::fill_of(&bar, "")));
+    rows
+}
+
+#[cfg(test)]
+mod tests;

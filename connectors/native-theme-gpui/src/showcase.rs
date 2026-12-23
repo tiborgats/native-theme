@@ -37,6 +37,10 @@ const SHOWCASE_FILES: &[(&str, &str)] = &[
         "elements.rs",
         include_str!("../examples/showcase-gpui/elements.rs"),
     ),
+    (
+        "frames.rs",
+        include_str!("../examples/showcase-gpui/frames.rs"),
+    ),
     ("host.rs", include_str!("../examples/showcase-gpui/host.rs")),
     (
         "info/buttons.rs",
@@ -2223,7 +2227,7 @@ fn the_theme_token_readers_do_their_jobs() {
 // A line and not a symbol, although `file.rs, Symbol` is the form the prose
 // notes use. `ButtonVariant::text_color` holds `Self::Link => link` and
 // `Self::Text => foreground.opacity(0.9)` two lines apart
-// (`button.rs:1078-1079`), so a symbol-scoped check finds `foreground` inside
+// (`button.rs:1164-1165`), so a symbol-scoped check finds `foreground` inside
 // that function and passes Button (Link)'s claim of it. Only a line separates
 // variants that share a function. The cost is drift -- an insertion earlier
 // in a file moves every later line -- so a failure prints what the cited line
@@ -2247,8 +2251,8 @@ use std::path::{Path, PathBuf};
 const CITED_CRATES: &[&str] = &[
     "gpui-component",
     "gpui-base",
-    "gpui-pre",
-    "gpui-pre-wgpu",
+    "gpui",
+    "gpui_renderer_wgpu",
     "native-theme",
     "egui",
 ];
@@ -2256,7 +2260,7 @@ const CITED_CRATES: &[&str] = &[
 /// The cited crates a citation reaches only by naming them
 /// (`native-theme/icons.rs`): their `icons.rs`, `lib.rs` and the like would
 /// otherwise join every bare name's candidates, which say nothing about them.
-const NAMED_ONLY: &[&str] = &["gpui-pre-wgpu", "native-theme", "egui"];
+const NAMED_ONLY: &[&str] = &["gpui_renderer_wgpu", "native-theme", "egui"];
 
 /// Set once the citation pass has finished, so an uncited claim fails too
 /// (spec section 6.6). Until then the count is reported.
@@ -2457,7 +2461,7 @@ fn claim_literals<'a>(call: ClaimCall, args: &[&'a str]) -> Option<ClaimArgs<'a>
 ///   (`Showcase::icon_cache_fg`), with the alpha dropped as the SVG drops
 ///   it; that copy is passed in, not read off the theme where it is used.
 /// - `.input_background(`: upstream's `Theme::input_background()`, which
-///   paints input in dark mode and background in light (theme/mod.rs:493-498);
+///   paints input in dark mode and background in light (theme/mod.rs:514-519);
 ///   the one claim built with it (info/buttons.rs, `disabled_fill`) is the
 ///   dark-mode arm and names input.
 ///
@@ -2502,11 +2506,23 @@ fn is_home(field: &str) -> bool {
     field.contains('.')
 }
 
+/// The state of a window's part in a normal window as a home names it
+/// (`window.title(normal).color`), the default `WindowState`, which a claim's
+/// value queries as `WindowState::default()`.
+const NORMAL_WINDOW: &str = "normal";
+
+/// The status kind of a part of a message or a badge as a home names it
+/// (`message.container(kind).fill`): the `StatusKind` a claim's value
+/// queries by a variable of that name, which the info's variant tells.
+const STATUS_KIND: &str = "kind";
+
 /// The widget, the part, the state's `WidgetState` bits and the property of
 /// a query home, `<widget>.<part>(<state>).<property>`, its state the bits
-/// joined by `|` (`NONE` at rest); `None` for a home of another form, a
-/// global's path or a query with axis values (`NONE; variant=Primary`),
-/// which no claim reads yet.
+/// joined by `|` (`NONE` at rest), or the window's part in a normal window,
+/// `window.<part>(normal).<property>`, its state `normal`, the default
+/// `WindowState`; `None` for a home of another form, a global's path or a
+/// query with axis values (`NONE; variant=Primary`), which no claim reads
+/// yet.
 fn query_home(field: &str) -> Option<(&str, &str, Vec<&str>, &str)> {
     let (head, rest) = field.split_once('(')?;
     let (query, property) = rest.split_once(").")?;
@@ -2518,7 +2534,9 @@ fn query_home(field: &str) -> Option<(&str, &str, Vec<&str>, &str)> {
     };
     let bit = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_uppercase() || c == '_');
     let states: Vec<&str> = query.split('|').collect();
-    (name(widget) && name(part) && states.iter().all(|s| bit(s)))
+    let window = widget == "window" && states == [NORMAL_WINDOW];
+    let status = matches!(widget, "message" | "badge") && states == [STATUS_KIND];
+    (name(widget) && name(part) && (window || status || states.iter().all(|s| bit(s))))
         .then_some((widget, part, states, property))
 }
 
@@ -2617,7 +2635,13 @@ fn home_value_finding(value: &str, field: &str) -> Option<String> {
     if helpers.is_empty() {
         return Some(format!("no helper of HOME_PROPERTIES reads `{property}`"));
     }
-    let mut wanted: Vec<String> = states.iter().map(|s| format!("WidgetState::{s}")).collect();
+    let mut wanted: Vec<String> = if states == [NORMAL_WINDOW] {
+        vec!["WindowState::default()".to_string()]
+    } else if states == [STATUS_KIND] {
+        vec![STATUS_KIND.to_string()]
+    } else {
+        states.iter().map(|s| format!("WidgetState::{s}")).collect()
+    };
     wanted.sort();
     let read = helpers.iter().any(|helper| {
         calls_of(&code, helper)
@@ -2799,13 +2823,14 @@ fn value_reads_bound_field(before: &str, value: &str, field: &str) -> bool {
     }
 }
 
-/// The connector's public Looks, from the `pub use` lines of
-/// `widgets/mod.rs`: what a theme-drawn control paints, per state, which the
-/// widget draws from and its Widget Info prints from.
+/// The connector's public Looks, from the `pub use` items of
+/// `widgets/mod.rs`, one line or several: what a theme-drawn control paints,
+/// per state, which the widget draws from and its Widget Info prints from.
 fn connector_looks() -> Vec<&'static str> {
     include_str!("widgets/mod.rs")
-        .lines()
-        .filter_map(|line| line.trim().strip_prefix("pub use "))
+        .split("pub use ")
+        .skip(1)
+        .filter_map(|item| item.split(';').next())
         .flat_map(|names| names.split(|c: char| !(c.is_alphanumeric() || c == '_')))
         .filter(|name| name.ends_with("Look"))
         .collect()
@@ -3384,18 +3409,7 @@ fn every_colour_claim_is_read_at_the_line_it_cites() {
 /// The claims of an edge's colour that are no edge, by the panel function
 /// and the role, each with its reason: a colour the theme gives a line,
 /// painted where no line is drawn, so no line width can hide it.
-const EDGE_COLOURS_NOT_EDGES: &[(&str, &str, &str)] = &[
-    (
-        "native_number_input",
-        "step button hovered, the edge colour at 40%",
-        "a fill: the showcase tints a hovered step button with the field's edge colour, input.field(NONE).stroke.color, where upstream tints it with its input token (input/number_input.rs, NumberInput::render)",
-    ),
-    (
-        "native_number_input",
-        "step button pressed, the edge colour at 60%",
-        "a fill: the showcase tints a pressed step button with the field's edge colour, input.field(NONE).stroke.color, where upstream tints it with its input token (input/number_input.rs, NumberInput::render)",
-    ),
-];
+const EDGE_COLOURS_NOT_EDGES: &[(&str, &str, &str)] = &[];
 
 /// Whether a claim's `value` reads a colour the resolved theme gives a
 /// line: a `<widget>.border.color`, or a `<widget>.<part>_border_color`,
@@ -4143,9 +4157,32 @@ fn the_prose_citation_readers_do_their_jobs() {
     .unwrap_or_default();
     assert!(base_lines > 0, "gpui-base has no src/button.rs");
     let past = base_lines + 1;
-    // A line past gpui-base's file, which gpui-component's longer one holds:
+    // gpui-component's last line, past gpui-base's file and this crate's
+    // two button.rs files, which gpui-component's longer one alone holds:
     // the one file with the line is the citation's.
-    assert_eq!(finding("button.rs", &[((past, past), None)]), None);
+    let last = std::fs::read_to_string(
+        roots
+            .iter()
+            .find(|(n, _)| n == "gpui-component")
+            .map(|(_, r)| r.join("button/button.rs"))
+            .unwrap_or_default(),
+    )
+    .map(|t| t.lines().count())
+    .unwrap_or_default();
+    let ours = ["src/widgets/button.rs", "src/widgets/tests/button.rs"]
+        .iter()
+        .map(|file| {
+            std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(file))
+                .map(|t| t.lines().count())
+                .unwrap_or_default()
+        })
+        .max()
+        .unwrap_or_default();
+    assert!(
+        last > past && last > ours,
+        "gpui-component's button/button.rs is no longer the longest button.rs"
+    );
+    assert_eq!(finding("button.rs", &[((last, last), None)]), None);
     assert!(
         finding("gpui-base/button.rs", &[((past, past), None)])
             .is_some_and(|f| f.contains("past the end"))
@@ -4718,7 +4755,8 @@ fn reach(start: String, table: &[(String, String)]) -> String {
 /// whole (`(inspector.rs)`), each 0.8.0 builder or variant of the connector
 /// (`geometry::name`, `variants::name`, read in `mapping/builders.rs`
 /// where its body is, else in its own module) and
-/// each connector control (`widgets::Name`, its file), as (the route, its
+/// each connector control or function (`widgets::Name`, `widgets::name`,
+/// the file that declares it), as (the route, its
 /// code). A function's code is what it [`reach`]es in `table`. A route this
 /// cannot find is listed with no code.
 fn how_routes(
@@ -4781,7 +4819,11 @@ fn how_routes(
         }
     }
     for name in paths_after(text, "widgets") {
-        let declared = format!("pub struct {name}");
+        let declared = if name.starts_with(char::is_uppercase) {
+            format!("pub struct {name}")
+        } else {
+            format!("pub fn {name}")
+        };
         let body = widgets
             .iter()
             .find(|(_, code)| {
@@ -4819,12 +4861,10 @@ fn every_how_route_reads_its_leaf() {
     );
     let lines = lines.unwrap_or_default();
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/widgets");
-    let mut widgets: Vec<(String, String)> = std::fs::read_dir(&dir)
+    let mut sources = Vec::new();
+    collect_sources(&dir, &mut sources);
+    let mut widgets: Vec<(String, String)> = sources
         .into_iter()
-        .flatten()
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| path.extension().is_some_and(|e| e == "rs"))
         .filter_map(|path| {
             let raw = std::fs::read_to_string(&path).ok()?;
             Some((shorten(&path), blanked(&raw)))
@@ -5386,8 +5426,31 @@ fn a_claim_in_the_0_8_0_form_names_a_home() {
     );
     assert_eq!(query_home("button.body(NONE; variant=Primary).fill"), None);
     assert_eq!(query_home("colors.window.background"), None);
+    // The window's part in a normal window, and that state on no other
+    // widget, nor joined with a bit.
+    assert_eq!(
+        query_home("window.title(normal).color"),
+        Some(("window", "title", vec!["normal"], "color"))
+    );
+    assert_eq!(query_home("button.body(normal).fill"), None);
+    assert_eq!(query_home("window.title(normal|HOVER).color"), None);
+    // A message's and a badge's part at the status kind the info shows, and
+    // that on no other widget.
+    assert_eq!(
+        query_home("badge.container(kind).fill"),
+        Some(("badge", "container", vec!["kind"], "fill"))
+    );
+    assert_eq!(query_home("button.body(kind).fill"), None);
 
     let passes = [
+        (
+            "fill_of(&r.badge.container(kind), \"badge.container(kind).fill\")",
+            "badge.container(kind).fill",
+        ),
+        (
+            "text_color_of(&r.message.label(kind))",
+            "message.label(kind).color",
+        ),
         (
             "fill_of(&r.button.body(WidgetState::DEFAULT))",
             "button.body(DEFAULT).fill",
@@ -5418,6 +5481,11 @@ fn a_claim_in_the_0_8_0_form_names_a_home() {
             "popover.panel.stroke.color",
         ),
         ("fill_of(&r.dialog.panel)", "dialog.panel.fill"),
+        // The window's part in a normal window.
+        (
+            "text_color_of(&r.window.title(WindowState::default()))",
+            "window.title(normal).color",
+        ),
     ];
     for (value, field) in passes {
         assert_eq!(home_value_finding(value, field), None, "{field}: {value}");
@@ -5506,6 +5574,24 @@ fn a_claim_in_the_0_8_0_form_names_a_home() {
         (
             "text_color_of(&r.popover.panel.stroke)",
             "popover.panel.stroke.color",
+        ),
+        // The window's part in another window state, as a widget's state,
+        // another part, or the state on another widget.
+        (
+            "text_color_of(&r.window.title(maximized))",
+            "window.title(normal).color",
+        ),
+        (
+            "text_color_of(&r.window.title(WidgetState::NONE))",
+            "window.title(normal).color",
+        ),
+        (
+            "text_color_of(&r.window.frame(WindowState::default()))",
+            "window.title(normal).color",
+        ),
+        (
+            "fill_of(&r.button.body(WindowState::default()))",
+            "button.body(normal).fill",
         ),
     ];
     for (value, field) in fails {

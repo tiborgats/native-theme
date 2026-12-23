@@ -4,7 +4,7 @@
 //! registered plugin (gpui-base root.rs, `Root::render`); gpui-component's
 //! `WindowState` draws dialogs, sheets and notifications there. An action
 //! dispatched from inside one of them walks only its own ancestors
-//! (gpui-pre window.rs, `dispatch_action`), so handlers on the view's own
+//! (gpui window.rs, `dispatch_action`), so handlers on the view's own
 //! element never see it. `decorate` wraps the finished surface — view and
 //! overlays — so the handlers sit around both.
 

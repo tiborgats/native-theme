@@ -14,7 +14,7 @@ use gpui_component::{
     button::ButtonCustomVariant,
     list::{ListDelegate, ListState},
     searchable_list::{SearchableListDelegate, SearchableListItem},
-    table::{Column, ColumnSort, TableDelegate, TableEvent, TableState},
+    table::{Column, ColumnSort, TableEvent, TableState},
 };
 
 #[cfg(target_os = "linux")]
@@ -26,7 +26,7 @@ use native_theme::icons::{
 };
 use native_theme::{Contrast, Palette, Preset, ThemeContext};
 use native_theme_gpui::Mapped;
-use native_theme_gpui::icons::{IconUse, load_gpui_icon, mask_drawable};
+use native_theme_gpui::icons::{IconUse, load_gpui_icon_with_scheme, mask_drawable};
 use native_theme_gpui::{AccessibilityPreferences, ActiveNativeTheme};
 use native_theme_showcase_support::rows;
 
@@ -441,7 +441,7 @@ pub(crate) fn geometry<F: FnOnce(&native_theme::ResolvedTheme) -> Mapped<StyleRe
 /// `native_theme_gpui::apply` ran, or where the theme states no such
 /// colour (`pick` gives `None`).
 #[cfg_attr(
-    not(all(test, feature = "gpui-fast")),
+    not(all(test, feature = "gpui-fast", not(feature = "widgets"))),
     expect(
         dead_code,
         reason = "the page groups call it as they move to the 0.8.0 model"
@@ -522,7 +522,7 @@ pub(crate) trait NativeStyled: Styled + Sized {
     /// `layout.border_width` — 0.5 px on macOS and iOS, 1 px
     /// elsewhere. It clips a child that paints its own background to the
     /// edge: on GPUI Fast to the rounded inside (gpui-fast 0.1.15
-    /// `src/fast/rounded_clip.rs:68-104`), on gpui-pre to the box's rectangle
+    /// `src/fast/rounded_clip.rs:68-104`), on official GPUI to the box's rectangle
     /// (gpui-pre 0.3.12 `src/window.rs:2453-2461`, `ContentMask`), where such a
     /// child's square corner shows past the rounded ones.
     ///
@@ -552,7 +552,7 @@ pub(crate) fn demo_border_width(cx: &App) -> Pixels {
 /// The connector returns decoded icons (`ImageSource::Render`), which is what
 /// keeps an animated icon from blinking through its first pass; each one takes
 /// a tile in the window's sprite atlas from the first frame that draws it.
-/// Since gpui-pre 0.3.16 and GPUI Fast 0.1.22 gpui frees an image's tiles once
+/// On official GPUI 0.3.0 and GPUI Fast 0.1.23 gpui frees an image's tiles once
 /// its last handle is dropped and no frame paints it (`src/window.rs`,
 /// `WindowImageAtlasCache`); where a handle is kept, `App::drop_image` frees
 /// them: at once where no frame paints the image, else once frames stop
@@ -595,15 +595,15 @@ pub(crate) fn with_gap<W: Styled>(widget: W, gap: Option<Pixels>) -> W {
 }
 
 /// A box `id` that scrolls `content` vertically: the structure
-/// gpui-component's `Scrollable` builds (scroll/scrollable.rs:153-227, a
+/// gpui-component's `Scrollable` builds (scroll/scrollable.rs:155-229, a
 /// root the caller sizes, a scroll area filling it, the content at least the
 /// area's height, the scrollbar laid over the root; this one leaves out the root's flex
-/// column, :203-207, and the `gpui_base::ScrollBounce` 0.9.1 wraps the area in, :209-215),
+/// column, :205-209, and the `gpui_base::ScrollBounce` 0.9.1 wraps the area in, :211-217),
 /// on the application's own `handle`, so the content keeps `native_theme_gpui::geometry::scrollbar_gutter`'s
 /// strip of the installed 0.8.0 theme free only while it overflows the area;
 /// none where the theme states no scroll bar the builder can take, as
 /// upstream's `Scrollable` keeps none (0.8.0 spec §10, rule 0). gpui-base hides the bar while the
-/// content fits (gpui-base src/scrollbar.rs:1421-1424), and the platform's
+/// content fits (gpui-base src/scrollbar.rs:1495-1498), and the platform's
 /// bar then takes no room either. The strip follows the last layout's
 /// overflow; a frame whose layout changes it calls `relayout`, which asks
 /// the view for another frame.
@@ -624,7 +624,7 @@ pub(crate) fn gutter_scroll(
         content
     };
     let watched = handle.clone();
-    // Clipped on the scrolled axis, as upstream's root (scrollable.rs:269-304):
+    // Clipped on the scrolled axis, as upstream's root (scrollable.rs:271-306):
     // a flex item that is not keeps its content's height as its minimum and
     // grows to it instead of scrolling.
     gpui::div()
@@ -751,10 +751,15 @@ thread_local! {
 /// (`Showcase::freedesktop_theme`), the system's own where `None`; the
 /// loader looks each role's name up itself (native-theme
 /// `FreedesktopLoader::load`), which loads nothing off Linux.
+/// `scheme_colors`: the installed theme's colours for a freedesktop icon's
+/// `current-color-scheme` style sheet (`IconColors::from_theme`, shared spec
+/// §3.4), the method `native_theme_gpui::icons::themed_icon_to_image_source`
+/// loads with, here for the set and icon theme the page's row chooses.
 pub(crate) fn load_all_icons(
     icon_set: IconSet,
     theme: Option<&str>,
     fg_color: Option<native_theme::Color>,
+    scheme_colors: Option<native_theme::icons::IconColors>,
 ) -> Vec<(IconRole, Option<IconData>, IconSource)> {
     #[cfg(test)]
     ICON_LOADS.with(|loads| loads.set(loads.get().saturating_add(1)));
@@ -765,7 +770,10 @@ pub(crate) fn load_all_icons(
         .map(|role| {
             let data = match icon_set {
                 IconSet::Freedesktop => {
-                    let loader = FreedesktopLoader::new(*role).color_opt(fg_color);
+                    let mut loader = FreedesktopLoader::new(*role).color_opt(fg_color);
+                    if let Some(colors) = scheme_colors {
+                        loader = loader.scheme_colors(colors);
+                    }
                     match theme {
                         Some(theme) => loader.theme(theme).load(),
                         None => loader.load(),
@@ -812,7 +820,7 @@ pub(crate) fn role_for_gpui_icon(icon: &IconName) -> Option<IconRole> {
     })
 }
 
-/// The 106 gpui-component 0.10.0 IconName variants shown in the gallery.
+/// The 107 gpui-component 1.0.0 IconName variants shown in the gallery.
 pub(crate) const GPUI_ICONS: &[(&str, IconName)] = &[
     ("ALargeSmall", IconName::ALargeSmall),
     ("ArrowDown", IconName::ArrowDown),
@@ -920,6 +928,7 @@ pub(crate) const GPUI_ICONS: &[(&str, IconName)] = &[
     ("WindowMaximize", IconName::WindowMaximize),
     ("WindowMinimize", IconName::WindowMinimize),
     ("WindowRestore", IconName::WindowRestore),
+    ("WholeWord", IconName::WholeWord),
 ];
 
 /// Pre-load native-theme icons for gpui-component IconName variants that have a
@@ -941,17 +950,22 @@ pub(crate) type GpuiIconsLoad = (Vec<IconEntry>, Vec<Option<bool>>);
 /// Pre-load native-theme icons for gpui-component IconName variants, and
 /// judge each.
 ///
-/// The lookup is the connector's (`native_theme_gpui::icons::load_gpui_icon`):
-/// each name by the connector's table, at the page's size (the loader's
-/// own), any icon the set has; under SF Symbols and Segoe Fluent, which the
-/// connector has no table for, by the role the showcase maps the name to.
+/// The lookup is the connector's
+/// (`native_theme_gpui::icons::load_gpui_icon_with_scheme`): each name by the
+/// connector's table, at the page's size (the loader's own), any icon the
+/// set has; under SF Symbols and Segoe Fluent, which the connector has no
+/// table for, by the role the showcase maps the name to.
 /// `theme`: the freedesktop theme a freedesktop set loads from
-/// (`Showcase::freedesktop_theme`), the system's own where `None`, as
-/// `load_all_icons` takes it.
+/// (`Showcase::freedesktop_theme`), the system's own where `None`, and
+/// `scheme_colors` the installed theme's colours for a freedesktop icon's
+/// style sheet, as `load_all_icons` takes both: a light theme's icons are
+/// drawn in its text colour whichever of the light and dark icon themes the
+/// files come from.
 pub(crate) fn load_gpui_icons(
     icon_set: Option<IconSet>,
     theme: Option<&str>,
     fg_color: Option<native_theme::Color>,
+    scheme_colors: Option<native_theme::icons::IconColors>,
 ) -> GpuiIconsLoad {
     let Some(icon_set) = icon_set else {
         // "gpui-builtin" — no native-theme data loaded
@@ -1006,12 +1020,13 @@ pub(crate) fn load_gpui_icons(
                     (data, mask)
                 }
                 _ if no_theme => (None, None),
-                _ => load_gpui_icon(
+                _ => load_gpui_icon_with_scheme(
                     icon.clone(),
                     icon_set,
                     fd_theme.as_deref(),
                     None,
                     fg_color,
+                    scheme_colors,
                     IconUse::Any,
                 )
                 .map_or((None, None), |found| (Some(found.data), found.mask)),
@@ -1214,13 +1229,48 @@ impl SharedDialogIcons {
 // Sample Table Delegate (for Data page)
 // ---------------------------------------------------------------------------
 
+/// The Data page's table state: with the `widgets` feature over
+/// `widgets::TableMirror`, which lays the columns from the right right to
+/// left; the showcase is always left to right, so the mirror lays them as
+/// the delegate gives them.
+#[cfg(feature = "widgets")]
+pub(crate) type SampleTableState =
+    TableState<native_theme_gpui::widgets::TableMirror<SampleTableDelegate>>;
+/// The Data page's table state.
+#[cfg(not(feature = "widgets"))]
+pub(crate) type SampleTableState = TableState<SampleTableDelegate>;
+
+/// The Data page's table's delegate in `state`.
+pub(crate) fn sample_table(state: &SampleTableState) -> &SampleTableDelegate {
+    #[cfg(feature = "widgets")]
+    {
+        state.delegate().source()
+    }
+    #[cfg(not(feature = "widgets"))]
+    {
+        state.delegate()
+    }
+}
+
+/// The Data page's table's delegate in `state`, to change.
+pub(crate) fn sample_table_mut(state: &mut SampleTableState) -> &mut SampleTableDelegate {
+    #[cfg(feature = "widgets")]
+    {
+        state.delegate_mut().source_mut()
+    }
+    #[cfg(not(feature = "widgets"))]
+    {
+        state.delegate_mut()
+    }
+}
+
 /// The Data page's `DataTable` rows, and what the table's events said about
 /// them.
 ///
 /// A row's info has to say what the table paints on it, and the table
 /// renders its rows from inside its own update, so the delegate cannot ask
 /// it (table/state.rs, `TableState::render_table_row`). The showcase keeps
-/// these three fields in step with the table's events instead
+/// these fields in step with the table's events instead
 /// (`SampleTableDelegate::follow`).
 pub(crate) struct SampleTableDelegate {
     pub(crate) ui: Entity<InfoRegistry>,
@@ -1235,73 +1285,58 @@ pub(crate) struct SampleTableDelegate {
     /// Whether the table selects rows rather than a column, so paints its
     /// selected row as one.
     pub(crate) selection_shown: bool,
+    /// The column of the table's selected column or cell, whose title a
+    /// `QTableView` draws as a selected section's (kde-more.md K248).
+    pub(crate) selected_column: Option<usize>,
     pub(crate) right_clicked_row: Option<usize>,
+    /// The column the rows are sorted by, by its key, and the way: the
+    /// header cells' own sort (`widgets::TableParts`), which one click on a
+    /// cell steps as a Qt header does (`SampleTableDelegate::step_sort`).
+    #[cfg(feature = "widgets")]
+    pub(crate) sort: Option<(SharedString, ColumnSort)>,
+    /// The table's focus, whose absence draws the selected row as a view
+    /// without the focus does (`widgets::TableParts::view_focused`).
+    #[cfg(feature = "widgets")]
+    pub(crate) focus: Option<gpui::FocusHandle>,
+    /// Whether the table had not the focus when its header was last drawn.
+    #[cfg(feature = "widgets")]
+    pub(crate) unfocused: bool,
+    /// The parts of the theme installed when the header was last drawn
+    /// (`SampleTableDelegate::render_header`), which its cells and rows
+    /// share in that frame.
+    #[cfg(feature = "widgets")]
+    pub(crate) parts: native_theme_gpui::widgets::TableParts,
+}
+
+/// The size the Data page's `DataTable` is drawn at: `geometry::data_table_size`
+/// where the installed theme gives one, else gpui-component's own
+/// (`demo::data_table`).
+#[cfg(feature = "widgets")]
+pub(crate) fn data_table_size(cx: &App) -> gpui_component::Size {
+    value(cx, native_theme_gpui::geometry::data_table_size)
+        .and_then(Result::ok)
+        .unwrap_or_default()
+}
+
+/// Whether the Data page's `DataTable` stripes its rows: with the `widgets`
+/// feature where the installed theme states `list.alternate_rows` true
+/// (`widgets::TableParts::stripes`), else always, as it did before.
+pub(crate) fn data_table_stripes(cx: &App) -> bool {
+    #[cfg(feature = "widgets")]
+    {
+        native_theme_gpui::widgets::TableParts::of(cx, data_table_size(cx)).stripes()
+    }
+    #[cfg(not(feature = "widgets"))]
+    {
+        let _ = cx;
+        true
+    }
 }
 
 impl SampleTableDelegate {
-    /// Keep the delegate's copy of the table's selection in step with
-    /// `event`: every change to it is emitted (table/state.rs,
-    /// `TableState::set_selected_row`, `set_selected_col`,
-    /// `set_selected_cell`, `clear_selection`, `on_row_right_click`,
-    /// `on_cell_right_click`).
-    pub(crate) fn follow(&mut self, event: &TableEvent) {
-        match event {
-            TableEvent::SelectRow(ix) => {
-                self.selected_row = Some(*ix);
-                self.selection_shown = true;
-            }
-            TableEvent::SelectColumn(_) | TableEvent::SelectCell(..) => {
-                self.selection_shown = false;
-            }
-            TableEvent::ClearSelection => {
-                self.selected_row = None;
-                self.selection_shown = true;
-            }
-            TableEvent::RightClickedRow(row) => self.right_clicked_row = *row,
-            // A right-clicked cell clears the right-clicked row (table/
-            // state.rs:885). Only a `cell_selectable` table emits it.
-            TableEvent::RightClickedCell(..) => self.right_clicked_row = None,
-            _ => {}
-        }
-    }
-}
-
-impl TableDelegate for SampleTableDelegate {
-    fn columns_count(&self, _cx: &App) -> usize {
-        self.columns.len()
-    }
-
-    fn rows_count(&self, _cx: &App) -> usize {
-        self.rows.len()
-    }
-
-    /// Upstream asks only for the columns `columns_count` gives it
-    /// (table/state.rs, `TableState::prepare_col_groups`); an index past them
-    /// gets upstream's own `Column::default()` rather than a panic.
-    fn column(&self, col_ix: usize, _cx: &App) -> Column {
-        self.columns.get(col_ix).cloned().unwrap_or_default()
-    }
-
-    fn render_header(
-        &mut self,
-        _window: &mut Window,
-        cx: &mut Context<TableState<Self>>,
-    ) -> Stateful<Div> {
-        let names: Vec<&str> = self.columns.iter().map(|c| c.name.as_ref()).collect();
-        demo::data_table_header(&self.ui, cx, &names.join(", "))
-    }
-
-    /// Sort the rows by the sort keys the table holds, first key first:
-    /// upstream only keeps the keys, and with `multi_sort` on asks for this
-    /// alone (table/state.rs, `TableState::perform_sort`). No key restores
-    /// the rows as given; each key is found among `columns` by its key, and
-    /// one no column holds is skipped.
-    fn perform_multi_sort(
-        &mut self,
-        keys: &[(SharedString, ColumnSort)],
-        _window: &mut Window,
-        _cx: &mut Context<TableState<Self>>,
-    ) {
+    /// Sort the rows by `keys`, first key first; no key restores the rows as
+    /// given, and a key no column holds is skipped.
+    fn sort_rows(&mut self, keys: &[(SharedString, ColumnSort)]) {
         let keys: Vec<(usize, ColumnSort)> = keys
             .iter()
             .filter_map(|(key, sort)| {
@@ -1324,6 +1359,207 @@ impl TableDelegate for SampleTableDelegate {
         });
     }
 
+    /// The next step of column `col_ix`'s sort, as a click on a Qt header
+    /// section steps it: ascending from unsorted or another column's sort,
+    /// then the other way at each click, never back to unsorted
+    /// (`qheaderview.cpp`, `QHeaderViewPrivate::flipSortIndicator`, with
+    /// `sortIndicatorClearable` off, its default, and no
+    /// `Qt::InitialSortOrderRole`, so `AscendingOrder` first), the rows
+    /// sorted to match.
+    #[cfg(feature = "widgets")]
+    pub(crate) fn step_sort(&mut self, col_ix: usize) {
+        let Some(key) = self.columns.get(col_ix).map(|column| column.key.clone()) else {
+            return;
+        };
+        let next = match &self.sort {
+            Some((sorted, ColumnSort::Ascending)) if *sorted == key => ColumnSort::Descending,
+            _ => ColumnSort::Ascending,
+        };
+        self.sort = Some((key, next));
+        let keys: Vec<_> = self.sort.iter().cloned().collect();
+        self.sort_rows(&keys);
+    }
+
+    /// Whether the table's view had not the focus when its header was last
+    /// drawn (`SampleTableDelegate::render_header`); always `false` without
+    /// the `widgets` feature, whose rows draw no such state.
+    fn unfocused(&self) -> bool {
+        #[cfg(feature = "widgets")]
+        {
+            self.unfocused
+        }
+        #[cfg(not(feature = "widgets"))]
+        {
+            false
+        }
+    }
+
+    /// Whether row `row_ix` is the selected row the table paints as one
+    /// (`BodyRow::selection_shown`).
+    #[cfg(feature = "widgets")]
+    fn row_shown_selected(&self, row_ix: usize) -> bool {
+        self.selection_shown && self.selected_row == Some(row_ix)
+    }
+
+    /// Column `col_ix`'s sort, where the rows are sorted by it.
+    #[cfg(feature = "widgets")]
+    fn sort_of(&self, col_ix: usize) -> Option<ColumnSort> {
+        let column = self.columns.get(col_ix)?;
+        self.sort
+            .as_ref()
+            .filter(|(key, _)| *key == column.key)
+            .map(|(_, sort)| *sort)
+    }
+    /// Keep the delegate's copy of the table's selection in step with
+    /// `event`, its columns the delegate's own
+    /// (`widgets::TableMirror::follow`): every change to it is emitted
+    /// (table/state.rs, `TableState::set_selected_row`, `set_selected_col`,
+    /// `set_selected_cell`, `clear_selection`, `on_row_right_click`,
+    /// `on_cell_right_click`). A moved column keeps no selection of its
+    /// own: the table's stays at its place (`TableState::move_column`).
+    pub(crate) fn follow(&mut self, event: &TableEvent) {
+        match event {
+            TableEvent::SelectRow(ix) => {
+                self.selected_row = Some(*ix);
+                self.selection_shown = true;
+                self.selected_column = None;
+            }
+            TableEvent::SelectColumn(col) | TableEvent::SelectCell(_, col) => {
+                self.selection_shown = false;
+                self.selected_column = Some(*col);
+            }
+            TableEvent::ClearSelection => {
+                self.selected_row = None;
+                self.selection_shown = true;
+                self.selected_column = None;
+            }
+            TableEvent::RightClickedRow(row) => self.right_clicked_row = *row,
+            // A right-clicked cell clears the right-clicked row (table/
+            // state.rs:1205). Only a `cell_selectable` table emits it.
+            TableEvent::RightClickedCell(..) => self.right_clicked_row = None,
+            _ => {}
+        }
+    }
+}
+
+/// The Data page's table's methods, given once: with the `widgets` feature
+/// `widgets::TableSource`'s, under the mirror, else gpui-component's
+/// `TableDelegate`'s, which ask for them alike.
+macro_rules! sample_table_delegate {
+    ($($methods:tt)*) => {
+        #[cfg(feature = "widgets")]
+        impl native_theme_gpui::widgets::TableSource for SampleTableDelegate {
+            $($methods)*
+        }
+        #[cfg(not(feature = "widgets"))]
+        impl gpui_component::table::TableDelegate for SampleTableDelegate {
+            $($methods)*
+        }
+    };
+}
+
+sample_table_delegate! {
+    fn columns_count(&self, _cx: &App) -> usize {
+        self.columns.len()
+    }
+
+    /// The size the table is drawn at (`data_table_size`), by which the
+    /// mirror places it.
+    #[cfg(feature = "widgets")]
+    fn size(&self, cx: &App) -> gpui_component::Size {
+        data_table_size(cx)
+    }
+
+    fn rows_count(&self, _cx: &App) -> usize {
+        self.rows.len()
+    }
+
+    /// Upstream asks only for the columns `columns_count` gives it
+    /// (table/state.rs, `TableState::prepare_col_groups`); an index past them
+    /// gets upstream's own `Column::default()` rather than a panic.
+    fn column(&self, col_ix: usize, _cx: &App) -> Column {
+        self.columns.get(col_ix).cloned().unwrap_or_default()
+    }
+
+    /// The header row's element; with the `widgets` feature it first takes
+    /// the parts of the theme installed now, for the table's header row
+    /// height (`demo::data_table`) and its focus, which every cell and row
+    /// of this frame draws with: the header is drawn before them
+    /// (table/state.rs, `TableState::render`).
+    fn render_header(
+        &mut self,
+        _window: &mut Window,
+        cx: &mut Context<SampleTableState>,
+    ) -> Stateful<Div> {
+        #[cfg(feature = "widgets")]
+        {
+            let focused = _window.is_window_active()
+                && self
+                    .focus
+                    .as_ref()
+                    .is_some_and(|focus| focus.contains_focused(_window, cx));
+            let header = value(cx, native_theme_gpui::geometry::list_header_height)
+                .and_then(Result::ok)
+                .flatten();
+            self.unfocused = !focused;
+            self.parts = native_theme_gpui::widgets::TableParts::of(cx, data_table_size(cx))
+                .header_row_height(header)
+                .view_focused(focused);
+        }
+        let names: Vec<&str> = self.columns.iter().map(|c| c.name.as_ref()).collect();
+        let header = demo::data_table_header(&self.ui, cx, &names.join(", "));
+        // The header beyond its last section (`widgets::TableParts::header`).
+        #[cfg(feature = "widgets")]
+        let header = self.parts.header(header);
+        header
+    }
+
+    /// Sort the rows by the sort keys the table holds, first key first:
+    /// upstream only keeps the keys, and with `multi_sort` on asks for this
+    /// alone (table/state.rs, `TableState::perform_sort`). No key restores
+    /// the rows as given; each key is found among `columns` by its key, and
+    /// one no column holds is skipped.
+    fn perform_multi_sort(
+        &mut self,
+        keys: &[(SharedString, ColumnSort)],
+        _window: &mut Window,
+        _cx: &mut Context<SampleTableState>,
+    ) {
+        self.sort_rows(keys);
+    }
+
+    /// The header cell of column `col_ix`: `widgets::TableParts::head_cell`
+    /// holding the column's name, sorted by the delegate's own sort, a click
+    /// stepping it (`SampleTableDelegate::step_sort`); the last ends with no
+    /// separator, and with a row selected every section is a selected
+    /// column's, with a column or a cell selected that column's, as a
+    /// `QTableView` highlights its sections (kde-more.md K248).
+    #[cfg(feature = "widgets")]
+    fn render_th(
+        &mut self,
+        col_ix: usize,
+        _window: &mut Window,
+        cx: &mut Context<SampleTableState>,
+    ) -> impl IntoElement {
+        let name = self
+            .columns
+            .get(col_ix)
+            .map(|column| column.name.clone())
+            .unwrap_or_default();
+        self.parts
+            .head_cell(col_ix, name)
+            .sorted(self.sort_of(col_ix))
+            .last(col_ix.saturating_add(1) == self.columns.len())
+            .selected(
+                (self.selection_shown && self.selected_row.is_some())
+                    || self.selected_column == Some(col_ix),
+            )
+            .on_sort(cx.listener(move |table, _: &gpui::ClickEvent, _, cx| {
+                sample_table_mut(table).step_sort(col_ix);
+                cx.notify();
+            }))
+    }
+
     /// Move column `col_ix` to `to_ix` with its cells, in `rows` and in
     /// `unsorted`, as upstream asks (table/delegate.rs, `move_column`): the
     /// table moves only its own header (table/state.rs,
@@ -1334,7 +1570,7 @@ impl TableDelegate for SampleTableDelegate {
         col_ix: usize,
         to_ix: usize,
         _window: &mut Window,
-        _cx: &mut Context<TableState<Self>>,
+        _cx: &mut Context<SampleTableState>,
     ) {
         move_item(&mut self.columns, col_ix, to_ix);
         for row in self.rows.iter_mut().chain(self.unsorted.iter_mut()) {
@@ -1346,11 +1582,15 @@ impl TableDelegate for SampleTableDelegate {
         &mut self,
         row_ix: usize,
         _window: &mut Window,
-        cx: &mut Context<TableState<Self>>,
+        cx: &mut Context<SampleTableState>,
     ) -> Stateful<Div> {
-        // `demo::data_table` stripes the table, which shades its odd rows
-        // (table/state.rs:2339).
-        let striped = !row_ix.is_multiple_of(2);
+        // Where `demo::data_table` stripes the table, it shades its odd rows
+        // (table/state.rs, `TableState::render_table_row`).
+        #[cfg(feature = "widgets")]
+        let stripes = self.parts.stripes();
+        #[cfg(not(feature = "widgets"))]
+        let stripes = data_table_stripes(cx);
+        let striped = stripes && !row_ix.is_multiple_of(2);
         let (row, cells) = match self.rows.get(row_ix) {
             Some(cells) => (
                 DataTableRow::Body(BodyRow {
@@ -1359,12 +1599,26 @@ impl TableDelegate for SampleTableDelegate {
                     selected: self.selected_row == Some(row_ix),
                     selection_shown: self.selection_shown,
                     right_clicked: self.right_clicked_row == Some(row_ix),
+                    unfocused: self.unfocused(),
                 }),
                 Some(cells.join(", ")),
             ),
             None => (DataTableRow::Filler { striped }, None),
         };
-        demo::data_table_row(&self.ui, cx, row_ix, row, cells)
+        let filler = cells.is_none();
+        let tr = demo::data_table_row(&self.ui, cx, row_ix, row, cells);
+        // A row of data outlined under the pointer and its grid as the theme
+        // states them (`widgets::TableParts::row`); the rows filling the
+        // table's height below the data are no rows a pointer marks.
+        #[cfg(feature = "widgets")]
+        let tr = if filler {
+            self.parts.filler(row_ix, tr)
+        } else {
+            self.parts.row(row_ix, tr, self.row_shown_selected(row_ix))
+        };
+        #[cfg(not(feature = "widgets"))]
+        let _ = filler;
+        tr
     }
 
     fn render_td(
@@ -1372,7 +1626,7 @@ impl TableDelegate for SampleTableDelegate {
         row_ix: usize,
         col_ix: usize,
         _window: &mut Window,
-        _cx: &mut Context<TableState<Self>>,
+        _cx: &mut Context<SampleTableState>,
     ) -> impl IntoElement {
         let text = self
             .rows
@@ -1381,9 +1635,113 @@ impl TableDelegate for SampleTableDelegate {
             .cloned()
             .unwrap_or_default();
         // Plain text, not a Label: `Label::render` paints foreground and
-        // this showcase's text_sm on its own element (label.rs:213), over what
-        // the table gives the row.
+        // this showcase's text_sm on its own element (label.rs:244), over what
+        // the table gives the row. With the `widgets` feature, in a cell of
+        // `widgets::TableParts`: the selected row's text in
+        // `list.item_label(SELECTED)`, and the grid's line down its right edge.
+        #[cfg(feature = "widgets")]
+        let text = self.parts.cell(text, self.row_shown_selected(row_ix));
         text
+    }
+}
+
+/// The Layout page's disabled `DataTable`: two columns of two rows, every
+/// part of it `widgets::TableParts`' at `DISABLED`
+/// (`demo::disabled_widgets`).
+#[cfg(feature = "widgets")]
+pub(crate) struct DisabledTableDelegate {
+    /// The parts of the theme installed when the header was last drawn.
+    parts: native_theme_gpui::widgets::TableParts,
+}
+
+#[cfg(feature = "widgets")]
+impl DisabledTableDelegate {
+    const COLUMNS: [&'static str; 2] = ["Name", "Version"];
+    const ROWS: [[&'static str; 2]; 2] = [["native-theme", "0.8"], ["gpui-kit", "1.0"]];
+
+    pub(crate) fn new(cx: &App) -> Self {
+        let parts = native_theme_gpui::widgets::TableParts::of(cx, data_table_size(cx));
+        Self { parts }
+    }
+}
+
+#[cfg(feature = "widgets")]
+impl native_theme_gpui::widgets::TableSource for DisabledTableDelegate {
+    fn columns_count(&self, _cx: &App) -> usize {
+        Self::COLUMNS.len()
+    }
+
+    fn size(&self, cx: &App) -> gpui_component::Size {
+        data_table_size(cx)
+    }
+
+    fn rows_count(&self, _cx: &App) -> usize {
+        Self::ROWS.len()
+    }
+
+    /// Each column component's default width, 100 (`table/column.rs`,
+    /// `Column`'s `Default`), as Qt's default section is 100 wide
+    /// (qtbase v6.12.1 `qcommonstyle.cpp`,
+    /// `PM_HeaderDefaultSectionSizeHorizontal`, which Breeze 6.8.4 leaves).
+    fn column(&self, col_ix: usize, _cx: &App) -> Column {
+        Self::COLUMNS
+            .get(col_ix)
+            .map(|name| Column::new(*name, *name))
+            .unwrap_or_default()
+    }
+
+    fn render_header(
+        &mut self,
+        _window: &mut Window,
+        cx: &mut native_theme_gpui::widgets::TableCx<'_, Self>,
+    ) -> Stateful<Div> {
+        use gpui::InteractiveElement as _;
+        self.parts = native_theme_gpui::widgets::TableParts::of(cx, data_table_size(cx))
+            .disabled(true)
+            .striped(data_table_stripes(cx));
+        self.parts.header(gpui::div().id("header"))
+    }
+
+    fn render_th(
+        &mut self,
+        col_ix: usize,
+        _window: &mut Window,
+        _cx: &mut native_theme_gpui::widgets::TableCx<'_, Self>,
+    ) -> impl IntoElement {
+        let name = Self::COLUMNS.get(col_ix).copied().unwrap_or_default();
+        self.parts
+            .head_cell(col_ix, name)
+            .last(col_ix.saturating_add(1) == Self::COLUMNS.len())
+    }
+
+    fn render_tr(
+        &mut self,
+        row_ix: usize,
+        _window: &mut Window,
+        _cx: &mut native_theme_gpui::widgets::TableCx<'_, Self>,
+    ) -> Stateful<Div> {
+        use gpui::InteractiveElement as _;
+        let tr = gpui::div().id(("row", row_ix));
+        if row_ix < Self::ROWS.len() {
+            self.parts.row(row_ix, tr, row_ix == 0)
+        } else {
+            self.parts.filler(row_ix, tr)
+        }
+    }
+
+    fn render_td(
+        &mut self,
+        row_ix: usize,
+        col_ix: usize,
+        _window: &mut Window,
+        _cx: &mut native_theme_gpui::widgets::TableCx<'_, Self>,
+    ) -> impl IntoElement {
+        let text = Self::ROWS
+            .get(row_ix)
+            .and_then(|row| row.get(col_ix))
+            .copied()
+            .unwrap_or_default();
+        self.parts.cell(text, row_ix == 0)
     }
 }
 
@@ -1410,6 +1768,90 @@ pub(crate) struct SampleListDelegate {
     pub(crate) id_prefix: &'static str,
     pub(crate) items: Vec<SharedString>,
     pub(crate) selected: Option<usize>,
+    /// The List's focus, whose absence draws its rows as a view without
+    /// the focus does (`demo::ListRow::view_focused`).
+    #[cfg(feature = "widgets")]
+    pub(crate) focus: Option<gpui::FocusHandle>,
+    /// The List's current row, kept apart from its selection as a Qt view
+    /// keeps its current index (kde-more.md K271): the focus with none
+    /// makes the first row current, a chosen row is current, and the keys
+    /// move it (`list_key`).
+    #[cfg(feature = "widgets")]
+    pub(crate) current: native_theme_gpui::widgets::CurrentItem,
+    /// The row drawn disabled, where one is: never selected nor made
+    /// current by a press, which gives the List the focus alone, and
+    /// stepped over by the keys (kde-more.md K274 (6), K275).
+    pub(crate) disabled: Option<usize>,
+}
+
+/// `key` pressed in the List over `list`: its current row moves
+/// (`widgets::CurrentItem::key`) and the List selects the row it moves to,
+/// a page being the rows wholly in its view.
+#[cfg(feature = "widgets")]
+pub(crate) fn list_key(
+    list: &mut ListState<SampleListDelegate>,
+    key: native_theme_gpui::widgets::CurrentKey,
+    window: &mut Window,
+    cx: &mut Context<ListState<SampleListDelegate>>,
+) {
+    use native_theme_gpui::widgets::{CurrentAct, CurrentView};
+    let delegate = list.delegate();
+    let rows = delegate.items.len();
+    let selected = delegate
+        .current
+        .get()
+        .is_some_and(|(row, _)| delegate.selected == Some(row));
+    let view = CurrentView {
+        rows,
+        columns: 1,
+        table: false,
+        page: list_page(list, rows),
+        right_to_left: false,
+        selected,
+        whole_rows: false,
+    };
+    let delegate = list.delegate_mut();
+    let disabled = delegate.disabled;
+    let act = delegate
+        .current
+        .key_skipping(key, view, |row| disabled == Some(row));
+    match act {
+        CurrentAct::Select(row, _) => {
+            let ix = IndexPath::default().row(row);
+            list.set_selected_index(Some(ix), window, cx);
+            list.scroll_to_item(ix, gpui::ScrollStrategy::Nearest, window, cx);
+        }
+        CurrentAct::Unselect => list.set_selected_index(None, window, cx),
+        CurrentAct::MovedUnselect(row, _) => {
+            list.set_selected_index(None, window, cx);
+            let ix = IndexPath::default().row(row);
+            list.scroll_to_item(ix, gpui::ScrollStrategy::Nearest, window, cx);
+        }
+        CurrentAct::Moved(row, _) => {
+            let ix = IndexPath::default().row(row);
+            list.scroll_to_item(ix, gpui::ScrollStrategy::Nearest, window, cx);
+        }
+        CurrentAct::Nothing | CurrentAct::Leave { .. } => {}
+    }
+    cx.notify();
+}
+
+/// How many of `list`'s `rows`, as high as each other, its view holds
+/// whole, at least one.
+#[cfg(feature = "widgets")]
+fn list_page(list: &ListState<SampleListDelegate>, rows: usize) -> usize {
+    use gpui_base::ScrollbarHandle as _;
+    let handle = list.scroll_handle();
+    let content = f64::from(f32::from(handle.content_size().height));
+    let view = f64::from(f32::from(handle.bounds().size.height));
+    let count = rows as f64;
+    if !(content > 0. && count > 0. && view.is_finite()) {
+        return 1;
+    }
+    // A thousandth of a row: the sizes are `f32` pixels, so a view as high
+    // as its rows may come out a rounding short of them.
+    let whole = (view / (content / count) + 1e-3).floor().clamp(1., count);
+    whole as usize
 }
 
 impl ListDelegate for SampleListDelegate {
@@ -1426,11 +1868,47 @@ impl ListDelegate for SampleListDelegate {
         _cx: &mut Context<ListState<Self>>,
     ) -> Option<Self::Item> {
         let label = self.items.get(ix.row)?.clone();
-        Some(
-            demo::ListRow::new(&self.ui, self.id_prefix, ix.row, label)
-                .at_edges(ix.row == 0, Some(ix.row) == self.items.len().checked_sub(1))
-                .selected(self.selected == Some(ix.row)),
-        )
+        let disabled = self.disabled == Some(ix.row);
+        let row = demo::ListRow::new(&self.ui, self.id_prefix, ix.row, label)
+            .at_edges(ix.row == 0, Some(ix.row) == self.items.len().checked_sub(1))
+            .selected(!disabled && self.selected == Some(ix.row))
+            .disabled(disabled);
+        // The current row is framed while the List has the focus; with none
+        // the focus makes the first enabled one current, unselected, as a
+        // Qt view does (kde-more.md K267, K271, K275 (2)). Control and a
+        // press on the selected row unselect it, which stays current
+        // (K271 (3)); a press on the disabled row gives the List the focus
+        // and changes nothing else (K274 (6), K276 (3)).
+        #[cfg(feature = "widgets")]
+        let row = {
+            let focused = _window.is_window_active()
+                && self
+                    .focus
+                    .as_ref()
+                    .is_some_and(|focus| focus.contains_focused(_window, _cx));
+            let off = self.disabled;
+            self.current
+                .seen_skipping(focused, self.items.len(), |row| off == Some(row));
+            let list = _cx.entity().downgrade();
+            let at = ix.row;
+            row.view_focused(focused)
+                .current(focused && self.current.is(at, 0))
+                .on_control_press(Rc::new(move |window: &mut Window, cx: &mut App| {
+                    list.update(cx, |list, cx| {
+                        let chosen = list.selected_index().map(|ix| ix.row) == Some(at);
+                        if chosen && !disabled {
+                            list.set_selected_index(None, window, cx);
+                        }
+                        if chosen || disabled {
+                            list.focus(window, cx);
+                            cx.notify();
+                        }
+                        chosen || disabled
+                    })
+                    .unwrap_or(false)
+                }))
+        };
+        Some(row)
     }
 
     fn set_selected_index(
@@ -1440,6 +1918,10 @@ impl ListDelegate for SampleListDelegate {
         _cx: &mut Context<ListState<Self>>,
     ) {
         self.selected = ix.map(|i| i.row);
+        #[cfg(feature = "widgets")]
+        if let Some(ix) = ix {
+            self.current.chosen(ix.row, 0);
+        }
     }
 
     fn perform_search(
@@ -1525,7 +2007,7 @@ impl SearchableListItem for PresetItem {
     }
 }
 
-/// `Combobox` is generic over a `SearchableListDelegate` (`combobox.rs:768`),
+/// `Combobox` is generic over a `SearchableListDelegate` (`combobox.rs:785`),
 /// so the theme settings' preset switch takes a delegate: [`preset_items`],
 /// filtered as the user types.
 pub(crate) struct PresetDelegate {

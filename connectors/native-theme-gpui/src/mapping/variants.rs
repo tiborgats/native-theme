@@ -23,7 +23,7 @@ use crate::toolkit::variants::{
 /// checked switch's track fill, `switch.track(CHECKED).fill`.
 ///
 /// Upstream fills a checked `Switch` with `tokens.primary` unless it is handed
-/// a colour (`src/switch.rs:101-106`, `:181-184`), and `ThemeColor` has only
+/// a colour (`src/switch.rs:113-118`, `:193-196`), and `ThemeColor` has only
 /// `switch` and `switch_thumb`, so no token carries this value. It is read
 /// from the resolved theme, not from the installed one.
 ///

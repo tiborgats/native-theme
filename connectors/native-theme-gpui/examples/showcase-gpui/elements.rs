@@ -246,6 +246,29 @@ const PARTS: &[ControlParts] = &[
         ],
     ),
     (
+        "basic-segmented",
+        &[
+            (Part::Segment(0), "basic.segmented.day"),
+            (Part::SegmentLine(1), "basic.segmented.divider_1"),
+            (Part::Segment(1), "basic.segmented.week"),
+            (Part::SegmentLine(2), "basic.segmented.divider_2"),
+            (Part::Segment(2), "basic.segmented.month"),
+        ],
+    ),
+    (
+        "basic-expander",
+        &[
+            (Part::ExpanderItem(0), "basic.expander.details"),
+            (Part::ExpanderHeader(0), "basic.expander.details.header"),
+            (Part::ExpanderArrow(0), "basic.expander.details.arrow"),
+            (Part::ExpanderTitle(0), "basic.expander.details.title"),
+            (Part::ExpanderItem(1), "basic.expander.more"),
+            (Part::ExpanderHeader(1), "basic.expander.more.header"),
+            (Part::ExpanderArrow(1), "basic.expander.more.arrow"),
+            (Part::ExpanderTitle(1), "basic.expander.more.title"),
+        ],
+    ),
+    (
         "chrome-page-tabs",
         &[
             (Part::Tab(0), "chrome.page_tabs.basic"),
@@ -301,6 +324,22 @@ pub fn label_of(button_id: &str) -> Option<&'static str> {
         .map(|(_, element)| *element)
 }
 
+/// What records the label of the theme-drawn Button `button_id` as its
+/// element of the list ([`LABELS`]), or `None` where its label is none.
+#[cfg(feature = "widgets")]
+pub fn label_observer(ui: &Entity<InfoRegistry>, button_id: &str) -> Option<PartBounds> {
+    let id = label_of(button_id)?;
+    let ui = ui.clone();
+    Some(std::rc::Rc::new(
+        move |part, bounds, window: &mut Window, cx: &mut App| {
+            if part == Part::Label {
+                let presence = begin_record(&ui, id.into(), window, cx);
+                ui.update(cx, |r, _| r.record_layout(id, bounds, presence));
+            }
+        },
+    ))
+}
+
 /// The icon-only Buttons whose icons are elements of the list, as (Button
 /// id, icon's element id).
 const ICONS: &[(&str, &str)] = &[
@@ -334,11 +373,6 @@ pub fn named_ids() -> Vec<&'static str> {
             .iter()
             .flat_map(|(_, parts)| parts.iter().map(|(_, id)| *id)),
     );
-    for (segment, divider) in SEGMENTS {
-        ids.push(segment);
-        ids.extend(divider);
-    }
-    ids.extend(EXPANDER_ITEMS.iter().flatten());
     ids
 }
 
@@ -396,22 +430,6 @@ pub fn label_probe(ui: &Entity<InfoRegistry>, id: String) -> impl IntoElement {
     .absolute()
 }
 
-/// The segments of the Basic page's segmented control, by index, and the
-/// dividing line before each after the first, as elements of the list.
-const SEGMENTS: [(&str, Option<&str>); 3] = [
-    ("basic.segmented.day", None),
-    ("basic.segmented.week", Some("basic.segmented.divider_1")),
-    ("basic.segmented.month", Some("basic.segmented.divider_2")),
-];
-
-/// The elements of the list the segment `ix` of the segmented control `id`
-/// is, and the line before it, where they are ones.
-pub fn segment_of(id: &str, ix: usize) -> Option<(&'static str, Option<&'static str>)> {
-    (id == "basic-segmented")
-        .then(|| SEGMENTS.get(ix).copied())
-        .flatten()
-}
-
 /// The labels of the Basic page's list rows, by row, as elements of the
 /// list.
 const LIST_ROW_TEXTS: [&str; 3] = [
@@ -425,31 +443,6 @@ const LIST_ROW_TEXTS: [&str; 3] = [
 pub fn list_row_text(prefix: &str, ix: usize) -> Option<&'static str> {
     (prefix == "basic-list-row")
         .then(|| LIST_ROW_TEXTS.get(ix).copied())
-        .flatten()
-}
-
-/// The elements of the list an item of the Basic page's expander is, by
-/// its index: the item, its header row, its arrow and its title.
-const EXPANDER_ITEMS: [[&str; 4]; 2] = [
-    [
-        "basic.expander.details",
-        "basic.expander.details.header",
-        "basic.expander.details.arrow",
-        "basic.expander.details.title",
-    ],
-    [
-        "basic.expander.more",
-        "basic.expander.more.header",
-        "basic.expander.more.arrow",
-        "basic.expander.more.title",
-    ],
-];
-
-/// The elements of the list the item `ix` of the expander `id` is, as
-/// (item, header, arrow, title), where it is one.
-pub fn expander_item(id: &str, ix: usize) -> Option<[&'static str; 4]> {
-    (id == "basic-expander")
-        .then(|| EXPANDER_ITEMS.get(ix).copied())
         .flatten()
 }
 

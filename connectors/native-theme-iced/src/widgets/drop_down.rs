@@ -1,0 +1,2417 @@
+//! [`DropDown`]: the platform's drop-down, a combo box that is a button,
+//! with its own list (spec I8). The list ([`ListOverlay`]) is shared with
+//! [`super::ComboBox`].
+
+use std::cell::Cell;
+
+use iced_core::layout::{self, Layout};
+use iced_core::renderer;
+use iced_core::text::{self, paragraph};
+use iced_core::widget::operation::Focusable as _;
+use iced_core::widget::operation::scrollable::{AbsoluteOffset, Scrollable as Scrolled};
+use iced_core::widget::{self, Operation, Tree, tree};
+use iced_core::{
+    Clipboard, Color, Element, Event, Length, Padding, Pixels, Point, Rectangle, Shell, Size,
+    Theme, Vector, Widget, alignment, keyboard, mouse, overlay, svg, touch, window,
+};
+use native_theme::{
+    ColorSwatch, Direction, Edges, IconStated, PartStated, ResolvedTheme, TextStated, TextStyle,
+    WidgetState,
+};
+
+use super::appear::{Appear, Comings, overlay_index};
+use super::baseline::{Baseline, line_top};
+use super::mark::{MarkPaint, Turn, Written};
+use super::row::{Label, RowLook, merged, paint_row};
+use super::scroll::{Scroll, ScrollLook, scroll_look, scroll_with};
+use super::text_field::{field_rings, state_mut, state_of};
+use crate::fade::FlagRuns;
+use crate::focus_ring::{Focus, RingLook, key_or_pointer};
+use crate::mapping::{padding_inside, padding_with};
+use crate::opacity::{ink, with_opacity};
+use crate::paint::{Look, paint_part};
+use crate::toolkit::styles::faded_as_one;
+use crate::{Mapped, RingHomes, text_color_of, to_color};
+
+pub(crate) mod bounding;
+#[cfg(test)]
+pub(crate) mod tests;
+
+/// What the field draws in one state.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct FieldLook {
+    /// `combo_box.field(q)`: fill, line, corners, shadows.
+    pub(crate) field: Look,
+    /// `combo_box.label(q).color`, where stated.
+    pub(crate) label: Option<Color>,
+    /// `combo_box.chevron(q)`'s colour and opacity, where stated.
+    pub(crate) arrow: MarkPaint,
+}
+
+impl FieldLook {
+    /// This look faded by `opacity` as one over `backdrop`.
+    fn faded_over(&self, backdrop: Color, opacity: f32) -> Self {
+        let under = self.field.fill().unwrap_or(backdrop);
+        let fade = |color: Color| faded_as_one(backdrop, under, color, opacity);
+        Self {
+            field: self.field.clone().faded_over(backdrop, opacity),
+            label: self.label.map(fade),
+            arrow: MarkPaint {
+                color: self.arrow.color.map(fade),
+                ..self.arrow
+            },
+        }
+    }
+}
+
+/// The pointer's part of a field's query, by index: at rest, hovered,
+/// pressed.
+const POINTER: [WidgetState; 3] = [WidgetState::NONE, WidgetState::HOVER, WidgetState::PRESSED];
+/// The focus's part of a field's query, by index: none, `FOCUSED`, and
+/// `FOCUSED | FOCUS_VISIBLE` after a key.
+const FOCUS: [WidgetState; 3] = [
+    WidgetState::NONE,
+    WidgetState::FOCUSED,
+    WidgetState::FOCUSED.union(WidgetState::FOCUS_VISIBLE),
+];
+
+/// What the open list draws and how it lays out, read once.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ListLook {
+    /// The panel: `combo_box.list(NONE)` where the theme states it, else
+    /// the menu's panel, its line the popover's where the menu states none.
+    pub(crate) panel: Look,
+    /// The room between the panel's outer edge and its rows: the list's
+    /// padding plus its line ([`padding_inside`]), the line's width on a
+    /// side it leaves unstated.
+    pub(crate) padding: Padding,
+    /// A row at rest, the current one, and the current one pressed, with
+    /// their text's colour.
+    pub(crate) rows: [RowLook; 3],
+    /// The room between a row's outer edge and its text.
+    pub(crate) row_padding: Padding,
+    /// The rows' text size, where stated.
+    pub(crate) text_size: Option<f32>,
+    /// The rows' text line, where stated ([`crate::stated_line`]).
+    pub(crate) text_line: Option<f32>,
+    /// Where the rows' baseline lies, where stated.
+    pub(crate) baseline: Option<Baseline>,
+    /// Whether the list is as wide as the field: where the theme states
+    /// `combo_box.list`.
+    pub(crate) field_wide: bool,
+    /// The list's room round the field, top, right, bottom, left:
+    /// `combo_box.list(NONE)`'s margin on each side it states, 0 on the
+    /// others and where the list is the menu's. The list spans the field
+    /// less the side margins (a negative one widens it), below the field
+    /// by the top margin, or above it by the bottom one.
+    pub(crate) room: [f32; 4],
+    /// `combo_box.max_rows`, where stated and above 0.
+    pub(crate) max_rows: Option<u32>,
+    /// The radius of the panel's inside.
+    pub(crate) inner_radius: f32,
+    /// The width of the panel's line.
+    pub(crate) line: f32,
+    /// The scroll area's bars, in a view that holds the focus.
+    pub(crate) scroll: ScrollLook,
+    /// What the list comes and goes by.
+    pub(crate) comings: Comings,
+    /// The context's direction is right to left: the rows' texts stand at
+    /// the right.
+    pub(crate) rtl: bool,
+}
+
+/// What a [`DropDown`] or a [`super::ComboBox`] draws, read once from the
+/// theme ([`drop_down_look`]).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct DropDownLook {
+    /// By closed or `OPEN`, the pointer ([`POINTER`]) and the focus
+    /// ([`FOCUS`]).
+    pub(crate) states: [[[FieldLook; 3]; 3]; 2],
+    /// `DISABLED`.
+    pub(crate) disabled: FieldLook,
+    /// `input.placeholder(NONE).color`, where stated.
+    pub(crate) placeholder: Option<Color>,
+    /// The focus ring at `FOCUSED` and at `FOCUS_VISIBLE`.
+    pub(crate) rings: (Option<RingLook>, Option<RingLook>),
+    /// The room between the field's edge and its text.
+    pub(crate) padding: Padding,
+    /// The room round the drawn field inside the widget's box: a
+    /// drop-down's [`field_margin`], as Breeze draws a plain `QComboBox`'s
+    /// frame 1 inside its widget (kde-more.md K250, K254); none in an
+    /// editable combo box, whose frame is its whole widget (K254).
+    pub(crate) margin: Padding,
+    /// `combo_box.field(NONE).min_size`.
+    pub(crate) min: [Option<f32>; 2],
+    /// `combo_box.arrow_area_width`, where stated and not negative.
+    pub(crate) column: Option<f32>,
+    /// `combo_box.text_end_room`, where stated: from the widest text to the
+    /// trailing edge of a drop-down sized to its rows. [`DropDown::new`]
+    /// reports one that is no such width.
+    pub(crate) text_end_room: Option<f32>,
+    /// `combo_box.edit_arrow_inset`, where stated and not negative: the
+    /// editable box's arrow column's distance from its trailing edge.
+    pub(crate) edit_inset: Option<f32>,
+    /// `marks.arrow` written at `combo_box.chevron(NONE)`'s size and
+    /// stroke, pointing down; `None` where either is unstated or cannot be
+    /// written.
+    pub(crate) arrow: Option<Written>,
+    /// `combo_box.chevron(NONE).size`, where stated: the glyph's size where
+    /// the mark is not written.
+    pub(crate) arrow_size: Option<f32>,
+    /// The label's text size, where stated.
+    pub(crate) text_size: Option<f32>,
+    /// The label's text line, where stated ([`crate::stated_line`]).
+    pub(crate) text_line: Option<f32>,
+    /// Where the label's baseline lies, where stated.
+    pub(crate) baseline: Option<Baseline>,
+    /// `typography.line_height_multiplier`.
+    pub(crate) multiplier: f32,
+    /// `typography.font_whole_pixels`: line boxes on whole pixels, as Qt's
+    /// font metrics give them.
+    pub(crate) whole_pixels: bool,
+    /// `combo_box.disabled_opacity` where below 1, and the window's colour
+    /// it fades over.
+    pub(crate) fade: Option<(f32, Option<Color>)>,
+    /// The open list.
+    pub(crate) list: ListLook,
+    /// The editable box's arrow at rest, under the pointer and disabled
+    /// (`combo_box.edit_chevron`).
+    pub(crate) edit_arrow: [MarkPaint; 3],
+    /// That arrow's fades, where the theme states them.
+    pub(crate) edit_fades: Option<FlagRuns<IconStated>>,
+    /// A colour's box in the field and in a row (`combo_box.swatch`) and
+    /// the rows of a colour combo box's list, where the theme states it.
+    pub(crate) swatch: Option<SwatchLook>,
+    /// Whether the Enter that chose a row of the open list reaches the
+    /// window too (`combo_box.list_enter_reaches_parent`): not where the
+    /// theme leaves it unstated.
+    pub(crate) enter_passes: bool,
+    /// The context's direction is right to left: the arrow stands at the
+    /// left, the text at the right.
+    pub(crate) rtl: bool,
+}
+
+/// `combo_box.swatch` and what it makes of a colour combo box's rows: the
+/// list's own, an item view's ([`ColorSwatch::highlight_margin`]).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct SwatchLook {
+    pub(crate) swatch: ColorSwatch,
+    /// `list.highlight(q)`, `highlight_margin` inside the row, and
+    /// `list.item_label(q)`'s colour, by the current row or another and the
+    /// pointer on the row ([`POINTER`], the pressed one under it too).
+    pub(crate) rows: [[RowLook; 3]; 2],
+}
+
+impl SwatchLook {
+    /// `combo_box.swatch` of `r` and its rows; `None` where the theme states
+    /// none.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Unmapped`] where a distance of it is no number or a size
+    /// below 0, or where the theme states a row the painter cannot draw.
+    fn of(r: &ResolvedTheme) -> Mapped<Option<Self>> {
+        let Some(swatch) = r.combo_box.swatch else {
+            return Ok(None);
+        };
+        let finite = |edges: Edges| {
+            [edges.top, edges.right, edges.bottom, edges.left]
+                .iter()
+                .all(|side| side.is_finite())
+        };
+        let sized = |value: f32| value.is_finite() && value >= 0.0;
+        if !finite(swatch.field_inset)
+            || !finite(swatch.highlight_margin)
+            || !sized(swatch.row_inset)
+            || !sized(swatch.radius)
+            || !sized(swatch.text_inset)
+        {
+            return Err(crate::Unmapped("combo_box.swatch"));
+        }
+        let row = |flags: WidgetState| {
+            let mut part = r.list.highlight(flags);
+            part.margin = swatch.highlight_margin;
+            part.stated |= PartStated::MARGIN_TOP
+                | PartStated::MARGIN_RIGHT
+                | PartStated::MARGIN_BOTTOM
+                | PartStated::MARGIN_LEFT;
+            RowLook::of(&part, "list.highlight", Some(&r.list.item_label(flags)))
+        };
+        let rows = |current: WidgetState| -> Mapped<[RowLook; 3]> {
+            Ok([
+                row(current)?,
+                row(current | WidgetState::HOVER)?,
+                row(current | WidgetState::HOVER | WidgetState::PRESSED)?,
+            ])
+        };
+        Ok(Some(Self {
+            swatch,
+            rows: [rows(WidgetState::NONE)?, rows(WidgetState::SELECTED)?],
+        }))
+    }
+
+    /// The room between a row's edge and its text, alone or over its box:
+    /// from the row's left in both reading directions, as a `KColorCombo`
+    /// draws it.
+    fn text_padding(&self) -> Padding {
+        Padding::new(self.swatch.row_inset + self.swatch.text_inset)
+    }
+}
+
+/// What a colour combo box's options show: each one's colour, as a box, and
+/// whether its text stands over the box. Empty for another combo box.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Swatches<'b> {
+    pub(crate) colours: &'b [Option<Color>],
+    pub(crate) texted: &'b [bool],
+}
+
+impl Swatches<'_> {
+    /// Option `index`'s colour.
+    fn colour(&self, index: usize) -> Option<Color> {
+        self.colours.get(index).copied().flatten()
+    }
+
+    /// Whether option `index`'s text is drawn: over its box, or in its
+    /// place where it has no colour.
+    fn is_texted(&self, index: usize) -> bool {
+        self.colour(index).is_none() || self.texted.get(index).is_some_and(|texted| *texted)
+    }
+
+    /// Whether any option is shown as a colour.
+    fn any(&self) -> bool {
+        self.colours.iter().any(Option::is_some)
+    }
+}
+
+/// The box a colour fills inside `room`, each side moved inward by
+/// `inset` (a negative one outward).
+pub(crate) fn swatch_box(room: Rectangle, inset: Edges) -> Rectangle {
+    Rectangle {
+        x: room.x + inset.left,
+        y: room.y + inset.top,
+        width: (room.width - inset.left - inset.right).max(0.0),
+        height: (room.height - inset.top - inset.bottom).max(0.0),
+    }
+}
+
+/// Fills `colour`'s box in `room`: inset by `inset`, its corners `radius`.
+fn fill_swatch<Renderer: iced_core::Renderer>(
+    renderer: &mut Renderer,
+    room: Rectangle,
+    inset: Edges,
+    radius: f32,
+    colour: Color,
+) {
+    renderer.fill_quad(
+        renderer::Quad {
+            bounds: swatch_box(room, inset),
+            border: iced_core::Border {
+                radius: radius.into(),
+                ..iced_core::Border::default()
+            },
+            ..renderer::Quad::default()
+        },
+        ink(colour),
+    );
+}
+
+/// A text style's size, where stated and drawable.
+pub(crate) fn text_size(text: &TextStyle) -> Option<f32> {
+    Some(text.size_px)
+        .filter(|size| text.stated.contains(TextStated::SIZE_PX) && size.is_finite() && *size > 0.0)
+}
+
+/// `edges` as a padding.
+fn padding_of(edges: Edges) -> Padding {
+    Padding {
+        top: edges.top,
+        right: edges.right,
+        bottom: edges.bottom,
+        left: edges.left,
+    }
+}
+
+/// Whether `look`'s `combo_box.text_end_room`, where stated, leaves the
+/// widest text clear of the arrow: it must be finite and as wide as the
+/// field's trailing padding and the arrow's column, or as the padding
+/// alone where the column waits for the renderer's text size
+/// ([`DropDownLook::column_of`]).
+///
+/// # Errors
+///
+/// [`crate::Unmapped`]`("combo_box.text_end_room")` where it is not.
+fn room_after_text(look: &DropDownLook) -> Mapped<()> {
+    let Some(room) = look.text_end_room else {
+        return Ok(());
+    };
+    let trailing = if look.rtl {
+        look.padding.left
+    } else {
+        look.padding.right
+    };
+    let after = match look.column_of(look.text_size) {
+        Some(column) => trailing + column,
+        None => trailing,
+    };
+    if room.is_finite() && room >= after {
+        Ok(())
+    } else {
+        Err(crate::Unmapped("combo_box.text_end_room"))
+    }
+}
+
+/// The field drawn in a widget's box `bounds`, `margin` inside it; none
+/// wide or high where the margins leave no room.
+fn field_in(bounds: Rectangle, margin: Padding) -> Rectangle {
+    let field = bounds.shrink(margin);
+    Rectangle {
+        width: field.width.max(0.0),
+        height: field.height.max(0.0),
+        ..field
+    }
+}
+
+/// `combo_box.field(NONE).margin`, a drop-down's room round its drawn
+/// field inside its box: each side it states, none on a side it leaves
+/// unstated.
+///
+/// # Errors
+///
+/// [`crate::Unmapped`] at a stated side that is not a length of 0 or more.
+pub(crate) fn field_margin(r: &ResolvedTheme) -> Mapped<Padding> {
+    super::button::margin_of(
+        &r.combo_box.field(WidgetState::NONE),
+        [
+            "combo_box.field(NONE).margin.top",
+            "combo_box.field(NONE).margin.right",
+            "combo_box.field(NONE).margin.bottom",
+            "combo_box.field(NONE).margin.left",
+        ],
+    )
+}
+
+/// The [`DropDownLook`] of `r`: the field (`combo_box.field`, `label`,
+/// `chevron`) in each state, its ring, padding, least size, arrow column
+/// and arrow, none of its margin ([`field_margin`]); the open list
+/// ([`list_look`]).
+///
+/// # Errors
+///
+/// [`crate::Unmapped`] where the theme states a value the part painter, the
+/// focus ring or the scroll area cannot draw.
+pub(crate) fn drop_down_look(r: &ResolvedTheme) -> Mapped<DropDownLook> {
+    let c = &r.combo_box;
+    let field_state = |flags: WidgetState| -> Mapped<FieldLook> {
+        Ok(FieldLook {
+            field: Look::of(&c.field(flags), "combo_box.field", None)?,
+            label: text_color_of(&c.label(flags)),
+            arrow: MarkPaint::of(&c.chevron(flags)),
+        })
+    };
+    let [no_focus, focused, by_key] = FOCUS;
+    let by_focus = |flags: WidgetState| -> Mapped<[FieldLook; 3]> {
+        Ok([
+            field_state(flags | no_focus)?,
+            field_state(flags | focused)?,
+            field_state(flags | by_key)?,
+        ])
+    };
+    let [rest, hover, pressed] = POINTER;
+    let by_pointer = |open: WidgetState| -> Mapped<[[FieldLook; 3]; 3]> {
+        Ok([
+            by_focus(open | rest)?,
+            by_focus(open | hover)?,
+            by_focus(open | pressed)?,
+        ])
+    };
+    let field = c.field(WidgetState::NONE);
+    let chevron = c.chevron(WidgetState::NONE);
+    let arrow = r
+        .marks
+        .arrow
+        .as_ref()
+        .and_then(|shape| Written::of(shape, &chevron, Turn::Down).ok());
+    let fade = c
+        .disabled_opacity
+        .filter(|opacity| opacity.is_finite() && *opacity < 1.0)
+        .map(|opacity| (opacity, r.colors.window.background.map(to_color)));
+    let edit = |flags: WidgetState| MarkPaint::of(&c.edit_chevron(flags));
+    Ok(DropDownLook {
+        swatch: SwatchLook::of(r)?,
+        enter_passes: c.list_enter_reaches_parent == Some(true),
+        rtl: r.context.direction == Direction::Rtl,
+        states: [
+            by_pointer(WidgetState::NONE)?,
+            by_pointer(WidgetState::OPEN)?,
+        ],
+        disabled: field_state(WidgetState::DISABLED)?,
+        placeholder: text_color_of(&r.input.placeholder(WidgetState::NONE)),
+        rings: field_rings(r, |state| c.field(state), RingHomes::COMBO_BOX)?,
+        padding: padding_inside(&field, iced_widget::button::DEFAULT_PADDING),
+        margin: Padding::ZERO,
+        min: field.min_size,
+        column: c
+            .arrow_area_width
+            .filter(|width| width.is_finite() && *width >= 0.0),
+        text_end_room: c.text_end_room,
+        edit_inset: c
+            .edit_arrow_inset
+            .filter(|inset| inset.is_finite() && *inset >= 0.0),
+        arrow,
+        arrow_size: Some(chevron.size).filter(|size| {
+            chevron.stated.contains(IconStated::SIZE) && size.is_finite() && *size > 0.0
+        }),
+        text_size: text_size(&c.label(WidgetState::NONE)),
+        text_line: crate::stated_line(&c.label(WidgetState::NONE)),
+        baseline: Baseline::of(&c.label(WidgetState::NONE)),
+        multiplier: r.typography.line_height_multiplier,
+        whole_pixels: r.typography.font_whole_pixels == Some(true),
+        fade,
+        list: list_look(r)?,
+        edit_arrow: [
+            edit(WidgetState::NONE),
+            edit(WidgetState::HOVER),
+            edit(WidgetState::DISABLED),
+        ],
+        edit_fades: FlagRuns::of(
+            r,
+            c.edit_chevron(WidgetState::NONE).stated_fades(),
+            "combo_box.edit_chevron(NONE).fades",
+        ),
+    })
+}
+
+/// The row states of the open list, by index: at rest, the current row,
+/// the current row pressed.
+const ROW: [WidgetState; 3] = [
+    WidgetState::NONE,
+    WidgetState::HOVER,
+    WidgetState::HOVER.union(WidgetState::PRESSED),
+];
+
+/// The homes of a row's look by [`ROW`]'s index where the theme states
+/// `combo_box.list`.
+const ROW_HOMES: [&str; 3] = [
+    "combo_box.item(NONE)",
+    "combo_box.item(HOVER)",
+    "combo_box.item(HOVER|PRESSED)",
+];
+
+/// The same where it does not: the menu's items.
+const MENU_ROW_HOMES: [&str; 3] = [
+    "menu.item(NONE)",
+    "menu.item(HOVER)",
+    "menu.item(HOVER|PRESSED)",
+];
+
+/// The open list of `r`. Where the theme states `combo_box.list(NONE)`:
+/// that panel, as wide as the field; rows `combo_box.item(q)` over
+/// `list.highlight(q)` over `list.row(q)`, the margin the item's alone (a
+/// list's highlight margins are no combo box row's: rows edge to edge,
+/// K132), their text
+/// `combo_box.item_label(q)`, `list.item_label(NONE)` where that states
+/// nothing; its margin its room round the field ([`ListLook::room`]); the
+/// row padding
+/// `combo_box.row_padding`, else `list.row(NONE)`'s. Where it does not:
+/// `menu.panel(NONE)`, its line `popover.panel`'s where the menu states
+/// none, as wide as its widest row; rows `menu.item(q)`, their text
+/// `menu.item_label(q)`, their padding `menu.item(NONE)`'s. iced's
+/// `button::DEFAULT_PADDING` on each side none states, as iced's `PickList`
+/// hands its menu.
+fn list_look(r: &ResolvedTheme) -> Mapped<ListLook> {
+    let c = &r.combo_box;
+    let list = c.list(WidgetState::NONE);
+    let stated = !list.stated.is_empty();
+    let panel = if stated {
+        list
+    } else {
+        let mut panel = r.menu.panel(WidgetState::NONE);
+        let popover = &r.popover.panel;
+        if !panel.stated.contains(PartStated::STROKE) && popover.stated.contains(PartStated::STROKE)
+        {
+            panel.stroke = popover.stroke.clone();
+            panel.stated |= PartStated::STROKE;
+        }
+        panel
+    };
+    let home = if stated {
+        "combo_box.list(NONE)"
+    } else {
+        "menu.panel(NONE)"
+    };
+    let look = Look::of(&panel, home, None)?;
+    let line = look.line_width();
+    let row_label = |flags: WidgetState| {
+        let own = c.item_label(flags);
+        if own.stated.is_empty() {
+            r.list.item_label(WidgetState::NONE)
+        } else {
+            own
+        }
+    };
+    let room = |bit: PartStated, side: f32| {
+        if stated && panel.stated.contains(bit) && side.is_finite() {
+            side
+        } else {
+            0.0
+        }
+    };
+    let m = &panel.margin;
+    let room = [
+        room(PartStated::MARGIN_TOP, m.top),
+        room(PartStated::MARGIN_RIGHT, m.right),
+        room(PartStated::MARGIN_BOTTOM, m.bottom),
+        room(PartStated::MARGIN_LEFT, m.left),
+    ];
+    let row = |flags: WidgetState, home: &'static str| -> Mapped<RowLook> {
+        if stated {
+            let item = c.item(flags);
+            let mut part = merged(&item, &merged(&r.list.highlight(flags), &r.list.row(flags)));
+            let margins = PartStated::MARGIN_TOP
+                | PartStated::MARGIN_RIGHT
+                | PartStated::MARGIN_BOTTOM
+                | PartStated::MARGIN_LEFT;
+            part.stated = part.stated.difference(margins) | (item.stated & margins);
+            part.margin = item.margin;
+            RowLook::of(&part, home, Some(&row_label(flags)))
+        } else {
+            RowLook::of(&r.menu.item(flags), home, Some(&r.menu.item_label(flags)))
+        }
+    };
+    let [rest, current, pressed] = ROW;
+    let [rest_home, current_home, pressed_home] = if stated { ROW_HOMES } else { MENU_ROW_HOMES };
+    let iced_row = iced_widget::button::DEFAULT_PADDING;
+    let row_padding = match c.row_padding {
+        Some(edges) => padding_of(edges),
+        None if stated => padding_with(&r.list.row(WidgetState::NONE), 0.0, iced_row),
+        None => padding_with(&r.menu.item(WidgetState::NONE), 0.0, iced_row),
+    };
+    let label = if stated {
+        row_label(WidgetState::NONE)
+    } else {
+        r.menu.item_label(WidgetState::NONE)
+    };
+    Ok(ListLook {
+        padding: padding_inside(&panel, Padding::new(line)),
+        inner_radius: (look.radius() - line).max(0.0),
+        panel: look,
+        rows: [
+            row(rest, rest_home)?,
+            row(current, current_home)?,
+            row(pressed, pressed_home)?,
+        ],
+        row_padding,
+        text_size: text_size(&label),
+        text_line: crate::stated_line(&label),
+        baseline: Baseline::of(&label),
+        field_wide: stated,
+        room,
+        max_rows: c.max_rows.filter(|rows| *rows > 0),
+        line,
+        scroll: scroll_look(r, WidgetState::NONE)?,
+        comings: Comings::list(r),
+        rtl: r.context.direction == Direction::Rtl,
+    })
+}
+
+impl DropDownLook {
+    /// The field's look while `enabled`, `open` or not, the pointer at
+    /// `pointer` and the focus at `focus` (indices into [`POINTER`] and
+    /// [`FOCUS`]); disabled, faded over `backdrop` where the theme fades a
+    /// disabled combo box.
+    pub(crate) fn field(
+        &self,
+        enabled: bool,
+        open: bool,
+        pointer: usize,
+        focus: usize,
+        backdrop: Option<Color>,
+    ) -> Option<FieldLook> {
+        if !enabled {
+            return Some(match (self.fade, backdrop) {
+                (Some((opacity, window)), own) => match own.or(window) {
+                    Some(backdrop) => self.disabled.faded_over(backdrop, opacity),
+                    None => self.disabled.clone(),
+                },
+                (None, _) => self.disabled.clone(),
+            });
+        }
+        self.states
+            .get(usize::from(open))
+            .and_then(|by_pointer| by_pointer.get(pointer))
+            .and_then(|by_focus| by_focus.get(focus))
+            .cloned()
+    }
+
+    /// The arrow column's width: `combo_box.arrow_area_width`, else the
+    /// written arrow's size, else the chevron's stated size, else
+    /// `text_size`, the glyph iced draws.
+    pub(crate) fn column(&self, text_size: f32) -> f32 {
+        self.column_of(Some(text_size)).unwrap_or(text_size)
+    }
+
+    /// [`Self::column`] where the text's size may be unknown: `None` where
+    /// the theme states neither column, arrow nor chevron size and no
+    /// `text_size` is given.
+    pub(crate) fn column_of(&self, text_size: Option<f32>) -> Option<f32> {
+        match (self.column, &self.arrow, self.arrow_size) {
+            (Some(column), _, _) => Some(column),
+            (None, Some(arrow), _) => Some(arrow.size),
+            (None, None, Some(size)) => Some(size),
+            (None, None, None) => text_size,
+        }
+    }
+
+    /// The arrow's column in the field `bounds`, for text `size` large: the
+    /// field's padding from its trailing edge, as high as the field.
+    pub(crate) fn column_in(&self, bounds: Rectangle, size: f32) -> Rectangle {
+        let width = self.column(size);
+        Rectangle {
+            x: if self.rtl {
+                bounds.x + self.padding.left
+            } else {
+                bounds.x + bounds.width - self.padding.right - width
+            },
+            width,
+            ..bounds
+        }
+    }
+
+    /// An editable box's arrow column in the field `bounds`, for text
+    /// `size` large: [`Self::edit_inset`] from its trailing edge, where
+    /// stated; else where a drop-down's stands ([`Self::column_in`]).
+    pub(crate) fn edit_column_in(&self, bounds: Rectangle, size: f32) -> Rectangle {
+        let Some(inset) = self.edit_inset else {
+            return self.column_in(bounds, size);
+        };
+        let width = self.column(size);
+        Rectangle {
+            x: if self.rtl {
+                bounds.x + inset
+            } else {
+                bounds.x + bounds.width - inset - width
+            },
+            width,
+            ..bounds
+        }
+    }
+
+    /// The field label's line box for text `size` large: the line
+    /// `combo_box.label(NONE)` states, else [`Self::multiplied`].
+    pub(crate) fn line_box(&self, size: f32) -> f32 {
+        self.text_line.unwrap_or_else(|| self.multiplied(size))
+    }
+
+    /// A list row's line box for text `size` large: the line the rows'
+    /// label states, else [`Self::multiplied`].
+    pub(crate) fn row_line(&self, size: f32) -> f32 {
+        self.list.text_line.unwrap_or_else(|| self.multiplied(size))
+    }
+
+    /// The line box of text `size` large where its style states none:
+    /// `size` times the theme's line height multiplier, rounded up to a
+    /// whole pixel where the theme's fonts measure in whole pixels.
+    fn multiplied(&self, size: f32) -> f32 {
+        let line = size * self.multiplier;
+        if self.whole_pixels { line.ceil() } else { line }
+    }
+
+    /// A list row's height for text `size` large: its line box
+    /// ([`Self::row_line`]) and the row padding above and below.
+    pub(crate) fn row_height(&self, size: f32) -> f32 {
+        self.row_line(size) + self.list.row_padding.top + self.list.row_padding.bottom
+    }
+}
+
+/// Draws the arrow centred in `column` in `paint`'s colour at the opacity
+/// drawn at now, else in `color`, which has it already:
+/// the written mark, else the renderer's chevron glyph at the chevron's
+/// stated size, else `size`.
+pub(crate) fn draw_arrow<Renderer: text::Renderer + svg::Renderer>(
+    renderer: &mut Renderer,
+    look: &DropDownLook,
+    column: Rectangle,
+    paint: MarkPaint,
+    color: Color,
+    size: f32,
+) {
+    let color = paint.over(color);
+    match &look.arrow {
+        Some(arrow) => arrow.draw(renderer, column.center(), color, paint.opacity, column),
+        None => renderer.fill_text(
+            text::Text {
+                content: Renderer::SCROLL_DOWN_ICON.to_string(),
+                bounds: column.size(),
+                size: Pixels(look.arrow_size.unwrap_or(size)),
+                line_height: text::LineHeight::default(),
+                font: Renderer::ICON_FONT,
+                align_x: text::Alignment::Center,
+                align_y: alignment::Vertical::Center,
+                shaping: text::Shaping::Basic,
+                wrapping: text::Wrapping::None,
+            },
+            column.center(),
+            color,
+            column,
+        ),
+    }
+}
+
+/// Where `label` starts in `room`: at its left, or at its right end from
+/// right to left (`rtl`).
+fn text_start<P: text::Paragraph>(room: Rectangle, label: &Label<P>, rtl: bool) -> f32 {
+    if rtl {
+        room.x + room.width - label.paragraph().min_width()
+    } else {
+        room.x
+    }
+}
+
+/// The text of a label or a row on one line, in a box `line` tall.
+pub(crate) fn line_text<Font>(
+    content: &str,
+    size: f32,
+    line: f32,
+    font: Font,
+) -> text::Text<&str, Font> {
+    text::Text {
+        content,
+        bounds: Size::new(f32::INFINITY, line),
+        size: Pixels(size),
+        line_height: text::LineHeight::Absolute(Pixels(line)),
+        font,
+        align_x: text::Alignment::Default,
+        align_y: alignment::Vertical::Top,
+        shaping: text::Shaping::Advanced,
+        wrapping: text::Wrapping::None,
+    }
+}
+
+/// The open list's own state, kept in its widget's.
+pub(crate) struct ListState<P: text::Paragraph> {
+    /// Whether the list is open; one that is not may still be leaving
+    /// ([`Self::appear`]).
+    pub(crate) open: bool,
+    /// The list's opacity on its way in or out.
+    appear: Appear,
+    /// Whether the list was open when the application was last told.
+    pub(crate) reported: bool,
+    /// The scroll area's tree.
+    tree: Tree,
+    /// The rows' labels, shortened to the rows' room.
+    labels: Vec<Label<P>>,
+    /// The widest row's text, measured when the list opens and when its
+    /// texts change.
+    widest: f32,
+    /// The texts [`Self::widest`] was measured over.
+    measured: Vec<String>,
+    /// The current row: the chosen one when the list opens, then the row
+    /// the pointer was last on, moved by keys.
+    pub(crate) current: Cell<Option<usize>>,
+    /// The row the pointer was over at the last draw.
+    pointed: Cell<Option<usize>>,
+    /// The row the left button went down on.
+    pressed: Cell<Option<usize>>,
+    /// The row a press and a release on it took.
+    chosen: Cell<Option<usize>>,
+    /// Whether the current row is to be scrolled into view.
+    reveal: bool,
+    /// The panel's inside in the window, where the rows' corners round.
+    frame: Cell<Rectangle>,
+    /// The rows' scroll translation at the last draw: what moves the
+    /// window's [`Self::frame`] into the rows' own coordinates.
+    scrolled: Cell<Vector>,
+    /// The window's size, all of which the list's layer may draw in.
+    window: Cell<Size>,
+}
+
+impl<P: text::Paragraph> ListState<P> {
+    pub(crate) fn new() -> Self {
+        Self {
+            open: false,
+            appear: Appear::default(),
+            reported: false,
+            tree: Tree::empty(),
+            labels: Vec::new(),
+            widest: 0.0,
+            measured: Vec::new(),
+            current: Cell::new(None),
+            pointed: Cell::new(None),
+            pressed: Cell::new(None),
+            chosen: Cell::new(None),
+            reveal: false,
+            frame: Cell::new(Rectangle::default()),
+            scrolled: Cell::new(Vector::ZERO),
+            window: Cell::new(Size::ZERO),
+        }
+    }
+
+    /// Opens the list on `selected`, scrolled to it, its rows `texts`
+    /// measured in `font` at `size` in line boxes `line` tall.
+    pub(crate) fn open_on(
+        &mut self,
+        selected: Option<usize>,
+        texts: &[String],
+        font: P::Font,
+        size: f32,
+        line: f32,
+    ) {
+        self.open = true;
+        self.current.set(selected);
+        self.pressed.set(None);
+        self.chosen.set(None);
+        self.reveal = true;
+        self.measured.clear();
+        self.measure(texts, font, size, line);
+    }
+
+    /// Measures the widest of `texts`, where they are not the texts
+    /// measured last; and keeps the current row among them.
+    fn measure(&mut self, texts: &[String], font: P::Font, size: f32, line: f32) {
+        if let Some(current) = self.current.get() {
+            self.current
+                .set(texts.len().checked_sub(1).map(|last| current.min(last)));
+        }
+        if self.measured.as_slice() == texts {
+            return;
+        }
+        self.widest = texts
+            .iter()
+            .map(|content| P::with_text(line_text(content, size, line, font)).min_width())
+            .fold(0.0, f32::max);
+        self.measured = texts.to_vec();
+    }
+
+    /// Closes the list, which its next frame sets on its way out.
+    pub(crate) fn close(&mut self) {
+        self.open = false;
+        self.pressed.set(None);
+    }
+
+    /// Runs the list's opacity by `event`, where it is a frame.
+    pub(crate) fn appear<Message>(
+        &mut self,
+        comings: &Comings,
+        event: &Event,
+        shell: &mut Shell<'_, Message>,
+    ) {
+        self.appear.update(self.open, comings, event, shell);
+    }
+
+    /// Whether there is a list to draw: open, or leaving.
+    pub(crate) fn is_shown(&self, comings: &Comings) -> bool {
+        self.appear.is_shown(self.open, comings)
+    }
+}
+
+/// The list's rows, one column of them in its scroll area.
+struct Rows<'b, Renderer: text::Renderer> {
+    labels: &'b mut Vec<Label<Renderer::Paragraph>>,
+    texts: &'b [String],
+    /// What the rows of a colour combo box show.
+    swatches: Swatches<'b>,
+    /// A colour combo box's rows, where the theme states them.
+    colour_rows: Option<&'b SwatchLook>,
+    current: &'b Cell<Option<usize>>,
+    /// The row the pointer was over at the last draw.
+    pointed: &'b Cell<Option<usize>>,
+    pressed: &'b Cell<Option<usize>>,
+    chosen: &'b Cell<Option<usize>>,
+    frame: &'b Cell<Rectangle>,
+    scrolled: &'b Cell<Vector>,
+    look: &'b ListLook,
+    height: f32,
+    line: f32,
+    size: f32,
+    font: Renderer::Font,
+}
+
+impl<Renderer: text::Renderer> Rows<'_, Renderer> {
+    /// The row under `point` of rows laid out at `bounds`.
+    fn row_at(&self, bounds: Rectangle, point: Point) -> Option<usize> {
+        if !bounds.contains(point) || self.height <= 0.0 {
+            return None;
+        }
+        let index = ((point.y - bounds.y) / self.height).floor();
+        (index >= 0.0 && index < self.texts.len() as f32).then_some(index as usize)
+    }
+
+    /// The look of row `index`, the pointer over it or not.
+    fn look(&self, index: usize, under: bool) -> Option<&RowLook> {
+        let current = self.current.get() == Some(index);
+        let pressed = self.pressed.get() == Some(index);
+        match self.colour_rows {
+            Some(colours) => {
+                let pointer = match (under, pressed) {
+                    (false, _) => 0,
+                    (true, false) => 1,
+                    (true, true) => 2,
+                };
+                colours
+                    .rows
+                    .get(usize::from(current))
+                    .and_then(|row| row.get(pointer))
+            }
+            None => self.look.rows.get(match (current, pressed) {
+                (false, _) => 0,
+                (true, false) => 1,
+                (true, true) => 2,
+            }),
+        }
+    }
+}
+
+/// The room between a row's edge and its text: a colour combo box's own
+/// where the theme states it, else the list's.
+fn text_padding(look: &ListLook, colour_rows: Option<&SwatchLook>) -> Padding {
+    colour_rows.map_or(look.row_padding, SwatchLook::text_padding)
+}
+
+impl<Message, Renderer> Widget<Message, Theme, Renderer> for Rows<'_, Renderer>
+where
+    Renderer: text::Renderer,
+{
+    fn size(&self) -> Size<Length> {
+        Size::new(Length::Fill, Length::Shrink)
+    }
+
+    fn layout(
+        &mut self,
+        _tree: &mut Tree,
+        _renderer: &Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        let height = self.height * self.texts.len() as f32;
+        let size = limits.resolve(Length::Fill, Length::Shrink, Size::new(0.0, height));
+        let pad = text_padding(self.look, self.colour_rows);
+        let room = (size.width - pad.left - pad.right).max(0.0);
+        self.labels.resize_with(self.texts.len(), Label::default);
+        for (label, content) in self.labels.iter_mut().zip(self.texts) {
+            let _ = label.update(line_text(content, self.size, self.line, self.font), room);
+        }
+        layout::Node::new(size)
+    }
+
+    fn update(
+        &mut self,
+        _tree: &mut Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        _renderer: &Renderer,
+        _clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        viewport: &Rectangle,
+    ) {
+        let bounds = layout.bounds();
+        let under = cursor
+            .position_over(*viewport)
+            .and_then(|point| self.row_at(bounds, point));
+        if self.colour_rows.is_some() && under != self.pointed.get() {
+            shell.request_redraw();
+        }
+        match event {
+            Event::Mouse(mouse::Event::CursorMoved { .. })
+            | Event::Touch(touch::Event::FingerMoved { .. }) => {
+                if let Some(row) = under
+                    && self.current.get() != Some(row)
+                {
+                    self.current.set(Some(row));
+                    shell.request_redraw();
+                }
+            }
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
+            | Event::Touch(touch::Event::FingerPressed { .. }) => {
+                if let Some(row) = under {
+                    self.current.set(Some(row));
+                    self.pressed.set(Some(row));
+                    shell.request_redraw();
+                    shell.capture_event();
+                }
+            }
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
+            | Event::Touch(touch::Event::FingerLifted { .. }) => {
+                if let Some(row) = self.pressed.take() {
+                    if under == Some(row) {
+                        self.chosen.set(Some(row));
+                    }
+                    shell.request_redraw();
+                    shell.capture_event();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn draw(
+        &self,
+        _tree: &Tree,
+        renderer: &mut Renderer,
+        _theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        let bounds = layout.bounds();
+        let under = cursor
+            .position_over(*viewport)
+            .and_then(|point| self.row_at(bounds, point));
+        self.pointed.set(under);
+        let pad = text_padding(self.look, self.colour_rows);
+        // The rows draw in the scroll area's content coordinates, the
+        // window's moved by its translation.
+        let (frame, scrolled) = (self.frame.get(), self.scrolled.get());
+        let frame = Rectangle {
+            x: frame.x + scrolled.x,
+            y: frame.y + scrolled.y,
+            ..frame
+        };
+        for (index, label) in self.labels.iter().enumerate() {
+            let row = Rectangle {
+                x: bounds.x,
+                y: bounds.y + self.height * index as f32,
+                width: bounds.width,
+                height: self.height,
+            };
+            if row.intersection(viewport).is_none() {
+                continue;
+            }
+            let Some(look) = self.look(index, under == Some(index)) else {
+                continue;
+            };
+            paint_row(
+                renderer,
+                row,
+                *viewport,
+                frame,
+                self.look.inner_radius,
+                look,
+            );
+            let mut color = look.text().map_or(style.text_color, ink);
+            if let Some(colour) = self.swatches.colour(index) {
+                let (inset, radius) = match self.colour_rows {
+                    Some(SwatchLook { swatch, .. }) => {
+                        color = ink(to_color(swatch.text_on(native_theme::Color::new(
+                            colour.r, colour.g, colour.b, colour.a,
+                        ))));
+                        (Edges::all(swatch.row_inset), swatch.radius)
+                    }
+                    None => (Edges::new(pad.top, pad.right, pad.bottom, pad.left), 0.0),
+                };
+                fill_swatch(renderer, row, inset, radius, colour);
+            }
+            if !self.swatches.is_texted(index) {
+                continue;
+            }
+            let room = Rectangle {
+                x: row.x + pad.left,
+                y: row.y,
+                width: (row.width - pad.left - pad.right).max(0.0),
+                height: row.height,
+            };
+            if let Some(clip) = room.intersection(viewport) {
+                renderer.fill_paragraph(
+                    label.paragraph(),
+                    Point::new(
+                        text_start(room, label, self.look.rtl && self.colour_rows.is_none()),
+                        line_top(
+                            self.look.baseline,
+                            row.y + pad.top + self.line / 2.0,
+                            self.line,
+                        ),
+                    ),
+                    color,
+                    clip,
+                );
+            }
+        }
+    }
+
+    fn mouse_interaction(
+        &self,
+        _tree: &Tree,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+        _renderer: &Renderer,
+    ) -> mouse::Interaction {
+        let over = cursor
+            .position_over(*viewport)
+            .and_then(|point| self.row_at(layout.bounds(), point));
+        if over.is_some() {
+            mouse::Interaction::Pointer
+        } else {
+            mouse::Interaction::default()
+        }
+    }
+}
+
+/// Scrolls the first scroll area it meets so that the span from `top` to
+/// `bottom` of its content is in view.
+pub(crate) struct Reveal {
+    pub(crate) top: f32,
+    pub(crate) bottom: f32,
+    pub(crate) done: bool,
+}
+
+impl Operation for Reveal {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
+        if !self.done {
+            operate(self);
+        }
+    }
+
+    fn scrollable(
+        &mut self,
+        _id: Option<&widget::Id>,
+        bounds: Rectangle,
+        _content_bounds: Rectangle,
+        translation: Vector,
+        state: &mut dyn Scrolled,
+    ) {
+        if self.done {
+            return;
+        }
+        self.done = true;
+        let to = if self.top < translation.y {
+            Some(self.top)
+        } else if self.bottom > translation.y + bounds.height {
+            Some(self.bottom - bounds.height)
+        } else {
+            None
+        };
+        if let Some(y) = to {
+            state.scroll_to(AbsoluteOffset {
+                x: None,
+                y: Some(y),
+            });
+        }
+    }
+}
+
+/// Where a list `size` large lies by `field` in a window `window` large:
+/// below the field where it fits, else above where it fits, else on the
+/// side with more room, below on a tie, cut to that room; at the field's
+/// left, moved left to stay in the window, and no wider than it.
+pub(crate) fn place(field: Rectangle, size: Size, window: Size) -> Rectangle {
+    let below = (window.height - (field.y + field.height)).max(0.0);
+    let above = field.y.max(0.0);
+    let (y, height) = if size.height <= below {
+        (field.y + field.height, size.height)
+    } else if size.height <= above {
+        (field.y - size.height, size.height)
+    } else if below >= above {
+        (field.y + field.height, below)
+    } else {
+        (field.y - above, above)
+    };
+    let width = size.width.min(window.width);
+    let x = field.x.min(window.width - width).max(0.0);
+    Rectangle {
+        x,
+        y,
+        width,
+        height,
+    }
+}
+
+/// `bounds` moved by `translation`: a widget's bounds in the window,
+/// where `translation` is the overlay's.
+pub(crate) fn moved(bounds: Rectangle, translation: Vector) -> Rectangle {
+    Rectangle {
+        x: bounds.x + translation.x,
+        y: bounds.y + translation.y,
+        ..bounds
+    }
+}
+
+/// What the list does with a key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ListKeys {
+    /// Up, Down, Home, End and letters move the current row (the
+    /// drop-down's).
+    All,
+    /// Up and Down alone: Home, End and letters are the text field's (the
+    /// editable combo box's).
+    Arrows,
+}
+
+/// The open list, over the window; or one that is leaving, which is drawn,
+/// and takes no event and no pointer.
+pub(crate) struct ListOverlay<'b, T, Message, Renderer: text::Renderer> {
+    element: Element<'b, Message, Theme, Renderer>,
+    tree: &'b mut Tree,
+    look: &'b ListLook,
+    /// The opacity it is drawn at.
+    opacity: f32,
+    /// The field, in the window.
+    field: Rectangle,
+    open: &'b mut bool,
+    reported: &'b mut bool,
+    reveal: &'b mut bool,
+    current: &'b Cell<Option<usize>>,
+    chosen: &'b Cell<Option<usize>>,
+    frame: &'b Cell<Rectangle>,
+    scrolled: &'b Cell<Vector>,
+    window: &'b Cell<Size>,
+    options: &'b [T],
+    texts: &'b [String],
+    on_select: &'b dyn Fn(T) -> Message,
+    /// The message the list's closing sends, where the application asked
+    /// for one.
+    on_close: Option<&'b Message>,
+    /// A row's height.
+    height: f32,
+    /// How many rows the list shows before it scrolls.
+    max_rows: Option<u32>,
+    /// The room between a row's edge and its text.
+    text_padding: Padding,
+    /// The widest row's text.
+    widest: f32,
+    keys: ListKeys,
+    /// Whether the Enter that chose a row passes on to the window.
+    enter_passes: bool,
+    /// The rows whose Enter the list keeps all the same ([`DropDown::asks`]).
+    asks: &'b [bool],
+}
+
+impl<'b, T, Message, Renderer> ListOverlay<'b, T, Message, Renderer>
+where
+    T: Clone,
+    Message: Clone + 'b,
+    Renderer: text::Renderer + 'b,
+{
+    /// The list of `state` under `field` (in the window), its rows `texts`
+    /// of `options` (a row with a colour of `swatches` shown as its box),
+    /// the theme's colour combo box's rows where one has a colour,
+    /// `on_select` of the one taken, `on_close` sent as it closes, drawn in
+    /// `look` with text `size` large in `font`, the Enter on a row `asks`
+    /// marks kept. Texts that changed while the list is open are measured
+    /// again and the current row kept among them.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn new(
+        state: &'b mut ListState<Renderer::Paragraph>,
+        look: &'b DropDownLook,
+        field: Rectangle,
+        options: &'b [T],
+        texts: &'b [String],
+        swatches: Swatches<'b>,
+        on_select: &'b dyn Fn(T) -> Message,
+        on_close: Option<&'b Message>,
+        size: f32,
+        font: Renderer::Font,
+        keys: ListKeys,
+        asks: &'b [bool],
+    ) -> Self {
+        state.measure(texts, font, size, look.row_line(size));
+        let opacity = state.appear.opacity(state.open, &look.list.comings);
+        let ListState {
+            open,
+            appear: _,
+            reported,
+            measured: _,
+            tree,
+            labels,
+            widest,
+            current,
+            pointed,
+            pressed,
+            chosen,
+            reveal,
+            frame,
+            scrolled,
+            window,
+        } = state;
+        let current: &'b Cell<Option<usize>> = current;
+        let chosen: &'b Cell<Option<usize>> = chosen;
+        let frame: &'b Cell<Rectangle> = frame;
+        let scrolled: &'b Cell<Vector> = scrolled;
+        let colour_rows = look.swatch.as_ref().filter(|_| swatches.any());
+        let (height, max_rows) = match colour_rows {
+            Some(SwatchLook { swatch, .. }) => (
+                look.row_line(size) + 2.0 * swatch.row_inset,
+                Some(swatch.max_rows).filter(|rows| *rows > 0),
+            ),
+            None => (look.row_height(size), look.list.max_rows),
+        };
+        let rows = Rows {
+            labels,
+            texts,
+            swatches,
+            colour_rows,
+            pointed,
+            current,
+            pressed,
+            chosen,
+            frame,
+            scrolled,
+            look: &look.list,
+            height,
+            line: look.row_line(size),
+            size,
+            font,
+        };
+        let element: Element<'b, Message, Theme, Renderer> = scroll_with(
+            look.list.scroll.clone(),
+            Scroll::Vertical,
+            Element::new(rows),
+        )
+        .into();
+        tree.diff(element.as_widget());
+        Self {
+            element,
+            tree,
+            look: &look.list,
+            opacity,
+            field,
+            open,
+            reported,
+            reveal,
+            current,
+            chosen,
+            frame,
+            scrolled,
+            window,
+            options,
+            texts,
+            on_select,
+            on_close,
+            height,
+            max_rows,
+            text_padding: text_padding(&look.list, colour_rows),
+            widest: *widest,
+            keys,
+            enter_passes: look.enter_passes,
+            asks,
+        }
+    }
+
+    /// Scrolls the current row into view.
+    fn reveal(&mut self, layout: Layout<'_>, renderer: &Renderer) {
+        let (Some(row), Some(area)) = (self.current.get(), layout.children().next()) else {
+            return;
+        };
+        let top = self.height * row as f32;
+        let mut reveal = Reveal {
+            top,
+            bottom: top + self.height,
+            done: false,
+        };
+        self.element
+            .as_widget_mut()
+            .operate(self.tree, area, renderer, &mut reveal);
+    }
+
+    /// Publishes row `row`'s option and closes.
+    fn take(&mut self, row: usize, shell: &mut Shell<'_, Message>) {
+        if let Some(option) = self.options.get(row) {
+            shell.publish((self.on_select)(option.clone()));
+        }
+        self.close(shell);
+    }
+
+    /// Closes the list and sends `on_close` at once, where the open list was
+    /// told.
+    fn close(&mut self, shell: &mut Shell<'_, Message>) {
+        *self.open = false;
+        if *self.reported {
+            *self.reported = false;
+            if let Some(message) = self.on_close {
+                shell.publish(message.clone());
+            }
+        }
+        shell.invalidate_layout();
+        shell.request_redraw();
+    }
+
+    /// The row `key` (its text `text`) moves the current row to, where it
+    /// is one the open list takes ([`row_for_key`]).
+    fn moved(&self, key: &keyboard::Key, text: Option<&str>) -> Option<usize> {
+        row_for_key(self.texts, self.current.get(), key, text, self.keys, false)
+    }
+}
+
+/// The row of `texts` `key` (its text `text`) moves the row `current` to,
+/// where it is one a list of `keys` takes: Up, Down, with `paging` Page Up
+/// and Page Down as Up and Down (a closed drop-down's, K185), and in
+/// [`ListKeys::All`] Home, End and a letter, to the next row whose label
+/// starts with it; `None` for another key or no rows.
+pub(crate) fn row_for_key(
+    texts: &[String],
+    current: Option<usize>,
+    key: &keyboard::Key,
+    text: Option<&str>,
+    keys: ListKeys,
+    paging: bool,
+) -> Option<usize> {
+    use keyboard::key::Named;
+    {
+        let last = texts.len().checked_sub(1)?;
+        let all = keys == ListKeys::All;
+        match key {
+            keyboard::Key::Named(Named::ArrowDown) => Some(match current {
+                Some(row) => row.saturating_add(1).min(last),
+                None => 0,
+            }),
+            keyboard::Key::Named(Named::PageDown) if paging => Some(match current {
+                Some(row) => row.saturating_add(1).min(last),
+                None => 0,
+            }),
+            keyboard::Key::Named(Named::ArrowUp) => Some(match current {
+                Some(row) => row.saturating_sub(1),
+                None => 0,
+            }),
+            keyboard::Key::Named(Named::PageUp) if paging => Some(match current {
+                Some(row) => row.saturating_sub(1),
+                None => 0,
+            }),
+            keyboard::Key::Named(Named::Home) if all => Some(0),
+            keyboard::Key::Named(Named::End) if all => Some(last),
+            keyboard::Key::Named(_) => None,
+            _ if all => {
+                let letter = text?.chars().next().filter(|c| !c.is_control())?;
+                let lower: String = letter.to_lowercase().collect();
+                let start = match current {
+                    Some(row) => row.saturating_add(1),
+                    None => 0,
+                };
+                let count = texts.len();
+                (0..count)
+                    .filter_map(|step| start.saturating_add(step).checked_rem(count))
+                    .find(|&row| {
+                        texts
+                            .get(row)
+                            .is_some_and(|label| label.to_lowercase().starts_with(&lower))
+                    })
+            }
+            _ => None,
+        }
+    }
+}
+
+impl<'b, T, Message, Renderer> overlay::Overlay<Message, Theme, Renderer>
+    for ListOverlay<'b, T, Message, Renderer>
+where
+    T: Clone,
+    Message: Clone + 'b,
+    Renderer: text::Renderer + 'b,
+{
+    fn layout(&mut self, renderer: &Renderer, bounds: Size) -> layout::Node {
+        self.window.set(bounds);
+        let pad = self.look.padding;
+        let row_pad = self.text_padding;
+        let [top, right, bottom, left] = self.look.room;
+        let room = Rectangle {
+            x: self.field.x + left,
+            y: self.field.y - bottom,
+            width: (self.field.width - left - right).max(0.0),
+            height: self.field.height + top + bottom,
+        };
+        let width = if self.look.field_wide {
+            room.width
+        } else {
+            (self.widest + row_pad.left + row_pad.right + pad.left + pad.right).max(room.width)
+        };
+        let rows = match self.max_rows {
+            Some(max) => self.texts.len().min(max as usize),
+            None => self.texts.len(),
+        };
+        let height = self.height * rows as f32 + pad.top + pad.bottom;
+        let panel = place(room, Size::new(width, height), bounds);
+        let inner = Size::new(
+            (panel.width - pad.left - pad.right).max(0.0),
+            (panel.height - pad.top - pad.bottom).max(0.0),
+        );
+        let area = self.element.as_widget_mut().layout(
+            self.tree,
+            renderer,
+            &layout::Limits::new(Size::ZERO, inner),
+        );
+        let node = layout::Node::with_children(
+            panel.size(),
+            vec![area.move_to(Point::new(pad.left, pad.top))],
+        )
+        .move_to(panel.position());
+        let line = self.look.line;
+        self.frame.set(Rectangle {
+            x: panel.x + line,
+            y: panel.y + line,
+            width: (panel.width - 2.0 * line).max(0.0),
+            height: (panel.height - 2.0 * line).max(0.0),
+        });
+        if *self.reveal {
+            *self.reveal = false;
+            self.reveal(Layout::new(&node), renderer);
+        }
+        node
+    }
+
+    fn draw(
+        &self,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+    ) {
+        let bounds = layout.bounds();
+        if let Some(offset) = super::scroll::offset_of(self.tree) {
+            self.scrolled.set(offset);
+        }
+        let cursor = if *self.open {
+            cursor
+        } else {
+            mouse::Cursor::Unavailable
+        };
+        // A layer of its own: the texts of a leaving list lie under an open
+        // one's panel.
+        let window = Rectangle::with_size(self.window.get());
+        renderer.with_layer(window, |renderer| {
+            with_opacity(self.opacity, || {
+                paint_part(renderer, bounds, &self.look.panel);
+                if let Some(area) = layout.children().next() {
+                    let style = renderer::Style {
+                        text_color: ink(style.text_color),
+                    };
+                    self.element
+                        .as_widget()
+                        .draw(self.tree, renderer, theme, &style, area, cursor, &bounds);
+                }
+            });
+        });
+    }
+
+    fn index(&self) -> f32 {
+        overlay_index(*self.open)
+    }
+
+    fn operate(&mut self, layout: Layout<'_>, renderer: &Renderer, operation: &mut dyn Operation) {
+        if let Some(area) = layout.children().next().filter(|_| *self.open) {
+            self.element
+                .as_widget_mut()
+                .operate(self.tree, area, renderer, operation);
+        }
+    }
+
+    fn update(
+        &mut self,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+    ) {
+        use keyboard::key::Named;
+        if !*self.open {
+            return;
+        }
+        let bounds = layout.bounds();
+        if let Event::Keyboard(keyboard::Event::KeyPressed {
+            key, text, repeat, ..
+        }) = event
+        {
+            let handled = match key {
+                // Enter and Return choose the current row and close. Where
+                // the theme says so they still reach the window, as Qt's
+                // popup passes them on to its combo box's parent (K185),
+                // but for a row that asks the application for something:
+                // what that opens has to find the window as it was. One
+                // that chose no row is the list's.
+                keyboard::Key::Named(Named::Enter) => {
+                    if !repeat && let Some(row) = self.current.get() {
+                        self.take(row, shell);
+                        if self.enter_passes && self.asks.get(row) != Some(&true) {
+                            return;
+                        }
+                    }
+                    true
+                }
+                keyboard::Key::Named(Named::Escape) => {
+                    if !repeat {
+                        self.close(shell);
+                    }
+                    true
+                }
+                _ => match self.moved(key, text.as_deref()) {
+                    Some(row) => {
+                        if !repeat {
+                            self.current.set(Some(row));
+                            self.reveal(layout, renderer);
+                            shell.request_redraw();
+                        }
+                        true
+                    }
+                    None => false,
+                },
+            };
+            if handled {
+                shell.capture_event();
+                return;
+            }
+        }
+        if let Some(area) = layout.children().next() {
+            self.element.as_widget_mut().update(
+                self.tree, event, area, cursor, renderer, clipboard, shell, &bounds,
+            );
+        }
+        if let Some(row) = self.chosen.take() {
+            self.take(row, shell);
+            shell.capture_event();
+            return;
+        }
+        match event {
+            Event::Mouse(mouse::Event::ButtonPressed(_))
+            | Event::Touch(touch::Event::FingerPressed { .. })
+                if !cursor.is_over(bounds) =>
+            {
+                self.close(shell);
+                // A press on the field closes the list and opens nothing.
+                if cursor.is_over(self.field) {
+                    shell.capture_event();
+                }
+            }
+            Event::Window(window::Event::Unfocused) => self.close(shell),
+            _ => {}
+        }
+    }
+
+    fn mouse_interaction(
+        &self,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+    ) -> mouse::Interaction {
+        let bounds = layout.bounds();
+        match layout.children().next().filter(|_| *self.open) {
+            Some(area) => self
+                .element
+                .as_widget()
+                .mouse_interaction(self.tree, area, cursor, &bounds, renderer),
+            None => mouse::Interaction::default(),
+        }
+    }
+}
+
+/// The drop-down's own state.
+struct State<P: text::Paragraph> {
+    /// The left button went down on the field and is held.
+    pressed: bool,
+    focus: Focus,
+    /// The field's label: the chosen option's, or the placeholder.
+    label: Label<P>,
+    /// Each option's text and the placeholder, shaped to measure the
+    /// field's width.
+    measured: Vec<paragraph::Plain<P>>,
+    /// Each of [`Self::measured`]'s widths as Qt gives a text
+    /// ([`bounding::text_width`]), `None` inside where it cannot be read
+    /// so; measured once where the theme states `combo_box.text_end_room`,
+    /// and again as its paragraph changes.
+    widths: Vec<Option<Option<f32>>>,
+    /// The scale [`Self::widths`] were measured at: the one a
+    /// [`crate::widgets::window_scale`] round the drop-down states while it
+    /// lays it out ([`crate::scale::current`]), 1 without one.
+    measured_at: Option<f32>,
+    /// The state the field was last drawn in: open, pointer, focus.
+    drawn: Option<(bool, usize, usize)>,
+    list: ListState<P>,
+}
+
+impl<P: text::Paragraph> State<P> {
+    fn new() -> Self {
+        Self {
+            pressed: false,
+            focus: Focus::default(),
+            label: Label::default(),
+            measured: Vec::new(),
+            widths: Vec::new(),
+            measured_at: None,
+            drawn: None,
+            list: ListState::new(),
+        }
+    }
+
+    /// The focus's index into [`FOCUS`].
+    fn focus_index(&self) -> usize {
+        let f = self.focus;
+        match (f.field && f.window, f.by_key) {
+            (false, _) => 0,
+            (true, false) => 1,
+            (true, true) => 2,
+        }
+    }
+}
+
+/// A drop-down in the theme's look: a combo box that is a button, which
+/// opens a list of `options` to choose one from.
+///
+/// The field is `combo_box.field` with `combo_box.label` in each state (at
+/// rest, hovered, pressed, open, focused, disabled), drawn by the crate's
+/// part painter with the shadows the state has, the label shortened with
+/// "…" where it is longer than the room before the arrow's column
+/// (`combo_box.arrow_area_width`); the arrow is `marks.arrow` at
+/// `combo_box.chevron`'s size and stroke, in its colour of the state,
+/// centred in the column, else iced's chevron glyph. From right to left the
+/// arrow stands at the left, the label and the rows' texts at the right.
+/// The field stands `combo_box.field(NONE).margin` inside the drop-down's
+/// box, none where unstated, as Breeze draws a plain `QComboBox`'s frame 1
+/// inside its widget (kde-more.md K250, K254); the whole box takes the
+/// pointer. It takes the focus as
+/// iced's widgets do, draws the theme's ring while it holds it, and opens
+/// on a press, Space, Alt+Down and F4, as Qt's combo box that is not
+/// editable does. Closed, Up, Down, Page Up, Page Down, Home, End and a
+/// letter choose another option without opening the list; Enter and Return
+/// pass on to the window.
+///
+/// The list is `combo_box.list`'s panel, its rows `combo_box.item` (the
+/// list's highlight and row where the item states nothing), their text at
+/// `combo_box.row_padding` from the row's outer edge, scrolling past
+/// `combo_box.max_rows` rows, as wide as the field; where the theme states
+/// no list, the menu's panel and items, as wide as the widest row. It opens
+/// below the field where it fits, else above, else on the side with more
+/// room; the pointer, Up, Down, Home, End and a letter move the current
+/// row, Enter, Return or a click takes it (Enter and Return still pass on
+/// to the window where `combo_box.list_enter_reaches_parent` is true, but
+/// for a row of [`Self::asks`]), Space does nothing, Escape and a press
+/// elsewhere close the list.
+///
+/// Requires the `widgets` feature (on by default) and a renderer that draws
+/// text and svgs.
+pub struct DropDown<'a, T, Message, Renderer>
+where
+    Renderer: text::Renderer,
+{
+    options: &'a [T],
+    texts: Vec<String>,
+    selected: Option<usize>,
+    on_select: Box<dyn Fn(T) -> Message + 'a>,
+    placeholder: String,
+    width: Length,
+    enabled: bool,
+    id: Option<widget::Id>,
+    font: Option<Renderer::Font>,
+    backdrop: Option<Color>,
+    on_open: Option<Message>,
+    on_close: Option<Message>,
+    /// Each option's colour, where the drop-down is a colour combo box.
+    swatches: Vec<Option<Color>>,
+    /// Whether each option's text stands over its colour.
+    texted: Vec<bool>,
+    /// Whether each option asks the application for something.
+    asking: Vec<bool>,
+    /// The colour the field shows while no option is selected.
+    color: Option<Color>,
+    look: Box<DropDownLook>,
+}
+
+impl<'a, T, Message, Renderer> DropDown<'a, T, Message, Renderer>
+where
+    T: ToString + PartialEq + Clone,
+    Renderer: text::Renderer + svg::Renderer,
+{
+    /// A drop-down of the theme `r` over `options`, showing `selected`,
+    /// sending `on_select` of the option taken.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Unmapped`] where the theme states the field, its ring, the
+    /// list's panel, its rows or its scroll bars in a form iced cannot
+    /// draw, or fades a disabled combo box and states no
+    /// `colors.window.background` to fade it over; and where it states a
+    /// `combo_box.text_end_room` that is not finite or is narrower than the
+    /// field's trailing padding and the arrow's column, which would lay the
+    /// widest option under the arrow (than the padding alone where the
+    /// column waits for the renderer's text size: the theme states neither
+    /// the column, the arrow's nor the label's size).
+    pub fn new(
+        r: &ResolvedTheme,
+        options: &'a [T],
+        selected: Option<&T>,
+        on_select: impl Fn(T) -> Message + 'a,
+    ) -> Mapped<Self> {
+        let mut look = Box::new(drop_down_look(r)?);
+        look.margin = field_margin(r)?;
+        if look.fade.is_some_and(|(_, window)| window.is_none()) {
+            return Err(crate::Unmapped("colors.window.background"));
+        }
+        room_after_text(&look)?;
+        Ok(Self {
+            options,
+            texts: options.iter().map(ToString::to_string).collect(),
+            selected: selected.and_then(|chosen| options.iter().position(|o| o == chosen)),
+            on_select: Box::new(on_select),
+            placeholder: String::new(),
+            width: Length::Shrink,
+            enabled: true,
+            id: None,
+            font: None,
+            backdrop: None,
+            on_open: None,
+            on_close: None,
+            swatches: Vec::new(),
+            texted: Vec::new(),
+            asking: Vec::new(),
+            color: None,
+            look,
+        })
+    }
+
+    /// Makes it a colour combo box (KDE's `KColorCombo`): an option that
+    /// `colour` gives a colour is shown as a box of it, in the field in
+    /// place of its label and in its row of the list in place of its text.
+    /// The box is `combo_box.swatch`'s: in the field the label's room moved
+    /// in by `field_inset`, in a row `row_inset` from the row's edge on
+    /// every side, the row as high as the text's line and twice that, the
+    /// corners `radius`.
+    ///
+    /// Its rows, a text's too, are then a list's: `list.highlight` under the
+    /// box, `highlight_margin` inside the row, for the current row, the row
+    /// under the pointer and both, with `list.item_label`'s colour; an
+    /// option with no colour shows its text `row_inset` and `text_inset`
+    /// from the row's left and top, in both reading directions; the list
+    /// shows `max_rows` rows.
+    ///
+    /// Where the theme states no swatch, the box fills the label's room and
+    /// the row's content room, square, and the rows are another drop-down's.
+    #[must_use]
+    pub fn swatches(mut self, colour: impl Fn(&T) -> Option<Color>) -> Self {
+        self.swatches = self.options.iter().map(colour).collect();
+        self
+    }
+
+    /// The options whose text their rows show over the colour's box as well:
+    /// a "Custom…" row, which opens the application's own colour dialog and
+    /// then has the colour chosen there. The text is black or white as
+    /// `combo_box.swatch`'s `text_on` gives it for the colour, the row's own
+    /// where the theme states no swatch.
+    #[must_use]
+    pub fn swatch_texts(mut self, over: impl Fn(&T) -> bool) -> Self {
+        self.texted = self.options.iter().map(over).collect();
+        self
+    }
+
+    /// The options that ask the application for something, as a "Custom…" row
+    /// opens its colour dialog ([`Self::swatch_texts`] marks only how such a
+    /// row looks): the Enter that takes one in the open list never passes on
+    /// to the window, so it doesn't accept the dialog the drop-down stands
+    /// in.
+    #[must_use]
+    pub fn asks(mut self, asks: impl Fn(&T) -> bool) -> Self {
+        self.asking = self.options.iter().map(asks).collect();
+        self
+    }
+
+    /// The colour the field of a colour combo box shows while no option is
+    /// selected: one that is in no row.
+    #[must_use]
+    pub fn swatch_shown(mut self, color: Option<Color>) -> Self {
+        self.color = color;
+        self
+    }
+
+    /// The message sent when the list opens, as iced's
+    /// `PickList::on_open`.
+    #[must_use]
+    pub fn on_open(mut self, message: Message) -> Self {
+        self.on_open = Some(message);
+        self
+    }
+
+    /// The message sent when the list closes, however it closes: by a row
+    /// taken, Escape, a press elsewhere or the focus lost.
+    #[must_use]
+    pub fn on_close(mut self, message: Message) -> Self {
+        self.on_close = Some(message);
+        self
+    }
+
+    /// The text shown while nothing is chosen, in
+    /// `input.placeholder(NONE)`'s colour.
+    #[must_use]
+    pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
+        self.placeholder = placeholder.into();
+        self
+    }
+
+    /// The field's width; where unset, its leading padding, the widest
+    /// option or placeholder as Qt measures a text (K251, its glyphs' boxes
+    /// in whole pixels on a pen in 1/64 px, read from the font; their
+    /// advance where it cannot be read so: a renderer whose paragraph is
+    /// not iced's own, a fallback face, right-to-left text; with no
+    /// options, at least 7 times the advance of "x" in whole pixels) and
+    /// `combo_box.text_end_room` (K250), and where the theme states no such
+    /// room, as iced's `PickList`: the widest option, the padding and the
+    /// arrow's column.
+    #[must_use]
+    pub fn width(mut self, width: impl Into<Length>) -> Self {
+        self.width = width.into();
+        self
+    }
+
+    /// Whether the drop-down takes the pointer and the keys; a disabled one
+    /// is drawn `combo_box.field(DISABLED)`, opens nothing and is no Tab
+    /// stop.
+    #[must_use]
+    pub fn enabled(mut self, enabled: bool) -> Self {
+        self.enabled = enabled;
+        self
+    }
+
+    /// The id by which iced's focus operations find it.
+    #[must_use]
+    pub fn id(mut self, id: impl Into<widget::Id>) -> Self {
+        self.id = Some(id.into());
+        self
+    }
+
+    /// The text's font; the renderer's default where unset.
+    #[must_use]
+    pub fn font(mut self, font: Renderer::Font) -> Self {
+        self.font = Some(font);
+        self
+    }
+
+    /// The opaque colour under the drop-down, over which a disabled one is
+    /// faded where `combo_box.disabled_opacity` is below 1; the window's,
+    /// `colors.window.background`, where unset.
+    #[must_use]
+    pub fn backdrop(mut self, color: Color) -> Self {
+        self.backdrop = Some(color);
+        self
+    }
+}
+
+impl<T, Message, Renderer> DropDown<'_, T, Message, Renderer>
+where
+    Renderer: text::Renderer,
+{
+    fn size(&self, renderer: &Renderer) -> f32 {
+        match self.look.text_size {
+            Some(size) => size,
+            None => renderer.default_size().0,
+        }
+    }
+
+    fn row_size(&self, renderer: &Renderer) -> f32 {
+        match self.look.list.text_size {
+            Some(size) => size,
+            None => renderer.default_size().0,
+        }
+    }
+
+    fn font_of(&self, renderer: &Renderer) -> Renderer::Font {
+        self.font.unwrap_or_else(|| renderer.default_font())
+    }
+
+    /// The pointer's index into [`POINTER`].
+    fn pointer(&self, state: &State<Renderer::Paragraph>, over: bool) -> usize {
+        match (state.pressed, over) {
+            (true, _) => 2,
+            (false, true) => 1,
+            (false, false) => 0,
+        }
+    }
+
+    fn open(&self, state: &mut State<Renderer::Paragraph>, renderer: &Renderer) {
+        let size = self.row_size(renderer);
+        let line = self.look.row_line(size);
+        state.list.open_on(
+            self.selected,
+            &self.texts,
+            self.font_of(renderer),
+            size,
+            line,
+        );
+    }
+}
+
+impl<T, Message, Renderer> Widget<Message, Theme, Renderer> for DropDown<'_, T, Message, Renderer>
+where
+    T: Clone,
+    Message: Clone,
+    Renderer: text::Renderer + svg::Renderer,
+{
+    fn tag(&self) -> tree::Tag {
+        tree::Tag::of::<State<Renderer::Paragraph>>()
+    }
+
+    fn state(&self) -> tree::State {
+        tree::State::new(State::<Renderer::Paragraph>::new())
+    }
+
+    fn size(&self) -> Size<Length> {
+        Size::new(self.width, Length::Shrink)
+    }
+
+    fn layout(
+        &mut self,
+        tree: &mut Tree,
+        renderer: &Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        let size = self.size(renderer);
+        let line = self.look.line_box(size);
+        let font = self.font_of(renderer);
+        let pad = self.look.padding;
+        let column = self.look.column(size);
+        let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree) else {
+            return layout::Node::new(Size::ZERO);
+        };
+        let contents = self
+            .texts
+            .iter()
+            .map(String::as_str)
+            .chain(std::iter::once(self.placeholder.as_str()));
+        let count = self.texts.len().saturating_add(1);
+        state.measured.resize_with(count, paragraph::Plain::default);
+        state.widths.resize(count, None);
+        // Qt measures a text at the scale it is drawn at (K251).
+        let scale = crate::scale::current();
+        if state.measured_at != Some(scale) {
+            state.widths.fill(None);
+            state.measured_at = Some(scale);
+        }
+        let mut widest: f32 = 0.0;
+        // K250's widest text, each as Qt measures it (K251), else its
+        // advance.
+        let mut widest_qt: f32 = 0.0;
+        let texts = state.measured.iter_mut().zip(state.widths.iter_mut());
+        for ((plain, qt), content) in texts.zip(contents) {
+            if plain.update(line_text(content, size, line, font)) {
+                *qt = None;
+            }
+            if self.look.text_end_room.is_some() && qt.is_none() {
+                *qt = Some(bounding::text_width(plain.raw(), scale));
+            }
+            widest = widest.max(plain.min_width());
+            widest_qt = widest_qt.max(qt.flatten().unwrap_or_else(|| plain.min_width()));
+        }
+        let [min_width, min_height] = self.look.min;
+        let leading = if self.look.rtl { pad.right } else { pad.left };
+        let width = match self.look.text_end_room {
+            Some(room) if self.texts.is_empty() => {
+                // Qt's text of no rows: 7 times the advance of "x", in
+                // whole pixels as `QFontMetrics` gives it (K250).
+                let x = <Renderer::Paragraph as text::Paragraph>::with_text(line_text(
+                    "x", size, line, font,
+                ));
+                let x = text::Paragraph::min_width(&x);
+                leading + widest_qt.max(7.0 * x.round()) + room
+            }
+            Some(room) => leading + widest_qt + room,
+            None => widest + pad.left + pad.right + column,
+        };
+        let mut intrinsic = Size::new(width, line + pad.top + pad.bottom);
+        if let Some(width) = min_width {
+            intrinsic.width = intrinsic.width.max(width);
+        }
+        if let Some(height) = min_height {
+            intrinsic.height = intrinsic.height.max(height);
+        }
+        let margin = self.look.margin;
+        let intrinsic = Size::new(intrinsic.width + margin.x(), intrinsic.height + margin.y());
+        let bounds = limits.resolve(self.width, Length::Shrink, intrinsic);
+        let room = (bounds.width - margin.x() - pad.left - pad.right - column).max(0.0);
+        let shown = match self.selected.and_then(|i| self.texts.get(i)) {
+            Some(text) => text.as_str(),
+            None => self.placeholder.as_str(),
+        };
+        let _ = state.label.update(line_text(shown, size, line, font), room);
+        layout::Node::new(bounds)
+    }
+
+    fn operate(
+        &mut self,
+        tree: &mut Tree,
+        layout: Layout<'_>,
+        _renderer: &Renderer,
+        operation: &mut dyn Operation,
+    ) {
+        if self.enabled
+            && let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree)
+        {
+            operation.focusable(self.id.as_ref(), layout.bounds(), &mut state.focus);
+        }
+    }
+
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        _clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        _viewport: &Rectangle,
+    ) {
+        use keyboard::key::Named;
+        let bounds = layout.bounds();
+        let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree) else {
+            return;
+        };
+        if let Some(key) = key_or_pointer(event) {
+            state.focus.key_last = key;
+        }
+        match event {
+            Event::Window(window::Event::Focused) => state.focus.window = true,
+            Event::Window(window::Event::Unfocused) => state.focus.window = false,
+            _ => {}
+        }
+        if !self.enabled {
+            state.focus.unfocus();
+            state.pressed = false;
+            if state.list.open {
+                state.list.close();
+                shell.invalidate_layout();
+                shell.request_redraw();
+            }
+        }
+        let over = cursor.is_over(bounds);
+        match event {
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
+            | Event::Touch(touch::Event::FingerPressed { .. }) => {
+                if !over {
+                    state.focus.unfocus();
+                } else if self.enabled && !shell.is_event_captured() {
+                    state.focus.focus();
+                    state.pressed = true;
+                    if state.list.open {
+                        state.list.close();
+                    } else {
+                        self.open(state, renderer);
+                    }
+                    shell.invalidate_layout();
+                    shell.capture_event();
+                }
+            }
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
+            | Event::Touch(touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. }) => {
+                state.pressed = false;
+            }
+            // Closed, as Qt's combo box that is not editable (K185): Space,
+            // Alt+Down and F4 open the list; Up, Down, Page Up, Page Down,
+            // Home, End and a letter choose another option without opening
+            // it; Enter and Return do nothing and pass on.
+            Event::Keyboard(keyboard::Event::KeyPressed {
+                key,
+                modifiers,
+                text,
+                repeat,
+                ..
+            }) if self.enabled
+                && state.focus.field
+                && !state.list.open
+                && !shell.is_event_captured() =>
+            {
+                let opens = matches!(key, keyboard::Key::Named(Named::Space | Named::F4))
+                    || (modifiers.alt() && *key == keyboard::Key::Named(Named::ArrowDown));
+                if opens {
+                    if !repeat {
+                        self.open(state, renderer);
+                        shell.invalidate_layout();
+                    }
+                    shell.capture_event();
+                } else if (!modifiers.alt() || *key == keyboard::Key::Named(Named::ArrowUp))
+                    && let Some(row) = row_for_key(
+                        &self.texts,
+                        self.selected,
+                        key,
+                        text.as_deref(),
+                        ListKeys::All,
+                        true,
+                    )
+                {
+                    // A held key moves on every repeat, as Qt's does.
+                    if self.selected != Some(row)
+                        && let Some(option) = self.options.get(row)
+                    {
+                        shell.publish((self.on_select)(option.clone()));
+                    }
+                    shell.capture_event();
+                }
+            }
+            _ => {}
+        }
+        if state.list.open && !state.focus.field {
+            state.list.close();
+            shell.invalidate_layout();
+        }
+        state.list.appear(&self.look.list.comings, event, shell);
+        if state.list.open != state.list.reported {
+            state.list.reported = state.list.open;
+            let message = if state.list.reported {
+                &self.on_open
+            } else {
+                &self.on_close
+            };
+            if let Some(message) = message {
+                shell.publish(message.clone());
+            }
+        }
+        let drawn = (
+            state.list.open,
+            self.pointer(state, over),
+            state.focus_index(),
+        );
+        if let Event::Window(window::Event::RedrawRequested(_)) = event {
+            state.drawn = Some(drawn);
+        } else if state.drawn.is_some_and(|last| last != drawn) {
+            shell.request_redraw();
+        }
+    }
+
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut Renderer,
+        _theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        _viewport: &Rectangle,
+    ) {
+        let Some(state) = state_of::<State<Renderer::Paragraph>>(tree) else {
+            return;
+        };
+        let pointer = self.pointer(state, cursor.is_over(layout.bounds()));
+        let bounds = field_in(layout.bounds(), self.look.margin);
+        let focus = if self.enabled { state.focus_index() } else { 0 };
+        let Some(look) =
+            self.look
+                .field(self.enabled, state.list.open, pointer, focus, self.backdrop)
+        else {
+            return;
+        };
+        paint_part(renderer, bounds, &look.field);
+        let size = self.size(renderer);
+        let line = self.look.line_box(size);
+        let pad = self.look.padding;
+        let column = self.look.column_in(bounds, size);
+        let chosen = self.selected.is_some_and(|i| i < self.texts.len());
+        let text = match (chosen, look.label, self.look.placeholder) {
+            (true, Some(color), _) | (false, _, Some(color)) => ink(color),
+            _ => style.text_color,
+        };
+        let (from, to) = if self.look.rtl {
+            (column.x + column.width, bounds.x + bounds.width - pad.right)
+        } else {
+            (bounds.x + pad.left, column.x)
+        };
+        let room = Rectangle {
+            x: from,
+            width: (to - from).max(0.0),
+            ..bounds
+        };
+        let colour = match self.selected {
+            Some(i) => self.swatches.get(i).copied().flatten(),
+            None => self.color,
+        };
+        if let Some(colour) = colour {
+            let label_room = Rectangle {
+                y: bounds.y + pad.top,
+                height: (bounds.height - pad.top - pad.bottom).max(0.0),
+                ..room
+            };
+            let (inset, radius) = match &self.look.swatch {
+                Some(SwatchLook { swatch, .. }) => (swatch.field_inset, swatch.radius),
+                None => (Edges::ZERO, 0.0),
+            };
+            fill_swatch(renderer, label_room, inset, radius, colour);
+        } else {
+            renderer.fill_paragraph(
+                state.label.paragraph(),
+                Point::new(
+                    text_start(room, &state.label, self.look.rtl),
+                    line_top(self.look.baseline, bounds.center_y(), line),
+                ),
+                text,
+                room,
+            );
+        }
+        let label = match look.label {
+            Some(color) => ink(color),
+            None => style.text_color,
+        };
+        draw_arrow(renderer, &self.look, column, look.arrow, label, size);
+        let focus = Focus {
+            field: state.focus.field && self.enabled,
+            ..state.focus
+        };
+        let (ring, key_ring) = self.look.rings;
+        if let Some(ring) = focus.shown(ring, key_ring) {
+            for (quad, background) in [ring.quad(bounds), ring.inner_quad(bounds)]
+                .into_iter()
+                .flatten()
+            {
+                renderer.fill_quad(quad, background);
+            }
+        }
+    }
+
+    fn mouse_interaction(
+        &self,
+        _tree: &Tree,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        _viewport: &Rectangle,
+        _renderer: &Renderer,
+    ) -> mouse::Interaction {
+        if self.enabled && cursor.is_over(layout.bounds()) {
+            mouse::Interaction::Pointer
+        } else {
+            mouse::Interaction::default()
+        }
+    }
+
+    fn overlay<'b>(
+        &'b mut self,
+        tree: &'b mut Tree,
+        layout: Layout<'b>,
+        renderer: &Renderer,
+        _viewport: &Rectangle,
+        translation: Vector,
+    ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
+        let size = self.row_size(renderer);
+        let font = self.font_of(renderer);
+        let state = state_mut::<State<Renderer::Paragraph>>(tree)?;
+        if !self.enabled && state.list.open {
+            state.list.close();
+        }
+        if !state.list.is_shown(&self.look.list.comings) {
+            return None;
+        }
+        let list = ListOverlay::new(
+            &mut state.list,
+            &self.look,
+            moved(field_in(layout.bounds(), self.look.margin), translation),
+            self.options,
+            &self.texts,
+            Swatches {
+                colours: &self.swatches,
+                texted: &self.texted,
+            },
+            &*self.on_select,
+            self.on_close.as_ref(),
+            size,
+            font,
+            ListKeys::All,
+            &self.asking,
+        );
+        Some(overlay::Element::new(Box::new(list)))
+    }
+}
+
+impl<'a, T, Message, Renderer> From<DropDown<'a, T, Message, Renderer>>
+    for Element<'a, Message, Theme, Renderer>
+where
+    T: Clone + 'a,
+    Message: Clone + 'a,
+    Renderer: text::Renderer + svg::Renderer + 'a,
+{
+    fn from(drop_down: DropDown<'a, T, Message, Renderer>) -> Self {
+        Element::new(drop_down)
+    }
+}

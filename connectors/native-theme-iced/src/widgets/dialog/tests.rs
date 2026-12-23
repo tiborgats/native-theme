@@ -1,0 +1,2115 @@
+use iced::advanced::renderer::Headless as _;
+use iced_core::Renderer as _;
+use iced_core::keyboard::key::Named;
+use iced_core::time::{Duration, Instant};
+use iced_core::widget::operation::{self, Focusable, TextInput, focusable};
+use iced_core::{InputMethod, clipboard, window};
+use iced_test::runtime::user_interface::{Cache, State as UiState, UserInterface};
+use iced_widget::{column, container, text};
+use native_theme::{MotionPreference, Preset, Theme as Model, ThemeContext, Timing};
+
+use super::*;
+use crate::widgets::drop_down::tests::{held_key, key_event};
+use crate::widgets::text_field::tests::{TestResult, assert_between, kde, renderer};
+use crate::widgets::{ButtonKind, DropDown, TextArea, TextField};
+
+type View<'a> = Element<'a, Msg, Theme, iced::Renderer>;
+
+#[derive(Clone, Debug, PartialEq)]
+enum Msg {
+    /// The window's button.
+    Opener,
+    Ok,
+    Cancel,
+    Away,
+    /// A button in the content.
+    Inner,
+    Typed(String),
+    Submitted,
+    Picked(String),
+    /// An edit, move or scroll in the text area.
+    Edited,
+    /// A number the number field sent.
+    Number(i32),
+}
+
+/// The application: what its view shows and what it was sent.
+struct App {
+    r: ResolvedTheme,
+    open: bool,
+    /// Whether the dialog stays when it is answered.
+    stays: bool,
+    id: &'static str,
+    title: &'static str,
+    typed: String,
+    content: Content,
+    /// The text area's text.
+    area: iced_widget::text_editor::Content<iced::Renderer>,
+    /// Whether the window still has its button.
+    opener: bool,
+    size: Size,
+    log: Vec<Msg>,
+    /// The number field's number.
+    number: i32,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Content {
+    /// Room of a size.
+    Box(f32, f32),
+    /// A text field and a button.
+    Form,
+    /// A drop-down.
+    List,
+    /// A text area.
+    Area,
+    /// A [`crate::widgets::NumberField`] of 0 to 100.
+    Number,
+    /// iced_aw's number input of 0 to 100 in [`crate::widgets::number_arrows`].
+    #[cfg(feature = "iced_aw")]
+    AwNumber,
+}
+
+impl App {
+    fn new(r: ResolvedTheme, content: Content) -> Self {
+        Self {
+            r,
+            open: true,
+            stays: false,
+            id: "dialog",
+            title: "Title",
+            typed: String::new(),
+            content,
+            area: iced_widget::text_editor::Content::with_text("hello world\nsecond line"),
+            opener: true,
+            size: Size::new(400.0, 300.0),
+            log: Vec::new(),
+            number: 5,
+        }
+    }
+
+    fn take(&mut self, message: Msg) {
+        match &message {
+            Msg::Opener => self.open = true,
+            Msg::Ok | Msg::Cancel | Msg::Away => self.open = self.stays,
+            Msg::Typed(text) => self.typed.clone_from(text),
+            Msg::Number(number) => self.number = *number,
+            Msg::Inner | Msg::Submitted | Msg::Picked(_) | Msg::Edited => {}
+        }
+        self.log.push(message);
+    }
+
+    /// The window: a button and a field at its top left corner.
+    fn window(&self) -> Mapped<View<'_>> {
+        let r = &self.r;
+        let other = TextField::new(r, "", "")?
+            .width(90.0)
+            .on_input(Msg::Typed)
+            .id("window-field");
+        let mut all = column![];
+        if self.opener {
+            let opener = Button::new(r, ButtonKind::Plain, text("Open"))?
+                .on_press_maybe(Some(Msg::Opener))
+                .id("opener");
+            all = all.push(opener);
+        }
+        Ok(container(all.push(other))
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .into())
+    }
+
+    fn body(&self) -> Mapped<View<'_>> {
+        let r = &self.r;
+        Ok(match self.content {
+            Content::Box(width, height) => Space::new().width(width).height(height).into(),
+            Content::Form => {
+                let field = TextField::new(r, "", &self.typed)?
+                    .width(120.0)
+                    .on_input(Msg::Typed)
+                    .id("field");
+                let inner = Button::new(r, ButtonKind::Plain, text("Inner"))?
+                    .on_press_maybe(Some(Msg::Inner))
+                    .id("inner");
+                column![field, inner].into()
+            }
+            Content::List => {
+                const OPTIONS: [&str; 3] = ["one", "two", "three"];
+                static SHOWN: &str = "one";
+                DropDown::new(r, &OPTIONS[..], Some(&SHOWN), |one: &str| {
+                    Msg::Picked(one.to_owned())
+                })?
+                .width(120.0)
+                .id("list")
+                .into()
+            }
+            Content::Area => TextArea::new(r, &self.area)?
+                .on_action(|_| Msg::Edited)
+                .id("area")
+                .width(120.0)
+                .height(Length::Fixed(60.0))
+                .into(),
+            Content::Number => {
+                crate::widgets::NumberField::new(r, self.number, 0..=100, Msg::Number)?
+                    .id("number")
+                    .into()
+            }
+            #[cfg(feature = "iced_aw")]
+            Content::AwNumber => {
+                let input = iced_aw::widget::NumberInput::new(&self.number, 0..=100, Msg::Number)
+                    .id("number");
+                crate::widgets::number_arrows(r, input)?
+            }
+        })
+    }
+
+    fn view(&self) -> Mapped<View<'_>> {
+        let r = &self.r;
+        let button = |kind, label, message, id| {
+            Mapped::Ok(
+                Button::new(r, kind, text(label))?
+                    .on_press_maybe(Some(message))
+                    .id(id),
+            )
+        };
+        Ok(Dialog::new(r, self.window()?, self.body()?)?
+            .title(self.title)
+            .footer([
+                button(ButtonKind::Default, "OK", Msg::Ok, "ok")?,
+                button(ButtonKind::Plain, "Cancel", Msg::Cancel, "cancel")?,
+            ])
+            .on_dismiss(Msg::Away)
+            .open(self.open)
+            .id(self.id)
+            .into())
+    }
+}
+
+/// The application run as iced's runtime runs one.
+struct Stage {
+    app: App,
+    view: fn(&App) -> Mapped<View<'_>>,
+    cache: Cache,
+    renderer: iced::Renderer,
+    start: Instant,
+    cursor: mouse::Cursor,
+    shot: Vec<u8>,
+    /// Whether the last frame asked for another.
+    redraw: bool,
+    interaction: mouse::Interaction,
+    /// The text an input method composes in the field with the focus.
+    composed: Option<String>,
+}
+
+impl Stage {
+    fn new(app: App) -> Result<Self, String> {
+        Self::of(app, App::view)
+    }
+
+    fn of(app: App, view: fn(&App) -> Mapped<View<'_>>) -> Result<Self, String> {
+        Ok(Self {
+            app,
+            view,
+            cache: Cache::new(),
+            renderer: renderer()?,
+            start: Instant::now(),
+            cursor: mouse::Cursor::Unavailable,
+            shot: Vec::new(),
+            redraw: false,
+            interaction: mouse::Interaction::None,
+            composed: None,
+        })
+    }
+
+    /// The dialog settled: its frames at 0 and 1000 ms.
+    fn settled(app: App) -> Result<Self, Box<dyn std::error::Error>> {
+        let mut stage = Self::new(app)?;
+        stage.frame(0)?;
+        stage.frame(1000)?;
+        Ok(stage)
+    }
+
+    /// `events` in one go, and each message they send to the application.
+    fn send(&mut self, events: &[Event]) -> Mapped<()> {
+        let mut messages = Vec::new();
+        let cache = std::mem::take(&mut self.cache);
+        let view = (self.view)(&self.app)?;
+        let mut ui = UserInterface::build(view, self.app.size, cache, &mut self.renderer);
+        let (state, _) = ui.update(
+            events,
+            self.cursor,
+            &mut self.renderer,
+            &mut clipboard::Null,
+            &mut messages,
+        );
+        self.cache = ui.into_cache();
+        if let UiState::Updated {
+            mouse_interaction,
+            redraw_request,
+            input_method,
+            ..
+        } = state
+        {
+            self.composed = match input_method {
+                InputMethod::Enabled { preedit, .. } => preedit
+                    .map(|preedit| preedit.content)
+                    .filter(|text| !text.is_empty()),
+                InputMethod::Disabled => None,
+            };
+            self.interaction = mouse_interaction;
+            self.redraw = redraw_request == window::RedrawRequest::NextFrame;
+        }
+        for message in messages {
+            self.app.take(message);
+        }
+        Ok(())
+    }
+
+    /// The frame `ms` ms in, drawn over white.
+    fn frame(&mut self, ms: u64) -> Mapped<()> {
+        let now = self.start + Duration::from_millis(ms);
+        self.send(&[Event::Window(window::Event::RedrawRequested(now))])?;
+        let redraw = self.redraw;
+        let cache = std::mem::take(&mut self.cache);
+        let view = (self.view)(&self.app)?;
+        let mut ui = UserInterface::build(view, self.app.size, cache, &mut self.renderer);
+        let _ = ui.update(
+            &[],
+            self.cursor,
+            &mut self.renderer,
+            &mut clipboard::Null,
+            &mut Vec::new(),
+        );
+        let style = renderer::Style {
+            text_color: Color::BLACK,
+        };
+        ui.draw(&mut self.renderer, &Theme::Light, &style, self.cursor);
+        self.cache = ui.into_cache();
+        self.redraw = redraw;
+        let physical = Size::new(self.app.size.width as u32, self.app.size.height as u32);
+        self.shot = self.renderer.screenshot(physical, 1.0, Color::WHITE);
+        Ok(())
+    }
+
+    fn px(&self, x: f32, y: f32) -> [u8; 3] {
+        let i = (y as usize * self.app.size.width as usize + x as usize) * 4;
+        match self.shot.get(i..i + 3) {
+            Some(&[r, g, b]) => [r, g, b],
+            _ => [u8::MAX; 3],
+        }
+    }
+
+    fn operate(&mut self, operation: impl Operation + 'static) -> Mapped<()> {
+        let cache = std::mem::take(&mut self.cache);
+        let view = (self.view)(&self.app)?;
+        let mut ui = UserInterface::build(view, self.app.size, cache, &mut self.renderer);
+        let mut current: Box<dyn Operation> = Box::new(operation);
+        loop {
+            ui.operate(&self.renderer, current.as_mut());
+            let operation::Outcome::Chain(next) = current.finish() else {
+                break;
+            };
+            current = next;
+        }
+        self.cache = ui.into_cache();
+        Ok(())
+    }
+
+    fn focus(&mut self, id: &'static str) -> Mapped<()> {
+        self.operate(focusable::focus(widget::Id::new(id)))
+    }
+
+    /// What the operations reach: each id's bounds, and the focused ones.
+    fn reach(&mut self) -> Mapped<Reach> {
+        let cache = std::mem::take(&mut self.cache);
+        let view = (self.view)(&self.app)?;
+        let mut ui = UserInterface::build(view, self.app.size, cache, &mut self.renderer);
+        let mut reach = Reach::default();
+        ui.operate(&self.renderer, &mut reach);
+        self.cache = ui.into_cache();
+        Ok(reach)
+    }
+
+    fn focused(&mut self) -> Mapped<Vec<widget::Id>> {
+        Ok(self.reach()?.focused)
+    }
+
+    fn bounds(&mut self, id: &'static str) -> Result<Rectangle, Box<dyn std::error::Error>> {
+        let id = widget::Id::new(id);
+        let reach = self.reach()?;
+        let found = reach.bounds.iter().find(|(own, _)| *own == id);
+        Ok(found.map(|(_, bounds)| *bounds).ok_or("no such widget")?)
+    }
+
+    fn move_to(&mut self, at: Point) -> Mapped<()> {
+        self.cursor = mouse::Cursor::Available(at);
+        self.send(&[Event::Mouse(mouse::Event::CursorMoved { position: at })])
+    }
+
+    fn press(&mut self, at: Point) -> Mapped<()> {
+        self.move_to(at)?;
+        let press = mouse::Event::ButtonPressed(mouse::Button::Left);
+        self.send(&[Event::Mouse(press)])
+    }
+
+    fn release(&mut self, at: Point) -> Mapped<()> {
+        self.move_to(at)?;
+        let release = mouse::Event::ButtonReleased(mouse::Button::Left);
+        self.send(&[Event::Mouse(release)])
+    }
+
+    fn click(&mut self, at: Point) -> Mapped<()> {
+        self.press(at)?;
+        self.release(at)
+    }
+
+    fn key(&mut self, key: Named) -> Mapped<()> {
+        self.send(&[named(key)])
+    }
+
+    /// The messages since the last call.
+    fn log(&mut self) -> Vec<Msg> {
+        std::mem::take(&mut self.app.log)
+    }
+}
+
+/// See [`Stage::reach`].
+#[derive(Default)]
+struct Reach {
+    bounds: Vec<(widget::Id, Rectangle)>,
+    focused: Vec<widget::Id>,
+    /// The bounds of each control that takes the focus.
+    focusables: Vec<Rectangle>,
+}
+
+impl Operation for Reach {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
+        operate(self);
+    }
+
+    fn container(&mut self, id: Option<&widget::Id>, bounds: Rectangle) {
+        self.bounds.extend(id.cloned().map(|id| (id, bounds)));
+    }
+
+    fn focusable(&mut self, id: Option<&widget::Id>, bounds: Rectangle, state: &mut dyn Focusable) {
+        self.focusables.push(bounds);
+        self.container(id, bounds);
+        if state.is_focused() {
+            self.focused
+                .push(id.cloned().unwrap_or_else(|| widget::Id::new("unnamed")));
+        }
+    }
+
+    fn text_input(
+        &mut self,
+        id: Option<&widget::Id>,
+        bounds: Rectangle,
+        _state: &mut dyn TextInput,
+    ) {
+        self.container(id, bounds);
+    }
+}
+
+fn named(key: Named) -> Event {
+    key_event(keyboard::Key::Named(key), None, false)
+}
+
+fn ids<const N: usize>(ids: [&'static str; N]) -> Vec<widget::Id> {
+    ids.map(widget::Id::new).to_vec()
+}
+
+fn bytes(color: Color) -> [u8; 3] {
+    [color.r, color.g, color.b].map(|c| (c * 255.0).round() as u8)
+}
+
+/// `over` at `share` over `under`.
+fn mixed(under: [u8; 3], over: [u8; 3], share: f32) -> [u8; 3] {
+    let mut out = under;
+    for (out, over) in out.iter_mut().zip(over) {
+        let under = f32::from(*out);
+        *out = (under + (f32::from(over) - under) * share).round() as u8;
+    }
+    out
+}
+
+fn dark() -> ResolvedTheme {
+    Model::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark())
+}
+
+fn panel_fill(r: &ResolvedTheme) -> Result<[u8; 3], Box<dyn std::error::Error>> {
+    let fill = crate::fill_of(&r.dialog.panel, "dialog.panel")?.ok_or("no fill")?;
+    Ok(bytes(fill))
+}
+
+/// A point of the window away from its controls and the dialog.
+const AWAY: Point = Point::new(390.0, 290.0);
+
+/// Whether the panel's fill is at the middle of its content `y` down, at
+/// `share` of its opacity over the scrim.
+#[track_caller]
+fn assert_panel(stage: &Stage, (x, y): (f32, f32), fill: [u8; 3], share: f32, what: &str) {
+    let under = mixed([255; 3], [0; 3], 0.3 * share);
+    assert_between(stage.px(x, y), under, fill, share, what);
+}
+
+/// The panel's bounds where it stands.
+fn panel(stage: &mut Stage) -> Result<Rectangle, Box<dyn std::error::Error>> {
+    stage.bounds("dialog")
+}
+
+/// kde-breeze's dialog comes up from 36 px below over 200 ms by
+/// `QuadInOut`, fading in, and the scrim with it: at 50, 100 and 200 ms an
+/// eighth, half and all of the opacity, 31.5, 18 and 0 px low.
+#[test]
+fn dialog_rises_and_fades_by_its_entrance() -> TestResult {
+    let r = dark();
+    assert_eq!(r.dialog.entrance_distance, Some(36.0));
+    let fill = panel_fill(&r)?;
+    let mut stage = Stage::new(App::new(r, Content::Box(200.0, 80.0)))?;
+    let at = panel(&mut stage)?;
+    let x = at.x + at.width / 2.0;
+    for (ms, share, low) in [
+        (0, 0.0, 36.0),
+        (50, 0.125, 31.5),
+        (100, 0.5, 18.0),
+        (200, 1.0, 0.0),
+    ] {
+        stage.frame(ms)?;
+        assert_eq!(stage.redraw, ms < 200, "{ms} ms");
+        let what = format!("{ms} ms");
+        assert_between(stage.px(390.0, 2.0), [255; 3], [0; 3], 0.3 * share, &what);
+        // Inside the panel at its lower end, which is below the settled
+        // one's, and above its upper end, where the panel is not yet.
+        let foot = at.y + at.height + low;
+        assert_panel(&stage, (x, foot - 4.0), fill, share, &what);
+        if share > 0.0 && low > 4.0 {
+            let inside = stage.px(x, at.y + low + 4.0);
+            let above = stage.px(x, at.y + low - 3.0);
+            let apart = i16::from(above[0]) - i16::from(inside[0]);
+            assert!(
+                f32::from(apart) > 100.0 * share,
+                "{what}: {above:?} above, {inside:?} in"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// With an entrance and an exit of 0 ms, under less motion, without a
+/// stated entrance, and where no curve draws a transition, the dialog is
+/// whole in its first frame, in its place, and gone in the one that closes
+/// it.
+#[test]
+fn durations_of_zero_show_it_at_once() -> TestResult {
+    let none = {
+        let context = ThemeContext::dark().with_motion(MotionPreference::None);
+        Model::preset(Preset::KdeBreeze).resolve(&context)
+    };
+    let mut zero = dark();
+    let mut broken = dark();
+    for (r, duration, timing) in [
+        (&mut zero, Some(0), None),
+        (
+            &mut broken,
+            None,
+            Some(Timing::CubicBezier(2.0, 0.0, 0.5, 1.0)),
+        ),
+    ] {
+        let d = &mut r.dialog;
+        for transition in [&mut d.entrance_transition, &mut d.exit_transition] {
+            let transition = transition.as_mut().ok_or("no transition")?;
+            if let Some(duration) = duration {
+                transition.duration_ms = duration;
+            }
+            if let Some(timing) = timing {
+                transition.timing = timing;
+            }
+        }
+    }
+    let mut still = dark();
+    still.dialog.entrance = None;
+    for r in [none, zero, broken, still] {
+        let fill = panel_fill(&r)?;
+        let mut stage = Stage::new(App::new(r, Content::Box(200.0, 80.0)))?;
+        let at = panel(&mut stage)?;
+        stage.frame(0)?;
+        assert!(!stage.redraw);
+        assert_panel(
+            &stage,
+            (at.x + 20.0, at.y + at.height - 4.0),
+            fill,
+            1.0,
+            "open",
+        );
+        assert_between(stage.px(390.0, 2.0), [255; 3], [0; 3], 0.3, "the scrim");
+        stage.app.open = false;
+        stage.frame(10)?;
+        assert_eq!(stage.px(390.0, 2.0), [255; 3], "the scrim is gone");
+        assert_eq!(stage.px(at.x + 20.0, at.y + at.height - 4.0), [255; 3]);
+    }
+    Ok(())
+}
+
+/// `ScaleFade` is drawn as `Fade`: the model states no scale to start from.
+/// The panel stands in its place in every frame.
+#[test]
+fn a_scale_fade_is_drawn_as_a_fade() -> TestResult {
+    for entrance in [DialogEntranceStyle::ScaleFade, DialogEntranceStyle::Fade] {
+        let mut r = dark();
+        r.dialog.entrance = Some(entrance);
+        let fill = panel_fill(&r)?;
+        let mut stage = Stage::new(App::new(r, Content::Box(200.0, 80.0)))?;
+        let at = panel(&mut stage)?;
+        for (ms, share) in [(0, 0.0), (50, 0.125), (100, 0.5), (200, 1.0)] {
+            stage.frame(ms)?;
+            let what = format!("{entrance:?}, {ms} ms");
+            for y in [at.y + 4.0, at.y + at.height - 4.0] {
+                assert_panel(&stage, (at.x + 120.0, y), fill, share, &what);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// In a window of 200 × 120, content of 400 × 300: the panel is the window
+/// less kde-breeze's 8 on each side, and the window where the theme states
+/// no margin.
+#[test]
+fn dialog_stays_inside_a_small_window() -> TestResult {
+    for margin in [Some(8.0), None] {
+        let mut r = kde();
+        assert_eq!(r.dialog.window_margin, Some(8.0));
+        r.dialog.window_margin = margin;
+        let mut app = App::new(r, Content::Box(400.0, 300.0));
+        app.size = Size::new(200.0, 120.0);
+        let mut stage = Stage::new(app)?;
+        let edge = margin.unwrap_or_default();
+        let want = Rectangle {
+            x: edge,
+            y: edge,
+            width: 200.0 - edge - edge,
+            height: 120.0 - edge - edge,
+        };
+        assert_eq!(panel(&mut stage)?, want);
+    }
+    Ok(())
+}
+
+/// The panel is as wide as the widest of its three parts with their
+/// paddings, and as wide as it may be where the theme says so; never below
+/// its least size or above its greatest.
+#[test]
+fn the_widest_part_sets_the_width() -> TestResult {
+    let mut stage = Stage::new(App::new(kde(), Content::Box(300.0, 20.0)))?;
+    // 8 of padding and the line on each side.
+    assert_eq!(panel(&mut stage)?.width, 318.0);
+    stage.app.content = Content::Box(10.0, 20.0);
+    let by_footer = panel(&mut stage)?;
+    let (ok, cancel) = (stage.bounds("ok")?, stage.bounds("cancel")?);
+    let row = cancel.x + cancel.width - ok.x;
+    // The footer's 8 a side from the panel's outer edge (K255).
+    assert_eq!(by_footer.width, (row + 16.0).ceil());
+    stage.app.title = "A title that is wider than the two buttons are";
+    assert!(panel(&mut stage)?.width > by_footer.width);
+
+    let mut wide = kde();
+    wide.dialog.width_from_content = Some(false);
+    let mut stage = Stage::new(App::new(wide, Content::Box(10.0, 20.0)))?;
+    assert_eq!(panel(&mut stage)?.width, 384.0);
+
+    let mut bounded = kde();
+    bounded.dialog.panel.min_size = [Some(250.0), Some(200.0)];
+    bounded.dialog.panel.max_size = [Some(260.0), Some(210.0)];
+    let mut stage = Stage::new(App::new(bounded, Content::Box(10.0, 20.0)))?;
+    assert_eq!(panel(&mut stage)?.size(), Size::new(250.0, 200.0));
+    let cancel = stage.bounds("cancel")?;
+    let at = panel(&mut stage)?;
+    assert_about(at.y + at.height - cancel.y - cancel.height, 8.0);
+    stage.app.content = Content::Box(380.0, 280.0);
+    assert_eq!(panel(&mut stage)?.size(), Size::new(260.0, 210.0));
+    Ok(())
+}
+
+/// kde-breeze's header 8, 8, 9, 8 (from the panel's outer edge, K255) and
+/// footer 8 stand apart from the content's 8, whose lower one a footer
+/// takes away; where the theme states
+/// only one of the two, the panel's 8 goes round everything.
+#[test]
+fn dialog_three_paddings() -> TestResult {
+    let mut r = kde();
+    let line = crate::stated_line(&r.dialog.title).ok_or("no line")?;
+    let close = {
+        let mut stage = Stage::new(App::new(r.clone(), Content::Form))?;
+        let (at, field) = (panel(&mut stage)?, stage.bounds("field")?);
+        let (inner, ok) = (stage.bounds("inner")?, stage.bounds("ok")?);
+        let head = field.y - at.y - 8.0;
+        assert_eq!(field.x - at.x, 9.0);
+        assert_about(ok.y - inner.y - inner.height, 8.0);
+        assert_about(at.y + at.height - ok.y - ok.height, 8.0);
+        head - 8.0 - 9.0
+    };
+    assert!(close >= line, "the header holds the title's line: {close}");
+
+    r.dialog.footer_padding = None;
+    r.layout.widget_gap = Some(5.0);
+    let mut stage = Stage::new(App::new(r, Content::Form))?;
+    let (at, field) = (panel(&mut stage)?, stage.bounds("field")?);
+    let (inner, ok) = (stage.bounds("inner")?, stage.bounds("ok")?);
+    assert_about(field.y - at.y, 9.0 + close + 5.0);
+    assert_about(ok.y - inner.y - inner.height, 5.0);
+    assert_about(at.y + at.height - ok.y - ok.height, 9.0);
+    Ok(())
+}
+
+/// `got` is `want`, or up to a pixel more: the parts end on whole pixels.
+#[track_caller]
+fn assert_about(got: f32, want: f32) {
+    assert!((-0.01..1.0).contains(&(got - want)), "{got}, not {want}");
+}
+
+/// The lines under the header and above the footer, across the panel inside
+/// its own line, are there while the content scrolls and not else.
+#[test]
+fn area_line_only_while_the_content_scrolls() -> TestResult {
+    let r = kde();
+    let Some(native_theme::Stroke::Uniform { color, .. }) = r.dialog.area_line else {
+        return Err("no area line".into());
+    };
+    let (line, fill) = (bytes(to_color(color)), panel_fill(&r)?);
+    for (height, scrolls) in [(60.0, false), (600.0, true)] {
+        let mut stage = Stage::settled(App::new(r.clone(), Content::Box(200.0, height)))?;
+        let (at, ok) = (panel(&mut stage)?, stage.bounds("ok")?);
+        let x = at.x + 60.0;
+        // The header ends 9 below the title, the footer begins 8 above the
+        // buttons.
+        let foot = ok.y - 8.0;
+        let want = if scrolls { line } else { fill };
+        assert_eq!(stage.px(x, foot), want, "above the footer at {height}");
+        assert_eq!(stage.px(x, foot + 1.0), fill);
+        assert_eq!(stage.px(at.x + 1.0, foot), want, "to the panel's own line");
+        let lines = (at.y as usize + 4..foot as usize)
+            .filter(|&y| stage.px(x, y as f32) == line)
+            .count();
+        assert_eq!(lines, usize::from(scrolls), "under the header at {height}");
+    }
+    Ok(())
+}
+
+/// Between two device pixels, at 1.25 and 1.5, the line above the footer is
+/// drawn as the same line by iced's own quad, as a menu's separator is: on
+/// wgpu on whole device pixels.
+#[test]
+fn the_area_lines_are_as_sharp_as_a_separator() -> TestResult {
+    let r = kde();
+    let Some(native_theme::Stroke::Uniform { color, .. }) = r.dialog.area_line else {
+        return Err("no area line".into());
+    };
+    let (line, fill) = (
+        to_color(color),
+        crate::fill_of(&r.dialog.panel, "dialog.panel")?.ok_or("no fill")?,
+    );
+    for height in [300.0, 301.0, 302.0, 303.0] {
+        let mut app = App::new(r.clone(), Content::Box(200.0, 600.0));
+        app.size.height = height;
+        let mut stage = Stage::settled(app)?;
+        let (at, ok) = (panel(&mut stage)?, stage.bounds("ok")?);
+        let bounds = Rectangle {
+            x: at.x + 1.0,
+            y: ok.y - 8.0,
+            width: at.width - 2.0,
+            height: 1.0,
+        };
+        let mut own = renderer()?;
+        let window = Rectangle::with_size(stage.app.size);
+        own.reset(window);
+        for (bounds, color) in [(window, fill), (bounds, line)] {
+            let quad = Quad {
+                bounds,
+                ..Quad::default()
+            };
+            own.fill_quad(quad, color);
+        }
+        for scale in [1.25_f32, 1.5] {
+            let size = Size::new(
+                (400.0 * scale).round() as u32,
+                (height * scale).round() as u32,
+            );
+            let column = |renderer: &mut iced::Renderer| -> Vec<[u8; 3]> {
+                let shot = renderer.screenshot(size, scale, Color::WHITE);
+                let x = (at.center_x() * scale) as usize;
+                let y = (bounds.y * scale) as usize;
+                (y - 3..y + 4)
+                    .filter_map(|y| {
+                        let i = (y * size.width as usize + x) * 4;
+                        shot.get(i..i + 3)?.try_into().ok()
+                    })
+                    .collect()
+            };
+            let (drawn, want) = (column(&mut stage.renderer), column(&mut own));
+            assert_eq!(drawn.len(), 7);
+            assert_eq!(drawn, want, "{} at {scale}", bounds.y);
+        }
+    }
+    Ok(())
+}
+
+/// While the dialog is open the window behind takes no press and no focus,
+/// and shows no pointer; Tab goes through the dialog and from its last
+/// control to the first, Shift+Tab the other way round, as in a `QDialog`.
+/// An operation that takes the focus away takes it from the last control too.
+#[test]
+fn dialog_keeps_pointer_and_tab_inside() -> TestResult {
+    let mut stage = Stage::settled(App::new(kde(), Content::Form))?;
+    stage.app.stays = true;
+    let opener = Point::new(10.0, 10.0);
+    stage.press(opener)?;
+    assert_eq!(stage.interaction, mouse::Interaction::Idle);
+    assert_eq!(stage.log(), []);
+    stage.release(opener)?;
+    assert_eq!(stage.log(), [Msg::Away]);
+
+    stage.focus("opener")?;
+    assert_eq!(stage.focused()?, []);
+    let mut round = Vec::new();
+    for _ in 0..5 {
+        stage.operate(focusable::focus_next::<()>())?;
+        round.extend(stage.focused()?);
+    }
+    let close = widget::Id::new("unnamed");
+    let mut want = ids(["field", "inner", "ok", "cancel"]);
+    want.push(close);
+    assert_eq!(round, want);
+    stage.operate(focusable::focus_next::<()>())?;
+    assert_eq!(stage.focused()?, ids(["field"]));
+    let mut back = Vec::new();
+    for _ in 0..5 {
+        stage.operate(focusable::focus_previous::<()>())?;
+        back.extend(stage.focused()?);
+    }
+    want.reverse();
+    assert_eq!(back, want);
+
+    // From the first control, and from the last.
+    stage.operate(focusable::unfocus::<()>())?;
+    assert_eq!(stage.focused()?, []);
+    stage.operate(focusable::focus_previous::<()>())?;
+    assert_eq!(stage.focused()?, ids(["unnamed"]));
+    stage.operate(focusable::unfocus::<()>())?;
+    assert_eq!(stage.focused()?, []);
+    stage.operate(focusable::focus_next::<()>())?;
+    assert_eq!(stage.focused()?, ids(["field"]));
+    Ok(())
+}
+
+/// Tab in a dialog of one control leaves the focus on it, a field's caret at
+/// its end, as iced's focus puts it.
+#[test]
+fn tab_stays_on_the_only_control() -> TestResult {
+    fn lone(app: &App) -> Mapped<View<'_>> {
+        let field = TextField::new(&app.r, "", "text")?
+            .on_input(|_| Msg::Away)
+            .id("alone");
+        Ok(Dialog::new(&app.r, iced_widget::Space::new(), field)?.into())
+    }
+    let mut stage = Stage::of(App::new(kde(), Content::Form), lone)?;
+    stage.focus("alone")?;
+    stage.operate(focusable::focus_next::<()>())?;
+    assert_eq!(stage.focused()?, ids(["alone"]));
+    stage.operate(focusable::focus_previous::<()>())?;
+    assert_eq!(stage.focused()?, ids(["alone"]));
+    Ok(())
+}
+
+/// K255: Kirigami's header counts its padding from the panel's outer edge,
+/// the panel's line inside it: kde-breeze's close button, a tool button
+/// 34 x 34 with its margin, stands 8 below the panel's outer top and 8 in
+/// from its outer right edge, and the header is 8 + 34 + 9 = 51 high, the
+/// content's own 8 under it; with no close button, the title's line 25 high,
+/// the header is 42. The footer, from the same outer edge, is its buttons'
+/// height and 8 above and below them, its buttons' boxes 8 above the outer
+/// bottom, 8 in from the outer trailing edge and 6 apart, each frame 1
+/// inside its box (K261: at 10 pt Kirigami's boxes are 34 high and the
+/// footer 50; these are the theme's buttons round iced's own text); left to
+/// right and right to left.
+#[test]
+fn the_header_is_kirigamis_with_and_without_its_close_button() -> TestResult {
+    for rtl in [false, true] {
+        let mut r = kde();
+        if rtl {
+            r.context.direction = Direction::Rtl;
+        }
+        let mut stage = Stage::settled(App::new(r.clone(), Content::Form))?;
+        let (at, field) = (panel(&mut stage)?, stage.bounds("field")?);
+        let close = *stage.reach()?.focusables.last().ok_or("no close button")?;
+        assert_eq!((close.width, close.height), (34.0, 34.0), "rtl {rtl}");
+        assert_eq!(close.y - at.y, 8.0, "rtl {rtl}");
+        let side = if rtl {
+            close.x - at.x
+        } else {
+            at.x + at.width - close.x - close.width
+        };
+        assert_eq!(side, 8.0, "rtl {rtl}");
+        assert_eq!(field.y - at.y, 51.0 + 8.0, "rtl {rtl}");
+        let (inner, ok) = (stage.bounds("inner")?, stage.bounds("ok")?);
+        let cancel = stage.bounds("cancel")?;
+        let side = if rtl {
+            cancel.x.min(ok.x) - at.x
+        } else {
+            at.x + at.width - (cancel.x + cancel.width).max(ok.x + ok.width)
+        };
+        assert_about(side, 8.0);
+        assert_about(at.y + at.height - ok.y - ok.height, 8.0);
+        assert_about(
+            at.y + at.height - inner.y - inner.height,
+            8.0 + ok.height + 8.0,
+        );
+        assert_eq!(r.dialog.button_gap, 6.0);
+        let (first, second) = if rtl { (cancel, ok) } else { (ok, cancel) };
+        assert_about(second.x - first.x - first.width, 6.0);
+        // Cancel's frame, which no focus rings, 1 inside its box.
+        let mid = cancel.center_y();
+        let beside = stage.px(cancel.x - 1.0, mid);
+        assert_eq!(stage.px(cancel.x, mid), beside, "the margin, rtl {rtl}");
+        assert_ne!(
+            stage.px(cancel.x + 1.0, mid),
+            beside,
+            "the frame, rtl {rtl}"
+        );
+
+        r.dialog.close_button = Some(false);
+        assert_eq!(crate::stated_line(&r.dialog.title), Some(25.0));
+        let mut stage = Stage::settled(App::new(r, Content::Form))?;
+        let (at, field) = (panel(&mut stage)?, stage.bounds("field")?);
+        assert_eq!(field.y - at.y, 42.0 + 8.0, "rtl {rtl}");
+    }
+    Ok(())
+}
+
+/// The panel's bounds and the title's of kde-breeze's dialog of a content
+/// `content` high and wide, titled "Title", with OK and Cancel and its
+/// close button, open in a window of `window`, under a
+/// [`crate::widgets::window_scale`] of `scale`.
+fn placed(
+    content: f32,
+    window: Size,
+    scale: f32,
+) -> Result<(Rectangle, Rectangle), Box<dyn std::error::Error>> {
+    use crate::widgets::text_field::tests::Window;
+    let r = kde();
+    let button = |kind, label| -> Mapped<Button<'static, (), iced::Renderer>> {
+        Ok(Button::new(&r, kind, text(label))?.on_press_maybe(Some(())))
+    };
+    let base = Space::new().width(Length::Fill).height(Length::Fill);
+    let body = Space::new().width(content).height(content);
+    let dialog = Dialog::new(&r, base, body)?
+        .title("Title")
+        .footer([
+            button(ButtonKind::Default, "OK")?,
+            button(ButtonKind::Plain, "Cancel")?,
+        ])
+        .on_dismiss(())
+        .open(true);
+    let window = Window::new(crate::widgets::window_scale(Some(scale), dialog), window)?;
+    let panel = Layout::new(&window.node)
+        .children()
+        .nth(1)
+        .ok_or("no panel")?;
+    let title = panel.children().nth(1).ok_or("no title")?;
+    Ok((panel.bounds(), title.bounds()))
+}
+
+/// Kirigami's dialog stands at `Math.round((window − panel) / 2)` each way,
+/// a whole pixel, the half rounded up, and its title, 25 high beside the
+/// close button's 34 at 10 pt, 13 below the panel's top, the odd pixel of
+/// the 9 left above it (K269): in windows one pixel apart each way, so that
+/// the room left is odd in one of them, at scales 1 and 2.
+#[test]
+fn the_panel_and_its_title_stand_as_kirigamis() -> TestResult {
+    let mut odd = [false; 2];
+    for scale in [1.0, 2.0] {
+        for (width, height) in [(400.0, 300.0), (401.0, 301.0)] {
+            let window = Size::new(width, height);
+            let (panel, title) = placed(101.0, window, scale)?;
+            let what = format!("{width} x {height} at {scale}: {panel:?}");
+            let ways = [
+                (panel.x, width, panel.width),
+                (panel.y, height, panel.height),
+            ];
+            for ((at, room, size), odd) in ways.into_iter().zip(odd.iter_mut()) {
+                let spare = room - size;
+                *odd |= spare % 2.0 == 1.0;
+                assert_eq!(at, ((spare + 1.0) / 2.0).floor(), "{what}");
+            }
+            assert_eq!(title.height, 25.0, "{what}");
+            assert_eq!(title.y - panel.y, 13.0, "{what}: the title {title:?}");
+        }
+    }
+    assert_eq!(odd, [true; 2], "an odd room each way");
+    Ok(())
+}
+
+/// K270: a spin box with the focus in a dialog leaves Escape to it, after a
+/// typed change and after an Up: the first press closes the dialog, and the
+/// number changed stays, 42 typed or 6 stepped from 5, with nothing more sent
+/// as it closes; with Escape's own text (winit's `"\u{1b}"`) and without
+/// it; the crate's number field and iced_aw's in `number_arrows`.
+#[test]
+fn escape_in_a_number_field_closes_the_dialog_and_keeps_the_number() -> TestResult {
+    let contents = [
+        (Content::Number, "NumberField"),
+        #[cfg(feature = "iced_aw")]
+        (Content::AwNumber, "iced_aw's"),
+    ];
+    let escapes = [None, Some("\u{1b}")];
+    for (content, name) in contents {
+        for text in escapes {
+            for typing in [true, false] {
+                let mut stage = Stage::settled(App::new(kde(), content))?;
+                stage.focus("number")?;
+                let what = format!("{name}, typing {typing}, Escape's text {text:?}");
+                if typing {
+                    stage.operate(operation::text_input::select_all(widget::Id::new("number")))?;
+                    stage.send(&[typed("4")])?;
+                    stage.send(&[typed("2")])?;
+                } else {
+                    stage.key(Named::ArrowUp)?;
+                }
+                let number = if typing { 42 } else { 6 };
+                assert_eq!(stage.app.number, number, "{what}");
+                let _ = stage.log();
+                let escape = key_event(keyboard::Key::Named(Named::Escape), text, false);
+                stage.send(&[escape])?;
+                assert_eq!(stage.log(), [Msg::Away], "{what}");
+                assert!(!stage.app.open, "{what}: closed at the first press");
+                stage.frame(2000)?;
+                assert_eq!(stage.log(), [], "{what}: nothing more as it closes");
+                assert_eq!(stage.app.number, number, "{what}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The close button under the pointer changes itself alone: nothing of the
+/// header or the panel moves.
+#[test]
+fn close_button_hover_keeps_the_header() -> TestResult {
+    let mut stage = Stage::settled(App::new(kde(), Content::Box(200.0, 40.0)))?;
+    let (at, reach) = (panel(&mut stage)?, stage.reach()?);
+    let button = *reach.focusables.last().ok_or("no close button")?;
+    assert_eq!(at.x + at.width - button.x - button.width, 8.0);
+    assert!(button.width < 40.0, "a tool button: {button:?}");
+    let rest = stage.shot.clone();
+    let on = button.center();
+    stage.move_to(on)?;
+    for ms in [1100, 2000] {
+        stage.frame(ms)?;
+    }
+    assert_eq!(panel(&mut stage)?, at);
+    assert_ne!(stage.shot, rest, "the button shows the pointer");
+    let width = stage.app.size.width as usize;
+    let changed: Vec<_> = (rest.as_chunks::<4>().0.iter())
+        .zip(stage.shot.as_chunks::<4>().0)
+        .enumerate()
+        .filter(|(_, (a, b))| a != b)
+        .map(|(i, _)| Point::new((i % width) as f32, (i / width) as f32))
+        .collect();
+    let button = button.expand(1.0);
+    assert!(
+        changed.iter().all(|point| button.contains(*point)),
+        "{at:?}: {changed:?}"
+    );
+    stage.click(on)?;
+    assert_eq!(stage.log(), [Msg::Away]);
+    Ok(())
+}
+
+/// Closed, kde-breeze's dialog sinks and fades as it came, over 200 ms: at
+/// 100 ms 18 px low at half its opacity, the scrim at 0.15. Until it is gone
+/// the window behind takes no press and the dialog neither.
+#[test]
+fn the_dialog_leaves_backwards_and_keeps_the_window_until_gone() -> TestResult {
+    let r = dark();
+    let fill = panel_fill(&r)?;
+    let mut stage = Stage::settled(App::new(r, Content::Box(200.0, 80.0)))?;
+    let (at, ok) = (panel(&mut stage)?, stage.bounds("ok")?);
+    stage.app.open = false;
+    stage.frame(2000)?;
+    stage.frame(2100)?;
+    assert!(stage.redraw);
+    assert_between(stage.px(390.0, 2.0), [255; 3], [0; 3], 0.15, "the scrim");
+    let foot = at.y + at.height + 18.0;
+    assert_panel(&stage, (at.x + 20.0, foot - 4.0), fill, 0.5, "the panel");
+
+    let opener = Point::new(10.0, 10.0);
+    stage.click(opener)?;
+    stage.click(Point::new(ok.center_x(), ok.center_y() + 18.0))?;
+    for key in [Named::Enter, Named::Escape] {
+        stage.key(key)?;
+    }
+    assert_eq!(stage.log(), []);
+    stage.cursor = mouse::Cursor::Unavailable;
+    stage.frame(2200)?;
+    assert_eq!(stage.px(390.0, 2.0), [255; 3]);
+    assert_eq!(stage.px(at.x + 20.0, at.y + at.height - 4.0), [255; 3]);
+    stage.click(opener)?;
+    assert_eq!(stage.log(), [Msg::Opener]);
+    Ok(())
+}
+
+/// Escape, and a press and release outside the panel, send the message, one
+/// message for a view; neither does without one.
+#[test]
+fn escape_and_a_release_outside_dismiss() -> TestResult {
+    let mut app = App::new(kde(), Content::Box(200.0, 40.0));
+    app.stays = true;
+    let mut stage = Stage::settled(app)?;
+    stage.send(&[named(Named::Escape), named(Named::Escape)])?;
+    assert_eq!(stage.log(), [Msg::Away]);
+    stage.press(AWAY)?;
+    assert_eq!(stage.log(), [], "not at the press");
+    stage.release(AWAY)?;
+    assert_eq!(stage.log(), [Msg::Away]);
+
+    fn firm(app: &App) -> Mapped<View<'_>> {
+        Ok(Dialog::new(&app.r, app.window()?, app.body()?)?
+            .id("dialog")
+            .into())
+    }
+    let mut stage = Stage::of(App::new(kde(), Content::Box(200.0, 40.0)), firm)?;
+    stage.frame(0)?;
+    stage.frame(1000)?;
+    stage.key(Named::Escape)?;
+    stage.click(AWAY)?;
+    assert_eq!(stage.log(), []);
+    assert_eq!(stage.reach()?.focusables, [], "no close button");
+    Ok(())
+}
+
+/// A dialog round a text area that holds the focus closes at the first
+/// Escape: the area leaves the key to it and keeps the focus, as Qt's text
+/// edits do (K264).
+#[test]
+fn escape_in_a_text_area_dismisses_at_once() -> TestResult {
+    for stays in [false, true] {
+        let mut app = App::new(kde(), Content::Area);
+        app.stays = stays;
+        let mut stage = Stage::settled(app)?;
+        assert_eq!(stage.focused()?, ids(["area"]), "precondition");
+        stage.key(Named::Escape)?;
+        assert_eq!(stage.log(), [Msg::Away], "stays: {stays}");
+        if stays {
+            assert_eq!(stage.focused()?, ids(["area"]), "the area keeps it");
+        }
+    }
+    Ok(())
+}
+
+/// Only a press and a release both outside dismiss.
+#[test]
+fn a_press_inside_released_outside_does_not() -> TestResult {
+    let mut stage = Stage::settled(App::new(kde(), Content::Box(200.0, 40.0)))?;
+    let inside = panel(&mut stage)?.center();
+    for (press, release) in [(inside, AWAY), (AWAY, inside)] {
+        stage.press(press)?;
+        stage.release(release)?;
+        assert_eq!(stage.log(), [], "{press:?} to {release:?}");
+    }
+    Ok(())
+}
+
+/// From right to left the buttons stand at the left, the first one
+/// rightmost, the close button at the title's left; Tab still goes from the
+/// first button to the second.
+#[test]
+fn the_footer_and_the_close_button_mirror_under_rtl() -> TestResult {
+    let context = ThemeContext::light().with_direction(Direction::Rtl);
+    let rtl = Model::preset(Preset::KdeBreeze).resolve(&context);
+    let mut ltr = Stage::settled(App::new(kde(), Content::Box(300.0, 40.0)))?;
+    let mut stage = Stage::settled(App::new(rtl, Content::Box(300.0, 40.0)))?;
+    let at = panel(&mut stage)?;
+    assert_eq!(panel(&mut ltr)?, at);
+    for id in ["ok", "cancel"] {
+        let (left, right) = (ltr.bounds(id)?, stage.bounds(id)?);
+        assert!(
+            (at.x + at.width - left.x - left.width - (right.x - at.x)).abs() < 0.01,
+            "{id}: {left:?} and {right:?}"
+        );
+    }
+    stage.focus("ok")?;
+    stage.operate(focusable::focus_next::<()>())?;
+    assert_eq!(stage.focused()?, ids(["cancel"]));
+    // The title's ink is in the panel's right half, the close button answers
+    // at its left.
+    let fill = panel_fill(&stage.app.r)?;
+    let inked = |stage: &Stage, from: f32, to: f32| {
+        (from as usize..to as usize)
+            .any(|x| (10..30).any(|y| stage.px(x as f32, at.y + y as f32) != fill))
+    };
+    let right = at.x + at.width;
+    assert!(inked(&stage, right - 40.0, right - 4.0), "the title");
+    assert!(inked(&ltr, at.x + 4.0, at.x + 40.0), "the title");
+    // K246: each as far from the other edge, the close button's ink to the
+    // pixel, the title's within the 2 its letters' edges allow.
+    let ends = |stage: &Stage| {
+        let header = |x: usize| (10..30).any(|y| stage.px(x as f32, at.y + y as f32) != fill);
+        let columns: Vec<usize> = (at.x as usize + 1..right as usize - 1)
+            .filter(|&x| header(x))
+            .collect();
+        let first = columns.first().map(|x| *x as f32 - at.x);
+        let last = columns.last().map(|x| right - 1.0 - *x as f32);
+        first.zip(last)
+    };
+    let (Some((title, close)), Some((turned_close, turned_title))) = (ends(&ltr), ends(&stage))
+    else {
+        return Err("no header ink".into());
+    };
+    assert_eq!(turned_close, close, "the close button");
+    assert!(
+        (turned_title - title).abs() <= 2.0,
+        "the title: {title}, {turned_title}"
+    );
+    stage.click(Point::new(at.x + 18.0, at.y + 20.0))?;
+    assert_eq!(stage.log(), [Msg::Away]);
+    Ok(())
+}
+
+/// Enter that no control takes presses the accepting button, once; a
+/// control that takes Enter or Space keeps it: a button in the content
+/// presses itself and a field types its space.
+#[test]
+fn enter_goes_to_the_control_first() -> TestResult {
+    let mut app = App::new(kde(), Content::Form);
+    app.stays = true;
+    let mut stage = Stage::settled(app)?;
+    stage.send(&[named(Named::Enter), named(Named::Enter)])?;
+    stage.frame(1010)?;
+    stage.frame(1020)?;
+    assert_eq!(stage.log(), [Msg::Ok], "no control focused");
+
+    for (id, want) in [("inner", Msg::Inner), ("cancel", Msg::Cancel)] {
+        stage.focus(id)?;
+        stage.key(Named::Enter)?;
+        stage.frame(1030)?;
+        assert_eq!(stage.log(), [want], "{id}");
+    }
+
+    stage.focus("field")?;
+    let space = key_event(keyboard::Key::Named(Named::Space), Some(" "), false);
+    stage.send(&[space])?;
+    stage.frame(1040)?;
+    assert_eq!(stage.log(), [Msg::Typed(" ".to_owned())]);
+    stage.key(Named::Enter)?;
+    stage.frame(1050)?;
+    assert_eq!(stage.log(), [Msg::Ok], "a field that takes no Enter");
+    let modified = held_key(
+        keyboard::Key::Named(Named::Enter),
+        None,
+        false,
+        keyboard::Modifiers::CTRL,
+    );
+    stage.send(&[modified])?;
+    stage.frame(1060)?;
+    assert_eq!(stage.log(), []);
+    Ok(())
+}
+
+/// A field that takes Enter for itself keeps it from the dialog.
+#[test]
+fn a_field_that_submits_keeps_enter() -> TestResult {
+    fn form(app: &App) -> Mapped<View<'_>> {
+        let r = &app.r;
+        let field = TextField::new(r, "", &app.typed)?
+            .width(120.0)
+            .on_input(Msg::Typed)
+            .on_submit(Msg::Submitted)
+            .id("field");
+        let ok = Button::new(r, ButtonKind::Default, text("OK"))?.on_press_maybe(Some(Msg::Ok));
+        Ok(Dialog::new(r, app.window()?, field)?
+            .footer([ok])
+            .open(app.open)
+            .into())
+    }
+    let mut stage = Stage::of(App::new(kde(), Content::Form), form)?;
+    stage.frame(0)?;
+    stage.frame(1000)?;
+    stage.focus("field")?;
+    stage.key(Named::Enter)?;
+    stage.frame(1010)?;
+    assert_eq!(stage.log(), [Msg::Submitted]);
+    Ok(())
+}
+
+/// The Enter that opens the dialog, or opens one again that is leaving, is
+/// not the one that accepts it, nor are its repeats while it is held.
+#[test]
+fn the_enter_that_opens_does_not_accept() -> TestResult {
+    let mut app = App::new(kde(), Content::Box(200.0, 40.0));
+    app.open = false;
+    let mut stage = Stage::settled(app)?;
+    stage.focus("opener")?;
+    let held = key_event(keyboard::Key::Named(Named::Enter), None, true);
+    let mut ms = 1000;
+    stage.key(Named::Enter)?;
+    for _ in 0..4 {
+        stage.send(std::slice::from_ref(&held))?;
+        ms += 16;
+        stage.frame(ms)?;
+    }
+    assert_eq!(stage.log(), [Msg::Opener]);
+    assert!(stage.app.open);
+    stage.key(Named::Enter)?;
+    stage.frame(1100)?;
+    assert_eq!(stage.log(), [Msg::Ok], "a press of its own");
+
+    stage.frame(1150)?;
+    stage.app.open = true;
+    stage.send(std::slice::from_ref(&held))?;
+    stage.frame(1200)?;
+    assert_eq!(stage.log(), [], "the repeat as it opens again");
+    Ok(())
+}
+
+/// A disabled default button is not pressed, and Enter then sends nothing.
+#[test]
+fn a_disabled_default_button_is_not_pressed() -> TestResult {
+    fn locked(app: &App) -> Mapped<View<'_>> {
+        let r = &app.r;
+        let ok = Button::new(r, ButtonKind::Default, text("OK"))?.on_press_maybe(None);
+        Ok(Dialog::new(r, app.window()?, app.body()?)?
+            .footer([ok])
+            .into())
+    }
+    let mut stage = Stage::of(App::new(kde(), Content::Box(200.0, 40.0)), locked)?;
+    stage.frame(0)?;
+    stage.frame(1000)?;
+    stage.key(Named::Enter)?;
+    stage.frame(1010)?;
+    assert_eq!(stage.log(), []);
+    Ok(())
+}
+
+/// A list opened in the dialog is drawn above the panel and takes the
+/// clicks it shows; Escape and a press outside close the list alone.
+#[test]
+fn an_open_list_is_the_dialogs_own() -> TestResult {
+    let mut app = App::new(kde(), Content::List);
+    app.stays = true;
+    let mut stage = Stage::settled(app)?;
+    let closed = stage.shot.clone();
+    let field = stage.bounds("list")?;
+    let mut ms = 1000;
+    let mut frames = |stage: &mut Stage| {
+        ms += 1000;
+        stage.frame(ms)?;
+        stage.frame(ms + 900)
+    };
+    let mut open = |stage: &mut Stage| {
+        stage.click(field.center())?;
+        frames(stage)
+    };
+    let at = panel(&mut stage)?;
+    let under = Point::new(field.center_x(), field.y + field.height + 12.0);
+    let below = Point::new(field.center_x(), at.y + at.height + 6.0);
+
+    open(&mut stage)?;
+    assert_ne!(stage.shot, closed, "the list is drawn");
+    assert_eq!(stage.log(), []);
+    stage.key(Named::Escape)?;
+    stage.cursor = mouse::Cursor::Unavailable;
+    open(&mut stage)?;
+    stage.key(Named::Escape)?;
+    assert_eq!(stage.log(), [], "Escape closes the list");
+    stage.key(Named::Escape)?;
+    assert_eq!(stage.log(), [Msg::Away], "and then the dialog");
+
+    open(&mut stage)?;
+    stage.click(AWAY)?;
+    assert_eq!(stage.log(), [], "a press outside closes the list");
+    stage.click(AWAY)?;
+    assert_eq!(stage.log(), [Msg::Away], "and then the dialog");
+
+    open(&mut stage)?;
+    // Its last row hangs over the panel's foot.
+    let hit = [under, below];
+    stage.click(hit[0])?;
+    let picked = stage.log();
+    assert!(
+        matches!(picked.as_slice(), [Msg::Picked(_)]),
+        "{picked:?}, the list at {field:?} in {at:?}"
+    );
+    Ok(())
+}
+
+/// A click outside the panel dismisses the dialog once an option was picked
+/// in a list of it, also while the list leaves, and while a footer button's
+/// tooltip stands, lingers or fades.
+#[test]
+fn a_click_outside_dismisses_after_a_list_and_beside_a_tooltip() -> TestResult {
+    fn tipped(app: &App) -> Mapped<View<'_>> {
+        let r = &app.r;
+        let ok = Button::new(r, ButtonKind::Default, text("OK"))?
+            .on_press_maybe(Some(Msg::Ok))
+            .id("ok");
+        let position = iced_widget::tooltip::Position::Bottom;
+        let ok = crate::widgets::Tooltip::new(r, ok, "Accepts", position)?.id("tip");
+        Ok(Dialog::new(r, app.window()?, app.body()?)?
+            .footer([ok])
+            .on_dismiss(Msg::Away)
+            .open(app.open)
+            .id(app.id)
+            .into())
+    }
+    // Picked, the list gone, half gone, or the dialog opened anew
+    // meanwhile.
+    for (wait, anew) in [(2_000, false), (100, false), (2_000, true)] {
+        let mut r = dark();
+        r.combo_box.list_exit_transition = r.dialog.exit_transition;
+        assert_eq!(r.dialog.exit_transition.map(|t| t.duration_ms), Some(200));
+        let mut app = App::new(r, Content::List);
+        app.stays = true;
+        let mut stage = Stage::settled(app)?;
+        let field = stage.bounds("list")?;
+        stage.click(field.center())?;
+        stage.frame(2_000)?;
+        stage.frame(3_000)?;
+        let row = Point::new(field.center_x(), field.y + field.height + 12.0);
+        stage.click(row)?;
+        assert!(matches!(stage.log().as_slice(), [Msg::Picked(_)]));
+        stage.frame(4_000)?;
+        stage.frame(4_000 + wait)?;
+        assert_eq!(stage.redraw, wait < 200, "the list on its way out");
+        if anew {
+            stage.app.open = false;
+            stage.frame(7_000)?;
+            stage.frame(8_000)?;
+            stage.app.open = true;
+            stage.frame(9_000)?;
+            stage.frame(10_000)?;
+        }
+        stage.click(AWAY)?;
+        assert_eq!(stage.log(), [Msg::Away], "{wait} ms after, {anew}");
+    }
+
+    for (left, what) in [
+        (None, "stands"),
+        (Some(100), "lingers"),
+        (Some(500), "fades"),
+    ] {
+        let app = App::new(dark(), Content::Box(200.0, 40.0));
+        let mut stage = Stage::of(app, tipped)?;
+        stage.frame(0)?;
+        stage.frame(1_000)?;
+        let ok = stage.bounds("ok")?.center();
+        stage.move_to(ok)?;
+        for ms in [2_000, 2_700, 3_500] {
+            stage.frame(ms)?;
+        }
+        if let Some(left) = left {
+            stage.move_to(AWAY)?;
+            for ms in [3_510, 3_510 + left] {
+                stage.frame(ms)?;
+            }
+        }
+        assert!(stage.bounds("tip").is_ok(), "the tooltip {what}");
+        stage.click(AWAY)?;
+        assert_eq!(stage.log(), [Msg::Away], "while the tooltip {what}");
+    }
+    Ok(())
+}
+
+/// The focus goes back to the control that had it, to the one the
+/// application names as it closes the dialog, and to the one in its place
+/// where it is gone.
+#[test]
+fn the_focus_goes_back() -> TestResult {
+    let closed = |opener| -> Result<Stage, Box<dyn std::error::Error>> {
+        let mut app = App::new(kde(), Content::Form);
+        app.open = false;
+        app.opener = opener;
+        let mut stage = Stage::settled(app)?;
+        stage.focus("window-field")?;
+        stage.app.open = true;
+        stage.frame(2000)?;
+        stage.frame(3000)?;
+        Ok(stage)
+    };
+    let leave = |stage: &mut Stage| -> TestResult {
+        stage.app.open = false;
+        stage.frame(4000)?;
+        stage.frame(4100)?;
+        Ok(())
+    };
+
+    let mut stage = closed(true)?;
+    assert_eq!(stage.focused()?, ids(["field"]));
+    stage.focus("inner")?;
+    assert_eq!(
+        stage.focused()?,
+        ids(["inner"]),
+        "where the application puts it"
+    );
+    leave(&mut stage)?;
+    assert_eq!(stage.focused()?, ids(["window-field"]), "as it leaves");
+    stage.frame(4300)?;
+    assert_eq!(stage.focused()?, ids(["window-field"]), "gone");
+
+    let mut stage = closed(true)?;
+    stage.app.open = false;
+    stage.focus("opener")?;
+    stage.frame(4000)?;
+    stage.frame(4300)?;
+    assert_eq!(stage.focused()?, ids(["opener"]), "the application's word");
+
+    let mut stage = closed(true)?;
+    stage.app.opener = false;
+    leave(&mut stage)?;
+    stage.frame(4300)?;
+    assert_eq!(
+        stage.focused()?,
+        ids(["window-field"]),
+        "its id found again"
+    );
+
+    // The opener itself gone: the control left in its place.
+    let mut app = App::new(kde(), Content::Form);
+    app.open = false;
+    let mut stage = Stage::settled(app)?;
+    stage.focus("opener")?;
+    stage.key(Named::Enter)?;
+    stage.frame(2000)?;
+    stage.app.opener = false;
+    leave(&mut stage)?;
+    stage.frame(4300)?;
+    assert_eq!(stage.focused()?, ids(["window-field"]), "the opener gone");
+    Ok(())
+}
+
+/// A dialog that takes another's place hands the focus back to the window
+/// when it is gone, and starts with widgets of its own.
+#[test]
+fn a_dialog_after_a_dialog_gives_the_focus_back() -> TestResult {
+    let mut app = App::new(kde(), Content::Form);
+    app.open = false;
+    let mut stage = Stage::settled(app)?;
+    stage.focus("opener")?;
+    stage.app.open = true;
+    stage.frame(2000)?;
+    stage.focus("inner")?;
+    stage.app.id = "second";
+    stage.frame(3000)?;
+    assert_eq!(stage.focused()?, ids(["field"]), "its own first control");
+    stage.app.open = false;
+    stage.frame(4000)?;
+    stage.frame(4300)?;
+    assert_eq!(stage.focused()?, ids(["opener"]));
+    Ok(())
+}
+
+/// A dialog over another gives the focus back to the one under it, which
+/// gives it back to the window.
+#[test]
+fn a_dialog_over_a_dialog_gives_the_focus_back() -> TestResult {
+    fn two(app: &App) -> Mapped<View<'_>> {
+        let r = &app.r;
+        let more = Button::new(r, ButtonKind::Plain, text("More"))?
+            .on_press_maybe(Some(Msg::Inner))
+            .id("more");
+        let first = Dialog::new(r, app.window()?, more)?.open(app.open);
+        Ok(Dialog::new(r, first, app.body()?)?
+            .open(app.title == "both")
+            .into())
+    }
+    let mut app = App::new(kde(), Content::Form);
+    app.open = false;
+    let mut stage = Stage::of(app, two)?;
+    stage.frame(0)?;
+    stage.focus("opener")?;
+    stage.app.open = true;
+    stage.frame(1000)?;
+    stage.focus("more")?;
+    stage.app.title = "both";
+    stage.frame(2000)?;
+    stage.frame(2500)?;
+    assert_eq!(stage.focused()?, ids(["field"]));
+    stage.app.title = "one";
+    stage.frame(3000)?;
+    stage.frame(3300)?;
+    assert_eq!(stage.focused()?, ids(["more"]));
+    stage.app.open = false;
+    stage.frame(4000)?;
+    stage.frame(4300)?;
+    assert_eq!(stage.focused()?, ids(["opener"]));
+
+    // Both closed at once.
+    stage.app.open = true;
+    stage.frame(5000)?;
+    stage.focus("more")?;
+    stage.app.title = "both";
+    stage.frame(6000)?;
+    stage.frame(6500)?;
+    stage.app.title = "one";
+    stage.app.open = false;
+    stage.frame(7000)?;
+    stage.frame(7300)?;
+    assert_eq!(stage.focused()?, ids(["opener"]), "both at once");
+    Ok(())
+}
+
+/// A dialog that closes under an open one leaves the window without the
+/// focus, which the window gets when the upper one is gone.
+#[test]
+fn a_dialog_closing_under_another_gives_the_focus_after_it() -> TestResult {
+    fn two(app: &App) -> Mapped<View<'_>> {
+        let r = &app.r;
+        let more = Button::new(r, ButtonKind::Plain, text("More"))?
+            .on_press_maybe(Some(Msg::Inner))
+            .id("more");
+        let lower = Dialog::new(r, app.window()?, more)?.open(app.title == "lower");
+        Ok(Dialog::new(r, lower, app.body()?)?.open(app.open).into())
+    }
+    let mut app = App::new(kde(), Content::Form);
+    app.open = false;
+    let mut stage = Stage::of(app, two)?;
+    stage.frame(0)?;
+    stage.focus("window-field")?;
+    stage.app.title = "lower";
+    stage.frame(1000)?;
+    stage.frame(1500)?;
+    stage.focus("more")?;
+    stage.app.open = true;
+    stage.frame(2000)?;
+    stage.frame(2500)?;
+    stage.app.title = "none";
+    for ms in [3000, 3100, 3300, 3400] {
+        stage.frame(ms)?;
+        assert_eq!(stage.focused()?, ids(["field"]), "{ms} ms");
+    }
+    stage.focus("inner")?;
+    stage.frame(3500)?;
+    assert_eq!(stage.focused()?, ids(["inner"]), "the upper one's own");
+    stage.app.open = false;
+    stage.frame(4000)?;
+    stage.frame(4300)?;
+    assert_eq!(stage.focused()?, ids(["window-field"]));
+    Ok(())
+}
+
+/// A window of one field that holds `typed`, its caret or selection put by
+/// `select`, and then a dialog without a control open over it.
+fn noted(
+    typed: &str,
+    select: impl Fn(&mut Stage) -> Mapped<()>,
+) -> Result<Stage, Box<dyn std::error::Error>> {
+    fn view(app: &App) -> Mapped<View<'_>> {
+        let r = &app.r;
+        let field = TextField::new(r, "", &app.typed)?
+            .width(200.0)
+            .on_input(Msg::Typed)
+            .id("window-field");
+        let base = container(field).width(Length::Fill).height(Length::Fill);
+        Ok(Dialog::new(r, base, app.body()?)?.open(app.open).into())
+    }
+    let mut app = App::new(kde(), Content::Box(120.0, 40.0));
+    app.open = false;
+    typed.clone_into(&mut app.typed);
+    let mut stage = Stage::of(app, view)?;
+    stage.frame(0)?;
+    select(&mut stage)?;
+    stage.app.open = true;
+    stage.frame(1000)?;
+    stage.frame(1500)?;
+    assert_eq!(stage.focused()?, []);
+    Ok(stage)
+}
+
+/// The character `c` typed.
+fn typed(c: &str) -> Event {
+    key_event(keyboard::Key::Character(c.into()), Some(c), false)
+}
+
+/// A text field that gets the focus back has its caret where it was, its
+/// selection too, and at the text's end where the text is shorter now; one
+/// the application names while the dialog leaves has it at the end.
+#[test]
+fn a_field_gets_its_caret_back() -> TestResult {
+    let field = || widget::Id::new("window-field");
+    let close = |stage: &mut Stage| -> TestResult {
+        stage.app.open = false;
+        stage.frame(2000)?;
+        stage.frame(2300)?;
+        assert_eq!(stage.focused()?, ids(["window-field"]));
+        stage.send(&[typed("X")])?;
+        Ok(())
+    };
+    let at = |at: usize| {
+        move |stage: &mut Stage| {
+            stage.focus("window-field")?;
+            stage.operate(operation::text_input::move_cursor_to::<()>(field(), at))
+        }
+    };
+
+    let mut stage = noted("hello world", at(5))?;
+    close(&mut stage)?;
+    assert_eq!(stage.log(), [Msg::Typed("helloX world".to_owned())]);
+
+    let mut stage = noted("hello world", |stage| {
+        stage.focus("window-field")?;
+        stage.operate(operation::text_input::select_range::<()>(field(), 2, 9))
+    })?;
+    close(&mut stage)?;
+    assert_eq!(stage.log(), [Msg::Typed("heXld".to_owned())]);
+
+    let mut stage = noted("hello world", at(8))?;
+    "hi".clone_into(&mut stage.app.typed);
+    close(&mut stage)?;
+    assert_eq!(stage.log(), [Msg::Typed("hiX".to_owned())]);
+
+    let mut stage = noted("hello world", |stage| {
+        stage.operate(operation::text_input::move_cursor_to::<()>(field(), 5))
+    })?;
+    stage.app.open = false;
+    stage.frame(2000)?;
+    stage.focus("window-field")?;
+    stage.frame(2300)?;
+    stage.send(&[typed("X")])?;
+    assert_eq!(stage.log(), [Msg::Typed("hello worldX".to_owned())]);
+    Ok(())
+}
+
+/// A text an input method was composing in the field as the dialog opened
+/// is gone with the composition's end, and the caret is where it was; what
+/// is composed while the dialog is there is not the field's.
+#[test]
+fn a_field_loses_an_unfinished_composition() -> TestResult {
+    let preedit =
+        |text: &str| Event::InputMethod(input_method::Event::Preedit(text.to_owned(), None));
+    let commit = |text: &str| Event::InputMethod(input_method::Event::Commit(text.to_owned()));
+    let mut stage = noted("hello world", |stage| {
+        stage.focus("window-field")?;
+        let id = widget::Id::new("window-field");
+        stage.operate(operation::text_input::move_cursor_to::<()>(id, 5))?;
+        let opened = Event::InputMethod(input_method::Event::Opened);
+        stage.send(&[opened, preedit("ni")])?;
+        stage.frame(10)?;
+        assert_eq!(stage.composed.as_deref(), Some("ni"));
+        Ok(())
+    })?;
+    assert_eq!(stage.composed, None, "the window's field asks for none");
+    stage.send(&[
+        Event::InputMethod(input_method::Event::Closed),
+        preedit("hao"),
+        commit("好"),
+    ])?;
+    assert_eq!(stage.log(), []);
+    stage.app.open = false;
+    stage.frame(2000)?;
+    stage.frame(2300)?;
+    stage.frame(2310)?;
+    assert_eq!(stage.composed, None, "nothing left of it");
+    stage.send(&[commit("你")])?;
+    assert_eq!(stage.log(), [Msg::Typed("hello你 world".to_owned())]);
+    Ok(())
+}
+
+/// A root no larger than its one button: the dialog still covers the whole
+/// window, in whose middle its panel stands.
+#[test]
+fn it_covers_the_window_of_a_small_root() -> TestResult {
+    fn small(app: &App) -> Mapped<View<'_>> {
+        let r = &app.r;
+        let opener = Button::new(r, ButtonKind::Plain, text("Open"))?
+            .on_press_maybe(Some(Msg::Opener))
+            .id("opener");
+        Ok(Dialog::new(r, opener, app.body()?)?
+            .on_dismiss(Msg::Away)
+            .open(app.open)
+            .id("dialog")
+            .into())
+    }
+    let mut stage = Stage::of(App::new(dark(), Content::Box(200.0, 80.0)), small)?;
+    stage.frame(0)?;
+    stage.frame(1000)?;
+    let (at, size) = (panel(&mut stage)?, stage.app.size);
+    assert_about(at.center_x(), size.width / 2.0);
+    assert!((at.center_y() - size.height / 2.0).abs() <= 1.0, "{at:?}");
+    assert!(at.width >= 200.0 && at.height >= 80.0, "{at:?}");
+    for (x, y) in [(2.0, 200.0), (390.0, 2.0), (390.0, 290.0)] {
+        assert_between(stage.px(x, y), [255; 3], [0; 3], 0.3, "the scrim");
+    }
+    stage.click(AWAY)?;
+    assert_eq!(stage.log(), [Msg::Away]);
+    stage.frame(2000)?;
+    stage.frame(2300)?;
+    assert_eq!(stage.px(390.0, 290.0), [255; 3]);
+    stage.click(Point::new(10.0, 10.0))?;
+    assert_eq!(stage.log(), [Msg::Opener]);
+    Ok(())
+}
+
+/// Three buttons with a space that fills after the first.
+fn parted(app: &App) -> Mapped<View<'_>> {
+    let r = &app.r;
+    let button = |label: &'static str, message| {
+        Mapped::Ok(View::from(
+            Button::new(r, ButtonKind::Plain, text(label))?
+                .on_press_maybe(Some(message))
+                .id(label),
+        ))
+    };
+    Ok(Dialog::new(r, app.window()?, app.body()?)?
+        .footer([
+            button("Help", Msg::Inner)?,
+            Space::new().width(Length::Fill).into(),
+            button("OK", Msg::Ok)?,
+            button("Cancel", Msg::Cancel)?,
+        ])
+        .open(app.open)
+        .id("dialog")
+        .into())
+}
+
+/// A space that fills parts the footer's buttons and does not widen the
+/// panel.
+#[test]
+fn a_space_that_fills_parts_the_buttons() -> TestResult {
+    let r = kde();
+    let gap = r.dialog.button_gap;
+    let mut stage = Stage::of(App::new(r, Content::Box(300.0, 20.0)), parted)?;
+    let at = panel(&mut stage)?;
+    assert_eq!(at.width, 318.0);
+    let (help, ok) = (stage.bounds("Help")?, stage.bounds("OK")?);
+    let cancel = stage.bounds("Cancel")?;
+    assert_about(help.x, at.x + 8.0);
+    assert!((cancel.x + cancel.width - (at.x + at.width - 8.0)).abs() < 0.01);
+    assert!((ok.x + ok.width + gap - cancel.x).abs() < 0.01);
+
+    stage.app.content = Content::Box(10.0, 20.0);
+    let at = panel(&mut stage)?;
+    let buttons = help.width + ok.width + cancel.width;
+    assert_about(at.width, buttons + gap * 3.0 + 16.0);
+    Ok(())
+}
+
+/// At text scale 2 in a narrow window the buttons that do not fit go to
+/// further rows: each is as large as with room for all, inside the panel,
+/// the rows at its trailing end and the gap apart, and each is pressed.
+#[test]
+fn buttons_that_do_not_fit_go_to_a_further_row() -> TestResult {
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let context = ThemeContext::light()
+            .with_direction(direction)
+            .with_text_scale(2.0);
+        let r = Model::preset(Preset::KdeBreeze).resolve(&context);
+        let gap = r.dialog.button_gap;
+        let mut app = App::new(r, Content::Box(20.0, 20.0));
+        app.stays = true;
+        app.size = Size::new(1000.0, 500.0);
+        let mut stage = Stage::of(app, parted)?;
+        let names = ["Help", "OK", "Cancel"];
+        let mut whole = Vec::new();
+        for name in names {
+            whole.push(stage.bounds(name)?.size());
+        }
+        let row = whole.iter().map(|size| size.width).sum::<f32>() + gap * 3.0;
+        // Room for all but the last one.
+        stage.app.size.width = (row - 20.0).ceil();
+        stage.frame(0)?;
+        stage.frame(1000)?;
+        let at = panel(&mut stage)?;
+        let mut placed = Vec::new();
+        for (name, size) in names.iter().zip(&whole) {
+            let bounds = stage.bounds(name)?;
+            assert!(
+                (bounds.width - size.width).abs() < 0.01
+                    && (bounds.height - size.height).abs() < 0.01,
+                "{direction:?} {name}: {bounds:?}, not {size:?}"
+            );
+            assert!(bounds.is_within(&at), "{direction:?} {name}: {bounds:?}");
+            placed.push(bounds);
+        }
+        let [help, ok, cancel] = placed.as_slice() else {
+            return Err("three buttons".into());
+        };
+        assert_eq!(help.center_y(), ok.center_y());
+        assert!((cancel.y - (ok.y + ok.height) - gap).abs() < 0.01);
+        for last in [ok, cancel] {
+            let to_edge = match direction {
+                Direction::Rtl => last.x.min(help.x) - at.x,
+                _ => at.x + at.width - last.x - last.width,
+            };
+            assert!((to_edge - 8.0).abs() < 1.0, "{direction:?}: {last:?}");
+        }
+        let messages = [Msg::Inner, Msg::Ok, Msg::Cancel];
+        for (bounds, message) in placed.iter().zip(messages) {
+            stage.click(bounds.center())?;
+            assert_eq!(stage.log(), [message], "{direction:?}");
+        }
+    }
+    Ok(())
+}
+
+/// Content that changes its size moves the panel's edge in that frame, at
+/// its whole opacity, and leaves the focus where it is.
+#[test]
+fn a_wider_content_neither_blinks_nor_takes_the_focus() -> TestResult {
+    let mut stage = Stage::settled(App::new(dark(), Content::Form))?;
+    let fill = panel_fill(&stage.app.r)?;
+    stage.focus("field")?;
+    let before = panel(&mut stage)?;
+    stage.app.title = "A title that is wider than the two buttons are";
+    stage.frame(1010)?;
+    let at = panel(&mut stage)?;
+    assert!(at.width > before.width);
+    assert!(!stage.redraw || stage.focused()? == ids(["field"]));
+    assert_panel(
+        &stage,
+        (at.x + 4.0, at.y + at.height - 20.0),
+        fill,
+        1.0,
+        "its new edge",
+    );
+    assert_eq!(stage.focused()?, ids(["field"]));
+    stage.send(&[key_event(
+        keyboard::Key::Character("a".into()),
+        Some("a"),
+        false,
+    )])?;
+    assert_eq!(stage.log(), [Msg::Typed("a".to_owned())]);
+    Ok(())
+}
+
+/// A dialog opens with the focus on its first control, on the accepting
+/// button where that one is a push button, wherever it stands among the
+/// others, and on the close button where it is the only one; without a
+/// control nothing has the focus, the window's neither.
+#[test]
+fn a_dialog_opens_on_its_first_control_or_the_accepting_button() -> TestResult {
+    fn turned(app: &App) -> Mapped<View<'_>> {
+        let r = &app.r;
+        let cancel = Button::new(r, ButtonKind::Plain, text("Cancel"))?
+            .on_press_maybe(Some(Msg::Cancel))
+            .id("cancel");
+        let ok = Button::new(r, ButtonKind::Default, text("OK"))?
+            .on_press_maybe(Some(Msg::Ok))
+            .id("ok");
+        Ok(Dialog::new(r, app.window()?, app.body()?)?
+            .footer([cancel, ok])
+            .on_dismiss(Msg::Away)
+            .open(app.open)
+            .into())
+    }
+    fn closable(app: &App) -> Mapped<View<'_>> {
+        Ok(Dialog::new(&app.r, app.window()?, app.body()?)?
+            .on_dismiss(Msg::Away)
+            .open(app.open)
+            .into())
+    }
+    fn bare(app: &App) -> Mapped<View<'_>> {
+        Ok(Dialog::new(&app.r, app.window()?, app.body()?)?
+            .open(app.open)
+            .into())
+    }
+    const BOX: Content = Content::Box(200.0, 40.0);
+    type Case = (
+        fn(&App) -> Mapped<View<'_>>,
+        Content,
+        &'static [&'static str],
+    );
+    let cases: [Case; 6] = [
+        (App::view, Content::Form, &["field"]),
+        (App::view, Content::List, &["list"]),
+        (App::view, BOX, &["ok"]),
+        (turned, BOX, &["ok"]),
+        (closable, BOX, &["unnamed"]),
+        (bare, BOX, &[]),
+    ];
+    for (i, (view, content, want)) in cases.into_iter().enumerate() {
+        let want: Vec<_> = want.iter().copied().map(widget::Id::new).collect();
+        let mut app = App::new(kde(), content);
+        app.open = false;
+        let mut stage = Stage::of(app, view)?;
+        stage.frame(0)?;
+        stage.focus("window-field")?;
+        stage.app.open = true;
+        stage.frame(10)?;
+        assert_eq!(stage.focused()?, want, "case {i}");
+        stage.frame(1000)?;
+        assert_eq!(stage.focused()?, want, "case {i}, settled");
+    }
+    Ok(())
+}
+
+/// The focus the application sets in the update that opens the dialog stays;
+/// another dialog in its place opens with its own.
+#[test]
+fn a_focus_the_application_sets_stays() -> TestResult {
+    let mut app = App::new(kde(), Content::Form);
+    app.open = false;
+    let mut stage = Stage::settled(app)?;
+    stage.app.open = true;
+    stage.focus("inner")?;
+    stage.frame(1010)?;
+    stage.frame(2000)?;
+    assert_eq!(stage.focused()?, ids(["inner"]));
+    stage.app.id = "another";
+    stage.frame(2010)?;
+    assert_eq!(stage.focused()?, ids(["field"]));
+    // Taken away from it, the focus does not come back by itself.
+    stage.operate(focusable::unfocus::<()>())?;
+    stage.frame(2020)?;
+    assert_eq!(stage.focused()?, []);
+    Ok(())
+}
+
+/// Where the control with the focus leaves the content, the focus goes where
+/// the dialog would open with it.
+#[test]
+fn the_focus_of_a_control_that_is_gone_goes_to_the_first() -> TestResult {
+    let mut stage = Stage::settled(App::new(kde(), Content::Form))?;
+    stage.focus("inner")?;
+    stage.app.content = Content::Box(200.0, 40.0);
+    stage.frame(1010)?;
+    assert_eq!(stage.focused()?, ids(["ok"]));
+    stage.focus("cancel")?;
+    stage.app.content = Content::Form;
+    stage.frame(1020)?;
+    assert_eq!(stage.focused()?, ids(["cancel"]), "it is still there");
+    Ok(())
+}
+
+/// The panel is as much wider as the scroll bar beside its content takes,
+/// so that the content keeps its own width: where it is higher than the
+/// window, and where it is higher only than what the title leaves.
+#[test]
+fn a_content_that_scrolls_keeps_its_width_beside_the_bar() -> TestResult {
+    fn tall(app: &App) -> Mapped<View<'_>> {
+        let Content::Box(_, height) = app.content else {
+            return app.view();
+        };
+        let line = container(text("A line wider than the title is")).id("line");
+        let body = column![line, Space::new().height(height)];
+        Ok(Dialog::new(&app.r, app.window()?, body)?
+            .title(app.title)
+            .id(app.id)
+            .into())
+    }
+    let mut stage = Stage::of(App::new(kde(), Content::Box(0.0, 20.0)), tall)?;
+    let (low, line) = (panel(&mut stage)?, stage.bounds("line")?);
+    let [bar, _] = *crate::widgets::scroll::scroll_look(&stage.app.r, WidgetState::NONE)?.bars;
+    let groove = bar.groove;
+    assert!(groove > 0.0, "precondition");
+    for height in [240.0, 600.0] {
+        stage.app.content = Content::Box(0.0, height);
+        let at = panel(&mut stage)?;
+        assert_eq!(stage.bounds("line")?.size(), line.size(), "{height}");
+        assert_eq!(at.height, 284.0, "{height}: it scrolls");
+        assert_about(at.width, low.width + groove);
+    }
+    Ok(())
+}
+
+/// Under every preset, and one that states nothing of a dialog, the dialog
+/// is drawn, holds its panel inside the window and is dismissed.
+#[test]
+fn every_preset_has_a_dialog() -> TestResult {
+    let mut themes = vec![("unstated".to_owned(), unstated())];
+    for preset in Preset::ALL {
+        for context in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = Model::preset(*preset).resolve(&context);
+            themes.push((format!("{preset:?}"), r));
+        }
+    }
+    for (what, r) in themes {
+        // Without a fill the window shows behind the content.
+        let fill = match crate::fill_of(&r.dialog.panel, "dialog.panel")? {
+            Some(fill) => bytes(fill),
+            None if what == "unstated" => [255; 3],
+            None => return Err(format!("{what}: no fill").into()),
+        };
+        let mut stage = Stage::settled(App::new(r, Content::Form))?;
+        let at = panel(&mut stage)?;
+        assert!(
+            Rectangle::with_size(stage.app.size).contains(at.position())
+                && at.width >= 120.0
+                && at.height > 40.0,
+            "{what}: {at:?}"
+        );
+        let inner = stage.bounds("inner")?;
+        let beside = stage.px(inner.x + 118.0, inner.center_y());
+        assert_between(beside, fill, fill, 1.0, &what);
+        stage.key(Named::Escape)?;
+        assert_eq!(stage.log(), [Msg::Away], "{what}");
+    }
+    Ok(())
+}
+
+/// kde-breeze with nothing stated of a dialog, nor of what covers the
+/// window behind it.
+fn unstated() -> ResolvedTheme {
+    let mut r = kde();
+    r.colors.scrim = None;
+    let d = &mut r.dialog;
+    d.button_order = None;
+    d.entrance = None;
+    d.entrance_distance = None;
+    d.entrance_transition = None;
+    d.exit_transition = None;
+    d.window_margin = None;
+    d.width_from_content = None;
+    d.placement = None;
+    d.button_icons = None;
+    d.header_padding = None;
+    d.footer_padding = None;
+    d.area_line = None;
+    d.close_button = None;
+    d.panel = native_theme::PartStyle::default();
+    d.title = native_theme::TextStyle::default();
+    d.body = native_theme::TextStyle::default();
+    r
+}
+
+/// The accepting and the cancelling button's icon by the names `dialog-ok`
+/// and `dialog-cancel`, where the theme states that they carry icons and
+/// its icon theme has them; never an icon of another name.
+#[cfg(all(target_os = "linux", feature = "system-icons"))]
+#[test]
+fn dialog_button_icons_by_name_or_none() -> std::io::Result<()> {
+    use crate::icon_fixture::{self, Child};
+    const NAME: &str = "widgets::dialog::tests::dialog_button_icons_by_name_or_none";
+    const OK: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M1 1h14v14H1z"/></svg>"#;
+    const NO: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M2 2h12v12H2z"/></svg>"#;
+    if icon_fixture::in_child() {
+        let svg = |r: &ResolvedTheme, accept: bool| {
+            let handle = dialog_button_icon(r, accept).ok().flatten()?;
+            match handle.data() {
+                svg::Data::Bytes(bytes) => String::from_utf8(bytes.to_vec()).ok(),
+                svg::Data::Path(_) => None,
+            }
+        };
+        let mut r = kde();
+        r.icons.theme = Some("both".into());
+        assert_eq!(svg(&r, true).as_deref(), Some(OK));
+        assert_eq!(svg(&r, false).as_deref(), Some(NO));
+        r.icons.theme = Some("one".into());
+        assert_eq!(svg(&r, true).as_deref(), Some(OK));
+        assert_eq!(svg(&r, false), None);
+        r.icons.theme = Some("both".into());
+        for stated in [None, Some(false)] {
+            r.dialog.button_icons = stated;
+            assert_eq!(svg(&r, true), None, "{stated:?}");
+        }
+        r.dialog.button_icons = Some(true);
+        r.icons.set = IconSet::Material;
+        assert_eq!(svg(&r, true), None);
+        return Ok(());
+    }
+    icon_fixture::run(NAME, Child::kde("both"), |icons| {
+        icon_fixture::write_scalable_theme(
+            icons,
+            "both",
+            &[("dialog-ok", OK), ("dialog-cancel", NO)],
+        )?;
+        icon_fixture::write_scalable_theme(icons, "one", &[("dialog-ok", OK)])
+    })
+}

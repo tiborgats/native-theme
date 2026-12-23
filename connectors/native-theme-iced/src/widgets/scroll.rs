@@ -1,0 +1,1417 @@
+//! [`scroll`]: an area that scrolls its content as iced's `Scrollable` does
+//! and draws its own scroll bars in the theme's look: the groove with its
+//! line, the handle at least `scrollbar.min_thumb_length` long in
+//! `scrollbar.thumb`'s state, beside the content or floating over it.
+
+use std::any::Any;
+use std::cell::Cell;
+use std::rc::Rc;
+
+use iced_core::layout::{self, Layout};
+use iced_core::renderer;
+use iced_core::widget::operation::scrollable::{AbsoluteOffset, Scrollable as Scrolled};
+use iced_core::widget::operation::{Focusable, TextInput};
+use iced_core::widget::{self, Operation, Tree, tree};
+use iced_core::{
+    Border, Clipboard, Color, Element, Event, Length, Point, Rectangle, Shell, Size, Theme, Vector,
+    Widget, keyboard, mouse, overlay, text, touch, window,
+};
+use iced_widget::scrollable::{self, Scrollable, Scrollbar, Viewport};
+use native_theme::{
+    Direction, Orientation, Paint, PartStated, PartStyle, ResolvedTheme, Stroke, StrokeSide,
+    StyleQuery, WidgetState, scrollbar_thumb_line_states,
+};
+
+use super::row::{fill_inside, paint_inside};
+use super::text_field::state_of;
+use crate::fade::{FadedPart, Fades, looks};
+use crate::mapping::{ICED_SCROLLBAR_WIDTH, ICED_SCROLLER_WIDTH};
+use crate::paint::{Look, paint_part};
+use crate::scale::with_scrolled;
+use crate::{Mapped, Unmapped};
+
+/// Which ways a [`ScrollArea`] scrolls.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Scroll {
+    /// Up and down.
+    Vertical,
+    /// Left and right.
+    Horizontal,
+    /// Both ways.
+    Both,
+}
+
+impl Scroll {
+    fn vertical(self) -> bool {
+        matches!(self, Self::Vertical | Self::Both)
+    }
+
+    fn horizontal(self) -> bool {
+        matches!(self, Self::Horizontal | Self::Both)
+    }
+}
+
+/// The pointer's part of a handle's query, by index: off the bar, on the
+/// groove, on the handle, holding the handle, which keeps both hovers until
+/// the release, wherever the pointer is, as Breeze's does (design run 9,
+/// ruling 7).
+const POINTER: [WidgetState; 4] = [
+    WidgetState::NONE,
+    WidgetState::HOVER_WITHIN,
+    WidgetState::HOVER_WITHIN.union(WidgetState::HOVER),
+    WidgetState::HOVER_WITHIN
+        .union(WidgetState::HOVER)
+        .union(WidgetState::PRESSED),
+];
+
+/// The flags a handle's fades draw it from.
+const THUMB_FLAGS: [WidgetState; 4] = [
+    WidgetState::HOVER_WITHIN,
+    WidgetState::HOVER,
+    WidgetState::PRESSED,
+    WidgetState::UNFOCUSED_VIEW,
+];
+
+/// The homes of the handle's looks, by [`POINTER`]'s index, in a view that
+/// holds the focus.
+const FOCUSED_HOMES: [&str; 4] = [
+    "scrollbar.thumb(NONE)",
+    "scrollbar.thumb(HOVER_WITHIN)",
+    "scrollbar.thumb(HOVER|HOVER_WITHIN)",
+    "scrollbar.thumb(HOVER|PRESSED|HOVER_WITHIN)",
+];
+
+/// [`FOCUSED_HOMES`] in a view without the focus.
+const UNFOCUSED_HOMES: [&str; 4] = [
+    "scrollbar.thumb(UNFOCUSED_VIEW)",
+    "scrollbar.thumb(UNFOCUSED_VIEW|HOVER_WITHIN)",
+    "scrollbar.thumb(HOVER|UNFOCUSED_VIEW|HOVER_WITHIN)",
+    "scrollbar.thumb(HOVER|PRESSED|UNFOCUSED_VIEW|HOVER_WITHIN)",
+];
+
+/// [`FOCUSED_HOMES`] in a disabled view, whose bar nothing holds.
+const DISABLED_HOMES: [&str; 4] = [
+    "scrollbar.thumb(DISABLED)",
+    "scrollbar.thumb(DISABLED|HOVER_WITHIN)",
+    "scrollbar.thumb(HOVER|DISABLED|HOVER_WITHIN)",
+    "scrollbar.thumb(HOVER|PRESSED|DISABLED|HOVER_WITHIN)",
+];
+
+/// A disabled view, which never holds the focus.
+pub(crate) const DISABLED_VIEW: WidgetState =
+    WidgetState::DISABLED.union(WidgetState::UNFOCUSED_VIEW);
+
+/// What every part of a view or a bar is asked with beside its own flags:
+/// `DISABLED` where it is not `enabled`.
+pub(crate) fn asked(enabled: bool) -> WidgetState {
+    if enabled {
+        WidgetState::NONE
+    } else {
+        WidgetState::DISABLED
+    }
+}
+
+/// Whether `event` reaches a disabled view: what tells it of the window, of
+/// the pointer's place and of the modifiers held. No press, key or turn of
+/// the wheel does; each goes on to what lies round the view.
+pub(crate) fn reaches_disabled(event: &Event) -> bool {
+    matches!(
+        event,
+        Event::Window(_)
+            | Event::Mouse(
+                mouse::Event::CursorEntered
+                    | mouse::Event::CursorLeft
+                    | mouse::Event::CursorMoved { .. }
+            )
+            | Event::Keyboard(keyboard::Event::ModifiersChanged(_))
+    )
+}
+
+/// `operate` on what lies in a disabled view with `operation`: all of it but
+/// the focus, which no control in the view takes and one that held it loses.
+pub(crate) fn operate_disabled(
+    operation: &mut dyn Operation,
+    operate: impl FnOnce(&mut dyn Operation),
+) {
+    operate(&mut Unfocused(operation));
+}
+
+/// Takes the focus from what `operate` reaches in a disabled view, which
+/// held it when the view was disabled.
+pub(crate) fn unfocus_disabled(operate: impl FnOnce(&mut dyn Operation)) {
+    /// Asks nothing of what it meets.
+    struct Nothing;
+
+    impl Operation for Nothing {
+        fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
+            operate(self);
+        }
+    }
+
+    operate_disabled(&mut Nothing, operate);
+}
+
+/// The operation it holds in a disabled view ([`operate_disabled`]).
+struct Unfocused<'a>(&'a mut dyn Operation);
+
+impl Operation for Unfocused<'_> {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
+        self.0
+            .traverse(&mut |operation| operate(&mut Unfocused(operation)));
+    }
+
+    fn container(&mut self, id: Option<&widget::Id>, bounds: Rectangle) {
+        self.0.container(id, bounds);
+    }
+
+    fn scrollable(
+        &mut self,
+        id: Option<&widget::Id>,
+        bounds: Rectangle,
+        content_bounds: Rectangle,
+        translation: Vector,
+        state: &mut dyn Scrolled,
+    ) {
+        self.0
+            .scrollable(id, bounds, content_bounds, translation, state);
+    }
+
+    fn focusable(
+        &mut self,
+        _id: Option<&widget::Id>,
+        _bounds: Rectangle,
+        state: &mut dyn Focusable,
+    ) {
+        if state.is_focused() {
+            state.unfocus();
+        }
+    }
+
+    fn text_input(
+        &mut self,
+        id: Option<&widget::Id>,
+        bounds: Rectangle,
+        state: &mut dyn TextInput,
+    ) {
+        self.0.text_input(id, bounds, state);
+    }
+
+    fn text(&mut self, id: Option<&widget::Id>, bounds: Rectangle, text: &str) {
+        self.0.text(id, bounds, text);
+    }
+
+    fn custom(&mut self, id: Option<&widget::Id>, bounds: Rectangle, state: &mut dyn Any) {
+        self.0.custom(id, bounds, state);
+    }
+}
+
+/// What one scroll bar draws, read once from the theme ([`scroll_look`]).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct BarLook {
+    /// The groove.
+    pub(crate) track: Look,
+    /// The handle by [`POINTER`]'s index.
+    pub(crate) thumbs: [Look; 4],
+    /// The handle's fades, where the theme states them.
+    fades: Option<FadedPart>,
+    /// The groove's thickness across the bar.
+    pub(crate) groove: f32,
+    /// The handle's thickness across the bar.
+    pub(crate) thumb: f32,
+    /// How far the groove's line reaches into it at each end across the
+    /// bar: left and right of a vertical bar, top and bottom of a
+    /// horizontal one.
+    pub(crate) inside: [f32; 2],
+}
+
+/// What a [`ScrollArea`] draws and how it lays out, read once from the
+/// theme.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ScrollLook {
+    /// The vertical bar's look and the horizontal one's.
+    pub(crate) bars: Box<[BarLook; 2]>,
+    /// The handle's least length along the bar.
+    pub(crate) min_thumb_length: f32,
+    /// Whether the bars float over the content.
+    pub(crate) overlay: bool,
+    /// Whether the vertical bar stands at the left, from right to left.
+    pub(crate) rtl: bool,
+    /// `layout.scroll_chaining`.
+    pub(crate) chaining: Option<bool>,
+    /// The view it is for: `NONE` or `UNFOCUSED_VIEW`.
+    view: WidgetState,
+    /// Whether the view is disabled: every part is read so, and the area
+    /// answers nothing.
+    disabled: bool,
+    /// `scrollbar.idle_line_weight`.
+    idle_line_weight: Option<f32>,
+}
+
+impl ScrollLook {
+    /// The state of a handle with the pointer's index into [`POINTER`].
+    fn thumb_state(&self, pointer: usize) -> WidgetState {
+        self.view | POINTER.get(pointer).copied().unwrap_or_default()
+    }
+
+    /// The handle of `bar` with the pointer's index into [`POINTER`], drawn
+    /// by `fades`: its fill as [`crate::fade::faded_look`] says, its line
+    /// from [`native_theme::scrollbar_thumb_line_states`].
+    fn thumb(&self, bar: &BarLook, pointer: usize, fades: &Fades) -> Option<Look> {
+        let now = bar.thumbs.get(pointer)?;
+        let state = self.thumb_state(pointer);
+        let Some(part) = &bar.fades else {
+            return Some(now.clone());
+        };
+        let drawn = fades.drawn(&part.runs, state);
+        if drawn.iter().all(Option::is_none) {
+            return Some(now.clone());
+        }
+        let at = |states: &[(WidgetState, f32)]| {
+            looks(states, |state| part.at(state).unwrap_or(now).clone())
+        };
+        let line =
+            scrollbar_thumb_line_states(part.runs.fades(), state, &drawn, self.idle_line_weight);
+        Some(now.clone().mixed(
+            &at(&fades.states(&part.runs, state, PartStated::FILL)),
+            &at(&line),
+        ))
+    }
+}
+
+/// [`BarLook::inside`] of the groove `track` of a bar, vertical or not: its
+/// line lies inside its edge, whatever its alignment.
+fn line_inside(track: &PartStyle, vertical: bool) -> [f32; 2] {
+    if !track.stated.contains(PartStated::STROKE) {
+        return [0.0; 2];
+    }
+    let drawn = |side: &StrokeSide| match side.paint {
+        Paint::None => 0.0,
+        _ => side.width.max(0.0),
+    };
+    match track.stroke.prevailing() {
+        Stroke::Uniform { width, .. } => [width; 2],
+        Stroke::Complex(sides) => {
+            let (start, end) = if vertical {
+                (&sides.left, &sides.right)
+            } else {
+                (&sides.top, &sides.bottom)
+            };
+            [drawn(start), drawn(end)]
+        }
+        _ => [0.0; 2],
+    }
+}
+
+/// The [`ScrollLook`] of `r` in the view `view` says: `view` is read for
+/// `UNFOCUSED_VIEW`, as `styles::scrollable` reads it, and for `DISABLED`,
+/// which every part of a disabled view's bars is asked with. Each bar's
+/// groove is `scrollbar.track(NONE)` asked with its orientation, its line
+/// drawn on the sides the theme states (KDE: the inner edge); its handle
+/// `scrollbar.thumb` with the orientation and the view, off the bar, on the
+/// groove (`HOVER_WITHIN`), on the handle (`HOVER` with it) and held
+/// (`PRESSED` with both), drawn by its fades where the theme states them.
+/// The groove's thickness and the handle's are their least sizes across
+/// the bar, iced's own 10 where unstated (`Scrollbar::default`); the
+/// handle at least `scrollbar.min_thumb_length` long; the bars float where
+/// `scrollbar.overlay_mode` says; the vertical bar at the left from right
+/// to left; the wheel at an inner area's end as `layout.scroll_chaining`
+/// says.
+///
+/// # Errors
+///
+/// [`Unmapped`] where the theme states a value the painter cannot draw, or
+/// a least handle length that is negative or not finite.
+pub(crate) fn scroll_look(r: &ResolvedTheme, view: WidgetState) -> Mapped<ScrollLook> {
+    scroll_look_with(r, view, None)
+}
+
+/// [`scroll_look`] in a view that holds the focus and in one without it,
+/// for an area that shows both ([`ScrollArea::following`]).
+///
+/// # Errors
+///
+/// As [`scroll_look`].
+pub(crate) fn scroll_looks(r: &ResolvedTheme) -> Mapped<[ScrollLook; 2]> {
+    let focused = scroll_look(r, WidgetState::NONE)?;
+    let unfocused = scroll_look_with(r, WidgetState::UNFOCUSED_VIEW, Some(&focused))?;
+    Ok([focused, unfocused])
+}
+
+/// [`scroll_look`], the handles' fades and the looks they mix, which are
+/// the same in either view, those of `other`, `r`'s in the other view.
+fn scroll_look_with(
+    r: &ResolvedTheme,
+    view: WidgetState,
+    other: Option<&ScrollLook>,
+) -> Mapped<ScrollLook> {
+    let s = &r.scrollbar;
+    let disabled = view.contains(WidgetState::DISABLED);
+    let (view, homes) = if view.contains(WidgetState::UNFOCUSED_VIEW) {
+        (WidgetState::UNFOCUSED_VIEW, UNFOCUSED_HOMES)
+    } else {
+        (WidgetState::NONE, FOCUSED_HOMES)
+    };
+    let (always, homes, track_home) = if disabled {
+        (
+            WidgetState::DISABLED,
+            DISABLED_HOMES,
+            "scrollbar.track(DISABLED)",
+        )
+    } else {
+        (WidgetState::NONE, homes, "scrollbar.track(NONE)")
+    };
+    let bar = |orientation: Orientation| -> Mapped<BarLook> {
+        let q = |flags: WidgetState| StyleQuery::new(always | flags).orientation(orientation);
+        let vertical = orientation == Orientation::Vertical;
+        let across = |[width, height]: [Option<f32>; 2]| if vertical { width } else { height };
+        let track = s.track(q(WidgetState::NONE));
+        let [rest, groove, handle, held] = homes;
+        let thumb = |flags: WidgetState, home: &'static str| {
+            Look::of(&s.thumb(q(view | flags)), home, None)
+        };
+        let track_look = Look::of(&track, track_home, None)?;
+        let inside = if track_look.draws_line() {
+            line_inside(&track, vertical)
+        } else {
+            [0.0; 2]
+        };
+        let fades = match other.map(|look| &*look.bars) {
+            Some([of, _]) if vertical => of.fades.clone(),
+            Some([_, of]) => of.fades.clone(),
+            None => FadedPart::of(
+                r,
+                &s.thumb(q(WidgetState::NONE)),
+                "scrollbar.thumb(NONE).fades",
+                &THUMB_FLAGS,
+                |flags| Look::of(&s.thumb(q(flags)), "scrollbar.thumb", None),
+            )?,
+        };
+        Ok(BarLook {
+            track: track_look,
+            thumbs: [
+                thumb(POINTER[0], rest)?,
+                thumb(POINTER[1], groove)?,
+                thumb(POINTER[2], handle)?,
+                thumb(POINTER[3], held)?,
+            ],
+            fades,
+            groove: across(track.min_size).unwrap_or(ICED_SCROLLBAR_WIDTH),
+            thumb: across(s.thumb(q(view)).min_size).unwrap_or(ICED_SCROLLER_WIDTH),
+            inside,
+        })
+    };
+    if !(s.min_thumb_length.is_finite() && s.min_thumb_length >= 0.0) {
+        return Err(Unmapped("scrollbar.min_thumb_length"));
+    }
+    Ok(ScrollLook {
+        bars: Box::new([bar(Orientation::Vertical)?, bar(Orientation::Horizontal)?]),
+        min_thumb_length: s.min_thumb_length,
+        overlay: s.overlay_mode,
+        rtl: r.context.direction == Direction::Rtl,
+        chaining: r.layout.scroll_chaining,
+        view,
+        disabled,
+        idle_line_weight: s.idle_line_weight,
+    })
+}
+
+/// An area of `r` that scrolls `content` the ways `direction` says, in the
+/// view `view` says: `NONE` where the area is itself the view that holds
+/// the keyboard focus (a list, a text area), `UNFOCUSED_VIEW` otherwise and
+/// in an inactive window, as Breeze asks the scroll area's own focus;
+/// `DISABLED` with either where the view is disabled: its bars are drawn so,
+/// and no press, key or turn of the wheel reaches it or its content.
+///
+/// iced's `Scrollable` scrolls, clips and answers the wheel and the keys;
+/// the area lays it out smaller by a groove where the content is larger
+/// than the view in a way that scrolls, and draws its bars there: the
+/// vertical one at the right (at the left from right to left), the
+/// horizontal one at the bottom, the square between them in the groove's
+/// fill. Where `scrollbar.overlay_mode` is set the bars float over the
+/// content while the pointer is over the area or a handle is held. A press
+/// on the handle holds it where it was pressed; a press on the groove moves
+/// the handle's middle there and holds it; the wheel over a bar scrolls
+/// the area as over its content. Where `layout.scroll_chaining`
+/// is `Some(true)`, a notch of the wheel that moves nothing in the area
+/// goes on to the area round it at once; `Some(false)` keeps every notch
+/// over the area that scrolls the way the wheel moves; unstated, iced's
+/// own way.
+///
+/// # Errors
+///
+/// [`Unmapped`] where the theme states a value the bars cannot draw.
+pub fn scroll<'a, Message, Renderer>(
+    r: &ResolvedTheme,
+    view: WidgetState,
+    direction: Scroll,
+    content: impl Into<Element<'a, Message, Theme, Renderer>>,
+) -> Mapped<ScrollArea<'a, Message, Renderer>>
+where
+    Message: 'a,
+    Renderer: text::Renderer + 'a,
+{
+    Ok(scroll_with(scroll_look(r, view)?, direction, content))
+}
+
+/// [`scroll`] of a look read already.
+pub(crate) fn scroll_with<'a, Message, Renderer>(
+    look: ScrollLook,
+    direction: Scroll,
+    content: impl Into<Element<'a, Message, Theme, Renderer>>,
+) -> ScrollArea<'a, Message, Renderer>
+where
+    Message: 'a,
+    Renderer: text::Renderer + 'a,
+{
+    let hidden = Scrollbar::hidden();
+    let axes = match direction {
+        Scroll::Vertical => scrollable::Direction::Vertical(hidden),
+        Scroll::Horizontal => scrollable::Direction::Horizontal(hidden),
+        Scroll::Both => scrollable::Direction::Both {
+            vertical: hidden,
+            horizontal: hidden,
+        },
+    };
+    let scrollable = Scrollable::with_direction(content, axes).style(|theme, status| {
+        let mut style = scrollable::default(theme, status);
+        for rail in [&mut style.vertical_rail, &mut style.horizontal_rail] {
+            rail.background = None;
+            rail.border = Border::default();
+            rail.scroller.background = Color::TRANSPARENT.into();
+            rail.scroller.border = Border::default();
+        }
+        style.gap = None;
+        style
+    });
+    ScrollArea {
+        scrollable,
+        direction,
+        look,
+        unfocused: None,
+        pressed: None,
+        framed: None,
+        from_right: false,
+    }
+}
+
+impl<Message, Renderer> ScrollArea<'_, Message, Renderer>
+where
+    Renderer: text::Renderer,
+{
+    /// The area drawing its bars in `unfocused` while `focused` holds
+    /// `false`: a view that holds the focus itself, its look built for one
+    /// that does.
+    pub(crate) fn following(mut self, unfocused: ScrollLook, focused: Rc<Cell<bool>>) -> Self {
+        self.unfocused = Some((unfocused, focused));
+        self
+    }
+
+    /// The area setting `pressed` at a press on its bars or their corner:
+    /// a view that takes the focus from it as from a press inside it, as a
+    /// press on a Qt view's bar gives the view the focus (K212).
+    pub(crate) fn telling_presses(mut self, pressed: Rc<Cell<bool>>) -> Self {
+        self.pressed = Some(pressed);
+        self
+    }
+
+    /// The area keeping its bars inside the rounded corners of its owner's
+    /// frame: `frame` holds the frame's inside in the window at a draw, its
+    /// corners rounded by `radius`.
+    pub(crate) fn framed(mut self, frame: Rc<Cell<Rectangle>>, radius: f32) -> Self {
+        self.framed = Some((frame, radius));
+        self
+    }
+
+    /// The area opening at the content's right end and keeping to it, as
+    /// iced's `Scrollable::anchor_right`: a view laid out from right to
+    /// left.
+    pub(crate) fn anchored_right(mut self) -> Self {
+        self.scrollable = self.scrollable.anchor_right();
+        self.from_right = true;
+        self
+    }
+}
+
+/// The widget [`scroll`] returns.
+pub struct ScrollArea<'a, Message, Renderer>
+where
+    Renderer: text::Renderer,
+{
+    scrollable: Scrollable<'a, Message, Theme, Renderer>,
+    direction: Scroll,
+    look: ScrollLook,
+    /// The bars' look in a view without the focus, drawn while the view
+    /// the cell follows lacks it, where the area's owner holds the focus.
+    unfocused: Option<(ScrollLook, Rc<Cell<bool>>)>,
+    /// Set at a press on the bars or their corner, where the area's owner
+    /// takes the focus from one.
+    pressed: Option<Rc<Cell<bool>>>,
+    /// The inside of the owner's frame and its corners' radius, where the
+    /// area stands in one ([`Self::framed`]).
+    framed: Option<(Rc<Cell<Rectangle>>, f32)>,
+    /// The content is anchored at its right end: iced's `Scrollable` then
+    /// counts the horizontal offset it is moved to or by from there, the
+    /// translation it reports still from the left.
+    from_right: bool,
+}
+
+impl<'a, Message, Renderer> ScrollArea<'a, Message, Renderer>
+where
+    Renderer: text::Renderer,
+{
+    /// The area's width, as iced's `Scrollable::width`.
+    #[must_use]
+    pub fn width(mut self, width: impl Into<Length>) -> Self {
+        self.scrollable = self.scrollable.width(width);
+        self
+    }
+
+    /// The area's height, as iced's `Scrollable::height`.
+    #[must_use]
+    pub fn height(mut self, height: impl Into<Length>) -> Self {
+        self.scrollable = self.scrollable.height(height);
+        self
+    }
+
+    /// The area's id, by which iced's `scroll_to`, `snap_to` and
+    /// `scroll_by` operations find it.
+    #[must_use]
+    pub fn id(mut self, id: impl Into<widget::Id>) -> Self {
+        self.scrollable = self.scrollable.id(id);
+        self
+    }
+
+    /// The message sent with the view whenever it moves, as iced's
+    /// `Scrollable::on_scroll`.
+    #[must_use]
+    pub fn on_scroll(mut self, on_scroll: impl Fn(Viewport) -> Message + 'a) -> Self {
+        self.scrollable = self.scrollable.on_scroll(on_scroll);
+        self
+    }
+}
+
+/// One scroll bar where it stands.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Bar {
+    groove: Rectangle,
+    handle: Rectangle,
+    vertical: bool,
+    /// The handle's room along the groove: the groove's length less the
+    /// handle's.
+    travel: f32,
+    /// The furthest offset: the content's length less the view's.
+    reach: f32,
+}
+
+impl Bar {
+    /// How far along the groove, from its start, `point` lies.
+    fn along(&self, point: Point) -> f32 {
+        if self.vertical {
+            point.y - self.groove.y
+        } else {
+            point.x - self.groove.x
+        }
+    }
+
+    /// Where the handle starts along the groove.
+    fn start(&self) -> f32 {
+        if self.vertical {
+            self.handle.y - self.groove.y
+        } else {
+            self.handle.x - self.groove.x
+        }
+    }
+
+    /// The handle's length.
+    fn length(&self) -> f32 {
+        if self.vertical {
+            self.handle.height
+        } else {
+            self.handle.width
+        }
+    }
+
+    /// The offset that puts the handle's start at `start`, held to the
+    /// content.
+    fn offset_at(&self, start: f32) -> f32 {
+        if self.travel > 0.0 {
+            (start / self.travel * self.reach).clamp(0.0, self.reach)
+        } else {
+            0.0
+        }
+    }
+}
+
+/// The bars shown, and the square between them.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Bars {
+    vertical: Option<Bar>,
+    horizontal: Option<Bar>,
+    corner: Option<Rectangle>,
+}
+
+/// The area's own state.
+#[derive(Debug, Default)]
+struct State {
+    /// The content's translation the `Scrollable` last reported.
+    offset: Vector,
+    /// The bar whose handle is held (vertical or not), and how far along
+    /// the handle it is held.
+    held: Option<(bool, f32)>,
+    /// The pointer's index into [`POINTER`] on each bar, vertical first,
+    /// and whether it is over the area, at the last frame; what the bars
+    /// are drawn in.
+    pointer: Option<([usize; 2], bool)>,
+    /// Each handle's fades, the vertical bar's first.
+    fades: [Fades; 2],
+    /// Whether Shift is held, which turns the wheel's axes.
+    shift: bool,
+}
+
+/// The translation of the content of the area whose tree is `tree`, as
+/// its `Scrollable` last reported it: where the content is drawn moved
+/// against, so a point of the window lies at itself plus it in the
+/// content's coordinates. `None` for a tree of another widget.
+pub(crate) fn offset_of(tree: &Tree) -> Option<Vector> {
+    state_of::<State>(tree).map(|state| state.offset)
+}
+
+/// The tree's state as `T`, and its one child's tree.
+fn parts<T: 'static>(tree: &mut Tree) -> Option<(&mut T, &mut Tree)> {
+    let Tree {
+        state, children, ..
+    } = tree;
+    let state = match state {
+        tree::State::Some(state) => state.downcast_mut::<T>()?,
+        tree::State::None => return None,
+    };
+    Some((state, children.first_mut()?))
+}
+
+/// How [`Reach`] moves a `Scrollable`.
+#[derive(Clone, Copy, Debug)]
+enum Move {
+    /// To an offset, on the axes it gives.
+    To(AbsoluteOffset<Option<f32>>),
+    /// By an offset, held to the content as iced holds a wheel's.
+    By(AbsoluteOffset),
+}
+
+/// Reads a `Scrollable`'s report and moves it: the first scrollable it
+/// meets records its translation and, where `to` holds a move, is moved;
+/// it goes no deeper.
+struct Reach {
+    to: Option<Move>,
+    seen: Option<Vector>,
+}
+
+impl Operation for Reach {
+    fn traverse(&mut self, _operate: &mut dyn FnMut(&mut dyn Operation)) {}
+
+    fn scrollable(
+        &mut self,
+        _id: Option<&widget::Id>,
+        bounds: Rectangle,
+        content_bounds: Rectangle,
+        translation: Vector,
+        state: &mut dyn Scrolled,
+    ) {
+        if self.seen.is_none() {
+            match self.to.take() {
+                Some(Move::To(to)) => state.scroll_to(to),
+                Some(Move::By(by)) => state.scroll_by(by, bounds, content_bounds),
+                None => {}
+            }
+            self.seen = Some(translation);
+        }
+    }
+}
+
+/// iced's line of a wheel's notch, in pixels: what its `Scrollable` moves
+/// by for one line (iced_widget 0.14.2 `src/scrollable.rs`, `update`).
+const ICED_WHEEL_LINE: f32 = 60.0;
+
+/// The offset iced's `Scrollable` moves by for the wheel's `delta`: a
+/// line [`ICED_WHEEL_LINE`] pixels, pixels as given; with Shift held the
+/// axes swapped (on macOS a line's axes swapped back, as the system swaps
+/// them already).
+fn wheel_offset(delta: mouse::ScrollDelta, shift: bool) -> AbsoluteOffset {
+    let movement = match delta {
+        mouse::ScrollDelta::Lines { x, y } => {
+            let (x, y) = if cfg!(target_os = "macos") && shift {
+                (y, x)
+            } else {
+                (x, y)
+            };
+            let (x, y) = if shift { (y, x) } else { (x, y) };
+            Vector::new(x * -ICED_WHEEL_LINE, y * -ICED_WHEEL_LINE)
+        }
+        mouse::ScrollDelta::Pixels { x, y } => Vector::new(-x, -y),
+    };
+    AbsoluteOffset {
+        x: movement.x,
+        y: movement.y,
+    }
+}
+
+impl<Message, Renderer> ScrollArea<'_, Message, Renderer>
+where
+    Renderer: text::Renderer,
+{
+    /// The look the bars are drawn in: the view's without the focus while
+    /// the view the area follows lacks it.
+    fn look_now(&self) -> &ScrollLook {
+        match &self.unfocused {
+            Some((unfocused, focused)) if !focused.get() => unfocused,
+            _ => &self.look,
+        }
+    }
+
+    /// The translation the `Scrollable` of `tree` laid out at `layout`
+    /// reports, after moving it by `to` where given.
+    fn reach(
+        &mut self,
+        tree: &mut Tree,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        to: Option<Move>,
+    ) -> Option<Vector> {
+        let moved = to.is_some();
+        let mut reach = Reach { to, seen: None };
+        Widget::<Message, Theme, Renderer>::operate(
+            &mut self.scrollable,
+            tree,
+            layout,
+            renderer,
+            &mut reach,
+        );
+        if moved && reach.to.is_none() {
+            let mut again = Reach {
+                to: None,
+                seen: None,
+            };
+            Widget::<Message, Theme, Renderer>::operate(
+                &mut self.scrollable,
+                tree,
+                layout,
+                renderer,
+                &mut again,
+            );
+            return again.seen;
+        }
+        reach.seen
+    }
+
+    /// The bars of the area `area` whose `Scrollable` shows `view` of
+    /// content of `content`'s size at `offset`: a bar for each way the area
+    /// scrolls and the content is larger than the view.
+    fn bars(&self, area: Rectangle, view: Rectangle, content: Size, offset: Vector) -> Bars {
+        let [v_look, h_look] = &*self.look.bars;
+        let v = self.direction.vertical() && content.height > view.height;
+        let h = self.direction.horizontal() && content.width > view.width;
+        let gv = if v { v_look.groove } else { 0.0 };
+        let gh = if h { h_look.groove } else { 0.0 };
+        let room = if self.look.overlay { view } else { area };
+        let x = if self.look.rtl {
+            room.x
+        } else {
+            room.x + room.width - gv
+        };
+        let y = room.y + room.height - gh;
+        let start = if self.look.rtl { room.x + gv } else { room.x };
+        let vertical = v.then(|| {
+            self.bar(
+                Rectangle::new(Point::new(x, room.y), Size::new(gv, room.height - gh)),
+                v_look,
+                (view.height, content.height, offset.y),
+                true,
+            )
+        });
+        let horizontal = h.then(|| {
+            self.bar(
+                Rectangle::new(Point::new(start, y), Size::new(room.width - gv, gh)),
+                h_look,
+                (view.width, content.width, offset.x),
+                false,
+            )
+        });
+        Bars {
+            vertical,
+            horizontal,
+            corner: (v && h).then(|| Rectangle::new(Point::new(x, y), Size::new(gv, gh))),
+        }
+    }
+
+    /// The bar in `groove` of `look` for a view `view` long over content
+    /// `content` long at `offset`: the handle its share of the groove, at
+    /// least the least length and at most the groove, placed by the offset,
+    /// centred across the groove's inside.
+    fn bar(
+        &self,
+        groove: Rectangle,
+        look: &BarLook,
+        (view, content, offset): (f32, f32, f32),
+        vertical: bool,
+    ) -> Bar {
+        let (length, across) = if vertical {
+            (groove.height, groove.width)
+        } else {
+            (groove.width, groove.height)
+        };
+        let length = length.max(0.0);
+        let share = if content > 0.0 {
+            length * view / content
+        } else {
+            length
+        };
+        let handle = share.max(self.look.min_thumb_length).min(length);
+        let travel = (length - handle).max(0.0);
+        let reach = (content - view).max(0.0);
+        let start = if reach > 0.0 {
+            travel * (offset / reach).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let [before, after] = look.inside;
+        let over = before + (across - before - after - look.thumb) / 2.0;
+        let handle = if vertical {
+            Rectangle::new(
+                Point::new(groove.x + over, groove.y + start),
+                Size::new(look.thumb, handle),
+            )
+        } else {
+            Rectangle::new(
+                Point::new(groove.x + start, groove.y + over),
+                Size::new(handle, look.thumb),
+            )
+        };
+        Bar {
+            groove,
+            handle,
+            vertical,
+            travel,
+            reach,
+        }
+    }
+
+    /// The bars of the area laid out at `layout`, of `offset`.
+    fn bars_at(&self, layout: Layout<'_>, offset: Vector) -> Option<Bars> {
+        let inner = layout.children().next()?;
+        let content = inner
+            .children()
+            .next()
+            .map(|content| content.bounds().size())
+            .unwrap_or_default();
+        Some(self.bars(layout.bounds(), inner.bounds(), content, offset))
+    }
+
+    /// Whether the bars are drawn and answer the pointer: always, or where
+    /// they float, while the pointer is over `area` or a handle is held.
+    fn shown(&self, area: Rectangle, cursor: mouse::Cursor, held: bool) -> bool {
+        !self.look.overlay || held || cursor.is_over(area)
+    }
+
+    /// Moves the content so that the handle of `bar`, held `grab` along it,
+    /// lies under `point`.
+    fn drag_to(
+        &mut self,
+        tree: &mut Tree,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        (bar, point, grab): (Bar, Point, f32),
+    ) -> Option<Vector> {
+        let offset = bar.offset_at(bar.along(point) - grab);
+        let to = if bar.vertical {
+            AbsoluteOffset {
+                x: None,
+                y: Some(offset),
+            }
+        } else {
+            AbsoluteOffset {
+                x: Some(if self.from_right {
+                    bar.reach - offset
+                } else {
+                    offset
+                }),
+                y: None,
+            }
+        };
+        self.reach(tree, layout, renderer, Some(Move::To(to)))
+    }
+}
+
+/// The pointer's index into [`POINTER`] on each of `bars`, vertical first,
+/// with `held` the bar whose handle is held, and whether `cursor` is over
+/// `area`.
+fn pointer_of(
+    bars: &Bars,
+    held: Option<(bool, f32)>,
+    cursor: mouse::Cursor,
+    area: Rectangle,
+) -> ([usize; 2], bool) {
+    let of = |bar: Option<Bar>, vertical: bool| match bar {
+        Some(_) if held.is_some_and(|(on, _)| on == vertical) => 3,
+        Some(bar) if cursor.is_over(bar.handle) => 2,
+        Some(bar) if cursor.is_over(bar.groove) => 1,
+        _ => 0,
+    };
+    (
+        [of(bars.vertical, true), of(bars.horizontal, false)],
+        cursor.is_over(area),
+    )
+}
+
+/// Whether `node` lays out content larger than itself vertically and
+/// horizontally.
+fn overflow(node: &layout::Node) -> (bool, bool) {
+    let size = node.size();
+    node.children().first().map_or((false, false), |content| {
+        let content = content.size();
+        (content.height > size.height, content.width > size.width)
+    })
+}
+
+impl<Message, Renderer> Widget<Message, Theme, Renderer> for ScrollArea<'_, Message, Renderer>
+where
+    Renderer: text::Renderer,
+{
+    fn tag(&self) -> tree::Tag {
+        tree::Tag::of::<State>()
+    }
+
+    fn state(&self) -> tree::State {
+        tree::State::new(State::default())
+    }
+
+    fn children(&self) -> Vec<Tree> {
+        vec![Tree::new(
+            &self.scrollable as &dyn Widget<Message, Theme, Renderer>,
+        )]
+    }
+
+    fn diff(&self, tree: &mut Tree) {
+        tree.diff_children(&[&self.scrollable as &dyn Widget<Message, Theme, Renderer>]);
+    }
+
+    fn size(&self) -> Size<Length> {
+        Widget::<Message, Theme, Renderer>::size(&self.scrollable)
+    }
+
+    fn size_hint(&self) -> Size<Length> {
+        Widget::<Message, Theme, Renderer>::size_hint(&self.scrollable)
+    }
+
+    /// The `Scrollable` in the whole room, the area's width and height
+    /// taken by the area with its bars; where the content is larger than it
+    /// in a way that scrolls and the bars do not float, again in the room
+    /// less that way's groove, and once more where that groove makes the
+    /// content larger than the view the other way.
+    fn layout(
+        &mut self,
+        tree: &mut Tree,
+        renderer: &Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        let Some(child) = tree.children.first_mut() else {
+            return layout::Node::new(Size::ZERO);
+        };
+        let own = Widget::<Message, Theme, Renderer>::size(&self.scrollable);
+        let limits = limits.width(own.width).height(own.height);
+        let mut inner = Widget::<Message, Theme, Renderer>::layout(
+            &mut self.scrollable,
+            child,
+            renderer,
+            &limits,
+        );
+        let mut room = Size::ZERO;
+        if !self.look.overlay {
+            let [v_look, h_look] = &*self.look.bars;
+            for _ in 0..3 {
+                let (v, h) = overflow(&inner);
+                let want = Size::new(
+                    if v && self.direction.vertical() {
+                        v_look.groove
+                    } else {
+                        0.0
+                    },
+                    if h && self.direction.horizontal() {
+                        h_look.groove
+                    } else {
+                        0.0
+                    },
+                );
+                let want = Size::new(want.width.max(room.width), want.height.max(room.height));
+                if want == room {
+                    break;
+                }
+                room = want;
+                inner = Widget::<Message, Theme, Renderer>::layout(
+                    &mut self.scrollable,
+                    child,
+                    renderer,
+                    &limits.shrink(room),
+                );
+            }
+        }
+        let left = if self.look.rtl { room.width } else { 0.0 };
+        let size = inner.size();
+        layout::Node::with_children(
+            Size::new(size.width + room.width, size.height + room.height),
+            vec![inner.move_to(Point::new(left, 0.0))],
+        )
+    }
+
+    fn operate(
+        &mut self,
+        tree: &mut Tree,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        operation: &mut dyn Operation,
+    ) {
+        let Some(inner) = layout.children().next() else {
+            return;
+        };
+        let Some((state, child)) = parts::<State>(tree) else {
+            return;
+        };
+        Widget::<Message, Theme, Renderer>::operate(
+            &mut self.scrollable,
+            child,
+            inner,
+            renderer,
+            operation,
+        );
+        if let Some(offset) = self.reach(child, inner, renderer, None) {
+            state.offset = offset;
+        }
+    }
+
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        viewport: &Rectangle,
+    ) {
+        let Some(inner) = layout.children().next() else {
+            return;
+        };
+        let Some((state, child)) = parts::<State>(tree) else {
+            return;
+        };
+        if self.look.disabled {
+            state.held = None;
+            if !reaches_disabled(event) {
+                return;
+            }
+        }
+        let area = layout.bounds();
+        if let Some(offset) = self.reach(child, inner, renderer, None) {
+            state.offset = offset;
+        }
+        let bars = self.bars_at(layout, state.offset).unwrap_or_default();
+        let shown = self.shown(area, cursor, state.held.is_some());
+        let mut ours = false;
+        match event {
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
+            | Event::Touch(touch::Event::FingerPressed { .. })
+                if shown =>
+            {
+                if let Some(point) = cursor.position() {
+                    if let Some(bar) = [bars.vertical, bars.horizontal]
+                        .into_iter()
+                        .flatten()
+                        .find(|bar| bar.groove.contains(point))
+                    {
+                        let grab = if bar.handle.contains(point) {
+                            bar.along(point) - bar.start()
+                        } else {
+                            bar.length() / 2.0
+                        };
+                        state.held = Some((bar.vertical, grab));
+                        if let Some(offset) =
+                            self.drag_to(child, inner, renderer, (bar, point, grab))
+                        {
+                            state.offset = offset;
+                        }
+                        shell.request_redraw();
+                        ours = true;
+                    } else if bars.corner.is_some_and(|corner| corner.contains(point)) {
+                        ours = true;
+                    }
+                }
+                if ours && let Some(pressed) = &self.pressed {
+                    pressed.set(true);
+                }
+            }
+            Event::Mouse(mouse::Event::CursorMoved { position })
+            | Event::Touch(touch::Event::FingerMoved { position, .. }) => {
+                if let Some((vertical, grab)) = state.held {
+                    let bar = if vertical {
+                        bars.vertical
+                    } else {
+                        bars.horizontal
+                    };
+                    if let Some(bar) = bar
+                        && let Some(offset) =
+                            self.drag_to(child, inner, renderer, (bar, *position, grab))
+                    {
+                        state.offset = offset;
+                    }
+                    shell.request_redraw();
+                    ours = true;
+                }
+            }
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
+            | Event::Touch(touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. })
+                if state.held.take().is_some() =>
+            {
+                shell.request_redraw();
+                ours = true;
+            }
+            // iced's `Scrollable` lies beside the bars and takes no wheel
+            // over them; a scroll bar scrolls on the wheel, as Qt's.
+            Event::Mouse(mouse::Event::WheelScrolled { delta })
+                if shown
+                    && cursor.position().is_some_and(|point| {
+                        [bars.vertical, bars.horizontal]
+                            .into_iter()
+                            .flatten()
+                            .any(|bar| bar.groove.contains(point))
+                    }) =>
+            {
+                let mut by = wheel_offset(*delta, state.shift);
+                if self.from_right {
+                    by.x = -by.x;
+                }
+                if let Some(offset) = self.reach(child, inner, renderer, Some(Move::By(by))) {
+                    state.offset = offset;
+                }
+                shell.request_redraw();
+                ours = true;
+            }
+            Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) => {
+                state.shift = modifiers.shift();
+            }
+            _ => {}
+        }
+        if ours {
+            shell.capture_event();
+        } else {
+            let wheel = match event {
+                Event::Mouse(mouse::Event::WheelScrolled { delta }) if cursor.is_over(area) => {
+                    Some(wheel_offset(*delta, state.shift))
+                }
+                _ => None,
+            };
+            // Whether the area scrolls the way the wheel moves.
+            let along = wheel.is_some_and(|by| {
+                (by.y != 0.0 && bars.vertical.is_some())
+                    || (by.x != 0.0 && bars.horizontal.is_some())
+            });
+            match self.look.chaining.filter(|_| wheel.is_some()) {
+                Some(true) => {
+                    // A notch that moves nothing asks for no frame and sends
+                    // no message: it goes on to the area round this one,
+                    // also where iced keeps the wheel after its last move.
+                    let mut messages = Vec::new();
+                    let mut own = Shell::new(&mut messages);
+                    Widget::<Message, Theme, Renderer>::update(
+                        &mut self.scrollable,
+                        child,
+                        event,
+                        inner,
+                        cursor,
+                        renderer,
+                        clipboard,
+                        &mut own,
+                        viewport,
+                    );
+                    let moved =
+                        !own.is_empty() || own.redraw_request() != window::RedrawRequest::Wait;
+                    if moved {
+                        shell.merge(own, |message| message);
+                    } else {
+                        if own.is_layout_invalid() {
+                            shell.invalidate_layout();
+                        }
+                        if own.are_widgets_invalid() {
+                            shell.invalidate_widgets();
+                        }
+                        shell.request_input_method(own.input_method());
+                    }
+                }
+                chaining => {
+                    Widget::<Message, Theme, Renderer>::update(
+                        &mut self.scrollable,
+                        child,
+                        event,
+                        inner,
+                        cursor,
+                        renderer,
+                        clipboard,
+                        shell,
+                        viewport,
+                    );
+                    if chaining == Some(false) && along {
+                        shell.capture_event();
+                    }
+                }
+            }
+        }
+        if let Some(offset) = self.reach(child, inner, renderer, None) {
+            state.offset = offset;
+        }
+        let bars = self.bars_at(layout, state.offset).unwrap_or_default();
+        let pointer = pointer_of(&bars, state.held, cursor, area);
+        if let Event::Window(window::Event::RedrawRequested(now)) = event {
+            state.pointer = Some(pointer);
+            let look = self.look_now();
+            for ((bar, fades), at) in look.bars.iter().zip(&mut state.fades).zip(pointer.0) {
+                if let Some(part) = &bar.fades {
+                    let (_, running) = fades.frame(&part.runs, look.thumb_state(at), *now);
+                    if running {
+                        shell.request_redraw();
+                    }
+                }
+            }
+        } else if state.pointer.is_some_and(|last| last != pointer) {
+            shell.request_redraw();
+        }
+    }
+
+    /// The `Scrollable` with its content, then each bar shown: its groove
+    /// and its handle in the pointer's state at the last frame; the square
+    /// between two bars in the vertical groove's fill.
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        let (Some(inner), Some(child), Some(state)) = (
+            layout.children().next(),
+            tree.children.first(),
+            state_of::<State>(tree),
+        ) else {
+            return;
+        };
+        with_scrolled(state.offset.y, || {
+            Widget::<Message, Theme, Renderer>::draw(
+                &self.scrollable,
+                child,
+                renderer,
+                theme,
+                style,
+                inner,
+                cursor,
+                viewport,
+            );
+        });
+        let area = layout.bounds();
+        let (pointer, over) = state.pointer.unwrap_or_default();
+        if self.look.overlay && !(over || state.held.is_some()) {
+            return;
+        }
+        let Some(bars) = self.bars_at(layout, state.offset) else {
+            return;
+        };
+        let look = self.look_now();
+        let [v_look, _] = &*look.bars;
+        let part = |renderer: &mut Renderer, bounds: Rectangle, look: &Look| match &self.framed {
+            Some((frame, radius)) => paint_inside(renderer, bounds, frame.get(), *radius, look),
+            None => paint_part(renderer, bounds, look),
+        };
+        let paint = |renderer: &mut Renderer| {
+            for (((bar, bar_look), at), fades) in [bars.vertical, bars.horizontal]
+                .into_iter()
+                .zip(look.bars.iter())
+                .zip(pointer)
+                .zip(&state.fades)
+            {
+                let Some(bar) = bar else {
+                    continue;
+                };
+                part(renderer, bar.groove, &bar_look.track);
+                if let Some(thumb) = look.thumb(bar_look, at, fades) {
+                    part(renderer, bar.handle, &thumb);
+                }
+            }
+            if let (Some(corner), Some(fill)) = (bars.corner, v_look.track.fill()) {
+                let (frame, radius) = self
+                    .framed
+                    .as_ref()
+                    .map_or((corner, 0.0), |(frame, radius)| (frame.get(), *radius));
+                fill_inside(renderer, corner, area, frame, radius, fill);
+            }
+        };
+        if self.look.overlay {
+            renderer.with_layer(area, paint);
+        } else {
+            paint(renderer);
+        }
+    }
+
+    fn mouse_interaction(
+        &self,
+        tree: &Tree,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+        renderer: &Renderer,
+    ) -> mouse::Interaction {
+        match (layout.children().next(), tree.children.first()) {
+            (Some(inner), Some(child)) => Widget::<Message, Theme, Renderer>::mouse_interaction(
+                &self.scrollable,
+                child,
+                inner,
+                cursor,
+                viewport,
+                renderer,
+            ),
+            _ => mouse::Interaction::default(),
+        }
+    }
+
+    fn overlay<'b>(
+        &'b mut self,
+        tree: &'b mut Tree,
+        layout: Layout<'b>,
+        renderer: &Renderer,
+        viewport: &Rectangle,
+        translation: Vector,
+    ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
+        let inner = layout.children().next()?;
+        let child = tree.children.first_mut()?;
+        Widget::<Message, Theme, Renderer>::overlay(
+            &mut self.scrollable,
+            child,
+            inner,
+            renderer,
+            viewport,
+            translation,
+        )
+    }
+}
+
+impl<'a, Message, Renderer> From<ScrollArea<'a, Message, Renderer>>
+    for Element<'a, Message, Theme, Renderer>
+where
+    Message: 'a,
+    Renderer: text::Renderer + 'a,
+{
+    fn from(area: ScrollArea<'a, Message, Renderer>) -> Self {
+        Element::new(area)
+    }
+}
+
+#[cfg(test)]
+mod tests;

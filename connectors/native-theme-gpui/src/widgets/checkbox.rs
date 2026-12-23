@@ -38,8 +38,13 @@ pub struct CheckboxLook {
     pub dot: Option<Pixels>,
     /// `checkbox.indicator(NONE).corners` (a radio is round instead).
     pub radius: Pixels,
-    /// `checkbox.indicator(NONE).stroke.width`.
+    /// `checkbox.indicator(NONE).stroke.width`; the widest side's where the
+    /// theme states the line on some sides only (`border_sides`).
     pub border_width: Pixels,
+    /// The line's width on each side, top, right, bottom, left, where the
+    /// theme states it per side and the sides differ, a line on some sides
+    /// only; `None` where `border_width` is every side's.
+    pub border_sides: Option<[Pixels; 4]>,
     /// The indicator's fill in this state.
     pub fill: Hsla,
     /// The fill while the pointer is over an enabled control: `hover_background` composited over
@@ -126,7 +131,7 @@ impl CheckboxLook {
         disabled: bool,
     ) -> Mapped<Self> {
         use crate::{
-            fill as part_fill, hsla, padding_of, radius, stated, stroke_color, stroke_width,
+            control_line, fill as part_fill, icon_color, padding_of, radius, stated, stroke_color,
             text_color,
         };
         use native_theme::{IconStated, PartStated, StyleQuery, WidgetState};
@@ -197,7 +202,7 @@ impl CheckboxLook {
             if !check.stated.contains(IconStated::COLOR) {
                 return Err(crate::Unmapped("checkbox.checkmark(CHECKED).color"));
             }
-            hsla(check.color)
+            icon_color(&check)
         };
         let check = r.checkbox.checkmark(WidgetState::NONE);
         finite(
@@ -274,13 +279,14 @@ impl CheckboxLook {
                     } else {
                         r.checkbox.disabled_opacity
                     },
-                    border_width: stroke_width(
+                    border_widths: control_line(
                         &rest,
                         at(
                             "checkbox.indicator(NONE).stroke.width",
                             "radio.indicator(NONE).stroke.width",
                         ),
-                    )?,
+                    )?
+                    .1,
                     padding: padding_of(&rest),
                     dot: r.radio.dot(WidgetState::NONE).min_size[0],
                     radius: radius(
@@ -372,14 +378,14 @@ impl CheckboxLook {
         let opacity = super::disabled_opacity_of(disabled, c.disabled_opacity);
         let hover_border = c.hover_border.filter(|_| !disabled);
         let indicator = length(c.indicator_width)?;
-        let border_width = length(c.border_width)?;
+        let (border_width, border_sides) = super::line_widths(c.border_widths)?;
         let [top, right, bottom, left] = c.padding;
-        let inset = |side: Option<f32>| {
-            side.filter(|v| v.is_finite() && *v >= 0.0)
-                .unwrap_or(c.border_width)
+        let [top_line, right_line, bottom_line, left_line] = c.border_widths;
+        let inset = |side: Option<f32>, line: f32| {
+            side.filter(|v| v.is_finite() && *v >= 0.0).unwrap_or(line)
         };
-        let across = c.indicator_width - inset(left) - inset(right);
-        let down = c.indicator_width - inset(top) - inset(bottom);
+        let across = c.indicator_width - inset(left, left_line) - inset(right, right_line);
+        let down = c.indicator_width - inset(top, top_line) - inset(bottom, bottom_line);
         let mark_size = length(across.min(down).max(0.0))?;
         let mark_padded = c.padding.iter().any(Option::is_some);
         Some(Self {
@@ -387,6 +393,7 @@ impl CheckboxLook {
             dot: c.dot.and_then(length),
             radius: length(c.radius)?,
             border_width,
+            border_sides,
             fill,
             hover_fill,
             hover_border,
@@ -461,7 +468,8 @@ struct CheckboxReads {
     label: Hsla,
     disabled_text: Hsla,
     disabled_opacity: Option<f32>,
-    border_width: f32,
+    /// The line's width on each side, top, right, bottom, left.
+    border_widths: [f32; 4],
     padding: [Option<f32>; 4],
     dot: Option<f32>,
     radius: f32,
@@ -518,7 +526,7 @@ impl Parts {
     /// the control's headless primitive, styled as the row the pointer hovers
     /// and the focus ring follows, the caller's style refined onto it after
     /// the widget's own, as gpui-component refines its checkbox's
-    /// (checkbox.rs:294). Without a native theme or a finite look it hands
+    /// (checkbox.rs:349). Without a native theme or a finite look it hands
     /// the parts back, for gpui-component's control. An indeterminate control
     /// takes the mixed look ([`CheckboxLook::mixed`]). The indicator leads, on the start edge of the
     /// layout direction (`LayoutDirection::global`), as gpui-component lays
@@ -560,7 +568,7 @@ impl Parts {
             return Err(Box::new(self));
         };
         let look = look.faded_over(ground);
-        let text = font.text();
+        let (text, gap) = (font.text(), font.line_gap);
         let focus_handle = window
             .use_keyed_state(self.id.clone(), cx, |_, cx| cx.focus_handle())
             .read(cx)
@@ -591,27 +599,131 @@ impl Parts {
         let ring =
             seen.and_then(|key| theme?.ring(key, super::OwnTrigger::KeyboardOnly, part, homes));
         let (indicator_ring, row_ring) = if own { (ring, None) } else { (None, ring) };
+        let around = match theme {
+            Some(ThemeSource::Next(r)) => Around::of(r, round, at),
+            None => Around::default(),
+        };
+        let clocks = window
+            .use_keyed_state((self.id.clone(), "focus-line"), cx, |_, _| {
+                super::frame::Clocks::default()
+            })
+            .read(cx)
+            .clone();
+        let line = match ThemeSource::of(cx) {
+            Some(ThemeSource::Next(r)) if around.lined => super::underline::Underline::fading(
+                r,
+                (seen.filter(|_| !disabled), at),
+                if round {
+                    super::RingHomes::RADIO_CONTAINER
+                } else {
+                    super::RingHomes::CHECKBOX_CONTAINER
+                },
+                |r, state| container(r, round, state),
+                &clocks,
+                window,
+                cx,
+            ),
+            _ => None,
+        };
+        let label_box = super::underline::TextBox::default();
+        let text = text.when(line.is_some(), |text| {
+            text.child(super::underline::text_box(
+                label_box.clone(),
+                CHECKBOX_FOCUS_UNDERLINE_SELECTOR,
+            ))
+        });
+        let line = line.filter(|_| self.label.is_some());
         let (indicator, label) =
-            indicator_and_label(&self, &look, round, text, indicator_ring, window, cx);
-        let style = std::mem::take(&mut self.style);
-        Ok(base(self, &focus_handle)
+            indicator_and_label(&self, &look, round, (text, gap), indicator_ring, window, cx);
+        let (style, id) = (std::mem::take(&mut self.style), self.id.clone());
+        let [top, right, bottom, left] = around.padding.map(px);
+        Ok(space_pressed(id, base(self, &focus_handle), window, cx)
             .debug_selector(|| "native-checkbox-row".into())
             .group(HOVER_GROUP)
             .map(|row| gpui_base::LogicalStyledExt::flex_row_dir(row, cx))
             .items_center()
             .gap(look.label_gap)
             // The row the focus ring follows, as gpui-component rounds it
-            // (checkbox.rs:290).
+            // (checkbox.rs:345).
             .rounded(px(f32::from(cx.theme().radius) / 2.))
             .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
             .opacity(look.opacity)
-            .child(indicator)
+            .relative()
+            .pt(top)
+            .pr(right)
+            .pb(bottom)
+            .pl(left)
+            .when_some(around.min_size[0], |row, least| row.min_w(px(least)))
+            .when_some(around.min_size[1], |row, least| row.min_h(px(least)))
+            .children(
+                around
+                    .frame
+                    .map(|frame| frame.absolute().top_0().left_0().size_full()),
+            )
+            .children(indicator)
             .children(label)
+            .children(line.map(|line| line.painter(label_box, [px(0.); 4])))
             .refine_style(&style)
             // The ring follows the row, for a radio as for a checkbox, as
             // gpui-component's and the egui connector's do: last, over the indicator
             // and the label, and after the caller's refinement.
             .when_some(row_ring, |row, ring| ring.draw(row, window)))
+    }
+}
+
+/// The debug selector of the box laid over a check box's or radio's label
+/// while the line of its focus is drawn under it, the label's own
+/// ([`Underline`](super::underline::Underline), native-theme
+/// `FocusKind::Underline`: kde-breeze's, kde-more.md K205).
+pub(crate) const CHECKBOX_FOCUS_UNDERLINE_SELECTOR: &str = "native-checkbox-focus-underline";
+
+/// The part a whole check box is, or a radio where `round`.
+fn container(
+    r: &native_theme::ResolvedTheme,
+    round: bool,
+    state: native_theme::WidgetState,
+) -> native_theme::PartStyle {
+    if round {
+        r.radio.container(state)
+    } else {
+        r.checkbox.container(state)
+    }
+}
+
+/// What a check box's or radio's container gives its row.
+#[derive(Default)]
+struct Around {
+    /// The room round the indicator and the label, top, right, bottom,
+    /// left: the stated padding inside the container's line, none unstated.
+    padding: [f32; 4],
+    /// The row's least width and height, finite.
+    min_size: [Option<f32>; 2],
+    /// Its own fill, line and shadow, where the theme states one.
+    frame: Option<PartFrame>,
+    /// Whether the theme states a focus of its own for it.
+    lined: bool,
+}
+
+impl Around {
+    fn of(r: &native_theme::ResolvedTheme, round: bool, state: native_theme::WidgetState) -> Self {
+        use native_theme::PartStated;
+        let home = if round {
+            "radio.container"
+        } else {
+            "checkbox.container"
+        };
+        let part = container(r, round, state);
+        let drawn = PartStated::FILL | PartStated::STROKE | PartStated::SHADOWS;
+        Self {
+            padding: super::frame::padding_inside(&part, [0.; 4], home),
+            min_size: part.min_size.map(|least| least.filter(|v| v.is_finite())),
+            frame: part
+                .stated
+                .intersects(drawn)
+                .then(|| PartFrame::new(&part, home).ok())
+                .flatten(),
+            lined: part.stated.contains(PartStated::FOCUS),
+        }
     }
 }
 
@@ -656,7 +768,7 @@ pub(super) fn checked_disabled_mark(
             "checkbox.checkmark(DISABLED|CHECKED).color",
         ));
     }
-    Ok(Some(crate::hsla(checked.color)))
+    Ok(Some(crate::icon_color(checked)))
 }
 
 /// A disabled, checked control's state.
@@ -844,52 +956,281 @@ fn stroked_check_bounds(points: &[(f32, f32)], size: f32, stroke: f32) -> (f32, 
     )
 }
 
-/// The indicator box, its mark and the label of a checkbox or radio in
-/// `look`, round when `round`, the label in `text`.
-fn indicator_and_label(
-    parts: &Parts,
-    look: &CheckboxLook,
-    round: bool,
-    text: gpui::Div,
-    ring: Option<super::FocusRing>,
+/// `row`, a check box's, radio's or switch's focused element, made to act on
+/// Space alone, on the key's release, as Qt's buttons do: their press keys
+/// are Space and Select (`QPlatformTheme::ButtonPressKeys`, which
+/// plasma-integration leaves as it is), acted on in `keyReleaseEvent`, and
+/// Enter goes on to the dialog's default button. gpui turns the release of
+/// Enter or Space on a focused element into a click (gpui 0.3.0
+/// `elements/div.rs`, `Interactivity::paint`, which clicks only where the
+/// event's default is not prevented); the release of Enter has its default
+/// prevented here, in the capture phase, so no click follows, while both
+/// its press and its release go on to the listeners round the control.
+/// gpui names no Select key, so Select is not answered.
+pub(super) fn space_only<E: InteractiveElement>(row: E) -> E {
+    row.capture_key_up(|event, window, _| {
+        let stroke = &event.keystroke;
+        if stroke.key == "enter" && !stroke.modifiers.modified() {
+            window.prevent_default();
+        }
+    })
+}
+
+/// `row`, the focused element of the check box or radio keyed `id`, made
+/// to act on Space alone ([`space_only`]) and held down while Space is
+/// held, acting at its release, and lifted without acting by Escape or by
+/// the focus leaving (all-lanes item 8; `QAbstractButton::keyPressEvent`,
+/// `keyReleaseEvent`, qtbase v6.12.1): its indicator is drawn pressed
+/// meanwhile ([`indicator_and_label`]).
+fn space_pressed<E: InteractiveElement>(
+    id: ElementId,
+    row: E,
     window: &mut Window,
     cx: &mut App,
-) -> (AnyElement, Option<AnyElement>) {
-    // gpui-component fades the mark in and out on a spring rather than
-    // swapping it (checkbox.rs:196-202); gpui holds it still under reduced
-    // motion.
-    let opacity = spring(
-        (parts.id.clone(), "mark"),
-        if parts.checked || parts.indeterminate {
-            1.
+) -> E {
+    let focus = window
+        .use_keyed_state(id.clone(), cx, |_, cx| cx.focus_handle())
+        .read(cx)
+        .clone();
+    let focused = focus.is_focused(window);
+    let (hold, _) = super::button::space_hold((id, "space"), focused, true, window, cx);
+    super::button::space_held_row(space_only(row), &hold, &focus)
+}
+
+use super::frame::{Crossing, FramePointer, Motion, Passes, pointer_area};
+use super::{FrameParts, Mark, PartFrame};
+use native_theme::MarkShape;
+
+/// What a check box or a radio draws from its theme beside its
+/// [`CheckboxLook`], read before the control's keyed states take the app.
+#[derive(Default)]
+struct Drawn {
+    /// An enabled control's indicator, `PartFrame::answering` the whole
+    /// row's pointer (kde-more.md K111; Qt's click rectangle, box and label);
+    /// `None` disabled, where the look's own box is drawn, faded as one where
+    /// the theme fades it, and where the frame is not mapped.
+    frame: Option<PartFrame>,
+    /// A disabled control's box in the look's colours ([`still_box`]);
+    /// `None` enabled, and where the frame is not mapped.
+    still: Option<PartFrame>,
+    /// The theme's mark (`marks.check`, `marks.mixed`) for a check box, its
+    /// size and its stroke: `checkbox.checkmark`'s where stated, else the
+    /// look's; `None` where the theme states no shape, or a line's width
+    /// is unknown, and the toolkit's glyph is drawn.
+    mark: Option<(MarkShape, Pixels, Pixels)>,
+    /// How the mark appears from unchecked: drawn along its line and faded
+    /// in over the indicator's `transition` (K52), at once when it goes and
+    /// between partly checked and checked; `None` where the indicator
+    /// states none, and gpui-component's opacity spring stays.
+    mark_motion: Option<Option<Motion>>,
+    /// How a radio's dot grows and shrinks: over `radio.dot`'s
+    /// `transition` at the state it goes to (K53); `None` where none is
+    /// stated, and gpui-component's opacity spring stays.
+    dot_motion: Option<Option<Motion>>,
+    /// How an enabled check box's or radio's check comes and goes: the
+    /// indicator's `transition` checked, then unchecked; at once disabled.
+    check_motion: [Option<Motion>; 2],
+    /// The box unchecked, whose line is drawn while the check changes
+    /// ([`PartFrame::line_of`]; K179 for the radio's circle), where no
+    /// `passes` draw it; `None` where the frame is not mapped.
+    off: Option<PartFrame>,
+    /// The passes an enabled box is painted in, settled, where the theme
+    /// states the indicator's fades; else the frame's looks are drawn.
+    passes: Option<Passes>,
+    /// The state of a control that is on, `CHECKED` or `INDETERMINATE`, as
+    /// the indicator is read at it; of one that is off, `CHECKED`.
+    on_state: native_theme::WidgetState,
+}
+
+impl Drawn {
+    fn of(
+        r: &native_theme::ResolvedTheme,
+        parts: &Parts,
+        round: bool,
+        look: &CheckboxLook,
+        pointer: &FramePointer,
+        held: bool,
+    ) -> Self {
+        use native_theme::{Corners, PartStated, WidgetState};
+        let mixed = parts.indeterminate && !round;
+        let on_state = if mixed
+            && r.checkbox
+                .indicator(WidgetState::INDETERMINATE)
+                .from_state
+                .intersects(PartStated::FILL | PartStated::STROKE)
+        {
+            WidgetState::INDETERMINATE
         } else {
-            0.
-        },
-        cx.theme().motion_tokens().spring_control,
-        window,
-        cx,
-    );
-    let observer = parts.observer.as_ref();
-    // An indeterminate checkbox's mark is gpui-component's dash in place of
-    // its check (gpui-component 0.10.0 checkbox.rs:368-371).
-    let (points, icon) = if parts.indeterminate {
+            WidgetState::CHECKED
+        };
+        let on = parts.checked || parts.indeterminate;
+        let state = if on { on_state } else { WidgetState::NONE };
+        let indicator = |s: WidgetState| {
+            if round {
+                let mut part = r.radio.indicator(s);
+                part.corners = Corners::pill();
+                part.stated |= PartStated::CORNERS;
+                part
+            } else {
+                r.checkbox.indicator(s)
+            }
+        };
+        let home = if round {
+            "radio.indicator"
+        } else {
+            "checkbox.indicator"
+        };
+        // Pressed while Space is held on it ([`space_pressed`]), else as the
+        // pointer has it.
+        let frame = (!parts.disabled)
+            .then(|| {
+                let id = (parts.id.clone(), "indicator");
+                let parts = if held {
+                    FrameParts::held(state, indicator)
+                } else {
+                    FrameParts::of(state, indicator)
+                };
+                PartFrame::answering(id, &parts, home).ok()
+            })
+            .flatten()
+            .map(|frame| frame.sharing(pointer));
+        let at = super::checked_disabled(false, parts.disabled);
+        let still = parts
+            .disabled
+            .then(|| still_box(&indicator(at | state), home, look, round))
+            .flatten();
+        let mark = theme_mark(r, round, mixed, at | on_state, look);
+        let mark_motion = indicator(at | on_state).transition.map(|stated| {
+            if on {
+                Motion::of(Some(stated)).flatten()
+            } else {
+                None
+            }
+        });
+        let dot_state = if parts.checked {
+            at | WidgetState::CHECKED
+        } else {
+            at
+        };
+        let dot = r.radio.dot(dot_state);
+        let dot_motion = dot.transition.map(|_| Motion::of_part(&dot).flatten());
+        let check_motion = [at | on_state, at]
+            .map(|s| Motion::drawn(indicator(s).transition).filter(|_| !parts.disabled));
+        let pressed = if held {
+            WidgetState::PRESSED
+        } else {
+            WidgetState::NONE
+        };
+        let passes = Passes::of(r, round, state | pressed);
+        let off = (!parts.disabled && passes.is_none())
+            .then(|| {
+                let id = (parts.id.clone(), "indicator-off");
+                PartFrame::answering(id, &FrameParts::of(at, indicator), home).ok()
+            })
+            .flatten();
+        Self {
+            passes,
+            on_state,
+            frame,
+            still,
+            mark,
+            mark_motion,
+            dot_motion,
+            check_motion,
+            off,
+        }
+    }
+}
+
+/// The theme's mark of a check box at `state` (`marks.check`, `marks.mixed`
+/// where `mixed`), its size and its stroke: `checkbox.checkmark`'s where
+/// stated, else `look`'s; `None` for a radio, where the theme states no
+/// shape, or where a line's width is unknown.
+fn theme_mark(
+    r: &native_theme::ResolvedTheme,
+    round: bool,
+    mixed: bool,
+    state: native_theme::WidgetState,
+    look: &CheckboxLook,
+) -> Option<(MarkShape, Pixels, Pixels)> {
+    use native_theme::IconStated;
+    let check = r.checkbox.checkmark(state);
+    let shape = if mixed {
+        r.marks.mixed.clone()
+    } else {
+        r.marks.check.clone()
+    };
+    shape.filter(|_| !round).and_then(|shape| {
+        let size = if check.stated.contains(IconStated::SIZE) {
+            length(check.size)?
+        } else {
+            look.mark_size
+        };
+        let stroke = match (&shape, check.stroke_width) {
+            (_, Some(width)) if check.stated.contains(IconStated::STROKE_WIDTH) => length(width)?,
+            (MarkShape::Lines { .. }, _) => look.mark_stroke?,
+            _ => px(0.),
+        };
+        Some((shape, size, stroke))
+    })
+}
+
+/// A check box's or radio's mark in `look`: a radio's dot `dot_now` (its
+/// size and opacity) where `look` has a dot, else the theme's `themed` mark
+/// at `opacity`, drawn along its line to `share`, else gpui-component's
+/// glyph (a dash where `indeterminate`).
+fn mark_element(
+    look: &CheckboxLook,
+    round: bool,
+    themed: Option<(MarkShape, Pixels, Pixels)>,
+    indeterminate: bool,
+    dot_now: impl FnOnce(Pixels) -> (Pixels, f32),
+    (opacity, share): (f32, f32),
+    cx: &App,
+) -> AnyElement {
+    let (points, icon) = if indeterminate {
         (MINUS_POINTS, IconName::Minus)
     } else {
         (CHECK_POINTS, IconName::Check)
     };
-    let mark = match look.dot.filter(|_| round) {
+    match (look.dot.filter(|_| round), themed) {
         // A radio's dot, `radio_dot_diameter` across, centred in the circle
         // (docs/platform-facts.md:1241, §2.5).
-        Some(dot) => div()
-            .size(dot)
+        (Some(dot), _) => {
+            let (size, opacity) = dot_now(dot);
+            div()
+                .size(dot)
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .debug_selector(|| "native-radio-dot".into())
+                .child(
+                    div()
+                        .size(size)
+                        .flex_none()
+                        .rounded_full()
+                        .when(opacity > 0., |mark| mark.bg(look.mark).opacity(opacity)),
+                )
+                .into_any_element()
+        }
+        // The theme's own mark, in a square of the check mark's size laid
+        // over the box's middle, so a mark of the box's size lies on the
+        // box's outer edge, where Breeze counts its points (K36, K37).
+        (None, Some((shape, size, stroke))) => div()
             .flex_none()
-            .rounded_full()
-            .when(opacity > 0., |mark| mark.bg(look.mark).opacity(opacity))
-            .debug_selector(|| "native-radio-dot".into())
+            .size(look.mark_size.max(size))
+            .flex()
+            .items_center()
+            .justify_center()
+            .debug_selector(|| "native-checkbox-mark".into())
+            .when(opacity > 0., |mark| {
+                mark.child(Mark::new(&shape, size, stroke, look.mark.opacity(opacity)).drawn(share))
+            })
             .into_any_element(),
         // The mark fills the indicator inside its padding, or its border:
         // "checkmark fills indicator" (docs/platform-facts.md:1237, §2.5).
-        None => {
+        (None, None) => {
             let inner = look.mark_size;
             match look.mark_stroke {
                 // gpui-component's own glyph, stroked as the theme states
@@ -898,7 +1239,7 @@ fn indicator_and_label(
                 // gpui-component's own glyph by its asset path, which the
                 // application's icon resolver is asked for first, as
                 // gpui-component's check box asks it (gpui-component
-                // checkbox.rs:220-222).
+                // checkbox.rs:254-256).
                 None => svg()
                     .size(inner)
                     .flex_none()
@@ -910,7 +1251,295 @@ fn indicator_and_label(
                     .into_any_element(),
             }
         }
+    }
+}
+
+/// The frame of a disabled indicator as `part` states it, in the colours of
+/// `look`, which the widget has faded over its ground where the theme fades
+/// it: the fill ends under the line as the stroke's alignment says. `None`
+/// where a [`PartFrame`] cannot draw it.
+fn still_box(
+    part: &native_theme::PartStyle,
+    home: &'static str,
+    look: &CheckboxLook,
+    round: bool,
+) -> Option<PartFrame> {
+    use native_theme::{Corners, PartStated};
+    let mut part = part.clone();
+    part.corners = if round {
+        Corners::pill()
+    } else {
+        Corners::uniform(f32::from(look.radius))
     };
+    part.stated |= PartStated::CORNERS;
+    let frame = PartFrame::new(&part, home).ok()?;
+    Some(frame.filled([look.fill; 3]).lined(|_| look.border))
+}
+
+/// The box of a check box or radio in `look`: `still`'s, a disabled one's
+/// own frame, in the room of the edge; without it one quad draws the fill
+/// and the edge, as a look faded as one
+/// (`CheckboxLook::faded_over`) holds opaque colours, so the edge gpui draws
+/// over its own fill (gpui_renderer_wgpu src/shaders.wgsl:905, `fs_quad`)
+/// shows no fill through it.
+fn look_box(look: &CheckboxLook, round: bool, still: Option<PartFrame>) -> gpui::Div {
+    if let Some(still) = still {
+        let sides = look.border_sides.unwrap_or([look.border_width; 4]);
+        let [top, right, bottom, left] = sides.map(|side| px(-f32::from(side)));
+        return super::edged(
+            div()
+                .relative()
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .size(look.indicator),
+            look.border_width,
+            look.border_sides,
+        )
+        .border_color(gpui::transparent_black())
+        .child(
+            still
+                .absolute()
+                .top(top)
+                .right(right)
+                .bottom(bottom)
+                .left(left),
+        );
+    }
+    let box_ = super::edged(
+        div()
+            .relative()
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .size(look.indicator),
+        look.border_width,
+        look.border_sides,
+    )
+    .border_color(look.border)
+    .bg(look.fill);
+    if round {
+        box_.rounded_full()
+    } else {
+        box_.rounded(look.radius)
+    }
+}
+
+/// A check box's (a radio's where `round`) indicator alone, checked or not,
+/// as another control shows it (a menu's checkable row, K40): its theme's
+/// box at `state`, `HOVER` for the look under the pointer, `DISABLED` for a
+/// disabled one, with its mark at once, and no pointer, focus or ring of its
+/// own. `None` where the theme states no look gpui can draw.
+pub(super) fn indicator_alone(
+    r: &native_theme::ResolvedTheme,
+    round: bool,
+    checked: bool,
+    state: native_theme::WidgetState,
+    cx: &App,
+) -> Option<AnyElement> {
+    use native_theme::{Corners, PartStated, WidgetState};
+    let disabled = state.contains(WidgetState::DISABLED);
+    let look = if round {
+        CheckboxLook::radio(r, checked, disabled)
+    } else {
+        CheckboxLook::of(r, checked, disabled)
+    }
+    .ok()?;
+    let at = if checked {
+        state | WidgetState::CHECKED
+    } else {
+        state
+    };
+    let themed = theme_mark(r, round, false, at, &look);
+    let mark =
+        checked.then(|| mark_element(&look, round, themed, false, |dot| (dot, 1.), (1., 1.), cx));
+    let part = if round {
+        let mut part = r.radio.indicator(at);
+        part.corners = Corners::pill();
+        part.stated |= PartStated::CORNERS;
+        part
+    } else {
+        r.checkbox.indicator(at)
+    };
+    let home = if round {
+        "radio.indicator"
+    } else {
+        "checkbox.indicator"
+    };
+    let frame = (!disabled)
+        .then(|| PartFrame::new(&part, home).ok())
+        .flatten()
+        .map(|frame| match Passes::of(r, round, at) {
+            Some(passes) => frame.in_passes(passes),
+            None => frame,
+        });
+    let indicator = match frame {
+        Some(frame) => frame
+            .relative()
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .size(look.indicator)
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full()
+                    .debug_selector(|| "native-menu-indicator".into()),
+            )
+            .children(mark)
+            .into_any_element(),
+        None => {
+            let hovered = state.contains(WidgetState::HOVER);
+            let still = disabled
+                .then(|| still_box(&part, home, &look, round))
+                .flatten();
+            look_box(&look, round, still)
+                .when_some(look.hover_fill.filter(|_| hovered), |b, fill| b.bg(fill))
+                .when_some(look.hover_border.filter(|_| hovered), |b, edge| {
+                    b.border_color(edge)
+                })
+                .debug_selector(|| "native-menu-indicator".into())
+                .children(mark)
+                .opacity(look.opacity)
+                .into_any_element()
+        }
+    };
+    Some(indicator)
+}
+
+/// How far a check kept under `id` has come towards being `on` by `motion`
+/// in the frame `window` paints, and whether it is on its way ([`Crossing`]):
+/// at once where the application asks for less motion and under a new theme.
+fn crossed(
+    id: impl Into<ElementId>,
+    on: bool,
+    motion: Option<Motion>,
+    window: &mut Window,
+    cx: &mut App,
+) -> (f32, bool) {
+    let now = cx.background_executor().now();
+    let motion = motion.filter(|_| !cx.reduce_motion());
+    let theme = super::frame::theme_shown(cx);
+    let kept = window.use_keyed_state(id, cx, |_, _| (theme, Crossing::default()));
+    let (share, running) = kept.update(cx, |(under, crossing), _| {
+        if *under != theme {
+            (*under, *crossing) = (theme, Crossing::default());
+        }
+        crossing.frame(on, motion, now)
+    });
+    if running {
+        window.request_animation_frame();
+    }
+    (share, running)
+}
+
+/// The indicator box, its mark and the label of a checkbox or radio in
+/// `look`, round when `round`, the label in `text`, its lines as far apart as
+/// given with it. An enabled control's box is its theme's frame
+/// ([`Drawn::frame`]), laid after the region of the row it answers,
+/// [`pointer_area`].
+fn indicator_and_label(
+    parts: &Parts,
+    look: &CheckboxLook,
+    round: bool,
+    (text, line_gap): (gpui::Div, Option<Pixels>),
+    ring: Option<super::FocusRing>,
+    window: &mut Window,
+    cx: &mut App,
+) -> (Vec<AnyElement>, Option<AnyElement>) {
+    let pointer = FramePointer::default();
+    let focused = window
+        .use_keyed_state(parts.id.clone(), cx, |_, cx| cx.focus_handle())
+        .read(cx)
+        .is_focused(window);
+    let space = (parts.id.clone(), "space");
+    let (_, held) = super::button::space_hold(space, focused, !parts.disabled, window, cx);
+    let drawn = match ThemeSource::of(cx) {
+        Some(ThemeSource::Next(r)) => Drawn::of(r, parts, round, look, &pointer, held),
+        None => Drawn::default(),
+    };
+    let on = parts.checked || parts.indeterminate;
+    let id = parts.id.clone();
+    // From unchecked the mark is drawn along its line over the indicator's
+    // transition and fades in over the same time, as Breeze leaves the
+    // painter's opacity at the animation's progress (K52; measured
+    // 2026-12-15, `kde-measure/keys-and-marks`); it
+    // goes at once. Between partly checked and checked the share stays
+    // whole, so the other mark stands at once, as Breeze starts no
+    // animation between two states that are not off. Where the theme
+    // states no transition, gpui-component's fade in and out on a spring
+    // (checkbox.rs:229-235). gpui holds both still under reduced motion.
+    let (opacity, share) = match drawn.mark_motion {
+        Some(motion) => {
+            let (share, _) = crossed((id.clone(), "mark-drawn"), on, motion, window, cx);
+            (share.clamp(0.0, 1.0), share)
+        }
+        None => (
+            spring(
+                (id.clone(), "mark"),
+                if on { 1. } else { 0. },
+                cx.theme().motion_tokens().spring_control,
+                window,
+                cx,
+            ),
+            1.0,
+        ),
+    };
+    // While the check changes, the box's line is the unchecked one, so it
+    // turns to it at once on unchecking and to the checked one only at the
+    // end on checking, as Breeze's does, while the fill fades
+    // (`kde-measure/keys-and-marks`, 2026-12-15); where the theme states
+    // the box's fades, its passes say both ([`Passes`]).
+    let [checking, unchecking] = drawn.check_motion;
+    let motion = if on { checking } else { unchecking };
+    let (now, running) = crossed((id.clone(), "check-line"), on, motion, window, cx);
+    let changing = running.then_some(now);
+    // The state it changes to or from, kept for a box no longer on.
+    let turned = window.use_keyed_state((id.clone(), "turned"), cx, |_, _| drawn.on_state);
+    if on {
+        turned.update(cx, |turned, _| *turned = drawn.on_state);
+    }
+    let flag = *turned.read(cx);
+    let observer = parts.observer.as_ref();
+    // An indeterminate checkbox's mark is gpui-component's dash in place of
+    // its check (gpui-component 0.10.0 checkbox.rs:368-371).
+    let points = if parts.indeterminate {
+        MINUS_POINTS
+    } else {
+        CHECK_POINTS
+    };
+    let themed_mark = drawn.mark.is_some();
+    // A radio's dot is grown from nothing and shrunk to it over
+    // `radio.dot`'s transition where the theme states one (K53), else faded
+    // on gpui-component's spring. The dot shrinks and fades together, its
+    // opacity the share of its size, as Breeze draws it at
+    // `radius * animation` under the animation's opacity
+    // (`renderRadioButton`; measured 2026-12-15, `kde-measure/keys-and-marks`).
+    let dot_now = look
+        .dot
+        .filter(|_| round)
+        .map(|dot| match drawn.dot_motion {
+            Some(motion) => {
+                let (share, _) =
+                    crossed((id.clone(), "dot-size"), parts.checked, motion, window, cx);
+                (px(f32::from(dot) * share), share.clamp(0., 1.))
+            }
+            None => (dot, opacity),
+        });
+    let mark = mark_element(
+        look,
+        round,
+        drawn.mark,
+        parts.indeterminate,
+        |dot| dot_now.unwrap_or((dot, opacity)),
+        (opacity, share),
+        cx,
+    );
     // Where its bounds are asked for, the mark in a box of its own size
     // that reports them: the stroked check's the box its line paints, the
     // polyline's points and its round ends half the line out from them;
@@ -921,7 +1550,7 @@ fn indicator_and_label(
             // states the padding round it.
             let stroked = look
                 .mark_stroke
-                .filter(|_| !(round && look.dot.is_some()) && !look.mark_padded)
+                .filter(|_| !(round && look.dot.is_some()) && !look.mark_padded && !themed_mark)
                 .map(|stroke| {
                     stroked_check_bounds(points, f32::from(look.mark_size), f32::from(stroke))
                 });
@@ -946,49 +1575,70 @@ fn indicator_and_label(
         }
         None => mark,
     };
-    let rounded = |box_: gpui::Div, radius: Pixels| {
-        if round {
-            box_.rounded_full()
-        } else {
-            box_.rounded(radius)
-        }
-    };
-    // One quad draws the fill and the edge: a look faded as one
-    // (`CheckboxLook::faded_over`) holds opaque colours, so the edge gpui
-    // draws over its own fill (gpui-pre-wgpu src/shaders.wgsl:887, `fs_quad`)
-    // shows no fill through it.
-    let indicator = rounded(
-        div()
+    // An enabled control's box is its part's frame, its three looks and
+    // their fades as the theme states them (K52, K111), the pointer the
+    // whole row's ([`Drawn::frame`]).
+    if let Some(frame) = drawn.frame {
+        let frame = match (drawn.passes, drawn.off.filter(|_| running)) {
+            (Some(passes), _) => frame.in_passes(passes.changing(changing.map(|c| (flag, c)))),
+            (None, Some(off)) => frame.line_of(off),
+            (None, None) => frame,
+        };
+        let indicator = frame
             .relative()
             .flex()
             .flex_none()
             .items_center()
             .justify_center()
             .size(look.indicator)
-            .border(look.border_width)
-            .border_color(look.border)
-            .bg(look.fill),
-        look.radius,
-    )
-    .when(
-        look.hover_fill.is_some() || look.hover_border.is_some(),
-        |box_| {
-            let (fill, edge) = (look.hover_fill, look.hover_border);
-            box_.group_hover(HOVER_GROUP, move |style| {
-                let style = match fill {
-                    Some(fill) => style.bg(fill),
-                    None => style,
-                };
-                match edge {
-                    Some(edge) => style.border_color(edge),
-                    None => style,
-                }
-            })
-        },
-    )
-    .debug_selector(|| "native-checkbox-indicator".into())
-    .child(mark)
-    .children(observer.map(|o| part_bounds(Part::Indicator, o, look.border_width)));
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full()
+                    .debug_selector(|| "native-checkbox-indicator".into()),
+            )
+            .child(mark)
+            .children(observer.map(|o| part_bounds(Part::Indicator, o, px(0.))));
+        let indicator = match ring {
+            Some(ring) => ring.draw(indicator, window),
+            None => indicator,
+        }
+        .into_any_element();
+        let label = parts.label.clone().map(|label| {
+            text.relative()
+                .text_color(look.label)
+                .debug_selector(|| "native-checkbox-label".into())
+                .child(super::paragraph::paragraph(label, line_gap))
+                .children(observer.map(|o| part_bounds(Part::Label, o, px(0.))))
+                .into_any_element()
+        });
+        return (
+            vec![pointer_area(&pointer).into_any_element(), indicator],
+            label,
+        );
+    }
+    let indicator = look_box(look, round, drawn.still)
+        .when(
+            look.hover_fill.is_some() || look.hover_border.is_some(),
+            |box_| {
+                let (fill, edge) = (look.hover_fill, look.hover_border);
+                box_.group_hover(HOVER_GROUP, move |style| {
+                    let style = match fill {
+                        Some(fill) => style.bg(fill),
+                        None => style,
+                    };
+                    match edge {
+                        Some(edge) => style.border_color(edge),
+                        None => style,
+                    }
+                })
+            },
+        )
+        .debug_selector(|| "native-checkbox-indicator".into())
+        .child(mark)
+        .children(observer.map(|o| part_bounds(Part::Indicator, o, look.border_width)));
     // The indicator's own ring, last, over its mark and its edge.
     let indicator = match ring {
         Some(ring) => ring.draw(indicator, window),
@@ -999,18 +1649,29 @@ fn indicator_and_label(
         text.relative()
             .text_color(look.label)
             .debug_selector(|| "native-checkbox-label".into())
-            .child(label)
+            .child(super::paragraph::paragraph(label, line_gap))
             .children(observer.map(|o| part_bounds(Part::Label, o, px(0.))))
             .into_any_element()
     });
-    (indicator, label)
+    (vec![indicator], label)
 }
 
 /// A checkbox whose indicator, mark, label and states are `CheckboxWidget`'s
 /// (`docs/archive/todo_gpui-widgets-spec.md` §2.1), on gpui-base's headless
-/// `Checkbox`: click, Enter and Space toggle it, a pointer press does not
-/// move focus, a disabled one is inert, and it reports itself as a checkbox
-/// with its toggled state.
+/// `Checkbox`: a click and Space, on its release, toggle it, Enter goes on
+/// to the dialog as on the platform (`space_only`), a pointer press does
+/// not move focus, a disabled one is inert, and it reports itself as a
+/// checkbox with its toggled state.
+///
+/// Enabled, its box is a [`PartFrame`] of `checkbox.indicator`, hovered and
+/// pressed with the pointer on the box or its label, as Qt's click
+/// rectangle is both (kde-more.md K111): its fill, line and their fades are
+/// the theme's. Where the theme states `marks.check` (`marks.mixed` for an
+/// indeterminate box), that shape is drawn ([`Mark`]) at
+/// `checkbox.checkmark`'s size and stroke, centred on the box, drawn along
+/// its line over the indicator's `transition` and gone at once when
+/// unchecked; the mixed mark's squares appear when that time has passed, as
+/// Breeze draws them (K52).
 ///
 /// Controlled, as gpui-component's: [`Checkbox::on_change`] receives the
 /// requested value, and the owner writes it back. Its `Styled` style refines
@@ -1192,7 +1853,7 @@ impl RenderOnce for Checkbox {
 /// `radio.dot(NONE).min_size[0]` across in `radio.dot(CHECKED).fill`, centred in the
 /// circle (:1241); where the theme states no dot size (ios-13 and the
 /// colour-scheme presets), it is gpui-component's own check glyph
-/// (radio.rs:247), drawn as [`Checkbox`]'s mark is: stroked by the connector
+/// (radio.rs:259), drawn as [`Checkbox`]'s mark is: stroked by the connector
 /// at `checkbox.checkmark(NONE).stroke_width` where the theme states it, else
 /// gpui-component's `IconName::Check` through the application's icon
 /// resolver (`gpui_component::set_icon_resolver`). Its `Styled` style
@@ -1448,7 +2109,7 @@ impl CheckboxLook {
     ///
     /// As [`CheckboxLook::of`]'s.
     pub fn mixed(r: &native_theme::ResolvedTheme, disabled: bool) -> Mapped<Self> {
-        use crate::{Unmapped, fill, hsla, stroke_color};
+        use crate::{Unmapped, fill, icon_color, stroke_color};
         use native_theme::{IconStated, IconStyle, PartStated, StyleQuery, WidgetState};
         const MIXED: WidgetState = WidgetState::INDETERMINATE;
         let off = WidgetState::DISABLED | MIXED;
@@ -1519,7 +2180,7 @@ impl CheckboxLook {
         }
         let colour = |icon: &IconStyle, home: &'static str| {
             if icon.stated.contains(IconStated::COLOR) {
-                Ok(hsla(icon.color))
+                Ok(icon_color(icon))
             } else {
                 Err(Unmapped(home))
             }

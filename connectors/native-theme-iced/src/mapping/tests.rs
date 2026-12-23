@@ -93,13 +93,24 @@ fn the_public_part_reads_are_the_mappings_own() -> TestResult {
 const OUTER: Color = Color::new(0.1, 0.2, 0.9, 1.0);
 const INNER: Color = Color::new(0.9, 0.8, 0.1, 1.0);
 
-/// A stated period is the spinner's; no preset states one, and a period of
-/// 0 is no period iced can turn by.
+/// A stated period is the spinner's, each preset's own included
+/// (kde-breeze's 2000 ms, kde.md B10), and a period of 0 is no period iced
+/// can turn by.
 #[cfg(feature = "spinner")]
 #[test]
 fn the_spinner_turns_once_per_stated_period() -> TestResult {
     for (preset, mut r) in every_preset() {
-        assert_eq!(super::spinner_look(&r)?.period_ms, None, "{preset:?}");
+        assert_eq!(
+            super::spinner_look(&r)?.period_ms,
+            r.spinner.period_ms.and_then(std::num::NonZeroU32::new),
+            "{preset:?}"
+        );
+        if preset == Preset::KdeBreeze {
+            assert_eq!(
+                super::spinner_look(&r)?.period_ms,
+                std::num::NonZeroU32::new(2_000)
+            );
+        }
         r.spinner.period_ms = Some(1_200);
         assert_eq!(
             super::spinner_look(&r)?.period_ms,
@@ -248,13 +259,16 @@ fn a_ring_with_no_stated_corners_floors_its_inner_corners_before_the_width() -> 
 }
 
 /// A focus indicator iced's ring cannot draw is [`Unmapped`]: a fill or an
-/// underline, an inner stroke per side, concentric corners; continuous
-/// corners are drawn circular (spec §10, rule 2).
+/// underline, a stroke per side painted with gradients alone, concentric
+/// corners; continuous corners are drawn circular (spec §10, rule 2). A
+/// stroke per side is drawn all round, as [`Stroke::prevailing`] reduces
+/// it, or else in its widest painted side's width and colour.
 #[cfg(feature = "widgets")]
 #[test]
 fn a_focus_indicator_iced_cannot_draw_is_unmapped() -> TestResult {
     use native_theme::{
-        CornerRadius, Corners, FocusIndicator, FocusKind, Paint, Stroke, StrokeAlign, StrokeSide,
+        CornerRadius, Corners, FocusIndicator, FocusKind, GradientStop, Paint, PaintLayer, Stroke,
+        StrokeAlign, StrokeSide,
     };
 
     let ring = || {
@@ -287,9 +301,49 @@ fn a_focus_indicator_iced_cannot_draw_is_unmapped() -> TestResult {
         r.focus_ring.inner_stroke =
             Stroke::sides(side(), side(), side(), side(), StrokeAlign::Inside);
         assert_eq!(
+            super::ring_look(&r, 4.0)?.and_then(|look| look.inner),
+            Some((super::to_color(INNER), 1.0)),
+            "{preset:?}: four equal sides"
+        );
+        let wide = StrokeSide {
+            width: 3.0,
+            paint: Paint::Solid(OUTER),
+        };
+        r.focus_ring.inner_stroke =
+            Stroke::sides(side(), side(), wide, side(), StrokeAlign::Inside);
+        assert_eq!(
+            super::ring_look(&r, 4.0)?.and_then(|look| look.inner),
+            Some((super::to_color(OUTER), 3.0)),
+            "{preset:?}: the widest side"
+        );
+        let gradient = || StrokeSide {
+            width: 1.0,
+            paint: Paint::layers([PaintLayer::LinearGradient {
+                angle_deg: 0.0,
+                stops: std::sync::Arc::from([
+                    GradientStop {
+                        offset: 0.0,
+                        color: OUTER,
+                    },
+                    GradientStop {
+                        offset: 1.0,
+                        color: INNER,
+                    },
+                ]),
+                blend: native_theme::BlendMode::default(),
+            }]),
+        };
+        r.focus_ring.inner_stroke = Stroke::sides(
+            gradient(),
+            gradient(),
+            gradient(),
+            gradient(),
+            StrokeAlign::Inside,
+        );
+        assert_eq!(
             super::ring_look(&r, 4.0).err(),
             Some(Unmapped("focus_ring.inner_stroke")),
-            "{preset:?}"
+            "{preset:?}: gradients alone"
         );
         r.focus_ring = ring();
         r.focus_ring.corners = Some(Corners::continuous(4.0));
@@ -551,32 +605,33 @@ fn every_radius_form_is_read_as_iced_rounds_it() -> TestResult {
     Ok(())
 }
 
-/// A switch whose theme states no unchecked thumb diameter is
-/// [`Unmapped`], not drawn with the checked thumb's; every preset states
-/// both.
+/// A switch whose theme states no unchecked thumb diameter draws iced's own
+/// toggler's thumb in its track, not the checked thumb's: a 20 track insets
+/// iced's thumb by `(0.1 * 20).round()` on each side (iced_widget 0.14.2
+/// `src/toggler.rs:444-455`, `:611`); every preset states both.
 #[cfg(feature = "widgets")]
 #[test]
-fn an_unstated_unchecked_thumb_is_unmapped() -> TestResult {
+fn an_unstated_unchecked_thumb_is_iceds_own() {
     let track = [Some(40.0), Some(20.0)];
-    let on = [Some(16.0), Some(16.0)];
-    assert_eq!(
-        super::switch_look_of(track, on, [None, Some(12.0)]).err(),
-        Some(Unmapped("switch.thumb(NONE).min_size[0]"))
-    );
-    let look = super::switch_look_of(track, on, [Some(12.0), None])?;
+    let on = [Some(18.0), Some(18.0)];
+    let look = super::switch_look_of(track, on, [None, Some(12.0)]);
     assert_eq!(
         (look.thumb_diameter, look.unchecked_thumb_diameter),
-        (16.0, 12.0)
+        (18.0, 16.0)
+    );
+    let look = super::switch_look_of(track, on, [Some(12.0), None]);
+    assert_eq!(
+        (look.thumb_diameter, look.unchecked_thumb_diameter),
+        (18.0, 12.0)
     );
     for (preset, r) in every_preset() {
         let [off, _] = r.switch.thumb(native_theme::WidgetState::NONE).min_size;
         assert_eq!(
-            Some(super::switch_look(&r)?.unchecked_thumb_diameter),
+            Some(super::switch_look(&r).unchecked_thumb_diameter),
             off,
             "{preset:?}"
         );
     }
-    Ok(())
 }
 
 /// A radio whose theme states no circle width is laid out at iced's own
@@ -726,9 +781,8 @@ fn a_chevron_of_no_stated_size_widens_nothing_and_sizes_no_handle() -> TestResul
 }
 
 /// A flare radius that is not positive and finite draws no flares, whatever
-/// the theme states for the tab: the radius is checked before the selected
-/// tab is read, which a stroke per side `Stroke::prevailing` does not reduce
-/// makes unreadable.
+/// the theme states for the tab; a stroke per side `Stroke::prevailing`
+/// does not reduce outlines the flares 0 wide, with no strip (spec I2).
 #[cfg(feature = "widgets")]
 #[test]
 fn a_flare_radius_that_is_not_positive_and_finite_draws_none() -> TestResult {
@@ -737,7 +791,9 @@ fn a_flare_radius_that_is_not_positive_and_finite_draws_none() -> TestResult {
     let patch = ThemePatch::new().tab(TabRule::new().tab(PartPatch::new().stroke(two_and_two())));
     for (preset, mut r) in every_preset_with(&patch) {
         r.tab.active_outward_corner_radius = Some(4.0);
-        assert!(super::tab_flares_look(&r).is_err(), "{preset:?}");
+        let look = super::tab_flares_look(&r, true)?.ok_or("a radius of 4 draws flares")?;
+        assert_eq!(look.width, 0.0, "{preset:?}");
+        assert!(!look.strip, "{preset:?}");
         for radius in [
             None,
             Some(0.0),
@@ -746,7 +802,11 @@ fn a_flare_radius_that_is_not_positive_and_finite_draws_none() -> TestResult {
             Some(f32::INFINITY),
         ] {
             r.tab.active_outward_corner_radius = radius;
-            assert_eq!(super::tab_flares_look(&r)?, None, "{preset:?} {radius:?}");
+            assert_eq!(
+                super::tab_flares_look(&r, true)?,
+                None,
+                "{preset:?} {radius:?}"
+            );
         }
     }
     Ok(())
@@ -788,7 +848,9 @@ fn two_and_two() -> native_theme::Stroke {
 /// three sides' colour (spec §10, rule 2): on every preset and scheme,
 /// `styles::button` gives in every status what it gives for a uniform
 /// stroke of that colour, width and alignment, and the part reads give that
-/// colour and width; a 2 + 2 stays unmapped.
+/// colour and width; a 2 + 2, which iced's one border cannot draw, is the
+/// border of width 0 a stroke stated as none gives, with the stated corners
+/// (spec I2).
 #[cfg(feature = "widgets")]
 #[test]
 fn a_three_and_one_stroke_draws_as_its_prevailing_colour() -> TestResult {
@@ -805,9 +867,15 @@ fn a_three_and_one_stroke_draws_as_its_prevailing_colour() -> TestResult {
     )));
     let reduced = every_preset_with(&body(three_and_one()));
     let unreduced = every_preset_with(&body(two_and_two()));
-    for (((preset, stated), (_, r)), (_, per_side)) in uniform.iter().zip(&reduced).zip(&unreduced)
+    let none = every_preset_with(&body(Stroke::None));
+    for ((((preset, stated), (_, r)), (_, per_side)), (_, no_stroke)) in
+        uniform.iter().zip(&reduced).zip(&unreduced).zip(&none)
     {
         let (drawn, expected) = (super::styles::button(r)?, super::styles::button(stated)?);
+        let (unreducible, no_line) = (
+            super::styles::button(per_side)?,
+            super::styles::button(no_stroke)?,
+        );
         for status in [
             Status::Active,
             Status::Hovered,
@@ -819,6 +887,13 @@ fn a_three_and_one_stroke_draws_as_its_prevailing_colour() -> TestResult {
                 expected(&IcedTheme::Light, status),
                 "{preset:?} {status:?}"
             );
+            let border = unreducible(&IcedTheme::Light, status).border;
+            assert_eq!(
+                border,
+                no_line(&IcedTheme::Light, status).border,
+                "{preset:?} {status:?}"
+            );
+            assert_eq!(border.width, 0.0, "{preset:?} {status:?}");
         }
         let part = r.button.body(WidgetState::NONE);
         assert_eq!(
@@ -827,12 +902,12 @@ fn a_three_and_one_stroke_draws_as_its_prevailing_colour() -> TestResult {
             "{preset:?}"
         );
         assert_eq!(super::stroke_width_of(&part), Some(1.0), "{preset:?}");
-        assert!(
-            super::styles::button(per_side).is_err(),
-            "{preset:?}: a 2 + 2 stroke is drawn"
-        );
         assert_eq!(
             super::stroke_width_of(&per_side.button.body(WidgetState::NONE)),
+            Some(0.0)
+        );
+        assert_eq!(
+            super::stroke_color_of(&per_side.button.body(WidgetState::NONE)),
             None
         );
     }
@@ -1065,6 +1140,32 @@ fn the_extended_palettes_overrides_take_effect() -> TestResult {
     Ok(())
 }
 
+/// The text on a warning fill is the one iced pairs with it where the
+/// theme states no `colors.warning.foreground`, and the stated one where it
+/// does.
+#[test]
+fn warning_text_is_iceds_pair_where_unstated() -> TestResult {
+    use native_theme::{ColorPatch, StatusPatch};
+    let r = native_theme::Theme::preset(native_theme::Preset::KdeBreeze)
+        .resolve(&native_theme::ThemeContext::light());
+    let pair = super::to_theme(&r)?.extended_palette().warning.base.text;
+    assert_eq!(super::warning_text_color(&r), pair);
+    assert_ne!(
+        pair,
+        super::to_color(r.colors.warning.foreground),
+        "the model's default must differ from iced's pair, or this proves nothing"
+    );
+    let stated = native_theme::Color::new(0.2, 0.4, 0.6, 1.0);
+    let r = native_theme::Theme::preset(native_theme::Preset::KdeBreeze)
+        .with_patch(
+            native_theme::ThemePatch::new()
+                .color_overrides(ColorPatch::new().warning(StatusPatch::new().foreground(stated))),
+        )
+        .resolve(&native_theme::ThemeContext::light());
+    assert_eq!(super::warning_text_color(&r), super::to_color(stated));
+    Ok(())
+}
+
 /// The accessors give concrete values on every preset: a positive corner
 /// radius and a large one no smaller, a positive groove width, a visible
 /// border, focus ring, selection, info text and warning text colour, a link
@@ -1189,6 +1290,54 @@ fn the_toolbar_helpers_return_their_leaves() -> TestResult {
     Ok(())
 }
 
+/// The rule under a toolbar is the bar's bottom line (spec I2): of a stroke
+/// per side, `toolbar_border_line_width` is the bottom side's width and
+/// `styles::toolbar_rule` its colour, a 3 + 1 stroke's other bottom colour
+/// included; a stroke with no bottom side is no rule, 0 wide and
+/// transparent.
+#[cfg(feature = "widgets")]
+#[test]
+fn the_toolbar_rule_is_the_bars_bottom_side() -> TestResult {
+    use iced_core::theme::Theme as IcedTheme;
+    use native_theme::{Paint, PartPatch, Stroke, StrokeAlign, StrokeSide, ToolbarRule};
+
+    let side = |width: f32, color: Option<Color>| StrokeSide {
+        width,
+        paint: color.map_or(Paint::None, Paint::Solid),
+    };
+    let bar =
+        |stroke| ThemePatch::new().toolbar(ToolbarRule::new().bar(PartPatch::new().stroke(stroke)));
+    let bottom_only = Stroke::sides(
+        side(0.0, None),
+        side(0.0, None),
+        side(2.0, Some(INNER)),
+        side(0.0, None),
+        StrokeAlign::Inside,
+    );
+    let top_only = Stroke::sides(
+        side(1.0, Some(OUTER)),
+        side(0.0, None),
+        side(0.0, None),
+        side(0.0, None),
+        StrokeAlign::Inside,
+    );
+    for (stroke, width, color) in [
+        (bottom_only, 2.0, super::to_color(INNER)),
+        (three_and_one(), 1.0, super::to_color(INNER)),
+        (top_only, 0.0, iced_core::Color::TRANSPARENT),
+    ] {
+        for (preset, r) in every_preset_with(&bar(stroke.clone())) {
+            assert_eq!(super::toolbar_border_line_width(&r)?, width, "{preset:?}");
+            assert_eq!(
+                super::styles::toolbar_rule(&r)?(&IcedTheme::Light).color,
+                color,
+                "{preset:?}"
+            );
+        }
+    }
+    Ok(())
+}
+
 /// The arrow is `expander.arrow(NONE).color` where the theme states one,
 /// and the header label's colour where it does not, each case on some
 /// preset.
@@ -1290,7 +1439,7 @@ fn a_padding_fills_unstated_sides_from_iceds_default() -> TestResult {
             iced_widget::button::DEFAULT_PADDING,
         ),
     ] {
-        let pad = super::padding_inside(&partly_stated(part), default, "h")?;
+        let pad = super::padding_inside(&partly_stated(part), default);
         assert_eq!(pad.top, 2.0, "{what}: a stated zero, inside the border");
         assert_eq!(pad.left, 9.0, "{what}: a stated side, inside the border");
         assert_eq!(
@@ -1339,8 +1488,7 @@ fn each_widgets_padding_is_its_parts_over_its_own_default() -> TestResult {
             super::padding_inside(
                 &r.button.body(WidgetState::NONE),
                 iced_widget::button::DEFAULT_PADDING,
-                "h"
-            )?,
+            ),
             "{preset:?} button"
         );
         assert_eq!(
@@ -1348,8 +1496,7 @@ fn each_widgets_padding_is_its_parts_over_its_own_default() -> TestResult {
             super::padding_inside(
                 &r.input.field(input),
                 iced_widget::text_input::DEFAULT_PADDING,
-                "h"
-            )?,
+            ),
             "{preset:?} input"
         );
         assert_eq!(
@@ -1357,8 +1504,7 @@ fn each_widgets_padding_is_its_parts_over_its_own_default() -> TestResult {
             super::padding_inside(
                 &r.text_area.field(input),
                 iced_core::Padding::new(crate::TEXT_EDITOR_PADDING),
-                "h"
-            )?,
+            ),
             "{preset:?} text area"
         );
         assert_eq!(
@@ -1366,8 +1512,7 @@ fn each_widgets_padding_is_its_parts_over_its_own_default() -> TestResult {
             super::padding_inside(
                 &r.combo_box.field(WidgetState::NONE),
                 iced_widget::button::DEFAULT_PADDING,
-                "h"
-            )?,
+            ),
             "{preset:?} combo box"
         );
     }
@@ -1391,7 +1536,7 @@ fn the_dialog_and_toolbar_paddings_are_the_stated_sides() -> TestResult {
 
     let default = iced_core::Padding::new(7.0);
     let r = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
-    let line = super::line_width(&r.dialog.panel, "h")?;
+    let line = super::line_width(&r.dialog.panel);
     let padding = super::dialog_padding(&r, default)?;
     assert_eq!(
         (padding.top, padding.right, padding.bottom, padding.left),
@@ -1399,7 +1544,7 @@ fn the_dialog_and_toolbar_paddings_are_the_stated_sides() -> TestResult {
     );
     let mut panel = r.dialog.panel.clone();
     panel.stated = panel.stated.difference(PartStated::PADDING_TOP);
-    assert_eq!(super::padding_inside(&panel, default, "h")?.top, 7.0);
+    assert_eq!(super::padding_inside(&panel, default).top, 7.0);
 
     let r = Theme::preset(Preset::Windows11).resolve(&ThemeContext::light());
     let padding = super::toolbar_padding(&r, default);
@@ -1433,8 +1578,8 @@ fn combo_box_padding_centres_the_chevron_in_its_column() -> TestResult {
     Ok(())
 }
 
-/// kde-breeze states a 32px minimum for the text input and the combo box,
-/// and a 13px body font (10 pt in whole pixels, as Qt rounds it) at a 1.36
+/// kde-breeze states a 28px minimum for the text input (kde.md U44) and a
+/// 30px one for the combo box (U80), and a 13px body font (10 pt in whole pixels, as Qt rounds it) at a 1.36
 /// line height: each control's line box fills the minimum inside its
 /// padding, and the theme's own line box stands where it is taller.
 #[cfg(feature = "widgets")]
@@ -1453,34 +1598,36 @@ fn control_line_height_reaches_the_stated_minimum() -> TestResult {
     let input_pad = super::input_padding(&r)?;
     let [_, input_min] = r.input.field(WidgetState::NONE).min_size;
     let [_, combo_min] = r.combo_box.field(WidgetState::NONE).min_size;
-    for (what, size, min, pad) in [
+    for (what, size, min, stated, pad) in [
         (
             "input",
             r.input.text(WidgetState::NONE).size_px,
             input_min,
+            28.0,
             input_pad,
         ),
         (
             "combo box",
             r.combo_box.label(WidgetState::NONE).size_px,
             combo_min,
+            30.0,
             super::combo_box_padding(&r)?,
         ),
     ] {
         let min = min.ok_or(format!("kde-breeze states no {what} least height"))?;
-        assert_eq!(min, 32.0, "{what}: kde-breeze's stated minimum");
+        assert_eq!(min, stated, "{what}: kde-breeze's stated minimum");
         let height = line(size, min, pad) + pad.top + pad.bottom;
         let own = size * multiplier + pad.top + pad.bottom;
         assert_eq!(height, min.max(own), "{what}: {height} for {min}");
     }
-    // The input is 6 + 1 top and bottom: the theme's 13 x 1.36 = 17.68
-    // line box is below the 18 the minimum leaves, which it fills; a 40px
-    // minimum leaves 26.
+    // The input is 6 + 1 top and bottom: the 28px minimum leaves 14, below
+    // the theme's 13 x 1.36 = 17.68 line box, which stands; a 40px minimum
+    // leaves 26, which the line box fills.
     let size = r.input.text(WidgetState::NONE).size_px;
     let own = size * multiplier;
-    assert!(own < 18.0, "the input's own line box is {own}");
+    assert!(own > 14.0, "the input's own line box is {own}");
     let input_min = input_min.ok_or("kde-breeze states no input least height")?;
-    assert_eq!(line(size, input_min, input_pad), 18.0);
+    assert_eq!(line(size, input_min, input_pad), own);
     assert_eq!(line(size, 40.0, input_pad), 26.0);
     // A minimum below the theme's own line box leaves that line box.
     let body = r.typography.body.size_px;
@@ -1489,6 +1636,81 @@ fn control_line_height_reaches_the_stated_minimum() -> TestResult {
         body * multiplier,
         "a minimum below the line box leaves it"
     );
+    Ok(())
+}
+
+/// kde-breeze lays its texts at the lines it states, which no multiplier
+/// changes (S §3.1; kde-more.md K173, K174, measured: Qt's text line):
+/// five rows of a list's label in `list.row`'s padding stand at 24·k, each
+/// 24 high, as Breeze's rows in a framed list's viewport (0, 24, 48, 72,
+/// 96); a body text of three lines is 54 high, the first title's line 25
+/// and the monospace line 16.
+#[cfg(feature = "widgets")]
+#[test]
+fn kde_texts_stand_on_their_stated_lines() -> TestResult {
+    use iced_core::Padding;
+    use iced_core::text::LineHeight;
+    use iced_widget::{column, container, text};
+    use native_theme::WidgetState;
+
+    use crate::widgets::{El, Window};
+
+    let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let absolute = |line: LineHeight| match line {
+        LineHeight::Absolute(px) => px.0,
+        LineHeight::Relative(_) => f32::NAN,
+    };
+    let label = r.list.item_label(WidgetState::NONE);
+    let [top, right, bottom, left] = super::padding_of(&r.list.row(WidgetState::NONE));
+    let pad = Padding {
+        top: top.ok_or("no top padding")?,
+        right: right.ok_or("no right padding")?,
+        bottom: bottom.ok_or("no bottom padding")?,
+        left: left.ok_or("no left padding")?,
+    };
+    let line = super::text_line_height(&r, &label, 0.0, pad);
+    let rows: Vec<El<'_>> = (0..5)
+        .map(|k| {
+            container(
+                text(format!("Row {k}"))
+                    .size(label.size_px)
+                    .line_height(line),
+            )
+            .padding(pad)
+            .into()
+        })
+        .collect();
+    let window = Window::new(column(rows).into(), iced_core::Size::new(200.0, 400.0))?;
+    let tops: Vec<(f32, f32)> = iced_core::Layout::new(&window.node)
+        .children()
+        .map(|row| (row.bounds().y, row.bounds().height))
+        .collect();
+    assert_eq!(
+        tops,
+        (0..5_u8)
+            .map(|k| (24.0 * f32::from(k), 24.0))
+            .collect::<Vec<_>>()
+    );
+
+    let body = &r.typography.body;
+    let three = text("one\ntwo\nthree")
+        .size(body.size_px)
+        .line_height(super::text_line_height(&r, body, 0.0, Padding::ZERO));
+    let window = Window::new(three.into(), iced_core::Size::new(200.0, 400.0))?;
+    assert_eq!(window.node.bounds().height, 54.0, "three body lines");
+
+    let title = r.typography.title1.as_ref().ok_or("no first title")?;
+    let lines = [
+        (title, 25.0, "the first title"),
+        (&r.typography.monospace, 16.0, "the monospace font"),
+    ];
+    for (style, want, what) in lines {
+        assert_eq!(
+            absolute(super::text_line_height(&r, style, 0.0, Padding::ZERO)),
+            want,
+            "{what}"
+        );
+    }
     Ok(())
 }
 
@@ -1537,7 +1759,7 @@ fn button_content_min_size_is_the_minimum_inside_the_padding() -> TestResult {
 fn a_thumb_taller_than_its_track_sits_flush_with_its_ends() -> TestResult {
     use iced_core::widget::Tree;
     let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
-    let s = super::switch_look(&r)?;
+    let s = super::switch_look(&r);
     assert!(
         s.thumb_diameter > s.track_height,
         "kde-breeze's thumb no longer overhangs its track"
@@ -1586,7 +1808,7 @@ fn a_thumb_taller_than_its_track_sits_flush_with_its_ends() -> TestResult {
 #[test]
 fn a_press_on_the_thumbs_overhang_toggles_the_switch() -> TestResult {
     let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
-    let s = super::switch_look(&r)?;
+    let s = super::switch_look(&r);
     let overhang = (s.thumb_diameter - s.track_height) / 2.0;
     assert!(
         overhang > 0.0,

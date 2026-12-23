@@ -1,0 +1,281 @@
+use iced_core::Point;
+use iced_core::keyboard::{self, key::Named};
+use iced_core::time::Duration;
+use iced_widget::text_editor::{Action, Motion};
+
+use super::*;
+use crate::widgets::drop_down::tests::key_event;
+use crate::widgets::text_field::tests::{
+    InputMethodShown, TestResult, Window, assert_focus_fades_from_the_hovered_line, kde, lined,
+};
+
+const SIZE: Size = Size::new(320.0, 120.0);
+const ID: &str = "area";
+
+fn area<'a>(
+    r: &ResolvedTheme,
+    content: &'a Content<iced::Renderer>,
+) -> Mapped<Element<'a, (), Theme, iced::Renderer>> {
+    Ok(Element::new(
+        TextArea::new(r, content)?
+            .on_action(|_| ())
+            .id(ID)
+            .size(14.0)
+            .height(Length::Fixed(100.0)),
+    ))
+}
+
+#[test]
+fn the_areas_focus_fade_starts_from_the_hovered_line() -> TestResult {
+    let r = lined(|patch, state, part| {
+        patch.text_area(native_theme::InputRule::new().states(state).field(part))
+    });
+    let content = Content::with_text("text");
+    assert_focus_fades_from_the_hovered_line(
+        area(&r, &content)?,
+        SIZE,
+        (0, 50),
+        Point::new(80.0, 50.0),
+        ID,
+    )
+}
+
+/// How many pixels of `shot`'s first text line, inside the area's
+/// padding, are dark: drawn in the light theme's text colour.
+fn dark_in_first_line(window: &Window<'_>, shot: &[u8]) -> Result<usize, String> {
+    let text = window
+        .node
+        .bounds()
+        .shrink(Padding::new(ICED_EDITOR_PADDING));
+    let mut dark = 0;
+    for y in (text.y as u32)..((text.y + 16.0) as u32) {
+        for x in (text.x as u32)..((text.x + 120.0) as u32) {
+            let pixel = window.pixel(shot, 1.0, x, y).ok_or("outside the shot")?;
+            if pixel.iter().all(|&c| c < 100) {
+                dark += 1;
+            }
+        }
+    }
+    Ok(dark)
+}
+
+/// Text selected while the area held the focus, then a click elsewhere:
+/// iced paints no selection without the focus, and the text is drawn again
+/// in the text's colour, not left white on the white field.
+#[test]
+fn selection_stays_readable_after_click_elsewhere() -> TestResult {
+    let r = kde();
+    let mut content = Content::with_text("Hello world\nsecond line");
+    content.perform(Action::SelectAll);
+    let mut window = Window::new(area(&r, &content)?, SIZE)?;
+    window.focus(ID);
+    window.relayout();
+    let _ = window.redraw_at(Instant::now());
+    let selected = window.shot(1.0);
+    assert_eq!(
+        dark_in_first_line(&window, &selected)?,
+        0,
+        "selected, the text is light on the selection's fill"
+    );
+
+    let elsewhere = mouse::Cursor::Available(Point::new(SIZE.width - 1.0, SIZE.height - 1.0));
+    let handled = window.event(
+        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+        elsewhere,
+    );
+    assert!(handled.layout_invalid, "the lost focus asks for a layout");
+    window.relayout();
+    let _ = window.redraw_at(Instant::now());
+    let after = window.shot(1.0);
+    assert!(!focused(&window.tree), "the click elsewhere took the focus");
+    assert!(
+        dark_in_first_line(&window, &after)? > 20,
+        "the text is drawn in the text's colour again"
+    );
+    Ok(())
+}
+
+/// The range `selection_of` gives, as line and column pairs, after it is
+/// checked to hold the text iced copies.
+fn selected(content: &Content<iced::Renderer>) -> Result<[(usize, usize); 2], String> {
+    let (from, to) = selection_of(content).ok_or("no range")?;
+    assert_eq!(
+        text_between(content, from, to),
+        content.selection(),
+        "the range holds the text iced copies"
+    );
+    Ok([(from.line, from.column), (to.line, to.column)])
+}
+
+/// A double-click at the start of a word repeated along the line: the
+/// range is the one cosmic-text selects, from the word start before the
+/// caret (cosmic-text 0.15 `selection_bounds`), not the first match of the
+/// selected text round the caret.
+#[test]
+fn a_word_selected_among_repeats_is_cosmic_texts_range() -> TestResult {
+    let mut content = Content::<iced::Renderer>::with_text("ab ab ab ab");
+    for _ in 0..6 {
+        content.perform(Action::Move(Motion::Right));
+    }
+    content.perform(Action::SelectWord);
+    assert_eq!(content.selection().as_deref(), Some("ab ab"));
+    assert_eq!(selected(&content)?, [(0, 3), (0, 8)]);
+    Ok(())
+}
+
+/// A word selection widened by Shift and an arrow: cosmic-text widens both
+/// ends to word bounds, so the range runs to the end of the word the caret
+/// is in, not from the anchor to the caret.
+#[test]
+fn a_word_selection_widened_by_a_key_keeps_word_bounds() -> TestResult {
+    let mut content = Content::<iced::Renderer>::with_text("ab ab ab ab");
+    for _ in 0..6 {
+        content.perform(Action::Move(Motion::Right));
+    }
+    content.perform(Action::SelectWord);
+    for _ in 0..3 {
+        content.perform(Action::Select(Motion::Right));
+    }
+    assert_eq!(content.selection().as_deref(), Some("ab ab ab"));
+    assert_eq!(selected(&content)?, [(0, 3), (0, 11)]);
+    Ok(())
+}
+
+/// A line selection widened to the end of the text: whole lines, from the
+/// first line's start, not from the anchor's column.
+#[test]
+fn a_line_selection_widened_is_whole_lines() -> TestResult {
+    let mut content = Content::<iced::Renderer>::with_text("one\ntwo\nthree");
+    content.perform(Action::Move(Motion::Right));
+    content.perform(Action::SelectLine);
+    content.perform(Action::Select(Motion::DocumentEnd));
+    assert_eq!(content.selection().as_deref(), Some("one\ntwo\nthree"));
+    assert_eq!(selected(&content)?, [(0, 0), (2, 5)]);
+    Ok(())
+}
+
+/// Escape with the focus in the area, its caret at 3 or characters 2 to 7
+/// selected: the key goes on to the parent, and the focus, the text, the
+/// caret and the selection stay, after one press and after a second, as
+/// Qt's text edits leave them (K264).
+#[test]
+fn escape_leaves_the_area_as_it_is() -> TestResult {
+    let r = kde();
+    for (what, moves, selects) in [("the caret at 3", 3, 0), ("2 to 7 selected", 2, 5)] {
+        let mut content = Content::with_text("hello world\nsecond line");
+        for _ in 0..moves {
+            content.perform(Action::Move(Motion::Right));
+        }
+        for _ in 0..selects {
+            content.perform(Action::Select(Motion::Right));
+        }
+        let (text, cursor, selection) = (content.text(), content.cursor(), content.selection());
+        let mut window = Window::new(area(&r, &content)?, SIZE)?;
+        window.focus(ID);
+        assert!(focused(&window.tree), "{what}: precondition");
+        for press in 1..=2 {
+            let escape = window.event(
+                key_event(keyboard::Key::Named(Named::Escape), None, false),
+                mouse::Cursor::Unavailable,
+            );
+            assert!(!escape.captured, "{what}, press {press}: the key goes on");
+            assert_eq!(escape.published, 0, "{what}, press {press}: no action");
+            assert!(
+                focused(&window.tree),
+                "{what}, press {press}: the focus stays"
+            );
+            assert_eq!(content.text(), text, "{what}, press {press}");
+            assert_eq!(content.cursor(), cursor, "{what}, press {press}");
+            assert_eq!(content.selection(), selection, "{what}, press {press}");
+        }
+    }
+    Ok(())
+}
+
+/// A redraw request after the window lost the focus hands iced's area no
+/// `Focused`: it stays inactive, and asks for no input method.
+#[test]
+fn background_window_redraw_keeps_area_inactive() -> TestResult {
+    let r = kde();
+    let content = Content::with_text("Some text");
+    let mut window = Window::new(area(&r, &content)?, SIZE)?;
+    window.focus(ID);
+    assert_eq!(
+        window.redraw_at(Instant::now()).input_method,
+        InputMethodShown::Enabled,
+        "focused in a focused window, iced asks for the input method"
+    );
+    let _ = window.event(
+        Event::Window(window::Event::Unfocused),
+        mouse::Cursor::Unavailable,
+    );
+    assert_eq!(
+        window.redraw_at(Instant::now()).input_method,
+        InputMethodShown::Disabled
+    );
+    Ok(())
+}
+
+/// The area's caret by our clock: shown 250 ms after it gained the focus,
+/// hidden at 750, shown at 1250, in `colors.caret`, though iced's own clock
+/// is restarted before each redraw.
+#[test]
+fn area_caret_follows_blink_at_given_times() -> TestResult {
+    area_caret_at_times(&kde(), &[(250, true), (750, false), (1250, true)])
+}
+
+/// Whether the area focused under `r` shows its caret, in `colors.caret`
+/// on each of the `caret.width` columns from the text's start (and not on
+/// the next), at each of `times` (ms after it gained the focus).
+fn area_caret_at_times(r: &ResolvedTheme, times: &[(u64, bool)]) -> TestResult {
+    let look = text_look(r)?;
+    let content = Content::with_text("");
+    let mut window = Window::new(area(r, &content)?, SIZE)?;
+    window.focus(ID);
+    let changed = state_of::<State>(&window.tree).ok_or("no state")?.changed;
+    let text = window
+        .node
+        .bounds()
+        .shrink(Padding::new(ICED_EDITOR_PADDING));
+    let (x, y) = (text.x as u32, (text.y + 7.0) as u32);
+    let caret = look.caret.into_rgba8();
+    let wide = (look.caret_width.round() as u32).max(1);
+    for &(ms, shown) in times {
+        let _ = window.redraw_at(changed + Duration::from_millis(ms));
+        let shot = window.shot(1.0);
+        for column in x..x.saturating_add(wide) {
+            let pixel = window.pixel(&shot, 1.0, column, y).ok_or("outside")?;
+            assert_eq!(
+                pixel == [caret[0], caret[1], caret[2]],
+                shown,
+                "at {ms} ms, column {column}: {pixel:?}"
+            );
+        }
+        let past = window.pixel(&shot, 1.0, x.saturating_add(wide), y);
+        assert_ne!(past, Some([caret[0], caret[1], caret[2]]), "at {ms} ms");
+    }
+    Ok(())
+}
+
+/// A blink of 300 ms on and 700 off: hidden at 400 ms, where iced's own
+/// (500 on, 500 off) shows it; and a blink of KDE's 500 and 500 that stops
+/// after 1000 ms: shown for good at 1750, where iced's hides it.
+#[test]
+fn area_caret_follows_the_themes_blink_where_iceds_differs() -> TestResult {
+    let mut r = kde();
+    r.caret.blink_on_ms = Some(300);
+    r.caret.blink_off_ms = Some(700);
+    area_caret_at_times(&r, &[(100, true), (400, false), (1100, true)])?;
+    let mut r = kde();
+    r.caret.blink_timeout_ms = Some(1000);
+    area_caret_at_times(&r, &[(750, false), (1750, true)])
+}
+
+/// A caret `caret.width` 2 wide: both columns in `colors.caret`, the next
+/// not.
+#[test]
+fn area_caret_is_as_wide_as_the_theme_states() -> TestResult {
+    let mut r = kde();
+    r.caret.width = Some(2.0);
+    area_caret_at_times(&r, &[(250, true), (750, false)])
+}

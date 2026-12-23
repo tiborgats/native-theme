@@ -4,10 +4,10 @@
 //! gpui-component builds its checkbox, radio, switch, slider, progress bar and
 //! spinner from sizes and alpha blends of its own, which no `ThemeColor` field
 //! or `StyleRefinement` reaches: the indicator in rems per `Size`
-//! (`checkbox.rs:230-235`), the switch's track and thumb in pixels
-//! (`switch.rs:195-204`), the slider's rail as its fill at 0.2
-//! (`slider.rs:301`), the progress bar's track likewise
-//! (`progress/progress.rs:135`), and the spinner as a turning icon
+//! (`checkbox.rs:279-287`), the switch's track and thumb in pixels
+//! (`switch.rs:207-216`), the slider's rail as its fill at 0.2
+//! (`slider.rs:358`), the progress bar's track likewise
+//! (`progress/progress.rs:142`), and the spinner as a turning icon
 //! (`spinner.rs:25`). The controls here are built the way gpui-component
 //! builds its own -- on gpui-base's headless primitives, which own
 //! activation, focus, keyboard, dragging and the AccessKit role -- and paint
@@ -18,7 +18,7 @@
 //!
 //! The tab bar joins them because no gpui-component `TabBar` variant draws
 //! what `tab.*` states: each paints an idle tab transparent
-//! (`tab/tab.rs:173`) and marks the selected one its own way, with a primary
+//! (`tab/tab.rs:179`) and marks the selected one its own way, with a primary
 //! underline or a frame in `border` (`tab/tab.rs`, `TabVariant`). The
 //! separator joins them because gpui-component's draws its line a literal
 //! `px(1.)` thick (`separator.rs:78-82`).
@@ -44,11 +44,11 @@
 //! * a size the theme does not state keeps gpui-component's own value, named
 //!   as a constant with its upstream line.
 //!
-//! Upstream citations are verified against gpui-component 0.9.1, gpui-base
-//! 0.9.1 and gpui-pre 0.3.12, unless a citation names another version.
+//! Upstream citations are verified against gpui-component 1.0.0, gpui-base
+//! 1.0.0 and gpui 0.3.0, unless a citation names another version.
 
 /// `IntoElement` for a `RenderOnce` widget, as gpui's `#[derive(IntoElement)]`
-/// writes it (gpui-pre-macros `derive_into_element.rs`). Written out, so the
+/// writes it (gpui-macros `derive_into_element.rs`). Written out, so the
 /// impl does not rest on the derive's path rewriting: the derive turns its
 /// `gpui::` paths into `gpui_kit::` whenever the manifest names gpui-kit
 /// (`gpui_pre_facade_paths.rs`).
@@ -66,6 +66,9 @@ macro_rules! into_element {
 }
 
 mod checkbox;
+mod frame;
+mod inert;
+mod own_icon;
 mod progress;
 mod separator;
 mod slider;
@@ -127,6 +130,23 @@ pub enum Part {
     StartThumb,
     /// The tab at this index of a [`TabBar`].
     Tab(usize),
+    /// The part of the tab at this index of a [`TabBar`] that the bar shows:
+    /// [`Part::Tab`]'s bounds inside the strip the tabs scroll in, of no
+    /// width where the tab is scrolled out of sight.
+    TabSeen(usize),
+    /// The segment at this index of a [`SegmentedControl`].
+    Segment(usize),
+    /// The line before the segment at this index: its start edge, no width, where none is drawn.
+    SegmentLine(usize),
+    /// The item at this index of an [`Expander`], its title row and its
+    /// open content.
+    ExpanderItem(usize),
+    /// The title row of an [`Expander`]'s item at this index.
+    ExpanderHeader(usize),
+    /// The arrow of an [`Expander`]'s item at this index.
+    ExpanderArrow(usize),
+    /// The title of an [`Expander`]'s item at this index.
+    ExpanderTitle(usize),
 }
 
 /// Where a theme-drawn control reports the bounds each of its parts was
@@ -311,7 +331,7 @@ fn color(rgba: Rgba) -> Hsla {
 /// nothing (as upstream's `focus_ring`), which puts its edges at the border
 /// widths the element states, plus the offset, outside; an unstated border
 /// width or radius is none, as gpui lays it out (upstream reads them the same
-/// way, `src/styled.rs:197-221`). The same geometry as the iced connector's
+/// way, `src/styled.rs:199-223`). The same geometry as the iced connector's
 /// `focus_ring::RingLook::quad` and the egui connector's `paint_focus_ring`
 /// (`connectors/native-theme-iced/src/focus_ring.rs`,
 /// `connectors/native-theme-egui/src/plugin.rs`).
@@ -517,6 +537,24 @@ impl RingHomes {
         corners: "radio.indicator(FOCUSED).focus.corners",
         offset: "radio.indicator(FOCUSED).focus.offset",
     };
+    /// The theme-drawn check box's own, `checkbox.container`: a line under
+    /// its label.
+    pub const CHECKBOX_CONTAINER: Self = Self {
+        kind: "checkbox.container(FOCUSED).focus.kind",
+        stroke: "checkbox.container(FOCUSED).focus.stroke.color",
+        inner_stroke: "checkbox.container(FOCUSED).focus.inner_stroke.color",
+        corners: "checkbox.container(FOCUSED).focus.corners",
+        offset: "checkbox.container(FOCUSED).focus.offset",
+    };
+    /// The theme-drawn radio's own, `radio.container`: a line under its
+    /// label.
+    pub const RADIO_CONTAINER: Self = Self {
+        kind: "radio.container(FOCUSED).focus.kind",
+        stroke: "radio.container(FOCUSED).focus.stroke.color",
+        inner_stroke: "radio.container(FOCUSED).focus.inner_stroke.color",
+        corners: "radio.container(FOCUSED).focus.corners",
+        offset: "radio.container(FOCUSED).focus.offset",
+    };
     /// The theme-drawn switch's track's own, `switch.track`.
     pub const SWITCH: Self = Self {
         kind: "switch.track(FOCUSED).focus.kind",
@@ -540,6 +578,70 @@ impl RingHomes {
         inner_stroke: "tab.tab(FOCUSED).focus.inner_stroke.color",
         corners: "tab.tab(FOCUSED).focus.corners",
         offset: "tab.tab(FOCUSED).focus.offset",
+    };
+    /// The text field's own, `input.field`.
+    pub const INPUT: Self = Self {
+        kind: "input.field(FOCUSED).focus.kind",
+        stroke: "input.field(FOCUSED).focus.stroke.color",
+        inner_stroke: "input.field(FOCUSED).focus.inner_stroke.color",
+        corners: "input.field(FOCUSED).focus.corners",
+        offset: "input.field(FOCUSED).focus.offset",
+    };
+    /// The text area's own, `text_area.field`.
+    pub const TEXT_AREA: Self = Self {
+        kind: "text_area.field(FOCUSED).focus.kind",
+        stroke: "text_area.field(FOCUSED).focus.stroke.color",
+        inner_stroke: "text_area.field(FOCUSED).focus.inner_stroke.color",
+        corners: "text_area.field(FOCUSED).focus.corners",
+        offset: "text_area.field(FOCUSED).focus.offset",
+    };
+    /// A view's frame's own, `list.container` ([`ViewFrame`]).
+    pub const VIEW: Self = Self {
+        kind: "list.container(FOCUSED).focus.kind",
+        stroke: "list.container(FOCUSED).focus.stroke.color",
+        inner_stroke: "list.container(FOCUSED).focus.inner_stroke.color",
+        corners: "list.container(FOCUSED).focus.corners",
+        offset: "list.container(FOCUSED).focus.offset",
+    };
+    /// The theme-drawn expander's title row's own, `expander.header`.
+    pub const EXPANDER: Self = Self {
+        kind: "expander.header(FOCUSED).focus.kind",
+        stroke: "expander.header(FOCUSED).focus.stroke.color",
+        inner_stroke: "expander.header(FOCUSED).focus.inner_stroke.color",
+        corners: "expander.header(FOCUSED).focus.corners",
+        offset: "expander.header(FOCUSED).focus.offset",
+    };
+    /// The theme-drawn link's own, `link.container`.
+    pub const LINK: Self = Self {
+        kind: "link.container(FOCUSED).focus.kind",
+        stroke: "link.container(FOCUSED).focus.stroke.color",
+        inner_stroke: "link.container(FOCUSED).focus.inner_stroke.color",
+        corners: "link.container(FOCUSED).focus.corners",
+        offset: "link.container(FOCUSED).focus.offset",
+    };
+    /// The theme-drawn button's body's own, `button.body`.
+    pub const BUTTON: Self = Self {
+        kind: "button.body(FOCUSED).focus.kind",
+        stroke: "button.body(FOCUSED).focus.stroke.color",
+        inner_stroke: "button.body(FOCUSED).focus.inner_stroke.color",
+        corners: "button.body(FOCUSED).focus.corners",
+        offset: "button.body(FOCUSED).focus.offset",
+    };
+    /// The theme-drawn toolbar button's own, `toolbar.button`.
+    pub const TOOLBAR_BUTTON: Self = Self {
+        kind: "toolbar.button(FOCUSED).focus.kind",
+        stroke: "toolbar.button(FOCUSED).focus.stroke.color",
+        inner_stroke: "toolbar.button(FOCUSED).focus.inner_stroke.color",
+        corners: "toolbar.button(FOCUSED).focus.corners",
+        offset: "toolbar.button(FOCUSED).focus.offset",
+    };
+    /// The theme-drawn drop-down's field's own, `combo_box.field`.
+    pub const COMBO_BOX: Self = Self {
+        kind: "combo_box.field(FOCUSED).focus.kind",
+        stroke: "combo_box.field(FOCUSED).focus.stroke.color",
+        inner_stroke: "combo_box.field(FOCUSED).focus.inner_stroke.color",
+        corners: "combo_box.field(FOCUSED).focus.corners",
+        offset: "combo_box.field(FOCUSED).focus.offset",
     };
 }
 
@@ -756,7 +858,7 @@ fn focus_followed_key(key: impl Into<ElementId>, window: &mut Window, cx: &mut A
 /// then faded by `opacity` over `ground`. A platform that dims a disabled
 /// control by opacity fades the finished control as a whole
 /// (docs/platform-facts.md §2.1.6: libadwaita's `filter: Opacity(..)`),
-/// where gpui fades each quad on its own (gpui-pre src/window.rs:4937-4945,
+/// where gpui fades each quad on its own (gpui src/window.rs:5496-5504,
 /// `paint_quad`), which would show a faded part through another.
 fn faded(ground: Hsla, under: Hsla, colour: Hsla, opacity: f32) -> Hsla {
     over(ground, over(under, colour).opacity(opacity))
@@ -791,6 +893,33 @@ fn length(v: f32) -> Option<Pixels> {
     (v.is_finite() && v >= 0.0).then(|| px(v))
 }
 
+/// A line's widths, top, right, bottom, left
+/// ([`control_line`](crate::control_line)), as a look holds them: the one
+/// width where all four are equal, and the four as `Some` where they
+/// differ, a line on some sides only; `None` where one is not a finite,
+/// non-negative number.
+fn line_widths(widths: [f32; 4]) -> Option<(Pixels, Option<[Pixels; 4]>)> {
+    let [top, right, bottom, left] = widths;
+    let sides = [length(top)?, length(right)?, length(bottom)?, length(left)?];
+    let widest = sides.into_iter().fold(Pixels::ZERO, Pixels::max);
+    let even = sides.iter().all(|&side| side == widest);
+    Some((widest, (!even).then_some(sides)))
+}
+
+/// `el` edged `width` wide on every side, or, where the theme states the
+/// line on some sides only, `sides` wide, top, right, bottom, left: gpui's
+/// border, of one colour, in either.
+fn edged<E: gpui::Styled>(el: E, width: Pixels, sides: Option<[Pixels; 4]>) -> E {
+    match sides {
+        Some([top, right, bottom, left]) => el
+            .border_t(top)
+            .border_r(right)
+            .border_b(bottom)
+            .border_l(left),
+        None => el.border(width),
+    }
+}
+
 /// A look a 0.8.0 constructor builds, or `Unmapped(home)` where a length the
 /// theme gives at `home` is not a finite, non-negative number: the
 /// counterpart of the 0.7.2 constructor's `None`.
@@ -804,6 +933,24 @@ fn rgba(c: native_theme::Color) -> Rgba {
     c.to_srgb8()
 }
 
+/// The device pixel, in logical pixels, by which a centred line's baseline
+/// lies lower on the platform than gpui puts it: a line `line` high in a
+/// room `room` high, its baseline `baseline` below the middle before
+/// rounding. The platform rounds that place (kde-more.md K188); gpui first
+/// lays the line's box on a device pixel, the upper one where the spare room
+/// is odd (gpui 0.3.0 taffy.rs, `layout_bounds`), and loses the half pixel
+/// with which the platform would have rounded the baseline down the page.
+/// `None` where the two agree, and where the room or the line is no whole
+/// number of device pixels.
+fn baseline_drop(room: f32, line: f32, baseline: f32, scale: f32) -> Option<Pixels> {
+    let (room, line) = (room * scale, line * scale);
+    let whole = room.fract() == 0.0 && line.fract() == 0.0;
+    // A whole spare room is odd where its half has a half pixel.
+    let odd = room > line && ((room - line) / 2.0).fract() == 0.5;
+    let place = room / 2.0 + baseline * scale;
+    (whole && odd && place - place.floor() >= 0.5).then(|| px(scale.recip()))
+}
+
 /// The font a widget letters its label in: its family, size, weight and
 /// style (gpui's of the same name), and the line box the model states.
 #[derive(Clone, Debug, PartialEq)]
@@ -812,13 +959,20 @@ struct LabelFont {
     size: Pixels,
     weight: FontWeight,
     style: gpui::FontStyle,
-    /// The line height, a multiple of the size.
-    line_height: f32,
+    /// The line height: the style's own in logical pixels, or a multiple of
+    /// the size.
+    line_height: gpui::DefiniteLength,
+    /// What the style puts between two lines ([`paragraph::paragraph`]).
+    line_gap: Option<Pixels>,
+    /// Where the style states both its line and its baseline
+    /// (`TextStyle::centre_baseline`), the two in logical pixels.
+    centred: Option<(f32, f32)>,
 }
 
 impl LabelFont {
     /// `text` of a 0.8.0 theme, whose size its text scale has already scaled,
-    /// one line `line_height` (`typography.line_height_multiplier`) tall; or
+    /// one line tall: the line it states, else `line_height`
+    /// (`typography.line_height_multiplier`) times its size; or
     /// `Unmapped(home)` where it leaves its family, size, weight or slant
     /// unstated.
     fn of(text: &TextStyle, line_height: f32, home: &'static str) -> Mapped<Self> {
@@ -828,8 +982,37 @@ impl LabelFont {
             size: px(font.size),
             weight: FontWeight(f32::from(font.weight)),
             style: font.style,
-            line_height,
+            line_height: font
+                .line
+                .map_or_else(|| relative(line_height), |line| px(line).into()),
+            line_gap: paragraph::line_gap(text),
+            centred: font.line.zip(text.centre_baseline),
         })
+    }
+
+    /// [`LabelFont::text`] centred by its parent in a room at least `least`
+    /// logical pixels high, and as high as the line where that is more, at
+    /// the scale factor `scale`: one device pixel lower where the platform's
+    /// baseline is ([`baseline_drop`]).
+    fn centred_text(&self, least: f32, scale: f32) -> gpui::Div {
+        let text = self.text();
+        match self
+            .centred
+            .and_then(|(line, baseline)| baseline_drop(least.max(line), line, baseline, scale))
+        {
+            Some(drop) => text.relative().top(drop),
+            None => text,
+        }
+    }
+
+    /// The line height in logical pixels, where the style states it.
+    fn line(&self) -> Option<f32> {
+        match self.line_height {
+            gpui::DefiniteLength::Absolute(gpui::AbsoluteLength::Pixels(line)) => {
+                Some(f32::from(line))
+            }
+            _ => None,
+        }
     }
 
     /// The text of a label in this font, one line tall.
@@ -838,9 +1021,28 @@ impl LabelFont {
             .font_family(self.family.clone())
             .text_size(self.size)
             .font_weight(self.weight)
-            .line_height(relative(self.line_height));
+            .line_height(self.line_height);
         text.text_style().font_style = Some(self.style);
         text
+    }
+
+    /// How wide gpui lays `text` out in this font, unwrapped, its widest
+    /// line's where it has several; an empty text, one empty line, is 0
+    /// wide. `None` only where `text` yields no line, which `split` never
+    /// does. Only while a frame is laid out, as a label's own layout is.
+    fn width(&self, text: &str, window: &mut Window, cx: &mut App) -> Option<f32> {
+        let room = gpui::Size {
+            width: gpui::AvailableSpace::MaxContent,
+            height: gpui::AvailableSpace::MaxContent,
+        };
+        text.split('\n')
+            .map(|line| {
+                let mut line =
+                    gpui::ParentElement::child(self.text(), SharedString::from(line.to_owned()))
+                        .into_any_element();
+                f32::from(line.layout_as_root(room, window, cx).width)
+            })
+            .reduce(f32::max)
     }
 }
 
@@ -864,7 +1066,7 @@ enum OwnTrigger {
     /// A focus that followed a key press: its tab, ringed in `focus_visible`
     /// (gpui-component 0.13.0 tab/tab.rs:963), and since 0.13.0 its check box,
     /// radio and switch, which ring only while the last input was the keyboard
-    /// (styled.rs:255-257, `is_focus_visible`; checkbox.rs:292, radio.rs:191,
+    /// (styled.rs:257-259, `is_focus_visible`; checkbox.rs:300, radio.rs:194,
     /// switch.rs:191).
     KeyboardOnly,
 }
@@ -938,5 +1140,441 @@ impl<'a> ThemeSource<'a> {
     ) -> Option<LabelFont> {
         let Self::Next(r) = self;
         LabelFont::of(&next(r), r.typography.line_height_multiplier, home).ok()
+    }
+}
+
+// A part's box, its marks and the tooltip drawn by it (0.8.3 spec, the gpui
+// part, G1), declared here at the end: Widget Info's colour claims cite the
+// lines above by number.
+mod mark;
+mod paragraph;
+mod tooltip;
+
+pub use frame::{FrameLook, FrameParts, PartFrame, dropped_shadows, shadows_of, stroke_sides_of};
+pub use mark::Mark;
+pub(crate) use tooltip::Tips;
+pub use tooltip::{Tooltip, hosted_tooltip};
+
+into_element!(Mark);
+
+// The splitter and the dock's splits (0.8.3 spec, the gpui part, G5).
+mod dock;
+mod splitter;
+
+pub use dock::DockSkin;
+pub use splitter::{HANDLE_SIZE, h_resizable, splitter_handle, splitter_reserve, v_resizable};
+
+// The scroll bar, its room and the wheel (0.8.3 spec, the gpui part, G6).
+mod scroll_bar;
+mod wheel;
+
+pub use scroll_bar::{ScrollArea, ScrollBar, ScrollBars, scroll_area};
+pub use wheel::WheelChain;
+
+// The slider's tick marks (0.8.3 spec, the gpui part, G14).
+pub use slider::TickSide;
+
+// The segmented control (0.8.3 spec, the gpui part, G13).
+mod segmented;
+
+pub use segmented::{Segment, SegmentedControl};
+
+into_element!(SegmentedControl);
+
+// The expander (0.8.3 spec, the gpui part, G10).
+mod expander;
+
+pub use expander::{
+    EXPANDER_LINE_WIDTH, EXPANDER_TITLE_SIZE, Expander, ExpanderItem, ExpanderLook,
+};
+
+into_element!(Expander);
+
+// The link (0.8.3 spec, the gpui part, G2, 3334).
+mod link;
+
+pub use link::{LINK_UNDERLINE_THICKNESS, Link, LinkLook, LinkText};
+
+into_element!(Link);
+
+// The button (0.8.3 spec, the gpui part, G3).
+mod button;
+
+pub use button::{
+    BUTTON_HEIGHT, BUTTON_ICON_SIZE, BUTTON_PADDING_X, Button, ButtonColors, ButtonIcon,
+    ButtonLook, LOADING_OPACITY,
+};
+
+into_element!(Button);
+
+// A tool bar's item in its row (kde-more.md K266).
+mod toolbar_item;
+
+pub use toolbar_item::ToolbarItem;
+
+/// The focus flag a control that has the focus, `by_key` whether it
+/// followed a key press ([`focus_seen`]), adds to the query of its parts: the
+/// one its ring is read at ([`focus_state`]) wherever [`ThemeSource::ring`]
+/// would show that ring, by the trigger of the indicator [`part_focus`]
+/// picks for `part` at that state, else `own`; none where the ring is shown
+/// for keyboard focus only and the focus followed no key.
+fn shown_focus(
+    r: &native_theme::ResolvedTheme,
+    by_key: bool,
+    own: OwnTrigger,
+    part: impl FnOnce(&native_theme::ResolvedTheme, WidgetState) -> native_theme::PartStyle,
+    homes: RingHomes,
+) -> WidgetState {
+    let at = focus_state(by_key);
+    let part = part(r, at);
+    let keyboard_only = match part_focus(r, &part, homes).and_then(|(f, _)| f.trigger) {
+        Some(trigger) => trigger == FocusTrigger::KeyboardOnly,
+        None => own == OwnTrigger::KeyboardOnly,
+    };
+    if by_key || !keyboard_only {
+        at
+    } else {
+        WidgetState::NONE
+    }
+}
+
+// The text fields (0.8.3 spec, the gpui part, G4).
+mod number_field;
+mod text_field;
+mod text_row;
+
+pub use number_field::{NumberFieldEvent, NumberFieldFault, NumberFieldState};
+pub use text_field::{InputMenuLabels, TextField};
+
+into_element!(TextField);
+
+// The diff's code size (0.8.3 spec, the gpui part, L171).
+mod diff;
+
+pub use diff::diff_sized;
+
+// List rows and tables (0.8.3 spec, the gpui part, G7).
+mod current_item;
+mod list_row;
+mod table;
+mod table_mirror;
+mod table_parts;
+mod view_frame;
+
+pub use current_item::{CurrentAct, CurrentItem, CurrentKey, CurrentView};
+pub use list_row::ListRow;
+#[cfg(test)]
+pub(crate) use list_row::ListRowLook;
+pub use table::{TableLayer, TablePlace};
+pub use table_mirror::{TableCx, TableMirror, TableSource};
+pub use table_parts::{HeadCell, TableCell, TableParts};
+pub use view_frame::ViewFrame;
+
+into_element!(ListRow, HeadCell, TableCell, TablePlace, ViewFrame);
+
+// Menus, the menu bar and the context menu (0.8.3 spec, the gpui part, G9).
+mod menu;
+
+pub use menu::{
+    ContextMenuExt, Menu, MenuBar, MenuBuilder, MenuEvent, MenuItem, MenuLook, MenuPart,
+    MenuPartBounds, NativeContextMenu, RowIconPaint,
+};
+
+// Drop-down lists (0.8.3 spec, the gpui part, G8).
+mod drop_down;
+
+pub use drop_down::{
+    ColorChoice, ColorField, ColorFieldState, DropDown, DropDownEvent, DropDownLook, DropDownState,
+    EditableDropDown, match_highlighted,
+};
+
+// The focus underline (design run 9 ruling 5): a tab's, an expander's.
+mod underline;
+
+// The width KDE's Qt gives a text (kde-more.md K251), from the system's face.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+mod bounding;
+
+// Dialogs, sheets and toasts (0.8.3 spec, the gpui part, G12).
+mod named_icon;
+mod overlay;
+
+pub(crate) use overlay::OverlayHost;
+pub use overlay::{
+    Dialog, DialogButton, DialogLook, Sheet, Shown, Toast, close_dialog, close_sheet,
+    has_overlay_host, open_dialog, open_sheet, show_toast,
+};
+
+// Page buttons and the date field (0.8.3 spec, the gpui part, G12, 2990).
+mod date_field;
+mod pagination;
+mod popup;
+
+pub use date_field::{DateField, DateFieldEvent, DateFieldState, DateLocale, DateWords};
+pub use pagination::Pagination;
+
+into_element!(Pagination);
+
+// The editor's search panel (0.8.3 spec, the gpui part, G12, Open 5).
+mod code_editor;
+
+pub use code_editor::{CodeEditor, SearchWords};
+
+into_element!(CodeEditor);
+
+// The keys of the controls above, kept from what lies round them.
+mod keys;
+
+// The parts of a page that tell or sort (G17).
+mod badge;
+mod breadcrumb;
+mod message;
+mod sidebar;
+mod tag;
+
+pub use badge::Badge;
+pub use breadcrumb::{Breadcrumb, BreadcrumbItem};
+pub use message::Message;
+pub use sidebar::{SIDEBAR_WIDTH, Sidebar, SidebarItem};
+pub use tag::Tag;
+
+into_element!(Badge, Breadcrumb, Message, Sidebar, Tag);
+
+/// Every variant a button is drawn in.
+const BUTTON_VARIANTS: [native_theme::ButtonVariant; 8] = {
+    use native_theme::ButtonVariant;
+    [
+        ButtonVariant::Standard,
+        ButtonVariant::Primary,
+        ButtonVariant::Secondary,
+        ButtonVariant::Destructive,
+        ButtonVariant::Outlined,
+        ButtonVariant::Flat,
+        ButtonVariant::Glass,
+        ButtonVariant::Link,
+    ]
+};
+
+/// The transitions of `r` whose parameters draw no curve (a Bézier that is
+/// no function of time, a spring without a stiffness, no steps), by their
+/// homes, of those the widgets play themselves: how a menu, a drop-down's
+/// list, a tooltip and a dialog come and go, and the fade of every part a widget draws between its
+/// looks, asked at rest, focused, selected, checked, partly checked, open
+/// and disabled, each alone, under the pointer and pressed (a button in
+/// every variant, the rest in their standard one). Such a part keeps its
+/// look and changes at once; empty where every one is played.
+#[must_use]
+pub fn transitions_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
+    use native_theme::{ButtonQuery, PartStyle, ResolvedTheme, Transition};
+    type Part = fn(&ResolvedTheme, WidgetState) -> PartStyle;
+    const STATES: [WidgetState; 7] = [
+        WidgetState::NONE,
+        WidgetState::FOCUSED,
+        WidgetState::SELECTED,
+        WidgetState::CHECKED,
+        WidgetState::INDETERMINATE,
+        WidgetState::OPEN,
+        WidgetState::DISABLED,
+    ];
+    const PARTS: [(&str, Part); 19] = [
+        ("toolbar.button.transition", |r, s| r.toolbar.button(s)),
+        ("input.field.transition", |r, s| r.input.field(s)),
+        ("text_area.field.transition", |r, s| r.text_area.field(s)),
+        ("combo_box.field.transition", |r, s| r.combo_box.field(s)),
+        ("combo_box.list.transition", |r, s| r.combo_box.list(s)),
+        ("menu.panel.transition", |r, s| r.menu.panel(s)),
+        ("menu_bar.item.transition", |r, s| r.menu_bar.item(s)),
+        ("checkbox.indicator.transition", |r, s| {
+            r.checkbox.indicator(s)
+        }),
+        ("radio.indicator.transition", |r, s| r.radio.indicator(s)),
+        ("radio.dot.transition", |r, s| r.radio.dot(s)),
+        ("switch.thumb.transition", |r, s| r.switch.thumb(s)),
+        ("segmented_control.segment.transition", |r, s| {
+            r.segmented_control.segment(s)
+        }),
+        ("tab.tab.transition", |r, s| r.tab.tab(s)),
+        ("expander.header.transition", |r, s| r.expander.header(s)),
+        ("list.highlight.transition", |r, s| r.list.highlight(s)),
+        ("list.header.transition", |r, s| r.list.header(s)),
+        ("splitter.handle.transition", |r, s| r.splitter.handle(s)),
+        ("scrollbar.thumb.transition", |r, s| r.scrollbar.thumb(s)),
+        ("progress_bar.fill.transition", |r, s| {
+            r.progress_bar.fill(s)
+        }),
+    ];
+    let undrawn = |transition: Option<Transition>| frame::Motion::of(transition).is_none();
+    let looks = |part: &dyn Fn(WidgetState) -> PartStyle| {
+        STATES.into_iter().any(|state| {
+            [WidgetState::NONE, WidgetState::HOVER, WidgetState::PRESSED]
+                .into_iter()
+                .any(|pointer| undrawn(part(state | pointer).transition))
+        })
+    };
+    let own = [
+        ("menu.exit_transition", r.menu.exit_transition),
+        (
+            "combo_box.list_exit_transition",
+            r.combo_box.list_exit_transition,
+        ),
+        ("popover.panel.transition", r.popover.panel.transition),
+        ("tooltip.panel.transition", r.tooltip.panel.transition),
+        ("tooltip.exit_transition", r.tooltip.exit_transition),
+        ("dialog.entrance_transition", r.dialog.entrance_transition),
+        ("dialog.exit_transition", r.dialog.exit_transition),
+    ];
+    let button = BUTTON_VARIANTS
+        .into_iter()
+        .any(|variant| looks(&|state| r.button.body(ButtonQuery::from(variant).state(state))));
+    own.into_iter()
+        .filter(|(_, transition)| undrawn(*transition))
+        .map(|(home, _)| home)
+        .chain(button.then_some("button.body.transition"))
+        .chain(
+            PARTS
+                .into_iter()
+                .filter(|(_, part)| looks(&|state| part(r, state)))
+                .map(|(home, _)| home),
+        )
+        .map(Unmapped)
+        .collect()
+}
+
+/// The fades of `r` a widget does not draw as stated (`PartStyle::fades`,
+/// `IconStyle::fades`; native-theme's shared specification §2.5, R13), by
+/// their homes, of the parts the widgets draw (a button in every variant):
+/// one whose transition's parameters draw no curve, and one that names a
+/// property its part does not mix, such as its corners, or any property of a
+/// part drawn by its `transition` alone, such as a menu title. Where a theme
+/// states fades for a part its `transition` is not read, so what is named
+/// changes at once, and so does all of a part that states an empty list,
+/// which is drawn as stated and not named. Of the presets only `kde-breeze`
+/// states fades, and every one is drawn: empty under each of them.
+#[must_use]
+pub fn fades_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
+    use native_theme::{ButtonQuery, FlagFade, IconStated, PartStated};
+    const REST: WidgetState = WidgetState::NONE;
+    fn undrawn<P: Copy + Into<u32>>(fades: Option<&[FlagFade<P>]>, drawn: P) -> bool {
+        fades.unwrap_or_default().iter().any(|fade| {
+            let named: u32 = fade.properties.into();
+            named & !drawn.into() != 0 || frame::Motion::of(Some(fade.transition)).is_none()
+        })
+    }
+    let (none, focus) = (PartStated::default(), PartStated::FOCUS);
+    let look = frame::MIXED
+        .into_iter()
+        .fold(none, |all, property| all | property);
+    let box_look = PartStated::FILL | PartStated::STROKE;
+    let button = BUTTON_VARIANTS.into_iter().any(|variant| {
+        let body = r.button.body(ButtonQuery::from(variant));
+        undrawn(body.stated_fades(), look)
+    });
+    let parts = [
+        ("toolbar.button.fades", r.toolbar.button(REST), look),
+        ("input.field.fades", r.input.field(REST), look),
+        ("text_area.field.fades", r.text_area.field(REST), look),
+        ("combo_box.field.fades", r.combo_box.field(REST), none),
+        ("combo_box.list.fades", r.combo_box.list(REST), none),
+        ("menu.panel.fades", r.menu.panel(REST), none),
+        ("menu_bar.item.fades", r.menu_bar.item(REST), none),
+        (
+            "breadcrumb.container.fades",
+            r.breadcrumb.container(REST),
+            none,
+        ),
+        ("breadcrumb.item.fades", r.breadcrumb.item(REST), none),
+        ("sidebar.item.fades", r.sidebar.item(REST), none),
+        ("tag.container.fades", r.tag.container(REST), none),
+        (
+            "checkbox.indicator.fades",
+            r.checkbox.indicator(REST),
+            box_look,
+        ),
+        ("radio.indicator.fades", r.radio.indicator(REST), box_look),
+        (
+            "checkbox.container.fades",
+            r.checkbox.container(REST),
+            focus,
+        ),
+        ("radio.container.fades", r.radio.container(REST), focus),
+        ("radio.dot.fades", r.radio.dot(REST), none),
+        ("slider.thumb.fades", r.slider.thumb(REST), look),
+        ("switch.thumb.fades", r.switch.thumb(REST), none),
+        (
+            "segmented_control.segment.fades",
+            r.segmented_control.segment(REST),
+            none,
+        ),
+        (
+            "tab.tab.fades",
+            r.tab.tab(REST),
+            PartStated::FILL | PartStated::FOCUS,
+        ),
+        ("expander.header.fades", r.expander.header(REST), none),
+        ("list.container.fades", r.list.container(REST), look),
+        ("list.header.fades", r.list.header(REST), look),
+        ("list.highlight.fades", r.list.highlight(REST), none),
+        ("splitter.handle.fades", r.splitter.handle(REST), none),
+        ("scrollbar.thumb.fades", r.scrollbar.thumb(REST), look),
+        ("progress_bar.fill.fades", r.progress_bar.fill(REST), none),
+    ];
+    let icons = [
+        (
+            "input.step_arrow.fades",
+            r.input.step_arrow(REST),
+            IconStated::COLOR,
+        ),
+        (
+            "combo_box.edit_chevron.fades",
+            r.combo_box.edit_chevron(REST),
+            IconStated::COLOR,
+        ),
+        (
+            "combo_box.chevron.fades",
+            r.combo_box.chevron(REST),
+            IconStated::default(),
+        ),
+    ];
+    let parts = parts
+        .into_iter()
+        .filter(|(_, part, drawn)| undrawn(part.stated_fades(), *drawn))
+        .map(|(home, ..)| home);
+    let icons = icons
+        .into_iter()
+        .filter(|(_, icon, drawn)| undrawn(icon.stated_fades(), *drawn))
+        .map(|(home, ..)| home);
+    button
+        .then_some("button.body.fades")
+        .into_iter()
+        .chain(parts)
+        .chain(icons)
+        .map(Unmapped)
+        .collect()
+}
+
+impl LabelFont {
+    /// The room the widest of `texts` takes at `weight`: an element that
+    /// wide, with no height, that shows nothing.
+    fn room_for(
+        &self,
+        weight: FontWeight,
+        texts: impl IntoIterator<Item = SharedString>,
+    ) -> gpui::Div {
+        use gpui::ParentElement as _;
+        self.text()
+            .font_weight(weight)
+            .invisible()
+            .h(px(0.0))
+            .flex()
+            .flex_col()
+            .whitespace_nowrap()
+            .children(
+                texts
+                    .into_iter()
+                    .map(|text| div().h(px(0.0)).flex_none().child(text)),
+            )
     }
 }

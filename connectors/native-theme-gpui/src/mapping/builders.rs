@@ -12,14 +12,15 @@ use gpui::{Hsla, Pixels, StyleRefinement, Styled as _, px};
 use gpui_component::Size;
 use gpui_component::dialog::DialogEntrance;
 use native_theme::{
-    ButtonQuery, DecorationKind, DialogEntranceStyle, IconStated, IconStyle, PartStated, PartStyle,
-    ResolvedTheme, Stroke, TextStated, WidgetState,
+    ButtonQuery, DecorationKind, DialogEntranceStyle, DialogPlacement, IconStated, IconStyle,
+    PartStated, PartStyle, ResolvedTheme, Stroke, TextStated, TextStyle, WidgetState,
 };
 
 use super::{
-    Mapped, Unmapped, fill, fill_of, flat_button_states, font, hsla, normal_window, padding_of,
-    radius, scrollbar_geometry, state_fill_of, state_stroke_color, state_text_color, stated,
-    stroke_color, stroke_width, stroke_width_of, text_color, text_size, uncoloured_font,
+    Mapped, Unmapped, fill, fill_of, flat_button_states, font, hsla, icon_color, line_of,
+    normal_window, padding_of, radius, radius_of, scrollbar_geometry, shadows_of, state_fill_of,
+    state_stroke_color, state_text_color, stated, stated_line, stroke_sides, stroke_width_of,
+    text_color, text_color_of, text_size, theme_color, uncoloured_font,
 };
 use crate::toolkit::geometry;
 use crate::toolkit::variants::{DefaultButtonStates, ToolbarButtonStates};
@@ -41,14 +42,15 @@ pub(crate) fn button(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     }
     Ok(geometry::button_from(&geometry::ButtonFrame {
         line_height: line_height(r),
+        line: stated_line(&label),
         text_scale: r.context.text_scale,
-        min_width: stated(body.min_size[0], "button.body(NONE).min_size[0]")?,
-        min_height: body.min_size[1],
+        min_width: body.min_size[0],
+        min_height: least_height(&body, &label),
         padding: padding_of(&body),
         radius: radius(&body, "button.body(NONE).corners")?,
-        border_width: stroke_width(&body, "button.body(NONE).stroke.width")?,
-        border_color: stroke_color(&body, "button.body(NONE).stroke.color")?,
+        border: line_of(&body, "button.body(NONE).stroke.color"),
         weight: label.weight,
+        margin: button_body_stated_margin(r)?,
     }))
 }
 
@@ -68,10 +70,9 @@ pub(crate) fn toggle(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 }
 
 /// [`super::geometry::button_disabled`], and the border colour
-/// `button.body(DISABLED).stroke.color` where a rule states it for
-/// `DISABLED` (module doc of `next`), else unset, so [`button`]'s border at
-/// rest, which upstream replays over its disabled style, stands (0.8.0 spec §10,
-/// rule 0).
+/// `button.body(DISABLED).stroke.color` where a rule states it for `DISABLED`
+/// (module doc of `next`), else unset, so [`button`]'s border at rest, which
+/// upstream replays over its disabled style, stands (0.8.0 spec §10, rule 0).
 pub(crate) fn button_disabled(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let b = &r.button;
     let disabled = b.body(WidgetState::DISABLED);
@@ -85,7 +86,7 @@ pub(crate) fn button_disabled(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
         stated(b.disabled_opacity, "button.disabled_opacity")?,
     );
     Ok(
-        match state_stroke_color(&disabled, "button.body(DISABLED).stroke.color")? {
+        match state_stroke_color(&disabled, "button.body(DISABLED).stroke.color") {
             Some(pen) => style.border_color(pen),
             None => style,
         },
@@ -125,7 +126,7 @@ pub(crate) fn button_checked(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
         None,
     );
     Ok(
-        match state_stroke_color(&checked, "button.body(CHECKED).stroke.color")? {
+        match state_stroke_color(&checked, "button.body(CHECKED).stroke.color") {
             Some(pen) => style.border_color(pen),
             None => style,
         },
@@ -138,8 +139,9 @@ pub(crate) fn default_button_rest(r: &ResolvedTheme) -> Mapped<Option<StyleRefin
     let default = b.body(WidgetState::DEFAULT);
     Ok(geometry::default_button_rest_from(
         state_fill_of(&default, "button.body(DEFAULT).fill")?,
-        state_stroke_color(&default, "button.body(DEFAULT).stroke.color")?,
-        stroke_color(&b.body(WidgetState::NONE), "button.body(NONE).stroke.color")?,
+        state_stroke_color(&default, "button.body(DEFAULT).stroke.color"),
+        line_of(&b.body(WidgetState::NONE), "button.body(NONE).stroke.color")
+            .map(|(_, color)| color),
     ))
 }
 
@@ -168,8 +170,7 @@ pub(crate) fn radio(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 pub(crate) fn list(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let container = r.list.container(WidgetState::NONE);
     Ok(geometry::list_from(
-        stroke_width(&container, "list.container(NONE).stroke.width")?,
-        stroke_color(&container, "list.container(NONE).stroke.color")?,
+        line_of(&container, "list.container(NONE).stroke.color"),
         radius(&container, "list.container(NONE).corners")?,
         fill(&container, "list.container(NONE).fill")?,
     ))
@@ -213,12 +214,11 @@ pub(crate) fn list_item_selected(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 /// [`super::geometry::data_table_size`].
 pub(crate) fn data_table_size(r: &ResolvedTheme) -> Mapped<Size> {
     let l = &r.list;
+    let label = l.item_label(WidgetState::NONE);
     Ok(geometry::data_table_size_from(
         l.row(WidgetState::NONE).min_size[1],
-        text_size(
-            &l.item_label(WidgetState::NONE),
-            "list.item_label(NONE).size_px",
-        )?,
+        text_size(&label, "list.item_label(NONE).size_px")?,
+        stated_line(&label),
         line_height(r),
         r.context.text_scale,
     ))
@@ -227,38 +227,33 @@ pub(crate) fn data_table_size(r: &ResolvedTheme) -> Mapped<Size> {
 /// [`super::geometry::list_header_height`].
 pub(crate) fn list_header_height(r: &ResolvedTheme) -> Mapped<Option<Pixels>> {
     let l = &r.list;
+    let label = l.item_label(WidgetState::NONE);
     Ok(geometry::list_header_height_from(
         l.header(WidgetState::NONE).min_size[1],
-        text_size(
-            &l.item_label(WidgetState::NONE),
-            "list.item_label(NONE).size_px",
-        )?,
+        text_size(&label, "list.item_label(NONE).size_px")?,
+        stated_line(&label),
         line_height(r),
         r.context.text_scale,
     ))
 }
 
-/// [`super::geometry::tooltip`]. `tooltip.border.shadow_enabled` is the
-/// panel's `SHADOWS` bit unstated (true) or stated with no shadows (false);
-/// stated shadow layers are a geometry the builder has no form for.
+/// [`super::geometry::tooltip`]. The panel's shadow is its stated layers
+/// ([`shadows_of`]), none where it states that there is none, and
+/// upstream's own `shadow_md` in `colors.shadow` where it states nothing
+/// (`tooltip.border.shadow_enabled`'s home is the `SHADOWS` bit).
 pub(crate) fn tooltip(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let t = &r.tooltip;
     let panel = &t.panel;
-    let shadow = match (panel.stated.contains(PartStated::SHADOWS), &panel.shadows) {
-        (false, _) => Some(hsla(r.colors.shadow)),
-        (true, None) => None,
-        (true, Some(_)) => return Err(Unmapped("tooltip.panel.shadows")),
-    };
     let frame = geometry::tooltip_frame(&geometry::TooltipFrame {
         padding: padding_of(panel),
         radius: radius(panel, "tooltip.panel.corners")?,
         background: fill(panel, "tooltip.panel.fill")?,
-        border_width: stroke_width(panel, "tooltip.panel.stroke.width")?,
-        border_color: stroke_color(panel, "tooltip.panel.stroke.color")?,
+        border: line_of(panel, "tooltip.panel.stroke.color"),
     });
-    Ok(geometry::with_tooltip_shadow(
+    Ok(geometry::with_shadows(
         geometry::coloured_text(frame, &font(&t.text, "tooltip.text")?, line_height(r)),
-        shadow,
+        shadows_of(panel),
+        Some(hsla(r.colors.shadow)),
     ))
 }
 
@@ -267,43 +262,31 @@ pub(crate) fn tooltip_content(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let panel = &r.tooltip.panel;
     let [_, right, _, left] = padding_of(panel);
     Ok(geometry::tooltip_content_from(
-        stated(panel.max_size[0], "tooltip.panel.max_size[0]")?,
+        panel.max_size[0],
         [left, right],
-        stroke_width(panel, "tooltip.panel.stroke.width")?,
+        line_of(panel, "tooltip.panel.stroke.color").map(|(width, _)| width),
         text_size(&r.typography.body, "typography.body.size_px")?,
     ))
 }
 
 /// [`super::geometry::icon_size_small`].
 pub(crate) fn icon_size_small(r: &ResolvedTheme) -> Mapped<Size> {
-    Ok(geometry::icon_size(stated(
-        r.icons.sizes.small,
-        "icons.sizes.small",
-    )?))
+    Ok(geometry::icon_size(r.icons.sizes.small))
 }
 
 /// [`super::geometry::icon_size_large`].
 pub(crate) fn icon_size_large(r: &ResolvedTheme) -> Mapped<Size> {
-    Ok(geometry::icon_size(stated(
-        r.icons.sizes.large,
-        "icons.sizes.large",
-    )?))
+    Ok(geometry::icon_size(r.icons.sizes.large))
 }
 
 /// [`super::geometry::icon_size_dialog`].
 pub(crate) fn icon_size_dialog(r: &ResolvedTheme) -> Mapped<Size> {
-    Ok(geometry::icon_size(stated(
-        r.icons.sizes.dialog,
-        "icons.sizes.dialog",
-    )?))
+    Ok(geometry::icon_size(r.icons.sizes.dialog))
 }
 
 /// [`super::geometry::icon_size_panel`].
 pub(crate) fn icon_size_panel(r: &ResolvedTheme) -> Mapped<Size> {
-    Ok(geometry::icon_size(stated(
-        r.icons.sizes.panel,
-        "icons.sizes.panel",
-    )?))
+    Ok(geometry::icon_size(r.icons.sizes.panel))
 }
 
 /// [`super::geometry::scrollbar_gutter`].
@@ -322,10 +305,12 @@ pub(crate) fn input_group_button(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     )?))
 }
 
-/// [`super::geometry::editor`]: `defaults.line_height` alone.
+/// [`super::geometry::editor`]: `typography.monospace.line_height` where
+/// stated, else `defaults.line_height`, alone.
 pub(crate) fn editor(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     Ok(geometry::line_height_of(
         StyleRefinement::default(),
+        stated_line(&r.typography.monospace),
         line_height(r),
     ))
 }
@@ -355,10 +340,10 @@ pub(crate) fn input(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let field = r.input.field(WidgetState::NONE);
     Ok(geometry::input_from(
         &geometry::FieldFrame {
-            min_height: field.min_size[1],
+            min_height: input_least_height(r),
             padding: padding_of(&field),
             radius: radius(&field, "input.field(NONE).corners")?,
-            border_width: stroke_width(&field, "input.field(NONE).stroke.width")?,
+            border_width: stroke_width_of(&field),
         },
         &font(&r.input.text(WidgetState::NONE), "input.text(NONE)")?,
         line_height(r),
@@ -367,17 +352,24 @@ pub(crate) fn input(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 }
 
 /// [`super::geometry::text_area`]: the multi-line field's frame, the
-/// single-line field's font, as the 0.7.2 builder reads them.
+/// single-line field's font, as the 0.7.2 builder reads them, at the line
+/// `text_area.text(NONE)` states: a single-line field states its font's
+/// height, a multi-line one the text line (S §3.1).
 pub(crate) fn text_area(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let field = r.text_area.field(WidgetState::NONE);
+    let text = r.input.text(WidgetState::NONE);
+    let font = geometry::Font {
+        line: stated_line(&r.text_area.text(WidgetState::NONE)),
+        ..font(&text, "input.text(NONE)")?
+    };
     Ok(geometry::text_area_from(
         &geometry::FieldFrame {
             min_height: None,
             padding: padding_of(&field),
             radius: radius(&field, "text_area.field(NONE).corners")?,
-            border_width: stroke_width(&field, "text_area.field(NONE).stroke.width")?,
+            border_width: stroke_width_of(&field),
         },
-        &font(&r.input.text(WidgetState::NONE), "input.text(NONE)")?,
+        &font,
         line_height(r),
     ))
 }
@@ -385,7 +377,8 @@ pub(crate) fn text_area(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 /// [`super::geometry::input_height`].
 pub(crate) fn input_height(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     Ok(geometry::input_height_from(
-        r.input.field(WidgetState::NONE).min_size[1],
+        input_least_height(r),
+        stated_line(&r.input.text(WidgetState::NONE)),
         line_height(r),
         r.context.text_scale,
     ))
@@ -413,20 +406,20 @@ pub(crate) fn input_fill(r: &ResolvedTheme, disabled: bool) -> Mapped<StyleRefin
     ))
 }
 
-/// The combo box trigger's frame, as [`super::geometry::select`] and
-/// [`super::geometry::combobox`] read it.
+/// The combo box trigger's frame, as [`super::geometry::select`] and `combobox` read it.
 fn combo_frame(r: &ResolvedTheme) -> Mapped<geometry::ComboFrame> {
     let c = &r.combo_box;
     let field = c.field(WidgetState::NONE);
     Ok(geometry::ComboFrame {
         field: geometry::FieldFrame {
-            min_height: field.min_size[1],
+            min_height: least_height(&field, &c.label(WidgetState::NONE)),
             padding: padding_of(&field),
             radius: radius(&field, "combo_box.field(NONE).corners")?,
-            border_width: stroke_width(&field, "combo_box.field(NONE).stroke.width")?,
+            border_width: stroke_width_of(&field),
         },
         arrow_area: c.arrow_area_width.is_some(),
-        min_width: stated(field.min_size[0], "combo_box.field(NONE).min_size[0]")?,
+        min_width: field.min_size[0],
+        margin: combo_field_stated_margin(r)?,
     })
 }
 
@@ -500,29 +493,31 @@ pub(crate) fn menu_item(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 /// [`super::geometry::popover`].
 pub(crate) fn popover(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let panel = &r.popover.panel;
-    Ok(geometry::popover_from(
-        padding_of(panel),
-        radius(panel, "popover.panel.corners")?,
-        stroke_width(panel, "popover.panel.stroke.width")?,
-        stroke_color(panel, "popover.panel.stroke.color")?,
+    Ok(geometry::with_shadows(
+        geometry::popover_from(
+            padding_of(panel),
+            radius(panel, "popover.panel.corners")?,
+            line_of(panel, "popover.panel.stroke.color"),
+        ),
+        shadows_of(panel),
+        None,
     ))
 }
 
-/// [`super::geometry::dialog`]: the panel's sizes where stated, and its
-/// edge's colour and width (0.8.0 spec §10, rule 2: none is 0 wide), on every
-/// side, where upstream draws one (`src/dialog/dialog.rs:783`, `border_1`).
+/// [`super::geometry::dialog`]: `dialog.panel` where stated, its edge on every side.
 pub(crate) fn dialog(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let panel = &r.dialog.panel;
-    Ok(geometry::dialog_from(&geometry::DialogFrame {
+    let frame = geometry::DialogFrame {
         padding: padding_of(panel),
         min_width: panel.min_size[0],
         min_height: panel.min_size[1],
         max_height: panel.max_size[1],
         radius: radius(panel, "dialog.panel.corners")?,
         background: fill(panel, "dialog.panel.fill")?,
-        border_color: stroke_color(panel, "dialog.panel.stroke.color")?,
-        border_width: Some(stroke_width(panel, "dialog.panel.stroke.width")?),
-    }))
+        border: line_of(panel, "dialog.panel.stroke.color"),
+    };
+    let (built, shadows) = (geometry::dialog_from(&frame), shadows_of(panel));
+    Ok(geometry::with_shadows(built, shadows, None))
 }
 
 /// 0 where `part`'s stroke is stated as none, which draws no line (spec
@@ -635,8 +630,7 @@ pub(crate) fn toolbar(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
             item_gap: t.item_gap,
             padding: padding_of(&bar),
             background: fill(&bar, "toolbar.bar(NONE).fill")?,
-            border_width: stroke_width(&bar, "toolbar.bar(NONE).stroke.width")?,
-            border_color: stroke_color(&bar, "toolbar.bar(NONE).stroke.color")?,
+            border: bottom_line(&bar),
         },
         &font(
             &t.button_label(WidgetState::NONE),
@@ -646,30 +640,49 @@ pub(crate) fn toolbar(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     ))
 }
 
+/// The bar's line at its bottom, the one side [`super::geometry::toolbar`]
+/// draws: one stroke's ([`line_of`]), or the bottom side's of a per-side
+/// stroke, its width and colour, none where it draws no line. `None` where
+/// the theme states no stroke, or a bottom side in gradients alone, and the
+/// bar draws no line, as upstream's (`src/toolbar.rs`).
+fn bottom_line(bar: &PartStyle) -> Option<(f32, Hsla)> {
+    if let Some(line) = line_of(bar, "toolbar.bar(NONE).stroke.color") {
+        return Some(line);
+    }
+    let [_, _, bottom, _] = stroke_sides(bar, "toolbar.bar(NONE).stroke").ok()??;
+    Some(
+        bottom.map_or((0.0, Hsla::transparent_black()), |(color, width)| {
+            (width, color)
+        }),
+    )
+}
+
 /// [`super::geometry::icon_size_toolbar`].
 pub(crate) fn icon_size_toolbar(r: &ResolvedTheme) -> Mapped<Size> {
     let icon = r.toolbar.button_icon(WidgetState::NONE);
-    if !icon.stated.contains(IconStated::SIZE) {
-        return Err(Unmapped("toolbar.button_icon(NONE).size"));
-    }
-    Ok(geometry::icon_size(icon.size))
+    Ok(geometry::icon_size(
+        icon.stated.contains(IconStated::SIZE).then_some(icon.size),
+    ))
 }
 
-/// [`super::geometry::toolbar_button_rest`]: `toolbar.button_hover_border_color` at the
-/// hovered toolbar button's stroke, a soft option, where a rule states it for the state (module
-/// doc of `next`); the push button's stroke width and padding; in [`toolbar_capsule`].
+/// [`super::geometry::toolbar_button_rest`]: `toolbar.button_hover_border_color` at the hovered
+/// toolbar button's stroke, a soft option, where a rule states it for the state (module doc of
+/// `next`); the push button's stroke and padding; [`super::tool_margin`]; in [`toolbar_capsule`].
 pub(crate) fn toolbar_button_rest(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let body = r.button.body(WidgetState::NONE);
-    let style = geometry::toolbar_button_rest_from(
-        state_stroke_color(
-            &r.toolbar.button(WidgetState::HOVER),
-            "toolbar.button(HOVER).stroke.color",
-        )?
-        .is_some(),
-        stroke_width(&body, "button.body(NONE).stroke.width")?,
-        padding_of(&body),
-    );
-    toolbar_capsule(r, style)
+    let style = match stroke_width_of(&body) {
+        Some(width) => geometry::toolbar_button_rest_from(
+            state_stroke_color(
+                &r.toolbar.button(WidgetState::HOVER),
+                "toolbar.button(HOVER).stroke.color",
+            )
+            .is_some(),
+            width,
+            padding_of(&body),
+        ),
+        None => StyleRefinement::default(),
+    };
+    toolbar_capsule(r, geometry::stated_margin(style, super::tool_margin(r)?))
 }
 
 /// [`super::geometry::toolbar_button_checked`]: each soft option where a rule
@@ -698,7 +711,7 @@ pub(crate) fn toolbar_button_checked(r: &ResolvedTheme) -> Mapped<StyleRefinemen
             button_checked_border_color: state_stroke_color(
                 &checked,
                 "toolbar.button(CHECKED).stroke.color",
-            )?,
+            ),
             checked_text_color,
             active_text_color: None,
             active_background: Some(own_selected),
@@ -715,7 +728,7 @@ pub(crate) fn toolbar_button_states(r: &ResolvedTheme) -> Mapped<ToolbarButtonSt
     let hovered = t.button(WidgetState::HOVER);
     Ok(ToolbarButtonStates {
         hover: state_fill_of(&hovered, "toolbar.button(HOVER).fill")?,
-        hover_border: state_stroke_color(&hovered, "toolbar.button(HOVER).stroke.color")?,
+        hover_border: state_stroke_color(&hovered, "toolbar.button(HOVER).stroke.color"),
         active: state_fill_of(
             &t.button(WidgetState::PRESSED),
             "toolbar.button(PRESSED).fill",
@@ -728,13 +741,14 @@ pub(crate) fn toolbar_button_states(r: &ResolvedTheme) -> Mapped<ToolbarButtonSt
 }
 
 /// [`super::geometry::progress`]: `progress_bar.track_height` at the track's
-/// minimum height, an exact height being stated as its minimum and maximum.
+/// minimum height, an exact height being stated as its minimum and maximum;
+/// a size the theme leaves unstated is the bar's own.
 pub(crate) fn progress(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let track = r.progress_bar.track(WidgetState::NONE);
     Ok(geometry::progress_from(
-        stated(track.min_size[1], "progress_bar.track(NONE).min_size[1]")?,
+        track.min_size[1],
         radius(&track, "progress_bar.track(NONE).corners")?,
-        stated(track.min_size[0], "progress_bar.track(NONE).min_size[0]")?,
+        track.min_size[0],
     ))
 }
 
@@ -743,31 +757,30 @@ pub(crate) fn progress(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 /// refinement, and the group box keeps gpui-component's own.
 pub(crate) fn group_box_content(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let container = r.card.container(WidgetState::NONE);
-    let stroked = container.stated.contains(PartStated::STROKE);
     let rounded = container.stated.contains(PartStated::CORNERS);
-    Ok(geometry::group_box_content_from(&geometry::CardFrame {
-        padding: padding_of(&container),
-        radius: rounded
-            .then(|| radius(&container, "card.container(NONE).corners"))
-            .transpose()?,
-        border_width: stroked
-            .then(|| stroke_width(&container, "card.container(NONE).stroke.width"))
-            .transpose()?,
-        border_color: stroked
-            .then(|| stroke_color(&container, "card.container(NONE).stroke.color"))
-            .transpose()?,
-        background: fill(&container, "card.container(NONE).fill")?,
-    }))
+    let line = line_of(&container, "card.container(NONE).stroke.color");
+    Ok(geometry::with_shadows(
+        geometry::group_box_content_from(&geometry::CardFrame {
+            padding: padding_of(&container),
+            radius: rounded
+                .then(|| radius(&container, "card.container(NONE).corners"))
+                .transpose()?,
+            border_width: line.map(|(width, _)| width),
+            border_color: line.map(|(_, color)| color),
+            background: fill(&container, "card.container(NONE).fill")?,
+        }),
+        shadows_of(&container),
+        None,
+    ))
 }
 
 /// [`super::geometry::accordion_title`].
 pub(crate) fn accordion_title(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let e = &r.expander;
+    let header = e.header(WidgetState::NONE);
     Ok(geometry::accordion_title_from(
-        stated(
-            e.header(WidgetState::NONE).min_size[1],
-            "expander.header(NONE).min_size[1]",
-        )?,
+        stated(header.min_size[1], "expander.header(NONE).min_size[1]")?,
+        crate::padding_of(&header),
         text_color(
             &e.header_label(WidgetState::NONE),
             "expander.header_label(NONE).color",
@@ -784,9 +797,10 @@ pub(crate) fn accordion_title(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 /// `border_1` and `border_b_1` stand.
 pub(crate) fn accordion(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let container = r.expander.container(WidgetState::NONE);
+    let unframed = (r.expander.frame_enabled == Some(false)).then_some(0.0);
     Ok(geometry::accordion_from(
-        stroke_color(&container, "expander.container(NONE).stroke.color")?,
-        no_line_width(&container),
+        line_of(&container, "expander.container(NONE).stroke.color").map(|(_, color)| color),
+        unframed.or_else(|| no_line_width(&container)),
     ))
 }
 
@@ -840,10 +854,10 @@ pub(crate) fn switch_color(r: &ResolvedTheme) -> Mapped<Hsla> {
 /// there is no such variant (`crate::toolkit::variants::bordered_button_from`
 /// returns none).
 pub(crate) fn hover_border(r: &ResolvedTheme) -> Mapped<Option<Hsla>> {
-    state_stroke_color(
+    Ok(state_stroke_color(
         &r.button.body(WidgetState::HOVER),
         "button.body(HOVER).stroke.color",
-    )
+    ))
 }
 
 /// The hovered label of [`super::variants::bordered_button`]'s variant:
@@ -860,12 +874,14 @@ pub(crate) fn hover_label(r: &ResolvedTheme) -> Mapped<Option<Hsla>> {
 /// The default button's frame hovered and pressed: the hovered body's stroke
 /// where a rule states it for the state (`button.hover_border_color`), else
 /// the default body's stroke (`button.default_button_border_color`, else
-/// `button.border.color`, 0.7.2's fallback).
-fn default_hover_frame(hovered: &PartStyle, default: &PartStyle) -> Mapped<Hsla> {
-    match state_stroke_color(hovered, "button.body(HOVER).stroke.color")? {
-        Some(frame) => Ok(frame),
-        None => stroke_color(default, "button.body(DEFAULT).stroke.color"),
-    }
+/// `button.border.color`, 0.7.2's fallback); `None` where neither is one
+/// line gpui's border of one colour draws, and the variant takes its own
+/// colour, the theme's `transparent` (gpui-component 1.0.0
+/// `src/button/button.rs`, `ButtonCustomVariant::new`), which is
+/// `Hsla::transparent_black()` (`src/theme/mod.rs:806`).
+fn default_hover_frame(hovered: &PartStyle, default: &PartStyle) -> Option<Hsla> {
+    state_stroke_color(hovered, "button.body(HOVER).stroke.color")
+        .or_else(|| line_of(default, "button.body(DEFAULT).stroke.color").map(|(_, color)| color))
 }
 
 /// The states [`super::variants::default_button`] gives its variant
@@ -900,7 +916,8 @@ pub(crate) fn default_button_states(r: &ResolvedTheme) -> Mapped<Option<DefaultB
             &b.label(WidgetState::DEFAULT),
             "button.label(DEFAULT).color",
         )?,
-        hover_frame: default_hover_frame(&b.body(WidgetState::HOVER), &default)?,
+        hover_frame: default_hover_frame(&b.body(WidgetState::HOVER), &default)
+            .unwrap_or(Hsla::transparent_black()),
         hover_foreground: state_text_color(
             &b.label(ButtonQuery::new(both).asking(both)),
             "button.label(DEFAULT|HOVER).color",
@@ -916,10 +933,10 @@ pub(crate) fn default_button_states(r: &ResolvedTheme) -> Mapped<Option<DefaultB
 /// without data"), so a theme that states no flat rule gives it the push
 /// button's hovered stroke.
 pub(crate) fn ghost_hover_border(r: &ResolvedTheme) -> Mapped<Option<Hsla>> {
-    state_stroke_color(
+    Ok(state_stroke_color(
         &r.button.body(ButtonQuery::flat().state(WidgetState::HOVER)),
         "button.body(HOVER; variant=Flat).stroke.color",
-    )
+    ))
 }
 
 /// The flat button's hovered label, that of
@@ -961,11 +978,10 @@ fn ghost_rest_within(r: &ResolvedTheme, padding: [Option<f32>; 4]) -> Mapped<Sty
         return Ok(StyleRefinement::default());
     }
     let hovered = r.button.body(ButtonQuery::flat().state(WidgetState::HOVER));
-    Ok(geometry::toolbar_button_rest_from(
-        true,
-        stroke_width(&hovered, "button.body(HOVER; variant=Flat).stroke.width")?,
-        padding,
-    ))
+    Ok(match stroke_width_of(&hovered) {
+        Some(width) => geometry::toolbar_button_rest_from(true, width, padding),
+        None => StyleRefinement::default(),
+    })
 }
 
 /// [`super::geometry::ghost_button_checked`]: where a rule states the
@@ -978,14 +994,15 @@ pub(crate) fn ghost_button_checked(r: &ResolvedTheme) -> Mapped<StyleRefinement>
     let checked = r
         .button
         .body(ButtonQuery::flat().state(WidgetState::CHECKED));
-    let Some(color) =
-        state_stroke_color(&checked, "button.body(CHECKED; variant=Flat).stroke.color")?
-    else {
+    let (Some(color), Some(width)) = (
+        state_stroke_color(&checked, "button.body(CHECKED; variant=Flat).stroke.color"),
+        stroke_width_of(&checked),
+    ) else {
         return Ok(StyleRefinement::default());
     };
     let mut style = geometry::toolbar_button_rest_from(
         true,
-        stroke_width(&checked, "button.body(CHECKED; variant=Flat).stroke.width")?,
+        width,
         padding_of(&r.button.body(WidgetState::NONE)),
     );
     style.background = None;
@@ -1083,16 +1100,278 @@ fn icon_color_in(icon: &IconStyle, state: WidgetState) -> Option<Hsla> {
     } else {
         icon.from_state
     };
-    bits.contains(IconStated::COLOR).then(|| hsla(icon.color))
+    bits.contains(IconStated::COLOR).then(|| icon_color(icon))
+}
+
+/// [`super::geometry::inline_code`].
+pub(crate) fn inline_code(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
+    Ok(StyleRefinement::default().bg(theme_color(r)?.muted))
+}
+
+/// [`super::geometry::input_token`].
+pub(crate) fn input_token(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
+    let chip = r.tag.container(WidgetState::NONE);
+    let mut style = StyleRefinement::default();
+    if let Some(fill) = fill_of(&chip, "tag.container(NONE).fill")? {
+        style = style.bg(fill);
+    }
+    style = geometry::bordered(style, line_of(&chip, "tag.container(NONE).stroke.color"));
+    if let Some(width) = no_line_width(&chip) {
+        style = style.border(px(width));
+    }
+    if let Some(radius) = radius_of(&chip) {
+        style = style.rounded(px(radius));
+    }
+    if let Some(color) = text_color_of(&r.tag.label(WidgetState::NONE)) {
+        style = style.text_color(color);
+    }
+    Ok(style)
+}
+
+/// [`super::geometry::dialog_placement`]: `Some(true)` for
+/// `DialogPlacement::Centered`, `None` where the theme states no place.
+pub(crate) fn dialog_placement(r: &ResolvedTheme) -> Mapped<Option<bool>> {
+    match r.dialog.placement {
+        None => Ok(None),
+        Some(DialogPlacement::Centered) => Ok(Some(true)),
+        Some(_) => Err(Unmapped("dialog.placement")),
+    }
+}
+
+/// `style` with what `part` states of a box gpui-component draws: its fill,
+/// its line where [`line_of`] gives one, its corners and its shadows; the
+/// rest stays the widget's own.
+fn boxed(
+    style: StyleRefinement,
+    part: &PartStyle,
+    fill: &'static str,
+    line: &'static str,
+) -> Mapped<StyleRefinement> {
+    let style = match fill_of(part, fill)? {
+        Some(fill) => style.bg(fill),
+        None => style,
+    };
+    let style = geometry::bordered(style, line_of(part, line));
+    let style = match radius_of(part) {
+        Some(radius) => style.rounded(px(radius)),
+        None => style,
+    };
+    Ok(geometry::with_shadows(style, shadows_of(part), None))
+}
+
+/// `style` lettered as `text`, its font, line and colour, where it states
+/// anything.
+fn lettered(
+    r: &ResolvedTheme,
+    style: StyleRefinement,
+    text: &native_theme::TextStyle,
+    home: &'static str,
+) -> Mapped<StyleRefinement> {
+    if text.stated.is_empty() {
+        return Ok(style);
+    }
+    Ok(geometry::coloured_text(
+        style,
+        &font(text, home)?,
+        line_height(r),
+    ))
+}
+
+/// [`super::geometry::group_box`].
+pub(crate) fn group_box(r: &ResolvedTheme) -> Mapped<super::geometry::GroupBoxStyles> {
+    use super::geometry::GroupBoxStyles;
+    use native_theme::{Direction, TitleAlign};
+    let g = &r.group_box;
+    let container = g.container(WidgetState::NONE);
+    let title = g.title(WidgetState::NONE);
+    let padding = padding_of(&container);
+    let root = boxed(
+        StyleRefinement::default(),
+        &container,
+        "group_box.container(NONE).fill",
+        "group_box.container(NONE).stroke.color",
+    )?;
+    let lettering = lettered(
+        r,
+        StyleRefinement::default(),
+        &title,
+        "group_box.title(NONE)",
+    )?;
+    let rtl = r.context.direction == Direction::Rtl;
+    let lettering = match g.title_align {
+        None => lettering,
+        Some(TitleAlign::Center) => lettering.text_center(),
+        Some(TitleAlign::Start) if rtl => lettering.text_right(),
+        Some(TitleAlign::Start) => lettering.text_left(),
+        Some(TitleAlign::End) if rtl => lettering.text_left(),
+        Some(TitleAlign::End) => lettering.text_right(),
+        Some(_) => return Err(Unmapped("group_box.title_align")),
+    };
+    let content_untitled = geometry::padding(StyleRefinement::default(), padding);
+    let Some(around) = g.title_padding else {
+        return Ok(GroupBoxStyles {
+            // The box's own space round its title stands for what the theme
+            // leaves unstated.
+            root,
+            title: lettering,
+            content: content_untitled.clone(),
+            content_untitled,
+        });
+    };
+    let [_, right, bottom, left] = padding;
+    Ok(GroupBoxStyles {
+        root: root.gap(px(0.0)),
+        title: lettering
+            .mt(px(around.top))
+            .mr(px(around.right))
+            .ml(px(around.left)),
+        content: geometry::padding(
+            StyleRefinement::default(),
+            [Some(around.bottom), right, bottom, left],
+        ),
+        content_untitled,
+    })
+}
+
+/// [`super::geometry::tag`].
+pub(crate) fn tag(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
+    let container = r.tag.container(WidgetState::NONE);
+    let style = boxed(
+        geometry::padding(StyleRefinement::default(), padding_of(&container)),
+        &container,
+        "tag.container(NONE).fill",
+        "tag.container(NONE).stroke.color",
+    )?;
+    lettered(r, style, &r.tag.label(WidgetState::NONE), "tag.label(NONE)")
+}
+
+/// [`super::geometry::status_tag`].
+pub(crate) fn status_tag(
+    r: &ResolvedTheme,
+    kind: native_theme::StatusKind,
+) -> Mapped<StyleRefinement> {
+    let container = r.badge.container(kind);
+    let style = boxed(
+        geometry::padding(StyleRefinement::default(), padding_of(&container)),
+        &container,
+        "badge.container.fill",
+        "badge.container.stroke.color",
+    )?;
+    let label = r.badge.label(kind);
+    if label.stated.is_empty() {
+        return Ok(style);
+    }
+    // A caption states its size, weight and line; its family is the body's.
+    lettered(
+        r,
+        style,
+        &r.typography.over_body(Some(&label)),
+        "badge.label",
+    )
+}
+
+/// [`super::geometry::sidebar`].
+pub(crate) fn sidebar(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
+    Ok(match r.sidebar.width {
+        Some(width) => StyleRefinement::default().w(px(width)),
+        None => StyleRefinement::default(),
+    })
+}
+
+/// The least height of a control of one line, `part` round `text`: the stated
+/// one, or the line, the vertical padding and the stroke's two sides where
+/// the theme states each and they come to more, as Breeze's field, 28 at
+/// least, is 18 + 12 + 2 at 10 pt (kde-more.md K174). Where the text states
+/// no line of its own the stated height stands: its line box is then the
+/// platform's multiplier times its size, no measure of the control's. `None`
+/// where the theme states no least height.
+pub(crate) fn least_height(part: &PartStyle, text: &TextStyle) -> Option<f32> {
+    let [top, _, bottom, _] = padding_of(part);
+    let stroke = stroke_width_of(part);
+    let laid: Option<f32> = [stated_line(text), top, bottom, stroke, stroke]
+        .into_iter()
+        .sum();
+    part.min_size[1].map(|least| laid.map_or(least, |laid| least.max(laid)))
+}
+
+/// A single-line field's [`least_height`].
+fn input_least_height(r: &ResolvedTheme) -> Option<f32> {
+    least_height(
+        &r.input.field(WidgetState::NONE),
+        &r.input.text(WidgetState::NONE),
+    )
+}
+
+/// The room round a combo box's field inside its box, top, right, bottom,
+/// left: `combo_box.field(NONE).margin`, 0 on a side unstated, as Breeze
+/// draws a plain `QComboBox`'s frame 1 inside its widget (kde-more.md K250,
+/// K254).
+///
+/// # Errors
+///
+/// [`Unmapped`], naming the side, where the theme states a side that is
+/// not a finite length of 0 or more.
+#[cfg(feature = "widgets")]
+pub(crate) fn combo_field_margin(r: &ResolvedTheme) -> Mapped<[f32; 4]> {
+    super::margin_of(
+        &r.combo_box.field(WidgetState::NONE),
+        [
+            "combo_box.field(NONE).margin.top",
+            "combo_box.field(NONE).margin.right",
+            "combo_box.field(NONE).margin.bottom",
+            "combo_box.field(NONE).margin.left",
+        ],
+    )
+}
+
+/// [`combo_field_margin`], `None` on a side unstated: for
+/// [`super::geometry::select`] and [`super::geometry::combobox`], which set
+/// the stated sides alone.
+///
+/// # Errors
+///
+/// As [`combo_field_margin`].
+fn combo_field_stated_margin(r: &ResolvedTheme) -> Mapped<[Option<f32>; 4]> {
+    super::stated_margin_of(
+        &r.combo_box.field(WidgetState::NONE),
+        [
+            "combo_box.field(NONE).margin.top",
+            "combo_box.field(NONE).margin.right",
+            "combo_box.field(NONE).margin.bottom",
+            "combo_box.field(NONE).margin.left",
+        ],
+    )
+}
+
+/// The room round a push button's frame inside its box, top, right,
+/// bottom, left: `button.body(NONE).margin`, `None` on a side unstated, as
+/// Breeze draws a push button's frame 1 inside the box Qt lays (kde-more.md
+/// K180, K261, K262); for [`super::geometry::button`], which sets the
+/// stated sides alone.
+///
+/// # Errors
+///
+/// [`Unmapped`], naming the side, where the theme states a side that is
+/// not a finite length of 0 or more.
+fn button_body_stated_margin(r: &ResolvedTheme) -> Mapped<[Option<f32>; 4]> {
+    super::stated_margin_of(
+        &r.button.body(WidgetState::NONE),
+        [
+            "button.body(NONE).margin.top",
+            "button.body(NONE).margin.right",
+            "button.body(NONE).margin.bottom",
+            "button.body(NONE).margin.left",
+        ],
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use gpui::{AbsoluteLength, TestAppContext};
     use native_theme::{
-        ButtonRule, CardRule, Color, DialogPatch, ExpanderRule, ListRule, PartPatch, PopoverPatch,
-        Preset, Scheme, Stroke, Theme, ThemeContext, ThemePatch, ToolbarRule, TooltipPatch,
-        WidgetPatchMap,
+        ButtonRule, CardRule, Color, DialogPatch, ExpanderPatch, ExpanderRule, ListRule, PartPatch,
+        PopoverPatch, Preset, Scheme, Stroke, Theme, ThemeContext, ThemePatch, ToolbarRule,
+        TooltipPatch, WidgetPatchMap,
     };
 
     use super::*;
@@ -1113,12 +1392,12 @@ mod tests {
         let blue = Color::rgb(0.0, 0.0, 1.0);
         let default = stroked(blue, PartStated::default());
         assert_eq!(
-            default_hover_frame(&stroked(red, PartStated::default()), &default)?,
-            hsla(blue)
+            default_hover_frame(&stroked(red, PartStated::default()), &default),
+            Some(hsla(blue))
         );
         assert_eq!(
-            default_hover_frame(&stroked(red, PartStated::STROKE), &default)?,
-            hsla(red)
+            default_hover_frame(&stroked(red, PartStated::STROKE), &default),
+            Some(hsla(red))
         );
         Ok(())
     }
@@ -1282,19 +1561,141 @@ mod tests {
     }
 
     /// An expander container stroked as none: the accordion's edge
-    /// transparent and 0 wide; a stroked one keeps upstream's width.
+    /// transparent and 0 wide; a stroked one keeps upstream's width where
+    /// the expander is framed, and is 0 wide where `frame_enabled` is
+    /// `Some(false)`, as under kde-breeze (5605).
     #[gpui::test]
     fn an_accordion_stroked_as_none_is_built_with_no_line(cx: &mut TestAppContext) {
         let patch = ThemePatch::new().expander(ExpanderRule::new().container(none()));
         built_with_no_line(cx, &patch, |r| Ok(vec![accordion(r)?]));
         let built = installed(cx, &patch).and_then(|r| accordion(&r));
         assert!(built.as_ref().is_ok_and(sets_every_width_to_0), "{built:?}");
-        let stroked = installed(cx, &ThemePatch::new()).and_then(|r| accordion(&r));
+        let framed = ThemePatch::new()
+            .widget_rules(WidgetPatchMap::new().expander(ExpanderPatch::new().frame_enabled(true)));
+        let stroked = installed(cx, &framed).and_then(|r| accordion(&r));
         assert!(
             stroked
                 .as_ref()
                 .is_ok_and(|style| style.border_widths.top.is_none()),
             "{stroked:?}"
         );
+        let breeze = installed(cx, &ThemePatch::new());
+        assert_eq!(
+            breeze.as_ref().map(|r| r.expander.frame_enabled),
+            Ok(Some(false))
+        );
+        let unframed = breeze.and_then(|r| accordion(&r));
+        assert!(
+            unframed.as_ref().is_ok_and(sets_every_width_to_0),
+            "{unframed:?}"
+        );
+    }
+
+    /// `geometry::accordion_title` under kde-breeze: the header's stated
+    /// height a least height, the height automatic, and the header's stated
+    /// padding side by side (kde.md D24: the text's height and 2 above and
+    /// below, at least 20), so a larger text grows the row.
+    #[test]
+    fn an_accordion_title_is_a_least_height_with_its_padding() -> Mapped<()> {
+        let r = Theme::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::default().with_scheme(Scheme::Light));
+        let header = r.expander.header(WidgetState::NONE);
+        let least = stated(header.min_size[1], "expander.header(NONE).min_size[1]")?;
+        let style = accordion_title(&r)?;
+        assert_eq!(style.min_size.height, Some(px(least).into()));
+        assert_eq!(style.size.height, Some(gpui::Length::Auto));
+        let sides = crate::padding_of(&header);
+        assert!(
+            sides[0].is_some() && sides[2].is_some(),
+            "kde-breeze states the header's padding above and below: {sides:?}"
+        );
+        let [top, right, bottom, left] = sides.map(|v| v.map(|v| px(v).into()));
+        let p = &style.padding;
+        assert_eq!(
+            [p.top, p.right, p.bottom, p.left],
+            [top, right, bottom, left]
+        );
+        Ok(())
+    }
+
+    /// kde-breeze places its dialog in the middle of the window (K65);
+    /// adwaita states no place, and component's tenth-down stays.
+    #[test]
+    fn dialog_placement_is_centred_under_kde_and_none_unstated() -> Mapped<()> {
+        let at = |preset| {
+            let r = Theme::preset(preset).resolve(&ThemeContext::light());
+            dialog_placement(&r)
+        };
+        assert_eq!(at(Preset::KdeBreeze)?, Some(true));
+        assert_eq!(at(Preset::Adwaita)?, None);
+        Ok(())
+    }
+
+    /// The dialog's refinement carries `dialog.panel`'s stated shadow, K12's
+    /// one layer under kde-breeze, as gpui takes it.
+    #[test]
+    fn the_dialog_carries_its_stated_shadow() -> Mapped<()> {
+        let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+        let style = dialog(&r)?;
+        assert!(
+            shadows_of(&r.dialog.panel).is_some_and(|s| s.len() == 1),
+            "kde-breeze states one dialog shadow"
+        );
+        assert_eq!(style.box_shadow, shadows_of(&r.dialog.panel));
+        Ok(())
+    }
+
+    /// `geometry::button` lays `button.body(NONE).margin` round the frame,
+    /// 1 a side under kde-breeze (K180, K262), and sets no side where a
+    /// preset states none, so a margin the caller gave stands; the same for
+    /// `geometry::select`'s and `geometry::combobox`'s
+    /// `combo_box.field(NONE).margin` (K250, K254).
+    #[test]
+    fn the_button_keeps_its_stated_margin_round_its_frame() -> Mapped<()> {
+        type Builder = fn(&ResolvedTheme) -> Mapped<StyleRefinement>;
+        let one = StyleRefinement::default()
+            .mt(px(1.))
+            .mr(px(1.))
+            .mb(px(1.))
+            .ml(px(1.))
+            .margin;
+        let builders: [(&str, Builder); 3] = [
+            ("button", button),
+            ("select", select),
+            ("combobox", combobox),
+        ];
+        for (name, builder) in builders {
+            let margin = |preset| -> Mapped<_> {
+                let r = Theme::preset(preset).resolve(&ThemeContext::light());
+                Ok(builder(&r)?.margin)
+            };
+            assert_eq!(margin(Preset::KdeBreeze)?, one, "{name}");
+            assert_eq!(
+                margin(Preset::Adwaita)?,
+                StyleRefinement::default().margin,
+                "{name}"
+            );
+        }
+        Ok(())
+    }
+
+    /// `geometry::toolbar_button_rest` lays `toolbar.button(NONE).margin`
+    /// round the frame, 1 a side under kde-breeze (K149), and sets no side
+    /// where a preset states none.
+    #[test]
+    fn a_toolbar_button_keeps_its_stated_margin_round_its_frame() -> Mapped<()> {
+        let margin = |preset| -> Mapped<_> {
+            let r = Theme::preset(preset).resolve(&ThemeContext::light());
+            Ok(toolbar_button_rest(&r)?.margin)
+        };
+        let one = StyleRefinement::default()
+            .mt(px(1.))
+            .mr(px(1.))
+            .mb(px(1.))
+            .ml(px(1.))
+            .margin;
+        assert_eq!(margin(Preset::KdeBreeze)?, one);
+        assert_eq!(margin(Preset::Adwaita)?, StyleRefinement::default().margin);
+        Ok(())
     }
 }
