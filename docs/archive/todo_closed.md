@@ -3504,6 +3504,22 @@ and many have since drifted, as the archive's [README](README.md) warns.
       `TextEditor` lay every line at one line height: iced_graphics 0.14.0 `src/text/editor.rs`,
       `Editor::update`, one `cosmic_text::Metrics` for the whole text): the next row of limits.md (class U).
 
+- [x] [error 0.8.3] (limits, 2026-12-22: An outer shadow under a line of alpha 0.8 or more) native-theme-iced
+      README.md, *Limits*, Strokes, corners, fills, shadows: An outer shadow under a line of alpha 0.8 or more
+      laid inside the box (`StrokeAlign::Inside`), on an edge off the pixel grid. The pixel the edge crosses
+      would need more than an opaque shadow for the fill and the line, laid over it by their own
+      anti-aliasing, to leave the share of the shadow that lies outside the box; it holds an opaque one, up to
+      15 steps of 255 too light with kde-breeze's dark card shadow. No shipped preset draws such a part.
+      Crate: iced; size -; checked: `shadow.rs` `Grid::of` (the edge cover: "no cell is more than opaque");
+      the edge cover kept by measurement (reviews/iced-44-looks-truth.md); the figures are gate 1's list's,
+      not measured again; release in the sorting: -.
+  *Closed 2026-12-23, fixed over an opaque fill (the ruling on the fill's end and the shadow under an inside
+      line, 2026-12-23, item 1):* over an opaque fill, with an outer shadow and no inner one, `paint_part`
+      lays the box in the line over the fill and the fill inside the line, so one opaque shape lies on the
+      edge pixel and its shadow cell is the shadow's own (tests `a_shadow_ends_with_the_box_under_a_translucent_line`,
+      `an_opaque_fill_under_an_inside_line_takes_the_whole_shadow`). Under a translucent fill it is iced's:
+      limits.md's row of 2026-12-22, restated as class U, with its own `[toolkit]` entry.
+
 ### Closed items from Limits: ROADMAP.md
 
 - [x] [error 0.8.3] (limits L163) Full theme geometry in the iced connector: iced's secondary, success,

@@ -411,7 +411,7 @@ Not read from a comment: gate 1's item on the edge cover of `e366f77c3`.
 
 | file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
 |---|---|---|---|---|---|---|---|---|
-| native-theme-iced README.md, *Limits*, Strokes, corners, fills, shadows | An outer shadow under a line of alpha 0.8 or more laid inside the box (`StrokeAlign::Inside`), on an edge off the pixel grid | E | The pixel the edge crosses would need more than an opaque shadow for the fill and the line, laid over it by their own anti-aliasing, to leave the share of the shadow that lies outside the box; it holds an opaque one, up to 15 steps of 255 too light with kde-breeze's dark card shadow. No shipped preset draws such a part | iced | - | NEW | `shadow.rs` `Grid::of` (the edge cover: "no cell is more than opaque"); the edge cover kept by measurement (reviews/iced-44-looks-truth.md); the figures are gate 1's list's, not measured again | - |
+| native-theme-iced README.md, *Limits*, Strokes, corners, fills, shadows | An outer shadow under a line laid inside the box over a translucent fill, on an edge off the pixel grid | U | iced lays the fill and the line over the pixel the box's edge crosses one after the other, each by its own cover (iced_tiny_skia 0.14.1 `engine.rs` `draw_quad`: the quad's path filled, then its border stroked), and a widget cannot hand it two translucent shapes as one: one quad of fill and border is right on `wgpu` and wrong on `tiny-skia`, and a widget's `Renderer` does not say which it draws on. So the shadow's cell on that pixel is held at opaque where `a(1 - c) > (1 - f c)(1 - l c)` (`a` the shadow's alpha, `f` the fill's, `l` the line's, `c` the box's share of the pixel), and the pixel is that much too light. Over an opaque fill it is fixed: the box is laid in the line over the fill, the fill inside the line (the ruling of 2026-12-23 on the shadow under an inside line, its item 1). With kde-breeze's dark card shadow under an opaque inside line over the card's fill at alpha 0.5, the edge row at a cover of 0.5 misses the area mix by 1 step of 255 (test B, drawn); at a round corner, where the cover takes every value, by at most 0.006 of the shadow's contrast, under 2 steps (computed from `a` about 0.61, the ruling's figure; not drawn, not measured). No shipped preset draws such a part | iced | - | NEW | tests `a_shadow_ends_with_the_box_under_a_translucent_line` (A: every alignment and line alpha over the card's opaque fill; B: the fill at 0.5, its miss printed) and `an_opaque_fill_under_an_inside_line_takes_the_whole_shadow`; `shadow.rs` `Over::open`, `Grid::of`; tried, in the ruling (reviews/design-fill-end-shadow.md): the fill ended inside the line (a seam at a corner's inner rim), the line's shape under a translucent fill (it shows through), one quad of fill and border (right on one renderer only) | - |
 
 ## The egui list and table with disabled rows (2026-12-23)
 
@@ -451,10 +451,10 @@ edge is not sized.
 
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
-| E | 141 | 90 | 37 | 33 | 14 |
+| E | 140 | 89 | 37 | 33 | 14 |
 | M | 38 | 30 | 25 | 4 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
-| U | 25 | 22 | 0 | 0 | 0 |
+| U | 26 | 23 | 0 | 0 | 0 |
 | D | 17 | 5 | 0 | 0 | 0 |
 | F | 34 | 12 | 0 | 1 | 0 |
 | all | 260 | 159 | 62 | 38 | 15 |

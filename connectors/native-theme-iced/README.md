@@ -1279,11 +1279,17 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   inner edge, 19 on 44, 5 on 28 and 56 on 52.
   A pixel the box's edge crosses holds the fill and the line over it and
   the shadow mixed by the areas they cover in it, as the shadow lies under
-  no part of the box (a line on one side alone counts as none there). Under
-  a line of alpha 0.8 or more laid inside the box (`StrokeAlign::Inside`),
-  on an edge that falls between pixels, that pixel would need more than an
-  opaque shadow: it holds an opaque one, up to 15 steps of 255 too light
-  with kde-breeze's dark card shadow (no shipped preset draws such a part).
+  no part of the box (a line on one side alone counts as none there). A
+  part with an outer shadow and no inner one, its line laid inside the box
+  (`StrokeAlign::Inside`) over an opaque fill, is drawn as the box in the
+  line over the fill and the fill inside the line, so that pixel holds one
+  opaque shape. Over a translucent fill, on an edge
+  that falls between pixels, that pixel can need more than an opaque
+  shadow, as iced lays the fill and the line over it each by its own cover:
+  it holds an opaque one, with kde-breeze's dark card shadow under an
+  opaque inside line over a fill of 0.5 1 step of 255 too light at a cover
+  of 0.5 and under 2 at a round corner (computed, not measured; no shipped
+  preset draws such a part).
   It needs the window's scale (`window_scale`): a tree not wrapped, or a scale
   of `None`, draws as at scale 1, which at 1.25 and 2 misses by up to 25
   steps (KDE's shadows, measured). In a scrolled `scrollable` its shadow

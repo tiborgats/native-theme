@@ -5459,16 +5459,21 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       Crate: iced; size L; checked: iced_aw 0.14.1 `src/widget/overlay/date_picker.rs`, `day_table`; release
       in the sorting: closed when the connector draws its own calendar, or upstream takes these from a style.
       Entered as the row's own `[toolkit]`.
-- [ ] [error 0.8.3] (limits, 2026-12-22: An outer shadow under a line of alpha 0.8 or more) native-theme-iced
-      README.md, *Limits*, Strokes, corners, fills, shadows: An outer shadow under a line of alpha 0.8 or more
-      laid inside the box (`StrokeAlign::Inside`), on an edge off the pixel grid. The pixel the edge crosses
-      would need more than an opaque shadow for the fill and the line, laid over it by their own
-      anti-aliasing, to leave the share of the shadow that lies outside the box; it holds an opaque one, up to
-      15 steps of 255 too light with kde-breeze's dark card shadow. No shipped preset draws such a part.
-      Crate: iced; size -; checked: `shadow.rs` `Grid::of` (the edge cover: "no cell is more than opaque");
-      the edge cover kept by measurement (reviews/iced-44-looks-truth.md); the figures are gate 1's list's,
-      not measured again; release in the sorting: -. Entered for 0.8.3, the KDE release: an error is fixed in
-      its release, or shown the toolkit's by a trial that is written down (the rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-22: An outer shadow under a line laid inside the box over a translucent
+      fill) native-theme-iced README.md, *Limits*, Strokes, corners, fills, shadows: An outer shadow under a
+      line laid inside the box over a translucent fill, on an edge off the pixel grid. iced lays the fill and
+      the line over the pixel the edge crosses one after the other, each by its own cover (iced_tiny_skia
+      0.14.1 `engine.rs` `draw_quad`), and a widget cannot hand it two translucent shapes as one, so the
+      shadow's cell there is held at opaque where `a(1 - c) > (1 - f c)(1 - l c)`: with kde-breeze's dark card
+      shadow under an opaque inside line over a fill of 0.5, 1 step at a cover of 0.5 (drawn), under 2 at a
+      round corner (computed, not measured). No shipped preset draws such a part. Over an opaque fill it is
+      fixed (closed in docs/archive/todo_closed.md). Crate: iced; size -; checked: tests
+      `a_shadow_ends_with_the_box_under_a_translucent_line` (A and B) and
+      `an_opaque_fill_under_an_inside_line_takes_the_whole_shadow`; tried: the fill ended inside the line (a
+      seam at a corner's inner rim), the line's shape under a translucent fill (it shows through), one quad of
+      fill and border (right on `wgpu`, wrong on `tiny-skia`, and a widget's `Renderer` does not say which it
+      draws on); release in the sorting: closed when iced lays a quad's fill and border by one cover on every
+      renderer. Entered as the row's own `[toolkit]`.
 ### Limits: README.md, native-theme/README.md, native-theme-build and the crates' first pages
 
 - [ ] [error 0.8.4] (limits L150) native-theme README, Platform readers: `macos-monterey` "verified on 12 to
