@@ -2849,14 +2849,17 @@ where
         }
     }
 
-    /// Takes Alt and a letter pressed while every menu is closed and no
-    /// title is lit, where the theme's mnemonics take keys: whether it took
-    /// it. What it does is `native_theme::fonts::mnemonic_on_closed_bar`'s:
-    /// the title the letter marks opens with its first row current (K171,
-    /// K590, K599), titles sharing it in turn (K605); Alt alone, a disabled
-    /// title's letter and a letter no title marks open nothing, and the key
-    /// goes on. A title a mnemonic opens leaves the bar's keyboard focus
-    /// as it was: which it holds then was not measured.
+    /// Takes Alt and a letter pressed while every menu is closed, a title
+    /// with no entries lit or not, where the theme's mnemonics take keys:
+    /// whether it took it. What it does is
+    /// `native_theme::fonts::mnemonic_on_closed_bar`'s: the title the letter
+    /// marks opens with its first row current (K171, K590, K599), or, where
+    /// it has no entries, is lit with none open as a click lights it, the
+    /// bar not taking the keyboard focus (K653); titles sharing it in turn,
+    /// the lit ones among them (K605, K654); Alt alone, a disabled title's
+    /// letter and a letter no title marks open nothing, and the key goes on.
+    /// A title a mnemonic opens leaves the bar's keyboard focus as it was:
+    /// which it holds then was not measured.
     #[allow(clippy::too_many_arguments)]
     fn mnemonic(
         &mut self,
@@ -2874,10 +2877,9 @@ where
         let Some(look) = self.look.as_ref().map(Rc::clone) else {
             return false;
         };
-        if !self.enabled
-            || self.open.get().is_some()
-            || !native_theme::fonts::mnemonic_keys_active(look.mnemonic)
-        {
+        let lit = self.open.get();
+        let menu_open = lit.is_some_and(|title| !self.empty.get(title).copied().unwrap_or(false));
+        if !self.enabled || menu_open || !native_theme::fonts::mnemonic_keys_active(look.mnemonic) {
             return false;
         }
         let Some(key @ MnemonicKey::Char { ch, alt: true, .. }) = mnemonic_key(key, *modifiers)
@@ -2895,14 +2897,20 @@ where
         let titles = title_items(&self.marks, &self.keys, look.rtl);
         let action = native_theme::fonts::mnemonic_on_closed_bar(&titles, key, last);
         match action {
-            Some(MnemonicAction::OpenTitle(index)) => {
+            Some(MnemonicAction::OpenTitle(index) | MnemonicAction::LightTitle(index)) => {
                 let Some(target) = bar_order(index, titles.len(), look.rtl) else {
                     return false;
                 };
-                self.switch(tree, target, layout, renderer, clipboard, shell, viewport);
+                if lit != Some(target) {
+                    self.switch(tree, target, layout, renderer, clipboard, shell, viewport);
+                }
+                let lights = matches!(action, Some(MnemonicAction::LightTitle(_)));
                 if let Some(wait) = state_mut::<Wait>(tree) {
                     wait.focus = focus;
                     wait.letter = Some((letter, index));
+                    if lights {
+                        wait.menued = false;
+                    }
                 }
                 shell.capture_event();
                 true
@@ -3269,7 +3277,8 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
     /// Closes every open menu and clears the bar: `iced_aw` closes its menus
     /// on a resize (iced_aw 0.14.1 `src/widget/menu/menu_bar_overlay.rs`,
     /// `update`), the one way to close them from outside. The bar keeps the
-    /// keyboard focus where it held it (K634).
+    /// keyboard focus where it held it (K634), and its last mnemonic's
+    /// place among the titles sharing a letter (K654).
     fn close_all(
         &mut self,
         layout: Layout<'_>,
@@ -3282,10 +3291,7 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
         self.inner
             .as_overlay_mut()
             .update(&resized, layout, cursor, renderer, clipboard, shell);
-        *self.wait = Wait {
-            focus: self.wait.focus,
-            ..Wait::default()
-        };
+        *self.wait = self.wait.kept();
         self.open.set(None);
         shell.request_redraw();
         shell.capture_event();
@@ -3475,9 +3481,9 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
     /// the current row's, the other closes the deepest submenu, its row then
     /// current; Escape closes the deepest submenu; Right and Left elsewhere
     /// move the bar to the next title on the screen's right or left, round
-    /// at the ends (KQ-18.2); Space and every other plain key do nothing.
+    /// at the ends (K630); Space and every other plain key do nothing.
     /// On a title with no entries lit with none open, Right and Left move the
-    /// bar where it holds the keys (K568, KQ-18.7), and no other key is
+    /// bar where it holds the keys (K568, K635), and no other key is
     /// taken. Escape with no submenu open is the bar's close.
     #[allow(clippy::too_many_arguments)]
     fn key(

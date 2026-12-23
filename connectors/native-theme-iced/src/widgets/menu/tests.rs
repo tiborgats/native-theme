@@ -3029,10 +3029,9 @@ fn in_mode(
 
 /// K171, K590, K599, K605: on a closed bar Alt and a title's letter opens
 /// its menu with its first row current, in either case; a plain letter,
-/// Alt alone and Alt and Shift with the letter open nothing (K603);
-/// `&View`, whose menu holds no entries, opens nothing (not measured:
-/// `fonts::mnemonic_on_closed_bar` answers none). The keys work under every
-/// mode, `Never` too (K595), and under none where the theme states no mode.
+/// Alt alone and Alt and Shift with the letter open nothing (K603). The
+/// keys work under every mode, `Never` too (K595), and under none where the
+/// theme states no mode.
 #[test]
 fn alt_and_a_title_s_letter_opens_its_menu_its_first_row_current() -> TestResult {
     use iced_core::keyboard::Modifiers;
@@ -3067,7 +3066,6 @@ fn alt_and_a_title_s_letter_opens_its_menu_its_first_row_current() -> TestResult
                 letter("f", Modifiers::ALT | Modifiers::SHIFT),
                 "Alt+Shift+F",
             ),
-            (letter("v", Modifiers::ALT), "Alt+V"),
             (
                 crate::widgets::drop_down::tests::held_key(
                     iced_core::keyboard::Key::Named(Named::Alt),
@@ -3085,6 +3083,124 @@ fn alt_and_a_title_s_letter_opens_its_menu_its_first_row_current() -> TestResult
     let (mut window, _) = s1_bar(&in_mode(kde(), None))?;
     let _ = typed_at(&mut window, letter("f", Modifiers::ALT), off);
     assert_eq!(open_title(&window)?, None, "no mode, no key");
+    Ok(())
+}
+
+/// K605 (review 38 must-fix 1): titles sharing a letter take its Alt+letter
+/// in turn in the bar's order, round, with Escape closing each menu
+/// between: File, Format, Favorites, File; Alt+F again while one is open
+/// does nothing.
+#[test]
+fn titles_sharing_a_letter_open_in_turn_over_escape() -> TestResult {
+    use iced_core::keyboard::Modifiers;
+    use iced_core::keyboard::key::Named;
+    let off = Point::new(300.0, 300.0);
+    let r = kde();
+    let row = |label: &'static str| Entry::mnemonic(&r, label).on_press_maybe(Some(()));
+    let element = mnemonic_bar(
+        &r,
+        vec![
+            ("&File", vec![row("&New")]),
+            ("&Format", vec![row("&Bold")]),
+            ("&Favorites", vec![row("&Add")]),
+        ],
+    )
+    .map_err(|e| format!("{e:?}"))?;
+    let mut window = Window::new(framed(element, None), SIZE)?;
+    for want in [0, 1, 2, 0] {
+        let _ = typed_at(&mut window, letter("f", Modifiers::ALT), off);
+        assert_eq!(open_title(&window)?, Some(want), "Alt+F");
+        assert_eq!(open(&mut window).len(), 1, "Alt+F: {want}'s menu");
+        let _ = typed_at(&mut window, letter("f", Modifiers::ALT), off);
+        assert_eq!(open_title(&window)?, Some(want), "Alt+F with it open");
+        let _ = key_at(&mut window, Named::Escape, off);
+        assert_eq!(open_title(&window)?, None, "Escape");
+    }
+    Ok(())
+}
+
+/// K653: Alt and the letter of `&View`, whose menu holds no entries, lights
+/// it with no menu open, drawn as a click lights it, and the bar does not
+/// take the keyboard focus: Down, Left, Right and Escape twice leave it
+/// lit, Alt+V again keeps it lit, and Alt+H opens Help with About current.
+/// K654: a letter `&Edit` and the empty `&Empty` share takes them in turn,
+/// the cycle's place kept over Escape: Edit's menu with Undo current (the
+/// letter again doing nothing while it is open), Escape, Empty lit, then
+/// Edit's menu again, Escape, Empty lit.
+#[test]
+fn alt_and_an_empty_title_s_letter_lights_it_the_focus_kept() -> TestResult {
+    use iced_core::keyboard::Modifiers;
+    use iced_core::keyboard::key::Named;
+    let off = Point::new(300.0, 300.0);
+    let alt = |key: &str| letter(key, Modifiers::ALT);
+    let (mut window, titles) = s1_bar(&kde())?;
+    let view = *titles.get(2).ok_or("no View")?;
+    let at_rest = title_pixel(&mut window, view)?;
+    let _ = typed_at(&mut window, alt("v"), off);
+    assert_eq!(open_title(&window)?, Some(2), "Alt+V lights View");
+    assert_eq!(open(&mut window).len(), 0, "no menu");
+    let lit = title_pixel(&mut window, view)?;
+    assert_ne!(lit, at_rest, "View drawn lit");
+    for key in [
+        Named::ArrowDown,
+        Named::ArrowLeft,
+        Named::ArrowRight,
+        Named::Escape,
+        Named::Escape,
+    ] {
+        let _ = key_at(&mut window, key, off);
+        assert_eq!(open_title(&window)?, Some(2), "{key:?}: still lit");
+        assert_eq!(open(&mut window).len(), 0, "{key:?}: no menu");
+    }
+    let _ = typed_at(&mut window, alt("v"), off);
+    assert_eq!(open_title(&window)?, Some(2), "Alt+V again: still lit");
+    assert_eq!(open(&mut window).len(), 0, "Alt+V again: no menu");
+    let _ = typed_at(&mut window, alt("h"), off);
+    assert_eq!(open_title(&window)?, Some(3), "Alt+H opens Help");
+    assert_eq!(current(&window)?, (Vec::new(), Some(0)), "About current");
+
+    let (mut clicked, _) = s1_bar(&kde())?;
+    let _ = click(&mut clicked, view.center());
+    assert_eq!(
+        title_pixel(&mut clicked, view)?,
+        lit,
+        "as a click lights it"
+    );
+
+    let r = kde();
+    let row = |label: &'static str| Entry::mnemonic(&r, label).on_press_maybe(Some(()));
+    let element = mnemonic_bar(
+        &r,
+        vec![
+            ("&Edit", vec![row("&Undo"), row("&Redo")]),
+            ("&Empty", Vec::new()),
+            ("&Help", vec![row("&About")]),
+        ],
+    )
+    .map_err(|e| format!("{e:?}"))?;
+    let mut window = Window::new(framed(element, None), SIZE)?;
+    let _ = typed_at(&mut window, alt("e"), off);
+    assert_eq!(open_title(&window)?, Some(0), "Edit's menu");
+    assert_eq!(current(&window)?, (Vec::new(), Some(0)), "Undo current");
+    let _ = typed_at(&mut window, alt("e"), off);
+    assert_eq!(
+        open_title(&window)?,
+        Some(0),
+        "Alt+E in Edit's menu: nothing"
+    );
+    assert_eq!(open(&mut window).len(), 1, "Edit's menu stays");
+    for (step, want, menus) in [
+        ("Empty lit", 1, 0),
+        ("Edit again", 0, 1),
+        ("Empty again", 1, 0),
+    ] {
+        if menus == 0 {
+            let _ = key_at(&mut window, Named::Escape, off);
+        }
+        let _ = typed_at(&mut window, alt("e"), off);
+        assert_eq!(open_title(&window)?, Some(want), "{step}");
+        assert_eq!(open(&mut window).len(), menus, "{step}");
+    }
     Ok(())
 }
 
