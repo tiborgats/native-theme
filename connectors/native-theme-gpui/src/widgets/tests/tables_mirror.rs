@@ -3537,6 +3537,101 @@ fn presses_pair_only_with_the_press_just_before(base: &mut TestAppContext) {
     }
 }
 
+/// Probe Q11 at kde-breeze's 400 ms, in [`waiting_window`]'s table, presses
+/// 100 ms apart: a left press on row 4 2 px above row 5, one on row 5 1 px
+/// below its top and one more there are no double click, the third a first
+/// press whose wait shows row 5 whole 500 ms after it (KQ-11.1); with row
+/// 5 disabled, a press on row 4, one on row 5 and one on row 4 again are
+/// none either (KQ-11.2); two right presses and two middle presses on row
+/// 5 are a double click, told, that leaves the wait the first press
+/// started, row 5 shown whole 500 ms after the first (KQ-11.4); a right
+/// press on row 3, then two left presses on row 5, the second a double
+/// click, told, which ends the wait (KQ-11.5).
+#[gpui::test]
+fn presses_pair_by_qts_two_levels_in_a_table(base: &mut TestAppContext) {
+    use gpui::MouseButton::{Left, Middle, Right};
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(r.timings.double_click_ms, Some(400), "precondition");
+    let mut first = base.clone();
+    let (cx, state) = rows_window_under(&mut first, &r, (Some(12), px(200.)));
+    let (high, view, _) = body_of(cx, &state);
+    let height = px(200.0 - view + 5.72 * high);
+    fn open(
+        app: &mut TestAppContext,
+        disabled: Option<usize>,
+        height: Pixels,
+    ) -> (
+        &mut VisualTestContext,
+        PartedState,
+        Rc<RefCell<Vec<usize>>>,
+        gpui::Point<Pixels>,
+    ) {
+        let (cx, state) = rows_window_in(app, disabled, ThemeContext::light(), (Some(12), height));
+        let doubles: Rc<RefCell<Vec<usize>>> = Rc::default();
+        let heard = doubles.clone();
+        cx.update(|_, cx| {
+            cx.subscribe(&state, move |_, event: &TableEvent, _| {
+                if let TableEvent::DoubleClickedRow(row) = event {
+                    heard.borrow_mut().push(*row);
+                }
+            })
+            .detach();
+        });
+        let centre_row = centre(bounds(cx, parted_cell(0, 1)));
+        (cx, state, doubles, centre_row)
+    }
+    let presses = |cx: &mut VisualTestContext, list: &[(gpui::Point<Pixels>, MouseButton)]| {
+        for (ix, &(at, button)) in list.iter().enumerate() {
+            if ix > 0 {
+                wait_ms(cx, 100);
+            }
+            cx.simulate_mouse_down(at, button, Modifiers::none());
+            cx.simulate_mouse_up(at, button, Modifiers::none());
+            redraw(cx);
+        }
+    };
+    let shown_at = |cx: &mut VisualTestContext, state: &PartedState, ms: u64, case: &str| {
+        wait_ms(cx, ms - 1);
+        assert_eq!(body_of(cx, state).2, 0.0, "{case}: {} ms after", ms - 1);
+        wait_ms(cx, 1);
+        let down = body_of(cx, state).2;
+        assert!((down - high).abs() < 0.5, "{case}: {ms} ms after: {down}");
+    };
+    let mut app = base.clone();
+    let (cx, state, doubles, c) = open(&mut app, None, height);
+    let top = c.y + px(4.5 * high);
+    let (four, five) = (
+        gpui::point(c.x, top - px(2.)),
+        gpui::point(c.x, top + px(1.)),
+    );
+    presses(cx, &[(four, Left), (five, Left), (five, Left)]);
+    assert!(doubles.borrow().is_empty(), "KQ-11.1: none told");
+    let (at, _, _) = shown_rows(cx, &state);
+    assert_eq!(at, Some((5, 1)), "KQ-11.1: row 5 current");
+    shown_at(cx, &state, 500, "KQ-11.1");
+    let mut app = base.clone();
+    let (cx, state, doubles, _) = open(&mut app, Some(5), height);
+    presses(cx, &[(four, Left), (five, Left), (four, Left)]);
+    assert!(doubles.borrow().is_empty(), "KQ-11.2: none told");
+    let (at, _, _) = shown_rows(cx, &state);
+    assert_eq!(at, Some((4, 1)), "KQ-11.2: row 4 current");
+    let mid = gpui::point(c.x, c.y + px(5.0 * high));
+    for button in [Right, Middle] {
+        let mut app = base.clone();
+        let (cx, state, doubles, _) = open(&mut app, None, height);
+        presses(cx, &[(mid, button), (mid, button)]);
+        assert_eq!(*doubles.borrow(), [5], "KQ-11.4, {button:?}: told");
+        shown_at(cx, &state, 400, &format!("KQ-11.4, {button:?}"));
+    }
+    let mut app = base.clone();
+    let (cx, state, doubles, _) = open(&mut app, None, height);
+    let three = gpui::point(c.x, c.y + px(3.0 * high));
+    presses(cx, &[(three, Right), (mid, Left), (mid, Left)]);
+    assert_eq!(*doubles.borrow(), [5], "KQ-11.5: the third told");
+    wait_ms(cx, 2000);
+    assert_eq!(body_of(cx, &state).2, 0.0, "KQ-11.5: the wait ended");
+}
+
 /// K362, K363: during the wait any key the table receives with the focus
 /// ends it, Control and Space, which scrolls nothing, and F5, which the
 /// table does nothing with, alike; a wheel's scroll ends it too; the focus

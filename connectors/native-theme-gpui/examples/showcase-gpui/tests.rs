@@ -10629,17 +10629,25 @@ fn a_double_click_on_a_list_row_shows_nothing(base: &mut TestAppContext) {
     }
 }
 
-/// Probe Q10 (KQ-10.1, KQ-10.5), with the Basic List's first row cut at
-/// the top: left, right, left on it 100 ms apart are three presses, no
-/// double click, the row shown whole 500 ms after the third and not 499; a
-/// second press 4 px right and 4 px down of the first is a double click,
-/// the row still cut 2 s later; a press on the disabled row between two
-/// left presses leaves them a double click, as the table (review 17,
-/// minor 2; not measured).
+/// Probes Q10 and Q11, with the Basic List's first row cut at the top,
+/// presses 100 ms apart: left, right, left on it are three presses, no
+/// double click, the row shown whole 500 ms after the third and not 499
+/// (KQ-10.1); a second press 4 px right and 4 px down of the first is a
+/// double click, the row still cut 2 s later (KQ-10.5); a press on the
+/// disabled row between two left presses makes the third a first press
+/// (KQ-11.2), and so does a pair before it (KQ-11.1); two right presses
+/// make a double click that leaves the wait the first press started, the
+/// row shown whole 500 ms after the first (KQ-11.4).
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn list_presses_pair_only_with_the_press_just_before(base: &mut TestAppContext) {
-    for case in ["left, right, left", "diagonal", "the disabled row between"] {
+    for case in [
+        "left, right, left",
+        "diagonal",
+        "the disabled row between",
+        "a pair, then a third",
+        "two right presses",
+    ] {
         let mut app = base.clone();
         let (showcase, mut cx) = cut_basic_list(&mut app);
         let offset = |cx: &mut VisualTestContext| {
@@ -10661,37 +10669,48 @@ fn list_presses_pair_only_with_the_press_just_before(base: &mut TestAppContext) 
         };
         let row = bounds_of(&mut cx, "basic-list-row-0");
         let at = gpui::point(row.center().x, row.bottom() - px(8.));
-        press(&mut cx, at, MouseButton::Left);
-        match case {
-            "left, right, left" => {
-                for button in [MouseButton::Right, MouseButton::Left] {
-                    wait(&mut cx, 100);
-                    press(&mut cx, at, button);
-                }
-                wait(&mut cx, 499);
-                assert_eq!(offset(&mut cx), -5.0, "{case}: 499 ms after the third");
-                wait(&mut cx, 1);
-                assert_eq!(offset(&mut cx), 0.0, "{case}: 500 ms after the third");
-                continue;
-            }
-            "diagonal" => {
-                wait(&mut cx, 200);
-                press(
-                    &mut cx,
-                    gpui::point(at.x + px(4.), at.y + px(4.)),
-                    MouseButton::Left,
+        let off = bounds_of(&mut cx, "basic-list-row-2").center();
+        let diagonal = gpui::point(at.x + px(4.), at.y + px(4.));
+        use MouseButton::{Left, Right};
+        // The presses after the first, and the ms after the last press the
+        // row is shown whole at, none for a double click.
+        let (then, shown): (&[_], _) = match case {
+            "left, right, left" => (&[(at, Right), (at, Left)], Some(500)),
+            "diagonal" => (&[(diagonal, Left)], None),
+            "the disabled row between" => (&[(off, Left), (at, Left)], Some(500)),
+            "a pair, then a third" => (&[(at, Left), (at, Left)], Some(500)),
+            _ => (&[(at, Right)], Some(400)),
+        };
+        press(
+            &mut cx,
+            at,
+            if case == "two right presses" {
+                Right
+            } else {
+                Left
+            },
+        );
+        for &(point, button) in then {
+            wait(&mut cx, 100);
+            press(&mut cx, point, button);
+        }
+        match shown {
+            Some(ms) => {
+                wait(&mut cx, ms - 1);
+                assert_eq!(
+                    offset(&mut cx),
+                    -5.0,
+                    "{case}: {} ms after the last",
+                    ms - 1
                 );
+                wait(&mut cx, 1);
+                assert_eq!(offset(&mut cx), 0.0, "{case}: {ms} ms after the last");
             }
-            _ => {
-                let off = bounds_of(&mut cx, "basic-list-row-2");
-                wait(&mut cx, 100);
-                press(&mut cx, off.center(), MouseButton::Left);
-                wait(&mut cx, 100);
-                press(&mut cx, at, MouseButton::Left);
+            None => {
+                wait(&mut cx, 2000);
+                assert_eq!(offset(&mut cx), -5.0, "{case}: a double click");
             }
         }
-        wait(&mut cx, 2000);
-        assert_eq!(offset(&mut cx), -5.0, "{case}: a double click");
     }
 }
 

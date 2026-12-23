@@ -616,64 +616,98 @@ impl ScrollSeen {
 /// not state it yet.
 const DOUBLE_CLICK_DISTANCE: f32 = 5.0;
 
-/// A press on an item of a view, kept to tell whether the next press makes
-/// a double click with it ([`PressSeen::doubled`]), by the rule the
-/// crate's table and side bar tell one by, for an application's own view
-/// that does as KDE's.
+/// A press in a view, kept to tell whether the next press makes a double
+/// click with it, by the rule the crate's table and side bar tell one by,
+/// for an application's own view that does as KDE's. The rule has two
+/// levels, as Qt's (probe Q6, probe Q10 and probe Q11 together): a press
+/// pairs with the press just before it, anywhere in the view, on an item
+/// or not, an enabled one or not ([`PressSeen::paired`]), and a press that
+/// pairs makes a double click where both lie on one item
+/// ([`PressSeen::doubled`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PressSeen {
     at: std::time::Instant,
     position: gpui::Point<gpui::Pixels>,
     button: gpui::MouseButton,
-    item: (usize, usize),
+    item: Option<(usize, usize)>,
+    paired: bool,
 }
 
 impl PressSeen {
-    /// A press of `button` at `position` on `item`, its row and column (a
-    /// list's column 0), at `at`, the time of the executor that times the
-    /// view's other waits (`BackgroundExecutor::now`).
+    /// A press of `button` at `position` at `at`, the time of the executor
+    /// that times the view's other waits (`BackgroundExecutor::now`),
+    /// after `before`, the press just before it in the view (none for the
+    /// first): it pairs with `before` where it is the same button, pressed
+    /// less than the double-click interval `interval_ms` after it, the
+    /// releases playing no part, within [`DOUBLE_CLICK_DISTANCE`] of it on
+    /// each axis, and `before` did not pair itself, so the press after a
+    /// pair is a first press again, on its item or on the next, an enabled
+    /// one or not (probe Q11, KQ-11.1, KQ-11.2); a press of another button
+    /// between breaks a pair (probe Q10, KQ-10.1: left, right, left and
+    /// left, middle, left within the interval no double click in 120 of
+    /// 120). None pairs where the theme states no interval. It lies on no
+    /// item until [`PressSeen::on`] puts it on one.
     #[must_use]
     pub fn new(
         at: std::time::Instant,
         position: gpui::Point<gpui::Pixels>,
         button: gpui::MouseButton,
-        item: (usize, usize),
+        before: Option<Self>,
+        interval_ms: Option<u32>,
     ) -> Self {
+        let near = |a: gpui::Pixels, b: gpui::Pixels| {
+            (f32::from(a) - f32::from(b)).abs() <= DOUBLE_CLICK_DISTANCE
+        };
+        let paired = match (before, interval_ms) {
+            (Some(before), Some(ms)) => {
+                !before.paired
+                    && button == before.button
+                    && at.saturating_duration_since(before.at)
+                        < std::time::Duration::from_millis(u64::from(ms))
+                    && near(position.x, before.position.x)
+                    && near(position.y, before.position.y)
+            }
+            _ => false,
+        };
         Self {
             at,
             position,
             button,
-            item,
+            item: None,
+            paired,
         }
     }
 
-    /// Whether `self`, the press after `before`, makes a double click with
-    /// it, the double-click interval `interval_ms` given: the same button,
-    /// pressed less than the interval after the first press, the releases
-    /// playing no part, within [`DOUBLE_CLICK_DISTANCE`] of it and on the
-    /// same item; `before` is none where another press came between, of
-    /// another button or elsewhere in the view (probe Q10, KQ-10.1: left,
-    /// right, left and left, middle, left within the interval no double
-    /// click in 120 of 120), as KDE's views tell a double click under real
-    /// input (probe Q6: K500, every second press under the interval a double
-    /// click and none at it or above, at 250, 400 and 900 ms; K505; K502,
-    /// a second press on the neighbouring row 3 px away a press on that row;
-    /// K504, the same row after a key moved the current item a double
-    /// click). A press after a double click is a first press again.
+    /// The press, on `item`, its row and column (a list's column 0).
     #[must_use]
-    pub fn doubled(self, before: Option<Self>, interval_ms: u32) -> bool {
-        let Some(before) = before else {
-            return false;
-        };
-        let near = |a: gpui::Pixels, b: gpui::Pixels| {
-            (f32::from(a) - f32::from(b)).abs() <= DOUBLE_CLICK_DISTANCE
-        };
-        self.button == before.button
-            && self.item == before.item
-            && self.at.saturating_duration_since(before.at)
-                < std::time::Duration::from_millis(u64::from(interval_ms))
-            && near(self.position.x, before.position.x)
-            && near(self.position.y, before.position.y)
+    pub fn on(self, item: (usize, usize)) -> Self {
+        Self {
+            item: Some(item),
+            ..self
+        }
+    }
+
+    /// Whether it pairs with the press before it ([`PressSeen::new`]): Qt's
+    /// double-click press, which is a double click on the first press's
+    /// item ([`PressSeen::doubled`]) and a first press on another.
+    #[must_use]
+    pub fn paired(self) -> bool {
+        self.paired
+    }
+
+    /// Whether `self`, the press after `before`, makes a double click: it
+    /// pairs with `before` and lies on `before`'s item, as KDE's views
+    /// tell one under real input (probe Q6: K500, every second press under
+    /// the interval a double click and none at it or above, at 250, 400 and
+    /// 900 ms; K505; K502 and probe Q11, KQ-11.1, a second press on the
+    /// neighbouring row 3 px away a press on that row; K504, the same row
+    /// after a key moved the current item a double click; probe Q11,
+    /// KQ-11.4, of the right and of the middle button too; KQ-11.5, a right
+    /// press, then two left presses on another row, the second a double
+    /// click).
+    #[must_use]
+    pub fn doubled(self, before: Option<Self>) -> bool {
+        self.paired && self.item.is_some() && before.is_some_and(|before| before.item == self.item)
     }
 }
 
@@ -1409,5 +1443,142 @@ mod tests {
         assert_eq!(item.key(CurrentKey::Right, view), CurrentAct::Select(1, 1));
         assert_eq!(item.key(CurrentKey::Home, view), CurrentAct::Select(1, 0));
         assert_eq!(item.key(CurrentKey::End, view), CurrentAct::Select(1, 2));
+    }
+
+    /// A press: ms after the first, x, y, the button and the item.
+    type Press = (u64, f32, f32, gpui::MouseButton, Option<(usize, usize)>);
+
+    /// Presses one after the other at the interval of 400 ms: whether each
+    /// pairs and whether each makes a double click.
+    fn presses(list: &[Press]) -> Vec<(bool, bool)> {
+        let start = std::time::Instant::now();
+        let mut before: Option<PressSeen> = None;
+        let mut out = Vec::new();
+        for &(ms, x, y, button, item) in list {
+            let mut seen = PressSeen::new(
+                start + std::time::Duration::from_millis(ms),
+                gpui::point(gpui::px(x), gpui::px(y)),
+                button,
+                before,
+                Some(400),
+            );
+            if let Some(item) = item {
+                seen = seen.on(item);
+            }
+            out.push((seen.paired(), seen.doubled(before)));
+            before = Some(seen);
+        }
+        out
+    }
+
+    /// Probe Q11's sequences, the interval 400 ms: KQ-11.1, a near pair
+    /// across two rows, then a third press on the second row, a first
+    /// press; KQ-11.2, a press on a disabled row between two on a row pairs
+    /// with the first and leaves the third a first press; KQ-11.4, two
+    /// right and two middle presses on a row a double click; KQ-11.5, a
+    /// right press, then two left presses on another row, the second a
+    /// double click; KQ-11.6, a Control double click, two left presses on
+    /// one row 200 ms apart; probe Q10, KQ-10.1, left, right, left none;
+    /// KQ-10.5, (4, 4) apart a double click, (0, 6) none; K500, at the
+    /// interval none; and a press on no item (a header, under the rows)
+    /// pairs and spends the pair as one on an item.
+    #[test]
+    fn presses_pair_by_qts_two_levels() {
+        use gpui::MouseButton::{Left, Middle, Right};
+        let (three, four, five) = (Some((3, 0)), Some((4, 0)), Some((5, 0)));
+        for gap in [100, 250] {
+            assert_eq!(
+                presses(&[
+                    (0, 10., 94., Left, three),
+                    (gap, 10., 97., Left, four),
+                    (2 * gap, 10., 97., Left, four),
+                ]),
+                [(false, false), (true, false), (false, false)],
+                "KQ-11.1 at {gap}"
+            );
+        }
+        for gap in [100, 180] {
+            assert_eq!(
+                presses(&[
+                    (0, 10., 94., Left, three),
+                    (gap, 10., 97., Left, four),
+                    (2 * gap, 10., 94., Left, three),
+                ]),
+                [(false, false), (true, false), (false, false)],
+                "KQ-11.2 at {gap}"
+            );
+        }
+        for button in [Right, Middle] {
+            for gap in [100, 250] {
+                assert_eq!(
+                    presses(&[(0, 10., 102., button, four), (gap, 10., 102., button, four)]),
+                    [(false, false), (true, true)],
+                    "KQ-11.4, {button:?} at {gap}"
+                );
+            }
+        }
+        for gap in [100, 250] {
+            assert_eq!(
+                presses(&[
+                    (0, 10., 84., Right, three),
+                    (gap, 10., 127., Left, five),
+                    (2 * gap, 10., 127., Left, five),
+                ]),
+                [(false, false), (false, false), (true, true)],
+                "KQ-11.5 at {gap}"
+            );
+        }
+        assert_eq!(
+            presses(&[(0, 10., 84., Left, three), (200, 10., 84., Left, three)]),
+            [(false, false), (true, true)],
+            "KQ-11.6"
+        );
+        assert_eq!(
+            presses(&[
+                (0, 10., 84., Left, three),
+                (100, 10., 84., Right, three),
+                (200, 10., 84., Left, three),
+            ]),
+            [(false, false), (false, false), (false, false)],
+            "KQ-10.1"
+        );
+        assert_eq!(
+            presses(&[(0, 10., 84., Left, three), (200, 14., 88., Left, three)]),
+            [(false, false), (true, true)],
+            "KQ-10.5, (4, 4)"
+        );
+        assert_eq!(
+            presses(&[(0, 10., 84., Left, three), (200, 10., 90., Left, three)]),
+            [(false, false), (false, false)],
+            "KQ-10.5, (0, 6)"
+        );
+        assert_eq!(
+            presses(&[(0, 10., 84., Left, three), (400, 10., 84., Left, three)]),
+            [(false, false), (false, false)],
+            "K500, at the interval"
+        );
+        assert_eq!(
+            presses(&[
+                (0, 10., 84., Left, three),
+                (100, 10., 84., Left, None),
+                (200, 10., 84., Left, three),
+            ]),
+            [(false, false), (true, false), (false, false)],
+            "a press on no item between"
+        );
+        let seen = PressSeen::new(
+            std::time::Instant::now(),
+            gpui::point(gpui::px(0.), gpui::px(0.)),
+            Left,
+            Some(PressSeen::new(
+                std::time::Instant::now(),
+                gpui::point(gpui::px(0.), gpui::px(0.)),
+                Left,
+                None,
+                None,
+            )),
+            None,
+        );
+        assert!(!seen.paired(), "no interval stated, no pair");
     }
 }

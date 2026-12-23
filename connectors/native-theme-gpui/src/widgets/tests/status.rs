@@ -1257,9 +1257,12 @@ fn a_focused_sidebars_current_item_is_framed(cx: &mut TestAppContext) {
 /// within the interval are three presses, no double click (probe Q10,
 /// KQ-10.1), each telling the handler; a press on no item between two
 /// left presses on an item makes them no double click; a press on no item
-/// gives the sidebar the focus and chooses nothing (KQ-10.2, KQ-10.3); and
-/// Control with a double click on the chosen current item turns it over
-/// once, left current and unselected (S2; K446).
+/// gives the sidebar the focus and chooses nothing (KQ-10.2, KQ-10.3); a
+/// press near the end of one item, then two on the next item 2 px from it,
+/// are three presses, the third a first press (probe Q11, KQ-11.1); two
+/// right presses are a double click, the second telling nothing (KQ-11.4);
+/// and Control with a double click on the chosen current item turns it
+/// over once, left current and unselected (S2; K446; KQ-11.6).
 #[gpui::test]
 fn a_sidebars_presses_pair_as_kdes_page_list(cx: &mut TestAppContext) {
     use gpui::MouseButton::{Left, Right};
@@ -1325,6 +1328,37 @@ fn a_sidebars_presses_pair_as_kdes_page_list(cx: &mut TestAppContext) {
         "a press on no item gives the focus"
     );
     assert_eq!(chosen.borrow().len(), 7, "and chooses nothing");
+    let (above, below) = (bounds(cx, ITEMS[0]), bounds(cx, ITEMS[1]));
+    let (end, start) = (
+        point(one.x, above.bottom() - px(1.)),
+        point(one.x, below.top() + px(1.)),
+    );
+    assert!(
+        f32::from(start.y - end.y) <= 5.0,
+        "precondition: {end:?} and {start:?} near"
+    );
+    press(cx, end, Left, none);
+    for _ in 0..2 {
+        tick(cx, 100);
+        press(cx, start, Left, none);
+    }
+    assert_eq!(
+        chosen.borrow()[7..],
+        [0, 1, 1],
+        "a near pair across two items, then a third: no double click (KQ-11.1)"
+    );
+    settle(cx);
+    press(cx, two, Right, none);
+    tick(cx, 100);
+    press(cx, two, Right, none);
+    assert_eq!(
+        chosen.borrow()[10..],
+        [2],
+        "two right presses: a double click (KQ-11.4)"
+    );
+    settle(cx);
+    press(cx, one, Left, none);
+    settle(cx);
     let colour: gpui::Hsla = gpui::rgba(0x23262aff).into();
     let frames = |cx: &mut VisualTestContext| {
         let side = bounds(cx, "side");
@@ -1357,7 +1391,7 @@ fn a_sidebars_presses_pair_as_kdes_page_list(cx: &mut TestAppContext) {
         [want],
         "Control and a double click turn it over once"
     );
-    assert_eq!(chosen.borrow().len(), 7, "telling nothing");
+    assert_eq!(chosen.borrow().len(), 12, "telling nothing");
 }
 
 /// K360: on the current item Control left unselected, Enter activates it

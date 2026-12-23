@@ -471,12 +471,22 @@ pub struct TableMirror<S: TableSource> {
     laid: Cell<usize>,
     /// The wait a press on a row started ([`TableMirror::cell_pressed`]).
     wait: Option<Wait>,
-    /// The last press on a cell that was not the second of a double click,
-    /// with the count of presses ([`TableMirror::pressed`]) it came at.
-    last_press: Option<(super::current_item::PressSeen, u32)>,
-    /// How many presses the [`super::TablePlace`] holding the table saw, on
-    /// a cell or anywhere else in it, counted round.
-    presses: Cell<u32>,
+    /// The presses the [`super::TablePlace`] holding the table saw last
+    /// ([`TableMirror::pressed`]).
+    presses: Cell<Presses>,
+}
+
+/// The last two presses in a [`super::TablePlace`]'s room, on a cell or
+/// anywhere else in it, which tell a double click
+/// ([`super::current_item::PressSeen`]).
+#[derive(Clone, Copy, Default)]
+struct Presses {
+    /// The press before the last.
+    before: Option<super::current_item::PressSeen>,
+    /// The last press, on the cell that took it.
+    last: Option<super::current_item::PressSeen>,
+    /// Whether no cell took the last press yet.
+    untaken: bool,
 }
 
 /// The wait after a press on a row of a [`TableMirror`] table: the
@@ -512,8 +522,7 @@ impl<S: TableSource> TableMirror<S> {
             focused: false,
             laid: Cell::new(0),
             wait: None,
-            last_press: None,
-            presses: Cell::new(0),
+            presses: Cell::new(Presses::default()),
         }
     }
 
@@ -570,13 +579,25 @@ impl<S: TableSource> TableMirror<S> {
         out
     }
 
-    /// A press in the [`super::TablePlace`] holding the table
-    /// ([`super::CurrentItem::pressed`]), before a cell takes it: counted,
-    /// so a press on a cell after another press anywhere in the table makes
-    /// no double click ([`TableMirror::cell_pressed`]).
-    pub(super) fn pressed(&self) {
+    /// A press `event` in the [`super::TablePlace`] holding the table
+    /// ([`super::CurrentItem::pressed`]), before a cell takes it: it pairs
+    /// with the press before it anywhere in the table or not
+    /// ([`super::current_item::PressSeen::new`]), which then tells whether
+    /// a press on a cell makes a double click ([`TableMirror::cell_pressed`]).
+    pub(super) fn pressed(&self, event: &gpui::MouseDownEvent, cx: &App) {
         self.with_current(super::CurrentItem::pressed);
-        self.presses.set(self.presses.get().wrapping_add(1));
+        let last = self.presses.get().last;
+        self.presses.set(Presses {
+            before: last,
+            last: Some(super::current_item::PressSeen::new(
+                cx.background_executor().now(),
+                event.position,
+                event.button,
+                last,
+                Self::interval(cx),
+            )),
+            untaken: true,
+        });
     }
 
     /// Whether `at` lies on the strip component lays the body's vertical
@@ -891,20 +912,25 @@ impl<S: TableSource> TableMirror<S> {
     /// a column that opts out of selection (`Column::selectable`) keeps
     /// component's press, which selects nothing there.
     ///
-    /// A second press that makes a double click with the first
+    /// A press that makes a double click with the press before it
     /// ([`super::current_item::PressSeen::doubled`]: the same button on
     /// the same cell, less than the theme's double-click interval after the
-    /// first press, within 5 px of it along each axis, and no other press
-    /// in the table between, so left, right, left is no double click but
-    /// three presses, each starting the wait anew (probe Q10, KQ-10.1);
+    /// first press, within 5 px of it along each axis, the press before it
+    /// anywhere in the table, so left, right, left is no double click but
+    /// three presses, each starting the wait anew (probe Q10, KQ-10.1), and
+    /// the press after a pair a first press, where the pair lay on two rows
+    /// or its second on a disabled row too (probe Q11, KQ-11.1, KQ-11.2);
     /// gpui's own count where the theme states no interval) changes neither
-    /// the current cell nor the
-    /// selection, ends the wait with nothing scrolled and starts none, and
-    /// of the left button tells `TableEvent::DoubleClickedRow`, or
-    /// `TableEvent::DoubleClickedCell` in a table that selects cells, as
-    /// KDE's views do (probe Q6, K501: the part-shown row stays so; K504:
-    /// after a key moved the current row, the row the key left current); a
-    /// second press on another cell is a press on it (K502).
+    /// the current cell nor the selection and starts no wait, and tells
+    /// `TableEvent::DoubleClickedRow`, or `TableEvent::DoubleClickedCell` in
+    /// a table that selects cells, as KDE's views do (probe Q6, K501: the
+    /// part-shown row stays so; K504: after a key moved the current row,
+    /// the row the key left current); of the left button it ends the wait
+    /// with nothing scrolled, of the right or the middle it leaves the wait
+    /// the first press started (probe Q11, KQ-11.4). A second press on
+    /// another cell is a press on it (K502). A press on a disabled row
+    /// tells the application nothing: KDE's views tell a click on it at its
+    /// release (KQ-11.3), and `TableEvent` has no click.
     ///
     /// The press scrolls nothing: it starts the wait of one double-click
     /// interval and 100 ms ([`TableMirror::start_wait`]), a press during it
@@ -950,13 +976,15 @@ impl<S: TableSource> TableMirror<S> {
         let control = modifiers.secondary(cx);
         let left = press.button == MouseButton::Left;
         let mirror = table.delegate();
+        // The press the room took, on this cell: the first cell to take
+        // it, since a right press on a disabled row reaches the row and its
+        // cell.
+        let mut presses = mirror.presses.get();
+        if std::mem::replace(&mut presses.untaken, false) {
+            presses.last = presses.last.map(|seen| seen.on((row, col)));
+        }
+        mirror.presses.set(presses);
         if mirror.source.row_disabled(row, cx) {
-            // The press before it stays the one a next press pairs with
-            // (not measured; the showcase's List does the same).
-            let presses = mirror.presses.get();
-            if let Some((_, at)) = table.delegate_mut().last_press.as_mut() {
-                *at = presses;
-            }
             table.focus_handle(cx).focus(window, cx);
             return true;
         }
@@ -964,40 +992,29 @@ impl<S: TableSource> TableMirror<S> {
             return false;
         }
         let laid = mirror.column_at(col, cx);
-        let seen = super::current_item::PressSeen::new(
-            cx.background_executor().now(),
-            press.position,
-            press.button,
-            (row, col),
-        );
-        // The press before this one, where no other press came between:
-        // this one is counted already where a `TablePlace` counts them.
-        let presses = table.delegate().presses.get();
-        let before = table
-            .delegate_mut()
-            .last_press
-            .take()
-            .filter(|(_, at)| presses.wrapping_sub(*at) <= 1)
-            .map(|(press, _)| press);
         let double = match Self::interval(cx) {
-            Some(ms) => seen.doubled(before, ms),
+            Some(_) => presses
+                .last
+                .is_some_and(|seen| seen.doubled(presses.before)),
             None => press.click_count == 2,
         };
         table.focus_handle(cx).focus(window, cx);
         if double {
             // A double click changes neither the current cell nor the
-            // selection and ends the wait (probe Q6, K501, K504).
-            table.delegate_mut().wait = None;
+            // selection and tells the application, of every button; of the
+            // left it ends the wait (probe Q6, K501, K504), of the right
+            // and the middle it leaves the wait the first press started
+            // (probe Q11, KQ-11.4).
             if left {
-                cx.emit(if cells {
-                    TableEvent::DoubleClickedCell(row, laid)
-                } else {
-                    TableEvent::DoubleClickedRow(row)
-                });
+                table.delegate_mut().wait = None;
             }
+            cx.emit(if cells {
+                TableEvent::DoubleClickedCell(row, laid)
+            } else {
+                TableEvent::DoubleClickedRow(row)
+            });
             return true;
         }
-        table.delegate_mut().last_press = Some((seen, presses));
         let mirror = table.delegate();
         let count = mirror.source.columns_count(cx);
         let chosen = match table.selection() {

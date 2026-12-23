@@ -301,7 +301,7 @@ pub struct TablePlace {
 #[derive(Clone)]
 struct OnCurrent {
     key: OnKey,
-    pressed: Rc<dyn Fn(&mut App)>,
+    pressed: OnPress,
     /// The table drawn at a scale, its place painted
     /// ([`TableMirror::drawn_scrolled`]).
     drawn: OnDrawn,
@@ -321,6 +321,10 @@ type OnDrawn = Rc<dyn Fn(f32, &mut App)>;
 /// A key pressed in a [`TablePlace`]'s room, to its table: what the table
 /// made of it.
 type OnKey = Rc<dyn Fn(CurrentKey, &mut App) -> CurrentAct>;
+
+/// A press in a [`TablePlace`]'s room, to its table, before a cell takes
+/// it.
+type OnPress = Rc<dyn Fn(&MouseDownEvent, &mut App)>;
 
 /// A key pressed in a [`TablePlace`]'s room, taken where its table has the
 /// focus.
@@ -359,9 +363,9 @@ impl TablePlace {
                         .update(cx, |table, cx| TableMirror::key(table, key, cx))
                         .unwrap_or(CurrentAct::Nothing)
                 }),
-                pressed: Rc::new(move |cx: &mut App| {
-                    let _ = pressed.update(cx, |table, _| {
-                        table.delegate().pressed();
+                pressed: Rc::new(move |event: &MouseDownEvent, cx: &mut App| {
+                    let _ = pressed.update(cx, |table, cx| {
+                        table.delegate().pressed(event, cx);
                         // A press on a column's header in a table that
                         // selects rows alone gives the focus and nothing
                         // else (kde-more.md K274 (3), K276 (1)).
@@ -564,7 +568,7 @@ fn current_keys(room: gpui::Div, current: OnCurrent) -> gpui::Div {
         })
         .capture_any_mouse_down(move |event: &MouseDownEvent, window, cx| {
             pressed_held.set(event.modifiers);
-            pressed(cx);
+            pressed(event, cx);
             // A right press gives the focus as a left one (K293):
             // component's context menu stops it before gpui passes the
             // focus (`menu/context_menu.rs`, its `MouseDownEvent` listener).

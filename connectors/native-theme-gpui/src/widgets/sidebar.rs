@@ -455,11 +455,9 @@ struct Wait {
     end: Option<gpui::Task<()>>,
     /// The scroll offsets it last saw drawn.
     seen: super::ScrollSeen,
-    /// The last press on an item that was not the second of a double click.
+    /// The last press in the sidebar, on the item that took it.
     last: Option<super::current_item::PressSeen>,
-    /// The last press on an item where it was the press before the one
-    /// being taken ([`Wait::pressed`]); none where another press, on no
-    /// item, came between.
+    /// The press before the last.
     before: Option<super::current_item::PressSeen>,
     /// Whether the last press made a double click, whose click then
     /// chooses nothing and tells the application nothing again.
@@ -469,11 +467,24 @@ struct Wait {
 }
 
 impl Wait {
-    /// A press of any button anywhere in the sidebar, before an item takes
-    /// it: the press on an item before it is the one a press on an item
-    /// makes a double click with, and none is after this one.
-    fn pressed(&mut self) {
-        self.before = self.last.take();
+    /// A press `event` of any button anywhere in the sidebar, before an
+    /// item takes it ([`press_on_item`]): it pairs with the press before
+    /// it, on an item or not, or not
+    /// ([`super::current_item::PressSeen::new`]).
+    fn pressed(&mut self, event: &gpui::MouseDownEvent, cx: &App) {
+        use crate::ActiveNativeTheme as _;
+        let interval = cx
+            .native_theme()
+            .and_then(|theme| theme.resolved(cx))
+            .and_then(|r| r.timings.double_click_ms);
+        self.before = self.last;
+        self.last = Some(super::current_item::PressSeen::new(
+            cx.background_executor().now(),
+            event.position,
+            event.button,
+            self.before,
+            interval,
+        ));
         self.doubled = false;
     }
 }
@@ -486,12 +497,16 @@ impl Wait {
 /// unless a key the sidebar receives or a scroll ends the wait first; a
 /// second press anew, of another button too (probe Q10, KQ-10.1: left,
 /// right, left within the interval three presses, the scroll after the
-/// third). A second press that makes a double click with the first
-/// ([`super::current_item::PressSeen::doubled`], no other press in the
-/// sidebar between) ends the wait with nothing scrolled and starts none
-/// (K465, K501, measured in a list), and its click chooses nothing again:
+/// third). A press that makes a double click with the press before it
+/// ([`super::current_item::PressSeen::doubled`]: the press before it
+/// anywhere in the sidebar, the press after a pair a first press, probe
+/// Q11, KQ-11.1) starts no wait, and its click chooses nothing again:
 /// Control and a double click on the current item turn it over once, as
-/// KDE's views do (K446). None where the theme states no interval.
+/// KDE's views do (K446; KQ-11.6); of the left button it ends the wait
+/// with nothing scrolled (K465, K501, measured in a list), of the right or
+/// the middle it leaves the wait the first press started (KQ-11.4). The
+/// sidebar has no double-click handler to tell. None where the theme
+/// states no interval.
 fn press_on_item(
     (wait, scroll, places): (&gpui::Entity<Wait>, &ScrollHandle, &Places),
     ix: usize,
@@ -500,25 +515,23 @@ fn press_on_item(
     cx: &mut App,
 ) {
     use crate::ActiveNativeTheme as _;
-    let Some((interval, length)) = cx
+    let Some(length) = cx
         .native_theme()
         .and_then(|theme| theme.resolved(cx))
-        .and_then(|r| Some((r.timings.double_click_ms?, r.timings.row_reveal_wait_ms()?)))
+        .and_then(|r| r.timings.row_reveal_wait_ms())
     else {
         return;
     };
-    let seen = super::current_item::PressSeen::new(
-        cx.background_executor().now(),
-        event.position,
-        event.button,
-        (ix, 0),
-    );
-    let before = wait.update(cx, |wait, _| wait.before.take());
-    if seen.doubled(before, interval) {
-        wait.update(cx, |wait, _| {
+    let left = event.button == gpui::MouseButton::Left;
+    let double = wait.update(cx, |wait, _| {
+        wait.last = wait.last.map(|seen| seen.on((ix, 0)));
+        wait.doubled = wait.last.is_some_and(|seen| seen.doubled(wait.before));
+        if wait.doubled && left {
             wait.end = None;
-            wait.doubled = true;
-        });
+        }
+        wait.doubled
+    });
+    if double {
         return;
     }
     let at = super::ScrollSeen::at(Some(scroll.offset()));
@@ -540,7 +553,6 @@ fn press_on_item(
         });
     });
     wait.update(cx, |wait, _| {
-        wait.last = Some(seen);
         wait.end = Some(end);
         wait.seen = at;
     });
@@ -882,7 +894,9 @@ impl RenderOnce for Sidebar {
             // on the panel's edge, gives the sidebar the focus and changes
             // nothing else, as KDE's page list (probe Q10, KQ-10.2,
             // KQ-10.3; K467).
-            .capture_any_mouse_down(move |_, _, cx| pressed.update(cx, |wait, _| wait.pressed()))
+            .capture_any_mouse_down(move |event, _, cx| {
+                pressed.update(cx, |wait, cx| wait.pressed(event, cx))
+            })
             .flex()
             .flex_none()
             .h_full()
