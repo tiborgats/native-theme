@@ -6002,9 +6002,10 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       100 ms (KQ-6.4) are Qt's, stated by no theme; the wait comes from core's
       `UiTimings::row_reveal_wait_ms` (core round 29), the distance from the connector's constant until core
       round 30's accessor; both apply wherever `timings.double_click_ms` is stated, of the presets kde-breeze
-      alone. Probe Q8 found no KDE setting that changes the 5 px. Not measured: other platforms' distance and
-      wait. Crate: iced; size S; checked: probe Q6, probe Q8, review 31 S3. Run: the double-click distance
-      under changed KDE settings; release in the sorting: 0.8.3.
+      alone. None of the five kdeglobals keys probe Q8 tried changes the 5 px (KQ-8.2). Not measured: other
+      keys or files, moves along both axes, other platforms' distance and wait. Crate: iced; size S; checked:
+      probe Q6, probe Q8, review 31 S3, review 32 S2. Run: the double-click distance under other kdeglobals
+      keys and other files, moves along both axes, and on the other platforms; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: A list's, a table's and a drop-down's row taller than the view is
       scrolled to its bottom) iced `Reveal`: probe Q6 read only KDE's page list, which scrolls a row taller
       than its view to the row's top (KQ-6.7, KQ-6.8), as the side bar does; a `QListView`'s, a

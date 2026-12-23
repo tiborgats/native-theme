@@ -1475,8 +1475,9 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   is a press and starts the wait anew (KQ-6.3). The 5 px and the 100 ms
   past the interval are Qt's, which no theme states: every theme that
   states the interval gets them (the wait from
-  `UiTimings::row_reveal_wait_ms`), of the presets kde-breeze alone; no
-  KDE setting changes the 5 px (probe Q8). A key's press ends the
+  `UiTimings::row_reveal_wait_ms`), of the presets kde-breeze alone;
+  none of the five kdeglobals keys probe Q8 tried changes the 5 px
+  (KQ-8.2). A key's press ends the
   wait, its release does not (KG-4.1). Not measured: a second press on another
   cell of a table's row (the connector takes it for a press) and one with
   Control or Shift held; whether the 5 px count along each axis or as a
