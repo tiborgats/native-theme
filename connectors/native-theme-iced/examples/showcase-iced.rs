@@ -11613,6 +11613,11 @@ fn input_home_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Op
              input.field(NONE).min_size[1] inside input_padding; input.text(NONE)'s line \
              box (line_box) where unstated"
         }
+        "input.text(NONE).line_height" => {
+            "control_line: the field's line box, input.text(NONE).line_height where the theme \
+             states it, which no multiplier changes (line_box), grown to fill \
+             input.field(NONE).min_size[1] inside the padding"
+        }
         "typography.line_height_multiplier" => {
             "control_line: the field's line box, input.text(NONE)'s size by \
              typography.line_height_multiplier where it states no line height (line_box), \
@@ -12209,6 +12214,10 @@ fn text_area_route(home: &str) -> Option<String> {
         "text_area.text(NONE)" => {
             "TextEditor size, line height and font: text_area.text(NONE)'s size, line box \
              (line_box) and font"
+        }
+        "text_area.text(NONE).line_height" => {
+            "TextEditor::line_height: text_area.text(NONE).line_height where the theme states \
+             it, which no multiplier changes (line_box)"
         }
         "typography.line_height_multiplier" => {
             "TextEditor::line_height: text_area.text(NONE)'s size by \
