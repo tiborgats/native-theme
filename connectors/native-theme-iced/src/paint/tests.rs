@@ -435,7 +435,7 @@ fn two_trees_drawn_alternately_each_meet_s4() {
 
 /// What a [`Recorder`] was asked to fill, in order.
 #[derive(Default)]
-struct Recorder(Vec<(Quad, Background)>);
+pub(crate) struct Recorder(pub(crate) Vec<(Quad, Background)>);
 
 impl iced_core::Renderer for Recorder {
     fn start_layer(&mut self, _: Rectangle) {}
@@ -1724,12 +1724,63 @@ fn an_edge_pixel_under_a_line_mixes_by_area() {
     println!("the edge row within {worst:.3} steps of the area mix");
 }
 
+/// The ruling on the shadow under an inside line (2026-12-23, its item 1,
+/// test A): over an opaque fill an opaque inside line is laid as one shape
+/// with the fill, the box in the line over the fill, so the shadow's cell
+/// on the bottom edge's row of K1's shadow at 1.25 is the shadow's own
+/// alpha `a`: times `1 − c` it is the bare box's cell `a·(1 − c)` within
+/// one step off the corners, and on the whole row, the corner columns
+/// included, it is the cell under the same opaque fill with no line, whose
+/// open share `1 − c` gives `a` at every cover.
+#[test]
+fn an_opaque_fill_under_an_inside_line_takes_the_whole_shadow() {
+    let case = &kde_cases()[0];
+    let scale = 1.25;
+    let (row, c) = (62, 0.5_f32);
+    let base = part_of(case);
+    let bare = quads_of(&base, Some(scale));
+    let mut filled = base.clone();
+    filled.fill = Paint::Solid(ModelColor::new(0.9, 0.9, 0.9, 1.0));
+    filled.stated |= PartStated::FILL;
+    let alone = quads_of(&filled, Some(scale));
+    let mut lined = filled.clone();
+    lined.stroke = Stroke::uniform(1.0, ModelColor::new(0.2, 0.3, 0.4, 1.0));
+    lined.stated |= PartStated::STROKE;
+    let quads = quads_of(&lined, Some(scale));
+    let corner = (case.radius * f64::from(scale)).ceil() as i32 + 2;
+    let mut seen = 0;
+    for x in 0..150 {
+        let (Some(drawn), Some(fill_alone)) = (
+            cell_alpha(&quads, scale, (x, row)),
+            cell_alpha(&alone, scale, (x, row)),
+        ) else {
+            continue;
+        };
+        seen += 1;
+        let off = (drawn - fill_alone).abs() * 255.0;
+        assert!(off <= 1.0, "at ({x}, {row}): {drawn} against {fill_alone}");
+        if (13 + corner..137 - corner).contains(&x) {
+            let Some(shadow) = cell_alpha(&bare, scale, (x, row)) else {
+                panic!("no shadow at ({x}, {row})")
+            };
+            let off = (drawn * (1.0 - c) - shadow).abs() * 255.0;
+            assert!(off <= 1.0, "at ({x}, {row}): {drawn} against {shadow}");
+        }
+    }
+    assert!(seen > 100, "the row's cells: {seen}");
+}
+
 /// Under a translucent line too, and an opaque one, an outer shadow darkens
 /// of an edge pixel only the share outside the box, wherever the fill ends:
 /// the row halved by a card's bottom edge at 1.25 is darker with the card's
 /// shadow than without by what the shadow alone, under no part, darkens it,
-/// or, under an inside line of 0.8 and more, as much as the fill and the
-/// line leave open of an opaque cell.
+/// within 2 steps at every alignment and alpha, an inside line over the
+/// card's opaque fill too (the ruling on the shadow under an inside line,
+/// 2026-12-23, test A). Under an opaque inside line over the card's fill at
+/// alpha 0.5 (test B, the written trial of what stays iced's) the row holds
+/// as much as the fill and the line leave open of an opaque cell,
+/// `(1 − 0.5·0.5)(1 − 0.5)` = 0.375 of it, within 2 steps; its miss from
+/// the area mix is printed.
 #[test]
 fn a_shadow_ends_with_the_box_under_a_translucent_line() {
     use native_theme::{Preset, ThemeContext};
@@ -1754,6 +1805,18 @@ fn a_shadow_ends_with_the_box_under_a_translucent_line() {
     // the black one, is the most of it.
     let layers = card.shadows.iter().flat_map(|layers| layers.iter());
     let ink = layers.fold(0.0_f32, |red, layer| red.max(layer.color.r * 255.0));
+    // The same part with its shadows clear, drawn as with them: a part
+    // with an outer shadow is drawn its own way under an inside line.
+    let clear: Option<std::sync::Arc<[_]>> = card.shadows.as_ref().map(|layers| {
+        layers
+            .iter()
+            .map(|layer| {
+                let mut layer = *layer;
+                layer.color.a = 0.0;
+                layer
+            })
+            .collect()
+    });
     let mut misses = Vec::new();
     for align in [
         StrokeAlign::Inside,
@@ -1765,12 +1828,8 @@ fn a_shadow_ends_with_the_box_under_a_translucent_line() {
             let line = ModelColor::new(0.0, 0.0, 0.0, alpha);
             part.stroke = Stroke::uniform_aligned(1.0, line, align);
             let with = row(&part);
-            part.shadows = None;
-            let over_fill = 1.0 - alpha * 0.5;
-            let open = match align {
-                StrokeAlign::Inside => over_fill * 0.5,
-                _ => over_fill,
-            };
+            part.shadows = clear.clone();
+            let open = 1.0 - alpha * 0.5;
             let miss = with - row(&part) - shadow.max((ink - 255.0) * open);
             if miss.abs() > 2.0 {
                 misses.push(format!("{align:?} at {alpha}: {miss} steps"));
@@ -1778,6 +1837,32 @@ fn a_shadow_ends_with_the_box_under_a_translucent_line() {
         }
     }
     assert!(misses.is_empty(), "{misses:#?}");
+
+    let fill = match card.fill {
+        Paint::Solid(color) => Some(color),
+        _ => None,
+    };
+    assert!(fill.is_some(), "the card's fill is one colour");
+    if let Some(fill) = fill {
+        let mut part = card.clone();
+        part.fill = Paint::Solid(ModelColor::new(fill.r, fill.g, fill.b, 0.5));
+        let black = ModelColor::new(0.0, 0.0, 0.0, 1.0);
+        part.stroke = Stroke::uniform_aligned(1.0, black, StrokeAlign::Inside);
+        let with = row(&part);
+        part.shadows = clear.clone();
+        let darker = with - row(&part);
+        let open = (1.0 - 0.5 * 0.5) * (1.0 - 0.5);
+        let capped = shadow.max((ink - 255.0) * open);
+        assert!(
+            (darker - capped).abs() <= 2.0,
+            "a fill of 0.5: {darker} steps, not the capped {capped}"
+        );
+        println!(
+            "under an opaque inside line over a fill of 0.5 the edge row misses the area mix \
+             by {} steps",
+            darker - shadow
+        );
+    }
 }
 
 /// A uniform stroke on a fill, opaque or translucent, is a fill that ends
@@ -1816,27 +1901,39 @@ fn a_fill_is_a_shape_of_its_own_under_its_outline() {
 }
 
 /// A style function's answer holds the fill in its line's colour already:
-/// a translucent line lies on no fill, which ends at its inner edge, and an
-/// opaque one on the whole fill.
+/// a translucent line lies on no fill, which ends at its inner edge at
+/// every alignment, and under an opaque one, the line as stated, the fill
+/// ends where the theme's alignment says: under the whole line at
+/// `Inside`, at its centre line at `Center`, at its inner edge at
+/// `Outside`.
 #[test]
 fn a_styles_translucent_line_lies_on_no_fill() {
     let fill = Color::from_rgb(0.9, 0.9, 0.9);
     let edge = Rectangle::new(Point::new(10.0, 10.0), Size::new(100.0, 40.0));
-    for (alpha, inset) in [(1.0, 0.0), (0.25, 1.0)] {
-        let border = Border {
-            color: Color::from_rgba(0.2, 0.3, 0.4, alpha),
-            width: 1.0,
-            radius: Radius::from(3.0),
+    for align in [LineAlign::Inside, LineAlign::Center, LineAlign::Outside] {
+        let opaque = match align {
+            LineAlign::Inside => 0.0,
+            LineAlign::Center => 0.5,
+            LineAlign::Outside => 1.0,
         };
-        let mut recorder = Recorder::default();
-        let look = Look::of_style(Some(Background::Color(fill)), border, Arc::from([]));
-        paint_part(&mut recorder, edge, &look);
-        let [(body, _), (outline, _)] = recorder.0.as_slice() else {
-            panic!("two quads: {:?}", recorder.0)
-        };
-        assert_eq!(body.bounds, grown(edge, [-inset; 4]), "alpha {alpha}");
-        assert_eq!(outline.bounds, edge);
-        assert_eq!(outline.border, border);
+        for (alpha, inset) in [(1.0, opaque), (0.25, 1.0)] {
+            let border = Border {
+                color: Color::from_rgba(0.2, 0.3, 0.4, alpha),
+                width: 1.0,
+                radius: Radius::from(3.0),
+            };
+            let mut recorder = Recorder::default();
+            let look = Look::of_style(Some(Background::Color(fill)), border, Arc::from([]), align);
+            paint_part(&mut recorder, edge, &look);
+            let [(body, _), (outline, _)] = recorder.0.as_slice() else {
+                panic!("two quads: {:?}", recorder.0)
+            };
+            let at = format!("{align:?}, alpha {alpha}");
+            assert_eq!(body.bounds, grown(edge, [-inset; 4]), "{at}");
+            assert_eq!(body.border.radius, Radius::from(3.0 - inset), "{at}");
+            assert_eq!(outline.bounds, edge);
+            assert_eq!(outline.border, border);
+        }
     }
 }
 

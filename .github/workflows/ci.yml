@@ -269,6 +269,22 @@ jobs:
       # Every crate's library with no default features, each feature alone and
       # all features; scripts/check_release.sh runs the same script.
       - run: bash scripts/check_features.sh
+      # The jobs' checks, lints, tests and docs build with debug assertions on,
+      # so code that compiles only with them passes them all. Every workspace
+      # crate and the showcases with the default features, the gpui connector
+      # on GPUI Fast and the iced showcase with iced_aw, as
+      # scripts/check_release.sh checks them; here, as this job already has
+      # every crate's dependencies and system packages.
+      # `!cancelled()`: a feature combination's failure does not hide these.
+      - name: Release check (workspace, examples)
+        if: ${{ !cancelled() }}
+        run: cargo check --release --workspace --lib --bins --examples
+      - name: Release check (gpui connector, gpui-fast, examples)
+        if: ${{ !cancelled() }}
+        run: cargo check --release -p native-theme-gpui --lib --examples --features gpui-fast
+      - name: Release check (iced connector, iced_aw, examples)
+        if: ${{ !cancelled() }}
+        run: cargo check --release -p native-theme-iced --examples --features iced_aw
 
   # A lint can fire at an MSRV and not on stable (native-theme without its
   # Linux readers once warned of an unused binding at 1.95.0 alone), so the

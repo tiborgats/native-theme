@@ -21,7 +21,7 @@ use crate::focus_ring::{Focus, RingLook, key_or_pointer};
 use crate::opacity::ink;
 use crate::paint::{Look, paint_part};
 use crate::toolkit::styles::SegmentPosition;
-use crate::{Mapped, RingHomes, part_ring_look, text_color_of};
+use crate::{LineAlign, Mapped, RingHomes, part_ring_look, text_color_of};
 
 /// A style function of a segment drawn as today's control draws it.
 type SegmentStyle<'a> = Box<dyn Fn(&Theme, Status) -> button::Style + 'a>;
@@ -344,11 +344,14 @@ pub struct Segmented<'a, Message, Renderer> {
 }
 
 /// The style functions of today's control: the track and the separators,
-/// enabled and disabled, and each segment's.
+/// enabled and disabled, and each segment's, with where the line of each
+/// segment's part lies at rest, hovered, pressed and disabled
+/// ([`super::button::line_align_of`]).
 struct Today<'a> {
     track: [BoxStyle<'a>; 2],
     separator: [BoxStyle<'a>; 2],
     segments: Vec<SegmentStyle<'a>>,
+    aligns: Vec<[LineAlign; 4]>,
 }
 
 impl<'a, Message, Renderer> Segmented<'a, Message, Renderer>
@@ -386,6 +389,34 @@ where
                         .map(|style| Box::new(style) as SegmentStyle<'a>)
                 })
                 .collect::<Mapped<Vec<_>>>()?;
+            let aligns = (0..count)
+                .map(|i| {
+                    let chosen = if i == selected {
+                        WidgetState::SELECTED
+                    } else {
+                        WidgetState::NONE
+                    };
+                    let physical = if look.rtl {
+                        count.saturating_sub(1).saturating_sub(i)
+                    } else {
+                        i
+                    };
+                    let position = position_of(physical, count);
+                    let align = |flags: WidgetState| {
+                        let query = StyleQuery::new(flags | chosen).position(position);
+                        super::button::line_align_of(
+                            &r.segmented_control.segment(query),
+                            "segmented_control.segment(..)",
+                        )
+                    };
+                    Ok([
+                        align(WidgetState::NONE)?,
+                        align(WidgetState::HOVER)?,
+                        align(WidgetState::PRESSED)?,
+                        align(WidgetState::DISABLED)?,
+                    ])
+                })
+                .collect::<Mapped<Vec<_>>>()?;
             Some(Today {
                 track: [
                     boxed(crate::styles::segmented_control(r, false)?),
@@ -396,6 +427,7 @@ where
                     boxed(crate::styles::segment_separator(r, true)?),
                 ],
                 segments,
+                aligns,
             })
         } else {
             None
@@ -907,7 +939,19 @@ where
                         continue;
                     };
                     let drawn = segment(theme, status);
-                    let look = Look::of_style(drawn.background, drawn.border, Arc::from([]));
+                    let at = match status {
+                        Status::Active => 0,
+                        Status::Hovered => 1,
+                        Status::Pressed => 2,
+                        Status::Disabled => 3,
+                    };
+                    let align = (today
+                        .aligns
+                        .get(i)
+                        .and_then(|aligns| aligns.get(at))
+                        .copied())
+                    .unwrap_or(LineAlign::Inside);
+                    let look = Look::of_style(drawn.background, drawn.border, Arc::from([]), align);
                     if let Some(r) = radii.get_mut(i) {
                         *r = look.radii();
                     }
