@@ -5975,6 +5975,13 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       the ruling on the probes P1 to P8 (§2.1, §5), probes Q1 and Q6. Run: a second press on another cell of
       a table's row, with Control or Shift, after a move across y, and two taps of a finger; release in the
       sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: A list's, a table's and a drop-down's row taller than the view is
+      scrolled to its bottom) iced `Reveal`: probe Q6 read only KDE's page list, which scrolls a row taller
+      than its view to the row's top (KQ-6.7, KQ-6.8), as the side bar does; a `QListView`'s, a
+      `QTableView`'s and a combo box's popup's taller row was not read, and the connector keeps scrolling
+      them by the least, a taller row to its bottom. Crate: iced; size S; checked: probe Q6, review 31 S2.
+      Run: a list, a table and a combo box's popup each with a row taller than the view, the row made
+      current by a key from above and from below, light, scale 1; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: Below scale 1 a selected row's edge device row is the selected
       fill) iced README, Limits, Below scale 1: KDE's table at 0.75 and 0.6 fills the device row holding the
       edge between two rows wholly with the row holding its centre (KQ-6.9), as the connector now does, but

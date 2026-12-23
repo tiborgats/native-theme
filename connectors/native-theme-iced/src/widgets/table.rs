@@ -2249,6 +2249,7 @@ where
                 let mut reveal = Reveal {
                     top,
                     bottom,
+                    to_top: false,
                     done: false,
                 };
                 self.area

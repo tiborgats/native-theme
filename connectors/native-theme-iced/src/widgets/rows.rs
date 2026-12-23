@@ -1857,6 +1857,7 @@ where
                 let mut reveal = Reveal {
                     top,
                     bottom,
+                    to_top: self.look.keys == Keys::SideBar,
                     done: false,
                 };
                 self.area
