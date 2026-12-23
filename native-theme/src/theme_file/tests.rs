@@ -7,7 +7,7 @@ use crate::geometry::{
 };
 use crate::layout::{
     DialogButtonAlign, DialogButtonRole, DialogDefaultButton, DialogPlacement, LabelSide,
-    MenuCheckStyle, TitleAlign,
+    MenuCheckStyle, PopupPlacement, TitleAlign,
 };
 use crate::marks::MarkShape;
 use crate::motion::{Timing, TooltipCharTime, Transition};
@@ -1434,6 +1434,21 @@ item_label.weight = 400
 item_label.centre_baseline = 3.5
 item_label.line_gap = -1.0
 "##;
+
+/// `layout.popup_placement` read from a theme file over a base that states none.
+#[test]
+fn a_theme_file_states_the_popup_placement() -> TestResult {
+    let file =
+        "name = \"popups\"\nbase = \"adwaita\"\n\n[layout]\npopup_placement = \"global_rounded\"\n";
+    let resolved = Theme::from_toml(file)?.resolve_current();
+    assert_eq!(
+        resolved.layout.popup_placement,
+        Some(PopupPlacement::GlobalRounded)
+    );
+    let base = Theme::preset(Preset::Adwaita).resolve_current();
+    assert_eq!(base.layout.popup_placement, None);
+    Ok(())
+}
 
 #[test]
 fn every_new_key_reads_and_applies() -> TestResult {

@@ -42,6 +42,32 @@ pub struct LayoutMetrics {
     pub cursor_size_px: Option<f32>,
     /// The pointer cursor theme.
     pub cursor_theme: Option<Arc<str>>,
+    /// How a popup's position (a menu's, a combo box's list) is turned into
+    /// device pixels; `None` where no source states it.
+    pub popup_placement: Option<PopupPlacement>,
+}
+
+/// How a popup's position is turned into device pixels at a fractional
+/// scale, where rounding the whole position and rounding the offset from its
+/// window land one pixel apart.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum PopupPlacement {
+    /// The popup's device position is its position on the screen in logical
+    /// pixels `g`, times the scale `s`, rounded on each axis to the nearest
+    /// pixel, halves up: `floor(s × g + 0.5)`, not the window's device
+    /// position plus its rounded offset from the window. Inside its window
+    /// it stands at that less the window's device position `W`:
+    /// `floor(s × g + 0.5) − W` (kde-more.md K558, Qt on X11, 24 of 24
+    /// popups at scales 0.75 and 1.25, the other rule missing 12 of 12 where
+    /// the two differ; K559, Qt on Wayland under KWin, the window's device
+    /// position itself `floor(s × w + 0.5)`).
+    GlobalRounded,
 }
 
 /// Whether a dialog's accepting button stands before or after its rejecting

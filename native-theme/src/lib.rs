@@ -297,7 +297,8 @@ pub use geometry::{
 pub use icons::{IconSizes, IconThemeSpec};
 pub use layout::{
     ArrowSide, DialogButtonAlign, DialogButtonOrder, DialogButtonRole, DialogDefaultButton,
-    DialogPlacement, LabelSide, LayoutMetrics, MenuCheckStyle, TabIndicatorSide, TitleAlign,
+    DialogPlacement, LabelSide, LayoutMetrics, MenuCheckStyle, PopupPlacement, TabIndicatorSide,
+    TitleAlign,
 };
 pub use marks::{MarkShape, Marks};
 pub use motion::{

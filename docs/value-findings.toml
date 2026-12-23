@@ -21874,3 +21874,23 @@ scheme = "dark"
 at = "scrollbar.thumb(HOVER).corners"
 value = 4.5005
 source = "kde-more.md K215, K199; probe FP2 (kde-measure/batch/frame-pen2-rows.md, row 6, scales 1 and 0.75): the 1.001 pen on a path 0.5005 inside the 8 px handle, its corners quarter ellipses of 3.4995 across the bar and 4.0 along it, at rest, hovered and with the pointer on the groove: one radius of 4.0 on the path, cut across to half the path's 6.999 as drawRoundedRect cuts it (probe H4 (a)), so the corners 4.0 and the unstated inset 0.5005 (0.8.3 core round 39)"
+
+# kde-more.md K558, K559: a popup's device position (0.8.3 core round 41)
+
+[[entry]]
+row = "KDE K558"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "layout.popup_placement"
+value = "global_rounded"
+source = "kde-more.md K558 (probe Q13, X11, scales 0.75 and 1.25: the popup's device position floor(s × g + 0.5) fits 24 of 24 popups, the window's device position plus the rounded offset misses 12 of 12 where the two differ) and K559 (Wayland under KWin: the popup's device origin r(s × p), the window's r(s × w))"
+
+[[entry]]
+row = "KDE K558"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "layout.popup_placement"
+value = "global_rounded"
+source = "kde-more.md K558 (probe Q13, X11, scales 0.75 and 1.25: the popup's device position floor(s × g + 0.5) fits 24 of 24 popups, the window's device position plus the rounded offset misses 12 of 12 where the two differ) and K559 (Wayland under KWin: the popup's device origin r(s × p), the window's r(s × w)); measured in the light scheme, the dark one not run"

@@ -9743,6 +9743,11 @@ fn the_small_fields_are_kde_s() {
         assert_eq!(theme.layout.scroll_edge_fade, Some(false));
         assert_eq!(theme.layout.scroll_chaining, Some(true));
         assert_eq!(theme.layout.overscroll, Some(false));
+        // kde-more.md K558, K559: a popup at its global position rounded on the device grid.
+        assert_eq!(
+            theme.layout.popup_placement,
+            Some(crate::layout::PopupPlacement::GlobalRounded)
+        );
         assert_eq!(theme.progress_bar.indeterminate_period_ms, Some(800));
         let stripes = theme.progress_bar.indeterminate_stripes;
         assert_eq!(stripes.map(|s| s.width), Some(14.0));

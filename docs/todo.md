@@ -2417,6 +2417,20 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       neighbours (2026-12-09)*). Left: what GNOME, Windows and macOS do, by a reading or a recording per platform;
       their presets' `tooltip.glides` follows. iOS and Material are 0.8.5's.
 
+### Model: a popup's device position (2026-12-24)
+
+- [ ] [measure 0.8.4] (KDE K558) The other desktops' popup placement at a fractional scale
+      (`layout.popup_placement`, `PopupPlacement`). KDE's is built: Qt lays a popup at its global logical position
+      times the scale, rounded halves up (K558 on X11, K559 on Wayland under KWin), `GlobalRounded` in
+      `presets/kde.rs` (core round 41). Left: how GTK 4 (X11 and Wayland), WinUI and AppKit turn a popup's
+      position into device pixels beside a window at a fractional device position, as probe Q13 placed them;
+      their presets' `layout.popup_placement` follows, `None` until then. Crate: native-theme; size S; checked:
+      kde-more.md K558, K559, the test `a_patch_states_the_popup_placement`; release in the sorting: 0.8.4.
+- [ ] [measure 0.8.5] (KDE K558) iOS's and Material's popup placement at a fractional scale, as the 0.8.4 entry
+      above for the desktops: UIKit's and Compose's popups beside a window or view at a fractional device
+      position; `ios-13`'s and `material`'s `layout.popup_placement` follows, `None` until then. Crate:
+      native-theme; size S; checked: kde-more.md K558, K559; release in the sorting: 0.8.5.
+
 ### KDE: the batch measurement's rows the core still builds (2026-12-23)
 
 Rows of `docs/todo_v0.8.3_correct-values-facts/kde-more.md` whose verdict says "decided, not built yet", each
@@ -5927,15 +5941,18 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       halvings put the line in two places; the descent under hinting medium or full at scale 1, and
       the descent's bound under a fallback face; a pen left of the window's edge; the light scheme,
       disabled labels, other faces than QU's seven, other controls than push buttons and check boxes;
-      the seven faces' descent and ascent units fitted to QU's figures, not read from the installed
-      files (QU recorded no `head` checksum, so no skip-if-not-measured replay of a system face through
-      `qt_mnemonic_line` and `qt_line_ascent`), and `hhea`'s pair met by no QU face. Crate:
+      `hhea`'s pair met by no QU face (read only on the repository's Fira Mono with its OS/2 table cut).
+      The seven faces' tables are read from the files QU measured (probe Q23 identified them) in the
+      replay of all 10160 lines through `qt_mnemonic_line` and `qt_line_ascent`, skipped where the
+      system's face is not that file. Crate:
       native-theme; size S; checked: kde-more.md K667 to K674, the tests `qu_s_lines_are_the_rule_s`,
-      `qu_s_baselines_lie_an_ascent_below_the_top` and `the_face_s_tables_are_read_as_qt_reads_them`;
+      `qu_s_baselines_lie_an_ascent_below_the_top`, `the_face_s_tables_are_read_as_qt_reads_them`,
+      `qu_s_lines_are_drawn_from_the_system_s_faces` and
+      `fira_mono_s_tables_are_read_as_qt_reads_them_through_the_public_functions`;
       Run: QU's `sweep` at scale 1.25 with the pen x on a half pixel at 40 pt and more, its `kern` case
       with a centred push button, a title whose last letter kerns at its right edge and a mark whose
       pieces sum to less, faces with an odd thickness, with embedded bitmaps and with only `hhea`'s
-      pair, `hintstyle` medium and full, each face's `head` checksum and revision recorded; release in
+      pair, `hintstyle` medium and full; release in
       the sorting: 0.8.3.
 ### Limits: Comments of the readers, watchers and icon code
 
