@@ -3968,11 +3968,15 @@ const CARD_PADDING_HORIZONTAL: f32 = 7.0;
 // v6.31.0; units.cpp:39; DefaultCardBackground.qml:65)
 const CARD_PADDING_VERTICAL: f32 = 7.0;
 
-/// An expander header's least height.
-// `expander.header_height`: kde.md D24, U86: the check box's size 20, its contents grown by
-// `CheckBox_FocusMarginWidth` 2 above and below (kcollapsiblegroupbox.cpp:313 at v6.31.0;
-// breezestyle.cpp:3310, :3313; breezemetrics.h:87-88 at breeze v6.8.2)
-const EXPANDER_HEADER_MIN_HEIGHT: f32 = 20.0;
+/// An expander header's least height: its height at a text scale of 1, by the row rule the
+/// connectors share (the stated height there, the taller of it and the title's line with its
+/// padding above).
+// `expander.header_height`: kde.md D24, U86: the check box's size 20 at least, its contents grown
+// by `CheckBox_FocusMarginWidth` 2 above and below, 22 at the default font
+// (kcollapsiblegroupbox.cpp:313 at v6.31.0; breezestyle.cpp:3310, :3313; breezemetrics.h:87-88 at
+// breeze v6.8.2); kde-more.md K201, measured: the header 22 high with the default font's title
+// (line 18) in light, dark and the test scheme
+const EXPANDER_HEADER_MIN_HEIGHT: f32 = 22.0;
 
 /// An expander header's padding above and below.
 // `expander.header` padding: kde.md D24: `CheckBox_FocusMarginWidth` 2 (breezestyle.cpp:3310,

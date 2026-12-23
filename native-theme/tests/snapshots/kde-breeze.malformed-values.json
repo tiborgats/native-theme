@@ -6213,7 +6213,7 @@
         },
         "min_size": [
           "none",
-          20.0
+          22.0
         ],
         "focus": {
           "kind": "underline",

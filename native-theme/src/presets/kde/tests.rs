@@ -12652,6 +12652,18 @@ fn a_focused_check_box_underlines_its_label() -> TestResult {
     Ok(())
 }
 
+/// kde-more.md K201: the expander header is 22 high with the default font's title (kde.md D24:
+/// its line 18 and 2 above and below, at least the check box's 20), the height the connectors'
+/// row rule lays at a text scale of 1; the padding is the 2.
+#[test]
+fn an_expander_header_is_22_high_at_the_default_font() {
+    for theme in both_schemes() {
+        let header = theme.expander.header(WidgetState::NONE);
+        assert_eq!(header.min_size, [None, Some(22.0)]);
+        assert_eq!((header.padding.top, header.padding.bottom), (2.0, 2.0));
+    }
+}
+
 /// kde-more.md K201: a key-focused expander header draws a 1 px line in DecorationFocus under its
 /// title, 2 below the title's box, for the keyboard's focus alone, and no ring; the same in every
 /// state of the header.
