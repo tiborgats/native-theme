@@ -310,8 +310,11 @@ impl CurrentItem {
     /// enabled row after the removed ones is current in the same column
     /// and is to be selected ([`CurrentAct::Select`]), and where no row
     /// follows the new last row, as KDE's view does (kde-more.md K275 (7),
-    /// K277). Not measured: several rows removed at once, which these rules
-    /// are applied to; where every row after them is disabled, the nearest
+    /// K277), and shown by the least whole rows that show it whole at the
+    /// place it held before the removal, which KDE's views scroll to (K277
+    /// (M5); [`super::TableMirror::rows_removed`] does it for its table).
+    /// Not measured: several rows removed at once, which these rules are
+    /// applied to; where every row after them is disabled, the nearest
     /// enabled row before them is taken; with none enabled none is current.
     pub fn removed_skipping(
         &mut self,

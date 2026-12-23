@@ -580,9 +580,10 @@ impl<S: TableSource> TableMirror<S> {
     /// moves it; a selected row removed is selected no more. The current
     /// cell's own row removed, the first enabled row after them, where none
     /// follows the new last row, is current in the same column, selected
-    /// and scrolled into view as far as needed (kde-more.md K275 (7),
-    /// K277 (M5); [`super::CurrentItem::removed_skipping`]). Not measured:
-    /// several rows removed at once, which the same rules are applied to.
+    /// and shown whole at the place it held before the removal
+    /// ([`TableMirror::reveal_moved`]; kde-more.md K275 (7), K277 (M5);
+    /// [`super::CurrentItem::removed_skipping`]). Not measured: several
+    /// rows removed at once, which the same rules are applied to.
     pub fn rows_removed(
         table: &mut TableState<Self>,
         row: usize,
@@ -604,14 +605,40 @@ impl<S: TableSource> TableMirror<S> {
             }
         };
         match act {
-            CurrentAct::Select(row, col) => {
+            CurrentAct::Select(now, col) => {
                 let mirror = table.delegate();
                 mirror
                     .followed
                     .set(Self::moved(mirror.followed.get(), moved));
-                Self::select(table, row, col, cx);
+                let was = if now >= row {
+                    now.saturating_add(count)
+                } else {
+                    now
+                };
+                Self::choose(table, now, col, cx);
+                Self::reveal_moved(table, (now, was), cx);
             }
             _ => Self::move_selection(table, moved, cx),
+        }
+    }
+
+    /// Scrolls `table`'s body for the row now at `now`, at `was` before
+    /// rows were removed, in the same update: the least whole rows that
+    /// show it whole at the place it held, the body as last laid out, as
+    /// KDE's views scroll (kde-more.md K277 (M5), K275 (7): with 5.72 rows
+    /// in view, from row 1 on top, the current row 5 removed, the old row
+    /// 6 is shown by a scroll to row 2, the old row 7, the old row 6
+    /// disabled, by one to row 3); none where it was in view whole. Not
+    /// measured, and the crate's own: a row that was above the view is
+    /// scrolled to the top at its new place.
+    fn reveal_moved(
+        table: &mut TableState<Self>,
+        (now, was): (usize, usize),
+        cx: &mut TableCx<'_, S>,
+    ) {
+        match Self::in_view(table, cx) {
+            Some(view) if was >= view.first => Self::reveal(table, was, cx),
+            _ => Self::reveal(table, now, cx),
         }
     }
 
@@ -650,6 +677,13 @@ impl<S: TableSource> TableMirror<S> {
     /// where the table selects rows, and scrolls it into view
     /// ([`TableMirror::reveal`]).
     fn select(table: &mut TableState<Self>, row: usize, col: usize, cx: &mut TableCx<'_, S>) {
+        Self::choose(table, row, col, cx);
+        Self::reveal(table, row, cx);
+    }
+
+    /// Selects the cell at `row` and `col` (the application's), or its row
+    /// where the table selects rows, and scrolls its column into view.
+    fn choose(table: &mut TableState<Self>, row: usize, col: usize, cx: &mut TableCx<'_, S>) {
         let laid = table.delegate().column_at(col, cx);
         if table.cell_selectable {
             table.set_selected_cell(row, laid, cx);
@@ -657,7 +691,6 @@ impl<S: TableSource> TableMirror<S> {
             table.set_selected_row(row, cx);
         }
         table.scroll_to_col(laid, cx);
-        Self::reveal(table, row, cx);
     }
 
     /// A press on the cell at `row` and `col` (the application's) of
