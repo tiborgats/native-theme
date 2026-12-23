@@ -304,13 +304,16 @@ struct OnCurrent {
     pressed: Rc<dyn Fn(&mut App)>,
     /// The table drawn at a scale, its place painted
     /// ([`TableMirror::drawn_scrolled`]).
-    drawn: Rc<dyn Fn(f32, &mut App)>,
+    drawn: OnDrawn,
     /// A key the table received ([`TableMirror::key_received`]).
     typed: Rc<dyn Fn(&mut App)>,
     /// Whether the table selects anything.
     chosen: Rc<dyn Fn(&App) -> bool>,
     focus: FocusHandle,
 }
+
+/// A [`TablePlace`]'s table drawn at a scale.
+type OnDrawn = Rc<dyn Fn(f32, &mut App)>;
 
 /// A key pressed in a [`TablePlace`]'s room, to its table: what the table
 /// made of it.
