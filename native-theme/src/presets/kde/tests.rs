@@ -4975,8 +4975,9 @@ fn the_pointer_on_the_bar_leaves_the_handle_s_line() {
     }
 }
 
-/// The handle is a pill in every state (breezehelper.cpp:1274-1287 at breeze
-/// f0b1d75), and the outline of every slider and progress bar groove, and of
+/// The handle's corners are one radius in every state, 4.0 on its path
+/// (probe FP2; breezehelper.cpp:1274-1287 at breeze f0b1d75), and the
+/// outline of every slider and progress bar groove, and of
 /// the value part in it, is centred on the edge of its fill:
 /// `renderSliderGroove` and `renderProgressBarGroove` draw a brush and the
 /// `PenWidth::Frame` pen, 1.001, on the rectangle inset by 0.5 (kde.md B1, B2,
@@ -4992,9 +4993,10 @@ fn the_handle_is_a_pill_and_the_grooves_fill_to_their_line_s_centre() {
             WidgetState::HOVER,
             WidgetState::PRESSED,
         ] {
+            // one radius, 4.0 on the path (probe FP2), cut across the bar by the path builder
             assert_eq!(
                 theme.scrollbar.thumb(state).corners,
-                Corners::pill(),
+                Corners::uniform(4.0 + 1.001 / 2.0),
                 "{state:?}"
             );
         }
@@ -13150,8 +13152,8 @@ fn every_fill_ends_where_its_painter_ends_it() {
 
 /// Core C12.3 (design run 13, Q3; kde-more.md K217): Breeze centres a table cell's pen on the
 /// cell's edge and the view clips it to the cell, so a hovered, unselected cell shows half the pen,
-/// 0.5, over a fill that covers the whole cell, in a row's colours; a selected cell keeps the
-/// row's line, the colour of its fill. No rule is dead.
+/// 0.5, over a fill that covers the whole cell, in a row's colours; a selected cell shows the
+/// same half of the row's line, the colour of its fill (probe FP2). No rule is dead.
 #[test]
 fn a_table_cell_s_hover_line_is_half_the_pen() {
     let (hover, pressed) = (WidgetState::HOVER, WidgetState::PRESSED);
@@ -13190,8 +13192,12 @@ fn a_table_cell_s_hover_line_is_half_the_pen() {
             selected | unfocused | hover,
         ] {
             assert_eq!(
-                cell(state).stroke,
-                row(state).stroke,
+                Some(cell(state).stroke),
+                outline_color(&row(state).stroke).map(|line| Stroke::uniform_aligned(
+                    0.5,
+                    line,
+                    StrokeAlign::Inside
+                )),
                 "{scheme:?} {state:?}"
             );
         }
@@ -14050,6 +14056,7 @@ struct RecordedFrame {
 /// same frames.
 #[test]
 fn k215_paths_are_the_recorded_ones() {
+    use crate::{QtPath, QtPathElement};
     let mut misses = Vec::new();
     for context in [ThemeContext::light(), ThemeContext::dark()] {
         let theme = Theme::preset(Preset::KdeBreeze).resolve(&context);
@@ -14425,6 +14432,38 @@ fn k215_paths_are_the_recorded_ones() {
                     "scrollbar.thumb {state:?}: pen {width}, along {along}, across {across:?}"
                 ));
             }
+            // its corners: the path's radius, the corners less the inset, cut on each axis to half
+            // that side of the path's box as `drawRoundedRect` cuts it: FP2's quarter ellipses,
+            // 3.4995 across and 4.0 along, in FP2's 32 px handle
+            let radius = match thumb.corners.radius {
+                CornerRadius::Uniform(r) => f64::from(r - centre),
+                _ => f64::NAN,
+            };
+            let side = f64::from(across.unwrap_or(f32::NAN) - 2.0 * centre);
+            let length = 32.0 - 2.0 * f64::from(centre);
+            let at = f64::from(centre);
+            let arcs: Vec<[f64; 2]> =
+                QtPath::rounded_rect([at, at, side, length], [radius, radius])
+                    .map(|path| {
+                        let mut from = [0.0; 2];
+                        let mut arcs = Vec::new();
+                        for element in path.elements() {
+                            match *element {
+                                QtPathElement::MoveTo(to) | QtPathElement::LineTo(to) => from = to,
+                                QtPathElement::CubicTo(_, _, to) => {
+                                    arcs.push([(to[0] - from[0]).abs(), (to[1] - from[1]).abs()]);
+                                    from = to;
+                                }
+                            }
+                        }
+                        arcs
+                    })
+                    .unwrap_or_default();
+            let recorded_arc =
+                |arc: &[f64; 2]| (arc[0] - 3.4995).abs() < 1e-6 && (arc[1] - 4.0).abs() < 1e-6;
+            if arcs.len() != 4 || !arcs.iter().all(recorded_arc) {
+                misses.push(format!("scrollbar.thumb {state:?}: arcs {arcs:?}"));
+            }
         }
         // the shadows under the push button and the combo box's field, the parts that state one
         // (FP's shadow rows, the tool button that is not auto-raised the same): the frame's pen
@@ -14444,31 +14483,31 @@ fn k215_paths_are_the_recorded_ones() {
             }
         }
         // a table's cells (probe FP2): Breeze's pen of 1 centred on the cell's edge, clipped to
-        // the cell, so 0 to 0.5 inside: the hovered cell's 0.5 line on the edge (K217); a
-        // selected cell's line in its fill's colour over that fill, here 0 to 1 inside, the same
-        // pixels
+        // the cell, hovered and selected, so the band drawn 0 to 0.5 inside the cell (K217)
+        let pointed = WidgetState::HOVER;
+        let selected = WidgetState::SELECTED;
         for state in [
-            WidgetState::HOVER,
-            WidgetState::SELECTED,
-            WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW,
+            pointed,
+            pointed | WidgetState::UNFOCUSED_VIEW,
+            selected,
+            selected | WidgetState::UNFOCUSED_VIEW,
+            selected | pointed,
+            selected | pointed | WidgetState::UNFOCUSED_VIEW,
+            selected | WidgetState::DISABLED,
         ] {
             let cell = theme
                 .list
                 .highlight(ListQuery::from(ListVariant::Table).state(state));
-            let width = match cell.stroke {
-                Stroke::Uniform { width, .. } => Some(width),
+            let band = match (&cell.stroke, cell.stroke_inset) {
+                (Stroke::Uniform { width, .. }, Some(inset)) => {
+                    Some([inset - width / 2.0, inset + width / 2.0])
+                }
                 _ => None,
             };
-            let inset = cell.stroke_inset;
-            let at_edge = width.zip(inset).map(|(w, i)| i - w / 2.0);
-            let want = if state == WidgetState::HOVER {
-                (Some(0.0), Some(0.25))
-            } else {
-                (width.map(|_| 0.0), Some(0.5))
-            };
-            if (at_edge, inset) != want {
+            if band != Some([0.0, 0.5]) {
                 misses.push(format!(
-                    "list.highlight table {state:?}: width {width:?}, inset {inset:?}"
+                    "list.highlight table {state:?}: stroke {:?}, inset {:?}",
+                    cell.stroke, cell.stroke_inset
                 ));
             }
         }

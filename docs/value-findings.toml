@@ -21674,8 +21674,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "list.highlight(SELECTED; variant=Table).stroke_inset"
-value = 0.5
-source = "kde-more.md K308: a table's selected cell filled whole and square; probe FP2 (kde-measure/batch/frame-pen2-rows.md, scales 1 and 0.75): an aliased fill of the cell, then the cell's rect stroked with the pen 1.0 in the fill's colour, centred on the cell's edge and clipped to the cell; the model's line half the pen inside, in that colour over that fill, draws the same pixels; not the list rows' 0.5005 (reviews/core-next-39-framepen-review.md M1; 0.8.3 core round 39)"
+value = 0.25
+source = "kde-more.md K308: a table's selected cell filled whole and square; probe FP2 (kde-measure/batch/frame-pen2-rows.md, scales 1 and 0.75): an aliased fill of the cell, then the cell's rect stroked with the pen 1.0 in the fill's colour, centred on the cell's edge and clipped to the cell; the band drawn 0 to 0.5 inside the cell, as the hovered cell's: stated as a line 0.5 wide in the fill's colour, its centre 0.25 inside; not the list rows' 0.5005 (reviews/core-next-39-framepen-review.md M1; 0.8.3 core round 39)"
 
 [[entry]]
 row = "KDE K308"
@@ -21683,8 +21683,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "list.highlight(SELECTED|UNFOCUSED_VIEW; variant=Table).stroke_inset"
-value = 0.5
-source = "kde-more.md K308: a table's selected cell filled whole and square; probe FP2 (kde-measure/batch/frame-pen2-rows.md, scales 1 and 0.75): an aliased fill of the cell, then the cell's rect stroked with the pen 1.0 in the fill's colour, centred on the cell's edge and clipped to the cell; the model's line half the pen inside, in that colour over that fill, draws the same pixels; not the list rows' 0.5005 (reviews/core-next-39-framepen-review.md M1; 0.8.3 core round 39)"
+value = 0.25
+source = "kde-more.md K308: a table's selected cell filled whole and square; probe FP2 (kde-measure/batch/frame-pen2-rows.md, scales 1 and 0.75): an aliased fill of the cell, then the cell's rect stroked with the pen 1.0 in the fill's colour, centred on the cell's edge and clipped to the cell; the band drawn 0 to 0.5 inside the cell, as the hovered cell's: stated as a line 0.5 wide in the fill's colour, its centre 0.25 inside; not the list rows' 0.5005 (reviews/core-next-39-framepen-review.md M1; 0.8.3 core round 39)"
 
 [[entry]]
 row = "KDE K217"
@@ -21701,8 +21701,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "list.highlight(SELECTED; variant=Table).stroke_inset"
-value = 0.5
-source = "kde-more.md K308: a table's selected cell filled whole and square; probe FP2 (kde-measure/batch/frame-pen2-rows.md, scales 1 and 0.75): an aliased fill of the cell, then the cell's rect stroked with the pen 1.0 in the fill's colour, centred on the cell's edge and clipped to the cell; the model's line half the pen inside, in that colour over that fill, draws the same pixels; not the list rows' 0.5005 (reviews/core-next-39-framepen-review.md M1; 0.8.3 core round 39)"
+value = 0.25
+source = "kde-more.md K308: a table's selected cell filled whole and square; probe FP2 (kde-measure/batch/frame-pen2-rows.md, scales 1 and 0.75): an aliased fill of the cell, then the cell's rect stroked with the pen 1.0 in the fill's colour, centred on the cell's edge and clipped to the cell; the band drawn 0 to 0.5 inside the cell, as the hovered cell's: stated as a line 0.5 wide in the fill's colour, its centre 0.25 inside; not the list rows' 0.5005 (reviews/core-next-39-framepen-review.md M1; 0.8.3 core round 39)"
 
 [[entry]]
 row = "KDE K308"
@@ -21710,8 +21710,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "list.highlight(SELECTED|UNFOCUSED_VIEW; variant=Table).stroke_inset"
-value = 0.5
-source = "kde-more.md K308: a table's selected cell filled whole and square; probe FP2 (kde-measure/batch/frame-pen2-rows.md, scales 1 and 0.75): an aliased fill of the cell, then the cell's rect stroked with the pen 1.0 in the fill's colour, centred on the cell's edge and clipped to the cell; the model's line half the pen inside, in that colour over that fill, draws the same pixels; not the list rows' 0.5005 (reviews/core-next-39-framepen-review.md M1; 0.8.3 core round 39)"
+value = 0.25
+source = "kde-more.md K308: a table's selected cell filled whole and square; probe FP2 (kde-measure/batch/frame-pen2-rows.md, scales 1 and 0.75): an aliased fill of the cell, then the cell's rect stroked with the pen 1.0 in the fill's colour, centred on the cell's edge and clipped to the cell; the band drawn 0 to 0.5 inside the cell, as the hovered cell's: stated as a line 0.5 wide in the fill's colour, its centre 0.25 inside; not the list rows' 0.5005 (reviews/core-next-39-framepen-review.md M1; 0.8.3 core round 39)"
 
 [[entry]]
 row = "KDE K215"
@@ -21838,3 +21838,39 @@ scheme = "dark"
 at = "combo_box.item(SELECTED).corners"
 value = 4.9995
 source = "kde-more.md K215, K143; probe FP2 (kde-measure/batch/frame-pen2-rows.md, scales 1 and 0.75): only the current row of the popup draws a path, the same whether the popup has just opened, the pointer made it current and selected, or Down did: the pen 1.0 #3daee9, the brush #3daee9 at 0x4d, a path of radius 4.4995 half the pen inside the row, so the outline's radius 4.9995 (0.8.3 core round 39)"
+
+[[entry]]
+row = "KDE K215"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "scrollbar.thumb(NONE).corners"
+value = 4.5005
+source = "kde-more.md K215, K199; probe FP2 (kde-measure/batch/frame-pen2-rows.md, row 6, scales 1 and 0.75): the 1.001 pen on a path 0.5005 inside the 8 px handle, its corners quarter ellipses of 3.4995 across the bar and 4.0 along it, at rest, hovered and with the pointer on the groove: one radius of 4.0 on the path, cut across to half the path's 6.999 as drawRoundedRect cuts it (probe H4 (a)), so the corners 4.0 and the unstated inset 0.5005 (0.8.3 core round 39)"
+
+[[entry]]
+row = "KDE K215"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "scrollbar.thumb(HOVER).corners"
+value = 4.5005
+source = "kde-more.md K215, K199; probe FP2 (kde-measure/batch/frame-pen2-rows.md, row 6, scales 1 and 0.75): the 1.001 pen on a path 0.5005 inside the 8 px handle, its corners quarter ellipses of 3.4995 across the bar and 4.0 along it, at rest, hovered and with the pointer on the groove: one radius of 4.0 on the path, cut across to half the path's 6.999 as drawRoundedRect cuts it (probe H4 (a)), so the corners 4.0 and the unstated inset 0.5005 (0.8.3 core round 39)"
+
+[[entry]]
+row = "KDE K215"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "scrollbar.thumb(NONE).corners"
+value = 4.5005
+source = "kde-more.md K215, K199; probe FP2 (kde-measure/batch/frame-pen2-rows.md, row 6, scales 1 and 0.75): the 1.001 pen on a path 0.5005 inside the 8 px handle, its corners quarter ellipses of 3.4995 across the bar and 4.0 along it, at rest, hovered and with the pointer on the groove: one radius of 4.0 on the path, cut across to half the path's 6.999 as drawRoundedRect cuts it (probe H4 (a)), so the corners 4.0 and the unstated inset 0.5005 (0.8.3 core round 39)"
+
+[[entry]]
+row = "KDE K215"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "scrollbar.thumb(HOVER).corners"
+value = 4.5005
+source = "kde-more.md K215, K199; probe FP2 (kde-measure/batch/frame-pen2-rows.md, row 6, scales 1 and 0.75): the 1.001 pen on a path 0.5005 inside the 8 px handle, its corners quarter ellipses of 3.4995 across the bar and 4.0 along it, at rest, hovered and with the pointer on the groove: one radius of 4.0 on the path, cut across to half the path's 6.999 as drawRoundedRect cuts it (probe H4 (a)), so the corners 4.0 and the unstated inset 0.5005 (0.8.3 core round 39)"

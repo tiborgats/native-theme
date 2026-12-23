@@ -2890,7 +2890,7 @@
           "color": "#3cafeb33",
           "align": "center"
         },
-        "corners": "pill",
+        "corners": 4.5005,
         "transition": {
           "duration_ms": 100,
           "delay_ms": 0,
@@ -4183,7 +4183,7 @@
         {
           "variant": "table",
           "highlight": {
-            "stroke_inset": 0.5,
+            "stroke_inset": 0.25,
             "corners": "none",
             "margin": {
               "top": 0.0,
@@ -4205,8 +4205,7 @@
             "stroke": {
               "width": 0.5,
               "color": "srgb(0.24019608, 0.6813725, 0.9117647, 0.8)"
-            },
-            "stroke_inset": 0.25
+            }
           }
         },
         {
@@ -4221,8 +4220,7 @@
             "stroke": {
               "width": 0.5,
               "color": "srgb(0.24019608, 0.6813725, 0.9117647, 0.8)"
-            },
-            "stroke_inset": 0.25
+            }
           }
         },
         {
@@ -4238,8 +4236,7 @@
             "stroke": {
               "width": 0.5,
               "color": "srgb(0.10784314, 0.25490198, 0.33333334, 0.8)"
-            },
-            "stroke_inset": 0.25
+            }
           }
         },
         {
@@ -4255,8 +4252,7 @@
             "stroke": {
               "width": 0.5,
               "color": "srgb(0.10784314, 0.25490198, 0.33333334, 0.8)"
-            },
-            "stroke_inset": 0.25
+            }
           }
         },
         {
@@ -4272,8 +4268,7 @@
             "stroke": {
               "width": 0.5,
               "color": "srgb(0.18137255, 0.2009804, 0.22058824, 0.8)"
-            },
-            "stroke_inset": 0.25
+            }
           }
         },
         {
@@ -4289,8 +4284,127 @@
             "stroke": {
               "width": 0.5,
               "color": "srgb(0.18137255, 0.2009804, 0.22058824, 0.8)"
-            },
-            "stroke_inset": 0.25
+            }
+          }
+        },
+        {
+          "states": [
+            "selected"
+          ],
+          "variant": "table",
+          "highlight": {
+            "stroke": {
+              "width": 0.5,
+              "color": "#3daee9"
+            }
+          }
+        },
+        {
+          "states": [
+            "hover",
+            "selected"
+          ],
+          "variant": "table",
+          "highlight": {
+            "stroke": {
+              "width": 0.5,
+              "color": "#44bfff"
+            }
+          }
+        },
+        {
+          "states": [
+            "pressed",
+            "selected"
+          ],
+          "variant": "table",
+          "highlight": {
+            "stroke": {
+              "width": 0.5,
+              "color": "#44bfff"
+            }
+          }
+        },
+        {
+          "states": [
+            "unfocused_view",
+            "selected"
+          ],
+          "variant": "table",
+          "highlight": {
+            "stroke": {
+              "width": 0.5,
+              "color": "#1b4155"
+            }
+          }
+        },
+        {
+          "states": [
+            "hover",
+            "unfocused_view",
+            "selected"
+          ],
+          "variant": "table",
+          "highlight": {
+            "stroke": {
+              "width": 0.5,
+              "color": "#1e485e"
+            }
+          }
+        },
+        {
+          "states": [
+            "pressed",
+            "unfocused_view",
+            "selected"
+          ],
+          "variant": "table",
+          "highlight": {
+            "stroke": {
+              "width": 0.5,
+              "color": "#1e485e"
+            }
+          }
+        },
+        {
+          "states": [
+            "disabled",
+            "selected"
+          ],
+          "variant": "table",
+          "highlight": {
+            "stroke": {
+              "width": 0.5,
+              "color": "#2f3338"
+            }
+          }
+        },
+        {
+          "states": [
+            "hover",
+            "disabled",
+            "selected"
+          ],
+          "variant": "table",
+          "highlight": {
+            "stroke": {
+              "width": 0.5,
+              "color": "#33393e"
+            }
+          }
+        },
+        {
+          "states": [
+            "pressed",
+            "disabled",
+            "selected"
+          ],
+          "variant": "table",
+          "highlight": {
+            "stroke": {
+              "width": 0.5,
+              "color": "#33393e"
+            }
           }
         }
       ]
