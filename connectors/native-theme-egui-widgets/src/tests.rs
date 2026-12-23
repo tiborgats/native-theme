@@ -56,6 +56,7 @@ mod list_bars;
 mod marks;
 mod menu;
 mod menu_keys;
+mod mnemonics;
 mod motion;
 mod pixels;
 mod progress_text;

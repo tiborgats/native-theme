@@ -4,11 +4,14 @@
 //! one for the focus, and its Left and Right leave no menu of a bar
 //! (egui-0.38.0 `src/containers/menu.rs`, `MenuState::handle_keyboard`).
 
+use native_theme_egui::ThemeAtlas;
 use native_theme_egui::egui::containers::menu::{
     MenuState, SubMenu as EguiSubMenu, find_menu_root,
 };
 use native_theme_egui::egui::{self, Id, Key};
 use native_theme_egui::native_theme::WidgetState;
+
+use super::mnemonic::{self, MenuMove};
 
 /// A row of a menu, as the last two passes drew it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -223,6 +226,17 @@ fn menu_keys(ui: &egui::Ui, menu: Id, now: u64) {
         }
         return;
     }
+    let atlas = ThemeAtlas::from_ctx(ctx);
+    let active = focused.filter(|id| rows.contains(id));
+    let moved = atlas
+        .as_ref()
+        .and_then(|a| a.resolved(ctx))
+        .filter(|_| deepest)
+        .and_then(|r| mnemonic::menu_key(ui, r, menu, active));
+    if let Some(moved) = moved {
+        mnemonic_moves(ui, moved, now);
+        return;
+    }
     let parent = drawn
         .rows
         .iter()
@@ -236,6 +250,38 @@ fn menu_keys(ui: &egui::Ui, menu: Id, now: u64) {
         ctx.memory_mut(|m| m.request_focus(parent.row));
         ctx.request_repaint();
     }
+}
+
+/// Carries out in the pass `now` what a mnemonic does in an open menu: the row it triggers takes
+/// the focus and Return, which egui clicks it on, and every menu closes as a row's key click
+/// closes them ([`super::Item`]); the submenu row it opens takes the focus and Return, which opens
+/// its submenu, its first row to take the focus (K642); the row it makes active takes the focus.
+fn mnemonic_moves(ui: &egui::Ui, moved: MenuMove, now: u64) {
+    let ctx = ui.ctx();
+    let (row, enter) = match moved {
+        MenuMove::Nothing => return,
+        MenuMove::Activate(row) => (row, false),
+        MenuMove::Trigger(row) => (row, true),
+        MenuMove::OpenSubmenu(row) => {
+            let sub = EguiSubMenu::id_from_widget_id(row);
+            ctx.data_mut(|d| d.insert_temp(first_key(), (sub, now)));
+            (row, true)
+        }
+    };
+    ctx.memory_mut(|m| m.request_focus(row));
+    if enter {
+        mnemonic::set_moved(ctx, row);
+        ui.input_mut(|i| {
+            i.events.push(egui::Event::Key {
+                key: Key::Enter,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            });
+        });
+    }
+    ctx.request_repaint();
 }
 
 /// Where the pass Escape closed the submenu `sub` in is kept.
@@ -583,8 +629,13 @@ impl Bar {
         ui.data(|d| d.get_temp::<bool>(self.by_key())).is_some()
     }
 
+    /// The bar's id, its menu root's.
+    pub(super) fn id(self) -> Id {
+        self.id
+    }
+
     /// Opens the menu `popup` of the bar from a key, its first row to take the focus.
-    fn open(self, ui: &egui::Ui, popup: Id) {
+    pub(super) fn open(self, ui: &egui::Ui, popup: Id) {
         let ctx = ui.ctx();
         egui::Popup::open_id(ctx, popup);
         let pass = ctx.cumulative_pass_nr();

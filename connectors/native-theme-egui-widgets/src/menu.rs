@@ -24,8 +24,10 @@ use crate::indicator::{Outline, under_line};
 use crate::{look, marks, reads, scope, text};
 
 mod current;
+mod mnemonic;
 
 use current::Bar;
+use mnemonic::{Keep, Marked};
 
 const NONE: WidgetState = WidgetState::NONE;
 
@@ -56,6 +58,9 @@ struct Row<'a> {
     shortcut: Option<String>,
     check: Option<Check>,
     enabled: bool,
+    /// The label written with Qt's `&` marks, where it opted in ([`Item::mnemonic`]); its text
+    /// is then this, not `atoms`.
+    marked: Option<Marked>,
 }
 
 impl<'a> Row<'a> {
@@ -68,6 +73,14 @@ impl<'a> Row<'a> {
             shortcut: None,
             check: None,
             enabled: true,
+            marked: None,
+        }
+    }
+
+    fn marked(label: impl Into<egui::RichText>) -> Self {
+        Self {
+            marked: Some(Marked::new(label)),
+            ..Self::new(())
         }
     }
 }
@@ -130,6 +143,22 @@ impl<'a> Item<'a> {
         }
     }
 
+    /// An item showing `label` written with Qt's mnemonics: `&x` marks x, `&&` is a literal `&`
+    /// (`native_theme::fonts::qt_mnemonic`, K599 to K602). It shows the text with its marks
+    /// stripped. Where the theme states a mode (`typography.mnemonic_underline`), the marked
+    /// characters are underlined as Breeze's Qt draws them while the mode shows the line (Alt
+    /// held, always, never: K593 to K595, K613, K639), the label then shaped in pieces split at
+    /// the mark, as wide as at rest (K637, K638); and in its open menu a key that types its
+    /// letter, with Alt or not, triggers it and closes every menu, steps through the items
+    /// sharing it, or opens a [`SubMenu::mnemonic`]'s submenu, by core's
+    /// `fonts::mnemonic_in_open_menu` (K580, K591, K603 to K608, K642, K643). Where it states no
+    /// mode, the marks stripped alone, no line and no key.
+    pub fn mnemonic(label: impl Into<egui::RichText>) -> Self {
+        Self {
+            row: Row::marked(label),
+        }
+    }
+
     /// The icon before the text, in `menu.icon`'s size where the theme states one.
     pub fn icon(mut self, icon: egui::Image<'a>) -> Self {
         self.row.icon = Some(icon);
@@ -187,6 +216,10 @@ impl egui::Widget for Item<'_> {
         if by_key && ThemeAtlas::from_ctx(ui.ctx()).is_some() {
             ui.close();
         }
+        if mnemonic::moved(ui.ctx(), response.id) {
+            // the Return a mnemonic gave it goes no further
+            ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
+        }
         response
     }
 }
@@ -228,6 +261,15 @@ impl<'a> SubMenu<'a> {
         }
     }
 
+    /// A submenu item showing `label` written with Qt's mnemonics, as [`Item::mnemonic`]: its
+    /// letter in its open menu makes it the active row and opens its submenu with its first
+    /// entry active, nothing triggered (K580, K642).
+    pub fn mnemonic(label: impl Into<egui::RichText>) -> Self {
+        Self {
+            row: Row::marked(label),
+        }
+    }
+
     /// The row, and the submenu's contents `add` where it is open.
     pub fn show<R>(
         self,
@@ -236,7 +278,11 @@ impl<'a> SubMenu<'a> {
     ) -> (egui::Response, Option<egui::InnerResponse<R>>) {
         let atlas = ThemeAtlas::from_ctx(ui.ctx());
         let Some(r) = atlas.as_ref().and_then(|a| a.resolved(ui.ctx())) else {
-            return SubMenuButton::new(self.row.atoms).ui(ui, add);
+            let atoms = match &self.row.marked {
+                Some(marked) => egui::Atoms::new(marked.stripped(ui, egui::FontSelection::Default)),
+                None => self.row.atoms,
+            };
+            return SubMenuButton::new(atoms).ui(ui, add);
         };
         let id = ui.next_auto_id();
         let open = MenuState::from_ui(ui, |state, _| {
@@ -297,6 +343,10 @@ impl<'a> SubMenu<'a> {
         }
         if let Some(ms) = closes.filter(|_| !current::closed_by_key(ui.ctx(), sub)) {
             keep_open(ui, &response, sub, inner.as_ref().map(|i| &i.response), ms);
+        }
+        if mnemonic::moved(ui.ctx(), response.id) {
+            // the Return a mnemonic gave it (K642) goes no further
+            ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
         }
         (response, inner)
     }
@@ -472,6 +522,7 @@ fn hovered_long_enough(ui: &egui::Ui, response: &egui::Response, ms: Option<u32>
 #[must_use = "You should show this title with `BarTitle::show`"]
 pub struct BarTitle<'a> {
     atoms: egui::Atoms<'a>,
+    marked: Option<Marked>,
 }
 
 impl<'a> BarTitle<'a> {
@@ -479,7 +530,46 @@ impl<'a> BarTitle<'a> {
     pub fn new(atoms: impl egui::IntoAtoms<'a>) -> Self {
         Self {
             atoms: atoms.into_atoms(),
+            marked: None,
         }
+    }
+
+    /// A title showing `label` written with Qt's mnemonics, as [`Item::mnemonic`]: its marks
+    /// stripped; where the theme states a mode, its marked characters underlined as Breeze's Qt
+    /// draws a title's line, antialiased over two rows at scale 1 (K612, K639), the label shaped
+    /// in pieces and centred on the width it is drawn in (K637, K638); and Alt with its letter,
+    /// while no menu of the bar is open, opens its menu with the first entry active (K171,
+    /// K590, K599), titles sharing the letter in turn (K605), a disabled title's doing nothing
+    /// (K609), by core's `fonts::mnemonic_on_closed_bar`. Alt alone changes nothing but the line
+    /// (K171, K593).
+    pub fn mnemonic(label: impl Into<egui::RichText>) -> Self {
+        Self {
+            atoms: egui::Atoms::new(()),
+            marked: Some(Marked::new(label)),
+        }
+    }
+
+    /// The title's atoms in `ui` under the theme `r`: its marked label laid ([`Marked::galley`])
+    /// and the galley, to underline, where it opted in; its own atoms otherwise.
+    fn laid(
+        self,
+        ui: &egui::Ui,
+        r: Option<&ResolvedTheme>,
+    ) -> (
+        egui::Atoms<'a>,
+        Option<(Marked, std::sync::Arc<egui::Galley>)>,
+    ) {
+        let Some(marked) = self.marked else {
+            return (self.atoms, None);
+        };
+        let font = egui::FontSelection::FontId(text::button_font(ui.style()));
+        let Some(r) = r else {
+            return (egui::Atoms::new(marked.stripped(ui, font)), None);
+        };
+        let shown = mnemonic::line_shown(ui, r);
+        let galley = marked.galley(ui, font, shown, Keep::Centre);
+        let atoms = egui::Atoms::new(egui::WidgetText::from(galley.clone()));
+        (atoms, shown.then_some((marked, galley)))
     }
 
     /// The title, and its menu's contents `add` where it is open.
@@ -490,13 +580,16 @@ impl<'a> BarTitle<'a> {
     ) -> (egui::Response, Option<egui::InnerResponse<R>>) {
         let atlas = ThemeAtlas::from_ctx(ui.ctx());
         let Some(r) = atlas.as_ref().and_then(|a| a.resolved(ui.ctx())) else {
-            return MenuButton::new(self.atoms).ui(ui, add);
+            return MenuButton::new(self.laid(ui, None).0).ui(ui, add);
         };
-        let atoms = self.atoms;
+        let mark = self.marked.as_ref().map(Marked::mark);
         let bar_rect = ui.min_rect();
         ui.scope(|ui| {
             let last = ui.ctx().read_response(ui.next_auto_id());
             let bar = Bar::of(ui);
+            // Alt and a title's letter while every menu of the bar is closed (K171, K590)
+            mnemonic::bar_keys(ui, r, bar.id(), |popup| bar.open(ui, popup));
+            let (atoms, underlined) = self.laid(ui, Some(r));
             // the pointer on this title while the bar holds a title with no entries lit opens
             // this one's menu (probe Q13)
             let lit = bar.lit(ui);
@@ -525,16 +618,21 @@ impl<'a> BarTitle<'a> {
                 .filter(|_| open)
                 .and_then(|popup| Bar::way(ui, popup, rtl));
             let right = open && current::right_clicked_on_bar(ui, bar_rect);
+            let first = text::next_shape(ui);
             let (response, inner) =
                 text::settled(ui, Some(&words), |ui| MenuButton::new(atoms).ui(ui, add));
+            if let Some((marked, galley)) = &underlined {
+                marked.underline(ui, first, galley, true);
+            }
             let popup = egui::Popup::default_response_id(&response);
+            let enabled = response.enabled();
+            mnemonic::lay(ui.ctx(), bar.id(), popup, mark, (enabled, true));
             if right && !egui::Popup::is_id_open(ui.ctx(), popup) {
                 // a right press on the bar's empty part leaves the menu open (K572)
                 egui::Popup::open_id(ui.ctx(), popup);
                 ui.ctx()
                     .request_discard("a menu kept open at a right press on its bar");
             }
-            let enabled = response.enabled();
             bar.title(ui, (response.id, popup), response.rect, (enabled, false));
             if let Some(way) = way {
                 bar.go(ui, popup, way);
@@ -562,13 +660,15 @@ impl<'a> BarTitle<'a> {
     pub fn empty(self, ui: &mut egui::Ui) -> egui::Response {
         let atlas = ThemeAtlas::from_ctx(ui.ctx());
         let Some(r) = atlas.as_ref().and_then(|a| a.resolved(ui.ctx())) else {
-            return MenuButton::new(self.atoms).ui(ui, |_| ()).0;
+            return MenuButton::new(self.laid(ui, None).0).ui(ui, |_| ()).0;
         };
-        let atoms = self.atoms;
+        let mark = self.marked.as_ref().map(Marked::mark);
         let bar_rect = ui.min_rect();
         ui.scope(|ui| {
             let last = ui.ctx().read_response(ui.next_auto_id());
             let bar = Bar::of(ui);
+            mnemonic::bar_keys(ui, r, bar.id(), |popup| bar.open(ui, popup));
+            let (atoms, underlined) = self.laid(ui, Some(r));
             let mut lit = bar.lit(ui);
             let on = last.as_ref().is_some_and(|last| last.contains_pointer()) && ui.is_enabled();
             let onto = bar.open_menu(ui).filter(|_| on);
@@ -581,7 +681,18 @@ impl<'a> BarTitle<'a> {
             let shown = this(lit).is_some() || onto.is_some();
             let state = title_look(ui, r, last.as_ref(), shown);
             let words = r.menu_bar.item_label(state);
+            let first = text::next_shape(ui);
             let response = text::settled(ui, Some(&words), |ui| ui.add(egui::Button::new(atoms)));
+            if let Some((marked, galley)) = &underlined {
+                marked.underline(ui, first, galley, true);
+            }
+            mnemonic::lay(
+                ui.ctx(),
+                bar.id(),
+                response.id,
+                mark,
+                (response.enabled(), false),
+            );
             let takes = bar.takes_keys(ui);
             if onto.is_some() {
                 lit = Some((response.id, takes));
@@ -1165,8 +1276,18 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
         shortcut,
         check,
         enabled,
+        marked,
     } = row;
     let id = ui.next_auto_id();
+    let menu_id = find_menu_root(ui).unique_id;
+    let entries = (enabled && ui.is_enabled(), arrow);
+    mnemonic::lay(
+        ui.ctx(),
+        menu_id,
+        id,
+        marked.as_ref().map(Marked::mark),
+        entries,
+    );
     // a row disabled here, in an enabled `Ui`, is drawn in a disabled scope, so that it takes no
     // click and no focus; a disabled `Ui` has disabled it already, and a second `Ui::disable`
     // would fade it twice (`egui-0.38.0/src/ui.rs`, `Ui::disable`)
@@ -1292,7 +1413,21 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
         };
         contents.push_right(picture);
     }
-    contents.extend_right(atoms);
+    let font = item_font(ui, atlas.as_ref(), r);
+    // a label written with marks: laid here, shaped in pieces while the line shows
+    let underlined = match marked {
+        Some(marked) => {
+            let shown = mnemonic::line_shown(ui, r);
+            let keep = if rtl { Keep::Right } else { Keep::Left };
+            let galley = marked.galley(ui, egui::FontSelection::FontId(font.clone()), shown, keep);
+            contents.push_right(egui::WidgetText::from(galley.clone()));
+            shown.then_some((marked, galley))
+        }
+        None => {
+            contents.extend_right(atoms);
+            None
+        }
+    };
     let trailing = shortcut.is_some() || arrow;
     if trailing {
         contents.push_right(egui::Atom::grow());
@@ -1337,7 +1472,6 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
         contents.reverse();
     }
 
-    let font = item_font(ui, atlas.as_ref(), r);
     let shown = apart(ui, Some(r), |ui| {
         ui.add_enabled_ui(!disabled_here, |ui| {
             if own {
@@ -1364,7 +1498,11 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
                 Some(high) => (own - 0.5 * high + 0.5).floor() + 0.5 * high,
                 None => own,
             };
+            let first = text::next_shape(ui);
             let (shown, _) = text::settled_round(ui, Some(&words), middle, |ui| contents.show(ui));
+            if let Some((marked, galley)) = &underlined {
+                marked.underline(ui, first, galley, false);
+            }
             let rect = shown.response.rect;
             if let Some(indicator) = &indicator {
                 let side = indicator.side(ui, r);

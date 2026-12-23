@@ -85,6 +85,38 @@ impl Action {
         }
     }
 
+    /// [`Action::label`] with its mnemonic marked by Qt's `&`, as a KDE application's menu marks
+    /// its entries (`&Quit`, `&About`), one letter each menu's entries do not share; the in-window
+    /// menu bar shows it stripped, the letter underlined and its key working where the theme
+    /// states a mnemonic mode (`menu::Item::mnemonic`, the mnemonics ruling's slice 1).
+    pub(crate) fn marked_label(self) -> &'static str {
+        match self {
+            Action::ShowPage(page) => match page {
+                Page::Basic => "&Basic",
+                Page::Buttons => "B&uttons",
+                Page::Selection => "&Selection",
+                Page::Inputs => "&Inputs",
+                Page::Range => "&Range",
+                Page::Text => "&Text",
+                Page::Colour => "Co&lour",
+                Page::Containers => "&Containers",
+                Page::Data => "&Data",
+                Page::Overlays => "&Overlays",
+                Page::Icons => "Ico&ns",
+                Page::ThemeMap => "Theme &Map",
+            },
+            Action::ToggleSidePanel => "Toggle Side &Panel",
+            Action::OpenCommandPalette => "Comm&and Palette",
+            Action::ReloadTheme => "&Reload System Theme",
+            Action::SetMode(ModeChoice::System) => "&System",
+            Action::SetMode(ModeChoice::Light) => "&Light",
+            Action::SetMode(ModeChoice::Dark) => "&Dark",
+            Action::OpenPreferences => "&Preferences…",
+            Action::OpenAbout => "&About",
+            Action::Quit => "&Quit",
+        }
+    }
+
     /// `Modifiers::COMMAND` is Ctrl, and Cmd on macOS (`egui/src/data/input/modifiers.rs:115`).
     pub(crate) fn shortcut(self) -> Option<egui::KeyboardShortcut> {
         let key = match self {
@@ -342,12 +374,13 @@ fn menu_bar(app: &mut App, ui: &mut egui::Ui) -> egui::Response {
             bar.ui(ui, |ui| {
                 for (menu, items) in Action::MENUS {
                     let key = menu.to_lowercase();
-                    let title = demo::lined(ui, *menu, egui::TextStyle::Button);
+                    // Marked on its first letter, as a KDE application's titles are (`&File`).
+                    let title = demo::lined(ui, format!("&{menu}"), egui::TextStyle::Button);
                     // The title of the open menu is the bar's current item, drawn in the bar's
                     // open look, `menu_bar.item(OPEN)` and `menu_bar.item_label(OPEN)`, whether
                     // or not the pointer is over it, as a desktop menu bar marks the item whose
                     // menu is open: the widgets crate's `BarTitle`.
-                    let (title_response, _) = menu::BarTitle::new(title).show(ui, |ui| {
+                    let (title_response, _) = menu::BarTitle::mnemonic(title).show(ui, |ui| {
                         // The popup's frame, built from the menu's modifier before the body's
                         // cell style replaces it (`egui-0.37.0/src/containers/popup.rs:650-651`).
                         let (margin, stroke) =
@@ -374,9 +407,12 @@ fn menu_bar(app: &mut App, ui: &mut egui::Ui) -> egui::Response {
                                 }
                                 Some(action) => {
                                     // The label one line box tall, as the menu bar's titles are.
-                                    let label =
-                                        demo::lined(ui, action.label(), egui::TextStyle::Button);
-                                    let mut item = menu::Item::new(label);
+                                    let label = demo::lined(
+                                        ui,
+                                        action.marked_label(),
+                                        egui::TextStyle::Button,
+                                    );
+                                    let mut item = menu::Item::mnemonic(label);
                                     let shortcut =
                                         action.shortcut().map(|s| shortcut_text(ui.ctx(), &s));
                                     if let Some(shortcut) = &shortcut {
