@@ -159,6 +159,86 @@ impl ThinPen {
     }
 }
 
+/// Every stroke of `shapes` thinner than a device pixel at `pixels_per_point` made one device
+/// pixel wide at its width times the scale of its alpha (rule PEN: Qt draws a pen of at most a
+/// device pixel as a thin line, a pen 1.001 wide below scale 1 too, kde-more.md K394 to K417).
+/// epaint draws such a stroke, up to 0.9 device pixels, as a ridge two device pixels wide
+/// (epaint 0.38.0 `src/tessellator.rs`, `stroke_path`: `thin_line`), and a line inside a
+/// rectangle's edge, a point wide at 0.75, across two device rows; a stroke one device pixel
+/// wide is its thick line, one row where its middle lies on a row's middle, as epaint puts a
+/// line segment's and a rectangle's line inside, in the middle or outside its edge. Not as a
+/// stroke width of egui's `Style`: a `Frame` lays its stroke's width around its content
+/// (`Frame::total_margin`), so a widget would grow by it. The place stays egui's. A stroke whose
+/// colour is a function keeps the function, its colour at the share; a stroke that draws nothing
+/// (`Stroke::is_empty`) keeps its width, the one its widget is laid out by. A galley's own underlines
+/// and strike-throughs, inside its shared `Galley`, are drawn as they are.
+pub(crate) fn thin_strokes(shapes: &mut [egui::epaint::ClippedShape], pixels_per_point: f32) {
+    for clipped in shapes {
+        thin_shape(&mut clipped.shape, pixels_per_point);
+    }
+}
+
+/// [`thin_strokes`] of one shape, the shapes it holds included.
+fn thin_shape(shape: &mut egui::Shape, pixels_per_point: f32) {
+    let ppp = pixels_per_point;
+    match shape {
+        egui::Shape::Vec(shapes) => {
+            for shape in shapes {
+                thin_shape(shape, ppp);
+            }
+        }
+        egui::Shape::Circle(circle) => thin_stroke(&mut circle.stroke, ppp),
+        egui::Shape::Ellipse(ellipse) => thin_stroke(&mut ellipse.stroke, ppp),
+        egui::Shape::LineSegment { stroke, .. } => thin_stroke(stroke, ppp),
+        egui::Shape::Path(path) => thin_path_stroke(&mut path.stroke, ppp),
+        egui::Shape::Band(band) => thin_stroke(&mut band.stroke, ppp),
+        egui::Shape::Rect(rect) => thin_stroke(&mut rect.stroke, ppp),
+        egui::Shape::Text(text) => thin_stroke(&mut text.underline, ppp),
+        egui::Shape::QuadraticBezier(curve) => thin_path_stroke(&mut curve.stroke, ppp),
+        egui::Shape::CubicBezier(curve) => thin_path_stroke(&mut curve.stroke, ppp),
+        egui::Shape::Noop
+        | egui::Shape::Mesh(_)
+        | egui::Shape::Callback(_)
+        | egui::Shape::Clear(_) => {}
+    }
+}
+
+/// The width one device pixel is at `pixels_per_point`, and the share of the colour a stroke
+/// `width` wide keeps on it, where `width` is thinner than a device pixel and not empty.
+fn one_device_pixel(width: f32, pixels_per_point: f32) -> Option<(f32, f32)> {
+    let share = width * pixels_per_point;
+    (share > 0.0 && share < 1.0).then(|| (1.0 / pixels_per_point, share))
+}
+
+fn thin_stroke(stroke: &mut egui::Stroke, pixels_per_point: f32) {
+    if stroke.is_empty() {
+        return;
+    }
+    if let Some((width, share)) = one_device_pixel(stroke.width, pixels_per_point) {
+        *stroke = egui::Stroke::new(width, stroke.color.gamma_multiply(share));
+    }
+}
+
+fn thin_path_stroke(stroke: &mut egui::epaint::PathStroke, pixels_per_point: f32) {
+    let Some((width, share)) =
+        one_device_pixel(stroke.width, pixels_per_point).filter(|_| !stroke.is_empty())
+    else {
+        return;
+    };
+    stroke.width = width;
+    stroke.color = match &stroke.color {
+        egui::epaint::ColorMode::Solid(color) => {
+            egui::epaint::ColorMode::Solid(color.gamma_multiply(share))
+        }
+        egui::epaint::ColorMode::UV(color) => {
+            let color = std::sync::Arc::clone(color);
+            egui::epaint::ColorMode::UV(std::sync::Arc::new(move |rect, at| {
+                color(rect, at).gamma_multiply(share)
+            }))
+        }
+    };
+}
+
 #[cfg(test)]
 #[allow(
     clippy::unwrap_used,
@@ -238,5 +318,72 @@ mod tests {
         let ends = |ppp: f32| ThinPen::at(26.0, 1.0, ppp).unwrap().along(26.0, 54.0);
         assert_eq!(ends(0.75), (19.0, 41.0));
         assert_eq!(ends(0.5), (13.0, 28.0));
+    }
+
+    /// A stroke thinner than a device pixel, in a nested shape too, is one device pixel at its
+    /// share of the alpha; one a device pixel wide or more, and one that draws nothing, stay as
+    /// they are; a path's colour function gives its colour at the share.
+    #[test]
+    fn a_stroke_thinner_than_a_device_pixel_is_one_device_pixel_at_its_share() {
+        let black = egui::Color32::BLACK;
+        let rect = Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(10.0, 10.0));
+        let line =
+            |width: f32, color| egui::Shape::line_segment([rect.min, rect.max], (width, color));
+        let uv = egui::Shape::Path(egui::epaint::PathShape {
+            points: vec![rect.min, rect.max],
+            closed: false,
+            fill: egui::Color32::TRANSPARENT,
+            stroke: egui::epaint::PathStroke::new_uv(1.0, move |_, _| black),
+        });
+        let mut shapes: Vec<egui::epaint::ClippedShape> = [
+            egui::Shape::Vec(vec![line(1.0, black)]),
+            line(2.0, black),
+            line(1.0, egui::Color32::TRANSPARENT),
+            egui::Shape::rect_stroke(rect, 0.0, (0.5, black), egui::StrokeKind::Inside),
+            uv,
+        ]
+        .into_iter()
+        .map(|shape| egui::epaint::ClippedShape {
+            clip_rect: rect,
+            shape,
+            transform_after_tessellation: Default::default(),
+        })
+        .collect();
+        thin_strokes(&mut shapes, 0.75);
+        let quarter = black.gamma_multiply(0.75);
+        let segment = |shape: &egui::Shape| match shape {
+            egui::Shape::LineSegment { stroke, .. } => Some(*stroke),
+            _ => None,
+        };
+        let [nested, wide, empty, boxed, path] = &shapes[..] else {
+            panic!("five shapes");
+        };
+        let egui::Shape::Vec(nested) = &nested.shape else {
+            panic!("a nested shape");
+        };
+        assert_eq!(
+            nested.iter().map(segment).collect::<Vec<_>>(),
+            [Some(egui::Stroke::new(1.0 / 0.75, quarter))]
+        );
+        assert_eq!(segment(&wide.shape), Some(egui::Stroke::new(2.0, black)));
+        assert_eq!(
+            segment(&empty.shape),
+            Some(egui::Stroke::new(1.0, egui::Color32::TRANSPARENT))
+        );
+        let egui::Shape::Rect(boxed) = &boxed.shape else {
+            panic!("a rectangle");
+        };
+        assert_eq!(
+            boxed.stroke,
+            egui::Stroke::new(1.0 / 0.75, black.gamma_multiply(0.375))
+        );
+        let egui::Shape::Path(path) = &path.shape else {
+            panic!("a path");
+        };
+        assert_eq!(path.stroke.width, 1.0 / 0.75);
+        let egui::epaint::ColorMode::UV(color) = &path.stroke.color else {
+            panic!("a colour function");
+        };
+        assert_eq!(color(rect, rect.min), quarter);
     }
 }

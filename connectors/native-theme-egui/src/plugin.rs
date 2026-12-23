@@ -1209,7 +1209,9 @@ impl egui::plugin::Plugin for NativeThemePlugin {
     /// `Options` is persisted with `Memory`, so no `f64::INFINITY` is left where it can be saved.
     /// A finite limit the application wrote during the pass stays. So is the click distance
     /// (K544), where it is still the one `input_hook` set: a distance the application wrote
-    /// during the pass stays.
+    /// during the pass stays. Then, while an atlas is installed, every stroke of the pass's shapes
+    /// thinner than a device pixel becomes one device pixel at its share of the alpha, as KDE
+    /// draws a thin pen (rule PEN, [`crate::pixels::thin_strokes`]).
     fn output_hook(&mut self, ctx: &Context, output: &mut egui::FullOutput) {
         if let Some(own) = self.click_limit.take() {
             ctx.options_mut(|o| {
@@ -1231,6 +1233,9 @@ impl egui::plugin::Plugin for NativeThemePlugin {
             (self.passes.last(), ThemeAtlas::from_ctx(ctx))
         {
             crate::shadow::carrier::draw_carried(ctx, &atlas, focused, output);
+        }
+        if ThemeAtlas::from_ctx(ctx).is_some() {
+            crate::pixels::thin_strokes(&mut output.shapes, output.pixels_per_point);
         }
         self.passes.pop();
         if let (Some(&(_, max_texture_side, pixels_per_point, focused)), Some(atlas)) =

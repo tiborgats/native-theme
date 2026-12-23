@@ -362,6 +362,53 @@ fn below_scale_1_a_line_stated_a_device_pixel_wide_is_one_row() -> TestResult {
     Ok(())
 }
 
+/// The route of [`below_scale_1_a_line_stated_a_device_pixel_wide_is_one_row`] through the
+/// connector: with an atlas installed, a line egui draws stated w = 1 point, thinner than a
+/// device pixel at 0.75, is one device row at the alpha w × s, a `Separator`'s and a rectangle's
+/// line inside it alike (rule PEN: #404040, black at 0.75 over white); at scale 1, where the
+/// line is a device pixel wide, it is drawn as stated.
+#[test]
+fn with_an_atlas_a_line_thinner_than_a_device_pixel_is_one_row() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let ink = egui::Color32::BLACK;
+    for (framed, scale, want) in [
+        (false, 0.75, &["#404040"][..]),
+        (true, 0.75, &["#404040"][..]),
+        (false, 1.0, &["#000000"][..]),
+        (true, 1.0, &["#000000"][..]),
+    ] {
+        let ctx = installed(&theme);
+        ctx.set_pixels_per_point(scale);
+        let mut add = |ui: &mut egui::Ui| {
+            let stroke = egui::Stroke::new(1.0, ink);
+            ui.visuals_mut().widgets.noninteractive.bg_stroke = stroke;
+            ui.set_max_width(40.0);
+            if framed {
+                let rect = egui::Rect::from_min_size(egui::pos2(0.0, 12.0), egui::vec2(40.0, 8.0));
+                ui.painter()
+                    .rect_stroke(rect, 0.0, stroke, egui::StrokeKind::Inside);
+            } else {
+                ui.add_space(10.0);
+                ui.separator();
+            }
+        };
+        let _ = pass(&ctx, at(0.0), &mut add);
+        let out = pass(&ctx, at(0.0), &mut add);
+        let picture = Picture::of(&ctx, out.shapes);
+        let column = egui::Rect::from_min_max(egui::pos2(20.0, 0.0), egui::pos2(21.0, 16.0));
+        let drawn: Vec<egui::Color32> = picture
+            .centres(column)
+            .into_iter()
+            .map(|at| picture.at(GROUND, at))
+            // the sample's step off the centre (`Picture::at`) leaves a ridge's foot one step
+            // off the ground
+            .filter(|pixel| apart(*pixel, GROUND) > 1)
+            .collect();
+        assert_pixels(&format!("framed {framed} at {scale}"), &drawn, want)?;
+    }
+    Ok(())
+}
+
 /// A line as wide as a circle's radius fills it, over the fill.
 #[test]
 fn a_line_as_wide_as_the_radius_fills_the_circle() {

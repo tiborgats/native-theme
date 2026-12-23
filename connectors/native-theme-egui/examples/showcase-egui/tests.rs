@@ -10984,7 +10984,7 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
                 let under = segments
                     .iter()
                     .filter(|(p, stroke)| {
-                        *stroke == table.header_stroke
+                        *stroke == pen(table.header_stroke, px)
                             && p[0].y == p[1].y
                             && close(p[0].y, y)
                             && close(p[0].x, inside.left())
@@ -11004,9 +11004,13 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
                     for (y, want) in [
                         (
                             header.center(),
-                            if separated { Vec::new() } else { vec![between] },
+                            if separated {
+                                Vec::new()
+                            } else {
+                                vec![pen(between, px)]
+                            },
                         ),
-                        (row(0).center(), vec![between]),
+                        (row(0).center(), vec![pen(between, px)]),
                     ] {
                         let found: Vec<egui::Stroke> = segments
                             .iter()
@@ -20967,19 +20971,19 @@ fn the_basic_icon_buttons_are_the_toolbars_gap_apart_and_outlined_on_hover() -> 
                 paste.left() - copy.right()
             );
         }
-        let pad = scope_style(&harness, native_theme_egui::Role::Toolbar)?
-            .spacing
-            .button_padding;
+        let toolbar = scope_style(&harness, native_theme_egui::Role::Toolbar)?;
+        let pad = toolbar.spacing.button_padding;
         let shapes = &harness.output().shapes;
         let frame = shapes
             .iter()
             .find_map(|clipped| match &clipped.shape {
-                egui::Shape::Rect(s) if near_rect(s.rect, copy) => Some(s.stroke.width),
+                egui::Shape::Rect(s) if near_rect(s.rect, copy) => Some(s.stroke),
                 _ => None,
             })
             .ok_or_else(|| {
                 format!("{preset}: Copy's frame is not painted on its place {copy:?}")
             })?;
+        let frame = stated_width(frame, &toolbar, harness.ctx.pixels_per_point());
         let label = shapes
             .iter()
             .find_map(|clipped| match &clipped.shape {
@@ -21047,7 +21051,7 @@ fn the_basic_tool_buttons_are_one_size() -> Result<(), String> {
             .shapes
             .iter()
             .find_map(|clipped| match &clipped.shape {
-                egui::Shape::Rect(s) if near_rect(s.rect, rect) => Some(s.stroke.width),
+                egui::Shape::Rect(s) if near_rect(s.rect, rect) => Some(s.stroke),
                 _ => None,
             })
     };
@@ -21056,10 +21060,14 @@ fn the_basic_tool_buttons_are_one_size() -> Result<(), String> {
         for preset in Preset::ALL.iter().map(|p| p.as_str()) {
             let mut harness = open_page_under(Page::Basic, theme, preset);
             harness.run_steps(SETTLE);
-            let pad = scope_style(&harness, native_theme_egui::Role::Toolbar)?
-                .spacing
-                .button_padding
-                .y;
+            let toolbar = scope_style_under(
+                &harness,
+                native_theme_egui::Role::Toolbar,
+                RoleVariant::Normal,
+                theme,
+            )?;
+            let pad = toolbar.spacing.button_padding.y;
+            let ppp = harness.ctx.pixels_per_point();
             for on in [false, true] {
                 harness.state_mut().demo_state.basic_edit = on;
                 harness.run_steps(4);
@@ -21096,6 +21104,7 @@ fn the_basic_tool_buttons_are_one_size() -> Result<(), String> {
                         ));
                         continue;
                     };
+                    let [off, lit] = [off, lit].map(|line| stated_width(line, &toolbar, ppp));
                     want += 2.0 * (egui_button_inset(pad, lit) - egui_button_inset(pad, off));
                 }
                 let level = [paste, delete, save]
@@ -21137,11 +21146,21 @@ fn scope_style_in(
     role: native_theme_egui::Role,
     variant: RoleVariant,
 ) -> Result<egui::Style, String> {
+    scope_style_under(harness, role, variant, egui::Theme::Light)
+}
+
+/// [`scope_style_in`] in `theme`.
+fn scope_style_under(
+    harness: &Harness<'_, App>,
+    role: native_theme_egui::Role,
+    variant: RoleVariant,
+    theme: egui::Theme,
+) -> Result<egui::Style, String> {
     let atlas =
         native_theme_egui::ThemeAtlas::from_ctx(&harness.ctx).ok_or("no atlas installed")?;
     let ctx = egui::Context::default();
     atlas.install(&ctx);
-    ctx.set_theme(egui::Theme::Light);
+    ctx.set_theme(theme);
     let mut reg = crate::demo::Registry::default();
     let mut style = None;
     let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
@@ -21466,6 +21485,36 @@ fn a_flat_buttons_stated_hover_and_focus_outlines_are_drawn() -> Result<(), Stri
 /// whole point from the padding and gives half of it back.
 fn egui_button_inset(padding: f32, stroke: f32) -> f32 {
     padding.round() + (-stroke).round() + stroke
+}
+
+/// `stroke` as the connector hands it to epaint at `ppp` (rule PEN,
+/// `native_theme_egui::pixels`): a stroke thinner than a device pixel one device pixel wide at
+/// its width times the scale of its alpha, any other as it is.
+fn pen(stroke: egui::Stroke, ppp: f32) -> egui::Stroke {
+    let share = stroke.width * ppp;
+    if share > 0.0 && share < 1.0 {
+        egui::Stroke::new(1.0 / ppp, stroke.color.gamma_multiply(share))
+    } else {
+        stroke
+    }
+}
+
+/// The width a widget's line `drawn` at `ppp` is stated in `style` and laid out by: the width
+/// of the first of `style`'s widget lines and selection line that [`pen`] draws as `drawn`,
+/// else `drawn`'s own.
+fn stated_width(drawn: egui::Stroke, style: &egui::Style, ppp: f32) -> f32 {
+    let w = &style.visuals.widgets;
+    [
+        w.noninteractive.bg_stroke,
+        w.inactive.bg_stroke,
+        w.hovered.bg_stroke,
+        w.active.bg_stroke,
+        w.open.bg_stroke,
+        style.visuals.selection.stroke,
+    ]
+    .into_iter()
+    .find(|stated| pen(*stated, ppp) == drawn)
+    .map_or(drawn.width, |stated| stated.width)
 }
 
 /// The colour the label `text` is painted in inside the place `id` (the first such galley's first
@@ -23481,7 +23530,11 @@ fn the_primary_buttons_unstated_focus_keeps_the_scopes_outline() -> Result<(), S
     harness.run_steps(4);
     let rect = element_rect(&harness, ID)?;
     let strokes: Vec<egui::Stroke> = frames_at(&harness, rect).iter().map(|f| f.1).collect();
-    assert_eq!(strokes, [own], "focused: the scope's own resting entry");
+    assert_eq!(
+        strokes,
+        [pen(own, harness.ctx.pixels_per_point())],
+        "focused: the scope's own resting entry"
+    );
     Ok(())
 }
 
