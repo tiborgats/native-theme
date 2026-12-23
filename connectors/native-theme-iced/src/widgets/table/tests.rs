@@ -338,6 +338,51 @@ fn the_header_by_state() -> TestResult {
     Ok(())
 }
 
+/// The ruling's F2 (K217, K275): in a table selecting rows the hover covers
+/// the cell under the pointer alone, on an enabled row, unselected or
+/// selected, as on a disabled one: under kde-breeze the hovered cell is
+/// drawn hovered, the other cell of its row as at rest.
+#[test]
+fn an_enabled_rows_hover_covers_its_cell_alone() -> TestResult {
+    let r = kde();
+    let l = &r.list;
+    let view = WidgetState::UNFOCUSED_VIEW;
+    for selected in [WidgetState::NONE, WidgetState::SELECTED] {
+        assert_ne!(
+            l.highlight(q(view | selected | WidgetState::HOVER)),
+            l.highlight(q(view | selected)),
+            "{selected:?}: kde-breeze draws the hover"
+        );
+    }
+    let chosen = Spec {
+        selected: Some(1),
+        ..three_columns()
+    };
+    let (mut window, _) = table_of(&r, chosen)?;
+    let (_, _, rows) = nodes(&window);
+    for row in [0, 1] {
+        let cells = rows.get(row).ok_or("no row")?;
+        let (Some(first), Some(second)) = (cells.first(), cells.get(1)) else {
+            return Err("no cells".into());
+        };
+        let rest = shot_at(&mut window, mouse::Cursor::Unavailable);
+        let on = shot_at(&mut window, at(first.center()));
+        let (x, y) = (first.x + 3.0, first.y + 3.0);
+        assert_ne!(
+            px(&window, &rest, x, y),
+            px(&window, &on, x, y),
+            "row {row}: hovered"
+        );
+        let (x, y) = (second.x + 3.0, second.y + 3.0);
+        assert_eq!(
+            px(&window, &rest, x, y),
+            px(&window, &on, x, y),
+            "row {row}: beside it"
+        );
+    }
+    Ok(())
+}
+
 /// Each part of a disabled table is the theme's answer with `DISABLED`
 /// (kde-breeze, K222): the headers, their lines and titles, the cells, their
 /// labels and the grid, hovered and selected ones too; it answers no press
