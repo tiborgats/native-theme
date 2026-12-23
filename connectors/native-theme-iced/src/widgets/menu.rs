@@ -476,10 +476,11 @@ impl TextLook {
         // Where the pieces are drawn wider than the label's rect, Qt cuts
         // the line at the rect (K670): a title's at its left edge, an
         // entry's at its right, its laid-out width rounded up to a whole
-        // pixel; an entry aligned to its right end was not measured.
+        // pixel, as a title's content rect ends; an entry aligned to its
+        // right end was not measured.
         let label = (drawn > unsplit)
             .then_some(match place {
-                Place::Centre => Some((at.x, at.x + unsplit)),
+                Place::Centre => Some((at.x, at.x + unsplit.ceil())),
                 Place::Start => Some((at.x, at.x + unsplit.ceil())),
                 Place::End => None,
             })

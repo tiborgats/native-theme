@@ -4046,6 +4046,101 @@ fn a_fallback_faces_line_lies_by_its_own_figures_in_the_face_passed() -> TestRes
     Ok(())
 }
 
+/// K670 (review 39 S3): under kde-breeze in DejaVu Sans 10 at scale 1, a
+/// label whose mark kerns has its line cut at the label's rect: `&View`'s
+/// title band from the title's content edge, column 10 (QU's DejaVu Sans
+/// `&View`: from the label's start, 198, where the re-centred piece starts
+/// left of it), and `T&o`'s entry line ending at the label's start plus its
+/// laid-out width rounded up, 16 + 14 (QU: 720 + 14 = 734, the `o`'s pen
+/// running to 735.9). Skipped where the font is not DejaVu Sans.
+#[test]
+fn a_kerned_marks_line_is_cut_at_the_label() -> TestResult {
+    use native_theme::{FontSize, MnemonicUnderline, OsFont, SystemOverrides};
+    let dejavu = || {
+        let mut system = SystemOverrides::default();
+        system.ui_font = Some(OsFont::new(
+            Some("DejaVu Sans".into()),
+            Some(FontSize::Pt(10.0)),
+            None,
+            None,
+            None,
+        ));
+        native_theme::Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(system)
+            .resolve(&ThemeContext::light())
+    };
+    let (_, families) = crate::widgets::drop_down::tests::shaped_in("View To", "DejaVu Sans")?;
+    if families.is_empty() || families.iter().any(|family| family != "DejaVu Sans") {
+        println!("skipped: drawn in {families:?}, not DejaVu Sans");
+        return Ok(());
+    }
+    let scale = 1.0_f32;
+    let mut shots = Vec::new();
+    for mode in [MnemonicUnderline::Always, MnemonicUnderline::Never] {
+        let r = in_mode(dejavu(), Some(mode));
+        if r.menu
+            .item_label(WidgetState::NONE)
+            .centre_baseline
+            .is_none()
+        {
+            return Err("kde-breeze in DejaVu Sans states no centre_baseline".into());
+        }
+        let row = |label: &'static str| Entry::mnemonic(&r, label).on_press_maybe(Some(()));
+        let element =
+            mnemonic_bar(&r, vec![("&View", vec![row("T&o")])]).map_err(|e| format!("{e:?}"))?;
+        let element = crate::window_scale(Some(scale), framed(element, None));
+        let mut window = Window::new(element, SIZE)?;
+        let view = *titles(&window).first().ok_or("no View")?;
+        let closed = shot_at(&mut window, scale);
+        let _ = click(&mut window, view.center());
+        let found = operated(&mut window)?;
+        let (label, _) = found
+            .texts
+            .iter()
+            .find(|(_, text)| text == "To")
+            .ok_or("no To")?;
+        let entry = found
+            .boxes
+            .iter()
+            .map(|(_, b)| *b)
+            .filter(|b| b.contains(label.center()) && b.height < 40.0)
+            .min_by(|a, b| a.width.total_cmp(&b.width))
+            .ok_or("no entry round To")?;
+        let open = shot_at(&mut window, scale);
+        shots.push(((closed, open), view, entry, window));
+    }
+    let [
+        ((closed, lined), view, entry, window),
+        ((closed_bare, bare), ..),
+    ] = &shots[..]
+    else {
+        return Err("two modes".into());
+    };
+    let pixel = |shot: &[u8], x: u32, y: u32| window.pixel(shot, scale, x, y);
+    // The columns of `rect` below its row `below` that differ.
+    let columns = |(lined, bare): (&[u8], &[u8]), rect: &Rectangle, below: u32| {
+        let (x0, y0) = (rect.x as u32, rect.y as u32);
+        let mut cols: Vec<u32> = (0..rect.width as u32)
+            .filter(|x| {
+                (below..rect.height as u32)
+                    .any(|y| pixel(lined, x0 + x, y0 + y) != pixel(bare, x0 + x, y0 + y))
+            })
+            .collect();
+        cols.dedup();
+        cols
+    };
+    // From row 20 on: above it the split moves the glyphs themselves.
+    let title = columns((closed, closed_bare), view, 20);
+    let under = columns((lined, bare), entry, 20);
+    assert_eq!(
+        title.first(),
+        Some(&10),
+        "&View's band from the content edge: {title:?}"
+    );
+    assert_eq!(under.last(), Some(&29), "T&o's line to 16 + 14: {under:?}");
+    Ok(())
+}
+
 /// K593 to K595, K597, K613, K639: an entry's line shows while Alt is held
 /// under `WhileAltHeld`, always under `Always` and never under `Never`; it
 /// is one row in the label's colour under the marked letter alone, from
