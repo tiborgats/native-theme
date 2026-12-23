@@ -16,9 +16,10 @@
 # r: the rows wholly ground at the probe's column, and the ground's share under the line there; left out where the
 #   names' ink holds the rows above the line (0.2, right to left, 289 at 8).
 # ?: a column whose reading the layers do not give: in the ground rows 27 that a cell's edge within one unit in the
-#   last place of a half or a whole device pixel decides (K386; limits.md, the class M row on them); in the line's
-#   row 39 at 0.2 holding more of the line's colour than the layers give, each within 3.1 device pixels of a name's
-#   middle, taken as the name's ink (not verified), and 0.3's tie column of 296 at 0.
+#   last place of a half or a whole device pixel decides (K386, KF-1.4; limits.md, "The egui calendar below scale 1,
+#   measured": class F where two builds of Qt differ, class M where they agree); in the line's row 38 at 0.2 holding
+#   more of the line's colour than the layers give, each within 3.1 device pixels of a name's middle, taken as the
+#   name's ink (not verified), and 0.3's tie column of 296 at 0.
 #
 # The line's row below 0.5 with the table 1 to 3 logical pixels lower (F2: the draft rows KF-2.1, KF-2.2 in
 # kde-measure/batch/f1f5-rows.md; out_f2_ends_light_*), one reading a line: s dir W x0 Y H n<the line's row, the lowest the probe lists>.

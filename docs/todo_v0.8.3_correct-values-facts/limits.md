@@ -396,7 +396,17 @@ Not read from a comment: what round M of the egui connector left of K265's and K
 
 | file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
 |---|---|---|---|---|---|---|---|---|
-| egui-widgets, `date_picker`, the names' ground and line | Below scale 1 the names' ground and the line under them end where the rule for the stroker puts them, which no measurement backs | M | KDE's ends were measured at scales 1, 1.25, 2 and 3 (K242, K265, K269), never below 1. At exactly 1 the calendar follows KDE's sum of the cells (`short_at_one`); at every other scale, below 1 too, it ends them half a pen inside the table's right edge on the device pixel nearest (design-device-pixel-rules §1), which may be one device pixel off KDE's there | egui | S | NEW | K265, K269 (scales measured); the test `the_names_ground_and_line_end_where_kdes_do` at 0.75 | - |
+| egui-widgets, `date_picker`, the names' ground and line | Below scale 1 the names' ground and the line under them end where the rule for the stroker puts them, which no measurement backs | D | - | egui | - | NEW | 2a65f75fb: at 1 and above K334's end, below 1 Qt's layout of KDE's recorded cells (K382 to K387, K400) and below 0.5 the line on ceil(s × (top + 23)) − 1 (KF-2.1, KF-2.2); tests `from_one_up_the_names_end_on_kdes_last_column` (160 tables at 1 to 2), `below_one_the_names_row_lays_kdes_cells` (638 readings at 0.9 to 0.2), `below_half_the_line_lies_on_kdes_row` (72), `below_one_the_calendar_paints_the_names_layers` | - |
+
+## The egui calendar below scale 1, measured (2026-12-23)
+
+Not read from a comment: what the ruling on scales below 1 (part 2 §5, amendment 3: F1) leaves of the egui calendar's
+names' row. KF-n.m are the draft rows of `kde-measure/batch/f1f5-rows.md`, to be numbered.
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| egui-widgets, `date_picker`, the names' ground and line | Below scale 1 a seam column or the row's end on a tie of Qt's doubles takes the value one build of Qt gives, the one KDE runs on | F | Two builds of Qt 6.12.1 differ exactly at the ties (KF-1.1, KF-1.2): the system one (GCC 16, requires fused multiply-add) gives the fused forms, PyPI's (GCC 11, no FMA) the twice-rounded ones; they differ in 48 of 1,987 tie-decided seam columns of P18's and P21a's readings and in none of 170,956 others (KF-1.4), at the row's end in 27 of 635 cases (KF-1.3), at a child's far edge in the 0.7 tie x 12 w 13 (KF-1.5). The value depends on how Qt was compiled; the calendar takes the fused forms of the measured KDE build: the end on floor(fma(s, w, dx)) (635 of 635 on that build) and the table's span. Of the 48 seam columns the fused model gives that build's value in 22 and the other build's in 26 (KF-1.4's 49 misses less the 23 of the row below) | egui | - | NEW | KF-1.1 to KF-1.5; test `below_one_the_names_row_lays_kdes_cells` (the end and the span in every reading; the tie columns, `?` in its fixture, not compared) | - |
+| egui-widgets, `date_picker`, the names' ground and line | Below scale 1 a seam column on a tie of Qt's doubles where both builds of Qt agree is not where the fused model puts it | M | In 23 readings (13 listed: at 0.7 W@x0 286@1 column 86, 286@11 93, 295@6 121, right to left 326@5 166; at 0.75 284@3 214, 284@7 217, 291@0 217, 291@4 220, 295@0 220, right to left 284@7 217, 291@0 217, 291@4 220) both builds give one ground share and the fused model another (KF-1.4). A clean-room description of Qt's aliased fill is being made; one port in native-theme follows, beside `indicator_passes`, and the calendar then calls it | egui, native-theme | M | NEW | KF-1.4; the columns are `?` in the fixture of `below_one_the_names_row_lays_kdes_cells` (`src/tests/date_picker/names.txt`), not compared | 0.8.3 |
 
 ## iced's date picker (2026-12-22)
 
@@ -472,12 +482,12 @@ edge is not sized.
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
 | E | 130 | 79 | 33 | 27 | 14 |
-| M | 39 | 31 | 26 | 4 | 1 |
+| M | 39 | 31 | 25 | 5 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 27 | 24 | 0 | 0 | 0 |
-| D | 29 | 17 | 0 | 0 | 0 |
-| F | 34 | 12 | 0 | 1 | 0 |
-| all | 264 | 163 | 59 | 32 | 15 |
+| D | 30 | 18 | 0 | 0 | 0 |
+| F | 35 | 13 | 0 | 1 | 0 |
+| all | 266 | 165 | 58 | 33 | 15 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

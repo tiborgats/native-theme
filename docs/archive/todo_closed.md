@@ -4236,4 +4236,21 @@ platform (`native-theme/src/watch/`).
       presets state the pressed fill. button.body PRESSED in all 14 snapshots; gpui colors.rs
       `assign_secondary`. macos-monterey's checked fill is the entry at 5863
 
-
+- [x] [measure 0.8.3] (limits, 2026-12-22: Below scale 1 the names' ground and the line under them end)
+      egui-widgets, `date_picker`, the names' ground and line: Below scale 1 the names' ground and the line
+      under them end where the rule for the stroker puts them, which no measurement backs. KDE's ends were
+      measured at scales 1, 1.25, 2 and 3 (K242, K265, K269), never below 1. At exactly 1 the calendar follows
+      KDE's sum of the cells (`short_at_one`); at every other scale, below 1 too, it ends them half a pen
+      inside the table's right edge on the device pixel nearest (design-device-pixel-rules §1), which may be
+      one device pixel off KDE's there. Crate: egui; size S; checked: K265, K269 (scales measured); the test
+      `the_names_ground_and_line_end_where_kdes_do` at 0.75; release in the sorting: -. Entered for 0.8.3, the
+      KDE release: what a measurement must settle is settled before its release (the rationale's C14).
+      kde-more.md K334 (51a324c7c) measured the names' ground and line at 1, 1.25, 1.5 and 2, not below 1.
+  *Closed 2026-12-23, fixed (the ruling on scales below 1, part 2 §5, and its amendment 3):* 2a65f75fb: at 1 and
+      above the end is K334's (column j while j + 0.5 <= s × E), in place of `short_at_one` and the stroker's
+      rule; below 1 the row is Qt's layout of KDE's recorded cells (K382 to K387, K400), each cell's fill, pen
+      and line at alpha s on their device pixels, the table's span cut, and below 0.5 the line on
+      ceil(s × (top + 23)) − 1 (KF-2.1, KF-2.2). Tests `from_one_up_the_names_end_on_kdes_last_column` (160
+      tables at 1 to 2), `below_one_the_names_row_lays_kdes_cells` (638 readings at 0.9 to 0.2, 250,024
+      columns), `below_half_the_line_lies_on_kdes_row` (72), `below_one_the_calendar_paints_the_names_layers`.
+      What is left: limits.md's rows of 2026-12-23 (the tie columns, class F and M).
