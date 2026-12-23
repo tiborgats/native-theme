@@ -5117,13 +5117,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       then lies from Qt's was not measured. Crate: gpui; size -; checked: `widgets/bounding.rs` read; release
       in the sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it being the
       row's own (the rationale's C13).
-- [ ] [measure 0.8.3] (limits, design run 15: The current cell keeps its row index) gpui's tables, the current
-      cell after a sort: The current cell keeps its row index, so after a sort it stands on another item. Not
-      measured: whether Qt's current index follows its item through a sort. Crate: gpui; size S; checked:
-      `table_mirror.rs`: `TableMirror` keeps the current cell as a row and a column; release in the sorting:
-      0.8.3. Measured since: kde-more.md K289 (51a324c7c), Qt's current index and its selection follow the
-      item through a sort; WRONG in gpui, decided, not built yet (K289's verdict: gpui's limits row then
-      closes, class D).
 - [ ] [measure 0.8.3] (limits, design run 15: Control with Page Up and Page Down) gpui's tables and lists,
       disabled rows and Control keys beyond K274 to K277: Control with Page Up and Page Down, and a list's
       Control with Home and End, select the row they reach alone, as the measured Control keys that reach
@@ -5137,16 +5130,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       kde-more.md K290 (Control with the page keys, the list's Control with Home and End) and K291 (Tab and
       Shift+Tab beside several disabled rows) MATCH, the crate's docs to say so (decided, not built yet); the
       case of a removed current row with only disabled rows after it was not looked up here.
-- [ ] [measure 0.8.3] (limits, design run 15: With no current item Tab) gpui's tables and lists, keys with no
-      current item, and a right press: With no current item Tab, Control and Tab, and Control with Left or
-      Right make the first cell current (Control and Tab in a table that selects cells, and Control with Left
-      or Right, without selecting it); a press of the right button on no item does not keep the view from
-      making its first item current. Not measured: K271 (6) measured the other moving keys with no current
-      item, not these, nor a right press. Crate: gpui; size S; checked: `current_item.rs`
-      `CurrentItem::first`; the presses in `table.rs` (`current_keys`) and the showcase's `demo.rs`
-      (`list_with_bars`) hold off for the left button alone; release in the sorting: 0.8.3. Measured since:
-      kde-more.md K293 (51a324c7c), WRONG where its crate column says; gpui's part decided, not built yet
-      (this row to be rewritten from K293).
 - [ ] [measure 0.8.3] (limits, design run 15: Whether a press on them takes the focus as on KDatePicker's
       arrow buttons is not known) gpui's date field, the month's and the year's arrows: Whether a press on
       them takes the focus as on KDatePicker's arrow buttons is not known. K268 and K272 measured the arrows'
