@@ -44,8 +44,10 @@ pub struct LayoutMetrics {
     pub cursor_theme: Option<Arc<str>>,
 }
 
-/// Which end of a dialog's button row the primary button takes: a platform
-/// convention, not styling.
+/// Whether a dialog's accepting button stands before or after its rejecting
+/// one, in the reading direction: a platform convention, not styling. Other
+/// buttons may stand beside or between them
+/// ([`DialogWidget::button_roles`](crate::DialogWidget::button_roles)).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "serde",
@@ -53,10 +55,57 @@ pub struct LayoutMetrics {
     serde(rename_all = "snake_case")
 )]
 pub enum DialogButtonOrder {
-    /// Primary button at the trailing (right) end: GNOME, macOS, iOS.
+    /// The accepting button after the rejecting one: GNOME, macOS, iOS.
     PrimaryRight,
-    /// Primary button at the leading (left) end: Windows, KDE.
+    /// The accepting button before the rejecting one: Windows, KDE.
     PrimaryLeft,
+}
+
+/// What a button of a dialog's button row does, which decides its place in
+/// the row ([`DialogWidget::button_places`](crate::DialogWidget::button_places)).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum DialogButtonRole {
+    /// Asks for help (Help).
+    Help,
+    /// Resets the dialog's values (Reset, Restore Defaults).
+    Reset,
+    /// Answers yes (Yes).
+    Yes,
+    /// Answers no (No).
+    No,
+    /// An action of the application's own.
+    Action,
+    /// Accepts the dialog (OK, Save).
+    Accept,
+    /// Applies the changes (Apply).
+    Apply,
+    /// Discards the changes (Discard).
+    Destructive,
+    /// Rejects the dialog (Cancel, Close).
+    Reject,
+}
+
+/// Where a dialog's buttons stand along its footer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum DialogButtonAlign {
+    /// At the footer's leading end.
+    Start,
+    /// Centred along the footer.
+    Center,
+    /// At the footer's trailing end.
+    End,
 }
 
 /// Where a dialog is placed on the screen.
@@ -73,8 +122,7 @@ pub enum DialogPlacement {
 }
 
 /// Where a title stands along its edge: a group box's along its top edge, a
-/// table header's in its section; and where a dialog's buttons stand in
-/// their row.
+/// table header's in its section.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 #[cfg_attr(

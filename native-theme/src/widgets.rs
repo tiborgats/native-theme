@@ -83,7 +83,7 @@ pub use breadcrumb::{BreadcrumbParts, BreadcrumbWidget};
 pub use calendar::{BevelFrame, CalendarWidget};
 pub use card::{CardParts, CardWidget};
 pub use combo_box::{ColorSwatch, ComboBoxParts, ComboBoxWidget};
-pub use dialog::DialogWidget;
+pub use dialog::{DialogButtonPlaces, DialogWidget};
 pub use expander::{ExpanderParts, ExpanderWidget};
 pub use group_box::{GroupBoxParts, GroupBoxWidget};
 pub use input::{InputParts, InputWidget};

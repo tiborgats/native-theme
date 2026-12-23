@@ -5,7 +5,9 @@ use crate::geometry::{
     ComplexStroke, CornerCurve, CornerRadius, Corners, ShadowLayer, Stroke, StrokeAlign,
     StrokeSide, Transform,
 };
-use crate::layout::{DialogPlacement, LabelSide, MenuCheckStyle, TitleAlign};
+use crate::layout::{
+    DialogButtonAlign, DialogButtonRole, DialogPlacement, LabelSide, MenuCheckStyle, TitleAlign,
+};
 use crate::marks::MarkShape;
 use crate::motion::{Timing, TooltipCharTime, Transition};
 use crate::paint::{BlendMode, ComplexPaint, GradientStop, MaterialKind, Paint, PaintLayer};
@@ -1167,6 +1169,7 @@ tick_length_above_only = 5.0
 
 [widgets.dialog]
 button_align = "center"
+button_roles = ["reject", "apply", "accept", "action"]
 entrance_distance = 8.0
 entrance_transition = { duration_ms = 250, delay_ms = 0, timing = "quad_in_out" }
 button_icons = false
@@ -1399,7 +1402,18 @@ fn every_new_key_reads_and_applies() -> TestResult {
         })
     );
     assert_eq!(dialog.button_icons, Some(false));
-    assert_eq!(dialog.button_align, Some(TitleAlign::Center));
+    assert_eq!(dialog.button_align, Some(DialogButtonAlign::Center));
+    assert_eq!(
+        dialog.button_roles.as_deref(),
+        Some(
+            &[
+                DialogButtonRole::Reject,
+                DialogButtonRole::Apply,
+                DialogButtonRole::Accept,
+                DialogButtonRole::Action,
+            ][..]
+        )
+    );
     assert_eq!(dialog.header_padding, Some(Edges::new(1.0, 2.0, 3.0, 4.0)));
     assert_eq!(dialog.footer_padding, Some(Edges::new(4.0, 3.0, 2.0, 1.0)));
     assert_eq!(
@@ -1657,6 +1671,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(dialog.entrance_transition);
     differs_from_base!(dialog.button_icons);
     differs_from_base!(dialog.button_align);
+    differs_from_base!(dialog.button_roles);
     differs_from_base!(dialog.header_padding);
     differs_from_base!(dialog.footer_padding);
     differs_from_base!(dialog.area_line);
@@ -1923,6 +1938,10 @@ fn the_new_keys_are_checked() -> TestResult {
         (
             "[widgets.spinner]\nicon_sizes = [16.0, -22.0]",
             "widgets.spinner.icon_sizes[1]",
+        ),
+        (
+            "[widgets.dialog]\nbutton_roles = [\"help\", \"accept\", \"reject\", \"accept\"]",
+            "widgets.dialog.button_roles[3]",
         ),
         (
             "[widgets.slider]\ntick_length_above_only = -8.0",

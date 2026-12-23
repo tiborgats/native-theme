@@ -235,8 +235,8 @@ use crate::color::Color;
 use crate::geometry::{CornerRadius, Corners, Edges, ShadowLayer, Stroke, StrokeAlign, StrokeSide};
 use crate::icons::{IconSizes, IconThemeSpec, gray, lightened};
 use crate::layout::{
-    ArrowSide, DialogButtonOrder, DialogPlacement, LabelSide, LayoutMetrics, MenuCheckStyle,
-    TabIndicatorSide, TitleAlign,
+    ArrowSide, DialogButtonAlign, DialogButtonOrder, DialogButtonRole, DialogPlacement, LabelSide,
+    LayoutMetrics, MenuCheckStyle, TabIndicatorSide, TitleAlign,
 };
 use crate::marks::{MarkShape, Marks};
 use crate::motion::{
@@ -3438,11 +3438,31 @@ const DIALOG_ICON_SIZE: f32 = 64.0;
 const DIALOG_BUTTON_ORDER: DialogButtonOrder = DialogButtonOrder::PrimaryLeft;
 
 /// Where a dialog's buttons stand in their row.
-// `dialog.button_align`: kde-more.md K66: at the row's right end, after the free space, never
-// centred (qplatformdialoghelper.cpp `KdeLayout`; qdialogbuttonbox.cpp `layoutButtons`;
-// breezestyle.cpp `styleHint`, `SH_MessageBox_CenterButtons` false; DialogButtonBox.qml: right);
-// right to left not measured
-const DIALOG_BUTTON_ALIGN: TitleAlign = TitleAlign::End;
+// `dialog.button_align`: kde-more.md K66: at the row's right end, never centred
+// (qplatformdialoghelper.cpp `KdeLayout`; qdialogbuttonbox.cpp `layoutButtons`; breezestyle.cpp
+// `styleHint`, `SH_MessageBox_CenterButtons` false; DialogButtonBox.qml: right); Kirigami's dialog
+// measured with up to eleven buttons, every one in one block at the right end, 8 from the panel's
+// edge, and at the left end right to left, an exact mirror (KP-P20.1, KP-P20.2)
+const DIALOG_BUTTON_ALIGN: DialogButtonAlign = DialogButtonAlign::End;
+
+/// The order of the roles of a dialog's buttons along their row.
+// `dialog.button_roles`: kde-more.md K66, KP-P20.1, KP-P20.4: Kirigami's dialog, measured with
+// every standard button (Qt 6.12.1, `batch_p20_kdialog.py`): Help, Reset and Restore Defaults,
+// Yes, No, OK and Save, Apply, Discard, Close and Cancel, by the roles the dialog reports for them
+// (helpRequested, reset, accepted, rejected, applied, discarded), in one block; an action of the
+// application's own after every standard button. Qt Widgets' QDialogButtonBox sets Help and Reset
+// apart at the other end and puts Action before Accept (KP-P19.1): not this dialog, not taken
+const DIALOG_BUTTON_ROLES: [DialogButtonRole; 9] = [
+    DialogButtonRole::Help,
+    DialogButtonRole::Reset,
+    DialogButtonRole::Yes,
+    DialogButtonRole::No,
+    DialogButtonRole::Accept,
+    DialogButtonRole::Apply,
+    DialogButtonRole::Destructive,
+    DialogButtonRole::Reject,
+    DialogButtonRole::Action,
+];
 
 /// How a dialog appears.
 // `dialog.entrance`: platform-facts.md (§2.22): Kirigami.Dialog fades in while rising 2 grid
@@ -10779,7 +10799,8 @@ fn switch(
 /// uncited, a listed difference of the parity tests); the title a heading
 /// of level 1, the UI font × 1.35 at normal weight (K136), the body in the
 /// UI font (0.7.2: `dialog.body_font` is `defaults.font` where unstated);
-/// KStyle's message box icon size; the buttons' gap and order and
+/// KStyle's message box icon size; the buttons' gap, order, roles' order and
+/// place, no default button (KP-P20.1 to KP-P20.4), and
 /// Kirigami's entrance, 36 px upwards in [`KIRIGAMI_TRANSITION`] (K62), none
 /// under `motion` collapsed (spec §6, resolution step 2).
 fn dialog(
@@ -10834,6 +10855,7 @@ fn dialog(
     dialog.exit_transition = Some(transition(KIRIGAMI_TRANSITION, motion));
     dialog.window_margin = Some(DIALOG_WINDOW_MARGIN);
     dialog.button_align = Some(DIALOG_BUTTON_ALIGN);
+    dialog.button_roles = Some(Arc::from(DIALOG_BUTTON_ROLES));
     // kde-more.md K189: `implicitWidth` the widest of the content, the header and the footer with
     // the paddings (Dialog.qml at kirigami v6.33.0)
     dialog.width_from_content = Some(true);

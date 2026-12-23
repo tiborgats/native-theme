@@ -18,8 +18,8 @@ use super::error::Error;
 use super::geometry::{CornerRadius, Corners, Cursor, Edges, ShadowLayer, Stroke, Transform};
 use super::layout::LayoutMetrics;
 use super::layout::{
-    ArrowSide, DialogButtonOrder, DialogPlacement, LabelSide, MenuCheckStyle, TabIndicatorSide,
-    TitleAlign,
+    ArrowSide, DialogButtonAlign, DialogButtonOrder, DialogButtonRole, DialogPlacement, LabelSide,
+    MenuCheckStyle, TabIndicatorSide, TitleAlign,
 };
 use super::marks::{MarkShape, Marks};
 use super::motion::{DialogEntranceStyle, Timing, TooltipCharTime, Transition, UiTimings};
@@ -1514,7 +1514,8 @@ widget_patch! {
         set { button_gap: f32 => size }
         opt {
             button_order: DialogButtonOrder => none,
-            button_align: TitleAlign => none,
+            button_roles: Arc<[DialogButtonRole]> => distinct_roles,
+            button_align: DialogButtonAlign => none,
             entrance: DialogEntranceStyle => none,
             entrance_distance: f32 => size,
             entrance_transition: Transition => transition,
@@ -1777,6 +1778,8 @@ finite_without_numbers!(
     ArrowSide,
     LabelSide,
     DialogButtonOrder,
+    DialogButtonRole,
+    DialogButtonAlign,
     DialogEntranceStyle,
     DialogPlacement,
     MenuCheckStyle,
@@ -3049,9 +3052,9 @@ impl ThemePatch {
 /// [`Error::InvalidTheme`] of the value at `path` where it fails.
 pub(crate) mod check {
     use super::{
-        BevelFrame, Color, ColorSwatch, CornerRadius, Corners, Edges, Error, FlagFade,
-        FocusIndicator, GradientStop, MarkShape, MenuSection, Paint, PaintLayer, ProgressStripes,
-        ShadowLayer, Stroke, TextDecoration, Timing, Transform, Transition,
+        BevelFrame, Color, ColorSwatch, CornerRadius, Corners, DialogButtonRole, Edges, Error,
+        FlagFade, FocusIndicator, GradientStop, MarkShape, MenuSection, Paint, PaintLayer,
+        ProgressStripes, ShadowLayer, Stroke, TextDecoration, Timing, Transform, Transition,
     };
     use crate::style::{IconStated, PartStated};
     use std::sync::Arc;
@@ -3301,6 +3304,21 @@ pub(crate) mod check {
             Some((_, (index, _))) => Err(invalid(
                 &format!("{path}[{index}]"),
                 "not larger than the size before it",
+            )),
+            None => Ok(()),
+        }
+    }
+
+    /// Roles, each named once.
+    pub(super) fn distinct_roles(path: &str, value: &Arc<[DialogButtonRole]>) -> Result<(), Error> {
+        match value
+            .iter()
+            .enumerate()
+            .find(|&(index, role)| value.iter().take(index).any(|before| before == role))
+        {
+            Some((index, _)) => Err(invalid(
+                &format!("{path}[{index}]"),
+                "a role named before it",
             )),
             None => Ok(()),
         }

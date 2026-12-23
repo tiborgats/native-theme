@@ -6964,16 +6964,115 @@ fn kirigami_s_dialog_has_its_header_and_footer() {
 }
 
 /// kde-more.md K66: KDE's dialog buttons stand at the row's right end, never centred, OK left of
-/// Cancel.
+/// Cancel; in Kirigami's dialog every role in one block (KP-P20.1, KP-P20.4).
 #[test]
 fn a_dialog_s_buttons_stand_at_the_row_s_end() {
+    use DialogButtonRole::{Accept, Action, Apply, Destructive, Help, No, Reject, Reset, Yes};
     for theme in both_schemes() {
-        assert_eq!(theme.dialog.button_align, Some(TitleAlign::End));
+        assert_eq!(theme.dialog.button_align, Some(DialogButtonAlign::End));
         assert_eq!(
             theme.dialog.button_order,
             Some(DialogButtonOrder::PrimaryLeft)
         );
+        assert_eq!(
+            theme.dialog.button_roles.as_deref(),
+            Some(
+                &[
+                    Help,
+                    Reset,
+                    Yes,
+                    No,
+                    Accept,
+                    Apply,
+                    Destructive,
+                    Reject,
+                    Action
+                ][..]
+            )
+        );
     }
+}
+
+/// The places of an application's buttons in kde-breeze's dialog row, `roles` in the
+/// application's order, as indices into it.
+fn kde_places(dialog: &DialogWidget, roles: &[DialogButtonRole]) -> Option<Vec<usize>> {
+    dialog.button_places(roles).map(|places| places.main)
+}
+
+/// KP-P20.1, KP-P20.4: Kirigami's dialog, every button in one block in the order Help, Reset,
+/// Yes, No, the accepting buttons, Apply, Discard, the rejecting buttons, then the application's
+/// own actions; inside one role the application's order. Each case as P20 measured it, given in
+/// another order than the row's: Ok+Cancel; Ok+Cancel+Apply (OK, Apply, Cancel); Help+Ok+Cancel;
+/// Reset+Ok+Cancel+Apply; Yes+No+Cancel; Save+Discard+Cancel; Ok+Cancel with an action (OK,
+/// Cancel, Action); Cancel+Apply+Ok+Help+Reset (Help, Reset, OK, Apply, Cancel, no group apart);
+/// Save+Ok+Cancel and Ok+Save+Cancel keep the application's order of OK and Save.
+#[test]
+fn a_dialog_s_buttons_take_kirigami_s_places_by_role() {
+    use DialogButtonRole::{Accept, Action, Apply, Destructive, Help, No, Reject, Reset, Yes};
+    let theme = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let dialog = &theme.dialog;
+    for (roles, places) in [
+        (&[Reject, Accept][..], &[1, 0][..]),
+        (&[Reject, Apply, Accept], &[2, 1, 0]),
+        (&[Reject, Accept, Help], &[2, 1, 0]),
+        (&[Apply, Reject, Accept, Reset], &[3, 2, 0, 1]),
+        (&[Reject, No, Yes], &[2, 1, 0]),
+        (&[Reject, Destructive, Accept], &[2, 1, 0]),
+        (&[Action, Reject, Accept], &[2, 1, 0]),
+        (&[Reject, Apply, Accept, Help, Reset], &[3, 4, 2, 1, 0]),
+        (&[Accept, Accept, Reject], &[0, 1, 2]),
+        (&[Reject, Accept, Accept], &[1, 2, 0]),
+        (
+            &[
+                Action,
+                Reject,
+                Destructive,
+                Apply,
+                Accept,
+                No,
+                Yes,
+                Reset,
+                Help,
+            ],
+            &[8, 7, 6, 5, 4, 3, 2, 1, 0],
+        ),
+        (&[], &[]),
+    ] {
+        assert_eq!(
+            kde_places(dialog, roles).as_deref(),
+            Some(places),
+            "{roles:?}"
+        );
+    }
+}
+
+/// A 0.8.2 theme's `button_order = "primary_right"` over kde-breeze still puts Cancel before OK:
+/// the accepting and the rejecting role change places in `button_roles`, the others stay (the
+/// ruling's §1.3: Ok+Cancel gives Cancel, OK; Ok+Apply+Cancel gives Cancel, Apply, OK).
+#[test]
+fn a_patched_button_order_swaps_accept_and_reject_in_the_roles() {
+    use crate::patch::{DialogPatch, ThemePatch, WidgetPatchMap};
+    use DialogButtonRole::{Accept, Apply, Help, Reject};
+    let patch = ThemePatch::new().widget_rules(
+        WidgetPatchMap::new()
+            .dialog(DialogPatch::new().button_order(DialogButtonOrder::PrimaryRight)),
+    );
+    let theme = Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    let dialog = &theme.dialog;
+    assert_eq!(
+        kde_places(dialog, &[Accept, Reject]).as_deref(),
+        Some(&[1, 0][..])
+    );
+    assert_eq!(
+        kde_places(dialog, &[Accept, Apply, Reject]).as_deref(),
+        Some(&[2, 1, 0][..])
+    );
+    assert_eq!(
+        kde_places(dialog, &[Accept, Help, Reject]).as_deref(),
+        Some(&[1, 2, 0][..])
+    );
 }
 
 /// kde-more.md K255 (measured): the header's and the footer's paddings count from the panel's

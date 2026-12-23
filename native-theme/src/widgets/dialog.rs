@@ -1,13 +1,20 @@
 //! The dialog (spec §5).
 
+use std::sync::Arc;
+
 use super::WidgetOrigin;
 use crate::geometry::{Edges, Stroke};
-use crate::layout::{DialogButtonOrder, DialogPlacement, TitleAlign};
+use crate::layout::{DialogButtonAlign, DialogButtonOrder, DialogButtonRole, DialogPlacement};
 use crate::motion::{DialogEntranceStyle, Transition};
 use crate::style::{IconStyle, PartStyle, TextStyle};
 
 /// A dialog window. Its size limits are `panel.min_size` and
 /// `panel.max_size`.
+///
+/// No field names a default button. kde-breeze's dialog, Kirigami's drawn in
+/// the window, has none: no button is drawn as the default, Return and Enter
+/// press no button, and Escape rejects the dialog and closes it (KDE KP-P20.3);
+/// a connector draws none there.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
@@ -18,14 +25,19 @@ pub struct DialogWidget {
     /// pixels, between their boxes: each button's frame stands inside its
     /// box by the margin of [`ButtonWidget::body`](crate::ButtonWidget::body).
     pub button_gap: f32,
-    /// Which end of the button row the primary button takes; `None` where no
-    /// source states it.
+    /// Whether the accepting button stands before or after the rejecting one,
+    /// in the reading direction; `None` where no source states it. Where it
+    /// and [`button_roles`](Self::button_roles) disagree on the two, this one
+    /// holds ([`button_places`](Self::button_places)).
     pub button_order: Option<DialogButtonOrder>,
+    /// The order in which the buttons of each role stand along the button
+    /// row, from its leading end in the reading direction; `None` where no
+    /// source states it. A role is named at most once.
+    pub button_roles: Option<Arc<[DialogButtonRole]>>,
     /// Where the button row's buttons stand along the footer: at its
     /// leading end, centred, or at its trailing end; `None` where no source
-    /// states it. Buttons a platform sets apart at the other end (KDE's Help
-    /// and Reset) are not stated here.
-    pub button_align: Option<TitleAlign>,
+    /// states it.
+    pub button_align: Option<DialogButtonAlign>,
     /// How the dialog moves onto the screen as it opens; `None` where no
     /// source states it.
     pub entrance: Option<DialogEntranceStyle>,
@@ -107,6 +119,7 @@ impl DialogWidget {
             origin,
             button_gap,
             button_order,
+            button_roles: None,
             button_align: None,
             entrance,
             entrance_distance: None,
@@ -148,4 +161,87 @@ impl DialogWidget {
     pub fn is_native(&self) -> bool {
         self.origin == WidgetOrigin::Native
     }
+
+    /// Where an application's buttons stand in the button row, from `roles`,
+    /// each button's role in the application's own order: the buttons'
+    /// indices into `roles`, from the row's leading end to its trailing end in
+    /// the reading direction.
+    ///
+    /// - Where [`button_roles`](Self::button_roles) names every role in
+    ///   `roles`: in the order of the roles there, the buttons of one role in
+    ///   the application's order (KDE KP-P19.1, KP-P20.1). Where
+    ///   [`button_order`](Self::button_order) is stated and puts the accepting
+    ///   and the rejecting role the other way round, those two change places
+    ///   in that order first.
+    /// - Else, where every button accepts or rejects and `button_order` is
+    ///   stated: by `button_order`, the buttons of one role in the
+    ///   application's order.
+    /// - Else `None`: no source places these buttons.
+    #[must_use]
+    pub fn button_places(&self, roles: &[DialogButtonRole]) -> Option<DialogButtonPlaces> {
+        let ranks = self
+            .role_order()
+            .and_then(|order| {
+                roles
+                    .iter()
+                    .map(|role| order.iter().position(|named| named == role))
+                    .collect::<Option<Vec<usize>>>()
+            })
+            .or_else(|| {
+                let accept_first = self.button_order? == DialogButtonOrder::PrimaryLeft;
+                roles
+                    .iter()
+                    .map(|role| match role {
+                        DialogButtonRole::Accept => Some(usize::from(!accept_first)),
+                        DialogButtonRole::Reject => Some(usize::from(accept_first)),
+                        _ => None,
+                    })
+                    .collect()
+            })?;
+        let mut ranked: Vec<(usize, usize)> = ranks.into_iter().enumerate().collect();
+        ranked.sort_by_key(|&(_, rank)| rank);
+        Some(DialogButtonPlaces {
+            main: ranked.into_iter().map(|(index, _)| index).collect(),
+        })
+    }
+
+    /// [`button_roles`](Self::button_roles), the accepting and the rejecting
+    /// role swapped where [`button_order`](Self::button_order) puts them the
+    /// other way round.
+    fn role_order(&self) -> Option<Vec<DialogButtonRole>> {
+        let order = self.button_roles.as_deref()?;
+        let place = |wanted| order.iter().position(|role| *role == wanted);
+        let swapped = match (
+            place(DialogButtonRole::Accept),
+            place(DialogButtonRole::Reject),
+            self.button_order,
+        ) {
+            (Some(accept), Some(reject), Some(button_order)) => {
+                (accept < reject) != (button_order == DialogButtonOrder::PrimaryLeft)
+            }
+            _ => false,
+        };
+        Some(
+            order
+                .iter()
+                .map(|&role| match role {
+                    DialogButtonRole::Accept if swapped => DialogButtonRole::Reject,
+                    DialogButtonRole::Reject if swapped => DialogButtonRole::Accept,
+                    other => other,
+                })
+                .collect(),
+        )
+    }
+}
+
+/// Where an application's buttons stand in a dialog's button row
+/// ([`DialogWidget::button_places`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub struct DialogButtonPlaces {
+    /// The buttons that stand together, one gap apart, where
+    /// [`button_align`](DialogWidget::button_align) puts them: their indices
+    /// in the application's order, from the row's leading end to its trailing
+    /// end in the reading direction.
+    pub main: Vec<usize>,
 }

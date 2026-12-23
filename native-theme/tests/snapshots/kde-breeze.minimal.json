@@ -6416,6 +6416,17 @@
     "origin": "native",
     "button_gap": 6.0,
     "button_order": "primary_left",
+    "button_roles": [
+      "help",
+      "reset",
+      "yes",
+      "no",
+      "accept",
+      "apply",
+      "destructive",
+      "reject",
+      "action"
+    ],
     "button_align": "end",
     "entrance": "fade_rise",
     "entrance_distance": 36.0,
