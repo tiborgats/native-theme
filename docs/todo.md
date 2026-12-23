@@ -2491,6 +2491,25 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       states it; once it does, `with_move_transition` is the gpui connector's route.
       Found in the GPUI Kit 0.13.0 move (0.8.2).
 
+### KDE: the batch measurement's rows the core still builds (2026-12-23)
+
+Rows of `docs/todo_v0.8.3_correct-values-facts/kde-more.md` whose verdict says "decided, not built yet", each
+named `(KDE Kn)` after its class, as `docs/value-findings.toml` names a value row. The decision stands in the
+work folder's reviews/design-batch-triage.md or reviews/design-probes-p1p8.md at the section and item named;
+the row holds the figures. The connectors' parts of the same rows stand under their crates (*Toolkit
+Connectors*).
+
+- [ ] [error 0.8.3] (KDE K361) The KDE reader fills `timings.double_click_ms` from kdeglobals
+      `[KDE] DoubleClickInterval`: K361 measured that the key reaches Qt (absent 400, `=250` 250, `=900`
+      900, in `QStyleHints.mouseDoubleClickInterval()` and `QApplication.doubleClickInterval()`), and no
+      reader sets `SystemOverrides::double_click_ms` (`reader/mod.rs`) at 5c89e9539, so with the key set
+      the theme states kde-breeze's 400 where KDE's Qt takes the user's interval; the wait after a press on
+      a row (K348, rule R1) runs on it. The read goes through the project's clean room for the file K83
+      cites (khintssettings.cpp); backlog 5892's sentence on the slot is updated. Decided:
+      reviews/design-probes-p1p8.md §3.1 item 4, whose first step, the run, is K361. On v0.8.3-core the
+      entry `[measure 0.8.3] (KDE K303)` asks for that run; it closes into this one. Lane: core; checked:
+      K361 (`batch_p15_dclick.py`, `out_p15_dclick_light_x1_{nokey,dc250,dc900}.txt`).
+
 ## Toolkit Connectors
 
 ### native-theme-egui connector
