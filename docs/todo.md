@@ -3040,6 +3040,15 @@ connectors/native-theme-gpui/README.md*.
       script changes, characters of no script joining the item before them, U+200F an item of its own); as
       one item a text of Latin and Greek is 1 px off Qt's ("Echo Ελλάδα" 76 against 77 at 13 px). Lane: gpui;
       at 0d6326c3a its `widgets/bounding.rs` passes the text as one item.
+- [ ] [error 0.8.3] (gate 1 item 2b) gpui, the routes of the Basic page's spinner and focus frames: the core
+      applied the work folder's `prep/spinner-homes-of-showcase-elements.patch` to `docs/showcase-elements.toml`
+      (the four model-only homes `spinner.kind`, `room`, `period_ms` and `fade`, and the Spinner element's homes
+      with them). egui's showcase tests (489) and iced's (297) pass on it; gpui's
+      `every_listed_leaf_has_a_route` fails on the four (`basic.spinner.indicator`: no route; the spinner's Widget
+      Info in `info/feedback.rs` writes `room` and `period_ms` as text, not as routes of `info::leaves::how`), and
+      on the focus frame's homes iced's b096b52ab listed (`list.item_focus(FOCUSED)` on `basic.list.row_1` and
+      `basic.table.row_1`, `list.item_focus(FOCUSED|DISABLED)` on `basic.list.row_3`: fill, line colour and
+      width, the four margins, corners: 24 more). Lane: gpui; route the 28 homes the test names.
 - [ ] [error 0.8.3] (KDE K66) gpui, the dialog's button row along its footer: `dialog.button_align` (new in the
       core, `TitleAlign`; kde-breeze `End`, the buttons at the row's right end, never centred; unstated in the
       other presets) read and drawn where `widgets/overlay.rs`'s dialog lays the buttons, `None` keeping the toolkit's own place.
