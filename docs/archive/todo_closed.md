@@ -5105,3 +5105,8 @@ platform (`native-theme/src/watch/`).
       `names_row_below_one.txt`), `below_half_scale_the_names_line_lies_where_kdes_does`,
       `below_scale_one_the_names_row_is_painted_as_its_cells`; the seam columns by the egui calendar's test of the
       same rule. What is left: the calendar's own rows stay 24 high below 1, as gpui lays them.
+      *Restated 2026-12-23 (review 20 of the gpui lane, M1):* `names_row_height` took the probe window's table
+      heights (K488: the window's rounding, not the picker's) into the product; it is gone, the names' row is
+      laid at gpui's own height, and the tests give each reading its window's table by K488's rule (Wh 291,
+      `probe_row`). The difference to KDE's popup is limits.md's class M row "the names' row below 1, its
+      height".

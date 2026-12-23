@@ -249,35 +249,6 @@ fn names_cells(width: f64, rtl: bool) -> ([f64; 7], f64) {
     (places, cell)
 }
 
-/// The scales below 1 at which the probes read the height of KDE's table
-/// (`KDateTable` in its popup at its own size, Qt 6.12.1, Breeze 6.8.4 at
-/// its default font; kde-more.md K382 to K387, K400), and that height in
-/// logical pixels in the same order ([`KDE_TABLES`]).
-const KDE_SCALES: [f64; 9] = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.75, 0.8, 0.9];
-/// KDE's table at each of [`KDE_SCALES`].
-const KDE_TABLES: [u8; 9] = [167, 167, 167, 169, 169, 168, 168, 168, 168];
-/// KDE's table at 1, 1.25 and 1.5, the same font: seven rows 24 high (the
-/// probes' outputs at those scales, `out_p10_ends_*_x1*`).
-const KDE_TABLE_AT_ONE: u8 = 168;
-
-/// The height the names' row is laid as KDE's at the scale `scale`, the
-/// calendar's rows being `row` high and the names' row laid `laid` high:
-/// below 1, where the probes read KDE's table at that scale and the rows
-/// are as high as KDE's at 1 ([`KDE_TABLE_AT_ONE`]), a seventh of KDE's
-/// table there, whose sum is a device row more or less than the calendar's
-/// seven rows; else `laid`, the row as gpui lays it on whole device rows.
-/// The calendar's own rows stay as gpui lays them.
-pub(super) fn names_row_height(scale: f64, row: f64, laid: f64) -> f64 {
-    if row * 7.0 != f64::from(KDE_TABLE_AT_ONE) {
-        return laid;
-    }
-    KDE_SCALES
-        .iter()
-        .zip(KDE_TABLES)
-        .find(|(at, _)| **at == scale)
-        .map_or(laid, |(_, table)| f64::from(table) / 7.0)
-}
-
 /// `floor(v + 0.5)`.
 fn nearest(v: f64) -> f64 {
     (v + 0.5).floor()
@@ -1913,7 +1884,7 @@ fn grid(
                     at(bounds.size.width),
                     at(bounds.left()) - at(panel.x),
                     at(bounds.top()) - at(panel.y),
-                    names_row_height(device, at(height), at(bounds.size.height)),
+                    at(bounds.size.height),
                     rtl,
                 );
                 for layer in layers {

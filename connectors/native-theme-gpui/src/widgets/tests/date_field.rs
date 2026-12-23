@@ -467,14 +467,13 @@ fn the_names_end_at_scale_one_follows_k265_and_k269() {
 /// part 2, CHILD), where the cells' end lies one past; at the first cell's second
 /// column the ground's first and last rows without the line, the line's row and the
 /// ground's share under it, to 0.03: all as the cells lay them (`names_below_one`),
-/// the table's top counted from its window's. The rows are as high as KDE's table
-/// at the scale makes them (`names_row_height`: 167 / 7 at 0.4 to 0.2, 169 / 7 at
-/// 0.5 and 0.6); with the calendar's own rows of 24, as gpui lays them, the 156
+/// the table's top counted from its window's. The rows are as high as the probes'
+/// window made KDE's table at the scale ([`probe_row`]: 167 / 7 at 0.4 to 0.2,
+/// 169 / 7 at 0.5 and 0.6); with rows of 24, as gpui lays the calendar's, the 156
 /// readings at 0.4, 0.3 and 0.2 put the line a row lower. One case at 0.2 is not
 /// taken: its reading is not of one line (`UNREAD`).
 #[test]
 fn below_scale_one_the_names_row_ends_and_lies_where_kdes_does() {
-    use crate::widgets::date_field::names_row_height;
     let number = |text: &str| text.parse::<f64>().expect("a number");
     // Its line read on three rows, ending on 56, 56 and 58, its ground to 8
     // and its line on 9, where its dark twin reads one row, 7 to 10 and 11.
@@ -511,7 +510,7 @@ fn below_scale_one_the_names_row_ends_and_lies_where_kdes_does() {
             number(width),
             number(x0),
             number(top),
-            names_row_height(scale, 24.0, 24.0),
+            probe_row(scale),
             rtl,
         );
         for last in std::iter::once(*ground).chain(lines.split(',')) {
@@ -539,6 +538,37 @@ fn below_scale_one_the_names_row_ends_and_lies_where_kdes_does() {
         (987, 1974, 1),
         "every reading but one"
     );
+}
+
+/// A row of KDE's date table as the probes' window made it at the scale
+/// `scale`: a seventh of the table, 7 (h + 6) + r(r(s × Wh) / s) − Wh high,
+/// r(v) = floor(v + 0.5), the probes' 10 pt rows h + 6 = 24 high in their
+/// host window of Wh 291 (kde-more.md K488, which gives every known reading:
+/// 167 at 0.2 to 0.4, 169 at 0.5 and 0.6, 168 at 0.7 to 0.9). The same
+/// picker in another window is another height; gpui's calendar keeps its
+/// own rows.
+fn probe_row(scale: f64) -> f64 {
+    const ROWS: f64 = 7.0 * 24.0;
+    const WINDOW: f64 = 291.0;
+    let r = |v: f64| (v + 0.5).floor();
+    (ROWS + r(r(scale * WINDOW) / scale) - WINDOW) / 7.0
+}
+
+#[test]
+fn the_probe_rows_are_k488s() {
+    for (scale, table) in [
+        (0.2, 167.0),
+        (0.3, 167.0),
+        (0.4, 167.0),
+        (0.5, 169.0),
+        (0.6, 169.0),
+        (0.7, 168.0),
+        (0.75, 168.0),
+        (0.8, 168.0),
+        (0.9, 168.0),
+    ] {
+        assert_eq!(probe_row(scale), table / 7.0, "{scale}");
+    }
 }
 
 /// The shares of the view's ground, the names' ground and the line at
@@ -610,11 +640,10 @@ fn names_cells_read(
 /// recorded line's device y 23.94, 24.34, 25.14 at 0.4, 17.96, 18.26, 18.86 at
 /// 0.3 and 11.97, 12.17, 12.57 at 0.2 for dy 0, 1 and 3, its row the floor; dy 2
 /// by the form, which fits all 72 readings on the line's own row): the cells
-/// laid in rows as high as KDE's table there (`names_below_one`,
-/// `names_row_height`) put it there, both ways.
+/// laid in rows as high as the probes' window made KDE's table there
+/// (`names_below_one`, [`probe_row`]) put it there, both ways.
 #[test]
 fn below_half_scale_the_names_line_lies_where_kdes_does() {
-    use crate::widgets::date_field::names_row_height;
     for (scale, rows) in [
         (0.4, [23., 24., 24., 25.]),
         (0.3, [17., 18., 18., 18.]),
@@ -623,14 +652,7 @@ fn below_half_scale_the_names_line_lies_where_kdes_does() {
         for (dy, row) in rows.into_iter().enumerate() {
             for rtl in [false, true] {
                 let top = 37. + dy as f64;
-                let read = names_cells_read(
-                    scale,
-                    300.0,
-                    0.0,
-                    top,
-                    names_row_height(scale, 24.0, 24.0),
-                    rtl,
-                );
+                let read = names_cells_read(scale, 300.0, 0.0, top, probe_row(scale), rtl);
                 assert_eq!(read.4, row, "dy {dy} at {scale}, right to left {rtl}");
             }
         }
@@ -638,15 +660,15 @@ fn below_half_scale_the_names_line_lies_where_kdes_does() {
 }
 
 /// Below 1 the names' row is painted as its cells lay it (`names_below_one`),
-/// in rows as high as KDE's table there (`names_row_height`), counted from the
-/// panel's corner: at 0.75, 0.5 and 0.3, in rows of four heights, every device
+/// in rows as high as gpui lays the names' row, counted from the panel's
+/// corner: at 0.75, 0.5 and 0.3, in rows of four heights, every device
 /// column of the names' area in the line's row and the two above it shows the
 /// view's ground, the names' ground and the line at the cells' shares, to 1.5
 /// in 255 a channel; at 0.75 in rows 24 high the line's row a quarter in from
 /// the first cell's left is #57595c in light, as KDE draws it (K187).
 #[gpui::test]
 fn below_scale_one_the_names_row_is_painted_as_its_cells(base: &mut TestAppContext) {
-    use crate::widgets::date_field::{names_below_one, names_row_height};
+    use crate::widgets::date_field::names_below_one;
     let r = kde();
     let colour = |c: Option<native_theme::Color>| {
         c.map(crate::hsla)
@@ -676,7 +698,7 @@ fn below_scale_one_the_names_row_is_painted_as_its_cells(base: &mut TestAppConte
                 at(names.size.width),
                 at(names.left() - panel.x),
                 at(names.top() - panel.y),
-                names_row_height(device, f64::from(height), at(names.size.height)),
+                at(names.size.height),
                 rtl,
             );
             let quads = cx.update(|window, _| scene_read::scene_quads(window));
