@@ -1612,7 +1612,7 @@ fn a_tab_s_label_stands_8_from_its_sides_at_rest_and_selected() -> TestResult {
             );
             assert_eq!(
                 (tab.padding.left, tab.padding.top, tab.padding.right),
-                (7.0, (high - line) / 2.0 - 1.0, 7.0),
+                (8.0 - 1.001, (high - line) / 2.0 - 1.001, 8.0 - 1.001),
                 "{points} pt, {state:?}: the padding inside the line"
             );
         }
@@ -1703,7 +1703,8 @@ fn a_combo_box_grows_with_the_font_as_k254() -> TestResult {
 
 /// kde-more.md K249 (measured at scales 1, 1.25 and 2): the selected tab has its line at the
 /// left, the right and the top and none at the bottom, its corners 5 at the top and square at the
-/// bottom, disabled too; the indicator the same corners, 3 high, at the top edge.
+/// bottom, disabled too; the indicator the same corners, 3 high, at the top edge. The line is
+/// Breeze's `PenWidth::Frame` pen, 1.001 (K440: probe G1's recordings).
 #[test]
 fn the_selected_tab_is_open_at_its_bottom() -> TestResult {
     let selected = WidgetState::SELECTED;
@@ -1724,7 +1725,7 @@ fn the_selected_tab_is_open_at_its_bottom() -> TestResult {
                 return Err(format!("{state:?}: not a stroke per side").into());
             };
             for side in [&sides.left, &sides.right, &sides.top] {
-                assert_eq!(side.width, 1.0, "{state:?}");
+                assert_eq!(side.width, 1.001, "{state:?}");
                 let drawn = solid(&side.paint).ok_or("no solid paint")?;
                 assert_eq!(rgb8(drawn), line, "{state:?}");
             }
@@ -1739,6 +1740,57 @@ fn the_selected_tab_is_open_at_its_bottom() -> TestResult {
         let rest = theme.tab.tab(WidgetState::NONE);
         assert_eq!(rest.stroke, Stroke::None);
         assert_eq!(theme.tab.indicator_side, Some(TabIndicatorSide::Top));
+    }
+    Ok(())
+}
+
+/// kde-more.md K152 (measured 2026-12-15, `kde-measure/lists-tables/`): a hovered header section,
+/// and one whose column (in the vertical header: whose row) holds a selected cell, is filled
+/// #d6ecf8 / #2d4655, its separator and bottom line #b2c5ce / #566a76; at rest #fcfcfc, the lines
+/// #d1d2d2 / #535558. Each line is the one stated line, WindowText at frameContrast 0.2, laid by
+/// Qt's raster over the section's own fill in that state: no state states a line of its own.
+#[test]
+fn a_hovered_or_selected_header_section_s_lines_lie_over_its_fill() -> TestResult {
+    let looks = [
+        (
+            WidgetState::NONE,
+            [0xfcfcfc, 0x292c30],
+            [0xd1d2d2, 0x535558],
+        ),
+        (
+            WidgetState::HOVER,
+            [0xd6ecf8, 0x2d4655],
+            [0xb2c5ce, 0x566a76],
+        ),
+        (
+            WidgetState::SELECTED,
+            [0xd6ecf8, 0x2d4655],
+            [0xb2c5ce, 0x566a76],
+        ),
+    ];
+    for (at, theme) in both_schemes().iter().enumerate() {
+        for (state, fills, lines) in looks {
+            let header = theme.list.header(state);
+            let ground = solid(&header.fill).map(rgb8).ok_or("no header fill")?;
+            assert_eq!(Some(ground), fills.get(at).copied(), "{state:?}: the fill");
+            let Stroke::Complex(sides) = &header.stroke else {
+                return Err(format!("{state:?}: no line per side").into());
+            };
+            let bottom = solid(&sides.bottom.paint).ok_or("no bottom line")?;
+            let separator =
+                solid(&theme.list.header_separator(state).fill).ok_or("no separator colour")?;
+            let want = lines.get(at).copied();
+            assert_eq!(
+                lay8(ground, bottom, 255),
+                want,
+                "{state:?}: the bottom line"
+            );
+            assert_eq!(
+                lay8(ground, separator, 255),
+                want,
+                "{state:?}: the separator"
+            );
+        }
     }
     Ok(())
 }
@@ -2677,7 +2729,7 @@ fn a_state_s_outline_or_a_flat_look_never_changes_a_box_s_size() {
 /// kde-more.md K257 (measured): a text-only tab is max(80, W + 16) wide, W its
 /// label's natural width (`fonts::qt_natural_width`), the same at scales 1,
 /// 1.25 and 2; the tab states it by its least width and its room of 8 a side,
-/// the selected tab's line 1 and the padding 7, no line at rest. The measured
+/// the selected tab's line 1.001 and the padding 6.999, no line at rest. The measured
 /// labels, Noto Sans Regular: "First" at 7, 10
 /// and 14 pt, "Second" at 7, 10 and 14 pt (82 wide: W 66), "tOsmK oqL19l;
 /// 7FEiKő" at 7, 10 and 14 pt.
@@ -2698,7 +2750,10 @@ fn a_text_only_tab_is_its_label_s_natural_width_and_padding_or_80() -> TestResul
         let tab = theme.tab.tab(WidgetState::NONE);
         let room = tab_room(&theme, WidgetState::NONE)?;
         assert_eq!(tab.stroke, Stroke::None);
-        assert_eq!((tab.padding.left, tab.padding.right), (7.0, 7.0));
+        assert_eq!(
+            (tab.padding.left, tab.padding.right),
+            (8.0 - 1.001, 8.0 - 1.001)
+        );
         assert_eq!((room.left, room.right), (8.0, 8.0));
         let least = tab.min_size[0].ok_or("a tab states no least width")?;
         for (label, width) in measured {
@@ -4893,8 +4948,9 @@ fn the_pointer_on_the_bar_leaves_the_handle_s_line() {
 /// The handle is a pill in every state (breezehelper.cpp:1274-1287 at breeze
 /// f0b1d75), and the outline of every slider and progress bar groove, and of
 /// the value part in it, is centred on the edge of its fill:
-/// `renderSliderGroove` and `renderProgressBarGroove` draw a brush and a 1 px
-/// pen on the rectangle inset by 0.5 (breezehelper.cpp at breeze v6.8.4;
+/// `renderSliderGroove` and `renderProgressBarGroove` draw a brush and the
+/// `PenWidth::Frame` pen, 1.001, on the rectangle inset by 0.5 (kde.md B1, B2,
+/// B3; breezehelper.cpp at breeze v6.8.4;
 /// kde-more.md K130, K215: the groove at rows 7 to 12, nothing outside them).
 #[test]
 fn the_handle_is_a_pill_and_the_grooves_fill_to_their_line_s_centre() {
@@ -4935,7 +4991,7 @@ fn the_handle_is_a_pill_and_the_grooves_fill_to_their_line_s_centre() {
                 matches!(
                     stroke,
                     Stroke::Uniform {
-                        width: 1.0,
+                        width: 1.001,
                         align: StrokeAlign::Center,
                         ..
                     }
@@ -7001,15 +7057,15 @@ fn kirigami_s_shadows_are_one_fitted_layer_each() {
     }
 }
 
-/// Every Breeze arrow is drawn with a 1 px pen (kde-more.md K42).
+/// Every Breeze arrow is drawn with the `PenWidth::Frame` pen, 1.001 (kde-more.md K42).
 #[test]
-fn every_arrow_has_breeze_s_one_pixel_pen() {
+fn every_arrow_has_breeze_s_frame_pen() {
     for theme in both_schemes() {
         let none = WidgetState::NONE;
-        assert_eq!(theme.menu.submenu_arrow(none).stroke_width, Some(1.0));
-        assert_eq!(theme.combo_box.chevron(none).stroke_width, Some(1.0));
-        assert_eq!(theme.expander.arrow(none).stroke_width, Some(1.0));
-        assert_eq!(theme.combo_box.edit_chevron(none).stroke_width, Some(1.0));
+        assert_eq!(theme.menu.submenu_arrow(none).stroke_width, Some(1.001));
+        assert_eq!(theme.combo_box.chevron(none).stroke_width, Some(1.001));
+        assert_eq!(theme.expander.arrow(none).stroke_width, Some(1.001));
+        assert_eq!(theme.combo_box.edit_chevron(none).stroke_width, Some(1.001));
     }
 }
 
@@ -7047,8 +7103,8 @@ fn an_editable_combo_box_s_arrow_is_breeze_s() {
 
 /// kde-more.md K46, K161 (measured): a spin box's arrows are #444749 / #d9dada at rest and with
 /// the focus, #3daee9 with the pointer on one or pressed, the disabled #b5b6b7 / #555658 at the
-/// bound and in a disabled spin box, the pointer on it or not; 10 in size with Breeze's 1 px pen,
-/// in one column 20 wide and 20 high whose right edge is 2 from the field's. A text area has no
+/// bound and in a disabled spin box, the pointer on it or not; 10 in size with Breeze's 1.001 pen
+/// (K42), in one column 20 wide and 20 high whose right edge is 2 from the field's. A text area has no
 /// step buttons.
 #[test]
 fn a_spin_box_s_arrows_are_breeze_s() {
@@ -7060,7 +7116,7 @@ fn a_spin_box_s_arrows_are_breeze_s() {
         let arrow = |state| theme.input.step_arrow(state);
         assert_eq!(arrow(WidgetState::NONE).color, hex(rest));
         assert_eq!(arrow(WidgetState::NONE).size, 10.0);
-        assert_eq!(arrow(WidgetState::NONE).stroke_width, Some(1.0));
+        assert_eq!(arrow(WidgetState::NONE).stroke_width, Some(1.001));
         assert_eq!(arrow(WidgetState::FOCUSED).color, hex(rest));
         for state in [
             WidgetState::HOVER,

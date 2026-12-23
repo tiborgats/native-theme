@@ -1656,9 +1656,10 @@ fn a_length_stated_not_finite_is_not_stated() {
 }
 
 /// kde-more.md K182, K252: a tab's padding above and below its label comes from the tab's height,
-/// which the face's font height gives, and the text line: in a tab of 30 with a line of 18, 5
-/// above (6 less the selected tab's line) and 6 below. A patch that changes the label's line
-/// alone derives it again from the height and the new line: 3 and 4 for a line of 22. One that
+/// which the face's font height gives, and the text line: in a tab of 30 with a line of 18, 4.999
+/// above (6 less the selected tab's line, Breeze's pen 1.001, K440) and 6 below. A patch that
+/// changes the label's line alone derives it again from the height and the new line: 2.999 and 4
+/// for a line of 22. One that
 /// changes the face, or a line that leaves no room above, takes it away (unstated), its sides
 /// kept; a patch of the label's colour keeps it.
 #[test]
@@ -1666,13 +1667,13 @@ fn a_tab_s_padding_above_and_below_goes_with_a_patched_label_face() {
     let rest = breeze().tab.tab(WidgetState::NONE);
     let vertical = PartStated::PADDING_TOP | PartStated::PADDING_BOTTOM;
     assert!(rest.stated.contains(vertical));
-    assert_eq!((rest.padding.top, rest.padding.bottom), (5.0, 6.0));
+    assert_eq!((rest.padding.top, rest.padding.bottom), (6.0 - 1.001, 6.0));
     let label = |text: TextPatch| ThemePatch::new().tab(TabRule::new().label(text));
     let line = patched([label(TextPatch::new().line_height(22.0))])
         .tab
         .tab(WidgetState::NONE);
     assert!(line.stated.contains(vertical));
-    assert_eq!((line.padding.top, line.padding.bottom), (3.0, 4.0));
+    assert_eq!((line.padding.top, line.padding.bottom), (4.0 - 1.001, 4.0));
     assert_eq!(
         (line.padding.left, line.padding.right),
         (rest.padding.left, rest.padding.right)
