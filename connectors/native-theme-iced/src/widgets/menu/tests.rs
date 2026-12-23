@@ -3268,6 +3268,41 @@ fn a_letter_s_turn_is_its_own_and_outlives_the_window() -> TestResult {
     Ok(())
 }
 
+/// K605, the egui review's cross-lane check 1: a letter's last title from
+/// another bar that is no sharer of it in a bar made anew (`&Format`, the
+/// third title, where the new bar's third is `&Help`) is dropped, not
+/// handed to core, which would answer nothing and leave the letter dead:
+/// the new bar's first Alt+F opens File, the next Find.
+#[test]
+fn a_stale_last_title_leaves_the_letter_alive() -> TestResult {
+    use iced_core::keyboard::Modifiers;
+    use iced_core::keyboard::key::Named;
+    let off = Point::new(300.0, 300.0);
+    let r = kde();
+    let make = |titles: [&'static str; 3]| -> Result<Window<'static>, String> {
+        let row = |label: &'static str| Entry::mnemonic(&r, label).on_press_maybe(Some(()));
+        let menus = titles
+            .iter()
+            .map(|title| (*title, vec![row("&New")]))
+            .collect();
+        let element = mnemonic_bar(&r, menus).map_err(|e| format!("{e:?}"))?;
+        Window::new(framed(element, None), SIZE)
+    };
+    let mut window = make(["&File", "&Edit", "&Format"])?;
+    for want in [0, 2] {
+        let _ = typed_at(&mut window, letter("f", Modifiers::ALT), off);
+        assert_eq!(open_title(&window)?, Some(want), "Alt+F");
+        let _ = key_at(&mut window, Named::Escape, off);
+    }
+    let mut window = make(["&File", "&Find", "&Help"])?;
+    for want in [0, 1] {
+        let _ = typed_at(&mut window, letter("f", Modifiers::ALT), off);
+        assert_eq!(open_title(&window)?, Some(want), "Alt+F in the new bar");
+        let _ = key_at(&mut window, Named::Escape, off);
+    }
+    Ok(())
+}
+
 /// K653: Alt and the letter of `&View`, whose menu holds no entries, lights
 /// it with no menu open, drawn as a click lights it, and the bar does not
 /// take the keyboard focus: Down, Left, Right and Escape twice leave it
@@ -3556,6 +3591,30 @@ fn a_key_a_submenu_leaves_reaches_no_parent() -> TestResult {
         assert_eq!(typed_at(&mut window, letter(key, plain), file), 0, "{key}");
         assert_eq!(open(&mut window).len(), 2, "{key}: both menus open");
         assert_eq!(current(&window)?, (vec![1], Some(0)), "{key}: Alpha");
+    }
+    Ok(())
+}
+
+/// K580, K642 (the egui review's cross-lane check 2): Alt and a bar
+/// title's letter, Alt+H for Help, in File's open menu and in Recent's
+/// open submenu, is used up there: captured, so it reaches not the
+/// application, nothing triggered, every menu kept open.
+#[test]
+fn a_title_s_alt_letter_in_an_open_menu_reaches_not_the_application() -> TestResult {
+    use iced_core::keyboard::Modifiers;
+    let (mut window, titles) = s1_bar(&kde())?;
+    let file = titles.first().ok_or("no File")?.center();
+    let _ = click(&mut window, file);
+    let _ = shot(&mut window, at(file));
+    for (menus, before) in [(1, None), (2, Some("r"))] {
+        if let Some(key) = before {
+            let _ = typed_at(&mut window, letter(key, Modifiers::empty()), file);
+        }
+        assert_eq!(open(&mut window).len(), menus, "{menus} menus open");
+        let (captured, told) = send_told(&mut window, letter("h", Modifiers::ALT), at(file));
+        assert!(captured, "{menus} menus: Alt+H captured");
+        assert_eq!(told, 0, "{menus} menus: nothing triggered");
+        assert_eq!(open(&mut window).len(), menus, "{menus} menus stay open");
     }
     Ok(())
 }

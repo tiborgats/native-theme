@@ -3139,7 +3139,12 @@ where
         let focus = wait.focus;
         let titles = title_items(&self.marks, &self.keys, look.rtl);
         let last = last_title(&wait.letters, &titles, letter);
-        let action = native_theme::fonts::mnemonic_on_closed_bar(&titles, key, last);
+        let action = match native_theme::fonts::mnemonic_on_closed_bar(&titles, key, last) {
+            None if last.is_some() => {
+                native_theme::fonts::mnemonic_on_closed_bar(&titles, key, None)
+            }
+            action => action,
+        };
         match action {
             Some(MnemonicAction::OpenTitle(index) | MnemonicAction::LightTitle(index)) => {
                 let Some(target) = bar_order(index, titles.len(), look.rtl) else {
