@@ -376,6 +376,90 @@ fn left_to_right_a_columns_told_index_is_its_own(cx: &mut TestAppContext) {
     assert_eq!(told_column_indices(ltr), [Some(0), Some(1), Some(2)]);
 }
 
+/// The header's separators in a [`TablePlace`] as `QHeaderView` draws them
+/// under Breeze (probe H, KH-2.1; probe G10, KG-10.1; K163): every section
+/// but the last draws one, the empty area beside the columns one at its
+/// edge against them, unclipped. Left to right a section's on its last
+/// column, the empty area's on its first (x 101 and 199 in the probe's
+/// header: no double line after the last section). Right to left the
+/// empty area's on its last column, and a section's on its rect one pixel
+/// right of its place clipped to that rect, so below 1 drawn on floor(s ×
+/// c) only where the fraction of s × c is below one half: on gpui's whole
+/// device pixels at 0.4 and 0.3, at none of 0.75 and 0.5. Below 1 each at the
+/// scale's share of its colour, the empty area's too (review 15, M3: it was
+/// drawn whole).
+#[gpui::test]
+fn the_header_separators_lie_as_breezes_in_both_directions(base: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let query = native_theme::ListQuery::new(native_theme::WidgetState::NONE).variant(
+        native_theme::ListKind {
+            variant: native_theme::ListVariant::Table,
+            alternate: false,
+        },
+    );
+    let Ok(Some(separator)) =
+        crate::fill_of(&r.list.header_separator(query), "list.header_separator")
+    else {
+        panic!("kde-breeze states the header's separator");
+    };
+    for rtl in [true, false] {
+        for scale in [1.0_f32, 0.75, 0.5, 0.4, 0.3] {
+            let mut app = base.clone();
+            let (cx, _) = parted_three_window(&mut app, rtl, false, Rc::default());
+            cx.simulate_scale_factor_change(scale);
+            redraw(cx);
+            let heads = [column_box(cx, 0), column_box(cx, 1), column_box(cx, 2)];
+            let area = bounds(cx, "native-table-place-rest");
+            let device = |x: Pixels| (f32::from(x) * scale).round();
+            let share = if scale < 1.0 { scale } else { 1.0 };
+            let mut want = vec![if rtl {
+                device(area.right()) - 1.0
+            } else {
+                device(area.left())
+            }];
+            for head in &heads[..2] {
+                if !rtl {
+                    want.push(device(head.right()) - 1.0);
+                } else if scale >= 1.0 {
+                    want.push(device(head.left()) + scale);
+                } else if scale < 0.5 {
+                    want.push(device(head.left()));
+                }
+            }
+            want.sort_by(f32::total_cmp);
+            let middle = bounds(cx, TITLES[0]).center().y.scale(scale);
+            let mut lines: Vec<_> = cx.update(|window, _| {
+                scene_quads(window)
+                    .into_iter()
+                    .filter(|q| q.bounds.top() <= middle && q.bounds.bottom() >= middle)
+                    .filter(|q| q.bounds.size.height > q.bounds.size.width)
+                    .filter_map(|q| {
+                        let c = q.background.as_solid()?;
+                        ((c.h, c.s, c.l) == (separator.h, separator.s, separator.l)).then_some((
+                            q.bounds.left().0.round(),
+                            q.bounds.size.width.0.round(),
+                            c.a,
+                        ))
+                    })
+                    .collect()
+            });
+            lines.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let got: Vec<_> = lines.iter().map(|(left, ..)| *left).collect();
+            assert_eq!(
+                got, want,
+                "right to left {rtl} at {scale}: the lines' columns, {lines:?}"
+            );
+            for (left, wide, alpha) in lines {
+                assert_eq!(
+                    (wide, alpha),
+                    (scale.max(1.0).round(), separator.a * share),
+                    "right to left {rtl} at {scale}: the line at {left}"
+                );
+            }
+        }
+    }
+}
+
 /// The ruling's test 1 (K246): right to left in a room wider than the
 /// columns the application's first column stands at the room's right
 /// edge, the second at its left and the third left of that, header and

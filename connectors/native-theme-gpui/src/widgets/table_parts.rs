@@ -632,6 +632,40 @@ impl TableParts {
         };
         let rest = rounded(PartFrame::new(&look.rest, "list.header_rest"));
         let sections = rounded(PartFrame::new(&look.header.rest, "list.header"));
+        // Left to right the part beyond the last section draws its
+        // separator at its own left edge, unclipped, which the last section
+        // draws none for (probe H, KH-2.1: `QHeaderView`'s empty area, its
+        // line at x 199 where the sections end, floor(s × (H + 199)) below
+        // 1); right to left a [`super::TablePlace`]'s empty area draws it.
+        let rest_line = look.separator.map(|(fill, width)| {
+            let place = self.place.clone();
+            canvas(
+                |_, _, _| {},
+                move |bounds, (), window, cx| {
+                    let Some(span) = place.get() else {
+                        return;
+                    };
+                    let end = span.sections_end;
+                    let scale = window.scale_factor();
+                    // As a place's empty area: none in the device pixel the
+                    // box's width is rounded up by.
+                    let device = |x: Pixels| (f32::from(x) * scale).round();
+                    if LayoutDirection::global(cx).is_rtl()
+                        || device(bounds.right()) - device(end) <= 1.0
+                    {
+                        return;
+                    }
+                    let wide = width.max(px(1.0 / scale));
+                    let line = Bounds::new(
+                        gpui::point(end, bounds.top()),
+                        gpui::size(wide, bounds.size.height),
+                    );
+                    window.paint_quad(gpui::fill(line, thin_share(fill, f32::from(width), scale)));
+                },
+            )
+            .absolute()
+            .inset_0()
+        });
         let place = self.place.clone();
         let sections = sections.map(|sections| {
             canvas(
@@ -668,7 +702,8 @@ impl TableParts {
                         .absolute()
                         .inset_0()
                         .debug_selector(|| "native-header-rest".into())
-                        .child(rest.size_full()),
+                        .child(rest.size_full())
+                        .children(rest_line),
                 )
             }))
             .children(sections.map(Layered::new))
@@ -1024,14 +1059,38 @@ impl RenderOnce for TableCell {
 /// `colour` as a line `width` wide draws it at `scale`: below scale 1, where
 /// it is narrower than a device pixel, at the share of it the pen covers,
 /// one device pixel on the column gpui lays its box on, as KDE's Qt draws a
-/// header's separator (`QHeaderView`: an inner one on floor(s × x), the
-/// last section's on floor(s × (x + 1)), x its logical column, 28 of 28;
-/// kde-more.md K163; probe F5, the ruling on scales below 1, its third
-/// amendment, item 5); else `colour`.
+/// header's separator (`QHeaderView`: a section's on floor(s × x), x its
+/// last logical column, the empty area's beyond the last section on floor(s
+/// × x), x its first, the last section drawing none, 28 of 28; kde-more.md
+/// K163; probe F5, the ruling on scales below 1, its third amendment, item
+/// 5; probe H, KH-2.1); else `colour`.
 pub(super) fn thin_share(colour: Hsla, width: f32, scale: f32) -> Hsla {
     thin_pen(0.0, 0.0, width, scale)
         .filter(|_| scale < 1.0)
         .map_or(colour, |pen| pen.colour(colour))
+}
+
+/// Below scale 1, right to left, the device column a section's separator
+/// lies on in its whole box `whole`, as `QHeaderView` draws it under Breeze:
+/// at the section's rect, one logical pixel right of its place, a pen on
+/// floor(s × c), c that rect's left edge, clipped to the rect snapped to
+/// device pixels, so drawn only where the fraction of s × c is below one
+/// half (probe G10, KG-10.1: 14 of 14 readings at 1 to 0.5; the ruling on
+/// scales below 1, its fourth amendment). gpui lays the box on a whole
+/// device pixel, so c's fraction is the scale's: a line at 0.4 and below,
+/// none from 0.5 up. `None` where there is none.
+pub(super) fn rtl_section_line(whole: Bounds<Pixels>, scale: f32) -> Option<Bounds<Pixels>> {
+    let s = device_scale(scale);
+    let left = (s * f64::from(f32::from(whole.left()))).round();
+    let at = left + s * f64::from(RTL_SECTION_SHIFT);
+    if at - at.floor() >= 0.5 {
+        return None;
+    }
+    let x = |device: f64| px((device / s) as f32);
+    Some(Bounds::from_corners(
+        gpui::point(x(at.floor()), whole.top()),
+        gpui::point(x(at.floor() + 1.0), whole.bottom()),
+    ))
 }
 
 /// The grid's line down a cell's whole box `whole`, on its last logical
@@ -1405,26 +1464,32 @@ impl RenderOnce for HeadCell {
             };
             frame.within(header_corners(&self.place)).ok()
         });
-        let device_pixel = px(1.0 / window.scale_factor());
+        let scale = window.scale_factor();
+        let device_pixel = px(1.0 / scale);
+        // The last section draws none: the part of the header beyond it
+        // draws its own at its edge against the sections (probe H, KH-2.1;
+        // [`TableParts::header`], [`super::TablePlace`]).
         let separator = look
             .as_ref()
             .and_then(|look| look.separator)
+            .filter(|_| !self.last)
             .map(|(fill, width)| {
-                let (last, place) = (self.last, self.place.clone());
+                let fill = thin_share(fill, f32::from(width), scale);
+                if rtl && scale < 1.0 {
+                    return canvas(
+                        |_, _, _| {},
+                        move |bounds, (), window, _| {
+                            if let Some(line) = rtl_section_line(bounds, window.scale_factor()) {
+                                window.paint_quad(gpui::fill(line, fill));
+                            }
+                        },
+                    )
+                    .absolute()
+                    .inset_0();
+                }
                 canvas(
                     |_, _, _| {},
-                    move |bounds, (), window, _| {
-                        let goes_on = place.get().is_some_and(|span| {
-                            let after = f32::from(span.header.right()) - f32::from(bounds.right());
-                            after > 0.5
-                        });
-                        // Right to left the empty area beyond the last
-                        // section draws its own ([`super::TablePlace`]).
-                        if !last || (goes_on && !rtl) {
-                            let fill = thin_share(fill, f32::from(width), window.scale_factor());
-                            window.paint_quad(gpui::fill(bounds, fill));
-                        }
-                    },
+                    move |bounds, (), window, _| window.paint_quad(gpui::fill(bounds, fill)),
                 )
                 .absolute()
                 .top_0()

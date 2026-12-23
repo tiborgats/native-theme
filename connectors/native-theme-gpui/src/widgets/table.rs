@@ -648,6 +648,8 @@ impl RenderOnce for TablePlace {
                             if f32::from(bounds.size.width) * scale <= 1.0 {
                                 return;
                             }
+                            let fill =
+                                super::table_parts::thin_share(fill, f32::from(width), scale);
                             let width = width.max(px(1.0 / scale));
                             let left = if rtl {
                                 f32::from(bounds.right()) - f32::from(width)
@@ -658,8 +660,6 @@ impl RenderOnce for TablePlace {
                                 gpui::point(px(left), bounds.top()),
                                 gpui::size(width, bounds.size.height),
                             );
-                            let fill =
-                                super::table_parts::thin_share(fill, f32::from(width), scale);
                             window.paint_quad(gpui::fill(line, fill));
                         },
                     )
