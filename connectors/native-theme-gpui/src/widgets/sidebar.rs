@@ -495,7 +495,7 @@ impl Wait {
 /// current is scrolled the least that shows it whole, as KDE's page list
 /// does (probe Q1, K466: 477 to 530 ms after the press at 400, both faces),
 /// unless a key the sidebar receives or a scroll ends the wait first; a
-/// second press anew, of another button too (probe Q10, KQ-10.1: left,
+/// second press anew, of another button too (probe Q10, K537: left,
 /// right, left within the interval three presses, the scroll after the
 /// third). A press that makes a double click with the press before it
 /// ([`super::current_item::PressSeen::doubled`]: the press before it
@@ -892,8 +892,8 @@ impl RenderOnce for Sidebar {
             // Every press, on an item or not, before an item takes it
             // (`Wait::pressed`). A press on no item, under the last one or
             // on the panel's edge, gives the sidebar the focus and changes
-            // nothing else, as KDE's page list (probe Q10, KQ-10.2,
-            // KQ-10.3; K467).
+            // nothing else, as KDE's page list (probe Q10, K538,
+            // K539; K467).
             .capture_any_mouse_down(move |event, _, cx| {
                 pressed.update(cx, |wait, cx| wait.pressed(event, cx))
             })
@@ -1171,7 +1171,7 @@ impl RowContext<'_> {
                 // A right or a middle press chooses the item at the press,
                 // as a list's (K467: the page changes at the press, its
                 // release gives no click), and starts the wait as a left
-                // press (probe Q10, KQ-10.1); the application is told a
+                // press (probe Q10, K537); the application is told a
                 // click of that button, released where it was pressed.
                 let other = {
                     let (pressed, choose) = (pressed.clone(), choose.clone());

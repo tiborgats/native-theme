@@ -941,7 +941,7 @@ impl<S: TableSource> TableMirror<S> {
     /// the same cell, less than the theme's double-click interval after the
     /// first press, within 5 px of it along each axis, the press before it
     /// anywhere in the table, so left, right, left is no double click but
-    /// three presses, each starting the wait anew (probe Q10, KQ-10.1), and
+    /// three presses, each starting the wait anew (probe Q10, K537), and
     /// the press after a pair a first press, where the pair lay on two rows
     /// or its second on a disabled row too (probe Q11, KQ-11.1, KQ-11.2);
     /// gpui's own count where the theme states no interval) changes neither

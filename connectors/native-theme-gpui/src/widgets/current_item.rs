@@ -608,9 +608,9 @@ impl ScrollSeen {
 /// each axis, and still make a double click: Qt's
 /// `mouseDoubleClickDistance` under KDE, 5 (probe Q6, K505: a second
 /// press 4 or 5 px to the right a double click, 6 to 20 px none), a limit
-/// on each axis, not along a straight line (probe Q10, KQ-10.5: (4, 4),
+/// on each axis, not along a straight line (probe Q10, K541: (4, 4),
 /// (0, 5) and (5, 0) a double click, (0, 6) and (6, 0) none), in logical
-/// pixels (KQ-10.6: at scale 2, 10 device pixels a double click, 11
+/// pixels (K542: at scale 2, 10 device pixels a double click, 11
 /// none), the distance gpui's Linux platform counts its own clicks by on
 /// each axis (gpui_platform_linux `DOUBLE_CLICK_DISTANCE`). The core does
 /// not state it yet.
@@ -643,7 +643,7 @@ impl PressSeen {
     /// each axis, and `before` did not pair itself, so the press after a
     /// pair is a first press again, on its item or on the next, an enabled
     /// one or not (probe Q11, KQ-11.1, KQ-11.2); a press of another button
-    /// between breaks a pair (probe Q10, KQ-10.1: left, right, left and
+    /// between breaks a pair (probe Q10, K537: left, right, left and
     /// left, middle, left within the interval no double click in 120 of
     /// 120). None pairs where the theme states no interval. It lies on no
     /// item until [`PressSeen::on`] puts it on one.
@@ -1478,8 +1478,8 @@ mod tests {
     /// right and two middle presses on a row a double click; KQ-11.5, a
     /// right press, then two left presses on another row, the second a
     /// double click; KQ-11.6, a Control double click, two left presses on
-    /// one row 200 ms apart; probe Q10, KQ-10.1, left, right, left none;
-    /// KQ-10.5, (4, 4) apart a double click, (0, 6) none; K500, at the
+    /// one row 200 ms apart; probe Q10, K537, left, right, left none;
+    /// K541, (4, 4) apart a double click, (0, 6) none; K500, at the
     /// interval none; and a press on no item (a header, under the rows)
     /// pairs and spends the pair as one on an item.
     #[test]
@@ -1540,17 +1540,17 @@ mod tests {
                 (200, 10., 84., Left, three),
             ]),
             [(false, false), (false, false), (false, false)],
-            "KQ-10.1"
+            "K537"
         );
         assert_eq!(
             presses(&[(0, 10., 84., Left, three), (200, 14., 88., Left, three)]),
             [(false, false), (true, true)],
-            "KQ-10.5, (4, 4)"
+            "K541, (4, 4)"
         );
         assert_eq!(
             presses(&[(0, 10., 84., Left, three), (200, 10., 90., Left, three)]),
             [(false, false), (false, false)],
-            "KQ-10.5, (0, 6)"
+            "K541, (0, 6)"
         );
         assert_eq!(
             presses(&[(0, 10., 84., Left, three), (400, 10., 84., Left, three)]),

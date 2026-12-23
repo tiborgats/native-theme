@@ -1885,7 +1885,7 @@ pub(crate) fn list_key(
 
 /// A press `event` of any button anywhere in the List, before a row takes
 /// it: it pairs with the press before it, on a row or not, or not
-/// (`widgets::PressSeen::new`; probe Q10, KQ-10.1; probe Q11, KQ-11.1,
+/// (`widgets::PressSeen::new`; probe Q10, K537; probe Q11, KQ-11.1,
 /// KQ-11.2).
 #[cfg(feature = "widgets")]
 pub(crate) fn list_pressed(
@@ -1990,7 +1990,7 @@ pub(crate) fn modifier_added(before: gpui::Modifiers, now: gpui::Modifiers) -> b
 /// Scrolls `list` the least that shows `row` whole, as the keys scroll it;
 /// a row taller than the view stands with its top at the view's top, from
 /// above, from below and where it covers the view, as Qt reveals one
-/// (probe Q10, KQ-10.4), where gpui-base's list would bring a row below
+/// (probe Q10, K540), where gpui-base's list would bring a row below
 /// the view to the view's bottom, its top cut (`VirtualList`'s nearest
 /// edge).
 #[cfg(feature = "widgets")]

@@ -3512,7 +3512,7 @@ fn a_double_click_ends_the_wait_with_nothing_shown(base: &mut TestAppContext) {
     );
 }
 
-/// Probe Q10 (KQ-10.1, KQ-10.5), at kde-breeze's 400 ms: left, right, left
+/// Probe Q10 (K537, K541), at kde-breeze's 400 ms: left, right, left
 /// and left, middle, left on the part-shown row 5, 100 ms apart, are three
 /// presses and no double click, each starting the wait anew, the row shown
 /// whole 500 ms after the third and not 499; a press on the header between
@@ -4765,7 +4765,7 @@ fn a_removed_current_rows_successor_out_of_view_is_scrolled_to_its_old_place(
     }
 }
 
-/// Probe Q10 (KQ-10.4): rows taller than the view, 0.6 of a row in view: a
+/// Probe Q10 (K540): rows taller than the view, 0.6 of a row in view: a
 /// key that reaches a row below shows it with its top at the view's top,
 /// its bottom cut; so does one that reaches a row whose top lies above the
 /// view and whose bottom is in it, and one whose row covers the view with

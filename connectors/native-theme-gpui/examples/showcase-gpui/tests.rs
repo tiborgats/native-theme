@@ -10632,8 +10632,8 @@ fn a_double_click_on_a_list_row_shows_nothing(base: &mut TestAppContext) {
 /// Probes Q10 and Q11, with the Basic List's first row cut at the top,
 /// presses 100 ms apart: left, right, left on it are three presses, no
 /// double click, the row shown whole 500 ms after the third and not 499
-/// (KQ-10.1); a second press 4 px right and 4 px down of the first is a
-/// double click, the row still cut 2 s later (KQ-10.5); a press on the
+/// (K537); a second press 4 px right and 4 px down of the first is a
+/// double click, the row still cut 2 s later (K541); a press on the
 /// disabled row between two left presses makes the third a first press
 /// (KQ-11.2), and so does a pair before it (KQ-11.1); two right presses
 /// make a double click that leaves the wait the first press started, the
@@ -10776,7 +10776,7 @@ impl gpui::Render for ShortList {
     }
 }
 
-/// Probe Q10 (KQ-10.4): the showcase's List in a view lower than a row: a
+/// Probe Q10 (K540): the showcase's List in a view lower than a row: a
 /// key that reaches a row below, one whose row covers the view and one
 /// that reaches a row whose top lies above the view show the row with its
 /// top at the view's top, as Qt reveals a row taller than its view, where

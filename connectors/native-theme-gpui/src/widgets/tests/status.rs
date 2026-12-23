@@ -1255,9 +1255,9 @@ fn a_focused_sidebars_current_item_is_framed(cx: &mut TestAppContext) {
 /// tells the item's handler once (review 17, S2); a right press chooses the
 /// item at the press, as KDE's page list (K467), and left, right, left
 /// within the interval are three presses, no double click (probe Q10,
-/// KQ-10.1), each telling the handler; a press on no item between two
+/// K537), each telling the handler; a press on no item between two
 /// left presses on an item makes them no double click; a press on no item
-/// gives the sidebar the focus and chooses nothing (KQ-10.2, KQ-10.3); a
+/// gives the sidebar the focus and chooses nothing (K538, K539); a
 /// press near the end of one item, then two on the next item 2 px from it,
 /// are three presses, the third a first press (probe Q11, KQ-11.1); two
 /// right presses are a double click, the second telling nothing (KQ-11.4);
