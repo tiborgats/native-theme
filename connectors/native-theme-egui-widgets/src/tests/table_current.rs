@@ -2118,6 +2118,97 @@ fn a_scroll_during_the_wait_ends_it_with_no_scroll() -> TestResult {
     Ok(())
 }
 
+/// The probe row KP-17: a key the view receives during the wait that changes nothing (F5, a
+/// lone Shift) ends it too, so rows inserted above after it are followed by no scroll; the
+/// focus leaving the view (the application moving it) does not end it, the insert then
+/// followed by the scroll at the wait's end.
+#[test]
+fn any_key_ends_the_wait_and_the_focus_leaving_does_not() -> TestResult {
+    let shift = egui::Event::ModifiersChanged(egui::Modifiers::SHIFT);
+    for lazy in [false, true] {
+        for key in [Some(egui::Key::F5), None] {
+            let mut window = Window::of(16, lazy);
+            window.height.set(166.0);
+            window.settle(idle());
+            window.click_cell(2, 0, false)?;
+            match key {
+                Some(key) => window.key(key),
+                None => {
+                    let mut input = idle();
+                    input.events.push(shift.clone());
+                    window.pass(input);
+                    let mut input = idle();
+                    input
+                        .events
+                        .push(egui::Event::ModifiersChanged(egui::Modifiers::NONE));
+                    window.pass(input);
+                }
+            }
+            assert_eq!(
+                window.selected(),
+                Some(2),
+                "lazy {lazy}, {key:?}: nothing chosen"
+            );
+            window.change(true, 0, 8);
+            window.rest();
+            assert!(
+                window.in_view(0)?,
+                "lazy {lazy}, {key:?}: no scroll at the wait's end"
+            );
+        }
+        let mut window = Window::of(16, lazy);
+        window.height.set(166.0);
+        window.settle(idle());
+        window.click_cell(2, 0, false)?;
+        window
+            .ctx
+            .memory_mut(|m| m.request_focus(egui::Id::unique("elsewhere")));
+        window.pass(idle());
+        assert!(!window.table_focused(), "lazy {lazy}: the focus left");
+        window.change(true, 0, 8);
+        window.rest();
+        assert!(
+            window.in_view(10)?,
+            "lazy {lazy}: the focus gone, the wait's end shows row 10"
+        );
+    }
+    Ok(())
+}
+
+/// KP-17: a right press on a row shown in part starts the wait as a left one does: one
+/// double-click interval later the row is shown whole.
+#[test]
+fn a_right_press_starts_the_wait() -> TestResult {
+    for lazy in [false, true] {
+        let mut window = Window::of(16, lazy);
+        window.height.set(166.0);
+        window.settle(idle());
+        let (row, at) = part_shown(&window)?;
+        for pressed in [true, false] {
+            window.pass(egui::RawInput {
+                events: vec![
+                    egui::Event::PointerMoved(at),
+                    egui::Event::PointerButton {
+                        pos: at,
+                        button: egui::PointerButton::Secondary,
+                        pressed,
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                ],
+                focused: true,
+                ..Default::default()
+            });
+        }
+        assert!(window.in_view(0)?, "lazy {lazy}: the press scrolls nothing");
+        window.rest();
+        assert!(
+            window.in_view(row)?,
+            "lazy {lazy}: row {row} whole after the interval"
+        );
+    }
+    Ok(())
+}
+
 /// R1: under a theme that states no double-click interval (windows-11) a press starts no wait,
 /// and a row pressed in part stays in part.
 #[test]

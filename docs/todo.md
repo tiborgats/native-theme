@@ -5337,19 +5337,20 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: A press on a row scrolls the current item whole one double-click
       interval later) egui-widgets README, Limits; showcase-egui, the Basic list: A press on a row scrolls
       the current item whole one double-click interval later, by a rule partly not measured. Measured by
-      probe P1b (KP-16) and built: counted from the press, a second press starting it anew, a press on the
-      current row starting it and one on a disabled row or on no row not, a key that moves the current item
-      (Down) or any scroll of the view in between ending it with no scroll at its end, rows inserted or
-      removed not. Not
-      measured, taken as those: keys other than Down, a drag of the scroll bar, a press with Ctrl or Shift;
-      the 57 to 147 ms the scroll came after the interval offscreen; a side bar's rows (no wait). Crate:
-      egui-widgets, egui; size S; checked: K303, KP-1, KP-16; the tests
+      probes P1b and P17 (KP-16, KP-17) and built: counted from the press; a press of any button on a row
+      starting it, with Ctrl or Shift too, on the current row too, a second press anew, one on a disabled
+      row, under the rows or on no row not; any key the view receives while it holds the focus (one that
+      changes nothing too) or any scroll of the view that moves it ending it with no scroll at its end; the
+      focus leaving, a press on the scroll bar's handle that moves nothing and rows inserted or removed not.
+      Not measured: a side bar's rows (no wait); other intervals than 400 ms; whether a key ends it as it
+      goes down or as it comes up; the 57 to 147 ms the scroll came after the interval offscreen. Crate:
+      egui-widgets, egui; size S; checked: K303, KP-1, KP-16, KP-17; the tests
       `a_press_shows_its_row_whole_one_double_click_interval_later`,
       `a_key_during_the_wait_ends_it_with_no_scroll`, `a_scroll_during_the_wait_ends_it_with_no_scroll`,
+      `any_key_ends_the_wait_and_the_focus_leaving_does_not`, `a_right_press_starts_the_wait`,
       `a_press_on_the_basic_list_shows_its_row_whole_one_double_click_interval_later`,
-      `a_wheel_or_a_key_during_the_basic_lists_wait_ends_it`. Sources to read: the
-      further probe of the keys, the scroll bar's drag and the modified presses; release in the sorting:
-      0.8.3.
+      `a_wheel_or_a_key_during_the_basic_lists_wait_ends_it`. Sources to read: a probe of the three not
+      measured; release in the sorting: 0.8.3.
 ### Limits: connectors/native-theme-iced/README.md and the connector's contract
 
 - [ ] [error 0.8.3] (limits L117) iced README, Limits: iced has no popover and no status bar. The connector

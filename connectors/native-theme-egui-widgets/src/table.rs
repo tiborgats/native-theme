@@ -718,6 +718,16 @@ fn step_of(key: egui::Key, modifiers: egui::Modifiers) -> Option<(Step, bool)> {
     Some((step, ctrl))
 }
 
+/// Whether a key went down in this pass: any key, or a modifier, which egui tells only as the
+/// modifiers held changing to a set that is not empty.
+fn key_went_down(input: &egui::InputState) -> bool {
+    input.events.iter().any(|event| match event {
+        egui::Event::Key { pressed, .. } => *pressed,
+        egui::Event::ModifiersChanged(held) => !held.is_none(),
+        _ => false,
+    })
+}
+
 /// The keys of this pass on a view whose current item `cursor` holds ([`moved`]), in the order
 /// they were pressed, each taken from egui's input so no widget of the table acts on it too,
 /// egui's move of its focus by Tab or an arrow called off, the rows `disabled` passed over; a Tab
@@ -906,6 +916,10 @@ fn show_themed<R>(
     }
     let rtl = r.context.direction == Direction::Rtl;
     let row_count = given.row_count;
+    // any key the view receives while it holds the focus, one that changes nothing too (F5, a
+    // lone Shift, a letter no row starts with), Tab among them, ends the wait a press started,
+    // with no scroll at its end (the probe rows KP-16, KP-17)
+    let keyed_on = keyed && ctx.input(key_went_down);
     let (mut stepped, chosen, left) = if keyed {
         take_keys(ui, &mut cursor, (rows, rtl), &disabled_rows)
     } else {
@@ -914,9 +928,6 @@ fn show_themed<R>(
     if let Some(back) = left {
         leave(&ctx, ui.layer_id(), (before, kept.body), back);
     }
-    // a key that moves the current item or chooses a row ends the wait a press started, with no
-    // scroll at its end (the probe row KP-16: Down measured, the other keys taken as it)
-    let keyed_on = stepped || chosen.is_some();
     // the row made current where its row was removed is chosen at once, laid or not
     // ([`Look::chosen_by_removal`]), in a disabled view too, and the body scrolls to the place it
     // held before the removal, as many rows further down as were removed before it, as little as
@@ -959,8 +970,8 @@ fn show_themed<R>(
     // a press on a row scrolls nothing; one double-click interval after it
     // (`timings.double_click_ms`, counted from the press, each press on a row starting it anew:
     // [`Rows::row`]) the body scrolls to the item current then, as little as shows it, as a key's
-    // choice, as KDE's views do (kde-more.md K303, KP-1); a key that moves the current item or
-    // a scroll of the body ends it with no scroll, rows inserted or removed do not (KP-16)
+    // choice, as KDE's views do (kde-more.md K303, KP-1); a key the view receives or a scroll
+    // of the body ends it with no scroll, rows inserted or removed do not (KP-16, KP-17)
     let now = ctx.input(|i| i.time);
     let kept_wait = kept.wait.filter(|_| !keyed_on);
     let waited = kept_wait.is_some_and(|end| now >= end);
@@ -1353,7 +1364,7 @@ fn show_themed<R>(
         let moved = kept
             .scrolled
             .zip(top)
-            .is_some_and(|(before, now)| (before - now).abs() > 0.001);
+            .is_some_and(|(before, now)| before.to_bits() != now.to_bits());
         if kept_wait.is_some() && moved {
             left.wait = None;
         }
@@ -3116,15 +3127,16 @@ impl Rows<'_> {
     /// item current then whole, as KDE's views do (kde-more.md K303, the probe row KP-1), so a
     /// pressed row shown in part is shown whole then, and rows inserted in between are followed
     /// to the item's new place, also one wholly out of view. The interval counts from the press,
-    /// a second press starts it anew, a press on the current row starts it too; a key that moves
-    /// the current item or a scroll of the body in between, by a wheel, the scroll bar, the
-    /// application or a removal's own scroll, even one put back, ends it with no scroll at its
-    /// end; rows
-    /// inserted or removed do not end it (the probe row KP-16). Keys other than Down, a drag of
-    /// the scroll bar and a press with Ctrl or Shift are not measured and are taken as the key,
-    /// the scroll and the press measured; a scroll put back within one pass is not seen. A press
-    /// on a disabled row or on no row starts no wait (KP-16), nor does any press where the theme
-    /// states no interval. A key's own scroll comes at once.
+    /// and a press of any button on a row starts it, with Ctrl or Shift too, on the current row
+    /// too, a second press anew (the probe rows KP-16, KP-17). Any key the view receives while it
+    /// holds the focus ends it with no scroll at its end, one that changes nothing too (F5, a
+    /// lone Shift, a letter), Tab among them; so does a scroll of the body in between that moves
+    /// it, by a wheel, the scroll bar's handle or groove, the application or a removal's own
+    /// scroll, even one put back. The focus leaving the view, a press on the handle that moves
+    /// nothing and rows inserted or removed do not end it (KP-16, KP-17); a scroll put back
+    /// within one pass is not seen. A press on a disabled row, under the rows or on no row
+    /// starts no wait (KP-16, KP-17), nor does any press where the theme states no interval;
+    /// other intervals than 400 ms are not measured. A key's own scroll comes at once.
     /// While a cell of the body or the view itself holds egui's focus, the table takes these keys
     /// from it, in the order they were pressed, none with Alt held: Down and Up move to the
     /// next row below and above that is not disabled; PageDown and PageUp the rows wholly in view

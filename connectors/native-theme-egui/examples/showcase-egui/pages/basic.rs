@@ -2232,6 +2232,17 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
     // the keys act on the current item while a row holds the focus (kde-more.md K271), the row
     // a key chose selected and given egui's focus, egui's own move of the focus by an arrow
     // called off
+    // any key the list receives while a row holds the focus, one that changes nothing too, but
+    // the Tab that takes the focus out of it, ends the wait a press started, with no scroll at
+    // its end (the probe rows KP-16, KP-17; egui tells a modifier as the set held changing)
+    let key_down = state.basic_list_focused
+        && ui.input(|i| {
+            i.events.iter().any(|event| match event {
+                egui::Event::Key { key, pressed, .. } => *pressed && *key != egui::Key::Tab,
+                egui::Event::ModifiersChanged(held) => !held.is_none(),
+                _ => false,
+            })
+        });
     let keyed = if state.basic_list_focused {
         let page = state.basic_list_page;
         list_keys(ui, &mut state.basic_list_current, page, LIST_DISABLED)
@@ -2258,10 +2269,10 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
             pointer.press_start_time().unwrap_or(i.time),
         )
     });
-    // a key that chooses a row or a scroll of the list while the wait runs ends it with no
-    // scroll at its end (the probe row KP-16: Down and a wheel, the scroll bar and the
-    // application's scroll measured, the other keys taken as Down)
-    if chosen.is_some() {
+    // so does a scroll of the list that moves it (KP-16, KP-17: a wheel, the scroll bar's
+    // handle dragged or its groove pressed, the application's scroll; not a press on the
+    // handle that moves nothing), below; the focus leaving the list does not
+    if key_down {
         state.basic_list_wait = None;
     }
     let waited = state.basic_list_wait.is_some_and(|end| now >= end);
@@ -2460,7 +2471,8 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                     state.basic_list_page = whole.saturating_sub(1);
                     let offset = area.state.clamped_offset().y;
                     let before = state.basic_list_offset.replace(offset);
-                    if running && before.is_some_and(|before| (before - offset).abs() > 0.001) {
+                    if running && before.is_some_and(|before| before.to_bits() != offset.to_bits())
+                    {
                         state.basic_list_wait = None;
                     }
                     bar = scroll_bar(ui, r, &area, room, track.y_range());
@@ -2503,7 +2515,7 @@ fn show_whole(ui: &egui::Ui, rect: egui::Rect) {
     } else {
         return;
     };
-    ui.scroll_with_delta_animation(egui::vec2(0.0, delta), ui.style().scroll_animation);
+    ui.scroll_with_delta_animation(egui::Vec2::Y * delta, ui.style().scroll_animation);
 }
 
 /// The nearest row to `target` that is not the disabled row `dead`, from `target` back toward

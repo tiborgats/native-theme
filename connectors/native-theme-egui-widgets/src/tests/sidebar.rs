@@ -1015,6 +1015,11 @@ fn enter_activates_and_space_selects_the_deselected_item() -> TestResult {
         (Some(1), None),
         "Enter on the selected item"
     );
+    // KP-17: the key goes on to what stands round the side bar (a dialog's default button)
+    assert!(
+        ctx.input(|i| i.key_pressed(egui::Key::Enter)),
+        "Enter left in egui's input"
+    );
     Ok(())
 }
 

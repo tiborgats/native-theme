@@ -91,7 +91,9 @@ pub struct SidebarResponse {
     pub chosen: Option<usize>,
     /// The current item, where Enter or Return was pressed on it in this pass, by its place as
     /// [`Self::chosen`]: it is activated, and nothing is chosen or deselected (the probe row
-    /// KP-14: KDE's page list emits `activated` and changes neither its selection nor its page).
+    /// KP-14: KDE's page list emits `activated` and changes neither its selection nor its page);
+    /// the key is left in egui's input for what stands round the side bar, as KDE's goes on to
+    /// its dialog's default button (KP-17).
     pub activated: Option<usize>,
     /// The whole side bar, which holds the keyboard focus.
     pub response: egui::Response,
@@ -144,7 +146,8 @@ pub struct SidebarResponse {
 ///   answer the item they reach as chosen; Space chooses the current item where it is not shown
 ///   selected and changes nothing where it is; Enter and Return answer the current item as
 ///   activated ([`SidebarResponse::activated`]) and change nothing else, as KDE's page list
-///   (the probe row KP-14); with none current,
+///   (the probe row KP-14), the key left for a dialog's default button round it (KP-17); with
+///   none current,
 ///   Up and Down reach the first; a key that cannot move, Up or Home on the first item, Down or
 ///   End on the last, changes nothing, as in KDE's page list (K301); Ctrl+Space as below. The
 ///   current item is the selected one, else, where the application took the selection away, the
@@ -430,7 +433,8 @@ fn drawn(r: &ResolvedTheme) -> bool {
 /// moving from the `current` one: `None` where it has no focus or no such key was pressed, and
 /// for a key that cannot move, Up or Home on the first item, Down or End on the last, which
 /// changes nothing (kde-more.md K301: KDE's page list keeps such an item unselected after
-/// Ctrl+Space); and whether Ctrl+Space, Space and Enter were pressed. The keys are used.
+/// Ctrl+Space); and whether Ctrl+Space, Space and Enter were pressed. The keys are used, but
+/// Enter.
 fn walk(ui: &egui::Ui, id: egui::Id, selected: &[bool], current: Option<usize>) -> Keys {
     let mut keys = Keys::default();
     if !ui.is_enabled() || !ui.memory(|m| m.has_focus(id)) || selected.is_empty() {
@@ -459,8 +463,11 @@ fn walk(ui: &egui::Ui, id: egui::Id, selected: &[bool], current: Option<usize>) 
                 chosen = at;
             }
         }
-        keys.enter = pressed(egui::Key::Enter);
         keys.space = pressed(egui::Key::Space);
+        // Enter and Return are left in the input: KDE's page list activates its item and lets
+        // the key go on to the dialog round it, whose default button takes it (the probe row
+        // KP-17)
+        keys.enter = i.key_pressed(egui::Key::Enter) && i.modifiers.is_none();
     });
     keys.chosen = chosen;
     keys

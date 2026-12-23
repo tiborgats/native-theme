@@ -9686,7 +9686,8 @@ fn a_press_on_the_basic_list_shows_its_row_whole_one_double_click_interval_later
 /// R1 as the probe row KP-16 amends it, on the Basic list under kde-breeze: a wheel during the
 /// wait a press on a row shown in part started (a quarter row back up, the row still in part)
 /// ends it, so the list does not scroll at the interval's end and stays where the wheel left it;
-/// a key that chooses a row during a wait ends it too (Down, its own scroll at once).
+/// a key that chooses a row during a wait ends it too (Down, its own scroll at once), as does one
+/// that changes nothing (F5, KP-17); the Tab that takes the focus out of the list does not.
 #[test]
 fn a_wheel_or_a_key_during_the_basic_lists_wait_ends_it() -> Result<(), String> {
     let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
@@ -9746,6 +9747,31 @@ fn a_wheel_or_a_key_during_the_basic_lists_wait_ends_it() -> Result<(), String> 
         harness.state().demo_state.basic_list_wait,
         None,
         "Down ends the wait"
+    );
+    // KP-17: a key that changes nothing ends it too; the Tab that takes the focus out does not
+    let _ = press(&mut harness);
+    harness.key_press(egui::Key::F5);
+    harness.step();
+    assert_eq!(
+        harness.state().demo_state.basic_list_wait,
+        None,
+        "F5 ends the wait"
+    );
+    let _ = press(&mut harness);
+    for _ in 0..crate::pages::basic::LIST_ROWS * 2 {
+        if !harness.state().demo_state.basic_list_focused {
+            break;
+        }
+        harness.key_press(egui::Key::Tab);
+        harness.step();
+    }
+    assert!(
+        !harness.state().demo_state.basic_list_focused,
+        "Tab takes the focus out of the list"
+    );
+    assert!(
+        harness.state().demo_state.basic_list_wait.is_some(),
+        "the focus leaving keeps the wait"
     );
     harness.input_mut().time = None;
     Ok(())
