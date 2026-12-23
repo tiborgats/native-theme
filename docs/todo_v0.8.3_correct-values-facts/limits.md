@@ -502,6 +502,7 @@ Not read from a comment: the review of egui round U (should 6, minor 4) and the 
 | egui-widgets src/check_box.rs, `CheckBox`; src/focus_line.rs | Below 0.8 a focused check box shows its label's line where KDE's shows none | E | KDE's check box at y 50 shows the line on floor(s (y + 22)) at 0.9 and 0.8 and at none of 1, 0.75, 0.7, 0.6, 0.5 (K417): the row lies past the control's 22 rows. egui lays the label's text rows on whole device pixels, so below 1 its row is taller than at 1 (22.66 at 0.75) and the control's last device row holds the line at 0.75 to 0.2, where it is drawn. KDE's text row below 1 is not read: a probe of a `QCheckBox`'s and a `QLineEdit`'s text row at 0.75 to 0.5 settles whether the fix is the row's height or the line's place | egui-widgets | M | NEW | K205, K417; the test `below_one_a_labels_focus_line_shows_where_its_row_is_the_controls_last` encodes egui's place | 0.8.3 |
 | egui-widgets src/table.rs, `Rows::row` | A press that moves a table's focus to another cell leaves Escape's filter off for one pass | U | KDE's view keeps the focus at Escape (K381). The table sets egui's event filter that keeps it on the cell that holds the focus, but egui sets a filter only on a widget that had the focus in the last pass too (egui 0.38.0 `Memory::set_focus_lock_filter`), and `request_focus` puts back the default one: an Escape in the pass right after a press that moved the focus to another cell drops it. One frame, not reachable by hand | egui-widgets | - | NEW | egui 0.38.0 `memory/mod.rs` `set_focus_lock_filter`, `request_focus`, read; review U, minor 4 | - |
 | egui-widgets src/table.rs, `show_themed`, the titles | Below scale 1 a table's titles and columns stand off KDE's whole logical places | E | Qt lays a header's sections on whole logical pixels (KG-10.1: sections at 71 to 168 and 168 to 270 in the window); egui lays a table's columns below 1 where its own layout puts them, half a point off at some scales (at 0.8 the column line at 95.0 for KDE's 94.5; from right to left at 0.9 the line between two titles at 186.5 for 187), so the device column a line falls on, and from right to left whether G10's clip keeps it, can differ from KDE's. The rules on the place (PEN, CHILD, G10) are built; the places are not | egui-widgets | M | NEW | K152, K256, KG-10.1; round U's report; the test `from_right_to_left_below_one_a_titles_line_is_cut_to_its_title` holds the rule at KDE's places | 0.8.3 |
+| egui-widgets src/table.rs, `Rows::row` | Below scale 1 the device row a selected row's edge cuts is its fill, where KDE's draws a lighter tint | M | Probe Q6 (KQ-6.9, a `QTableWidget` with alternating rows, light): below 1 the device row holding an edge between two rows is wholly one row's colour, never a blend, the row holding its centre, a centre on the edge going to the upper row; the grid line is one device row, floor((edge − 0.5) × scale). egui's table draws both so (the test `below_one_the_rows_meet_on_whole_device_rows`: at 0.75 and 0.6, the grid off and on, the line #d3d6d9 and #dcdee1 over Base). Where that device row goes to a selected row KDE's is not the fill #c2e0f5 but a lighter tint: #c5e2f5 at 0.75 (the bottom edge's row, half covered), #c7e2f5 at 0.6 (the top edge's row, 0.8 covered); not coverage blends with the neighbour (a 0.5 or 0.8 mix with #ffffff gives about #e0f0fa and #cee6f7), no closed form found; egui draws the fill. Not read: other scales, dark, a list view, the view with the focus. Measure those, then build the tint by the rule they show | egui-widgets | S | NEW | KQ-6.9 (probe Q6, `out_q6_altrows_light_x{1,0.75,0.6}{,_nogrid}.txt`); the test `below_one_the_rows_meet_on_whole_device_rows` | 0.8.3 |
 
 ## Counts
 
@@ -511,12 +512,12 @@ edge is not sized.
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
 | E | 135 | 84 | 35 | 30 | 14 |
-| M | 37 | 30 | 25 | 4 | 1 |
+| M | 38 | 31 | 26 | 4 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 29 | 26 | 0 | 0 | 0 |
 | D | 33 | 20 | 0 | 0 | 0 |
 | F | 35 | 13 | 0 | 1 | 0 |
-| all | 274 | 173 | 60 | 35 | 15 |
+| all | 275 | 174 | 61 | 35 | 15 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

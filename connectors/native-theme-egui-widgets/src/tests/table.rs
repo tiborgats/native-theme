@@ -5876,3 +5876,85 @@ fn escape_on_a_table_in_a_dialog_closes_the_dialog() -> TestResult {
     assert_eq!(closed.get(), 1, "Escape closed the dialog");
     Ok(())
 }
+
+/// Probe Q6 (KQ-6.9): below scale 1 a striped kde-breeze table's rows meet as KDE's do. With
+/// the grid off the device row holding the edge between two rows is wholly one row's colour,
+/// never a blend: the row holding its centre, a centre on the edge going to the upper row
+/// (Base #ffffff, AlternateBase #f7f7f7, a selected row #c2e0f5). With the grid on the line is
+/// one device row, the one holding the centre of the point row above the edge,
+/// floor((edge − 0.5) × scale), in the colour KDE's reads there over Base: at 0.75 #d3d6d9, at
+/// 0.6 #dcdee1. egui lays the table from a whole device pixel, so its edges fall on whole device
+/// pixels and halves at 0.75 and on whole ones at 0.6 (30-point rows of 18 pixels), and the line
+/// lies over Base at both (KDE's #d9dbde over AlternateBase, at edges two tenths past a pixel at
+/// 0.6, does not arise).
+#[test]
+fn below_one_the_rows_meet_on_whole_device_rows() -> TestResult {
+    let hex = |s: &str| egui::Color32::from_hex(s).map_err(|e| format!("{s}: {e:?}"));
+    let (base, alternate, selected) = (hex("#ffffff")?, hex("#f7f7f7")?, hex("#c2e0f5")?);
+    let fills = [base, alternate, base, selected];
+    let lines = [(0.75, base, hex("#d3d6d9")?), (0.6, base, hex("#dcdee1")?)];
+    // the device row an edge at device `d` cuts, and whether it goes to the row above
+    let cut = |d: f32| (d.floor(), d - d.floor() >= 0.5);
+    let mut used = [false; 2];
+    for grid in [false, true] {
+        for s in [0.75_f32, 0.6] {
+            let theme = NtTheme::preset(Preset::KdeBreeze)
+                .with_transform(move |r| r.list.grid_shown = Some(grid));
+            let ctx = installed_still(&theme);
+            ctx.set_pixels_per_point(s);
+            let mut d = Drawn::default();
+            let mut out = None;
+            for _ in 0..3 {
+                d = Drawn::default();
+                out = Some(pass(&ctx, idle(), |ui| {
+                    table(
+                        Table::new(ui).focused(false).striped(true),
+                        None,
+                        Some(3),
+                        &mut d,
+                    )
+                }));
+            }
+            let picture = super::pixels::Picture::of(&ctx, out.ok_or("a pass")?.shapes);
+            let rows: Vec<egui::Rect> = d.rows.iter().map(|r| r.rect).collect();
+            let x = rows.first().ok_or("a row")?.left() + 60.0;
+            let pixel = |k: f32| picture.at(base, egui::pos2(x, (k + 0.5) / s));
+            let case = format!("grid {grid}, {s}");
+            for (i, pair) in rows.windows(2).enumerate() {
+                let (upper, lower) = (fills[i], fills[i + 1]);
+                let edge = pair[1].top();
+                if grid {
+                    let (k, _) = cut((edge - 0.5) * s);
+                    // what lies under the line: the upper row's fill, drawn to the line's top
+                    // and rounded to whole device rows, where it reaches the line's device row
+                    let (end, _) = cut((edge - 1.0) * s + 0.5);
+                    let under = if end > k { upper } else { base };
+                    let read = lines
+                        .iter()
+                        .position(|(at, on, _)| *at == s && *on == under)
+                        .ok_or(format!("{case}: no reading over {under:?}"))?;
+                    let (_, _, want) = lines[read];
+                    used[read] = true;
+                    let got = pixel(k);
+                    assert!(
+                        super::pixels::apart(got, want) <= 1,
+                        "{case}: the line at {edge} on device row {k}: {got:?}, not {want:?}"
+                    );
+                    assert_eq!(pixel(k + 1.0), lower, "{case}: under the line at {edge}");
+                } else {
+                    let (k, up) = cut(edge * s);
+                    let (before, after) = if edge * s == k { (k - 1.0, k) } else { (k, k) };
+                    let want = if up || edge * s == k { upper } else { lower };
+                    assert_eq!(pixel(before), want, "{case}: the edge at {edge}");
+                    if after > before {
+                        assert_eq!(pixel(after), lower, "{case}: the edge at {edge}");
+                    }
+                    assert_eq!(pixel(k - 1.0), upper, "{case}: above the edge at {edge}");
+                    assert_eq!(pixel(k + 1.0), lower, "{case}: below the edge at {edge}");
+                }
+            }
+        }
+    }
+    assert_eq!(used, [true; 2], "each reading of the line met");
+    Ok(())
+}

@@ -5386,6 +5386,13 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       186.5 for 187), so the device column a line falls on, and from right to left whether G10's clip keeps it,
       can differ from KDE's. The rules on the place (PEN, CHILD, G10) are built. Crate: egui-widgets; size M;
       checked: K152, K256, KG-10.1; round U's report; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: Below scale 1 the device row a selected row's edge cuts is its fill)
+      egui-widgets `table::Table`: below 1 KDE's table gives the device row an edge between two rows cuts
+      wholly to one row, and where it goes to a selected row draws a lighter tint than the fill #c2e0f5:
+      #c5e2f5 at 0.75, #c7e2f5 at 0.6 (KQ-6.9), not coverage blends, no closed form found; egui draws the
+      fill. Crate: egui-widgets; size S; checked: KQ-6.9 (probe Q6); the test
+      `below_one_the_rows_meet_on_whole_device_rows`. Sources to read: a probe of the tint at other scales,
+      dark, a list view and the view with the focus; release in the sorting: 0.8.3.
 ### Limits: connectors/native-theme-iced/README.md and the connector's contract
 
 - [ ] [error 0.8.3] (limits L117) iced README, Limits: iced has no popover and no status bar. The connector
