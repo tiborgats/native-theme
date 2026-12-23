@@ -58,7 +58,34 @@ kde-more.md is KDE's (the specification's §1).
 all of `preset`, `scheme`, `at`, `value` and `source`; `context` where it is
 not the usual one. `[[not_taken]]` tables hold `row` and `reason`. A `row`
 names a row of the fact files (a value row, or `backlog N`, `limits LN`,
-`exceptions N`).
+`exceptions N`, or a row of limits.md without an id, below). Every key is
+text that is not empty, except:
+
+- `value`, as the list's header defines it and the comparing test
+  (`native-theme/src/value_findings.rs`) reads it: text that is not empty, a
+  number, `true` or `false`, or a table or an array that is not empty (a
+  shadow list as tables of ShadowLayer's fields, a transition as `{
+  duration_ms, delay_ms, timing }`). Inside a table or an array the same
+  kinds, empty ones too; a TOML date or time nowhere.
+- `context`, a table that is not empty, of the `ThemeContext` fields that
+  differ from the scheme's default and `reader_fixture` (the test's
+  `resolve`): `contrast`, `motion`, `reduced_transparency`, `bold_text`,
+  `button_shapes`, `differentiate_without_color`, `window_active`,
+  `text_scale`, `direction`, `display_scale` (native-theme/src/query.rs,
+  `ThemeContext`, whose serde form denies other names), each text that is not
+  empty, a number, `true` or `false`; `reader_fixture` the name of a file of
+  `native-theme/tests/fixtures/kde/`, text. Not `scheme`: the entry's own
+  `scheme` states it.
+
+A row of limits.md without an id stands in a table with no id column under a
+`##` heading that names its design run, `(design run N, <date>)`. It is named
+`limits, design run N: <text>`, where N is that heading's number and <text>
+is the start of the row's `limit` cell as written (backticks included), the
+whole cell or ending before a character that is no letter or digit, and is
+the start of no other `limit` cell of that heading's tables. `docs/todo.md`
+cannot name such a row (its rows are `(limits LN)`), so the class rule under
+"What fails" does not count it. A row without an id under another heading
+has no name.
 
 What fails
 ----------
@@ -80,7 +107,8 @@ version`, or `--version`), also fails where:
   sorting gave an entry) has no open entry and no closed line that names it,
   whatever its release, so an entry added since the last release cannot go
   either. Not counted: a row of limits.md whose `already in` names another
-  row (its entry is that row's), and a V row of exceptions.md (it names the
+  row (its entry is that row's), a row of limits.md without an id (no entry
+  can name it, see "Rows"), and a V row of exceptions.md (it names the
   value row of a fact file that ends it, which the list above holds);
 - the CHANGELOG entry `## [V]` of a release that corrects presets does not
   state, as "N values … no platform source", the number of values its
@@ -161,6 +189,9 @@ SAME_TEXT = 0.75
 # before a space, so a version's dots do not.
 STATED_COUNT = re.compile(r"\b(\d+) values?\b(?:(?!\b\d+ values?\b|\.\s)[^\n])*?no platform source")
 LIMIT_ID = re.compile(r"^L\d+$")
+# The heading over limits.md's rows without an id, and their names (see "Rows").
+DESIGN_RUN = re.compile(r"\(design run (\d+),")
+BY_TEXT = re.compile(r"^limits, design run \d+: \S")
 # The classes of the sorted rows that the sorting gave an entry.
 SORTED_CLASSES = ("E", "M", "U", "V")
 
@@ -194,6 +225,8 @@ class Row:
     first_key: str = ""
     # A sorted row whose entry is another row's (see "What fails").
     elsewhere: bool = False
+    # A row of limits.md without an id, named by its text (see "Rows").
+    by_text: bool = False
 
     def earliest(self) -> str | None:
         return min(self.releases, key=version_tuple) if self.releases else None
@@ -277,12 +310,18 @@ def parse_facts(files: dict[str, str]) -> dict[str, Row]:
             raise InputError(f"fact file {name} missing")
         for header, cells, number, section in tables(files[name]):
             where = f"{name}:{number}"
+            by_text = False
             if name == "backlog.md" and header[:2] == ["line", "entry"]:
                 row_name = f"backlog {clean(cells[0])}"
             elif name == "limits.md" and header[:2] == ["id", "file, heading"]:
                 if not LIMIT_ID.match(clean(cells[0])):
                     raise InputError(f"{where}: id `{clean(cells[0])}` is not L and a number")
                 row_name = f"limits {clean(cells[0])}"
+            elif name == "limits.md" and header[:2] == ["file, heading", "limit"] and (run := DESIGN_RUN.search(section)):
+                # A short row fails the cell count below.
+                limit = cells[1].strip() if len(cells) > 1 else ""
+                row_name = f"limits, design run {run.group(1)}: {limit}"
+                by_text = True
             elif name == "exceptions.md" and header[0] == "line" and header[1] in ("widget", "keys (first, count)"):
                 row_name = f"exceptions {clean(cells[0])}"
             else:
@@ -304,10 +343,30 @@ def parse_facts(files: dict[str, str]) -> dict[str, Row]:
             else:
                 elsewhere = name == "exceptions.md" and cls == "V"
             add(
-                Row(row_name, name, cls=cls, releases=releases, section=section, first_key=first, elsewhere=elsewhere),
+                Row(
+                    row_name, name, cls=cls, releases=releases, section=section, first_key=first,
+                    elsewhere=elsewhere, by_text=by_text,
+                ),
                 where,
             )
     return rows
+
+
+def row_named(name: str, rows: dict[str, Row]) -> tuple[str | None, str | None]:
+    """The row `name` names in the findings' `row` key, and else why none:
+    a row's name, or for limits.md's rows without an id the start of one's
+    (see "Rows")."""
+    if name in rows:
+        return name, None
+    if not BY_TEXT.match(name):
+        return None, f"row `{name}` is no row of the fact files"
+    found = [
+        r.name for r in rows.values()
+        if r.by_text and r.name.startswith(name) and (len(r.name) == len(name) or not r.name[len(name)].isalnum())
+    ]
+    if len(found) != 1:
+        return None, f"row `{name}` is the start of {len(found)} rows of limits.md, not of one"
+    return found[0], None
 
 
 # ── docs/todo.md and the archive ──────────────────────────────────────────
@@ -392,6 +451,49 @@ def form_errors_todo(entries: list[Entry], rows: dict[str, Row]) -> list[str]:
 
 FINDING_KEYS = {"row", "release", "preset", "scheme", "at", "context", "value", "source", "test"}
 VALUE_KEYS = ("preset", "scheme", "at", "value", "source")
+# A `context`'s keys: ThemeContext's fields (native-theme/src/query.rs; serde
+# denies other names) but `scheme`, and the test's `reader_fixture`.
+CONTEXT_KEYS = {
+    "contrast", "motion", "reduced_transparency", "bold_text", "button_shapes", "differentiate_without_color",
+    "window_active", "text_scale", "direction", "display_scale", "reader_fixture",
+}
+
+
+def scalar(v: object) -> bool:
+    """Text that is not empty, a number, `true` or `false`."""
+    return isinstance(v, (int, float)) or (isinstance(v, str) and v.strip() != "")
+
+
+def plain(v: object) -> bool:
+    """A value inside a `value`'s table or array: text, a number, `true` or
+    `false`, a table or an array of such, empty ones too; no date or time."""
+    if isinstance(v, dict):
+        return all(plain(x) for x in v.values())
+    if isinstance(v, list):
+        return all(plain(x) for x in v)
+    return isinstance(v, (str, int, float))
+
+
+def value_ok(v: object) -> bool:
+    """A `value` (see "Rows")."""
+    if isinstance(v, (dict, list)):
+        return bool(v) and plain(v)
+    return scalar(v)
+
+
+def context_errors(v: object) -> list[str]:
+    """What is wrong with a `context` (see "Rows")."""
+    if not isinstance(v, dict) or not v:
+        return ["`context` is not a table that is not empty"]
+    out = []
+    for k, x in v.items():
+        if k not in CONTEXT_KEYS:
+            out.append(f"`context` has the unknown key `{k}`")
+        elif k == "reader_fixture" and not (isinstance(x, str) and x.strip()):
+            out.append("`context.reader_fixture` is not a file's name")
+        elif not scalar(x):
+            out.append(f"`context.{k}` is not text, a number, true or false")
+    return out
 
 
 @dataclass
@@ -430,8 +532,11 @@ def parse_findings(text: str | None, rows: dict[str, Row]) -> Findings:
             if k not in f:
                 out.errors.append(f"{where}: `{k}` missing")
         for k, v in f.items():
+            if k == "context":
+                out.errors.extend(f"{where}: {e}" for e in context_errors(v))
+                continue
             if k == "value":
-                ok = isinstance(v, (str, int, float)) and not isinstance(v, bool) and v != ""
+                ok = value_ok(v)
             else:
                 ok = isinstance(v, str) and v.strip() != ""
             if not ok:
@@ -442,9 +547,10 @@ def parse_findings(text: str | None, rows: dict[str, Row]) -> Findings:
             out.errors.append(f"{where}: preset `{f['preset']}` is none of {', '.join(sorted(presets))}")
         row = f.get("row")
         if isinstance(row, str):
-            if row not in rows:
-                out.errors.append(f"{where}: row `{row}` is no row of the fact files")
-            out.rows.add(row)
+            found, why = row_named(row, rows)
+            if why:
+                out.errors.append(f"{where}: {why}")
+            out.rows.add(found or row)
         out.findings += 1
         if "test" in f:
             out.by_test += 1
@@ -459,9 +565,10 @@ def parse_findings(text: str | None, rows: dict[str, Row]) -> Findings:
         if not (isinstance(row, str) and isinstance(reason, str) and row.strip() and reason.strip()):
             out.errors.append(f"{where}: `row` and `reason` are not both text")
             continue
-        if row not in rows:
-            out.errors.append(f"{where}: row `{row}` is no row of the fact files")
-        out.not_taken.add(row)
+        found, why = row_named(row, rows)
+        if why:
+            out.errors.append(f"{where}: {why}")
+        out.not_taken.add(found or row)
     return out
 
 
@@ -667,7 +774,7 @@ def release_check(
     # Rows of the sorted fact files with neither an open entry nor a closed line.
     named = {e.marker for e in inputs.entries + inputs.closed if e.marker}
     for row in inputs.rows.values():
-        if row.cls in SORTED_CLASSES and not row.elsewhere and row.name not in named:
+        if row.cls in SORTED_CLASSES and not row.elsewhere and not row.by_text and row.name not in named:
             r.failures.append(
                 f"sorted row {row.name} (class {row.cls}, {row.file}) has no open entry and no line in {CLOSED}"
             )
@@ -842,6 +949,19 @@ SELF_LIMITS = """# l
 | L4 | f | lim | E | w | c | S | NEW | h | 0.8.3? |
 | L7 | f | lim2 | E | w | c | S | backlog.md 10 | h | 0.8.3 |
 | L9 | f | lim3 | V | - | c | - | kde.md D1 | h | - |
+
+## A specification's line (design run 4, 2026-12-15)
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| f | Hint style medium is not followed until a `scale` is told | E | w | c | S | NEW | h | 0.8.3 |
+| f | Hint style full is the toolkit's | U | w | c | - | NEW | h | - |
+
+## A later reading (2026-12-16)
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| f | No run named | E | w | c | S | NEW | h | closed when it is |
 """
 SELF_EXCEPTIONS = """# e
 ## The groups
@@ -1004,6 +1124,56 @@ def self_test() -> int:
         "[[not_taken]]\nrow = \"KDE D4\"\nreason = \"no field\"\n"
     )
     expect("good findings", parse_findings(good, rows).errors, [])
+
+    # `value` and `context` as the list's header defines them (see "Rows").
+    head = "[[entry]]\nrow = \"KDE D1\"\nrelease = \"0.8.3\"\npreset = \"kde-breeze\"\nscheme = \"light\"\nat = \"a\"\nsource = \"s\"\n"
+    for label, text in (
+        ("a shadow list", "value = [{ color = \"#0000004d\", offset_y = 2.0, blur = 8, spread = 0, inset = false }]"),
+        ("a transition", "value = { duration_ms = 150, delay_ms = 0, timing = { cubic_bezier = [0.4, 0.0, 0.2, 1.0] } }"),
+        ("an empty array inside a table", "value = { layers = [], kind = \"unstated\" }"),
+        ("true", "value = true"),
+        ("a number", "value = 1.5"),
+        ("an inactive window", "value = \"#ffffff\"\ncontext = { window_active = false }"),
+        ("no motion", "value = \"#ffffff\"\ncontext = { motion = \"none\" }"),
+        ("a reader fixture and right to left", "value = 1\ncontext = { reader_fixture = \"breeze-dark\", direction = \"rtl\" }"),
+    ):
+        expect(f"accepted: {label}", parse_findings(head + text + "\n", rows).errors, [])
+    for label, text in (
+        ("an empty value", "value = \"\""),
+        ("an empty table as value", "value = {}"),
+        ("an empty array as value", "value = []"),
+        ("a date as value", "value = 2026-12-23"),
+        ("a date inside a value", "value = { at = 2026-12-23 }"),
+        ("a context as text", "value = 1\ncontext = \"inactive\""),
+        ("an empty context", "value = 1\ncontext = {}"),
+        ("a context of an unknown key", "value = 1\ncontext = { window = false }"),
+        ("a context stating the scheme", "value = 1\ncontext = { scheme = \"dark\" }"),
+        ("a reader fixture that is no name", "value = 1\ncontext = { reader_fixture = true }"),
+        ("a context field as a table", "value = 1\ncontext = { motion = { full = true } }"),
+    ):
+        if not parse_findings(head + text + "\n", rows).errors:
+            failures.append(f"{label}: accepted")
+
+    # limits.md's rows without an id, named by their design run and text.
+    expect(
+        "the rows without an id",
+        sorted(r.name for r in rows.values() if r.by_text),
+        [
+            "limits, design run 4: Hint style full is the toolkit's",
+            "limits, design run 4: Hint style medium is not followed until a `scale` is told",
+        ],
+    )
+    for label, name, want_row in (
+        ("the whole text", "limits, design run 4: Hint style full is the toolkit's", "limits, design run 4: Hint style full is the toolkit's"),
+        ("the text's start", "limits, design run 4: Hint style medium is not followed", "limits, design run 4: Hint style medium is not followed until a `scale` is told"),
+        ("a start that ends in a word", "limits, design run 4: Hint style med", None),
+        ("a start of two rows", "limits, design run 4: Hint style", None),
+        ("another run's number", "limits, design run 5: Hint style full", None),
+        ("a heading without a run", "limits, design run 4: No run named", None),
+    ):
+        expect(f"a row without an id: {label}", row_named(name, rows)[0], want_row)
+        not_taken = f"[[not_taken]]\nrow = \"{name}\"\nreason = \"r\"\n"
+        expect(f"a [[not_taken]] of it: {label}", not parse_findings(not_taken, rows).errors, want_row is not None)
 
     builders = {"kde.rs": "x"}
     changelog = "## [0.8.3] - 2026-12-20\n\n- 2 values of kde-breeze say `no platform source`.\n## [0.8.2]\n"
