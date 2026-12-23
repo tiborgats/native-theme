@@ -169,6 +169,7 @@ mod patch;
 mod platform;
 mod preset;
 mod presets;
+mod qt_path;
 mod qt_pen;
 mod qt_rect;
 mod query;
@@ -324,6 +325,9 @@ pub use patch::{
     SwitchPatch, SwitchRule, TabPatch, TabRule, ToolbarPatch, ToolbarRule, TooltipPatch,
 };
 pub use preset::{Preset, Theme};
+pub use qt_path::{
+    QtFillRule, QtPath, QtPathCoverage, QtPathElement, qt_fill_path, qt_wide_pen_path,
+};
 pub use qt_pen::{
     QtBoxPath, QtPenPass, QtThinPen, qt_thin_pen_box, raster_composite, raster_source8,
 };
