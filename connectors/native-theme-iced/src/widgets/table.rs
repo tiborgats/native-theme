@@ -2811,7 +2811,9 @@ where
                         shell.publish((self.on_select)(r));
                     } else if control && let Some(deselect) = &self.on_deselect {
                         // Ctrl+click clears the chosen row's choice and
-                        // leaves the cell current (K271 (3)).
+                        // leaves the cell current (K271 (3)), at the press,
+                        // as KDE's view does where it does not drag (probe
+                        // Q1, KQ-1.11; probe G6, KG-6.2), as iced's do not.
                         shell.publish(deselect());
                     }
                     self.shared.hit.set(true);
