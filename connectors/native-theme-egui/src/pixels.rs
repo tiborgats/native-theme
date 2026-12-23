@@ -211,24 +211,13 @@ pub fn qt_current_tab(
     colours: QtTabColours,
     pixels_per_point: f32,
 ) -> Option<egui::Shape> {
-    use native_theme::{DevicePixels, QtBoxPath, QtFillRule, QtPath, QtPenJoin, QtPenLaid};
+    use native_theme::{DevicePixels, QtFillRule, QtPenJoin, QtPenLaid};
     if colours.bar.a() != u8::MAX {
         return None;
     }
     let s = device_scale(pixels_per_point);
     let line = f64::from(width);
-    let round = (f64::from(radius) - line / 2.0).max(0.0);
-    let foot = f64::from(tab.height()) + s * s + 1.0 - line / 2.0;
-    let path = QtPath::rounded_box(
-        [
-            f64::from(tab.left()) + line / 2.0,
-            f64::from(tab.top()) + line / 2.0,
-            f64::from(tab.width()) - line,
-            foot - line / 2.0,
-        ],
-        [[round; 2], [round; 2], [0.0; 2], [0.0; 2]],
-        QtBoxPath::TopAnticlockwise,
-    )?;
+    let path = current_tab_path(tab, (width, radius), s)?;
     let pixels = |b: DeviceBox| {
         let last = |past: f64| (past as i64).saturating_sub(1);
         DevicePixels::new(b.x.0 as i64, b.y.0 as i64, last(b.x.1), last(b.y.1))
@@ -287,6 +276,33 @@ pub fn qt_current_tab(
         }
     }
     Some(egui::Shape::mesh(mesh))
+}
+
+/// The path of [`qt_current_tab`] for the tab `tab` at the device scale `s`, its line `width`
+/// and its outline's corner `radius`: a rounded box half the line inside the tab's sides and
+/// top, its top corners `radius` less half the line round, its foot at the tab's height + s² + 1
+/// less half the line, run anticlockwise from its top side's left end (probe G1: under Breeze's
+/// outline radius 5.0005 and pen 1.001, `M(5.0005,0.5005) C(2.51522,0.5005) c(0.5005,2.51522)
+/// c(0.5005,5.0005)`, corners 4.5 round; the ruling on the frame pen, `design-frame-pen.md` §1.2).
+fn current_tab_path(
+    tab: Rect,
+    (width, radius): (f32, f32),
+    s: f64,
+) -> Option<native_theme::QtPath> {
+    use native_theme::{QtBoxPath, QtPath};
+    let line = f64::from(width);
+    let round = (f64::from(radius) - line / 2.0).max(0.0);
+    let foot = f64::from(tab.height()) + s * s + 1.0 - line / 2.0;
+    QtPath::rounded_box(
+        [
+            f64::from(tab.left()) + line / 2.0,
+            f64::from(tab.top()) + line / 2.0,
+            f64::from(tab.width()) - line,
+            foot - line / 2.0,
+        ],
+        [[round; 2], [round; 2], [0.0; 2], [0.0; 2]],
+        QtBoxPath::TopAnticlockwise,
+    )
 }
 
 /// Every stroke of `shapes` thinner than a device pixel at `pixels_per_point` made one device
@@ -449,6 +465,52 @@ mod tests {
         let ends = |ppp: f32| ThinPen::at(26.0, 1.0, ppp).unwrap().along(26.0, 54.0);
         assert_eq!(ends(0.75), (19.0, 41.0));
         assert_eq!(ends(0.5), (13.0, 28.0));
+    }
+
+    /// Probe G1's recorded path (K440, `out_g1_rec_light_x0.4.txt`, the current tab 255 by 32 at
+    /// 0.4): under Breeze's outline radius 5.0005 and pen 1.001 its corners are 4.5 round,
+    /// `M(5.0005,0.5005) C(2.51522,0.5005) c(0.5005,2.51522) c(0.5005,5.0005) L(0.5005,32.6595)
+    /// L(254.5,32.6595) L(254.5,5.0005) C(254.5,2.51522) c(252.485,0.5005) c(250,0.5005)`
+    /// (the recording's six figures).
+    #[test]
+    fn the_current_tabs_path_is_g1s_recorded_one() {
+        use native_theme::QtPathElement::{CubicTo, LineTo, MoveTo};
+        let tab = Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(255.0, 32.0));
+        let path = current_tab_path(tab, (1.001, 5.0005), 0.4).unwrap();
+        let recorded = [
+            MoveTo([5.0005, 0.5005]),
+            CubicTo([2.51522, 0.5005], [0.5005, 2.51522], [0.5005, 5.0005]),
+            LineTo([0.5005, 32.6595]),
+            LineTo([254.5, 32.6595]),
+            LineTo([254.5, 5.0005]),
+            CubicTo([254.5, 2.51522], [252.485, 0.5005], [250.0, 0.5005]),
+            LineTo([5.0005, 0.5005]),
+        ];
+        let points = |e: &native_theme::QtPathElement| match *e {
+            MoveTo(p) | LineTo(p) => vec![p],
+            CubicTo(a, b, c) => vec![a, b, c],
+            _ => Vec::new(),
+        };
+        let laid = path.elements();
+        assert_eq!(laid.len(), recorded.len(), "{laid:?}");
+        for (laid, recorded) in laid.iter().zip(&recorded) {
+            assert_eq!(
+                std::mem::discriminant(laid),
+                std::mem::discriminant(recorded)
+            );
+            for (a, b) in points(laid).iter().zip(points(recorded)) {
+                // the recording prints six significant figures: half a unit of the sixth, and
+                // the `f32` the widths come in as
+                let near = |a: f64, b: f64| {
+                    let unit = 10f64.powi(b.abs().log10().floor() as i32 - 5);
+                    (a - b).abs() <= 0.5 * unit + 1e-6
+                };
+                assert!(
+                    near(a[0], b[0]) && near(a[1], b[1]),
+                    "{laid:?} against {recorded:?}"
+                );
+            }
+        }
     }
 
     /// Probe G1 (K440; the ruling on G1's pen, 2.2): the current tab's foot on the bar's last

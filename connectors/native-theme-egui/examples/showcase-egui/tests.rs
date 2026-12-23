@@ -9195,7 +9195,12 @@ fn the_basic_selected_tab_is_open_to_its_page() -> Result<(), String> {
 /// its current tab (probe G1, K440): one mesh at the tab, `native_theme_egui::pixels::
 /// qt_current_tab` of the tab's place in the bar's (`basic.tabs.bar`), in `tab.tab(SELECTED)`'s
 /// line and its width, the tab's fill and the bar's `tab.bar(NONE)` fill, and no outline of
-/// egui's; at 1 the outline is egui's ([`the_basic_selected_tab_is_open_to_its_page`]).
+/// egui's; at 1 the outline is egui's ([`the_basic_selected_tab_is_open_to_its_page`]). The mesh's
+/// clip holds the tab (the Basic page's bar does not scroll, so its view and the page's are one
+/// here). The expected mesh is `qt_current_tab`'s own, so this proves the
+/// wiring (the theme's values and the places reach it); its pixels are proved against probe G1
+/// by `native_theme_egui`'s `the_current_tabs_foot_below_one_is_qts_thin_pen` and
+/// `the_current_tabs_path_is_g1s_recorded_one`.
 #[test]
 fn below_one_the_basic_selected_tab_is_qts_current_tab() -> Result<(), String> {
     use native_theme::WidgetState;
@@ -9242,15 +9247,23 @@ fn below_one_the_basic_selected_tab_is_qts_current_tab() -> Result<(), String> {
             PPP,
         )
         .ok_or("the tab is laid as Qt's")?;
-        let meshes: Vec<&egui::Shape> = harness
+        let clipped: Vec<&egui::epaint::ClippedShape> = harness
             .output()
             .shapes
             .iter()
-            .map(|clipped| &clipped.shape)
-            .filter(|shape| matches!(shape, egui::Shape::Mesh(_)))
-            .filter(|shape| shape.visual_bounding_rect().intersects(place))
+            .filter(|clipped| matches!(clipped.shape, egui::Shape::Mesh(_)))
+            .filter(|clipped| clipped.shape.visual_bounding_rect().intersects(place))
             .collect();
+        let meshes: Vec<&egui::Shape> = clipped.iter().map(|clipped| &clipped.shape).collect();
         assert_eq!(meshes, [&want], "{theme:?}: the meshes at {place:?}");
+        // shown: the clip of the tab's own `Ui` holds the tab
+        for clipped in &clipped {
+            assert!(
+                clipped.clip_rect.contains_rect(place),
+                "{theme:?}: the mesh's clip {:?} cuts the tab {place:?}",
+                clipped.clip_rect
+            );
+        }
         let outlines = harness
             .output()
             .shapes

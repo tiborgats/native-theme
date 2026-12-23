@@ -2540,6 +2540,9 @@ pub(crate) struct TabLook {
     pub flare: Option<f32>,
     /// Whether the selected tab is open to its page: no line along its bottom ([`open_to_page`]).
     pub open: bool,
+    /// The selected tab's top corners' radius as the theme states it ([`stated_top_radius`]),
+    /// which egui's whole-point `CornerRadius` cannot hold, for the tab laid as Qt's below 1.
+    pub open_radius: Option<f32>,
     /// A tab's label, one line box tall, at the tab's weight ([`tab_label`]).
     pub label: fn(&egui::Ui, &'static str) -> egui::RichText,
     /// The focus line under a focused tab's label, by whether the tab is selected and whether
@@ -2800,6 +2803,7 @@ impl TabLook {
             line: r.and_then(|r| indicator_line(r, true)),
             flare: r.and_then(outward_radius),
             open: r.is_some_and(open_to_page),
+            open_radius: r.and_then(stated_top_radius),
             label: tab_label,
             focus: r.map(focus_lines).unwrap_or_default(),
             one_stop: r.is_some_and(focus_on_selected),
@@ -2818,6 +2822,22 @@ fn open_to_page(r: &native_theme::ResolvedTheme) -> bool {
         }
         _ => false,
     }
+}
+
+/// The selected tab's top corners' radius as the 0.8.0 theme `r` states it, the larger of the
+/// two where they differ; `None` where it states none that is finite.
+fn stated_top_radius(r: &native_theme::ResolvedTheme) -> Option<f32> {
+    let selected = r.tab.tab(native_theme::WidgetState::SELECTED);
+    let radius = match selected.corners.radius {
+        native_theme::CornerRadius::Uniform(radius) => radius,
+        native_theme::CornerRadius::PerCorner {
+            top_left,
+            top_right,
+            ..
+        } => top_left.max(top_right),
+        _ => return None,
+    };
+    radius.is_finite().then_some(radius)
 }
 
 /// An unselected tab's corners: `top`'s on the side where the tab ends the bar, square where it
@@ -2861,6 +2881,8 @@ struct OpenTab {
     clip: egui::Rect,
     stroke: egui::Stroke,
     corners: egui::CornerRadius,
+    /// The top corners' radius as the theme states it ([`TabLook::open_radius`]).
+    radius: Option<f32>,
     fill: egui::Color32,
 }
 
@@ -2877,6 +2899,7 @@ fn lay_open_tab(ui: &egui::Ui, open: OpenTab, bar: egui::Rect, bar_fill: egui::C
         clip,
         stroke,
         corners,
+        radius,
         fill,
     } = open;
     let colours = QtTabColours {
@@ -2885,7 +2908,10 @@ fn lay_open_tab(ui: &egui::Ui, open: OpenTab, bar: egui::Rect, bar_fill: egui::C
         line: stroke.color,
     };
     let window = ui.ctx().content_rect();
-    let pen = (stroke.width, f32::from(corners.nw.max(corners.ne)));
+    // the stated radius, which a whole-point `CornerRadius` would round (Breeze's 5.0005 path
+    // radius under its 1.001 pen, `design-frame-pen.md` §1.2)
+    let round = radius.unwrap_or_else(|| f32::from(corners.nw.max(corners.ne)));
+    let pen = (stroke.width, round);
     let ppp = ui.pixels_per_point();
     if let Some(shape) = qt_current_tab((rect, bar, window), pen, colours, ppp) {
         ui.painter().with_clip_rect(clip).set(slot, shape);
@@ -3362,6 +3388,7 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                                                 clip: ui.clip_rect(),
                                                 stroke: stroke.bg_stroke,
                                                 corners: top,
+                                                radius: look.open_radius,
                                                 fill,
                                             });
                                         }
