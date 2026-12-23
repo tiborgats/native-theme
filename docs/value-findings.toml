@@ -8730,7 +8730,7 @@ reason = "no value of kde-breeze: an accent-coloured title bar needs TitlebarIsA
 
 [[not_taken]]
 row = "KDE K159"
-reason = "no value of its own: BreezeLight.colors and BreezeDark.colors hold none of the keys K157 and K158 read, so under them an accent tints nothing; the preset's colours are the scheme files' as their own rows state them"
+reason = "no value of its own: BreezeLight.colors and BreezeDark.colors hold none of the keys K157 and K158 read, so under them an accent tints nothing; the preset's colours are the scheme files' as their own rows state them. Under a user's own scheme the keys are the reader's, not the preset's: it reads the file [General] ColorScheme names (reader/kde.rs scheme_file) with its TintFactor and TitlebarIsAccentColored, else accentActiveTitlebar, and an explicit accent is laid into that file with them (presets/kde.rs kde_scheme_under_accent); where no file was found, or under a palette, the accent is laid with no tint and no accent-coloured title bar (lay_accent_over)"
 
 # kde-more.md §10: the editable combo box's arrow, the spin box (measured 2026-12-15)
 
