@@ -34169,7 +34169,10 @@ fn the_segmented_control_keeps_its_segments_on_one_row(cx: &mut TestAppContext) 
 }
 
 /// [`open_with_widget_icons`], in a window of `window_size`.
-#[cfg(all(feature = "svg-rasterize", feature = "material-icons"))]
+#[cfg(all(
+    feature = "svg-rasterize",
+    any(feature = "material-icons", feature = "lucide-icons")
+))]
 fn open_icons(
     cx: &mut TestAppContext,
     window_size: gpui::Size<Pixels>,
@@ -34184,7 +34187,10 @@ fn open_icons(
 }
 
 /// What the showcase's widget icons report; `None` where none are installed.
-#[cfg(all(feature = "svg-rasterize", feature = "material-icons"))]
+#[cfg(all(
+    feature = "svg-rasterize",
+    any(feature = "material-icons", feature = "lucide-icons")
+))]
 fn widget_icons_report(
     cx: &mut VisualTestContext,
 ) -> Option<native_theme_gpui::icons::WidgetIconsReport> {
@@ -34193,7 +34199,11 @@ fn widget_icons_report(
 
 /// The set the widget icons loaded, and whether it is fixed (else they
 /// follow the theme); `None` where they loaded none.
-#[cfg(all(feature = "svg-rasterize", feature = "material-icons"))]
+#[cfg(all(
+    feature = "svg-rasterize",
+    feature = "material-icons",
+    any(feature = "lucide-icons", target_os = "linux")
+))]
 fn widget_icons_set(cx: &mut VisualTestContext) -> Option<(native_theme::icons::IconSet, bool)> {
     match widget_icons_report(cx) {
         Some(native_theme_gpui::icons::WidgetIconsReport::Loaded(set)) => {
