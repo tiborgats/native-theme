@@ -126,16 +126,22 @@ pub struct SystemOverrides {
     /// at once.
     pub kde_style_animations_enabled: Option<bool>,
     /// KDE `breezerc` `[Style] AnimationsDuration`, in milliseconds, the
-    /// duration of Breeze's animations of its Qt Widgets controls; `None`
-    /// where absent, and where kdeglobals holds `[KDE]
-    /// AnimationDurationFactor`, which then sets them alone.
+    /// duration of Breeze's animations of its Qt Widgets controls (0 none, a
+    /// negative value as the 250 ms Breeze takes for it); `None` where
+    /// absent, and where kdeglobals states `[KDE] AnimationDurationFactor`
+    /// as a number, which then sets them alone.
     pub kde_style_animations_duration_ms: Option<u32>,
+    /// KDE `breezerc` `[Style] AnimationSteps`, as written: the steps
+    /// Breeze shows its digitized control animations in (not a tab bar's);
+    /// `None` where absent.
+    pub kde_style_animation_steps: Option<u16>,
     /// KDE `breezerc` `[Style] ProgressBarAnimated`, as written; `None`
     /// where absent. `false` stands a busy bar's stripes still.
     pub kde_progress_bar_animated: Option<bool>,
     /// KDE `breezerc` `[Style] ProgressBarBusyStepDuration`, in
-    /// milliseconds, the time a busy bar's stripes take to move one period;
-    /// `None` where absent.
+    /// milliseconds, the time a busy bar's stripes take to move one period
+    /// (0 standing still, which Breeze shows for 1 too; a negative value as
+    /// the 250 ms Breeze takes for it); `None` where absent.
     pub kde_progress_bar_busy_step_ms: Option<u32>,
     /// How long the caret shows in a blink, in milliseconds.
     pub caret_blink_on_ms: Option<u32>,

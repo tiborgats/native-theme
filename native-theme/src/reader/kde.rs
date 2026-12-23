@@ -145,7 +145,7 @@ pub(crate) fn snapshot_from_kdeglobals(
 
 /// The context the system is in by the settings `ini` states: the scheme of
 /// [`overrides_from_kdeglobals`], and `MotionPreference::None` where
-/// `[KDE] AnimationDurationFactor` is 0, the 0.7.2 reader's
+/// `[KDE] AnimationDurationFactor` is 0 or below (KQ-7.3), the 0.7.2 reader's
 /// `accessibility.reduce_motion` (`kde::reduce_motion`). Every other field is
 /// the default, as the 0.7.2 reader leaves the rest of its `accessibility`
 /// block: a text scale of 1.0, no high contrast, no reduced transparency.
@@ -205,6 +205,7 @@ pub(crate) fn overrides_from_kdeglobals(
         Err(diagnostic) => (None, vec![diagnostic]),
     };
     diagnostics.extend(unread_values(ini));
+    diagnostics.extend(negative_factor_report(ini));
     SystemOverrides {
         color_schemes: stated(colors)
             .map(|colors| ((scheme, Contrast::Normal), colors))
@@ -552,10 +553,34 @@ fn scheme(ini: &Ini) -> Scheme {
 }
 
 /// `[KDE] AnimationDurationFactor` as the 0.7.2 reader parses it
-/// (`kde::reduce_motion`).
+/// (`kde::reduce_motion`), a value below 0 as 0, as Breeze takes it (KQ-7.3:
+/// -1 and -0.5 end a fade at once, as 0 and 0.0 do); `None` for a value
+/// written empty or not a number, which Breeze takes as no key (KQ-7.3: 100
+/// ms, the factor 1).
 fn animation_duration_factor(ini: &Ini) -> Option<f32> {
     ini.get("KDE", "AnimationDurationFactor")
         .and_then(|value| value.trim().parse::<f32>().ok())
+        .map(|factor| if below_zero(factor) { 0.0 } else { factor })
+}
+
+/// Whether `factor` is a finite number below 0.
+fn below_zero(factor: f32) -> bool {
+    factor.is_finite() && factor < 0.0
+}
+
+/// The report of a `[KDE] AnimationDurationFactor` below 0, which the reader
+/// reads as 0 ([`animation_duration_factor`]).
+fn negative_factor_report(ini: &Ini) -> Option<DiagnosticEntry> {
+    let value = ini.get("KDE", "AnimationDurationFactor")?;
+    value.trim().parse::<f32>().is_ok_and(below_zero).then(|| {
+        DiagnosticEntry::new(
+            KDEGLOBALS_SOURCE,
+            format!(
+                "[KDE] AnimationDurationFactor {value:?} is below 0, which Breeze takes as 0 \
+                     (KQ-7.3); it is read as 0"
+            ),
+        )
+    })
 }
 
 /// The double-click interval `ini` states, `[KDE] DoubleClickInterval` in
@@ -1244,40 +1269,106 @@ const BREEZERC_SOURCE: &str = "breezerc";
 
 /// Breeze's settings `breezerc` states in `[Style]`, laid into `overrides`
 /// (breeze.kcfg at breeze v6.8.4; KQ-5.1, KQ-5.7): `AnimationsEnabled` and
-/// `ProgressBarAnimated`, KConfig booleans as [`kconfig_bool`] reads them, and
-/// `AnimationsDuration` and `ProgressBarBusyStepDuration` in milliseconds.
-/// `AnimationsDuration` is read only where `kdeglobals` holds no `[KDE]
-/// AnimationDurationFactor`: with the key Breeze's animations take 100 ms
-/// times the factor whatever `AnimationsDuration` states (KQ-5.11, measured
-/// with the factor 0.5 and 1). `AnimationSteps` is not read: it changed
-/// nothing on a tab's hover fade (KQ-5.10), which Breeze does not digitize
-/// (kde-more.md K49), and it was not measured on a digitized control, whose
-/// 10 steps K49 cites to it (limits.md's class M row). A value the reader does
-/// not read as written is reported ([`style_flag`], [`style_ms`]).
+/// `ProgressBarAnimated`, KConfig booleans as [`kconfig_bool`] reads them,
+/// `AnimationsDuration` and `ProgressBarBusyStepDuration` in milliseconds
+/// ([`animations_ms`], [`busy_step_ms`]), and `AnimationSteps`
+/// ([`animation_steps`]). `AnimationsDuration` is read only where
+/// `kdeglobals` states `[KDE] AnimationDurationFactor` as no number: with a
+/// factor Breeze's animations take 100 ms times it whatever
+/// `AnimationsDuration` states (KQ-5.11, measured with the factor 0.5 and 1),
+/// and a factor written empty or not a number Breeze takes as no key
+/// (KQ-7.3). `AnimationSteps` is read whatever the factor (KQ-7.8: 5 steps at
+/// 0.5 too). A value the reader does not read as written is reported.
 pub(crate) fn breeze_style(breezerc: &Ini, kdeglobals: &Ini, overrides: &mut SystemOverrides) {
-    let factor_stated = kdeglobals.get("KDE", "AnimationDurationFactor").is_some();
+    let factor_stated = animation_duration_factor(kdeglobals).is_some_and(f32::is_finite);
     let (enabled, enabled_report) = style_flag(breezerc, "AnimationsEnabled");
     let (duration, duration_report) = if factor_stated {
         (None, None)
     } else {
-        style_ms(breezerc, "AnimationsDuration")
+        style_whole(breezerc, "AnimationsDuration", animations_ms)
     };
+    let (steps, steps_report) = style_whole(breezerc, "AnimationSteps", animation_steps);
     let (animated, animated_report) = style_flag(breezerc, "ProgressBarAnimated");
-    let (step, step_report) = style_ms(breezerc, "ProgressBarBusyStepDuration");
+    let (step, step_report) = style_whole(breezerc, "ProgressBarBusyStepDuration", busy_step_ms);
     overrides.kde_style_animations_enabled = enabled;
     overrides.kde_style_animations_duration_ms = duration;
+    overrides.kde_style_animation_steps = steps;
     overrides.kde_progress_bar_animated = animated;
     overrides.kde_progress_bar_busy_step_ms = step;
     overrides.diagnostics.extend(
         [
             enabled_report,
             duration_report,
+            steps_report,
             animated_report,
             step_report,
         ]
         .into_iter()
         .flatten(),
     );
+}
+
+/// The time Breeze takes for an animation, or a busy bar's period, where
+/// `breezerc` states a negative one: 250 ms (KQ-7.6: `AnimationsDuration`
+/// -1, -50 and -1000 fade in 250 ms; KQ-7.7: `ProgressBarBusyStepDuration`
+/// -1, -100 and -1000 move the stripes 28 px in 250 ms). Where the 250 comes
+/// from was not read.
+const BREEZE_NEGATIVE_MS: u32 = 250;
+
+/// `AnimationsDuration` stated as the whole number `ms`, and why it is not
+/// read as written: from 1 up as written (KQ-5.9: 50 to 400; KQ-7.6: 1 ends
+/// at the first frame); 0 as 0, no fade (KQ-7.6); below 0 as
+/// [`BREEZE_NEGATIVE_MS`].
+fn animations_ms(ms: i32) -> (Option<u32>, Option<&'static str>) {
+    match u32::try_from(ms) {
+        Ok(ms) => (Some(ms), None),
+        Err(_) => (
+            Some(BREEZE_NEGATIVE_MS),
+            Some("is below 0, which Breeze fades in 250 ms (KQ-7.6); it is read as 250"),
+        ),
+    }
+}
+
+/// `ProgressBarBusyStepDuration` stated as the whole number `ms`, and why it
+/// is not read as written: from 2 up as written (KQ-5.2: 400 to 1600); 0 as
+/// 0, the stripes standing still (KQ-7.7); 1 as 0 too, as Breeze shows it
+/// (KQ-7.7: still, repainted every 16 ms); below 0 as [`BREEZE_NEGATIVE_MS`].
+fn busy_step_ms(ms: i32) -> (Option<u32>, Option<&'static str>) {
+    match u32::try_from(ms) {
+        Ok(1) => (
+            Some(0),
+            Some("is 1 ms, which Breeze shows standing still (KQ-7.7); it is read as 0"),
+        ),
+        Ok(ms) => (Some(ms), None),
+        Err(_) => (
+            Some(BREEZE_NEGATIVE_MS),
+            Some(
+                "is below 0, with which Breeze moves the stripes one period in 250 ms (KQ-7.7); \
+                 it is read as 250",
+            ),
+        ),
+    }
+}
+
+/// `AnimationSteps` stated as the whole number `steps`, and why it is not
+/// read: from 1 to 65535 as written (KQ-7.8: 5, 10 and 20 measured, the
+/// fade's progress shown in multiples of 1 / steps); not above 0, whose
+/// effect was not measured, and past 65535, more than `Timing::Steps` holds,
+/// not read.
+fn animation_steps(steps: i32) -> (Option<u16>, Option<&'static str>) {
+    match u16::try_from(steps) {
+        Ok(steps) if steps > 0 => (Some(steps), None),
+        _ if steps <= 0 => (
+            None,
+            Some("is not above 0, a step count whose effect was not measured; it is not read"),
+        ),
+        _ => (
+            None,
+            Some(
+                "is past 65535, more steps than the model's `Timing::Steps` holds; it is not read",
+            ),
+        ),
+    }
 }
 
 /// The boolean `breezerc` states at `[Style]`/`key`, as [`kconfig_bool`]
@@ -1293,32 +1384,49 @@ fn style_flag(breezerc: &Ini, key: &str) -> (Option<bool>, Option<DiagnosticEntr
     (kconfig_bool(value), report)
 }
 
-/// The milliseconds `breezerc` states at `[Style]`/`key`: a whole number from
-/// 1 to 2147483647, trimmed, read as written (KQ-5.2 and KQ-5.9 measured 50
-/// to 1600). Any other value states nothing and is reported: one that is no
-/// whole number, one not above 0, whose effect was not measured, and one past
-/// 2147483647, beyond KConfig's 32-bit integer.
-fn style_ms(breezerc: &Ini, key: &str) -> (Option<u32>, Option<DiagnosticEntry>) {
-    const NOT_ABOVE_0: &str =
-        "is not above 0, a duration whose effect was not measured; it is not read";
-    const PAST: &str = "is past 2147483647, beyond KConfig's 32-bit integer; it is not read";
+/// The value `breezerc` states at `[Style]`/`key`, a whole number, trimmed,
+/// as KConfig's 32-bit integer holds it, laid by `read` (which also says why
+/// a value is not read as written), and the report of a value not read as
+/// written. A value that is no whole number, or one beyond KConfig's 32-bit
+/// integer, states nothing and is reported.
+fn style_whole<T>(
+    breezerc: &Ini,
+    key: &str,
+    read: impl Fn(i32) -> (Option<T>, Option<&'static str>),
+) -> (Option<T>, Option<DiagnosticEntry>) {
     let Some(value) = breezerc.get(BREEZE_STYLE, key) else {
         return (None, None);
     };
     let trimmed = value.trim();
-    let why = match trimmed.parse::<i64>() {
-        Ok(ms) => match u32::try_from(ms) {
-            Ok(ms) if ms > 0 && i32::try_from(ms).is_ok() => return (Some(ms), None),
-            _ if ms <= 0 => NOT_ABOVE_0,
-            _ => PAST,
-        },
+    let whole = match trimmed.parse::<i64>() {
+        Ok(n) => i32::try_from(n).map_err(|_| n < 0),
         Err(_) => match trimmed.strip_prefix('-') {
-            Some(digits) if all_digits(digits) => NOT_ABOVE_0,
-            _ if all_digits(trimmed.strip_prefix('+').unwrap_or(trimmed)) => PAST,
-            _ => "is not a whole number of milliseconds; it is not read",
+            Some(digits) if all_digits(digits) => Err(true),
+            _ if all_digits(trimmed.strip_prefix('+').unwrap_or(trimmed)) => Err(false),
+            _ => {
+                return (
+                    None,
+                    Some(style_report(
+                        key,
+                        &value,
+                        "is not a whole number; it is not read",
+                    )),
+                );
+            }
         },
     };
-    (None, Some(style_report(key, &value, why)))
+    let (read, why) = match whole {
+        Ok(n) => read(n),
+        Err(true) => (
+            None,
+            Some("is below -2147483648, beyond KConfig's 32-bit integer; it is not read"),
+        ),
+        Err(false) => (
+            None,
+            Some("is past 2147483647, beyond KConfig's 32-bit integer; it is not read"),
+        ),
+    };
+    (read, why.map(|why| style_report(key, &value, why)))
 }
 
 /// Whether `s` is one or more ASCII digits.
@@ -1421,10 +1529,10 @@ fn name_faces(
 #[cfg(any(test, feature = "system-fonts"))]
 const FONT_FACE_SOURCE: &str = "font face";
 
-/// The mark of an artificial bold KQ-2.6 did not read: it read weight 700
-/// over faces of weight 400 and 300 alone ([`with_named_face`]).
+/// The mark of an artificial bold at a weight above 700, which KQ-2.6 and
+/// KQ-7.11 did not read: they read weight 700 alone ([`with_named_face`]).
 #[cfg(any(test, feature = "system-fonts"))]
-const UNMEASURED_FACE: &str = " (not measured: KQ-2.6 read weight 700 over faces of 400 and 300)";
+const UNMEASURED_FACE: &str = " (not measured: KQ-2.6 and KQ-7.11 read weight 700)";
 
 /// `font`, read from `fields`, with the weight (bounded to CSS 100..=900 as
 /// [`font_of`] bounds it), style and width of the face of its family whose
@@ -1434,10 +1542,11 @@ const UNMEASURED_FACE: &str = " (not measured: KQ-2.6 read weight 700 over faces
 /// `font` as it is. Beside it, what Qt adds to that face that the font
 /// cannot state: where the string asks a weight of 700 or more of a lighter
 /// face, Qt emboldens the face artificially, and where it asks italic or
-/// oblique of an upright face, Qt slants it (KQ-2.6, measured: weight 700
-/// over Regular and over Light, the italic field over an upright face). A
-/// case KQ-2.6 did not read (another weight asked, a face of another
-/// weight, oblique) is reported as such: the ruling's rule, not measured.
+/// oblique of an upright face, Qt slants it (KQ-2.6, KQ-7.10 to KQ-7.12,
+/// measured: weight 700 over Light, Regular and Medium, nothing at 500 to 699,
+/// the italic field over an upright face, and no second slant over an Italic
+/// one). A weight asked above 700 and an oblique slant, which no probe read,
+/// are reported as such: the ruling's rule, not measured.
 #[cfg(any(test, feature = "system-fonts"))]
 fn with_named_face(
     mut font: OsFont,
@@ -1458,10 +1567,13 @@ fn with_named_face(
         .weight
         .filter(|asked| *asked >= QFONT_BOLD_WEIGHT && *asked > weight)
     {
-        let measured = asked == QFONT_BOLD_WEIGHT && matches!(weight, 300 | 400);
         added.push(format!(
             "emboldened artificially, as the string asks weight {asked}{}",
-            if measured { "" } else { UNMEASURED_FACE }
+            if asked == QFONT_BOLD_WEIGHT {
+                ""
+            } else {
+                UNMEASURED_FACE
+            }
         ));
     }
     if let Some(asked) = font

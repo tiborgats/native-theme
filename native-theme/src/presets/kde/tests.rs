@@ -5207,6 +5207,7 @@ fn no_motion_or_an_animation_scale_of_0_removes_the_dialog_s_entrance() {
 const FULL_MOTION: KdeMotion = KdeMotion {
     motion: Motion::Scaled(1.0),
     breeze_ms: 100,
+    breeze_steps: ANIMATION_STEPS,
 };
 
 /// The durations of a kde-breeze theme's animations under `overrides`: Breeze's own (`motion_tokens.fast`,
@@ -5237,6 +5238,54 @@ fn durations(overrides: SystemOverrides) -> ([u32; 4], u32, Option<u32>) {
             .map_or(u32::MAX, |t| t.duration_ms),
         theme.progress_bar.indeterminate_period_ms,
     )
+}
+
+/// The timings of the animations [`durations`] reads, in its order, and their durations.
+fn timings(overrides: SystemOverrides) -> [(Option<Timing>, u32); 4] {
+    let theme = Theme::preset(Preset::KdeBreeze)
+        .with_system_overrides(overrides)
+        .resolve(&ThemeContext::light());
+    let of = |t: Option<Transition>| (t.map(|t| t.timing), t.map_or(u32::MAX, |t| t.duration_ms));
+    [
+        of(theme.motion_tokens.fast),
+        of(theme
+            .button
+            .body(ButtonQuery::new(WidgetState::NONE))
+            .transition),
+        of(theme.tab.tab(WidgetState::NONE).transition),
+        of(theme
+            .checkbox
+            .indicator(WidgetState::NONE)
+            .fades
+            .as_deref()
+            .and_then(|fades| fades.first())
+            .map(|fade| fade.transition)),
+    ]
+}
+
+/// Probe Q7 (KQ-7.8, measured on a check box's and a field's fades): Breeze's digitized
+/// animations take `breezerc`'s `AnimationSteps` (5, 10, 20), their duration unchanged, at the
+/// factor 0.5 too; a tab bar's two stay linear (K49).
+#[test]
+fn breeze_s_digitized_animations_take_breezerc_s_steps() {
+    for (steps, scale, shown, ms) in [
+        (None, None, 10, 100),
+        (Some(5), None, 5, 100),
+        (Some(20), None, 20, 100),
+        (Some(5), Some(0.5), 5, 50),
+    ] {
+        let overrides = SystemOverrides {
+            kde_style_animation_steps: steps,
+            animation_scale: scale,
+            ..SystemOverrides::default()
+        };
+        let stepped = (Some(Timing::Steps(shown)), ms);
+        assert_eq!(
+            timings(overrides),
+            [stepped, stepped, (Some(Timing::Linear), ms), stepped],
+            "{steps:?} {scale:?}"
+        );
+    }
 }
 
 /// Probe Q5 (KQ-5.9 to KQ-5.11, measured on a tab's hover fade): Breeze's animations last

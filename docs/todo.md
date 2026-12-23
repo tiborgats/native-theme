@@ -5742,63 +5742,46 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       the toolkit does" (gpui's and egui's rounded edges). Crate: gpui, egui, iced; size with those rows;
       checked: KH-4.1 (`out_h4_list_{dark,light}_x1.txt`, `out_h4_fit.txt`), the description's section 4
       and Appendix A; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: Qt's artificial bold at another weight) reader/kde.rs,
-      `with_named_face`: KQ-2.6 read weight 700 over a face of 400 (Regular) and of 300 (Light), and the
-      italic field over an upright face; the reader reports any weight of 700 or more over a lighter face,
-      and oblique over an upright one, by the design ruling's rule, those KQ-2.6 did not read marked not
-      measured. Whether Qt emboldens weight 900 over a Bold face, 800 over a Regular one or 700 over a
-      Medium one, and slants an upright face for oblique, was not read. Crate: native-theme; size S;
-      checked: KQ-2.6 (`kde-measure/batch/q2-rows.md`), the test
-      `an_unmeasured_artificial_bold_or_slant_is_marked`; Run: KQ-2.6's probe at those weights and faces and
+- [ ] [measure 0.8.3] (limits, 2026-12-23: Qt's artificial bold above weight 700) reader/kde.rs,
+      `with_named_face`: KQ-2.6 and KQ-7.10 to KQ-7.12 read weight 700 over faces of 300, 400 and 500,
+      weights 500 to 699 (no bold), and the italic field over an upright and an Italic face; the reader
+      reports a weight above 700 over a lighter face, and oblique over an upright one, by the design
+      ruling's rule, marked not measured. Whether Qt emboldens weight 800 or 900 over a lighter face, and
+      slants an upright face for oblique, was not read. Crate: native-theme; size S; checked: KQ-2.6
+      (`kde-measure/batch/q2-rows.md`), KQ-7.10 to KQ-7.12 (`kde-measure/batch/q7-rows.md`), the test
+      `an_unmeasured_artificial_bold_or_slant_is_marked`; Run: KQ-2.6's probe at weights 800 and 900 and
       with the oblique field; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: breezerc's `AnimationSteps` is not read) reader/kde.rs,
-      `breeze_style`; presets/kde.rs, `ANIMATION_STEPS`: kde-more.md K49 cites the controls' 10 steps to
-      breeze.kcfg's `AnimationSteps` and `digitize`, and the preset states `Timing::Steps(10)` on every
-      digitized fade. KQ-5.10 measured the key at 5, 10 and 20 on a tab's hover fade alone, which Breeze
-      does not digitize (K49), and saw no change; on a digitized control it was not measured, so under
-      `AnimationSteps=5` the model may state 10 steps where Breeze shows 5 (the strict review of core round
-      28, M1). Crate: native-theme; size S; checked: KQ-5.10 (`kde-measure/batch/q5-rows.md`); Run:
-      KQ-5.10's probe on a check box's fade, a button's and a field's at `AnimationSteps` 5, 10 and 20; if
-      the steps follow the key, the reader reads it (a whole number above 0, reported otherwise) into the
-      steps of `CONTROL_TRANSITION`'s uses, the tab bar's two left linear; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: A factor key written empty or not a number drops
-      `AnimationsDuration`) reader/kde.rs, `breeze_style`: the reader takes kdeglobals' `[KDE]
-      AnimationDurationFactor` as stated wherever the key is there, in any form (KQ-5.11 measured 0.5 and
-      1), so a key written empty or not a number drops breezerc's `AnimationsDuration` and Breeze's
-      animations take 100 ms; what Breeze does then was not read. Crate: native-theme; size S; checked:
-      KQ-5.11, the test `breezerc_s_animations_and_busy_bar_are_read` (the factor "fast"); Run: KQ-5.11's
-      probe with `AnimationDurationFactor=` and `=fast` beside `AnimationsDuration=400`; release in the
-      sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: A breezerc duration of 0 or below is reported and not read)
-      reader/kde.rs, `style_ms`: `AnimationsDuration` and `ProgressBarBusyStepDuration` of 0 or below state
-      nothing and are reported (Q5 measured 50 to 1600); what Breeze does with them was not read. Crate:
-      native-theme; size S; checked: the test `breezerc_s_values_not_read_as_written_are_reported`; Run:
-      Q5's fade and busy-bar probes at 0 and -100; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: `AnimationsDuration` is laid on every one of Breeze's own
-      animations) presets/kde.rs, `breeze_ms`: KQ-5.9 measured `AnimationsDuration` on a tab's hover fade
-      alone; the preset lays it on all of Breeze's own animations (`motion_tokens.fast`, the controls'
-      fades, the tabs' two). Crate: native-theme; size S; checked: KQ-5.9, the test
-      `breeze_s_animations_follow_breezerc_and_the_factor`; Run: Q5's fade probe on a check box's and a
-      button's fade at `AnimationsDuration` 50 and 400; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: breezerc in the system folders and `kdedefaults` is cascaded
-      as kwinrc) kde/mod.rs, `read_breezerc`: the reader cascades breezerc as KConfig cascades kwinrc
-      (`XDG_CONFIG_DIRS`, `kdedefaults/breezerc`) and the watcher watches both; Q5 read the user's file
-      alone (KQ-5.1). Crate: native-theme; size S; checked: KQ-5.1; Run: Q5's probes with the keys in a
-      system folder's breezerc and in `kdedefaults/breezerc` alone; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: `ProgressBarAnimated=false` with a factor stands the stripes
-      still) presets/kde.rs, the busy bar's period: KQ-5.4 measured `ProgressBarAnimated=false` alone and
-      KQ-5.6, KQ-5.7 the factor and `AnimationsEnabled` alone; the preset gives the period 0 under
-      `ProgressBarAnimated=false` whatever the factor, which was not read. Crate: native-theme; size S;
-      checked: the test `the_busy_bar_s_period_follows_breezerc`; Run: Q5's busy-bar probe with
-      `ProgressBarAnimated=false` and the factors 0 and 0.5; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: Qt Quick's controls under breezerc) presets/kde.rs, the busy
-      bar's period and Kirigami's animations: the model has one busy bar, whose period follows breezerc's
-      `ProgressBarBusyStepDuration` and `ProgressBarAnimated`, and lays Kirigami's animations under the
-      factor alone, not under `AnimationsEnabled` or `AnimationsDuration`. Q5 read Qt Widgets alone:
-      whether Qt Quick's busy bar (qqc2-desktop-style) reads the two busy keys, and whether
-      `AnimationsEnabled=false` reaches Qt Quick's controls, was not read. Crate: native-theme; size S;
-      checked: KQ-5.2, KQ-5.4, KQ-5.6; Run: Q5's probes on a Qt Quick `ProgressBar` with `indeterminate:
-      true` and on a Kirigami control's fade; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: breezerc's `AnimationSteps` on a push button's leaving fade and
+      at 0 or below) reader/kde.rs, `animation_steps`; presets/kde.rs, `breeze_steps`: KQ-7.8 measured the
+      key at 5, 10 and 20 on a check box's and a field's fades, and the preset lays it on every digitized
+      fade (K49). A push button's leaving fade, which the model steps too, was not measured with the key; a
+      value of 0 or below is reported and not read, the model keeping 10 steps, and what Breeze shows then
+      was not read. Crate: native-theme; size S; checked: KQ-7.8, the tests
+      `breezerc_s_animation_steps_are_read` and `breeze_s_digitized_animations_take_breezerc_s_steps`; Run:
+      KQ-7.8's probe on a push button's leaving fade at 5 and 20, and on a check box's fade at
+      `AnimationSteps` 0 and -5; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: An odd `AnimationDurationFactor`'s reach beyond Breeze's tab
+      fade) reader/kde.rs, `breeze_style`, `animation_duration_factor`: KQ-7.3 measured a factor written
+      empty or `abc` as no key and -1, -0.5 and 0.0 as 0, on a tab's hover fade with no breezerc. The reader
+      reads `AnimationsDuration` beside a factor written empty or not a number, which was not run, and reads
+      a negative factor as 0, `MotionPreference::None`, which collapses Kirigami's animations too, not
+      measured for a negative factor. Crate: native-theme; size S; checked: KQ-7.3, the tests
+      `breezerc_s_animations_and_busy_bar_are_read`, `a_negative_animation_factor_is_read_as_zero`; Run:
+      KQ-7.3's probe with `AnimationsDuration=400` beside `AnimationDurationFactor=` and `=abc`, and KQ-7.4's
+      Kirigami transition at the factor -1; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: Which breezerc wins where the user's and a system folder both
+      hold a key) kde/mod.rs, `read_breezerc`: KQ-7.5 read a breezerc in `XDG_CONFIG_DIRS` alone; the reader
+      cascades breezerc as KConfig cascades kwinrc, the user's file over the system's, and
+      `kdedefaults/breezerc` beneath it, neither of which was read. Crate: native-theme; size S; checked:
+      KQ-5.1, KQ-7.5; Run: KQ-7.5's probe with `AnimationsDuration=400` in the system folder and 50 in the
+      user's, and with the key in `kdedefaults/breezerc` alone; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: Qt Quick's busy bar under breezerc) presets/kde.rs, the busy
+      bar's period: the model has one busy bar, whose period follows breezerc's
+      `ProgressBarBusyStepDuration` and `ProgressBarAnimated`; Q5 and Q7 read Qt Widgets' busy bar alone,
+      and whether Qt Quick's (qqc2-desktop-style) reads the two keys was not read (KQ-7.4 read Qt Quick's
+      check box, button, delegate and switch). Crate: native-theme; size S; checked: KQ-5.2, KQ-5.4,
+      KQ-7.4; Run: KQ-7.4's set-up with a `ProgressBar` with `indeterminate: true` at
+      `ProgressBarBusyStepDuration=400` and `ProgressBarAnimated=false`; release in the sorting: 0.8.3.
 ### Limits: Comments of the readers, watchers and icon code
 
 - [ ] [measure 0.8.4] (limits L230) macos.rs, colours: A pattern colour cannot be converted. Whether any
@@ -5922,11 +5905,12 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
 - [ ] [toolkit] (limits, 2026-12-23: Qt's artificial bold or slant on a named face is reported, not drawn)
       reader/kde.rs, `with_named_face`: where a font string asks a weight of 700 or more of a lighter named
       face, or italic or oblique of an upright one, Qt draws the named face emboldened or slanted
-      artificially (KQ-2.6). The model has no word for it and no connector could draw it: cosmic-text
+      artificially (KQ-2.6; KQ-7.10 to KQ-7.12: over Medium too, nothing at 500 to 699, no second slant
+      over an Italic face). The model has no word for it and no connector could draw it: cosmic-text
       0.15.0 and 0.19.0 hold an artificial slant (`CacheKeyFlags::FAKE_ITALIC`) and no artificial bold, and
       none of the three connectors asks a toolkit for either. The font states the named face's weight and
-      style; the reader reports the case in the snapshot's diagnostics (source "font face"), a case KQ-2.6
-      did not read (another weight asked, a face of another weight, oblique) marked not measured. Crate:
+      style; the reader reports the case in the snapshot's diagnostics (source "font face"), a case no
+      probe read (a weight above 700, oblique) marked not measured. Crate:
       native-theme; size -; checked: the tests `an_artificial_bold_is_reported`,
       `an_artificial_slant_is_reported`, `an_unmeasured_artificial_bold_or_slant_is_marked`; the design
       ruling on the class (d) items, item 2; release in the sorting: -.
