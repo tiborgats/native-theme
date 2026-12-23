@@ -6835,7 +6835,7 @@
         {
           "variant": "error",
           "container": {
-            "fill": "#ebced1",
+            "fill": "#eaced2",
             "stroke": {
               "width": 1.0,
               "color": "#da4453",

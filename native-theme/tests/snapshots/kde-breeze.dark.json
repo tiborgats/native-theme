@@ -6849,7 +6849,7 @@
           ],
           "variant": "error",
           "container": {
-            "fill": "#2c2327",
+            "fill": "#2b2327",
             "stroke": {
               "width": 1.0,
               "color": "#5d2c33",
@@ -6885,7 +6885,7 @@
         {
           "variant": "success",
           "container": {
-            "fill": "#213f32",
+            "fill": "#223f31",
             "stroke": {
               "width": 1.0,
               "color": "#27ae60",
@@ -6910,7 +6910,7 @@
         {
           "variant": "information",
           "container": {
-            "fill": "#263f4d",
+            "fill": "#263f4c",
             "stroke": {
               "width": 1.0,
               "color": "#3daee9",

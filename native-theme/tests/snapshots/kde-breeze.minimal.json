@@ -6824,7 +6824,7 @@
         {
           "variant": "error",
           "container": {
-            "fill": "#533940",
+            "fill": "#523940",
             "stroke": {
               "width": 1.0,
               "color": "#da4453",
@@ -6899,7 +6899,7 @@
         {
           "variant": "information",
           "container": {
-            "fill": "#334e5e",
+            "fill": "#334e5d",
             "stroke": {
               "width": 1.0,
               "color": "#3daee9",

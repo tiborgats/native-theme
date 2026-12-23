@@ -247,7 +247,7 @@ use crate::paint::Paint;
 use crate::palette::Palette;
 use crate::platform::KdeRoleKind;
 use crate::platform::kcu_mix::{kcu_mix_of_mix, kcu_mix_qreal};
-use crate::platform::kcu_overlay::{alpha_in_steps, kcu_overlay, raster_source};
+use crate::platform::kcu_overlay::{alpha_in_steps, kcu_overlay, raster_over, raster_source};
 use crate::platform::kde_accent::{
     AccentGroup, AccentKey, AccentKeys, AccentSet, AccentSetInput, AccentSets, KdeAccentInput,
     kde_accent, kde_accent_wm, kde_accent_written, kde_has_accent,
@@ -11760,9 +11760,8 @@ fn status_color(c: &SchemeColors, kind: StatusKind) -> Color {
     }
 }
 
-/// The fill of a message or a badge of `kind`: its status colour at [`STATUS_FILL_ALPHA`] over the
-/// window's background, opaque (kde-more.md K117: InlineMessage draws an inner rectangle in the
-/// set's background and the status colour at 0.2 over it).
+/// The fill of a badge of `kind`: its status colour at [`STATUS_FILL_ALPHA`] over the window's
+/// background, opaque (kde-more.md K123: the message's fill, K117).
 fn status_fill(c: &SchemeColors, kind: StatusKind) -> Color {
     over(
         translucent(status_color(c, kind), STATUS_FILL_ALPHA),
@@ -11784,39 +11783,46 @@ fn status_disabled(as_read: &SchemeColors, kind: StatusKind) -> [[u16; 4]; 2] {
     ]
 }
 
+/// A message's fill: Kirigami's inner rectangle in `ground`, then the status colour `line` over it
+/// at the item's opacity [`STATUS_FILL_ALPHA`], both as Qt holds them, as Qt's raster lays a
+/// colour at a painter opacity ([`raster_over`]: the opacity folded into the alpha as ⌊256 · o⌋,
+/// not the colour's alpha 0.2; kde-more.md K117, K223; probe H4 (b), KH-4.2, the eight disabled
+/// and the eight enabled fills of the disabled sweep exact). `None` where the raster lays none.
+fn message_fill(ground: [f32; 4], line: [f32; 4]) -> Option<Color> {
+    raster_over(ground, line, STATUS_FILL_ALPHA).map(eight_bit)
+}
+
 /// The fill and the line of a disabled message or badge of `kind` ([`status_disabled`]); a
 /// message's fill, `layered`, the line's colour at [`STATUS_FILL_ALPHA`] laid over the Disabled
-/// Window through Qt's raster ([`kcu_overlay`]).
+/// Window ([`message_fill`]), no fill where the raster lays none.
 fn status_disabled_look(
     as_read: &SchemeColors,
     layout: &LayoutMetrics,
     kind: StatusKind,
     layered: bool,
-) -> [PartProp; 2] {
+) -> impl Iterator<Item = PartProp> {
     let read = |stored: [u16; 4]| stored.map(|channel| f32::from(channel) / f32::from(u16::MAX));
     let [line, ground] = status_disabled(as_read, kind).map(read);
     let fill_colour = if layered {
         let (window, fx) = (as_read.window_background, &as_read.disabled_effects);
-        let [r, g, b, _] = line;
-        eight_bit(kcu_overlay(
+        message_fill(
             disabled_q(window, window, KdeRoleKind::Background, fx),
-            [r, g, b, STATUS_FILL_ALPHA],
-        ))
+            line,
+        )
     } else {
-        eight_bit(ground)
+        Some(eight_bit(ground))
     };
     // `message.container` and `badge.container` DISABLED: kde-more.md K223 (measured): the 1 px
     // line of the enabled part in the status role of [Colors:Window] under
     // `[ColorEffects:Disabled]`, round that colour at 0.2 over the Disabled Window, in Qt's 16 bits:
     // 8-bit arithmetic gives #d6e1dd for success's fill in light; the badge's measured pixels. The
-    // message lays the fifth over the window as a layer of its own, Qt's raster's pixel of the
-    // line's colour at 0.2 over the Disabled Window, the message's measured pixels
-    // (controls/InlineMessage.qml, controls/Badge.qml at kirigami v6.33.0; BreezeLight.colors at
-    // breeze v6.8.4)
-    [
-        fill(fill_colour),
-        quick_line(layout.border_width, eight_bit(line)),
-    ]
+    // message lays the line's colour over the Disabled Window at the item's opacity 0.2 through
+    // Qt's raster, the message's measured pixels (KH-4.2) (controls/InlineMessage.qml,
+    // controls/Badge.qml at kirigami v6.33.0; BreezeLight.colors at breeze v6.8.4)
+    fill_colour
+        .map(fill)
+        .into_iter()
+        .chain([quick_line(layout.border_width, eight_bit(line))])
 }
 
 /// The four status kinds, in the order the rules state them.
@@ -11852,12 +11858,14 @@ fn message(
                     .rule(
                         RuleSelector::on(WidgetState::NONE).matcher(Some(kind)),
                         // `message.container`: kde-more.md K117: the status colour's 1 px line
-                        // round its fifth over the window (controls/InlineMessage.qml at kirigami
-                        // v6.33.0)
-                        [
-                            fill(status_fill(c, kind)),
-                            quick_line(layout.border_width, status_color(c, kind)),
-                        ],
+                        // round the status colour at the opacity 0.2 over the window
+                        // (controls/InlineMessage.qml at kirigami v6.33.0); the fill laid as Qt's
+                        // raster lays it (K223's run, `disabled-sweep/out_m3_{light,dark}_x1.txt`:
+                        // light Error #eaced2, dark Information #263f4c, dark Success #223f31)
+                        message_fill(rgba(c.window_background), rgba(status_color(c, kind)))
+                            .map(fill)
+                            .into_iter()
+                            .chain([quick_line(layout.border_width, status_color(c, kind))]),
                     )
                     .rule(
                         RuleSelector::on(WidgetState::DISABLED).matcher(Some(kind)),

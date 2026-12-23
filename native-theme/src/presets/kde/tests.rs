@@ -5278,15 +5278,13 @@ fn edge8(
     lay8(lay8(ground, fill, fill_coverage)?, line, line_coverage)
 }
 
-/// A disabled message's fill: the status line Qt holds as `line` at
-/// [`STATUS_FILL_ALPHA`] laid through Qt's raster over the Disabled Window,
-/// `window` under the effects `fx` (`status_disabled_look`).
-fn message_layer(line: [u16; 4], window: Color, fx: &KdeStateEffects) -> Color {
-    let [r, g, b, _] = line.map(|channel| f32::from(channel) / f32::from(u16::MAX));
-    eight_bit(kcu_overlay(
-        disabled_q(window, window, KdeRoleKind::Background, fx),
-        [r, g, b, STATUS_FILL_ALPHA],
-    ))
+/// A disabled message's fill: the status line Qt holds as `line` laid at the
+/// painter opacity [`STATUS_FILL_ALPHA`] through Qt's raster over the
+/// Disabled Window, `window` under the effects `fx` (`status_disabled_look`).
+fn message_layer(line: [u16; 4], window: Color, fx: &KdeStateEffects) -> Option<Color> {
+    let line = line.map(|channel| f32::from(channel) / f32::from(u16::MAX));
+    let ground = disabled_q(window, window, KdeRoleKind::Background, fx);
+    raster_over(ground, line, STATUS_FILL_ALPHA).map(eight_bit)
 }
 
 /// The coverage, in 255ths, of a pixel under a 1 px line that the part's fill
@@ -5744,11 +5742,11 @@ fn an_explicit_accent_moves_the_disabled_colours_that_read_it() {
             ),
             (
                 theme.badge.container(information),
-                Color::from_srgb8(r, g, b, a),
+                Some(Color::from_srgb8(r, g, b, a)),
             ),
         ] {
             assert_eq!(outline_color(&part.stroke), Some(eight_bit(status)));
-            assert_eq!(solid(&part.fill), Some(fill));
+            assert_eq!(solid(&part.fill), fill);
         }
     }
 }
@@ -8374,18 +8372,11 @@ fn a_disabled_part_is_drawn_in_the_measured_colours() -> TestResult {
             let query = StatusQuery::from(kind).state(disabled);
             let drawn = fill(theme.message.container(query)).ok_or("no message fill")?;
             let want = message.get(at).copied().ok_or("a scheme without a value")?;
-            // The dark error message's red is measured 43 and laid 44 through Qt's raster: the
-            // line's red 93 at 0.2 is the source 19, over the Disabled Window's 31 (30.5 as Qt
-            // holds it) 19 + bytemul(31, 204) = 44. Real arithmetic over the held 30.5 gives 43.0,
-            // but over the light Disabled Window's 227.1 the light error's red 227.48, 227, where
-            // 228 is measured and the raster lays 228: no one arithmetic gives the eight (the limits
-            // row of the KDE preset's pixels a step apart, core round 26).
-            let step = if at == 1 && kind == StatusKind::Error {
-                0x01_0000
-            } else {
-                0
-            };
-            assert_eq!(rgb8(drawn), want + step, "{scheme:?} {kind:?}: {drawn:?}");
+            // The status line at the item's opacity 0.2, not at the colour's alpha 0.2: the dark
+            // error's red, 23788 in 16 bits, is the source 18 at the opacity (alpha 13055 of
+            // 65535) and 19 at the alpha (13107), over the Disabled Window's 31 18 + 25 = 43, as
+            // measured, where the alpha gave 44 (probe H4 (b), KH-4.2).
+            assert_eq!(rgb8(drawn), want, "{scheme:?} {kind:?}: {drawn:?}");
             exact.extend([
                 ("message line", line(theme.message.container(query)), edge),
                 (
@@ -8591,11 +8582,11 @@ fn a_disabled_part_follows_the_scheme() {
             (
                 "message",
                 solid(&theme.message.container(error).fill),
-                Some(message_layer(
+                message_layer(
                     held(disabled_q(i.error, window_bg, foreground, fx)),
                     window_bg,
                     fx,
-                )),
+                ),
             ),
             (
                 "badge",
@@ -8709,8 +8700,8 @@ fn a_disabled_message_follows_a_scheme_without_status_colours() {
     let [active, inactive] = [true, false].map(resolve);
     for (kind, own) in kinds(&LIGHT) {
         let enabled = active.message.container(StatusQuery::from(kind));
-        let on_window = over(translucent(own, STATUS_FILL_ALPHA), window);
-        assert_eq!(solid(&enabled.fill), Some(on_window), "{kind:?}");
+        let on_window = raster_over(rgba(window), rgba(own), STATUS_FILL_ALPHA).map(eight_bit);
+        assert_eq!(solid(&enabled.fill), on_window, "{kind:?}");
 
         let query = StatusQuery::from(kind).state(WidgetState::DISABLED);
         let line = disabled_q(own, window, KdeRoleKind::Foreground, &fx);
@@ -8725,9 +8716,12 @@ fn a_disabled_message_follows_a_scheme_without_status_colours() {
             let [r, g, b, a] = ground.map(to_8bit);
             for (part, fill) in [
                 (theme.message.container(query), layer),
-                (theme.badge.container(query), Color::from_srgb8(r, g, b, a)),
+                (
+                    theme.badge.container(query),
+                    Some(Color::from_srgb8(r, g, b, a)),
+                ),
             ] {
-                assert_eq!(solid(&part.fill), Some(fill));
+                assert_eq!(solid(&part.fill), fill);
                 assert_eq!(outline_color(&part.stroke), Some(eight_bit(line)));
             }
             assert_eq!(
@@ -9472,15 +9466,18 @@ fn kde_s_group_box_is_qt_widgets_frame_with_a_centred_title() {
     }
 }
 
-/// Kirigami's InlineMessage: a 1 px line in the status colour round its fifth over the window,
-/// corners 5, padding 4 above and below and 8 at the sides, the text WindowText, the icon 22 px in
-/// its own colours 8 from the text (kde-more.md K117, K118: templates/InlineMessage.qml at kirigami
-/// v6.33.0).
+/// Kirigami's InlineMessage: a 1 px line in the status colour round the status colour at the
+/// opacity 0.2 over the window, corners 5, padding 4 above and below and 8 at the sides, the text
+/// WindowText, the icon 22 px in its own colours 8 from the text (kde-more.md K117, K118:
+/// templates/InlineMessage.qml at kirigami v6.33.0). The fills are the eight K223's run read
+/// (`disabled-sweep/out_m3_{light,dark}_x1.txt`), laid as Qt's raster lays a colour at a painter
+/// opacity: light Error #eaced2, dark Information #263f4c and dark Success #223f31 among them, a
+/// step from the status colour's alpha 0.2 over the window (#ebced1, #263f4d, #213f32).
 #[test]
 fn a_message_is_a_fifth_of_its_status_colour_inside_its_line() {
     let fills = [
-        [0xcbe3_efff, 0xc7e3_d4ff, 0xf0d7_c1ff, 0xebce_d1ff],
-        [0x263f_4dff, 0x213f_32ff, 0x4b33_1eff, 0x452a_2fff],
+        [0xcbe3_efff, 0xc7e3_d4ff, 0xf0d7_c1ff, 0xeace_d2ff],
+        [0x263f_4cff, 0x223f_31ff, 0x4b33_1eff, 0x452a_2fff],
     ];
     for ((theme, c), fills) in both_schemes().iter().zip([LIGHT, DARK]).zip(fills) {
         let message = &theme.message;
@@ -9640,7 +9637,9 @@ fn the_see_through_fills_over_their_ground_are_breeze_s_pixels() -> TestResult {
 
 /// Kirigami's Badge: a pill in the message's line and fill, padding 3 and 7 inside the line; the
 /// smallest readable font, bold, its colour WindowText moved 0.17 towards the fill in HSV
-/// (kde-more.md K123: controls/Badge.qml, templates/Badge.qml at kirigami v6.33.0; measured).
+/// (kde-more.md K123: controls/Badge.qml, templates/Badge.qml at kirigami v6.33.0; measured). The
+/// fill is the status colour mixed a fifth into the window, the blend the disabled badge's measured
+/// fill holds (K223), not the message's colour at a painter opacity, a step from it in three kinds.
 #[test]
 fn a_badge_is_a_pill_in_its_kind_s_colours() {
     let texts = [
@@ -9666,7 +9665,10 @@ fn a_badge_is_a_pill_in_its_kind_s_colours() {
             );
             assert_eq!(
                 container.fill,
-                theme.message.container(query).fill,
+                Paint::Solid(over(
+                    translucent(status, STATUS_FILL_ALPHA),
+                    c.window_background
+                )),
                 "{kind:?}"
             );
             let label = badge.label(query);
