@@ -2422,7 +2422,12 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
 - [ ] [measure 0.8.4] (KDE K558) The other desktops' popup placement at a fractional scale
       (`layout.popup_placement`, `PopupPlacement`). KDE's is built: Qt lays a popup at its global logical position
       times the scale, rounded halves up (K558 on X11, K559 on Wayland under KWin), `GlobalRounded` in
-      `presets/kde.rs` (core round 41). Left: how GTK 4 (X11 and Wayland), WinUI and AppKit turn a popup's
+      `presets/kde.rs` (core round 41); that position is the window's logical position as the platform holds it
+      plus the popup's whole-pixel offset: on X11 Qt's, the window's device position over the scale rounded to
+      whole pixels (a connector that takes the exact quotient gets the rule K558 refutes in 12 of 12: at 0.75
+      with the window at device x 76, a combo box's list at 84 where Qt's lands at 83); on Wayland KWin's,
+      fractional and not told to the client, so a popup a connector draws inside its window may lie one device
+      pixel off, a limit the connector records (core round 42). Left: how GTK 4 (X11 and Wayland), WinUI and AppKit turn a popup's
       position into device pixels beside a window at a fractional device position, as probe Q13 placed them;
       their presets' `layout.popup_placement` follows, `None` until then. Crate: native-theme; size S; checked:
       kde-more.md K558, K559, the test `a_patch_states_the_popup_placement`; release in the sorting: 0.8.4.
