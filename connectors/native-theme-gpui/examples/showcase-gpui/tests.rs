@@ -10134,11 +10134,11 @@ fn a_list_rows_text_is_the_list_font(cx: &mut TestAppContext) {
     }
 }
 
-/// The Data page's List, given the focus with no row chosen (a right-click
-/// on a row focuses the List and selects nothing), takes its first row for
-/// the current one, which `widgets::ListRow` frames in `list.item_focus`
-/// (kde-more.md K267), and the row's info says so; a click that chooses a
-/// row ends it, the current row being the selected one.
+/// The Data page's List, given the focus with no row chosen (by the
+/// program, as Qt's `setFocus`), takes its first row for the current one,
+/// which `widgets::ListRow` frames in `list.item_focus` (kde-more.md K267,
+/// K271 (1)), and the row's info says so; a click that chooses a row ends
+/// it, the current row being the selected one.
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn a_focused_list_with_no_row_chosen_frames_its_first(cx: &mut TestAppContext) {
@@ -10151,9 +10151,8 @@ fn a_focused_list_with_no_row_chosen_frames_its_first(cx: &mut TestAppContext) {
     };
     let info = settle_on(&mut cx, &showcase, "data-list-row-0");
     assert!(!current(&info), "the List has not the focus: {info:?}");
-    let at = bounds_of(&mut cx, "data-list-row-2").center();
-    cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::default());
-    cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::default());
+    let list = read(&mut cx, &showcase, |this, _| this.list_state.clone());
+    cx.update(|window, cx| list.read(cx).focus_handle(cx).focus(window, cx));
     cx.run_until_parked();
     draw(&mut cx);
     let info = settle_on(&mut cx, &showcase, "data-list-row-0");
@@ -10301,6 +10300,79 @@ fn a_press_below_the_data_lists_rows_makes_none_current(cx: &mut TestAppContext)
     cx.simulate_keystrokes("pagedown");
     draw(&mut cx);
     assert_eq!(state(&mut cx), (Some(5), Some(5)), "Page Down");
+}
+
+/// KA1-15: with no current row, after a press below the Data page's List's
+/// rows, Control and Left makes the first row current and selects it.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn with_no_current_row_control_and_left_select_the_lists_first(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Data);
+    activate(&mut cx);
+    let state = |cx: &mut VisualTestContext| {
+        read(cx, &showcase, |this, cx| {
+            let list = this.list_state.read(cx);
+            (
+                list.delegate().current.get().map(|(row, _)| row),
+                list.selected_index().map(|ix| ix.row),
+            )
+        })
+    };
+    let last = bounds_of(&mut cx, "data-list-row-5");
+    let below = point(last.center().x, last.bottom() + px(2.));
+    cx.simulate_click(below, Modifiers::default());
+    draw(&mut cx);
+    assert_eq!(state(&mut cx), (None, None), "the press below the rows");
+    cx.simulate_keystrokes("ctrl-left");
+    draw(&mut cx);
+    assert_eq!(state(&mut cx), (Some(0), Some(0)), "Control and Left");
+}
+
+/// KA1-15, KA1-22: a right or a middle press on an enabled row of the
+/// Basic List makes it current and selects it, as a left one, the right
+/// press still marking the row for the List's context menu; a middle press
+/// on the disabled third row changes nothing.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn a_right_or_middle_press_chooses_a_list_row(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Basic);
+    activate(&mut cx);
+    let state = |cx: &mut VisualTestContext| {
+        read(cx, &showcase, |this, cx| {
+            let list = this.basic_list.read(cx);
+            (
+                list.delegate().current.get().map(|(row, _)| row),
+                list.selected_index().map(|ix| ix.row),
+            )
+        })
+    };
+    let press = |cx: &mut VisualTestContext, row: &'static str, button| {
+        let at = bounds_of(cx, row).center();
+        cx.simulate_mouse_down(at, button, Modifiers::default());
+        cx.simulate_mouse_up(at, button, Modifiers::default());
+        cx.run_until_parked();
+        draw(cx);
+    };
+    press(&mut cx, "basic-list-row-0", MouseButton::Middle);
+    assert_eq!(state(&mut cx), (Some(0), Some(0)), "a middle press");
+    press(&mut cx, "basic-list-row-2", MouseButton::Middle);
+    assert_eq!(
+        state(&mut cx),
+        (Some(0), Some(0)),
+        "a middle press on the disabled row"
+    );
+    press(&mut cx, "basic-list-row-1", MouseButton::Right);
+    assert_eq!(state(&mut cx), (Some(1), Some(1)), "a right press");
+    let marked = read(&mut cx, &showcase, |this, cx| {
+        this.basic_list
+            .read(cx)
+            .right_clicked_index()
+            .map(|ix| ix.row)
+    });
+    assert_eq!(marked, Some(1), "the row the context menu is for");
 }
 
 /// A Tree row reports itself though `Tree::new` gives nothing room to wrap

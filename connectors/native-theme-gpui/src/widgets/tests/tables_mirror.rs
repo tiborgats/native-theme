@@ -1248,6 +1248,110 @@ fn a_press_on_no_cell_and_replaced_rows(base: &mut TestAppContext) {
     assert_eq!(selection_of(cx, &held), Row(0), "Down after");
 }
 
+/// KA1-15: with no current cell, after a press below the rows, Tab,
+/// Shift+Tab, Control with Tab and with Shift and Tab, and Control with
+/// Left, Right, Up, Down, Home and End make (0, 0) current and select it,
+/// or its row, in a table that selects cells and in one that selects rows.
+#[gpui::test]
+fn with_no_current_cell_tab_and_control_keys_select_the_first(base: &mut TestAppContext) {
+    use gpui_component::table::TableSelection::{Cell, Row};
+    let keys = [
+        "tab",
+        "shift-tab",
+        "ctrl-tab",
+        "ctrl-shift-tab",
+        "ctrl-left",
+        "ctrl-right",
+        "ctrl-up",
+        "ctrl-down",
+        "ctrl-home",
+        "ctrl-end",
+    ];
+    for cells in [true, false] {
+        for key in keys {
+            let mut app = base.clone();
+            let held = Held::default();
+            let room = Room {
+                cells,
+                rtl: false,
+                ..Room::placed(400.)
+            };
+            let cx = mirror_window(&mut app, room, held.clone());
+            cx.update(|window, _| window.activate_window());
+            cx.run_until_parked();
+            let room = bounds(cx, ROOM);
+            let below = gpui::point(room.left() + px(40.), room.bottom() - px(10.));
+            cx.simulate_click(below, Modifiers::none());
+            redraw(cx);
+            let what = format!("cells {cells}, {key}");
+            assert_eq!(mirrors_current(cx, &held), None, "{what}: after the press");
+            cx.simulate_keystrokes(key);
+            redraw(cx);
+            assert_eq!(
+                mirrors_current(cx, &held),
+                Some((0, 0)),
+                "{what}: the current cell"
+            );
+            let selection = if cells { Cell(0, 0) } else { Row(0) };
+            assert_eq!(selection_of(cx, &held), selection, "{what}: the selection");
+        }
+    }
+}
+
+/// KA1-15, KA1-22: a right or a middle press on an enabled row acts as a
+/// left one: in a table that selects rows it makes the cell pressed
+/// current and selects its row, a right press still telling component's
+/// table its row for the context menu; on a disabled row it changes
+/// nothing; in a table that selects cells it makes the cell current and
+/// selects it.
+#[gpui::test]
+fn a_right_or_middle_press_chooses_as_a_left_one(base: &mut TestAppContext) {
+    use gpui_component::table::TableSelection::{Cell, Row};
+    for button in [MouseButton::Right, MouseButton::Middle] {
+        let mut app = base.clone();
+        let (cx, state) = rows_window(&mut app, Some(1));
+        let press = |cx: &mut VisualTestContext, cell| {
+            let at = centre(bounds(cx, cell));
+            cx.simulate_mouse_down(at, button, Modifiers::none());
+            cx.simulate_mouse_up(at, button, Modifiers::none());
+        };
+        press(cx, parted_cell(2, 1));
+        assert_eq!(
+            shown_rows(cx, &state),
+            (Some((2, 1)), Row(2), false),
+            "{button:?}"
+        );
+        assert!(
+            cx.update(|window, cx| {
+                gpui::Focusable::focus_handle(state.read(cx), cx).is_focused(window)
+            }),
+            "{button:?}: the focus"
+        );
+        if button == MouseButton::Right {
+            assert_eq!(
+                cx.update(|_, cx| state.read(cx).right_clicked_row()),
+                Some(2),
+                "the row the context menu is for"
+            );
+        }
+        press(cx, parted_cell(1, 1));
+        assert_eq!(
+            shown_rows(cx, &state),
+            (Some((2, 1)), Row(2), false),
+            "{button:?} on the disabled row"
+        );
+
+        let mut app = base.clone();
+        let (cx, state) = cells_window(&mut app, false);
+        press(cx, parted_cell(2, 1));
+        assert_eq!(
+            shown_rows(cx, &state),
+            (Some((2, 1)), Cell(2, 1), false),
+            "{button:?} in a table that selects cells"
+        );
+    }
+}
+
 /// The ruling's test 2 (K246): right to left the source is asked by its
 /// own columns: a sorting click on the rightmost title sorts column 0, the
 /// cell at the right of a row is column 0's, the rightmost title dragged
@@ -2264,6 +2368,39 @@ fn the_current_cell_is_ringed_while_the_table_has_the_focus(base: &mut TestAppCo
 /// left where `rtl`.
 fn ringed_in(cx: &mut TestAppContext, rtl: bool) {
     const RING: &str = "native-table-current";
+    let (cx, state) = cells_window(cx, rtl);
+    assert!(!shown_selector(cx, RING), "before the focus");
+    cx.update(|window, cx| gpui::Focusable::focus_handle(state.read(cx), cx).focus(window, cx));
+    redraw(cx);
+    let pad = gpui_component::Size::default().table_cell_padding();
+    // The section's grid line, 1 wide, is not the cell's box.
+    let (line_left, line_right) = if rtl { (1.0, 0.0) } else { (0.0, 1.0) };
+    let ringed = |cx: &mut VisualTestContext, cell: &'static str| {
+        let (ring, cell) = (bounds(cx, RING), bounds(cx, cell));
+        let sides = [
+            f32::from(ring.left() - cell.left() + pad.left) - line_left,
+            f32::from(cell.right() + pad.right - ring.right()) - line_right,
+            f32::from(ring.top() - cell.top() + pad.top),
+            f32::from(cell.bottom() + pad.bottom - ring.bottom()),
+        ];
+        assert_eq!(sides, [2.0, 2.0, 1.0, 1.0], "rtl {rtl}, {cell:?}: {ring:?}");
+    };
+    ringed(cx, CELLS[0]);
+    cx.simulate_keystrokes("tab");
+    redraw(cx);
+    assert!(!shown_selector(cx, RING), "on the selected current cell");
+    cx.simulate_keystrokes("ctrl-space");
+    redraw(cx);
+    ringed(cx, CELLS[1]);
+    cx.update(|window, cx| window.blur(cx));
+    redraw(cx);
+    assert!(!shown_selector(cx, RING), "without the focus");
+}
+
+/// A window under kde-breeze dark, right to left where `rtl`, drawing
+/// [`PartedThree`] in a [`TablePlace`] 400 wide and 200 high, a table that
+/// selects cells, after its first frames, its window active.
+fn cells_window(cx: &mut TestAppContext, rtl: bool) -> (&mut VisualTestContext, PartedState) {
     let direction = if rtl {
         gpui_base::LayoutDirection::Rtl
     } else {
@@ -2302,32 +2439,7 @@ fn ringed_in(cx: &mut TestAppContext, rtl: bool) {
     cx.update(|window, _| window.activate_window());
     cx.run_until_parked();
     redraw(cx);
-    assert!(!shown_selector(cx, RING), "before the focus");
-    cx.update(|window, cx| gpui::Focusable::focus_handle(state.read(cx), cx).focus(window, cx));
-    redraw(cx);
-    let pad = gpui_component::Size::default().table_cell_padding();
-    // The section's grid line, 1 wide, is not the cell's box.
-    let (line_left, line_right) = if rtl { (1.0, 0.0) } else { (0.0, 1.0) };
-    let ringed = |cx: &mut VisualTestContext, cell: &'static str| {
-        let (ring, cell) = (bounds(cx, RING), bounds(cx, cell));
-        let sides = [
-            f32::from(ring.left() - cell.left() + pad.left) - line_left,
-            f32::from(cell.right() + pad.right - ring.right()) - line_right,
-            f32::from(ring.top() - cell.top() + pad.top),
-            f32::from(cell.bottom() + pad.bottom - ring.bottom()),
-        ];
-        assert_eq!(sides, [2.0, 2.0, 1.0, 1.0], "rtl {rtl}, {cell:?}: {ring:?}");
-    };
-    ringed(cx, CELLS[0]);
-    cx.simulate_keystrokes("tab");
-    redraw(cx);
-    assert!(!shown_selector(cx, RING), "on the selected current cell");
-    cx.simulate_keystrokes("ctrl-space");
-    redraw(cx);
-    ringed(cx, CELLS[1]);
-    cx.update(|window, cx| window.blur(cx));
-    redraw(cx);
-    assert!(!shown_selector(cx, RING), "without the focus");
+    (cx, state)
 }
 
 /// Whether an element tagged `selector` was laid out.

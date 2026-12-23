@@ -14,19 +14,22 @@
 ///   first item current, unselected ([`CurrentItem::seen_skipping`]), none
 ///   where every row is disabled; a press on the view that lands on no
 ///   enabled item (the room below the rows, a scroll bar, a column's
-///   header, a disabled row) changes neither the current item nor the
-///   selection, and with none current makes none current
+///   header, a disabled row), with any button, changes neither the current
+///   item nor the selection, and with none current makes none current
 ///   ([`CurrentItem::pressed`]), and no item is current after the rows were
 ///   replaced ([`CurrentItem::replaced`]), until a key or the focus coming
 ///   back;
-/// - a chosen item, by a click on it or on its row's header, is current
+/// - a chosen item, by a press of any button on it or a click on its row's
+///   header, is current
 ///   ([`CurrentItem::chosen`]), and stays current when its selection is
 ///   cleared, across the focus leaving and coming back, and when its row is
 ///   disabled later;
 /// - the keys ([`CurrentItem::key_skipping`]) move it and select the item
 ///   they move to, or do nothing where the item would not change; with no
-///   current item every key that moves makes the first enabled row's first
-///   item current and selected, and Space does nothing; Up and Down step
+///   current item every key that moves, a table's Tab and Shift+Tab with
+///   or without Control, and a list's Control with Left or Right, make the
+///   first enabled row's first item current and selected (KA1-15), and
+///   Space does nothing; Up and Down step
 ///   over disabled rows, and Home, End and the page keys go to the nearest
 ///   enabled row short of their target; a table's Tab and Shift+Tab step
 ///   over disabled rows and wrap to the far end's own cell, and leave the
@@ -265,8 +268,9 @@ impl CurrentItem {
         }
     }
 
-    /// A press of the pointer on the view, called before the press gives it
-    /// the focus, on no enabled item or before the item it chooses is told
+    /// A press of the pointer on the view, of any button (a right press as a
+    /// left one, KA1-15, KA1-22), called before the press gives it the
+    /// focus, on no enabled item or before the item it chooses is told
     /// ([`CurrentItem::chosen`]): the current item stays, and with none
     /// current none is made current until the focus leaves (kde-more.md
     /// K271 (1), K273 (2), K274 (3), (6), K276).
@@ -400,16 +404,24 @@ impl CurrentItem {
                 None => CurrentAct::Nothing,
             };
         }
-        let Some((motion, control)) = key.motion(view) else {
-            return CurrentAct::Nothing;
-        };
+        let motion = key.motion(view);
         let Some((row, col)) = at else {
+            // A list's Control with Left or Right moves nothing, but with no
+            // current item starts at the first, as the moving keys (KA1-15).
+            let starts = motion.is_some()
+                || matches!(key, CurrentKey::ControlLeft | CurrentKey::ControlRight);
+            if !starts {
+                return CurrentAct::Nothing;
+            }
             let Some(first) = (0..view.rows).find(|&row| !disabled(row)) else {
                 return CurrentAct::Nothing;
             };
             self.at = Some((first, 0));
             self.held_off = false;
             return CurrentAct::Select(first, 0);
+        };
+        let Some((motion, control)) = motion else {
+            return CurrentAct::Nothing;
         };
         let target = match Self::target(motion, (row, col), view, &disabled) {
             Ok(Some(target)) => target,
@@ -568,6 +580,7 @@ mod tests {
             CurrentAct::Select(0, 1)
         );
         assert_eq!(item.get(), Some((0, 1)));
+        let mut item = tabbed_into();
         assert_eq!(
             item.key(CurrentKey::ControlRight, LIST),
             CurrentAct::Nothing
@@ -1083,6 +1096,43 @@ mod tests {
         item.seen(true, 5);
         assert_eq!(item.get(), None, "replaced rows");
         assert_eq!(item.key(CurrentKey::Down, LIST), CurrentAct::Select(0, 0));
+    }
+
+    /// KA1-15: with no current item a list's Control with Left or Right
+    /// makes its first enabled row current and selects it, and a table's
+    /// Tab, Shift+Tab and Control with either selects the first enabled
+    /// row's cell in column 0; a list's Control with Left or Right from a
+    /// current row does nothing.
+    #[test]
+    fn with_no_current_item_control_and_tab_select_the_first() {
+        let off = |row| row == 0;
+        for key in [CurrentKey::ControlLeft, CurrentKey::ControlRight] {
+            let mut item = CurrentItem::default();
+            assert_eq!(
+                item.key_skipping(key, LIST, off),
+                CurrentAct::Select(1, 0),
+                "{key:?}"
+            );
+            assert_eq!(item.key_skipping(key, LIST, off), CurrentAct::Nothing);
+            assert_eq!(item.get(), Some((1, 0)), "{key:?}: the current row");
+        }
+        for (back, select) in [(false, true), (true, true), (false, false), (true, false)] {
+            for view in [
+                TABLE,
+                CurrentView {
+                    whole_rows: true,
+                    ..TABLE
+                },
+            ] {
+                let mut item = CurrentItem::default();
+                assert_eq!(
+                    item.key_skipping(CurrentKey::Tab { back, select }, view, off),
+                    CurrentAct::Select(1, 0),
+                    "back {back}, select {select}, whole rows {}",
+                    view.whole_rows
+                );
+            }
+        }
     }
 
     /// KA1-17: a table of no rows does not take Tab or Shift+Tab, with or

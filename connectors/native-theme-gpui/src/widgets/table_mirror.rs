@@ -680,9 +680,11 @@ impl<S: TableSource> TableMirror<S> {
         table.scroll_to_col(laid, cx);
     }
 
-    /// A press on the cell at `row` and `col` (the application's) of
-    /// `table`, with `modifiers`, the `click_count`th; whether it is taken,
-    /// the table's own press then left out. A press on a disabled row gives
+    /// `press` on the cell at `row` and `col` (the application's) of
+    /// `table`; whether it is taken, the table's own press of the left
+    /// button then left out. A press of the right or the middle button acts
+    /// as one of the left, and goes on to the table, whose context menu a
+    /// right press opens (kde-more.md KA1-15, KA1-22). A press on a disabled row gives
     /// the table the focus and changes neither the current cell nor the
     /// selection (kde-more.md K274 (6), K276 (3)). In a table that selects
     /// rows a press without Shift makes its cell current with the focus,
@@ -703,12 +705,15 @@ impl<S: TableSource> TableMirror<S> {
     fn cell_pressed(
         table: &mut TableState<Self>,
         (row, col): (usize, usize),
-        (modifiers, click_count): (gpui::Modifiers, usize),
+        press: &gpui::MouseDownEvent,
         window: &mut Window,
         cx: &mut TableCx<'_, S>,
     ) -> bool {
         let cells = table.cell_selectable;
+        let modifiers = press.modifiers;
         let control = modifiers.secondary(cx);
+        // component's table chooses by a press of the left button alone.
+        let left = press.button == MouseButton::Left;
         let mirror = table.delegate();
         if mirror.source.row_disabled(row, cx) {
             table.focus_handle(cx).focus(window, cx);
@@ -720,7 +725,7 @@ impl<S: TableSource> TableMirror<S> {
             TableSelection::Cell(r, c) => cells && r == row && mirror.mapped(c, count) == col,
             _ => false,
         };
-        if (cells && !(control && chosen)) || modifiers.shift {
+        if (cells && left && !(control && chosen)) || modifiers.shift {
             return false;
         }
         mirror.with_current(|current| current.chosen(row, col));
@@ -730,7 +735,7 @@ impl<S: TableSource> TableMirror<S> {
             Self::select(table, row, col, cx);
         }
         table.focus_handle(cx).focus(window, cx);
-        if !cells && click_count == 2 {
+        if !cells && left && press.click_count == 2 {
             cx.emit(TableEvent::DoubleClickedRow(row));
         }
         true
@@ -1522,14 +1527,10 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
         // its last cell too, is the mirror's.
         let table = cx.entity().downgrade();
         row.capture_any_mouse_down(move |event, window, cx| {
-            if event.button != MouseButton::Left {
-                return;
-            }
             let taken = table.update(cx, |table, cx| {
-                let pressed = (event.modifiers, event.click_count);
-                Self::cell_pressed(table, (row_ix, 0), pressed, window, cx)
+                Self::cell_pressed(table, (row_ix, 0), event, window, cx)
             });
-            if taken.unwrap_or(false) {
+            if taken.unwrap_or(false) && event.button == MouseButton::Left {
                 cx.stop_propagation();
             }
         })
@@ -1571,14 +1572,10 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
             let table = cx.entity().downgrade();
             let press: super::table_parts::CellPress =
                 Rc::new(move |event: &gpui::MouseDownEvent, window, cx| {
-                    if event.button != MouseButton::Left {
-                        return;
-                    }
                     let taken = table.update(cx, |table, cx| {
-                        let pressed = (event.modifiers, event.click_count);
-                        Self::cell_pressed(table, (row_ix, col), pressed, window, cx)
+                        Self::cell_pressed(table, (row_ix, col), event, window, cx)
                     });
-                    if taken.unwrap_or(false) {
+                    if taken.unwrap_or(false) && event.button == MouseButton::Left {
                         cx.stop_propagation();
                     }
                 });

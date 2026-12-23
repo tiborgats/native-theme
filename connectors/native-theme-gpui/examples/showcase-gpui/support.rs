@@ -1877,7 +1877,9 @@ impl ListDelegate for SampleListDelegate {
         // Qt view does (kde-more.md K267, K271, K275 (2)). Control and a
         // press on the selected row unselect it, which stays current
         // (K271 (3)); a press on the disabled row gives the List the focus
-        // and changes nothing else (K274 (6), K276 (3)).
+        // and changes nothing else (K274 (6), K276 (3)). A right or a middle
+        // press on an enabled row chooses it as a left one, the List keeping
+        // its own right press for its context menu (KA1-15, KA1-22).
         #[cfg(feature = "widgets")]
         let row = {
             let focused = _window.is_window_active()
@@ -1892,20 +1894,34 @@ impl ListDelegate for SampleListDelegate {
             let at = ix.row;
             row.view_focused(focused)
                 .current(focused && self.current.is(at, 0))
-                .on_control_press(Rc::new(move |window: &mut Window, cx: &mut App| {
-                    list.update(cx, |list, cx| {
-                        let chosen = list.selected_index().map(|ix| ix.row) == Some(at);
-                        if chosen && !disabled {
-                            list.set_selected_index(None, window, cx);
-                        }
-                        if chosen || disabled {
-                            list.focus(window, cx);
-                            cx.notify();
-                        }
-                        chosen || disabled
-                    })
-                    .unwrap_or(false)
-                }))
+                .on_press(Rc::new(
+                    move |event: &gpui::MouseDownEvent, window: &mut Window, cx: &mut App| {
+                        let left = event.button == gpui::MouseButton::Left;
+                        let control = left && event.modifiers.secondary(cx);
+                        list.update(cx, |list, cx| {
+                            if !left && !disabled {
+                                let ix = IndexPath::default().row(at);
+                                list.set_selected_index(Some(ix), window, cx);
+                                list.focus(window, cx);
+                                cx.notify();
+                                return false;
+                            }
+                            if !(left && (control || disabled)) {
+                                return false;
+                            }
+                            let chosen = list.selected_index().map(|ix| ix.row) == Some(at);
+                            if chosen && !disabled {
+                                list.set_selected_index(None, window, cx);
+                            }
+                            if chosen || disabled {
+                                list.focus(window, cx);
+                                cx.notify();
+                            }
+                            chosen || disabled
+                        })
+                        .unwrap_or(false)
+                    },
+                ))
         };
         Some(row)
     }

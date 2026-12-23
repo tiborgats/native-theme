@@ -7567,9 +7567,11 @@ pub(crate) fn editor_scroll_bar(
 /// own handle in place of gpui-base's (`widgets::ScrollBars`), its current
 /// row moved by the keys as a Qt view's (`support::list_key`, kde-more.md
 /// K271, K275, K277): the List's Up and Down, Home, End, Page Up, Page
-/// Down and Space, each with Control too; a press in it on no enabled row,
-/// on the empty part, a scroll bar or a disabled row, keeps the current row
-/// and makes none current where none is, as it gives the List the focus.
+/// Down and Space, each with Control too, and Control with Left or Right,
+/// which with no current row choose the first (KA1-15); a press in it of
+/// any button on no enabled row, on the empty part, a scroll bar or a
+/// disabled row, keeps the current row and makes none current where none
+/// is, as it gives the List the focus.
 #[cfg(feature = "widgets")]
 fn list_with_bars(
     id: &'static str,
@@ -7617,6 +7619,8 @@ fn list_with_bars(
                 ("space", true) => CurrentKey::ControlSpace,
                 ("up", true) => CurrentKey::ControlUp,
                 ("down", true) => CurrentKey::ControlDown,
+                ("left", true) => CurrentKey::ControlLeft,
+                ("right", true) => CurrentKey::ControlRight,
                 ("home", true) => CurrentKey::ControlHome,
                 ("end", true) => CurrentKey::ControlEnd,
                 ("pageup", true) => CurrentKey::ControlPageUp,
@@ -7628,10 +7632,8 @@ fn list_with_bars(
             });
             cx.stop_propagation();
         })
-        .capture_any_mouse_down(move |event, _, cx| {
-            if event.button == gpui::MouseButton::Left {
-                let _ = pressed.update(cx, |list, _| list.delegate_mut().current.pressed());
-            }
+        .capture_any_mouse_down(move |_, _, cx| {
+            let _ = pressed.update(cx, |list, _| list.delegate_mut().current.pressed());
         })
 }
 
@@ -7694,14 +7696,15 @@ pub(crate) struct ListRow {
     /// Whether the row is the List's current one (`current`).
     #[cfg(feature = "widgets")]
     current: bool,
-    /// What Control and a press on the row do (`on_control_press`).
+    /// What a press on the row does (`on_press`).
     #[cfg(feature = "widgets")]
-    on_control_press: Option<ControlPress>,
+    on_press: Option<RowPress>,
 }
 
-/// What Control and a press on a [`ListRow`] do: whether the row took it.
+/// What a press on a [`ListRow`] does: whether the row took it, the List
+/// then getting none.
 #[cfg(feature = "widgets")]
-pub(crate) type ControlPress = Rc<dyn Fn(&mut Window, &mut App) -> bool>;
+pub(crate) type RowPress = Rc<dyn Fn(&gpui::MouseDownEvent, &mut Window, &mut App) -> bool>;
 
 impl ListRow {
     pub(crate) fn new(
@@ -7724,15 +7727,15 @@ impl ListRow {
             #[cfg(feature = "widgets")]
             current: false,
             #[cfg(feature = "widgets")]
-            on_control_press: None,
+            on_press: None,
         }
     }
 
-    /// What Control and a press on the row do, before the List's own
-    /// press: where `pressed` says it took it, the List gets none.
+    /// What a press on the row does, before the List's own press: where
+    /// `pressed` says it took it, the List gets none.
     #[cfg(feature = "widgets")]
-    pub(crate) fn on_control_press(mut self, pressed: ControlPress) -> Self {
-        self.on_control_press = Some(pressed);
+    pub(crate) fn on_press(mut self, pressed: RowPress) -> Self {
+        self.on_press = Some(pressed);
         self
     }
 
@@ -7773,7 +7776,7 @@ impl ListRow {
 
     /// Whether the row is disabled: drawn at `DISABLED`, never selected
     /// (kde-more.md K275 (1)), and a press on it, which the List would
-    /// select, taken by `on_control_press` with or without Control.
+    /// select, taken by `on_press` with or without Control.
     pub(crate) fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
@@ -8103,22 +8106,18 @@ impl ListRow {
                 row = row.rounded_bl(inner).rounded_br(inner);
             }
         }
-        // Control and a press the row takes itself, and any press on a
-        // disabled row, gets no click from the List, which would select the
-        // row.
-        let on_control_press = self.on_control_press;
-        let disabled = self.disabled;
+        // A press the row takes itself gets no click from the List, which
+        // would select the row.
+        let on_press = self.on_press;
         Ok(div()
             .flex()
             .flex_col()
             .child(row)
             .info(&self.ui, SharedString::from(id.clone()), row_info)
             .w_full()
-            .when_some(on_control_press, |row, pressed| {
+            .when_some(on_press, |row, pressed| {
                 row.capture_any_mouse_down(move |event, window, cx| {
-                    let control = event.button == gpui::MouseButton::Left
-                        && (disabled || event.modifiers.secondary(cx));
-                    if control && pressed(window, cx) {
+                    if pressed(event, window, cx) {
                         cx.stop_propagation();
                     }
                 })
