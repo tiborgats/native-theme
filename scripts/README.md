@@ -750,9 +750,8 @@ every combination of it names one: "no default features" is
 `--no-default-features --features gpui-pre,F` for every other feature, and
 `gpui-fast` alone `--no-default-features --features gpui-fast`; beside "all
 features but gpui-fast", "all features but gpui-pre" is checked, the form a
-GPUI Fast application builds. Two more for that crate: its default features
-with `--features gpui-kit/gpui-fast,gpui-kit/component` (an application's own
-gpui-kit switching the engine), and the GPUI Fast-only form's tree, `cargo
+GPUI Fast application builds. One more for that crate: the GPUI Fast-only
+form's tree, `cargo
 tree -p native-theme-gpui --no-default-features --features gpui-fast -e
 normal --prefix none` with `--target` `x86_64-unknown-linux-gnu`,
 `x86_64-apple-darwin`, `aarch64-apple-darwin` and `x86_64-pc-windows-msvc`

@@ -574,10 +574,15 @@ up, and GPUI picks the raster size (`icons::to_image_source` documents it).
   gpui-kit's `component` feature (gpui-kit's default features do). With the
   default features off here and on gpui-kit, and `gpui-fast` named, the build
   holds no official GPUI engine crate on Linux, macOS and Windows (GPUI Fast
-  keeps official GPUI's helper crates, such as `gpui_util`). `gpui-kit/gpui-fast` with
-  gpui-kit's `component` feature still switches every crate without this
-  crate's feature; `gpui-component/gpui-fast` alone leaves gpui-kit on
-  official GPUI, which then fails to compile. Linux's `x11` (since gpui-kit 0.11.0)
+  keeps official GPUI's helper crates, such as `gpui_util`). Choose the
+  engine through this crate's own feature, never through gpui-kit's or
+  gpui-component's: this crate is built for the engine its own feature names
+  and cannot see which one gpui-kit was built with, so `gpui-kit/gpui-fast`
+  beside this crate's default `gpui-pre` does not build, and
+  `gpui-component/gpui-fast` alone leaves gpui-kit on official GPUI, which
+  then fails to compile. gpui-kit itself takes both engines' features at
+  once, GPUI Fast then its engine (gpui-base 1.0.0 `lib.rs`, which stops the
+  build only where neither is on). Linux's `x11` (since gpui-kit 0.11.0)
   and `web-threads` (since 0.12.0) are default features of gpui-kit, which this
   crate does not turn on: an application that turns gpui-kit's default
   features off asks for what it needs there. The documentation on docs.rs is

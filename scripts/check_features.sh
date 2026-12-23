@@ -22,9 +22,8 @@
 # --features gpui-pre,F`, but a backend switch alone (`gpui-fast`), which is
 # the other engine. Its all-features run is "all features but gpui-fast",
 # and "all features but gpui-pre" is added, the form an application on GPUI
-# Fast builds. Two more for native-theme-gpui: its default features with
-# `gpui-kit/gpui-fast,gpui-kit/component`, an application's own gpui-kit
-# switching the engine; and the GPUI Fast-only form's tree, `cargo tree -p
+# Fast builds. One more for native-theme-gpui: the GPUI Fast-only form's
+# tree, `cargo tree -p
 # native-theme-gpui --no-default-features --features gpui-fast -e normal` on
 # Linux, macOS (x86_64 and aarch64) and Windows together, which must hold
 # none of the default engine's crates (GPUI_PRE_ENGINE_CRATES: the crates of
@@ -173,7 +172,6 @@ for crate in $CRATES; do
         check "$crate" "all features but $engine" --no-default-features --features "$all"
     fi
     if [ "$crate" = native-theme-gpui ]; then
-        check "$crate" "default features, gpui-kit's own gpui-fast" --features gpui-kit/gpui-fast,gpui-kit/component
         gpui_fast_only_tree
     fi
 done
