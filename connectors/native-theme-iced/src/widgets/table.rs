@@ -2009,7 +2009,10 @@ where
             let row = rows.children().nth(next)?.bounds();
             Some(was.unwrap_or_else(|| span_of(rows.bounds(), row)))
         });
-        if let Some(rows) = body(layout) {
+        // The spans of the frame drawn last, laid out anew before a redraw.
+        if let Event::Window(window::Event::RedrawRequested(_)) = event
+            && let Some(rows) = body(layout)
+        {
             let spans = rows.children().take(self.count);
             (state.current).lay(spans.map(|row| span_of(rows.bounds(), row.bounds())));
         }

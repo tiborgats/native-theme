@@ -1583,9 +1583,11 @@ fn needed_for(window: &Window<'_>, i: usize) -> Result<f32, Box<dyn std::error::
 /// the place it held before the removal, one row lower, farther than its
 /// new place needs (KDE: 2 rows, where its new place needs 1); removing row
 /// 1 chooses the old row 2, in view at both places, and nothing scrolls.
-/// Where the application names its own chosen row, nothing is chosen and
-/// nothing scrolls. A disabled list does the same as an enabled one
-/// (KA1-10).
+/// Removing row 5 where row 6 is enabled chooses the old row 6 and scrolls
+/// 12 to show the place it held, where its new place is in view (K275 (7):
+/// KDE scrolls 1 row). Where the application names its own chosen row,
+/// nothing is chosen and nothing scrolls. A disabled list does the same as
+/// an enabled one (KA1-10).
 #[test]
 fn removing_the_current_row_scrolls_its_successor_into_view() -> TestResult {
     let r = kde_dark(Direction::Ltr);
@@ -1593,18 +1595,19 @@ fn removing_the_current_row_scrolls_its_successor_into_view() -> TestResult {
     let keys: Vec<u32> = (0..12).collect();
     let without = |gone: u32| -> Vec<u32> { keys.iter().copied().filter(|k| *k != gone).collect() };
     let high = Length::Fixed(160.0);
-    for (gone, renamed, enabled, want) in [
-        (5, None, true, Some(6_usize)),
-        (1, None, true, Some(1)),
-        (5, Some(0), true, None),
-        (5, None, false, Some(6)),
-        (1, None, false, Some(1)),
+    for (gone, off, renamed, enabled, want) in [
+        (5, &[6][..], None, true, Some(6_usize)),
+        (1, &[6], None, true, Some(1)),
+        (5, &[6], Some(0), true, None),
+        (5, &[6], None, false, Some(6)),
+        (1, &[6], None, false, Some(1)),
+        (5, &[], None, true, Some(5)),
     ] {
-        let what = format!("row {gone}, named {renamed:?}, enabled {enabled}");
+        let what = format!("row {gone}, off {off:?}, named {renamed:?}, enabled {enabled}");
         let chosen: Chosen = Rc::default();
         let current = usize::try_from(gone)?;
         let list = |keys: &[u32], selected| -> Mapped<El<'static>> {
-            let list = keyed_list(&r, (keys, &[6], true), selected, &chosen)?;
+            let list = keyed_list(&r, (keys, off, true), selected, &chosen)?;
             Ok(list.height(high).enabled(enabled).into())
         };
         let mut window = Window::new(list(&keys, Some(current))?, SIZE)?;
@@ -1623,8 +1626,13 @@ fn removing_the_current_row_scrolls_its_successor_into_view() -> TestResult {
             && let Some(row) = want
         {
             let new = needed_for(&window, row)?;
-            assert!(new > 0.0, "{what}: row 6 partly out of view");
-            assert!(needed > new, "{what}: {needed} past {new}");
+            if off.is_empty() {
+                assert_eq!(needed, 12.0, "{what}");
+                assert!(new <= 0.0, "{what}: row 5 in view at its new place");
+            } else {
+                assert!(new > 0.0, "{what}: row 6 partly out of view");
+                assert!(needed > new, "{what}: {needed} past {new}");
+            }
         }
     }
     Ok(())

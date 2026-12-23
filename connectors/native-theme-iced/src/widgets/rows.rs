@@ -1449,8 +1449,8 @@ where
                 }
                 if Some(next) != from {
                     // A side bar's key chooses and selects the row it
-                    // reaches (K278); one that stays leaves the row as it
-                    // is, as a list's (K271).
+                    // reaches (K278); one that cannot move leaves the row
+                    // as it is (KA1-23).
                     state.deselected = None;
                 }
                 state.current.set(next);
@@ -1477,7 +1477,10 @@ where
             let row = rows.children().nth(next)?.bounds();
             Some(was.unwrap_or_else(|| span_of(rows.bounds(), row)))
         });
-        if let Some(rows) = content(layout) {
+        // The spans of the frame drawn last, laid out anew before a redraw.
+        if let Event::Window(window::Event::RedrawRequested(_)) = event
+            && let Some(rows) = content(layout)
+        {
             let spans = rows.children().take(self.count);
             (state.current).lay(spans.map(|row| span_of(rows.bounds(), row.bounds())));
         }
