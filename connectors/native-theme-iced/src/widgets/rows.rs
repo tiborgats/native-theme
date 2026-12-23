@@ -239,10 +239,11 @@ pub(crate) struct Current {
     tabbed: bool,
 }
 
-/// How far, in logical pixels, a second press may lie from the first for
-/// a double click: Qt's `mouseDoubleClickDistance`, 5 (probe Q6, KQ-6.6:
-/// 4 and 5 px to the right a double click, 6 to 20 none; moves across x
-/// alone were run). Not a value the theme states: applied wherever it
+/// How far, in logical pixels along each axis, a second press may lie from
+/// the first for a double click: Qt's `mouseDoubleClickDistance`, 5 (probe
+/// Q6, KQ-6.6: 4 and 5 px to the right a double click, 6 to 20 none; probe
+/// Q10, KQ-10.5, KQ-10.6: per axis, in logical pixels at scale 2). Not a
+/// value the theme states: applied wherever it
 /// states the double-click interval, of the presets by kde-breeze alone
 /// (limits.md, "Every theme that states the double-click interval").
 const DOUBLE_CLICK_DISTANCE: f32 = 5.0;
@@ -259,6 +260,8 @@ struct Press {
     /// The first frame after it, which the connector counts from (iced's
     /// mouse events carry no time); none until that frame.
     at: Option<Instant>,
+    /// Whether no press came after it ([`Current::pressed_elsewhere`]).
+    alone: bool,
 }
 
 /// A press a second one makes a double click with
@@ -272,11 +275,15 @@ pub(crate) struct Candidate {
 
 impl Candidate {
     /// Whether a press with the pointer at `point`, in the window, lies
-    /// within [`DOUBLE_CLICK_DISTANCE`] of this one (KQ-6.6), where both
-    /// places are known.
+    /// within [`DOUBLE_CLICK_DISTANCE`] of this one along each axis
+    /// (KQ-6.6; probe Q10, KQ-10.5: 4 right and 4 down a double click, 6
+    /// down none), where both places are known.
     pub(crate) fn near(&self, point: Option<Point>) -> bool {
         match (self.point, point) {
-            (Some(first), Some(second)) => first.distance(second) <= DOUBLE_CLICK_DISTANCE,
+            (Some(first), Some(second)) => {
+                (second.x - first.x).abs() <= DOUBLE_CLICK_DISTANCE
+                    && (second.y - first.y).abs() <= DOUBLE_CLICK_DISTANCE
+            }
             _ => true,
         }
     }
@@ -284,7 +291,8 @@ impl Candidate {
     /// Whether a press at `place` by `button`, [`Self::near`] this one,
     /// makes a double click with it: on the same row (a table's: cell) by
     /// the same button (KQ-6.3: on another row never one, though Qt sends a
-    /// `MouseButtonDblClick`).
+    /// `MouseButtonDblClick`; probe Q10, KQ-10.1: left, right, left never
+    /// one, each press a press on the row).
     pub(crate) fn takes(&self, place: (usize, usize), button: Option<mouse::Button>) -> bool {
         self.place == place && self.button == button
     }
@@ -387,7 +395,7 @@ impl Current {
     /// while no frame has been drawn from the interval's end on. None where
     /// the theme states no interval.
     pub(crate) fn double_candidate(&self, interval: Option<Duration>) -> Option<Candidate> {
-        let press = self.pressed?;
+        let press = self.pressed.filter(|press| press.alone)?;
         let within = match (press.at, self.frame) {
             (Some(at), Some(frame)) => frame < at.checked_add(interval?)?,
             _ => interval.is_some(),
@@ -421,6 +429,7 @@ impl Current {
             button,
             point,
             at: None,
+            alone: true,
         });
         self.tabbed = false;
     }
@@ -432,6 +441,16 @@ impl Current {
     pub(crate) fn double_clicked(&mut self) {
         self.pressed = None;
         self.unwait();
+    }
+
+    /// A press on no enabled row, in the view or out of it: the next press
+    /// makes no double click with the last on a row, as no press does with
+    /// one before another press between (probe Q10, KQ-10.1); a wait the
+    /// last started runs on.
+    pub(crate) fn pressed_elsewhere(&mut self) {
+        if let Some(press) = &mut self.pressed {
+            press.alone = false;
+        }
     }
 
     /// Ends the wait [`Self::press`] started, where one runs, with no row
@@ -1704,6 +1723,8 @@ where
                 .current
                 .press((row, 0), press_button(event), point, timed);
             shell.request_redraw();
+        } else if is_press(event) {
+            state.current.pressed_elsewhere();
         }
         let side_bar = self.look.keys == Keys::SideBar;
         if side_bar && let Some(row) = pressed {
@@ -1864,7 +1885,6 @@ where
                 let mut reveal = Reveal {
                     top,
                     bottom,
-                    to_top: self.look.keys == Keys::SideBar,
                     done: false,
                 };
                 self.area

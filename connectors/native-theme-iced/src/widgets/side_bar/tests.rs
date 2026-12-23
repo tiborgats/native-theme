@@ -359,8 +359,10 @@ fn a_press_chooses_and_keys_move_the_selection() -> TestResult {
 /// and as KDE's page list's (kde-more.md K300; probe Q1, KQ-1.4): it
 /// chooses the row and gives the side bar the focus at the press, its
 /// release changing nothing, and goes on to what is round the side bar;
-/// under the rows a press of any of the three gives the focus and keeps the
-/// chosen row.
+/// under the rows and on the frame's column beside them, which are no item
+/// (probe Q10, KQ-10.2), a press of any of the three gives the focus and
+/// changes nothing else: the chosen row stays chosen and current, so Down
+/// chooses the next (KQ-10.3).
 #[test]
 fn the_right_and_middle_buttons_press_as_a_lists() -> TestResult {
     let r = kde();
@@ -377,22 +379,42 @@ fn the_right_and_middle_buttons_press_as_a_lists() -> TestResult {
         assert_eq!(*chosen.borrow(), vec![0], "{button:?}");
         assert_eq!(window.focused(), Some(widget::Id::new(ID)), "{button:?}");
     }
+    let down = crate::widgets::drop_down::tests::held_key(
+        keyboard::Key::Named(key::Named::ArrowDown),
+        None,
+        false,
+        keyboard::Modifiers::default(),
+    );
     for button in [
         mouse::Button::Left,
         mouse::Button::Right,
         mouse::Button::Middle,
     ] {
-        let (mut window, chosen) = three(&r, 1)?;
-        let (bar, nodes) = nodes(&window);
-        let last = nodes.last().ok_or("no row")?.bounds();
-        let under = Point::new(last.center_x(), last.y + last.height + 10.0);
-        assert!(under.y < bar.y + bar.height, "room under the rows");
-        let pressed = Event::Mouse(mouse::Event::ButtonPressed(button));
-        let _ = send(&mut window, pressed, at(under));
-        let released = Event::Mouse(mouse::Event::ButtonReleased(button));
-        let _ = send(&mut window, released, at(under));
-        assert!(chosen.borrow().is_empty(), "{button:?}: under the rows");
-        assert_eq!(window.focused(), Some(widget::Id::new(ID)), "{button:?}");
+        for place in ["under the rows", "on the frame's column"] {
+            let what = format!("{button:?}, {place}");
+            let (mut window, chosen) = three(&r, 1)?;
+            let (bar, nodes) = nodes(&window);
+            let last = nodes.last().ok_or("no row")?.bounds();
+            let first = nodes.first().ok_or("no row")?.bounds();
+            let point = if place == "under the rows" {
+                Point::new(last.center_x(), last.y + last.height + 10.0)
+            } else {
+                Point::new(bar.x + bar.width - 0.5, first.center_y())
+            };
+            assert!(bar.contains(point), "{what}: in the side bar");
+            assert!(
+                !nodes.iter().any(|row| row.bounds().contains(point)),
+                "{what}: on no row"
+            );
+            let pressed = Event::Mouse(mouse::Event::ButtonPressed(button));
+            let _ = send(&mut window, pressed, at(point));
+            let released = Event::Mouse(mouse::Event::ButtonReleased(button));
+            let _ = send(&mut window, released, at(point));
+            assert!(chosen.borrow().is_empty(), "{what}");
+            assert_eq!(window.focused(), Some(widget::Id::new(ID)), "{what}");
+            assert!(send(&mut window, down.clone(), mouse::Cursor::Unavailable));
+            assert_eq!(*chosen.borrow(), vec![2], "{what}: Down from row 1");
+        }
     }
     Ok(())
 }

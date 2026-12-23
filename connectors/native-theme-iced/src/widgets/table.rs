@@ -2152,6 +2152,8 @@ where
             let point = cursor.position();
             (state.current).press((row, column), press_button(event), point, timed);
             shell.request_redraw();
+        } else if is_press(event) {
+            state.current.pressed_elsewhere();
         }
         let held = state.focus.field && state.focus.window && !shell.is_event_captured();
         let step = if held {
@@ -2254,7 +2256,6 @@ where
                 let mut reveal = Reveal {
                     top,
                     bottom,
-                    to_top: false,
                     done: false,
                 };
                 self.area

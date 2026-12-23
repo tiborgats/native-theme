@@ -1150,14 +1150,12 @@ where
 
 /// Scrolls the first scroll area it meets so that the span from `top` to
 /// `bottom` of its content is in view, by the least, a span taller than the
-/// view at its bottom; where `to_top` says so, a span taller than the view
-/// at its top instead (probe Q6, KQ-6.7, KQ-6.8: KDE's page list scrolls a
-/// row taller than its view to the row's top; a list's, a table's and a
-/// combo box's popup's not read).
+/// view at its top, from above, from below and where it covers the view
+/// (probe Q10, KQ-10.4: KDE's list, table and combo box's popup, per item
+/// and per pixel; probe Q6, KQ-6.7, KQ-6.8: its page list).
 pub(crate) struct Reveal {
     pub(crate) top: f32,
     pub(crate) bottom: f32,
-    pub(crate) to_top: bool,
     pub(crate) done: bool,
 }
 
@@ -1183,12 +1181,7 @@ impl Operation for Reveal {
         let to = if self.top < translation.y {
             Some(self.top)
         } else if self.bottom > translation.y + bounds.height {
-            let bottom = self.bottom - bounds.height;
-            Some(if self.to_top {
-                bottom.min(self.top)
-            } else {
-                bottom
-            })
+            Some((self.bottom - bounds.height).min(self.top))
         } else {
             None
         };
@@ -1407,7 +1400,6 @@ where
         let mut reveal = Reveal {
             top,
             bottom: top + self.height,
-            to_top: false,
             done: false,
         };
         self.element

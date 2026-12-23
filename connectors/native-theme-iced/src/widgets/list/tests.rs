@@ -6,7 +6,9 @@ use iced_core::layout::Layout;
 use iced_core::text::LineHeight;
 use iced_core::time::{Duration, Instant};
 use iced_core::window::RedrawRequest;
-use iced_core::{Color, Element, Event, Pixels, Point, Rectangle, Size, Theme, keyboard, mouse};
+use iced_core::{
+    Color, Element, Event, Pixels, Point, Rectangle, Size, Theme, Vector, keyboard, mouse,
+};
 use native_theme::{ListRule, MotionPreference, Preset, ThemeContext};
 
 use super::*;
@@ -2885,15 +2887,22 @@ fn six_and_a_half(r: &ResolvedTheme) -> Result<Length, Box<dyn std::error::Error
 /// the row's top, which is in view where any of it is in a view at the
 /// rows' top, as the view is scrolled now.
 fn click_row(window: &mut Window<'_>, i: usize) -> TestResult {
-    click_row_by(window, i, 0.0)
+    click_row_with(window, i, Vector::ZERO, mouse::Button::Left)
 }
 
-/// [`click_row`], `dx` logical pixels right of the row's middle.
-fn click_row_by(window: &mut Window<'_>, i: usize, dx: f32) -> TestResult {
+/// [`click_row`] by `button`, moved by `by` logical pixels from the row's
+/// middle at its top.
+fn click_row_with(
+    window: &mut Window<'_>,
+    i: usize,
+    by: Vector,
+    button: mouse::Button,
+) -> TestResult {
     let row = nodes(window).1.get(i).ok_or("no row")?.bounds();
-    let point = Point::new(row.center_x() + dx, row.y - scrolled_y(window)? + 1.0);
-    let _ = send(window, press(), at(point));
-    let release = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
+    let point = Point::new(row.center_x(), row.y - scrolled_y(window)? + 1.0) + by;
+    let press = Event::Mouse(mouse::Event::ButtonPressed(button));
+    let _ = send(window, press, at(point));
+    let release = Event::Mouse(mouse::Event::ButtonReleased(button));
     let _ = send(window, release, at(point));
     Ok(())
 }
@@ -3051,7 +3060,8 @@ fn a_press_shows_the_current_row_one_double_click_later() -> TestResult {
 /// Probe Q6: a second press on row 6, shown in part, makes a double click
 /// with the first where it comes less than the double-click interval after
 /// it (KQ-6.1: at the interval none) and within 5 logical pixels of it
-/// (KQ-6.6: 5 px a double click, 6 none); one that makes none chooses
+/// along each axis (KQ-6.6: 5 px a double click, 6 none; probe Q10,
+/// KQ-10.5: 4 right and 4 down one, 6 down none); one that makes none chooses
 /// nothing new and starts the wait anew from itself, at whose end the row
 /// is shown (KQ-6.2), and a double click sends nothing and shows nothing.
 /// A key that moves the current row during the wait ends it, and a second
@@ -3074,14 +3084,17 @@ fn a_second_press_is_a_double_click_within_the_interval_and_five_pixels() -> Tes
     };
     let start = Instant::now();
     // The second press: how long after the first press's frame, how far
-    // right of the first; whether it makes a double click.
-    for (after, dx, doubles) in [
-        (double - tick, 0.0, true),
-        (double, 0.0, false),
-        (tick, 5.0, true),
-        (tick, 6.0, false),
+    // right and down of the first; whether it makes a double click.
+    for (after, (dx, dy), doubles) in [
+        (double - tick, (0.0, 0.0), true),
+        (double, (0.0, 0.0), false),
+        (tick, (5.0, 0.0), true),
+        (tick, (6.0, 0.0), false),
+        (tick, (4.0, 4.0), true),
+        (tick, (0.0, 5.0), true),
+        (tick, (0.0, 6.0), false),
     ] {
-        let what = format!("{after:?} later, {dx} px right");
+        let what = format!("{after:?} later, {dx} px right, {dy} down");
         chosen.borrow_mut().clear();
         let mut window = Window::new(list(&keys, Some(6))?, SIZE)?;
         let _ = window.redraw_at(start);
@@ -3091,7 +3104,7 @@ fn a_second_press_is_a_double_click_within_the_interval_and_five_pixels() -> Tes
         let _ = window.redraw_at(start);
         let second = start + after;
         let _ = window.redraw_at(second);
-        click_row_by(&mut window, 6, dx)?;
+        click_row_with(&mut window, 6, Vector::new(dx, dy), mouse::Button::Left)?;
         let _ = window.redraw_at(second);
         assert!(chosen.borrow().is_empty(), "{what}: nothing sent");
         let _ = window.redraw_at(second + wait - tick);
@@ -3125,6 +3138,125 @@ fn a_second_press_is_a_double_click_within_the_interval_and_five_pixels() -> Tes
     }
     assert!(send(&mut window, down, mouse::Cursor::Unavailable));
     assert_eq!(*chosen.borrow(), vec![6, 5, 6], "row 5 current: Down to 6");
+    Ok(())
+}
+
+/// Probe Q10, KQ-10.4: a row taller than the view is shown with its top
+/// at the view's top, by a key from above (Down from row 3 to row 4, 300
+/// high in a view 6.5 rows high), from below (Up from row 5) and where it
+/// covers the view (Down from row 3 again, the view scrolled into row 4).
+#[test]
+fn a_row_taller_than_the_view_is_shown_from_its_top() -> TestResult {
+    let r = kde();
+    let high = six_and_a_half(&r)?;
+    let rows = || -> Vec<ListRow<'static, (), iced::Renderer>> {
+        (0..8)
+            .map(|i| {
+                let label = iced_widget::container(label("Row"));
+                let label: El<'static> = if i == 4 { label.height(300.0) } else { label }.into();
+                ListRow::new(label)
+            })
+            .collect()
+    };
+    let key = |named| key_event(keyboard::Key::Named(named), None, false);
+    let row_top = |window: &Window<'_>| -> Result<f32, Box<dyn std::error::Error>> {
+        let (_, rows) = nodes(window);
+        let first = rows.first().ok_or("no row")?.bounds().y;
+        Ok(rows.get(4).ok_or("no row")?.bounds().y - first)
+    };
+    for (from, named, scrolled) in [
+        (3, key::Named::ArrowDown, None),
+        (5, key::Named::ArrowUp, None),
+        (3, key::Named::ArrowDown, Some(30.0)),
+    ] {
+        let (mut window, _) = list_of(&r, rows(), Some(from), high)?;
+        window.focus(ID);
+        let top = row_top(&window)?;
+        let start = match scrolled {
+            Some(into) => top + into,
+            None if from > 4 => needed_for(&window, from)?,
+            None => 0.0,
+        };
+        window.operate(&mut ScrollTo(start));
+        assert_eq!(scrolled_y(&window)?, start, "from row {from}: set up");
+        assert!(send(&mut window, key(named), mouse::Cursor::Unavailable));
+        assert_eq!(
+            scrolled_y(&window)?,
+            top,
+            "from row {from}, scrolled {start}: the row's top at the view's"
+        );
+    }
+    Ok(())
+}
+
+/// Probe Q10, KQ-10.1: left, right, left (and left, middle, left) at one
+/// point on row 6, shown in part, each 100 ms after the last, well within
+/// the interval, make no double click: each press is a press on the row
+/// and starts the wait anew, and the row is shown a wait after the third.
+/// A left press on the scroll bar between, which moves nothing, makes none
+/// either: no press may come between.
+#[test]
+fn a_press_between_makes_no_double_click() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let ms = r.timings.double_click_ms.ok_or("no interval")?;
+    let wait = wait_of(Duration::from_millis(u64::from(ms)));
+    let tick = Duration::from_millis(1);
+    let gap = Duration::from_millis(100);
+    let high = six_and_a_half(&r)?;
+    let keys: Vec<u32> = (0..12).collect();
+    let chosen: Chosen = Rc::default();
+    let start = Instant::now();
+    // The press between: by another button on the row, or on the bar.
+    for between in [
+        Some(mouse::Button::Right),
+        Some(mouse::Button::Middle),
+        None,
+    ] {
+        chosen.borrow_mut().clear();
+        let list = keyed_list(&r, (&keys, &[], true), Some(6), &chosen)?;
+        let mut window = Window::new(list.height(high).into(), SIZE)?;
+        let _ = window.redraw_at(start);
+        let needed = needed_for(&window, 6)?;
+        assert!(needed > 0.0, "row 6 shown in part");
+        let mut when = start;
+        for (i, by) in [
+            Some(mouse::Button::Left),
+            between,
+            Some(mouse::Button::Left),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            when += gap;
+            let _ = window.redraw_at(when);
+            match by {
+                Some(button) => click_row_with(&mut window, 6, Vector::ZERO, button)?,
+                None => {
+                    // The handle's middle column, near its top (as in
+                    // `a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not`).
+                    let (bounds, _) = nodes(&window);
+                    let point = Point::new(bounds.x + bounds.width - 10.0, bounds.y + 20.0);
+                    let moved = Event::Mouse(mouse::Event::CursorMoved { position: point });
+                    let _ = send(&mut window, moved, at(point));
+                    assert!(send(&mut window, press(), at(point)), "the bar takes it");
+                    let release = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
+                    let _ = send(&mut window, release, at(point));
+                    assert_eq!(scrolled_y(&window)?, 0.0, "press {i}: on the bar");
+                }
+            }
+            let _ = window.redraw_at(when);
+        }
+        let at = when;
+        assert!(chosen.borrow().is_empty(), "{between:?}: nothing sent");
+        let _ = window.redraw_at(at + wait - tick);
+        assert_eq!(scrolled_y(&window)?, 0.0, "{between:?}: before the end");
+        let _ = window.redraw_at(at + wait);
+        assert_eq!(
+            scrolled_y(&window)?,
+            needed,
+            "{between:?}: shown a wait after the third press"
+        );
+    }
     Ok(())
 }
 
