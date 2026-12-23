@@ -934,15 +934,15 @@ fn negative_device_positions_are_qt_s() -> TestResult {
     Ok(())
 }
 
-/// The bounds that end a drawing: a cubic piece within a tenth of the half width (a corner of
-/// radius 0.04 under a pen of 1.001; 0.06 is drawn), and a 26.6 coordinate past 2^40, reached
-/// where the clip itself lies past 2^34 pixels (the 1024-pixel margin stops a path far from its
-/// clip first).
+/// The bounds that end a drawing: a 26.6 coordinate past 2^40, reached where the clip itself
+/// lies past 2^34 pixels (the 1024-pixel margin stops a path far from its clip first). A cubic
+/// piece within a tenth of the half width (a corner of radius 0.04 under a pen of 1.001) is
+/// offset as the third part's section 1 offsets it, no bound.
 #[test]
 fn the_bounds_a_drawing_stops_at() -> TestResult {
     let corner = |r: f64| QtPath::rounded_rect([2.0, 2.0, 10.0, 10.0], [r, r]).ok_or("path");
     let pen = |path: &QtPath| qt_wide_pen_path(path, 1.0, [0.0; 2], 1.001, QtPenJoin::Bevel, CLIP);
-    assert!(pen(&corner(0.04)?).is_none(), "a piece too small to offset");
+    assert!(pen(&corner(0.04)?).is_some(), "a tiny corner is offset");
     assert!(pen(&corner(0.06)?).is_some());
     let square = polygon(&[[1.0, 1.0], [3.0, 1.0], [3.0, 3.0], [1.0, 3.0]]);
     let far = |power: u32| {
@@ -1087,6 +1087,22 @@ fn a_box_with_a_radius_per_corner() -> TestResult {
         "the right side's pen, 80 to 82 at scale 2"
     );
     assert!(covers(&pen, 79, 30, 0), "inside the pen");
+    let thin = QtPath::rounded_box(
+        [0.0, 0.0, 0.0, 10.0],
+        [[1e-10, 2.0], [0.0; 2], [0.0; 2], [0.0; 2]],
+        QtBoxPath::TopClockwise,
+    )
+    .ok_or("a box of no width")?;
+    let point = |e: Option<&QtPathElement>| match e {
+        Some(&(QtPathElement::MoveTo(p) | QtPathElement::LineTo(p))) => Some(p),
+        Some(&QtPathElement::CubicTo(_, _, p)) => Some(p),
+        None => None,
+    };
+    assert_eq!(
+        point(thin.elements().first()),
+        point(thin.elements().last()),
+        "a radius the fitting cuts to 0 across squares its corner: the box stays closed"
+    );
     Ok(())
 }
 
@@ -1184,6 +1200,15 @@ fn a_box_s_orders_fill_alike() -> TestResult {
     };
     assert_eq!(lines(&pill(QtBoxPath::TopClockwise).ok_or("pill")?), 4);
     assert_eq!(lines(&pill(QtBoxPath::LeftClockwise).ok_or("pill")?), 2);
+    // Down the left side 0.5005 + 4.4995 is 5 and 9.4995 − 4.4995 a rounding above it: the
+    // order from the left side is closed, its end its start.
+    let rounding_apart = QtPath::rounded_box(
+        [0.5005, 0.5005, 16.0, 8.999],
+        [[4.4995; 2]; 4],
+        QtBoxPath::LeftClockwise,
+    )
+    .ok_or("rounding apart")?;
+    assert!(close(&rounding_apart));
     Ok(())
 }
 

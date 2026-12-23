@@ -169,6 +169,7 @@ mod patch;
 mod platform;
 mod preset;
 mod presets;
+mod qt_clip;
 mod qt_path;
 mod qt_pen;
 mod qt_rect;
@@ -325,6 +326,7 @@ pub use patch::{
     SwitchPatch, SwitchRule, TabPatch, TabRule, ToolbarPatch, ToolbarRule, TooltipPatch,
 };
 pub use preset::{Preset, Theme};
+pub use qt_clip::QtClip;
 pub use qt_path::{
     QtBoxPath, QtFillRule, QtPath, QtPathCoverage, QtPathElement, QtPenJoin, qt_clip_coverage,
     qt_clip_rect, qt_fill_path, qt_wide_pen_path,
@@ -334,7 +336,8 @@ pub use qt_pen::{
     qt_thin_pen_box, qt_thin_pen_line, qt_thin_pen_path,
 };
 pub use qt_rect::{
-    DevicePixels, QtAliasedRect, QtFillEdges, QtPen, qt_aliased_rect, qt_fill_rect, qt_wide_line,
+    DevicePixels, QtAliasedRect, QtFillEdges, QtPen, QtRectCall, qt_aliased_rect, qt_fill_rect,
+    qt_wide_line,
 };
 pub use query::{
     ButtonKind, ButtonQuery, ButtonShape, ButtonVariant, Contrast, ControlSize, Direction,

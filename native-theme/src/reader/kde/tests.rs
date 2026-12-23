@@ -497,10 +497,11 @@ fn the_session_type_tells_where_a_submenu_opens() {
     }
 }
 
-/// Probes Q10 and Q12 (K543, K545): `QT_DBL_CLICK_DIST` sets Qt's double-click distance under
-/// Plasma, read as Qt reads it, a whole number with an optional sign and spaces about it, in
-/// logical pixels; not set states nothing (the preset's 5); a value Qt does not take states
-/// nothing and is reported, as is one past Qt's whole numbers or not Unicode.
+/// Probes Q10, Q12 and Q13 (K543, K545, K561): `QT_DBL_CLICK_DIST` sets Qt's double-click
+/// distance under Plasma, read as Qt reads it, a C integer literal (hexadecimal after `0x`, octal
+/// after a leading 0) with an optional sign and spaces about it, in logical pixels; not set states
+/// nothing (the preset's 5); a value Qt does not take (not a number in its base, or outside an
+/// `i32`) states nothing and is reported, as is one not Unicode.
 #[test]
 fn qt_s_double_click_distance_variable_is_read() {
     use std::ffi::OsStr;
@@ -520,6 +521,16 @@ fn qt_s_double_click_distance_variable_is_read() {
         (Some("-3"), Some(-3.0)),
         (Some("2147483647"), Some(2_147_483_647.0)),
         (Some("-2147483648"), Some(-2_147_483_648.0)),
+        (Some("07"), Some(7.0)),
+        (Some("0000000000005"), Some(5.0)),
+        (Some("0000000000007"), Some(7.0)),
+        (Some("-0"), Some(0.0)),
+        (Some("010"), Some(8.0)),
+        (Some("0010"), Some(8.0)),
+        (Some("-010"), Some(-8.0)),
+        (Some("0x7"), Some(7.0)),
+        (Some("0x10"), Some(16.0)),
+        (Some("0X1f"), Some(31.0)),
     ] {
         assert_eq!(
             qt_double_click_distance(value.map(OsStr::new)),
@@ -533,23 +544,33 @@ fn qt_s_double_click_distance_variable_is_read() {
             format!("$QT_DBL_CLICK_DIST {value:?} {why}; the double-click distance is not read"),
         ))
     };
-    for value in ["5.5", "abc", "7.5", "7abc", "", " ", "+", "-", "+-5", "5 5"] {
+    let not_a_number = [
+        "5.5", "abc", "7.5", "7abc", "", " ", "+", "-", "+-5", "5 5", "08", "0x", "0xg", "0x-5",
+    ];
+    for value in not_a_number {
         assert_eq!(
             qt_double_click_distance(Some(OsStr::new(value))),
             reported(
                 OsStr::new(value),
-                "is not a whole number, which Qt does not take: the double-click distance stays \
-                 Qt's 5 (K545)"
+                "is not a whole number in its base, which Qt does not take: the double-click \
+                 distance stays Qt's 5 (K545, K561)"
             ),
             "{value:?}"
         );
     }
-    for value in ["2147483648", "-2147483649"] {
+    let outside = [
+        "2147483648",
+        "-2147483649",
+        "0x80000000",
+        "99999999999999999999999999999999999999999",
+    ];
+    for value in outside {
         assert_eq!(
             qt_double_click_distance(Some(OsStr::new(value))),
             reported(
                 OsStr::new(value),
-                "is past -2147483648 to 2147483647, a distance whose effect was not measured"
+                "is outside -2147483648 to 2147483647, which Qt does not take: the double-click \
+                 distance stays Qt's 5 (K561)"
             ),
             "{value:?}"
         );
