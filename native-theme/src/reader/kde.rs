@@ -1249,9 +1249,11 @@ const BREEZERC_SOURCE: &str = "breezerc";
 /// `AnimationsDuration` is read only where `kdeglobals` holds no `[KDE]
 /// AnimationDurationFactor`: with the key Breeze's animations take 100 ms
 /// times the factor whatever `AnimationsDuration` states (KQ-5.11, measured
-/// with the factor 0.5 and 1). `AnimationSteps` changes nothing visible
-/// (KQ-5.10) and is not read. A value the reader does not read as written is
-/// reported ([`style_flag`], [`style_ms`]).
+/// with the factor 0.5 and 1). `AnimationSteps` is not read: it changed
+/// nothing on a tab's hover fade (KQ-5.10), which Breeze does not digitize
+/// (kde-more.md K49), and it was not measured on a digitized control, whose
+/// 10 steps K49 cites to it (limits.md's class M row). A value the reader does
+/// not read as written is reported ([`style_flag`], [`style_ms`]).
 pub(crate) fn breeze_style(breezerc: &Ini, kdeglobals: &Ini, overrides: &mut SystemOverrides) {
     let factor_stated = kdeglobals.get("KDE", "AnimationDurationFactor").is_some();
     let (enabled, enabled_report) = style_flag(breezerc, "AnimationsEnabled");

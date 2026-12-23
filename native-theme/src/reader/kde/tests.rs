@@ -2214,7 +2214,8 @@ fn breeze_settings(
 /// Probe Q5 (KQ-5.1, KQ-5.7): `breezerc`'s `[Style]` `AnimationsEnabled`, `AnimationsDuration`,
 /// `ProgressBarAnimated` and `ProgressBarBusyStepDuration`, as written, each `None` where absent;
 /// `AnimationsDuration` not where kdeglobals states `[KDE] AnimationDurationFactor` in any form
-/// (KQ-5.11); `AnimationSteps` not read (KQ-5.10).
+/// (KQ-5.11); `AnimationSteps` not read (not measured on a digitized control; KQ-5.10 read a
+/// tab's fade, which Breeze does not digitize).
 #[test]
 fn breezerc_s_animations_and_busy_bar_are_read() {
     let all = "[Style]\nAnimationsEnabled=false\nAnimationsDuration=400\nAnimationSteps=5\n\

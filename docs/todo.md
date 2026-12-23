@@ -5751,6 +5751,63 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       was not read. Crate: native-theme; size S; checked: G2 (`run10-pre/out_g2_summary.txt`, `rb` rows);
       Run: probe H4's frame replay on a radio button's ring at the readings' columns, the coverage of each
       pass; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: Qt's artificial bold at another weight) reader/kde.rs,
+      `with_named_face`: KQ-2.6 read weight 700 over a face of 400 (Regular) and of 300 (Light), and the
+      italic field over an upright face; the reader reports any weight of 700 or more over a lighter face,
+      and oblique over an upright one, by the design ruling's rule, those KQ-2.6 did not read marked not
+      measured. Whether Qt emboldens weight 900 over a Bold face, 800 over a Regular one or 700 over a
+      Medium one, and slants an upright face for oblique, was not read. Crate: native-theme; size S;
+      checked: KQ-2.6 (`kde-measure/batch/q2-rows.md`), the test
+      `an_unmeasured_artificial_bold_or_slant_is_marked`; Run: KQ-2.6's probe at those weights and faces and
+      with the oblique field; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: breezerc's `AnimationSteps` is not read) reader/kde.rs,
+      `breeze_style`; presets/kde.rs, `ANIMATION_STEPS`: kde-more.md K49 cites the controls' 10 steps to
+      breeze.kcfg's `AnimationSteps` and `digitize`, and the preset states `Timing::Steps(10)` on every
+      digitized fade. KQ-5.10 measured the key at 5, 10 and 20 on a tab's hover fade alone, which Breeze
+      does not digitize (K49), and saw no change; on a digitized control it was not measured, so under
+      `AnimationSteps=5` the model may state 10 steps where Breeze shows 5 (the strict review of core round
+      28, M1). Crate: native-theme; size S; checked: KQ-5.10 (`kde-measure/batch/q5-rows.md`); Run:
+      KQ-5.10's probe on a check box's fade, a button's and a field's at `AnimationSteps` 5, 10 and 20; if
+      the steps follow the key, the reader reads it (a whole number above 0, reported otherwise) into the
+      steps of `CONTROL_TRANSITION`'s uses, the tab bar's two left linear; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: A factor key written empty or not a number drops
+      `AnimationsDuration`) reader/kde.rs, `breeze_style`: the reader takes kdeglobals' `[KDE]
+      AnimationDurationFactor` as stated wherever the key is there, in any form (KQ-5.11 measured 0.5 and
+      1), so a key written empty or not a number drops breezerc's `AnimationsDuration` and Breeze's
+      animations take 100 ms; what Breeze does then was not read. Crate: native-theme; size S; checked:
+      KQ-5.11, the test `breezerc_s_animations_and_busy_bar_are_read` (the factor "fast"); Run: KQ-5.11's
+      probe with `AnimationDurationFactor=` and `=fast` beside `AnimationsDuration=400`; release in the
+      sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: A breezerc duration of 0 or below is reported and not read)
+      reader/kde.rs, `style_ms`: `AnimationsDuration` and `ProgressBarBusyStepDuration` of 0 or below state
+      nothing and are reported (Q5 measured 50 to 1600); what Breeze does with them was not read. Crate:
+      native-theme; size S; checked: the test `breezerc_s_values_not_read_as_written_are_reported`; Run:
+      Q5's fade and busy-bar probes at 0 and -100; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: `AnimationsDuration` is laid on every one of Breeze's own
+      animations) presets/kde.rs, `breeze_ms`: KQ-5.9 measured `AnimationsDuration` on a tab's hover fade
+      alone; the preset lays it on all of Breeze's own animations (`motion_tokens.fast`, the controls'
+      fades, the tabs' two). Crate: native-theme; size S; checked: KQ-5.9, the test
+      `breeze_s_animations_follow_breezerc_and_the_factor`; Run: Q5's fade probe on a check box's and a
+      button's fade at `AnimationsDuration` 50 and 400; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: breezerc in the system folders and `kdedefaults` is cascaded
+      as kwinrc) kde/mod.rs, `read_breezerc`: the reader cascades breezerc as KConfig cascades kwinrc
+      (`XDG_CONFIG_DIRS`, `kdedefaults/breezerc`) and the watcher watches both; Q5 read the user's file
+      alone (KQ-5.1). Crate: native-theme; size S; checked: KQ-5.1; Run: Q5's probes with the keys in a
+      system folder's breezerc and in `kdedefaults/breezerc` alone; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: `ProgressBarAnimated=false` with a factor stands the stripes
+      still) presets/kde.rs, the busy bar's period: KQ-5.4 measured `ProgressBarAnimated=false` alone and
+      KQ-5.6, KQ-5.7 the factor and `AnimationsEnabled` alone; the preset gives the period 0 under
+      `ProgressBarAnimated=false` whatever the factor, which was not read. Crate: native-theme; size S;
+      checked: the test `the_busy_bar_s_period_follows_breezerc`; Run: Q5's busy-bar probe with
+      `ProgressBarAnimated=false` and the factors 0 and 0.5; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: Qt Quick's controls under breezerc) presets/kde.rs, the busy
+      bar's period and Kirigami's animations: the model has one busy bar, whose period follows breezerc's
+      `ProgressBarBusyStepDuration` and `ProgressBarAnimated`, and lays Kirigami's animations under the
+      factor alone, not under `AnimationsEnabled` or `AnimationsDuration`. Q5 read Qt Widgets alone:
+      whether Qt Quick's busy bar (qqc2-desktop-style) reads the two busy keys, and whether
+      `AnimationsEnabled=false` reaches Qt Quick's controls, was not read. Crate: native-theme; size S;
+      checked: KQ-5.2, KQ-5.4, KQ-5.6; Run: Q5's probes on a Qt Quick `ProgressBar` with `indeterminate:
+      true` and on a Kirigami control's fade; release in the sorting: 0.8.3.
 ### Limits: Comments of the readers, watchers and icon code
 
 - [ ] [measure 0.8.4] (limits L230) macos.rs, colours: A pattern colour cannot be converted. Whether any
