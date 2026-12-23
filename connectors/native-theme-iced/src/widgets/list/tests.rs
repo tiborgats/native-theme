@@ -1513,13 +1513,17 @@ fn needed_for(window: &Window<'_>, i: usize) -> Result<f32, Box<dyn std::error::
     Ok(row.y + row.height - (view.y + view.height))
 }
 
-/// K277 (M5): in a list 160 high (6.5 rows in view), removing the chosen
-/// row 5 where row 6 is disabled chooses the old row 7, now row 6, and
-/// scrolls just so far that it is wholly in view; removing row 1 chooses
-/// the old row 2, already in view, and nothing scrolls. Where the
-/// application names its own chosen row, nothing is chosen and nothing
-/// scrolls; nor in a disabled list (not measured), where the row after the
-/// removed one is made current alone.
+/// K277 (M5), the ruling's Addendum 2: in a list 160 high (6.5 rows in
+/// view), removing the chosen row 5 where row 6 is disabled chooses the old
+/// row 7, now row 6, and scrolls just so far that it is wholly in view at
+/// the place it held before the removal, one row lower, farther than its
+/// new place needs (KDE: 2 rows, where its new place needs 1); removing row
+/// 1 chooses the old row 2, in view at both places, and nothing scrolls.
+/// Where the application names its own chosen row, nothing is chosen and
+/// nothing scrolls; nor in a disabled list (not measured), where the row
+/// after the removed one is made current alone: enabled again and given
+/// the focus, the list rings it where it is wholly in view, and Space
+/// chooses it.
 #[test]
 fn removing_the_current_row_scrolls_its_successor_into_view() -> TestResult {
     let r = kde_dark(Direction::Ltr);
@@ -1527,11 +1531,12 @@ fn removing_the_current_row_scrolls_its_successor_into_view() -> TestResult {
     let keys: Vec<u32> = (0..12).collect();
     let without = |gone: u32| -> Vec<u32> { keys.iter().copied().filter(|k| *k != gone).collect() };
     let high = Length::Fixed(160.0);
-    for (gone, renamed, enabled, want) in [
-        (5, None, true, Some(6)),
-        (1, None, true, Some(1)),
-        (5, Some(0), true, None),
-        (5, None, false, None),
+    for (gone, renamed, enabled, want, made) in [
+        (5, None, true, Some(6_usize), 6),
+        (1, None, true, Some(1), 1),
+        (5, Some(0), true, None, 0),
+        (5, None, false, None, 6),
+        (1, None, false, None, 1),
     ] {
         let what = format!("row {gone}, named {renamed:?}, enabled {enabled}");
         let chosen: Chosen = Rc::default();
@@ -1543,16 +1548,33 @@ fn removing_the_current_row_scrolls_its_successor_into_view() -> TestResult {
         let mut window = Window::new(list(&keys, Some(current))?, SIZE)?;
         tab_in(&mut window);
         let _ = window.redraw_at(now());
+        // The successor's place before the removal: one row lower.
+        let needed = match want {
+            Some(row) => needed_for(&window, row.saturating_add(1))?.max(0.0),
+            None => 0.0,
+        };
         window.rebuild(list(&without(gone), renamed)?);
         let _ = window.redraw_at(now());
         assert_eq!(chosen.borrow().first().copied(), want, "{what}");
-        let needed = match want {
-            Some(row) => needed_for(&window, row)?.max(0.0),
-            None => 0.0,
-        };
         assert_eq!(scrolled_y(&window)?, needed, "{what}");
-        if gone == 5 && want.is_some() {
-            assert!(needed > 0.0, "{what}: row 6 partly out of view");
+        if gone == 5
+            && let Some(row) = want
+        {
+            let new = needed_for(&window, row)?;
+            assert!(new > 0.0, "{what}: row 6 partly out of view");
+            assert!(needed > new, "{what}: {needed} past {new}");
+        }
+        if !enabled {
+            let again = keyed_list(&r, (&without(gone), &[6], true), None, &chosen)?;
+            window.rebuild(again.height(high).into());
+            tab_in(&mut window);
+            if needed_for(&window, made)? <= 0.0 {
+                assert!(ringed_row(&mut window, made)?, "{what}: row {made} current");
+            }
+            assert!(chosen.borrow().is_empty(), "{what}: nothing chosen");
+            let space = key_event(keyboard::Key::Named(key::Named::Space), Some(" "), false);
+            let _ = send(&mut window, space, mouse::Cursor::Unavailable);
+            assert_eq!(*chosen.borrow(), vec![made], "{what}: Space");
         }
     }
     Ok(())

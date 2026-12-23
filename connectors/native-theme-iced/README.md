@@ -427,9 +427,11 @@ let controls: Column<'_, Message> = column![
   `ListRow::key` (a table's `Table::row_keys`) the current row moves with
   its row where rows are added or removed before it, stays where they are
   added or removed after it, and where its own row is removed the first
-  row not disabled after it, else the new last row, is made current and
-  chosen (in a disabled view made current alone, neither chosen nor
-  scrolled; that and several rows removed at once not measured); where
+  row not disabled after it, else the new last row, is made current,
+  chosen and scrolled just so far that it is wholly in view at the place it
+  held before the removal (in a disabled view made current alone, neither
+  chosen nor scrolled; that and several rows removed at once not
+  measured); where
   none of the rows is kept none is current until a key (K273, K275,
   K277); without a key for every row, or with two rows of one key, it
   keeps its number (see Limits);

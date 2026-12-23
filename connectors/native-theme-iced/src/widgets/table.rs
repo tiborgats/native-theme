@@ -869,8 +869,10 @@ where
     /// they are added or removed after it (kde-more.md K275 (7)). Where the
     /// current cell's own row is gone and other rows are kept, the first row
     /// not disabled after it, else, where no row follows, the new last row,
-    /// is made current, in the same column, scrolled into view and, where
-    /// the application names no chosen row, chosen (K275 (7), K277; where
+    /// is made current, in the same column, and, where the application
+    /// names no chosen row, chosen and scrolled just so far that it is
+    /// wholly in view at the place it held before the removal (K275 (7),
+    /// K277 (M5); where
     /// every row after it is disabled, the nearest before it, not measured;
     /// several rows removed at once not measured); in a disabled table it
     /// is made current alone, neither chosen nor scrolled into view (not
@@ -1914,17 +1916,18 @@ where
             // The first column where a cell is next made current (T1).
             state.column = 0;
         }
-        if let Some(row) = state.current.take_chosen() {
+        if let Some((row, was)) = state.current.take_chosen() {
             // The row made current in place of a removed one is chosen and
-            // shown (K275 (7), K277), where the application names no chosen
-            // row, no cell is pressed and the table is enabled (a disabled
-            // one not measured).
+            // shown at the place it held before the removal (K275 (7), K277
+            // (M5), the ruling's Addendum 2), where the application names
+            // no chosen row, no cell is pressed and the table is enabled (a
+            // disabled one not measured).
             if self.shared.enabled
                 && pressed_cell.is_none()
                 && !self.selected.is_some_and(|chosen| rows.enabled(chosen))
             {
                 shell.publish((self.on_select)(row));
-                reveal = Some(row);
+                reveal = Some((row, was));
             }
         }
         if let Some((row, column)) = pressed_cell {
@@ -1949,7 +1952,7 @@ where
                 }
                 state.current.set(row);
                 state.column = column;
-                reveal = Some(row);
+                reveal = Some((row, None));
             }
             Step::Toggle => {
                 let current = self.current(state).map(|(row, _)| row);
@@ -1989,11 +1992,17 @@ where
             shell.request_redraw();
         }
         state.over = over;
-        let span = reveal.and_then(|next| {
+        // Where a row's place before a change of the rows is not known, its
+        // place now.
+        let span = reveal.and_then(|(next, was)| {
             let rows = body(layout)?;
             let row = rows.children().nth(next)?.bounds();
-            Some(span_of(rows.bounds(), row))
+            Some(was.unwrap_or_else(|| span_of(rows.bounds(), row)))
         });
+        if let Some(rows) = body(layout) {
+            let spans = rows.children().take(self.count);
+            (state.current).lay(spans.map(|row| span_of(rows.bounds(), row.bounds())));
+        }
         if let (Some((top, bottom)), Some(child), Some(area)) =
             (span, tree.children.get_mut(count), layout.children().last())
         {

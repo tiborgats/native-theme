@@ -172,8 +172,9 @@ enum Found {
     Kept(Option<usize>),
     /// Its row removed while other rows were kept: the first kept row not
     /// disabled of those that followed it, else the nearest of those that
-    /// came before it; none where there is none.
-    Removed(Option<usize>),
+    /// came before it, at its new number and its number before; none where
+    /// there is none.
+    Removed(Option<(usize, usize)>),
     /// None of the rows was kept.
     Replaced,
 }
@@ -215,8 +216,11 @@ pub(crate) struct Current {
     /// The rows' keys the last [`Self::follow`] saw, where it saw keys.
     keys: Option<Vec<u64>>,
     /// The row made current where the current row was removed, which the
-    /// view is still to choose.
-    chosen: Option<usize>,
+    /// view is still to choose, and its number before the removal.
+    chosen: Option<(usize, usize)>,
+    /// Each row's span from the rows' top, as the view last laid out rows
+    /// with keys ([`Self::lay`]).
+    spans: Vec<(f32, f32)>,
 }
 
 impl Current {
@@ -239,9 +243,13 @@ impl Current {
         if !old.iter().any(|key| places.contains_key(key)) {
             return Found::Replaced;
         }
-        let kept = |key: &u64| places.get(key).copied().filter(|at| rows.enabled(*at));
-        let mut after = old.iter().skip(row.saturating_add(1));
-        let mut before = old.iter().take(row).rev();
+        let kept = |(was, key): (usize, &u64)| {
+            (places.get(key).copied())
+                .filter(|at| rows.enabled(*at))
+                .map(|at| (at, was))
+        };
+        let mut after = old.iter().enumerate().skip(row.saturating_add(1));
+        let mut before = old.iter().enumerate().take(row).rev();
         Found::Removed(after.find_map(kept).or_else(|| before.find_map(kept)))
     }
 
@@ -261,7 +269,8 @@ impl Current {
     ) -> Option<usize> {
         let chosen = selected.filter(|row| rows.enabled(*row));
         let kept = match self.found(rows) {
-            Found::Kept(row) | Found::Removed(row) => row,
+            Found::Kept(row) => row,
+            Found::Removed(row) => row.map(|(at, _)| at),
             Found::Replaced => None,
         };
         let lost = self.row.is_some() && kept.is_none();
@@ -281,9 +290,23 @@ impl Current {
     }
 
     /// The row made current where the current row was removed, which the
-    /// view is to choose, taken: once.
-    pub(crate) fn take_chosen(&mut self) -> Option<usize> {
-        self.chosen.take()
+    /// view is to choose, taken: once; with its span from the rows' top at
+    /// the place it held before the removal, which the view scrolls into
+    /// view (kde-more.md K277 (M5), the ruling's Addendum 2), where the view
+    /// laid it out there.
+    pub(crate) fn take_chosen(&mut self) -> Option<(usize, Option<(f32, f32)>)> {
+        let (row, was) = self.chosen.take()?;
+        Some((row, self.spans.get(was).copied()))
+    }
+
+    /// The rows' spans from their top as the view lays them out now, kept
+    /// where the rows have keys, for [`Self::take_chosen`] after a change
+    /// of the rows.
+    pub(crate) fn lay(&mut self, spans: impl Iterator<Item = (f32, f32)>) {
+        if self.keys.is_some() {
+            self.spans.clear();
+            self.spans.extend(spans);
+        }
     }
 
     /// The current row after an event, the one at `selected` chosen among
@@ -304,10 +327,10 @@ impl Current {
                 }
                 self.row = row;
             }
-            Found::Removed(row) => {
-                self.row = row;
-                self.bare = row.is_none();
-                self.chosen = row.filter(|row| rows.enabled(*row));
+            Found::Removed(found) => {
+                self.row = found.map(|(at, _)| at);
+                self.bare = found.is_none();
+                self.chosen = found.filter(|(at, _)| rows.enabled(*at));
             }
             Found::Replaced => {
                 self.row = None;
@@ -593,8 +616,9 @@ impl<'a, Message, Renderer> ListRow<'a, Message, Renderer> {
     /// removed after it (kde-more.md K275 (7)). Where the current row's own
     /// row is gone and other rows are kept, the first row not disabled
     /// after it, else, where no row follows, the new last row, is made
-    /// current, scrolled into view and, where the application names no
-    /// chosen row, chosen (K275 (7), K277; where every row after it is
+    /// current and, where the application names no chosen row, chosen and
+    /// scrolled just so far that it is wholly in view at the place it held
+    /// before the removal (K275 (7), K277 (M5); where every row after it is
     /// disabled, the nearest before it, not measured; several rows removed
     /// at once not measured); in a disabled list it is made current alone,
     /// neither chosen nor scrolled into view (not measured: K275 and K277
@@ -1283,17 +1307,18 @@ where
             // whose number is the new rows'.
             let rows = self.rows();
             (state.current).follow(self.selected, rows, &state.focus, (empty_press, activated));
-            if let Some(row) = state.current.take_chosen() {
+            if let Some((row, was)) = state.current.take_chosen() {
                 // The row made current in place of a removed one is chosen
-                // and shown (K275 (7), K277), where the application names
-                // no chosen row, no row is pressed and the list is enabled
-                // (a disabled one not measured).
+                // and shown at the place it held before the removal (K275
+                // (7), K277 (M5), the ruling's Addendum 2), where the
+                // application names no chosen row, no row is pressed and
+                // the list is enabled (a disabled one not measured).
                 if self.enabled
                     && pressed.is_none()
                     && !self.selected.is_some_and(|chosen| rows.enabled(chosen))
                 {
                     shell.publish((self.on_select)(row));
-                    reveal = Some(row);
+                    reveal = Some((row, was));
                 }
             }
         }
@@ -1390,7 +1415,7 @@ where
                     state.deselected = None;
                 }
                 state.current.set(next);
-                reveal = Some(next);
+                reveal = Some((next, None));
             }
             if moved != Move::Pass {
                 shell.capture_event();
@@ -1406,11 +1431,17 @@ where
             let shown = (focus.field && focus.window, over);
             self.look.frame.frame(&mut state.fades, shown, *now, shell);
         }
-        let span = reveal.and_then(|next| {
+        // Where a row's place before a change of the rows is not known, its
+        // place now.
+        let span = reveal.and_then(|(next, was)| {
             let rows = content(layout)?;
             let row = rows.children().nth(next)?.bounds();
-            Some(span_of(rows.bounds(), row))
+            Some(was.unwrap_or_else(|| span_of(rows.bounds(), row)))
         });
+        if let Some(rows) = content(layout) {
+            let spans = rows.children().take(self.count);
+            (state.current).lay(spans.map(|row| span_of(rows.bounds(), row.bounds())));
+        }
         if let (Some((top, bottom)), Some(child), Some(area)) =
             (span, tree.children.first_mut(), layout.children().next())
         {
