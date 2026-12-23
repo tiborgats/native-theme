@@ -1258,21 +1258,25 @@ fn a_tab_s_label_stands_8_from_its_sides_at_rest_and_selected() -> TestResult {
 /// plain one's frame is that less 2, drawn 1 inside it, which the field states by its line, its
 /// padding round the label's line and its least height, and by its margin of 1 on every side
 /// (K250: the visible frame the widget less 1 at each side); an editable one's frame is the whole
-/// widget, `edit_height`.
+/// widget, `edit_height`. K314 (KA2-11, measured 2026-12-23 at 9 to 14 pt, plain and editable): an
+/// item's icon counts as the font's height does, max(ceil(height) + 2, 20, icon + 2) + 12; a 16 px
+/// icon, KDE's default, changes nothing, a 22 px one gives 36, 36, 36, 36, 36, 39, 40 at 9, 10,
+/// 10.5, 11, 12, 13.5 and 14 pt, the content the taller of the line and the icon
+/// (`ComboBoxWidget::height_for`, `ComboBoxWidget::edit_height_for`).
 #[test]
 fn a_combo_box_grows_with_the_font_as_k254() -> TestResult {
     let readings = [
-        (7.0, 13.0, 32.0),
-        (8.0, 15.0, 32.0),
-        (9.0, 17.0, 32.0),
-        (10.0, 18.0, 32.0),
-        (10.5, 20.0, 34.0),
-        (11.0, 21.0, 35.0),
-        (12.0, 22.0, 36.0),
-        (13.5, 25.0, 39.0),
-        (14.0, 26.0, 40.0),
+        (7.0, 13.0, 32.0, None),
+        (8.0, 15.0, 32.0, None),
+        (9.0, 17.0, 32.0, Some(36.0)),
+        (10.0, 18.0, 32.0, Some(36.0)),
+        (10.5, 20.0, 34.0, Some(36.0)),
+        (11.0, 21.0, 35.0, Some(36.0)),
+        (12.0, 22.0, 36.0, Some(36.0)),
+        (13.5, 25.0, 39.0, Some(39.0)),
+        (14.0, 26.0, 40.0, Some(40.0)),
     ];
-    for (points, text_line, high) in readings {
+    for (points, text_line, high, with_22) in readings {
         let theme = ui_at_points(points);
         let combo_box = &theme.combo_box;
         let line = combo_box.label(WidgetState::NONE).line_height;
@@ -1294,6 +1298,21 @@ fn a_combo_box_grows_with_the_font_as_k254() -> TestResult {
             Some(high),
             "{points} pt: the editable frame"
         );
+        let none = WidgetState::NONE;
+        assert_eq!(combo_box.height_for(none, line), high, "{points} pt");
+        assert_eq!(combo_box.edit_height_for(line), Some(high), "{points} pt");
+        if let Some(with_22) = with_22 {
+            let (plain_16, edit_16) = (
+                combo_box.height_for(none, line.max(16.0)),
+                combo_box.edit_height_for(line.max(16.0)),
+            );
+            assert_eq!((plain_16, edit_16), (high, Some(high)), "{points} pt, 16");
+            let (plain_22, edit_22) = (
+                combo_box.height_for(none, line.max(22.0)),
+                combo_box.edit_height_for(line.max(22.0)),
+            );
+            assert_eq!((plain_22, edit_22), (with_22, Some(with_22)), "{points} pt");
+        }
         // The field's margin is not an editable box's: its frame is the whole widget, as high
         // and, for the same text, as wide as a plain box with its margin (K250: the text + 38).
         let room = combo_box.text_end_room.ok_or("no room after the text")?;
