@@ -5530,6 +5530,23 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       not tried: the title laid unsnapped, which by those sources the renderer rounds as the connector's
       baseline does; release in the sorting: closed when iced's renderer places glyphs off the device
       rows. Entered as the row's own `[toolkit]`.
+- [ ] [error 0.8.3] (limits, 2026-12-23: Below scale 1 a dialog's panel lies at its logical place and size)
+      native-theme-iced src/widgets/dialog.rs, the panel: Below scale 1 a dialog's panel lies at its logical
+      place and size, not as KDE lays a window. KDE's dialog is a window of its own: by rule WIN its device box
+      starts at r(s × X) and is r(s × L) device pixels wide and high, the window's logical size r(r(s L) / s),
+      the panel at Math.round((parent − dialog) / 2), its fill from ceil(s (x + 1)), ceil(s (y + 1)) (K269
+      (3), P21f's 48 cases). The drop-down's list is laid by WIN (`scale::on_window`). Crate: iced; size M;
+      checked: the ruling on scales below 1, part 2, sections 1 and 3 (WIN for overlays: build); K269 (3);
+      release in the sorting: 0.8.3.
+- [ ] [toolkit] (limits, 2026-12-23: Below scale 1 a menu's panel lies where `iced_aw` lays it)
+      native-theme-iced src/widgets/menu.rs, the panel: `[toolkit]`: Below scale 1 a menu's panel lies where
+      `iced_aw` lays it, not as KDE lays a window. KDE's menu is a window of its own, laid by rule WIN (r(s ×
+      X), r(s × L)); `iced_aw` 0.14.1 lays the menu and fills its panel itself (its style's
+      `menu_background`) at the logical place, unsnapped; the connector paints the panel's shadow and the
+      rows only. Crate: iced; size -; checked: the ruling on scales below 1, part 2, section 3 (the kit's own
+      popovers: the layout's U row); tried: laying the shadow by WIN (`scale::on_window`), which parts it
+      from the panel `iced_aw` fills; release in the sorting: closed when `iced_aw` lays its menus on device
+      pixels or the connector draws the menu's panel itself. Entered as the row's own `[toolkit]`.
 ### Limits: connectors/native-theme-iced/README.md and the connector's contract
 
 - [ ] [error 0.8.3] (limits L117) iced README, Limits: iced has no popover and no status bar. The connector

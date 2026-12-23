@@ -153,6 +153,28 @@ pub(crate) fn on_span(bounds: Rectangle, scale: f32) -> Rectangle {
     }
 }
 
+/// `bounds` as KDE lays a window of its own at `scale` below 1, a popup's
+/// or a dialog's (rule WIN, the ruling on scales below 1, part 2, section
+/// 1; K132-cont: 150 wide is 113 device pixels at 0.75, 151 high 91 at 0.6
+/// and 76 at 0.5): from the device pixel r(s × x) on, r(s × width) device
+/// pixels wide, the same along y, r(v) = floor(v + 0.5), s the stated
+/// decimal ([`device_scale`]). A window is not scrolled. `bounds` itself
+/// at 1 and above, or where the scale is not finite and above 0.
+pub(crate) fn on_window(bounds: Rectangle, scale: f32) -> Rectangle {
+    if !(scale.is_finite() && scale > 0.0 && scale < 1.0) {
+        return bounds;
+    }
+    let s = device_scale(scale);
+    let device = |v: f32| (s * f64::from(v) + 0.5).floor();
+    let logical = |v: f64| (v / s) as f32;
+    Rectangle {
+        x: logical(device(bounds.x)),
+        y: logical(device(bounds.y)),
+        width: logical(device(bounds.width)),
+        height: logical(device(bounds.height)),
+    }
+}
+
 /// A widget's device span along one axis at `scale` below 1, as KDE lays a
 /// child widget there (rule CHILD, the ruling on scales below 1, part 2,
 /// sections 1 and 4; probe P21f, 768 of 768 readings): from the device

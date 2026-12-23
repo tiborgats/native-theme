@@ -2383,3 +2383,47 @@ fn a_room_narrower_than_the_padding_is_reported_where_no_column_is_known() -> Te
     }
     Ok(())
 }
+
+/// Below scale 1 the open list's panel is a window of its own, laid by rule
+/// WIN: from the device pixel r(s × x), r(s × width) device pixels wide
+/// (K132-cont: 150 wide is 113 device pixels at 0.75), where a child's span
+/// would end one short at 0.75 from x 9 (r(s × x + s × width) = 119).
+#[test]
+fn below_one_the_lists_panel_is_laid_as_a_window() -> TestResult {
+    let r = kde();
+    let all = options(3);
+    let picked = Picked::default();
+    let element: El<'_> =
+        iced_widget::container(drop_down(&r, &all, None, &picked)?.width(Length::Fixed(150.0)))
+            .padding(9.0)
+            .into();
+    let mut window = Window::new(element, SIZE)?;
+    let at = drawn_field(&window, &r).ok_or("no field")?;
+    let _ = press(&mut window, at.center());
+    let (panel, _) = list(&mut window).ok_or("no list after a press")?;
+    assert_eq!((panel.x, panel.width), (9.0, 150.0));
+    let _ = shot(&mut window);
+    for (scale, wide) in [(0.75_f32, 113_u32), (0.6, 90), (0.5, 75)] {
+        let shot = crate::scale::with_scale(Some(scale), || {
+            drawn_at(&mut window, mouse::Cursor::Unavailable, scale)
+        });
+        let first = (scale * panel.x + 0.5).floor() as u32;
+        let row = (scale * (panel.y + panel.height - 5.0)) as u32;
+        let at = |x: u32| window.pixel(&shot, scale, x, row);
+        let line = at(first)
+            .map(|[r, g, b]| Color::from_rgb8(r, g, b))
+            .ok_or("no pixel")?;
+        let last = first + wide - 1;
+        assert!(
+            near(at(last), line, 1.0),
+            "at {scale}: the line on {first} and {last}"
+        );
+        for beside in [first - 1, first + 1, last - 1, last + 1] {
+            assert!(
+                !near(at(beside), line, 4.0),
+                "at {scale}: {beside} not the line"
+            );
+        }
+    }
+    Ok(())
+}

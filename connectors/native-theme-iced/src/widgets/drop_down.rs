@@ -1530,7 +1530,11 @@ where
             None => self.texts.len(),
         };
         let height = self.height * rows as f32 + pad.top + pad.bottom;
-        let panel = place(room, Size::new(width, height), bounds);
+        // A popup is a window of its own, what is in it laid in its size.
+        let panel = crate::scale::on_window(
+            place(room, Size::new(width, height), bounds),
+            crate::scale::current(),
+        );
         let inner = Size::new(
             (panel.width - pad.left - pad.right).max(0.0),
             (panel.height - pad.top - pad.bottom).max(0.0),

@@ -1363,7 +1363,12 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   under a theme whose highlight states no margin the row's rect; on a
   tab bar's last row KDE draws the current tab's outline and its base
   line, the connector neither; a dialog's title at 0.8 is not placed as
-  KDE places its ink. The line after a header's last section is the
+  KDE places its ink. A drop-down's open list, a window of its own in
+  KDE, starts on the physical pixel nearest its place and is as many
+  physical pixels wide and high as nearest its size, what is in it laid
+  in that box (K132-cont: 150 wide is 113 physical pixels at 0.75); a
+  dialog's panel lies at its logical place and size, not so, and a
+  menu's panel where `iced_aw` lays and fills it. The line after a header's last section is the
   header's empty rest's own, on its first column, at every scale. From
   right to left a header's sections, their titles and arrows, are drawn
   one column right of their mirrored place, as `QHeaderView` draws them,
