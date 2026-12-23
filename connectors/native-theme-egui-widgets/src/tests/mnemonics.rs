@@ -518,7 +518,8 @@ fn with_no_atlas_a_marked_label_is_stripped() -> TestResult {
 /// repository holds no Noto Sans, whose figures, K612's rows 22 and 23, the core's own tests
 /// check), from the integer part of the F's pen to that of its pen and advance (K669),
 /// antialiased: painted at its edges' fractions, spread over the rows it cuts (K612), in the
-/// title's text colour.
+/// title's text colour. It proves the wiring: [`qt_line`] takes the pen and the baseline as the
+/// code does, so a rule wrong in both would pass; K612's rows are the core's tests'.
 #[test]
 fn a_titles_line_is_qts() -> TestResult {
     for ppp in [1.0, 2.0] {
@@ -582,8 +583,9 @@ fn a_titles_line_from_right_to_left_lies_under_its_letter() -> TestResult {
 }
 
 /// The band the core gives a label `text` of `host` whose first character is marked: the face
-/// and size it is drawn in, Qt's baseline Noto Sans 10's fraction past the device row its glyphs
-/// stand on, the pen from the row's start and leading space (K638) to its first advance.
+/// and size it is drawn in, Qt's baseline the face's ascent below the top of the row the galley
+/// is laid at (K672, K673), the pen from the row's start and leading space (K638) to its first
+/// advance.
 fn qt_line(
     ctx: &egui::Context,
     text: &egui::epaint::TextShape,
@@ -593,15 +595,20 @@ fn qt_line(
     let row = text.galley.rows.first().ok_or("no row")?;
     let glyph = row.row.glyphs.first().ok_or("no glyph")?;
     let section = text.galley.job.sections.first().ok_or("no section")?;
-    let base = ((text.pos.y * ppp).round() + (row.pos.y + glyph.pos.y) * ppp).round() / ppp;
+    let font = &section.format.font_id;
+    let ascent = ctx
+        .fonts(|f| native_theme_egui::fonts::line_ascent(f.definitions(), font))
+        .ok_or("the core's ascent reaches egui's face")?;
+    let base = text.pos.y + row.pos.y + ascent;
     let start = (text.pos.x * ppp).round() / ppp + row.pos.x + section.leading_space;
     ctx.fonts(|f| {
         native_theme_egui::fonts::mnemonic_line(
             f.definitions(),
-            &section.format.font_id,
+            font,
+            glyph.chr,
             ppp,
             host,
-            base + 0.0469,
+            base,
             start..start + glyph.advance_width,
         )
     })
@@ -611,7 +618,8 @@ fn qt_line(
 /// K613, K668, K669: an entry's line with Alt held: the core's band for the face egui draws the
 /// entry in, painted solid on the device rows and columns whose centre it holds (one row at
 /// scale 1, two at scale 2, as K613's; its rel 21 of an entry 29 tall is Noto Sans', which the
-/// repository does not hold: the core's tests check it).
+/// repository does not hold: the core's tests check it). It proves the wiring, as
+/// [`a_titles_line_is_qts`] does.
 #[test]
 fn an_entrys_line_is_qts() -> TestResult {
     for ppp in [1.0, 2.0] {
@@ -790,16 +798,21 @@ fn an_entry_whose_mark_ends_it_is_cut_at_its_whole_pixel_rect() -> TestResult {
         let left = (text.pos.x * ppp).round() / ppp;
         let start = left + text.galley.rect.left();
         let pen = left + row.pos.x + section.leading_space + t.advance_width;
-        let base = ((text.pos.y * ppp).round() + (row.pos.y + o.pos.y) * ppp).round() / ppp;
+        let ascent = window
+            .ctx
+            .fonts(|f| native_theme_egui::fonts::line_ascent(f.definitions(), font))
+            .ok_or("the core's ascent reaches egui's face")?;
+        let base = text.pos.y + row.pos.y + ascent;
         let band = window
             .ctx
             .fonts(|f| {
                 native_theme_egui::fonts::mnemonic_line(
                     f.definitions(),
                     font,
+                    o.chr,
                     ppp,
                     MnemonicLineHost::MenuEntry,
-                    base + 0.0469,
+                    base,
                     pen..pen + o.advance_width,
                 )
             })
@@ -1040,6 +1053,45 @@ fn titles_sharing_a_letter_take_it_in_turn_across_closes_and_windows() -> TestRe
     Ok(())
 }
 
+/// A letter's place kept from a bar whose sharers this bar does not reach does not kill the
+/// letter: after Alt+F three times in a bar of `&File`, `&Format`, `&Favorites` (the place at the
+/// third), a window of the same application whose bar holds `&File` and `&Format` alone opens
+/// `&File` at Alt+F (the core answers the stale place `None`; asked again without it), then
+/// `&Format`.
+#[test]
+fn a_stale_place_of_a_letter_starts_its_turn_again() -> TestResult {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let three = TitleBar::new(
+        ctx.clone(),
+        vec![
+            ("&File", vec!["&New"]),
+            ("F&ormat", vec!["&Bold"]),
+            ("&Format", vec!["&Plain"]),
+            ("&Favorites", vec!["&Add"]),
+        ],
+    );
+    let _ = three.pass(Vec::new());
+    let _ = three.pass(Vec::new());
+    for want in ["&File", "&Format", "&Favorites"] {
+        let _ = three.step(typed('f', true, false));
+        assert_eq!(three.menus(), [want]);
+        let _ = three.step(key(egui::Key::Escape));
+    }
+    let two = TitleBar::new(
+        ctx,
+        vec![("&File", vec!["&New"]), ("&Format", vec!["&Plain"])],
+    );
+    two.salt.set(1);
+    let _ = two.pass(Vec::new());
+    let _ = two.pass(Vec::new());
+    for want in ["&File", "&Format"] {
+        let _ = two.step(typed('f', true, false));
+        assert_eq!(two.menus(), [want], "the second window");
+        let _ = two.step(key(egui::Key::Escape));
+    }
+    Ok(())
+}
+
 /// K653, K610 (6): Alt and an empty title's letter lights it as a click does, no menu, the focus
 /// where it was; Alt and it again leaves it lit; from a title lit so, or lit by a click, Alt and
 /// another title's letter opens that one's menu, its first entry active, as on a closed bar.
@@ -1128,9 +1180,10 @@ fn altgr_is_not_the_plain_letter() -> TestResult {
     Ok(())
 }
 
-/// K642: a key a submenu leaves unanswered does not reach the menu it opened from: in `&Recent`
-/// with `&Alpha` active, b (`&Beta` and `&Bravo` share it, the active entry not one of them,
-/// which core leaves unanswered) does nothing, though `&Bold` in the parent menu marks it; both
+/// K642: in `&Recent` with `&Alpha` active, b, which `&Beta` and `&Bravo` share and the active
+/// entry does not, steps them from the top, `&Beta` then `&Bravo`, triggering neither, though
+/// `&Bold` in the parent menu marks it too; and a key the submenu leaves unanswered does not
+/// reach the menu it opened from: o, which only the parent's `&Open` marks, does nothing. Both
 /// menus stay open.
 #[test]
 fn a_key_a_submenu_leaves_unanswered_does_not_reach_its_parent() -> TestResult {
@@ -1139,18 +1192,26 @@ fn a_key_a_submenu_leaves_unanswered_does_not_reach_its_parent() -> TestResult {
     let _ = window.step(typed('r', false, false));
     let _ = window.pass(Vec::new());
     assert_eq!(window.focused(), Some("&Alpha"));
-    let _ = window.pass(typed('b', false, false).1);
-    assert!(window.clicked().is_empty(), "b");
+    for want in ["&Beta", "&Bravo"] {
+        let _ = window.pass(typed('b', false, false).1);
+        assert!(window.clicked().is_empty(), "b");
+        let _ = window.pass(Vec::new());
+        let _ = window.pass(Vec::new());
+        assert_eq!(window.menus(), ["File", "Recent"]);
+        assert_eq!(window.focused(), Some(want));
+    }
+    let _ = window.pass(typed('o', false, false).1);
+    assert!(window.clicked().is_empty(), "o");
     let _ = window.pass(Vec::new());
     let _ = window.pass(Vec::new());
     assert_eq!(window.menus(), ["File", "Recent"]);
-    assert_eq!(window.focused(), Some("&Alpha"));
+    assert_eq!(window.focused(), Some("&Bravo"));
     Ok(())
 }
 
 /// K643: a context menu takes letters as a bar's menu does: p triggers `&Paste` and closes it,
 /// with Alt too; d steps `&Delete`, `&Duplicate`; Alt and the window's bar title's letter does
-/// nothing, the menu staying.
+/// nothing and is used up, the menu staying.
 #[test]
 fn a_context_menu_takes_letters() -> TestResult {
     let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
@@ -1158,6 +1219,7 @@ fn a_context_menu_takes_letters() -> TestResult {
     let shown = RefCell::new(Vec::new());
     let place = Cell::new(egui::Rect::NOTHING);
     let clock = Cell::new(0.0);
+    let left: RefCell<Vec<String>> = RefCell::new(Vec::new());
     let step = |modifiers: egui::Modifiers, events: Vec<egui::Event>| {
         clock.set(clock.get() + 0.25);
         let mut events = events;
@@ -1190,6 +1252,17 @@ fn a_context_menu_takes_letters() -> TestResult {
                     }
                 }
             });
+            // what of the pass's typing the menus left for the application
+            let typed = ui.input(|i| {
+                i.events
+                    .iter()
+                    .filter_map(|e| match e {
+                        egui::Event::Text(t) => Some(t.clone()),
+                        _ => None,
+                    })
+                    .collect()
+            });
+            left.replace(typed);
         })
     };
     let open = |step: &dyn Fn(egui::Modifiers, Vec<egui::Event>) -> egui::FullOutput| {
@@ -1238,6 +1311,11 @@ fn a_context_menu_takes_letters() -> TestResult {
     }
     let (modifiers, events) = typed('f', true, false);
     let _ = step(modifiers, events);
+    assert!(
+        left.borrow().is_empty(),
+        "Alt+F is used up, not handed on: {:?}",
+        left.borrow()
+    );
     let _ = step(egui::Modifiers::NONE, Vec::new());
     let _ = step(egui::Modifiers::NONE, Vec::new());
     assert!(!shown.borrow().is_empty(), "Alt+F: the context menu stays");

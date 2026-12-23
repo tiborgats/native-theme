@@ -18,13 +18,6 @@ use native_theme_egui::native_theme::fonts::{self, MnemonicAction, MnemonicItem,
 use super::current::Bar;
 use crate::text;
 
-/// How far below the whole pixel row Qt lays the glyphs on its baseline lies, in logical
-/// pixels, under Noto Sans 10: every baseline probe Q19 recorded ends in it (K639: a title
-/// 20.0469, a menu entry 23.0469, a check box 16.0469, a push button 22.0469; K671). Other
-/// faces and sizes end in other fractions (K671: Noto Sans 11 in .3125, Liberation Sans 10 in
-/// .0), which the model does not state: Noto Sans 10's is taken under every face.
-const QT_BASELINE_PAST_ROW: f32 = 0.0469;
-
 /// A label written with Qt's `&` marks.
 #[derive(Clone, Debug)]
 pub(super) struct Marked(egui::RichText);
@@ -161,9 +154,11 @@ impl Marked {
     /// Paints in `ui` the line under each character the label marks, under the text `galley`
     /// was painted as in `ui`'s layer since `first`, as KDE's Qt draws it under a label of
     /// `host`, in the text's colour: the band `native_theme_egui::fonts::mnemonic_line` gives
-    /// for the face and size of the marked character's section (K667 to K673), under Qt's
-    /// baseline, which lies [`QT_BASELINE_PAST_ROW`] past the device row the glyphs stand on
-    /// (K673), across the marked character's pen and advance; a split label drawn wider than the
+    /// for the face the marked character is drawn in (K640) and its section's size (K667 to
+    /// K673), under Qt's unrounded baseline, the label's face's ascent
+    /// (`native_theme_egui::fonts::line_ascent`) below the top of the row the galley is laid
+    /// at, whatever device row the glyphs stand on (K672, K673), across the marked character's
+    /// pen and advance; a split label drawn wider than the
     /// unsplit text it is laid out by (its mark kerns) cuts the band as Qt cuts it at the
     /// label's rect, its start plus that text's advance rounded up to a whole logical pixel
     /// (`QtMnemonicLine::cut_to_label`, K670), and keeps it whole where that cut was not
@@ -199,7 +194,6 @@ impl Marked {
         let ppp = ui.ctx().pixels_per_point();
         // the tessellator lays the galley at whole device pixels
         let left = (pos.x * ppp).round() / ppp;
-        let top = (pos.y * ppp).round();
         let shown = self.shown();
         // every piece is laid in the label's one format ([`Self::job`])
         let (Some(row), Some(section)) = (galley.rows.first(), galley.job.sections.first()) else {
@@ -239,6 +233,16 @@ impl Marked {
         // pixel (K670: `T&o` 14.1719 wide from 24 ends at 39)
         let start = left + galley.rect.left();
         let end = start + whole.ceil();
+        // Qt's baseline, unrounded: the line box's top, where the galley's row is laid (before
+        // the tessellator moves it to a whole device pixel, as Qt's glyphs move and its line
+        // does not), and the label's face's ascent below it (K672, K673)
+        let Some(ascent) = ui
+            .ctx()
+            .fonts(|f| native_theme_egui::fonts::line_ascent(f.definitions(), font))
+        else {
+            return;
+        };
+        let baseline = pos.y + row.pos.y + ascent;
         for range in fonts::qt_mnemonic_underlines(self.0.text()) {
             let (Some(from), Some(count)) = (
                 shown.get(..range.start).map(|s| s.chars().count()),
@@ -249,15 +253,15 @@ impl Marked {
             let Some(glyph) = row.row.glyphs.get(from) else {
                 continue;
             };
-            let baseline = (top + (row.pos.y + glyph.pos.y) * ppp).round() / ppp;
             let piece = pen_before(from)..pen_before(from.saturating_add(count));
             let line = ui.ctx().fonts(|f| {
                 native_theme_egui::fonts::mnemonic_line(
                     f.definitions(),
                     font,
+                    glyph.chr,
                     ppp,
                     host,
-                    baseline + QT_BASELINE_PAST_ROW,
+                    baseline,
                     piece,
                 )
             });
@@ -320,36 +324,74 @@ struct Kept {
     opted: bool,
 }
 
-/// The items each menu and each bar laid in a pass and in the one before, by the menu's or the
-/// bar's id.
+/// The items each menu and each bar of a viewport laid in a pass and in the one before, by the
+/// menu's or the bar's id, and which of them are bars.
 #[derive(Clone, Debug, Default)]
 struct Laid {
     pass: u64,
-    this: HashMap<Id, Vec<Kept>>,
-    last: HashMap<Id, Vec<Kept>>,
+    this: Pass,
+    last: Pass,
 }
 
-fn laid_key() -> Id {
-    Id::unique("native_theme_egui_widgets::menu::mnemonic::laid")
+/// What [`Laid`] keeps of one pass.
+#[derive(Clone, Debug, Default)]
+struct Pass {
+    items: HashMap<Id, Vec<Kept>>,
+    bars: Vec<Id>,
 }
 
-/// Records that the menu or the bar `holder` lays the item `id` in this pass, marking `mark`
-/// where its label opted in (`Some`), enabled or not, opening a menu that holds entries or not.
+/// Where [`Laid`] is kept: one per viewport, as egui counts passes per viewport
+/// (`Context::cumulative_pass_nr`).
+fn laid_key(ctx: &egui::Context) -> Id {
+    Id::unique((
+        "native_theme_egui_widgets::menu::mnemonic::laid",
+        ctx.viewport_id(),
+    ))
+}
+
+/// Records that the menu `holder` lays the item `id` in this pass, marking `mark` where its
+/// label opted in (`Some`), enabled or not, opening a menu that holds entries or not.
 pub(super) fn lay(
     ctx: &egui::Context,
     holder: Id,
     id: Id,
     mark: Option<Option<char>>,
+    shape: (bool, bool),
+) {
+    lay_in(ctx, holder, false, id, mark, shape);
+}
+
+/// [`lay`] for the bar `bar`'s title `id`.
+pub(super) fn lay_title(
+    ctx: &egui::Context,
+    bar: Id,
+    id: Id,
+    mark: Option<Option<char>>,
+    shape: (bool, bool),
+) {
+    lay_in(ctx, bar, true, id, mark, shape);
+}
+
+fn lay_in(
+    ctx: &egui::Context,
+    holder: Id,
+    is_bar: bool,
+    id: Id,
+    mark: Option<Option<char>>,
     (enabled, entries): (bool, bool),
 ) {
     let pass = ctx.cumulative_pass_nr();
+    let key = laid_key(ctx);
     ctx.data_mut(|d| {
-        let laid = d.get_temp_mut_or_default::<Laid>(laid_key());
+        let laid = d.get_temp_mut_or_default::<Laid>(key);
         if laid.pass != pass {
             laid.pass = pass;
             laid.last = std::mem::take(&mut laid.this);
         }
-        let items = laid.this.entry(holder).or_default();
+        if is_bar && !laid.this.bars.contains(&holder) {
+            laid.this.bars.push(holder);
+        }
+        let items = laid.this.items.entry(holder).or_default();
         if items.iter().any(|kept| kept.id == id) {
             return;
         }
@@ -361,12 +403,10 @@ pub(super) fn lay(
     });
 }
 
-/// The items every menu and bar laid in the last pass before this one that laid any.
-fn before(ctx: &egui::Context) -> HashMap<Id, Vec<Kept>> {
-    let pass = ctx.cumulative_pass_nr();
-    let laid = ctx
-        .data(|d| d.get_temp::<Laid>(laid_key()))
-        .unwrap_or_default();
+/// What every menu and bar of the viewport laid in the last pass before this one that laid any.
+fn before(ctx: &egui::Context) -> Pass {
+    let (pass, key) = (ctx.cumulative_pass_nr(), laid_key(ctx));
+    let laid = ctx.data(|d| d.get_temp::<Laid>(key)).unwrap_or_default();
     if laid.pass == pass {
         laid.last
     } else {
@@ -376,16 +416,30 @@ fn before(ctx: &egui::Context) -> HashMap<Id, Vec<Kept>> {
 
 /// The items `holder` laid in the pass before, where one of them opted in.
 fn laid_before(ctx: &egui::Context, holder: Id) -> Option<Vec<Kept>> {
-    let items = before(ctx).remove(&holder)?;
+    let items = before(ctx).items.remove(&holder)?;
     items.iter().any(|kept| kept.opted).then_some(items)
 }
 
-/// The titles of the bar whose menu is `menu`, as it laid them in the pass before; none where
-/// `menu` is no bar's.
+/// The titles an open menu `menu` hands Alt and a letter to, as their bar laid them in the pass
+/// before: the bar's whose title opened `menu`, else, for a context menu or a submenu, the
+/// viewport's bar's (K642, K643: Alt and a title's letter is used up there); none where the
+/// viewport lays no bar, or several and none opened `menu`.
 fn titles_of(ctx: &egui::Context, menu: Id) -> Vec<MnemonicItem> {
-    before(ctx)
-        .values()
-        .find(|titles| titles.iter().any(|kept| kept.id == menu))
+    let mut laid = before(ctx);
+    let owner = laid
+        .bars
+        .iter()
+        .find(|bar| {
+            laid.items
+                .get(bar)
+                .is_some_and(|titles| titles.iter().any(|kept| kept.id == menu))
+        })
+        .copied();
+    let bar = owner.or(match laid.bars.as_slice() {
+        [only] => Some(*only),
+        _ => None,
+    });
+    bar.and_then(|bar| laid.items.remove(&bar))
         .map(|titles| titles.iter().map(|kept| kept.item).collect())
         .unwrap_or_default()
 }
@@ -450,6 +504,9 @@ pub(super) fn bar_keys(ui: &egui::Ui, r: &ResolvedTheme, on: Bar) {
     if !keys(r) {
         return;
     }
+    let Some((key, ch)) = typed(ui) else {
+        return;
+    };
     let bar = on.id();
     let Some(titles) = laid_before(ui.ctx(), bar) else {
         return;
@@ -459,14 +516,21 @@ pub(super) fn bar_keys(ui: &egui::Ui, r: &ResolvedTheme, on: Bar) {
         // letter does nothing there; K643)
         return;
     }
-    let Some((key, ch)) = typed(ui) else {
-        return;
-    };
     let letter: String = ch.to_lowercase().collect();
     let kept = ui.data(|d| d.get_temp::<HashMap<String, usize>>(last_key()));
     let last = kept.and_then(|kept| kept.get(&letter).copied());
     let items: Vec<MnemonicItem> = titles.iter().map(|kept| kept.item).collect();
-    let (at, opens) = match fonts::mnemonic_on_closed_bar(&items, key, last) {
+    let mut answer = fonts::mnemonic_on_closed_bar(&items, key, last);
+    if answer.is_none() && last.is_some() {
+        // a place kept from a bar this one's sharers do not reach (another window's, or this
+        // bar before a title went), which the core answers `None`: dropped, asked again without
+        ui.data_mut(|d| {
+            d.get_temp_mut_or_default::<HashMap<String, usize>>(last_key())
+                .remove(&letter);
+        });
+        answer = fonts::mnemonic_on_closed_bar(&items, key, None);
+    }
+    let (at, opens) = match answer {
         Some(MnemonicAction::OpenTitle(at)) => (at, true),
         Some(MnemonicAction::LightTitle(at)) => (at, false),
         Some(MnemonicAction::Nothing) => return take(ui, ch),
@@ -532,19 +596,23 @@ pub(super) enum MenuMove {
     Activate(Id),
 }
 
-/// Where the row a mnemonic triggered or opened in a pass is kept.
-fn moved_key() -> Id {
-    Id::unique("native_theme_egui_widgets::menu::mnemonic::moved")
+/// Where the row a mnemonic triggered or opened in a pass is kept: one per viewport, as egui
+/// counts passes per viewport.
+fn moved_key(ctx: &egui::Context) -> Id {
+    Id::unique((
+        "native_theme_egui_widgets::menu::mnemonic::moved",
+        ctx.viewport_id(),
+    ))
 }
 
 /// Keeps that a mnemonic triggered or opened the row `row` in this pass.
 pub(super) fn set_moved(ctx: &egui::Context, row: Id) {
-    let pass = ctx.cumulative_pass_nr();
-    ctx.data_mut(|d| d.insert_temp(moved_key(), (pass, row)));
+    let (pass, key) = (ctx.cumulative_pass_nr(), moved_key(ctx));
+    ctx.data_mut(|d| d.insert_temp(key, (pass, row)));
 }
 
 /// Whether a mnemonic triggered or opened the row `row` in this pass.
 pub(super) fn moved(ctx: &egui::Context, row: Id) -> bool {
-    let pass = ctx.cumulative_pass_nr();
-    ctx.data(|d| d.get_temp::<(u64, Id)>(moved_key())) == Some((pass, row))
+    let (pass, key) = (ctx.cumulative_pass_nr(), moved_key(ctx));
+    ctx.data(|d| d.get_temp::<(u64, Id)>(key)) == Some((pass, row))
 }
