@@ -5553,14 +5553,14 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       0.2. Run: a probe of a `QCheckBox`'s and a `QLineEdit`'s text row at 0.75 to 0.5, which settles whether
       the row's height or the line's place is built. Crate: egui-widgets; size M; checked: K205, K417, the test
       `below_one_a_labels_focus_line_shows_where_its_row_is_the_controls_last`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (limits, 2026-12-23: Below scale 1 a line thinner than a device pixel round a rounded frame,
-      a circle or a path is egui's antialiased line at Qt's whole pass) native-theme-egui `pixels::thin_strokes`:
-      Qt's thin drawer lays such a line over two pixels across it, 255 − f and f of its whole pass; the plugin
-      hands epaint a curved line one device pixel wide at the whole pass, which epaint feathers by its own rule;
-      the straight sides of an antialiased frame too (K162), only an aliased straight line (rule PEN) is exact.
-      Run: core's passes (`qt_thin_pen_path`) on the logical path per device pixel, Qt's 8-bit composite where
-      the ground is known and opaque (round AB item 2, its rest). Crate: egui; size M; checked: K416, K440, the
-      ruling on G1's pen; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (limits, 2026-12-23: Below scale 1 a thin line along a path follows egui's flattening of its
+      curves, and an ellipse's and a Bézier curve's stay one device pixel at the whole pass) native-theme-egui
+      `pixels::qt_line`: the plugin lays Qt's thin drawer along the points egui flattened a path's curves to
+      (0.1 points; the frames on Qt's path, `pixels::rounded_box`, included), where Qt cuts each cubic itself;
+      an `EllipseShape`'s and a Bézier shape's thin line is one device pixel at the whole pass. Run: the
+      producers lay a thin frame's line from `pixels::box_path` themselves; the ellipse and the curve through
+      core's `QtPath::ellipse` and `cubic_to`. Crate: egui; size S; checked: the ruling on G1's pen, round AD
+      item 5 (60f039f89); release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (limits, 2026-12-23: A tab bar's base line under its tabs is not drawn) native-theme
       `presets/kde.rs` `tab`, the egui showcase's `tab_bar`: Breeze lays the bar's line (#c6c8c9 / #4c4e51) on
       the tabs' last row, open under the selected tab, first and aliased (K249, probe G1); `kde-breeze`'s

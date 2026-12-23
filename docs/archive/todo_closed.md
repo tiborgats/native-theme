@@ -5009,3 +5009,18 @@ platform (`native-theme/src/watch/`).
       `the_line_s_ascent_and_face_are_the_label_s_and_the_mark_s`, `a_titles_line_is_qts`,
       `an_entrys_line_is_qts`, `an_entry_whose_mark_ends_it_is_cut_at_its_whole_pixel_rect`; they prove the
       wiring under egui's own face (the repository holds no Noto Sans), the core's tests the figures.
+- [x] [error 0.8.3] (limits, 2026-12-23: Below scale 1 a line thinner than a device pixel round a rounded frame,
+      a circle or a path is egui's antialiased line at Qt's whole pass) native-theme-egui `pixels::thin_strokes`:
+      Qt's thin drawer lays such a line over two pixels across it, 255 − f and f of its whole pass; the plugin
+      hands epaint a curved line one device pixel wide at the whole pass, which epaint feathers by its own rule;
+      the straight sides of an antialiased frame too (K162), only an aliased straight line (rule PEN) is exact.
+      Run: core's passes (`qt_thin_pen_path`) on the logical path per device pixel, Qt's 8-bit composite where
+      the ground is known and opaque (round AB item 2, its rest). Crate: egui; size M; checked: K416, K440, the
+      ruling on G1's pen; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (egui round AD item 5, review AB S2):* 60f039f89 lays a rectangle's, a circle's and
+      a solid path's thin line as core's passes on the line's logical centre line in the viewport
+      (`pixels::qt_line`), each device pixel the line's colour at the passes' folded coverage, the core's way
+      over a ground the plugin does not know (`QtThinPen::coverage`); a line segment, aliased in Qt, stays one
+      device pixel at the whole pass. Tests `a_frame_s_thin_line_is_qt_s_passes_over_two_pixels` (K162's pass
+      181 at 0.8), `with_an_atlas_a_line_thinner_than_a_device_pixel_is_one_row`. What is left: limits.md's
+      class E row of a path's flattening and the ellipse's and Bézier's lines.
