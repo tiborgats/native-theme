@@ -104,6 +104,10 @@ pub fn units_per_em(face: &[u8], index: u32) -> Option<u16> {
 /// Two adjustments the shaper made to one glyph's advance come here as one sum, rounded once,
 /// where HarfBuzz rounds each: at most 1/64 px apart, and met in none of the measured texts.
 ///
+/// The text is taken as one item: Qt boxes a text item by item, and a text it splits into
+/// several (of more than one script, or holding a run of another direction) is
+/// [`qt_bounding_width_items`]'s, whose rule this is for one item.
+///
 /// `None` where the rule cannot be followed: a face that does not parse, whose table
 /// directory's tags do not rise strictly (FreeType and the reader here could find different
 /// tables in it), has no `glyf` and `loca` tables (an outline the measurement did not cover),
@@ -137,6 +141,44 @@ pub fn qt_bounding_width(
     glyphs: impl IntoIterator<Item = ShapedGlyph>,
 ) -> Option<u32> {
     TextWidthFace::new(face, index)?.qt_bounding_width(size_px, scale, glyphs)
+}
+
+/// The width of a shaped text KDE's Qt lays out as several items,
+/// `QFontMetrics::boundingRect(text).width()`, in whole pixels (K251, K323; M45, KA2-20).
+///
+/// Qt boxes a text item by item: each item's own width is [`qt_bounding_width`]'s rule on its
+/// glyphs alone, its pens counted from its start (the pen of its first glyph) and rounded up to
+/// a whole pixel from there, its right end less its left end, not rounded; the text's width is
+/// the greatest of each item's start plus its own width, rounded to a whole pixel, halves up
+/// (measured: Qt's float rect, `QFontMetricsF::boundingRect`, exactly that for 42 texts of
+/// Latin, Greek and Cyrillic in Noto Sans Regular, Bold and Italic at 12, 13 and 18 px, 378 of
+/// 378 at each of scales 1 and 1.25, from Qt's own pens and glyph boxes; "Echo Ελλάδα" is 77 px
+/// at 13 px where one item gives 76, and 67 in Italic at 12 px where one item gives 68). The
+/// greatest, not the last item's: in 10 of those widths an earlier item reaches further.
+///
+/// `items` are the text's items in visual order, each its glyphs as the shaper laid them out in
+/// the face at `index` in `face`, in visual order, in font units; `size_px` and `scale` as for
+/// [`qt_bounding_width`]. Where Qt split the measured texts: a new item where the script of the
+/// characters changes (Unicode's Script property), the characters of no script of their own
+/// (spaces, digits, punctuation; marks) joining the item before them and those at the text's
+/// start the item of its first character of a script; and U+200F an item of its own, the
+/// characters after it a new one (its own direction; U+200E, of the text's, splits nothing).
+/// Not measured: right-to-left text, and a text that falls back to another face for a character
+/// (each run of a face is an item of another face, which this does not take). An item of no
+/// glyph with an advance adds nothing; a text of none is `0` wide.
+///
+/// `None` where [`qt_bounding_width`] would refuse the face, the size, the `scale` or a glyph of
+/// any item; a sum beyond `i64` or a width beyond `u32`. This reads the face anew on each call: a
+/// caller measuring more than one text in a face keeps a [`TextWidthFace`] for it.
+#[must_use]
+pub fn qt_bounding_width_items<I: IntoIterator<Item = ShapedGlyph>>(
+    face: &[u8],
+    index: u32,
+    size_px: f32,
+    scale: f32,
+    items: impl IntoIterator<Item = I>,
+) -> Option<u32> {
+    TextWidthFace::new(face, index)?.qt_bounding_width_items(size_px, scale, items)
 }
 
 /// The natural width KDE's Qt gives a shaped text, `QFontMetrics::size(Qt::TextShowMnemonic,
@@ -503,7 +545,43 @@ impl<D: AsRef<[u8]>> TextWidthFace<D> {
         scale: f32,
         glyphs: impl IntoIterator<Item = ShapedGlyph>,
     ) -> Option<u32> {
+        self.qt_bounding_width_items(size_px, scale, [glyphs])
+    }
+
+    /// The width of a shaped text of several items in this face as KDE's Qt gives it:
+    /// [`qt_bounding_width_items`]'s rule, its arguments and its `None`s but the face's.
+    #[must_use]
+    pub fn qt_bounding_width_items<I: IntoIterator<Item = ShapedGlyph>>(
+        &self,
+        size_px: f32,
+        scale: f32,
+        items: impl IntoIterator<Item = I>,
+    ) -> Option<u32> {
         let text = AtSize::new(self.data.as_ref(), self.index, size_px, load(scale)?)?;
+        let (mut pen, mut widest) = (0_i64, None::<i64>);
+        for item in items {
+            let (advance, width) = self.item_width(&text, item)?;
+            if let Some(width) = width {
+                let end = pen.checked_add(width)?;
+                widest = Some(widest.map_or(end, |widest| widest.max(end)));
+            }
+            pen = pen.checked_add(advance)?;
+        }
+        let Some(widest) = widest else {
+            return Some(0);
+        };
+        let width = widest.checked_add(HALF_PIXEL)?.checked_div_euclid(PIXEL)?;
+        u32::try_from(width).ok()
+    }
+
+    /// The advance of one item of a text and its own width by K251's rule, its pens counted
+    /// from its start, in 1/64 px, not rounded; its width `None` where it has no glyph with an
+    /// advance.
+    fn item_width(
+        &self,
+        text: &AtSize<'_>,
+        glyphs: impl IntoIterator<Item = ShapedGlyph>,
+    ) -> Option<(i64, Option<i64>)> {
         let (mut pen, mut left, mut right) = (0_i64, None::<i64>, 0_i64);
         for glyph in glyphs {
             text.known(glyph.glyph_id)?;
@@ -513,7 +591,7 @@ impl<D: AsRef<[u8]>> TextWidthFace<D> {
             }
             let read = text.read(glyph)?;
             if read.advance != 0 {
-                if !self.hinted_as_latin(&text, glyph.glyph_id) {
+                if !self.hinted_as_latin(text, glyph.glyph_id) {
                     return None;
                 }
                 let (low, high) = whole_pixels(read.extent)?;
@@ -525,14 +603,11 @@ impl<D: AsRef<[u8]>> TextWidthFace<D> {
             }
             pen = pen.checked_add(read.advance)?;
         }
-        let Some(left) = left else {
-            return Some(0);
+        let width = match left {
+            Some(left) => Some(right.checked_sub(left)?),
+            None => None,
         };
-        let width = right
-            .checked_sub(left)?
-            .checked_add(HALF_PIXEL)?
-            .checked_div_euclid(PIXEL)?;
-        u32::try_from(width).ok()
+        Some((pen, width))
     }
 
     /// The natural width of a shaped text in this face as KDE's Qt gives it:
@@ -927,6 +1002,35 @@ mod tests {
         assert_eq!(pixel_size(0.4), None);
         assert_eq!(pixel_size(65_535.4), Some(65_535));
         assert_eq!(pixel_size(65_536.0), None);
+    }
+
+    /// Each item boxed from its own start (M45): Fira Mono's "H" at 12 px is 460/64 px wide
+    /// (7.1875) and boxed 0..7, so "HH" as one item is 8 + 7 = 15 wide, and as two 7.1875 + 7,
+    /// 14; a later item that reaches less far (a space, boxed at its pen) leaves the width the
+    /// earlier one's; items of no glyph with an advance are `0` wide, and a glyph refused in any
+    /// item refuses the text.
+    #[test]
+    fn each_item_is_boxed_from_its_own_start() {
+        let face = fira_mono();
+        for scale in [1.0, 1.25] {
+            let items = |items: &[&[ShapedGlyph]]| {
+                qt_bounding_width_items(
+                    &face,
+                    0,
+                    12.0,
+                    scale,
+                    items.iter().map(|item| item.iter().copied()),
+                )
+            };
+            assert_eq!(qt_bounding_width(&face, 0, 12.0, scale, [H, H]), Some(15));
+            assert_eq!(items(&[&[H, H]]), Some(15));
+            assert_eq!(items(&[&[H], &[H]]), Some(14));
+            assert_eq!(items(&[&[H, H], &[SPACE]]), Some(15));
+            assert_eq!(items(&[]), Some(0));
+            assert_eq!(items(&[&[], &[ACUTE]]), Some(0));
+            let unknown = ShapedGlyph { glyph_id: 0, ..H };
+            assert_eq!(items(&[&[H], &[unknown]]), None);
+        }
     }
 
     /// RESULT.md's worked example in K251, "Echo" in Noto Sans Regular at 10 pt (13 px): pens

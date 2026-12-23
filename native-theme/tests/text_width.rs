@@ -8,6 +8,10 @@
 //!   marks, 818 of characters FreeType's auto-hinter does not hint as Latin, at 11, 13 and 18 px
 //!   at scales 1, 1.25 and 2 (`tests/fixtures/qt-bounding-width-fira.txt`), which need no
 //!   system font;
+//! - with `fonts::qt_bounding_width_items`, 52 texts in each of Noto Sans Regular, Bold and
+//!   Italic, most of several items (Latin, Greek and Cyrillic; a U+200F), at 12, 13 and 18 px at
+//!   scales 1 and 1.25 (`tests/fixtures/qt-bounding-width-items.txt`, M45), skipped as the first
+//!   where the system's face is not the measured one;
 //!
 //! and the auto-hinter's filing of each glyph of those faces as FreeType 2.15.0 gives it
 //! (`tests/fixtures/autofit-*.txt`): at scale 1 a glyph it does not hint as Latin is refused.
@@ -114,12 +118,12 @@ fn rows(fixture: &str, labels: usize, widths: usize) -> Vec<Row> {
 const NOTO: &str = include_str!("fixtures/qt-bounding-width.txt");
 const FIRA: &str = include_str!("fixtures/qt-bounding-width-fira.txt");
 
-/// The `head` revision and checksum (`fontRevision`, `checkSumAdjustment`) the Noto Sans
-/// fixture's header gives the face of `weight`.
-fn measured_head(weight: &str) -> (u32, u32) {
-    let line = NOTO
+/// The `head` revision and checksum (`fontRevision`, `checkSumAdjustment`) the header of
+/// `fixture` gives the face of `label`.
+fn measured_head(fixture: &str, label: &str) -> (u32, u32) {
+    let line = fixture
         .lines()
-        .find(|line| line.starts_with(&format!("# face\t{weight}\t")))
+        .find(|line| line.starts_with(&format!("# face\t{label}\t")))
         .expect("the face's line in the header");
     let hex = |name: &str| {
         let field = line
@@ -134,12 +138,20 @@ fn measured_head(weight: &str) -> (u32, u32) {
 /// The system's Noto Sans of `weight` (`"regular"` or `"bold"`), where it is the measured
 /// face: of the weight asked, and of the `head` revision and checksum the fixture records.
 fn noto_sans(weight: &str) -> Option<SystemFace> {
-    let asked = match weight {
-        "regular" => 400,
-        "bold" => 700,
-        other => panic!("a weight the fixture does not use: {other}"),
+    measured_noto_sans(NOTO, weight)
+}
+
+/// The system's Noto Sans of `label` in the header of `fixture` (`"regular"`, `"bold"` or
+/// `"italic"`), where it is the measured face: of the weight and style asked, and of the `head`
+/// revision and checksum the fixture records.
+fn measured_noto_sans(fixture: &str, label: &str) -> Option<SystemFace> {
+    let (asked, style) = match label {
+        "regular" => (400, FontStyle::Normal),
+        "bold" => (700, FontStyle::Normal),
+        "italic" => (400, FontStyle::Italic),
+        other => panic!("a face the fixtures do not use: {other}"),
     };
-    let Some(system) = system_face("Noto Sans", asked, FontStyle::Normal) else {
+    let Some(system) = system_face("Noto Sans", asked, style) else {
         println!("{SKIPPED} no Noto Sans");
         return None;
     };
@@ -150,14 +162,14 @@ fn noto_sans(weight: &str) -> Option<SystemFace> {
         .expect("a head table");
     let number = |at: usize| u32::from_be_bytes(head[at..at + 4].try_into().expect("4 bytes"));
     let found = (number(4), number(8));
-    let measured = measured_head(weight);
-    if found == measured && system.weight == asked {
+    let measured = measured_head(fixture, label);
+    if found == measured && system.weight == asked && system.style == style {
         Some(system)
     } else {
         println!(
-            "{SKIPPED} the system's Noto Sans for {weight} (weight {}) has fontRevision \
+            "{SKIPPED} the system's Noto Sans for {label} (weight {}, {:?}) has fontRevision \
              {:#010x} and checkSumAdjustment {:#010x}, not the measured {:#010x} and {:#010x}",
-            system.weight, found.0, found.1, measured.0, measured.1
+            system.weight, system.style, found.0, found.1, measured.0, measured.1
         );
         None
     }
@@ -294,6 +306,84 @@ fn every_measured_noto_sans_string_is_as_wide_as_qt_measures_it() {
             misses.len()
         );
         println!("K251 replay: Noto Sans {weight}: {count} of {count} as Qt");
+    }
+}
+
+const ITEMS: &str = include_str!("fixtures/qt-bounding-width-items.txt");
+
+/// The scales the items fixture was measured at, each giving three widths.
+const ITEMS_SCALES: [f32; 2] = [1.0, 1.25];
+
+/// Every row of the items fixture at each of its three sizes and two scales, as Qt measured it,
+/// its glyphs split into Qt's items (M45, KA2-20): K323's strings of one face, "Echo Ελλάδα" 77
+/// at 13 px and 67 in Italic at 12 px among them, and texts of Latin, Greek and Cyrillic and with
+/// a U+200F; the same glyphs as one item miss where Qt split the text.
+#[test]
+fn every_measured_text_of_several_items_is_as_wide_as_qt_measures_it() {
+    let rows = rows(ITEMS, 2, 6);
+    assert_eq!(rows.len(), 156);
+    for label in ["regular", "bold", "italic"] {
+        let Some(face) = measured_noto_sans(ITEMS, label) else {
+            continue;
+        };
+        let kept = TextWidthFace::new(&face.data[..], face.index).expect("a face");
+        let (mut misses, mut count, mut one_item_misses) = (Vec::new(), 0, 0);
+        for row in rows.iter().filter(|row| row.fields[0] == label) {
+            let counts: Vec<usize> = row.fields[1]
+                .split(',')
+                .map(|count| count.parse().expect("a glyph count"))
+                .collect();
+            assert_eq!(
+                counts.iter().sum::<usize>(),
+                row.glyphs.len(),
+                "{:?}",
+                row.text
+            );
+            let mut rest = &row.glyphs[..];
+            let items: Vec<&[ShapedGlyph]> = counts
+                .iter()
+                .map(|&count| {
+                    let (item, after) = rest.split_at(count);
+                    rest = after;
+                    item
+                })
+                .collect();
+            for (column, (scale, size)) in ITEMS_SCALES
+                .iter()
+                .flat_map(|scale| NOTO_SIZES.iter().map(move |size| (*scale, *size)))
+                .enumerate()
+            {
+                count += 1;
+                let qt = row.widths[column];
+                let width = kept.qt_bounding_width_items(
+                    size,
+                    scale,
+                    items.iter().map(|item| item.iter().copied()),
+                );
+                if width != Some(qt) {
+                    misses.push(format!(
+                        "{:?} at {size} px, scale {scale}: {width:?}, Qt {qt}",
+                        row.text
+                    ));
+                }
+                let whole = kept.qt_bounding_width(size, scale, row.glyphs.clone());
+                if counts.len() == 1 {
+                    assert_eq!(whole, width, "{:?} of one item", row.text);
+                } else if whole != Some(qt) {
+                    one_item_misses += 1;
+                }
+            }
+        }
+        assert!(
+            misses.is_empty(),
+            "{label}: {} of {count}: {misses:#?}",
+            misses.len()
+        );
+        assert!(one_item_misses > 0, "{label}");
+        println!(
+            "M45 replay: Noto Sans {label}: {count} of {count} as Qt; as one item, \
+             {one_item_misses} missed"
+        );
     }
 }
 
