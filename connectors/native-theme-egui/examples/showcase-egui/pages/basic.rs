@@ -2609,7 +2609,11 @@ fn show_whole(ui: &egui::Ui, rect: egui::Rect) {
     } else {
         return;
     };
-    ui.scroll_with_delta_animation(egui::Vec2::Y * delta, ui.style().scroll_animation);
+    let down = egui::Vec2 {
+        y: delta,
+        ..egui::Vec2::ZERO
+    };
+    ui.scroll_with_delta_animation(down, ui.style().scroll_animation);
 }
 
 /// The nearest row to `target` that is not the disabled row `dead`, from `target` back toward
