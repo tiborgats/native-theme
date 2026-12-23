@@ -1970,7 +1970,7 @@ fn pressed_under_the_rows(
     Ok((window, log))
 }
 
-/// KA1-15, K300 (M20): a press of the right or the middle button acts as
+/// K293, K300 (M20): a press of the right or the middle button acts as
 /// the left one: on a cell of row 2 it gives the table the focus and
 /// chooses the row; under the rows it gives the focus and makes no cell
 /// current, and Down then chooses the first row. The table keeps neither
@@ -2746,7 +2746,7 @@ fn scrolled_y(window: &Window<'_>) -> Result<f32, Box<dyn std::error::Error>> {
 /// removing row 1 chooses the old row 2, in view at both places, and
 /// nothing scrolls. Where the application names its own chosen row,
 /// nothing is chosen and nothing scrolls. A disabled table does the same
-/// as an enabled one (KA1-10).
+/// as an enabled one (K288).
 #[test]
 fn removing_the_current_row_scrolls_its_successor_into_view() -> TestResult {
     let r = kde();
@@ -2801,9 +2801,9 @@ fn removing_the_current_row_scrolls_its_successor_into_view() -> TestResult {
     Ok(())
 }
 
-/// X1, KA1-20: where the current row is removed outside the view, the view
+/// X1, K298: where the current row is removed outside the view, the view
 /// scrolls to the place its successor held before the removal, clamped. In
-/// a table of 12 rows whose view holds 5, as KA1-20's: row 2 current, the
+/// a table of 12 rows whose view holds 5, as K298's: row 2 current, the
 /// view scrolled to row 6, row 2 removed: the view at row 3, the new
 /// current row 2 one row above it; row 11 current, the view at row 0, row
 /// 11 removed: the view at row 6, its successor row 10 at its foot; row 9
@@ -2963,7 +2963,9 @@ fn a_removed_block_scrolls_to_the_new_current_rows_old_place() -> TestResult {
 /// later (`timings.double_click_ms`, kde-breeze's 400 ms, K83), counted
 /// from the first frame after the press, the view scrolls the least that
 /// shows the row whole, and not a frame before. A theme that states no
-/// interval never scrolls at a press.
+/// interval never scrolls at a press, and a switch to one ends a wait.
+/// Once the press is drawn, the table asks iced for the frame at the end,
+/// and for no timed frame after it.
 #[test]
 fn a_press_shows_the_current_row_one_double_click_later() -> TestResult {
     let r = kde();
@@ -3012,6 +3014,56 @@ fn a_press_shows_the_current_row_one_double_click_later() -> TestResult {
         let want = if timed { needed } else { 0.0 };
         assert_eq!(scrolled_y(&window)?, want, "timed {timed}: at the end");
     }
+
+    // With no fade asking for every frame, the frame at the end is the one
+    // the table asks for once the press is drawn, and none after it.
+    let still = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_motion(MotionPreference::None));
+    let start = iced_core::time::Instant::now();
+    let tick = iced_core::time::Duration::from_millis(1);
+    let (mut window, _) = table_of(&still, spec(&keys, None))?;
+    let _ = window.redraw_at(start);
+    let (_, _, rows) = nodes(&window);
+    let cell = cell_at(&rows, 5)?;
+    let point = Point::new(cell.center_x(), cell.y + 1.0);
+    let _ = send(&mut window, press(), at(point));
+    let _ = send(&mut window, release(), at(point));
+    let _ = rebuilt(&mut window, &still, spec(&keys, Some(5)))?;
+    let end = window::RedrawRequest::At(start + interval);
+    let first = window.redraw_at(start);
+    assert_eq!(
+        first.asked,
+        window::RedrawRequest::NextFrame,
+        "the press's frame"
+    );
+    let next = window.redraw_at(start + tick);
+    assert_eq!(next.asked, end, "the end asked for at the next frame");
+    let last = window.redraw_at(start + before_end);
+    assert_eq!(last.asked, end, "the end asked for just before it");
+    let _ = window.redraw_at(start + interval);
+    assert!(scrolled_y(&window)? > 0.0, "shown at the end, still");
+    let after = window.redraw_at(start + interval + tick);
+    assert_eq!(
+        after.asked,
+        window::RedrawRequest::Wait,
+        "a frame asked for after the end"
+    );
+
+    // A switch to a theme that states no interval ends the wait; back to
+    // one that does, nothing is shown at what would have been its end.
+    let (mut window, _) = table_of(&r, spec(&keys, None))?;
+    let _ = window.redraw_at(start);
+    let _ = send(&mut window, press(), at(point));
+    let _ = send(&mut window, release(), at(point));
+    let _ = rebuilt(&mut window, &r, spec(&keys, Some(5)))?;
+    let _ = window.redraw_at(start);
+    let _ = rebuilt(&mut window, &plain, spec(&keys, Some(5)))?;
+    let _ = window.redraw_at(start + tick);
+    let _ = rebuilt(&mut window, &r, spec(&keys, Some(5)))?;
+    for when in [start + interval, start + interval + interval] {
+        let _ = window.redraw_at(when);
+    }
+    assert_eq!(scrolled_y(&window)?, 0.0, "the wait ended with no interval");
     Ok(())
 }
 

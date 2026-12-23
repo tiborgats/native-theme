@@ -5,8 +5,9 @@ use iced_core::keyboard::key;
 use iced_core::layout::Layout;
 use iced_core::text::LineHeight;
 use iced_core::time::{Duration, Instant};
+use iced_core::window::RedrawRequest;
 use iced_core::{Color, Element, Event, Pixels, Point, Rectangle, Size, Theme, keyboard, mouse};
-use native_theme::{ListRule, Preset, ThemeContext};
+use native_theme::{ListRule, MotionPreference, Preset, ThemeContext};
 
 use super::*;
 use crate::paint::paint_part;
@@ -1007,7 +1008,7 @@ fn from_no_current_row_a_key_chooses_the_first() -> TestResult {
     Ok(())
 }
 
-/// KA1-15 (M20): given the focus by a press under its rows, a list with no
+/// K293 (M20): given the focus by a press under its rows, a list with no
 /// current row takes Left and Right, with Control and without (KP-2), as
 /// the other keys: each makes the first row current and
 /// chooses it; with a row current they are left to what is round the list.
@@ -1030,7 +1031,7 @@ fn from_no_current_row_left_and_right_choose_the_first() -> TestResult {
     Ok(())
 }
 
-/// KA1-15, K300 (M20): a press of the right or the middle button acts as
+/// K293, K300 (M20): a press of the right or the middle button acts as
 /// the left one: on row 2 it gives the list the focus and chooses the row;
 /// under the rows it gives the focus and makes no row current, and Down
 /// then chooses the first. The list keeps neither press from what is round
@@ -1776,7 +1777,7 @@ fn needed_for(window: &Window<'_>, i: usize) -> Result<f32, Box<dyn std::error::
 /// 12 to show the place it held, where its new place is in view (K275 (7):
 /// KDE scrolls 1 row). Where the application names its own chosen row,
 /// nothing is chosen and nothing scrolls. A disabled list does the same as
-/// an enabled one (KA1-10).
+/// an enabled one (K288).
 #[test]
 fn removing_the_current_row_scrolls_its_successor_into_view() -> TestResult {
     let r = kde_dark(Direction::Ltr);
@@ -1827,9 +1828,9 @@ fn removing_the_current_row_scrolls_its_successor_into_view() -> TestResult {
     Ok(())
 }
 
-/// X1, KA1-20: where the current row is removed outside the view, the view
+/// X1, K298: where the current row is removed outside the view, the view
 /// scrolls to the place its successor held before the removal, clamped. In
-/// a list of 12 rows whose view holds 6, as KA1-20's: row 2 current, the
+/// a list of 12 rows whose view holds 6, as K298's: row 2 current, the
 /// view scrolled to row 6, row 2 removed: the view at row 3, the new
 /// current row 2 one row above it; row 11 current, the view at row 0, row
 /// 11 removed: the view at row 5, its successor row 10 at its foot; row 9
@@ -2686,7 +2687,8 @@ fn click_row(window: &mut Window<'_>, i: usize) -> TestResult {
 /// the end, which move it out of view, scroll nothing then, and at the end
 /// the view follows it to its new place (K303); rows inserted after the
 /// end scroll nothing. A theme that states no interval never scrolls at
-/// a press.
+/// a press. Once the press is drawn, the list asks iced for the frame at
+/// the end, and for no timed frame after it.
 #[test]
 fn a_press_shows_the_current_row_one_double_click_later() -> TestResult {
     let r = kde_dark(Direction::Ltr);
@@ -2716,6 +2718,31 @@ fn a_press_shows_the_current_row_one_double_click_later() -> TestResult {
     assert_eq!(scrolled_y(&window)?, 0.0, "just before the end");
     let _ = window.redraw_at(start + interval);
     assert_eq!(scrolled_y(&window)?, needed, "at the end");
+
+    // With no fade asking for every frame, the frame at the end is the one
+    // the list asks for once the press is drawn, and none after it.
+    let still = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::dark().with_motion(MotionPreference::None));
+    let mut window = Window::new(list(&still, &keys, None)?, SIZE)?;
+    let _ = window.redraw_at(start);
+    click_row(&mut window, 6)?;
+    window.rebuild(list(&still, &keys, Some(6))?);
+    let end = RedrawRequest::At(start + interval);
+    // The first frame draws the press's own change and asks for the next.
+    let first = window.redraw_at(start);
+    assert_eq!(first.asked, RedrawRequest::NextFrame, "the press's frame");
+    let next = window.redraw_at(start + tick);
+    assert_eq!(next.asked, end, "the end asked for at the next frame");
+    let last = window.redraw_at(start + before_end);
+    assert_eq!(last.asked, end, "the end asked for just before it");
+    let _ = window.redraw_at(start + interval);
+    assert_eq!(scrolled_y(&window)?, needed, "at the end, still");
+    let after = window.redraw_at(start + interval + tick);
+    assert_eq!(
+        after.asked,
+        RedrawRequest::Wait,
+        "a frame asked for after the end"
+    );
 
     let mut window = Window::new(list(&r, &keys, Some(6))?, SIZE)?;
     let _ = window.redraw_at(start);
@@ -2757,5 +2784,66 @@ fn a_press_shows_the_current_row_one_double_click_later() -> TestResult {
         let _ = window.redraw_at(when);
     }
     assert_eq!(scrolled_y(&window)?, 0.0, "no interval stated");
+    Ok(())
+}
+
+/// R1, the end of the wait a press started: where the frame it ends at
+/// also shows the row made current in place of the removed current row
+/// at the place that held (K277 (M5)), the view shows that place, and then
+/// the row current at the end where it stands now (the limits row of R1:
+/// whatever is current at the end). Row 2 pressed in view; on the end's
+/// frame row 2 is removed and ten rows are put above the others, so its
+/// successor stands at row 12, below the view. A switch to a theme that
+/// states no interval ends a wait, and back to one that does, no row is
+/// shown at what would have been its end.
+#[test]
+fn a_waits_end_shows_the_row_current_then_after_a_removals_place() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let ms = r.timings.double_click_ms.ok_or("no interval")?;
+    let interval = Duration::from_millis(u64::from(ms));
+    let high = six_and_a_half(&r)?;
+    let keys: Vec<u32> = (0..12).collect();
+    let chosen: Chosen = Rc::default();
+    let list = |r: &ResolvedTheme, keys: &[u32], selected| -> Mapped<El<'static>> {
+        let list = keyed_list(r, (keys, &[], true), selected, &chosen)?;
+        Ok(list.height(high).into())
+    };
+    let start = Instant::now();
+
+    let mut window = Window::new(list(&r, &keys, None)?, SIZE)?;
+    let _ = window.redraw_at(start);
+    click_row(&mut window, 2)?;
+    window.rebuild(list(&r, &keys, Some(2))?);
+    let _ = window.redraw_at(start);
+    let moved: Vec<u32> = (100..110)
+        .chain(keys.iter().copied().filter(|k| *k != 2))
+        .collect();
+    window.rebuild(list(&r, &moved, None)?);
+    let _ = window.redraw_at(start + interval);
+    assert_eq!(chosen.borrow().last(), Some(&12), "the successor chosen");
+    let needed = needed_for(&window, 12)?;
+    assert!(needed > 0.0, "row 12 below the view");
+    assert_eq!(
+        scrolled_y(&window)?,
+        needed,
+        "the row current at the end shown"
+    );
+
+    let mut plain = r.clone();
+    plain.timings.double_click_ms = None;
+    let mut window = Window::new(list(&r, &keys, None)?, SIZE)?;
+    let _ = window.redraw_at(start);
+    let needed = needed_for(&window, 6)?;
+    assert!(needed > 0.0, "row 6 shown in part");
+    click_row(&mut window, 6)?;
+    window.rebuild(list(&r, &keys, Some(6))?);
+    let _ = window.redraw_at(start);
+    window.rebuild(list(&plain, &keys, Some(6))?);
+    let _ = window.redraw_at(start + Duration::from_millis(1));
+    window.rebuild(list(&r, &keys, Some(6))?);
+    for when in [start + interval, start + interval + interval] {
+        let _ = window.redraw_at(when);
+    }
+    assert_eq!(scrolled_y(&window)?, 0.0, "the wait ended with no interval");
     Ok(())
 }

@@ -204,10 +204,12 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
 /// height there.
 ///
 /// A press on a row chooses it and gives the side bar the focus, as an
-/// item view takes it (a press on the scroll bar gives none); a right or
+/// item view takes it, as a press on its scroll bar does, of the left
+/// button or another, as a [`super::List`]'s; a right or
 /// middle press as a list's ([`super::List`]; kde-more.md K300, measured on
 /// a list, not on the page list), going on to what is round the side bar
-/// after it, and outside the side bar leaving its focus; a press scrolls
+/// after it (the middle one's going on: not measured), and outside the
+/// side bar taking no focus away from it; a press scrolls
 /// nothing, then or later: the wait after which a list or a table shows
 /// its current row whole (kde-more.md K303, KP-1) was measured on a list
 /// and a table, not on the page list, and a side bar starts none; while it
@@ -238,7 +240,7 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
 /// a press on the row, a key that moves to another row, or another
 /// `selected` select again (a key that cannot move, Up, Home or Page Up on
 /// the first row, Down or End on the last, leaves it unselected and the
-/// page unchanged, KA1-23; Space not measured in a side bar: a list's,
+/// page unchanged, K301; Space not measured in a side bar: a list's,
 /// K271). A disabled chosen row is drawn unselected too,
 /// framed in #222528 in dark, the list's (K275 (5), K311: KDE's page list
 /// frames its disabled current item so), whether disabled later or from

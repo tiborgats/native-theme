@@ -1477,6 +1477,30 @@ fn k266_bar(points: f32, icon: bool) -> Result<(f32, Vec<Rectangle>), Box<dyn st
     k266_boxes(&window, if icon { 5 } else { 4 })
 }
 
+/// K266's mixed row as its run lays it: text-only tool buttons "Hxg" and
+/// "Save", a 22 px icon button, and "W", in a tool bar of `r` at `scale`.
+fn k266_mixed_window(
+    r: &ResolvedTheme,
+    scale: f32,
+) -> Result<Window<'static>, Box<dyn std::error::Error>> {
+    let style = r.toolbar.button_label(WidgetState::NONE);
+    let text = |label| -> Mapped<El<'static>> {
+        let button = Button::new(r, ButtonKind::Toolbar, TextLine::new(r, &style, label))?;
+        Ok(crate::widgets::tool_item(button.on_press_maybe(Some(()))))
+    };
+    let handle = svg::Handle::from_memory(SQUARE.as_bytes());
+    let icon = Button::icon_only(r, ButtonKind::Toolbar, Icon::in_text_color(handle))?;
+    let items = vec![
+        text("Hxg")?,
+        text("Save")?,
+        crate::widgets::tool_item(icon.on_press_maybe(Some(()))),
+        text("W")?,
+    ];
+    let row = iced_widget::Row::with_children(items);
+    let bar = crate::widgets::window_scale(Some(scale), tool_bar(r, row)?);
+    Ok(Window::new(bar, Size::new(400.0, 120.0))?)
+}
+
 /// The bar's height and the boxes of the `count` buttons in the tool items
 /// of `window`'s row, in their order.
 fn k266_boxes(
@@ -1572,9 +1596,11 @@ fn k266s_text_tool_buttons_at_other_fonts() -> TestResult {
 /// K266's Hack row: with Hack at 10 pt as the system font, its line metrics
 /// the face's as Qt takes them (kde-more.md K175: 1901 and 483 of 2048), a
 /// text-only tool button is 28 high and its bar 40; beside a 22 px icon
-/// button, 34 high, the bar is 46, the text buttons in the row's middle; at
-/// scales 1 and 2. Skipped where the face iced's font system draws Hack in
-/// is not static Hack Regular.
+/// button, 34 high, the bar is 46, the text buttons in the row's middle; in
+/// its run's mixed row "Hxg", "Save" and "W" are 52, 60 and 36 wide beside
+/// the icon button's 34 (`out_k266_light_x1.txt` and `_x2`); at scales 1
+/// and 2. Skipped where the face iced's font system draws Hack in is not
+/// static Hack Regular.
 #[test]
 fn k266s_text_tool_button_in_hack() -> TestResult {
     if let Some(reason) = crate::widgets::drop_down::tests::not_static_regular("Save", "Hack")? {
@@ -1612,6 +1638,12 @@ fn k266s_text_tool_button_in_hack() -> TestResult {
             if (button.height, button.center_y()) != (28.0, icon.center_y()) {
                 wrong.push(format!("beside, {scale}: {button:?}, icon {icon:?}"));
             }
+        }
+        let window = k266_mixed_window(&r, scale)?;
+        let (_, buttons) = k266_boxes(&window, 4)?;
+        let widths: Vec<f32> = buttons.iter().map(|b| b.width).collect();
+        if widths != [52.0, 60.0, 34.0, 36.0] {
+            wrong.push(format!("widths, {scale}: {widths:?}"));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));

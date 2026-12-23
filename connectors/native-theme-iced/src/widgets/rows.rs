@@ -315,6 +315,12 @@ impl Current {
         self.wait = timed.then_some(None);
     }
 
+    /// Ends the wait [`Self::press`] started, where one runs, with no row
+    /// shown.
+    pub(crate) fn unwait(&mut self) {
+        self.wait = None;
+    }
+
     /// The wait [`Self::press`] started, at a frame drawn at `now`, the
     /// theme's double-click interval `interval`: when it ends where it
     /// runs on, [`Waited::Ended`] once at the frame where it has ended;
@@ -488,9 +494,10 @@ pub(crate) fn is_press(event: &Event) -> bool {
 /// Whether `event` is a press [`is_press`] takes that the view also keeps
 /// from what is round it: the left button's or a finger's. A press of the
 /// right or the middle button goes on after the view acted on it, as KDE's
-/// view sends its context menu event after the right one (K300), so that a
-/// `mouse_area` round the view still has it; and outside the view it takes
-/// no focus away (another button's not measured).
+/// view sends its context menu event after the right one (K300; the middle
+/// one's going on: not measured), so that a `mouse_area` round the view
+/// still has it; and outside the view it takes no focus away (another
+/// button's not measured).
 pub(crate) fn keeps_press(event: &Event) -> bool {
     matches!(
         event,
@@ -1415,6 +1422,7 @@ where
         };
         let over = cursor.is_over(layout.bounds());
         let mut reveal = None;
+        let mut ended = None;
         let mut empty_press = false;
         if is_press(event) {
             let kept = keeps_press(event);
@@ -1444,7 +1452,7 @@ where
                 // and shown at the place it held before the removal (K275
                 // (7), K277 (M5), the ruling's Addendum 2), where the
                 // application names no chosen row and no row is pressed, in
-                // a disabled list too (KA1-10).
+                // a disabled list too (K288).
                 if pressed.is_none() && !self.selected.is_some_and(|chosen| rows.enabled(chosen)) {
                     shell.publish((self.on_select)(row));
                     reveal = Some((row, was));
@@ -1549,7 +1557,7 @@ where
                 if Some(next) != from {
                     // A side bar's key chooses and selects the row it
                     // reaches (K278); one that cannot move leaves the row
-                    // as it is (KA1-23).
+                    // as it is (K301).
                     state.deselected = None;
                 }
                 state.current.set(next);
@@ -1568,23 +1576,28 @@ where
         if let Event::Window(window::Event::RedrawRequested(now)) = event {
             let shown = (focus.field && focus.window, over);
             self.look.frame.frame(&mut state.fades, shown, *now, shell);
-            if let Some(interval) = self.look.double_click {
-                match state.current.waited(*now, interval) {
+            match self.look.double_click {
+                Some(interval) => match state.current.waited(*now, interval) {
                     Some(Waited::Until(end)) => shell.request_redraw_at(end),
-                    Some(Waited::Ended) => {
-                        reveal = reveal.or(self.current(state).map(|row| (row, None)));
-                    }
+                    Some(Waited::Ended) => ended = self.current(state).map(|row| (row, None)),
                     None => {}
-                }
+                },
+                // A theme that states no interval ends a wait another started.
+                None => state.current.unwait(),
             }
         }
         // Where a row's place before a change of the rows is not known, its
-        // place now.
-        let span = reveal.and_then(|(next, was)| {
-            let rows = content(layout)?;
-            let row = rows.children().nth(next)?.bounds();
-            Some(was.unwrap_or_else(|| span_of(rows.bounds(), row)))
-        });
+        // place now; the row current at the end of a wait after what this
+        // event shows.
+        let spans: Vec<(f32, f32)> = [reveal, ended]
+            .into_iter()
+            .flatten()
+            .filter_map(|(next, was)| {
+                let rows = content(layout)?;
+                let row = rows.children().nth(next)?.bounds();
+                Some(was.unwrap_or_else(|| span_of(rows.bounds(), row)))
+            })
+            .collect();
         // The spans of the frame drawn last, laid out anew before a redraw.
         if let Event::Window(window::Event::RedrawRequested(_)) = event
             && let Some(rows) = content(layout)
@@ -1592,17 +1605,21 @@ where
             let spans = rows.children().take(self.count);
             (state.current).lay(spans.map(|row| span_of(rows.bounds(), row.bounds())));
         }
-        if let (Some((top, bottom)), Some(child), Some(area)) =
-            (span, tree.children.first_mut(), layout.children().next())
-        {
-            let mut reveal = Reveal {
-                top,
-                bottom,
-                done: false,
-            };
-            self.area
-                .as_widget_mut()
-                .operate(child, area, renderer, &mut reveal);
+        if let (false, Some(child), Some(area)) = (
+            spans.is_empty(),
+            tree.children.first_mut(),
+            layout.children().next(),
+        ) {
+            for (top, bottom) in spans {
+                let mut reveal = Reveal {
+                    top,
+                    bottom,
+                    done: false,
+                };
+                self.area
+                    .as_widget_mut()
+                    .operate(child, area, renderer, &mut reveal);
+            }
             shell.request_redraw();
         }
     }

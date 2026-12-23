@@ -477,6 +477,37 @@ fn rows_past_the_end_scroll() -> TestResult {
     Ok(())
 }
 
+/// A press on the side bar's scroll bar, of the left button and of the
+/// right one, gives the side bar the focus as a press on a list's bar
+/// gives the list its own, and chooses nothing.
+#[test]
+fn a_press_on_the_bar_gives_the_side_bar_the_focus() -> TestResult {
+    let r = kde();
+    for button in [mouse::Button::Left, mouse::Button::Right] {
+        let (mut window, chosen) = twenty(&r)?;
+        let (bar, _) = nodes(&window);
+        let on = Point::new(bar.x + bar.width - 4.0, bar.center_y());
+        let _ = send(
+            &mut window,
+            Event::Mouse(mouse::Event::CursorMoved { position: on }),
+            at(on),
+        );
+        let _ = send(
+            &mut window,
+            Event::Mouse(mouse::Event::ButtonPressed(button)),
+            at(on),
+        );
+        let _ = send(
+            &mut window,
+            Event::Mouse(mouse::Event::ButtonReleased(button)),
+            at(on),
+        );
+        assert_eq!(window.focused(), Some(widget::Id::new(ID)), "{button:?}");
+        assert!(chosen.borrow().is_empty(), "nothing chosen: {button:?}");
+    }
+    Ok(())
+}
+
 /// The side bar's scroll bars take a view's look without the focus while
 /// it lacks the focus, as a list's do: it holds both looks, and kde-breeze's
 /// differ.
@@ -873,7 +904,7 @@ fn control_space_and_control_click_deselect_the_chosen_row() -> TestResult {
 /// by the application selects too, and so does plain Space, sending
 /// nothing. A key that cannot move leaves the row unselected and sends
 /// nothing: Up, Home or Page Up on the first row, Down or End on the
-/// last, each twice (KA1-23).
+/// last, each twice (K301).
 #[test]
 fn a_deselected_row_is_selected_again_by_a_key_or_a_new_choice() -> TestResult {
     let away = mouse::Cursor::Unavailable;

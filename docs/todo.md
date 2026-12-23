@@ -5404,8 +5404,9 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       in iced's font at 16 px. Crate: iced; size S; checked: README: "iced draws a text given no size at its
       own default"; `iced::Settings` takes both at start, the connector offers no call that fills them;
       release in the sorting: 0.8.3.
-- [ ] [toolkit] (limits L141) iced README, *Fonts*: after a theme change, a text that sets no font or size of
-      its own keeps the start's. `native_theme_iced::settings` gives iced the theme's body text as the default
+- [ ] [toolkit] (limits, 2026-12-23: After a theme change a text that sets no font or size of its own keeps the
+      start's) native-theme-iced README.md, *Fonts*: After a theme change a text that sets no font or size of
+      its own keeps the start's (L141's leftover). `native_theme_iced::settings` gives iced the theme's body text as the default
       font and size at the start; iced fixes both when it makes its renderer: `create_renderer` hands
       `Settings::default_font` and `default_text_size` to `Renderer::new` (iced_tiny_skia 0.14.1 and iced_wgpu
       0.14.0, `window/compositor.rs`), which keeps them in private fields and offers no call that changes

@@ -392,9 +392,10 @@ let controls: Column<'_, Message> = column![
   state with its corners and line, an icon at `sidebar.icon_inset`, the
   label `sidebar.icon_text_gap` after it, section headings between the rows
   (`section`), `sidebar.width` wide where stated. A press chooses a row and
-  takes the focus; a right or middle press as a list's (K300, measured on
-  a list, not on the page list): it chooses the row and goes on to what is
-  round the bar. A press scrolls nothing, then or later: the wait after
+  takes the focus, as a press on its scroll bar does; a right or middle
+  press as a list's (K300, measured on a list, not on the page list): it
+  chooses the row and goes on to what is round the bar (the middle one's
+  going on: not measured). A press scrolls nothing, then or later: the wait after
   which a list or a table shows its current row whole (K303, KP-1) was
   measured on those, not on the page list. Up, Down, Home and End move the selection and scroll it
   into view; Page Up and Page Down go on to what is round the bar (KDE's
@@ -413,7 +414,7 @@ let controls: Column<'_, Message> = column![
   Space (not measured in a side bar: a list's, K271), a press on a row, a
   key that moves to another row, or another `selected` select it again; a
   key that cannot move, Up, Home or Page Up on the first row, Down or End
-  on the last, leaves it unselected, the page unchanged (KA1-23). A
+  on the last, leaves it unselected, the page unchanged (K301). A
   disabled chosen row is drawn unselected and framed too, in dark a
   #222528 line (the list's colour, K275, K311: KDE's page list draws,
   passes over and frames its disabled item as the list does; the frame of
@@ -438,8 +439,9 @@ let controls: Column<'_, Message> = column![
   and in a table, on a row and on no row, and then goes on to what is
   round the view, so a `mouse_area`'s `on_right_press` round it still has
   it, as KDE's view sends its context menu event after choosing the row
-  (kde-more.md K293, K300; a press of another button outside the view
-  leaves its focus: not measured); `iced_aw`'s `ContextMenu` keeps the
+  (kde-more.md K293, K300; the middle one's going on: not measured; a
+  press of another button outside the view takes no focus away from it:
+  not measured); `iced_aw`'s `ContextMenu` keeps the
   right press from the view it wraps, which then chooses no row. With no
   row current a list's Left and Right choose the first row as Up and Down
   do (K293, KP-2); with a row current they go on to what is round the
@@ -1353,14 +1355,17 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   then, and a sort, a move or an insert made before that moment is
   followed by the scroll to the row's new place. Not measured: whether KDE
   counts the interval from the press or from the release (the connector
-  counts from the first frame after the press, which iced draws at once;
-  the two differ by the length of the click); whether a second press
-  starts it anew (the connector does); what a key, a wheel scroll or a
-  removal in between changes (the connector scrolls to whatever row is
-  current at the end); the 10 to 130 ms the scroll came after the
+  counts from the first frame iced draws after the press, as iced's mouse
+  events carry no time; the two differ by the length of the click);
+  whether a second press starts it anew (the connector does); what a key,
+  a wheel scroll or a removal in between changes (the connector scrolls to
+  whatever row is current at the end, after what that frame shows
+  itself); whether the window losing the focus in between ends it (the
+  connector's goes on); the 10 to 130 ms the scroll came after the
   interval in the offscreen run. A press on a disabled row or on no row,
   and a side bar's rows, start no wait (not measured). A theme that
-  states no interval: no wait, and a press scrolls nothing.
+  states no interval: no wait, and a press scrolls nothing; a change to
+  such a theme ends a wait.
 - **Keys onto a disabled row:** a list's Home, End, Page Up and Page Down
   where the row they would reach is disabled: KDE's list does nothing,
   even with enabled rows on the way (kde-more.md K275 (2), (3)), while
