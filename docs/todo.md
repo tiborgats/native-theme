@@ -5993,33 +5993,30 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       button on the same row less than the interval after the first and within 5 px of it is a double click
       (KQ-6.1, KQ-6.6), which ends the wait with nothing shown, starts none and leaves the current row and
       the choice as they are, also after a key moved the current row (KQ-6.2, KQ-6.5); a second press on
-      another row starts the wait anew (KQ-6.3). A key's release ends none (probe G4, KG-4.1). Not
-      measured: a second press on another cell of a table's row and one with Control or Shift held; whether
-      the 5 px count along each axis or as a distance; two taps of a finger. Crate: iced (built: the list's,
-      the table's and the side bar's wait and double click, tests
+      another row starts the wait anew (KQ-6.3). Probe Q10, built (537d2bf5e): a press of another button
+      between is no double click, each press a press on the row (KQ-10.1); the 5 px count along each axis
+      (KQ-10.5, KQ-10.6). A key's release ends none (probe G4, KG-4.1). Not measured: a second press on
+      another cell of a table's row and one with Control or Shift held; a left press after a right press on
+      another row; two taps of a finger. Crate: iced (built: the list's, the table's and the side bar's wait
+      and double click, tests
       `a_press_shows_the_current_row_one_double_click_later`,
       `a_second_press_is_a_double_click_within_the_interval_and_five_pixels`,
+      `a_press_between_makes_no_double_click`,
       `a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not`,
       `a_press_on_a_row_shown_in_part_shows_it_one_double_click_later`); size S; checked: K348, K362, K363,
-      the ruling on the probes P1 to P8 (§2.1, §5), probes Q1 and Q6. Run: a second press on another cell of
-      a table's row, with Control or Shift, after a move across y, and two taps of a finger; release in the
-      sorting: 0.8.3.
+      the ruling on the probes P1 to P8 (§2.1, §5), probes Q1, Q6 and Q10. Run: a second press on another
+      cell of a table's row, with Control or Shift, a left press after a right press on another row, and two
+      taps of a finger; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: Every theme that states the double-click interval gets Qt's 5 px
       double-click distance and its 100 ms past the interval) iced `rows.rs`: the 5 px (KQ-6.6) and the
       100 ms (KQ-6.4) are Qt's, stated by no theme; the wait comes from core's
       `UiTimings::row_reveal_wait_ms` (core round 29), the distance from the connector's constant until core
       round 30's accessor; both apply wherever `timings.double_click_ms` is stated, of the presets kde-breeze
-      alone. None of the five kdeglobals keys probe Q8 tried changes the 5 px (KQ-8.2). Not measured: other
-      keys or files, moves along both axes, other platforms' distance and wait. Crate: iced; size S; checked:
-      probe Q6, probe Q8, review 31 S3, review 32 S2. Run: the double-click distance under other kdeglobals
-      keys and other files, moves along both axes, and on the other platforms; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: A list's, a table's and a drop-down's row taller than the view is
-      scrolled to its bottom) iced `Reveal`: probe Q6 read only KDE's page list, which scrolls a row taller
-      than its view to the row's top (KQ-6.7, KQ-6.8), as the side bar does; a `QListView`'s, a
-      `QTableView`'s and a combo box's popup's taller row was not read, and the connector keeps scrolling
-      them by the least, a taller row to its bottom. Crate: iced; size S; checked: probe Q6, review 31 S2.
-      Run: a list, a table and a combo box's popup each with a row taller than the view, the row made
-      current by a key from above and from below, light, scale 1; release in the sorting: 0.8.3.
+      alone. The 5 px count along each axis, in logical pixels (probe Q10, KQ-10.5, KQ-10.6; built
+      537d2bf5e). None of the five kdeglobals keys probe Q8 tried changes the 5 px (KQ-8.2), nor the four
+      `kcminputrc` keys probe Q10 tried; `QT_DBL_CLICK_DIST` does (KQ-10.7). Not measured: other platforms'
+      distance and wait. Crate: iced; size S; checked: probe Q6, probe Q8, probe Q10, review 31 S3, review 32
+      S2. Run: the double-click distance and the wait on the other platforms; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: Below scale 1 a selected row's edge device row is the selected
       fill) iced README, Limits, Below scale 1: KDE's table at 0.75 and 0.6 fills the device row holding the
       edge between two rows wholly with the row holding its centre (KQ-6.9), as the connector now does, but

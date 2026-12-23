@@ -3793,6 +3793,17 @@ and many have since drifted, as the archive's [README](README.md) warns.
       `below_one_the_panel_stands_in_the_overlay_as_kirigamis` (0.75, 0.6, 0.5; K269 (3)'s #dadddf, #e7e8ea,
       #f3f4f4). Kirigami's dialog is an item of the overlay, not a window of its own: WIN laid on its box
       would put the fill a device pixel off at 0.5 (x 305: 154 against 153), so WIN is the overlay's alone.
+- [x] [measure 0.8.3] (limits, 2026-12-23: A list's, a table's and a drop-down's row taller than the view is
+      scrolled to its bottom) iced `Reveal`: probe Q6 read only KDE's page list, which scrolls a row taller
+      than its view to the row's top (KQ-6.7, KQ-6.8), as the side bar does; a `QListView`'s, a
+      `QTableView`'s and a combo box's popup's taller row was not read, and the connector kept scrolling
+      them by the least, a taller row to its bottom. Crate: iced; size S; checked: probe Q6, review 31 S2.
+      Run: a list, a table and a combo box's popup each with a row taller than the view, the row made
+      current by a key from above and from below, light, scale 1; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, measured by probe Q10 and fixed in 537d2bf5e:* KDE's list, table and combo box's
+      popup show a row taller than the view with its top at the view's top, from above, from below and
+      where it covers the view, per item and per pixel (KQ-10.4); the connector does so in every view, the
+      test `a_row_taller_than_the_view_is_shown_from_its_top`.
 
 - [x] [measure 0.8.3] (limits, design run 6: The calendar is measured at scale 1 only) style.rs,
       `TextStyle::centre_baseline`; widgets/calendar.rs: The calendar is measured at scale 1 only, the

@@ -400,7 +400,8 @@ let controls: Column<'_, Message> = column![
   takes the focus, as a press on its scroll bar does; a right or middle
   press as a list's, as KDE's page list's (K300, KQ-1.4): it chooses the
   row and goes on to what is round the bar (the middle one's going on: not
-  measured); under the rows it takes the focus and chooses nothing. A
+  measured); under the rows and on its frame's column it takes the focus
+  and changes nothing else (KQ-10.2, KQ-10.3). A
   press scrolls nothing; the double-click interval and 100 ms later the
   bar shows the chosen row whole, as a list does (KQ-1.3, KQ-6.4). Up,
   Down, Home and End move the selection and scroll it into view; Page Up
@@ -497,7 +498,9 @@ let controls: Column<'_, Message> = column![
   keys chooses as without (K277, K290). A press
   chooses a row and takes the focus, and a press on the scroll bar takes
   the focus too, as on a Qt view (the table's likewise); Up, Down, Home, End, Page Up and Page
-  Down move the selection from the current row and scroll it into view, a
+  Down move the selection from the current row and scroll it into view
+  (a row taller than the view, here and in a side bar and a drop-down's
+  list, with its top at the view's top: probe Q10, KQ-10.4), a
   key that stays on the current row choosing nothing, and with no row
   current each chooses the first row (the table's first cell); Space
   chooses the current row (K271). Control with Space toggles the current
@@ -1468,12 +1471,14 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   from the first frame iced draws after the press, as iced's mouse events
   carry no time, and tells a double click by a frame it draws at the
   interval's end. A second press of the same button on the same row (a
-  table's cell) less than the interval after the first and within 5
-  logical pixels of it is a double click (KQ-6.1, KQ-6.6): it ends the
+  table's cell) less than the interval after the first, with no other
+  press between, and within 5 logical pixels of it along each axis is a
+  double click (KQ-6.1, KQ-6.6; probe Q10, KQ-10.1, KQ-10.5): it ends the
   wait with nothing shown, starts none, and leaves the current row and
   the choice as they are, also where a key moved the current row during
-  the wait (KQ-6.2, KQ-6.5); any other second press, on another row too,
-  is a press and starts the wait anew (KQ-6.3). The 5 px and the 100 ms
+  the wait (KQ-6.2, KQ-6.5); any other press, on another row or by
+  another button too, is a press and starts the wait anew (KQ-6.3,
+  KQ-10.1). The 5 px and the 100 ms
   past the interval are Qt's, which no theme states: every theme that
   states the interval gets them (the wait from
   `UiTimings::row_reveal_wait_ms`), of the presets kde-breeze alone;
@@ -1481,8 +1486,7 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   (KQ-8.2). A key's press ends the
   wait, its release does not (KG-4.1). Not measured: a second press on another
   cell of a table's row (the connector takes it for a press) and one with
-  Control or Shift held; whether the 5 px count along each axis or as a
-  distance (the connector takes the distance); two taps of a finger on
+  Control or Shift held; two taps of a finger on
   one row (the connector takes them for a double click). A theme that
   states no interval: no wait, and a press scrolls nothing; a change to
   such a theme ends a wait.
