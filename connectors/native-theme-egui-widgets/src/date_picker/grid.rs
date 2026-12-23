@@ -94,20 +94,23 @@ fn nearest(v: f64) -> f64 {
 }
 
 /// The names' row at a scale `scale` below 1 of a table `width` wide whose corner stands `left`
-/// and `top` inside the popup's panel, its row `height` high, as Qt lays KDE's recorded paint
-/// commands there (kde-more.md K383 to K387, reviews/design-below-scale-1-part2 §5), in the
-/// order it lays them. Each cell is a rectangle c − 1 by h − 1 under a transform of scale s
-/// moved to l = s × (x0 + X), t = s × top, so that its far edges are r = fma(s, c − 1, l) and
-/// b = fma(s, h − 1, t): a fill of the ground on the pixels Qt's raster engine fills for it,
-/// clipped to the table ([`qt_aliased_rect`]: about the columns from floor(l + 0.5) to floor(r −
-/// 0.5) and the rows from floor(t + 0.5) to floor(b − 0.5), a column on a tie of Qt's doubles
-/// taken as KDE's build of Qt takes it, K386), a pen of one device pixel at alpha s round it on
-/// floor(l), floor(r), floor(t) and floor(b), and the line under the names at alpha s on the
-/// pen's lower row from floor(l) to floor(r). Everything is cut to the table's device columns,
-/// from r(s × x0) to r(fma(s, W, s × x0)) − 1 (a child widget's span, K409 with the fused sum
-/// of the ruling's part 2 §1), and to its rows from r(s × top) to r(fma(s, 7h, s × top)) − 1,
-/// r(v) being floor(v + 0.5). So the ground and the line end on the right cell's floor(r), cut
-/// to the table (K383; at 0.4 to 0.2, where the cut decides, K400).
+/// and `top` inside the popup's panel, its rows `height` high ([`row_height`]), as Qt lays
+/// KDE's recorded paint commands there (kde-more.md K383 to K387,
+/// reviews/design-below-scale-1-part2 §5), in the order it lays them. Each cell is a rectangle
+/// c − 1 by h − 1 under a transform of scale s moved to l = s × (x0 + X), t = s × top, so that
+/// its far edges are r = fma(s, c − 1, l) and b = fma(s, h − 1, t), painted as Qt's raster
+/// engine paints it ([`qt_aliased_rect`]): a fill of the ground, clipped to the table, about
+/// the columns from floor(l + 0.5) to floor(r − 0.5) and the rows from floor(t + 0.5) to
+/// floor(b − 0.5), a column on a tie of Qt's doubles taken as KDE's build of Qt takes it
+/// (K386); a pen of one device pixel round it on floor(l), floor(r), floor(t) and floor(b), at
+/// the pen's coverage c / 255, c = trunc(255 × trunc(256 s) / 256); and the line under the
+/// names at that coverage on the pen's lower row from floor(l) to floor(r). Everything is cut
+/// to the table's device columns, from r(s × x0) to r(fma(s, W, s × x0)) − 1 (a child widget's
+/// span, K409 with the fused sum of the ruling's part 2 §1), and to its rows from r(s × top) to
+/// r(fma(s, 7h, s × top)) − 1, r(v) being floor(v + 0.5). So the ground and the line end on the
+/// right cell's floor(r), cut to the table (K383; at 0.4 to 0.2, where the cut decides, K400),
+/// and below 0.5, in KDE's table 167 high, the line lies on ceil(s × (top + 23)) − 1 (the draft
+/// rows KF-2.1, KF-2.2).
 pub(crate) fn names_below_one(
     scale: f64,
     width: f64,
@@ -122,15 +125,7 @@ pub(crate) fn names_below_one(
         nearest(scale.mul_add(width, scale * left)) - 1.0,
     );
     let upper = scale * top;
-    let mut lower = scale.mul_add(height - f64::from(PEN), upper);
-    // below 0.5 KDE's table is 167 high and its line at the cell's y 22.857 in place of 23, so
-    // that the line and the pen's lower row lie on ceil(s × c) − 1 where c = top + 23 (the draft
-    // rows KF-2.1, KF-2.2: 72 of 72 at 0.4, 0.3 and 0.2, tops 37 to 40): a lower edge on a whole
-    // device row is taken as just above it
-    if scale < 0.5 && lower == lower.floor() {
-        lower = lower.next_down();
-    }
-    let (pen_top, pen_bottom) = (upper.floor(), lower.floor());
+    let lower = scale.mul_add(height - f64::from(PEN), upper);
     let rows = (WEEKS + 1) as f64;
     let table = DevicePixels::new(
         first as i64,
@@ -155,9 +150,9 @@ pub(crate) fn names_below_one(
     for place in places {
         let near = scale * (left + place);
         let far = scale.mul_add(cell - f64::from(PEN), near);
-        let (pen_left, pen_right) = (near.floor(), far.floor());
         let size = [cell - f64::from(PEN), height - f64::from(PEN)];
-        match qt_aliased_rect(scale, [near, upper], size, true, Some(table), None) {
+        let painted = qt_aliased_rect(scale, [near, upper], size, true, Some(table), None);
+        match painted {
             Some(painted) => {
                 if let Some(fill) = painted.fill {
                     lay(
@@ -179,14 +174,26 @@ pub(crate) fn names_below_one(
                 1.0,
             ),
         }
-        lay(pen_left, pen_right, pen_top, pen_top, Ink::Ground, scale);
+        // the pen's outline and coverage as Qt's raster engine strokes them; where it gives
+        // none, Qt's aliased pen as measured, alpha s on floor(l), floor(r), floor(t) and
+        // floor(b) (K389)
+        let (outline, alpha) = match painted.and_then(|painted| painted.pen) {
+            Some(pen) => {
+                let o = pen.outline;
+                let outline = [o.left, o.right, o.top, o.bottom].map(|v| v as f64);
+                (outline, f64::from(pen.coverage) / f64::from(u8::MAX))
+            }
+            None => ([near, far, upper, lower].map(f64::floor), scale),
+        };
+        let [pen_left, pen_right, pen_top, pen_bottom] = outline;
+        lay(pen_left, pen_right, pen_top, pen_top, Ink::Ground, alpha);
         lay(
             pen_left,
             pen_right,
             pen_bottom,
             pen_bottom,
             Ink::Ground,
-            scale,
+            alpha,
         );
         for side in [pen_left, pen_right] {
             lay(
@@ -195,7 +202,7 @@ pub(crate) fn names_below_one(
                 pen_top + 1.0,
                 pen_bottom - 1.0,
                 Ink::Ground,
-                scale,
+                alpha,
             );
         }
         lay(
@@ -204,7 +211,7 @@ pub(crate) fn names_below_one(
             pen_bottom,
             pen_bottom,
             Ink::Line,
-            scale,
+            alpha,
         );
     }
     layers

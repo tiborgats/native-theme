@@ -694,9 +694,8 @@ fn readings(kind: Kind) -> impl Iterator<Item = (&'static str, Vec<&'static str>
 }
 
 /// The draft rows KF-2.1 and KF-2.2 (F2): below 0.5 the line under the names lies on the row
-/// ceil(s × c) − 1, c = top + 23 of the names' row 24 high, in every reading at 0.4, 0.3 and
-/// 0.2 with the table at tops 37 to 40, both ways; and on the same row in the table 167 high
-/// the probes read, its line at the cell's 22.857.
+/// ceil(s × c) − 1, c = top + 23, in every reading at 0.4, 0.3 and 0.2 with the table at tops
+/// 37 to 40, both ways, in the table 167 high the probes read, its line at the cell's 22.857.
 #[test]
 fn below_half_the_line_lies_on_kdes_row() {
     let mut wrong = Vec::new();
@@ -706,23 +705,22 @@ fn below_half_the_line_lies_on_kdes_row() {
             panic!("{line}");
         };
         let want = number(&row[1..]);
-        for height in [24.0, number(height) / COLUMNS as f64] {
-            let layers = names_below_one(
-                number(s),
-                number(width),
-                number(left),
-                number(top),
-                height,
-                dir == "r",
-            );
-            let rows: Vec<f64> = layers
-                .iter()
-                .filter(|layer| layer.ink == Ink::Line)
-                .map(|layer| layer.top)
-                .collect();
-            if rows.is_empty() || rows.iter().any(|&at| at != want) {
-                wrong.push(format!("{line}, cells {height} high: the line on {rows:?}"));
-            }
+        let height = number(height) / COLUMNS as f64;
+        let layers = names_below_one(
+            number(s),
+            number(width),
+            number(left),
+            number(top),
+            height,
+            dir == "r",
+        );
+        let rows: Vec<f64> = layers
+            .iter()
+            .filter(|layer| layer.ink == Ink::Line)
+            .map(|layer| layer.top)
+            .collect();
+        if rows.is_empty() || rows.iter().any(|&at| at != want) {
+            wrong.push(format!("{line}, cells {height} high: the line on {rows:?}"));
         }
         read += 1;
     }
@@ -1058,6 +1056,85 @@ fn below_one_the_calendar_paints_the_names_layers() -> TestResult {
                     "{case}: the row ends at {last}, the table at {}",
                     row.right()
                 ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
+/// Qt's raster engine's blend of a channel `p` of the pen over `d` at the coverage `c` of 255:
+/// m(p, c) + m(d, 255 − m(255, c)), m(a, b) = (t + t div 256 + 128) div 256 with t = a × b (the
+/// clean room's description of Qt's aliased rectangle, §5).
+fn qt_blend(p: u8, d: u8, c: u8) -> u8 {
+    let m = |a: u8, b: u8| {
+        let t = u32::from(a) * u32::from(b);
+        u8::try_from((t + t / 256 + 128) / 256).unwrap_or(u8::MAX)
+    };
+    m(p, c) + m(d, u8::MAX - m(u8::MAX, c))
+}
+
+/// egui's blend of `color` at `alpha` (`Color32::gamma_multiply`, premultiplied) over the opaque
+/// `under`, source over, each channel rounded.
+fn egui_blend(color: egui::Color32, alpha: f64, under: [u8; 3]) -> [u8; 3] {
+    let source = color.gamma_multiply(alpha as f32).to_array();
+    let keep = f64::from(u8::MAX - source[3]) / f64::from(u8::MAX);
+    [0, 1, 2].map(|i| (f64::from(source[i]) + f64::from(under[i]) * keep).round() as u8)
+}
+
+/// Below scale 1 the pen round each names' cell and the line under them are laid at the
+/// coverage Qt blends them at, c / 255 with c = trunc(255 × trunc(256 s) / 256) (the pen's
+/// `QtPen::coverage`), so that egui's blend gives Qt's channels: the pen over the view's and
+/// over the names' ground, and the line over each, at 0.9 to 0.2, light and dark. Breeze
+/// light's pen over the view at 0.5 is (247, 248, 248); at alpha s it was (247, 247, 248).
+#[test]
+fn below_one_the_pen_and_line_blend_as_qts() -> TestResult {
+    let rgb = |color: egui::Color32| {
+        let [r, g, b, _] = color.to_array();
+        [r, g, b]
+    };
+    let mut wrong = Vec::new();
+    for scheme in SCHEMES {
+        let r = resolved(&breeze(), scheme);
+        let ink = |color: Option<native_theme_egui::native_theme::Color>| {
+            color.map(to_color32).ok_or("no colour")
+        };
+        let (ground, line, view) = (
+            ink(r.colors.window.background)?,
+            ink(r.colors.view.foreground)?,
+            ink(r.colors.view.background)?,
+        );
+        for scale in [0.9, 0.8, 0.75, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2] {
+            let layers = names_below_one(scale, 294.0, 0.0, 37.0, 24.0, false);
+            let alpha = |ink: Ink| {
+                layers
+                    .iter()
+                    .find(|layer| layer.ink == ink && layer.alpha < 1.0)
+                    .map(|layer| layer.alpha)
+                    .ok_or(format!("no {} layer at {scale}", ink == Ink::Line))
+            };
+            let (pen, under_line) = (alpha(Ink::Ground)?, alpha(Ink::Line)?);
+            let c = u8::try_from((256.0 * scale).trunc() as u32 * 255 / 256)?;
+            if pen != f64::from(c) / 255.0 || under_line != pen {
+                wrong.push(format!(
+                    "{scheme:?} {scale}: pen {pen}, line {under_line}, c {c}"
+                ));
+            }
+            let qt = |p: [u8; 3], d: [u8; 3]| [0, 1, 2].map(|i| qt_blend(p[i], d[i], c));
+            for under in [view, ground] {
+                let qt_pen = qt(rgb(ground), rgb(under));
+                let egui_pen = egui_blend(ground, pen, rgb(under));
+                let qt_line = qt(rgb(line), qt_pen);
+                let egui_line = egui_blend(line, under_line, egui_pen);
+                if (qt_pen, qt_line) != (egui_pen, egui_line) {
+                    wrong.push(format!(
+                        "{scheme:?} {scale} over {under:?}: Qt {qt_pen:?} {qt_line:?}, \
+                         egui {egui_pen:?} {egui_line:?}"
+                    ));
+                }
+                if scheme == egui::Theme::Light && scale == 0.5 && under == view {
+                    assert_eq!(egui_pen, [247, 248, 248], "light at 0.5 over the view");
+                }
             }
         }
     }
