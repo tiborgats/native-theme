@@ -24,6 +24,7 @@ use native_theme_egui::native_theme::{
     Direction, IconStated, ListKind, ListQuery, ListVariant, PartStated, PartStyle, ResolvedTheme,
     TextStated, TextStyle, TitleAlign, WidgetState,
 };
+use native_theme_egui::pixels::{DeviceBox, ThinPen};
 use native_theme_egui::{
     NativeThemeUiExt as _, Role, RoleVariant, ScrollBars, ThemeAtlas, press_focuses_view,
     register_focus_shape,
@@ -1526,8 +1527,19 @@ fn show_themed<R>(
                 }
             }
         }
-        // the lines between titles over the column lines egui_extras draws after the body
+        // the lines between titles over the column lines egui_extras draws after the body; one
+        // thinner than a device pixel one device column at the floor of the scale times the
+        // column it stands on at scale 1, at its share of the colour, as a `QHeaderView`'s
+        // inner separator (the ruling on scales below 1, PEN; the measured amendments 3, F5)
+        let ppp = ui.pixels_per_point();
         for (rect, colour) in look.lines.take() {
+            let thin = ThinPen::at(rect.left(), rect.width(), ppp).and_then(|pen| {
+                let along = DeviceBox::of_widget(rect, ppp)?.y;
+                DeviceBox::new(pen.across(), along, ppp)
+                    .to_rect()
+                    .map(|line| (line, pen.color(colour)))
+            });
+            let (rect, colour) = thin.unwrap_or((rect, colour));
             painter.rect_filled(rect, egui::CornerRadius::ZERO, colour);
         }
         // where the theme says a table's rows run across the view

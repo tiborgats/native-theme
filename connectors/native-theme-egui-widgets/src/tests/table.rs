@@ -604,6 +604,56 @@ fn every_row_state_has_its_highlight() -> TestResult {
     Ok(())
 }
 
+/// The ruling on scales below 1, PEN, under kde-breeze: below scale 1 the line between two titles
+/// is one device column at the floor of the scale times the column it has at scale 1, one
+/// device pixel wide, in the separator's colour at the scale's share (`QHeaderView`'s inner
+/// separator, the measured amendments 3, F5: K163's separator at 99 on 89, 79, 74, 69, 59, 49
+/// at 0.9 to 0.5).
+#[test]
+fn below_one_the_line_between_two_titles_is_one_device_column() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let between = reads::fill_of(&r.list.header_separator(q(S::NONE, false)), "test")?
+        .ok_or("the separator's fill")?;
+    let column = |s: f64, c: f64| (s * c).floor();
+    assert_eq!(
+        [0.9, 0.8, 0.75, 0.7, 0.6, 0.5].map(|s| column(s, 99.0)),
+        [89.0, 79.0, 74.0, 69.0, 59.0, 49.0],
+        "K163"
+    );
+    let at_one = {
+        let ctx = installed_still(&theme);
+        drawn_at(&ctx, idle(), true, None).0
+    };
+    let separators: Vec<f32> = rects(&at_one)
+        .iter()
+        .filter(|s| s.fill == between)
+        .map(|s| s.rect.left())
+        .collect();
+    assert!(!separators.is_empty(), "a separator at 1");
+    for s in [0.9_f32, 0.8, 0.75, 0.7, 0.6, 0.5] {
+        let ctx = installed_still(&theme);
+        ctx.set_pixels_per_point(s);
+        let (out, _) = drawn_at(&ctx, idle(), true, None);
+        let stated = s.to_string().parse::<f64>()?;
+        let lines: Vec<(f64, f64)> = rects(&out)
+            .iter()
+            .filter(|d| d.fill == between.gamma_multiply(s))
+            .map(|d| {
+                let left = (f64::from(d.rect.left()) * stated).round();
+                let wide = (f64::from(d.rect.width()) * stated).round();
+                (left, wide)
+            })
+            .collect();
+        let want: Vec<(f64, f64)> = separators
+            .iter()
+            .map(|x| (column(stated, f64::from(*x)), 1.0))
+            .collect();
+        assert_eq!(lines, want, "{s}");
+    }
+    Ok(())
+}
+
 /// kde-more.md K308 (M31): a selected row leaves the grid as it is: every pixel the grid's line
 /// paints round row 2 and between its cells, #c4c8cc light and #1c1f21 dark, is that colour
 /// with the row selected too, in a focused view and in one without the focus, while the
