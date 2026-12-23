@@ -457,20 +457,41 @@ struct Wait {
     seen: super::ScrollSeen,
     /// The last press on an item that was not the second of a double click.
     last: Option<super::current_item::PressSeen>,
+    /// The last press on an item where it was the press before the one
+    /// being taken ([`Wait::pressed`]); none where another press, on no
+    /// item, came between.
+    before: Option<super::current_item::PressSeen>,
+    /// Whether the last press made a double click, whose click then
+    /// chooses nothing and tells the application nothing again.
+    doubled: bool,
     /// The current item as the sidebar was last drawn.
     current: Option<usize>,
 }
 
-/// A left press `event` on the item `ix`: it scrolls nothing; the theme's
-/// double-click interval and 100 ms later (`timings.row_reveal_wait_ms()`,
-/// counted from the press) the item then current is scrolled the least
-/// that shows it whole, as KDE's page list does (probe Q1, K466: 477 to
-/// 530 ms after the press at 400, both faces), unless a key the sidebar
-/// receives or a scroll ends the wait first; a second press anew. A second
-/// press that makes a double click with the first
-/// ([`super::current_item::PressSeen::doubled`]) ends the wait with nothing
-/// scrolled and starts none (K465, K501, measured in a list). None
-/// where the theme states no interval.
+impl Wait {
+    /// A press of any button anywhere in the sidebar, before an item takes
+    /// it: the press on an item before it is the one a press on an item
+    /// makes a double click with, and none is after this one.
+    fn pressed(&mut self) {
+        self.before = self.last.take();
+        self.doubled = false;
+    }
+}
+
+/// A press `event` of any button on the item `ix`: it scrolls nothing; the
+/// theme's double-click interval and 100 ms later
+/// (`timings.row_reveal_wait_ms()`, counted from the press) the item then
+/// current is scrolled the least that shows it whole, as KDE's page list
+/// does (probe Q1, K466: 477 to 530 ms after the press at 400, both faces),
+/// unless a key the sidebar receives or a scroll ends the wait first; a
+/// second press anew, of another button too (probe Q10, KQ-10.1: left,
+/// right, left within the interval three presses, the scroll after the
+/// third). A second press that makes a double click with the first
+/// ([`super::current_item::PressSeen::doubled`], no other press in the
+/// sidebar between) ends the wait with nothing scrolled and starts none
+/// (K465, K501, measured in a list), and its click chooses nothing again:
+/// Control and a double click on the current item turn it over once, as
+/// KDE's views do (K446). None where the theme states no interval.
 fn press_on_item(
     (wait, scroll, places): (&gpui::Entity<Wait>, &ScrollHandle, &Places),
     ix: usize,
@@ -492,9 +513,12 @@ fn press_on_item(
         event.button,
         (ix, 0),
     );
-    let before = wait.update(cx, |wait, _| wait.last.take());
+    let before = wait.update(cx, |wait, _| wait.before.take());
     if seen.doubled(before, interval) {
-        wait.update(cx, |wait, _| wait.end = None);
+        wait.update(cx, |wait, _| {
+            wait.end = None;
+            wait.doubled = true;
+        });
         return;
     }
     let at = super::ScrollSeen::at(Some(scroll.offset()));
@@ -550,7 +574,6 @@ fn turn_over(
 /// Where each item was laid out in the last frame.
 type Places = Rc<RefCell<Vec<Bounds<Pixels>>>>;
 
-/// Scrolls `handle` by as much as brings `place` into its view.
 /// The rows Page Up and Page Down move in a view `view` high of rows `row`
 /// high, as KDE's page list moves them: the whole rows it shows less one,
 /// so none with one whole row and a part, and one with less than one whole
@@ -568,6 +591,14 @@ fn page_rows(view: f32, row: f32) -> usize {
     (whole - 1.0) as usize
 }
 
+/// [`page_rows`] for items `row` high with `gap` between two: n items and
+/// the n - 1 gaps between them fit in a view `view` high where n times
+/// `row + gap` fits in it and one gap more.
+fn page_items(view: f32, row: f32, gap: f32) -> usize {
+    page_rows(view + gap, row + gap)
+}
+
+/// Scrolls `handle` by as much as brings `place` into its view.
 fn reveal(handle: &ScrollHandle, place: Bounds<Pixels>) {
     let view = handle.bounds();
     let at = handle.offset();
@@ -702,6 +733,7 @@ impl RenderOnce for Sidebar {
                     .child(div().flex().flex_col().gap(look.gap).children(rows)),
             );
         }
+        let gap = f32::from(look.gap);
         let keys = {
             let (walk, scroll, places) = (walk.clone(), scroll.clone(), places.clone());
             let wait = wait.clone();
@@ -739,15 +771,16 @@ impl RenderOnce for Sidebar {
                 if modifiers.modified() && !(either && control) {
                     return;
                 }
-                // The rows a page moves, from the view's height and the
-                // current item's, none before the item was laid.
+                // The rows a page moves, from the view's height, the
+                // current item's and the gap between two items, none before
+                // the item was laid.
                 let page = || {
                     let view = f32::from(scroll.bounds().size.height);
                     let row = places
                         .borrow()
                         .get(current)
                         .map(|b| f32::from(b.size.height));
-                    row.map(|row| page_rows(view, row))
+                    row.map(|row| page_items(view, row, gap))
                 };
                 let target = match key {
                     "up" => current.saturating_sub(1),
@@ -830,6 +863,7 @@ impl RenderOnce for Sidebar {
         .disabled(disabled)
         .size_full();
         let name = id.clone();
+        let pressed = wait.clone();
         let root = div()
             .id(id)
             .debug_selector(move || format!("{name}"))
@@ -843,6 +877,12 @@ impl RenderOnce for Sidebar {
             .when(disabled, |panel| {
                 panel.capture_any_mouse_down(|_, window, _| window.prevent_default())
             })
+            // Every press, on an item or not, before an item takes it
+            // (`Wait::pressed`). A press on no item, under the last one or
+            // on the panel's edge, gives the sidebar the focus and changes
+            // nothing else, as KDE's page list (probe Q10, KQ-10.2,
+            // KQ-10.3; K467).
+            .capture_any_mouse_down(move |_, _, cx| pressed.update(cx, |wait, _| wait.pressed()))
             .flex()
             .flex_none()
             .h_full()
@@ -1086,28 +1126,63 @@ impl RowContext<'_> {
             .pl(px(left))
             .gap(self.look.icon_gap)
             .when(!disabled, |row| {
+                let doubled = self.wait.clone();
+                // The item chosen by a click, or by a right or a middle press.
+                let choose = Rc::new(
+                    move |event: &ClickEvent, window: &mut Window, cx: &mut App| {
+                        window.focus(&focus, cx);
+                        if doubled.read(cx).doubled {
+                            return;
+                        }
+                        let modifiers = event.modifiers();
+                        if ix == at
+                            && modifiers.secondary(cx)
+                            && modifiers.number_of_modifiers() == 1
+                        {
+                            let pressed = (handler.clone(), event);
+                            turn_over(&walk, (ix, chosen), false, pressed, window, cx);
+                            return;
+                        }
+                        walk.update(cx, |walk, _| {
+                            walk.current = Some(ix);
+                            walk.shown = Some(false);
+                            walk.unselected = false;
+                        });
+                        if let Some(f) = &handler {
+                            f(event, window, cx);
+                        }
+                        window.refresh();
+                    },
+                );
+                // A right or a middle press chooses the item at the press,
+                // as a list's (K467: the page changes at the press, its
+                // release gives no click), and starts the wait as a left
+                // press (probe Q10, KQ-10.1); the application is told a
+                // click of that button, released where it was pressed.
+                let other = {
+                    let (pressed, choose) = (pressed.clone(), choose.clone());
+                    move |event: &gpui::MouseDownEvent, window: &mut Window, cx: &mut App| {
+                        let (wait, scroll, places) = &pressed;
+                        press_on_item((wait, scroll, places), ix, event, window, cx);
+                        let click = ClickEvent::Mouse(gpui::MouseClickEvent {
+                            down: event.clone(),
+                            up: gpui::MouseUpEvent {
+                                button: event.button,
+                                position: event.position,
+                                modifiers: event.modifiers,
+                                click_count: event.click_count,
+                            },
+                        });
+                        choose(&click, window, cx);
+                    }
+                };
                 row.on_mouse_down(gpui::MouseButton::Left, move |event, window, cx| {
                     let (wait, scroll, places) = &pressed;
                     press_on_item((wait, scroll, places), ix, event, window, cx);
                 })
-                .on_click(move |event, window, cx| {
-                    window.focus(&focus, cx);
-                    let modifiers = event.modifiers();
-                    if ix == at && modifiers.secondary(cx) && modifiers.number_of_modifiers() == 1 {
-                        let pressed = (handler.clone(), event);
-                        turn_over(&walk, (ix, chosen), false, pressed, window, cx);
-                        return;
-                    }
-                    walk.update(cx, |walk, _| {
-                        walk.current = Some(ix);
-                        walk.shown = Some(false);
-                        walk.unselected = false;
-                    });
-                    if let Some(f) = &handler {
-                        f(event, window, cx);
-                    }
-                    window.refresh();
-                })
+                .on_mouse_down(gpui::MouseButton::Right, other.clone())
+                .on_mouse_down(gpui::MouseButton::Middle, other)
+                .on_click(move |event, window, cx| choose(event, window, cx))
             })
             .child(place)
             .child(pointer_area(&pointer))
@@ -1165,7 +1240,20 @@ mod tests {
             (150.0, 60.0, 1),
         ] {
             assert_eq!(page_rows(view, row), rows, "{view} high, rows {row}");
+            assert_eq!(page_items(view, row, 0.0), rows, "no gap");
         }
+    }
+
+    /// With a gap between two items a page counts the items whole in view
+    /// with the gaps between them (review 17, minor 3): 161 high, items 26
+    /// high and 4 apart, 5 whole (146 high) and a page of 4, where the
+    /// items alone would make 6 whole and a page of 5.
+    #[test]
+    fn a_page_counts_the_gaps_between_the_items() {
+        assert_eq!(page_items(161.0, 26.0, 4.0), 4);
+        assert_eq!(page_items(161.0, 26.0, 0.0), 5);
+        assert_eq!(page_items(56.0, 26.0, 4.0), 1, "two whole, 56 high");
+        assert_eq!(page_items(55.0, 26.0, 4.0), 0, "one whole and a part");
     }
 
     /// The line is on the edge away from the window's side, in both reading

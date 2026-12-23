@@ -6024,6 +6024,23 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       size S; checked: `table_mirror.rs` `TableMirror::cell_pressed`, kde-more.md read. Run: a
       `QTableWidget` with a `QCheckBox` set in a cell by `setIndexWidget`, a press on the box: which cell is
       current and selected after it; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: A press within the interval and the distance of the one before,
+      on another row, is taken as a first press) gpui's `widgets::TableMirror`, `widgets::Sidebar` and the
+      showcase's lists: in probe Q6's near case (K502) Qt delivers the second press as a double-click event
+      on the row it lands on; the connector takes it as a first press there (`PressSeen::doubled` asks for
+      the same item), so a third quick press near it makes a double click with it; probe Q6 ran no third
+      press. Crate: gpui; size S; checked: review 17, minor 1; `current_item.rs` `PressSeen::doubled`. Run:
+      Q6's set-up, after a near pair across two rows a third press within the interval and 5 px of the
+      second: a double click or not, and on which row; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: A press on a disabled row between two presses on a row leaves
+      them a double click) gpui's `widgets::TableMirror` and the showcase's List: the connector keeps the
+      press before a press on a disabled row as the one the next press pairs with, where any other press
+      between makes no double click (probe Q10, KQ-10.1); whether Qt takes a press on a disabled row as a
+      press between is not measured. Crate: gpui; size S; checked: review 17, minor 2; `table_mirror.rs`
+      `TableMirror::cell_pressed`; the tests `presses_pair_only_with_the_press_just_before`,
+      `list_presses_pair_only_with_the_press_just_before`. Run: two left presses on an enabled row 200 ms
+      apart with a left press on a disabled row between, 3 px and 30 px from them: a double click or not;
+      release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (limits, 2026-12-23: The selected tab's fill runs under its whole line) gpui's
       `widgets::TabBar`: KDE draws the current tab as one path with a pen and a brush (probe G1, K440), its
       fill ending at the pen's centre line; where `PartFrame` cannot draw the selected tab's line (kde-breeze's,

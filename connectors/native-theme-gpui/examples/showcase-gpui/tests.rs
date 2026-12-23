@@ -10629,6 +10629,72 @@ fn a_double_click_on_a_list_row_shows_nothing(base: &mut TestAppContext) {
     }
 }
 
+/// Probe Q10 (KQ-10.1, KQ-10.5), with the Basic List's first row cut at
+/// the top: left, right, left on it 100 ms apart are three presses, no
+/// double click, the row shown whole 500 ms after the third and not 499; a
+/// second press 4 px right and 4 px down of the first is a double click,
+/// the row still cut 2 s later; a press on the disabled row between two
+/// left presses leaves them a double click, as the table (review 17,
+/// minor 2; not measured).
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn list_presses_pair_only_with_the_press_just_before(base: &mut TestAppContext) {
+    for case in ["left, right, left", "diagonal", "the disabled row between"] {
+        let mut app = base.clone();
+        let (showcase, mut cx) = cut_basic_list(&mut app);
+        let offset = |cx: &mut VisualTestContext| {
+            read(cx, &showcase, |this, cx| {
+                f32::from(this.basic_list.read(cx).scroll_handle().offset().y)
+            })
+        };
+        let wait = |cx: &mut VisualTestContext, ms: u64| {
+            cx.executor()
+                .advance_clock(std::time::Duration::from_millis(ms));
+            cx.run_until_parked();
+            draw(cx);
+        };
+        let press = |cx: &mut VisualTestContext, at: gpui::Point<Pixels>, button| {
+            cx.simulate_mouse_down(at, button, Modifiers::default());
+            cx.simulate_mouse_up(at, button, Modifiers::default());
+            cx.run_until_parked();
+            draw(cx);
+        };
+        let row = bounds_of(&mut cx, "basic-list-row-0");
+        let at = gpui::point(row.center().x, row.bottom() - px(8.));
+        press(&mut cx, at, MouseButton::Left);
+        match case {
+            "left, right, left" => {
+                for button in [MouseButton::Right, MouseButton::Left] {
+                    wait(&mut cx, 100);
+                    press(&mut cx, at, button);
+                }
+                wait(&mut cx, 499);
+                assert_eq!(offset(&mut cx), -5.0, "{case}: 499 ms after the third");
+                wait(&mut cx, 1);
+                assert_eq!(offset(&mut cx), 0.0, "{case}: 500 ms after the third");
+                continue;
+            }
+            "diagonal" => {
+                wait(&mut cx, 200);
+                press(
+                    &mut cx,
+                    gpui::point(at.x + px(4.), at.y + px(4.)),
+                    MouseButton::Left,
+                );
+            }
+            _ => {
+                let off = bounds_of(&mut cx, "basic-list-row-2");
+                wait(&mut cx, 100);
+                press(&mut cx, off.center(), MouseButton::Left);
+                wait(&mut cx, 100);
+                press(&mut cx, at, MouseButton::Left);
+            }
+        }
+        wait(&mut cx, 2000);
+        assert_eq!(offset(&mut cx), -5.0, "{case}: a double click");
+    }
+}
+
 /// Probe Q1 (K472: a per-pixel `QListView` scrolled 7 px): Page Up on
 /// the cut top row moves nothing and leaves it cut, and Page Down from it
 /// moves by the whole rows the view fits less one, as from a whole-row

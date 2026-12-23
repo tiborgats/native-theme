@@ -1251,6 +1251,115 @@ fn a_focused_sidebars_current_item_is_framed(cx: &mut TestAppContext) {
     assert_eq!(*chosen.borrow(), [2, 1, 0]);
 }
 
+/// How presses pair on the sidebar, at kde-breeze's 400 ms: a double click
+/// tells the item's handler once (review 17, S2); a right press chooses the
+/// item at the press, as KDE's page list (K467), and left, right, left
+/// within the interval are three presses, no double click (probe Q10,
+/// KQ-10.1), each telling the handler; a press on no item between two
+/// left presses on an item makes them no double click; a press on no item
+/// gives the sidebar the focus and chooses nothing (KQ-10.2, KQ-10.3); and
+/// Control with a double click on the chosen current item turns it over
+/// once, left current and unselected (S2; K446).
+#[gpui::test]
+fn a_sidebars_presses_pair_as_kdes_page_list(cx: &mut TestAppContext) {
+    use gpui::MouseButton::{Left, Right};
+    let r = kde(&ThemeContext::dark());
+    assert_eq!(r.timings.double_click_ms, Some(400), "precondition");
+    let chosen = Chosen::default();
+    let cx = window_with_preset_resolved(cx, &r, sidebar(Some(1), &chosen));
+    settle(cx);
+    let press = |cx: &mut VisualTestContext, at, button, modifiers: Modifiers| {
+        cx.simulate_mouse_down(at, button, modifiers);
+        cx.simulate_mouse_up(at, button, modifiers);
+        redraw(cx);
+    };
+    let tick = |cx: &mut VisualTestContext, ms: u64| {
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(ms));
+        cx.run_until_parked();
+        redraw(cx);
+    };
+    let none = Modifiers::none();
+    let zero = bounds(cx, ITEMS[0]).center();
+    press(cx, zero, Left, none);
+    tick(cx, 200);
+    press(cx, zero, Left, none);
+    assert_eq!(*chosen.borrow(), [0], "a double click tells once");
+    settle(cx);
+    let two = bounds(cx, ITEMS[2]).center();
+    press(cx, two, Right, none);
+    assert_eq!(*chosen.borrow(), [0, 2], "a right press chooses");
+    for button in [Left, Right, Left] {
+        tick(cx, 100);
+        press(cx, two, button, none);
+    }
+    assert_eq!(
+        *chosen.borrow(),
+        [0, 2, 2, 2, 2],
+        "right, left, right, left: no double click"
+    );
+    settle(cx);
+    let under = point(two.x, bounds(cx, ITEMS[2]).bottom() + px(20.));
+    assert!(bounds(cx, "side").contains(&under), "precondition");
+    let one = bounds(cx, ITEMS[1]).center();
+    press(cx, one, Left, none);
+    let side = cx.update(|window, cx| window.focused(cx));
+    tick(cx, 100);
+    press(cx, under, Left, none);
+    tick(cx, 100);
+    press(cx, one, Left, none);
+    assert_eq!(
+        *chosen.borrow(),
+        [0, 2, 2, 2, 2, 1, 1],
+        "a press on no item between"
+    );
+    settle(cx);
+    focus_next(cx);
+    settle(cx);
+    assert_ne!(cx.update(|window, cx| window.focused(cx)), side, "away");
+    press(cx, under, Left, none);
+    settle(cx);
+    assert_eq!(
+        cx.update(|window, cx| window.focused(cx)),
+        side,
+        "a press on no item gives the focus"
+    );
+    assert_eq!(chosen.borrow().len(), 7, "and chooses nothing");
+    let colour: gpui::Hsla = gpui::rgba(0x23262aff).into();
+    let frames = |cx: &mut VisualTestContext| {
+        let side = bounds(cx, "side");
+        let scale = cx.update(|window, _| window.scale_factor());
+        let mut frames = quads_within(cx, side)
+            .into_iter()
+            .filter(|q| {
+                q.border_widths.left.0 == scale
+                    && q.border_widths.top.0 == scale
+                    && same(q.border_color, colour)
+            })
+            .map(|q| q.bounds)
+            .collect::<Vec<_>>();
+        frames.dedup();
+        frames
+    };
+    assert_eq!(frames(cx), [], "item 1 chosen and current");
+    press(cx, one, Left, Modifiers::control());
+    tick(cx, 200);
+    press(cx, one, Left, Modifiers::control());
+    settle(cx);
+    let row = bounds(cx, ITEMS[1]);
+    let want = Bounds::from_corners(
+        point(row.left() + px(24.), row.top() + px(1.)),
+        point(row.right() - px(2.), row.bottom() - px(1.)),
+    );
+    let want = cx.update(|window, _| want.scale(window.scale_factor()));
+    assert_eq!(
+        frames(cx),
+        [want],
+        "Control and a double click turn it over once"
+    );
+    assert_eq!(chosen.borrow().len(), 7, "telling nothing");
+}
+
 /// K360: on the current item Control left unselected, Enter activates it
 /// alone, its handler told and the item left unselected, the choice the
 /// same; Space selects it again, its handler told; a second Space tells

@@ -7694,7 +7694,10 @@ fn list_with_bars(
         })
         .capture_any_mouse_down(move |event: &gpui::MouseDownEvent, _, cx| {
             pressed_held.set(event.modifiers);
-            let _ = pressed.update(cx, |list, _| list.delegate_mut().current.pressed());
+            let _ = pressed.update(cx, |list, _| {
+                list.delegate_mut().current.pressed();
+                crate::support::list_pressed(list);
+            });
         })
 }
 

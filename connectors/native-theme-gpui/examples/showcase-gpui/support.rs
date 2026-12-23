@@ -1810,9 +1810,14 @@ pub(crate) struct SampleListDelegate {
     #[cfg(feature = "widgets")]
     pub(crate) wait: Option<(gpui::Task<()>, native_theme_gpui::widgets::ScrollSeen)>,
     /// The last press on an enabled row that was not the second of a
-    /// double click (`ListPress::doubled`).
+    /// double click (`widgets::PressSeen::doubled`), and while a press is
+    /// being taken the one before it, none where another press in the List
+    /// came between (`list_pressed`).
     #[cfg(feature = "widgets")]
-    pub(crate) last_press: Option<ListPress>,
+    pub(crate) last_press: (
+        Option<native_theme_gpui::widgets::PressSeen>,
+        Option<native_theme_gpui::widgets::PressSeen>,
+    ),
     /// Escape on the focused List with a row selected: the List clears its
     /// selection as it goes on (`ListState::on_action_cancel`), which the
     /// delegate keeps and puts back (`cancel`), the current row as it was,
@@ -1876,45 +1881,14 @@ pub(crate) fn list_key(
     cx.notify();
 }
 
-/// How far from the first press a second may lie, in logical pixels along
-/// each axis, and still make a double click: Qt's
-/// `mouseDoubleClickDistance` under KDE, 5 (probe Q6, K505), as the
-/// connector's table counts it.
+/// A press of any button anywhere in the List, before a row takes it: the
+/// last press on a row is the one before it, and none is after it, so a
+/// press on a row after another press in the List makes no double click
+/// (`widgets::PressSeen::doubled`; probe Q10, KQ-10.1).
 #[cfg(feature = "widgets")]
-const DOUBLE_CLICK_DISTANCE: f32 = 5.0;
-
-/// A press on a row of a List, kept to tell whether the next press makes a
-/// double click with it.
-#[cfg(feature = "widgets")]
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct ListPress {
-    pub(crate) at: std::time::Instant,
-    pub(crate) position: gpui::Point<gpui::Pixels>,
-    pub(crate) button: gpui::MouseButton,
-    pub(crate) row: usize,
-}
-
-#[cfg(feature = "widgets")]
-impl ListPress {
-    /// Whether `self`, the press after `before`, makes a double click with
-    /// it, the double-click interval `interval_ms` given: the same button
-    /// on the same row, less than the interval after the first press, the
-    /// releases playing no part, within `DOUBLE_CLICK_DISTANCE` of it, as
-    /// KDE's views tell one (probe Q6, K500, K502, K504, K505).
-    pub(crate) fn doubled(self, before: Option<Self>, interval_ms: u32) -> bool {
-        let Some(before) = before else {
-            return false;
-        };
-        let near = |a: gpui::Pixels, b: gpui::Pixels| {
-            (f32::from(a) - f32::from(b)).abs() <= DOUBLE_CLICK_DISTANCE
-        };
-        self.button == before.button
-            && self.row == before.row
-            && self.at.saturating_duration_since(before.at)
-                < std::time::Duration::from_millis(u64::from(interval_ms))
-            && near(self.position.x, before.position.x)
-            && near(self.position.y, before.position.y)
-    }
+pub(crate) fn list_pressed(list: &mut ListState<SampleListDelegate>) {
+    let delegate = list.delegate_mut();
+    delegate.last_press.1 = delegate.last_press.0.take();
 }
 
 /// The theme's double-click interval, `timings.double_click_ms`.
@@ -2048,7 +2022,8 @@ impl ListDelegate for SampleListDelegate {
         // another button not measured). A press of any button on an
         // enabled row scrolls nothing at once: it starts the wait after
         // which the current row is shown (`start_list_wait`), unless it
-        // makes a double click with the press before (`ListPress::doubled`).
+        // makes a double click with the press before
+        // (`widgets::PressSeen::doubled`).
         #[cfg(feature = "widgets")]
         let row = {
             let focused = _window.is_window_active()
@@ -2067,19 +2042,24 @@ impl ListDelegate for SampleListDelegate {
                     move |event: &gpui::MouseDownEvent, window: &mut Window, cx: &mut App| {
                         let left = event.button == gpui::MouseButton::Left;
                         let control = event.modifiers.secondary(cx);
-                        let seen = ListPress {
-                            at: cx.background_executor().now(),
-                            position: event.position,
-                            button: event.button,
-                            row: at,
-                        };
+                        let seen = native_theme_gpui::widgets::PressSeen::new(
+                            cx.background_executor().now(),
+                            event.position,
+                            event.button,
+                            (at, 0),
+                        );
                         let interval = list_interval(cx);
                         list.update(cx, |list, cx| {
                             // A double click changes neither the current row
                             // nor the selection, ends the wait with nothing
                             // shown and starts none (probe Q6, K501,
-                            // K504).
-                            let before = list.delegate_mut().last_press.take();
+                            // K504). A press on the disabled row leaves the
+                            // press before it as it was, as the table does
+                            // (not measured).
+                            let before = list.delegate_mut().last_press.1.take();
+                            if disabled {
+                                list.delegate_mut().last_press.0 = before;
+                            }
                             let double = match interval {
                                 Some(ms) => seen.doubled(before, ms),
                                 None => event.click_count == 2,
@@ -2091,7 +2071,7 @@ impl ListDelegate for SampleListDelegate {
                                 return true;
                             }
                             if !disabled {
-                                list.delegate_mut().last_press = Some(seen);
+                                list.delegate_mut().last_press.0 = Some(seen);
                                 start_list_wait(list, window, cx);
                             }
                             let chosen = list.selected_index().map(|ix| ix.row) == Some(at);

@@ -607,16 +607,21 @@ impl ScrollSeen {
 /// How far from the first press a second may lie, in logical pixels along
 /// each axis, and still make a double click: Qt's
 /// `mouseDoubleClickDistance` under KDE, 5 (probe Q6, K505: a second
-/// press 4 or 5 px to the right a double click, 6 to 20 px none; only
-/// horizontal moves were measured), the distance gpui's Linux platform
-/// counts its own clicks by on each axis (gpui_platform_linux
-/// `DOUBLE_CLICK_DISTANCE`).
+/// press 4 or 5 px to the right a double click, 6 to 20 px none), a limit
+/// on each axis, not along a straight line (probe Q10, KQ-10.5: (4, 4),
+/// (0, 5) and (5, 0) a double click, (0, 6) and (6, 0) none), in logical
+/// pixels (KQ-10.6: at scale 2, 10 device pixels a double click, 11
+/// none), the distance gpui's Linux platform counts its own clicks by on
+/// each axis (gpui_platform_linux `DOUBLE_CLICK_DISTANCE`). The core does
+/// not state it yet.
 const DOUBLE_CLICK_DISTANCE: f32 = 5.0;
 
 /// A press on an item of a view, kept to tell whether the next press makes
-/// a double click with it ([`PressSeen::doubled`]).
+/// a double click with it ([`PressSeen::doubled`]), by the rule the
+/// crate's table and side bar tell one by, for an application's own view
+/// that does as KDE's.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct PressSeen {
+pub struct PressSeen {
     at: std::time::Instant,
     position: gpui::Point<gpui::Pixels>,
     button: gpui::MouseButton,
@@ -624,8 +629,11 @@ pub(crate) struct PressSeen {
 }
 
 impl PressSeen {
-    /// A press of `button` at `position` on `item`, at `at`.
-    pub(crate) fn new(
+    /// A press of `button` at `position` on `item`, its row and column (a
+    /// list's column 0), at `at`, the time of the executor that times the
+    /// view's other waits (`BackgroundExecutor::now`).
+    #[must_use]
+    pub fn new(
         at: std::time::Instant,
         position: gpui::Point<gpui::Pixels>,
         button: gpui::MouseButton,
@@ -643,13 +651,17 @@ impl PressSeen {
     /// it, the double-click interval `interval_ms` given: the same button,
     /// pressed less than the interval after the first press, the releases
     /// playing no part, within [`DOUBLE_CLICK_DISTANCE`] of it and on the
-    /// same item, as KDE's views tell a double click under real input
-    /// (probe Q6: K500, every second press under the interval a double
+    /// same item; `before` is none where another press came between, of
+    /// another button or elsewhere in the view (probe Q10, KQ-10.1: left,
+    /// right, left and left, middle, left within the interval no double
+    /// click in 120 of 120), as KDE's views tell a double click under real
+    /// input (probe Q6: K500, every second press under the interval a double
     /// click and none at it or above, at 250, 400 and 900 ms; K505; K502,
     /// a second press on the neighbouring row 3 px away a press on that row;
     /// K504, the same row after a key moved the current item a double
     /// click). A press after a double click is a first press again.
-    pub(crate) fn doubled(self, before: Option<Self>, interval_ms: u32) -> bool {
+    #[must_use]
+    pub fn doubled(self, before: Option<Self>, interval_ms: u32) -> bool {
         let Some(before) = before else {
             return false;
         };
