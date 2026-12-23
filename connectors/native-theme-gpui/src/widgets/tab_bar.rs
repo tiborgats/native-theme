@@ -918,8 +918,9 @@ impl TabBar {
     /// the current one through [`on_click`](Self::on_click), wherever the
     /// focus is in its window, the focus staying where it was; the current
     /// tab's letter does nothing (kde-more.md K624). Tabs and other controls
-    /// sharing a letter take their turns, the current tab's turn doing
-    /// nothing (K649; `native_theme::fonts::mnemonic_in_window`). A disabled
+    /// sharing a letter, those of another tab bar and menu titles among
+    /// them, take their turns, the current tab's turn doing nothing (K649,
+    /// K660, K678; `native_theme::fonts::mnemonic_in_window`). A disabled
     /// bar's tabs neither react nor count (K623). Without it the labels show
     /// as written, `&` included.
     #[must_use]

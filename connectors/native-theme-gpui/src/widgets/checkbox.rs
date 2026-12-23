@@ -1783,12 +1783,13 @@ impl Checkbox {
     /// label shown with its marks stripped. Where the theme states a
     /// mnemonic mode (`typography.mnemonic_underline`), Alt and its letter
     /// toggles it and gives it the focus, wherever the focus is in its
-    /// window (kde-more.md K617); check boxes and push buttons sharing the
-    /// letter take the focus in turn (K621), and beside another kind of
-    /// control or a menu title no probe measured it, so the letter goes on
-    /// as typed (`native_theme::fonts::mnemonic_in_window`). A disabled one
-    /// neither reacts nor counts (K623). Without it the label shows as
-    /// written, `&` included.
+    /// window (kde-more.md K617); in a tie of any size and kinds, with menu
+    /// titles too, the sharers take their turns in the order they were
+    /// made, the controls before the titles, wrapping, and on its turn it
+    /// takes the focus alone, checked or not, toggled not (K621, K660 to
+    /// K663, K675, K679; `native_theme::fonts::mnemonic_in_window`). A
+    /// disabled one neither reacts nor counts (K623). Without it the label
+    /// shows as written, `&` included.
     #[must_use]
     pub fn mnemonics(mut self) -> Self {
         self.parts.mnemonics = true;
@@ -1969,11 +1970,13 @@ impl Radio {
     /// Reads its label as KDE's Qt reads it, `&x` marking x and `&&` a
     /// literal `&`, shown with its marks stripped. Where the theme states a
     /// mnemonic mode, Alt and its letter checks it and gives it the focus,
-    /// or gives a checked one the focus alone (kde-more.md K618); on its turn
-    /// in a tie with one other control it takes the focus alone, unchecked
-    /// (K647), and a checked one tied, which no probe measured, lets the
-    /// letter go on as typed (`native_theme::fonts::mnemonic_in_window`).
-    /// Without it the label shows as written, `&` included.
+    /// or gives a checked one the focus alone (kde-more.md K618); in a tie
+    /// of any size and kinds, with menu titles too, the sharers take their
+    /// turns in the order they were made, the controls before the titles,
+    /// wrapping, and on its turn it takes the focus alone, checked or not,
+    /// nothing checked (K647, K660, K664, K675, K677;
+    /// `native_theme::fonts::mnemonic_in_window`). Without it the label
+    /// shows as written, `&` included.
     #[must_use]
     pub fn mnemonics(mut self) -> Self {
         self.parts.mnemonics = true;

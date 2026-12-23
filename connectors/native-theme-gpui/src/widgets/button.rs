@@ -683,9 +683,11 @@ impl Button {
     /// label shown with its marks stripped. Where the theme states a
     /// mnemonic mode (`typography.mnemonic_underline`), Alt and its letter
     /// clicks a push button wherever the focus is in its window, the focus
-    /// staying where it was; push buttons and other controls sharing the
-    /// letter take the focus in turn (kde-more.md K616, K621, K622, K644,
-    /// K647 to K652; `native_theme::fonts::mnemonic_in_window`). A disabled
+    /// staying where it was; push buttons, other controls and menu titles
+    /// sharing the letter take their turns in the order they were made, the
+    /// controls before the titles, wrapping, a push button's turn giving it
+    /// the focus (kde-more.md K616, K621, K622, K644, K647 to K652, K660,
+    /// K661, K675, K679; `native_theme::fonts::mnemonic_in_window`). A disabled
     /// or loading one neither reacts nor counts. A toolbar's button and one
     /// with a [`menu`](Self::menu) show their label stripped and take no
     /// key: no probe measured them. Without it the label shows as written,
