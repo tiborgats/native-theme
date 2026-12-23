@@ -4,7 +4,7 @@
 //! do (kde-more.md K616 to K626, K644, K647 to K654), through core's
 //! `fonts::mnemonic_in_window`.
 
-use gpui::{App, FocusHandle};
+use gpui::{App, FocusHandle, prelude::FluentBuilder as _};
 use native_theme::{ResolvedTheme, ThemeContext};
 
 use super::*;
@@ -244,4 +244,325 @@ fn a_button_and_a_title_sharing_a_letter_take_turns(cx: &mut TestAppContext) {
     cx.update(|window, _| assert!(!focus.is_focused(window), "K622: Go took no focus"));
     key(cx, "alt-g");
     assert_eq!(open(cx), Some(0), "K622: press 2");
+}
+
+/// gpui's no-op test text system with a font id of its own for each font,
+/// and a line laid in its runs' font, so that gpui tells which font a glyph
+/// is drawn in (`TextSystem::get_font_for_id`), where the no-op one lays
+/// every line in a font it gives no font.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+#[derive(Default)]
+struct FontsTold(std::sync::Mutex<Vec<gpui::Font>>);
+
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+impl gpui::PlatformTextSystem for FontsTold {
+    fn add_fonts(&self, fonts: Vec<std::borrow::Cow<'static, [u8]>>) -> gpui::Result<()> {
+        gpui::NoopTextSystem.add_fonts(fonts)
+    }
+    fn all_font_names(&self) -> Vec<String> {
+        gpui::NoopTextSystem.all_font_names()
+    }
+    fn font_id(&self, descriptor: &gpui::Font) -> gpui::Result<gpui::FontId> {
+        let mut told = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let at = match told.iter().position(|font| font == descriptor) {
+            Some(at) => at,
+            None => {
+                told.push(descriptor.clone());
+                told.len() - 1
+            }
+        };
+        Ok(gpui::FontId(10 + at))
+    }
+    fn font_metrics(&self, font_id: gpui::FontId) -> gpui::FontMetrics {
+        gpui::NoopTextSystem.font_metrics(font_id)
+    }
+    fn typographic_bounds(
+        &self,
+        font_id: gpui::FontId,
+        glyph_id: gpui::GlyphId,
+    ) -> gpui::Result<Bounds<f32>> {
+        gpui::NoopTextSystem.typographic_bounds(font_id, glyph_id)
+    }
+    fn advance(
+        &self,
+        font_id: gpui::FontId,
+        glyph_id: gpui::GlyphId,
+    ) -> gpui::Result<gpui::Size<f32>> {
+        gpui::NoopTextSystem.advance(font_id, glyph_id)
+    }
+    fn glyph_for_char(&self, font_id: gpui::FontId, ch: char) -> Option<gpui::GlyphId> {
+        gpui::NoopTextSystem.glyph_for_char(font_id, ch)
+    }
+    fn glyph_raster_bounds(
+        &self,
+        params: &gpui::RenderGlyphParams,
+    ) -> gpui::Result<Bounds<gpui::DevicePixels>> {
+        gpui::NoopTextSystem.glyph_raster_bounds(params)
+    }
+    fn rasterize_glyph(
+        &self,
+        params: &gpui::RenderGlyphParams,
+        raster_bounds: Bounds<gpui::DevicePixels>,
+    ) -> gpui::Result<(gpui::Size<gpui::DevicePixels>, Vec<u8>)> {
+        gpui::NoopTextSystem.rasterize_glyph(params, raster_bounds)
+    }
+    fn layout_line(
+        &self,
+        text: &str,
+        font_size: Pixels,
+        runs: &[gpui::FontRun],
+    ) -> gpui::LineLayout {
+        #[allow(
+            clippy::disallowed_methods,
+            reason = "gpui's no-op test text system, not the Linux or macOS one the ban is for"
+        )]
+        let mut line = gpui::NoopTextSystem.layout_line(text, font_size, runs);
+        if let Some(first) = runs.first() {
+            line.runs
+                .iter_mut()
+                .for_each(|run| run.font_id = first.font_id);
+        }
+        line
+    }
+    fn recommended_rendering_mode(
+        &self,
+        font_id: gpui::FontId,
+        font_size: Pixels,
+    ) -> gpui::TextRenderingMode {
+        gpui::NoopTextSystem.recommended_rendering_mode(font_id, font_size)
+    }
+}
+
+/// A quad's left, top, right and bottom edges in device pixels, and its
+/// opacity.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+type Band = ([f32; 4], f32);
+
+/// The band of a mnemonic's line as the quads painted only while Alt is
+/// held inside `label` give it, and those still painted once Alt is
+/// released.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+fn line_rows(cx: &mut VisualTestContext, label: Bounds<Pixels>) -> (Vec<Band>, Vec<Band>) {
+    let read = |cx: &mut VisualTestContext| -> Vec<Band> {
+        cx.update(|window, _| {
+            let s = window.scale_factor();
+            let b = label.scale(s);
+            scene_quads(window)
+                .into_iter()
+                // Under the metrics of gpui's test text system gpui lays
+                // the baseline near the label box's foot, and the line
+                // under it may lie below the box: up to a box's height.
+                .filter(|q| {
+                    b.origin.x <= q.bounds.origin.x
+                        && q.bounds.origin.x + q.bounds.size.width <= b.origin.x + b.size.width
+                        && b.origin.y <= q.bounds.origin.y
+                        && q.bounds.origin.y + q.bounds.size.height
+                            <= b.origin.y + b.size.height + b.size.height
+                })
+                .filter_map(|q| {
+                    let a = q.background.as_solid()?.a;
+                    let (x, y) = (q.bounds.origin.x.0, q.bounds.origin.y.0);
+                    let (w, h) = (q.bounds.size.width.0, q.bounds.size.height.0);
+                    Some(([x, y, x + w, y + h], a))
+                })
+                .collect()
+        })
+    };
+    let before = read(cx);
+    cx.simulate_modifiers_change(Modifiers {
+        alt: true,
+        ..Modifiers::default()
+    });
+    redraw(cx);
+    let held = read(cx);
+    cx.simulate_modifiers_change(Modifiers::default());
+    redraw(cx);
+    let after = read(cx);
+    let new = |all: &[Band]| -> Vec<Band> {
+        all.iter()
+            .filter(|quad| !before.contains(quad))
+            .copied()
+            .collect()
+    };
+    (new(&held), new(&after))
+}
+
+/// K593, K612, K613, K671: under kde-breeze, in its 10 pt Noto Sans, the
+/// line under a menu entry's mark shows only while Alt is held, solid, on
+/// one device row at a scale of 1 and two at a scale of 2 (its line 1 px
+/// thick, K613); the line under a bar title's mark is antialiased, its rows'
+/// covers summing to the line's thickness at the scale (K612), every row on
+/// the same columns. Each starts at the integer part of the marked first
+/// character's pen, the label's left edge (K639). Skipped without the
+/// system's static Noto Sans Regular, its reason printed after "Noto Sans
+/// figures skipped:", on which `scripts/check_release.sh` fails.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+#[gpui::test]
+fn the_mnemonic_line_shows_while_alt_is_held(base: &mut TestAppContext) {
+    use crate::widgets::bounding::tests::noto_sans;
+    if let Err(reason) = noto_sans() {
+        println!("Noto Sans figures skipped: {reason}");
+        return;
+    }
+    for scale in [1.0_f32, 2.0] {
+        let mut app = TestAppContext::build_with_text_system(
+            base.dispatcher.clone(),
+            None,
+            std::sync::Arc::new(FontsTold::default()),
+        );
+        let held: Rc<RefCell<Option<Entity<MenuBar>>>> = Rc::default();
+        let shown_bar = held.clone();
+        let (cx, _) = stage(&mut app, &kde(), move |_, _| {
+            div()
+                .children(shown_bar.borrow().clone())
+                .into_any_element()
+        });
+        cx.simulate_scale_factor_change(scale);
+        let bar = cx.update(|_, cx| {
+            cx.new(|cx| {
+                MenuBar::of(Vec::new(), cx)
+                    .menu("&File", |b| b.item(MenuItem::new("&New")))
+                    .mnemonics()
+            })
+        });
+        *held.borrow_mut() = Some(bar.clone());
+        redraw(cx);
+        let title = bounds(cx, "native-menu-title-label");
+        let (rows, after) = line_rows(cx, title);
+        assert!(
+            after.is_empty(),
+            "{scale}: a title's line after Alt: {after:?}"
+        );
+        assert!(!rows.is_empty(), "{scale}: no title line while Alt is held");
+        let cover: f32 = rows.iter().map(|(_, a)| a).sum();
+        assert!(
+            (cover - scale).abs() < 1e-3,
+            "{scale}: K612: the title's rows cover {cover}: {rows:?}"
+        );
+        let [left, _, right, _] = rows[0].0;
+        for ([l, top, r, bottom], a) in &rows {
+            assert_eq!((*l, *r), (left, right), "{scale}: a row on other columns");
+            assert_eq!(bottom - top, 1.0, "{scale}: a row not one device pixel");
+            assert!(*a > 0.0 && *a <= 1.0, "{scale}: a cover of {a}");
+        }
+        let rows_top: Vec<f32> = rows.iter().map(|([_, top, _, _], _)| *top).collect();
+        assert!(
+            rows_top.windows(2).all(|pair| pair[1] == pair[0] + 1.0),
+            "{scale}: the title's rows not adjacent: {rows_top:?}"
+        );
+        assert_eq!(
+            left,
+            f32::from(title.left()).floor() * scale,
+            "{scale}: K639: the title's line from the label's left edge"
+        );
+
+        key(cx, "alt-f");
+        super::menu::faded_in(cx);
+        assert_eq!(
+            bar.read_with(cx, |b, _| b.open_menu().map(|(ix, _)| ix)),
+            Some(0),
+            "{scale}: Alt+F"
+        );
+        let entry = bounds(cx, "native-menu-label-0-0");
+        let (rows, after) = line_rows(cx, entry);
+        assert!(
+            after.is_empty(),
+            "{scale}: an entry's line after Alt: {after:?}"
+        );
+        let [([l, top, r, bottom], a)] = rows[..] else {
+            panic!("{scale}: K613: the entry's line is not one quad: {rows:?}");
+        };
+        assert_eq!(a, 1.0, "{scale}: K613: the entry's line not solid");
+        assert_eq!(bottom - top, scale, "{scale}: K613: the entry's rows");
+        assert_eq!(
+            l,
+            f32::from(entry.left()).floor() * scale,
+            "{scale}: K639: the entry's line from the label's left edge"
+        );
+        assert!(r > l, "{scale}: the entry's line has no width");
+    }
+}
+
+/// A letter's turn kept from sharers no longer in the window (another bar's
+/// title) is no turn among those there now, a tie core leaves unmeasured:
+/// the letter starts its turns again as at its first press, Go first (the
+/// focus, as a push button in a tie, K660), then the title, and is not
+/// dead.
+#[gpui::test]
+fn a_turn_kept_from_sharers_gone_starts_the_turns_again(cx: &mut TestAppContext) {
+    let log = Log::default();
+    let shared = log.clone();
+    let held: Rc<RefCell<Option<Entity<MenuBar>>>> = Rc::default();
+    let with_go = Rc::new(Cell::new(false));
+    let (shown_bar, shown_go) = (held.clone(), with_go.clone());
+    let (cx, anchor) = stage(cx, &kde(), move |_, _| {
+        let go = shared.clone();
+        div()
+            .children(shown_bar.borrow().clone())
+            .when(shown_go.get(), |page| {
+                page.child(
+                    Button::new("go")
+                        .label("&Go")
+                        .mnemonics()
+                        .on_click(move |_, _, _| go.borrow_mut().push("Go")),
+                )
+            })
+            .into_any_element()
+    });
+    let open = |cx: &mut VisualTestContext, bar: &Entity<MenuBar>| {
+        bar.read_with(cx, |b, _| b.open_menu().map(|(ix, _)| ix))
+    };
+    let first = cx.update(|_, cx| {
+        cx.new(|cx| {
+            MenuBar::of(Vec::new(), cx)
+                .menu("&File", |b| b.item(MenuItem::new("&New")))
+                .menu("&Go", |b| b.item(MenuItem::new("&Back")))
+                .mnemonics()
+        })
+    });
+    *held.borrow_mut() = Some(first.clone());
+    redraw(cx);
+    key(cx, "alt-g");
+    assert_eq!(open(cx, &first), Some(1), "Alt+G under the first bar");
+    key(cx, "escape");
+    assert_eq!(open(cx, &first), None, "Escape");
+    let second = cx.update(|_, cx| {
+        cx.new(|cx| {
+            MenuBar::of(Vec::new(), cx)
+                .menu("&Go", |b| b.item(MenuItem::new("&Back")))
+                .menu("&Help", |b| b.item(MenuItem::new("&About")))
+                .mnemonics()
+        })
+    });
+    *held.borrow_mut() = Some(second.clone());
+    with_go.set(true);
+    drop(first);
+    redraw(cx);
+    let focus = anchor.clone();
+    cx.update(|window, _| assert!(focus.is_focused(window), "the anchor lost the focus"));
+    key(cx, "alt-g");
+    assert_eq!(open(cx, &second), None, "press 1 opened Go's menu");
+    let focus = anchor.clone();
+    cx.update(|window, _| assert!(!focus.is_focused(window), "press 1: Go took no focus"));
+    assert!(log.borrow().is_empty(), "press 1 clicked Go in a tie");
+    key(cx, "alt-g");
+    assert_eq!(open(cx, &second), Some(0), "press 2");
 }

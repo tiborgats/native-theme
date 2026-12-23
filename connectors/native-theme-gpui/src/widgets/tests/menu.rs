@@ -877,7 +877,7 @@ fn context_rows(handles: Rc<Vec<FocusHandle>>) -> Build {
 }
 
 /// The frame drawn once a menu just opened has faded in whole.
-fn faded_in(cx: &mut VisualTestContext) {
+pub(super) fn faded_in(cx: &mut VisualTestContext) {
     redraw(cx);
     cx.executor()
         .advance_clock(std::time::Duration::from_millis(PANEL_FADE_MS));
@@ -3725,6 +3725,74 @@ fn a_context_menu_keeps_a_titles_letter(cx: &mut TestAppContext) {
     assert!(chosen.borrow().is_empty(), "Alt+F: {:?}", chosen.borrow());
     key(cx, "p");
     assert_eq!(*chosen.borrow(), vec!["Paste"], "the context menu closed");
+}
+
+/// K642, K643: an open menu takes the bar's titles' letters before the
+/// application's bindings: gpui hands a key to a binding before any
+/// element's listener, so Alt and a title's letter bound to an action does
+/// not reach it while a context menu or a bar menu's submenu has the focus,
+/// nor with the menus closed, where it opens the title's menu. A letter
+/// nothing in the window marks goes on to the binding.
+#[gpui::test]
+fn an_open_menu_keeps_a_titles_letter_from_the_bindings(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        let bindings = ["alt-f", "alt-e", "alt-q"]
+            .map(|key| gpui::KeyBinding::load(key, Box::new(Ping), None, false, None, cx));
+        let Ok(bindings) = bindings.into_iter().collect::<Result<Vec<_>, _>>() else {
+            panic!("the keys do not parse");
+        };
+        cx.bind_keys(bindings);
+    });
+    let pinged = Rc::new(Cell::new(0_usize));
+    let heard = pinged.clone();
+    let held: Rc<RefCell<Option<Entity<MenuBar>>>> = Rc::default();
+    let shown = held.clone();
+    let page: Build = Box::new(move |_, _| {
+        let heard = heard.clone();
+        div()
+            .size_full()
+            .on_action(move |_: &Ping, _, _| heard.set(heard.get() + 1))
+            .child(div().children(shown.borrow().clone()))
+            .child(
+                div()
+                    .id("page")
+                    .size(px(180.))
+                    .native_context_menu(|b| b.item(MenuItem::new("&Paste")).mnemonics()),
+            )
+            .into_any_element()
+    });
+    let cx = window_with_preset_resolved(cx, &kde(), page);
+    let bar = cx
+        .update(|_, cx| cx.new(|cx| mnemonic_bar(&Chosen::default())(MenuBar::of(Vec::new(), cx))));
+    *held.borrow_mut() = Some(bar.clone());
+    redraw(cx);
+    let at = gpui::point(px(60.), px(120.));
+    cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::default());
+    cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::default());
+    faded_in(cx);
+    for press in ["alt-f", "alt-e"] {
+        key(cx, press);
+        assert_eq!(pinged.get(), 0, "K643: {press} in the context menu");
+        assert_eq!(opened(cx, &bar), None, "K643: {press} opened a bar menu");
+    }
+    key(cx, "escape");
+    faded_in(cx);
+    key(cx, "alt-f");
+    assert_eq!(pinged.get(), 0, "Alt+F with the menus closed");
+    assert_eq!(opened(cx, &bar), Some((0, Some(0), None)), "Alt+F");
+    key(cx, "r");
+    assert_eq!(opened(cx, &bar), Some((0, Some(3), Some(Some(0)))), "r");
+    for press in ["alt-f", "alt-e"] {
+        key(cx, press);
+        assert_eq!(pinged.get(), 0, "K642: {press} in the submenu");
+        assert_eq!(
+            opened(cx, &bar),
+            Some((0, Some(3), Some(Some(0)))),
+            "K642: the menus after {press}"
+        );
+    }
+    key(cx, "alt-q");
+    assert_eq!(pinged.get(), 1, "Alt+Q, which nothing marks");
 }
 
 /// K653, K654: Alt and the letter of a title whose menu holds no entries

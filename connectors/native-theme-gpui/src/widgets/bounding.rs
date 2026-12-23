@@ -193,6 +193,50 @@ fn clustered(
         .collect()
 }
 
+/// Whether the character a label marks kerns as KDE's Qt draws it, which
+/// is where Qt cuts the line under it at the label's rect
+/// (`QtMnemonicLine::cut_to_label`, kde-more.md K637, K638, K670): the
+/// pieces Qt draws the label in, `pieces` of the shown text `shown`
+/// (`fonts::qt_mnemonic_pieces`), have Qt's advances (`qt_advance`) that
+/// sum to more than the unsplit text's, each shaped by harfrust as one text
+/// in the system's face of `family`, `weight` and `style` at `size_px`.
+///
+/// `None` where the system has no such face ([`bounding_width`]), a piece
+/// does not lie in `shown`, the face lacks a character of the text (Qt
+/// draws it in a fallback face, a text item of its own), and where the
+/// core refuses the face, the size or a glyph.
+pub(super) fn mark_kerns(
+    (family, weight, style): (&Arc<str>, u16, FontStyle),
+    size_px: f32,
+    shown: &str,
+    pieces: &[std::ops::Range<usize>],
+) -> Option<bool> {
+    let face = face(family, weight, style)?;
+    let advance = |text: &str| -> Option<u64> {
+        let glyphs = shaped(&face, text)?;
+        if glyphs.iter().any(|glyph| glyph.glyph_id == 0) {
+            return None;
+        }
+        face.width.qt_advance(size_px, glyphs).map(u64::from)
+    };
+    let whole = advance(shown)?;
+    let mut sum: u64 = 0;
+    for piece in pieces {
+        sum = sum.checked_add(advance(shown.get(piece.clone())?)?)?;
+    }
+    Some(sum > whole)
+}
+
+/// The file and the index in it of the system's face of `family`, `weight`
+/// and `style`, the one [`bounding_width`] measures in; `None` in its cases
+/// of the face.
+pub(super) fn face_data(
+    (family, weight, style): (&Arc<str>, u16, FontStyle),
+) -> Option<(Arc<[u8]>, u32)> {
+    let face = face(family, weight, style)?;
+    Some((face.data.clone(), face.index))
+}
+
 /// The system's face of `family`, `weight` and `style`, asked of the system
 /// and read by the core once per process: `None` where it has none, where
 /// the face it chooses is of another weight or slant, or where the core

@@ -24,6 +24,11 @@ use gpui_base::{
     Placement, Positioner,
 };
 use gpui_component::{ActiveTheme as _, Icon, IconName, IconNamed as _};
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+use native_theme::fonts::MnemonicLineHost;
 use native_theme::fonts::{
     BarKey, MenuBarAction, MnemonicAction, MnemonicItem, menu_bar_key_on_lit_title,
     mnemonic_in_open_menu, qt_mnemonic, qt_strip_mnemonics,
@@ -1607,16 +1612,16 @@ impl Menu {
     /// ([`mnemonic_in_open_menu`]), where the menu reads mnemonics and the
     /// theme states a mode; whether it took the key. A case core leaves
     /// unmeasured, and a key that is no mnemonic, go on as before. Only
-    /// where the menu itself has the focus: a key its open submenu left
+    /// where the menu is open and itself has the focus: a key its open submenu left
     /// bubbles here (gpui keeps a deferred element's dispatch parent), and
     /// the parent's letters do nothing in a submenu (K642).
-    fn mnemonic(
+    pub(super) fn mnemonic(
         &mut self,
         keystroke: &Keystroke,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        if !self.focus.is_focused(window) {
+        if self.closed || !self.focus.is_focused(window) {
             return false;
         }
         let Some(titles) = self.mnemonics.clone() else {
@@ -2057,6 +2062,9 @@ fn recorder(slot: impl Fn(Bounds<Pixels>) + 'static) -> impl IntoElement {
 
 impl Render for Menu {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.mnemonics.is_some() {
+            super::mnemonic::offer_menu(cx.weak_entity(), cx);
+        }
         let skin = Skin::of(cx);
         // The panel's padding from its line's inner edge (K88: Breeze's
         // items 3 inside the 1 px line); the frame paints the line without
@@ -2122,6 +2130,7 @@ impl Render for Menu {
                         depth: self.depth,
                         item,
                         label: label.clone(),
+                        marked: self.mnemonics.is_some().then(|| item.label.clone()),
                         submenu: matches!(row, Row::Submenu(..)),
                         state: row_state(highlighted, pressed, item.disabled),
                         shortcut: item
@@ -2482,6 +2491,8 @@ struct RowParts<'a> {
     item: &'a MenuItem,
     /// Its label as shown ([`Menu::shown`]).
     label: SharedString,
+    /// Its label as written, marks and all, where the menu reads mnemonics.
+    marked: Option<SharedString>,
     submenu: bool,
     state: usize,
     shortcut: Option<SharedString>,
@@ -2510,6 +2521,28 @@ impl RowParts<'_> {
     fn selector(&self, what: &'static str) -> impl FnOnce() -> String + use<> {
         let (depth, ix) = (self.depth, self.ix);
         move || format!("native-menu-{what}-{depth}-{ix}")
+    }
+
+    /// Its label with the line under its mark, where the menu reads
+    /// mnemonics (`mnemonic::line_under`, an entry's: not antialiased, K613,
+    /// K671).
+    fn line(&self, cx: &App) -> Option<AnyElement> {
+        #[cfg(all(
+            feature = "system-fonts",
+            any(target_os = "linux", target_os = "freebsd")
+        ))]
+        {
+            let marked = self.marked.as_ref()?;
+            super::mnemonic::line_under(marked, MnemonicLineHost::MenuEntry, cx)
+        }
+        #[cfg(not(all(
+            feature = "system-fonts",
+            any(target_os = "linux", target_os = "freebsd")
+        )))]
+        {
+            let _ = cx;
+            None
+        }
     }
 
     /// The row in `look` under `r`.
@@ -2590,7 +2623,10 @@ impl RowParts<'_> {
             .flex_1()
             .min_w_0()
             .when_some(text, |label, colour| label.text_color(colour))
-            .child(self.label.clone());
+            .child(match self.line(cx) {
+                Some(underlined) => underlined,
+                None => self.label.clone().into_any_element(),
+            });
         let shortcut = self.shortcut.clone().map(|keys| {
             look.font
                 .text()
@@ -3157,6 +3193,28 @@ impl MenuBar {
         cx.notify();
     }
 
+    /// Title `ix`'s label with the line under its mark, where the bar reads
+    /// mnemonics (`mnemonic::line_under`, a title's: antialiased, K612,
+    /// K671).
+    fn title_line(&self, ix: usize, cx: &App) -> Option<AnyElement> {
+        #[cfg(all(
+            feature = "system-fonts",
+            any(target_os = "linux", target_os = "freebsd")
+        ))]
+        {
+            let title = self.menus.get(ix).filter(|_| self.mnemonics)?.title();
+            super::mnemonic::line_under(title, MnemonicLineHost::MenuBarTitle, cx)
+        }
+        #[cfg(not(all(
+            feature = "system-fonts",
+            any(target_os = "linux", target_os = "freebsd")
+        )))]
+        {
+            let _ = (ix, cx);
+            None
+        }
+    }
+
     /// Title `ix` at `state` under `r`. Where `r` states no fill for it
     /// hovered or open, gpui-component's own stays (0.8.0 spec §10, rule 0):
     /// its menu titles' ghost Button's, with the text it gives each where
@@ -3181,7 +3239,10 @@ impl MenuBar {
         }
         .id(("native-menu-title-label", ix))
         .debug_selector(|| "native-menu-title-label".into())
-        .child(title);
+        .child(match self.title_line(ix, cx) {
+            Some(underlined) => underlined,
+            None => title.into_any_element(),
+        });
         let t = cx.theme();
         let open = state == WidgetState::OPEN;
         let disabled = state.contains(WidgetState::DISABLED);

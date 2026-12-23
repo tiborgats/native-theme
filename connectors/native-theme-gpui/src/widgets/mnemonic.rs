@@ -17,8 +17,18 @@
 
 use std::borrow::Cow;
 use std::collections::HashMap;
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+use std::ops::Range;
 use std::rc::Rc;
 
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+use gpui::{AnyElement, Bounds, Hsla, IntoElement, Pixels, StyledText, TextLayout, point, px};
 use gpui::{
     AnyWindowHandle, App, ElementId, Entity, FocusHandle, Global, Keystroke, SharedString,
     Subscription, WeakEntity, Window,
@@ -27,8 +37,19 @@ use native_theme::fonts::{
     MnemonicAction, MnemonicControl, MnemonicEffect, MnemonicItem, MnemonicKey, MnemonicTarget,
     mnemonic_in_window, mnemonic_keys_active, qt_mnemonic, qt_strip_mnemonics,
 };
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+use native_theme::{
+    MnemonicUnderline,
+    fonts::{
+        MnemonicLineHost, mnemonic_line_shown, qt_line_ascent, qt_mnemonic_line,
+        qt_mnemonic_pieces, qt_mnemonic_underlines,
+    },
+};
 
-use super::{MenuBar, ThemeSource, keys};
+use super::{Menu, MenuBar, ThemeSource, keys};
 
 /// What a control does with the effect its mnemonic has on it.
 pub(super) type Act = Rc<dyn Fn(MnemonicEffect, &mut Window, &mut App)>;
@@ -61,6 +82,9 @@ struct Mnemonics {
     made: u64,
     offers: Vec<WeakEntity<Offer>>,
     bars: Vec<(AnyWindowHandle, WeakEntity<MenuBar>)>,
+    /// The open menus read with mnemonics, whichever has the focus taking
+    /// its letters before any binding does.
+    menus: Vec<WeakEntity<Menu>>,
     last: HashMap<char, Last>,
     keys: Option<Subscription>,
 }
@@ -119,6 +143,318 @@ pub(super) fn mark_of(label: &str) -> Option<char> {
     qt_mnemonic(label).map(|(mark, _)| mark)
 }
 
+/// `label`'s shown text with the line under the character it marks, as
+/// KDE's Qt draws it (`fonts::qt_mnemonic_line`, kde-more.md K667 to K674),
+/// to stand where the shown text would: the line is painted in the text's
+/// colour over the text while it shows (`fonts::mnemonic_line_shown`: the
+/// theme's mode and Alt held, K593), and Alt pressed or released asks for a
+/// new frame. `None` where the theme states no mode that shows a line, or
+/// `label` marks no character or several (K599's: the rule was measured
+/// under one), or holds more than one line.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+pub(super) fn line_under(label: &str, host: MnemonicLineHost, cx: &App) -> Option<AnyElement> {
+    let ThemeSource::Next(r) = ThemeSource::of(cx)?;
+    let mode = r.typography.mnemonic_underline;
+    if !mnemonic_line_shown(mode, true) {
+        return None;
+    }
+    let [mark] = <[Range<usize>; 1]>::try_from(qt_mnemonic_underlines(label)).ok()?;
+    let pieces = qt_mnemonic_pieces(label)?;
+    let shown = SharedString::from(qt_strip_mnemonics(label).into_owned());
+    if shown.contains('\n') {
+        return None;
+    }
+    let text = StyledText::new(shown.clone());
+    Some(
+        Underlined {
+            shaped: text.layout().clone(),
+            text: text.into_any_element(),
+            shown,
+            mark,
+            pieces,
+            host,
+            mode,
+        }
+        .into_any_element(),
+    )
+}
+
+/// A label's text and the line under its mark ([`line_under`]).
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+struct Underlined {
+    text: AnyElement,
+    shaped: TextLayout,
+    /// The label as shown.
+    shown: SharedString,
+    /// The marked character's bytes in the shown text.
+    mark: Range<usize>,
+    /// The pieces of the shown text KDE's Qt draws the label in.
+    pieces: Vec<Range<usize>>,
+    host: MnemonicLineHost,
+    mode: Option<MnemonicUnderline>,
+}
+
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+impl gpui::Element for Underlined {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&gpui::GlobalElementId>,
+        _: Option<&gpui::InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (gpui::LayoutId, ()) {
+        (self.text.request_layout(window, cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&gpui::GlobalElementId>,
+        _: Option<&gpui::InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.text.prepaint(window, cx);
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&gpui::GlobalElementId>,
+        _: Option<&gpui::InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _: &mut (),
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.text.paint(window, cx);
+        let alt = window.modifiers().alt;
+        window.on_modifiers_changed(move |event, window, _| {
+            if event.modifiers.alt != alt {
+                window.refresh();
+            }
+        });
+        if mnemonic_line_shown(self.mode, alt) {
+            self.paint_line(bounds, window);
+        }
+    }
+}
+
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+impl Underlined {
+    /// Paints the line under the mark of the text laid in `bounds`, the band
+    /// from core's rule (`fonts::qt_mnemonic_line`): on Qt's unrounded
+    /// baseline (K673), the line box gpui centres in the line (its ascent
+    /// and descent, text_system/line.rs `paint_line`) lowered by Qt's ascent
+    /// of the label's face (`fonts::qt_line_ascent`, K672); in the face gpui
+    /// shaped the marked character in, the label's or a fallback (K640);
+    /// under the marked character's glyphs from their left edge to their
+    /// right as gpui lays them, in either direction (K639); cut at the
+    /// label's rect where the mark kerns (`QtMnemonicLine::cut_to_label`,
+    /// K670), a title's from its left edge, an entry's or a control's to
+    /// its left edge plus its width rounded up to a whole pixel; antialiased
+    /// row by row by its cover, or solid on its rows and columns.
+    ///
+    /// Nothing where a face is not known or the core cannot follow the rule
+    /// for it, the size or the scale; where the marked character is drawn
+    /// in more than one face; where whether the mark kerns cannot be told
+    /// (`bounding::mark_kerns`); and where the core does not say which
+    /// columns to paint or how to cut.
+    fn paint_line(&self, bounds: Bounds<Pixels>, window: &mut Window) {
+        let Some(line) = self.shaped.line_layouts().first().cloned() else {
+            return;
+        };
+        let laid = &line.unwrapped_layout;
+        let Some((piece, mark_font)) = marked(laid, &self.mark) else {
+            return;
+        };
+        let style = window.text_style();
+        let size = f32::from(style.font_size.to_pixels(window.rem_size()));
+        let Some(label) = face_key(&style.font()) else {
+            return;
+        };
+        let Some(mark) = window
+            .text_system()
+            .get_font_for_id(mark_font)
+            .and_then(|font| face_key(&font))
+        else {
+            return;
+        };
+        let Some(qt_ascent) = super::bounding::face_data(as_key(&label))
+            .and_then(|(data, index)| qt_line_ascent(&data, index, size))
+        else {
+            return;
+        };
+        let Some((data, index)) = super::bounding::face_data(as_key(&mark)) else {
+            return;
+        };
+        let Some(kerns) =
+            super::bounding::mark_kerns(as_key(&mark), size, &self.shown, &self.pieces)
+        else {
+            return;
+        };
+        let [left, top, width, high, ascent, descent] = [
+            bounds.left(),
+            bounds.top(),
+            laid.width,
+            self.shaped.line_height(),
+            laid.ascent,
+            laid.descent,
+        ]
+        .map(f32::from);
+        let baseline = top + (high - ascent - descent) / 2.0 + qt_ascent;
+        let piece = left + piece.start..left + piece.end;
+        let scale = window.scale_factor();
+        let Some(line) = qt_mnemonic_line(&data, index, size, scale, self.host, baseline, piece)
+        else {
+            return;
+        };
+        let line = if !kerns {
+            Some(line)
+        } else if line.antialiased {
+            line.cut_to_label(left * scale, f32::INFINITY)
+        } else {
+            line.cut_to_label(f32::NEG_INFINITY, (left + width.ceil()) * scale)
+        };
+        let Some(line) = line else {
+            return;
+        };
+        let colour = style.color;
+        let mut band = |[left, top, right, bottom]: [f32; 4], cover: f32| {
+            let at = Bounds::from_corners(
+                point(px(left / scale), px(top / scale)),
+                point(px(right / scale), px(bottom / scale)),
+            );
+            window.paint_quad(gpui::fill(
+                at,
+                Hsla {
+                    a: colour.a * cover,
+                    ..colour
+                },
+            ));
+        };
+        let bottom = line.top + line.height;
+        if line.antialiased {
+            let (left, right) = (line.left.floor(), line.right.ceil());
+            let mut row = line.top.floor();
+            while row < bottom {
+                let cover = (row + 1.0).min(bottom) - row.max(line.top);
+                if cover > 0.0 {
+                    band([left, row, right, row + 1.0], cover);
+                }
+                row += 1.0;
+            }
+        } else if let (Some(rows), Some(columns)) = (line.aliased_rows(), line.aliased_columns())
+            && !rows.is_empty()
+            && !columns.is_empty()
+        {
+            // a device pixel's index lies far inside f32's exact integers
+            #[allow(clippy::cast_precision_loss)]
+            let edges = [columns.start, rows.start, columns.end, rows.end].map(|at| at as f32);
+            band(edges, 1.0);
+        }
+    }
+}
+
+/// The left and right edges, from the line's start, of the glyphs gpui
+/// shaped the characters `mark` of `laid`'s text into, whichever way they
+/// run: a glyph from where it stands to where the next glyph to its right
+/// does, or the line's end; and the font they are drawn in. `None` where the
+/// line holds none of them, or they are drawn in more than one font.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+fn marked(laid: &gpui::LineLayout, mark: &Range<usize>) -> Option<(Range<f32>, gpui::FontId)> {
+    let glyphs = || {
+        laid.runs.iter().flat_map(|run| {
+            run.glyphs
+                .iter()
+                .map(move |glyph| (f32::from(glyph.position.x), glyph.index, run.font_id))
+        })
+    };
+    let end = f32::from(laid.width);
+    let mut font = None;
+    let mut edges: Option<Range<f32>> = None;
+    for (x, _, id) in glyphs().filter(|(_, at, _)| mark.contains(at)) {
+        if font.is_some_and(|font| font != id) {
+            return None;
+        }
+        font = Some(id);
+        let right = glyphs()
+            .map(|(other, _, _)| other)
+            .filter(|other| *other > x)
+            .fold(end, f32::min);
+        edges = Some(match edges {
+            Some(edges) => edges.start.min(x)..edges.end.max(right),
+            None => x..right,
+        });
+    }
+    Some((edges?, font?))
+}
+
+/// A face as `bounding` keys it: a family, a weight and a slant.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+type FaceKey = (std::sync::Arc<str>, u16, native_theme::FontStyle);
+
+/// `key` as `bounding`'s functions take it.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+fn as_key(key: &FaceKey) -> (&std::sync::Arc<str>, u16, native_theme::FontStyle) {
+    (&key.0, key.1, key.2)
+}
+
+/// The family, weight and slant of `font`; `None` where its weight is not
+/// one of `u16`.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+fn face_key(font: &gpui::Font) -> Option<FaceKey> {
+    let weight = font.weight.0.round();
+    if !(0.0..=f32::from(u16::MAX)).contains(&weight) {
+        return None;
+    }
+    // checked to lie in u16's range, and whole
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let weight = weight as u16;
+    let slant = match font.style {
+        gpui::FontStyle::Normal => native_theme::FontStyle::Normal,
+        gpui::FontStyle::Italic => native_theme::FontStyle::Italic,
+        gpui::FontStyle::Oblique => native_theme::FontStyle::Oblique,
+    };
+    Some((std::sync::Arc::from(font.family.as_ref()), weight, slant))
+}
+
 /// Offers the control keyed `id` to its window's mnemonics while it is
 /// drawn: its mark, state and kind (`control`), its focus, and what it does
 /// with an effect (`act`).
@@ -166,6 +502,32 @@ pub(super) fn offer_bar(bar: WeakEntity<MenuBar>, window: &Window, cx: &mut App)
     hear(cx);
 }
 
+/// Takes `menu`, open and read with mnemonics, for the keys: the one with
+/// the focus takes its letters, and the bar's titles' (K642, K643), as
+/// they are pressed, before gpui hands them to a binding (`window.rs`,
+/// `dispatch_key_event`: interceptors, then bindings, then the elements'
+/// listeners), as a popup that has the keyboard keeps them on the desktop.
+pub(super) fn offer_menu(menu: WeakEntity<Menu>, cx: &mut App) {
+    let all = cx.default_global::<Mnemonics>();
+    all.menus.retain(|held| held.upgrade().is_some());
+    if !all.menus.contains(&menu) {
+        all.menus.push(menu);
+    }
+    hear(cx);
+}
+
+/// Does what `keystroke` does to the open menu with the focus, read with
+/// mnemonics (`Menu::mnemonic`); whether it took the key.
+fn pressed_in_menu(keystroke: &Keystroke, window: &mut Window, cx: &mut App) -> bool {
+    let menus: Vec<Entity<Menu>> = match cx.try_global::<Mnemonics>() {
+        Some(all) => all.menus.iter().filter_map(WeakEntity::upgrade).collect(),
+        None => return false,
+    };
+    menus
+        .into_iter()
+        .any(|menu| menu.update(cx, |menu, cx| menu.mnemonic(keystroke, window, cx)))
+}
+
 /// The window's bar read with mnemonics, where it has one.
 fn bar_of(window: &Window, cx: &App) -> Option<Entity<MenuBar>> {
     let at = window.window_handle();
@@ -191,7 +553,7 @@ fn hear(cx: &mut App) {
         if event.keystroke.is_modifier_key() {
             return;
         }
-        if pressed(&event.keystroke, window, cx) {
+        if pressed_in_menu(&event.keystroke, window, cx) || pressed(&event.keystroke, window, cx) {
             window.prevent_default();
             cx.stop_propagation();
         }
@@ -261,7 +623,17 @@ fn pressed(keystroke: &Keystroke, window: &mut Window, cx: &mut App) -> bool {
             .position(|offer| offer.read(cx).made == made)
             .map(MnemonicTarget::Control),
     });
-    let action = mnemonic_in_window(&controls, &titles, key, last);
+    let mut action = mnemonic_in_window(&controls, &titles, key, last);
+    // A turn kept from sharers no longer here (another bar's, a control
+    // gone) is no turn among these: core leaves that tie unmeasured, and
+    // the letter starts its turns again, as at its first press.
+    if action.is_none()
+        && last.is_some()
+        && let Some(letter) = letter
+    {
+        cx.default_global::<Mnemonics>().last.remove(&letter);
+        action = mnemonic_in_window(&controls, &titles, key, None);
+    }
     let went = match action {
         Some(MnemonicAction::OpenTitle(ix)) => match bar {
             Some(bar) => {
@@ -277,6 +649,9 @@ fn pressed(keystroke: &Keystroke, window: &mut Window, cx: &mut App) -> bool {
             }
             None => return false,
         },
+        // A disabled title takes the press, no menu opens and nothing
+        // shows (K609, K680, K681).
+        Some(MnemonicAction::DisabledTitle(ix)) if bar.is_some() => Last::Title(ix),
         Some(MnemonicAction::Control(ix, effect)) => match offers.get(ix) {
             Some(offer) => {
                 let (act, made) = {
@@ -295,4 +670,67 @@ fn pressed(keystroke: &Keystroke, window: &mut Window, cx: &mut App) -> bool {
         cx.default_global::<Mnemonics>().last.insert(letter, went);
     }
     true
+}
+
+#[cfg(all(
+    test,
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+mod tests {
+    use gpui::{FontId, GlyphId, LineLayout, ShapedGlyph, ShapedGlyphs, ShapedRun};
+
+    use super::*;
+
+    /// A line of glyphs standing at `xs` in paint order, each shaped from
+    /// the character starting at the byte of its pair, in fonts by run.
+    fn laid(runs: &[(u32, &[(f32, usize)])], width: f32) -> LineLayout {
+        LineLayout {
+            font_size: px(12.),
+            width: px(width),
+            ascent: px(10.),
+            descent: px(3.),
+            runs: runs
+                .iter()
+                .map(|(font, glyphs)| ShapedRun {
+                    font_id: FontId(*font as usize),
+                    glyphs: ShapedGlyphs::from_vec(
+                        glyphs
+                            .iter()
+                            .map(|&(x, index)| ShapedGlyph {
+                                id: GlyphId(1),
+                                position: point(px(x), px(0.)),
+                                index,
+                                is_emoji: false,
+                            })
+                            .collect(),
+                    ),
+                })
+                .collect(),
+            len: 6,
+        }
+    }
+
+    /// K639: the piece's edges are its glyphs' left and right as laid, in
+    /// either direction. A right-to-left text of three two-byte characters
+    /// is painted from its last: the middle one's glyph runs from 10 to the
+    /// next glyph at 20, the first one's from 20 to the line's end, 30; a
+    /// left-to-right one's from its pen to the next pen.
+    #[test]
+    fn the_piece_is_its_glyphs_visual_edges() {
+        let rtl = laid(&[(1, &[(0., 4), (10., 2), (20., 0)])], 30.);
+        assert_eq!(marked(&rtl, &(2..4)), Some((10.0..20.0, FontId(1))));
+        assert_eq!(marked(&rtl, &(0..2)), Some((20.0..30.0, FontId(1))));
+        let ltr = laid(&[(1, &[(0., 0), (7.5, 1), (15.25, 2)])], 22.);
+        assert_eq!(marked(&ltr, &(1..2)), Some((7.5..15.25, FontId(1))));
+        assert_eq!(marked(&ltr, &(5..6)), None, "no glyph of the mark");
+        let split = laid(&[(1, &[(0., 0)]), (2, &[(6., 0)])], 12.);
+        assert_eq!(marked(&split, &(0..1)), None, "the mark in two fonts");
+        let fallback = laid(&[(1, &[(0., 0)]), (2, &[(6., 1)])], 12.);
+        assert_eq!(
+            marked(&fallback, &(1..2)),
+            Some((6.0..12.0, FontId(2))),
+            "K640: the font of the marked glyph's run"
+        );
+    }
 }
