@@ -9592,6 +9592,135 @@ fn wheel(harness: &mut Harness<'_, App>, delta: egui::Vec2) {
     });
 }
 
+/// Probe Q1 (KQ-1.9): from a view scrolled part of a row the Basic list pages the rows its
+/// view's height holds whole less one, as from a whole-row scroll (KDE's list 5 of 6.5), not
+/// the fewer it shows whole then: under kde-breeze, three rows in view, the fourth row current
+/// and cut 7 points at the top, Page Down reaches the sixth, then shown whole by the least
+/// scroll; Page Up on the first row cut at the top moves nothing and scrolls nothing.
+#[test]
+fn a_page_of_the_basic_list_from_a_view_scrolled_part_of_a_row() -> Result<(), String> {
+    use crate::pages::basic::LIST_VISIBLE;
+    let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
+    let place = |harness: &Harness<'static, App>, n: usize| {
+        harness.state().registry.places()[format!("basic.list.row_{n}").as_str()]
+    };
+    let selected = |harness: &Harness<'static, App>| harness.state().demo_state.basic_list;
+    let key = |harness: &mut Harness<'static, App>, key: egui::Key| {
+        harness.key_press(key);
+        harness.run_steps(30);
+    };
+    let start = place(&harness, 1);
+    let stride = place(&harness, 2).top() - start.top();
+    let view_top = start.top();
+    // the view holds its rows whole, the gaps between them and none after the last
+    let view_bottom = view_top + LIST_VISIBLE as f32 * stride - (stride - start.height());
+    // the first row current, cut 7 points at the top: Page Up does nothing
+    harness.hover_at(start.center());
+    harness.step();
+    harness.event(egui::Event::PointerButton {
+        pos: start.center(),
+        button: egui::PointerButton::Primary,
+        pressed: true,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.step();
+    harness.event(egui::Event::PointerButton {
+        pos: start.center(),
+        button: egui::PointerButton::Primary,
+        pressed: false,
+        modifiers: egui::Modifiers::NONE,
+    });
+    harness.run_steps(30);
+    assert_eq!(selected(&harness), Some(0), "the first row chosen");
+    wheel(&mut harness, egui::vec2(0.0, -7.0));
+    harness.run_steps(30);
+    let cut = view_top - place(&harness, 1).top();
+    assert!((cut - 7.0).abs() < 0.5, "the first row cut {cut}");
+    key(&mut harness, egui::Key::PageUp);
+    assert_eq!(selected(&harness), Some(0), "Page Up on the cut first row");
+    let still = view_top - place(&harness, 1).top();
+    assert!((still - 7.0).abs() < 0.5, "Page Up scrolled to {still}");
+    // the fourth row current (Down passes over the disabled third), then cut 7 at the top
+    key(&mut harness, egui::Key::ArrowDown);
+    key(&mut harness, egui::Key::ArrowDown);
+    assert_eq!(selected(&harness), Some(3), "Down twice");
+    // the places of rows past the first ones shown, from the first row's: the rows are one
+    // stride apart (only the first rows laid are named)
+    let top_of =
+        |harness: &Harness<'static, App>, row: usize| place(harness, 1).top() + row as f32 * stride;
+    let fourth = top_of(&harness, 3);
+    wheel(&mut harness, egui::vec2(0.0, -(fourth - view_top + 7.0)));
+    harness.run_steps(30);
+    let cut = view_top - top_of(&harness, 3);
+    assert!((cut - 7.0).abs() < 0.5, "the fourth row cut {cut}");
+    key(&mut harness, egui::Key::PageDown);
+    let reached = 3 + LIST_VISIBLE - 1;
+    assert_eq!(
+        selected(&harness),
+        Some(reached),
+        "Page Down: the rows the view holds whole less one"
+    );
+    // the row reached lies whole in view already: the least scroll is none (KDE's list: 7
+    // stays 7 where the row lies whole)
+    let bottom = top_of(&harness, reached) + start.height();
+    assert!(
+        bottom <= view_bottom + 0.5,
+        "row {reached} to {bottom}, the view to {view_bottom}"
+    );
+    let cut = view_top - top_of(&harness, 3);
+    assert!((cut - 7.0).abs() < 0.5, "Page Down scrolled to {cut}");
+    Ok(())
+}
+
+/// Probe Q1 (KQ-1.2): under kde-breeze a double click on a row of the Basic list the view shows
+/// in part ends the wait its first press began with no scroll.
+#[test]
+fn a_double_click_on_the_basic_list_ends_the_wait_with_no_scroll() -> Result<(), String> {
+    let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
+    let first =
+        |harness: &Harness<'static, App>| harness.state().registry.places()["basic.list.row_1"];
+    let start = first(&harness);
+    let row = start.height();
+    harness.hover_at(start.center());
+    harness.step();
+    wheel(&mut harness, egui::vec2(0.0, -0.5 * row));
+    harness.run_steps(30);
+    let top = first(&harness).top();
+    let at = egui::pos2(start.center().x, start.top() + 2.75 * row);
+    harness.hover_at(at);
+    harness.step();
+    // two presses 0.1 s apart, each released 0.05 s after it, in egui's input time
+    let pressed = harness.ctx.input(|i| i.time) + 0.05;
+    for (pressed_now, time) in [
+        (true, pressed),
+        (false, pressed + 0.05),
+        (true, pressed + 0.1),
+        (false, pressed + 0.15),
+    ] {
+        harness.event(egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed: pressed_now,
+            modifiers: egui::Modifiers::NONE,
+        });
+        harness.input_mut().time = Some(time);
+        harness.step();
+    }
+    assert_eq!(
+        harness.state().demo_state.basic_list,
+        Some(3),
+        "the double click chooses the fourth row"
+    );
+    harness.input_mut().time = None;
+    harness.run_steps(30);
+    let now = first(&harness).top();
+    assert!(
+        (now - top).abs() < 0.5,
+        "the first row at {now}, not {top}: no scroll after a double click"
+    );
+    Ok(())
+}
+
 /// The design ruling on probes P1 to P8, R1 (kde-more.md K303, K348): a press on a
 /// row of the Basic list the view shows in part scrolls nothing; one double-click interval
 /// (kde-breeze's `timings.double_click_ms`, 400, K83) after the press the list scrolls the least

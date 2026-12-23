@@ -2327,6 +2327,186 @@ fn a_press_shows_its_row_whole_one_double_click_interval_later() -> TestResult {
     Ok(())
 }
 
+/// Probe Q1 (KQ-1.2): a double click on a row shown in part ends the wait its first press began
+/// with no scroll, at the interval and after it; in a body that lays every row and in one that
+/// lays the rows in view alone.
+#[test]
+fn a_double_click_ends_the_wait_with_no_scroll() -> TestResult {
+    for lazy in [false, true] {
+        let mut window = Window::of(16, lazy);
+        window.height.set(166.0);
+        window.settle(idle());
+        let (row, at) = part_shown(&window)?;
+        window.pass(pointer(at, true));
+        window.pass(pointer(at, false));
+        window.pass(pointer(at, true));
+        window.pass(pointer(at, false));
+        assert_eq!(window.selected(), Some(row), "lazy {lazy}: the row chosen");
+        window.rest();
+        assert!(
+            window.in_view(0)?,
+            "lazy {lazy}: no scroll after the double click"
+        );
+        assert!(
+            !window.in_view(row)?,
+            "lazy {lazy}: row {row} still in part"
+        );
+    }
+    Ok(())
+}
+
+/// Probe Q1 (KQ-1.9): from a view scrolled 7 points into its first row a page is as many rows as
+/// the view's height holds whole, floor(viewport / row), not the fewer it shows whole then (the
+/// table 5 of 166 / 30 from the cut row 0 and from row 1); the view then scrolls the least that
+/// shows the row reached whole; Page Up on the cut top row moves nothing and scrolls nothing.
+#[test]
+fn a_page_from_a_view_scrolled_part_of_a_row_is_the_rows_its_height_holds() -> TestResult {
+    for lazy in [false, true] {
+        for start in [0, 1] {
+            let mut window = Window::of(16, lazy);
+            window.height.set(166.0);
+            window.settle(idle());
+            // a row's stride, its cells and the grid's line under them
+            let row = window.cell(1, 0)?.top() - window.cell(0, 0)?.top();
+            let view = *window.view.borrow();
+            let fits = (view.height() / row).floor() as usize;
+            window.click_cell(start, 0, false)?;
+            window.rest();
+            let top = window.cell(0, 0)?.top();
+            assert!((top - view.top()).abs() < 0.5, "lazy {lazy}: row 0 whole");
+            window.wheel(7.0);
+            let cut = top - window.cell(0, 0)?.top();
+            assert!((cut - 7.0).abs() < 0.5, "lazy {lazy}: scrolled {cut}");
+            // the rows the view shows whole now are fewer than its height holds
+            let whole = (0..16)
+                .filter(|&r| {
+                    window.cell(r, 0).is_ok_and(|c| {
+                        c.top() >= view.top() - 0.01 && c.top() + row <= view.bottom() + 0.01
+                    })
+                })
+                .count();
+            assert!(whole < fits, "lazy {lazy}: {whole} whole, {fits} fit");
+            if start == 0 {
+                window.key(egui::Key::PageUp);
+                window.rest();
+                assert_eq!(window.selected(), Some(0), "lazy {lazy}: Page Up on row 0");
+                let still = top - window.cell(0, 0)?.top();
+                assert!(
+                    (still - 7.0).abs() < 0.5,
+                    "lazy {lazy}: Page Up on the cut row scrolled to {still}"
+                );
+            }
+            window.key(egui::Key::PageDown);
+            window.rest();
+            let reached = start + fits;
+            assert_eq!(
+                window.selected(),
+                Some(reached),
+                "lazy {lazy}: Page Down from {start}"
+            );
+            let bottom = window.cell(reached, 0)?.bottom();
+            assert!(
+                (bottom - view.bottom()).abs() < 0.5,
+                "lazy {lazy}: the least scroll shows row {reached} to {bottom} in {view:?}"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Probe Q1 (KQ-1.7): a wheel notch over a disabled table of 16 rows in a scroll area scrolls
+/// the table nothing and the scroll area round it, as a disabled `QTableWidget` in a
+/// `QScrollArea` leaves its value and the scroll area scrolls; over an enabled one the table
+/// scrolls and the scroll area round it does not.
+#[test]
+fn a_wheel_over_a_disabled_table_scrolls_what_surrounds_it() -> TestResult {
+    use native_theme_egui::native_theme::MotionPreference;
+    for off in [true, false] {
+        let theme = NtTheme::preset(Preset::KdeBreeze);
+        let ctx = installed_atlas(&atlas_of(&theme, |c| {
+            c.with_motion(MotionPreference::Reduced)
+        }));
+        let table = Cell::new(egui::Rect::NOTHING);
+        let first = Cell::new(egui::Rect::NOTHING);
+        let run = |input: egui::RawInput| {
+            pass(&ctx, input, |ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt("outer")
+                    .max_height(200.0)
+                    .show(ui, |ui| {
+                        let laid = ui.scope(|ui| {
+                            if off {
+                                ui.disable();
+                            }
+                            Table::new(ui).row_count(16).show(|builder, look| {
+                                let builder = builder
+                                    .id_salt("inner")
+                                    .auto_shrink(false)
+                                    .min_scrolled_height(120.0)
+                                    .max_scroll_height(120.0);
+                                look.columns(builder, [tables::Column::exact(80.0); COLUMNS])
+                                    .body(|mut body| {
+                                        let rows: Rows<'_> = look.body(&mut body);
+                                        let height = look.row_height();
+                                        for _ in 0..16 {
+                                            body.row(height, |row| {
+                                                let i = row.index();
+                                                let response = rows.row(row, false, |row| {
+                                                    look.each_col(row, COLUMNS, |row, j| {
+                                                        row.col(|ui| {
+                                                            ui.label(format!("{i}, {j}"));
+                                                        });
+                                                    });
+                                                });
+                                                if i == 0 {
+                                                    first.set(response.rect);
+                                                }
+                                            });
+                                        }
+                                    });
+                            });
+                        });
+                        table.set(laid.response.rect);
+                        ui.add_space(600.0);
+                    });
+            });
+        };
+        for _ in 0..3 {
+            run(idle());
+        }
+        let (row_before, table_before) = (first.get().top(), table.get().top());
+        let mut input = idle();
+        input
+            .events
+            .push(egui::Event::PointerMoved(table.get().center()));
+        input.events.push(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Line,
+            delta: egui::vec2(0.0, -1.0),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
+            modifiers: egui::Modifiers::NONE,
+        });
+        run(input);
+        for _ in 0..30 {
+            run(idle());
+        }
+        let inside = (first.get().top() - table.get().top()) - (row_before - table_before);
+        // how far the scroll area round the table scrolled it up
+        let around = table_before - table.get().top();
+        if off {
+            assert!(inside.abs() < 0.01, "disabled: the table scrolled {inside}");
+            assert!(around > 0.0, "disabled: the scroll area round it stayed");
+        } else {
+            assert!(inside < 0.0, "enabled: the table stayed");
+            assert!(
+                around.abs() < 0.01,
+                "enabled: the scroll area scrolled {around}"
+            );
+        }
+    }
+    Ok(())
+}
+
 /// R1 (kde-more.md K303, K348): rows inserted above the current row before the wait ends, told
 /// so that it leaves the view, scroll nothing when told and are followed by the scroll at the
 /// wait's end, to the row's new place; the same told after the wait scroll nothing.

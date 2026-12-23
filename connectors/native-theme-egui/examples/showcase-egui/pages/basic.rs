@@ -2449,17 +2449,21 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                                     || row.middle_clicked();
                                 if row.is_pointer_button_down_on() {
                                     state.basic_list_current = Some(i);
-                                    if went_down {
-                                        state.basic_list_wait =
-                                            interval.map(|interval| press_time + interval);
-                                    }
+                                    let mut second = false;
                                     if left_down {
-                                        let second =
+                                        second =
                                             state.basic_list_last_press.is_some_and(|(row, at)| {
                                                 row == i && now - at < double_click
                                             });
                                         state.basic_list_second = second;
                                         state.basic_list_last_press = (!second).then_some((i, now));
+                                    }
+                                    // a double click's second press ends the wait with no
+                                    // scroll (KQ-1.2)
+                                    if went_down {
+                                        state.basic_list_wait = interval
+                                            .filter(|_| !second)
+                                            .map(|interval| press_time + interval);
                                     }
                                 }
                                 if waited && state.basic_list_current == Some(i) {
@@ -2560,12 +2564,19 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                     if std::mem::replace(&mut state.basic_list_focused, focused) != focused {
                         ui.ctx().request_repaint();
                     }
-                    // one page: the rows wholly in view less one (kde-more.md K275 (3))
-                    let view = area.inner_rect.expand(laid_off(ui));
-                    let whole = rows_drawn
-                        .iter()
-                        .filter(|row| view.contains_rect(row.rect))
-                        .count();
+                    // one page: the rows the view's height holds whole less one (kde-more.md
+                    // K275 (3)), from a view scrolled part of a row too (KQ-1.9: 5 of 6.5, as
+                    // at a whole-row scroll), a row's stride its height and the gap under it;
+                    // with one row, the rows drawn
+                    let whole = match (rows_drawn.first(), rows_drawn.get(1)) {
+                        (Some(a), Some(b)) if b.rect.top() > a.rect.top() => {
+                            let stride = b.rect.top() - a.rect.top();
+                            let gap = stride - a.rect.height();
+                            let height = area.inner_rect.height() + gap + laid_off(ui);
+                            (height / stride).floor() as usize
+                        }
+                        _ => rows_drawn.len(),
+                    };
                     state.basic_list_page = whole.saturating_sub(1);
                     // a move a pixel can show: egui works a pressed handle's offset out again
                     // from the pointer, which seldom keeps its last bits where nothing moves

@@ -407,7 +407,7 @@ struct Cursor {
     rows: usize,
     /// How many cells the body's rows hold, the most of any.
     columns: usize,
-    /// How many rows lay wholly in the body's view.
+    /// How many rows the body's view holds whole, its height over a row's, floored.
     page: usize,
     /// The parent of the body's cells, egui's `WidgetRect::parent_id`.
     body: Option<egui::Id>,
@@ -441,6 +441,9 @@ struct Cursor {
     /// The row and the time of the last left press on a row that was not a double click's
     /// second: a left press on the same row within the double-click interval is one.
     last_press: Option<(usize, f64)>,
+    /// Whether the last press on a row was a double click's second, which ends the wait with no
+    /// scroll (KQ-1.2).
+    second: bool,
     /// The row a left press without Ctrl or Shift on a row the application showed selected leaves to
     /// its release ([`Look::chosen_by_release`]).
     release: Option<usize>,
@@ -3646,6 +3649,7 @@ impl Rows<'_> {
             .last_press
             .is_some_and(|(row, at)| row == index && time - at < interval);
         cursor.last_press = (!second).then_some((index, time));
+        cursor.second = second;
         let to_release = selected && !modifiers.ctrl && !modifiers.shift && !second;
         cursor.release = to_release.then_some(index);
         self.look.cursor.set(cursor);
@@ -3685,11 +3689,14 @@ impl Rows<'_> {
             (first.min(index), last.max(index))
         }));
         cursor.columns = cursor.columns.max(cells.len());
-        // a row wholly in view up and down, whatever of it the view shows across (kde-more.md
-        // K274 (1)): a table wider than its view pages as one that fits it
+        // a page is as many rows as the view's height holds whole, floor(viewport / row), from a
+        // view scrolled part of a row too (KQ-1.9: 5 of 166 / 30), whatever of a row the view
+        // shows across (kde-more.md K274 (1)): a table wider than its view pages as one that
+        // fits it
         let view = self.painter.clip_rect();
-        if view.top() <= laid.top() && laid.bottom() <= view.bottom() {
-            cursor.page = cursor.page.saturating_add(1);
+        if laid.height() > 0.0 {
+            let fits = ((view.height() + egui::emath::GUI_ROUNDING) / laid.height()).floor();
+            cursor.page = cursor.page.max(fits as usize);
         }
         if parent.is_some() {
             cursor.body = parent;
@@ -3718,7 +3725,8 @@ impl Rows<'_> {
                 cursor.chosen = None;
                 cursor.follow = false;
             }
-            // the press, in the pass it went down in, starts the wait anew ([`Cursor::wait`])
+            // the press, in the pass it went down in, starts the wait anew ([`Cursor::wait`]); a
+            // double click's second ends it with no scroll (KQ-1.2)
             let (went_down, at) = ctx.input(|i| {
                 let pointer = &i.pointer;
                 (
@@ -3727,7 +3735,11 @@ impl Rows<'_> {
                 )
             });
             if went_down {
-                cursor.wait = self.look.double_click.map(|interval| at + interval);
+                cursor.wait = self
+                    .look
+                    .double_click
+                    .filter(|_| !cursor.second)
+                    .map(|interval| at + interval);
             }
             self.look.row_pressed.set(true);
         }
