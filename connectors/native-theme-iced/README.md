@@ -392,18 +392,33 @@ let controls: Column<'_, Message> = column![
   state with its corners and line, an icon at `sidebar.icon_inset`, the
   label `sidebar.icon_text_gap` after it, section headings between the rows
   (`section`), `sidebar.width` wide where stated. A press chooses a row and
-  takes the focus; Up, Down, Home and End move the selection and scroll it
-  into view. Rows past the panel's end scroll in the crate's scroll area,
+  takes the focus; a right or middle press as a list's (K300, measured on
+  a list, not on the page list): it chooses the row and goes on to what is
+  round the bar. A press scrolls nothing, then or later: the wait after
+  which a list or a table shows its current row whole (K303, KP-1) was
+  measured on those, not on the page list. Up, Down, Home and End move the selection and scroll it
+  into view; Page Up and Page Down go on to what is round the bar (KDE's
+  page list's page keys not measured, K278). Rows past the panel's end scroll in the crate's scroll area,
   inside the panel's line and padding. The rows are
   drawn unfocused while the bar lacks the focus, and the panel draws no
   focus ring where the theme states none (kde-breeze). While the bar holds
   the focus its current row, the chosen one, is framed by
   `sidebar.item_focus` as a list's current row is by `list.item_focus`, in
   the row's state, `DISABLED` too on a disabled row; kde-breeze frames an
-  unselected current row alone (K278), so here a disabled chosen row
-  alone, drawn unselected, in dark a #222528 line, its leading side 24
-  from the row's edge past a 16 px icon (the list's colour, K275; a side bar's
-  disabled item not measured).
+  unselected current row alone (K278). Ctrl+Space or a Ctrl+click on the
+  chosen row leaves it chosen and unselected, the page unchanged and no
+  message sent, as KDE's page list does (K278): the bar keeps that state
+  itself and frames the row, in dark a #23262a line, its leading side 24
+  from the row's edge past a 16 px icon; a second Ctrl+Space or Ctrl+click,
+  Space (not measured in a side bar: a list's, K271), a press on a row, a
+  key that moves to another row, or another `selected` select it again; a
+  key that cannot move, Up, Home or Page Up on the first row, Down or End
+  on the last, leaves it unselected, the page unchanged (KA1-23). A
+  disabled chosen row is drawn unselected and framed too, in dark a
+  #222528 line (the list's colour, K275, K311: KDE's page list draws,
+  passes over and frames its disabled item as the list does; the frame of
+  a row disabled from the start not measured, KDE's page list making one
+  named by code current and unselected, K311).
 - `widgets::List` (`ListRow`) — a list view as `list.*` states it: the
   frame `list.container`, its line turning `FOCUSED`'s with the focus and
   `HOVER`'s under the pointer (no ring where the theme states none,
@@ -418,13 +433,31 @@ let controls: Column<'_, Message> = column![
   current and the list gains the focus (Tab, Shift+Tab, the application,
   the window's activation) the first not disabled, unselected, and none
   after a press on no row, under the rows or on the scroll bar; with a row
-  current such a press keeps it (K267, K271, K273, K275, K276). With
+  current such a press keeps it (K267, K271, K273, K275, K276). A press
+  of the right or the middle button acts as one of the left, in a list
+  and in a table, on a row and on no row, and then goes on to what is
+  round the view, so a `mouse_area`'s `on_right_press` round it still has
+  it, as KDE's view sends its context menu event after choosing the row
+  (kde-more.md K293, K300; a press of another button outside the view
+  leaves its focus: not measured); `iced_aw`'s `ContextMenu` keeps the
+  right press from the view it wraps, which then chooses no row. With no
+  row current a list's Left and Right choose the first row as Up and Down
+  do (K293, KP-2); with a row current they go on to what is round the
+  list (not measured). With
   `ListRow::key` (a table's `Table::row_keys`) the current row moves with
   its row where rows are added or removed before it, stays where they are
   added or removed after it, and where its own row is removed the first
   row not disabled after it, else the new last row, is made current and
-  chosen (in a disabled view made current alone, neither chosen nor
-  scrolled; that and several rows removed at once not measured); where
+  chosen, and the view scrolls the least that shows wholly the place that
+  row itself held before the removal (the first row after the removed
+  rows, or the row before them where none follows), none where that place
+  is wholly in view, then as far as the rows left allow, as KDE's views do
+  (K275 (7), K285, K297, K298, KP-7). The new current row then stands as
+  many rows above that place as were removed before it: it can lie out of
+  view above, by one row for one removed above the view, by n for n, and
+  also where the current row lay below the view and at least as many rows
+  were removed before it as the view shows whole; in a disabled view too
+  (K288; several rows removed or inserted at once as one, K285); where
   none of the rows is kept none is current until a key (K273, K275,
   K277); without a key for every row, or with two rows of one key, it
   keeps its number (see Limits);
@@ -441,9 +474,9 @@ let controls: Column<'_, Message> = column![
   the focus and changes nothing else, the current cell and the choice kept
   (K274, K276). A key with Control turns the row of the cell it reaches
   over, clearing the choice where that row is chosen and choosing it where
-  not (K274, K275, K277; Ctrl+Page Up and Ctrl+Page Down not measured); a
-  list's Control with Down and Up chooses as without (K277; with Home, End
-  and the page keys not measured). A press
+  not (K274, K275, K277; Ctrl+Page Up and Ctrl+Page Down as without
+  Control, K290); a list's Control with Down, Up, Home, End and the page
+  keys chooses as without (K277, K290). A press
   chooses a row and takes the focus, and a press on the scroll bar takes
   the focus too, as on a Qt view (the table's likewise); Up, Down, Home, End, Page Up and Page
   Down move the selection from the current row and scroll it into view, a
@@ -1306,10 +1339,28 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   painted side's width and colour, which `focus_ring_width` gives too.
 - **A view's current row after its rows change:** without row keys a
   `widgets::List` or `widgets::Table` is told only its rows as they are
-  now: its current row keeps its number where rows are added, removed or
-  replaced (KDE's moves with its item and is dropped where the rows are
-  replaced, kde-more.md K275 (7), K273 (5)); with `ListRow::key` or
+  now: its current row keeps its number where rows are added, removed,
+  reordered or replaced (KDE's current item follows its item through a
+  removal, an insert, a sort and a move, its selection state kept and the
+  view not scrolled, and is dropped where the rows are replaced,
+  kde-more.md K275 (7), K289, K273 (5)); with `ListRow::key` or
   `Table::row_keys` it does as KDE's.
+- **The scroll after a press on a row:** a press on a row of a
+  `widgets::List` or a `widgets::Table` scrolls nothing; one double-click
+  interval (`timings.double_click_ms`) after the press the view scrolls
+  the least that shows the current row whole, as KDE's views do
+  (kde-more.md KP-1, K303): so a pressed row shown in part is shown whole
+  then, and a sort, a move or an insert made before that moment is
+  followed by the scroll to the row's new place. Not measured: whether KDE
+  counts the interval from the press or from the release (the connector
+  counts from the first frame after the press, which iced draws at once;
+  the two differ by the length of the click); whether a second press
+  starts it anew (the connector does); what a key, a wheel scroll or a
+  removal in between changes (the connector scrolls to whatever row is
+  current at the end); the 10 to 130 ms the scroll came after the
+  interval in the offscreen run. A press on a disabled row or on no row,
+  and a side bar's rows, start no wait (not measured). A theme that
+  states no interval: no wait, and a press scrolls nothing.
 - **Keys onto a disabled row:** a list's Home, End, Page Up and Page Down
   where the row they would reach is disabled: KDE's list does nothing,
   even with enabled rows on the way (kde-more.md K275 (2), (3)), while

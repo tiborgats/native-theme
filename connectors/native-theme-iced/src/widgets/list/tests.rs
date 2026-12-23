@@ -4,6 +4,7 @@ use std::rc::Rc;
 use iced_core::keyboard::key;
 use iced_core::layout::Layout;
 use iced_core::text::LineHeight;
+use iced_core::time::{Duration, Instant};
 use iced_core::{Color, Element, Event, Pixels, Point, Rectangle, Size, Theme, keyboard, mouse};
 use native_theme::{ListRule, Preset, ThemeContext};
 
@@ -254,6 +255,47 @@ fn hovered_and_selected_rows_are_outlined() -> TestResult {
     Ok(())
 }
 
+/// kde-more.md K310 (M33), scale 2: in kde-breeze dark, a list without the
+/// focus, the pointer on row 1, the hover box stands 1 logical px (2
+/// device px) inside the row, its line 2 device px #1a3849 to #1a3b4d,
+/// its fill #16232b, each within 2 a channel; device column 1 is the
+/// view's ground #141618.
+#[test]
+fn the_hover_at_scale_2_is_breezes() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let scale = 2.0_f32;
+    let (mut window, _) = rows_of(&r, 3, None, Length::Fill)?;
+    let row = nodes(&window).1.get(1).ok_or("no row")?.bounds();
+    let cursor = at(row.center());
+    let moved = Event::Mouse(mouse::Event::CursorMoved {
+        position: row.center(),
+    });
+    let _ = send(&mut window, moved, cursor);
+    let shot = window.shot_under(scale, cursor);
+    let device = Point::new(row.x * scale, row.center_y() * scale);
+    let (x, y) = (device.x.round() as u32, device.y as u32);
+    let column = |dx: u32| window.pixel(&shot, scale, x + dx, y);
+    let line = |got: Option<[u8; 3]>| {
+        apart(got, Some([0x1a, 0x38, 0x49])) <= 2 || apart(got, Some([0x1a, 0x3b, 0x4d])) <= 2
+    };
+    assert!(
+        apart(column(1), Some([0x14, 0x16, 0x18])) <= 2,
+        "{:?}",
+        column(1)
+    );
+    assert!(
+        line(column(2)) && line(column(3)),
+        "{:?}",
+        [column(2), column(3)]
+    );
+    assert!(
+        apart(column(6), Some([0x16, 0x23, 0x2b])) <= 2,
+        "{:?}",
+        column(6)
+    );
+    Ok(())
+}
+
 /// Without the focus the selected row is `list.highlight(SELECTED |
 /// UNFOCUSED_VIEW)`; with it, `list.highlight(SELECTED)` (L2), and the
 /// frame's line turns `list.container(FOCUSED)`'s (K162).
@@ -417,7 +459,8 @@ fn the_frames_focus_fade_starts_from_the_hovered_line() -> TestResult {
     )
 }
 
-/// A press on a row chooses it and gives the list the focus.
+/// A press on a row chooses it and gives the list the focus, the press
+/// alone, before its release, as KDE's (kde-more.md K300).
 #[test]
 fn a_press_selects_and_takes_the_focus() -> TestResult {
     let r = kde();
@@ -964,6 +1007,126 @@ fn from_no_current_row_a_key_chooses_the_first() -> TestResult {
     Ok(())
 }
 
+/// KA1-15 (M20): given the focus by a press under its rows, a list with no
+/// current row takes Left and Right, with Control and without (KP-2), as
+/// the other keys: each makes the first row current and
+/// chooses it; with a row current they are left to what is round the list.
+#[test]
+fn from_no_current_row_left_and_right_choose_the_first() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let away = mouse::Cursor::Unavailable;
+    for named in [key::Named::ArrowLeft, key::Named::ArrowRight] {
+        let plain = key_event(keyboard::Key::Named(named), None, false);
+        for (key, what) in [(plain.clone(), "plain"), (control_key(named), "Control")] {
+            let (mut window, chosen) = under_the_rows(&r)?;
+            assert!(send(&mut window, key, away), "{named:?}, {what}");
+            assert_eq!(*chosen.borrow(), vec![0], "{named:?}, {what}");
+        }
+        let (mut window, chosen) = rows_of(&r, 3, Some(1), Length::Fill)?;
+        window.focus(ID);
+        assert!(!send(&mut window, plain, away), "{named:?}, a row current");
+        assert!(chosen.borrow().is_empty(), "{named:?}, a row current");
+    }
+    Ok(())
+}
+
+/// KA1-15, K300 (M20): a press of the right or the middle button acts as
+/// the left one: on row 2 it gives the list the focus and chooses the row;
+/// under the rows it gives the focus and makes no row current, and Down
+/// then chooses the first. The list keeps neither press from what is round
+/// it, and one outside the list leaves its focus (not measured), where a
+/// left one there takes it.
+#[test]
+fn the_right_and_middle_buttons_press_as_the_left() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let away = mouse::Cursor::Unavailable;
+    for button in [mouse::Button::Right, mouse::Button::Middle] {
+        let pressed = Event::Mouse(mouse::Event::ButtonPressed(button));
+        let released = Event::Mouse(mouse::Event::ButtonReleased(button));
+        let (mut window, chosen) = rows_of(&r, 3, None, Length::Fill)?;
+        let (list, rows) = nodes(&window);
+        let (row, last) = (
+            rows.get(2).ok_or("no row")?.bounds(),
+            rows.last().ok_or("no row")?.bounds(),
+        );
+        let under = Point::new(last.center_x(), last.y + last.height + 10.0);
+        if !list.contains(under) {
+            return Err("no room under the rows".into());
+        }
+        // The press goes on to what is round the list (K300).
+        assert!(
+            !send(&mut window, pressed.clone(), at(row.center())),
+            "{button:?}"
+        );
+        assert!(!send(&mut window, released.clone(), at(row.center())));
+        assert_eq!(window.focused(), Some(widget::Id::new(ID)), "{button:?}");
+        assert_eq!(*chosen.borrow(), vec![2], "{button:?} on row 2");
+
+        let (mut window, chosen) = rows_of(&r, 3, None, Length::Fill)?;
+        assert!(
+            !send(&mut window, pressed.clone(), at(under)),
+            "{button:?} under"
+        );
+        let _ = send(&mut window, released.clone(), at(under));
+        assert_eq!(window.focused(), Some(widget::Id::new(ID)), "{button:?}");
+        assert!(chosen.borrow().is_empty(), "{button:?} under the rows");
+        let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
+        assert!(send(&mut window, down, away));
+        assert_eq!(*chosen.borrow(), vec![0], "{button:?}, then Down");
+
+        let (mut window, _) = rows_of(&r, 3, None, Length::Fixed(120.0))?;
+        let (list, _) = nodes(&window);
+        let outside = Point::new(list.center_x(), list.y + list.height + 20.0);
+        if list.contains(outside) || outside.y >= SIZE.height {
+            return Err("no room under the list".into());
+        }
+        tab_in(&mut window);
+        let _ = send(&mut window, pressed, at(outside));
+        let _ = send(&mut window, released, at(outside));
+        assert_eq!(
+            window.focused(),
+            Some(widget::Id::new(ID)),
+            "{button:?} outside"
+        );
+        let _ = send(&mut window, press(), at(outside));
+        assert_eq!(window.focused(), None, "the left button outside");
+    }
+    Ok(())
+}
+
+/// The design triage's S1 of review 24: a `mouse_area` round a list still
+/// has the right press on a row, as KDE's view sends its context menu
+/// event after choosing the row (K300): the row is chosen, the list holds
+/// the focus, and the area's message is published too.
+#[test]
+fn a_mouse_area_round_a_list_has_its_right_press() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let (window, _) = rows_of(&r, 3, None, Length::Fill)?;
+    let (_, rows) = nodes(&window);
+    let row = rows.get(2).ok_or("no row")?.bounds().center();
+    let chosen: Chosen = Rc::default();
+    let push = Rc::clone(&chosen);
+    let rows: Vec<ListRow<'static, (), iced::Renderer>> =
+        (0..3).map(|_| ListRow::new(label("Row"))).collect();
+    let list = List::new(&r, rows, None, move |i| push.borrow_mut().push(i))?
+        .height(Length::Fill)
+        .id(widget::Id::new(ID));
+    let area = iced_widget::mouse_area(list).on_right_press(());
+    let element: Element<'static, (), Theme, iced::Renderer> = area.into();
+    let mut window = Window::new(element, SIZE)?;
+    let right = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right));
+    let _ = send(
+        &mut window,
+        Event::Mouse(mouse::Event::CursorMoved { position: row }),
+        at(row),
+    );
+    let (_, told) = send_told(&mut window, right, at(row));
+    assert_eq!(*chosen.borrow(), vec![2]);
+    assert_eq!(told, 2, "the choice and the area's message");
+    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    Ok(())
+}
+
 /// K271: the row Tab made current stays current after the focus goes away
 /// and a press under the rows gives it back, ringed then, though no key
 /// gave that focus.
@@ -1494,6 +1657,96 @@ fn removing_the_current_row_chooses_the_next() -> TestResult {
     Ok(())
 }
 
+/// kde-more.md K285 (M10): several rows removed or inserted at once follow
+/// the rules of one. Of rows 0 to 11, row 5 current, chosen or not: rows 2
+/// and 3 removed move it to row 3, unchosen still where it was, nothing
+/// sent; a block holding it (rows 5 and 6, rows 4 to 6) makes the first
+/// row after the block current and chooses it, rows 5 and 4; no row after
+/// the block (rows 5 to 11, rows 3 to 11) the new last row, 4 and 2; two
+/// rows inserted at 5 move it to row 7, three at 2 to row 8.
+#[test]
+fn several_rows_at_once_follow_the_rules_of_one() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let now = iced_core::time::Instant::now;
+    let away = mouse::Cursor::Unavailable;
+    let keys: Vec<u32> = (0..12).collect();
+    let without = |gone: std::ops::Range<u32>| -> Vec<u32> {
+        keys.iter().copied().filter(|k| !gone.contains(k)).collect()
+    };
+    let with = |at: usize, new: &[u32]| -> Vec<u32> {
+        let mut all = keys.clone();
+        all.splice(at..at, new.iter().copied());
+        all
+    };
+    for cleared in [false, true] {
+        for (rows, made) in [
+            (without(5..7), 5_usize),
+            (without(4..7), 4),
+            (without(5..12), 4),
+            (without(3..12), 2),
+        ] {
+            let what = format!("{rows:?}, cleared: {cleared}");
+            let (mut window, chosen) = current_at(&r, (&keys, &[]), 5, cleared)?;
+            chosen.borrow_mut().clear();
+            window.rebuild(keyed(&r, (&rows, &[], true), None, &chosen)?);
+            let _ = window.redraw_at(now());
+            assert_eq!(*chosen.borrow(), vec![made], "{what}");
+        }
+        for (rows, moved) in [
+            (without(2..4), 3_usize),
+            (with(5, &[20, 21]), 7),
+            (with(2, &[20, 21, 22]), 8),
+        ] {
+            let what = format!("{rows:?}, cleared: {cleared}");
+            let (mut window, chosen) = current_at(&r, (&keys, &[]), 5, cleared)?;
+            chosen.borrow_mut().clear();
+            let selected = (!cleared).then_some(moved);
+            window.rebuild(keyed(&r, (&rows, &[], true), selected, &chosen)?);
+            let _ = window.redraw_at(now());
+            assert!(chosen.borrow().is_empty(), "{what}: nothing sent");
+            let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
+            assert!(send(&mut window, down, away), "{what}");
+            assert_eq!(*chosen.borrow(), vec![moved + 1], "{what}: Down");
+        }
+    }
+    Ok(())
+}
+
+/// kde-more.md K290 (M16): a list's Control with Home, End, Page Down and
+/// Page Up goes and chooses as without Control, from row 5 of 12, chosen
+/// or not.
+#[test]
+fn control_with_home_end_and_the_page_keys_goes_as_without() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let away = mouse::Cursor::Unavailable;
+    let keys: Vec<u32> = (0..12).collect();
+    for named in [
+        key::Named::Home,
+        key::Named::End,
+        key::Named::PageDown,
+        key::Named::PageUp,
+    ] {
+        for cleared in [false, true] {
+            let mut reached = Vec::new();
+            for event in [
+                key_event(keyboard::Key::Named(named), None, false),
+                control_key(named),
+            ] {
+                let (mut window, chosen) = current_at(&r, (&keys, &[]), 5, cleared)?;
+                chosen.borrow_mut().clear();
+                assert!(send(&mut window, event, away), "{named:?}");
+                reached.push(chosen.borrow().clone());
+            }
+            let [plain, control] = reached.as_slice() else {
+                return Err("two runs".into());
+            };
+            assert_eq!(plain.len(), 1, "{named:?}, cleared: {cleared}");
+            assert_eq!(plain, control, "{named:?}, cleared: {cleared}");
+        }
+    }
+    Ok(())
+}
+
 /// The vertical scroll of the list in `window`.
 fn scrolled_y(window: &Window<'_>) -> Result<f32, Box<dyn std::error::Error>> {
     let area = window.tree.children.first().ok_or("no area")?;
@@ -1513,13 +1766,17 @@ fn needed_for(window: &Window<'_>, i: usize) -> Result<f32, Box<dyn std::error::
     Ok(row.y + row.height - (view.y + view.height))
 }
 
-/// K277 (M5): in a list 160 high (6.5 rows in view), removing the chosen
-/// row 5 where row 6 is disabled chooses the old row 7, now row 6, and
-/// scrolls just so far that it is wholly in view; removing row 1 chooses
-/// the old row 2, already in view, and nothing scrolls. Where the
-/// application names its own chosen row, nothing is chosen and nothing
-/// scrolls; nor in a disabled list (not measured), where the row after the
-/// removed one is made current alone.
+/// K277 (M5), the ruling's Addendum 2: in a list 160 high (6.5 rows in
+/// view), removing the chosen row 5 where row 6 is disabled chooses the old
+/// row 7, now row 6, and scrolls just so far that it is wholly in view at
+/// the place it held before the removal, one row lower, farther than its
+/// new place needs (KDE: 2 rows, where its new place needs 1); removing row
+/// 1 chooses the old row 2, in view at both places, and nothing scrolls.
+/// Removing row 5 where row 6 is enabled chooses the old row 6 and scrolls
+/// 12 to show the place it held, where its new place is in view (K275 (7):
+/// KDE scrolls 1 row). Where the application names its own chosen row,
+/// nothing is chosen and nothing scrolls. A disabled list does the same as
+/// an enabled one (KA1-10).
 #[test]
 fn removing_the_current_row_scrolls_its_successor_into_view() -> TestResult {
     let r = kde_dark(Direction::Ltr);
@@ -1527,34 +1784,192 @@ fn removing_the_current_row_scrolls_its_successor_into_view() -> TestResult {
     let keys: Vec<u32> = (0..12).collect();
     let without = |gone: u32| -> Vec<u32> { keys.iter().copied().filter(|k| *k != gone).collect() };
     let high = Length::Fixed(160.0);
-    for (gone, renamed, enabled, want) in [
-        (5, None, true, Some(6)),
-        (1, None, true, Some(1)),
-        (5, Some(0), true, None),
-        (5, None, false, None),
+    for (gone, off, renamed, enabled, want) in [
+        (5, &[6][..], None, true, Some(6_usize)),
+        (1, &[6], None, true, Some(1)),
+        (5, &[6], Some(0), true, None),
+        (5, &[6], None, false, Some(6)),
+        (1, &[6], None, false, Some(1)),
+        (5, &[], None, true, Some(5)),
     ] {
-        let what = format!("row {gone}, named {renamed:?}, enabled {enabled}");
+        let what = format!("row {gone}, off {off:?}, named {renamed:?}, enabled {enabled}");
         let chosen: Chosen = Rc::default();
         let current = usize::try_from(gone)?;
         let list = |keys: &[u32], selected| -> Mapped<El<'static>> {
-            let list = keyed_list(&r, (keys, &[6], true), selected, &chosen)?;
+            let list = keyed_list(&r, (keys, off, true), selected, &chosen)?;
             Ok(list.height(high).enabled(enabled).into())
         };
         let mut window = Window::new(list(&keys, Some(current))?, SIZE)?;
         tab_in(&mut window);
         let _ = window.redraw_at(now());
+        // The successor's place before the removal: one row lower.
+        let needed = match want {
+            Some(row) => needed_for(&window, row.saturating_add(1))?.max(0.0),
+            None => 0.0,
+        };
         window.rebuild(list(&without(gone), renamed)?);
         let _ = window.redraw_at(now());
         assert_eq!(chosen.borrow().first().copied(), want, "{what}");
-        let needed = match want {
-            Some(row) => needed_for(&window, row)?.max(0.0),
-            None => 0.0,
-        };
         assert_eq!(scrolled_y(&window)?, needed, "{what}");
-        if gone == 5 && want.is_some() {
-            assert!(needed > 0.0, "{what}: row 6 partly out of view");
+        if gone == 5
+            && let Some(row) = want
+        {
+            let new = needed_for(&window, row)?;
+            if off.is_empty() {
+                assert_eq!(needed, 12.0, "{what}");
+                assert!(new <= 0.0, "{what}: row 5 in view at its new place");
+            } else {
+                assert!(new > 0.0, "{what}: row 6 partly out of view");
+                assert!(needed > new, "{what}: {needed} past {new}");
+            }
         }
     }
+    Ok(())
+}
+
+/// X1, KA1-20: where the current row is removed outside the view, the view
+/// scrolls to the place its successor held before the removal, clamped. In
+/// a list of 12 rows whose view holds 6, as KA1-20's: row 2 current, the
+/// view scrolled to row 6, row 2 removed: the view at row 3, the new
+/// current row 2 one row above it; row 11 current, the view at row 0, row
+/// 11 removed: the view at row 5, its successor row 10 at its foot; row 9
+/// current with row 10 disabled, the view at row 0, row 9 removed: the
+/// view at row 5 (6, clamped), its successor row 10 (old 11) at its foot.
+#[test]
+fn a_current_row_removed_outside_the_view_scrolls_to_its_successors_old_place() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let now = iced_core::time::Instant::now;
+    let keys: Vec<u32> = (0..12).collect();
+    let without = |gone: u32| -> Vec<u32> { keys.iter().copied().filter(|k| *k != gone).collect() };
+    // The list's height that leaves a view of 6 rows: the rows' pitch, and
+    // what the frame takes round the view.
+    let probe: Chosen = Rc::default();
+    let window = Window::new(keyed(&r, (&keys, &[], true), None, &probe)?, SIZE)?;
+    let (list, rows) = nodes(&window);
+    let row_at = |i: usize| rows.get(i).map(Layout::bounds).ok_or("no row");
+    let (first, second) = (row_at(0)?, row_at(1)?);
+    let pitch = second.y - first.y;
+    assert_eq!(first.height, pitch, "rows that meet");
+    let view = (Layout::new(&window.node).children().next())
+        .and_then(|area| area.children().next())
+        .ok_or("no view")?
+        .bounds();
+    assert_eq!(view.y, first.y, "the rows start at the view's top");
+    let high = Length::Fixed(6.0 * pitch + list.height - view.height);
+    for (gone, off, top, want, made) in [
+        (2_u32, &[][..], 6.0_f32, 3.0_f32, 2_usize),
+        (11, &[][..], 0.0, 5.0, 10),
+        (9, &[10][..], 0.0, 5.0, 10),
+    ] {
+        let what = format!("row {gone} removed, the view at row {top}");
+        let chosen: Chosen = Rc::default();
+        let list = |keys: &[u32], off: &[u32], selected| -> Mapped<El<'static>> {
+            let list = keyed_list(&r, (keys, off, true), selected, &chosen)?;
+            Ok(list.height(high).into())
+        };
+        let current = usize::try_from(gone)?;
+        let mut window = Window::new(list(&keys, off, Some(current))?, SIZE)?;
+        tab_in(&mut window);
+        let (bounds, _) = nodes(&window);
+        let wheel = Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Pixels {
+                x: 0.0,
+                y: -top * pitch,
+            },
+        });
+        let _ = send(&mut window, wheel, at(bounds.center()));
+        let _ = window.redraw_at(now());
+        assert_eq!(scrolled_y(&window)?, top * pitch, "{what}: before");
+        let below = needed_for(&window, current)? - top * pitch;
+        let above = (current as f32 + 1.0) * pitch <= top * pitch;
+        assert!(below > 0.0 || above, "{what}: out of view");
+        window.rebuild(list(&without(gone), off, None)?);
+        let _ = window.redraw_at(now());
+        assert_eq!(*chosen.borrow(), vec![made], "{what}: chosen");
+        assert_eq!(scrolled_y(&window)?, want * pitch, "{what}: the view");
+        if top > 0.0 {
+            let (_, rows) = nodes(&window);
+            let (row, first) = (
+                rows.get(made).ok_or("no row")?.bounds(),
+                rows.first().ok_or("no row")?.bounds(),
+            );
+            assert_eq!(
+                row.y + row.height - first.y,
+                want * pitch,
+                "{what}: one row above"
+            );
+        } else {
+            assert_eq!(
+                needed_for(&window, made)?,
+                want * pitch,
+                "{what}: at the foot"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Review 24's minor 1: where the rows change twice with no frame drawn
+/// between, an event reaching the list after the first change, the spans
+/// of the last frame drawn are not those of the rows before the removal,
+/// and the successor is revealed at its new place. In a list whose view
+/// holds 6 rows of 12, row 11 current, a row three lines high is added
+/// first, and an event comes; then row 11 is removed: row 10 is chosen
+/// and scrolled just into view at the foot, below the tall row, not where
+/// the last frame drew row 11.
+#[test]
+fn two_changes_with_no_frame_between_reveal_the_new_place() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let now = iced_core::time::Instant::now;
+    let keys: Vec<u32> = (0..12).collect();
+    let probe: Chosen = Rc::default();
+    let window = Window::new(keyed(&r, (&keys, &[], true), None, &probe)?, SIZE)?;
+    let (list, rows) = nodes(&window);
+    let row_at = |i: usize| rows.get(i).map(Layout::bounds).ok_or("no row");
+    let pitch = row_at(1)?.y - row_at(0)?.y;
+    let view = (Layout::new(&window.node).children().next())
+        .and_then(|area| area.children().next())
+        .ok_or("no view")?
+        .bounds();
+    let high = Length::Fixed(6.0 * pitch + list.height - view.height);
+    let chosen: Chosen = Rc::default();
+    let list = |keys: &[u32], selected| -> Mapped<El<'static>> {
+        let push = Rc::clone(&chosen);
+        let rows = keys.iter().map(|key| {
+            let line = if *key == 100 { 54.0 } else { 18.0 };
+            let text = iced_widget::text("Row")
+                .size(Pixels(14.0))
+                .line_height(LineHeight::Absolute(Pixels(line)));
+            ListRow::new(text).key(*key)
+        });
+        Ok(
+            List::new(&r, rows, selected, move |i| push.borrow_mut().push(i))?
+                .height(high)
+                .on_deselect(())
+                .id(widget::Id::new(ID))
+                .into(),
+        )
+    };
+    let mut window = Window::new(list(&keys, Some(11))?, SIZE)?;
+    tab_in(&mut window);
+    let _ = window.redraw_at(now());
+    assert_eq!(scrolled_y(&window)?, 0.0, "before");
+    let added: Vec<u32> = std::iter::once(100).chain(keys.iter().copied()).collect();
+    window.rebuild(list(&added, Some(12))?);
+    let moved = Event::Mouse(mouse::Event::CursorMoved {
+        position: Point::ORIGIN,
+    });
+    let _ = send(&mut window, moved, mouse::Cursor::Unavailable);
+    let removed: Vec<u32> = added.iter().copied().filter(|key| *key != 11).collect();
+    window.rebuild(list(&removed, None)?);
+    let _ = window.redraw_at(now());
+    assert_eq!(*chosen.borrow(), vec![11], "the old row 10 chosen");
+    let needed = needed_for(&window, 11)?;
+    assert!(
+        needed > 5.0 * pitch + 1.0,
+        "the tall row moves row 10 down: {needed}"
+    );
+    assert_eq!(scrolled_y(&window)?, needed, "at the foot");
     Ok(())
 }
 
@@ -1589,6 +2004,39 @@ fn keys_from_a_disabled_current_row_go_to_their_targets() -> TestResult {
         let key = key_event(keyboard::Key::Named(named), None, false);
         assert!(send(&mut window, key, away), "{named:?}");
         assert_eq!(chosen.borrow().last().copied(), Some(want), "{named:?}");
+    }
+    Ok(())
+}
+
+/// kde-more.md K292 (M19): Up from a current row disabled later goes to the
+/// nearest enabled row above, chosen, from a chosen and an unchosen start:
+/// row 5 current, then disabled: Up chooses row 4; with row 4 disabled too,
+/// row 3; Down chooses row 6.
+#[test]
+fn up_from_a_disabled_current_row_goes_to_the_nearest_enabled_above() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let away = mouse::Cursor::Unavailable;
+    let keys: Vec<u32> = (0..12).collect();
+    for (named, off, want) in [
+        (key::Named::ArrowUp, &[5_u32][..], 4_usize),
+        (key::Named::ArrowUp, &[4, 5][..], 3),
+        (key::Named::ArrowDown, &[5][..], 6),
+    ] {
+        for cleared in [false, true] {
+            let what = format!("{named:?} past {off:?}, cleared: {cleared}");
+            let chosen: Chosen = Rc::default();
+            let list = |off: &[u32], selected| keyed(&r, (&keys, off, true), selected, &chosen);
+            let mut window = Window::new(list(&[], Some(5))?, SIZE)?;
+            tab_in(&mut window);
+            if cleared {
+                let _ = send(&mut window, control_space(), away);
+            }
+            window.rebuild(list(off, None)?);
+            chosen.borrow_mut().clear();
+            let key = key_event(keyboard::Key::Named(named), None, false);
+            assert!(send(&mut window, key, away), "{what}");
+            assert_eq!(*chosen.borrow(), vec![want], "{what}");
+        }
     }
     Ok(())
 }
@@ -1635,7 +2083,7 @@ fn keys_not_one_a_row_keep_the_current_rows_number() -> TestResult {
     Ok(())
 }
 
-/// With keys a reorder (not measured) keeps the current row on its row:
+/// With keys a reorder keeps the current row on its row (K289):
 /// row 2, current and unchosen, is ringed at row 1 where the keys turn
 /// round, and Down then chooses row 2.
 #[test]
@@ -1808,6 +2256,46 @@ fn from_no_current_row_a_key_skips_a_disabled_first_row() -> TestResult {
     Ok(())
 }
 
+/// KP-2 (the ruling on the probes P1 to P8, section 2.2): with no row
+/// current, Left, Right, Ctrl+Page Up, Ctrl+Page Down, Page Up, Page Down,
+/// Down and Ctrl+Down each make the first enabled row current and choose
+/// it: row 0, and row 1 where row 0 is disabled.
+#[test]
+fn from_no_current_row_the_eight_keys_choose_the_first_enabled() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let away = mouse::Cursor::Unavailable;
+    let plain = |named| key_event(keyboard::Key::Named(named), None, false);
+    let keys = [
+        ("Left", plain(key::Named::ArrowLeft)),
+        ("Right", plain(key::Named::ArrowRight)),
+        ("Ctrl+Page Up", control_key(key::Named::PageUp)),
+        ("Ctrl+Page Down", control_key(key::Named::PageDown)),
+        ("Page Up", plain(key::Named::PageUp)),
+        ("Page Down", plain(key::Named::PageDown)),
+        ("Down", plain(key::Named::ArrowDown)),
+        ("Ctrl+Down", control_key(key::Named::ArrowDown)),
+    ];
+    for (off, first) in [(&[][..], 0_usize), (&[0][..], 1)] {
+        for (what, key) in &keys {
+            let chosen: Chosen = Rc::default();
+            let list = keyed(&r, (&[0, 1, 2], off, true), None, &chosen)?;
+            let mut window = Window::new(list, SIZE)?;
+            let (bounds, rows) = nodes(&window);
+            let last = rows.last().ok_or("no row")?.bounds();
+            let point = Point::new(last.center_x(), last.y + last.height + 10.0);
+            if !bounds.contains(point) {
+                return Err("no room under the rows".into());
+            }
+            let _ = send(&mut window, press(), at(point));
+            let release = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
+            let _ = send(&mut window, release, at(point));
+            assert!(send(&mut window, key.clone(), away), "{what}, off {off:?}");
+            assert_eq!(*chosen.borrow(), vec![first], "{what}, off {off:?}");
+        }
+    }
+    Ok(())
+}
+
 /// K276 (3) to (5): with row 1 current, chosen or not, a press on a
 /// disabled row, on the scroll bar or under the rows changes nothing: no
 /// message, the unchosen row still ringed where in view, and Down then
@@ -1975,6 +2463,42 @@ fn a_disabled_row_is_drawn_as_a_disabled_lists() -> TestResult {
     assert_same_ink(off, disabled, enabled)
 }
 
+/// kde-more.md K304 (M27): the icon of a disabled row is the icon in Qt's
+/// `Disabled` mode, whose farthest colour, a themed icon's full ink at
+/// rest, is #88898a on dark's #141618 and #929292 on light's #ffffff
+/// (K224's grey with its alpha halved): row 1 of three, disabled, a 16 px
+/// square in the text's colour, its centre within 1 a channel.
+#[test]
+fn a_disabled_rows_icon_is_qts_disabled_icon() -> TestResult {
+    for (what, context, ground, want) in [
+        (
+            "dark",
+            ThemeContext::dark(),
+            [0x14, 0x16, 0x18],
+            [0x88, 0x89, 0x8a],
+        ),
+        ("light", ThemeContext::light(), [0xff; 3], [0x92; 3]),
+    ] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&context);
+        let rows = (0..3).map(|i| {
+            ListRow::new(label("Icon"))
+                .icon(Icon::in_text_color(square()))
+                .enabled(i != 1)
+        });
+        let list = List::new(&r, rows, None, |_| ())?;
+        let mut window = Window::new(list.into(), SIZE)?;
+        let row = *nodes(&window).1.get(1).ok_or("no row")?;
+        let icon = row.children().last().ok_or("no icon")?.bounds();
+        let row = row.bounds();
+        let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+        let got = px(&window, &shot, row.x + 3.0, row.center_y());
+        assert!(apart(got, Some(ground)) <= 1, "{what}: the ground {got:?}");
+        let got = px(&window, &shot, icon.center_x(), icon.center_y());
+        assert!(apart(got, Some(want)) <= 1, "{what}: the icon {got:?}");
+    }
+    Ok(())
+}
+
 /// The largest difference of a channel between two pixels.
 fn apart(a: Option<[u8; 3]>, b: Option<[u8; 3]>) -> u8 {
     match (a, b) {
@@ -2048,5 +2572,190 @@ fn a_control_in_a_row_disabled_later_loses_the_focus() -> TestResult {
     assert_eq!(shown(&mut window), InputMethodShown::Disabled, "disabled");
     window.rebuild(view(true)?);
     assert_eq!(shown(&mut window), InputMethodShown::Disabled, "again");
+    Ok(())
+}
+
+/// KP-7: where a block of rows holding the current row is removed, the view
+/// scrolls the least that shows wholly the place the new current row
+/// itself held before the removal, none where it was wholly shown, then as
+/// far as the rows left allow. In a list of 40 rows whose view holds 6, the
+/// view at row 20, row 5 current: rows 5 to 14 removed, the view at row 15,
+/// the new current row 5 ten rows above it; rows 3 to 12, at row 13; rows
+/// 5 to 22, at the new end, row 16. Row 25 current with the view at row 0,
+/// rows 20 to 29 removed: the place 30 shown at the foot, row 25, then the
+/// end, row 24, the new current row 20 above the view. In the view left at
+/// half a row, row 20.5: row 19 current and removed, the place of row 20,
+/// cut at the top, brought to the top; rows 22 and 23 with row 22 current,
+/// the place of row 24 wholly shown, nothing; rows 30 and 31 with row 30
+/// current, the place of row 32, below, its foot at the view's.
+#[test]
+fn a_removed_block_scrolls_to_the_new_current_rows_old_place() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let now = iced_core::time::Instant::now;
+    let keys: Vec<u32> = (0..40).collect();
+    let probe: Chosen = Rc::default();
+    let window = Window::new(keyed(&r, (&keys, &[], true), None, &probe)?, SIZE)?;
+    let (list, rows) = nodes(&window);
+    let row_at = |i: usize| rows.get(i).map(Layout::bounds).ok_or("no row");
+    let pitch = row_at(1)?.y - row_at(0)?.y;
+    let view = (Layout::new(&window.node).children().next())
+        .and_then(|area| area.children().next())
+        .ok_or("no view")?
+        .bounds();
+    let high = Length::Fixed(6.0 * pitch + list.height - view.height);
+    let half = 20.5_f32;
+    for (current, top, block, want, made) in [
+        (5_usize, 20.0_f32, 5..=14_u32, 15.0_f32, 5_usize),
+        (5, 20.0, 3..=12, 13.0, 3),
+        (5, 20.0, 5..=22, 16.0, 5),
+        (25, 0.0, 20..=29, 24.0, 20),
+        (19, half, 19..=19, 20.0, 19),
+        (22, half, 22..=23, half, 22),
+        (30, half, 30..=31, 27.0, 30),
+    ] {
+        let what = format!("row {current} current, rows {block:?} removed, the view at {top}");
+        let chosen: Chosen = Rc::default();
+        let list = |keys: &[u32], selected| -> Mapped<El<'static>> {
+            Ok(keyed_list(&r, (keys, &[], true), selected, &chosen)?
+                .height(high)
+                .into())
+        };
+        let mut window = Window::new(list(&keys, Some(current))?, SIZE)?;
+        tab_in(&mut window);
+        let (bounds, _) = nodes(&window);
+        let wheel = Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Pixels {
+                x: 0.0,
+                y: -top * pitch,
+            },
+        });
+        let _ = send(&mut window, wheel, at(bounds.center()));
+        let _ = window.redraw_at(now());
+        assert_eq!(scrolled_y(&window)?, top * pitch, "{what}: before");
+        let left: Vec<u32> = keys
+            .iter()
+            .copied()
+            .filter(|k| !block.contains(k))
+            .collect();
+        window.rebuild(list(&left, None)?);
+        let _ = window.redraw_at(now());
+        assert_eq!(*chosen.borrow(), vec![made], "{what}: chosen");
+        let offset = scrolled_y(&window)?;
+        assert!(
+            (offset - want * pitch).abs() < 0.01,
+            "{what}: the view at {offset}, not {}",
+            want * pitch
+        );
+    }
+    Ok(())
+}
+
+/// A list of 12 keyed rows of `r` whose view holds 6.5 of them, as
+/// [`keyed_list`], each choice pushed to `chosen`: the list's height.
+fn six_and_a_half(r: &ResolvedTheme) -> Result<Length, Box<dyn std::error::Error>> {
+    let keys: Vec<u32> = (0..12).collect();
+    let probe: Chosen = Rc::default();
+    let window = Window::new(keyed(r, (&keys, &[], true), None, &probe)?, SIZE)?;
+    let (list, rows) = nodes(&window);
+    let row_at = |i: usize| rows.get(i).map(Layout::bounds).ok_or("no row");
+    let pitch = row_at(1)?.y - row_at(0)?.y;
+    let view = (Layout::new(&window.node).children().next())
+        .and_then(|area| area.children().next())
+        .ok_or("no view")?
+        .bounds();
+    Ok(Length::Fixed(6.5 * pitch + list.height - view.height))
+}
+
+/// A left press and its release on row `i` of the list in `window`, at
+/// the row's top, which is in view where any of it is.
+fn click_row(window: &mut Window<'_>, i: usize) -> TestResult {
+    let row = nodes(window).1.get(i).ok_or("no row")?.bounds();
+    let point = Point::new(row.center_x(), row.y + 1.0);
+    let _ = send(window, press(), at(point));
+    let release = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
+    let _ = send(window, release, at(point));
+    Ok(())
+}
+
+/// KP-1, R1 (the ruling on the probes P1 to P8, section 2.1): a press on
+/// row 6, shown in part, chooses it and scrolls nothing; one double-click
+/// interval later (`timings.double_click_ms`, kde-breeze's 400 ms, K83),
+/// counted from the first frame after the press, the view scrolls the
+/// least that shows it whole, and not a frame before. A press while the
+/// wait runs starts it anew. Rows inserted above the current row before
+/// the end, which move it out of view, scroll nothing then, and at the end
+/// the view follows it to its new place (K303); rows inserted after the
+/// end scroll nothing. A theme that states no interval never scrolls at
+/// a press.
+#[test]
+fn a_press_shows_the_current_row_one_double_click_later() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let ms = r.timings.double_click_ms.ok_or("no interval")?;
+    let interval = Duration::from_millis(u64::from(ms));
+    let tick = Duration::from_millis(1);
+    let before_end = interval.checked_sub(tick).ok_or("no interval")?;
+    let high = six_and_a_half(&r)?;
+    let keys: Vec<u32> = (0..12).collect();
+    let chosen: Chosen = Rc::default();
+    let list = |r: &ResolvedTheme, keys: &[u32], selected| -> Mapped<El<'static>> {
+        let list = keyed_list(r, (keys, &[], true), selected, &chosen)?;
+        Ok(list.height(high).into())
+    };
+    let start = Instant::now();
+
+    let mut window = Window::new(list(&r, &keys, None)?, SIZE)?;
+    let _ = window.redraw_at(start);
+    let needed = needed_for(&window, 6)?;
+    assert!(needed > 0.0, "row 6 shown in part");
+    click_row(&mut window, 6)?;
+    assert_eq!(*chosen.borrow(), vec![6]);
+    window.rebuild(list(&r, &keys, Some(6))?);
+    let _ = window.redraw_at(start);
+    assert_eq!(scrolled_y(&window)?, 0.0, "at the press");
+    let _ = window.redraw_at(start + before_end);
+    assert_eq!(scrolled_y(&window)?, 0.0, "just before the end");
+    let _ = window.redraw_at(start + interval);
+    assert_eq!(scrolled_y(&window)?, needed, "at the end");
+
+    let mut window = Window::new(list(&r, &keys, Some(6))?, SIZE)?;
+    let _ = window.redraw_at(start);
+    click_row(&mut window, 6)?;
+    let _ = window.redraw_at(start);
+    click_row(&mut window, 6)?;
+    let again = start + before_end;
+    let _ = window.redraw_at(again);
+    let _ = window.redraw_at(start + interval);
+    assert_eq!(scrolled_y(&window)?, 0.0, "the wait started anew");
+    let _ = window.redraw_at(again + interval);
+    assert_eq!(scrolled_y(&window)?, needed, "at the second end");
+
+    let mut window = Window::new(list(&r, &keys, None)?, SIZE)?;
+    let _ = window.redraw_at(start);
+    click_row(&mut window, 2)?;
+    window.rebuild(list(&r, &keys, Some(2))?);
+    let _ = window.redraw_at(start);
+    let inserted: Vec<u32> = (100..108).chain(keys.iter().copied()).collect();
+    window.rebuild(list(&r, &inserted, Some(10))?);
+    let _ = window.redraw_at(start + tick);
+    assert_eq!(scrolled_y(&window)?, 0.0, "at the insert");
+    let _ = window.redraw_at(start + interval);
+    let followed = needed_for(&window, 10)?;
+    assert!(followed > 0.0, "row 10 below the view at the end");
+    assert_eq!(scrolled_y(&window)?, followed, "followed at the end");
+    let more: Vec<u32> = (200..203).chain(inserted.iter().copied()).collect();
+    window.rebuild(list(&r, &more, Some(13))?);
+    let _ = window.redraw_at(start + interval + interval);
+    assert_eq!(scrolled_y(&window)?, followed, "an insert after the end");
+
+    let mut plain = r.clone();
+    plain.timings.double_click_ms = None;
+    let mut window = Window::new(list(&plain, &keys, None)?, SIZE)?;
+    let _ = window.redraw_at(start);
+    click_row(&mut window, 6)?;
+    window.rebuild(list(&plain, &keys, Some(6))?);
+    for when in [start, start + interval, start + interval + interval] {
+        let _ = window.redraw_at(when);
+    }
+    assert_eq!(scrolled_y(&window)?, 0.0, "no interval stated");
     Ok(())
 }

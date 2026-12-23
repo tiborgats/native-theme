@@ -21091,3 +21091,13 @@ scheme = "dark"
 at = "list.highlight(SELECTED|HOVER|UNFOCUSED_VIEW).stroke.color"
 value = "#1e485e"
 source = "kde-more.md K307 (measured, batch_a2a6_a2.py case m30, out_a2a6_a2_{dark,light}_x{1,2}.txt): a selected row under the pointer in a view without the focus, fill and line #d8efff / #1e485e, the Inactive Highlight #c2e0f5 / #1b4155 `lighter(110)` in Qt's 16 bits (the 8-bit #1b4155 gives #1e475d)"
+# kde-more.md section 25, the design triage's probes of 2026-12-23 (K348 to K362): the rows whose verdict says WRONG
+# or UNSTATED, compared with kde-breeze at v0.8.3-merge 5c89e9539
+
+[[not_taken]]
+row = "KDE K353"
+reason = "partly: text_area.helper_text's colours are the entries KDE K229 (#707d8a / #a1a9b1, disabled #b8bfc5 / #4a4e53, which K353 measured); its size and line (Noto Sans 10 pt, 18 high, the field's pixel for pixel) are unstated at this head, where the part states its colour alone, as input.helper_text does; v0.8.3-core states both by the one helper_text rule (92bedcf49) and holds their entries under KDE K333"
+
+[[not_taken]]
+row = "KDE K361"
+reason = "partly: with kdeglobals' [KDE] DoubleClickInterval absent the value is the entries KDE K83 (timings.double_click_ms 400, light and dark); with the key set the value is the KDE reader's, which reads no such key at this head, and no file of native-theme/tests/fixtures/kde/ holds the key for a reader_fixture entry; the read is the todo entry (KDE K361)"

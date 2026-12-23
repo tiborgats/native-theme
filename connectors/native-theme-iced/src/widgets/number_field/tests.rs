@@ -896,6 +896,28 @@ fn leaving_the_field_takes_the_number() -> TestResult {
     Ok(())
 }
 
+/// kde-more.md K336 (M58), Qt Widgets' `QSpinBox`: "4x" typed shows "4",
+/// the x refused; an emptied field keeps its empty text through Escape, and
+/// the focus lost gives the number back, nothing sent.
+#[test]
+fn an_emptied_field_gives_the_number_back_as_qspinbox() -> TestResult {
+    let r = kde();
+    let mut app = App::new(&r, 5, 0..=100, |field| field)?;
+    app.cleared()?;
+    app.typed("4x")?;
+    assert_eq!(app.shown().0, "4");
+    let mut app = App::new(&r, 5, 0..=100, |field| field)?;
+    app.cleared()?;
+    let escape = app.key(Named::Escape)?;
+    assert!(!escape.captured, "Escape passed on");
+    assert_eq!(app.shown().0, "", "Escape keeps the empty text");
+    app.window.operate(&mut focusable::unfocus::<()>());
+    let _ = app.at(0, NONE)?;
+    assert_eq!(app.shown().0, "5", "the focus lost");
+    assert!(app.sent().is_empty(), "nothing sent: {:?}", app.sent());
+    Ok(())
+}
+
 /// What was typed stays shown while the view is made again with the same
 /// number, and goes where the application shows another, or keeps its own
 /// against the one sent.

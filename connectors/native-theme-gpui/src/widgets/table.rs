@@ -490,11 +490,7 @@ fn current_keys(room: gpui::Div, current: OnCurrent) -> gpui::Div {
                 act(key, window, cx);
             }
         })
-        .capture_any_mouse_down(move |event, _, cx| {
-            if event.button == gpui::MouseButton::Left {
-                pressed(cx);
-            }
-        })
+        .capture_any_mouse_down(move |_, _, cx| pressed(cx))
 }
 
 /// The key of the current cell's that `event` is, beside component's

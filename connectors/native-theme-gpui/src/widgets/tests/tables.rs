@@ -1165,10 +1165,11 @@ fn the_header_fills_its_cell_whatever_its_padding(cx: &mut TestAppContext) {
 }
 
 /// G7 review, should 10 and unfocused selection: a row of
-/// [`TableParts::row`] under kde-breeze light. Unselected, under the
-/// pointer, outlined in `list.highlight(HOVER)`'s line; selected, filled
-/// `list.highlight(SELECTED)`, under the pointer filled and outlined at
-/// `SELECTED|HOVER`; in a view without the focus, filled at
+/// [`TableParts::row`] under kde-breeze light. Unselected, the cell under
+/// the pointer alone filled and outlined in `list.highlight(HOVER)`'s fill
+/// and line (kde-more.md K217, K275 (1)); selected, filled
+/// `list.highlight(SELECTED)`, the cell under the pointer filled and
+/// outlined at `SELECTED|HOVER`; in a view without the focus, filled at
 /// `SELECTED|UNFOCUSED_VIEW`.
 #[gpui::test]
 fn a_table_row_draws_each_state(cx: &mut TestAppContext) {
@@ -1220,17 +1221,27 @@ fn a_table_row_draws_each_state(cx: &mut TestAppContext) {
         redraw(cx);
         assert!(
             outlined(cx, zero, rest_edge),
-            "the hovered row is not outlined in list.highlight(HOVER)'s line"
+            "the hovered cell is not outlined in list.highlight(HOVER)'s line"
+        );
+        let beside = bounds(cx, PARTED_CELLS[0][1]);
+        assert!(
+            !outlined(cx, beside, rest_edge),
+            "the cell beside the hovered one is outlined: the hover is the cell's (K217, K275)"
         );
         cx.simulate_mouse_move(one.center(), None, Modifiers::default());
         redraw(cx);
         assert!(
             !filled_over(cx, one, lit).is_empty(),
-            "the hovered selected row's fill"
+            "the hovered selected cell's fill"
         );
         assert!(
             outlined(cx, one, edge(WidgetState::SELECTED | WidgetState::HOVER)),
-            "the hovered selected row's line"
+            "the hovered selected cell's line"
+        );
+        let beside = bounds(cx, PARTED_CELLS[1][1]);
+        assert!(
+            filled_over(cx, beside, lit).is_empty(),
+            "the selected cell beside the hovered one is lit"
         );
     }
 }
@@ -1238,10 +1249,12 @@ fn a_table_row_draws_each_state(cx: &mut TestAppContext) {
 /// kde-more.md K217 (measured): the line under the pointer is half of
 /// Breeze's 1 px pen, the half its clip leaves, over the fill: #8fd0f2 at
 /// scale 1, where half the line's alpha falls on the whole pixel, and
-/// #58b9ec at scale 2, its one device pixel (light).
+/// #58b9ec at scale 2, its one device pixel (light). The fill, #c4e6f8,
+/// covers the hovered cell alone; the cell beside it keeps the view's
+/// white ground (K275 (1): the table's hover is the cell's).
 #[cfg(not(feature = "gpui-fast"))]
 #[gpui::test]
-fn a_hovered_rows_line_is_half_the_pen(cx: &mut TestAppContext) {
+fn a_hovered_cells_line_is_half_the_pen(cx: &mut TestAppContext) {
     use super::scroll_bars::{composited, near};
     let options = PartedOptions {
         focused: true,
@@ -1259,6 +1272,19 @@ fn a_hovered_rows_line_is_half_the_pen(cx: &mut TestAppContext) {
         let x = (f32::from(bounds(cx, TABLE).left()) * scale).round() + 0.5;
         let got = composited(cx, x, y, gpui::white());
         assert!(near(got, want), "scale {scale}: {got:02x?}");
+        // In each cell's padding, clear of its text and its lines.
+        let inside = |cell: Bounds<Pixels>| {
+            let x = (f32::from(whole_cell(cell).left()) + 3.0) * scale;
+            x.floor() + 0.5
+        };
+        let hovered = composited(cx, inside(cell), y, gpui::white());
+        assert!(near(hovered, 0xc4e6f8), "scale {scale}: {hovered:02x?}");
+        let beside = bounds(cx, PARTED_CELLS[0][1]);
+        let ground = composited(cx, inside(beside), y, gpui::white());
+        assert!(
+            near(ground, 0xffffff),
+            "scale {scale}: the cell beside {ground:02x?}"
+        );
     }
 }
 

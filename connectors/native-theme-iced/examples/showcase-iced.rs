@@ -10817,6 +10817,57 @@ fn unfocused_pair_route(
     })
 }
 
+/// The route of a home of `list.item_focus` asked with `FOCUSED`, or with
+/// `FOCUSED|DISABLED`, of the Basic list, or of its table where `table`, as
+/// `r` states it: the frame `widgets::List` draws round its current row,
+/// and `widgets::Table` round its current cell in the cell's box without
+/// its grid lines, while the view holds the focus, asked with the row's
+/// flags and `FOCUSED` (kde-more.md K267, K275 (5)), or that the part is
+/// unstated there. `None` for a home of another part.
+fn list_focus_route(r: &native_theme::ResolvedTheme, home: &str, table: bool) -> Option<String> {
+    let (flags, field) = [
+        (
+            "FOCUSED|DISABLED",
+            WidgetState::FOCUSED | WidgetState::DISABLED,
+        ),
+        ("FOCUSED", WidgetState::FOCUSED),
+    ]
+    .into_iter()
+    .find_map(|(name, flags)| {
+        let field = home.strip_prefix(&format!("list.item_focus({name})."))?;
+        Some((flags, field.to_owned()))
+    })?;
+    let part = r
+        .list
+        .item_focus(native_theme::ListQuery::new(flags).variant(list_kind(table)));
+    let (widget, what) = if table {
+        (
+            "widgets::Table",
+            "the current cell, in its box without its grid lines",
+        )
+    } else {
+        ("widgets::List", "the current row")
+    };
+    let stated = match field.as_str() {
+        "fill" => part.stated.contains(PartStated::FILL),
+        "stroke.color" | "stroke.width" => part.stated.contains(PartStated::STROKE),
+        "corners" => part.stated.contains(PartStated::CORNERS),
+        "margin.top" => part.stated.contains(PartStated::MARGIN_TOP),
+        "margin.right" => part.stated.contains(PartStated::MARGIN_RIGHT),
+        "margin.bottom" => part.stated.contains(PartStated::MARGIN_BOTTOM),
+        "margin.left" => part.stated.contains(PartStated::MARGIN_LEFT),
+        _ => return None,
+    };
+    Some(if stated {
+        format!(
+            "{widget}: the frame round {what} while the view holds the focus, {home}, over the \
+             highlight and the content"
+        )
+    } else {
+        format!("not drawn: {home} is unstated; {widget} frames {what} with none there")
+    })
+}
+
 /// The route of a font or length home `home` of the Basic list, or of its
 /// table where `table`, on the element of id `id` as `shown`: what
 /// `widgets::List` or `widgets::Table` lays out or draws of it, naming what
@@ -11613,6 +11664,11 @@ fn input_home_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Op
              input.field(NONE).min_size[1] inside input_padding; input.text(NONE)'s line \
              box (line_box) where unstated"
         }
+        "input.text(NONE).line_height" => {
+            "control_line: the field's line box, input.text(NONE).line_height where the theme \
+             states it, which no multiplier changes (line_box), grown to fill \
+             input.field(NONE).min_size[1] inside the padding"
+        }
         "typography.line_height_multiplier" => {
             "control_line: the field's line box, input.text(NONE)'s size by \
              typography.line_height_multiplier where it states no line height (line_box), \
@@ -12209,6 +12265,10 @@ fn text_area_route(home: &str) -> Option<String> {
         "text_area.text(NONE)" => {
             "TextEditor size, line height and font: text_area.text(NONE)'s size, line box \
              (line_box) and font"
+        }
+        "text_area.text(NONE).line_height" => {
+            "TextEditor::line_height: text_area.text(NONE).line_height where the theme states \
+             it, which no multiplier changes (line_box)"
         }
         "typography.line_height_multiplier" => {
             "TextEditor::line_height: text_area.text(NONE)'s size by \
@@ -13034,7 +13094,8 @@ fn iced_route(state: &State, element: &ShowcaseElement, home: &str) -> String {
     let route = if under("basic.list.scrollbar") {
         list_bar_route(r, home)
     } else if list {
-        unfocused_pair_route(r, home, table)
+        list_focus_route(r, home, table)
+            .or_else(|| unfocused_pair_route(r, home, table))
             .or_else(|| list_layout_route(Shown::of(state), id, home, table))
     } else if tab_element(id) {
         tab_home_route(r, id, home)
@@ -16457,8 +16518,10 @@ fn basic_list(state: &State) -> Element<'_, Message> {
 /// columns, Name and Size, that share the width inside its frame, over
 /// [`BASIC_TABLE_ROWS`]; its titles in `list.header_label(NONE)`'s size,
 /// line box and font, its cells in `list.item_label(NONE)`'s. A click on a
-/// header sorts by its column ([`Message::BasicTableSorted`]). A line
-/// naming the home where the connector maps no table of the theme.
+/// header sorts by its column ([`Message::BasicTableSorted`]); each row's
+/// key is its place in [`BASIC_TABLE_ROWS`], so the current row follows its
+/// item through a sort, as KDE's does (kde-more.md K289). A line naming the
+/// home where the connector maps no table of the theme.
 fn basic_table(state: &State) -> Element<'_, Message> {
     use native_theme_iced::widgets::{Column, Sort, Table};
     let r = state.shown();
@@ -16501,6 +16564,7 @@ fn basic_table(state: &State) -> Element<'_, Message> {
         Ok(table) => table
             .on_sort(Message::BasicTableSorted)
             .on_deselect(Message::BasicTableDeselected)
+            .row_keys((0..BASIC_TABLE_ROWS.len()).map(at))
             .id("basic-table"),
         Err(unmapped) => {
             return text(format!("The table is not drawn: {unmapped}"))
@@ -23443,18 +23507,18 @@ fn side_bar_info(state: &State) -> String {
             "sidebar.item_label(SELECTED).color",
             label(selected),
         ),
-        // The current row is the chosen one: its frame is asked selected,
-        // where kde-breeze states none (K278: KDE frames an unselected
-        // current item alone).
+        // The current row is the chosen one, framed where Ctrl+Space or a
+        // Ctrl+click left it unselected, as KDE frames an unselected
+        // current item alone (K278).
         Some(toggle_edge(
-            "current row's frame",
+            "current row's frame, unselected",
             "SideBar",
             "current row",
-            "sidebar.item_focus(SELECTED | FOCUSED).stroke",
-            &s.item_focus(selected | WidgetState::FOCUSED),
+            "sidebar.item_focus(FOCUSED).stroke",
+            &s.item_focus(WidgetState::FOCUSED),
             &stroke_zero(
-                &s.item_focus(selected | WidgetState::FOCUSED),
-                "sidebar.item_focus(SELECTED | FOCUSED)",
+                &s.item_focus(WidgetState::FOCUSED),
+                "sidebar.item_focus(FOCUSED)",
             ),
         )),
     ]
@@ -23657,6 +23721,137 @@ fn aw_selection_list_info(state: &State) -> String {
              sum the platform's least height where the padding leaves it short",
         )],
     )
+}
+
+/// A row whose items that fill its height are as high as its other items.
+///
+/// A row as high as its content lays out first the items as wide as their
+/// own content that fill its height, against the height of the items laid
+/// before them, and only then the items that fill its width (iced_core
+/// 0.14.0 `src/layout/flex.rs`, `resolve`, its second and third passes): a
+/// `widgets::SideBar` as wide as its widest row (no `sidebar.width`
+/// stated) beside a card that fills the rest is laid at no height, and
+/// draws nothing. This lays the row out once as iced does, then again at
+/// the height that took, which a fill-high item is then laid to first.
+struct AsHighAsItsRow<'a> {
+    row: Element<'a, Message>,
+}
+
+impl iced::advanced::Widget<Message, Theme, iced::Renderer> for AsHighAsItsRow<'_> {
+    fn tag(&self) -> iced::advanced::widget::tree::Tag {
+        self.row.as_widget().tag()
+    }
+
+    fn state(&self) -> iced::advanced::widget::tree::State {
+        self.row.as_widget().state()
+    }
+
+    fn children(&self) -> Vec<iced::advanced::widget::Tree> {
+        self.row.as_widget().children()
+    }
+
+    fn diff(&self, tree: &mut iced::advanced::widget::Tree) {
+        self.row.as_widget().diff(tree);
+    }
+
+    fn size(&self) -> iced::Size<Length> {
+        self.row.as_widget().size()
+    }
+
+    fn size_hint(&self) -> iced::Size<Length> {
+        self.row.as_widget().size_hint()
+    }
+
+    fn layout(
+        &mut self,
+        tree: &mut iced::advanced::widget::Tree,
+        renderer: &iced::Renderer,
+        limits: &iced::advanced::layout::Limits,
+    ) -> iced::advanced::layout::Node {
+        let row = self.row.as_widget_mut();
+        let height = row.layout(tree, renderer, limits).size().height;
+        let max = iced::Size::new(limits.max().width, height);
+        row.layout(
+            tree,
+            renderer,
+            &iced::advanced::layout::Limits::new(limits.min(), max),
+        )
+    }
+
+    fn draw(
+        &self,
+        tree: &iced::advanced::widget::Tree,
+        renderer: &mut iced::Renderer,
+        theme: &Theme,
+        style: &iced::advanced::renderer::Style,
+        layout: iced::advanced::Layout<'_>,
+        cursor: iced::mouse::Cursor,
+        viewport: &iced::Rectangle,
+    ) {
+        self.row
+            .as_widget()
+            .draw(tree, renderer, theme, style, layout, cursor, viewport);
+    }
+
+    fn operate(
+        &mut self,
+        tree: &mut iced::advanced::widget::Tree,
+        layout: iced::advanced::Layout<'_>,
+        renderer: &iced::Renderer,
+        operation: &mut dyn iced::advanced::widget::Operation,
+    ) {
+        self.row
+            .as_widget_mut()
+            .operate(tree, layout, renderer, operation);
+    }
+
+    fn update(
+        &mut self,
+        tree: &mut iced::advanced::widget::Tree,
+        event: &iced::Event,
+        layout: iced::advanced::Layout<'_>,
+        cursor: iced::mouse::Cursor,
+        renderer: &iced::Renderer,
+        clipboard: &mut dyn iced::advanced::Clipboard,
+        shell: &mut iced::advanced::Shell<'_, Message>,
+        viewport: &iced::Rectangle,
+    ) {
+        self.row.as_widget_mut().update(
+            tree, event, layout, cursor, renderer, clipboard, shell, viewport,
+        );
+    }
+
+    fn mouse_interaction(
+        &self,
+        tree: &iced::advanced::widget::Tree,
+        layout: iced::advanced::Layout<'_>,
+        cursor: iced::mouse::Cursor,
+        viewport: &iced::Rectangle,
+        renderer: &iced::Renderer,
+    ) -> iced::mouse::Interaction {
+        self.row
+            .as_widget()
+            .mouse_interaction(tree, layout, cursor, viewport, renderer)
+    }
+
+    fn overlay<'b>(
+        &'b mut self,
+        tree: &'b mut iced::advanced::widget::Tree,
+        layout: iced::advanced::Layout<'b>,
+        renderer: &iced::Renderer,
+        viewport: &iced::Rectangle,
+        translation: iced::Vector,
+    ) -> Option<iced::advanced::overlay::Element<'b, Message, Theme, iced::Renderer>> {
+        self.row
+            .as_widget_mut()
+            .overlay(tree, layout, renderer, viewport, translation)
+    }
+}
+
+impl<'a> From<AsHighAsItsRow<'a>> for Element<'a, Message> {
+    fn from(row: AsHighAsItsRow<'a>) -> Self {
+        Element::new(row)
+    }
 }
 
 /// The `styles::aw::*` functions, on the `iced_aw` widgets the connector's
@@ -24343,7 +24538,8 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
     );
 
     // The connector's side bar of the same pages and more, with a section
-    // header: as high as the card beside it, so its rows scroll.
+    // header: as high as the card beside it, so its rows scroll, under a
+    // theme that states no side bar width too ([`AsHighAsItsRow`]).
     let item_label = next.sidebar.item_label(WidgetState::NONE);
     let page = |label: &'static str| TextLine::new(next, &item_label, label);
     let own_bar: Element<'_, Message> = match native_theme_iced::widgets::SideBar::new(
@@ -24366,40 +24562,43 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
         UnlistedKey::SideBar,
         column![
             title("SideBar (native_theme_iced::widgets::SideBar)"),
-            row![
-                own_bar,
-                container(
-                    column![
-                        caption_text(
-                            state,
-                            format!(
-                                "{}: the row chosen.",
-                                SIDE_BAR_PAGES
-                                    .get(state.side_bar_selected)
-                                    .copied()
-                                    .unwrap_or_default()
+            AsHighAsItsRow {
+                row: row![
+                    own_bar,
+                    container(
+                        column![
+                            caption_text(
+                                state,
+                                format!(
+                                    "{}: the row chosen.",
+                                    SIDE_BAR_PAGES
+                                        .get(state.side_bar_selected)
+                                        .copied()
+                                        .unwrap_or_default()
+                                ),
+                                None,
                             ),
-                            None,
-                        ),
-                        caption(
-                            "The side bar is as high as this card: the rows past its end \
+                            caption(
+                                "The side bar is as high as this card: the rows past its end \
                              scroll, under the wheel."
-                        ),
-                        caption(
-                            "A press on a row chooses it and gives the side bar the focus; \
+                            ),
+                            caption(
+                                "A press on a row chooses it and gives the side bar the focus; \
                              Up, Down, Home and End then choose and scroll it into view."
-                        ),
-                    ]
-                    .spacing(gap.widget)
-                )
-                .padding(card_padding(next))
-                .themed_style(
-                    native_theme_iced::styles::container_card(next),
-                    |panel, style| { panel.style(style) }
-                )
-                .width(Fill),
-            ]
-            .spacing(gap.widget),
+                            ),
+                        ]
+                        .spacing(gap.widget)
+                    )
+                    .padding(card_padding(next))
+                    .themed_style(
+                        native_theme_iced::styles::container_card(next),
+                        |panel, style| { panel.style(style) }
+                    )
+                    .width(Fill),
+                ]
+                .spacing(gap.widget)
+                .into(),
+            },
         ]
         .spacing(gap.widget)
         .into(),
@@ -27469,6 +27668,37 @@ mod tests {
         theme_selectors_respond(&mut state);
     }
 
+    /// The Extra page's `widgets::SideBar` is as high as the card beside it
+    /// under every preset, those that state no `sidebar.width` among them,
+    /// whose bar is as wide as its widest row: a row lays such a bar out
+    /// before the card that sets its height, at none
+    /// ([`AsHighAsItsRow`]). The card's last line lies beside the bar.
+    #[test]
+    fn the_side_bar_sample_is_as_high_as_its_card() -> Result<(), String> {
+        const LAST_LINE: &str = "A press on a row chooses it and gives the side bar the focus; \
+                                 Up, Down, Home and End then choose and scroll it into view.";
+        for preset in Preset::ALL.iter().map(|preset| preset.as_str()) {
+            let state = extra_state(preset, AppColorMode::Light);
+            let mut ui = interface(&state);
+            let bar = ui
+                .find(selector::id("side-bar"))
+                .map_err(|error| format!("{preset}: the side bar: {error}"))?
+                .visible_bounds()
+                .ok_or_else(|| format!("{preset}: the side bar is not visible"))?;
+            let line = texts(&mut ui)
+                .into_iter()
+                .find(|(content, _)| content == LAST_LINE)
+                .map(|(_, bounds)| bounds)
+                .ok_or_else(|| format!("{preset}: the card's last line is not drawn"))?;
+            if bar.y > line.y || bar.y + bar.height < line.y + line.height {
+                return Err(format!(
+                    "{preset}: the side bar {bar:?} is not as high as the card's last line {line:?}"
+                ));
+            }
+        }
+        Ok(())
+    }
+
     /// The `iced_aw` widgets of the Extra tab.
     fn aw_controls_respond(state: &mut State) {
         let _ = drive(state, |ui| click_text(ui, "Extra widgets (iced_aw)"));
@@ -27672,9 +27902,10 @@ mod tests {
             None => panic!("no preset of this platform resolves to another background"),
         };
 
-        let size = state.shown().combo_box.label(WidgetState::NONE).size_px;
-        let pad = drop_down_padding(state.shown());
-        let messages = drive(state, |ui| pick_option(ui, probes::THEME, nth, size, pad));
+        // The connector's drop-down by its keys, as the colour mode's: its
+        // rows' height is the theme's, which no fixed line foretells under
+        // every preset the test may start on (adwaita on CI's runner).
+        let messages = drive(state, |ui| pick_ours(ui, probes::THEME, nth, None));
         assert!(
             matches!(messages.as_slice(), [Message::ThemeSelected(ThemeChoice::Preset(name))] if *name == preset),
             "theme preset: {messages:?}"
@@ -32807,7 +33038,9 @@ mod tests {
     /// The layout dump's `basic.list.scrollbar` and `.thumb` lie where the
     /// Basic list's bar is drawn: under the light presets whose bar stands
     /// beside the rows, the pixel at the middle of the handle's rectangle and
-    /// those just inside its ends are the handle's, those just outside them
+    /// those just inside its ends, clear of the outline the handle states
+    /// (kde-breeze's 1 px, drawn in another colour), are the handle's fill,
+    /// those just outside them
     /// and at the groove's foot the groove's, which ends at the frame's
     /// inside. A bar that floats over the rows, hidden at rest (M9-174), is
     /// not in the dump.
@@ -32858,7 +33091,15 @@ mod tests {
                 "{name}: the handle on the groove: {on:?}, {off:?}"
             );
             let foot = handle.y + handle.height;
-            for (y, want) in [(foot - 1.5, on), (foot + 1.5, off)] {
+            // Inside, clear of the handle's own outline and the half pixel
+            // its edge is smoothed over.
+            let outline = [WidgetState::NONE, WidgetState::UNFOCUSED_VIEW]
+                .map(|s| {
+                    native_theme_iced::stroke_width_of(&r.scrollbar.thumb(s)).unwrap_or_default()
+                })
+                .into_iter()
+                .fold(0.0, f32::max);
+            for (y, want) in [(foot - outline - 1.0, on), (foot + 1.5, off)] {
                 assert!(
                     apart(at(y), want) <= 2,
                     "{name}: at {y}, the foot at {foot}: {:?}, want {want:?}",
@@ -34529,6 +34770,40 @@ mod tests {
         );
         if !info.lines().any(|line| line.trim() == want) || !want.contains("button_floor") {
             return Err(format!("the Buttons info does not say {want:?}:\n{info}"));
+        }
+        Ok(())
+    }
+
+    /// The Basic list's and table's Widget Info say what `widgets::List` and
+    /// `widgets::Table` draw of `list.item_focus` ([`list_focus_route`]; its
+    /// colours are routed from the contract's export):
+    /// under kde-breeze its line, width, margins and corners round the
+    /// current row and cell, `FOCUSED` and on the disabled row
+    /// `FOCUSED|DISABLED` (K267, K275 (5)); under adwaita, which states no
+    /// line, that it is not drawn.
+    #[test]
+    fn the_focus_frame_routes_follow_the_theme() -> Result<(), String> {
+        for (preset, drawn) in [("kde-breeze", true), ("adwaita", false)] {
+            let state = loaded(preset, false);
+            for (id, home) in [
+                ("basic.list.row_1", "list.item_focus(FOCUSED).stroke.width"),
+                ("basic.list.row_1", "list.item_focus(FOCUSED).margin.left"),
+                ("basic.table.row_1", "list.item_focus(FOCUSED).stroke.width"),
+                (
+                    "basic.list.row_3",
+                    "list.item_focus(FOCUSED|DISABLED).stroke.width",
+                ),
+            ] {
+                let element = elements::element(id).ok_or(id)?;
+                if !element.homes.iter().any(|listed| listed == home) {
+                    return Err(format!("{id} lists no {home}"));
+                }
+                let line = iced_route(&state, element, home);
+                let framed = line.contains("the frame round");
+                if framed != drawn || (!drawn && !line.starts_with("not drawn")) {
+                    return Err(format!("{preset}, {id}, {home}: {line}"));
+                }
+            }
         }
         Ok(())
     }

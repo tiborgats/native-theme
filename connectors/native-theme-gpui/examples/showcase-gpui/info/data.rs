@@ -1332,11 +1332,6 @@ pub fn list_row(
     }
 }
 
-/// `info` with the homes the crate's `ListRowLook::of` reads at a row's
-/// state (native-theme-gpui/widgets/list_row.rs): `SELECTED` for a selected
-/// row, else none, with `UNFOCUSED_VIEW` in a view without the focus
-/// (`unfocused`), each claim held by its value check: `showcase`, as the
-/// crate's lines are no citation the gate reads.
 #[cfg(feature = "widgets")]
 /// The claims of a disabled row of an enabled List under `r`, in a view
 /// without the focus where `unfocused`: its label, and under the pointer
@@ -1418,6 +1413,12 @@ fn disabled_row_claims(info: WidgetInfo, r: &NtTheme, unfocused: bool) -> Widget
     info.config("disabled", "a disabled row of an enabled List: drawn at DISABLED, never selected, under the pointer with HOVER too, over the view's ground; a press on it gives the List the focus and changes neither its current row nor its selection, and the keys step over it or stop short of it (kde-more.md K274 (6), K275, K277; native-theme-gpui/widgets/list_row.rs, ListRow::disabled; native-theme-gpui/widgets/current_item.rs, CurrentItem::key_skipping)")
 }
 
+/// `info` with the homes the crate's `ListRowLook::of` reads at a row's
+/// state (native-theme-gpui/widgets/list_row.rs): `SELECTED` for a selected
+/// row, else none, with `UNFOCUSED_VIEW` in a view without the focus
+/// (`unfocused`), each claim held by its value check: `showcase`, as the
+/// crate's lines are no citation the gate reads.
+#[cfg(feature = "widgets")]
 fn list_row_claims(info: WidgetInfo, r: &NtTheme, selected: bool, unfocused: bool) -> WidgetInfo {
     let width = |s: WidgetState| stroke_width_of(&r.list.highlight(s));
     match (selected, unfocused) {

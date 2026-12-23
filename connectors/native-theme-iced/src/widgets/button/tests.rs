@@ -1436,11 +1436,21 @@ fn k266_window(
     scale: f32,
 ) -> Result<Window<'static>, Box<dyn std::error::Error>> {
     let r = crate::widgets::drop_down::tests::kde_at_points(points);
+    k266_window_in(&r, icon, first_text, scale)
+}
+
+/// [`k266_window`] under `r`.
+fn k266_window_in(
+    r: &ResolvedTheme,
+    icon: bool,
+    first_text: bool,
+    scale: f32,
+) -> Result<Window<'static>, Box<dyn std::error::Error>> {
     let style = r.toolbar.button_label(WidgetState::NONE);
     let mut items: Vec<El<'static>> = Vec::new();
     let mut texts = ["Save", "Open file", "W", "i"].into_iter();
     let text = |items: &mut Vec<El<'static>>, label| -> Mapped<()> {
-        let button = Button::new(&r, ButtonKind::Toolbar, TextLine::new(&r, &style, label))?;
+        let button = Button::new(r, ButtonKind::Toolbar, TextLine::new(r, &style, label))?;
         items.push(crate::widgets::tool_item(button.on_press_maybe(Some(()))));
         Ok(())
     };
@@ -1449,14 +1459,14 @@ fn k266_window(
     }
     if icon {
         let handle = svg::Handle::from_memory(SQUARE.as_bytes());
-        let button = Button::icon_only(&r, ButtonKind::Toolbar, Icon::in_text_color(handle))?;
+        let button = Button::icon_only(r, ButtonKind::Toolbar, Icon::in_text_color(handle))?;
         items.push(crate::widgets::tool_item(button.on_press_maybe(Some(()))));
     }
     for label in texts {
         text(&mut items, label)?;
     }
     let row = iced_widget::Row::with_children(items);
-    let bar = crate::widgets::window_scale(Some(scale), tool_bar(&r, row)?);
+    let bar = crate::widgets::window_scale(Some(scale), tool_bar(r, row)?);
     Ok(Window::new(bar, Size::new(400.0, 120.0))?)
 }
 
@@ -1552,6 +1562,55 @@ fn k266s_text_tool_buttons_at_other_fonts() -> TestResult {
                         wrong.push(format!("{what}: {button:?}"));
                     }
                 }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
+/// K266's Hack row: with Hack at 10 pt as the system font, its line metrics
+/// the face's as Qt takes them (kde-more.md K175: 1901 and 483 of 2048), a
+/// text-only tool button is 28 high and its bar 40; beside a 22 px icon
+/// button, 34 high, the bar is 46, the text buttons in the row's middle; at
+/// scales 1 and 2. Skipped where the face iced's font system draws Hack in
+/// is not static Hack Regular.
+#[test]
+fn k266s_text_tool_button_in_hack() -> TestResult {
+    if let Some(reason) = crate::widgets::drop_down::tests::not_static_regular("Save", "Hack")? {
+        println!("skipped: {reason}");
+        return Ok(());
+    }
+    let mut system = SystemOverrides::default();
+    system.ui_font = Some(
+        OsFont::new(
+            Some("Hack".into()),
+            Some(FontSize::Pt(10.0)),
+            None,
+            None,
+            None,
+        )
+        .with_line_metrics(native_theme::FaceLineMetrics::new(2048, 1901, 483)),
+    );
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_system_overrides(system)
+        .resolve(&ThemeContext::light());
+    let mut wrong = Vec::new();
+    for scale in [1.0_f32, 2.0] {
+        let window = k266_window_in(&r, false, false, scale)?;
+        let (bar, buttons) = k266_boxes(&window, 4)?;
+        if bar != 40.0 || buttons.iter().any(|b| b.height != 28.0) {
+            wrong.push(format!("alone, {scale}: bar {bar}, {buttons:?}"));
+        }
+        let window = k266_window_in(&r, true, false, scale)?;
+        let (bar, buttons) = k266_boxes(&window, 5)?;
+        if bar != 46.0 {
+            wrong.push(format!("beside, {scale}: bar {bar}"));
+        }
+        let (icon, texts) = buttons.split_first().ok_or("no icon button")?;
+        for button in texts {
+            if (button.height, button.center_y()) != (28.0, icon.center_y()) {
+                wrong.push(format!("beside, {scale}: {button:?}, icon {icon:?}"));
             }
         }
     }

@@ -196,6 +196,7 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
         ),
         rtl: r.context.direction == Direction::Rtl,
         keys: Keys::List,
+        double_click: super::rows::double_click(r),
     })
 }
 
@@ -240,8 +241,8 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
 /// the focus with none current (K271, K273 (2), K274 (6)), and with a row
 /// current keeps it, chosen or not (K276 (3) to (5)). Where the rows change, the current
 /// row is found again by its key where the rows have keys
-/// ([`ListRow::key`], K275 (7), K277), and keeps its number where they have
-/// none, none being current where that lies past the last row. While the
+/// ([`ListRow::key`], K275 (7), K277; through a sort or a move too, K289),
+/// and keeps its number where they have none, none being current where that lies past the last row. While the
 /// list holds
 /// the focus its current row is asked `list.item_focus` with its
 /// highlight's flags and `FOCUSED`, `FOCUS_VISIBLE` too where a key gave
@@ -250,8 +251,21 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
 /// and rounded by its corners where stated: the row, which with an icon
 /// begins the row's leading padding before the label, the icon outside it.
 ///
-/// A press on a row chooses it and gives the list the focus, as a press on
-/// the scroll bar gives it; with Control, on the chosen row, it sends
+/// A press on a row chooses it and gives the list the focus, at the press,
+/// before its release (kde-more.md K300), as a press on the scroll bar
+/// gives it, of the right or the middle button as of the
+/// left, on a row and on no row (kde-more.md K293, K300), which then goes
+/// on to what is round the list, as KDE's view sends its context menu event
+/// after the right one (a press of another button outside the list leaves
+/// its focus: not measured). The press scrolls nothing; one double-click
+/// interval later (`timings.double_click_ms`), counted from the first frame
+/// after it, the list scrolls the least that shows the row current then
+/// whole, as KDE's views do (kde-more.md K303, KP-1), so a change of the
+/// rows made before that moment is followed to the current row's new
+/// place; a press while the wait runs starts it anew, and where the theme
+/// states no interval a press scrolls nothing (what is not measured: the
+/// README's *Limits*). With Control, on the
+/// chosen row, it sends
 /// [`List::on_deselect`]'s message, the row staying current (K271). While
 /// the list holds the focus, Up, Down, Home,
 /// End, Page Up and Page Down choose the row above, below, the first, the
@@ -260,7 +274,10 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
 /// rows in view Page Up to row 3), on every press, repeats too, and scroll
 /// it into view; a key that would stay
 /// on the current row chooses nothing (Up on the first row Tab made
-/// current); with no row current each of them chooses the first. Space
+/// current); with no row current each of them chooses the first, and so do
+/// Left and Right, with Control and without, which a list with a row
+/// current leaves to what is round it (K293, KP-2; with a row current not
+/// measured). Space
 /// chooses the current row; with none current it is left to what is round
 /// the list (K271). Control with Space chooses the current row, and on the
 /// chosen row sends [`List::on_deselect`]'s message, the row staying
