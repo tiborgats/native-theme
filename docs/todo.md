@@ -5626,16 +5626,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       screens of different scales. Crate: gpui, egui, iced; size -; checked: design run 15, Q2;
       qfontconfigdatabase.cpp; release in the sorting: -. `[toolkit]`: class U with no release, what was tried
       and what stopped it being the row's own (the rationale's C13).
-- [ ] [error 0.8.3] (limits, design run 4: Lines of a paragraph follow at the line height alone) the
-      connectors' labels and text areas: Lines of a paragraph follow at the line height alone. In a face with
-      a gap Qt takes (five installed families, K175) Qt adds the leading between a paragraph's lines: 3 px a
-      line in DejaVu Math TeX Gyre at 13 px. The core's part is built (core C15: `TextStyle::line_gap`); open
-      until each connector lays the labels of its own widgets and its text area by it (egui: its widgets'
-      labels are built; its text area is egui's own `TextEdit`, the next row). Crate: connectors; size M;
-      checked: K175; design run 15, Q3 (measured); release in the sorting: 0.8.3. Open in iced: built in gpui
-      (7e2c0d7a0, b4b220cf0) and in egui's widgets (578bfb454); iced lays the gap in a `Tooltip` alone
-      (435ad45fe), and its README's *Limits* (Lines of a paragraph) say a button's or a check box's label of
-      several lines stands at `line_height`.
 - [ ] [error 0.8.4] (limits, design run 6: `ScaleFade`'s start scale is not stated) widgets/dialog.rs,
       `entrance`; the connectors' dialogs: `ScaleFade`'s start scale is not stated. A dialog whose entrance is
       `ScaleFade` with a stated transition is drawn as `Fade`, nothing scaled (no 0.8.3 preset states it); the

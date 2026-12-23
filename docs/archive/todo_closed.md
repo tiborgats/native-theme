@@ -3484,6 +3484,26 @@ and many have since drifted, as the archive's [README](README.md) warns.
       `DatePicker`, whose year has no field to draw, and that stays as limits.md's `[toolkit]` row of
       2026-12-22 (`iced_aw`'s calendar has no year field) with its own open `[toolkit]` entry.
 
+- [x] [error 0.8.3] (limits, design run 4: Lines of a paragraph follow at the line height alone) the
+      connectors' labels and text areas: Lines of a paragraph follow at the line height alone. In a face with
+      a gap Qt takes (five installed families, K175) Qt adds the leading between a paragraph's lines: 3 px a
+      line in DejaVu Math TeX Gyre at 13 px. The core's part is built (core C15: `TextStyle::line_gap`); open
+      until each connector lays the labels of its own widgets and its text area by it (egui: its widgets'
+      labels are built; its text area is egui's own `TextEdit`, the next row). Crate: connectors; size M;
+      checked: K175; design run 15, Q3 (measured); release in the sorting: 0.8.3. Open in iced: built in gpui
+      (7e2c0d7a0, b4b220cf0) and in egui's widgets (578bfb454); iced lays the gap in a `Tooltip` alone
+      (435ad45fe), and its README's *Limits* (Lines of a paragraph) say a button's or a check box's label of
+      several lines stands at `line_height`.
+  *Closed 2026-12-23, fixed (7e2c0d7a0, b4b220cf0, 578bfb454, 435ad45fe, c12dcf76f):* each connector lays
+      the lines of its own widgets' labels `line_gap` apart: gpui (7e2c0d7a0, b4b220cf0), egui (578bfb454,
+      its `line_gap` tests), iced in a `Tooltip` (435ad45fe, test `each_line_of_several_stands_on_qt_s_row`)
+      and in a `TextLine`, the label of its buttons, check boxes, tabs and titles (c12dcf76f,
+      `each_line_of_a_label_of_several_stands_on_qt_s_row`, `a_gap_parts_lines_alone`). A text area's gap
+      above 0 is in `text_area.text`'s line (the KDE preset's `text_area_line_px`); one below 0 between the
+      wrapped lines of a paragraph is drawn by no toolkit's editor (gpui-base's, egui's `TextEdit`, iced's
+      `TextEditor` lay every line at one line height: iced_graphics 0.14.0 `src/text/editor.rs`,
+      `Editor::update`, one `cosmic_text::Metrics` for the whole text): the next row of limits.md (class U).
+
 ## Post-1.0 / Deferred
 
 ### Change notification
