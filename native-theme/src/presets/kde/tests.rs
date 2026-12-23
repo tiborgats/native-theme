@@ -1721,17 +1721,19 @@ fn a_combo_box_grows_with_the_font_as_k254() -> TestResult {
 /// kde-more.md K249 (measured at scales 1, 1.25 and 2): the selected tab has its line at the
 /// left, the right and the top and none at the bottom, its corners 5 at the top and square at the
 /// bottom, disabled too; the indicator the same corners, 3 high, at the top edge. The line is
-/// Breeze's `PenWidth::Frame` pen, 1.001 (K440: probe G1's recordings).
+/// Breeze's `PenWidth::Frame` pen, 1.001, on a path 0.5005 inside with corners of radius 4.5, so
+/// the outline's 5.0005 (K440: probe G1's recordings); the indicator, not recorded, keeps 5.
 #[test]
 fn the_selected_tab_is_open_at_its_bottom() -> TestResult {
     let selected = WidgetState::SELECTED;
     let disabled = WidgetState::DISABLED;
-    let top_corners = CornerRadius::PerCorner {
-        top_left: 5.0,
-        top_right: 5.0,
+    let top = |radius| CornerRadius::PerCorner {
+        top_left: radius,
+        top_right: radius,
         bottom_right: 0.0,
         bottom_left: 0.0,
     };
+    let (top_corners, indicator_corners) = (top(4.5 + 0.5005), top(5.0));
     for (theme, lines) in both_schemes()
         .iter()
         .zip([[0xc6c8c9, 0xd6d7d9], [0x4c4e51, 0x2d3033]])
@@ -1749,8 +1751,9 @@ fn the_selected_tab_is_open_at_its_bottom() -> TestResult {
             assert_eq!(sides.bottom, StrokeSide::default(), "{state:?}");
             assert_eq!(sides.align, StrokeAlign::Center, "{state:?}");
             assert_eq!(tab.corners.radius, top_corners, "{state:?}");
+            assert_eq!(tab.stroke_inset, Some(0.5005), "{state:?}");
             let indicator = theme.tab.indicator(state);
-            assert_eq!(indicator.corners.radius, top_corners, "{state:?}");
+            assert_eq!(indicator.corners.radius, indicator_corners, "{state:?}");
             assert_eq!(indicator.min_size, [None, Some(3.0)]);
             assert_eq!(indicator.max_size, [None, Some(3.0)]);
         }
@@ -7052,10 +7055,11 @@ fn a_drop_down_is_as_wide_as_breeze_s() -> TestResult {
             plain.margin.left + line + plain.padding.left + room + plain.margin.right;
         assert!(about(plain_widget, 38.0), "{plain_widget}");
         assert_eq!(edit_line + editable.padding.left + room, 38.0);
-        // the arrow's area counted from the line's inner edge: the 1.001 pen (probe FP) puts its
-        // centre 12.001 from the widget's trailing edge, where Breeze lays 12
-        let plain_arrow = plain.margin.right + line + area / 2.0;
-        assert!(about(plain_arrow, 12.001), "{plain_arrow}");
+        // the arrow's area counted from the field's edge, Breeze's line of 1, not from the 1.001
+        // pen's inner edge (K250: the arrow's centre 11 from the visible frame's trailing edge)
+        let arrow_inset = combo_box.arrow_inset.ok_or("no plain arrow inset")?;
+        assert_eq!(plain.margin.right + arrow_inset + area / 2.0, 12.0);
+        assert_ne!(arrow_inset, line);
         assert_eq!(inset + area / 2.0, 12.0);
         // The text still runs to the arrow's area.
         assert_eq!(plain.padding.right, 0.0);
@@ -14308,6 +14312,41 @@ fn k215_paths_are_the_recorded_ones() {
                     ));
                 }
             }
+        }
+        // the round parts, their corners unstated: half the box's side less the inset is the
+        // recorded circle's radius (FP: the radio 7.5, the slider's handle 8.4995)
+        for (name, part, path_radius) in [
+            ("radio.indicator", theme.radio.indicator(none), 7.5),
+            ("slider.thumb", theme.slider.thumb(none), 8.4995),
+        ] {
+            let width = match part.stroke {
+                Stroke::Uniform { width, .. } => width,
+                _ => f32::NAN,
+            };
+            let centre = part.stroke_inset.unwrap_or(width / 2.0);
+            let side = part.min_size[0].filter(|_| part.min_size == part.max_size);
+            if side.map(|side| side / 2.0 - centre) != Some(path_radius) {
+                misses.push(format!(
+                    "{name}: side {side:?} and centre {centre}, recorded {path_radius}"
+                ));
+            }
+        }
+        // the selected tab (G1, kde-more.md K440): the 1.001 pen on a path 0.5005 inside its
+        // sides and top, its upper corners of radius 4.5
+        let tab = theme.tab.tab(WidgetState::SELECTED);
+        let top = match tab.corners.radius {
+            CornerRadius::PerCorner {
+                top_left,
+                top_right,
+                ..
+            } if top_left == top_right => Some(top_left),
+            _ => None,
+        };
+        if (tab.stroke_inset, top.map(|r| r - 0.5005)) != (Some(0.5005), Some(4.5)) {
+            misses.push(format!(
+                "tab.tab selected: inset {:?}, corners {:?}",
+                tab.stroke_inset, tab.corners.radius
+            ));
         }
     }
     assert!(misses.is_empty(), "{misses:#?}");

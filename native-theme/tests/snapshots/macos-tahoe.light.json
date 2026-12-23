@@ -2116,6 +2116,7 @@
     "arrow_area_width": null,
     "text_end_room": null,
     "edit_arrow_inset": null,
+    "arrow_inset": null,
     "edit_height": null,
     "disabled_opacity": 1.0,
     "row_padding": null,

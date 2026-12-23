@@ -3505,11 +3505,24 @@ const TAB_PADDING_VERTICAL: f32 = 4.0;
 // `breeze_s_current_tab_below_scale_1_is_g1_s_recording`)
 const TAB_BORDER_WIDTH: f32 = 1.001;
 
+/// How far inside the selected tab's outline its pen's path lies.
+// `tab.tab` selected stroke inset: kde-more.md K440 (probe G1, recorded at 0.2 to 2,
+// `kde-measure/k266-k267/out_g1_rec_*`; reviews/design-g1-pen.md §2.2): the 1.001 pen on a path
+// from x 0.5005 to the width less 0.5005, its top 0.5005 down
+const TAB_PATH_INSET: f32 = 0.5005;
+
 /// The radius of the selected tab's corners.
 // `tab.border.corner_radius`: kde.md B11: 5 as the outline's radius, top corners; platform-facts.md
 // (§2.11)'s Frame_FrameRadius 5 − 0.5 × int(PenWidth::Frame) = 4.5 is the pen's centre line
-// (breezehelper.cpp:1482, :382-400 at breeze v6.8.2; `corner.py`)
-const TAB_CORNER_RADIUS: f32 = 5.0;
+// (breezehelper.cpp:1482, :382-400 at breeze v6.8.2; `corner.py`); probe G1 recorded the path's
+// corners of radius 4.5, [`TAB_PATH_INSET`] inside the outline
+const TAB_CORNER_RADIUS: f32 = FRAME_PATH_RADIUS + TAB_PATH_INSET;
+
+/// The radius of the selected tab's indicator's upper corners.
+// `tab.indicator` corners: kde.md B11, kde-more.md K249: 5, the tab's outline radius before probe
+// G1; the indicator, a fill without a pen, not recorded (design-pen-inset.md §4.2: unrecorded
+// parts keep what they state)
+const TAB_INDICATOR_CORNER_RADIUS: f32 = 5.0;
 
 /// The selected tab's corners: the two upper ones round, the two lower ones
 /// square, where the tab is open to its page.
@@ -3519,6 +3532,19 @@ const TAB_CORNERS: Corners = Corners {
     radius: CornerRadius::PerCorner {
         top_left: TAB_CORNER_RADIUS,
         top_right: TAB_CORNER_RADIUS,
+        bottom_right: 0.0,
+        bottom_left: 0.0,
+    },
+    ..Corners::NONE
+};
+
+/// The selected tab's indicator's corners: its two upper ones round.
+// `tab.indicator` corners: kde-more.md K249 (measured): the selected tab's own two upper ones
+// (breezehelper.cpp `Helper::renderTabBarTab` at breeze v6.8.4)
+const TAB_INDICATOR_CORNERS: Corners = Corners {
+    radius: CornerRadius::PerCorner {
+        top_left: TAB_INDICATOR_CORNER_RADIUS,
+        top_right: TAB_INDICATOR_CORNER_RADIUS,
         bottom_right: 0.0,
         bottom_left: 0.0,
     },
@@ -3983,6 +4009,14 @@ const COMBO_BOX_TEXT_END_ROOM: f32 = 30.0;
 // widget's edge, which is the editable field's, the arrow's centre 12 from it (breezestyle.cpp
 // `comboBoxSubControlRect`, `Frame_FrameWidth` 2 at breeze v6.8.4)
 const COMBO_BOX_EDIT_ARROW_INSET: f32 = 2.0;
+
+/// The distance of a plain combo box's arrow column from its field's
+/// trailing edge: Breeze's line of 1, not the 1.001 pen it draws.
+// `combo_box.arrow_inset`: kde-more.md K250 (measured): of the 30 from the widest text to the
+// visible frame's trailing edge the column and what lies beyond it take 21 in a plain box (20 and
+// the line 1), the arrow's centre 11 from that edge; counted from the line's inner edge the 1.001
+// pen (probe FP, [`FRAME_PEN`]) would put it 11.001
+const COMBO_BOX_ARROW_INSET: f32 = 1.0;
 
 /// How far a combo box's label lies inside its widget box, above and below
 /// and on its leading side.
@@ -10569,6 +10603,7 @@ fn tab(
             [
                 fill(c.tab_selected_background),
                 selected_tab_line(c.tab_frame),
+                PartProp::StrokeInset(TAB_PATH_INSET),
                 PartProp::Corners(TAB_CORNERS),
                 PartProp::Transition(Some(NO_TRANSITION)),
             ],
@@ -10647,7 +10682,7 @@ fn tab(
                 // `tab.indicator` corners: kde-more.md K249 (measured): the selected tab's own two
                 // upper ones, which the line fills from its first column to its last
                 // (breezehelper.cpp `Helper::renderTabBarTab` at breeze v6.8.4)
-                PartProp::Corners(TAB_CORNERS),
+                PartProp::Corners(TAB_INDICATOR_CORNERS),
             ],
         )
         // `tab.indicator` DISABLED: kde-more.md K222 (measured): the Disabled group's Highlight
@@ -11698,6 +11733,7 @@ fn combo_box(
     combo_box.edit_chevron = edit_chevron;
     combo_box.text_end_room = Some(COMBO_BOX_TEXT_END_ROOM);
     combo_box.edit_arrow_inset = Some(COMBO_BOX_EDIT_ARROW_INSET);
+    combo_box.arrow_inset = Some(COMBO_BOX_ARROW_INSET);
     // `combo_box.edit_height`: kde-more.md K254 (measured 2026-12-22, 288 of 288 frames): an
     // editable `QComboBox` draws `PE_FrameLineEdit` over the whole widget, max(text line + 2,
     // `MenuButton_IndicatorWidth` 20) + 2 x 6 high (breezestyle.cpp `comboBoxSizeFromContents`,

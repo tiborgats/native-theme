@@ -1361,6 +1361,7 @@ button_icon.rendering_mode = "lightened"
 [widgets.combo_box]
 text_end_room = 33.0
 edit_arrow_inset = 1.0
+arrow_inset = 0.5
 edit_height = 30.0
 row_padding = { top = 2.0, right = 6.0, bottom = 2.0, left = 6.0 }
 max_rows = 7
@@ -1540,6 +1541,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
     assert_eq!(resolved.combo_box.list_enter_reaches_parent, Some(false));
     assert_eq!(resolved.combo_box.text_end_room, Some(33.0));
     assert_eq!(resolved.combo_box.edit_arrow_inset, Some(1.0));
+    assert_eq!(resolved.combo_box.arrow_inset, Some(0.5));
     assert_eq!(resolved.combo_box.edit_height, Some(30.0));
     assert_eq!(resolved.spinner.fade, quart);
 
@@ -1768,6 +1770,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(combo_box.list_enter_reaches_parent);
     differs_from_base!(combo_box.text_end_room);
     differs_from_base!(combo_box.edit_arrow_inset);
+    differs_from_base!(combo_box.arrow_inset);
     differs_from_base!(combo_box.edit_height);
     differs_from_base!(timings.tooltip_hide_per_char);
     differs_from_base!(input.step_column);

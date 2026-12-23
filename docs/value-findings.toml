@@ -1925,8 +1925,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "tab.tab(SELECTED).corners"
-value = { radius = { top_left = 5.0, top_right = 5.0, bottom_right = 0.0, bottom_left = 0.0 } }
-source = "kde.md B11: 4.5 is the pen's centre line, 5 the outline's radius (breezehelper.cpp:1482, :382-400; corner.py); the two lower corners square, the tab open to its page (kde-more.md K249, measured; kde.rs TAB_CORNERS)"
+value = { radius = { top_left = 5.0005, top_right = 5.0005, bottom_right = 0.0, bottom_left = 0.0 } }
+source = "kde.md B11: 4.5 is the pen's centre line, 5 the outline's radius (breezehelper.cpp:1482, :382-400; corner.py); the two lower corners square, the tab open to its page (kde-more.md K249, measured; kde.rs TAB_CORNERS) Since 0.8.3 core round 39: probe G1 (kde-measure/k266-k267/out_g1_rec_*; reviews/design-g1-pen.md 2.2) recorded the 1.001 pen on a path 0.5005 inside, its corners of radius 4.5, so the outline's 5.0005."
 
 [[entry]]
 row = "KDE B11"
@@ -1934,8 +1934,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "tab.tab(SELECTED).corners"
-value = { radius = { top_left = 5.0, top_right = 5.0, bottom_right = 0.0, bottom_left = 0.0 } }
-source = "kde.md B11: 4.5 is the pen's centre line, 5 the outline's radius (breezehelper.cpp:1482, :382-400; corner.py); the two lower corners square, the tab open to its page (kde-more.md K249, measured; kde.rs TAB_CORNERS)"
+value = { radius = { top_left = 5.0005, top_right = 5.0005, bottom_right = 0.0, bottom_left = 0.0 } }
+source = "kde.md B11: 4.5 is the pen's centre line, 5 the outline's radius (breezehelper.cpp:1482, :382-400; corner.py); the two lower corners square, the tab open to its page (kde-more.md K249, measured; kde.rs TAB_CORNERS) Since 0.8.3 core round 39: probe G1 (kde-measure/k266-k267/out_g1_rec_*; reviews/design-g1-pen.md 2.2) recorded the 1.001 pen on a path 0.5005 inside, its corners of radius 4.5, so the outline's 5.0005."
 
 [[entry]]
 row = "KDE B11"
@@ -15321,6 +15321,42 @@ value = 0.5
 source = "kde-more.md K215; probe FP (kde-measure/batch/frame-pen-rows.md): the pen's path 0.5 inside the 16 px box (2.5 inside the 20 px cell); reviews/design-pen-inset.md (0.8.3 core round 39)"
 
 [[entry]]
+row = "KDE K440"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "tab.tab(SELECTED).stroke_inset"
+value = 0.5005
+source = "kde-more.md K440; probe G1 (kde-measure/k266-k267/out_g1_rec_*; reviews/design-g1-pen.md 2.2): the 1.001 pen on a path 0.5005 inside the tab's sides and top (0.8.3 core round 39)"
+
+[[entry]]
+row = "KDE K250"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "combo_box.arrow_inset"
+value = 1.0
+source = "kde-more.md K250 (measured): the arrow column and what lies beyond it take 21 of the 30 in a plain box (20 and the line 1), the arrow's centre 11 from the visible frame's trailing edge (0.8.3 core round 39)"
+
+[[entry]]
+row = "KDE K440"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tab.tab(SELECTED).stroke_inset"
+value = 0.5005
+source = "kde-more.md K440; probe G1 (kde-measure/k266-k267/out_g1_rec_*; reviews/design-g1-pen.md 2.2): the 1.001 pen on a path 0.5005 inside the tab's sides and top (0.8.3 core round 39)"
+
+[[entry]]
+row = "KDE K250"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "combo_box.arrow_inset"
+value = 1.0
+source = "kde-more.md K250 (measured): the arrow column and what lies beyond it take 21 of the 30 in a plain box (20 and the line 1), the arrow's centre 11 from the visible frame's trailing edge (0.8.3 core round 39)"
+
+[[entry]]
 row = "KDE K240"
 release = "0.8.3"
 preset = "kde-breeze"
@@ -15684,8 +15720,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "tab.tab(SELECTED).corners"
-value = { radius = { top_left = 5.0, top_right = 5.0, bottom_right = 0.0, bottom_left = 0.0 } }
-source = "kde-more.md K249 (measured, framed and in document mode, light and dark at scale 1, light at 1.25 and 2; breezehelper.cpp renderTabBarTab, breezestyle.cpp drawTabBarTabShapeControl, breezemetrics.h TabBar_ActiveEffectSize 3, Frame_FrameRadius 5 at breeze v6.8.4; k249_tab.py, out_k249_*): the two lower corners square, the tab open to its page"
+value = { radius = { top_left = 5.0005, top_right = 5.0005, bottom_right = 0.0, bottom_left = 0.0 } }
+source = "kde-more.md K249 (measured, framed and in document mode, light and dark at scale 1, light at 1.25 and 2; breezehelper.cpp renderTabBarTab, breezestyle.cpp drawTabBarTabShapeControl, breezemetrics.h TabBar_ActiveEffectSize 3, Frame_FrameRadius 5 at breeze v6.8.4; k249_tab.py, out_k249_*): the two lower corners square, the tab open to its page Since 0.8.3 core round 39: probe G1 (kde-measure/k266-k267/out_g1_rec_*; reviews/design-g1-pen.md 2.2) recorded the 1.001 pen on a path 0.5005 inside, its corners of radius 4.5, so the outline's 5.0005."
 
 [[entry]]
 row = "KDE K249"
@@ -15693,8 +15729,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "tab.tab(SELECTED).corners"
-value = { radius = { top_left = 5.0, top_right = 5.0, bottom_right = 0.0, bottom_left = 0.0 } }
-source = "kde-more.md K249 (measured, framed and in document mode, light and dark at scale 1, light at 1.25 and 2; breezehelper.cpp renderTabBarTab, breezestyle.cpp drawTabBarTabShapeControl, breezemetrics.h TabBar_ActiveEffectSize 3, Frame_FrameRadius 5 at breeze v6.8.4; k249_tab.py, out_k249_*): the two lower corners square, the tab open to its page"
+value = { radius = { top_left = 5.0005, top_right = 5.0005, bottom_right = 0.0, bottom_left = 0.0 } }
+source = "kde-more.md K249 (measured, framed and in document mode, light and dark at scale 1, light at 1.25 and 2; breezehelper.cpp renderTabBarTab, breezestyle.cpp drawTabBarTabShapeControl, breezemetrics.h TabBar_ActiveEffectSize 3, Frame_FrameRadius 5 at breeze v6.8.4; k249_tab.py, out_k249_*): the two lower corners square, the tab open to its page Since 0.8.3 core round 39: probe G1 (kde-measure/k266-k267/out_g1_rec_*; reviews/design-g1-pen.md 2.2) recorded the 1.001 pen on a path 0.5005 inside, its corners of radius 4.5, so the outline's 5.0005."
 
 [[entry]]
 row = "KDE K249"

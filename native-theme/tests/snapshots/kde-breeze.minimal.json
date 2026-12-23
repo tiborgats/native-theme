@@ -3185,10 +3185,11 @@
               },
               "align": "center"
             },
+            "stroke_inset": 0.5005,
             "corners": {
               "radius": {
-                "top_left": 5.0,
-                "top_right": 5.0,
+                "top_left": 5.0005,
+                "top_right": 5.0005,
                 "bottom_right": 0.0,
                 "bottom_left": 0.0
               }
@@ -5464,6 +5465,7 @@
     "arrow_area_width": 20.0,
     "text_end_room": 30.0,
     "edit_arrow_inset": 2.0,
+    "arrow_inset": 1.0,
     "edit_height": 32.0,
     "disabled_opacity": 1.0,
     "row_padding": {
