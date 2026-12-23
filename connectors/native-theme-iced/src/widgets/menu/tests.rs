@@ -3574,10 +3574,9 @@ fn the_line_outlives_a_view_while_alt_is_held() -> TestResult {
 }
 
 /// K642: in Recent's open submenu the parent menu's letters (`n` New, `o`
-/// Open, `l` Re&load) do nothing, and `b` with Alpha current, which
-/// `fonts::mnemonic_in_open_menu` does not answer (Beta and Bravo share it,
-/// the current row not among them: not measured), reaches no other menu:
-/// both menus stay open, Alpha current, nothing triggered.
+/// Open, `l` Re&load) do nothing, both menus open, Alpha current, nothing
+/// triggered; then `b`, `b` with Alpha current, above both sharers, step
+/// Beta, then Bravo, in the submenu alone, nothing triggered.
 #[test]
 fn a_key_a_submenu_leaves_reaches_no_parent() -> TestResult {
     let plain = iced_core::keyboard::Modifiers::default();
@@ -3587,10 +3586,10 @@ fn a_key_a_submenu_leaves_reaches_no_parent() -> TestResult {
     let _ = shot(&mut window, at(file));
     let _ = typed_at(&mut window, letter("r", plain), file);
     assert_eq!(current(&window)?, (vec![1], Some(0)), "Alpha current");
-    for key in ["n", "o", "l", "b"] {
+    for (key, want) in [("n", 0), ("o", 0), ("l", 0), ("b", 1), ("b", 2)] {
         assert_eq!(typed_at(&mut window, letter(key, plain), file), 0, "{key}");
         assert_eq!(open(&mut window).len(), 2, "{key}: both menus open");
-        assert_eq!(current(&window)?, (vec![1], Some(0)), "{key}: Alpha");
+        assert_eq!(current(&window)?, (vec![1], Some(want)), "{key}");
     }
     Ok(())
 }
