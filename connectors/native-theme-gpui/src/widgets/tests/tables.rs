@@ -1612,3 +1612,135 @@ fn a_selected_rows_cells_take_the_selected_text(base: &mut TestAppContext) {
         "a row not selected in the selected text's colour: {other:?}"
     );
 }
+
+/// A striped table of one column and six rows.
+struct Striped {
+    parts: TableParts,
+}
+
+impl TableDelegate for Striped {
+    fn columns_count(&self, _: &App) -> usize {
+        1
+    }
+
+    fn rows_count(&self, _: &App) -> usize {
+        6
+    }
+
+    fn column(&self, _: usize, _: &App) -> Column {
+        Column::new("c", "").width(px(120.))
+    }
+
+    fn render_tr(
+        &mut self,
+        row_ix: usize,
+        _: &mut Window,
+        _: &mut gpui::Context<TableState<Self>>,
+    ) -> gpui::Stateful<gpui::Div> {
+        self.parts.row(row_ix, div().id(("row", row_ix)), false)
+    }
+
+    fn render_td(
+        &mut self,
+        _: usize,
+        _: usize,
+        _: &mut Window,
+        _: &mut gpui::Context<TableState<Self>>,
+    ) -> impl IntoElement {
+        self.parts.cell("", false)
+    }
+}
+
+/// K508 (probe Q6), grid off: the device row that holds the edge between two
+/// alternating rows is wholly one row's colour at 0.75 and 0.6, never a
+/// blend. gpui lays each row's box on whole device pixels, its height too
+/// (limits, 'gpui, every widget below scale 1'), also where the table is
+/// scrolled by part of a pixel, so a stripe's edges lie between two device
+/// rows and none holds two rows' colours: the stripe is drawn as a box of
+/// whole device rows. At 0.6 a row 30 high is 18 device rows, and the
+/// stripe lies on the rows Qt fills (`native_theme::qt_aliased_rect`); at
+/// 0.75 gpui lays it 22 high where Qt's rows are 22.5 on average, so the
+/// second row's stripe lies on 44 to 65 where Qt's lies on 45 to 67
+/// (recorded here; that row's).
+#[gpui::test]
+fn below_scale_one_each_device_row_is_one_rows_colour(base: &mut TestAppContext) {
+    use gpui_component::Sizable as _;
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    r.list.grid_shown = Some(false);
+    let query = native_theme::ListQuery::new(native_theme::WidgetState::NONE).alternate(true);
+    let Ok(Some(stripe)) = crate::fill_of(&r.list.row(query), "list.row") else {
+        panic!("kde-breeze states the alternate row's fill");
+    };
+    // (scale, the second row's device rows as gpui lays them).
+    for (scale, laid) in [(0.75_f32, [44.0_f32, 66.0]), (0.6, [36.0, 54.0])] {
+        let parts = TableParts::new(&r, gpui_component::Size::Small)
+            .expect("the parts map")
+            .striped(true);
+        let mut app = base.clone();
+        let cx = window_with_preset_resolved(
+            &mut app,
+            &r,
+            Box::new(move |window, cx| {
+                let parts = parts.clone();
+                let state = window.use_keyed_state("striped", cx, |window, cx| {
+                    TableState::new(Striped { parts }, window, cx)
+                });
+                div()
+                    .w(px(150.))
+                    .h(px(115.))
+                    .flex()
+                    .flex_col()
+                    .child(
+                        DataTable::new(&state)
+                            .bordered(false)
+                            .stripe(true)
+                            .with_size(gpui_component::Size::Small)
+                            .into_any_element(),
+                    )
+                    .into_any_element()
+            }),
+        );
+        cx.simulate_scale_factor_change(scale);
+        redraw(cx);
+        // The device rows of each stripe drawn.
+        let stripes = |cx: &mut VisualTestContext| -> Vec<[f32; 2]> {
+            cx.update(|window, _| scene_read::scene_quads(window))
+                .iter()
+                .filter(|q| q.background.as_solid() == Some(stripe))
+                .map(|q| [q.bounds.top().0, q.bounds.bottom().0])
+                .collect()
+        };
+        assert_eq!(stripes(cx), [laid], "at {scale}");
+        // Qt's rows of the second row, 60 to 90 below the table's top.
+        let qt = native_theme::qt_aliased_rect(
+            f64::from(scale),
+            [0.0, f64::from(scale) * 60.0],
+            [150.0, 30.0],
+            false,
+            None,
+            Some([200, 200]),
+        )
+        .and_then(|painted| painted.fill)
+        .map(|fill| [fill.top as f32, fill.bottom as f32 + 1.0]);
+        let want = if scale == 0.75 { [45.0, 68.0] } else { laid };
+        assert_eq!(qt, Some(want), "Qt's at {scale}");
+        // Scrolled by part of a device pixel.
+        let at = point(px(40.), px(60.));
+        cx.simulate_mouse_move(at, None, gpui::Modifiers::default());
+        cx.simulate_event(gpui::ScrollEvent {
+            position: at,
+            delta: gpui::ScrollDelta::Pixels(point(px(0.), px(-1.))),
+            ..Default::default()
+        });
+        redraw(cx);
+        cx.simulate_mouse_move(point(px(140.), px(200.)), None, gpui::Modifiers::default());
+        redraw(cx);
+        let scrolled = stripes(cx);
+        assert!(
+            !scrolled.is_empty()
+                && scrolled != [laid]
+                && scrolled.iter().flatten().all(|edge| edge.fract() == 0.0),
+            "scrolled at {scale}: {scrolled:?}"
+        );
+    }
+}
