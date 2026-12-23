@@ -436,7 +436,8 @@ fn submenu_opens_where_the_session_places_it() -> TestResult {
             "{what}"
         );
         // The first row's label: the panel's top, its padding and line, 4,
-        // and half a row, 29, below.
+        // and its text line's middle in the row below (K181: the 18 high
+        // line 5 below the row's top).
         let one = operated(&mut window)?
             .texts
             .iter()
@@ -444,7 +445,11 @@ fn submenu_opens_where_the_session_places_it() -> TestResult {
             .map(|(bounds, _)| *bounds)
             .ok_or("no text one")?;
         let lead = look.vertical[0];
-        assert_eq!(one.center_y(), recent.y - up + lead + 29.0 / 2.0, "{what}");
+        assert_eq!(
+            one.center_y(),
+            recent.y - up + lead + 5.0 + 18.0 / 2.0,
+            "{what}"
+        );
     }
     Ok(())
 }
@@ -1132,7 +1137,9 @@ fn an_operation_finds_entries_by_id() -> TestResult {
     assert_eq!(text("Quit")?.x, quit.x + 16.0);
     let shortcut = text("Ctrl+Q")?;
     assert!((shortcut.x + shortcut.width - (quit.x + quit.width - 27.0)).abs() < 0.01);
-    assert_eq!(shortcut.center_y(), quit.center_y());
+    assert_eq!(shortcut.center_y(), text("Quit")?.center_y());
+    // K181: the 18 high text line 5 below the 29 high row's top.
+    assert_eq!(text("Quit")?.center_y(), quit_row.y + 5.0 + 18.0 / 2.0);
     Ok(())
 }
 
@@ -1659,8 +1666,8 @@ fn a_submenu_lies_its_second_offset_below_its_row() -> TestResult {
         let top = recent.y + drawn;
         assert_eq!(
             one.center_y(),
-            top + 4.0 + 29.0 / 2.0,
-            "{stated}: the first row's middle, row {first:?}"
+            top + 4.0 + 5.0 + 18.0 / 2.0,
+            "{stated}: the first row's text line's middle (K181), row {first:?}"
         );
         let pixels = shot(&mut window, mouse::Cursor::Unavailable);
         let x = (sub.items.x + sub.items.width - 20.0) as u32;
@@ -3710,10 +3717,10 @@ fn only_the_opt_in_reads_a_label_s_marks() -> TestResult {
 /// 0.953 and 0.047, from column 10 to 15 of the title (20 to 31 at 2);
 /// `&New`'s entry line one
 /// solid row (two at 2) in the label's #232629, from column 16 to 24 of the
-/// entry (32 to 49 at 2), at scale 1 11 rows below the letters' first ink
-/// row as KDE's (rows 21 and 10). The entry's letters stand a row lower in
-/// the 29 high entry than KDE's (ink from row 11, K613 10), so its line
-/// does too. Skipped where the face is not static Noto Sans Regular.
+/// entry (32 to 49 at 2), on the entry's row 21 (42 and 43 at 2). The
+/// letters' ink stands where KDE's does: the title's from row 11 of the
+/// title (K612), the entry's from row 10 of the 29 high entry (K613), at
+/// scale 1. Skipped where the face is not static Noto Sans Regular.
 #[test]
 fn the_line_lies_where_kdes_qt_lays_it() -> TestResult {
     use native_theme::MnemonicUnderline;
@@ -3723,8 +3730,8 @@ fn the_line_lies_where_kdes_qt_lays_it() -> TestResult {
     }
     let mut wrong = Vec::new();
     for (scale, title_rows, title_cols, entry_rows, entry_cols) in [
-        (1.0_f32, 22..24_u32, 10..16_u32, 1_u32, 16..25_u32),
-        (2.0, 44..47, 20..32, 2, 32..50),
+        (1.0_f32, 22..24_u32, 10..16_u32, 21..22_u32, 16..25_u32),
+        (2.0, 44..47, 20..32, 42..44, 32..50),
     ] {
         let mut shots = Vec::new();
         for mode in [MnemonicUnderline::Always, MnemonicUnderline::Never] {
@@ -3819,17 +3826,38 @@ fn the_line_lies_where_kdes_qt_lays_it() -> TestResult {
                 ));
             }
         }
-        let (x0, y0) = ((entry.x * scale) as u32, (entry.y * scale) as u32);
-        let ink = (0..(entry.height * scale) as u32)
-            .find(|y| {
-                (0..(entry.width * scale) as u32)
-                    .any(|x| pixel(bare, x0 + x, y0 + y).is_some_and(|p| p[0] < 0x80))
+        // The first device row of `rect` in `shot` with a pixel in the
+        // marked letter's `columns` whose red lies within a quarter of the
+        // way from the darkest ink's to the ground's, the rect's top left
+        // pixel: K612 and K613 name a fainter row above the ink rows apart,
+        // and the letters' (F, N) cap height is what they read.
+        let first_ink = |shot: &[u8], rect: &Rectangle, columns: std::ops::Range<u32>| {
+            let (x0, y0) = ((rect.x * scale) as u32, (rect.y * scale) as u32);
+            let h = (rect.height * scale) as u32;
+            let red = |x: u32, y: u32| pixel(shot, x0 + x, y0 + y).map(|p| i32::from(p[0]));
+            let ground = red(0, 0)?;
+            let darkest = (0..h)
+                .flat_map(|y| columns.clone().filter_map(move |x| red(x, y)))
+                .min()?;
+            let near = darkest + (ground - darkest) / 4;
+            (0..h).find(|y| {
+                columns
+                    .clone()
+                    .any(|x| red(x, *y).is_some_and(|r| r <= near))
             })
-            .ok_or("no ink in the entry")?;
+        };
+        let (x0, y0) = ((entry.x * scale) as u32, (entry.y * scale) as u32);
+        let ink = first_ink(bare, entry, entry_cols.clone()).ok_or("no ink in the entry")?;
+        let title_ink =
+            first_ink(closed_bare, file, title_cols.clone()).ok_or("no ink in the title")?;
+        if scale == 1.0 && (ink, title_ink) != (10, 11) {
+            wrong.push(format!(
+                "1: ink from entry row {ink} (K613 10), title row {title_ink} (K612 11)"
+            ));
+        }
         let (rows, cols) = lines((lined, bare), entry, (19.0 * scale) as u32);
         let first = rows.first().copied().unwrap_or_default();
-        if rows.len() != entry_rows as usize
-            || (scale == 1.0 && first != ink + 11)
+        if rows != entry_rows.clone().collect::<Vec<_>>()
             || cols != entry_cols.clone().collect::<Vec<_>>()
         {
             wrong.push(format!(

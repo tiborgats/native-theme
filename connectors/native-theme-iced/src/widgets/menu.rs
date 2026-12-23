@@ -345,6 +345,34 @@ impl TextLook {
         .min_width()
     }
 
+    /// The middle [`Self::draw`] centres the label on so that it stands
+    /// where KDE's Qt lays a menu entry's: Breeze centres the text line in
+    /// the entry inside its padding by whole pixels, the odd pixel above
+    /// the line in the room the stated paddings leave (kde-more.md K181),
+    /// and `qt_format_text` lays the line box in that line, its offset cut
+    /// to 1/64 px, the unrounded baseline the line box's top plus the
+    /// face's ascent (K188, K173, `fonts::qt_line_ascent`): the ascent being
+    /// whole 1/64 px, that is half the line plus `centre_baseline` below the
+    /// line's top, cut to 1/64 px. QU's entries
+    /// (`native-theme/tests/fixtures/qt-mnemonic-line.txt`) have their
+    /// baselines so: Noto Sans 13 px 14.046875 below the line's top
+    /// (20675/64 in its window), 12 px 13.140625, 15 px 16.3125. `top` is
+    /// the top of the room the entry's stated paddings leave, `room` its
+    /// height. `None` where the style states no baseline: the label is then
+    /// centred in the entry.
+    fn entry_middle<Renderer: text::Renderer>(
+        &self,
+        renderer: &Renderer,
+        top: f32,
+        room: f32,
+    ) -> Option<f32> {
+        let below = self.baseline?.below_middle();
+        let line = self.line(self.size(renderer));
+        let line_top = top + ((room - line) / 2.0).ceil();
+        let baseline = line_top + ((line / 2.0 + below) * 64.0).floor() / 64.0;
+        Some(baseline - below)
+    }
+
     /// `content` on one line centred on `at.y`, from `at.x`.
     fn draw<Renderer: text::Renderer<Font = iced_core::Font>>(
         &self,
@@ -1131,6 +1159,23 @@ impl MenuLook {
 
     /// The left edge of a part `width` wide that starts `from` the leading
     /// edge of `item`.
+    /// The middle a row's text in `style` is centred on in the row `item`:
+    /// where KDE's Qt lays it between the row's paddings
+    /// ([`TextLook::entry_middle`]) where the style states its baseline,
+    /// else the row's middle.
+    fn text_middle<Renderer: text::Renderer>(
+        &self,
+        renderer: &Renderer,
+        style: &TextLook,
+        item: Rectangle,
+    ) -> f32 {
+        let top = item.y + self.padding.top;
+        let room = item.height - self.padding.top - self.padding.bottom;
+        style
+            .entry_middle(renderer, top, room)
+            .unwrap_or(item.center_y())
+    }
+
     fn part_x(&self, item: Rectangle, from: f32, width: f32) -> f32 {
         if self.rtl {
             item.x + item.width - from - width
@@ -1520,7 +1565,7 @@ impl<Message> EntryWidget<Message> {
             (
                 Rectangle {
                     x,
-                    y: item.center_y() - line / 2.0,
+                    y: look.text_middle(renderer, style, item) - line / 2.0,
                     width: style.width(renderer, content),
                     height: line,
                 },
@@ -1639,7 +1684,9 @@ impl<Message> EntryWidget<Message> {
         } else {
             0.0
         };
-        let at = Point::new(look.part_x(item, columns.text, width), centre);
+        let [label_middle, shortcut_middle] =
+            [&look.label, &look.shortcut].map(|text| look.text_middle(renderer, text, item));
+        let at = Point::new(look.part_x(item, columns.text, width), label_middle);
         match marks {
             Some(marks) => {
                 let alt =
@@ -1656,7 +1703,7 @@ impl<Message> EntryWidget<Message> {
             look.shortcut.draw(
                 renderer,
                 shortcut,
-                Point::new(self.shortcut_x(renderer, item, shortcut), centre),
+                Point::new(self.shortcut_x(renderer, item, shortcut), shortcut_middle),
                 pick(&look.shortcuts).map_or(color, ink),
                 clip,
             );
