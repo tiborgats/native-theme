@@ -548,9 +548,9 @@ fn animation_duration_factor(ini: &Ini) -> Option<f32> {
 }
 
 /// The double-click interval `ini` states, `[KDE] DoubleClickInterval` in
-/// milliseconds, which Plasma's platform theme hands to Qt (kde-more.md K83;
-/// measured, the key absent 400, `250` 250, `900` 900 in
-/// `QStyleHints.mouseDoubleClickInterval()`: `kde-measure/batch/` KP-15). No
+/// milliseconds, which Plasma's platform theme hands to Qt (kde-more.md K361,
+/// measured: the key absent 400, `250` 250, `900` 900 in
+/// `QStyleHints.mouseDoubleClickInterval()`; K83 names the key's source). No
 /// key states nothing (the preset's 400 applies); a value that is not a
 /// whole number of milliseconds states nothing either and is reported.
 fn double_click_interval(ini: &Ini) -> Result<Option<u32>, DiagnosticEntry> {

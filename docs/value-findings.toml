@@ -21098,6 +21098,12 @@ source = "kde-more.md K307 (measured, batch_a2a6_a2.py case m30, out_a2a6_a2_{da
 row = "KDE K353"
 reason = "partly: text_area.helper_text's colours are the entries KDE K229 (#707d8a / #a1a9b1, disabled #b8bfc5 / #4a4e53, which K353 measured); its size and line (Noto Sans 10 pt, 18 high, the field's pixel for pixel) are unstated at this head, where the part states its colour alone, as input.helper_text does; v0.8.3-core states both by the one helper_text rule (92bedcf49) and holds their entries under KDE K333"
 
-[[not_taken]]
+[[entry]]
 row = "KDE K361"
-reason = "partly: with kdeglobals' [KDE] DoubleClickInterval absent the value is the entries KDE K83 (timings.double_click_ms 400, light and dark); with the key set the value is the KDE reader's, which reads no such key at this head, and no file of native-theme/tests/fixtures/kde/ holds the key for a reader_fixture entry; the read is the todo entry (KDE K361)"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "timings.double_click_ms"
+context = { reader_fixture = "high-dpi" }
+value = 250
+source = "kde-more.md K361 (measured, batch_p15_dclick.py, out_p15_dclick_light_x1_{nokey,dc250,dc900}.txt): kdeglobals' [KDE] DoubleClickInterval reaches Qt, absent 400, =250 250, =900 900 in QStyleHints.mouseDoubleClickInterval(); the fixture states DoubleClickInterval=250 (the KDE reader, reader/kde.rs double_click_interval); with the key absent the entries KDE K83"

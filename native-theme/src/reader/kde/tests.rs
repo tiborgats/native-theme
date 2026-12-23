@@ -439,7 +439,7 @@ fn scalars_as_the_0_7_2_reader_parses_them() {
     assert_eq!(blink("[KDE]\nCursorBlinkRate=0\n"), (None, Some(0)));
     assert_eq!(blink("[KDE]\nCursorBlinkRate=fast\n"), (None, None));
 
-    // DoubleClickInterval (kde-more.md K83, KP-15): read as written; no key states nothing; a
+    // DoubleClickInterval (kde-more.md K361, K83): read as written; no key states nothing; a
     // value that is not a whole number of milliseconds states nothing and is reported.
     for (content, want) in [
         ("[KDE]\nDoubleClickInterval=250\n", Some(250)),

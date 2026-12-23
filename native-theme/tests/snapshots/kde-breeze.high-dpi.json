@@ -248,7 +248,7 @@
     "tooltip_reshow_ms": 2000,
     "tooltip_reshow_delay_ms": 20,
     "tooltip_linger_ms": 300,
-    "double_click_ms": 400,
+    "double_click_ms": 250,
     "drag_threshold_px": 10.0,
     "scrollbar_auto_hide_ms": null,
     "menu_hover_open_ms": 150,

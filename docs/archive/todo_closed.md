@@ -3329,6 +3329,41 @@ and many have since drifted, as the archive's [README](README.md) warns.
       M2a Steps 8–12, 2026-10-11).
   *Closed 2026-10-26 in 8c219626 (evidence and facts 2245393c, dc1be6bd),* with *OS probe: macOS renders for the sidebar, the title bar and the list header* above, whose closing has the runs: the selected segment in a key window is not `selectedContentBackgroundColor`: macOS 14 and 15 draw it raised and neutral (#ffffff / #666666) with the ordinary label colour (facts :1636, :1637), and macOS 26 draws it #0077f9 / #077dff (#067dff dark on 27), which no NSColor the probe reads gives; macos-monterey and macos-tahoe state them.
 
+### Closed items from KDE: the batch measurement's rows the core still builds (2026-12-23)
+
+- [x] [measure 0.8.3] (KDE K303) The KDE reader's double-click interval, which the scroll after a press on a
+      row waits for (KP-1, rule R1): the reader fills `timings.double_click_ms` from the key K83's source
+      names. First one run in the batch's harness: the key set in the probe's private kdeglobals, and
+      `QStyleHints.mouseDoubleClickInterval()` read back; then the read, through the project's clean room for
+      that file. If the run shows the key does not reach Qt, no read is built and the row says so; backlog
+      5892's sentence on the slot is updated. Decided: reviews/design-probes-p1p8.md §3.1 item 4 (nothing
+      waits for it: the connectors read the field whether the preset or the reader states it). Lane: core; at
+      its head 76ddd2443 `reader/kde.rs` fills no `double_click_ms`.
+  *Closed 2026-12-23, fixed (c151b52cb; the run is K361):* `reader/kde.rs` `double_click_interval` reads kdeglobals'
+      `[KDE] DoubleClickInterval` into `SystemOverrides::double_click_ms` (K361: absent 400, `=250` 250,
+      `=900` 900); no key states nothing and kde-breeze's 400 (K83) stays; a value that is not a whole
+      number of milliseconds is reported in the read's diagnostics and not read (test
+      `scalars_as_the_0_7_2_reader_parses_them`, which also resolves kde-breeze over the read). The
+      reader fixture `high-dpi.ini` holds `DoubleClickInterval=250`, value-findings' entry KDE K361.
+      backlog 5892's sentence on the slot says so.
+- [x] [error 0.8.3] (KDE K361) The KDE reader fills `timings.double_click_ms` from kdeglobals
+      `[KDE] DoubleClickInterval`: K361 measured that the key reaches Qt (absent 400, `=250` 250, `=900`
+      900, in `QStyleHints.mouseDoubleClickInterval()` and `QApplication.doubleClickInterval()`), and no
+      reader sets `SystemOverrides::double_click_ms` (`reader/mod.rs`) at 5c89e9539, so with the key set
+      the theme states kde-breeze's 400 where KDE's Qt takes the user's interval; the wait after a press on
+      a row (K348, rule R1) runs on it. The read goes through the project's clean room for the file K83
+      cites (khintssettings.cpp); backlog 5892's sentence on the slot is updated. Decided:
+      reviews/design-probes-p1p8.md §3.1 item 4, whose first step, the run, is K361. On v0.8.3-core the
+      entry `[measure 0.8.3] (KDE K303)` asks for that run; it closes into this one. Lane: core; checked:
+      K361 (`batch_p15_dclick.py`, `out_p15_dclick_light_x1_{nokey,dc250,dc900}.txt`).
+  *Closed 2026-12-23, fixed (c151b52cb):* `reader/kde.rs` `double_click_interval` reads kdeglobals'
+      `[KDE] DoubleClickInterval` into `SystemOverrides::double_click_ms` (K361: absent 400, `=250` 250,
+      `=900` 900); no key states nothing and kde-breeze's 400 (K83) stays; a value that is not a whole
+      number of milliseconds is reported in the read's diagnostics and not read (test
+      `scalars_as_the_0_7_2_reader_parses_them`, which also resolves kde-breeze over the read). The
+      reader fixture `high-dpi.ini` holds `DoubleClickInterval=250`, value-findings' entry KDE K361.
+      backlog 5892's sentence on the slot says so.
+
 ## Limits and showcase exceptions (sorted 2026-12-13)
 
 ### Closed items from Limits: connectors/native-theme-iced/README.md and the connector's contract
