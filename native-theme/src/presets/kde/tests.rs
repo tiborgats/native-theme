@@ -5250,10 +5250,12 @@ fn passes8(ground: u32, source: [u8; 4], coverages: &[u32]) -> Option<u32> {
     Some(u32::from_be_bytes([0, r, g, b]))
 }
 
-/// The coverage of a pixel a paint covers half of, in 255ths: 128, fitted to
-/// the measured pixels (K219's, K275's, C12.4's half-covered lines), not read
-/// from Qt; a table's half pen on the bottom and right side fits 127 (K275,
-/// K306), and a list's line there a pen over 252 ([`a_hovered_disabled_row_shows_k275_s_pixels`]).
+/// The coverage of a pixel a paint covers half of, in 255ths: 128, the
+/// brush's coverage probe H4 (a) read by a white mask on a list's straight
+/// sides (KH-4.1), which gives the measured pixels of K219's, K275's and
+/// C12.4's half-covered lines; a table's half pen on the bottom and right side
+/// fits 127 (K275, K306), and a list's line there is a pen over 252, read the
+/// same way ([`a_hovered_disabled_row_shows_k275_s_pixels`]).
 const HALF: u32 = 128;
 
 /// The 8-bit pixel `0xRRGGBB` of the stated `paint` laid source-over on the
@@ -5263,6 +5265,13 @@ const HALF: u32 = 128;
 /// result in 8 bits; `None` where no raster lays it ([`passes8`]).
 fn lay8(ground: u32, paint: Color, coverage: u32) -> Option<u32> {
     passes8(ground, source8(paint), &[coverage])
+}
+
+/// The 8-bit pixel `0xRRGGBB` of the stated `paint` composited source-over
+/// in floating point on the opaque pixel `ground`, rounded once, as a
+/// toolkit that blends the colour as stored lays it.
+fn float8(ground: u32, paint: Color) -> u32 {
+    rgb8(paint.composite_over(hex(ground)))
 }
 
 /// A pixel of `ground` at a part's edge in Qt's 8-bit raster: `fill` over
@@ -5379,6 +5388,11 @@ const KEPT: &[Field] = &[
     ("placeholder_disabled", |c| c.placeholder_disabled),
     ("progress_fill_disabled", |c| c.progress_fill_disabled),
     ("progress_disabled_frame", |c| c.progress_disabled_frame),
+    ("flat_default_disabled", |c| c.flat_default_disabled),
+    ("flat_checked_disabled", |c| c.flat_checked_disabled),
+    ("list_header_rest_disabled_line", |c| {
+        c.list_header_rest_disabled_line
+    }),
     ("tag_disabled_checked", |c| c.tag_disabled_checked),
     ("tag_disabled_checked_frame", |c| {
         c.tag_disabled_checked_frame
@@ -5989,10 +6003,13 @@ fn a_palette_recolours_the_button_set_and_the_alternate_rows() {
             "combo_arrow",
             "combo_arrow_disabled",
             "disabled_highlight",
+            "flat_checked_disabled",
+            "flat_default_disabled",
             "group_box_disabled",
             "list_alternate_row",
             "list_alternate_row_disabled",
             "list_grid_disabled",
+            "list_header_rest_disabled_line",
             "list_selected_disabled_hover",
             "placeholder_disabled",
             "progress_disabled_frame",
@@ -6239,6 +6256,11 @@ fn derivations_on_breeze_s_own_settings() {
         ("placeholder_disabled", |c| c.placeholder_disabled),
         ("progress_fill_disabled", |c| c.progress_fill_disabled),
         ("progress_disabled_frame", |c| c.progress_disabled_frame),
+        ("flat_default_disabled", |c| c.flat_default_disabled),
+        ("flat_checked_disabled", |c| c.flat_checked_disabled),
+        ("list_header_rest_disabled_line", |c| {
+            c.list_header_rest_disabled_line
+        }),
         ("tag_disabled_checked", |c| c.tag_disabled_checked),
         ("tag_disabled_checked_frame", |c| {
             c.tag_disabled_checked_frame
@@ -9112,13 +9134,15 @@ fn one_rule_draws_both_kinds_of_disabled_rows() {
 /// over 255 on the top and left side, over 252 on the bottom and right side,
 /// and the pen over 3 on the pixel inside the bottom and right side, whose fill
 /// is whole; a table's half pen: the half-covered layer at 128 on the top and
-/// left side and at 127 on the bottom and right side. The coverages are fits
-/// to the kept grabs (`kde-measure/k266-k267/img/k275_list_hover_*`,
-/// `a2_m29_list_hover_*`; the strict review of core round 26, the only ones of
-/// 0 to 255 that give every reading; probe H4 (a), KH-4.1, which replays the
-/// list's line to the pixel), not read from Qt. K306's list readings #e5e7e9
-/// and #1d2124 are corner pixels (KH-4.1); its straight sides read #e4e6e8 and
-/// #1e2124.
+/// left side and at 127 on the bottom and right side. The list's coverages,
+/// 128 and 255, 128 and 252, 255 and 3, are readings: probe H4 (a), KH-4.1,
+/// recorded the brush's and the pen's coverage by a white mask and replays the
+/// list's line to the pixel; they give the kept grabs
+/// (`kde-measure/k266-k267/img/k275_list_hover_*`, `a2_m29_list_hover_*`),
+/// which a few other pairs would give too (the strict review of core round
+/// 27). The table's half pen is fitted to its grabs. K306's list readings
+/// #e5e7e9 and #1d2124 are corner pixels (KH-4.1), which the connectors draw;
+/// its straight sides read #e4e6e8 and #1e2124.
 #[test]
 fn a_hovered_disabled_row_shows_k275_s_pixels() -> TestResult {
     let (hover, disabled, unfocused) = (
@@ -9573,6 +9597,8 @@ fn a_tag_s_states_are_kirigami_s_chip() -> TestResult {
             assert_eq!(drawn, raster_at(highlight, alpha), "{state:?} {paint}");
             let pixel = lay8(window, drawn, 255).ok_or("no pixel")?;
             assert_eq!(pixel, measured, "{state:?} {paint}: {pixel:06x}");
+            let pixel = float8(window, drawn);
+            assert_eq!(pixel, measured, "{state:?} {paint} in floats: {pixel:06x}");
         }
         assert_eq!(
             tag.container(WidgetState::CHECKED | WidgetState::PRESSED),
@@ -9627,10 +9653,132 @@ fn the_see_through_fills_over_their_ground_are_breeze_s_pixels() -> TestResult {
                 fills.map(Some),
                 "{scheme:?} {ground:06x}: {pixels:06x?}"
             );
+            let pixels = paints.map(|paint| float8(ground, paint));
+            assert_eq!(
+                pixels, fills,
+                "{scheme:?} {ground:06x} in floats: {pixels:06x?}"
+            );
         }
         let window = rgb8(theme.colors.window.background.ok_or("no window")?);
         let pixel = lay8(window, theme.colors.focus_ring, 255).ok_or("no pixel")?;
         assert_eq!(pixel, ring, "{scheme:?} focus ring: {pixel:06x}");
+        let pixel = float8(window, theme.colors.focus_ring);
+        assert_eq!(pixel, ring, "{scheme:?} focus ring in floats: {pixel:06x}");
+    }
+    Ok(())
+}
+
+/// A paint stated as Qt's raster source at an alpha above 1, a `frameContrast` outside its range
+/// for instance, is the colour opaque, as [`translucent`] holds it.
+#[test]
+fn a_raster_paint_above_alpha_1_is_opaque() {
+    let c = hex(0x3daee9);
+    assert_eq!(raster_fill(rgba(c), 1.5), raster_fill(rgba(c), 1.0));
+    assert_eq!(raster_fill(rgba(c), 1.5), translucent(c, 1.5));
+}
+
+/// The see-through paints the strict review of core round 26 moved to Qt's raster source
+/// ([`raster_fill`]) whose pixels were measured, each over its ground in Qt's 8-bit steps
+/// ([`lay8`]) and composited in floating point ([`float8`]): a hovered unselected tab's fill over
+/// Window, #cbe3f0 / #263f4d (kde-more.md K249); a flat default button's fill (asked focused, as
+/// the preset states it hovered or focused) over Window,
+/// #d9e8f0 / #24353e (`disabled-sweep/out_m4_{light,dark}_x1.txt`); the value line of a slider
+/// and a progress bar, Highlight at `frameContrast`, over the value's fill, #67beeb / #368dba
+/// (`disabled-sweep/out_m1_light_x2.txt`,
+/// `k266-k267/out_p21d_sw_more-controls_slider_dark_x2_enabled.txt`); the groove's WindowText line
+/// over the groove, #afb1b2 / #646668, and over Window, dark #4c4e50 (the same files); a list
+/// header's line and separator over Button, #d1d2d2 / #535558 (`out_h2_rec_*`,
+/// `disabled-view/out_m1_dark_x1.txt`).
+#[test]
+fn the_moved_see_through_paints_over_their_ground_are_breeze_s_pixels() -> TestResult {
+    let (none, hover, default) = (WidgetState::NONE, WidgetState::HOVER, WidgetState::DEFAULT);
+    // Window, Button; the tab, the flat default button, the value line, the groove's line, the
+    // header's line
+    let measured = [
+        (
+            [0xeff0f1, 0xfcfcfc],
+            [0xcbe3f0, 0xd9e8f0, 0x67beeb, 0xafb1b2, 0xd1d2d2],
+        ),
+        (
+            [0x202326, 0x292c30],
+            [0x263f4d, 0x24353e, 0x368dba, 0x646668, 0x535558],
+        ),
+    ];
+    for (theme, ([window, button], [tab, flat_default, value, groove, header])) in
+        both_schemes().iter().zip(measured)
+    {
+        let scheme = theme.context.scheme;
+        assert_eq!(
+            rgb8(theme.colors.window.background.ok_or("no window")?),
+            window
+        );
+        let solid_of =
+            |part: PartStyle| solid(&part.fill).ok_or(format!("no solid fill: {part:?}"));
+        let line_of = |part: PartStyle| outline_color(&part.stroke).ok_or("no line");
+        let (slider, bar, list) = (&theme.slider, &theme.progress_bar, &theme.list);
+        let value_ground = rgb8(solid_of(slider.active_track(none))?);
+        let groove_ground = rgb8(solid_of(slider.track(none))?);
+        assert_eq!(rgb8(solid_of(bar.fill(none))?), value_ground);
+        assert_eq!(rgb8(solid_of(bar.track(none))?), groove_ground);
+        let header_line = side_color(&list.header(none).stroke).ok_or("no header line")?;
+        let mut cases = vec![
+            ("tab hovered", solid_of(theme.tab.tab(hover))?, window, tab),
+            (
+                "flat default",
+                solid_of(
+                    theme
+                        .button
+                        .body(flat(default | WidgetState::FOCUS_VISIBLE)),
+                )?,
+                window,
+                flat_default,
+            ),
+            (
+                "slider value line",
+                line_of(slider.active_track(none))?,
+                value_ground,
+                value,
+            ),
+            (
+                "progress value line",
+                line_of(bar.fill(none))?,
+                value_ground,
+                value,
+            ),
+            (
+                "slider groove line",
+                line_of(slider.track(none))?,
+                groove_ground,
+                groove,
+            ),
+            (
+                "progress groove line",
+                line_of(bar.track(none))?,
+                groove_ground,
+                groove,
+            ),
+            ("list header line", header_line, button, header),
+            (
+                "list header separator",
+                solid_of(list.header_separator(none))?,
+                button,
+                header,
+            ),
+        ];
+        if scheme == Scheme::Dark {
+            cases.push((
+                "slider groove line over Window",
+                line_of(slider.track(none))?,
+                window,
+                0x4c4e50,
+            ));
+        }
+        for (name, paint, ground, want) in cases {
+            let laid = lay8(ground, paint, 255).ok_or(name)?;
+            assert_eq!(laid, want, "{scheme:?} {name}: {laid:06x}");
+            let floats = float8(ground, paint);
+            assert_eq!(floats, want, "{scheme:?} {name} in floats: {floats:06x}");
+        }
     }
     Ok(())
 }
@@ -10383,6 +10531,11 @@ fn a_scheme_unlike_breeze_moves_every_derived_colour() {
         ("placeholder_disabled", |c| c.placeholder_disabled),
         ("progress_fill_disabled", |c| c.progress_fill_disabled),
         ("progress_disabled_frame", |c| c.progress_disabled_frame),
+        ("flat_default_disabled", |c| c.flat_default_disabled),
+        ("flat_checked_disabled", |c| c.flat_checked_disabled),
+        ("list_header_rest_disabled_line", |c| {
+            c.list_header_rest_disabled_line
+        }),
         ("tag_disabled_checked", |c| c.tag_disabled_checked),
         ("tag_disabled_checked_frame", |c| {
             c.tag_disabled_checked_frame
@@ -12789,7 +12942,10 @@ fn an_indicator_s_line_while_checked_under_the_pointer_is_breeze_s() -> TestResu
 /// in 8 bits, a fill over half the pixel at 128 of 255, the fill and the line at opacity 0.5 by
 /// [`at_opacity8`]; probe H4 (c), KH-4.3, whose recorded frame replays to the dark 1 px line's
 /// #4c5257) give every measured pixel exactly, light and dark; in real arithmetic the mean of the
-/// halves gave the dark line's red 75, and [`lay8`] for the line at 0.5 gave 75 too.
+/// halves gave the dark line's red 75, and [`lay8`] for the line at 0.5 gave 75 too. The radio
+/// button is asserted against the check box's pixels, an equality of the model, whose radio has
+/// the check box's lines and passes: G2's own readings of the radio at that column, #c3c9cb /
+/// #4a5155 at `c` 0.5, are not laid (limits.md's row of the radio's fading line).
 #[test]
 fn an_indicator_s_whole_line_pixels_while_the_check_fades_are_breeze_s() -> TestResult {
     let (checked, partial) = (WidgetState::CHECKED, WidgetState::INDETERMINATE);

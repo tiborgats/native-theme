@@ -384,6 +384,16 @@ struct SchemeColors {
     /// A disabled progress bar's line: the Disabled Highlight at
     /// frameContrast as Qt's raster lays it.
     progress_disabled_frame: Color,
+    /// A disabled flat default button's fill: the Disabled Highlight (16
+    /// bits) at [`FLAT_DEFAULT_ALPHA`] as Qt's raster lays it.
+    flat_default_disabled: Color,
+    /// A disabled checked flat or tool button's fill: the Disabled ButtonText
+    /// (16 bits) at [`FLAT_CHECKED_ALPHA`] as Qt's raster lays it.
+    flat_checked_disabled: Color,
+    /// A disabled list header's line beyond its last section: the Disabled
+    /// ButtonText (16 bits) at [`LIST_HEADER_REST_LINE_ALPHA`] as Qt's raster
+    /// lays it.
+    list_header_rest_disabled_line: Color,
     view_disabled_foreground: Color,
     list_grid: Color,
     /// The light line of a raised frame, as `list_grid` its middle.
@@ -918,6 +928,17 @@ const LIGHT: SchemeColors = SchemeColors {
     // bits) at frameContrast 0.2 as Qt's raster lays it, the premultiplied source (45, 46, 46) at
     // 51 ([`raster_fill`])
     progress_disabled_frame: premultiplied8(0x2d2e_2e33),
+    // `button.body` flat, DISABLED | DEFAULT hovered: kde-more.md K223: the Disabled Highlight (16
+    // bits) at 0.125 as Qt's raster lays it, the premultiplied source (28, 29, 29) at 32
+    // ([`raster_fill`])
+    flat_default_disabled: premultiplied8(0x1c1d_1d20),
+    // `button.body` flat and `toolbar.button`, DISABLED | CHECKED: kde-more.md K223: the Disabled
+    // ButtonText (16 bits) at 0.125 as Qt's raster lays it, the premultiplied source (21, 21, 21)
+    // at 32 ([`raster_fill`])
+    flat_checked_disabled: premultiplied8(0x1515_1520),
+    // `list.header_rest` DISABLED line: kde-more.md K227: the Disabled ButtonText (16 bits) at 0.1
+    // as Qt's raster lays it, the premultiplied source (17, 17, 17) at 26 ([`raster_fill`])
+    list_header_rest_disabled_line: premultiplied8(0x1111_111a),
     // `list.disabled_text_color`: platform-facts.md (§2.1.6): Disabled [Colors:View]
     // ForegroundNormal, KColorScheme 6.31.0
     // `input.disabled_text_color`: kde.md U13: Disabled Text (qlineedit.cpp:1985 at qtbase
@@ -1645,6 +1666,15 @@ const DARK: SchemeColors = SchemeColors {
     // `progress_bar.fill` DISABLED line: kde-more.md K223 (measured): as in the light scheme, the
     // premultiplied source (6, 7, 7) at 51
     progress_disabled_frame: premultiplied8(0x0607_0733),
+    // `button.body` flat, DISABLED | DEFAULT hovered: as in the light scheme, the premultiplied
+    // source (4, 4, 5) at 32
+    flat_default_disabled: premultiplied8(0x0404_0520),
+    // `button.body` flat and `toolbar.button`, DISABLED | CHECKED: as in the light scheme, the
+    // premultiplied source (14, 14, 14) at 32
+    flat_checked_disabled: premultiplied8(0x0e0e_0e20),
+    // `list.header_rest` DISABLED line: as in the light scheme, the premultiplied source (11, 11,
+    // 11) at 26
+    list_header_rest_disabled_line: premultiplied8(0x0b0b_0b1a),
     // `list.disabled_text_color`: platform-facts.md (§2.1.6): Disabled [Colors:View]
     // ForegroundNormal, KColorScheme 6.31.0
     // `input.disabled_text_color`: kde.md U13: Disabled Text (qlineedit.cpp:1985 at qtbase
@@ -5630,6 +5660,25 @@ fn derive_disabled_group(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
         &mut c.progress_disabled_frame,
         progress_window.map(|window| raster_fill(highlight_q(window), frame_contrast as f32)),
     );
+    // A disabled flat default button's fill, a disabled checked flat or tool button's fill and a
+    // disabled list header's line beyond its sections: the Disabled Highlight and ButtonText as Qt
+    // holds them, in 16 bits, at their alphas as Qt's raster lays them (kde-more.md K223, K227).
+    replace(
+        &mut c.flat_default_disabled,
+        rule.given([s.window_bg])
+            .map(|[window]| raster_fill(highlight_q(window), FLAT_DEFAULT_ALPHA)),
+    );
+    let button_text_q = |[bg, fg]: [Color; 2]| disabled_q(fg, bg, foreground, &fx);
+    replace(
+        &mut c.flat_checked_disabled,
+        rule.given([s.button_bg, s.button_fg])
+            .map(|pair| raster_fill(button_text_q(pair), FLAT_CHECKED_ALPHA)),
+    );
+    replace(
+        &mut c.list_header_rest_disabled_line,
+        rule.given([s.button_bg, s.button_fg])
+            .map(|pair| raster_fill(button_text_q(pair), LIST_HEADER_REST_LINE_ALPHA)),
+    );
     // kde.md R5: `checked_background` on the Disabled Button under the Disabled Highlight;
     // kde-more.md K37 (measured #eceded / #24272b): both in Qt's 16 bits, painted through its 8-bit
     // premultiplied raster.
@@ -5969,8 +6018,10 @@ fn translucent(c: Color, alpha: f32) -> Color {
 /// opaque ground, rounded once, lays as Qt's pixel at every ground but the 24
 /// pairs of an alpha and a ground [`raster_source`] names, where it is one
 /// step above: of the alphas the preset states, 26 of 255 at the ground 152
-/// and 32 at 251; a system's `frameContrast` may be any alpha.
+/// and 32 at 251; a system's `frameContrast` may be any alpha. An alpha above
+/// 1 is opaque, as [`translucent`] holds it.
 fn raster_fill([r, g, b, _]: [f32; 4], alpha: f32) -> Color {
+    let alpha = if alpha > 1.0 { 1.0 } else { alpha };
     let [r, g, b, a] = raster_source([r, g, b, alpha]);
     Color::new(r, g, b, a)
 }
@@ -7692,7 +7743,7 @@ fn button(
             // default button's disabled line (breezehelper.cpp `Helper::renderButtonFrame` at
             // breeze v6.8.4)
             [
-                fill(raster_fill(rgba(c.disabled_highlight), FLAT_DEFAULT_ALPHA)),
+                fill(c.flat_default_disabled),
                 outline(layout, c.button_disabled_default_frame),
             ],
         )
@@ -7704,10 +7755,7 @@ fn button(
         .rule(
             flat(WidgetState::DISABLED | WidgetState::CHECKED),
             [
-                fill(raster_fill(
-                    rgba(c.button_disabled_foreground),
-                    FLAT_CHECKED_ALPHA,
-                )),
+                fill(c.flat_checked_disabled),
                 outline(
                     layout,
                     mix(
@@ -8662,13 +8710,7 @@ fn list(
             RuleSelector::on(WidgetState::DISABLED),
             [
                 fill(c.button_disabled_background),
-                bottom_line(
-                    LIST_HEADER_LINE_WIDTH,
-                    raster_fill(
-                        rgba(c.button_disabled_foreground),
-                        LIST_HEADER_REST_LINE_ALPHA,
-                    ),
-                ),
+                bottom_line(LIST_HEADER_LINE_WIDTH, c.list_header_rest_disabled_line),
             ],
         )
         .build();
@@ -10383,10 +10425,7 @@ fn toolbar(
             // ButtonText at FLAT_CHECKED_ALPHA in the push button's disabled line (breezehelper.cpp
             // `Helper::renderButtonFrame` at breeze v6.8.4)
             [
-                fill(raster_fill(
-                    rgba(c.button_disabled_foreground),
-                    FLAT_CHECKED_ALPHA,
-                )),
+                fill(c.flat_checked_disabled),
                 outline(layout, c.button_disabled_frame),
             ],
         )

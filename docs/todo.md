@@ -5877,6 +5877,15 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       the toolkit does" (gpui's and egui's rounded edges). Crate: gpui, egui, iced; size with those rows;
       checked: KH-4.1 (`out_h4_list_{dark,light}_x1.txt`, `out_h4_fit.txt`), the description's section 4
       and Appendix A; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: A radio button's line while its dot fades is the check box's)
+      presets/kde/tests.rs, `an_indicator_s_whole_line_pixels_while_the_check_fades_are_breeze_s`: the
+      test asserts the check box's pixels for the radio too, an equality of the model, whose radio has the
+      check box's lines and passes. G2 read the radio otherwise: at scale 1, column x0+0 (fill coverage
+      0.5), a 0.5, #c3c9cb light and #4a5155 dark where the check box reads #c1c7ca and #4c5257 (at scale
+      2, column x0+1, light #bdc7cb where the check box reads #bcc6cb). What makes the ring's pixel differ
+      was not read. Crate: native-theme; size S; checked: G2 (`run10-pre/out_g2_summary.txt`, `rb` rows);
+      Run: probe H4's frame replay on a radio button's ring at the readings' columns, the coverage of each
+      pass; release in the sorting: 0.8.3.
 ### Limits: Comments of the readers, watchers and icon code
 
 - [ ] [measure 0.8.4] (limits L230) macos.rs, colours: A pattern colour cannot be converted. Whether any
