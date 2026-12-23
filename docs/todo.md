@@ -2508,10 +2508,10 @@ Connectors*).
       waits for it: the connectors read the field whether the preset or the reader states it). Lane: core; at
       its head 76ddd2443 `reader/kde.rs` fills no `double_click_ms`.
 - [ ] [error 0.8.3] (KDE K323) The text-width rules (`fonts/text_width.rs`) outside their measured set (M45,
-      KA2-20): (1) a test of `qt_bounding_width` on the row's single-face Noto Sans strings of
-      `out_a2a6_m45_x1.txt` and `out_a2a6_m45_x1.25.txt`, the two Greek misses first ("Echo Ελλάδα" at 10 pt,
-      77 against Qt's 76; italic 9 pt, 67 against 68), run before the rest, as the one result that could
-      overturn a rule already shipped in the branches; (2) a constructor of `TextWidthFace` for a face with
+      KA2-20): (1) built: the two Greek misses are Qt's items (Qt boxes a text item by item, each from its own
+      start), `fonts::qt_bounding_width_items` (0d6326c3a) takes them, 936 of 936 of
+      `tests/fixtures/qt-bounding-width-items.txt` (K323's single-face strings among them); the row's (1);
+      (2) a constructor of `TextWidthFace` for a face with
       `fvar` at its default instance; (3) the CFF refusal's doc cites 6 of 15 by 1 px; (4) both rules' docs
       gain the bidi-control bound, and limits.md the row L-4 (class M, the connectors' combo box), which it
       does not hold yet. Decided: reviews/design-batch-triage.md §2.13, §3.1 items 3 and 4, §4, §5 (L-4).
@@ -2678,6 +2678,12 @@ reviews/design-probes-p1p8.md, the figures in the row. Read at the egui lane's h
       instance (the core's entry of K323): `fonts/bounding.rs` as gpui's `widgets/bounding.rs`: no fallback
       for a variable face whose asked weight and slant are the face's own; a text with a bidi control takes
       the right-to-left path. Decided: reviews/design-batch-triage.md §3.3 item 6. Lane: egui.
+- [ ] [error 0.8.3] (KDE K323) egui, Qt's items (the row's (1), answered by the core at 0d6326c3a): Qt boxes a
+      text item by item, so `fonts/bounding.rs` measures a combo box's text through
+      `fonts::qt_bounding_width_items` (or `TextWidthFace`'s), its glyphs split where Qt splits them (the
+      function's doc: a new item where the script changes, characters of no script joining the item before
+      them, U+200F an item of its own); as one item a text of Latin and Greek is 1 px off Qt's ("Echo Ελλάδα"
+      76 against 77 at 13 px). Lane: egui; at 0d6326c3a its `fonts/bounding.rs` passes the text as one item.
 - [ ] [error 0.8.3] (KDE K325) egui, where a centred text starts across (KP-3): the labels the widgets place
       themselves start at the core's pen (`fonts::qt_centred_pen_x`, built in the core, cfb16ab59), a button
       with an icon and a tool button with text beside its icon at the core's places; egui rounds a text's
@@ -3031,6 +3037,12 @@ connectors/native-theme-gpui/README.md*.
       whose asked weight and slant are the face's own; a text with a bidi control takes the right-to-left
       path; the limits row of the tabs and drop-downs ((limits, design run 15: A label is as wide as gpui lays
       its text)) is reworded. Decided: reviews/design-batch-triage.md §3.2 item 10. Lane: gpui.
+- [ ] [error 0.8.3] (KDE K323) gpui, Qt's items (the row's (1), answered by the core at 0d6326c3a): Qt boxes a
+      text item by item, so `widgets/bounding.rs` measures a text through `fonts::qt_bounding_width_items`
+      (or `TextWidthFace`'s), its glyphs split where Qt splits them (the function's doc: a new item where the
+      script changes, characters of no script joining the item before them, U+200F an item of its own); as
+      one item a text of Latin and Greek is 1 px off Qt's ("Echo Ελλάδα" 76 against 77 at 13 px). Lane: gpui;
+      at 0d6326c3a its `widgets/bounding.rs` passes the text as one item.
 - [ ] [error 0.8.3] (KDE K325) gpui, where a centred text starts across (KP-3): the labels the widgets centre
       themselves start at the core's pen, a logical value (`fonts::qt_centred_pen_x`, built in the core,
       cfb16ab59); a push button with an icon and a tool button with text beside its icon, where gpui lays them
@@ -4722,6 +4734,13 @@ iced's parts of those rows is built.
       instance (the core's entry of K323): the drop-down (`drop_down`) and the README's wording take the
       variable face and the bidi-control bound, as gpui's `widgets/bounding.rs`. Decided:
       reviews/design-batch-triage.md §3.4 item 4. Lane: iced.
+- [ ] [error 0.8.3] (KDE K323) iced, Qt's items (the row's (1), answered by the core at 0d6326c3a): Qt boxes a
+      text item by item, so the drop-down (`drop_down/bounding.rs`) measures its text through
+      `fonts::qt_bounding_width_items` (or `TextWidthFace`'s), its glyphs split where Qt splits them (the
+      function's doc: a new item where the script changes, characters of no script joining the item before
+      them, U+200F an item of its own); as one item a text of Latin and Greek is 1 px off Qt's ("Echo Ελλάδα"
+      76 against 77 at 13 px). Lane: iced; at 0d6326c3a its `drop_down/bounding.rs` passes the text as one
+      item.
 - [ ] [error 0.8.3] (KDE K325) iced, where a centred text starts across (KP-3): the labels the widgets place
       themselves start at the core's pen (`fonts::qt_centred_pen_x`, built in the core, cfb16ab59), a button
       with an icon and a tool button with text beside its icon at the core's places, where iced lays them
