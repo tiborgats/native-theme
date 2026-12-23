@@ -490,11 +490,11 @@ Not read from a comment: probe Q3 (kde-measure batch q3-rows.md), the measuremen
 
 | file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
 |---|---|---|---|---|---|---|---|---|
-| native-theme src/presets/kde.rs, `MENU_SUBMENU_OFFSET` | kde-breeze's submenu place is neither session's | E | kde-breeze states `menu.submenu_offset` [-4, -4], Wayland's overlap with X11's vertical place. A `QMenu` under Breeze at scale 1 opens its submenu under KWin Wayland at [-4, 0] (an overlap of 4, its top edge level with the item, its first item 4 px lower) and on X11 at [-5, -4] (an overlap of 5, its first item level with the item); the preset states one session's, the KDE reader the running session's (`$XDG_SESSION_TYPE`) | core | S | NEW | KQ-3.1 to KQ-3.3 (K84, K85); the connectors take the value as stated: egui's test `a_submenu_lies_where_each_session_places_kdes` lays both | 0.8.3 |
+| native-theme src/presets/kde.rs, `MENU_SUBMENU_OFFSET` | kde-breeze's submenu place is neither session's | E | kde-breeze states `menu.submenu_offset` [-4, -4], Wayland's overlap with X11's vertical place. A `QMenu` under Breeze at scale 1 opens its submenu under KWin Wayland at [-4, 0] (an overlap of 4, its top edge level with the item, its first item 4 px lower) and on X11 at [-5, -4] (an overlap of 5, its first item level with the item). No reader states `submenu_offset` today; the fix to build: the preset states one session's place, and the KDE reader the running session's, told by `$XDG_SESSION_TYPE` (core round 30) | core | S | NEW | KQ-3.1 to KQ-3.3 (K84, K85); the connectors take the value as stated: egui's test `a_submenu_lies_where_each_session_places_kdes` lays both | 0.8.3 |
 
 ## The egui lane below scale 1 and the table's Escape (2026-12-23)
 
-Not read from a comment: the review of egui round U (should 6, minor 4) and the round's own builds.
+Not read from a comment: the reviews of egui rounds U (should 6, minor 4) and V (minor 4) and the rounds' own builds.
 
 | file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
 |---|---|---|---|---|---|---|---|---|
@@ -503,6 +503,7 @@ Not read from a comment: the review of egui round U (should 6, minor 4) and the 
 | egui-widgets src/table.rs, `Rows::row` | A press that moves a table's focus to another cell leaves Escape's filter off for one pass | U | KDE's view keeps the focus at Escape (K381). The table sets egui's event filter that keeps it on the cell that holds the focus, but egui sets a filter only on a widget that had the focus in the last pass too (egui 0.38.0 `Memory::set_focus_lock_filter`), and `request_focus` puts back the default one: an Escape in the pass right after a press that moved the focus to another cell drops it. One frame, not reachable by hand | egui-widgets | - | NEW | egui 0.38.0 `memory/mod.rs` `set_focus_lock_filter`, `request_focus`, read; review U, minor 4 | - |
 | egui-widgets src/table.rs, `show_themed`, the titles | Below scale 1 a table's titles and columns stand off KDE's whole logical places | E | Qt lays a header's sections on whole logical pixels (KG-10.1: sections at 71 to 168 and 168 to 270 in the window); egui lays a table's columns below 1 where its own layout puts them, half a point off at some scales (at 0.8 the column line at 95.0 for KDE's 94.5; from right to left at 0.9 the line between two titles at 186.5 for 187), so the device column a line falls on, and from right to left whether G10's clip keeps it, can differ from KDE's. The rules on the place (PEN, CHILD, G10) are built; the places are not | egui-widgets | M | NEW | K152, K256, KG-10.1; round U's report; the test `from_right_to_left_below_one_a_titles_line_is_cut_to_its_title` holds the rule at KDE's places | 0.8.3 |
 | egui-widgets src/table.rs, `Rows::row` | Below scale 1 the device row a selected row's edge cuts is its fill, where KDE's draws a lighter tint | M | Probe Q6 (KQ-6.9, a `QTableWidget` with alternating rows, light): below 1 the device row holding an edge between two rows is wholly one row's colour, never a blend, the row holding its centre, a centre on the edge going to the upper row; the grid line is one device row, floor((edge − 0.5) × scale). egui's table draws both so (the test `below_one_the_rows_meet_on_whole_device_rows`: at 0.75 and 0.6, the grid off and on, the line #d3d6d9 and #dcdee1 over Base). Where that device row goes to a selected row KDE's is not the fill #c2e0f5 but a lighter tint: #c5e2f5 at 0.75 (the bottom edge's row, half covered), #c7e2f5 at 0.6 (the top edge's row, 0.8 covered); not coverage blends with the neighbour (a 0.5 or 0.8 mix with #ffffff gives about #e0f0fa and #cee6f7), no closed form found; egui draws the fill. Not read: other scales, dark, a list view, the view with the focus. Measure those, then build the tint by the rule they show | egui-widgets | S | NEW | KQ-6.9 (probe Q6, `out_q6_altrows_light_x{1,0.75,0.6}{,_nogrid}.txt`); the test `below_one_the_rows_meet_on_whole_device_rows` | 0.8.3 |
+| egui-widgets src/table.rs, `Rows::row` | A hovered cell on a selected row of a view without the focus is not measured | M | KQ-2.4 read the hover on a selected row in a focused table alone: the hovered cell's opaque Highlight drawn #44bfff, the row's other cells #3daee9, light and dark. egui's table asks that cell `SELECTED`, `HOVER` and `UNFOCUSED_VIEW` in a view without the focus and draws what the theme states for it; whether KDE's unfocused view lightens the hovered cell of its Inactive Highlight row, and to what, is not read. A probe of KQ-2.4's table with the focus elsewhere in an active window, light and dark, settles it | egui-widgets | S | NEW | KQ-2.4 (probe Q2, cases T1, T2: focused only); the test `on_a_selected_row_the_hover_lights_the_cell_under_the_pointer` (focused) | 0.8.3 |
 ## The ruling on the class (d) items (2026-12-23)
 
 What items 5 and 15 of the work folder's reviews/design-d-items.md leave where the toolkit draws it (the ruling's
@@ -548,12 +549,12 @@ edge is not sized.
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
 | E | 124 | 73 | 27 | 28 | 13 |
-| M | 31 | 25 | 22 | 2 | 1 |
+| M | 32 | 26 | 23 | 2 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 32 | 29 | 0 | 0 | 0 |
 | D | 54 | 40 | 0 | 0 | 0 |
 | F | 37 | 15 | 0 | 1 | 0 |
-| all | 283 | 182 | 49 | 31 | 14 |
+| all | 284 | 183 | 50 | 31 | 14 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

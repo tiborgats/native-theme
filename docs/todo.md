@@ -2495,8 +2495,9 @@ holds the options weighed and the tests asked for.
       states `menu.submenu_offset` [-4, -4] (`presets/kde.rs` `MENU_SUBMENU_OFFSET`): Wayland's overlap of 4
       with X11's vertical place. Probe Q3 measured a `QMenu` under Breeze at scale 1: under KWin Wayland
       [-4, 0] (an overlap of 4, the submenu's top level with the item, its first item 4 px lower), on X11
-      [-5, -4] (an overlap of 5, its first item level with the item) (KQ-3.1 to KQ-3.3; K84, K85). The
-      preset states one session's, the KDE reader the running session's (`$XDG_SESSION_TYPE`); the
+      [-5, -4] (an overlap of 5, its first item level with the item) (KQ-3.1 to KQ-3.3; K84, K85). No
+      reader states `submenu_offset` today; the fix to build: the preset states one session's place, and
+      the KDE reader the running session's, told by `$XDG_SESSION_TYPE` (core round 30); the
       connectors take the value as stated (egui: `menu::SubMenu`, test
       `a_submenu_lies_where_each_session_places_kdes`). Crate: core; size S; checked: KQ-3.1 to KQ-3.3;
       release in the sorting: 0.8.3.
@@ -5526,6 +5527,14 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       fill. Crate: egui-widgets; size S; checked: KQ-6.9 (probe Q6); the test
       `below_one_the_rows_meet_on_whole_device_rows`. Sources to read: a probe of the tint at other scales,
       dark, a list view and the view with the focus; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: A hovered cell on a selected row of a view without the focus is
+      not measured) egui-widgets `table::Table`: KQ-2.4 read a selected row's hovered cell (#44bfff, the
+      row's other cells #3daee9) in a focused table alone; egui asks that cell `SELECTED`, `HOVER` and
+      `UNFOCUSED_VIEW` in a view without the focus and draws what the theme states. Crate: egui-widgets;
+      size S; checked: KQ-2.4 (probe Q2, cases T1, T2); the test
+      `on_a_selected_row_the_hover_lights_the_cell_under_the_pointer` (focused). Sources to read: a probe of
+      KQ-2.4's table with the focus elsewhere in an active window, light and dark; release in the sorting:
+      0.8.3.
 ### Limits: connectors/native-theme-iced/README.md and the connector's contract
 
 - [ ] [error 0.8.3] (limits L117) iced README, Limits: iced has no popover and no status bar. The connector

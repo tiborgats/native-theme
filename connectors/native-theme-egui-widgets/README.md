@@ -305,7 +305,9 @@ leaves the view the focus, the
 current item and the selection (K381), where egui would take the focus; in a
 `Dialog` the key still reaches the dialog, which closes (KG-5.1).
 While the view holds the focus the table takes the keys: Down and Up to the
-next enabled row, PageDown and PageUp a page of the rows wholly in view,
+next enabled row, PageDown and PageUp a page, as many rows as the view's height
+holds whole (floor(viewport / row), from a view scrolled part of a row too,
+KQ-1.9),
 Ctrl+Home and Ctrl+End to the first and the last row, each stopping short of a
 disabled row it would reach, Home, End, Left and Right along the row as the
 screen shows it, Tab and Shift+Tab along the rows past a disabled row (the

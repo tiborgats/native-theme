@@ -65,7 +65,8 @@ const WHOLE: f32 = 100.0;
 /// band is in the stripes' `disabled_color` where stated. The bands move by one pair per `progress_bar.indeterminate_period_ms`,
 /// in the theme's reading direction (`context.direction`), by whole pixels
 /// (`TextureOptions::NEAREST_REPEAT`). They stand still under reduced motion, where no period is
-/// stated, and where it is 0, which [`crate::fills_unmapped`] notes. egui's `ProgressBar` has no
+/// stated, and where it is 0, the theme's "the stripes stand still" (Breeze's
+/// `ProgressBarAnimated` off, KQ-5.4), drawn at their first place with no note. egui's `ProgressBar` has no
 /// such picture: its `animate` pulses the fill and turns an arc at its end
 /// (`egui-0.38.0/src/widgets/progress_bar.rs`, `ProgressBar::ui`). Without the stripes, or without
 /// an atlas, the busy bar is egui's own at 0, `egui::ProgressBar::new(0.0).animate(true)`. In

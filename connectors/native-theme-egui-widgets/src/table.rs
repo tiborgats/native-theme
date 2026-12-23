@@ -1016,9 +1016,9 @@ fn show_themed<R>(
     cursor.chosen = cursor.chosen.filter(|&(row, _)| Some(row) == row_now);
     cursor.follow =
         held.is_some() && row_now.is_some() && (cursor.follow || stepped || gained && by_key);
-    // a press on a row scrolls nothing; one double-click interval after it
+    // a press on a row scrolls nothing; the double-click interval and 100 ms after it
     // (`timings.double_click_ms`, counted from the press, each press on a row starting it anew:
-    // [`Rows::row`]) the body scrolls to the item current then, as little as shows it, as a key's
+    // [`Rows::row`]; KQ-6.4) the body scrolls to the item current then, as little as shows it, as a key's
     // choice, as KDE's views do (kde-more.md K303, K348); a key the view receives or a scroll
     // of the body ends it with no scroll, rows inserted or removed do not (K362, K363)
     let now = ctx.input(|i| i.time);
@@ -3293,7 +3293,8 @@ impl Rows<'_> {
     /// a view without the focus and `DISABLED` in a disabled one, with its margin, corners and
     /// line; `HOVER` under the pointer in a table that senses clicks, on the cell under it alone,
     /// the rest of the row as at rest, as a table's in Breeze (kde-more.md K275 (1)), on a
-    /// selected row too (KQ-2.4: the cell asked `SELECTED` and `HOVER`); where the
+    /// selected row too (KQ-2.4: the cell asked `SELECTED` and `HOVER`; read in a focused view
+    /// alone, a view without the focus asks `UNFOCUSED_VIEW` too, not measured); where the
     /// theme states no highlight fill, egui's own hovered or selected row fill; over them, where
     /// the row holds the view's current item and the view holds the focus in an active window,
     /// `list.item_focus` asked with the highlight's flags and `FOCUSED`, `FOCUS_VISIBLE` too where
@@ -3323,8 +3324,9 @@ impl Rows<'_> {
     /// (kde-more.md K271 (1), K273 (2), K274 (3), (6), K276); the keys then act from the current
     /// item, scrolling it into view. Rows replaced ([`Table::rows_key`]) leave none; rows
     /// inserted or removed move it with its row ([`Table::rows_inserted`],
-    /// [`Table::rows_removed`]). A press on a row scrolls nothing; one double-click interval
-    /// (`timings.double_click_ms`) after the press the body scrolls the least that shows the
+    /// [`Table::rows_removed`]). A press on a row scrolls nothing; the double-click interval
+    /// (`timings.double_click_ms`) and 100 ms after the press (KQ-6.4) the body scrolls the least
+    /// that shows the
     /// item current then whole, as KDE's views do (kde-more.md K303, K348), so a
     /// pressed row shown in part is shown whole then, and rows inserted in between are followed
     /// to the item's new place, also one wholly out of view. The interval counts from the press,
@@ -3347,8 +3349,9 @@ impl Rows<'_> {
     /// other intervals than 400 ms are not measured. A key's own scroll comes at once.
     /// While a cell of the body or the view itself holds egui's focus, the table takes these keys
     /// from it, in the order they were pressed, none with Alt held: Down and Up move to the
-    /// next row below and above that is not disabled; PageDown and PageUp the rows wholly in view
-    /// further, Ctrl+Home to the first row's first cell and Ctrl+End to the last row's last, each
+    /// next row below and above that is not disabled; PageDown and PageUp a page further, as many
+    /// rows as the view's height holds whole, floor(viewport / row), from a view scrolled part of
+    /// a row too (KQ-1.9), Ctrl+Home to the first row's first cell and Ctrl+End to the last row's last, each
     /// where that row is disabled to the nearest one short of it that is not (kde-more.md K274
     /// (1), K275 (2)); Home and End to the row's first and last cell, Right and Left to the cell
     /// beside it as the view shows it (from right to left Left to the next column), none of these
