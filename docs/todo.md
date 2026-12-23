@@ -2505,8 +2505,9 @@ Connectors*).
       `tests/fixtures/qt-bounding-width-items.txt` (K323's single-face strings among them); the row's (1);
       (2) a constructor of `TextWidthFace` for a face with
       `fvar` at its default instance; (3) the CFF refusal's doc cites 6 of 15 by 1 px; (4) both rules' docs
-      gain the bidi-control bound, and limits.md the row L-4 (class M, the connectors' combo box), which it
-      does not hold yet. Decided: reviews/design-batch-triage.md §2.13, §3.1 items 3 and 4, §4, §5 (L-4).
+      gain the bidi-control bound; the row L-4 the triage words ("no rule is known") is not written: (1)'s
+      items give Qt's figures for a text with U+200F too (an item of its own, the text after it another), and
+      the connectors' part is their K323 entries (Qt's items). Decided: reviews/design-batch-triage.md §2.13, §3.1 items 3 and 4, §4, §5 (L-4).
       Lane: core; the connectors' parts wait for (2). At the core's head 76ddd2443 `TextWidthFace` refuses
       every face with `fvar`.
 

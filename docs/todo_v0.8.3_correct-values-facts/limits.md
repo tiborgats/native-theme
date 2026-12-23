@@ -435,6 +435,15 @@ and `widgets::SideBar`.
 | native-theme-iced src/widgets/rows.rs, `side_key`; src/widgets/list.rs, `List` | A list with a row current leaves Left and Right to what is round it | M | K293 and KP-2 measured Left and Right, with Control and without, on a list with no item current (they make the first enabled row current); with an item current neither records what they do | iced | S | - | the test `from_no_current_row_left_and_right_choose_the_first` (its case with a row current); Run: K293's list with row 1 current, Left, Right, Ctrl+Left and Ctrl+Right | 0.8.3 |
 | native-theme-iced src/widgets/rows.rs, `key_target`; src/widgets/side_bar.rs, `SideBar` | A side bar leaves Page Up and Page Down to what is round it | M | K278 measured the page list's focus, Tab, Ctrl+Space and Ctrl+click, not its page keys; the side bar answers Up, Down, Home and End alone | iced | S | - | `key_target` gives no row for the page keys in a side bar; Run: K278's page list of more items than it shows, Page Up and Page Down | 0.8.3 |
 
+## The batch measurement's tabs (kde-more.md K341, 2026-12-23)
+
+Not read from a comment: the limit the design triage of the batch measurement leaves for the tabs (its §2.18 and
+§5, L-6; kde-more.md K341).
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| the connectors' tabs, the focus line under an elided label | A tab's focus line under an elided label spans the text that is drawn | F | KDE draws it as wide as the whole label, under the close button and into the next tab (K341, 160 of 160). That is a KDE defect by the test of K265: where the label fits, the same line lies under the drawn text inside its tab. Not copied (D3); iced's tabs neither close nor elide | gpui, egui | - | NEW | K341; the design triage §2.18, §5 (L-6) | - |
+
 ## Counts
 
 The second row of design run 13 is sized by part, so it stands in no size column; the row of iced's shadow at a box's
@@ -447,8 +456,8 @@ edge is not sized.
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 24 | 21 | 0 | 0 | 0 |
 | D | 27 | 15 | 0 | 0 | 0 |
-| F | 34 | 12 | 0 | 1 | 0 |
-| all | 259 | 155 | 51 | 37 | 14 |
+| F | 35 | 13 | 0 | 1 | 0 |
+| all | 260 | 156 | 51 | 37 | 14 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

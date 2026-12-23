@@ -20916,6 +20916,26 @@ source = "kde-more.md K333 (measured 2026-12-23): the description's line is the 
 row = "KDE K341"
 reason = "partly: the focus line past an elided label, under the close button and into the next tab, is a KDE defect, not copied (D3, as K265's; triage §2.18, limits row L-6): the line spans the text that is drawn; the line's width under a label that fits is the entries KDE K164"
 
+[[not_taken]]
+row = "KDE K316"
+reason = "no value of kde-breeze: Qt Quick's ComboBox of org.kde.desktop, at least 113 wide (111 visible), is not the combo box the preset states; combo_box is Qt Widgets' QComboBox, which has no least width (its text + 38), so COMBO_BOX_MIN_WIDTH 0 (S §3.1; the design triage §2.14, §2.16)"
+
+[[not_taken]]
+row = "KDE K320"
+reason = "no value of kde-breeze: Qt Quick's CheckBox, RadioButton, ProgressBar and Slider of org.kde.desktop (an unchecked box's and radio's line lighter, #d1d1d2 where the widget's is #c6c8c9 in light; the progress bar's and the slider's groove 2 px shorter at each end; the slider's empty groove #ddddde / #46494c where the widget's is #d2d3d5 / #3e4144) are not the controls the preset states; checkbox, radio, progress_bar and slider are Qt Widgets' (S §3.1; the design triage §2.14, §2.16); the checked looks and the motion hold for both (K178, K179, K318)"
+
+[[not_taken]]
+row = "KDE K336"
+reason = "partly: Qt Quick's SpinBox, emptied, takes 0 on the focus loss or the close where Qt Widgets' QSpinBox gives back the value it held (5 in the run); the number field is Qt Widgets' (S §3.1; the design triage §2.14, §2.17), which the row confirms, and the rest is behaviour, the connectors' (K270)"
+
+[[not_taken]]
+row = "KDE K338"
+reason = "no value of kde-breeze: Qt Quick's tree (its delegate mirrored inside its cell, each header section's separator at its left edge right to left) is not the view the preset states; list is Qt Widgets' QTreeView and QHeaderView (K246; S §3.1; the design triage §2.17)"
+
+[[not_taken]]
+row = "KDE K339"
+reason = "no field: a press on Qt Quick's ScrollBar leaving the focus where it was is behaviour, and the bar the preset and the connectors follow is Qt Widgets', whose press gives the view the focus (K212; S §3.1; the design triage §2.17)"
+
 [[entry]]
 row = "KDE K317"
 release = "0.8.3"
