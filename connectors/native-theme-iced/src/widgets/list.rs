@@ -252,7 +252,10 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
 ///
 /// A press on a row chooses it and gives the list the focus, as a press on
 /// the scroll bar gives it, of the right or the middle button as of the
-/// left, on a row and on no row (KA1-15, KA1-22); with Control, on the
+/// left, on a row and on no row (kde-more.md K293, K300), which then goes
+/// on to what is round the list, as KDE's view sends its context menu event
+/// after the right one (a press of another button outside the list leaves
+/// its focus: not measured); with Control, on the
 /// chosen row, it sends
 /// [`List::on_deselect`]'s message, the row staying current (K271). While
 /// the list holds the focus, Up, Down, Home,
@@ -264,7 +267,7 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
 /// on the current row chooses nothing (Up on the first row Tab made
 /// current); with no row current each of them chooses the first, and so do
 /// Left and Right, with Control and without, which a list with a row
-/// current leaves to what is round it (KA1-15; without Control not
+/// current leaves to what is round it (K293; without Control not
 /// measured). Space
 /// chooses the current row; with none current it is left to what is round
 /// the list (K271). Control with Space chooses the current row, and on the

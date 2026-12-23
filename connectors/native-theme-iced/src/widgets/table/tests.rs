@@ -1966,10 +1966,12 @@ fn pressed_under_the_rows(
     Ok((window, log))
 }
 
-/// KA1-15, KA1-22 (M20): a press of the right or the middle button acts as
+/// KA1-15, K300 (M20): a press of the right or the middle button acts as
 /// the left one: on a cell of row 2 it gives the table the focus and
 /// chooses the row; under the rows it gives the focus and makes no cell
-/// current, and Down then chooses the first row.
+/// current, and Down then chooses the first row. The table keeps neither
+/// press from what is round it, and one outside the table leaves its focus
+/// (not measured), where a left one there takes it.
 #[test]
 fn the_right_and_middle_buttons_press_as_the_left() -> TestResult {
     let r = kde();
@@ -1985,22 +1987,47 @@ fn the_right_and_middle_buttons_press_as_the_left() -> TestResult {
         if !table.contains(under) {
             return Err("no room under the rows".into());
         }
+        // The press goes on to what is round the table (K300).
         assert!(
-            send(&mut window, pressed.clone(), at(cell.center())),
+            !send(&mut window, pressed.clone(), at(cell.center())),
             "{button:?}"
         );
-        let _ = send(&mut window, released.clone(), at(cell.center()));
+        assert!(!send(&mut window, released.clone(), at(cell.center())));
         assert_eq!(window.focused(), Some(widget::Id::new(ID)), "{button:?}");
         assert_eq!(*log.borrow(), vec![Sent::Row(2)], "{button:?} on row 2");
 
         let (mut window, log) = table_of(&r, three_columns())?;
-        assert!(send(&mut window, pressed, at(under)), "{button:?} under");
-        let _ = send(&mut window, released, at(under));
+        assert!(
+            !send(&mut window, pressed.clone(), at(under)),
+            "{button:?} under"
+        );
+        let _ = send(&mut window, released.clone(), at(under));
         assert_eq!(window.focused(), Some(widget::Id::new(ID)), "{button:?}");
         assert!(log.borrow().is_empty(), "{button:?} under the rows");
         let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
         assert!(send(&mut window, down, away));
         assert_eq!(*log.borrow(), vec![Sent::Row(0)], "{button:?}, then Down");
+
+        let short = Spec {
+            height: Length::Fixed(120.0),
+            ..three_columns()
+        };
+        let (mut window, _) = table_of(&r, short)?;
+        let (table, _, _) = nodes(&window);
+        let outside = Point::new(table.center_x(), table.y + table.height + 20.0);
+        if table.contains(outside) || outside.y >= SIZE.height {
+            return Err("no room under the table".into());
+        }
+        tab_in(&mut window);
+        let _ = send(&mut window, pressed, at(outside));
+        let _ = send(&mut window, released, at(outside));
+        assert_eq!(
+            window.focused(),
+            Some(widget::Id::new(ID)),
+            "{button:?} outside"
+        );
+        let _ = send(&mut window, press(), at(outside));
+        assert_eq!(window.focused(), None, "the left button outside");
     }
     Ok(())
 }

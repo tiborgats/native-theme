@@ -987,10 +987,12 @@ fn from_no_current_row_left_and_right_choose_the_first() -> TestResult {
     Ok(())
 }
 
-/// KA1-15, KA1-22 (M20): a press of the right or the middle button acts as
+/// KA1-15, K300 (M20): a press of the right or the middle button acts as
 /// the left one: on row 2 it gives the list the focus and chooses the row;
 /// under the rows it gives the focus and makes no row current, and Down
-/// then chooses the first.
+/// then chooses the first. The list keeps neither press from what is round
+/// it, and one outside the list leaves its focus (not measured), where a
+/// left one there takes it.
 #[test]
 fn the_right_and_middle_buttons_press_as_the_left() -> TestResult {
     let r = kde_dark(Direction::Ltr);
@@ -1008,23 +1010,77 @@ fn the_right_and_middle_buttons_press_as_the_left() -> TestResult {
         if !list.contains(under) {
             return Err("no room under the rows".into());
         }
+        // The press goes on to what is round the list (K300).
         assert!(
-            send(&mut window, pressed.clone(), at(row.center())),
+            !send(&mut window, pressed.clone(), at(row.center())),
             "{button:?}"
         );
-        let _ = send(&mut window, released.clone(), at(row.center()));
+        assert!(!send(&mut window, released.clone(), at(row.center())));
         assert_eq!(window.focused(), Some(widget::Id::new(ID)), "{button:?}");
         assert_eq!(*chosen.borrow(), vec![2], "{button:?} on row 2");
 
         let (mut window, chosen) = rows_of(&r, 3, None, Length::Fill)?;
-        assert!(send(&mut window, pressed, at(under)), "{button:?} under");
-        let _ = send(&mut window, released, at(under));
+        assert!(
+            !send(&mut window, pressed.clone(), at(under)),
+            "{button:?} under"
+        );
+        let _ = send(&mut window, released.clone(), at(under));
         assert_eq!(window.focused(), Some(widget::Id::new(ID)), "{button:?}");
         assert!(chosen.borrow().is_empty(), "{button:?} under the rows");
         let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
         assert!(send(&mut window, down, away));
         assert_eq!(*chosen.borrow(), vec![0], "{button:?}, then Down");
+
+        let (mut window, _) = rows_of(&r, 3, None, Length::Fixed(120.0))?;
+        let (list, _) = nodes(&window);
+        let outside = Point::new(list.center_x(), list.y + list.height + 20.0);
+        if list.contains(outside) || outside.y >= SIZE.height {
+            return Err("no room under the list".into());
+        }
+        tab_in(&mut window);
+        let _ = send(&mut window, pressed, at(outside));
+        let _ = send(&mut window, released, at(outside));
+        assert_eq!(
+            window.focused(),
+            Some(widget::Id::new(ID)),
+            "{button:?} outside"
+        );
+        let _ = send(&mut window, press(), at(outside));
+        assert_eq!(window.focused(), None, "the left button outside");
     }
+    Ok(())
+}
+
+/// The design triage's S1 of review 24: a `mouse_area` round a list still
+/// has the right press on a row, as KDE's view sends its context menu
+/// event after choosing the row (K300): the row is chosen, the list holds
+/// the focus, and the area's message is published too.
+#[test]
+fn a_mouse_area_round_a_list_has_its_right_press() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let (window, _) = rows_of(&r, 3, None, Length::Fill)?;
+    let (_, rows) = nodes(&window);
+    let row = rows.get(2).ok_or("no row")?.bounds().center();
+    let chosen: Chosen = Rc::default();
+    let push = Rc::clone(&chosen);
+    let rows: Vec<ListRow<'static, (), iced::Renderer>> =
+        (0..3).map(|_| ListRow::new(label("Row"))).collect();
+    let list = List::new(&r, rows, None, move |i| push.borrow_mut().push(i))?
+        .height(Length::Fill)
+        .id(widget::Id::new(ID));
+    let area = iced_widget::mouse_area(list).on_right_press(());
+    let element: Element<'static, (), Theme, iced::Renderer> = area.into();
+    let mut window = Window::new(element, SIZE)?;
+    let right = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right));
+    let _ = send(
+        &mut window,
+        Event::Mouse(mouse::Event::CursorMoved { position: row }),
+        at(row),
+    );
+    let (_, told) = send_told(&mut window, right, at(row));
+    assert_eq!(*chosen.borrow(), vec![2]);
+    assert_eq!(told, 2, "the choice and the area's message");
+    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
     Ok(())
 }
 
@@ -1717,6 +1773,70 @@ fn a_current_row_removed_outside_the_view_scrolls_to_its_successors_old_place() 
             );
         }
     }
+    Ok(())
+}
+
+/// Review 24's minor 1: where the rows change twice with no frame drawn
+/// between, an event reaching the list after the first change, the spans
+/// of the last frame drawn are not those of the rows before the removal,
+/// and the successor is revealed at its new place. In a list whose view
+/// holds 6 rows of 12, row 11 current, a row three lines high is added
+/// first, and an event comes; then row 11 is removed: row 10 is chosen
+/// and scrolled just into view at the foot, below the tall row, not where
+/// the last frame drew row 11.
+#[test]
+fn two_changes_with_no_frame_between_reveal_the_new_place() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let now = iced_core::time::Instant::now;
+    let keys: Vec<u32> = (0..12).collect();
+    let probe: Chosen = Rc::default();
+    let window = Window::new(keyed(&r, (&keys, &[], true), None, &probe)?, SIZE)?;
+    let (list, rows) = nodes(&window);
+    let row_at = |i: usize| rows.get(i).map(Layout::bounds).ok_or("no row");
+    let pitch = row_at(1)?.y - row_at(0)?.y;
+    let view = (Layout::new(&window.node).children().next())
+        .and_then(|area| area.children().next())
+        .ok_or("no view")?
+        .bounds();
+    let high = Length::Fixed(6.0 * pitch + list.height - view.height);
+    let chosen: Chosen = Rc::default();
+    let list = |keys: &[u32], selected| -> Mapped<El<'static>> {
+        let push = Rc::clone(&chosen);
+        let rows = keys.iter().map(|key| {
+            let line = if *key == 100 { 54.0 } else { 18.0 };
+            let text = iced_widget::text("Row")
+                .size(Pixels(14.0))
+                .line_height(LineHeight::Absolute(Pixels(line)));
+            ListRow::new(text).key(*key)
+        });
+        Ok(
+            List::new(&r, rows, selected, move |i| push.borrow_mut().push(i))?
+                .height(high)
+                .on_deselect(())
+                .id(widget::Id::new(ID))
+                .into(),
+        )
+    };
+    let mut window = Window::new(list(&keys, Some(11))?, SIZE)?;
+    tab_in(&mut window);
+    let _ = window.redraw_at(now());
+    assert_eq!(scrolled_y(&window)?, 0.0, "before");
+    let added: Vec<u32> = std::iter::once(100).chain(keys.iter().copied()).collect();
+    window.rebuild(list(&added, Some(12))?);
+    let moved = Event::Mouse(mouse::Event::CursorMoved {
+        position: Point::ORIGIN,
+    });
+    let _ = send(&mut window, moved, mouse::Cursor::Unavailable);
+    let removed: Vec<u32> = added.iter().copied().filter(|key| *key != 11).collect();
+    window.rebuild(list(&removed, None)?);
+    let _ = window.redraw_at(now());
+    assert_eq!(*chosen.borrow(), vec![11], "the old row 10 chosen");
+    let needed = needed_for(&window, 11)?;
+    assert!(
+        needed > 5.0 * pitch + 1.0,
+        "the tall row moves row 10 down: {needed}"
+    );
+    assert_eq!(scrolled_y(&window)?, needed, "at the foot");
     Ok(())
 }
 

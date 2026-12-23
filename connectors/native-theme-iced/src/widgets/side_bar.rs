@@ -194,10 +194,19 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
 ///
 /// The width is `width()` where set, else `sidebar.width` where the theme
 /// states one, else the widest row's; the height fills its room, as
-/// `iced_aw`'s side bar does.
+/// `iced_aw`'s side bar does. A side bar as wide as its widest row (no
+/// `width()`, no `sidebar.width` stated), in a row of shrinking height
+/// (inside a scrollable) beside an item that fills the row's width, is laid
+/// at no height, and draws and takes nothing: iced lays it against the
+/// height the row has reached before it lays the item that sets that
+/// height (iced_core 0.14.0 `layout/flex.rs`, `resolve`). Give the row a
+/// height there.
 ///
 /// A press on a row chooses it and gives the side bar the focus, as an
-/// item view takes it (a press on the scroll bar gives none); while it
+/// item view takes it (a press on the scroll bar gives none); a right or
+/// middle press as a list's ([`super::List`]; kde-more.md K300, measured on
+/// a list, not on the page list), going on to what is round the side bar
+/// after it, and outside the side bar leaving its focus; while it
 /// holds the focus Up, Down, Home and End choose the row above, below, the
 /// first and the last, on every press, repeats too, and scroll it into
 /// view. The focus shows as the panel's focused look and as

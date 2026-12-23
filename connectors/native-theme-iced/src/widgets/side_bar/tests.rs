@@ -354,6 +354,29 @@ fn a_press_chooses_and_keys_move_the_selection() -> TestResult {
     Ok(())
 }
 
+/// A press of the right or the middle button on a row acts as a list's
+/// (kde-more.md K300, measured on a list, not on the page list): it chooses
+/// the row and gives the side bar the focus, and goes on to what is round
+/// the side bar.
+#[test]
+fn the_right_and_middle_buttons_press_as_a_lists() -> TestResult {
+    let r = kde();
+    for button in [mouse::Button::Right, mouse::Button::Middle] {
+        let (mut window, chosen) = three(&r, 1)?;
+        let (_, nodes) = nodes(&window);
+        let first = nodes.first().ok_or("no row")?.bounds().center();
+        let pressed = Event::Mouse(mouse::Event::ButtonPressed(button));
+        let (captured, published) = send_told(&mut window, pressed, at(first));
+        assert!(!captured, "{button:?}: kept");
+        assert_eq!(published, 1, "{button:?}");
+        let released = Event::Mouse(mouse::Event::ButtonReleased(button));
+        assert!(!send(&mut window, released, at(first)), "{button:?}");
+        assert_eq!(*chosen.borrow(), vec![0], "{button:?}");
+        assert_eq!(window.focused(), Some(widget::Id::new(ID)), "{button:?}");
+    }
+    Ok(())
+}
+
 /// Twenty rows of [`label`] in [`SIZE`]'s side bar.
 fn twenty(r: &ResolvedTheme) -> Result<(Window<'static>, Chosen), Box<dyn std::error::Error>> {
     bar_of(

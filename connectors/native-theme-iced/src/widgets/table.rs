@@ -26,7 +26,8 @@ use super::row::{Fitted, RowLook, fill_inside, inside, paint_row};
 use super::rows::{
     Current, FOCUS_STATES, FrameLook, Keys, Move, RowPaint, RowSet, STATES, distinct, focus_frame,
     focus_homes, focus_index, index_of, is_control_space, is_disabled, is_press, is_release,
-    is_space, key_move, key_of, moved_to, paint_ring, span_of, toggled, view_key,
+    is_space, keeps_press, keeps_release, key_move, key_of, moved_to, paint_ring, span_of, toggled,
+    view_key,
 };
 use super::scroll::{
     DISABLED_VIEW, Scroll, ScrollLook, asked, offset_of, operate_disabled, reaches_disabled,
@@ -751,7 +752,10 @@ where
 /// and chooses it, and Space and Control with Space choose nothing and are
 /// left to what is round the table (K274 (5)). A press of the right or
 /// the middle button on a cell or under the rows acts as one of the left
-/// (KA1-15, KA1-22). While the table
+/// (kde-more.md K293, K300), and then goes on to what is round the table,
+/// as KDE's view sends its context menu event after the right one (a press
+/// of another button outside the table leaves its focus: not measured).
+/// While the table
 /// holds the focus it is asked `list.item_focus` as a
 /// table, with its highlight's flags and `FOCUSED`, `FOCUS_VISIBLE` too
 /// where a key gave the focus, and the fill and line it states are drawn
@@ -877,10 +881,11 @@ where
     /// names no chosen row, chosen and scrolled to the place it held before
     /// the removal, just so far that that place is wholly in view, clamped:
     /// from below the view that shows it, from above it leaves it one row
-    /// above the view, as KDE's table does (K275 (7), K277 (M5), KA1-20;
-    /// where every row after it is disabled, the nearest before it, not
-    /// measured; several rows removed at once not measured); in a disabled
-    /// table too (KA1-10); where none
+    /// above the view, as KDE's table does (K275 (7), K277 (M5), K298; a
+    /// view scrolled by part of a row not measured; where every row after it
+    /// is disabled, the nearest before it, not measured; several rows
+    /// removed at once not measured); in a disabled table too (K288); where
+    /// none
     /// of the rows is kept, none is current until a key (K273 (5)), and the
     /// column of the cell next made current is the first. Without a key for
     /// every row, or where two rows have one key, the current row keeps its
@@ -1886,14 +1891,13 @@ where
                 }
             }
             // The right and the middle button act as the left one off the
-            // header (KA1-15, KA1-22).
-            _ if !on_header && is_press(event, Keys::Table) => {
-                if !over {
-                    state.focus.unfocus();
-                } else if self.shared.hit.get() || !shell.is_event_captured() {
+            // header (K293, K300) and go on to the application, as KDE's
+            // view sends its context menu event; outside the table they
+            // leave its focus (not measured).
+            _ if !on_header && is_press(event) => {
+                if over && (self.shared.hit.get() || !shell.is_event_captured()) {
                     empty_press = pressed_cell.is_none();
                     state.focus.focus();
-                    shell.capture_event();
                 }
             }
             // A press on the header with any button gives the view the
@@ -2551,7 +2555,7 @@ where
         if !self.shared.enabled {
             state.pressed = None;
         } else if !shell.is_event_captured() {
-            if is_press(event, Keys::Table) {
+            if is_press(event) {
                 if let Some((r, c)) = hit {
                     state.pressed = Some((r, c));
                     self.shared.pressed_cell.set(Some((r, c)));
@@ -2564,11 +2568,15 @@ where
                         shell.publish(deselect());
                     }
                     self.shared.hit.set(true);
-                    shell.capture_event();
+                    if keeps_press(event) {
+                        shell.capture_event();
+                    }
                 }
             } else if is_release(event) && state.pressed.is_some() {
                 state.pressed = None;
-                shell.capture_event();
+                if keeps_release(event) {
+                    shell.capture_event();
+                }
             }
         }
         let shown = (hovered, state.pressed);

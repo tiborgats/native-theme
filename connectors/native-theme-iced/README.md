@@ -392,7 +392,9 @@ let controls: Column<'_, Message> = column![
   state with its corners and line, an icon at `sidebar.icon_inset`, the
   label `sidebar.icon_text_gap` after it, section headings between the rows
   (`section`), `sidebar.width` wide where stated. A press chooses a row and
-  takes the focus; Up, Down, Home and End move the selection and scroll it
+  takes the focus; a right or middle press as a list's (K300, measured on
+  a list, not on the page list): it chooses the row and goes on to what is
+  round the bar. Up, Down, Home and End move the selection and scroll it
   into view. Rows past the panel's end scroll in the crate's scroll area,
   inside the panel's line and padding. The rows are
   drawn unfocused while the bar lacks the focus, and the panel draws no
@@ -429,9 +431,14 @@ let controls: Column<'_, Message> = column![
   after a press on no row, under the rows or on the scroll bar; with a row
   current such a press keeps it (K267, K271, K273, K275, K276). A press
   of the right or the middle button acts as one of the left, in a list
-  and in a table, on a row and on no row, and with no row current a
-  list's Left and Right choose the first row as Up and Down do (KA1-15,
-  KA1-22; Left and Right without Control not measured). With
+  and in a table, on a row and on no row, and then goes on to what is
+  round the view, so a `mouse_area`'s `on_right_press` round it still has
+  it, as KDE's view sends its context menu event after choosing the row
+  (kde-more.md K293, K300; a press of another button outside the view
+  leaves its focus: not measured); `iced_aw`'s `ContextMenu` keeps the
+  right press from the view it wraps, which then chooses no row. With no
+  row current a list's Left and Right choose the first row as Up and Down
+  do (K293; Left and Right without Control not measured). With
   `ListRow::key` (a table's `Table::row_keys`) the current row moves with
   its row where rows are added or removed before it, stays where they are
   added or removed after it, and where its own row is removed the first
@@ -439,8 +446,8 @@ let controls: Column<'_, Message> = column![
   chosen and scrolled to the place it held before the removal, just so far
   that that place is wholly in view, clamped: from below the view that
   shows it, from above it leaves it one row above the view, as KDE does
-  (KA1-20); in a disabled view too (KA1-10; several rows removed at once
-  not measured); where
+  (K298; a view scrolled by part of a row not measured); in a disabled
+  view too (K288; several rows removed at once not measured); where
   none of the rows is kept none is current until a key (K273, K275,
   K277); without a key for every row, or with two rows of one key, it
   keeps its number (see Limits);
