@@ -463,9 +463,10 @@ impl Window {
         self.rest();
     }
 
-    /// Passes enough for a scroll to come to rest, as egui animates it.
+    /// Passes enough for a scroll to come to rest, as egui animates it, and for the wait a press
+    /// starts to end (one second of egui's own clock at its 60 passes a second).
     fn rest(&mut self) {
-        for _ in 0..30 {
+        for _ in 0..60 {
             self.pass(idle());
         }
     }
@@ -752,6 +753,8 @@ fn a_ctrl_click_in_the_selected_row_clears_it() -> TestResult {
         window.key(Key::ArrowRight);
         assert_eq!(window.selected(), Some(2), "Right keeps the row selected");
         assert!(window.ringed()?.is_empty(), "Right: selected");
+        // past the double-click interval: a click of its own, no double click's second
+        window.rest();
         window.click_cell(ctrl_click.0, ctrl_click.1, true)?;
         assert_eq!(window.selected(), None, "the Ctrl+click on {ctrl_click:?}");
         assert_eq!(window.ringed()?, [current], "{ctrl_click:?}");
@@ -2282,9 +2285,10 @@ fn part_shown(window: &Window) -> Result<(usize, egui::Pos2), String> {
 }
 
 /// The design ruling on probes P1 to P8, R1 (kde-more.md K303, K348): a press on a row shown in
-/// part scrolls nothing; one double-click interval (kde-breeze's `timings.double_click_ms`, 400,
-/// K83) after the press the view scrolls the least that shows it whole; nothing before; in a body
-/// that lays every row and in one that lays the rows in view alone.
+/// part scrolls nothing; the double-click interval (kde-breeze's `timings.double_click_ms`, 400,
+/// K83) and 100 ms after the press (KQ-6.4: 475 to 527 ms at 400) the view scrolls the least
+/// that shows it whole; nothing before; in a body that lays every row and in one that lays the
+/// rows in view alone.
 #[test]
 fn a_press_shows_its_row_whole_one_double_click_interval_later() -> TestResult {
     for lazy in [false, true] {
@@ -2300,8 +2304,8 @@ fn a_press_shows_its_row_whole_one_double_click_interval_later() -> TestResult {
             Some(row),
             "lazy {lazy}: the click chooses"
         );
-        // every pass short of the interval
-        while window.ctx.input(|i| i.time) + 1.0 / 30.0 < pressed + 0.4 {
+        // every pass short of the interval and 100 ms (KQ-6.4)
+        while window.ctx.input(|i| i.time) + 1.0 / 30.0 < pressed + 0.5 {
             window.pass(idle());
             assert!(
                 window.in_view(0)?,
@@ -2327,30 +2331,32 @@ fn a_press_shows_its_row_whole_one_double_click_interval_later() -> TestResult {
     Ok(())
 }
 
-/// Probe Q1 (KQ-1.2): a double click on a row shown in part ends the wait its first press began
-/// with no scroll, at the interval and after it; in a body that lays every row and in one that
-/// lays the rows in view alone.
+/// Probes Q1 and Q6 (KQ-1.2, KQ-6.2, KQ-6.6): a double click on a row shown in part, its second
+/// press 5 points right of the first, ends the wait its first press began with no scroll, at
+/// the wait's end and after it; a second press 6 points off is no double click and starts the
+/// wait anew, whose end shows the row whole; in a body that lays every row and in one that lays
+/// the rows in view alone.
 #[test]
 fn a_double_click_ends_the_wait_with_no_scroll() -> TestResult {
     for lazy in [false, true] {
-        let mut window = Window::of(16, lazy);
-        window.height.set(166.0);
-        window.settle(idle());
-        let (row, at) = part_shown(&window)?;
-        window.pass(pointer(at, true));
-        window.pass(pointer(at, false));
-        window.pass(pointer(at, true));
-        window.pass(pointer(at, false));
-        assert_eq!(window.selected(), Some(row), "lazy {lazy}: the row chosen");
-        window.rest();
-        assert!(
-            window.in_view(0)?,
-            "lazy {lazy}: no scroll after the double click"
-        );
-        assert!(
-            !window.in_view(row)?,
-            "lazy {lazy}: row {row} still in part"
-        );
+        for (off, double) in [(5.0, true), (6.0, false)] {
+            let mut window = Window::of(16, lazy);
+            window.height.set(166.0);
+            window.settle(idle());
+            let (row, at) = part_shown(&window)?;
+            let second = at + egui::vec2(off, 0.0);
+            window.pass(pointer(at, true));
+            window.pass(pointer(at, false));
+            window.pass(pointer(second, true));
+            window.pass(pointer(second, false));
+            assert_eq!(window.selected(), Some(row), "lazy {lazy}: the row chosen");
+            window.rest();
+            assert_eq!(
+                window.in_view(row)?,
+                !double,
+                "lazy {lazy}, {off} points off: row {row} whole after the wait"
+            );
+        }
     }
     Ok(())
 }

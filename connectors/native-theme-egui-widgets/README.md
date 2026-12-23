@@ -31,7 +31,7 @@ that no `Style` reaches, this crate draws it:
 | `progress_bar::ProgressBar` | Theme corner radius, minimum width, and optional track outline and the fill's own line, each fill ending under its line where the line's alignment puts it, or a line on each side stated alone (egui draws no outline); filled from the right where the theme reads from right to left (egui fills from the left); its percentage or a text beside the groove, where the theme states the text's place (egui's lies over the bar); `ProgressBar::busy`, a bar whose end is unknown, in the theme's moving stripes (egui pulses its fill and turns an arc) and reporting no value |
 | `expander::Expander` | Theme arrow side, arrow gap, body indent, outer frame, and the theme's arrow, else a stroked chevron (egui's `CollapsingHeader` shares one indent, frames only the header and draws a filled triangle) |
 | `group_box::group_box` | A frame round related controls with its title inside, where the theme lays it (egui's `Ui::group` is a frame with no title) |
-| `sidebar::Sidebar` | A side bar's rows: each as wide as its panel, in the theme's margin, padding, corners and each state's look, the icon and text where the theme places them, section headings, and one Tab stop walked by Up, Down, Home and End (egui's `selectable_label` is a button as wide as its text, each a Tab stop of its own) |
+| `sidebar::Sidebar` | A side bar's rows: each as wide as its panel, in the theme's margin, padding, corners and each state's look, the icon and text where the theme places them, section headings, and one Tab stop walked by Up, Down, Home, End, Page Up and Page Down, a press on an item shown in part shown whole after the double-click wait as KDE's page list (egui's `selectable_label` is a button as wide as its text, each a Tab stop of its own) |
 | `spin_box::SpinBox` | A number field with an arrow up and one down, each in its own state, its keys, and a held arrow's repeat and the wheel where the theme says; typed text checked as KDE's Qt checks it (refused, unfinished or a number of the range), Escape passed on, the decimal and group separators the application's (`decimal_separator`, `group_separator`; `.` and `,` where unset; a digit, a sign, `e` or `E`, and white space as the decimal one, refused and reported by `SpinBox::fault`; white space such as U+00A0 taken as the group one) (egui's `DragValue` is a number dragged in a button, without arrows) |
 | `tab::label_on_row`, `tab::least_width`, `tab::label` | A tab's label with its baseline on the pixel row the theme states, the font's ascent and descent centred in the tab (egui centres the text line); a text-only tab's least width, its label's natural width as Qt sizes it in the tab's padding, at least the tab's least width (egui's `Button` reads no least width from the style), and its label at that natural width (egui lays some texts a fraction of a pixel wider) |
 | `date_picker::DatePickerButton` | A date on a button that opens the theme's calendar, with KDE's keys, a button to today, a field for a typed date and the year's weeks, every name of it the application's to translate (egui has no date picker; egui_extras' writes its sizes, its names and the mark on today in itself) |
@@ -337,11 +337,14 @@ measured. Rows the application reorders, by a sort or a move, are told with
 `Table::rows_reordered`: the current item moves with its row, nothing is
 chosen, and nothing scrolls (K289). Rows replaced (`Table::rows_key`) leave
 none current. A press on a
-row scrolls nothing; one double-click interval (`timings.double_click_ms`)
-after it the view scrolls the least that shows the item current then whole
-(K303, K348); any key the view receives or a scroll of the view in between
-ends that wait with no scroll, the focus leaving and rows inserted or removed
-do not (K362, K363; the Limits below). The `table` module's documentation (`Rows::row`) states each
+row scrolls nothing; the double-click interval (`timings.double_click_ms`)
+and 100 ms after it the view scrolls the least that shows the item current
+then whole (K303, K348, KQ-6.4); any key the view receives, a scroll of the
+view or a double click in between ends that wait with no scroll, the focus
+leaving and rows inserted or removed do not (K362, K363, KQ-1.2; the Limits
+below). A double click's second press is one on the same row less than the
+interval after the first and within 5 points of it; it leaves the current item
+where it is, where a key moved it since the first too (KQ-6.1 to KQ-6.6). The `table` module's documentation (`Rows::row`) states each
 rule and what was not measured.
 
 In a disabled `Ui` every part is asked with `DISABLED`, the grid's lines drawn
@@ -411,9 +414,10 @@ egui_extras' own `TableBuilder::striped`.
   they are laid through `Look::each_col`.
 - A disabled row of a table that senses clicks is still a stop of the Tab key:
   egui_extras gives the cells of all rows one `Sense`.
-- A press on a row of a list or a table scrolls nothing; one double-click
-  interval (`timings.double_click_ms`) after the press the view scrolls the
-  least that shows the current item whole, as KDE's views do (K348, K303): so a
+- A press on a row of a list, a table or a side bar scrolls nothing; the
+  double-click interval (`timings.double_click_ms`) and 100 ms after the press
+  (KQ-6.4) the view scrolls the least that shows the current item whole, as
+  KDE's views do (K348, K303): so a
   pressed part-shown row is shown whole then, and a sort, a move or an insert
   made before that moment is followed by the scroll to the item's new place,
   also one wholly out of view. Measured (K362, K363): the interval counts
@@ -430,9 +434,11 @@ egui_extras' own `TableBuilder::striped`.
   second, and may animate a scroll) until the view stands still or the user
   scrolls it again by the wheel, a press or a drag; an application's scroll in
   that time is not told apart from it. Not measured:
-  a side bar's rows (they start no wait), other intervals than 400 ms,
-  the 57 to 147 ms the scroll came after the interval in the offscreen run; a
-  scroll put back within one egui pass is not seen. A key ends it as it goes
+  other intervals than 250, 400 and 900 ms (KQ-6.4: Qt's coarse timer, 5 %
+  either way, which egui's exact end does not copy), a double click's reach on
+  a slant (only moves across were measured; egui's
+  takes it as a straight line); a scroll put back within one egui pass is not
+  seen. A key ends it as it goes
   down; its release ends nothing (KG-4: Ctrl, Shift or a letter let go 120 to
   305 ms after the press, the scroll still came), a modifier let go while
   another stays held neither. A theme that states no interval: no wait, and a

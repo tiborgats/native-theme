@@ -11,7 +11,7 @@ use native_theme_egui::{Note, Role, ThemeAtlas, focus_by_key, padding_of, regist
 
 use crate::highlight::Highlight;
 use crate::indicator::item_focus_shapes;
-use crate::{reads, scope, text};
+use crate::{reads, scope, text, views};
 
 /// Every state a side bar's item is asked for ([`row_state`]), for [`noted`]: at rest, under the
 /// pointer, pressed or both; selected or not, in a side bar with the focus or without it, the
@@ -231,7 +231,36 @@ impl<'a> Sidebar<'a> {
             .data(|d| d.get_temp::<Option<usize>>(deselected_id))
             .flatten()
             .filter(|&at| Some(at) == chosen);
-        let keys = walk(ui, id, &selected, current);
+        // a press on an item scrolls nothing; one double-click interval after it
+        // (`timings.double_click_ms`, counted from the press, each press on an item starting it
+        // anew) the side bar scrolls the least that shows the item current then whole, as a
+        // list's does, KDE's page list too (kde-more.md K303, K348; KQ-1.3); a double click's
+        // second press, a key the side bar receives or a scroll that moves it ends the wait with
+        // no scroll (K362, K363; KQ-1.2)
+        let wait_id = id.with("wait");
+        let mut wait: Wait = ui.data(|d| d.get_temp(wait_id)).unwrap_or_default();
+        let interval = r
+            .and_then(|r| r.timings.double_click_ms)
+            .map(|ms| std::time::Duration::from_millis(ms.into()).as_secs_f64());
+        let now = ui.input(|i| i.time);
+        let keyed = ui.memory(|m| m.has_focus(id))
+            && ui.input(|i| {
+                i.events
+                    .iter()
+                    .any(|e| matches!(e, egui::Event::Key { pressed: true, .. }))
+            });
+        if keyed {
+            wait.end = None;
+        }
+        let waited = wait.end.is_some_and(|end| now >= end);
+        if waited {
+            wait.end = None;
+        }
+        let page_id = id.with("page");
+        let page = ui
+            .data(|d| d.get_temp::<usize>(page_id))
+            .unwrap_or_default();
+        let keys = walk(ui, id, &selected, (current, page));
         let mut moved = keys.chosen;
         // shown selected: the application's selected item, unless the user deselected it
         let shown_selected = current.is_some() && current == chosen && deselected.is_none();
@@ -260,27 +289,29 @@ impl<'a> Sidebar<'a> {
         for (at, item) in items.enumerate() {
             item.selected &= deselected != Some(at);
         }
+        let shown = moved.or(current.filter(|_| waited));
         let lengths = r.filter(|r| drawn(r)).map(Lengths::of);
-        let (rect, clicked) = match (atlas.as_ref(), r, lengths) {
+        let laid = match (atlas.as_ref(), r, lengths) {
             (Some(atlas), Some(r), Some(Ok(lengths))) => {
                 // its rows one under another, also in a row, in a vertical child
                 scope::open_in_line(ui, Role::Sidebar, true, |ui| {
                     let metrics = Metrics::of(ui, &lengths, r);
-                    let at = (moved, current);
+                    let at = (shown, current);
                     let laid = ui.vertical(|ui| bar.painted(ui, id, (atlas, r), &metrics, at));
                     (laid.inner, metrics.widest.get())
                 })
             }
             (_, Some(_), _) => scope::open_in_line(ui, Role::Sidebar, true, |ui| {
                 // egui's own rows, as wide as their contents
-                let (rect, clicked, widest) = ui.vertical(|ui| bar.stock(ui, moved)).inner;
-                ((rect, clicked), widest)
+                ui.vertical(|ui| bar.stock(ui, shown)).inner
             }),
-            (_, None, _) => {
-                let (rect, clicked, _) = bar.stock(ui, moved);
-                (rect, clicked)
-            }
+            (_, None, _) => bar.stock(ui, shown).0,
         };
+        let rect = laid.rect();
+        ui.data_mut(|d| d.insert_temp(page_id, laid.page(ui.clip_rect().height())));
+        wait.after(ui, (&laid, rect), interval);
+        ui.data_mut(|d| d.insert_temp(wait_id, wait));
+        let clicked = laid.clicked;
         let response = ui.interact(rect, id, egui::Sense::focusable_noninteractive());
         if clicked.is_some() {
             response.request_focus();
@@ -327,9 +358,8 @@ impl<'a> Sidebar<'a> {
         }
     }
 
-    /// The rows in the theme `r`, laid by `metrics`, the item a key `moved` to scrolled into
-    /// view, the `current` one ringed where it is not selected: their rectangle, and the item
-    /// clicked.
+    /// The rows in the theme `r`, laid by `metrics`, the item a key `moved` to or the wait's end
+    /// shows scrolled into view, the `current` one ringed where it is not selected.
     fn painted(
         self,
         ui: &mut egui::Ui,
@@ -337,7 +367,7 @@ impl<'a> Sidebar<'a> {
         (atlas, r): (&ThemeAtlas, &ResolvedTheme),
         metrics: &Metrics,
         (moved, current): (Option<usize>, Option<usize>),
-    ) -> (egui::Rect, Option<usize>) {
+    ) -> Laid {
         let focused = ui.ctx().input(|i| i.focused) && ui.ctx().memory(|m| m.has_focus(id));
         let view = View {
             focused,
@@ -346,42 +376,36 @@ impl<'a> Sidebar<'a> {
         let spacing = ui.spacing().item_spacing.y;
         let gap = metrics.gap;
         ui.spacing_mut().item_spacing.y = 0.0;
-        let mut all: Option<egui::Rect> = None;
-        let mut clicked = None;
+        let mut laid = Laid::default();
         let mut index: usize = 0;
         for (n, entry) in self.entries.into_iter().enumerate() {
             if n > 0 {
                 ui.add_space(gap);
             }
-            let rect = match entry {
-                Entry::Section(words) => metrics.section(ui, (atlas, r), &words),
+            match entry {
+                Entry::Section(words) => {
+                    let rect = metrics.section(ui, (atlas, r), &words);
+                    laid.add(rect);
+                }
                 Entry::Item(item) => {
                     let ring = current == Some(index);
                     let response = metrics.item(ui, (atlas, r), id.with(index), item, (view, ring));
-                    if response.clicked() {
-                        clicked = Some(index);
-                    }
-                    if moved == Some(index) {
-                        response.scroll_to_me(None);
-                    }
+                    laid.item(index, &response, moved);
                     index = index.saturating_add(1);
-                    response.rect
                 }
-            };
-            all = Some(all.map_or(rect, |all| all.union(rect)));
+            }
         }
         ui.spacing_mut().item_spacing.y = spacing;
-        let empty = egui::Rect::from_min_size(ui.cursor().min, egui::Vec2::ZERO);
-        (all.unwrap_or(empty), clicked)
+        laid.end(ui);
+        laid
     }
 
-    /// The rows as egui's own selectable `Button`s and its `Label` in the heading's place: their
-    /// rectangle, the item clicked, and the widest row's width with its text on one line (egui's
-    /// `Response::intrinsic_size`), which the room the rows were laid in does not change.
-    fn stock(self, ui: &mut egui::Ui, moved: Option<usize>) -> (egui::Rect, Option<usize>, f32) {
-        let mut clicked = None;
+    /// The rows as egui's own selectable `Button`s and its `Label` in the heading's place, the
+    /// item `moved` to scrolled into view, and the widest row's width with its text on one line
+    /// (egui's `Response::intrinsic_size`), which the room the rows were laid in does not change.
+    fn stock(self, ui: &mut egui::Ui, moved: Option<usize>) -> (Laid, f32) {
+        let mut laid = Laid::default();
         let mut index: usize = 0;
-        let mut all: Option<egui::Rect> = None;
         let mut widest: f32 = 0.0;
         let mut whole = |response: &egui::Response| {
             let width = response
@@ -390,11 +414,11 @@ impl<'a> Sidebar<'a> {
             widest = widest.max(width);
         };
         for entry in self.entries {
-            let rect = match entry {
+            match entry {
                 Entry::Section(words) => {
                     let response = ui.label(words);
                     whole(&response);
-                    response.rect
+                    laid.add(response.rect);
                 }
                 Entry::Item(item) => {
                     let mut atoms = egui::Atoms::new(item.text.clone());
@@ -406,20 +430,144 @@ impl<'a> Sidebar<'a> {
                     let response = ui.add(row.sense(egui::Sense::CLICK));
                     speak(&response, &item.text, item.selected);
                     whole(&response);
-                    if response.clicked() {
-                        clicked = Some(index);
-                    }
-                    if moved == Some(index) {
-                        response.scroll_to_me(None);
-                    }
+                    laid.item(index, &response, moved);
                     index = index.saturating_add(1);
-                    response.rect
                 }
-            };
-            all = Some(all.map_or(rect, |all| all.union(rect)));
+            }
         }
-        let empty = egui::Rect::from_min_size(ui.cursor().min, egui::Vec2::ZERO);
-        (all.unwrap_or(empty), clicked, widest)
+        laid.end(ui);
+        (laid, widest)
+    }
+}
+
+/// The wait a press on a side bar's item starts ([`Sidebar::show`]), kept from pass to pass.
+#[derive(Clone, Copy, Debug, Default)]
+struct Wait {
+    /// When it ends, in egui's time (`InputState::time`).
+    end: Option<f64>,
+    /// The last left press on an item that was not a double click's second.
+    last_press: Option<views::Press>,
+    /// How far the rows began above the top of the view they are shown in, the pass before.
+    scrolled: Option<f32>,
+}
+
+impl Wait {
+    /// After the rows `laid` at `rect`: a scroll of the rows ends the wait; a press of any
+    /// button on an item starts it anew, ending `interval` and 100 ms after the press
+    /// ([`views::reveal_at`]), but a double click's second ([`views::Press::second`], the
+    /// interval egui's own where the theme states none) ends it.
+    fn after(&mut self, ui: &egui::Ui, (laid, rect): (&Laid, egui::Rect), interval: Option<f64>) {
+        let scrolled = ui.clip_rect().top() - rect.top();
+        let moved = self
+            .scrolled
+            .is_some_and(|before| (before - scrolled).abs() > 0.0);
+        if moved {
+            self.end = None;
+        }
+        self.scrolled = Some(scrolled);
+        let (now, press, origin, left) = ui.input(|i| {
+            let pointer = &i.pointer;
+            (
+                i.time,
+                pointer.press_start_time().unwrap_or(i.time),
+                pointer.press_origin(),
+                pointer.button_pressed(egui::PointerButton::Primary),
+            )
+        });
+        if let Some(index) = laid.pressed {
+            let delay = ui.ctx().options(|o| o.input_options.max_double_click_delay);
+            let double = interval.unwrap_or(delay);
+            let first = origin.filter(|_| left);
+            let second = first.is_some_and(|at| {
+                self.last_press
+                    .is_some_and(|last| last.second(index, press, at, double))
+            });
+            if left {
+                self.last_press = first.filter(|_| !second).map(|at| views::Press {
+                    row: index,
+                    time: press,
+                    at,
+                });
+            }
+            self.end = interval
+                .filter(|_| !second)
+                .map(|interval| views::reveal_at(press, interval));
+        }
+        if let Some(end) = self.end {
+            ui.ctx()
+                .request_repaint_after_secs((end - now).max(0.0) as f32);
+        }
+    }
+}
+
+/// What a pass laid of a side bar's rows.
+#[derive(Debug, Default)]
+struct Laid {
+    /// The rows' rectangle, sections too.
+    rect: Option<egui::Rect>,
+    /// The item clicked.
+    clicked: Option<usize>,
+    /// The item a press of any button went down on in this pass.
+    pressed: Option<usize>,
+    /// Each item's rectangle, in their order.
+    items: Vec<egui::Rect>,
+}
+
+impl Laid {
+    /// A row at `rect`.
+    fn add(&mut self, rect: egui::Rect) {
+        self.rect = Some(self.rect.map_or(rect, |all| all.union(rect)));
+    }
+
+    /// The item `index`, answered by `response`, scrolled into view where it is the one `shown`.
+    fn item(&mut self, index: usize, response: &egui::Response, shown: Option<usize>) {
+        if response.clicked() {
+            self.clicked = Some(index);
+        }
+        let went_down = response.ctx.input(|i| i.pointer.any_pressed());
+        if went_down && response.is_pointer_button_down_on() {
+            self.pressed = Some(index);
+        }
+        if shown == Some(index) {
+            response.scroll_to_me(None);
+        }
+        self.items.push(response.rect);
+        self.add(response.rect);
+    }
+
+    /// No row laid: an empty rectangle at the cursor.
+    fn end(&mut self, ui: &egui::Ui) {
+        if self.rect.is_none() {
+            self.rect = Some(egui::Rect::from_min_size(ui.cursor().min, egui::Vec2::ZERO));
+        }
+    }
+
+    /// The rows' rectangle.
+    fn rect(&self) -> egui::Rect {
+        self.rect.unwrap_or(egui::Rect::NOTHING)
+    }
+
+    /// How many items a page moves over in a view `view` high, as KDE's page list: the items it
+    /// holds whole, a stride their first's height and the gap under it, less one (kde-more.md
+    /// K275 (3); KQ-1.6: 5 of rows 26 in 161, 1 of rows 60 in 161); none where it holds one
+    /// whole and a part of the next (KQ-6.7, KQ-6.8: nothing moves), one where it holds less
+    /// than one whole or exactly one (KQ-6.7, KQ-6.8); with one item, one.
+    fn page(&self, view: f32) -> usize {
+        match (self.items.first(), self.items.get(1)) {
+            (Some(a), Some(b)) if b.top() > a.top() => {
+                let stride = b.top() - a.top();
+                let gap = stride - a.height();
+                let whole = ((view + gap + egui::emath::GUI_ROUNDING) / stride).floor() as usize;
+                let part = view + gap - whole as f32 * stride > egui::emath::GUI_ROUNDING;
+                match whole {
+                    0 => 1,
+                    1 if part => 0,
+                    1 => 1,
+                    _ => whole - 1,
+                }
+            }
+            _ => self.items.len().max(1),
+        }
     }
 }
 
@@ -434,9 +582,15 @@ fn drawn(r: &ResolvedTheme) -> bool {
 /// moving from the `current` one: `None` where it has no focus or no such key was pressed, and
 /// for a key that cannot move, Up or Home on the first item, Down or End on the last, which
 /// changes nothing (kde-more.md K301: KDE's page list keeps such an item unselected after
-/// Ctrl+Space); and whether Ctrl+Space, Space and Enter were pressed. The keys are used, but
-/// Enter.
-fn walk(ui: &egui::Ui, id: egui::Id, selected: &[bool], current: Option<usize>) -> Keys {
+/// Ctrl+Space); Page Down and Page Up, with Ctrl too, `page` items further, as far as the last
+/// and the first (KQ-1.6); and whether Ctrl+Space, Space and Enter were pressed. The keys are
+/// used, but Enter.
+fn walk(
+    ui: &egui::Ui,
+    id: egui::Id,
+    selected: &[bool],
+    (current, page): (Option<usize>, usize),
+) -> Keys {
     let mut keys = Keys::default();
     if !ui.is_enabled() || !ui.memory(|m| m.has_focus(id)) || selected.is_empty() {
         return keys;
@@ -445,13 +599,29 @@ fn walk(ui: &egui::Ui, id: egui::Id, selected: &[bool], current: Option<usize>) 
     let mut at = current;
     // the index of the first item, no theme value: Up and Down go to it while none is selected
     let first = 0;
-    let (up, down) = match at {
-        Some(at) => (at.saturating_sub(1), at.saturating_add(1).min(last)),
-        None => (first, first),
+    let (up, down, page_up, page_down) = match at {
+        Some(at) => (
+            at.saturating_sub(1),
+            at.saturating_add(1).min(last),
+            at.saturating_sub(page),
+            at.saturating_add(page).min(last),
+        ),
+        None => (first, first, first, first),
     };
     let mut chosen = None;
     keys.ctrl_space = ui.input_mut(|i| i.consume_key(egui::Modifiers::CTRL, egui::Key::Space));
     ui.input_mut(|i| {
+        for (key, to) in [
+            (egui::Key::PageUp, page_up),
+            (egui::Key::PageDown, page_down),
+        ] {
+            let paged = i.consume_key(egui::Modifiers::NONE, key)
+                || i.consume_key(egui::Modifiers::CTRL, key);
+            if paged && at != Some(to) {
+                at = Some(to);
+                chosen = at;
+            }
+        }
         let mut pressed = |key| i.consume_key(egui::Modifiers::NONE, key);
         for (key, to) in [
             (egui::Key::ArrowUp, up),

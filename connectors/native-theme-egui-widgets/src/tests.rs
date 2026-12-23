@@ -2830,9 +2830,11 @@ fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
 /// (`menu::EGUI_SEPARATOR_SPACING`), egui's least width of a progress bar
 /// (`progress_bar::EGUI_PROGRESS_BAR_FLOOR`), the percent in a whole (`progress_bar::WHOLE`),
 /// the spin box's ten steps (`spin_box::PAGE`), the reach from zero from which it reads group
-/// separators (`spin_box::numbers::GROUPED_FROM`), and egui_extras' allowance for a column
-/// narrower than its cells used (`table::resize::MAX_SHRINKAGE_PER_FRAME`).
-const NAMED_LITERALS: [(&str, &str, &str); 13] = [
+/// separators (`spin_box::numbers::GROUPED_FROM`), egui_extras' allowance for a column
+/// narrower than its cells used (`table::resize::MAX_SHRINKAGE_PER_FRAME`), and the wait's
+/// time after the double-click interval and a double click's reach that probe Q6 read
+/// (`views`).
+const NAMED_LITERALS: [(&str, &str, &str); 15] = [
     ("combo_box.rs", "EMPTY_TEXT: f32", "7.0"),
     ("date_picker.rs", "GROUP_GAP: f32", "6.0"),
     ("date_picker.rs", "MONTHS: usize", "12"),
@@ -2846,6 +2848,8 @@ const NAMED_LITERALS: [(&str, &str, &str); 13] = [
     ("spin_box.rs", "PAGE: f64", "10.0"),
     ("spin_box/numbers.rs", "GROUPED_FROM: f64", "1000.0"),
     ("table/resize.rs", "MAX_SHRINKAGE_PER_FRAME: f32", "8.0"),
+    ("views.rs", "DOUBLE_CLICK_DISTANCE: f32", "5.0"),
+    ("views.rs", "REVEAL_AFTER_INTERVAL: f64", "0.1"),
 ];
 
 // ---- T7: the Tier P promotions are still justified --------------------------------------------

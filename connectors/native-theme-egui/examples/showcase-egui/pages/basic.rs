@@ -70,6 +70,13 @@ pub(crate) const LIST_ROWS: usize = 8;
 pub(crate) const LIST_VISIBLE: usize = 3;
 /// The list's disabled row, its third (`basic.list.row_3`), as in the gpui and iced showcases.
 pub(crate) const LIST_DISABLED: usize = 2;
+/// How long after the double-click interval KDE's views end the wait a press on a row begins,
+/// in seconds (probe Q6, KQ-6.4: 333 to 371 ms after the press at an interval of 250, 475 to
+/// 527 at 400, 950 to 1052 at 900), and how far from a double click's first press its second
+/// may be, in points (KQ-6.6: 5 pixels a double click, 6 two clicks, read at scale 1), as the
+/// widgets crate's table.
+const REVEAL_AFTER_INTERVAL: f64 = 0.1;
+const DOUBLE_CLICK_DISTANCE: f32 = 5.0;
 
 /// The text area's text, three lines.
 pub(crate) const AREA_TEXT: &str = "Line one\nLine two\nLine three";
@@ -2315,23 +2322,25 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
             });
         }
     }
-    // a press on a row scrolls nothing; one double-click interval after it
-    // (`timings.double_click_ms`, counted from the press, each press on a row starting it anew)
-    // the list scrolls the least that shows the row current then whole, as KDE's views do
-    // (kde-more.md K303, K348); none where the theme states no interval
+    // a press on a row scrolls nothing; the double-click interval and 100 ms after it
+    // (`timings.double_click_ms`, counted from the press, each press on a row starting it anew;
+    // KQ-6.4) the list scrolls the least that shows the row current then whole, as KDE's views
+    // do (kde-more.md K303, K348); none where the theme states no interval
     let interval = r
         .and_then(|r| r.timings.double_click_ms)
         .map(|ms| std::time::Duration::from_millis(ms.into()).as_secs_f64());
-    let (now, went_down, press_time) = ui.input(|i| {
+    let (now, went_down, press_time, press_at) = ui.input(|i| {
         let pointer = &i.pointer;
         (
             i.time,
             pointer.any_pressed(),
             pointer.press_start_time().unwrap_or(i.time),
+            pointer.press_origin(),
         )
     });
     // a double click's second press is a left press on the same row less than the theme's
-    // interval after the last (egui's own where it states none), as the table's
+    // interval after the last (egui's own where it states none) and within 5 points of it, as
+    // the table's
     let left_down = ui.input(|i| i.pointer.button_pressed(egui::PointerButton::Primary));
     let double_click =
         interval.unwrap_or_else(|| ui.ctx().options(|o| o.input_options.max_double_click_delay));
@@ -2448,22 +2457,39 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                                     || row.secondary_clicked()
                                     || row.middle_clicked();
                                 if row.is_pointer_button_down_on() {
-                                    state.basic_list_current = Some(i);
-                                    let mut second = false;
-                                    if left_down {
-                                        second =
-                                            state.basic_list_last_press.is_some_and(|(row, at)| {
-                                                row == i && now - at < double_click
+                                    // a double click's second press: on the same row, less
+                                    // than the interval after the first and within 5 points
+                                    // of it (KQ-6.1, KQ-6.3, KQ-6.6)
+                                    if went_down {
+                                        let second = left_down
+                                            && press_at.is_some_and(|at| {
+                                                state.basic_list_last_press.is_some_and(
+                                                    |(row, then, first)| {
+                                                        row == i
+                                                            && press_time - then < double_click
+                                                            && at.distance(first)
+                                                                <= DOUBLE_CLICK_DISTANCE
+                                                    },
+                                                )
                                             });
                                         state.basic_list_second = second;
-                                        state.basic_list_last_press = (!second).then_some((i, now));
+                                        if left_down {
+                                            state.basic_list_last_press = press_at
+                                                .filter(|_| !second)
+                                                .map(|at| (i, press_time, at));
+                                        }
+                                        // the wait ends interval + 100 ms after the press
+                                        // (KQ-6.4); a double click's second press ends it
+                                        // with no scroll (KQ-1.2, KQ-6.2)
+                                        state.basic_list_wait =
+                                            interval.filter(|_| !second).map(|interval| {
+                                                press_time + interval + REVEAL_AFTER_INTERVAL
+                                            });
                                     }
-                                    // a double click's second press ends the wait with no
-                                    // scroll (KQ-1.2)
-                                    if went_down {
-                                        state.basic_list_wait = interval
-                                            .filter(|_| !second)
-                                            .map(|interval| press_time + interval);
+                                    // the second press leaves the current row where it is,
+                                    // where a key moved it since the first too (KQ-6.5)
+                                    if !state.basic_list_second {
+                                        state.basic_list_current = Some(i);
                                     }
                                 }
                                 if waited && state.basic_list_current == Some(i) {

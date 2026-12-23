@@ -9672,60 +9672,68 @@ fn a_page_of_the_basic_list_from_a_view_scrolled_part_of_a_row() -> Result<(), S
     Ok(())
 }
 
-/// Probe Q1 (KQ-1.2): under kde-breeze a double click on a row of the Basic list the view shows
-/// in part ends the wait its first press began with no scroll.
+/// Probes Q1 and Q6 (KQ-1.2, KQ-6.6): under kde-breeze a double click on a row of the Basic
+/// list the view shows in part, its second press 5 points right of the first, ends the wait its
+/// first press began with no scroll; a second press 6 points off is no double click and starts
+/// the wait anew, whose end shows the row whole.
 #[test]
 fn a_double_click_on_the_basic_list_ends_the_wait_with_no_scroll() -> Result<(), String> {
-    let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
-    let first =
-        |harness: &Harness<'static, App>| harness.state().registry.places()["basic.list.row_1"];
-    let start = first(&harness);
-    let row = start.height();
-    harness.hover_at(start.center());
-    harness.step();
-    wheel(&mut harness, egui::vec2(0.0, -0.5 * row));
-    harness.run_steps(30);
-    let top = first(&harness).top();
-    let at = egui::pos2(start.center().x, start.top() + 2.75 * row);
-    harness.hover_at(at);
-    harness.step();
-    // two presses 0.1 s apart, each released 0.05 s after it, in egui's input time
-    let pressed = harness.ctx.input(|i| i.time) + 0.05;
-    for (pressed_now, time) in [
-        (true, pressed),
-        (false, pressed + 0.05),
-        (true, pressed + 0.1),
-        (false, pressed + 0.15),
-    ] {
-        harness.event(egui::Event::PointerButton {
-            pos: at,
-            button: egui::PointerButton::Primary,
-            pressed: pressed_now,
-            modifiers: egui::Modifiers::NONE,
-        });
-        harness.input_mut().time = Some(time);
+    for (off, double) in [(5.0, true), (6.0, false)] {
+        let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
+        let first =
+            |harness: &Harness<'static, App>| harness.state().registry.places()["basic.list.row_1"];
+        let start = first(&harness);
+        let row = start.height();
+        harness.hover_at(start.center());
         harness.step();
+        wheel(&mut harness, egui::vec2(0.0, -0.5 * row));
+        harness.run_steps(30);
+        let top = first(&harness).top();
+        let at = egui::pos2(start.center().x, start.top() + 2.75 * row);
+        let second = at + egui::vec2(off, 0.0);
+        harness.hover_at(at);
+        harness.step();
+        // two presses 0.1 s apart, each released 0.05 s after it, in egui's input time
+        let pressed = harness.ctx.input(|i| i.time) + 0.05;
+        for (pos, pressed_now, time) in [
+            (at, true, pressed),
+            (at, false, pressed + 0.05),
+            (second, true, pressed + 0.1),
+            (second, false, pressed + 0.15),
+        ] {
+            harness.event(egui::Event::PointerMoved(pos));
+            harness.event(egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed: pressed_now,
+                modifiers: egui::Modifiers::NONE,
+            });
+            harness.input_mut().time = Some(time);
+            harness.step();
+        }
+        assert_eq!(
+            harness.state().demo_state.basic_list,
+            Some(3),
+            "{off} points off: the clicks choose the fourth row"
+        );
+        harness.input_mut().time = None;
+        harness.run_steps(60);
+        let now = first(&harness).top();
+        let want = if double { top } else { start.top() - row };
+        assert!(
+            (now - want).abs() < 0.5,
+            "{off} points off: the first row at {now}, not {want}: no scroll after a double \
+             click, the fourth row's bottom at the view's after two clicks"
+        );
     }
-    assert_eq!(
-        harness.state().demo_state.basic_list,
-        Some(3),
-        "the double click chooses the fourth row"
-    );
-    harness.input_mut().time = None;
-    harness.run_steps(30);
-    let now = first(&harness).top();
-    assert!(
-        (now - top).abs() < 0.5,
-        "the first row at {now}, not {top}: no scroll after a double click"
-    );
     Ok(())
 }
 
 /// The design ruling on probes P1 to P8, R1 (kde-more.md K303, K348): a press on a
-/// row of the Basic list the view shows in part scrolls nothing; one double-click interval
-/// (kde-breeze's `timings.double_click_ms`, 400, K83) after the press the list scrolls the least
-/// that shows it whole, its bottom at the view's; under windows-11, which states no interval, a
-/// press scrolls nothing.
+/// row of the Basic list the view shows in part scrolls nothing; the double-click interval
+/// (kde-breeze's `timings.double_click_ms`, 400, K83) and 100 ms after the press (KQ-6.4) the
+/// list scrolls the least that shows it whole, its bottom at the view's; under windows-11, which
+/// states no interval, a press scrolls nothing.
 #[test]
 fn a_press_on_the_basic_list_shows_its_row_whole_one_double_click_interval_later()
 -> Result<(), String> {
@@ -9761,7 +9769,7 @@ fn a_press_on_the_basic_list_shows_its_row_whole_one_double_click_interval_later
         harness.hover_at(at);
         harness.step();
         // the press 0.05 s on, the release 0.05 s after it, a pass 0.05 s short of the
-        // interval's end, in egui's input time (`RawInput::time`)
+        // wait's end, in egui's input time (`RawInput::time`)
         let pressed = harness.ctx.input(|i| i.time) + 0.05;
         for (pressed_now, time) in [(true, pressed), (false, pressed + 0.05)] {
             harness.event(egui::Event::PointerButton {
@@ -9778,11 +9786,11 @@ fn a_press_on_the_basic_list_shows_its_row_whole_one_double_click_interval_later
             Some(3),
             "{preset}: the click chooses the fourth row"
         );
-        harness.input_mut().time = Some(pressed + 0.35);
+        harness.input_mut().time = Some(pressed + 0.45);
         harness.step();
         assert!(
             (first(&harness).top() - top).abs() < 0.5,
-            "{preset}: no scroll before the interval's end"
+            "{preset}: no scroll before the wait's end"
         );
         // the harness's own steps again (`RawInput::time` none: egui adds `predicted_dt`)
         harness.input_mut().time = None;

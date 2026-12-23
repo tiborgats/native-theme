@@ -5312,23 +5312,29 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `from_right_to_left_columns_sized_after_the_first_pass_keep_the_right_edge`,
       `a_table_told_of_a_scroll_area_it_is_not_in_scrolls_none`; release in the sorting: -. `[toolkit]`: class
       U with no release, what was tried and what stopped it being the row's own (the rationale's C13).
-- [ ] [measure 0.8.3] (limits, 2026-12-23: A press on a row scrolls the current item whole one double-click
-      interval later) egui-widgets README, Limits; showcase-egui, the Basic list: A press on a row scrolls
-      the current item whole one double-click interval later, by a rule partly not measured. Measured by
+- [ ] [measure 0.8.3] (limits, 2026-12-23: A press on a row scrolls the current item whole the double-click
+      interval and 100 ms later) egui-widgets README, Limits; showcase-egui, the Basic list;
+      `sidebar::Sidebar`: A press on a row scrolls the current item whole the double-click interval and
+      100 ms later, by a rule partly not measured. Measured by
       probes P1b and P17 (K362, K363) and built: counted from the press; a press of any button on a row
       starting it, with Ctrl or Shift too, on the current row too, a second press anew, one on a disabled
       row, under the rows or on no row not; any key the view receives while it holds the focus (one that
       changes nothing too) or any scroll of the view that moves it ending it with no scroll at its end; the
       focus leaving, a press on the scroll bar's handle that moves nothing and rows inserted or removed not.
-      A key ends it as it goes down, its release does not (KG-4.1, probe G4). Not measured: a side bar's
-      rows (no wait); other intervals than 400 ms; the 57 to 147 ms the scroll came after the interval
-      offscreen. Crate: egui-widgets, egui; size S; checked: K303, K348, K362, K363, KG-4.1; the tests
+      A key ends it as it goes down, its release does not (KG-4.1, probe G4). Measured by probes Q1 and
+      Q6 and built: the wait ends the interval and 100 ms after the press (KQ-6.4), a side bar's too as
+      KDE's page list (KQ-1.3); a double click, its second press on the same row less than the interval
+      after the first and within 5 points of it, ends it with no scroll and leaves the current item where
+      it is (KQ-1.2, KQ-6.1 to KQ-6.6). Not measured: a double click's reach on a slant (only moves
+      across); Qt's coarse timer's 5 % either way, not copied. Crate: egui-widgets, egui; size S; checked:
+      K303, K348, K362, K363, KG-4.1, KQ-1.2, KQ-1.3, KQ-6.1 to KQ-6.6; the tests
       `a_press_shows_its_row_whole_one_double_click_interval_later`,
       `a_key_during_the_wait_ends_it_with_no_scroll`, `a_scroll_during_the_wait_ends_it_with_no_scroll`,
       `any_key_ends_the_wait_and_the_focus_leaving_does_not`, `a_right_press_starts_the_wait`,
       `a_press_on_the_basic_list_shows_its_row_whole_one_double_click_interval_later`,
-      `a_wheel_or_a_key_during_the_basic_lists_wait_ends_it`. Sources to read: a probe of the three not
-      measured; release in the sorting: 0.8.3.
+      `a_wheel_or_a_key_during_the_basic_lists_wait_ends_it`, `a_double_click_ends_the_wait_with_no_scroll`,
+      `a_press_on_a_sidebar_item_shows_it_whole_after_the_wait`. Sources to read: a probe of a double
+      click's second press moved on a slant; release in the sorting: 0.8.3.
 - [ ] [toolkit] (limits, 2026-12-23: An application's scroll of the body while a scroll from before the press
       still moves it ends no wait) egui-widgets README, Limits; showcase-egui, the Basic list: KDE's view ends
       the wait at any scroll that moves it, the application's too (K362); the list and the table end it at none

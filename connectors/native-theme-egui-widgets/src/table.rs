@@ -31,7 +31,7 @@ use native_theme_egui::{
 };
 
 use crate::indicator::{Outline, inset, item_focus_shapes, under_line, under_side_line};
-use crate::{layers, marks, motion, reads, scope, text};
+use crate::{layers, marks, motion, reads, scope, text, views};
 
 /// A column's sort, which a sorted title shows ([`Look::title`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -438,11 +438,12 @@ struct Cursor {
     coasting: bool,
     /// The modifiers held as the pass ended ([`key_went_down`]).
     modifiers: egui::Modifiers,
-    /// The row and the time of the last left press on a row that was not a double click's
-    /// second: a left press on the same row within the double-click interval is one.
-    last_press: Option<(usize, f64)>,
-    /// Whether the last press on a row was a double click's second, which ends the wait with no
-    /// scroll (KQ-1.2).
+    /// The last left press on a row that was not a double click's second
+    /// ([`views::Press::second`]).
+    last_press: Option<views::Press>,
+    /// Whether the last left press on a row was a double click's second, which ends the wait
+    /// with no scroll (KQ-1.2) and leaves the current item where it is (KQ-6.5), kept until the
+    /// next press.
     second: bool,
     /// The row a left press without Ctrl or Shift on a row the application showed selected leaves to
     /// its release ([`Look::chosen_by_release`]).
@@ -1264,6 +1265,7 @@ fn show_themed<R>(
                 follow: cursor.follow,
                 wait,
                 last_press: cursor.last_press,
+                second: cursor.second,
                 release: cursor.release,
                 ..Cursor::default()
             }),
@@ -3632,23 +3634,40 @@ impl Rows<'_> {
     /// row not selected; a left press, but one without Ctrl or Shift on a selected row, which
     /// keeps the selection and leaves the row to its release ([`Look::chosen_by_release`]), and
     /// the second press of a double click, a left press on the same row less than the
-    /// double-click interval after the last (the theme's `timings.double_click_ms`, egui's own
-    /// where it states none; KH-3.1: presses 400 ms apart are two clicks), which changes nothing
-    /// more. Keeps the left press for the next.
+    /// double-click interval after the last and within 5 points of it (the theme's
+    /// `timings.double_click_ms`, egui's own where it states none; KH-3.1, KQ-6.1, KQ-6.3,
+    /// KQ-6.6: [`views::Press::second`]), which changes nothing more. Keeps the left press for
+    /// the next.
     fn pressed(&self, index: usize, button: egui::PointerButton, selected: bool) -> bool {
         use egui::PointerButton::{Middle, Primary, Secondary};
         if button != Primary {
+            let mut cursor = self.look.cursor.get();
+            cursor.second = false;
+            self.look.cursor.set(cursor);
             return !selected && matches!(button, Secondary | Middle);
         }
         let ctx = self.painter.ctx();
-        let (time, modifiers) = ctx.input(|i| (i.time, i.modifiers));
+        let (time, at, modifiers) = ctx.input(|i| {
+            let pointer = &i.pointer;
+            (
+                pointer.press_start_time().unwrap_or(i.time),
+                pointer.press_origin().or(pointer.interact_pos()),
+                i.modifiers,
+            )
+        });
         let delay = ctx.options(|o| o.input_options.max_double_click_delay);
         let interval = self.look.double_click.unwrap_or(delay);
         let mut cursor = self.look.cursor.get();
-        let second = cursor
-            .last_press
-            .is_some_and(|(row, at)| row == index && time - at < interval);
-        cursor.last_press = (!second).then_some((index, time));
+        let second = at.is_some_and(|at| {
+            cursor
+                .last_press
+                .is_some_and(|last| last.second(index, time, at, interval))
+        });
+        cursor.last_press = at.filter(|_| !second).map(|at| views::Press {
+            row: index,
+            time,
+            at,
+        });
         cursor.second = second;
         let to_release = selected && !modifiers.ctrl && !modifiers.shift && !second;
         cursor.release = to_release.then_some(index);
@@ -3720,13 +3739,16 @@ impl Rows<'_> {
                 .enumerate()
                 .min_by(|(_, (_, a)), (_, (_, b))| off(a).total_cmp(&off(b)))
                 .map(|(place, _)| place);
-            if let Some(place) = place {
+            // a double click's second press leaves the current item where it is, where a key
+            // moved it off the row since the first too (KQ-6.5)
+            if let Some(place) = place.filter(|_| !cursor.second) {
                 cursor.current = Some((index, column(place)));
                 cursor.chosen = None;
                 cursor.follow = false;
             }
-            // the press, in the pass it went down in, starts the wait anew ([`Cursor::wait`]); a
-            // double click's second ends it with no scroll (KQ-1.2)
+            // the press, in the pass it went down in, starts the wait anew ([`Cursor::wait`]),
+            // interval + 100 ms long (KQ-6.4); a double click's second ends it with no scroll
+            // (KQ-1.2, KQ-6.2)
             let (went_down, at) = ctx.input(|i| {
                 let pointer = &i.pointer;
                 (
@@ -3739,7 +3761,7 @@ impl Rows<'_> {
                     .look
                     .double_click
                     .filter(|_| !cursor.second)
-                    .map(|interval| at + interval);
+                    .map(|interval| views::reveal_at(at, interval));
             }
             self.look.row_pressed.set(true);
         }

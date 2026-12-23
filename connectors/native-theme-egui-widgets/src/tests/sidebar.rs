@@ -1045,6 +1045,206 @@ fn a_click_on_the_deselected_item_selects_it_again() -> TestResult {
     Ok(())
 }
 
+/// One pass of a side bar of `count` items named by their number, `selected` the selected one,
+/// in a scroll area `view` high: the side bar's answer, the items' rectangles and the scroll
+/// area's view.
+fn long_bar(
+    ctx: &egui::Context,
+    input: egui::RawInput,
+    (count, selected): (usize, Option<usize>),
+    view: f32,
+) -> (SidebarResponse, Vec<egui::Rect>, egui::Rect) {
+    let mut got = None;
+    let _ = pass(ctx, input, |ui| {
+        ui.set_max_width(200.0);
+        let area = egui::ScrollArea::vertical()
+            .max_height(view)
+            .min_scrolled_height(view)
+            .auto_shrink(false)
+            .show(ui, |ui| {
+                let mut side = Sidebar::new("pages");
+                for i in 0..count {
+                    side =
+                        side.item(SidebarItem::new(format!("{i}")).selected(selected == Some(i)));
+                }
+                let shown = side.show(ui);
+                let id = ui.make_persistent_id(egui::IdSalt::new("pages"));
+                let rows: Vec<egui::Rect> = (0..count)
+                    .filter_map(|i| ui.ctx().read_response(id.with(i)).map(|r| r.rect))
+                    .collect();
+                (shown, rows)
+            });
+        let (shown, rows) = area.inner;
+        got = Some((shown, rows, area.inner_rect));
+    });
+    got.unwrap()
+}
+
+/// A pass in which `key` is pressed with `modifiers`.
+fn chord(key: egui::Key, modifiers: egui::Modifiers) -> egui::RawInput {
+    let mut input = pressed(key);
+    for event in &mut input.events {
+        if let egui::Event::Key {
+            modifiers: held, ..
+        } = event
+        {
+            *held = modifiers;
+        }
+    }
+    input
+}
+
+/// Probe Q1 (KQ-1.6): the side bar takes Page Down and Page Up, with Ctrl too, and moves its
+/// current item by the items its view holds whole less one, choosing the item reached, the
+/// focus kept: in a view of 6.2 items' strides by 5 (KDE's flat page list, rows 26 in 161:
+/// 0 to 5, 10, 11 and back 6, 1, 0), in one of 2.68 by 1 (its list face, rows 60 in 161: 0 to
+/// 1, 2, 3 and back); probe Q6 (KQ-6.7, KQ-6.8): in a view of one item and a part of the next
+/// (1.5 strides) nothing moves, in one of less than one item (0.85) or of exactly one, its
+/// height, by one, in one of two items and a part (2.3) by one.
+#[test]
+fn the_sidebar_pages_by_its_whole_items_less_one() -> TestResult {
+    use egui::Key::{PageDown, PageUp};
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let (_, rows, _) = long_bar(&ctx, idle(), (12, Some(0)), 1000.0);
+    let stride = rows[1].top() - rows[0].top();
+    let height = rows[0].height();
+    let (none, ctrl) = (egui::Modifiers::NONE, egui::Modifiers::CTRL);
+    for (view, steps) in [
+        (
+            6.2 * stride,
+            vec![
+                (PageDown, none, Some(5)),
+                (PageDown, ctrl, Some(10)),
+                (PageDown, none, Some(11)),
+                (PageUp, none, Some(6)),
+                (PageUp, ctrl, Some(1)),
+                (PageUp, none, Some(0)),
+            ],
+        ),
+        (
+            2.68 * stride,
+            vec![
+                (PageDown, none, Some(1)),
+                (PageDown, none, Some(2)),
+                (PageDown, ctrl, Some(3)),
+                (PageUp, none, Some(2)),
+            ],
+        ),
+        (
+            2.3 * stride,
+            vec![(PageDown, none, Some(1)), (PageUp, ctrl, Some(0))],
+        ),
+        (
+            1.5 * stride,
+            vec![(PageDown, none, None), (PageDown, ctrl, None)],
+        ),
+        (
+            0.85 * stride,
+            vec![(PageDown, none, Some(1)), (PageDown, ctrl, Some(2))],
+        ),
+        (
+            height,
+            vec![(PageDown, none, Some(1)), (PageUp, none, Some(0))],
+        ),
+    ] {
+        let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+        let strides = view / stride;
+        let _ = long_bar(&ctx, idle(), (12, Some(0)), view);
+        let _ = long_bar(&ctx, tab(), (12, Some(0)), view);
+        let _ = long_bar(&ctx, idle(), (12, Some(0)), view);
+        let mut selected = 0;
+        for (key, held, want) in steps {
+            let (shown, _, _) = long_bar(&ctx, chord(key, held), (12, Some(selected)), view);
+            assert_eq!(
+                shown.chosen, want,
+                "{strides} strides: {key:?} from {selected}"
+            );
+            assert!(
+                shown.response.has_focus(),
+                "{strides}: {key:?} keeps the focus"
+            );
+            selected = want.unwrap_or(selected);
+            for _ in 0..30 {
+                let _ = long_bar(&ctx, idle(), (12, Some(selected)), view);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Probes Q1 and Q6 (KQ-1.3, KQ-6.4): a press on an item the side bar's view shows in part
+/// scrolls nothing; the double-click interval and 100 ms after the press (kde-breeze's
+/// `timings.double_click_ms`, 400: 500 ms) the view scrolls the least that shows it whole, as
+/// KDE's page list does; a double click, its second press 5 points from the first, ends the
+/// wait with no scroll (KQ-1.2, KQ-6.6), and so does a key; a second press 6 points off is no
+/// double click and starts the wait anew from itself.
+#[test]
+fn a_press_on_a_sidebar_item_shows_it_whole_after_the_wait() -> TestResult {
+    for (end, whole_after) in [
+        ("none", true),
+        ("double", false),
+        ("key", false),
+        ("far", true),
+    ] {
+        let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+        let (_, rows, _) = long_bar(&ctx, at(0.0), (12, Some(0)), 1000.0);
+        let stride = rows[1].top() - rows[0].top();
+        let view = 3.5 * stride;
+        let time = std::cell::Cell::new(0.0);
+        let selected = std::cell::Cell::new(Some(0));
+        let run = |input: egui::RawInput| {
+            time.set(time.get() + 1.0 / 30.0);
+            let mut input = input;
+            input.time = Some(time.get());
+            let (shown, rows, area) = long_bar(&ctx, input, (12, selected.get()), view);
+            if shown.chosen.is_some() {
+                selected.set(shown.chosen);
+            }
+            (rows, area)
+        };
+        let _ = run(idle());
+        let (rows, area) = run(idle());
+        // the fourth item, shown in its top half
+        let part = rows[3];
+        assert!(part.bottom() > area.bottom() && part.top() < area.bottom());
+        let point = egui::pos2(part.center().x, 0.5 * (part.top() + area.bottom()));
+        let _ = run(pointer(point, true));
+        let mut pressed_at = time.get();
+        let _ = run(pointer(point, false));
+        match end {
+            "double" | "far" => {
+                let off = if end == "far" { 6.0 } else { 5.0 };
+                let second = point + egui::vec2(off, 0.0);
+                let _ = run(pointer(second, true));
+                if end == "far" {
+                    pressed_at = time.get();
+                }
+                let _ = run(pointer(second, false));
+            }
+            "key" => {
+                let _ = run(pressed(egui::Key::Space));
+            }
+            _ => {}
+        }
+        assert_eq!(selected.get(), Some(3), "{end}: the fourth item chosen");
+        while time.get() + 1.0 / 30.0 < pressed_at + 0.5 {
+            let (rows, _) = run(idle());
+            assert!(
+                (rows[3].top() - part.top()).abs() < 0.01,
+                "{end}: no scroll before the wait's end"
+            );
+        }
+        let mut last = (Vec::new(), area);
+        for _ in 0..30 {
+            last = run(idle());
+        }
+        let (rows, area) = last;
+        let whole = rows[3].bottom() <= area.bottom() + 0.5;
+        assert_eq!(whole, whole_after, "{end}: the fourth item whole: {whole}");
+    }
+    Ok(())
+}
+
 /// kde-more.md K301: in KDE's page list an item Ctrl+Space deselected stays current and
 /// unselected after a key that cannot move, Up, Home or PageUp on the first item, Down or End on
 /// the last, each pressed twice: nothing chosen, the item still ringed, the focus kept.

@@ -211,6 +211,7 @@ mod popups;
 mod reads;
 mod scope;
 mod text;
+mod views;
 
 #[cfg(feature = "datepicker")]
 pub use jiff;
