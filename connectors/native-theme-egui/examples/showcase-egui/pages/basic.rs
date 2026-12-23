@@ -2334,11 +2334,15 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                                     reg.note_last(OWN_ROW, &note);
                                 }
                                 // a press on a row gives the list the focus, as the table's does,
-                                // and makes it current
+                                // and makes it current; a right or a middle one as a left one
+                                // (KA1-15, KA1-22)
+                                let clicked = row.clicked()
+                                    || row.secondary_clicked()
+                                    || row.middle_clicked();
                                 if row.is_pointer_button_down_on() {
                                     state.basic_list_current = Some(i);
                                 }
-                                if row.is_pointer_button_down_on() || row.clicked() {
+                                if row.is_pointer_button_down_on() || clicked {
                                     row.request_focus();
                                 }
                                 // a key's choice is given the focus and brought into view
@@ -2349,7 +2353,7 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                                 // a click chooses the row; a Ctrl+click on the selected row
                                 // takes the selection away, the row kept current, as a
                                 // `QListWidget`'s (kde-more.md K271)
-                                if row.clicked() && chosen != Some(i) {
+                                if clicked && chosen != Some(i) {
                                     state.basic_list = if ctrl && state.basic_list == Some(i) {
                                         None
                                     } else {
@@ -2462,18 +2466,21 @@ fn short_of(target: usize, from: usize) -> Option<usize> {
 /// ruling's T6): Ctrl+Space on the current row (kde-more.md K273 (4)), Ctrl+Down and Ctrl+Up
 /// onto another row, which they select (K277), and Ctrl with PageDown, PageUp, Home or End, not
 /// measured in a list, by the same rule; at an edge a key changes nothing. With no current item
-/// every moving key makes the first row that is not disabled current and chooses it (K277), and
-/// Space and Ctrl+Space do nothing. The keys act in the order they were pressed; one with Alt or
+/// every moving key makes the first row that is not disabled current and chooses it (K277), Left
+/// and Right too, with Ctrl (KA1-15) and without (not measured, by the same rule), and Space and
+/// Ctrl+Space do nothing. The keys act in the order they were pressed; one with Alt or
 /// the Mac's Command held is left to the application; Shift, not measured, is ignored. The row
 /// the last key chose, and whether Ctrl was held for it.
 fn list_keys(ui: &egui::Ui, current: &mut Option<usize>, page: usize) -> Option<(usize, bool)> {
     use egui::Key;
     let last = LIST_ROWS.saturating_sub(1);
+    // Left and Right only with no current item: they then make the first row current
+    let none = current.is_none();
     let taken = |key: Key, modifiers: egui::Modifiers| {
         let moving = matches!(
             key,
             Key::ArrowDown | Key::ArrowUp | Key::PageDown | Key::PageUp | Key::Home | Key::End
-        );
+        ) || none && matches!(key, Key::ArrowLeft | Key::ArrowRight);
         let free = !modifiers.alt && !modifiers.mac_cmd;
         free && (key == Key::Space || moving)
     };

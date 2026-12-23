@@ -3302,6 +3302,62 @@ fn the_lists_disabled_row_is_passed_over_and_kept_out() -> Result<(), String> {
     Ok(())
 }
 
+/// KA1-15, KA1-22 (the design triage's M20): with no current item in the Basic list, Left and
+/// Right, with Ctrl and without, make the first row current and select it; a right or a middle
+/// press on a row makes it current and selects it, as a left one does.
+#[test]
+fn the_lists_left_right_and_other_presses_act_as_measured() -> Result<(), String> {
+    let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
+    let place = |harness: &Harness<'static, App>, n: usize| {
+        harness.state().registry.places()[format!("basic.list.row_{n}").as_str()]
+    };
+    let selected = |harness: &Harness<'static, App>| harness.state().demo_state.basic_list;
+    let current = |harness: &Harness<'static, App>| harness.state().demo_state.basic_list_current;
+    let press = |harness: &mut Harness<'static, App>, at: egui::Pos2, button| {
+        harness.hover_at(at);
+        harness.step();
+        for pressed in [true, false] {
+            harness.event(egui::Event::PointerButton {
+                pos: at,
+                button,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            });
+            harness.step();
+        }
+        harness.run_steps(SETTLE);
+    };
+    for button in [egui::PointerButton::Secondary, egui::PointerButton::Middle] {
+        harness.state_mut().demo_state.basic_list = None;
+        harness.state_mut().demo_state.basic_list_current = None;
+        harness.run_steps(SETTLE);
+        let at = place(&harness, 2).center();
+        press(&mut harness, at, button);
+        assert!(
+            harness.state().demo_state.basic_list_focused,
+            "{button:?}: focused"
+        );
+        assert_eq!(current(&harness), Some(1), "{button:?}: current");
+        assert_eq!(selected(&harness), Some(1), "{button:?}: selected");
+    }
+    for held in [egui::Modifiers::NONE, egui::Modifiers::CTRL] {
+        for key in [egui::Key::ArrowLeft, egui::Key::ArrowRight] {
+            harness.state_mut().demo_state.basic_list = None;
+            harness.state_mut().demo_state.basic_list_current = None;
+            harness.run_steps(SETTLE);
+            assert!(
+                harness.state().demo_state.basic_list_focused,
+                "{held:?} {key:?}: the list keeps the focus"
+            );
+            harness.key_press_modifiers(held, key);
+            harness.run_steps(SETTLE);
+            assert_eq!(current(&harness), Some(0), "{held:?} {key:?}: current");
+            assert_eq!(selected(&harness), Some(0), "{held:?} {key:?}: selected");
+        }
+    }
+    Ok(())
+}
+
 /// [`open_page`], then `preset` installed through the Theme row's path (`App::install`), on any
 /// platform: `--theme` takes this platform's presets alone (`cli::theme_key`). The mode is
 /// `theme`'s first, as the side panel's mode row sets it: an install sets the mode's theme
