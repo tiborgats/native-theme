@@ -4998,6 +4998,24 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       table/state.rs `render_table_row`, table/delegate.rs `render_last_empty_col`; `table.rs` `TablePlace`;
       release in the sorting: -. Entered for 0.8.3, the KDE release: an error is fixed in its release, or
       shown the toolkit's by a trial that is written down (the rationale's C13).
+- [ ] [toolkit] (limits, design run 15: A `TablePlace` table's Control and a press turn the row over also
+      where the application set `TableState::select_on_modifier_click(false)`) gpui's tables, Control and a
+      press where the application turned modifier clicks off: A `TablePlace` table's Control and a press turn
+      the row over also where the application set `TableState::select_on_modifier_click(false)`. The setting is
+      a private field of gpui-component's `TableState`, which the crate cannot read; K274 (2) measured Qt's
+      Control and a press. Crate: gpui; size -; checked: gpui-component 1.0.0 `table/state.rs`
+      `select_on_modifier_click`; `table_mirror.rs` `TableMirror::cell_pressed`; release in the sorting: -.
+      `[toolkit]`: class U with no release, what was tried and what stopped it being the row's own (the
+      rationale's C13).
+- [ ] [toolkit] (limits, design run 15: The List's own keys move a row at a time and stop at the disabled
+      third row) the gpui showcase built without `widgets`, the Basic list's disabled row: The List's own keys
+      move a row at a time and stop at the disabled third row. gpui-component's `List` selects every row its
+      keys and presses reach, whatever `ListItem::disabled` says (`list/list.rs`, `render_list_item`,
+      `select_item`); the showcase refuses the disabled row and puts the List back on the row chosen before,
+      but cannot make the List's keys step over it. With `widgets` the crate's `CurrentItem` moves the keys
+      past it. Crate: showcases; size -; checked: gpui-component 1.0.0 `list/list.rs` read; `support.rs`
+      `SampleListDelegate::set_selected_index`; release in the sorting: -. `[toolkit]`: class U with no
+      release, what was tried and what stopped it being the row's own (the rationale's C13).
 - [ ] [toolkit] (limits, design run 15: The table's parts are gpui-component's (`Unmapped`)) gpui's tables
       under a shown grid with no line after the last column (`list.grid_line_after_last_column` `false`): The
       table's parts are gpui-component's (`Unmapped`). Each `widgets::TableCell` draws the grid's line on its
