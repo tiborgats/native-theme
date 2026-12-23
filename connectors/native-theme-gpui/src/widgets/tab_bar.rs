@@ -299,6 +299,7 @@ impl TabLook {
     fn from_reads(t: &TabReads) -> Option<Self> {
         let [top, right, bottom, left] = t.padding;
         let (border_width, border_sides) = super::line_widths(t.border_widths)?;
+        let (left, right) = (side(left).ok()?, side(right).ok()?);
         Some(Self {
             bar: t.bar,
             idle: t.idle,
@@ -313,10 +314,10 @@ impl TabLook {
             radius: length(t.radius)?,
             min_width: length(t.min_width)?,
             min_height: length(t.min_height)?,
-            padding_left: side(left).ok()?.unwrap_or(px(TAB_PADDING_0_8_2)),
-            padding_right: side(right).ok()?.unwrap_or(px(TAB_PADDING_0_8_2)),
-            padding_left_stated: side(left).ok()?,
-            padding_right_stated: side(right).ok()?,
+            padding_left: left.unwrap_or(px(TAB_PADDING_0_8_2)),
+            padding_right: right.unwrap_or(px(TAB_PADDING_0_8_2)),
+            padding_left_stated: left,
+            padding_right_stated: right,
             padding_top: side(top).ok()?,
             padding_bottom: side(bottom).ok()?,
             gap: side(t.item_gap).ok()?.unwrap_or(px(TAB_GAP)),
