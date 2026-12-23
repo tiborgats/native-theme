@@ -3670,6 +3670,15 @@ fn alt_and_an_empty_titles_letter_lights_it(base: &mut TestAppContext) {
     lit(cx, "K653: Alt+E again");
     key(cx, "alt-h");
     assert_eq!(opened(cx, &bar), Some((2, Some(0), None)), "K653: Alt+H");
+    key(cx, "escape");
+    cx.simulate_click(centre(empty), Modifiers::default());
+    lit(cx, "K610 (6): the click");
+    key(cx, "alt-h");
+    assert_eq!(
+        opened(cx, &bar),
+        Some((2, Some(0), None)),
+        "K610 (6): Alt+H from a clicked empty title"
+    );
 
     let mut app = base.new_app();
     let (cx, bar, _) = bar_stage_of(&mut app, |bar| {
@@ -3688,6 +3697,54 @@ fn alt_and_an_empty_titles_letter_lights_it(base: &mut TestAppContext) {
             filled(cx, empty, open_fill),
             "K654: {press}: Empty is not lit"
         );
+    }
+}
+
+/// AltGr is no mnemonic key with the letter on its key: under X11 and
+/// Wayland it holds no Alt (xkb's Mod1 stays off, gpui_platform_linux
+/// 0.3.0 `modifiers_from_xkb`) and its key types its own character, which
+/// is the one read; under Windows it arrives as Control with Alt, which no
+/// probe measured as a mnemonic key. Neither opens the title marking the
+/// key's letter, nor triggers, in an open menu, the row marking it.
+#[gpui::test]
+fn altgr_and_a_marked_letters_key_is_no_mnemonic(cx: &mut TestAppContext) {
+    let chosen = Chosen::default();
+    let (cx, bar, _) = bar_stage_of(cx, mnemonic_bar(&chosen));
+    let altgr = |cx: &mut VisualTestContext, letter: &str, typed: &str, windows: bool| {
+        let modifiers = if windows {
+            Modifiers {
+                control: true,
+                alt: true,
+                ..Modifiers::default()
+            }
+        } else {
+            Modifiers::default()
+        };
+        let keystroke = gpui::Keystroke {
+            modifiers,
+            key: letter.into(),
+            key_char: Some(typed.into()),
+        };
+        cx.simulate_event(gpui::KeyDownEvent {
+            keystroke: keystroke.clone(),
+            is_held: false,
+            prefer_character_input: windows,
+        });
+        cx.simulate_event(gpui::KeyUpEvent { keystroke });
+        redraw(cx);
+    };
+    for windows in [false, true] {
+        altgr(cx, "e", "€", windows);
+        assert_eq!(opened(cx, &bar), None, "windows {windows}: Edit opened");
+        key(cx, "alt-f");
+        altgr(cx, "n", "}", windows);
+        assert_eq!(
+            opened(cx, &bar),
+            Some((0, Some(0), None)),
+            "windows {windows}: the menu"
+        );
+        assert!(chosen.borrow().is_empty(), "windows {windows}: New chosen");
+        key(cx, "escape");
     }
 }
 
