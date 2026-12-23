@@ -441,7 +441,7 @@ struct Cursor {
     /// The row and the time of the last left press on a row that was not a double click's
     /// second: a left press on the same row within the double-click interval is one.
     last_press: Option<(usize, f64)>,
-    /// The row a left press without Ctrl on a row the application showed selected leaves to
+    /// The row a left press without Ctrl or Shift on a row the application showed selected leaves to
     /// its release ([`Look::chosen_by_release`]).
     release: Option<usize>,
 }
@@ -2510,11 +2510,16 @@ impl Look {
     /// ([`Response::clicked`](egui::Response::clicked)) comes at the release, as egui reads a
     /// click and a double click from one flag it sets there: a press of the left button, or of
     /// the right or the middle one on a row the application does not show selected (K380;
-    /// the middle button not measured, as the right). A left press without Ctrl on a row the
-    /// application shows selected, one of several too, chooses nothing here and keeps the
-    /// selection; its release on the row chooses it ([`Look::chosen_by_release`]); the second
-    /// press of a double click, a left press on the same row within the double-click interval
-    /// of the last, chooses nothing, so a Ctrl double click turns the row over once (KG-6).
+    /// the middle button not measured, as the right). A left press without Ctrl or Shift on a
+    /// row the application shows selected, one of several too, chooses nothing here and keeps
+    /// the selection; its release on the row chooses it ([`Look::chosen_by_release`]); the
+    /// second press of a double click, a left press on the same row less than the double-click
+    /// interval after the last, chooses nothing, so a Ctrl double click turns the row over once
+    /// (KG-6.1, KH-3.1). A left press with Shift on a selected row chooses it here, as before
+    /// KG-6: what KDE's view does then is not measured. In a view that selects one row
+    /// (SingleSelection) KDE takes a Ctrl press on the selected row away at its release, not
+    /// at the press (KG-6.2): an application that selects one row deselects it at the row's
+    /// click, and selects here only a row it does not show selected.
     /// Such an application selects the row here and at its release, with Ctrl held as for a
     /// Ctrl+click, and passes over the row's click only where it is the pointer's
     /// (`response.clicked_by(egui::PointerButton::Primary)`), so as not to choose twice: a
@@ -2529,7 +2534,7 @@ impl Look {
             .map(|(row, _, _)| row)
     }
 
-    /// The row a left press without Ctrl on a row the application showed selected left to its
+    /// The row a left press without Ctrl or Shift on a row the application showed selected left to its
     /// release ([`Look::chosen_by_press`]), in the pass the release on it clicks it, read once
     /// the body is laid: an application that selects at the press selects it alone here, as a
     /// row-selecting `QTableWidget` in `ExtendedSelection` does (KG-6). `None` in every other
@@ -3573,26 +3578,27 @@ impl Rows<'_> {
     /// Whether a press of `button` on the enabled row `index`, which the application shows
     /// `selected` or not, chooses it at the press, as a row-selecting `QTableWidget` in
     /// `ExtendedSelection` answers (kde-more.md K300, K380, KG-6): a right or a middle press on a
-    /// row not selected; a left press, but one without Ctrl on a selected row, which keeps the
-    /// selection and leaves the row to its release ([`Look::chosen_by_release`]), and the second
-    /// press of a double click, a left press on the same row within the double-click interval
-    /// of the last (the theme's `timings.double_click_ms`, egui's own where it states none),
-    /// which changes nothing more. Keeps the left press for the next.
+    /// row not selected; a left press, but one without Ctrl or Shift on a selected row, which
+    /// keeps the selection and leaves the row to its release ([`Look::chosen_by_release`]), and
+    /// the second press of a double click, a left press on the same row less than the
+    /// double-click interval after the last (the theme's `timings.double_click_ms`, egui's own
+    /// where it states none; KH-3.1: presses 400 ms apart are two clicks), which changes nothing
+    /// more. Keeps the left press for the next.
     fn pressed(&self, index: usize, button: egui::PointerButton, selected: bool) -> bool {
         use egui::PointerButton::{Middle, Primary, Secondary};
         if button != Primary {
             return !selected && matches!(button, Secondary | Middle);
         }
         let ctx = self.painter.ctx();
-        let (time, ctrl) = ctx.input(|i| (i.time, i.modifiers.ctrl));
+        let (time, modifiers) = ctx.input(|i| (i.time, i.modifiers));
         let delay = ctx.options(|o| o.input_options.max_double_click_delay);
         let interval = self.look.double_click.unwrap_or(delay);
         let mut cursor = self.look.cursor.get();
         let second = cursor
             .last_press
-            .is_some_and(|(row, at)| row == index && time - at <= interval);
+            .is_some_and(|(row, at)| row == index && time - at < interval);
         cursor.last_press = (!second).then_some((index, time));
-        let to_release = selected && !ctrl && !second;
+        let to_release = selected && !modifiers.ctrl && !modifiers.shift && !second;
         cursor.release = to_release.then_some(index);
         self.look.cursor.set(cursor);
         !second && !to_release

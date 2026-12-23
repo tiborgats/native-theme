@@ -293,10 +293,11 @@ a right press (K380): `Look::chosen_by_press` tells the row a press chose
 in the pass it went down in, for an application that selects there (and passes
 over the row's click only where it is the pointer's,
 `response.clicked_by(egui::PointerButton::Primary)`, so that a key's and an
-assistive technology's click still choose; a left press without Ctrl on a
-selected row, one of several too, keeps the selection and
+assistive technology's click still choose; a left press without Ctrl or
+Shift on a selected row, one of several too, keeps the selection and
 `Look::chosen_by_release` tells the row at its release, to be selected alone,
-and the second press of a double click chooses nothing, KG-6), and
+and the second press of a double click chooses nothing, KG-6; one with Shift
+chooses at the press, which is not measured), and
 `Look::pressed_row` the row and the button, for a context menu opened at the
 press, where egui's `Response::context_menu` opens at the release. Escape
 leaves the view the focus, the

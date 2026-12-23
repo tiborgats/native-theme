@@ -2877,6 +2877,68 @@ fn a_press_on_a_selected_row_among_several_selects_it_alone_at_the_release() -> 
     Ok(())
 }
 
+/// Review U, should 4 and minor 3: a left press with Shift on a row selected among several
+/// chooses it at the press, as before KG-6 (what KDE's view does then is not measured); a
+/// second press on a row the theme's double-click interval after the first is a click of its
+/// own (KH-3.1: presses 400 ms apart are two clicks), one sooner the second of a double click,
+/// which chooses nothing.
+#[test]
+fn a_shift_press_and_a_press_an_interval_later_choose_at_the_press() -> TestResult {
+    let r = light(&NtTheme::preset(Preset::KdeBreeze));
+    let interval = f64::from(r.timings.double_click_ms.ok_or("an interval")?) / 1000.0;
+    // the first press early, where its time and the interval add up exactly
+    let first = 0.25;
+    assert_eq!((first + interval) - first, interval, "exactly the interval");
+    let mut window = Window::new();
+    window.multi.set(true);
+    let press = |window: &mut Window, row: usize, time: f64, modifiers: egui::Modifiers| {
+        let at = window.cell(row, 1)?.center();
+        let mut chosen = None;
+        for pressed in [true, false] {
+            let mut input = pointer(at, pressed);
+            input.time = Some(time + if pressed { 0.0 } else { 0.05 });
+            input
+                .events
+                .insert(0, egui::Event::ModifiersChanged(modifiers));
+            for event in &mut input.events {
+                if let egui::Event::PointerButton { modifiers: m, .. } = event {
+                    *m = modifiers;
+                }
+            }
+            window.pass(input);
+            if pressed {
+                chosen = window.by_press.get().0;
+            }
+        }
+        Ok::<_, String>(chosen)
+    };
+    // with Ctrl, which a selected row leaves to no release
+    let ctrl = egui::Modifiers::CTRL;
+    assert_eq!(
+        press(&mut window, 4, first, ctrl)?,
+        Some(4),
+        "a first press"
+    );
+    assert_eq!(
+        press(&mut window, 4, first + interval, ctrl)?,
+        Some(4),
+        "a press the interval later"
+    );
+    window.several.replace([1, 2, 3].into());
+    assert_eq!(
+        press(&mut window, 2, 10.0, egui::Modifiers::SHIFT)?,
+        Some(2),
+        "a Shift press on a selected row"
+    );
+    assert_eq!(press(&mut window, 0, 30.0, ctrl)?, Some(0), "a first press");
+    assert_eq!(
+        press(&mut window, 0, 30.0 + interval - 0.05, ctrl)?,
+        None,
+        "a press sooner"
+    );
+    Ok(())
+}
+
 /// Review T, should 4: an application that selects at the press as `Look::chosen_by_press`
 /// says, taking a row's click only where it is not the pointer's
 /// (`Response::clicked_by(PointerButton::Primary)`), selects a row a press chose once, and still
