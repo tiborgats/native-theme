@@ -139,14 +139,17 @@ fn short_by_a_device_pixel(b: Bounds<Pixels>, scale: f32) -> Bounds<Pixels> {
 /// column j is painted where j + 0.5 <= scale × E, E the right cell's x plus
 /// the cell less half a pixel (kde-more.md K334 (1): 76 of 76 readings at 1,
 /// 1.25, 1.5 and 2 both ways, and K265's and K269's at 1; the rule's one
-/// miss is K269's at 3, a floating tie). Below 1 the last one painted is
-/// floor(scale × (the right cell's x + the cell) − scale), in that order: a
-/// fit, no source (probe P18, KP-18a: 572 of 572 readings at 0.9, 0.8,
-/// 0.75, 0.7, 0.6 and 0.5, light and dark, both ways; of twelve orders of
-/// the same sum two fit them all, and they name other columns in cases not
-/// read; K356). At 0.4, 0.3 and 0.2 it names one column past KDE's in some
-/// readings, 36 of 156, and no rule fits them (probe P21d, KP-21d.9). The
-/// table's last column or one before it.
+/// miss is K269's at 3, a floating tie). Below 1 the last one painted is the
+/// right edge of the right cell's rectangle, `cell − 1` wide at its offset
+/// scale × the right cell's x, rounded once: floor(scale × (cell − 1) +
+/// scale × x) by a fused multiply-add (probe P21a, KP-21a: KDE draws each
+/// cell as an aliased rectangle under a transform of that offset, recorded;
+/// the single rounding is a fit, 572 of 572 readings of P18 at 0.9, 0.8,
+/// 0.75, 0.7, 0.6 and 0.5, 258 of 258 of P21a, every one on an exact tie,
+/// and 55 of 55 of P20b, where the same sum rounded twice fits 568, 231 and
+/// 55; K356). At 0.4, 0.3 and 0.2 it names one column past KDE's in 36 of
+/// 156 readings, and no rule fits them (probe P21d, KP-21d.9). The table's
+/// last column or one before it.
 pub(super) fn names_end_column(width: f64, x0: f64, rtl: bool, scale: f64) -> f64 {
     let cell = width / 7.0;
     let at = if rtl {
@@ -155,7 +158,7 @@ pub(super) fn names_end_column(width: f64, x0: f64, rtl: bool, scale: f64) -> f6
         (0..6).fold(0.0, |at, _| at + cell)
     };
     if scale < 1.0 {
-        (scale * ((x0 + at) + cell) - scale).floor() + 1.0
+        scale.mul_add(cell - 1.0, scale * (x0 + at)).floor() + 1.0
     } else {
         (scale * (x0 + at + cell - 0.5) - 0.5).floor() + 1.0
     }

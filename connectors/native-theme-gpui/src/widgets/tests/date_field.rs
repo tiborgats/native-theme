@@ -458,10 +458,10 @@ fn the_names_end_at_scale_one_follows_k265_and_k269() {
 }
 
 /// Below scale 1, every reading of KDE's date table that could be set (kde-more.md
-/// K356; probes P18 and P21d, KP-18a, KP-18c and KP-21d.9;
-/// `names_row_below_one.txt`): 572 cases at 0.9, 0.8, 0.75, 0.7, 0.6 and 0.5, among
-/// them tops at a fraction of a device pixel, and 156 at 0.4, 0.3 and 0.2, light and
-/// dark, both ways. The last device column of the names' ground, which every line
+/// K356; probes P18, P21a and P21d, KP-18a, KP-18c, KP-21a and KP-21d.9;
+/// `names_row_below_one.txt`): 832 cases at 0.9, 0.8, 0.75, 0.7, 0.6 and 0.5, among
+/// them tops at a fraction of a device pixel and P21a's, chosen where two orders of
+/// the end's sum part, and 156 at 0.4, 0.3 and 0.2, light and dark, both ways. The last device column of the names' ground, which every line
 /// row ends on too (`names_end_column`), at 0.5 and above; below it the 36 cases
 /// where it names one column past KDE's, which no rule fits. The ground's first and
 /// last rows without the line, the line's row and whether the ground under it is
@@ -554,7 +554,7 @@ fn below_scale_one_the_names_row_ends_and_lies_where_kdes_does() {
     }
     assert_eq!(
         (cases, readings, unread),
-        (727, 1454, 1),
+        (987, 1974, 1),
         "every reading but one"
     );
     assert_eq!(
