@@ -5529,13 +5529,17 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       in P21c's emulation 0 off, so that test holds 4 steps there. Clean room: Qt's antialiased pen coverage,
       then that edge's pixel by it. Crate: iced; size S; checked: P21c (K388, K390); the test
       `a_dark_frame_below_a_pixel_is_qts_antialiased_pen`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (limits, 2026-12-23: At 0.8 a dialog's title stands as at the other scales)
-      native-theme-iced src/widgets/dialog.rs, the title: At 0.8 a dialog's title stands as at the other
-      scales. Probe G3 (KG-3.1): KDE places the heading's ink continuously, its first row ceil(s Y + a) and its
-      last floor(s Y + b), one a and b per scale (Noto Sans 13.5 pt, 18 px, baselineOffset 19.234375), not on a
-      device row; six of 48 title rows lie one row lower at 0.8 from that. Whether iced's text, laid at s × its
-      logical place, gives the same rows is not tried; where its rasteriser snaps the ink, the rest is the
-      toolkit's. Crate: iced; size S; checked: probe G3 (KG-3.1); K269 (4); P21f; release in the sorting: 0.8.3.
+- [ ] [toolkit] (limits, 2026-12-23: At 0.8 a dialog's title's ink lies on whole device rows)
+      native-theme-iced src/widgets/dialog.rs, the title: `[toolkit]`: At 0.8 a dialog's title's ink lies on
+      whole device rows. Probe G3 (KG-3.1): KDE places the heading's ink continuously, its first row
+      ceil(s Y + a) and its last floor(s Y + b), at 0.8 a in (3.8, 4] and b in [15.4, 15.6), 11 or 12 rows
+      high. iced's renderer draws each glyph's origin on a whole device row (cosmic-text 0.15.0
+      `LayoutGlyph::physical`, iced_tiny_skia 0.14.1 `draw`), so the ink is 11 rows wherever it stands; the
+      trial at 0.8 puts it within a row of KDE's, 6 of 10 places one row off. Crate: iced; size -; checked:
+      probe G3 (KG-3.1); K269 (4); the test `at_four_fifths_the_titles_ink_lies_within_a_row_of_kdes`;
+      not tried: the title laid unsnapped, which by those sources the renderer rounds as the connector's
+      baseline does; release in the sorting: closed when iced's renderer places glyphs off the device
+      rows. Entered as the row's own `[toolkit]`.
 ### Limits: connectors/native-theme-iced/README.md and the connector's contract
 
 - [ ] [error 0.8.3] (limits L117) iced README, Limits: iced has no popover and no status bar. The connector

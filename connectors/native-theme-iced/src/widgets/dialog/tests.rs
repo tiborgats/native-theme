@@ -894,6 +894,23 @@ fn placed(
     window: Size,
     scale: f32,
 ) -> Result<(Rectangle, Rectangle), Box<dyn std::error::Error>> {
+    let (_, panel, title) = placed_in(content, window, scale)?;
+    Ok((panel, title))
+}
+
+/// [`placed`] with the window it is open in.
+fn placed_in(
+    content: f32,
+    window: Size,
+    scale: f32,
+) -> Result<
+    (
+        crate::widgets::text_field::tests::Window<'static>,
+        Rectangle,
+        Rectangle,
+    ),
+    Box<dyn std::error::Error>,
+> {
     use crate::widgets::text_field::tests::Window;
     let r = kde();
     let button = |kind, label| -> Mapped<Button<'static, (), iced::Renderer>> {
@@ -914,8 +931,53 @@ fn placed(
         .children()
         .nth(1)
         .ok_or("no panel")?;
-    let title = panel.children().nth(1).ok_or("no title")?;
-    Ok((panel.bounds(), title.bounds()))
+    let (panel, title) = (panel.bounds(), panel.children().nth(1).ok_or("no title")?);
+    let title = title.bounds();
+    Ok((window, panel, title))
+}
+
+/// Probe G3 (KG-3.1): at 0.8 KDE places the title's ink continuously, its
+/// first row (threshold 60) ceil(s Y + a) and its last floor(s Y + b), a in
+/// (3.8, 4] and b in [15.4, 15.6) (3.9 and 15.5 taken), 11 or 12 rows;
+/// iced's renderer draws each glyph's origin on a whole device row, so the
+/// title's ink is 11 rows wherever it stands and lies within a row of
+/// KDE's: the first row KDE's or one lower, the last KDE's or one higher
+/// (the trial for the class U row, the title's box top taken for KDE's Y).
+#[test]
+fn at_four_fifths_the_titles_ink_lies_within_a_row_of_kdes() -> TestResult {
+    let scale = 0.8_f32;
+    let mut off = 0;
+    for height in 300..310 {
+        let size = Size::new(400.0, height as f32);
+        let (mut window, panel, title) = placed_in(101.0, size, scale)?;
+        let now = Instant::now();
+        let _ = window.redraw_at(now);
+        let _ = window.redraw_at(now + Duration::from_secs(2));
+        let shot = window.shot(scale);
+        let (x0, x1) = ((title.x * scale) as u32, ((title.x + 60.0) * scale) as u32);
+        let first = ((panel.y + 2.0) * scale) as u32;
+        let end = ((title.y + title.height + 4.0) * scale) as u32;
+        let rows: Vec<u32> = (first..end)
+            .filter(|y| {
+                (x0..x1).any(|x| {
+                    (window.pixel(&shot, scale, x, *y))
+                        .is_some_and(|p| p.iter().any(|c| 255 - *c >= 60))
+                })
+            })
+            .collect();
+        let sy = crate::scale::device_scale(scale) * f64::from(title.y);
+        let (top, last) = ((sy + 3.9).ceil() as u32, (sy + 15.5).floor() as u32);
+        let (Some(&ink_top), Some(&ink_last)) = (rows.first(), rows.last()) else {
+            return Err(format!("{height}: no ink").into());
+        };
+        let what = format!("{height}: ink {ink_top}..{ink_last}, KDE {top}..{last}");
+        assert_eq!(ink_last - ink_top, 10, "{what}");
+        assert!((top..=top + 1).contains(&ink_top), "{what}");
+        assert!((last - 1..=last).contains(&ink_last), "{what}");
+        off += usize::from(ink_top != top || ink_last != last);
+    }
+    assert_eq!(off, 6, "places off by a row of 10");
+    Ok(())
 }
 
 /// Kirigami's dialog stands at `Math.round((window − panel) / 2)` each way,
