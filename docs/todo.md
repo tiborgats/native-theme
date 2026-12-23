@@ -6090,14 +6090,16 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       connector one row at the share s, as KDE does in 71 of 72 readings; no model explains the one. Crate:
       gpui; size M; checked: probe G1 (`kde-measure/batch/g-rows.md`), `underline.rs` `Underline::rect`; Run:
       G1's focused bars at 0.2 at each font, the focus line's row; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (limits, 2026-12-23: A KDE application's mnemonic letters do nothing in the connector's
-      menus, and its `&` shows as written) gpui's `widgets::MenuBar` and `widgets::Menu`: Alt+letter on a
-      closed bar opens that title's menu (K171), a marked letter in an open menu triggers its entry or opens its
-      submenu with the first entry active (K580); the connector marks no letter, shows `&` as written and no
-      letter key reacts. The way: the design ruling on mnemonics (2026-12-23), slice 1: the opt-in
-      `MenuBar::mnemonics` and the same on `MenuBuilder`, marks by core's `fonts::qt_mnemonic`, the underline by
-      the theme's mode and Alt's held state, the keys by core's shared key logic. Crate: gpui; size M; checked:
-      K171, K580, reviews/design-mnemonics.md §4; the review of gpui round 20, S6; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (limits, 2026-12-23: The line under a menu label's mnemonic letter is not drawn in the
+      connector's menus) gpui's `widgets::MenuBar` and `widgets::Menu`: the opt-in, the stripped labels and
+      the keys are built (gpui round 22); the line is not. K612 and K613 measured its rows under Noto Sans 10
+      (two under a title, one under an entry), K640 a row higher under DejaVu Sans: its place and thickness
+      follow the face's metrics, which the model does not state; gpui's own `TextRun` underline lies at 0.618
+      of the descent with a thickness the caller gives. The way: core states the line's rows (from the face's
+      underline metrics, as K612, K613 and K640 measured them), then the connector draws them by the theme's
+      mode and Alt's held state (`fonts::mnemonic_line_shown`), with the label in Qt's three pieces while it
+      shows (K637, K638). Crate: gpui (core's datum first); size M; checked: K612, K613, K637, K640, gpui 0.3.0
+      `text_system.rs` `underline_y_offset`; release in the sorting: 0.8.3.
 - [ ] [toolkit] (limits, 2026-12-23: The title's ink lies on whole device rows, where KDE places it
       continuously) gpui's `widgets::Dialog` below 1: KDE places K269's title ink at s × its logical place,
       unsnapped (K443: first ink row ceil(s Y + a), last floor(s Y + b), one interval of a and b per scale);

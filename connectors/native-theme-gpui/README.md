@@ -397,7 +397,7 @@ switches, RTL `LayoutDirection`, and theme focus rings, and falling back to
 |---|---|
 | `Button`, `ButtonIcon` | `button.body`, `button.label` and `button.icon` (or `toolbar.button*`) at each state of its variant: the body drawn by a `PartFrame`, a primary, flat or link button with its own line or none; a toggled button drawn checked that still answers the pointer; the icon at `button.icon`'s size, `icon_text_gap` before the label; a disabled one faded by `button.disabled_opacity`; a loading one with the theme's `Spinner` in the icon's place, inert and faded to 0.8 as gpui-component's; the theme's focus ring, kept until the focus moves; the tooltip as its description, or its name with no label; a toolbar button that takes no focus where `toolbar.button_takes_focus` says so, and `toolbar.button(NONE).margin` round its box, part of the button (a dialog's close button keeps its stated place); with a `Menu` opened under it at a press (`Button::menu`), down while that is open |
 | `ToolbarItem` | gpui-component's `Toolbar`'s centring of an item: the item placed in the bar's row as Qt places a tool button, its own height kept, its top half the spare room rounded down to a whole logical pixel |
-| `Menu`, `MenuBuilder`, `MenuItem`, `MenuBar`, `ContextMenuExt` | `menu.panel` and rows of `menu.item`, `item_label`, `shortcut` and `icon` per state, separators, section headings, check boxes and radio buttons in a column of their own, and submenus opening after `timings.menu_hover_open_ms`; titles in `menu_bar.*` that open such menus; and one at the pointer on a right click (`native_context_menu`). Keys as `QMenu`'s and `QMenuBar`'s |
+| `Menu`, `MenuBuilder`, `MenuItem`, `MenuBar`, `ContextMenuExt` | `menu.panel` and rows of `menu.item`, `item_label`, `shortcut` and `icon` per state, separators, section headings, check boxes and radio buttons in a column of their own, and submenus opening after `timings.menu_hover_open_ms`; titles in `menu_bar.*` that open such menus; and one at the pointer on a right click (`native_context_menu`). Keys as `QMenu`'s and `QMenuBar`'s; with `mnemonics`, labels read as Qt reads `&File` and their letters as KDE's keys |
 | `Link` | `link.label` at rest, hovered, pressed and disabled: colour, underline (or none) and font, at its stated line; a Tab stop that Enter and a click activate, opening its `href`, ringed by the theme's focus ring after a key |
 | `Checkbox`, `Radio`, `RadioGroup` | Theme indicator size, state fills/strokes, the theme's check and half-checked marks (`Marks`) drawn along their line over the indicator's `transition`, the line under the pointer over the whole row, and exact radio dot diameter growing over the dot's `transition` |
 | `Switch` | Theme track & thumb dimensions, corners, state fills, label side, gap stretching, and the thumb sliding over its `transition` |
@@ -872,6 +872,14 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `combo_box.list_exit_transition`; gpui-component removes its own menus and
   lists at once. A list that was searched goes at once too, as its other rows
   come back when the search ends.
+- **Mnemonics:** `MenuBar::mnemonics` and `MenuBuilder::mnemonics` read the
+  menus' labels as Qt does, `&File`, and give their letters KDE's keys where
+  the theme states a mnemonic mode (`kde-breeze`); without them a label shows
+  its `&` as written. The connectors give no automatic mnemonics: the
+  application writes `&` as in Qt; KXmlGui's automatic choice of letters is
+  KDE's application framework's. The line under the marked letter is not
+  drawn yet, and the labelled controls (buttons, check boxes, tabs) take no
+  mnemonics yet.
 - **Transitions:** one whose parameters draw no curve leaves its part's look
   as stated and changes it at once; `widgets::transitions_unmapped` names
   each.
