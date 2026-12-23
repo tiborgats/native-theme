@@ -2931,3 +2931,80 @@ Ctrl+Return and Ctrl+keypad Enter press the default button from all three edits 
 | KQ-16.5 | K585 |
 | KQ-16.6 | K586 |
 | KQ-16.7 | K587 |
+
+## 35. Probe M: mnemonics in a menu bar and its menus, Breeze's `MnemonicsMode`, and three labelled controls (run W)
+
+Measured 2026-12-23 by the design agent of the mnemonics ruling (`reviews/design-mnemonics.md` §2, written 19:10 CET), Qt
+6.12.1, PySide6, the style `breeze`, `QT_QPA_PLATFORMTHEME=kde` (`QT_DEBUG_PLUGINS` logged
+`KDEPlasmaPlatformTheme6.so` loaded), the KF6 Python bindings `KWidgetsAddons` and `KXmlGui`; no Qt or KDE source read
+(D10). Rows K588 to K598, M1 to M10 and W of the ruling's table, in that order, after K587.
+
+**Set-up.** Q15's runner pattern with its own display: `env -i`, its own `dbus-run-session`, private HOME and XDG
+folders, the Q13/Q14 dark kdeglobals with `DoubleClickInterval=400`; a private Xvfb :95 with **no window manager**, X11
+only, real XTest input by xdotool, scale 1, dark (the palette's window #202326), nice 19 / idle I/O; every probe exit 0,
+the stderr files holding only KLocalizedString domain warnings. The window is Q15's: a `QMainWindow` 480 x 240 at (100,
+100) with a non-native `QMenuBar`, titles File (New, Open, Close), Edit (Undo) and View (Zoom), in five variants:
+**plain** (no `&`), **mn** (every label with `&` on its first letter), **kam** (plain, `KAcceleratorManager.manage(window)`
+before show), **kmw** (plain labels in a `KXmlGui.KMainWindow`), **kxw** (plain labels in a `KXmlGuiWindow`). The private
+breezerc was absent, or `[Style] MnemonicsMode=` `MN_AUTO`, `MN_ALWAYS`, `MN_NEVER` or `XYZ` (a value Breeze does not
+know). Each state read the bar's active title, the open popup, `SH_UnderlineShortcut` on the bar and the menu, the
+triggered actions and every `text()`; underlines found by diffing each grab against the plain variant's grab in the same
+state (origin (80, 80)).
+
+Files (all in `kde-measure/mnem/`, copied from the ruling's scratchpad): probes `mnem.py` (the menu bar) and `mnem_w.py`
+(run W), runners `run.sh` and `runw.sh`; outputs `keep/out_default.txt` (all five variants, breezerc absent),
+`keep/out_always.txt` and `keep/out_never.txt` (all five), `keep/out_auto.txt` and `keep/out_junk.txt` (plain and mn, with
+the F10 scenario), `keep/out_default_f10.txt` (plain and mn, breezerc absent, F10), `keep/outw_default.txt` (run W); the
+captures `img/` (the mn, kam, kmw, kxw and plain grabs of every state where they differed).
+
+**K171 and K580.** K590 confirms K171's Alt+letter on a closed bar on X11 with real input, and K591 K580's letter in
+an open menu. New: no mnemonic is given to a plain Qt application under Plasma's platform theme (K588); KDE's
+frameworks give every label one by themselves (K589); F10 does nothing (K592); the underline follows `breezerc`'s
+`MnemonicsMode` (K593 to K595), which the style hint does not carry (K596); its rows (K597); push button, check box and
+tab take Alt+letter as the menus do (K598).
+
+**The crate today**: the connectors read no `&` in a label and draw no mnemonic; the KDE reader reads `MnemonicsMode`
+and `kde-breeze` states the mode in `typography.mnemonic_underline` from core round 39.
+
+| # | element | property | the value the source gives | source | the crate today | verdict | visible effect |
+|---|---|---|---|---|---|---|---|
+| K588 | `menu_bar`, `menu` (`QMenuBar`, `QMenu` of a plain `QMainWindow`), dark, scale 1, X11 with no window manager | Whether anything gives a label a mnemonic under Plasma's platform theme (variant plain) | **No.** `text()` stays `'File'`, `'New'` and so on after show and after a menu opens; Alt+F, Alt+E and Alt+V open nothing; `o` in a clicked-open menu triggers nothing | measured, `keep/out_default.txt` (plain) | no mnemonics | **new**: a plain Qt application has mnemonics only where it writes `&` (design ruling 1, 2) | - |
+| K589 | `menu_bar`, `menu` in a `KMainWindow` or `KXmlGuiWindow` (variants kmw, kxw), and a plain `QMainWindow` after `KAcceleratorManager.manage(window)` (kam) | Whether KDE's frameworks give a label a mnemonic | **Yes, by themselves**: every title and entry reads `'&File'`, `'&New'` ... `'&Zoom'` at the first state read (the window shown, +800 ms); they then behave as **mn** (K590, K591). With these labels each letter is the first one; how KDE picks the letters in general was not studied | measured, `keep/out_default.txt`, `keep/out_always.txt`, `keep/out_never.txt` (kam, kmw, kxw) | no mnemonics | **new**: the automatic choice is the application framework's, outside the model (design ruling 4; limits.md, Mnemonics) | every KDE application's menus have mnemonics |
+| K590 | `menu_bar` (variant mn) | Alt+letter on a closed bar | Alt+F, Alt+E and Alt+V each open that title's menu (`bar active &File`, `popup &File`) | measured, `keep/out_default.txt` (mn `altf`, `altkeys`) | no mnemonics | **confirms K171** (X11, real input) | - |
+| K591 | `menu` (variant mn) | A letter in an open menu | `o` triggers Open (`triggered ['&Open']`) and closes the menu, whether the menu was opened by a click or by Alt+F | measured, `keep/out_default.txt` (mn `altf`, `click`) | no mnemonics | **confirms K580** | - |
+| K592 | `menu_bar` (variants plain and mn) | F10, then Down | **Nothing**: no title active, no popup, after F10 and after Down | measured, `keep/out_default_f10.txt`, `keep/out_auto.txt`, `keep/out_junk.txt` | - | **new**: under Breeze the keyboard reaches a menu bar only through a title's mnemonic (with K171's Alt alone doing nothing) | - |
+| K593 | `menu_bar`, `menu` (variant mn), breezerc absent, `MnemonicsMode=MN_AUTO` or `XYZ` (identical results) | When the line under the mnemonic shows | **Only while Alt is held**, on the titles and on the entries of an open menu; not at rest, nor after Alt is released, **even in a menu Alt+F opened** (its entries and the other titles show no line once Alt is up). Pressing and releasing Alt alone changes no pixel but the line while held (as K171) | measured, `keep/out_default.txt`, `keep/out_auto.txt`, `keep/out_junk.txt` (diffs mn vs plain) | `typography.mnemonic_underline` `while_alt_held` (`MNEMONIC_UNDERLINE`; the reader: `MN_AUTO` and an unknown value as it, reported) | **new**: stated since core round 39 (tests `a_mnemonic_s_line_follows_breeze_s_mode`, `breezerc_s_mnemonics_mode_is_read`) | the line shows only while Alt is down |
+| K594 | as K593, `MnemonicsMode=MN_ALWAYS` | When the line shows | **Always**: the titles at rest (42 px, the same as K593's while held), the entries whenever a menu is open | measured, `keep/out_always.txt` | `typography.mnemonic_underline` `always` where the reader reads `MN_ALWAYS` | **new**: stated since core round 39 (the tests of K593) | - |
+| K595 | as K593, `MnemonicsMode=MN_NEVER` | When the line shows; the keys | **Never**, Alt held or not. **The keys still work**: Alt+E and Alt+V open their menus, `o` triggers Open | measured, `keep/out_never.txt` | `typography.mnemonic_underline` `never` where the reader reads `MN_NEVER` | **new**: stated since core round 39 (the tests of K593) | - |
+| K596 | `menu_bar`, `menu` | `SH_UnderlineShortcut` (the style hint on the bar and on the menu) | **1 in every mode** (absent, `MN_AUTO`, `MN_ALWAYS`, `MN_NEVER`, `XYZ`): it does not carry the mode | measured, every `keep/out_*.txt` (`hint bar 1 menu 1`) | the reader reads `breezerc`, not a hint | **new**: the mode is read from `breezerc` | - |
+| K597 | `menu_bar`, `menu` (variant mn), dark, scale 1 | The line's rows and colours | **Titles** (the bar grab rows 20 to 49, #292c30, the titles' ink rows 30 to 39): row 42 #f2f2f2 and row 43 #33363a (a faint second row), under F x 30 to 35, E 71 to 77, V 115 to 122 (the letter's width; 42 px for the three). **Menu entries**: one row, #fcfcfc, under N (x 40 to 48), O (40 to 49) and C (40 to 47); on the highlighted entry the second row is #46b2ea. Not derived from font metrics | measured, `keep/out_default.txt` (diff `althold: alt held`, `click: alt held in menu`), `img/` | - | **new**: the lanes draw the line against these captures | the line is the letter's width, two rows under a title |
+| K598 | `button` (`QPushButton` `&Apply`), `checkbox` (`QCheckBox` `&Wrap`), `tab` (`QTabWidget` tabs `&Other`, `&Tabs`) in a `QMainWindow` (mn); the same labels without `&` in a `KMainWindow` (kmw) and a plain `QMainWindow` (plain) | Alt+letter; the line | **mn**: Alt+A clicks Apply, Alt+W toggles Wrap (`Wrap True`), Alt+T switches to the second tab (`tab 1`). 227 px differ from plain while Alt is held, in the controls' area (x 49 to 250, y 74 to 140), none at rest and none after release (the pixels not studied further). **kmw**: the texts become `'&Apply'`, `'&Wrap'`, `'&Other'`, `'&Tabs'` by themselves, the same keys and pixels as mn. **plain**: no keys, no change | measured, `keep/outw_default.txt` | no mnemonics | **new**: the controls' Alt+letter is the same known error as the menus' (design ruling 3, slice 2) | Alt+letter presses a button, toggles a check box, switches a tab |
+
+**Not measured.**
+
+- All rows: X11 on Xvfb with **no window manager** (KWin X11 and Wayland not run), dark only, scale 1, left to right
+  only, Qt Widgets only (Qt Quick not run); dialogs (`QDialog`, `KPageDialog`) not run.
+- K589: how KDE's frameworks choose letters for labels whose first letters collide (outside the model, design ruling 4).
+- K590: the entry active in the menu Alt+letter opens was not read (K171 gives the first enabled entry).
+- K593 to K595: other spellings of the mode (another case, a number) not run; the reader reads them as an unknown value.
+- K597: the line at scale 2 and in light (probe Q17's pictures).
+- K598: the 227 px not taken apart control by control (probe Q17); a radio button, a group box, a label's buddy, two
+  controls sharing a letter, a disabled control or one on a hidden tab not run (probe Q17).
+- Several `&` in one label, `&` before a space or at the end, case and Shift, a non-ASCII letter, two entries sharing a
+  letter, Alt+letter inside an open menu, a disabled entry's letter, a menu opened by Down on a focused bar: probe Q17.
+
+### Section 35's rows by their draft numbers
+
+| draft | row |
+|---|---|
+| M1 | K588 |
+| M2 | K589 |
+| M3 | K590 |
+| M4 | K591 |
+| M5 | K592 |
+| M6 | K593 |
+| M7 | K594 |
+| M8 | K595 |
+| M9 | K596 |
+| M10 | K597 |
+| W | K598 |
