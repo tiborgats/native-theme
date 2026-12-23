@@ -5072,19 +5072,21 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
 - [ ] [error 0.8.3] (limits, design run 15: Ctrl+Home and Ctrl+End change nothing) gpui's tables, the keys
       that move the current cell alone: Ctrl+Home and Ctrl+End change nothing. Round 10 (K271, K273, K274)
       gave a `TablePlace` table that selects cells or rows a current cell of its own (`TableMirror::current`),
-      which Home, End, Tab, Backtab, Ctrl+Left and Ctrl+Right move; a `DataTable` outside a `TablePlace`, or
-      one that selects neither, still has the limit as written below. K256: Qt moves the current cell with
-      them and leaves the selection where it was (Ctrl+Home to row 0 column 0, Ctrl+End to the last row's last
-      column, Ctrl+Left and Ctrl+Right as Left and Right; with `SelectRows` Home and End to column 0 and the
-      last column, the row kept), and Tab and Backtab go to column + 1 and − 1, wrapping to the next or the
-      previous row at a row's end (qtbase v6.12.1 `qtableview.cpp`, `QTableView::moveCursor`, `MoveNext`).
-      gpui-component's table has no current cell apart from its selection: the crate leaves Ctrl's keys
-      unbound and binds Home and End with a row selected to nothing (`keys.rs`, `TABLE_ROW_TABLE`), so the
-      selection stays as in Qt and only the unseen current cell does not move. Outside a `TablePlace` Tab is
-      gpui's move of the focus; bound to the next column it would hold the focus in the table, with no wrap to
-      the next row (a `TablePlace` table wraps as Qt's, K277). Crate: gpui; size -; checked: gpui-component
-      1.0.0 `table/data_table.rs` `init`, `table/state.rs` `action_select_first_column`; the tests
-      `left_to_right_a_selected_row_stays_under_the_keys`,
+      which Home, End, Tab, Backtab and Control with the arrows, Home and End move, Control's keys in a table
+      that selects single cells selecting the cell they reach as without Control (KA1-16), in one that selects
+      rows turning the row they reach over (K274 (2), `a_row_tables_current_cell_moves_as_qts`); a `DataTable`
+      outside a `TablePlace`, or one that selects neither, still has the limit as written below. K256: Qt
+      moves the current cell with them and leaves the selection where it was (Ctrl+Home to row 0 column 0,
+      Ctrl+End to the last row's last column, Ctrl+Left and Ctrl+Right as Left and Right; with `SelectRows`
+      Home and End to column 0 and the last column, the row kept), and Tab and Backtab go to column + 1 and −
+      1, wrapping to the next or the previous row at a row's end (qtbase v6.12.1 `qtableview.cpp`,
+      `QTableView::moveCursor`, `MoveNext`). gpui-component's table has no current cell apart from its
+      selection: the crate leaves Ctrl's keys unbound and binds Home and End with a row selected to nothing
+      (`keys.rs`, `TABLE_ROW_TABLE`), so the selection stays as in Qt and only the unseen current cell does
+      not move. Outside a `TablePlace` Tab is gpui's move of the focus; bound to the next column it would hold
+      the focus in the table, with no wrap to the next row (a `TablePlace` table wraps as Qt's, K277). Crate:
+      gpui; size -; checked: gpui-component 1.0.0 `table/data_table.rs` `init`, `table/state.rs`
+      `action_select_first_column`; the tests `left_to_right_a_selected_row_stays_under_the_keys`,
       `right_to_left_a_selected_row_stays_under_the_keys`; release in the sorting: -. Entered for 0.8.3, the
       KDE release: an error is fixed in its release, or shown the toolkit's by a trial that is written down
       (the rationale's C13).
