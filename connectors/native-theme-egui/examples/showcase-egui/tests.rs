@@ -10050,6 +10050,62 @@ fn a_scroll_moving_at_the_press_ends_no_wait_in_the_basic_list() -> Result<(), S
     Ok(())
 }
 
+/// Review T, should 7, on the Basic list under kde-breeze: a scroll of the user's during the
+/// wait that moves the list less than half a device pixel a pass ends it once its moves add up
+/// to half a pixel (K362), as a faster one does.
+#[test]
+fn a_slow_scroll_during_the_basic_lists_wait_ends_it() -> Result<(), String> {
+    let mut harness = open_page_under(Page::Basic, egui::Theme::Dark, "kde-breeze");
+    let start = harness.state().registry.places()["basic.list.row_1"];
+    let at = egui::pos2(start.center().x, start.top() + 0.5 * start.height());
+    harness.hover_at(at);
+    harness.step();
+    let mut time = harness.ctx.input(|i| i.time) + 0.05;
+    for pressed in [true, false] {
+        harness.event(egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+        time += 1.0 / 60.0;
+        harness.input_mut().time = Some(time);
+        harness.step();
+    }
+    assert!(
+        harness.state().demo_state.basic_list_wait.is_some(),
+        "the press waits"
+    );
+    let pixel = 0.5 / harness.ctx.pixels_per_point();
+    let first = harness.state().demo_state.basic_list_offset;
+    let mut last = first;
+    for _ in 0..8 {
+        wheel(&mut harness, egui::vec2(0.0, -0.2 * pixel));
+        time += 1.0 / 60.0;
+        harness.input_mut().time = Some(time);
+        harness.step();
+        let now = harness.state().demo_state.basic_list_offset;
+        let step = last.zip(now).map(|(was, now)| (now - was).abs());
+        assert!(
+            step.is_some_and(|step| step < pixel),
+            "a pass moved {last:?} to {now:?}"
+        );
+        last = now;
+    }
+    let moved = first.zip(last).map(|(was, now)| (now - was).abs());
+    assert!(
+        moved.is_some_and(|moved| moved >= pixel),
+        "moved {first:?} to {last:?}"
+    );
+    assert_eq!(
+        harness.state().demo_state.basic_list_wait,
+        None,
+        "the moves added up end the wait"
+    );
+    harness.input_mut().time = None;
+    Ok(())
+}
+
 /// The Basic list's solid scroll bar keeps inside its frame's arcs, at rest and scrolled to the
 /// end, under material-3, whose groove has a fill out to the frame's line, and under kde-breeze,
 /// whose groove has none and whose thumb lies farther in than the inside's radius, so the bar is
@@ -11319,7 +11375,10 @@ fn a_hovered_list_row_is_outlined_where_the_theme_states_it() {
         let r = harness.state().atlas.resolved(egui::Theme::Light).cloned();
         assert!(r.is_some(), "{preset}'s 0.8.0 theme is installed");
         let Some(r) = r else { continue };
-        let hover = r.list.highlight(WidgetState::HOVER);
+        // the list has not the focus: its rows are the Inactive group's (kde-more.md K310)
+        let hover = r
+            .list
+            .highlight(WidgetState::HOVER.union(WidgetState::UNFOCUSED_VIEW));
         let stated = hover.from_state.contains(PartStated::STROKE);
         let list_outline = if stated {
             let width = native_theme_egui::stroke_width_of(&hover);
@@ -11336,8 +11395,11 @@ fn a_hovered_list_row_is_outlined_where_the_theme_states_it() {
         );
         let hover_fill = crate::demo::drawn_state_fill(&hover);
         let stroked = |r: &egui::epaint::RectShape| r.stroke.width > 0.0 && r.stroke.color.a() > 0;
-        let outline = native_theme_egui::state_stroke_color_of(&hover).map(|colour| {
-            let width = native_theme_egui::stroke_width_of(&hover).unwrap_or(r.layout.border_width);
+        // the palette's rows: a list in the palette's own focus, the focused view's look
+        let palette = r.list.highlight(WidgetState::HOVER);
+        let outline = native_theme_egui::state_stroke_color_of(&palette).map(|colour| {
+            let width =
+                native_theme_egui::stroke_width_of(&palette).unwrap_or(r.layout.border_width);
             egui::Stroke::new(width, colour)
         });
         assert_eq!(
@@ -11370,6 +11432,20 @@ fn a_hovered_list_row_is_outlined_where_the_theme_states_it() {
             Some(stroke) => {
                 assert_eq!(lines.len(), 1, "{preset}: the hovered row's outline");
                 assert_eq!(lines[0].stroke, stroke, "{preset}");
+                // K310: a hovered row of a view without the focus, light, on its Base
+                // #ffffff: line #cae4f6 over fill #ecf5fb (not the focused view's)
+                let over = |top: egui::Color32, [r, g, b]: [f32; 3]| {
+                    let [tr, tg, tb, ta] = top.to_array().map(f32::from);
+                    let keep = 1.0 - ta / 255.0;
+                    [tr + keep * r, tg + keep * g, tb + keep * b]
+                };
+                let near = |got: [f32; 3], want: [f32; 3]| {
+                    got.iter().zip(want).all(|(a, b)| (a - b).abs() <= 2.5)
+                };
+                let ground = over(fills[0].fill, [255.0; 3]);
+                let line = over(stroke.color, ground);
+                assert!(near(ground, [236.0, 245.0, 251.0]), "{preset}: {ground:?}");
+                assert!(near(line, [202.0, 228.0, 246.0]), "{preset}: {line:?}");
                 assert_eq!(lines[0].stroke_kind, egui::StrokeKind::Inside, "{preset}");
                 assert_eq!(
                     lines[0].corner_radius, fills[0].corner_radius,
@@ -11522,7 +11598,10 @@ fn a_hovered_row_cut_by_the_list_view_is_outlined_on_its_fill() {
     let r = harness.state().atlas.resolved(egui::Theme::Light).cloned();
     assert!(r.is_some(), "kde-breeze's 0.8.0 theme is installed");
     let Some(r) = r else { return };
-    let hover = r.list.highlight(WidgetState::HOVER);
+    // the list has not the focus: its rows are the Inactive group's (kde-more.md K310)
+    let hover = r
+        .list
+        .highlight(WidgetState::HOVER.union(WidgetState::UNFOCUSED_VIEW));
     let parts = (
         stroke_width_of(&hover),
         state_stroke_color_of(&hover),

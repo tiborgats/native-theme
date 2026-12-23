@@ -290,8 +290,12 @@ button not measured, as the right). A row's click comes at the release, as
 egui reads a click and a double click from one flag it sets there; KDE's table
 selects the row at the press itself (K300) and sends its context menu event at
 a right press (K380): `Look::chosen_by_press` tells the row a press chose
-in the pass it went down in, for an application that selects there (and takes
-from the row's click only a key's, `Rows::clicked_by_key`), and
+in the pass it went down in, for an application that selects there (and passes
+over the row's click only where it is the pointer's,
+`response.clicked_by(egui::PointerButton::Primary)`, so that a key's and an
+assistive technology's click still choose; a left press on a row already
+selected among several is reported too, how KDE's view answers it not
+measured), and
 `Look::pressed_row` the row and the button, for a context menu opened at the
 press, where egui's `Response::context_menu` opens at the release. Escape
 leaves the view the focus, the

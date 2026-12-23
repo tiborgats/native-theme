@@ -2075,7 +2075,8 @@ impl RowLook {
     /// `from_state`; the state `SELECTED` while `selected`, `HOVER` too while `response` is
     /// hovered, `UNFOCUSED_VIEW` too while the window is not active, egui's
     /// `InputState::focused`, as every view of an inactive window lacks the keyboard focus, and
-    /// on the selected row while the list lacks it, `focused` false, as the table's (D38),
+    /// on every row while the list lacks it, `focused` false, a selected one and a hovered one,
+    /// as the table's (D38, kde-more.md K310),
     /// `DISABLED` too in a disabled `ui`),
     /// each one left unstated egui's own selectable row's ([`own_row`]) where egui changes it
     /// from its row at rest, else the row's at rest ([`in_state`]); the margin and corners of
@@ -2108,6 +2109,13 @@ impl RowLook {
             NtState::UNFOCUSED_VIEW
         };
         let view = view.union(view_state(ui));
+        // a list without the focus draws its rows from the Inactive group, a hovered one too
+        // (kde-more.md K310)
+        let view = if focused {
+            view
+        } else {
+            view.union(NtState::UNFOCUSED_VIEW)
+        };
         let label = native_theme_egui::text_color_of(&l.item_label(list_query(variant, view)));
         let hovered = response.is_some_and(|response| {
             response.hovered() || !response.enabled() && response.contains_pointer()
@@ -2115,9 +2123,6 @@ impl RowLook {
         let mut state = view;
         if selected {
             state = state.union(NtState::SELECTED);
-            if !focused {
-                state = state.union(NtState::UNFOCUSED_VIEW);
-            }
         }
         if hovered {
             state = state.union(NtState::HOVER);
@@ -2448,7 +2453,11 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                                 if waited && state.basic_list_current == Some(i) {
                                     show_whole(ui, row.rect);
                                 }
-                                if row.is_pointer_button_down_on() || clicked {
+                                // asked only where the row has it not: egui's `request_focus`
+                                // puts back the default event filter, which would drop the one
+                                // that keeps the focus at Escape (K381)
+                                if (row.is_pointer_button_down_on() || clicked) && !row.has_focus()
+                                {
                                     row.request_focus();
                                 }
                                 // a key's choice is given the focus and brought into view
@@ -2543,11 +2552,14 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                     state.basic_list_page = whole.saturating_sub(1);
                     // a move a pixel can show: egui works a pressed handle's offset out again
                     // from the pointer, which seldom keeps its last bits where nothing moves
-                    // (egui-0.38.0 `src/containers/scroll_area.rs`, `Prepared::end`)
+                    // (egui-0.38.0 `src/containers/scroll_area.rs`, `Prepared::end`); moves
+                    // under that a pass add up from the place the last one it showed left, or
+                    // from the press
                     let offset = area.state.clamped_offset().y;
                     let before = state.basic_list_offset.replace(offset);
+                    let from = state.basic_list_moved_from.or(before);
                     let pixel = 0.5 / ui.pixels_per_point();
-                    let moved = before.is_some_and(|before| (before - offset).abs() >= pixel);
+                    let moved = from.is_some_and(|from| (from - offset).abs() >= pixel);
                     // not a scroll still moving at the press, egui's smoothing of a wheel's
                     // notch or an animated scroll, until the list stands still or the user
                     // scrolls it again (review S, question (a))
@@ -2568,6 +2580,9 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                         (moved || smoothing) && (started || state.basic_list_coasting && !user);
                     if running && moved && !started && !state.basic_list_coasting {
                         state.basic_list_wait = None;
+                    }
+                    if moved || started || from.is_none() {
+                        state.basic_list_moved_from = Some(offset);
                     }
                     bar = scroll_bar(ui, r, &area, room, track.y_range());
                 })

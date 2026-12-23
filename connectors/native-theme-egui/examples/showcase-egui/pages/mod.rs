@@ -104,6 +104,9 @@ pub(crate) struct DemoState {
     /// The Basic list's scroll offset as the last pass left it: a change while the wait runs is
     /// a scroll, which ends it (K362).
     pub basic_list_offset: Option<f32>,
+    /// The Basic list's scroll offset where the last move half a device pixel or more left it,
+    /// or the wait's press: slower moves add up from it (review T, should 7).
+    pub basic_list_moved_from: Option<f32>,
     /// Whether the Basic list was moving as the wait began and has moved, or egui has smoothed
     /// a wheel's notch, in every pass since, no wheel, press or drag of the user's in between:
     /// that scroll ends no wait (review S, question (a)).
@@ -194,6 +197,7 @@ impl Default for DemoState {
             basic_list_pressed: false,
             basic_list_wait: None,
             basic_list_offset: None,
+            basic_list_moved_from: None,
             basic_list_coasting: false,
             basic_list_page: 0,
             basic_number: basic::NUMBER,

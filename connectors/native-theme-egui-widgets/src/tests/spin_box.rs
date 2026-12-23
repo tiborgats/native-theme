@@ -879,6 +879,8 @@ struct Typing {
     field: egui::Rect,
     /// Whether an Escape was still in the input after the field.
     escape_after: bool,
+    /// How many passes the field reported changed in.
+    changes: usize,
     out: egui::FullOutput,
 }
 
@@ -902,6 +904,7 @@ impl Typing {
             id: egui::Id::NULL,
             field: egui::Rect::NOTHING,
             escape_after: false,
+            changes: 0,
             out: egui::FullOutput::default(),
         };
         typing.frame(idle());
@@ -936,6 +939,7 @@ impl Typing {
         self.id = response.id;
         self.field = response.rect;
         self.escape_after = escape_after;
+        self.changes += usize::from(response.changed());
     }
 
     /// The caret at `at` characters, nothing selected.
@@ -1190,6 +1194,7 @@ fn an_emptied_field_keeps_escape_and_gives_the_number_back_as_the_focus_leaves()
     field.frame(pressed(egui::Key::Backspace));
     field.frame(idle());
     assert_eq!((field.text(), field.value), (String::new(), 5.0), "emptied");
+    field.changes = 0;
     field.frame(pressed(egui::Key::Escape));
     assert!(field.escape_after, "passed on");
     field.frame(idle());
@@ -1199,6 +1204,7 @@ fn an_emptied_field_keeps_escape_and_gives_the_number_back_as_the_focus_leaves()
     field.frame(idle());
     field.frame(idle());
     assert_eq!((field.text(), field.value), ("5".into(), 5.0), "left");
+    assert_eq!(field.changes, 0, "no change reported");
 }
 
 /// A part of a notch of the wheel selects the number and takes what was typed, stepping by none

@@ -1301,6 +1301,12 @@ fn show_themed<R>(
             }
             if let Some(Reveal::Beyond { row, edge, aligned }) = reveal {
                 builder = builder.scroll_to_row(row, edge.filter(|_| aligned));
+                // a row a body that lays every row does not lay egui_extras reaches at an
+                // infinite place, whose animated scroll egui's first step at no time gone makes
+                // NaN (`emath::lerp` of an infinite range by 0): such a scroll is made at once
+                if !aligned {
+                    builder = builder.animate_scrolling(false);
+                }
             }
             add(builder, &look)
         });
@@ -2482,9 +2488,13 @@ impl Look {
     /// click and a double click from one flag it sets there: a press of the left button, or of
     /// the right or the middle one on a row the application does not show selected (K380;
     /// the middle button not measured, as the right). Such an application selects the row here,
-    /// with Ctrl held as for a Ctrl+click, and takes from the row's click only a key's
-    /// ([`Rows::clicked_by_key`]), so as not to choose twice. `None` in every other pass, on a
-    /// disabled row and without an atlas.
+    /// with Ctrl held as for a Ctrl+click, and passes over the row's click only where it is the
+    /// pointer's (`response.clicked_by(egui::PointerButton::Primary)`), so as not to choose
+    /// twice: a key's click ([`Rows::clicked_by_key`]) and an assistive technology's (an
+    /// AccessKit `Click`, which egui reports as a click by no button) still choose. A left press
+    /// on a row already selected among several is reported too; how KDE's `ExtendedSelection`
+    /// view answers it (at the press, or at the release) is not measured. `None` in every other
+    /// pass, on a disabled row and without an atlas.
     #[must_use]
     pub fn chosen_by_press(&self) -> Option<usize> {
         use egui::PointerButton::{Middle, Primary, Secondary};
@@ -3402,7 +3412,9 @@ impl Rows<'_> {
                 self.look.by_press.set(Some((index, button, selected)));
             }
         }
-        if pressed || !disabled && (response.clicked() || other) {
+        // asked only where the cell has it not: egui's `request_focus` puts back the default
+        // event filter, which would drop the one that keeps the focus at Escape (K381)
+        if (pressed || !disabled && (response.clicked() || other)) && !response.has_focus() {
             response.request_focus();
         }
         // a disabled cell senses nothing, so egui finds none between two of them

@@ -62,6 +62,14 @@ struct Window {
     shown: Cell<Option<usize>>,
     /// `Look::chosen_by_press` and `Look::pressed_row` in the last pass.
     by_press: Cell<ByPress>,
+    /// Whether the application selects at the press, as `Look::chosen_by_press` says: a row
+    /// that press chose selected alone, and a row's click taken only where it is not the
+    /// pointer's.
+    at_press: Cell<bool>,
+    /// The id of each row's response in the last pass.
+    row_ids: RefCell<BTreeMap<usize, egui::Id>>,
+    /// Every row `Look::chosen_by_removal` gave, in the order of the passes.
+    by_removal: RefCell<Vec<usize>>,
     out: egui::FullOutput,
 }
 
@@ -128,6 +136,9 @@ impl Window {
             secondary: Cell::new(None),
             shown: Cell::new(None),
             by_press: Cell::new((None, None)),
+            at_press: Cell::new(false),
+            row_ids: RefCell::new(BTreeMap::new()),
+            by_removal: RefCell::new(Vec::new()),
             out: egui::FullOutput::default(),
         };
         window.settle(idle());
@@ -236,8 +247,14 @@ impl Window {
                         });
                     self.by_press
                         .set((look.chosen_by_press(), look.pressed_row()));
+                    if self.at_press.get()
+                        && let Some(row) = look.chosen_by_press()
+                    {
+                        *self.selected.borrow_mut() = Some(row);
+                    }
                     // the row a removal made current, selected alone
                     if let Some(row) = look.chosen_by_removal() {
+                        self.by_removal.borrow_mut().push(row);
                         if self.multi.get() {
                             *self.several.borrow_mut() = [row].into();
                         } else {
@@ -284,10 +301,13 @@ impl Window {
         cells.sort_by_key(|(j, _)| *j);
         let cells = cells.into_iter().map(|(_, cell)| cell).collect();
         self.cells.borrow_mut().insert(i, cells);
+        self.row_ids.borrow_mut().insert(i, response.id);
         if response.secondary_clicked() {
             self.secondary.set(Some(i));
         }
-        if !response.clicked() {
+        if !response.clicked()
+            || self.at_press.get() && response.clicked_by(egui::PointerButton::Primary)
+        {
             return;
         }
         let ctrl = rows.clicked_with_ctrl(&response);
@@ -1986,7 +2006,7 @@ fn a_removal_with_every_row_after_it_disabled_goes_back() -> TestResult {
             3,
             Some(3),
         ),
-        ((0..5).chain(6..12).collect(), (0..11).collect(), 4, Some(5)),
+        ((0..5).chain(6..12).collect(), (0..11).collect(), 4, None),
     ] {
         let mut window = Window::of(12, false);
         window.height.set(400.0);
@@ -2003,9 +2023,16 @@ fn a_removal_with_every_row_after_it_disabled_goes_back() -> TestResult {
             egui::Color32::from_rgb(0x23, 0x26, 0x2a)
         };
         window.disabled.replace(after);
+        window.by_removal.replace(Vec::new());
         window.change(false, 5, 1);
         window.rest();
-        assert_eq!(window.selected(), chosen, "{before:?}: chosen");
+        assert_eq!(
+            *window.by_removal.borrow(),
+            Vec::from_iter(chosen),
+            "{before:?}: chosen_by_removal"
+        );
+        // where none is chosen the application's selection stays as it was
+        assert_eq!(window.selected(), chosen.or(Some(5)), "{before:?}: chosen");
         window.selected.replace(None);
         window.settle(idle());
         assert_eq!(window.ringed_in(ring)?, [(want, 1)], "{before:?}: current");
@@ -2381,12 +2408,23 @@ fn a_scroll_during_the_wait_ends_it_with_no_scroll() -> TestResult {
 /// kde-more.md K363: a key the view receives during the wait that changes nothing (F5, a
 /// lone Shift) ends it too, so rows inserted above after it are followed by no scroll; the
 /// focus leaving the view (the application moving it) does not end it, the insert then
-/// followed by the scroll at the wait's end.
+/// followed by the scroll at the wait's end. Caps Lock, the menu key, Print and Super are keys
+/// of egui's too (`Key::CapsLock`, `Menu`, `PrintScreen`, `SuperLeft`), which egui-winit 0.38.0
+/// sends as any other (`key_from_named_key`, the physical key where the logical one has none),
+/// so they end it as well (review T, should 7).
 #[test]
 fn any_key_ends_the_wait_and_the_focus_leaving_does_not() -> TestResult {
+    use egui::Key;
     let shift = egui::Event::ModifiersChanged(egui::Modifiers::SHIFT);
+    let keys = [
+        Key::F5,
+        Key::CapsLock,
+        Key::Menu,
+        Key::PrintScreen,
+        Key::SuperLeft,
+    ];
     for lazy in [false, true] {
-        for key in [Some(egui::Key::F5), None] {
+        for key in keys.into_iter().map(Some).chain([None]) {
             let mut window = Window::of(16, lazy);
             window.height.set(166.0);
             window.settle(idle());
@@ -2456,6 +2494,39 @@ fn a_key_past_the_rows_a_body_lays_scrolls_to_its_end() -> TestResult {
     );
     window.key_with(egui::Modifiers::CTRL, egui::Key::Home);
     assert!(window.in_view(0)?, "the body back at its start");
+    Ok(())
+}
+
+/// Review T, question (c): the key of [`a_key_past_the_rows_a_body_lays_scrolls_to_its_end`]
+/// with egui's scroll animation on, the passes after it at one time, as two passes of one frame:
+/// egui's first step towards an infinite target, at no time gone, would make the offset NaN.
+#[test]
+fn an_animated_scroll_past_the_rows_a_body_lays_stays_finite() -> TestResult {
+    use native_theme_egui::native_theme::MotionPreference;
+    let mut window = Window::made(|ctx| ctx.with_motion(MotionPreference::Full), 30, false);
+    window.shown.set(Some(20));
+    window.settle(at(1.0));
+    window.click_cell(5, 0, false)?;
+    window.rest();
+    let mut input = pressed(egui::Key::End);
+    if let Some(egui::Event::Key { modifiers, .. }) = input.events.first_mut() {
+        *modifiers = egui::Modifiers::CTRL;
+    }
+    input.time = Some(10.0);
+    window.pass(input);
+    for _ in 0..3 {
+        window.pass(at(10.0));
+    }
+    for step in 1..=60 {
+        window.pass(at(10.0 + f64::from(step) / 60.0));
+    }
+    let laid = window.cell(19, 0)?;
+    assert!(laid.is_finite(), "the last row laid at a place: {laid:?}");
+    assert!(
+        window.in_view(19)?,
+        "the body at its end: {laid:?} in {:?}",
+        window.view.borrow()
+    );
     Ok(())
 }
 
@@ -2591,6 +2662,66 @@ fn escape_keeps_the_focus_and_ends_the_wait() -> TestResult {
             "lazy {lazy}: no scroll at the wait's end"
         );
     }
+    Ok(())
+}
+
+/// Review T, should 3: Escape while a press on a row is held keeps the view's focus as well
+/// (K381), though the row asks egui for the focus in every pass the button is down, which egui
+/// would answer with its default filter; and it still ends the wait the press started (K363).
+#[test]
+fn escape_during_a_held_press_keeps_the_focus_and_ends_the_wait() -> TestResult {
+    for lazy in [false, true] {
+        let mut window = Window::of(16, lazy);
+        window.height.set(166.0);
+        window.settle(idle());
+        window.click_cell(5, 1, false)?;
+        let at = window.cell(2, 1)?.center();
+        window.pass(pointer(at, true));
+        window.settle(idle());
+        assert!(window.table_focused(), "lazy {lazy}: the press focused it");
+        window.key(egui::Key::Escape);
+        assert!(window.table_focused(), "lazy {lazy}: the focus kept");
+        window.pass(pointer(at, false));
+        window.settle(idle());
+        assert!(
+            window.table_focused(),
+            "lazy {lazy}: the focus kept after the release"
+        );
+        assert_eq!(window.current()?, [(2, 1)], "lazy {lazy}");
+        window.change(true, 0, 8);
+        window.rest();
+        assert!(
+            window.in_view(0)?,
+            "lazy {lazy}: no scroll at the wait's end"
+        );
+    }
+    Ok(())
+}
+
+/// Review T, should 4: an application that selects at the press as `Look::chosen_by_press`
+/// says, taking a row's click only where it is not the pointer's
+/// (`Response::clicked_by(PointerButton::Primary)`), selects a row a press chose once, and still
+/// selects one an assistive technology clicks (AccessKit's `Click`), which egui reports as a
+/// click by no button.
+#[test]
+fn selecting_at_the_press_keeps_an_assistive_click() -> TestResult {
+    use egui::accesskit::{Action, ActionRequest, TreeId};
+    let mut window = Window::new();
+    window.at_press.set(true);
+    window.settle(idle());
+    window.click_cell(1, 1, false)?;
+    assert_eq!(window.selected(), Some(1), "the press chose it");
+    let row = window.row_ids.borrow().get(&3).copied().ok_or("row 3")?;
+    window.settle(egui::RawInput {
+        events: vec![egui::Event::AccessKitActionRequest(ActionRequest {
+            action: Action::Click,
+            target_tree: TreeId::ROOT,
+            target_node: row.accesskit_id(),
+            data: None,
+        })],
+        ..idle()
+    });
+    assert_eq!(window.selected(), Some(3), "the assistive click chose it");
     Ok(())
 }
 

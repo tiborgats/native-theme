@@ -5336,6 +5336,26 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `a_press_on_the_basic_list_shows_its_row_whole_one_double_click_interval_later`,
       `a_wheel_or_a_key_during_the_basic_lists_wait_ends_it`. Sources to read: a probe of the three not
       measured; release in the sorting: 0.8.3.
+- [ ] [toolkit] (limits, 2026-12-23: An application's scroll of the body while a scroll from before the press
+      still moves it ends no wait) egui-widgets README, Limits; showcase-egui, the Basic list: KDE's view ends
+      the wait at any scroll that moves it, the application's too (K362); the list and the table end it at none
+      that was moving as the wait began (egui's smoothing of a wheel's notch, an animated scroll) until the body
+      stands still or the user scrolls it again, so an application's scroll in those passes is taken for the
+      moving one. Crate: egui-widgets, egui; size -; checked: egui 0.38.0 `scroll_area::State` (`offset_target`,
+      `vel` private), `PassState::scroll_target` behind the `pub(crate)` `Context::pass_state`, egui_extras'
+      `TableBuilder` (no read of `scroll_to_row` or `vertical_scroll_offset`), read; the tests
+      `a_scroll_moving_at_the_press_ends_no_wait_in_the_basic_list`,
+      `a_scroll_during_the_wait_ends_it_with_no_scroll`; release in the sorting: -. `[toolkit]`: class U with no
+      release, what was tried and what stopped it being the row's own (the rationale's C13). Way round, not
+      tried: a call by which the application tells the table of its own scroll.
+- [ ] [error 0.8.3] (limits, 2026-12-23: The drop-down's field shows text alone) egui-widgets,
+      `combo_box::ComboBox::selected_text`: KDE's combo box shows the item's icon beside its text and grows
+      with it as with the font, a 22 px icon 36 high (K314, M37); egui's own `ComboBox::selected_text` takes
+      atoms, an image among them, but the crate's drop-down takes a `WidgetText` and lays its frame, arrow and
+      height by the text's galley. Build: an image beside the selected text, the field's height by the core's
+      `ComboBoxWidget::edit_height_for` and `height_for` (v0.8.3-core 07418c417) once merged. Crate:
+      egui-widgets; size M; checked: K314; egui 0.38.0 `containers/combo_box.rs` `selected_text`; release in
+      the sorting: 0.8.3.
 ### Limits: connectors/native-theme-iced/README.md and the connector's contract
 
 - [ ] [error 0.8.3] (limits L117) iced README, Limits: iced has no popover and no status bar. The connector
@@ -5677,7 +5697,10 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       and the line alone; on egui's own `Button` under kde-breeze the fill then reaches the centre, but a
       rectangle the application paints with the same corners, fill and line is the same `RectShape` but for
       its place and is split too: the shapes carry no mark of the widget that drew them (the test
-      `an_output_hook_split_of_the_fill_reaches_the_applications_rectangles_too`). Crate: egui; size -;
+      `an_output_hook_split_of_the_fill_reaches_the_applications_rectangles_too`). Not tried: a split of only
+      the rectangles that lie on a widget's rectangle of the pass (egui's `this_pass.widgets`); a rectangle the
+      application paints on a widget's place would still be split, and a frame's rectangle need not be its
+      widget's (the review of egui round T, minor 3). Crate: egui; size -;
       checked: egui 0.38.0 `containers/frame.rs` and `style/`, epaint 0.38.0 `tessellator.rs` read; the
       output-hook trial; release in the sorting: -. `[toolkit]`: class U with no release, what was tried
       and what stopped it being the row's own (the rationale's C13).
