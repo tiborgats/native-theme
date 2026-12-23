@@ -5551,22 +5551,37 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       test `a_container_styles_ground_lies_where_iced_puts_its_quad`; release in the sorting: closed when iced
       places a container's quad on the device span KDE lays a child widget on. Entered as the row's own
       `[toolkit]`.
-- [ ] [error 0.8.3] (limits, 2026-12-23: iced's menu bar takes no key but Escape)
-      native-theme-iced src/widgets/menu.rs, `Titles`, `Delayed`: KDE's bar, its empty title lit by a move from an
-      open menu with no widget focused, takes Left and Right (the neighbour title's menu opens, its first entry
-      active, wrapping round the bar) and Escape; Up, Down, Return, Enter, Space and Alt do nothing (K568).
-      `iced_aw` 0.14.1's menus handle no key and the wrapper takes Escape alone, so Left and Right open nothing
-      and no key moves an open menu's active entry; with a focused text field KDE's Escape leaves the title
-      lit, the connector's clears it (a widget is handed no focus of another). Crate: iced; size L; checked:
-      probe Q14 (K567, K568); iced_aw 0.14.1 `src/widget/menu/`; release in the sorting: 0.8.3.
-- [ ] [toolkit] (limits, 2026-12-23: iced's pane grid drags a pane past its own 10 px in a straight line)
-      native-theme-iced src/widgets.rs, `pane_grid_lines`: `[toolkit]`: KDE starts a drag where |dx| + |dy| from
-      the press is more than `timings.drag_threshold_px` (K565, K566: (5, 5) none, (6, 6) one, at 10);
-      iced's `PaneGrid` drags past a private `DRAG_DEADBAND_DISTANCE` of 10 in a straight line (iced_widget
-      0.14.2 `src/pane_grid.rs`), so (6, 6) starts no drag and a theme's other threshold is not used. Crate:
-      iced; size -; checked: probe Q14; iced_widget 0.14.2 and iced_aw 0.14.1 searched for a drag distance;
-      release in the sorting: closed when iced's pane grid takes its drag distance from the application.
-      Entered as the row's own `[toolkit]`.
+- [ ] [toolkit] (limits, 2026-12-23: With a focused text field the bar takes the keys on a lit title)
+      native-theme-iced src/widgets/menu.rs, `Titles`, `Delayed`: `[toolkit]`: the bar's keys are KDE's (iced
+      round 38: K573 to K580, K629 to K635); with a focused text field KDE gives the bar no key on a title a
+      move lit and two Escapes leave it lit (K568, K629); a widget of iced is handed no focus of another
+      (iced_core 0.14.0 `Widget::update`), so the connector's bar takes them where it holds the keyboard focus.
+      Crate: iced; size -; checked: probes Q14 and Q18; the tests
+      `a_clicked_empty_title_takes_the_arrows_where_the_bar_holds_the_focus` and
+      `right_and_left_walk_the_titles_round_as_kdes`; release in the sorting: closed when iced tells a widget
+      whether another holds the focus. Entered as the row's own `[toolkit]`.
+- [ ] [toolkit] (limits, 2026-12-23: Below a drag threshold of 15, iced's pane grid holds back a drag KDE starts)
+      native-theme-iced src/widgets.rs, `pane_grid_lines`; `pane_drag::DragAfter`: `[toolkit]`: KDE starts a
+      drag where |dx| + |dy| from the press is more than `timings.drag_threshold_px` (K565, K566: (5, 5) none,
+      (6, 6) one, at 10); iced's `PaneGrid` drags past a private `DRAG_DEADBAND_DISTANCE` of 10 in a straight
+      line (iced_widget 0.14.2 `src/pane_grid.rs`). The connector's grid holds a picked pane's moves back until
+      |dx| + |dy| passes the stated threshold (iced round 38), KDE's above 14.14; at 14 or less, kde-breeze's
+      10 among them, (6, 6) still starts no drag. Crate: iced; size -; checked: probe Q14; the test
+      `a_pane_drags_past_the_themes_threshold`; iced_widget 0.14.2 and iced_aw 0.14.1 searched for a drag
+      distance; release in the sorting: closed when iced's pane grid takes its drag distance from the
+      application. Entered as the row's own `[toolkit]`.
+- [ ] [error 0.8.3] (limits, 2026-12-23: A mnemonic's line lies where iced's own underline lies, one row)
+      native-theme-iced `widgets::menu`, `TextLook::underline`: Qt draws the line with a 1.0 pen at the
+      baseline + 2.5 under Noto Sans (+ 1.5 under DejaVu Sans), antialiased under a title (two rows, K612),
+      not under an entry (one row, K613) (K639, K640); the model states no place, pen or antialiasing for it,
+      so the connector draws one solid row where iced's `Span::underline` lies. Crate: native-theme, iced; size
+      S; checked: probe Q19 (K639, K640), K597, K612, K613; the test `the_line_follows_the_mode_and_alt`;
+      release in the sorting: 0.8.3 (the underline datum, core's, then the lanes').
+- [ ] [error 0.8.3] (limits, 2026-12-23: A menu of `panel` takes no mnemonic and no key)
+      native-theme-iced `widgets::menu::panel`: KDE's context menu takes letters as a bar's menu (K643) and its
+      keys move its current row (K573 to K578); a `panel` in an application's own `iced_aw` bar or context menu
+      is not wrapped by the connector's bar, so no key reaches its rows. Crate: iced; size M; checked: probe
+      Q19 (K643); `Titles` and `Delayed` wrap `bar` and `mnemonic_bar` alone; release in the sorting: 0.8.3.
 ### Limits: connectors/native-theme-iced/README.md and the connector's contract
 
 - [ ] [error 0.8.3] (limits L117) iced README, Limits: iced has no popover and no status bar. The connector

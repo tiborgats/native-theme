@@ -34,6 +34,7 @@ pub mod menu;
 #[cfg(test)]
 mod mirrored;
 mod number_field;
+mod pane_drag;
 mod popover;
 mod progress_bar;
 mod row;
@@ -170,6 +171,12 @@ pub(crate) fn pane_grid_lines_style(
 /// draws none (spec §10, rule 0). The fill under the grid is the crate's
 /// painter's, as [`crate::part_box`] draws a part.
 ///
+/// Where the theme states `timings.drag_threshold_px`, a pane's drag
+/// starts only once the pointer lies more than it from the press, counted
+/// as |dx| + |dy|, as KDE's (K565, K566); iced's own 10 in a straight line
+/// still holds, so a threshold of 14 or less starts some drags later than
+/// KDE's.
+///
 /// # Errors
 ///
 /// [`crate::Unmapped`] where the theme states the handle's fill in a form
@@ -182,10 +189,15 @@ where
     Message: 'a,
     Renderer: iced_core::Renderer + 'a,
 {
-    Ok(crate::paint::look_box(
-        lines_look(pane_grid_line(r)?),
-        grid.spacing(r.splitter.divider_width),
-    ))
+    let grid: Element<'a, Message, Theme, Renderer> = grid.spacing(r.splitter.divider_width).into();
+    let grid = match r.timings.drag_threshold_px {
+        Some(threshold) => Element::new(pane_drag::DragAfter {
+            content: grid,
+            threshold,
+        }),
+        None => grid,
+    };
+    Ok(crate::paint::look_box(lines_look(pane_grid_line(r)?), grid))
 }
 
 /// The fill under a pane grid of lines in `line`: none where `None`.
