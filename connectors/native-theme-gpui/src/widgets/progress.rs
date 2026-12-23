@@ -615,9 +615,12 @@ fn value_motion(r: &native_theme::ResolvedTheme) -> Option<Option<super::frame::
 /// clipped to its rounded box, the first in
 /// `progress_bar.fill(INDETERMINATE)`'s fill, every second in the stripes'
 /// colour, moving one pair in reading direction each
-/// `indeterminate_period_ms`, linearly and without end; still at a period
-/// of 0, and under reduced motion unless the theme says they move whatever
-/// the motion preference (`indeterminate_ignores_motion`).
+/// `indeterminate_period_ms`, linearly and without end, against it where
+/// the theme states `indeterminate_reversed` (kde-breeze where Breeze's
+/// step moves them more than half a pair a frame, the period as they are
+/// seen, K532); still at a period of 0, and under reduced motion unless
+/// the theme says they move whatever the motion preference
+/// (`indeterminate_ignores_motion`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Stripes {
     width: Pixels,
@@ -628,6 +631,9 @@ struct Stripes {
     /// `progress_bar.indeterminate_ignores_motion` stated `true`, as Breeze's
     /// stripes go on with its animations off (kde-more.md K56, K110).
     ignores_motion: bool,
+    /// Whether they move against the reading direction:
+    /// `progress_bar.indeterminate_reversed` stated `true`.
+    reversed: bool,
 }
 
 impl Stripes {
@@ -660,13 +666,15 @@ impl Stripes {
             colours: [first, crate::hsla(second)],
             period,
             ignores_motion: p.indeterminate_ignores_motion == Some(true),
+            reversed: p.indeterminate_reversed == Some(true),
         })
     }
 
     /// Paints the stripes on `bounds`, rounded by `radius`, moved `shift` of
-    /// a pair from the start edge, the right where `rtl`: the bar in the
-    /// first colour, then each second band as the bar in the second colour
-    /// inside the band's strip, so a band at an end takes the end's corner.
+    /// a pair from the start edge, the right where `rtl`, towards it where
+    /// they are `reversed`: the bar in the first colour, then each second
+    /// band as the bar in the second colour inside the band's strip, so a
+    /// band at an end takes the end's corner.
     fn paint(
         &self,
         bounds: gpui::Bounds<Pixels>,
@@ -680,6 +688,7 @@ impl Stripes {
         window.paint_quad(bar(first));
         let width = f32::from(self.width);
         let (left, right) = (f32::from(bounds.left()), f32::from(bounds.right()));
+        let shift = if self.reversed { -shift } else { shift };
         let offset = 2. * width * shift.rem_euclid(1.);
         let bands = ((right - left) / width).ceil() as i32;
         for band in (-2..=bands).filter(|band| band.rem_euclid(2) == 1) {

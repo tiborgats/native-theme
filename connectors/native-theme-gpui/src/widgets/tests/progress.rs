@@ -155,6 +155,50 @@ fn kde_breezes_stripes_move_under_reduced_motion(cx: &mut TestAppContext) {
     );
 }
 
+/// K532: where Breeze's step moves the stripes more than half a pair a
+/// frame, they are seen moving backwards at a folded period, which the
+/// theme states (`indeterminate_reversed`, `indeterminate_period_ms`; a
+/// step of 17 ms is seen as 272 ms backwards): a quarter period moves them
+/// 7 against the reading direction, 21 on modulo a pair, where kde-breeze's
+/// own, unreversed, moves them 7 with it.
+#[gpui::test]
+fn reversed_stripes_move_against_the_reading_direction(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(
+        r.progress_bar.indeterminate_reversed,
+        Some(false),
+        "kde-breeze's own step moves them with the reading direction"
+    );
+    let start = |strips: &[(f32, f32)]| {
+        strips
+            .iter()
+            .find(|(from, to)| to - from > 13.99)
+            .map(|(from, _)| *from)
+    };
+    for (reversed, moved) in [(false, 7.), (true, 21.)] {
+        let mut app = cx.clone();
+        let cx = window_with_resolved(
+            &mut app,
+            Preset::KdeBreeze,
+            ThemeContext::light(),
+            move |r| {
+                r.progress_bar.indeterminate_period_ms = Some(272);
+                r.progress_bar.indeterminate_reversed = Some(reversed);
+            },
+            Box::new(|_, _| ProgressBar::new("p").loading(true).into_any_element()),
+        );
+        let first = second_strips(cx, 0);
+        let later = second_strips(cx, 68);
+        let seen = start(&first)
+            .zip(start(&later))
+            .map(|(a, b)| (b - a).rem_euclid(28.));
+        assert!(
+            seen.is_some_and(|seen| (seen - moved).abs() < 0.5),
+            "reversed {reversed}: {moved} on in 68 ms: {first:?} then {later:?}"
+        );
+    }
+}
+
 /// A period of 0 (`progress_bar.indeterminate_period_ms`, Breeze's
 /// ProgressBarAnimated off, K492): the stripes stand still, with motion
 /// not reduced.
