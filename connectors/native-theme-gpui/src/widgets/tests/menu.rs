@@ -2798,54 +2798,163 @@ fn an_empty_title_lights_at_a_click_and_stays_lit(cx: &mut TestAppContext) {
     assert!(!filled(cx, view, open_fill), "a disabled bar left View lit");
 }
 
-/// Probe Q13 (KQ-13.3): with File's menu open, the pointer onto View, whose
-/// menu has no rows, closes File's menu at once and lights View, the bar
-/// taking the focus; onto Help opens Help's menu, back onto View closes it
-/// again. A press on the body or on View changes nothing; Escape then
-/// leaves the bar at rest and hands the focus back.
+/// Probe Q13 (KQ-13.3) and probe Q14 (KQ-14.7): with File's menu open, the
+/// pointer onto View, whose menu has no rows, closes File's menu at once
+/// and lights View; onto Help opens Help's menu, back onto View closes it
+/// again. A press on the body or on View changes nothing. With nothing
+/// focused before File opened, the bar holds the focus and Escape leaves
+/// it at rest, the focus still on the bar; with an element focused, the
+/// focus goes back to it, which keeps Escape, and View stays lit after two.
 #[gpui::test]
 fn a_menu_closes_as_the_pointer_reaches_an_empty_title(cx: &mut TestAppContext) {
     let r = kde();
     let open_fill = fill(&r.menu_bar.item(WidgetState::OPEN), "menu_bar.item(OPEN)");
-    let (cx, bar, anchor) = empty_title_stage(cx);
-    let opened =
-        |cx: &mut VisualTestContext| bar.read_with(cx, |b, _| b.open_menu().map(|(ix, _)| ix));
-    let (file, view, help) = (
-        bounds(cx, "native-menu-title-0"),
-        bounds(cx, "native-menu-title-1"),
-        bounds(cx, "native-menu-title-2"),
-    );
-    cx.simulate_mouse_move(centre(file), None, Modifiers::default());
-    cx.simulate_click(centre(file), Modifiers::default());
-    redraw(cx);
-    assert_eq!(opened(cx), Some(0), "a click did not open File");
-    let onto_view = |cx: &mut VisualTestContext, what: &str| {
-        cx.simulate_mouse_move(centre(view), None, Modifiers::default());
+    for focused in [false, true] {
+        let mut app = cx.clone();
+        let (cx, bar, anchor) = empty_title_stage(&mut app);
+        if !focused {
+            cx.update(|window, cx| window.blur(cx));
+        }
+        let opened =
+            |cx: &mut VisualTestContext| bar.read_with(cx, |b, _| b.open_menu().map(|(ix, _)| ix));
+        let (file, view, help) = (
+            bounds(cx, "native-menu-title-0"),
+            bounds(cx, "native-menu-title-1"),
+            bounds(cx, "native-menu-title-2"),
+        );
+        cx.simulate_mouse_move(centre(file), None, Modifiers::default());
+        cx.simulate_click(centre(file), Modifiers::default());
         redraw(cx);
-        assert_eq!(opened(cx), None, "{what}: the menu stayed open");
-        assert!(filled(cx, view, open_fill), "{what}: View is not lit");
-    };
-    onto_view(cx, "from File");
-    let held = anchor.clone();
-    cx.update(|window, _| assert!(!held.is_focused(window), "the bar did not take the focus"));
-    cx.simulate_mouse_move(centre(help), None, Modifiers::default());
-    redraw(cx);
-    assert_eq!(opened(cx), Some(2), "the pointer onto Help did not open it");
-    onto_view(cx, "from Help");
-    for (at, what) in [
-        (off_the_bar(), "a press on the body"),
-        (centre(view), "a press on View"),
-    ] {
-        cx.simulate_click(at, Modifiers::default());
+        assert_eq!(opened(cx), Some(0), "{focused}: a click did not open File");
+        let onto_view = |cx: &mut VisualTestContext, what: &str| {
+            cx.simulate_mouse_move(centre(view), None, Modifiers::default());
+            redraw(cx);
+            assert_eq!(opened(cx), None, "{focused}, {what}: the menu stayed open");
+            assert!(
+                filled(cx, view, open_fill),
+                "{focused}, {what}: View is not lit"
+            );
+        };
+        onto_view(cx, "from File");
+        let held = anchor.clone();
+        cx.update(|window, cx| {
+            assert_eq!(
+                held.is_focused(window),
+                focused,
+                "the focus is not where it was before File opened"
+            );
+            assert!(
+                window.focused(cx).is_some(),
+                "nothing holds the focus with View lit"
+            );
+        });
+        cx.simulate_mouse_move(centre(help), None, Modifiers::default());
+        redraw(cx);
+        assert_eq!(
+            opened(cx),
+            Some(2),
+            "{focused}: the pointer onto Help did not open it"
+        );
+        onto_view(cx, "from Help");
+        for (at, what) in [
+            (off_the_bar(), "a press on the body"),
+            (centre(view), "a press on View"),
+        ] {
+            cx.simulate_click(at, Modifiers::default());
+            cx.simulate_mouse_move(off_the_bar(), None, Modifiers::default());
+            redraw(cx);
+            assert_eq!(opened(cx), None, "{focused}, {what}: a menu opened");
+            assert!(
+                filled(cx, view, open_fill),
+                "{focused}, {what}: View is not lit"
+            );
+        }
+        if focused {
+            activate_key(cx, "escape");
+            activate_key(cx, "escape");
+            redraw(cx);
+            assert!(filled(cx, view, open_fill), "two Escapes to the field");
+            cx.update(|window, _| assert!(anchor.is_focused(window), "the field lost the focus"));
+        } else {
+            activate_key(cx, "escape");
+            redraw(cx);
+            assert!(!filled(cx, view, open_fill), "Escape left View lit");
+        }
+    }
+}
+
+/// Probe Q14 (KQ-14.7): View lit by the pointer from File's open menu with
+/// nothing focused before, the bar has the keys: Left opens File's menu and
+/// Right Help's, each with its first row highlighted, a second Left or
+/// Right the next menu round the bar; Up, Down, Enter and Space do nothing.
+/// With an element focused before, no key reaches the bar. A title lit by a
+/// click takes no key, with nothing focused too (KQ-14.6).
+#[gpui::test]
+fn the_keys_on_a_lit_empty_title(cx: &mut TestAppContext) {
+    let r = kde();
+    let open_fill = fill(&r.menu_bar.item(WidgetState::OPEN), "menu_bar.item(OPEN)");
+    let do_nothing = ["up", "down", "enter", "space", "left", "right", "escape"];
+    // (how View is lit, whether an element had the focus, the keys, then
+    // the menus opened in turn, or none where View stays lit).
+    let cases: [(&str, bool, &[&str], &[usize]); 6] = [
+        ("hover", false, &["left", "left"], &[0, 2]),
+        ("hover", false, &["right", "right"], &[2, 0]),
+        ("hover", false, &["up", "down", "enter", "space"], &[]),
+        ("hover", true, &do_nothing, &[]),
+        ("click", false, &do_nothing, &[]),
+        ("click", true, &do_nothing, &[]),
+    ];
+    for (how, focused, keys, menus) in cases {
+        let mut app = cx.clone();
+        let (cx, bar, _) = empty_title_stage(&mut app);
+        if !focused {
+            cx.update(|window, cx| window.blur(cx));
+        }
+        let (file, view) = (
+            bounds(cx, "native-menu-title-0"),
+            bounds(cx, "native-menu-title-1"),
+        );
+        if how == "hover" {
+            cx.simulate_mouse_move(centre(file), None, Modifiers::default());
+            cx.simulate_click(centre(file), Modifiers::default());
+            cx.simulate_mouse_move(centre(view), None, Modifiers::default());
+        } else {
+            cx.simulate_mouse_move(centre(view), None, Modifiers::default());
+            cx.simulate_click(centre(view), Modifiers::default());
+        }
         cx.simulate_mouse_move(off_the_bar(), None, Modifiers::default());
         redraw(cx);
-        assert_eq!(opened(cx), None, "{what}: a menu opened");
-        assert!(filled(cx, view, open_fill), "{what}: View is not lit");
+        assert!(
+            filled(cx, view, open_fill),
+            "{how}, {focused}: View is not lit"
+        );
+        let open = |cx: &mut VisualTestContext| {
+            bar.read_with(cx, |b, cx| {
+                b.open_menu()
+                    .map(|(ix, menu)| (ix, menu.read(cx).highlighted()))
+            })
+        };
+        let mut opened = Vec::new();
+        for key in keys {
+            activate_key(cx, key);
+            redraw(cx);
+            if let Some((ix, highlighted)) = open(cx) {
+                assert_eq!(
+                    highlighted,
+                    Some(0),
+                    "{how}, {focused}, {key}: the first row is not highlighted"
+                );
+                opened.push(ix);
+            }
+        }
+        assert_eq!(opened, menus, "{how}, {focused}, {keys:?}");
+        if menus.is_empty() {
+            assert!(
+                filled(cx, view, open_fill),
+                "{how}, {focused}, {keys:?}: View is not lit"
+            );
+        }
     }
-    activate_key(cx, "escape");
-    redraw(cx);
-    assert!(!filled(cx, view, open_fill), "Escape left View lit");
-    cx.update(|window, _| assert!(anchor.is_focused(window), "the focus was not handed back"));
 }
 
 /// A page with a context menu on it, a submenu in the menu, and how often

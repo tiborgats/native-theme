@@ -10714,15 +10714,16 @@ fn list_presses_pair_only_with_the_press_just_before(base: &mut TestAppContext) 
     }
 }
 
-/// Probe Q13 (KQ-13.6), the Basic List, of either button: after Down moved
-/// the current row from 0 to 1, a second press on row 0 within the
+/// Probe Q13 (KQ-13.6) and probe Q14 (KQ-14.3), the Basic List, of the
+/// left, the middle and the right button: after Down moved the current row
+/// from 0 to 1, a second press on row 0 within the
 /// interval is a double click that leaves row 1 current and selected; with
 /// Down before both presses, the first press makes row 0 current and
 /// selected and the second, a double click, changes nothing.
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn a_key_between_two_presses_keeps_the_lists_current_row(base: &mut TestAppContext) {
-    for button in [MouseButton::Left, MouseButton::Right] {
+    for button in [MouseButton::Left, MouseButton::Middle, MouseButton::Right] {
         for key_first in [false, true] {
             let what = format!("{button:?}, Down first {key_first}");
             let mut app = base.clone();

@@ -1399,14 +1399,15 @@ fn a_sidebars_presses_pair_as_kdes_page_list(cx: &mut TestAppContext) {
     assert_eq!(chosen.borrow().len(), 12, "telling nothing");
 }
 
-/// Probe Q13 (KQ-13.6), at kde-breeze's 400 ms, of either button: after Down
-/// moved the current item from 0 to 1, a second press on item 0 within the
-/// interval is a double click and chooses nothing, item 1 staying chosen;
-/// with Down before both presses, the first press on item 2 chooses it and
-/// the second, a double click, nothing.
+/// Probe Q13 (KQ-13.6) and probe Q14 (KQ-14.1, KQ-14.2: KDE's page list),
+/// at kde-breeze's 400 ms, of the left, the middle and the right button:
+/// after Down moved the current item from 0 to 1, a second press on item 0
+/// within the interval is a double click and chooses nothing, item 1
+/// staying chosen; with Down before both presses, the first press on item
+/// 2 chooses it and the second, a double click, nothing.
 #[gpui::test]
 fn a_key_between_two_presses_keeps_the_sidebars_item(base: &mut TestAppContext) {
-    use gpui::MouseButton::{Left, Right};
+    use gpui::MouseButton::{Left, Middle, Right};
     let r = kde(&ThemeContext::dark());
     assert_eq!(r.timings.double_click_ms, Some(400), "precondition");
     let tick = |cx: &mut VisualTestContext, ms: u64| {
@@ -1415,7 +1416,7 @@ fn a_key_between_two_presses_keeps_the_sidebars_item(base: &mut TestAppContext) 
         cx.run_until_parked();
         redraw(cx);
     };
-    for button in [Left, Right] {
+    for button in [Left, Middle, Right] {
         let press = |cx: &mut VisualTestContext, at| {
             cx.simulate_mouse_down(at, button, Modifiers::none());
             cx.simulate_mouse_up(at, button, Modifiers::none());

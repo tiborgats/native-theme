@@ -2669,9 +2669,15 @@ impl BarMenu {
 /// A title whose menu has no rows opens nothing: a press lights it `OPEN`
 /// and it stays lit, whatever is pressed after, until the pointer onto
 /// another title opens that title's menu or Escape reaches the bar; the
-/// pointer onto it with a menu open closes that menu and lights it, the bar
-/// taking the focus from the menu, as `QMenuBar` under Plasma (probe Q13,
-/// KQ-13.1 to KQ-13.3).
+/// pointer onto it with a menu open closes that menu and lights it, the
+/// focus going back where it was before the menu opened, as `QMenuBar`
+/// under Plasma (probe Q13, KQ-13.1 to KQ-13.3). A title lit by a press
+/// takes no key (probe Q14, KQ-14.6). One lit by the pointer from an open
+/// menu, with nothing focused before, holds the focus: Left and Right open
+/// the menu before and after it, wrapping, its first row highlighted; Up,
+/// Down, Enter and Space do nothing; Escape lets it go (KQ-14.7). With a
+/// field focused before, the field keeps the keys and the title stays lit
+/// (KQ-14.7).
 ///
 /// A menu built from a `gpui::Menu` ([`MenuBar::new`]) cannot say that a
 /// row is checkable and off, so it shows a box only on checked rows; give a
@@ -2842,13 +2848,17 @@ impl MenuBar {
     }
 
     /// Lights title `ix`, whose menu has no rows, with nothing under it
-    /// (KQ-13.1). An open menu closes, and the bar takes the focus from it,
-    /// so Escape reaches the bar (KQ-13.3); with none open the focus stays
-    /// where it is (KQ-13.1, KQ-13.2).
+    /// (KQ-13.1). An open menu closes, and the focus goes back where it was
+    /// before the menu opened, the bar taking it where nothing had it, so the
+    /// bar's keys reach it (KQ-13.3, KQ-14.7); with none open the focus stays
+    /// where it is and the bar takes no key (KQ-13.1, KQ-13.2, KQ-14.6).
     fn light(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
         if self.open.is_some() {
             self.let_menu_go(cx);
-            self.focus.focus(window, cx);
+            match &self.restore {
+                Some(focus) => focus.focus(window, cx),
+                None => self.focus.focus(window, cx),
+            }
         }
         self.lit = Some(ix);
         cx.notify();
@@ -3143,11 +3153,18 @@ impl Render for MenuBar {
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 let key = &event.keystroke;
-                if key.key == "escape" && !key.modifiers.modified() && this.lit.is_some() {
-                    window.prevent_default();
-                    cx.stop_propagation();
-                    this.close(window, cx);
+                let Some(lit) = this.lit.filter(|_| !key.modifiers.modified()) else {
+                    return;
+                };
+                let rtl = LayoutDirection::global(cx).is_rtl();
+                match key.key.as_str() {
+                    "escape" => this.close(window, cx),
+                    "left" | "right" => this.step(lit, (key.key == "right") != rtl, window, cx),
+                    "up" | "down" | "enter" | "space" => {}
+                    _ => return,
                 }
+                window.prevent_default();
+                cx.stop_propagation();
             }));
         div()
             .id("native-menu-bar")

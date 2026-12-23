@@ -36,7 +36,8 @@ pub(super) const INLINE_MENU: &str = "NativeInlineMenu";
 pub(super) const INLINE_MENU_OPEN: &str = "NativeInlineMenu NativeSubmenu";
 /// An editor's search panel.
 pub(super) const SEARCH: &str = "NativeSearchPanel";
-/// A menu bar holding a title lit with no menu, which Escape clears.
+/// A menu bar holding a title lit with no menu, which Escape clears and
+/// Left and Right leave for a neighbour's menu.
 pub(super) const MENU_BAR: &str = "NativeMenuBar";
 /// A sidebar, whose items are one place for the focus.
 pub(super) const SIDEBAR: &str = "NativeSidebar";
@@ -84,7 +85,10 @@ const CLAIMED: [(&str, &[&str]); 15] = [
     ),
     ("NativeSubmenu", &["escape"]),
     ("NativeSearchPanel", &["escape"]),
-    ("NativeMenuBar", &["escape"]),
+    (
+        "NativeMenuBar",
+        &["escape", "left", "right", "up", "down", "enter", "space"],
+    ),
     (
         "NativeSidebar",
         &[

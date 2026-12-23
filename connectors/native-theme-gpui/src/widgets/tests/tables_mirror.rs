@@ -3512,8 +3512,9 @@ fn a_double_click_ends_the_wait_with_nothing_shown(base: &mut TestAppContext) {
     assert!((down - high).abs() < 0.5, "500 ms after it: {down}");
 }
 
-/// Probe Q13 (KQ-13.6), at kde-breeze's 400 ms, of either button: after Down
-/// moved the current row from 2 to 3, a second press on row 2 within the
+/// Probe Q13 (KQ-13.6) and probe Q14 (KQ-14.3), at kde-breeze's 400 ms, of
+/// the left, the middle and the right button: after Down moved the current
+/// row from 2 to 3, a second press on row 2 within the
 /// interval is a double click that names row 2
 /// (`TableEvent::DoubleClickedRow(2)`) while row 3 stays current and
 /// selected; with Down before both presses, the first press makes row 5
@@ -3524,7 +3525,7 @@ fn a_key_between_two_presses_keeps_the_current_row(base: &mut TestAppContext) {
     use gpui_component::table::TableSelection::Row;
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
     assert_eq!(r.timings.double_click_ms, Some(400), "precondition");
-    for button in [MouseButton::Left, MouseButton::Right] {
+    for button in [MouseButton::Left, MouseButton::Middle, MouseButton::Right] {
         for key_first in [false, true] {
             let what = format!("{button:?}, Down first {key_first}");
             let mut app = base.clone();

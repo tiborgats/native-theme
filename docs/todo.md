@@ -6097,6 +6097,16 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `taffy.rs`; the tests `the_header_separators_lie_as_breezes_in_both_directions`,
       `right_to_left_the_header_lines_are_k454s`; release in the sorting: -. `[toolkit]`: class U with no
       release, what was tried and what stopped it being the row's own (the rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-23: A drag starts at a straight-line move of more than 2 logical px from
+      the press, where KDE's starts at \|dx\| + \|dy\| from the press more than `timings.drag_threshold_px`
+      (10 by default)) gpui, a drag's start: Qt starts an item's or a text's drag where the Manhattan length
+      of the move from the press is more than `startDragDistance` (probe Q14, KQ-14.4, KQ-14.5: at 10,
+      (5, 5) and (10, 0) none, (5, 6), (6, 6) and (11, 0) one); gpui starts every `on_drag` where the straight
+      distance from the press is more than its fixed `DRAG_THRESHOLD`, 2, which no element can change; the
+      connector's one drag, a `TableMirror` column's resize handle, starts by gpui's, and whether
+      `QHeaderView` waits for a distance before a section resizes was not read. Crate: gpui; size -; checked:
+      gpui 0.3.0 and gpui-fast 0.1.24 `src/elements/div.rs`; release in the sorting: -. `[toolkit]`: class U
+      with no release: the distance is a constant of gpui's element.
 
 ### Showcase exceptions: the parity groups
 
