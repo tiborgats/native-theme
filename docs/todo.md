@@ -5713,11 +5713,14 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `StrokeKind::Inside` (`containers/frame.rs`, `Frame::paint`; `widgets/checkbox.rs`,
       `widgets/slider_core.rs` and `ui.rs` the same), epaint 0.38.0 fills such a rect's path with the line
       laid inside it (`tessellator.rs`, `tessellate_rect`), and egui's `Style` has no stroke kind (`style/`),
-      so no setting the connector writes moves the fill. Not tried: splitting each rectangle of a pass's
-      shapes into a fill to the centre line and its line in the install plugin's output hook: the shapes
-      carry no mark of the widget that drew them, so it would reach the application's own rectangles too.
-      Crate: egui; size -; checked: egui 0.38.0 `containers/frame.rs` and `style/`, epaint 0.38.0
-      `tessellator.rs` read; release in the sorting: -. `[toolkit]`: class U with no release, what was tried
+      so no setting the connector writes moves the fill. Tried: a plugin's output hook after the install
+      plugin's splits each rectangle drawn `Inside` with a fill and a line into a fill to the line's centre
+      and the line alone; on egui's own `Button` under kde-breeze the fill then reaches the centre, but a
+      rectangle the application paints with the same corners, fill and line is the same `RectShape` but for
+      its place and is split too: the shapes carry no mark of the widget that drew them (the test
+      `an_output_hook_split_of_the_fill_reaches_the_applications_rectangles_too`). Crate: egui; size -;
+      checked: egui 0.38.0 `containers/frame.rs` and `style/`, epaint 0.38.0 `tessellator.rs` read; the
+      output-hook trial; release in the sorting: -. `[toolkit]`: class U with no release, what was tried
       and what stopped it being the row's own (the rationale's C13).
 - [ ] [measure 0.8.4] (limits, design run 15: Ctrl with an arrow key and Page Up or Down step 10) the
       connectors' number field, its keys and focus: Ctrl with an arrow key and Page Up or Down step 10, a step
