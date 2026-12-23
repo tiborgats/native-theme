@@ -447,10 +447,13 @@ let controls: Column<'_, Message> = column![
   of the right or the middle button acts as one of the left, in a list
   and in a table, on a row and on no row, and then goes on to what is
   round the view, so a `mouse_area`'s `on_right_press` round it still has
-  it, as KDE's view sends its context menu event after choosing the row
-  (kde-more.md K293, K300; the middle one's going on: not measured; a
-  press of another button outside the view takes no focus away from it:
-  not measured); `iced_aw`'s `ContextMenu` keeps the
+  it, as KDE's view sends its context menu event after choosing the row,
+  at the press: on the chosen row it leaves the choice, and its release
+  changes nothing (kde-more.md K293, K300, KP-P20.6; the middle one's going
+  on: not measured; a press of another button outside the view takes no
+  focus away from it: not measured). Escape leaves a focused list or table
+  the focus, its current row and its choice (KP-P20.7). `iced_aw`'s
+  `ContextMenu` keeps the
   right press from the view it wraps, which then chooses no row. With no
   row current a list's Left and Right choose the first row as Up and Down
   do (K293, KP-2); with a row current they go on to what is round the

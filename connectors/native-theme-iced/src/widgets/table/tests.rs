@@ -2049,6 +2049,77 @@ fn down_after_tab_chooses_the_second_row() -> TestResult {
     Ok(())
 }
 
+/// KP-P20.6, for a table that chooses one row: a right press on a cell of
+/// the chosen row leaves the choice and makes the cell current; one on
+/// another row makes it current and chooses it alone; the release changes
+/// nothing and the table keeps the focus. A middle press is taken as the
+/// right one (not measured).
+#[test]
+fn a_right_press_on_the_chosen_row_keeps_the_choice() -> TestResult {
+    let r = kde();
+    let away = mouse::Cursor::Unavailable;
+    let down = || key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
+    for button in [mouse::Button::Right, mouse::Button::Middle] {
+        let pressed = Event::Mouse(mouse::Event::ButtonPressed(button));
+        let released = Event::Mouse(mouse::Event::ButtonReleased(button));
+        for (row, sent) in [(2, vec![]), (4, vec![Sent::Row(4)])] {
+            let spec = Spec {
+                rows: 6,
+                selected: Some(2),
+                ..three_columns()
+            };
+            let (mut window, log) = table_of(&r, spec)?;
+            let (_, _, rows) = nodes(&window);
+            let cell = *rows.get(row).and_then(|row| row.get(1)).ok_or("no cell")?;
+            let _ = send(&mut window, pressed.clone(), at(cell.center()));
+            assert_eq!(*log.borrow(), sent, "{button:?} on row {row}");
+            let _ = send(&mut window, released.clone(), at(cell.center()));
+            assert_eq!(*log.borrow(), sent, "{button:?}'s release on row {row}");
+            assert_eq!(window.focused(), Some(widget::Id::new(ID)), "{button:?}");
+            // The application shows the row it was told is chosen.
+            let shown = Spec {
+                rows: 6,
+                selected: Some(row),
+                ..three_columns()
+            };
+            let log = rebuilt(&mut window, &r, shown)?;
+            assert!(send(&mut window, down(), away));
+            assert_eq!(
+                *log.borrow(),
+                vec![Sent::Row(row + 1)],
+                "{button:?} on row {row}, then Down"
+            );
+            assert_eq!(column_of(&window), Some(1), "{button:?}: the cell's column");
+        }
+    }
+    Ok(())
+}
+
+/// KP-P20.7: Escape on a focused table, twice, leaves it the focus, its
+/// current cell and its choice.
+#[test]
+fn escape_leaves_a_table_as_it_is() -> TestResult {
+    let r = kde();
+    let away = mouse::Cursor::Unavailable;
+    let spec = Spec {
+        rows: 6,
+        selected: Some(2),
+        ..three_columns()
+    };
+    let (mut window, log) = table_of(&r, spec)?;
+    tab_in(&mut window);
+    let escape = key_event(keyboard::Key::Named(key::Named::Escape), None, false);
+    for _ in 0..2 {
+        let _ = send(&mut window, escape.clone(), away);
+        assert!(log.borrow().is_empty(), "Escape sent {:?}", log.borrow());
+        assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    }
+    let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
+    assert!(send(&mut window, down, away));
+    assert_eq!(*log.borrow(), vec![Sent::Row(3)], "the current cell kept");
+    Ok(())
+}
+
 /// K271: after Tab made cell (0, 0) current, unselected, Up and Home
 /// change nothing, Left changes nothing, Right makes (0, 1) current and
 /// chooses row 0, End makes (0, 2) current and chooses row 0, Page Down

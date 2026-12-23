@@ -1128,6 +1128,68 @@ fn a_mouse_area_round_a_list_has_its_right_press() -> TestResult {
     Ok(())
 }
 
+/// KP-P20.6, for a list of one choice: a right press on the chosen row
+/// leaves the choice and makes the row current; one on another row makes
+/// it current and chooses it alone; the release changes nothing and the
+/// list keeps the focus. A middle press is taken as the right one (not
+/// measured).
+#[test]
+fn a_right_press_on_the_chosen_row_keeps_the_choice() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let away = mouse::Cursor::Unavailable;
+    let down = || key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
+    for button in [mouse::Button::Right, mouse::Button::Middle] {
+        let pressed = Event::Mouse(mouse::Event::ButtonPressed(button));
+        let released = Event::Mouse(mouse::Event::ButtonReleased(button));
+        for (row, sent) in [(2, vec![]), (4, vec![4])] {
+            let (mut window, chosen) = rows_of(&r, 6, Some(2), Length::Fill)?;
+            let (_, rows) = nodes(&window);
+            let point = rows.get(row).ok_or("no row")?.bounds().center();
+            let _ = send(&mut window, pressed.clone(), at(point));
+            assert_eq!(*chosen.borrow(), sent, "{button:?} on row {row}");
+            let _ = send(&mut window, released.clone(), at(point));
+            assert_eq!(*chosen.borrow(), sent, "{button:?}'s release on row {row}");
+            assert_eq!(window.focused(), Some(widget::Id::new(ID)), "{button:?}");
+            // The application shows the row it was told is chosen.
+            let (mut next, chosen) = rows_of(&r, 6, Some(row), Length::Fill)?;
+            std::mem::swap(&mut window.element, &mut next.element);
+            window.tree.diff(window.element.as_widget());
+            window.relayout();
+            assert!(send(&mut window, down(), away));
+            assert_eq!(
+                *chosen.borrow(),
+                vec![row + 1],
+                "{button:?} on row {row}, then Down"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// KP-P20.7: Escape on a focused list, twice, leaves it the focus, its
+/// current row and its choice.
+#[test]
+fn escape_leaves_a_list_as_it_is() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let away = mouse::Cursor::Unavailable;
+    let (mut window, chosen) = rows_of(&r, 6, Some(2), Length::Fill)?;
+    tab_in(&mut window);
+    let escape = key_event(keyboard::Key::Named(key::Named::Escape), None, false);
+    for _ in 0..2 {
+        let _ = send(&mut window, escape.clone(), away);
+        assert!(
+            chosen.borrow().is_empty(),
+            "Escape chose {:?}",
+            chosen.borrow()
+        );
+        assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    }
+    let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
+    assert!(send(&mut window, down, away));
+    assert_eq!(*chosen.borrow(), vec![3], "the current row kept");
+    Ok(())
+}
+
 /// K271: the row Tab made current stays current after the focus goes away
 /// and a press under the rows gives it back, ringed then, though no key
 /// gave that focus.
