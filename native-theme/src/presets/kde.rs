@@ -766,7 +766,7 @@ const LIGHT: SchemeColors = SchemeColors {
     // (breezehelper.cpp:697-699 at breeze f0b1d75; measured)
     // `slider.thumb_border_color`: platform-facts.md (§2.9): thumb_border_color,
     // thumb_border_line_width, thumb_hover_border_color, thumb_focus_border_color, the handle is
-    // outlined PenWidth::Frame 1 wide in the plain frame at rest, mix([Colors:Button]
+    // outlined PenWidth::Frame 1.001 wide in the plain frame at rest, mix([Colors:Button]
     // BackgroundNormal 252,252,252 (BreezeLight.colors:31), [Colors:Button] ForegroundNormal
     // 35,38,41 (BreezeLight.colors:39), frameContrast 0.2), in hoverColor(), [Colors:View]
     // DecorationHover 61,174,233 (BreezeLight.colors:117), under the pointer, and in
@@ -887,7 +887,7 @@ const LIGHT: SchemeColors = SchemeColors {
     // 0.2, the line on a section's trailing edge and along the header's bottom, none after the
     // last or a lone section (breezestyle.cpp:6803-6893 at breeze f0b1d75; measured)
     // `progress_bar.border.color`: platform-facts.md (§2.10): WindowText #232629 at alpha
-    // frameContrast 0.2; PenWidth::Frame 1.001, rounded as defaults.border.line_width_px is;
+    // frameContrast 0.2; PenWidth::Frame 1.001;
     // as Qt's raster lays it: the premultiplied source (7, 8, 8) at 51 ([`raster_fill`])
     list_header_separator: premultiplied8(0x0708_0833),
     // `list.hover_background`: platform-facts.md (§2.15): [Colors:Selection] BackgroundNormal
@@ -1505,7 +1505,7 @@ const DARK: SchemeColors = SchemeColors {
     // (breezehelper.cpp:697-699 at breeze f0b1d75; measured)
     // `slider.thumb_border_color`: platform-facts.md (§2.9): thumb_border_color,
     // thumb_border_line_width, thumb_hover_border_color, thumb_focus_border_color, the handle is
-    // outlined PenWidth::Frame 1 wide in the plain frame at rest, mix([Colors:Button]
+    // outlined PenWidth::Frame 1.001 wide in the plain frame at rest, mix([Colors:Button]
     // BackgroundNormal 41,44,48 (BreezeDark.colors:32), [Colors:Button] ForegroundNormal
     // 252,252,252 (BreezeDark.colors:40), frameContrast 0.2), in hoverColor(), [Colors:View]
     // DecorationHover 61,174,233 (BreezeDark.colors:118), under the pointer, and in
@@ -1627,7 +1627,7 @@ const DARK: SchemeColors = SchemeColors {
     // none after the last or a lone section (breezestyle.cpp:6803-6893 at breeze f0b1d75;
     // measured)
     // `progress_bar.border.color`: platform-facts.md (§2.10): WindowText #fcfcfc at alpha
-    // frameContrast 0.2; PenWidth::Frame 1.001, rounded as defaults.border.line_width_px is;
+    // frameContrast 0.2; PenWidth::Frame 1.001;
     // as Qt's raster lays it: the premultiplied source (50, 50, 50) at 51 ([`raster_fill`])
     list_header_separator: premultiplied8(0x3232_3233),
     // `list.hover_background`: platform-facts.md (§2.15): [Colors:Selection] BackgroundNormal
@@ -2657,8 +2657,8 @@ const RADIO_DOT_SIZE: f32 = 6.0;
 
 /// The width of a check mark's pen.
 // `checkbox.check_mark_stroke_width`: platform-facts.md (§2.5): Breeze's check pen, PenWidth::Frame
-// * 2 = 2.002
-const CHECK_MARK_STROKE_WIDTH: f32 = 2.0;
+// * 2 = 2.002; kde-more.md K36: pen 2 (2 x 1.001)
+const CHECK_MARK_STROKE_WIDTH: f32 = 2.002;
 
 /// The space between a check box's or radio button's indicator and its label.
 // `checkbox.label_gap`: kde.md U36: from the drawn box, the cell's `CheckBox_ItemSpacing` 4 and
@@ -2962,9 +2962,10 @@ const GROOVE_RADIUS: f32 = 3.0;
 
 /// The width of the line round a slider's and a progress bar's groove.
 // `slider.track`, `slider.active_track`, `progress_bar.track`, `progress_bar.fill` stroke: kde.md
-// D17, B1, B2, B3: a 1 px pen on the rectangle inset by 0.5, so inside the box (breezehelper.cpp
-// `Helper::renderSliderGroove`, `Helper::renderProgressBarGroove` at breeze v6.8.4; measured)
-const GROOVE_LINE_WIDTH: f32 = 1.0;
+// D17, B1, B2, B3: the `PenWidth::Frame` pen, 1.001 (breezemetrics.h), on the rectangle inset by
+// 0.5, so inside the box (breezehelper.cpp `Helper::renderSliderGroove`,
+// `Helper::renderProgressBarGroove` at breeze v6.8.4; measured)
+const GROOVE_LINE_WIDTH: f32 = 1.001;
 
 /// The diameter of a slider's handle.
 // `slider.thumb_diameter`: kde.md U50: `Slider_ControlThickness` 20 is the cell, the handle is
@@ -3009,7 +3010,7 @@ const SLIDER_TICK_MARGIN_AWAY: f32 = 0.0;
 /// The width of a slider handle's outline.
 // `slider.thumb_border_line_width`: kde.md U52: 1.001 (breezehelper.cpp:1185 at breeze v6.8.2;
 // measured)
-const SLIDER_THUMB_BORDER_WIDTH: f32 = 1.0;
+const SLIDER_THUMB_BORDER_WIDTH: f32 = 1.001;
 
 /// The thickness of a progress bar's groove.
 // `progress_bar.track_height`: kde.md U53: 6 (breezemetrics.h:116, breezestyle.cpp:2285 at breeze
@@ -3023,7 +3024,7 @@ const PROGRESS_BAR_MIN_WIDTH: f32 = 6.0;
 
 /// The width of a progress bar groove's outline.
 // `progress_bar.border.line_width`: kde.md U55: 1.001 (breezehelper.cpp:1215 at breeze v6.8.2)
-const PROGRESS_BAR_BORDER_WIDTH: f32 = 1.0;
+const PROGRESS_BAR_BORDER_WIDTH: f32 = 1.001;
 
 /// A progress bar's padding left and right.
 // `progress_bar.border.padding.left`: platform-facts.md (§2.10): 0; 0, the contents rect is the
@@ -3259,7 +3260,7 @@ const MENU_SUBMENU_ARROW_SIZE: f32 = 10.0;
 /// The pen of every Breeze arrow.
 // `menu.submenu_arrow`, `combo_box.chevron`, `expander.arrow` stroke width: kde-more.md K42: pen 1
 // (1.001), square ends, mitred corner (breezehelper.cpp `renderArrow` at breeze v6.8.4)
-const ARROW_STROKE_WIDTH: f32 = 1.0;
+const ARROW_STROKE_WIDTH: f32 = 1.001;
 
 /// The check mark: one open line in the box of 16, normalised.
 // `marks.check`: kde-more.md K36: one line through (4, 8), (7, 11), (12.5, 5.5), square ends,
@@ -3410,10 +3411,13 @@ const TAB_PADDING_HORIZONTAL: f32 = 8.0;
 // breezestyle.cpp:824 at breeze v6.8.2)
 const TAB_PADDING_VERTICAL: f32 = 4.0;
 
-/// The width of the selected tab's outline.
-// `tab.border.line_width`: platform-facts.md (§2.11): PenWidth::Frame = 1.001, rounded as
-// defaults.border.line_width_px is
-const TAB_BORDER_WIDTH: f32 = 1.0;
+/// The width of the selected tab's outline: Breeze's pen, whose inner edge
+/// the tab's padding counts from.
+// `tab.border.line_width`: platform-facts.md (§2.11): PenWidth::Frame = 1.001; kde-more.md K440
+// (probe G1, recorded at 0.2 to 2): the current tab's pen 1.001 wide on a path 0.5005 inside the
+// tab's sides and top, below scale 1 Qt's thin line drawer (qt_pen/tests.rs
+// `breeze_s_current_tab_below_scale_1_is_g1_s_recording`)
+const TAB_BORDER_WIDTH: f32 = 1.001;
 
 /// The radius of the selected tab's corners.
 // `tab.border.corner_radius`: kde.md B11: 5 as the outline's radius, top corners; platform-facts.md

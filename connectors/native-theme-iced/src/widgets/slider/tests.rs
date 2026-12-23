@@ -987,14 +987,15 @@ fn marks_above_alone_take_their_stated_length() -> TestResult {
 }
 
 /// kde-breeze with the handle's line blue with the focus and red under the
-/// pointer and held, which lie over the focus as Breeze's do.
+/// pointer and held, which lie over the focus as Breeze's do, each at the
+/// preset's pen at rest, 1.001 (kde.md U52), so only the colour fades.
 fn lined(motion: MotionPreference) -> ResolvedTheme {
     let line = |flag: WidgetState, r, g, b| {
         SliderRule::new()
             .states(flag)
             .thumb(
                 PartPatch::new().stroke(native_theme::Stroke::uniform_aligned(
-                    1.0,
+                    1.001,
                     native_theme::Color::rgb(r, g, b),
                     native_theme::StrokeAlign::Center,
                 )),
