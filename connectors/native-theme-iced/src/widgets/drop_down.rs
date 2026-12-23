@@ -679,15 +679,20 @@ impl DropDownLook {
         }
     }
 
-    /// The arrow's column in the field `bounds`, for text `size` large: the
-    /// field's padding from its trailing edge, as high as the field.
+    /// The arrow's column in the field `bounds`, for text `size` large:
+    /// `combo_box.arrow_inset` from its trailing edge, where stated; else
+    /// the field's padding from it; as high as the field.
     pub(crate) fn column_in(&self, bounds: Rectangle, size: f32) -> Rectangle {
         let width = self.column(size);
+        let (left, right) = match self.arrow_inset {
+            Some((inset, _)) => (inset, inset),
+            None => (self.padding.left, self.padding.right),
+        };
         Rectangle {
             x: if self.rtl {
-                bounds.x + self.padding.left
+                bounds.x + left
             } else {
-                bounds.x + bounds.width - self.padding.right - width
+                bounds.x + bounds.width - right - width
             },
             width,
             ..bounds

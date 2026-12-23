@@ -1806,20 +1806,40 @@ fn a_list_filtered_while_open_keeps_its_current_row() -> TestResult {
 
 /// The arrow is `marks.arrow` written at `combo_box.chevron`'s size,
 /// centred in the arrow's column at the field's end, in the chevron's
-/// colour: its darkest pixel in the column is that colour, and the label's
-/// room before the column holds none of it where nothing is chosen.
+/// colour: its darkest pixel in the column is that colour. Under
+/// kde-breeze the column's centre is 12 from the widget's trailing edge,
+/// 11 from the visible field's (K250), in both directions.
 #[test]
 fn the_arrow_is_drawn_in_its_column() -> TestResult {
-    let r = kde();
-    let look = drop_down_look(&r)?;
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::light().with_direction(direction));
+        the_arrow_is_drawn_in_its_column_in(&r, direction)?;
+    }
+    Ok(())
+}
+
+fn the_arrow_is_drawn_in_its_column_in(r: &ResolvedTheme, direction: Direction) -> TestResult {
+    let look = drop_down_look(r)?;
     assert!(look.arrow.is_some(), "kde-breeze's arrow is not written");
     let all = options(4);
     let picked = Picked::default();
-    let mut window = Window::new(framed(drop_down(&r, &all, None, &picked)?, None), SIZE)?;
-    let at = field(&window).ok_or("no field")?;
+    let mut window = Window::new(framed(drop_down(r, &all, None, &picked)?, None), SIZE)?;
+    let widget = field(&window).ok_or("no field")?;
+    let at = drawn_field(&window, r).ok_or("no drawn field")?;
     let size = look.text_size.ok_or("no size")?;
     let width = look.column(size);
-    let column_x = at.x + at.width - look.padding.right - width;
+    let column = look.column_in(at, size);
+    let centre = column.x + width / 2.0;
+    let from_edge = match direction {
+        Direction::Rtl => centre - widget.x,
+        _ => widget.x + widget.width - centre,
+    };
+    assert_eq!(
+        from_edge, 12.0,
+        "{direction:?}: the arrow's centre from the widget's edge (K250)"
+    );
+    let column_x = column.x;
     let pixels = shot(&mut window);
     let darkest = |x0: f32, x1: f32| {
         let mut darkest: Option<[u8; 3]> = None;
