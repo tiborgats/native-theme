@@ -3447,9 +3447,7 @@ fn a_pressed_row_is_shown_whole_the_interval_and_100_ms_later(base: &mut TestApp
 /// `TableEvent::DoubleClickedRow(5)` is told; 6 px to its right it is a
 /// press, whose wait shows the row whole 500 ms after it and not 499. A
 /// second press 3 px from the first across the boundary of rows 4 and 5,
-/// 200 ms later, is a press on row 5, the wait from it. After Down moved
-/// the current row from 2 to 3, a second press on row 2 is a double click
-/// that leaves row 3 current and selected.
+/// 200 ms later, is a press on row 5, the wait from it.
 #[gpui::test]
 fn a_double_click_ends_the_wait_with_nothing_shown(base: &mut TestAppContext) {
     use gpui_component::table::TableSelection::Row;
@@ -3512,40 +3510,78 @@ fn a_double_click_ends_the_wait_with_nothing_shown(base: &mut TestAppContext) {
     wait_ms(cx, 1);
     let down = body_of(cx, &state).2;
     assert!((down - high).abs() < 0.5, "500 ms after it: {down}");
-    // Probe Q13 (KQ-13.6): of either button, the double click names the
-    // pressed row while the row the key moved to stays current and
-    // selected.
+}
+
+/// Probe Q13 (KQ-13.6), at kde-breeze's 400 ms, of either button: after Down
+/// moved the current row from 2 to 3, a second press on row 2 within the
+/// interval is a double click that names row 2
+/// (`TableEvent::DoubleClickedRow(2)`) while row 3 stays current and
+/// selected; with Down before both presses, the first press makes row 5
+/// current and selected and the second, a double click naming row 5,
+/// changes nothing.
+#[gpui::test]
+fn a_key_between_two_presses_keeps_the_current_row(base: &mut TestAppContext) {
+    use gpui_component::table::TableSelection::Row;
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(r.timings.double_click_ms, Some(400), "precondition");
     for button in [MouseButton::Left, MouseButton::Right] {
-        let mut app = base.clone();
-        let (cx, state, high) = waiting_window(base, &mut app, &r);
-        let doubles: Rc<RefCell<Vec<usize>>> = Rc::default();
-        let told = doubles.clone();
-        cx.update(|_, cx| {
-            cx.subscribe(&state, move |_, event: &TableEvent, _| {
-                if let TableEvent::DoubleClickedRow(row) = event {
-                    told.borrow_mut().push(*row);
-                }
-            })
-            .detach();
-        });
-        let row_two = gpui::point(first.x, first.y + px(2.0 * high));
-        let press = |cx: &mut VisualTestContext| {
-            cx.simulate_mouse_down(row_two, button, Modifiers::none());
-            cx.simulate_mouse_up(row_two, button, Modifiers::none());
-            redraw(cx);
-        };
-        press(cx);
-        cx.simulate_keystrokes("down");
-        assert_eq!(shown_rows(cx, &state).0, Some((3, 1)), "{button:?}: Down");
-        wait_ms(cx, 200);
-        press(cx);
-        let (current, selection, _) = shown_rows(cx, &state);
-        assert_eq!(
-            (current, selection),
-            (Some((3, 1)), Row(3)),
-            "{button:?}: a double click after a key"
-        );
-        assert_eq!(*doubles.borrow(), [2], "{button:?}: the pressed row told");
+        for key_first in [false, true] {
+            let what = format!("{button:?}, Down first {key_first}");
+            let mut app = base.clone();
+            let (cx, state, high) = waiting_window(base, &mut app, &r);
+            let doubles: Rc<RefCell<Vec<usize>>> = Rc::default();
+            let told = doubles.clone();
+            cx.update(|_, cx| {
+                cx.subscribe(&state, move |_, event: &TableEvent, _| {
+                    if let TableEvent::DoubleClickedRow(row) = event {
+                        told.borrow_mut().push(*row);
+                    }
+                })
+                .detach();
+            });
+            let first = centre(bounds(cx, parted_cell(0, 1)));
+            let on_row = |row: f32| gpui::point(first.x, first.y + px(row * high));
+            let press = |cx: &mut VisualTestContext, at: gpui::Point<Pixels>| {
+                cx.simulate_mouse_down(at, button, Modifiers::none());
+                cx.simulate_mouse_up(at, button, Modifiers::none());
+                redraw(cx);
+            };
+            press(cx, on_row(2.0));
+            if key_first {
+                wait_ms(cx, 1100);
+            }
+            cx.simulate_keystrokes("down");
+            assert_eq!(shown_rows(cx, &state).0, Some((3, 1)), "{what}: Down");
+            if key_first {
+                wait_ms(cx, 100);
+                press(cx, on_row(5.0));
+                let (current, selection, _) = shown_rows(cx, &state);
+                assert_eq!(
+                    (current, selection),
+                    (Some((5, 1)), Row(5)),
+                    "{what}: the first press"
+                );
+                wait_ms(cx, 100);
+                press(cx, on_row(5.0));
+                let (current, selection, _) = shown_rows(cx, &state);
+                assert_eq!(
+                    (current, selection),
+                    (Some((5, 1)), Row(5)),
+                    "{what}: the double click"
+                );
+                assert_eq!(*doubles.borrow(), [5], "{what}: the pressed row told");
+            } else {
+                wait_ms(cx, 200);
+                press(cx, on_row(2.0));
+                let (current, selection, _) = shown_rows(cx, &state);
+                assert_eq!(
+                    (current, selection),
+                    (Some((3, 1)), Row(3)),
+                    "{what}: a double click after a key"
+                );
+                assert_eq!(*doubles.borrow(), [2], "{what}: the pressed row told");
+            }
+        }
     }
 }
 
@@ -5324,5 +5360,60 @@ fn the_place_keeps_components_strip_off(base: &mut TestAppContext) {
             first,
             "strip {strip}: column 0 after the frame"
         );
+    }
+}
+
+/// K508 (probe Q6), grid on: below 1 a row's line along its lower edge is
+/// a pen narrower than a device pixel, its colour at the scale's share, as
+/// Qt draws it: over the view's ground #d3d6d9 at 0.75 for kde-breeze
+/// light's #c4c8cc, and within a step of the #dcdee1 K508 reads at 0.6; at
+/// 1 the whole colour.
+#[gpui::test]
+fn below_scale_one_a_rows_line_is_the_scales_share_of_the_grid(base: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(r.list.grid_shown, Some(true), "precondition: the grid");
+    let grid = crate::hsla(r.list.grid_color);
+    let Ok(Some(ground)) = crate::fill_of(
+        &r.list.container(native_theme::WidgetState::NONE),
+        "list.container",
+    ) else {
+        panic!("kde-breeze states the view's ground");
+    };
+    for (scale, read) in [
+        (1.0_f32, None),
+        (0.75, Some(0xd3d6d9)),
+        (0.6, Some(0xdcdee1)),
+    ] {
+        let mut app = base.clone();
+        let (cx, _) = rows_window(&mut app, None);
+        cx.simulate_scale_factor_change(scale);
+        redraw(cx);
+        let middle = whole_cell(cx, parted_cell(0, 0)).center().scale(scale);
+        let lines: Vec<Hsla> = cx.update(|window, _| {
+            scene_quads(window)
+                .into_iter()
+                .filter(|q| q.border_widths.bottom.0 > 0.0 && q.bounds.contains(&middle))
+                .map(|q| q.border_color)
+                .collect()
+        });
+        let share = if scale < 1.0 { scale } else { 1.0 };
+        assert_eq!(
+            lines,
+            [Hsla {
+                a: grid.a * share,
+                ..grid
+            }],
+            "at {scale}: the row's line"
+        );
+        if let Some(read) = read {
+            let (line, under) = (grid.to_rgb(), ground.to_rgb());
+            let mix = |l: f32, g: f32| ((l * share + g * (1.0 - share)) * 255.0).round() as u8;
+            let drawn = [
+                mix(line.r, under.r),
+                mix(line.g, under.g),
+                mix(line.b, under.b),
+            ];
+            super::disabled::assert_close(drawn, read, &format!("at {scale}: K508"));
+        }
     }
 }

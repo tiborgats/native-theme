@@ -32,9 +32,15 @@ thread_local! {
     /// What its [`super::TableMirror`] tells of the cell being rendered
     /// ([`with_current_cell`]).
     static CURRENT_CELL: RefCell<CurrentCell> = RefCell::new(CurrentCell::default());
-    /// Whether the row being rendered is disabled, and whether its table
-    /// draws it selected ([`with_row`]).
-    static ROW: Cell<RowState> = const { Cell::new(RowState { disabled: false, chosen: false }) };
+    /// Whether the row being rendered is disabled, whether its table draws
+    /// it selected, and its window's scale ([`with_row`]).
+    static ROW: Cell<RowState> = const {
+        Cell::new(RowState {
+            disabled: false,
+            chosen: false,
+            scale: None,
+        })
+    };
 }
 
 /// What a [`super::TableMirror`] tells of the row it renders.
@@ -44,6 +50,8 @@ pub(super) struct RowState {
     pub(super) disabled: bool,
     /// Whether its table selects it, which then draws no hover on it.
     pub(super) chosen: bool,
+    /// The scale of the window it is drawn in, where known.
+    pub(super) scale: Option<f32>,
 }
 
 /// What a press on a table's cell tells its [`super::TableMirror`], before
@@ -772,6 +780,13 @@ impl TableParts {
     /// one's where the table is striped, and its cells
     /// ([`TableParts::cell`]) draw its text and, under the pointer, its
     /// hover (kde-more.md K275 (1)).
+    ///
+    /// Below scale 1 in a [`super::TableMirror`], and wherever it is made by
+    /// [`TableParts::row_in`], the line along its lower edge is a pen
+    /// narrower than a device pixel, as KDE's Qt draws one: its colour at
+    /// the scale's share, on the row's last device row (K508: #d3d6d9 at
+    /// 0.75 for kde-breeze light's #c4c8cc); elsewhere it is component's
+    /// whole line.
     pub fn row(&self, row_ix: usize, row: Stateful<Div>, selected: bool) -> Stateful<Div> {
         let Some(look) = self.look() else {
             return row;
@@ -779,6 +794,12 @@ impl TableParts {
         let striped = self.striped.unwrap_or(look.stripes) && !row_ix.is_multiple_of(2);
         let own = |ground: Ground| ground.alternate.filter(|_| striped).or(ground.ground);
         let state = ROW.get();
+        // component's row line, `border_b_1`, is one device row below 1.
+        let thin = state
+            .scale
+            .and_then(|scale| super::frame::thin_pen(0.0, 0.0, GRID_LINE, scale))
+            .map(|pen| pen.colour(look.grid_colour));
+        let row = row.when_some(thin, |row, line| row.border_color(line));
         if state.disabled && look.disabled.is_none() {
             return row
                 .relative()
@@ -804,7 +825,7 @@ impl TableParts {
         row.group(ROW_GROUP)
             .relative()
             .when(look.grid == Some(false), |row| row.border_b_0())
-            .when(look.disabled.is_some(), |row| {
+            .when(look.disabled.is_some() && thin.is_none(), |row| {
                 row.border_color(look.grid_colour)
             })
             .when(
@@ -817,6 +838,22 @@ impl TableParts {
                     })
                 },
             )
+    }
+
+    /// [`TableParts::row`] in `window`, for a table's own `render_tr`, its
+    /// line below scale 1 at the scale's share of its colour.
+    pub fn row_in(
+        &self,
+        row_ix: usize,
+        row: Stateful<Div>,
+        selected: bool,
+        window: &Window,
+    ) -> Stateful<Div> {
+        let state = RowState {
+            scale: Some(window.scale_factor()),
+            ..ROW.get()
+        };
+        with_row(state, || self.row(row_ix, row, selected))
     }
 
     /// `row`, the `row_ix`th, one that fills a striped table's height below

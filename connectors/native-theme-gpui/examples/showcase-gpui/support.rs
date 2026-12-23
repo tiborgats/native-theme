@@ -1608,7 +1608,7 @@ sample_table_delegate! {
     fn render_tr(
         &mut self,
         row_ix: usize,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<SampleTableState>,
     ) -> Stateful<Div> {
         // Where `demo::data_table` stripes the table, it shades its odd rows
@@ -1635,16 +1635,17 @@ sample_table_delegate! {
         let filler = cells.is_none();
         let tr = demo::data_table_row(&self.ui, cx, row_ix, row, cells);
         // A row of data outlined under the pointer and its grid as the theme
-        // states them (`widgets::TableParts::row`); the rows filling the
+        // states them (`widgets::TableParts::row_in`); the rows filling the
         // table's height below the data are no rows a pointer marks.
         #[cfg(feature = "widgets")]
         let tr = if filler {
             self.parts.filler(row_ix, tr)
         } else {
-            self.parts.row(row_ix, tr, self.row_shown_selected(row_ix))
+            self.parts
+                .row_in(row_ix, tr, self.row_shown_selected(row_ix), window)
         };
         #[cfg(not(feature = "widgets"))]
-        let _ = filler;
+        let _ = (filler, window);
         tr
     }
 

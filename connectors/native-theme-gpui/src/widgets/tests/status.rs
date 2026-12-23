@@ -1403,6 +1403,68 @@ fn a_sidebars_presses_pair_as_kdes_page_list(cx: &mut TestAppContext) {
     assert_eq!(chosen.borrow().len(), 12, "telling nothing");
 }
 
+/// Probe Q13 (KQ-13.6), at kde-breeze's 400 ms, of either button: after Down
+/// moved the current item from 0 to 1, a second press on item 0 within the
+/// interval is a double click and chooses nothing, item 1 staying chosen;
+/// with Down before both presses, the first press on item 2 chooses it and
+/// the second, a double click, nothing.
+#[gpui::test]
+fn a_key_between_two_presses_keeps_the_sidebars_item(base: &mut TestAppContext) {
+    use gpui::MouseButton::{Left, Right};
+    let r = kde(&ThemeContext::dark());
+    assert_eq!(r.timings.double_click_ms, Some(400), "precondition");
+    let tick = |cx: &mut VisualTestContext, ms: u64| {
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(ms));
+        cx.run_until_parked();
+        redraw(cx);
+    };
+    for button in [Left, Right] {
+        let press = |cx: &mut VisualTestContext, at| {
+            cx.simulate_mouse_down(at, button, Modifiers::none());
+            cx.simulate_mouse_up(at, button, Modifiers::none());
+            redraw(cx);
+        };
+        let mut app = base.clone();
+        let chosen = Chosen::default();
+        let cx = window_with_preset_resolved(&mut app, &r, sidebar(None, &chosen));
+        settle(cx);
+        let zero = bounds(cx, ITEMS[0]).center();
+        press(cx, zero);
+        activate_key(cx, "down");
+        redraw(cx);
+        assert_eq!(*chosen.borrow(), [0, 1], "{button:?}: Down");
+        tick(cx, 200);
+        press(cx, zero);
+        settle(cx);
+        assert_eq!(
+            *chosen.borrow(),
+            [0, 1],
+            "{button:?}: a double click after a key"
+        );
+
+        let mut app = base.clone();
+        let chosen = Chosen::default();
+        let cx = window_with_preset_resolved(&mut app, &r, sidebar(None, &chosen));
+        settle(cx);
+        let (zero, two) = (bounds(cx, ITEMS[0]).center(), bounds(cx, ITEMS[2]).center());
+        press(cx, zero);
+        tick(cx, 1100);
+        activate_key(cx, "down");
+        redraw(cx);
+        tick(cx, 100);
+        press(cx, two);
+        tick(cx, 100);
+        press(cx, two);
+        settle(cx);
+        assert_eq!(
+            *chosen.borrow(),
+            [0, 1, 2],
+            "{button:?}: Down before both presses"
+        );
+    }
+}
+
 /// K360: on the current item Control left unselected, Enter activates it
 /// alone, its handler told and the item left unselected, the choice the
 /// same; Space selects it again, its handler told; a second Space tells

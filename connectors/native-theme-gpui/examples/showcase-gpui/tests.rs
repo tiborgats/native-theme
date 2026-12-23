@@ -10714,6 +10714,69 @@ fn list_presses_pair_only_with_the_press_just_before(base: &mut TestAppContext) 
     }
 }
 
+/// Probe Q13 (KQ-13.6), the Basic List, of either button: after Down moved
+/// the current row from 0 to 1, a second press on row 0 within the
+/// interval is a double click that leaves row 1 current and selected; with
+/// Down before both presses, the first press makes row 0 current and
+/// selected and the second, a double click, changes nothing.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn a_key_between_two_presses_keeps_the_lists_current_row(base: &mut TestAppContext) {
+    for button in [MouseButton::Left, MouseButton::Right] {
+        for key_first in [false, true] {
+            let what = format!("{button:?}, Down first {key_first}");
+            let mut app = base.clone();
+            let (showcase, mut cx) = cut_basic_list(&mut app);
+            let cx = &mut cx;
+            let wait = |cx: &mut VisualTestContext, ms: u64| {
+                cx.executor()
+                    .advance_clock(std::time::Duration::from_millis(ms));
+                cx.run_until_parked();
+                draw(cx);
+            };
+            let shown = |cx: &mut VisualTestContext| {
+                read(cx, &showcase, |this, cx| {
+                    let list = this.basic_list.read(cx);
+                    (
+                        list.delegate().current.get().map(|(row, _)| row),
+                        list.selected_index().map(|ix| ix.row),
+                    )
+                })
+            };
+            let row = bounds_of(cx, "basic-list-row-0");
+            let at = gpui::point(row.center().x, row.bottom() - px(3.));
+            let press = |cx: &mut VisualTestContext| {
+                cx.simulate_mouse_down(at, button, Modifiers::default());
+                cx.simulate_mouse_up(at, button, Modifiers::default());
+                cx.run_until_parked();
+                draw(cx);
+            };
+            press(cx);
+            if key_first {
+                wait(cx, 1100);
+            }
+            cx.simulate_keystrokes("down");
+            cx.run_until_parked();
+            draw(cx);
+            assert_eq!(shown(cx), (Some(1), Some(1)), "{what}: Down");
+            wait(cx, 100);
+            press(cx);
+            if key_first {
+                assert_eq!(shown(cx), (Some(0), Some(0)), "{what}: the first press");
+                wait(cx, 100);
+                press(cx);
+                assert_eq!(shown(cx), (Some(0), Some(0)), "{what}: the double click");
+            } else {
+                assert_eq!(
+                    shown(cx),
+                    (Some(1), Some(1)),
+                    "{what}: a double click after a key"
+                );
+            }
+        }
+    }
+}
+
 /// Probe Q11 (KQ-11.6): the Basic List, which selects one row, unselects
 /// its chosen row at the release of a Control press on it, left or right,
 /// not at the press; a release over another row unselects nothing (the

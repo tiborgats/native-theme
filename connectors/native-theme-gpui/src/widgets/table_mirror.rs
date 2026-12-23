@@ -1981,6 +1981,7 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
         let state = super::table_parts::RowState {
             disabled,
             chosen: !disabled && self.followed.get() == TableSelection::Row(row_ix),
+            scale: Some(window.scale_factor()),
         };
         let row = super::table_parts::with_row(state, || self.source.render_tr(row_ix, window, cx));
         let at = if laid {

@@ -152,14 +152,17 @@ fn unpressed(content: Div) -> Div {
     )
 }
 
-/// `content`, its children not given yet, with a box over the children it is
-/// given after it that stops the wheel turned over it in the capture phase
+/// `content`, its children not given yet, with a box laid before the
+/// children it is given after it, so beneath them in paint and hit order,
+/// that stops the wheel turned over it in the capture phase
 /// of the wheel's dispatch, before the view's own scrolling takes it
 /// (gpui-base's `ScrollableMask`, which gpui-component's table lays over its
 /// rows, moves in that phase after it), so a disabled view keeps its place
 /// as a disabled Qt view does (kde-more.md K470). The area round the view,
 /// whose step gpui-base takes in that phase too, after its children, does
-/// not move either, where Qt's scrolls (limits L238).
+/// not move either, where Qt's scrolls (limits L238). The children over the
+/// box leave it in the hit test, as their hitboxes do not block
+/// (`HitboxBehavior::Normal`).
 fn wheel_stopped(content: Div) -> Div {
     content.child(
         canvas(

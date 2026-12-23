@@ -2711,7 +2711,7 @@ fn off_the_bar() -> gpui::Point<Pixels> {
     gpui::point(px(300.), px(300.))
 }
 
-/// Probe Q13 (K555, K556): a click on a title whose menu has no rows opens
+/// Probe Q13 (KQ-13.1, KQ-13.2): a click on a title whose menu has no rows opens
 /// nothing and lights the title in `menu_bar.item(OPEN)`'s fill, as a
 /// title whose menu is open; the focus stays where it was. It stays lit:
 /// 10 s on, after a second click on it, a press on the window's body, the
@@ -2781,7 +2781,7 @@ fn an_empty_title_lights_at_a_click_and_stays_lit(cx: &mut TestAppContext) {
     assert!(!filled(cx, view, open_fill), "a disabled bar left View lit");
 }
 
-/// Probe Q13 (K557): with File's menu open, the pointer onto View, whose
+/// Probe Q13 (KQ-13.3): with File's menu open, the pointer onto View, whose
 /// menu has no rows, closes File's menu at once and lights View, the bar
 /// taking the focus; onto Help opens Help's menu, back onto View closes it
 /// again. A press on the body or on View changes nothing; Escape then

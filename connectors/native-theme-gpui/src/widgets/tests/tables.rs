@@ -1661,7 +1661,9 @@ impl TableDelegate for Striped {
 /// stripe lies on the rows Qt fills (`native_theme::qt_aliased_rect`); at
 /// 0.75 gpui lays it 22 high where Qt's rows are 22.5 on average, so the
 /// second row's stripe lies on 44 to 65 where Qt's lies on 45 to 67
-/// (recorded here; that row's).
+/// (recorded here; that row's). The two differ by what gpui's rows and
+/// header round away above that row, the header's own rounding with them,
+/// not by one row's height.
 #[gpui::test]
 fn below_scale_one_each_device_row_is_one_rows_colour(base: &mut TestAppContext) {
     use gpui_component::Sizable as _;

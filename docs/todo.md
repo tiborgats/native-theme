@@ -6017,6 +6017,12 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       size -; checked: gpui 0.3.0 `taffy.rs`; the test `below_one_gpui_lays_each_length_on_a_device_pixel`;
       release in the sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it
       being the row's own (the rationale's C13).
+- [ ] [measure 0.8.3] (limits, 2026-12-23: The tint of the device row holding a selected row's edge below 1
+      is known at 0.75 and 0.6 alone) gpui, the selected row's edge below 1, other scales: K508 reads that
+      device row lighter than the highlight at 0.75 (#c5e2f5) and 0.6 (#c7e2f5), against #c2e0f5, with no
+      rule for another scale; gpui lays the edge on a whole device pixel and paints the whole highlight.
+      Crate: gpui; size S; checked: K508 read. Run: KDE's `QTableWidget`, a row selected, at 0.5, 0.7, 0.8
+      and 0.9: the device row of the selected row's lower and upper edges; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: A press kept by a cell's content leaves the current cell) gpui's
       `widgets::TableMirror`: the mirror takes a cell's press as it bubbles, so content inside the cell that
       keeps its press (a check box, a button) leaves the current cell, the selection and the wait as they

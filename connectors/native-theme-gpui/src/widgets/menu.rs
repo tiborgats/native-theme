@@ -2671,7 +2671,7 @@ impl BarMenu {
 /// another title opens that title's menu or Escape reaches the bar; the
 /// pointer onto it with a menu open closes that menu and lights it, the bar
 /// taking the focus from the menu, as `QMenuBar` under Plasma (probe Q13,
-/// K555 to K557).
+/// KQ-13.1 to KQ-13.3).
 ///
 /// A menu built from a `gpui::Menu` ([`MenuBar::new`]) cannot say that a
 /// row is checkable and off, so it shows a box only on checked rows; give a
@@ -2842,9 +2842,9 @@ impl MenuBar {
     }
 
     /// Lights title `ix`, whose menu has no rows, with nothing under it
-    /// (K555). An open menu closes, and the bar takes the focus from it, so
-    /// Escape reaches the bar (K557); with none open the focus stays where
-    /// it is (K555, K556).
+    /// (KQ-13.1). An open menu closes, and the bar takes the focus from it,
+    /// so Escape reaches the bar (KQ-13.3); with none open the focus stays
+    /// where it is (KQ-13.1, KQ-13.2).
     fn light(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
         if self.open.is_some() {
             self.let_menu_go(cx);
@@ -3082,7 +3082,7 @@ impl Render for MenuBar {
                             cx.listener(move |this, _, window, cx| {
                                 window.prevent_default();
                                 cx.stop_propagation();
-                                // A lit title stays lit at a press (K556).
+                                // A lit title stays lit at a press (KQ-13.2).
                                 if lit == Some(ix) {
                                     return;
                                 }
