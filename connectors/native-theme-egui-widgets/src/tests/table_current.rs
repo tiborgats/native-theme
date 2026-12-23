@@ -57,6 +57,9 @@ struct Window {
     view: RefCell<egui::Rect>,
     /// The row whose response last reported a secondary click.
     secondary: Cell<Option<usize>>,
+    /// How many rows a body that lays every row lays where fewer than the data holds, as an
+    /// application telling its data's length and laying a filtered part of it.
+    shown: Cell<Option<usize>>,
     out: egui::FullOutput,
 }
 
@@ -118,6 +121,7 @@ impl Window {
             width: Cell::new(80.0),
             view: RefCell::new(egui::Rect::NOTHING),
             secondary: Cell::new(None),
+            shown: Cell::new(None),
             out: egui::FullOutput::default(),
         };
         window.settle(idle());
@@ -219,7 +223,7 @@ impl Window {
                             if self.lazy {
                                 body.rows(height, count, |row| self.row(&rows, look, row));
                             } else {
-                                for _ in 0..count {
+                                for _ in 0..self.shown.get().unwrap_or(count) {
                                     body.row(height, |row| self.row(&rows, look, row));
                                 }
                             }
@@ -2184,6 +2188,30 @@ fn any_key_ends_the_wait_and_the_focus_leaving_does_not() -> TestResult {
             "lazy {lazy}: the focus gone, the wait's end shows row 10"
         );
     }
+    Ok(())
+}
+
+/// Review S, should 7: a body that lays fewer rows than `Table::row_count` tells (an application
+/// laying a filtered part of its data), and a key past its last row: egui_extras does not lay
+/// that row and reaches it at an infinite place, which an edge's alignment would make a NaN
+/// offset; the body scrolls to its end and the rows stay laid where they are.
+#[test]
+fn a_key_past_the_rows_a_body_lays_scrolls_to_its_end() -> TestResult {
+    let mut window = Window::of(30, false);
+    window.shown.set(Some(20));
+    window.settle(idle());
+    window.click_cell(5, 0, false)?;
+    window.rest();
+    window.key_with(egui::Modifiers::CTRL, egui::Key::End);
+    let laid = window.cell(19, 0)?;
+    assert!(laid.is_finite(), "the last row laid at a place: {laid:?}");
+    assert!(
+        window.in_view(19)?,
+        "the body at its end: {laid:?} in {:?}",
+        window.view.borrow()
+    );
+    window.key_with(egui::Modifiers::CTRL, egui::Key::Home);
+    assert!(window.in_view(0)?, "the body back at its start");
     Ok(())
 }
 

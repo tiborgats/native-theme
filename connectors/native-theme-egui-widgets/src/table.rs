@@ -448,9 +448,19 @@ enum Reveal {
     Laid(usize),
     /// A row beyond those the last pass laid: egui_extras scrolls to it
     /// (`TableBuilder::scroll_to_row`), its edge to the view's top where it lies above them and
-    /// to its bottom where below, and the table scrolls the body back by that spacing
-    /// ([`Look::body`]); with no row laid, as egui_extras alone scrolls.
-    Beyond(usize, Option<egui::Align>),
+    /// to its bottom where below (`edge`), and the table scrolls the body back by that spacing
+    /// ([`Look::body`]); with no row laid, as egui_extras alone scrolls. egui_extras is asked
+    /// with the edge's alignment only where `aligned`, for a row up to the last the body laid
+    /// with the rows inserted since: one past them a body that lays every row does not lay, and
+    /// egui_extras reaches it at an infinite place, which an alignment makes a NaN offset
+    /// (egui_extras-0.38.0 `src/table.rs`, `Table::body`); asked with none, egui scrolls a row
+    /// out of view to the same place, as little as shows it, and one at an infinite place as
+    /// far as the body scrolls.
+    Beyond {
+        row: usize,
+        edge: Option<egui::Align>,
+        aligned: bool,
+    },
 }
 
 /// What a key does to a view's current item (kde-more.md K271, K273, K274, K275, K277).
@@ -1001,9 +1011,17 @@ fn show_themed<R>(
             } else {
                 egui::Align::BOTTOM
             };
-            Reveal::Beyond(row, Some(edge))
+            Reveal::Beyond {
+                row,
+                edge: Some(edge),
+                aligned: row < cursor.rows,
+            }
         }
-        None => Reveal::Beyond(row, None),
+        None => Reveal::Beyond {
+            row,
+            edge: None,
+            aligned: false,
+        },
     });
     // ringed while the view holds the focus in an active window, with `FOCUS_VISIBLE` where a
     // key gave it
@@ -1241,7 +1259,7 @@ fn show_themed<R>(
             }),
             // where the body does not scroll, its scroll area takes the target and no delta
             reveal_edge: Cell::new(match reveal {
-                Some(Reveal::Beyond(_, edge)) if given.vscroll != Some(false) => edge,
+                Some(Reveal::Beyond { edge, .. }) if given.vscroll != Some(false) => edge,
                 _ => None,
             }),
         };
@@ -1262,8 +1280,8 @@ fn show_themed<R>(
             if turned {
                 builder.reset();
             }
-            if let Some(Reveal::Beyond(row, edge)) = reveal {
-                builder = builder.scroll_to_row(row, edge);
+            if let Some(Reveal::Beyond { row, edge, aligned }) = reveal {
+                builder = builder.scroll_to_row(row, edge.filter(|_| aligned));
             }
             add(builder, &look)
         });
