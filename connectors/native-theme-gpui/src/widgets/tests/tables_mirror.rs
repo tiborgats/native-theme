@@ -3339,6 +3339,81 @@ fn a_press_on_the_scroll_bar_over_a_row_is_the_bars(base: &mut TestAppContext) {
     }
 }
 
+/// K274 (6), K276 (3): a left press on a disabled row's header strip, in a
+/// table that selects cells, and on its bottom line, which is its row's and
+/// no cell's, in one that selects rows and one that selects cells, changes
+/// neither the current cell, the selection nor the scroll, then or a
+/// double-click interval later; a press on the scroll bar over the disabled
+/// row is the bar's and scrolls.
+#[gpui::test]
+fn a_press_on_a_disabled_rows_header_or_line_changes_nothing(base: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    for cells in [false, true] {
+        let mut app = base.clone();
+        let (cx, state, high) = waiting_window(base, &mut app, &r);
+        state.update(cx, |table, cx| {
+            table.cell_selectable = cells;
+            table.delegate_mut().source_mut().disabled = Some(4);
+            cx.notify();
+        });
+        redraw(cx);
+        let first = centre(bounds(cx, parted_cell(0, 1)));
+        cx.simulate_mouse_down(first, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_up(first, MouseButton::Left, Modifiers::none());
+        redraw(cx);
+        let before = (shown_rows(cx, &state), body_of(cx, &state).2);
+        let cell = bounds(cx, parted_cell(0, 0));
+        let cell = Bounds::new(
+            gpui::point(cell.left(), cell.top() + px(4.0 * high)),
+            cell.size,
+        );
+        // The selectors are the cells' contents, centred down in the cell's
+        // padding; the row's line lies under its cells.
+        let pad = (high - 1.0 - f32::from(cell.size.height)) / 2.0;
+        let next = bounds(cx, parted_cell(1, 0)).top() - bounds(cx, parted_cell(0, 0)).top();
+        assert_eq!(f32::from(next), high, "the rows' pitch");
+        let line = gpui::point(centre(cell).x, cell.bottom() + px(pad + 0.5));
+        let body = cx.update(|_, cx| {
+            let scroll = state.read(cx).vertical_scroll_handle.0.borrow();
+            scroll.base_handle.bounds()
+        });
+        let header = gpui::point(body.left() + px(2.), centre(cell).y);
+        let presses = if cells {
+            vec![("its bottom line", line), ("its header", header)]
+        } else {
+            vec![("its bottom line", line)]
+        };
+        for (what, at) in presses {
+            cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+            cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+            redraw(cx);
+            assert_eq!(
+                (shown_rows(cx, &state), body_of(cx, &state).2),
+                before,
+                "cells {cells}: a press on {what} at {at:?}"
+            );
+            wait_ms(cx, 400);
+            assert_eq!(
+                (shown_rows(cx, &state), body_of(cx, &state).2),
+                before,
+                "cells {cells}: {what}, an interval later"
+            );
+        }
+        let right = cx.update(|_, cx| {
+            let scroll = state.read(cx).vertical_scroll_handle.0.borrow();
+            scroll.base_handle.bounds().right()
+        });
+        let bar = gpui::point(right - gpui_base::Scrollbar::width() / 2., centre(cell).y);
+        cx.simulate_mouse_down(bar, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_up(bar, MouseButton::Left, Modifiers::none());
+        redraw(cx);
+        assert!(
+            body_of(cx, &state).2 > before.1,
+            "cells {cells}: the bar's press over the disabled row scrolled"
+        );
+    }
+}
+
 /// A point on the vertical scroll bar's handle of a [`waiting_window`]
 /// scrolled a few pixels: in the middle of the bar, laid
 /// `Scrollbar::width()` across at the body's right, one row below row 0's

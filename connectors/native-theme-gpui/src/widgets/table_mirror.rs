@@ -568,6 +568,21 @@ impl<S: TableSource> TableMirror<S> {
         self.with_current(super::CurrentItem::pressed);
     }
 
+    /// Whether `at` lies on the strip component lays the body's vertical
+    /// scroll bar in, over the rows' far end, `Scrollbar::width()` wide at
+    /// the body's right (`TableState::render_vertical_scrollbar`), where the
+    /// body has rows to scroll: a press there is the bar's.
+    fn on_the_bar(table: &TableState<Self>, at: gpui::Point<Pixels>) -> bool {
+        let Ok(scroll) = table.vertical_scroll_handle.0.try_borrow() else {
+            return false;
+        };
+        let body = scroll.base_handle.bounds();
+        let strip = body.right() - gpui_base::Scrollbar::width();
+        scroll.base_handle.max_offset().y > px(0.)
+            && (strip..body.right()).contains(&at.x)
+            && (body.top()..body.bottom()).contains(&at.y)
+    }
+
     /// The table's scroll offsets, sideways and its body's.
     fn offsets(table: &TableState<Self>) -> Option<gpui::Point<Pixels>> {
         let down = table
@@ -1705,12 +1720,15 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
         if !(disabled && self.held.get()) {
             return row;
         }
-        // A press anywhere on a disabled row, its header and the room past
-        // its last cell too, is the mirror's.
+        // A press anywhere on a disabled row, its header, its bottom line and
+        // the room past its last cell too, is the mirror's, taken before
+        // component's row and row header take it: all but one on the
+        // vertical scroll bar laid over the row's far end, which is the bar's.
         let table = cx.entity().downgrade();
-        row.on_any_mouse_down(move |event, window, cx| {
+        row.capture_any_mouse_down(move |event, window, cx| {
             let taken = table.update(cx, |table, cx| {
-                Self::cell_pressed(table, (row_ix, 0), event, window, cx)
+                !Self::on_the_bar(table, event.position)
+                    && Self::cell_pressed(table, (row_ix, 0), event, window, cx)
             });
             if taken.unwrap_or(false) && event.button == MouseButton::Left {
                 cx.stop_propagation();
