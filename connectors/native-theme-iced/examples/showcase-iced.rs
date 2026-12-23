@@ -89,7 +89,7 @@ use native_theme::{
 use native_theme_iced::icons::to_svg_handle;
 use native_theme_iced::styles;
 use native_theme_iced::widgets::{Checked, TextLine, own_colors_icon};
-use native_theme_iced::{AccessibilityPreferences, at_least};
+use native_theme_iced::{AccessibilityPreferences, at_least_axes};
 // The colour-mode picker's rows: its `Display` is the Mode drop-down's and
 // the Theme menu's name of a mode, its `label` the command palette's.
 use native_theme_showcase_support::cli::ColorModeChoice as AppColorMode;
@@ -7297,7 +7297,7 @@ fn chrome_tabs<'a>(
 }
 
 /// The floor under the label of a push button of `kind` drawn with iced's
-/// own `button` on the installed 0.8.0 theme, for [`at_least`], as a
+/// own `button` on the installed 0.8.0 theme, for [`at_least_axes`], as a
 /// `widgets::Button` of the kind keeps its content: the kind's body's
 /// `min_size` less its padding
 /// (`native_theme_iced::widgets::button_kind_content_min_size`:
@@ -7363,7 +7363,7 @@ fn themed_button<'a>(
     match Button::new(next, kind, label()) {
         Ok(ours) => ours.checked(checked).on_press_maybe(on_press).into(),
         Err(_) => {
-            let own = button(at_least(label(), button_floor(next, kind)))
+            let own = button(at_least_axes(label(), button_floor(next, kind)))
                 .padding(button_padding(next, kind));
             let own = match kind {
                 ButtonKind::Primary => own
@@ -11770,7 +11770,7 @@ fn push_button_route(id: &str, home: &str) -> Option<String> {
                 .to_owned()
         }
         "button.body(NONE).min_size[0]" | "button.body(NONE).min_size[1]" => {
-            "button_floor: at_least(label, ..), button.body(NONE).min_size less \
+            "button_floor: at_least_axes(label, ..), button.body(NONE).min_size less \
              native_theme_iced::button_padding; no floor on an axis it leaves unstated"
                 .to_owned()
         }
@@ -12487,7 +12487,7 @@ fn segmented_route(home: &str) -> Option<String> {
              typography.line_height_multiplier where it states no line height"
         }
         "segmented_control.segment(NONE).min_size[1]" => {
-            "at_least(label, ..): each segment's outer height, \
+            "at_least_axes(label, ..): each segment's outer height, \
              segmented_control.segment(NONE).min_size[1], less its padding; no floor where \
              unstated"
         }
@@ -16056,18 +16056,21 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
             );
         }
         segments.push(
-            button(at_least(TextLine::new(next, &seg_label, *label), seg_min))
-                .padding(seg_pad)
-                .themed_style(
-                    native_theme_iced::styles::segment(
-                        next,
-                        i == state.basic_segment,
-                        styles::SegmentPosition::of(i, BASIC_SEGMENTS.len()),
-                    ),
-                    |segment, style| segment.style(style),
-                )
-                .on_press(Message::BasicSegmentSelected(i))
-                .into(),
+            button(at_least_axes(
+                TextLine::new(next, &seg_label, *label),
+                seg_min,
+            ))
+            .padding(seg_pad)
+            .themed_style(
+                native_theme_iced::styles::segment(
+                    next,
+                    i == state.basic_segment,
+                    styles::SegmentPosition::of(i, BASIC_SEGMENTS.len()),
+                ),
+                |segment, style| segment.style(style),
+            )
+            .on_press(Message::BasicSegmentSelected(i))
+            .into(),
         );
     }
     // The connector's control lays each segment out as its own child; the
@@ -17448,7 +17451,7 @@ fn button_min_size_row(
     let (home, body) = native_theme_iced::widgets::button_kind_body(r, kind);
     let [width, height] = body.min_size;
     format!(
-        "{} x {}, {home}.min_size: at_least(label, button_floor), the least size less \
+        "{} x {}, {home}.min_size: at_least_axes(label, button_floor), the least size less \
          button_padding, the kind's; no floor on an unstated axis",
         axis(width),
         axis(height)
@@ -20342,7 +20345,10 @@ fn status_classes(state: &State) -> Element<'_, Message> {
     let boxes = row(STATUS_ROLES.map(|(role, name)| {
         container(text(name).body(next))
             .padding(gap.widget)
-            .style(native_theme_iced::styles::container_status(next, role))
+            .themed_style(
+                native_theme_iced::styles::container_status(next, role),
+                |boxed, style| boxed.style(style),
+            )
             .into()
     }))
     .spacing(gap.widget);
@@ -20410,15 +20416,37 @@ fn status_classes_info(state: &State) -> String {
     let next = state.shown();
     let mut colours = Vec::new();
     for (role, name) in STATUS_ROLES {
+        let (part, home) = match role {
+            styles::StatusRole::Success => (
+                next.message.container(StatusKind::Success),
+                "message.container(NONE; variant=Success)",
+            ),
+            styles::StatusRole::Warning => (
+                next.message.container(StatusKind::Warning),
+                "message.container(NONE; variant=Warning)",
+            ),
+            styles::StatusRole::Danger => (
+                next.message.container(StatusKind::Error),
+                "message.container(NONE; variant=Error)",
+            ),
+            _ => (
+                next.card.container(WidgetState::NONE),
+                "card.container(NONE)",
+            ),
+        };
         colours.extend(status_paints(
             state,
             &format!("styles::container_status({name})"),
-            Ok(statusless(styles::container_status(next, role))),
+            styles::container_status(next, role).map(statusless),
             ICED_CONTAINER,
             container_inks,
             (),
-            &[("bg", "background"), ("text", "text_color")],
-            "",
+            &[
+                ("bg", "background"),
+                ("border", "border"),
+                ("text", "text_color"),
+            ],
+            &stroke_zero(&part, home),
         ));
         colours.extend(status_paints(
             state,
@@ -20479,7 +20507,9 @@ fn status_classes_info(state: &State) -> String {
         &colours,
         &[(
             "geometry",
-            "a status box in iced's own, border::rounded(2) and no line \
+            "a status box in the theme's corners and line, a status's \
+             message.container of its kind's, the accent's and the secondary \
+             role's card.container(NONE)'s, square and no line where unstated \
              (styles::container_status); a box, a bar and a button in their \
              class's own",
         )],
@@ -20801,7 +20831,7 @@ fn view_display(state: &State) -> Element<'_, Message> {
     let [top_tip, bottom_tip, left_tip, right_tip] = probes::DISPLAY_TIPS;
     let sides = [
         (
-            button(at_least(
+            button(at_least_axes(
                 TextLine::new(next, &button_label, "Hover: Top"),
                 btn_min(ButtonKind::Primary),
             ))
@@ -20815,7 +20845,7 @@ fn view_display(state: &State) -> Element<'_, Message> {
             (top, top_tip, ButtonKind::Primary),
         ),
         (
-            button(at_least(
+            button(at_least_axes(
                 TextLine::new(next, &button_label, "Hover: Bottom"),
                 btn_min(ButtonKind::Plain),
             ))
@@ -20827,7 +20857,7 @@ fn view_display(state: &State) -> Element<'_, Message> {
             (bottom, bottom_tip, ButtonKind::Plain),
         ),
         (
-            button(at_least(
+            button(at_least_axes(
                 TextLine::new(next, &button_label, "Hover: Left"),
                 btn_min(ButtonKind::Success),
             ))
@@ -20841,7 +20871,7 @@ fn view_display(state: &State) -> Element<'_, Message> {
             (left, left_tip, ButtonKind::Success),
         ),
         (
-            button(at_least(
+            button(at_least_axes(
                 TextLine::new(next, &button_label, "Hover: Right"),
                 btn_min(ButtonKind::Danger),
             ))
@@ -21503,7 +21533,7 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
                 probed_control(
                     split_vertical,
                     ButtonKind::Plain,
-                    button(at_least(
+                    button(at_least_axes(
                         TextLine::new(next, &button_label, "split |"),
                         btn_min(ButtonKind::Plain)
                     ))
@@ -21514,7 +21544,7 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
                 probed_control(
                     split_horizontal,
                     ButtonKind::Plain,
-                    button(at_least(
+                    button(at_least_axes(
                         TextLine::new(next, &button_label, "split —"),
                         btn_min(ButtonKind::Plain)
                     ))
@@ -21525,7 +21555,7 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
                 probed_control(
                     close,
                     ButtonKind::Danger,
-                    button(at_least(
+                    button(at_least_axes(
                         TextLine::new(next, &button_label, "close"),
                         btn_min(ButtonKind::Danger)
                     ))
@@ -21562,7 +21592,7 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
             // each its own kind's, and the title's own line box inside that
             // room; the title inside the split controls' padding and margin
             // above and below, so a room the theme states unequal moves it as
-            // it moves their labels, which `at_least` centres between them,
+            // it moves their labels, which `at_least_axes` centres between them,
             // and the row centres the controls on one line.
             let control_height = [ButtonKind::Plain, ButtonKind::Danger]
                 .into_iter()
@@ -23897,7 +23927,7 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
                 in_button_margin(
                     next,
                     ButtonKind::Plain,
-                    button(at_least(
+                    button(at_least_axes(
                         TextLine::new(next, &button_label, "Dismiss"),
                         btn_min(ButtonKind::Plain)
                     ))
@@ -23926,7 +23956,7 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
             in_button_margin(
                 next,
                 ButtonKind::Primary,
-                button(at_least(
+                button(at_least_axes(
                     TextLine::new(next, &button_label, "Show the card again"),
                     btn_min(ButtonKind::Primary),
                 ))
@@ -24026,7 +24056,7 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
             in_button_margin(
                 next,
                 ButtonKind::Plain,
-                button(at_least(
+                button(at_least_axes(
                     TextLine::new(next, &button_label, label),
                     btn_min(ButtonKind::Plain),
                 ))
@@ -43680,7 +43710,7 @@ mod tests {
             ];
             return match class {
                 "container_status" => at(
-                    Ok(statusless(styles::container_status(r, role))),
+                    styles::container_status(r, role).map(statusless),
                     &[()],
                     container_inks,
                     call,
@@ -49451,7 +49481,7 @@ mod tests {
             // A label under the button's minimum size is still a line, and a
             // link's underlined label is rich text, sized below.
             let label = label
-                .strip_prefix("at_least(")
+                .strip_prefix("at_least_axes(")
                 .unwrap_or(label)
                 .trim_start();
             // A label tagged for the layout dump (`tagged(id, ..)`) is the

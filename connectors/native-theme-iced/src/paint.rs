@@ -143,12 +143,21 @@ impl Look {
     /// How far in from the part's edge its fill ends on each side, top,
     /// right, bottom, left: on a side with a line by the line's width and
     /// alignment ([`under_line`]), on the others at the edge. A line in the
-    /// colour iced is handed holds the fill already: the fill runs under an
-    /// opaque one and ends at a translucent one's inner edge.
+    /// colour iced is handed holds the fill already where it is translucent,
+    /// and the fill ends at its inner edge; under an opaque one, which is
+    /// the line as stated, the fill ends where the line's alignment says.
     fn fill_insets(&self) -> [f32; 4] {
         match &self.line {
-            Some(Lines::Uniform { width, color, .. }) if self.given => {
-                [if color.a < 1.0 { *width } else { 0.0 }; 4]
+            Some(Lines::Uniform {
+                width,
+                color,
+                align,
+            }) if self.given => {
+                [if color.a < 1.0 {
+                    *width
+                } else {
+                    under_line(*width, *align)
+                }; 4]
             }
             Some(Lines::Uniform { align, .. } | Lines::Sides { align, .. }) => {
                 self.line_sides().map(|width| under_line(width, *align))
@@ -159,18 +168,21 @@ impl Look {
 
     /// The look of a style function's answer: its fill `background`, its
     /// `border` as iced draws it, inside the bounds in the colour iced is
-    /// handed, and `shadows` under it (none where empty). A gradient fill,
-    /// which no style function of the crate gives, is drawn as none.
+    /// handed, laid `align` as the theme's part at that state lays its line
+    /// (`Inside` for a style function with no part behind it), and
+    /// `shadows` under it (none where empty). A gradient fill, which no
+    /// style function of the crate gives, is drawn as none.
     pub(crate) fn of_style(
         background: Option<Background>,
         border: Border,
         shadows: Arc<[ShadowLayer]>,
+        align: LineAlign,
     ) -> Self {
         let r = border.radius;
         let line = (border.width.is_finite() && border.width > 0.0).then_some(Lines::Uniform {
             width: border.width,
             color: border.color,
-            align: LineAlign::Inside,
+            align,
         });
         Self {
             fill: match background {
@@ -689,7 +701,12 @@ fn quad(bounds: Rectangle, border: Border) -> Quad {
 /// fill alone.
 /// Below an opacity of 1, where its sides share one width, it is one quad
 /// of fill and border, its band along a side with no line laid over in the
-/// fill, so the line does not show through the fill.
+/// fill, so the line does not show through the fill. A line all round
+/// whose fill runs under the whole of it, over an opaque fill, with an
+/// outer shadow and no inner one, is drawn the same way: the box in the
+/// line over the fill, the fill inside the line, so that the pixels the
+/// box's edge crosses hold one opaque shape over the shadow (the ruling on
+/// the shadow under an inside line, 2026-12-23).
 pub(crate) fn paint_part<Renderer: iced_core::Renderer>(
     renderer: &mut Renderer,
     bounds: Rectangle,
@@ -745,14 +762,39 @@ fn paint_part_in<Renderer: iced_core::Renderer>(
     // An inner shadow lies between the fill and the line.
     let one_shape = inner.is_empty() && look.line_is_fill();
     let scale = crate::scale::current();
-    let over = laid_over(look, fill, one_shape, scale);
+    // A line all round over the whole of an opaque fill, with an outer
+    // shadow and no inner one: the box in the line over the fill and the
+    // fill inside the line, as a per-side line round its corners is drawn,
+    // so one opaque shape lies on the pixels the box's edge crosses and the
+    // shadow's cells there are never asked to be more than opaque.
+    let laid_as_one = match &look.line {
+        Some(Lines::Uniform { width, color, .. })
+            if !one_shape
+                && inner.is_empty()
+                && !outer.is_empty()
+                && *width > 0.0
+                && look.fill_insets() == [0.0; 4] =>
+        {
+            fill.filter(|fill| fill.a >= 1.0)
+                .map(|fill| ([*width; 4], [Some(*color); 4], *color, fill))
+        }
+        _ => None,
+    };
+    let over = if laid_as_one.is_some() {
+        Over {
+            fill: Some((1.0, 0.0)),
+            line: None,
+        }
+    } else {
+        laid_over(look, fill, one_shape, scale)
+    };
     shadows(renderer, bounds, radii, &outer, over);
     let round = match &look.line {
         Some(Lines::Sides { widths, colors, .. }) => match round_sides(*widths, *colors, radii) {
             RoundSides::Round(color) => fill.map(|fill| (*widths, *colors, color, fill)),
             _ => None,
         },
-        _ => None,
+        _ => laid_as_one,
     };
     if let Some((widths, colors, color, fill)) = round {
         let bands = widths.map(|width| band(width, scale));
@@ -1582,4 +1624,4 @@ where
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

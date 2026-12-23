@@ -133,15 +133,15 @@ reason = "gpui's conversion of a model colour to the toolkit's, public at the cr
 
 [[exception]]
 connector = "gpui"
-name = "at_least"
+name = ["at_least", "at_least_axes"]
 kind = "absent"
-reason = "iced's size setters take the extent with no minimum form, so a button's minimum is a floor under its label (connectors/native-theme-iced/src/lib.rs, `at_least`'s doc); gpui's `geometry::button` sets the least width, `min_w`, from `button.body(NONE).min_size[0]` and the control-height rule for `button.body(NONE).min_size[1]` on the button itself (src/mapping/builders.rs, `button`; src/geometry.rs, `button_from`, `height_rule`)"
+reason = "iced's size setters take the extent with no minimum form, so a button's minimum is a floor under its label (connectors/native-theme-iced/src/lib.rs, the docs of `at_least` and `at_least_axes`); gpui's `geometry::button` sets the least width, `min_w`, from `button.body(NONE).min_size[0]` and the control-height rule for `button.body(NONE).min_size[1]` on the button itself (src/mapping/builders.rs, `button`; src/geometry.rs, `button_from`, `height_rule`)"
 
 [[exception]]
 connector = "egui"
-name = "at_least"
+name = ["at_least", "at_least_axes"]
 kind = "absent"
-reason = "iced's size setters take the extent with no minimum form, so a button's minimum is a floor under its label (connectors/native-theme-iced/src/lib.rs, `at_least`'s doc); egui's button takes `button.body(NONE).min_size[1]` from the role style's `spacing.interact_size.y`, and the application reads `button.body(NONE).min_size[0]` itself (src/mapping.md, both rows)"
+reason = "iced's size setters take the extent with no minimum form, so a button's minimum is a floor under its label (connectors/native-theme-iced/src/lib.rs, the docs of `at_least` and `at_least_axes`); egui's button takes `button.body(NONE).min_size[1]` from the role style's `spacing.interact_size.y`, and the application reads `button.body(NONE).min_size[0]` itself (src/mapping.md, both rows)"
 
 [[exception]]
 connector = ["gpui", "egui"]

@@ -23,7 +23,7 @@ use native_theme::{
 };
 
 use super::row::{fill_inside, paint_inside};
-use super::text_field::state_of;
+use super::text_field::{state_mut, state_of};
 use crate::fade::{FadedPart, Fades, looks};
 use crate::mapping::{ICED_SCROLLBAR_WIDTH, ICED_SCROLLER_WIDTH};
 use crate::paint::{Look, paint_part};
@@ -666,6 +666,10 @@ struct State {
     fades: [Fades; 2],
     /// Whether Shift is held, which turns the wheel's axes.
     shift: bool,
+    /// Whether an operation moved the content since [`take_operated`] last
+    /// read it: one of the application's, not a change of the content's
+    /// size that holds the translation to it.
+    operated: bool,
 }
 
 /// The translation of the content of the area whose tree is `tree`, as
@@ -674,6 +678,16 @@ struct State {
 /// content's coordinates. `None` for a tree of another widget.
 pub(crate) fn offset_of(tree: &Tree) -> Option<Vector> {
     state_of::<State>(tree).map(|state| state.offset)
+}
+
+/// Whether an operation moved the content of the area whose tree is
+/// `tree` since this was last asked, the answer cleared: the translation
+/// its `Scrollable` reports after the operation against the one it
+/// reported just before, so that the content's size changed since the last
+/// frame, which holds the translation to it, is no move. `false` for a
+/// tree of another widget.
+pub(crate) fn take_operated(tree: &mut Tree) -> bool {
+    state_mut::<State>(tree).is_some_and(|state| std::mem::take(&mut state.operated))
 }
 
 /// The tree's state as `T`, and its one child's tree.
@@ -1074,6 +1088,7 @@ where
         let Some((state, child)) = parts::<State>(tree) else {
             return;
         };
+        let before = self.reach(child, inner, renderer, None);
         Widget::<Message, Theme, Renderer>::operate(
             &mut self.scrollable,
             child,
@@ -1081,9 +1096,11 @@ where
             renderer,
             operation,
         );
-        if let Some(offset) = self.reach(child, inner, renderer, None) {
+        let after = self.reach(child, inner, renderer, None);
+        if let Some(offset) = after {
             state.offset = offset;
         }
+        state.operated |= before != after;
     }
 
     fn update(
@@ -1127,16 +1144,19 @@ where
                         .flatten()
                         .find(|bar| bar.groove.contains(point))
                     {
-                        let grab = if bar.handle.contains(point) {
-                            bar.along(point) - bar.start()
+                        // A press on the handle holds it where it is; one
+                        // on the groove beside it moves the handle's
+                        // middle to the press.
+                        if bar.handle.contains(point) {
+                            state.held = Some((bar.vertical, bar.along(point) - bar.start()));
                         } else {
-                            bar.length() / 2.0
-                        };
-                        state.held = Some((bar.vertical, grab));
-                        if let Some(offset) =
-                            self.drag_to(child, inner, renderer, (bar, point, grab))
-                        {
-                            state.offset = offset;
+                            let grab = bar.length() / 2.0;
+                            state.held = Some((bar.vertical, grab));
+                            if let Some(offset) =
+                                self.drag_to(child, inner, renderer, (bar, point, grab))
+                            {
+                                state.offset = offset;
+                            }
                         }
                         shell.request_redraw();
                         ours = true;

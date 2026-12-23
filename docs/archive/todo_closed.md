@@ -3484,6 +3484,58 @@ and many have since drifted, as the archive's [README](README.md) warns.
       `DatePicker`, whose year has no field to draw, and that stays as limits.md's `[toolkit]` row of
       2026-12-22 (`iced_aw`'s calendar has no year field) with its own open `[toolkit]` entry.
 
+- [x] [error 0.8.3] (limits, design run 4: Lines of a paragraph follow at the line height alone) the
+      connectors' labels and text areas: Lines of a paragraph follow at the line height alone. In a face with
+      a gap Qt takes (five installed families, K175) Qt adds the leading between a paragraph's lines: 3 px a
+      line in DejaVu Math TeX Gyre at 13 px. The core's part is built (core C15: `TextStyle::line_gap`); open
+      until each connector lays the labels of its own widgets and its text area by it (egui: its widgets'
+      labels are built; its text area is egui's own `TextEdit`, the next row). Crate: connectors; size M;
+      checked: K175; design run 15, Q3 (measured); release in the sorting: 0.8.3. Open in iced: built in gpui
+      (7e2c0d7a0, b4b220cf0) and in egui's widgets (578bfb454); iced lays the gap in a `Tooltip` alone
+      (435ad45fe), and its README's *Limits* (Lines of a paragraph) say a button's or a check box's label of
+      several lines stands at `line_height`.
+  *Closed 2026-12-23, fixed (7e2c0d7a0, b4b220cf0, 578bfb454, 435ad45fe, c12dcf76f):* each connector lays
+      the lines of its own widgets' labels `line_gap` apart: gpui (7e2c0d7a0, b4b220cf0), egui (578bfb454,
+      its `line_gap` tests), iced in a `Tooltip` (435ad45fe, test `each_line_of_several_stands_on_qt_s_row`)
+      and in a `TextLine`, the label of its buttons, check boxes, tabs and titles (c12dcf76f,
+      `each_line_of_a_label_of_several_stands_on_qt_s_row`, `a_gap_parts_lines_alone`). A text area's gap
+      above 0 is in `text_area.text`'s line (the KDE preset's `text_area_line_px`); one below 0 between the
+      wrapped lines of a paragraph is drawn by no toolkit's editor (gpui-base's, egui's `TextEdit`, iced's
+      `TextEditor` lay every line at one line height: iced_graphics 0.14.0 `src/text/editor.rs`,
+      `Editor::update`, one `cosmic_text::Metrics` for the whole text): the next row of limits.md (class U).
+
+- [x] [error 0.8.3] (limits, 2026-12-22: An outer shadow under a line of alpha 0.8 or more) native-theme-iced
+      README.md, *Limits*, Strokes, corners, fills, shadows: An outer shadow under a line of alpha 0.8 or more
+      laid inside the box (`StrokeAlign::Inside`), on an edge off the pixel grid. The pixel the edge crosses
+      would need more than an opaque shadow for the fill and the line, laid over it by their own
+      anti-aliasing, to leave the share of the shadow that lies outside the box; it holds an opaque one, up to
+      15 steps of 255 too light with kde-breeze's dark card shadow. No shipped preset draws such a part.
+      Crate: iced; size -; checked: `shadow.rs` `Grid::of` (the edge cover: "no cell is more than opaque");
+      the edge cover kept by measurement (reviews/iced-44-looks-truth.md); the figures are gate 1's list's,
+      not measured again; release in the sorting: -.
+  *Closed 2026-12-23, fixed over an opaque fill (the ruling on the fill's end and the shadow under an inside
+      line, 2026-12-23, item 1):* over an opaque fill, with an outer shadow and no inner one, `paint_part`
+      lays the box in the line over the fill and the fill inside the line, so one opaque shape lies on the
+      edge pixel and its shadow cell is the shadow's own (tests `a_shadow_ends_with_the_box_under_a_translucent_line`,
+      `an_opaque_fill_under_an_inside_line_takes_the_whole_shadow`). Under a translucent fill it is iced's:
+      limits.md's row of 2026-12-22, restated as class U, with its own `[toolkit]` entry.
+
+### Closed items from Limits: ROADMAP.md
+
+- [x] [error 0.8.3] (limits L163) Full theme geometry in the iced connector: iced's secondary, success,
+      warning and danger classes of check box and progress bar, seven container classes and
+      `button::background` still paint from the palette. They have iced's corners and lines, beside widgets
+      with the platform's. Crate: iced; size M; checked: ROADMAP *What remains*, first point; release in the
+      sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (6727b861e):* `styles::container_status` draws the success, warning and danger
+      classes in `message.container`'s corners and line of their kind and the accent and secondary classes
+      in `card.container(NONE)`'s, iced's own container's (square, no line) where unstated, and returns
+      `Mapped` (test `status_classes_take_the_role`; the contract's three new homes
+      `message.container(NONE; variant=<kind>).stroke.color`); `container_card` stands for `rounded_box`;
+      `checkbox_status`, `progress_bar_status` and `button_background` already took `checkbox`'s,
+      `progress_bar`'s and the flat button's geometry. `container::dark` stays iced's: a fixed #111111 that
+      no platform states (iced_widget 0.14.2 `container.rs`, `dark`), as `bordered_box`.
+
 ### Closed items from Limits: connectors/native-theme-gpui/README.md (rows of limits.md without an id)
 
 - [x] [measure 0.8.3] (limits, design run 15: The current cell keeps its row index) gpui's tables, the current

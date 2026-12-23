@@ -5500,8 +5500,9 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       in iced's font at 16 px. Crate: iced; size S; checked: README: "iced draws a text given no size at its
       own default"; `iced::Settings` takes both at start, the connector offers no call that fills them;
       release in the sorting: 0.8.3.
-- [ ] [toolkit] (limits L141) iced README, *Fonts*: after a theme change, a text that sets no font or size of
-      its own keeps the start's. `native_theme_iced::settings` gives iced the theme's body text as the default
+- [ ] [toolkit] (limits, 2026-12-23: After a theme change a text that sets no font or size of its own keeps the
+      start's) native-theme-iced README.md, *Fonts*: After a theme change a text that sets no font or size of
+      its own keeps the start's (L141's leftover). `native_theme_iced::settings` gives iced the theme's body text as the default
       font and size at the start; iced fixes both when it makes its renderer: `create_renderer` hands
       `Settings::default_font` and `default_text_size` to `Renderer::new` (iced_tiny_skia 0.14.1 and iced_wgpu
       0.14.0, `window/compositor.rs`), which keeps them in private fields and offers no call that changes
@@ -5535,16 +5536,35 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       Crate: iced; size L; checked: iced_aw 0.14.1 `src/widget/overlay/date_picker.rs`, `day_table`; release
       in the sorting: closed when the connector draws its own calendar, or upstream takes these from a style.
       Entered as the row's own `[toolkit]`.
-- [ ] [error 0.8.3] (limits, 2026-12-22: An outer shadow under a line of alpha 0.8 or more) native-theme-iced
-      README.md, *Limits*, Strokes, corners, fills, shadows: An outer shadow under a line of alpha 0.8 or more
-      laid inside the box (`StrokeAlign::Inside`), on an edge off the pixel grid. The pixel the edge crosses
-      would need more than an opaque shadow for the fill and the line, laid over it by their own
-      anti-aliasing, to leave the share of the shadow that lies outside the box; it holds an opaque one, up to
-      15 steps of 255 too light with kde-breeze's dark card shadow. No shipped preset draws such a part.
-      Crate: iced; size -; checked: `shadow.rs` `Grid::of` (the edge cover: "no cell is more than opaque");
-      the edge cover kept by measurement (reviews/iced-44-looks-truth.md); the figures are gate 1's list's,
-      not measured again; release in the sorting: -. Entered for 0.8.3, the KDE release: an error is fixed in
-      its release, or shown the toolkit's by a trial that is written down (the rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-22: An outer shadow under a line laid inside the box over a translucent
+      fill) native-theme-iced README.md, *Limits*, Strokes, corners, fills, shadows: An outer shadow under a
+      line laid inside the box over a translucent fill, on an edge off the pixel grid. iced lays the fill and
+      the line over the pixel the edge crosses one after the other, each by its own cover (iced_tiny_skia
+      0.14.1 `engine.rs` `draw_quad`), and a widget cannot hand it two translucent shapes as one, so the
+      shadow's cell there is held at opaque where `a(1 - c) > (1 - f c)(1 - l c)`: with kde-breeze's dark card
+      shadow under an opaque inside line over a fill of 0.5, 1 step at a cover of 0.5 (drawn), under 2 at a
+      round corner (computed, not measured). No shipped preset draws such a part. Over an opaque fill it is
+      fixed (closed in docs/archive/todo_closed.md). Crate: iced; size -; checked: tests
+      `a_shadow_ends_with_the_box_under_a_translucent_line` (A and B) and
+      `an_opaque_fill_under_an_inside_line_takes_the_whole_shadow`; tried: the fill ended inside the line (a
+      seam at a corner's inner rim), the line's shape under a translucent fill (it shows through), one quad of
+      fill and border (right on `wgpu`, wrong on `tiny-skia`, and a widget's `Renderer` does not say which it
+      draws on); release in the sorting: closed when iced lays a quad's fill and border by one cover on every
+      renderer. Entered as the row's own `[toolkit]`.
+- [ ] [error 0.8.3] (limits, 2026-12-23: On `tiny-skia` the pixels a box's edge crosses are covered in
+      quarters) native-theme-iced README.md, *Limits*, Strokes, corners, fills, shadows: On `tiny-skia` the
+      pixels a box's edge crosses are covered in quarters. tiny-skia 0.11.4 anti-aliases a path by 4 samples
+      a pixel on each axis (`scan/path_aa.rs`, `SUPERSAMPLE_SHIFT` 2), so an edge's pixel is mixed by its
+      cover taken to a quarter, not by its area: a fill's edge covering 7/8 of a pixel over white is drawn
+      110 where 85.25 is right, and the hovered Primary button, its edges at eighths of a pixel, misses the
+      8x truth by a mean of 19.8 steps of 255 on its edge. A straight side on a whole logical pixel lies on a
+      quarter of a physical one at 1.25, 1.5, 1.75 and 2, where the rule is exact (computed, not drawn); a
+      round corner's arc is not. The way in the connector's reach, not tried: the edge's pixels drawn as
+      cells of their computed cover, as the shadow's cells are (`shadow.rs` `Grid::of`). Crate: iced; size L;
+      checked: reviews/iced-44-looks-truth.md; tiny-skia 0.11.4 `src/scan/path_aa.rs`; iced_tiny_skia 0.14.1
+      `engine.rs`; not drawn on `wgpu` nor against Breeze; release in the sorting: 0.8.3. Entered for 0.8.3,
+      the KDE release: an error is fixed in its release, or shown the toolkit's by a trial that is written
+      down (the rationale's C13); the cells are that trial's first candidate.
 ### Limits: README.md, native-theme/README.md, native-theme-build and the crates' first pages
 
 - [ ] [error 0.8.4] (limits L150) native-theme README, Platform readers: `macos-monterey` "verified on 12 to
@@ -5568,11 +5588,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       0.8.4+0.8.5.
 ### Limits: ROADMAP.md
 
-- [ ] [error 0.8.3] (limits L163) Full theme geometry in the iced connector: iced's secondary, success,
-      warning and danger classes of check box and progress bar, seven container classes and
-      `button::background` still paint from the palette. They have iced's corners and lines, beside widgets
-      with the platform's. Crate: iced; size M; checked: ROADMAP *What remains*, first point; release in the
-      sorting: 0.8.3.
 - [ ] [error 0.8.3] (limits L171) Upstream receivers: `Diff`'s code size is the monospace size times the UI
       font over 16. Code in a Diff is smaller than the theme's monospace size under every preset whose UI font
       is not 16 px (on KDE, 13 px, by a fifth). Crate: gpui; size S; checked: gpui-component 0.13.0
@@ -5722,16 +5737,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       screens of different scales. Crate: gpui, egui, iced; size -; checked: design run 15, Q2;
       qfontconfigdatabase.cpp; release in the sorting: -. `[toolkit]`: class U with no release, what was tried
       and what stopped it being the row's own (the rationale's C13).
-- [ ] [error 0.8.3] (limits, design run 4: Lines of a paragraph follow at the line height alone) the
-      connectors' labels and text areas: Lines of a paragraph follow at the line height alone. In a face with
-      a gap Qt takes (five installed families, K175) Qt adds the leading between a paragraph's lines: 3 px a
-      line in DejaVu Math TeX Gyre at 13 px. The core's part is built (core C15: `TextStyle::line_gap`); open
-      until each connector lays the labels of its own widgets and its text area by it (egui: its widgets'
-      labels are built; its text area is egui's own `TextEdit`, the next row). Crate: connectors; size M;
-      checked: K175; design run 15, Q3 (measured); release in the sorting: 0.8.3. Open in iced: built in gpui
-      (7e2c0d7a0, b4b220cf0) and in egui's widgets (578bfb454); iced lays the gap in a `Tooltip` alone
-      (435ad45fe), and its README's *Limits* (Lines of a paragraph) say a button's or a check box's label of
-      several lines stands at `line_height`.
 - [ ] [error 0.8.4] (limits, design run 6: `ScaleFade`'s start scale is not stated) widgets/dialog.rs,
       `entrance`; the connectors' dialogs: `ScaleFade`'s start scale is not stated. A dialog whose entrance is
       `ScaleFade` with a stated transition is drawn as `Fade`, nothing scaled (no 0.8.3 preset states it); the
@@ -5767,7 +5772,10 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       (`kde-measure/fill-extent/` `out_summary.txt`, the ways `inside` and `outside`); release in the sorting:
       0.8.3. The connectors' own painters end the fill where `align` says (the row above, closed); the parts a
       toolkit's own widget draws keep the toolkit's end: gpui's and iced's READMEs (*Limits*) list them with
-      K215's figures, egui's says egui ends a fill at the stroke's inner edge.
+      K215's figures, egui's says egui ends a fill at the stroke's inner edge. iced's `widgets::Button`, its
+      segments, a menu bar's title and an expander's header are closed: they end the fill under an opaque
+      line where the theme's part lays the line (the ruling on the fill's end, 2026-12-23, item 2; test
+      `a_buttons_fill_ends_where_its_parts_line_lies`, `a_segments_fill_ends_at_its_lines_inner_edge`).
 - [ ] [measure 0.8.4] (limits, design run 15: Ctrl with an arrow key and Page Up or Down step 10) the
       connectors' number field, its keys and focus: Ctrl with an arrow key and Page Up or Down step 10, a step
       selects the whole number, and a press on an arrow gives the field the focus, under every theme. These
@@ -5795,12 +5803,17 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: A press on a row of a list or a table scrolls nothing) the
       connectors' lists and tables, the scroll after a press: A press on a row scrolls nothing; one
       double-click interval (`timings.double_click_ms`) after it the view shows the current item whole, as
-      KDE's views do (KP-1, K303). Not measured: whether KDE counts the interval from the press or from the
-      release, whether a second press starts it anew, what a key, a wheel scroll or a removal in between
-      changes, the 10 to 130 ms the scroll came after the interval offscreen, and a press on a disabled row,
-      on no row or on a side bar's row (no wait). Crate: iced (built: the list's and the table's wait, tests
-      `a_press_shows_the_current_row_one_double_click_later`); size S; checked: KP-1, the ruling on the probes
-      P1 to P8 (§2.1, §5). Run: probe P1b (the ruling's §6); release in the sorting: 0.8.3.
+      KDE's views do (K348, K303). Measured since by probes P1b and P17 (K362, K363): counted from the
+      press, anew at a second press, started by any press on a row (left with or without Control or Shift,
+      right, middle; the current row's too) and by none on a disabled row or under the rows; any key the
+      focused view receives, one that changes nothing too, or any change of its scroll ends the wait with
+      nothing shown; a change of the rows, the focus leaving the view and a press on the handle that moves
+      nothing do not. Not measured: a side bar's rows (no wait), what ends the wait at other intervals than
+      400 ms, a key's press against its release. Crate: iced (built: the list's and the table's wait, tests
+      `a_press_shows_the_current_row_one_double_click_later`,
+      `a_key_or_a_scroll_ends_the_wait_and_the_rows_changing_does_not`); size S; checked: K348, K362,
+      K363, the ruling on the probes P1 to P8 (§2.1, §5). Run: K363's set-up on a page list's rows, at
+      another interval, and with a key held past the end; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: A side bar's right or middle press acts as a list's) iced's
       `SideBar`: A side bar's right or middle press acts as a list's: it chooses the row and gives the focus,
       not kept from what is round the bar (K293, K300, measured on a list); KDE's page list's right and middle
@@ -5808,7 +5821,7 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `the_right_and_middle_buttons_press_as_a_lists`. Run: K278's page list, a right and a middle press on an
       item and under the items; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (limits, 2026-12-23: A list with a row current leaves Left and Right to what is round
-      it) iced's `List`: K293 and KP-2 measured Left and Right, with Control and without, on a list with no
+      it) iced's `List`: K293 and K349 measured Left and Right, with Control and without, on a list with no
       item current; with an item current no K row records what they do. Crate: iced; size S; checked: test
       `from_no_current_row_left_and_right_choose_the_first`. Run: K293's list with row 1 current, Left, Right,
       Ctrl+Left and Ctrl+Right; release in the sorting: 0.8.3.
