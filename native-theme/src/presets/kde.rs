@@ -9956,8 +9956,8 @@ fn toolbar(
     // `Helper::renderButtonFrame` at breeze v6.8.4); kde-more.md K343 (measured): #3daee9 in a
     // background window under the Inactive effects too, which the effects do not reach, where the
     // bar, the icons and the fills follow them
+    let hover_outline = outline(layout, as_read.selection_background);
     let highlight = as_read.selection_background;
-    let hover_outline = outline(layout, highlight);
     let button = RuleBuilder::new(PartStyle::default())
         .base([
             PartProp::Corners(Corners::uniform(TOOLBAR_BUTTON_CORNER_RADIUS)),
