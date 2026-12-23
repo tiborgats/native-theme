@@ -66,7 +66,8 @@ system-fonts = ["dep:fontdb", "dep:objc2-core-text", "dep:objc2-core-foundation"
 # `fonts::qt_bounding_width`, `fonts::qt_natural_width`: the widths Qt's
 # `QFontMetrics::boundingRect` and `QFontMetrics::size` give a shaped text, and
 # `fonts::qt_space_advance`, `fonts::qt_mnemonic_line` (a mnemonic's line) and
-# `fonts::qt_line_ascent`, from the face's own tables through ttf-parser;
+# `fonts::qt_line_ascent` and `fonts::qt_mark_kerns` (whether Qt cuts it), from
+# the face's own tables through ttf-parser;
 # `fonts::qt_is_space` and `fonts::qt_text_end`, the characters Qt adds no
 # overhang after, by their Unicode general category.
 text-width = ["dep:ttf-parser", "dep:unicode-general-category"]

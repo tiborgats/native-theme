@@ -19,7 +19,7 @@ use super::geometry::{CornerRadius, Corners, Cursor, Edges, ShadowLayer, Stroke,
 use super::layout::LayoutMetrics;
 use super::layout::{
     ArrowSide, DialogButtonAlign, DialogButtonOrder, DialogButtonRole, DialogDefaultButton,
-    DialogPlacement, LabelSide, MenuCheckStyle, TabIndicatorSide, TitleAlign,
+    DialogPlacement, LabelSide, MenuCheckStyle, PopupPlacement, TabIndicatorSide, TitleAlign,
 };
 use super::marks::{MarkShape, Marks};
 use super::motion::{DialogEntranceStyle, Timing, TooltipCharTime, Transition, UiTimings};
@@ -1042,7 +1042,7 @@ impl ColorPatch {
 
 sparse! {
     /// A sparse [`LayoutMetrics`]: the scrolling
-    /// behaviour it states.
+    /// behaviour and the popups' placement it states.
     pub struct LayoutPatch {
         /// `scroll_edge_fade`.
         scroll_edge_fade: opt bool,
@@ -1050,15 +1050,18 @@ sparse! {
         scroll_chaining: opt bool,
         /// `overscroll`.
         overscroll: opt bool,
+        /// `popup_placement`.
+        popup_placement: opt PopupPlacement,
     }
 }
 
 impl LayoutPatch {
-    /// The flags it states written.
+    /// The flags and the placement it states written.
     fn apply_to(&self, layout: &mut LayoutMetrics) {
         set_some(&mut layout.scroll_edge_fade, self.scroll_edge_fade);
         set_some(&mut layout.scroll_chaining, self.scroll_chaining);
         set_some(&mut layout.overscroll, self.overscroll);
+        set_some(&mut layout.popup_placement, self.popup_placement);
     }
 }
 
@@ -1795,6 +1798,7 @@ finite_without_numbers!(
     DialogEntranceStyle,
     DialogPlacement,
     MenuCheckStyle,
+    PopupPlacement,
     SpinnerKind,
     TitleAlign,
 );
