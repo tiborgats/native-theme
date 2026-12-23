@@ -3955,6 +3955,68 @@ fn an_open_menu_keeps_a_titles_letter_from_the_bindings(cx: &mut TestAppContext)
     assert_eq!(pinged.get(), 3, "Alt+Q, which nothing marks");
 }
 
+/// A bar the application keeps but no longer draws takes no Alt and
+/// letter, which goes on to the window's binding, as a hidden `QMenuBar`'s
+/// shortcuts do not fire (probe Q24 measures it); drawn again, it takes it.
+/// Of two bars kept, the one drawn takes the keys, whichever was drawn
+/// first.
+#[gpui::test]
+fn a_bar_not_drawn_takes_no_letter(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        let Ok(binding) = gpui::KeyBinding::load("alt-f", Box::new(Ping), None, false, None, cx)
+        else {
+            panic!("the key does not parse");
+        };
+        cx.bind_keys([binding]);
+    });
+    let pinged = Rc::new(Cell::new(0_usize));
+    let heard = pinged.clone();
+    let held: Rc<RefCell<Option<Entity<MenuBar>>>> = Rc::default();
+    let shown = held.clone();
+    let anchor = cx.update(|cx| cx.focus_handle());
+    let focus = anchor.clone();
+    let page: Build = Box::new(move |_, _| {
+        let heard = heard.clone();
+        div()
+            .size_full()
+            .on_action(move |_: &Ping, _, _| heard.set(heard.get() + 1))
+            .child(div().children(shown.borrow().clone()))
+            .child(div().id("anchor").track_focus(&focus).size(px(10.)))
+            .into_any_element()
+    });
+    let cx = window_with_preset_resolved(cx, &kde(), page);
+    cx.update(|window, cx| anchor.focus(window, cx));
+    let make = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| {
+            cx.new(|cx| mnemonic_bar(&Chosen::default())(MenuBar::of(Vec::new(), cx)))
+        })
+    };
+    let (first, second) = (make(cx), make(cx));
+    *held.borrow_mut() = Some(first.clone());
+    redraw(cx);
+    *held.borrow_mut() = None;
+    redraw(cx);
+    key(cx, "alt-f");
+    assert_eq!(opened(cx, &first), None, "the bar not drawn opened File");
+    assert_eq!(pinged.get(), 1, "Alt+F did not go on to the window");
+    *held.borrow_mut() = Some(first.clone());
+    redraw(cx);
+    key(cx, "alt-f");
+    assert_eq!(opened(cx, &first), Some((0, Some(0), None)), "drawn again");
+    key(cx, "escape");
+    faded_in(cx);
+    *held.borrow_mut() = Some(second.clone());
+    redraw(cx);
+    key(cx, "alt-f");
+    assert_eq!(opened(cx, &first), None, "the first bar, no longer drawn");
+    assert_eq!(
+        opened(cx, &second),
+        Some((0, Some(0), None)),
+        "the bar drawn"
+    );
+    assert_eq!(pinged.get(), 1, "a bar's Alt+F reached the window");
+}
+
 /// K580, K682: with a text field focused and a bar's menu opened from it by
 /// Alt+F, a letter no entry marks and Alt with another title's letter go
 /// on past the menu to the window: nothing is typed into the field, the

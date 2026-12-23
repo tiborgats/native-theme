@@ -11,9 +11,9 @@
 //! A control's offer lives as long as gpui keeps its element state, that
 //! is while it is drawn: a control on a tab not shown, which gpui does not
 //! draw, neither reacts nor counts in a tie, as Qt's hidden control (K624).
-//! The controls take their turns in the order their offers were first made,
-//! Qt's creation order; one drawn again after it was gone is made anew, and
-//! comes last.
+//! The controls take their turns in the order they were last drawn in, the
+//! layout's order, which was Qt's creation order in every probe (K660); a
+//! control drawn again after it was gone takes its place in it again.
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -57,7 +57,7 @@ pub(super) type Act = Rc<dyn Fn(MnemonicEffect, &mut Window, &mut App)>;
 /// A control's mark as the keys see it, kept while the control is drawn.
 pub(super) struct Offer {
     window: AnyWindowHandle,
-    /// Its place in the order the offers were made.
+    /// Its place in the order the offers were last drawn in.
     made: u64,
     control: MnemonicControl,
     /// Its focus, by which a dialog's controls are told from those under it.
@@ -65,11 +65,25 @@ pub(super) struct Offer {
     act: Act,
 }
 
+/// The element state a bar read with mnemonics is drawn with: alive while
+/// the bar is drawn.
+struct BarDrawn;
+
+/// A bar read with mnemonics as the keys see it.
+struct DrawnBar {
+    window: AnyWindowHandle,
+    bar: WeakEntity<MenuBar>,
+    /// Its element state, alive while it is drawn.
+    drawn: WeakEntity<BarDrawn>,
+    /// When it was last drawn, in the order of the window's offers.
+    made: u64,
+}
+
 /// What a letter's previous press went to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Last {
-    /// The control whose offer was made at this place.
-    Control(u64),
+    /// The control whose offer this is.
+    Control(gpui::EntityId),
     /// The bar's title at this index.
     Title(usize),
 }
@@ -81,7 +95,7 @@ enum Last {
 struct Mnemonics {
     made: u64,
     offers: Vec<WeakEntity<Offer>>,
-    bars: Vec<(AnyWindowHandle, WeakEntity<MenuBar>)>,
+    bars: Vec<DrawnBar>,
     /// The open menus read with mnemonics, whichever has the focus taking
     /// its letters before any binding does.
     menus: Vec<WeakEntity<Menu>>,
@@ -581,22 +595,25 @@ pub(super) fn offer(
 ) {
     let at = window.window_handle();
     let offer: Entity<Offer> = window.use_keyed_state(id, cx, |_, cx| {
-        let made = {
-            let all = cx.default_global::<Mnemonics>();
-            all.made = all.made.saturating_add(1);
-            all.made
-        };
         let own = cx.weak_entity();
-        cx.default_global::<Mnemonics>().offers.push(own);
+        let all = cx.default_global::<Mnemonics>();
+        all.offers.retain(|held| held.upgrade().is_some());
+        all.offers.push(own);
         Offer {
             window: at,
-            made,
+            made: 0,
             control,
             focus: focus.cloned(),
             act: act.clone(),
         }
     });
+    let made = {
+        let all = cx.default_global::<Mnemonics>();
+        all.made = all.made.saturating_add(1);
+        all.made
+    };
     offer.update(cx, |offer, _| {
+        offer.made = made;
         offer.control = control;
         offer.focus = focus.cloned();
         offer.act = act;
@@ -604,14 +621,27 @@ pub(super) fn offer(
     hear(cx);
 }
 
-/// Takes `bar`, read with mnemonics, as its window's bar for the keys.
-pub(super) fn offer_bar(bar: WeakEntity<MenuBar>, window: &Window, cx: &mut App) {
+/// Takes `bar`, read with mnemonics, as its window's bar for the keys
+/// while it is drawn: its offer lives as long as gpui keeps the element
+/// state it is drawn with, as a control's does, so a bar the application
+/// keeps but no longer draws takes no key, as a hidden `QMenuBar`'s
+/// shortcuts do not fire; of several, the one drawn last takes them.
+pub(super) fn offer_bar(bar: WeakEntity<MenuBar>, window: &mut Window, cx: &mut App) {
     let at = window.window_handle();
+    let drawn: Entity<BarDrawn> =
+        window.use_keyed_state("native-mnemonic-bar", cx, |_, _| BarDrawn);
     let all = cx.default_global::<Mnemonics>();
-    all.bars.retain(|(_, held)| held.upgrade().is_some());
-    if !all.bars.iter().any(|(_, held)| *held == bar) {
-        all.bars.push((at, bar));
-    }
+    all.made = all.made.saturating_add(1);
+    let made = all.made;
+    all.bars
+        .retain(|held| held.bar.upgrade().is_some() && held.drawn.upgrade().is_some());
+    all.bars.retain(|held| held.bar != bar);
+    all.bars.push(DrawnBar {
+        window: at,
+        bar,
+        drawn: drawn.downgrade(),
+        made,
+    });
     hear(cx);
 }
 
@@ -641,14 +671,16 @@ fn pressed_in_menu(keystroke: &Keystroke, window: &mut Window, cx: &mut App) -> 
         .any(|menu| menu.update(cx, |menu, cx| menu.mnemonic(keystroke, window, cx)))
 }
 
-/// The window's bar read with mnemonics, where it has one.
+/// The window's bar read with mnemonics that is drawn, the one drawn last
+/// where several are, where it has one.
 fn bar_of(window: &Window, cx: &App) -> Option<Entity<MenuBar>> {
     let at = window.window_handle();
     cx.try_global::<Mnemonics>()?
         .bars
         .iter()
-        .filter(|(on, _)| *on == at)
-        .find_map(|(_, bar)| bar.upgrade())
+        .filter(|held| held.window == at && held.drawn.upgrade().is_some())
+        .max_by_key(|held| held.made)
+        .and_then(|held| held.bar.upgrade())
 }
 
 /// The titles of the window's bar read with mnemonics, for a menu that
@@ -731,9 +763,9 @@ fn pressed(keystroke: &Keystroke, window: &mut Window, cx: &mut App) -> bool {
     let held = letter.and_then(|letter| cx.try_global::<Mnemonics>()?.last.get(&letter).copied());
     let last = held.and_then(|held| match held {
         Last::Title(ix) => (ix < titles.len()).then_some(MnemonicTarget::Title(ix)),
-        Last::Control(made) => offers
+        Last::Control(id) => offers
             .iter()
-            .position(|offer| offer.read(cx).made == made)
+            .position(|offer| offer.entity_id() == id)
             .map(MnemonicTarget::Control),
     });
     let mut action = mnemonic_in_window(&controls, &titles, key, last);
@@ -767,12 +799,9 @@ fn pressed(keystroke: &Keystroke, window: &mut Window, cx: &mut App) -> bool {
         Some(MnemonicAction::DisabledTitle(ix)) if bar.is_some() => Last::Title(ix),
         Some(MnemonicAction::Control(ix, effect)) => match offers.get(ix) {
             Some(offer) => {
-                let (act, made) = {
-                    let offer = offer.read(cx);
-                    (offer.act.clone(), offer.made)
-                };
+                let (act, id) = (offer.read(cx).act.clone(), offer.entity_id());
                 act(effect, window, cx);
-                Last::Control(made)
+                Last::Control(id)
             }
             None => return false,
         },

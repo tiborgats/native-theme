@@ -3014,7 +3014,7 @@ impl MenuBar {
     /// (`mnemonic::offer_bar`), which open or light its titles on Alt and a
     /// letter with its menus closed, and keeps its titles' items for the
     /// keys of this frame; only where it reads mnemonics.
-    fn hear_mnemonics(&mut self, window: &Window, cx: &mut Context<Self>) {
+    fn hear_mnemonics(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.mnemonics {
             return;
         }

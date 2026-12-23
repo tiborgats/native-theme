@@ -206,6 +206,47 @@ fn push_buttons_sharing_a_letter_take_the_focus_in_turn(base: &mut TestAppContex
     assert_eq!(*log.borrow(), vec!["Gold"], "K623");
 }
 
+/// K660: push buttons sharing a letter take their turns in the layout's
+/// order, as Qt's creation order was in every probe: a button hidden, as
+/// on a tab not shown, and shown again takes its first turn again before
+/// the one laid after it.
+#[gpui::test]
+fn a_control_shown_again_keeps_its_place_in_the_turns(cx: &mut TestAppContext) {
+    let log = Log::default();
+    let shared = log.clone();
+    let named = Rc::new(Cell::new(true));
+    let shown = named.clone();
+    let (cx, _) = stage(cx, &kde(), move |_, _| {
+        let (name, new) = (shared.clone(), shared.clone());
+        div()
+            .when(shown.get(), |page| {
+                page.child(
+                    Button::new("name")
+                        .label("&Name")
+                        .mnemonics()
+                        .on_click(move |_, _, _| name.borrow_mut().push("Name")),
+                )
+            })
+            .child(
+                Button::new("new")
+                    .label("&New")
+                    .mnemonics()
+                    .on_click(move |_, _, _| new.borrow_mut().push("New")),
+            )
+            .into_any_element()
+    });
+    named.set(false);
+    redraw(cx);
+    named.set(true);
+    redraw(cx);
+    key(cx, "alt-n");
+    key(cx, "space");
+    assert_eq!(*log.borrow(), vec!["Name"], "K660: the first turn");
+    key(cx, "alt-n");
+    key(cx, "space");
+    assert_eq!(*log.borrow(), vec!["Name", "New"], "K660: the second turn");
+}
+
 /// K622: a push button sharing its letter with a menu title takes the
 /// first press (the focus alone), the title's menu opens at the second.
 #[gpui::test]
