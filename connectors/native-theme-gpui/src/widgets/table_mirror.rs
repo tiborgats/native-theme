@@ -884,7 +884,12 @@ impl<S: TableSource> TableMirror<S> {
     /// a modifier pressed alone ends it); a press on an enabled row's
     /// header in a cell-selecting table, which is component's: it selects
     /// the row and scrolls it into view at once, with no wait (Qt's row
-    /// headers are a widget of their own, `QHeaderView`, not read).
+    /// headers are a widget of their own, `QHeaderView`, not read); a press
+    /// on content inside a cell that keeps its press (a check box, a
+    /// button), which here leaves the cell, its row and the wait as they
+    /// were (a widget in a cell of KDE's view, `QAbstractItemView::
+    /// setIndexWidget`, not read; limits, 'A press kept by a cell's content
+    /// leaves the current cell').
     ///
     /// Control and a press turn the row over also where the application
     /// set `TableState::select_on_modifier_click(false)`, which the
