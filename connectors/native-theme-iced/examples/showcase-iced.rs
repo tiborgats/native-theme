@@ -45441,10 +45441,10 @@ mod tests {
 
     /// Issue #4's leftovers, E5: under kde-breeze a hovered row of the
     /// command palette, whose button draws its own fill, is outlined by its
-    /// button: the theme's #3daee9 line over the #3daee94d hover fill at
-    /// half its alpha, as the fill ends at the line's middle (K215), 1 px
-    /// wide. Under adwaita,
-    /// which states no outline, it has none.
+    /// button: the theme's #3daee9 line at Breeze's 0.8, its colour laid as
+    /// Qt's raster source, over the #3daee94d hover fill at half its alpha,
+    /// as the fill ends at the line's middle (K215), 1 px wide. Under
+    /// adwaita, which states no outline, it has none.
     #[test]
     fn a_hovered_palette_row_is_outlined_as_the_list_states() {
         let mut failures = Vec::new();
@@ -45481,10 +45481,14 @@ mod tests {
                 _ => None,
             };
             let accent = native_theme::Color::from_srgb8(0x3d, 0xae, 0xe9, 0xff);
+            let alpha = 0.8;
             let near = |a: f32, b: f32| (a - b).abs() <= 1.0 / 255.0;
             if preset == "kde-breeze"
                 && !line.is_some_and(|c| {
-                    near(c.r, accent.r) && near(c.g, accent.g) && near(c.b, accent.b)
+                    near(c.r, accent.r)
+                        && near(c.g, accent.g)
+                        && near(c.b, accent.b)
+                        && near(c.a, alpha)
                 })
             {
                 failures.push(format!("{label}: the outline's line is {line:?}"));
