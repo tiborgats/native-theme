@@ -25,8 +25,8 @@ use super::mark::{MarkPaint, Turn, Unwritten, Written};
 use super::row::{Fitted, RowLook, fill_inside, inside, paint_row};
 use super::rows::{
     Current, FOCUS_STATES, FrameLook, Keys, Move, RowPaint, RowSet, STATES, distinct, focus_frame,
-    focus_homes, focus_index, index_of, is_control_space, is_disabled, is_space, key_move, key_of,
-    moved_to, paint_ring, span_of, toggled, view_key,
+    focus_homes, focus_index, index_of, is_control_space, is_disabled, is_press, is_release,
+    is_space, key_move, key_of, moved_to, paint_ring, span_of, toggled, view_key,
 };
 use super::scroll::{
     DISABLED_VIEW, Scroll, ScrollLook, asked, offset_of, operate_disabled, reaches_disabled,
@@ -749,7 +749,9 @@ where
 /// or moved to by a key, the first where none was; from no current cell
 /// every moving key makes the first row not disabled current in column 0
 /// and chooses it, and Space and Control with Space choose nothing and are
-/// left to what is round the table (K274 (5)). While the table
+/// left to what is round the table (K274 (5)). A press of the right or
+/// the middle button on a cell or under the rows acts as one of the left
+/// (KA1-15, KA1-22). While the table
 /// holds the focus it is asked `list.item_focus` as a
 /// table, with its highlight's flags and `FOCUSED`, `FOCUS_VISIBLE` too
 /// where a key gave the focus, and the fill and line it states are drawn
@@ -1881,6 +1883,17 @@ where
                     shell.capture_event();
                 }
             }
+            // The right and the middle button act as the left one off the
+            // header (KA1-15, KA1-22).
+            _ if !on_header && is_press(event, Keys::Table) => {
+                if !over {
+                    state.focus.unfocus();
+                } else if self.shared.hit.get() || !shell.is_event_captured() {
+                    empty_press = pressed_cell.is_none();
+                    state.focus.focus();
+                    shell.capture_event();
+                }
+            }
             // A press on the header with any button gives the view the
             // focus; one of another button goes on to the application.
             Event::Mouse(mouse::Event::ButtonPressed(_))
@@ -2533,32 +2546,24 @@ where
         if !self.shared.enabled {
             state.pressed = None;
         } else if !shell.is_event_captured() {
-            match event {
-                Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
-                | Event::Touch(touch::Event::FingerPressed { .. }) => {
-                    if let Some((r, c)) = hit {
-                        state.pressed = Some((r, c));
-                        self.shared.pressed_cell.set(Some((r, c)));
-                        let control = self.shared.modifiers.get().control();
-                        if Some(r) != self.selected {
-                            shell.publish((self.on_select)(r));
-                        } else if control && let Some(deselect) = &self.on_deselect {
-                            // Ctrl+click clears the chosen row's choice and
-                            // leaves the cell current (K271 (3)).
-                            shell.publish(deselect());
-                        }
-                        self.shared.hit.set(true);
-                        shell.capture_event();
+            if is_press(event, Keys::Table) {
+                if let Some((r, c)) = hit {
+                    state.pressed = Some((r, c));
+                    self.shared.pressed_cell.set(Some((r, c)));
+                    let control = self.shared.modifiers.get().control();
+                    if Some(r) != self.selected {
+                        shell.publish((self.on_select)(r));
+                    } else if control && let Some(deselect) = &self.on_deselect {
+                        // Ctrl+click clears the chosen row's choice and
+                        // leaves the cell current (K271 (3)).
+                        shell.publish(deselect());
                     }
-                }
-                Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
-                | Event::Touch(
-                    touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. },
-                ) if state.pressed.is_some() => {
-                    state.pressed = None;
+                    self.shared.hit.set(true);
                     shell.capture_event();
                 }
-                _ => {}
+            } else if is_release(event) && state.pressed.is_some() {
+                state.pressed = None;
+                shell.capture_event();
             }
         }
         let shown = (hovered, state.pressed);

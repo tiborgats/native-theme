@@ -964,6 +964,70 @@ fn from_no_current_row_a_key_chooses_the_first() -> TestResult {
     Ok(())
 }
 
+/// KA1-15 (M20): given the focus by a press under its rows, a list with no
+/// current row takes Left and Right, with Control and without (without
+/// not measured), as the other keys: each makes the first row current and
+/// chooses it; with a row current they are left to what is round the list.
+#[test]
+fn from_no_current_row_left_and_right_choose_the_first() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let away = mouse::Cursor::Unavailable;
+    for named in [key::Named::ArrowLeft, key::Named::ArrowRight] {
+        let plain = key_event(keyboard::Key::Named(named), None, false);
+        for (key, what) in [(plain.clone(), "plain"), (control_key(named), "Control")] {
+            let (mut window, chosen) = under_the_rows(&r)?;
+            assert!(send(&mut window, key, away), "{named:?}, {what}");
+            assert_eq!(*chosen.borrow(), vec![0], "{named:?}, {what}");
+        }
+        let (mut window, chosen) = rows_of(&r, 3, Some(1), Length::Fill)?;
+        window.focus(ID);
+        assert!(!send(&mut window, plain, away), "{named:?}, a row current");
+        assert!(chosen.borrow().is_empty(), "{named:?}, a row current");
+    }
+    Ok(())
+}
+
+/// KA1-15, KA1-22 (M20): a press of the right or the middle button acts as
+/// the left one: on row 2 it gives the list the focus and chooses the row;
+/// under the rows it gives the focus and makes no row current, and Down
+/// then chooses the first.
+#[test]
+fn the_right_and_middle_buttons_press_as_the_left() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let away = mouse::Cursor::Unavailable;
+    for button in [mouse::Button::Right, mouse::Button::Middle] {
+        let pressed = Event::Mouse(mouse::Event::ButtonPressed(button));
+        let released = Event::Mouse(mouse::Event::ButtonReleased(button));
+        let (mut window, chosen) = rows_of(&r, 3, None, Length::Fill)?;
+        let (list, rows) = nodes(&window);
+        let (row, last) = (
+            rows.get(2).ok_or("no row")?.bounds(),
+            rows.last().ok_or("no row")?.bounds(),
+        );
+        let under = Point::new(last.center_x(), last.y + last.height + 10.0);
+        if !list.contains(under) {
+            return Err("no room under the rows".into());
+        }
+        assert!(
+            send(&mut window, pressed.clone(), at(row.center())),
+            "{button:?}"
+        );
+        let _ = send(&mut window, released.clone(), at(row.center()));
+        assert_eq!(window.focused(), Some(widget::Id::new(ID)), "{button:?}");
+        assert_eq!(*chosen.borrow(), vec![2], "{button:?} on row 2");
+
+        let (mut window, chosen) = rows_of(&r, 3, None, Length::Fill)?;
+        assert!(send(&mut window, pressed, at(under)), "{button:?} under");
+        let _ = send(&mut window, released, at(under));
+        assert_eq!(window.focused(), Some(widget::Id::new(ID)), "{button:?}");
+        assert!(chosen.borrow().is_empty(), "{button:?} under the rows");
+        let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
+        assert!(send(&mut window, down, away));
+        assert_eq!(*chosen.borrow(), vec![0], "{button:?}, then Down");
+    }
+    Ok(())
+}
+
 /// K271: the row Tab made current stays current after the focus goes away
 /// and a press under the rows gives it back, ringed then, though no key
 /// gave that focus.

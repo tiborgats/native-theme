@@ -423,6 +423,33 @@ pub(crate) fn key_move(
     }
 }
 
+/// Whether `event` presses a row or a view: the left button or a finger,
+/// and in a view answering `keys` other than a side bar's the right and
+/// the middle button too, which a KDE list or table takes as the left one,
+/// on a row and on no row (KA1-15, KA1-22; a side bar's not measured).
+pub(crate) fn is_press(event: &Event, keys: Keys) -> bool {
+    match event {
+        Event::Mouse(mouse::Event::ButtonPressed(button)) => {
+            *button == mouse::Button::Left
+                || (keys != Keys::SideBar
+                    && matches!(button, mouse::Button::Right | mouse::Button::Middle))
+        }
+        Event::Touch(touch::Event::FingerPressed { .. }) => true,
+        _ => false,
+    }
+}
+
+/// Whether `event` ends what [`is_press`] began: a release of one of its
+/// buttons, or a finger lifted or lost.
+pub(crate) fn is_release(event: &Event) -> bool {
+    matches!(
+        event,
+        Event::Mouse(mouse::Event::ButtonReleased(
+            mouse::Button::Left | mouse::Button::Right | mouse::Button::Middle
+        )) | Event::Touch(touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. })
+    )
+}
+
 /// Whether `event` is a press of Space with no modifier.
 pub(crate) fn is_space(event: &Event) -> bool {
     matches!(
@@ -1004,6 +1031,21 @@ pub(crate) fn view_key(event: &Event) -> Option<(keyboard::key::Named, bool)> {
     }
 }
 
+/// The press of Left or Right in `event`, with Control held, as
+/// [`view_key`] gives a key, which a list takes only while no row is
+/// current (KA1-15: with Control; without it not measured).
+pub(crate) fn side_key(event: &Event) -> Option<(keyboard::key::Named, bool)> {
+    use keyboard::key::Named;
+    match event {
+        Event::Keyboard(keyboard::Event::KeyPressed {
+            key: keyboard::Key::Named(named @ (Named::ArrowLeft | Named::ArrowRight)),
+            modifiers,
+            ..
+        }) => Some((*named, modifiers.control())),
+        _ => None,
+    }
+}
+
 /// The row `key`, with Control held where `control`, chooses from
 /// `selected` among the rows at `rows`, shown in a view `page` high whose
 /// rows end in a grid line `grid` wide, for a view answering `keys`: the
@@ -1284,20 +1326,15 @@ where
         let over = cursor.is_over(layout.bounds());
         let mut reveal = None;
         let mut empty_press = false;
-        match event {
-            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
-            | Event::Touch(touch::Event::FingerPressed { .. }) => {
-                if !over {
-                    state.focus.unfocus();
-                } else if self.view.hit.get() || !shell.is_event_captured() {
-                    // On no row: under the rows or on the scroll bar
-                    // (K273 (2)).
-                    empty_press = self.view.pressed_row.get().is_none();
-                    state.focus.focus();
-                    shell.capture_event();
-                }
+        if is_press(event, self.look.keys) {
+            if !over {
+                state.focus.unfocus();
+            } else if self.view.hit.get() || !shell.is_event_captured() {
+                // On no row: under the rows or on the scroll bar (K273 (2)).
+                empty_press = self.view.pressed_row.get().is_none();
+                state.focus.focus();
+                shell.capture_event();
             }
-            _ => {}
         }
         let pressed = self.view.pressed_row.get();
         let activated = matches!(event, Event::Window(window::Event::Focused));
@@ -1368,7 +1405,12 @@ where
                 shell.capture_event();
             }
         }
-        if let Some(named) = view_key(event).filter(|_| held) {
+        // Left and Right make the first row current in a list with none
+        // current; a list with a current row leaves them to what is round
+        // it.
+        let none_current = list && self.current(state).is_none();
+        let side = side_key(event).filter(|_| none_current);
+        if let Some(named) = view_key(event).or(side).filter(|_| held) {
             let page = layout
                 .children()
                 .next()
@@ -1878,32 +1920,24 @@ where
         if !self.enabled {
             state.pressed = None;
         } else if !shell.is_event_captured() {
-            match event {
-                Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
-                | Event::Touch(touch::Event::FingerPressed { .. }) => {
-                    if let Some(i) = hit {
-                        state.pressed = Some(i);
-                        let control = self.view.modifiers.get().control();
-                        if Some(i) != self.selected {
-                            shell.publish((self.on_select)(i));
-                        } else if control && let Some(deselect) = &self.on_deselect {
-                            // Ctrl+click clears the chosen row's choice and
-                            // leaves it current (K271 (3)).
-                            shell.publish(deselect());
-                        }
-                        self.view.hit.set(true);
-                        self.view.pressed_row.set(Some(i));
-                        shell.capture_event();
+            if is_press(event, self.look.keys) {
+                if let Some(i) = hit {
+                    state.pressed = Some(i);
+                    let control = self.view.modifiers.get().control();
+                    if Some(i) != self.selected {
+                        shell.publish((self.on_select)(i));
+                    } else if control && let Some(deselect) = &self.on_deselect {
+                        // Ctrl+click clears the chosen row's choice and
+                        // leaves it current (K271 (3)).
+                        shell.publish(deselect());
                     }
-                }
-                Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
-                | Event::Touch(
-                    touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. },
-                ) if state.pressed.is_some() => {
-                    state.pressed = None;
+                    self.view.hit.set(true);
+                    self.view.pressed_row.set(Some(i));
                     shell.capture_event();
                 }
-                _ => {}
+            } else if is_release(event) && state.pressed.is_some() {
+                state.pressed = None;
+                shell.capture_event();
             }
         }
         let shown = Shown {

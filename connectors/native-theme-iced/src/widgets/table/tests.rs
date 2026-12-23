@@ -1966,6 +1966,45 @@ fn pressed_under_the_rows(
     Ok((window, log))
 }
 
+/// KA1-15, KA1-22 (M20): a press of the right or the middle button acts as
+/// the left one: on a cell of row 2 it gives the table the focus and
+/// chooses the row; under the rows it gives the focus and makes no cell
+/// current, and Down then chooses the first row.
+#[test]
+fn the_right_and_middle_buttons_press_as_the_left() -> TestResult {
+    let r = kde();
+    let away = mouse::Cursor::Unavailable;
+    for button in [mouse::Button::Right, mouse::Button::Middle] {
+        let pressed = Event::Mouse(mouse::Event::ButtonPressed(button));
+        let released = Event::Mouse(mouse::Event::ButtonReleased(button));
+        let (mut window, log) = table_of(&r, three_columns())?;
+        let (table, _, rows) = nodes(&window);
+        let cell = *rows.get(2).and_then(|row| row.get(1)).ok_or("no cell")?;
+        let last = *rows.last().and_then(|row| row.first()).ok_or("no row")?;
+        let under = Point::new(last.center_x(), last.y + last.height + 10.0);
+        if !table.contains(under) {
+            return Err("no room under the rows".into());
+        }
+        assert!(
+            send(&mut window, pressed.clone(), at(cell.center())),
+            "{button:?}"
+        );
+        let _ = send(&mut window, released.clone(), at(cell.center()));
+        assert_eq!(window.focused(), Some(widget::Id::new(ID)), "{button:?}");
+        assert_eq!(*log.borrow(), vec![Sent::Row(2)], "{button:?} on row 2");
+
+        let (mut window, log) = table_of(&r, three_columns())?;
+        assert!(send(&mut window, pressed, at(under)), "{button:?} under");
+        let _ = send(&mut window, released, at(under));
+        assert_eq!(window.focused(), Some(widget::Id::new(ID)), "{button:?}");
+        assert!(log.borrow().is_empty(), "{button:?} under the rows");
+        let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
+        assert!(send(&mut window, down, away));
+        assert_eq!(*log.borrow(), vec![Sent::Row(0)], "{button:?}, then Down");
+    }
+    Ok(())
+}
+
 /// K271: Tab, then Down, moves from the first cell Tab made current and
 /// chooses the second row.
 #[test]

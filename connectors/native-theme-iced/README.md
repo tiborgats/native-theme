@@ -423,7 +423,11 @@ let controls: Column<'_, Message> = column![
   current and the list gains the focus (Tab, Shift+Tab, the application,
   the window's activation) the first not disabled, unselected, and none
   after a press on no row, under the rows or on the scroll bar; with a row
-  current such a press keeps it (K267, K271, K273, K275, K276). With
+  current such a press keeps it (K267, K271, K273, K275, K276). A press
+  of the right or the middle button acts as one of the left, in a list
+  and in a table, on a row and on no row, and with no row current a
+  list's Left and Right choose the first row as Up and Down do (KA1-15,
+  KA1-22; Left and Right without Control not measured). With
   `ListRow::key` (a table's `Table::row_keys`) the current row moves with
   its row where rows are added or removed before it, stays where they are
   added or removed after it, and where its own row is removed the first
