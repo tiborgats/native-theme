@@ -672,7 +672,12 @@ impl RenderOnce for TablePlace {
                             // its last column, centred on the area's edge
                             // against the sections: column 71 of the probe's
                             // header at 1, device columns 141 and 142 at 2
-                            // (probe G10, K454), on floor(s × x) below 1.
+                            // (probe G10, K454). Below 1 on the device
+                            // column gpui lays the area's edge at, where
+                            // KDE draws floor(s × x): KDE's column in 9 of
+                            // K454's 12 readings, one left of it in 3
+                            // (limits, 'gpui's tables right to left below
+                            // 1, a section's separator').
                             let left = if rtl {
                                 let s = super::frame::device_scale(scale);
                                 let edge = (s * f64::from(f32::from(bounds.right()))).round();

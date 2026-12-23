@@ -513,12 +513,58 @@ impl TableSource for GTen {
     }
 }
 
-/// Probe G10, K454, at scale 1, by the probe's own figures: right to
-/// left, sections 102 and 97 wide in a header 260 wide at window x 10, the
+/// Probe G10, K454, by the probe's own figures: right to left, sections
+/// 102 and 97 wide in a header 260 wide at window x 10, at scale 1 the
 /// empty area's line on column 71 and the line between the sections on
-/// column 169, and none other.
+/// column 169, and none other (at 13, 74 and 172); at 2 the empty area's
+/// line on device columns 141 and 142 and the sections' cut to 338 alone.
+/// Below 1, the probe's twelve readings (0.5 to 0.9, at 10 and 13): both
+/// lines at every scale, where KDE leaves the sections' out at 0.5 and
+/// 0.75 at 10 and at 0.8 and 0.9 at 13 (limits, 'gpui's tables right to
+/// left below 1, a section's separator'), on the device columns gpui lays
+/// its boxes at, recorded here as gpui draws them: the empty area's on
+/// KDE's column in 9 of 12, one left of it at 0.5 and 0.8 at 13 and 0.75
+/// at 10; the sections' one column left of KDE's in the 8 readings where
+/// KDE draws it.
 #[gpui::test]
-fn right_to_left_the_header_lines_are_k454s(cx: &mut TestAppContext) {
+fn right_to_left_the_header_lines_are_k454s(base: &mut TestAppContext) {
+    // (scale, header at x, KDE's columns as read, gpui's columns).
+    let readings: [(f32, f32, &[f32], [f32; 2]); 14] = [
+        (1.0, 10.0, &[71., 169.], [71., 169.]),
+        (1.0, 13.0, &[74., 172.], [74., 172.]),
+        (0.5, 10.0, &[35.], [35., 83.]),
+        (0.5, 13.0, &[37., 86.], [36., 84.]),
+        (0.6, 10.0, &[42., 101.], [42., 100.]),
+        (0.6, 13.0, &[44., 103.], [44., 102.]),
+        (0.75, 10.0, &[53.], [52., 125.]),
+        (0.75, 13.0, &[55., 129.], [55., 128.]),
+        (0.7, 10.0, &[49., 118.], [49., 117.]),
+        (0.7, 13.0, &[51., 120.], [51., 119.]),
+        (0.8, 10.0, &[56., 135.], [56., 134.]),
+        (0.8, 13.0, &[59.], [58., 136.]),
+        (0.9, 10.0, &[63., 152.], [63., 150.]),
+        (0.9, 13.0, &[66.], [66., 153.]),
+    ];
+    for (scale, at, kde, gpui) in readings {
+        let mut app = base.clone();
+        let got = g_ten_columns(&mut app, at, scale);
+        assert_eq!(got, gpui, "{scale} at {at}, KDE {kde:?}");
+        if scale >= 1.0 {
+            assert_eq!(got, kde, "{scale} at {at}: as KDE");
+        }
+    }
+    let mut app = base.clone();
+    assert_eq!(
+        g_ten_columns(&mut app, 10.0, 2.0),
+        [141., 142., 338.],
+        "at 2: the empty area's line 2 device columns, the sections' cut to 1"
+    );
+}
+
+/// The device columns of the header's lines in probe G10's header, right
+/// to left, at window x `at` and `scale`, each column of a line wider than
+/// one device pixel listed.
+fn g_ten_columns(cx: &mut TestAppContext, at: f32, scale: f32) -> Vec<f32> {
     cx.update(|cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
     let cx = window_with(
         cx,
@@ -538,7 +584,7 @@ fn right_to_left_the_header_lines_are_k454s(cx: &mut TestAppContext) {
             let table = TableMirror::data_table(&state, cx);
             let place = TablePlace::new(&state, &parts, table, cx).bordered(false);
             div()
-                .pl(px(10.))
+                .pl(px(at))
                 .child(
                     div()
                         .debug_selector(|| ROOM.into())
@@ -549,15 +595,17 @@ fn right_to_left_the_header_lines_are_k454s(cx: &mut TestAppContext) {
                 .into_any_element()
         }),
     );
-    cx.simulate_scale_factor_change(1.0);
+    cx.simulate_scale_factor_change(scale);
     redraw(cx);
     redraw(cx);
     let room = bounds(cx, ROOM);
-    assert_eq!(
-        (room.left(), room.size.width),
-        (px(10.), px(260.)),
-        "the header's place"
-    );
+    if scale >= 1.0 {
+        assert_eq!(
+            (room.left(), room.size.width),
+            (px(at), px(260.)),
+            "the header's place"
+        );
+    }
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
     let Ok(Some(separator)) = crate::fill_of(
         &r.list.header_separator(table_at(WidgetState::NONE)),
@@ -565,7 +613,7 @@ fn right_to_left_the_header_lines_are_k454s(cx: &mut TestAppContext) {
     ) else {
         panic!("kde-breeze states the header's separator");
     };
-    let middle = (room.top() + px(5.)).scale(1.0);
+    let middle = (room.top() + px(5.)).scale(scale);
     let mut got: Vec<f32> = cx.update(|window, _| {
         scene_quads(window)
             .into_iter()
@@ -573,24 +621,32 @@ fn right_to_left_the_header_lines_are_k454s(cx: &mut TestAppContext) {
             .filter(|q| q.bounds.size.height > q.bounds.size.width)
             .filter_map(|q| {
                 let c = q.background.as_solid()?;
-                ((c.h, c.s, c.l) == (separator.h, separator.s, separator.l))
-                    .then_some(q.bounds.left().0.round())
+                ((c.h, c.s, c.l) == (separator.h, separator.s, separator.l)).then(|| {
+                    let left = q.bounds.left().0.round();
+                    let wide = q.bounds.size.width.0.round().max(1.0);
+                    (0..wide as usize).map(move |i| left + i as f32)
+                })
             })
+            .flatten()
             .collect()
     });
     got.sort_by(f32::total_cmp);
-    assert_eq!(got, [71., 169.], "the lines' columns");
     // Nothing is painted over the empty area's line, which lies on the
     // first column of the box beside it.
-    let last = cx.update(|window, _| {
-        let at = gpui::point(px(71.5), room.top() + px(5.)).scale(1.0);
-        scene_quads(window)
-            .into_iter()
-            .filter(|q| q.bounds.contains(&at))
-            .filter_map(|q| q.background.as_solid())
-            .rfind(|c| c.a > 0.0)
-    });
-    assert_eq!(last, Some(separator), "the line on top");
+    if let Some(first) = got.first().copied() {
+        let last = cx.update(|window, _| {
+            let at = gpui::point(gpui::ScaledPixels(first + 0.5), middle);
+            scene_quads(window)
+                .into_iter()
+                .filter(|q| q.bounds.contains(&at))
+                .filter_map(|q| q.background.as_solid())
+                .rfind(|c| c.a > 0.0)
+        });
+        let on_top =
+            last.is_some_and(|c| (c.h, c.s, c.l) == (separator.h, separator.s, separator.l));
+        assert!(on_top, "the line on top at {scale}: {last:?}");
+    }
+    got
 }
 
 /// The ruling's test 1 (K246): right to left in a room wider than the
