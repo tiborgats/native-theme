@@ -3331,6 +3331,39 @@ and many have since drifted, as the archive's [README](README.md) warns.
 
 ## Limits and showcase exceptions (sorted 2026-12-13)
 
+### Closed items from Limits: connectors/native-theme-iced/README.md and the connector's contract
+
+- [x] [error 0.8.3] (limits L141) iced README, Quick start; ROADMAP, What remains: A text given no size or
+      font is drawn in iced's default, whatever the theme. Every text the application does not set itself is
+      in iced's font at 16 px. Crate: iced; size S; checked: README: "iced draws a text given no size at its
+      own default"; `iced::Settings` takes both at start, the connector offers no call that fills them;
+      release in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (1ace056f8):* `native_theme_iced::settings` gives iced's `Settings` the theme's
+      body text as the default font and its size as the default text size (test
+      `settings_start_in_the_body_text`), and the iced README's *Quick start* starts the application with
+      it. iced fixes both when it makes its renderer, so such a text keeps the start's after the theme
+      changes (the README's *Fonts*).
+- [x] [error 0.8.3] (limits L143) iced contract, `UNREAD_HOMES`: No style function for a flat button. An
+      application's flat button has iced's look; the showcase draws the right one in code of its own. Crate:
+      iced; size S; checked: contract/homes.rs `FLAT_BUTTON`; showcase `ghost_button`; release in the sorting:
+      0.8.3.
+  *Closed 2026-12-23, fixed (6951934e1, 3c46513fc):* `styles::button_flat` draws the platform's flat button,
+      checked or not (6951934e1); the contract reads the flat variant's homes through it and `FLAT_BUTTON` is
+      gone from `UNREAD_HOMES` (3c46513fc, test `every_colour_home_moves_a_row_or_is_named`); tests
+      `button_background_is_the_flat_button_on_the_window` and
+      `a_flat_button_and_every_state_keep_the_framed_resting_size`. The iced showcase's flat buttons call
+      `styles::button_flat`.
+
+### Closed items from Limits: ROADMAP.md
+
+- [x] [error 0.8.4] (limits L182) In the 0.8.x releases: The text says errors are work of later releases.
+      Untrue with 0.8.3. Crate: docs; size S; checked: ROADMAP *In the 0.8.x releases*, *Model completeness*;
+      to be rewritten at the release; release in the sorting: 0.8.4.
+  *Closed 2026-12-23, fixed (04b7a6339, a0ce085d4):* 04b7a6339 replaced ROADMAP's *In the 0.8.x releases*
+      with *Next: v0.8.3 to v0.8.5 — every known error fixed*, which says the three releases fix every error
+      on record; a0ce085d4 wrote v0.8.3 as delivered, the section as *Next: v0.8.4 and v0.8.5*, and
+      *Model completeness* with the shadows and motion tokens kde-breeze states since 0.8.3.
+
 ### Closed items from Limits: several crates (rows of limits.md without an id)
 
 - [x] [error 0.8.3] (limits, design run 4: Hint style medium or full at scale 1 is not followed) the

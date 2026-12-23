@@ -5391,19 +5391,10 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       unless it copies two functions from the showcase. Crate: iced; size M; checked: README *Fonts*; showcase
       `drawable_font`, `register_weight`. They belong in the connector, as the splitter's renderer does in
       gpui. backlog.md 5511 is their removal; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (limits L141) iced README, Quick start; ROADMAP, What remains: A text given no size or
-      font is drawn in iced's default, whatever the theme. Every text the application does not set itself is
-      in iced's font at 16 px. Crate: iced; size S; checked: README: "iced draws a text given no size at its
-      own default"; `iced::Settings` takes both at start, the connector offers no call that fills them;
-      release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (limits L142) iced contract, `UNREAD_HOMES`: No disabled look of a radio button, slider
       and drop-down. Disabled, the three look enabled. Crate: iced; size M; checked: iced_widget 0.14.2
       `Status` of each. Our `radio` is a widget of our own and can have it; the slider and the drop-down need
       one; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (limits L143) iced contract, `UNREAD_HOMES`: No style function for a flat button. An
-      application's flat button has iced's look; the showcase draws the right one in code of its own. Crate:
-      iced; size S; checked: contract/homes.rs `FLAT_BUTTON`; showcase `ghost_button`; release in the sorting:
-      0.8.3.
 - [ ] [toolkit] (limits, 2026-12-22: `[toolkit]`: `iced_aw`'s calendar has no year field) native-theme-iced
       README.md, *Limits*, Date, colour and time pickers: `[toolkit]`: `iced_aw`'s calendar has no year field.
       KDE's date picker types the year in a square raised box of three lines a side, 131 x 28 at 10 pt (K241;
@@ -5454,11 +5445,13 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       0.8.4+0.8.5.
 ### Limits: ROADMAP.md
 
-- [ ] [error 0.8.3] (limits L163) Full theme geometry in the iced connector: iced's secondary, success,
-      warning and danger classes of check box and progress bar, seven container classes and
-      `button::background` still paint from the palette. They have iced's corners and lines, beside widgets
-      with the platform's. Crate: iced; size M; checked: ROADMAP *What remains*, first point; release in the
-      sorting: 0.8.3.
+- [ ] [error 0.8.3] (limits L163) Full theme geometry in the iced connector: `container::dark` still paints
+      from the palette. A box of that class has iced's colours and corners beside widgets with the
+      platform's. The rest of the row is built: `button_background` replaces `button::background`, and
+      `container_status`, `checkbox_status` and `progress_bar_status` give the primary, secondary, success,
+      warning and danger classes the theme's colours (6b800eee2, test `status_classes_take_the_role`);
+      `container_card` stands for `rounded_box`. Crate: iced; size M; checked: ROADMAP *What remains*, first
+      point; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (limits L171) Upstream receivers: `Diff`'s code size is the monospace size times the UI
       font over 16. Code in a Diff is smaller than the theme's monospace size under every preset whose UI font
       is not 16 px (on KDE, 13 px, by a fifth). Crate: gpui; size S; checked: gpui-component 0.13.0
@@ -5482,9 +5475,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       gives it without new `unsafe`. The double-click half is backlog.md 5892. Crate: native-theme; size S;
       checked: windows.rs `logical_system_metric`; `SM_CXDRAG` through it, not run (class corrected
       2026-12-14); release in the sorting: 0.8.4.
-- [ ] [error 0.8.4] (limits L182) In the 0.8.x releases: The text says errors are work of later releases.
-      Untrue with 0.8.3. Crate: docs; size S; checked: ROADMAP *In the 0.8.x releases*, *Model completeness*;
-      to be rewritten at the release; release in the sorting: 0.8.4.
 ### Limits: Comments of the presets
 
 - [ ] [error 0.8.4] (limits L190) presets/macos.rs, `checkbox_checked_pressed`; radio: macos-monterey: the
@@ -6029,31 +6019,44 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
 
 ### Showcase exceptions: [iced_aw]
 
-- [ ] [error 0.8.3] (exceptions 101) badge: iced_aw offers a badge; the connector gives it no style and no
-      sample shows it, so an application gets iced_aw's own look beside ours. Size M; checked: reason read;
-      iced README: `styles::aw` has card, menu, tab_bar, sidebar, selection_list, spinner; what each
-      platform's control looks like has to be read first; release in the sorting: 0.8.3+0.8.4+0.8.5.
-- [ ] [error 0.8.3] (exceptions 103) color_picker: iced_aw offers a colour picker; the connector gives it no
-      style and no sample shows it, so an application gets iced_aw's own look beside ours. Size M; checked:
-      reason read; iced README: `styles::aw` has card, menu, tab_bar, sidebar, selection_list, spinner; what
-      each platform's control looks like has to be read first; release in the sorting: 0.8.3+0.8.4+0.8.5.
-- [ ] [error 0.8.3] (exceptions 104) date_picker: iced_aw offers a date picker; the connector gives it no
-      style and no sample shows it, so an application gets iced_aw's own look beside ours. Size M; checked:
-      reason read; iced README: `styles::aw` has card, menu, tab_bar, sidebar, selection_list, spinner; what
-      each platform's control looks like has to be read first; release in the sorting: 0.8.3+0.8.4+0.8.5.
-- [ ] [error 0.8.3] (exceptions 106) labeled_frame: iced_aw offers a frame with a title; the connector gives
-      it no style and no sample shows it, so an application gets iced_aw's own look beside ours. Size M;
-      checked: reason read; iced README: `styles::aw` has card, menu, tab_bar, sidebar, selection_list,
-      spinner; what each platform's control looks like has to be read first; release in the sorting:
+- [ ] [error 0.8.4] (exceptions 101) badge: kde-breeze's part is built: `styles::aw::badge` takes
+      `badge.container` and `badge.label`, and the iced showcase's Extra page shows a `Badge` (7f1437acc, test
+      `badge_style_for_every_kind`). The other presets state no badge (`BadgeWidget::unstated`), so under them
+      an application gets iced_aw's own look beside ours. Size M; checked: presets/adwaita.rs, windows.rs,
+      macos.rs, ios.rs and material.rs, `badge`; what each platform's control looks like has to be read
+      first; release in the sorting: 0.8.3+0.8.4+0.8.5.
+- [ ] [error 0.8.4] (exceptions 103) color_picker: kde-breeze's part is built: `styles::aw::color_picker`
+      takes `popover.panel` and `input.field(NONE)`'s line, and the iced showcase's Extra page shows a
+      `ColorPicker` (7f1437acc, test `color_picker_bars_in_the_field_line`). Under the other presets it takes
+      the same parts, and no source of their platform's colour picker was read. Size M; checked: styles/aw.rs,
+      `color_picker`; what each platform's control looks like has to be read first; release in the sorting:
       0.8.3+0.8.4+0.8.5.
-- [ ] [error 0.8.3] (exceptions 108) slide_bar: iced_aw offers a slide bar; the connector gives it no style
-      and no sample shows it, so an application gets iced_aw's own look beside ours. Size M; checked: reason
-      read; iced README: `styles::aw` has card, menu, tab_bar, sidebar, selection_list, spinner; what each
+- [ ] [error 0.8.4] (exceptions 104) date_picker: kde-breeze's part is built: `styles::aw::date_picker`
+      takes `menu.panel(NONE)` and the list's labels and highlights, and the iced showcase's Extra page shows
+      two `DatePicker`s (7f1437acc, tests `date_picker_days_as_list_rows`,
+      `two_date_pickers_keep_their_own_dates`); what iced_aw's calendar takes no style for is in the iced
+      README's *Limits*. Under the other presets it takes the same parts, and no source of their platform's
+      date picker was read. Size M; checked: styles/aw.rs, `date_picker`; what each platform's control looks
+      like has to be read first; release in the sorting: 0.8.3+0.8.4+0.8.5.
+- [ ] [error 0.8.4] (exceptions 106) labeled_frame: kde-breeze's part is built: `styles::aw::labeled_frame`
+      and `widgets::labeled_frame` take `group_box.container(NONE)`'s line and its width, and the iced
+      showcase's Extra page shows a `LabeledFrame` (7f1437acc, test `the_frame_draws_the_theme_s_line`). The
+      other presets state no group box (`GroupBoxWidget::unstated`), so under them an application gets
+      iced_aw's own line beside ours. Size M; checked: presets/adwaita.rs, windows.rs, macos.rs, ios.rs and
+      material.rs, `group_box`; what each platform's control looks like has to be read first; release in the
+      sorting: 0.8.3+0.8.4+0.8.5.
+- [ ] [error 0.8.4] (exceptions 108) slide_bar: kde-breeze's part is built: `SlideBar` takes no style, and
+      `widgets::slide_bar` gives it the slider's groove (`slider.track`); the iced showcase's Extra page shows
+      it (7f1437acc, test `the_slide_bar_is_the_groove`). Under the other presets it takes their slider's
+      groove, and no source of their platform's slide bar was read. Size M; checked: widgets/frames.rs,
+      `slide_bar`; what each platform's control looks like has to be read first; release in the sorting:
+      0.8.3+0.8.4+0.8.5.
+- [ ] [error 0.8.4] (exceptions 109) time_picker: kde-breeze's part is built: `styles::aw::time_picker`
+      takes `popover.panel`, `popover.text` and the selection colour, and the iced showcase's Extra page shows
+      a `TimePicker` (7f1437acc, test `time_picker_hand_in_selection`); KDE has no clock face, its time
+      picker is two number fields (K133). Under the other presets it takes the same parts, and no source of
+      their platform's time picker was read. Size M; checked: styles/aw.rs, `time_picker`; what each
       platform's control looks like has to be read first; release in the sorting: 0.8.3+0.8.4+0.8.5.
-- [ ] [error 0.8.3] (exceptions 109) time_picker: iced_aw offers a time picker; the connector gives it no
-      style and no sample shows it, so an application gets iced_aw's own look beside ours. Size M; checked:
-      reason read; iced README: `styles::aw` has card, menu, tab_bar, sidebar, selection_list, spinner; what
-      each platform's control looks like has to be read first; release in the sorting: 0.8.3+0.8.4+0.8.5.
 
 
 ## Post-1.0
