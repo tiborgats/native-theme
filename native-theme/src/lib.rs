@@ -169,6 +169,7 @@ mod patch;
 mod platform;
 mod preset;
 mod presets;
+mod qt_path;
 mod qt_rect;
 mod query;
 mod reader;
@@ -323,6 +324,9 @@ pub use patch::{
     SwitchPatch, SwitchRule, TabPatch, TabRule, ToolbarPatch, ToolbarRule, TooltipPatch,
 };
 pub use preset::{Preset, Theme};
+pub use qt_path::{
+    QtFillRule, QtPath, QtPathCoverage, QtPathElement, qt_fill_path, qt_wide_pen_path,
+};
 pub use qt_rect::{DevicePixels, QtAliasedRect, QtFillEdges, QtPen, qt_aliased_rect};
 pub use query::{
     ButtonKind, ButtonQuery, ButtonShape, ButtonVariant, Contrast, ControlSize, Direction,
