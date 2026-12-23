@@ -237,7 +237,7 @@ line in this file at `04b7a6339`, the commit that added `todo_v0.8.3_kde-spec.md
 | L235 | egui, `menu::SubMenu` | An open submenu stays longer than the theme's close time | D | - (the design's reading was wrong: egui keeps a submenu open while the pointer moves towards it, `is_moving_towards_rect`, but the widgets crate's `menu::SubMenu` sets `MenuState::open_item` in every pass and closes it when `timings.menu_hover_close_ms` (K225) has run out, also while the pointer moves towards it) | egui | - | K225 | the widgets crate's test `a_submenu_waits_before_it_closes` (moving towards the submenu for the whole time) | - |
 | L236 | the three connectors, a container disabled as a whole | A dialog's or page's ground, an open menu, a separator and a status bar look enabled | U | No toolkit of the three has a disabled state for them (a spinner in egui's disabled `Ui` has one: `SpinnerWidget::disabled_color`, K244, design run 15); egui's `Ui::disable` fades what is inside by its own rule and has no ground. Breeze's colours are K232's. A calendar is drawn only in its field's popup, which a disabled field does not open | gpui, egui, iced | - | K232 | - | - |
 | L237 | the three connectors, the combo box's keys | A combo box's keys are `QComboBox`'s (K185) under every theme | M | Measure Windows, macOS and GNOME: which keys open the list, which choose, and whether Enter then reaches the dialog. Until then Enter reaches it only where the theme states `combo_box.list_enter_reaches_parent` | gpui, egui, iced | M | K185 | Run: the same key list on each platform | 0.8.4 |
-| L238 | gpui README, Widgets, Disabled views | A disabled `List`, `Tree` or `DataTable` still scrolls by the wheel | M | gpui-component's views have no disabled state; a disabled `ViewFrame` takes their presses and the focus, not the wheel. Whether a disabled Qt view lets the wheel scroll it was not read | gpui | S | NEW | Read: qtbase `QWidget::event` and `QAbstractScrollArea::wheelEvent` for a disabled widget; then, if Qt ignores it, the `ViewFrame` takes the wheel too | 0.8.3 |
+| L238 | gpui README, Widgets, Disabled views | A disabled `List`, `Tree` or `DataTable` still scrolls by the wheel, and the area round it stays still | U | A disabled Qt view keeps its place under the wheel and its parent scroll area scrolls (K470). gpui-component's views have no disabled state, and their scrolling is the kit's: gpui-base's `ScrollableMask`, which gpui-component's table lays over its rows whenever they overflow, takes the wheel in the capture phase and stops it (gpui-base 1.0.0 `src/scrollable_mask.rs`, `ScrollableMask::paint`; gpui-component 1.0.0 `src/table/state.rs`), and gpui-base's `VirtualList`, under the `List`, claims it through `claim_scroll`, which is crate-private (`src/virtual_list.rs`, `src/scroll_bounce.rs`); the `Tree` is gpui's `uniform_list` (gpui-base 1.0.0 `src/tree.rs`). Tried (round 18): no overflow scrolling while the view is disabled, which has nothing to act on, the scrolling being the kit's; a stop in the capture phase from the connector's `ViewFrame`, which runs before the mask but can only stop the wheel, the parent's step with it; a blocking layer over the view, which hides the parent scroll area's hit region too. Needs of GPUI Kit an API that makes a view's scrolling inert, so the wheel goes on to its parent | gpui | - | NEW | measured: `a_wheel_over_a_disabled_table_scrolls_the_table_and_not_its_parent` (today's behaviour, a `DataTable`); K470; gpui-base 1.0.0 `scrollable_mask.rs`, `virtual_list.rs`, `scroll_bounce.rs`, `tree.rs` and gpui-component 1.0.0 `table/state.rs` read | - |
 
 ## The KDE specification's text line (design run 4, 2026-12-15)
 
@@ -580,12 +580,12 @@ it goes with, so it stands in no size column either.
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
 | E | 125 | 74 | 26 | 29 | 13 |
-| M | 34 | 27 | 24 | 2 | 1 |
+| M | 33 | 26 | 23 | 2 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
-| U | 39 | 36 | 0 | 0 | 0 |
+| U | 40 | 37 | 0 | 0 | 0 |
 | D | 59 | 46 | 0 | 0 | 0 |
 | F | 38 | 16 | 0 | 1 | 0 |
-| all | 300 | 199 | 50 | 32 | 14 |
+| all | 300 | 199 | 49 | 32 | 14 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

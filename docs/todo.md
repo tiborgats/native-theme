@@ -4583,6 +4583,19 @@ Checklist of likely needed PRs (discover exact gaps during connector work):
       > is plain text. A dialog whose title is a composed element (an icon beside the
       > text, say) has no name a screen reader can announce. Could `Dialog` take the
       > name on its own, used where the title gives none?
+- [ ] [toolkit] (limits L238) **A view whose scrolling can be made inert.** gpui README, Widgets, Disabled
+      views: a disabled `List`, `Tree` or `DataTable` still scrolls by the wheel, and the area round it stays
+      still, where a disabled Qt view keeps its place and its parent scroll area scrolls (K470). gpui-base
+      1.0.0's `ScrollableMask`, which gpui-component 1.0.0's table lays over its rows whenever they overflow,
+      takes the wheel in the capture phase and stops it (`src/scrollable_mask.rs`, `ScrollableMask::paint`),
+      and its `VirtualList`, under the `List`, claims it through the crate-private `claim_scroll`
+      (`src/scroll_bounce.rs`). Tried in the connector: no overflow scrolling while disabled (nothing to act
+      on), a stop in the capture phase from `ViewFrame` (it stops the parent's step too), a blocking layer
+      over the view (it hides the parent's hit region too). The request, not sent without the maintainer's
+      approval: an API that makes a view's scrolling inert, so the wheel goes on to its parent. Crate: gpui;
+      size -; checked: the test `a_wheel_over_a_disabled_table_scrolls_the_table_and_not_its_parent`
+      (today's behaviour); release in the sorting: -. `[toolkit]`: class U with no release, what was tried
+      and what stopped it being the row's own (the rationale's C13).
 
 ### native-theme-iced connector
 
@@ -5101,12 +5114,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
 - [ ] [error 0.8.3] (limits L49) gpui README, Widget icons: The Markdown task box's mark does not go through
       the resolver. The mark is the toolkit's under every set. Crate: gpui; size M; checked: README. Goes with
       the check mark of every platform, backlog.md 191; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits L238) gpui README, Widgets, Disabled views: A disabled `List`, `Tree` or
-      `DataTable` still scrolls by the wheel. gpui-component's views have no disabled state; a disabled
-      `ViewFrame` takes their presses and the focus, not the wheel. Whether a disabled Qt view lets the wheel
-      scroll it was not read. Crate: gpui; size S; checked: Read: qtbase `QWidget::event` and
-      `QAbstractScrollArea::wheelEvent` for a disabled widget; then, if Qt ignores it, the `ViewFrame` takes
-      the wheel too; release in the sorting: 0.8.3.
 - [ ] [toolkit] (limits, 2026-12-16: `[toolkit]`: official GPUI clips to a rectangle only) native-theme-gpui
       README.md, *Lists and tables*: `[toolkit]`: official GPUI clips to a rectangle only. A list or a table
       fills its whole box, so `ViewFrame` moves the view in until its square corners touch the line's inner

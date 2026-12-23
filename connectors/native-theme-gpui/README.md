@@ -1122,7 +1122,11 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `disabled` where the row alone is. gpui-component's `List`, `Tree` and
   `DataTable` have no such state, so there the application draws the parts
   disabled in a disabled `ViewFrame`, which takes presses and the focus from
-  the view; the wheel still scrolls it. A disabled
+  the view; the wheel still scrolls it and not the area round it, where a
+  disabled Qt view keeps its place and its parent scrolls (K470): the kit's
+  views take the wheel themselves (a `DataTable`'s `ScrollableMask` stops
+  it in the capture phase), and GPUI Kit has no way to make their
+  scrolling inert. A disabled
   `DataTable` needs all of `TableParts`' parts, `header` and `filler`
   included, inside a `TableLayer`, and `striped` where the application
   stripes it; its own scroll bars stay as they are, so lay `ScrollBars` there.

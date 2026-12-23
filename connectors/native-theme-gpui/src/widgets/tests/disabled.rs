@@ -505,6 +505,101 @@ fn a_disabled_table_sorts_nothing(cx: &mut TestAppContext) {
     }
 }
 
+/// A table of one column and 20 rows, more than its view shows, each row
+/// found by its index.
+struct LongTable;
+
+impl TableDelegate for LongTable {
+    fn columns_count(&self, _: &App) -> usize {
+        1
+    }
+
+    fn rows_count(&self, _: &App) -> usize {
+        20
+    }
+
+    fn column(&self, _: usize, _: &App) -> Column {
+        Column::new("c", "").width(px(100.))
+    }
+
+    fn render_tr(
+        &mut self,
+        row_ix: usize,
+        _: &mut gpui::Window,
+        _: &mut gpui::Context<TableState<Self>>,
+    ) -> gpui::Stateful<gpui::Div> {
+        div()
+            .id(("row", row_ix))
+            .debug_selector(move || format!("long-row-{row_ix}"))
+    }
+
+    fn render_td(
+        &mut self,
+        _: usize,
+        _: usize,
+        _: &mut gpui::Window,
+        _: &mut gpui::Context<TableState<Self>>,
+    ) -> impl IntoElement {
+        div()
+    }
+}
+
+/// Today's behaviour, limits L238 (class U): a wheel over a `DataTable` in a
+/// disabled `ViewFrame` scrolls the table and leaves the area round it still,
+/// as over an enabled one, where a disabled Qt view keeps its place and its
+/// parent scrolls (K470). gpui-component's `ScrollableMask` takes the wheel in
+/// the capture phase and stops it; the connector's frame could only stop it
+/// too, the parent's step with it. The wheel beside the table scrolls the
+/// area.
+#[gpui::test]
+fn a_wheel_over_a_disabled_table_scrolls_the_table_and_not_its_parent(base: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    for disabled in [false, true] {
+        let handle = gpui::ScrollHandle::new();
+        let parent = handle.clone();
+        let cx = window_with_preset_resolved(
+            base,
+            &r,
+            Box::new(move |window, cx| {
+                let state = window.use_keyed_state("long", cx, |window, cx| {
+                    TableState::new(LongTable, window, cx)
+                });
+                let focus = gpui::Focusable::focus_handle(state.read(cx), cx);
+                let view = ViewFrame::new("view")
+                    .of_view(&focus)
+                    .disabled(disabled)
+                    .w(px(150.))
+                    .h(px(100.))
+                    .child(DataTable::new(&state).bordered(false));
+                let content = div().w_full().h(px(400.)).child(view);
+                scroll_area("area", &handle, content)
+                    .w(px(200.))
+                    .h(px(200.))
+                    .into_any_element()
+            }),
+        );
+        redraw(cx);
+        redraw(cx);
+        let wheel = |cx: &mut VisualTestContext, at| {
+            cx.simulate_mouse_move(at, None, gpui::Modifiers::default());
+            cx.simulate_event(gpui::ScrollEvent {
+                position: at,
+                delta: gpui::ScrollDelta::Pixels(point(px(0.), px(-20.))),
+                ..Default::default()
+            });
+            redraw(cx);
+        };
+        let frame = bounds(cx, "view-frame");
+        let top = bounds(cx, "long-row-0").origin.y;
+        wheel(cx, centre(frame));
+        let moved = top - bounds(cx, "long-row-0").origin.y;
+        assert!(moved > px(0.), "disabled {disabled}: the table by {moved}");
+        assert_eq!(parent.offset().y, px(0.), "disabled {disabled}: the area");
+        wheel(cx, frame.bottom_left() + point(px(10.), px(40.)));
+        assert!(parent.offset().y < px(0.), "disabled {disabled}: beside it");
+    }
+}
+
 /// Rows of their own icons in kde-breeze: a disabled view's, one chosen,
 /// and an enabled view's one disabled row; the icon lies
 /// `list.icon_inset` from the row's side, mirrored right to left.
