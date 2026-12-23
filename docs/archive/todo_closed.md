@@ -3761,6 +3761,14 @@ and many have since drifted, as the archive's [README](README.md) warns.
 
 ### Closed items from Limits: several crates (rows of limits.md without an id)
 
+- [x] [error 0.8.3] (limits, 2026-12-23: The spinner appears and vanishes at once) gpui's `widgets::Spinner`:
+      core states `spinner.fade`, the opacity's transition as the spinner starts and stops (kde-breeze's 100 ms,
+      kde-more.md K68); the connector's spinner does not read it. Crate: gpui; size S; checked:
+      `widgets/spinner.rs` `SpinnerLook::of_size`; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (789b1da19):* `widgets::Spinner::running` fades the spinner out as it stops and in
+      as it starts over `spinner.fade`, its room kept, one first drawn appearing at once, at once under reduced
+      motion (test `the_spinner_fades_as_it_stops_and_starts`); the Widget Info's `spinner.fade` leaf says so.
+
 - [x] [error 0.8.3] (limits, design run 15: A list's page is the rows the view fits whole, and Page Up on
       a cut top row scrolls it whole) gpui's tables and lists, a page from a view scrolled part of a row: KDE's
       table moves floor(viewport / row height) rows, as the connector does, its list its whole rows less one

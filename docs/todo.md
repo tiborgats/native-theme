@@ -6002,10 +6002,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       size S; checked: `table_mirror.rs` `TableMirror::cell_pressed`, kde-more.md read. Run: a
       `QTableWidget` with a `QCheckBox` set in a cell by `setIndexWidget`, a press on the box: which cell is
       current and selected after it; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (limits, 2026-12-23: The spinner appears and vanishes at once) gpui's `widgets::Spinner`:
-      core states `spinner.fade`, the opacity's transition as the spinner starts and stops (kde-breeze's 100 ms,
-      kde-more.md K68); the connector's spinner does not read it. Crate: gpui; size S; checked:
-      `widgets/spinner.rs` `SpinnerLook::of_size`; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (limits, 2026-12-23: The selected tab's fill runs under its whole line) gpui's
       `widgets::TabBar`: KDE draws the current tab as one path with a pen and a brush (probe G1, KG-1.1), its
       fill ending at the pen's centre line; where `PartFrame` cannot draw the selected tab's line (kde-breeze's,
