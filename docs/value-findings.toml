@@ -34,3 +34,9 @@
 # kde.md, table 1: disputed values
 
 # The entries are committed part by part, each after the values it tests (docs/todo_v0.8.3_kde-plan.md, N2).
+
+# kde-more.md K265's right-to-left hover, ruled 2026-12-22
+
+[[not_taken]]
+row = "KDE K265"
+reason = "partly: the hover from right to left is drawn one cell right of the pointer (the cell min(6, ceil(x / w)) counted from the physical left, x the pointer's logical x in the table, w the cell's width; kde-more.md K265 (2), measured at a table 284 wide, scales 1 and 2): a defect of KDE's hit test, not copied (ruled 2026-12-22)"
