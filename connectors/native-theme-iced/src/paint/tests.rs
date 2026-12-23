@@ -1811,7 +1811,7 @@ fn a_shadow_ends_with_the_box_under_a_translucent_line() {
         layers
             .iter()
             .map(|layer| {
-                let mut layer = layer.clone();
+                let mut layer = *layer;
                 layer.color.a = 0.0;
                 layer
             })

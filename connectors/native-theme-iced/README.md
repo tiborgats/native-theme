@@ -876,17 +876,19 @@ their boxes.
   iced's size setters take the extent itself, so a platform minimum passed to
   `Button::height` would make the button exactly that tall: a single-line
   control reaches its minimum height through `control_line_height`, and a
-  button its minimum size through `at_least` + `button_content_min_size`, a
-  floor under its label, and its box through `widgets::button_margin`, the
-  room round its kind's frame (a plain button's `button.body(NONE).margin`:
-  Breeze's frame stands 1 inside its box, K262):
+  button its minimum size through `at_least_axes` + `button_content_min_size`, a
+  floor under its label, no floor on an axis the theme states none for
+  (`at_least`, 0.8.2's form, takes an `iced::Size`, 0 for none), and its box
+  through `widgets::button_margin`, the room round its kind's frame (a plain
+  button's `button.body(NONE).margin`: Breeze's frame stands 1 inside its
+  box, K262):
 
 ```rust,no_run
 use iced::widget::{Column, button, column, container, pick_list, text, text_input};
 use native_theme_iced::native_theme::{ResolvedTheme, WidgetState};
 use native_theme_iced::widgets::{ButtonKind, button_margin};
 use native_theme_iced::{
-    Mapped, at_least, button_content_min_size, button_padding, combo_box_padding,
+    Mapped, at_least_axes, button_content_min_size, button_padding, combo_box_padding,
     control_line_height, input_padding, pick_list_handle, styles,
 };
 
@@ -905,7 +907,7 @@ if let Some(min) = r.input.field(WidgetState::NONE).min_size[1] {
 }
 let floor = button_content_min_size(r)?;
 let save = container(
-    button(at_least(text("Save"), floor))
+    button(at_least_axes(text("Save"), floor))
         .on_press(Message::Save)
         .padding(button_padding(r)?)
         .style(styles::button(r)?),

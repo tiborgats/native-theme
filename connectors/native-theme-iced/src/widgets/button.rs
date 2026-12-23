@@ -436,12 +436,12 @@ pub fn button_kind_padding(r: &ResolvedTheme, kind: ButtonKind) -> Padding {
 }
 
 /// The smallest content box of a `kind` [`Button`] that shows text, and
-/// the floor for [`crate::at_least`] round the label of a push button an
+/// the floor for [`crate::at_least_axes`] round the label of a push button an
 /// application draws with iced's own `button` in that kind's style
 /// function, padded by [`button_kind_padding`]: the kind's body at rest's
 /// `min_size` ([`button_kind_body`]) less that padding, no less than 0, on
 /// each axis it states one; `None` on an axis it leaves unstated, where
-/// [`crate::at_least`] puts no floor. The height alone holds for a button
+/// [`crate::at_least_axes`] puts no floor. The height alone holds for a button
 /// that shows its icon alone.
 #[must_use]
 pub fn button_kind_content_min_size(r: &ResolvedTheme, kind: ButtonKind) -> [Option<f32>; 2] {
@@ -1195,7 +1195,7 @@ where
 
 /// `content` at least as large as the least size `min` leaves inside
 /// `padding` on each axis the theme states one, centred:
-/// [`crate::at_least`] on the stated axes alone, the content the first
+/// [`crate::at_least_axes`] on the stated axes alone, the content the first
 /// child at each level, so that the first child's first child is it.
 fn floored<'a, Message, Renderer>(
     content: Element<'a, Message, Theme, Renderer>,
