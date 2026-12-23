@@ -2853,8 +2853,8 @@ fn open_outline(
 }
 
 /// The selected tab open at its bottom below scale 1, laid once its bar's place is known
-/// ([`lay_open_tab`]): the place reserved under its label, its rectangle and the clip it was
-/// laid in, its outline's pen and corners, its fill.
+/// ([`lay_open_tab`]): the place reserved under its label, its rectangle and the clip of the
+/// `Ui` it was laid in (a scrolling bar's view), its outline's pen and corners, its fill.
 struct OpenTab {
     slot: egui::layers::ShapeIdx,
     rect: egui::Rect,
@@ -2888,7 +2888,7 @@ fn lay_open_tab(ui: &egui::Ui, open: OpenTab, bar: egui::Rect, bar_fill: egui::C
     let pen = (stroke.width, f32::from(corners.nw.max(corners.ne)));
     let ppp = ui.pixels_per_point();
     if let Some(shape) = qt_current_tab((rect, bar, window), pen, colours, ppp) {
-        ui.painter().set(slot, shape);
+        ui.painter().with_clip_rect(clip).set(slot, shape);
         return;
     }
     let below = rect.with_max_y(rect.max.y + stroke.width + f32::from(corners.nw.max(corners.ne)));
@@ -2897,7 +2897,7 @@ fn lay_open_tab(ui: &egui::Ui, open: OpenTab, bar: egui::Rect, bar_fill: egui::C
         egui::Shape::rect_stroke(below, corners, stroke, egui::StrokeKind::Inside),
     ];
     ui.painter()
-        .with_clip_rect(clip)
+        .with_clip_rect(rect.intersect(clip))
         .set(slot, egui::Shape::Vec(shapes));
 }
 
@@ -3359,7 +3359,7 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                                             open_tab = Some(OpenTab {
                                                 slot,
                                                 rect: response.rect,
-                                                clip: response.rect.intersect(ui.clip_rect()),
+                                                clip: ui.clip_rect(),
                                                 stroke: stroke.bg_stroke,
                                                 corners: top,
                                                 fill,
