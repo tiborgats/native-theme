@@ -453,6 +453,21 @@ the fill's end and the shadow under an inside line (reviews/design-fill-end-shad
 |---|---|---|---|---|---|---|---|---|
 | native-theme-iced README.md, *Limits*, Strokes, corners, fills, shadows | On `tiny-skia` the pixels a box's edge crosses are covered in quarters | E | tiny-skia 0.11.4, which iced_tiny_skia 0.14.1 draws with, anti-aliases a path by 4 samples a pixel on each axis (`scan/path_aa.rs`, `SUPERSAMPLE_SHIFT` 2), so a pixel an edge crosses is mixed by its cover taken to a quarter of the pixel on each axis, not by its area: a fill's edge that covers 7/8 of a pixel over white is drawn 110 where 85.25 is right, the figure of a cover of 3/4, and the hovered Primary button, its edges at 1/8, 3/8 and 5/8 of a pixel, misses the 8x truth by a mean of 19.8 steps of 255 on its edge at scales 1, 1.25 and 1.5. A straight side on a whole logical pixel lies on a quarter of a physical one at 1.25, 1.5, 1.75 and 2, where that rule is exact (computed from the sample grid, not drawn); a round corner's arc crosses its pixels at every cover. The way that is in the connector's reach and not tried: the edge's pixels drawn as cells of their computed cover on whole pixels, as the shadow's cells are (`shadow.rs` `Grid::of`), which both renderers draw as given | iced | L | NEW | reviews/iced-44-looks-truth.md (38 looks, 3 scales, 3 offsets, each against its drawing at 8 times the scale averaged); tiny-skia 0.11.4 `src/scan/path_aa.rs` (read); iced_tiny_skia 0.14.1 `engine.rs` (`anti_alias: true` on every quad's path); not drawn on `wgpu`, not at real part sizes, not against Breeze | 0.8.3 |
 
+## iced below scale 1 (2026-12-23)
+
+Not read from a comment: what the ruling on scales below 1, its amendment (probe P21c and P21d) and its part 2 (section 7,
+the follow-up probes) leave unmeasured of the lines and frames iced's connector draws there.
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| native-theme-iced src/paint.rs, `pen_ring` | Below scale 1 a frame whose place KDE moves with the scale is drawn half a logical pixel inside its edge | M | Qt's antialiased pen (model T) fits D42, K162, K266, K328 and K172 at one place half a pixel inside the edge; K267's top, K167, K310 and K316 fit no single place (KP-21c.4), and the connector draws them at that place too. Probe F3 (a child of a child, a child in a scrolled view) refits K310 and K167 with the widget's span | iced | S | NEW | P21c's `out_p21c_frames.txt` (KP-21c.4); the ruling's part 2, section 7, F3 | - |
+| native-theme-iced src/widgets/table.rs, `mirrored_pen` | Below scale 1 a table's grid line from right to left lies on the view's device width less its left-to-right column | M | KDE's lies there at 0.75, 0.7, 0.6, 0.5 and 0.2 and one column off at 0.9, 0.8 and 0.4, where the probe's crop is suspected (the ruling's part 2, section 6). Probe F7 reads the whole window | iced | S | NEW | K256; P18, P21c; the test `a_grid_line_right_to_left_below_a_pixel_mirrors_its_device_column` at 0.75 | - |
+| native-theme-iced src/focus_ring.rs, `UnderlineLook::line` | Below 0.5 the tab's focus line is drawn at alpha scale | M | KDE's is within 3 steps of alpha scale at 0.9 to 0.5 and in 28 of 32 readings at 0.4 and 0.3, 24 of 28 at 0.2; the others are 4 to 8 steps darker, cause not analysed (KP-21d.2). Probe F6 reads those pixels' neighbours | iced | S | NEW | K252; P21d `out_p21d_check.txt` | - |
+| native-theme-iced src/widgets/table.rs, the header's lines | Below scale 1 a header's separator is placed by its middle | M | K338's and K163's readings fit both c = x and c = x + 0.5 at every scale read (the ruling's part 2, section 2); the connector takes K338's x + 0.5 for a table's header. Probe F5 reads sections 102 and 97 wide | iced | S | NEW | K338, K163; the ruling's part 2, sections 2 and 4 | - |
+| native-theme-iced src/widgets/slider.rs, the marks | Below scale 1 a slider's mark is as long as at 1 | M | KDE's marks' lengths below 1 follow no rule found (KP-21f.7): the probe's slider was the window. Probe F4 reads a slider inside a window | iced | S | NEW | K130; the ruling's part 2, section 4 | - |
+| native-theme-iced src/scale.rs, `span` | Below scale 1 a widget's device span is taken from the window's origin | M | CHILD is measured for children of the window alone (768 of 768); a child of a child and a child in a scrolled view are not read. Probe F3 reads both | iced | S | NEW | P21f; the ruling's part 2, sections 2 and 7 | - |
+| native-theme-iced src/paint.rs, `thin_pen` | At 0.3 and 0.2 the grid and two of the slider's marks are drawn by the rule read at the other scales | M | PEN is read at 0.9 to 0.2 for the tab's line and at 0.9 to 0.4 for one mark; K152's grid and K130's two other marks are not read at 0.3 and 0.2, and K201 collapsed not at 0.4 (the rule says row 8). Probe F10 reads them | iced | S | NEW | P21d; the ruling's part 2, section 7 | - |
+
 ## Counts
 
 The second row of design run 13 is sized by part, and four NEW rows of class E on gpui's tables (a screen reader, the
@@ -462,12 +477,12 @@ size column.
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
 | E | 141 | 90 | 37 | 33 | 15 |
-| M | 38 | 30 | 25 | 4 | 1 |
+| M | 45 | 37 | 32 | 4 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 26 | 23 | 0 | 0 | 0 |
 | D | 17 | 5 | 0 | 0 | 0 |
 | F | 34 | 12 | 0 | 1 | 0 |
-| all | 261 | 160 | 62 | 38 | 16 |
+| all | 268 | 167 | 69 | 38 | 16 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector
