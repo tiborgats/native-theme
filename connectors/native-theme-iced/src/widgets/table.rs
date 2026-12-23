@@ -39,7 +39,7 @@ use super::text_line::TextLine;
 use crate::fade::{FadedPart, Fades, frame_parts};
 use crate::focus_ring::{Focus, RingLook, key_or_pointer};
 use crate::opacity::ink;
-use crate::paint::{Look, paint_part, pen_drawn};
+use crate::paint::{Look, paint_part, pen_drawn, thin_pen};
 use crate::{Mapped, RingHomes, Unmapped, fill_of, part_ring_look, text_color_of};
 
 /// iced's own table's grid line, each way: its `Table::new` sets
@@ -2416,6 +2416,36 @@ impl<Message, Renderer> Body<'_, Message, Renderer> {
     }
 }
 
+/// The grid's upright `line` of a table drawn right to left whose frame's
+/// inside is `inside`, where it is narrower than a device pixel: on the
+/// view's device width less the column the line lies on left to right
+/// ([`thin_pen`]), the view from the frame's outer edges, each on the device
+/// pixel that holds it, at its share (kde-more.md K256 at 0.75 and 0.5,
+/// probe P18: 281 less 59 is 222; the ruling on scales below 1, 4.4); and
+/// its colour. `None` left to right, or for a line a pixel wide or wider.
+fn mirrored_pen(
+    line: Rectangle,
+    inside: Rectangle,
+    look: &TableLook,
+) -> Option<(Rectangle, Color)> {
+    if !look.rtl {
+        return None;
+    }
+    let scale = crate::scale::current();
+    let [_, right, _, left] = look.frame.rest().line_sides();
+    let (start, end) = (inside.x - left, inside.x + inside.width + right);
+    let ltr = start + end - (line.x + line.width / 2.0);
+    let (pixel, share) = thin_pen(line.width, ltr, scale)?;
+    let s = f64::from(scale);
+    let column = (s * f64::from(start)).floor() + (s * f64::from(end)).floor() - pixel;
+    let bounds = Rectangle {
+        x: (column / s) as f32,
+        width: 1.0 / scale,
+        ..line
+    };
+    Some((bounds, look.grid_color.scale_alpha(share)))
+}
+
 impl<Message, Renderer> iced_core::Widget<Message, Theme, Renderer> for Body<'_, Message, Renderer>
 where
     Renderer: svg::Renderer,
@@ -2756,9 +2786,12 @@ where
                         Point::new(cell.x, cell.y + cell.height - line),
                         Size::new(cell.width, line),
                     );
-                    let lines = far.map(|far| (far, true)).into_iter();
-                    for (bounds, upright) in lines.chain([(bottom, false)]) {
-                        let (bounds, color) = pen_drawn(bounds, upright, look.grid_color);
+                    let far = far.map(|far| match mirrored_pen(far, frame, look) {
+                        Some(thin) => thin,
+                        None => pen_drawn(far, true, look.grid_color),
+                    });
+                    let bottom = pen_drawn(bottom, false, look.grid_color);
+                    for (bounds, color) in far.into_iter().chain([bottom]) {
                         fill_inside(renderer, bounds, clip, frame, look.inner_radius, color);
                     }
                 }
