@@ -802,11 +802,13 @@ fn control_space_and_control_click_deselect_the_chosen_row() -> TestResult {
 }
 
 /// The ruling's Addendum 2: a key that moves from a row Ctrl+Space left
-/// unselected chooses the row it reaches, which is drawn selected, as is
-/// the deselected row once chosen again; a change of the chosen row by the
-/// application selects too. A key that stays on the row leaves it
-/// unselected (Up on the first row, as K271's list; a side bar's not
-/// measured).
+/// unselected chooses the row it reaches and selects the row it left, which
+/// the application has not yet changed, the reached row drawn selected,
+/// as is the deselected row once chosen again; a change of the chosen row
+/// by the application selects too, and so does plain Space, sending
+/// nothing. A key that cannot move leaves the row unselected and sends
+/// nothing: Up, Home or Page Up on the first row, Down or End on the
+/// last, each twice (KA1-23).
 #[test]
 fn a_deselected_row_is_selected_again_by_a_key_or_a_new_choice() -> TestResult {
     let away = mouse::Cursor::Unavailable;
@@ -818,6 +820,7 @@ fn a_deselected_row_is_selected_again_by_a_key_or_a_new_choice() -> TestResult {
     assert!(framed(&mut window, 1)?, "deselected");
     assert!(send(&mut window, key(key::Named::ArrowDown), away));
     assert_eq!(*chosen.borrow(), vec![2], "Down chooses row 2");
+    assert!(!framed(&mut window, 1)?, "Down selects row 1 again");
     window.rebuild(icons(2, &chosen)?);
     assert!(!framed(&mut window, 2)?, "row 2 selected");
     window.rebuild(icons(1, &chosen)?);
@@ -829,12 +832,62 @@ fn a_deselected_row_is_selected_again_by_a_key_or_a_new_choice() -> TestResult {
     window.rebuild(icons(1, &chosen)?);
     assert!(!framed(&mut window, 1)?, "the application's new choice");
 
-    chosen.borrow_mut().clear();
-    let mut window = Window::new(icons(0, &chosen)?, SIZE)?;
-    window.focus(ID);
     let _ = send(&mut window, control_space(), away);
-    let _ = send(&mut window, key(key::Named::ArrowUp), away);
-    assert!(framed(&mut window, 0)?, "Up on the first row");
-    assert!(chosen.borrow().is_empty());
+    assert!(framed(&mut window, 1)?, "deselected once more");
+    let space = key_event(keyboard::Key::Named(key::Named::Space), Some(" "), false);
+    assert_eq!(send_told(&mut window, space, away), (true, 0), "Space");
+    assert!(!framed(&mut window, 1)?, "Space selects");
+
+    chosen.borrow_mut().clear();
+    for (selected, keys) in [
+        (
+            0,
+            &[key::Named::ArrowUp, key::Named::Home, key::Named::PageUp][..],
+        ),
+        (2, &[key::Named::ArrowDown, key::Named::End][..]),
+    ] {
+        for &named in keys {
+            let mut window = Window::new(icons(selected, &chosen)?, SIZE)?;
+            window.focus(ID);
+            let _ = send(&mut window, control_space(), away);
+            for _ in 0..2 {
+                let _ = send(&mut window, key(named), away);
+                assert!(
+                    framed(&mut window, selected)?,
+                    "{named:?} on row {selected}"
+                );
+            }
+        }
+    }
+    assert!(chosen.borrow().is_empty(), "{:?}", chosen.borrow());
+    Ok(())
+}
+
+/// K278: a second Ctrl+click on the row a Ctrl+click left unselected
+/// selects it again, sending nothing; the unselected row stays so while
+/// the focus is away and when it comes back, framed again then.
+#[test]
+fn a_second_control_click_selects_and_the_state_outlives_the_focus() -> TestResult {
+    let away = mouse::Cursor::Unavailable;
+    let chosen: Chosen = Rc::default();
+    let mut window = Window::new(icons(1, &chosen)?, SIZE)?;
+    window.focus(ID);
+    let selected = inside(&mut window, 1)?;
+    let _ = send(&mut window, control(true), away);
+    assert_eq!(click(&mut window, 1)?, 0, "a Ctrl+click");
+    assert!(framed(&mut window, 1)?, "unselected");
+    assert_eq!(click(&mut window, 1)?, 0, "a second Ctrl+click");
+    assert!(!framed(&mut window, 1)?, "selected again");
+    assert_eq!(inside(&mut window, 1)?, selected, "drawn selected");
+
+    assert_eq!(click(&mut window, 1)?, 0, "a third Ctrl+click");
+    let _ = send(&mut window, control(false), away);
+    window.operate_chained(iced_core::widget::operation::focusable::unfocus());
+    assert_eq!(window.focused(), None, "the focus away");
+    assert!(!framed(&mut window, 1)?, "no frame without the focus");
+    assert_ne!(inside(&mut window, 1)?, selected, "still unselected");
+    window.focus(ID);
+    assert!(framed(&mut window, 1)?, "framed again with the focus");
+    assert!(chosen.borrow().is_empty(), "nothing sent");
     Ok(())
 }

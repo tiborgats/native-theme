@@ -222,9 +222,10 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
 /// #23262a under kde-breeze dark while it holds the focus (in light
 /// nothing shows, K267); a second Ctrl+Space or press with Control, Space,
 /// a press on the row, a key that moves to another row, or another
-/// `selected` select again (a key that stays, as Up on the first row,
-/// leaves it unselected, as a list's, K271; Space and that key not
-/// measured in a side bar). A disabled chosen row is drawn unselected too,
+/// `selected` select again (a key that cannot move, Up, Home or Page Up on
+/// the first row, Down or End on the last, leaves it unselected and the
+/// page unchanged, KA1-23; Space not measured in a side bar: a list's,
+/// K271). A disabled chosen row is drawn unselected too,
 /// framed in #222528 in dark, the list's (K275 (5); a side bar's disabled
 /// item not measured), whether disabled later or from the start (from the
 /// start not measured: Qt makes no disabled row current, K275 (1)).

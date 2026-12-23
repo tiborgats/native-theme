@@ -405,10 +405,14 @@ let controls: Column<'_, Message> = column![
   message sent, as KDE's page list does (K278): the bar keeps that state
   itself and frames the row, in dark a #23262a line, its leading side 24
   from the row's edge past a 16 px icon; a second Ctrl+Space or Ctrl+click,
-  Space, a click, a key that moves to another row, or another `selected`
-  select it again. A disabled chosen row is drawn unselected and framed
-  too, in dark a #222528 line (the list's colour, K275; a side bar's
-  disabled item not measured).
+  Space (not measured in a side bar: a list's, K271), a press on a row, a
+  key that moves to another row, or another `selected` select it again; a
+  key that cannot move, Up, Home or Page Up on the first row, Down or End
+  on the last, leaves it unselected, the page unchanged (KA1-23). A
+  disabled chosen row is drawn unselected and framed too, in dark a
+  #222528 line (the list's colour, K275; a side bar's disabled item not
+  measured; a row disabled from the start not measured, Qt makes no
+  disabled row current, K275 (1)).
 - `widgets::List` (`ListRow`) — a list view as `list.*` states it: the
   frame `list.container`, its line turning `FOCUSED`'s with the focus and
   `HOVER`'s under the pointer (no ring where the theme states none,
