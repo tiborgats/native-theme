@@ -2142,6 +2142,104 @@ fn kwinrc_s_border_size_is_read() {
     assert_eq!(read("[Windows]\nBorderSize=None\n"), (None, None));
 }
 
+/// The four settings [`breeze_style`] lays from `breezerc`, with kdeglobals `kdeglobals`, and the
+/// messages of its reports.
+#[allow(
+    clippy::type_complexity,
+    reason = "the four settings in the order of the reader's fields, beside the reports"
+)]
+fn breeze_settings(
+    breezerc: &str,
+    kdeglobals: &str,
+) -> (
+    (Option<bool>, Option<u32>, Option<bool>, Option<u32>),
+    Vec<String>,
+) {
+    let mut overrides = SystemOverrides::default();
+    breeze_style(&parsed(breezerc), &parsed(kdeglobals), &mut overrides);
+    (
+        (
+            overrides.kde_style_animations_enabled,
+            overrides.kde_style_animations_duration_ms,
+            overrides.kde_progress_bar_animated,
+            overrides.kde_progress_bar_busy_step_ms,
+        ),
+        overrides
+            .diagnostics
+            .into_iter()
+            .map(|entry| format!("{}: {}", entry.source, entry.message))
+            .collect(),
+    )
+}
+
+/// Probe Q5 (KQ-5.1, KQ-5.7): `breezerc`'s `[Style]` `AnimationsEnabled`, `AnimationsDuration`,
+/// `ProgressBarAnimated` and `ProgressBarBusyStepDuration`, as written, each `None` where absent;
+/// `AnimationsDuration` not where kdeglobals states `[KDE] AnimationDurationFactor` in any form
+/// (KQ-5.11); `AnimationSteps` not read (KQ-5.10).
+#[test]
+fn breezerc_s_animations_and_busy_bar_are_read() {
+    let all = "[Style]\nAnimationsEnabled=false\nAnimationsDuration=400\nAnimationSteps=5\n\
+               ProgressBarAnimated=false\nProgressBarBusyStepDuration=1600\n";
+    assert_eq!(
+        breeze_settings(all, ""),
+        (
+            (Some(false), Some(400), Some(false), Some(1600)),
+            Vec::new()
+        )
+    );
+    for factor in ["1", "0.5", "0", "fast"] {
+        let kdeglobals = format!("[KDE]\nAnimationDurationFactor={factor}\n");
+        assert_eq!(
+            breeze_settings(all, &kdeglobals).0,
+            (Some(false), None, Some(false), Some(1600)),
+            "{factor}"
+        );
+    }
+    assert_eq!(
+        breeze_settings(
+            "[Style]\nAnimationsDuration= 50 \nProgressBarAnimated=yes\n",
+            ""
+        ),
+        ((None, Some(50), Some(true), None), Vec::new())
+    );
+    assert_eq!(
+        breeze_settings("[Common]\nAnimationsDuration=400\n", ""),
+        ((None, None, None, None), Vec::new())
+    );
+}
+
+/// A `breezerc` value the reader does not read as written is reported: a duration that is no whole
+/// number, not above 0 or past 2147483647 states nothing; a boolean outside KConfig's words is
+/// read as true, as KConfig reads it.
+#[test]
+fn breezerc_s_values_not_read_as_written_are_reported() {
+    let (settings, reports) = breeze_settings(
+        "[Style]\nAnimationsEnabled=maybe\nAnimationsDuration=100ms\n\
+         ProgressBarBusyStepDuration=0\n",
+        "",
+    );
+    assert_eq!(settings, (Some(true), None, None, None));
+    assert_eq!(
+        reports,
+        [
+            "breezerc: [Style] AnimationsEnabled \"maybe\" is none of false, no, off, 0 nor their \
+             counterparts true, yes, on, 1; it is read as true, as KConfig reads every value but \
+             the four false words",
+            "breezerc: [Style] AnimationsDuration \"100ms\" is not a whole number of \
+             milliseconds; it is not read",
+            "breezerc: [Style] ProgressBarBusyStepDuration \"0\" is not above 0, a duration whose \
+             effect was not measured; it is not read",
+        ]
+    );
+    for value in ["-800", "2147483648"] {
+        let (settings, reports) = breeze_settings(
+            &format!("[Style]\nProgressBarBusyStepDuration={value}\n"),
+            "",
+        );
+        assert_eq!((settings.3, reports.len()), (None, 1), "{value}");
+    }
+}
+
 /// A data folder of the test's own, removed when dropped.
 struct TempDataDir(std::path::PathBuf);
 

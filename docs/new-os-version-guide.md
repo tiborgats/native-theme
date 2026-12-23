@@ -116,8 +116,8 @@ the fact files `kde.md` and `kde-more.md`, which name each repository's tag)
   files, Kirigami's and KWin's files, or a measurement)
 - `native-theme/src/kde/` and `native-theme/src/reader/kde.rs` -- the KDE
   reader: `kdeglobals`, the colour scheme files, `kwinrc`'s window border
-  size and fontconfig's hint style, and what the reader hands the builder
-  (rarely changes between versions)
+  size, `breezerc`'s animations and busy bars and fontconfig's hint style,
+  and what the reader hands the builder (rarely changes between versions)
 
 **What to look for:**
 

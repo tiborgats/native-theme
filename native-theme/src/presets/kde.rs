@@ -3022,8 +3022,25 @@ const PROGRESS_BAR_PADDING_VERTICAL: f32 = 0.0;
 /// The time a busy bar's stripes take to move one pair, 28 px.
 // `progress_bar.indeterminate_period_ms`: kde-more.md K56: 28 px in 800 ms, linear, endless, in
 // reading direction, not changed by the speed setting (breeze.kcfg `ProgressBarBusyStepDuration`,
-// breezebusyindicatorengine.cpp at breeze v6.8.4), so not scaled by `AnimationDurationFactor`.
+// breezebusyindicatorengine.cpp at breeze v6.8.4), so not scaled by `AnimationDurationFactor`;
+// KQ-5.1, KQ-5.2 (measured): breezerc `[Style] ProgressBarBusyStepDuration`'s default, the time of
+// one 28 px period
 const PROGRESS_BUSY_PERIOD_MS: u32 = 800;
+
+/// The time a busy bar's stripes take to move one period: `breezerc`'s
+/// `[Style] ProgressBarBusyStepDuration` where the reader read it (KQ-5.2:
+/// 400, 800 and 1600 ms measured), else [`PROGRESS_BUSY_PERIOD_MS`]; 0, the
+/// stripes standing still, where its `ProgressBarAnimated` is false
+/// (KQ-5.4). Neither `AnimationDurationFactor` nor `AnimationsEnabled` changes
+/// it (KQ-5.6, KQ-5.7).
+fn busy_period_ms(system: Option<&SystemOverrides>) -> u32 {
+    if system.and_then(|s| s.kde_progress_bar_animated) == Some(false) {
+        return 0;
+    }
+    system
+        .and_then(|s| s.kde_progress_bar_busy_step_ms)
+        .unwrap_or(PROGRESS_BUSY_PERIOD_MS)
+}
 
 /// Whether a busy bar's stripes move whatever the motion preference is.
 // `progress_bar.indeterminate_ignores_motion`: kde-more.md K56: the speed setting does not change
@@ -6224,7 +6241,10 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
     let ui_bold_face = bold_face_of(system.and_then(|s| s.ui_font.as_ref()), &ui_face);
     let widget_font = |os: Option<&OsFont>| laid_over(&typography.body, &ui_face, os, units);
     // KDE states no policy of its own for reduced motion: `Reduced` runs as `Full`.
-    let motion = motion(ctx.motion, system.and_then(|s| s.animation_scale));
+    let motion = KdeMotion {
+        motion: motion(ctx.motion, system.and_then(|s| s.animation_scale)),
+        breeze_ms: breeze_ms(system),
+    };
     let menu_font = widget_font(system.and_then(|s| s.menu_font.as_ref()));
     let menu_bold_face = bold_laid_face(
         &ui_bold_face,
@@ -6327,7 +6347,10 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         },
         motion_tokens: motion_tokens(
             MotionTokens {
-                fast: Some(CONTROL_TRANSITION),
+                fast: Some(Transition {
+                    duration_ms: motion.breeze_ms,
+                    ..CONTROL_TRANSITION
+                }),
                 standard: Some(KIRIGAMI_TRANSITION),
                 // kde-more.md K58: Kirigami's `veryLongDuration` 400 has no use and no curve that
                 // would make it one: unstated (S §2.5).
@@ -6336,7 +6359,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
                 spring_effects: None,
                 theme_change: None,
             },
-            motion,
+            motion.motion,
         ),
         // 0.7.2's `defaults.focus_ring_*`: a ring.
         focus_ring: FocusIndicator::new(
@@ -6483,7 +6506,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         ),
         link: link(c, &colors, &typography),
         slider: slider(c, &colors, motion),
-        progress_bar: progress_bar(c, &typography),
+        progress_bar: progress_bar(c, &typography, busy_period_ms(system)),
         splitter: splitter(c),
         separator: separator(c, &layout),
         spinner: spinner(c, motion),
@@ -7309,9 +7332,56 @@ fn selected_tab_line(color: Color) -> PartProp {
     ))
 }
 
-/// A part's transition, `t` under `motion` (spec §6, resolution step 2).
-fn fade(t: Transition, motion: Motion) -> PartProp {
-    PartProp::Transition(Some(transition(t, motion)))
+/// How the motion of a kde-breeze resolve runs: every transition under
+/// `motion` (spec §6, resolution step 2), and Breeze's own animations of its
+/// Qt Widgets controls and tab bars ([`CONTROL_TRANSITION`],
+/// [`TAB_BAR_TRANSITION`]) in `breeze_ms` before it ([`breeze_ms`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct KdeMotion {
+    motion: Motion,
+    breeze_ms: u32,
+}
+
+/// The duration of Breeze's animations of its Qt Widgets controls and tab
+/// bars before the user's `AnimationDurationFactor`: 0 where `breezerc`'s
+/// `[Style] AnimationsEnabled` is false, which ends them at once (KQ-5.6's
+/// control, a tab's hover fade); else its `AnimationsDuration`, which the
+/// reader reads only where kdeglobals states no factor (KQ-5.9: 50, 100, 200
+/// and 400 ms measured; KQ-5.11); else 100 ms, which the factor multiplies
+/// (KQ-5.11, [`CONTROL_TRANSITION`]). A busy bar's stripes take none of these
+/// (KQ-5.6, KQ-5.7).
+fn breeze_ms(system: Option<&SystemOverrides>) -> u32 {
+    if system.and_then(|s| s.kde_style_animations_enabled) == Some(false) {
+        return 0;
+    }
+    system
+        .and_then(|s| s.kde_style_animations_duration_ms)
+        .unwrap_or(CONTROL_TRANSITION.duration_ms)
+}
+
+/// A part's transition, `t` under `motion` (spec §6, resolution step 2):
+/// one that is not Breeze's own animation ([`engine_fade`]).
+fn fade(t: Transition, motion: KdeMotion) -> PartProp {
+    PartProp::Transition(Some(transition(t, motion.motion)))
+}
+
+/// Breeze's own animation `t` ([`CONTROL_TRANSITION`],
+/// [`TAB_BAR_TRANSITION`]) in the duration `breezerc` gives, then under the
+/// motion ([`KdeMotion`]).
+fn breeze_transition(t: Transition, motion: KdeMotion) -> Transition {
+    transition(
+        Transition {
+            duration_ms: motion.breeze_ms,
+            ..t
+        },
+        motion.motion,
+    )
+}
+
+/// A part's transition that is Breeze's own animation `t`
+/// ([`breeze_transition`]).
+fn engine_fade(t: Transition, motion: KdeMotion) -> PartProp {
+    PartProp::Transition(Some(breeze_transition(t, motion)))
 }
 
 /// One of Breeze's per-flag animations over its control animation
@@ -7329,13 +7399,13 @@ const fn breeze_fade<P>(
     FlagFade::new(flags, unless, properties, drawn, CONTROL_TRANSITION)
 }
 
-/// `list`, each fade's transition under `motion` (spec §6, resolution step
-/// 2).
-fn under_motion<P: Copy>(motion: Motion, list: &[FlagFade<P>]) -> Option<Arc<[FlagFade<P>]>> {
+/// `list`, each fade's transition, every one Breeze's own animation, as
+/// [`breeze_transition`] makes it.
+fn under_motion<P: Copy>(motion: KdeMotion, list: &[FlagFade<P>]) -> Option<Arc<[FlagFade<P>]>> {
     Some(
         list.iter()
             .map(|fade| FlagFade {
-                transition: transition(fade.transition, motion),
+                transition: breeze_transition(fade.transition, motion),
                 ..*fade
             })
             .collect(),
@@ -7343,12 +7413,12 @@ fn under_motion<P: Copy>(motion: Motion, list: &[FlagFade<P>]) -> Option<Arc<[Fl
 }
 
 /// A part's fades, in order, each under `motion`.
-fn flag_fades(motion: Motion, list: &[FlagFade]) -> PartProp {
+fn flag_fades(motion: KdeMotion, list: &[FlagFade]) -> PartProp {
     PartProp::Fades(under_motion(motion, list))
 }
 
 /// An icon's fades, in order, each under `motion`.
-fn icon_fades(motion: Motion, list: &[FlagFade<IconStated>]) -> IconProp {
+fn icon_fades(motion: KdeMotion, list: &[FlagFade<IconStated>]) -> IconProp {
     IconProp::Fades(under_motion(motion, list))
 }
 
@@ -7551,7 +7621,7 @@ fn button(
     layout: &LayoutMetrics,
     icon_size: f32,
     window_active: bool,
-    motion: Motion,
+    motion: KdeMotion,
 ) -> ButtonWidget {
     let primary = || {
         RuleSelector::on(WidgetState::NONE).matcher(ButtonMatcher {
@@ -7583,7 +7653,7 @@ fn button(
             PartProp::MinSize([Some(BUTTON_MIN_WIDTH), None]),
             PartProp::Margin(Edges::all(BUTTON_MARGIN)),
             button_shadow(window_active),
-            fade(CONTROL_TRANSITION, motion),
+            engine_fade(CONTROL_TRANSITION, motion),
             flag_fades(motion, &BUTTON_FADES),
             part_focus(roles, BUTTON_FOCUS_OFFSET, BUTTON_FOCUS_RADIUS),
         ])
@@ -7872,7 +7942,7 @@ fn indicator(
     layout: &LayoutMetrics,
     on: &[WidgetState],
     window_active: bool,
-    motion: Motion,
+    motion: KdeMotion,
 ) -> RuleBuilder<PartStyle, PartProp> {
     // `checkbox.indicator` and `radio.indicator` alignment: kde-more.md K211: the brush and the
     // `PenWidth::Frame` pen on one path, the fill ending at the pen's centre line
@@ -7913,7 +7983,7 @@ fn indicator(
             PartProp::MaxSize([Some(CHECKBOX_INDICATOR_SIZE); 2]),
             // kde-more.md K52, K53, K49: the box's fill and the radio's dot in 100 ms in tenths
             // (breezehelper.cpp `renderCheckBox`, `renderRadioButton` at breeze v6.8.4).
-            fade(CONTROL_TRANSITION, motion),
+            engine_fade(CONTROL_TRANSITION, motion),
             // kde-more.md K186, K196: the hover line fades in and leaves at once; entered again,
             // it starts from the progress the hover data still holds (breezehelper.cpp
             // `renderCheckBox`, `renderRadioButton`; breezewidgetstatedata.cpp `updateState` at
@@ -7988,7 +8058,7 @@ fn check_label(c: &SchemeColors, typography: &Typography) -> RuleSet<TextStyle, 
 fn check_container(
     c: &SchemeColors,
     direction: Direction,
-    motion: Motion,
+    motion: KdeMotion,
 ) -> RuleSet<PartStyle, PartProp> {
     RuleBuilder::new(PartStyle::default())
         .base([
@@ -8033,7 +8103,7 @@ fn checkbox(
     layout: &LayoutMetrics,
     direction: Direction,
     window_active: bool,
-    motion: Motion,
+    motion: KdeMotion,
 ) -> CheckboxWidget {
     // `checkbox.indicator_color`: platform-facts.md (§2.5), palette.text(), `[Colors:View]`
     // ForegroundNormal, the checked box's mark, stated for `CHECKED` (spec §2, `from_state`);
@@ -8132,7 +8202,7 @@ fn radio(
     layout: &LayoutMetrics,
     direction: Direction,
     window_active: bool,
-    motion: Motion,
+    motion: KdeMotion,
 ) -> RadioWidget {
     // `checkbox.indicator_color`: platform-facts.md (§2.5), palette.text(), `[Colors:View]`
     // ForegroundNormal, the checked radio's dot, stated for `CHECKED` (spec §2, `from_state`).
@@ -8143,7 +8213,7 @@ fn radio(
             PartProp::MaxSize([Some(RADIO_DOT_SIZE); 2]),
             // kde-more.md K53, K49: the dot grows from 0 in 100 ms in tenths, and shrinks the same way
             // (breezehelper.cpp `renderRadioButton` at breeze v6.8.4)
-            fade(CONTROL_TRANSITION, motion),
+            engine_fade(CONTROL_TRANSITION, motion),
         ])
         // `checkbox.indicator_color`: platform-facts.md (§2.5), the checked radio's dot in
         // palette.text() (breezehelper.cpp `renderRadioButton` at breeze v6.8.4)
@@ -8422,7 +8492,7 @@ fn list(
     bold_face: &Face,
     layout: &LayoutMetrics,
     icon_size: f32,
-    motion: Motion,
+    motion: KdeMotion,
 ) -> ListWidget {
     // `list.background_color`: platform-facts.md (§2.15), `[Colors:View]` BackgroundNormal;
     // `list.container` stroke: kde.md D12, U27: the frame's 1 px line in the window's border colour
@@ -8440,7 +8510,7 @@ fn list(
             // `QListView`, `QTableView` or `QTreeView` draws no ring, its line alone changes
             PartProp::Focus(None),
             // kde-more.md K50, K49: the frame's line changes in 100 ms in tenths, as a text field's
-            fade(CONTROL_TRANSITION, motion),
+            engine_fade(CONTROL_TRANSITION, motion),
             flag_fades(motion, &FIELD_FADES),
         ])
         // `list.container` hovered: `kde-measure/design-run-2/` m2 (measured, offscreen Breeze
@@ -8610,7 +8680,7 @@ fn list(
                 LIST_HEADER_PADDING_BOTTOM,
                 LIST_HEADER_PADDING,
             )),
-            fade(CONTROL_TRANSITION, motion),
+            engine_fade(CONTROL_TRANSITION, motion),
             // kde-more.md K200 (measured, design run 8 and c7b on sections never clicked): the
             // section under the pointer fades in over 100 ms and the one it left fades out over
             // 100 ms, from outside the header or from another section; pressed at once
@@ -8807,7 +8877,7 @@ fn list(
 /// The handle is a pill: its radius is half the least of its width, its
 /// length and `ScrollBar_SliderWidth`, the handle's thickness
 /// (breezehelper.cpp:1274-1287 at breeze f0b1d75).
-fn scrollbar(c: &SchemeColors, direction: Direction, motion: Motion) -> ScrollbarWidget {
+fn scrollbar(c: &SchemeColors, direction: Direction, motion: KdeMotion) -> ScrollbarWidget {
     let frame_contrast = c.frame_contrast as f32;
     let line = |color: Color| StrokeSide {
         width: SCROLLBAR_LINE_WIDTH,
@@ -8871,7 +8941,7 @@ fn scrollbar(c: &SchemeColors, direction: Direction, motion: Motion) -> Scrollba
             pen(c.accent),
             // `scrollbar.thumb` corners: breezehelper.cpp:1274-1287 at breeze f0b1d75
             PartProp::Corners(Corners::pill()),
-            fade(CONTROL_TRANSITION, motion),
+            engine_fade(CONTROL_TRANSITION, motion),
             // kde-more.md K199 (measured, design run 8): the pointer on the handle, the view's
             // focus and the pointer on the bar each fade both ways in 100 ms, the handle's hover
             // first (breezestyle.cpp `drawScrollBarSliderControl`, breezehelper.cpp
@@ -8987,7 +9057,7 @@ fn tooltip(
     roles: &ColorRoles,
     typography: &Typography,
     layout: &LayoutMetrics,
-    motion: Motion,
+    motion: KdeMotion,
 ) -> TooltipWidget {
     let mut panel = PartStyle::default();
     // `tooltip.background_color`: platform-facts.md (§2.7), kde.md U14: `[Colors:Tooltip]`
@@ -9017,7 +9087,7 @@ fn tooltip(
     // kde-more.md K97: it jumps to the next control, the same tip window moved at once
     // (qtooltip.cpp `showText`, `reuseTip`, `placeTip` at qtbase v6.12.1)
     tooltip.glides = Some(false);
-    tooltip.exit_transition = Some(transition(POPUP_EXIT_TRANSITION, motion));
+    tooltip.exit_transition = Some(transition(POPUP_EXIT_TRANSITION, motion.motion));
     tooltip
 }
 
@@ -9135,7 +9205,7 @@ fn input(
     min_height: Option<f32>,
     line: (f32, Option<f32>),
     text_box: Option<(f32, f32)>,
-    motion: Motion,
+    motion: KdeMotion,
 ) -> InputWidget {
     let field = RuleBuilder::with_exclusive(PartStyle::default(), DISABLED_HOVER)
         .base([
@@ -9228,7 +9298,7 @@ fn input(
 /// pressed as hovered, the Disabled group's arrow colour at the bound and in
 /// a disabled spin box, the pointer on it or not (K46, measured); the hover
 /// colour fading both ways (K203).
-fn step_buttons(mut input: InputWidget, c: &SchemeColors, motion: Motion) -> InputWidget {
+fn step_buttons(mut input: InputWidget, c: &SchemeColors, motion: KdeMotion) -> InputWidget {
     // `input.step_arrow`: kde-more.md K46 (measured 2026-12-15, offscreen Breeze 6.8.4, Qt
     // 6.12.1): at rest #444749 / #d9dada; the pointer on an arrow that arrow alone in hoverColor(),
     // `[Colors:View]` DecorationHover, #3daee9 (the View set's measured where View, Button and
@@ -9286,7 +9356,7 @@ fn field_frame<M: Default>(
     c: &SchemeColors,
     roles: &ColorRoles,
     layout: &LayoutMetrics,
-    motion: Motion,
+    motion: KdeMotion,
 ) -> RuleBuilder<PartStyle, PartProp, M> {
     builder
         // `input.border.color`, `input.border.line_width`: platform-facts.md (§2.4), ← the
@@ -9300,7 +9370,7 @@ fn field_frame<M: Default>(
             // `input.border.shadow_enabled`: platform-facts.md (§2.4): no shadow
             PartProp::Shadows(None),
             // kde-more.md K50, K49: the hover and focus line in 100 ms in tenths.
-            fade(CONTROL_TRANSITION, motion),
+            engine_fade(CONTROL_TRANSITION, motion),
         ])
         // `input.hover_border_color`: platform-facts.md (§2.4), `[Colors:View]` DecorationHover;
         // pressed, the hovered outline: the line edit frame reads State_MouseOver and
@@ -9443,7 +9513,7 @@ fn groove_line(color: Color) -> PartProp {
 /// for marks below or right of the groove, a connector mirrors it for marks on
 /// the other side, and cuts them to 8 where they are above or left alone
 /// (S §3.1).
-fn slider(c: &SchemeColors, roles: &ColorRoles, motion: Motion) -> SliderWidget {
+fn slider(c: &SchemeColors, roles: &ColorRoles, motion: KdeMotion) -> SliderWidget {
     let frame_contrast = c.frame_contrast as f32;
     let disabled_groove = [
         fill(c.groove_disabled),
@@ -9492,7 +9562,7 @@ fn slider(c: &SchemeColors, roles: &ColorRoles, motion: Motion) -> SliderWidget 
             PartProp::MaxSize([Some(SLIDER_THUMB_DIAMETER); 2]),
             PartProp::Margin(Edges::all(SLIDER_THUMB_MARGIN)),
             shadows(&SLIDER_HANDLE_SHADOW),
-            fade(CONTROL_TRANSITION, motion),
+            engine_fade(CONTROL_TRANSITION, motion),
             // kde-more.md K195 (measured, design run 8): the hover and the focus each fade both
             // ways in 100 ms, the hover first (breezestyle.cpp `drawSliderComplexControl`,
             // breezehelper.cpp `sliderOutlineColor` at breeze v6.8.4)
@@ -9608,9 +9678,13 @@ fn slider(c: &SchemeColors, roles: &ColorRoles, motion: Motion) -> SliderWidget 
 /// the groove with one path of a translucent pen and a brush on the rectangle
 /// inset by half a pixel (`Helper::renderProgressBarGroove`,
 /// breezehelper.cpp at breeze v6.8.4).
-/// Busy, Breeze's stripes move one pair in
-/// [`PROGRESS_BUSY_PERIOD_MS`] (K56).
-fn progress_bar(c: &SchemeColors, typography: &Typography) -> ProgressBarWidget {
+/// Busy, Breeze's stripes move one pair in `busy_period_ms`
+/// ([`busy_period_ms`]).
+fn progress_bar(
+    c: &SchemeColors,
+    typography: &Typography,
+    busy_period_ms: u32,
+) -> ProgressBarWidget {
     let track = RuleBuilder::new(PartStyle::default())
         .base([
             fill(c.groove),
@@ -9681,12 +9755,8 @@ fn progress_bar(c: &SchemeColors, typography: &Typography) -> ProgressBarWidget 
             [fill(c.disabled_highlight), PartProp::Stroke(Stroke::None)],
         )
         .build();
-    let mut bar = ProgressBarWidget::new(
-        WidgetOrigin::Native,
-        track,
-        progress,
-        Some(PROGRESS_BUSY_PERIOD_MS),
-    );
+    let mut bar =
+        ProgressBarWidget::new(WidgetOrigin::Native, track, progress, Some(busy_period_ms));
     // kde-more.md K56: 14 px in the accent, 14 px in the accent mixed 70 % towards the window
     // (breezehelper.cpp `renderProgressBarBusyContents` at breeze v6.8.4; computed #badcef /
     // #294d61); measured 2026-12-15: those colours exactly, upright bands, as the stripes are drawn
@@ -9782,7 +9852,7 @@ fn kirigami_grey(color: Color) -> Color {
 /// icon's `ColorScheme-Text` at breeze-icons v6.31.0), drawn at 32 px in a
 /// room of 36, one turn in [`SPINNER_PERIOD_MS`]; its ring's width and least
 /// diameter unstated (S §2.1, §2.2).
-fn spinner(c: &SchemeColors, motion: Motion) -> SpinnerWidget {
+fn spinner(c: &SchemeColors, motion: KdeMotion) -> SpinnerWidget {
     // `spinner.min_diameter`, `spinner.stroke_width`: kde.md D21, D22, U59, U60: NO SOURCE,
     // BusyIndicator states no floor and KDE's spinner is the filled icon `process-working-symbolic`,
     // so the crate's defaults, left unstated by `resolve` (S §2.1).
@@ -9803,7 +9873,7 @@ fn spinner(c: &SchemeColors, motion: Motion) -> SpinnerWidget {
     spinner.disabled_color = Some(shader_grey.with_alpha(DISABLED_ICON_OPACITY));
     spinner.room = Some(SPINNER_ROOM);
     spinner.icon_sizes = Some(Arc::from(SPINNER_ICON_SIZES));
-    spinner.fade = Some(transition(SPINNER_FADE, motion));
+    spinner.fade = Some(transition(SPINNER_FADE, motion.motion));
     spinner
 }
 
@@ -9847,7 +9917,7 @@ fn menu(
     layout: &LayoutMetrics,
     icon_size: f32,
     direction: Direction,
-    motion: Motion,
+    motion: KdeMotion,
 ) -> MenuWidget {
     let panel = RuleBuilder::new(PartStyle::default())
         // `menu.panel` stroke: kde.md D30, D1, U27: `frameOutlineColor`, the mix of Window and
@@ -10003,7 +10073,7 @@ fn menu(
     menu.section = Some(MENU_SECTION);
     menu.arrow_column = Some(MENU_ARROW_COLUMN);
     menu.label_inset = Some(MENU_LABEL_INSET);
-    menu.exit_transition = Some(transition(POPUP_EXIT_TRANSITION, motion));
+    menu.exit_transition = Some(transition(POPUP_EXIT_TRANSITION, motion.motion));
     let mut section_label = label(
         font,
         Some(translucent(c.window_foreground, MENU_SECTION_ALPHA)),
@@ -10110,7 +10180,7 @@ fn tab(
     roles: &ColorRoles,
     typography: &Typography,
     font_height: f32,
-    motion: Motion,
+    motion: KdeMotion,
 ) -> TabWidget {
     // kde-more.md K182, K252 (measured, `kde-measure/tab-underline-field-8pt/`: 128 readings of
     // 128): the tab is max(`TabBar_TabMinHeight` 30, the font height + `PM_TabBarTabVSpace`
@@ -10147,7 +10217,7 @@ fn tab(
             PartProp::Stroke(Stroke::None),
             // kde-more.md K50, K57, K198: an unselected tab's hover fill fades in 100 ms, linear,
             // not stepped; a chosen tab changes at once.
-            fade(TAB_BAR_TRANSITION, motion),
+            engine_fade(TAB_BAR_TRANSITION, motion),
             // kde-more.md K198 (measured, design run 8): an unselected tab's hover fill both ways
             // in 100 ms, what the hover rule below changes; restarted from its end when turned,
             // and of the tabs only the one left last fading out (measured, design run 9
@@ -10333,7 +10403,7 @@ fn toolbar(
     layout: &LayoutMetrics,
     icon_size: f32,
     window_active: bool,
-    motion: Motion,
+    motion: KdeMotion,
 ) -> ToolbarWidget {
     let bar = RuleBuilder::new(PartStyle::default())
         .base([
@@ -10371,7 +10441,7 @@ fn toolbar(
             // for that constant box, not one Breeze draws: the hovered outline's colour at alpha
             // 0, which draws nothing and holds the outline's width at rest.
             outline(layout, translucent(highlight, 0.0)),
-            fade(CONTROL_TRANSITION, motion),
+            engine_fade(CONTROL_TRANSITION, motion),
             // kde-more.md K193: as the push button's (`BUTTON_FADES`), the line on the flags whose
             // rules below give the highlighted line, hovered and pressed
             flag_fades(
@@ -10766,7 +10836,7 @@ fn popover(
     roles: &ColorRoles,
     typography: &Typography,
     layout: &LayoutMetrics,
-    motion: Motion,
+    motion: KdeMotion,
 ) -> PopoverWidget {
     let mut panel = PartStyle::default();
     // `popover.background_color`: platform-facts.md (§2.16), ← `defaults.background_color`:
@@ -10796,7 +10866,7 @@ fn popover(
     );
     // `popover.exit_transition`: kde-more.md K60: the popover's `exit`, opacity 1 to 0 in 200 ms,
     // ease-in-out quad, the same both ways (Popup.qml at qqc2-desktop-style v6.33.0)
-    popover.exit_transition = Some(transition(KIRIGAMI_TRANSITION, motion));
+    popover.exit_transition = Some(transition(KIRIGAMI_TRANSITION, motion.motion));
     popover
 }
 
@@ -10845,7 +10915,7 @@ fn switch(
     c: &SchemeColors,
     roles: &ColorRoles,
     typography: &Typography,
-    motion: Motion,
+    motion: KdeMotion,
 ) -> SwitchWidget {
     let track_outline = |color| quick_line(SWITCH_TRACK_BORDER_WIDTH, color);
     let track = RuleBuilder::new(PartStyle::default())
@@ -10999,7 +11069,7 @@ fn dialog(
     c: &SchemeColors,
     roles: &ColorRoles,
     typography: &Typography,
-    motion: Motion,
+    motion: KdeMotion,
 ) -> DialogWidget {
     let mut panel = PartStyle::default();
     // `dialog.panel` fill: kde-more.md K135: the View set's BackgroundNormal (Dialog.qml
@@ -11038,13 +11108,13 @@ fn dialog(
         icon,
         DIALOG_BUTTON_GAP,
         Some(DIALOG_BUTTON_ORDER),
-        dialog_entrance(Some(DIALOG_ENTRANCE), motion),
+        dialog_entrance(Some(DIALOG_ENTRANCE), motion.motion),
     );
     dialog.entrance_distance = Some(DIALOG_ENTRANCE_DISTANCE);
-    dialog.entrance_transition = Some(transition(KIRIGAMI_TRANSITION, motion));
+    dialog.entrance_transition = Some(transition(KIRIGAMI_TRANSITION, motion.motion));
     // kde-more.md K62, K189: closing, `opacity` 1 to 0 in 200 ms, ease-in-out quad, `y` bound to
     // `gridUnit * 2 * (1 - opacity)`: the entrance backwards (Dialog.qml at kirigami v6.33.0)
-    dialog.exit_transition = Some(transition(KIRIGAMI_TRANSITION, motion));
+    dialog.exit_transition = Some(transition(KIRIGAMI_TRANSITION, motion.motion));
     dialog.window_margin = Some(DIALOG_WINDOW_MARGIN);
     dialog.button_align = Some(DIALOG_BUTTON_ALIGN);
     dialog.button_roles = Some(Arc::from(DIALOG_BUTTON_ROLES));
@@ -11100,7 +11170,7 @@ fn combo_box(
     layout: &LayoutMetrics,
     direction: Direction,
     window_active: bool,
-    motion: Motion,
+    motion: KdeMotion,
 ) -> ComboBoxWidget {
     let field = RuleBuilder::with_exclusive(PartStyle::default(), DISABLED_OPEN_HOVER)
         // `combo_box.field` frame: kde.md B4, U25, U27: the push button's frame, the Button set's
@@ -11351,7 +11421,7 @@ fn combo_box(
         COMBO_SWATCH_DARK_TEXT_ABOVE,
         COMBO_SWATCH_MAX_ROWS,
     ));
-    combo_box.list_exit_transition = Some(transition(POPUP_EXIT_TRANSITION, motion));
+    combo_box.list_exit_transition = Some(transition(POPUP_EXIT_TRANSITION, motion.motion));
     // `combo_box.list_enter_reaches_parent`: kde-more.md K185 (measured): the press that chose the
     // row and closed the list reaches the parent (qcombobox.cpp
     // `QComboBoxPrivateContainer::eventFilter`, `QComboBox::keyPressEvent` at qtbase v6.12.1)
@@ -11384,7 +11454,7 @@ fn segmented_control(
     roles: &ColorRoles,
     typography: &Typography,
     direction: Direction,
-    motion: Motion,
+    motion: KdeMotion,
 ) -> SegmentedControlWidget {
     let track = RuleBuilder::new(PartStyle::default())
         .base([
@@ -12185,7 +12255,7 @@ fn breadcrumb(
     typography: &Typography,
     layout: &LayoutMetrics,
     bold_face: &Face,
-    motion: Motion,
+    motion: KdeMotion,
 ) -> BreadcrumbWidget {
     let [min_width, min_height] = BREADCRUMB_MIN_SIZE;
     let container = RuleBuilder::new(PartStyle::default()).base([

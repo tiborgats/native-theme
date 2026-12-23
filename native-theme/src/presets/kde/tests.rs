@@ -4357,7 +4357,7 @@ fn a_text_field_s_focus_outline_wins_over_its_hover_outline() {
         None,
         (typography.body.line_height, None),
         None,
-        Motion::Scaled(1.0),
+        FULL_MOTION,
     );
     let stroke = |state| field.field(state).stroke;
     assert_eq!(
@@ -4418,7 +4418,7 @@ fn a_link_s_hover_pressed_and_disabled_colours_win_over_visited() {
 #[test]
 fn a_slider_handle_s_hover_outline_wins_over_its_focus_outline() {
     let (c, colors, ..) = distinct_decorations();
-    let slider = slider(&c, &colors, Motion::Scaled(1.0));
+    let slider = slider(&c, &colors, FULL_MOTION);
     let stroke = |state| outline_color(&slider.thumb(state).stroke);
     assert_eq!(stroke(WidgetState::FOCUSED), Some(DECORATION_FOCUS));
     for state in [WidgetState::HOVER, WidgetState::PRESSED] {
@@ -5200,6 +5200,100 @@ fn no_motion_or_an_animation_scale_of_0_removes_the_dialog_s_entrance() {
             "{motion:?} {scale:?}"
         );
         assert_eq!(theme.motion_tokens, fast(ms), "{motion:?}");
+    }
+}
+
+/// Full motion at the scale 1, Breeze's animations in their 100 ms.
+const FULL_MOTION: KdeMotion = KdeMotion {
+    motion: Motion::Scaled(1.0),
+    breeze_ms: 100,
+};
+
+/// The durations of a kde-breeze theme's animations under `overrides`: Breeze's own (`motion_tokens.fast`,
+/// a push button's and a tab's fade, and a check box's per-flag fade), then Kirigami's dialog,
+/// then the busy bar's period.
+fn durations(overrides: SystemOverrides) -> ([u32; 4], u32, Option<u32>) {
+    let theme = Theme::preset(Preset::KdeBreeze)
+        .with_system_overrides(overrides)
+        .resolve(&ThemeContext::light());
+    let transition = |style: PartStyle| style.transition.map_or(u32::MAX, |t| t.duration_ms);
+    let flag = |style: PartStyle| {
+        style
+            .fades
+            .as_deref()
+            .and_then(|fades| fades.first())
+            .map_or(u32::MAX, |fade| fade.transition.duration_ms)
+    };
+    (
+        [
+            theme.motion_tokens.fast.map_or(u32::MAX, |t| t.duration_ms),
+            transition(theme.button.body(ButtonQuery::new(WidgetState::NONE))),
+            transition(theme.tab.tab(WidgetState::NONE)),
+            flag(theme.checkbox.indicator(WidgetState::NONE)),
+        ],
+        theme
+            .dialog
+            .entrance_transition
+            .map_or(u32::MAX, |t| t.duration_ms),
+        theme.progress_bar.indeterminate_period_ms,
+    )
+}
+
+/// Probe Q5 (KQ-5.9 to KQ-5.11, measured on a tab's hover fade): Breeze's animations last
+/// `breezerc`'s `AnimationsDuration` where kdeglobals states no factor (the reader then gives it),
+/// and 100 ms times the factor where it does (the reader then does not); `AnimationsEnabled`
+/// false ends them at once. Kirigami's animations follow the factor alone, and the busy bar's
+/// period none of these (KQ-5.6, KQ-5.7).
+#[test]
+fn breeze_s_animations_follow_breezerc_and_the_factor() {
+    let with = |enabled, duration, scale| SystemOverrides {
+        kde_style_animations_enabled: enabled,
+        kde_style_animations_duration_ms: duration,
+        animation_scale: scale,
+        ..SystemOverrides::default()
+    };
+    for (overrides, breeze, kirigami) in [
+        (with(None, None, None), 100, 200),
+        (with(None, Some(400), None), 400, 200),
+        (with(None, Some(50), None), 50, 200),
+        (with(Some(true), Some(200), None), 200, 200),
+        (with(None, None, Some(0.5)), 50, 100),
+        (with(Some(false), None, None), 0, 200),
+        (with(Some(false), Some(400), None), 0, 200),
+        (with(Some(false), None, Some(0.5)), 0, 100),
+    ] {
+        let label = format!("{overrides:?}");
+        assert_eq!(
+            durations(overrides),
+            ([breeze; 4], kirigami, Some(PROGRESS_BUSY_PERIOD_MS)),
+            "{label}"
+        );
+    }
+}
+
+/// Probe Q5 (KQ-5.2, KQ-5.4, measured): a busy bar's stripes take `breezerc`'s
+/// `ProgressBarBusyStepDuration` for one period and stand still, a period of 0, where its
+/// `ProgressBarAnimated` is false; Breeze's animations keep their 100 ms.
+#[test]
+fn the_busy_bar_s_period_follows_breezerc() {
+    let with = |animated, step| SystemOverrides {
+        kde_progress_bar_animated: animated,
+        kde_progress_bar_busy_step_ms: step,
+        ..SystemOverrides::default()
+    };
+    for (overrides, period) in [
+        (with(None, Some(400)), 400),
+        (with(Some(true), Some(1600)), 1600),
+        (with(Some(true), None), PROGRESS_BUSY_PERIOD_MS),
+        (with(Some(false), None), 0),
+        (with(Some(false), Some(400)), 0),
+    ] {
+        let label = format!("{overrides:?}");
+        assert_eq!(
+            durations(overrides),
+            ([100; 4], 200, Some(period)),
+            "{label}"
+        );
     }
 }
 

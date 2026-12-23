@@ -121,6 +121,22 @@ pub struct SystemOverrides {
     pub cursor_size_px: Option<f32>,
     /// The animation speed factor (KDE `AnimationDurationFactor`).
     pub animation_scale: Option<f32>, // KDE AnimationDurationFactor
+    /// KDE `breezerc` `[Style] AnimationsEnabled`, as written; `None` where
+    /// absent. `false` ends Breeze's animations of its Qt Widgets controls
+    /// at once.
+    pub kde_style_animations_enabled: Option<bool>,
+    /// KDE `breezerc` `[Style] AnimationsDuration`, in milliseconds, the
+    /// duration of Breeze's animations of its Qt Widgets controls; `None`
+    /// where absent, and where kdeglobals holds `[KDE]
+    /// AnimationDurationFactor`, which then sets them alone.
+    pub kde_style_animations_duration_ms: Option<u32>,
+    /// KDE `breezerc` `[Style] ProgressBarAnimated`, as written; `None`
+    /// where absent. `false` stands a busy bar's stripes still.
+    pub kde_progress_bar_animated: Option<bool>,
+    /// KDE `breezerc` `[Style] ProgressBarBusyStepDuration`, in
+    /// milliseconds, the time a busy bar's stripes take to move one period;
+    /// `None` where absent.
+    pub kde_progress_bar_busy_step_ms: Option<u32>,
     /// How long the caret shows in a blink, in milliseconds.
     pub caret_blink_on_ms: Option<u32>,
     /// How long the caret hides in a blink, in milliseconds.
