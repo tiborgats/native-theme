@@ -23586,6 +23586,31 @@ fn element_rect(harness: &Harness<'_, App>, id: &str) -> Result<egui::Rect, Stri
 /// within a few points of it: a button's frame, whose edge a pen of another width than the
 /// scope's moves (`egui-0.37.0/src/containers/frame.rs`,
 /// `apply_stroke_and_expansion_without_layout_shift`).
+/// Whether the shape right after the frame at `rect` ([`frames_at`]) is a mesh of device pixels
+/// in `colour` at shares of its alpha: the frame's thin line as the install plugin lays it
+/// (`pixels::thin_strokes`).
+fn thin_line_after(harness: &Harness<'_, App>, rect: egui::Rect, colour: egui::Color32) -> bool {
+    let shapes = &harness.output().shapes;
+    let at = shapes.iter().position(|clipped| {
+        matches!(&clipped.shape, egui::Shape::Rect(shape)
+            if rect.expand(4.0).contains_rect(shape.rect)
+                && shape.rect.contains_rect(rect.shrink(4.0))
+                && shape.stroke.color == egui::Color32::TRANSPARENT
+                && shape.stroke.width > 0.0)
+    });
+    let Some(egui::Shape::Mesh(mesh)) = at
+        .and_then(|at| shapes.get(at.saturating_add(1)))
+        .map(|clipped| &clipped.shape)
+    else {
+        return false;
+    };
+    !mesh.vertices.is_empty()
+        && mesh
+            .vertices
+            .iter()
+            .all(|v| (1..=u8::MAX).any(|c| colour.gamma_multiply(f32::from(c) / 255.0) == v.color))
+}
+
 fn frames_at(harness: &Harness<'_, App>, rect: egui::Rect) -> Vec<(egui::Color32, egui::Stroke)> {
     harness
         .output()
@@ -23777,11 +23802,25 @@ fn the_primary_buttons_unstated_focus_keeps_the_scopes_outline() -> Result<(), S
     harness.run_steps(4);
     let rect = element_rect(&harness, ID)?;
     let strokes: Vec<egui::Stroke> = frames_at(&harness, rect).iter().map(|f| f.1).collect();
-    assert_eq!(
-        strokes,
-        [pen(own, harness.ctx.pixels_per_point())],
-        "focused: the scope's own resting entry"
-    );
+    let ppp = harness.ctx.pixels_per_point();
+    if f64::from(own.width) * native_theme_egui::pixels::device_scale(ppp) < 1.0 {
+        // a thin line is laid after its frame as the thin drawer's passes, in its colour
+        assert_eq!(
+            strokes,
+            [egui::Stroke::new(own.width, egui::Color32::TRANSPARENT)],
+            "focused: the frame's own line laid on its own"
+        );
+        assert!(
+            thin_line_after(&harness, rect, own.color),
+            "focused: the scope's own resting entry, laid as Qt's thin pen"
+        );
+    } else {
+        assert_eq!(
+            strokes,
+            [pen(own, ppp)],
+            "focused: the scope's own resting entry"
+        );
+    }
     Ok(())
 }
 

@@ -366,16 +366,43 @@ fn below_scale_1_a_line_stated_a_device_pixel_wide_is_one_row() -> TestResult {
 
 /// The route of [`below_scale_1_a_line_stated_a_device_pixel_wide_is_one_row`] through the
 /// connector: with an atlas installed, a line egui draws stated w = 1 point, thinner than a
-/// device pixel at 0.75, is one device row at the alpha w × s, a `Separator`'s and a rectangle's
-/// line inside it alike (rule PEN: #404040, black at 0.75 over white); at scale 1, where the
-/// line is a device pixel wide, it is drawn as stated.
+/// device pixel at 0.75, is a `Separator`'s one device row at Qt's whole pass (rule PEN:
+/// #404040, black at ⌊255 × 192 / 256⌋ = 191 over white), and a rectangle's, which Qt draws
+/// antialiased, its thin drawer's passes on the line's centre 12.5 points down, over two device
+/// rows (the ruling on G1's pen, 2.3: black at each row's coverage, as the core
+/// lays it, over white); at scale 1, where the line is a device pixel wide, it is drawn as
+/// stated.
 #[test]
 fn with_an_atlas_a_line_thinner_than_a_device_pixel_is_one_row() -> TestResult {
+    use native_theme_egui::native_theme::{self as nt, DevicePixels, QtBoxPath};
     let theme = NtTheme::preset(Preset::KdeBreeze);
     let ink = egui::Color32::BLACK;
+    let everywhere = DevicePixels::new(-100, -100, 1000, 1000);
+    let pen = nt::qt_thin_pen_box(
+        [0.5, 12.5, 39.0, 7.0],
+        [[0.0; 2]; 4],
+        QtBoxPath::TopClockwise,
+        0.75,
+        [0.0; 2],
+        1.0,
+        everywhere,
+        everywhere,
+    )
+    .ok_or("the core's passes")?;
+    // the column the test reads, 20.5 points in: device column 15, its top side's rows
+    let rows: Vec<String> = (0..12)
+        .map(|y| pen.coverage(15, y))
+        .filter(|&c| c > 0)
+        .map(|c| {
+            let v = u8::MAX.saturating_sub(c);
+            format!("#{v:02x}{v:02x}{v:02x}")
+        })
+        .collect();
+    assert_eq!(rows.len(), 2, "the top side over two rows: {rows:?}");
+    let rows: Vec<&str> = rows.iter().map(String::as_str).collect();
     for (framed, scale, want) in [
         (false, 0.75, &["#404040"][..]),
-        (true, 0.75, &["#404040"][..]),
+        (true, 0.75, &rows[..]),
         (false, 1.0, &["#000000"][..]),
         (true, 1.0, &["#000000"][..]),
     ] {

@@ -1269,8 +1269,9 @@ impl egui::plugin::Plugin for NativeThemePlugin {
     /// A finite limit the application wrote during the pass stays. So is the click distance
     /// (K544), where it is still the one `input_hook` set: a distance the application wrote
     /// during the pass stays. Then, while an atlas is installed, every stroke of the pass's shapes
-    /// thinner than a device pixel becomes one device pixel at its share of the alpha, as KDE
-    /// draws a thin pen (rule PEN, [`crate::pixels::thin_strokes`]).
+    /// thinner than a device pixel is laid as KDE draws a thin pen: a straight line one device
+    /// pixel at its share of the alpha (rule PEN), a rectangle's, a circle's and a path's line
+    /// as Qt's thin drawer's passes in the viewport ([`crate::pixels::thin_strokes`]).
     fn output_hook(&mut self, ctx: &Context, output: &mut egui::FullOutput) {
         if let Some(own) = self.click_limit.take() {
             ctx.options_mut(|o| {
@@ -1294,7 +1295,11 @@ impl egui::plugin::Plugin for NativeThemePlugin {
             crate::shadow::carrier::draw_carried(ctx, &atlas, focused, output);
         }
         if ThemeAtlas::from_ctx(ctx).is_some() {
-            crate::pixels::thin_strokes(&mut output.shapes, output.pixels_per_point);
+            crate::pixels::thin_strokes(
+                &mut output.shapes,
+                output.pixels_per_point,
+                ctx.viewport_rect(),
+            );
         }
         self.passes.pop();
         if let (Some(&(_, max_texture_side, pixels_per_point, focused)), Some(atlas)) =

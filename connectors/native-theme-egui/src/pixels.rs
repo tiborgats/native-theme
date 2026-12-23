@@ -211,19 +211,15 @@ pub fn qt_current_tab(
     colours: QtTabColours,
     pixels_per_point: f32,
 ) -> Option<egui::Shape> {
-    use native_theme::{DevicePixels, QtFillRule, QtPenJoin, QtPenLaid};
+    use native_theme::{QtFillRule, QtPenJoin, QtPenLaid};
     if colours.bar.a() != u8::MAX {
         return None;
     }
     let s = device_scale(pixels_per_point);
     let line = f64::from(width);
     let path = current_tab_path(tab, (width, radius), s)?;
-    let pixels = |b: DeviceBox| {
-        let last = |past: f64| (past as i64).saturating_sub(1);
-        DevicePixels::new(b.x.0 as i64, b.y.0 as i64, last(b.x.1), last(b.y.1))
-    };
-    let clip = pixels(DeviceBox::of_widget(bar, pixels_per_point)?);
-    let device = pixels(DeviceBox::of_widget(window, pixels_per_point)?);
+    let clip = device_pixels(DeviceBox::of_widget(bar, pixels_per_point)?);
+    let device = device_pixels(DeviceBox::of_widget(window, pixels_per_point)?);
     let laid =
         native_theme::qt_pen_path(&path, s, [0.0; 2], line, QtPenJoin::default(), device, clip)?;
     let QtPenLaid::Thin(pen) = laid else {
@@ -326,33 +322,11 @@ pub fn rounded_box(
     inset: f32,
     tolerance: f32,
 ) -> Option<Vec<egui::Pos2>> {
-    use native_theme::{QtBoxPath, QtPath, QtPathElement};
-    let i = f64::from(inset);
-    let (w, h) = (
-        f64::from(rect.width()) - 2.0 * i,
-        f64::from(rect.height()) - 2.0 * i,
-    );
-    if !(i >= 0.0 && w > 0.0 && h > 0.0 && tolerance.is_finite() && tolerance > 0.0) {
+    use native_theme::QtPathElement;
+    if !(inset >= 0.0 && tolerance.is_finite() && tolerance > 0.0) {
         return None;
     }
-    let pill = 0.5 * f64::from(rect.width().min(rect.height()));
-    let mut cut = [[0.0; 2]; 4];
-    // Qt's order: top-left, top-right, bottom-right, bottom-left
-    let order = [radii.nw, radii.ne, radii.se, radii.sw];
-    for (corner, radius) in cut.iter_mut().zip(order) {
-        if !(radius.is_finite() && radius >= 0.0) {
-            return None;
-        }
-        let outline = if radius >= PILL {
-            pill
-        } else {
-            f64::from(radius)
-        };
-        let r = (outline - i).max(0.0);
-        *corner = [r.min(w / 2.0), r.min(h / 2.0)];
-    }
-    let corner = [f64::from(rect.left()) + i, f64::from(rect.top()) + i, w, h];
-    let path = QtPath::rounded_box(corner, cut, QtBoxPath::TopClockwise)?;
+    let path = box_path(rect, radii, inset)?;
     let point = |[x, y]: [f64; 2]| egui::pos2(x as f32, y as f32);
     let mut points: Vec<egui::Pos2> = Vec::new();
     for element in path.elements() {
@@ -379,6 +353,44 @@ pub fn rounded_box(
     (points.len() > 2).then_some(points)
 }
 
+/// The path of [`rounded_box`] in logical pixels, unflattened: `inset` inside `rect` (outside
+/// it where below 0), each corner of `radii` less `inset` and cut to half the path's side on
+/// each axis alone. `None` where a value is not finite, a radius is below 0, or the path has no
+/// width or height.
+fn box_path(
+    rect: Rect,
+    radii: egui::epaint::CornerRadiusF32,
+    inset: f32,
+) -> Option<native_theme::QtPath> {
+    use native_theme::{QtBoxPath, QtPath};
+    let i = f64::from(inset);
+    let (w, h) = (
+        f64::from(rect.width()) - 2.0 * i,
+        f64::from(rect.height()) - 2.0 * i,
+    );
+    if !(i.is_finite() && w > 0.0 && h > 0.0) {
+        return None;
+    }
+    let pill = 0.5 * f64::from(rect.width().min(rect.height()));
+    let mut cut = [[0.0; 2]; 4];
+    // Qt's order: top-left, top-right, bottom-right, bottom-left
+    let order = [radii.nw, radii.ne, radii.se, radii.sw];
+    for (corner, radius) in cut.iter_mut().zip(order) {
+        if !(radius.is_finite() && radius >= 0.0) {
+            return None;
+        }
+        let outline = if radius >= PILL {
+            pill
+        } else {
+            f64::from(radius)
+        };
+        let r = (outline - i).max(0.0);
+        *corner = [r.min(w / 2.0), r.min(h / 2.0)];
+    }
+    let corner = [f64::from(rect.left()) + i, f64::from(rect.top()) + i, w, h];
+    QtPath::rounded_box(corner, cut, QtBoxPath::TopClockwise)
+}
+
 /// Every stroke of `shapes` thinner than a device pixel at `pixels_per_point` made one device
 /// pixel wide at Qt's whole pass of its alpha ([`ThinPen::share`]; rule PEN: Qt draws a pen of at most a
 /// device pixel as a thin line, a pen 1.001 wide below scale 1 too, kde-more.md K394 to K417).
@@ -392,19 +404,60 @@ pub fn rounded_box(
 /// colour is a function keeps the function, its colour at the share; a stroke that draws nothing
 /// (`Stroke::is_empty`) keeps its width, the one its widget is laid out by. A galley's own underlines
 /// and strike-throughs, inside its shared `Galley`, are drawn as they are.
-pub(crate) fn thin_strokes(shapes: &mut [egui::epaint::ClippedShape], pixels_per_point: f32) {
-    for clipped in shapes {
-        thin_shape(&mut clipped.shape, pixels_per_point);
+///
+/// A rectangle's line, a circle's and a solid line along a path, which Qt draws antialiased,
+/// are laid instead as Qt's thin line drawer lays them ([`qt_line`]): its passes on the line's
+/// logical path in `window` (in points from its origin), each device pixel the line's colour at
+/// the passes' coverage folded, over a ground the plugin does not know
+/// (`native_theme::QtThinPen::coverage`), cut to the shape's clip. A line segment, which Qt
+/// draws aliased (K416), stays one device pixel at the whole pass.
+pub(crate) fn thin_strokes(
+    shapes: &mut Vec<egui::epaint::ClippedShape>,
+    pixels_per_point: f32,
+    window: Rect,
+) {
+    let mut laid = Vec::with_capacity(shapes.len());
+    for mut clipped in shapes.drain(..) {
+        let on = Surface {
+            pixels_per_point,
+            window,
+            clip: clipped.clip_rect,
+        };
+        // a line laid on its own goes right after its shape, the shape kept where it was
+        let line = qt_line(&clipped.shape, &on);
+        if line.is_some() {
+            hide_line(&mut clipped.shape);
+        } else {
+            thin_shape(&mut clipped.shape, &on);
+        }
+        let after = line.map(|shape| egui::epaint::ClippedShape { shape, ..clipped });
+        laid.push(clipped);
+        laid.extend(after);
     }
+    *shapes = laid;
+}
+
+/// Where [`thin_strokes`] lays a shape: the pass's scale, the window and the shape's clip, in
+/// points.
+struct Surface {
+    pixels_per_point: f32,
+    window: Rect,
+    clip: Rect,
 }
 
 /// [`thin_strokes`] of one shape, the shapes it holds included.
-fn thin_shape(shape: &mut egui::Shape, pixels_per_point: f32) {
-    let ppp = pixels_per_point;
+fn thin_shape(shape: &mut egui::Shape, on: &Surface) {
+    if let Some(line) = qt_line(shape, on) {
+        let mut kept = std::mem::replace(shape, egui::Shape::Noop);
+        hide_line(&mut kept);
+        *shape = egui::Shape::Vec(vec![kept, line]);
+        return;
+    }
+    let ppp = on.pixels_per_point;
     match shape {
         egui::Shape::Vec(shapes) => {
             for shape in shapes {
-                thin_shape(shape, ppp);
+                thin_shape(shape, on);
             }
         }
         egui::Shape::Circle(circle) => thin_stroke(&mut circle.stroke, ppp),
@@ -420,6 +473,134 @@ fn thin_shape(shape: &mut egui::Shape, pixels_per_point: f32) {
         | egui::Shape::Mesh(_)
         | egui::Shape::Callback(_)
         | egui::Shape::Clear(_) => {}
+    }
+}
+
+/// A thin line of `shape` as Qt's thin line drawer lays it, one mesh of device pixels
+/// ([`thin_strokes`]): a rectangle's line on its centre line (half the width inside the
+/// rectangle, on its edge or half the width outside it, by its stroke kind), its corners per
+/// axis as Qt cuts them ([`box_path`]); a circle's half the width outside its radius, where
+/// epaint lays it; a solid line in the middle of a path's points, closed where the path is.
+/// `None` for every other shape, a line not thinner than a device pixel at the scale or empty,
+/// a rotated or blurred rectangle, a path's line whose colour is a function or which lies off
+/// its middle, a clip outside the window, and where the core lays nothing.
+fn qt_line(shape: &egui::Shape, on: &Surface) -> Option<egui::Shape> {
+    use native_theme::QtPath;
+    let (path, stroke) = match shape {
+        egui::Shape::Rect(rect) => {
+            if rect.blur_width != 0.0 || rect.angle != 0.0 || rect.stroke.is_empty() {
+                return None;
+            }
+            let half = 0.5 * rect.stroke.width;
+            let inset = match rect.stroke_kind {
+                egui::StrokeKind::Inside => half,
+                egui::StrokeKind::Middle => 0.0,
+                egui::StrokeKind::Outside => -half,
+            };
+            (
+                box_path(rect.rect, rect.corner_radius.into(), inset)?,
+                rect.stroke,
+            )
+        }
+        egui::Shape::Circle(circle) => {
+            if circle.stroke.is_empty() {
+                return None;
+            }
+            let r = f64::from(circle.radius) + 0.5 * f64::from(circle.stroke.width);
+            let [x, y] = [f64::from(circle.center.x), f64::from(circle.center.y)];
+            (
+                QtPath::ellipse([x - r, y - r, 2.0 * r, 2.0 * r])?,
+                circle.stroke,
+            )
+        }
+        egui::Shape::Path(laid) => {
+            let egui::epaint::ColorMode::Solid(color) = laid.stroke.color else {
+                return None;
+            };
+            if laid.stroke.is_empty() || laid.stroke.kind != egui::StrokeKind::Middle {
+                return None;
+            }
+            let point = |p: &egui::Pos2| [f64::from(p.x), f64::from(p.y)];
+            let (first, rest) = laid.points.split_first()?;
+            let mut path = QtPath::new();
+            path.move_to(point(first));
+            for at in rest {
+                path.line_to(point(at));
+            }
+            if laid.closed {
+                path.line_to(point(first));
+            }
+            (path, egui::Stroke::new(laid.stroke.width, color))
+        }
+        _ => return None,
+    };
+    qt_thin_mesh(&path, stroke, on)
+}
+
+/// The thin pen `stroke` along `path` (logical pixels from the window's origin) laid as one mesh
+/// of device pixels, each the stroke's colour at the coverage the drawer's passes fold to there
+/// (`native_theme::QtThinPen::coverage`); `None` where the stroke is not thinner than a device
+/// pixel at the scale, the clip lies outside the window or the core lays nothing.
+fn qt_thin_mesh(
+    path: &native_theme::QtPath,
+    stroke: egui::Stroke,
+    on: &Surface,
+) -> Option<egui::Shape> {
+    let ppp = on.pixels_per_point;
+    let product = stroke.width * ppp;
+    if !(product > 0.0 && product < 1.0) {
+        return None;
+    }
+    let s = device_scale(ppp);
+    let device = device_pixels(DeviceBox::of_widget(on.window, ppp)?);
+    let visible = on.clip.intersect(on.window);
+    if !visible.is_positive() {
+        return None;
+    }
+    let clip = device_pixels(DeviceBox::of_widget(visible, ppp)?);
+    let pen = native_theme::qt_thin_pen_path(
+        path,
+        s,
+        [0.0; 2],
+        f64::from(stroke.width),
+        native_theme::QtPenCap::Square,
+        device,
+        clip,
+    )?;
+    let at = |v: i64| (v as f64 / s) as f32;
+    let mut mesh = egui::Mesh::default();
+    for (x, y, _) in pen.pixels() {
+        let coverage = pen.coverage(x, y);
+        if coverage == 0 {
+            continue;
+        }
+        let rect = Rect::from_min_max(
+            egui::pos2(at(x), at(y)),
+            egui::pos2(at(x.saturating_add(1)), at(y.saturating_add(1))),
+        );
+        let share = f32::from(coverage) / f32::from(u8::MAX);
+        mesh.add_colored_rect(rect, stroke.color.gamma_multiply(share));
+    }
+    Some(egui::Shape::mesh(mesh))
+}
+
+/// A box of device pixels as the core's inclusive pixels: its first column and row and its
+/// last.
+fn device_pixels(b: DeviceBox) -> native_theme::DevicePixels {
+    let last = |past: f64| (past as i64).saturating_sub(1);
+    native_theme::DevicePixels::new(b.x.0 as i64, b.y.0 as i64, last(b.x.1), last(b.y.1))
+}
+
+/// The line of a shape [`qt_line`] lays made transparent, its width kept: epaint then lays the
+/// fill where it did, which it places by the line's width.
+fn hide_line(shape: &mut egui::Shape) {
+    match shape {
+        egui::Shape::Rect(rect) => rect.stroke.color = egui::Color32::TRANSPARENT,
+        egui::Shape::Circle(circle) => circle.stroke.color = egui::Color32::TRANSPARENT,
+        egui::Shape::Path(path) => {
+            path.stroke.color = egui::epaint::ColorMode::Solid(egui::Color32::TRANSPARENT);
+        }
+        _ => {}
     }
 }
 
@@ -685,7 +866,8 @@ mod tests {
     /// share of the alpha; one a device pixel wide or more, and one that draws nothing, stay as
     /// they are; a path's colour function gives its colour at the share.
     #[test]
-    fn a_stroke_thinner_than_a_device_pixel_is_one_device_pixel_at_its_share() {
+    fn a_stroke_thinner_than_a_device_pixel_is_one_device_pixel_at_its_share() -> Result<(), String>
+    {
         let black = egui::Color32::BLACK;
         let rect = Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(10.0, 10.0));
         let line =
@@ -710,16 +892,15 @@ mod tests {
             transform_after_tessellation: Default::default(),
         })
         .collect();
-        thin_strokes(&mut shapes, 0.75);
-        // Qt's whole passes at 0.75: ⌊255 × 192 / 256⌋ = 191 for a pen of 1, ⌊255 × 96 / 256⌋ =
-        // 95 for one of 0.5
+        thin_strokes(&mut shapes, 0.75, rect);
+        // Qt's whole pass at 0.75: ⌊255 × 192 / 256⌋ = 191 for a pen of 1
         let quarter = black.gamma_multiply(191.0 / 255.0);
         let segment = |shape: &egui::Shape| match shape {
             egui::Shape::LineSegment { stroke, .. } => Some(*stroke),
             _ => None,
         };
-        let [nested, wide, empty, boxed, path] = &shapes[..] else {
-            panic!("five shapes");
+        let [nested, wide, empty, boxed, boxed_line, path] = &shapes[..] else {
+            return Err("six shapes: the rectangle's line after it".into());
         };
         let egui::Shape::Vec(nested) = &nested.shape else {
             panic!("a nested shape");
@@ -733,12 +914,14 @@ mod tests {
             segment(&empty.shape),
             Some(egui::Stroke::new(1.0, egui::Color32::TRANSPARENT))
         );
-        let egui::Shape::Rect(boxed) = &boxed.shape else {
-            panic!("a rectangle");
+        let (egui::Shape::Rect(boxed), egui::Shape::Mesh(_)) = (&boxed.shape, &boxed_line.shape)
+        else {
+            return Err("a rectangle and its line's mesh".into());
         };
+        assert_eq!(boxed_line.clip_rect, rect);
         assert_eq!(
             boxed.stroke,
-            egui::Stroke::new(1.0 / 0.75, black.gamma_multiply(95.0 / 255.0))
+            egui::Stroke::new(0.5, egui::Color32::TRANSPARENT)
         );
         let egui::Shape::Path(path) = &path.shape else {
             panic!("a path");
@@ -748,6 +931,77 @@ mod tests {
             panic!("a colour function");
         };
         assert_eq!(color(rect, rect.min), quarter);
+        Ok(())
+    }
+
+    /// A rectangle's thin line, an antialiased frame's in Qt, is the thin line drawer's passes
+    /// on its centre line (the ruling on G1's pen, 2.3): at 0.8 a frame 1 wide inside the
+    /// window's left edge lays its left side over two device columns, column 0 at
+    /// ⌊204 × 228 / 256⌋ = 181 of the pass as at K162's left edge, and every pixel is the line's
+    /// colour at the coverage the core folds there, cut to the clip.
+    #[test]
+    fn a_frame_s_thin_line_is_qt_s_passes_over_two_pixels() -> Result<(), String> {
+        let white = egui::Color32::WHITE;
+        let window = Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(40.0, 30.0));
+        let frame = Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(20.0, 10.0));
+        let clip = Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(30.0, 5.0));
+        let mut shapes = vec![egui::epaint::ClippedShape {
+            clip_rect: clip,
+            shape: egui::Shape::rect_stroke(frame, 0.0, (1.0, white), egui::StrokeKind::Inside),
+            transform_after_tessellation: Default::default(),
+        }];
+        thin_strokes(&mut shapes, 0.8, window);
+        let [_, line] = &shapes[..] else {
+            return Err("a rectangle and its line".into());
+        };
+        let egui::Shape::Mesh(mesh) = &line.shape else {
+            return Err("the line's mesh".into());
+        };
+        let device = device_pixels(DeviceBox::of_widget(window, 0.8).ok_or("window")?);
+        let cut = device_pixels(DeviceBox::of_widget(clip, 0.8).ok_or("clip")?);
+        let pen = native_theme::qt_thin_pen_box(
+            [0.5, 0.5, 19.0, 9.0],
+            [[0.0; 2]; 4],
+            native_theme::QtBoxPath::TopClockwise,
+            device_scale(0.8),
+            [0.0; 2],
+            1.0,
+            device,
+            cut,
+        )
+        .ok_or("the core's passes")?;
+        let want: Vec<(i64, i64, u8)> = pen
+            .pixels()
+            .map(|(x, y, _)| (x, y, pen.coverage(x, y)))
+            .filter(|&(_, _, c)| c > 0)
+            .collect();
+        let alpha = |x: i64, y: i64| want.iter().find(|p| (p.0, p.1) == (x, y)).map(|p| p.2);
+        assert_eq!(alpha(0, 2), Some(181), "column 0 at K162's pass");
+        // the right side, 19.5 in, over columns 15 and 16: f and 255 − f of the whole pass,
+        // ⌊255 × 204 / 256⌋ = 203
+        let right = (alpha(15, 2), alpha(16, 2));
+        assert!(
+            matches!(right, (Some(a), Some(b)) if u16::from(a) + u16::from(b) == 203),
+            "the right side over two columns: {right:?}"
+        );
+        assert!(want.iter().all(|p| p.1 <= cut.bottom), "cut to the clip");
+        // each pixel one quad of four vertices, the line's colour at its coverage
+        let got: Vec<(i64, i64, u8)> = mesh
+            .vertices
+            .chunks(4)
+            .filter_map(|quad| {
+                let min = quad.first()?.pos;
+                let x = (f64::from(min.x) * device_scale(0.8)).round() as i64;
+                let y = (f64::from(min.y) * device_scale(0.8)).round() as i64;
+                Some((x, y, quad.first()?.color.a()))
+            })
+            .collect();
+        let shares: Vec<(i64, i64, u8)> = want
+            .iter()
+            .map(|&(x, y, c)| (x, y, white.gamma_multiply(f32::from(c) / 255.0).a()))
+            .collect();
+        assert_eq!(got, shares);
+        Ok(())
     }
 
     /// The scroll bar thumb's path (probe FP2, H4 (a)): 0.5005 inside the 8 px handle, 6.999
