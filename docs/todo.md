@@ -2497,18 +2497,7 @@ Rows of `docs/todo_v0.8.3_correct-values-facts/kde-more.md` whose verdict says "
 named `(KDE Kn)` after its class, as `docs/value-findings.toml` names a value row. The decision stands in the
 work folder's reviews/design-batch-triage.md or reviews/design-probes-p1p8.md at the section and item named;
 the row holds the figures. The connectors' parts of the same rows stand under their crates (*Toolkit
-Connectors*).
-
-- [ ] [measure 0.8.3] (KDE K334) Kirigami's level-2 heading, `typography.headline` under kde-breeze with
-      a system font: the preset lays it at 1.2 times the body unrounded, where the level-1 heading's eight
-      measured heights (K334 (4), K255) hold only at the nearest half point of 1.35 times the body
-      (`presets/kde.rs` `title1_size`, a fit, not read from Kirigami). Whether level 2 is laid at the half
-      point too was not measured. Run: a level-2 `Heading` at a 9 pt body (10.8 pt: 14 px unrounded, 15 at
-      the half point) and at 12 pt (14.4 pt: 19 px, 19 at the half point, a control), its height and its
-      font's `pixelSize` read from the item; the level-1 heading's `pixelSize` at 8 and 12 pt beside it,
-      which tells the fit from its cause. Lane: core; checked: K334 (4), the test
-      `the_dialog_s_title_is_as_high_as_kirigami_s`.
-
+Connectors*). None is open (2026-12-23).
 
 ## Toolkit Connectors
 

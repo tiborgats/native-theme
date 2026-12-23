@@ -3383,6 +3383,22 @@ and many have since drifted, as the archive's [README](README.md) warns.
       `the_dialog_s_title_is_as_high_as_kirigami_s`, `typography.title1` and `dialog.title`). The level-2 heading
       (`typography.headline`) keeps 1.2 times the body unrounded: none was measured; the entry
       `[measure 0.8.3] (KDE K334)` asks for it.
+- [x] [measure 0.8.3] (KDE K334) Kirigami's level-2 heading, `typography.headline` under kde-breeze with
+      a system font: the preset lays it at 1.2 times the body unrounded, where the level-1 heading's eight
+      measured heights (K334 (4), K255) hold only at the nearest half point of 1.35 times the body
+      (`presets/kde.rs` `title1_size`, a fit, not read from Kirigami). Whether level 2 is laid at the half
+      point too was not measured. Run: a level-2 `Heading` at a 9 pt body (10.8 pt: 14 px unrounded, 15 at
+      the half point) and at 12 pt (14.4 pt: 19 px, 19 at the half point, a control), its height and its
+      font's `pixelSize` read from the item; the level-1 heading's `pixelSize` at 8 and 12 pt beside it,
+      which tells the fit from its cause. Lane: core; checked: K334 (4), the test
+      `the_dialog_s_title_is_as_high_as_kirigami_s`.
+  *Closed 2026-12-23, fixed (9e663a346; probe Q2, KQ-2.1, KQ-2.2):* the item's font holds f × body
+      unrounded (1.35, 1.2), and its text is laid at px = r(4/3 × r(2 f b) / 2), the nearest half point, for
+      both levels (16 of 16 readings at bodies of 7 to 14 pt; unrounded 10, whole point 14). `heading_size`
+      lays the title and the headline so, the half point now measured, no longer a fit; the test checks both
+      levels' pixel sizes (level 1 13, 15, 16, 18, 20, 21, 24, 25; level 2 11, 13, 15, 16, 17, 19, 21, 23)
+      and heights (level 2 15, 18, 21, 22, 24, 26, 29, 32), level 2 at 9 pt 15 px where 1.2 unrounded gave
+      14.
 
 ## Limits and showcase exceptions (sorted 2026-12-13)
 
