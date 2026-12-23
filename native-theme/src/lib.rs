@@ -334,7 +334,8 @@ pub use qt_pen::{
     qt_thin_pen_box, qt_thin_pen_line, qt_thin_pen_path,
 };
 pub use qt_rect::{
-    DevicePixels, QtAliasedRect, QtFillEdges, QtPen, qt_aliased_rect, qt_fill_rect, qt_wide_line,
+    DevicePixels, QtAliasedRect, QtFillEdges, QtPen, QtRectCall, qt_aliased_rect, qt_fill_rect,
+    qt_wide_line,
 };
 pub use query::{
     ButtonKind, ButtonQuery, ButtonShape, ButtonVariant, Contrast, ControlSize, Direction,

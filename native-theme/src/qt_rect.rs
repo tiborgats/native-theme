@@ -157,31 +157,63 @@ pub fn qt_aliased_rect(
     })
 }
 
-/// The coverage Qt 6.12.1's raster engine lays for the brush of `drawRect(QRectF(x, y, w, h))`
-/// (`rect` `[x, y, w, h]`, logical pixels) under `QTransform(scale, 0, 0, scale, offset[0],
+/// The `QPainter` call that lays a rectangle's brush ([`qt_fill_rect`]): antialiased, they all
+/// lay the same coverage; aliased, they do not (the path fill description's third part,
+/// section 5). Aliased, each lays whole pixels at 255.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum QtRectCall {
+    /// `drawRect` and `drawRects` of a `QRectF`, and `drawRoundedRect` with a radius of 0 or
+    /// less: aliased, the rectangle route's aliased branch (the second part's 1.4), the pixels
+    /// whose middles lie between its recomputed edges, as [`qt_aliased_rect`]'s fill (5.3).
+    DrawRect,
+    /// `drawRect` and `drawRects` of an integer `QRect` (`rect` whole numbers): aliased, at
+    /// scale 1 the rectangle moved by the offset truncated toward zero, its size as given; at
+    /// another scale [`QtRectCall::FillRect`]'s rule (5.2).
+    DrawIntegerRect,
+    /// `fillRect` of a `QRectF` or a `QRect`, with a brush or a colour: aliased, at scale 1 the
+    /// edges `x + dx` and `(x + dx) + w` each rounded half away from zero; at another scale the
+    /// near corner mapped and the far edge recomputed from the mapped width, `tl + (br − tl)`,
+    /// both rounded so (5.1). Where an edge falls on a pixel's middle this differs from
+    /// [`QtRectCall::DrawRect`].
+    FillRect,
+}
+
+/// The coverage Qt 6.12.1's raster engine lays for the brush of the rectangle `rect` (`[x, y,
+/// w, h]`, logical pixels) drawn by `call` under `QTransform(scale, 0, 0, scale, offset[0],
 /// offset[1])` on a 32-bit image, antialiased or not, cut to the clip's box `clip` (device
 /// pixels): Qt's route for `drawRect` and `drawRects` (real or integer), `fillRect` with a
 /// brush or a colour, and `drawRoundedRect` with a radius of 0 or less (the path fill
 /// description's second part, 1.1 to 1.4), not for a rectangle held in a `QPainterPath`
-/// ([`crate::qt_fill_path`]). The rectangle is drawn as one line through its middle, as wide
-/// as the rectangle is high, turned upright; antialiased, each column's covered width and each
-/// row's covered height in 1/65536 of a pixel give a pixel's coverage ⌊⌊height × width × 255 /
-/// 65536⌋ / 65536⌋ (a pixel half covered each way is 63, where a path's fill gives 64); aliased,
-/// the pixels whose middles lie inside at 255, as [`qt_aliased_rect`]'s fill. The colour is the
-/// caller's, one pass at this coverage: for `fillRect` with a colour too its 16 bits a channel
-/// at the painter's opacity ([`crate::qt_raster_source8`]).
+/// ([`crate::qt_fill_path`]). Antialiased, the rectangle is drawn as one line through its
+/// middle, as wide as the rectangle is high, turned upright; each column's covered width and
+/// each row's covered height in 1/65536 of a pixel give a pixel's coverage ⌊⌊height × width ×
+/// 255 / 65536⌋ / 65536⌋ (a pixel half covered each way is 63, where a path's fill gives 64).
+/// Aliased, whole pixels at 255, as `call` says ([`QtRectCall`]). The colour is the caller's,
+/// one pass at this coverage: for `fillRect` with a colour too its 16 bits a channel at the
+/// painter's opacity ([`crate::qt_raster_source8`]).
 ///
 /// `clip` is the device's pixels cut to the bounding box of Qt's clip; pixels outside a clip
 /// of several rectangles or of a path are the caller's to leave out or to scale
 /// ([`crate::qt_clip_coverage`]). A rectangle less than 1/64 of a device pixel wide or high
-/// lays nothing.
+/// lays nothing, except aliased by [`QtRectCall::FillRect`] and
+/// [`QtRectCall::DrawIntegerRect`], whose rounded edges decide; a negative size runs the other
+/// way, the edges taken from the smaller to the larger.
+///
+/// The aliased calls are checked on the third part's section V (190 calls, every one exact) and
+/// on Qt's drawings with half-pixel edges, clips and negative sizes (section F of
+/// `tests/vectors/qt_lines_rects.txt`).
 ///
 /// `None` for what the description does not cover: a value that is not finite, a scale not
-/// above 0, a clip with a negative corner, an edge beyond 2^47 / 65536 pixels, and a coverage
-/// of more pixels than a path's fill may hold.
+/// above 0, a clip with a negative corner, an edge beyond 2^47 / 65536 pixels, a coverage of
+/// more pixels than a path's fill may hold; aliased by [`QtRectCall::FillRect`] or
+/// [`QtRectCall::DrawIntegerRect`], an edge whose rounding leaves Qt's 32-bit int (Qt's drawings
+/// then differ), and by [`QtRectCall::DrawIntegerRect`] values that are not whole numbers in an
+/// `i32`, or a negative size at scale 1 (how Qt makes it positive was not measured).
 #[must_use]
 pub fn qt_fill_rect(
     rect: [f64; 4],
+    call: QtRectCall,
     scale: f64,
     offset: [f64; 2],
     antialiased: bool,
@@ -192,6 +224,9 @@ pub fn qt_fill_rect(
     }
     if clip.left < 0 || clip.top < 0 {
         return None;
+    }
+    if !antialiased && call != QtRectCall::DrawRect {
+        return rounded_corners(rect, call, scale, offset, clip);
     }
     let [mut x, mut y, mut w, mut h] = rect;
     if w < 0.0 {
@@ -276,6 +311,11 @@ fn laid(edges: QtFillEdges, clip: DevicePixels, antialiased: bool) -> Option<QtP
     let Some(pixels) = fill_pixels(edges) else {
         return Some(QtPathCoverage::empty());
     };
+    solid(pixels)
+}
+
+/// Every pixel of `pixels` at 255.
+fn solid(pixels: DevicePixels) -> Option<QtPathCoverage> {
     let mut coverage = QtPathCoverage::zeroed(pixels)?;
     for y in pixels.top..=pixels.bottom {
         for x in pixels.left..=pixels.right {
@@ -283,6 +323,63 @@ fn laid(edges: QtFillEdges, clip: DevicePixels, antialiased: bool) -> Option<QtP
         }
     }
     Some(coverage)
+}
+
+/// The aliased brush of `fillRect` and of `drawRect` of a `QRect` (`call`), `rect` as the caller
+/// gives it (the path fill description's third part, 5.1 and 5.2): at scale 1, `fillRect`'s
+/// corner `x + dx` rounded half away from zero to Qt's int and its far edge `(x + dx) + w`
+/// likewise, `drawRect` of a `QRect` moved by the offset truncated toward zero; at another
+/// scale, the near corner mapped (F1) and the far edge recomputed from the mapped width,
+/// `tl + (br − tl)`, both rounded. The pixels run from the smaller edge up to, not including,
+/// the larger, cut to `clip`. `None` where a rounded edge leaves Qt's int, and for `drawRect` of
+/// a `QRect` whose values are not whole numbers in an `i32` or, at scale 1, whose size is
+/// negative (how Qt makes it positive was not measured).
+fn rounded_corners(
+    rect: [f64; 4],
+    call: QtRectCall,
+    scale: f64,
+    offset: [f64; 2],
+    clip: DevicePixels,
+) -> Option<QtPathCoverage> {
+    let [x, y, w, h] = rect;
+    let int = |v: f64| crate::qt_path::qround_int(v);
+    let integer = call == QtRectCall::DrawIntegerRect;
+    if integer && !rect.iter().all(|v| v.fract() == 0.0 && int(*v).is_some()) {
+        return None;
+    }
+    let edges = |u: f64, size: f64, d: f64| -> Option<(i64, i64)> {
+        if scale != 1.0 {
+            let near = map(scale, u, d);
+            let far = map(scale, u + size, d);
+            Some((int(near)?, int(near + (far - near))?))
+        } else if integer {
+            let moved = int(u)?.checked_add(int(d.trunc())?)?;
+            Some((moved, moved.checked_add(int(size)?)?))
+        } else {
+            let moved = u + d;
+            Some((int(moved)?, int(moved + size)?))
+        }
+    };
+    if integer && scale == 1.0 && (w < 0.0 || h < 0.0) {
+        return None;
+    }
+    let (left, right) = edges(x, w, offset[0])?;
+    let (top, bottom) = edges(y, h, offset[1])?;
+    if clip.is_empty() {
+        return Some(QtPathCoverage::empty());
+    }
+    let (far_x, far_y) = (clip.right.checked_add(1)?, clip.bottom.checked_add(1)?);
+    let within = |v: i64, low: i64, high: i64| v.max(low).min(high);
+    let pixels = DevicePixels::new(
+        within(left.min(right), clip.left, far_x),
+        within(top.min(bottom), clip.top, far_y),
+        within(left.max(right), clip.left, far_x).checked_sub(1)?,
+        within(top.max(bottom), clip.top, far_y).checked_sub(1)?,
+    );
+    if pixels.is_empty() {
+        return Some(QtPathCoverage::empty());
+    }
+    solid(pixels)
 }
 
 /// A logical coordinate `u` mapped to the device by `scale` and `offset` (F1).

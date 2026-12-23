@@ -1010,6 +1010,13 @@ fn qround(v: f64) -> Option<i64> {
     Some(rounded as i64)
 }
 
+/// A device coordinate rounded to Qt's 32-bit int as [`qround`] rounds it, as a clip rectangle's
+/// corners and aliased `fillRect`'s are; `None` outside the int, where Qt's drawings of such
+/// corners do not follow the rounding.
+pub(crate) fn qround_int(v: f64) -> Option<i64> {
+    i32::try_from(qround(v)?).ok().map(i64::from)
+}
+
 /// The fill of `elements`: [`qt_fill_path`].
 fn fill(
     elements: &[QtPathElement],
@@ -1776,3 +1783,6 @@ mod tests;
 
 #[cfg(test)]
 mod part_two_tests;
+
+#[cfg(test)]
+mod part_three_tests;

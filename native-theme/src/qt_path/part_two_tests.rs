@@ -7,8 +7,8 @@ use std::collections::BTreeMap;
 
 use super::*;
 use crate::{
-    Color, QtPenCap, QtPenLaid, QtThinPen, qt_fill_rect, qt_pen_path, qt_raster_composite,
-    qt_raster_source8, qt_thin_pen_line, qt_thin_pen_path, qt_wide_line,
+    Color, QtPenCap, QtPenLaid, QtRectCall, QtThinPen, qt_fill_rect, qt_pen_path,
+    qt_raster_composite, qt_raster_source8, qt_thin_pen_line, qt_thin_pen_path, qt_wide_line,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -117,6 +117,16 @@ fn same_pixels(
     }
 }
 
+/// The call a table names: `drawRect`, `fillRect` (with a brush), `fillRectBrush` or
+/// `fillRectColor`.
+fn call_of(text: &str) -> Result<QtRectCall, String> {
+    match text {
+        "drawRect" => Ok(QtRectCall::DrawRect),
+        "fillRect" | "fillRectBrush" | "fillRectColor" => Ok(QtRectCall::FillRect),
+        _ => Err(format!("no call: {text}")),
+    }
+}
+
 /// The listed coverages `x,y:c` separated by spaces.
 fn listed(text: &str) -> Result<BTreeMap<(i64, i64), u8>, Box<dyn std::error::Error>> {
     let mut want = BTreeMap::new();
@@ -152,12 +162,13 @@ fn the_rectangle_route_is_qt_s() -> TestResult {
     let clip = DevicePixels::new(0, 0, 255, 255);
     let none = BTreeMap::new();
     for f in rows("RR") {
-        let [head, _, s, dx, dy, rect] = f[..] else {
+        let [head, call, s, dx, dy, rect] = f[..] else {
             return Err(format!("not an RR row: {f:?}").into());
         };
         let case = head.trim_start_matches("RR ");
         let rect = <[f64; 4]>::try_from(numbers(rect)).map_err(|_| "a rectangle")?;
-        let got = qt_fill_rect(rect, s.parse()?, [dx.parse()?, dy.parse()?], true, clip)
+        let offset = [dx.parse()?, dy.parse()?];
+        let got = qt_fill_rect(rect, call_of(call)?, s.parse()?, offset, true, clip)
             .ok_or(format!("None: RR {case}"))?;
         let want = want.get(case).unwrap_or(&none);
         same_pixels(case, &got, want, &mut wrong);
@@ -195,7 +206,7 @@ fn translucent_rectangles_are_qt_s() -> TestResult {
     let (mut cases, mut pixels, mut wrong) = (0, 0, Vec::new());
     let none = BTreeMap::new();
     for f in rows("RC") {
-        let [head, _, s, rect, opacity, colour] = f[..] else {
+        let [head, call, s, rect, opacity, colour] = f[..] else {
             return Err(format!("not an RC row: {f:?}").into());
         };
         let case = head.trim_start_matches("RC ");
@@ -208,7 +219,8 @@ fn translucent_rectangles_are_qt_s() -> TestResult {
             return Err(format!("no colour: {colour}").into());
         };
         let source = qt_raster_source8(color16([r, g, b, a]), opacity.parse()?).ok_or("source")?;
-        let got = qt_fill_rect(rect, s.parse()?, [0.3, 0.6], true, DEVICE).ok_or("None")?;
+        let got = qt_fill_rect(rect, call_of(call)?, s.parse()?, [0.3, 0.6], true, DEVICE)
+            .ok_or("None")?;
         let want = want.get(case).unwrap_or(&none);
         let p = got.pixels;
         for y in p.top..=p.bottom {
@@ -257,8 +269,9 @@ fn the_rectangle_route_s_edge_cases() -> TestResult {
         let [l, t, r, b] = c[..] else {
             return Err(format!("no clip: {clip}").into());
         };
+        let clip = DevicePixels::new(l, t, r, b);
         let got =
-            qt_fill_rect(rect, s, [dx, dy], true, DevicePixels::new(l, t, r, b)).ok_or("None")?;
+            qt_fill_rect(rect, QtRectCall::DrawRect, s, [dx, dy], true, clip).ok_or("None")?;
         let mut wrong = Vec::new();
         same_pixels(what, &got, &listed(pixels)?, &mut wrong);
         assert!(wrong.is_empty(), "{wrong:#?}");
@@ -520,7 +533,8 @@ fn drawings_under_a_clip_path_are_qt_s() -> TestResult {
                 ),
                 "rect" => {
                     let rect = <[f64; 4]>::try_from(numbers(shape)).map_err(|_| "a rectangle")?;
-                    Laid::Cover(qt_fill_rect(rect, s, offset, true, bounds).ok_or("no rect")?)
+                    let call = QtRectCall::DrawRect;
+                    Laid::Cover(qt_fill_rect(rect, call, s, offset, true, bounds).ok_or("no rect")?)
                 }
                 "thin" | "wide" => {
                     let path = path_of(shape)?;
@@ -643,8 +657,9 @@ fn mitre_joins_are_qt_s() -> TestResult {
     Ok(())
 }
 
-/// Qt's drawings of wide lines, drawn for this crate (`qt_wide_lines.txt`).
-const WIDE_LINES: &str = include_str!("../../tests/vectors/qt_wide_lines.txt");
+/// Qt's drawings of wide lines and aliased rectangles, drawn for this crate
+/// (`qt_lines_rects.txt`).
+const WIDE_LINES: &str = include_str!("../../tests/vectors/qt_lines_rects.txt");
 
 /// The drawings of `WIDE_LINES` tagged `tag` (`tag` rows and `{tag}p` rows): each case's fields
 /// after its number, and its non-zero coverages.
@@ -738,6 +753,79 @@ fn a_wide_pen_on_single_lines_is_qt_s_draw_line() -> TestResult {
         filled,
         "a longer subpath keeps the outline"
     );
+    Ok(())
+}
+
+/// Aliased rectangles (the third part's section 5), on this crate's own Qt drawings: `fillRect`
+/// of a `QRectF` with a brush or a colour and of a `QRect` round their edges half away from zero,
+/// the far ones left out; `drawRect` of a `QRectF` is the rectangle route's aliased branch. Most
+/// edges lie on a pixel's middle, where the two differ (case 0: `fillRect(QRectF(1, 0, 5, 3))`
+/// at scale 1.5 leaves column 1 unpainted).
+#[test]
+fn aliased_rectangles_are_qt_s() -> TestResult {
+    let device = DevicePixels::new(0, 0, 31, 31);
+    let (mut cases, mut pixels, mut wrong) = (0, 0, Vec::new());
+    for (case, f, want) in wide_line_drawings("F")? {
+        let [call, s, offset, rect, clip] = f[..] else {
+            return Err(format!("not an F row: {f:?}").into());
+        };
+        let call = match call {
+            "drawRect" => QtRectCall::DrawRect,
+            "fillRect brush" | "fillRect colour" | "fillRect int" => QtRectCall::FillRect,
+            _ => return Err(format!("no call: {call}").into()),
+        };
+        let [dx, dy] = numbers(offset)[..] else {
+            return Err(format!("no offset: {offset}").into());
+        };
+        let rect = <[f64; 4]>::try_from(numbers(rect)).map_err(|_| "a rectangle")?;
+        let clip = match &numbers(clip)[..] {
+            [] => device,
+            &[l, t, r, b] => DevicePixels::new(l as i64, t as i64, r as i64, b as i64),
+            _ => return Err(format!("no clip: {clip}").into()),
+        };
+        let got = qt_fill_rect(rect, call, s.parse()?, [dx, dy], false, clip)
+            .ok_or(format!("None: F {case}"))?;
+        same_pixels(&case, &got, &want, &mut wrong);
+        pixels += want.len();
+        cases += 1;
+    }
+    assert!(wrong.is_empty(), "{} wrong: {:#?}", wrong.len(), wrong);
+    assert_eq!((cases, pixels), (48, 2_527));
+    let rect = [1.0, 0.0, 5.0, 3.0];
+    let integer = |rect, s, antialiased| {
+        qt_fill_rect(
+            rect,
+            QtRectCall::DrawIntegerRect,
+            s,
+            [0.0; 2],
+            antialiased,
+            device,
+        )
+    };
+    assert_eq!(
+        integer(rect, 1.5, true),
+        qt_fill_rect(rect, QtRectCall::FillRect, 1.5, [0.0; 2], true, device),
+        "antialiased, every call is the same"
+    );
+    assert_eq!(
+        integer([1.5, 0.0, 5.0, 3.0], 1.5, false),
+        None,
+        "not a QRect"
+    );
+    assert_eq!(
+        integer([6.0, 0.0, -5.0, 3.0], 1.0, false),
+        None,
+        "a negative size at scale 1"
+    );
+    let far = qt_fill_rect(
+        [0.0, 0.0, 3e9, 4.0],
+        QtRectCall::FillRect,
+        1.0,
+        [0.0; 2],
+        false,
+        device,
+    );
+    assert_eq!(far, None, "a corner past Qt's int");
     Ok(())
 }
 
@@ -862,7 +950,9 @@ fn command(line: &str, device: DevicePixels) -> Result<Command, Box<dyn std::err
             let (_, rects) = line.split_once(" rects (").ok_or("no rectangles")?;
             let source = source_of(brush)?;
             for &rect in numbers(rects).as_chunks::<4>().0 {
-                let laid = qt_fill_rect(rect, s, offset, antialiased, bounds).ok_or("no rect")?;
+                let call = QtRectCall::DrawRect;
+                let laid =
+                    qt_fill_rect(rect, call, s, offset, antialiased, bounds).ok_or("no rect")?;
                 let label = if antialiased { "rect-aa" } else { "rect" };
                 layers.push((label, source, Laid::Cover(laid)));
             }
