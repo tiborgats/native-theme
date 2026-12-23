@@ -31,9 +31,9 @@
 //! [`mnemonic_in_open_menu`] say what a key does to a menu bar and its menus whose
 //! labels carry mnemonics, [`mnemonic_in_window`] what Alt and a letter do to a
 //! window's controls and its menu bar, [`menu_bar_key_on_lit_title`] what the arrows,
-//! Return and Escape do to a title a click lit, [`mnemonic_keys_active`] whether a
-//! theme's mnemonics take keys at all and [`mnemonic_line_shown`] whether a
-//! mnemonic's line shows, as KDE's Qt does.
+//! Return and Escape do to a title a click or its Alt+letter lit,
+//! [`mnemonic_keys_active`] whether a theme's mnemonics take keys at all and
+//! [`mnemonic_line_shown`] whether a mnemonic's line shows, as KDE's Qt does.
 
 use crate::FontStyle;
 
