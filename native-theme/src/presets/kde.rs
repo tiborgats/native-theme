@@ -7856,7 +7856,7 @@ fn item_focus<M: Default>(
                 lighter(as_read.window_background, LIST_ITEM_FOCUS_LIGHTER),
             )],
         )
-        // On a disabled item: kde-more.md K275 (1), (5) (measured 2026-12-22): drawn on an
+        // `list.item_focus` DISABLED: kde-more.md K275 (1), (5) (measured 2026-12-22): drawn on an
         // unselected disabled current item in K267's place, #222528 in dark and #fafcfe in light,
         // K267's rule read in the Disabled group: its Window lightened by
         // `LIST_ITEM_FOCUS_LIGHTER` in Qt's 16 bits, held as `list_selected_disabled_hover` (the

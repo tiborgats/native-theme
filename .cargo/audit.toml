@@ -41,6 +41,12 @@ ignore = [
     "RUSTSEC-2026-0370",
     "RUSTSEC-2026-0371",
     "RUSTSEC-2026-0372",
+    # chrono 0.4.45, unmaintained, no patched release (all versions
+    # affected); reached only through iced_aw 0.14.1 (the latest), whose
+    # `date_picker` and `time_picker` features require chrono ^0.4.44 and
+    # which native-theme-iced's `iced_aw` feature and its dev-dependencies
+    # enable for the date and time pickers `styles::aw` themes.
+    "RUSTSEC-2026-0543",
 ]
 
 [output]

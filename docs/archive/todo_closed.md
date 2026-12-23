@@ -1085,6 +1085,18 @@ and many have since drifted, as the archive's [README](README.md) warns.
       Breeze's (the model's row is the label + 61 and + 41, Breeze's + 52 and + 30); and
       egui pads both sides by the left padding, so its row's right inset is 14.
 
+- [x] [error 0.8.3] (backlog 2095) **Qt Quick's menu fill, for the facts.** `docs/platform-facts.md`
+      §2.6's KDE `background_color` cell states a Qt Widgets menu's panel, `mix(Window, Base, 0.3)`, which kde-breeze and
+      the KDE reader follow since 0.7.1, and marks Qt Quick's as not read. Read and
+      cite qqc2-desktop-style's `Menu` fill, which M4 T36 read as
+      `Kirigami.Theme.backgroundColor` (from *kde-breeze: the Qt Widgets menu fill*,
+      closed into item (3) of "KDE values that wait for a connector design"), and
+      state it in the row.
+  *Closed 2026-12-23, fixed (dd974bbc2):* `docs/platform-facts.md` §2.6's KDE `background_color` cell states
+      Qt Quick's menu, read in qqc2-desktop-style's `Menu.qml` at v6.31.0: it fills `Kirigami.Theme.backgroundColor`,
+      the Window set's #eff0f1 / #202326, with radius 5, a 1 px line and a shadow y 2, size 8, black 0.3, in place
+      of "not read" (kde.md §6's finding)
+
 ### Model: the menu bar has no fill of its own
 
 - [x] [1.0] From the M8 T16 review (2026-10-17, finding 10): Breeze fills a
@@ -3316,6 +3328,133 @@ and many have since drifted, as the archive's [README](README.md) warns.
       (which carries monterey's value, marked so) follow the cell (found in
       M2a Steps 8–12, 2026-10-11).
   *Closed 2026-10-26 in 8c219626 (evidence and facts 2245393c, dc1be6bd),* with *OS probe: macOS renders for the sidebar, the title bar and the list header* above, whose closing has the runs: the selected segment in a key window is not `selectedContentBackgroundColor`: macOS 14 and 15 draw it raised and neutral (#ffffff / #666666) with the ordinary label colour (facts :1636, :1637), and macOS 26 draws it #0077f9 / #077dff (#067dff dark on 27), which no NSColor the probe reads gives; macos-monterey and macos-tahoe state them.
+
+## Limits and showcase exceptions (sorted 2026-12-13)
+
+### Closed items from Limits: several crates (rows of limits.md without an id)
+
+- [x] [error 0.8.3] (limits, design run 4: Hint style medium or full at scale 1 is not followed) the
+      connectors' contexts: Hint style medium or full at scale 1 is not followed until a connector tells the
+      display's scale. There Qt rounds ascent and descent before it sums them (Hack 13 px 15, not 16; Noto
+      Sans 18 px 24 with 1 between two lines, not 25). The core's part is built (core C15:
+      `ThemeContext::display_scale`, the hint style read from fontconfig); open until each connector gives its
+      context the window's scale and resolves again when it changes (egui: built, its README's *The window's
+      scale*). Crate: connectors; size S; checked: K173; design run 15, Q2 (measured: hint style medium and
+      full at scale 1, 1.25 and 2, Noto Sans and Hack); X11 not run; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (6b0ba1fc4, 43f1d8107, dbde62f33):* each connector resolves the theme at the
+      window's scale (`ThemeContext::with_display_scale`) and again when it changes, and its README says how
+      an application does: egui (6b0ba1fc4, test `the_themes_are_resolved_at_the_window_s_scale`), gpui
+      (43f1d8107, `the_theme_follows_the_windows_display_scale`), iced (dbde62f33, `window_scale_changes`,
+      `the_theme_is_resolved_for_the_windows_scale`).
+
+- [x] [error 0.8.3] (limits, design run 6: Breeze's fades follow state flags and are drawn as one fade to the
+      target look) the connectors' state changes (`button.body`, `toolbar.button`, `input.field`,
+      `list.container`, `slider.thumb`, `tab`, `combo_box.field`, `checkbox.indicator`, `radio.indicator`;
+      also `scrollbar.thumb`, `list.header`): Breeze's fades follow state flags and are drawn as one fade to
+      the target look. A button's line and fill come at once and only leave in 100 ms; a field and a slider
+      thumb mix from the other flag's look of that moment; a combo box has no fade; the check box's hover line
+      comes back from its hidden progress and its pressed fill is at once: up to 148 colour steps for 100 ms
+      (design run 8's tables). Crate: native-theme, connectors; size L; checked: design run 8: C7, R13;
+      kde-measure/design-run-8/; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (46348d9f5, 525bf9bb5, 188db480f, cc1f2aba7, d5228cacc, b033b17e9, 6d27978b0,
+      859470368, f4c894458):* the core's per-flag fades (`FlagFade`, 46348d9f5) are drawn by each connector,
+      each fade a part states on its own flag: gpui (525bf9bb5, 188db480f), egui (cc1f2aba7, d5228cacc,
+      b033b17e9), iced (6d27978b0, 859470368); each replays design run 8's measured frames: gpui
+      `every_line_of_the_file_is_replayed`, egui and iced
+      `every_line_of_the_file_is_replayed_or_left_out_by_name` (iced f4c894458; the breadcrumb's lines left
+      out, as neither has one), with `what_has_no_fade_changes_at_once_as_measured` in all three.
+
+- [x] [error 0.8.3] (limits, design run 10: The handle's line fades linearly from the idle look)
+      presets/kde.rs, `scrollbar.thumb`; the connectors' scroll bar: The handle's line fades linearly from the
+      idle look. Breeze's pen is the unpremultiplied mix of the idle colour (WindowText at 0.5) and the opaque
+      hover or focus colour, so the opaque end's weight is `2 o / (1 + o)` (0.18, 0.46, 0.67, 0.75 at 0.1,
+      0.3, 0.5, 0.6), where the two pens, both at `frame_contrast`, mixed by `o` miss by 6.3 to 8.1 steps as
+      measured (K199). The core's part is built (core C9.5: `ScrollbarWidget::idle_line_weight` 0.5 and
+      `scrollbar_thumb_line_states`); open until each connector draws the handle's line from that helper.
+      Crate: connectors; size S; checked: design run 10, "Found outside the groups"; M2 measured it on the
+      pixel the pen covers whole (`kde-measure/run10/` `g9_pen.py`, `out_g9_summary.txt`: `2 o / (1 + o)`
+      within 1.4 steps, light, dark and the test scheme at scales 1 and 2); release in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (525bf9bb5, b033b17e9, 859470368):* each connector draws the handle's line from
+      the core's `scrollbar_thumb_line_states` with `scrollbar.idle_line_weight`: gpui (525bf9bb5, test
+      `a_scroll_handle_fades_as_measured`), egui (b033b17e9, `a_scroll_handle_fades_as_measured`), iced
+      (859470368, `the_handle_fades_on_its_three_flags`).
+
+- [x] [error 0.8.3] (limits, design run 11: The indicator is drawn as one fill and one line) the connectors'
+      check box and radio: The indicator is drawn as one fill and one line. Breeze lays the line twice on a
+      checked or partial indicator and the hover line over the line: 43 to 60 steps on the partly covered
+      pixels at rest, 62 to 92 hovered, 11 to 13 on a hovered unchecked one (K211). The core's part is built
+      (core C10: `indicator_passes`, `hover_line_over`); open until each connector draws the passes. Crate:
+      connectors; size S; checked: design run 11 M2 (`kde-measure/run11/` `k211_strokes.py`,
+      `out_k211_summary.txt`); release in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (aefaacd4e, 22f8c695e, 291934be6):* each connector draws the indicator in the
+      core's `indicator_passes`, the hover line over the line: gpui (aefaacd4e, test
+      `an_indicators_line_is_laid_in_breezes_passes`), egui (22f8c695e,
+      `a_pixel_the_line_covers_partly_shows_two_strokes`), iced (291934be6,
+      `a_checked_indicators_line_is_laid_twice`).
+
+- [x] [error 0.8.3] (limits, design run 12: Its rows are drawn as a text combo's) the connectors' colour combo
+      box: Its rows are drawn as a text combo's (a 0.3 fill over the whole row; the label in Text on the
+      current row), 10 rows for 13, no custom row. KDE draws a list row's highlight as a ring 2 / 1 inside the
+      row in four looks, 13 rows, and row 0's text alone or over a custom colour (K213, K214). The core's part
+      is built (core C11: `ColorSwatch::highlight_margin`, `text_inset`, `dark_text_above`, `max_rows`,
+      `text_on`); open until each connector draws its colour list from them. Crate: connectors; size S;
+      checked: design run 12 (`kde-measure/kcolorcombo/`); release in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (07ba59dfb, 35b4f89d0, 7388482f5):* each connector draws its colour list from
+      `combo_box.swatch` (`highlight_margin`, `text_inset`, `max_rows`, `text_on`), a custom row included:
+      gpui `ColorField` (07ba59dfb, tests `a_colours_row_is_a_lists_row`,
+      `a_colour_fields_list_shows_thirteen_rows`, `the_custom_row_asks_and_takes_a_colour_of_its_own`), egui
+      (35b4f89d0, `a_rows_highlight_has_the_lists_four_looks`, `the_list_is_thirteen_rows_of_24_high`), iced
+      `DropDown::swatches` (7388482f5, `colour_rows_take_the_list_s_four_looks`,
+      `a_colour_list_shows_thirteen_rows`, `the_custom_row_s_text_is_the_list_s_or_over_its_box`).
+
+- [x] [error 0.8.3] (limits, design run 13: They read `align` as the line's place against the box) the
+      connectors' part painters: They read `align` as the line's place against the box. A `Center` or
+      `Outside` line is drawn half or wholly outside the part (windows-11 today; kde-breeze from core C12 on);
+      closed when each painter draws the line inside the box and the fill to the extent `align` names. Crate:
+      connectors; size M (each); checked: design run 13 (read: iced `src/paint.rs`, gpui
+      `src/widgets/frame.rs` and `button.rs`, egui `src/mapping.rs`); release in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (9f97b0a7a, 94b58183c, 811114ea7):* each connector's own painter lays the line
+      inside the box and ends the fill where `align` says (design run 13, step 1): gpui (9f97b0a7a, test
+      `a_parts_fill_ends_where_its_line_is_aligned`), egui (94b58183c,
+      `every_line_lies_inside_its_part_over_the_fill_its_align_says`), iced (811114ea7,
+      `a_parts_fill_ends_where_its_line_is_aligned`).
+
+- [x] [error 0.8.3] (limits, design run 15: The selected tab has a line under it) the connectors' tab bars:
+      The selected tab has a line under it, or the toolkit's own outline, and an accent line with square ends.
+      Breeze's selected tab is open at its bottom: a line on three sides, the upper corners 5, the lower
+      square, and an accent line cut from that outline (K249, measured). The core's part is built (core C16: a
+      stroke per side whose bottom has no width, corners that differ, on `tab.tab` and `tab.indicator`). gpui
+      draws them (`TabLook`: `selected_outline`, `top_radius`): the selected tab a box with the lines of three
+      sides and the upper corners round, its fill under the whole line (`PartFrame` cannot draw a line open at
+      one side beside round corners), the accent strip rounded as those corners; open in each other connector
+      until it draws them (egui: built, `mapping::build::drawn_tab` and the showcase's tab bar, open at the
+      bottom; egui's own `Button` in the tab scope closes the outline). Crate: connectors; size M; checked:
+      K249; the connectors' `stroke_width_of`, `radius_of` read; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, fixed (4da43482f, e75f47a2b, a20c70a86):* each connector draws kde-breeze's selected tab
+      open at its bottom with its upper corners round (core C16): gpui (4da43482f, test
+      `a_tab_bar_paints_tab_theme`), egui (e75f47a2b, `the_basic_selected_tab_is_open_to_its_page`), iced
+      (a20c70a86, `the_selected_tab_is_open_to_its_page`).
+
+- [x] [error 0.8.3] (limits, design run 15: Its width, and an editable one's arrow) the connectors' combo box:
+      Its width, and an editable one's arrow. Breeze makes a combo box as wide as its widest item and 30 from
+      that text's end to the frame's trailing edge, and centres an editable one's arrow 12 from that edge, a
+      plain one's 11 (K250, measured). The core's part is built (core C17: `ComboBoxWidget::text_end_room`,
+      `edit_arrow_inset`); until a connector reads them its box sized to its rows has another width than KDE's
+      (egui: built, `combo_box::ComboBox` and `show_editable` read both). gpui reads both (`DropDown`,
+      `EditableDropDown`, `DropDownState::sized`), counts the placeholder as a row and takes 7 times the
+      advance of "x" without rows, as Qt does; its texts' widths are the advance gpui lays them out at, not
+      Qt's `QFontMetrics::boundingRect` width (K251: each glyph's control box widened to whole pixels at pens
+      of 1/64 px), so a gpui box is up to 2.5 narrower or 2.3 wider than KDE's, text by text: on Linux gpui
+      0.3.0 and GPUI Fast 0.1.23 give no glyph's control box (`typographic_bounds` is the advance's box,
+      origin 0; `TextSystem::raster_bounds` is the crate's own), and the shaper's kerning only through
+      `layout_line`, which the crate denies. Crate: connectors; size S; checked: K250; release in the sorting:
+      0.8.3.
+  *Closed 2026-12-23, fixed (3cf6ef603, a90f96a09, 635a953da):* each connector reads `combo_box.text_end_room`
+      and `edit_arrow_inset` (core C17): gpui (3cf6ef603, tests `a_drop_down_sizes_itself_to_its_rows`,
+      `the_editable_fields_arrow_is_in_its_middle`), egui (a90f96a09,
+      `a_drop_down_is_as_wide_as_its_widest_row`, `the_editable_arrow_stands_by_its_own_inset`), iced
+      (635a953da, `a_drop_down_sized_to_its_rows_ends_its_room_after_the_text`,
+      `the_editable_arrow_is_its_inset_from_the_trailing_edge`).
 
 ## Post-1.0 / Deferred
 
