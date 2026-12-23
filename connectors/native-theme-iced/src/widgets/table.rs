@@ -27,10 +27,10 @@ use super::mark::{MarkPaint, Turn, Unwritten, Written};
 use super::row::{Fitted, RowLook, fill_inside, inside, paint_cell, paint_row};
 use super::rows::{
     Candidate, Current, FOCUS_STATES, FrameLook, Keys, Move, RowPaint, RowSet, STATES, Waited,
-    distinct, double_click, ends_a_wait, focus_frame, focus_homes, focus_index, index_of,
-    is_control_space, is_disabled, is_press, is_release, is_space, keeps_press, keeps_release,
-    key_move, key_of, moved_to, paint_ring, press_button, reveal_wait, scrolls, span_of, toggled,
-    view_key,
+    distinct, double_click, double_ends_the_wait, ends_a_wait, focus_frame, focus_homes,
+    focus_index, index_of, is_control_space, is_disabled, is_press, is_release, is_space,
+    keeps_press, keeps_release, key_move, key_of, moved_to, paint_ring, press_button, reveal_wait,
+    scrolls, span_of, toggled, view_key,
 };
 use super::scroll::{
     DISABLED_VIEW, Scroll, ScrollLook, asked, offset_of, operate_disabled, reaches_disabled,
@@ -2009,7 +2009,7 @@ where
         self.shared.hit.set(false);
         self.shared.doubled.set(false);
         let candidate = state.current.double_candidate(self.look.double_click);
-        (self.shared.double).set(candidate.filter(|first| first.near(cursor.position())));
+        (self.shared.double).set(candidate.filter(|first| first.pairs(event, cursor.position())));
         self.shared.modifiers.set(state.modifiers);
         let hovered = self.header_at(layout, cursor, scrolled);
         let on_header = self
@@ -2143,17 +2143,28 @@ where
             }
         }
         if doubled {
-            state.current.double_clicked();
+            if double_ends_the_wait(event) {
+                state.current.double_clicked();
+            }
             shell.request_redraw();
         } else if let Some((row, column)) = pressed_cell {
             state.current.set(row);
             state.column = column;
             let timed = self.look.double_click.is_some() && self.look.reveal_wait.is_some();
-            let point = cursor.position();
-            (state.current).press((row, column), press_button(event), point, timed);
+            state.current.press(timed);
             shell.request_redraw();
-        } else if is_press(event) {
-            state.current.pressed_elsewhere();
+        }
+        if is_press(event) {
+            let first = self.shared.double.get();
+            let place = match first {
+                Some(first) if doubled => first.place,
+                _ => pressed_cell,
+            };
+            let button = press_button(event);
+            (state.current).pressed_any(place, button, cursor.position(), first.is_some());
+            if self.look.double_click.is_some() {
+                shell.request_redraw();
+            }
         }
         let held = state.focus.field && state.focus.window && !shell.is_event_captured();
         let step = if held {
@@ -2844,7 +2855,7 @@ where
         } else if !shell.is_event_captured() {
             if is_press(event) {
                 let double = (hit.zip(self.shared.double.get()))
-                    .is_some_and(|(cell, first)| first.takes(cell, press_button(event)));
+                    .is_some_and(|(cell, first)| first.takes(cell));
                 if let Some(cell) = hit.filter(|_| double) {
                     // A double click: the current cell and the choice stay
                     // where they are (probe Q6, KQ-6.2, KQ-6.5).

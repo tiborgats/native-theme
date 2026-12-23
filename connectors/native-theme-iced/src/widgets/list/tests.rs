@@ -3189,6 +3189,144 @@ fn a_row_taller_than_the_view_is_shown_from_its_top() -> TestResult {
     Ok(())
 }
 
+/// A press by `button` and its release at `point`: the messages sent.
+fn click_at(window: &mut Window<'_>, point: Point, button: mouse::Button) -> usize {
+    let press = Event::Mouse(mouse::Event::ButtonPressed(button));
+    let (_, pressed) = send_told(window, press, at(point));
+    let release = Event::Mouse(mouse::Event::ButtonReleased(button));
+    let (_, released) = send_told(window, release, at(point));
+    pressed + released
+}
+
+/// Probe Q11 (amendment 7): presses pair as Qt pairs them, whatever row
+/// they fall on, a pair spent by its double-click press, and the view
+/// acts on a double-click press by its button and row. In a list 6.5 rows
+/// high, no row chosen (the application not told of choices, so each
+/// plain press on a row chooses it anew), presses 100 ms apart, within 3
+/// px of each other:
+/// KQ-11.1: left on row 5, left on row 6 (a double-click press on another
+/// row: a plain press there), left on row 6 again: a plain press, the wait
+/// started anew by it; KQ-11.2: left on row 5, left on a disabled row 6
+/// (a double-click press doing nothing), left on row 5: a plain press;
+/// KQ-11.4: right twice (middle twice) on row 6: the second chooses
+/// nothing and leaves the first press's wait running; KQ-11.5: right on
+/// row 3, left twice on row 6: the second left a double click, ending the
+/// wait the first left started; KQ-11.6: Control and two left presses on
+/// the chosen row 5: its choice cleared at the first, nothing at the
+/// second.
+#[test]
+fn presses_pair_as_qts_and_the_view_acts_by_button_and_row() -> TestResult {
+    let r = kde_dark(Direction::Ltr);
+    let ms = r.timings.double_click_ms.ok_or("no interval")?;
+    let wait = wait_of(Duration::from_millis(u64::from(ms)));
+    let tick = Duration::from_millis(1);
+    let gap = Duration::from_millis(100);
+    let high = six_and_a_half(&r)?;
+    let keys: Vec<u32> = (0..12).collect();
+    let chosen: Chosen = Rc::default();
+    let start = Instant::now();
+    let list = |off: &[u32], selected| -> Result<Window<'static>, Box<dyn std::error::Error>> {
+        chosen.borrow_mut().clear();
+        let list = keyed_list(&r, (&keys, off, true), selected, &chosen)?;
+        let mut window = Window::new(list.height(high).into(), SIZE)?;
+        let _ = window.redraw_at(start);
+        Ok(window)
+    };
+    let (left, right, middle) = (
+        mouse::Button::Left,
+        mouse::Button::Right,
+        mouse::Button::Middle,
+    );
+    // Presses at the given rows' points, 100 ms apart from `start`; the
+    // time of the last and the messages each sent.
+    let run =
+        |window: &mut Window<'_>, presses: &[(Point, mouse::Button)]| -> (Instant, Vec<usize>) {
+            let mut when = start;
+            let mut sent = Vec::new();
+            for (point, button) in presses {
+                when += gap;
+                let _ = window.redraw_at(when);
+                sent.push(click_at(window, *point, *button));
+                let _ = window.redraw_at(when);
+            }
+            (when, sent)
+        };
+    let window = list(&[], None)?;
+    let row_top = |i: usize| -> Result<f32, Box<dyn std::error::Error>> {
+        Ok(nodes(&window).1.get(i).ok_or("no row")?.bounds().y)
+    };
+    let x = nodes(&window)
+        .1
+        .first()
+        .ok_or("no row")?
+        .bounds()
+        .center_x();
+    // Row 5 at 2 above row 6's top, row 6 at 1 below it: 3 px apart.
+    let (five, six) = (
+        Point::new(x, row_top(6)? - 2.0),
+        Point::new(x, row_top(6)? + 1.0),
+    );
+    let three = Point::new(x, row_top(3)? + 1.0);
+    let needed = needed_for(&window, 6)?;
+    assert!(needed > 0.0, "row 6 shown in part");
+
+    let mut window = list(&[], None)?;
+    let (last, _) = run(&mut window, &[(five, left), (six, left), (six, left)]);
+    assert_eq!(*chosen.borrow(), vec![5, 6, 6], "KQ-11.1: the third plain");
+    let _ = window.redraw_at(last + wait - tick);
+    assert_eq!(
+        scrolled_y(&window)?,
+        0.0,
+        "KQ-11.1: before the third's wait"
+    );
+    let _ = window.redraw_at(last + wait);
+    assert_eq!(scrolled_y(&window)?, needed, "KQ-11.1: the third's wait");
+
+    let mut window = list(&[6], None)?;
+    let (_, sent) = run(&mut window, &[(five, left), (six, left), (five, left)]);
+    assert_eq!(*chosen.borrow(), vec![5, 5], "KQ-11.2: the third plain");
+    assert_eq!(sent.get(1), Some(&0), "KQ-11.2: the disabled row: nothing");
+
+    for button in [right, middle] {
+        let mut window = list(&[], None)?;
+        let first = start + gap;
+        let _ = run(&mut window, &[(six, button), (six, button)]);
+        assert_eq!(*chosen.borrow(), vec![6], "KQ-11.4, {button:?}");
+        let _ = window.redraw_at(first + wait - tick);
+        assert_eq!(scrolled_y(&window)?, 0.0, "KQ-11.4, {button:?}: before");
+        let _ = window.redraw_at(first + wait);
+        assert_eq!(
+            scrolled_y(&window)?,
+            needed,
+            "KQ-11.4, {button:?}: the first press's wait runs on"
+        );
+    }
+
+    let mut window = list(&[], None)?;
+    let (last, _) = run(&mut window, &[(three, right), (six, left), (six, left)]);
+    assert_eq!(
+        *chosen.borrow(),
+        vec![3, 6],
+        "KQ-11.5: the second left a double click"
+    );
+    for when in [last - gap + wait, last + wait] {
+        let _ = window.redraw_at(when);
+        assert_eq!(scrolled_y(&window)?, 0.0, "KQ-11.5: no wait at {when:?}");
+    }
+
+    let mut window = list(&[], Some(5))?;
+    let control = keyboard::Event::ModifiersChanged(keyboard::Modifiers::CTRL);
+    let _ = send(&mut window, Event::Keyboard(control), at(five));
+    let (_, sent) = run(&mut window, &[(five, left), (five, left)]);
+    assert_eq!(
+        sent,
+        vec![1, 0],
+        "KQ-11.6: cleared at the first press alone"
+    );
+    assert!(chosen.borrow().is_empty(), "KQ-11.6: nothing chosen");
+    Ok(())
+}
+
 /// Probe Q10, KQ-10.1: left, right, left (and left, middle, left) at one
 /// point on row 6, shown in part, each 100 ms after the last, well within
 /// the interval, make no double click: each press is a press on the row
