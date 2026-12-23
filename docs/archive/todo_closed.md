@@ -1464,6 +1464,18 @@ and many have since drifted, as the archive's [README](README.md) warns.
       `date_picker::row_height` lays it where the theme states the rows' height, Wh the popup's height with the
       grid at its own; tests `kdes_table_takes_its_windows_rounding` and
       `below_one_the_calendar_paints_the_names_layers`.
+- [x] [measure 0.8.3] (limits, design run 6: The calendar is measured at scale 1 only) style.rs,
+      `TextStyle::centre_baseline`; widgets/calendar.rs: The calendar is measured at scale 1 only, the
+      baseline rule at other scales on one control. K187's sizes and places are not measured at other scales
+      (all sizes logical); from right to left its places and keys are (K235). K188's formula is measured at
+      scales 1, 1.25 and 2 on a plain combo box (K240). Crate: native-theme, connectors; size S; checked:
+      K187, K188: `kde-measure/design-run-6/` holds scale 1 only, left to right; release in the sorting:
+      0.8.3. Since: kde-more.md K327 (51a324c7c) confirms K242's sizes and baselines at 1.25, 1.5 and 2 and
+      right to left at 1 and 2; right to left at 1.25 and 1.5 is not measured (K327's verdict).
+  *Closed 2026-12-23, measured:* K357 (probe P11) and KQ-2.3 (probe Q2, a repeat) read right to left at 1.25 and
+      1.5: every part mirrors (x' = 284 - x - w), baselines on K242's rule both ways; K327 the sizes at 1.25, 1.5
+      and 2; KQ-4.1 to KQ-4.5 below 1. egui's calendar mirrors at 1, 1.25, 1.5 and 2 (test
+      `right_to_left_every_part_mirrors_at_every_scale`); gpui's and iced's calendars were not checked here.
 
 ### Closed items from native-theme-gpui connector
 

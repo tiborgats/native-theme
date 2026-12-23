@@ -5706,14 +5706,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       field (`entrance_scale`) belongs to 0.8.4's specification, with a value. Crate: native-theme,
       connectors; size M; checked: design run 6, R7: the model states no scale to start from; release in the
       sorting: 0.8.4. `entrance_scale` is in no code yet.
-- [ ] [measure 0.8.3] (limits, design run 6: The calendar is measured at scale 1 only) style.rs,
-      `TextStyle::centre_baseline`; widgets/calendar.rs: The calendar is measured at scale 1 only, the
-      baseline rule at other scales on one control. K187's sizes and places are not measured at other scales
-      (all sizes logical); from right to left its places and keys are (K235). K188's formula is measured at
-      scales 1, 1.25 and 2 on a plain combo box (K240). Crate: native-theme, connectors; size S; checked:
-      K187, K188: `kde-measure/design-run-6/` holds scale 1 only, left to right; release in the sorting:
-      0.8.3. Since: kde-more.md K327 (51a324c7c) confirms K242's sizes and baselines at 1.25, 1.5 and 2 and
-      right to left at 1 and 2; right to left at 1.25 and 1.5 is not measured (K327's verdict).
 - [ ] [toolkit] (limits, design run 11: Its hover line lies on the line's own path) the connectors' check box:
       Its hover line lies on the line's own path. Breeze's lies 0.0005 px outside it; Qt's rasteriser shows
       that at scale 2 on 3 to 16 corner pixels by 3 to 4 steps, also during the fade (K211); below any

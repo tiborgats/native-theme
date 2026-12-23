@@ -270,7 +270,7 @@ Not read from a comment: the limits that design run 6 leaves (kde-more.md K186 t
 |---|---|---|---|---|---|---|---|---|
 | the connectors' month view | The year selector is drawn in `menu.panel`'s frame | E | KDE's is a square raised box of three lines a side, 131 x 28 at 10 pt (K241, measured). The core's part is built (core C15: `CalendarWidget::year_popup`, `year_bevel`, `year_field_chars`); open until each connector draws it (egui: built) | connectors | S | NEW | K241; design run 15, Q7 | 0.8.3 |
 | widgets/dialog.rs, `entrance`; the connectors' dialogs | `ScaleFade`'s start scale is not stated | E | A dialog whose entrance is `ScaleFade` with a stated transition is drawn as `Fade`, nothing scaled (no 0.8.3 preset states it); the field (`entrance_scale`) belongs to 0.8.4's specification, with a value | native-theme, connectors | M | NEW | design run 6, R7: the model states no scale to start from | 0.8.4 |
-| style.rs, `TextStyle::centre_baseline`; widgets/calendar.rs | The calendar is measured at scale 1 only, the baseline rule at other scales on one control | M | K187's sizes and places are not measured at other scales (all sizes logical); from right to left its places and keys are (K235). K188's formula is measured at scales 1, 1.25 and 2 on a plain combo box (K240) | native-theme, connectors | S | NEW | K187, K188: `kde-measure/design-run-6/` holds scale 1 only, left to right | 0.8.3 |
+| style.rs, `TextStyle::centre_baseline`; widgets/calendar.rs | The calendar is measured at scale 1 only, the baseline rule at other scales on one control | D | - | native-theme, connectors | - | NEW | K187, K188: `kde-measure/design-run-6/` holds scale 1 only, left to right; since measured: K327 (K242's sizes and baselines at 1.25, 1.5 and 2, right to left at 1 and 2), K357 (probe P11: right to left at 1.25 and 1.5 every part mirrors, x' = 284 − x − w), KQ-2.3 (probe Q2 repeated P11 byte for byte, baselines 7 of 7 rows on K242's rule both ways), below 1 KQ-4.1 to KQ-4.5 (probe Q4); egui's calendar mirrors at 1, 1.25, 1.5 and 2, the test `right_to_left_every_part_mirrors_at_every_scale` | - |
 | gpui's date field right to left, the day under the pointer | The day drawn hovered is the one under the pointer, as from left to right | F | A deliberate difference: K265 measured KDE's date table right to left drawing the hover one cell right of the pointer (min(6, ceil(x / w)) from the physical left), a defect of its hit testing, not a look, so it is not copied | gpui | - | NEW | K265 (2): the pointer moved across a row one logical pixel at a time, 284 at scales 1 and 2 | - |
 | the connectors' state changes (`button.body`, `toolbar.button`, `input.field`, `list.container`, `slider.thumb`, `tab`, `combo_box.field`, `checkbox.indicator`, `radio.indicator`; also `scrollbar.thumb`, `list.header`) | Breeze's fades follow state flags and are drawn as one fade to the target look | E | A button's line and fill come at once and only leave in 100 ms; a field and a slider thumb mix from the other flag's look of that moment; a combo box has no fade; the check box's hover line comes back from its hidden progress and its pressed fill is at once: up to 148 colour steps for 100 ms (design run 8's tables) | native-theme, connectors | L | NEW | design run 8: C7, R13; kde-measure/design-run-8/ | 0.8.3 |
 | presets/kde.rs, `calendar`; widgets/calendar.rs | The holiday colour's second condition is taken as met | D | No longer true (core C15): the application's own colour scheme is the theme's `Palette`, and with one the days of rest keep #800000 under high contrast; an accent alone is not a scheme | native-theme | - | K187 | highcontrasthelper.cpp `isHighContrastColorSchemeInUse`, kcolorschememanager.cpp `activateSchemeInternal` read, not measured; design run 15, Q5 | - |
@@ -512,12 +512,12 @@ edge is not sized.
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
 | E | 135 | 84 | 35 | 30 | 14 |
-| M | 38 | 31 | 26 | 4 | 1 |
+| M | 37 | 30 | 25 | 4 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 29 | 26 | 0 | 0 | 0 |
-| D | 33 | 20 | 0 | 0 | 0 |
+| D | 34 | 21 | 0 | 0 | 0 |
 | F | 35 | 13 | 0 | 1 | 0 |
-| all | 275 | 174 | 61 | 35 | 15 |
+| all | 275 | 174 | 60 | 35 | 15 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

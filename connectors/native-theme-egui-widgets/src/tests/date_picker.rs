@@ -274,6 +274,40 @@ fn right_to_left_mirrors_the_columns_and_not_the_keys() -> TestResult {
     Ok(())
 }
 
+/// kde-more.md K357 (probe P11, repeated by Q2, KQ-2.3): at 1.25 and 1.5 every part of KDE's
+/// calendar mirrors from right to left, at x' = W − x − w in logical points, the arrows
+/// swapped; so do the calendar's days and arrows here, at 1 and 2 too (K327).
+#[test]
+fn right_to_left_every_part_mirrors_at_every_scale() -> TestResult {
+    let days: Vec<Date> = (1..=31).map(|day| date(2026, 12, day)).collect();
+    for ppp in [1.0_f32, 1.25, 1.5, 2.0] {
+        let parts = |direction: Direction| -> Result<Vec<egui::Rect>, String> {
+            let atlas = atlas_of(&breeze(), |c| c.with_direction(direction));
+            let ctx = installed_atlas(&atlas);
+            ctx.set_pixels_per_point(ppp);
+            let picker = Picker::of(ctx, TODAY, |picker| picker);
+            let mut all = vec![picker.named("Previous month")?, picker.named("Next month")?];
+            for day in &days {
+                all.push(picker.day(*day)?.0);
+            }
+            Ok(all)
+        };
+        let (ltr, rtl) = (parts(Direction::Ltr)?, parts(Direction::Rtl)?);
+        let within = |all: &[egui::Rect]| all.iter().fold(egui::Rect::NOTHING, |a, b| a.union(*b));
+        let (left, right) = (within(&ltr), within(&rtl));
+        for (i, (l, r)) in ltr.iter().zip(&rtl).enumerate() {
+            let mirrored = right.left() + (left.right() - l.right());
+            assert!(
+                (r.left() - mirrored).abs() < 0.01
+                    && (r.width() - l.width()).abs() < 0.01
+                    && (r.top() - right.top() - (l.top() - left.top())).abs() < 0.01,
+                "{ppp}: part {i} at {r:?}, from left to right {l:?}"
+            );
+        }
+    }
+    Ok(())
+}
+
 #[test]
 fn no_value_where_the_date_does_not_exist() {
     let mut picker = Picker::open(&breeze(), egui::Theme::Light, Date::MAX);
