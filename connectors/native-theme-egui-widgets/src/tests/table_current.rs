@@ -2569,7 +2569,10 @@ fn a_row_taller_than_the_view_is_shown_from_its_top() -> TestResult {
 /// frame after the key's, at the place it keeps, where egui_extras' scroll alone, laid again in
 /// the next pass, showed for two frames the row 12 points below the view's top (Ctrl+End) or
 /// the row after it (Ctrl+Home): the pass that asks for the row's top once more is laid again
-/// at the offset that shows it ([`Cursor::offset`]).
+/// at the offset that shows it ([`Cursor::offset`]). The key's own frame shows the rows before,
+/// where KDE's shows the row's top (KQ-14.8): egui_extras' place for a row it does not lay is
+/// egui's own until the row is laid, in the frame's second pass (limits.md, the U row "A row
+/// taller than the view that a key reaches beyond the rows the body laid").
 #[test]
 fn a_tall_row_beyond_the_laid_rows_is_painted_from_its_top_at_once() -> TestResult {
     let mut window = Window::of(16, true);

@@ -5444,6 +5444,14 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       0.38.0 `src/table.rs`, read; the tests `below_one_the_body_is_drawn_in_the_headers_frame`,
       `below_one_a_scrolled_body_moves_its_rows_by_whole_device_pixels`; release in the sorting: -. `[toolkit]`:
       class U with no release, what was tried and what stopped it being the row's own (the rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-23: A row taller than the view that a key reaches beyond the rows the body laid
+      shows from its top from the frame after the key's) egui-widgets `table::Table`: KDE shows it from its top in
+      the first frame after the key (KQ-14.8); egui_extras scrolls to a row it does not lay, its place in egui's
+      crate-private pass state, and egui's two passes a frame lay the row first in the second, so the offset that
+      shows its top is known only after the frame. Crate: egui-widgets; size -; checked: egui 0.38.0
+      `src/context.rs`, `src/containers/scroll_area.rs`, egui_extras 0.38.0 `src/table.rs`, read; the test
+      `a_tall_row_beyond_the_laid_rows_is_painted_from_its_top_at_once`; release in the sorting: -. `[toolkit]`:
+      class U with no release, what was tried and what stopped it being the row's own (the rationale's C13).
 - [ ] [measure 0.8.4] (limits L105) egui-widgets README, Rendering notes: `switch.show_state_glyphs` is not
       drawn. No preset states it. macOS, iOS and GNOME have a setting that puts marks on switches; what each
       draws was not read. Crate: egui-widgets, gpui, iced, native-theme; size M; checked: snapshots: empty in
