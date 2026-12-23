@@ -373,29 +373,32 @@ fn every_fixture_gives_its_context_and_snapshot() -> TestResult {
     Ok(())
 }
 
+/// A factor of 0 or below means no motion (K511, K528; `-inf` as -1), for the reader's
+/// context and for `detect_reduced_motion`'s `kde::reduce_motion` alike.
 #[test]
-fn only_a_zero_animation_factor_means_no_motion() {
-    let motion = |content: &str| context_from_kdeglobals(&parsed(content)).motion;
-    assert_eq!(
-        motion("[KDE]\nAnimationDurationFactor=0\n"),
-        MotionPreference::None
-    );
-    assert_eq!(
-        motion("[KDE]\nAnimationDurationFactor= 0.0 \n"),
-        MotionPreference::None
-    );
-    for factor in ["-1", "-0.5"] {
+fn a_zero_or_negative_animation_factor_means_no_motion() {
+    let motion = |content: &str| {
+        let ini = parsed(content);
+        let motion = context_from_kdeglobals(&ini).motion;
+        assert_eq!(
+            crate::kde::reduce_motion(&ini),
+            motion == MotionPreference::None,
+            "{content:?}"
+        );
+        motion
+    };
+    for factor in ["0", " 0.0 ", "-1", "-0.5", "-inf"] {
         let content = format!("[KDE]\nAnimationDurationFactor={factor}\n");
         assert_eq!(motion(&content), MotionPreference::None, "{factor}");
     }
-    for factor in ["0.5", "1", "inf", "-inf", "NaN", "none", ""] {
+    for factor in ["0.5", "1", "inf", "NaN", "none", ""] {
         let content = format!("[KDE]\nAnimationDurationFactor={factor}\n");
         assert_eq!(motion(&content), MotionPreference::Full, "{factor}");
     }
     assert_eq!(motion(""), MotionPreference::Full);
 }
 
-/// Probe Q7 (KQ-7.3): a factor below 0 Breeze takes as 0, no fade: the reader reads it as 0 and
+/// Probe Q7 (K511): a factor below 0 Breeze takes as 0, no fade: the reader reads it as 0 and
 /// reports it; a factor written empty or not a number is reported as before and states nothing,
 /// as Breeze takes it as no key.
 #[test]
@@ -415,7 +418,7 @@ fn a_negative_animation_factor_is_read_as_zero() {
                 .collect::<Vec<_>>(),
             [format!(
                 "[KDE] AnimationDurationFactor \"{factor}\" is below 0, which Breeze takes as 0 \
-                 (KQ-7.3); it is read as 0"
+                 (measured); it is read as 0"
             )]
         );
     }
@@ -428,6 +431,196 @@ fn a_negative_animation_factor_is_read_as_zero() {
         assert_eq!(overrides.animation_scale, None, "{factor}");
         assert_eq!(overrides.diagnostics.len(), 1, "{factor}");
     }
+}
+
+/// Probe Q3 (K481 to K483): KWin Wayland and X11 place a submenu differently, so the reader
+/// carries which of the two the session is; any other session type, or none, states nothing and
+/// is reported.
+#[test]
+fn the_session_type_tells_where_a_submenu_opens() {
+    for (session, displays, x11) in [
+        (Some("x11"), [false, false], Some(true)),
+        (Some("wayland"), [false, false], Some(false)),
+        (Some("x11"), [true, false], Some(true)),
+        (Some("wayland"), [false, true], Some(false)),
+        // A `startx` session: logind's `tty`, the X display decides.
+        (Some("tty"), [false, true], Some(true)),
+        (None, [false, true], Some(true)),
+        (Some("tty"), [true, false], Some(false)),
+        (None, [true, true], Some(false)),
+        // Empty as not set; logind's `unspecified` as `tty`.
+        (Some(""), [false, true], Some(true)),
+        (Some("unspecified"), [true, false], Some(false)),
+        (Some("unspecified"), [false, true], Some(true)),
+    ] {
+        let mut overrides = SystemOverrides::default();
+        let [wayland, x] = displays;
+        lay_session(&mut overrides, session, wayland, x);
+        assert_eq!(overrides.kde_x11_session, x11, "{session:?} {displays:?}");
+        assert!(overrides.diagnostics.is_empty(), "{session:?} {displays:?}");
+    }
+    for (session, displays, message) in [
+        (
+            None,
+            [false, false],
+            "$XDG_SESSION_TYPE is not set, nor $WAYLAND_DISPLAY or $DISPLAY: a submenu opens \
+             where KWin Wayland places it (measured)",
+        ),
+        (
+            Some(""),
+            [false, false],
+            "$XDG_SESSION_TYPE is not set, nor $WAYLAND_DISPLAY or $DISPLAY: a submenu opens \
+             where KWin Wayland places it (measured)",
+        ),
+        (
+            Some("tty"),
+            [false, false],
+            "$XDG_SESSION_TYPE \"tty\" is neither x11 nor wayland, and neither $WAYLAND_DISPLAY \
+             nor $DISPLAY is set: a submenu opens where KWin Wayland places it (measured)",
+        ),
+        (
+            Some("X11"),
+            [false, true],
+            "$XDG_SESSION_TYPE \"X11\" is neither x11 nor wayland: a submenu opens where KWin \
+             Wayland places it (measured)",
+        ),
+    ] {
+        let mut overrides = SystemOverrides::default();
+        let [wayland, x] = displays;
+        lay_session(&mut overrides, session, wayland, x);
+        assert_eq!(overrides.kde_x11_session, None, "{session:?}");
+        assert_eq!(
+            overrides.diagnostics,
+            [DiagnosticEntry::new(SESSION_SOURCE, message.to_owned())],
+            "{session:?}"
+        );
+    }
+}
+
+/// Probes Q10 and Q12 (K543, K545): `QT_DBL_CLICK_DIST` sets Qt's double-click distance under
+/// Plasma, read as Qt reads it, a whole number with an optional sign and spaces about it, in
+/// logical pixels; not set states nothing (the preset's 5); a value Qt does not take states
+/// nothing and is reported, as is one past Qt's whole numbers or not Unicode.
+#[test]
+fn qt_s_double_click_distance_variable_is_read() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+    for (value, want) in [
+        (None, None),
+        (Some("12"), Some(12.0)),
+        (Some("2"), Some(2.0)),
+        (Some("0"), Some(0.0)),
+        (Some("1"), Some(1.0)),
+        (Some("1000"), Some(1000.0)),
+        (Some("+5"), Some(5.0)),
+        (Some(" 5"), Some(5.0)),
+        (Some(" 7"), Some(7.0)),
+        (Some("7 "), Some(7.0)),
+        (Some("+7"), Some(7.0)),
+        (Some("-3"), Some(-3.0)),
+        (Some("2147483647"), Some(2_147_483_647.0)),
+        (Some("-2147483648"), Some(-2_147_483_648.0)),
+    ] {
+        assert_eq!(
+            qt_double_click_distance(value.map(OsStr::new)),
+            Ok(want),
+            "{value:?}"
+        );
+    }
+    let reported = |value: &OsStr, why: &str| {
+        Err(DiagnosticEntry::new(
+            ENVIRONMENT_SOURCE,
+            format!("$QT_DBL_CLICK_DIST {value:?} {why}; the double-click distance is not read"),
+        ))
+    };
+    for value in ["5.5", "abc", "7.5", "7abc", "", " ", "+", "-", "+-5", "5 5"] {
+        assert_eq!(
+            qt_double_click_distance(Some(OsStr::new(value))),
+            reported(
+                OsStr::new(value),
+                "is not a whole number, which Qt does not take: the double-click distance stays \
+                 Qt's 5 (K545)"
+            ),
+            "{value:?}"
+        );
+    }
+    for value in ["2147483648", "-2147483649"] {
+        assert_eq!(
+            qt_double_click_distance(Some(OsStr::new(value))),
+            reported(
+                OsStr::new(value),
+                "is past -2147483648 to 2147483647, a distance whose effect was not measured"
+            ),
+            "{value:?}"
+        );
+    }
+    let bytes = OsStr::from_bytes(&[0xff]);
+    assert_eq!(
+        qt_double_click_distance(Some(bytes)),
+        reported(
+            bytes,
+            "is not Unicode, a value whose effect was not measured"
+        )
+    );
+    let resolved = |distance: Option<f32>| {
+        let overrides = SystemOverrides {
+            double_click_distance_px: distance,
+            ..SystemOverrides::default()
+        };
+        crate::preset::Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(overrides)
+            .resolve(&ThemeContext::light())
+            .timings
+            .double_click_distance_px
+    };
+    assert_eq!(resolved(Some(12.0)), Some(12.0));
+    assert_eq!(resolved(None), Some(5.0));
+}
+
+/// `read()`'s environment: the session type and its displays, and `QT_DBL_CLICK_DIST`, each by
+/// its name; an empty display is not set, a session type that is not Unicode is not set, a
+/// distance it cannot read is reported.
+#[test]
+fn the_environment_is_laid_by_its_names() {
+    use std::ffi::OsString;
+    use std::os::unix::ffi::OsStringExt;
+    let laid = |vars: &[(&str, OsString)]| {
+        let mut overrides = SystemOverrides::default();
+        lay_environment(&mut overrides, |name| {
+            vars.iter()
+                .find(|(key, _)| *key == name)
+                .map(|(_, value)| value.clone())
+        });
+        overrides
+    };
+    let all = laid(&[
+        ("XDG_SESSION_TYPE", "wayland".into()),
+        ("DISPLAY", ":0".into()),
+        (QT_DBL_CLICK_DIST, "12".into()),
+    ]);
+    assert_eq!(all.kde_x11_session, Some(false));
+    assert_eq!(all.double_click_distance_px, Some(12.0));
+    assert!(all.diagnostics.is_empty());
+    let displays = laid(&[
+        ("XDG_SESSION_TYPE", OsString::from_vec(vec![0xff])),
+        ("WAYLAND_DISPLAY", "".into()),
+        ("DISPLAY", ":0".into()),
+    ]);
+    assert_eq!(displays.kde_x11_session, Some(true));
+    assert_eq!(displays.double_click_distance_px, None);
+    assert!(displays.diagnostics.is_empty());
+    let unread = laid(&[
+        ("WAYLAND_DISPLAY", "wayland-0".into()),
+        (QT_DBL_CLICK_DIST, "far".into()),
+    ]);
+    assert_eq!(unread.kde_x11_session, Some(false));
+    assert_eq!(unread.double_click_distance_px, None);
+    let reported: Vec<Result<Option<f32>, DiagnosticEntry>> =
+        unread.diagnostics.into_iter().map(Err).collect();
+    assert_eq!(
+        reported,
+        [qt_double_click_distance(Some(std::ffi::OsStr::new("far")))]
+    );
 }
 
 #[test]
@@ -562,6 +755,54 @@ fn scalars_as_the_0_7_2_reader_parses_them() {
     assert_eq!(interval("[KDE]\nDoubleClickInterval=250\n"), Some(250));
     assert_eq!(interval(BREEZE_LIGHT), Some(400));
     assert_eq!(interval("[KDE]\nDoubleClickInterval=slow\n"), Some(400));
+
+    // StartDragDist (probe Q8, K521): read as written from 0 to 2147483647; no key states
+    // nothing, the preset's 10; any other value states nothing and is reported.
+    for (content, want) in [
+        ("[KDE]\nStartDragDist=2\n", Some(2.0)),
+        ("[KDE]\nStartDragDist=5\n", Some(5.0)),
+        ("[KDE]\nStartDragDist= 12 \n", Some(12.0)),
+        ("[KDE]\nStartDragDist=0\n", Some(0.0)),
+        ("[KDE]\nStartDragDistance=2\n", None),
+        ("[KDE]\nDoubleClickInterval=250\n", None),
+    ] {
+        let o = read(content);
+        assert_eq!(o.drag_threshold_px, want, "{content:?}");
+        assert!(o.diagnostics.is_empty(), "{content:?}");
+    }
+    for (value, why) in [
+        ("far", "is not a whole number of pixels"),
+        ("2.5", "is not a whole number of pixels"),
+        (
+            "-1",
+            "is negative, a distance whose effect was not measured",
+        ),
+        (
+            "2147483648",
+            "is past 2147483647, a distance whose effect was not measured",
+        ),
+    ] {
+        let o = read(&format!("[KDE]\nStartDragDist={value}\n"));
+        assert_eq!(o.drag_threshold_px, None, "{value:?}");
+        assert_eq!(
+            o.diagnostics,
+            [DiagnosticEntry::new(
+                "kdeglobals",
+                format!("[KDE] StartDragDist {value:?} {why}; the drag distance is not read")
+            )],
+            "{value:?}"
+        );
+    }
+    let distance = |content: &str| {
+        crate::preset::Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(read(content))
+            .resolve(&ThemeContext::light())
+            .timings
+            .drag_threshold_px
+    };
+    assert_eq!(distance("[KDE]\nStartDragDist=5\n"), Some(5.0));
+    assert_eq!(distance(BREEZE_LIGHT), Some(10.0));
+    assert_eq!(distance("[KDE]\nStartDragDist=far\n"), Some(10.0));
 
     // AnimationDurationFactor: the value, a non-finite one refused.
     assert_eq!(
@@ -958,15 +1199,21 @@ fn fonts_as_qt_reads_them() {
     );
 }
 
-/// Two faces of Noto Sans by their style names, Regular at 400 and Light at
-/// 300, as [`crate::fonts::face_by_style_name`] finds them.
+/// Faces of Noto Sans by their style names, as [`crate::fonts::face_by_style_name`] finds them:
+/// Regular at 400, Light at 300, Medium, Bold, Italic, and, for the weights no probe read an
+/// artificial bold over, an "ExtraLight" at 200 and a "Book" at 650 (Noto Sans has no such
+/// face: the test's own).
 fn noto_sans_faces() -> Vec<crate::fonts::NamedFace> {
     [
         ("Regular", 400, FontStyle::Normal),
         ("Light", 300, FontStyle::Normal),
         ("Medium", 500, FontStyle::Normal),
+        ("SemiBold", 600, FontStyle::Normal),
         ("Bold", 700, FontStyle::Normal),
         ("Italic", 400, FontStyle::Italic),
+        ("ExtraLight", 200, FontStyle::Normal),
+        ("Book", 650, FontStyle::Normal),
+        ("ExtraBold", 800, FontStyle::Normal),
     ]
     .into_iter()
     .map(|(name, weight, style)| crate::fonts::NamedFace {
@@ -1007,7 +1254,7 @@ fn named_face_reports(font: &str, source: &str) -> Vec<String> {
         .collect()
 }
 
-/// The design ruling on the class (d) items, item 2 (KQ-2.6): a string that asks weight 700 of
+/// The design ruling on the class (d) items, item 2 (K480): a string that asks weight 700 of
 /// the face "Regular" or "Light" is drawn by Qt as that face emboldened; the font states the
 /// face's weight, and the reader reports what Qt adds. A weight the face has is not reported.
 #[test]
@@ -1023,7 +1270,7 @@ fn an_artificial_bold_is_reported() {
             [format!(
                 "[General] font: Qt draws Noto Sans \"{name}\", weight {weight}, emboldened \
                  artificially, as the string asks weight 700; the font states the face as it is \
-                 (KQ-2.6)"
+                 (K480)"
             )]
         );
     }
@@ -1043,7 +1290,7 @@ fn an_artificial_bold_is_reported() {
     );
 }
 
-/// The ruling's item 2 (KQ-2.6): a string whose italic field asks a slant of an upright named
+/// The ruling's item 2 (K480): a string whose italic field asks a slant of an upright named
 /// face is drawn by Qt as that face slanted; the font states the face's upright style, and the
 /// reader reports the slant.
 #[test]
@@ -1057,19 +1304,28 @@ fn an_artificial_slant_is_reported() {
         named_face_reports(font, FONT_FACE_SOURCE),
         [
             "[General] font: Qt draws Noto Sans \"Regular\", weight 400, slanted artificially, \
-             as the string asks italic; the font states the face as it is (KQ-2.6)"
+             as the string asks italic; the font states the face as it is (K480)"
         ]
     );
 }
 
-/// The review of core round 28, minor 1, after probe Q7 (KQ-7.10 to KQ-7.12): weight 700 over a
-/// lighter face, Medium too, is the measured artificial bold; 500 to 699 over Regular, 600 over
-/// Light and Medium draw the face plain, and the italic field over the Italic face adds no
-/// slant: nothing reported. A weight above 700 and oblique, which no probe read, are reported as
-/// the ruling's rule, marked not measured. Weight 700 over "Bold" asks nothing the face lacks.
+/// Probes Q7 and Q9 (K518 to K520, K533 to K535): weight 700, 800 or 900 over a face
+/// below 700, Light, Regular, Medium and SemiBold measured, is one artificial bold; 500 to 699
+/// over Regular, 600 over Light and Medium draw the face plain, 800 and 900 over Bold the Bold
+/// face plain, and the italic or oblique field over the Italic face adds no slant: nothing
+/// reported. Oblique over an upright face is italic's slant. An artificial bold over a face of a
+/// weight no probe read it over (200, 650) is marked not measured.
 #[test]
 fn an_unmeasured_artificial_bold_or_slant_is_marked() {
-    for (asked, name, weight) in [(900, "Bold", 700), (800, "Regular", 400)] {
+    let unread = " (not measured: faces of weight 300 to 600 were read)";
+    for (asked, name, weight, mark) in [
+        (700, "Medium", 500, ""),
+        (700, "SemiBold", 600, ""),
+        (800, "Regular", 400, ""),
+        (900, "Regular", 400, ""),
+        (700, "ExtraLight", 200, unread),
+        (900, "Book", 650, unread),
+    ] {
         assert_eq!(
             named_face_reports(
                 &format!("Noto Sans,10,-1,5,{asked},0,0,0,0,0,0,0,0,0,0,1,{name}"),
@@ -1077,28 +1333,23 @@ fn an_unmeasured_artificial_bold_or_slant_is_marked() {
             ),
             [format!(
                 "[General] font: Qt draws Noto Sans \"{name}\", weight {weight}, emboldened \
-                 artificially, as the string asks weight {asked} (not measured: KQ-2.6 and \
-                 KQ-7.11 read weight 700); the font states the face as it is (KQ-2.6)"
-            )]
+                 artificially, as the string asks weight {asked}{mark}; the font states the face \
+                 as it is (K480)"
+            )],
+            "{asked} {name}"
         );
     }
-    assert_eq!(
-        named_face_reports(
-            "Noto Sans,10,-1,5,700,0,0,0,0,0,0,0,0,0,0,1,Medium",
-            FONT_FACE_SOURCE
-        ),
-        [
-            "[General] font: Qt draws Noto Sans \"Medium\", weight 500, emboldened artificially, \
-             as the string asks weight 700; the font states the face as it is (KQ-2.6)"
-        ]
-    );
     for (asked, italic, name) in [
         (500, 0, "Regular"),
         (650, 0, "Regular"),
         (699, 0, "Regular"),
         (600, 0, "Light"),
         (600, 0, "Medium"),
+        (700, 0, "Bold"),
+        (800, 0, "Bold"),
+        (900, 0, "Bold"),
         (400, 1, "Italic"),
+        (400, 2, "Italic"),
     ] {
         assert_eq!(
             named_face_reports(
@@ -1106,7 +1357,7 @@ fn an_unmeasured_artificial_bold_or_slant_is_marked() {
                 FONT_FACE_SOURCE
             ),
             Vec::<String>::new(),
-            "{asked} {name}"
+            "{asked} {italic} {name}"
         );
     }
     assert_eq!(
@@ -1116,13 +1367,24 @@ fn an_unmeasured_artificial_bold_or_slant_is_marked() {
         ),
         [
             "[General] font: Qt draws Noto Sans \"Regular\", weight 400, slanted artificially, \
-             as the string asks oblique (not measured); the font states the face as it is \
-             (KQ-2.6)"
+             as the string asks oblique; the font states the face as it is (K480)"
         ]
     );
     assert_eq!(
         named_face_reports(
-            "Noto Sans,10,-1,5,700,0,0,0,0,0,0,0,0,0,0,1,Bold",
+            "Noto Sans,10,-1,5,900,0,0,0,0,0,0,0,0,0,0,1,ExtraBold",
+            FONT_FACE_SOURCE
+        ),
+        [
+            "[General] font: Qt draws Noto Sans \"ExtraBold\", weight 800, perhaps emboldened \
+             artificially, as the string asks weight 900 (not measured: the Bold face, 700, was \
+             read plain at 800 and 900; no heavier face was read); the font states the face as \
+             it is (K480)"
+        ]
+    );
+    assert_eq!(
+        named_face_reports(
+            "Noto Sans,10,-1,5,800,0,0,0,0,0,0,0,0,0,0,1,ExtraBold",
             FONT_FACE_SOURCE
         ),
         Vec::<String>::new()
@@ -2284,11 +2546,11 @@ fn breeze_settings(
     )
 }
 
-/// Probe Q5 (KQ-5.1, KQ-5.7): `breezerc`'s `[Style]` `AnimationsEnabled`, `AnimationsDuration`,
+/// Probe Q5 (K489, K495): `breezerc`'s `[Style]` `AnimationsEnabled`, `AnimationsDuration`,
 /// `ProgressBarAnimated` and `ProgressBarBusyStepDuration`, as written, each `None` where absent;
 /// `AnimationsDuration` not where kdeglobals states `[KDE] AnimationDurationFactor` as a number,
-/// below 0 too (KQ-5.11), and read where the factor is written empty or not a number, which Breeze
-/// takes as no key (KQ-7.3).
+/// below 0 too (K499), and read where the factor is written empty or not a number, which Breeze
+/// takes as no key (K511).
 #[test]
 fn breezerc_s_animations_and_busy_bar_are_read() {
     let all = "[Style]\nAnimationsEnabled=false\nAnimationsDuration=400\nAnimationSteps=5\n\
@@ -2374,14 +2636,15 @@ fn breezerc_s_values_not_read_as_written_are_reported() {
     }
 }
 
-/// Probe Q7 (KQ-7.6, KQ-7.7): Breeze's own odd durations, read as Breeze takes them.
+/// Probe Q7 (K514, K515): Breeze's own odd durations, read as Breeze takes them.
 /// `AnimationsDuration` 0 no fade, 1 the end at the first frame, both as written, and any
-/// negative value a 250 ms fade; `ProgressBarBusyStepDuration` 0 the stripes still, 1 still too
-/// (read as 0), any negative value 250 ms a period. A value read otherwise than written is
+/// negative value a 250 ms fade; `ProgressBarBusyStepDuration` 0 the stripes still, 1 and the
+/// other short periods as written (probe Q9, K532: the preset folds them as Breeze's frames
+/// show them), any negative value 250 ms a period. A value read otherwise than written is
 /// reported.
 #[test]
 fn breezerc_s_odd_durations_are_read_as_breeze_takes_them() {
-    let fade = "is below 0, which Breeze fades in 250 ms (KQ-7.6); it is read as 250";
+    let fade = "is below 0, which Breeze fades in 250 ms (measured); it is read as 250";
     for (value, read, report) in [
         ("0", 0, None),
         ("1", 1, None),
@@ -2397,13 +2660,13 @@ fn breezerc_s_odd_durations_are_read_as_breeze_takes_them() {
             .collect();
         assert_eq!((settings.1, reports), (Some(read), want), "{value}");
     }
-    let still = "is 1 ms, which Breeze shows standing still (KQ-7.7); it is read as 0";
-    let period = "is below 0, with which Breeze moves the stripes one period in 250 ms (KQ-7.7); \
-                  it is read as 250";
+    let period = "is below 0, with which Breeze moves the stripes one period in 250 ms \
+                  (measured); it is read as 250";
     for (value, read, report) in [
         ("0", 0, None),
-        ("1", 0, Some(still)),
+        ("1", 1, None),
         ("2", 2, None),
+        ("17", 17, None),
         ("-1", 250, Some(period)),
         ("-100", 250, Some(period)),
         ("-1000", 250, Some(period)),
@@ -2435,9 +2698,10 @@ fn breeze_steps_read(breezerc: &str, kdeglobals: &str) -> (Option<u16>, Vec<Stri
     )
 }
 
-/// Probe Q7 (KQ-7.8): `breezerc`'s `[Style] AnimationSteps` is read as written from 1 to 65535,
-/// whatever the factor (5 steps at the factor 0.5 too); not above 0 or past 65535 it is reported
-/// and not read.
+/// Probes Q7 and Q9 (K516, K526): `breezerc`'s `[Style] AnimationSteps` is read as written
+/// from 0 to 65535, whatever the factor (5 steps at the factor 0.5 too), 0 not digitized; below 0
+/// it is read as 0, as Breeze shows it, and reported; past 65535 or not a number (`abc`, which
+/// Breeze takes as no key) it is reported and not read.
 #[test]
 fn breezerc_s_animation_steps_are_read() {
     for kdeglobals in ["", "[KDE]\nAnimationDurationFactor=0.5\n"] {
@@ -2446,6 +2710,7 @@ fn breezerc_s_animation_steps_are_read() {
             ("10", 10),
             ("20", 20),
             (" 1 ", 1),
+            ("0", 0),
             ("65535", 65535),
         ] {
             assert_eq!(
@@ -2455,25 +2720,22 @@ fn breezerc_s_animation_steps_are_read() {
             );
         }
     }
-    for (value, why) in [
-        (
-            "0",
-            "is not above 0, a step count whose effect was not measured; it is not read",
-        ),
-        (
-            "-5",
-            "is not above 0, a step count whose effect was not measured; it is not read",
-        ),
+    let below = "is below 0, which Breeze does not digitize, as 0 (measured); it is read as 0";
+    for (value, read, why) in [
+        ("-3", Some(0), below),
+        ("-5", Some(0), below),
         (
             "65536",
+            None,
             "is past 65535, more steps than the model's `Timing::Steps` holds; it is not read",
         ),
-        ("five", "is not a whole number; it is not read"),
+        ("five", None, "is not a whole number; it is not read"),
+        ("abc", None, "is not a whole number; it is not read"),
     ] {
         assert_eq!(
             breeze_steps_read(&format!("[Style]\nAnimationSteps={value}\n"), ""),
             (
-                None,
+                read,
                 vec![format!("[Style] AnimationSteps \"{value}\" {why}")]
             ),
             "{value}"

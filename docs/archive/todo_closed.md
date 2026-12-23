@@ -4225,6 +4225,95 @@ and many have since drifted, as the archive's [README](README.md) warns.
       #4a5155 at scale 1, #c7c9ca / #4b4d50 and #bdc7cb / #4b555c at scale 2
       (`an_indicator_s_whole_line_pixels_while_the_check_fades_are_breeze_s`, `passes_pixel8_at`). The
       model was right; limits.md's row is class D.
+- [x] [error 0.8.3] (limits, 2026-12-23: kde-breeze's submenu place is neither session's) kde-breeze
+      states `menu.submenu_offset` [-4, -4] (`presets/kde.rs` `MENU_SUBMENU_OFFSET`): Wayland's overlap of 4
+      with X11's vertical place. Probe Q3 measured a `QMenu` under Breeze at scale 1: under KWin Wayland
+      [-4, 0] (an overlap of 4, the submenu's top level with the item, its first item 4 px lower), on X11
+      [-5, -4] (an overlap of 5, its first item level with the item) (K481 to K483; K84, K85). The
+      preset states one session's, the KDE reader the running session's (`$XDG_SESSION_TYPE`); the
+      connectors take the value as stated (egui: `menu::SubMenu`, test
+      `a_submenu_lies_where_each_session_places_kdes`). Crate: core; size S; checked: K481 to K483;
+      release in the sorting: 0.8.3.
+  *Closed 2026-12-23, built (core round 30):* the KDE reader reads `$XDG_SESSION_TYPE` through
+      `detect::session_type`, the GNOME reader's, into `SystemOverrides::kde_x11_session` (`x11` true,
+      `wayland` false; another type or none states nothing and is reported, source "session type";
+      `reader/kde.rs` `lay_session`, test `the_session_type_tells_where_a_submenu_opens`). kde-breeze states
+      X11's [-5, -4] on an X11 session (`MENU_SUBMENU_OFFSET_X11`) and KWin Wayland's [-4, 0] otherwise
+      (`MENU_SUBMENU_OFFSET`, `submenu_offset`; test `a_submenu_opens_where_the_session_places_it`): Plasma
+      6.8, the version the preset follows, starts no X11 session (docs/issues/0004_kde-hand-overrides-rationale.md
+      §4.1), so Wayland's place is the one without a reader. limits.md's row is class D.
+
+- [x] [measure 0.8.3] (limits, 2026-12-23: Qt's artificial bold above weight 700) reader/kde.rs,
+      `with_named_face`: K480 and K518 to K520 read weight 700 over faces of 300, 400 and 500,
+      weights 500 to 699 (no bold), and the italic field over an upright and an Italic face; the reader
+      reports a weight above 700 over a lighter face, and oblique over an upright one, by the design
+      ruling's rule, marked not measured. Whether Qt emboldens weight 800 or 900 over a lighter face, and
+      slants an upright face for oblique, was not read. Crate: native-theme; size S; checked: K480
+      (`kde-measure/batch/q2-rows.md`), K518 to K520 (`kde-measure/batch/q7-rows.md`), the test
+      `an_unmeasured_artificial_bold_or_slant_is_marked`; Run: K480's probe at weights 800 and 900 and
+      with the oblique field; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, measured (probe Q9, K533 to K535; core round 30):* weight 800 and 900 over Regular
+      draw the same pixels as 700, one fixed emboldening step, and over the Bold face the Bold face plain; 700
+      over a SemiBold (600) face is emboldened by the same step; oblique over an upright face is italic's
+      slant, the same pixels, and over the Italic face the Italic face plain. The reader reports the bold
+      wherever 700 or more is asked of a face below 700, unmarked over faces of 300 to 600, and oblique as
+      italic (`with_named_face`, `EMBOLDENED_FACES_READ`; test `an_unmeasured_artificial_bold_or_slant_is_marked`).
+      What is left, a face of 601 to 699 or below 300, stands in docs/todo.md as its own entry. limits.md's
+      row is class D.
+- [x] [measure 0.8.3] (limits, 2026-12-23: breezerc's `AnimationSteps` on a push button's leaving fade and
+      at 0 or below) reader/kde.rs, `animation_steps`; presets/kde.rs, `breeze_steps`: K516 measured the
+      key at 5, 10 and 20 on a check box's and a field's fades, and the preset lays it on every digitized
+      fade (K49). A push button's leaving fade, which the model steps too, was not measured with the key; a
+      value of 0 or below is reported and not read, the model keeping 10 steps, and what Breeze shows then
+      was not read. Crate: native-theme; size S; checked: K516, the tests
+      `breezerc_s_animation_steps_are_read` and `breeze_s_digitized_animations_take_breezerc_s_steps`; Run:
+      K516's probe on a push button's leaving fade at 5 and 20, and on a check box's fade at
+      `AnimationSteps` 0 and -5; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, measured (probe Q9, K524 to K527; core round 30):* a push button's leaving hover and
+      focus line are digitized as the check box's, the falling value rounded down to a step (its last change
+      at about 97 of 100 ms), as `Timing::Steps` lays it on a falling progress (its doc says so now); 0, -3
+      and -5 are not digitized, a linear fade, which the reader reads as 0 (below 0 reported) and the preset
+      lays as `Timing::Linear` (`animation_steps`, `breeze_steps`); `abc` is no key; 1 one jump. A slider
+      handle's hover is a digitized fade and a combo box's hover has none, as the model states. What is left,
+      the digitized fades no probe read, stands in docs/todo.md as its own entry. limits.md's row is class D.
+- [x] [measure 0.8.3] (limits, 2026-12-23: An odd `AnimationDurationFactor`'s reach beyond Breeze's tab
+      fade) reader/kde.rs, `breeze_style`, `animation_duration_factor`: K511 measured a factor written
+      empty or `abc` as no key and -1, -0.5 and 0.0 as 0, on a tab's hover fade with no breezerc. The reader
+      reads `AnimationsDuration` beside a factor written empty or not a number, which was not run, and reads
+      a negative factor as 0, `MotionPreference::None`, which collapses Kirigami's animations too, not
+      measured for a negative factor. Crate: native-theme; size S; checked: K511, the tests
+      `breezerc_s_animations_and_busy_bar_are_read`, `a_negative_animation_factor_is_read_as_zero`; Run:
+      K511's probe with `AnimationsDuration=400` beside `AnimationDurationFactor=` and `=abc`, and K512's
+      Kirigami transition at the factor -1; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, measured (probe Q9, K528, K529; core round 30):* a factor of -1 or -0.5 stops
+      Kirigami's durations, a transition timed by them and the qqc2 switch and check box as 0 does, so the
+      reader's `MotionPreference::None` for it matches Qt Quick too; `AnimationsDuration=400` beside a factor
+      written empty or `abc` gives the 400 ms fade, as the reader reads it. Nothing to change; limits.md's row
+      is class D.
+- [x] [measure 0.8.3] (limits, 2026-12-23: Which breezerc wins where the user's and a system folder both
+      hold a key) kde/mod.rs, `read_breezerc`: K513 read a breezerc in `XDG_CONFIG_DIRS` alone; the reader
+      cascades breezerc as KConfig cascades kwinrc, the user's file over the system's, and
+      `kdedefaults/breezerc` beneath it, neither of which was read. Crate: native-theme; size S; checked:
+      K489, K513; Run: K513's probe with `AnimationsDuration=400` in the system folder and 50 in the
+      user's, and with the key in `kdedefaults/breezerc` alone; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, measured and built (probe Q9, K530; core round 30):* the user's folder wins over a
+      system folder for breezerc and for kdeglobals' factor, a key in a system folder alone is read, and a
+      `kdedefaults/` folder no path in `XDG_CONFIG_DIRS` names is not read. The reader added `kdedefaults`
+      beside the user's file where `XDG_CONFIG_DIRS` did not name it; it now reads it only where it is named,
+      as Plasma's session names it (`kde/mod.rs` `kconfig_files_pure`; tests
+      `the_user_s_file_wins_and_an_unnamed_kdedefaults_is_not_read`, `kdeglobals_files_default_to_etc_xdg`).
+      limits.md's row is class D.
+- [x] [measure 0.8.3] (limits, 2026-12-23: Qt Quick's busy bar under breezerc) presets/kde.rs, the busy
+      bar's period: the model has one busy bar, whose period follows breezerc's
+      `ProgressBarBusyStepDuration` and `ProgressBarAnimated`; Q5 and Q7 read Qt Widgets' busy bar alone,
+      and whether Qt Quick's (qqc2-desktop-style) reads the two keys was not read (K512 read Qt Quick's
+      check box, button, delegate and switch). Crate: native-theme; size S; checked: K490, K492,
+      K512; Run: K512's set-up with a `ProgressBar` with `indeterminate: true` at
+      `ProgressBarBusyStepDuration=400` and `ProgressBarAnimated=false`; release in the sorting: 0.8.3.
+  *Closed 2026-12-23, measured (probe Q9, K531; core round 30):* Qt Quick's busy bar draws Qt Widgets'
+      stripes and reads breezerc's `ProgressBarBusyStepDuration` and `ProgressBarAnimated` (false: nothing
+      drawn moving), and neither `AnimationsEnabled=false` nor the factor changes it, as the model's one busy
+      bar has it. Nothing to change; limits.md's row is class D.
 
 ### Closed items from Limits: Comments of the readers, watchers and icon code
 
