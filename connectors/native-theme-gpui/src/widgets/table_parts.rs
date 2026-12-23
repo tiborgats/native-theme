@@ -711,7 +711,9 @@ impl TableParts {
     /// one's where the table is striped, and its lower line in
     /// `list.grid_color_disabled`, else `list.grid_color`; under the pointer
     /// the whole row is filled and outlined by `list.highlight` at
-    /// `DISABLED` with `HOVER`, lighter where selected.
+    /// `DISABLED` with `HOVER`, lighter where selected. Not measured, and
+    /// the crate's own: K275 (1) measured the hover by the cell in an
+    /// enabled view alone.
     ///
     /// A row a [`super::TableMirror`]'s source names disabled
     /// ([`super::TableSource::row_disabled`]) in an enabled view is never
