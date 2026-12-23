@@ -67,12 +67,12 @@ pub struct TabLook {
     /// `tab.tab(NONE).min_size[1]`.
     pub min_height: Pixels,
     /// `tab.tab(NONE).padding` left, gpui-component's 12px where unstated,
-    /// as 0.8.2 gave it; the bar draws [`padding_left_stated`]
-    /// (Self::padding_left_stated).
+    /// as 0.8.2 gave it; the bar draws
+    /// [`padding_left_stated`](Self::padding_left_stated).
     pub padding_left: Pixels,
     /// `tab.tab(NONE).padding` right, gpui-component's 12px where unstated,
-    /// as 0.8.2 gave it; the bar draws [`padding_right_stated`]
-    /// (Self::padding_right_stated).
+    /// as 0.8.2 gave it; the bar draws
+    /// [`padding_right_stated`](Self::padding_right_stated).
     pub padding_right: Pixels,
     /// `tab.tab(NONE).padding` left; `None` where unstated, for
     /// gpui-component's 0.75 rem at the window's rem.
