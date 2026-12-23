@@ -5705,6 +5705,22 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       on no row or on a side bar's row (no wait). Crate: iced (built: the list's and the table's wait, tests
       `a_press_shows_the_current_row_one_double_click_later`); size S; checked: KP-1, the ruling on the probes
       P1 to P8 (§2.1, §5). Run: probe P1b (the ruling's §6); release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: A side bar's right or middle press acts as a list's) iced's
+      `SideBar`: A side bar's right or middle press acts as a list's: it chooses the row and gives the focus,
+      not kept from what is round the bar (K293, K300, measured on a list); KDE's page list's right and middle
+      presses no K row records. Crate: iced; size S; checked: the review of iced round 24, S2; test
+      `the_right_and_middle_buttons_press_as_a_lists`. Run: K278's page list, a right and a middle press on an
+      item and under the items; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: A list with a row current leaves Left and Right to what is round
+      it) iced's `List`: K293 and KP-2 measured Left and Right, with Control and without, on a list with no
+      item current; with an item current no K row records what they do. Crate: iced; size S; checked: test
+      `from_no_current_row_left_and_right_choose_the_first`. Run: K293's list with row 1 current, Left, Right,
+      Ctrl+Left and Ctrl+Right; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (limits, 2026-12-23: A side bar leaves Page Up and Page Down to what is round it)
+      iced's `SideBar`: K278 measured the page list's focus, Tab, Ctrl+Space and Ctrl+click, not its page
+      keys; the side bar answers Up, Down, Home and End alone. Crate: iced; size S; checked: `key_target`.
+      Run: K278's page list of more items than it shows, Page Up and Page Down; release in the sorting:
+      0.8.3.
 
 ### Showcase exceptions: the parity groups
 

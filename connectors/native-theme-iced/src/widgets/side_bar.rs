@@ -213,7 +213,8 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
 /// and a table, not on the page list, and a side bar starts none; while it
 /// holds the focus Up, Down, Home and End choose the row above, below, the
 /// first and the last, on every press, repeats too, and scroll it into
-/// view. The focus shows as the panel's focused look and as
+/// view; Page Up and Page Down go on to what is round it (KDE's page list's
+/// page keys not measured, K278). The focus shows as the panel's focused look and as
 /// `sidebar.container(FOCUSED)`'s ring round the panel where the theme
 /// states one, else the theme's `focus_ring` (none on KDE, whose item views
 /// draw none).

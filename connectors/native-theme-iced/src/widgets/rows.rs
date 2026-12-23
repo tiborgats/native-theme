@@ -1123,7 +1123,7 @@ pub(crate) fn view_key(event: &Event) -> Option<(keyboard::key::Named, bool)> {
 
 /// The press of Left or Right in `event`, repeats too, and whether Control
 /// is held with it, as [`view_key`] gives a key, which a list takes only
-/// while no row is current (K293: with Control; without it not measured).
+/// while no row is current (K293, KP-2; with a row current not measured).
 pub(crate) fn side_key(event: &Event) -> Option<(keyboard::key::Named, bool)> {
     use keyboard::key::Named;
     match event {

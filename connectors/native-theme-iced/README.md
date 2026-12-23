@@ -397,7 +397,8 @@ let controls: Column<'_, Message> = column![
   round the bar. A press scrolls nothing, then or later: the wait after
   which a list or a table shows its current row whole (K303, KP-1) was
   measured on those, not on the page list. Up, Down, Home and End move the selection and scroll it
-  into view. Rows past the panel's end scroll in the crate's scroll area,
+  into view; Page Up and Page Down go on to what is round the bar (KDE's
+  page list's page keys not measured, K278). Rows past the panel's end scroll in the crate's scroll area,
   inside the panel's line and padding. The rows are
   drawn unfocused while the bar lacks the focus, and the panel draws no
   focus ring where the theme states none (kde-breeze). While the bar holds
@@ -441,7 +442,8 @@ let controls: Column<'_, Message> = column![
   leaves its focus: not measured); `iced_aw`'s `ContextMenu` keeps the
   right press from the view it wraps, which then chooses no row. With no
   row current a list's Left and Right choose the first row as Up and Down
-  do (K293, KP-2). With
+  do (K293, KP-2); with a row current they go on to what is round the
+  list (not measured). With
   `ListRow::key` (a table's `Table::row_keys`) the current row moves with
   its row where rows are added or removed before it, stays where they are
   added or removed after it, and where its own row is removed the first
