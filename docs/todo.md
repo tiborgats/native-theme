@@ -6299,6 +6299,13 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       markers and quotes keep the kit's look. Pass `code`/`code_label`, `bullet`/`number`/`list_indent` and
       `quote`/`quote_label` into them, the kit's own where a part is unstated. Crate: gpui; size S; checked: core
       round 50's widget, the test `rich_text_is_qt_s_markdown_view`; release in the sorting: 0.8.3.
+      *gpui round 26 (2026-12-24), checked, not built:* the connector does offer one of the three: the
+      refinement `geometry::inline_code` (`mapping/builders.rs` `inline_code`), which the showcase passes to
+      `TextView::inline_code_style`, fills inline code with `Theme::muted` under every theme, where kde-breeze
+      states `rich_text.code` with no fill, no line and no side padding (K746): it is to be rebuilt from `code`
+      and `code_label`, not added. `list_style` and `blockquote_style` have no refinement. The showcase's Widget
+      Info for the Markdown view (`info/typography.rs` `markdown`) still calls inline code not themeable, citing
+      this model gap, and changes with the build.
 - [ ] [error 0.8.3] (backlog 5481) The egui connector does not account for `ResolvedTheme::rich_text`: the test
       `roles_are_the_widget_fields_of_resolved_theme` (`connectors/native-theme-egui/src/roles.rs`) compares the
       resolved theme's widget fields with `Role::all()` and `WIDGETS_WITHOUT_A_ROLE`, which holds no `rich_text`, so
