@@ -895,22 +895,34 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   states `combo_box.interaction` (K44); a sorting table header answers the
   pointer and keeps its click from the table, and a disabled `ViewFrame`
   stops the wheel and focuses its view at a press on its frame, only where
-  the theme states `list.interaction` `QtItemView` (K248, K470). Not yet so,
-  and known errors of this release (docs/todo.md, the gpui audit's rows):
-  Enter left to the dialog by a check box, radio, switch or segment, and a
-  button drawn pressed while Space is held (gpui-base and gpui acting on
-  Enter and Space, with no pressed look from a key); a dialog's keys, its
-  first focus, its close at a release outside and its close button's icon
-  swap (gpui-base's Enter and Escape, its first focusable control, its close
-  at the press, `IconName::Close`); the date field's whole KDE layout and
-  keys under `calendar.table_placement` (gpui-component's `DatePicker` and
-  gpui-base's `Calendar` keys); a tab bar's arrow, Home and End selection
-  (gpui-base's `Tabs`); the mnemonic keys under
-  `typography.mnemonic_underline`; a scroll bar's track press, its focus and
-  its held handle's hover (gpui-base's scroll bar); a disabled view's focus
-  hand-off; a radio's dot motion, a switch's track during its slide and a
-  held thumb's hover (gpui-component's springs and colours). These take
-  Qt's rules under every theme until the model states each.
+  the theme states `list.interaction` `QtItemView` (K248, K470), which also
+  hands a disabled view's focus on to the next Tab stop. Likewise a button,
+  a check box, a radio, a switch and a segment leave Enter to the dialog and
+  are drawn pressed while Space is held only under `button.interaction`
+  `QAbstractButton`; a dialog takes Qt's keys, first focus and close button
+  under `dialog.interaction` `QDialog` and Kirigami's (Enter pressing
+  nothing, the first focus on the dialog the first time it opens, its close
+  at a release outside) under `KirigamiDialog`, gpui-base's Enter, Escape
+  and first focus elsewhere; a date field's calendar takes KDE's date
+  picker's keys under `calendar.interaction` `KDatePicker` (K235, K925),
+  gpui-base's calendar's elsewhere; its closed field steps by Up, Down,
+  Page Up and Page Down and opens at Space, Alt+Down and F4 under it, and
+  takes gpui-component's `DatePicker`'s keys elsewhere (Enter opens, Delete
+  and Backspace take the date away); a
+  tab bar selects by Left and Right, stopping at the ends, Home and End
+  doing nothing, only under `tab.interaction` `QTabBar` (K231, K936),
+  gpui-base's `Tabs` elsewhere; the Alt+letter keys answer only where
+  `typography.mnemonic_underline` is stated; a scroll bar's track press
+  holds the handle that jumped there, focuses the view and takes every
+  button, and its held handle keeps its hover, only under
+  `scrollbar.interaction` `QScrollBar` (K345, K212, K206), gpui-base's bar
+  elsewhere; a held slider thumb is drawn pressed only under
+  `slider.interaction` `QSlider`, hovered as gpui-component's elsewhere; a
+  radio's dot grows under `radio.dot_reveal` and a switch's track fills up
+  to the thumb under `switch.slide_fill`, gpui-component's spring and
+  state colours elsewhere. Not yet so: a tab bar's Control keys, Control
+  with Tab and its wheel (K936, K937), which gpui-base's `Tabs` leaves
+  unanswered under every theme.
 - **A selected row's edge tints:** a selected alternate row of a striped
   `TableMirror` table tints the device row its edge cuts by
   `list.selected_edge_fill` (kde-breeze, K747 to K752) only where Qt and gpui

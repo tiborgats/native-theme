@@ -3479,7 +3479,10 @@ pub fn date_field(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
     };
     let info = info
         .config("drawn by", "native_theme_gpui::widgets::DateField over a DateFieldState: the closed field a DropDown's, the calendar ours over gpui-base's CalendarState in menu.panel's frame, appearing and leaving as a menu does (native-theme-gpui/widgets/date_field.rs, DateField; native-theme-gpui/widgets/popup.rs, Popup)")
-        .config("keys", "closed, Up and Down a day on and back, Page Up and Page Down a month, Space, Alt+Down and F4 open; in the grid the arrows a day and a week, N today, Enter takes the date; Escape closes and keeps the date there was (native-theme-gpui/widgets/date_field.rs, DateFieldState::field_key, DateFieldState::grid_key)")
+        .config("keys", match native.and_then(|r| r.calendar.interaction) {
+            Some(native_theme::CalendarInteraction::KDatePicker) => "calendar.interaction KDatePicker: closed, Up and Down a day on and back, Page Up and Page Down a month, Space, Alt+Down and F4 open; in the grid the arrows a day and a week, Minus and Plus a day, N today, Enter takes the date, Page Up, Page Down, Home and End nothing; Escape closes and keeps the date there was (native-theme-gpui/widgets/date_field.rs, DateFieldState::field_key, DateFieldState::grid_key)",
+            _ => "no calendar.interaction, gpui-component's DatePicker's and gpui-base's calendar's: closed, Enter opens, Delete and Backspace take the date away; in the grid the arrows a day and a week, Home and End the week's ends, Page Up and Page Down a month, with Shift a year, Enter and Space take the date; Escape closes and keeps the date there was (native-theme-gpui/widgets/date_field.rs, DateFieldState::field_key, DateFieldState::grid_key)",
+        })
         .instance("locale", "this showcase's: DateLocale's default, the week from Monday, English names, ISO 8601 dates and weeks; an application gives its own");
     let Some(r) = native else {
         return info.not_themeable("calendar", "no native theme is installed, so its colours and sizes are gpui-component's calendar's (native-theme-gpui/widgets/date_field.rs, CalendarLook::upstream)");

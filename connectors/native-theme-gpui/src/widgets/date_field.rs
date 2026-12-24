@@ -536,6 +536,10 @@ impl DateLocale {
 pub enum DateFieldEvent {
     /// The user chose this date.
     Change(Date),
+    /// The user took the date away: Delete or Backspace on the closed field
+    /// where the theme states no `calendar.interaction`, as gpui-component's
+    /// `DatePicker`.
+    Clear,
 }
 
 /// An entry of the weeks' list: the week that the day `start` lies in.
@@ -963,9 +967,15 @@ impl DateFieldState {
         self.go(start.checked_add(Span::new().days(days)).ok(), window, cx);
     }
 
-    /// A key on the grid: Up and Down a week, Left, Right, Minus and Plus a
-    /// day, N today, Enter and Return take the date (kde-more.md K235 the
-    /// arrows; the rest not measured). Whether it took the key.
+    /// A key on the grid. Where the theme states `calendar.interaction`
+    /// `KDatePicker` (kde-more.md K235, K925): Up and Down a week, Left and
+    /// Right a day, the same from right to left; with Shift, Ctrl or Alt or
+    /// without, Minus and Plus a day, N today, Enter and Return take the
+    /// date; Page Up, Page Down, Home and End do nothing. Elsewhere
+    /// gpui-base's calendar's (`calendar.rs`, `CalendarState::handle_key`):
+    /// the arrows a day and a week, Home and End the week's first and last
+    /// day, Page Up and Page Down a month, with Shift a year, Enter and
+    /// Space take the date. Whether it took the key.
     fn grid_key(
         &mut self,
         event: &KeyDownEvent,
@@ -974,32 +984,79 @@ impl DateFieldState {
     ) -> bool {
         let stroke = &event.keystroke;
         let m = stroke.modifiers;
-        if m.control || m.alt || m.platform || m.function {
+        if m.platform || m.function {
             return false;
         }
+        let kde = kdate_keys(cx);
         let date = self.shown();
         let plus = |days: i64| date.checked_add(Span::new().days(days)).ok();
-        let target = match (stroke.key.as_str(), stroke.key_char.as_deref()) {
-            ("up", _) => plus(-7),
-            ("down", _) => plus(7),
-            ("left" | "-", _) | (_, Some("-")) => plus(-1),
-            ("right" | "+", _) | (_, Some("+")) => plus(1),
-            ("n", _) => Some((self.today)()),
-            ("enter", _) => {
-                self.accept(date, window, cx);
-                return true;
+        let key = stroke.key.as_str();
+        let arrow = match key {
+            "up" => Some(-7),
+            "down" => Some(7),
+            "left" => Some(-1),
+            "right" => Some(1),
+            _ => None,
+        };
+        if let Some(days) = arrow {
+            if m.control || m.alt || (kde && m.shift) {
+                return false;
             }
-            _ => return false,
+            self.go(plus(days), window, cx);
+            return true;
+        }
+        let target = if kde {
+            match (key, stroke.key_char.as_deref()) {
+                ("-", _) | (_, Some("-")) => plus(-1),
+                ("+", _) | (_, Some("+")) => plus(1),
+                ("n", _) => Some((self.today)()),
+                ("enter", _) => {
+                    self.accept(date, window, cx);
+                    return true;
+                }
+                ("pageup" | "pagedown" | "home" | "end", _) => return true,
+                _ => return false,
+            }
+        } else {
+            if m.control || m.alt {
+                return false;
+            }
+            let of = |day: Weekday| i64::from(day.to_sunday_zero_offset());
+            let back = of(date.weekday())
+                .saturating_sub(of(self.locale.first_weekday))
+                .rem_euclid(7);
+            let page = |by: i32| {
+                let span = if m.shift {
+                    Span::new().years(by)
+                } else {
+                    Span::new().months(by)
+                };
+                date.checked_add(span).ok()
+            };
+            match key {
+                "home" => plus(0_i64.saturating_sub(back)),
+                "end" => plus(6_i64.saturating_sub(back)),
+                "pageup" => page(-1),
+                "pagedown" => page(1),
+                "enter" | "space" => {
+                    self.accept(date, window, cx);
+                    return true;
+                }
+                _ => return false,
+            }
         };
         self.go(target, window, cx);
         true
     }
 
-    /// A key on the closed field: Space, Alt+Down and F4 open the calendar
-    /// as a combo box's list; Up and Down the day after and before, Page Up
-    /// and Page Down the month (not measured), each
-    /// on to the first date that way the user may choose, where there is
-    /// one.
+    /// A key on the closed field. Where the theme states
+    /// `calendar.interaction` `KDatePicker`: Space, Alt+Down and F4 open the
+    /// calendar as a combo box's list; Up and Down the day after and before,
+    /// Page Up and Page Down the month (K187), each on to the first date
+    /// that way the user may choose, where there is one. Elsewhere
+    /// gpui-component's `DatePicker`'s (`date_picker.rs`, its `Confirm` and
+    /// `Delete`): Enter opens the calendar, Delete and Backspace take the
+    /// date away.
     fn field_key(
         &mut self,
         event: &KeyDownEvent,
@@ -1010,6 +1067,19 @@ impl DateFieldState {
         let m = stroke.modifiers;
         let plain = !(m.control || m.alt || m.platform || m.function);
         let key = stroke.key.as_str();
+        if !kdate_keys(cx) {
+            match key {
+                "enter" if plain => self.open(window, cx),
+                "delete" | "backspace" if plain => {
+                    if self.value.take().is_some() {
+                        cx.emit(DateFieldEvent::Clear);
+                        cx.notify();
+                    }
+                }
+                _ => return false,
+            }
+            return true;
+        }
         if (key == "space" && plain) || (key == "down" && m.alt) || (key == "f4" && plain) {
             self.open(window, cx);
             return true;
@@ -1033,6 +1103,14 @@ impl DateFieldState {
         }
         true
     }
+}
+
+/// Whether the theme states KDE's date picker's keys (`calendar.interaction`
+/// `KDatePicker`, kde-more.md K235, K925).
+fn kdate_keys(cx: &App) -> bool {
+    ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| {
+        r.calendar.interaction == Some(native_theme::CalendarInteraction::KDatePicker)
+    })
 }
 
 /// A day's highlight.
@@ -1532,7 +1610,11 @@ impl RenderOnce for DateField {
         let trigger = div()
             .id(id.clone())
             .debug_selector(move || format!("{name}"))
-            .key_context(super::keys::DATE_FIELD)
+            .key_context(if kdate_keys(cx) {
+                super::keys::DATE_FIELD
+            } else {
+                super::keys::LINK
+            })
             .role(Role::ComboBox)
             .aria_expanded(open)
             .when_some(title, |t, title| t.aria_value(title))

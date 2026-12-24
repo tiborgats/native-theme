@@ -69,8 +69,9 @@ fn closed<'a>(
                 });
                 let tell = tell.clone();
                 cx.subscribe(&state, move |_, _, event, _| {
-                    let DateFieldEvent::Change(date) = event;
-                    tell.borrow_mut().push(*date);
+                    if let DateFieldEvent::Change(date) = event {
+                        tell.borrow_mut().push(*date);
+                    }
                 })
                 .detach();
                 state
@@ -1842,6 +1843,73 @@ fn the_grids_keys_move_and_enter_takes(cx: &mut TestAppContext) {
     click(cx, "native-day-2021-01-02");
     assert!(!field.is_open(cx));
     assert_eq!(field.date(cx), Some(date(2021, 1, 2)));
+}
+
+/// Under `calendar.interaction` `KDatePicker` (kde-breeze, K925) Page Up,
+/// Page Down, Home and End do nothing and N with Ctrl is today. Under none
+/// (adwaita) the keys are gpui-base's calendar's: Home and End the week's
+/// first and last day, Page Up and Page Down a month, with Shift a year,
+/// Plus and N nothing, Space takes the date; on the closed field Space and
+/// Up do nothing, Enter opens it, Escape closes it and Delete and Backspace
+/// take the date away, as gpui-component's `DatePicker`; kde-breeze's Delete
+/// does not.
+#[gpui::test]
+fn the_grids_keys_are_the_kits_without_kdatepicker(cx: &mut TestAppContext) {
+    let r = kde();
+    let mut app = cx.clone();
+    let (kcx, field) = opened(&mut app, Some(&r), DateLocale::default());
+    for key in ["pageup", "pagedown", "home", "end"] {
+        press(kcx, key);
+        assert_eq!(field.at(kcx), Some(CHOSEN), "kde-breeze {key}");
+    }
+    press(kcx, "ctrl-n");
+    let today = kcx.update(|_, cx| field.state.read(cx).calendar().read(cx).today());
+    assert_eq!(field.at(kcx), Some(today), "Ctrl+N");
+
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    assert!(r.calendar.interaction.is_none(), "precondition");
+    let (cx, field) = opened(cx, Some(&r), DateLocale::default());
+    for (key, want) in [
+        ("home", date(2020, 12, 14)),
+        ("end", date(2020, 12, 20)),
+        ("pageup", date(2020, 11, 20)),
+        ("shift-pageup", date(2019, 11, 20)),
+        ("pagedown", date(2019, 12, 20)),
+        ("+", date(2019, 12, 20)),
+        ("n", date(2019, 12, 20)),
+        ("right", date(2019, 12, 21)),
+    ] {
+        press(cx, key);
+        assert_eq!(field.at(cx), Some(want), "adwaita {key}");
+    }
+    press(cx, "space");
+    assert!(!field.is_open(cx), "Space takes the date");
+    assert_eq!(field.date(cx), Some(date(2019, 12, 21)));
+    for key in ["space", "up"] {
+        press(cx, key);
+        assert!(!field.is_open(cx), "the closed field's {key}");
+        assert_eq!(field.date(cx), Some(date(2019, 12, 21)), "{key}");
+    }
+    press(cx, "enter");
+    assert!(field.is_open(cx), "Enter opens it");
+    press(cx, "escape");
+    assert!(!field.is_open(cx), "Escape closes it");
+    for key in ["delete", "backspace"] {
+        cx.update(|window, cx| {
+            field
+                .state
+                .update(cx, |s, cx| s.set_date(Some(CHOSEN), window, cx))
+        });
+        press(cx, key);
+        assert_eq!(field.date(cx), None, "{key} takes the date away");
+    }
+
+    let r = kde();
+    let mut app = cx.clone();
+    let (kcx, field) = closed(&mut app, Some(&r), DateLocale::default());
+    focus_next(kcx);
+    press(kcx, "delete");
+    assert_eq!(field.date(kcx), Some(CHOSEN), "kde-breeze's Delete");
 }
 
 /// Puts `field` at [`CHOSEN`], the dates `refused` says not to be chosen.

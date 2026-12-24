@@ -20,7 +20,8 @@ use gpui_base::actions::{Confirm, SelectFirst, SelectLast};
 pub(super) const DROP_DOWN: &str = "NativeOpens NativeSteps NativeJumps";
 /// That of a multiple choice, which has no value to step from.
 pub(super) const MULTIPLE: &str = "NativeOpens";
-/// A closed date field.
+/// A closed date field under `calendar.interaction` `KDatePicker`; under no
+/// such rule it takes [`LINK`]'s Enter alone, which opens it.
 pub(super) const DATE_FIELD: &str = "NativeOpens NativeSteps";
 /// An editable drop-down's field and arrow.
 pub(super) const EDITABLE: &str = "NativeEditable";
@@ -53,7 +54,9 @@ pub(super) fn button(qt: bool) -> &'static str {
 }
 
 /// A link, which Enter follows in a dialog too; taken only where the theme
-/// states `button.interaction` (`super::button::qbutton`).
+/// states `button.interaction` (`super::button::qbutton`). Also a closed
+/// date field's where the theme states no `calendar.interaction`, Enter
+/// opening it as gpui-component's `DatePicker` (`date_picker.rs`).
 pub(super) const LINK: &str = "NativePresses";
 /// What holds a dialog's accepting button, and what holds its title's close
 /// button; they claim no key.
