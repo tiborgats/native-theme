@@ -50,9 +50,11 @@ pub enum TabInteraction {
 /// a side has no line), so a label does not move when its tab is chosen and
 /// the tab's box is the same in every state.
 ///
-/// The indicator's corners are the tab's own: where one is rounder than the
-/// indicator is thick, the indicator is the tab's rounded outline cut off at
-/// its thickness, not a line whose radius is made smaller to fit it.
+/// The indicator states its own corners (kde-breeze the selected tab's two
+/// upper ones, kde-more.md K249); where it states none they are square, not
+/// the tab's. Where one is rounder than the indicator is thick, the indicator
+/// is that rounded outline cut off at its thickness, not a line whose radius
+/// is made smaller to fit it.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct TabWidget {
