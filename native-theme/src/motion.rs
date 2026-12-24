@@ -84,6 +84,38 @@ pub struct CaretSpec {
     pub blink_timeout_ms: Option<u32>,
     /// The shape; `None` where unstated.
     pub shape: Option<CaretShape>,
+    /// Whether a focused read-only field draws the caret; `None` where
+    /// unstated (the toolkit's own).
+    pub shown_in_read_only: Option<bool>,
+    /// How the caret shows the direction of the text where a line holds both
+    /// directions; `None` where unstated (the toolkit's own).
+    pub direction_mark: Option<CaretDirectionMark>,
+}
+
+/// How the caret marks the text's direction in a line that holds both
+/// directions ([`CaretSpec::direction_mark`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum CaretDirectionMark {
+    /// Qt's: one caret at every position, never a second one at a
+    /// direction boundary, which in a line of both directions carries a
+    /// small flag at its top pointing toward the text's direction at its
+    /// position; a line of one direction draws none. At the boundary the
+    /// caret stands where the text before it ends and the flag points that
+    /// text's way. At scale 1 the flag is a hollow wedge 2 px beyond the
+    /// stem, 3 rows high under the stem's top; at 2 a wedge 3 px beyond it
+    /// toward the right and a hollow one 4 px beyond it toward the left; in
+    /// the caret's colour (kde-more.md K808, probe Q36: a `QLineEdit` and a
+    /// `QTextEdit` holding Latin and Hebrew, every position, light and
+    /// dark). Not measured: fractional scales, a line of the other
+    /// direction alone, Arabic, Qt's visual cursor movement.
+    QtFlag,
 }
 
 /// The shape of the text caret.

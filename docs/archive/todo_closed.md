@@ -6428,3 +6428,106 @@ platform (`native-theme/src/watch/`).
       layered over the other two (`presets/kde.rs` `scrollbar`); the egui connector writes the transition to
       `animation_time` and `hover_highlight` for the scroll bar (`mapping.toml`, `scrollbar.thumb(NONE).transition`).
       A splitter has nothing to fade: Breeze draws its handle in `separatorColor()` in every state (kde.md D5).
+
+### Closed items from Model: a selected row's edge on a device row (2026-12-24)
+
+- [x] [measure 0.8.3] (limits, 2026-12-24: A selected row's edge is read at seven scales, at rest, under
+      Breeze's own colours alone) presets/kde.rs, `selected_edge_fills`: K747 to K752 (probe Q32, correcting
+      K715 of probe Q29) read the device row holding a selected alternate row's edge at 0.9, 0.8, 0.75, 0.7, 0.6,
+      1.25 and 1.5, at every cover whole logical rows give, both edges, beside a selected and a hovered
+      neighbour, light and dark, with the focus and without it; kde-breeze states one colour per scale, edge and
+      cover (`ListWidget::selected_edge_fills`, core round 54). Not read: other scales (0.95, 0.85, 0.65, 0.55,
+      below 0.5, above 1 but 1.25 and 1.5), a cover no whole logical row gives (matched to the hundredth), a
+      hovered, pressed or disabled selected row, one showing the keyboard focus, dragged or a drop target, the
+      grid with the view focused and at other covers, three or more adjacent selected rows, a custom scheme or
+      accent, right to left, another font. Read but not stated: 0.7's cover of 1/2 (either row, K752), the
+      one-step rows beside an exact device edge with the focus at 0.7 and 0.6 (K752), the device row inside a
+      hovered neighbour's cell whose centre lies in the hovered row (K750). Crate: native-theme; size S; checked:
+      K747 to K752, the test `a_selected_alternate_row_s_edge_reads_q32_s_tints`, the review of core round 51
+      (S1). Run: Q32's `q32_rows.py` at 0.95, 0.85, 0.65 and 0.55 and at scales above 1 but 1.25 and 1.5, with `focus` and the grid at every
+      cover, a selected row hovered, pressed and disabled, three adjacent rows selected, under a custom
+      Highlight, right to left; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, measured (core round 60; test `a_selected_alternate_row_s_edge_reads_q32_s_tints`):* probe Q35
+      read the selected alternate row's edge at 0.95, 0.85, 0.65, 0.55, 1.1, 1.2, 1.75 and 2.25 (kde-more.md K766):
+      one colour per cell at every new scale but 0.95, whose cover 0.75 read two colours one step apart; kde-breeze
+      states the cells of one colour (83 more a scheme), leaves 0.95's cover 0.75 and the ties unstated, and 1.2's
+      cover 0.6 and every cover at 1.75 and 2.25 are the plain fill. Two and three selected rows (K767, K768), right
+      to left (K770) and a hovered neighbour (K771) follow the map, a press changes nothing (K772). What it read
+      that kde-breeze does not state (a grid's edge rows, K769; a hovered selected row's cell, K772; a disabled
+      view's edges, K773; a custom Highlight's tables, K774) and what it did not read is the limits row 'A selected
+      row's edge is stated at fifteen scales', its own entry. The row is class D.
+
+### Closed items from Limits: Comments of the presets
+
+- [x] [measure 0.8.3] (limits, 2026-12-24: An empty icon theme in the light scheme is not read) presets/kde.rs,
+      the empty `[Icons] Theme`: K726 read an empty `Theme=` in the dark scheme alone; kde-breeze lays `breeze` with
+      `follows_scheme` `Some(false)` in the light scheme by the same rule. Crate: native-theme; size S; checked:
+      K726, the tests `an_empty_icon_theme_draws_breeze_s_icons_in_their_own_colours` and
+      `an_empty_kde_icon_theme_keeps_the_files_colours`. Run: Q29's icon case under `cfg-light`: an empty `Theme=`
+      against `Theme=breeze`, the monochrome and the colour icons' MD5s and colours; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, measured (core round 60; kde-more.md K782):* probe Q35 read an empty `Theme=` under
+      `cfg-light`: Qt's theme 'hicolor' with the fallback 'breeze', as K726 in the dark; every monochrome icon
+      equals `Theme=breeze`'s, as kde-breeze lays it (`breeze`, `follows_scheme` `Some(false)`); with no Theme line
+      all 16 equal. dialog-information and dialog-warning are other files than breeze's under the empty theme in
+      both schemes (K726, K782): the limits row 'Under an empty icon theme two colour icons are not breeze's', its
+      own entry. The row is class D.
+
+### Closed items from Limits: several crates (rows of limits.md without an id)
+
+- [x] [measure 0.8.3] (limits, design run 6: The calendar is measured at scale 1 only) style.rs,
+      `TextStyle::centre_baseline`; widgets/calendar.rs: The calendar is measured at scale 1 only, the
+      baseline rule at other scales on one control. K187's sizes and places are not measured at other scales
+      (all sizes logical); from right to left its places and keys are (K235). K188's formula is measured at
+      scales 1, 1.25 and 2 on a plain combo box (K240). Crate: native-theme, connectors; size S; checked:
+      K187, K188: `kde-measure/design-run-6/` holds scale 1 only, left to right; release in the sorting:
+      0.8.3. Since: kde-more.md K327 (51a324c7c) confirms K242's sizes and baselines at 1.25, 1.5 and 2 and
+      right to left at 1 and 2; right to left at 1.25 and 1.5 is not measured (K327's verdict).
+  *Closed 2026-12-24, measured (core round 60; kde-more.md K477):* the open part, right to left at 1.25 and 1.5, was
+      read by K477 (and K357 before it): every part of `KDatePicker` mirrors, x' = 284 − x − w, at each scale and
+      scheme, the line and the names' ground to device columns 353 and 424 both ways, as K334's rule gives; probe
+      Q35 found no new measurement needed. The row is class D.
+
+### Closed items from Markdown: inline code, list markers and blockquotes in the model
+
+- [x] [measure 0.8.3] (limits, 2026-12-24: The end of a rich-text list's number column is not read)
+      presets/kde.rs, `rich_text`: K744 reads the numbers right-aligned, their right ink within one device pixel,
+      and the item's text at 44, but not the end of the box a number is aligned in, so `number_align` `End` is laid
+      against a column a connector chooses. Crate: native-theme; size S; checked: K744, the test
+      `rich_text_is_qt_s_markdown_view`. Run: a `QTextBrowser` list of "1." to "10." and of "100.", the markers'
+      ink against the item text's cursor and the list's indent, at 1 and 2; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (core round 60; test `rich_text_s_markers_follow_q35_s_rules`):* probe Q35 read the
+      column's end (kde-more.md K792): a number is right-aligned one space's whole advance before its item's text,
+      x0 = cursor − hA(' ') − hA(number), 284 of 284 exact fits at Noto Sans 8 to 24 pt, light and dark, scales 1
+      and 2, a number wider than the room cut by the view's left edge. `RichTextWidget::layout`
+      (`RichTextLayout::QTextDocument`, new) states it, `number_start` and `marker_end` give it, kde-breeze states
+      it. The row is class D.
+- [x] [measure 0.8.3] (limits, 2026-12-24: A rich-text bullet's size and gap at another font are not read)
+      presets/kde.rs, `rich_text`: K743 reads the disc 6 x 6 and the gap 3 with Noto Sans 10 alone; kde-breeze
+      states them at every font. Crate: native-theme; size S; checked: K743. Run: Q31's bulleted list under a
+      kdeglobals font of 8, 14 and 20 pt, the disc's ink and the text's cursor, at 1 and 2; release in the
+      sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (core round 60; test `rich_text_s_markers_follow_q35_s_rules`):* probe Q35 read the disc
+      at nine fonts (kde-more.md K793): floor(`QFontMetrics::height()` / 3) wide, its last ink one space's whole
+      advance before the text, 42 of 42 at Noto Sans 8 to 24 pt and Cantarell 8; `RichTextLayout::bullet_size` and
+      `marker_end` give both at any font, kde-breeze's stated 6 and 3 being the rule's at Noto Sans 10. The row is
+      class D.
+- [x] [measure 0.8.3] (limits, 2026-12-24: Rich text right to left is not read) presets/kde.rs, `rich_text`:
+      K743 to K746 read a left-to-right document alone. Crate: native-theme; size S; checked: K743 to K746. Run:
+      Q31's document laid right to left (and a Hebrew or Arabic text): the bullet's and the numbers' side, the
+      numbers' alignment, a quote's margins; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (core round 60; test `rich_text_s_markers_follow_q35_s_rules`):* probe Q35 read it
+      (kde-more.md K794, K795): a block lays in its own text's direction (a Latin document stays left to right under
+      a right-to-left application); a right-to-left block's markers stand right of its text, a number starting one
+      space after the line's end from its start rounded halves up (24 of 24 at 1, 18 of 18 at 2), a quote's margins
+      40 on both sides. `RichTextLayout::QTextDocument` states it, `right_to_left_number_start` gives the number.
+      Where a right-to-left bullet stands was read, not fitted, and Arabic was not read: the limits row 'Rich text's
+      right-to-left bullet', its own entry. The row is class D.
+- [x] [measure 0.8.3] (limits, 2026-12-24: A nested rich-text list is not read) presets/kde.rs, `rich_text`:
+      K743 and K744 read lists of one level. Crate: native-theme; size S; checked: K743 to K745. Run: Markdown
+      lists of two and three levels, bulleted and numbered, and a quote in a quote: each level's text cursor, its
+      marker's glyph and place; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (core round 60; `RichTextLayout::QTextDocument`'s doc):* probe Q35 read three levels of
+      each (kde-more.md K796): the text cursor 4 + 40 × level, a disc at every bulleted level, a nested numbered
+      list counting from 1, a quote's left margin 40 × level and its right margin 40 at every level. Four levels and
+      a quote holding a list were not read: the limits row 'Rich text's right-to-left bullet' names them, its own
+      entry. The row is class D.

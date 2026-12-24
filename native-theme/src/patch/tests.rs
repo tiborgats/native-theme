@@ -1603,6 +1603,34 @@ a_patch_states! {
 }
 
 a_patch_states! {
+    /// `rich_text.layout` (K792 to K796): the bullet's gap alone states no layout.
+    a_patch_states_the_rich_text_layout:
+    rich_text.layout = crate::RichTextLayout::QTextDocument;
+    widgets(WidgetPatchMap::new().rich_text(RichTextPatch::new().bullet_gap(3.0)));
+    widgets(WidgetPatchMap::new().rich_text(
+        RichTextPatch::new().layout(crate::RichTextLayout::QTextDocument),
+    ))
+}
+
+a_patch_states! {
+    /// `rich_text.block_spacing` (K797, K798): the bullet's gap alone states no spacing.
+    a_patch_states_the_rich_text_block_spacing:
+    rich_text.block_spacing = 6.0;
+    widgets(WidgetPatchMap::new().rich_text(RichTextPatch::new().bullet_gap(3.0)));
+    widgets(WidgetPatchMap::new().rich_text(RichTextPatch::new().block_spacing(6.0)))
+}
+
+a_patch_states! {
+    /// `input.caret_typing` (K806): the wheel's steps alone state no caret.
+    a_patch_states_the_input_caret_typing:
+    input.caret_typing = crate::CaretTyping::SolidUntilRelease;
+    widgets(WidgetPatchMap::new().input(InputPatch::new().wheel_steps(true)));
+    widgets(WidgetPatchMap::new().input(
+        InputPatch::new().caret_typing(crate::CaretTyping::SolidUntilRelease),
+    ))
+}
+
+a_patch_states! {
     /// `message.icon_centred_up_to` (K757): the message's gap alone states no height.
     a_patch_states_the_message_icon_centred_up_to:
     message.icon_centred_up_to = 37.0;

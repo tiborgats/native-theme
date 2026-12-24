@@ -303,8 +303,8 @@ pub use layout::{
 };
 pub use marks::{MarkShape, Marks};
 pub use motion::{
-    CaretShape, CaretSpec, DialogEntranceStyle, MotionTokens, ThemeChangePolicy, Timing,
-    TooltipCharTime, Transition, UiTimings,
+    CaretDirectionMark, CaretShape, CaretSpec, DialogEntranceStyle, MotionTokens,
+    ThemeChangePolicy, Timing, TooltipCharTime, Transition, UiTimings,
 };
 pub use paint::{
     BlendMode, ComplexPaint, GradientStop, MaterialKind, MaterialSpec, Paint, PaintLayer,
@@ -374,8 +374,8 @@ pub use typography::{
 };
 pub use widgets::{
     BadgeParts, BadgeWidget, BevelFrame, BreadcrumbParts, BreadcrumbWidget, CalendarWidget,
-    DateTablePlacement, GroupBoxParts, GroupBoxWidget, MessageParts, MessageWidget, RichTextWidget,
-    TagParts, TagWidget,
+    DateTablePlacement, GroupBoxParts, GroupBoxWidget, MessageParts, MessageWidget, RichTextLayout,
+    RichTextWidget, TagParts, TagWidget,
 };
 pub use widgets::{
     ButtonParts, ButtonWidget, CheckboxParts, CheckboxWidget, ListParts, ListWidget, RadioParts,
@@ -388,8 +388,8 @@ pub use widgets::{
     SegmentedControlWidget, SwitchParts, SwitchWidget,
 };
 pub use widgets::{
-    ComboBoxInteraction, InputInteraction, ListInteraction, MarkReveal, MenuInteraction,
-    ProgressLabelLayout, SidebarInteraction,
+    CaretTyping, ComboBoxInteraction, InputInteraction, ListInteraction, MarkReveal,
+    MenuInteraction, ProgressLabelLayout, SidebarInteraction,
 };
 pub use widgets::{
     InputParts, InputWidget, LinkParts, LinkWidget, ProgressBarParts, ProgressBarWidget,

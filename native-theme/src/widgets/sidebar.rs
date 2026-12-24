@@ -26,7 +26,15 @@ pub enum SidebarInteraction {
     /// press and leave it unselected, the page unchanged, and Space selects
     /// it again, a second Space changing nothing (K360); a key that cannot
     /// move leaves the current, unselected item so, its frame kept, and does
-    /// not select it again (K301).
+    /// not select it again (K301). Its part-shown row waits to be scrolled
+    /// whole as a list's does, one double-click interval after a left, right
+    /// or middle press, a key ending the wait and the focus leaving by Tab
+    /// not (K779). A right or a middle press on a row chooses it, shows its
+    /// page and gives the list the focus, as a left one; a press under the
+    /// rows gives the focus and keeps the current row and its page (K789).
+    /// Page Down and Page Up move the current row by the rows wholly shown
+    /// less one, the page following, Ctrl+Page Down acting as Page Down, and
+    /// no page key reaches what is round the list (K791).
     ///
     /// Not measured: other scales than 1, the `Tree` and `Tabbed` faces, and
     /// a `KPageDialog`.
