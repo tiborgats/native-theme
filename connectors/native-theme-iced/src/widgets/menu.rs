@@ -4690,7 +4690,9 @@ fn context_place(pointer: Point, size: Size, bounds: Size, rtl: bool) -> Point {
 impl<Message, Renderer: iced_core::Renderer> ContextLed<'_, Message, Renderer> {
     /// Whether the theme places a popup as KDE on X11
     /// (`layout.popup_placement` `GlobalRounded`), whose doc states where a
-    /// context menu opens and what a press outside it does (K701 to K706).
+    /// context menu opens, slides and flips (K701 to K703). The press
+    /// outside it (K705, K706) is taken on the same datum, which does not
+    /// state it yet (review 42, S1).
     fn kde(&self) -> bool {
         self.look.popup_placement == Some(native_theme::PopupPlacement::GlobalRounded)
     }
@@ -4887,7 +4889,8 @@ where
         let Some(content) = node.children().first().filter(|_| self.kde()) else {
             return node;
         };
-        let at = context_place(self.pointer, content.size(), bounds, self.look.rtl);
+        let pointer = crate::scale::pointer_on_screen(self.pointer, crate::scale::current());
+        let at = context_place(pointer, content.size(), bounds, self.look.rtl);
         let content = content.clone().move_to(at);
         layout::Node::with_children(node.size(), vec![content])
     }

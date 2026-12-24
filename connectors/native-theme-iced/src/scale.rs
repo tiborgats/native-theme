@@ -240,6 +240,26 @@ pub(crate) fn on_window(
     }
 }
 
+/// `point`, a place in the window laid out now, rounded to a whole logical
+/// pixel as Qt rounds the pointer's place on the screen, r(v) =
+/// floor(v + 0.5) (kde-more.md K701): where a [`window_scale_at`] states
+/// the window's device origin W, r(W / s + v) less r(W / s), s the stated
+/// decimal ([`device_scale`]), which [`on_window`] then puts at r(s × g)
+/// less W, g the rounded place on the screen; else r(v), as though the
+/// window started at the screen's origin.
+pub(crate) fn pointer_on_screen(point: Point, scale: f32) -> Point {
+    let r = |v: f64| (v + 0.5).floor();
+    let (ox, oy) = match origin() {
+        Some((ox, oy)) if scale.is_finite() && scale > 0.0 => {
+            let s = device_scale(scale);
+            (ox / s, oy / s)
+        }
+        _ => (0.0, 0.0),
+    };
+    let round = |v: f32, o: f64| (r(o + f64::from(v)) - r(o)) as f32;
+    Point::new(round(point.x, ox), round(point.y, oy))
+}
+
 /// The logical length of a window `length` long at `scale` below 1 as KDE
 /// lays it (rule WIN): r(r(s × `length`) / s), r(v) = floor(v + 0.5), s
 /// the stated decimal ([`device_scale`]), the size of a Kirigami window's

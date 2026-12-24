@@ -5020,6 +5020,30 @@ fn a_context_menu_opens_at_the_pointer_by_the_direction() -> TestResult {
     Ok(())
 }
 
+/// Review 42, S2 (K701): the pointer's place is rounded on the screen.
+/// At 1.25 in a window whose client area starts at device x 102, a press
+/// at device x 503 on the screen (logical 320.8 in the window) is at the
+/// screen's logical r(402.4) = 402, the window's 402 less r(81.6) = 82, so
+/// the menu stands at 320, where rounded in the window it would stand at
+/// 321; with no origin stated, the window's rounding, 321.
+#[test]
+fn a_context_menu_rounds_the_pointer_on_the_screen() -> TestResult {
+    let r = kde();
+    for (origin, want) in [(Some(Point::new(102.0, 0.0)), 320.0), (None, 321.0)] {
+        let entries = vec![Entry::mnemonic(&r, "&Copy").on_press_maybe(Some(()))];
+        let underlay = iced_widget::container(iced_widget::Space::new())
+            .width(Length::Fill)
+            .height(Length::Fill);
+        let menu = context(&r, underlay, entries, Vec::new())?;
+        let scaled = crate::widgets::window_scale_at(Some(1.25), origin, menu);
+        let mut window = Window::new(scaled, SIZE)?;
+        right_click(&mut window, Point::new(320.8, 80.0));
+        let (panel, _) = context_open(&mut window).ok_or("not open")?;
+        assert_eq!((panel.x, panel.y), (want, 80.0), "origin {origin:?}");
+    }
+    Ok(())
+}
+
 /// A press outside the open context menu closes it and goes no further
 /// (K705, K706): a right press opens no menu at its point, a left
 /// press over a button under it neither presses nor clicks the button.

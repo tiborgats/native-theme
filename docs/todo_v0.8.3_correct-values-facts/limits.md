@@ -643,7 +643,7 @@ The figures below are computed from each connector's formula with a whole panel 
 
 ## Probe Q27 and mnemonics slice 2 in iced (iced round 42, 2026-12-24)
 
-Under a theme whose `layout.popup_placement` is `GlobalRounded` (kde-breeze's; its doc states K701 to K706), `widgets::menu::context` places its menu as K701 to K703 (`context_place`; tests `a_context_menu_is_placed_as_kdes`
+Under a theme whose `layout.popup_placement` is `GlobalRounded` (kde-breeze's; its doc states K701 to K703, where the menu opens, slides and flips; the press outside it, K705 and K706, waits for core to state it there or in a datum of its own, review 42, S1), `widgets::menu::context` places its menu as K701 to K703 (`context_place`; tests `a_context_menu_is_placed_as_kdes`
 and `a_context_menu_opens_at_the_pointer_by_the_direction`) and takes a press outside it as K705 and K706 (test
 `a_press_outside_a_context_menu_only_closes_it`); under another theme `iced_aw` places it and hands an outside press on (test `under_another_theme_iced_aw_places_the_context_menu`). K704 is a hit test of a Qt window at 1.25, not a menu's property.
 
