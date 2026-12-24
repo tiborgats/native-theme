@@ -5128,3 +5128,12 @@ platform (`native-theme/src/watch/`).
       paths; tests `the_scroll_bar_thumbs_corners_are_qts_quarter_ellipses` (against core's
       `QtPath::rounded_box` and `rounded_rect`), `an_elliptic_corner_covers_its_area`. gpui-component's own
       scroll bars are limits.md's class U row "gpui-component's scroll bar thumb's corners".
+- [x] [error 0.8.3] (limits, 2026-12-24: The gpui dialog's panel is centred on device pixels, not by the overlay
+      dialog placement) native-theme-gpui `overlay/centred.rs`, `Centred`: the panel was placed by Kirigami's
+      rounding where `dialog.placement` is `Centered`, not where `layout.overlay_dialog_placement` is
+      `RoundedHalfUp` (core round 44), the spare room read on device pixels before it was halved (K412, K408).
+  *Closed 2026-12-24, fixed:* gpui's c685199e6 (round 25): `overlay_place` takes Kirigami's place in the
+      overlay `r(r(s × L) / s)`, `overlay_start` starts the box where its line ends at the fill
+      `ceil(s × (x + 1))`; tests `the_overlay_place_is_k412s` (K269 (3) at 0.75 and 0.5),
+      `a_centred_panel_stands_on_a_whole_pixel_the_half_rounded_up`. The box's start on a whole device pixel
+      is limits.md's class U row "the panel's start at a fractional scale".

@@ -5902,17 +5902,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       whether the platforms have keyboard mnemonics, and so whether stating none is right, was not
       gathered. Crate: native-theme; size S; checked: the mnemonics ruling §4 Core ("Other presets"), the
       test `a_mnemonic_s_line_follows_breeze_s_mode`; release in the sorting: 0.8.5.
-- [ ] [error 0.8.3] (limits, 2026-12-24: The gpui dialog's panel is centred on device pixels, not by the overlay
-      dialog placement) native-theme-gpui src/widgets/overlay/centred.rs, `Centred`: (1) the panel is placed by
-      Kirigami's rounding where `dialog.placement` is `Centered`, not where `layout.overlay_dialog_placement` is
-      `RoundedHalfUp` (core round 44); (2) the spare room is read on device pixels before it is halved,
-      where Kirigami halves the logical spare in its overlay, `r((L' − d) / 2)`, the overlay the window's size
-      as the window holds it, `L' = r(r(s × L) / s)` (K412, K408): a room of 300 and a panel 119 high give 90
-      at 1.25 where Kirigami's rule gives 91 (K334: `Math.round` holds at 1.25), a room of 301 and a panel
-      110 high 95 at 0.75 where 96 (computed, not drawn); (3) the fill's first device pixel against
-      `ceil(s × (x + 1))` (K412) is not checked. Crate: gpui; size S; checked: the code read at b95808d00,
-      the arithmetic computed (whole rooms 300 to 899, panels 192, 119, 110: 450 of 1800 differ at 0.75
-      and 1.25, 360 at 0.6 and 0.9, none at 0.5, 1, 1.5, 2); release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (limits, 2026-12-24: The egui dialog's panel is centred by Kirigami's rule under every
       theme) native-theme-egui-widgets src/dialog.rs, `Dialog`, `half_up`: (1) the panel stands at half the
       spare room rounded up under every theme, not where `layout.overlay_dialog_placement` is
@@ -6194,6 +6183,13 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       quarter ellipses; no hook lets the connector paint the thumb. Crate: gpui; size -; checked: gpui-base
       1.0.0 `scrollbar.rs` `clamp_thumb_radius`, `toolkit/base_layer.rs` `scrollbar_geometry`; release in the
       sorting: -. `[toolkit]`: class U with no release: the thumb is gpui-base's.
+- [ ] [toolkit] (limits, 2026-12-24: The panel's box starts on a whole device pixel, where Kirigami's starts at
+      s × x, its line there a partly covered pixel) gpui's `widgets::Dialog` at a fractional scale: gpui snaps
+      an element's offset and layout to whole device pixels, so the connector starts the box where its line of
+      whole device pixels ends at Kirigami's fill (`ceil(s × (x + 1))`, K412); the partly covered pixel
+      before the line is not drawn. Crate: gpui; size -; checked: gpui 0.3.0 `Window::layout_bounds`,
+      `pixel_snap_point`; the test `a_centred_panel_stands_on_a_whole_pixel_the_half_rounded_up`; release in
+      the sorting: -. `[toolkit]`: class U with no release: the snapping is gpui's.
 - [ ] [toolkit] (limits, 2026-12-23: The title's ink lies on whole device rows, where KDE places it
       continuously) gpui's `widgets::Dialog` below 1: KDE places K269's title ink at s × its logical place,
       unsnapped (K443: first ink row ceil(s Y + a), last floor(s Y + b), one interval of a and b per scale);
