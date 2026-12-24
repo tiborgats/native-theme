@@ -6084,6 +6084,10 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `[parity]` part: remove the key, or give it the reason a capture of the showcases shows; the same for the
       kde-breeze keys of the groups whose reason says "as 189". Size S; checked: the group's reason and key, test
       `the_room_the_exceptions_call_unstated_is_kde_s`; release in the sorting: 0.8.3.
+      *Core round 59 (2026-12-24):* the group's reason corrected in `docs/showcase-exceptions.toml`: adwaita and material-3 state no room
+      round a menu separator; kde-breeze states its menu's own (menu.panel(NONE)'s padding, K88; the separator's
+      margin, K86, K87; rows at least 29 high, K41, K89), which the three showcases' menus take. The kde-breeze
+      key goes, or gets the reason a capture shows, at the next asset run.
 - [ ] [error 0.8.4] (exceptions 189) The room round a menu separator on the other desktops. KDE's part is built and
       closed (docs/archive/todo_closed.md, *Closed items from Showcase exceptions: the parity groups*). adwaita states
       the separator's line alone, where gnome.md 3.4 gives a margin of 6 above and below and the panel's padding 6;
@@ -6095,17 +6099,41 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       part is `[error 0.8.4] (exceptions 189)`.
 - [ ] [error 0.8.3] (exceptions 196) `chrome.menu.theme.w` and 1 more: as 189 (menu width: row and panel
       padding left out). Size S; checked: keys read; release in the sorting: 0.8.3+0.8.4+0.8.5.
+      *Core round 59 (2026-12-24):* the reason's "no preset states the room round a menu separator" corrected to adwaita's and
+      material-3's: kde-breeze states the room (K86 to K89, K41) and the three showcases' menus take it; the
+      kde-breeze part of the keys goes with a capture, the other presets' part is exceptions 189's 0.8.4 and
+      0.8.5 entries.
 - [ ] [error 0.8.3] (exceptions 203) `chrome.menu.theme.h`: as 189 (the menu's height sums it). Size S;
       checked: keys read; release in the sorting: 0.8.3+0.8.4+0.8.5.
+      *Core round 59 (2026-12-24):* the reason's "no preset states the room round a menu separator" corrected to adwaita's and
+      material-3's: kde-breeze states the room (K86 to K89, K41) and the three showcases' menus take it; the
+      kde-breeze part of the keys goes with a capture, the other presets' part is exceptions 189's 0.8.4 and
+      0.8.5 entries.
 - [ ] [error 0.8.3] (exceptions 209) `chrome.menu.theme.reload.w` and 6 more: as 189 (the rows' widths). Size
       S; checked: keys read; release in the sorting: 0.8.3+0.8.4+0.8.5.
+      *Core round 59 (2026-12-24):* the reason's "no preset states the room round a menu separator" corrected to adwaita's and
+      material-3's: kde-breeze states the room (K86 to K89, K41) and the three showcases' menus take it; the
+      kde-breeze part of the keys goes with a capture, the other presets' part is exceptions 189's 0.8.4 and
+      0.8.5 entries.
 - [ ] [error 0.8.3] (exceptions 221) `kde-breeze:chrome.menu.theme.reload.fill`: as 189 (a sample point on the
       row's text). Size S; checked: keys read; release in the sorting: 0.8.3.
+      *Core round 59 (2026-12-24):* the group's reason corrected in `docs/showcase-exceptions.toml`: adwaita and material-3 state no room
+      round a menu separator; kde-breeze states its menu's own (menu.panel(NONE)'s padding, K88; the separator's
+      margin, K86, K87; rows at least 29 high, K41, K89), which the three showcases' menus take. The kde-breeze
+      key goes, or gets the reason a capture shows, at the next asset run.
 - [ ] [error 0.8.3] (exceptions 227) `chrome.menu.theme.separator_1.y` and 3 more: as 189: iced draws the
       separator with no room round it, gpui and egui with their own. Size S; checked: snapshots, as 189;
       release in the sorting: 0.8.3+0.8.4+0.8.5.
+      *Core round 59 (2026-12-24):* the reason's "no preset states the room round a menu separator" corrected to adwaita's and
+      material-3's: kde-breeze states the room (K86 to K89, K41) and the three showcases' menus take it; the
+      kde-breeze part of the keys goes with a capture, the other presets' part is exceptions 189's 0.8.4 and
+      0.8.5 entries.
 - [ ] [error 0.8.3] (exceptions 236) `chrome.menu.theme.system.y` and 1 more: as 189. Size S; checked:
       snapshots, as 189; release in the sorting: 0.8.3+0.8.4+0.8.5.
+      *Core round 59 (2026-12-24):* the reason's "no preset states the room round a menu separator" corrected to adwaita's and
+      material-3's: kde-breeze states the room (K86 to K89, K41) and the three showcases' menus take it; the
+      kde-breeze part of the keys goes with a capture, the other presets' part is exceptions 189's 0.8.4 and
+      0.8.5 entries.
 - [ ] [error 0.8.5] (exceptions 243) `material-3:chrome.toolbar.y`: material-3 leaves the tool bar's padding
       out; its place also follows the menu bar (148). Size S; checked: material.md has no row for it (41 and
       C8 are the buttons'); release in the sorting: 0.8.5.
@@ -6196,6 +6224,9 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
 - [ ] [error 0.8.3] (exceptions 644) `kde-breeze:basic.buttons.disabled.label.x` and 1 more: the reason gives
       no cause and names adwaita and material-3, while one of the two keys is kde-breeze's. Size S; checked:
       keys read; release in the sorting: 0.8.3?+0.8.5.
+      *Core round 59 (2026-12-24):* the group split: material-3's key keeps its own reason; kde-breeze's names the button's stated padding
+      (kde.md D29, U34) and K223's disabled colours, and that the cause was not looked at. A capture gives the
+      reason or ends the key.
 - [ ] [error 0.8.5] (exceptions 651) `material-3:basic.buttons.tooltip.x` and 5 more: each toolkit's text
       shaper gives a word a slightly different width. Below the widget, by the sorting (class U), until a
       trial says so. Size -; checked: reason read, not looked up upstream; release in the sorting: 0.8.5.
@@ -6223,13 +6254,22 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       draw it. What is left is rounding (as 723), or a difference nobody looked at. Size S; checked: snapshots
       switch.label_gap; gpui switch.rs, iced `switch_row`, egui-widgets switch.rs; release in the sorting:
       0.8.3?.
+      *Core round 59 (2026-12-24):* the reason corrected: kde-breeze states `switch.label_gap` 4 and the three showcases lay the label
+      that far from the track; what the width still differs by is named not measured. The key goes, or gets
+      its cause, at the next capture.
 - [ ] [error 0.8.3] (exceptions 717) `kde-breeze:basic.switches.on.w`: as 711. Size S; checked: as 711;
       release in the sorting: 0.8.3?.
+      *Core round 59 (2026-12-24):* the reason corrected: kde-breeze states `switch.label_gap` 4 and the three showcases lay the label
+      that far from the track; what the width still differs by is named not measured. The key goes, or gets
+      its cause, at the next capture.
 - [ ] [error 0.8.3] (exceptions 723) `adwaita:basic.switches.off.label.y` and 9 more: as 267: edges rounded
       apart by a pixel. Below the widget, by the sorting (class U), until a trial says so. Size -; checked: as
       267; release in the sorting: 0.8.3+0.8.4.
 - [ ] [error 0.8.3] (exceptions 738) `kde-breeze:basic.switches.disabled.w`: as 711. Size S; checked: as 711;
       release in the sorting: 0.8.3?.
+      *Core round 59 (2026-12-24):* the reason corrected: kde-breeze states `switch.label_gap` 4 and the three showcases lay the label
+      that far from the track; what the width still differs by is named not measured. The key goes, or gets
+      its cause, at the next capture.
 - [ ] [error 0.8.4] (exceptions 744) `adwaita:basic.text_inputs.heading.w` and 3 more: as 583 and 651: the
       width of bold headings. Size S; checked: as 583; the half on iced's widths not looked up. Untried, so an
       error until a trial shows otherwise (rationale C13) (class corrected 2026-12-14); release in the
@@ -6318,6 +6358,8 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
 - [ ] [error 0.8.3] (exceptions 972) `kde-breeze:basic.expander.more.title.y`: the reason speaks of
       material-3, the key is kde-breeze's; kde.md D24 changes the header there. Size S; checked: keys read;
       release in the sorting: 0.8.3.
+      *Core round 59 (2026-12-24):* the material-3 reason replaced by what kde-breeze states (kde.md U90, U88, U89, D24) and the three
+      showcases draw; the sub-pixel phase kept as the group's other reason until a capture shows the cause.
 - [ ] [error 0.8.5] (exceptions 978) `material-3:basic.table.heading.y`: no defect of its own: goes when the
       expander above it agrees (937). Size S; checked: reason read; release in the sorting: 0.8.5.
 - [ ] [error 0.8.3] (exceptions 993) `adwaita:basic.tabs.bar.h` and 5 more: as 400: iced's Basic tabs are
