@@ -127,6 +127,30 @@ pub enum FocusTrigger {
     Always,
 }
 
+/// Where a part's fill and stroke are cut ([`PartStyle::clip`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum PartClip {
+    /// To the part's box, the rectangle its corners round, on whole device
+    /// pixels: each of the box's edges, in the window's coordinates,
+    /// multiplied by the scale and rounded to the nearest whole device
+    /// pixel, halves away from zero; the pixels from the smaller rounded
+    /// edge up to, not including, the larger are drawn, none partly and none
+    /// outside. A stroke whose band reaches outside the box (its
+    /// [`stroke_inset`](PartStyle::stroke_inset) less than half its width)
+    /// loses that part, and of a fill or a pen laid as Qt's raster lays it
+    /// ([`crate::qt_fill_path`], [`crate::qt_pen_path`]) only the passes
+    /// inside are kept: [`crate::qt_clip_rect`] of the box gives those
+    /// pixels. It is the clip of a rectangle Qt's painter takes.
+    DevicePixelBox,
+}
+
 /// A touch ripple.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
@@ -835,6 +859,10 @@ pub struct PartStyle {
     /// nothing. A fade does not name it (refused): each
     /// look's stroke lies at that look's inset.
     pub stroke_inset: Option<f32>, // 8 B
+    /// Where the fill and the stroke are cut; `None`: nowhere, a stroke's
+    /// band that reaches outside the outline drawn whole. Paint only, as
+    /// `stroke_inset`.
+    pub clip: Option<PartClip>, // 1 B
     /// The pointer cursor.
     pub cursor: Cursor, // 1 B
     /// Which properties the theme states.
@@ -863,6 +891,7 @@ impl Default for PartStyle {
             transition: None,
             fades: None,
             stroke_inset: None,
+            clip: None,
             cursor: Cursor::Default,
             stated: PartStated::default(),
             from_state: PartStated::default(),
@@ -948,9 +977,11 @@ impl PartStated {
     pub const FADES: Self = Self(1 << 20);
     /// `stroke_inset` is stated.
     pub const STROKE_INSET: Self = Self(1 << 21);
+    /// `clip` is stated.
+    pub const CLIP: Self = Self(1 << 22);
     /// Every bit, [`MIN_SIZE`](Self::MIN_SIZE) and
     /// [`MAX_SIZE`](Self::MAX_SIZE) included.
-    pub const ALL: Self = Self((1 << 22) - 1);
+    pub const ALL: Self = Self((1 << 23) - 1);
 }
 
 bit_set!(PartStated, u32);
@@ -1403,7 +1434,7 @@ mod tests {
         assert_eq!(!s & s, PartStated::default());
         assert_eq!((!s).union(s), PartStated::ALL);
         assert_eq!((!PartStated::default()).bits(), PartStated::ALL.bits());
-        assert_eq!((!PartStated::default()).bits() >> 22, 0);
+        assert_eq!((!PartStated::default()).bits() >> 23, 0);
         assert_eq!(PartStated::from_bits_truncate(u32::MAX), PartStated::ALL);
         let mut t = PartStated::default();
         t |= PartStated::CURSOR;
@@ -1434,6 +1465,7 @@ mod tests {
             PartStated::MAX_SIZE,
             PartStated::FADES,
             PartStated::STROKE_INSET,
+            PartStated::CLIP,
         ]
         .into_iter()
         .fold(PartStated::default(), |acc, b| acc | b);

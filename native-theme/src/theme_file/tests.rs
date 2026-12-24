@@ -19,7 +19,7 @@ use crate::query::{
 use crate::roles::StatusKind;
 use crate::style::{
     DecorationKind, FadeDrawn, FlagFade, FocusIndicator, FocusKind, FontWidth, IconRenderingMode,
-    IconStated, PartStated, TextDecoration,
+    IconStated, PartClip, PartStated, TextDecoration,
 };
 use crate::widgets::{BevelFrame, ColorSwatch, MenuSection, ProgressStripes, SpinnerKind};
 
@@ -469,6 +469,30 @@ fn a_stroke_inset_reads_applies_and_round_trips() -> TestResult {
             "{value}"
         );
     }
+    Ok(())
+}
+
+/// `clip` reads, applies over a preset that states none at the part's base, and round-trips.
+#[test]
+fn a_part_s_clip_reads_applies_and_round_trips() -> TestResult {
+    let rest = crate::query::ButtonQuery::new(WidgetState::NONE);
+    assert_eq!(
+        body("body.clip = \"device_pixel_box\"")?.clip,
+        Some(PartClip::DevicePixelBox)
+    );
+    let file = "name = \"x\"\nbase = \"adwaita\"\n[[widgets.button.rules]]\n\
+                body.clip = \"device_pixel_box\"\n";
+    let resolved = Theme::from_toml(file)?.resolve_current();
+    assert_eq!(
+        resolved.button.body(rest).clip,
+        Some(PartClip::DevicePixelBox)
+    );
+    let base = Theme::preset(Preset::Adwaita).resolve_current();
+    assert_eq!(base.button.body(rest).clip, None);
+    let patch =
+        ThemePatch::from_toml("[[widgets.button.rules]]\nbody.clip = \"device_pixel_box\"\n")?;
+    let text = toml::to_string(&patch)?;
+    assert_eq!(ThemePatch::from_toml(&text)?, patch, "{text}");
     Ok(())
 }
 
