@@ -321,6 +321,16 @@ fn without_an_interaction_the_list_shows_while_the_field_holds_the_focus() -> Te
         Some(1),
         "the window's focus back: the row kept"
     );
+    window.rebuild(framed(combo_box(&adwaita, &[], "", &typed, &picked)?, None));
+    assert!(list(&mut window).is_none(), "no options: no list shown");
+    window_event(window::Event::Focused, &mut window);
+    assert!(!is_open(&window), "no options: the list closed");
+    window.rebuild(framed(
+        combo_box(&adwaita, &all, "", &typed, &picked)?,
+        None,
+    ));
+    window_event(window::Event::Focused, &mut window);
+    assert!(is_open(&window), "the options back: the list open again");
     let _ = press(&mut window, Point::new(SIZE.width - 2.0, 2.0));
     assert!(!is_open(&window), "a press beside both closes the list");
     assert_ne!(window.focused(), Some(widget::Id::new(ID)));

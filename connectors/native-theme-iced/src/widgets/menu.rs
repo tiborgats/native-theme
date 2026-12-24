@@ -269,10 +269,10 @@ pub(crate) struct MenuLook {
     /// The space before a submenu's arrow, `layout.widget_gap`.
     gap: Option<f32>,
     /// The least space between the label and the shortcut:
-    /// `menu.shortcut_gap` (kde-breeze 4, K816), else `layout.widget_gap`.
+    /// `menu.shortcut_gap` (kde-breeze 3, K902), else `layout.widget_gap`.
     shortcut_gap: Option<f32>,
     /// The rows' trailing padding in a menu with no shortcut:
-    /// `menu.trailing_padding_without_shortcuts` (kde-breeze 15, K873),
+    /// `menu.trailing_padding_without_shortcuts` (kde-breeze 14, K902),
     /// else the item's.
     bare_trailing: Option<f32>,
     icon_size: Option<f32>,
@@ -3953,10 +3953,11 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
     /// handed on aside of it ([`Left::aside`]), so that it closes then, or
     /// another row's submenu opens in its place, and that a release reaches
     /// the item under the pointer, the submenu closed by it. A press leaves
-    /// it open, and so does a release outside the menus, which reaches the
-    /// bar alone. A pointer off the menus and the bar reaches none of them,
-    /// so the menus stay until a press closes them, as Qt's do, where
-    /// `iced_aw` closes them 50 pixels off.
+    /// it open. Where the theme states `menu.interaction` `QMenu`, so does
+    /// a release outside the menus, which reaches the bar alone, and a
+    /// pointer off the menus and the bar reaches none of them, so the menus
+    /// stay until a press closes them, as Qt's do; else they reach
+    /// `iced_aw`, which closes the menus 50 pixels off.
     fn handed(
         &mut self,
         event: &Event,
@@ -3976,7 +3977,7 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
         let laid = self.back(cursor);
         let Some((close, left)) = left else {
             self.wait.left = None;
-            let away = self.close.is_some() && self.off_menus(layout, cursor);
+            let away = self.look.qt_keys && self.close.is_some() && self.off_menus(layout, cursor);
             return if held || away {
                 mouse::Cursor::Unavailable
             } else {
@@ -3994,7 +3995,7 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
             Event::Mouse(mouse::Event::ButtonPressed(_))
             | Event::Touch(touch::Event::FingerPressed { .. }) => laid,
             Event::Mouse(mouse::Event::ButtonReleased(_)) if left.outside => {
-                if self.off_menus(layout, cursor) {
+                if self.look.qt_keys && self.off_menus(layout, cursor) {
                     mouse::Cursor::Unavailable
                 } else {
                     laid

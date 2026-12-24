@@ -77,6 +77,9 @@ where
         )
     }
 
+    /// The icon and the label in the boxes iced's row laid them in, as a
+    /// `Row` reports them: where `draw` moves them to Qt's places, an
+    /// operation still reads the laid boxes, not the drawn ones.
     fn operate(
         &mut self,
         tree: &mut Tree,

@@ -1363,8 +1363,8 @@ fn with_no_interaction_stated_no_key_of_qts_acts_in_a_menu() -> TestResult {
     Ok(())
 }
 
-/// The room before a row's shortcut is `menu.shortcut_gap` (kde-breeze 4,
-/// K816): stated 10 more, the menu of a row with a shortcut is 10 wider.
+/// The room before a row's shortcut is `menu.shortcut_gap` (kde-breeze 3,
+/// K902): stated 10 more, the menu of a row with a shortcut is 10 wider.
 #[test]
 fn the_shortcut_stands_the_themes_gap_from_its_label() -> TestResult {
     let width = |r: &ResolvedTheme| -> Result<f32, String> {
@@ -1380,15 +1380,15 @@ fn the_shortcut_stands_the_themes_gap_from_its_label() -> TestResult {
         Ok(menus.first().ok_or("no menu")?.items.width)
     };
     let r = kde();
-    assert_eq!(r.menu.shortcut_gap, Some(4.0));
+    assert_eq!(r.menu.shortcut_gap, Some(3.0));
     let mut wider = r.clone();
-    wider.menu.shortcut_gap = Some(14.0);
+    wider.menu.shortcut_gap = Some(13.0);
     assert_eq!(width(&wider)? - width(&r)?, 10.0);
     Ok(())
 }
 
 /// A menu with no shortcut ends its rows `menu.trailing_padding_without_shortcuts`
-/// after their labels (kde-breeze 15, K873) in place of the item's trailing
+/// after their labels (kde-breeze 14, K902) in place of the item's trailing
 /// padding (27, K874); one with a shortcut keeps the item's; unstated, every
 /// menu keeps the item's.
 #[test]
@@ -1408,11 +1408,11 @@ fn a_menu_without_shortcuts_ends_in_the_themes_room() -> TestResult {
     };
     let r = kde();
     let item = r.menu.item(WidgetState::NONE).padding.right;
-    assert_eq!(r.menu.trailing_padding_without_shortcuts, Some(15.0));
+    assert_eq!(r.menu.trailing_padding_without_shortcuts, Some(14.0));
     assert_eq!(item, 27.0);
     let mut unstated = r.clone();
     unstated.menu.trailing_padding_without_shortcuts = None;
-    assert_eq!(width(&unstated, false)? - width(&r, false)?, item - 15.0);
+    assert_eq!(width(&unstated, false)? - width(&r, false)?, item - 14.0);
     assert_eq!(width(&unstated, true)?, width(&r, true)?);
     let mut broken = r.clone();
     broken.menu.trailing_padding_without_shortcuts = Some(-1.0);
@@ -2325,7 +2325,8 @@ fn a_press_outside_the_menus_closes_them() -> TestResult {
 /// menus stay open while the pointer is within 50 px of them, through a
 /// right press and a left click there (iced_aw 0.14.1
 /// `src/widget/menu/menu_tree.rs`, `Menu::update`, its
-/// `safe_bounds_margin`); and a press released over another row acts on
+/// `safe_bounds_margin`), and close as the pointer moves past that margin
+/// (`RecEvent::Close`); and a press released over another row acts on
 /// neither row.
 #[test]
 fn without_the_menus_rule_presses_and_releases_are_iced_aws() -> TestResult {
@@ -2341,6 +2342,9 @@ fn without_the_menus_rule_presses_and_releases_are_iced_aws() -> TestResult {
     assert_eq!(open(&mut window).len(), 1, "a right press outside");
     let _ = click(&mut window, outside);
     assert_eq!(open(&mut window).len(), 1, "a left click 40 outside");
+    let far = Point::new(menu.items.x + menu.items.width + 160.0, outside.y);
+    hover(&mut window, far);
+    assert_eq!(open(&mut window).len(), 0, "the pointer 160 outside");
     let (mut window, _, menu) = opened(&r)?;
     let row = |at: usize| menu.rows.get(at).map(|row| row.center()).ok_or("no row");
     assert_eq!(drag(&mut window, row(0)?, row(3)?), 0, "Open to Quit");

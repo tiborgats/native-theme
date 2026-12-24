@@ -358,10 +358,10 @@ let controls: Column<'_, Message> = column![
   says so), its text at `menu.label_inset` in a menu with no icon, the
   arrow centred in `menu.arrow_column`; every row is as wide as the
   widest, the panel's padding and line round them, a shortcut
-  `menu.shortcut_gap` from its label at least (kde-breeze 4, K816; else
+  `menu.shortcut_gap` from its label at least (kde-breeze 3, K902; else
   `layout.widget_gap`), the rows of a menu with no shortcut ending
   `menu.trailing_padding_without_shortcuts` after their text where stated
-  (kde-breeze 15, K873; else the item's trailing padding), and the first entry
+  (kde-breeze 14, K902; else the item's trailing padding), and the first entry
   drawn paints the panel, its fill, line and shadow (`iced_aw` paints none
   under `style`). `bar` draws its titles in `menu_bar.item` and
   `item_label`, the open one as such while the pointer is away, none a Tab
@@ -956,7 +956,7 @@ let controls: Column<'_, Message> = column![
   included), fill, stroke and corners as the theme states them, and its text
   colour; pad the content by the part's padding (`padding_of`) to keep it
   off the stroke.
-- `window_scale` / `window_scale_ruled` / `window_scale_changes` — hand the part painter the
+- `window_scale` / `window_scale_ruled` / `window_scale_ruled_at` / `window_scale_changes` — hand the part painter the
   window's scale, which it draws shadows on. Wrap each window's `view` in
   `window_scale`, with the scale `iced::window::scale_factor` gives times the
   application's own `scale_factor` where it sets one; a daemon keeps one per
@@ -974,7 +974,8 @@ let controls: Column<'_, Message> = column![
   `PopupPlacement::GlobalRounded` (kde-breeze's), a drop-down's list and a
   menu then lie, at every scale, on the physical pixel KDE places them on
   under X11. `window_scale_ruled` states the resolved theme's
-  `layout.raster_rule` beside the scale: under `RasterRule::QtRaster`
+  `layout.raster_rule` beside the scale (`window_scale_ruled_at` states it
+  beside the scale and the origin): under `RasterRule::QtRaster`
   (kde-breeze's) the part painter lays a part's brush and pen as Qt's raster
   engine does, a line narrower than a device pixel as Qt's thin pen, below
   scale 1 a widget's painting inside its device span, above 1 a table's rows
@@ -1478,8 +1479,10 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   (a per-side stroke of one width whose sides are solid, at least three of them
   one colour, is drawn uniform in that colour via `Stroke::prevailing`; any
   other, a line on one edge among them, is drawn as no line, a border 0 wide
-  with the stated corners, and never fails the theme; the rule under a toolbar
-  is its bar's bottom side). Continuous (squircle) corners render circular; concentric
+  with the stated corners, and never fails the theme; `styles::toolbar`
+  draws a stroke of one line all round, or one a per-side stroke reduces to
+  so, as its container's border and no rule under the bar, and of any other
+  per-side stroke the rule under the bar is its bottom side). Continuous (squircle) corners render circular; concentric
   radii return `Unmapped`. Layered fills use their fallback solid colour
   (gradient-only fills return `Unmapped`). On iced's own widgets (`styles::*`)
   `Shadow` supports one outset layer without spread (inset and additional
@@ -1554,7 +1557,8 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   ending square would stand outside the rounded fill; no 0.8.3 preset has
   such a part).
 - **Whole pixels:** iced shares out a row's width in fractions, so a widget
-  can start between two pixels. Under `window_scale_ruled` where the theme
+  can start between two pixels. Under `window_scale_ruled` or
+  `window_scale_ruled_at` where the theme
   states `layout.raster_rule` `QtRaster` (kde-breeze), the crate's widgets
   draw a part's sides that lie so on the nearest physical pixel, as iced's
   own quads round theirs (`rule`, a container, `styles::*`), so a part can
@@ -1700,7 +1704,8 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   (`input.interaction`), a text area's Escape (`text_area.interaction`)
   are likewise KDE's only there, else `iced_aw`'s or iced's own: a bar's
   menus open and close as `iced_aw`'s `MenuBar` has them (within its
-  50 px safe margin of them a press keeps them open), and a row acts at a
+  50 px safe margin of them a press keeps them open, and the pointer moved
+  past it closes them), and a row acts at a
   release over the row the press went down on, as `iced_aw`'s `MenuBar`;
   its `PickList` takes no key and its
   `ComboBox`'s list only Enter, Up, Down, Tab and Shift+Tab, moving as
@@ -1829,7 +1834,8 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   `bar` waits before it opens a submenu or closes one, a `panel` in an
   application's own bar opens it at once and closes it as `iced_aw` does,
   which closes every menu once the pointer is 50 pixels off them (in `bar`
-  only where the theme states no `timings.menu_hover_close_ms`); `bar` closes its menus on a click
+  only where the theme states no `timings.menu_hover_close_ms` or no
+  `menu.interaction` `QMenu`); `bar` closes its menus on a click
   on no item (beside the items in the panel's side padding, in its top or
   bottom padding, above a submenu's first row), as Qt's menu does, where a
   `panel` in an application's own bar closes them only beside a row that

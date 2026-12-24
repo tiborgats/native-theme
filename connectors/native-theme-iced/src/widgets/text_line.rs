@@ -100,10 +100,7 @@ thread_local! {
 
 /// `draw` with `centring` stated, restored after it.
 fn stated<R>(centring: Centring, draw: impl FnOnce() -> R) -> R {
-    let before = CENTRING.with(|cell| cell.replace(Some(centring)));
-    let drawn = draw();
-    CENTRING.with(|cell| cell.set(before));
-    drawn
+    crate::scale::with(&CENTRING, Some(centring), draw)
 }
 
 /// `draw` with `room` stated as the box the widget being drawn centres its
@@ -142,15 +139,16 @@ pub(crate) fn beside_icon(
     tool: bool,
     draw: impl FnOnce(),
 ) -> Option<f32> {
-    let before = ICON_X.with(|cell| cell.replace(None));
     let beside = Centring::Beside {
         room,
         icon,
         gap,
         tool,
     };
-    stated(beside, draw);
-    ICON_X.with(|cell| cell.replace(before))
+    crate::scale::with(&ICON_X, None, || {
+        stated(beside, draw);
+        ICON_X.try_with(Cell::get).ok().flatten()
+    })
 }
 
 impl<'a> TextLine<'a> {

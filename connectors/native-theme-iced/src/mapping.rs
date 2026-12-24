@@ -922,7 +922,8 @@ pub fn toolbar_item_gap(r: &ResolvedTheme) -> Option<f32> {
 /// `rule::horizontal` (`styles::toolbar_rule` styles it): of a stroke per
 /// side (`toolbar.bar(NONE).stroke`), which iced's one container border
 /// cannot draw, its bottom side's width; 0, which draws none, for a stroke
-/// stated as none and for one line all round, which `styles::toolbar`'s
+/// stated as none and for one line all round (a stroke per side that
+/// [`Stroke::prevailing`] reduces to one too), which `styles::toolbar`'s
 /// container draws as its border.
 ///
 /// # Errors
@@ -933,7 +934,7 @@ pub fn toolbar_border_line_width(r: &ResolvedTheme) -> Mapped<f32> {
     if !bar.stated.contains(PartStated::STROKE) {
         return Err(Unmapped("toolbar.bar(NONE).stroke.width"));
     }
-    Ok(match (&bar.stroke, bottom_side(&bar.stroke)) {
+    Ok(match (&bar.stroke.prevailing(), bottom_side(&bar.stroke)) {
         (Stroke::Uniform { .. }, _) => 0.0,
         (_, Stroke::Uniform { width, .. }) => width,
         _ => 0.0,

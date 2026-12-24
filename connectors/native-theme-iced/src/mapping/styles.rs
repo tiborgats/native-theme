@@ -2451,7 +2451,8 @@ pub fn rule(r: &ResolvedTheme) -> impl Fn(&Theme) -> iced_widget::rule::Style + 
 /// bottom side's colour, since the rule under the bar is that line (spec
 /// I2); iced's own rule's where the theme leaves the stroke unstated (spec
 /// §10, rule 0); a stroke stated as none, a bottom side 0 wide, and one
-/// stroke all round, which [`toolbar`]'s container draws as its border, is
+/// stroke all round (a stroke per side that `Stroke::prevailing` reduces to
+/// one too), which [`toolbar`]'s container draws as its border, is
 /// no rule, drawn transparent. A stroke per side's other sides are not
 /// drawn here: [`crate::widgets::tool_bar`] draws every side it states. The
 /// rule is a line of its own under the bar, not a border over the bar's
@@ -2467,7 +2468,9 @@ pub fn toolbar_rule(
     let line = match bottom_side(&bar.stroke) {
         _ if !bar.stated.contains(PartStated::STROKE) => None,
         // The frame all round is the container's ([`toolbar`]).
-        _ if matches!(bar.stroke, Stroke::Uniform { .. }) => Some(iced_core::Color::TRANSPARENT),
+        _ if matches!(bar.stroke.prevailing(), Stroke::Uniform { .. }) => {
+            Some(iced_core::Color::TRANSPARENT)
+        }
         Stroke::Uniform { color, .. } => Some(to_color(color)),
         _ => Some(iced_core::Color::TRANSPARENT),
     };
@@ -2816,8 +2819,10 @@ pub fn dialog(
 ///
 /// The bar's texts inherit the text colour. A stroke the theme states as
 /// one line all round, or as none, is the container's border, with the
-/// stated corners, each unstated one iced's own (spec §10, rule 0); a
-/// stroke per side, which iced's one border cannot draw, is no border, its
+/// stated corners, each unstated one iced's own (spec §10, rule 0), and so
+/// is a stroke per side that `Stroke::prevailing` reduces to one line (spec
+/// §10, rule 2); any other stroke per side, which iced's one border cannot
+/// draw, is no border, its
 /// bottom side the rule under the bar, [`toolbar_rule`] at
 /// [`crate::toolbar_border_line_width`] (kde-breeze's), and
 /// [`crate::widgets::tool_bar`] draws every side it states. `shadow` and
@@ -2846,7 +2851,7 @@ pub fn toolbar(
 ) -> Mapped<impl Fn(&Theme) -> iced_widget::container::Style + Clone + use<>> {
     let t = &r.toolbar;
     let bar = t.bar(WidgetState::NONE);
-    let outline = match bar.stroke {
+    let outline = match bar.stroke.prevailing() {
         Stroke::Complex(_) => None,
         Stroke::None | Stroke::Uniform { .. } => Some(outline_or_iced!(bar, "toolbar.bar")?),
     };

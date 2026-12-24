@@ -1297,11 +1297,12 @@ fn the_toolbar_helpers_return_their_leaves() -> TestResult {
 }
 
 /// The rule under a toolbar is the bar's bottom line (spec I2): of a stroke
-/// per side, `toolbar_border_line_width` is the bottom side's width and
-/// `styles::toolbar_rule` its colour, a 3 + 1 stroke's other bottom colour
-/// included, and `styles::toolbar` draws no border; a stroke with no bottom
-/// side is no rule, 0 wide and transparent; one line all round is
-/// `styles::toolbar`'s border, its width and colour, and no rule.
+/// per side `Stroke::prevailing` does not reduce, `toolbar_border_line_width`
+/// is the bottom side's width and `styles::toolbar_rule` its colour, and
+/// `styles::toolbar` draws no border; a stroke with no bottom side is no
+/// rule, 0 wide and transparent; one line all round, and a 3 + 1 stroke in
+/// its prevailing colour, is `styles::toolbar`'s border, its width and
+/// colour, and no rule.
 #[cfg(feature = "widgets")]
 #[test]
 fn the_toolbar_rule_is_the_bars_bottom_side() -> TestResult {
@@ -1329,11 +1330,18 @@ fn the_toolbar_rule_is_the_bars_bottom_side() -> TestResult {
         StrokeAlign::Inside,
     );
     let all_round = Stroke::uniform(2.0, INNER);
+    let none = iced_core::Color::TRANSPARENT;
     for (stroke, width, color, framed) in [
-        (bottom_only, 2.0, super::to_color(INNER), false),
-        (three_and_one(), 1.0, super::to_color(INNER), false),
-        (top_only, 0.0, iced_core::Color::TRANSPARENT, false),
-        (all_round, 0.0, iced_core::Color::TRANSPARENT, true),
+        (bottom_only, 2.0, super::to_color(INNER), None),
+        (two_and_two(), 1.0, super::to_color(OUTER), None),
+        (
+            three_and_one(),
+            0.0,
+            none,
+            Some((1.0, super::to_color(OUTER))),
+        ),
+        (top_only, 0.0, none, None),
+        (all_round, 0.0, none, Some((2.0, super::to_color(INNER)))),
     ] {
         for (preset, r) in every_preset_with(&bar(stroke.clone())) {
             assert_eq!(super::toolbar_border_line_width(&r)?, width, "{preset:?}");
@@ -1342,14 +1350,10 @@ fn the_toolbar_rule_is_the_bars_bottom_side() -> TestResult {
                 color,
                 "{preset:?}"
             );
-            // One line all round is the container's border, a stroke per
-            // side none.
+            // One line all round, or one a stroke per side reduces to, is
+            // the container's border, any other stroke per side none.
             let border = super::styles::toolbar(&r)?(&IcedTheme::Light).border;
-            let want = if framed {
-                (2.0, super::to_color(INNER))
-            } else {
-                (0.0, iced_core::Border::default().color)
-            };
+            let want = framed.unwrap_or((0.0, iced_core::Border::default().color));
             assert_eq!((border.width, border.color), want, "{preset:?}");
         }
     }

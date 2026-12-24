@@ -53,8 +53,9 @@ mod tests;
 /// window while it is closed. Where it states none, the list shows as
 /// iced's own `ComboBox`'s: while the field holds the focus and it has
 /// options, through a press on the field or the column and the window's
-/// loss of the focus; taking a row gives the focus up and closes it, and
-/// so do Escape and a press elsewhere, which take the field's focus.
+/// loss of the focus; it closes when the options become none; taking a row
+/// gives the focus up and closes it, and so do Escape and a press
+/// elsewhere, which take the field's focus.
 ///
 /// Requires the `widgets` feature (on by default) and a renderer that draws
 /// text and svgs.
@@ -504,7 +505,8 @@ where
         }
         let window_lost =
             self.look.qt_keys && matches!(event, Event::Window(window::Event::Unfocused));
-        if state.list.open && (!focused || unfocus || window_lost) {
+        let emptied = !self.look.qt_keys && self.texts.is_empty();
+        if state.list.open && (!focused || unfocus || window_lost || emptied) {
             state.list.close();
             shell.invalidate_layout();
             shell.request_redraw();
@@ -623,7 +625,8 @@ where
             input.unfocus();
         }
         let state = state_mut::<State<Renderer::Paragraph>>(tree)?;
-        if !self.enabled && state.list.open {
+        let emptied = !self.look.qt_keys && self.texts.is_empty();
+        if (!self.enabled || emptied) && state.list.open {
             state.list.close();
         }
         if !state.list.is_shown(&self.look.list.comings) {
