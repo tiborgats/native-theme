@@ -52,6 +52,9 @@ pub(crate) struct TextLook {
     pub(crate) whole_pixels: bool,
     pub(crate) font: Option<iced_core::Font>,
     pub(crate) baseline: Option<Baseline>,
+    /// Whether the theme places a mnemonic's line as Qt's band
+    /// (`typography.mnemonic_line` `QtBand`, [`Self::qt_line_of`]).
+    pub(crate) qt_band: bool,
 }
 
 impl TextLook {
@@ -64,9 +67,13 @@ impl TextLook {
             size: text_size(style),
             line: crate::stated_line(style),
             multiplier: r.typography.line_height_multiplier,
-            whole_pixels: r.typography.font_whole_pixels == Some(true),
+            whole_pixels: super::drop_down::bounding::whole_pixels(r),
             font,
             baseline: Baseline::of(style),
+            qt_band: matches!(
+                r.typography.mnemonic_line,
+                Some(native_theme::MnemonicLinePlacement::QtBand)
+            ),
         }
     }
 
@@ -378,7 +385,8 @@ impl TextLook {
     /// `centre_baseline`), at the scale a [`crate::window_scale`] states,
     /// cut to the label's rect where the mark kerns (K670; a cut of a kind
     /// that was not measured leaves the line whole). `None` where the theme
-    /// states no baseline, no scale is stated, the face cannot be read, or
+    /// places no line as Qt's band (`typography.mnemonic_line`) or states no
+    /// baseline, no scale is stated, the face cannot be read, or
     /// the core gives none. Found once for a piece at a place
     /// ([`found`]), not shaped and read again at every frame.
     pub(crate) fn qt_line_of<Renderer: text::Renderer<Font = iced_core::Font>>(
@@ -386,6 +394,9 @@ impl TextLook {
         renderer: &Renderer,
         under: &Under<'_>,
     ) -> Option<(QtMnemonicLine, f32)> {
+        if !self.qt_band {
+            return None;
+        }
         let baseline = self.baseline?;
         let scale = crate::scale::stated()?;
         let size = self.size(renderer);

@@ -21,6 +21,23 @@ use native_theme::fonts::{MnemonicLineHost, QtMnemonicLine, ShapedGlyph, TextWid
 use crate::widgets::row::Label;
 use crate::widgets::state_of;
 
+/// Whether `r` measures a control's text as Qt's `QFontMetrics` does
+/// (`typography.text_metrics` `QtFontMetrics`): only there a widget takes
+/// these widths (K251, K257, K258) and its fonts' whole pixels; elsewhere
+/// iced's own measure.
+pub(crate) fn qt_metrics(r: &native_theme::ResolvedTheme) -> bool {
+    matches!(
+        r.typography.text_metrics,
+        Some(native_theme::TextMetrics::QtFontMetrics)
+    )
+}
+
+/// `typography.font_whole_pixels` where `r` measures as Qt does
+/// ([`qt_metrics`]): a line box and a label's width on whole pixels.
+pub(crate) fn whole_pixels(r: &native_theme::ResolvedTheme) -> bool {
+    qt_metrics(r) && r.typography.font_whole_pixels == Some(true)
+}
+
 /// The paragraph a label element shows, read from its tree: a
 /// [`crate::widgets::TextLine`]'s or iced's own `text`'s, on iced's own
 /// renderers; `None` for any other element.
@@ -51,7 +68,8 @@ struct Measured {
 struct Kept {
     measured: Measured,
     width: Option<Option<f32>>,
-    space: Option<Option<Advance>>,
+    /// The space's advance, and whether it was asked for Qt's.
+    space: Option<(bool, Option<Advance>)>,
 }
 
 /// The natural widths and spaces' advances of a widget's labels, each kept
@@ -78,16 +96,25 @@ impl NaturalWidths {
     }
 
     /// The advance of a space in the face and size label `i`, which shows
-    /// `paragraph`, is drawn in ([`space_advance`]): the one kept where it
-    /// was measured for the same, else measured now and kept.
+    /// `paragraph`, is drawn in ([`space_advance`], Qt's where `qt`): the
+    /// one kept where it was measured for the same, else measured now and
+    /// kept.
     pub(crate) fn space(
         &mut self,
         i: usize,
         paragraph: &graphics::Paragraph,
         scale: f32,
+        qt: bool,
     ) -> Option<Advance> {
         let kept = self.kept(i, paragraph, scale)?;
-        *kept.space.get_or_insert_with(|| space_advance(paragraph))
+        match kept.space {
+            Some((asked, space)) if asked == qt => space,
+            _ => {
+                let space = space_advance(paragraph, qt);
+                kept.space = Some((qt, space));
+                space
+            }
+        }
     }
 
     /// What is kept for label `i`, emptied where it was measured for
@@ -336,9 +363,13 @@ pub(crate) fn natural_width<P: text::Paragraph + 'static>(
 /// `QFontMetrics::horizontalAdvance(u' ')`
 /// ([`native_theme::fonts::qt_space_advance`]), where the face is the
 /// family's and the core gives one in it; else the face's own advance of
-/// the space as iced's shaper gives it. `None` where the paragraph is not
-/// iced's own or shows no glyph, or the face lacks the space.
-pub(crate) fn space_advance<P: text::Paragraph + 'static>(paragraph: &P) -> Option<Advance> {
+/// the space as iced's shaper gives it, and that alone where not `qt`.
+/// `None` where the paragraph is not iced's own or shows no glyph, or the
+/// face lacks the space.
+pub(crate) fn space_advance<P: text::Paragraph + 'static>(
+    paragraph: &P,
+    qt: bool,
+) -> Option<Advance> {
     let any: &dyn Any = paragraph;
     let paragraph = any.downcast_ref::<graphics::Paragraph>()?;
     let buffer = paragraph.buffer();
@@ -375,7 +406,7 @@ pub(crate) fn space_advance<P: text::Paragraph + 'static>(paragraph: &P) -> Opti
     };
     drop(held);
     let space = space_glyph(&font)?;
-    let qt = asked.and_then(|(id, index)| {
+    let qt = asked.filter(|_| qt).and_then(|(id, index)| {
         let face =
             FACES
                 .lock()
@@ -920,7 +951,7 @@ mod tests {
         let (paragraph, _) = noto_sans("Echo")?;
         let mut kept = NaturalWidths::default();
         let width = kept.width(0, &paragraph, 1.0);
-        let space = kept.space(0, &paragraph, 1.0);
+        let space = kept.space(0, &paragraph, 1.0, true);
         assert!(space.is_some(), "a space");
         let entry = kept
             .0
@@ -928,10 +959,10 @@ mod tests {
             .and_then(Option::as_mut)
             .ok_or("not kept")?;
         entry.width = Some(Some(-1.0));
-        entry.space = Some(Some(Advance::Own(-1.0)));
+        entry.space = Some((true, Some(Advance::Own(-1.0))));
         assert_eq!(kept.width(0, &paragraph, 1.0), Some(-1.0), "the width kept");
         assert_eq!(
-            kept.space(0, &paragraph, 1.0),
+            kept.space(0, &paragraph, 1.0, true),
             Some(Advance::Own(-1.0)),
             "the space kept"
         );
@@ -942,7 +973,28 @@ mod tests {
             .ok_or("not kept")?;
         entry.measured.version = None;
         assert_eq!(kept.width(0, &paragraph, 1.0), width, "the width again");
-        assert_eq!(kept.space(0, &paragraph, 1.0), space, "the space again");
+        assert_eq!(
+            kept.space(0, &paragraph, 1.0, true),
+            space,
+            "the space again"
+        );
+        Ok(())
+    }
+
+    /// A space asked for not as Qt's is the face's own advance, not K258's,
+    /// and asked for Qt's again it is Qt's.
+    #[test]
+    fn a_space_not_asked_as_qt_s_is_the_face_s_own() -> Result<(), Box<dyn std::error::Error>> {
+        let (paragraph, _) = noto_sans("Echo")?;
+        let mut kept = NaturalWidths::default();
+        let qt = kept.space(0, &paragraph, 1.0, true);
+        assert!(matches!(qt, Some(Advance::Qt(_))), "Qt's: {qt:?}");
+        let own = kept.space(0, &paragraph, 1.0, false);
+        assert!(
+            matches!(own, Some(Advance::Own(_))),
+            "the face's own: {own:?}"
+        );
+        assert_eq!(kept.space(0, &paragraph, 1.0, true), qt, "Qt's again");
         Ok(())
     }
 

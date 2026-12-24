@@ -2245,6 +2245,28 @@ fn a_drop_down_measures_each_text_once_while_its_paragraph_stays() -> TestResult
     assert_eq!(r.combo_box.text_end_room, None);
     let window = Window::new(framed(drop_down(&r, &first, None, &picked)?, None), SIZE)?;
     assert_eq!(widths(&window)?, vec![None, None]);
+
+    // kde-breeze's room with `typography.text_metrics` unstated: no text is
+    // measured as Qt's, the room is laid after the text's own advance; and
+    // a drop-down that measured as Qt's measures so no more once the theme
+    // does not.
+    let mut plain = kde();
+    plain.typography.text_metrics = None;
+    let mut window = Window::new(
+        framed(drop_down(&plain, &first, None, &picked)?, None),
+        SIZE,
+    )?;
+    assert_eq!(widths(&window)?, vec![None, None], "not Qt's");
+    let want = advance(&window)? + 36.0;
+    assert_eq!(drawn_field(&window, &plain).ok_or("no field")?.width, want);
+    let qt = kde();
+    window.rebuild(framed(drop_down(&qt, &first, None, &picked)?, None));
+    assert!(
+        matches!(widths(&window)?.first(), Some(Some(Some(_)))),
+        "Qt's again"
+    );
+    window.rebuild(framed(drop_down(&plain, &first, None, &picked)?, None));
+    assert_eq!(widths(&window)?, vec![None, None], "Qt's dropped");
     Ok(())
 }
 

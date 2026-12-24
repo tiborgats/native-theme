@@ -174,9 +174,14 @@ pub(crate) struct DropDownLook {
     pub(crate) baseline: Option<Baseline>,
     /// `typography.line_height_multiplier`.
     pub(crate) multiplier: f32,
-    /// `typography.font_whole_pixels`: line boxes on whole pixels, as Qt's
+    /// `typography.font_whole_pixels` where the theme measures as Qt does
+    /// ([`bounding::whole_pixels`]): line boxes on whole pixels, as Qt's
     /// font metrics give them.
     pub(crate) whole_pixels: bool,
+    /// Whether the theme measures text as Qt's `QFontMetrics` does
+    /// ([`bounding::qt_metrics`]): only there the widest row is K251's
+    /// bounding width.
+    pub(crate) qt_metrics: bool,
     /// `combo_box.disabled_opacity` where below 1, and the window's colour
     /// it fades over.
     pub(crate) fade: Option<(f32, Option<Color>)>,
@@ -485,7 +490,8 @@ pub(crate) fn drop_down_look(r: &ResolvedTheme) -> Mapped<DropDownLook> {
         text_line: crate::stated_line(&c.label(WidgetState::NONE)),
         baseline: Baseline::of(&c.label(WidgetState::NONE)),
         multiplier: r.typography.line_height_multiplier,
-        whole_pixels: r.typography.font_whole_pixels == Some(true),
+        whole_pixels: bounding::whole_pixels(r),
+        qt_metrics: bounding::qt_metrics(r),
         fade,
         list: list_look(r)?,
         edit_arrow: [
@@ -2109,15 +2115,17 @@ where
             state.measured_at = Some(scale);
         }
         let mut widest: f32 = 0.0;
-        // K250's widest text, each as Qt measures it (K251), else its
-        // advance.
+        // K250's widest text, each as Qt measures it (K251) where the theme
+        // measures as `QFontMetrics` does, else its advance.
         let mut widest_qt: f32 = 0.0;
         let texts = state.measured.iter_mut().zip(state.widths.iter_mut());
         for ((plain, qt), content) in texts.zip(contents) {
             if plain.update(line_text(content, size, line, font)) {
                 *qt = None;
             }
-            if self.look.text_end_room.is_some() && qt.is_none() {
+            if self.look.text_end_room.is_none() || !self.look.qt_metrics {
+                *qt = None;
+            } else if qt.is_none() {
                 *qt = Some(bounding::text_width(plain.raw(), scale));
             }
             widest = widest.max(plain.min_width());
@@ -2128,12 +2136,14 @@ where
         let width = match self.look.text_end_room {
             Some(room) if self.texts.is_empty() => {
                 // Qt's text of no rows: 7 times the advance of "x", in
-                // whole pixels as `QFontMetrics` gives it (K250).
+                // whole pixels where the theme measures as `QFontMetrics`
+                // does (K250).
                 let x = <Renderer::Paragraph as text::Paragraph>::with_text(line_text(
                     "x", size, line, font,
                 ));
                 let x = text::Paragraph::min_width(&x);
-                leading + widest_qt.max(7.0 * x.round()) + room
+                let x = if self.look.qt_metrics { x.round() } else { x };
+                leading + widest_qt.max(7.0 * x) + room
             }
             Some(room) => leading + widest_qt + room,
             None => widest + pad.left + pad.right + column,

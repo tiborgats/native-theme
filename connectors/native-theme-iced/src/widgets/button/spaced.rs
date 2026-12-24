@@ -13,11 +13,12 @@ use crate::widgets::drop_down::bounding::{Advance, NaturalWidths, label_paragrap
 
 /// A label in the middle of a box as wide as its text and `spaces`
 /// advances of its font's space, as Qt's `QToolButton::sizeHint` sizes a
-/// tool button's text (kde-more.md K258): the text's natural width (K257)
-/// where it is read so, else its own width, rounded up to a whole pixel
-/// where `whole_pixels`; the space's advance in the face the text is asked
-/// in, whatever the text, as Qt gives it where the face is read so, else
-/// the face's own, rounded to a whole pixel, halves up, where
+/// tool button's text (kde-more.md K258): where `qt` (the theme measures as
+/// `QFontMetrics` does) the text's natural width (K257) where it is read
+/// so, else its own width, rounded up to a whole pixel where
+/// `whole_pixels`; the space's advance in the face the text is asked in,
+/// whatever the text, as Qt gives it where `qt` and the face is read so,
+/// else the face's own, rounded to a whole pixel, halves up, where
 /// `whole_pixels` ([`crate::widgets::drop_down::bounding::space_advance`]).
 /// The box is no wider than its limits leave, the text no wider than the
 /// box. A label that is no [`crate::widgets::TextLine`] or iced `text`, or
@@ -26,6 +27,7 @@ pub(super) struct Spaced<'a, Message, Renderer> {
     pub(super) label: Element<'a, Message, Theme, Renderer>,
     pub(super) spaces: f32,
     pub(super) whole_pixels: bool,
+    pub(super) qt: bool,
 }
 
 impl<Message, Renderer> Widget<Message, Theme, Renderer> for Spaced<'_, Message, Renderer>
@@ -77,8 +79,13 @@ where
         let measured = label_paragraph(child)
             .zip(kept)
             .and_then(|(paragraph, kept)| {
-                let space = kept.space(0, paragraph, scale)?;
-                Some((space, kept.width(0, paragraph, scale)))
+                let space = kept.space(0, paragraph, scale, self.qt)?;
+                let natural = if self.qt {
+                    kept.width(0, paragraph, scale)
+                } else {
+                    None
+                };
+                Some((space, natural))
             });
         let Some((space, natural)) = measured else {
             return layout::Node::with_children(label.size(), vec![label]);

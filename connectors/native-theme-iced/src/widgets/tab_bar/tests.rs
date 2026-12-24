@@ -994,6 +994,61 @@ fn a_tabs_label_is_qts_natural_width_from_7_to_14_pt() -> TestResult {
     Ok(())
 }
 
+/// A theme that does not measure text as `QFontMetrics` does
+/// (`typography.text_metrics` unstated, kde-breeze's other data kept, its
+/// whole pixels among them) lays a tab's label as wide as the label laid
+/// alone, not Qt's natural width (K257), at scales 1 and 1.25.
+#[test]
+fn a_tabs_label_is_its_own_width_where_the_theme_measures_not_as_qt() -> TestResult {
+    if let Some(reason) = crate::widgets::drop_down::tests::not_static_noto_sans()? {
+        println!("skipped: {reason}");
+        return Ok(());
+    }
+    let mut wrong = Vec::new();
+    let mut unlike_qt = false;
+    for (points, widths) in K257 {
+        let mut r = crate::widgets::drop_down::tests::kde_at_points(points);
+        r.typography.text_metrics = None;
+        let style = r.tab.label(WidgetState::NONE);
+        for scale in [1.0_f32, 1.25] {
+            let labels: Vec<El<'static>> = LABELS
+                .iter()
+                .map(|text| crate::widgets::TextLine::new(&r, &style, *text).into())
+                .collect();
+            let bar = TabBar::new(&r, labels, 0, |_| ())?.width(Length::Fixed(400.0));
+            let window = Window::new(
+                crate::widgets::window_scale(Some(scale), framed(bar, None)),
+                SIZE,
+            )?;
+            let found: Vec<f32> = Layout::new(&window.node)
+                .children()
+                .next()
+                .map(|bar| {
+                    bar.children()
+                        .filter_map(|tab| tab.children().next().map(|l| l.bounds().width))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let mut own = Vec::new();
+            for text in LABELS {
+                let alone: El<'static> = crate::widgets::TextLine::new(&r, &style, text).into();
+                let alone = Window::new(crate::widgets::window_scale(Some(scale), alone), SIZE)?;
+                own.push(Layout::new(&alone.node).bounds().width);
+            }
+            unlike_qt |= own.iter().zip(widths).any(|(own, qt)| *own != qt);
+            if found != own {
+                wrong.push(format!("{points} pt at {scale}: {found:?}, alone {own:?}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(
+        unlike_qt,
+        "no label's own width differs from Qt's: the test tells nothing"
+    );
+    Ok(())
+}
+
 /// K259's baseline rows, measured (kde-measure/tab-label-rows,
 /// `out_light_x{1,1.25,1.5,2}.txt`, the same for each of the three tabs):
 /// at 7, 8, 9, 10, 10.5, 11, 12, 13.5 and 14 pt, at scales 1, 1.25, 1.5

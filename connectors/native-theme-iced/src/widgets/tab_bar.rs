@@ -147,8 +147,9 @@ pub(crate) struct TabBarLook {
     /// The context's direction is right to left: the first tab stands
     /// right-most.
     pub(crate) rtl: bool,
-    /// `typography.font_whole_pixels`: a label is as wide as Qt's font
-    /// metrics give it (K180), its text's natural width (K257,
+    /// `typography.font_whole_pixels` where the theme measures as Qt does
+    /// ([`super::drop_down::bounding::whole_pixels`]): a label is as wide as
+    /// Qt's font metrics give it (K180), its text's natural width (K257,
     /// [`super::drop_down::bounding::natural_width`]) where it is a
     /// [`super::TextLine`] or iced's `text` read so, else its advance
     /// rounded up to a whole pixel.
@@ -293,7 +294,7 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
         indicator: crate::tab_indicator_look(r, enabled)?,
         focus,
         rtl: r.context.direction == Direction::Rtl,
-        whole_pixels: r.typography.font_whole_pixels == Some(true),
+        whole_pixels: super::drop_down::bounding::whole_pixels(r),
     })
 }
 

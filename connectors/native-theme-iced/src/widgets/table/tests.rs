@@ -4730,7 +4730,7 @@ fn a_headers_separators_from_right_to_left_lie_where_qheaderview_draws_them() {
         let second = Rectangle::new(Point::new(at + 61.0, 0.0), Size::new(97.0, 30.0));
         for scale in [1.0_f32, 0.9, 0.8, 0.75, 0.7, 0.6, 0.5] {
             crate::scale::with_scale(Some(scale), || {
-                let inner = section_line_at(first, 1.0, true, true);
+                let inner = section_line_at(first, 1.0, true, true, true);
                 if gone.contains(&scale) {
                     assert_eq!(inner, None, "at {at}, {scale}");
                 } else {
@@ -4742,7 +4742,7 @@ fn a_headers_separators_from_right_to_left_lie_where_qheaderview_draws_them() {
                         "at {at}, {scale}"
                     );
                 }
-                let outer = section_line_at(second, 1.0, true, false);
+                let outer = section_line_at(second, 1.0, true, false, true);
                 assert_eq!(
                     outer,
                     Some((at + 61.0, 1.0, PenAt::Drawn)),
@@ -4756,12 +4756,12 @@ fn a_headers_separators_from_right_to_left_lie_where_qheaderview_draws_them() {
     crate::scale::with_scale(Some(2.0), || {
         let device = |(x, width, _): (f32, f32, PenAt)| (2.0 * x, 2.0 * (x + width));
         assert_eq!(
-            section_line_at(second, 1.0, true, false).map(device),
+            section_line_at(second, 1.0, true, false, true).map(device),
             Some((141.0, 143.0)),
             "the outer line at 2"
         );
         assert_eq!(
-            section_line_at(first, 1.0, true, true).map(device),
+            section_line_at(first, 1.0, true, true, true).map(device),
             Some((338.0, 339.0)),
             "the inner line at 2"
         );
@@ -5222,12 +5222,12 @@ fn a_headers_separators_from_left_to_right_lie_where_qheaderview_draws_them() {
         let second = Rectangle::new(Point::new(at + 102.0, 0.0), Size::new(97.0, 30.0));
         crate::scale::with_scale(Some(1.0), || {
             assert_eq!(
-                section_line_at(first, 1.0, false, true),
+                section_line_at(first, 1.0, false, true, true),
                 Some((inner, 1.0, PenAt::Drawn)),
                 "at {at}"
             );
             assert_eq!(
-                section_line_at(second, 1.0, false, false),
+                section_line_at(second, 1.0, false, false, true),
                 Some((outer, 1.0, PenAt::Drawn)),
                 "at {at}"
             );
@@ -5240,14 +5240,14 @@ fn a_headers_separators_from_left_to_right_lie_where_qheaderview_draws_them() {
         for (i, (from, to)) in [(197.0, 199.0), (397.0, 399.0)].into_iter().enumerate() {
             let section = Rectangle::new(Point::new(100.0 * i as f32, 0.0), Size::new(100.0, 30.0));
             assert_eq!(
-                section_line_at(section, 1.0, false, true).map(device),
+                section_line_at(section, 1.0, false, true, true).map(device),
                 Some((from, to)),
                 "the line after section {i} at 2"
             );
         }
         let last = Rectangle::new(Point::new(200.0, 0.0), Size::new(100.0, 30.0));
         assert_eq!(
-            section_line_at(last, 1.0, false, false).map(device),
+            section_line_at(last, 1.0, false, false, true).map(device),
             Some((599.0, 601.0)),
             "the rest's line at 2"
         );
@@ -5256,7 +5256,7 @@ fn a_headers_separators_from_left_to_right_lie_where_qheaderview_draws_them() {
     for (scale, shown) in [(0.3_f32, true), (0.2, false)] {
         crate::scale::with_scale(Some(scale), || {
             assert_eq!(
-                section_line_at(first, 1.0, false, true).is_some(),
+                section_line_at(first, 1.0, false, true, true).is_some(),
                 shown,
                 "at {scale}"
             );
@@ -5349,14 +5349,14 @@ fn above_one_a_headers_lines_cover_the_device_pixels_qheaderview_does() -> TestR
             };
             let got: Vec<_> = lines
                 .iter()
-                .filter_map(|&(section, inner)| section_line_at(section, 1.0, rtl, inner))
+                .filter_map(|&(section, inner)| section_line_at(section, 1.0, rtl, inner, true))
                 .map(|(x, width, pen)| {
                     assert_eq!(pen, PenAt::Drawn, "{what}");
                     (device(x), device(x + width))
                 })
                 .collect();
             assert_eq!(got, separators, "{what}: the separators");
-            let foot = above_bottom_line(&part, 50.0);
+            let foot = above_bottom_line(&part, 50.0, true);
             assert_eq!(device(50.0 - foot), rows.0, "{what}: the separators' foot");
             // Each part's drawn rect, whether its line is cut to it, and
             // what it draws, in the order drawn: the sections, then the
@@ -5466,6 +5466,45 @@ fn right_to_left_at_1_5_the_drawn_bottom_row_is_g10_s() -> TestResult {
                 "column {column} of device row 73: {got:?}, read #{r:02x}{g:02x}{b:02x}"
             );
         }
+    }
+    Ok(())
+}
+
+/// A theme that lays no header line as `QHeaderView` does
+/// (`list.header_line_placement` unstated, kde-breeze's lines and colours
+/// kept) draws G10's header right to left at 1.5 without K721's cut and
+/// K454's column right: device columns 107 and 253 of row 73, the fill
+/// #fcfcfc in Qt's bottom row (the cut's bare columns), hold a line there.
+#[test]
+fn a_header_with_no_placement_stated_has_no_qt_cut_or_shift() -> TestResult {
+    let mut r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
+    r.list.header_line_placement = None;
+    let columns = vec![
+        Column::new(label("Name")).width(Length::Fixed(102.0)),
+        Column::new(label("Size")).width(Length::Fixed(97.0)),
+    ];
+    let rows = (0..3).map(|_| vec![label("Cell"), label("Cell")]).collect();
+    let table: El<'static> = Table::new(&r, columns, rows, None, |_| ())?.into();
+    let placed: El<'static> = iced_widget::container(table)
+        .padding(iced_core::Padding {
+            top: 18.0,
+            right: 0.0,
+            bottom: 0.0,
+            left: 8.0,
+        })
+        .width(Length::Fixed(272.0))
+        .into();
+    let scale = 1.5_f32;
+    let mut window = Window::new(crate::widgets::window_scale(Some(scale), placed), SIZE)?;
+    let shot = window.shot(scale);
+    let bare = Color::from_rgb8(0xfc, 0xfc, 0xfc);
+    for column in [107, 253] {
+        let got = window.pixel(&shot, scale, column, 73);
+        assert!(
+            got.is_some() && !near(got, bare, 1.0),
+            "device ({column}, 73): {got:?}, Qt's bare column"
+        );
     }
     Ok(())
 }

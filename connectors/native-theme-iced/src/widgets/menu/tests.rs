@@ -3907,6 +3907,50 @@ fn only_the_opt_in_reads_a_label_s_marks() -> TestResult {
     Ok(())
 }
 
+/// A theme that places no mnemonic line as Qt's band
+/// (`typography.mnemonic_line` unstated, kde-breeze's other data kept)
+/// draws the connector's own line under `&File`'s title at a stated scale
+/// 1: a line, but not K671's two antialiased rows 22 and 23 of the title.
+/// Skipped where the face is not static Noto Sans Regular.
+#[test]
+fn a_theme_that_states_no_qt_band_draws_its_own_line() -> TestResult {
+    use native_theme::MnemonicUnderline;
+    if let Some(reason) = crate::widgets::drop_down::tests::not_static_noto_sans()? {
+        println!("skipped: {reason}");
+        return Ok(());
+    }
+    let scale = 1.0_f32;
+    let mut shots = Vec::new();
+    for mode in [MnemonicUnderline::Always, MnemonicUnderline::Never] {
+        let mut r = in_mode(kde(), Some(mode));
+        r.typography.mnemonic_line = None;
+        let row = |label: &'static str| Entry::mnemonic(&r, label).on_press_maybe(Some(()));
+        let element =
+            mnemonic_bar(&r, vec![("&File", vec![row("&New")])]).map_err(|e| format!("{e:?}"))?;
+        let element = crate::window_scale(Some(scale), framed(element, None));
+        let mut window = Window::new(element, SIZE)?;
+        let file = *titles(&window).first().ok_or("no File")?;
+        let shot = shot_at(&mut window, scale);
+        shots.push((shot, file, window));
+    }
+    let [(lined, file, window), (bare, ..)] = &shots[..] else {
+        return Err("two modes".into());
+    };
+    let (x0, y0) = (file.x as u32, file.y as u32);
+    let mut rows: Vec<u32> = (20..file.height as u32)
+        .filter(|y| {
+            (0..file.width as u32).any(|x| {
+                window.pixel(lined, scale, x0 + x, y0 + y)
+                    != window.pixel(bare, scale, x0 + x, y0 + y)
+            })
+        })
+        .collect();
+    rows.dedup();
+    assert!(!rows.is_empty(), "no line under File");
+    assert_ne!(rows, vec![22, 23], "Qt's band where the theme states none");
+    Ok(())
+}
+
 /// K612, K613, K667 to K671: under kde-breeze in a window whose scale
 /// [`crate::window_scale`] states, a mnemonic's line lies where core's
 /// `qt_mnemonic_line` lays KDE's under Noto Sans 10: `&File`'s title line

@@ -146,15 +146,27 @@ fn on_device(pixels: (f64, f64), scale: f32) -> Option<(f32, f32)> {
 /// left to right, sections from 0 of 100, the lines on device 197 to 198
 /// and 397 to 398, the rest's on 599 to 600; K454, right to left, the outer
 /// line on 141 to 142, the inner cut to 338). `None` where the line is cut
-/// away.
+/// away. All of this where `qt` (`list.header_line_placement`
+/// `AliasedClipped`); elsewhere the line stands at the section's trailing
+/// edge, inside it where a section follows, at every scale, uncut and not
+/// moved.
 fn section_line_at(
     section: Rectangle,
     width: f32,
     rtl: bool,
     inner: bool,
+    qt: bool,
 ) -> Option<(f32, f32, PenAt)> {
     let scale = crate::scale::current();
     let right = section.x + section.width;
+    if !qt {
+        let x = match (rtl, inner) {
+            (false, true) => right - width,
+            (false, false) => right,
+            (true, _) => section.x,
+        };
+        return Some((x, width, PenAt::Drawn));
+    }
     if scale > 1.0 {
         let (from, rect) = match (rtl, inner) {
             (false, true) => (right - width, Some((section.x, section.width))),
@@ -190,14 +202,16 @@ fn section_line_at(
 /// `part` as a header's section or its empty rest on `drawn` (on the
 /// window's device grid) paints it, and above scale 1 its bottom line apart:
 /// the part without that line, and the line on the device pixels
-/// [`bottom_line_at`] gives, cut to `drawn` where `cut`. At 1 and below
-/// `part` itself and no line.
+/// [`bottom_line_at`] gives, cut to `drawn` where `cut`, where `qt`
+/// (`list.header_line_placement` `AliasedClipped`). At 1 and below, and
+/// where not `qt`, `part` itself and no line.
 fn halved_bottom(
     part: &Fitted,
     drawn: Rectangle,
     cut: bool,
+    qt: bool,
 ) -> (Cow<'_, Fitted>, Option<(Rectangle, Color)>) {
-    if crate::scale::current() <= 1.0 || part.look.bottom_line_width().is_none() {
+    if !qt || crate::scale::current() <= 1.0 || part.look.bottom_line_width().is_none() {
         return (Cow::Borrowed(part), None);
     }
     let (look, line) = part.look.clone().without_bottom_line();
@@ -253,10 +267,13 @@ fn bottom_line_at(drawn: Rectangle, width: f32, cut: bool) -> Option<Rectangle> 
 /// bottom line, which covers its columns). 0 without a bottom line, and
 /// below 1, where KDE's antialiased lines add where they cross (K454 at
 /// 0.75: column 53 on row 36 #cecfcf, the rest's line #ececec beside it and
-/// the separator #dbdcdc above it).
-fn above_bottom_line(part: &Fitted, bottom: f32) -> f32 {
+/// the separator #dbdcdc above it). Where not `qt`
+/// (`list.header_line_placement` unstated) the line's width at every
+/// scale: the separator ends where the bottom line begins.
+fn above_bottom_line(part: &Fitted, bottom: f32, qt: bool) -> f32 {
     let scale = crate::scale::current();
     match part.look.bottom_line_width() {
+        Some(width) if !qt => width,
         Some(width) if scale > 1.0 => {
             let (first, _) = rule_r(bottom - width, bottom, scale);
             bottom - (first / device_scale(scale)) as f32
@@ -490,6 +507,10 @@ pub(crate) struct TableLook {
     pub(crate) ring: (Option<RingLook>, Option<RingLook>),
     /// The context's direction is right to left: the columns are mirrored.
     pub(crate) rtl: bool,
+    /// Whether the header lays its lines and its sections as
+    /// `QHeaderView` does (`list.header_line_placement` `AliasedClipped`:
+    /// K721's rule R and cuts, K454's one column right).
+    pub(crate) qt_lines: bool,
     /// The double-click interval of a press on a cell:
     /// `timings.double_click_ms`, none where the theme states none.
     pub(crate) double_click: Option<Duration>,
@@ -701,6 +722,10 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
             ring(WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE)?,
         ),
         rtl: r.context.direction == Direction::Rtl,
+        qt_lines: matches!(
+            l.header_line_placement,
+            Some(native_theme::HeaderLinePlacement::AliasedClipped)
+        ),
         double_click: double_click(r),
         double_distance: r.timings.double_click_distance_px,
         reveal_wait: reveal_wait(r),
@@ -2457,12 +2482,20 @@ where
             let moved = cursor.position().map_or(cursor, |p| {
                 mouse::Cursor::Available(Point::new(p.x + scrolled, p.y))
             });
+            // `QHeaderView` draws a section right to left one column right
+            // of its mirrored place (K454), where the theme lays a header's
+            // lines as it does.
+            let one_right = if look.rtl && look.qt_lines {
+                MIRRORED_ONE_RIGHT
+            } else {
+                0.0
+            };
             // The rest of the whole strip, not of the part shown; right to
             // left one column wider, to where the sections are drawn
             // (K454: the empty area (0, 0, 62, 30) before a section
             // mirrored to 61).
             let rest = self.rest(layout, whole).map(|rest| Rectangle {
-                width: rest.width + if look.rtl { MIRRORED_ONE_RIGHT } else { 0.0 },
+                width: rest.width + one_right,
                 ..rest
             });
             renderer.with_layer(strip, |renderer| {
@@ -2477,7 +2510,8 @@ where
                                 x: rest.x - scrolled,
                                 ..rest
                             };
-                            let (part, line) = halved_bottom(&look.rest, shown, look.rtl);
+                            let (part, line) =
+                                halved_bottom(&look.rest, shown, look.rtl, look.qt_lines);
                             part.paint(renderer, rest, clip, frame, look.inner_radius);
                             line.map(|(line, color)| {
                                 let line = Rectangle {
@@ -2487,9 +2521,9 @@ where
                                 (line, color)
                             })
                         }
-                        None if look.rtl => {
+                        None if one_right > 0.0 => {
                             let first_column = Rectangle {
-                                width: MIRRORED_ONE_RIGHT,
+                                width: one_right,
                                 ..whole
                             };
                             let (fill, _) = look.rest.look.clone().without_bottom_line();
@@ -2527,9 +2561,7 @@ where
                             },
                             _ => &paint.part,
                         };
-                        // `QHeaderView` draws a section right to left one
-                        // column right of its mirrored place (K454).
-                        let shift = if look.rtl { MIRRORED_ONE_RIGHT } else { 0.0 };
+                        let shift = one_right;
                         let drawn = Rectangle {
                             x: section.x + shift,
                             ..section
@@ -2541,6 +2573,7 @@ where
                         let foot = above_bottom_line(
                             if inner { part } else { &look.rest },
                             section.y + section.height,
+                            look.qt_lines,
                         );
                         // The lines are placed where the window shows them,
                         // the header scrolled with the cells: their pixels
@@ -2556,6 +2589,7 @@ where
                                 ..drawn
                             },
                             true,
+                            look.qt_lines,
                         );
                         part.paint(renderer, drawn, clip, frame, look.inner_radius);
                         if let Some((line, color)) = bottom {
@@ -2574,8 +2608,13 @@ where
                         };
                         if let Some(color) = color
                             && (inner || rest.is_some())
-                            && let Some((x, wide, at)) =
-                                section_line_at(shown, look.section_line, look.rtl, inner)
+                            && let Some((x, wide, at)) = section_line_at(
+                                shown,
+                                look.section_line,
+                                look.rtl,
+                                inner,
+                                look.qt_lines,
+                            )
                         {
                             let line = Rectangle::new(
                                 Point::new(x, section.y),

@@ -865,9 +865,10 @@ pub struct Button<'a, Message, Renderer> {
     /// the icon after the label, an expander's arrow at the other end.
     rtl: bool,
     /// A toolbar button's `toolbar.button_label_spaces`, where stated, and
-    /// `typography.font_whole_pixels`: the room a label shown without an
-    /// icon keeps beside it ([`spaced::Spaced`]).
-    label_spaces: Option<(f32, bool)>,
+    /// whether its label is on whole pixels and measured as Qt's
+    /// (`typography.font_whole_pixels`, `text_metrics`): the room a label
+    /// shown without an icon keeps beside it ([`spaced::Spaced`]).
+    label_spaces: Option<(f32, (bool, bool))>,
 }
 
 impl<'a, Message, Renderer> Button<'a, Message, Renderer>
@@ -970,7 +971,8 @@ where
         // Qt's tool button keeps two spaces beside its text (K258).
         let label_spaces = match (kind, r.toolbar.button_label_spaces) {
             (ButtonKind::Toolbar, Some(spaces)) if spaces.is_finite() && spaces >= 0.0 => {
-                Some((spaces, r.typography.font_whole_pixels == Some(true)))
+                use super::drop_down::bounding;
+                Some((spaces, (bounding::whole_pixels(r), bounding::qt_metrics(r))))
             }
             (ButtonKind::Toolbar, Some(_)) => {
                 return Err(crate::Unmapped("toolbar.button_label_spaces"));
@@ -1859,10 +1861,11 @@ where
                 }
                 (Some(icon), None, None) => icon,
                 (None, Some(label), None) => match button.label_spaces {
-                    Some((spaces, whole_pixels)) => Element::new(spaced::Spaced {
+                    Some((spaces, (whole_pixels, qt))) => Element::new(spaced::Spaced {
                         label,
                         spaces,
                         whole_pixels,
+                        qt,
                     }),
                     None => label,
                 },
