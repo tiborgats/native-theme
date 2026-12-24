@@ -5142,3 +5142,16 @@ platform (`native-theme/src/watch/`).
       (test `a_key_a_bar_s_open_menu_does_not_take_reaches_nothing`); `scale::pass_by_menu` is gone; a window's
       own key handler, which KDE's would reach, is the new `[toolkit]` (A key a bar's open menu does not take
       reaches no key handler of the application); the row is D.
+
+- [x] [error 0.8.3] (limits, 2026-12-23: A menu of `panel` takes no mnemonic and no key)
+      native-theme-iced `widgets::menu::panel`: KDE's context menu takes letters as a bar's menu (K643) and its
+      keys move its current row (K573 to K578); a `panel` in an application's own `iced_aw` bar or context menu
+      is not wrapped by the connector's bar, so no key reaches its rows. Crate: iced; size M; checked: probe
+      Q19 (K643); `Titles` and `Delayed` wrap `bar` and `mnemonic_bar` alone; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (iced round 41, d1e671bac):* `panel` stays a bar's menu, its doc saying that its keys
+      and letters are led by the connector's bar and that in an application's own `MenuBar` no key reaches its
+      rows; a context menu is `widgets::menu::context`, its keys a bar's menu's and its letters
+      `fonts::mnemonic_in_context_menu`'s with the window bar's titles (K643), the showcase's context menu on it
+      (tests `a_context_menu_takes_its_letters_and_keys_as_kdes`, `a_context_menu_s_click_and_ids_are_a_bar_menu_s`);
+      the row is D. A row's submenu in a context menu is the new `[error 0.8.3]` (A row of `context` opens no
+      submenu).

@@ -98,8 +98,10 @@ shader = "a custom shader widget for wgpu applications: it needs a rendering pip
 # native-theme models no counterpart for (spec §3a), so there is no style to
 # give them and inventing one is forbidden; `custom_layout` and `typed_input`
 # are wrappers §3a's table does not mention, each with the reason its own
-# source gives.
+# source gives. `context_menu` is enabled and rendered, but through the
+# connector, which builds the type itself.
 [iced_aw]
+context_menu = "rendered on the Extra page through the connector's `widgets::menu::context`, which builds iced_aw's `ContextMenu` itself and leads its keys and letters as KDE's context menu's (native-theme-iced `widgets/menu.rs`, `context`), so the showcase never names the type"
 custom_layout = "a wrapper with no visual surface: it places its children with a caller-supplied closure and draws only them, never a quad of its own (widget/custom_layout.rs:22-27, :75-94); the feature is not enabled"
 drop_down = "native-theme models no drop-down surface (spec §3a); the feature is not enabled"
 quad = "native-theme models no bare quad primitive (spec §3a); the feature is not enabled"

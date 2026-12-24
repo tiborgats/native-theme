@@ -310,7 +310,8 @@ let controls: Column<'_, Message> = column![
   closes at the first press, where `iced_aw`'s takes the key when it carries
   its text.
 - `widgets::menu` (feature `iced_aw`: `Entry`, `CheckKind`, `separator`,
-  `section`, `panel`, `bar`, `bar_disabled`, `style`) — `iced_aw`'s `Menu` and `MenuBar`
+  `section`, `panel`, `bar`, `bar_disabled`, `mnemonic_bar`,
+  `mnemonic_bar_disabled`, `context`, `style`) — `iced_aw`'s `Menu`, `MenuBar` and `ContextMenu`
   with rows, separators and headings of the connector's own: a row draws
   `menu.item` and its label, shortcut, icon and submenu arrow as they are
   stated at rest, hovered, pressed and disabled, a check box or radio
@@ -332,7 +333,13 @@ let controls: Column<'_, Message> = column![
   KDE's: in an open menu Down, Up, Home, End, Page Up and Page Down move
   the current row, Return triggers it or opens its submenu, the arrows
   open and close submenus and move to the next title, Escape closes one
-  menu.
+  menu. A `panel` in an application's own `MenuBar` takes no key: the
+  connector's bar leads them. `context` is a context menu of one level
+  over an element, opened by the right button at the pointer, its rows
+  and panel a bar's menu's, its keys a bar's menu's and Escape closing
+  it; its rows' letters are taken as `fonts::mnemonic_in_context_menu`
+  has them, the window bar's titles passed as core asks, a letter no row
+  takes used up (K643). `Context::id` names its panel as drawn.
 - Mnemonics (opt-in): `widgets::menu::mnemonic_bar` takes its titles and
   `Entry::mnemonic` a row's label as Qt reads them, `&File` marking the F
   and `&&` a literal `&`; the marks are not shown. Where the theme states

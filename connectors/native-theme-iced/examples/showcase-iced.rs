@@ -71,8 +71,8 @@ use iced_aw::menu::{Item, Menu, MenuBar};
 use iced_aw::sidebar::Sidebar;
 use iced_aw::widget::{LabeledFrame, SlideBar};
 use iced_aw::{
-    Badge, Card, ColorPicker, ContextMenu, DatePicker, SelectionList, Spinner, TabBar, TabLabel,
-    Tabs, TimePicker,
+    Badge, Card, ColorPicker, DatePicker, SelectionList, Spinner, TabBar, TabLabel, Tabs,
+    TimePicker,
 };
 
 use iced::Subscription;
@@ -348,14 +348,14 @@ mod probes {
         "probe-aw-tab-bar-label-2",
         "probe-aw-tab-bar-label-3",
     ];
-    /// The Extra page's context menu's popup ([`super::drawn_probe`]).
+    /// The Extra page's context menu's panel as drawn, which the connector
+    /// names to an operation (`Context::id`; [`super::Recorded::Ids`]).
     pub const AW_CONTEXT_MENU: &str = "probe-aw-context-menu";
     /// The Extra page's panel under the context menu and the panel beside
     /// its Sidebar, each drawn as a card.
     pub const AW_PANELS: [&str; 2] = ["probe-aw-context-panel", "probe-aw-sidebar-panel"];
     /// The Extra page's File title, the File menu's first row, its Recent
-    /// row, the Recent submenu's first row and the context menu's first
-    /// entry ([`super::aw_menu_probe`]).
+    /// row and the Recent submenu's first row ([`super::aw_menu_probe`]).
     #[cfg(test)]
     pub const AW_FILE: &str = "probe-aw-menu-file";
     #[cfg(test)]
@@ -364,7 +364,8 @@ mod probes {
     pub const AW_RECENT: &str = "probe-aw-menu-recent";
     #[cfg(test)]
     pub const AW_RECENT_FIRST: &str = "probe-aw-menu-recent-first";
-    #[cfg(test)]
+    /// The Extra page's context menu's first row, named by `Entry::id`
+    /// ([`super::Recorded::Ids`]).
     pub const AW_COPY: &str = "probe-aw-context-copy";
 
     /// The probe of the Extra page's menu item labelled `label`, where the
@@ -376,7 +377,6 @@ mod probes {
             ("New window", AW_NEW_WINDOW),
             ("Recent", AW_RECENT),
             ("adwaita.toml", AW_RECENT_FIRST),
-            ("Copy", AW_COPY),
         ]
         .into_iter()
         .find(|&(item, _)| item == label)
@@ -1111,6 +1111,11 @@ static CLI_ARGS: OnceLock<CliArgs> = OnceLock::new();
 /// The menu bar's titles, in its order: what `--open-menu` takes
 /// (`cli::open_menu`), and the index [`HeldMenu`] opens.
 const MENU_TITLES: [&str; 4] = ["File", "View", "Theme", "Help"];
+
+/// The menu bar's titles as [`menu_bar`] marks them, `&` before each key
+/// (`widgets::menu::mnemonic_bar`), in its order; the Extra page's context
+/// menu shares their letters (`widgets::menu::context`).
+const WINDOW_MENU_LABELS: [&str; 4] = ["&File", "&View", "&Theme", "&Help"];
 
 /// The index among [`MENU_TITLES`] of the menu `--open-menu` names
 /// (`cli::open_menu`, whose error names the menus). Where the menus are the
@@ -4806,6 +4811,9 @@ enum Recorded {
     /// A shown tooltip's panel and, where it has an id, its text
     /// ([`TipRecorder`]).
     Tip(TipIds),
+    /// The containers of these ids ([`IdRecorder`]): the Extra page's
+    /// context menu's panel and first row.
+    Ids(&'static [&'static str]),
 }
 
 /// The ids a tooltip's panel, which the connector names by it
@@ -4846,6 +4854,7 @@ impl Recorded {
                     inside: false,
                 },
             ),
+            Self::Ids(ids) => inner.operate(layout, renderer, &mut IdRecorder { rects, ids }),
         }
     }
 
@@ -4854,6 +4863,7 @@ impl Recorded {
         match self {
             Self::Menu => MENU_ENTRY_IDS.contains(&id) || id == MENU_SHORTCUT.1,
             Self::Tip(ids) => id == ids.panel || Some(id) == ids.text,
+            Self::Ids(ids) => ids.contains(&id),
         }
     }
 }
@@ -4893,6 +4903,29 @@ impl iced::advanced::widget::Operation for TipRecorder<'_> {
     fn text(&mut self, _id: Option<&iced::widget::Id>, bounds: iced::Rectangle, _text: &str) {
         if let (true, Some(text)) = (self.inside, self.ids.text) {
             record_rect(self.rects, text, bounds);
+        }
+    }
+}
+
+/// Finds the containers of `ids` into `rects`, each under its id.
+struct IdRecorder<'r> {
+    rects: &'r mut ElementRects,
+    ids: &'static [&'static str],
+}
+
+impl iced::advanced::widget::Operation for IdRecorder<'_> {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn iced::advanced::widget::Operation)) {
+        operate(self);
+    }
+
+    fn container(&mut self, id: Option<&iced::widget::Id>, bounds: iced::Rectangle) {
+        let named = id.and_then(|id| {
+            (self.ids.iter())
+                .copied()
+                .find(|listed| *id == iced::widget::Id::new(listed))
+        });
+        if let Some(named) = named {
+            record_rect(self.rects, named, bounds);
         }
     }
 }
@@ -6630,13 +6663,14 @@ fn menu_bar(state: &State) -> Element<'_, Message> {
         Message::Open(Overlay::CommandPalette),
     ));
 
+    let [file, view, theme, help] = WINDOW_MENU_LABELS;
     let bar = menu::mnemonic_bar(
         r,
         vec![
-            ("&File", vec![entry("&Quit", Some("Q"), Message::Quit)]),
-            ("&View", pages),
+            (file, vec![entry("&Quit", Some("Q"), Message::Quit)]),
+            (view, pages),
             (
-                "&Theme",
+                theme,
                 vec![
                     theme_row(
                         "chrome.menu.theme.reload",
@@ -6673,7 +6707,7 @@ fn menu_bar(state: &State) -> Element<'_, Message> {
                 ],
             ),
             (
-                "&Help",
+                help,
                 vec![entry("&About", None, Message::Open(Overlay::About))],
             ),
         ],
@@ -22541,38 +22575,14 @@ fn aw_menu<'a>(
         .padding(padding)
 }
 
-/// How far apart the Extra page's menu rows and its context menu's entries
-/// lie, on the installed 0.8.0 theme: none where `menu.panel(NONE).padding`
+/// How far apart the Extra page's menu rows lie, on the installed 0.8.0
+/// theme: none where `menu.panel(NONE).padding`
 /// states its top and bottom, whose rows touch, as Breeze's do
 /// (platform-facts §2.6), and [`AW_MENU_GAP`] where it does not.
 fn aw_menu_row_gap(r: &native_theme::ResolvedTheme) -> f32 {
     match native_theme_iced::padding_of(&r.menu.panel(WidgetState::NONE)) {
         [Some(_), _, Some(_), _] => 0.0,
         _ => AW_MENU_GAP,
-    }
-}
-
-/// The Extra page's context menu's popup on the installed 0.8.0 theme,
-/// drawn as the page's menus' panel: `native_theme_iced::styles::aw::menu`'s
-/// `menu_background`, `menu_border` and `menu_shadow`, read from its
-/// output; `iced_aw`'s own menu's, `menu_bar::primary`'s, where the
-/// connector cannot map the menu. `iced_aw`'s `ContextMenu` styles only its
-/// backdrop (`style/context_menu.rs:48-59`), and the popup is the page's
-/// own element.
-fn menu_panel(r: &native_theme::ResolvedTheme) -> impl Fn(&Theme) -> container::Style + use<> {
-    let menu = native_theme_iced::styles::aw::menu(r);
-    move |theme| {
-        // A `MenuBar` asks its style for `Active` alone (`menu_bar.rs:587`).
-        let panel = match &menu {
-            Ok(menu) => menu(theme, AwStatus::Active),
-            Err(_) => iced_aw::style::menu_bar::primary(theme, AwStatus::Active),
-        };
-        container::Style {
-            background: Some(panel.menu_background),
-            border: panel.menu_border,
-            shadow: panel.menu_shadow,
-            ..container::Style::default()
-        }
     }
 }
 
@@ -24388,10 +24398,9 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
         column![
             text("Right-click inside this panel").body(next),
             caption(
-                "ContextMenu gets no styles::aw function: its own Style is a one-field \
-                 backdrop scrim and its default class already emits alpha 0 \
-                 (style/context_menu.rs:48-59). The popup is our own element, drawn \
-                 as the menu bar's panel, and its entries as the menu bar's rows."
+                "The connector's widgets::menu::context, on iced_aw's ContextMenu: its \
+                 panel and rows are the menu bar's menus', and its keys and letters \
+                 KDE's context menu's, the window bar's titles among them."
             ),
         ]
         .spacing(gap.widget),
@@ -24403,16 +24412,38 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
     )
     .width(Fill);
     let context_underlay = probe(probes::AW_PANELS[0], Fill, context_underlay);
-    let context_demo = ContextMenu::new(context_underlay, move || {
-        let entry = |label: &'static str| menu_item(label, format!("Context menu: {label}"));
-        drawn_probe(
-            probes::AW_CONTEXT_MENU,
-            container(column![entry("Copy"), entry("Paste"), entry("Select all")].spacing(row_gap))
-                .padding(popup_pad)
-                .style(menu_panel(next))
-                .width(Length::Fixed(180.0)),
-        )
-    });
+    // The window bar's titles, which share the context menu's letters
+    // (`fonts::mnemonic_in_context_menu`, K643): each holds entries.
+    let context_titles = WINDOW_MENU_LABELS
+        .into_iter()
+        .map(|label| {
+            let mark = native_theme::fonts::qt_mnemonic(label).map(|(mark, _)| mark);
+            native_theme::fonts::MnemonicItem::new(mark, true, true)
+        })
+        .collect();
+    let context_entry = |label: &str, plain: &str| {
+        native_theme_iced::widgets::menu::Entry::mnemonic(next, label).on_press_maybe(Some(
+            Message::AwActionChosen(format!("Context menu: {plain}")),
+        ))
+    };
+    let context_demo: Element<'_, Message> = match native_theme_iced::widgets::menu::context(
+        next,
+        context_underlay,
+        vec![
+            context_entry("&Copy", "Copy").id(iced::widget::Id::new(probes::AW_COPY)),
+            context_entry("&Paste", "Paste"),
+            context_entry("Select &all", "Select all"),
+        ],
+        context_titles,
+    ) {
+        Ok(menu) => Element::new(OverlayRecord {
+            content: menu
+                .id(iced::widget::Id::new(probes::AW_CONTEXT_MENU))
+                .into(),
+            of: Recorded::Ids(&[probes::AW_CONTEXT_MENU, probes::AW_COPY]),
+        }),
+        Err(unmapped) => text(unmapped.to_string()).body(next).into(),
+    };
 
     // ---- TabBar and Tabs ----
 

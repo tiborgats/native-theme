@@ -5607,11 +5607,12 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       while the bar is shown and enabled. Ask iced for a way to list or register a window's shortcuts. Crate: iced;
       size -; checked: probe Q24 (K691), iced_runtime 0.14.0 `UserInterface::update`; release in the sorting:
       closed when iced lets a widget see the window's shortcuts.
-- [ ] [error 0.8.3] (limits, 2026-12-23: A menu of `panel` takes no mnemonic and no key)
-      native-theme-iced `widgets::menu::panel`: KDE's context menu takes letters as a bar's menu (K643) and its
-      keys move its current row (K573 to K578); a `panel` in an application's own `iced_aw` bar or context menu
-      is not wrapped by the connector's bar, so no key reaches its rows. Crate: iced; size M; checked: probe
-      Q19 (K643); `Titles` and `Delayed` wrap `bar` and `mnemonic_bar` alone; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (limits, 2026-12-23: A row of `context` opens no submenu)
+      native-theme-iced `widgets::menu::context`: a context menu in KDE is a `QMenu`, which holds submenus as a bar's
+      menu does (`QMenu::addMenu`), their keys there not measured (K684 to K687); `context` lays its rows in one
+      level (`iced_aw`'s `ContextMenu` holds one element) and draws a row that only opens a submenu disabled. Build
+      the submenus on `iced_aw`'s `Menu` inside the popup, or as the bar's overlay opens them. Crate: iced; size M;
+      checked: `widgets::menu::context`'s doc; release in the sorting: 0.8.3.
 ### Limits: connectors/native-theme-iced/README.md and the connector's contract
 
 - [ ] [error 0.8.3] (limits L117) iced README, Limits: iced has no popover and no status bar. The connector
