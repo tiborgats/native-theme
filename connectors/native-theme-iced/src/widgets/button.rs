@@ -20,6 +20,7 @@ use iced_core::{
     image, keyboard, mouse, overlay, touch, window,
 };
 use iced_widget::button::{Status, Style};
+use native_theme::fonts::{MnemonicControl, MnemonicControlKind, MnemonicEffect};
 use native_theme::{
     ButtonQuery, IconStated, IconStyle, PartStated, PartStyle, ResolvedTheme, ShadowLayer,
     StyleQuery, WidgetState,
@@ -27,6 +28,7 @@ use native_theme::{
 
 use self::even::EvenBox;
 use super::mark::MarkPaint;
+use super::mnemonic::{MnemonicLine, Spot, publishes};
 use super::text_field::{state_mut, state_of};
 use crate::fade::{Fades, FlagRuns, faded_look};
 use crate::focus_ring::{Focus, RingLook, UnderlineLook, key_or_pointer, text_box};
@@ -857,6 +859,8 @@ pub struct Button<'a, Message, Renderer> {
     arrow: Option<(Element<'a, Message, Theme, Renderer>, bool)>,
     /// Whether the expander whose header this is stands open.
     expanded: bool,
+    /// The letter its label marks ([`Self::mnemonic`]).
+    mnemonic: Option<char>,
     /// The context's direction is right to left: the content is mirrored,
     /// the icon after the label, an expander's arrow at the other end.
     rtl: bool,
@@ -993,6 +997,29 @@ where
             expanded: false,
             rtl: r.context.direction == native_theme::Direction::Rtl,
             label_spaces,
+            mnemonic: None,
+        })
+    }
+
+    /// A `kind` button of the theme `r` showing `label` centred, whose
+    /// marked letter takes Alt and it across the window under a
+    /// [`super::window_scale`], as `native_theme::fonts::mnemonic_in_window`
+    /// has it: the button is clicked and the focus stays where it was, or,
+    /// where controls share the letter, it takes the focus alone on its turn
+    /// (kde-more.md K616, K621, K622, K644). Disabled until
+    /// [`Self::on_press_maybe`] gives it a message.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::new`].
+    pub fn mnemonic(r: &ResolvedTheme, kind: ButtonKind, label: MnemonicLine) -> Mapped<Self>
+    where
+        Renderer: iced_core::text::Renderer<Font = iced_core::Font>,
+    {
+        let key = label.key();
+        Ok(Self {
+            mnemonic: key,
+            ..Self::new(r, kind, label.centred())?
         })
     }
 
@@ -1025,6 +1052,7 @@ where
             expanded: false,
             rtl: false,
             label_spaces: None,
+            mnemonic: None,
         }
     }
 
@@ -1228,6 +1256,8 @@ struct ButtonWidget<'a, Message, Renderer> {
     title: Option<usize>,
     /// Whether the expander whose header this is stands open.
     expanded: bool,
+    /// The letter its label marks ([`Button::mnemonic`]).
+    mnemonic: Option<char>,
 }
 
 /// The button's own state: pressed, its focus, and the status at the last
@@ -1238,6 +1268,9 @@ struct State {
     key_held: bool,
     /// Clicked by an operation ([`PushButton::click`]), to be answered.
     clicked: bool,
+    /// What Alt and the label's letter does to it, marked by the window
+    /// (`super::mnemonic::dispatch`) and taken on the same key press.
+    mnemonic: Option<MnemonicEffect>,
     focus: Focus,
     status: Option<Status>,
     /// The body's fades.
@@ -1346,6 +1379,7 @@ where
             pressed: false,
             key_held: false,
             clicked: false,
+            mnemonic: None,
             focus: Focus {
                 field: false,
                 window: true,
@@ -1406,6 +1440,15 @@ where
         operation: &mut dyn Operation,
     ) {
         let bounds = layout.bounds();
+        if let Some(mark) = self.mnemonic {
+            let control =
+                MnemonicControl::new(Some(mark), self.enabled, true, MnemonicControlKind::Button);
+            let mut spot = Spot::new(control, self.focusable());
+            operation.custom(self.id.as_ref(), bounds, &mut spot);
+            if let Some(state) = state_mut::<State>(tree) {
+                state.mnemonic = spot.effect;
+            }
+        }
         if self.focusable()
             && let Some(state) = state_mut::<State>(tree)
         {
@@ -1447,6 +1490,24 @@ where
                 let before = state.focus;
                 if let Some(key) = key_or_pointer(event) {
                     state.focus.key_last = key;
+                }
+                // Alt and the label's letter, as the window marked it:
+                // clicked, the focus kept, or focused on its turn (K616,
+                // K621).
+                if let Event::Keyboard(keyboard::Event::KeyPressed { .. }) = event
+                    && let Some(effect) = state.mnemonic.take()
+                {
+                    if publishes(effect)
+                        && let Some(message) = self.on_press.as_ref().filter(|_| self.enabled)
+                    {
+                        shell.publish(message.clone());
+                    }
+                    if state.focus.field {
+                        state.focus.by_key = true;
+                    }
+                    shell.capture_event();
+                    shell.request_redraw();
+                    return;
                 }
                 match event {
                     Event::Window(window::Event::Focused) => state.focus.window = true,
@@ -1642,17 +1703,25 @@ where
             over,
         });
         if let (Some(child), Some(content)) = (tree.children.first(), layout.children().next()) {
-            self.content.as_widget().draw(
-                child,
-                renderer,
-                theme,
-                &renderer::Style {
-                    text_color: ink(style.text_color),
-                },
-                content,
-                cursor,
-                viewport,
-            );
+            let draw = |renderer: &mut Renderer| {
+                self.content.as_widget().draw(
+                    child,
+                    renderer,
+                    theme,
+                    &renderer::Style {
+                        text_color: ink(style.text_color),
+                    },
+                    content,
+                    cursor,
+                    viewport,
+                );
+            };
+            // A marked label's line is cut at the button's rect (K708).
+            if self.mnemonic.is_some() {
+                super::marked::with_push_button(layout.bounds(), || draw(renderer));
+            } else {
+                draw(renderer);
+            }
         }
         let radius = style.border.radius.top_left;
         let rounded = |ring: Option<RingLook>| ring.map(|ring| RingLook { radius, ..ring });
@@ -1816,6 +1885,7 @@ where
             accepts: button.kind == ButtonKind::Default,
             title,
             expanded: button.expanded,
+            mnemonic: button.mnemonic,
         })
     }
 }

@@ -23,7 +23,9 @@ use iced_core::{
     Rectangle, Shell, Size, Theme, Vector, Widget, alignment, image, keyboard, mouse, overlay,
     renderer, svg, touch, window,
 };
-use native_theme::fonts::{MnemonicAction, MnemonicItem, MnemonicKey, MnemonicLineHost};
+use native_theme::fonts::{
+    MnemonicAction, MnemonicItem, MnemonicKey, MnemonicLineHost, MnemonicTarget,
+};
 use native_theme::{
     Corners, Direction, IconStated, MenuCheckStyle, PartStated, PartStyle, ResolvedTheme,
     WidgetState,
@@ -37,6 +39,7 @@ use super::mark::{MarkPaint, Turn, Written};
 use super::marked::{Marks, Place, TextLook};
 #[cfg(test)]
 use super::marked::{certain_columns, draw_qt_line};
+use super::mnemonic::mnemonic_key;
 use super::scroll::reaches_disabled;
 use super::text_field::{state_mut, state_of};
 use crate::opacity::ink;
@@ -2568,40 +2571,15 @@ impl Wait {
     }
 }
 
-thread_local! {
-    /// Each letter an Alt+letter last opened or lit a title with in any bar
-    /// of the thread, in lower case, and that title, in its bar's order:
-    /// the letter's next press takes the next title sharing it, whatever
-    /// letters came between, and a bar made anew, in a new window too,
-    /// takes the letter's turn on from there where that title shares the
-    /// letter in it, as a new window's first Alt+F in the same process opens
-    /// the title after the one the last Alt+F opened (kde-more.md K605). One
-    /// state for the process's bars, as K605 measured; two windows' bars
-    /// sharing it at once was not measured.
-    static LAST_TITLES: RefCell<Vec<(char, usize)>> = const { RefCell::new(Vec::new()) };
-}
-
-/// `letter`'s last title in `letters`.
-fn last_of(letters: &[(char, usize)], letter: char) -> Option<usize> {
-    letters
-        .iter()
-        .find(|(each, _)| *each == letter)
-        .map(|&(_, title)| title)
-}
-
-/// `letters` with `letter`'s last title `title`.
-fn set_last(letters: &mut Vec<(char, usize)>, letter: char, title: usize) {
-    match letters.iter_mut().find(|(each, _)| *each == letter) {
-        Some(last) => last.1 = title,
-        None => letters.push((letter, title)),
-    }
-}
-
 /// The title `letter`'s Alt+letter last opened or lit in any bar of the
-/// thread ([`LAST_TITLES`]), where it is one of `titles` that marks
-/// `letter`: a bar's titles may change between its views, and a title that
-/// does not mark the letter is dropped, not handed to core, which would
-/// answer nothing and leave the letter dead.
+/// thread, in its bar's order ([`super::mnemonic::last`]: the letter's next
+/// press takes the next title sharing it, whatever letters came between,
+/// and a bar made anew, in a new window too, takes the letter's turn on
+/// from there, as a new window's first Alt+F in the same process opens the
+/// title after the one the last Alt+F opened, kde-more.md K605), where it
+/// is one of `titles` that marks `letter`: a bar's titles may change between
+/// its views, and a title that does not mark the letter is dropped, not
+/// handed to core, which would answer nothing and leave the letter dead.
 fn last_title(titles: &[MnemonicItem], letter: char) -> Option<usize> {
     let marks = |last: &usize| {
         titles
@@ -2609,9 +2587,10 @@ fn last_title(titles: &[MnemonicItem], letter: char) -> Option<usize> {
             .and_then(|title| title.mark)
             .is_some_and(|mark| mark.to_lowercase().eq(letter.to_lowercase()))
     };
-    LAST_TITLES
-        .with(|letters| last_of(&letters.try_borrow().ok()?, letter))
-        .filter(marks)
+    match super::mnemonic::last(letter) {
+        Some(MnemonicTarget::Title(title)) => Some(title).filter(marks),
+        _ => None,
+    }
 }
 
 /// What a key meets of one entry of a bar's menu: whether a key can make it
@@ -2647,35 +2626,6 @@ fn key_entries<Message, Renderer>(entries: &[Entry<'_, Message, Renderer>]) -> V
             Kind::Separator | Kind::Section(_) => KeyEntry::default(),
         })
         .collect()
-}
-
-/// What a key pressed with `modifiers` is to the mnemonics: Alt alone, or
-/// the character it types with Alt and Shift held or not (Space types a
-/// space: K600); `None` with Ctrl or the logo key held, which were not
-/// measured as mnemonic keys (`native_theme::fonts::MnemonicKey`), and for
-/// every other key. The character is the one `modified` types, the key
-/// with Shift and AltGr applied: iced_winit 0.14.1 hands `key` without
-/// them and no AltGr flag, so AltGr+o, `ó` on a Polish layout, is no `o`
-/// (review 38, S1); Alt does not change it.
-fn mnemonic_key(
-    key: &keyboard::Key,
-    modified: &keyboard::Key,
-    modifiers: keyboard::Modifiers,
-) -> Option<MnemonicKey> {
-    if modifiers.control() || modifiers.logo() {
-        return None;
-    }
-    let ch = match (key, modified) {
-        (keyboard::Key::Named(keyboard::key::Named::Alt), _) => return Some(MnemonicKey::Alt),
-        (keyboard::Key::Named(keyboard::key::Named::Space), _) => ' ',
-        (keyboard::Key::Character(_), keyboard::Key::Character(text)) => text.chars().next()?,
-        _ => return None,
-    };
-    Some(MnemonicKey::Char {
-        ch,
-        alt: modifiers.alt(),
-        shift: modifiers.shift(),
-    })
 }
 
 /// The open menus as the keys lead them, as KDE's (K573 to K578): the row
@@ -2927,9 +2877,30 @@ where
         };
         let focus = wait.focus;
         let titles = title_items(&self.marks, &self.keys, look.rtl);
-        let last = last_title(&titles, letter);
-        let action = native_theme::fonts::mnemonic_on_closed_bar(&titles, key, last);
+        // Where the window's controls mark letters too, the window asked
+        // core for the bar and them as one (`super::mnemonic::dispatch`),
+        // and kept the letter's last target itself.
+        let (action, asked) = match super::mnemonic::dispatched() {
+            Some(action) => (action, true),
+            None => {
+                let last = last_title(&titles, letter);
+                let action = native_theme::fonts::mnemonic_on_closed_bar(&titles, key, last);
+                (action, false)
+            }
+        };
+        let keep = |index| {
+            if !asked {
+                super::mnemonic::set_last(letter, MnemonicTarget::Title(index));
+            }
+        };
         match action {
+            // K609, K680: a disabled title takes the press; nothing opens or
+            // shows, and the focus stays where it was.
+            Some(MnemonicAction::DisabledTitle(index)) => {
+                keep(index);
+                shell.capture_event();
+                true
+            }
             Some(MnemonicAction::OpenTitle(index) | MnemonicAction::LightTitle(index)) => {
                 let Some(target) = bar_order(index, titles.len(), look.rtl) else {
                     return false;
@@ -2944,11 +2915,7 @@ where
                         wait.menued = false;
                     }
                 }
-                LAST_TITLES.with(|letters| {
-                    if let Ok(mut letters) = letters.try_borrow_mut() {
-                        set_last(&mut letters, letter, index);
-                    }
-                });
+                keep(index);
                 shell.capture_event();
                 true
             }
@@ -3043,6 +3010,19 @@ where
         renderer: &Renderer,
         operation: &mut dyn iced_core::widget::Operation,
     ) {
+        // The titles, for a window whose controls mark letters too
+        // (`super::mnemonic::dispatch`); a disabled bar's take no key
+        // (K688 to K690).
+        if let (true, Some(look)) = (self.enabled, self.look.as_ref())
+            && native_theme::fonts::mnemonic_keys_active(look.mnemonic)
+        {
+            let lit = state_of::<Wait>(tree).and_then(|wait| wait.title);
+            let mut bar = super::mnemonic::BarSpot {
+                titles: title_items(&self.marks, &self.keys, look.rtl),
+                open: lit.is_some_and(|title| !self.empty.get(title).copied().unwrap_or(false)),
+            };
+            operation.custom(None, layout.bounds(), &mut bar);
+        }
         if let Some(child) = tree.children.first_mut() {
             self.content
                 .as_widget_mut()

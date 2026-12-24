@@ -73,6 +73,7 @@ impl TextLook {
 
     /// `style`'s look where it states its size, line or face, `base`'s
     /// where it does not.
+    #[cfg_attr(not(feature = "iced_aw"), allow(dead_code))]
     pub(crate) fn stated_over(r: &ResolvedTheme, style: &TextStyle, base: Self) -> Self {
         use native_theme::TextStated;
         let own = Self::of(r, style);
@@ -249,6 +250,7 @@ impl TextLook {
                             middle: at.y,
                             host,
                             label: None,
+                            button: push_button(host),
                         };
                         self.underline(renderer, under, color, clip);
                     }
@@ -289,6 +291,7 @@ impl TextLook {
                     middle: at.y,
                     host,
                     label,
+                    button: push_button(host),
                 };
                 self.underline(renderer, under, color, clip);
             }
@@ -391,7 +394,8 @@ impl TextLook {
         let at = under.middle - crate::scale::scrolled() + baseline.below_middle();
         let (from, to) = under.pen;
         let (start, end) = under.label.unwrap_or((f32::NAN, f32::NAN));
-        let figures = [size, height, scale, at, from, to, start, end];
+        let (left, right) = under.button.unwrap_or((f32::NAN, f32::NAN));
+        let figures = [size, height, scale, at, from, to, start, end, left, right];
         let mut key = Found::key(under.text, font, &figures);
         key.host = Some(under.host);
         let line = found(&LINES, key, || {
@@ -404,11 +408,16 @@ impl TextLook {
                 at,
                 from..to,
             )?;
-            Some(match under.label {
-                Some((start, end)) => line
+            // A push button's line is cut at its rect less 2 px each side,
+            // kerned or not (K708), not at its label's.
+            Some(match (under.button, under.label) {
+                (Some((left, right)), _) => line
+                    .cut_to_push_button(left * scale, right * scale, scale)
+                    .unwrap_or(line),
+                (None, Some((start, end))) => line
                     .cut_to_label(start * scale, end * scale)
                     .unwrap_or(line),
-                None => line,
+                (None, None) => line,
             })
         })?;
         Some((line, scale))
@@ -493,6 +502,35 @@ pub(crate) struct Under<'a> {
     /// The label's rect, left and right, where the pieces are drawn wider
     /// than it and Qt's cut of the line is measured.
     label: Option<(f32, f32)>,
+    /// The push button's rect, left and right, whose label this is: Qt cuts
+    /// its line there, kerned or not ([`push_button`], K708).
+    button: Option<(f32, f32)>,
+}
+
+thread_local! {
+    /// The push button's rect, left and right, whose label is being drawn
+    /// ([`with_push_button`]).
+    static PUSH_BUTTON: std::cell::Cell<Option<(f32, f32)>> = const { std::cell::Cell::new(None) };
+}
+
+/// `draw` with `bounds` stated as the push button's rect whose label it
+/// draws: a mnemonic's line under it is cut as Qt cuts a push button's
+/// (`QtMnemonicLine::cut_to_push_button`, kde-more.md K708).
+pub(crate) fn with_push_button<R>(bounds: Rectangle, draw: impl FnOnce() -> R) -> R {
+    let edges = Some((bounds.x, bounds.x + bounds.width));
+    let before = PUSH_BUTTON.with(|cell| cell.replace(edges));
+    let drawn = draw();
+    PUSH_BUTTON.with(|cell| cell.set(before));
+    drawn
+}
+
+/// The push button's rect [`with_push_button`] states now, for a control's
+/// label.
+fn push_button(host: MnemonicLineHost) -> Option<(f32, f32)> {
+    match host {
+        MnemonicLineHost::Control => PUSH_BUTTON.with(std::cell::Cell::get),
+        _ => None,
+    }
 }
 
 /// Draws `line` ([`TextLook::qt_line_of`]) at `scale` in `color`: an
@@ -570,6 +608,7 @@ pub(crate) enum Place {
     /// Aligned to its start on the left: it keeps its left edge.
     Start,
     /// Aligned to its start on the right: it keeps its right edge.
+    #[cfg_attr(not(feature = "iced_aw"), allow(dead_code))]
     End,
     /// Centred: on the width it is drawn at (K638).
     Centre,

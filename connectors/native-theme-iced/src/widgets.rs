@@ -34,6 +34,7 @@ mod measured;
 pub mod menu;
 #[cfg(test)]
 mod mirrored;
+mod mnemonic;
 mod number_field;
 mod pane_drag;
 mod popover;
@@ -92,6 +93,8 @@ pub(crate) use mark::MarkPaint;
 #[cfg(feature = "iced_aw")]
 pub use mark::number_arrows;
 pub use mark::{Turn, expander_arrow, mark};
+pub use mnemonic::MnemonicLine;
+pub(crate) use mnemonic::{Dispatch, dispatch, dispatching};
 pub use number_field::{FieldNumber, NumberField, NumberFieldFault};
 pub use popover::{Popover, popover};
 pub use progress_bar::ProgressBar;

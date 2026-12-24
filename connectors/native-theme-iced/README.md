@@ -363,6 +363,19 @@ let controls: Column<'_, Message> = column![
   take no key, the letter going on to the window, and their marks are
   underlined while Alt is held, greyed. Without the opt-in a label shows
   its `&` as written.
+- Mnemonics on controls (opt-in): `widgets::MnemonicLine` reads a
+  control's label as Qt does, and `Button::mnemonic`, `Checkbox::mnemonic`
+  and `Radio::mnemonic` show it, its letter underlined as the theme's mode
+  says (a push button's label centred on the pieces Qt draws, its line cut
+  2 px inside the button, K707, K708). Under a `window_scale` Alt and a
+  letter go to the window's controls and the bar's titles as one window
+  (`fonts::mnemonic_in_window`): a push button is clicked, the focus kept;
+  a check box toggles and takes the focus; a radio button is selected and
+  takes the focus; controls sharing a letter take the focus in turn, in
+  the order iced lays them out, then the bar's titles (K616 to K622,
+  K654). Group boxes, tabs and labels with a buddy take no letter yet, nor
+  a control in an overlay; an application's own Alt shortcut never joins a
+  tie, iced keeping no list of them.
 - `widgets::DropDown::swatches` — a colour combo box: each option with a
   colour is a box of it, in the field and in its row, where and as round as
   `combo_box.swatch` states. Its rows then take a list's highlight at rest,

@@ -5092,3 +5092,46 @@ fn under_another_theme_iced_aw_places_the_context_menu() -> TestResult {
     assert!(context_open(&mut window).is_none(), "closed");
     Ok(())
 }
+
+/// K622, K654, K661: a push button `&Find` and the bar's title `&File`
+/// share F under a `window_scale`: the control takes its turn first (the
+/// focus, nothing clicked), then the title (its menu opens), and after the
+/// title's menu is closed by Escape the control's turn comes again.
+#[test]
+fn a_bar_s_titles_and_the_window_s_buttons_share_a_letter() -> TestResult {
+    use iced_core::keyboard::Modifiers;
+    use iced_core::keyboard::key::Named;
+    let off = Point::new(380.0, 380.0);
+    let r = kde();
+    let row = |label: &'static str| Entry::mnemonic(&r, label).on_press_maybe(Some(()));
+    let bar = mnemonic_bar(
+        &r,
+        vec![("&File", vec![row("&New")]), ("&Edit", vec![row("&Undo")])],
+    )?;
+    let line = crate::widgets::MnemonicLine::new(&r, &r.button.label(WidgetState::NONE), "&Find");
+    let find = crate::widgets::Button::mnemonic(&r, crate::widgets::ButtonKind::Plain, line)?
+        .id(widget::Id::new("find"))
+        .on_press_maybe(Some(()));
+    let page = iced_widget::column![bar, find];
+    let mut window = Window::new(crate::widgets::window_scale(Some(1.0), page), SIZE)?;
+    let alt_f = || letter("f", Modifiers::ALT);
+    assert_eq!(
+        typed_at(&mut window, alt_f(), off),
+        0,
+        "Find: nothing clicked"
+    );
+    assert_eq!(
+        window.focused(),
+        Some(widget::Id::new("find")),
+        "Find focused"
+    );
+    assert_eq!(open_title(&window)?, None, "no menu yet");
+    let _ = typed_at(&mut window, alt_f(), off);
+    assert_eq!(open_title(&window)?, Some(0), "then File's menu");
+    let _ = key_at(&mut window, Named::Escape, off);
+    assert_eq!(open_title(&window)?, None, "closed by Escape");
+    assert_eq!(typed_at(&mut window, alt_f(), off), 0, "Find's turn again");
+    assert_eq!(open_title(&window)?, None, "no menu");
+    assert_eq!(window.focused(), Some(widget::Id::new("find")));
+    Ok(())
+}

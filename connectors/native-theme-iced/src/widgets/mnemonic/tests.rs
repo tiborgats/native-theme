@@ -1,0 +1,143 @@
+use iced_core::keyboard::Modifiers;
+use iced_core::widget;
+use native_theme::WidgetState;
+
+use super::*;
+use crate::Mapped;
+use crate::widgets::text_field::tests::{El, TestResult, Window, kde};
+use crate::widgets::{Button, ButtonKind, Checkbox, Checked, Radio};
+
+const SIZE: Size = Size::new(400.0, 300.0);
+
+/// Alt and `letter` pressed, as iced hands it.
+fn alt(letter: &str) -> Event {
+    crate::widgets::drop_down::tests::held_key(
+        keyboard::Key::Character(letter.into()),
+        Some(letter),
+        false,
+        Modifiers::ALT,
+    )
+}
+
+/// A push button of kde-breeze showing `label`, named `id`, sending a
+/// message where `enabled`.
+fn button(r: &ResolvedTheme, label: &str, id: &'static str, enabled: bool) -> Mapped<El<'static>> {
+    let line = MnemonicLine::new(r, &r.button.label(WidgetState::NONE), label);
+    Ok(Button::mnemonic(r, ButtonKind::Plain, line)?
+        .id(widget::Id::new(id))
+        .on_press_maybe(enabled.then_some(()))
+        .into())
+}
+
+/// `controls` in a column, in a window of scale 1.
+fn window(controls: Vec<El<'static>>) -> Result<Window<'static>, String> {
+    let column = iced_widget::Column::with_children(controls);
+    Window::new(crate::widgets::window_scale(Some(1.0), column), SIZE)
+}
+
+/// K616: Alt and the letter of a push button alone marking it clicks it,
+/// the focus staying where it was (none here); the press is used up.
+#[test]
+fn a_lone_buttons_letter_clicks_it() -> TestResult {
+    let r = kde();
+    let mut window = window(vec![button(&r, "&Save", "save", true)?])?;
+    let handled = window.event(alt("s"), mouse::Cursor::Unavailable);
+    assert_eq!(handled.published, 1, "clicked");
+    assert!(handled.captured, "the press is used up");
+    assert_eq!(window.focused(), None, "the focus stays where it was");
+    let handled = window.event(alt("x"), mouse::Cursor::Unavailable);
+    assert_eq!(handled.published, 0, "a letter no control marks");
+    assert!(!handled.captured, "goes on");
+    Ok(())
+}
+
+/// K621, K622: two push buttons sharing a letter take the focus in turn,
+/// in the order they were made, neither clicked, wrapping; a disabled one
+/// marking it neither reacts nor counts (K623), so the other alone is
+/// clicked.
+#[test]
+fn buttons_sharing_a_letter_take_the_focus_in_turn() -> TestResult {
+    let r = kde();
+    let mut window = window(vec![
+        button(&r, "&Save", "save", true)?,
+        button(&r, "&Send", "send", true)?,
+    ])?;
+    for want in ["save", "send", "save"] {
+        let handled = window.event(alt("s"), mouse::Cursor::Unavailable);
+        assert_eq!(handled.published, 0, "{want}: none clicked");
+        assert!(handled.captured);
+        assert_eq!(window.focused(), Some(widget::Id::new(want)), "{want}");
+    }
+    let mut window = self::window(vec![
+        button(&r, "&Save", "save", false)?,
+        button(&r, "&Send", "send", true)?,
+    ])?;
+    let handled = window.event(alt("s"), mouse::Cursor::Unavailable);
+    assert_eq!(handled.published, 1, "Send alone, clicked");
+    assert_eq!(window.focused(), None);
+    Ok(())
+}
+
+/// K617, K618: a check box's letter toggles it and gives it the focus; a
+/// radio button that is not selected is selected and takes the focus, a
+/// selected one takes the focus alone.
+#[test]
+fn a_check_box_toggles_and_a_radio_button_is_checked() -> TestResult {
+    let r = kde();
+    let label = |text: &str| MnemonicLine::new(&r, &r.checkbox.label(WidgetState::NONE), text);
+    let checkbox: El<'static> = Checkbox::mnemonic(&r, label("&Wrap"), Checked::Off)?
+        .on_toggle_maybe(Some(|_| ()))
+        .id(widget::Id::new("wrap"))
+        .into();
+    let radio = |text: &str, selected: bool, id: &'static str| -> Mapped<El<'static>> {
+        let line = MnemonicLine::new(&r, &r.radio.label(WidgetState::NONE), text);
+        Ok(Radio::mnemonic(&r, line, selected)?
+            .on_press_maybe(Some(()))
+            .id(widget::Id::new(id))
+            .into())
+    };
+    let mut window = window(vec![
+        checkbox,
+        radio("&Left", false, "left")?,
+        radio("&Right", true, "right")?,
+    ])?;
+    for (key, published, focused) in [("w", 1, "wrap"), ("l", 1, "left"), ("r", 0, "right")] {
+        let handled = window.event(alt(key), mouse::Cursor::Unavailable);
+        assert_eq!(handled.published, published, "Alt+{key}");
+        assert!(handled.captured, "Alt+{key}");
+        assert_eq!(
+            window.focused(),
+            Some(widget::Id::new(focused)),
+            "Alt+{key}"
+        );
+    }
+    Ok(())
+}
+
+/// The window answers nothing where no control marks a letter, and a
+/// label's line shows while Alt is held under kde-breeze's
+/// `typography.mnemonic_underline` (K593, K628): the label's pixels change
+/// with Alt down and come back with it up.
+#[test]
+fn a_labels_line_shows_while_alt_is_held() -> TestResult {
+    let r = kde();
+    assert!(
+        fonts::mnemonic_line_shown(r.typography.mnemonic_underline, true)
+            && !fonts::mnemonic_line_shown(r.typography.mnemonic_underline, false),
+        "kde-breeze shows the line while Alt is held"
+    );
+    let mut window = window(vec![button(&r, "&Save", "save", true)?])?;
+    let bare = window.shot(1.0);
+    let _ = window.event(
+        Event::Keyboard(keyboard::Event::ModifiersChanged(Modifiers::ALT)),
+        mouse::Cursor::Unavailable,
+    );
+    let lined = window.shot(1.0);
+    assert_ne!(bare, lined, "the line shows with Alt held");
+    let _ = window.event(
+        Event::Keyboard(keyboard::Event::ModifiersChanged(Modifiers::empty())),
+        mouse::Cursor::Unavailable,
+    );
+    assert_eq!(window.shot(1.0), bare, "and goes with it");
+    Ok(())
+}

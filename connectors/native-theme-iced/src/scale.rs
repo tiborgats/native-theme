@@ -109,6 +109,7 @@ pub(crate) fn keeps_one_focus() -> bool {
 /// widgets round which the innermost [`window_scale`] takes it now (iced's
 /// own text input among them): `None` where no [`window_scale`] wraps them
 /// or the event is no key press.
+#[cfg_attr(not(feature = "iced_aw"), allow(dead_code))]
 pub(crate) fn focus_held() -> Option<bool> {
     FOCUS_HELD.with(Cell::get)
 }
@@ -629,6 +630,24 @@ where
             focused.0.contains(&true)
         });
         let _held = set(&FOCUS_HELD, held);
+        // Alt and a letter across the window: the controls and the bar's
+        // titles marking it, as one window asks core.
+        let answer = match crate::widgets::dispatch(event, |operation| {
+            self.content
+                .as_widget_mut()
+                .operate(tree, layout, renderer, operation);
+        }) {
+            crate::widgets::Dispatch::On => None,
+            crate::widgets::Dispatch::UsedUp => {
+                shell.capture_event();
+                return;
+            }
+            crate::widgets::Dispatch::Answered(action) => Some(action),
+        };
+        if answer.is_some() {
+            shell.request_redraw();
+        }
+        let _answered = answer.map(crate::widgets::dispatching);
         let mut content = (&mut self.content, tree);
         let left = one_focus(
             &mut content,

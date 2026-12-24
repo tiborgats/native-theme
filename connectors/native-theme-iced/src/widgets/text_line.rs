@@ -185,6 +185,12 @@ impl<'a> TextLine<'a> {
         self.color.map_or(around, ink)
     }
 
+    /// The colour this line draws in where `around` is the text colour
+    /// round it.
+    pub(crate) fn ink_of(&self, around: Color) -> Color {
+        self.ink(around)
+    }
+
     /// Draws `paragraph`, laid as [`Self::line_of`] lays it, its first line
     /// at `at`, each line on the row the platform puts it on, in `view`: the
     /// whole text once where that puts each line on its row, as at every

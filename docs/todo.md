@@ -5621,9 +5621,18 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       title marks takes the first press (`activatedAmbiguously`) and the bar the next, in turn (K691, core's
       `MnemonicControlKind::Shortcut`); iced keeps no list of an application's shortcuts, which read keys no widget
       captured, so the connector's bar takes every Alt and letter its titles mark and the shortcut never fires
-      while the bar is shown and enabled. Ask iced for a way to list or register a window's shortcuts. Crate: iced;
-      size -; checked: probe Q24 (K691), iced_runtime 0.14.0 `UserInterface::update`; release in the sorting:
-      closed when iced lets a widget see the window's shortcuts.
+      while the bar is shown and enabled; beside the window's controls too (K696 to K700: the shortcut's turn
+      after the controls', before the titles'), the window's dispatch asking core with the controls and titles
+      alone (iced round 42). Ask iced for a way to list or register a window's shortcuts. Crate: iced;
+      size -; checked: probe Q24 (K691), probe Q28 (K696 to K700), iced_runtime 0.14.0 `UserInterface::update`;
+      release in the sorting: closed when iced lets a widget see the window's shortcuts.
+- [ ] [error 0.8.3] (limits, 2026-12-24: Alt and a letter reach push buttons, check boxes and radio buttons only,
+      outside overlays) native-theme-iced `widgets::mnemonic`: slice 2's window dispatch and `MnemonicLine` on
+      `Button`, `Checkbox` and `Radio` are built (iced round 42); a group box's title (`FocusFirstChild`, K619,
+      K657), a tab's title (`ShowTab`, `Nothing`, K624, K649, K678) and a label with a buddy (`FocusBuddy`, K620,
+      K658) take no letter yet, nor a control in a popover or an `iced_aw` overlay (the window's operation does
+      not reach overlays); a tie follows iced's layout order, core's the order of making (the same in every
+      probe). Crate: iced; size M; checked: design-mnemonics.md section 4, slice 2; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (limits, 2026-12-23: A row of `context` opens no submenu)
       native-theme-iced `widgets::menu::context`: a context menu in KDE is a `QMenu`, which holds submenus as a bar's
       menu does (`QMenu::addMenu`), their keys there not measured (K684 to K687); `context` lays its rows in one
