@@ -4268,8 +4268,17 @@ where
 
 /// A context menu in the theme's look over `underlay`: `iced_aw`'s
 /// `ContextMenu`, which opens it at a press of the right button over the
-/// underlay with its panel's corner at the pointer, flipped to stay in the
-/// window, and closes it at a press outside it, its rows the crate's
+/// underlay. Where the theme places popups as KDE (`layout.popup_placement`
+/// `GlobalRounded`, kde-breeze's) it is placed as KDE places a context menu
+/// (kde-more.md K701 to K703): at the pointer, to its right and below it
+/// left to right, to its left right to left; sliding in along the window's
+/// edge on its own side and flipping to the pointer's other side at the
+/// opposite edge and at the bottom; and a press outside it, right or left,
+/// closes it and goes no further: it opens no menu again and reaches
+/// nothing under it (K705, K706). Under another theme `iced_aw` places it,
+/// its corner at the pointer, flipped to stay in the window, and a press
+/// outside closes it and goes on to what lies under it. Its rows are the
+/// crate's
 /// ([`Entry`]) in one menu, its panel painted and laid as a bar's menu's
 /// ([`panel`]). Its keys are a bar's menu's (kde-more.md K573 to K578):
 /// Down, Up, Home, End, Page Up and Page Down move the current row, Return
@@ -4469,13 +4478,15 @@ impl<Message: Clone> ContextRows<Message> {
 /// `iced_aw`'s `ContextMenu` holds it (whose state is its own); while the
 /// keys lead, the row they made current (`Some(None)` before one is); the
 /// depth of the menu a press of the left button went down in
-/// ([`Record::release`]); whether Alt is held.
+/// ([`Record::release`]); whether Alt is held; where the pointer was at the
+/// press that opened the menu, in the widget's frame, as `iced_aw` holds it.
 #[derive(Debug, Default)]
 struct ContextWait {
     open: bool,
     keyed: Option<Option<usize>>,
     pressed: Option<usize>,
     alt: bool,
+    at: Point,
 }
 
 impl ContextWait {
@@ -4581,6 +4592,7 @@ where
             {
                 *wait = ContextWait {
                     open: !wait.open,
+                    at: cursor.position().unwrap_or_default(),
                     ..wait.closed()
                 };
             }
@@ -4631,6 +4643,7 @@ where
         match state.downcast_mut::<ContextWait>() {
             Some(wait) if wait.open => Some(overlay::Element::new(Box::new(ContextLed {
                 inner,
+                pointer: wait.at + translation,
                 look: Rc::clone(&self.look),
                 spots: Rc::clone(&self.spots),
                 keys: Rc::clone(&self.keys),
@@ -4643,13 +4656,17 @@ where
     }
 }
 
-/// A [`Context`]'s open menu: `iced_aw`'s overlay, which places the panel and
-/// closes it at a press outside it, led by the keys and the release rule of
-/// a bar's menu. Each draw starts the menu's [`Record`] anew, its panel laid
-/// as a window from the rows' box, which the pointer is handed back into
-/// ([`Record::back`]).
+/// A [`Context`]'s open menu: `iced_aw`'s overlay, under KDE's placement
+/// its panel placed at the pointer as KDE places a context menu
+/// ([`context_place`]) and a press outside it closing it and going no
+/// further, led by the keys and the release rule of a bar's menu. Each draw starts the menu's [`Record`] anew, its
+/// panel laid as a window from the rows' box, which the pointer is handed
+/// back into ([`Record::back`]).
 struct ContextLed<'b, Message, Renderer> {
     inner: overlay::Element<'b, Message, Theme, Renderer>,
+    /// Where the pointer was at the press that opened the menu, in the
+    /// overlay's frame.
+    pointer: Point,
     look: Rc<MenuLook>,
     spots: Spots,
     keys: Rc<[KeyEntry]>,
@@ -4658,7 +4675,46 @@ struct ContextLed<'b, Message, Renderer> {
     wait: &'b mut ContextWait,
 }
 
+/// Where a context menu `size` large opens in an overlay `bounds` large, for
+/// a press of the pointer at `pointer`, as KDE opens it (`QMenu::exec` at
+/// `QCursor::pos()`; `PopupPlacement::GlobalRounded`'s doc): at the
+/// pointer's position rounded to a whole pixel, r(v) = floor(v + 0.5)
+/// (kde-more.md K701, at 1.25); left to right its corner there, right to
+/// left its right edge (x the pointer's less the width, K701). Left to
+/// right, where it would cross the right edge, it slides to end there;
+/// right to left, where it would cross the left edge, it flips to the
+/// pointer's right (K702). Where it would cross the bottom it flips above
+/// the pointer, y the pointer's less the height (K703); the corners take
+/// both. A menu larger than the room on both
+/// sides of the pointer was not measured: it is kept in from the top and
+/// left edges, as `iced_aw` keeps it.
+fn context_place(pointer: Point, size: Size, bounds: Size, rtl: bool) -> Point {
+    let r = |v: f32| (v + 0.5).floor();
+    let (px, py) = (r(pointer.x), r(pointer.y));
+    let mut x = if rtl && px - size.width >= 0.0 {
+        px - size.width
+    } else {
+        px
+    };
+    if x + size.width > bounds.width {
+        x = bounds.width - size.width;
+    }
+    let y = if py + size.height > bounds.height {
+        py - size.height
+    } else {
+        py
+    };
+    Point::new(x.max(0.0), y.max(0.0))
+}
+
 impl<Message, Renderer: iced_core::Renderer> ContextLed<'_, Message, Renderer> {
+    /// Whether the theme places a popup as KDE on X11
+    /// (`layout.popup_placement` `GlobalRounded`), whose doc states where a
+    /// context menu opens and what a press outside it does (K701 to K706).
+    fn kde(&self) -> bool {
+        self.look.popup_placement == Some(native_theme::PopupPlacement::GlobalRounded)
+    }
+
     /// The rows' box in the overlay laid out at `layout`: `iced_aw`'s
     /// content less the padding above and below the rows.
     fn items(&self, layout: Layout<'_>) -> Option<Rectangle> {
@@ -4843,8 +4899,17 @@ impl<Message, Renderer> overlay::Overlay<Message, Theme, Renderer>
 where
     Renderer: iced_core::Renderer,
 {
+    /// `iced_aw`'s layout; under KDE's placement its menu put where KDE
+    /// puts a context menu ([`context_place`]) in place of `iced_aw`'s,
+    /// which turns it to the pointer's left at the right edge.
     fn layout(&mut self, renderer: &Renderer, bounds: Size) -> layout::Node {
-        self.inner.as_overlay_mut().layout(renderer, bounds)
+        let node = self.inner.as_overlay_mut().layout(renderer, bounds);
+        let Some(content) = node.children().first().filter(|_| self.kde()) else {
+            return node;
+        };
+        let at = context_place(self.pointer, content.size(), bounds, self.look.rtl);
+        let content = content.clone().move_to(at);
+        layout::Node::with_children(node.size(), vec![content])
     }
 
     fn draw(
@@ -4907,8 +4972,10 @@ where
         if self.key(event, layout, cursor, renderer, clipboard, shell) {
             return;
         }
-        // A press outside the menu closes it in `iced_aw`, and goes on to
-        // what lies under it.
+        // A press outside the menu closes it. Under KDE's placement it goes
+        // no further, right or left: it reopens no menu and reaches no
+        // widget under it (K705, K706); else as `iced_aw` has it, which
+        // hands it on to what lies under the menu.
         let pressed = matches!(
             event,
             Event::Mouse(mouse::Event::ButtonPressed(
@@ -4920,10 +4987,14 @@ where
             .next()
             .is_some_and(|content| cursor.is_over(content.bounds()));
         if pressed && !inside {
-            self.inner
-                .as_overlay_mut()
-                .update(event, layout, cursor, renderer, clipboard, shell);
-            *self.wait = self.wait.closed();
+            if self.kde() {
+                self.close_all(layout, cursor, renderer, clipboard, shell);
+            } else {
+                self.inner
+                    .as_overlay_mut()
+                    .update(event, layout, cursor, renderer, clipboard, shell);
+                *self.wait = self.wait.closed();
+            }
             return;
         }
         let release = (self.spots.borrow()).release(&mut self.wait.pressed, event, cursor);

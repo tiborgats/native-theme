@@ -641,6 +641,16 @@ The figures below are computed from each connector's formula with a whole panel 
 | native-theme-gpui src/widgets/overlay/centred.rs, `Centred`; src/widgets/overlay.rs, the dialog's `centred` | The gpui dialog's panel is centred on device pixels, not by the overlay dialog placement | E | (1) The panel is placed by Kirigami's rounding where `dialog.placement` is `Centered`, not where `layout.overlay_dialog_placement` is `RoundedHalfUp`. (2) It reads the spare room on device pixels before halving it, `r((room − size) × s) / s` halved and rounded up, where Kirigami halves the logical spare in its overlay, `r((L' − d) / 2)`, the overlay the window's size as the window holds it, `L' = r(r(s × L) / s)` (K412, K408): in a room of 300 with a panel 119 high gpui's formula gives 90 at 1.25 where Kirigami's gives 91 (K334: `Math.round` holds at 1.25), in a room of 301 with a panel 110 high 95 at 0.75 where 96; with whole rooms 300 to 899 and panels 192, 119 and 110 the two differ in 450 of 1800 cases at 0.75 and 1.25, 360 at 0.6 and 0.9, none at 0.5, 1, 1.5 and 2. (3) The panel's fill's first device pixel against `ceil(s × (x + 1))` (K412) is not checked | gpui | S | NEW | the code read; the arithmetic computed (python3 -I), not drawn; gpui's own rounding of the panel's size to device pixels not modelled | 0.8.3 |
 | native-theme-egui-widgets src/dialog.rs, `Dialog`, `half_up` | The egui dialog's panel is centred by Kirigami's rule under every theme | E | (1) The panel stands at half the spare room rounded up under every theme (the type's doc: "These two Kirigami rules hold under every preset"), not where `layout.overlay_dialog_placement` is `RoundedHalfUp`, which kde-breeze alone states. (2) The room is `ctx.content_rect()`'s size in points, the device size over the scale, where Kirigami's overlay is the window's size as the window holds it, `r(r(s × L) / s)` (K412, K408): a window 302 device pixels wide at 0.75 (a window asked 403) is a room of 402.67, where a panel 192 wide stands at 105, and Kirigami's overlay of 403 puts it at 106; with a whole room the two agree. (3) The panel's fill's first device pixel against `ceil(s × (x + 1))` (K412) is not checked | egui | S | NEW | the code read; the arithmetic computed (python3 -I), not drawn | 0.8.3 |
 
+## Probe Q27 in iced (iced round 42, 2026-12-24)
+
+Under a theme whose `layout.popup_placement` is `GlobalRounded` (kde-breeze's; its doc states K701 to K706), `widgets::menu::context` places its menu as K701 to K703 (`context_place`; tests `a_context_menu_is_placed_as_kdes`
+and `a_context_menu_opens_at_the_pointer_by_the_direction`) and takes a press outside it as K705 and K706 (test
+`a_press_outside_a_context_menu_only_closes_it`); under another theme `iced_aw` places it and hands an outside press on (test `under_another_theme_iced_aw_places_the_context_menu`). K704 is a hit test of a Qt window at 1.25, not a menu's property.
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| native-theme-iced src/widgets/menu.rs, `context_place`; iced's overlay | A context menu slides and flips at the window's edges, not the screen's | U | KDE's context menu is a window of its own: it slides and flips at the screen's edges (K702, K703) and reaches past its window's. iced 0.14 draws an overlay inside its window: `UserInterface` lays it out with the window's size as its bounds (iced_runtime 0.14 `user_interface.rs`, the overlay's `layout`), and `iced_aw`'s `ContextMenu` is such an overlay. So the connector applies KQ-27's rule at the window's edges: a menu opened near the window's edge slides or flips there, where KDE's would stand partly outside the window. Tried: nothing in iced 0.14 opens a popup window of its own for a widget (its windows are top-level, `window::open`) | iced | - | NEW | K702, K703; iced_runtime 0.14 `user_interface.rs` read | - |
+
 ## Counts
 
 The second row of design run 13 is sized by part; four NEW rows of class E on gpui's tables (a screen reader, the rows
@@ -653,10 +663,10 @@ column.
 | E | 129 | 78 | 30 | 29 | 13 |
 | M | 35 | 28 | 25 | 2 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
-| U | 37 | 34 | 0 | 0 | 0 |
+| U | 38 | 35 | 0 | 0 | 0 |
 | D | 69 | 56 | 0 | 0 | 0 |
 | F | 39 | 17 | 0 | 1 | 0 |
-| all | 314 | 213 | 55 | 32 | 14 |
+| all | 315 | 214 | 55 | 32 | 14 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

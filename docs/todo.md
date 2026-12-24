@@ -5765,6 +5765,14 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       1 px (K94). Crate: iced; size -; checked: iced_winit 0.14.1 `src/window.rs`, the preedit's quads, read; the
       ruling on the class (d) items, reviews/design-d-items.md, item 15; release in the sorting: -. `[toolkit]`:
       class U with no release, what was tried and what stopped it being the row's own (the rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-24: A context menu slides and flips at the window's edges, not the screen's)
+      native-theme-iced src/widgets/menu.rs, `context_place`: KDE's context menu is a window of its own and slides
+      and flips at the screen's edges (K702, K703), past its window's; iced 0.14 lays an overlay out with its
+      window's size as the bounds and draws it inside the window, and `iced_aw`'s `ContextMenu` is one, so the
+      connector applies the rule at the window's edges. Crate: iced; size -; checked: K702, K703; iced_runtime
+      0.14 `user_interface.rs`, the overlay's `layout`, read; release in the sorting: -. `[toolkit]`: class U with no
+      release, what was tried and what stopped it being the row's own (the rationale's C13): no popup window of
+      its own for a widget in iced 0.14 (`window::open` opens top-level windows).
 ### Limits: README.md, native-theme/README.md, native-theme-build and the crates' first pages
 
 - [ ] [error 0.8.4] (limits L150) native-theme README, Platform readers: `macos-monterey` "verified on 12 to

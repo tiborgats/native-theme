@@ -335,7 +335,13 @@ let controls: Column<'_, Message> = column![
   open and close submenus and move to the next title, Escape closes one
   menu. A `panel` in an application's own `MenuBar` takes no key: the
   connector's bar leads them. `context` is a context menu of one level
-  over an element, opened by the right button at the pointer, its rows
+  over an element, opened by the right button at the pointer (where the
+  theme places popups as KDE, `layout.popup_placement` `GlobalRounded`,
+  as KDE places it: to the pointer's right, or left right to left,
+  sliding in at its own side's window edge and flipping at the other
+  and at the bottom, a press outside it only closing it, K701 to K706;
+  else as `iced_aw` places it; at the window's edges, not the screen's,
+  as iced draws it inside its window), its rows
   and panel a bar's menu's, its keys a bar's menu's and Escape closing
   it; its rows' letters are taken as `fonts::mnemonic_in_context_menu`
   has them, the window bar's titles passed as core asks, a letter no row

@@ -4887,3 +4887,208 @@ fn a_context_menu_s_click_and_ids_are_a_bar_menu_s() -> TestResult {
     assert!(context_open(&mut window).is_none(), "closed by Copy");
     Ok(())
 }
+
+/// Probe Q27's placements of a context menu 76 x 153 on a screen 1600 x
+/// 1000 at scale 1, and 1280 x 800 logical at 1.25, the pointer's device
+/// point taken over 1.25 there (kde-more.md K701 to K703): the menu's logical
+/// corner, from the panel's first device pixel at 1 and from the menu's
+/// logical position the rows state at 1.25.
+#[test]
+fn a_context_menu_is_placed_as_kdes() {
+    let menu = Size::new(76.0, 153.0);
+    let one = Size::new(1600.0, 1000.0);
+    let device = |x: f32, y: f32| Point::new(x / 1.25, y / 1.25);
+    let scaled = Size::new(1280.0, 800.0);
+    for (pointer, screen, rtl, want, row) in [
+        (Point::new(400.0, 300.0), one, false, (400.0, 300.0), "K701"),
+        (Point::new(401.0, 302.0), one, false, (401.0, 302.0), "K701"),
+        (Point::new(400.0, 300.0), one, true, (324.0, 300.0), "K701"),
+        (Point::new(401.0, 302.0), one, true, (325.0, 302.0), "K701"),
+        (device(401.0, 302.0), scaled, false, (321.0, 242.0), "K701"),
+        (device(400.0, 300.0), scaled, true, (244.0, 240.0), "K701"),
+        (device(401.0, 302.0), scaled, true, (245.0, 242.0), "K701"),
+        (
+            Point::new(1560.0, 300.0),
+            one,
+            false,
+            (1524.0, 300.0),
+            "K702",
+        ),
+        (
+            Point::new(1599.0, 300.0),
+            one,
+            false,
+            (1524.0, 300.0),
+            "K702",
+        ),
+        (
+            device(1560.0, 300.0),
+            scaled,
+            false,
+            (1204.0, 240.0),
+            "K702",
+        ),
+        (Point::new(40.0, 300.0), one, true, (40.0, 300.0), "K702"),
+        (
+            Point::new(1599.0, 300.0),
+            one,
+            true,
+            (1523.0, 300.0),
+            "K702",
+        ),
+        (Point::new(400.0, 980.0), one, false, (400.0, 827.0), "K703"),
+        (Point::new(400.0, 999.0), one, false, (400.0, 846.0), "K703"),
+        (device(400.0, 998.0), scaled, false, (320.0, 645.0), "K703"),
+        (
+            Point::new(1560.0, 980.0),
+            one,
+            false,
+            (1524.0, 827.0),
+            "K703",
+        ),
+        (
+            Point::new(1560.0, 980.0),
+            one,
+            true,
+            (1484.0, 827.0),
+            "K703",
+        ),
+        (Point::new(40.0, 980.0), one, true, (40.0, 827.0), "K703"),
+    ] {
+        assert_eq!(
+            context_place(pointer, menu, screen, rtl),
+            Point::new(want.0, want.1),
+            "{row}: {pointer:?} on {screen:?}, right to left {rtl}"
+        );
+    }
+}
+
+/// The open context menu stands where [`context_place`] puts it: right
+/// of the pointer left to right, left of it right to left, slid in at its
+/// own side's edge, flipped at the opposite edge and at the bottom.
+#[test]
+fn a_context_menu_opens_at_the_pointer_by_the_direction() -> TestResult {
+    let rtl = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(native_theme::Direction::Rtl));
+    for (r, right_to_left) in [(kde(), false), (rtl, true)] {
+        let mut window = context_window(&r)?;
+        right_click(&mut window, Point::new(100.0, 80.0));
+        let (panel, _) = context_open(&mut window).ok_or("not open")?;
+        let size = panel.size();
+        assert!(
+            size.width < 200.0 && size.height < 200.0,
+            "{size:?}: room on either side of the pointers below"
+        );
+        let edge = SIZE.width - 5.0;
+        let bottom = SIZE.height - 5.0;
+        let cases = if right_to_left {
+            [
+                ((250.0, 80.0), (250.0 - size.width, 80.0)),
+                ((5.0, 80.0), (5.0, 80.0)),
+                ((edge, 80.0), (edge - size.width, 80.0)),
+                ((250.0, bottom), (250.0 - size.width, bottom - size.height)),
+            ]
+        } else {
+            [
+                ((100.0, 80.0), (100.0, 80.0)),
+                ((5.0, 80.0), (5.0, 80.0)),
+                ((edge, 80.0), (SIZE.width - size.width, 80.0)),
+                ((100.0, bottom), (100.0, bottom - size.height)),
+            ]
+        };
+        for ((x, y), (want_x, want_y)) in cases {
+            let escape = crate::widgets::drop_down::tests::held_key(
+                keyboard::Key::Named(keyboard::key::Named::Escape),
+                None,
+                false,
+                keyboard::Modifiers::empty(),
+            );
+            let _ = send(&mut window, escape, mouse::Cursor::Unavailable);
+            assert!(
+                context_open(&mut window).is_none(),
+                "closed before ({x}, {y})"
+            );
+            right_click(&mut window, Point::new(x, y));
+            let (panel, _) = context_open(&mut window).ok_or("not open")?;
+            assert_eq!(
+                (panel.x, panel.y),
+                (want_x, want_y),
+                "right to left {right_to_left}: the pointer at ({x}, {y})"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// A press outside the open context menu closes it and goes no further
+/// (K705, K706): a right press opens no menu at its point, a left
+/// press over a button under it neither presses nor clicks the button.
+#[test]
+fn a_press_outside_a_context_menu_only_closes_it() -> TestResult {
+    let r = kde();
+    let entries = vec![Entry::mnemonic(&r, "&Copy").on_press_maybe(Some(()))];
+    let underlay = iced_widget::button(iced_widget::Space::new())
+        .on_press(())
+        .width(Length::Fill)
+        .height(Length::Fill);
+    let menu = context(&r, underlay, entries, Vec::new())?;
+    let mut window = Window::new(Element::from(menu), SIZE)?;
+    let away = Point::new(400.0, 300.0);
+    assert_eq!(
+        click(&mut window, away),
+        1,
+        "the button under the menu acts"
+    );
+    for button in [mouse::Button::Right, mouse::Button::Left] {
+        right_click(&mut window, Point::new(100.0, 80.0));
+        assert!(context_open(&mut window).is_some(), "{button:?}: open");
+        hover(&mut window, away);
+        let (captured, told) = send_told(
+            &mut window,
+            Event::Mouse(mouse::Event::ButtonPressed(button)),
+            at(away),
+        );
+        assert!(captured && told == 0, "{button:?}: the press is the menu's");
+        assert!(context_open(&mut window).is_none(), "{button:?}: closed");
+        let (_, told) = send_told(
+            &mut window,
+            Event::Mouse(mouse::Event::ButtonReleased(button)),
+            at(away),
+        );
+        assert_eq!(told, 0, "{button:?}: the release clicks nothing");
+        assert!(
+            context_open(&mut window).is_none(),
+            "{button:?}: no menu again"
+        );
+    }
+    Ok(())
+}
+
+/// Under a theme that does not place popups as KDE (adwaita states no
+/// `layout.popup_placement`) `iced_aw` places the context menu, flipped to
+/// the pointer's left at the right edge, and a left press outside it goes
+/// on to the button under it.
+#[test]
+fn under_another_theme_iced_aw_places_the_context_menu() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert_eq!(r.layout.popup_placement, None, "adwaita states none");
+    let entries = vec![Entry::mnemonic(&r, "&Copy").on_press_maybe(Some(()))];
+    let underlay = iced_widget::button(iced_widget::Space::new())
+        .on_press(())
+        .width(Length::Fill)
+        .height(Length::Fill);
+    let menu = context(&r, underlay, entries, Vec::new())?;
+    let mut window = Window::new(Element::from(menu), SIZE)?;
+    let edge = Point::new(SIZE.width - 5.0, 80.0);
+    right_click(&mut window, edge);
+    let (panel, _) = context_open(&mut window).ok_or("not open")?;
+    assert_eq!(
+        (panel.x, panel.y),
+        (edge.x - panel.width, edge.y),
+        "flipped to the pointer's left"
+    );
+    let away = Point::new(100.0, 300.0);
+    assert_eq!(click(&mut window, away), 1, "the press reaches the button");
+    assert!(context_open(&mut window).is_none(), "closed");
+    Ok(())
+}
