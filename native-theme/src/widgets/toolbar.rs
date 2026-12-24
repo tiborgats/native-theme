@@ -3,6 +3,7 @@
 use super::{
     IconRules, PartRules, TextRules, WidgetOrigin, unstated_icon, unstated_part, unstated_text,
 };
+use crate::layout::WholePixelCentring;
 use crate::query::StyleQuery;
 use crate::style::{IconStyle, PartStyle, TextStyle};
 
@@ -31,6 +32,15 @@ pub struct ToolbarWidget {
     /// and where it has no reading of the face. `None` where no source
     /// states it (the label's width alone).
     pub button_label_spaces: Option<f32>,
+    /// How an item lower than its row is put on whole logical pixels in the
+    /// row where the spare room is odd; `None` where no source states it
+    /// (the toolkit's own). Under KDE (`OddPixelBelow`): a text-only button
+    /// beside a higher icon button keeps its own height, centred in the row,
+    /// not stretched, the odd spare pixel below it: at 9 pt the text buttons,
+    /// 29 high, at y 8 in the row of 34 from y 6, at 11 pt, 33, at y 6; at
+    /// 13.5 pt the icon button at y 7 in the row of 37 (kde-more.md K266, at
+    /// scales 1 and 2, light). Not measured: fractional scales.
+    pub item_centring: Option<WholePixelCentring>,
     pub(crate) bar: PartRules,
     pub(crate) button: PartRules,
     pub(crate) button_label: TextRules,
@@ -70,6 +80,7 @@ impl ToolbarWidget {
             item_gap,
             button_takes_focus: None,
             button_label_spaces: None,
+            item_centring: None,
             bar,
             button,
             button_label,

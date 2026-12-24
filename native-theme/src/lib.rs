@@ -299,7 +299,7 @@ pub use layout::{
     ArrowSide, ContextMenuDismissal, DialogButtonAlign, DialogButtonOrder, DialogButtonRole,
     DialogDefaultButton, DialogPlacement, DialogTitlePlacement, HeaderLinePlacement, LabelSide,
     LayoutMetrics, MenuCheckStyle, OverlayDialogPlacement, PopupPlacement, RasterRule,
-    TabIndicatorSide, TitleAlign,
+    TabIndicatorSide, TitleAlign, WholePixelCentring,
 };
 pub use marks::{MarkShape, Marks};
 pub use motion::{
@@ -373,8 +373,8 @@ pub use typography::{
     TextMetrics, TextRendering, Typography,
 };
 pub use widgets::{
-    BadgeParts, BadgeWidget, BevelFrame, BreadcrumbParts, BreadcrumbWidget, CalendarNamesEnd,
-    CalendarWidget, GroupBoxParts, GroupBoxWidget, MessageParts, MessageWidget, RichTextWidget,
+    BadgeParts, BadgeWidget, BevelFrame, BreadcrumbParts, BreadcrumbWidget, CalendarWidget,
+    DateTablePlacement, GroupBoxParts, GroupBoxWidget, MessageParts, MessageWidget, RichTextWidget,
     TagParts, TagWidget,
 };
 pub use widgets::{
@@ -386,6 +386,10 @@ pub use widgets::{
     CardParts, CardWidget, ColorSwatch, ComboBoxParts, ComboBoxWidget, DialogButtonPlaces,
     DialogWidget, ExpanderParts, ExpanderWidget, PopoverWidget, SegmentedControlParts,
     SegmentedControlWidget, SwitchParts, SwitchWidget,
+};
+pub use widgets::{
+    ComboBoxInteraction, InputInteraction, ListInteraction, MarkReveal, MenuInteraction,
+    ProgressLabelLayout, SidebarInteraction,
 };
 pub use widgets::{
     InputParts, InputWidget, LinkParts, LinkWidget, ProgressBarParts, ProgressBarWidget,

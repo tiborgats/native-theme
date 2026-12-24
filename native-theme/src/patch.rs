@@ -21,7 +21,7 @@ use super::layout::{
     ArrowSide, ContextMenuDismissal, DialogButtonAlign, DialogButtonOrder, DialogButtonRole,
     DialogDefaultButton, DialogPlacement, DialogTitlePlacement, HeaderLinePlacement, LabelSide,
     MenuCheckStyle, OverlayDialogPlacement, PopupPlacement, RasterRule, TabIndicatorSide,
-    TitleAlign,
+    TitleAlign, WholePixelCentring,
 };
 use super::marks::{MarkShape, Marks};
 use super::motion::{DialogEntranceStyle, Timing, TooltipCharTime, Transition, UiTimings};
@@ -44,8 +44,10 @@ use super::style::{
 };
 use super::typography::{MnemonicLinePlacement, MnemonicUnderline, TextMetrics, Typography};
 use super::widgets::{
-    BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarNamesEnd, CalendarWidget, GroupBoxWidget,
-    MessageWidget, RichTextWidget, SelectedEdgeFill, TagWidget,
+    BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarWidget, ComboBoxInteraction,
+    DateTablePlacement, GroupBoxWidget, InputInteraction, ListInteraction, MarkReveal,
+    MenuInteraction, MessageWidget, ProgressLabelLayout, RichTextWidget, SelectedEdgeFill,
+    SidebarInteraction, TagWidget,
 };
 use super::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ColorSwatch, ComboBoxWidget, DialogWidget,
@@ -1088,7 +1090,8 @@ impl LayoutPatch {
 
 sparse! {
     /// A sparse [`UiTimings`]: the timings it states of the tooltip, of a
-    /// submenu and of a number field's arrows.
+    /// submenu, of a number field's arrows, of a view's row reveal and of a
+    /// long press.
     pub struct TimingsPatch {
         /// `tooltip_reshow_delay_ms`.
         tooltip_reshow_delay_ms: opt u32,
@@ -1102,6 +1105,10 @@ sparse! {
         spin_repeat_delay_ms: opt u32,
         /// `spin_repeat_interval_ms`.
         spin_repeat_interval_ms: opt u32,
+        /// `row_reveal_extra_ms`.
+        row_reveal_extra_ms: opt u32,
+        /// `long_press_clicks`.
+        long_press_clicks: opt bool,
     }
 }
 
@@ -1123,6 +1130,8 @@ impl TimingsPatch {
             &mut timings.spin_repeat_interval_ms,
             self.spin_repeat_interval_ms,
         );
+        set_some(&mut timings.row_reveal_extra_ms, self.row_reveal_extra_ms);
+        set_some(&mut timings.long_press_clicks, self.long_press_clicks);
     }
 }
 
@@ -1195,6 +1204,7 @@ widget_patch! {
             step_column: [f32; 3] => sizes,
             text_box_height: f32 => size,
             wheel_steps: bool => none,
+            interaction: InputInteraction => none,
         }
     }
 }
@@ -1207,6 +1217,7 @@ widget_patch! {
             disabled_opacity: f32 => unit,
             checked_fill_alpha: f32 => unit,
             hover_line_over: bool => none,
+            check_reveal: MarkReveal => none,
         }
     }
 }
@@ -1256,6 +1267,7 @@ widget_patch! {
             indeterminate_reversed: bool => none,
             label_gap: f32 => size,
             label_end_inset: f32 => size,
+            label_layout: ProgressLabelLayout => none,
         }
     }
 }
@@ -1308,6 +1320,8 @@ widget_patch! {
             arrow_column: [f32; 2] => sizes,
             label_inset: f32 => size,
             exit_transition: Transition => transition,
+            interaction: MenuInteraction => none,
+            label_centring: WholePixelCentring => none,
         }
     }
 }
@@ -1351,6 +1365,7 @@ widget_patch! {
             rows_end_at_last_column: bool => none,
             selected_edge_fills: Arc<[SelectedEdgeFill]> => edge_fills,
             header_line_placement: HeaderLinePlacement => none,
+            interaction: ListInteraction => none,
         }
     }
 }
@@ -1372,6 +1387,7 @@ widget_patch! {
             icon_inset: f32 => size,
             icon_text_gap: f32 => size,
             icon_room: f32 => size,
+            interaction: SidebarInteraction => none,
         }
     }
 }
@@ -1390,6 +1406,7 @@ widget_patch! {
             item_gap: f32 => size,
             button_takes_focus: bool => none,
             button_label_spaces: f32 => size,
+            item_centring: WholePixelCentring => none,
         }
     }
 }
@@ -1418,6 +1435,7 @@ widget_patch! {
             swatch: ColorSwatch => swatch,
             list_exit_transition: Transition => transition,
             list_enter_reaches_parent: bool => none,
+            interaction: ComboBoxInteraction => none,
         }
     }
 }
@@ -1483,7 +1501,11 @@ widget_patch! {
     ruled message: MessageWidget, MessagePatch, MessageRule<Option<StatusKind>> {
         parts { container: PartPatch, label: TextPatch, icon: IconPatch }
         set {}
-        opt { icon_text_gap: f32 => size, fill_corners: Corners => corners }
+        opt {
+            icon_text_gap: f32 => size,
+            fill_corners: Corners => corners,
+            icon_centred_up_to: f32 => size,
+        }
     }
 }
 
@@ -1491,7 +1513,7 @@ widget_patch! {
     ruled tag: TagWidget, TagPatch, TagRule<()> {
         parts { container: PartPatch, label: TextPatch }
         set {}
-        opt {}
+        opt { remove_gap: f32 => size }
     }
 }
 
@@ -1499,7 +1521,7 @@ widget_patch! {
     ruled badge: BadgeWidget, BadgePatch, BadgeRule<Option<StatusKind>> {
         parts { container: PartPatch, label: TextPatch }
         set {}
-        opt {}
+        opt { icon_text_gap: f32 => size }
     }
 }
 
@@ -1524,7 +1546,7 @@ widget_patch! {
             refused_day_hover_fill: Color => color,
             year_bevel: BevelFrame => bevel,
             year_field_chars: f32 => positive,
-            names_end: CalendarNamesEnd => none,
+            table_placement: DateTablePlacement => none,
         }
     }
 }
@@ -1845,7 +1867,15 @@ finite_without_numbers!(
     DialogPlacement,
     DialogTitlePlacement,
     HeaderLinePlacement,
-    CalendarNamesEnd,
+    DateTablePlacement,
+    ListInteraction,
+    SidebarInteraction,
+    MenuInteraction,
+    ComboBoxInteraction,
+    InputInteraction,
+    WholePixelCentring,
+    ProgressLabelLayout,
+    MarkReveal,
     MenuCheckStyle,
     OverlayDialogPlacement,
     PopupPlacement,
@@ -2461,6 +2491,8 @@ impl Rescale {
         self.gap(&mut theme.dialog.button_gap);
         self.optional_gap(&mut theme.separator.margin);
         self.optional_gap(&mut theme.message.icon_text_gap);
+        self.optional_gap(&mut theme.badge.icon_text_gap);
+        self.optional_gap(&mut theme.tag.remove_gap);
         if let Some(corners) = &mut theme.message.fill_corners {
             self.corners(corners);
         }

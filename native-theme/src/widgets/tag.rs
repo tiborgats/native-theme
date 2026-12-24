@@ -12,6 +12,16 @@ pub struct TagWidget {
     /// it has not read its platform for it yet, and `Native` says nothing
     /// there.
     pub origin: WidgetOrigin,
+    /// The space between the box the text is laid in and a closable tag's
+    /// remove button, in logical pixels; `None` where no source states it
+    /// (the toolkit's own). Under KDE the text's box is the text's advance
+    /// rounded up to a whole logical pixel, the text centred in it, and the
+    /// gap is 4: from the advance's end it is `4 + (ceil(a) − a) / 2`
+    /// (kde-more.md K756: Kirigami's `Chip`, 40 of 40 closable readings at
+    /// Noto Sans 10, light and dark, scales 1 and 2). Not measured: right to
+    /// left, other fonts, a hovered or pressed remove button, and a chip
+    /// narrower than its text.
+    pub remove_gap: Option<f32>,
     pub(crate) container: PartRules,
     pub(crate) label: TextRules,
 }
@@ -27,10 +37,12 @@ pub struct TagParts {
 }
 
 impl TagWidget {
-    /// A tag of these rule sets.
+    /// A tag of these rule sets, its [`remove_gap`](Self::remove_gap)
+    /// unstated.
     pub(crate) fn new(origin: WidgetOrigin, container: PartRules, label: TextRules) -> Self {
         Self {
             origin,
+            remove_gap: None,
             container,
             label,
         }

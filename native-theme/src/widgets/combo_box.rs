@@ -95,6 +95,45 @@ impl ColorSwatch {
     }
 }
 
+/// How a combo box and its open list answer the keyboard and the pointer
+/// ([`ComboBoxWidget::interaction`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum ComboBoxInteraction {
+    /// Qt's `QComboBox`, as KDE runs it (Qt 6.12.1, Breeze 6.8.4):
+    ///
+    /// * **The keys** on a focused box, closed and open, plain and editable
+    ///   (kde-more.md K185): closed and plain, Space, Alt+Down and F4 open
+    ///   the list, Up, Alt+Up and Page Up choose the row above, Down and
+    ///   Page Down the row below, Home the first, End the last, typed text
+    ///   the row it begins (a search by prefix), disabled rows skipped, and
+    ///   Enter and Return reach the parent; closed and editable, the same moves but Home and
+    ///   End, which move the text cursor, Space and letters typed, and Enter
+    ///   and Return keep the entry and reach the parent; open, Up, Down,
+    ///   Home and End move the list's current row, Return and Enter choose
+    ///   it and close the list, Space does nothing and Escape closes it, the
+    ///   entry unchanged.
+    /// * **The open list's one current row** (K132): the hovered row and
+    ///   the current row are the same, the pointer moving the current row;
+    ///   no mark on the chosen entry, which is the current row as the list
+    ///   opens.
+    /// * **The pointer leaving the open list** moves nothing: the last row it
+    ///   was over stays current, selected and lit, the list stays open,
+    ///   Return chooses that row and Down moves on from it (K760: below the
+    ///   list, beside it and above it onto the box, plain and editable, 80
+    ///   of 80 cases, light and dark, scales 1 and 2).
+    ///
+    /// Not measured: a list long enough to scroll, Escape after the pointer
+    /// left, and a release outside the list.
+    QComboBox,
+}
+
 /// A combo box, the button that opens a drop-down list: its field, the
 /// current choice's label, the chevron and the open list. The open combo box
 /// is the one queried with `OPEN`.
@@ -177,6 +216,11 @@ pub struct ComboBoxWidget {
     /// closed the list, also reaches the window, where a dialog's default
     /// button takes it. `None` where no source states it: it does not.
     pub list_enter_reaches_parent: Option<bool>,
+    /// How the combo box and its open list answer the keyboard and the
+    /// pointer; `None` where no source states it (the toolkit's own). A
+    /// connector runs the stated model whatever the combo box's look, and
+    /// where it is `None` leaves the keys to its toolkit's own drop-down.
+    pub interaction: Option<ComboBoxInteraction>,
     pub(crate) field: PartRules,
     pub(crate) label: TextRules,
     pub(crate) list: PartRules,
@@ -239,6 +283,7 @@ impl ComboBoxWidget {
             swatch: None,
             list_exit_transition: None,
             list_enter_reaches_parent: None,
+            interaction: None,
             field,
             label,
             list: unstated_part(),

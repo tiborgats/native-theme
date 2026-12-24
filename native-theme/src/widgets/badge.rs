@@ -14,6 +14,9 @@ pub struct BadgeWidget {
     /// it has not read its platform for it yet, and `Native` says nothing
     /// there.
     pub origin: WidgetOrigin,
+    /// The space between a badge's icon and its text, in logical pixels;
+    /// `None` where no source states it (the toolkit's own).
+    pub icon_text_gap: Option<f32>,
     pub(crate) container: PartRules<Option<StatusKind>>,
     pub(crate) label: TextRules<Option<StatusKind>>,
 }
@@ -29,7 +32,8 @@ pub struct BadgeParts {
 }
 
 impl BadgeWidget {
-    /// A badge of these rule sets.
+    /// A badge of these rule sets, its
+    /// [`icon_text_gap`](Self::icon_text_gap) unstated.
     pub(crate) fn new(
         origin: WidgetOrigin,
         container: PartRules<Option<StatusKind>>,
@@ -37,6 +41,7 @@ impl BadgeWidget {
     ) -> Self {
         Self {
             origin,
+            icon_text_gap: None,
             container,
             label,
         }
