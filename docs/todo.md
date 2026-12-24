@@ -2592,21 +2592,46 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       reads its own rate, 30 a second, not the rate a KWin session sends its clients. Crate: native-theme; size S; checked: K823. Run: the
       asset run (the work folder's `probe-passes.md` P4): a held key in a `QLineEdit` under KWin, the time to the
       first repeat and between repeats; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (kde-breeze, platform-facts §2.7) presets/kde.rs, `timings.tooltip_show_ms` 700: Qt's own
+      `m_toolTipWakeUpDelay` for `SH_ToolTip_WakeUpDelay` (platform-facts.md §2.7, from qtbase's source), not
+      verified in a Plasma session: whether the KDE platform theme there sets another wake-up delay is not read
+      (D10 keeps plasma-integration's source closed), the one value of the timings that rests on an offscreen Qt
+      default alone (core round 64, the review of round 63, S4; core round 63's S2 list: the other timings are
+      Breeze's style hints, Qt's tooltip timers that no hint sets, or the platform theme's defaults the probes read
+      through it). Crate: native-theme; size S; checked: platform-facts.md §2.7, `TOOLTIP_SHOW_MS`. Run: the asset
+      run (the work folder's `probe-passes.md` P4): in a Plasma session, `QGuiApplication.styleHints()`'s
+      `toolTipWakeUpDelay()` and a `QPushButton`'s tooltip timed from the pointer's arrival to its first frame,
+      at 1; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (KDE K859) presets/kde.rs and widgets/calendar.rs, what the date field's popup's actions do:
+      kde-breeze states that the popup holds a separator and nine menu rows, Next Year to Last Year
+      (`calendar.popup_date_actions`, K859; core round 64, the review of round 63, S5), and their look, the menu's;
+      which date each chooses (counted from today or from the date shown), whether a choice closes the popup and
+      sets the field at once, and whether a disabled date range disables rows, are not read, so a connector that
+      builds the rows has no rule for their effect. Crate: native-theme; size S; checked: K859, K878. Run: the next
+      probe: a `KDateComboBox` set to a date other than today, each action triggered in turn from a fresh popup,
+      the field's date and the popup's visibility after it, and a range that leaves Next Year out; light, at 1;
+      release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (KDE K881) presets/kde.rs, `tab.bar` DISABLED in document mode: kde-breeze's DISABLED line
+      #d6d7d9 / #2d3033 (K881) was read on a framed `QTabWidget` disabled as a whole, and the rule reaches
+      `TabVariant::Document` too; K222's stand-alone bar has #d6d7d9 for its selected tab's frame line, not for the
+      line under the tabs, so no row reads a disabled document-mode bar's line (core round 64, the review of round
+      63, question 1). Crate: native-theme; size S; checked: K222, K249, K813, K879, K881. Run: the next probe: a
+      `QTabWidget` with `documentMode` true, disabled as a whole, the row under the tabs, light and dark, at 1 and
+      2; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (kde-breeze, trace 699) presets/kde.rs, values no row holds: kde-breeze states these from a
       source read or the platform-facts sections alone, and no K, U, D or B row holds them (core round 63, item 3,
       after the review of round 62, M1): `button.body(NONE).focus` corners 5 and no inner line, and
       `combo_box.field(NONE).focus` corners 5, no inner line and offset 0 (K139 reads the check box, the radio button
       and the slider; K825 the push button's ring outside, not its radius); `window.title_bar(maximized).fill` and
       `window.frame(maximized).fill` (K105 reads the corners, line and shadow, D33 the active title bar);
-      `button.icon_text_gap` 4; `colors.view.foreground_muted` #707d8a / #a1a9b1; `combo_box.list` margin left and
-      right -1 and top 0 (the measurement of 2026-12-15, no row); `icons.set` freedesktop;
+      `button.icon_text_gap` 4; `colors.view.foreground_muted` #707d8a / #a1a9b1; `icons.set` freedesktop;
       `progress_bar.fill.stroke_inset` and `slider.active_track.stroke_inset` 0.5; `switch.label_gap` 4,
       `label_gap_stretches` false and `label_side` trailing. Each is an error until a row holds it or the value
-      changes. Crate: native-theme; size M; checked: the work folder's `platform-measure/kde/trace-699.md`, K105,
+      changes (`combo_box.list`'s margins left this list in core round 64: K132's measured rows hold all four).
+      Crate: native-theme; size M; checked: the work folder's `platform-measure/kde/trace-699.md`, K105,
       K132, K139, K825, D33. Run: probe Q40: a `QPushButton` and a `QComboBox` focused by Tab (the ring's corners and
       inner edge), a maximized window's title bar and frame under KWin (the asset run), a `QPushButton` with an icon
-      and text (the gap), a `QLabel` in the View set's inactive text, the combo list's place against the field's
-      frame, a `QProgressBar`'s and a `QSlider`'s groove fill against its line at 1 and 2, a qqc2-desktop-style
+      and text (the gap), a `QLabel` in the View set's inactive text, a `QProgressBar`'s and a `QSlider`'s groove fill against its line at 1 and 2, a qqc2-desktop-style
       `Switch` with text in both directions; light and dark; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (KDE K246) presets/kde.rs and widgets/combo_box.rs, an editable combo box's text room: K246's
       table reads an editable `QComboBox`'s Latin text 9 columns from the left edge, a line edit's 8 and a plain
@@ -2695,7 +2720,7 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       draws the first row 1 px short and every row under it 1 px high. Whether the pixel is the first row's own or
       the list's room above the rows (the rows lie over the panel's line, K131) is not read. Crate: native-theme;
       size S; checked: K131, K132, K861, the measurement of 2026-12-15 (`kde-measure/lists-tables/`). Run: probe
-      Q39: the popup's rows' `visualRect` against the grab, the item's text ink in the first and the second row,
+      Q40: the popup's rows' `visualRect` against the grab, the item's text ink in the first and the second row,
       light, at 1 and 2; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K715) The gpui connector does not read `ListWidget::selected_edge_fill`: kde-breeze
       states the colour of the device row holding a selected alternate row's edge of a table at each scale, edge

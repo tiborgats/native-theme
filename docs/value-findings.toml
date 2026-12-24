@@ -25774,3 +25774,187 @@ scheme = "dark"
 at = "scrollbar.thumb(NONE).stroke.width"
 value = 1.001
 source = "kde.md U27: PenWidth::Frame 1.001; probe FP recorded it on the scroll bar's thumb (core round 63, item 3: one of round 62's P* leaves, which cited no row)"
+
+# kde-more.md K859, K881: the date field's popup as a menu, a disabled tab bar's line (0.8.3 core round 64)
+
+[[entry]]
+row = "KDE K881"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "tab.bar(DISABLED).stroke.bottom.paint"
+value = "#d6d7d9"
+source = "kde-more.md K881 (probe Q39, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: the line under a QTabWidget's tabs, the widget disabled as a whole, the Disabled group's frame line) (core round 64, the review of round 63, minor 1)"
+
+[[entry]]
+row = "KDE K881"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tab.bar(DISABLED).stroke.bottom.paint"
+value = "#2d3033"
+source = "kde-more.md K881 (probe Q39, Breeze 6.8.4 on Qt 6.12.1, light and dark, 1 and 2: the line under a QTabWidget's tabs, the widget disabled as a whole, the Disabled group's frame line) (core round 64, the review of round 63, minor 1)"
+
+[[entry]]
+row = "KDE K859"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "calendar.popup.corners"
+value = 5.0005
+source = "kde-more.md K859 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: a `KDateComboBox`'s popup is a `QMenu`, its corners ARGB-equal to a plain `QMenu`'s; the menu panel's outline radius, kde.md D30 and probe FP's path radius 4.5 + 0.5005) (core round 64, the review of round 63, minor 1)"
+
+[[entry]]
+row = "KDE K859"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "calendar.popup.stroke.width"
+value = 1.0
+source = "kde-more.md K859 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: a `KDateComboBox`'s popup is a `QMenu`, its corners ARGB-equal to a plain `QMenu`'s; the menu panel's 1 px line, kde.md D30) (core round 64, the review of round 63, minor 1)"
+
+[[entry]]
+row = "KDE K859"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "calendar.popup.stroke_inset"
+value = 0.5005
+source = "kde-more.md K859 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: a `KDateComboBox`'s popup is a `QMenu`, its corners ARGB-equal to a plain `QMenu`'s; the menu panel's pen path 0.5005 inside, kde-more.md K215, probe FP) (core round 64, the review of round 63, minor 1)"
+
+[[entry]]
+row = "KDE K859"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "calendar.popup.shadows"
+value = [{ offset_x = 0.0, offset_y = 2.0, blur = 10.0, spread = -2.0, color = "#0000001f", inset = false }, { offset_x = 0.0, offset_y = 5.0, blur = 20.0, spread = -2.0, color = "#00000038", inset = false }]
+source = "kde-more.md K859 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: a `KDateComboBox`'s popup is a `QMenu`, its corners ARGB-equal to a plain `QMenu`'s, with a plain `QMenu`'s window flags; the menu panel's shadow, kde-more.md K1; not read under KWin) (core round 64, the review of round 63, S5)"
+
+[[entry]]
+row = "KDE K859"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "calendar.popup.transition"
+value = { duration_ms = 150, delay_ms = 0, timing = "linear" }
+source = "kde-more.md K859 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: a `KDateComboBox`'s popup is a `QMenu`, its corners ARGB-equal to a plain `QMenu`'s, with a plain `QMenu`'s window flags; the menu panel's fade, kde-more.md K59, KWin's fadingpopups; not read under KWin) (core round 64, the review of round 63, S5)"
+
+[[entry]]
+row = "KDE K859"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "calendar.popup_date_actions"
+value = true
+source = "kde-more.md K859 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: below the picker a 5 high separator and nine `QAction`s 29 high, Next Year to Last Year, `out_q38_pop_date_*`'s action list) (core round 64, the review of round 63, S5)"
+
+[[entry]]
+row = "KDE K859"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "calendar.popup.corners"
+value = 5.0005
+source = "kde-more.md K859 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: a `KDateComboBox`'s popup is a `QMenu`, its corners ARGB-equal to a plain `QMenu`'s; the menu panel's outline radius, kde.md D30 and probe FP's path radius 4.5 + 0.5005) (core round 64, the review of round 63, minor 1)"
+
+[[entry]]
+row = "KDE K859"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "calendar.popup.stroke.width"
+value = 1.0
+source = "kde-more.md K859 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: a `KDateComboBox`'s popup is a `QMenu`, its corners ARGB-equal to a plain `QMenu`'s; the menu panel's 1 px line, kde.md D30) (core round 64, the review of round 63, minor 1)"
+
+[[entry]]
+row = "KDE K859"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "calendar.popup.stroke_inset"
+value = 0.5005
+source = "kde-more.md K859 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: a `KDateComboBox`'s popup is a `QMenu`, its corners ARGB-equal to a plain `QMenu`'s; the menu panel's pen path 0.5005 inside, kde-more.md K215, probe FP) (core round 64, the review of round 63, minor 1)"
+
+[[entry]]
+row = "KDE K859"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "calendar.popup.shadows"
+value = [{ offset_x = 0.0, offset_y = 2.0, blur = 10.0, spread = -2.0, color = "#0000001f", inset = false }, { offset_x = 0.0, offset_y = 5.0, blur = 20.0, spread = -2.0, color = "#00000038", inset = false }]
+source = "kde-more.md K859 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: a `KDateComboBox`'s popup is a `QMenu`, its corners ARGB-equal to a plain `QMenu`'s, with a plain `QMenu`'s window flags; the menu panel's shadow, kde-more.md K1; not read under KWin) (core round 64, the review of round 63, S5)"
+
+[[entry]]
+row = "KDE K859"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "calendar.popup.transition"
+value = { duration_ms = 150, delay_ms = 0, timing = "linear" }
+source = "kde-more.md K859 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: a `KDateComboBox`'s popup is a `QMenu`, its corners ARGB-equal to a plain `QMenu`'s, with a plain `QMenu`'s window flags; the menu panel's fade, kde-more.md K59, KWin's fadingpopups; not read under KWin) (core round 64, the review of round 63, S5)"
+
+[[entry]]
+row = "KDE K859"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "calendar.popup_date_actions"
+value = true
+source = "kde-more.md K859 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: below the picker a 5 high separator and nine `QAction`s 29 high, Next Year to Last Year, `out_q38_pop_date_*`'s action list) (core round 64, the review of round 63, S5)"
+
+# kde-more.md K132: a combo box's open list against its field (0.8.3 core round 64)
+
+[[entry]]
+row = "KDE K132"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "combo_box.list(NONE).margin.top"
+value = 0.0
+source = "kde-more.md K132 and its measured rows of 2026-12-15 (`kde-measure/lists-tables/`, `views_{light,dark}_x{1,2}.txt` section 6; `design-run-2/` `m5_combo.py`): opened below, the list's top on the box's last row, the box's bottom − 1 at 1 and 2, so it touches the field's frame, which stands 1 inside the box (core round 64, the review of round 63, minor 4)"
+
+[[entry]]
+row = "KDE K132"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "combo_box.list(NONE).margin.left"
+value = -1.0
+source = "kde-more.md K132 and its measured rows of 2026-12-15 (`kde-measure/lists-tables/`, `views_{light,dark}_x{1,2}.txt` section 6; `design-run-2/` `m5_combo.py`): the list has the box's x and width (150), so it reaches 1 past the field's frame, which stands 1 inside the box, at each side (core round 64, the review of round 63, minor 4)"
+
+[[entry]]
+row = "KDE K132"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "combo_box.list(NONE).margin.right"
+value = -1.0
+source = "kde-more.md K132 and its measured rows of 2026-12-15 (`kde-measure/lists-tables/`, `views_{light,dark}_x{1,2}.txt` section 6; `design-run-2/` `m5_combo.py`): the list has the box's x and width (150), so it reaches 1 past the field's frame, which stands 1 inside the box, at each side (core round 64, the review of round 63, minor 4)"
+
+[[entry]]
+row = "KDE K132"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "combo_box.list(NONE).margin.top"
+value = 0.0
+source = "kde-more.md K132 and its measured rows of 2026-12-15 (`kde-measure/lists-tables/`, `views_{light,dark}_x{1,2}.txt` section 6; `design-run-2/` `m5_combo.py`): opened below, the list's top on the box's last row, the box's bottom − 1 at 1 and 2, so it touches the field's frame, which stands 1 inside the box (core round 64, the review of round 63, minor 4)"
+
+[[entry]]
+row = "KDE K132"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "combo_box.list(NONE).margin.left"
+value = -1.0
+source = "kde-more.md K132 and its measured rows of 2026-12-15 (`kde-measure/lists-tables/`, `views_{light,dark}_x{1,2}.txt` section 6; `design-run-2/` `m5_combo.py`): the list has the box's x and width (150), so it reaches 1 past the field's frame, which stands 1 inside the box, at each side (core round 64, the review of round 63, minor 4)"
+
+[[entry]]
+row = "KDE K132"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "combo_box.list(NONE).margin.right"
+value = -1.0
+source = "kde-more.md K132 and its measured rows of 2026-12-15 (`kde-measure/lists-tables/`, `views_{light,dark}_x{1,2}.txt` section 6; `design-run-2/` `m5_combo.py`): the list has the box's x and width (150), so it reaches 1 past the field's frame, which stands 1 inside the box, at each side (core round 64, the review of round 63, minor 4)"

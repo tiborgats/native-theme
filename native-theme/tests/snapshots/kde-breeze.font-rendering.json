@@ -9080,13 +9080,37 @@
       },
       "stroke_inset": 0.5005,
       "corners": 5.0005,
+      "shadows": [
+        {
+          "offset_x": 0.0,
+          "offset_y": 2.0,
+          "blur": 10.0,
+          "spread": -2.0,
+          "color": "srgb(0, 0, 0, 0.12)",
+          "inset": false
+        },
+        {
+          "offset_x": 0.0,
+          "offset_y": 5.0,
+          "blur": 20.0,
+          "spread": -2.0,
+          "color": "srgb(0, 0, 0, 0.22)",
+          "inset": false
+        }
+      ],
       "padding": {
         "top": 3.0,
         "right": 3.0,
         "bottom": 3.0,
         "left": 3.0
+      },
+      "transition": {
+        "duration_ms": 150,
+        "delay_ms": 0,
+        "timing": "linear"
       }
-    }
+    },
+    "popup_date_actions": true
   },
   "rich_text": {
     "origin": "native",

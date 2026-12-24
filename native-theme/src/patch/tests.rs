@@ -1155,13 +1155,15 @@ fn the_spacing_scale_scales_the_new_lengths_but_not_a_negative_padding() {
 }
 
 /// The spacing scale scales kde-breeze's gaps of probe Q37 (the status bar's items K811, the
-/// menu's shortcut K816, the dialog's title K833) and a stated switch thumb's inset, and leaves
-/// the menu's place under its title and the grid's width, which are no spacing.
+/// menu's shortcut K816, the dialog's title K833), the menu's trailing padding without shortcuts
+/// (K873) and a stated switch thumb's inset, and leaves the menu's place under its title and the
+/// grid's width, which are no spacing.
 #[test]
 fn the_spacing_scale_scales_q37_s_gaps_but_not_the_menu_s_place_or_the_grid() {
     let unscaled = breeze();
     assert_eq!(unscaled.status_bar.item_gap, Some(6.0));
     assert_eq!(unscaled.menu.shortcut_gap, Some(4.0));
+    assert_eq!(unscaled.menu.trailing_padding_without_shortcuts, Some(15.0));
     assert_eq!(unscaled.dialog.title_close_gap, Some(4.0));
     let stated = ThemePatch::new().widget_rules(
         WidgetPatchMap::new()
@@ -1171,6 +1173,10 @@ fn the_spacing_scale_scales_q37_s_gaps_but_not_the_menu_s_place_or_the_grid() {
     let theme = patched([stated, ThemePatch::new().spacing_scale(SCALE)]);
     assert_eq!(theme.status_bar.item_gap, Some(6.0 * SCALE));
     assert_eq!(theme.menu.shortcut_gap, Some(4.0 * SCALE));
+    assert_eq!(
+        theme.menu.trailing_padding_without_shortcuts,
+        Some(15.0 * SCALE)
+    );
     assert_eq!(theme.dialog.title_close_gap, Some(4.0 * SCALE));
     assert_eq!(theme.switch.thumb_inset, Some(2.0 * SCALE));
     assert_eq!(theme.menu_bar.menu_offset, Some([3.0, -1.0]));
@@ -1596,6 +1602,26 @@ a_patch_states! {
     menu.shortcut_gap = 4.0;
     widgets(WidgetPatchMap::new().menu(MenuPatch::new().label_inset(4.0)));
     widgets(WidgetPatchMap::new().menu(MenuPatch::new().shortcut_gap(4.0)))
+}
+
+a_patch_states! {
+    /// `menu.trailing_padding_without_shortcuts` (K873): a shortcut gap alone states no padding.
+    a_patch_states_the_menu_trailing_padding_without_shortcuts:
+    menu.trailing_padding_without_shortcuts = 15.0;
+    widgets(WidgetPatchMap::new().menu(MenuPatch::new().shortcut_gap(4.0)));
+    widgets(WidgetPatchMap::new().menu(
+        MenuPatch::new().trailing_padding_without_shortcuts(15.0),
+    ))
+}
+
+a_patch_states! {
+    /// `calendar.popup_date_actions` (K859): a table placement alone states no actions.
+    a_patch_states_the_calendar_popup_date_actions:
+    calendar.popup_date_actions = true;
+    widgets(WidgetPatchMap::new().calendar(
+        CalendarPatch::new().table_placement(DateTablePlacement::KDateTable),
+    ));
+    widgets(WidgetPatchMap::new().calendar(CalendarPatch::new().popup_date_actions(true)))
 }
 
 a_patch_states! {

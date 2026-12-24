@@ -4432,8 +4432,9 @@ const COMBO_LIST_PADDING: f32 = -1.0;
 /// The margin of a combo box's open list at each side of the field: minus
 /// the 1 px between the widget's edge and the field's visible frame, so the
 /// list is as wide as the widget.
-// `combo_box.list` margin: the measurement of 2026-12-15 (`kde-measure/lists-tables/`
-// `combo_closed_light_x1.png`, `views_{light,dark}_x{1,2}.txt` section 6): column 0 of a 150 px
+// `combo_box.list` margin: kde-more.md K132, its measurement of 2026-12-15
+// (`kde-measure/lists-tables/` `combo_closed_light_x1.png`, `views_{light,dark}_x{1,2}.txt`
+// section 6): column 0 of a 150 px
 // widget is the window's colour, the frame columns 1 to 148, the popup's x and width the widget's
 // (qcombobox.cpp `QComboBox::showPopup` at qtbase v6.12.1; breezestyle.cpp `SC_ComboBoxListBoxPopup`
 // at breeze v6.8.4)
@@ -7435,6 +7436,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             &ui_face,
             units,
             inputs.requested_contrast != Contrast::Normal && palette.is_none(),
+            motion,
         ),
         rich_text: rich_text(c, &typography),
         custom_colors: BTreeMap::new(),
@@ -11029,6 +11031,24 @@ fn spinner(c: &SchemeColors, motion: KdeMotion) -> SpinnerWidget {
     spinner
 }
 
+/// A menu panel's fill, its line, its corners and its padding (kde.md D30), the date field's
+/// popup's too (kde-more.md K859).
+fn menu_panel_frame(c: &SchemeColors, layout: &LayoutMetrics) -> [PartProp; 5] {
+    // `menu.panel` stroke: kde.md D30, D1, U27: `frameOutlineColor`, the mix of Window and
+    // WindowText at the frame contrast, 1 px (breezestyle.cpp:4709, :4721,
+    // breezehelper.cpp:546-611 at breeze v6.8.2; measured)
+    [
+        fill(c.menu_background),
+        outline(layout, c.window_border),
+        PartProp::StrokeInset(FRAME_PATH_INSET),
+        PartProp::Corners(Corners::uniform(MENU_PANEL_RADIUS)),
+        PartProp::Padding(Edges::symmetric(
+            MENU_PANEL_PADDING_VERTICAL,
+            MENU_PANEL_PADDING_HORIZONTAL,
+        )),
+    ]
+}
+
 /// The menu: Breeze's panel colour with its padding, in separatorColor's
 /// 1 px line with corners of [`MENU_PANEL_RADIUS`] (kde.md D30:
 /// breezestyle.cpp:4709, :4721, breezehelper.cpp:546-611 at breeze v6.8.2;
@@ -11056,24 +11076,6 @@ fn spinner(c: &SchemeColors, motion: KdeMotion) -> SpinnerWidget {
 /// height of the menu font's bold face (K184), and centred by `section_face`,
 /// that bold face (K188). Items change at once (kde-more.md K51). The item's
 /// padding is on the physical sides of `direction`.
-/// A menu panel's fill, its line, its corners and its padding (kde.md D30), the date field's
-/// popup's too (kde-more.md K859).
-fn menu_panel_frame(c: &SchemeColors, layout: &LayoutMetrics) -> [PartProp; 5] {
-    // `menu.panel` stroke: kde.md D30, D1, U27: `frameOutlineColor`, the mix of Window and
-    // WindowText at the frame contrast, 1 px (breezestyle.cpp:4709, :4721,
-    // breezehelper.cpp:546-611 at breeze v6.8.2; measured)
-    [
-        fill(c.menu_background),
-        outline(layout, c.window_border),
-        PartProp::StrokeInset(FRAME_PATH_INSET),
-        PartProp::Corners(Corners::uniform(MENU_PANEL_RADIUS)),
-        PartProp::Padding(Edges::symmetric(
-            MENU_PANEL_PADDING_VERTICAL,
-            MENU_PANEL_PADDING_HORIZONTAL,
-        )),
-    ]
-}
-
 #[allow(
     clippy::too_many_arguments,
     reason = "the section's line is the menu font's height and its face the bold one, which the \
@@ -12612,8 +12614,9 @@ fn combo_box(
             shadows(&MENU_SHADOW),
             PartProp::Padding(Edges::all(COMBO_LIST_PADDING)),
             fade(POPUP_TRANSITION, motion),
-            // `combo_box.list` margin: the measurement of 2026-12-15 (`kde-measure/lists-tables/`
-            // `views_{light,dark}_x{1,2}.txt` section 6, `combo_closed_light_x1.png`): the popup's x
+            // `combo_box.list` margin: kde-more.md K132, its measurement of 2026-12-15
+            // (`kde-measure/lists-tables/` `views_{light,dark}_x{1,2}.txt` section 6,
+            // `combo_closed_light_x1.png`, `design-run-2/` `m5_combo.py`): the popup's x
             // and width are the widget's, its top the widget's row 31, where the visible frame is
             // rows 1 to 30 and columns 1 to 148 of 150; so the list touches the frame's lower edge
             // and reaches 1 past it at each side (qcombobox.cpp `QComboBox::showPopup` at qtbase
@@ -13112,6 +13115,7 @@ fn calendar(
     face: &Face,
     units: FontUnits,
     high_contrast: bool,
+    motion: KdeMotion,
 ) -> CalendarWidget {
     let body = &typography.body;
     // kdatepicker.cpp `initWidget` at kwidgetsaddons v6.33.0: the general font's `pointSize()`,
@@ -13179,10 +13183,21 @@ fn calendar(
     // from the panel's outer edge (`PM_MenuHMargin`, `PM_MenuVMargin` 4); K860: square without
     // compositing, as a menu's; K878 (measured, probe Q39): the date table 4 logical px from the
     // popup's left and right edges, the line 1 and 3 of the popup's fill, the padding 3 inside
-    // the line. Its shadow and fade under KWin were not read
-    for prop in menu_panel_frame(c, layout) {
+    // the line. Its shadow and fade: the menu's (`MENU_SHADOW`, `POPUP_TRANSITION`), K859's popup
+    // being a `QMenu` with a plain `QMenu`'s window flags (translucent, no system background, no
+    // mask), so Breeze's and KWin's menu rules reach it; not read under KWin
+    for prop in menu_panel_frame(c, layout)
+        .into_iter()
+        .chain([shadows(&MENU_SHADOW), fade(POPUP_TRANSITION, motion)])
+    {
         calendar.popup.apply(&prop);
     }
+    // `calendar.popup_date_actions`: kde-more.md K859 (measured, probe Q38): below the picker a 5
+    // high separator and nine `QAction`s 29 high, Next Year, Next Month, Next Week, Tomorrow,
+    // Today, Yesterday, Last Week, Last Month, Last Year (`out_q38_pop_date_*`'s action list), as
+    // wide as the picker: a menu's separator (`MENU_SEPARATOR_MARGIN` round its line of 1) and
+    // its rows (`MENU_ROW_MIN_HEIGHT`)
+    calendar.popup_date_actions = Some(true);
     // `calendar.table_placement`: kde-more.md K269 (1), K334 (1), K356, K357 (measured: at 1 and
     // above the names' ground and line paint device column j where j + 0.5 <= s × E, E = x0 + S +
     // c − 0.5, at scales 1, 1.25, 1.5, 2 and 3), K383 to K387 (measured: below 1 each names' cell

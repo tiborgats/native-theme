@@ -2582,6 +2582,20 @@ a_theme_file_states! {
 }
 
 a_theme_file_states! {
+    /// `menu.trailing_padding_without_shortcuts`; the shortcut gap alone states none.
+    a_theme_file_states_the_menu_trailing_padding_without_shortcuts:
+    menu.trailing_padding_without_shortcuts = 15.0;
+    "widgets.menu", "trailing_padding_without_shortcuts = 15.0"; "shortcut_gap = 4.0"
+}
+
+a_theme_file_states! {
+    /// `calendar.popup_date_actions`; the table placement alone states none.
+    a_theme_file_states_the_calendar_popup_date_actions:
+    calendar.popup_date_actions = true;
+    "widgets.calendar", "popup_date_actions = true"; "table_placement = \"k_date_table\""
+}
+
+a_theme_file_states! {
     /// `segmented_control.wraps`; square segments alone state none.
     a_theme_file_states_the_segmented_control_wraps:
     segmented_control.wraps = false;

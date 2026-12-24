@@ -159,9 +159,11 @@ pub struct MenuWidget {
     pub shortcut_gap: Option<f32>,
     /// The item's trailing padding in a menu none of whose items has a
     /// shortcut, in logical pixels, in place of [`item`](Self::item)'s; a
-    /// submenu's arrow takes no room of its own, it stands in this padding
-    /// in [`arrow_column`](Self::arrow_column). `None` where no source states
-    /// it (the item's trailing padding).
+    /// submenu's arrow takes no room of its own: it is laid by
+    /// [`arrow_column`](Self::arrow_column), and it may reach past this
+    /// padding over the widest label's last glyph (kde-more.md K875: by 2
+    /// device pixels at 1). `None` where no source states it (the item's
+    /// trailing padding).
     pub trailing_padding_without_shortcuts: Option<f32>,
     pub(crate) panel: PartRules,
     pub(crate) item: PartRules,

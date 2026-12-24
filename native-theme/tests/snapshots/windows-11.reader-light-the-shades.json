@@ -3421,7 +3421,8 @@
     "year_bevel": null,
     "year_field_chars": null,
     "table_placement": null,
-    "popup": {}
+    "popup": {},
+    "popup_date_actions": null
   },
   "rich_text": {
     "origin": "native",

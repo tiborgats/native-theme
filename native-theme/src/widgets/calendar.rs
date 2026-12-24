@@ -211,9 +211,18 @@ pub struct CalendarWidget {
     /// stated, whatever the calendar's colours, and not where it is `None`.
     pub table_placement: Option<DateTablePlacement>,
     /// The panel a date field opens its calendar in: its fill, its line, its
-    /// corners and its padding; it states nothing where no source states it
-    /// (the toolkit's own popup).
+    /// corners, its padding, its shadow and the fade it opens with; it states
+    /// nothing where no source states it (the toolkit's own popup).
     pub popup: PartStyle,
+    /// Whether the date field's popup holds, below the calendar, a menu's
+    /// separator and a menu's rows of dates to choose at once, top to
+    /// bottom Next Year, Next Month, Next Week, Tomorrow, Today, Yesterday,
+    /// Last Week, Last Month and Last Year, each as wide as the calendar;
+    /// a connector lays and draws them as the menu's rows
+    /// ([`MenuWidget`](crate::MenuWidget)'s `item`, `item_label` and
+    /// `separator`). `Some(false)`: the popup holds the calendar alone.
+    /// `None` where no source states it (the toolkit's own date popup).
+    pub popup_date_actions: Option<bool>,
     /// Whether the preset derived [`cell_min_height`](Self::cell_min_height)
     /// from the body's face, which a patch that changes the body's face
     /// takes away ([`ResolvedTheme::apply_patch`]).
@@ -247,6 +256,7 @@ impl CalendarWidget {
             year_field_chars: None,
             table_placement: None,
             popup: PartStyle::default(),
+            popup_date_actions: None,
             cell_height_from_font: false,
         }
     }

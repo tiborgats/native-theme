@@ -16065,6 +16065,34 @@ fn probe_q38_s_chrome_is_stated() -> TestResult {
     Ok(())
 }
 
+/// The date field's popup is a `QMenu` (kde-more.md K859): the menu panel's shadow and fade, and
+/// below the calendar a separator 5 high and nine rows 29 high, the menu's separator and rows.
+#[test]
+fn the_date_popup_is_a_menu_with_its_actions() {
+    for theme in both_schemes() {
+        let scheme = theme.context.scheme;
+        let date = &theme.calendar.popup;
+        let menu = theme.menu.panel(WidgetState::NONE);
+        assert!(date.shadows.is_some(), "{scheme:?}");
+        assert_eq!(date.shadows, menu.shadows, "{scheme:?}");
+        assert!(date.transition.is_some(), "{scheme:?}");
+        assert_eq!(date.transition, menu.transition, "{scheme:?}");
+        assert_eq!(theme.calendar.popup_date_actions, Some(true), "{scheme:?}");
+        let separator = theme.menu.separator(WidgetState::NONE);
+        let room = separator.margin.top + separator.margin.bottom;
+        assert_eq!(
+            separator.min_size[1].map(|line| line + room),
+            Some(5.0),
+            "{scheme:?}"
+        );
+        assert_eq!(
+            theme.menu.item(WidgetState::NONE).min_size[1],
+            Some(29.0),
+            "{scheme:?}"
+        );
+    }
+}
+
 /// Probe Q39 (kde-more.md K873 to K896): a menu without shortcuts ends 15 after its widest label
 /// (K873) where a shortcut's ends 27 from the row's edge (K874); a menu bar title with the button
 /// held is the open one (K877); a disabled tab widget's line (K881); a disabled editable combo

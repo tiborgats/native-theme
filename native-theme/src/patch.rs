@@ -1555,6 +1555,7 @@ widget_patch! {
             year_bevel: BevelFrame => bevel,
             year_field_chars: f32 => positive,
             table_placement: DateTablePlacement => none,
+            popup_date_actions: bool => none,
         }
     }
 }
