@@ -49,7 +49,22 @@ final class EventLog {
     func record(_ event: UIEvent) {
         guard recording else { return }
         var logged: [Entry] = []
-        if event.type == .touches, let touches = event.allTouches {
+        if event.type == .hover, let touches = event.allTouches {
+            for touch in touches {
+                let phase: String
+                switch touch.phase {
+                case .regionEntered: phase = "region_entered"
+                case .regionMoved: phase = "region_moved"
+                case .regionExited: phase = "region_exited"
+                default: phase = "other \(touch.phase.rawValue)"
+                }
+                let window = touch.window.map { String(describing: type(of: $0)) } ?? "none"
+                logged.append(
+                    Entry(
+                        time: touch.timestamp, kind: "hover", phase: phase, point: touch.location(in: nil),
+                        window: window, detail: "pointer"))
+            }
+        } else if event.type == .touches, let touches = event.allTouches {
             for touch in touches where touch.phase != .stationary {
                 let phase: String
                 switch touch.phase {
@@ -190,6 +205,21 @@ func barControls(_ bar: UIView) -> [UIView] {
     }
     bar.subviews.forEach(collect)
     return controls.sorted { $0.convert($0.bounds, to: bar).minX < $1.convert($1.bounds, to: bar).minX }
+}
+
+/// The page code's window's root: the status bar stays hidden, as under the
+/// measure controller, where the code window is the topmost one.
+final class CodeController: UIViewController {
+    override var prefersStatusBarHidden: Bool { true }
+}
+
+/// A back button that keeps no menu: UIKit's history menu, opened by a held
+/// press, would cover the press mode's next marker.
+final class MenulessBarButtonItem: UIBarButtonItem {
+    override var menu: UIMenu? {
+        get { nil }
+        set {}
+    }
 }
 
 /// A view laid over a part of `owner` that takes no touch, for the press
@@ -547,6 +577,8 @@ func moreSpecimens() -> [Specimen] {
             make: { _ in
                 let bar = UINavigationBar(frame: CGRect(x: 0, y: 0, width: 300, height: 44))
                 let previous = UINavigationItem(title: "Back")
+                previous.backBarButtonItem = MenulessBarButtonItem(
+                    title: "Back", style: .plain, target: nil, action: nil)
                 let top = UINavigationItem(title: "Title")
                 bar.setItems([previous, top], animated: false)
                 let back: @MainActor () -> UIView? = {
@@ -653,6 +685,7 @@ func moreSpecimens() -> [Specimen] {
                 stepper.minimumValue = 0
                 stepper.maximumValue = 10
                 stepper.value = 5
+                stepper.autorepeat = false
                 let part = PressPart()
                 let marker = partMarker(in: stepper)
                 return Sample(

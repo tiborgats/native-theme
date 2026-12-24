@@ -428,7 +428,7 @@ final class MeasureController: UIViewController, UIPopoverPresentationController
         window.windowLevel = UIWindow.Level(rawValue: UIWindow.Level.alert.rawValue + 100)
         window.backgroundColor = .clear
         window.isUserInteractionEnabled = false
-        let root = UIViewController()
+        let root = CodeController()
         root.view.backgroundColor = .clear
         root.view.isUserInteractionEnabled = false
         window.rootViewController = root
