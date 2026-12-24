@@ -2120,7 +2120,7 @@ and many have since drifted, as the archive's [README](README.md) warns.
       `typography.text_metrics`; `text::qt_width` (the tab's natural width, the drop-down's bounding width, the
       tool button's spaces) gives `None` and `rows_width` takes no `EMPTY_TEXT` width without `QtFontMetrics`, each
       site then egui's own measure. The second test (adwaita with `text_end_room` 200, with and without the
-      metrics) was not run with the gate taken away; its stated case shows the width the ungated rule gives.
+      metrics) fails with the gate taken away (egui round AH: `259: egui's own, 120`).
 - [x] [error 0.8.3] (KDE K334) The egui date picker lays the names' ground and line, and its rows, by the same rules
       under every preset whose calendar states the names' ground (egui-widgets `date_picker/grid.rs`
       `names_last_from_one`, `names_below_one`, and `row_height` through `Grid::row_height`, the rows of `H / 7`,
@@ -2131,8 +2131,8 @@ and many have since drifted, as the archive's [README](README.md) warns.
       `the_names_end_where_the_theme_states_it`, `below_one_the_rows_are_kdes_where_the_theme_states_it`):* the
       grid's `Look::kdate_table` reads `calendar.table_placement` `KDateTable`; `names_last_from_one`,
       `names_below_one` and `row_height` (through `Look::row_height`) apply only there. The rows' test (adwaita
-      with `cell_min_height` 24, at 0.9 to 0.5) was not run with the gate taken away; its stated case shows rows
-      other than 24, which the ungated code gave.
+      with `cell_min_height` 24, at 0.9 to 0.5) fails with the gate taken away (egui round AH: `at 0.8: a week
+      24.14286 below`).
 - [x] [error 0.8.3] (KDE K667) egui-widgets: the connectors draw Qt's mnemonic line (K667 to K673) by the data's shape
       (core round 55's review, S4), gated on `typography.mnemonic_line` being `MnemonicLinePlacement::QtBand`, which
       kde-breeze alone states (core round 56), the toolkit's own underline where it is `None`: `menu/mnemonic.rs`
@@ -2181,7 +2181,8 @@ and many have since drifted, as the archive's [README](README.md) warns.
       `marks::shape` cuts a corner past `MITRE_LIMIT` (`clipped`) only where the installed theme states
       `layout.raster_rule` `QtRaster`; elsewhere every corner is mitred as epaint's own miter join lays it, the
       model's "corners are mitred" (`MarkShape::Lines`). The test: adwaita, and adwaita with the rule stated
-      by a patch, a V turning about 174 degrees; not run with the gate taken away.
+      by a patch, a V turning about 174 degrees; it fails with the gate taken away (egui round AH: `egui's mitre
+      reaches 4.0449524`).
 
 ### Closed items from Model: the interaction and placement datums of the sweep (2026-12-24)
 - [x] [error 0.8.3] (KDE K178) egui-widgets draws the check mark along its lines under every preset whose mark it
@@ -2191,8 +2192,8 @@ and many have since drifted, as the archive's [README](README.md) warns.
   *Closed 2026-12-24, fixed (egui round AG; test `without_the_reveal_stated_the_whole_mark_fades_in`):* the check
       box draws its mark along (`marks::along`) only where `checkbox.check_reveal` is `DrawnAlong`; elsewhere
       the whole mark fades in at the fade's opacity. The test is kde-breeze with the datum taken away (no other
-      preset states the stated mark and the indicator's fade this path needs); not run with the gate taken
-      away, the K178 test `checking_draws_the_mark_along_and_fades_it_in` holds the drawn case.
+      preset states the stated mark and the indicator's fade this path needs); it fails with the gate taken
+      away (egui round AH: the opacities `[8.177988, 11.581388, 14.97629]` in place of the whole mark's), the K178 test `checking_draws_the_mark_along_and_fades_it_in` holds the drawn case.
 - [x] [error 0.8.3] (KDE K266) egui-widgets does so under every preset (`button.rs` `in_tool_margin`, `in_tool_box`).
       Gate it on `toolbar.item_centring`, which kde-breeze alone states (core round 57), the toolkit's own where it is
       `None`. Crate: egui-widgets; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names,
@@ -2201,7 +2202,8 @@ and many have since drifted, as the archive's [README](README.md) warns.
       `button::in_tool_box`, which `in_tool_margin` and a `ButtonKind::Tool` button lay in, grows a tool box to its
       row with the odd point below only where `toolbar.item_centring` is `OddPixelBelow`; elsewhere the box is
       its margin's and the row's own centring places it. The test: adwaita, a widget 31 high in a row of 48,
-      and adwaita with the centring stated by a patch; not run with the gate taken away.
+      and adwaita with the centring stated by a patch; it fails with the gate taken away (egui round AH: `stated
+      false: 8 below`).
 - [x] [error 0.8.3] (KDE K181) egui-widgets centres a menu item's label by K181's rule under every preset (`menu.rs`,
       the row's `middle`); the sweep called the rule "the odd one above", which K181 contradicts, so check which the
       code does against the test `a_menu_item_s_label_stands_as_k181_read`'s twelve fonts. Gate it on
@@ -2214,7 +2216,7 @@ and many have since drifted, as the archive's [README](README.md) warns.
       one, and `a_menu_items_label_is_on_the_row_measured` (K181's nine sizes, the baselines Breeze read) and
       `a_menu_items_label_is_on_its_row` hold it; it was not compared with the twelve-font formula of the core
       test named. The new test is kde-breeze with the datum taken away (no other preset states the menu label's
-      line height the rule needs); not run with the gate taken away.
+      line height the rule needs); it fails with the gate taken away (egui round AH: `9 pt at 1.25: 24, not 23`).
 - [x] [error 0.8.3] (KDE K237) egui-widgets does so under every preset (`progress_bar.rs`). Gate it on
       `progress_bar.label_layout`, which kde-breeze alone states (core round 57), the toolkit's own where it is
       `None`. Crate: egui-widgets; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names,
@@ -2222,7 +2224,8 @@ and many have since drifted, as the archive's [README](README.md) warns.
   *Closed 2026-12-24, fixed (egui round AG; test `the_text_takes_its_box_where_the_theme_states_the_layout`):*
       `progress_bar::Label::of` lays the text in K237's box only where `progress_bar.label_layout` is
       `QProgressBar` (and `label_gap` is stated); elsewhere egui's own text over a groove of the whole length.
-      The test: adwaita with `label_gap` 4, with and without the layout; not run with the gate taken away.
+      The test: adwaita with `label_gap` 4, with and without the layout; it fails with the gate taken away (egui
+      round AH: `stated false: the fill 0 to 95.6`).
 - [x] [error 0.8.3] (KDE K267) egui-widgets' table and views do so under every preset (`table.rs`, `views.rs`
       `Pairing`, `Presses`); egui's `plugin::raise_passes` raises the tall row by Ctrl+End (K569) as one of them. Gate
       it on `list.interaction`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`.
@@ -2303,8 +2306,8 @@ and many have since drifted, as the archive's [README](README.md) warns.
       `table::aliased_clipped` gates the thin pen of the lines between titles, their clip to the title
       (`in_title`) and the empty rest's thin line on `list.header_line_placement` `AliasedClipped`; elsewhere
       each line is laid as its rectangle. The test is kde-breeze with the datum taken away (no other preset
-      states the header separator's fill this path needs), at 0.8, 0.75 and 0.5; not run with the gate taken
-      away.
+      states the header separator's fill this path needs), at 0.8, 0.75 and 0.5; it fails with the gate taken
+      away (egui round AH: `0.8: unstated` `(true, false)` against `(false, true)`).
 
 ### Closed items from Model: a press outside an open context menu (2026-12-24)
 - [x] [error 0.8.3] (KDE K705) The egui connector's context menu does not read `layout.context_menu_dismissal`,
