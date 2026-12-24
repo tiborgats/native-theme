@@ -252,10 +252,11 @@ style's `panel_fill`, the theme's `colors.window.background`, from
 
 ### A long press
 
-A mouse press clicks at its release however long it was held, and the widget
-stays pressed, as a Qt button does. egui ends a click after
-`InputOptions::max_click_duration` (0.8 s); while an atlas is installed, the
-connector sets that limit aside for every pass in which no finger touches the
+Where the theme states `timings.long_press_clicks` (kde-breeze), a mouse press
+clicks at its release however long it was held, and the widget stays pressed,
+as a Qt button does (K759). egui ends a click after
+`InputOptions::max_click_duration` (0.8 s); while such an atlas is installed,
+the connector sets that limit aside for every pass in which no finger touches the
 window and puts it back at the pass's end. A touch keeps it: held still that
 long it is egui's long touch (a context menu), not a click. A mouse press
 already held when a finger touches stays a click; where the integration makes a

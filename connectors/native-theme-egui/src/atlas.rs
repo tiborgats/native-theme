@@ -759,12 +759,12 @@ impl ThemeAtlas {
     /// than keeping the result: the crate caches the texture, so a pass that finds it uploads
     /// nothing.
     ///
-    /// **A long mouse press clicks.** A mouse press clicks at its release however long it was
-    /// held, and the widget stays pressed while it is held, as a Qt button is taken to (K193 reads
-    /// a held press's fill; a press held past egui's limit is measured on a view's row alone,
-    /// K474, and on a button not yet: a `[measure 0.8.3]` entry in `docs/todo.md`). egui
-    /// ends a click after `InputOptions::max_click_duration` (0.8 s); while an atlas is
-    /// installed, the install plugin sets that limit aside for every pass in which no finger
+    /// **A long mouse press clicks.** Where the theme states `timings.long_press_clicks` `true`
+    /// (kde-breeze), a mouse press clicks at its release however long it was held, and the
+    /// widget stays pressed while it is held, as Qt's buttons do (K759: a push button, a tool
+    /// button and a check box at every hold of 0.1 to 10 s; K474: a view's row; K193: a held
+    /// press's fill). egui ends a click after `InputOptions::max_click_duration` (0.8 s); while
+    /// such an atlas is installed, the install plugin sets that limit aside for every pass in which no finger
     /// touches the window and puts it back at the pass's end, so the application reads its own
     /// value between passes, and a value it sets is the one put back. A drag then starts only
     /// once the pointer moves or leaves the widget. A touch keeps the limit: held still that

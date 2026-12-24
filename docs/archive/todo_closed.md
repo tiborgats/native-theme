@@ -2142,6 +2142,16 @@ and many have since drifted, as the archive's [README](README.md) warns.
   *Closed 2026-12-24, fixed (egui round AG, c17f5338b; test `the_mnemonic_line_is_qts_where_the_theme_states_it`):*
       `Marked::underline` lays Qt's band only where `typography.mnemonic_line` is `QtBand`, elsewhere egui's own
       underline (epaint's `add_row_hline`). Seen failing first: Qt's band under adwaita.
+- [x] [error 0.8.3] (KDE K759) The egui connector lifts egui's click limit wherever an atlas is installed (`plugin.rs`
+      `set_click_limit`); gate it on `timings.long_press_clicks` being `Some(true)`, which kde-breeze alone states
+      (core round 57), egui's own limit where it is `None`. Crate: egui; size S; checked: core round 57's field, the
+      site `prep/datums-decision.md` names, read on `v0.8.3-egui`; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (egui round AG; test `a_long_mouse_press_clicks_where_the_theme_states_it`):* the
+      install plugin's `set_click_limit` sets egui's click limit aside only where the installed theme states
+      `timings.long_press_clicks` `true`; adwaita keeps egui's own (a press held 1.2 s no click), adwaita with
+      it stated by a patch clicks. Not run with the gate taken away; the docs of `ThemeAtlas::install`, the
+      plugin's and the README's *A long press* cite K759, and the connectors' `[measure 0.8.3]` entry of the
+      source citations dropped its long-press item.
 
 
 

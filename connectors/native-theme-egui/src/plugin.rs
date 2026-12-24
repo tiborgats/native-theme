@@ -878,13 +878,14 @@ impl NativeThemePlugin {
         });
     }
 
-    /// The click limit of the pass `input` begins (K193). A mouse press clicks at its release
-    /// however long it was held, as a Qt button is taken to (measured on a view's row, K474; on a
-    /// button not yet: a `[measure 0.8.3]` entry in `docs/todo.md`); egui ends a click after
+    /// The click limit of the pass `input` begins (K193). Where the theme states
+    /// `timings.long_press_clicks` `true`, a mouse press clicks at its release however long it
+    /// was held, as Qt's buttons do (K759: a push button, a tool button and a check box at every
+    /// hold of 0.1 to 10 s; K474: a view's row); egui ends a click after
     /// `InputOptions::max_click_duration`, which `Context::begin_pass` copies into the pass's
     /// input state after this hook (egui 0.38.0 `src/context.rs`), so a limit written here
-    /// governs the pass. While an atlas without [`Builder::keep_click_limit`] is installed and
-    /// no finger touches the viewport — a touch event in the input, or one still down from its
+    /// governs the pass. While an atlas without [`Builder::keep_click_limit`] whose theme states
+    /// it is installed and no finger touches the viewport — a touch event in the input, or one still down from its
     /// last pass (`InputState::any_touches`; touches are each viewport's own) — the limit is
     /// `f64::INFINITY`; otherwise it is the application's. A touch keeps the limit, as egui's
     /// long touch (`InputState::is_long_touch`) opens a context menu after it.
@@ -920,7 +921,13 @@ impl NativeThemePlugin {
         let held = self.lifted.get(&viewport) == Some(&true)
             && !pressed
             && ctx.input_for(viewport, |i| i.pointer.any_down());
-        let lift = atlas.is_some_and(|atlas| !atlas.keeps_click_limit()) && (held || !touch);
+        let stated = atlas.is_some_and(|atlas| {
+            !atlas.keeps_click_limit()
+                && atlas
+                    .resolved(ctx)
+                    .is_some_and(|r| r.timings.long_press_clicks == Some(true))
+        });
+        let lift = stated && (held || !touch);
         self.lifted.insert(viewport, lift);
         let set = ctx.options(|o| o.input_options.max_click_duration);
         let Some(own) = set.is_finite().then_some(set).or(self.click_limit) else {
