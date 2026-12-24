@@ -1869,6 +1869,27 @@ and many have since drifted, as the archive's [README](README.md) warns.
       (tests `the_sizes_come_from_the_copy_the_icons_come_from`, `icon_base_dirs_follow_the_lookup_s_order`,
       `the_lookup_s_copy_of_a_theme_decides_its_chain`).
 
+### Closed items from Icons: StatusCheck's and StatusBusy's freedesktop names
+
+- [x] [error 0.8.3] (backlog 544) The roles' freedesktop names, `emblem-default` for `StatusCheck` and
+      `content-loading-symbolic` for `StatusBusy` (`native-theme/src/model/icons.rs`,
+      `icon_name`), are what every user of a role loads, in iced and egui too. The gpui
+      connector's table, which the widget icons serve, gives `Check` `dialog-ok`,
+      `object-select` and `Loader` `process-working-symbolic`, `content-loading`
+      (`docs/archive/todo_v0.7.1_gpui-widget-icons-rationale.md` W3): `object-select-symbolic`
+      is recorded as the chosen row's check mark on both desktops, `emblem-default` as
+      nothing. Review the two with the measurement's rows for each name
+      (`docs/evidence/widget-icons/2026-11-19/listing.md`, section 4), drawing the icons again
+      from the installed themes where they are to be seen: no drawing of an installed
+      theme is kept in the repository.
+  *Closed 2026-12-24, fixed for KDE (18e38e416):* `icons/types.rs` `freedesktop_names` loads `StatusBusy` as
+      Breeze's still cog `process-working-symbolic`, then `content-loading-symbolic`, and `StatusCheck` as Breeze's thin
+      check mark `dialog-ok`, then `emblem-default` (kde-more.md K138: Breeze has no `emblem-default`, and its
+      `content-loading-symbolic` is three still dots); the spinner turns the cog (K68) (tests
+      `icon_name_freedesktop_status_busy`, `a_role_s_names_start_with_its_name`,
+      `breeze_s_spinner_is_its_cog_turned_in_two_seconds`). What is left, Adwaita's two names, stands in docs/todo.md
+      as `[measure 0.8.4] (backlog 544)`.
+
 
 
 

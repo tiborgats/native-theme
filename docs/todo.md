@@ -449,17 +449,13 @@ not look for one.
 
 ### Icons: StatusCheck's and StatusBusy's freedesktop names
 
-- [ ] [error 0.8.3] (backlog 544) The roles' freedesktop names, `emblem-default` for `StatusCheck` and
-      `content-loading-symbolic` for `StatusBusy` (`native-theme/src/model/icons.rs`,
-      `icon_name`), are what every user of a role loads, in iced and egui too. The gpui
-      connector's table, which the widget icons serve, gives `Check` `dialog-ok`,
-      `object-select` and `Loader` `process-working-symbolic`, `content-loading`
-      (`docs/archive/todo_v0.7.1_gpui-widget-icons-rationale.md` W3): `object-select-symbolic`
-      is recorded as the chosen row's check mark on both desktops, `emblem-default` as
-      nothing. Review the two with the measurement's rows for each name
-      (`docs/evidence/widget-icons/2026-11-19/listing.md`, section 4), drawing the icons again
-      from the installed themes where they are to be seen: no drawing of an installed
-      theme is kept in the repository.
+- [ ] [measure 0.8.4] (backlog 544) Adwaita's names for `StatusCheck` and `StatusBusy`. KDE's part is built and
+      closed (kde-more.md K138; docs/archive/todo_closed.md, *Icons: StatusCheck's and StatusBusy's freedesktop
+      names*). Left: under Adwaita `dialog-ok` and `process-working-symbolic` are not found, so `StatusCheck` loads
+      `emblem-default`, a 16 × 16 pixel image not of one colour, where `object-select` is Adwaita's one-colour check,
+      and `StatusBusy` loads `content-loading-symbolic`, three still dots
+      (`docs/evidence/widget-icons/2026-11-19/listing.md`, section 4, `Adwaita`). No row of gnome.md says which icon
+      GNOME shows for a done or a busy state: read it (libadwaita, the GNOME HIG), then set the roles' later names.
 
 ### platform-facts: which part of a control the focus ring surrounds
 
