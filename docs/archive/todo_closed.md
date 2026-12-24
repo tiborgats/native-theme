@@ -6881,7 +6881,10 @@ platform (`native-theme/src/watch/`).
   *Closed 2026-12-24, fixed (gpui round 27):* `CalendarLook::kdate` holds where `calendar.table_placement` is
       `KDateTable`; `names_end` and `names_below_one` are used only there, elsewhere the names' ground and line
       fill the names' row as gpui lays it. Test `without_the_stated_placement_the_names_row_ends_at_its_box`
-      (`widgets/tests/date_field.rs`, at 0.5 to 2), K334's tests unchanged.
+      (`widgets/tests/date_field.rs`, at 0.5 to 2), K334's tests unchanged. *Later the same day (gpui round 27, the
+      unsourced-values sweep's F1 and F2):* the whole of KDE's look is gated so, and where it is `None` the calendar
+      is gpui-component's (no names' ground or line); that test is now
+      `without_the_stated_placement_the_calendar_is_gpui_components`.
 
 ### Closed items from Model: the interaction and placement datums of the sweep (2026-12-24)
 - [x] [error 0.8.3] (KDE K267) The gpui connector moves a list's and a table's current item and pairs a press with its

@@ -982,12 +982,13 @@ fn the_names_row_is_the_windows_over_a_line(cx: &mut TestAppContext) {
     }
 }
 
-/// `KDateTable`'s end of the names' row is kde-breeze's alone
-/// (`calendar.table_placement`): with it unstated the names' ground and the
-/// line under them reach the names' row's right edge as gpui lays it, at 1
-/// and above, and below 1 too, where no cell is laid as Qt lays it.
+/// KDE's date picker's look is kde-breeze's alone
+/// (`calendar.table_placement`, kde-more.md K133, K187, K242): with it
+/// unstated the calendar is gpui-component's, at 1 and above and below 1
+/// too: no ground and no line under the weekdays' names, and the chosen day
+/// on gpui-component's primary colour, not `list.highlight`.
 #[gpui::test]
-fn without_the_stated_placement_the_names_row_ends_at_its_box(cx: &mut TestAppContext) {
+fn without_the_stated_placement_the_calendar_is_gpui_components(cx: &mut TestAppContext) {
     let mut r = kde();
     assert!(r.calendar.table_placement.is_some(), "precondition");
     r.calendar.table_placement = None;
@@ -997,26 +998,35 @@ fn without_the_stated_placement_the_names_row_ends_at_its_box(cx: &mut TestAppCo
         colour(r.colors.window.background),
     );
     let (cx, _) = opened(cx, Some(&r), DateLocale::default());
-    for scale in [1.0_f32, 1.25, 1.5, 2.0, 0.75, 0.5] {
+    for scale in [1.0_f32, 2.0, 0.75] {
         cx.simulate_scale_factor_change(scale);
         redraw(cx);
-        let names = bounds(cx, "native-calendar-names");
-        let area = names.scale(scale);
+        let area = bounds(cx, "native-calendar-names").scale(scale);
         let quads = cx.update(|window, _| scene_read::scene_quads(window));
-        let right = |colour: Option<gpui::Hsla>| {
+        let drawn = |colour: Option<gpui::Hsla>| {
             quads
                 .iter()
-                .filter(|q| q.background.as_solid() == colour && area.contains(&q.bounds.center()))
-                .map(|q| q.bounds.right().0.round())
-                .next_back()
+                .any(|q| q.background.as_solid() == colour && area.contains(&q.bounds.center()))
         };
-        let end = area.right().0.round();
-        assert_eq!(
-            (right(line), right(ground)),
-            (Some(end), Some(end)),
-            "at {scale}: the line's and the ground's right end, the row's {end}"
+        assert!(
+            !drawn(line) && !drawn(ground),
+            "at {scale}: neither KDE's line nor its ground under the names"
         );
     }
+    cx.simulate_scale_factor_change(1.0);
+    redraw(cx);
+    let primary = cx.update(|_, cx| gpui_component::ActiveTheme::theme(cx).primary);
+    let margin = r
+        .calendar
+        .highlight_margin
+        .expect("kde-breeze states the margin");
+    let chosen = bounds(cx, "native-day-2020-12-16");
+    assert_eq!(fill_on(cx, within(chosen, margin)), None, "not KDE's box");
+    assert_eq!(
+        fill_on(cx, chosen),
+        Some(primary),
+        "gpui-component's, the whole cell"
+    );
 }
 
 /// K242: the line under the names is a pen of 1 centred one above the

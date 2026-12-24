@@ -2847,6 +2847,34 @@ fn right_to_left_a_header_section_is_mirrored_one_pixel_in(base: &mut TestAppCon
     cx.update(|_, cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
 }
 
+/// A reversed `QHeaderView`'s pixel is kde-breeze's alone
+/// (`list.header_line_placement` `AliasedClipped`, K246, K454): with the
+/// placement unstated, right to left a section's title and its sort arrow
+/// stand at their mirrored place, as gpui-component's header cells do, their
+/// gaps from the edges the same as left to right.
+#[gpui::test]
+fn without_the_stated_placement_a_reversed_section_is_mirrored_whole(base: &mut TestAppContext) {
+    let gaps = |rtl: bool| {
+        let mut app = base.clone();
+        let (cx, _) =
+            parted_window_edited(&mut app, rtl, true, (false, 400.), Rc::default(), |r| {
+                r.list.header_line_placement = None;
+            });
+        let zero = column_box(cx, 0);
+        let title = bounds(cx, TITLES[0]);
+        let arrow = bounds(cx, "native-sort-arrow");
+        let gaps = if rtl {
+            (arrow.left() - zero.left(), zero.right() - title.right())
+        } else {
+            (zero.right() - arrow.right(), title.left() - zero.left())
+        };
+        cx.update(|_, cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
+        gaps
+    };
+    let (ltr, rtl) = (gaps(false), gaps(true));
+    assert_eq!(rtl, ltr, "the arrow's and the title's gaps");
+}
+
 /// A bordered place round a table drawn through [`TableParts`] under
 /// kde-breeze, whose header's parts and sections have square corners of
 /// their own, in both directions and at scales 1, 1.5 and 2: the parts

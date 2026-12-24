@@ -25,8 +25,13 @@ use crate::Mapped;
 
 /// The padding a tag's theme leaves unstated, top, right, bottom, left:
 /// that of gpui-component's `Tag` at its default size, `py_1` and `px_2p5`
-/// at a rem of 16 px (`tag.rs`, `RenderOnce for Tag`).
-const PADDING: [f32; 4] = [4.0, 10.0, 4.0, 10.0];
+/// (`tag.rs`, `RenderOnce for Tag`), at the window's rem.
+const PADDING: [gpui::Rems; 4] = [
+    gpui::rems(0.25),
+    gpui::rems(0.625),
+    gpui::rems(0.25),
+    gpui::rems(0.625),
+];
 
 /// The space between the text and the remove button. No theme states it:
 /// KDE's, for every theme that states a tag (kde-more.md K122: 4 at an end
@@ -256,7 +261,8 @@ impl RenderOnce for Tag {
         else {
             return self.fallback();
         };
-        let [top, right, bottom, left] = padding_inside(&look.rest, PADDING, "tag.container");
+        let own = PADDING.map(|side| f32::from(side.to_pixels(window.rem_size())));
+        let [top, right, bottom, left] = padding_inside(&look.rest, own, "tag.container");
         let rtl = LayoutDirection::global(cx).is_rtl();
         let size = look.font.size;
         let line = look

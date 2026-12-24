@@ -3484,6 +3484,9 @@ pub fn date_field(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
     let Some(r) = native else {
         return info.not_themeable("calendar", "no native theme is installed, so its colours and sizes are gpui-component's calendar's (native-theme-gpui/widgets/date_field.rs, CalendarLook::upstream)");
     };
+    if r.calendar.table_placement != Some(native_theme::DateTablePlacement::KDateTable) {
+        return info.not_themeable("calendar", "calendar.table_placement does not state KDE's date table, whose picker's look alone the theme gives, so its colours and sizes are gpui-component's calendar's (native-theme-gpui/widgets/date_field.rs, CalendarLook::of, CalendarLook::upstream)");
+    }
     let info = info
         .colors(stated_claim(
             "days' ground",

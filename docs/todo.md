@@ -2955,6 +2955,62 @@ reviews/design-probes-p1p8.md, the figures in the row. Read at the egui lane's h
       `\bK[A-Z]\w+::\w+` find in the crate only citations a K row or the class's documentation states
       (`QLocale::toDouble`, `QDoubleSpinBox::decimals`, `QMenu::popup`) and item (10)'s `QPushButton::setMenu`,
       marked not measured; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (gpui sweep F3, `reviews/sweep-unsourced-gpui.md`) Where a theme states `calendar.year_bevel`
+      without `calendar.year_field_chars`, the date field's year entry is as wide as the month's button
+      (`widgets/date_field.rs` `YearBox::field`), a width no source states. Left: the model requiring the one with
+      the other, or the toolkit's own field where the count is `None`. No bundled preset reaches it (kde-breeze
+      states 17). Crates: native-theme or gpui; size S; checked: the sweep, the code read at `be6e242f8`; release in
+      the sorting: 0.8.3.
+- [ ] [error 0.8.3] (gpui sweep F4) A heading row of the connector's own menu takes `colors.window.foreground` where
+      `menu.section_label` states no colour (`widgets/menu.rs` `MenuLook`, `section_text`); `MenuWidget::section_label`
+      names no fallback. Left: a datum per platform for a menu heading's colour, or gpui-component's own look of a
+      heading (`PopupMenuItem::Label`, drawn as a disabled row) where it is unstated. kde-breeze states its own; the
+      other six presets reach it. Crate: gpui (native-theme for a datum); size S; checked: the sweep; release in the
+      sorting: 0.8.3.
+- [ ] [error 0.8.3] (gpui sweep F5) The number field's step chevrons take `icons.sizes.small` where no `marks.arrow` is
+      stated, and the arrow mark's size and stroke `combo_box.chevron`'s where `input.step_arrow` states none
+      (`widgets/text_field.rs` `chevron_side` and the step button's look); `InputWidget::step_arrow` names only its
+      colour's fallback. Left: `input.step_arrow`'s size and stroke per platform, or the toolkit's own button content
+      where unstated. The first reaches the six presets other than kde-breeze. Crates: native-theme, gpui; size S;
+      checked: the sweep; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (gpui sweep F7) A chart's grid is `separator.color` under every preset (`colors.rs`
+      `assign_list_table`, `tc.chart_grid`), a colour stated for the separator widget; gpui-component's own fallback
+      is `border.opacity(0.6)` (`theme/schema.rs`, `apply_config`). The mapping is issue #4's D2, a decision:
+      changing it waits for one (no datum states a chart grid). Crate: gpui; size S; checked: the sweep, the code read
+      at `be6e242f8`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (gpui sweep F8) A table footer's fill is the window's background under every preset (`colors.rs`
+      `assign_list_table`, `tc.table_foot`), where gpui-component's own fallback is `list_head`
+      (`theme/schema.rs`, `apply_background_color!(table_foot, fallback = tokens.list_head)`). The mapping is the
+      v0.5.8 specification's §6.2 derivation: changing it waits for a decision, or a footer datum. Crate: gpui; size S;
+      checked: the sweep; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (gpui sweep F9) The line under gpui-component's `TitleBar` is the window frame's colour
+      (`colors.rs` `assign_tab_sidebar`, `tc.title_bar_border = c.window_border`); `window.title_bar` states only a fill
+      in every preset, and gpui-component's own fallback is `border`. Left: a title-bar stroke datum per platform (KDE:
+      a probe of a KWin Breeze decoration's bottom edge, black box), or upstream's fallback where unstated; not
+      verified whether the showcase shows the `TitleBar` under KWin. Crates: native-theme, gpui; size S; checked: the
+      sweep; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (gpui sweep F10) A spinner asked at another size than Medium is `spinner.diameter` times
+      gpui-component's icon ladder (`widgets/spinner.rs`, `XSMALL_RATIO` 0.75, `SMALL_RATIO` 0.875, `LARGE_RATIO` 1.5),
+      a product of two sources that no source states as a platform's small or large spinner. Left: a model datum for
+      the platform's spinner sizes, or the toolkit's own size at a size class the theme does not state. Every preset,
+      kde-breeze too. Crates: native-theme, gpui; size S; checked: the sweep; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (gpui sweep F11) A pixel-precise scroll steps the number field once per 10 logical pixels
+      (`widgets/number_field.rs` `NOTCH_PIXELS`, "the figure the iced connector takes (not measured)"). Left: a
+      measurement (probe Q37: a focused `QSpinBox`, synthetic `QWheelEvent`s with `pixelDelta` n px and `angleDelta`
+      0, and the pair a touchpad sends, the steps counted against n), or gpui-base's own number input's scroll where
+      `input.interaction` is `None` (K264). Every preset today. Crates: native-theme (the probe), gpui; size S; checked:
+      the sweep; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (gpui sweep F12) Typed text with a group separator is read where the range reaches 1000 from zero
+      (`widgets/number_field.rs` `GROUPED_FROM`, "not measured"). Left: a measurement (probe Q37: `QSpinBox` with the
+      ranges 0..999, 0..1000, -1000..0 and -999..0, "1,000" and "1,0" typed key by key and pasted under an English and
+      a German locale, what `validate` and the text read). Every preset today. Crates: native-theme (the probe), gpui;
+      size S; checked: the sweep; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (gpui sweep F13) The showcase's toolbar row pads by `layout.container_margin`, else 8, and spaces
+      its items by `layout.widget_gap`, else 4, where `toolbar.bar` states no padding side and `toolbar.item_gap` is
+      unstated (`examples/showcase-gpui/demo.rs` `toolbar`, `TOOLBAR_PADDING`, `TOOLBAR_GAP`; the Basic page's
+      tool-button row likewise, `pages/basic.rs`); `ToolbarWidget`'s fields name no layout fallback. Left: the datums
+      per platform, or gpui-component's own toolbar spacing where unstated. Reaches macos-tahoe, ios-13 and
+      material-3. Crate: gpui (the showcase); size S; checked: the sweep; release in the sorting: 0.8.3.
 
 - [ ] [wish] (backlog 2666) Key the icon tables by `gpui_kit_assets::IconName` (gpui-kit 0.6.1:
       `ALL`, `PartialEq`, `Debug`, `Hash`) so the hand audit and the

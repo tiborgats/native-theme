@@ -1053,11 +1053,12 @@ enum Highlight {
 
 /// What the calendar is drawn with.
 struct CalendarLook {
-    /// Whether the table is laid on device pixels as `KDateTable` lays it
-    /// (`calendar.table_placement` `DateTablePlacement::KDateTable`): the
-    /// names' ground and line ended on its last device column
-    /// ([`names_end`]), and below 1 its cells as Qt lays them
-    /// ([`names_below_one`]).
+    /// Whether it is KDE's date picker's ([`CalendarLook::of`]): the top
+    /// row's groups [`GROUP_GAP`] apart, the names and today in bold
+    /// (kde-more.md K133), and the table laid on device pixels as
+    /// `KDateTable` lays it, the names' ground and line ended on its last
+    /// device column ([`names_end`]) and below 1 its cells as Qt lays them
+    /// ([`names_below_one`]); else gpui-component's.
     kdate: bool,
     names_ground: Option<Hsla>,
     names: Hsla,
@@ -1266,7 +1267,15 @@ impl YearBox {
 }
 
 impl CalendarLook {
-    fn of(r: &ResolvedTheme) -> Mapped<Self> {
+    /// KDE's date picker's look, where the theme states its table
+    /// (`calendar.table_placement` `DateTablePlacement::KDateTable`): the
+    /// roles of kde-more.md K133 and the sizes of K187 and K242 are
+    /// `KDatePicker`'s alone. `None` under any other theme, whose calendar
+    /// is then gpui-component's ([`CalendarLook::upstream`]).
+    fn of(r: &ResolvedTheme) -> Mapped<Option<Self>> {
+        if r.calendar.table_placement != Some(native_theme::DateTablePlacement::KDateTable) {
+            return Ok(None);
+        }
         let query = |s: WidgetState| ListQuery::new(s);
         let home = "list.highlight";
         let parts = |s: WidgetState| FrameParts::of(s, |s| r.list.highlight(query(s)));
@@ -1292,8 +1301,8 @@ impl CalendarLook {
         // A title the theme leaves unstated is lettered as body text.
         let title = LabelFont::of(&r.calendar.title, multiplier, "calendar.title")
             .or_else(|_| LabelFont::of(&r.typography.body, multiplier, "typography.body"))?;
-        Ok(Self {
-            kdate: r.calendar.table_placement == Some(native_theme::DateTablePlacement::KDateTable),
+        Ok(Some(Self {
+            kdate: true,
             names_ground: ground(window.background),
             names: ground(window.foreground).unwrap_or(plain),
             line: ground(view.foreground).unwrap_or(plain),
@@ -1316,7 +1325,7 @@ impl CalendarLook {
             year: YearBox::of(r, multiplier)?,
             font,
             title,
-        })
+        }))
     }
 
     /// gpui-component's calendar's colours and sizes (`time/calendar.rs`).
@@ -1373,8 +1382,10 @@ impl CalendarLook {
 ///   auto-raised ones, an arrow's icon drawn as `toolbar.button_icon` says
 ///   at rest, under the pointer and pressed (kde-more.md K268, K272). The
 ///   month opens a menu of the twelve over it, the year a field to type one.
-/// * **Grid:** the weekdays' names in bold, the window's colours and over a
-///   line in the view's text colour; under it 42 days, lettered
+/// * **Grid,** where the theme states KDE's date table
+///   (`calendar.table_placement` `KDateTable`, kde-more.md K133, K187,
+///   K242), else gpui-component's calendar's: the weekdays' names in bold,
+///   the window's colours and over a line in the view's text colour; under it 42 days, lettered
 ///   `list.item_label`, those of other months in its disabled colour, today
 ///   in bold and in a visited link's, the chosen day's highlight and the one
 ///   under the pointer `list.highlight`'s, `calendar.highlight_margin`
@@ -1562,6 +1573,7 @@ fn calendar(
 ) -> impl IntoElement + use<> {
     let look = ThemeSource::of(cx)
         .and_then(|t| t.look(CalendarLook::of))
+        .flatten()
         .unwrap_or_else(|| CalendarLook::upstream(window, cx));
     let navigation = navigation(state, field, &look, window, cx).into_any_element();
     let grid = grid(state, &look, panel, window, cx).into_any_element();
@@ -1791,8 +1803,10 @@ fn navigation(
         .flex()
         .flex_row_dir(cx)
         .items_center()
-        .justify_center()
-        .gap(px(GROUP_GAP))
+        // gpui-base's calendar spreads its header's items over the row with
+        // no gap (`Calendar`'s `justify_between`).
+        .when(look.kdate, |row| row.justify_center().gap(px(GROUP_GAP)))
+        .when(!look.kdate, |row| row.justify_between())
         // A press on an arrow, the month or the year gives no control the
         // focus, as KDatePicker's (kde-more.md K330); without this the
         // calendar's focus trap would take it, as the buttons refuse it. A
@@ -1842,7 +1856,13 @@ fn grid(
             )
         })
         .collect();
-    let bold = FontWeight::BOLD;
+    // gpui-component letters the weekdays' names in the normal weight
+    // (`font_normal`).
+    let names_weight = if look.kdate {
+        FontWeight::BOLD
+    } else {
+        FontWeight::NORMAL
+    };
     let words: Vec<SharedString> = names.iter().map(|(name, _)| name.clone()).collect();
     // The least column (K187): every cell of the names' row holds it, and
     // the days' rows are as wide as that row.
@@ -1854,7 +1874,7 @@ fn grid(
             .child(
                 div()
                     .pl(px(look.wider))
-                    .child(look.font.room_for(bold, words.clone())),
+                    .child(look.font.room_for(names_weight, words.clone())),
             )
             .child(look.font.room_for(look.font.weight, digits))
     };
@@ -1947,7 +1967,7 @@ fn grid(
                     look.font
                         .text()
                         .debug_selector(move || format!("native-calendar-name-text-{column}"))
-                        .font_weight(bold)
+                        .font_weight(names_weight)
                         .whitespace_nowrap()
                         .text_color(colour)
                         .child(name)
@@ -2164,6 +2184,9 @@ impl Day {
                     .size_full()
                     .rounded(t.radius)
                     .when(self.chosen, |d| d.bg(t.primary))
+                    .when(!self.chosen && self.today && self.of_month, |d| {
+                        d.bg(t.accent)
+                    })
                     .when(!self.chosen && self.live, |d| {
                         d.hover(|s| s.bg(t.secondary_hover))
                     })
@@ -2187,7 +2210,7 @@ impl Day {
                 look.font
                     .text()
                     .debug_selector(move || format!("native-day-text-{date}"))
-                    .when(self.today && self.of_month, |text| {
+                    .when(look.kdate && self.today && self.of_month, |text| {
                         text.font_weight(FontWeight::BOLD)
                     })
                     .text_color(self.colour(look))

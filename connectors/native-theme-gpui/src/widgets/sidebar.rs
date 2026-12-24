@@ -40,8 +40,9 @@ const HEADER_PADDING: gpui::Rems = gpui::rems(0.5);
 const HEADER_OPACITY: f32 = 0.7;
 
 /// The space between an icon and its text where the theme leaves it
-/// unstated: gpui-component's `gap_x_2` (`sidebar/menu.rs`).
-const ICON_GAP: Pixels = px(8.);
+/// unstated: gpui-component's `gap_x_2` (`sidebar/menu.rs`), at the
+/// window's rem.
+const ICON_GAP: gpui::Rems = gpui::rems(0.5);
 
 /// The group an item's text takes its hovered colour from.
 const GROUP: &str = "native-sidebar-item";
@@ -325,7 +326,8 @@ struct Look {
     /// A header's font and colour, where the theme states them.
     header: Option<(LabelFont, Hsla)>,
     inset: Option<f32>,
-    icon_gap: Pixels,
+    /// `None` where the theme leaves it unstated ([`ICON_GAP`]).
+    icon_gap: Option<Pixels>,
     icon_room: Pixels,
     icon: Option<Pixels>,
 }
@@ -367,7 +369,7 @@ impl Look {
             gap: s.item_gap.and_then(super::length).unwrap_or_default(),
             header,
             inset: s.icon_inset.filter(|v| v.is_finite()),
-            icon_gap: s.icon_text_gap.and_then(super::length).unwrap_or(ICON_GAP),
+            icon_gap: s.icon_text_gap.and_then(super::length),
             icon_room: s.icon_room.and_then(super::length).unwrap_or_default(),
             icon: icon
                 .stated
@@ -969,6 +971,10 @@ struct RowContext<'a> {
 impl RowContext<'_> {
     /// The item `item`, the `ix`th of all.
     fn drawn(&self, ix: usize, item: SidebarItem, window: &mut Window, cx: &mut App) -> AnyElement {
+        let icon_gap = self
+            .look
+            .icon_gap
+            .unwrap_or_else(|| ICON_GAP.to_pixels(window.rem_size()));
         let marked = self.marked == Some(ix);
         let selected = item.selected && self.unselected != Some(ix);
         let mut state = WidgetState::NONE;
@@ -1063,7 +1069,7 @@ impl RowContext<'_> {
         let lead = match &icon {
             Some((size, _)) => {
                 let start = if rtl { right } else { left };
-                start + f32::from(*size) + f32::from(self.look.icon_gap) - leading
+                start + f32::from(*size) + f32::from(icon_gap) - leading
             }
             None => 0.0,
         };
@@ -1142,7 +1148,7 @@ impl RowContext<'_> {
             .pr(px(right))
             .pb(px(bottom))
             .pl(px(left))
-            .gap(self.look.icon_gap)
+            .gap(icon_gap)
             .when(!disabled, |row| {
                 let doubled = self.wait.clone();
                 // The item chosen by a click, or by a right or a middle press.

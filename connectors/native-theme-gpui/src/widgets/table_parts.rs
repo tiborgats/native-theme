@@ -126,7 +126,10 @@ const GRID_LINE: f32 = 1.0;
 
 /// How far right of its column a reversed `QHeaderView` draws a section,
 /// in pixels (kde-more.md K246 measured it: the separator in a section's
-/// second column; K454: one column right of its mirrored place).
+/// second column; K454: one column right of its mirrored place), its title
+/// and its sort arrow too, where the theme states `QHeaderView`'s line
+/// placement (`list.header_line_placement` `AliasedClipped`); else they stand
+/// at their mirrored place, as gpui-component's header cells do.
 const RTL_SECTION_SHIFT: f32 = 1.0;
 
 /// `length` back from an edge: a child placed that far outside its parent,
@@ -1598,6 +1601,7 @@ impl HeadCell {
             .into_any_element(),
         };
         let gap = look.and_then(|look| look.arrow_gap);
+        let shifted = rtl && look.is_some_and(|look| look.qt_header_lines);
         Some(
             Layered::new(
                 div()
@@ -1611,7 +1615,9 @@ impl HeadCell {
                             if rtl { arrow.mr(gap) } else { arrow.ml(gap) }
                         },
                     )
-                    .when(rtl, |arrow| arrow.relative().left(px(RTL_SECTION_SHIFT)))
+                    .when(shifted, |arrow| {
+                        arrow.relative().left(px(RTL_SECTION_SHIFT))
+                    })
                     .child(arrow),
             )
             .into_any_element(),
@@ -1752,7 +1758,9 @@ impl RenderOnce for HeadCell {
                 (Some(TitleAlign::End), false) | (Some(TitleAlign::Start), true) => c.justify_end(),
                 _ => c,
             })
-            .when(rtl, |c| c.relative().left(px(RTL_SECTION_SHIFT)))
+            .when(rtl && qt_lines, |c| {
+                c.relative().left(px(RTL_SECTION_SHIFT))
+            })
             .child(self.content);
         let whole = |d: Div| {
             d.absolute()
