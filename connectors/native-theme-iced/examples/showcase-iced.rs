@@ -459,7 +459,7 @@ fn layout_value(stated: Option<f32>) -> String {
 }
 
 /// The padding of every surface a page draws as a card
-/// (`styles::container_card`, and the Extra page's `iced_aw` `Card` through
+/// ([`themed_card`], `styles::container_card`, and the Extra page's `iced_aw` `Card` through
 /// [`aw_card_padding`]), by one rule, on the installed 0.8.0 theme:
 /// each side `card.container(NONE).padding` states, `layout.container_margin`
 /// on a side it leaves unstated, iced's own, a container's `Padding::ZERO`,
@@ -13678,11 +13678,37 @@ fn dialog(state: &State, overlay: Overlay) -> Element<'_, Message> {
         Some(max) => panel.max_height(max),
         None => panel,
     };
-    panel
-        .themed_style(native_theme_iced::styles::dialog(r), |panel, style| {
-            panel.style(style)
-        })
-        .into()
+    // The panel through the connector's part painter, `dialog.panel` in
+    // `dialog.body`'s colour as `widgets::dialog` draws it, the padding the
+    // showcase's own; where the connector maps no part box for the theme,
+    // the container in `styles::dialog`.
+    if !paints(&r.dialog.panel) {
+        return panel
+            .themed_style(native_theme_iced::styles::dialog(r), |panel, style| {
+                panel.style(style)
+            })
+            .into();
+    }
+    native_theme_iced::widgets::part_box(
+        &r.dialog.panel,
+        "dialog.panel",
+        Some(&r.dialog.body),
+        panel,
+    )
+    .unwrap_or_else(|unmapped| {
+        text(format!("The dialog is not drawn: {unmapped}"))
+            .body(r)
+            .into()
+    })
+}
+
+/// Whether the connector's part painter (`widgets::part_box`) draws `part`
+/// on the installed 0.8.0 theme: a surface the showcase draws through it
+/// falls back to iced's container in the part's `styles::*` style where it
+/// does not.
+fn paints(part: &PartStyle) -> bool {
+    native_theme_iced::widgets::part_box::<Message, iced::Renderer>(part, "part", None, space())
+        .is_ok()
 }
 
 /// The dialog's padding on the installed 0.8.0 theme, as the gpui
@@ -20999,68 +21025,51 @@ fn view_display(state: &State) -> Element<'_, Message> {
         }
     };
 
-    let info_box = container(
-        column![
-            title("Theme Information"),
-            caption(theme_info_text),
-            caption(font_info),
-            // The presets the theme picker offers besides the OS theme:
-            // this platform's of the 0.8.0 model ([`theme_choices`]).
-            caption(format!(
-                "Available presets on this platform: {} | All presets have both light and \
-                 dark variants.",
-                theme_choices(&state.default_preset)
-                    .iter()
-                    .filter(|choice| matches!(choice, ThemeChoice::Preset(_)))
-                    .count(),
-            )),
-        ]
-        .spacing(gap.widget),
-    )
-    .padding(card_pad)
-    .themed_style(
-        native_theme_iced::styles::container_card(next),
-        |card, style| card.style(style),
-    )
-    .width(Fill);
+    // The presets the theme picker offers besides the OS theme: this
+    // platform's of the 0.8.0 model ([`theme_choices`]).
+    let presets_info = format!(
+        "Available presets on this platform: {} | All presets have both light and dark \
+         variants.",
+        theme_choices(&state.default_preset)
+            .iter()
+            .filter(|choice| matches!(choice, ThemeChoice::Preset(_)))
+            .count(),
+    );
+    let info_box = themed_card(next, || {
+        container(
+            column![
+                title("Theme Information"),
+                caption(theme_info_text.clone()),
+                caption(font_info.clone()),
+                caption(presets_info.clone()),
+            ]
+            .spacing(gap.widget),
+        )
+        .padding(card_pad)
+        .width(Fill)
+    });
 
+    let lettered = |letter: &'static str| {
+        themed_card(next, move || {
+            container(text(letter).body(next))
+                .padding(card_pad)
+                .center_x(Length::Fixed(60.0))
+                .center_y(Length::Fixed(60.0))
+        })
+    };
     let spacing_demo = column![
         title("Spacing & Layout"),
         row![
-            container(text("A").body(next))
-                .padding(card_pad)
-                .themed_style(
-                    native_theme_iced::styles::container_card(next),
-                    |card, style| { card.style(style) }
-                )
-                .center_x(Length::Fixed(60.0))
-                .center_y(Length::Fixed(60.0)),
-            container(text("B").body(next))
-                .padding(card_pad)
-                .themed_style(
-                    native_theme_iced::styles::container_card(next),
-                    |card, style| { card.style(style) }
-                )
-                .center_x(Length::Fixed(60.0))
-                .center_y(Length::Fixed(60.0)),
-            container(text("C").body(next))
-                .padding(card_pad)
-                .themed_style(
-                    native_theme_iced::styles::container_card(next),
-                    |card, style| { card.style(style) }
-                )
-                .center_x(Length::Fixed(60.0))
-                .center_y(Length::Fixed(60.0)),
+            lettered("A"),
+            lettered("B"),
+            lettered("C"),
             space().width(Fill),
             probe(
                 probes::DISPLAY_SPACING_BOX,
                 Length::Shrink,
-                container(caption("Right-aligned".to_owned()))
-                    .padding(card_pad)
-                    .themed_style(
-                        native_theme_iced::styles::container_card(next),
-                        |card, style| { card.style(style) }
-                    ),
+                themed_card(next, || {
+                    container(caption("Right-aligned".to_owned())).padding(card_pad)
+                }),
             ),
         ]
         .spacing(gap.widget)
@@ -22384,17 +22393,15 @@ fn view_graphics(state: &State) -> Element<'_, Message> {
             probe(
                 probes::GRAPHICS_MARKDOWN,
                 Fill,
-                container(markdown::view_with(
-                    state.markdown_content.items(),
-                    md_settings,
-                    &headings,
-                ))
-                .padding(card_padding(next))
-                .themed_style(
-                    native_theme_iced::styles::container_card(next),
-                    |card, style| { card.style(style) }
-                )
-                .width(Fill),
+                themed_card(next, || {
+                    container(markdown::view_with(
+                        state.markdown_content.items(),
+                        md_settings,
+                        &headings,
+                    ))
+                    .padding(card_padding(next))
+                    .width(Fill)
+                }),
             ),
             caption_text(state, link_line, None),
         ]
@@ -24400,23 +24407,21 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
 
     // ---- ContextMenu ----
 
-    let context_underlay = container(
-        column![
-            text("Right-click inside this panel").body(next),
-            caption(
-                "The connector's widgets::menu::context, on iced_aw's ContextMenu: its \
-                 panel and rows are the menu bar's menus', and its keys and letters \
-                 KDE's context menu's, the window bar's titles among them."
-            ),
-        ]
-        .spacing(gap.widget),
-    )
-    .padding(card_padding(next))
-    .themed_style(
-        native_theme_iced::styles::container_card(next),
-        |panel, style| panel.style(style),
-    )
-    .width(Fill);
+    let context_underlay = themed_card(next, || {
+        container(
+            column![
+                text("Right-click inside this panel").body(next),
+                caption(
+                    "The connector's widgets::menu::context, on iced_aw's ContextMenu: its \
+                     panel and rows are the menu bar's menus', and its keys and letters \
+                     KDE's context menu's, the window bar's titles among them."
+                ),
+            ]
+            .spacing(gap.widget),
+        )
+        .padding(card_padding(next))
+        .width(Fill)
+    });
     let context_underlay = probe(probes::AW_PANELS[0], Fill, context_underlay);
     // The window bar's titles, which share the context menu's letters
     // (`fonts::mnemonic_in_context_menu`, K643): each holds entries; none
@@ -24613,19 +24618,18 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
                 probe(
                     probes::AW_PANELS[1],
                     Fill,
-                    container(caption(match state.aw_sidebar_active {
-                        0 =>
-                            "General: an unselected item shows the panel itself — the \
-                              platform states no fill of its own for one.",
-                        1 => "Appearance: the selected item is sidebar.item(SELECTED).fill.",
-                        _ => "Icons: hovering an item paints sidebar.item(HOVER).fill.",
-                    }))
-                    .padding(card_padding(next))
-                    .themed_style(
-                        native_theme_iced::styles::container_card(next),
-                        |panel, style| { panel.style(style) }
-                    )
-                    .width(Fill),
+                    themed_card(next, || {
+                        container(caption(match state.aw_sidebar_active {
+                            0 => {
+                                "General: an unselected item shows the panel itself — the \
+                                  platform states no fill of its own for one."
+                            }
+                            1 => "Appearance: the selected item is sidebar.item(SELECTED).fill.",
+                            _ => "Icons: hovering an item paints sidebar.item(HOVER).fill.",
+                        }))
+                        .padding(card_padding(next))
+                        .width(Fill)
+                    }),
                 ),
             ]
             .spacing(gap.widget),
@@ -24662,36 +24666,35 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
             AsHighAsItsRow {
                 row: row![
                     own_bar,
-                    container(
-                        column![
-                            caption_text(
-                                state,
-                                format!(
-                                    "{}: the row chosen.",
-                                    SIDE_BAR_PAGES
-                                        .get(state.side_bar_selected)
-                                        .copied()
-                                        .unwrap_or_default()
+                    themed_card(next, || {
+                        container(
+                            column![
+                                caption_text(
+                                    state,
+                                    format!(
+                                        "{}: the row chosen.",
+                                        SIDE_BAR_PAGES
+                                            .get(state.side_bar_selected)
+                                            .copied()
+                                            .unwrap_or_default()
+                                    ),
+                                    None,
                                 ),
-                                None,
-                            ),
-                            caption(
-                                "The side bar is as high as this card: the rows past its end \
-                             scroll, under the wheel."
-                            ),
-                            caption(
-                                "A press on a row chooses it and gives the side bar the focus; \
-                             Up, Down, Home and End then choose and scroll it into view."
-                            ),
-                        ]
-                        .spacing(gap.widget)
-                    )
-                    .padding(card_padding(next))
-                    .themed_style(
-                        native_theme_iced::styles::container_card(next),
-                        |panel, style| { panel.style(style) }
-                    )
-                    .width(Fill),
+                                caption(
+                                    "The side bar is as high as this card: the rows past its \
+                                     end scroll, under the wheel."
+                                ),
+                                caption(
+                                    "A press on a row chooses it and gives the side bar the \
+                                     focus; Up, Down, Home and End then choose and scroll it \
+                                     into view."
+                                ),
+                            ]
+                            .spacing(gap.widget),
+                        )
+                        .padding(card_padding(next))
+                        .width(Fill)
+                    }),
                 ]
                 .spacing(gap.widget)
                 .into(),
@@ -24946,7 +24949,7 @@ const ICON_CELL_PADDING_REMS: f32 = 0.5;
 
 /// An Icons page cell: the icon loaded for its role, its role and its
 /// source, [`ICON_CELL_GAP_REMS`] apart and centred on one another, on a
-/// card's fill (`native_theme_iced::styles::container_card`), padded
+/// card ([`themed_card`]), padded
 /// [`ICON_CELL_PADDING_REMS`] round them and as wide as the widest of them,
 /// as the gpui showcase's gallery cell is sized to its content
 /// (`demo::icon_cell`), on the installed 0.8.0 theme `r`: the icon
@@ -24963,20 +24966,22 @@ fn build_icon_cell<'a>(
     let icon_px = r.icons.sizes.toolbar;
     let caption = &native_theme_iced::text_scale(r).caption;
 
-    let icon_element: Element<'a, Message> = match (loaded.handle.clone(), icon_px) {
-        (Some(IconHandle::Svg(handle)), _) => own_colors_icon(handle, icon_px),
-        (Some(IconHandle::Image(handle)), Some(px)) => iced::widget::image(handle)
-            .width(Length::Fixed(px))
-            .height(Length::Fixed(px))
-            .into(),
-        (Some(IconHandle::Image(handle)), None) => iced::widget::image(handle).into(),
-        (None, px) => placeholder_icon(px, r),
-    };
-    let icon_box = match r.icons.sizes.large {
-        Some(cell_px) => container(icon_element)
-            .center_x(Length::Fixed(cell_px))
-            .center_y(Length::Fixed(cell_px)),
-        None => container(icon_element),
+    let icon_box = || {
+        let icon_element: Element<'a, Message> = match (loaded.handle.clone(), icon_px) {
+            (Some(IconHandle::Svg(handle)), _) => own_colors_icon(handle, icon_px),
+            (Some(IconHandle::Image(handle)), Some(px)) => iced::widget::image(handle)
+                .width(Length::Fixed(px))
+                .height(Length::Fixed(px))
+                .into(),
+            (Some(IconHandle::Image(handle)), None) => iced::widget::image(handle).into(),
+            (None, px) => placeholder_icon(px, r),
+        };
+        match r.icons.sizes.large {
+            Some(cell_px) => container(icon_element)
+                .center_x(Length::Fixed(cell_px))
+                .center_y(Length::Fixed(cell_px)),
+            None => container(icon_element),
+        }
     };
 
     hoverable(
@@ -24984,20 +24989,18 @@ fn build_icon_cell<'a>(
         probe(
             probe_id,
             Length::Shrink,
-            container(
-                column![
-                    icon_box,
-                    text(role_name.clone()).text(caption, &r.typography),
-                    text(source_label).text(caption, &r.typography),
-                ]
-                .spacing(gpui_rems(ICON_CELL_GAP_REMS, r))
-                .align_x(iced::Center),
-            )
-            .padding(gpui_rems(ICON_CELL_PADDING_REMS, r))
-            .themed_style(
-                native_theme_iced::styles::container_card(r),
-                |cell, style| cell.style(style),
-            ),
+            themed_card(r, || {
+                container(
+                    column![
+                        icon_box(),
+                        text(role_name.clone()).text(caption, &r.typography),
+                        text(source_label).text(caption, &r.typography),
+                    ]
+                    .spacing(gpui_rems(ICON_CELL_GAP_REMS, r))
+                    .align_x(iced::Center),
+                )
+                .padding(gpui_rems(ICON_CELL_PADDING_REMS, r))
+            }),
         ),
     )
 }
@@ -33978,6 +33981,50 @@ mod tests {
             }
         }
         assert!(faults.is_empty(), "{faults:#?}");
+    }
+
+    /// B(3): the showcase draws its cards and its dialog panel through the
+    /// connector's part painter under the kde presets: [`paints`] holds for
+    /// `card.container(NONE)` and `dialog.panel` in both modes, and outside
+    /// the tests `styles::container_card` is called only where the painter
+    /// cannot draw the card ([`themed_card`]), by the Display page's two
+    /// Styled Containers, which show the style itself, and its Widget Info,
+    /// and by the pane's title bar, which `pane_grid` styles; `styles::dialog`
+    /// only where the painter cannot draw the panel.
+    #[test]
+    fn the_kde_cards_and_dialog_are_drawn_by_the_painter() {
+        let kde: Vec<&str> = Preset::ALL
+            .iter()
+            .map(|preset| preset.as_str())
+            .filter(|name| name.starts_with("kde"))
+            .collect();
+        assert!(!kde.is_empty(), "no kde preset");
+        for preset in kde {
+            for dark in [false, true] {
+                let state = loaded(preset, dark);
+                let r = state.shown();
+                assert!(
+                    paints(&r.card.container(WidgetState::NONE)),
+                    "{preset} (dark {dark}): the card"
+                );
+                assert!(
+                    paints(&r.dialog.panel),
+                    "{preset} (dark {dark}): the dialog"
+                );
+            }
+        }
+        let source = strip_comments_and_strings(SHOWCASE);
+        let shown = source.split("mod tests {").next().unwrap_or_default();
+        assert_eq!(
+            shown.matches("styles::container_card(").count(),
+            5,
+            "themed_card, card_info, the two Styled Containers and the pane's title bar"
+        );
+        assert_eq!(
+            shown.matches("styles::dialog(").count(),
+            1,
+            "the dialog's fallback"
+        );
     }
 
     /// M9b Step 8 m5 (ux): a PaneGrid title is centred against its title
