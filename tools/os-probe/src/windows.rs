@@ -6,7 +6,7 @@
 mod ffi;
 
 use toml::{Table, Value};
-use windows::UI::ViewManagement::{AccessibilitySettings, UIColorType, UISettings};
+use windows::UI::ViewManagement::{AccessibilitySettings, HandPreference, UIColorType, UISettings};
 use windows::Win32::Graphics::Gdi::{
     COLOR_3DDKSHADOW, COLOR_3DFACE, COLOR_3DHIGHLIGHT, COLOR_3DHILIGHT, COLOR_3DLIGHT,
     COLOR_3DSHADOW, COLOR_ACTIVEBORDER, COLOR_ACTIVECAPTION, COLOR_APPWORKSPACE, COLOR_BACKGROUND,
@@ -20,19 +20,21 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::System::Registry::{HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
 use windows::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW_FLAGS};
 use windows::Win32::UI::WindowsAndMessaging::{
-    NONCLIENTMETRICSW, SM_CXBORDER, SM_CXCURSOR, SM_CXDOUBLECLK, SM_CXDRAG, SM_CXEDGE,
-    SM_CXFIXEDFRAME, SM_CXFOCUSBORDER, SM_CXFRAME, SM_CXHSCROLL, SM_CXHTHUMB, SM_CXICON,
-    SM_CXICONSPACING, SM_CXMENUCHECK, SM_CXMENUSIZE, SM_CXPADDEDBORDER, SM_CXSCREEN, SM_CXSIZE,
-    SM_CXSMICON, SM_CXSMSIZE, SM_CXVSCROLL, SM_CYBORDER, SM_CYCAPTION, SM_CYCURSOR, SM_CYDOUBLECLK,
-    SM_CYDRAG, SM_CYEDGE, SM_CYFIXEDFRAME, SM_CYFOCUSBORDER, SM_CYFRAME, SM_CYHSCROLL, SM_CYICON,
-    SM_CYICONSPACING, SM_CYMENU, SM_CYMENUCHECK, SM_CYMENUSIZE, SM_CYSCREEN, SM_CYSIZE,
-    SM_CYSMCAPTION, SM_CYSMICON, SM_CYSMSIZE, SM_CYVSCROLL, SM_CYVTHUMB, SPI_GETCARETWIDTH,
-    SPI_GETCLEARTYPE, SPI_GETCLIENTAREAANIMATION, SPI_GETCOMBOBOXANIMATION, SPI_GETDROPSHADOW,
-    SPI_GETFLATMENU, SPI_GETFOCUSBORDERHEIGHT, SPI_GETFOCUSBORDERWIDTH, SPI_GETFONTSMOOTHING,
-    SPI_GETFONTSMOOTHINGCONTRAST, SPI_GETFONTSMOOTHINGTYPE, SPI_GETGRADIENTCAPTIONS,
-    SPI_GETHOTTRACKING, SPI_GETKEYBOARDCUES, SPI_GETLISTBOXSMOOTHSCROLLING, SPI_GETMENUANIMATION,
-    SPI_GETMENUSHOWDELAY, SPI_GETMOUSEHOVERTIME, SPI_GETSELECTIONFADE, SPI_GETTOOLTIPANIMATION,
-    SPI_GETUIEFFECTS, SPI_GETWHEELSCROLLLINES, SYSTEM_METRICS_INDEX, SYSTEM_PARAMETERS_INFO_ACTION,
+    NONCLIENTMETRICSW, SM_CARETBLINKINGENABLED, SM_CXBORDER, SM_CXCURSOR, SM_CXDOUBLECLK,
+    SM_CXDRAG, SM_CXEDGE, SM_CXFIXEDFRAME, SM_CXFOCUSBORDER, SM_CXFRAME, SM_CXHSCROLL, SM_CXHTHUMB,
+    SM_CXICON, SM_CXICONSPACING, SM_CXMENUCHECK, SM_CXMENUSIZE, SM_CXPADDEDBORDER, SM_CXSCREEN,
+    SM_CXSIZE, SM_CXSMICON, SM_CXSMSIZE, SM_CXVSCROLL, SM_CYBORDER, SM_CYCAPTION, SM_CYCURSOR,
+    SM_CYDOUBLECLK, SM_CYDRAG, SM_CYEDGE, SM_CYFIXEDFRAME, SM_CYFOCUSBORDER, SM_CYFRAME,
+    SM_CYHSCROLL, SM_CYICON, SM_CYICONSPACING, SM_CYMENU, SM_CYMENUCHECK, SM_CYMENUSIZE,
+    SM_CYSCREEN, SM_CYSIZE, SM_CYSMCAPTION, SM_CYSMICON, SM_CYSMSIZE, SM_CYVSCROLL, SM_CYVTHUMB,
+    SPI_GETCARETWIDTH, SPI_GETCLEARTYPE, SPI_GETCLIENTAREAANIMATION, SPI_GETCOMBOBOXANIMATION,
+    SPI_GETDROPSHADOW, SPI_GETFLATMENU, SPI_GETFOCUSBORDERHEIGHT, SPI_GETFOCUSBORDERWIDTH,
+    SPI_GETFONTSMOOTHING, SPI_GETFONTSMOOTHINGCONTRAST, SPI_GETFONTSMOOTHINGTYPE,
+    SPI_GETGRADIENTCAPTIONS, SPI_GETHOTTRACKING, SPI_GETKEYBOARDCUES, SPI_GETKEYBOARDDELAY,
+    SPI_GETKEYBOARDSPEED, SPI_GETLISTBOXSMOOTHSCROLLING, SPI_GETMENUANIMATION,
+    SPI_GETMENUSHOWDELAY, SPI_GETMESSAGEDURATION, SPI_GETMOUSEHOVERTIME, SPI_GETSELECTIONFADE,
+    SPI_GETTOOLTIPANIMATION, SPI_GETUIEFFECTS, SPI_GETWHEELSCROLLLINES, SYSTEM_METRICS_INDEX,
+    SYSTEM_PARAMETERS_INFO_ACTION,
 };
 
 use crate::out;
@@ -214,6 +216,19 @@ fn system_metrics_table() -> Table {
         );
         out::put_table(&mut t, name, m);
     }
+    let mut m = Table::new();
+    out::put(
+        &mut m,
+        "GetSystemMetrics",
+        match i32::try_from(SM_CARETBLINKINGENABLED) {
+            Ok(index) => match ffi::system_metric(SYSTEM_METRICS_INDEX(index)) {
+                Ok(v) => out::int(i64::from(v)),
+                Err(reason) => out::unavailable(reason),
+            },
+            Err(e) => out::unavailable(e),
+        },
+    );
+    out::put_table(&mut t, "SM_CARETBLINKINGENABLED", m);
     t
 }
 
@@ -417,7 +432,7 @@ fn nonclient_metrics_table() -> Table {
     t
 }
 
-fn spi_values() -> [(&'static str, SYSTEM_PARAMETERS_INFO_ACTION); 22] {
+fn spi_values() -> [(&'static str, SYSTEM_PARAMETERS_INFO_ACTION); 25] {
     named![
         SPI_GETCLIENTAREAANIMATION,
         SPI_GETFOCUSBORDERWIDTH,
@@ -441,6 +456,9 @@ fn spi_values() -> [(&'static str, SYSTEM_PARAMETERS_INFO_ACTION); 22] {
         SPI_GETSELECTIONFADE,
         SPI_GETWHEELSCROLLLINES,
         SPI_GETMOUSEHOVERTIME,
+        SPI_GETKEYBOARDDELAY,
+        SPI_GETKEYBOARDSPEED,
+        SPI_GETMESSAGEDURATION,
     ]
 }
 
@@ -570,6 +588,53 @@ fn ui_settings_table() -> Table {
                     .AutoHideScrollBars()
                     .map_or_else(out::unavailable, out::boolean),
             );
+            for (name, read) in [
+                ("MouseHoverTime", settings.MouseHoverTime()),
+                ("DoubleClickTime", settings.DoubleClickTime()),
+                ("CaretBlinkRate", settings.CaretBlinkRate()),
+                ("CaretWidth", settings.CaretWidth()),
+                ("MessageDuration", settings.MessageDuration()),
+            ] {
+                out::put(
+                    &mut t,
+                    name,
+                    read.map_or_else(out::unavailable, |v| out::int(i64::from(v))),
+                );
+            }
+            out::put(
+                &mut t,
+                "CaretBrowsingEnabled",
+                settings
+                    .CaretBrowsingEnabled()
+                    .map_or_else(out::unavailable, out::boolean),
+            );
+            for (name, read) in [
+                ("CursorSize_wh", settings.CursorSize()),
+                ("ScrollBarSize_wh", settings.ScrollBarSize()),
+                ("ScrollBarArrowSize_wh", settings.ScrollBarArrowSize()),
+                ("ScrollBarThumbBoxSize_wh", settings.ScrollBarThumbBoxSize()),
+            ] {
+                out::put(
+                    &mut t,
+                    name,
+                    read.map_or_else(out::unavailable, |s| {
+                        out::floats(&[f64::from(s.Width), f64::from(s.Height)])
+                    }),
+                );
+            }
+            out::put(
+                &mut t,
+                "HandPreference",
+                settings
+                    .HandPreference()
+                    .map_or_else(out::unavailable, |h| {
+                        out::text(match h {
+                            HandPreference::LeftHanded => "LeftHanded".to_owned(),
+                            HandPreference::RightHanded => "RightHanded".to_owned(),
+                            other => format!("unknown value {}", other.0),
+                        })
+                    }),
+            );
         }
         Err(e) => out::put(&mut t, "UISettings", out::unavailable(e)),
     }
@@ -639,5 +704,27 @@ fn registry_table() -> Table {
         out::put(&mut d, name, reg_value(HKEY_CURRENT_USER, dwm, name));
     }
     out::put_table(&mut t, &format!(r"HKCU\{dwm}"), d);
+    for (subkey, names) in [
+        (
+            r"Control Panel\Desktop",
+            &[
+                "MenuShowDelay",
+                "CaretTimeout",
+                "CursorBlinkRate",
+                "MouseHoverTime",
+            ][..],
+        ),
+        (r"Control Panel\Accessibility", &["DynamicScrollbars"][..]),
+        (
+            r"Control Panel\Keyboard",
+            &["KeyboardDelay", "KeyboardSpeed"][..],
+        ),
+    ] {
+        let mut k = Table::new();
+        for name in names {
+            out::put(&mut k, name, reg_value(HKEY_CURRENT_USER, subkey, name));
+        }
+        out::put_table(&mut t, &format!(r"HKCU\{subkey}"), k);
+    }
     t
 }
