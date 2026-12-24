@@ -3299,28 +3299,20 @@ What is still open on the iced side:
 
 #### Research
 
-- [ ] [measure 0.8.3] (backlog 3649) kde-breeze's widget-level text pairs below WCAG AA: core round 50 computed
-      the 60 pairs of its colour roles alone (docs/archive/todo_closed.md), while the entry's examples of a data
-      error are widget-level: a tab's label on the tab's fill (`tab.label` on `tab.tab`, each state), a field's
-      placeholder on the field (`input.placeholder` on `input.field`). Left: every text-on-fill pair the model
-      states for kde-breeze, light and dark, at each state a rule names (a widget's label on its part's fill, a
-      translucent fill laid over the surface below it), each pair below 4.5 judged as Breeze's own colour or a
-      preset data error. Crate: native-theme; size S; checked: the colour roles' computation (core round 50), the
-      review of core round 50 (S4); release in the sorting: 0.8.3.
 - [ ] [measure 0.8.4] (backlog 3649) The other desktops' text-on-background pairs below WCAG AA (the count of
-      2026-09-20: 174 of 512 across the 16 presets of 0.5.9, light and dark, nord among them): KDE's colour roles
-      are settled (docs/archive/todo_closed.md, core round 50: 33 of 60 kde-breeze pairs below 4.5, each Breeze's
-      own colour or the model's required status default); its widget-level pairs stand as `[measure 0.8.3]
-      (backlog 3649)` above. Left: for `adwaita`, `windows-11`, `macos-monterey` and `macos-tahoe`, light and dark,
-      the colour roles' pairs and every text-on-fill pair the model states, as the 0.8.3 entry words them (a
-      widget's label on its part's fill at each state a rule names, a field's placeholder on the field, a
-      translucent fill laid over the surface below it), each pair below 4.5 judged as the platform's own colour or
-      a preset data error (`preset-validator`); and the fifteen bundled palettes (`Palette::BUNDLED_NAMES`), each
-      laid with `Theme::with_palette` over each of those four presets and over `kde-breeze` in the palette's own
-      scheme, the same pairs: the 2026-09-20 count read them as presets of their own, where `nord` dark put
-      `input.placeholder_color` at 1.36 against the field. A palette's colours are no desktop's, KDE's included,
-      so they stand here with the other pairs that are not KDE's. Crate: native-theme; size S; checked: the KDE
-      computation, the review of core round 51 (S3, minor 4); release in the sorting: 0.8.4.
+      2026-09-20: 174 of 512 across the 16 presets of 0.5.9, light and dark, nord among them): KDE's colour roles are
+      settled (docs/archive/todo_closed.md, core round 50: 33 of 60 kde-breeze pairs below 4.5, each Breeze's own colour
+      or the model's required status default), and so are its widget-level pairs (core round 52: each enabled pair below
+      4.5 KDE's own colour). Left: for `adwaita`, `windows-11`, `macos-monterey` and `macos-tahoe`, light and dark, the
+      colour roles' pairs and every text-on-fill pair the model states, as the closed 0.8.3 entry
+      (docs/archive/todo_closed.md, core round 52) computed them for KDE (a widget's label on its part's fill at each
+      state a rule names, a field's placeholder on the field, a translucent fill laid over the surface below it), each
+      pair below 4.5 judged as the platform's own colour or a preset data error (`preset-validator`); and the fifteen
+      bundled palettes (`Palette::BUNDLED_NAMES`), each laid with `Theme::with_palette` over each of those four presets
+      and over `kde-breeze` in the palette's own scheme, the same pairs: the 2026-09-20 count read them as presets of
+      their own, where `nord` dark put `input.placeholder_color` at 1.36 against the field. A palette's colours are no
+      desktop's, KDE's included, so they stand here with the other pairs that are not KDE's. Crate: native-theme; size
+      S; checked: the KDE computation, the review of core round 51 (S3, minor 4); release in the sorting: 0.8.4.
 - [ ] [measure 0.8.5] (backlog 3649) `ios-13`'s and `material-3`'s pairs, as the 0.8.4 entry above; material-3's
       `tab.active_text_color` on `tab.active_background` named there. Crate: native-theme; size S; checked: as the
       0.8.4 entry; release in the sorting: 0.8.5.

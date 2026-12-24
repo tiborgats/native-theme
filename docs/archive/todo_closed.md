@@ -2888,6 +2888,65 @@ and many have since drifted, as the archive's [README](README.md) warns.
       entry's own examples are widget-level pairs (a tab's label on its fill, a field's placeholder on the field),
       which round 50 did not compute for kde-breeze; that part stands open as `[measure 0.8.3] (backlog 3649)`,
       and the bundled palettes' part (`nord`'s placeholder at 1.36) is filed again in the 0.8.4 entry.
+- [x] [measure 0.8.3] (backlog 3649) kde-breeze's widget-level text pairs below WCAG AA: core round 50 computed
+      the 60 pairs of its colour roles alone (docs/archive/todo_closed.md), while the entry's examples of a data
+      error are widget-level: a tab's label on the tab's fill (`tab.label` on `tab.tab`, each state), a field's
+      placeholder on the field (`input.placeholder` on `input.field`). Left: every text-on-fill pair the model
+      states for kde-breeze, light and dark, at each state a rule names (a widget's label on its part's fill, a
+      translucent fill laid over the surface below it), each pair below 4.5 judged as Breeze's own colour or a
+      preset data error. Crate: native-theme; size S; checked: the colour roles' computation (core round 50), the
+      review of core round 50 (S4); release in the sorting: 0.8.3.
+  *Closed 2026-12-24 (core round 52, computed by a Python script over the snapshots
+      `native-theme/tests/snapshots/kde-breeze.{light,dark}.json`, no Rust; the script and its 590 lines of output:
+      scratch-keep `todo_v0.8.3_correct-values/reviews/core52-contrast/`):* each widget's text part laid on the
+      stack of its own fills (the list's label on its view, row and highlight; a menu's on its panel and item; a
+      tab's on its bar and tab; a text without a fill of its own on the window, a rich text's on the view; a
+      progress bar's beside its groove, K237), each part evaluated at rest and at every state set a rule of those
+      parts names, for every variant a rule names, a translucent fill laid over what is below it and a
+      translucent text colour over its ground; WCAG 2 contrast. 292 pairs light and 292 dark: 127 and 116 below
+      4.5, of them 85 and 85 a disabled widget's text, which WCAG 2 (1.4.3) does not hold to a ratio: of their 15 text colours as shown,
+      12 stand in kde.md, kde-more.md or platform-facts.md as measured or sourced, and 3 are such a colour at the
+      opacity the preset cites (a switch's label at 0.6, qqc2-desktop-style's `Switch.qml`; the dark menu
+      shortcut at `MENU_SHORTCUT_ALPHA`) laid over the window or the menu. The
+      lowest ratio of each pair, enabled, light / dark:
+
+      | pair | light | dark |
+      |---|---|---|
+      | `button.label` on `body` | 2.49 (`Primary`) | 2.43 (`Primary`) |
+      | `input.placeholder`, `text_area.placeholder` on `field` | 4.21 | 7.62 |
+      | `input.helper_text`, `text_area.helper_text` on the window | 3.69 | 6.64 |
+      | `input.text`, `text_area.text` on `field` | 15.21 | 17.68 |
+      | `link.label` on `container` | 3.77 (rest, hover), 4.09 visited | 1.77 pressed, 3.38 visited |
+      | `list.item_label` on `container`, `row`, `highlight` | 2.07 (selected and hovered), 2.49 selected | 2.02, 2.43 |
+      | `sidebar.item_label` on `container`, `item` | 2.07, 2.49 | 2.02, 2.43 |
+      | `menu.item_label` on `panel`, `item` | 2.49 pressed | 2.43 pressed |
+      | `menu.shortcut` on `panel`, `item` | 1.92 pressed | 1.88 pressed |
+      | `menu_bar.item_label` on `bar`, `item` | 2.49 hover, open | 2.43 hover, open |
+      | `tab.label` on `bar`, `tab` | 9.08 | 10.77 |
+      | `toolbar.button_label` on `bar`, `button` | 9.13 | 8.04 |
+      | `combo_box.label` on `field`; `item_label` on `list`, `item` | 11.49; 10.85 | 8.00; 9.26 |
+      | `segmented_control.label` on `track`, `segment` | 12.04 | 13.67 |
+      | `list.header_label` on `container`, `header` | 12.47 | 9.66 |
+      | `message.label`, `tag.label`, `badge.label` on `container` | 10.33, 10.49, 6.55 | 10.79, 8.87, 7.53 |
+      | `breadcrumb.item_label` on `container`, `item` | 14.20 | 16.10 |
+      | `expander.header_label`, `group_box.title` | 13.33, 13.92 | 15.39, 16.14 |
+      | `checkbox`, `radio`, `switch` and `progress_bar` labels, `calendar.title` on the window | 13.33 | 15.39 |
+      | `status_bar.label`, `popover.text`, `tooltip.text`, `dialog.title`, `dialog.body` | 13.33 to 15.21 | 13.67 to 17.68 |
+      | `rich_text.code_label`, `number`, `quote_label` on the view | 15.21 | 17.68 |
+
+      Each enabled pair below 4.5 is KDE's own colour, none a preset data error: the selection's and the accent's
+      pair, Highlight #3daee9 with HighlightedText #ffffff / #fcfcfc (a selected row, a pressed menu item, a
+      hovered or open menu bar title: platform-facts.md §2.6, §2.15), a selected row under the pointer in
+      `Highlight.lighter(110)` #44bfff (measured, issue 0004's L3, kde.md D38), the shortcut at 0.7 of the
+      label's colour (`MENU_SHORTCUT_ALPHA`, platform-facts.md §2.6, measured 178/255), the placeholder in the
+      View set's ForegroundInactive #707d8a (platform-facts.md §2.4), the helper text #707d8a / #a1a9b1 (K333,
+      measured), the links #2980b9 and #9b59b6 of the scheme and Kirigami's pressed link `Qt.darker` #0e4d79 in
+      dark (kde.md D11); the `Primary` button is the preset's own variant (spec §1, Breeze has none), filled
+      with the accent and lettered in its text, the same pair. Not computed: `menu_bar.item_label` at rest (no
+      colour stated: the toolkit's own) and `badge.label` without a variant (a badge always has one); the icons
+      and glyphs (not text) and the calendar's day cells (no part of the model). So the connectors must not
+      override these pairs. The other presets' part stands as `[measure 0.8.4] (backlog 3649)` and
+      `[measure 0.8.5] (backlog 3649)`.
 
 ### Closed items from Upstream PR candidates from v0.5.8 (Tier U)
 
