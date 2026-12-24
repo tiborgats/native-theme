@@ -312,7 +312,7 @@ fn below_one_a_rows_hover_box_is_cut_to_the_row_less_one() -> TestResult {
     let rows: Vec<_> = (0..3).map(|_| ListRow::new(label("Row"))).collect();
     let list = List::new(&r, rows, None, |_| ())?.id(widget::Id::new(ID));
     let element: Element<'static, (), Theme, iced::Renderer> = list.into();
-    let element = crate::widgets::window_scale(Some(scale), element);
+    let element = crate::widgets::window_scale_ruled(Some(scale), r.layout.raster_rule, element);
     let mut window = Window::new(element, SIZE)?;
     let rows: Vec<Rectangle> = nodes(&window).1.iter().map(|row| row.bounds()).collect();
     let device = |y: f32| (f64::from(scale) * f64::from(y)).round() as u32;

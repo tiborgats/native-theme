@@ -825,9 +825,12 @@ fn quad(bounds: Rectangle, border: Border) -> Quad {
 /// box's edge crosses hold one opaque shape over the shadow (the ruling on
 /// the shadow under an inside line, 2026-12-23).
 ///
-/// Where the window's scale is stated, a part with square corners and no
-/// inner shadow lays its fill and its line as cells on whole physical
-/// pixels instead, at rest and fading alike ([`own_part`]).
+/// Where the window's scale is stated with Qt's raster rule
+/// ([`crate::scale::qt_raster`]), a part lays its fill and its line as
+/// Qt's raster engine paints them ([`qt_part`]), or, with square corners
+/// and no inner shadow, as cells on whole physical pixels, at rest and
+/// fading alike ([`own_part`]). Under no raster rule iced draws the part's
+/// fill and its line as quads.
 pub(crate) fn paint_part<Renderer: iced_core::Renderer>(
     renderer: &mut Renderer,
     bounds: Rectangle,
@@ -933,6 +936,7 @@ fn paint_part_cut<Renderer: iced_core::Renderer>(
         && scale < 1.0
         && !one_shape
         && inner.is_empty()
+        && crate::scale::qt_raster()
         && !crate::scale::scene_graph()
         && let Some(inset) = pen_inset(*width, look.inset)
         && look.fill_insets().iter().all(|under| *under <= inset)
@@ -1016,7 +1020,7 @@ fn paint_part_cut<Renderer: iced_core::Renderer>(
     } else {
         look.fill_insets()
     };
-    let stated = inner.is_empty() && crate::scale::stated().is_some();
+    let stated = inner.is_empty() && crate::scale::stated().is_some() && crate::scale::qt_raster();
     let below = scale > 0.0 && scale < 1.0;
     // A line laid as one with its fill keeps at 1 and above the shadows'
     // cut-out the area of the box's pixels (the ruling on the shadow under
@@ -1069,6 +1073,7 @@ fn paint_part_cut<Renderer: iced_core::Renderer>(
     };
     if !inner.is_empty()
         && crate::scale::stated().is_some()
+        && crate::scale::qt_raster()
         && !crate::scale::scene_graph()
         && let Some(line) = line
         && qt_part(
@@ -2013,7 +2018,8 @@ fn lay<Renderer: iced_core::Renderer>(
 /// square and its corners mitred at `QPen`'s limit 2, as Breeze's
 /// `renderArrow` draws an arrow (kde-more.md K42; K160), each physical
 /// pixel's passes laid over what is there in turn, cut to `clip`. `false`,
-/// drawing nothing, where core lays nothing for it.
+/// drawing nothing, where core lays nothing for it, or where no
+/// [`crate::scale::qt_raster`] holds.
 pub(crate) fn qt_polylines<Renderer: iced_core::Renderer>(
     renderer: &mut Renderer,
     origin: Point,
@@ -2022,6 +2028,9 @@ pub(crate) fn qt_polylines<Renderer: iced_core::Renderer>(
     color: Color,
     clip: Rectangle,
 ) -> bool {
+    if !crate::scale::qt_raster() {
+        return false;
+    }
     let s = device_scale(crate::scale::current());
     let moved = crate::scale::scrolled();
     let mut path = native_theme::QtPath::default();
@@ -2165,12 +2174,13 @@ fn qt_part<Renderer: iced_core::Renderer>(
 
 /// How wide a line of `width` is drawn at `scale` physical pixels per
 /// logical one, and the share of its alpha it is drawn at: one narrower
-/// than a physical pixel as one pixel at its share of it, every other, and
-/// every line of a part Qt Quick's scene graph draws
-/// ([`crate::scale::with_scene_graph`]), as it is.
+/// than a physical pixel as one pixel at its share of it where
+/// [`crate::scale::qt_raster`] holds, every other, every line of a part Qt
+/// Quick's scene graph draws ([`crate::scale::with_scene_graph`]) and every
+/// line under no raster rule, as it is.
 fn band(width: f32, scale: f32) -> (f32, f32) {
     let share = width * scale;
-    if share > 0.0 && share < 1.0 && !crate::scale::scene_graph() {
+    if share > 0.0 && share < 1.0 && crate::scale::qt_raster() && !crate::scale::scene_graph() {
         (1.0 / scale, share)
     } else {
         (width, 1.0)
@@ -2214,8 +2224,9 @@ fn pen_inset(width: f32, inset: Option<f32>) -> Option<f32> {
 /// colour, as Qt fills and strokes one path; over the whole of an opaque
 /// fill the pen's passes are laid in Qt's 8-bit arithmetic.
 /// `false`, drawing nothing, at scale 1 and above, for a line
-/// [`pen_inset`] has no pen for, or where the pen cannot be laid (a box too
-/// small for its path, [`shadow::TooLarge`]).
+/// [`pen_inset`] has no pen for, where no [`crate::scale::qt_raster`]
+/// holds, or where the pen cannot be laid (a box too small for its path,
+/// [`shadow::TooLarge`]).
 fn pen_ring<Renderer: iced_core::Renderer>(
     renderer: &mut Renderer,
     bounds: Rectangle,
@@ -2224,7 +2235,10 @@ fn pen_ring<Renderer: iced_core::Renderer>(
     (color, fill): (Color, Option<Color>),
     scale: f32,
 ) -> bool {
-    if pen_inset(width, inset).is_none() || !(scale.is_finite() && scale > 0.0 && scale < 1.0) {
+    if pen_inset(width, inset).is_none()
+        || !(scale.is_finite() && scale > 0.0 && scale < 1.0)
+        || !crate::scale::qt_raster()
+    {
         return false;
     }
     match qt_line(bounds, radii, (width, align, inset), color, scale) {
@@ -2250,10 +2264,16 @@ fn pen_ring<Renderer: iced_core::Renderer>(
 /// the line (probes P18 and P21d: the tab's focus line, the grid, the
 /// separators, the slider's marks, every scale 0.9 to 0.2; the ruling on
 /// scales below 1, rule A, and its part 2, PEN). `None` where the line is a
-/// pixel wide or wider, or the scale or `at` not finite.
+/// pixel wide or wider, the scale or `at` not finite, or where no
+/// [`crate::scale::qt_raster`] holds (iced's own line then).
 pub(crate) fn thin_pen(width: f32, at: f32, scale: f32) -> Option<(f64, f32)> {
     let share = width * scale;
-    (scale.is_finite() && scale > 0.0 && at.is_finite() && share > 0.0 && share < 1.0)
+    (crate::scale::qt_raster()
+        && scale.is_finite()
+        && scale > 0.0
+        && at.is_finite()
+        && share > 0.0
+        && share < 1.0)
         .then(|| ((device_scale(scale) * f64::from(at)).floor(), share))
 }
 
@@ -2385,6 +2405,7 @@ pub(crate) fn paint_indicator<Renderer: iced_core::Renderer>(
         // is ([`paint_part_in`]), so that its line covers each pixel as the
         // first one's does (K211).
         if crate::scale::stated().is_some()
+            && crate::scale::qt_raster()
             && !crate::scale::scene_graph()
             && let Some(line) = qt_line
             && qt_part(
@@ -2436,7 +2457,8 @@ fn laid_over(look: &Look, fill: Option<Color>, one_shape: bool, scale: f32) -> O
 /// below scale 1 in a frame whose painter states it a column of its own,
 /// with square corners, as [`pen_sides`] gives them; elsewhere below 1 as
 /// [`pen_line_sides`] gives them; where neither gives them, as [`sides`]
-/// lays the sides' bands ([`band`]).
+/// lays the sides' bands ([`band`]), as also where no
+/// [`crate::scale::qt_raster`] holds.
 fn side_lines(
     bounds: Rectangle,
     radii: [f32; 4],
@@ -2444,7 +2466,9 @@ fn side_lines(
     colors: [Option<Color>; 4],
     scale: f32,
 ) -> Vec<(Rectangle, Color)> {
-    let pens = if crate::scale::frame_column() {
+    let pens = if !crate::scale::qt_raster() {
+        None
+    } else if crate::scale::frame_column() {
         (radii == [0.0; 4])
             .then(|| pen_sides(bounds, widths, colors, scale))
             .flatten()

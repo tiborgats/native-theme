@@ -802,7 +802,9 @@ fn the_focus_line_lies_under_the_label() -> TestResult {
 /// (K252's spans 21, 23, 27, 27 at 7 to 10 pt are a tab 255 wide, its
 /// centre on a half pixel). That width is skipped, with a line "skipped:
 /// ... not static Noto Sans Regular", where the face is not static Noto
-/// Sans Regular; the rest is asserted in any face.
+/// Sans Regular; the rest is asserted in any face. Drawn under kde-breeze's
+/// raster rule (`layout.raster_rule`, Qt's), as its
+/// [`crate::widgets::window_scale_ruled`] states it.
 #[test]
 fn the_focus_line_follows_k252_from_7_to_14_pt() -> TestResult {
     use native_theme::{FontSize, OsFont, SystemOverrides};
@@ -881,7 +883,9 @@ fn the_focus_line_follows_k252_from_7_to_14_pt() -> TestResult {
             ));
         }
         for scale in [1.0_f32, 1.25, 1.5, 2.0] {
-            let shot = crate::scale::with_scale(Some(scale), || window.shot(scale));
+            let shot = crate::scale::with_raster(r.layout.raster_rule, || {
+                crate::scale::with_scale(Some(scale), || window.shot(scale))
+            });
             // The device pixels whose centre lies in (from, to] times the
             // scale.
             let inside = |from: f32, to: f32| {

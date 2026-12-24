@@ -89,7 +89,7 @@ where
             &self.sent,
         )?;
         Ok(if self.scaled {
-            window_scale(Some(1.0), element)
+            crate::widgets::window_scale_ruled(Some(1.0), self.r.layout.raster_rule, element)
         } else {
             element
         })

@@ -15,7 +15,7 @@ use iced_core::{
     mouse, overlay, renderer, window,
 };
 use iced_futures::Subscription;
-use native_theme::PopupPlacement;
+use native_theme::{PopupPlacement, RasterRule};
 
 /// The scale drawn at where no [`window_scale`] states one: the spec's I1
 /// ("unwrapped, `None`, non-finite or not above 0: drawn as for scale 1").
@@ -53,6 +53,9 @@ thread_local! {
     /// Whether the part being painted is one Qt Quick's scene graph draws
     /// ([`with_scene_graph`]).
     static SCENE_GRAPH: Cell<bool> = const { Cell::new(false) };
+    /// The theme's raster rule (`layout.raster_rule`), as the innermost
+    /// [`window_scale_ruled`] states it ([`qt_raster`]).
+    static RASTER: Cell<Option<RasterRule>> = const { Cell::new(None) };
     /// The room the innermost [`window_scale`] laying out now is given, the
     /// window's where it wraps the window's view ([`window_size`]).
     static WINDOW: Cell<Option<Size>> = const { Cell::new(None) };
@@ -84,6 +87,31 @@ pub(crate) fn with_scene_graph<R>(draw: impl FnOnce() -> R) -> R {
 /// Whether a [`with_scene_graph`] holds now.
 pub(crate) fn scene_graph() -> bool {
     SCENE_GRAPH.with(Cell::get)
+}
+
+/// Whether the part painter lays what it draws as Qt's raster engine and
+/// its thin pen do: where the innermost [`window_scale_ruled`] drawing or
+/// taking an event now states [`RasterRule::QtRaster`] (kde-breeze's
+/// `layout.raster_rule`; kde-more.md K215, K252, K388, K389, K409). Where
+/// it states none, or a [`window_scale`] or [`window_scale_at`] wraps what
+/// is drawn, iced's own drawing is used: no Qt pen, brush or thin pen, and
+/// no cut to a widget's device span.
+pub(crate) fn qt_raster() -> bool {
+    matches!(RASTER.with(Cell::get), Some(RasterRule::QtRaster))
+}
+
+/// `draw` with the raster rule `rule` stated ([`qt_raster`]), restored
+/// after it as [`with_scale`] does.
+#[cfg(test)]
+pub(crate) fn with_raster<R>(rule: Option<RasterRule>, draw: impl FnOnce() -> R) -> R {
+    with(&RASTER, rule, draw)
+}
+
+/// [`with_scale`] with Qt's raster rule stated too, as kde-breeze's
+/// [`window_scale_ruled`] states them.
+#[cfg(test)]
+pub(crate) fn with_qt_scale<R>(scale: Option<f32>, draw: impl FnOnce() -> R) -> R {
+    with_raster(Some(RasterRule::QtRaster), || with_scale(scale, draw))
 }
 
 /// `draw` of a frame whose per-side line lies in a column of its own,
@@ -170,9 +198,10 @@ pub(crate) fn with_item<R>(bounds: Rectangle, draw: impl FnOnce() -> R) -> R {
     with(&ITEM, true, || with(&WIDGET, Some(bounds), draw))
 }
 
-/// The box [`with_widget`] states now, where one does.
+/// The box [`with_widget`] states now, where one does and [`qt_raster`]
+/// holds: a widget's painting is cut to its device span by Qt's rule only.
 pub(crate) fn widget() -> Option<Rectangle> {
-    WIDGET.with(Cell::get)
+    WIDGET.with(Cell::get).filter(|_| qt_raster())
 }
 
 /// Whether the box [`widget`] gives is an item's ([`with_item`]).
@@ -446,7 +475,8 @@ pub fn window_scale_changes() -> Subscription<window::Id> {
 /// than the left gives a widget the focus, as one on a
 /// [`crate::widgets::Table`]'s header does, or the wheel does, as over a
 /// [`crate::widgets::NumberField`], it takes the focus from the widget that
-/// held it.
+/// held it. It states no raster rule: the part painter draws as iced does,
+/// with no Qt pixel; [`window_scale_ruled`] states the theme's.
 pub fn window_scale<'a, Message, Renderer>(
     scale: Option<f32>,
     content: impl Into<Element<'a, Message, Theme, Renderer>>,
@@ -456,6 +486,42 @@ where
     Renderer: iced_core::Renderer + 'a,
 {
     window_scale_at(scale, None, content)
+}
+
+/// [`window_scale`] with the theme's raster rule stated beside the scale:
+/// `raster_rule`, the resolved theme's `layout.raster_rule`. Under
+/// [`RasterRule::QtRaster`] (kde-breeze) the part painter lays a part's
+/// brush and pen as Qt's raster engine does (kde-more.md K215, K448), a
+/// line narrower than a device pixel as Qt's thin pen (K389, K388, K252,
+/// K164), and below scale 1 a widget's painting inside its device span
+/// (K409); arrows drawn with Qt's pen (K160). Where it is `None` (every
+/// other preset), as under [`window_scale`], iced draws them its own way.
+///
+/// ```rust,ignore
+/// // In view(id):
+/// native_theme_iced::window_scale_ruled(
+///     state.scales.get(&id).copied(),
+///     state.resolved.layout.raster_rule,
+///     content,
+/// )
+/// ```
+pub fn window_scale_ruled<'a, Message, Renderer>(
+    scale: Option<f32>,
+    raster_rule: Option<RasterRule>,
+    content: impl Into<Element<'a, Message, Theme, Renderer>>,
+) -> Element<'a, Message, Theme, Renderer>
+where
+    Message: 'a,
+    Renderer: iced_core::Renderer + 'a,
+{
+    Element::new(WindowScale {
+        scale: Stated {
+            scale,
+            origin: None,
+            raster: raster_rule,
+        },
+        content: content.into(),
+    })
 }
 
 /// [`window_scale`] of a window whose client area's first device pixel on
@@ -484,22 +550,30 @@ where
     Renderer: iced_core::Renderer + 'a,
 {
     Element::new(WindowScale {
-        scale: Stated { scale, origin },
+        scale: Stated {
+            scale,
+            origin,
+            raster: None,
+        },
         content: content.into(),
     })
 }
 
-/// What a [`window_scale_at`] states: the window's scale and its client
-/// area's device origin on the screen.
+/// What a [`window_scale_at`] or a [`window_scale_ruled`] states: the
+/// window's scale, its client area's device origin on the screen and the
+/// theme's raster rule.
 #[derive(Clone, Copy, Debug)]
 struct Stated {
     scale: Option<f32>,
     origin: Option<Point>,
+    raster: Option<RasterRule>,
 }
 
 /// `draw` with `stated` stated, as [`with_scale`] states the scale.
 fn with_stated<R>(stated: Stated, draw: impl FnOnce() -> R) -> R {
-    with(&ORIGIN, stated.origin, || with_scale(stated.scale, draw))
+    with(&RASTER, stated.raster, || {
+        with(&ORIGIN, stated.origin, || with_scale(stated.scale, draw))
+    })
 }
 
 /// The device pixel the client area of the window being laid out, drawn or

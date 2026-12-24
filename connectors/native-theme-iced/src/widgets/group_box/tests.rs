@@ -279,11 +279,12 @@ fn a_containers_pen_below_a_pixel_is_cut_to_its_span() -> TestResult {
     let content = Space::new()
         .width(Length::Fixed(60.0))
         .height(Length::Fixed(40.0));
-    let boxed: El<'_> = group_box(&kde(), WidgetState::NONE, None, content)?;
+    let r = kde();
+    let boxed: El<'_> = group_box(&r, WidgetState::NONE, None, content)?;
     let framed = iced_widget::container(boxed).padding(21.0);
     let scale = 0.75;
     let mut window = Window::new(
-        crate::widgets::window_scale(Some(scale), framed),
+        crate::widgets::window_scale_ruled(Some(scale), r.layout.raster_rule, framed),
         Size::new(160.0, 120.0),
     )?;
     let shot = window.shot(scale);

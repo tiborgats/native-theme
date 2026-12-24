@@ -847,7 +847,7 @@ let controls: Column<'_, Message> = column![
   included), fill, stroke and corners as the theme states them, and its text
   colour; pad the content by the part's padding (`padding_of`) to keep it
   off the stroke.
-- `window_scale` / `window_scale_changes` — hand the part painter the
+- `window_scale` / `window_scale_ruled` / `window_scale_changes` — hand the part painter the
   window's scale, which it draws shadows on. Wrap each window's `view` in
   `window_scale`, with the scale `iced::window::scale_factor` gives times the
   application's own `scale_factor` where it sets one; a daemon keeps one per
@@ -864,7 +864,15 @@ let controls: Column<'_, Message> = column![
   `window::Event::Moved`): where the theme's `layout.popup_placement` is
   `PopupPlacement::GlobalRounded` (kde-breeze's), a drop-down's list and a
   menu then lie, at every scale, on the physical pixel KDE places them on
-  under X11:
+  under X11. `window_scale_ruled` states the resolved theme's
+  `layout.raster_rule` beside the scale: under `RasterRule::QtRaster`
+  (kde-breeze's) the part painter lays a part's brush and pen as Qt's raster
+  engine does, a line narrower than a device pixel as Qt's thin pen, below
+  scale 1 a widget's painting inside its device span, above 1 a table's rows
+  on whole device rows, and the arrows with Qt's pen (kde-more.md K215, K252,
+  K388, K389, K409, K751, K160). Where the rule is `None` (every other
+  preset), and under `window_scale` and `window_scale_at`, which state none,
+  iced draws them its own way: no Qt pixel.
 
 ```rust,no_run
 use iced::widget::{Space, container};
@@ -905,7 +913,11 @@ fn view(state: &State) -> Element<'_, Message> {
         Ok(popover) => popover,
         Err(unmapped) => iced::widget::text(unmapped.to_string()).into(),
     };
-    native_theme_iced::window_scale(state.scale, container(page).padding(24))
+    native_theme_iced::window_scale_ruled(
+        state.scale,
+        state.resolved.layout.raster_rule,
+        container(page).padding(24),
+    )
 }
 
 fn popover(r: &ResolvedTheme) -> Mapped<Element<'_, Message>> {

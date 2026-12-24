@@ -60,7 +60,7 @@ mod text_line;
 mod tooltip;
 
 pub use crate::paint::part_box;
-pub use crate::scale::{window_scale, window_scale_at, window_scale_changes};
+pub use crate::scale::{window_scale, window_scale_at, window_scale_changes, window_scale_ruled};
 pub use appear::transitions_unmapped;
 pub use boxes::{
     card, close_button, dialog, dialog_header, dialog_middle, status_bar, tool_bar, tool_item,

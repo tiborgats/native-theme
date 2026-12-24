@@ -2461,7 +2461,7 @@ fn below_one_the_lists_panel_is_laid_as_a_window() -> TestResult {
     assert_eq!((panel.x, panel.width), (9.0, 150.0));
     let _ = shot(&mut window);
     for (scale, wide) in [(0.75_f32, 113_u32), (0.6, 90), (0.5, 75)] {
-        let shot = crate::scale::with_scale(Some(scale), || {
+        let shot = crate::scale::with_qt_scale(Some(scale), || {
             drawn_at(&mut window, mouse::Cursor::Unavailable, scale)
         });
         let first = (scale * panel.x + 0.5).floor() as u32;

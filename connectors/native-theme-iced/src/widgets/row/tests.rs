@@ -88,7 +88,7 @@ fn two_rows_parts_below_a_pixel_share_no_pixel() -> Mapped<()> {
         ] {
             let mut renderer = crate::paint::tests::renderer();
             iced_core::Renderer::reset(&mut renderer, view);
-            crate::scale::with_scale(Some(scale), || {
+            crate::scale::with_qt_scale(Some(scale), || {
                 let row = |y: f32| Rectangle::new(Point::new(0.0, y), Size::new(40.0, high));
                 first.paint(&mut renderer, row(0.0), view, view, 0.0);
                 if highlight {

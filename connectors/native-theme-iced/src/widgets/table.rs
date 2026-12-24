@@ -2792,12 +2792,14 @@ impl<Message, Renderer> Body<'_, Message, Renderer> {
 
     /// A cell's row's own part (a stripe) and its highlight in `paint` on
     /// `inside`, inside the view `clip` and the frame's inside `frame`. With
-    /// no grid drawn, where the theme states a selected row's edge rows
-    /// (`list.selected_edge_fills`, read with the grid off), above scale 1
-    /// on the device rows `inside` holds the centres of ([`on_device_rows`];
-    /// probe Q32, K751: at 1.25 and 1.5 no blend by coverage), and a
-    /// selected cell's, in the state `chosen`, then with its two edge
-    /// device rows in their tints ([`edge_tint`], K747).
+    /// no grid drawn, under Qt's raster rule (`layout.raster_rule`,
+    /// [`crate::scale::qt_raster`]) above scale 1 on the device rows
+    /// `inside` holds the centres of ([`on_device_rows`]; probe Q32, K751:
+    /// at 1.25 and 1.5 no blend by coverage, read with the grid off), and,
+    /// where the theme states a selected row's edge rows
+    /// (`list.selected_edge_fills`), a selected cell's, in the state
+    /// `chosen`, then with its two edge device rows in their tints
+    /// ([`edge_tint`], K747).
     fn paint_cell_parts(
         &self,
         renderer: &mut Renderer,
@@ -2811,7 +2813,7 @@ impl<Message, Renderer> Body<'_, Message, Renderer> {
         let look = &*self.look;
         let scale = crate::scale::current();
         let edges = look.edge_fills.is_some() && self.grid.is_none();
-        let laid = if edges && scale > 1.0 {
+        let laid = if self.grid.is_none() && crate::scale::qt_raster() && scale > 1.0 {
             on_device_rows(inside, scale)
         } else {
             inside

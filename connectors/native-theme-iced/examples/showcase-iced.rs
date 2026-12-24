@@ -3807,8 +3807,13 @@ fn view(state: &State) -> Element<'_, Message> {
         ),
         None => page,
     };
-    // The window's scale, on whose physical pixels the part painter draws.
-    native_theme_iced::window_scale(Some(state.scale_factor), page)
+    // The window's scale, on whose physical pixels the part painter draws,
+    // and the theme's raster rule, by which it lays them.
+    native_theme_iced::window_scale_ruled(
+        Some(state.scale_factor),
+        state.shown().layout.raster_rule,
+        page,
+    )
 }
 
 /// The content panel (showcase-layout S3): the page tab row at its top, under it the

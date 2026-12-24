@@ -772,7 +772,7 @@ mod tests {
     use super::*;
     use iced_core::Point;
     use iced_core::widget::Widget;
-    use native_theme::{FocusTrigger, Preset, ResolvedTheme, Stroke, ThemeContext};
+    use native_theme::{FocusTrigger, Preset, RasterRule, ResolvedTheme, Stroke, ThemeContext};
 
     use crate::{Mapped, ring_look, ring_stroke};
 
@@ -1601,6 +1601,12 @@ mod tests {
     /// and #96cfed at 0.5, P18's pixels.
     #[test]
     fn an_underline_below_a_pixel_is_one_row_at_its_share() {
+        crate::scale::with_raster(Some(RasterRule::QtRaster), underlines_below_a_pixel);
+    }
+
+    /// [`an_underline_below_a_pixel_is_one_row_at_its_share`] under Qt's
+    /// raster rule, as kde-breeze states it.
+    fn underlines_below_a_pixel() {
         let clip = Rectangle::new(Point::ORIGIN, Size::new(300.0, 60.0));
         let text =
             |bottom: f32| Rectangle::new(Point::new(26.0, bottom - 14.0), Size::new(28.0, 14.0));
@@ -1674,6 +1680,12 @@ mod tests {
     /// 0.75, 0.7, 0.6, 0.5.
     #[test]
     fn the_expanders_line_below_a_pixel_is_cut_by_the_header_as_kdes() {
+        crate::scale::with_raster(Some(RasterRule::QtRaster), expander_lines_below_a_pixel);
+    }
+
+    /// [`the_expanders_line_below_a_pixel_is_cut_by_the_header_as_kdes`]
+    /// under Qt's raster rule, as kde-breeze states it.
+    fn expander_lines_below_a_pixel() {
         let title = Rectangle::new(Point::new(24.0, 2.0), Size::new(85.0, 18.0));
         let open = Rectangle::new(Point::ORIGIN, Size::new(300.0, 100.0));
         let line = underline(2.0);

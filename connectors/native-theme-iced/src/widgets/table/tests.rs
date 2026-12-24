@@ -689,7 +689,7 @@ fn the_sort_arrow_below_a_pixel_keeps_its_logical_box() -> TestResult {
         ];
         let rows = (0..3).map(|_| vec![label("Cell"), label("Cell")]).collect();
         let table: El<'static> = Table::new(&r, columns, rows, None, |_| ())?.into();
-        let element = crate::widgets::window_scale(Some(scale), table);
+        let element = crate::widgets::window_scale_ruled(Some(scale), r.layout.raster_rule, table);
         let mut window = Window::new(element, SIZE)?;
         let (_, headers, _) = nodes(&window);
         let section = *headers.first().ok_or("no header")?;
@@ -747,7 +747,8 @@ fn a_scrolled_headers_line_below_a_pixel_lies_on_a_window_pixel() -> TestResult 
     let rows = (0..3).map(|_| vec![label("Cell"), label("Cell")]).collect();
     let table: El<'static> = Table::new(&r, columns, rows, None, |_| ())?.into();
     let scale = 0.7_f32;
-    let mut window = Window::new(crate::widgets::window_scale(Some(scale), table), SIZE)?;
+    let ruled = crate::widgets::window_scale_ruled(Some(scale), r.layout.raster_rule, table);
+    let mut window = Window::new(ruled, SIZE)?;
     let (table, headers, _) = nodes(&window);
     let first = *headers.first().ok_or("no header")?;
     let _ = send(
@@ -4729,7 +4730,7 @@ fn a_headers_separators_from_right_to_left_lie_where_qheaderview_draws_them() {
         let first = Rectangle::new(Point::new(at + 158.0, 0.0), Size::new(102.0, 30.0));
         let second = Rectangle::new(Point::new(at + 61.0, 0.0), Size::new(97.0, 30.0));
         for scale in [1.0_f32, 0.9, 0.8, 0.75, 0.7, 0.6, 0.5] {
-            crate::scale::with_scale(Some(scale), || {
+            crate::scale::with_qt_scale(Some(scale), || {
                 let inner = section_line_at(first, 1.0, true, true, true);
                 if gone.contains(&scale) {
                     assert_eq!(inner, None, "at {at}, {scale}");
@@ -5254,7 +5255,7 @@ fn a_headers_separators_from_left_to_right_lie_where_qheaderview_draws_them() {
     });
     let first = Rectangle::new(Point::new(10.0, 0.0), Size::new(102.0, 30.0));
     for (scale, shown) in [(0.3_f32, true), (0.2, false)] {
-        crate::scale::with_scale(Some(scale), || {
+        crate::scale::with_qt_scale(Some(scale), || {
             assert_eq!(
                 section_line_at(first, 1.0, false, true, true).is_some(),
                 shown,
@@ -5562,7 +5563,7 @@ fn edge_table(
     let shifted: El<'static> =
         iced_widget::column![iced_widget::Space::new().height(dy), table].into();
     Ok(Window::new(
-        crate::widgets::window_scale(Some(scale), shifted),
+        crate::widgets::window_scale_ruled(Some(scale), r.layout.raster_rule, shifted),
         SIZE,
     )?)
 }
@@ -5713,5 +5714,61 @@ fn a_scrolled_selected_row_s_edge_rows_are_counted_from_the_window() -> TestResu
         }
     }
     assert!(tinted > 0, "scrolled by {scrolled}: no tinted edge read");
+    Ok(())
+}
+
+/// Review 45, S2: above scale 1 a table's rows lie on whole device rows
+/// (K751) only where the theme states Qt's raster rule
+/// (`layout.raster_rule`): kde-breeze's striped rows at 1.25, from 0 to 3
+/// below the window's top, show only their two fills down the column under
+/// its rule, and under no rule (a [`crate::widgets::window_scale`]) a row
+/// whose edge crosses a device row blends the two, iced's own.
+#[test]
+fn above_one_rows_lie_on_device_rows_only_under_qts_rule() -> TestResult {
+    let r = kde();
+    let scale = 1.25_f32;
+    for (rule, whole) in [(r.layout.raster_rule, true), (None, false)] {
+        let mut blended = Vec::new();
+        for dy in 0..4_u8 {
+            let columns = vec![Column::new(label("Name")).width(Length::Fixed(100.0))];
+            let rows = (0..4).map(|_| vec![label("Cell")]).collect();
+            let table: El<'static> = Table::new(&r, columns, rows, None, |_| ())?
+                .grid(false)
+                .stripes(true)
+                .id(widget::Id::new(ID))
+                .into();
+            let shifted: El<'static> =
+                iced_widget::column![iced_widget::Space::new().height(f32::from(dy)), table].into();
+            let ruled = crate::widgets::window_scale_ruled(Some(scale), rule, shifted);
+            let mut window = Window::new(ruled, SIZE)?;
+            let table = Layout::new(&window.node)
+                .children()
+                .last()
+                .ok_or("no table")?;
+            let cells: Vec<Rectangle> = body(table)
+                .ok_or("no body")?
+                .children()
+                .filter_map(|row| row.children().next().map(|cell| cell.bounds()))
+                .collect();
+            let (Some(first), Some(last)) = (cells.first(), cells.last()) else {
+                return Err("no rows".into());
+            };
+            let shot = window.shot(scale);
+            let x = (scale * (first.x + 80.0)).floor() as u32;
+            let middle = |cell: &Rectangle| (scale * cell.center_y()) as u32;
+            let fills: Vec<_> = cells
+                .iter()
+                .take(2)
+                .map(|cell| window.pixel(&shot, scale, x, middle(cell)))
+                .collect();
+            for row in middle(first)..=middle(last) {
+                let got = window.pixel(&shot, scale, x, row);
+                if !fills.contains(&got) {
+                    blended.push((dy, row, got));
+                }
+            }
+        }
+        assert_eq!(blended.is_empty(), whole, "{rule:?}: {blended:?}");
+    }
     Ok(())
 }

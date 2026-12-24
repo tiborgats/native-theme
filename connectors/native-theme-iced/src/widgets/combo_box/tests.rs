@@ -380,7 +380,7 @@ fn the_arrow_takes_kde_breezes_measured_colours() -> TestResult {
     let ours = combo_box(&r, &all, "", &typed, &picked)?;
     let look = drop_down_look(&r)?;
     let column_width = look.column.ok_or("no arrow column")?;
-    let ours = crate::widgets::window_scale(Some(1.0), ours);
+    let ours = crate::widgets::window_scale_ruled(Some(1.0), r.layout.raster_rule, ours);
     let mut window = Window::new(framed(ours, None), SIZE)?;
     window.focus(ID);
     let at = field(&window).ok_or("no field")?;
@@ -423,7 +423,7 @@ fn arrow_ink(stated: bool) -> TestResult {
     let look = drop_down_look(&r)?;
     let column_width = look.column.ok_or("no arrow column")?;
     let ours = if stated {
-        crate::widgets::window_scale(Some(1.0), ours)
+        crate::widgets::window_scale_ruled(Some(1.0), r.layout.raster_rule, ours)
     } else {
         ours.into()
     };

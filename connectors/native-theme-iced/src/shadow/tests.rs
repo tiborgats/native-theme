@@ -71,8 +71,10 @@ fn the_painted_thumbs_pen_is_cut_on_each_axis() -> Result<(), String> {
     );
     let passes = crate::paint::tests::passes_laid(|| {
         let mut recorder = crate::paint::tests::Recorder::default();
-        crate::scale::with_scale(Some(1.0), || {
-            crate::paint::paint_part(&mut recorder, bounds, &look);
+        crate::scale::with_raster(r.layout.raster_rule, || {
+            crate::scale::with_scale(Some(1.0), || {
+                crate::paint::paint_part(&mut recorder, bounds, &look);
+            });
         });
     });
     let Some(qt @ Qt::Pen { path, width, .. }) = passes.iter().find_map(|pass| match pass.qt {
