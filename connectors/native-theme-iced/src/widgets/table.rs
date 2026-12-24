@@ -17,8 +17,8 @@ use iced_core::{
     Vector, keyboard, mouse, renderer, svg, text, touch, window,
 };
 use native_theme::{
-    Direction, ListKind, ListQuery, ListVariant, ListWidget, PartStated, PartStyle, ResolvedTheme,
-    RowEdge, TitleAlign, WidgetState,
+    Direction, IconStated, ListKind, ListQuery, ListVariant, ListWidget, PartStated, PartStyle,
+    ResolvedTheme, RowEdge, TitleAlign, WidgetState,
 };
 
 use super::drop_down::{Reveal, moved};
@@ -456,9 +456,9 @@ pub(crate) struct TableLook {
     /// Whether the grid is shown: `list.grid_shown`, else iced's own
     /// table's, shown.
     pub(crate) grid_shown: bool,
-    /// The grid's width: `separator.thickness` where the theme states
-    /// whether a grid is shown, else iced's own table's
-    /// ([`ICED_TABLE_SEPARATOR`]).
+    /// The grid's width: `list.grid_width` (kde-breeze 1, K818), else
+    /// `separator.thickness` where the theme states whether a grid is
+    /// shown, else iced's own table's ([`ICED_TABLE_SEPARATOR`]).
     pub(crate) grid_width: f32,
     /// `list.grid_color`.
     pub(crate) grid_color: Color,
@@ -490,7 +490,9 @@ pub(crate) struct TableLook {
     /// `list.header(NONE).min_size[1]`, where stated.
     pub(crate) min_header: Option<f32>,
     /// The width of the line between two titles, each section's in its own
-    /// state's colour ([`HeaderPaint::line`]): `separator.thickness`.
+    /// state's colour ([`HeaderPaint::line`]):
+    /// `list.header_separator(NONE).min_size[0]` (kde-breeze 1, K818), else
+    /// `separator.thickness`.
     pub(crate) section_line: f32,
     /// The headers' row beyond the last section: `list.header_rest`, the
     /// header's fill and stroke at rest where it states none.
@@ -541,7 +543,9 @@ pub(crate) struct TableLook {
 /// [`crate::Unmapped`] where the theme states the frame, a cell, a header
 /// or the frame's focus in a form iced cannot draw; at `marks.arrow` or
 /// `combo_box.chevron(NONE).size` where the theme states which way the
-/// sort arrow points and leaves its shape or its size unstated.
+/// sort arrow points and leaves its shape or its size unstated; at
+/// `list.grid_width` or `list.header_separator(NONE).min_size` where the
+/// width is not a length of 0 or more.
 pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> {
     let l = &r.list;
     let qt = matches!(
@@ -657,10 +661,20 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         None => None,
         Some(up) => {
             let shape = r.marks.arrow.as_ref().ok_or(Unmapped("marks.arrow"))?;
-            let chevron = r.combo_box.chevron(WidgetState::NONE);
+            // The sort arrow's own size and pen where stated (kde-breeze:
+            // 10 and 1.0, K817), else the drop-down arrow's.
+            let own = l.sort_arrow(q(WidgetState::NONE));
+            let (style, home) = if own.stated.contains(IconStated::SIZE) {
+                (own, "list.sort_arrow(NONE).size")
+            } else {
+                (
+                    r.combo_box.chevron(WidgetState::NONE),
+                    "combo_box.chevron(NONE).size",
+                )
+            };
             let write = |turn: Turn| {
-                Written::of(shape, &chevron, turn).map_err(|unwritten| match unwritten {
-                    Unwritten::Values => Unmapped("combo_box.chevron(NONE).size"),
+                Written::of(shape, &style, turn).map_err(|unwritten| match unwritten {
+                    Unwritten::Values => Unmapped(home),
                     Unwritten::Shape => Unmapped("marks"),
                 })
             };
@@ -690,10 +704,11 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         content: crate::padding_with(&row, 0.0, Padding::ZERO),
         min_height: row.min_size[1],
         grid_shown: l.grid_shown.unwrap_or(true),
-        grid_width: if l.grid_shown.is_some() {
-            r.separator.thickness
-        } else {
-            ICED_TABLE_SEPARATOR
+        grid_width: match (l.grid_width, l.grid_shown) {
+            (Some(width), _) if width.is_finite() && width >= 0.0 => width,
+            (Some(_), _) => return Err(Unmapped("list.grid_width")),
+            (None, Some(_)) => r.separator.thickness,
+            (None, None) => ICED_TABLE_SEPARATOR,
         },
         grid_color: crate::to_color(grid_color),
         line_after_last: l.grid_line_after_last_column.unwrap_or(false),
@@ -716,7 +731,11 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         },
         header_line: line_bottom,
         min_header: header.min_size[1],
-        section_line: r.separator.thickness,
+        section_line: match l.header_separator(q(WidgetState::NONE)).min_size[0] {
+            Some(width) if width.is_finite() && width >= 0.0 => width,
+            Some(_) => return Err(Unmapped("list.header_separator(NONE).min_size")),
+            None => r.separator.thickness,
+        },
         rest: Fitted::of(
             &header_rest(l, q(always)),
             if enabled {
@@ -962,13 +981,16 @@ where
 /// ([`Column::titled`]), in `list.header_label`'s colour, aligned by `list.header_align` (else at
 /// the leading padding) in the room inside its padding that ends
 /// `list.sort_arrow_gap` before a sorted column's arrow. That arrow is
-/// `marks.arrow` in `combo_box.chevron(NONE)`'s size and stroke, in
+/// `marks.arrow` in `list.sort_arrow(NONE)`'s size and stroke where it
+/// states a size (kde-breeze 10 and 1.0, K817), else in
+/// `combo_box.chevron(NONE)`'s, in
 /// `list.sort_arrow`'s colour where stated, else the title's, flush with
 /// the header's trailing padding and centred down it above its bottom line;
 /// up for an ascending sort where `list.ascending_arrow_up` is `Some(true)`,
 /// down where `Some(false)`, none where unstated. A line in
 /// `list.header_separator`'s fill in the header's own state, over its fill,
-/// `separator.thickness` wide, stands on each header's last column but the
+/// `list.header_separator(NONE).min_size[0]` wide where stated, else
+/// `separator.thickness`, stands on each header's last column but the
 /// last one's. A header is at least
 /// `list.header(NONE).min_size[1]` high where stated, else its title and
 /// padding. A click on a header, pressed and released on the same section,
@@ -985,8 +1007,9 @@ where
 /// `list.row(NONE).min_size[1]` high where stated, its grid line included.
 /// The grid, where `list.grid_shown` (else, as iced's own table, shown;
 /// [`Table::grid`] sets it), is each cell's last column and last row in
-/// `list.grid_color`, `separator.thickness` wide where the theme states
-/// whether it is shown, else iced's 1 px; the last column's cells have
+/// `list.grid_color`, `list.grid_width` wide where stated, else
+/// `separator.thickness` where the theme states whether it is shown, else
+/// iced's 1 px; the last column's cells have
 /// their far line where `list.grid_line_after_last_column` (kde-breeze,
 /// K256), else, as iced's own table, the lines stand between two columns
 /// alone. Every second row is striped where

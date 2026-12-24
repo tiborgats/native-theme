@@ -78,7 +78,7 @@ use crate::{Mapped, Unmapped, fill_of, padding_of, radius_of, stroke_color_of, s
 /// #     items: &'a [markdown::Item],
 /// # ) -> native_theme_iced::Mapped<iced::Element<'a, markdown::Uri>> {
 /// let viewer = RichText::new(resolved, Links)?;
-/// let settings = markdown::Settings::with_style(viewer.style(markdown::Style::from(theme)));
+/// let settings = viewer.settings(markdown::Settings::with_style(markdown::Style::from(theme)));
 /// Ok(markdown::view_with(items, settings, &viewer))
 /// # }
 /// ```
@@ -283,6 +283,25 @@ impl<V> RichText<V> {
             inline_code_padding: sides(code.padding, own.inline_code_padding),
             ..own
         }
+    }
+
+    /// `own` for a document this viewer shows: its style as [`Self::style`]
+    /// gives it, and the space between its blocks the theme's where it
+    /// states `rich_text.block_spacing`, at the document's text size by
+    /// `rich_text.layout`'s rule where stated (kde-breeze: one block margin,
+    /// floor(pixel size / 2), between paragraphs, headings, code blocks,
+    /// quotes and lists alike, K797 to K801, K834, K835); `own`'s where
+    /// unstated. iced reads the same number for what this viewer does not
+    /// lay itself: a bulleted list's indent where the theme states no
+    /// `list_indent`, and a numbered list's gap before its text where it
+    /// lays no numbers ([`Self::new`]'s lists); kde-breeze states all the
+    /// lists' parts, so there it moves the space between blocks alone.
+    #[must_use]
+    pub fn settings(&self, own: Settings) -> Settings {
+        self.list_settings(Settings {
+            style: self.style(own.style),
+            ..own
+        })
     }
 
     /// Whether the viewer lays a bulleted list itself: where the theme

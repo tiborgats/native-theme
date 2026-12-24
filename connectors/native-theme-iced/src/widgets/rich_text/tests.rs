@@ -210,6 +210,43 @@ fn list_row(window: &Window<'_>, nth: usize) -> Result<Rectangle, String> {
     Ok(child(child(Layout::new(&window.node), 0)?, nth)?.bounds())
 }
 
+/// `RichText::settings` spaces a document's blocks by the theme's block
+/// spacing at its text size (K797, K834, K835: two paragraphs, a heading
+/// and a paragraph, one block margin apart), its style as
+/// `RichText::style`'s; a theme that states none keeps iced's spacing.
+#[test]
+fn the_documents_blocks_stand_the_themes_spacing_apart() -> TestResult {
+    let r = kde();
+    let layout = r.rich_text.layout.ok_or("no rich text layout")?;
+    let viewer = RichText::new(&r, Plain)?;
+    for size in [r.typography.body.size_px, 20.0] {
+        let own = Settings::with_text_size(size, Style::from(&Theme::Light));
+        let settings = viewer.settings(own);
+        assert_eq!(settings.spacing.0, layout.block_spacing(size), "at {size}");
+        assert_eq!(
+            format!("{:?}", settings.style),
+            format!("{:?}", viewer.style(own.style))
+        );
+        for document in ["a\n\nb", "# a\n\nb"] {
+            let items: Vec<Item> = markdown::parse(document).collect();
+            let element: El<'_> = markdown::view_with(&items, settings, &viewer);
+            let window = Window::new(element, Size::new(WIDTH, 300.0))?;
+            let column = Layout::new(&window.node);
+            let (a, b) = (child(column, 0)?.bounds(), child(column, 1)?.bounds());
+            assert_eq!(
+                b.y - (a.y + a.height),
+                layout.block_spacing(size),
+                "{document:?} at {size}"
+            );
+        }
+    }
+    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert!(r.rich_text.block_spacing.is_none());
+    let own = Settings::with_text_size(14.0, Style::from(&Theme::Light));
+    assert_eq!(RichText::new(&r, Plain)?.settings(own).spacing, own.spacing);
+    Ok(())
+}
+
 /// kde-breeze's lists (kde-more.md K797 to K801): their items, and the
 /// blocks of an item, stand one block margin apart, half the font's pixel
 /// size rounded down, at the body's size `rich_text.block_spacing` and at

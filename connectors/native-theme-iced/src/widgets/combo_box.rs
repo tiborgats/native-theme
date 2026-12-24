@@ -106,7 +106,11 @@ where
             Some(column) => base.right(look.edit_inset.unwrap_or(base.right) + column),
             None => base,
         };
-        let field = TextField::new(r, "", value)?.in_theme_text(r, padding);
+        let field = TextField::new(r, "", value)?
+            .in_theme_text(r, padding)
+            .placeholder_color(crate::text_color_of(
+                &r.combo_box.placeholder(WidgetState::NONE),
+            ));
         // `combo_box.edit_height`, where stated, the whole field: the text's
         // line what the padding leaves of it.
         let field = match r.combo_box.edit_height {
@@ -141,7 +145,9 @@ where
         self
     }
 
-    /// The text shown while the field is empty.
+    /// The text shown while the field is empty, in
+    /// `combo_box.placeholder(NONE)`'s colour (kde-breeze #707d8a, K820),
+    /// else the text field's.
     #[must_use]
     pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
         self.placeholder = Some(placeholder.into());

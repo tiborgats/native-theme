@@ -132,6 +132,7 @@ pub(crate) struct DropDownLook {
     pub(crate) states: [[[FieldLook; 3]; 3]; 2],
     /// `DISABLED`.
     pub(crate) disabled: FieldLook,
+    /// `combo_box.placeholder(NONE).color` (kde-breeze #707d8a, K820), else
     /// `input.placeholder(NONE).color`, where stated.
     pub(crate) placeholder: Option<Color>,
     /// The focus ring at `FOCUSED` and at `FOCUS_VISIBLE`.
@@ -467,7 +468,8 @@ pub(crate) fn drop_down_look(r: &ResolvedTheme) -> Mapped<DropDownLook> {
             by_pointer(WidgetState::OPEN)?,
         ],
         disabled: field_state(WidgetState::DISABLED)?,
-        placeholder: text_color_of(&r.input.placeholder(WidgetState::NONE)),
+        placeholder: text_color_of(&r.combo_box.placeholder(WidgetState::NONE))
+            .or_else(|| text_color_of(&r.input.placeholder(WidgetState::NONE))),
         rings: field_rings(r, |state| c.field(state), RingHomes::COMBO_BOX)?,
         padding: padding_inside(&field, iced_widget::button::DEFAULT_PADDING),
         margin: Padding::ZERO,
@@ -2044,7 +2046,8 @@ where
     }
 
     /// The text shown while nothing is chosen, in
-    /// `input.placeholder(NONE)`'s colour.
+    /// `combo_box.placeholder(NONE)`'s colour (kde-breeze #707d8a, K820),
+    /// else `input.placeholder(NONE)`'s.
     #[must_use]
     pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
         self.placeholder = placeholder.into();

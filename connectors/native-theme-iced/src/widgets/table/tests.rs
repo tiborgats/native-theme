@@ -195,6 +195,42 @@ fn q(flags: WidgetState) -> ListQuery {
     table_query(flags, false)
 }
 
+/// The grid's and the header's lines are `list.grid_width` and
+/// `list.header_separator(NONE).min_size[0]` wide, and the sort arrow
+/// `list.sort_arrow`'s size and pen (kde-breeze 1, 1, 10 and 1.0, K817,
+/// K818); a patch of 3, 2, 14 and 2 moves each, and a negative width is
+/// unmapped.
+#[test]
+fn the_tables_lines_and_sort_arrow_are_the_lists() -> TestResult {
+    let r = kde();
+    let look = table_look(&r, true)?;
+    assert_eq!((look.grid_width, look.section_line), (1.0, 1.0));
+    let arrows = look.arrows.ok_or("no sort arrows")?;
+    assert_eq!(arrows.ascending.size, 10.0);
+    let rule = ListRule::new()
+        .header_separator(native_theme::PartPatch::new().min_size([Some(2.0), None]))
+        .sort_arrow(
+            native_theme::IconPatch::new()
+                .size(14.0)
+                .stroke_width(Some(2.0)),
+        );
+    let mut patched = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(native_theme::ThemePatch::new().list(rule))
+        .resolve(&ThemeContext::light());
+    patched.list.grid_width = Some(3.0);
+    let look = table_look(&patched, true)?;
+    assert_eq!((look.grid_width, look.section_line), (3.0, 2.0));
+    let arrows = look.arrows.ok_or("no sort arrows")?;
+    assert_eq!(arrows.ascending.size, 14.0);
+    let mut bad = patched;
+    bad.list.grid_width = Some(-1.0);
+    assert!(matches!(
+        table_look(&bad, true),
+        Err(Unmapped("list.grid_width"))
+    ));
+    Ok(())
+}
+
 /// kde-breeze's table (K152, K75, D42): the header and the cells start 2
 /// inside the frame's edge; each row 30 high, its last pixel row and each
 /// cell's last column the grid in `list.grid_color`; the columns end
@@ -618,14 +654,14 @@ fn a_selected_row_is_square_and_covers_its_cells() -> TestResult {
     Ok(())
 }
 
-/// The sort arrow is `marks.arrow` at the chevron's size and stroke, up
-/// for an ascending sort under kde-breeze (K47), down for a descending one,
-/// none where the theme does not state its way.
+/// The sort arrow is `marks.arrow` at `list.sort_arrow`'s size and stroke
+/// (K817), up for an ascending sort under kde-breeze (K47), down for a
+/// descending one, none where the theme does not state its way.
 #[test]
 fn the_sort_arrow_points_up_for_ascending() -> TestResult {
     let r = kde();
     let shape = r.marks.arrow.as_ref().ok_or("no arrow")?;
-    let chevron = r.combo_box.chevron(WidgetState::NONE);
+    let chevron = r.list.sort_arrow(table_query(WidgetState::NONE, false));
     let look = table_look(&r, true)?;
     let arrows = look.arrows.ok_or("no arrows")?;
     let written = |turn| Written::of(shape, &chevron, turn).map_err(|_| "unwritten");

@@ -2150,8 +2150,8 @@ fn title_style(
 ///
 /// [`crate::Unmapped`] where the theme states a part of the menus or the
 /// titles in a form the painter cannot draw, a `menu_bar.item_gap` that is
-/// not a length of 0 or more, or a `menu_bar.menu_offset` `iced_aw` cannot
-/// lay ([`title_menu_drop`]).
+/// not a length of 0 or more, or a `menu_bar.menu_offset` with a shift
+/// along the bar, which `iced_aw` cannot lay.
 pub fn bar<'a, Message, Renderer>(
     r: &ResolvedTheme,
     menus: Vec<Titled<'a, Message, Renderer>>,

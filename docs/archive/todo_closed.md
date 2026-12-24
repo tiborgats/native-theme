@@ -7416,8 +7416,74 @@ Core round 58 reworded four iced entries that the iced lane had built or was bui
       Down acting as Page Down, no page key reaching the window (the FlatList and List faces). The crate work is
       the entry `[error 0.8.3] (KDE K791) iced, the side bar's page keys`.
 
+### Closed items from iced: probe Q35's and Q36's readings (iced round 48)
+
+- [x] [error 0.8.3] (KDE K790) iced's `List` keeps Left and Right with a row current, where KDE's list passes them
+      on: probe Q35 (kde-more.md K790, core round 60) reads Left and Right, with Control or not, in a `QListWidget`
+      and a `QListView` with a row current changing nothing and reaching the window, light and dark, both
+      directions, a table moving its current cell's column first. `widgets::List` keeps them and changes nothing
+      (`Panel::update`, K468's reading of the focus kept). Pass them on under `list.interaction` `QtItemView`,
+      with no row current as K293 and K349 read it. Crate: iced; size S; checked: limits.md's `side_key` row, the
+      test `from_no_current_row_left_and_right_choose_the_first`; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, built (iced round 48):* a list with a row current passes Left and Right on, with Control
+      or not, changing nothing (`Panel::update` no longer captures them); with no row current they choose the
+      first row as before (K293, K349). The doc of `widgets::List`, of `side_key` and the README say so; the test
+      `from_no_current_row_left_and_right_choose_the_first` holds what stays.
+- [x] [error 0.8.3] (KDE K791) iced's `SideBar` takes Ctrl+Page Up and Ctrl+Page Down as nothing, where KDE's page
+      list takes them as Page Up and Page Down: probe Q35 (kde-more.md K791, core round 60) reads Page Down and Page
+      Up moving the current row by the rows wholly shown less one, the page following, Ctrl+Page Down acting as
+      Page Down, and no page key reaching the window (the FlatList and List faces); `key_target` moves the page
+      keys alone, Control changing nothing (K469). Crate: iced; size S; checked: limits.md's `key_target` row,
+      the test `page_keys_move_by_the_whole_rows_shown_less_one`; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, held already (iced round 48):* `widgets::SideBar` takes Ctrl+Page Up and Ctrl+Page Down as
+      Page Up and Page Down and captures every page key: `view_key` hands Control with the key and `key_target`
+      reads it for a table's Home and End alone, and `page_keys_move_by_the_whole_rows_shown_less_one` runs both
+      with Control and without ("Control changes nothing" there is K791's "Ctrl+Page Down acting as Page Down").
+      The entry read the doc's wording as a key taken as nothing.
+- [x] [error 0.8.3] (KDE K797) The space between a rich-text document's blocks outside a list is not the theme's in
+      iced: kde-breeze states `rich_text.block_spacing` (one block margin, floor(pixel size / 2), K797 to K801), which
+      `widgets::RichText` lays inside the lists it lays alone; the space between the document's other blocks
+      (paragraphs, headings, quotes, code blocks) is the application's `markdown::Settings::spacing`, and the iced
+      showcase passes iced's own (`Settings::with_text_size`). iced reuses that one number as a list's padding where
+      `list_indent` is unstated and as the gap before a number's item text, so a `RichText` method that gives the
+      document's settings the block spacing moves those too: say which of them follow it. Crate: iced; size S;
+      checked: core round 60's `RichTextWidget::block_spacing` doc, the test
+      `list_items_stand_one_block_margin_apart`; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, built (iced round 48):* `widgets::RichText::settings` gives a document's `markdown::Settings`
+      the theme's block spacing (`rich_text.layout`'s rule at the document's text size, else
+      `rich_text.block_spacing`; the application's own where unstated) with `RichText::style`'s style, so every
+      block stands one block margin apart, a heading's and a code block's too (K834, K835); the iced showcase
+      passes its settings through it. Of iced's reuses of the number the doc names the two the viewer does not
+      lay itself (a bulleted list's indent with no `list_indent`, a numbered list's gap where it lays no numbers);
+      kde-breeze states every list part, so there only the space between blocks moves. Test
+      `the_documents_blocks_stand_the_themes_spacing_apart`.
+
 ### Closed items from iced: values without a source (iced round 48)
 
+- [x] [error 0.8.3] (KDE K809) The iced connector borrows values probe Q37 states (core round 62): the bar title's
+      corners from `menu_bar.item(state).corners` and its text from `menu_bar.item_label(state)`, now stated at rest
+      (#232629 / #fcfcfc, K809; hovered and open K171, disabled K222), not the menu's row's (the iced sweep's K1); the
+      bar's padding, the titles' gap and the menu's place from `menu_bar.bar(NONE).padding`, `menu_bar.item_gap` and
+      `menu_bar.menu_offset` (K809, K810); the label-to-shortcut gap from `menu.shortcut_gap` (K2; K816: 4); the sort
+      arrow from `list.sort_arrow`'s size and pen (K3; K817); the grid and section lines from `list.grid_width` and
+      `list.header_separator(NONE).min_size[0]` (K4; K818); the title-to-close gap from `dialog.title_close_gap` (K5;
+      K833); a drop-down's placeholder from `combo_box.placeholder` (K7; K820); the date picker's panel from
+      `calendar.popup` where stated, iced_aw's own otherwise (K9). Crate: iced; size M; checked: the iced sweep's
+      findings K1 to K5, K7, K9; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, built (iced round 48):* the titles take `menu_bar.item_label` at rest (the existing read,
+      now stated) and `menu_bar.item`'s corners; `widgets::menu::bar` pads the bar by `menu_bar.bar(NONE).padding`,
+      stands the titles `menu_bar.item_gap` apart and lowers a title's menu by `menu_bar.menu_offset`'s second
+      number, an offset along the bar `Unmapped` (`iced_aw` stands the menu at the title's edge); a row's
+      shortcut `menu.shortcut_gap` from its label; a table's sort arrow at `list.sort_arrow`'s size and pen, its
+      grid `list.grid_width` and its section lines `list.header_separator(NONE).min_size[0]` wide; a dialog's
+      title `dialog.title_close_gap` before the close button; a drop-down's and an editable combo box's
+      placeholder in `combo_box.placeholder`; the date picker's panel `calendar.popup` where it states a fill, a
+      line or corners. Each where `None`, the connector's earlier value; for the date picker the menu's panel, not
+      `iced_aw`'s own as this entry asks: the `[error 0.8.3] (KDE K241)` entry. Tests
+      `tab_stops_at_no_title`, `the_bars_padding_gap_and_menu_place_are_the_themes`,
+      `the_shortcut_stands_the_themes_gap_from_its_label`, `the_tables_lines_and_sort_arrow_are_the_lists`,
+      `dialog_header_keeps_the_gap_and_whole_pixels`, `the_placeholder_is_the_combo_boxs`,
+      `the_fields_placeholder_is_the_combo_boxs`, `date_picker_panel_is_the_calendars_popup_where_stated`.
 - [x] [error 0.8.4] (sweep O5) A menu panel with no stroke, corners or shadow of its own takes the popover's
       (`popover.panel`): `mapping/styles/aw.rs` `menu_source`, `mapping/styles.rs` `menu_source` and
       `widgets::menu`'s shadow; every preset but kde-breeze. The sweep reads it as borrowed; the code cites the

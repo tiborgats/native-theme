@@ -1384,9 +1384,9 @@ fn from_no_current_row_a_key_chooses_the_first() -> TestResult {
 /// K293 (M20): given the focus by a press under its rows, a list with no
 /// current row takes Left and Right, with Control and without (K349), as
 /// the other keys: each makes the first row current and
-/// chooses it; with a row current the list keeps them, with Control and
-/// without, and nothing changes: the row, its choice, the focus and the
-/// scroll (probe Q1, K468: 64 of 64 steps).
+/// chooses it; with a row current the list passes them on, with Control
+/// and without, and nothing changes: the row, its choice, the focus and the
+/// scroll (probe Q1, K468: 64 of 64 steps; probe Q35, K790).
 #[test]
 fn from_no_current_row_left_and_right_choose_the_first() -> TestResult {
     let r = kde_dark(Direction::Ltr);
@@ -1401,7 +1401,10 @@ fn from_no_current_row_left_and_right_choose_the_first() -> TestResult {
         for (key, what) in [(plain.clone(), "plain"), (control_key(named), "Control")] {
             let (mut window, chosen) = rows_of(&r, 3, Some(1), Length::Fill)?;
             window.focus(ID);
-            assert!(send(&mut window, key, away), "{named:?}, {what}: kept");
+            assert!(
+                !send(&mut window, key, away),
+                "{named:?}, {what}: passed on"
+            );
             assert!(chosen.borrow().is_empty(), "{named:?}, {what}: chosen");
             assert_eq!(window.focused(), Some(widget::Id::new(ID)), "{what}");
             assert_eq!(scrolled_y(&window)?, 0.0, "{named:?}, {what}: scrolled");

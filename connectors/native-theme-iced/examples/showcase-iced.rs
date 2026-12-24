@@ -22317,10 +22317,12 @@ fn markdown_info(state: &State) -> String {
         &[
             (
                 "block spacing",
-                "outside a list widgets::RichText lays, the document's \
-                 spacing, Settings::spacing, the showcase's iced's own \
-                 (Settings::with_text_size sets it from the base size), not \
-                 rich_text.block_spacing; it is not layout.widget_gap. iced \
+                "between every block, the document's spacing, \
+                 Settings::spacing as widgets::RichText::settings gives it: \
+                 rich_text.layout's block spacing at the text size where \
+                 rich_text.block_spacing is stated (else block_spacing), \
+                 else iced's own (Settings::with_text_size sets it from the \
+                 base size); it is not layout.widget_gap. iced \
                  reuses the one number as the gap between blocks and inside \
                  its own lists, and as a list's horizontal indent where \
                  rich_text.list_indent is unstated (markdown.rs:1230, \
@@ -22496,10 +22498,7 @@ fn view_graphics(state: &State) -> Element<'_, Message> {
                     let document = match &viewer {
                         Ok(viewer) => markdown::view_with(
                             state.markdown_content.items(),
-                            markdown::Settings {
-                                style: viewer.style(md_settings.style),
-                                ..md_settings
-                            },
+                            viewer.settings(md_settings),
                             viewer,
                         ),
                         Err(unmapped) => text(format!("The Markdown is not drawn: {unmapped}"))

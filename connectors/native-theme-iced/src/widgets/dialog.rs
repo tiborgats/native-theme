@@ -92,9 +92,13 @@ struct Paddings {
     /// buttons' boxes 8 above the outer bottom and 8 in from the outer
     /// right edge).
     ends: Option<(Padding, Padding)>,
-    /// The room between two of the three where one padding goes round all,
-    /// and between the title and the close button.
+    /// The room between two of the three where one padding goes round all:
+    /// `layout.widget_gap`.
     gap: f32,
+    /// The room between the title and the close button:
+    /// `dialog.title_close_gap` (kde-breeze 4, K255, K833), else
+    /// `layout.widget_gap`.
+    title_close: f32,
 }
 
 impl Paddings {
@@ -122,6 +126,10 @@ impl Paddings {
                 .zip(d.footer_padding.as_ref())
                 .map(|(header, footer)| (inside(header), inside(footer))),
             gap: r.layout.widget_gap.unwrap_or_default(),
+            title_close: d
+                .title_close_gap
+                .or(r.layout.widget_gap)
+                .unwrap_or_default(),
         }
     }
 
@@ -615,9 +623,10 @@ fn mirrored(node: &layout::Node) -> layout::Node {
 }
 
 /// The room between a dialog's title and its close button:
-/// `layout.widget_gap`, as the [`Dialog`] keeps it.
+/// `dialog.title_close_gap`, else `layout.widget_gap`, as the [`Dialog`]
+/// keeps it.
 pub(super) fn title_gap(r: &ResolvedTheme) -> f32 {
-    Paddings::of(r).gap
+    Paddings::of(r).title_close
 }
 
 /// How far in a panel stands where its room is `spare` larger than it, one
@@ -747,7 +756,7 @@ where
         let close = close.as_widget_mut().layout(close_tree, renderer, &whole);
         let mut beside = close.size().width;
         if self.has_title && self.has_close {
-            beside += look.paddings.gap;
+            beside += look.paddings.title_close;
         }
         // The two ends whole pixels high, so that the lines at them are
         // drawn on whole ones.

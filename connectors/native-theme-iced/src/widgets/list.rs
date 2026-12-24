@@ -295,7 +295,7 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
 /// on the current row chooses nothing (Up on the first row Tab made
 /// current); with no row current each of them chooses the first, and so do
 /// Left and Right, with Control and without, which a list with a row
-/// current keeps and does nothing with (K293, K349; probe Q1, K468). Space
+/// current passes on, changing nothing (K293, K349; probe Q35, K790). Space
 /// chooses the current row; with none current it is left to what is round
 /// the list (K271). Control with Space chooses the current row, and on the
 /// chosen row sends [`List::on_deselect`]'s message, the row staying

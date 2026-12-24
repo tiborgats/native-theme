@@ -2493,16 +2493,6 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       is stated); no wrapping where `segmented_control.wraps` is false (8; K829); the switch thumb's place from
       `switch.thumb_inset` (12; K830: flush). egui's own where a datum is `None`. Crate: egui-widgets; size M;
       checked: the egui-widgets sweep's findings 1, 2, 4, 6 to 8 and 12; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K809) The iced connector borrows values probe Q37 states (core round 62): the bar title's
-      corners from `menu_bar.item(state).corners` and its text from `menu_bar.item_label(state)`, now stated at rest
-      (#232629 / #fcfcfc, K809; hovered and open K171, disabled K222), not the menu's row's (the iced sweep's K1); the
-      bar's padding, the titles' gap and the menu's place from `menu_bar.bar(NONE).padding`, `menu_bar.item_gap` and
-      `menu_bar.menu_offset` (K809, K810); the label-to-shortcut gap from `menu.shortcut_gap` (K2; K816: 4); the sort
-      arrow from `list.sort_arrow`'s size and pen (K3; K817); the grid and section lines from `list.grid_width` and
-      `list.header_separator(NONE).min_size[0]` (K4; K818); the title-to-close gap from `dialog.title_close_gap` (K5;
-      K833); a drop-down's placeholder from `combo_box.placeholder` (K7; K820); the date picker's panel from
-      `calendar.popup` where stated, iced_aw's own otherwise (K9). Crate: iced; size M; checked: the iced sweep's
-      findings K1 to K5, K7, K9; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K811) The showcases borrow values probe Q37 states (core round 62): the menu bar strip's side
       padding is `layout.container_margin` or `MENU_BAR_PADDING` 8 in all three, where `menu_bar.bar(NONE)`'s padding
       is the datum (the showcases sweep's 1; K809: 0); iced's menu bar row takes `toolbar.bar`'s fill, not
@@ -2535,6 +2525,15 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       popup's heights) are the nearest rows, so kde-breeze states none. Crate: native-theme; size S; checked: K241,
       K730, `CalendarWidget::popup`. Run: a probe that opens a `KDateComboBox`'s popup (the binding to be checked) and
       grabs it, light and dark, at 1 and 2; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K241) iced's date picker stands on the menu's panel where `calendar.popup` states none
+      (`styles::aw::date_picker`, the iced sweep's K9): iced round 48 reads `calendar.popup` where it states a fill, a
+      line or corners and otherwise keeps `menu.panel(NONE)`'s (else `popover.panel`'s), not `iced_aw`'s own as the
+      round-62 entry for iced asked: `iced_aw`'s own panel also moves the days' rest fill
+      (`date_picker_days_as_list_rows`), `widgets::date_picker`'s mirrored panel
+      (`a_shown_date_picker_stands_on_the_menu_s_panel`) and the showcase's contract homes, a larger change than the
+      K241 measure that settles kde-breeze's popup. Once the measure states it, kde-breeze's picker reads it; the
+      menu's fallback then stands for the presets that state none (0.8.4). Crate: iced; size S; checked: the iced
+      sweep's K9, `CalendarWidget::popup`; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (KDE K132) presets/kde.rs, `combo_box.item`: whether a combo box's popup rows take an item
       view's row look (`list.row`, `list.highlight`) where `combo_box.item` states nothing, which iced's drop-down
       merges (the iced sweep's K8); K132 measured the rows' height, text and highlight, not that they are a view's
@@ -6413,19 +6412,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       does; at 200 and 1000 ms the wait runs as at 400, counted from the press; a key ends it as it goes down, held
       past the end or not, and a Shift held from before the press does not. Crate work: iced's `SideBar` waits as
       its `List` already (iced round 24 on); the README's lines stand.
-- [ ] [error 0.8.3] (KDE K790) iced's `List` keeps Left and Right with a row current, where KDE's list passes them
-      on: probe Q35 (kde-more.md K790, core round 60) reads Left and Right, with Control or not, in a `QListWidget`
-      and a `QListView` with a row current changing nothing and reaching the window, light and dark, both
-      directions, a table moving its current cell's column first. `widgets::List` keeps them and changes nothing
-      (`Panel::update`, K468's reading of the focus kept). Pass them on under `list.interaction` `QtItemView`,
-      with no row current as K293 and K349 read it. Crate: iced; size S; checked: limits.md's `side_key` row, the
-      test `from_no_current_row_left_and_right_choose_the_first`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K791) iced's `SideBar` takes Ctrl+Page Up and Ctrl+Page Down as nothing, where KDE's page
-      list takes them as Page Up and Page Down: probe Q35 (kde-more.md K791, core round 60) reads Page Down and Page
-      Up moving the current row by the rows wholly shown less one, the page following, Ctrl+Page Down acting as
-      Page Down, and no page key reaching the window (the FlatList and List faces); `key_target` moves the page
-      keys alone, Control changing nothing (K469). Crate: iced; size S; checked: limits.md's `key_target` row,
-      the test `page_keys_move_by_the_whole_rows_shown_less_one`; release in the sorting: 0.8.3.
 
 ### Showcase exceptions: the parity groups
 
@@ -7041,15 +7027,6 @@ entries below need a datum, a measurement or a ruling.
       `rich_text_s_markers_follow_q35_s_rules`. Run: a later probe: K841's items with each text's advance in 1/64 px
       beside the disc's first device column, at the fonts K793 read, to fit the column's rule; release in the sorting:
       0.8.3.
-- [ ] [error 0.8.3] (KDE K797) The space between a rich-text document's blocks outside a list is not the theme's in
-      iced: kde-breeze states `rich_text.block_spacing` (one block margin, floor(pixel size / 2), K797 to K801), which
-      `widgets::RichText` lays inside the lists it lays alone; the space between the document's other blocks
-      (paragraphs, headings, quotes, code blocks) is the application's `markdown::Settings::spacing`, and the iced
-      showcase passes iced's own (`Settings::with_text_size`). iced reuses that one number as a list's padding where
-      `list_indent` is unstated and as the gap before a number's item text, so a `RichText` method that gives the
-      document's settings the block spacing moves those too: say which of them follow it. Crate: iced; size S;
-      checked: core round 60's `RichTextWidget::block_spacing` doc, the test
-      `list_items_stand_one_block_margin_apart`; release in the sorting: 0.8.3.
 - [ ] [error 0.8.4] (backlog 5481) The other desktops' rich text: `adwaita`, `windows-11`, `macos-monterey` and
       `macos-tahoe` leave `rich_text` unstated. Left: how GTK 4's text view (or libadwaita's Markdown use), WinUI's
       `RichTextBlock` and AppKit's `NSTextView` draw inline code, list markers and block quotes, measured or from

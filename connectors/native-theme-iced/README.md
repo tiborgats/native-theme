@@ -222,8 +222,12 @@ let controls: Column<'_, Message> = column![
   margin, half the pixel size rounded down, K797 to K801); where the theme
   states no such space the list is the inner viewer's, unchanged. Every
   other part the theme leaves unstated, and every other item, is the inner
-  viewer's; the space between the document's other blocks is the
-  application's `markdown::Settings::spacing`.
+  viewer's. Its `settings` gives the application's `markdown::Settings`
+  that style and, where the theme states `rich_text.block_spacing`, the
+  same space between every block of the document, headings and code
+  blocks too (K834, K835); iced also reads that number as a bulleted
+  list's indent where `list_indent` is unstated and as a numbered list's
+  gap where the viewer lays no numbers.
 - `switch` / `switch_over` — renders exact non-2:1 switch tracks (e.g.
   Material 3 52×32, Adwaita 46×26) and overhanging thumbs (KDE Breeze); a
   size the theme leaves unstated is iced's own `Toggler`'s. It takes the
@@ -352,11 +356,16 @@ let controls: Column<'_, Message> = column![
   button in `menu.check_column` (the mark alone where `menu.check_style`
   says so), its text at `menu.label_inset` in a menu with no icon, the
   arrow centred in `menu.arrow_column`; every row is as wide as the
-  widest, the panel's padding and line round them, and the first entry
+  widest, the panel's padding and line round them, a shortcut
+  `menu.shortcut_gap` from its label at least (kde-breeze 4, K816; else
+  `layout.widget_gap`), and the first entry
   drawn paints the panel, its fill, line and shadow (`iced_aw` paints none
   under `style`). `bar` draws its titles in `menu_bar.item` and
   `item_label`, the open one as such while the pointer is away, none a Tab
-  stop, and waits `timings.menu_hover_open_ms` before it opens a submenu
+  stop, the bar padded by `menu_bar.bar(NONE).padding`, its titles
+  `menu_bar.item_gap` apart and a title's menu `menu_bar.menu_offset`'s
+  second number below its foot, each where stated (kde-breeze: 0, K809,
+  K810), and waits `timings.menu_hover_open_ms` before it opens a submenu
   under the pointer and `timings.menu_hover_close_ms` before it closes one
   the pointer left, wherever it is by then. A menu has one highlighted row:
   the one under the pointer, drawn pressed while the button is down, else
@@ -472,7 +481,9 @@ let controls: Column<'_, Message> = column![
   rules give it), the selected tab's top corners, its indicator line, cut
   from the same outline, and its outward corners, the tabs `tab.item_gap`
   apart and at least
-  `tab.tab(NONE).min_size`. It is one Tab stop; a press chooses a tab
+  `tab.tab(NONE).min_size`, inside the bar's line and padding, the line
+  open under the selected tab (kde-breeze: the line under the tabs, the
+  first tab 1 in, K813, K814). It is one Tab stop; a press chooses a tab
   without taking the focus, and Left and Right move the selection (swapped
   from right to left), as Qt's `QTabBar`. A focused bar shows `tab.tab`'s
   focus indicator on its selected tab: an underline under the label
@@ -566,8 +577,8 @@ let controls: Column<'_, Message> = column![
   `ContextMenu` keeps the
   right press from the view it wraps, which then chooses no row. With no
   row current a list's Left and Right choose the first row as Up and Down
-  do (K293, K349); with a row current the list keeps them and does
-  nothing, with Control too (K468). With
+  do (K293, K349); with a row current the list passes them on, changing
+  nothing, with Control too (K790). With
   `ListRow::key` (a table's `Table::row_keys`) the current row moves with
   its row where rows are added or removed before it, stays where they are
   added or removed after it, and where its own row is removed the first
@@ -637,10 +648,13 @@ let controls: Column<'_, Message> = column![
   `Column::titled` column's title in `list.header_label`'s font of that
   state (kde-breeze: bold over a selected cell) without its column moving,
   the line between two titles in `list.header_separator`, the title aligned by
-  `list.header_align` and the sort arrow `marks.arrow` at the chevron's size
-  and stroke, turned by `list.ascending_arrow_up` (none where unstated);
+  `list.header_align` and the sort arrow `marks.arrow` at `list.sort_arrow`'s
+  size and stroke (kde-breeze 10 and 1.0, K817; else the chevron's), turned by `list.ascending_arrow_up` (none where unstated);
   the cells highlighted one by one, square, the grid in `list.grid_color`
-  where `list.grid_shown` (iced's own 1 px grid where unstated), its line
+  where `list.grid_shown` (iced's own 1 px grid where unstated),
+  `list.grid_width` wide and a header's section line
+  `list.header_separator(NONE).min_size[0]` where stated (kde-breeze 1 and
+  1, K818), its line
   at the last column's far edge where `list.grid_line_after_last_column`
   (else between two columns alone, as iced's own table), the stripes
   where `list.alternate_rows`; `grid` and `stripes` set both. The headers
@@ -881,7 +895,8 @@ let controls: Column<'_, Message> = column![
   `Math.round((room − size) / 2)` each way, a whole pixel with the half
   rounded up, where iced's centring leaves it on the half, else at the
   exact half; the title at the header's leading end
-  and the close button at its trailing one, `layout.widget_gap` apart at
+  and the close button at its trailing one, `dialog.title_close_gap`
+  (kde-breeze 4, K833; else `layout.widget_gap`) apart at
   least, from right to left where the theme's direction is, the header as
   high as the higher of the two rounded up to a whole pixel, each centred
   down it in whole pixels, the title with the odd pixel above it, the

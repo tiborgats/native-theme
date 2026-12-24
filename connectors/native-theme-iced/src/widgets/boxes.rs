@@ -271,7 +271,8 @@ where
 
 /// A dialog's header row across its width: `title` at its leading end and
 /// `close` (a [`close_button`]) at its trailing one, from right to left
-/// where `r`'s direction is, the title's room ending `layout.widget_gap`
+/// where `r`'s direction is, the title's room ending
+/// `dialog.title_close_gap` (kde-breeze 4, K833), else `layout.widget_gap`,
 /// before the button, as [`super::Dialog`] keeps them apart; as high as the
 /// higher of the two, each centred down it. Where the theme states
 /// Kirigami's title placement (`dialog.title_placement`, `RoundedHalfUp`)

@@ -493,6 +493,26 @@ where
         self
     }
 
+    /// The placeholder's colour the field's style gives at rest.
+    #[cfg(test)]
+    pub(crate) fn placeholder_ink(&self) -> iced_core::Color {
+        (self.style)(&Theme::Light, Status::Active).placeholder
+    }
+
+    /// This field with its placeholder in `color` in every state, where
+    /// set, in place of `input.placeholder`'s.
+    pub(crate) fn placeholder_color(mut self, color: Option<iced_core::Color>) -> Self {
+        if let Some(color) = color {
+            let style = Rc::clone(&self.style);
+            self.style = Rc::new(move |theme, status| text_input::Style {
+                placeholder: color,
+                ..style(theme, status)
+            });
+            self.remake();
+        }
+        self
+    }
+
     /// This field with its text padded by `padding`, in the size the theme
     /// `r` states for a field's text and on a line as high as the theme
     /// states it, or as `input.field`'s least height leaves; the renderer's

@@ -52,6 +52,25 @@ fn is_open(window: &Window<'_>) -> bool {
     state(window).is_some_and(|s| s.list.open)
 }
 
+/// An editable box's placeholder is `combo_box.placeholder`'s colour
+/// (kde-breeze #707d8a, K820), else the text field's.
+#[test]
+fn the_fields_placeholder_is_the_combo_boxs() -> TestResult {
+    let (typed, picked) = (Picked::default(), Picked::default());
+    let r = kde();
+    let field = combo_box(&r, &[], "", &typed, &picked)?.field;
+    let want = crate::to_color(native_theme::Color::from_srgb8(0x70, 0x7d, 0x8a, 0xff));
+    assert_eq!(field.placeholder_ink(), want);
+    let mut unstated = r.clone();
+    unstated.combo_box = native_theme::Theme::preset(Preset::Adwaita)
+        .resolve(&ThemeContext::light())
+        .combo_box;
+    let own = TextField::<(), iced::Renderer>::new(&unstated, "", "")?.placeholder_ink();
+    let field = combo_box(&unstated, &[], "", &typed, &picked)?.field;
+    assert_eq!(field.placeholder_ink(), own);
+    Ok(())
+}
+
 /// Typing sends `on_input` and opens the list; Home, End and letters stay
 /// the field's; Down moves the current row; Escape closes the list and
 /// leaves the field focused; F4 opens it, and Enter takes its row, sends

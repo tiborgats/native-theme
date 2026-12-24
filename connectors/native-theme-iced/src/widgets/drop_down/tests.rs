@@ -330,6 +330,31 @@ pub(crate) fn held_key(
     })
 }
 
+/// A drop-down's placeholder is `combo_box.placeholder`'s colour
+/// (kde-breeze #707d8a light, #a1a9b1 dark, K820), else
+/// `input.placeholder`'s (an editable box's field: the combo box's tests).
+#[test]
+fn the_placeholder_is_the_combo_boxs() -> TestResult {
+    for (context, hex) in [
+        (ThemeContext::light(), (0x70, 0x7d, 0x8a)),
+        (ThemeContext::dark(), (0xa1, 0xa9, 0xb1)),
+    ] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&context);
+        let want = crate::to_color(native_theme::Color::from_srgb8(hex.0, hex.1, hex.2, 0xff));
+        assert_eq!(drop_down_look(&r)?.placeholder, Some(want));
+    }
+    let mut r = kde();
+    r.combo_box = native_theme::Theme::preset(Preset::Adwaita)
+        .resolve(&ThemeContext::light())
+        .combo_box;
+    assert!(crate::text_color_of(&r.combo_box.placeholder(WidgetState::NONE)).is_none());
+    assert_eq!(
+        drop_down_look(&r)?.placeholder,
+        crate::text_color_of(&r.input.placeholder(WidgetState::NONE))
+    );
+    Ok(())
+}
+
 /// K197: a closed combo box's line changes in one frame each way, as
 /// Breeze's (`combo_box.field` states no fades and a transition of 0 ms).
 #[test]

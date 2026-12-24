@@ -4123,7 +4123,26 @@ fn every_function_with_the_parts_unstated() -> TestResult {
     Ok(())
 }
 
-/// The date picker's days are a list's rows on the menu's panel: the days in
+/// A `calendar.popup` that states a fill is the date picker's panel, in
+/// place of the menu's (kde-breeze states none: a measure entry, K241).
+#[cfg(feature = "iced_aw")]
+#[test]
+fn date_picker_panel_is_the_calendars_popup_where_stated() -> TestResult {
+    use iced_aw::style::Status;
+    let mut r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    assert!(r.calendar.popup.stated.is_empty());
+    let fill = native_theme::Color::rgb(0.25, 0.5, 0.75);
+    r.calendar.popup.fill = native_theme::Paint::Solid(fill);
+    r.calendar.popup.stated = PartStated::FILL;
+    let theme = to_theme(&r)?;
+    let style = super::aw::date_picker(&r)?;
+    let s = style(&theme, Status::Active);
+    assert_eq!(background_color(Some(s.background)), Some(to_color(fill)));
+    Ok(())
+}
+
+/// The date picker's days are a list's rows on the menu's panel where
+/// `calendar.popup` states none (kde-breeze, K241): the days in
 /// its label's colour, those of other months in the disabled one's
 /// (#aaabac in light, #606263 in dark, K187), the chosen and the hovered
 /// day on its highlights; the focus keeps `iced_aw`'s own line.

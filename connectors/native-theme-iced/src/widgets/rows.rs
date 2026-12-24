@@ -1470,8 +1470,8 @@ pub(crate) fn view_key(event: &Event) -> Option<(keyboard::key::Named, bool)> {
 
 /// The press of Left or Right in `event`, repeats too, and whether Control
 /// is held with it, as [`view_key`] gives a key, which a list follows only
-/// while no row is current (K293, K349), and with one current keeps,
-/// changing nothing (probe Q1, K468).
+/// while no row is current (K293, K349), and with one current passes on,
+/// changing nothing (probe Q35, K790).
 pub(crate) fn side_key(event: &Event) -> Option<(keyboard::key::Named, bool)> {
     use keyboard::key::Named;
     match event {
@@ -1925,13 +1925,11 @@ where
             }
         }
         // Left and Right make the first row current in a list with none
-        // current; a list with a current row keeps them and does nothing,
-        // with Control too (probe Q1, K468).
-        let side = side_key(event).filter(|_| list && held);
-        if side.is_some() && self.current(state).is_some() {
-            shell.capture_event();
-        }
-        let side = side.filter(|_| !shell.is_event_captured());
+        // current (K293, K349); a list with a current row passes them on,
+        // changing nothing, with Control too (probe Q35, K790).
+        let side = side_key(event).filter(|_| {
+            list && held && self.current(state).is_none() && !shell.is_event_captured()
+        });
         if let Some(named) = view_key(event).or(side).filter(|_| held && self.look.qt) {
             let page = layout
                 .children()

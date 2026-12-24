@@ -622,10 +622,12 @@ pub fn labeled_frame(
 }
 
 /// The platform's own calendar, as far as a `DatePicker`'s seven fields
-/// reach, for `DatePicker::style(..)`: the panel in `menu.panel(NONE)`'s
-/// fill, line and corners, as KDE's date field opens its calendar in a menu
-/// (`popover.panel`'s where the theme leaves one unstated, as
-/// [`menu`] takes them); the days in `list.item_label(NONE)`'s colour, those
+/// reach, for `DatePicker::style(..)`: the panel in `calendar.popup`'s
+/// fill, line and corners where it states one of them, else in
+/// `menu.panel(NONE)`'s, as KDE's date field opens its calendar in a menu
+/// (`popover.panel`'s where the theme leaves one unstated, as [`menu`]
+/// takes them; kde-breeze states no popup until a probe reads KDE's
+/// `KPopupFrame`, K241); the days in `list.item_label(NONE)`'s colour, those
 /// of other months in `list.item_label(DISABLED)`'s (K187); the chosen day
 /// on `list.highlight(SELECTED)`'s fill in `list.item_label(SELECTED)`'s
 /// colour, the one under the pointer on `(HOVER)`'s in its label's colour.
@@ -647,28 +649,43 @@ pub fn labeled_frame(
 pub fn date_picker(
     r: &ResolvedTheme,
 ) -> Mapped<impl Fn(&Theme, Status) -> iced_aw::style::date_picker::Style + Clone + use<>> {
-    let own = box_source(
-        &r.menu.panel(WidgetState::NONE),
-        [
-            "menu.panel(NONE).fill",
-            "menu.panel(NONE).stroke.color",
-            "menu.panel(NONE).stroke.width",
-            "menu.panel(NONE).corners",
-        ],
-    )?;
-    let popover = popover_source(r)?;
-    let (line, width) = match own.width {
-        Some(_) => (own.line, own.width),
-        None => (popover.line, popover.width),
-    };
-    let l = &r.list;
-    Ok(old::date_picker_from(&DatePickerSource {
-        panel: BoxSource {
+    let popup = &r.calendar.popup;
+    let drawn = PartStated::FILL | PartStated::STROKE | PartStated::CORNERS;
+    let panel = if popup.stated.intersects(drawn) {
+        box_source(
+            popup,
+            [
+                "calendar.popup.fill",
+                "calendar.popup.stroke.color",
+                "calendar.popup.stroke.width",
+                "calendar.popup.corners",
+            ],
+        )?
+    } else {
+        let own = box_source(
+            &r.menu.panel(WidgetState::NONE),
+            [
+                "menu.panel(NONE).fill",
+                "menu.panel(NONE).stroke.color",
+                "menu.panel(NONE).stroke.width",
+                "menu.panel(NONE).corners",
+            ],
+        )?;
+        let popover = popover_source(r)?;
+        let (line, width) = match own.width {
+            Some(_) => (own.line, own.width),
+            None => (popover.line, popover.width),
+        };
+        BoxSource {
             background: own.background.or(popover.background),
             line,
             width,
             radius: own.radius.or(popover.radius),
-        },
+        }
+    };
+    let l = &r.list;
+    Ok(old::date_picker_from(&DatePickerSource {
+        panel,
         label: text_color_of(&l.item_label(WidgetState::NONE)),
         attenuated: text_color_of(&l.item_label(WidgetState::DISABLED)),
         selected: (

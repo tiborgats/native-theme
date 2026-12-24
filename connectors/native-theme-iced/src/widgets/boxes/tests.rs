@@ -540,22 +540,30 @@ fn dialog_headers_title_is_kirigamis_only_where_stated() -> TestResult {
     Ok(())
 }
 
-/// [`dialog_header`] keeps `layout.widget_gap` between the title and the
-/// close button, as [`super::super::Dialog`] does: a title that fills its
-/// room ends that far before the
-/// button, both ways; where the header takes its width from its parts, it
-/// is the title's, the gap and the button's; and its height is a whole
-/// pixel, the higher part's rounded up.
+/// [`dialog_header`] keeps `dialog.title_close_gap` (kde-breeze 4, K833),
+/// else `layout.widget_gap`, between the title and the close button, as
+/// [`super::super::Dialog`] does: a title that fills its room ends that
+/// far before the button, both ways; where the header takes its width from
+/// its parts, it is the title's, the gap and the button's; and its height
+/// is a whole pixel, the higher part's rounded up.
 #[test]
 fn dialog_header_keeps_the_gap_and_whole_pixels() -> TestResult {
-    for rtl in [false, true] {
+    for (rtl, stated) in [(false, true), (true, true), (false, false)] {
         let mut r = Model::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
         if rtl {
             r.context.direction = native_theme::Direction::Rtl;
         }
-        let gap = r.layout.widget_gap.ok_or("no widget gap")?;
+        assert_eq!(r.dialog.title_close_gap, Some(4.0));
+        if !stated {
+            r.dialog.title_close_gap = None;
+        }
+        let gap = if stated {
+            4.0
+        } else {
+            r.layout.widget_gap.ok_or("no widget gap")?
+        };
         assert!(gap > 0.0, "a gap to see");
-        let what = format!("rtl {rtl}");
+        let what = format!("rtl {rtl}, stated {stated}");
         let header = dialog_header(
             &r,
             Space::new().width(Length::Fill).height(25.0),

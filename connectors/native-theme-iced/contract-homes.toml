@@ -1898,7 +1898,7 @@ moves = [
 [homes."input.placeholder(NONE).color"]
 leaves = ["input.placeholder_color"]
 moves = [
-  { row = "crate::widgets::DropDown (placeholder)" },
+  { row = "crate::widgets::DropDown (placeholder)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "extended.secondary.base.color" },
   { row = "extended.secondary.strong.color" },
   { row = "styles::pick_list.placeholder_color", statuses = ["Active", "Hovered", "Opened { is_hovered: false }", "Opened { is_hovered: true }"] },
