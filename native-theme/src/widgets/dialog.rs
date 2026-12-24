@@ -11,6 +11,50 @@ use crate::layout::{
 use crate::motion::{DialogEntranceStyle, Transition};
 use crate::style::{IconStyle, PartStyle, TextStyle};
 
+/// How a dialog answers the keyboard and the pointer
+/// ([`DialogWidget::interaction`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum DialogInteraction {
+    /// Qt Widgets' `QDialog` for its keys and its first focus, Kirigami's
+    /// `Dialog` for its scrim and its close, as KDE runs them (Qt 6.12.1,
+    /// kirigami 6.33.0):
+    ///
+    /// * **Enter and Return** (kde-more.md K234, K586): a focused push button
+    ///   made in the dialog (Qt's `autoDefault` one) takes them and is
+    ///   pressed; where nothing takes them (a
+    ///   line field after its own submit, a check box) they press the default
+    ///   button, the one [`DialogWidget::default_button`] names, and nothing
+    ///   where it names none (Kirigami's dialog, K377). In a multi-line field
+    ///   they are the field's, a new line, and the dialog stays open (K584);
+    ///   Shift+Return in a line field submits it and presses no button
+    ///   (K586); a Return that chooses a completion from a line field's open
+    ///   list presses nothing more (K586).
+    /// * **Ctrl+Return and Ctrl+keypad Enter** press the default button from
+    ///   any field, a multi-line one included, and the field's text stays
+    ///   unchanged (K585).
+    /// * **The focus as the dialog opens** (K234): the first control of the
+    ///   Tab order, but the default button where that first control is a push
+    ///   button; Tab goes in the order the controls were made and goes round
+    ///   inside the dialog.
+    /// * **The scrim** (K189): a press that comes down outside the dialog and
+    ///   is released outside it closes the dialog at the release.
+    /// * **At close** (K189, K234): the focus goes back to the control that
+    ///   had it when the dialog opened.
+    ///
+    /// Not measured: whether an Enter held down since before the dialog
+    /// opened presses anything, the first focus of a dialog whose only
+    /// control is its close button, and Escape in a Qt Widgets dialog
+    /// (Kirigami's rejects and closes, K377).
+    QDialog,
+}
+
 /// A dialog window. Its size limits are `panel.min_size` and
 /// `panel.max_size`.
 #[derive(Clone, Debug, PartialEq)]
@@ -103,6 +147,18 @@ pub struct DialogWidget {
     /// (`false`); `None` where no source states it (the toolkit's own
     /// layout).
     pub button_row_stacks: Option<bool>,
+    /// How the dialog answers the keyboard and the pointer: the keys that
+    /// press its buttons, its first focus and Tab order, its scrim and the
+    /// focus it gives back; `None` where no source states it (the toolkit's
+    /// own). A connector runs the stated model whatever the dialog's look.
+    /// Where it is `None` the connector leaves them to its toolkit's own
+    /// dialog (egui's `Modal` binds Escape alone and moves no focus;
+    /// gpui-component's dialog takes Enter as confirm and Escape as cancel,
+    /// focuses its first focusable control and closes at a press on the
+    /// backdrop), and where its toolkit has none (iced) binds no platform
+    /// key: the application's buttons and callbacks, and the toolkit's own
+    /// focus traversal.
+    pub interaction: Option<DialogInteraction>,
     /// The panel.
     pub panel: PartStyle,
     /// The title.
@@ -152,6 +208,7 @@ impl DialogWidget {
             title_placement: None,
             title_close_gap: None,
             button_row_stacks: None,
+            interaction: None,
             panel,
             title,
             body,

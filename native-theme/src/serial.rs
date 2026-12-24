@@ -1361,7 +1361,10 @@ macro_rules! ruled_widget {
 }
 
 ruled_widget! {
-    ButtonWidget { origin, icon_text_gap, disabled_opacity, even_label_box; body, label, icon }
+    ButtonWidget {
+        origin, icon_text_gap, disabled_opacity, even_label_box, interaction;
+        body, label, icon
+    }
     InputWidget {
         origin, disabled_opacity, step_column, text_box_height, wheel_steps, interaction,
         caret_typing;
@@ -1381,7 +1384,7 @@ ruled_widget! {
         track, thumb, label
     }
     SliderWidget {
-        origin, tick_length, tick_length_above_only, disabled_opacity;
+        origin, tick_length, tick_length_above_only, disabled_opacity, interaction;
         track, active_track, thumb, tick
     }
     ProgressBarWidget {
@@ -1389,10 +1392,13 @@ ruled_widget! {
         indeterminate_reversed, label_gap, label_end_inset, label_layout;
         track, fill, label
     }
-    ScrollbarWidget { origin, min_thumb_length, overlay_mode, idle_line_weight; track, thumb }
+    ScrollbarWidget {
+        origin, min_thumb_length, overlay_mode, idle_line_weight, interaction;
+        track, thumb
+    }
     TabWidget {
         origin, item_gap, indicator_side, active_outward_corner_radius,
-        document_line_one_device_pixel;
+        document_line_one_device_pixel, interaction;
         bar, tab, label, indicator, close_button, close_icon
     }
     MenuWidget {
@@ -1422,7 +1428,7 @@ ruled_widget! {
         origin, arrow_area_width, text_end_room, edit_arrow_inset, arrow_inset, edit_height,
         disabled_opacity,
         row_padding, max_rows, swatch, list_exit_transition, list_enter_reaches_parent,
-        interaction;
+        edit_list_as_plain, interaction;
         field, label, list, item, item_label, chevron, edit_chevron, placeholder
     }
     SegmentedControlWidget {

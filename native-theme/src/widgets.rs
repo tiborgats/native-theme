@@ -81,10 +81,10 @@ mod toolbar;
 
 pub use badge::{BadgeParts, BadgeWidget};
 pub use breadcrumb::{BreadcrumbParts, BreadcrumbWidget};
-pub use calendar::{BevelFrame, CalendarWidget, DateTablePlacement};
+pub use calendar::{BevelFrame, CalendarInteraction, CalendarWidget, DateTablePlacement};
 pub use card::{CardParts, CardWidget};
 pub use combo_box::{ColorSwatch, ComboBoxInteraction, ComboBoxParts, ComboBoxWidget};
-pub use dialog::{DialogButtonPlaces, DialogWidget};
+pub use dialog::{DialogButtonPlaces, DialogInteraction, DialogWidget};
 pub use expander::{ExpanderParts, ExpanderWidget};
 pub use group_box::{GroupBoxParts, GroupBoxWidget};
 pub use input::{CaretTyping, InputInteraction, InputParts, InputWidget};
@@ -98,12 +98,12 @@ pub use rich_text::{RichTextLayout, RichTextWidget};
 pub use segmented_control::{SegmentedControlParts, SegmentedControlWidget};
 pub use separator::SeparatorWidget;
 pub use sidebar::{SidebarInteraction, SidebarParts, SidebarWidget};
-pub use slider::{SliderParts, SliderWidget};
+pub use slider::{SliderInteraction, SliderParts, SliderWidget};
 pub use spinner::{SpinnerKind, SpinnerWidget};
 pub use splitter::{SplitterParts, SplitterWidget};
 pub use status_bar::StatusBarWidget;
 pub use switch::{SwitchParts, SwitchWidget};
-pub use tab::{TabParts, TabWidget};
+pub use tab::{TabInteraction, TabParts, TabWidget};
 pub use tag::{TagParts, TagWidget};
 pub use toolbar::{ToolbarParts, ToolbarWidget};
 
@@ -126,6 +126,44 @@ fn unstated_icon<M>() -> IconRules<M> {
 // button
 // ---------------------------------------------------------------------------
 
+/// How a button-like widget answers the keyboard and the pointer
+/// ([`ButtonWidget::interaction`]): a push or tool button, a check box, a
+/// radio button, a switch, a segment of a segmented control, a tag's remove
+/// button and an expander's header.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum ButtonInteraction {
+    /// Qt's buttons (`QAbstractButton`, and the Qt Quick controls KDE draws
+    /// with them), as KDE runs them (Qt 6.12.1, Breeze 6.8.4):
+    ///
+    /// * **The keys** (kde-more.md K177): Space and Select press every
+    ///   button-like widget; Enter and Return press none of them, but a push
+    ///   button that stands in a dialog (K234's `autoDefault` button, or the
+    ///   dialog's default button). A check box passes Enter and Return on to
+    ///   its dialog, which presses its default button (K234).
+    /// * **Space held** (K177): the button goes down at the key's press, a
+    ///   repeat of the held key is no further press, and the button acts at
+    ///   the key's release; the Qt Quick controls act at the release too.
+    ///   While Space holds it down the button is drawn pressed and not
+    ///   hovered: a check box's fill darkens and no hover line is drawn
+    ///   (K166).
+    /// * **A press of the pointer** gives a push button and a check box the
+    ///   focus (K205, K731); a date picker's tool buttons take none (K272,
+    ///   K330), as a tool bar's buttons state by
+    ///   [`ToolbarWidget::button_takes_focus`](crate::ToolbarWidget::button_takes_focus).
+    ///
+    /// Not measured: whether Escape, or the focus or the window lost, lets a
+    /// button that Space holds go without acting; an expander header's keys
+    /// and presses.
+    QAbstractButton,
+}
+
 /// A push button.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
@@ -145,6 +183,21 @@ pub struct ButtonWidget {
     /// The lines' height before it is rounded is the label's `line_height` for
     /// each line and its [`line_gap`](crate::TextStyle::line_gap) between two.
     pub even_label_box: Option<bool>,
+    /// How every button-like widget answers the keyboard and the pointer:
+    /// which keys press it, when it acts, its look while a key holds it and
+    /// whether a press gives it the focus; `None` where no source states it
+    /// (the toolkit's own). A connector runs the stated model on each
+    /// button-like widget whatever its look. Where it is `None` the
+    /// connector leaves the keys and presses to its toolkit's own widget
+    /// (egui clicks a focused widget at the press of Space or Enter,
+    /// `Context::get_response`; gpui's elements click at the release of
+    /// Enter or Space, gpui-base's `Checkbox`, `Radio`, `Switch` and
+    /// `Toggle` act on both keys; iced's `button`, `checkbox`, `radio` and
+    /// `toggler` answer the left button alone and no key), and a widget its
+    /// toolkit lacks (iced's segmented control and expander) keeps a press
+    /// choosing it, the application's callbacks and the toolkit's focus
+    /// traversal, and binds no platform key.
+    pub interaction: Option<ButtonInteraction>,
     pub(crate) body: PartRules<ButtonMatcher>,
     pub(crate) label: TextRules<ButtonMatcher>,
     pub(crate) icon: IconRules<ButtonMatcher>,
@@ -177,6 +230,7 @@ impl ButtonWidget {
             icon_text_gap,
             disabled_opacity,
             even_label_box: None,
+            interaction: None,
             body,
             label,
             icon,
@@ -498,6 +552,35 @@ impl RadioWidget {
 // scrollbar
 // ---------------------------------------------------------------------------
 
+/// How a scroll bar answers the pointer ([`ScrollbarWidget::interaction`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum ScrollbarInteraction {
+    /// Qt's `QScrollBar` in a view, as KDE runs it (Qt 6.12.1, Breeze
+    /// 6.8.4):
+    ///
+    /// * **A press on the groove** moves the value to the press, the handle
+    ///   jumping under the pointer (kde-more.md K299, K345).
+    /// * **The focus**: a press on the bar, on the groove or the handle,
+    ///   gives its view the keyboard focus from the press, so the handle is
+    ///   drawn as the focused view's (K212); a view that refuses a press's
+    ///   focus keeps it where it was (K345).
+    /// * **A held handle** keeps its hovered look until the release,
+    ///   wherever the pointer is, and at a release off the bar fades at once
+    ///   to the look without the pointer (K206, K238).
+    ///
+    /// Not measured: whether the jumped handle then follows the pointer
+    /// while the press is held, a Shift press and a middle press on the
+    /// groove.
+    QScrollBar,
+}
+
 /// A scroll bar. The groove's thickness is exact: `track.min_size` equals
 /// `max_size` across the bar's axis; the thumb's likewise on `thumb`.
 #[derive(Clone, Debug, PartialEq)]
@@ -516,6 +599,14 @@ pub struct ScrollbarWidget {
     /// while a fade of the handle's line runs, the share of that line in the
     /// mix ([`scrollbar_thumb_line_states`](crate::scrollbar_thumb_line_states)).
     pub idle_line_weight: Option<f32>,
+    /// How the bar answers the pointer: a press on its groove, the focus a
+    /// press gives and a held handle's look; `None` where no source states
+    /// it (the toolkit's own). A connector runs the stated model whatever
+    /// the bar's look, and where it is `None` leaves the presses to its
+    /// toolkit's own bar (gpui-base's `Scrollbar` moves the handle's centre
+    /// to a press on the groove with no hold and focuses nothing; iced's
+    /// `Scrollable` takes no focus).
+    pub interaction: Option<ScrollbarInteraction>,
     pub(crate) track: PartRules,
     pub(crate) thumb: PartRules,
 }
@@ -545,6 +636,7 @@ impl ScrollbarWidget {
             min_thumb_length,
             overlay_mode,
             idle_line_weight: None,
+            interaction: None,
             track,
             thumb,
         }
@@ -1110,6 +1202,32 @@ impl ListWidget {
 // tooltip
 // ---------------------------------------------------------------------------
 
+/// What closes a shown tooltip ([`TooltipWidget::dismissal`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum TooltipDismissal {
+    /// Qt's `QToolTip`, as KDE runs it (Qt 6.12.1; kde-more.md K98): a
+    /// click, the wheel, or a change of the focus or of the active window
+    /// hides the tooltip at once; leaving the control, or the rectangle the
+    /// tooltip was given, hides it after
+    /// [`UiTimings::tooltip_linger_ms`](crate::UiTimings::tooltip_linger_ms);
+    /// the time in which the next tooltip comes quickly,
+    /// [`UiTimings::tooltip_reshow_ms`](crate::UiTimings::tooltip_reshow_ms),
+    /// counts from the moment the last tooltip was shown, and a click, a key,
+    /// the wheel or a change of the focus ends it.
+    ///
+    /// Not measured: whether a key hides a shown tooltip, and whether a
+    /// tooltip hidden by the window going inactive waits for a pointer move
+    /// before it shows again.
+    QToolTip,
+}
+
 /// A tooltip. Its greatest width is `panel.max_size[0]`.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
@@ -1123,6 +1241,13 @@ pub struct TooltipWidget {
     /// How the panel vanishes: its opacity from 1 to 0 over this transition;
     /// `None` where no source states it (it is gone at once).
     pub exit_transition: Option<Transition>,
+    /// What closes a shown tooltip, and what ends the time in which the
+    /// next one comes quickly; `None` where no source states it (the
+    /// toolkit's own). A connector closes its tooltips by the stated rule
+    /// whatever timings the theme states, and where it is `None` leaves
+    /// them to its toolkit (egui hides a tooltip only after a click or a
+    /// scroll, `containers/tooltip.rs` `should_show_tooltip`).
+    pub dismissal: Option<TooltipDismissal>,
     /// The panel.
     pub panel: PartStyle,
     /// The text.
@@ -1136,6 +1261,7 @@ impl TooltipWidget {
             origin,
             glides: None,
             exit_transition: None,
+            dismissal: None,
             panel,
             text,
         }

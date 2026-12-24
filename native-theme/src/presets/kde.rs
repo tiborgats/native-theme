@@ -299,6 +299,10 @@ use crate::widgets::{
     MessageWidget, RichTextLayout, RichTextWidget, TagWidget,
 };
 use crate::widgets::{
+    ButtonInteraction, CalendarInteraction, DialogInteraction, ScrollbarInteraction,
+    TabInteraction, TooltipDismissal,
+};
+use crate::widgets::{
     ButtonWidget, CheckboxWidget, ListWidget, RadioWidget, ResolvedTheme, ScrollbarWidget,
     TooltipWidget, WidgetOrigin,
 };
@@ -3958,8 +3962,8 @@ const MENU_TRAILING_PADDING_WITHOUT_SHORTCUTS: f32 = 14.0;
 // `menu.width_columns`: kde-more.md K900 (measured, probe Q40, 59 menus at 9, 10 and 11 pt, scales
 // 1, 1.25 and 2): an icon (16 px) anywhere in the menu adds 22 to every item, a checkable action
 // (check box or radio) 22, both 44; a submenu or a separator nothing, a disabled item as an
-// enabled one; K901: the
-// panel's 4 a side (`PM_MenuHMargin` 4) the whole frame, no least width down to 42
+// enabled one; K901: the panel's 4 a side (`PM_MenuHMargin` 4) the whole frame, no least width
+// down to 42
 const MENU_WIDTH_COLUMNS: [f32; 2] = [22.0, 22.0];
 
 /// A menu-bar title's padding left and right.
@@ -8922,6 +8926,12 @@ fn button(
     // `pushButtonSizeFromContents` at breeze v6.8.4; qfontmetrics.cpp, qpainter.cpp at qtbase
     // v6.12.1; `kde-measure/design-run-5/`)
     button.even_label_box = Some(true);
+    // `button.interaction`: kde-more.md K177 (measured: Space and Select press, Enter and Return
+    // only a dialog's push button, the action at the key's release), K234 (a check box passes
+    // Enter on to its dialog), K166 (measured: Space held draws the press without the hover line),
+    // K205, K731 (measured: a press focuses a push button and a check box), K272, K330 (a date
+    // picker's tool buttons take no focus)
+    button.interaction = Some(ButtonInteraction::QAbstractButton);
     button
 }
 
@@ -10180,6 +10190,10 @@ fn scrollbar(c: &SchemeColors, direction: Direction, motion: KdeMotion) -> Scrol
     // weighs `2 o / (1 + o)` (breezehelper.cpp `scrollBarHandleColor`, `renderScrollBarHandle`
     // at breeze v6.8.4; design run 10 M2, `kde-measure/run10/out_g9_summary.txt`)
     scrollbar.idle_line_weight = Some(SCROLLBAR_IDLE_COLOR_ALPHA);
+    // `scrollbar.interaction`: kde-more.md K299, K345 (measured: a press on the groove jumps the
+    // handle under the pointer), K212, K345 (measured: the press gives the view the focus where it
+    // takes a press's focus), K206, K238 (measured: a held handle stays hovered until the release)
+    scrollbar.interaction = Some(ScrollbarInteraction::QScrollBar);
     scrollbar
 }
 
@@ -10226,6 +10240,10 @@ fn tooltip(
     // (qtooltip.cpp `showText`, `reuseTip`, `placeTip` at qtbase v6.12.1)
     tooltip.glides = Some(false);
     tooltip.exit_transition = Some(transition(POPUP_EXIT_TRANSITION, motion.motion));
+    // `tooltip.dismissal`: kde-more.md K98: a click, the wheel, or a change of the focus or the
+    // window hides the tooltip at once, and a click, a key, the wheel or a change of the focus
+    // ends the quick reshow (qtooltip.cpp `hideTip`, `eventFilter` at qtbase v6.12.1)
+    tooltip.dismissal = Some(TooltipDismissal::QToolTip);
     tooltip
 }
 
@@ -10816,6 +10834,9 @@ fn slider(c: &SchemeColors, roles: &ColorRoles, motion: KdeMotion) -> SliderWidg
         Some(roles.disabled_opacity),
     );
     slider.tick_length_above_only = Some(SLIDER_TICK_LENGTH_ABOVE_ONLY);
+    // `slider.interaction` unstated: K246 and K206 read the keys from right to left and the held
+    // thumb, not the keys' steps, the wheel or the focus a press gives (the entry
+    // [measure 0.8.3] (KDE K246))
     slider
 }
 
@@ -11646,6 +11667,11 @@ fn tab(
     // bar's line one device px at every scale (rows 30 at 1, 38 at 1.25, 61 at 2), a framed
     // bar's 1 logical px (2 device px at 2)
     tabs.document_line_one_device_pixel = Some(true);
+    // `tab.interaction`: kde-more.md K231 (Left and Right alone choose the next enabled tab, at
+    // once, swapped from right to left, stopping at the ends; qtabbar.cpp `keyPressEvent`,
+    // `setCurrentNextEnabledIndex` at qtbase v6.12.1), K164 (measured: the Right key, the focus
+    // drawn on the current tab only)
+    tabs.interaction = Some(TabInteraction::QTabBar);
     tabs
 }
 
@@ -12444,6 +12470,11 @@ fn dialog(
     // 64), never stacked
     dialog.title_close_gap = Some(DIALOG_TITLE_CLOSE_GAP);
     dialog.button_row_stacks = Some(false);
+    // `dialog.interaction`: kde-more.md K234, K584 to K586 (measured: Enter, Return, Ctrl+Return
+    // and Shift+Return in a `QDialog`, the first focus and the Tab order), K189 (Kirigami's
+    // `CloseOnReleaseOutside` and the focus given back at close), K377 (measured: Kirigami's
+    // dialog has no default button, `dialog.default_button`)
+    dialog.interaction = Some(DialogInteraction::QDialog);
     dialog
 }
 
@@ -12652,8 +12683,9 @@ fn combo_box(
             // v6.12.1; breezestyle.cpp `SC_ComboBoxListBoxPopup` at breeze v6.8.4). Opened above
             // the box, the list's bottom is the box's top + 1, the frame's upper edge, so the
             // bottom margin is 0 too (kde-more.md K132, measured 2026-12-15, `m5_combo.py`).
-            // K909 (measured, probe Q40, plain and editable, 1 and 2): the popup at the combo's
-            // x and of its width, its top 1 above the combo's bottom, the field's lower edge.
+            // K909 (measured, probe Q40, 1 and 2): for the plain box the same, the popup at the
+            // combo's x and of its width, its top 1 above the combo's bottom, the field's lower
+            // edge; the editable box's list: `combo_box.edit_list_as_plain`.
             PartProp::MarginSides(
                 Edges::new(0.0, COMBO_LIST_SIDE_MARGIN, 0.0, COMBO_LIST_SIDE_MARGIN),
                 EdgeFlags::ALL,
@@ -12738,6 +12770,12 @@ fn combo_box(
     // row and closed the list reaches the parent (qcombobox.cpp
     // `QComboBoxPrivateContainer::eventFilter`, `QComboBox::keyPressEvent` at qtbase v6.12.1)
     combo_box.list_enter_reaches_parent = Some(true);
+    // `combo_box.edit_list_as_plain`: kde-more.md K909 (measured, probe Q40, light and dark, 1
+    // and 2): a plain and an editable box of one size open the same popup, at the widget's x and
+    // width, its top 1 above the widget's bottom; so round the editable field, the whole widget, the
+    // list stands 0 at the sides and 1 over its lower edge, where the plain field's margin of 1
+    // gives the list's -1 and 0
+    combo_box.edit_list_as_plain = Some(true);
     // `combo_box.interaction`: kde-more.md K185 (measured: the keys, closed and open, plain and
     // editable), K132 (measured: the open list's hovered and current row the same)
     combo_box.interaction = Some(ComboBoxInteraction::QComboBox);
@@ -13229,6 +13267,10 @@ fn calendar(
     // wide as the picker: a menu's separator (`MENU_SEPARATOR_MARGIN` round its line of 1) and
     // its rows (`MENU_ROW_MIN_HEIGHT`)
     calendar.popup_date_actions = Some(true);
+    // `calendar.interaction`: kde-more.md K235 (measured: the day table's arrows, both
+    // directions), K272, K330 (measured: the navigation buttons take no focus from a press, the
+    // table takes it at the release)
+    calendar.interaction = Some(CalendarInteraction::KDatePicker);
     // `calendar.table_placement`: kde-more.md K269 (1), K334 (1), K356, K357 (measured: at 1 and
     // above the names' ground and line paint device column j where j + 0.5 <= s × E, E = x0 + S +
     // c − 0.5, at scales 1, 1.25, 1.5, 2 and 3), K383 to K387 (measured: below 1 each names' cell

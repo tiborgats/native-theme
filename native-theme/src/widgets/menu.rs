@@ -169,28 +169,32 @@ pub struct MenuWidget {
     /// The width a menu adds to every item where any of its items has an
     /// icon, and where any is checkable, in logical pixels, both where both;
     /// a submenu's arrow and a separator add nothing, and a disabled item
-    /// counts as an enabled one. With it the
-    /// menu's width is stated: the panel's line and padding at both sides,
-    /// plus the widest item, plus the widest shortcut. An item is
-    /// [`label_inset`](Self::label_inset), its label's box `B`, then, with a
-    /// shortcut, [`shortcut_gap`](Self::shortcut_gap) and the item's trailing
-    /// padding, else
+    /// counts as an enabled one. With it the menu's width is stated: the
+    /// panel's line and padding at both sides, plus the widest item, plus the
+    /// widest shortcut. An item is [`label_inset`](Self::label_inset), its
+    /// label's laid width `L`, then, with a shortcut,
+    /// [`shortcut_gap`](Self::shortcut_gap) and the item's trailing padding,
+    /// else
     /// [`trailing_padding_without_shortcuts`](Self::trailing_padding_without_shortcuts),
     /// plus these rooms. The widest shortcut is the greatest whole-pixel
     /// advance of the menu's shortcuts (Qt's `horizontalAdvance`; a text
     /// after a tab in a label is a shortcut), added to every item, one
-    /// without a shortcut too. `B` is Qt's bounding width of the label, its
-    /// mnemonic marker left out, `QFontMetrics::boundingRect(QRect(),
+    /// without a shortcut too. `L` is the width of the box Qt lays the label
+    /// in, its mnemonic marker left out, `QFontMetrics::boundingRect(QRect(),
     /// TextSingleLine | TextShowMnemonic, label).width()`: the ceiling of the
     /// label's advance or of the advance plus 1, which the advance does not
-    /// predict (kde-more.md K897, K898, K899). The rooms do not move a label:
-    /// [`icon_text_gap`](Self::icon_text_gap) and
+    /// predict (kde-more.md K897, K898, K899). It is not the bounding width
+    /// of the label's text that `fonts::qt_bounding_width` gives (Qt's
+    /// `boundingRect(text)`, "Open" 33 where `L` is 34), and
+    /// [`Typography::text_metrics`](crate::Typography::text_metrics) does not
+    /// give it either: no function of this crate gives `L` yet. The rooms do
+    /// not move a label: [`icon_text_gap`](Self::icon_text_gap) and
     /// [`check_column`](Self::check_column) place it. The width is the same
     /// in logical pixels at every scale read (1, 1.25 and 2, K901). Not
     /// read: a least width below 42, icons larger than 16 (K900, K901).
-    /// `spacing_scale` leaves the rooms as they are: each holds an icon's
-    /// or an indicator's own size. `None` where no source states it (the
-    /// toolkit's own width).
+    /// `spacing_scale` scales the rooms as it scales `check_column`: each
+    /// holds an icon's or an indicator's size and the spacing beside it.
+    /// `None` where no source states it (the toolkit's own width).
     pub width_columns: Option<[f32; 2]>,
     pub(crate) panel: PartRules,
     pub(crate) item: PartRules,

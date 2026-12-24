@@ -15704,6 +15704,22 @@ fn a_list_row_s_highlight_is_clipped_as_k764_and_k765_read() {
     }
 }
 
+/// An editable combo box's open list stands as kde-more.md K909 read it: the popup of a plain
+/// and of an editable box at the widget's x and width, its top 1 above the widget's bottom. The
+/// list's margin counts from where the plain field stands, 1 inside the widget, so round the
+/// editable field, the whole widget, it is 0 at the sides and 1 over the lower edge.
+#[test]
+fn an_editable_combo_box_s_list_stands_as_k909_read() {
+    let theme = Theme::preset(Preset::KdeBreeze).resolve_current();
+    let combo_box = &theme.combo_box;
+    assert_eq!(combo_box.edit_list_as_plain, Some(true));
+    let field = combo_box.field(WidgetState::NONE).margin;
+    let list = combo_box.list(WidgetState::NONE).margin;
+    assert_eq!(list.left + field.left, 0.0, "the leading side");
+    assert_eq!(list.right + field.right, 0.0, "the trailing side");
+    assert_eq!(list.top - field.bottom, -1.0, "below the widget's bottom");
+}
+
 /// The text area states Qt's text-edit interaction as the text field does: kde-more.md K264
 /// read Escape in `QPlainTextEdit` and `QTextEdit` as in `QLineEdit`, and K246 a text area's
 /// text at the side of its own direction as a line edit's.

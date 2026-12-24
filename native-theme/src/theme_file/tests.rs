@@ -1599,6 +1599,62 @@ macro_rules! a_theme_file_states {
 }
 
 a_theme_file_states! {
+    /// `combo_box.edit_list_as_plain`; the list's Enter alone states none.
+    a_theme_file_states_the_combo_box_edit_list_as_plain:
+    combo_box.edit_list_as_plain = true;
+    "widgets.combo_box", "edit_list_as_plain = true"; "list_enter_reaches_parent = true"
+}
+
+a_theme_file_states! {
+    /// `button.interaction`; an even label box alone states none.
+    a_theme_file_states_the_button_interaction:
+    button.interaction = crate::ButtonInteraction::QAbstractButton;
+    "widgets.button", "interaction = \"q_abstract_button\""; "even_label_box = true"
+}
+
+a_theme_file_states! {
+    /// `dialog.interaction`; a stacking button row alone states none.
+    a_theme_file_states_the_dialog_interaction:
+    dialog.interaction = crate::DialogInteraction::QDialog;
+    "widgets.dialog", "interaction = \"q_dialog\""; "button_row_stacks = false"
+}
+
+a_theme_file_states! {
+    /// `calendar.interaction`; the popup's date actions alone state none.
+    a_theme_file_states_the_calendar_interaction:
+    calendar.interaction = crate::CalendarInteraction::KDatePicker;
+    "widgets.calendar", "interaction = \"k_date_picker\""; "popup_date_actions = true"
+}
+
+a_theme_file_states! {
+    /// `tooltip.dismissal`; a gliding tooltip alone states none.
+    a_theme_file_states_the_tooltip_dismissal:
+    tooltip.dismissal = crate::TooltipDismissal::QToolTip;
+    "widgets.tooltip", "dismissal = \"q_tool_tip\""; "glides = false"
+}
+
+a_theme_file_states! {
+    /// `tab.interaction`; a gap between the tabs alone states none.
+    a_theme_file_states_the_tab_interaction:
+    tab.interaction = crate::TabInteraction::QTabBar;
+    "widgets.tab", "interaction = \"q_tab_bar\""; "item_gap = 2.0"
+}
+
+a_theme_file_states! {
+    /// `slider.interaction`; a tick length alone states none.
+    a_theme_file_states_the_slider_interaction:
+    slider.interaction = crate::SliderInteraction::QSlider;
+    "widgets.slider", "interaction = \"q_slider\""; "tick_length = 4.0"
+}
+
+a_theme_file_states! {
+    /// `scrollbar.interaction`; an idle line weight alone states none.
+    a_theme_file_states_the_scrollbar_interaction:
+    scrollbar.interaction = crate::ScrollbarInteraction::QScrollBar;
+    "widgets.scrollbar", "interaction = \"q_scroll_bar\""; "idle_line_weight = 0.5"
+}
+
+a_theme_file_states! {
     /// `list.interaction`; the stripes alone state none.
     a_theme_file_states_the_list_interaction:
     list.interaction = crate::ListInteraction::QtItemView;
