@@ -436,7 +436,7 @@ impl DialogLook {
             },
             title_centring: match d.title_placement {
                 Some(DialogTitlePlacement::RoundedHalfUp) => Centring::Device {
-                    own: Some(d.title.line_height),
+                    own: crate::stated_line(&d.title),
                 },
                 None => Centring::Half,
                 Some(_) => return Err(Unmapped("dialog.title_placement")),

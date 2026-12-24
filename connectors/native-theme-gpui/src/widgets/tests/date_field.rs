@@ -982,13 +982,15 @@ fn the_names_row_is_the_windows_over_a_line(cx: &mut TestAppContext) {
     }
 }
 
-/// KDE's date picker's look is kde-breeze's alone
-/// (`calendar.table_placement`, kde-more.md K133, K187, K242): with it
-/// unstated the calendar is gpui-component's, at 1 and above and below 1
-/// too: no ground and no line under the weekdays' names, and the chosen day
-/// on gpui-component's primary colour, not `list.highlight`.
+/// What KDE's date picker alone states is kde-breeze's alone
+/// (`calendar.table_placement`, kde-more.md K133, K187, K242, K334): with
+/// it unstated the weekdays' names are gpui-component's, at K334's scales
+/// above and below 1, no ground and no line under them, so no end of them
+/// is laid as Qt lays it; the rest stays the theme's, the chosen day on
+/// `list.highlight` inside `calendar.highlight_margin` (the review of round
+/// 27, M1).
 #[gpui::test]
-fn without_the_stated_placement_the_calendar_is_gpui_components(cx: &mut TestAppContext) {
+fn without_the_stated_placement_the_names_are_gpui_components(cx: &mut TestAppContext) {
     let mut r = kde();
     assert!(r.calendar.table_placement.is_some(), "precondition");
     r.calendar.table_placement = None;
@@ -998,7 +1000,7 @@ fn without_the_stated_placement_the_calendar_is_gpui_components(cx: &mut TestApp
         colour(r.colors.window.background),
     );
     let (cx, _) = opened(cx, Some(&r), DateLocale::default());
-    for scale in [1.0_f32, 2.0, 0.75] {
+    for scale in [1.0_f32, 1.25, 1.5, 2.0, 0.75, 0.5] {
         cx.simulate_scale_factor_change(scale);
         redraw(cx);
         let area = bounds(cx, "native-calendar-names").scale(scale);
@@ -1020,13 +1022,15 @@ fn without_the_stated_placement_the_calendar_is_gpui_components(cx: &mut TestApp
         .calendar
         .highlight_margin
         .expect("kde-breeze states the margin");
+    let highlight = highlight(&r, WidgetState::SELECTED);
+    assert!(highlight.is_some(), "kde-breeze fills the chosen day");
     let chosen = bounds(cx, "native-day-2020-12-16");
-    assert_eq!(fill_on(cx, within(chosen, margin)), None, "not KDE's box");
     assert_eq!(
-        fill_on(cx, chosen),
-        Some(primary),
-        "gpui-component's, the whole cell"
+        fill_on(cx, within(chosen, margin)),
+        highlight,
+        "the theme's box"
     );
+    assert_ne!(fill_on(cx, chosen), Some(primary), "not gpui-component's");
 }
 
 /// K242: the line under the names is a pen of 1 centred one above the

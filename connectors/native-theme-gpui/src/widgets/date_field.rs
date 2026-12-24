@@ -1053,12 +1053,13 @@ enum Highlight {
 
 /// What the calendar is drawn with.
 struct CalendarLook {
-    /// Whether it is KDE's date picker's ([`CalendarLook::of`]): the top
-    /// row's groups [`GROUP_GAP`] apart, the names and today in bold
+    /// Whether the theme states KDE's date table
+    /// (`calendar.table_placement` `KDateTable`, [`CalendarLook::of`]): the
+    /// top row's groups [`GROUP_GAP`] apart, the names and today in bold
     /// (kde-more.md K133), and the table laid on device pixels as
     /// `KDateTable` lays it, the names' ground and line ended on its last
     /// device column ([`names_end`]) and below 1 its cells as Qt lays them
-    /// ([`names_below_one`]); else gpui-component's.
+    /// ([`names_below_one`]); else gpui-component's for these.
     kdate: bool,
     names_ground: Option<Hsla>,
     names: Hsla,
@@ -1067,6 +1068,9 @@ struct CalendarLook {
     day: Hsla,
     other: Hsla,
     today: Hsla,
+    /// Today's ground where it is not the chosen day: gpui-component's
+    /// `accent` outside KDE's date picker, none in it.
+    today_ground: Option<Hsla>,
     chosen: Hsla,
     holiday: Option<Hsla>,
     highlight: Highlight,
@@ -1267,15 +1271,19 @@ impl YearBox {
 }
 
 impl CalendarLook {
-    /// KDE's date picker's look, where the theme states its table
-    /// (`calendar.table_placement` `DateTablePlacement::KDateTable`): the
-    /// roles of kde-more.md K133 and the sizes of K187 and K242 are
-    /// `KDatePicker`'s alone. `None` under any other theme, whose calendar
-    /// is then gpui-component's ([`CalendarLook::upstream`]).
-    fn of(r: &ResolvedTheme) -> Mapped<Option<Self>> {
-        if r.calendar.table_placement != Some(native_theme::DateTablePlacement::KDateTable) {
-            return Ok(None);
-        }
+    /// The look `r` gives the calendar: the days lettered `list.item_label`,
+    /// their highlights `list.highlight`, and `calendar.*`, under every
+    /// theme. What kde-more.md K133, K187 and K242 alone state, `KDatePicker`'s,
+    /// only where the theme states its table (`calendar.table_placement`
+    /// `DateTablePlacement::KDateTable`): the names' ground in the window's
+    /// colours, the line under them in the view's text colour, the names
+    /// and today in bold, today in a visited link's colour, the other
+    /// months' days in the disabled one, [`GROUP_GAP`] and [`CELL_LESS`];
+    /// elsewhere those are `kit`'s, gpui-component's
+    /// ([`CalendarLook::upstream`]).
+    fn of(r: &ResolvedTheme, kit: &Self) -> Mapped<Self> {
+        let kdate =
+            r.calendar.table_placement == Some(native_theme::DateTablePlacement::KDateTable);
         let query = |s: WidgetState| ListQuery::new(s);
         let home = "list.highlight";
         let parts = |s: WidgetState| FrameParts::of(s, |s| r.list.highlight(query(s)));
@@ -1301,15 +1309,36 @@ impl CalendarLook {
         // A title the theme leaves unstated is lettered as body text.
         let title = LabelFont::of(&r.calendar.title, multiplier, "calendar.title")
             .or_else(|_| LabelFont::of(&r.typography.body, multiplier, "typography.body"))?;
-        Ok(Some(Self {
-            kdate: true,
-            names_ground: ground(window.background),
-            names: ground(window.foreground).unwrap_or(plain),
-            line: ground(view.foreground).unwrap_or(plain),
+        Ok(Self {
+            kdate,
+            names_ground: if kdate {
+                ground(window.background)
+            } else {
+                kit.names_ground
+            },
+            names: if kdate {
+                ground(window.foreground).unwrap_or(plain)
+            } else {
+                kit.names
+            },
+            line: if kdate {
+                ground(view.foreground).unwrap_or(plain)
+            } else {
+                kit.line
+            },
             days_ground: ground(view.background),
             day: plain,
-            other: colour(&label(WidgetState::DISABLED)),
-            today: colour(&r.link.label(WidgetState::VISITED)),
+            other: if kdate {
+                colour(&label(WidgetState::DISABLED))
+            } else {
+                kit.other
+            },
+            today: if kdate {
+                colour(&r.link.label(WidgetState::VISITED))
+            } else {
+                kit.today
+            },
+            today_ground: if kdate { None } else { kit.today_ground },
             chosen: colour(&label(WidgetState::SELECTED)),
             holiday: r.calendar.holiday.map(crate::hsla),
             highlight: Highlight::Parts {
@@ -1321,11 +1350,11 @@ impl CalendarLook {
             row: r.calendar.cell_min_height.or(row.min_size[1]),
             room: top + bottom,
             wider: r.calendar.cell_extra_width.unwrap_or_default(),
-            less: CELL_LESS,
+            less: if kdate { CELL_LESS } else { kit.less },
             year: YearBox::of(r, multiplier)?,
             font,
             title,
-        }))
+        })
     }
 
     /// gpui-component's calendar's colours and sizes (`time/calendar.rs`).
@@ -1350,6 +1379,7 @@ impl CalendarLook {
             day: t.foreground,
             other: t.muted_foreground,
             today: t.accent_foreground,
+            today_ground: Some(t.accent),
             chosen: t.primary_foreground,
             holiday: None,
             highlight: Highlight::Kit,
@@ -1382,16 +1412,18 @@ impl CalendarLook {
 ///   auto-raised ones, an arrow's icon drawn as `toolbar.button_icon` says
 ///   at rest, under the pointer and pressed (kde-more.md K268, K272). The
 ///   month opens a menu of the twelve over it, the year a field to type one.
-/// * **Grid,** where the theme states KDE's date table
-///   (`calendar.table_placement` `KDateTable`, kde-more.md K133, K187,
-///   K242), else gpui-component's calendar's: the weekdays' names in bold,
-///   the window's colours and over a line in the view's text colour; under it 42 days, lettered
-///   `list.item_label`, those of other months in its disabled colour, today
-///   in bold and in a visited link's, the chosen day's highlight and the one
-///   under the pointer `list.highlight`'s, `calendar.highlight_margin`
-///   inside the cell; Sundays and the free days' names in
-///   `calendar.holiday` where stated. Rows are `calendar.cell_min_height`
-///   high, else a list row; the columns share the calendar's width.
+/// * **Grid:** the weekdays' names over 42 days, lettered
+///   `list.item_label`, the chosen day's highlight and the one under the
+///   pointer `list.highlight`'s, `calendar.highlight_margin` inside the
+///   cell; Sundays and the free days' names in `calendar.holiday` where
+///   stated. Rows are `calendar.cell_min_height` high, else a list row; the
+///   columns share the calendar's width. Where the theme states KDE's date
+///   table (`calendar.table_placement` `KDateTable`, kde-more.md K133,
+///   K187, K242) the names are bold, in the window's colours and over a
+///   line in the view's text colour, the other months' days in the label's
+///   disabled colour and today in bold and in a visited link's; else these
+///   are gpui-component's calendar's: the names in its muted colour on no
+///   ground and no line, the other months' days muted, today on `accent`.
 /// * **Bottom row:** today by the icon `go-jump-today` (no button where the
 ///   icon theme has none; the N key goes there too), the date to type, and
 ///   the year's ISO weeks.
@@ -1571,10 +1603,10 @@ fn calendar(
     window: &mut Window,
     cx: &mut App,
 ) -> impl IntoElement + use<> {
+    let kit = CalendarLook::upstream(window, cx);
     let look = ThemeSource::of(cx)
-        .and_then(|t| t.look(CalendarLook::of))
-        .flatten()
-        .unwrap_or_else(|| CalendarLook::upstream(window, cx));
+        .and_then(|t| t.look(|r| CalendarLook::of(r, &kit)))
+        .unwrap_or(kit);
     let navigation = navigation(state, field, &look, window, cx).into_any_element();
     let grid = grid(state, &look, panel, window, cx).into_any_element();
     let bottom = bottom(state, window, cx).into_any_element();
@@ -2092,6 +2124,11 @@ impl Day {
     /// both, in the shown month alone (kde-more.md K187, K326; the chosen
     /// day under a Sunday's colour not measured).
     fn colour(self, look: &CalendarLook) -> Hsla {
+        // gpui-component letters today on its ground in any month, chosen
+        // days apart (`time/calendar.rs`, `is_today() && !is_active()`).
+        if self.today && !self.chosen && look.today_ground.is_some() {
+            return look.today;
+        }
         if !self.of_month || !self.live {
             return look.other;
         }
@@ -2184,15 +2221,16 @@ impl Day {
                     .size_full()
                     .rounded(t.radius)
                     .when(self.chosen, |d| d.bg(t.primary))
-                    .when(!self.chosen && self.today && self.of_month, |d| {
-                        d.bg(t.accent)
-                    })
                     .when(!self.chosen && self.live, |d| {
                         d.hover(|s| s.bg(t.secondary_hover))
                     })
                     .into_any_element(),
             ),
         };
+        let today_ground = look
+            .today_ground
+            .filter(|_| self.today && !self.chosen)
+            .map(|ground| div().absolute().size_full().rounded(t.radius).bg(ground));
         let name = (state.read(cx).locale.format)(date);
         let state = state.clone();
         cell.debug_selector(move || format!("native-day-{date}"))
@@ -2205,6 +2243,7 @@ impl Day {
                         state.update(cx, |s, cx| s.accept(date, window, cx));
                     })
             })
+            .children(today_ground)
             .children(highlight)
             .child(in_cell(
                 look.font

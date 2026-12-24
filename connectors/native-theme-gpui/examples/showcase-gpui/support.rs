@@ -2088,14 +2088,6 @@ impl ListDelegate for SampleListDelegate {
                 return Some(row.view_focused(focused));
             }
             let off = self.disabled;
-            // A row the List selected before a theme stated the Qt view (at
-            // its making, or under another theme) is its chosen row, current
-            // as a Qt view's chosen row is.
-            if self.current.get().is_none()
-                && let Some(chosen) = self.selected.filter(|&row| off != Some(row))
-            {
-                self.current.chosen(chosen, 0);
-            }
             self.current
                 .seen_skipping(focused, self.items.len(), |row| off == Some(row));
             let list = _cx.entity().downgrade();
@@ -2207,8 +2199,10 @@ impl ListDelegate for SampleListDelegate {
             return;
         }
         self.selected = ix.map(|i| i.row);
+        // Recorded under every theme, so a Qt view stated later starts from
+        // the row chosen last; nothing else reads or draws it.
         #[cfg(feature = "widgets")]
-        if let Some(ix) = ix.filter(|_| qt_list(cx)) {
+        if let Some(ix) = ix {
             self.current.chosen(ix.row, 0);
         }
     }

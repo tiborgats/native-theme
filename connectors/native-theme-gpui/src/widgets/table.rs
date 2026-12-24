@@ -413,7 +413,7 @@ impl TablePlace {
         if moves {
             TableMirror::follow_selection(table_state, cx);
         } else {
-            table_state.delegate().let_go();
+            TableMirror::let_go(table_state);
         }
         let mirror = table_state.delegate();
         let size = mirror.source().size(cx);

@@ -235,7 +235,12 @@ fn the_kde_mark_lies_where_breeze_draws_it(cx: &mut TestAppContext) {
 /// each over those before it, and its lines likewise, on their outer half,
 /// which no fill reaches (kde-more.md K211).
 fn indicator_quad(cx: &mut VisualTestContext) -> gpui::Quad {
-    let (lines, fills) = indicator_passes(cx);
+    indicator_quad_by(cx, repaint)
+}
+
+/// [`indicator_quad`] off the frame `draw` draws.
+fn indicator_quad_by(cx: &mut VisualTestContext, draw: fn(&mut VisualTestContext)) -> gpui::Quad {
+    let (lines, fills) = indicator_passes_by(cx, draw);
     let laid = |colours: &[Hsla]| colours.iter().copied().reduce(crate::colors::over);
     let colours: Vec<Hsla> = lines.iter().map(|q| q.border_color).collect();
     let mut quad = *lines.last().expect("the box is painted with its line");
@@ -249,9 +254,17 @@ fn indicator_quad(cx: &mut VisualTestContext) -> gpui::Quad {
 /// quads, then those painted as paths, which end within a device pixel
 /// (`frame::take_fill_paths`, read off a frame painted anew, [`repaint`]).
 fn indicator_passes(cx: &mut VisualTestContext) -> (Vec<gpui::Quad>, Vec<Hsla>) {
+    indicator_passes_by(cx, repaint)
+}
+
+/// [`indicator_passes`] off the frame `draw` draws.
+fn indicator_passes_by(
+    cx: &mut VisualTestContext,
+    draw: fn(&mut VisualTestContext),
+) -> (Vec<gpui::Quad>, Vec<Hsla>) {
     let b = bounds(cx, "native-checkbox-indicator");
     crate::widgets::frame::take_fill_paths();
-    repaint(cx);
+    draw(cx);
     let paths = crate::widgets::frame::take_fill_paths();
     let mut quads = cx.update(|window, _| scene_quads(window));
     quads.sort_by_key(|q| q.order);
@@ -706,8 +719,9 @@ fn a_theme_switch_draws_the_new_colours_at_once(cx: &mut TestAppContext) {
         after(cx, 150);
         let applied = cx.update(|_, cx| crate::apply(&dark, cx));
         assert_eq!(applied, Ok(()), "dark maps");
-        redraw(cx);
-        let drawn = indicator_quad(cx);
+        // The first frame drawn after `apply`, which refreshes the windows
+        // itself, not one the test refreshes (the review of round 27, minor 3).
+        let drawn = indicator_quad_by(cx, redraw);
         assert!(
             drawn.background.as_solid().is_some_and(|c| same(c, fill)),
             "the fill right after the switch: {drawn:?}"

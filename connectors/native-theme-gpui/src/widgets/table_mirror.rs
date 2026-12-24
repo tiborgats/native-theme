@@ -1378,11 +1378,15 @@ impl<S: TableSource> TableMirror<S> {
         table.delegate_mut().start_pinned = Some(pinned);
     }
 
-    /// Marks the table as held by no [`super::TablePlace`] that moves its
+    /// Marks `table` as held by no [`super::TablePlace`] that moves its
     /// current cell, as under a theme that states no Qt item view: no cell
-    /// is then current and component's table takes the presses.
-    pub(super) fn let_go(&self) {
-        self.held.set(false);
+    /// is then current and component's table takes the presses. Its
+    /// selection is still recorded, so the rows and cells the mirror draws
+    /// know they are chosen (the review of round 27, S1).
+    pub(super) fn let_go(table: &TableState<Self>) {
+        let mirror = table.delegate();
+        mirror.held.set(false);
+        mirror.followed.set(table.selection());
     }
 
     /// Marks the table as held by a [`super::TablePlace`] whose box ends at

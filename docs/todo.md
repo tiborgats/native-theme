@@ -2625,6 +2625,27 @@ holds the options weighed and the tests asked for. Core built all three in 995fc
       `Some(true)`, under `None` and under `Reduced`, one test each, and their READMEs' sentences on still
       stripes get the exception. Lanes: gpui, egui and iced; limits L218 names it.
 
+### Model: Qt's rules the core applies under every theme (the review of gpui round 27)
+
+- [ ] [error 0.8.3] (the review of gpui round 27, S4) `geometry.rs` `CornerRadius`: a radius longer than half a side
+      of the box it rounds is cut to half that side on that axis alone, a quarter ellipse, as Qt's
+      `drawRoundedRect` cuts it (`QtPath::rounded_rect`, probe FP2), under every preset, not only where a datum
+      states Qt's rule: adwaita's progress track, 8 high with corners of 9, becomes quarter ellipses, which is why
+      gpui paints such a part as paths. CSS scales all the radii together instead (CSS Backgrounds 3, "corner
+      overlap"; whether GTK and the other toolkits do so was not read). Gate the per-axis cut on a datum that
+      kde-breeze states (for example `layout.raster_rule` `QtRaster`, or a field of its own), the toolkit's rule
+      where it is `None`, and say which in `CornerRadius`'s doc. Crate: native-theme; size S; checked: the
+      `CornerRadius` doc read on `v0.8.3-gpui`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (the review of gpui round 27, minor 4) A question for core: every connector's fade mixes its two
+      colours as Breeze's `KColorUtils::mix` does (kde-more.md K199: the alphas mixed, each sRGB channel mixed
+      premultiplied by its alpha and divided by the mixed alpha; gpui `widgets/frame/motion.rs` `mix`), under every
+      preset. Is the premultiplied mix the rule meant for every theme, or Breeze's alone, with a straight or another
+      mix elsewhere? If Breeze's alone, a datum states it and the connectors gate on it; if every theme's, the model's
+      doc of a fade (`Transition`) says so and this closes. The same question for the drop-down's colour rows laid
+      from the left in both directions as `KColorComboDelegate::paint` (K214, gpui `widgets/drop_down.rs`). Crate:
+      native-theme; size S; checked: gpui `motion.rs` `mix` and `drop_down.rs` read on `v0.8.3-gpui`; release in the
+      sorting: 0.8.3.
+
 ## Toolkit Connectors
 
 ### native-theme-egui connector

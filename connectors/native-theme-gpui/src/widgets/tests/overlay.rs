@@ -1955,6 +1955,33 @@ fn a_title_of_a_fractional_height_stands_at_k754s_place(cx: &mut TestAppContext)
     assert!(off.is_empty(), "{off:#?}");
 }
 
+/// The review of round 27, M2: a theme that states `dialog.title_placement`
+/// but no title line height centres the title on the line gpui lays, not
+/// on the field's unstated 0.
+#[gpui::test]
+fn a_title_of_no_stated_line_is_centred_on_its_laid_line(cx: &mut TestAppContext) {
+    let mut r = kde();
+    r.dialog.title.stated = r
+        .dialog
+        .title
+        .stated
+        .difference(native_theme::TextStated::LINE_HEIGHT);
+    r.dialog.title.line_height = 0.0;
+    let (mut cx, _) = themed(cx, &r);
+    open(&mut cx, |dialog| sample(dialog, 40.).closable(true));
+    settle(&mut cx);
+    let close = bounds(&mut cx, "native-dialog-close");
+    let title = bounds(&mut cx, "native-dialog-title");
+    let room = f32::from(close.size.height);
+    let line = f32::from(title.size.height);
+    assert!(line > 0.0, "the title is laid on a line");
+    assert_eq!(
+        title.top() - close.top(),
+        px(((room - line) / 2.0 + 0.5).floor()),
+        "the title of line {line} in the button's room {room}"
+    );
+}
+
 /// OK before Cancel under KDE, its row at the panel's right (K136); the
 /// accepting button last where the theme puts it right.
 #[gpui::test]

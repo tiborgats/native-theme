@@ -3484,22 +3484,36 @@ pub fn date_field(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
     let Some(r) = native else {
         return info.not_themeable("calendar", "no native theme is installed, so its colours and sizes are gpui-component's calendar's (native-theme-gpui/widgets/date_field.rs, CalendarLook::upstream)");
     };
-    if r.calendar.table_placement != Some(native_theme::DateTablePlacement::KDateTable) {
-        return info.not_themeable("calendar", "calendar.table_placement does not state KDE's date table, whose picker's look alone the theme gives, so its colours and sizes are gpui-component's calendar's (native-theme-gpui/widgets/date_field.rs, CalendarLook::of, CalendarLook::upstream)");
-    }
-    let info = info
-        .colors(stated_claim(
-            "days' ground",
-            "colors.view.background",
-            r.colors.view.background.map(stated),
-            "showcase",
-        ))
-        .colors(stated_claim(
+    let kdate = r.calendar.table_placement == Some(native_theme::DateTablePlacement::KDateTable);
+    let info = info.colors(stated_claim(
+        "days' ground",
+        "colors.view.background",
+        r.colors.view.background.map(stated),
+        "showcase",
+    ));
+    let info = if kdate {
+        info.colors(stated_claim(
             "weekday names",
             "colors.window.foreground",
             r.colors.window.foreground.map(stated),
             "showcase",
         ))
+        .colors(stated_claim(
+            "another month's day",
+            "list.item_label(DISABLED).color",
+            text_color_of(&r.list.item_label(WidgetState::DISABLED)),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "today, in bold",
+            "link.label(VISITED).color",
+            text_color_of(&r.link.label(WidgetState::VISITED)),
+            "showcase",
+        ))
+    } else {
+        info.config("weekday names, other months, today", "gpui-component's calendar's: the names in its muted colour with no ground and no line, the other months' days muted, today on its accent; calendar.table_placement does not state KDE's date table, whose roles alone the theme gives for these (native-theme-gpui/widgets/date_field.rs, CalendarLook::of, CalendarLook::upstream)")
+    };
+    let info = info
         .colors(stated_claim(
             "day",
             "list.item_label(NONE).color",
@@ -3522,18 +3536,6 @@ pub fn date_field(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
             "showcase",
         ))
         .colors(stated_claim(
-            "another month's day",
-            "list.item_label(DISABLED).color",
-            text_color_of(&r.list.item_label(WidgetState::DISABLED)),
-            "showcase",
-        ))
-        .colors(stated_claim(
-            "today, in bold",
-            "link.label(VISITED).color",
-            text_color_of(&r.link.label(WidgetState::VISITED)),
-            "showcase",
-        ))
-        .colors(stated_claim(
             "Sundays and free days' names",
             "calendar.holiday",
             r.calendar.holiday.map(stated),
@@ -3550,7 +3552,7 @@ pub fn date_field(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
             Some(m) => format!("calendar.highlight_margin: {}px from the cell's left and {}px from its top, the column's width (the days' width over seven) less {}px and {}px and the row's height less {}px and {}px, each made whole, a half up; at the same place in a cell right to left, as KDE's date table (native-theme-gpui/widgets/date_field.rs, highlight_box)", px_text(m.left), px_text(m.top), px_text(m.left), px_text(m.right), px_text(m.top), px_text(m.bottom)),
             None => "list.highlight's margin: calendar.highlight_margin is not stated".to_owned(),
         })
-        .config("names' line", "a pen of 1 in colors.view.foreground centred 1 above the names' row's bottom, on the device rows whose centres lie in it, ending as the names' ground does where KDE's date table ends them: above scale 1 a device pixel before the row's right end, at scale 1 a pixel before it where the sum of doubles Qt ends its pen at falls short of the table's last pixel (the row's width and its left edge in the panel), else at it; the ground ending at the line's lower edge over the view's; the names and the days centred across in their cell less 1 at the right and the bottom, their baseline on the device row KDE's date table puts it on in that cell (native-theme-gpui/widgets/date_field.rs, NAMES_LINE, CELL_LESS, in_cell, names_end)")
+        .config("names' line", if !kdate { "none, as gpui-component's calendar draws none, the days centred in their whole cell: calendar.table_placement does not state KDE's date table (native-theme-gpui/widgets/date_field.rs, CalendarLook::of)" } else { "a pen of 1 in colors.view.foreground centred 1 above the names' row's bottom, on the device rows whose centres lie in it, ending as the names' ground does where KDE's date table ends them: above scale 1 a device pixel before the row's right end, at scale 1 a pixel before it where the sum of doubles Qt ends its pen at falls short of the table's last pixel (the row's width and its left edge in the panel), else at it; the ground ending at the line's lower edge over the view's; the names and the days centred across in their cell less 1 at the right and the bottom, their baseline on the device row KDE's date table puts it on in that cell (native-theme-gpui/widgets/date_field.rs, NAMES_LINE, CELL_LESS, in_cell, names_end)" })
         .config("year's field", match (r.calendar.year_bevel, r.calendar.year_field_chars) {
             (Some(_), Some(chars)) => format!("calendar.year_popup's box, its padding from the box's edge, calendar.year_bevel's raised frame in its outermost pixels, the entry alone in typography.body and colors.view.foreground, calendar.year_field_chars, {} advances of an x, wide; its top as far below the year button's top as the month's button is high (native-theme-gpui/widgets/date_field.rs, YearBox)", px_text(chars)),
             (Some(_), None) => "calendar.year_popup's box with calendar.year_bevel's raised frame, the entry as wide as the month's button less the box's padding: calendar.year_field_chars is not stated (native-theme-gpui/widgets/date_field.rs, YearBox)".to_owned(),
