@@ -6,8 +6,8 @@ use jiff::civil::{Date, Weekday};
 
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    DevicePixels, Direction, ListWidget, PartStyle, ResolvedTheme, TextStated, TextStyle,
-    WidgetState, qt_aliased_rect,
+    CalendarNamesEnd, DevicePixels, Direction, ListWidget, PartStyle, ResolvedTheme, TextStated,
+    TextStyle, WidgetState, qt_aliased_rect,
 };
 use native_theme_egui::pixels::{device_scale, device_span_at};
 use native_theme_egui::{Note, ThemeAtlas, padding_of, register_focus_shape, to_color32};
@@ -395,6 +395,10 @@ pub(super) struct Look {
     /// ([`row_height`]).
     stated_row: bool,
     extra: Option<f32>,
+    /// Whether the theme states KDE's end of the names' ground and line
+    /// (`calendar.names_end`, [`names_last_from_one`], [`names_below_one`]); else both span the
+    /// row.
+    names_end: bool,
     rtl: bool,
 }
 
@@ -517,6 +521,8 @@ impl Look {
             extra: r
                 .and_then(|r| r.calendar.cell_extra_width)
                 .and_then(scope::length),
+            names_end: r
+                .is_some_and(|r| r.calendar.names_end == Some(CalendarNamesEnd::CentreInside)),
             rtl: r.is_some_and(|r| r.context.direction == Direction::Rtl),
             day,
         }
@@ -589,7 +595,7 @@ impl Look {
         let left = f64::from(rect.left().round() - panel.x.round());
         let to_points = |device: f64| (device / scale) as f32;
         let mut line = None;
-        if scale < 1.0 {
+        if self.names_end && scale < 1.0 {
             let top = f64::from(rect.top().round() - panel.y.round());
             for layer in names_below_one(scale, width, left, top, height, self.rtl) {
                 let place = egui::Rect::from_min_max(
@@ -612,10 +618,15 @@ impl Look {
             // a pen round the middle of the row's last-but-one line: the rows of pixels whose
             // middle it covers, its lower edge included
             let on_pixel = |at: f32| (at * ppp + 0.5).floor() / ppp;
-            // the ground and the line end on KDE's last column ([`names_last_from_one`]), never
-            // short of the table's left edge
-            let last = names_last_from_one(scale, width, left, self.rtl);
-            let right = to_points(origin.0 + last + 1.0).max(rect.left());
+            // where the theme states it the ground and the line end on KDE's last column
+            // ([`names_last_from_one`]), never short of the table's left edge, else at the row's
+            // right edge
+            let right = if self.names_end {
+                let last = names_last_from_one(scale, width, left, self.rtl);
+                to_points(origin.0 + last + 1.0).max(rect.left())
+            } else {
+                rect.right()
+            };
             let (middle, half) = (rect.bottom() - PEN, 0.5 * PEN);
             let pen = egui::Rect::from_min_max(
                 egui::pos2(rect.left(), on_pixel(middle - half)),

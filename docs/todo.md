@@ -2242,11 +2242,6 @@ datum that names it, as the header lines were (above). The rules gated by a datu
       kde-breeze alone states (core round 56), the toolkit's own end where it is `None`. Crate: gpui; size S;
       checked: core round 56's field, the code read on `v0.8.3-gpui` (core round 55); release in the sorting:
       0.8.3.
-- [ ] [error 0.8.3] (KDE K334) The egui date picker ends the names' ground and line by the same rule under every
-      preset whose calendar states the names' ground (egui-widgets `date_picker/grid.rs` `names_last_from_one`),
-      as the gpui entry above; gate it on `calendar.names_end`. iced's calendar was not found to apply the rule.
-      Crate: egui-widgets; size S; checked: core round 56's field, the code read on `v0.8.3-egui` (core round
-      55); release in the sorting: 0.8.3.
 
 ### Model: a dialog's title beside its close button (2026-12-24)
 

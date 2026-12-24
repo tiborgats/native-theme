@@ -2075,6 +2075,21 @@ and many have since drifted, as the archive's [README](README.md) warns.
       centring half a point higher; seen failing first with the rule under every theme: 5 and 6 both ways);
       `the_panel_and_the_title_stand_on_whole_points_the_half_up` keeps K269's 5 under kde-breeze.
 
+### Closed items from Model: Qt's other pixel rules, gated by the data's shape (2026-12-24)
+- [x] [error 0.8.3] (KDE K334) The egui date picker ends the names' ground and line by the same rule under every
+      preset whose calendar states the names' ground (egui-widgets `date_picker/grid.rs` `names_last_from_one`),
+      as the gpui entry above; gate it on `calendar.names_end`. iced's calendar was not found to apply the rule.
+      Crate: egui-widgets; size S; checked: core round 56's field, the code read on `v0.8.3-egui` (core round
+      55); release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (egui round AG; test `the_names_end_where_the_theme_states_it`):* the date picker's
+      `Look` ends the names' ground and line by `names_last_from_one` from 1 up and lays `names_below_one`'s
+      layers below 1 only where `calendar.names_end` is `CalendarNamesEnd::CentreInside`; elsewhere both span the
+      row to the table's right edge at every scale. The test: adwaita (colours stated apart by a patch, tables
+      283 to 300 wide, both ways, at 1, 1.25 and 2) ends at the table's edge, with the end stated by a patch on a
+      whole device column within one of it, some short; seen failing first with the rule under every theme
+      (adwaita's ends short at 283 and 284). The README's DatePickerButton row.
+
+
 
 
 

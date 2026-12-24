@@ -1434,6 +1434,63 @@ fn at_scale_one_the_names_end_by_kdes_rule() -> TestResult {
     Ok(())
 }
 
+/// KDE's end of the names' ground and line is the theme's `calendar.names_end`, not a KDE
+/// theme's alone: adwaita, whose calendar states none, ends both at the table's right edge at
+/// every scale, egui's own; adwaita with `centre_inside` stated by a patch ends them on KDE's
+/// last column from 1 up ([`names_last_from_one`]), which at some widths falls one device column
+/// short of the table's edge; both ways, at tables 283 to 300 wide. Which column KDE's rule
+/// picks is the kde-breeze tests' (`the_names_ground_and_line_end_where_kdes_do`), as it counts
+/// from the panel's corner.
+#[test]
+fn the_names_end_where_the_theme_states_it() -> TestResult {
+    let theme = |extra: f32, stated: bool| {
+        let end = if stated {
+            "names_end = \"centre_inside\"\n"
+        } else {
+            ""
+        };
+        // the names' line, its ground and the view's ground stated apart, so each is found
+        let colours = "[colors.view]\nforeground = \"#202020\"\nbackground = \"#ffffff\"\n\
+                       [colors.window]\nbackground = \"#e0e0e0\"\n";
+        patched_theme(
+            Preset::Adwaita,
+            &format!("{colours}[widgets.calendar]\ncell_extra_width = {extra}\n{end}"),
+        )
+    };
+    let (wide, _) = Names::of(&theme(30.0, false), false, 1.0).map(|n| (n.table, n.row))?;
+    let widest = wide.width() / COLUMNS - 30.0;
+    let mut wrong = Vec::new();
+    let mut short = 0;
+    for stated in [false, true] {
+        for rtl in [false, true] {
+            for (width, ppp) in (283..=300).flat_map(|w| [(w, 1.0), (w, 1.25), (w, 2.0)]) {
+                let width = width as f32;
+                let names = Names::of(&theme(width / COLUMNS - widest, stated), rtl, ppp)?;
+                let case = format!("{stated} {width} {rtl} at {ppp}: {:?}", names.table);
+                let (edge, end) = (names.table.right(), names.line.right());
+                let column = (end * ppp - (end * ppp).round()).abs() < 0.01;
+                let ends = if stated {
+                    column && end <= edge + 0.01 && end >= edge - 1.0 / ppp - 0.01
+                } else {
+                    (end - edge).abs() < 0.01
+                };
+                if !ends || (names.ground.right() - end).abs() > 0.01 {
+                    wrong.push(format!("{case}: {:?} and {:?}", names.line, names.ground));
+                }
+                if end < edge - 0.01 {
+                    short += 1;
+                }
+                if (names.line.left() - names.table.left()).abs() > 0.01 {
+                    wrong.push(format!("{case}: the line from {:?}", names.line));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert!(short > 0, "the stated rule ends some tables short");
+    Ok(())
+}
+
 /// kde-breeze with `extra` added to every cell's width.
 fn calendar_extra(extra: f32) -> NtTheme {
     patched_theme(
