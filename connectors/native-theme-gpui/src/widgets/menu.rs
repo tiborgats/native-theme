@@ -41,6 +41,7 @@ use native_theme::{
 use super::button::bands_inside;
 use super::frame::{Fade, Motion, padding_inside};
 use super::mnemonic::{mnemonic_key, mnemonic_keys_on};
+use super::popup::QtPlaced;
 use super::{A11yDisabled, CheckboxLook, LabelFont, Mark, PartFrame, ThemeSource, keys};
 use crate::Mapped;
 
@@ -444,7 +445,11 @@ pub(super) fn vanishing_at(leaving: &Leaving<Point<Pixels>>, cx: &App) -> Vec<An
 /// [`popup_by`] drew it in. It takes no input: KWin fades the picture of a
 /// window that is closed already, and what lies under it has the pointer.
 fn vanishing_by(menu: Entity<Menu>, positioner: Positioner) -> AnyElement {
-    layer(positioner.margin(px(VIEWPORT_MARGIN)).child(menu))
+    layer(
+        positioner
+            .margin(px(VIEWPORT_MARGIN))
+            .child(QtPlaced(menu.into_any_element())),
+    )
 }
 
 /// `popup` over a dialog, a sheet or a popover it opened in: gpui draws the
@@ -464,7 +469,7 @@ fn popup_by(menu: Entity<Menu>, positioner: Positioner) -> AnyElement {
             .margin(px(VIEWPORT_MARGIN))
             .occlude()
             .child(wheel_blocker(&menu))
-            .child(menu),
+            .child(QtPlaced(menu.into_any_element())),
     )
 }
 
@@ -579,7 +584,10 @@ struct CoveredBy {
 impl CoveredBy {
     fn new(menu: Entity<Menu>, at: Point<Pixels>) -> Self {
         let laid = Laid::default();
-        let popup = div().flex().child(menu.clone()).child(laid.clone());
+        let popup = div()
+            .flex()
+            .child(QtPlaced(menu.clone().into_any_element()))
+            .child(laid.clone());
         Self {
             menu,
             at,
@@ -2304,7 +2312,7 @@ impl Render for Menu {
                     place
                         .margin(px(VIEWPORT_MARGIN))
                         .occlude()
-                        .child(menu.clone()),
+                        .child(QtPlaced(menu.clone().into_any_element())),
                 )
                 .with_priority(POPUP_PRIORITY),
             )

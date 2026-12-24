@@ -6185,18 +6185,27 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       gpui; size -; checked: gpui 0.3.0 `deferred`, gpui-fast-linux 0.1.23 `fast/popup_host/x11.rs`,
       `fast/popup_host/wayland.rs`; release in the sorting: -. `[toolkit]`: class U with no release: the
       popup's screen place is the engine's for the popups the connector does not place.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: The connector's menu bar menus and submenus lie at the window's
-      device origin plus their place rounded; the window's origin on X11 under KWin is not measured) gpui, the
-      device place of the menus the connector places: KDE's popup lies at r(s × g) (K558); the connector lays
-      its menus' place in the window itself, so the correction r(s × g) − W − r(s × o) is its own once it
-      knows the window's device origin W. Official GPUI's `Window::bounds()` on X11 keeps the last
+- [ ] [measure 0.8.3] (limits, 2026-12-23: On X11 the connector's menus (a menu bar's menus, submenus, context
+      menus, a menu covering its row) are moved to KDE's place from the window's origin as `Window::bounds()`
+      gives it, stale in two cases; KWin's X11 session was not measured) gpui, the device place of the menus
+      the connector places: KDE's popup lies at r(s × g), g = r(W / s) + o (K558); where the theme states
+      `layout.popup_placement` `GlobalRounded` and the compositor is X11, the connector moves each menu it
+      places to (r(s × (r(W / s) + p)) − W) / s in the window (`widgets/popup.rs` `QtPlaced`), W
+      `Window::bounds()`'s origin × s. Official GPUI's `Window::bounds()` on X11 keeps the last
       `ConfigureNotify`'s x and y, the send-event flag not looked at (`gpui_platform_linux` 0.3.0
-      `x11/client.rs`, `x11/window.rs` `set_bounds`): the frame-relative place after a real event, the root's
-      after a synthetic one. Crate: gpui; size S; checked: those files, gpui-fast-linux 0.1.23
-      `fast/popup_host/x11.rs`, the review of gpui round 21, S4; Run: on X11 under KWin at 0.75 and 1.25,
-      official GPUI's `Window::bounds()` origin × s against the client window's root origin (`xwininfo -id`),
-      after the map, a move by the title bar and a move by the application; then the correction where the
-      origin proves the root's; release in the sorting: 0.8.3.
+      `x11/client.rs`, `x11/window.rs` `set_bounds`): the creation bounds' before the first, the one before
+      after a resize; under KWin on Xwayland the client's parent is the root (probe QW). Crate: gpui; size S;
+      checked: those files, gpui-fast-linux 0.1.23 `fast/popup_host/x11.rs`, the review of gpui round 21, S4,
+      the test `a_popup_moves_to_qts_rounded_global_place`; Run: on X11 under KWin at 0.75 and 1.25, official
+      GPUI's `Window::bounds()` origin × s against the client window's root origin (`xwininfo -id`), after
+      the map, a move by the title bar and a move by the application; release in the sorting: 0.8.3.
+- [ ] [toolkit] (limits, 2026-12-23: Under Wayland the connector's menus lie at the window's device origin plus
+      their place rounded, where KWin's lie at r(s × (w + o))) gpui, the device place of the menus the
+      connector places, Wayland: KWin holds the window's logical place w fractional (K559) and tells the
+      client neither it nor the device place, so the connector cannot compute a popup's place inside its
+      window (`PopupPlacement::GlobalRounded`'s doc). Crate: gpui; size -; checked: K559,
+      `native-theme/src/layout.rs`; release in the sorting: -. `[toolkit]`: class U with no release: the
+      window's place is the compositor's.
 - [ ] [toolkit] (limits, 2026-12-23: Shift with Enter ends the paragraph, where KDE's breaks the line inside it)
       gpui, Shift with Enter in a text area: in a `QPlainTextEdit` and a `QTextEdit` Shift with Return breaks the
       line inside the paragraph, the block count staying 1, where Enter starts a new one (probe Q16, K584);
