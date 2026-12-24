@@ -278,11 +278,13 @@ pub(crate) struct MenuLook {
     arrow_column: Option<[f32; 2]>,
     /// The check box's and the radio button's looks.
     toggles: (ToggleLook, ToggleLook),
-    /// The panel's side padding and its line, left and right, which each
-    /// entry insets itself by.
+    /// The panel's side padding (`menu.panel(NONE)`) and its line, left and
+    /// right, which each entry insets itself by; on a side the theme states
+    /// none, [`AW_MENU_PADDING`].
     inset: [f32; 2],
-    /// The panel's top and bottom padding and its line, which `iced_aw`
-    /// pads the panel by.
+    /// The panel's top and bottom padding (`menu.panel(NONE)`) and its
+    /// line, which `iced_aw` pads the panel by; on a side the theme states
+    /// none, [`AW_MENU_PADDING`].
     pub(crate) vertical: [f32; 2],
     separator: SeparatorLook,
     section: SectionLook,
@@ -398,8 +400,7 @@ pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
     let own = aw_own();
     let line = source.frame_width.unwrap_or(own.menu_border.width);
     let [top, right, bottom, left] = padding_of(&m.panel(WidgetState::NONE));
-    let [p_top, p_right, p_bottom, p_left] = padding_of(&r.popover.panel);
-    let side = |panel: Option<f32>, popup: Option<f32>| match panel.or(popup) {
+    let side = |panel: Option<f32>| match panel {
         Some(pad) => pad + line,
         None => AW_MENU_PADDING,
     };
@@ -497,8 +498,8 @@ pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
             toggle_look(r, Control::Checkbox)?,
             toggle_look(r, Control::Radio)?,
         ),
-        inset: [side(left, p_left), side(right, p_right)],
-        vertical: [side(top, p_top), side(bottom, p_bottom)],
+        inset: [side(left), side(right)],
+        vertical: [side(top), side(bottom)],
         separator,
         section,
         shadow,
@@ -858,7 +859,11 @@ impl MenuLook {
         item: Rectangle,
     ) -> f32 {
         let top = item.y + self.padding.top;
-        let room = item.height - self.padding.top - self.padding.bottom;
+        let room = if self.whole_label {
+            item.height - 2.0 * self.padding.top
+        } else {
+            item.height - self.padding.top - self.padding.bottom
+        };
         style
             .entry_middle(renderer, top, room, self.whole_label)
             .unwrap_or(item.center_y())
@@ -2031,19 +2036,17 @@ pub fn style(
     )
 }
 
-/// The style of a menu bar's title `index`: no fill at rest, its label
-/// `menu.item_label(NONE).color`; under the pointer
-/// `menu_bar.item(HOVER).fill`, else `menu.item(HOVER).fill`, lettered
-/// `menu_bar.item_label(HOVER).color`, else `menu.item_label(HOVER).color`;
-/// while its menu is open (`open`) or the title is pressed
-/// `menu_bar.item(OPEN).fill`, else the hover fill, lettered
-/// `menu_bar.item_label(OPEN).color`, else `menu.item_label(HOVER).color`;
-/// in a disabled bar `menu_bar.item(DISABLED).fill`, lettered
-/// `menu_bar.item_label(DISABLED).color`, else
-/// `menu.item_label(DISABLED).color`, the title `open` names, there the one
-/// under the pointer, asked with `HOVER` too; rounded by `menu.item(NONE).corners`, else `menu.panel(NONE)`'s; each
-/// property a status leaves unstated iced's own flat button's
-/// (`button::text`).
+/// The style of a menu bar's title `index`, from the title's own parts
+/// alone: no fill at rest, its label `menu_bar.item_label(NONE).color`;
+/// under the pointer `menu_bar.item(HOVER).fill`, lettered
+/// `menu_bar.item_label(HOVER).color`; while its menu is open (`open`) or
+/// the title is pressed `menu_bar.item(OPEN).fill`, else the hover fill,
+/// lettered `menu_bar.item_label(OPEN).color`, else the hover label; in a
+/// disabled bar `menu_bar.item(DISABLED).fill`, lettered
+/// `menu_bar.item_label(DISABLED).color`, the title `open` names, there the
+/// one under the pointer, asked with `HOVER` too; rounded by
+/// `menu_bar.item(NONE).corners`; each property a status leaves unstated
+/// iced's own flat button's (`button::text`), not a menu row's.
 fn title_style(
     r: &ResolvedTheme,
     index: usize,
@@ -2052,19 +2055,15 @@ fn title_style(
     impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<>,
 > {
     use iced_widget::button::{self, Status};
-    let (m, b) = (&r.menu, &r.menu_bar);
-    let label = text_color_of(&m.item_label(WidgetState::NONE));
-    let hover = state_fill_of(&b.item(WidgetState::HOVER), "menu_bar.item(HOVER).fill")?.or(
-        state_fill_of(&m.item(WidgetState::HOVER), "menu.item(HOVER).fill")?,
-    );
+    let b = &r.menu_bar;
+    let label = text_color_of(&b.item_label(WidgetState::NONE));
+    let hover = state_fill_of(&b.item(WidgetState::HOVER), "menu_bar.item(HOVER).fill")?;
     let open_fill =
         state_fill_of(&b.item(WidgetState::OPEN), "menu_bar.item(OPEN).fill")?.or(hover);
-    let menu_lit = state_text_color_of(&m.item_label(WidgetState::HOVER));
-    let hover_label = state_text_color_of(&b.item_label(WidgetState::HOVER)).or(menu_lit);
-    let open_label = state_text_color_of(&b.item_label(WidgetState::OPEN)).or(menu_lit);
+    let hover_label = state_text_color_of(&b.item_label(WidgetState::HOVER));
+    let open_label = state_text_color_of(&b.item_label(WidgetState::OPEN)).or(hover_label);
     let disabled = |state: WidgetState, home: &'static str| -> Mapped<_> {
-        let label = state_text_color_of(&b.item_label(state))
-            .or_else(|| state_text_color_of(&m.item_label(WidgetState::DISABLED)));
+        let label = state_text_color_of(&b.item_label(state));
         Ok((state_fill_of(&b.item(state), home)?, label))
     };
     let disabled = [
@@ -2074,8 +2073,7 @@ fn title_style(
             "menu_bar.item(HOVER|DISABLED).fill",
         )?,
     ];
-    let radius =
-        radius_of(&m.item(WidgetState::NONE)).or_else(|| radius_of(&m.panel(WidgetState::NONE)));
+    let radius = radius_of(&b.item(WidgetState::NONE));
     Ok(move |theme: &Theme, status: Status| {
         let shown = match status {
             Status::Disabled => status,
@@ -2249,7 +2247,7 @@ where
     let mut keys = Vec::with_capacity(menus.len());
     let marks = from_start(marks, look.rtl);
     for (index, (title, entries)) in from_start(menus, look.rtl).into_iter().enumerate() {
-        let title = title_button(r, &look, (index, &open), title, true)?;
+        let title = title_button(r, (index, &open), title, true)?;
         empty.push(entries.is_empty());
         keys.push(key_entries(&entries));
         // A title with no entries opens no menu: `iced_aw` cannot lay one
@@ -2358,7 +2356,6 @@ fn from_start<T>(mut titles: Vec<T>, rtl: bool) -> Vec<T> {
 /// `open`.
 fn title_button<'a, Message, Renderer>(
     r: &ResolvedTheme,
-    look: &MenuLook,
     (index, open): (usize, &Rc<Cell<Option<usize>>>),
     title: Element<'a, Message, Theme, Renderer>,
     enabled: bool,
@@ -2370,14 +2367,17 @@ where
         + image::Renderer<Handle = image::Handle>
         + 'a,
 {
-    let padding = stated_sides(&r.menu_bar.item(WidgetState::NONE), look.padding);
+    let padding = stated_sides(
+        &r.menu_bar.item(WidgetState::NONE),
+        iced_widget::button::DEFAULT_PADDING,
+    );
     let style = title_style(r, index, Rc::clone(open))?;
     Ok(Button::of_style(style, padding, title, enabled))
 }
 
 /// A disabled menu bar of `titles`, laid out as [`bar`]: the bar in
 /// `menu_bar.bar(DISABLED)`, each title in `menu_bar.item(DISABLED)` and
-/// `.item_label(DISABLED)`, else `menu.item_label(DISABLED)`, with `HOVER`
+/// `.item_label(DISABLED)`, else iced's own flat button's, with `HOVER`
 /// beside it under the pointer. It opens no menu and takes no press and no
 /// key.
 ///
@@ -2457,7 +2457,7 @@ where
     let pointed = Rc::new(Cell::new(None));
     let mut roots = Vec::with_capacity(titles.len());
     for (index, title) in from_start(titles, look.rtl).into_iter().enumerate() {
-        let title = title_button(r, &look, (index, &pointed), title, false)?;
+        let title = title_button(r, (index, &pointed), title, false)?;
         roots.push(Item::new(title));
     }
     let mut source = crate::mapping::styles::aw::menu_source(r)?;

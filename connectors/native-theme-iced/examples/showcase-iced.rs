@@ -20510,22 +20510,35 @@ fn status_classes_info(state: &State) -> String {
     let next = state.shown();
     let mut colours = Vec::new();
     for (role, name) in STATUS_ROLES {
-        let (part, home) = match role {
-            styles::StatusRole::Success => (
+        // The accent's and the secondary role's border is iced's own class's,
+        // which no part of the model states.
+        let part = match role {
+            styles::StatusRole::Success => Some((
                 next.message.container(StatusKind::Success),
                 "message.container(NONE; variant=Success)",
-            ),
-            styles::StatusRole::Warning => (
+            )),
+            styles::StatusRole::Warning => Some((
                 next.message.container(StatusKind::Warning),
                 "message.container(NONE; variant=Warning)",
-            ),
-            styles::StatusRole::Danger => (
+            )),
+            styles::StatusRole::Danger => Some((
                 next.message.container(StatusKind::Error),
                 "message.container(NONE; variant=Error)",
+            )),
+            _ => None,
+        };
+        let (rows, zero): (&[(&'static str, &'static str)], String) = match &part {
+            Some((part, home)) => (
+                &[
+                    ("bg", "background"),
+                    ("border", "border"),
+                    ("text", "text_color"),
+                ],
+                stroke_zero(part, home),
             ),
-            _ => (
-                next.card.container(WidgetState::NONE),
-                "card.container(NONE)",
+            None => (
+                &[("bg", "background"), ("text", "text_color")],
+                String::new(),
             ),
         };
         colours.extend(status_paints(
@@ -20535,12 +20548,8 @@ fn status_classes_info(state: &State) -> String {
             ICED_CONTAINER,
             container_inks,
             (),
-            &[
-                ("bg", "background"),
-                ("border", "border"),
-                ("text", "text_color"),
-            ],
-            &stroke_zero(&part, home),
+            rows,
+            &zero,
         ));
         colours.extend(status_paints(
             state,
@@ -20602,10 +20611,10 @@ fn status_classes_info(state: &State) -> String {
         &[(
             "geometry",
             "a status box in the theme's corners and line, a status's \
-             message.container of its kind's, the accent's and the secondary \
-             role's card.container(NONE)'s, square and no line where unstated \
-             (styles::container_status); a box, a bar and a button in their \
-             class's own",
+             message.container of its kind's, iced's own class's (no line, \
+             corners of 2) where unstated, the accent's and the secondary \
+             role's iced's own (styles::container_status); a box, a bar and a \
+             button in their class's own",
         )],
         &[(
             "text on a status",
@@ -23202,7 +23211,6 @@ fn aw_date_picker_info(state: &State) -> String {
 fn aw_color_picker_info(state: &State) -> String {
     let next = state.shown();
     let panel = stroke_zero(&next.popover.panel, "popover.panel");
-    let bars = stroke_zero(&next.input.field(WidgetState::NONE), "input.field(NONE)");
     let paints = |rows: &[(&'static str, &'static str)], zero: &str| {
         aw_paints(
             state,
@@ -23217,18 +23225,16 @@ fn aw_color_picker_info(state: &State) -> String {
             zero,
         )
     };
-    let mut colours = paints(
+    let colours = paints(
         &[("panel", "background"), ("panel line", "border_color")],
         &panel,
     );
-    colours.extend(paints(&[("bars' line", "bar_border_color")], &bars));
     widget_tooltip(
         "ColorPicker",
         &colours,
         &[(
             "corners",
-            "popover.panel.corners, the bars' input.field(NONE).corners; iced_aw's own \
-             where unstated",
+            "popover.panel.corners; iced_aw's own where unstated",
         )],
         &[
             (
@@ -23237,8 +23243,9 @@ fn aw_color_picker_info(state: &State) -> String {
                  default size: iced_aw takes no style and no size for them",
             ),
             (
-                "the saturation and hue areas' outline",
-                "square and 2 px wide, iced_aw's own, in the bars' line colour",
+                "the bars, the saturation and hue areas",
+                "iced_aw's own line, width and corners: no part of the theme's model is \
+                 theirs",
             ),
             (
                 "shadow",
@@ -23273,7 +23280,6 @@ fn aw_time_picker_info(state: &State) -> String {
                     ("panel line", "border_color"),
                     ("text", "text_color"),
                     ("clock's numbers", "clock_number_color"),
-                    ("clock's hand", "clock_hand_color"),
                 ],
             )],
             &stroke_zero(&next.popover.panel, "popover.panel"),
@@ -23285,8 +23291,9 @@ fn aw_time_picker_info(state: &State) -> String {
         )],
         &[(
             "the clock",
-            "KDE shows none: its time picker is the two number fields. The dots, the hand's \
-             width and the number chosen are iced_aw's own",
+            "KDE shows none: its time picker is the two number fields. The dots, the hand \
+             and the number chosen are iced_aw's own: no part of the theme's model is a \
+             clock's",
         )],
     )
 }
@@ -41092,7 +41099,7 @@ mod tests {
                 "caret",
                 "selected text",
                 "background window's selection, \
-                 colors.text_selection read before colors.selection",
+                 colors.text_selection's, else the focused one",
             ] {
                 assert!(
                     drawn.draws_row(&format!("crate::widgets::TextField, TextArea ({row})")),

@@ -7129,6 +7129,26 @@ Core round 58 reworded four iced entries that the iced lane had built or was bui
       `animation_time` and `hover_highlight` for the scroll bar (`mapping.toml`, `scrollbar.thumb(NONE).transition`).
       A splitter has nothing to fade: Breeze draws its handle in `separatorColor()` in every state (kde.md D5).
 
+### Closed items of the iced connector (iced round 47)
+
+- [x] [error 0.8.3] (KDE K181) The iced connector lays a menu item's label by Qt's rule, not by the formula
+      `menu.label_centring` defines: `widgets/marked.rs` `entry_middle` puts the label at the room's top plus the
+      ceiling of half the spare room the item's stated paddings leave, the odd pixel above it, where
+      `WholePixelCentring::OddPixelBelow` (`layout.rs`) puts it at `floor((H − h) / 2)`, the odd pixel below, and
+      `MenuWidget::label_centring`'s doc names a room of `max(L, 20) + 1` inside a padding of 4 above and below.
+      kde-breeze states `menu.item`'s padding 4 above and 5 below, under which both give K181's rows, so the values
+      are right; a theme file with an even padding that states `OddPixelBelow` gets the odd pixel above. The core
+      makes the field's doc and kde-breeze's padding agree in its next round; then lay the label by the datum's own
+      formula, in the room the datum names. Crate: iced; size S; checked: the review of iced round 46 (S2), the
+      test `a_menu_items_label_is_on_k181s_row_only_where_its_centring_is_stated`; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (iced round 47, after core round 60):* the core restated
+      `menu.label_centring`'s formula (b22621564): the room is the item less its top padding at each end, the
+      line's top `padding.top + floor((H − 2 × padding.top − L) / 2)` below the item's; `MenuLook::text_middle`
+      takes that room where the datum is `OddPixelBelow`, and `TextLook::entry_middle` the floor of the half.
+      kde-breeze's rows are unchanged (4 above and 5 below give the same pixels); the test
+      `a_menu_items_label_is_on_k181s_row_only_where_its_centring_is_stated` adds paddings of 2 and 8, where the
+      old rule put the line 2 or 3 pixels higher (computed: 8 to 12 pt, rows 30 to 32 high).
+
 ### Closed items from Showcase exceptions: the parity groups (iced round 47)
 
 - [x] [error 0.8.4] (exceptions 1013) `adwaita:basic.tabs.bar.w` and 3 more: as 400: iced's tabs are 66 px

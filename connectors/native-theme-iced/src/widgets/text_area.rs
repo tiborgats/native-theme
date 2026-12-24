@@ -319,8 +319,8 @@ fn focused(tree: &Tree) -> bool {
 /// `blink_off_ms` is 0, and shown for good once `blink_timeout_ms` has
 /// passed. While the window is in the background a selection is painted in
 /// `colors.text_selection.unfocused_background` and `unfocused_foreground`
-/// (`colors.selection`'s, each, where the theme leaves them unstated), and no
-/// caret shows. The theme's focus ring is drawn round the area while it
+/// (the focused selection's, each, where the theme leaves them unstated, as
+/// iced draws it), and no caret shows. The theme's focus ring is drawn round the area while it
 /// holds the focus, so it needs no ring round it.
 ///
 /// Escape is left to the area's parent, as Qt's text edits leave it: the

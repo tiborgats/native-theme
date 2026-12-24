@@ -4187,37 +4187,34 @@ fn date_picker_days_as_list_rows() -> TestResult {
     Ok(())
 }
 
-/// The colour picker's bars stand in the field's line and corners, its panel
-/// is the popover's.
+/// The colour picker's bars are `iced_aw`'s own, as no part of the model is
+/// theirs; its panel is the popover's.
 #[cfg(feature = "iced_aw")]
 #[test]
-fn color_picker_bars_in_the_field_line() -> TestResult {
+fn color_picker_bars_are_iced_aw_s() -> TestResult {
     use iced_aw::style::Status;
     let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
     let theme = to_theme(&r)?;
     let style = super::aw::color_picker(&r)?;
-    let field = r.input.field(WidgetState::NONE);
-    let (Stroke::Uniform { width, .. }, native_theme::CornerRadius::Uniform(radius)) =
-        (field.stroke, field.corners.radius)
-    else {
-        return Err("no one line or radius".into());
-    };
     let panel = super::super::fill_of(&r.popover.panel, "popover")?;
     for status in [Status::Active, Status::Hovered] {
         let s = style(&theme, status);
-        assert_eq!((s.bar_border_width, s.bar_border_radius), (width, radius));
-        assert_eq!(background_color(Some(s.background)), panel);
-        assert_ne!(
-            s.bar_border_color,
-            iced_aw::style::color_picker::primary(&theme, status).bar_border_color
+        let own = iced_aw::style::color_picker::primary(&theme, status);
+        assert_eq!(
+            (s.bar_border_width, s.bar_border_radius, s.bar_border_color),
+            (
+                own.bar_border_width,
+                own.bar_border_radius,
+                own.bar_border_color
+            )
         );
+        assert_eq!(background_color(Some(s.background)), panel);
     }
     Ok(())
 }
 
 /// Where the theme states none of a picker's parts each of the three looks
-/// as `iced_aw`'s own in every status, but for the clock's hand, which is
-/// the selection's background of every theme.
+/// as `iced_aw`'s own in every status.
 #[cfg(feature = "iced_aw")]
 #[test]
 fn pickers_of_unstated_parts_are_iced_aw_s() -> TestResult {
@@ -4235,8 +4232,8 @@ fn pickers_of_unstated_parts_are_iced_aw_s() -> TestResult {
         selected: (None, None),
         hovered: (None, None),
     });
-    let colour = color_picker_from(&none, &none);
-    let time = time_picker_from(&none, None, to_color(r.colors.selection.background));
+    let colour = color_picker_from(&none);
+    let time = time_picker_from(&none, None);
     for status in AW_STATUSES {
         assert_eq!(
             format!("{:?}", date(&theme, status)),
@@ -4246,29 +4243,30 @@ fn pickers_of_unstated_parts_are_iced_aw_s() -> TestResult {
             format!("{:?}", colour(&theme, status)),
             format!("{:?}", style::color_picker::primary(&theme, status))
         );
-        let own = style::time_picker::Style {
-            clock_hand_color: to_color(r.colors.selection.background),
-            ..style::time_picker::primary(&theme, status)
-        };
-        assert_eq!(format!("{:?}", time(&theme, status)), format!("{own:?}"));
+        assert_eq!(
+            format!("{:?}", time(&theme, status)),
+            format!("{:?}", style::time_picker::primary(&theme, status))
+        );
     }
     Ok(())
 }
 
-/// The clock's hand is the selection's background and its numbers the
-/// popover's text; the number chosen keeps `iced_aw`'s own pair.
+/// The clock's hand is `iced_aw`'s own, as no part of the model is a
+/// clock's, and its numbers the popover's text; the number chosen keeps
+/// `iced_aw`'s own pair.
 #[cfg(feature = "iced_aw")]
 #[test]
-fn time_picker_hand_in_selection() -> TestResult {
+fn time_picker_hand_is_iced_aw_s() -> TestResult {
     use iced_aw::style::Status;
     let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
     let theme = to_theme(&r)?;
     let style = super::aw::time_picker(&r)?;
     let text = to_color(r.popover.text.color);
     let rest = style(&theme, Status::Active);
+    let own = iced_aw::style::time_picker::primary(&theme, Status::Active);
     assert_eq!(
-        rest.clock_hand_color,
-        to_color(r.colors.selection.background)
+        (rest.clock_hand_color, rest.clock_hand_width),
+        (own.clock_hand_color, own.clock_hand_width)
     );
     assert_eq!((rest.text_color, rest.clock_number_color), (text, text));
     let own = iced_aw::style::time_picker::primary(&theme, Status::Selected);
@@ -5650,9 +5648,10 @@ fn kde_role(
 }
 
 /// Each status class takes its role's fill and the text on it: a
-/// container in the theme's corners and line (a status's
-/// `message.container` of its kind, the accent's and the secondary role's
-/// the card's), never iced's `rounded(2)`, a checked box,
+/// container in the theme's corners and line where a part of the model is
+/// its own (a status's `message.container` of its kind, never iced's
+/// `rounded(2)` there), the accent's and the secondary role's iced's own
+/// class's border, as no part is theirs; a checked box,
 /// a progress bar's filled part; an unchecked or disabled box and the
 /// bar's track stay `checkbox`'s and `progress_bar`'s.
 #[test]
@@ -5679,32 +5678,43 @@ fn status_classes_take_the_role() -> TestResult {
         );
         assert_eq!(container.text_color, Some(text), "{role:?}");
         let part = match role {
-            StatusRole::Accent | StatusRole::Secondary => r.card.container(WidgetState::NONE),
-            StatusRole::Success => r.message.container(StatusKind::Success),
-            StatusRole::Warning => r.message.container(StatusKind::Warning),
-            StatusRole::Danger => r.message.container(StatusKind::Error),
+            StatusRole::Accent => {
+                let own = iced_widget::container::primary(&theme).border;
+                assert_eq!(container.border, own, "{role:?}");
+                None
+            }
+            StatusRole::Secondary => {
+                let own = iced_widget::container::secondary(&theme).border;
+                assert_eq!(container.border, own, "{role:?}");
+                None
+            }
+            StatusRole::Success => Some(r.message.container(StatusKind::Success)),
+            StatusRole::Warning => Some(r.message.container(StatusKind::Warning)),
+            StatusRole::Danger => Some(r.message.container(StatusKind::Error)),
         };
-        let radius = match part.corners.radius {
-            native_theme::CornerRadius::Uniform(radius) => radius,
-            other => return Err(format!("{role:?}: corners {other:?}").into()),
-        };
-        let (width, line) = match part.stroke {
-            Stroke::Uniform { width, color, .. } => (width, color),
-            other => return Err(format!("{role:?}: stroke {other:?}").into()),
-        };
-        assert!(radius > 0.0 && width > 0.0, "{role:?}: {part:?}");
-        assert_eq!(
-            container.border.radius,
-            iced_core::border::Radius::from(radius),
-            "{role:?}"
-        );
-        assert_eq!(container.border.width, width, "{role:?}");
-        assert_eq!(
-            container.border.color,
-            super::composite_over(to_color(line), fill),
-            "{role:?}"
-        );
-        assert_ne!(container.border, iced_core::border::rounded(2), "{role:?}");
+        if let Some(part) = part {
+            let radius = match part.corners.radius {
+                native_theme::CornerRadius::Uniform(radius) => radius,
+                other => return Err(format!("{role:?}: corners {other:?}").into()),
+            };
+            let (width, line) = match part.stroke {
+                Stroke::Uniform { width, color, .. } => (width, color),
+                other => return Err(format!("{role:?}: stroke {other:?}").into()),
+            };
+            assert!(radius > 0.0 && width > 0.0, "{role:?}: {part:?}");
+            assert_eq!(
+                container.border.radius,
+                iced_core::border::Radius::from(radius),
+                "{role:?}"
+            );
+            assert_eq!(container.border.width, width, "{role:?}");
+            assert_eq!(
+                container.border.color,
+                super::composite_over(to_color(line), fill),
+                "{role:?}"
+            );
+            assert_ne!(container.border, iced_core::border::rounded(2), "{role:?}");
+        }
         let boxed = super::checkbox_status(&r, role)?;
         for status in [
             Status::Active { is_checked: true },

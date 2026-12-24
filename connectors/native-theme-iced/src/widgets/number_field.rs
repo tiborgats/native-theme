@@ -214,14 +214,10 @@ where
         let padding = crate::input_padding(r)?;
         let rtl = r.context.direction == Direction::Rtl;
         let label = r.input.text(WidgetState::NONE);
-        let arrow_size = [
-            r.input.step_arrow(WidgetState::NONE),
-            r.combo_box.chevron(WidgetState::NONE),
-        ]
-        .into_iter()
-        .find(|arrow| arrow.stated.contains(IconStated::SIZE))
-        .map(|arrow| arrow.size)
-        .filter(|size| size.is_finite() && *size > 0.0);
+        let arrow = r.input.step_arrow(WidgetState::NONE);
+        let arrow_size = Some(arrow.size).filter(|size| {
+            arrow.stated.contains(IconStated::SIZE) && size.is_finite() && *size > 0.0
+        });
         let timings = &r.timings;
         let ms = |ms: Option<u32>| ms.map(|ms| Duration::from_millis(ms.into()));
         Ok(Self {

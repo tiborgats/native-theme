@@ -162,9 +162,10 @@ status classes in the theme's colours: the role's fill, and on it the
 role's text where the theme states it, else the text iced pairs with the
 fill; `container_status`'s box takes the theme's corners and line, a
 status's `message.container` of its kind's (`Danger` the `Error` kind's),
-the accent's and the secondary role's `card.container(NONE)`'s, iced's
-own container's, square and no line, where the theme states them not,
-and returns `Unmapped` for a line or corners iced cannot draw.
+iced's own class's, no line and corners of 2, where the theme states them
+not; the accent's and the secondary role's box is iced's own class's, as
+no part of the model is theirs; it returns `Unmapped` for a line or
+corners iced cannot draw.
 `button_background` is iced's `button::background`, the flat button's
 look over the window's colour.
 
@@ -1757,9 +1758,9 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   (released outside the deepest open menu after a press in it, it closes
   them, as over no item), where a `panel` in
   an application's own bar acts only on the row pressed and closes the
-  menus at any release after a press on a row that publishes; a bar title at rest takes
-  `menu.item_label(NONE)`'s colour where `menu_bar.item_label(NONE)` states
-  none;
+  menus at any release after a press on a row that publishes; a bar title
+  takes its looks from `menu_bar.item` and `menu_bar.item_label` alone, iced's
+  own flat button's where they state none, not a menu row's;
   iced's own `Button` does not pass its hovered and pressed states to an SVG
   or image icon inside it, so an icon in the theme's colour for each state
   needs `widgets::Button`, which colours an SVG icon alone (an image takes no
@@ -1823,8 +1824,8 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   `popover.panel`'s and `menu.panel`'s are not drawn; what a picker focuses
   by its own keys keeps `iced_aw`'s mark; and the colour and the time picker
   take no text size: theirs is the application's default one. The colour
-  picker's saturation and hue areas have a square outline 2 px wide, in
-  `input.field`'s line colour alone.
+  picker's bars, saturation and hue areas and the clock's hand are
+  `iced_aw`'s own: no part of the theme's model is theirs.
   - A press on a blank part of a shown picker goes through to what lies under
     it: give the element the picker is wrapped round, and what it covers, no
     message while it is shown.

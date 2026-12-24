@@ -2336,16 +2336,6 @@ data's shape, or under every preset, on the datum.
 - [ ] [measure 0.8.5] (KDE K181) iOS's and Material's centring of a menu item's label, as the 0.8.4 entry above for
       the desktops: UIKit's and Compose's menus; `ios-13`'s and `material`'s `menu.label_centring` follows, `None`
       until then. Crate: native-theme; size S; checked: kde-more.md K181; release in the sorting: 0.8.5.
-- [ ] [error 0.8.3] (KDE K181) The iced connector lays a menu item's label by Qt's rule, not by the formula
-      `menu.label_centring` defines: `widgets/marked.rs` `entry_middle` puts the label at the room's top plus the
-      ceiling of half the spare room the item's stated paddings leave, the odd pixel above it, where
-      `WholePixelCentring::OddPixelBelow` (`layout.rs`) puts it at `floor((H − h) / 2)`, the odd pixel below, and
-      `MenuWidget::label_centring`'s doc names a room of `max(L, 20) + 1` inside a padding of 4 above and below.
-      kde-breeze states `menu.item`'s padding 4 above and 5 below, under which both give K181's rows, so the values
-      are right; a theme file with an even padding that states `OddPixelBelow` gets the odd pixel above. The core
-      makes the field's doc and kde-breeze's padding agree in its next round; then lay the label by the datum's own
-      formula, in the room the datum names. Crate: iced; size S; checked: the review of iced round 46 (S2), the
-      test `a_menu_items_label_is_on_k181s_row_only_where_its_centring_is_stated`; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K181) egui-widgets centres a menu item's label by K181's rule under every preset (`menu.rs`,
       the row's `middle`); the sweep called the rule "the odd one above", which K181 contradicts, so check which the
       code does against the test `a_menu_item_s_label_stands_as_k181_read`'s twelve fonts. Gate it on
@@ -6627,6 +6617,145 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       their platform's time picker was read. Size M; checked: styles/aw.rs, `time_picker`; what each
       platform's control looks like has to be read first; release in the sorting: 0.8.3+0.8.4+0.8.5.
 
+
+### iced: values without a source (sweep, 2026-12-24)
+
+The sweep of native-theme-iced for values with no source (reviews/sweep-unsourced-iced.md, K1 to K11 reach
+kde-breeze, O1 to O14 other themes). Built in iced round 47: K1's corners (a bar title rounded by
+`menu_bar.item(NONE).corners`), K6 (an editable combo box's text in `combo_box.field(NONE)`'s padding), K10 (the
+time picker's hand and the colour picker's bars `iced_aw`'s own), K11 (the accent and secondary status
+containers iced's own class's border), O2 (a menu panel's padding no longer the popover's), O7 (a bar title's
+looks from `menu_bar` alone, else iced's flat button's), O9 (the step arrows no longer the combo box's chevron)
+and O10 (an unfocused text selection no longer a list's). The entries below need a datum, a measurement or a
+ruling.
+
+- [ ] [error 0.8.3] (KDE, sweep K1) A menu bar title's text at rest has no datum: kde-breeze's
+      `menu_bar.item_label` base states no colour, so `widgets::menu::bar` draws the title at rest in iced's flat
+      button's text colour (before round 47, `menu.item_label(NONE)`'s, a menu row's). The datum:
+      `menu_bar.item_label(NONE).color` in kde-breeze, light and dark, from probe Q37 (a `QMenuBar`'s title at
+      rest). Crate: iced; size S; checked: reviews/sweep-unsourced-iced.md K1; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE, sweep K2) A menu row's gap between label and shortcut is `layout.widget_gap`, the gap
+      between widgets: `widgets::menu`'s `menu_look` measures a menu's width with it, and stands it before the
+      submenu arrow where no `menu.arrow_column` is stated. The datum: a menu label-to-shortcut gap, from probe
+      Q37 (`QMenu` popups whose rows have shortcuts of several widths, `sizeHint().width()` less the label, the
+      shortcut, the paddings and the arrow column). Crate: iced; size S; checked: reviews/sweep-unsourced-iced.md
+      K2; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE, sweep K3) A sorted column's arrow is drawn at the combo box's chevron size and stroke:
+      `widgets::table`'s `table_look` writes `marks.arrow` at `combo_box.chevron(NONE)`'s, where kde-breeze's
+      `list.sort_arrow` states its colour alone. The datum: `list.sort_arrow` size and stroke width, from probe
+      Q37 (a `QHeaderView` with `setSortIndicatorShown(true)` under Breeze, the arrow's pixel box and line at 1
+      and 2). Crate: iced; size S; checked: reviews/sweep-unsourced-iced.md K3; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE, sweep K4) A table's grid lines and the lines between its header sections take the
+      separator widget's width (`separator.thickness`): `widgets::table`'s `table_look`, `grid_width` and
+      `section_line`. K152 is cited for their fill only. The datum: the list's grid and header-section line
+      width (for example `list.header_separator.min_size`), or the K row that measured the 1 px lines, from probe
+      Q37. Crate: iced; size S; checked: reviews/sweep-unsourced-iced.md K4; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE, sweep K5) A dialog's gap between its title and its close button is
+      `layout.widget_gap`: `widgets::dialog`'s `Paddings::of` and `title_gap`, read by `boxes.rs`
+      `dialog_header`; the title's room ends there, so it decides where a long title is cut. The datum: a dialog
+      title-to-close gap, from probe Q37 (the Kirigami dialog of K255 and K269 with a title long enough to
+      elide: the title's trailing edge against the button's leading edge). Crate: iced; size S; checked:
+      reviews/sweep-unsourced-iced.md K5; release in the sorting: 0.8.3.
+- [ ] [measure 0.8.3] (KDE, sweep K6) Where an editable combo box's text stands is not measured: since iced round
+      47 `widgets::ComboBox` lays it in `combo_box.field(NONE)`'s padding and line (kde-breeze 4.999 and 1 at the
+      leading edge; before, the text field's 7 and 1), and K254 measures the editable box's height and frame
+      rows alone. Probe Q37: an editable `QComboBox`'s `lineEdit().geometry()` and the caret's `cursorRect()` at
+      the start, plain against editable, offscreen Breeze; where it differs, a `combo_box` datum for the
+      editable field's text room. Crate: iced; size S; checked: reviews/sweep-unsourced-iced.md K6; release in
+      the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE, sweep K7) A drop-down's and a pick list's placeholder takes the text field's colour
+      (`input.placeholder(NONE)`, kde-breeze #707d8a): `widgets::drop_down`'s `drop_down_look` and
+      `mapping/styles.rs` `pick_list_source`; the model's combo box has no placeholder part. The datum: a combo
+      box placeholder colour, from probe Q37 (`QComboBox::setPlaceholderText`'s colour, light and dark, under
+      Breeze). Crate: iced; size S; checked: reviews/sweep-unsourced-iced.md K7; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE, sweep K8) A combo box's popup row takes the list widget's parts where `combo_box.list`
+      is stated: `widgets::drop_down`'s `list_look` merges `combo_box.item` over `list.highlight` and `list.row`
+      (kde-breeze's rows get the highlight's `stroke_inset` 0.5005, its `DevicePixelBox` clip and its 0 ms
+      transition, and their text `list.item_label(NONE)` where `combo_box.item_label` states none); the site
+      cites K132 for the margins alone. The datum: what `combo_box.item` and `combo_box.item_label` state of
+      the rows, or the K row that measured the popup's rows as an item view's, from probe Q37. Crate: iced; size
+      S; checked: reviews/sweep-unsourced-iced.md K8; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE, sweep K9) The `iced_aw` date picker's panel is the menu's (`menu.panel(NONE)`, else
+      `popover.panel`): `mapping/styles/aw.rs` `date_picker`. The datum: a calendar panel's fill, line and
+      corners, from K187 and K241's `KPopupFrame` round `KDatePicker` (probe Q37). Crate: iced; size S; checked:
+      reviews/sweep-unsourced-iced.md K9; release in the sorting: 0.8.3.
+- [ ] [error 0.8.4] (sweep O1) A menu row's corners are the panel's where `menu.item` states none:
+      `widgets::menu`'s `menu_look`, the `row` closure; it reaches every preset but kde-breeze. The datum:
+      `menu.item` corners in each desktop preset (the phones' in 0.8.5). Crate: iced; size S; checked:
+      reviews/sweep-unsourced-iced.md O1, limits L133; release in the sorting: 0.8.4.
+- [ ] [error 0.8.4] (sweep O3) A menu separator's height is the separator widget's (`separator.thickness`) where
+      `menu.separator(NONE).min_size[1]` is unstated: `widgets::menu`'s `menu_look`; every preset but
+      kde-breeze. The datum: `menu.separator` least height in each desktop preset (the phones' in 0.8.5).
+      Crate: iced; size S; checked: reviews/sweep-unsourced-iced.md O3; release in the sorting: 0.8.4.
+- [ ] [error 0.8.4] (sweep O4) With `menu.section` unstated a menu heading borrows its room from the item and
+      the separator (the item's top and bottom padding, the separator's side margins, `separator.margin[3]` as
+      its gap, the item's least height): `widgets::menu`'s `menu_look`; every preset but kde-breeze. The datum:
+      `menu.section` in each desktop preset (the phones' in 0.8.5), else iced's own (no heading room). Crate:
+      iced; size S; checked: reviews/sweep-unsourced-iced.md O4; release in the sorting: 0.8.4.
+- [ ] [error 0.8.4] (sweep O5) A menu panel with no stroke, corners or shadow of its own takes the popover's
+      (`popover.panel`): `mapping/styles/aw.rs` `menu_source`, `mapping/styles.rs` `menu_source` and
+      `widgets::menu`'s shadow; every preset but kde-breeze. The sweep reads it as borrowed; the code cites the
+      0.8.0 spec's §5 (notes to the table, the menu's popup frame) and platform-facts §2.6 (the popup border is
+      §2.16's), so round 47 left it. Wants a ruling: the model inherits the popover's frame into the menu's,
+      or the connector draws `iced_aw`'s own. Crate: iced; size S; checked: reviews/sweep-unsourced-iced.md O5;
+      release in the sorting: 0.8.4.
+- [ ] [error 0.8.4] (sweep O6) A menu's columns borrow sizes where unstated: the icon's side the label's size,
+      the submenu arrow's side the label's size, the check column the check box's side plus
+      `menu.icon_text_gap`, the gap before the arrow `layout.widget_gap` (sweep K2): `widgets::menu`; every
+      preset but kde-breeze. The datum: `menu.submenu_arrow` size and `menu.check_column` in each desktop preset
+      (the phones' in 0.8.5). Crate: iced; size S; checked: reviews/sweep-unsourced-iced.md O6; release in the
+      sorting: 0.8.4.
+- [ ] [error 0.8.4] (sweep O8) An unstated drop-down list is drawn as a menu: where `combo_box.list` is
+      unstated, `widgets::drop_down`'s `list_look` and `appear.rs` `Comings::list` take `menu.panel` (with the
+      popover's stroke), `menu.item`, `menu.item_label`, the item's padding and the menu panel's transition;
+      every preset but kde-breeze. The fix: iced's own `PickList` menu, or a `combo_box.list` datum in each
+      desktop preset (the phones' in 0.8.5). Not built in round 47: the list is `ListOverlay`'s own, so iced's
+      menu is a second drawing path (size M). Crate: iced; size M; checked: reviews/sweep-unsourced-iced.md O8;
+      release in the sorting: 0.8.4.
+- [ ] [error 0.8.4] (sweep O11) The arc spinner's sweep and speed are egui's: `spinner.rs` `SWEEP_DEGREES` 240
+      and `PERIOD_MS` one turn a second, cited to egui 0.36.2's `Spinner`, where no kind or period is stated;
+      adwaita, ios-13, macOS, material-3 and windows-11. The fix: a spinner sweep datum and each platform's
+      period, or `iced_aw`'s own `Spinner`, which is an orbiting dot, not an arc, so it changes the widget drawn;
+      not built in round 47. Crate: iced; size M; checked: reviews/sweep-unsourced-iced.md O11; release in the
+      sorting: 0.8.4.
+- [ ] [error 0.8.4] (sweep O12) Unstated segment corners are computed concentric (`toolkit/styles.rs`
+      `segment_from`, `inner(a, b)`: the outline's radius less its width and the larger padding), the
+      connector's own rule; ios-13, both macOS, material-3 and windows-11. The datum:
+      `segmented_control.segment` corners in each preset (the phones' in 0.8.5). Crate: iced; size S; checked:
+      reviews/sweep-unsourced-iced.md O12; release in the sorting: 0.8.4.
+- [ ] [error 0.8.4] (sweep O13) Without `dialog.header_padding` and `footer_padding`, a dialog's header, content
+      and footer stand `layout.widget_gap` apart: `widgets::dialog`'s `Paddings::laid`; every preset but
+      kde-breeze. The datum: the dialog paddings in each desktop preset (the phones' in 0.8.5). Crate: iced;
+      size S; checked: reviews/sweep-unsourced-iced.md O13; release in the sorting: 0.8.4.
+- [ ] [error 0.8.4] (sweep O14) An unstated `combo_box.arrow_inset` places a plain combo box's arrow column the
+      field's trailing padding from its edge (`mapping.rs` `combo_box_padding_with`, `drop_down.rs` `column_in`),
+      where the model's doc says the line's width. It reaches no bundled preset since round 47 (windows-11's
+      trailing padding is 0, so its padding is the line; the editable box now reads `combo_box.field`'s padding,
+      sweep K6). Not built in round 47: iced's `PickList` lays its label up to the arrow by its one padding, so
+      the arrow at the line takes the label's room with it, and the label's end the doc states needs the
+      connector's own label room. Crate: iced; size S; checked: reviews/sweep-unsourced-iced.md O14; release in
+      the sorting: 0.8.4.
+
+- [ ] [error 0.8.3] (KDE K806, K807) The iced connector does not read `input.caret_typing`: kde-breeze states
+      `CaretTyping::SolidUntilRelease` for a line edit (K806: the caret shown from a key's press while keys come,
+      its blink started again, shown, at each key's release, the first hide one shown half later) and
+      `ShownAtPress` for a text area (K807: a press shows the caret, the blink keeping its own phase), core
+      round 60. `widgets::TextField` and `TextArea` restart the blink at every change of text, cursor or focus
+      (`Blink::of`), at the press, and run on through a held key. To build: under `SolidUntilRelease` hold the
+      caret shown from a key's press to its release and restart the phase at the release; under `ShownAtPress`
+      show it at the press and keep the phase; neither where the datum is `None` (iced's own). Crate: iced;
+      size S; checked: native-theme `widgets/input.rs` `CaretTyping` (core round 60, b22621564); release in the
+      sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K808) The iced connector does not read `caret.direction_mark`: kde-breeze states
+      `CaretDirectionMark::QtFlag` (K808: in a line holding both directions one caret carrying a small flag at
+      its top toward the text's direction at its position, a hollow wedge 2 px beyond the stem and 3 rows high
+      at scale 1; at 2 a wedge 3 px toward the right and a hollow one 4 px toward the left; at a boundary the
+      caret where the text before it ends), core round 60. iced 0.14 lays a field's text by cosmic-text, whose
+      caret in mixed text is iced's own `TextInput` cursor; the connector draws the caret over iced's
+      (`TextLook::caret`), so the flag is in its reach once the caret's position and the run's direction at it
+      are read from the paragraph. To build, with a test of Latin and Hebrew at 1 and 2; `None` draws no flag
+      (iced's own). Crate: iced; size M; checked: native-theme `CaretSpec::direction_mark` (core round 60,
+      b22621564); release in the sorting: 0.8.3.
 
 ## Post-1.0
 

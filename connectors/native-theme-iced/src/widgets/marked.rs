@@ -139,11 +139,11 @@ impl TextLook {
 
     /// The middle [`Self::draw`] centres the label on so that it stands
     /// where KDE's Qt lays a menu entry's: where `whole`
-    /// (`menu.label_centring` `OddPixelBelow`), Breeze centres the text
-    /// line in the entry inside its padding by whole pixels, the odd pixel
-    /// above the line in the room the stated paddings leave, the 1 Breeze
-    /// adds under the content being kde-breeze's padding below (kde-more.md
-    /// K181), else the line at the exact half of that room; and
+    /// (`menu.label_centring` `OddPixelBelow`), the line's top
+    /// `floor((room − line) / 2)` below `top`, the odd pixel under the line,
+    /// `room` being the entry less its top padding at each end (the
+    /// formula `menu.label_centring` states, kde-more.md K181), else the
+    /// line at the exact half of the room the stated paddings leave; and
     /// `qt_format_text` lays the line box in that line, its offset cut
     /// to 1/64 px, the unrounded baseline the line box's top plus the
     /// face's ascent (K188, K173, `fonts::qt_line_ascent`): the ascent being
@@ -152,8 +152,8 @@ impl TextLook {
     /// (`native-theme/tests/fixtures/qt-mnemonic-line.txt`) have their
     /// baselines so: Noto Sans 13 px 14.046875 below the line's top
     /// (20675/64 in its window), 12 px 13.140625, 15 px 16.3125. `top` is
-    /// the top of the room the entry's stated paddings leave, `room` its
-    /// height. `None` where the style states no baseline: the label is then
+    /// the entry's top padding below its top, `room` the room's height.
+    /// `None` where the style states no baseline: the label is then
     /// centred in the entry. A theme stating the baseline
     /// (`TextStyle::centre_baseline`, kde-breeze's alone among the presets)
     /// opts into this layout by that datum: it is Qt's, and a theme file
@@ -169,7 +169,7 @@ impl TextLook {
         let below = self.baseline?.below_middle();
         let line = self.line(self.size(renderer));
         let half = (room - line) / 2.0;
-        let line_top = top + if whole { half.ceil() } else { half };
+        let line_top = top + if whole { half.floor() } else { half };
         let baseline = line_top + ((line / 2.0 + below) * 64.0).floor() / 64.0;
         Some(baseline - below)
     }

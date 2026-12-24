@@ -853,8 +853,6 @@ moves = [
   { row = "crate::widgets::part_box (card.container(NONE))" },
   { row = "styles::aw::card.border_color", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
   { row = "styles::container_card.border" },
-  { row = "styles::container_status(Accent).border" },
-  { row = "styles::container_status(Secondary).border" },
 ]
 
 [homes."checkbox.checkmark(CHECKED).color"]
@@ -1221,7 +1219,6 @@ moves = [
   { row = "styles::checkbox_status(Accent).background", statuses = ["Active { is_checked: true }", "Hovered { is_checked: true }"] },
   { row = "styles::checkbox_status(Accent).border", statuses = ["Active { is_checked: true }", "Hovered { is_checked: true }"] },
   { row = "styles::container_status(Accent).background" },
-  { row = "styles::container_status(Accent).border", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::pane_grid.hovered_region.background" },
   { row = "styles::pane_grid.hovered_region.border" },
   { row = "styles::pick_list.border", statuses = ["Opened { is_hovered: false }"], except = ["kde-breeze/light", "kde-breeze/dark"] },
@@ -1318,7 +1315,6 @@ moves = [
 leaves = ["defaults.selection_background"]
 moves = [
   { row = "crate::selection_background" },
-  { row = "styles::aw::time_picker.clock_hand_color", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
 ]
 
 [homes."colors.selection.foreground"]
@@ -1330,15 +1326,17 @@ why = "the selected-item labels that rows read inherit it: `menu.hover_text_colo
 
 [homes."colors.selection.unfocused_background"]
 leaves = ["defaults.selection_inactive_background"]
-moves = [
-  { row = "crate::widgets::TextField, TextArea (background window's selection, colors.text_selection read before colors.selection)", except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark"] },
-]
+named = "UNREAD_HOMES"
+entry = "colors.selection.unfocused_background"
+kind = "ruled"
+why = "a list's selection is not a text's: `widgets::TextField` and `TextArea` read `colors.text_selection`'s unfocused colours, else the focused selection, as iced draws one selection colour whatever the window's focus (iced round 47, sweep O10); no list widget of the connector draws a background window's selection apart"
 
 [homes."colors.selection.unfocused_foreground"]
 leaves = ["defaults.selection_inactive_text_color"]
-moves = [
-  { row = "crate::widgets::TextField, TextArea (background window's selected text, colors.text_selection read before colors.selection)", except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark"] },
-]
+named = "UNREAD_HOMES"
+entry = "colors.selection.unfocused_foreground"
+kind = "ruled"
+why = "a list's selection is not a text's: `widgets::TextField` and `TextArea` read `colors.text_selection`'s unfocused colours, else the focused selection, as iced draws one selection colour whatever the window's focus (iced round 47, sweep O10); no list widget of the connector draws a background window's selection apart"
 
 [homes."colors.shadow"]
 leaves = ["defaults.shadow_color"]
@@ -1377,6 +1375,7 @@ moves = [
 [homes."colors.text_selection.background"]
 leaves = ["defaults.text_selection_background", "input.selection_background"]
 moves = [
+  { row = "crate::widgets::TextField, TextArea (background window's selection, colors.text_selection's, else the focused one)", except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark"] },
   { row = "styles::text_editor.selection", statuses = ["Active", "Disabled", "Focused { is_hovered: false }", "Focused { is_hovered: true }", "Hovered"] },
   { row = "styles::text_input.selection", statuses = ["Active", "Disabled", "Focused { is_hovered: false }", "Focused { is_hovered: true }", "Hovered"] },
 ]
@@ -1384,17 +1383,18 @@ moves = [
 [homes."colors.text_selection.foreground"]
 leaves = ["defaults.text_selection_color", "input.selection_text_color"]
 moves = [
+  { row = "crate::widgets::TextField, TextArea (background window's selected text, colors.text_selection's, else the focused one)", except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark"] },
   { row = "crate::widgets::TextField, TextArea (selected text)" },
 ]
 
 [homes."colors.text_selection.unfocused_background"]
 moves = [
-  { row = "crate::widgets::TextField, TextArea (background window's selection, colors.text_selection read before colors.selection)" },
+  { row = "crate::widgets::TextField, TextArea (background window's selection, colors.text_selection's, else the focused one)" },
 ]
 
 [homes."colors.text_selection.unfocused_foreground"]
 moves = [
-  { row = "crate::widgets::TextField, TextArea (background window's selected text, colors.text_selection read before colors.selection)" },
+  { row = "crate::widgets::TextField, TextArea (background window's selected text, colors.text_selection's, else the focused one)" },
 ]
 
 [homes."colors.view.background"]
@@ -1532,6 +1532,7 @@ moves = [
   { row = "styles::aw::card.close_color", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
   { row = "styles::aw::card.foot_text_color", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
   { row = "styles::aw::card.head_text_color", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
+  { row = "styles::aw::color_picker.bar_border_color", statuses = ["Active", "Disabled", "Hovered", "Pressed", "Selected"] },
   { row = "styles::aw::date_picker.text_color", statuses = ["Hovered"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/dark", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::aw::labeled_frame.color", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::aw::selection_list.text_color", statuses = ["Focused", "Pressed"] },
@@ -1554,7 +1555,6 @@ moves = [
   { row = "styles::checkbox_status(Secondary).background", statuses = ["Active { is_checked: true }", "Hovered { is_checked: true }"] },
   { row = "styles::checkbox_status(Secondary).border", statuses = ["Active { is_checked: true }", "Hovered { is_checked: true }"] },
   { row = "styles::container_status(Secondary).background" },
-  { row = "styles::container_status(Secondary).border", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::progress_bar_status(Secondary).bar" },
 ]
 
@@ -1880,7 +1880,6 @@ moves = [
 [homes."input.field(NONE).fill"]
 leaves = ["input.background_color"]
 moves = [
-  { row = "styles::aw::color_picker.bar_border_color", statuses = ["Active", "Disabled", "Hovered", "Pressed", "Selected"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
   { row = "styles::text_input.background", statuses = ["Active", "Focused { is_hovered: false }", "Focused { is_hovered: true }", "Hovered"] },
   { row = "styles::text_input.background", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "windows-11/light", "windows-11/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::text_input.border", statuses = ["Active"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
@@ -1892,7 +1891,6 @@ moves = [
 [homes."input.field(NONE).stroke.color"]
 leaves = ["input.border.color"]
 moves = [
-  { row = "styles::aw::color_picker.bar_border_color", statuses = ["Active", "Disabled", "Hovered", "Pressed", "Selected"] },
   { row = "styles::text_input.border", statuses = ["Active"] },
   { row = "styles::text_input.border", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark"] },
 ]
@@ -2286,11 +2284,6 @@ moves = [
   { row = "crate::widgets::DropDown, ComboBox (list row, current)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::DropDown, ComboBox (list row, current, pressed)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::menu (row, hovered)" },
-  { row = "crate::widgets::menu (title, hovered)", except = ["kde-breeze/light", "kde-breeze/dark"] },
-  { row = "crate::widgets::menu (title, hovered, its menu open)", except = ["kde-breeze/light", "kde-breeze/dark"] },
-  { row = "crate::widgets::menu (title, pressed)", except = ["kde-breeze/light", "kde-breeze/dark"] },
-  { row = "crate::widgets::menu (title, pressed, its menu open)", except = ["kde-breeze/light", "kde-breeze/dark"] },
-  { row = "crate::widgets::menu (title, rest, its menu open)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::aw::menu.path", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
   { row = "styles::menu.selected_background" },
 ]
@@ -2322,8 +2315,6 @@ moves = [
 leaves = ["menu.disabled_text_color"]
 moves = [
   { row = "crate::widgets::menu (label, disabled)" },
-  { row = "crate::widgets::menu (title, disabled)", except = ["kde-breeze/light", "kde-breeze/dark"] },
-  { row = "crate::widgets::menu (title, disabled, under the pointer)", except = ["kde-breeze/light", "kde-breeze/dark"] },
 ]
 
 [homes."menu.item_label(HOVER).color"]
@@ -2332,11 +2323,6 @@ moves = [
   { row = "crate::widgets::DropDown, ComboBox (list row, current)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::DropDown, ComboBox (list row, current, pressed)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::menu (label, hovered)" },
-  { row = "crate::widgets::menu (title, hovered)", except = ["kde-breeze/light", "kde-breeze/dark"] },
-  { row = "crate::widgets::menu (title, hovered, its menu open)", except = ["kde-breeze/light", "kde-breeze/dark"] },
-  { row = "crate::widgets::menu (title, pressed)", except = ["kde-breeze/light", "kde-breeze/dark"] },
-  { row = "crate::widgets::menu (title, pressed, its menu open)", except = ["kde-breeze/light", "kde-breeze/dark"] },
-  { row = "crate::widgets::menu (title, rest, its menu open)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::menu.selected_text_color" },
 ]
 
@@ -2345,7 +2331,6 @@ leaves = ["menu.font.color"]
 moves = [
   { row = "crate::widgets::DropDown, ComboBox (list row, rest)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::menu (label, rest)" },
-  { row = "crate::widgets::menu (title, rest)" },
   { row = "styles::menu.text_color" },
 ]
 
@@ -2418,6 +2403,10 @@ leaves = ["menu.bar_hover_text_color"]
 moves = [
   { row = "crate::widgets::menu (title, disabled, under the pointer)" },
   { row = "crate::widgets::menu (title, hovered)" },
+  { row = "crate::widgets::menu (title, hovered, its menu open)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::menu (title, pressed)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::menu (title, pressed, its menu open)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::menu (title, rest, its menu open)", except = ["kde-breeze/light", "kde-breeze/dark"] },
 ]
 
 [homes."menu_bar.item_label(OPEN).color"]
@@ -5046,11 +5035,11 @@ homes = ["list.header(NONE).fill", "list.header_label(NONE).color", "list.header
 [rows."crate::widgets::Table (ring)"]
 homes = ["focus_ring.stroke.color"]
 
-[rows."crate::widgets::TextField, TextArea (background window's selected text, colors.text_selection read before colors.selection)"]
-homes = ["colors.selection.unfocused_foreground", "colors.text_selection.unfocused_foreground"]
+[rows."crate::widgets::TextField, TextArea (background window's selected text, colors.text_selection's, else the focused one)"]
+homes = ["colors.text_selection.foreground", "colors.text_selection.unfocused_foreground"]
 
-[rows."crate::widgets::TextField, TextArea (background window's selection, colors.text_selection read before colors.selection)"]
-homes = ["colors.selection.unfocused_background", "colors.text_selection.unfocused_background"]
+[rows."crate::widgets::TextField, TextArea (background window's selection, colors.text_selection's, else the focused one)"]
+homes = ["colors.text_selection.background", "colors.text_selection.unfocused_background"]
 
 [rows."crate::widgets::TextField, TextArea (caret)"]
 homes = ["colors.caret"]
@@ -5100,29 +5089,23 @@ homes = ["menu.separator(NONE).fill"]
 [rows."crate::widgets::menu (shortcut, rest)"]
 homes = ["menu.shortcut(NONE).color"]
 
-[rows."crate::widgets::menu (title, disabled)"]
-homes = ["menu.item_label(DISABLED).color"]
-
 [rows."crate::widgets::menu (title, disabled, under the pointer)"]
-homes = ["menu.item_label(DISABLED).color", "menu_bar.item(HOVER).fill", "menu_bar.item_label(HOVER).color"]
+homes = ["menu_bar.item(HOVER).fill", "menu_bar.item_label(HOVER).color"]
 
 [rows."crate::widgets::menu (title, hovered)"]
-homes = ["menu.item(HOVER).fill", "menu.item_label(HOVER).color", "menu_bar.item(HOVER).fill", "menu_bar.item_label(HOVER).color"]
+homes = ["menu_bar.item(HOVER).fill", "menu_bar.item_label(HOVER).color"]
 
 [rows."crate::widgets::menu (title, hovered, its menu open)"]
-homes = ["menu.item(HOVER).fill", "menu.item_label(HOVER).color", "menu_bar.item(HOVER).fill", "menu_bar.item(OPEN).fill", "menu_bar.item_label(OPEN).color"]
+homes = ["menu_bar.item(HOVER).fill", "menu_bar.item(OPEN).fill", "menu_bar.item_label(HOVER).color", "menu_bar.item_label(OPEN).color"]
 
 [rows."crate::widgets::menu (title, pressed)"]
-homes = ["menu.item(HOVER).fill", "menu.item_label(HOVER).color", "menu_bar.item(HOVER).fill", "menu_bar.item(OPEN).fill", "menu_bar.item_label(OPEN).color"]
+homes = ["menu_bar.item(HOVER).fill", "menu_bar.item(OPEN).fill", "menu_bar.item_label(HOVER).color", "menu_bar.item_label(OPEN).color"]
 
 [rows."crate::widgets::menu (title, pressed, its menu open)"]
-homes = ["menu.item(HOVER).fill", "menu.item_label(HOVER).color", "menu_bar.item(HOVER).fill", "menu_bar.item(OPEN).fill", "menu_bar.item_label(OPEN).color"]
-
-[rows."crate::widgets::menu (title, rest)"]
-homes = ["menu.item_label(NONE).color"]
+homes = ["menu_bar.item(HOVER).fill", "menu_bar.item(OPEN).fill", "menu_bar.item_label(HOVER).color", "menu_bar.item_label(OPEN).color"]
 
 [rows."crate::widgets::menu (title, rest, its menu open)"]
-homes = ["menu.item(HOVER).fill", "menu.item_label(HOVER).color", "menu_bar.item(HOVER).fill", "menu_bar.item(OPEN).fill", "menu_bar.item_label(OPEN).color"]
+homes = ["menu_bar.item(HOVER).fill", "menu_bar.item(OPEN).fill", "menu_bar.item_label(HOVER).color", "menu_bar.item_label(OPEN).color"]
 
 [rows."crate::widgets::part_box (card.container(NONE))"]
 homes = ["card.container(NONE).fill", "card.container(NONE).stroke.color"]
@@ -5332,7 +5315,7 @@ homes = ["popover.panel.fill"]
 
 [rows."styles::aw::color_picker.bar_border_color"]
 cfg = "iced_aw"
-homes = ["colors.window.background", "input.field(NONE).fill", "input.field(NONE).stroke.color"]
+homes = ["colors.window.background", "colors.window.foreground"]
 
 [rows."styles::aw::color_picker.border_color"]
 cfg = "iced_aw"
@@ -5445,10 +5428,6 @@ homes = ["popover.panel.fill"]
 [rows."styles::aw::time_picker.border_color"]
 cfg = "iced_aw"
 homes = ["popover.panel.fill", "popover.panel.stroke.color"]
-
-[rows."styles::aw::time_picker.clock_hand_color"]
-cfg = "iced_aw"
-homes = ["colors.selection.background"]
 
 [rows."styles::aw::time_picker.clock_number_background"]
 cfg = "iced_aw"
@@ -5630,9 +5609,6 @@ homes = ["card.container(NONE).fill", "card.container(NONE).stroke.color"]
 [rows."styles::container_status(Accent).background"]
 homes = ["colors.accent.fill"]
 
-[rows."styles::container_status(Accent).border"]
-homes = ["card.container(NONE).stroke.color", "colors.accent.fill"]
-
 [rows."styles::container_status(Accent).text_color"]
 homes = ["colors.accent.foreground"]
 
@@ -5647,9 +5623,6 @@ homes = ["colors.error.fill", "colors.error.foreground"]
 
 [rows."styles::container_status(Secondary).background"]
 homes = ["colors.window.foreground_muted"]
-
-[rows."styles::container_status(Secondary).border"]
-homes = ["card.container(NONE).stroke.color", "colors.window.foreground_muted"]
 
 [rows."styles::container_status(Secondary).text_color"]
 homes = ["colors.window.background"]

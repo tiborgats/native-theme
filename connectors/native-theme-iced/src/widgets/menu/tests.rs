@@ -1209,7 +1209,9 @@ fn an_operation_finds_entries_by_id() -> TestResult {
 
 /// K181's rows at 8, 9, 10 and 12 pt (the text line 15, 17, 18 and 22
 /// high, its top 7, 6, 5 and 4 below the item's): a kde-breeze item's
-/// label stands so (`menu.label_centring` `OddPixelBelow`); with the datum
+/// label stands so (`menu.label_centring` `OddPixelBelow`), and under other
+/// paddings by the datum's formula, the room the row less its top padding
+/// at each end, the odd pixel below; with the datum
 /// unstated, kde-breeze's other data kept, its line lies at the exact half
 /// of the room the paddings leave, half a pixel higher where that room is
 /// odd. Skipped where the face is not static Noto Sans Regular.
@@ -1239,6 +1241,18 @@ fn a_menu_items_label_is_on_k181s_row_only_where_its_centring_is_stated() -> Tes
         assert!(
             (middle - (top + line / 2.0)).abs() < 1.0 / 64.0,
             "{points} pt: {middle}"
+        );
+        // Other paddings, 2 above and 8 below: the room is the row less the
+        // top padding at each end (core round 60's formula, K181).
+        let mut other = menu_look(&r)?;
+        other.padding.top = 2.0;
+        other.padding.bottom = 8.0;
+        let tall = Rectangle::new(Point::ORIGIN, Size::new(200.0, line.max(20.0) + 10.0));
+        let middle = other.text_middle(renderer, &other.label, tall);
+        let top = 2.0 + ((tall.height - 4.0 - line) / 2.0).floor();
+        assert!(
+            (middle - (top + line / 2.0)).abs() < 1.0 / 64.0,
+            "{points} pt, padding 2 and 8: {middle}"
         );
         r.menu.label_centring = None;
         let look = menu_look(&r)?;
@@ -1324,18 +1338,29 @@ fn with_no_interaction_stated_no_key_of_qts_acts_in_a_menu() -> TestResult {
 }
 
 /// No title is a Tab stop, and a title with no message looks enabled: it
-/// is drawn in the label's colour at rest.
+/// is drawn at rest in the title's own label colour, and where the theme
+/// states none (kde-breeze's `menu_bar.item_label` base) in iced's own flat
+/// button's, not in a menu row's.
 #[test]
 fn tab_stops_at_no_title() -> TestResult {
+    use iced_widget::button::Status;
     let r = kde();
     let mut window = bar_of(&r, file_rows(&r))?;
     window.operate_chained(iced_core::widget::operation::focusable::focus_next());
     assert_eq!(window.focused(), None);
     let style = title_style(&r, 0, Rc::new(Cell::new(None)))?;
-    let label = text_color_of(&r.menu.item_label(WidgetState::NONE)).ok_or("no label")?;
+    let own = iced_widget::button::text(&Theme::Light, Status::Active).text_color;
+    assert_eq!(style(&Theme::Light, Status::Active).text_color, own);
+    let stated = native_theme::Color::rgb(0.25, 0.5, 0.75);
+    let rule =
+        native_theme::MenuBarRule::new().item_label(native_theme::TextPatch::new().color(stated));
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(native_theme::ThemePatch::new().menu_bar(rule))
+        .resolve(&ThemeContext::light());
+    let style = title_style(&r, 0, Rc::new(Cell::new(None)))?;
     assert_eq!(
-        style(&Theme::Light, iced_widget::button::Status::Active).text_color,
-        label
+        style(&Theme::Light, Status::Active).text_color,
+        crate::to_color(stated)
     );
     Ok(())
 }
