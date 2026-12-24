@@ -132,9 +132,13 @@ pub enum PopupPlacement {
     /// left at the left edge it flips to the pointer's right, at `g`, not
     /// slid to the screen's first column; at the bottom, in both
     /// directions, it flips above the pointer, its logical y `g`'s less its
-    /// height, not slid. The top edge, a menu larger than the room
-    /// on both sides of the pointer, a screen with panels, and Wayland were
-    /// not measured.
+    /// height, not slid. Measured on one screen with no window manager
+    /// (Xvfb), one menu 76 x 153 logical, opened by `QMenu::exec` at the
+    /// pointer on a right press. Not measured: the top edge, a menu larger
+    /// than the room on both sides of the pointer or wider than the screen,
+    /// a screen with panels, several screens, a real KWin session and
+    /// Wayland, a menu opened by `QMenu::popup` or from a context-menu event,
+    /// and how a logical position exactly half a pixel off rounds.
     GlobalRounded,
 }
 

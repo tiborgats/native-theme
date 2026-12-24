@@ -600,6 +600,14 @@ The figures below are computed from each connector's formula with a whole panel 
 | native-theme-gpui src/widgets/overlay/centred.rs, `Centred`; src/widgets/overlay.rs, the dialog's `centred` | The gpui dialog's panel is centred on device pixels, not by the overlay dialog placement | E | (1) The panel is placed by Kirigami's rounding where `dialog.placement` is `Centered`, not where `layout.overlay_dialog_placement` is `RoundedHalfUp`. (2) It reads the spare room on device pixels before halving it, `r((room − size) × s) / s` halved and rounded up, where Kirigami halves the logical spare in its overlay, `r((L' − d) / 2)`, the overlay the window's size as the window holds it, `L' = r(r(s × L) / s)` (K412, K408): in a room of 300 with a panel 119 high gpui's formula gives 90 at 1.25 where Kirigami's gives 91 (K334: `Math.round` holds at 1.25), in a room of 301 with a panel 110 high 95 at 0.75 where 96; with whole rooms 300 to 899 and panels 192, 119 and 110 the two differ in 450 of 1800 cases at 0.75 and 1.25, 360 at 0.6 and 0.9, none at 0.5, 1, 1.5 and 2. (3) The panel's fill's first device pixel against `ceil(s × (x + 1))` (K412) is not checked | gpui | S | NEW | the code read; the arithmetic computed (python3 -I), not drawn; gpui's own rounding of the panel's size to device pixels not modelled | 0.8.3 |
 | native-theme-egui-widgets src/dialog.rs, `Dialog`, `half_up` | The egui dialog's panel is centred by Kirigami's rule under every theme | E | (1) The panel stands at half the spare room rounded up under every theme (the type's doc: "These two Kirigami rules hold under every preset"), not where `layout.overlay_dialog_placement` is `RoundedHalfUp`, which kde-breeze alone states. (2) The room is `ctx.content_rect()`'s size in points, the device size over the scale, where Kirigami's overlay is the window's size as the window holds it, `r(r(s × L) / s)` (K412, K408): a window 302 device pixels wide at 0.75 (a window asked 403) is a room of 402.67, where a panel 192 wide stands at 105, and Kirigami's overlay of 403 puts it at 106; with a whole room the two agree. (3) The panel's fill's first device pixel against `ceil(s × (x + 1))` (K412) is not checked | egui | S | NEW | the code read; the arithmetic computed (python3 -I), not drawn | 0.8.3 |
 
+## A right press on the window's last device pixel (core round 46, 2026-12-24)
+
+Not read from a comment: kde-more.md K704 (probe Q27) against the connectors' context menus.
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| the connectors' context menus (gpui's `NativeContextMenu`, egui's `Response::context_menu`, an iced application's on a view's right press), at scale 1.25 | A right press on the window's last device column or row opens the menu where the widget there takes the press | F | A deliberate difference, as gpui's date field right to left (K265): K704 measured Qt at 1.25 giving a right press on a full-window `QMainWindow`'s last device column 1599 or row 999 (logical 1279.2, 799.2) to the main window, not to its central widget, so no context menu opened; one device pixel in, and at scale 1 on the last column and row, the central widget took it and the menu opened. That is Qt's hit test of its window, not a menu's or a theme's property (K704: no core part, no connector part), so it is not copied. Whether each toolkit's own hit test gives that press to the widget there was not run | connectors | - | NEW | K704 (probe Q27: light, scales 1 and 1.25, both directions, Xvfb with no window manager, the two runs agreeing); other scales not measured | - |
+
 ## Counts
 
 The second row of design run 13 is sized by part, so it stands in no size column; the row of iced's shadow at a box's
@@ -613,8 +621,8 @@ it goes with, so it stands in no size column either.
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 32 | 29 | 0 | 0 | 0 |
 | D | 60 | 47 | 0 | 0 | 0 |
-| F | 38 | 16 | 0 | 1 | 0 |
-| all | 296 | 195 | 55 | 29 | 14 |
+| F | 39 | 17 | 0 | 1 | 0 |
+| all | 297 | 196 | 55 | 29 | 14 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

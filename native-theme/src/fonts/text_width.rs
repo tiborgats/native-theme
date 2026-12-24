@@ -516,10 +516,11 @@ pub fn qt_advance(
 /// the advance of the font at the device size. The cut lies below what a pixel shows: the
 /// centre not cut, `box_x + (width − advance / 64) / 2`, draws the same pixels. A text wider
 /// than its box starts left of it, the half still taken toward zero (`qt_centred_pen_x(0.0, 10.0,
-/// 1001)` is −2.8125): K707 measured it in push buttons narrower than their label (Noto Sans
-/// `T&o` drawn split in a button 15 wide, `(960 − 965) / 2` taken to −2, where a floor gives −3,
-/// in 8 of 8 such states); in a `QLabel` or a tab not measured. A `width` that is not a number
-/// gives a pen that is not one.
+/// 1001)` is −2.8125): K707 measured it in 16 push-button states narrower than their label, all
+/// at the half taken toward zero, the 8 whose numerator is odd refuting the floor (Noto Sans
+/// `T&o` drawn split in a button 15 wide, `(960 − 965) / 2` taken to −2, where a floor gives
+/// −3); in a `QLabel` or a tab not measured. A `width` that is not a number gives a pen that is
+/// not one.
 #[must_use]
 pub fn qt_centred_pen_x(box_x: f32, width: f32, advance: u32) -> f32 {
     let offset = ((f64::from(width) * 64.0 - f64::from(advance)) / 2.0).trunc() / 64.0;
@@ -539,8 +540,11 @@ pub fn qt_centred_pen_x(box_x: f32, width: f32, advance: u32) -> f32 {
 /// other icon sizes and gaps, and right to left, not measured. So whether Qt makes `Te` even or
 /// the whole content `icon + gap + natural_width`, which agree where `icon + gap` is even as
 /// `16 + 4` is, is not known where it is odd: this makes `Te` even. A text wider than the button
-/// starts its content left of it, as [`qt_centred_pen_x`] says (not measured). The lengths are
-/// logical, as for
+/// starts its content left of it, as [`qt_centred_pen_x`] says (not measured). The half is taken
+/// toward zero as there (K707); it differs from the floor only where `advance` exceeds
+/// `Te × 64`, as a label drawn in pieces while its mnemonic's line shows may: in a button with an
+/// icon that state was not measured, nor whether Qt then takes `Te` from the whole text's width
+/// or the pieces'. The lengths are logical, as for
 /// [`qt_centred_pen_x`]; the icon lies on whole device pixels, its run starting at
 /// `floor(icon_x × s + 0.5)` at the scale `s`. Lengths that are not numbers give positions that
 /// are not.
@@ -2236,7 +2240,7 @@ mod tests {
         // K708's A&V at scale 2 in a button 16 wide: (1024 - 1030) / 2, even
         assert_eq!(qt_centred_pen_x(0.0, 16.0, 531 + 499), -0.046_875);
         // 16 + 4 + 31, made even 32, in 40: floor(-12 / 2) = -6, the pen
-        // floor((32 x 64 - 1984) / 2) / 64 = 0.5 right of -6 + 16 + 4
+        // trunc((32 x 64 - 1984) / 2) / 64 = 0.5 right of -6 + 16 + 4
         assert_eq!(
             qt_push_button_with_icon_x(40.0, 16.0, 4.0, 31, 1984),
             (-6.0, 14.5)

@@ -5867,23 +5867,31 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
 - [ ] [measure 0.8.3] (KDE K674) fonts/text_width/mnemonic_line.rs, `qt_mnemonic_line`: what probe QU left
       open about the mnemonic's line, each refused (`None`) or named there: the first column at an exact
       half pixel under a line thicker than 1 px, not antialiased (`QtMnemonicLine::aliased_columns`); a
-      title's right edge cutting its band and a left cut of a band that is not antialiased
-      (`QtMnemonicLine::cut_to_label`); that a mark's kerning, not the label's overflow, makes Qt cut
+      title's right edge cutting its band and a left cut of a band that is not antialiased outside a
+      push button (`QtMnemonicLine::cut_to_label`); that a mark's kerning, not the label's overflow, makes Qt cut
       (a reading of QU's lines), and a mark whose pieces sum to less than the unsplit text; a face whose
       `underlineThickness` is 0 or less, or that has embedded bitmaps, or an odd one where its two
       halvings put the line in two places; the descent under hinting medium or full at scale 1, and
-      the descent's bound under a fallback face; a pen left of the window's edge; the light scheme,
-      disabled labels, other faces than QU's seven, other controls than push buttons and check boxes;
+      the descent's bound under a fallback face; a pen left of the window's edge; the light scheme at
+      scales 1.25 and 1.5, disabled labels, other faces than QU's seven, other controls than push
+      buttons, check boxes, radio buttons and left-aligned labels;
       `hhea`'s pair met by no QU face (read only on the repository's Fira Mono with its OS/2 table cut).
+      Probe Q26 settled: the left cut of a band that is not antialiased, for push buttons, at the
+      button's rect less 2 px on each side, kerning or not (K708, `QtMnemonicLine::cut_to_push_button`);
+      the light scheme at scales 1 and 2 for push buttons, check boxes, radio buttons and left-aligned
+      labels (K707 to K710).
       The seven faces' tables are read from the files QU measured (probe Q23 identified them) in the
       replay of all 10160 lines through `qt_mnemonic_line` and `qt_line_ascent`, skipped where the
       system's face is not that file. Crate:
-      native-theme; size S; checked: kde-more.md K667 to K674, the tests `qu_s_lines_are_the_rule_s`,
+      native-theme; size S; checked: kde-more.md K667 to K674 and K707 to K710, the tests
+      `qu_s_lines_are_the_rule_s`,
       `qu_s_baselines_lie_an_ascent_below_the_top`, `the_face_s_tables_are_read_as_qt_reads_them`,
-      `qu_s_lines_are_drawn_from_the_system_s_faces` and
-      `fira_mono_s_tables_are_read_as_qt_reads_them_through_the_public_functions`;
-      Run: QU's `sweep` at scale 1.25 with the pen x on a half pixel at 40 pt and more, its `kern` case
-      with a centred push button, a title whose last letter kerns at its right edge and a mark whose
+      `qu_s_lines_are_drawn_from_the_system_s_faces`,
+      `fira_mono_s_tables_are_read_as_qt_reads_them_through_the_public_functions`,
+      `a_push_button_centres_its_label_on_the_width_drawn` and
+      `k708_k709_a_push_button_cuts_its_line_inside_its_edge_a_check_box_at_its_label`;
+      Run: QU's `sweep` at scale 1.25 with the pen x on a half pixel at 40 pt and more, a title whose
+      last letter kerns at its right edge and a mark whose
       pieces sum to less, faces with an odd thickness, with embedded bitmaps and with only `hhea`'s
       pair, `hintstyle` medium and full; release in
       the sorting: 0.8.3.
