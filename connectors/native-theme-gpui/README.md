@@ -883,7 +883,12 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   where gpui draws the letter in a fallback face, and a label laid right to
   left is drawn whole. A window's own binding on Alt and a letter shares the
   letter as Qt's window shortcut does. On X11, under a theme that states
-  `layout.popup_placement`, the menus lie on the device pixel KDE's do.
+  `layout.popup_placement`, the menus, a drop-down's open list and the date
+  field's calendar lie on the device pixel KDE's do, taken from the window's
+  place as gpui last heard it: before the window's first move is reported,
+  and after a resize by its left or top edge, that place is stale and they
+  may lie a device pixel off. Under Wayland they lie where gpui lays them,
+  the compositor telling the window neither place.
 - **Transitions:** one whose parameters draw no curve leaves its part's look
   as stated and changes it at once; `widgets::transitions_unmapped` names
   each.

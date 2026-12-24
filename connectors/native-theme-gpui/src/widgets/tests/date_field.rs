@@ -157,6 +157,39 @@ fn the_calendar_is_in_the_menus_panel_and_fades_out(cx: &mut TestAppContext) {
     assert!(crate::widgets::transitions_unmapped(&r).is_empty());
 }
 
+/// The review of gpui round 24, S1 (K558): on X11, under kde-breeze's
+/// `layout.popup_placement`, the open calendar is placed by the connector's
+/// `QtPlaced`, so it moves by `global_rounded_shift` of its place in the
+/// window; at some scale of 0.75, 1.25, 1.5 and 1.75 that shift is not 0.
+/// Elsewhere it stays.
+#[gpui::test]
+fn the_calendar_lies_where_kdes_qt_puts_it_on_x11(cx: &mut TestAppContext) {
+    use crate::widgets::popup::{global_rounded_shift, take_x11_in_test};
+    let r = kde();
+    let (cx, _) = opened(cx, Some(&r), DateLocale::default());
+    let mut moved = false;
+    for scale in [0.75_f32, 1.25, 1.5, 1.75] {
+        take_x11_in_test(false);
+        cx.simulate_scale_factor_change(scale);
+        settle(cx);
+        let laid = bounds(cx, "date-calendar").origin;
+        take_x11_in_test(true);
+        redraw(cx);
+        let placed = bounds(cx, "date-calendar").origin;
+        take_x11_in_test(false);
+        let window = cx.update(|window, _| window.bounds().origin);
+        let shift = global_rounded_shift(laid, window, scale).expect("a shift");
+        let near = |a: Pixels, b: Pixels| (f32::from(a) - f32::from(b)).abs() < 1e-3;
+        assert!(
+            near(placed.x - laid.x, shift.x) && near(placed.y - laid.y, shift.y),
+            "{scale}: moved by {:?}, Qt's {shift:?}",
+            placed - laid
+        );
+        moved |= shift != gpui::point(px(0.0), px(0.0));
+    }
+    assert!(moved, "a scale where Qt's place differs");
+}
+
 /// A leaving transition whose curve nothing can draw takes no look with it.
 #[gpui::test]
 fn an_undrawable_transition_keeps_the_panel(cx: &mut TestAppContext) {

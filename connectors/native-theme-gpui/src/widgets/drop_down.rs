@@ -30,7 +30,7 @@ use native_theme::{
 };
 
 use super::frame::{Fade, FramePointer, Motion, Tint, pointer_area};
-use super::popup::Inert;
+use super::popup::{Inert, QtPlaced};
 use super::{
     FrameParts, LabelFont, ListRow, Mark, OwnTrigger, PartFrame, RingHomes, ScrollBars,
     ThemeSource, focus_seen, keys,
@@ -3048,7 +3048,7 @@ fn panel<D: SearchableListDelegate>(
                 side.set(position.placement);
             }
         })
-        .child(surface);
+        .child(QtPlaced(surface.into_any_element()));
     let layer = deferred(positioner).with_priority(gpui_base::POPUP_PRIORITY);
     #[cfg(feature = "gpui-fast")]
     let layer = if gpui_base::popups_beyond_window(cx) {

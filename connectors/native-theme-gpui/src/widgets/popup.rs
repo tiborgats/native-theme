@@ -111,7 +111,7 @@ impl Element for QtPlaced {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let rounded = cx.compositor_name() == "X11"
+        let rounded = on_x11(cx)
             && ThemeSource::of(cx)
                 .and_then(|t| t.look(|r| Ok(r.layout.popup_placement)))
                 .flatten()
@@ -143,6 +143,28 @@ impl Element for QtPlaced {
     ) {
         self.0.paint(window, cx);
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Whether a test has [`QtPlaced`] take its window for X11's, which
+    /// gpui's test platform does not name.
+    static X11_IN_TEST: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Has [`QtPlaced`] on this thread take its window for X11's, or not.
+#[cfg(test)]
+pub(super) fn take_x11_in_test(on: bool) {
+    X11_IN_TEST.with(|x11| x11.set(on));
+}
+
+/// Whether gpui's compositor is X11 (`App::compositor_name`).
+fn on_x11(cx: &App) -> bool {
+    #[cfg(test)]
+    if X11_IN_TEST.with(Cell::get) {
+        return true;
+    }
+    cx.compositor_name() == "X11"
 }
 
 /// How far a popup laid at `place` in its window, whose logical origin on
@@ -308,7 +330,8 @@ impl Popup {
         let positioner = Positioner::side(self.under)
             .placement(Placement::Bottom)
             .align(Align::Start);
-        let layer = deferred(positioner.child(surface)).with_priority(gpui_base::POPUP_PRIORITY);
+        let layer = deferred(positioner.child(QtPlaced(surface.into_any_element())))
+            .with_priority(gpui_base::POPUP_PRIORITY);
         #[cfg(feature = "gpui-fast")]
         let layer = if gpui_base::popups_beyond_window(cx) {
             layer.beyond_window()
