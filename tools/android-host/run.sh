@@ -8,7 +8,7 @@
 # of the chosen system image (cold boot, wiped data, no window, SwiftShader)
 # and runs the passes selected, in the order of the 0.8.5 probe plan
 # (probe-passes.md, "One workflow run"): E-1 to E-4; P-4, P-5, P-8, P-9 and
-# P-11 at the default settings; the settings loop (P-1, P-3, P-6, P-2, each
+# P-11 at the default settings and at animation scale 10; the settings loop (P-1, P-3, P-6, P-2, each
 # setting set by adb shell, a new instrumentation process per setting, the
 # densities of P-2 and P-4 last, then wm density reset and every setting
 # restored); then P-7 and P-10. It pulls their PNGs and TOML, merges the
@@ -350,6 +350,18 @@ CONFIG
   selected P-8 && instrument P-8 1200 "$package.FrameClockTest" -e variant default
   selected P-9 && instrument P-9 900 "$package.SpecimenTest#shadows" -e variant default
   selected P-11 && instrument P-11 600 "$package.FrameTest#dialog" -e variant default
+  # P-11 again with every animation scale at 10: the dialog's motion ten times
+  # slower, sampled ten times more densely at the emulator's frame rate (its
+  # shape is checked against the default variant's frames).
+  if selected P-11; then
+    for key in animator_duration_scale transition_animation_scale window_animation_scale; do
+      device settings put global $key 10 >/dev/null
+    done
+    sleep 3
+    instrument P-11-animation_scale-10 900 "$package.FrameTest#dialog" -e variant animation_scale-10
+    restore_settings
+    sleep 3
+  fi
 
   # The settings loop: each setting set, the activity restarted (a new
   # instrumentation process), its class run; densities last.

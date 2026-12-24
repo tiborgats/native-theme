@@ -10,6 +10,7 @@ import androidx.test.core.app.ActivityScenario
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.ceil
 import org.junit.Test
 
 /**
@@ -301,7 +302,12 @@ class FrameTest {
             scenario.onActivity { activity = it }
             val host = checkNotNull(activity) { "no activity" }
             val ready = awaitRects("behind")
-            text.append(Probe.contextTable("P-11", host, "device", listOf("ready" to ready)))
+            // The longest of the three animation scales run.sh set (1 at the default settings): the
+            // sampling, the waits and the recordings are stretched by it.
+            val scale = listOf("animator_duration_scale", "transition_animation_scale", "window_animation_scale")
+                .mapNotNull { Probe.shell("settings get global $it").toFloatOrNull() }
+                .fold(1f) { longest, value -> maxOf(longest, value) }
+            text.append(Probe.contextTable("P-11", host, "device", listOf("ready" to ready, "time_stretch" to scale)))
             val bounds = host.windowManager.currentWindowMetrics.bounds
             val lines = listOf(
                 Line("row_middle", false, bounds.height() / 2),
@@ -309,12 +315,12 @@ class FrameTest {
             )
             for ((case, value) in listOf("open" to true, "dismiss" to false)) {
                 ProbeLog.drain()
-                val sampler = FrameSampler(null, lines, 1500, screen = true)
+                val sampler = FrameSampler(null, lines, (1500 * scale).toLong(), screen = true)
                 sample(sampler) {
                     Thread.sleep(200)
                     Probe.instrumentation.runOnMainSync { ProbeLog.toggle = value }
                 }
-                Thread.sleep(1000)
+                Thread.sleep((1000 * scale).toLong())
                 val rect = ProbeLog.rects["dialog"]
                 text.append(
                     Toml.record(
@@ -340,18 +346,30 @@ class FrameTest {
             for ((case, value) in listOf("open" to true, "dismiss" to false)) {
                 ProbeLog.drain()
                 val file = "$RECORDS/P-11-${Probe.variant}-dialog_$case.mp4"
-                val command = "screenrecord --verbose --bit-rate $RECORD_BIT_RATE --time-limit $RECORD_LIMIT_S $file"
+                val limit = RECORD_LIMIT_S + ceil(2 * scale).toInt()
+                val command = "screenrecord --verbose --bit-rate $RECORD_BIT_RATE --time-limit $limit $file"
                 var output = ""
                 val recorder = Thread { output = Probe.shell(command) }
                 val startMs = SystemClock.uptimeMillis()
                 recorder.start()
+                // The toggle waits until the recording's file exists, then RECORD_LEAD_MS (run 51672977470:
+                // run 2's open recording kept one frame of the motion).
+                var fileMs = -1L
+                val until = startMs + RECORD_START_WAIT_MS
+                while (SystemClock.uptimeMillis() < until) {
+                    if (Probe.shell("ls $file") == file) {
+                        fileMs = SystemClock.uptimeMillis() - startMs
+                        break
+                    }
+                    Thread.sleep(50)
+                }
                 Thread.sleep(RECORD_LEAD_MS)
                 var toggleMs = 0L
                 Probe.instrumentation.runOnMainSync {
                     toggleMs = SystemClock.uptimeMillis()
                     ProbeLog.toggle = value
                 }
-                recorder.join((RECORD_LIMIT_S + 10) * 1000L)
+                recorder.join((limit + 10) * 1000L)
                 val endMs = SystemClock.uptimeMillis()
                 text.append(
                     Toml.record(
@@ -363,6 +381,7 @@ class FrameTest {
                             "command" to command,
                             "command_output" to output,
                             "recorder_alive" to recorder.isAlive,
+                            "file_seen_ms" to fileMs,
                             "toggle_ms" to toggleMs - startMs,
                             "end_ms" to endMs - startMs,
                             "times" to "ms after the recorder's thread started (uptime)",
@@ -372,7 +391,7 @@ class FrameTest {
                         )
                     )
                 )
-                Thread.sleep(1000)
+                Thread.sleep((1000 * scale).toLong())
             }
         }
         File(dir, "dialog-motion.toml").writeText(text.toString())
@@ -384,6 +403,7 @@ class FrameTest {
         const val RECORD_BIT_RATE = 20_000_000
         const val RECORD_LIMIT_S = 4
         const val RECORD_LEAD_MS = 1000L
+        const val RECORD_START_WAIT_MS = 5000L
 
         /** P-6 stretch_top's touch-down point below the list's top, and its pulls from there, in px. */
         const val STRETCH_START_PX = 60
