@@ -197,10 +197,11 @@ pub enum HeaderLinePlacement {
     ///   its line on 101, the rest from 199 its line on 199; K429). Right
     ///   to left each section's rect stands one column right of its
     ///   mirrored place, at `W − position − size + 1` in a header `W` wide,
-    ///   its separator on the rect's first column, clipped to it, and the
-    ///   empty rest's line on the rest's last column, unclipped (K454, at
-    ///   scales 2 to 0.5; K721, at 1.25 to 4). The bottom line lies on the
-    ///   header's last logical row, along each section and along the rest.
+    ///   its separator on the rect's first column, clipped to it; the last
+    ///   section draws none here too, and the empty rest's line stands on
+    ///   the rest's last column, unclipped (K454, at scales 2 to 0.5; K721,
+    ///   at 1.25 to 4). The bottom line lies on the header's last logical
+    ///   row, along each section and along the rest.
     /// * **Above scale 1** (K721's rule R): a line on the logical column or
     ///   row `x` covers the device pixels whose centre lies in
     ///   `(s (x − 1/2), s (x + 1/2)]`, `s` the scale: at 2 the device
@@ -209,15 +210,19 @@ pub enum HeaderLinePlacement {
     ///   `r(s × b)`, `r(v)` being `floor(v + 0.5)`: it cuts each section's
     ///   bottom line at the section's start and, right to left, the inner
     ///   separator, which it cuts away whole at 1.5 with the header at
-    ///   window x 10. Left to right the rest's bottom line, unclipped,
-    ///   starts at the last separator's first device pixel. Measured with
-    ///   sections 102 and 97 wide, the header 30 high at window x 10 and
-    ///   13, left to right and right to left, at 1.25, 1.5, 1.75, 2, 3 and
-    ///   4: the separators 12 of 12 in each direction, the bottom line 24
-    ///   of 24; at 2 also K163 left to right (sections from 0, 100 wide,
-    ///   the lines on device columns 197 to 198 and 397 to 398) and K454
-    ///   right to left (the outer line on 141 to 142, the inner cut to
-    ///   338).
+    ///   window x 10. Along its length a section's bottom line covers the
+    ///   device columns whose centre lies in `(s a, s (b + 1/2)]`, `a` the
+    ///   section's first logical column and `b` its last (K721): by it, at
+    ///   2 a section from 0, 100 wide, ends on device column 198, not on
+    ///   199, and not at the end of its device span.
+    ///   Left to right the rest's bottom line, unclipped, starts at the last
+    ///   separator's first device pixel. Measured with sections 102 and 97
+    ///   wide, the header 30 high at window x 10 and 13, left to right and
+    ///   right to left, at 1.25, 1.5, 1.75, 2, 3 and 4: the separators 12 of
+    ///   12 left to right, the bottom line 24 of 24; at 2 also K163 left to
+    ///   right (section 0 from 0, 100 wide, its separator on device columns
+    ///   197 to 198) and K454 right to left (the outer line on 141 to 142,
+    ///   the inner cut to 338).
     /// * **At scale 1 and below**: a line on the window's logical column
     ///   `c` covers the device column `floor(s × c)` where the clip leaves
     ///   it. Left to right every separator stands (K429, 28 of 28 at 1, 0.9,
@@ -225,9 +230,13 @@ pub enum HeaderLinePlacement {
     ///   left the outer line always and the inner one only where the
     ///   fraction of `s × c` is below 1/2, the column left of the clip
     ///   otherwise (K454, 14 of 14 at 1 to 0.5, with the header at window
-    ///   x 10 and 13).
+    ///   x 10 and 13). The bottom line covers the device row `floor(s × y)`,
+    ///   `y` the header's last logical row, at alpha about `s` (K152-cont:
+    ///   rows 21 and 14 of a header 30 high at 0.75 and 0.5).
     ///
-    /// All in the light scheme. Not measured: the dark scheme, scales
+    /// In the light scheme; in the dark one only left to right at scales 1
+    /// and 2 (K163: the separator on device columns 197 to 198 at 2, as in
+    /// the light one). Not measured: the dark scheme elsewhere, scales
     /// between those read, other fonts and header heights, lines wider
     /// than a logical pixel, a header whose sections fill it (no empty
     /// rest), and a vertical header.

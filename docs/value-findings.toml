@@ -21999,7 +21999,7 @@ preset = "kde-breeze"
 scheme = "light"
 at = "list.header_line_placement"
 value = "aliased_clipped"
-source = "kde-more.md K721 (probe Q29, sections 102 and 97 at window x 10 and 13, both directions, scales 1.25, 1.5, 1.75, 2, 3 and 4: rule R, the device pixels whose centre lies in (s (x − 1/2), s (x + 1/2)], cut to the section's device span, the separators 12 of 12 a direction, the bottom line 24 of 24), K454 (probe G10, right to left, scales 2 to 0.5: each section's rect at W − position − size + 1, 14 of 14), K429 and K458 (probes F5 and H2, left to right, scales 1 to 0.5: floor(s × c), the separator clipped to its section, the empty rest's line unclipped)"
+source = "kde-more.md K721 (probe Q29, sections 102 and 97 at window x 10 and 13, both directions, scales 1.25, 1.5, 1.75, 2, 3 and 4: rule R, the device pixels whose centre lies in (s (x − 1/2), s (x + 1/2)], cut to the section's device span, the separators 12 of 12 left to right, the bottom line 24 of 24, a section's bottom line along (s a, s (b + 1/2)]), K454 (probe G10, right to left, scales 2 to 0.5: each section's rect at W − position − size + 1, 14 of 14), K429 and K458 (probes F5 and H2, left to right, scales 1 to 0.5: floor(s × c), the separator clipped to its section, the empty rest's line unclipped)"
 
 [[entry]]
 row = "KDE K721"
@@ -22008,7 +22008,7 @@ preset = "kde-breeze"
 scheme = "dark"
 at = "list.header_line_placement"
 value = "aliased_clipped"
-source = "kde-more.md K721 (probe Q29, sections 102 and 97 at window x 10 and 13, both directions, scales 1.25, 1.5, 1.75, 2, 3 and 4: rule R, the device pixels whose centre lies in (s (x − 1/2), s (x + 1/2)], cut to the section's device span, the separators 12 of 12 a direction, the bottom line 24 of 24), K454 (probe G10, right to left, scales 2 to 0.5: each section's rect at W − position − size + 1, 14 of 14), K429 and K458 (probes F5 and H2, left to right, scales 1 to 0.5: floor(s × c), the separator clipped to its section, the empty rest's line unclipped); measured in the light scheme, the dark one not run"
+source = "kde-more.md K721 (probe Q29, sections 102 and 97 at window x 10 and 13, both directions, scales 1.25, 1.5, 1.75, 2, 3 and 4: rule R, the device pixels whose centre lies in (s (x − 1/2), s (x + 1/2)], cut to the section's device span, the separators 12 of 12 left to right, the bottom line 24 of 24, a section's bottom line along (s a, s (b + 1/2)]), K454 (probe G10, right to left, scales 2 to 0.5: each section's rect at W − position − size + 1, 14 of 14), K429 and K458 (probes F5 and H2, left to right, scales 1 to 0.5: floor(s × c), the separator clipped to its section, the empty rest's line unclipped); measured in the light scheme; in the dark one K163 alone, left to right at scales 1 and 2 (the separator on device columns 197 to 198 at 2)"
 
 # kde-more.md K215, K448, K388, K389, K393 to K398, K409, K252: Qt's raster paint engine (0.8.3 core round 56)
 
