@@ -5093,6 +5093,24 @@ and many have since drifted, as the archive's [README](README.md) warns.
       that took or declined it, and a press the content keeps chooses the cell after it with no wait
       (`TableMirror::kept`); test `a_click_on_a_cells_content_makes_its_cell_current`
       (`widgets/tests/tables_mirror.rs`), shown failing without each half. limits.md's row is class D.
+- [x] [measure 0.8.3] (limits, 2026-12-23: A fourth quick press near the third pairs with it; a right press
+      after a left press on another row starts its own wait) gpui's `widgets::PressSeen`,
+      `widgets::TableMirror`, `widgets::Sidebar` and the showcase's List: a press pairs with the press just
+      before it where that one did not pair itself (probe Q11, K549, K550), so after a pair and a
+      first press a fourth quick near press makes a double click with the third; a right press after a left
+      press pairs with nothing and starts the wait anew; probe Q11 ran neither (its open list). Crate: gpui;
+      size S; checked: amendment 7; `current_item.rs` `PressSeen::new`, `PressSeen::doubled`; the test
+      `presses_pair_by_qts_two_levels`. Run: Q11's set-up, (1) L on row 3, L on row 4 3 px away, L on row
+      4, L on row 4 again, 100 ms apart: which press is a double click; (2) L on row 3, R on the part-shown
+      row 5 within the interval: does row 5 scroll whole one wait after the right press; release in the
+      sorting: 0.8.3.
+  *Closed 2026-12-24, measured:* probe Q29 (KQ-29.14, KQ-29.15) ran both: the fourth press pairs with the
+      third, a double click on its row (list and table, 5 of 5), and a right press on the part-shown row after a
+      left one starts its own wait (row 5 whole 475 to 549 ms after the right press), as the connector does
+      it; also another cell of the row 100 px away a press, a left and a right press at one point none, and two
+      right or middle presses on two rows a pair with no double click. Tests `presses_pair_by_qts_two_levels`
+      (`current_item.rs`) and `presses_pair_by_qts_two_levels_in_a_table` (`widgets/tests/tables_mirror.rs`)
+      hold the sequences, gpui round 26. limits.md's row is class F.
 
 ### Closed items from Limits: ROADMAP.md
 

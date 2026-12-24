@@ -3737,7 +3737,11 @@ fn presses_pair_only_with_the_press_just_before(base: &mut TestAppContext) {
 /// 5 are a double click, told, that leaves the wait the first press
 /// started, row 5 shown whole 500 ms after the first (K552); a right
 /// press on row 3, then two left presses on row 5, the second a double
-/// click, told, which ends the wait (K553).
+/// click, told, which ends the wait (K553); after the first three of
+/// K549's presses a fourth on row 5, the one double click, told
+/// (KQ-29.14); a left press on row 3, then a right one on row 5, none,
+/// row 5 shown whole 500 ms after the right press, its own wait
+/// (KQ-29.15).
 #[gpui::test]
 fn presses_pair_by_qts_two_levels_in_a_table(base: &mut TestAppContext) {
     use gpui::MouseButton::{Left, Middle, Right};
@@ -3821,6 +3825,18 @@ fn presses_pair_by_qts_two_levels_in_a_table(base: &mut TestAppContext) {
     assert_eq!(*doubles.borrow(), [5], "K553: the third told");
     wait_ms(cx, 2000);
     assert_eq!(body_of(cx, &state).2, 0.0, "K553: the wait ended");
+    let mut app = base.clone();
+    let (cx, _, doubles, _) = open(&mut app, None, height);
+    presses(
+        cx,
+        &[(four, Left), (five, Left), (five, Left), (five, Left)],
+    );
+    assert_eq!(*doubles.borrow(), [5], "KQ-29.14: the fourth told");
+    let mut app = base.clone();
+    let (cx, state, doubles, _) = open(&mut app, None, height);
+    presses(cx, &[(three, Left), (mid, Right)]);
+    assert!(doubles.borrow().is_empty(), "KQ-29.15: none told");
+    shown_at(cx, &state, 500, "KQ-29.15: the right press's own wait");
 }
 
 /// K362, K363: during the wait any key the table receives with the focus

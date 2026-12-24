@@ -5739,17 +5739,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       rule for another scale; gpui lays the edge on a whole device pixel and paints the whole highlight.
       Crate: gpui; size S; checked: K508 read. Run: KDE's `QTableWidget`, a row selected, at 0.5, 0.7, 0.8
       and 0.9: the device row of the selected row's lower and upper edges; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (limits, 2026-12-23: A fourth quick press near the third pairs with it; a right press
-      after a left press on another row starts its own wait) gpui's `widgets::PressSeen`,
-      `widgets::TableMirror`, `widgets::Sidebar` and the showcase's List: a press pairs with the press just
-      before it where that one did not pair itself (probe Q11, K549, K550), so after a pair and a
-      first press a fourth quick near press makes a double click with the third; a right press after a left
-      press pairs with nothing and starts the wait anew; probe Q11 ran neither (its open list). Crate: gpui;
-      size S; checked: amendment 7; `current_item.rs` `PressSeen::new`, `PressSeen::doubled`; the test
-      `presses_pair_by_qts_two_levels`. Run: Q11's set-up, (1) L on row 3, L on row 4 3 px away, L on row
-      4, L on row 4 again, 100 ms apart: which press is a double click; (2) L on row 3, R on the part-shown
-      row 5 within the interval: does row 5 scroll whole one wait after the right press; release in the
-      sorting: 0.8.3.
 - [ ] [error 0.8.3] (limits, 2026-12-23: At 1 and above the selected tab's fill runs under its whole line)
       gpui's `widgets::TabBar`: KDE draws the current tab as one path with a pen and a brush (probe G1,
       K440), its fill ending at the pen's centre line, as the connector lays it below 1; at 1 and above, where
