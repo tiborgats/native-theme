@@ -7220,6 +7220,39 @@ platform (`native-theme/src/watch/`).
       beyond its blink"): `text_area.caret_typing` `ShownAtPress` (K807) and `caret.direction_mark` `QtFlag` (K808),
       gpui-base keeping its blink's phase and state crate-private; README Limits "The caret beyond its blink". Not
       measured and as built: a key held past the shown half and before the auto-repeat (the caret hides at 500 ms).
+- [x] [error 0.8.3] (KDE K199) The gpui connector applies two Qt rules under every preset: it cuts an over-long
+      corner radius per axis (the gpui lane's review of round 27, S4: adwaita's progress bar painted as paths), and
+      it mixes every fade's and transition's colours by Breeze's premultiplied `KColorUtils::mix` (its minor 4).
+      Core states both for Qt alone (core round 63, item 5): `CornerRadius`'s cut where `layout.raster_rule` is
+      `QtRaster`, the toolkit's own rounded box under `None`; the premultiplied mix for a part's fades
+      (`FlagFade`, kde-breeze's alone, K199), a transition alone mixed as the toolkit animates. Crate: gpui; size
+      S; checked: `CornerRadius`'s and `PartStyle::transition`'s docs, K199. Run: none, a code change; release in
+      the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 28, core round 63's item 5):* an over-long corner radius is cut per axis, a
+      quarter ellipse, only where `layout.raster_rule` is `QtRaster` (`widgets/frame.rs` `RoundBox::inside`'s `qt`,
+      `qt_corners`, set where a look is painted); elsewhere to half the box's shorter side on both axes, as gpui fits
+      a quad's radii (`Corners::clamp_radii_for_quad_size`); test
+      `an_over_long_radius_is_cut_per_axis_only_under_qts_painter` (adwaita states no Qt painter). A transition
+      alone mixes its colours as gpui-base's value transition does (`frame/motion.rs` `mix`, `animation::Lerp` for
+      `Hsla`); a part's fades keep K199's premultiplied mix (`Color::mix_weighted_srgb`, kde-breeze's alone); test
+      `half_way_through_a_transition_the_colours_are_half_mixed` (no theme: red half way to blue is green).
+- [x] [error 0.8.3] (KDE K777) gpui, `CurrentItem`'s docs: `CurrentItem::key_skipping` and
+      `CurrentItem::removed_skipping` call their own rules "not measured" for cases KDE was measured in since,
+      each as the crate does it: Control with Page Up and Page Down and a list's Control with Home and End select
+      the row they reach alone (K290), Tab past two or more disabled rows side by side steps over them all and
+      Shift+Tab with the last row disabled leaves the table (K291), and where every row after a removed current
+      row is disabled the nearest enabled row before it becomes current and selected, whether the removed row was
+      selected or not (K777, probe Q35: `QListWidget`, `QTableWidget`, `QListView`, `QTableView`). Crate work: the
+      docs cite K290, K291 and K777 as measured; several rows removed at once, a page from a view scrolled part of
+      a row and the hovers the limits row names stay not measured. Crate: gpui; size S; checked: K290, K291, K777,
+      limits.md 'gpui's tables and lists, disabled rows, Control keys, removals, pages and hovers beyond K217 and
+      K274 to K277'; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (gpui round 28):* `CurrentItem::removed_skipping`'s doc states the nearest enabled row
+      before the removed ones current and selected, whether the removed current row was selected or not (K287, K777);
+      `CurrentItem::key_skipping`'s doc cites K290 for Control with the page keys and a list's Control with Home and
+      End, and K291 for Tab past two or more disabled rows and Shift+Tab leaving the table; the type's doc already
+      named all three as measured. Several rows removed at once, a page from a view scrolled part of a row and the
+      hovers stay as the limits row names them.
 ### Model: a hover's timing (2026-12-03)
 
 - [x] [error 0.8.3] (backlog 2521) Breeze animates a scroll bar's hover

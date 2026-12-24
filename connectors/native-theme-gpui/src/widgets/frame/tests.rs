@@ -195,7 +195,7 @@ impl Render for Trial {
                         point(px(margin + x), px(margin + y)),
                         size(px(case.width), px(case.height)),
                     );
-                    let part = RoundBox::new(bounds, [case.radius; 4]);
+                    let part = RoundBox::new(bounds, [case.radius; 4], true);
                     let under = setting.fill.map(|fill| fill.a);
                     paint_outer_shadows(part, &case.layers, under, 1.0, "trial", window);
                     if let Some(fill) = setting.fill {
@@ -432,6 +432,7 @@ fn edge_pixels_hold_the_shadow_by_the_share_the_box_leaves() {
             size(px(case.width), px(case.height)),
         ),
         [case.radius; 4],
+        true,
     );
     let device = part.device(scale, [0.0; 2]);
     let layers = outer_layers(&case.layers, scale);
@@ -712,6 +713,27 @@ fn the_shadow_is_cut_by_all_that_lies_over_the_edge() {
     }
 }
 
+/// K199's gate (core round 63, item 5): an over-long radius is cut per
+/// axis, a quarter ellipse, only where the theme states Qt's painter; under
+/// adwaita, which states none, it is cut to half the shorter side on both
+/// axes, as gpui fits a quad's radii, so the corner stays a quarter circle.
+#[test]
+fn an_over_long_radius_is_cut_per_axis_only_under_qts_painter() {
+    use native_theme::{Preset, RasterRule, Theme, ThemeContext};
+    let adwaita = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert_ne!(
+        adwaita.layout.raster_rule,
+        Some(RasterRule::QtRaster),
+        "precondition: adwaita states no Qt painter"
+    );
+    let bounds = Bounds::new(point(px(0.0), px(0.0)), size(px(8.0), px(32.0)));
+    let toolkit = RoundBox::new(bounds, [10.0; 4], false);
+    assert_eq!(toolkit.circular(), Some([4.0; 4]), "gpui's own fit");
+    let qt = RoundBox::new(bounds, [10.0; 4], true);
+    assert_eq!(qt.circular(), None, "Qt's cut: a quarter ellipse");
+    assert_eq!(qt.radii, [[4.0, 10.0]; 4]);
+}
+
 /// kde-breeze's scroll bar thumb (review 23 of the gpui lane, S3; probe
 /// FP2, core commit 9ddba2321): the path its line runs along is core's
 /// `QtPath::rounded_box` with the connector's box and radii, and that is
@@ -753,12 +775,17 @@ fn the_scroll_bar_thumbs_corners_are_qts_quarter_ellipses() {
                     .thumb(StyleQuery::new(state).orientation(orientation));
                 let look = Look::of(&part, "scrollbar.thumb");
                 assert!(look.is_ok(), "{what}: the thumb maps");
-                let Ok(look) = look else { return };
+                let Ok(mut look) = look else { return };
+                assert!(
+                    r.layout.raster_rule == Some(native_theme::RasterRule::QtRaster),
+                    "kde-breeze states Qt's painter"
+                );
+                look.qt_corners = true;
                 let Some((_, width)) = border_colour(&look.sides) else {
                     panic!("{what}: one line round the thumb");
                 };
                 let bounds = Bounds::new(point(px(0.0), px(0.0)), size(px(w), px(h)));
-                let outline = RoundBox::new(bounds, look.radii);
+                let outline = RoundBox::new(bounds, look.radii, true);
                 assert_eq!(outline.circular(), None, "{what}: the outline");
                 let along = |[a, b]: [f32; 2]| if w < h { [a, b] } else { [b, a] };
                 for radius in outline.radii {

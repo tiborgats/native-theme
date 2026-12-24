@@ -2533,14 +2533,6 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       size S; checked: K246, K240, K254. Run: probe Q40: an editable and a plain `QComboBox` and a `QLineEdit` of
       one text, the editor's `lineEdit().geometry()`, `textMargins()` and the start caret's `cursorRect()`, light, at
       1 and 2; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K199) The gpui connector applies two Qt rules under every preset: it cuts an over-long
-      corner radius per axis (the gpui lane's review of round 27, S4: adwaita's progress bar painted as paths), and
-      it mixes every fade's and transition's colours by Breeze's premultiplied `KColorUtils::mix` (its minor 4).
-      Core states both for Qt alone (core round 63, item 5): `CornerRadius`'s cut where `layout.raster_rule` is
-      `QtRaster`, the toolkit's own rounded box under `None`; the premultiplied mix for a part's fades
-      (`FlagFade`, kde-breeze's alone, K199), a transition alone mixed as the toolkit animates. Crate: gpui; size
-      S; checked: `CornerRadius`'s and `PartStyle::transition`'s docs, K199. Run: none, a code change; release in
-      the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (KDE K884) presets/kde.rs, `colors.header` in an inactive window: probe Q39 read Kirigami's
       Header set in an active window (K882: text #232629 / #fcfcfc, which kde-breeze states; no muted text
       property, so `foreground_muted` stays `None`) and as `colorGroup: Inactive` (K883), but a second window
@@ -5605,17 +5597,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       unchecked by code: the fill and the mark fade as an enabled box's, settled at 103 to 131 ms; gpui draws
       a disabled box as a still box of the disabled look, with no frame to fade. Crate: gpui; size M; checked:
       `checkbox.rs` `Drawn::of`; K319 (design batch triage 3.2 item 13, M41); release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K777) gpui, `CurrentItem`'s docs: `CurrentItem::key_skipping` and
-      `CurrentItem::removed_skipping` call their own rules "not measured" for cases KDE was measured in since,
-      each as the crate does it: Control with Page Up and Page Down and a list's Control with Home and End select
-      the row they reach alone (K290), Tab past two or more disabled rows side by side steps over them all and
-      Shift+Tab with the last row disabled leaves the table (K291), and where every row after a removed current
-      row is disabled the nearest enabled row before it becomes current and selected, whether the removed row was
-      selected or not (K777, probe Q35: `QListWidget`, `QTableWidget`, `QListView`, `QTableView`). Crate work: the
-      docs cite K290, K291 and K777 as measured; several rows removed at once, a page from a view scrolled part of
-      a row and the hovers the limits row names stay not measured. Crate: gpui; size S; checked: K290, K291, K777,
-      limits.md 'gpui's tables and lists, disabled rows, Control keys, removals, pages and hovers beyond K217 and
-      K274 to K277'; release in the sorting: 0.8.3.
 - [ ] [toolkit] (limits, 2026-12-23: Composed text is underlined by gpui) gpui-base 1.0.0's text input, under
       gpui-component's `Input` and `widgets::TextField`: Composed text is underlined by gpui-base's own line: 1 px,
       solid, in the text's colour. gpui-base gives the marked range a literal `UnderlineStyle` 1 px thick, not wavy;
