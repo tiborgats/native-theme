@@ -5912,7 +5912,9 @@ fn a_click_on_a_cells_content_makes_its_cell_current(cx: &mut TestAppContext) {
             "{name}: the table took the content's focus"
         );
         // The connector's check box takes no focus on a press, so the
-        // field keeps it; the button takes it.
+        // field keeps it, where KDE's box takes it (KQ-29.17; the limits
+        // row "A press on a check box gives it no focus", an error of
+        // 0.8.3); the button takes it.
         match row {
             1 | 2 => assert_eq!(focused, Some(field.clone()), "{name}: the field's focus"),
             3 => assert!(

@@ -11,13 +11,14 @@ use crate::widgets::frame::snapped_stroke;
 
 /// `child` in a box of `style`, centred on the axes `across` (x) and
 /// `down` (y) as its [`Centring`] says; by [`Centring::Device`] at
-/// `Math.round((room − size) / 2)` from the box's start, the room read on
-/// device pixels: a
-/// whole logical pixel, the half rounded up, so an odd spare pixel lies
-/// before the child (left, above) at every scale (kde-more.md K269 (3):
-/// the panel of a Kirigami `Dialog` in its window; (4): the title in the
-/// close button's row, the odd pixel above it). gpui centres on the half
-/// and lays that on a device pixel, halves toward zero (`taffy.rs`,
+/// `floor((room − h) / 2 + 0.5)` from the box's start, `h` the child's own
+/// height unrounded, the same as `ceil((room − ceil(h)) / 2)`: a whole
+/// logical pixel, the half rounded up, so an odd spare pixel lies before
+/// the child (left, above) at every scale (kde-more.md K269 (4), K334 (4):
+/// the title in the close button's row, the odd pixel above it; K753 for
+/// whole heights and K754 for fractional ones at 1, 1.25 and 1.5, where
+/// `ceil((room − h) / 2)` lies a pixel low). gpui centres on the half and
+/// lays that on a device pixel, halves toward zero (`taffy.rs`,
 /// `TaffyLayoutEngine::layout_bounds`), which at scale 2 is half a logical
 /// pixel off KDE's and at scale 1 a whole one, either way.
 ///
@@ -34,9 +35,14 @@ pub(super) struct Centred {
 /// How [`Centred`] puts its child on whole pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Centring {
-    /// The spare room read back on device pixels, then halved, the half up
-    /// (a dialog's title beside its close button, K269 (4)).
-    Device,
+    /// The spare room halved, the half up, on whole logical pixels (a
+    /// dialog's title beside its close button, K269 (4), K754): the room
+    /// as gpui laid it, which is Kirigami's where gpui lays its parts on
+    /// whole logical pixels (limits, 'Above 1 the title is centred in the
+    /// close button's box as gpui lays it'); the child's height `own` where
+    /// its style states it unrounded (a title of one line, its line
+    /// height), else as gpui laid it, on its device pixels.
+    Device { own: Option<f32> },
     /// A dialog in its window's overlay, Kirigami's
     /// (`OverlayDialogPlacement::RoundedHalfUp`; [`overlay_start`]), its
     /// panel's line `line` wide on the start side across and down.
@@ -53,7 +59,7 @@ impl Centred {
             style,
             across,
             down,
-            way: Centring::Device,
+            way: Centring::Device { own: None },
         }
     }
 
@@ -141,9 +147,9 @@ impl gpui::Element for Centred {
                 }
                 let (room, own) = (f32::from(room), f32::from(own));
                 let from_start = match way {
-                    Centring::Device => {
-                        let spare = ((room - own) * scale).round() / scale;
-                        (spare / 2.0 + 0.5).floor()
+                    Centring::Device { own: stated } => {
+                        let own = stated.unwrap_or(own);
+                        ((room - own) / 2.0 + 0.5).floor()
                     }
                     Centring::Overlay { line: [left, top] } => {
                         let line = if across { left } else { top };

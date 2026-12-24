@@ -1409,7 +1409,7 @@ mod field_menu {
         let open = open.read(cx);
         let mut layers = vanishing_at(&open.leaving, cx);
         if let Some((menu, at, _)) = &open.menu {
-            layers.push(popup_at(menu.clone(), *at, cx));
+            layers.push(popup_at(menu.clone(), *at, true, cx));
         }
         layers
     }

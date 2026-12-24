@@ -407,12 +407,17 @@ impl MenuBuilder {
     }
 }
 
-/// `menu` opened at `at`, a press's place or an element's corner, as
-/// [`at_point`] places it. A menu with a row to cover what it opened over
-/// ([`MenuBuilder::opened_at`]) has that row's corner there.
-pub(super) fn popup_at(menu: Entity<Menu>, at: Point<Pixels>, cx: &App) -> AnyElement {
+/// `menu` opened at `at`, a press's place (`pointer`) or an element's
+/// corner, as [`at_point`] places it. A menu with a row to cover what it
+/// opened over ([`MenuBuilder::opened_at`]) has that row's corner there.
+pub(super) fn popup_at(
+    menu: Entity<Menu>,
+    at: Point<Pixels>,
+    pointer: bool,
+    cx: &App,
+) -> AnyElement {
     if menu.read(cx).over.is_none() {
-        return by_pointer(menu, at, true, cx);
+        return by_pointer(menu, at, true, pointer, cx);
     }
     let blocker = wheel_blocker(&menu);
     layer(div().child(blocker).child(CoveredBy::new(menu, at)))
@@ -421,8 +426,15 @@ pub(super) fn popup_at(menu: Entity<Menu>, at: Point<Pixels>, cx: &App) -> AnyEl
 /// `menu` placed at the pointer `at` as [`at_point`] lays it, open (taking
 /// input, as [`popup_by`]) or on its way out (as [`vanishing_by`]): where
 /// the theme places it as KDE's Qt does ([`placed_as_kdes`]), moved from
-/// there as [`QtPlaced::at_pointer`] says.
-fn by_pointer(menu: Entity<Menu>, at: Point<Pixels>, open: bool, cx: &App) -> AnyElement {
+/// there as [`QtPlaced::at_pointer`] says, `at` the pointer's where
+/// `pointer`, else an element's corner.
+fn by_pointer(
+    menu: Entity<Menu>,
+    at: Point<Pixels>,
+    open: bool,
+    pointer: bool,
+    cx: &App,
+) -> AnyElement {
     let positioner = at_point(at, cx);
     if !placed_as_kdes(cx) {
         return if open {
@@ -437,7 +449,7 @@ fn by_pointer(menu: Entity<Menu>, at: Point<Pixels>, open: bool, cx: &App) -> An
     } else {
         positioner
     };
-    layer(positioner.child(QtPlaced::at_pointer(menu, at, rtl, open)))
+    layer(positioner.child(QtPlaced::at_pointer(menu, at, rtl, open, pointer)))
 }
 
 /// Where [`popup_at`] places a menu. Where the theme places a context menu
@@ -494,7 +506,7 @@ pub(super) fn vanishing_at(leaving: &Leaving<Point<Pixels>>, cx: &App) -> Vec<An
     leaving
         .shown(cx)
         .into_iter()
-        .map(|(menu, at)| by_pointer(menu, at, false, cx))
+        .map(|(menu, at)| by_pointer(menu, at, false, true, cx))
         .collect()
 }
 
@@ -3650,13 +3662,14 @@ impl Render for MenuBar {
 #[derive(Default)]
 struct ContextState {
     menu: Option<OpenContext>,
-    leaving: Leaving<(Point<Pixels>, Drawn)>,
+    leaving: Leaving<(Point<Pixels>, bool, Drawn)>,
 }
 
-/// An open context menu, where it opened and which element draws it.
+/// An open context menu, where it opened (a pointer's place or, opened by
+/// a key, the element's corner) and which element draws it.
 struct OpenContext {
     menu: Entity<Menu>,
-    place: (Point<Pixels>, Drawn),
+    place: (Point<Pixels>, bool, Drawn),
     _dismissed: Subscription,
 }
 
@@ -3790,11 +3803,13 @@ impl<E: IntoElement + 'static> IntoElement for NativeContextMenu<E> {
     }
 }
 
-/// Opens `build`'s menu at `at`, kept in `state`.
+/// Opens `build`'s menu at `at`, the pointer's place where `pointer`, else
+/// the element's corner, kept in `state`.
 fn open_context(
     state: &Entity<ContextState>,
     build: &Build,
     at: Point<Pixels>,
+    pointer: bool,
     window: &mut Window,
     cx: &mut App,
 ) {
@@ -3808,7 +3823,7 @@ fn open_context(
     state.update(cx, |state, cx| {
         state.menu = Some(OpenContext {
             menu,
-            place: (at, Drawn::default()),
+            place: (at, pointer, Drawn::default()),
             _dismissed: dismissed,
         });
         cx.notify();
@@ -3849,10 +3864,10 @@ impl<E: IntoElement + 'static> RenderOnce for NativeContextMenu<E> {
             .leaving
             .shown(cx)
             .into_iter()
-            .map(|(menu, (at, drawn))| (by_pointer(menu, at, false, cx), drawn))
+            .map(|(menu, (at, pointer, drawn))| (by_pointer(menu, at, false, pointer, cx), drawn))
             .chain(held.menu.as_ref().map(|open| {
-                let (at, drawn) = open.place.clone();
-                (popup_at(open.menu.clone(), at, cx), drawn)
+                let (at, pointer, drawn) = open.place.clone();
+                (popup_at(open.menu.clone(), at, pointer, cx), drawn)
             }))
             .map(|(menu, drawn)| OpenMenu {
                 menu,
@@ -3875,14 +3890,21 @@ impl<E: IntoElement + 'static> RenderOnce for NativeContextMenu<E> {
                 MouseButton::Right,
                 move |event: &MouseDownEvent, window, cx| {
                     cx.stop_propagation();
-                    open_context(&pointer_state, &by_pointer, event.position, window, cx);
+                    open_context(
+                        &pointer_state,
+                        &by_pointer,
+                        event.position,
+                        true,
+                        window,
+                        cx,
+                    );
                 },
             )
             .on_action(
                 move |_: &gpui_component::menu::ShowContextMenu, window, cx| {
                     if let Some(on) = bounds.get() {
                         let at = if rtl { on.top_right() } else { on.origin };
-                        open_context(&key_state, &by_key, at, window, cx);
+                        open_context(&key_state, &by_key, at, false, window, cx);
                     }
                 },
             )
@@ -4111,7 +4133,7 @@ impl Element for MenuUnder {
             })
             .chain(self.menu.take().map(|menu| {
                 if covers(&menu) {
-                    popup_at(menu, corner, cx)
+                    popup_at(menu, corner, false, cx)
                 } else {
                     popup_by(menu, under())
                 }

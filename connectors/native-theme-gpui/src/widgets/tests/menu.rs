@@ -1234,6 +1234,69 @@ fn at_1_25_a_context_menu_stands_at_the_pointer_rounded_on_the_screen(cx: &mut T
     );
 }
 
+/// Review 26, minor 4: K701 read a menu opened at the pointer; one opened by
+/// Shift+F10 (`ShowContextMenu`) stands at the focused element's corner,
+/// which is not rounded as the pointer's place. At 1.25 on X11 the corner
+/// at logical 9.6, device 12, keeps device 12, where a right press at the
+/// same place opens the menu at Qt's rounded 10, device 13.
+#[gpui::test]
+fn a_context_menu_opened_by_its_key_keeps_the_elements_corner(cx: &mut TestAppContext) {
+    use crate::widgets::popup::take_x11_in_test;
+    let r = kde();
+    cx.update(|cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
+    let handle = cx.update(|cx| cx.focus_handle());
+    let focus = handle.clone();
+    let whole: Build = Box::new(move |_, _| {
+        div()
+            .size_full()
+            .relative()
+            .child(
+                div().absolute().top(px(9.6)).left(px(9.6)).child(
+                    div()
+                        .id("keyed")
+                        .track_focus(&focus)
+                        .h(px(24.))
+                        .w(px(100.))
+                        .debug_selector(|| "keyed".into())
+                        .native_context_menu(|b| b.item(MenuItem::new("Cut"))),
+                ),
+            )
+            .into_any_element()
+    });
+    let cx = window_with_preset_resolved(cx, &r, whole);
+    cx.simulate_resize(gpui::size(px(300.), px(300.)));
+    cx.simulate_scale_factor_change(1.25);
+    redraw(cx);
+    let device = |v: Pixels| (f32::from(v) * 1.25).round();
+    let keyed = bounds(cx, "keyed");
+    assert_eq!(
+        [device(keyed.left()), device(keyed.top())],
+        [12.0, 12.0],
+        "precondition: the corner on device 12"
+    );
+    take_x11_in_test(true);
+    let pressed = context_opened(cx, keyed.origin);
+    cx.update(|window, cx| handle.focus(window, cx));
+    redraw(cx);
+    cx.dispatch_action(gpui_component::menu::ShowContextMenu);
+    faded_in(cx);
+    let opened = panel(cx, 0);
+    take_x11_in_test(false);
+    let (Some(pressed), Some(opened)) = (pressed, opened) else {
+        panic!("the menu did not open");
+    };
+    assert_eq!(
+        [device(pressed.left()), device(pressed.top())],
+        [13.0, 13.0],
+        "K701: the pointer's place rounded"
+    );
+    assert_eq!(
+        [device(opened.left()), device(opened.top())],
+        [12.0, 12.0],
+        "Shift+F10: the element's corner"
+    );
+}
+
 /// Review 25 M1: under a theme that states neither KDE's placement
 /// (`layout.popup_placement`) nor its dismissal
 /// (`layout.context_menu_dismissal`), adwaita's, a context menu opened near
@@ -1750,7 +1813,7 @@ fn over_a_control(
             };
             div()
                 .size_full()
-                .children(menu.map(|menu| popup_at(menu, corner, cx)))
+                .children(menu.map(|menu| popup_at(menu, corner, false, cx)))
                 .into_any_element()
         }),
     );

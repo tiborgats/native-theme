@@ -2348,6 +2348,21 @@ datum that names it, as the header lines were (above). The rules gated by a datu
       cover on the window's device grid; a tie goes to the upper row, so at a tie a top edge's device row is the
       neighbour's and only a bottom edge's is looked up; at 0.7 a tie goes to either row and no entry states it,
       K752). Crate: egui-widgets; size S; checked: core round 54's query; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (limits, 2026-12-23: A press on a check box gives it no focus) The gpui connector's `Checkbox`
+      prevents a left press's default, as gpui-component's does, so a click leaves the focus where it was, where
+      KDE's check box takes it (K205; KQ-29.17, a check box set in a table's cell). No datum states that a press
+      focuses a control: core states one (kde-breeze's), the connector focuses the box on a press where it is
+      stated, and `a_click_on_a_cells_content_makes_its_cell_current` asserts KDE's result. Crate: native-theme,
+      gpui; size S; checked: the review of gpui round 26 (S2), `widgets/checkbox.rs`; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (limits, 2026-12-23: Above 1 the title is centred in the close button's box as gpui lays it)
+      The gpui connector's dialog centres the title beside the close button in the button's box as gpui lays
+      it, its margin, padding and icon each on device pixels: 41 device pixels (32.8) at 1.25, where K753 and
+      K754 read the box 34 high and the title at `8 + floor((34 − h) / 2 + 0.5)` at 1, 1.25 and 1.5 alike, so
+      the title lies a logical pixel high at most of their heights at 1.25 and 1.5. Centre it in the box's
+      stated logical height, the sum of its parts as Qt lays them (`Centring::Device`,
+      `widgets/overlay/centred.rs`), and read K753's and K754's pairs at 1.25 and 1.5 in
+      `a_title_of_a_fractional_height_stands_at_k754s_place`. Crate: gpui; size S; checked: gpui round 27,
+      the test at scale 1; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K715) The iced connector (`body`, `Fitted::paint`, `paint_cell`) does not read
       `ListWidget::selected_edge_fill`, as the gpui entry above (the query `(query, scale, edge, cover)`, the
       cover on the window's device grid; a tie goes to the upper row, so at a tie a top edge's device row is the

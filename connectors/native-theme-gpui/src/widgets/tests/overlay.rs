@@ -1899,6 +1899,62 @@ fn the_title_beside_the_close_button_stands_at_k334s_place(cx: &mut TestAppConte
     }
 }
 
+/// K754 (probe Q33): a title of a fractional height h beside the close
+/// button stands at y 8 + floor((34 - h) / 2 + 0.5) from the panel's outer
+/// top, the same as 8 + ceil((34 - ceil(h)) / 2), at scales 1, 1.25 and
+/// 1.5 alike: y 13, 13, 12, 12, 12, 12, 12, 11, 10 for h 24.2, 24.6, 25.01,
+/// 25.4, 25.5, 25.9, 26.5, 27.3, 30.7, not 8 + ceil((34 - h) / 2), which
+/// is a pixel lower at 25.01 to 25.9 and at 27.3; and K753's whole
+/// heights 18, 21, 22, 24, 25, 26, 28, 29, 33 at y 16, 15, 14, 13, 13, 12,
+/// 11, 11, 9. Read at scale 1, where gpui lays the close button's box 34
+/// high: at 1.25 and 1.5 it lays it on fewer device pixels, and the title
+/// is centred in that (limits, 'Above 1 the title is centred in the close
+/// button's box as gpui lays it', an error of 0.8.3).
+#[gpui::test]
+fn a_title_of_a_fractional_height_stands_at_k754s_place(cx: &mut TestAppContext) {
+    let mut off = Vec::new();
+    for (h, y) in [
+        (18.0_f32, 16.0_f32),
+        (21.0, 15.0),
+        (22.0, 14.0),
+        (24.0, 13.0),
+        (25.0, 13.0),
+        (26.0, 12.0),
+        (28.0, 11.0),
+        (29.0, 11.0),
+        (33.0, 9.0),
+        (24.2, 13.0),
+        (24.6, 13.0),
+        (25.01, 12.0),
+        (25.4, 12.0),
+        (25.5, 12.0),
+        (25.9, 12.0),
+        (26.5, 12.0),
+        (27.3, 11.0),
+        (30.7, 10.0),
+    ] {
+        let mut r = kde();
+        r.dialog.title.line_height = h;
+        let (mut cx, _) = themed(cx, &r);
+        open(&mut cx, |dialog| sample(dialog, 40.).closable(true));
+        settle(&mut cx);
+        let panel = bounds(&mut cx, "native-dialog-0");
+        let close = bounds(&mut cx, "native-dialog-close");
+        let title = bounds(&mut cx, "native-dialog-title");
+        let laid = [
+            close.top() - panel.top(),
+            close.size.height,
+            title.top() - panel.top(),
+        ];
+        if laid != [px(8.), px(34.), px(y)] {
+            off.push(format!(
+                "h {h}: the button, its height and the title {laid:?}, K754's y {y}"
+            ));
+        }
+    }
+    assert!(off.is_empty(), "{off:#?}");
+}
+
 /// OK before Cancel under KDE, its row at the panel's right (K136); the
 /// accepting button last where the theme puts it right.
 #[gpui::test]

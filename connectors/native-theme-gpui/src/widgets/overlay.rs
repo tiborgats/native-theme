@@ -435,7 +435,9 @@ impl DialogLook {
                 Some(_) => return Err(Unmapped("layout.overlay_dialog_placement")),
             },
             title_centring: match d.title_placement {
-                Some(DialogTitlePlacement::RoundedHalfUp) => Centring::Device,
+                Some(DialogTitlePlacement::RoundedHalfUp) => Centring::Device {
+                    own: Some(d.title.line_height),
+                },
                 None => Centring::Half,
                 Some(_) => return Err(Unmapped("dialog.title_placement")),
             },
@@ -1374,6 +1376,13 @@ impl Panel<'_> {
                     .key_context(keys::CLOSE)
                     .child(close_button(id, close_label, true, true, act, window, cx))
             });
+            // A title of several lines is as high as gpui lays it.
+            let title_centring = match look.title_centring {
+                Centring::Device { .. } if title.as_ref().is_some_and(|t| t.contains('\n')) => {
+                    Centring::Device { own: None }
+                }
+                way => way,
+            };
             let title = look
                 .title
                 .text()
@@ -1402,7 +1411,7 @@ impl Panel<'_> {
                 .flex()
                 .flex_row_dir(cx)
                 .items_center()
-                .child(Centred::new(title, column, false, true).by(look.title_centring))
+                .child(Centred::new(title, column, false, true).by(title_centring))
                 .children(close)
                 .children(line("native-dialog-header-line").map(|line| line.bottom_0()))
         });

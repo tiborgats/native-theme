@@ -155,22 +155,25 @@ fn a_keyboard_focused_tab_draws_the_line_under_its_label(cx: &mut TestAppContext
 /// selected tab the connector draws it as one row at the share s of the
 /// line's colour wherever its row lies in the tab, KDE's row at 8 pt; at
 /// the other fonts its row follows the tab gpui lays 30 high on whole
-/// device pixels (limits, 'Below 1 the focus line is drawn at 0.2').
+/// device pixels (limits, 'At 0.2 the focus line follows the tab gpui
+/// lays', an error of 0.8.3): row 15 at 7 and 7.75 pt, where KDE's is 14,
+/// and none at 10 to 14 pt, cut away below the tab. The rows gpui draws
+/// today are pinned, so a fix or a further break shows.
 #[gpui::test]
 fn at_a_fifth_the_focus_line_is_one_row_at_the_share_of_the_scale(base: &mut TestAppContext) {
     use super::rounding::baselines::breeze_spaced;
     const SCALE: f32 = 0.2;
     let mut off = Vec::new();
-    for (points, below) in [
-        (7.0_f32, 4.0_f32),
-        (7.75, 4.0),
-        (8.0, 5.0),
-        (10.0, 5.0),
-        (12.25, 5.0),
-        (12.5, 6.0),
-        (13.5, 6.0),
-        (13.75, 6.0),
-        (14.0, 6.0),
+    for (points, below, drawn) in [
+        (7.0_f32, 4.0_f32, &[15.0_f32][..]),
+        (7.75, 4.0, &[15.0]),
+        (8.0, 5.0, &[15.0]),
+        (10.0, 5.0, &[]),
+        (12.25, 5.0, &[]),
+        (12.5, 6.0, &[]),
+        (13.5, 6.0, &[]),
+        (13.75, 6.0, &[]),
+        (14.0, 6.0, &[]),
     ] {
         let r = breeze_spaced(points, 0);
         let tab = r
@@ -233,15 +236,12 @@ fn at_a_fifth_the_focus_line_is_one_row_at_the_share_of_the_scale(base: &mut Tes
                 .collect()
         });
         let want = (SCALE * 50.0).floor() + below;
-        let inside = |row: f32| row >= tab1.top().0 && row < tab1.bottom().0;
-        let one_row = match rows.as_slice() {
-            [] => true,
-            [row] => inside(*row),
-            _ => false,
-        };
-        if line.is_none() || !one_row || (points == 8.0 && rows != [want]) {
+        let inside = rows
+            .iter()
+            .all(|row| *row >= tab1.top().0 && *row < tab1.bottom().0);
+        if line.is_none() || !inside || rows != drawn || (points == 8.0 && rows != [want]) {
             off.push(format!(
-                "{points} pt: rows {rows:?} (KDE's {want}), line {line:?}"
+                "{points} pt: rows {rows:?} (pinned {drawn:?}, KDE's {want}), line {line:?}"
             ));
         }
     }
@@ -1242,7 +1242,7 @@ fn below_scale_one_the_selected_tab_lies_at_its_stated_inset(base: &mut TestAppC
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
     let look = crate::widgets::TabLook::of(&r).expect("kde-breeze's tab look");
     let half = f32::from(look.border_width) / 2.0;
-    assert_eq!(look.stroke_inset, None, "kde-breeze states an inset");
+    assert_eq!(look.stroke_inset, None, "kde-breeze states no inset");
     let laid = |inset: Option<f32>| {
         let mut app = base.clone();
         let cx = window_with_resolved(

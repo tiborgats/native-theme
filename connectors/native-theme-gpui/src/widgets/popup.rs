@@ -90,6 +90,9 @@ struct AtPointer {
     rtl: bool,
     /// Whether it blocks the pointer where it is drawn.
     occludes: bool,
+    /// Whether `at` is the pointer's, where a menu opened by a key has an
+    /// element's corner: only a pointer's place is rounded as K701 read it.
+    pointer: bool,
 }
 
 impl QtPlaced {
@@ -108,18 +111,26 @@ impl QtPlaced {
     /// the window's left edge, flipped to the pointer's right where it fits
     /// there (K702); on X11, its place from the pointer's global logical
     /// place rounded ([`pointer_offset`]) where gpui rounds the press's
-    /// place in the window, then as [`QtPlaced`] places a popup. Where
-    /// `occludes`, it blocks the pointer where it is drawn, which the
-    /// `Positioner` cannot, not knowing the move.
+    /// place in the window, then as [`QtPlaced`] places a popup. Where `at`
+    /// is not the `pointer`'s but an element's corner (a menu opened by a
+    /// key, which K701 did not read), that corner is kept and not rounded
+    /// as a pointer's. Where `occludes`, it blocks the pointer where it is
+    /// drawn, which the `Positioner` cannot, not knowing the move.
     pub(super) fn at_pointer(
         element: impl gpui::IntoElement,
         at: Point<Pixels>,
         rtl: bool,
         occludes: bool,
+        pointer: bool,
     ) -> Self {
         Self {
             element: element.into_any_element(),
-            pointer: Some(AtPointer { at, rtl, occludes }),
+            pointer: Some(AtPointer {
+                at,
+                rtl,
+                occludes,
+                pointer,
+            }),
         }
     }
 }
@@ -166,14 +177,17 @@ impl Element for QtPlaced {
         let [mut x, mut y] = [0.0_f32; 2];
         let at_moved =
             |x: f32, y: f32| gpui::point(px(f(bounds.left()) + x), px(f(bounds.top()) + y));
-        if let Some(AtPointer { at, rtl, .. }) = self.pointer {
+        if let Some(AtPointer {
+            at, rtl, pointer, ..
+        }) = self.pointer
+        {
             let width = f(bounds.size.width);
             let room = f(window.viewport_size().width);
             if rtl && f(at.x) - width < 0.0 && f(at.x) + width <= room {
                 x = f(at.x) - f(bounds.left());
             }
             let laid = Bounds::new(at_moved(x, y), bounds.size);
-            if let Some(offset) = rounded
+            if let Some(offset) = (rounded && pointer)
                 .then(|| pointer_offset(laid, at, origin, scale))
                 .flatten()
             {

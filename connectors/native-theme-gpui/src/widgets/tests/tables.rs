@@ -1968,6 +1968,21 @@ fn no_device_row_holds_a_selected_rows_edge(base: &mut TestAppContext) {
         panic!("kde-breeze states the selection's fill");
     };
     for scale in [0.9_f32, 0.8, 0.75, 0.7, 0.6, 1.25, 1.5] {
+        for alternate in [false, true] {
+            let row = ListQuery::new(WidgetState::SELECTED).variant(ListKind {
+                variant: ListVariant::Table,
+                alternate,
+            });
+            for edge in [native_theme::RowEdge::Top, native_theme::RowEdge::Bottom] {
+                for cover in [0.0_f32, 1.0] {
+                    assert_eq!(
+                        r.list.selected_edge_fill(row, scale, edge, cover),
+                        None,
+                        "{scale}, {edge:?}, alternate {alternate}: cover {cover} states a tint"
+                    );
+                }
+            }
+        }
         let parts = TableParts::new(&r, gpui_component::Size::Small)
             .expect("the parts map")
             .striped(true);

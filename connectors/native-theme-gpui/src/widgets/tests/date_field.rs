@@ -15,6 +15,18 @@ use crate::widgets::{DateField, DateFieldEvent, DateFieldState, DateLocale};
 /// November to 10 January; 13 and 20 December are Sundays.
 const CHOSEN: Date = date(2020, 12, 16);
 
+/// The days of the chosen day's week, 14 to 20 December 2020, by the
+/// names the calendar's cells are tagged with.
+const WEEK: [&str; 7] = [
+    "native-day-2020-12-14",
+    "native-day-2020-12-15",
+    "native-day-2020-12-16",
+    "native-day-2020-12-17",
+    "native-day-2020-12-18",
+    "native-day-2020-12-19",
+    "native-day-2020-12-20",
+];
+
 /// The field's state and the dates it told of.
 struct Field {
     state: Entity<DateFieldState>,
@@ -1185,8 +1197,7 @@ fn the_highlight_is_the_column_less_its_margin_made_whole(base: &mut TestAppCont
             };
             let mut widths = Vec::new();
             let mut laid = Vec::new();
-            for day in 14..=20 {
-                let name: &'static str = format!("native-day-2020-12-{day}").leak();
+            for name in WEEK {
                 let cell = bounds(cx, name);
                 laid.push(cell.size.width);
                 cx.simulate_mouse_move(cell.center(), None, Modifiers::default());
@@ -1211,7 +1222,7 @@ fn the_highlight_is_the_column_less_its_margin_made_whole(base: &mut TestAppCont
                 assert!(
                     drawn
                         .is_some_and(|got| got.iter().zip(want).all(|(g, w)| (g - w).abs() < 1e-3)),
-                    "extra {extra}, at {scale}, 2020-12-{day}: the highlight {drawn:?} in the cell {cell:?}, not {want:?}"
+                    "extra {extra}, at {scale}, {name}: the highlight {drawn:?} in the cell {cell:?}, not {want:?}"
                 );
                 if let Some([left, _, right, _]) = drawn {
                     widths.push(right - left);
@@ -2002,7 +2013,7 @@ fn right_to_left_every_calendar_part_mirrors_at_every_scale(cx: &mut TestAppCont
         "native-calendar-days",
     ]
     .into_iter()
-    .chain((14..=20).map(|day| -> &'static str { format!("native-day-2020-12-{day}").leak() }))
+    .chain(WEEK)
     .collect();
     let read = |cx: &mut VisualTestContext, scale: f32| {
         let panel = bounds(cx, "date-calendar");
@@ -2014,8 +2025,7 @@ fn right_to_left_every_calendar_part_mirrors_at_every_scale(cx: &mut TestAppCont
             })
             .collect();
         let mut cells: Vec<(f32, [f32; 4])> = Vec::new();
-        for day in 14..=20 {
-            let name: &'static str = format!("native-day-2020-12-{day}").leak();
+        for name in WEEK {
             let cell = bounds(cx, name);
             cx.simulate_mouse_move(cell.center(), None, Modifiers::default());
             settle(cx);
@@ -2027,7 +2037,7 @@ fn right_to_left_every_calendar_part_mirrors_at_every_scale(cx: &mut TestAppCont
                 .map(|(q, _)| q)
                 .next_back();
             let Some(q) = drawn else {
-                panic!("{scale}: 2020-12-{day}: no highlight in {cell:?}");
+                panic!("{scale}: {name}: no highlight in {cell:?}");
             };
             let device =
                 [q.left(), q.top(), q.right(), q.bottom()].map(|v| (f32::from(v) * scale).round());
