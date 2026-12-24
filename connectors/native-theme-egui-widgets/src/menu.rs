@@ -17,7 +17,7 @@ use native_theme_egui::egui::containers::menu::{
 use native_theme_egui::native_theme::fonts::MnemonicLineHost;
 use native_theme_egui::native_theme::{
     Direction, IconStated, IconStyle, MarkShape, MenuCheckStyle, PartStated, PartStyle,
-    ResolvedTheme, TextStated, WidgetState,
+    ResolvedTheme, TextStated, WholePixelCentring, WidgetState,
 };
 use native_theme_egui::{Note, Role, ThemeAtlas, padding_of, register_popup, stroke_color_over};
 
@@ -1612,8 +1612,10 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
                 .gap(menu.icon_text_gap)
                 .min_size(egui::vec2(0.0, height));
             let words = menu.item_label(q);
-            // the line's top on a whole point, a half the lower one (K181's `centerRect`)
-            let middle = |own: f32| match text::line_height(&words) {
+            // where the theme states `menu.label_centring` `OddPixelBelow`, the line's top on a
+            // whole point, a half the lower one (K181's `centerRect`); elsewhere egui's middle
+            let whole = menu.label_centring == Some(WholePixelCentring::OddPixelBelow);
+            let middle = |own: f32| match text::line_height(&words).filter(|_| whole) {
                 Some(high) => (own - 0.5 * high + 0.5).floor() + 0.5 * high,
                 None => own,
             };

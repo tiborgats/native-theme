@@ -47,8 +47,9 @@ impl Pairing {
 }
 
 /// How long, in seconds, the wait a press on a row starts lasts: the theme's
-/// [`UiTimings::row_reveal_wait_ms`], the double-click interval and 100 ms (K503); none where
-/// the theme states no interval.
+/// [`UiTimings::row_reveal_wait_ms`], the double-click interval and `row_reveal_extra_ms` (under
+/// kde-breeze 100 ms, K503); none where the theme states either not, with no time of the
+/// connector's own.
 pub(crate) fn reveal_wait(timings: &UiTimings) -> Option<f64> {
     timings
         .row_reveal_wait_ms()

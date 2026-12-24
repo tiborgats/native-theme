@@ -2172,6 +2172,27 @@ and many have since drifted, as the archive's [README](README.md) warns.
       row with the odd point below only where `toolbar.item_centring` is `OddPixelBelow`; elsewhere the box is
       its margin's and the row's own centring places it. The test: adwaita, a widget 31 high in a row of 48,
       and adwaita with the centring stated by a patch; not run with the gate taken away.
+- [x] [error 0.8.3] (KDE K181) egui-widgets centres a menu item's label by K181's rule under every preset (`menu.rs`,
+      the row's `middle`); the sweep called the rule "the odd one above", which K181 contradicts, so check which the
+      code does against the test `a_menu_item_s_label_stands_as_k181_read`'s twelve fonts. Gate it on
+      `menu.label_centring`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`.
+      Crate: egui-widgets; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on
+      `v0.8.3-egui`; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (egui round AG; test `a_menu_items_label_takes_k181s_top_where_the_theme_states_it`):*
+      the menu row's `middle` makes the line's top whole only where `menu.label_centring` is `OddPixelBelow`,
+      else egui's middle. The check the entry asks: the code makes the top `floor(t + 0.5)`, the half the lower
+      one, and `a_menu_items_label_is_on_the_row_measured` (K181's nine sizes, the baselines Breeze read) and
+      `a_menu_items_label_is_on_its_row` hold it; it was not compared with the twelve-font formula of the core
+      test named. The new test is kde-breeze with the datum taken away (no other preset states the menu label's
+      line height the rule needs); not run with the gate taken away.
+- [x] [error 0.8.3] (KDE K237) egui-widgets does so under every preset (`progress_bar.rs`). Gate it on
+      `progress_bar.label_layout`, which kde-breeze alone states (core round 57), the toolkit's own where it is
+      `None`. Crate: egui-widgets; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names,
+      read on `v0.8.3-egui`; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (egui round AG; test `the_text_takes_its_box_where_the_theme_states_the_layout`):*
+      `progress_bar::Label::of` lays the text in K237's box only where `progress_bar.label_layout` is
+      `QProgressBar` (and `label_gap` is stated); elsewhere egui's own text over a groove of the whole length.
+      The test: adwaita with `label_gap` 4, with and without the layout; not run with the gate taken away.
 
 
 

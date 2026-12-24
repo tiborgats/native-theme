@@ -172,6 +172,37 @@ fn an_unstated_place_is_eguis_own() -> TestResult {
     Ok(())
 }
 
+/// K237's box is the theme's `progress_bar.label_layout`, not its distances alone: adwaita with
+/// `label_gap` 4 stated by a patch keeps egui's own text over a groove of the whole length; with
+/// `q_progress_bar` stated too, the groove ends before the text's box.
+#[test]
+fn the_text_takes_its_box_where_the_theme_states_the_layout() -> TestResult {
+    for stated in [false, true] {
+        let layout = if stated {
+            "label_layout = \"q_progress_bar\"\n"
+        } else {
+            ""
+        };
+        let toml = format!("[widgets.progress_bar]\nlabel_gap = 4.0\n{layout}");
+        let ctx = installed(&patched_theme(Preset::Adwaita, &toml));
+        let (out, r) = response(&ctx, at(1.0), forty);
+        let text = painted_text(&out, "40%")?;
+        let (left, right) = place(&r, "fill")?;
+        let whole = (left, right) == (0.0, 0.4 * WIDTH);
+        assert_eq!(
+            whole, !stated,
+            "stated {stated}: the fill {left} to {right}"
+        );
+        let beside = text.pos.x >= r.rect.left() + 0.4 * WIDTH;
+        assert_eq!(
+            beside, stated,
+            "stated {stated}: the text at {:?}",
+            text.pos
+        );
+    }
+    Ok(())
+}
+
 /// The text's baseline is on the row Qt puts it on, from the bar's middle, at three sizes of the
 /// system's font.
 #[test]

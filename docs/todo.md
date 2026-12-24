@@ -2430,8 +2430,9 @@ data's shape, or under every preset, on the datum.
 - [ ] [error 0.8.3] (KDE K503) The readers of `row_reveal_wait_ms` (gpui `table_mirror.rs`, egui-widgets `views.rs`
       `reveal_wait`, iced `rows.rs`, `table.rs`) get `None` now where `timings.row_reveal_extra_ms` is unstated, which
       every preset but kde-breeze leaves; check each takes `None` as no wait of KDE's, with no +100 of its own (core
-      round 57, N6). Crate: gpui, egui-widgets, iced; size S; checked: core round 57's method; release in the sorting:
-      0.8.3.
+      round 57, N6). Crate: gpui, iced (egui-widgets checked 2026-12-24, egui round AG: `views::reveal_wait` passes
+      the method's `None` on, and its two callers, the side bar and the table, keep no wait of their own; its doc
+      updated); size S; checked: core round 57's method; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.4] (KDE K759) The other desktops' long press: whether a press held however long still clicks at its
       release inside (`timings.long_press_clicks`). KDE's is built: `true` (K759, probe Q34; core round 57). Left:
       GTK's, WinUI's and AppKit's buttons held 0.1 to 10 s, by a recording per platform; their presets'
@@ -2468,12 +2469,6 @@ data's shape, or under every preset, on the datum.
 - [ ] [measure 0.8.5] (KDE K181) iOS's and Material's centring of a menu item's label, as the 0.8.4 entry above for
       the desktops: UIKit's and Compose's menus; `ios-13`'s and `material`'s `menu.label_centring` follows, `None`
       until then. Crate: native-theme; size S; checked: kde-more.md K181; release in the sorting: 0.8.5.
-- [ ] [error 0.8.3] (KDE K181) egui-widgets centres a menu item's label by K181's rule under every preset (`menu.rs`,
-      the row's `middle`); the sweep called the rule "the odd one above", which K181 contradicts, so check which the
-      code does against the test `a_menu_item_s_label_stands_as_k181_read`'s twelve fonts. Gate it on
-      `menu.label_centring`, which kde-breeze alone states (core round 57), the toolkit's own where it is `None`.
-      Crate: egui-widgets; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names, read on
-      `v0.8.3-egui`; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K181) The iced connector does so under every preset (`widgets/marked.rs` `entry_middle`), the
       same check as the egui-widgets entry above. Gate it on `menu.label_centring`, which kde-breeze alone states
       (core round 57), the toolkit's own where it is `None`. Crate: iced; size S; checked: core round 57's field, the
@@ -2536,10 +2531,6 @@ data's shape, or under every preset, on the datum.
       the layout). Gate it on `progress_bar.label_layout`, which kde-breeze alone states (core round 57), the
       toolkit's own where it is `None`. Crate: iced; size S; checked: core round 57's field, the sites
       `prep/datums-decision.md` names, read on `v0.8.3-iced`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K237) egui-widgets does so under every preset (`progress_bar.rs`). Gate it on
-      `progress_bar.label_layout`, which kde-breeze alone states (core round 57), the toolkit's own where it is
-      `None`. Crate: egui-widgets; size S; checked: core round 57's field, the sites `prep/datums-decision.md` names,
-      read on `v0.8.3-egui`; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.4] (KDE K178) The other desktops' check mark's reveal (`checkbox.check_reveal`). KDE's is built:
       `MarkReveal::DrawnAlong`, the check mark drawn along its lines as it fades in (K178, K52) (core round 57). Left:
       how GTK's, WinUI's and AppKit's check boxes bring the mark in, by a capture or a recording per platform; their

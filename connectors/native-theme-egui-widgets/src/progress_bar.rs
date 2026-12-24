@@ -7,7 +7,8 @@ use std::time::Duration;
 use native_theme_egui::convert::to_corner_radius;
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    Direction, PartStyle, ResolvedTheme as NtResolvedTheme, TextStyle, WidgetState,
+    Direction, PartStyle, ProgressLabelLayout, ResolvedTheme as NtResolvedTheme, TextStyle,
+    WidgetState,
 };
 use native_theme_egui::{Note, Role, ThemeAtlas};
 
@@ -506,8 +507,11 @@ struct Label {
 
 impl Label {
     /// `words` as `r` states the text of a bar in `ui`; `None` where it states no
-    /// `progress_bar.label_gap`.
+    /// `progress_bar.label_layout` `QProgressBar` or no `progress_bar.label_gap`.
     fn of(ui: &egui::Ui, atlas: &ThemeAtlas, r: &NtResolvedTheme, words: String) -> Option<Self> {
+        if r.progress_bar.label_layout != Some(ProgressLabelLayout::QProgressBar) {
+            return None;
+        }
         let gap = r.progress_bar.label_gap.and_then(scope::length)?;
         let inset = r.progress_bar.label_end_inset.and_then(scope::length);
         let style = r.progress_bar.label(if ui.is_enabled() {
