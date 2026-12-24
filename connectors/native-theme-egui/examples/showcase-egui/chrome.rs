@@ -264,9 +264,10 @@ pub(crate) fn chrome_bar(app: &mut App, ui: &mut egui::Ui) {
     // The panel's own height, `interact_size.y` of the `Ui` it is shown in plus its frame
     // (`egui/src/containers/panel.rs:1068-1073`).
     fit_row(ui, shrink);
-    // The line under the bar is the panel's own, in `toolbar.bar(NONE).stroke`'s colour and
+    // A line under the bar alone is the panel's own, in `toolbar.bar(NONE).stroke`'s colour and
     // width (the toolbar scope's `noninteractive.bg_stroke`, `egui/src/containers/panel.rs:909-911`),
-    // as the status bar's line above it is `status_bar.bar.stroke`'s.
+    // as the status bar's line above it alone is `status_bar.bar.stroke`'s; any other stated
+    // stroke the bar's frame draws on the sides it states.
     let out = egui::Panel::top("chrome-bar")
         .frame(seams.frame)
         .show(ui, |ui| {

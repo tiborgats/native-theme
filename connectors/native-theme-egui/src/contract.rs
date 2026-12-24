@@ -527,6 +527,22 @@ fn at_home(c: &Combination, home: &str) -> Result<Native, String> {
     if let Some(native) = panel_line(c, home) {
         return Ok(native);
     }
+    if home == "list.header(NONE).stroke.width" {
+        // the line under the table's header, its stroke's bottom side
+        // (`mapping::build::bottom_line_width`)
+        let header =
+            c.resolved
+                .list
+                .header(native_theme::ListQuery::new(WidgetState::NONE).variant(
+                    native_theme::ListKind {
+                        variant: native_theme::ListVariant::Table,
+                        alternate: false,
+                    },
+                ));
+        return Ok(
+            crate::mapping::build::bottom_line_width(&header).map_or(Native::Null, Native::Number)
+        );
+    }
     if let Some((part, property)) = static_part(c, home) {
         return part_value(part, property)
             .ok_or_else(|| format!("`{home}`: T10 reads no `{property}` of this part"));
@@ -1311,7 +1327,50 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
         _ => r.checkbox.indicator(query),
     };
     let box_at = |flag: S, with: S| indicator(StyleQuery::new(flag | with).asking(flag));
+    // a bar whose frame draws its stated stroke (`mapping::build::bar_frame_draws`): the bar's
+    // part, by its scope or its frame
+    let bar = match (scope, surface) {
+        (Some("toolbar"), None) | (None, Some("panel_top")) => {
+            Some(("toolbar", r.toolbar.bar(S::NONE)))
+        }
+        (Some("status_bar"), None) | (None, Some("panel_bottom")) => {
+            Some(("status_bar", r.status_bar.bar.clone()))
+        }
+        _ => None,
+    };
+    let frame_draws = bar
+        .as_ref()
+        .is_some_and(|(panel, part)| crate::mapping::build::bar_frame_draws_stroke(part, panel));
     Ok(Some(match (scope, variant, surface, p) {
+        // ---- a bar's line (`mapping::build::bar_edge`, `bar_surface`): where its frame draws
+        // the stated stroke, no separator line, the frame's outline as stated, or none where the
+        // plugin draws its sides; else the separator, the frame stroking none ----
+        (Some(_), _, None, "visuals.widgets.noninteractive.bg_stroke.width") if frame_draws => {
+            Some(Val::F32(0.0))
+        }
+        (Some(_), _, None, "visuals.widgets.noninteractive.bg_stroke.color") if frame_draws => None,
+        (None, _, Some(_), "stroke.width" | "stroke.color")
+            if frame_draws
+                && bar
+                    .as_ref()
+                    .is_some_and(|(_, part)| crate::shadow::carrier::sided(part)) =>
+        {
+            Some(match p {
+                "stroke.width" => Val::F32(egui::Stroke::NONE.width),
+                _ => c32(egui::Stroke::NONE.color),
+            })
+        }
+        (None, _, Some(_), "stroke.width" | "stroke.color") if bar.is_some() && !frame_draws => {
+            None
+        }
+        (None, _, Some(owner), "stroke.color") if frame_draws => {
+            let home = match bar.as_ref().map(|(panel, _)| *panel) {
+                Some("toolbar") => "toolbar.bar(NONE).stroke.color",
+                _ => "status_bar.bar.stroke.color",
+            };
+            let fill = c.styles().frame(surface_by_key(owner)).fill;
+            outline_at(c, home, Some(fill))?.map(c32)
+        }
         // ---- E1 on the 0.8.0 model (`style::roles::menu`): the hovered item's fill and text,
         // which `active` copies (S6) and `open` takes (S4); its outline the one a rule states
         // for `HOVER`, at the base's window stroke width where it states none, else the resting
@@ -2586,21 +2645,29 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
         },
         (Some("list"), _, None, "visuals.table.header_stroke.width") => {
             let own = c.scheme.default_style().visuals.table.header_stroke.width;
-            number_at(c, "list.header_separator(NONE).min_size[0]")?
+            number_at(c, "list.header(NONE).stroke.width")?
                 .map(|w| Val::F32(convert::clamp_length(if w.is_finite() { w } else { own })))
         }
         (Some("list"), _, None, "visuals.table.column_stroke.color") => match r.list.grid_shown {
             Some(false) => Some(c32(egui::Stroke::NONE.color)),
             _ => colour_at(c, "list.grid_color")?.map(c32),
         },
-        (Some("list"), _, None, "visuals.table.resize_stroke.width") => match r.list.grid_shown {
-            Some(false) => Some(Val::OptF32(Some(egui::Stroke::NONE.width))),
-            _ => Some(Val::OptF32(Some(grid_width(c)))),
-        },
-        (Some("list"), _, None, "visuals.table.resize_stroke.color") => match r.list.grid_shown {
-            Some(false) => Some(Val::OptColor(Some(egui::Stroke::NONE.color))),
-            _ => colour_at(c, "list.grid_color")?.map(|x| Val::OptColor(Some(x))),
-        },
+        // the resize line at rest: the column line where the grid's width is stated, none where
+        // the grid is hidden, else egui's own `None` (review AI, S1)
+        (Some("list"), _, None, "visuals.table.resize_stroke.width") => {
+            match (r.list.grid_shown, r.list.grid_width) {
+                (Some(false), _) => Some(Val::OptF32(Some(egui::Stroke::NONE.width))),
+                (_, Some(_)) => Some(Val::OptF32(Some(grid_width(c)))),
+                (_, None) => None,
+            }
+        }
+        (Some("list"), _, None, "visuals.table.resize_stroke.color") => {
+            match (r.list.grid_shown, r.list.grid_width) {
+                (Some(false), _) => Some(Val::OptColor(Some(egui::Stroke::NONE.color))),
+                (_, Some(_)) => colour_at(c, "list.grid_color")?.map(|x| Val::OptColor(Some(x))),
+                (_, None) => None,
+            }
+        }
         // ---- §6.16: the layout gap ----
         (None, _, None, "spacing.item_spacing.x" | "spacing.item_spacing.y") => {
             match r.layout.widget_gap {

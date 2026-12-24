@@ -21,9 +21,10 @@ use crate::style::base::{
 };
 use crate::style::cells::{
     ButtonCell, Capsule, CellSource, CheckboxCell, ComboBoxCell, ComboBoxListCell, DialogCell,
-    ExpanderCell, HoverFade, InputCell, ListCell, MarkRoom, MenuCell, Outline, PanelCell,
-    PanelEdge, ProgressBarCell, RowLook, ScrollbarCell, SegmentedControlCell, SeparatorCell,
-    SidebarCell, SliderCell, SpinnerCell, SplitterCell, SwitchCell, TabCell, Text, ToolbarCell,
+    ExpanderCell, FrameLine, HoverFade, InputCell, ListCell, MarkRoom, MenuCell, Outline,
+    PanelCell, PanelEdge, ProgressBarCell, RowLook, ScrollbarCell, SegmentedControlCell,
+    SeparatorCell, SidebarCell, SliderCell, SpinnerCell, SplitterCell, SwitchCell, TabCell, Text,
+    ToolbarCell,
 };
 use crate::style::frames::{FrameSource, SurfaceSource};
 use crate::style::line::LineAlign;
@@ -1001,6 +1002,21 @@ fn facing_line(part: &PartStyle, facing: Facing) -> Option<(f32, Rgba)> {
     line.paint.fallback_color().map(|c| (line.width, rgba(c)))
 }
 
+/// The width of the line along `part`'s bottom side, where its stroke is stated: a stroke on
+/// every side's width, the bottom side's of one stated per side, 0 where it draws no line there
+/// (no stroke, or a bottom side in no paint); `None` where the stroke is not stated.
+pub(crate) fn bottom_line_width(part: &PartStyle) -> Option<f32> {
+    if !part.stated.contains(PartStated::STROKE) {
+        return None;
+    }
+    Some(match &part.stroke {
+        Stroke::None => 0.0,
+        Stroke::Uniform { width, .. } => *width,
+        Stroke::Complex(sides) if matches!(sides.bottom.paint, Paint::None) => 0.0,
+        Stroke::Complex(sides) => sides.bottom.width,
+    })
+}
+
 /// Whether `part` states a per-side stroke that draws a line on no side: no line at all.
 fn no_side_drawn(part: &PartStyle) -> bool {
     let Stroke::Complex(sides) = &part.stroke else {
@@ -1023,6 +1039,63 @@ pub(crate) fn panel_facing_line(part: &PartStyle, panel: &str) -> Option<(f32, R
         _ => return None,
     };
     facing_line(part, facing)
+}
+
+/// [`bar_frame_draws`] of the bar `panel` (`"toolbar"`, `"status_bar"`): the contract's read of
+/// whether the bar's frame draws its stroke in place of its separator line.
+#[cfg(test)]
+pub(crate) fn bar_frame_draws_stroke(part: &PartStyle, panel: &str) -> bool {
+    match panel {
+        "toolbar" => bar_frame_draws(part, Facing::Bottom),
+        "status_bar" => bar_frame_draws(part, Facing::Top),
+        _ => false,
+    }
+}
+
+/// Whether a bar's frame (the toolbar's, the status bar's) draws `part`'s stated stroke itself,
+/// as it is stated, in place of the panel's separator line, which draws one side alone: a stroke
+/// on every side (or one `Stroke::prevailing` reduces to) as the frame's outline, or a stroke
+/// stated per side that the install plugin draws side by side ([`crate::shadow::carrier::sided`]).
+/// Not a line stated on the one side `facing` holds alone, which the separator draws as stated
+/// ([`facing_line`]), nor a stroke that draws a line on no side ([`no_side_drawn`]): a
+/// connector draws a bar's stated stroke and cuts nothing of it (kde.md B19, B21).
+fn bar_frame_draws(part: &PartStyle, facing: Facing) -> bool {
+    part.stated.contains(PartStated::STROKE)
+        && facing_line(part, facing).is_none()
+        && !no_side_drawn(part)
+        && (matches!(part.stroke.prevailing(), Stroke::Uniform { .. })
+            || crate::shadow::carrier::sided(part))
+}
+
+/// The line a bar's frame draws where it draws its stated stroke ([`bar_frame_draws`]), as
+/// `style::frames::bar_like` lays it: its sided lines' widths above and below, or its outline's
+/// width; `None` where the panel's separator draws the line.
+fn bar_frame_line(part: &PartStyle, facing: Facing) -> Option<FrameLine> {
+    if !bar_frame_draws(part, facing) {
+        return None;
+    }
+    if crate::shadow::carrier::sided(part) {
+        let [top, _, bottom, _] = crate::mapping::edge_strokes_of(part).map(|s| s.map(|s| s.width));
+        return Some(FrameLine::Sides([top, bottom]));
+    }
+    stroke_width_of(part).map(FrameLine::Outline)
+}
+
+/// [`panel_edge`] of a bar: no separator line (width 0) where its frame draws the stated stroke
+/// ([`bar_frame_draws`]).
+fn bar_edge(
+    part: &PartStyle,
+    width_path: &'static str,
+    facing: Facing,
+    notes: &mut Vec<Note>,
+) -> PanelEdge {
+    if bar_frame_draws(part, facing) {
+        return PanelEdge {
+            color: None,
+            width: Some((0.0, width_path)),
+        };
+    }
+    panel_edge(part, width_path, facing, notes)
 }
 
 /// A panel part's separator line, with the home of its width: a stroke on every side as one
@@ -1459,7 +1532,7 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
                     &tool.button_label(S::NONE),
                     "toolbar.button_label(NONE).size_px",
                 ),
-                edge: panel_edge(
+                edge: bar_edge(
                     &bar,
                     "toolbar.bar(NONE).stroke.width",
                     Facing::Bottom,
@@ -1467,6 +1540,7 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
                 ),
             },
             bar_height: bar.min_size[1].map(|v| (v, "toolbar.bar(NONE).min_size[1]")),
+            frame_line: bar_frame_line(&bar, Facing::Bottom),
             item_gap: tool.item_gap.map(|v| (v, "toolbar.item_gap")),
             rest: Capsule {
                 fill: fill_at(&tool.button(S::NONE), "toolbar.button(NONE).fill", notes),
@@ -1523,7 +1597,7 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
         status_bar: PanelCell {
             fill: fill(&r.status_bar.bar, "status_bar.bar.fill", notes),
             text: text(&r.status_bar.label, "status_bar.label.size_px"),
-            edge: panel_edge(
+            edge: bar_edge(
                 &r.status_bar.bar,
                 "status_bar.bar.stroke.width",
                 Facing::Top,
@@ -1593,8 +1667,8 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
             ),
             grid_shown: l.grid_shown,
             grid_width: l.grid_width.map(|v| (v, "list.grid_width")),
-            header_line_width: l.header_separator(table(S::NONE, false)).min_size[0]
-                .map(|v| (v, "list.header_separator(NONE).min_size[0]")),
+            header_line_width: bottom_line_width(&l.header(table(S::NONE, false)))
+                .map(|v| (v, "list.header(NONE).stroke.width")),
             alternate_rows: l.alternate_rows,
         },
         separator: SeparatorCell {
@@ -2257,7 +2331,8 @@ pub(crate) fn variant_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> Varian
 /// A surface's frame reads from its part, each with its home: `<home>.fill`,
 /// `<home>.stroke.width`, `<home>.corners`, `<home>.padding.<side>` and `<home>.shadows`. A
 /// stroke stated per side is the frame's sided lines: the install plugin draws them on the five
-/// surfaces' frames (`shadow::carrier::Surface::lines_drawn`), and a popup's frame notes them
+/// surfaces' frames (`shadow::carrier::Surface::lines_drawn`) and on a bar's where it draws its
+/// stroke ([`bar_surface`]), and a popup's frame notes them
 /// where they are its own (`style::roles`, `popup_frame`).
 fn surface(part: &PartStyle, homes: [&'static str; 8], notes: &mut Vec<Note>) -> SurfaceSource {
     surface_noting(part, homes, (true, true), notes)
@@ -2275,6 +2350,26 @@ fn panel_surface(
 ) -> SurfaceSource {
     let noted = facing_line(part, facing).is_none() && !no_side_drawn(part);
     surface_noting(part, homes, (noted, false), notes)
+}
+
+/// [`surface`] of a bar, the toolbar or the status bar: where its frame draws the stated stroke
+/// ([`bar_frame_draws`]), the frame's outline or its sided lines, which the install plugin
+/// draws (`style::frames::bar_like`); else [`panel_surface`]'s, with no line of the frame's own,
+/// the separator ([`bar_edge`]) drawing the line on the side `facing` holds.
+fn bar_surface(
+    part: &PartStyle,
+    homes: [&'static str; 8],
+    facing: Facing,
+    notes: &mut Vec<Note>,
+) -> SurfaceSource {
+    if bar_frame_draws(part, facing) {
+        return surface_noting(part, homes, (false, true), notes);
+    }
+    SurfaceSource {
+        stroke: None,
+        width: None,
+        ..panel_surface(part, homes, facing, notes)
+    }
 }
 
 /// [`surface`], its stroke noted where egui cannot draw it only where `stroke_noted`, its sides
@@ -2366,13 +2461,13 @@ pub(crate) fn frame_source(
             Facing::Beside,
             notes,
         ),
-        toolbar: panel_surface(
+        toolbar: bar_surface(
             &r.toolbar.bar(S::NONE),
             homes!("toolbar.bar(NONE)"),
             Facing::Bottom,
             notes,
         ),
-        status_bar: panel_surface(
+        status_bar: bar_surface(
             &r.status_bar.bar,
             homes!("status_bar.bar"),
             Facing::Top,

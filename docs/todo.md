@@ -2512,14 +2512,6 @@ measurement (probe Q37 measures them). No connector draws a stand-in for them be
       (`date_picker.rs`, `step`), under icon sets without the arrow names. Datum: the step arrow's size and pen
       (`marks.arrow` with a stated size, or a calendar field). Crate: native-theme, then egui-widgets; size S;
       checked: `date_picker.rs`; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (sweep 5, the step icons) egui-widgets' date picker sizes its steps' icons by `button.icon`
-      (`date_picker.rs`, `Parts::icon`), a push button's icon, where K272 read `KDatePicker`'s six buttons as
-      stand-alone `QToolButton`s, outside any tool bar, their icons 16 by 16: kde-breeze's `button.icon` is 16
-      (`ICON_SMALL`), so the value holds, but by a borrowed part; `toolbar.button_icon` is a tool bar's, 22
-      (`ICON_TOOLBAR`), and egui round AH's move to it drew 22 (review AH, M1; undone in egui round AI, test
-      `navigation_buttons` asserting K272's 16). Datum: a stand-alone tool button's icon size (or a calendar step
-      icon), kde-breeze stating K272's 16; the connector reads it. Crate: native-theme, then egui-widgets; size S;
-      checked: K272, `presets/kde.rs` `ICON_SMALL`, `ICON_TOOLBAR`; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (sweep 6) egui-widgets' dialog sets its title `item_spacing.x` (`layout.widget_gap`) from the
       close button (`dialog.rs`, `header`, `title_line`, `close_button`), which decides where a long title is cut
       and the width the header asks for. Measurement: the title's end to the close button's box on a Kirigami

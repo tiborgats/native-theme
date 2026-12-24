@@ -7489,6 +7489,18 @@ platform (`native-theme/src/watch/`).
       unstated; kde-breeze states 10 and, after core round 63's S1, `ARROW_STROKE_WIDTH` 1.001 (kde-more.md K42,
       K817), the chevron's values now read from the arrow's own part.
 
+- [x] [error 0.8.3] (sweep 5, the step icons) egui-widgets' date picker sizes its steps' icons by `button.icon`
+      (`date_picker.rs`, `Parts::icon`), a push button's icon, where K272 read `KDatePicker`'s six buttons as
+      stand-alone `QToolButton`s, outside any tool bar, their icons 16 by 16: kde-breeze's `button.icon` is 16
+      (`ICON_SMALL`), so the value holds, but by a borrowed part; `toolbar.button_icon` is a tool bar's, 22
+      (`ICON_TOOLBAR`), and egui round AH's move to it drew 22 (review AH, M1; undone in egui round AI, test
+      `navigation_buttons` asserting K272's 16). Datum: a stand-alone tool button's icon size (or a calendar step
+      icon), kde-breeze stating K272's 16; the connector reads it. Crate: native-theme, then egui-widgets; size S;
+      checked: K272, `presets/kde.rs` `ICON_SMALL`, `ICON_TOOLBAR`; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (egui round AI, d44c0305f, from core round 63's datum; test `navigation_buttons`: 16
+      under kde-breeze, 20 patched):* the date picker's step icons are `icons.sizes.small` (kde-more.md K272, K812),
+      egui's `icon_width` where it is unstated; `button.icon` is no longer read there (the review of round AI, S5).
+
 - [x] [error 0.8.3] (egui sweep 2) native-theme-egui draws a table's header, column, row and resize lines
       `separator.thickness` wide (`style::roles::list`), the separator widget's width, as no datum states a grid
       line's width. egui_extras' own lines are `Stroke::NONE` (egui-0.38.0 `src/style/table_style.rs`,
@@ -7508,6 +7520,11 @@ platform (`native-theme/src/watch/`).
       the header reads `list.header_separator`'s width, as core round 62's entry names it: `list.header(NONE)`'s
       bottom side (kde.md B22, 1) states the same width, and the contract's splice test cannot state one side of
       a stroke alone.
+  *Corrected 2026-12-24 (egui round AJ, the review of round AI, M2 and S1):* the line under the header takes the
+      bottom side of `list.header(NONE)`'s stroke (kde.md B22; `mapping::build::bottom_line_width`, T2 splicing the
+      whole stroke as a table probe), `list.header_separator(NONE).min_size[0]` staying the line between two titles
+      alone; and the resize line at rest is the column line only where `list.grid_width` is stated, egui's own
+      `None` elsewhere (`Visuals::table_resize_stroke`).
 
 - [x] [error 0.8.3] (egui sweep 3) native-theme-egui sets a check box's least row, `spacing.interact_size.y`, to
       the indicator's width `checkbox.indicator(NONE).min_size[0]` where stated (`style::roles::checkbox`), a

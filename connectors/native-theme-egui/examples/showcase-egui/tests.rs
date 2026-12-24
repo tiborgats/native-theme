@@ -5287,6 +5287,16 @@ fn gpui_status_bar_padding(harness: &Harness<'_, App>) -> Result<(f32, f32), Str
     Ok((whole(rem / 4.0), whole(rem / 2.0)))
 }
 
+/// The width of the outline a bar's frame draws where its stated stroke is one line all round,
+/// which the connector draws as stated (datums-decision §11); `None` where the bar's line lies
+/// on one side alone, the panel's separator, or its stroke is unstated.
+fn bar_outline(part: &native_theme::PartStyle) -> Option<f32> {
+    match part.stroke.prevailing() {
+        native_theme::Stroke::Uniform { .. } => native_theme_egui::stroke_width_of(part),
+        _ => None,
+    }
+}
+
 /// The status bar is padded as the gpui showcase's on a side the theme leaves unstated, a half
 /// pixel rounded toward zero as gpui rounds it, where egui rounded it away from zero: under
 /// material-3 and windows-11 (a 14 px font, a quarter of it 3.5) 3 px above and below, where 4.
@@ -5313,25 +5323,24 @@ fn the_status_bar_padding_rounds_a_half_as_gpuis_does() -> Result<(), String> {
         let (vertical, horizontal) = gpui_status_bar_padding(&harness)?;
         let status = place_of(&harness, "chrome.status_bar");
         let toggle = place_of(&harness, "chrome.status_bar.toggle");
+        // both presets state a line all round the bar, which its frame draws inside its padding
+        let outline = bar_outline(&r.status_bar.bar)
+            .ok_or_else(|| format!("{preset} states no outline round the status bar"))?;
         assert!(
-            (toggle.left() - status.left() - horizontal).abs() < 0.25,
-            "{preset}: the status bar's toggle is {} from the bar's left, not {horizontal}",
+            (toggle.left() - status.left() - outline - horizontal).abs() < 0.25,
+            "{preset}: the status bar's toggle is {} from the bar's left, not {outline} + \
+             {horizontal}",
             toggle.left() - status.left()
         );
         let size = r.status_bar.label.size_px;
         let line = harness
             .ctx
             .fonts_mut(|f| f.row_height(&egui::FontId::proportional(size)));
-        // The panel keeps room for its line, rounded to a whole point, outside its frame
-        // (`egui/src/containers/panel.rs:961-965`).
-        let rule = native_theme_egui::stroke_width_of(&r.status_bar.bar)
-            .ok_or_else(|| format!("{preset} states no status_bar.bar stroke width"))?
-            .round();
-        let expected = rule + vertical + line.max(toggle.height()) + vertical;
+        let expected = outline + vertical + line.max(toggle.height()) + vertical + outline;
         assert!(
             (status.height() - expected).abs() < 0.25,
-            "{preset}: the status bar is {} tall, a {rule} line + {vertical} + its content + \
-             {vertical} is {expected}",
+            "{preset}: the status bar is {} tall, a {outline} line + {vertical} + its content \
+             + {vertical} + the line is {expected}",
             status.height()
         );
     }
@@ -5577,11 +5586,15 @@ fn the_chrome_bars_take_the_gpui_showcases_padding_where_the_theme_states_none()
     );
     assert_eq!(r.toolbar.item_gap, None);
 
+    // macos-tahoe states a line all round each bar, which the bar's frame draws inside its
+    // padding (datums-decision §11)
+    let outline = bar_outline(&r.toolbar.bar(WidgetState::NONE))
+        .ok_or("macos-tahoe states no outline round the toolbar")?;
     let bar = place_of(&harness, "chrome.toolbar");
     let first = place_of(&harness, "chrome.toolbar.command_palette");
     assert!(
-        (first.left() - bar.left() - TOOLBAR_PADDING).abs() < 0.5
-            && (first.top() - bar.top() - TOOLBAR_PADDING).abs() < 0.5,
+        (first.left() - bar.left() - outline - TOOLBAR_PADDING).abs() < 0.5
+            && (first.top() - bar.top() - outline - TOOLBAR_PADDING).abs() < 0.5,
         "the toolbar's first button is {} in from the bar's left and {} from its top",
         first.left() - bar.left(),
         first.top() - bar.top()
@@ -5619,25 +5632,22 @@ fn the_chrome_bars_take_the_gpui_showcases_padding_where_the_theme_states_none()
     let (vertical, horizontal) = gpui_status_bar_padding(&harness)?;
     let status = place_of(&harness, "chrome.status_bar");
     let toggle = place_of(&harness, "chrome.status_bar.toggle");
+    let outline = bar_outline(&r.status_bar.bar)
+        .ok_or("macos-tahoe states no outline round the status bar")?;
     assert!(
-        (toggle.left() - status.left() - horizontal).abs() < 0.5,
-        "the status bar's toggle is {} from the bar's left, not {horizontal}",
+        (toggle.left() - status.left() - outline - horizontal).abs() < 0.5,
+        "the status bar's toggle is {} from the bar's left, not {outline} + {horizontal}",
         toggle.left() - status.left()
     );
     let size = r.status_bar.label.size_px;
     let line = harness
         .ctx
         .fonts_mut(|f| f.row_height(&egui::FontId::proportional(size)));
-    // The panel keeps room for its line, rounded to a whole point, outside its frame
-    // (`egui/src/containers/panel.rs:961-965`): macos-tahoe's line is half a pixel.
-    let rule = native_theme_egui::stroke_width_of(&r.status_bar.bar)
-        .ok_or("macos-tahoe states no status_bar.bar stroke width")?
-        .round();
-    let expected = rule + vertical + line.max(toggle.height()) + vertical;
+    let expected = outline + vertical + line.max(toggle.height()) + vertical + outline;
     assert!(
         (status.height() - expected).abs() < 0.5,
-        "the status bar is {} tall, a {rule} line + {vertical} + its content + {vertical} is \
-         {expected}",
+        "the status bar is {} tall, a {outline} line + {vertical} + its content + {vertical} \
+         + the line is {expected}",
         status.height()
     );
     assert!(
@@ -19281,7 +19291,7 @@ fn the_tables_routes_name_where_its_rows_and_grid_end() {
 /// other listed element of the page names a field of the list scope's `visuals.table`, the
 /// List's in that scope, every other in none, and the table's cell sides, header fill and the
 /// colour of the line under its header name the fields egui_extras draws them from. The lines'
-/// widths, `list.grid_width` and `list.header_separator(NONE).min_size[0]` (core round 62), are
+/// widths, `list.grid_width` (core round 62) and the bottom side of `list.header(NONE)`'s stroke, are
 /// no homes of the table's elements yet (`docs/showcase-elements.toml`, the showcases' entry).
 #[test]
 fn the_basic_table_alone_names_the_table_style() {

@@ -1640,6 +1640,48 @@ fn the_highlight_is_the_cell_less_five_made_whole() -> TestResult {
     Ok(())
 }
 
+/// The year box's width is its characters' advance rounded to whole points as Qt's metrics give
+/// it only where the theme states `typography.text_metrics` `qt_font_metrics`: under adwaita
+/// patched to state a bevel and K241's 17 characters, it is egui's own advance of `x` in the
+/// bevel's width on each side, and with Qt's metrics stated too the advance rounded.
+#[test]
+fn the_year_box_rounds_its_advance_only_under_qts_metrics() -> TestResult {
+    let bevel = "[widgets.calendar]\nyear_bevel = { light = \"#ff0000\", mid = \"#00ff00\", \
+                 dark = \"#0000ff\", line_width = 1.0, mid_width = 2.0 }\nyear_field_chars = 17.0\n";
+    for stated in [false, true] {
+        let patch = if stated {
+            format!("{bevel}[typography]\ntext_metrics = \"qt_font_metrics\"\n")
+        } else {
+            bevel.to_owned()
+        };
+        let theme = patched_theme(Preset::Adwaita, &patch);
+        let ctx = installed_still(&theme);
+        ctx.set_theme(egui::Theme::Light);
+        let mut picker = Picker::of(ctx.clone(), TODAY, |picker| picker);
+        picker.click_named("2026")?;
+        let field = picker.named("Select a year")?;
+        let font = egui::TextStyle::Body.resolve(&ctx.style_of(egui::Theme::Light));
+        let x = ctx.fonts_mut(|fonts| fonts.glyph_width(&font, 'x'));
+        let sides = 2.0 * 4.0;
+        let (own, rounded) = (17.0 * x + sides, 17.0 * x.round() + sides);
+        assert!(
+            (own - rounded).abs() > 1.0,
+            "the advance {x} is too near a whole point"
+        );
+        let (want, not) = if stated {
+            (rounded, own)
+        } else {
+            (own, rounded)
+        };
+        assert!(
+            (field.width() - want).abs() <= 0.5,
+            "{stated}: {field:?}, not {want}"
+        );
+        assert!((field.width() - not).abs() > 1.0, "{stated}: {field:?}");
+    }
+    Ok(())
+}
+
 /// K241: the year opens in a raised box of its own, the bare field in it, its lines on whole
 /// pixels in the theme's three colours; and a theme without one keeps a menu's panel.
 #[test]

@@ -23,6 +23,17 @@ pub(crate) struct PanelEdge {
     pub width: Read<f32>,
 }
 
+/// The line a bar's frame draws where it draws its stated stroke
+/// (`mapping::build::bar_frame_draws`), in logical pixels as stated.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum FrameLine {
+    /// The frame's outline, on every side, this wide.
+    Outline(f32),
+    /// The sided lines the install plugin draws, above and below: each side's width, `None`
+    /// where it has none.
+    Sides([Option<f32>; 2]),
+}
+
 /// A text colour and its size, scaled by the text scale.
 pub(crate) struct Text {
     pub color: Option<Rgba>,
@@ -239,6 +250,9 @@ pub(crate) struct Capsule {
 pub(crate) struct ToolbarCell {
     pub panel: PanelCell,
     pub bar_height: Read<f32>,
+    /// The line the bar's frame draws, which a stated height holds; `None` where the panel's
+    /// separator draws it.
+    pub frame_line: Option<FrameLine>,
     pub item_gap: Read<f32>,
     /// A tool button at rest: its fill and its corner radius.
     pub rest: Capsule,
@@ -278,7 +292,8 @@ pub(crate) struct ListCell {
     pub grid_shown: Option<bool>,
     /// `list.grid_width`: the width of a table's row and column lines.
     pub grid_width: Read<f32>,
-    /// The width of the header's lines, `list.header_separator(NONE).min_size[0]`.
+    /// The width of the line under the header, the bottom side of `list.header(NONE)`'s stroke
+    /// (`mapping::build::bottom_line_width`).
     pub header_line_width: Read<f32>,
     /// `list.alternate_rows`: whether a table stripes its rows.
     pub alternate_rows: Option<bool>,

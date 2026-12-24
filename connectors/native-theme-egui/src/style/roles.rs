@@ -1230,7 +1230,8 @@ fn list(
     let table = &mut s.visuals.table;
     set_color(&mut table.header_fill, l.table_header);
     // the lines' widths: the grid's `list.grid_width` and the header's line, whose colour is
-    // `list.header_separator`'s, its `min_size[0]` (K818); unstated, egui_extras' own, `Stroke::NONE`
+    // `list.header_separator`'s, the bottom side of `list.header(NONE)`'s stroke (kde.md B22,
+    // K818); unstated, egui_extras' own, `Stroke::NONE`
     // (egui-0.38.0 `src/style/table_style.rs`, `TableStyle::default`), never another widget's
     for (line, own_line, color, width) in [
         (
@@ -1263,9 +1264,15 @@ fn list(
     if let Some(striped) = l.alternate_rows {
         table.striped = striped;
     }
-    // the resize line at rest is the column line, none where no width is stated, so a resizable
-    // column sets aside the gap a fixed one does
-    table.resize_stroke = Some(table.column_stroke);
+    // the resize line at rest is the column line where the grid's width is stated, so a resizable
+    // column sets aside the gap a fixed one does, none where the grid is hidden; unstated,
+    // egui's own, `None`, which `Visuals::table_resize_stroke` draws as the noninteractive line
+    // (egui-0.38.0 `src/style/visuals.rs`)
+    table.resize_stroke = match (l.grid_shown, l.grid_width) {
+        (Some(false), _) => Some(egui::Stroke::NONE),
+        (_, Some(_)) => Some(table.column_stroke),
+        (_, None) => own_table.resize_stroke,
+    };
     // a row's fill is written as given (§6.1)
     let [hovered, selected] = l.table_row;
     table.hovered_row_fill = hovered.map(to_color32);
@@ -3243,20 +3250,27 @@ mod tests {
                     _ => "status_bar",
                 };
                 let facing = crate::mapping::build::panel_facing_line(&panel, key);
+                // a bar whose frame draws its stated stroke has no separator line
+                // (datums-decision §11, `mapping::build::bar_frame_draws`)
+                let framed = crate::mapping::build::bar_frame_draws_stroke(&panel, key);
+                let (line_color, line_width) = if framed {
+                    (None, Some(0.0))
+                } else {
+                    (
+                        facing
+                            .map(|(_, c)| crate::convert::to_color32(c))
+                            .or_else(|| stroke_color_of(&panel)),
+                        facing.map(|(w, _)| w).or_else(|| stroke_width_of(&panel)),
+                    )
+                };
                 assert_eq!(
                     w.noninteractive.bg_stroke.color,
-                    facing
-                        .map(|(_, c)| crate::convert::to_color32(c))
-                        .or_else(|| stroke_color_of(&panel))
-                        .unwrap_or(bw.noninteractive.bg_stroke.color),
+                    line_color.unwrap_or(bw.noninteractive.bg_stroke.color),
                     "{at}"
                 );
                 assert_eq!(
                     w.noninteractive.bg_stroke.width,
-                    length_or(
-                        facing.map(|(w, _)| w).or_else(|| stroke_width_of(&panel)),
-                        bw.noninteractive.bg_stroke.width
-                    ),
+                    length_or(line_width, bw.noninteractive.bg_stroke.width),
                     "{at}"
                 );
                 assert_eq!(

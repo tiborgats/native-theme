@@ -715,6 +715,23 @@ fn under_adwaita_an_arrow_and_the_wheel_bind_no_qt_rule() -> TestResult {
     Ok(())
 }
 
+/// Review AI, M1: under adwaita, which states no `input.interaction`, the application's decimal
+/// separator is read as well as shown: "2,5" typed with `decimal_separator(',')` is 2.5, which
+/// Rust's `f64::from_str` alone leaves unfinished; a group separator is no part of a number.
+#[test]
+fn under_adwaita_the_applications_decimal_separator_is_read() {
+    let adwaita = installed_still(&NtTheme::preset(Preset::Adwaita));
+    let mut typing = Typing::in_ctx(adwaita, (0.0..=10_000.0, 1, 1.5), Some((',', ' ')));
+    assert_eq!(typing.text(), "1,5", "shown with the separator");
+    typing.type_over("2,5");
+    assert_eq!((typing.value, typing.text()), (2.5, "2,5".to_owned()));
+    typing.type_over("1 000,5");
+    assert_eq!(
+        typing.value, 2.5,
+        "a group separator is no part of a number under None"
+    );
+}
+
 #[test]
 fn a_typed_number_counts_where_it_reads_and_lies_in_the_range() {
     let mut number = Number::of(installed_still(&NtTheme::preset(Preset::KdeBreeze)), 50.0);
@@ -990,8 +1007,18 @@ impl Typing {
         value: f64,
         separators: Option<(char, char)>,
     ) -> Self {
+        let kde = installed_still(&NtTheme::preset(Preset::KdeBreeze));
+        Self::in_ctx(kde, (range, decimals, value), separators)
+    }
+
+    /// [`Self::with`] under the theme `ctx` has installed.
+    fn in_ctx(
+        ctx: egui::Context,
+        (range, decimals, value): (std::ops::RangeInclusive<f64>, usize, f64),
+        separators: Option<(char, char)>,
+    ) -> Self {
         let mut typing = Self {
-            ctx: installed_still(&NtTheme::preset(Preset::KdeBreeze)),
+            ctx,
             value,
             range,
             decimals,

@@ -164,7 +164,10 @@ pub(crate) fn compile_from(
     for (slot, surface) in frames.iter_mut().zip(Surface::all()) {
         let mut frame =
             frames::surface_frame_from(*surface, &base, &src.frames, input.scheme, notes);
-        let part = (Part::of_surface(*surface), Part::lines_drawn(*surface));
+        let part = (
+            Part::of_surface(*surface),
+            frames::lines_drawn(*surface, &src.frames),
+        );
         frame.shadow = carriers.carry(
             &src.carriers,
             part,

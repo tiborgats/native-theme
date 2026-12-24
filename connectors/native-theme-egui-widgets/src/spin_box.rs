@@ -62,7 +62,9 @@ type Parse<'a> = Box<dyn Fn(&str) -> Option<f64> + 'a>;
 /// passes on; Escape passes on and leaves the focus and the text. Where the theme states no
 /// `input.interaction`, the field binds no platform's rule: it holds the range and step the
 /// application gives, text counts as a number where Rust's `f64::from_str` reads one of the
-/// range and is unfinished otherwise, nothing typed is refused or tidied, and Enter and Escape
+/// range, the application's [`Self::decimal_separator`] read as `.` first, and is unfinished
+/// otherwise, a group separator is no part of a number, nothing typed is refused or tidied, and
+/// Enter and Escape
 /// are egui's `TextEdit`'s, which let go of the focus. With [`Self::parse`] the text is the
 /// application's: a number where that reads one of the range, else unfinished. The response is
 /// `changed()` where the number changed.
@@ -159,7 +161,9 @@ impl<'a> SpinBox<'a> {
 
     /// The character between a number's whole part and its decimals, shown and read: the
     /// application's locale's, such as `,` for Hungarian, which the theme does not carry (KDE's
-    /// Qt writes a number in the widget's `QLocale`). Unset, `.`, as Rust writes and reads a
+    /// Qt writes a number in the widget's `QLocale`); where the theme states no
+    /// `input.interaction`, typed text is read with it as `.` by Rust's `f64::from_str`. Unset,
+    /// `.`, as Rust writes and reads a
     /// number. A digit, a sign, `e`, `E` or white space is refused: the separator stays as it
     /// was, and [`Self::fault`] reports it.
     pub fn decimal_separator(mut self, separator: char) -> Self {
@@ -172,9 +176,11 @@ impl<'a> SpinBox<'a> {
     }
 
     /// The character between groups of a number's digits that typed text may hold, read where
-    /// the range reaches 1000 from zero, as Qt's spin boxes read it: the application's locale's,
-    /// which the theme does not carry (KDE's Qt reads it from the widget's `QLocale`). It is never
-    /// shown, and the same character as [`Self::decimal_separator`] is no group separator.
+    /// the theme states `input.interaction` `QLineEdit` and the range reaches 1000 from zero, as
+    /// Qt's spin boxes read it: the application's locale's, which the theme does not carry (KDE's
+    /// Qt reads it from the widget's `QLocale`). Where the theme states no `input.interaction` it
+    /// is not read: Rust's `f64::from_str` reads no group, so text holding one is unfinished. It
+    /// is never shown, and the same character as [`Self::decimal_separator`] is no group separator.
     /// Unset, `,`, the C locale's, as `.` is its decimal one. White space is taken, such as the
     /// no-break space U+00A0 or the narrow one U+202F; a digit, a sign, `e` or `E` is refused: the
     /// separator stays as it was, and [`Self::fault`] reports it.
@@ -248,8 +254,8 @@ impl<'a> SpinBox<'a> {
     }
 
     /// What `text` is to the range, a number as [`Self::fit`] has it; with [`Self::parse`], or
-    /// `f64::from_str` where the theme states no Qt field, a number where that reads one of the
-    /// range, else unfinished.
+    /// `f64::from_str` where the theme states no Qt field (the application's decimal separator
+    /// read as `.` first), a number where that reads one of the range, else unfinished.
     fn reading(&self, text: &str) -> Reading {
         let of_range = |value: Option<f64>| {
             value
@@ -259,7 +265,11 @@ impl<'a> SpinBox<'a> {
         let read = match &self.parse {
             Some(parse) => of_range(parse(text)),
             None if self.qt => self.numbers().read(text),
-            None => of_range(text.parse::<f64>().ok()),
+            None if self.separator == '.' => of_range(text.parse::<f64>().ok()),
+            None => {
+                let text = text.replace(self.separator, ".");
+                of_range(text.parse::<f64>().ok())
+            }
         };
         match read {
             Reading::Number(value) => Reading::Number(self.fit(value)),

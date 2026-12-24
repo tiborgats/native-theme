@@ -4653,7 +4653,7 @@ verdict = "scoped"
 sinks   = [
   { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "list" },
   { path = "visuals.table.column_stroke.color", scope = "list" },
-  { path = "visuals.table.resize_stroke.color", scope = "list", when = "list.grid_shown is not Some(false): the column line's" },
+  { path = "visuals.table.resize_stroke.color", scope = "list", when = "list.grid_width is stated and list.grid_shown is not Some(false): the column line's" },
   { path = "visuals.table.header_stroke.color", scope = "list", when = "the theme states no list.header_separator(NONE).fill" },
   { path = "visuals.table.row_stroke.color", scope = "list", when = "list.grid_shown is Some(true) (0.8.3, E7): the row lines are the column lines" },
 ]
@@ -4680,7 +4680,7 @@ sinks   = [
   { path = "visuals.table.resize_stroke.width", scope = "list", when = "Some(false)" },
   { path = "visuals.table.resize_stroke.color", scope = "list", when = "Some(false)" },
 ]
-note    = "a home of the 0.8.0 model alone: 0.7.2 had no grid switch (kde-more.md K75); unstated, egui_extras' own row line, the column line as list.grid_color and list.grid_width write it, and the resize line at rest the column line"
+note    = "a home of the 0.8.0 model alone: 0.7.2 had no grid switch (kde-more.md K75); unstated, egui_extras' own row line, the column line as list.grid_color and list.grid_width write it, and the resize line at rest the column line where list.grid_width is stated, else egui's own"
 probe   = false
 
 ["list.grid_width"]
@@ -4688,9 +4688,10 @@ verdict = "scoped"
 sinks   = [
   { path = "visuals.table.column_stroke.width", scope = "list", when = "list.grid_shown is not Some(false)" },
   { path = "visuals.table.row_stroke.width", scope = "list", when = "list.grid_shown is Some(true): the row lines are the column lines" },
-  { path = "visuals.table.resize_stroke.width", scope = "list", when = "list.grid_shown is not Some(false): the column line's, none where no width is stated" },
+  { path = "visuals.table.resize_stroke.width", scope = "list", when = "list.grid_shown is not Some(false): the column line's" },
+  { path = "visuals.table.resize_stroke.color", scope = "list", when = "list.grid_shown is not Some(false): the column line's" },
 ]
-note    = "a home of the 0.8.0 model alone: 0.7.2 had no grid width (core round 62, kde-more.md K818); unstated, egui_extras' own width, Stroke::NONE (egui-0.38.0 src/style/table_style.rs, TableStyle::default), never the separator widget's"
+note    = "a home of the 0.8.0 model alone: 0.7.2 had no grid width (core round 62, kde-more.md K818); unstated, egui_extras' own width, Stroke::NONE (egui-0.38.0 src/style/table_style.rs, TableStyle::default), never the separator widget's, and the resize line at rest egui's own None, which Visuals::table_resize_stroke draws as the noninteractive line (egui-0.38.0 src/style/visuals.rs)"
 probe   = 2.0
 
 ["list.alternate_rows"]
@@ -4709,6 +4710,18 @@ note      = "hovered and pressed: egui_extras' header row has no such state (egu
 leaf    = "list.header_background"
 verdict = "scoped"
 sinks   = [{ path = "visuals.table.header_fill", scope = "list" }]
+
+["list.header(NONE).stroke.color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 had no header line of the header's own; the colour of the header's stroke, whose bottom side is the line under the header (kde.md B22), which egui_extras draws in its one header_stroke in list.header_separator(NONE).fill's colour (kde-breeze states the two alike)"
+sub_tag  = "egui-limited"
+upstream = "egui_extras: a header line colour of the header row's own beside TableStyle::header_stroke, which the 0.8.0 build fills from list.header_separator(NONE).fill"
+
+["list.header(NONE).stroke.width"]
+verdict = "scoped"
+sinks   = [{ path = "visuals.table.header_stroke.width", scope = "list" }]
+note    = "a home of the 0.8.0 model alone: 0.7.2 had no header line width (kde.md B22, kde-more.md K818: 1 logical px); the width of the line under the header, the bottom side of the header's stroke (mapping::build::bottom_line_width), whose colour is list.header_separator(NONE).fill; unstated, egui_extras' own, Stroke::NONE, never the line between two titles (list.header_separator(NONE).min_size[0])"
+probe   = { top = { paint = "none", width = 0.0 }, right = { paint = "none", width = 0.0 }, bottom = { paint = "#ff000080", width = 3.0 }, left = { paint = "none", width = 0.0 } }
 
 ["list.header(NONE).min_size[1]"]
 leaf    = "list.header_height"
@@ -4767,10 +4780,10 @@ sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: table::Table lays them across the view where it is Some(false); egui_extras ends them at the last column, its own where unstated"
 
 ["list.header_separator(NONE).min_size[0]"]
-verdict = "scoped"
-sinks   = [{ path = "visuals.table.header_stroke.width", scope = "list" }]
-note    = "a home of the 0.8.0 model alone: 0.7.2 had no header line width (core round 62, kde-more.md K818: 1 logical px); the width of the header's line, whose colour is list.header_separator(NONE).fill; unstated, egui_extras' own, Stroke::NONE"
-probe   = 3.0
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 had no width of the line between two column titles (core round 62, kde-more.md K818: 1 logical px); never the line under the header, which is list.header(NONE)'s bottom stroke (kde.md B22)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: table::Look::title draws the line between two titles per call this wide; egui_extras has no such line"
 
 ["list.header_rest(NONE).fill"]
 verdict  = "unmappable"
@@ -6378,6 +6391,7 @@ verdict = "scoped"
 sinks   = [
   { path = "fill", surface = "panel_bottom" },
   { path = "visuals.panel_fill", scope = "status_bar" },
+  { path = "stroke.color", surface = "panel_bottom", when = "the bar's frame draws its stroke on every side, and the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
 ]
 
 ["status_bar.bar.padding.bottom"]
@@ -6414,14 +6428,20 @@ probe   = [{ offset_x = 2.0, offset_y = 4.0, blur = 18.0, spread = 3.0, color = 
 ["status_bar.bar.stroke.color"]
 leaf    = "status_bar.border.color"
 verdict = "scoped"
-note    = "one stroke on every side (or one Stroke::prevailing reduces to), or a line stated on the top side alone, the edge facing the content that egui paints the panel's separator on (mapping::build::panel_edge, facing_line); a line on no side is none (width 0); a line on another side alone, or lines on several sides that do not reduce to one, keep egui's own and is noted Unmapped at the width's home"
-sinks   = [{ path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "status_bar" }]
+note    = "a line stated on the top side alone, the edge facing the content, is the panel's separator line egui paints there (mapping::build::panel_edge, facing_line); a line on no side is none (width 0); any other stated stroke is drawn as stated, the bar cutting nothing (datums-decision §11): one stroke on every side (or one Stroke::prevailing reduces to) as the frame's outline, a stroke stated per side as its sided lines, which the install plugin draws (mapping::build::bar_surface, style::frames::bar_like), with no separator line; a per-side stroke with a round corner between two sides that differ keeps egui's own and is noted Unmapped at the width's home"
+sinks   = [
+  { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "status_bar", when = "the line lies on the top side alone" },
+  { path = "stroke.color", surface = "panel_bottom", when = "the bar's frame draws the stroke on every side" },
+]
 
 ["status_bar.bar.stroke.width"]
 leaf    = "status_bar.border.line_width"
 verdict = "scoped"
-note    = "one stroke on every side (or one Stroke::prevailing reduces to), or a line stated on the top side alone, the edge facing the content that egui paints the panel's separator on (mapping::build::panel_edge, facing_line); a line on no side is none (width 0); a line on another side alone, or lines on several sides that do not reduce to one, keep egui's own and is noted Unmapped at the width's home"
-sinks   = [{ path = "visuals.widgets.noninteractive.bg_stroke.width", scope = "status_bar" }]
+note    = "a line stated on the top side alone, the edge facing the content, is the panel's separator line egui paints there (mapping::build::panel_edge, facing_line); a line on no side is none (width 0); any other stated stroke is drawn as stated, the bar cutting nothing (datums-decision §11): one stroke on every side (or one Stroke::prevailing reduces to) as the frame's outline, a stroke stated per side as its sided lines, which the install plugin draws (mapping::build::bar_surface, style::frames::bar_like), with no separator line; a per-side stroke with a round corner between two sides that differ keeps egui's own and is noted Unmapped at the width's home"
+sinks   = [
+  { path = "visuals.widgets.noninteractive.bg_stroke.width", scope = "status_bar", when = "the line lies on the top side alone, or on no side; 0 where the bar's frame draws the stroke" },
+  { path = "stroke.width", surface = "panel_bottom", when = "the bar's frame draws the stroke on every side" },
+]
 
 ["status_bar.label.color"]
 leaf    = "status_bar.font.color"
@@ -6727,6 +6747,7 @@ verdict = "scoped"
 sinks   = [
   { path = "fill", surface = "panel_top" },
   { path = "visuals.panel_fill", scope = "toolbar" },
+  { path = "stroke.color", surface = "panel_top", when = "the bar's frame draws its stroke on every side, and the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
 ]
 
 ["toolbar.bar(NONE).min_size[1]"]
@@ -6774,15 +6795,19 @@ probe   = [{ offset_x = 2.0, offset_y = 4.0, blur = 18.0, spread = 3.0, color = 
 ["toolbar.bar(NONE).stroke.color"]
 leaf    = "toolbar.border.color"
 verdict = "scoped"
-note    = "one stroke on every side (or one Stroke::prevailing reduces to), or a line stated on the bottom side alone, the edge facing the content that egui paints the panel's separator on (mapping::build::panel_edge, facing_line); a line on no side is none (width 0); a line on another side alone, or lines on several sides that do not reduce to one, keep egui's own and is noted Unmapped at the width's home"
-sinks   = [{ path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "toolbar" }]
+note    = "a line stated on the bottom side alone, the edge facing the content, is the panel's separator line egui paints there (mapping::build::panel_edge, facing_line); a line on no side is none (width 0); any other stated stroke is drawn as stated, the bar cutting nothing (datums-decision §11): one stroke on every side (or one Stroke::prevailing reduces to) as the frame's outline, a stroke stated per side as its sided lines, which the install plugin draws (mapping::build::bar_surface, style::frames::bar_like), with no separator line; a per-side stroke with a round corner between two sides that differ keeps egui's own and is noted Unmapped at the width's home"
+sinks   = [
+  { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "toolbar", when = "the line lies on the bottom side alone" },
+  { path = "stroke.color", surface = "panel_top", when = "the bar's frame draws the stroke on every side" },
+]
 
 ["toolbar.bar(NONE).stroke.width"]
 leaf    = "toolbar.border.line_width"
 verdict = "scoped"
-note    = "one stroke on every side (or one Stroke::prevailing reduces to), or a line stated on the bottom side alone, the edge facing the content that egui paints the panel's separator on (mapping::build::panel_edge, facing_line); a line on no side is none (width 0); a line on another side alone, or lines on several sides that do not reduce to one, keep egui's own and is noted Unmapped at the width's home"
+note    = "a line stated on the bottom side alone, the edge facing the content, is the panel's separator line egui paints there (mapping::build::panel_edge, facing_line); a line on no side is none (width 0); any other stated stroke is drawn as stated, the bar cutting nothing (datums-decision §11): one stroke on every side (or one Stroke::prevailing reduces to) as the frame's outline, a stroke stated per side as its sided lines, which the install plugin draws (mapping::build::bar_surface, style::frames::bar_like), with no separator line; a per-side stroke with a round corner between two sides that differ keeps egui's own and is noted Unmapped at the width's home"
 sinks   = [
-  { path = "visuals.widgets.noninteractive.bg_stroke.width", scope = "toolbar" },
+  { path = "visuals.widgets.noninteractive.bg_stroke.width", scope = "toolbar", when = "the line lies on the bottom side alone, or on no side; 0 where the bar's frame draws the stroke" },
+  { path = "stroke.width", surface = "panel_top", when = "the bar's frame draws the stroke on every side" },
   { path = "spacing.interact_size.y", scope = "toolbar", when = "toolbar.bar(NONE).min_size[1] is stated, §6.10" },
 ]
 
@@ -7143,14 +7168,10 @@ upstream = "native-theme-egui has no cell for it: egui's Separator takes the sco
 "panel_right.outer_margin.right"  = "as window.outer_margin.left"
 "panel_right.outer_margin.top"    = "as window.outer_margin.left"
 "panel_right.outer_margin.bottom" = "as window.outer_margin.left"
-"panel_top.stroke.width" = "as panel_left.stroke.width"
-"panel_top.stroke.color" = "as panel_left.stroke.width"
 "panel_top.outer_margin.left"   = "as window.outer_margin.left"
 "panel_top.outer_margin.right"  = "as window.outer_margin.left"
 "panel_top.outer_margin.top"    = "as window.outer_margin.left"
 "panel_top.outer_margin.bottom" = "as window.outer_margin.left"
-"panel_bottom.stroke.width" = "as panel_left.stroke.width"
-"panel_bottom.stroke.color" = "as panel_left.stroke.width"
 "panel_bottom.outer_margin.left"   = "as window.outer_margin.left"
 "panel_bottom.outer_margin.right"  = "as window.outer_margin.left"
 "panel_bottom.outer_margin.top"    = "as window.outer_margin.left"

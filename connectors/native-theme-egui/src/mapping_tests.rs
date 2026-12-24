@@ -210,10 +210,10 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 398, "the homes of the 0.8.0 model alone");
+    assert_eq!(MODEL_ONLY.len(), 400, "the homes of the 0.8.0 model alone");
     assert_eq!(
         homes.len(),
-        1050,
+        1052,
         "HOMES and MODEL_ONLY name each home once"
     );
 
@@ -534,7 +534,7 @@ fn verdict_totals_match_the_specification() {
         [29, 3, 51, 19],
         [8, 73, 51, 61],
         [15, 140, 46, 84],
-        [3, 81, 47, 58],
+        [3, 81, 47, 60],
         [5, 21, 27, 64],
         [0, 84, 39, 41],
     ];
@@ -548,8 +548,8 @@ fn verdict_totals_match_the_specification() {
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
-    assert_eq!(tags.get("widgets-crate").copied(), Some(225));
-    assert_eq!(tags.get("egui-limited").copied(), Some(100));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(226));
+    assert_eq!(tags.get("egui-limited").copied(), Some(101));
     assert_eq!(
         tags.get("source-void").copied(),
         Some(2),
@@ -1984,9 +1984,12 @@ const MODEL_ONLY: &[&str] = &[
     // a tab label's own line box, which with its padding gives the tab's height (kde-more.md
     // K182, K252)
     "tab.label(NONE).line_height",
-    // a table's grid line width and its header's lines (kde-more.md K818)
+    // a table's grid line width, the line between two titles and the line under the header
+    // (kde.md B22, kde-more.md K818)
     "list.grid_width",
     "list.header_separator(NONE).min_size[0]",
+    "list.header(NONE).stroke.width",
+    "list.header(NONE).stroke.color",
     // a check box's and a radio button's row: the container's least height and its padding
     // round the label's line (kde-more.md K824)
     "checkbox.container(NONE).min_size[1]",

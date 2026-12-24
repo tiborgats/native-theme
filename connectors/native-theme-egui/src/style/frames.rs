@@ -185,7 +185,7 @@ fn popup_like(
     f
 }
 
-/// A panel surface over `Frame::side_top_panel` (`egui/src/containers/frame.rs:185-189`,
+/// A side panel's surface over `Frame::side_top_panel` (`egui/src/containers/frame.rs:185-189`,
 /// `egui/src/containers/panel.rs:948-950`): fill, radius and padding; no stroke, because a
 /// panel's separator line is painted from the parent `Ui`'s style (`panel.rs:906-911`, §4.4).
 fn panel_like(base: &egui::Style, s: &SurfaceSource, notes: &mut Vec<Note>) -> egui::Frame {
@@ -194,6 +194,30 @@ fn panel_like(base: &egui::Style, s: &SurfaceSource, notes: &mut Vec<Note>) -> e
     corners_and_padding(&mut f, s, notes);
     drop_shadow(&mut f, s, notes);
     f
+}
+
+/// A bar's surface, the toolbar's or the status bar's: [`panel_like`], and the stroke the bar
+/// states where its frame draws it (`mapping::build::bar_surface`), its outline or its sided
+/// lines, which the install plugin draws; none where the panel's separator line draws it.
+fn bar_like(base: &egui::Style, s: &SurfaceSource, notes: &mut Vec<Note>) -> egui::Frame {
+    let mut f = egui::Frame::side_top_panel(base);
+    fill(&mut f, s);
+    outline(&mut f, s, notes);
+    corners_and_padding(&mut f, s, notes);
+    side_lines(&mut f, s, notes);
+    drop_shadow(&mut f, s, notes);
+    f
+}
+
+/// Whether the install plugin draws the sided lines of `surface`'s frame: the five surfaces'
+/// (`shadow::carrier::Part::lines_drawn`), and a bar's where its frame draws its stroke side by
+/// side (`mapping::build::bar_surface`).
+pub(crate) fn lines_drawn(surface: Surface, src: &FrameSource) -> bool {
+    match surface {
+        Surface::Panel(PanelSide::Top) => src.toolbar.lines.is_some(),
+        Surface::Panel(PanelSide::Bottom) => src.status_bar.lines.is_some(),
+        _ => crate::shadow::carrier::Part::lines_drawn(surface),
+    }
 }
 
 /// A box in the page, `Card` or `GroupBox`, through `Frame::show` (`frame.rs:404`) over
@@ -254,8 +278,8 @@ pub(crate) fn surface_frame_from(
         Surface::Card => group_like(base, &src.card, notes),
         Surface::GroupBox => group_like(base, &src.group_box, notes),
         Surface::Panel(PanelSide::Left | PanelSide::Right) => panel_like(base, &src.sidebar, notes),
-        Surface::Panel(PanelSide::Top) => panel_like(base, &src.toolbar, notes),
-        Surface::Panel(PanelSide::Bottom) => panel_like(base, &src.status_bar, notes),
+        Surface::Panel(PanelSide::Top) => bar_like(base, &src.toolbar, notes),
+        Surface::Panel(PanelSide::Bottom) => bar_like(base, &src.status_bar, notes),
         // `CentralPanel::frame` (`egui/src/containers/panel.rs:1206`) over `Frame::central_panel`
         // (`frame.rs:191-193`), whose fill carries the base style's `panel_fill`; the inner margin
         // is `layout.window_margin` on all four sides, egui's own where the layout states none (§5.1).
@@ -575,6 +599,61 @@ mod tests {
             stated_fill(&r.status_bar.bar, "status_bar.bar.fill")?
         );
         assert_eq!(bottom.inner_margin, own.inner_margin);
+        Ok(())
+    }
+
+    /// A bar's frame draws the stroke its theme states, cutting none of its sides
+    /// (datums-decision §11): adwaita's toolbar and status bar state one line all round, which
+    /// each frame draws as its outline with no sided lines; kde-breeze's state a line on the
+    /// side facing the content alone, the panel's separator, which neither frame draws.
+    #[test]
+    fn a_bars_frame_draws_its_stated_stroke_on_every_side() -> TestResult {
+        let theme = Theme::preset(Preset::Adwaita);
+        let (r, inactive) = (
+            theme.resolve(&ThemeContext::light()),
+            theme.resolve(&ThemeContext::light().with_window_active(false)),
+        );
+        let src = source(&r, &inactive);
+        for (side, part, home) in [
+            (
+                PanelSide::Top,
+                r.toolbar.bar(WidgetState::NONE),
+                "toolbar.bar(NONE).stroke",
+            ),
+            (
+                PanelSide::Bottom,
+                r.status_bar.bar.clone(),
+                "status_bar.bar.stroke",
+            ),
+        ] {
+            let native_theme::Stroke::Uniform { width, .. } = part.stroke.prevailing() else {
+                return Err(format!("adwaita's {home} is no line all round").into());
+            };
+            let (f, _) = frame(Surface::Panel(side), &src);
+            assert_eq!(f.stroke.width, width, "{side:?}");
+            assert_eq!(
+                f.stroke.color,
+                stroke_color_over(
+                    &part,
+                    stroke_color_of(&part).ok_or("no stroke colour")?,
+                    Some(f.fill)
+                )
+            );
+            assert!(
+                !lines_drawn(Surface::Panel(side), &src),
+                "{side:?}: no sided lines"
+            );
+        }
+        let (r, inactive) = themes();
+        let src = source(&r, &inactive);
+        for side in [PanelSide::Top, PanelSide::Bottom] {
+            let (f, _) = frame(Surface::Panel(side), &src);
+            assert_eq!(f.stroke, egui::Stroke::NONE, "kde-breeze {side:?}");
+            assert!(
+                !lines_drawn(Surface::Panel(side), &src),
+                "kde-breeze {side:?}"
+            );
+        }
         Ok(())
     }
 
