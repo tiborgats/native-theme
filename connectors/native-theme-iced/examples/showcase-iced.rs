@@ -6794,10 +6794,11 @@ fn menu_bar_row(r: &native_theme::ResolvedTheme) -> Option<Color> {
 /// `toolbar.button_label(NONE)`, each a `native_theme_iced::widgets::tool_item`,
 /// in the connector's tool bar
 /// (`native_theme_iced::widgets::tool_bar`: `toolbar.bar(NONE)`'s fill and
-/// the line along its bottom edge, its text
+/// its stroke on each side it states, its text
 /// `toolbar.button_label(NONE).color`; iced's container and rule in
 /// `styles::toolbar` and `styles::toolbar_rule` where the connector cannot
-/// draw the bar), laid out on
+/// draw the bar, the container's border one line all round, the rule a
+/// stroke per side's bottom side), laid out on
 /// the installed 0.8.0 theme ([`ToolbarLayout`]): padded by
 /// `toolbar.bar(NONE).padding` where the theme states a side, by
 /// `layout.container_margin` where it does not and by [`TOOLBAR_PADDING`]
@@ -6878,8 +6879,18 @@ fn toolbar(state: &State) -> Element<'_, Message> {
     tagged(
         "chrome.toolbar",
         native_theme_iced::widgets::tool_bar(r, items(Fill).padding(beside)).unwrap_or_else(|_| {
+            // Room for the lines as the tool bar has it: the container's
+            // border lies in it, and the rule under the bar is its bottom.
+            let [top, right, bottom, left] = line_widths(&part);
+            let p = layout.padding;
+            let padding = Padding {
+                top: p.top + top,
+                right: p.right + right,
+                bottom: p.bottom + (bottom - layout.line).max(0.0),
+                left: p.left + left,
+            };
             let bar = items(Length::Shrink)
-                .padding(layout.padding)
+                .padding(padding)
                 .themed_style(native_theme_iced::styles::toolbar(r), |bar, style| {
                     bar.style(style)
                 });
@@ -6914,13 +6925,16 @@ struct ToolbarLayout {
     /// `layout.container_margin` on a side it leaves unstated,
     /// [`TOOLBAR_PADDING`] where that is unstated too.
     padding: Padding,
-    /// The height of the line along the bar's bottom edge
-    /// (`native_theme_iced::toolbar_border_line_width`); none where the
-    /// theme states none.
+    /// The height of the rule under the bar where the connector cannot draw
+    /// the bar (`native_theme_iced::toolbar_border_line_width`): a stroke
+    /// per side's bottom side; none for one line all round, which
+    /// `styles::toolbar`'s container draws as its border, and none where
+    /// the theme states none.
     line: f32,
     /// The least height of the row inside the padding:
-    /// `toolbar.bar(NONE).min_size[1]`, the outer height, the line
-    /// included, less the line and the padding, no less than 0; none where
+    /// `toolbar.bar(NONE).min_size[1]`, the outer height, the lines
+    /// included, less the stroke's top and bottom sides ([`line_widths`])
+    /// and the padding, no less than 0; none where
     /// the theme states no bar height. A `space` that tall, in a tool item
     /// of its own, stands beside the items' row, and the row is as tall as
     /// the taller of the two.
@@ -6938,8 +6952,9 @@ impl ToolbarLayout {
         );
         let line = native_theme_iced::toolbar_border_line_width(r)
             .unwrap_or(iced::Border::default().width);
+        let [top, _, bottom, _] = line_widths(&r.toolbar.bar(WidgetState::NONE));
         let floor = native_theme_iced::toolbar_bar_height(r)
-            .map(|h| (h - line - padding.y()).max(0.0))
+            .map(|h| (h - top - bottom - padding.y()).max(0.0))
             .unwrap_or_default();
         Self {
             gap,
@@ -8213,9 +8228,9 @@ fn status_bar(state: &State) -> Element<'_, Message> {
 /// The widths of `part`'s lines, top, right, bottom and left: each side of
 /// its stroke, none where unstated, as the connector's status bar and tool
 /// bar draw them.
-#[cfg(test)]
 fn line_widths(part: &native_theme::PartStyle) -> [f32; 4] {
     match &part.stroke {
+        _ if !part.stated.contains(native_theme::PartStated::STROKE) => [0.0; 4],
         native_theme::Stroke::Complex(sides) => [
             sides.top.width,
             sides.right.width,
@@ -12752,8 +12767,8 @@ fn chrome_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Option
             .into(),
         "toolbar.bar(NONE).min_size[1]" => {
             "ToolbarLayout: toolbar.bar(NONE).min_size[1] (native_theme_iced::toolbar_bar_height), the bar \
-             container's least height, less the rule's, where stated: a space that tall beside \
-             the items, less the padding; none where unstated"
+             container's least height, less its top and bottom lines, where stated: a space that \
+             tall beside the items, less the padding; none where unstated"
                 .into()
         }
         "toolbar.item_gap" => format!(
@@ -39761,8 +39776,10 @@ mod tests {
     /// [`ToolbarLayout`] and [`tool_icon_size`] lay the toolbar out on the
     /// installed 0.8.0 theme: on every preset, a patch stating the item gap
     /// (11), the bar's four padding sides (3, 5, 7 and 9), its stroke (2
-    /// wide), its least height (60) and the button icon's size (21) gives
-    /// those, the floor the height less the line and the padding (48); each
+    /// wide, all round), its least height (60) and the button icon's size
+    /// (21) gives those, no rule, the line all round being the container's
+    /// border, and the floor the height less the stroke's top and bottom
+    /// and the padding (46); each
     /// the preset leaves unstated is its fall-back: `layout.widget_gap`, else
     /// [`TOOLBAR_GAP`]; `layout.container_margin`, else [`TOOLBAR_PADDING`];
     /// iced's own border width; no floor.
@@ -39782,8 +39799,8 @@ mod tests {
                 bottom: 7.0,
                 left: 9.0,
             },
-            line: 2.0,
-            floor: 48.0,
+            line: 0.0,
+            floor: 46.0,
         };
         let mut failures = Vec::new();
         for (label, r) in combinations() {

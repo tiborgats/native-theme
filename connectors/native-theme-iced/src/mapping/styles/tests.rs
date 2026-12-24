@@ -3937,8 +3937,9 @@ fn an_application_keeps_iceds_own_per_property() -> TestResult {
 }
 
 /// The toolbar's rule keeps iced's own rule per property (spec §10, rule
-/// 0): the colour of the bar's bottom side where its stroke is stated
-/// (transparent where that side draws no line), else iced's own rule's
+/// 0): the colour of the bottom side of a stroke per side where it is
+/// stated (transparent where that side draws no line, and for one line all
+/// round, which the bar's container draws), else iced's own rule's
 /// colour; the corners, the fill mode and the snapping iced's own either
 /// way.
 #[test]
@@ -3950,8 +3951,8 @@ fn a_toolbar_rule_keeps_iceds_own_per_property() -> TestResult {
         let bar = r.toolbar.bar(WidgetState::NONE);
         let stated = super::toolbar_rule(&r)?(&theme);
         let expected = if bar.stated.contains(PartStated::STROKE) {
-            match super::super::bottom_side(&bar.stroke) {
-                Stroke::Uniform { color, .. } => to_color(color),
+            match (&bar.stroke, super::super::bottom_side(&bar.stroke)) {
+                (Stroke::Complex(_), Stroke::Uniform { color, .. }) => to_color(color),
                 _ => IcedColor::TRANSPARENT,
             }
         } else {

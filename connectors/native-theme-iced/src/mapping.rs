@@ -918,11 +918,12 @@ pub fn toolbar_item_gap(r: &ResolvedTheme) -> Option<f32> {
     r.toolbar.item_gap
 }
 
-/// The height of the rule under a toolbar in logical pixels
-/// (`toolbar.bar(NONE).stroke.width`, of a stroke per side its bottom
-/// side's), for `rule::horizontal`
-/// (`styles::toolbar_rule` styles it): the toolbar's edge is this one line,
-/// not a frame. 0 draws none.
+/// The height of the rule under a toolbar in logical pixels, for
+/// `rule::horizontal` (`styles::toolbar_rule` styles it): of a stroke per
+/// side (`toolbar.bar(NONE).stroke`), which iced's one container border
+/// cannot draw, its bottom side's width; 0, which draws none, for a stroke
+/// stated as none and for one line all round, which `styles::toolbar`'s
+/// container draws as its border.
 ///
 /// # Errors
 ///
@@ -932,8 +933,9 @@ pub fn toolbar_border_line_width(r: &ResolvedTheme) -> Mapped<f32> {
     if !bar.stated.contains(PartStated::STROKE) {
         return Err(Unmapped("toolbar.bar(NONE).stroke.width"));
     }
-    Ok(match bottom_side(&bar.stroke) {
-        Stroke::Uniform { width, .. } => width,
+    Ok(match (&bar.stroke, bottom_side(&bar.stroke)) {
+        (Stroke::Uniform { .. }, _) => 0.0,
+        (_, Stroke::Uniform { width, .. }) => width,
         _ => 0.0,
     })
 }

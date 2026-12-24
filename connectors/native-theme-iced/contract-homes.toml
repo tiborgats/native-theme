@@ -3637,13 +3637,14 @@ leaves = ["toolbar.background_color"]
 moves = [
   { row = "crate::widgets::tool_bar" },
   { row = "styles::toolbar.background" },
+  { row = "styles::toolbar.border", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
 ]
 
 [homes."toolbar.bar(NONE).stroke.color"]
 leaves = ["toolbar.border.color"]
 moves = [
   { row = "crate::widgets::tool_bar" },
-  { row = "styles::toolbar_rule.color" },
+  { row = "styles::toolbar.border" },
 ]
 
 [homes."toolbar.button(CHECKED).fill"]
@@ -5918,6 +5919,9 @@ homes = ["switch.thumb(CHECKED).stroke.color", "switch.thumb(NONE).stroke.color"
 [rows."styles::toolbar.background"]
 homes = ["toolbar.bar(NONE).fill"]
 
+[rows."styles::toolbar.border"]
+homes = ["toolbar.bar(NONE).fill", "toolbar.bar(NONE).stroke.color"]
+
 [rows."styles::toolbar.text_color"]
 homes = ["toolbar.button_label(NONE).color"]
 
@@ -5929,9 +5933,6 @@ homes = ["toolbar.button(CHECKED).fill", "toolbar.button(CHECKED).stroke.color",
 
 [rows."styles::toolbar_button.text_color"]
 homes = ["button.label(HOVER).color", "button.label(HOVER; variant=Primary).color", "button.label(NONE).color", "button.label(NONE; variant=Primary).color", "button.label(PRESSED).color", "button.label(PRESSED; variant=Primary).color", "toolbar.button_label(CHECKED).color", "toolbar.button_label(DISABLED).color", "toolbar.button_label(HOVER).color", "toolbar.button_label(HOVER|CHECKED).color", "toolbar.button_label(NONE).color", "toolbar.button_label(PRESSED).color", "toolbar.button_label(PRESSED|CHECKED).color"]
-
-[rows."styles::toolbar_rule.color"]
-homes = ["toolbar.bar(NONE).stroke.color"]
 
 [rows."styles::tooltip.background"]
 homes = ["tooltip.panel.fill"]
