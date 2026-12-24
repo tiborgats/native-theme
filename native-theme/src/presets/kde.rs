@@ -8981,15 +8981,19 @@ fn list(
             hovered_cell(WidgetState::DISABLED),
             [cell_line(c.list_row_disabled_hover_frame)],
         )
-        // A selected cell's line in its fill's colour, as the list's row (`row_highlight`), half
-        // the pen: FP2 recorded the selected cell of a focused and of an unfocused view; the
-        // hovered and the disabled ones are clipped to the cell as every table cell is (K217).
+        // `list.highlight` in a table, selected: kde-more.md K217 and probe FP2: a selected cell's
+        // line in its fill's colour, as the list's row (`row_highlight`), half the pen: FP2
+        // recorded the selected cell of a focused and of an unfocused view; the hovered and the
+        // disabled ones are clipped to the cell as every table cell is (K217).
         .rules(
             selected_cell(WidgetState::SELECTED),
             [cell_line(roles.selection.background)],
         )
         .rules(
             pointer_cell(WidgetState::SELECTED),
+            // `list.highlight` in a table, selected and hovered: kde-more.md K217: the selected,
+            // hovered row's fill, `Highlight.lighter(110)` (`LIST_SELECTED_HOVER_LIGHTER`), its
+            // line half the pen
             [cell_line(lighter(
                 roles.selection.background,
                 LIST_SELECTED_HOVER_LIGHTER,

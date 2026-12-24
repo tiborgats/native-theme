@@ -974,7 +974,7 @@ model, the platform presets and the three connectors
         states another value; and its slider's hover fill in 0.7.2 (E8); the
         rest of this entry stays for 1.0, M8-76):
         the switch's hover and disabled tracks
-        (`[light.switch] hover_checked_background, hover_unchecked_background, disabled_checked_background, disabled_unchecked_background`
+        (`kde-breeze.toml` `[light.switch] hover_checked_background, hover_unchecked_background, disabled_checked_background, disabled_unchecked_background`
         and the same four in `[dark.switch]`; §2.21: hover changes borders
         only; disabled #e6e7e8 / #26292c checked, #e9e9e9 / #2e3135
         unchecked).
