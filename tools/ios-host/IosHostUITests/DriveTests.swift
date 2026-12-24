@@ -21,6 +21,8 @@ import XCTest
 
 final class DriveTests: XCTestCase {
     let waitSeconds = 1800.0
+    // PressTests' bound on a hover's tries.
+    let hoverTries = 10
 
     func testDrive() throws {
         let environment = ProcessInfo.processInfo.environment
@@ -51,7 +53,7 @@ final class DriveTests: XCTestCase {
                 break
             }
             let script = marker.label
-            perform(script, in: app)
+            perform(script, number: number, in: app)
             // The app takes the marker away once the drive is over.
             let posted = Date()
             while marker.exists && Date().timeIntervalSince(posted) < waitSeconds && app.state != .notRunning {
@@ -62,7 +64,7 @@ final class DriveTests: XCTestCase {
         app.terminate()
     }
 
-    func perform(_ script: String, in app: XCUIApplication) {
+    func perform(_ script: String, number: Int, in app: XCUIApplication) {
         let origin = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
         let appFrame = app.frame
         func at(_ x: Double, _ y: Double) -> XCUICoordinate {
@@ -82,7 +84,18 @@ final class DriveTests: XCTestCase {
                     XCTFail("XCUICoordinate.hover() needs iOS 15")
                     continue
                 }
-                at(values[0], values[1]).hover()
+                // As PressTests' hover: from the window's corner onto the
+                // point, again while the drive lasts, as the pointer leaves
+                // on its own; the app ends the drive once its input is quiet.
+                let marker = app.descendants(matching: .any).matching(identifier: "drive-\(number)").firstMatch
+                var tries = 0
+                repeat {
+                    origin.withOffset(CGVector(dx: 4, dy: 4)).hover()
+                    at(values[0], values[1]).hover()
+                    tries += 1
+                    let tried = Date()
+                    while marker.exists && Date().timeIntervalSince(tried) < 8 { Thread.sleep(forTimeInterval: 0.2) }
+                } while tries < hoverTries && marker.exists
             case ("drag", 6):
                 at(values[0], values[1]).press(
                     forDuration: values[4], thenDragTo: at(values[2], values[3]), withVelocity: .default,

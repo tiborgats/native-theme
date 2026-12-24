@@ -113,6 +113,7 @@ final class EventLog {
         let entry = Entry(
             time: ProcessInfo.processInfo.systemUptime, kind: kind, phase: "event", point: nil, window: "none",
             detail: detail)
+        lastEventTime = entry.time
         entries.append(entry)
         observer?(entry)
     }
@@ -435,10 +436,29 @@ func moreSpecimens() -> [Specimen] {
                 let delegate = LinkDelegate()
                 textView.delegate = delegate
                 let marker = partMarker(in: textView)
+                // The press mode turns the text view's long presses off (the
+                // loupe's and the link menu's, which a held press opens over
+                // the page and which end the touch), listed in the read.
+                var recognizers: [String]?
+                func quietLongPresses() {
+                    var listed: [String] = []
+                    func visit(_ view: UIView) {
+                        for recognizer in view.gestureRecognizers ?? [] where recognizer.name != "press" {
+                            if recognizer is UILongPressGestureRecognizer { recognizer.isEnabled = false }
+                            listed.append(
+                                "{ class = \(quoted(String(describing: type(of: recognizer)))), "
+                                    + "enabled = \(recognizer.isEnabled) }")
+                        }
+                        view.subviews.forEach(visit)
+                    }
+                    visit(textView)
+                    recognizers = listed
+                }
                 return Sample(
                     view: textView, harnessSize: CGSize(width: 0, height: 44), spansWidth: true,
                     pressView: { textView },
                     pressTarget: {
+                        quietLongPresses()
                         textView.layoutIfNeeded()
                         guard let start = textView.position(from: textView.beginningOfDocument, offset: range.location),
                             let end = textView.position(from: start, offset: range.length),
@@ -457,6 +477,7 @@ func moreSpecimens() -> [Specimen] {
                         }
                         return "link_range = [\(range.location), \(range.length)]\n"
                             + "link_text_attributes = { \(attributes.joined(separator: ", ")) }\n"
+                            + "recognizers = \(recognizers.map { "[\($0.joined(separator: ", "))]" } ?? absent)\n"
                     }, keep: [delegate])
             }))
     for (name, rounded) in [("text_view_area", false), ("text_view_area_rounded_rect", true)] {

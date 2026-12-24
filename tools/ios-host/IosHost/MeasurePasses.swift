@@ -149,6 +149,11 @@ final class EventNotes: NSObject, UICollectionViewDelegate {
     @objc func touchUp(_ sender: UIControl) { EventLog.shared.note("touch_up", "") }
     @objc func singleTap(_ recognizer: UITapGestureRecognizer) { EventLog.shared.note("tap_single", "") }
     @objc func doubleTap(_ recognizer: UITapGestureRecognizer) { EventLog.shared.note("tap_double", "") }
+    @objc func hover(_ recognizer: UIHoverGestureRecognizer) {
+        let point = recognizer.location(in: nil)
+        EventLog.shared.note(
+            "hover_recognizer", "state \(recognizer.state.rawValue) point \(number(point.x)) \(number(point.y))")
+    }
     @objc func pan(_ recognizer: UIPanGestureRecognizer) {
         guard recognizer.state == .began else { return }
         let translation = recognizer.translation(in: recognizer.view)
@@ -2636,6 +2641,12 @@ extension MeasureController {
                 name: "split", part: "hover", backdrop: "system", appearance: light, settle: 0.2, settles: false,
                 setup: { c in
                     let regions = c.splitStage()
+                    if let collection = c.named["sidebar"] {
+                        let notes = EventNotes()
+                        collection.addGestureRecognizer(
+                            UIHoverGestureRecognizer(target: notes, action: #selector(EventNotes.hover(_:))))
+                        c.kept.append(notes)
+                    }
                     c.sampleEvery(0.25, for: 40, key: "split_hover") { c.sidebarState() }
                     return regions
                 },
