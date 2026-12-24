@@ -28,7 +28,8 @@ pub struct SegmentedControlWidget {
     pub segment_at_least_square: Option<bool>,
     /// Whether segments that do not fit the control's width go on in a
     /// further row (`true`), or stay in one row wider than the room
-    /// (`false`); `None` where no source states it.
+    /// (`false`); `None` where no source states it (the toolkit's own
+    /// layout).
     pub wraps: Option<bool>,
     pub(crate) track: PartRules,
     pub(crate) segment: PartRules,

@@ -22734,40 +22734,40 @@ value = 4.0
 source = "kde-more.md K816 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: 4 between the widest label's advance and the widest shortcut's) (core round 62)"
 
 [[entry]]
-row = "KDE K817"
+row = "KDE K42"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "list.sort_arrow(NONE).size"
 value = 10.0
-source = "kde-more.md K817 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: the sort indicator K42's arrow, 9 wide in its square of 10) (core round 62)"
+source = "kde-more.md K42: every Breeze arrow in a square of 10; K817: the sort indicator is K42's arrow (core round 63, the review of round 62, M1)"
 
 [[entry]]
-row = "KDE K817"
+row = "KDE K42"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "list.sort_arrow(NONE).size"
 value = 10.0
-source = "kde-more.md K817 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: the sort indicator K42's arrow, 9 wide in its square of 10) (core round 62)"
+source = "kde-more.md K42: every Breeze arrow in a square of 10; K817: the sort indicator is K42's arrow (core round 63, the review of round 62, M1)"
 
 [[entry]]
-row = "KDE K817"
+row = "KDE K42"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "list.sort_arrow(NONE).stroke_width"
-value = 1.0
-source = "kde-more.md K817 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: the sort indicator's pen 1.0, a pixel-exact fit at 2) (core round 62)"
+value = 1.001
+source = "kde-more.md K42: every Breeze arrow's pen 1.001; K817: the sort indicator's pen, a fit that cannot tell 1 from 1.001 (the review of round 62, S1) (core round 63, the review of round 62, M1)"
 
 [[entry]]
-row = "KDE K817"
+row = "KDE K42"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "list.sort_arrow(NONE).stroke_width"
-value = 1.0
-source = "kde-more.md K817 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: the sort indicator's pen 1.0, a pixel-exact fit at 2) (core round 62)"
+value = 1.001
+source = "kde-more.md K42: every Breeze arrow's pen 1.001; K817: the sort indicator's pen, a fit that cannot tell 1 from 1.001 (the review of round 62, S1) (core round 63, the review of round 62, M1)"
 
 [[entry]]
 row = "KDE K818"
@@ -22829,8 +22829,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "timings.key_repeat_interval_ms"
-value = 33
-source = "kde-more.md K823 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: keyboardAutoRepeatRate 30 a second, 1000 / 30 = 33.3 ms to the nearest whole millisecond) (core round 62)"
+value = "unstated"
+source = "kde-more.md K823: keyboardAutoRepeatRate read offscreen, not the rate a KWin session sends its clients, so none is stated until the asset run reads it (the review of round 62, S2) (core round 63, the review of round 62, M1)"
 
 [[entry]]
 row = "KDE K823"
@@ -22838,8 +22838,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "timings.key_repeat_interval_ms"
-value = 33
-source = "kde-more.md K823 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: keyboardAutoRepeatRate 30 a second, 1000 / 30 = 33.3 ms to the nearest whole millisecond) (core round 62)"
+value = "unstated"
+source = "kde-more.md K823: keyboardAutoRepeatRate read offscreen, not the rate a KWin session sends its clients, so none is stated until the asset run reads it (the review of round 62, S2) (core round 63, the review of round 62, M1)"
 
 [[entry]]
 row = "KDE K829"
@@ -22932,76 +22932,40 @@ value = "#292c30"
 source = "kde.md D33, B16: [Colors:Header] BackgroundNormal, the tools area's and the title bar's (BreezeLight.colors, BreezeDark.colors at breeze v6.8.4) (core round 62)"
 
 [[entry]]
-row = "KDE K126"
+row = "KDE U25"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "breadcrumb.item(NONE).corners"
 value = 5.0
-source = "kde-more.md K126: the row kde-breeze's builder cites for this value (kde-more.md K126; traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
+source = "kde.md U25: Frame_FrameRadius 5, the flat button's corners K126 names (core round 63, the review of round 62, M1)"
 
 [[entry]]
-row = "KDE K126"
+row = "KDE U25"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "breadcrumb.item(NONE).corners"
 value = 5.0
-source = "kde-more.md K126: the row kde-breeze's builder cites for this value (kde-more.md K126; traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
+source = "kde.md U25: Frame_FrameRadius 5, the flat button's corners K126 names (core round 63, the review of round 62, M1)"
 
 [[entry]]
-row = "KDE K139"
-release = "0.8.3"
-preset = "kde-breeze"
-scheme = "light"
-at = "button.body(NONE).focus.corners"
-value = 5.0
-source = "kde-more.md K139: the row kde-breeze's builder cites for this value (kde-more.md K139 (part_focus offset and radius); traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
-
-[[entry]]
-row = "KDE K139"
-release = "0.8.3"
-preset = "kde-breeze"
-scheme = "dark"
-at = "button.body(NONE).focus.corners"
-value = 5.0
-source = "kde-more.md K139: the row kde-breeze's builder cites for this value (kde-more.md K139 (part_focus offset and radius); traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
-
-[[entry]]
-row = "KDE K139"
-release = "0.8.3"
-preset = "kde-breeze"
-scheme = "light"
-at = "button.body(NONE).focus.inner_stroke"
-value = "none"
-source = "kde-more.md K139: the row kde-breeze's builder cites for this value (kde-more.md K139 (one band); traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
-
-[[entry]]
-row = "KDE K139"
-release = "0.8.3"
-preset = "kde-breeze"
-scheme = "dark"
-at = "button.body(NONE).focus.inner_stroke"
-value = "none"
-source = "kde-more.md K139: the row kde-breeze's builder cites for this value (kde-more.md K139 (one band); traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
-
-[[entry]]
-row = "KDE K139"
+row = "KDE K825"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "button.body(NONE).focus.offset"
 value = 0.0
-source = "kde-more.md K139: the row kde-breeze's builder cites for this value (kde-more.md K139 (part_focus offset and radius); traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
+source = "kde-more.md K825 (probe Q37, a QPushButton focused by setFocus: the 2 px ring outside the button's line, which stays as it is) (core round 63, the review of round 62, M1)"
 
 [[entry]]
-row = "KDE K139"
+row = "KDE K825"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "button.body(NONE).focus.offset"
 value = 0.0
-source = "kde-more.md K139: the row kde-breeze's builder cites for this value (kde-more.md K139 (part_focus offset and radius); traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
+source = "kde-more.md K825 (probe Q37, a QPushButton focused by setFocus: the 2 px ring outside the button's line, which stays as it is) (core round 63, the review of round 62, M1)"
 
 [[entry]]
 row = "KDE D29"
@@ -23022,40 +22986,40 @@ value = 5.999
 source = "kde.md D29: the row kde-breeze's builder cites for this value (kde.md D29, U34; platform-facts \u00a72.3; traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
 
 [[entry]]
-row = "KDE U34"
+row = "KDE D29"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "button.body(NONE).padding.left"
 value = 5.999
-source = "kde.md U34: the row kde-breeze's builder cites for this value (kde.md U34; platform-facts \u00a72.3; traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
+source = "kde.md D29: 6 less the 1.001 pen, 5.999; its last cell: the horizontal 6 is right by the same sum (core round 63, the review of round 62, M1)"
 
 [[entry]]
-row = "KDE U34"
+row = "KDE D29"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "button.body(NONE).padding.left"
 value = 5.999
-source = "kde.md U34: the row kde-breeze's builder cites for this value (kde.md U34; platform-facts \u00a72.3; traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
+source = "kde.md D29: 6 less the 1.001 pen, 5.999; its last cell: the horizontal 6 is right by the same sum (core round 63, the review of round 62, M1)"
 
 [[entry]]
-row = "KDE U34"
+row = "KDE D29"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "button.body(NONE).padding.right"
 value = 5.999
-source = "kde.md U34: the row kde-breeze's builder cites for this value (kde.md U34; platform-facts \u00a72.3; traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
+source = "kde.md D29: 6 less the 1.001 pen, 5.999; its last cell: the horizontal 6 is right by the same sum (core round 63, the review of round 62, M1)"
 
 [[entry]]
-row = "KDE U34"
+row = "KDE D29"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "button.body(NONE).padding.right"
 value = 5.999
-source = "kde.md U34: the row kde-breeze's builder cites for this value (kde.md U34; platform-facts \u00a72.3; traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
+source = "kde.md D29: 6 less the 1.001 pen, 5.999; its last cell: the horizontal 6 is right by the same sum (core round 63, the review of round 62, M1)"
 
 [[entry]]
 row = "KDE D29"
@@ -23202,60 +23166,6 @@ value = "#fcfcfc"
 source = "kde.md U11: the row kde-breeze's builder cites for this value (kde.md U11; platform-facts \u00a72.15 `list.item_font.color`; traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
 
 [[entry]]
-row = "KDE K139"
-release = "0.8.3"
-preset = "kde-breeze"
-scheme = "light"
-at = "combo_box.field(NONE).focus.corners"
-value = 5.0
-source = "kde-more.md K139: the row kde-breeze's builder cites for this value (kde-more.md K139 (part_focus offset and radius); traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
-
-[[entry]]
-row = "KDE K139"
-release = "0.8.3"
-preset = "kde-breeze"
-scheme = "dark"
-at = "combo_box.field(NONE).focus.corners"
-value = 5.0
-source = "kde-more.md K139: the row kde-breeze's builder cites for this value (kde-more.md K139 (part_focus offset and radius); traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
-
-[[entry]]
-row = "KDE K139"
-release = "0.8.3"
-preset = "kde-breeze"
-scheme = "light"
-at = "combo_box.field(NONE).focus.inner_stroke"
-value = "none"
-source = "kde-more.md K139: the row kde-breeze's builder cites for this value (kde-more.md K139 (one band); traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
-
-[[entry]]
-row = "KDE K139"
-release = "0.8.3"
-preset = "kde-breeze"
-scheme = "dark"
-at = "combo_box.field(NONE).focus.inner_stroke"
-value = "none"
-source = "kde-more.md K139: the row kde-breeze's builder cites for this value (kde-more.md K139 (one band); traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
-
-[[entry]]
-row = "KDE K139"
-release = "0.8.3"
-preset = "kde-breeze"
-scheme = "light"
-at = "combo_box.field(NONE).focus.offset"
-value = 0.0
-source = "kde-more.md K139: the row kde-breeze's builder cites for this value (kde-more.md K139 (part_focus offset and radius); traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
-
-[[entry]]
-row = "KDE K139"
-release = "0.8.3"
-preset = "kde-breeze"
-scheme = "dark"
-at = "combo_box.field(NONE).focus.offset"
-value = 0.0
-source = "kde-more.md K139: the row kde-breeze's builder cites for this value (kde-more.md K139 (part_focus offset and radius); traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
-
-[[entry]]
 row = "KDE K215"
 release = "0.8.3"
 preset = "kde-breeze"
@@ -23280,7 +23190,7 @@ preset = "kde-breeze"
 scheme = "light"
 at = "combo_box.list(NONE).margin.bottom"
 value = 0.0
-source = "kde-more.md K132: the row kde-breeze's builder cites for this value (kde-more.md K132; traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
+source = "kde-more.md K132 and its continuation row (K132-cont): opened above the box, the popup's bottom 1 below the box's top, the frame's upper edge, at 0.75 and 2 (core round 63, the review of round 62, M1)"
 
 [[entry]]
 row = "KDE K132"
@@ -23289,7 +23199,7 @@ preset = "kde-breeze"
 scheme = "dark"
 at = "combo_box.list(NONE).margin.bottom"
 value = 0.0
-source = "kde-more.md K132: the row kde-breeze's builder cites for this value (kde-more.md K132; traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
+source = "kde-more.md K132 and its continuation row (K132-cont): opened above the box, the popup's bottom 1 below the box's top, the frame's upper edge, at 0.75 and 2 (core round 63, the review of round 62, M1)"
 
 [[entry]]
 row = "KDE U88"
@@ -23353,24 +23263,6 @@ scheme = "light"
 at = "input.field(NONE).fill"
 value = "#ffffff"
 source = "kde.md U4: the row kde-breeze's builder cites for this value (kde.md U4 (view_background); traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
-
-[[entry]]
-row = "KDE K162"
-release = "0.8.3"
-preset = "kde-breeze"
-scheme = "light"
-at = "input.field(NONE).focus"
-value = "none"
-source = "kde-more.md K162: the row kde-breeze's builder cites for this value (kde-more.md K162; traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
-
-[[entry]]
-row = "KDE K162"
-release = "0.8.3"
-preset = "kde-breeze"
-scheme = "dark"
-at = "input.field(NONE).focus"
-value = "none"
-source = "kde-more.md K162: the row kde-breeze's builder cites for this value (kde-more.md K162; traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
 
 [[entry]]
 row = "KDE U45"
@@ -23679,40 +23571,40 @@ value = 10
 source = "kde-more.md K49: the row kde-breeze's builder cites for this value (kde-more.md K49, K50 (CONTROL_TRANSITION); traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
 
 [[entry]]
-row = "KDE K267"
+row = "KDE K51"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "list.item_focus(NONE).transition.delay_ms"
 value = 0
-source = "kde-more.md K267: the row kde-breeze's builder cites for this value (kde-more.md K267 (NO_TRANSITION, K51); traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
+source = "kde-more.md K51: list rows and the focus frame change at once, no animation (core round 63, the review of round 62, M1)"
 
 [[entry]]
-row = "KDE K267"
+row = "KDE K51"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "list.item_focus(NONE).transition.delay_ms"
 value = 0
-source = "kde-more.md K267: the row kde-breeze's builder cites for this value (kde-more.md K267 (NO_TRANSITION, K51); traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
+source = "kde-more.md K51: list rows and the focus frame change at once, no animation (core round 63, the review of round 62, M1)"
 
 [[entry]]
-row = "KDE K267"
+row = "KDE K51"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "list.item_focus(NONE).transition.duration_ms"
 value = 0
-source = "kde-more.md K267: the row kde-breeze's builder cites for this value (kde-more.md K267 (NO_TRANSITION, K51); traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
+source = "kde-more.md K51: list rows and the focus frame change at once, no animation (core round 63, the review of round 62, M1)"
 
 [[entry]]
-row = "KDE K267"
+row = "KDE K51"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "list.item_focus(NONE).transition.duration_ms"
 value = 0
-source = "kde-more.md K267: the row kde-breeze's builder cites for this value (kde-more.md K267 (NO_TRANSITION, K51); traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
+source = "kde-more.md K51: list rows and the focus frame change at once, no animation (core round 63, the review of round 62, M1)"
 
 [[entry]]
 row = "KDE U61"
@@ -23967,40 +23859,40 @@ value = "none"
 source = "kde-more.md K192: the row kde-breeze's builder cites for this value (kde-more.md K192, K746; traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
 
 [[entry]]
-row = "KDE K192"
+row = "KDE K746"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "rich_text.code.padding.left"
 value = 0.0
-source = "kde-more.md K192: the row kde-breeze's builder cites for this value (kde-more.md K192, K746; traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
+source = "kde-more.md K746: the code fragment's box from 41 to 72, its advance 31.25 and its first ink at 41, no room at its sides (core round 63, the review of round 62, M1)"
 
 [[entry]]
-row = "KDE K192"
+row = "KDE K746"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "rich_text.code.padding.left"
 value = 0.0
-source = "kde-more.md K192: the row kde-breeze's builder cites for this value (kde-more.md K192, K746; traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
+source = "kde-more.md K746: the code fragment's box from 41 to 72, its advance 31.25 and its first ink at 41, no room at its sides (core round 63, the review of round 62, M1)"
 
 [[entry]]
-row = "KDE K192"
+row = "KDE K746"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "rich_text.code.padding.right"
 value = 0.0
-source = "kde-more.md K192: the row kde-breeze's builder cites for this value (kde-more.md K192, K746; traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
+source = "kde-more.md K746: the code fragment's box from 41 to 72, its advance 31.25 and its first ink at 41, no room at its sides (core round 63, the review of round 62, M1)"
 
 [[entry]]
-row = "KDE K192"
+row = "KDE K746"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "rich_text.code.padding.right"
 value = 0.0
-source = "kde-more.md K192: the row kde-breeze's builder cites for this value (kde-more.md K192, K746; traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
+source = "kde-more.md K746: the code fragment's box from 41 to 72, its advance 31.25 and its first ink at 41, no room at its sides (core round 63, the review of round 62, M1)"
 
 [[entry]]
 row = "KDE K192"
@@ -24363,58 +24255,58 @@ value = "none"
 source = "kde-more.md K267: the row kde-breeze's builder cites for this value (kde-more.md K267, K278; traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
 
 [[entry]]
-row = "KDE K267"
+row = "KDE K51"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "sidebar.item_focus(NONE).transition.delay_ms"
 value = 0
-source = "kde-more.md K267: the row kde-breeze's builder cites for this value (kde-more.md K267 (NO_TRANSITION, K51); traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
+source = "kde-more.md K51: list rows and the focus frame change at once, no animation; KDE's side panels are item views (kde.md U21) (core round 63, the review of round 62, M1)"
 
 [[entry]]
-row = "KDE K267"
+row = "KDE K51"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "sidebar.item_focus(NONE).transition.delay_ms"
 value = 0
-source = "kde-more.md K267: the row kde-breeze's builder cites for this value (kde-more.md K267 (NO_TRANSITION, K51); traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
+source = "kde-more.md K51: list rows and the focus frame change at once, no animation; KDE's side panels are item views (kde.md U21) (core round 63, the review of round 62, M1)"
 
 [[entry]]
-row = "KDE K267"
+row = "KDE K51"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "sidebar.item_focus(NONE).transition.duration_ms"
 value = 0
-source = "kde-more.md K267: the row kde-breeze's builder cites for this value (kde-more.md K267 (NO_TRANSITION, K51); traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
+source = "kde-more.md K51: list rows and the focus frame change at once, no animation; KDE's side panels are item views (kde.md U21) (core round 63, the review of round 62, M1)"
 
 [[entry]]
-row = "KDE K267"
+row = "KDE K51"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "sidebar.item_focus(NONE).transition.duration_ms"
 value = 0
-source = "kde-more.md K267: the row kde-breeze's builder cites for this value (kde-more.md K267 (NO_TRANSITION, K51); traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
+source = "kde-more.md K51: list rows and the focus frame change at once, no animation; KDE's side panels are item views (kde.md U21) (core round 63, the review of round 62, M1)"
 
 [[entry]]
-row = "KDE D18"
+row = "KDE B1"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "slider.active_track(NONE).corners"
 value = 3.0
-source = "kde.md D18: the row kde-breeze's builder cites for this value (kde.md D18, B1, B3 (GROOVE_RADIUS); traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
+source = "kde.md B1: the slider's groove a pill, radius 3 (core round 63, the review of round 62, M1)"
 
 [[entry]]
-row = "KDE D18"
+row = "KDE B1"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "slider.active_track(NONE).corners"
 value = 3.0
-source = "kde.md D18: the row kde-breeze's builder cites for this value (kde.md D18, B1, B3 (GROOVE_RADIUS); traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
+source = "kde.md B1: the slider's groove a pill, radius 3 (core round 63, the review of round 62, M1)"
 
 [[entry]]
 row = "KDE K139"
@@ -24696,24 +24588,6 @@ value = "#ffffff"
 source = "kde.md U4: the row kde-breeze's builder cites for this value (kde.md U4 (view_background); traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
 
 [[entry]]
-row = "KDE K162"
-release = "0.8.3"
-preset = "kde-breeze"
-scheme = "light"
-at = "text_area.field(NONE).focus"
-value = "none"
-source = "kde-more.md K162: the row kde-breeze's builder cites for this value (kde-more.md K162; traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
-
-[[entry]]
-row = "KDE K162"
-release = "0.8.3"
-preset = "kde-breeze"
-scheme = "dark"
-at = "text_area.field(NONE).focus"
-value = "none"
-source = "kde-more.md K162: the row kde-breeze's builder cites for this value (kde-more.md K162; traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
-
-[[entry]]
 row = "KDE U46"
 release = "0.8.3"
 preset = "kde-breeze"
@@ -24984,19 +24858,217 @@ value = "while_alt_held"
 source = "kde-more.md K593: the row kde-breeze's builder cites for this value (kde-more.md K593; traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
 
 [[entry]]
-row = "KDE D33"
+row = "KDE K809"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
-at = "window.title_bar_maximized.fill"
-value = "#dee0e2"
-source = "kde.md D33: the row kde-breeze's builder cites for this value (kde.md D33 (the title bar's fill); traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
+at = "menu_bar.bar(NONE).padding.right"
+value = 0.0
+source = "kde-more.md K809 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: the first title at the bar's x 0, y 0, the bar as high as its titles) (core round 63, the review of round 62, minor 5)"
 
 [[entry]]
-row = "KDE D33"
+row = "KDE K809"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
-at = "window.title_bar_maximized.fill"
-value = "#292c30"
-source = "kde.md D33: the row kde-breeze's builder cites for this value (kde.md D33 (the title bar's fill); traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
+at = "menu_bar.bar(NONE).padding.right"
+value = 0.0
+source = "kde-more.md K809 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: the first title at the bar's x 0, y 0, the bar as high as its titles) (core round 63, the review of round 62, minor 5)"
+
+[[entry]]
+row = "KDE K809"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "menu_bar.bar(NONE).padding.bottom"
+value = 0.0
+source = "kde-more.md K809 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: the first title at the bar's x 0, y 0, the bar as high as its titles) (core round 63, the review of round 62, minor 5)"
+
+[[entry]]
+row = "KDE K809"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "menu_bar.bar(NONE).padding.bottom"
+value = 0.0
+source = "kde-more.md K809 (probe Q37, Breeze 6.8.4 on Qt 6.12.1, light and dark: the first title at the bar's x 0, y 0, the bar as high as its titles) (core round 63, the review of round 62, minor 5)"
+
+[[entry]]
+row = "KDE K859"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "calendar.popup.fill"
+value = "#f4f5f5"
+source = "kde-more.md K859 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: a `KDateComboBox`'s popup is a `QMenu`, drawn as Breeze's menu panel, fill and line) (core round 63)"
+
+[[entry]]
+row = "KDE K859"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "calendar.popup.fill"
+value = "#1c1f22"
+source = "kde-more.md K859 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: a `KDateComboBox`'s popup is a `QMenu`, drawn as Breeze's menu panel, fill and line) (core round 63)"
+
+[[entry]]
+row = "KDE K859"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "calendar.popup.stroke.color"
+value = "#c6c8c9"
+source = "kde-more.md K859 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: a `KDateComboBox`'s popup is a `QMenu`, drawn as Breeze's menu panel, fill and line) (core round 63)"
+
+[[entry]]
+row = "KDE K859"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "calendar.popup.stroke.color"
+value = "#4c4e51"
+source = "kde-more.md K859 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: a `KDateComboBox`'s popup is a `QMenu`, drawn as Breeze's menu panel, fill and line) (core round 63)"
+
+[[entry]]
+row = "KDE K863"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "typography.body.style"
+value = "normal"
+source = "kde-more.md K863 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: `QApplication.font()` `StyleNormal`, with and without the font keys) (core round 63)"
+
+[[entry]]
+row = "KDE K863"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "typography.body.style"
+value = "normal"
+source = "kde-more.md K863 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: `QApplication.font()` `StyleNormal`, with and without the font keys) (core round 63)"
+
+[[entry]]
+row = "KDE K864"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "typography.monospace.style"
+value = "normal"
+source = "kde-more.md K864 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: `systemFont(FixedFont)` Hack 10 `StyleNormal`) (core round 63)"
+
+[[entry]]
+row = "KDE K864"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "typography.monospace.style"
+value = "normal"
+source = "kde-more.md K864 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: `systemFont(FixedFont)` Hack 10 `StyleNormal`) (core round 63)"
+
+[[entry]]
+row = "KDE K865"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "colors.header.foreground"
+value = "#232629"
+source = "kde-more.md K865 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: Kirigami's `Theme.colorSet: Header`, text and disabled text) (core round 63)"
+
+[[entry]]
+row = "KDE K865"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "colors.header.foreground"
+value = "#fcfcfc"
+source = "kde-more.md K865 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: Kirigami's `Theme.colorSet: Header`, text and disabled text) (core round 63)"
+
+[[entry]]
+row = "KDE K865"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "colors.header.foreground_muted"
+value = "#707d8a"
+source = "kde-more.md K865 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: Kirigami's `Theme.colorSet: Header`, text and disabled text) (core round 63)"
+
+[[entry]]
+row = "KDE K865"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "colors.header.foreground_muted"
+value = "#a1a9b1"
+source = "kde-more.md K865 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: Kirigami's `Theme.colorSet: Header`, text and disabled text) (core round 63)"
+
+[[entry]]
+row = "KDE K866"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "separator.inset"
+value = 0.0
+source = "kde-more.md K866 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: a `QFrame` HLine's line over the whole width, 1 logical px of ground above and below it) (core round 63)"
+
+[[entry]]
+row = "KDE K866"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "separator.inset"
+value = 0.0
+source = "kde-more.md K866 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: a `QFrame` HLine's line over the whole width, 1 logical px of ground above and below it) (core round 63)"
+
+[[entry]]
+row = "KDE K866"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "separator.margin"
+value = 1.0
+source = "kde-more.md K866 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: a `QFrame` HLine's line over the whole width, 1 logical px of ground above and below it) (core round 63)"
+
+[[entry]]
+row = "KDE K866"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "separator.margin"
+value = 1.0
+source = "kde-more.md K866 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: a `QFrame` HLine's line over the whole width, 1 logical px of ground above and below it) (core round 63)"
+
+[[entry]]
+row = "KDE K867"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "switch.show_state_glyphs"
+value = false
+source = "kde-more.md K867 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: qqc2-desktop-style's `Switch`, the track, its fill and the handle alone) (core round 63)"
+
+[[entry]]
+row = "KDE K867"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "switch.show_state_glyphs"
+value = false
+source = "kde-more.md K867 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: qqc2-desktop-style's `Switch`, the track, its fill and the handle alone) (core round 63)"
+
+[[entry]]
+row = "KDE K868"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "tab.active_outward_corner_radius"
+value = "unstated"
+source = "kde-more.md K868 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: the selected tab's side lines straight down to the bar's bottom row, no outward curve; the field's `None`) (core round 63)"
+
+[[entry]]
+row = "KDE K868"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "tab.active_outward_corner_radius"
+value = "unstated"
+source = "kde-more.md K868 (probe Q38, Breeze 6.8.4 on Qt 6.12.1, light and dark: the selected tab's side lines straight down to the bar's bottom row, no outward curve; the field's `None`) (core round 63)"

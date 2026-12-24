@@ -5347,7 +5347,7 @@ fn right_to_left_is_left_to_right_mirrored() {
         }
         assert_ne!(rtl.tab, ltr.tab, "{scheme:?}");
         let mut rest = ltr.clone();
-        rest.tab = rtl.tab.clone();
+        rest.tab.bar = rtl.tab.bar.clone();
         rest.expander = rtl.expander.clone();
         rest.context = rtl.context.clone();
         rest.checkbox = rtl.checkbox.clone();
@@ -13358,7 +13358,9 @@ fn the_caret_beyond_its_blink_is_qt_s() {
 /// selected plain row, a list, a hovered, pressed, disabled or dragged row, one showing the
 /// keyboard focus or a drop target, a scale no probe read, and colours no probe read; a cover a
 /// connector computes from a row's place matches the entry it means. Probe Q35 (K766) read the
-/// same at 0.95, 0.85, 0.65, 0.55, 1.1, 1.2, 1.75 and 2.25 (KQ-35.1's tables).
+/// same at 0.95, 0.85, 0.65, 0.55, 1.1, 1.2, 1.75 and 2.25 (KQ-35.1's tables), probe Q38 (K849
+/// to K851) at 0.45, 0.4, 0.35, 0.3, 0.25, 1.3, 1.4, 1.6, 1.8 and 2.5 (KQ-38.1's and KQ-38.2's
+/// tables).
 #[test]
 fn a_selected_alternate_row_s_edge_reads_q32_s_tints() -> TestResult {
     use crate::RowEdge::{self, Bottom, Top};
@@ -13370,7 +13372,7 @@ fn a_selected_alternate_row_s_edge_reads_q32_s_tints() -> TestResult {
     let selected = WidgetState::SELECTED;
     let unfocused = WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW;
     // KQ-32.1's tables: light focused, light not focused, dark focused, dark not focused
-    let measured: [(f32, RowEdge, f32, [u32; 4]); 113] = [
+    let measured: [(f32, RowEdge, f32, [u32; 4]); 172] = [
         (0.9, Top, 0.6, [0x46b1e9, 0xc4e1f5, 0x3ca7df, 0x1b3f53]),
         (0.9, Top, 0.7, [0x48b2ea, 0xc5e1f5, 0x3ba6dd, 0x1b3f52]),
         (0.9, Top, 0.8, [0x49b3e9, 0xc5e2f5, 0x3ba5dc, 0x1c3f52]),
@@ -13485,12 +13487,74 @@ fn a_selected_alternate_row_s_edge_reads_q32_s_tints() -> TestResult {
         (1.1, Bottom, 0.9, [0x43b0ea, 0xc4e1f5, 0x3caae3, 0x1b4053]),
         (1.2, Top, 0.8, [0x43b0e9, 0xc3e1f5, 0x3ca9e2, 0x1c4053]),
         (1.2, Bottom, 0.8, [0x43b0e9, 0xc3e1f5, 0x3ca9e2, 0x1b4053]),
+        // KQ-38.1's and KQ-38.2's tables (K849, K850), the same order
+        (0.45, Top, 0.55, [0x58b9ec, 0xcae3f6, 0x399acd, 0x1b3c4e]),
+        (0.45, Top, 0.6, [0x58b9eb, 0xcae3f5, 0x389acc, 0x1b3c4e]),
+        (0.45, Top, 0.65, [0x57b8eb, 0xcae3f5, 0x389acd, 0x1b3c4d]),
+        (0.45, Top, 0.7, [0x56b8eb, 0xc9e3f5, 0x399bce, 0x1b3c4e]),
+        (0.45, Top, 0.75, [0x55b7eb, 0xc8e3f6, 0x399cd1, 0x1b3d4f]),
+        (0.45, Top, 0.8, [0x52b6ea, 0xc7e2f5, 0x3a9ed3, 0x1b3d4f]),
+        (0.45, Top, 0.85, [0x4eb5ea, 0xc7e2f6, 0x3aa1d7, 0x1b3f50]),
+        (0.45, Top, 0.9, [0x49b2ea, 0xc6e2f5, 0x3ba4dc, 0x1b3e52]),
+        (0.45, Top, 0.95, [0x44b0ea, 0xc3e0f6, 0x3ca8e2, 0x1b4054]),
+        (0.45, Bottom, 0.5, [0x56b8ea, 0xc9e3f5, 0x389acd, 0x1b3c4e]),
+        (0.45, Bottom, 0.55, [0x57b9ec, 0xcae4f6, 0x389acd, 0x1c3d4e]),
+        (0.45, Bottom, 0.6, [0x58b8eb, 0xc9e3f5, 0x3999cc, 0x1b3c4e]),
+        (0.45, Bottom, 0.65, [0x56b9eb, 0xcae3f5, 0x389ace, 0x1b3c4e]),
+        (0.45, Bottom, 0.7, [0x56b8eb, 0xc9e3f5, 0x399bce, 0x1b3c4e]),
+        (0.45, Bottom, 0.75, [0x54b7eb, 0xc9e3f6, 0x399cd1, 0x1b3d4f]),
+        (0.45, Bottom, 0.8, [0x52b7ea, 0xc8e2f5, 0x399fd2, 0x1b3d50]),
+        (0.45, Bottom, 0.85, [0x4eb4ea, 0xc7e2f6, 0x3aa0d7, 0x1b3e50]),
+        (0.45, Bottom, 0.9, [0x4ab2ea, 0xc5e2f5, 0x3ba4dc, 0x1b3f51]),
+        (0.45, Bottom, 0.95, [0x43b1e9, 0xc4e1f5, 0x3ca9e1, 0x1b4053]),
+        (0.4, Top, 0.6, [0x5bb9eb, 0xc9e3f5, 0x3898ca, 0x1b3c4d]),
+        (0.4, Top, 0.8, [0x53b7ea, 0xc8e2f5, 0x3a9ed2, 0x1b3e4f]),
+        (0.4, Bottom, 0.6, [0x59baeb, 0xcae4f5, 0x3898ca, 0x1b3b4e]),
+        (0.4, Bottom, 0.8, [0x53b6eb, 0xc8e3f5, 0x399dd1, 0x1b3d50]),
+        (0.35, Top, 0.55, [0x5cbbec, 0xcbe4f6, 0x3897c8, 0x1c3b4d]),
+        (0.35, Top, 0.6, [0x5cbaeb, 0xcae3f5, 0x3897c8, 0x1b3b4c]),
+        (0.35, Top, 0.65, [0x5bbaec, 0xcae4f6, 0x3797ca, 0x1b3b4d]),
+        (0.35, Top, 0.7, [0x5ab9eb, 0xcae2f5, 0x3898cb, 0x1b3c4d]),
+        (0.35, Top, 0.8, [0x54b8eb, 0xc8e3f5, 0x3a9dd1, 0x1b3e4f]),
+        (0.35, Top, 0.85, [0x50b5ea, 0xc7e2f6, 0x3a9fd5, 0x1b3e50]),
+        (0.35, Top, 0.9, [0x4ab2ea, 0xc6e2f5, 0x3aa3db, 0x1b3e51]),
+        (0.35, Top, 0.95, [0x44b1ea, 0xc4e1f6, 0x3ca9e1, 0x1b4053]),
+        (0.35, Bottom, 0.55, [0x5cbaec, 0xcbe4f6, 0x3896c8, 0x1c3b4d]),
+        (0.35, Bottom, 0.6, [0x5bbbeb, 0xcbe4f5, 0x3797c8, 0x1b3b4d]),
+        (0.35, Bottom, 0.65, [0x5abaeb, 0xcbe4f6, 0x3798c9, 0x1b3b4c]),
+        (0.35, Bottom, 0.7, [0x59b8eb, 0xcae3f5, 0x3898cb, 0x1b3c4d]),
+        (0.35, Bottom, 0.8, [0x55b7eb, 0xc8e3f5, 0x399cd0, 0x1b3d4f]),
+        (0.35, Bottom, 0.85, [0x50b5ea, 0xc7e2f6, 0x3aa0d5, 0x1b3e4f]),
+        (0.35, Bottom, 0.9, [0x4bb3e9, 0xc6e2f5, 0x3ba4da, 0x1b3f51]),
+        (0.35, Bottom, 0.95, [0x45b0ea, 0xc3e1f6, 0x3ca8e1, 0x1b4053]),
+        (0.3, Top, 0.6, [0x5ebbeb, 0xcbe4f5, 0x3795c5, 0x1b3b4c]),
+        (0.3, Top, 0.7, [0x5abaeb, 0xcbe3f5, 0x3797c9, 0x1b3b4d]),
+        (0.3, Top, 0.8, [0x54b7eb, 0xc9e4f5, 0x399bd0, 0x1c3d4e]),
+        (0.3, Top, 0.9, [0x4bb3ea, 0xc6e2f5, 0x3ba4da, 0x1b3e51]),
+        (0.3, Bottom, 0.5, [0x5ebbec, 0xcbe4f5, 0x3794c6, 0x1b3b4c]),
+        (0.3, Bottom, 0.6, [0x5dbbeb, 0xcce5f5, 0x3795c6, 0x1b3b4d]),
+        (0.3, Bottom, 0.7, [0x5bbaec, 0xcae3f5, 0x3898c9, 0x1b3c4c]),
+        (0.3, Bottom, 0.8, [0x56b7ea, 0xc8e4f5, 0x399cce, 0x1b3e4f]),
+        (0.3, Bottom, 0.9, [0x4bb3ea, 0xc6e1f5, 0x3ba3da, 0x1b3f51]),
+        (0.25, Top, 0.75, [0x59b9ec, 0xcbe3f6, 0x3898cb, 0x1b3c4e]),
+        (0.25, Bottom, 0.5, [0x60bcec, 0xcce4f5, 0x3793c4, 0x1b3a4b]),
+        (0.25, Bottom, 0.75, [0x59b9eb, 0xcae3f6, 0x3898cb, 0x1b3c4e]),
+        (1.3, Top, 0.7, [0x3eaee9, 0xc3e0f5, 0x3cace7, 0x1b4154]),
+        (1.3, Top, 0.8, [0x42afe9, 0xc3e1f5, 0x3daae4, 0x1b4054]),
+        (1.3, Top, 0.9, [0x41afe9, 0xc3e1f5, 0x3cabe4, 0x1b4054]),
+        (1.3, Bottom, 0.7, [0x3eaee9, 0xc3e0f5, 0x3cace7, 0x1b4154]),
+        (1.3, Bottom, 0.8, [0x42afe9, 0xc3e1f5, 0x3daae4, 0x1b4054]),
+        (1.3, Bottom, 0.9, [0x41afe9, 0xc3e1f5, 0x3cabe4, 0x1b4054]),
+        (1.4, Top, 0.8, [0x3fafe9, 0xc2e1f5, 0x3cace6, 0x1c4054]),
+        (1.4, Bottom, 0.8, [0x3fafe9, 0xc2e1f5, 0x3cace6, 0x1b4054]),
     ];
     // neighbour's below 1/2 and at a top edge's 1/2, either row at 0.7's and 0.95's 1/2, the
     // plain fill at 1.25's and 1.5's 1/2; covers no scale's rows give at 0.9; 0.95's cover 0.75
     // (two colours, K766); the plain fill at 1.2's cover 0.6 and at every cover of 1.75 and 2.25
-    // (K766); scales no probe read
-    let unstated: [(f32, RowEdge, f32); 21] = [
+    // (K766); 0.35's cover 0.75 (two colours) and 1/2 (either row), 0.3's top 1/2 (a blend in 2 of
+    // 11), the plain fill at 1.3's cover 0.6 and 1/2, 1.4's cover 0.6, every cover of 1.6 and 1.8
+    // and 2.5's 1/2 (K849 to K851); scales no probe read
+    let unstated: [(f32, RowEdge, f32); 31] = [
         (0.9, Bottom, 0.4),
         (0.9, Top, 0.4),
         (0.9, Top, 0.5),
@@ -13511,7 +13575,17 @@ fn a_selected_alternate_row_s_edge_reads_q32_s_tints() -> TestResult {
         (0.85, Top, 0.5),
         (0.5, Bottom, 0.5),
         (2.0, Top, 0.75),
-        (0.45, Bottom, 0.75),
+        (0.35, Top, 0.75),
+        (0.35, Bottom, 0.75),
+        (0.35, Bottom, 0.5),
+        (0.3, Top, 0.5),
+        (1.3, Top, 0.6),
+        (1.3, Bottom, 0.5),
+        (1.4, Bottom, 0.6),
+        (1.6, Top, 0.8),
+        (1.8, Bottom, 0.6),
+        (2.5, Bottom, 0.5),
+        (0.2, Bottom, 0.75),
     ];
     for (index, theme) in both_schemes().iter().enumerate() {
         let list = &theme.list;
@@ -15826,6 +15900,44 @@ fn probe_q37_s_chrome_is_stated() {
             hex(rest)
         );
         assert_eq!(theme.colors.header.background, Some(hex(header)));
+        // K171: hovered and open #ffffff / #fcfcfc; K222: disabled the Header set's Disabled
+        // WindowText, #95979a / #6d6f72
+        let scheme = theme.context.scheme;
+        let (lit, disabled) = if scheme == Scheme::Dark {
+            (0xfcfcfc, 0x6d6f72)
+        } else {
+            (0xffffff, 0x95979a)
+        };
+        for state in [WidgetState::HOVER, WidgetState::OPEN] {
+            assert_eq!(
+                theme.menu_bar.item_label(state).color,
+                hex(lit),
+                "{state:?}"
+            );
+        }
+        assert_eq!(
+            theme.menu_bar.item_label(WidgetState::DISABLED).color,
+            hex(disabled)
+        );
+        // K813: the framed bar's line 1 px in the frame's colour, K249's #c6c8c9 / #4c4e51
+        let line = if scheme == Scheme::Dark {
+            0x4c4e51
+        } else {
+            0xc6c8c9
+        };
+        assert_eq!(
+            theme.tab.bar(WidgetState::NONE).stroke,
+            Stroke::sides(
+                StrokeSide::default(),
+                StrokeSide::default(),
+                StrokeSide {
+                    width: 1.0,
+                    paint: Paint::Solid(hex(line)),
+                },
+                StrokeSide::default(),
+                StrokeAlign::Inside,
+            )
+        );
         assert_eq!(theme.menu.shortcut_gap, Some(4.0));
         assert_eq!(theme.status_bar.item_gap, Some(6.0));
         assert_eq!(
@@ -15840,16 +15952,32 @@ fn probe_q37_s_chrome_is_stated() {
             Some(1.0)
         );
         let arrow = theme.list.sort_arrow(WidgetState::NONE);
-        assert_eq!((arrow.size, arrow.stroke_width), (10.0, Some(1.0)));
+        // K42's pen of every Breeze arrow, K817's fit not telling 1 from 1.001
+        assert_eq!((arrow.size, arrow.stroke_width), (10.0, Some(1.001)));
         assert_eq!(
             theme.combo_box.placeholder(WidgetState::NONE).color,
             hex(placeholder)
         );
+        // K820: a disabled box's placeholder not read, so no colour is stated for it
+        for state in [
+            WidgetState::DISABLED,
+            WidgetState::DISABLED | WidgetState::HOVER,
+        ] {
+            assert!(
+                !theme
+                    .combo_box
+                    .placeholder(state)
+                    .stated
+                    .contains(crate::style::TextStated::COLOR),
+                "{state:?}"
+            );
+        }
         assert_eq!(theme.dialog.title_close_gap, Some(4.0));
         assert_eq!(theme.dialog.button_row_stacks, Some(false));
         assert_eq!(theme.segmented_control.wraps, Some(false));
         assert_eq!(theme.switch.thumb_inset, Some(0.0));
-        assert_eq!(theme.timings.key_repeat_interval_ms, Some(33));
+        // K823: the offscreen rate is Qt's own, not the session's (the review of round 62, S2)
+        assert_eq!(theme.timings.key_repeat_interval_ms, None);
     }
     let rtl = Theme::preset(Preset::KdeBreeze)
         .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
@@ -15857,4 +15985,84 @@ fn probe_q37_s_chrome_is_stated() {
         rtl.tab.bar(WidgetState::NONE).padding,
         Edges::new(0.0, 1.0, 0.0, 0.0)
     );
+}
+
+/// Probe Q38 (kde-more.md K859 to K868): the date field's popup is a menu's panel (K859), the
+/// combo box's popup rows are not a list view's (K861, K862), the fonts' style is normal (K863,
+/// K864), the Header set's text colours (K865), a separator's room (K866), a switch without glyphs
+/// (K867) and a selected tab that does not curve out (K868).
+#[test]
+fn probe_q38_s_chrome_is_stated() -> TestResult {
+    for (theme, [popup, line, row, text, muted]) in both_schemes().into_iter().zip([
+        [0xf4f5f5, 0xc6c8c9, 0xbcdff1, 0x232629, 0x707d8a],
+        [0x1c1f22, 0x4c4e51, 0x264a5e, 0xfcfcfc, 0xa1a9b1],
+    ]) {
+        let scheme = theme.context.scheme;
+        let date = &theme.calendar.popup;
+        let menu = theme.menu.panel(WidgetState::NONE);
+        assert_eq!(solid(&date.fill), Some(hex(popup)), "{scheme:?}");
+        assert_eq!(
+            date.stroke,
+            Stroke::Uniform {
+                width: 1.0,
+                color: hex(line),
+                align: StrokeAlign::Center,
+            },
+            "{scheme:?}"
+        );
+        assert_eq!(
+            (
+                &date.fill,
+                &date.stroke,
+                date.corners,
+                date.padding,
+                date.stroke_inset
+            ),
+            (
+                &menu.fill,
+                &menu.stroke,
+                menu.corners,
+                menu.padding,
+                menu.stroke_inset
+            ),
+            "{scheme:?}"
+        );
+        assert_eq!(date.padding, Edges::all(3.0), "{scheme:?}");
+        // K862: the row's fill over the popup's, within a step of the grab's
+        let item = theme.combo_box.item(WidgetState::HOVER);
+        let fill = solid(&item.fill).ok_or("no row fill")?;
+        let ground = hex(popup);
+        let over = |top: f32, under: f32| (fill.a * top + (1.0 - fill.a) * under) * 255.0;
+        let laid = [
+            over(fill.r, ground.r),
+            over(fill.g, ground.g),
+            over(fill.b, ground.b),
+        ];
+        let grabbed = hex(row);
+        for (laid, grabbed) in laid.into_iter().zip([grabbed.r, grabbed.g, grabbed.b]) {
+            assert!((laid - grabbed * 255.0).abs() <= 1.0, "{scheme:?} {laid}");
+        }
+        assert_eq!(item.margin, Edges::ZERO, "{scheme:?}");
+        assert_eq!(theme.typography.body.style, FontStyle::Normal, "{scheme:?}");
+        assert_eq!(
+            theme.typography.monospace.style,
+            FontStyle::Normal,
+            "{scheme:?}"
+        );
+        assert_eq!(
+            theme.colors.header.foreground,
+            Some(hex(text)),
+            "{scheme:?}"
+        );
+        assert_eq!(
+            theme.colors.header.foreground_muted,
+            Some(hex(muted)),
+            "{scheme:?}"
+        );
+        assert_eq!(theme.separator.inset, Some(0.0), "{scheme:?}");
+        assert_eq!(theme.separator.margin, Some(1.0), "{scheme:?}");
+        assert_eq!(theme.switch.show_state_glyphs, Some(false), "{scheme:?}");
+        assert_eq!(theme.tab.active_outward_corner_radius, None, "{scheme:?}");
+    }
+    Ok(())
 }
