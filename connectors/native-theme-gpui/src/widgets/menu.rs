@@ -8,7 +8,6 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
-use gpui::Anchor;
 use gpui::{
     Action, AnyElement, App, AppContext as _, Bounds, ClickEvent, Context, DismissEvent, Element,
     ElementId, Entity, EventEmitter, FocusHandle, Focusable, GlobalElementId, Hsla,
@@ -409,9 +408,10 @@ impl MenuBuilder {
 }
 
 /// `menu` opened at `at`, a press's place or an element's corner: its top
-/// start corner there, its top right corner right to left, as
-/// `QMenu::popup` moves the menu left by its width under a right-to-left
-/// layout (qmenu.cpp). A menu with a row to cover what it opened over
+/// start corner there, its top right corner right to left, as KDE's Qt
+/// opens a context menu by its width left of the pointer under a
+/// right-to-left layout (kde-more.md K701, measured). A menu with a row to
+/// cover what it opened over
 /// ([`MenuBuilder::opened_at`]) has that row's corner there.
 pub(super) fn popup_at(menu: Entity<Menu>, at: Point<Pixels>, cx: &App) -> AnyElement {
     if menu.read(cx).over.is_none() {
@@ -421,14 +421,17 @@ pub(super) fn popup_at(menu: Entity<Menu>, at: Point<Pixels>, cx: &App) -> AnyEl
     layer(div().child(blocker).child(CoveredBy::new(menu, at)))
 }
 
-/// Where [`popup_at`] places a menu.
-fn at_point(at: Point<Pixels>, cx: &App) -> Positioner {
-    let anchor = if LayoutDirection::global(cx).is_rtl() {
-        Anchor::TopRight
-    } else {
-        Anchor::TopLeft
-    };
-    Positioner::corner(anchor, at)
+/// Where [`popup_at`] places a menu: below `at`, its start edge there (its
+/// right edge right to left, K701), above it where it does not fit below
+/// (K703), slid back into the window where it passes the edge on its end
+/// side (left to right at the right edge, K702). Right to left at the left
+/// edge KDE's flips it to the pointer's right (K702); gpui-base's
+/// `Positioner` slides it there (limits.md).
+fn at_point(at: Point<Pixels>, _: &App) -> Positioner {
+    Positioner::side(Bounds::new(at, gpui::size(px(0.), px(0.))))
+        .placement(Placement::Bottom)
+        .align(Align::Start)
+        .offset(px(0.))
 }
 
 /// The vanishing menus of `leaving`, each where [`popup_at`] placed it.
@@ -641,7 +644,14 @@ impl Element for CoveredBy {
         let at = Point::new(self.at.x, px(f32::from(self.at.y) - up));
         let placed = Rc::new(Cell::new(at));
         let place = placed.clone();
-        at_point(at, cx)
+        // Its corner at the place, slid into the window where it does not
+        // fit (K187).
+        let anchor = if LayoutDirection::global(cx).is_rtl() {
+            gpui::Anchor::TopRight
+        } else {
+            gpui::Anchor::TopLeft
+        };
+        Positioner::corner(anchor, at)
             .margin(px(VIEWPORT_MARGIN))
             .on_position(move |position| place.set(position.bounds.origin))
             .child(div().w(size.width).h(size.height))
@@ -1074,7 +1084,8 @@ pub enum MenuEvent {
 /// its row's top, on the other side where it does not fit. Choosing a row
 /// closes every level, hands the focus back to the element that had it, then
 /// dispatches the row's action from there. A press outside the menu and its
-/// submenus closes it. It opens over a dialog, a sheet or a popover it is
+/// submenus closes it; a context menu's ([`ContextMenuExt`]) goes no
+/// further, to no element and to open no menu (K705, K706). It opens over a dialog, a sheet or a popover it is
 /// in, which a press on a row leaves open; a press outside that closes it
 /// leaves this crate's [`Dialog`](super::Dialog) and [`Sheet`](super::Sheet)
 /// open, while gpui-component's dialog and popover close with it. A closed
@@ -1112,6 +1123,10 @@ pub struct Menu {
     /// button; the middle one not tried).
     spared: Option<BarPlace>,
     inline: bool,
+    /// An element's context menu ([`ContextMenuExt`]): the press outside
+    /// that closes it goes no further, neither to the element under it nor
+    /// to open another menu (K705, K706); a button's menu was not measured.
+    swallows: bool,
     /// Held by the first menu of a chain while it, or the submenu of one
     /// laid in place, is open, so that gpui-base and a dialog know of it.
     popover: Option<DeferredPopover>,
@@ -1229,6 +1244,7 @@ impl Menu {
             parts: None,
             spared: None,
             inline: false,
+            swallows: false,
             popover: None,
             fade: Fade::default(),
             closed: false,
@@ -1930,6 +1946,9 @@ impl Menu {
             self.close_submenu(window, cx);
         } else {
             self.dismiss(window, cx);
+            if self.swallows {
+                cx.stop_propagation();
+            }
         }
     }
 
@@ -3655,8 +3674,9 @@ impl Element for OpenMenu {
 /// top start corner on gpui-component's `ShowContextMenu` (Shift+F10) while
 /// it or an element inside it holds the focus
 /// ([`ContextMenuExt::native_context_menu`]). The menu's top start corner
-/// lies there: its top right corner right to left, as `QMenu::popup` moves
-/// the menu left by its width under a right-to-left layout (qmenu.cpp).
+/// lies there: its top right corner right to left, as KDE's Qt opens a
+/// context menu by its width left of the pointer under a right-to-left
+/// layout (kde-more.md K701, measured).
 pub struct NativeContextMenu<E> {
     id: ElementId,
     element: E,
@@ -3667,7 +3687,7 @@ pub struct NativeContextMenu<E> {
 /// `ShowContextMenu` key.
 pub trait ContextMenuExt: IntoElement + Sized {
     /// `self` with the menu `f` builds at a right click on it, at the
-    /// pointer (`Positioner::corner`, clamped into the window).
+    /// pointer, above it where it does not fit below (K701 to K703).
     #[track_caller]
     fn native_context_menu(
         self,
@@ -3717,6 +3737,7 @@ fn open_context(
         }
     };
     let (menu, dismissed) = opened_for(state, build, closed, window, cx);
+    menu.update(cx, |menu, _| menu.swallows = true);
     state.update(cx, |state, cx| {
         state.menu = Some(OpenContext {
             menu,
