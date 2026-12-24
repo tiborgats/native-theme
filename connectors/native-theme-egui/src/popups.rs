@@ -18,7 +18,40 @@ use crate::fades::{Motion, ms_between};
 use crate::style::push_note;
 use crate::{Note, Role, ThemeAtlas};
 
+pub(crate) mod context;
 pub(crate) mod place;
+
+/// Where a context menu opened at the pointer stands, in points in the window, as KDE's Qt opens
+/// one on X11 (kde-more.md K701 to K703), where the installed theme states
+/// `layout.popup_placement` `GlobalRounded` and egui knows the window's place on the screen
+/// (`egui::ViewportInfo::inner_rect`); `None` elsewhere, egui's own place kept.
+///
+/// `pointer` is where the pointer was when the menu opened, in points in the window; `size` the
+/// menu's, as egui laid it in the last pass (`None` before it was laid). The pointer's global
+/// logical position rounded is `g`: left to right the menu's top left corner stands at `g`, right
+/// to left its left edge at `g` less its width; left to right at the window's right edge it slides
+/// back to end there, right to left at the left edge it flips to `g`; at the bottom it flips above
+/// the pointer, its top at `g` less its height. The place on the device is that position times the
+/// scale, rounded halves up, less the window's device place (`PopupPlacement::GlobalRounded`). Qt
+/// keeps a menu inside the screen, egui inside its window: the window's edges stand for the
+/// screen's.
+pub fn context_menu_place(
+    ctx: &Context,
+    pointer: egui::Pos2,
+    size: Option<Vec2>,
+) -> Option<egui::Pos2> {
+    context::place(ctx, pointer, size)
+}
+
+/// Record, for the next pass, that the context menu `popup` drawn in `rect` (points in the
+/// window) is open, where the installed theme states `layout.context_menu_dismissal`
+/// `OutsidePressConsumed`; whether it was recorded. The install plugin then takes a press outside
+/// it, and outside every popup's layer, out of the next pass's input, its release too, and closes
+/// the menu: the press reaches no widget, opens no menu and moves no focus (kde-more.md K705,
+/// K706). Call it each pass the menu is shown; elsewhere a press keeps egui's way.
+pub fn consume_outside_press(ctx: &Context, popup: egui::Id, rect: egui::Rect) -> bool {
+    context::consume(ctx, popup, rect)
+}
 
 /// Ask that the popup drawn in `layer` this pass lands where KDE's Qt puts a popup on X11
 /// (kde-more.md K558), where the installed theme states `layout.popup_placement`

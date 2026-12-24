@@ -856,8 +856,9 @@ pub(crate) fn surfaced(
     Some(response)
 }
 
-/// The context menu `target` opens on a secondary click, `Popup::context_menu`, whose style
-/// arrives as a `StyleModifier` alone (§4.2): given `menu`'s modifier, its open `Ui` styled in
+/// The context menu `target` opens on a secondary click, the widgets crate's
+/// `menu::ContextMenu` (egui's `Popup::context_menu`, placed and closed as the theme says), whose
+/// style arrives as a `StyleModifier` alone (§4.2): given `menu`'s modifier, its open `Ui` styled in
 /// `menu` and recorded as `kind` ([`styled`]); `add` fills it, adding its items through the
 /// registry it gets (a disabled item through `scoped` in `RoleVariant::Disabled`). The target is
 /// the caller's, drawn and recorded in the style it is drawn in.
@@ -870,11 +871,11 @@ pub(crate) fn context_menu(
     add: impl FnOnce(&mut egui::Ui, &mut Registry),
 ) {
     let (role, variant) = menu;
-    let mut popup = egui::Popup::context_menu(target);
+    let mut popup = native_theme_egui_widgets::menu::ContextMenu::new(target);
     if let Some(modifier) = role_modifier(ui, role, variant) {
         popup = popup.style(modifier);
     }
-    popup.show(|ui| {
+    let _ = popup.show(|ui| {
         styled(reg, ui, role, variant, kind);
         menu_rows(ui);
         add(ui, reg);

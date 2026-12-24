@@ -482,6 +482,12 @@ kind = "absent"
 reason = "egui rounds an `Area`'s place to a device pixel and keeps only the rounded place, so the offset KDE's X11 placement rounds from (kde-more.md K558) is known only where a popup is laid: `place_popup` hands the install plugin the popup's layer, the layer it opens from and egui's place for it before egui rounds it, and the plugin moves the layer at the end of the pass (connectors/native-theme-egui/src/popups.rs). gpui's and iced's popups are elements of their own widget modules, which place themselves"
 
 [[exception]]
+connector = ["gpui", "iced"]
+name = ["context_menu_place", "consume_outside_press"]
+kind = "absent"
+reason = "egui's `Popup::context_menu` anchors at the pointer's place as egui keeps it and hands an outside press on, with no hook for either (kde-more.md K701 to K706): `context_menu_place` gives the place `layout.popup_placement` `GlobalRounded` puts the menu at, and `consume_outside_press` records an open menu so the install plugin takes an outside press out of the next pass's input where `layout.context_menu_dismissal` is `OutsidePressConsumed` (connectors/native-theme-egui/src/popups/context.rs; the widgets crate's `menu::ContextMenu` uses both). gpui's and iced's context menus are elements of their own widget modules, which place and dismiss themselves"
+
+[[exception]]
 connector = "gpui"
 name = "to_color32"
 kind = "absent"

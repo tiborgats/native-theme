@@ -1,5 +1,6 @@
 //! A menu's rows in the theme's look of each state: [`Item`], [`SubMenu`], [`BarTitle`],
-//! [`separator`] and [`section`] (the 0.8.3 spec, E3).
+//! [`separator`] and [`section`] (the 0.8.3 spec, E3); and a context menu placed and closed as
+//! the theme says ([`ContextMenu`]).
 //!
 //! Put them in an egui menu (`egui::MenuBar`, `egui::Popup::menu`, `Response::context_menu`)
 //! whose style is the connector's `Role::Menu` modifier
@@ -829,6 +830,68 @@ fn lay(entry: &mut egui::style::WidgetVisuals, part: &PartStyle, text: Option<eg
     }
     if let Some(text) = text {
         entry.fg_stroke.color = text;
+    }
+}
+
+/// A context menu opened at the pointer by a secondary click on its target, as egui's
+/// `Popup::context_menu`, where the installed theme says so as KDE's Qt opens and closes one on
+/// X11: at the place `native_theme_egui::context_menu_place` gives where the theme states
+/// `layout.popup_placement` `GlobalRounded` (the pointer's global logical position rounded, the
+/// menu flipped or slid at the window's edges; kde-more.md K701 to K703), and closed by a press
+/// outside it that reaches no widget where it states `layout.context_menu_dismissal`
+/// `OutsidePressConsumed` (`native_theme_egui::consume_outside_press`, K705, K706). Elsewhere it
+/// is egui's own. Its rows are the caller's ([`Item`], [`SubMenu`], [`separator`]).
+///
+/// egui's own `Response::context_menu` keeps egui's place and lets the press through.
+pub struct ContextMenu<'a> {
+    target: &'a egui::Response,
+    style: Option<egui::style::StyleModifier>,
+}
+
+impl<'a> ContextMenu<'a> {
+    /// The context menu of `target`.
+    pub fn new(target: &'a egui::Response) -> Self {
+        Self {
+            target,
+            style: None,
+        }
+    }
+
+    /// The menu's style, as `egui::Popup::style`: the connector's `Role::Menu` modifier frames
+    /// it from `menu.panel`.
+    #[must_use]
+    pub fn style(mut self, style: impl Into<egui::style::StyleModifier>) -> Self {
+        self.style = Some(style.into());
+        self
+    }
+
+    /// Shows the menu while it is open, its rows laid by `add`.
+    pub fn show<R>(self, add: impl FnOnce(&mut egui::Ui) -> R) -> Option<egui::InnerResponse<R>> {
+        let ctx = &self.target.ctx;
+        let mut popup = egui::Popup::context_menu(self.target);
+        if let Some(style) = self.style {
+            popup = popup.style(style);
+        }
+        let id = popup.get_id();
+        // where the pointer was when the menu opened, as egui's own anchor keeps it
+        let key = id.with("native-theme-egui-widgets/context-pointer");
+        if self.target.secondary_clicked()
+            && let Some(at) = ctx.pointer_hover_pos()
+        {
+            ctx.data_mut(|d| d.insert_temp(key, at));
+        }
+        let pointer = ctx.data(|d| d.get_temp::<egui::Pos2>(key));
+        let size = egui::AreaState::load(ctx, id).and_then(|state| state.size);
+        let place = pointer.and_then(|at| native_theme_egui::context_menu_place(ctx, at, size));
+        if let Some(at) = place {
+            popup = popup
+                .anchor(egui::PopupAnchor::Position(at))
+                .align(egui::RectAlign::BOTTOM_START)
+                .align_alternatives(&[]);
+        }
+        let shown = popup.show(add)?;
+        let _ = native_theme_egui::consume_outside_press(ctx, id, shown.response.rect);
+        Some(shown)
     }
 }
 

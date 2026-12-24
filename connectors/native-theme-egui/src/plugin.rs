@@ -1086,7 +1086,9 @@ impl egui::plugin::Plugin for NativeThemePlugin {
     /// (`egui/src/context.rs:966-968`, `egui/src/memory/mod.rs:358-359`). The viewport is the
     /// input's own: `Context::viewport_id` is not for use outside a pass.
     ///
-    /// The pass's events go into the viewport's focus origin (D4): the hook runs before egui's
+    /// A press outside a context menu that uses it up is taken out of the pass's events first
+    /// ([`crate::consume_outside_press`]). The pass's events go into the viewport's focus origin
+    /// (D4): the hook runs before egui's
     /// `begin_pass` reads them (egui 0.37.0 `src/context.rs:1227`), on every pass, a frame's
     /// later passes included, with that pass's events (`:1111`).
     ///
@@ -1128,6 +1130,8 @@ impl egui::plugin::Plugin for NativeThemePlugin {
             _ => false,
         };
         self.filled.insert(input.viewport_id, filled);
+        // before the focus origin reads the presses: one a context menu uses up is none
+        crate::popups::context::take_outside_press(ctx, input);
         self.focus_origin
             .entry(input.viewport_id)
             .or_default()

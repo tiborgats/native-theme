@@ -5086,6 +5086,18 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       0.38.0 `src/containers/area.rs`, read; tests `the_plugin_moves_a_popup_to_kdes_place_where_the_theme_states_it`,
       `the_open_list_lands_where_kdes_qt_puts_a_popup`; release in the sorting: -. `[toolkit]`: class U with no
       release, what was tried and what stopped it being the row's own (the rationale's C13).
+- [ ] [toolkit] (limits, 2026-12-24: egui's own context menu opens at the pointer's place in the window and
+      lets a press outside it through) egui `Response::context_menu`, `Popup::context_menu`: KDE's Qt opens a context
+      menu at the pointer's global logical position rounded, flipped or slid at the edges (K701 to K703), and a press
+      outside it closes it and reaches no widget (K705, K706); egui's own, which an application opens itself, keeps
+      egui's place and hands the press on, and egui gives no hook for either. The crate's `menu::ContextMenu` does
+      both where the theme states `layout.popup_placement` `GlobalRounded` and `layout.context_menu_dismissal`
+      `OutsidePressConsumed` (`native_theme_egui::context_menu_place`, `consume_outside_press`). Crate: egui; size -;
+      checked: egui 0.38.0 `src/containers/popup.rs`, read; tests
+      `a_context_menu_opens_at_the_pointers_rounded_logical_place`,
+      `a_context_menu_flips_and_slides_at_the_edges_as_kdes`,
+      `a_press_outside_a_context_menu_is_used_up_where_the_theme_says_so`; release in the sorting: -. `[toolkit]`:
+      class U with no release, what was tried and what stopped it being the row's own (the rationale's C13).
 - [ ] [measure 0.8.3] (limits, 2026-12-23: A tie's turn taken before the menu bar is hidden or disabled is
       kept through it; KDE's is not measured) egui-widgets `menu::mnemonic`, `lay_in`: K692 and K693 read that
       presses made while the bar is away move no turn; whether a turn taken before survives the hide or the
