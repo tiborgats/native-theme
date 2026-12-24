@@ -6636,6 +6636,15 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       K743 and K744 read lists of one level. Crate: native-theme; size S; checked: K743 to K745. Run: Markdown
       lists of two and three levels, bulleted and numbered, and a quote in a quote: each level's text cursor, its
       marker's glyph and place; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K743) Rich text list spacing laid by the connector has no source; waits for the core
+      datum (rich_text list spacing) and the maintainer's ruling on iced_widget 0.14.2's 0.75 and 0.6. Where the
+      theme states a list's `bullet`, `bullet_gap` or `list_indent` (a numbered list: `list_indent`), the iced
+      connector's `widgets::RichText` lays the list itself, its items and an item's blocks the document's spacing
+      (`markdown::Settings::spacing`) apart, which no theme datum states; iced's own lists lay 0.75 and 0.6 of it
+      (iced_widget 0.14.2 `src/markdown.rs`, `unordered_list`, `ordered_list`), and K743 reads Qt's items 6 px
+      apart. So a theme stating only `bullet_gap` moves the items apart. Lay them at the datum once the core
+      states it, else at the ruling's factors. Crate: iced; size S; checked: the review of iced round 45 (M2);
+      release in the sorting: 0.8.3.
 - [ ] [error 0.8.4] (backlog 5481) The other desktops' rich text: `adwaita`, `windows-11`, `macos-monterey` and
       `macos-tahoe` leave `rich_text` unstated. Left: how GTK 4's text view (or libadwaita's Markdown use), WinUI's
       `RichTextBlock` and AppKit's `NSTextView` draw inline code, list markers and block quotes, measured or from

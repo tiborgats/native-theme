@@ -22297,18 +22297,24 @@ fn markdown_info(state: &State) -> String {
                  the numbers in rich_text.number's font at number_align's \
                  side; a quote on rich_text.quote's box in quote_label's \
                  font; inline code on rich_text.code's box in code_label's \
-                 font; each iced's own where unstated",
+                 font; each iced's own where unstated; where the bullet, \
+                 bullet_gap or list_indent is stated, the list's items and \
+                 an item's blocks stand the document's spacing apart, which \
+                 no theme datum states",
             ),
         ],
         &[
             (
                 "block spacing",
-                "Settings::spacing is iced's own, derived from the native base \
-                 size. It is not layout.widget_gap: iced reuses the one number \
-                 as the gap between blocks and inside lists (iced's own lists \
-                 0.6 and 0.75 of it, widgets::RichText's the whole), and as a \
-                 list's horizontal indent where rich_text.list_indent is \
-                 unstated (markdown.rs:1230, :1364-1374)",
+                "the document's spacing, Settings::spacing, which no theme \
+                 datum states (Settings::with_text_size sets it from the \
+                 base size); it is not layout.widget_gap. iced reuses the \
+                 one number as the gap between blocks and inside lists, and \
+                 as a list's horizontal indent where rich_text.list_indent \
+                 is unstated (markdown.rs:1230, :1364-1374); where the theme \
+                 states a list's bullet, bullet_gap or list_indent, \
+                 widgets::RichText lays the list's items and an item's \
+                 blocks the document's spacing apart",
             ),
             (
                 "code surface",

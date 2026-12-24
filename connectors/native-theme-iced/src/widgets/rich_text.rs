@@ -43,11 +43,14 @@ use crate::{Mapped, Unmapped, fill_of, padding_of, radius_of, stroke_color_of, s
 ///   over iced's own. iced's `Style` takes no size for inline code: it is
 ///   drawn at its paragraph's size, `code_label`'s size not read.
 ///
-/// The spacing between a list's items, and between the blocks of an item,
-/// is the document's (`Settings::spacing`), which no part of the model
-/// states; iced's own lists lay 0.75 and 0.6 of it. iced lays a document
-/// from left to right alone, so the parts are laid so whatever the theme's
-/// direction.
+/// Where the theme states a list's bullet, `bullet_gap` or `list_indent`
+/// (a numbered list: `list_indent`), the viewer lays the list itself, and
+/// its items, and the blocks of an item, stand the document's spacing
+/// apart (`Settings::spacing`), which no theme datum states (docs/todo.md,
+/// "rich text list spacing laid by the connector has no source"); where
+/// the theme states none of them, the list is `inner`'s. iced lays a
+/// document from left to right alone, so the parts are laid so whatever
+/// the theme's direction.
 ///
 /// ```rust,no_run
 /// use iced::widget::markdown;
