@@ -262,6 +262,64 @@ fn the_item_text_is_the_menu_font(cx: &mut TestAppContext) {
     );
 }
 
+/// K181, `menu.label_centring`: under kde-breeze a row's label and its
+/// shortcut stand `padding.top + floor((H − 2 × padding.top − L) / 2)` below
+/// the row's top, `H` the row's height and `L` the label's line, at the
+/// preset's font and at fonts whose line passes the least height; with the
+/// centring unstated gpui centres them between the two paddings.
+#[gpui::test]
+fn a_menu_items_label_stands_as_the_themes_centring_puts_it(cx: &mut TestAppContext) {
+    use native_theme::{MenuRule, TextPatch, ThemePatch};
+    let mut themes = vec![("kde-breeze", kde())];
+    // Lines whose spare room in the least height is odd (17, 19), even (18)
+    // and none (23, past the least height).
+    for line in [17.0_f32, 18.0, 19.0, 23.0] {
+        let mut r = kde();
+        r.apply_patch(
+            &ThemePatch::new().menu(MenuRule::new().item_label(TextPatch::new().line_height(line))),
+        );
+        themes.push(("kde-breeze, another line", r));
+    }
+    let mut unstated = kde();
+    unstated.menu.label_centring = None;
+    themes.push(("no centring", unstated));
+    cx.update(|cx| {
+        let binding = gpui::KeyBinding::load("ctrl-o", Box::new(Ping), None, false, None, cx);
+        let Ok(binding) = binding else {
+            panic!("ctrl-o does not parse");
+        };
+        cx.bind_keys([binding]);
+    });
+    for (name, r) in themes {
+        let rest = r.menu.item(WidgetState::NONE);
+        let (top, bottom) = (rest.padding.top, rest.padding.bottom);
+        let (cx, stage) = stage(cx, &r, Rc::new(Cell::new(40.)));
+        open(cx, &stage, rows(stage.pinged.clone()));
+        let row = row(cx, 0, OPEN);
+        let label = part(cx, "label", 0, OPEN);
+        let shortcut = part(cx, "shortcut", 0, OPEN);
+        let (high, line) = (f32::from(row.size.height), f32::from(label.size.height));
+        let at = f32::from(label.origin.y - row.origin.y);
+        if r.menu.label_centring.is_some() {
+            let want = top + ((high - 2.0 * top - line) / 2.0).floor();
+            assert_eq!(
+                at, want,
+                "{name}: the label in a row {high} high, line {line}"
+            );
+        } else {
+            let centre = top + (high - top - bottom - line) / 2.0;
+            assert!(
+                (at - centre).abs() <= 0.5,
+                "{name}: the label at {at}, centred {centre}"
+            );
+        }
+        assert_eq!(
+            shortcut.origin.y, label.origin.y,
+            "{name}: the shortcut on the label's line"
+        );
+    }
+}
+
 /// 2102: the panel draws `menu.panel`'s line, not `popover.panel`'s.
 #[gpui::test]
 fn the_panel_draws_menu_panel_over_popover_panel(cx: &mut TestAppContext) {

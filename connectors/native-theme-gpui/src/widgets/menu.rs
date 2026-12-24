@@ -33,7 +33,8 @@ use native_theme::fonts::{
 };
 use native_theme::{
     ContextMenuDismissal, Direction, IconStated, IconStyle, MarkShape, MenuCheckStyle, MenuSection,
-    PartStated, PartStyle, PopupPlacement, ResolvedTheme, TextStated, TextStyle, WidgetState,
+    PartStated, PartStyle, PopupPlacement, ResolvedTheme, TextStated, TextStyle,
+    WholePixelCentring, WidgetState,
 };
 
 use super::button::bands_inside;
@@ -778,6 +779,8 @@ pub struct MenuLook {
     check_style: Option<MenuCheckStyle>,
     check_column: Option<[f32; 2]>,
     label_inset: Option<f32>,
+    /// `menu.label_centring`.
+    label_centring: Option<WholePixelCentring>,
     arrow_column: Option<[f32; 2]>,
     arrow: Option<(MarkShape, f32, f32)>,
     check_mark: Option<MarkShape>,
@@ -962,6 +965,7 @@ impl MenuLook {
             check_style: m.check_style,
             check_column: m.check_column,
             label_inset: m.label_inset,
+            label_centring: m.label_centring,
             arrow_column: m.arrow_column,
             arrow,
             check_mark: r.marks.check.clone(),
@@ -988,6 +992,25 @@ impl MenuLook {
     /// The row's look at `state`, an index into [`ROW_STATES`].
     fn row(&self, state: usize) -> Option<&RowState> {
         self.rows.get(state)
+    }
+
+    /// Where `menu.label_centring` is `OddPixelBelow`, how far below the
+    /// row's top padding its label and shortcut stand: the row `H` high, its
+    /// least height or its line `L` plus its padding, the room `H` less the
+    /// top padding `t` at each end, so `floor((H − 2t − L) / 2)` (the
+    /// field's doc, kde-more.md K181). `None` where the theme states no
+    /// centring, the row centring them as gpui does.
+    fn label_drop(&self) -> Option<f32> {
+        match self.label_centring? {
+            WholePixelCentring::OddPixelBelow => {
+                let top = self.padding[0].unwrap_or_default() + self.bands[0];
+                let bottom = self.padding[2].unwrap_or_default() + self.bands[2];
+                let line = self.font.line_px()?;
+                let high = self.height.unwrap_or_default().max(line + top + bottom);
+                Some(((high - 2.0 * top - line) / 2.0).floor().max(0.0))
+            }
+            _ => None,
+        }
     }
 }
 
@@ -2735,12 +2758,14 @@ impl RowParts<'_> {
                         .into_any_element()
                 })
         };
+        let drop = look.label_drop();
         let label = look
             .font
             .text()
             .debug_selector(self.selector("label"))
             .flex_1()
             .min_w_0()
+            .when_some(drop, |label, drop| label.self_start().mt(px(drop)))
             .when_some(text, |label, colour| label.text_color(colour))
             .child(match self.line(cx) {
                 Some(underlined) => underlined,
@@ -2752,6 +2777,7 @@ impl RowParts<'_> {
                 .relative()
                 .flex_none()
                 .debug_selector(self.selector("shortcut"))
+                .when_some(drop, |s, drop| s.self_start().mt(px(drop)))
                 .ml(rems(KIT_SHORTCUT_GAP))
                 .when_some(state.and_then(|s| s.shortcut), |s, colour| {
                     s.text_color(colour)
