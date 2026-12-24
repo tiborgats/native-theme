@@ -334,7 +334,8 @@ impl Marked {
         text: &str,
     ) {
         let ppp = ui.ctx().pixels_per_point();
-        let corner = (pos.to_vec2() * ppp).round() / ppp;
+        let whole = |v: f32| (v * ppp).round() / ppp;
+        let corner = egui::vec2(whole(pos.x), whole(pos.y));
         let stroke = egui::Stroke::new(1.0, colour);
         for range in fonts::qt_mnemonic_underlines(text) {
             let (Some(from), Some(count)) = (
