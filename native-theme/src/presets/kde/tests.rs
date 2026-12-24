@@ -4566,7 +4566,7 @@ fn distinct_decorations() -> (SchemeColors, ColorRoles, Typography, LayoutMetric
     let mut c = LIGHT;
     c.decoration_hover = DECORATION_HOVER;
     c.accent = DECORATION_FOCUS;
-    let colors = roles(&c, None, None, None, false);
+    let colors = roles(&c, None, None, None, false, true);
     let typography = typography(&colors, None, font_units(None, &ThemeContext::default()));
     let layout = Theme::preset(Preset::KdeBreeze)
         .resolve(&ThemeContext::light())
@@ -5620,18 +5620,18 @@ fn probe_q29_timings(overrides: SystemOverrides) -> [(Option<Timing>, u32); 5] {
 
 /// Probe Q3 (K481 to K483; K84, K85): a submenu opens where the session places it. Under
 /// KWin Wayland, Plasma 6.8's only session and so the place without a reader, it overlaps its
-/// menu by 4 px, its top edge level with the item's, from left to right; from right to left
-/// there no probe measured it, and none is stated; on X11 by 5 px, its first item level with the
-/// item, the panel 4 px higher, and from right to left by 4 px (probe Q35, K775), its first item
-/// level with the item.
+/// menu by 4 px, its top edge level with the item's, from left to right and, by the virtual
+/// KWin's run (K913), from right to left; on X11 by 5 px, its first item level with the item,
+/// the panel 4 px higher, and from right to left by 4 px (probe Q35, K775), its first item level
+/// with the item.
 #[test]
 fn a_submenu_opens_where_the_session_places_it() {
     for (x11, direction, offset) in [
         (None, Direction::Ltr, Some([-4.0, 0.0])),
         (Some(false), Direction::Ltr, Some([-4.0, 0.0])),
         (Some(true), Direction::Ltr, Some([-5.0, -4.0])),
-        (None, Direction::Rtl, None),
-        (Some(false), Direction::Rtl, None),
+        (None, Direction::Rtl, Some([-4.0, 0.0])),
+        (Some(false), Direction::Rtl, Some([-4.0, 0.0])),
         (Some(true), Direction::Rtl, Some([-4.0, -4.0])),
     ] {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
@@ -15753,6 +15753,42 @@ fn an_editable_combo_box_s_list_stands_as_k909_read() {
     assert_eq!(list.left + field.left, 0.0, "the leading side");
     assert_eq!(list.right + field.right, 0.0, "the trailing side");
     assert_eq!(list.top - field.bottom, -1.0, "below the widget's bottom");
+}
+
+/// The virtual KWin's run (kde-more.md K914 to K916): the title bar draws no line, active or
+/// inactive; its caption layout is the icon, the caption, then minimise, maximise and close;
+/// in an inactive window the Header set's background is its inactive one, #eff0f1 / #202326,
+/// the text as in an active window, the active one #dee0e2 / #292c30.
+#[test]
+fn the_virtual_kwin_s_chrome_and_header_stand_as_read() {
+    use crate::window::{CaptionButtonKind, WindowState};
+    let maximized = WindowState {
+        maximized: true,
+        ..WindowState::default()
+    };
+    let trailing = [
+        CaptionButtonKind::Minimize,
+        CaptionButtonKind::Maximize,
+        CaptionButtonKind::Close,
+    ];
+    for (ctx, active_bg, inactive_bg, text) in [
+        (ThemeContext::light(), 0xdee0e2, 0xeff0f1, 0x232629),
+        (ThemeContext::dark(), 0x292c30, 0x202326, 0xfcfcfc),
+    ] {
+        for (on, background) in [(true, active_bg), (false, inactive_bg)] {
+            let theme =
+                Theme::preset(Preset::KdeBreeze).resolve(&ctx.clone().with_window_active(on));
+            let header = theme.colors.header;
+            assert_eq!(header.background, Some(hex(background)), "{on}");
+            assert_eq!(header.foreground, Some(hex(text)), "{on}");
+            for state in [WindowState::default(), maximized] {
+                assert_eq!(theme.window.title_bar(state).stroke, Stroke::None, "{on}");
+            }
+            let layout = theme.window.caption_layout.as_ref();
+            assert_eq!(layout.map(|l| l.leading.len()), Some(0), "{on}");
+            assert_eq!(layout.map(|l| &l.trailing[..]), Some(&trailing[..]), "{on}");
+        }
+    }
 }
 
 /// An editable combo box's focus ring stands as K905 read it: a band 1 wide from the widget's

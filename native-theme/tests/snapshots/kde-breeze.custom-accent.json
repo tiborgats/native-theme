@@ -372,7 +372,14 @@
   },
   "window": {
     "origin": "native",
-    "caption_layout": null,
+    "caption_layout": {
+      "leading": [],
+      "trailing": [
+        "minimize",
+        "maximize",
+        "close"
+      ]
+    },
     "tiled": {
       "keeps_shadows": true,
       "squares_every_corner": true
@@ -412,10 +419,12 @@
       "shadows": "none"
     },
     "title_bar": {
-      "fill": "#232629"
+      "fill": "#232629",
+      "stroke": "none"
     },
     "title_bar_maximized": {
       "fill": "#232629",
+      "stroke": "none",
       "corners": "none"
     },
     "title": {

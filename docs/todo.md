@@ -2583,15 +2583,31 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       `InputInteraction::QtLineEdit`'s doc states neither of (the gpui sweep's F11, F12). Each an additive datum with
       kde-breeze's value from its row. Crate: native-theme; size L; checked: K815, K821 to K823, K826, K827, K834 to
       K838; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (KDE K848) presets/kde.rs, `window.title_bar`: whether KWin's Breeze decoration draws a line at
-      the title bar's bottom, and its colour and width; no probe here draws the decoration (K848), so kde-breeze
-      states the fill alone. Crate: native-theme; size S; checked: K848, D33. Run: the asset run on the desktop (the
-      work folder's `probe-passes.md` P1); release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (KDE K823) presets/kde.rs, `timings.key_repeat_delay_ms` and `key_repeat_interval_ms`: the delay before a held key repeats is
       KWin's, not a Qt hint (K823), so kde-breeze states none; nor the interval (core round 63, the review of round 62, S2): offscreen Qt
-      reads its own rate, 30 a second, not the rate a KWin session sends its clients. Crate: native-theme; size S; checked: K823. Run: the
+      reads its own rate, 30 a second, not the rate a KWin session sends its clients. A virtual KWin (kwin_wayland 6.8.4
+      `--virtual`, default kwinrc, on a loaded machine, so not release values, K917) sent the first repeat after 561 to 626 ms
+      and then 25 a second, against Qt's hint of 30. Crate: native-theme; size S; checked: K823, K917. Run: the
       asset run (the work folder's `probe-passes.md` P4): a held key in a `QLineEdit` under KWin, the time to the
       first repeat and between repeats; release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K914) presets/kde.rs and widgets, the main window's line under the title bar: a
+      `QMainWindow` draws a 1 px line, #b9bbbd / #535659 (the tools area's colour, `toolbar_border`), on its own
+      first client row, active and inactive, where a plain `QWidget` window draws none (K914, kwin_wayland 6.8.4
+      `--virtual`, default kwinrc, scale 1); the model has it only as `toolbar.bar`'s bottom line, which stands
+      under a tool bar, so a connector draws a main window without a tool bar with no line under the title bar.
+      Crate: native-theme; size S; checked: K914, B21, `toolbar_border`'s comment (the tools area's line at the
+      lowest tool bar's last row). Run: the next probe, a `QMainWindow` with no tool bar, with a menu bar alone,
+      with one and two tool bars, light and dark, at 1 and 2: where the line stands in each; then the part that
+      owns it (a window's tools area, or the main window's own); release in the sorting: 0.8.3.
+- [ ] [error 0.8.3] (KDE K915) presets/kde.rs, reader/kde.rs and window.rs, the title bar's icon and the user's
+      caption layout: under a default kwinrc the title bar shows the window's icon at the leading end, 20 wide at
+      x 8 (K915), which `CaptionButtonKind` cannot name, so kde-breeze states no leading button and no connector
+      draws the icon; and the reader reads no kwinrc `[org.kde.kdecoration2] ButtonsOnLeft` and `ButtonsOnRight`
+      (`SystemOverrides::caption_layout` is set by no reader), so kde-breeze states the default layout whatever
+      the user set. Crate: native-theme; size M; checked: K915, D33, `CaptionLayout`, `SystemOverrides`. Run: the
+      real session's run, the icon's place and size and whether a press on it opens the window menu, light, at 1
+      and 2; then the model's change (the icon as a kind, or a datum of its own) and the reader's kwinrc keys;
+      release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (kde-breeze, platform-facts §2.7) presets/kde.rs, `timings.tooltip_show_ms` 700: Qt's own
       `m_toolTipWakeUpDelay` for `SH_ToolTip_WakeUpDelay` (platform-facts.md §2.7, from qtbase's source), not
       verified in a Plasma session: whether the KDE platform theme there sets another wake-up delay is not read
@@ -2648,21 +2664,11 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       (`FlagFade`, kde-breeze's alone, K199), a transition alone mixed as the toolkit animates. Crate: gpui; size
       S; checked: `CornerRadius`'s and `PartStyle::transition`'s docs, K199. Run: none, a code change; release in
       the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (KDE K884) presets/kde.rs, `colors.header` in an inactive window: probe Q39 read Kirigami's
-      Header set in an active window (K882: text #232629 / #fcfcfc, which kde-breeze states; no muted text
-      property, so `foreground_muted` stays `None`) and as `colorGroup: Inactive` (K883), but a second window
-      activated left the main window active, offscreen and on Xvfb without a window manager (K884). Crate:
-      native-theme; size S; checked: K865, K882 to K884, D35. Run: the asset run (a desktop): the same Kirigami
-      `Rectangle` with another window holding the focus, light and dark, at 1; release in the sorting: 0.8.3.
 - [ ] [measure 0.8.3] (kde-breeze, trace 699) presets/kde.rs, `motion_tokens.theme_change`: how a KDE application
       shows a colour scheme change (at once or a fade); no row reads it, so kde-breeze states none; probe Q38 did not run it (K872: the load). Crate:
       native-theme; size S; checked: the work folder's `platform-measure/kde/trace-699.md`. Run: the asset run, or a probe on an idle machine: a
       `QMainWindow` with a push button and a line edit, kdeglobals' ColorScheme rewritten light to dark while frames
       are grabbed every 16 ms, at 1; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (KDE D33) presets/kde.rs, `window.caption_layout`: the title bar's buttons and their order under
-      KWin's Breeze decoration and a default kwinrc; no row reads them, so kde-breeze states none. Crate:
-      native-theme; size S; checked: D33. Run: the asset run: a window's title bar grabbed under KWin, light, at 1;
-      release in the sorting: 0.8.3.
 
 ### Model: the None-path audits' datums (2026-12-24)
 
@@ -2876,17 +2882,6 @@ holds the options weighed and the tests asked for. Core built all three in 995fc
       level with the item). Check `SubMenu` against the X11 places from both directions and against an offset not
       stated; egui's own `SubMenuButton`, outside the widgets crate, keeps egui's gap. Crate: egui-widgets; size
       S; checked: K775, K481, `menu.submenu_offset`; release in the sorting: 0.8.3.
-- [ ] [measure 0.8.3] (KDE K481) presets/kde.rs, `submenu_offset`: where a submenu opens from right to left under KWin
-      Wayland, Plasma 6.8's only session. Probe Q3 measured it there from left to right alone (K481, K482: 4 px over
-      the menu's right edge, its top level with the item's), and on X11 the two directions differ by a pixel (K775: 5
-      over the right edge, 4 over the left one), so kde-breeze states none from right to left there
-      (`menu.submenu_offset` `None`, core round 61; X11's two places and Wayland's from left to right stand). Crate:
-      native-theme; size S; checked: K481, K482, K775, K845, the test `a_submenu_opens_where_the_session_places_it`.
-      Probe Q37 tried it under `kwin_wayland --virtual` (KWin 6.8.4): Qt refused the menus ("Failed to create grabbing
-      popup"), and no Wayland input tool gives them an input serial (K845). Run: the asset run on the desktop's
-      Wayland session (the work folder's `probe-passes.md` P2), the application laid right to left, the submenu opened
-      by Left and by the pointer, light and dark, at 1, 1.25, 1.5 and 2: the submenu's window against the menu's left
-      edge and the item's top; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (backlog 2606) **A range counterpart in native-theme-egui-widgets.** egui 0.37's
       `RangeSlider` paints its handles through egui's own slider code
       (`slider_core::paint_handle`), so at rest its knobs take the rail's colour, the

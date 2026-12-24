@@ -322,7 +322,7 @@ use crate::widgets::{
     InputWidget, LinkWidget, ProgressBarWidget, ProgressStripes, RowEdge, SelectedEdgeFill,
     SeparatorWidget, SliderWidget, SpinnerKind, SpinnerWidget, SplitterWidget,
 };
-use crate::window::{EdgeFlags, TiledFrame, WindowChrome};
+use crate::window::{CaptionButtonKind, CaptionLayout, EdgeFlags, TiledFrame, WindowChrome};
 
 // ---------------------------------------------------------------------------
 // The constants
@@ -3875,15 +3875,18 @@ const MENU_CHECK_STYLE: MenuCheckStyle = MenuCheckStyle::Indicator;
 const MENU_CHECK_COLUMN: [f32; 2] = [6.0, 19.0];
 
 /// Where a submenu opens under KWin Wayland: 4 px over its menu's edge, its
-/// top edge level with the item's, so its first item 4 px lower. Plasma 6.8
-/// starts no X11 session (`docs/issues/0004_kde-hand-overrides-rationale.md`
-/// §4.1: plasma-workspace v6.8.2 has no X11 session start-up), so this is
-/// the place without a reader, and where the reader read no session type,
-/// from left to right.
+/// top edge level with the item's, so its first item 4 px lower, both ways.
+/// Plasma 6.8 starts no X11 session
+/// (`docs/issues/0004_kde-hand-overrides-rationale.md` §4.1:
+/// plasma-workspace v6.8.2 has no X11 session start-up), so this is the place
+/// without a reader, and where the reader read no session type.
 // `menu.submenu_offset`: kde-more.md K84, K85; probe Q3, K481, K482 (measured, KWin 6.8.4,
 // Qt 6.12.1): the positioner anchored at the item's rectangle with no offset, KWin's configure
 // at the item's right edge and top (qwaylandxdgshell.cpp `createPositioner` at qtbase v6.12.1;
-// breezestyle.cpp `pixelMetric`, `PM_MenuHMargin` 4, at breeze v6.8.4)
+// breezestyle.cpp `pixelMetric`, `PM_MenuHMargin` 4, at breeze v6.8.4); right to left kde-more.md
+// K913 (measured, kwin_wayland 6.8.4 --virtual, default kwinrc, scale 1, light and dark, by key
+// and by pointer): the same 4 px over the menu's left edge, the top level with the item's, Qt
+// and KWin agreeing
 const MENU_SUBMENU_OFFSET: [f32; 2] = [-4.0, 0.0];
 
 /// Where a submenu opens on X11: 5 px over its menu's edge, Qt's `right()`
@@ -3904,13 +3907,11 @@ const MENU_SUBMENU_OFFSET_X11_RTL: [f32; 2] = [-4.0, -4.0];
 
 /// Where a submenu opens in the session the reader read
 /// (`SystemOverrides::kde_x11_session`): X11's place on an X11 session, its
-/// own from right to left, else KWin Wayland's from left to right; `None`
-/// from right to left there, which no probe measured (X11's differs by a
-/// pixel between the directions, K775).
+/// own from right to left (X11's differs by a pixel between the directions,
+/// K775), else KWin Wayland's, the same both ways (K481, K913).
 fn submenu_offset(system: Option<&SystemOverrides>, direction: Direction) -> Option<[f32; 2]> {
     let x11 = system.and_then(|s| s.kde_x11_session) == Some(true);
     match (x11, direction) {
-        (false, Direction::Rtl) => None,
         (false, _) => Some(MENU_SUBMENU_OFFSET),
         (true, Direction::Rtl) => Some(MENU_SUBMENU_OFFSET_X11_RTL),
         (true, _) => Some(MENU_SUBMENU_OFFSET_X11),
@@ -7110,6 +7111,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         system.and_then(|s| s.accent).filter(|_| below_layer_3),
         palette,
         accent.is_some(),
+        ctx.window_active,
     );
     let units = font_units(system, ctx);
     let typography = typography(&colors, system, units);
@@ -7523,13 +7525,16 @@ fn marks() -> Marks {
 /// backgrounds with its one text colour, the window's divider, the accent's
 /// text and the four status colours' origin. The accent's text is the
 /// selection's foreground under an explicit accent (`explicit_accent`), as
-/// Plasma writes it (spec §8, *Explicit accent*).
+/// Plasma writes it (spec §8, *Explicit accent*). In an inactive window
+/// (`window_active` false) the header's background is the Header set's
+/// inactive one (kde-more.md K916).
 fn roles(
     c: &SchemeColors,
     os: Option<&OsColors>,
     system_accent: Option<Color>,
     palette: Option<&Palette>,
     explicit_accent: bool,
+    window_active: bool,
 ) -> ColorRoles {
     let origin = if palette.is_some() {
         RoleOrigin::Custom
@@ -7581,10 +7586,16 @@ fn roles(
         // probe Q38), K882 (measured, probe Q39, in an active window): the same background, the
         // text #232629 / #fcfcfc, `header_foreground`. No muted text: Kirigami's `Theme` has no
         // inactive or muted text property (K882: its `disabledTextColor` is the disabled text's);
-        // the Header set in an inactive window was not read (K884)
+        // in an inactive window kde-more.md K916 (measured, kwin_wayland 6.8.4 --virtual, default
+        // kwinrc, scale 1, another top-level window active): the background #eff0f1 / #202326,
+        // the Inactive Header one the tool bar takes (kde.md B17), the text as in an active window
         header: palette.map_or(
             SurfaceColors::new(
-                Some(c.toolbar_background),
+                Some(if window_active {
+                    c.toolbar_background
+                } else {
+                    c.title_bar_inactive_background
+                }),
                 Some(c.header_foreground),
                 None,
                 None,
@@ -10277,8 +10288,9 @@ fn tooltip(
 /// bar in the Header set's colours, square when maximized; the title in the title font `font`
 /// (0.7.2: `window.title_bar_font` is `defaults.font` where unstated), in
 /// the Header set's text in an active window where the system states it
-/// and in the inactive title colour in an inactive one. No caption button
-/// is stated.
+/// and in the inactive title colour in an inactive one; the title bar draws
+/// no line at its foot (kde-more.md K914). The caption layout is a default
+/// kwinrc's (K915); no caption button's look is stated.
 fn window(
     c: &SchemeColors,
     roles: &ColorRoles,
@@ -10326,6 +10338,11 @@ fn window(
     };
     let mut title_bar = PartStyle::default();
     title_bar.apply(&fill(title_bar_fill));
+    // `window.title_bar` stroke: kde-more.md K914 (measured, kwin_wayland 6.8.4 --virtual, default
+    // kwinrc, scale 1, light and dark, active and inactive): every row of the title bar is its
+    // fill; the line under it, #b9bbbd / #535659, is the `QMainWindow`'s own first row (the entry
+    // `[error 0.8.3] (KDE K914)`)
+    title_bar.apply(&PartProp::Stroke(Stroke::None));
     let mut title_bar_maximized = title_bar.clone();
     // kde-more.md K105: corners 0 on the title bar of a maximized window too
     // (breezedecoration.cpp `paintTitleBar` at breeze v6.8.4)
@@ -10349,6 +10366,18 @@ fn window(
     // `window.fullscreen_title_bar`: kde-more.md K107: a full-screen window has no decoration at
     // all: no title bar, no line, no corners, no shadow
     chrome.fullscreen_title_bar = Some(false);
+    // `window.caption_layout`: kde-more.md K915 (measured, kwin_wayland 6.8.4 --virtual, default
+    // kwinrc, scale 1, light and dark, active and inactive): the window's icon at the leading end,
+    // the caption centred, minimise, maximise and close at the trailing end; the icon is no
+    // `CaptionButtonKind` (the entry `[error 0.8.3] (KDE K915)`), so no leading button is stated
+    chrome.caption_layout = Some(CaptionLayout::new(
+        Arc::from([]),
+        Arc::from([
+            CaptionButtonKind::Minimize,
+            CaptionButtonKind::Maximize,
+            CaptionButtonKind::Close,
+        ]),
+    ));
     chrome
 }
 

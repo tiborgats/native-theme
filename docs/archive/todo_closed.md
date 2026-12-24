@@ -6816,3 +6816,45 @@ platform (`native-theme/src/watch/`).
       ring apart from the plain one's; kde-breeze's is a band 1 wide from the widget's edge in the plain ring's
       colour, no inner line, its inner edge rounded by 5.5 (the fit at scale 1). The radius at 2 and the trigger
       went to the new entry `[measure 0.8.3] (KDE K905)`. Test `an_editable_combo_box_s_focus_ring_stands_as_k905_read`.
+- [x] [measure 0.8.3] (KDE K481) presets/kde.rs, `submenu_offset`: where a submenu opens from right to left under KWin
+      Wayland, Plasma 6.8's only session. Probe Q3 measured it there from left to right alone (K481, K482: 4 px over
+      the menu's right edge, its top level with the item's), and on X11 the two directions differ by a pixel (K775: 5
+      over the right edge, 4 over the left one), so kde-breeze states none from right to left there
+      (`menu.submenu_offset` `None`, core round 61; X11's two places and Wayland's from left to right stand). Crate:
+      native-theme; size S; checked: K481, K482, K775, K845, the test `a_submenu_opens_where_the_session_places_it`.
+      Probe Q37 tried it under `kwin_wayland --virtual` (KWin 6.8.4): Qt refused the menus ("Failed to create grabbing
+      popup"), and no Wayland input tool gives them an input serial (K845). Run: the asset run on the desktop's
+      Wayland session (the work folder's `probe-passes.md` P2), the application laid right to left, the submenu opened
+      by Left and by the pointer, light and dark, at 1, 1.25, 1.5 and 2: the submenu's window against the menu's left
+      edge and the item's top; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, measured (core round 65; kde-more.md K913):* under kwin_wayland 6.8.4 `--virtual` (default
+      kwinrc, scale 1, light and dark, by key and by pointer) the submenu overlaps its menu by 4 px right to left as
+      left to right, its top level with the item's, Qt and KWin agreeing; kde-breeze states [-4, 0] both ways under
+      KWin Wayland. Test `a_submenu_opens_where_the_session_places_it`. The other scales (1.25, 1.5, 2) wait for the
+      real session's run.
+- [x] [measure 0.8.3] (KDE K848) presets/kde.rs, `window.title_bar`: whether KWin's Breeze decoration draws a line at
+      the title bar's bottom, and its colour and width; no probe here draws the decoration (K848), so kde-breeze
+      states the fill alone. Crate: native-theme; size S; checked: K848, D33. Run: the asset run on the desktop (the
+      work folder's `probe-passes.md` P1); release in the sorting: 0.8.3.
+  *Closed 2026-12-24, measured (core round 65; kde-more.md K914):* KWin's Breeze decoration draws no line: every
+      title bar row is its fill, and the line under it (#b9bbbd / #535659) is the `QMainWindow`'s own first client
+      row; kde-breeze states `window.title_bar`'s stroke none. The main window's line went to the new entry
+      `[error 0.8.3] (KDE K914)`. Test `the_virtual_kwin_s_chrome_and_header_stand_as_read`.
+- [x] [measure 0.8.3] (KDE D33) presets/kde.rs, `window.caption_layout`: the title bar's buttons and their order under
+      KWin's Breeze decoration and a default kwinrc; no row reads them, so kde-breeze states none. Crate:
+      native-theme; size S; checked: D33. Run: the asset run: a window's title bar grabbed under KWin, light, at 1;
+      release in the sorting: 0.8.3.
+  *Closed 2026-12-24, measured (core round 65; kde-more.md K915):* under a default kwinrc the title bar shows the
+      window's icon, the caption, then minimise, maximise and close; kde-breeze states that layout (no leading
+      button). The icon and kwinrc's own layout went to the new entry `[error 0.8.3] (KDE K915)`. Test
+      `the_virtual_kwin_s_chrome_and_header_stand_as_read`.
+- [x] [measure 0.8.3] (KDE K884) presets/kde.rs, `colors.header` in an inactive window: probe Q39 read Kirigami's
+      Header set in an active window (K882: text #232629 / #fcfcfc, which kde-breeze states; no muted text
+      property, so `foreground_muted` stays `None`) and as `colorGroup: Inactive` (K883), but a second window
+      activated left the main window active, offscreen and on Xvfb without a window manager (K884). Crate:
+      native-theme; size S; checked: K865, K882 to K884, D35. Run: the asset run (a desktop): the same Kirigami
+      `Rectangle` with another window holding the focus, light and dark, at 1; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, measured (core round 65; kde-more.md K916):* with a separate top-level window active the main
+      window is inactive for Qt and KWin, and Kirigami's Header set reads its inactive background #eff0f1 / #202326,
+      the text as in an active window; kde-breeze's `colors.header.background` follows `window_active`. Test
+      `the_virtual_kwin_s_chrome_and_header_stand_as_read`.
