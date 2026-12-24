@@ -2505,6 +2505,7 @@ fn typography(text: Color, system: Option<&SystemOverrides>, text_scale: f32) ->
         mnemonic_underline: None,
         font_dpi: units.dpi,
         font_whole_pixels: None,
+        text_metrics: None,
     }
 }
 

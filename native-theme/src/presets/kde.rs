@@ -291,7 +291,7 @@ use crate::style::{
     FontStyle, IconRenderingMode, IconStated, IconStyle, PartClip, PartStated, PartStyle,
     TextDecoration, TextStated, TextStyle,
 };
-use crate::typography::{FontHinting, MnemonicUnderline, Typography};
+use crate::typography::{FontHinting, MnemonicUnderline, TextMetrics, Typography};
 use crate::widgets::{
     BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget,
     RichTextWidget, TagWidget,
@@ -7712,6 +7712,10 @@ fn typography(
         ),
         font_dpi: units.dpi,
         font_whole_pixels: Some(FONT_WHOLE_PIXELS),
+        // kde-more.md K251, K257, K258 (measured: QFontMetrics' bounding width, natural width
+        // and the space's advance over FreeType and HarfBuzz, at scales 1, 1.25 and 2): Qt's
+        // measure of a label for a combo box's, a tab's and a tool button's size
+        text_metrics: Some(TextMetrics::QtFontMetrics),
     }
 }
 

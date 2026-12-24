@@ -115,7 +115,10 @@ pub struct ComboBoxWidget {
     /// field is the whole widget, without that margin. It is not a
     /// padding: in a field of another width the text still runs to the
     /// arrow's area. `None` where no source states it (the toolkit's own
-    /// width).
+    /// width). It states the room alone, not how the widest text is
+    /// measured: Qt's bounding width is
+    /// [`Typography::text_metrics`](crate::Typography::text_metrics)'s rule,
+    /// taken where that is stated and not where this one is.
     pub text_end_room: Option<f32>,
     /// The distance of the arrow's area,
     /// [`arrow_area_width`](Self::arrow_area_width) wide, from the trailing

@@ -1118,6 +1118,7 @@ pub(crate) fn nothing_stated(preset: Preset, context: ThemeContext) -> ResolvedT
             mnemonic_underline: None,
             font_dpi: f32::default(),
             font_whole_pixels: None,
+            text_metrics: None,
         },
         icons: IconThemeSpec {
             set: icon_set,

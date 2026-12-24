@@ -22029,3 +22029,23 @@ scheme = "dark"
 at = "layout.raster_rule"
 value = "qt_raster"
 source = "kde-more.md K215 (73 cases of 25 parts, light and dark, scales 1 and 2: the brush filled to the pen's centre line, 0 steps from Breeze's call), K448 (probe G7, the scroll bar's thumb, scales 2 to 0.2, light and dark, 22 of 22 rows within 2 steps), K389 and K388 (probe P21c, below 1: an aliased pen of 1 one device pixel on floor(s × c) at alpha s, an antialiased one a box one device pixel wide at alpha s, at 0.9 to 0.2), K393 to K398 (probe P21d, at 0.9 to 0.2), K409 (probe P21f, 894 of 896), K252 (scales 1, 1.25, 1.5 and 2, light and dark, 128 of 128); K388's, K389's and K393's to K398's rows name no scheme"
+
+# kde-more.md K251, K257, K258: Qt's QFontMetrics for a control's size (0.8.3 core round 56)
+
+[[entry]]
+row = "KDE K251"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "light"
+at = "typography.text_metrics"
+value = "qt_font_metrics"
+source = "kde-more.md K251 (QFontMetrics::boundingRect(text).width(), 21600 of 21600 strings, Noto Sans 9, 10 and 13.5 pt regular and bold, scales 1, 1.25 and 2), K257 (QFontMetrics::size(Qt::TextShowMnemonic, text).width(), 64800 of 64800, 18 fonts, three scales; the text-only tab max(80, W + 16), 8100 of 8100), K258 (QFontMetrics::horizontalAdvance(u' ') rounded halves up, 54 of 54; the text tool button W + 2s + 12 and W + 2s + 16, 8100 of 8100 each)"
+
+[[entry]]
+row = "KDE K251"
+release = "0.8.3"
+preset = "kde-breeze"
+scheme = "dark"
+at = "typography.text_metrics"
+value = "qt_font_metrics"
+source = "kde-more.md K251, K257, K258 (as the light entry: Qt's QFontMetrics widths at scales 1, 1.25 and 2); the rows name no scheme"

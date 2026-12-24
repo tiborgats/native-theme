@@ -42,7 +42,7 @@ use super::style::{
     FlagFade, FocusIndicator, FontStyle, FontWidth, IconRenderingMode, IconStated, IconStyle,
     PartClip, PartStyle, RippleSpec, TextDecoration, TextStated, TextStyle,
 };
-use super::typography::{MnemonicUnderline, Typography};
+use super::typography::{MnemonicUnderline, TextMetrics, Typography};
 use super::widgets::{
     BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget,
     RichTextWidget, SelectedEdgeFill, TagWidget,
@@ -2711,6 +2711,9 @@ impl ResolvedTheme {
         if let Some(mode) = patch.mnemonic_underline {
             self.typography.mnemonic_underline = Some(mode);
         }
+        if let Some(metrics) = patch.text_metrics {
+            self.typography.text_metrics = Some(metrics);
+        }
         patch.layout.apply_to(&mut self.layout);
         patch.timings.apply_to(&mut self.timings);
         patch.marks.apply_to(&mut self.marks);
@@ -2862,6 +2865,9 @@ pub struct ThemePatch {
     /// When the line under a label's mnemonic shows, replacing the resolved
     /// mode.
     pub mnemonic_underline: Option<MnemonicUnderline>,
+    /// How a text's width is measured for a control's size, replacing the
+    /// resolved rule.
+    pub text_metrics: Option<TextMetrics>,
     /// The colour roles it replaces.
     pub color_overrides: ColorPatch,
     /// The layout's scrolling behaviour it states.
@@ -2933,6 +2939,8 @@ pub(crate) struct TypographySection {
     composition_underline: Option<TextDecoration>,
     #[serde(skip_serializing_if = "Option::is_none")]
     mnemonic_underline: Option<MnemonicUnderline>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    text_metrics: Option<TextMetrics>,
 }
 
 #[cfg(feature = "serde")]
@@ -2945,6 +2953,7 @@ impl From<PatchFile> for ThemePatch {
             monospace_family: file.typography.monospace_family,
             composition_underline: file.typography.composition_underline,
             mnemonic_underline: file.typography.mnemonic_underline,
+            text_metrics: file.typography.text_metrics,
             color_overrides: file.colors,
             layout: file.layout,
             timings: file.timings,
@@ -2969,6 +2978,7 @@ impl From<ThemePatch> for PatchFile {
                 monospace_family: patch.monospace_family,
                 composition_underline: patch.composition_underline,
                 mnemonic_underline: patch.mnemonic_underline,
+                text_metrics: patch.text_metrics,
             },
             colors: patch.color_overrides,
             layout: patch.layout,
@@ -3092,6 +3102,14 @@ impl ThemePatch {
     #[must_use]
     pub fn mnemonic_underline(mut self, mode: MnemonicUnderline) -> Self {
         self.mnemonic_underline = Some(mode);
+        self
+    }
+
+    /// This patch with a text's width measured for a control's size by
+    /// `metrics`.
+    #[must_use]
+    pub fn text_metrics(mut self, metrics: TextMetrics) -> Self {
+        self.text_metrics = Some(metrics);
         self
     }
 

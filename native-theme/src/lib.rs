@@ -369,7 +369,8 @@ pub use style::{
     fade_states, indicator_passes, scrollbar_thumb_line_states,
 };
 pub use typography::{
-    Antialiasing, FontHinting, MnemonicUnderline, SubpixelOrder, TextRendering, Typography,
+    Antialiasing, FontHinting, MnemonicUnderline, SubpixelOrder, TextMetrics, TextRendering,
+    Typography,
 };
 pub use widgets::{
     BadgeParts, BadgeWidget, BevelFrame, BreadcrumbParts, BreadcrumbWidget, CalendarWidget,

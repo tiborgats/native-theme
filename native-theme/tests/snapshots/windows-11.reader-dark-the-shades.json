@@ -202,7 +202,8 @@
     "composition_underline": null,
     "mnemonic_underline": null,
     "font_dpi": 96.0,
-    "font_whole_pixels": null
+    "font_whole_pixels": null,
+    "text_metrics": null
   },
   "icons": {
     "set": "segoe-fluent",

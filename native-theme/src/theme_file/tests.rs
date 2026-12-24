@@ -1248,6 +1248,7 @@ base = "kde-breeze"
 [typography]
 composition_underline = { kind = "underline", thickness = 1.0 }
 mnemonic_underline = "always"
+text_metrics = "qt_font_metrics"
 
 [colors]
 spelling_error = "#00ff00"
@@ -1579,6 +1580,25 @@ fn a_theme_file_states_the_raster_rule() -> TestResult {
     Ok(())
 }
 
+/// `typography.text_metrics` read from a theme file over a base that states none; a file that
+/// states a combo box's text end room alone does not state it.
+#[test]
+fn a_theme_file_states_the_text_metrics() -> TestResult {
+    let file = "name = \"metrics\"\nbase = \"windows-11\"\n\n[typography]\ntext_metrics = \"qt_font_metrics\"\n";
+    let resolved = Theme::from_toml(file)?.resolve_current();
+    assert_eq!(
+        resolved.typography.text_metrics,
+        Some(crate::TextMetrics::QtFontMetrics)
+    );
+    let base = Theme::preset(Preset::Windows11).resolve_current();
+    assert_eq!(base.typography.text_metrics, None);
+    let room =
+        "name = \"room\"\nbase = \"windows-11\"\n\n[widgets.combo_box]\ntext_end_room = 38.0\n";
+    let resolved = Theme::from_toml(room)?.resolve_current();
+    assert_eq!(resolved.typography.text_metrics, None);
+    Ok(())
+}
+
 #[test]
 fn every_new_key_reads_and_applies() -> TestResult {
     let resolved = Theme::from_toml(NEW_KEYS)?.resolve_current();
@@ -1594,6 +1614,10 @@ fn every_new_key_reads_and_applies() -> TestResult {
     assert_eq!(resolved.layout.scroll_edge_fade, Some(true));
     assert_eq!(resolved.layout.scroll_chaining, Some(false));
     assert_eq!(resolved.layout.overscroll, Some(true));
+    assert_eq!(
+        resolved.typography.text_metrics,
+        Some(crate::TextMetrics::QtFontMetrics)
+    );
     assert_eq!(
         resolved.layout.raster_rule,
         Some(crate::RasterRule::QtRaster)

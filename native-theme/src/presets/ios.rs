@@ -1450,6 +1450,7 @@ fn typography(colors: &ColorRoles, units: FontUnits) -> Typography {
         mnemonic_underline: None,
         font_dpi: units.dpi,
         font_whole_pixels: None,
+        text_metrics: None,
     }
 }
 

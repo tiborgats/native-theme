@@ -71,8 +71,63 @@ pub struct Typography {
     /// settings state one ([`SystemOverrides::font_dpi`](crate::SystemOverrides::font_dpi)).
     pub font_dpi: f32,
     /// Whether font sizes are rounded to whole pixels: `Some(true)` on
-    /// Qt/KDE, `None` where unstated.
+    /// Qt/KDE, `None` where unstated. It states the size alone: not how a
+    /// text's width is measured, which [`text_metrics`](Self::text_metrics)
+    /// states, nor that a label is laid out on whole pixels.
     pub font_whole_pixels: Option<bool>,
+    /// How the toolkit measures a text's width for a control's size: its
+    /// bounding width, its natural width and the space's advance; `None`
+    /// where no source states it (the toolkit's own measure). A connector
+    /// sizes a control by its rule where it is stated, whatever the face,
+    /// the size or a widget's metrics, and not where it is `None`.
+    pub text_metrics: Option<TextMetrics>,
+}
+
+/// How the toolkit measures a text's width for a control's size
+/// ([`Typography::text_metrics`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum TextMetrics {
+    /// Qt 6's `QFontMetrics` over FreeType and HarfBuzz, as KDE's widgets
+    /// measure their labels (Qt 6.12.1, offscreen, Breeze 6.8.4), in 1/64
+    /// px, each advance the font-unit advance scaled by FreeType and cut to
+    /// 1/64, plus the GPOS kerning HarfBuzz scales, the pixel size rounded
+    /// to a whole pixel, halves up (the functions of `fonts`, feature
+    /// `text-width`):
+    ///
+    /// * **The bounding width**, `QFontMetrics::boundingRect(text).width()`,
+    ///   which a combo box's field is sized by (`fonts::qt_bounding_width`):
+    ///   each glyph with an advance the box from the floor of its outline's
+    ///   least x to the ceiling of its greatest at its pen, the width from
+    ///   the least left to the greatest right (kde-more.md K251: 21 600 of
+    ///   21 600 strings in Noto Sans at 9, 10 and 13.5 pt, regular and bold,
+    ///   at scales 1, 1.25 and 2; at scale 1 only glyphs the auto-hinter
+    ///   files under a Latin script).
+    /// * **The natural width**, `QFontMetrics::size(Qt::TextShowMnemonic,
+    ///   text).width()`, which a tab and a text tool button are sized by
+    ///   (`fonts::qt_natural_width`): the sum of the advances, spaces counted
+    ///   wherever they stand, and the last glyph's overhang, rounded up to a
+    ///   whole pixel, each `&` dropped (K257: 64 800 of 64 800 widths in 18
+    ///   fonts, Noto Sans regular and bold at nine sizes from 7 to 14 pt, at
+    ///   scales 1, 1.25 and 2; a text-only tab `max(80, W + 16)` wide, 8 100
+    ///   of 8 100).
+    /// * **The space's advance**, `QFontMetrics::horizontalAdvance(u' ')`,
+    ///   which a text tool button adds twice to its label's natural width
+    ///   (`fonts::qt_space_advance`): the space's scaled advance rounded to a
+    ///   whole pixel, halves up (K258: 54 of 54, at 7 to 14 pt and scales 1,
+    ///   1.25 and 2; the buttons 8 100 of 8 100 auto-raised and not).
+    ///
+    /// Not measured: other scales, faces outside K251's and K257's sets (a
+    /// face with variation axes only at its default instance, K323), full
+    /// hinting, under which Qt rounds each advance to a whole pixel (K251),
+    /// and Qt Quick's text.
+    QtFontMetrics,
 }
 
 impl Typography {

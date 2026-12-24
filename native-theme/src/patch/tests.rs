@@ -1304,6 +1304,45 @@ fn a_patch_states_the_raster_rule() {
     );
 }
 
+/// `typography.text_metrics`: kde-breeze states it (K251, K257, K258), every other preset
+/// states none, a preset that states none takes it from a patch, and a patch that states
+/// nothing, a combo box's text end room or a tool button's label spaces alone leaves it.
+#[test]
+fn a_patch_states_the_text_metrics() {
+    assert_eq!(
+        patched([]).typography.text_metrics,
+        Some(TextMetrics::QtFontMetrics)
+    );
+    for &preset in Preset::ALL {
+        if preset != Preset::KdeBreeze {
+            let theme = Theme::preset(preset).resolve_current();
+            assert_eq!(theme.typography.text_metrics, None, "{preset:?}");
+        }
+    }
+    let windows = |patch: ThemePatch| {
+        Theme::preset(Preset::Windows11)
+            .with_patch(patch)
+            .resolve_current()
+            .typography
+            .text_metrics
+    };
+    assert_eq!(windows(ThemePatch::new()), None);
+    assert_eq!(
+        windows(
+            ThemePatch::new().widget_rules(
+                WidgetPatchMap::new()
+                    .combo_box(ComboBoxPatch::new().text_end_room(38.0))
+                    .toolbar(ToolbarPatch::new().button_label_spaces(2.0))
+            )
+        ),
+        None
+    );
+    assert_eq!(
+        windows(ThemePatch::new().text_metrics(TextMetrics::QtFontMetrics)),
+        Some(TextMetrics::QtFontMetrics)
+    );
+}
+
 /// `dialog.title_placement`: kde-breeze states it (K269 (4), K334 (4)), every other preset
 /// states none, a preset that states none takes it from a patch, and a patch that states nothing
 /// leaves it.

@@ -9924,6 +9924,11 @@ fn the_small_fields_are_kde_s() {
             theme.layout.raster_rule,
             Some(crate::layout::RasterRule::QtRaster)
         );
+        // kde-more.md K251, K257, K258: QFontMetrics' widths.
+        assert_eq!(
+            theme.typography.text_metrics,
+            Some(crate::typography::TextMetrics::QtFontMetrics)
+        );
         assert_eq!(theme.progress_bar.indeterminate_period_ms, Some(800));
         let stripes = theme.progress_bar.indeterminate_stripes;
         assert_eq!(stripes.map(|s| s.width), Some(14.0));
