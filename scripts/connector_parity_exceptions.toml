@@ -635,3 +635,9 @@ connector = ["iced", "egui"]
 name = "root_text"
 kind = "absent"
 reason = "gpui-base's `Root` is a styled element whose text style every text of the window inherits, so the body's weight and slant are set on it (connectors/native-theme-gpui/src/mapping.rs, `root_text`'s doc); egui and iced have no such root element: egui takes the body's face through `font_definitions`, iced through the font each widget is given"
+
+[[exception]]
+connector = ["iced", "egui"]
+name = "widgets::take_fill_paths"
+kind = "absent"
+reason = "a hidden test accessor (`#[doc(hidden)]`, connectors/native-theme-gpui/src/widgets/frame.rs): official GPUI hands a test no painted path, so gpui records the fills it paints as paths for its showcase's tests; egui's tests read the tessellated shapes and iced's the drawn frame, so they need no such accessor"
