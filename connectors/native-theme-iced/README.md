@@ -230,26 +230,32 @@ let controls: Column<'_, Message> = column![
   gap where the viewer lays no numbers.
 - `switch` / `switch_over` — renders exact non-2:1 switch tracks (e.g.
   Material 3 52×32, Adwaita 46×26) and overhanging thumbs (KDE Breeze); a
-  size the theme leaves unstated is iced's own `Toggler`'s. It takes the
-  keyboard focus (Tab and a press; Space and Select toggle it once per key
-  press, at the key's release, as Qt's buttons, its track drawn as
-  `switch.track(PRESSED)` states it while the key holds it with the pointer
-  away, Escape or the focus leaving letting it go untoggled; Enter is left
-  to the application, a dialog's default button) and draws the focus ring
-  round its track. Toggled, its thumb slides as `switch.thumb`'s transition
-  states, from where it stands when toggled back on the way; the checked
-  fill reaches the thumb's far edge over the unchecked one, and nothing
-  else fades. From right to left off is the right end.
+  size the theme leaves unstated is iced's own `Toggler`'s. A press toggles
+  it. It takes the keyboard focus by Tab, and where the theme states
+  `button.interaction` `QAbstractButton` (kde-breeze, K177) by a press too,
+  Space and Select toggling it once per key press, at the key's release, as
+  Qt's buttons, its track drawn as `switch.track(PRESSED)` states it while
+  the key holds it with the pointer away, Escape or the focus leaving
+  letting it go untoggled, and Enter left to the application, a dialog's
+  default button; elsewhere it takes no key, as iced's `Toggler`. It draws
+  the focus ring round its track. Toggled, its thumb slides as
+  `switch.thumb`'s transition states, from where it stands when toggled
+  back on the way; where the theme states `switch.slide_fill`
+  `BreezeTrack` (K190) the checked fill reaches the thumb's far edge over
+  the unchecked one, else the track is the target state's at once, and
+  nothing else fades. From right to left off is the right end.
 - `widgets::Checkbox` (`Checked`) / `widgets::Radio` — a check box (off, on
   and mixed) and a radio button whose box or circle, mark or dot and label
   are drawn as `checkbox.*` and `radio.*` state them at rest, hovered (also
   while checked), pressed, focused and disabled; the mark is `marks.check`
   or `marks.mixed` in `checkbox.checkmark`'s size, stroke and colour, else
-  iced's own check glyph. They take the keyboard focus (Tab and a press; a
-  click, Space and Select toggle once per press, at the key's release, the
-  control drawn pressed while the key is held and let go untoggled by Escape
-  or the focus leaving, and Enter is left to the application; a click on a
-  mixed box asks `true`),
+  iced's own check glyph. They take the keyboard focus by Tab. Where the
+  theme states `button.interaction` `QAbstractButton` (kde-breeze, K177) a
+  press gives it too, and a click, Space and Select toggle once per press,
+  at the release, the control drawn pressed while the key is held and let
+  go untoggled by Escape or the focus leaving, Enter left to the
+  application; elsewhere a left press toggles, as iced's `checkbox` and
+  `radio`, and no key does (a click on a mixed box asks `true`),
   and draw the focus ring round the indicator where its part
   states one, else round the whole control. `checkbox.container` and
   `radio.container` are drawn round both, where the theme states a fill, a
@@ -260,12 +266,16 @@ let controls: Column<'_, Message> = column![
   (`checked_fill_alpha`, `hover_line_over`), the hover line and the
   label's line fading as the theme's fades state. Toggled, the checked fill
   and line fade by the indicator's transition, a radio button's dot growing
-  and fading with them and the mixed mark standing at their end; on and
-  mixed change at once into each other.
+  and fading with them where the theme states `radio.dot_reveal`
+  `BreezeGrow` (K179), else whole or gone from the first frame, and the
+  mixed mark standing at their end; on and mixed change at once into each
+  other.
 - `widgets::Segmented` — the segmented control: one segment chosen, each
-  enabled segment a Tab stop of its own (a click, Space and Select choose
-  it, at the key's release; Enter, Return and the arrow keys are left to
-  the application), laid from the right where the theme's direction is
+  enabled segment a Tab stop of its own (where the theme states
+  `button.interaction` `QAbstractButton`, a click, Space and Select choose
+  it, at the release; elsewhere a left press chooses it at once and no key
+  does; Enter, Return and the arrow keys are left to the application),
+  laid from the right where the theme's direction is
   right to left. Where the theme states `segmented_control.segment_gap`,
   each segment draws `segmented_control.segment` at its position and
   state, the neighbours the gap apart (KDE's -1: one shared line), the
@@ -489,12 +499,15 @@ let controls: Column<'_, Message> = column![
   `tab.tab(NONE).min_size`, inside the bar's line and padding, the line
   open under the selected tab (kde-breeze: the line under the tabs, the
   first tab 1 in, K813, K814). It is one Tab stop; a press chooses a tab
-  without taking the focus, and Left and Right move the selection (swapped
-  from right to left), as Qt's `QTabBar`. A focused bar shows `tab.tab`'s
+  without taking the focus, and where the theme states `tab.interaction`
+  `QTabBar` (kde-breeze, K231) Left and Right move the selection (swapped
+  from right to left), as Qt's `QTabBar`; elsewhere no key does, as
+  `iced_aw`'s `TabBar`. A focused bar shows `tab.tab`'s
   focus indicator on its selected tab: an underline under the label
-  (kde-breeze, keyboard only) or a ring inside the tab. The wheel over the
-  strip chooses the tab before or after the selected one, a line at a time,
-  as `QTabBar` does under Breeze. More tabs than fit scroll sideways by a
+  (kde-breeze, keyboard only) or a ring inside the tab. Under
+  `tab.interaction` `QTabBar` the wheel over the strip chooses the tab
+  before or after the selected one, a line at a time, as `QTabBar` was read
+  to (not measured). More tabs than fit scroll sideways by a
   touchpad's stroke without a bar, whole tabs alone, the selected one kept
   in view. A selected tab whose line the theme leaves out at its bottom
   (kde-breeze) is open to its page: where the application draws a line
@@ -747,10 +760,13 @@ let controls: Column<'_, Message> = column![
   them.
 - `widgets::Button` (`ButtonKind`, `Icon`, `text_icon`) — a push, flat or
   tool button in its kind's `styles` function that takes the keyboard focus
-  (Tab and a press; Space holds it pressed and clicks at the key's release,
-  Escape or the focus leaving cancels, as Qt's buttons; Enter presses it once
-  per key press; a tool
-  button only where `toolbar.button_takes_focus` lets it), draws the theme's
+  (Tab; a tool button only where `toolbar.button_takes_focus` lets it).
+  Where the theme states `button.interaction` `QAbstractButton`
+  (kde-breeze, K177) a press gives it the focus too, Space holds it pressed
+  and clicks at the key's release, Escape or the focus leaving cancels, as
+  Qt's buttons, and Enter presses it once per key press; elsewhere it
+  answers as iced's `button`, a left press and its release over it, no
+  key. It draws the theme's
   focused line and focus ring (`focus_ring.trigger`), its shadow in each
   state, and an SVG icon (`Button::icon`, `Button::icon_only`) at the
   theme's icon size in the icon colour the theme states for each state, or
@@ -785,9 +801,11 @@ let controls: Column<'_, Message> = column![
   `widgets::tool_button_padding` and `widgets::tool_button_margin` lay an
   application's own iced `button` in `styles::toolbar_button` alike.
   `Button::expander_header` is an expander's header in
-  `styles::expander`: a Tab stop that Space and Enter toggle at the key's
-  press and a pointer's press toggles at once without giving it the focus,
-  as KDE's `KCollapsibleGroupBox`, ringed by `expander.header(FOCUSED)`'s focus where
+  `styles::expander`: a Tab stop that a pointer's press toggles at once
+  without giving it the focus; where the theme states `button.interaction`
+  `QAbstractButton` a press of any button does and Space and Enter toggle
+  it at the key's press, as KDE's `KCollapsibleGroupBox` was read to (not
+  measured), elsewhere a left press alone and no key; ringed by `expander.header(FOCUSED)`'s focus where
   the theme states one, else the theme's `focus_ring`.
 - `widgets::own_colors_icon` / `text_icon` — an SVG icon alone, in its own
   colours or in the text colour round it.
@@ -1717,7 +1735,14 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   only where `input.interaction` is stated; elsewhere as `iced_aw`'s
   `NumberInput` does, by `FromStr` and the range, the empty text and a
   `-` alone standing for zero, and it neither selects its number nor puts
-  the last one back.
+  the last one back. The button-like widgets' keys and presses
+  (`button.interaction` `QAbstractButton`) and the tab bar's arrows and
+  wheel (`tab.interaction` `QTabBar`) are KDE's only there too: elsewhere
+  a button clicks at a left press and its release, a check box, a radio
+  button and a switch toggle at a left press, a segment and an
+  expander's header act at a left press, a press gives none of them the
+  focus, and no Space, Select or Enter presses them; a tab bar chooses at
+  a left press and binds no key and no wheel line.
 - **A view's current row after its rows change:** without row keys a
   `widgets::List` or `widgets::Table` is told only its rows as they are
   now: its current row keeps its number where rows are added, removed,

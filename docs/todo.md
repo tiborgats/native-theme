@@ -2521,17 +2521,6 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       `widgets::date_picker`'s mirrored panel (`a_shown_date_picker_stands_on_the_menu_s_panel`) and the showcase's
       contract homes. Crate: iced; size S; checked: the iced sweep's K9, K859, `CalendarWidget::popup`; release in
       the sorting: 0.8.4.
-- [ ] [error 0.8.3] (KDE K177) iced's button family binds Qt's keys and presses under every theme, where no datum
-      states them (the iced audit's 1 to 5, `reviews/audit-none-iced.md`): a push button's Space held and clicking at
-      the release, Escape letting it go, Enter at the press and a press giving the focus (`button.rs` `button_look`,
-      `Button::update`; 1); the expander toggling at the press of any button with no focus (`expander_header`; 2);
-      the check box and the radio button toggling at the release, Space and Select at the key's release, Escape
-      cancelling (`checkbox.rs` `Toggle::update`; 3); the switch likewise (`lib.rs` switch `update`; 4); the
-      segmented control choosing at the release with Space and Select (`segmented.rs`; 5). Under `None` iced's own
-      (a left press and its release over the button clicks, no key, no focus; the check box, radio and toggler at the
-      press) and, for the expander and the segmented control, which iced lacks, only their API (§3.3 (2)). Waits for
-      core's button-family interaction datum (`prep/datums-decision.md` §11); the README claims none of it until then.
-      Crate: iced; size M; checked: the iced audit's rows 1 to 5; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] (KDE K584) iced's dialog binds Qt's keys and focus under every theme (the iced audit's 7 and
       21): Ctrl+Return pressing the default button before any control sees it, Enter and Ctrl+keypad Enter pressing it
       (K584 to K586), the dialog opening on its first control or its accepting push button (where K377 reads
@@ -2539,11 +2528,6 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       inside (`dialog.rs` `update`, `dialog/focus.rs` `first`, the doc of `Dialog`). iced 0.14 has no dialog, so under
       `None` §3.3 (2): no platform key. Waits for core's dialog interaction datum (§11). Crate: iced; size M; checked:
       the iced audit's rows 7 and 21; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K231) iced's tab bar binds Left and Right to the next tab (swapped right to left), a
-      wheel's lines to a tab and a touchpad's pixels to the strip's scroll under every theme (`tab_bar.rs`
-      `neighbour`, `update`; the iced audit's 8). Under `None` `iced_aw`'s own: a left press or a finger selects or
-      closes at the press, no key, no wheel. Waits for core's tab interaction datum (§11). Crate: iced; size S;
-      checked: the iced audit's row 8, the K243 entry's (6); release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] iced's slider binds keys no measured row states under every theme (`slider.rs` `keyed`,
       `update`; the iced audit's 9): a press giving the focus, the four arrows stepping with focus (Left and Right
       swapped right to left), Page Up and Page Down by `shift_step`, Home and End to the ends, no Ctrl+wheel and no
@@ -2556,17 +2540,6 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       no measured row: as kde-breeze's it is invented until probe Q41 measures it; the code stays as it is until then,
       its doc saying so. Under `None` iced's own (one quad of the filled length in the style's radius). Waits for Q41
       and core's datum (§11). Crate: iced; size S; checked: the iced audit's row 13; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] iced's tab indicator falls back to the selected tab's corners where `tab.indicator(SELECTED)`
-      states none, and draws an indicator rounder than half its line as the tab's outline in whole device rows
-      (`tab_indicator.rs` `IndicatorLook::draw`, `mapping.rs` `tab_indicator`; the iced audit's 16): the corner
-      fallback is an inheritance rule that belongs to core, the rows want `layout.raster_rule`. Under `None`
-      `iced_aw`'s tab bar draws no indicator. Waits for core's inheritance rule (§11). Crate: iced; size S; checked:
-      the iced audit's row 16; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K178) iced's check box changes checked and mixed into each other at once (K178) and grows a
-      radio dot to `c` of its size at opacity `c` (K179) wherever a check transition is stated (`checkbox.rs`
-      `IndicatorFades::frame`, `draw_indicator`; the iced audit's 17): K178 wants `checkbox.check_reveal` (N14), K179
-      a datum of its own. Under `None` iced's own: no animation. Waits for core's datums (§11). Crate: iced; size S;
-      checked: the iced audit's row 17; release in the sorting: 0.8.3.
 - [ ] [error 0.8.3] the bars' frames, iced against gpui and egui: since iced round 48 (the iced audit's 14, datums
       decision §11) iced's status bar and tool bar draw the stroke the theme states on every side it states
       (`widgets::boxes` `barred`), where gpui draws only the status bar's top line and the toolbar's bottom line

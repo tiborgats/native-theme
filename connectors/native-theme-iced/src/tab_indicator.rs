@@ -13,8 +13,8 @@ use crate::paint::{PenAt, pen_line};
 use crate::scale;
 
 /// The line [`crate::tab_indicator_line()`] draws: its colour, its
-/// thickness, the edge it runs along and its corners, rounded on top as the
-/// tab's top corners are where it runs along the top.
+/// thickness, the edge it runs along and its corners, its own top ones
+/// where it runs along the top.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct IndicatorLook {
     pub(crate) color: Color,
@@ -107,8 +107,8 @@ impl IndicatorLook {
     }
 }
 
-/// The corners of a line along the top that is rounded as the tab's top
-/// corners, `radius`.
+/// The corners of a line along the top that is rounded by the top corners
+/// of `radius`.
 pub(crate) fn top_corners(radius: Radius) -> Radius {
     Radius {
         bottom_right: 0.0,

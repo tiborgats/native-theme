@@ -74,6 +74,7 @@ pub(crate) use button::KINDS as BUTTON_KINDS;
 pub(crate) use button::button_look;
 #[cfg(feature = "spinner")]
 pub(crate) use button::own_colors_at;
+pub(crate) use button::states_qt_buttons;
 pub use button::{
     Button, ButtonKind, Icon, button_kind_body, button_kind_content_min_size, button_kind_padding,
     button_margin, own_colors_icon, text_icon, tool_button_margin, tool_button_padding,

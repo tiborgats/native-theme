@@ -164,6 +164,12 @@ pub(crate) struct TabBarLook {
     /// [`super::drop_down::bounding::natural_width`]) where it is a
     /// [`super::TextLine`] or iced's `text` read so.
     pub(crate) qt_metrics: bool,
+    /// Whether the theme states `tab.interaction` `QTabBar`: with the focus
+    /// Left and Right choose the next tab, stopping at the ends, swapped
+    /// right to left (K231), and the wheel's lines choose a tab (not
+    /// measured: the `[measure 0.8.3] (KDE K243)` entry, item 6); else, as
+    /// `iced_aw`'s `TabBar`, no key and no wheel chooses one.
+    pub(crate) qt_keys: bool,
 }
 
 impl TabBarLook {
@@ -325,6 +331,10 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
         rtl: r.context.direction == Direction::Rtl,
         whole_pixels: super::drop_down::bounding::whole_pixels(r),
         qt_metrics: super::drop_down::bounding::qt_metrics(r),
+        qt_keys: matches!(
+            r.tab.interaction,
+            Some(native_theme::TabInteraction::QTabBar)
+        ),
     })
 }
 
@@ -1238,7 +1248,7 @@ where
                             | keyboard::key::Named::ArrowRight),
                         ),
                     ..
-                }) if state.focus.field && state.focus.window => {
+                }) if self.look().qt_keys && state.focus.field && state.focus.window => {
                     if let Some(next) = self.neighbour(*named) {
                         shell.publish((self.on_select)(next));
                     }
@@ -1249,7 +1259,7 @@ where
                 // entry, item 6).
                 Event::Mouse(mouse::Event::WheelScrolled {
                     delta: mouse::ScrollDelta::Lines { x, y },
-                }) if over_view => {
+                }) if self.look().qt_keys && over_view => {
                     let across = y.abs() > x.abs();
                     state.lines = Vector::new(state.lines.x + *x, state.lines.y + *y);
                     let (steps_x, steps_y) = (state.lines.x.trunc(), state.lines.y.trunc());

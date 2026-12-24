@@ -746,6 +746,34 @@ fn arrows_move_the_selection() -> TestResult {
     Ok(())
 }
 
+/// Where the theme states no `tab.interaction` (adwaita), the bar answers
+/// as `iced_aw`'s `TabBar` (iced_aw 0.14.1 `src/widget/tab_bar.rs`,
+/// `update`): a left press chooses a tab at the press, and the focused bar
+/// takes no Left or Right and the wheel's lines choose no tab.
+#[test]
+fn without_an_interaction_the_bar_takes_no_arrow_and_no_wheel() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert_eq!(r.tab.interaction, None);
+    let (mut window, chosen) = three(&r, 1)?;
+    focus_by_key(&mut window);
+    for named in [key::Named::ArrowRight, key::Named::ArrowLeft] {
+        let handled = window.event(arrow(named, false), mouse::Cursor::Unavailable);
+        assert!(!handled.captured, "{named:?}");
+    }
+    let (_, tabs) = nodes(&window);
+    let over = at(tabs.first().ok_or("no tab")?.center());
+    for y in [-1.0, 1.0] {
+        let wheel = Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Lines { x: 0.0, y },
+        });
+        assert!(!window.event(wheel, over).captured, "the wheel {y}");
+    }
+    assert!(chosen.borrow().is_empty());
+    let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
+    assert_eq!(send_told(&mut window, press, over).1, 1, "a press chooses");
+    Ok(())
+}
+
 /// A press on a tab chooses it at the press and gives the bar no focus
 /// (`QTabBar` takes it by Tab alone, K168); a press on the open tab sends
 /// nothing.

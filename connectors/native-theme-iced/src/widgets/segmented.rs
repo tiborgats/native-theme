@@ -174,6 +174,13 @@ pub(crate) struct SegmentedLook {
     /// it (K180), so
     /// every segment's edges fall on whole pixels.
     pub(crate) whole_pixels: bool,
+    /// Whether the theme states `button.interaction` `QAbstractButton`: a
+    /// segment is chosen at the pointer's release over the one pressed,
+    /// Space and Select choose the focused one at the key's release and a
+    /// press gives it the focus (K177); else, a control iced lacks, a left
+    /// press chooses at once and no key does (`native_theme`'s
+    /// `ButtonWidget::interaction`).
+    pub(crate) qt: bool,
 }
 
 /// The [`SegmentedLook`] of `r`: where `segmented_control.segment_gap` is
@@ -283,6 +290,7 @@ pub(crate) fn segmented_look(r: &ResolvedTheme) -> Mapped<SegmentedLook> {
         ],
         rtl: r.context.direction == Direction::Rtl,
         whole_pixels: super::drop_down::bounding::whole_pixels(r),
+        qt: super::button::states_qt_buttons(r),
     })
 }
 
@@ -770,8 +778,20 @@ where
             state.focus.iter_mut().for_each(|focus| focus.unfocus());
         }
         let focused = state.focus.iter().position(|focus| focus.field);
+        let qt = self.look.qt;
         if enabled && !shell.is_event_captured() {
             match event {
+                // Where the theme states no `button.interaction`, a press
+                // chooses at once and gives no focus.
+                Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
+                | Event::Touch(touch::Event::FingerPressed { .. })
+                    if !qt =>
+                {
+                    if let Some(i) = hit {
+                        shell.publish((self.on_select)(i));
+                        shell.capture_event();
+                    }
+                }
                 Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
                 | Event::Touch(touch::Event::FingerPressed { .. }) => {
                     if let Some(i) = hit {
@@ -800,7 +820,7 @@ where
                     key: keyboard::Key::Named(named),
                     repeat,
                     ..
-                }) if is_click_key(*named) => {
+                }) if qt && is_click_key(*named) => {
                     if let Some(i) = focused {
                         if !repeat {
                             state.key_held = Some(i);

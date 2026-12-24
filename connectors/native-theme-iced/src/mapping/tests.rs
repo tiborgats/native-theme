@@ -1867,6 +1867,54 @@ fn a_press_on_the_thumbs_overhang_toggles_the_switch() -> TestResult {
     Ok(())
 }
 
+/// The active tab's line along the top takes its corners from
+/// `tab.indicator(SELECTED).corners` alone (kde-breeze the selected tab's
+/// two upper ones, K249), square where the indicator states none, also
+/// where the selected tab states rounded ones (native_theme's `TabWidget`).
+#[cfg(feature = "widgets")]
+#[test]
+fn the_tab_indicators_corners_are_its_own() -> TestResult {
+    use native_theme::{PartStated, TabIndicatorSide, WidgetState};
+
+    let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let indicator = r.tab.indicator(WidgetState::SELECTED);
+    assert!(indicator.stated.contains(PartStated::CORNERS));
+    let look = super::tab_indicator_look(&r, true)?.ok_or("kde-breeze's line")?;
+    let own = crate::tab_indicator::top_corners(super::borders::part_radii(
+        &indicator,
+        "tab.indicator(SELECTED).corners",
+    )?);
+    assert_eq!(look.radius, own, "kde-breeze's own corners");
+    let rounded = ThemePatch::new().tab(
+        native_theme::TabRule::new()
+            .states(WidgetState::SELECTED)
+            .tab(native_theme::PartPatch::new().corners(native_theme::Corners::uniform(5.0))),
+    );
+    let mut seen = 0;
+    for (preset, mut r) in every_preset_with(&rounded) {
+        r.tab.indicator_side = Some(TabIndicatorSide::Top);
+        let indicator = r.tab.indicator(WidgetState::SELECTED);
+        let tab = r.tab.tab(WidgetState::SELECTED);
+        assert!(tab.stated.contains(PartStated::CORNERS), "{preset:?}");
+        if indicator.stated.contains(PartStated::CORNERS) {
+            continue;
+        }
+        if let Some(look) = super::tab_indicator_look(&r, true)? {
+            seen += 1;
+            assert_eq!(
+                look.radius,
+                iced_core::border::Radius::default(),
+                "{preset:?}: square, not the tab's"
+            );
+        }
+    }
+    assert!(
+        seen > 0,
+        "no preset with a rounded tab and an indicator without corners"
+    );
+    Ok(())
+}
+
 /// The active tab's line exists exactly where the theme states its fill,
 /// thickness and side (docs/platform-facts.md §2.11): Breeze, GNOME and
 /// Material draw one, Windows none; a thickness that is not a positive,

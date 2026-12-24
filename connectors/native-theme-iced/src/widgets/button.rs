@@ -317,6 +317,12 @@ pub(crate) struct ButtonLook {
     pub(crate) underline: Option<UnderlineLook>,
     /// The body's fades, where the theme states them.
     pub(crate) fades: Option<FlagRuns>,
+    /// Whether the theme states `button.interaction` `QAbstractButton`:
+    /// the keys press the button, and a press of the pointer gives it the
+    /// focus, as above (K177). Else it answers as iced's own `button`: the
+    /// left button alone, no key, no focus at a press (an expander's
+    /// header toggling at a left press, which iced lacks).
+    pub(crate) qt: bool,
 }
 
 impl ButtonLook {
@@ -339,6 +345,7 @@ impl ButtonLook {
             acts_at_press: false,
             underline: None,
             fades: None,
+            qt: false,
         }
     }
 
@@ -601,7 +608,17 @@ pub(crate) fn button_look(r: &ResolvedTheme, kind: ButtonKind) -> Mapped<ButtonL
                 .stated_fades(),
             homes.fades,
         ),
+        qt: states_qt_buttons(r),
     })
+}
+
+/// Whether `r` states `button.interaction` `QAbstractButton`: Qt's keys
+/// and presses for every button-like widget (K177).
+pub(crate) fn states_qt_buttons(r: &ResolvedTheme) -> bool {
+    matches!(
+        r.button.interaction,
+        Some(native_theme::ButtonInteraction::QAbstractButton)
+    )
 }
 
 /// An icon on a [`Button`], in one of two kinds a handle does not tell:
@@ -1134,6 +1151,7 @@ where
         button.look.underline = underline;
         button.look.takes_focus = true;
         button.look.acts_at_press = true;
+        button.look.qt = states_qt_buttons(r);
         button.gap = gap;
         button.rtl = r.context.direction == native_theme::Direction::Rtl;
         button.arrow = Some((
@@ -1561,12 +1579,15 @@ where
         {
             state.focus.unfocus();
         }
+        // Where the theme states no `button.interaction`, iced's own
+        // `button`'s: the left button alone, no key, no focus at a press.
+        let qt = self.look.qt;
         if !shell.is_event_captured() {
             match event {
                 // KDE's expander header toggles at a press of any button
                 // (the `[measure 0.8.3] (KDE K243)` entry, item 8).
                 Event::Mouse(mouse::Event::ButtonPressed(_))
-                    if self.look.acts_at_press && cursor.is_over(bounds) =>
+                    if qt && self.look.acts_at_press && cursor.is_over(bounds) =>
                 {
                     if let Some(message) = self.on_press.as_ref().filter(|_| self.enabled) {
                         shell.publish(message.clone());
@@ -1576,7 +1597,7 @@ where
                 Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
                 | Event::Touch(touch::Event::FingerPressed { .. }) => {
                     if cursor.is_over(bounds) {
-                        if focusable && !self.look.acts_at_press {
+                        if qt && focusable && !self.look.acts_at_press {
                             state.focus.focus();
                         }
                         if let Some(message) = self.on_press.as_ref().filter(|_| self.enabled) {
@@ -1606,7 +1627,7 @@ where
                     key: keyboard::Key::Named(keyboard::key::Named::Space),
                     repeat,
                     ..
-                }) if focusable && state.focus.field && self.look.space_at_release => {
+                }) if qt && focusable && state.focus.field && self.look.space_at_release => {
                     if !repeat && self.on_press.is_some() {
                         state.key_held = true;
                     }
@@ -1638,7 +1659,7 @@ where
                         keyboard::Key::Named(keyboard::key::Named::Space | keyboard::key::Named::Enter),
                     repeat,
                     ..
-                }) if focusable && state.focus.field => {
+                }) if qt && focusable && state.focus.field => {
                     if !repeat && let Some(message) = &self.on_press {
                         shell.publish(message.clone());
                     }

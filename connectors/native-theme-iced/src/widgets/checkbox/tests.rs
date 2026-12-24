@@ -654,6 +654,44 @@ fn a_held_space_draws_no_hover_line_with_the_pointer_away() -> TestResult {
     Ok(())
 }
 
+/// Where the theme states no `button.interaction` (adwaita), the check
+/// box, the radio button and the switch answer as iced's own `checkbox`,
+/// `radio` and `toggler` (iced_widget 0.14.2: each toggles at a left
+/// press): a left press toggles, its release does nothing, the press gives
+/// no focus, and focused they take no Space, Select or Enter.
+#[test]
+fn without_an_interaction_the_toggles_are_iceds_own() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert_eq!(r.button.interaction, None);
+    let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
+    let release = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
+    let keys = [key::Named::Space, key::Named::Select, key::Named::Enter];
+    for (what, element) in [
+        ("the check box", control(&r, Control::Checkbox, false, 1.0)?),
+        ("the radio button", control(&r, Control::Radio, false, 1.0)?),
+    ] {
+        let mut window = Window::new(element, SIZE)?;
+        let (_, b, _) = placed(&window).ok_or("no control")?;
+        let at = mouse::Cursor::Available(b.center());
+        assert_eq!(window.event(press.clone(), at).published, 1, "{what}");
+        assert_eq!(window.event(release.clone(), at).published, 0, "{what}");
+        assert_ne!(window.focused(), Some(widget::Id::new(ID)), "{what}");
+        window.focus(ID);
+        assert_eq!(window.focused(), Some(widget::Id::new(ID)), "{what}");
+        for key in keys {
+            assert_eq!(tap(&mut window, key), 0, "{what}: {key:?}");
+        }
+    }
+    let mut window = Window::new(switch(&r, false)?, SIZE)?;
+    let at = mouse::Cursor::Available(bounds(&window).ok_or("no switch")?.center());
+    assert_eq!(window.event(press, at).published, 1, "the switch");
+    assert_eq!(window.event(release, at).published, 0, "the switch");
+    for key in keys {
+        assert_eq!(tap(&mut window, key), 0, "the switch pressed: {key:?}");
+    }
+    Ok(())
+}
+
 /// `focus_next` reaches the check box, the radio button and the switch in
 /// order, and passes a disabled check box over.
 #[test]
@@ -1657,6 +1695,39 @@ fn the_dot_grows_and_fades_together() -> TestResult {
     Ok(())
 }
 
+/// The dot grows only where the theme states `radio.dot_reveal`
+/// `BreezeGrow` (K179): with it unstated, under kde-breeze's check
+/// transition, the dot is whole from the first frame of checking and gone
+/// from the first frame of unchecking, as iced's own radio, which has no
+/// animation.
+#[test]
+fn the_dot_grows_only_where_its_reveal_is_stated() -> TestResult {
+    let mut r = kde();
+    assert_eq!(
+        r.radio.dot_reveal,
+        Some(native_theme::DotReveal::BreezeGrow)
+    );
+    r.radio.dot_reveal = None;
+    let none = mouse::Cursor::Unavailable;
+    let mut t = Timed::new(control(&r, Control::Radio, true, 1.0)?, SIZE)?;
+    let (_, b, _) = placed(&t.window).ok_or("no control")?;
+    let at = |x: u32, y: u32| (b.x as u32 + x, b.y as u32 + y);
+    let centre = at(8, 8);
+    let dot = t.at(0, none).px(centre);
+    for (on, start) in [(false, 100), (true, 300)] {
+        t.window.rebuild(control(&r, Control::Radio, on, 1.0)?);
+        for ms in [0, 50] {
+            let frame = t.at(start + ms, none);
+            if on {
+                assert_eq!(frame.px(centre), dot, "checking, {ms} ms: whole");
+            } else {
+                assert_ne!(frame.px(centre), dot, "unchecking, {ms} ms: gone");
+            }
+        }
+    }
+    Ok(())
+}
+
 /// K186: a click under the resting pointer draws the hover line by the
 /// check's progress: the unchecked line first, whole at the end; unchecking
 /// the same with it falling, then the hover line whole.
@@ -1816,6 +1887,41 @@ fn the_on_fill_ends_at_the_thumbs_far_edge() -> TestResult {
             let t = t.at(start + 90, none);
             assert!(!t.redraw, "{direction:?} {toggled}: settled");
             assert_eq!(px(t, middle), if toggled { fresh } else { off });
+        }
+    }
+    Ok(())
+}
+
+/// Where the theme states no `switch.slide_fill`, the track takes the
+/// target state's fill at once while the thumb slides by kde-breeze's
+/// transition: the pixel 5 in from the on end, which the thumb reaches
+/// last switching on and leaves first switching off, is the target's
+/// settled colour from the first frame and half-way, as no fill follows
+/// the thumb (K190's rule is the datum's).
+#[test]
+fn without_a_slide_fill_the_track_is_the_targets_at_once() -> TestResult {
+    let none = mouse::Cursor::Unavailable;
+    let mut r = clear_thumb(native_theme::Direction::Ltr);
+    assert_eq!(
+        r.switch.slide_fill,
+        Some(native_theme::SlideFill::BreezeTrack)
+    );
+    r.switch.slide_fill = None;
+    let wide = crate::mapping::switch_look(&r).track_width as u32;
+    let mut t = Timed::new(switch(&r, false)?, SIZE)?;
+    let b = bounds(&t.window).ok_or("no switch")?;
+    let end = (b.x as u32 + wide - 5, b.center_y() as u32);
+    let off = t.at(0, none).px(end);
+    let on = {
+        let mut t = Timed::new(switch(&r, true)?, SIZE)?;
+        t.at(0, none).px(end)
+    };
+    assert_ne!(off, on);
+    for (toggled, start, want) in [(true, 100, on), (false, 400, off)] {
+        t.window.rebuild(switch(&r, toggled)?);
+        for ms in [0, 45] {
+            let frame = t.at(start + ms, none);
+            assert_eq!(frame.px(end), want, "{toggled}, {ms} ms");
         }
     }
     Ok(())

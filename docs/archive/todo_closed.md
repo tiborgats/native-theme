@@ -7726,3 +7726,50 @@ Core round 58 reworded four iced entries that the iced lane had built or was bui
       window is inactive for Qt and KWin, and Kirigami's Header set reads its inactive background #eff0f1 / #202326,
       the text as in an active window; kde-breeze's `colors.header.background` follows `window_active`. Test
       `the_virtual_kwin_s_chrome_and_header_stand_as_read`.
+- [x] [error 0.8.3] (KDE K177) iced's button family binds Qt's keys and presses under every theme, where no datum
+      states them (the iced audit's 1 to 5, `reviews/audit-none-iced.md`): a push button's Space held and clicking at
+      the release, Escape letting it go, Enter at the press and a press giving the focus (`button.rs` `button_look`,
+      `Button::update`; 1); the expander toggling at the press of any button with no focus (`expander_header`; 2);
+      the check box and the radio button toggling at the release, Space and Select at the key's release, Escape
+      cancelling (`checkbox.rs` `Toggle::update`; 3); the switch likewise (`lib.rs` switch `update`; 4); the
+      segmented control choosing at the release with Space and Select (`segmented.rs`; 5). Under `None` iced's own
+      (a left press and its release over the button clicks, no key, no focus; the check box, radio and toggler at the
+      press) and, for the expander and the segmented control, which iced lacks, only their API (§3.3 (2)). Waits for
+      core's button-family interaction datum (`prep/datums-decision.md` §11); the README claims none of it until then.
+      Crate: iced; size M; checked: the iced audit's rows 1 to 5; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, built (iced round 50; core round 65's `button.interaction`):* `widgets::Button`, the expander's
+      header, the check box, the radio button, the switch and the segmented control bind Qt's keys and presses only where
+      `button.interaction` is `QAbstractButton` (kde-breeze); elsewhere iced's own (a left press and its release clicks
+      a button; the check box, radio and switch toggle at a left press; a segment and the header act at a left press; no
+      key, no focus at a press). Tests `without_an_interaction_a_button_is_iceds_own`,
+      `without_an_interaction_the_toggles_are_iceds_own`, `without_an_interaction_a_press_chooses_and_no_key_does`.
+- [x] [error 0.8.3] (KDE K231) iced's tab bar binds Left and Right to the next tab (swapped right to left), a
+      wheel's lines to a tab and a touchpad's pixels to the strip's scroll under every theme (`tab_bar.rs`
+      `neighbour`, `update`; the iced audit's 8). Under `None` `iced_aw`'s own: a left press or a finger selects or
+      closes at the press, no key, no wheel. Waits for core's tab interaction datum (§11). Crate: iced; size S;
+      checked: the iced audit's row 8, the K243 entry's (6); release in the sorting: 0.8.3.
+  *Closed 2026-12-24, built (iced round 50; core round 65's `tab.interaction`):* Left and Right and the wheel's lines
+      choose a tab only where `tab.interaction` is `QTabBar` (kde-breeze); elsewhere `iced_aw`'s own: a left press
+      chooses, no key, no wheel line. A touchpad's pixels still scroll a strip wider than its view, under every theme,
+      as the strip's own scroll. Test `without_an_interaction_the_bar_takes_no_arrow_and_no_wheel`.
+- [x] [error 0.8.3] iced's tab indicator falls back to the selected tab's corners where `tab.indicator(SELECTED)`
+      states none, and draws an indicator rounder than half its line as the tab's outline in whole device rows
+      (`tab_indicator.rs` `IndicatorLook::draw`, `mapping.rs` `tab_indicator`; the iced audit's 16): the corner
+      fallback is an inheritance rule that belongs to core, the rows want `layout.raster_rule`. Under `None`
+      `iced_aw`'s tab bar draws no indicator. Waits for core's inheritance rule (§11). Crate: iced; size S; checked:
+      the iced audit's row 16; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, built (iced round 50; core round 65's `TabWidget` doc):* the indicator takes its corners from
+      `tab.indicator(state).corners` alone, square where unstated, never the tab's. The cut-off outline in whole device
+      rows stays: it is the model's own rule for an indicator rounder than its thickness, drawn on pixels. Test
+      `the_tab_indicators_corners_are_its_own`.
+- [x] [error 0.8.3] (KDE K178) iced's check box changes checked and mixed into each other at once (K178) and grows a
+      radio dot to `c` of its size at opacity `c` (K179) wherever a check transition is stated (`checkbox.rs`
+      `IndicatorFades::frame`, `draw_indicator`; the iced audit's 17): K178 wants `checkbox.check_reveal` (N14), K179
+      a datum of its own. Under `None` iced's own: no animation. Waits for core's datums (§11). Crate: iced; size S;
+      checked: the iced audit's row 17; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, built (iced round 50; core round 65's `radio.dot_reveal`, `checkbox.check_reveal`):* the radio
+      dot grows and fades only where `radio.dot_reveal` is `BreezeGrow`, else it is whole or gone from the first frame;
+      checked and mixed change at once under every theme because the connector draws no fade between them without a
+      rule (K178 is the reading of `DrawnAlong`, nothing is added under `None`); `switch.slide_fill` `BreezeTrack`
+      likewise gates the slide's fill (K190). Tests `the_dot_grows_only_where_its_reveal_is_stated`,
+      `without_a_slide_fill_the_track_is_the_targets_at_once`.
