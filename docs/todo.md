@@ -6142,6 +6142,13 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       mixed label drawn whole (K640's joining kept, its cut not computed); (3) whether a push button's split
       label is re-centred (not measured). Crate: gpui; size M; checked: gpui 0.3.0 `text_system.rs`, K637 to
       K640, K670; release in the sorting: 0.8.3.
+- [ ] [toolkit] (limits, 2026-12-23: A letter, or Alt and a letter, that a bar's open menu passes on reaches
+      no key handler of the window, where KDE's reaches the window's plain key handlers) gpui's menus: Qt
+      sends such a key as a plain press to the menu, the bar and the window, no shortcut firing (KQ-25.2);
+      gpui's bindings and key listeners share one route, so the connector uses the key up and a window's own
+      `on_key_down` listener is not reached. Crate: gpui; size -; checked: KQ-25.2, gpui 0.3.0 `window.rs`
+      `dispatch_key_event`; release in the sorting: -. `[toolkit]`: class U with no release: the key's route
+      is gpui's.
 - [ ] [toolkit] (limits, 2026-12-23: The title's ink lies on whole device rows, where KDE places it
       continuously) gpui's `widgets::Dialog` below 1: KDE places K269's title ink at s × its logical place,
       unsnapped (K443: first ink row ceil(s Y + a), last floor(s Y + b), one interval of a and b per scale);

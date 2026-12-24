@@ -3890,9 +3890,9 @@ fn the_typed_character_is_the_letter_read(cx: &mut TestAppContext) {
 /// element's listener, so Alt and a title's letter bound to an action does
 /// not reach it while a context menu has the focus, nor with the menus
 /// closed, where it opens the title's menu. A bar menu's submenu passes it
-/// on past the menus to the window, whose binding takes it, the menus
-/// staying open (K580, K605, K682). A letter nothing in the window marks
-/// goes on to the binding.
+/// on as a plain press that fires no shortcut, nothing opening or closing
+/// (K580, K605, K682, KQ-25.2): no binding takes it. Alt with a letter
+/// nothing marks, which core leaves unmeasured, goes on to the binding.
 #[gpui::test]
 fn an_open_menu_keeps_a_titles_letter_from_the_bindings(cx: &mut TestAppContext) {
     cx.update(|cx| {
@@ -3942,17 +3942,23 @@ fn an_open_menu_keeps_a_titles_letter_from_the_bindings(cx: &mut TestAppContext)
     assert_eq!(opened(cx, &bar), Some((0, Some(0), None)), "Alt+F");
     key(cx, "r");
     assert_eq!(opened(cx, &bar), Some((0, Some(3), Some(Some(0)))), "r");
-    for (press, pings) in [("alt-f", 1), ("alt-e", 2)] {
+    for press in ["alt-f", "alt-e"] {
         key(cx, press);
-        assert_eq!(pinged.get(), pings, "K682: {press} in the submenu goes on");
+        assert_eq!(
+            pinged.get(),
+            0,
+            "KQ-25.2: {press} in the submenu fired a shortcut"
+        );
         assert_eq!(
             opened(cx, &bar),
             Some((0, Some(3), Some(Some(0)))),
             "K642: the menus after {press}"
         );
     }
+    // Alt with a letter nothing marks: core leaves it unmeasured (`None`),
+    // and the key goes on as before.
     key(cx, "alt-q");
-    assert_eq!(pinged.get(), 3, "Alt+Q, which nothing marks");
+    assert_eq!(pinged.get(), 1, "Alt+Q, which nothing marks");
 }
 
 /// A bar the application keeps but no longer draws takes no Alt and
@@ -4046,14 +4052,14 @@ fn a_bar_not_drawn_takes_no_letter(cx: &mut TestAppContext) {
     tie(&second, 2, "K692: enabled again", cx);
 }
 
-/// K580, K682: with a text field focused and a bar's menu opened from it by
-/// Alt+F, a letter no entry marks and Alt with another title's letter go
-/// on past the menu to the window: nothing is typed into the field, the
-/// window's binding of Alt+E takes that one, and File's menu stays open;
+/// K580, K682, KQ-25.2: with a text field focused and a bar's menu opened
+/// from it by Alt+F, a letter no entry marks and Alt with another title's
+/// letter go on as plain presses: nothing is typed into the field, the
+/// window's shortcut on Alt+E does not fire, and File's menu stays open;
 /// once the menu is closed the field has the focus again and a letter
 /// types into it.
 #[gpui::test]
-fn a_key_a_bars_menu_passes_on_reaches_the_window_not_the_field(cx: &mut TestAppContext) {
+fn a_key_a_bars_menu_passes_on_reaches_no_shortcut_and_no_field(cx: &mut TestAppContext) {
     use gpui_component::input::{Input, InputState};
     cx.update(|cx| {
         let Ok(binding) = gpui::KeyBinding::load("alt-e", Box::new(Ping), None, false, None, cx)
@@ -4105,7 +4111,11 @@ fn a_key_a_bars_menu_passes_on_reaches_the_window_not_the_field(cx: &mut TestApp
     );
     cx.simulate_keystrokes("alt-e");
     redraw(cx);
-    assert_eq!(pinged.get(), 1, "K682: Alt+E did not reach the window");
+    assert_eq!(
+        pinged.get(),
+        0,
+        "KQ-25.2: Alt+E fired the window's shortcut"
+    );
     assert_eq!(value(cx), "", "K682: Alt+E typed into the field");
     assert_eq!(opened(cx, &bar), Some((0, Some(0), None)), "K682: the menu");
     key(cx, "escape");
