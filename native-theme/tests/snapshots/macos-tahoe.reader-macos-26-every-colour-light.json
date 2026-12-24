@@ -2081,11 +2081,7 @@
   "status_bar": {
     "origin": "native",
     "bar": {
-      "fill": "#036706",
-      "stroke": {
-        "width": 0.5,
-        "color": "#05690a"
-      }
+      "fill": "#036706"
     },
     "label": {
       "family": "SF Pro",

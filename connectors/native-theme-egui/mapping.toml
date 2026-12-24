@@ -6760,6 +6760,7 @@ probe   = 2.0
 leaf    = "toolbar.border.corner_radius"
 verdict = "scoped"
 sinks   = [{ path = "corner_radius", surface = "panel_top" }]
+probe   = 4.0
 
 ["toolbar.bar(NONE).fill"]
 leaf    = "toolbar.background_color"

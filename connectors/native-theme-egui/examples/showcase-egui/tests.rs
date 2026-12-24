@@ -5350,13 +5350,14 @@ fn the_status_bar_padding_rounds_a_half_as_gpuis_does() -> Result<(), String> {
             .fonts_mut(|f| f.row_height(&egui::FontId::proportional(size)));
         // the panel's separator above the bar, the scope's line (egui's own where the theme
         // states no stroke, none where the bar's frame draws its stroke; egui's `Panel` sets its
-        // width aside)
+        // width aside rounded to a whole point, egui-0.38.0 `src/containers/panel.rs`)
         let separator = scope_style(&harness, native_theme_egui::Role::StatusBar)?
             .visuals
             .widgets
             .noninteractive
             .bg_stroke
-            .width;
+            .width
+            .round();
         let expected =
             separator + outline + vertical + line.max(toggle.height()) + vertical + outline;
         assert!(
@@ -5665,11 +5666,21 @@ fn the_chrome_bars_take_the_gpui_showcases_padding_where_the_theme_states_none()
     let line = harness
         .ctx
         .fonts_mut(|f| f.row_height(&egui::FontId::proportional(size)));
-    let expected = outline + vertical + line.max(toggle.height()) + vertical + outline;
+    // the panel's separator above the bar, the scope's line (egui's own where the theme states
+    // no stroke, as macos-tahoe since core round 67), whose width egui's `Panel` sets aside
+    // rounded to a whole point (egui-0.38.0 `src/containers/panel.rs`)
+    let separator = scope_style(&harness, native_theme_egui::Role::StatusBar)?
+        .visuals
+        .widgets
+        .noninteractive
+        .bg_stroke
+        .width
+        .round();
+    let expected = separator + outline + vertical + line.max(toggle.height()) + vertical + outline;
     assert!(
         (status.height() - expected).abs() < 0.5,
-        "the status bar is {} tall, a {outline} line + {vertical} + its content + {vertical} \
-         + the line is {expected}",
+        "the status bar is {} tall, a {separator} separator + a {outline} line + {vertical} + \
+         its content + {vertical} + the line is {expected}",
         status.height()
     );
     assert!(

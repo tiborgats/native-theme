@@ -624,21 +624,28 @@ mod tests {
     }
 
     /// A bar's frame draws the stroke its theme states, cutting none of its sides
-    /// (datums-decision §11): adwaita's toolbar and status bar state one line all round, which
+    /// (datums-decision §11): a toolbar and a status bar patched with one line all round, which
     /// each frame draws as its outline with no sided lines; kde-breeze's state a line on the
     /// side facing the content alone, the panel's separator, which neither frame draws.
     #[test]
     fn a_bars_frame_draws_its_stated_stroke_on_every_side() -> TestResult {
-        // adwaita's toolbar and windows-11's status bar state a line all round (core round 66)
-        for (preset, side, home) in [
-            (Preset::Adwaita, PanelSide::Top, "toolbar.bar(NONE).stroke"),
+        // a line all round each bar, which no bundled preset states since core round 67
+        let line = "stroke = { width = 1.0, color = \"#ff00ff\" }";
+        for (patch, side, home) in [
             (
-                Preset::Windows11,
+                format!("[[widgets.toolbar.rules]]\nstates = []\nbar.{line}\n"),
+                PanelSide::Top,
+                "toolbar.bar(NONE).stroke",
+            ),
+            (
+                format!("[widgets.status_bar]\nbar = {{ {line} }}\n"),
                 PanelSide::Bottom,
                 "status_bar.bar.stroke",
             ),
         ] {
-            let theme = Theme::preset(preset);
+            let preset = Preset::Adwaita;
+            let theme =
+                Theme::preset(preset).with_patch(native_theme::ThemePatch::from_toml(&patch)?);
             let (r, inactive) = (
                 theme.resolve(&ThemeContext::light()),
                 theme.resolve(&ThemeContext::light().with_window_active(false)),

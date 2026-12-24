@@ -18,18 +18,31 @@ use crate::style::{IconStyle, PartStyle, TextStyle};
     serde(rename_all = "snake_case")
 )]
 pub enum CaretTyping {
-    /// The caret shows at a key's press and stays shown while keys come;
-    /// the blink starts again, shown, at each key's release, its first hide
-    /// one shown half later. Qt's `QLineEdit` under KDE (kde-more.md K806,
-    /// probe Q36: no hide between presses 150 ms apart, 8 of 8 captures;
-    /// the first hide 479 to 652 ms after a key's release over 52 keys, a key
-    /// held 450 ms keeping the caret shown all along; light and dark, scales
-    /// 1 and 2); its `QSpinBox` and `QDoubleSpinBox` the same (K828, probe
-    /// Q37: no hide between presses 150 ms apart, 16 of 16; the first hide
-    /// 478 to 563 ms after a key's release over 16 keys 150 ms apart, 478 to
-    /// 636 over 76 keys 600 ms apart, under a load that spread the timer).
-    /// Not measured: a key held past the auto-repeat
-    /// delay, and a field holding a selection.
+    /// The caret shows at a key's press, its blink starting again there,
+    /// and stays shown while keys come; the blink starts again, shown, at
+    /// each key's release, its first hide one shown half later. A key held
+    /// down blinks from its press, its first hide one shown half after the
+    /// press, until the key repeats; each repeat is a press, so the caret
+    /// stays shown while the key repeats. A key that does not repeat, a
+    /// modifier, leaves the blink's phase alone at its press and all through
+    /// its hold, and starts it again at its release.
+    ///
+    /// Qt's `QLineEdit` under KDE (kde-more.md K806, probe Q36: no hide
+    /// between presses 150 ms apart, 8 of 8 captures; the first hide 479 to
+    /// 652 ms after a key's release over 52 keys, a key held 450 ms keeping
+    /// the caret shown all along; light and dark, scales 1 and 2); its
+    /// `QSpinBox` and `QDoubleSpinBox` the same (K828, probe Q37: no hide
+    /// between presses 150 ms apart, 16 of 16; the first hide 478 to 563 ms
+    /// after a key's release over 16 keys 150 ms apart, 478 to 636 over 76
+    /// keys 600 ms apart, under a load that spread the timer). The held key
+    /// (K954, K955, probe Q42, a `QLineEdit` under X with the auto-repeat on
+    /// after 660 ms, 25 a second, light, scale 1, keys held 300 to 1200 ms):
+    /// at a flash time of 1000 ms the first hide 490 to 623 ms after the
+    /// press, none after the first repeat, the first hide 476 to 546 ms after
+    /// the release; at 600 ms the same with a half of 300 (293 to 323 ms
+    /// after the press); Shift's press keeps the phase, its release starts
+    /// it again. Not measured: a field holding a selection, and a key held
+    /// in a spin box.
     SolidUntilRelease,
     /// A key's press shows the caret, and the blink keeps its own phase: it
     /// hides at its next turn while keys come or a key is held. Qt's

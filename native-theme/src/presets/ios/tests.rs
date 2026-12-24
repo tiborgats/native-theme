@@ -10,6 +10,23 @@ fn both_schemes() -> [ResolvedTheme; 2] {
         .map(|ctx| Theme::preset(Preset::Ios13).resolve(&ctx))
 }
 
+/// The tool bar is square (ios.md row 72: "tab, toolbar, list: 0") and states no line, and the
+/// status bar, which iOS does not draw, states no line: no row gives either line, so a
+/// connector that draws what is stated draws neither.
+#[test]
+fn the_tool_bar_is_square_and_neither_bar_states_a_line() {
+    for theme in both_schemes() {
+        let tool = theme.toolbar.bar(WidgetState::NONE);
+        assert!(tool.stated.contains(crate::style::PartStated::CORNERS));
+        assert_eq!(tool.corners, Corners::uniform(0.0));
+        assert!(!tool.stated.contains(crate::style::PartStated::STROKE));
+        assert_eq!(tool.stroke, Stroke::None);
+        let status = &theme.status_bar.bar;
+        assert!(!status.stated.contains(crate::style::PartStated::STROKE));
+        assert_eq!(status.stroke, Stroke::None);
+    }
+}
+
 #[test]
 fn the_preset_defines_the_normal_contrast_alone() {
     assert_eq!(CONTRAST_LEVELS, &[Contrast::Normal]);
