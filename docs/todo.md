@@ -2111,9 +2111,6 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       the title beside the close button by Kirigami's rule under every preset (its doc: "These two Kirigami rules
       hold under every preset"), as the gpui entry above. Crate: egui-widgets; size S; checked: core round 54's
       field, the code read; release in the sorting: 0.8.3.
-- [ ] [error 0.8.3] (KDE K269) The iced connector's dialog (`widgets::Dialog`, `dialog_header`) centres the
-      title beside the close button by Kirigami's rule under every preset, as the gpui entry above. Crate: iced;
-      size S; checked: core round 54's field, the code read; release in the sorting: 0.8.3.
 
 ### Model: a press outside an open context menu (2026-12-24)
 

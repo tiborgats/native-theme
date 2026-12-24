@@ -6562,3 +6562,11 @@ platform (`native-theme/src/watch/`).
   *Closed 2026-12-24, fixed (ea5014f3f):* `widgets::DropDown` and `widgets::ComboBox` keep a highlighted first or last
       row inside the list's line (test `first_and_last_row_highlighted_leave_the_frame_whole`); iced's own `PickList`
       and `ComboBox` keep it, as the README says.
+
+- [x] [error 0.8.3] (KDE K269) The iced connector's dialog (`widgets::Dialog`, `dialog_header`) centres the
+      title beside the close button by Kirigami's rule under every preset, as the gpui entry above. Crate: iced;
+      size S; checked: core round 54's field, the code read; release in the sorting: 0.8.3.
+  *Closed 2026-12-24, fixed (iced round 45, dd587ccc1):* `dialog_header` and `widgets::Dialog` lay the title beside
+      the close button by Kirigami's rule (whole pixels, the odd one above, the header's height rounded up) only
+      where the theme states `dialog.title_placement` `RoundedHalfUp`, else at the exact half, as iced centres
+      (test `dialog_headers_title_is_kirigamis_only_where_stated`).
