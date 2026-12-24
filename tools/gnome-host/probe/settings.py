@@ -27,12 +27,15 @@ for n in ('color-scheme', 'dark', 'high-contrast', 'system-supports-color-scheme
         w('style-manager', n, 'not a property: %s' % ex)
 l = Gtk.Label(label='x')
 ctx = l.get_pango_context()
-fo = PangoCairo.context_get_font_options(ctx)
 w('pango-context font', ctx.get_font_description().to_string())
-if fo is not None:
-    w('pango-context font-options antialias', fo.get_antialias(), 'hint_style', fo.get_hint_style(), 'hint_metrics', fo.get_hint_metrics(), 'subpixel', fo.get_subpixel_order())
-else:
-    w('pango-context font-options None')
+try:
+    fo = PangoCairo.context_get_font_options(ctx)
+    if fo is not None:
+        w('pango-context font-options antialias', fo.get_antialias(), 'hint_style', fo.get_hint_style(), 'hint_metrics', fo.get_hint_metrics(), 'subpixel', fo.get_subpixel_order())
+    else:
+        w('pango-context font-options None')
+except Exception as ex:
+    w('pango-context font-options ERROR', ex)
 w('pango-context round-glyph-positions', ctx.get_round_glyph_positions())
 d = Gdk.Display.get_default()
 w('display', type(d).__name__, 'monitors', d.get_monitors().get_n_items())

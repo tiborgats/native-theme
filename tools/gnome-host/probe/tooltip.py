@@ -26,6 +26,10 @@ long_tip = ('A tooltip with a long text that goes on and on, so that GTK has to 
 b1 = Gtk.Button(label='Tip one', tooltip_text='First tooltip'); fx.put(b1, 40, 40)
 b3 = Gtk.Button(label='Long tip', tooltip_text=long_tip); fx.put(b3, 280, 40)
 FAR = [0, 0]
+watch_input(win, 'window')
+for _n, _b in (('short', b1), ('long', b3)):
+    _b.connect('query-tooltip', lambda w, x, y, kb, tip, n=_n: (log('query_tooltip', n, x, y, kb,
+                                                                    '%.1f' % (GLib.get_monotonic_time() / 1000.0)), False)[1])
 
 
 def natives(root):
@@ -49,8 +53,10 @@ def one(name, button):
     log('pointer', name, p)
     sh.pointer(*p)
     yield 1800
-    tips = [n for n in natives(win) if n.get_mapped()]
-    log('natives', name, [(type(n).__name__, n.get_css_name(), n.get_width(), n.get_height()) for n in tips])
+    alln = natives(win)
+    log('natives', name, [(type(n).__name__, n.get_css_name(), n.get_mapped(), n.get_width(), n.get_height()) for n in alln],
+        'toplevels', [type(t).__name__ for t in Gtk.Window.list_toplevels()])
+    tips = [n for n in alln if n.get_mapped()]
     base = os.path.join(OUT, 'tooltip_%s' % name)
     for i, n in enumerate(tips):
         b = base if i == 0 else base + '_%d' % i

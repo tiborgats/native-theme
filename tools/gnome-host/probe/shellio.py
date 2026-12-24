@@ -103,14 +103,21 @@ def type_text(s):
 
 
 def shot_area(x, y, w, h, path):
-    """The shell's screenshot of a stage rectangle into path (PNG): (success, the file written)."""
-    return call('org.gnome.Shell.Screenshot', '/org/gnome/Shell/Screenshot', 'org.gnome.Shell.Screenshot',
-                'ScreenshotArea', '(iiiibs)', (int(x), int(y), int(w), int(h), False, path))
+    """The shell's screenshot of a stage rectangle into path (PNG, made absolute: the shell resolves a relative
+    one against its own folder): (success, the file written), or (False, 'ERROR ...') with the D-Bus error."""
+    try:
+        return call('org.gnome.Shell.Screenshot', '/org/gnome/Shell/Screenshot', 'org.gnome.Shell.Screenshot',
+                    'ScreenshotArea', '(iiiibs)', (int(x), int(y), int(w), int(h), False, os.path.abspath(path)))
+    except Exception as ex:
+        return (False, 'ERROR %s' % ex)
 
 
 def shot_screen(path):
-    return call('org.gnome.Shell.Screenshot', '/org/gnome/Shell/Screenshot', 'org.gnome.Shell.Screenshot',
-                'Screenshot', '(bbs)', (False, False, path))
+    try:
+        return call('org.gnome.Shell.Screenshot', '/org/gnome/Shell/Screenshot', 'org.gnome.Shell.Screenshot',
+                    'Screenshot', '(bbs)', (False, False, os.path.abspath(path)))
+    except Exception as ex:
+        return (False, 'ERROR %s' % ex)
 
 
 def set_background(hexcolor):

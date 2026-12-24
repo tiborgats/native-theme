@@ -81,6 +81,30 @@ def setup(scheme='light', text_scale=1.0, extra=None):
     return s, sm
 
 
+def watch_input(win, tag):
+    """Logs every pointer, button and key event the window receives (capture phase, never consumed): which
+    input reached GTK, and where in the window's coordinates."""
+    c = Gtk.EventControllerLegacy()
+    c.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+    T = Gdk.EventType
+
+    def on_event(ctl, e):
+        t = e.get_event_type()
+        if t in (T.MOTION_NOTIFY, T.ENTER_NOTIFY, T.LEAVE_NOTIFY, T.BUTTON_PRESS, T.BUTTON_RELEASE, T.KEY_PRESS,
+                 T.KEY_RELEASE):
+            ok, x, y = e.get_position()
+            extra = ''
+            if t in (T.BUTTON_PRESS, T.BUTTON_RELEASE):
+                extra = 'button %d' % e.get_button()
+            elif t in (T.KEY_PRESS, T.KEY_RELEASE):
+                extra = 'keyval %#x' % e.get_keyval()
+            log('input', tag, t.value_nick, round(x, 1) if ok else None, round(y, 1) if ok else None, extra,
+                '%.1f' % (GLib.get_monotonic_time() / 1000.0))
+        return False
+    c.connect('event', on_event)
+    win.add_controller(c)
+
+
 def rgba(c):
     if c is None:
         return None

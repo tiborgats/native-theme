@@ -57,9 +57,13 @@ def mk(name, props):
         save_node(win, base)
         grey, fringe = count(base + '.png')
         if SHOT:
-            log('shot', name, shellio.shot_window(TITLE, base + '.screen.png'))
-            sg, sf = count(base + '.screen.png')
-            o.write('%s: the shell\'s screenshot: text pixels grey %d coloured %d\n' % (name, sg, sf))
+            shot = shellio.shot_window(TITLE, base + '.screen.png')
+            log('shot', name, shot)
+            if os.path.exists(base + '.screen.png'):
+                sg, sf = count(base + '.screen.png')
+                o.write('%s: the shell\'s screenshot: text pixels grey %d coloured %d\n' % (name, sg, sf))
+            else:
+                o.write('%s: the shell\'s screenshot failed: %r\n' % (name, shot))
         o.write('%s: props %r -> antialias %s hint_style %s hint_metrics %s subpixel %s; text pixels grey %d coloured %d\n' % (
             name, props, fo.get_antialias() if fo else None, fo.get_hint_style() if fo else None,
             fo.get_hint_metrics() if fo else None, fo.get_subpixel_order() if fo else None, grey, fringe))

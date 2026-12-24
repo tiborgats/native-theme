@@ -334,6 +334,10 @@ def t_caret():
     """Blink on and off times, fade, time-out, typing, read-only and a line of both directions; every frame's caret
     node read through a tick callback (the frame clock's own time)."""
     settings.set_property('gtk-cursor-blink', True)
+    if SHELL:
+        ev('activate', shellio.activate('probe-interact'), now())
+        yield 800
+        ev('window_active', win.is_active(), now())
     x, y = screen('entry'); xdo('mousemove', x, y); xdo('click', 1)
     yield 300
     e = W['entry']

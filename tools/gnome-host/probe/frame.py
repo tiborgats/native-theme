@@ -53,6 +53,7 @@ def headerbar_window(title):
 
 
 def show(w, title):
+    watch_input(w, title)
     w.present()
     yield 1200
     log('activate', title, sh.activate(title))
