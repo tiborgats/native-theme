@@ -377,7 +377,8 @@ pub use widgets::{
 };
 pub use widgets::{
     ButtonParts, ButtonWidget, CheckboxParts, CheckboxWidget, ListParts, ListWidget, RadioParts,
-    RadioWidget, ResolvedTheme, ScrollbarParts, ScrollbarWidget, TooltipWidget, WidgetOrigin,
+    RadioWidget, ResolvedTheme, ScrollbarParts, ScrollbarWidget, SelectedEdgeFill, TooltipWidget,
+    WidgetOrigin,
 };
 pub use widgets::{
     CardParts, CardWidget, ColorSwatch, ComboBoxParts, ComboBoxWidget, DialogButtonPlaces,

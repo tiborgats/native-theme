@@ -3750,6 +3750,7 @@
     "grid_color_disabled": "#282c30",
     "grid_line_after_last_column": true,
     "rows_end_at_last_column": true,
+    "selected_edge_fills": null,
     "container": {
       "exclusive": [
         [

@@ -13084,6 +13084,88 @@ fn a_rich_text_bullet_stays_a_disc_under_a_corner_scale() {
     assert_eq!(theme.rich_text.bullet.min_size, [Some(6.0), Some(6.0)]);
 }
 
+/// Probe Q29 (kde-more.md K715 to K717, #197): below scale 1 the device row a selected
+/// alternate row's edge cuts, where it goes to that row, reads a tint of its own per scale, light
+/// and dark, with the view's focus and without it (the pixels of
+/// `out_q29_altrows_nogrid[_focus]_{light,dark}_x*.txt`); a selected plain row's, a list's, a
+/// hovered row's and any other scale's is the highlight's fill; under colours no probe read, none
+/// is stated.
+#[test]
+fn a_selected_alternate_row_s_edge_below_one_reads_q29_s_tints() -> TestResult {
+    use crate::query::ListKind;
+    let table = |alternate| ListKind {
+        variant: ListVariant::Table,
+        alternate,
+    };
+    let selected = WidgetState::SELECTED;
+    let unfocused = WidgetState::SELECTED | WidgetState::UNFOCUSED_VIEW;
+    let measured = [
+        (
+            [0x48b2ea, 0x49b3ea, 0x49b2ea, 0x4eb4ea, 0x4fb5ea],
+            [0xc5e2f5, 0xc6e2f5, 0xc5e2f5, 0xc7e2f5, 0xc7e2f5],
+        ),
+        (
+            [0x3ba5dd, 0x3ba5dc, 0x3ba5dd, 0x3aa1d7, 0x3aa1d6],
+            [0x1b3f52, 0x1b3f51, 0x1b3f52, 0x1b3e50, 0x1b3e50],
+        ),
+    ];
+    for (theme, (focused, inactive)) in both_schemes().iter().zip(measured) {
+        let list = &theme.list;
+        let scheme = theme.context.scheme;
+        let scales = [0.9, 0.8, 0.75, 0.7, 0.6];
+        for (scale, (focused, inactive)) in
+            scales.into_iter().zip(focused.into_iter().zip(inactive))
+        {
+            let at = |state: WidgetState, kind| {
+                list.selected_edge_fill(ListQuery::new(state).variant(kind), scale)
+                    .map(|color| color.to_srgb8())
+            };
+            assert_eq!(
+                at(selected, table(true)),
+                Some(hex(focused).to_srgb8()),
+                "{scheme:?} {scale}"
+            );
+            assert_eq!(
+                at(unfocused, table(true)),
+                Some(hex(inactive).to_srgb8()),
+                "{scheme:?} {scale}"
+            );
+            assert_eq!(at(selected, table(false)), None, "{scheme:?} {scale}");
+            assert_eq!(
+                at(WidgetState::NONE, table(true)),
+                None,
+                "{scheme:?} {scale}"
+            );
+            assert_eq!(
+                at(selected | WidgetState::HOVER, table(true)),
+                None,
+                "{scheme:?} {scale}"
+            );
+            let plain = ListKind {
+                variant: ListVariant::Plain,
+                alternate: true,
+            };
+            assert_eq!(at(selected, plain), None, "{scheme:?} {scale}");
+        }
+        for scale in [0.5, 0.85, 1.0, 1.25, 2.0] {
+            assert_eq!(
+                list.selected_edge_fill(ListQuery::new(selected).variant(table(true)), scale),
+                None,
+                "{scheme:?} {scale}"
+            );
+        }
+    }
+    let accented = with_system(None);
+    assert_eq!(accented.list.selected_edge_fills, None);
+    let fills = both_schemes()[0]
+        .list
+        .selected_edge_fills
+        .clone()
+        .ok_or("no edge fills")?;
+    assert_eq!(fills.len(), 5);
+    Ok(())
+}
+
 /// kde.md D24: the expander header follows the UI font, the title's line and 2 above and below,
 /// at least the check box's 20: 20 at a 7 pt body (line 13), 26 at a 12 pt one (16 px, line 22).
 #[test]

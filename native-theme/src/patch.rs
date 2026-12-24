@@ -44,7 +44,7 @@ use super::style::{
 use super::typography::{MnemonicUnderline, Typography};
 use super::widgets::{
     BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget,
-    RichTextWidget, TagWidget,
+    RichTextWidget, SelectedEdgeFill, TagWidget,
 };
 use super::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ColorSwatch, ComboBoxWidget, DialogWidget,
@@ -1344,6 +1344,7 @@ widget_patch! {
             grid_color_disabled: Color => color,
             grid_line_after_last_column: bool => none,
             rows_end_at_last_column: bool => none,
+            selected_edge_fills: Arc<[SelectedEdgeFill]> => edge_fills,
         }
     }
 }
@@ -1846,6 +1847,12 @@ finite_without_numbers!(
 impl Finite for ProgressStripes {
     fn all_finite(&self) -> bool {
         self.width.is_finite() && self.color.all_finite() && self.disabled_color.all_finite()
+    }
+}
+
+impl Finite for SelectedEdgeFill {
+    fn all_finite(&self) -> bool {
+        self.scale.is_finite() && self.focused.all_finite() && self.unfocused.all_finite()
     }
 }
 
@@ -3130,7 +3137,8 @@ pub(crate) mod check {
     use super::{
         BevelFrame, Color, ColorSwatch, CornerRadius, Corners, DialogButtonRole, Edges, Error,
         FlagFade, FocusIndicator, GradientStop, MarkShape, MenuSection, Paint, PaintLayer,
-        ProgressStripes, ShadowLayer, Stroke, TextDecoration, Timing, Transform, Transition,
+        ProgressStripes, SelectedEdgeFill, ShadowLayer, Stroke, TextDecoration, Timing, Transform,
+        Transition,
     };
     use crate::style::{IconStated, PartStated};
     use std::sync::Arc;
@@ -3398,6 +3406,28 @@ pub(crate) mod check {
             )),
             None => Ok(()),
         }
+    }
+
+    /// A selected row's edge fills: each scale above 0 and below 1 and named
+    /// once, each colour a colour.
+    pub(super) fn edge_fills(path: &str, value: &Arc<[SelectedEdgeFill]>) -> Result<(), Error> {
+        for (index, fill) in value.iter().enumerate() {
+            let at = format!("{path}[{index}]");
+            positive(&format!("{at}.scale"), &fill.scale)?;
+            if fill.scale >= 1.0 {
+                return Err(invalid(&format!("{at}.scale"), "not below 1"));
+            }
+            if value
+                .iter()
+                .take(index)
+                .any(|before| before.scale == fill.scale)
+            {
+                return Err(invalid(&format!("{at}.scale"), "a scale named before it"));
+            }
+            self::color(&format!("{at}.focused"), &fill.focused)?;
+            self::color(&format!("{at}.unfocused"), &fill.unfocused)?;
+        }
+        Ok(())
     }
 
     /// A progress bar's stripes: a width above zero, a colour, and the

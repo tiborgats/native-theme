@@ -550,6 +550,40 @@ impl ScrollbarWidget {
 // list
 // ---------------------------------------------------------------------------
 
+/// The colour of the device row that holds a selected alternate row's edge in
+/// a table at one display scale below 1, for a view with the focus and for
+/// one without it (see [`ListWidget::selected_edge_fills`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(deny_unknown_fields)
+)]
+pub struct SelectedEdgeFill {
+    /// The display scale, device pixels per logical pixel, above 0 and
+    /// below 1.
+    pub scale: f32,
+    /// The device row's colour in a view that holds the focus.
+    pub focused: Color,
+    /// The device row's colour in a view without the focus
+    /// ([`WidgetState::UNFOCUSED_VIEW`](crate::query::WidgetState::UNFOCUSED_VIEW)).
+    pub unfocused: Color,
+}
+
+impl SelectedEdgeFill {
+    /// The colours of that device row at `scale`, in a view with the focus
+    /// and in one without it.
+    #[must_use]
+    pub fn new(scale: f32, focused: Color, unfocused: Color) -> Self {
+        Self {
+            scale,
+            focused,
+            unfocused,
+        }
+    }
+}
+
 /// A list or table view. A row's and a header's least heights are
 /// `row.min_size[1]` and `header.min_size[1]`.
 ///
@@ -621,6 +655,17 @@ pub struct ListWidget {
     ///
     /// [`grid_line_after_last_column`]: Self::grid_line_after_last_column
     pub rows_end_at_last_column: Option<bool>,
+    /// Below scale 1, the colour of the device row that holds the edge
+    /// between a selected alternate row of a table and its neighbour, where
+    /// that device row goes to the selected row (the row holding the device
+    /// row's centre) and no grid line takes it, one entry for each display
+    /// scale a source states; at any other scale, and for a selected row that
+    /// is not an alternate one, that device row is the highlight's fill. The
+    /// colour is no blend of the fill and the neighbour by the share of the
+    /// device row each covers. `None` where no source states it (the
+    /// highlight's fill). [`selected_edge_fill`](Self::selected_edge_fill)
+    /// reads it for a query.
+    pub selected_edge_fills: Option<Arc<[SelectedEdgeFill]>>,
     pub(crate) container: PartRules<ListMatcher>,
     pub(crate) row: PartRules<ListMatcher>,
     pub(crate) highlight: PartRules<ListMatcher>,
@@ -694,6 +739,7 @@ impl ListWidget {
             grid_color_disabled: None,
             grid_line_after_last_column: None,
             rows_end_at_last_column: None,
+            selected_edge_fills: None,
             container,
             row,
             highlight,
@@ -739,6 +785,41 @@ impl ListWidget {
     #[must_use]
     pub fn highlight(&self, query: impl Into<ListQuery>) -> PartStyle {
         self.highlight.eval(&query.into())
+    }
+
+    /// The colour of the device row that holds a selected row's edge at
+    /// `scale`, for `query`, from
+    /// [`selected_edge_fills`](Self::selected_edge_fills): stated for an
+    /// alternate row of a table
+    /// ([`ListVariant::Table`](crate::query::ListVariant::Table)), `SELECTED`
+    /// and neither hovered, pressed nor disabled, the view's focus by
+    /// [`WidgetState::UNFOCUSED_VIEW`](crate::query::WidgetState::UNFOCUSED_VIEW),
+    /// at a scale an entry names exactly. `None` elsewhere: that device row is
+    /// then the highlight's fill.
+    #[must_use]
+    pub fn selected_edge_fill(&self, query: impl Into<ListQuery>, scale: f32) -> Option<Color> {
+        use crate::query::{ListVariant, WidgetState};
+        let query = query.into();
+        let at_rest = !query
+            .state
+            .intersects(WidgetState::HOVER | WidgetState::PRESSED | WidgetState::DISABLED);
+        if query.variant.variant != ListVariant::Table
+            || !query.variant.alternate
+            || !query.state.contains(WidgetState::SELECTED)
+            || !at_rest
+        {
+            return None;
+        }
+        let entry = self
+            .selected_edge_fills
+            .as_deref()?
+            .iter()
+            .find(|entry| entry.scale == scale)?;
+        Some(if query.state.contains(WidgetState::UNFOCUSED_VIEW) {
+            entry.unfocused
+        } else {
+            entry.focused
+        })
     }
 
     /// A row's text style for `query`.

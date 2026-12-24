@@ -584,10 +584,11 @@ What probe Q29 (`kde-measure/batch/q29-rows.md`; K715 to K733) left unsettled of
 |---|---|---|---|---|---|---|---|---|
 | native-theme src/reader/kde.rs, `with_named_face` | Qt's artificial bold over a face of 601 to 699 | M | No installed face lies between 601 and 699 (K723), and making one would need a font file the probes do not read; the reader reports the bold over such a face by the rule of 100 to 600, marked not measured (`UNMEASURED_FACE`) | native-theme | S | NEW | K533 to K535, K723; the test `an_unmeasured_artificial_bold_or_slant_is_marked` | - |
 
-## What probes Q29 and Q31 left of rich text and the empty icon theme (core round 51, 2026-12-24)
+## What probes Q29 and Q31 left of rich text, the empty icon theme and a selected row's edge (core round 51, 2026-12-24)
 
 The parts of kde-breeze's `rich_text` (kde-more.md K743 to K746, probe Q31) and of the empty `[Icons] Theme` (K726, probe
-Q29) that no probe read; the review of core round 50 (S3, minor 5) asked for them.
+Q29) that no probe read, which the review of core round 50 (S3, minor 5) asked for; and what probe Q29 did not read of
+the device row holding a selected row's edge below scale 1 (K715 to K717, #197).
 
 | file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
 |---|---|---|---|---|---|---|---|---|
@@ -596,6 +597,7 @@ Q29) that no probe read; the review of core round 50 (S3, minor 5) asked for the
 | native-theme src/presets/kde.rs, `rich_text` | Rich text right to left is not read | M | K743 to K746 read a left-to-right document alone: where the bullet, the numbers (and the side they are aligned at) and a quote's margins stand right to left is not read; the preset's values are laid by the model's mirroring | native-theme | S | NEW | K743 to K746 | 0.8.3 |
 | native-theme src/presets/kde.rs, `rich_text` | A nested rich-text list is not read | M | K743 and K744 read lists of one level (indent 1): the indent of a second level (whether `list_indent` adds per level) and its marker (Qt's list styles hold a circle and a square besides the disc) are not read, nor a quote inside a quote | native-theme | S | NEW | K743, K744, K745 | 0.8.3 |
 | native-theme src/presets/kde.rs, the empty `[Icons] Theme` | An empty icon theme in the light scheme is not read | M | K726 read an empty `Theme=` in the dark scheme alone (breeze's light-scheme glyphs, #232629, on the dark window); kde-breeze lays `breeze` with `follows_scheme` `Some(false)` in the light scheme by the same rule, where the files' colours and the scheme's may agree or not | native-theme | S | NEW | K726; the tests `an_empty_icon_theme_draws_breeze_s_icons_in_their_own_colours`, `an_empty_kde_icon_theme_keeps_the_files_colours` | 0.8.3 |
+| native-theme src/presets/kde.rs, `selected_edge_fills` | A selected row's edge below scale 1 is read at five scales, at rest, under Breeze's own colours alone | M | K715 to K717 (probe Q29) read the device row holding a selected alternate row's edge at 0.9, 0.8, 0.75, 0.7 and 0.6 (at 0.5 the probe's edges lie on device edges), light and dark, with the focus and without it, and kde-breeze states those colours (`ListWidget::selected_edge_fills`, core round 51). Not read: any other scale below 1 (0.95, 0.85, 0.65, 0.55, below 0.5), where no colour is stated and a connector draws the highlight's fill; a hovered, pressed or disabled selected row; the focused view with the grid shown (K717's grid ran without the focus); a custom scheme or accent, where none is stated. No formula fits the readings (iced round 43; K715: no blend by coverage), so each needs its reading | native-theme | S | NEW | K715 to K717; the test `a_selected_alternate_row_s_edge_below_one_reads_q29_s_tints` | 0.8.3 |
 
 ## Mnemonics (design ruling, core round 39, 2026-12-23)
 
@@ -638,12 +640,12 @@ it goes with, so it stands in no size column either.
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
 | E | 124 | 73 | 28 | 26 | 13 |
-| M | 42 | 35 | 32 | 2 | 1 |
+| M | 43 | 36 | 33 | 2 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 32 | 29 | 0 | 0 | 0 |
 | D | 60 | 47 | 0 | 0 | 0 |
 | F | 39 | 17 | 0 | 1 | 0 |
-| all | 302 | 201 | 60 | 29 | 14 |
+| all | 303 | 202 | 61 | 29 | 14 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

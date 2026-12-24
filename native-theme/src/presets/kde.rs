@@ -308,8 +308,8 @@ use crate::widgets::{
     ToolbarWidget,
 };
 use crate::widgets::{
-    InputWidget, LinkWidget, ProgressBarWidget, ProgressStripes, SeparatorWidget, SliderWidget,
-    SpinnerKind, SpinnerWidget, SplitterWidget,
+    InputWidget, LinkWidget, ProgressBarWidget, ProgressStripes, SelectedEdgeFill, SeparatorWidget,
+    SliderWidget, SpinnerKind, SpinnerWidget, SplitterWidget,
 };
 use crate::window::{EdgeFlags, TiledFrame, WindowChrome};
 
@@ -2917,6 +2917,51 @@ const TABLE_CELL_PADDING_HORIZONTAL: f32 = 6.0;
 // cell 29 and the grid line 1 (qcommonstyle.cpp `QCommonStyle::pixelMetric` at qtbase v6.12.1; measured
 // `docs/evidence/breeze-offscreen/2026-12-01/table_light.txt`, `table_dark.txt`)
 const TABLE_ROW_HEIGHT: f32 = 30.0;
+
+/// A view's Base, AlternateBase and selection fills with the focus and without it, as `0xRRGGBBAA`.
+type EdgePalette = [u32; 4];
+
+/// A scale and the colours of a selected row's edge device row there, with the view's focus and
+/// without it, as `0xRRGGBBAA`.
+type EdgeReading = (f32, u32, u32);
+
+/// Below scale 1, the colour of the device row holding a selected alternate row's edge in a
+/// table, at each scale read: the view's colours it was read under (Base, AlternateBase, the
+/// selection's fill with the view's focus and without it), then the scale and that device row's
+/// colour with the focus and without it; the light scheme, then the dark.
+// `list.selected_edge_fills`: kde-more.md K715 (measured, probe Q29, a `QTableWidget` with
+// alternating colours, grid off, rows 1 to 4 selected in turn, light and dark, the view focused
+// and not, scales 0.9, 0.8, 0.75, 0.7, 0.6 and 0.5, each run twice): the device row an edge cuts
+// goes to the row holding its centre, a centre on the edge to the upper row; where it goes to a
+// selected odd (AlternateBase) row it reads these colours, the same at covers 0.8 and 0.5 (0.9,
+// 0.75), so no blend by coverage; at 0.5 every edge lies on a device edge. K716: with alternating
+// colours off, always the plain fill. K717: with the grid, at 0.9 to 0.7 the grid's line takes
+// that device row, at 0.6 the top edges of odd rows read 0.6's colour (#c7e2f5 / #1b3e50,
+// without the focus); a `QListWidget` insets its selection, so its edge rows never hold the
+// fill. The palettes: the header lines and the selected rows' middles of
+// `out_q29_altrows_nogrid[_focus]_{light,dark}_x*.txt`.
+const SELECTED_EDGE_FILLS: [(EdgePalette, [EdgeReading; 5]); 2] = [
+    (
+        [0xffff_ffff, 0xf7f7_f7ff, 0x3dae_e9ff, 0xc2e0_f5ff],
+        [
+            (0.9, 0x48b2_eaff, 0xc5e2_f5ff),
+            (0.8, 0x49b3_eaff, 0xc6e2_f5ff),
+            (0.75, 0x49b2_eaff, 0xc5e2_f5ff),
+            (0.7, 0x4eb4_eaff, 0xc7e2_f5ff),
+            (0.6, 0x4fb5_eaff, 0xc7e2_f5ff),
+        ],
+    ),
+    (
+        [0x1416_18ff, 0x1d1f_22ff, 0x3dae_e9ff, 0x1b41_55ff],
+        [
+            (0.9, 0x3ba5_ddff, 0x1b3f_52ff),
+            (0.8, 0x3ba5_dcff, 0x1b3f_51ff),
+            (0.75, 0x3ba5_ddff, 0x1b3f_52ff),
+            (0.7, 0x3aa1_d7ff, 0x1b3e_50ff),
+            (0.6, 0x3aa1_d6ff, 0x1b3e_50ff),
+        ],
+    ),
+];
 
 /// The width of a table cell's pen, centred on the cell's edge and cut by
 /// the cell's clip, which leaves its inner half.
@@ -8856,6 +8901,30 @@ fn item_focus<M: Default>(
         )
 }
 
+/// The colours probe Q29 read in the device row holding a selected alternate row's edge below
+/// scale 1 ([`SELECTED_EDGE_FILLS`]), where the view's Base, AlternateBase and selection fills are
+/// the ones it read them under; none under other colours, which no probe read.
+fn selected_edge_fills(c: &SchemeColors, roles: &ColorRoles) -> Option<Arc<[SelectedEdgeFill]>> {
+    let laid = [
+        c.view_background,
+        c.list_alternate_row,
+        roles.selection.background,
+        c.selection_unfocused_background,
+    ]
+    .map(|color| u32::from_be_bytes(color.to_srgb8()));
+    let (_, fills) = SELECTED_EDGE_FILLS
+        .iter()
+        .find(|(palette, _)| *palette == laid)?;
+    Some(
+        fills
+            .iter()
+            .map(|&(scale, focused, unfocused)| {
+                SelectedEdgeFill::new(scale, srgb8(focused), srgb8(unfocused))
+            })
+            .collect(),
+    )
+}
+
 /// The list or table view: the view's background in the default frame
 /// (`list.background_color`: platform-facts.md (§2.15), `[Colors:View]`
 /// BackgroundNormal, the source of the view role; 0.7.2: `list.border.color`
@@ -9297,6 +9366,7 @@ fn list(
     // (qtableview.cpp `QTableView::paintEvent` at qtbase v6.12.1)
     list.grid_line_after_last_column = Some(true);
     list.rows_end_at_last_column = Some(true);
+    list.selected_edge_fills = selected_edge_fills(c, roles);
     list
 }
 

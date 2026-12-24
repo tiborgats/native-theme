@@ -3759,6 +3759,33 @@
     "grid_color_disabled": "#b4babf",
     "grid_line_after_last_column": true,
     "rows_end_at_last_column": true,
+    "selected_edge_fills": [
+      {
+        "scale": 0.9,
+        "focused": "#48b2ea",
+        "unfocused": "#c5e2f5"
+      },
+      {
+        "scale": 0.8,
+        "focused": "#49b3ea",
+        "unfocused": "#c6e2f5"
+      },
+      {
+        "scale": 0.75,
+        "focused": "#49b2ea",
+        "unfocused": "#c5e2f5"
+      },
+      {
+        "scale": 0.7,
+        "focused": "#4eb4ea",
+        "unfocused": "#c7e2f5"
+      },
+      {
+        "scale": 0.6,
+        "focused": "#4fb5ea",
+        "unfocused": "#c7e2f5"
+      }
+    ],
     "container": {
       "exclusive": [
         [

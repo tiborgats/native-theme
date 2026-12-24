@@ -1350,6 +1350,7 @@ header_align = "start"
 grid_color_disabled = "#ff0000"
 grid_line_after_last_column = false
 rows_end_at_last_column = false
+selected_edge_fills = [{ scale = 0.75, focused = "#ff0000", unfocused = "#00ff00" }]
 
 [[widgets.list.rules]]
 header_rest.fill = "#00ff00"
@@ -1709,6 +1710,10 @@ fn every_new_key_reads_and_applies() -> TestResult {
     assert_eq!(resolved.list.grid_line_after_last_column, Some(false));
     assert_eq!(resolved.list.rows_end_at_last_column, Some(false));
     assert_eq!(
+        resolved.list.selected_edge_fills.as_deref(),
+        Some([crate::SelectedEdgeFill::new(0.75, RED, GREEN)].as_slice())
+    );
+    assert_eq!(
         resolved.combo_box.swatch,
         Some(ColorSwatch::new(
             Edges::new(1.0, -2.0, 1.0, 0.0),
@@ -1926,6 +1931,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(list.header_align);
     differs_from_base!(list.grid_line_after_last_column);
     differs_from_base!(list.rows_end_at_last_column);
+    differs_from_base!(list.selected_edge_fills);
     differs_from_base!(combo_box.swatch);
     differs_from_base!(toolbar.button_takes_focus);
     differs_from_base!(toolbar.button_label_spaces);
@@ -2162,6 +2168,17 @@ fn the_new_keys_are_checked() -> TestResult {
         (
             "[widgets.spinner]\nicon_sizes = [16.0, -22.0]",
             "widgets.spinner.icon_sizes[1]",
+        ),
+        (
+            "[widgets.list]\nselected_edge_fills = [{ scale = 1.0, focused = \"#ff0000\", \
+             unfocused = \"#00ff00\" }]",
+            "widgets.list.selected_edge_fills[0].scale",
+        ),
+        (
+            "[widgets.list]\nselected_edge_fills = [{ scale = 0.75, focused = \"#ff0000\", \
+             unfocused = \"#00ff00\" }, { scale = 0.75, focused = \"#ff0000\", unfocused = \
+             \"#00ff00\" }]",
+            "widgets.list.selected_edge_fills[1].scale",
         ),
         (
             "[widgets.dialog]\nbutton_roles = [\"help\", \"accept\", \"reject\", \"accept\"]",
