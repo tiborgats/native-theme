@@ -7322,6 +7322,31 @@ fn kde_leaves_the_spinner_s_ring_and_the_status_text_unstated() {
     }
 }
 
+/// backlog 1005 (kde-more.md K121): a KDE status colour is a text and line colour, so each role's
+/// `standalone`, the colour as text on the window and the view, is the role's colour itself, and
+/// its `foreground`, text on the solid colour, is left unstated (above): #da4453, #f67400,
+/// #27ae60 and #3daee9 in Breeze Light.
+#[test]
+fn a_kde_status_colour_is_its_own_text_colour() {
+    for theme in both_schemes() {
+        let roles = &theme.colors;
+        for (name, role) in [
+            ("error", &roles.error),
+            ("warning", &roles.warning),
+            ("success", &roles.success),
+            ("info", &roles.info),
+        ] {
+            assert_eq!(role.standalone, Some(role.fill), "{name}");
+        }
+    }
+    let [light, _] = both_schemes();
+    let roles = &light.colors;
+    assert_eq!(
+        [&roles.error, &roles.warning, &roles.success, &roles.info].map(|r| rgb8(r.fill)),
+        [0xda4453, 0xf67400, 0x27ae60, 0x3daee9]
+    );
+}
+
 /// kde-more.md K244: a disabled spinner is the Window set's Disabled text in the grey of
 /// Kirigami's shader, half opaque: 160.9 and 105.7, on the window #c8c8c9 and #444647 within a
 /// step (the shader's grey and its blend are the GPU's, in 8 bits, where the test composites the
